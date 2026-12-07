@@ -15,6 +15,14 @@
  * fallback face could pass or fail by luck, so `routeBoardFonts` answers those requests from the
  * instance's own files, described in instances/divided-world/ui/glass.json. The system faces both
  * sides name first are set in one stand-in where the machine lacks them (`standInFaces`).
+ *
+ * The build is measured with the browser toolbar (engine/ui/frame/Toolbar.tsx) taken out. The board-look comps
+ * (docs/research/2026-11-06-board-look/) predate the toolbar and are records, so they are not edited: they draw the banner at the window's top, and the build
+ * draws every board page `--kb-toolbar-height` (30px) lower under a fixed bar the comps never had. `TOOLBAR_OUT` is the one rule that removes it,
+ * so the page is the one the comps drew; the toolbar's own place and size are held by e2e/toolbar.spec.ts and e2e/first-load.spec.ts. Without it every
+ * build landmark of every board fails on its y by the toolbar's height (e2e/board-match.test.ts holds that, and e2e/board-snapshot.spec.ts holds
+ * that this rule is what clears it). The padding's variable is set on `:root:has(.kb-tb)` (frame.css), which a plain `:root` rule would lose to,
+ * so the variable is `!important`.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -100,6 +108,27 @@ export async function standInFaces(context: BrowserContext): Promise<void> {
   }, css);
 }
 
+/** The one rule that takes the toolbar out of a measured build page: its height is 0 where the page pads for it, and the bar is not drawn. */
+export const TOOLBAR_OUT = ':root { --kb-toolbar-height: 0px !important } .kb-tb { display: none !important }';
+
+/**
+ * Puts `TOOLBAR_OUT` on the page, once. It is a constructable sheet adopted by the document, which the page's Content-Security-Policy does not
+ * block as it does a `<style>` element, and which stands after every sheet the page loads, so it wins an equal-specificity tie.
+ */
+export async function takeToolbarOut(page: Page): Promise<void> {
+  await page.evaluate((css) => {
+    const w = window as unknown as { __kbToolbarOut?: boolean };
+    if (w.__kbToolbarOut) return;
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(css);
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+    w.__kbToolbarOut = true;
+    /* What the page placed from the toolbar's height before the rule (a popover or a dialog, glass/place.ts) is placed again, as a window resize does. */
+    window.dispatchEvent(new Event('resize'));
+  }, TOOLBAR_OUT);
+  await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+}
+
 /** The locator for a landmark, inside its `within` landmark's locator when it names one. */
 function locate(page: Page, landmark: Landmark, side: 'board' | 'build', found: ReadonlyMap<string, Locator>): Locator {
   const name = side === 'build' ? landmark.buildName ?? landmark.name : landmark.name;
@@ -149,8 +178,12 @@ async function readType(locator: Locator): Promise<TypeRead | null> {
   });
 }
 
-/** Every landmark of the manifest as this page shows it. A landmark with no visible match is `found: false`. */
-export async function snapshotPage(page: Page, manifest: BoardManifest, side: 'board' | 'build'): Promise<Snapshot> {
+/**
+ * Every landmark of the manifest as this page shows it. A landmark with no visible match is `found: false`. The build is read with the toolbar
+ * taken out (the header comment); `toolbar: 'in'` leaves it, which only a self-test asks for, to see what the rule saves.
+ */
+export async function snapshotPage(page: Page, manifest: BoardManifest, side: 'board' | 'build', options: { readonly toolbar?: 'out' | 'in' } = {}): Promise<Snapshot> {
+  if (side === 'build' && options.toolbar !== 'in') await takeToolbarOut(page);
   const shots: Shot[] = [];
   const found = new Map<string, Locator>();
   for (const landmark of manifest.landmarks) {
@@ -201,13 +234,13 @@ const sameSnapshot = (a: Snapshot, b: Snapshot) => JSON.stringify(a) === JSON.st
  * waits for the faces loading at that moment: a face a late render starts can take longer than a
  * frame, and two reads in the fallback would agree.
  */
-export async function settledSnapshot(page: Page, manifest: BoardManifest, side: 'board' | 'build', timeout = 5000): Promise<Snapshot> {
+export async function settledSnapshot(page: Page, manifest: BoardManifest, side: 'board' | 'build', timeout = 5000, options: { readonly toolbar?: 'out' | 'in' } = {}): Promise<Snapshot> {
   /* Two reads alike while a story has yet to press are not a settled page: its moves are waited for first (engine/ui/story-moves.ts). */
   await storyMovesDone(page);
   const until = Date.now() + timeout;
   const read = async () => {
     await loadFaces(page);
-    return snapshotPage(page, manifest, side);
+    return snapshotPage(page, manifest, side, options);
   };
   let last = await read();
   for (;;) {

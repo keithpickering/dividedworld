@@ -4,9 +4,11 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { ratio, tokensOf } from '../contrast.ts';
+import { KayfaProvider, type Kayfa } from '../context.tsx';
 import type { Location, Navigation } from '../router.tsx';
 import { shortenPath } from './address.ts';
-import { Loading } from './Loading.tsx';
+import { Toolbar } from './Toolbar.tsx';
+import { useMeter } from './meter.ts';
 import { takeSplashLanding, useEndSplash } from './splash/handoff.ts';
 
 /* The router's two signals the meter reads, held here so a test moves them. */
@@ -16,7 +18,13 @@ vi.mock('../router.tsx', async (orig) => ({
   ...(await orig<typeof import('../router.tsx')>()),
   useNavigation: () => nav.value,
   useLocation: () => place.value,
+  useStop: () => vi.fn(),
+  useNavigate: () => vi.fn(),
+  useRouterInternals: () => ({ retry: vi.fn() }),
 }));
+
+/* The toolbar draws the meter; it reads the instance's context only for its words, which these tests do not use. */
+const Wearing = () => <KayfaProvider value={{ ui: {} } as unknown as Kayfa}><Toolbar /></KayfaProvider>;
 
 const THREAD = '3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b';
 const pending = (to: string): Navigation => ({ pending: { to, startedAt: 0, source: null, silent: false }, tracking: 0, outcome: null, track: (p) => p });
@@ -26,11 +34,11 @@ const where = (path: string): Location => ({ path, query: new URLSearchParams(),
 
 const bar = () => screen.getByRole('progressbar', { name: 'Loading the page' });
 const now = () => Number(bar().getAttribute('aria-valuenow'));
-const view = () => render(<Loading host="dw.gripe" />);
+const view = () => render(<Wearing />);
 const move = (r: ReturnType<typeof view>, navigation: Navigation, path = place.value.path) => {
   nav.value = navigation;
   place.value = where(path);
-  r.rerender(<Loading host="dw.gripe" />);
+  r.rerender(<Wearing />);
 };
 const tick = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
 
@@ -38,17 +46,10 @@ beforeEach(() => { takeSplashLanding(); vi.useFakeTimers(); nav.value = idle; pl
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 describe('the meter', () => {
-  test('at rest it shows the host, an empty bar, and says nothing', () => {
+  test('at rest it shows an empty bar, and says nothing', () => {
     view();
-    expect(screen.getByText('dw.gripe')).toBeTruthy();
     expect(now()).toBe(0);
     expect(screen.getByRole('status').textContent).toBe('');
-  });
-
-  test('pending shows Opening with the host and the path, a UUID cut to eight characters', () => {
-    const r = view();
-    move(r, pending(`/t/${THREAD}?page=2#p5`));
-    expect(screen.getByText('Opening dw.gripe/t/3f2a9c1e…')).toBeTruthy();
   });
 
   test('shortenPath cuts only UUID segments and drops the query and the fragment', () => {
@@ -81,7 +82,6 @@ describe('the meter', () => {
     tick(1);
     expect(now()).toBe(0);
     expect(screen.getByRole('status').textContent).toBe('');
-    expect(screen.getByText('dw.gripe')).toBeTruthy();
   });
 
   test('a swap answered at once flashes full and never shows a value between 1 and 99', () => {
@@ -162,7 +162,50 @@ describe('the meter', () => {
   });
 });
 
+describe('the meter\'s phase', () => {
+  const Probe = () => {
+    const { phase, to, busy } = useMeter();
+    return <span data-testid="meter" data-phase={phase} data-to={to ?? ''} data-has-to={String(to !== null)} data-busy={String(busy)} />;
+  };
+  const read = () => {
+    const el = screen.getByTestId('meter');
+    return { phase: el.dataset.phase, to: el.dataset.hasTo === 'true' ? el.dataset.to : null, busy: el.dataset.busy };
+  };
+  const tracked: Navigation = { pending: null, tracking: 1, outcome: null, track: (p) => p };
+  const silent = (to: string): Navigation => { const n = pending(to); return { ...n, pending: { ...n.pending!, silent: true } }; };
+
+  test('rest: nothing out, no address, not busy', () => {
+    render(<Probe />);
+    expect(read()).toEqual({ phase: 'rest', to: null, busy: 'false' });
+  });
+
+  test('opening: a click\'s load is out, with its address, busy', () => {
+    nav.value = pending('/b/general');
+    render(<Probe />);
+    expect(read()).toEqual({ phase: 'opening', to: '/b/general', busy: 'true' });
+  });
+
+  test('waiting: a tracked read with nothing pending, no address, busy', () => {
+    nav.value = tracked;
+    render(<Probe />);
+    expect(read()).toEqual({ phase: 'waiting', to: null, busy: 'true' });
+  });
+
+  test('waiting: a silent retry is out, with its address, busy', () => {
+    nav.value = silent('/b/general');
+    render(<Probe />);
+    expect(read()).toEqual({ phase: 'waiting', to: '/b/general', busy: 'true' });
+  });
+
+  test('opening wins over a tracked read when both are out', () => {
+    nav.value = { ...pending('/b/general'), tracking: 1 };
+    render(<Probe />);
+    expect(read()).toEqual({ phase: 'opening', to: '/b/general', busy: 'true' });
+  });
+});
+
 describe('the meter\'s colors', () => {
+  /* The meter is Windows Classic's in every mode now (the owner's word of 2026-12-06), so the dark modes read the same navy on the same face as the light ones; the pairs it holds are unchanged. */
   const sheet = readFileSync(join(process.cwd(), 'engine/ui/tokens.css'), 'utf8');
   test.each(Object.entries(tokensOf(sheet)))('%s: the fill reads against the face, and the well against the board', (_mode, t) => {
     expect(ratio(t['--kb-meter-fill']!, t['--kb-meter-face']!)).toBeGreaterThanOrEqual(3);
@@ -176,7 +219,7 @@ describe('after a first-load splash', () => {
 
   test('the meter starts full, says Page loaded, and empties after the hold', () => {
     plant();
-    render(<><End /><Loading host="dw.gripe" /></>);
+    render(<><End /><Wearing /></>);
     expect(now()).toBe(100);
     expect(screen.getByRole('status').textContent).toBe('Page loaded');
     tick(250);
@@ -189,13 +232,13 @@ describe('after a first-load splash', () => {
     render(<End />);
     await Promise.resolve();
     cleanup();
-    render(<Loading host="dw.gripe" />);
+    render(<Wearing />);
     expect(now()).toBe(0);
   });
 
   test('under StrictMode the remount never leaves the meter stuck full', () => {
     plant();
-    render(<StrictMode><End /><Loading host="dw.gripe" /></StrictMode>);
+    render(<StrictMode><End /><Wearing /></StrictMode>);
     tick(250);
     expect(now()).toBe(0);
     expect(screen.getByRole('status').textContent).toBe('');

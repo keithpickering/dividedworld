@@ -245,7 +245,7 @@ describe('the front door stages the effects mark over the account\'s', () => {
 describe('remembering the splash colors once the theme is on', () => {
   const root = document.documentElement;
   const link = () => document.querySelector<HTMLLinkElement>('link#kb-theme');
-  const colors = ['#101010', '#fafafa', '#202020', '#303030', '#404040', '#505050', '#606060'];
+  const colors = ['#101010', '#fafafa', '#202020', '#303030', '#404040', '#505050', '#606060', '#707070'];
   const setup = () => {
     document.querySelector('link#kb-theme')?.remove();
     localStorage.clear();

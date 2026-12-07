@@ -9,9 +9,9 @@
  * this is only what a screen draws.
  */
 import type { ComponentType, ReactNode } from 'react';
-import type { Settings } from '../../rules/types.ts';
+import type { Quadrant, Settings } from '../../rules/types.ts';
 import type { BeyondPost, CardRules, Gift, Reach } from '../../rules/cards.ts';
-import type { Act, Answer, Donated, DriveGift, EffectState, Id, SurfaceAct, Wallet } from '../data/api.ts';
+import type { Act, Answer, Donated, DriveGift, EffectState, Id, SurfaceAct, Tally, Wallet } from '../data/api.ts';
 import type { CardFace } from './faces.ts';
 import type { ReactionDeck } from '../reactions/deck.ts';
 
@@ -115,6 +115,8 @@ export interface CardPlay {
   readonly drive?: Id;
   /** The key of the one the server drew at this play from the card's pool (`CardRules.draws`), from the play's own payload: a card with no draws has none. */
   readonly drawn?: string;
+  /** The post's public reaction counts ({kind: count}) when the play landed, from the play's own payload (`tally`). Absent when a live totals veil withheld them, on a play beyond a post, and on plays that predate the tally (0481). */
+  readonly tallyAt?: Readonly<Record<string, number>>;
   /** A play that is over the moment it lands (a heart): it keeps no `ends` and no effect, and the Lens says what it did. From the play's own payload (`instant: true`). */
   readonly instant?: true;
   /** The public name of the character a play on a character landed on, from its payload (`targetName`): what a discipline play's Lens words call its target. */
@@ -267,6 +269,16 @@ export interface EffectProps {
   /** The version of the post `written` is for (the post's Act, or the edit that made it), where it is known: what an author's save of a version names. */
   readonly version?: Id;
   readonly reader: EffectReader;
+  /**
+   * The post's current public reaction counts, as this reader's Reactions row has them (kind to count); null where they are withheld from this reader (a blind play stands and the reader is
+   * neither the author's player nor a caster: `totalsWithheld`), where this place has none (a moment, History, the front door), and always for a card that does not set `CardUi.readsTally`. It follows the thread's tallies as they grow.
+   */
+  readonly tally: Tally | null;
+  /**
+   * The post's local reaction kinds (the kinds cards added to this one post, each with its quadrant: `localKindsOf` over the post's plays, as the reactions row has them), which a card that
+   * reads `tally` needs to know what a counted kind is, since `plays` holds only this card's. Given only to a card with `CardUi.readsTally`, on a live post; absent elsewhere (a moment, History).
+   */
+  readonly localKinds?: readonly LocalKind[];
   readonly place: EffectPlace;
   /**
    * Which reach these plays are on (the card mechanic's design, section 7): the post's own, or one above it (its board, its thread,
@@ -546,6 +558,11 @@ export interface CardUi {
    */
   readonly drawsReactions?: true;
   /**
+   * The card's effect reads the post's reaction counts (`EffectProps.tally`) and the post's local kinds (`EffectProps.localKinds`). Only such an effect is woken when a reaction lands on its post;
+   * every other card's effect is given `tally: null` and never subscribes, so a reaction does not redraw an effect that does not read it.
+   */
+  readonly readsTally?: true;
+  /**
    * A live play of this card on a post covers the post's whole row wherever a post is drawn with one (a thread's post, the ORIGIN box, the front door, a moment); the engine mounts `Cover` over the row and holds the reader's state (thread/cover.tsx);
    * where a post has no row (History, the rewind's Present, Stick Around's lifted view) nothing is covered: the card's `Effect` draws its children alone. It must have both `Cover` and `Effect`, must not be a `takeover` and must not also set
    * `foldsRow` (`instanceUiProblems`).
@@ -637,4 +654,15 @@ export interface CardUi {
   readonly logDraw?: { readonly verb: string; readonly noun: string; readonly nouns: string; readonly surface: string };
   /** For a card with `CardRules.surface`: the verb of the post's own wash, after its subject ("washed": "You washed 9% of the wall off your post #4"). The engine's own is "washed". */
   readonly logWash?: { readonly verb: string };
+}
+
+/** A reaction a card added to one post (a `reaction` card's play, card notes Part 3): the key it is tallied under, its emoji and the quadrant it scores in. */
+export interface LocalKind {
+  /** `x-` and the emoji's code points (`localKey`): what a tally and `react` carry. */
+  readonly key: string;
+  readonly emoji: string;
+  readonly quadrant: Quadrant;
+  readonly play: Id;
+  /** An admin ended its play: the kind is no longer offered, and what it earned stays counted. */
+  readonly ended: boolean;
 }

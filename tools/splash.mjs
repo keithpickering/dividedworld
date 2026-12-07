@@ -8,6 +8,11 @@
  *     player last saw are set on the root's inline style by the script, which wins over both.
  *   - a classic script, first in <head>: engine/ui/frame/splash/boot.ts bundled to one IIFE with the real globals.
  *   - the markup, first in <body>, before #root.
+ * The composition root also gives it two things only it knows (docs/plans/2026-12-06-browser-toolbar-design.md, section 4): the glass
+ * paths (`glassPaths`, the one map the app routes from), written into the script as a JSON array so it can tell a board path from
+ * a glass one; and the instance's throbber strip (`throbber`: the file and its frame count), emitted as an asset and named in the
+ * stylesheet as --kb-splash-throbber and --kb-splash-throbber-frames. With no strip the markup draws the engine's own globe. The plugin
+ * names no instance: both come in as options.
  * The sources are TypeScript and this is a plain .mjs run under `vite build`, Vitest and the dev server alike, so they are
  * read by esbuild (Vite's own dependency), never imported directly. Build emits both files as hashed assets; the dev server
  * answers /@kayfabb/splash.css and /@kayfabb/splash.js, rebuilding each from its sources on every request.
@@ -23,7 +28,7 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 const SPLASH_DIR = path.join(repoRoot, 'engine/ui/frame/splash');
 const CSS_FILE = path.join(SPLASH_DIR, 'splash.css');
 /** Not colors and not saved by the script: the plain values the splash's text and meter take from the theme, keyed by the splash's own custom property (its value is the theme token it reads). */
-const PLAIN = { '--kb-splash-font': '--kb-font-body', '--kb-splash-size': '--kb-size-small', '--kb-splash-radius': '--kb-radius', '--kb-splash-radius-inner': '--kb-radius-inner' };
+const PLAIN = { '--kb-splash-font': '--kb-font-body', '--kb-splash-chrome-font': '--kb-font-chrome', '--kb-splash-size': '--kb-size-small', '--kb-splash-radius': '--kb-radius', '--kb-splash-radius-inner': '--kb-radius-inner' };
 const TOKENS_CSS = path.join(repoRoot, 'engine/ui/tokens.css');
 /** @type {import('esbuild').BuildOptions} */
 const ESBUILD = { bundle: true, write: false, metafile: true, logLevel: 'silent' };
@@ -34,10 +39,11 @@ function inputsOf(result) {
 }
 
 /**
- * The splash's page script, as an IIFE: boot.ts with the load limit and the real globals.
+ * The splash's page script, as an IIFE: boot.ts with the load limit, the glass paths and the real globals.
+ * @param {readonly string[]} glassPaths the paths that are glass pages
  * @returns {Promise<{ text: string, files: string[] }>} the script and the source files it was bundled from
  */
-async function scriptSource() {
+async function scriptSource(glassPaths) {
   const r = await build({
     stdin: {
       contents: `import { bootSplash } from './boot.ts';
@@ -49,6 +55,7 @@ bootSplash({
   now: () => performance.now(),
   setTimeout: (fn, ms) => window.setTimeout(fn, ms),
   limitMs: LOAD_LIMIT_MS,
+  glassPaths: ${JSON.stringify([...glassPaths])},
 });`,
       resolveDir: SPLASH_DIR,
       sourcefile: 'splash-entry.ts',
@@ -60,27 +67,29 @@ bootSplash({
 
 /**
  * The markup and the saved tokens' names, from the TypeScript sources.
+ * @param {boolean} [globe] whether the throbber corner draws the engine's own globe (an instance with no strip)
  * @returns {Promise<{ html: string, tokens: string[], files: string[] }>} with the source files they were read from
  */
-async function markupAndTokens() {
+async function markupAndTokens(globe = true) {
   const r = await build({
     stdin: {
-      contents: "export { SPLASH_HTML } from './markup.ts'; export { SPLASH_TOKENS } from './stored.ts';",
+      contents: "export { splashHtml } from './markup.ts'; export { SPLASH_TOKENS } from './stored.ts';",
       resolveDir: SPLASH_DIR,
       sourcefile: 'splash-parts.ts',
     },
     ...ESBUILD, format: 'esm', platform: 'node',
   });
   const mod = await import(`data:text/javascript;base64,${Buffer.from(r.outputFiles[0].text).toString('base64')}`);
-  return { html: mod.SPLASH_HTML, tokens: mod.SPLASH_TOKENS, files: inputsOf(r) };
+  return { html: mod.splashHtml(globe), tokens: mod.SPLASH_TOKENS, files: inputsOf(r) };
 }
 
 /**
  * The stylesheet: the fallback block(s), then splash.css. A fault in the theme throws.
  * @param {string} fallbackTheme the path of the theme whose colors are the fallback
+ * @param {{ url: string, frames: number } | null} strip the throbber strip's URL and frame count, or null for none
  * @returns {Promise<{ text: string, files: string[] }>} the stylesheet and the files it was read from
  */
-async function styleSource(fallbackTheme) {
+async function styleSource(fallbackTheme, strip) {
   const { tokens, files } = await markupAndTokens();
   const asked = [...tokens, ...Object.values(PLAIN)];
   const text = fs.readFileSync(fallbackTheme, 'utf8');
@@ -96,26 +105,46 @@ async function styleSource(fallbackTheme) {
   const lines = (values, names) => names.map((t) => `  --kb-splash-${t.slice('--kb-'.length)}: ${values[t]};`).join('\n');
   let css = `:root {\n${lines(base, tokens)}\n${Object.entries(PLAIN).map(([own, theme]) => `  ${own}: ${base[theme]};`).join('\n')}\n}\n`;
   if (preview.light && preview.dark) css += `@media (prefers-color-scheme: dark) {\n  :root {\n${lines(preview.dark, tokens).replace(/^/gmu, '  ')}\n  }\n}\n`;
+  /* Not themed and not saved: the throbber's box takes the engine's own color (--kb-tb-throbber-bg, black in every theme), and its picture is the instance's. */
+  const throbber = strip ? `url(${JSON.stringify(strip.url)})` : 'none';
+  const throbberBg = engine.root.get('--kb-tb-throbber-bg');
+  if (!throbberBg) throw new Error(`${TOKENS_CSS}: --kb-tb-throbber-bg is not set on :root`);
+  /* Nor are the toolbar's words and Address well: Windows Classic's black and white in every theme (design, section 2). */
+  const [tbWhite, tbBlack] = ['--kb-tb-white', '--kb-tb-black'].map((t) => {
+    const v = engine.root.get(t);
+    if (!v) throw new Error(`${TOKENS_CSS}: ${t} is not set on :root`);
+    return v;
+  });
+  css += `:root {\n  --kb-splash-tb-paper: ${tbWhite};\n  --kb-splash-tb-ink: ${tbBlack};\n  --kb-splash-throbber-bg: ${throbberBg};\n  --kb-splash-throbber: ${throbber};\n  --kb-splash-throbber-frames: ${strip ? strip.frames : 1};\n}\n`;
   return { text: css + '\n' + fs.readFileSync(CSS_FILE, 'utf8'), files: [...files, fallbackTheme, TOKENS_CSS, CSS_FILE] };
 }
 
 /**
  * The plugin. A fault in the fallback theme throws at `vite build`'s start and at the dev server's start.
- * @param {{ fallbackTheme: string }} options the path of the theme whose colors are the fallback
+ * @param {{ fallbackTheme: string, glassPaths?: readonly string[], throbber?: { strip: string, frames: number } }} options the path of
+ *   the theme whose colors are the fallback; the paths that are glass pages; and the throbber strip's file with its frame count
  * @returns {import('vite').Plugin}
  */
-export function splashPlugin({ fallbackTheme }) {
+export function splashPlugin({ fallbackTheme, glassPaths = [], throbber }) {
   let config;
   const emitted = {};
+  /* The strip as the page names it: its hashed asset in a build, the dev server's own path otherwise. */
+  const strip = () => (throbber ? { url: emitted.strip ?? '/@kayfabb/throbber.webp', frames: throbber.frames } : null);
   return {
     name: 'kayfabb-splash',
     configResolved(c) { config = c; },
     async buildStart() {
+      const build = config.command === 'build';
+      /* The strip is emitted first, so the stylesheet can name it by its hashed name. */
+      if (throbber && build) {
+        const name = path.basename(throbber.strip);
+        emitted.strip = config.base + this.getFileName(this.emitFile({ type: 'asset', name, source: fs.readFileSync(throbber.strip) }));
+      }
       /* Both are made here in either mode, so a fault throws at startup; every file they read is watched. */
-      const style = await styleSource(fallbackTheme);
-      const script = await scriptSource();
-      for (const f of new Set([...style.files, ...script.files])) this.addWatchFile(f);
-      if (config.command !== 'build') return;
+      const style = await styleSource(fallbackTheme, strip());
+      const script = await scriptSource(glassPaths);
+      for (const f of new Set([...style.files, ...script.files, ...(throbber ? [throbber.strip] : [])])) this.addWatchFile(f);
+      if (!build) return;
       /* Assets with their source in hand have their hashed names at once, so the page can name them. */
       emitted.css = this.getFileName(this.emitFile({ type: 'asset', name: 'splash.css', source: style.text }));
       emitted.js = this.getFileName(this.emitFile({ type: 'asset', name: 'splash.js', source: script.text }));
@@ -123,10 +152,16 @@ export function splashPlugin({ fallbackTheme }) {
     configureServer(server) {
       server.middlewares.use(async (req, res, next) => {
         const url = (req.url ?? '').split('?')[0];
+        if (throbber && url === '/@kayfabb/throbber.webp') {
+          res.setHeader('Content-Type', 'image/webp');
+          res.setHeader('Cache-Control', 'no-cache');
+          res.end(fs.readFileSync(throbber.strip));
+          return;
+        }
         if (url !== '/@kayfabb/splash.css' && url !== '/@kayfabb/splash.js') return next();
         try {
           const css = url.endsWith('.css');
-          const { text } = css ? await styleSource(fallbackTheme) : await scriptSource();
+          const { text } = css ? await styleSource(fallbackTheme, strip()) : await scriptSource(glassPaths);
           res.setHeader('Content-Type', css ? 'text/css; charset=utf-8' : 'text/javascript; charset=utf-8');
           res.setHeader('Cache-Control', 'no-cache');
           res.end(text);
@@ -140,7 +175,7 @@ export function splashPlugin({ fallbackTheme }) {
         const base = dev ? '/@kayfabb/' : config.base;
         const css = dev ? `${base}splash.css` : base + emitted.css;
         const js = dev ? `${base}splash.js` : base + emitted.js;
-        const { html: markup } = await markupAndTokens();
+        const { html: markup } = await markupAndTokens(!throbber);
         return {
           html: html.replace(/<body[^>]*>/u, (m) => `${m}\n${markup}`),
           tags: [

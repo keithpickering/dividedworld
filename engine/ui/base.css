@@ -326,6 +326,7 @@ canvas[data-kb-landing='page'] {
 .kb-button[data-kb-primary] {
   color: var(--kb-button-primary-fg);
   background: var(--kb-button-primary-bg);
+  border-color: var(--kb-button-primary-edge);
   font-weight: bold;
   text-shadow: var(--kb-button-primary-fg-shadow);
   /* Today's second pixel, drawn inside the first, unless a theme sets its own. */
@@ -336,6 +337,47 @@ canvas[data-kb-landing='page'] {
 .kb-button[data-kb-primary]:hover:not(:disabled, [aria-disabled='true']) {
   color: var(--kb-button-primary-hover-fg);
   background: var(--kb-button-primary-hover-bg);
+}
+
+/*
+ * The accents (docs/plans/2026-12-06-button-accents.md): a kind of button a skin may give a face of its own. Each family's tokens default
+ * to the face the button has without it (tokens.css). Never on a button that cannot be pressed now, which draws disabled below, and a
+ * primary search button takes the primary-search family, which keeps the primary's size and weight from the rule above.
+ */
+.kb-button[data-kb-accent='create']:not(:disabled, [aria-disabled='true']) {
+  color: var(--kb-button-create-fg);
+  text-shadow: var(--kb-button-create-fg-shadow);
+  background: var(--kb-button-create-bg);
+  border-color: var(--kb-button-create-edge);
+}
+
+.kb-button[data-kb-accent='create']:hover:not(:disabled, [aria-disabled='true']) {
+  color: var(--kb-button-create-hover-fg);
+  background: var(--kb-button-create-hover-bg);
+}
+
+.kb-button[data-kb-accent='search']:not([data-kb-primary], :disabled, [aria-disabled='true']) {
+  color: var(--kb-button-search-fg);
+  text-shadow: var(--kb-button-search-fg-shadow);
+  background: var(--kb-button-search-bg);
+  border-color: var(--kb-button-search-edge);
+}
+
+.kb-button[data-kb-accent='search']:hover:not([data-kb-primary], :disabled, [aria-disabled='true']) {
+  color: var(--kb-button-search-hover-fg);
+  background: var(--kb-button-search-hover-bg);
+}
+
+.kb-button[data-kb-primary][data-kb-accent='search']:not(:disabled, [aria-disabled='true']) {
+  color: var(--kb-button-primary-search-fg);
+  text-shadow: var(--kb-button-primary-search-fg-shadow);
+  background: var(--kb-button-primary-search-bg);
+  border-color: var(--kb-button-primary-search-edge);
+}
+
+.kb-button[data-kb-primary][data-kb-accent='search']:hover:not(:disabled, [aria-disabled='true']) {
+  color: var(--kb-button-primary-search-hover-fg);
+  background: var(--kb-button-primary-search-hover-bg);
 }
 
 .kb-button[aria-expanded='true'],

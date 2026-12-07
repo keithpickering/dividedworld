@@ -213,6 +213,9 @@ async function openTurnAt(page: Page, width: number, height = 1000) {
   await expect(dialog).toBeVisible();
   /* The entrance scales the box's rect (motion tokens: scale 0.98) until it ends: measure from the boxes only once it has. */
   await expect.poll(() => dialog.evaluate((el) => { const box = el as HTMLElement & { currentCSSZoom?: number }; return Math.abs(box.getBoundingClientRect().width - box.offsetWidth * (box.currentCSSZoom ?? 1)); })).toBeLessThan(0.01);
+  /* A width within 0.01px is still scale 0.99997 on the ease's tail, which leaves a 44px box 43.9999px (and a card 0.0002px lower than its arrows' end) on a slow machine:
+     the ease has ended when the box has no animation of its own running (a flake, not the toolbar's: /characters is a glass page and draws none). */
+  await expect.poll(() => dialog.evaluate((el) => el.getAnimations().length)).toBe(0);
   return dialog;
 }
 const classGroup = (dialog: ReturnType<Page['locator']>) => dialog.getByRole('group', { name: 'Turn to' });

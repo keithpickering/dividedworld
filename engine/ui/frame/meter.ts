@@ -1,7 +1,7 @@
 /**
- * The banner's right side: the address the board is at, and the loading meter beside it (the forum-load
- * design, section 7; the spike's placement B). A game piece, the 2003 progress bar: a sunken well of
- * blocks that march in while a page opens and run full when it lands.
+ * The loading meter's behavior, one hook the toolbar and `Loading` both draw from (the forum-load design,
+ * section 7; the spike's placement B). A game piece, the 2003 progress bar: a sunken well of blocks that
+ * march in while a page opens and run full when it lands.
  *
  * The meter runs while a click's load is out (`useNavigation().pending`) or a screen has handed a read
  * of its own to `track`. Its value climbs `90 - (90 - p) * 0.82` every 120 ms, so it slows toward 90
@@ -10,24 +10,24 @@
  * the location changing while nothing is out, and shows only the full flash. Reduced motion (the
  * device's, or the account's override, engine/ui/appearance.ts) is a CSS matter: the fill steps.
  *
- * The text is the host at rest and `Opening {host}{path}…` while a click's load is out. A path segment
- * that is a UUID is cut to its first eight characters and an ellipsis, and the query and the fragment
- * are never shown. The status is read aloud when a load lands and is empty otherwise. The words stand on one line of a fixed width, cut
- * with an ellipsis where they run long, so a click's `Opening …` moves nothing around them (frame.css, .kb-address).
+ * `phase` says what is out: `opening` while a click's load is out and not silent, `waiting` while only
+ * tracked reads (or a silent retry) are out, `rest` otherwise. `to` is the pending address.
  * After a first-load splash the meter mounts full and lands (the first-load splash design, section 4).
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigation } from '../router.tsx';
-import { shortenPath } from './address.ts';
 import { takeSplashLanding } from './splash/handoff.ts';
 
 const TICK_MS = 120;
 const HOLD_MS = 250;
 
-export function Loading({ host = globalThis.location?.host ?? '' }: { readonly host?: string }) {
+export type MeterPhase = 'opening' | 'waiting' | 'rest';
+
+export function useMeter(): { value: number; loaded: boolean; busy: boolean; phase: MeterPhase; to: string | null } {
   const { pending, tracking, outcome } = useNavigation();
   const { path, query } = useLocation();
   const busy = pending !== null || tracking > 0;
+  const phase: MeterPhase = pending !== null && !pending.silent ? 'opening' : busy ? 'waiting' : 'rest';
   const [value, setValue] = useState(0);
   const [loaded, setLoaded] = useState(false);
   const timers = useRef<{ tick?: ReturnType<typeof setInterval>; hold?: ReturnType<typeof setTimeout> }>({});
@@ -80,14 +80,5 @@ export function Loading({ host = globalThis.location?.host ?? '' }: { readonly h
     return drop;
   }, []);
 
-  const opening = pending ? `Opening ${host}${shortenPath(pending.to)}`.replace(/…?$/u, '…') : host;
-  return (
-    <span className="kb-address">
-      <span className="kb-address-text">{opening}</span>
-      <span className="kb-meter" role="progressbar" aria-label="Loading the page" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(value)}>
-        <span className="kb-meter-fill" style={{ width: `${value}%` }} />
-      </span>
-      <span className="kb-visually-hidden" role="status">{loaded ? 'Page loaded' : ''}</span>
-    </span>
-  );
+  return { value, loaded, busy, phase, to: pending?.to ?? null };
 }

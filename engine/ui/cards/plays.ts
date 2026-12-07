@@ -16,7 +16,7 @@ import { useKayfa } from '../context.tsx';
 import { BEYOND_POST, fallsOn, type BeyondPost, type CardRules } from '../../rules/cards.ts';
 import { localKey, singleEmoji } from '../../rules/emoji.ts';
 import { QUADRANTS, type Quadrant, type Settings, type Span } from '../../rules/types.ts';
-import type { CardPlay, CardUi, CardView, KitControl, Opening } from './types.ts';
+import type { CardPlay, CardUi, CardView, KitControl, LocalKind, Opening } from './types.ts';
 import { endsWords, keptEndedWords } from './marks.ts';
 import { backoff, REPEAT_TRIES } from './tails.ts';
 
@@ -96,6 +96,13 @@ export function withHandedOut(plays: readonly CardPlay[]): readonly CardPlay[] {
   return plays.map((p) => (counts.has(p.id) ? { ...p, handedOut: counts.get(p.id)! } : p));
 }
 
+/** A payload's `tally` as the counts a play was made on: an object whose values are all non-negative integers, else nothing. */
+function tallyAtOf(raw: unknown): { readonly tallyAt?: Readonly<Record<string, number>> } {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return {};
+  const counts = Object.entries(raw);
+  return counts.every(([, n]) => typeof n === 'number' && Number.isInteger(n) && n >= 0) ? { tallyAt: Object.fromEntries(counts) as Record<string, number> } : {};
+}
+
 /**
  * A card play, from its card Act or its set Act (a card back); null for any other Act, or a card Act with no card in it. A spring
  * is no play of its own: `Plays.add` reveals the back it names.
@@ -132,6 +139,7 @@ export function playOf(act: Act): CardPlay | null {
     ...(act.untaken === true ? { untaken: true as const } : {}),
     ...(typeof act.payload.drive === 'string' ? { drive: act.payload.drive } : {}),
     ...(typeof act.payload.drawn === 'string' ? { drawn: act.payload.drawn } : {}),
+    ...(tallyAtOf(act.payload.tally)),
     ...(typeof act.payload.targetName === 'string' ? { targetName: act.payload.targetName } : {}),
     ...(handedBackOf(act.payload.handedBack)),
     ...(pierceOf(act.payload.pierce)),
@@ -293,16 +301,7 @@ export function useAt(ends: readonly number[]): number {
 /** The plays a card of the rules reaches nothing beyond a post with, still in force on their post: not caught, not a card back, not reversed by an admin, not one that did not take. */
 const standing = (p: CardPlay): boolean => !p.caught && !p.faceDown && !p.untaken && !p.reach;
 
-/** A reaction a card added to one post (a `reaction` card's play, card notes Part 3): the key it is tallied under, its emoji and the quadrant it scores in. */
-export interface LocalKind {
-  /** `x-` and the emoji's code points (`localKey`): what a tally and `react` carry. */
-  readonly key: string;
-  readonly emoji: string;
-  readonly quadrant: Quadrant;
-  readonly play: Id;
-  /** An admin ended its play: the kind is no longer offered, and what it earned stays counted. */
-  readonly ended: boolean;
-}
+export type { LocalKind };
 
 /**
  * The post-local reaction kinds a post's plays of a `reaction` card add, in play order, each once: a play that was caught, did not take or holds a
@@ -330,6 +329,14 @@ export function blindPlaysOf(plays: readonly CardPlay[], cards: readonly Pick<Ca
   return plays
     .filter((p) => standing(p) && !p.reversed && !p.opened && !p.cut && p.ends !== undefined && Date.parse(p.ends) > now && cards.some((c) => c.key === p.card && c.veil === 'totals'))
     .map((p) => ({ play: p.id, caster: p.caster, ends: p.ends! }));
+}
+
+/**
+ * Whether a post's reaction totals are withheld from a reader: a blind play stands on the post and the reader is neither its author's player nor a caster of one. The one place it is
+ * stated: the reactions row (`useReactionChips`) hides the totals by it, and an effect is given `tally: null` by it, so the two cannot drift.
+ */
+export function totalsWithheld(blind: readonly BlindPlay[], isAuthor: boolean, isCaster: boolean): boolean {
+  return blind.length > 0 && !(isAuthor || isCaster);
 }
 
 /**

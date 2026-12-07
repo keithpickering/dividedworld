@@ -11,7 +11,7 @@ import { KayfaProvider, useKayfa } from '../../../engine/ui/context.tsx';
 import { SettingsScreen } from '../../../engine/ui/account/Settings.tsx';
 import { buildWorld, renderIn } from '../../../engine/ui/test-world.tsx';
 import { instanceUiProblems } from '../../../engine/ui/tips/problems.ts';
-import { MODES, tokensOf } from '../../../engine/ui/contrast.ts';
+import { MODES, backgroundStops, parseColor, resolveToken, tokensOf } from '../../../engine/ui/contrast.ts';
 import glassData from './glass.json';
 import { instance } from '../index.ts';
 import { instanceUi } from './index.ts';
@@ -65,6 +65,28 @@ describe('Divided World\'s themes', () => {
       expect(t['--kb-logo-mark-size'], mode).toMatch(/^[1-9]/u);
       const first = /^"?([^",]+)"?/u.exec(t['--kb-font-logo'] ?? '')?.[1];
       expect(bundled.has(first ?? ''), `${mode}: ${t['--kb-font-logo']}`).toBe(true);
+    }
+  });
+
+  test('Fan Site draws its primary and creating buttons as red blocks, search as yellow, the rest blue, and its heads with no bronze block', () => {
+    const tokens = tokensOf(readFileSync('engine/ui/tokens.css', 'utf8'), readFileSync('instances/divided-world/ui/themes/fan-site.css', 'utf8'));
+    /* The hue of every stop a face paints, its rivets included: 0 to 360. */
+    const hues = (t: (typeof tokens)['dark'], name: string) => backgroundStops(resolveToken(t, name)).map((stop) => {
+      const [r, g, b] = parseColor(stop).map((c) => c / 255) as [number, number, number];
+      const max = Math.max(r, g, b), d = max - Math.min(r, g, b);
+      if (d === 0) return Number.NaN;
+      const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+      return (h * 60 + 360) % 360;
+    });
+    const red = (h: number) => h <= 12 || h >= 348, yellow = (h: number) => h >= 35 && h <= 60, blue = (h: number) => h >= 215 && h <= 250;
+    for (const mode of MODES) {
+      const t = tokens[mode];
+      for (const face of ['--kb-button-primary-bg', '--kb-button-primary-hover-bg', '--kb-button-create-bg', '--kb-button-create-hover-bg']) expect(hues(t, face).every(red), `${mode} ${face}`).toBe(true);
+      for (const face of ['--kb-button-search-bg', '--kb-button-search-hover-bg', '--kb-button-primary-search-bg', '--kb-button-primary-search-hover-bg']) expect(hues(t, face).every(yellow), `${mode} ${face}`).toBe(true);
+      for (const face of ['--kb-button-bg', '--kb-button-hover-bg']) expect(hues(t, face).every(blue), `${mode} ${face}`).toBe(true);
+      expect(resolveToken(t, '--kb-button-primary-edge'), mode).not.toBe(resolveToken(t, '--kb-button-edge'));
+      const head = resolveToken(t, '--kb-head-bg').toLowerCase();
+      for (const bronze of ['%235a3a00', '%236e4800', '%232a1800']) expect(head, `${mode} ${bronze}`).not.toContain(bronze);
     }
   });
 

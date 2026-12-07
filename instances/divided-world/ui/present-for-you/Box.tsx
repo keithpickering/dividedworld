@@ -1,7 +1,7 @@
 /**
  * Present For You's box (docs/plans/2026-12-05-present-renders-design.md, sections 1 and 3): the rendered present, tinted in the giver's wrapping, drawn as a sprite sheet by
  * `background-position` (the sheet is `frames` frames wide, so `background-size` is frames x 100%). `state` picks the sheet: `rest` is one frame; `shake` loops at the manifest's fps;
- * `open` plays once, stops on its last frame and calls `onOpened`. Frames step on the page's clock (`requestAnimationFrame`'s timestamp, as the steel chair's frame loop runs), so a
+ * `open` plays once at OPEN_FPS (timing.ts: slower than the sheet's own rate, so the recoil is seen), stops on its last frame and calls `onOpened`. Frames step on the page's clock (`requestAnimationFrame`'s timestamp, as the steel chair's frame loop runs), so a
  * hidden tab does not run it. Under reduced motion the rest frame is drawn and `onOpened` is called at once.
  *
  * Until `tintedSheet` answers, and when it answers null, the old SVG box is drawn, filled in the same paper and ribbon colors, so a box is never blank.
@@ -10,7 +10,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useMotionReduced } from '../../../../engine/ui/appearance.ts';
 import { paperOf, ribbonOf, type Wrapping } from '../../cards/present-wrapping.ts';
 import manifest from './art/manifest.json';
-import { releaseSheet, tintedSheet } from './sheets.ts';
+import { decodedSheet, releaseSheet, tintedSheet } from './sheets.ts';
+import { OPEN_FPS } from './timing.ts';
 
 export interface BoxProps {
   readonly wrapping: Wrapping;
@@ -58,7 +59,9 @@ export function Box({ wrapping, state, onOpened }: BoxProps) {
   const let_go = (): void => { if (held.current !== null) releaseSheet(held.current.name, held.current.wrapping); held.current = null; };
   useEffect(() => {
     let live = true;
-    void tintedSheet(name, wrapping).then((url) => {
+    void tintedSheet(name, wrapping).then(async (url) => {
+      /* The new sheet is decoded before it replaces the one on screen, so the box never blinks blank between states. */
+      if (url !== null) await decodedSheet(url);
       if (!live) { if (url !== null) releaseSheet(name, wrapping); return; }
       let_go();
       if (url !== null) held.current = { name, wrapping: { paper: wrapping.paper, ribbon: wrapping.ribbon } };
@@ -75,7 +78,7 @@ export function Box({ wrapping, state, onOpened }: BoxProps) {
   useEffect(() => {
     setFrame(0);
     if (reduced || state === 'rest' || !ready) return;
-    const fps = sheet.fps ?? 24;
+    const fps = state === 'open' ? OPEN_FPS : sheet.fps ?? 24;
     let raf = 0;
     let start: number | null = null;
     let done = false;

@@ -42,7 +42,7 @@ const manifest: BoardManifest = {
     { id: 'general-about', role: 'text', name: 'Anything and everything. The staff are watching.', box: 'position', buildShift: { y: 14.8 + PHONE_MAST } },
     { id: 'last-who', role: 'link', name: 'Mrs. Hooligan', nth: 0, box: 'position', buildShift: { x: 16.14, y: 30.58 + PHONE_MAST + 1.54 } },
     { id: 'last-time', role: 'link', name: 'Oct 6', buildName: 'Oct 6 — latest post in General', box: 'position', buildShift: { x: 38.91, y: 28.19 + PHONE_MAST + 3.43 } },
-    { id: 'online', role: 'heading', name: 'Who is online', buildShift: { y: 664.42 } },
+    { id: 'online', role: 'heading', name: 'Who is online', buildShift: { y: 655.85 + PHONE_MAST } },
     { id: 'footer', role: 'contentinfo', name: '', box: 'position', type: false, buildShift: { y: 656.77 + PHONE_MAST + 3.43 } },
   ],
   /* The second screen, a board's thread list, stands 414px to the right on the board page (the screens 24px apart): the build is the story `Boards/02 Board`, held at that offset. */

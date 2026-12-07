@@ -61,7 +61,7 @@ test('a player starts a thread, replies quoting it, edits, spins a thread from i
   const played = await runAction(asAnn, instance, { action: 'playCard', card: 'whoops', character: ann.character, target: act.id, config: { color: 'Teal', seed: 1 }, message: ' Oops. ' });
   assert.equal(played.status, 200, JSON.stringify(played));
   const { seed, ...payload } = (played.body as { payload: { seed: unknown } }).payload;
-  assert.deepEqual(payload, { card: 'whoops', layer: 1, message: 'Oops.', config: { color: 'teal' } });
+  assert.deepEqual(payload, { card: 'whoops', layer: 1, message: 'Oops.', config: { color: 'teal' }, tally: { tomato: 1 } });
   assert.ok(Number.isSafeInteger(seed) && (seed as number) >= 0 && (seed as number) < 2 ** 31, `the server's seed: ${seed}`);
   const k = (played.body as { id: string }).id;
   assert.equal(Number(sql(`select balance from wallets where account = '${ann.account}'`)), 200, 'a short post: the play costs nothing more');

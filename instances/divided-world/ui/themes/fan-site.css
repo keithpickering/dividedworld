@@ -5,9 +5,10 @@
  * written into this file (one mushroom in a 156 by 186 tile), never a sprite and never a fetch, royal-blue panels with pale-blue text, a teal
  * bar, yellow links in the boards' bar, and column heads in the old grid-of-squares texture. The period-themes design
  * (docs/plans/2026-12-05-period-themes-design.md) adds a level strip of riveted blocks along the foot, with stacked blocks, a mushroom
- * and floating blocks at the right edge; Bungee lettering in red with a white edge; a bronze block at the left of the heads, which the
- * current-page band leaves out (--kb-pager-here-bg is the same bar without it); beveled,
- * riveted buttons in Silkscreen; and mushroom folders, lit and dim, with a flame for hot. Dark only, so it sets its tokens on :root and
+ * and floating blocks at the right edge; the name in Mayro Kart Retro, the kart games' lettering, red with a white edge and spaced
+ * so the edges part (Bungee stands in while it loads); beveled, riveted buttons in Silkscreen, blue, with the
+ * primary and creating buttons red and search yellow (docs/plans/2026-12-06-button-accents.md, which also took the
+ * bronze block off the heads); and mushroom folders, lit and dim, with a flame for hot. Dark only, so it sets its tokens on :root and
  * in both dark blocks alike (the board look design, section 1). The game's own pieces keep the house theme's colors.
  */
 :root {
@@ -15,7 +16,7 @@
   --kb-font-mono: "Courier New", Courier, "Liberation Mono", monospace;
   --kb-size-logo: 1.75rem;
   --kb-size-logo-phone: 1.375rem;
-  --kb-logo-spacing: 0.01em;
+  --kb-logo-spacing: 0.12em;
   --kb-logo-leading: 1;
   --kb-font-badge: Silkscreen, "Courier New", monospace;
   --kb-button-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55), inset 0 -1px 0 rgb(0 0 0 / 0.25), 1px 2px 3px rgb(0 0 0 / 0.35);
@@ -62,8 +63,7 @@
   --kb-row-1: #2234a8;
   --kb-row-2: #1d2e98;
   --kb-row-3: #18268a;
-  --kb-head-bg: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none'><g transform='translate(0 0)'><rect width='16' height='16' fill='%235a3a00'/><path d='M0 16V0H16L14 2H2V14Z' fill='%236e4800'/><path d='M16 0V16H0L2 14H14V2Z' fill='%232a1800'/><circle cx='4.5' cy='4.5' r='1' fill='%232a1800'/><circle cx='11.5' cy='4.5' r='1' fill='%232a1800'/><circle cx='4.5' cy='11.5' r='1' fill='%232a1800'/><circle cx='11.5' cy='11.5' r='1' fill='%232a1800'/></g></svg>") 0 50% / 8px 8px no-repeat, linear-gradient(transparent 20%, #060a3c 100%), repeating-linear-gradient(90deg, #404f7a 0 3px, transparent 3px 4px), repeating-linear-gradient(0deg, #404f7a 0 3px, transparent 3px 4px), linear-gradient(#2e47b0, #1a2fa8 55%, #0a1468);
-  --kb-pager-here-bg: linear-gradient(transparent 20%, #060a3c 100%), repeating-linear-gradient(90deg, #404f7a 0 3px, transparent 3px 4px), repeating-linear-gradient(0deg, #404f7a 0 3px, transparent 3px 4px), linear-gradient(#2e47b0, #1a2fa8 55%, #0a1468);
+  --kb-head-bg: linear-gradient(transparent 20%, #060a3c 100%), repeating-linear-gradient(90deg, #404f7a 0 3px, transparent 3px 4px), repeating-linear-gradient(0deg, #404f7a 0 3px, transparent 3px 4px), linear-gradient(#2e47b0, #1a2fa8 55%, #0a1468);
   --kb-head-fg: #22d4ff;
   --kb-head-focus: #ffff66;
   --kb-head-shadow: 0 1px 0 #000;
@@ -92,13 +92,33 @@
   --kb-button-fg: #fff;
   --kb-button-fg-shadow: 0 1px 0 #000, 0 0 5px rgb(34 212 255 / 0.55);
   --kb-button-case: uppercase;
-  --kb-button-primary-bg: radial-gradient(circle, #0a1468 0 1.4px, transparent 1.7px) 0 0 / 8px 8px no-repeat, radial-gradient(circle, #0a1468 0 1.4px, transparent 1.7px) 100% 0 / 8px 8px no-repeat, radial-gradient(circle, #0a1468 0 1.4px, transparent 1.7px) 0 100% / 8px 8px no-repeat, radial-gradient(circle, #0a1468 0 1.4px, transparent 1.7px) 100% 100% / 8px 8px no-repeat, linear-gradient(#2b43a5, #1a2fa8 55%, #0a1468);
-  --kb-button-primary-fg: #22d4ff;
+  --kb-button-primary-bg: radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 0 0 / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 100% 0 / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 0 100% / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 100% 100% / 8px 8px no-repeat, linear-gradient(#c84842 0%, #d42420 48%, #a01014 52%, #c01e22 100%);
+  --kb-button-primary-fg: #fff;
   --kb-button-primary-fg-shadow: 0 1px 0 #000;
   --kb-button-hover-bg: radial-gradient(circle, #0a1468 0 1.4px, transparent 1.7px) 0 0 / 8px 8px no-repeat, radial-gradient(circle, #0a1468 0 1.4px, transparent 1.7px) 100% 0 / 8px 8px no-repeat, radial-gradient(circle, #0a1468 0 1.4px, transparent 1.7px) 0 100% / 8px 8px no-repeat, radial-gradient(circle, #0a1468 0 1.4px, transparent 1.7px) 100% 100% / 8px 8px no-repeat, linear-gradient(#6170b3 0%, #4968ec 48%, #2a3fb8 52%, #3a54d8 100%);
   --kb-button-hover-fg: #fff;
-  --kb-button-primary-hover-bg: radial-gradient(circle, #0a1468 0 1.4px, transparent 1.7px) 0 0 / 8px 8px no-repeat, radial-gradient(circle, #0a1468 0 1.4px, transparent 1.7px) 100% 0 / 8px 8px no-repeat, radial-gradient(circle, #0a1468 0 1.4px, transparent 1.7px) 0 100% / 8px 8px no-repeat, radial-gradient(circle, #0a1468 0 1.4px, transparent 1.7px) 100% 100% / 8px 8px no-repeat, linear-gradient(#30459b, #2a3eb6 55%, #1a2478);
-  --kb-button-primary-hover-fg: #22d4ff;
+  --kb-button-primary-hover-bg: radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 0 0 / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 100% 0 / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 0 100% / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 100% 100% / 8px 8px no-repeat, linear-gradient(#c64640 0%, #da2a26 48%, #b0161a 52%, #ca2428 100%);
+  --kb-button-primary-hover-fg: #fff;
+  /* Primary and creating buttons are red bolt blocks; search, the banner's and the search page's, yellow; the rest stay blue. */
+  --kb-button-primary-edge: #f6a8a0 #480606 #480606 #f6a8a0;
+  --kb-button-create-bg: var(--kb-button-primary-bg);
+  --kb-button-create-fg: var(--kb-button-primary-fg);
+  --kb-button-create-fg-shadow: var(--kb-button-primary-fg-shadow);
+  --kb-button-create-edge: var(--kb-button-primary-edge);
+  --kb-button-create-hover-bg: var(--kb-button-primary-hover-bg);
+  --kb-button-create-hover-fg: var(--kb-button-primary-hover-fg);
+  --kb-button-search-bg: radial-gradient(circle, #b87c00 0 1.4px, transparent 1.7px) 0 0 / 8px 8px no-repeat, radial-gradient(circle, #b87c00 0 1.4px, transparent 1.7px) 100% 0 / 8px 8px no-repeat, radial-gradient(circle, #b87c00 0 1.4px, transparent 1.7px) 0 100% / 8px 8px no-repeat, radial-gradient(circle, #b87c00 0 1.4px, transparent 1.7px) 100% 100% / 8px 8px no-repeat, linear-gradient(#fff0a0 0%, #f8c820 48%, #d8a000 52%, #ecb810 100%);
+  --kb-button-search-fg: #1e1000;
+  --kb-button-search-fg-shadow: 0 1px 0 #fff6c8;
+  --kb-button-search-edge: #fff6c8 #6a4800 #6a4800 #fff6c8;
+  --kb-button-search-hover-bg: radial-gradient(circle, #b87c00 0 1.4px, transparent 1.7px) 0 0 / 8px 8px no-repeat, radial-gradient(circle, #b87c00 0 1.4px, transparent 1.7px) 100% 0 / 8px 8px no-repeat, radial-gradient(circle, #b87c00 0 1.4px, transparent 1.7px) 0 100% / 8px 8px no-repeat, radial-gradient(circle, #b87c00 0 1.4px, transparent 1.7px) 100% 100% / 8px 8px no-repeat, linear-gradient(#fff6b8 0%, #ffd440 48%, #e0ac10 52%, #f4c428 100%);
+  --kb-button-search-hover-fg: #1e1000;
+  --kb-button-primary-search-bg: var(--kb-button-search-bg);
+  --kb-button-primary-search-fg: var(--kb-button-search-fg);
+  --kb-button-primary-search-fg-shadow: var(--kb-button-search-fg-shadow);
+  --kb-button-primary-search-edge: var(--kb-button-search-edge);
+  --kb-button-primary-search-hover-bg: var(--kb-button-search-hover-bg);
+  --kb-button-primary-search-hover-fg: var(--kb-button-search-hover-fg);
   --kb-badge-a: #ff3a2a;
   --kb-badge-a-fg: #fff;
   --kb-badge-b: #2234a8;
@@ -106,8 +126,8 @@
   --kb-tag-bg: #18268a;
   --kb-mini-bg: #101c70;
   --kb-mini-rule: #7f9cf0;
-  /* Fan Site, period-themes plan: the Bungee logo, the level strip, beveled Silkscreen buttons and mushroom folders. */
-  --kb-font-logo: Bungee, Impact, "Arial Black", sans-serif;
+  /* Fan Site, period-themes plan: the Mayro Kart Retro logo, the level strip, beveled Silkscreen buttons and mushroom folders. */
+  --kb-font-logo: "Mayro Kart Retro", Bungee, Impact, "Arial Black", sans-serif;
   --kb-logo-weight: 400;
   --kb-logo-edge-width: 5px;
   --kb-logo-edge-color: #fff;
@@ -132,7 +152,7 @@
     --kb-font-mono: "Courier New", Courier, "Liberation Mono", monospace;
     --kb-size-logo: 1.75rem;
     --kb-size-logo-phone: 1.375rem;
-    --kb-logo-spacing: 0.01em;
+    --kb-logo-spacing: 0.12em;
     --kb-logo-leading: 1;
     --kb-font-badge: Silkscreen, "Courier New", monospace;
     --kb-button-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55), inset 0 -1px 0 rgb(0 0 0 / 0.25), 1px 2px 3px rgb(0 0 0 / 0.35);
@@ -179,8 +199,7 @@
     --kb-row-1: #2234a8;
     --kb-row-2: #1d2e98;
     --kb-row-3: #18268a;
-    --kb-head-bg: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none'><g transform='translate(0 0)'><rect width='16' height='16' fill='%235a3a00'/><path d='M0 16V0H16L14 2H2V14Z' fill='%236e4800'/><path d='M16 0V16H0L2 14H14V2Z' fill='%232a1800'/><circle cx='4.5' cy='4.5' r='1' fill='%232a1800'/><circle cx='11.5' cy='4.5' r='1' fill='%232a1800'/><circle cx='4.5' cy='11.5' r='1' fill='%232a1800'/><circle cx='11.5' cy='11.5' r='1' fill='%232a1800'/></g></svg>") 0 50% / 8px 8px no-repeat, linear-gradient(transparent 20%, #060a3c 100%), repeating-linear-gradient(90deg, #404f7a 0 3px, transparent 3px 4px), repeating-linear-gradient(0deg, #404f7a 0 3px, transparent 3px 4px), linear-gradient(#2e47b0, #1a2fa8 55%, #0a1468);
-    --kb-pager-here-bg: linear-gradient(transparent 20%, #060a3c 100%), repeating-linear-gradient(90deg, #404f7a 0 3px, transparent 3px 4px), repeating-linear-gradient(0deg, #404f7a 0 3px, transparent 3px 4px), linear-gradient(#2e47b0, #1a2fa8 55%, #0a1468);
+    --kb-head-bg: linear-gradient(transparent 20%, #060a3c 100%), repeating-linear-gradient(90deg, #404f7a 0 3px, transparent 3px 4px), repeating-linear-gradient(0deg, #404f7a 0 3px, transparent 3px 4px), linear-gradient(#2e47b0, #1a2fa8 55%, #0a1468);
     --kb-head-fg: #22d4ff;
     --kb-head-focus: #ffff66;
     --kb-head-shadow: 0 1px 0 #000;
@@ -209,13 +228,33 @@
     --kb-button-fg: #fff;
     --kb-button-fg-shadow: 0 1px 0 #000, 0 0 5px rgb(34 212 255 / 0.55);
     --kb-button-case: uppercase;
-    --kb-button-primary-bg: radial-gradient(circle, #0a1468 0 1.4px, transparent 1.7px) 0 0 / 8px 8px no-repeat, radial-gradient(circle, #0a1468 0 1.4px, transparent 1.7px) 100% 0 / 8px 8px no-repeat, radial-gradient(circle, #0a1468 0 1.4px, transparent 1.7px) 0 100% / 8px 8px no-repeat, radial-gradient(circle, #0a1468 0 1.4px, transparent 1.7px) 100% 100% / 8px 8px no-repeat, linear-gradient(#2b43a5, #1a2fa8 55%, #0a1468);
-    --kb-button-primary-fg: #22d4ff;
+    --kb-button-primary-bg: radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 0 0 / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 100% 0 / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 0 100% / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 100% 100% / 8px 8px no-repeat, linear-gradient(#c84842 0%, #d42420 48%, #a01014 52%, #c01e22 100%);
+    --kb-button-primary-fg: #fff;
     --kb-button-primary-fg-shadow: 0 1px 0 #000;
     --kb-button-hover-bg: radial-gradient(circle, #0a1468 0 1.4px, transparent 1.7px) 0 0 / 8px 8px no-repeat, radial-gradient(circle, #0a1468 0 1.4px, transparent 1.7px) 100% 0 / 8px 8px no-repeat, radial-gradient(circle, #0a1468 0 1.4px, transparent 1.7px) 0 100% / 8px 8px no-repeat, radial-gradient(circle, #0a1468 0 1.4px, transparent 1.7px) 100% 100% / 8px 8px no-repeat, linear-gradient(#6170b3 0%, #4968ec 48%, #2a3fb8 52%, #3a54d8 100%);
     --kb-button-hover-fg: #fff;
-    --kb-button-primary-hover-bg: radial-gradient(circle, #0a1468 0 1.4px, transparent 1.7px) 0 0 / 8px 8px no-repeat, radial-gradient(circle, #0a1468 0 1.4px, transparent 1.7px) 100% 0 / 8px 8px no-repeat, radial-gradient(circle, #0a1468 0 1.4px, transparent 1.7px) 0 100% / 8px 8px no-repeat, radial-gradient(circle, #0a1468 0 1.4px, transparent 1.7px) 100% 100% / 8px 8px no-repeat, linear-gradient(#30459b, #2a3eb6 55%, #1a2478);
-    --kb-button-primary-hover-fg: #22d4ff;
+    --kb-button-primary-hover-bg: radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 0 0 / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 100% 0 / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 0 100% / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 100% 100% / 8px 8px no-repeat, linear-gradient(#c64640 0%, #da2a26 48%, #b0161a 52%, #ca2428 100%);
+    --kb-button-primary-hover-fg: #fff;
+    /* Primary and creating buttons are red bolt blocks; search, the banner's and the search page's, yellow; the rest stay blue. */
+    --kb-button-primary-edge: #f6a8a0 #480606 #480606 #f6a8a0;
+    --kb-button-create-bg: var(--kb-button-primary-bg);
+    --kb-button-create-fg: var(--kb-button-primary-fg);
+    --kb-button-create-fg-shadow: var(--kb-button-primary-fg-shadow);
+    --kb-button-create-edge: var(--kb-button-primary-edge);
+    --kb-button-create-hover-bg: var(--kb-button-primary-hover-bg);
+    --kb-button-create-hover-fg: var(--kb-button-primary-hover-fg);
+    --kb-button-search-bg: radial-gradient(circle, #b87c00 0 1.4px, transparent 1.7px) 0 0 / 8px 8px no-repeat, radial-gradient(circle, #b87c00 0 1.4px, transparent 1.7px) 100% 0 / 8px 8px no-repeat, radial-gradient(circle, #b87c00 0 1.4px, transparent 1.7px) 0 100% / 8px 8px no-repeat, radial-gradient(circle, #b87c00 0 1.4px, transparent 1.7px) 100% 100% / 8px 8px no-repeat, linear-gradient(#fff0a0 0%, #f8c820 48%, #d8a000 52%, #ecb810 100%);
+    --kb-button-search-fg: #1e1000;
+    --kb-button-search-fg-shadow: 0 1px 0 #fff6c8;
+    --kb-button-search-edge: #fff6c8 #6a4800 #6a4800 #fff6c8;
+    --kb-button-search-hover-bg: radial-gradient(circle, #b87c00 0 1.4px, transparent 1.7px) 0 0 / 8px 8px no-repeat, radial-gradient(circle, #b87c00 0 1.4px, transparent 1.7px) 100% 0 / 8px 8px no-repeat, radial-gradient(circle, #b87c00 0 1.4px, transparent 1.7px) 0 100% / 8px 8px no-repeat, radial-gradient(circle, #b87c00 0 1.4px, transparent 1.7px) 100% 100% / 8px 8px no-repeat, linear-gradient(#fff6b8 0%, #ffd440 48%, #e0ac10 52%, #f4c428 100%);
+    --kb-button-search-hover-fg: #1e1000;
+    --kb-button-primary-search-bg: var(--kb-button-search-bg);
+    --kb-button-primary-search-fg: var(--kb-button-search-fg);
+    --kb-button-primary-search-fg-shadow: var(--kb-button-search-fg-shadow);
+    --kb-button-primary-search-edge: var(--kb-button-search-edge);
+    --kb-button-primary-search-hover-bg: var(--kb-button-search-hover-bg);
+    --kb-button-primary-search-hover-fg: var(--kb-button-search-hover-fg);
     --kb-badge-a: #ff3a2a;
     --kb-badge-a-fg: #fff;
     --kb-badge-b: #2234a8;
@@ -223,7 +262,7 @@
     --kb-tag-bg: #18268a;
     --kb-mini-bg: #101c70;
     --kb-mini-rule: #7f9cf0;
-    --kb-font-logo: Bungee, Impact, "Arial Black", sans-serif;
+    --kb-font-logo: "Mayro Kart Retro", Bungee, Impact, "Arial Black", sans-serif;
     --kb-logo-weight: 400;
     --kb-logo-edge-width: 5px;
     --kb-logo-edge-color: #fff;
@@ -248,7 +287,7 @@
   --kb-font-mono: "Courier New", Courier, "Liberation Mono", monospace;
   --kb-size-logo: 1.75rem;
   --kb-size-logo-phone: 1.375rem;
-  --kb-logo-spacing: 0.01em;
+  --kb-logo-spacing: 0.12em;
   --kb-logo-leading: 1;
   --kb-font-badge: Silkscreen, "Courier New", monospace;
   --kb-button-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55), inset 0 -1px 0 rgb(0 0 0 / 0.25), 1px 2px 3px rgb(0 0 0 / 0.35);
@@ -295,8 +334,7 @@
   --kb-row-1: #2234a8;
   --kb-row-2: #1d2e98;
   --kb-row-3: #18268a;
-  --kb-head-bg: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none'><g transform='translate(0 0)'><rect width='16' height='16' fill='%235a3a00'/><path d='M0 16V0H16L14 2H2V14Z' fill='%236e4800'/><path d='M16 0V16H0L2 14H14V2Z' fill='%232a1800'/><circle cx='4.5' cy='4.5' r='1' fill='%232a1800'/><circle cx='11.5' cy='4.5' r='1' fill='%232a1800'/><circle cx='4.5' cy='11.5' r='1' fill='%232a1800'/><circle cx='11.5' cy='11.5' r='1' fill='%232a1800'/></g></svg>") 0 50% / 8px 8px no-repeat, linear-gradient(transparent 20%, #060a3c 100%), repeating-linear-gradient(90deg, #404f7a 0 3px, transparent 3px 4px), repeating-linear-gradient(0deg, #404f7a 0 3px, transparent 3px 4px), linear-gradient(#2e47b0, #1a2fa8 55%, #0a1468);
-  --kb-pager-here-bg: linear-gradient(transparent 20%, #060a3c 100%), repeating-linear-gradient(90deg, #404f7a 0 3px, transparent 3px 4px), repeating-linear-gradient(0deg, #404f7a 0 3px, transparent 3px 4px), linear-gradient(#2e47b0, #1a2fa8 55%, #0a1468);
+  --kb-head-bg: linear-gradient(transparent 20%, #060a3c 100%), repeating-linear-gradient(90deg, #404f7a 0 3px, transparent 3px 4px), repeating-linear-gradient(0deg, #404f7a 0 3px, transparent 3px 4px), linear-gradient(#2e47b0, #1a2fa8 55%, #0a1468);
   --kb-head-fg: #22d4ff;
   --kb-head-focus: #ffff66;
   --kb-head-shadow: 0 1px 0 #000;
@@ -325,13 +363,33 @@
   --kb-button-fg: #fff;
   --kb-button-fg-shadow: 0 1px 0 #000, 0 0 5px rgb(34 212 255 / 0.55);
   --kb-button-case: uppercase;
-  --kb-button-primary-bg: radial-gradient(circle, #0a1468 0 1.4px, transparent 1.7px) 0 0 / 8px 8px no-repeat, radial-gradient(circle, #0a1468 0 1.4px, transparent 1.7px) 100% 0 / 8px 8px no-repeat, radial-gradient(circle, #0a1468 0 1.4px, transparent 1.7px) 0 100% / 8px 8px no-repeat, radial-gradient(circle, #0a1468 0 1.4px, transparent 1.7px) 100% 100% / 8px 8px no-repeat, linear-gradient(#2b43a5, #1a2fa8 55%, #0a1468);
-  --kb-button-primary-fg: #22d4ff;
+  --kb-button-primary-bg: radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 0 0 / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 100% 0 / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 0 100% / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 100% 100% / 8px 8px no-repeat, linear-gradient(#c84842 0%, #d42420 48%, #a01014 52%, #c01e22 100%);
+  --kb-button-primary-fg: #fff;
   --kb-button-primary-fg-shadow: 0 1px 0 #000;
   --kb-button-hover-bg: radial-gradient(circle, #0a1468 0 1.4px, transparent 1.7px) 0 0 / 8px 8px no-repeat, radial-gradient(circle, #0a1468 0 1.4px, transparent 1.7px) 100% 0 / 8px 8px no-repeat, radial-gradient(circle, #0a1468 0 1.4px, transparent 1.7px) 0 100% / 8px 8px no-repeat, radial-gradient(circle, #0a1468 0 1.4px, transparent 1.7px) 100% 100% / 8px 8px no-repeat, linear-gradient(#6170b3 0%, #4968ec 48%, #2a3fb8 52%, #3a54d8 100%);
   --kb-button-hover-fg: #fff;
-  --kb-button-primary-hover-bg: radial-gradient(circle, #0a1468 0 1.4px, transparent 1.7px) 0 0 / 8px 8px no-repeat, radial-gradient(circle, #0a1468 0 1.4px, transparent 1.7px) 100% 0 / 8px 8px no-repeat, radial-gradient(circle, #0a1468 0 1.4px, transparent 1.7px) 0 100% / 8px 8px no-repeat, radial-gradient(circle, #0a1468 0 1.4px, transparent 1.7px) 100% 100% / 8px 8px no-repeat, linear-gradient(#30459b, #2a3eb6 55%, #1a2478);
-  --kb-button-primary-hover-fg: #22d4ff;
+  --kb-button-primary-hover-bg: radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 0 0 / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 100% 0 / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 0 100% / 8px 8px no-repeat, radial-gradient(circle, #480606 0 1.4px, transparent 1.7px) 100% 100% / 8px 8px no-repeat, linear-gradient(#c64640 0%, #da2a26 48%, #b0161a 52%, #ca2428 100%);
+  --kb-button-primary-hover-fg: #fff;
+  /* Primary and creating buttons are red bolt blocks; search, the banner's and the search page's, yellow; the rest stay blue. */
+  --kb-button-primary-edge: #f6a8a0 #480606 #480606 #f6a8a0;
+  --kb-button-create-bg: var(--kb-button-primary-bg);
+  --kb-button-create-fg: var(--kb-button-primary-fg);
+  --kb-button-create-fg-shadow: var(--kb-button-primary-fg-shadow);
+  --kb-button-create-edge: var(--kb-button-primary-edge);
+  --kb-button-create-hover-bg: var(--kb-button-primary-hover-bg);
+  --kb-button-create-hover-fg: var(--kb-button-primary-hover-fg);
+  --kb-button-search-bg: radial-gradient(circle, #b87c00 0 1.4px, transparent 1.7px) 0 0 / 8px 8px no-repeat, radial-gradient(circle, #b87c00 0 1.4px, transparent 1.7px) 100% 0 / 8px 8px no-repeat, radial-gradient(circle, #b87c00 0 1.4px, transparent 1.7px) 0 100% / 8px 8px no-repeat, radial-gradient(circle, #b87c00 0 1.4px, transparent 1.7px) 100% 100% / 8px 8px no-repeat, linear-gradient(#fff0a0 0%, #f8c820 48%, #d8a000 52%, #ecb810 100%);
+  --kb-button-search-fg: #1e1000;
+  --kb-button-search-fg-shadow: 0 1px 0 #fff6c8;
+  --kb-button-search-edge: #fff6c8 #6a4800 #6a4800 #fff6c8;
+  --kb-button-search-hover-bg: radial-gradient(circle, #b87c00 0 1.4px, transparent 1.7px) 0 0 / 8px 8px no-repeat, radial-gradient(circle, #b87c00 0 1.4px, transparent 1.7px) 100% 0 / 8px 8px no-repeat, radial-gradient(circle, #b87c00 0 1.4px, transparent 1.7px) 0 100% / 8px 8px no-repeat, radial-gradient(circle, #b87c00 0 1.4px, transparent 1.7px) 100% 100% / 8px 8px no-repeat, linear-gradient(#fff6b8 0%, #ffd440 48%, #e0ac10 52%, #f4c428 100%);
+  --kb-button-search-hover-fg: #1e1000;
+  --kb-button-primary-search-bg: var(--kb-button-search-bg);
+  --kb-button-primary-search-fg: var(--kb-button-search-fg);
+  --kb-button-primary-search-fg-shadow: var(--kb-button-search-fg-shadow);
+  --kb-button-primary-search-edge: var(--kb-button-search-edge);
+  --kb-button-primary-search-hover-bg: var(--kb-button-search-hover-bg);
+  --kb-button-primary-search-hover-fg: var(--kb-button-search-hover-fg);
   --kb-badge-a: #ff3a2a;
   --kb-badge-a-fg: #fff;
   --kb-badge-b: #2234a8;
@@ -339,7 +397,7 @@
   --kb-tag-bg: #18268a;
   --kb-mini-bg: #101c70;
   --kb-mini-rule: #7f9cf0;
-  --kb-font-logo: Bungee, Impact, "Arial Black", sans-serif;
+  --kb-font-logo: "Mayro Kart Retro", Bungee, Impact, "Arial Black", sans-serif;
   --kb-logo-weight: 400;
   --kb-logo-edge-width: 5px;
   --kb-logo-edge-color: #fff;

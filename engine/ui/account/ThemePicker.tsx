@@ -63,7 +63,7 @@ const SCOPE: readonly (readonly [string, string])[] = [
   ['--tp-page', '--kb-bg'], ['--tp-fg', '--kb-fg'], ['--tp-link', '--kb-link'], ['--tp-grid', '--kb-grid'], ['--tp-frame', '--kb-frame'],
   ['--tp-banner', '--kb-banner-bg'], ['--tp-logo', '--kb-logo-fg'], ['--tp-nav', '--kb-nav-bg'], ['--tp-navfg', '--kb-nav-fg'],
   ['--tp-head', '--kb-head-bg'], ['--tp-headfg', '--kb-head-fg'], ['--tp-r1', '--kb-row-1'], ['--tp-r2', '--kb-row-2'], ['--tp-r3', '--kb-row-3'],
-  ['--tp-button', '--kb-button-bg'], ['--tp-button-edge', '--kb-button-edge'], ['--tp-button-fg', '--kb-button-fg'], ['--tp-button-case', '--kb-button-case'],
+  ['--tp-button', '--kb-button-create-bg'], ['--tp-button-edge', '--kb-button-create-edge'], ['--tp-button-fg', '--kb-button-create-fg'], ['--tp-button-case', '--kb-button-case'],
   ['--tp-radius', '--kb-radius'], ['--tp-font-heading', '--kb-font-heading'],
   ['--tp-logo-font', '--kb-font-logo'], ['--tp-logo-weight', '--kb-logo-weight'], ['--tp-logo-weight-2', '--kb-logo-weight-2'], ['--tp-logo-style', '--kb-logo-style'],
   ['--tp-logo-case', '--kb-logo-case'], ['--tp-logo-2', '--kb-logo-fg-2'], ['--tp-logo-rule', '--kb-logo-rule'],
