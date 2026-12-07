@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 /**
  * Waits for the page's entrances to settle before a measurement reads it (glass polish plan, Task 14): a screen's head, panels and rows
@@ -9,9 +9,12 @@ import type { Page } from '@playwright/test';
  * A page with a decoration that loops for as long as it is up (Stick Around's armed ring) never has no running animation: it passes `{ loops: true }`,
  * and an animation that repeats forever is not waited on, since it is not an entrance. Nor is an animation on a scroll's timeline (the phone
  * hand's card poses, engine/ui/cards/Hand.tsx): it runs for as long as it is up, moves only while the page scrolls, and so is at rest when the page is.
+ *
+ * `withoutSettling` is for the helper's own self-test alone (e2e/settled.spec.ts): the same wait with the `[data-kb-settling]` condition left out, to show that a page whose effect is still
+ * making room is returned from early without it. No other spec passes it.
  */
-export async function settled(page: Page, { loops = false }: { readonly loops?: boolean } = {}): Promise<void> {
-  await page.waitForFunction((ignoreLoops) => {
+export async function settled(page: Page, { loops = false, withoutSettling = false }: { readonly loops?: boolean; readonly withoutSettling?: boolean } = {}): Promise<void> {
+  await page.waitForFunction(({ ignoreLoops, skipSettling }) => {
     const entering = (a: Animation) => a.playState !== 'finished' && a.playState !== 'idle' && a.playState !== 'paused'
       && a.timeline === document.timeline
       && !(ignoreLoops && a.effect?.getTiming().iterations === Infinity);
@@ -19,6 +22,8 @@ export async function settled(page: Page, { loops = false }: { readonly loops?: 
     if (document.querySelector('[data-kb-exiting]')) return false;
     /* Below the Fold's unfold runs on motion values (inline height and rotateX, no Web Animation, no opacity), and marks its article until it is done. */
     if (document.querySelector('[data-kb-fold-moving]')) return false;
+    /* An effect that is still moving its post's layout or words says so on the post's content area (EffectProps.settling), and a measurement waits for it to say it is done. */
+    if (!skipSettling && document.querySelector('[data-kb-settling]')) return false;
     for (const el of document.querySelectorAll<HTMLElement>('[style]')) {
       /* An element that is not rendered (hidden, or in a hidden or undisplayed parent) shows nothing, whatever style its last exit left on it. */
       if (!el.checkVisibility()) continue;
@@ -27,6 +32,21 @@ export async function settled(page: Page, { loops = false }: { readonly loops?: 
       if (el.style.filter.includes('blur(') && el.style.filter !== 'blur(0px)') return false;
     }
     return true;
-  }, loops, { timeout: 30_000 });
+  }, { ignoreLoops: loops, skipSettling: withoutSettling }, { timeout: 30_000 });
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+}
+
+/**
+ * Waits for one post alone to settle: its content area (the locator's nearest `[data-kb-content-area]`, or the locator itself where it is one) carries no `data-kb-settling`, then two
+ * settled frames. For a spec that must not wait on the whole page, one with an effect elsewhere that moves for as long as it is up (a looping decoration, a body that never sleeps). It
+ * asks only what effects say through `EffectProps.settling`; a post's entrance animation is `settled`'s to wait on, so a spec that needs both calls `settled` first where the page can rest.
+ */
+export async function settledPost(page: Page, locator: Locator): Promise<void> {
+  await locator.evaluate((el) => new Promise<void>((done) => {
+    const area = el.closest('[data-kb-content-area]');
+    if (!area) throw new Error('settledPost: the locator is not in a content area (an element with data-kb-content-area)');
+    const poll = () => (area.hasAttribute('data-kb-settling') ? requestAnimationFrame(poll) : done());
+    poll();
+  }), undefined, { timeout: 30_000 });
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 }

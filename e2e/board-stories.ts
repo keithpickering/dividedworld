@@ -18,6 +18,8 @@ import { storyNameFromExport, toId } from 'storybook/internal/csf';
  */
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ENGINE_UI = path.join(REPO, 'engine', 'ui');
+/** The end-to-end build's own test-only stories (e2e/late-room.board.stories.tsx), which the story route globs and Storybook's catalogue never reads. */
+const E2E_DIR = path.join(REPO, 'e2e');
 /** An instance's own board stories live beside its art, in its `ui` folder (the story route globs both). */
 export const instanceUis = (repo = REPO): string[] => {
   const instances = path.join(repo, 'instances');
@@ -33,7 +35,7 @@ function storyFiles(dir: string): string[] {
 }
 
 /** Every board story's id, sorted, as the story route lists them. */
-export function boardStoryIds(roots: readonly string[] = [ENGINE_UI, ...instanceUis()]): string[] {
+export function boardStoryIds(roots: readonly string[] = [ENGINE_UI, ...instanceUis(), E2E_DIR]): string[] {
   return roots.flatMap((root) => storyFiles(root).map((file) => ({ root, file }))).flatMap(({ root, file }) => {
     const text = fs.readFileSync(file, 'utf8');
     /* The meta's title: the object a file's `meta` names (a story's own data may have titles too), in either quote (one with an
