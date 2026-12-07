@@ -399,6 +399,13 @@ describe('a theme\'s banner toy (docs/plans/2026-12-07-fan-site-banner-plan.md, 
     expect(banner()).not.toHaveAttribute('data-kb-toy');
     expect(screen.queryByRole('button', { name: 'Toy' })).toBeNull();
   });
+  test('a module with no toy in it leaves the banner unmarked, drawing its scene', async () => {
+    let loaded = false;
+    show((async () => { loaded = true; return {}; }) as unknown as () => Promise<{ default: typeof Toy }>);
+    await waitFor(() => expect(loaded).toBe(true));
+    await act(async () => { await Promise.resolve(); });
+    expect(banner()).not.toHaveAttribute('data-kb-toy');
+  });
   test('where motion is reduced the toy is not mounted, so the theme\'s still scene stays', async () => {
     document.documentElement.setAttribute('data-kb-motion', 'reduce');
     let loaded = false;

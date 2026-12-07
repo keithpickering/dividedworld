@@ -26,7 +26,7 @@ export function BannerToy({ load, onReady }: { readonly load: BannerToyLoader; r
 
   useEffect(() => {
     let live = true;
-    load().then((m) => { if (live) setToy(() => m.default); }, () => { /* no toy: the banner keeps its scene */ });
+    load().then((m) => { if (live && m.default) setToy(() => m.default); }, () => { /* no toy: the banner keeps its scene */ });
     return () => { live = false; };
   }, [load]);
 

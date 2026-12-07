@@ -186,3 +186,27 @@ At `?fixture=boards&story=boards-01-index--index&seed=toy-1` with Fan Site appli
   markup, so no `dangerouslySetInnerHTML` enters the code. The part tile at the banner's left edge is drawn as ground.
 - **Task 5.** The theme picker story has no banner, so the spec takes Fan Site's built stylesheet from the picker and
   applies it to the index story, as the app applies a theme.
+- **Task 3, the body's shape.** The mushroom is drawn at 1.3 times the thread icon (`BODY_SCALE`), so its box is 1.5 by
+  1.625 tiles, not 1.25 high. The direction it faces is the sign of `vx`, so `Body` holds no `facing`, and it holds `acc`,
+  the time not yet stepped.
+- **Task 1, the layer's place.** The toy's layer comes before the Boards button, not after it, so the tab order is the
+  search box, the mushroom, then Boards.
+- **Review (spec and quality, 2026-12-07).** The spec review found the e2e spec short of the plan. The spec now Tabs from
+  the last control before the toy (the search box on a desk, the logo on a phone, where the search is not drawn). It
+  samples 120 frames of a jump and holds `pointer-events: none` wherever the mushroom rises or overlaps the search box. It
+  runs every test at both sizes. The quality review found no blocking defect. Its findings were answered with tests,
+  each driven red on a poisoned `body.ts`, `Toy.tsx` or `BannerToy.tsx`:
+  - landing on a step's top, walking off its end, and a 300-level fuzz with random presses that holds the body out of
+    every tile;
+  - the dead half of the pit test removed;
+  - the level's picture shown to change with width and chance;
+  - an unmount that leaves no frame asked for;
+  - a loaded module with no toy in it leaves the banner unmarked (the guard was `!== null`);
+  - the logo's copy is not drawn under forced colors, which repaints it over the word.
+
+  Left as built, by choice:
+  - once pressed, the mushroom walks until a pit takes it, as a mushroom does in the games, so frames run while the
+    banner shows (they stop when it is hidden or scrolled out);
+  - a change in the banner's width draws a new level and stands the mushroom at its start;
+  - focus stays on the button for the 0.7 s it is gone;
+  - the toy takes a `level` prop that only its tests pass.

@@ -73,6 +73,8 @@ describe('the period table (board-look plan, Task 3)', () => {
     expect(fill).toMatch(/content:\s*attr\(data-kb-text\) \/ ""/);
     expect(fill).toMatch(/background:\s*var\(--kb-logo-fill\)[^]*background-clip:\s*text[^]*-webkit-text-stroke:\s*var\(--kb-logo-fill-edge-width\) var\(--kb-logo-fill-edge-color\)/);
     expect(rules(frame, '.kb-logo-word:nth-child(even)::after').join(';')).toMatch(/background:\s*var\(--kb-logo-fill-2\)/);
+    /* Forced colors repaints the transparent copy in the system's text color, so the copy is not drawn there: the word shows once. */
+    expect(frame).toMatch(/@media \(forced-colors: active\) \{\s*\.kb-logo-word::after \{\s*content: none;\s*\}\s*\}/);
     /* A theme's toy (BannerToyProps): while it is on, the banner draws the scene the theme leaves under it, and the toy's layer takes no press itself. */
     expect(rules(frame, '.kb-banner[data-kb-toy]').join(';')).toMatch(/--kb-banner-scene-now:\s*var\(--kb-banner-scene-under-toy\)/);
     expect(rules(frame, '.kb-banner').join(';')).toMatch(/--kb-banner-scene-now:\s*var\(--kb-banner-scene\)/);

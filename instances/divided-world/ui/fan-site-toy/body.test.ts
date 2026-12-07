@@ -6,8 +6,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { seededRng } from '../../../../engine/ui/shine/seeded.ts';
 import { press, start, step, type Body } from './body.ts';
-import { makeLevel, type Level, type Tile } from './level.ts';
-import { BODY_W, FLOAT_ROW, MAX_STEPS, RESPAWN_MS, STEP, WALK } from './numbers.ts';
+import { makeLevel, solid, type Level, type Tile } from './level.ts';
+import { BODY_H, BODY_W, FLOAT_ROW, MAX_STEPS, RESPAWN_MS, STEP, WALK } from './numbers.ts';
 
 /** A hand-made level: `cols` of ground, with pits and floating blocks where asked, the mushroom starting at `x`. */
 function level(cols: number, x: number, { pits = [] as number[], floats = [] as number[] } = {}): Level {
@@ -79,18 +79,72 @@ test('a running jump from the pit\'s brink clears a pit three wide, and none six
 test('a body that falls into a pit is gone, then stands at its start again after the beat', () => {
   const l = level(30, 24, { pits: [10, 11, 12] });
   let b = press(start(l), l);
-  b = run(b, l, 6, (x) => { if (x.mode === 'gone') assert.ok(x.goneMs <= RESPAWN_MS); }).body;
   let wentAway = false;
-  b = press(start(l), l);
   for (let t = 0; t < 12; t += 1 / 60) {
     b = step(b, l, 1 / 60).body;
-    if (b.mode === 'gone') wentAway = true;
+    if (b.mode === 'gone') { wentAway = true; assert.ok(b.goneMs <= RESPAWN_MS, `gone ${b.goneMs} ms`); }
     if (wentAway && b.mode === 'standing') break;
   }
   assert.ok(wentAway, 'it fell');
   assert.equal(b.mode, 'standing');
   assert.equal(b.x, l.start.x);
   assert.equal(b.y, 1);
+});
+
+/** A level with a step of `height` rows over columns `from`..`to`, the body starting at `x`. */
+function stepped(x: number, from: number, to: number, height: number): Level {
+  const l = level(40, x);
+  for (let c = from; c <= to; c++) for (let r = 1; r <= height; r++) (l.tiles[r] as Tile[])[c] = 'block';
+  return l;
+}
+
+test('a walking body turns at a step\'s side, and a jump at it lands on its top and walks on along it', () => {
+  const l = stepped(30, 18, 24, 1);
+  let b = press(start(l), l);
+  let turned = false;
+  b = run(b, l, 3, (x) => { if (x.vx > 0) turned = true; }).body;
+  assert.ok(turned, 'the step\'s side turned it');
+  b = press(start(l), l);
+  /* From x 30 at 3 tiles a second, 1.2 s brings it to x 26.4; a jump carries it about 3.5 tiles, onto the step (columns 18 to 24). */
+  b = run(b, l, 1.2).body;
+  b = press(b, l);
+  let landed: Body | null = null;
+  run(b, l, 1.5, (x) => { if (!landed && x.mode === 'walking' && x.y === 2) landed = x; });
+  assert.ok(landed, 'it landed on the step\'s top and walks');
+  assert.ok((landed as Body).vx < 0, 'still going the way it went');
+});
+
+test('a body walking off a step\'s end falls and lands on the ground, still walking', () => {
+  const l = stepped(20, 15, 22, 1);
+  let b: Body = { ...start(l), y: 2 };
+  b = press(b, l);
+  let fell = false;
+  b = run(b, l, 3, (x) => { if (x.mode === 'falling') fell = true; }).body;
+  assert.ok(fell, 'it fell off the end');
+  assert.equal(b.y, 1);
+  assert.equal(b.mode, 'walking');
+});
+
+test('pressed at random over 300 levels, a body never stands inside a tile, never leaves the banner but down a pit, and always comes back', () => {
+  for (let i = 0; i < 300; i++) {
+    const l = makeLevel([390, 768, 1440][i % 3]!, seededRng(`f${i}`));
+    const chance = seededRng(`press${i}`);
+    let b = start(l);
+    let goneFor = 0;
+    for (let t = 0; t < 30; t += 1 / 60) {
+      if (chance() < 0.03) b = press(b, l);
+      b = step(b, l, 1 / 60).body;
+      if (b.mode === 'gone') { goneFor += 1 / 60; assert.ok(goneFor < 1, `seed f${i}: gone too long`); continue; }
+      goneFor = 0;
+      assert.ok(Number.isFinite(b.x) && Number.isFinite(b.y), `seed f${i}: not a number`);
+      assert.ok(b.x >= -1e-9 && b.x + BODY_W <= l.cols + 1e-9, `seed f${i}: x ${b.x}`);
+      for (let c = Math.floor(b.x + 1e-6); c <= Math.floor(b.x + BODY_W - 1e-6); c++) {
+        for (let r = Math.floor(b.y + 1e-6); r <= Math.floor(b.y + BODY_H - 1e-6); r++) {
+          assert.ok(!solid(l, c, r), `seed f${i} at ${t.toFixed(2)} s: inside the tile (${c}, ${r}), body at (${b.x}, ${b.y}) ${b.mode}`);
+        }
+      }
+    }
+  }
 });
 
 test('a jump under a floating block stops the rise and bumps that block', () => {

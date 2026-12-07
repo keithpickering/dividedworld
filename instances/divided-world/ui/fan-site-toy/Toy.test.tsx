@@ -51,12 +51,17 @@ test('the level is drawn as one picture, each floating block on its own, and the
   expect(screen.getByRole('button', { name: 'Mushroom' })).toBeEnabled();
 });
 
-test('the toy draws the level makeLevel gives for its width, the same for the same chance', () => {
-  render(<FanSiteToy width={1200} height={120} random={seededRng('same')} />);
-  const a = (document.querySelector('.kb-toy-level') as HTMLImageElement).src;
-  cleanup();
-  render(<FanSiteToy width={1200} height={120} random={seededRng('same')} />);
-  expect((document.querySelector('.kb-toy-level') as HTMLImageElement).src).toBe(a);
+test('the toy draws the level makeLevel gives for its width: the same for the same chance, another for another width or chance', () => {
+  const src = (width: number, seed: string) => {
+    render(<FanSiteToy width={width} height={120} random={seededRng(seed)} />);
+    const s = (document.querySelector('.kb-toy-level') as HTMLImageElement).src;
+    cleanup();
+    return s;
+  };
+  const a = src(1200, 'same');
+  expect(src(1200, 'same')).toBe(a);
+  expect(src(1440, 'same')).not.toBe(a);
+  expect(src(1200, 'other')).not.toBe(a);
 });
 
 test('a press sets it walking; a second, while it walks, makes it jump and keep its speed across', () => {
@@ -120,5 +125,14 @@ test('while the page is hidden no frame is asked for, and the walk goes on when 
 
 test('standing still, it asks for no frames', () => {
   render(<FanSiteToy width={640} height={120} random={seededRng('t')} level={flat()} />);
+  expect(frames).toHaveLength(0);
+});
+
+test('unmounted while it walks, it leaves no frame asked for', () => {
+  const { unmount } = render(<FanSiteToy width={640} height={120} random={seededRng('t')} level={flat()} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Mushroom' }));
+  tick(2);
+  expect(frames.length).toBeGreaterThan(0);
+  unmount();
   expect(frames).toHaveLength(0);
 });

@@ -257,6 +257,13 @@
   background-clip: text;
 }
 
+/* Forced colors repaints the transparent copy in the system's text color, over the word itself; there the copy is not drawn. */
+@media (forced-colors: active) {
+  .kb-logo-word::after {
+    content: none;
+  }
+}
+
 .kb-nav {
   padding: 8px 12px;
   background: var(--kb-nav-bg);
