@@ -10,4 +10,6 @@ four stepped frames (front, three-quarter, side, the three-quarter mirrored) whe
   (A, pale over gold; B, gold over amber), beside today's coin. A slider sets the time a frame shows.
 - `prototype.png`: the page with the spin paused, at the 150ms default.
 
-No choice is made here; the owner picks a style, a palette and a speed.
+The owner chose the pixel style in palette A. The first pixel three-quarter frame was 13px wide, centered half a pixel left
+of the front and side frames, so the coin jiggled on it; its rim was widened by a pixel to make it 14px wide (columns 1
+to 14), centered on the tile as the other frames are.
