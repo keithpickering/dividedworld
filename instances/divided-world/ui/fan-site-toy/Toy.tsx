@@ -15,7 +15,7 @@ import { BANNER, block, coin, mushroom, svg, twinkle } from './art.ts';
 import type { Body } from './body.ts';
 import { makeLevel, type Level } from './level.ts';
 import { BODY_H, BODY_W, BUMP_MS, BUMP_PX, DRAW_H, DRAW_W, FLOAT_ROW, ROWS, TILE } from './numbers.ts';
-import { begin, busy, keepCoinClear, press, pressable, step, type Cell, type Room, type World } from './world.ts';
+import { begin, busy, keepCoinClear, press, pressable, squashOf, step, type Cell, type Room, type World } from './world.ts';
 import './toy.css';
 
 const picture = (doc: string) => `data:image/svg+xml,${encodeURIComponent(doc)}`;
@@ -47,8 +47,19 @@ function levelPicture(l: Level): string {
   return picture(svg(l.cols * TILE + TILE, ROWS * TILE, `<g transform='translate(${TILE} 0)'>${parts.join('')}</g>`));
 }
 
-/** A body's place on the layer, from its foot at the banner's foot. */
-const transformOf = (l: Level, b: Body) => `translate(${l.offset + b.x * TILE - (DRAW_W - BODY_W * TILE) / 2}px, ${-b.y * TILE}px)`;
+/** A body's place on the layer, from its foot at the banner's foot, lowered by `sink` px (a perched one, with the squash under it). */
+const transformOf = (l: Level, b: Body, sink = 0) => `translate(${l.offset + b.x * TILE - (DRAW_W - BODY_W * TILE) / 2}px, ${-b.y * TILE + sink}px)`;
+/** How far a perched mushroom is drawn below its box: as far as the one under it is squashed (design, section 13). */
+const sinkOf = (w: World, m: { readonly perch?: { readonly on: number } }) => (m.perch ? squashOf(w, m.perch.on) * DRAW_H : 0);
+/** How much wider a squashed mushroom is drawn for each share of its height it loses. */
+const SQUASH_SPREAD = 0.6;
+/** A mushroom's drawing: scaled as it rises, squashed from its foot while one is perched on it, else as it is. */
+const drawingOf = (w: World, m: { readonly id: number; readonly body: Body }) => {
+  const rising = scaleOf(m.body);
+  if (rising) return rising;
+  const a = squashOf(w, m.id);
+  return a > 0 ? `scale(${(1 + SQUASH_SPREAD * a).toFixed(3)}, ${(1 - a).toFixed(3)})` : '';
+};
 /** A rising mushroom is cut at its block's top, so it shows only as it comes out. */
 const clipOf = (b: Body) => (b.mode === 'rising' && b.riseTo !== undefined ? `inset(0 0 ${Math.max(0, (b.riseTo - b.y) * TILE)}px 0)` : 'none');
 /**
@@ -98,11 +109,11 @@ export default function FanSiteToy({ width, height, random, clear, level: given,
     for (const m of world.current.mushrooms) {
       const el = buttons.current.get(m.id);
       if (!el) continue;
-      el.style.transform = transformOf(level, m.body);
+      el.style.transform = transformOf(level, m.body, sinkOf(world.current, m));
       el.style.clipPath = clipOf(m.body);
       /* The drawing, not the button, is scaled, so the cut at the block's top stays in the layer's px. */
       const img = el.firstElementChild as HTMLElement | null;
-      if (img) img.style.transform = scaleOf(m.body);
+      if (img) img.style.transform = drawingOf(world.current, m);
       el.style.pointerEvents = pressable(m, room.current) ? 'auto' : 'none';
       el.style.opacity = m.body.mode === 'gone' ? '0' : '1';
     }
@@ -135,6 +146,7 @@ export default function FanSiteToy({ width, height, random, clear, level: given,
     const { world: now, events } = step(was, room.current, dt);
     world.current = now;
     for (const c of events.bumped) { bump(c); void audio.current.play('banner-toy.bump'); }
+    events.bounced.forEach(() => { void audio.current.play('banner-toy.jump'); });
     events.spawned.forEach(() => { void audio.current.play('banner-toy.rise', { rate: RISE_RATE }); });
     for (const c of events.collected) { shine(c); void audio.current.play('banner-toy.coin'); }
     /* A mushroom taken away while its button has focus hands focus to the first mushroom, which is always there. */
@@ -161,6 +173,8 @@ export default function FanSiteToy({ width, height, random, clear, level: given,
     }
     first.current = false;
     draw();
+    /* A world handed in already moving (a test's) runs at once; a level's own starts standing. */
+    if (busy(world.current)) run();
     return stop;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [level]);
@@ -226,8 +240,8 @@ export default function FanSiteToy({ width, height, random, clear, level: given,
       {w.mushrooms.map((m) => (
         <button key={m.id} ref={(el) => { if (el) buttons.current.set(m.id, el); else buttons.current.delete(m.id); }} type="button" className="kb-toy-mushroom"
           aria-label="Mushroom" onClick={() => onPress(m.id)}
-          style={{ width: DRAW_W, height: DRAW_H, transform: transformOf(level, m.body), clipPath: clipOf(m.body), pointerEvents: pressable(m, room.current) ? 'auto' : 'none' }}>
-          <img alt="" src={MUSHROOM} width={DRAW_W} height={DRAW_H} style={{ transform: scaleOf(m.body) }} />
+          style={{ width: DRAW_W, height: DRAW_H, transform: transformOf(level, m.body, sinkOf(w, m)), clipPath: clipOf(m.body), pointerEvents: pressable(m, room.current) ? 'auto' : 'none' }}>
+          <img alt="" src={MUSHROOM} width={DRAW_W} height={DRAW_H} style={{ transform: drawingOf(w, m) }} />
         </button>
       ))}
       {blocks.map((b) => (

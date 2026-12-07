@@ -35,3 +35,9 @@ export const COIN_DELAY_MS = 1000;
 export const COIN_REACH = 2;
 /** The px kept round the banner's own content (BannerToyProps.clear): a coin sits no nearer, and the logo's edge runs past its box. */
 export const CLEAR_PAD = 4;
+/** How long a mushroom landed on another's top holds there while the one under it squashes and springs back (design, section 13). */
+export const SQUASH_MS = 140;
+/** How far the one under it squashes at the deepest, as a share of its height. */
+export const SQUASH_DEPTH = 0.25;
+/** The bounce's upward speed off another's top, in tiles a second: a jump's, to which the one under it adds its own rise. */
+export const BOUNCE = JUMP;
