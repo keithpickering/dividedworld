@@ -285,7 +285,7 @@ function AdWindow({ win, level, maxH, bar, onPress, onCta, onNoThanks, onRaise, 
   const title = useId();
   const image = ad.art.includes('/');
   return (
-    <div role="dialog" aria-labelledby={title} className={`dw-ad dw-ad-${ad.look}`} onPointerDown={onRaise}
+    <div role="dialog" aria-labelledby={title} className={`dw-ad dw-ad-${ad.look}`} data-kb-obstacle="" onPointerDown={onRaise}
       style={{ left: px(win.x), top: px(win.y), zIndex: level, ...(maxH !== undefined ? { maxHeight: px(maxH) } : {}), ...(win.glide ? { transition: 'left .18s, top .18s' } : {}), width: sizeOf(ad, Infinity).w }}>
       <div ref={bar} className="dw-ad-tb" role="group" tabIndex={0} aria-label={`${ad.title}, title bar: drag it, or press an arrow key, to move this window`}
         onPointerDown={onBarDown} onPointerMove={onBarMove} onPointerUp={onBarUp} onPointerCancel={onBarUp} onKeyDown={onBarKey}>
