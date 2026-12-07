@@ -232,10 +232,24 @@
  * image editor stacks its layers. The copy is the word's own text (Frame.tsx, data-kb-text) with an empty alternative, so a reader
  * hears the name once and a copy of the page holds it once; it takes no press. An inline block, so the copy wraps where the word does.
  * With no fill (the default) the copy is transparent and draws nothing.
+ *
+ * Under the fill a theme may lay a band (--kb-logo-band-width and -color), a second copy stroked and filled in the band's color, so a
+ * lettered outline runs whole round each letter between the word's own edge (drawn wider, below it) and the fill. With no band (the
+ * default) that copy draws nothing either.
  */
 .kb-logo-word {
   position: relative;
   display: inline-block;
+}
+
+.kb-logo-word::before {
+  content: attr(data-kb-text) / "";
+  position: absolute;
+  inset: 0;
+  color: var(--kb-logo-band-color);
+  -webkit-text-stroke: var(--kb-logo-band-width) var(--kb-logo-band-color);
+  text-shadow: none;
+  pointer-events: none;
 }
 
 .kb-logo-word::after {
@@ -257,8 +271,9 @@
   background-clip: text;
 }
 
-/* Forced colors repaints the transparent copy in the system's text color, over the word itself; there the copy is not drawn. */
+/* Forced colors repaints the copies in the system's text color, over the word itself; there neither copy is drawn. */
 @media (forced-colors: active) {
+  .kb-logo-word::before,
   .kb-logo-word::after {
     content: none;
   }

@@ -301,6 +301,9 @@
   --kb-logo-fill-2: var(--kb-logo-fill);
   --kb-logo-fill-edge-width: 0px;
   --kb-logo-fill-edge-color: transparent;
+  /* A band between the outline and the fill, whole round each letter (frame.css, .kb-logo-word::before). None by default. */
+  --kb-logo-band-width: 0px;
+  --kb-logo-band-color: transparent;
   /* A mark drawn left of the name and the tagline, spanning both (frame.css, .kb-masthead): an inline SVG, as a theme's other art,
      at its size, with its gap after it. None by default, and no width, so a theme that sets none draws only the name. */
   --kb-logo-mark: none;

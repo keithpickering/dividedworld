@@ -199,3 +199,21 @@ line up with the floor itself (real tileset grid)".
 - **The grid.** The ground strip is tiled from the banner's right edge, as the stacked blocks are placed, so the blocks
   sit on the ground's columns at any banner width. The floating blocks move up to the top row, on the grid's rows, and
   the clear grows from 56px to 64px (the banner is 8px taller again).
+
+## 10. The name again, 2026-12-07
+
+The owner, on the second build: "there is a dark shadow that is thicker than the white outline. Which makes the white
+outline incomplete. That issue exists in both rounds, but the earlier round had some shine on the red that was nicer
+overall".
+
+The white outline was the word's own stroke, half of which lies inside the letter, and the navy ring was a set of text
+shadows. Drawn in Chromium, the navy came up against the red and the white showed only in places. The name is now three copies of each word, stacked:
+
+- the word itself, stroked wide in navy (`--kb-logo-edge-width: 0.42em`), with the drop under it;
+- a band (`.kb-logo-word::before`, `--kb-logo-band-width: 0.28em`, `--kb-logo-band-color`), the word stroked and filled
+  in white;
+- the fill (`.kb-logo-word::after`), with section 1's glossy gradient and dark-red inner edge back.
+
+So the white runs whole round every letter, with a thinner navy edge outside it. The widths are in em, so the phone's
+smaller name keeps the same proportions. The band is the engine's, and none by default. Under forced colors neither copy
+is drawn.
