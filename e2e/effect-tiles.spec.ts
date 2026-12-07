@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { storyNameFromExport, toId } from 'storybook/internal/csf';
 import { boardStoryIds, instanceUis } from './board-stories.ts';
-import { REFERENCE_NOMINAL_MS, budgetFrom, reference } from './budget.ts';
+import { REFERENCE_NOMINAL_MS, TRIPWIRE_SLOWDOWN, budgetFrom, reference } from './budget.ts';
 import { MAX_TILE_DENSITY, MAX_TILE_PIXELS, TILE_NEAR_PX, TILE_PX, mostTiles } from '../engine/ui/cards/tiles.ts';
 
 /**
@@ -504,6 +504,8 @@ test.describe('the tile layer\'s frames and pixels', () => {
         /* The poison is judged against the scaled budget, which is under the poison's 25 ms at the tripwire (8 ms times 2.5 is 20). A run that gave the loop too few frames to measure is as slow a loop as there is: a miss. */
         const live = budgetFrom(OWN_BUDGET, REFERENCE_NOMINAL_MS, refs);
         for (const [k, m] of timed.entries()) expect(missed(m, live), `timed run ${k + 1} misses the budget of ${live.toFixed(2)} ms (own time p95 ${m.own.toFixed(2)} ms over ${m.loopFrames} loop frames)`).toBe(true);
+        /* And it misses the budget at the tripwire (8 ms times 2.5), so it is red on every runner this test judges at all. */
+        for (const [k, m] of timed.entries()) expect(missed(m, OWN_BUDGET * TRIPWIRE_SLOWDOWN), `timed run ${k + 1} misses the budget at the tripwire of ${OWN_BUDGET * TRIPWIRE_SLOWDOWN} ms (own time p95 ${m.own.toFixed(2)} ms over ${m.loopFrames} loop frames)`).toBe(true);
       });
 
       test('poisoned: one canvas the size of the post turns the pixel check red, and names its size', async ({ page }) => {
