@@ -158,6 +158,8 @@ describe('a Cover says when it has settled', () => {
     expect(area(second)).not.toHaveAttribute('data-kb-settling');
   });
 
+  /* This test never went red in jsdom: jsdom flushes the loaded Effect's passive effects before a task can look, so the gap it guards cannot be seen here. The browser case under KB_DELAY_CHUNKS is what exercises it;
+     the clearing rule itself is held red by cards/Loading.test.tsx. */
   test('the mark is never taken off between the Effect\'s fallback and the loaded Effect\'s first answer', async () => {
     const w = world();
     w.fake.seed.card(w.spritey, w.ids[1]!, 'slow-fx2');

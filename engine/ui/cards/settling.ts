@@ -7,7 +7,7 @@
  * The store is pure and holds no DOM; `markArea` is the one place that touches an element.
  */
 import { useCallback, useEffect } from 'react';
-import { bodyOf } from './body.ts';
+import { areaOfRow, bodyOf } from './body.ts';
 
 /** One post's busy cards, by key. */
 export interface Settling {
@@ -54,18 +54,18 @@ export function markArea(area: Element, store: Settling): () => void {
 }
 
 /**
- * Mark the content area inside `root` (the first, in document order) while `store` is busy, finding it when the mark is set and again whenever the tree under `root` changes while busy, so an area
+ * Mark the content area that is a direct child of `root` (the grid, `areaOfRow`: a nested ORIGIN box's area lies deeper and is that box's own, so it is never marked here) while `store` is busy, finding it when the mark is set and again whenever the tree under `root` changes while busy, so an area
  * that is not there yet is marked when it arrives and a replaced one leaves no stale mark. Nothing that is not a content area is ever marked. Returns the way to stop.
  */
-export function markAreaIn(root: Element, store: Settling): () => void {
+export function markAreaIn(root: HTMLElement, store: Settling): () => void {
   let marked: { area: Element; stop: () => void } | null = null;
   let watch: MutationObserver | null = null;
   const sync = (): void => {
     const busy = store.busy();
-    const area = busy ? root.querySelector('[data-kb-content-area]') : null;
+    const area = busy ? areaOfRow(root) : null;
     if (marked && marked.area !== area) { marked.stop(); marked = null; }
     if (area && !marked) marked = { area, stop: markArea(area, store) };
-    if (busy && !watch && typeof MutationObserver === 'function') { watch = new MutationObserver(sync); watch.observe(root, { childList: true, subtree: true }); }
+    if (busy && !watch && typeof MutationObserver === 'function') { watch = new MutationObserver(sync); watch.observe(root, { childList: true }); }
     if (!busy && watch) { watch.disconnect(); watch = null; }
   };
   sync();

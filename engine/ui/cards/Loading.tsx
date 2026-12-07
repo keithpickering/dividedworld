@@ -11,8 +11,8 @@ const pending = new WeakMap<Settling, Map<string, number>>();
 
 /**
  * The key is cleared one frame after the fallback goes, not at once: the loaded card says its own busy from a passive effect, which runs after the commit that took the fallback away, and a
- * waiter that looked between the two would see the area unmarked. The clear always comes (a frame, or a timer where there are no frames), so a key is never left behind when the fallback
- * goes with its post; it only ever clears this key, which the loaded card does not use.
+ * waiter that looked between the two would see the area unmarked. The clear comes a frame later, or at once where there are no frames; a hidden tab runs no frames, and nothing reads the mark in play, so
+ * a clear that waits there harms nothing. It only ever clears this key, which the loaded card does not use.
  */
 export function Loading({ settles, id, children }: { readonly settles: Settling; readonly id: string; readonly children?: ReactNode }) {
   useLayoutEffect(() => {

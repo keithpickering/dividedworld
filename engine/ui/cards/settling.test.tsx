@@ -115,4 +115,18 @@ describe('markAreaIn: the area is found when the mark is set, never before', () 
     stop();
     expect(second.hasAttribute(SETTLING_MARK)).toBe(false);
   });
+
+  test('an area deeper than the grid\'s own child (a nested ORIGIN box\'s) is never marked, even where it comes first', async () => {
+    const g = grid(); const s = createSettling();
+    const wrap = document.createElement('div'); const deep = area(); wrap.append(deep); g.append(wrap);
+    const stop = markAreaIn(g, s);
+    s.set('a', true);
+    await tick();
+    expect(deep.hasAttribute(SETTLING_MARK)).toBe(false);
+    const own = area(); g.append(own);
+    await tick();
+    expect(own.hasAttribute(SETTLING_MARK)).toBe(true);
+    expect(deep.hasAttribute(SETTLING_MARK)).toBe(false);
+    stop();
+  });
 });

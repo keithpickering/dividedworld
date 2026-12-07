@@ -182,8 +182,10 @@ export function TvSet({ play, cover, released, release, settling, forgets = fals
     grid.setAttribute('data-dw-tune-set', '');
     settling(true);
     const laid = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { laid?.disconnect(); settling(false); }) : null;
-    /* A row that is not rendered (a fold shut over it) never reports a size: nothing about it moves, so it is not waited on. */
-    if (laid && (grid as { checkVisibility?: () => boolean }).checkVisibility?.() !== false) laid.observe(grid); else settling(false);
+    /* A row that is not rendered (a fold shut over it) never reports a size: nothing about it moves, so it is not waited on. checkVisibility is not everywhere, so a row with no box, or only boxes of no size, is
+       taken the same way. */
+    const boxed = [...grid.getClientRects()].some((r) => r.width > 0 || r.height > 0);
+    if (laid && boxed && (grid as { checkVisibility?: () => boolean }).checkVisibility?.() !== false) laid.observe(grid); else settling(false);
     return () => {
       laid?.disconnect();
       settling(false);

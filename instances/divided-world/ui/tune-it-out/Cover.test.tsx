@@ -1112,7 +1112,10 @@ describe('it says when it has taken its place', () => {
   const stage = () => {
     sized.length = 0;
     vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { sized.push(cb); } observe() {} unobserve() {} disconnect() { sized.length = 0; } });
+    /* jsdom lays nothing out: the row is given a box, as a rendered one has. */
+    boxes(() => [{ width: 300, height: 120 } as DOMRect]);
   };
+  const boxes = (rects: () => DOMRect[]) => vi.spyOn(HTMLElement.prototype, 'getClientRects').mockImplementation(() => rects() as unknown as DOMRectList);
   const said = () => vi.fn<(busy: boolean) => void>();
   const last = (say: ReturnType<typeof said>) => say.mock.calls.at(-1)?.[0];
   const inRow = (say: (busy: boolean) => void, released = false) =>
@@ -1144,6 +1147,17 @@ describe('it says when it has taken its place', () => {
       inRow(say);
       expect(last(say)).toBe(false);
     } finally { delete (HTMLElement.prototype as { checkVisibility?: unknown }).checkVisibility; }
+  });
+
+  test('a row with no box, or a box of no size, never reports a size (no checkVisibility to say so), and is not waited on', () => {
+    for (const rects of [() => [], () => [{ width: 0, height: 0 } as DOMRect]]) {
+      cleanup();
+      stage();
+      boxes(rects);
+      const say = said();
+      inRow(say);
+      expect(last(say)).toBe(false);
+    }
   });
 
   test('a reader already released is never covered, and is not busy', () => {
