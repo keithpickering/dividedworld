@@ -129,4 +129,21 @@ describe('markAreaIn: the area is found when the mark is set, never before', () 
     expect(deep.hasAttribute(SETTLING_MARK)).toBe(false);
     stop();
   });
+
+  test('an ORIGIN box\'s row (a byline, then the area, as Origin.tsx draws it) has its area marked, and a thread post\'s row marks its own .kb-act-main, not the ORIGIN box\'s area inside it', async () => {
+    const s = createSettling();
+    const origin = document.createElement('div'); document.body.append(origin);
+    origin.innerHTML = '<p class="kb-origin-head"></p><div class="kb-origin-row" data-kb-post-row><p class="kb-origin-byline"></p><div class="kb-origin-area" data-kb-content-area></div></div>';
+    const row = origin.querySelector<HTMLElement>('.kb-origin-row')!;
+    const stopOrigin = markAreaIn(row, s);
+    const post = document.createElement('div'); document.body.append(post);
+    post.innerHTML = '<div class="kb-act-grid" data-kb-post-row><div class="kb-postbit"></div><div class="kb-act-main" data-kb-content-area><div class="kb-origin"><div class="kb-origin-row"><div class="kb-origin-area" data-kb-content-area></div></div></div></div></div>';
+    const stopPost = markAreaIn(post.querySelector<HTMLElement>('.kb-act-grid')!, s);
+    s.set('a', true);
+    await tick();
+    expect(origin.querySelector('.kb-origin-area')!.hasAttribute(SETTLING_MARK)).toBe(true);
+    expect(post.querySelector('.kb-act-main')!.hasAttribute(SETTLING_MARK)).toBe(true);
+    expect(post.querySelector('.kb-origin-area')!.hasAttribute(SETTLING_MARK)).toBe(false);
+    stopOrigin(); stopPost();
+  });
 });

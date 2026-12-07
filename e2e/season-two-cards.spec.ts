@@ -780,24 +780,20 @@ test('AdFlock: a no-thanks ad\'s × is dead and its tiny line of words closes it
 });
 
 /**
- * The page's random is a stream seeded from a counter the browser keeps (so each load's seed is different and the case is the same on every run): the deal of one load is not the deal of the next.
- * Poison `ads-reload`: the same seed every load, a flock kept across loads.
+ * The page's chance is one seeded source per load (`?seed=`, design section 2; every draw reads `useKayfa().chance`, which Math.random no longer reaches): a load given another seed deals another hand, and
+ * nothing keeps the flock from one load to the next. The two loads are named different seeds through the address; this case is the same on every run.
+ * Poison `ads-reload`: the same seed on both loads, which deals the same hand twice (and so reads as a flock kept across loads).
  */
 test('AdFlock: a reload deals again', async ({ page }) => {
-  await page.addInitScript((same) => {
-    const n = same ? 1 : Number(localStorage.getItem('zz-load') ?? '0') + 1;
-    localStorage.setItem('zz-load', String(n));
-    let a = n * 7919;
-    Math.random = () => { a = (a * 1664525 + 1013904223) % 4294967296; return a / 4294967296; };
-  }, poisoned('ads-reload'));
+  const [firstSeed, secondSeed] = poisoned('ads-reload') ? ['ads-reload-a', 'ads-reload-a'] : ['ads-reload-a', 'ads-reload-b'];
   const signature = async () => {
     await expect.poll(() => windows(page).count()).toBeGreaterThan(2);
     return page.evaluate(() => [...document.querySelectorAll('.dw-adflock-layer .dw-ad')].map((w) => `${w.querySelector('.dw-ad-title')!.textContent}@${Math.round((w as HTMLElement).offsetLeft)},${Math.round((w as HTMLElement).offsetTop)}`).join('|'));
   };
-  await open(page, ADS);
+  await open(page, ADS, DESK, firstSeed);
   const first = await signature();
   await page.reload();
-  await open(page, ADS);
+  await open(page, ADS, DESK, secondSeed);
   const second = await signature();
   expect(second, 'a fresh hand, placed afresh').not.toBe(first);
 });

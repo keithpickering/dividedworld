@@ -1379,6 +1379,8 @@ for (const [name, size] of FOLD_STORIES) {
 for (const [motion, moves] of [['full', true], ['reduce', false]] as const) {
   test(`32. fold: a press to open ${moves ? 'marks the box content area while it unfolds' : 'never marks the box content area, and the row is open at once'} (motion ${motion})`, async ({ page }) => {
     await openBox(page, 'fold');
+    /* The fold's own mark is what is watched, so nothing else may hold the area's mark at the press: the fold card's lazy chunk says busy on the area while it loads (engine/ui/cards/Loading.tsx), and a mark already on is no change for the watcher below. */
+    await settledPost(page, area(page).first());
     /* Poison (KB_POISON=origin-row): Motion Off asked for in the full case (no unfold is marked), and a mark set by hand in the Off case (a box marked with nothing moving). */
     await page.evaluate((m) => document.documentElement.setAttribute('data-kb-motion', m), POISON === 'origin-row' && moves ? 'reduce' : motion);
     await page.evaluate(() => {
