@@ -249,6 +249,12 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
     const next = globalThis.requestAnimationFrame ?? ((f: FrameRequestCallback) => globalThis.setTimeout(f, 16) as unknown as number);
     frame.current = next(() => { frame.current = 0; pose(); });
   };
+  /* Where the row is on its way to (`aim`), and the row's own word that it is: `data-kb-aiming` stands on it until it lands, is taken by a finger or a wheel, or the sheet goes,
+     so a press that must not meet a moving row (a spec's, a reader's) can wait on the row and not on a guess at the ease. */
+  const aimAt = (to: number | null) => {
+    aim.current = to;
+    list.current?.toggleAttribute('data-kb-aiming', to !== null);
+  };
   /* Bring a card to the middle: instantly under Off or when asked, else eased. */
   const center = (key: string, now = false) => {
     const ul = list.current;
@@ -257,7 +263,7 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
     const left = li.offsetLeft + li.offsetWidth / 2 - ul.clientWidth / 2;
     const at = now || instant;
     /* An eased scroll is on its way there until it lands; an instant one is there already. */
-    aim.current = at ? null : left;
+    aimAt(at || Math.abs(ul.scrollLeft - left) < 1 ? null : left);
     ul.scrollTo({ left, behavior: at ? 'instant' : 'smooth' });
   };
   /*
@@ -274,8 +280,8 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
     if (touching.current || !ul || xs.length === 0 || typeof ul.scrollTo !== 'function') return;
     const mid = ul.scrollLeft + ul.clientWidth / 2;
     const left = aim.current ?? xs[swipeMiddle(xs, mid)]! - ul.clientWidth / 2;
-    if (Math.abs(ul.scrollLeft - left) < 1) { aim.current = null; return; }
-    aim.current = instant ? null : left;
+    if (Math.abs(ul.scrollLeft - left) < 1) { aimAt(null); return; }
+    aimAt(instant ? null : left);
     ul.scrollTo({ left, behavior: instant ? 'instant' : 'smooth' });
   };
   /* A scroll frame: the pose and the middle at the next frame, and the settle once the scroll has stood still for SETTLE_AFTER. */
@@ -285,7 +291,7 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
     settleTimer.current = touching.current ? null : setTimeout(settle, SETTLE_AFTER);
   };
   /* A finger on the row, or a wheel, takes it from wherever it was going; lifting the finger lets it settle. */
-  const free = () => { aim.current = null; };
+  const free = () => { aimAt(null); };
   const onTouchStart = () => { touching.current = true; free(); if (settleTimer.current) clearTimeout(settleTimer.current); settleTimer.current = null; };
   const onTouchEnd = () => { touching.current = false; if (settleTimer.current) clearTimeout(settleTimer.current); settleTimer.current = setTimeout(settle, SETTLE_AFTER); };
   /* The handlers the row's listeners call, the latest render's (they read `instant`). */
@@ -346,7 +352,7 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
       if (settleTimer.current) clearTimeout(settleTimer.current);
       settleTimer.current = null;
       touching.current = false;
-      aim.current = null;
+      aimAt(null);
     };
   }, [main, open, shown === 0]);
 

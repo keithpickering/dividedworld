@@ -5,6 +5,7 @@ import { boardSwitch, MAIN_BOARD_WIDTH } from '../engine/ui/glass/board.ts';
 import type { Demo } from '../web/src/demo.ts';
 import { violations } from './axe.ts';
 import { armCard } from './focus.ts';
+import { throttle } from './throttle.ts';
 import { boardStoryIds, E2E_DIR, ENGINE_UI, instanceUis, routeStoryIds } from './board-stories.ts';
 import { settled } from './settled.ts';
 
@@ -221,6 +222,7 @@ for (const scheme of ['light', 'dark'] as const) {
       });
 
       test('the play form, reached through an armed card and its button on a post, has none', async ({ page }) => {
+        await throttle(page);
         await page.goto('/b/general');
         await page.getByRole('link', { name: 'Who keeps reacting with a thumbs up?', exact: true }).click();
         await expect(page.getByRole('heading', { level: 1 })).toBeVisible();

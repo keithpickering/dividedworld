@@ -175,6 +175,44 @@ describe('the hand on the Phone board', () => {
     expect(scrollTo.mock.calls[0]![0]).toMatchObject({ behavior: 'smooth' });
   });
 
+  test('the row says it is on its way to a card (data-kb-aiming) from the press that sent it until it lands, so a second press waits for it', () => {
+    const restore = stubLayout(104);
+    try {
+      hand([{ card: 'stick', held: 1 }, { card: 'whoops', held: 1 }], { onPick: vi.fn() });
+      const ul = document.querySelector<HTMLElement>('ul.kb-hand-cards')!;
+      expect(ul).not.toHaveAttribute('data-kb-aiming');
+      fireEvent.click(button('whoops'), { detail: 1 });
+      expect(ul).toHaveAttribute('data-kb-aiming');
+      /* Part way, the browser has not said the scroll ended: the row is still on its way. */
+      ul.scrollLeft = 30;
+      fireEvent.scroll(ul);
+      expect(ul).toHaveAttribute('data-kb-aiming');
+      /* Landed, and the browser says so. */
+      ul.scrollLeft = 66;
+      fireEvent.scroll(ul);
+      fireEvent(ul, new Event('scrollend'));
+      expect(ul).not.toHaveAttribute('data-kb-aiming');
+    } finally { restore(); }
+  });
+
+  test('a row that is already where the press would send it says nothing, and one under Off is never on its way', () => {
+    const restore = stubLayout(104);
+    try {
+      hand([{ card: 'stick', held: 1 }, { card: 'whoops', held: 1 }], { onPick: vi.fn() });
+      const ul = document.querySelector<HTMLElement>('ul.kb-hand-cards')!;
+      ul.scrollLeft = 66;
+      fireEvent.focus(button('whoops'));
+      expect(ul).not.toHaveAttribute('data-kb-aiming');
+    } finally { restore(); }
+    const restoreOff = stubLayout(104);
+    try {
+      document.body.innerHTML = '';
+      hand([{ card: 'stick', held: 1 }, { card: 'whoops', held: 1 }], { onPick: vi.fn(), instant: true });
+      fireEvent.click(button('whoops'), { detail: 1 });
+      expect(document.querySelector('ul.kb-hand-cards')).not.toHaveAttribute('data-kb-aiming');
+    } finally { restoreOff(); }
+  });
+
   test('a pointer click on the middle card calls onPick', () => {
     const onPick = vi.fn();
     hand([{ card: 'stick', held: 1 }, { card: 'whoops', held: 1 }], { onPick });
