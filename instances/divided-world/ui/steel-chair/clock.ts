@@ -12,6 +12,11 @@ import { step, STEP, type Event, type World } from './body.ts';
  */
 export const MOST_FRAME_S = 0.25;
 /**
+ * The most one frame ages a lid in flight, in seconds: 4 steps, as every frame's physics was capped before MOST_FRAME_S. A lid is a picture and the e2e watchers
+ * sample its arc one frame at a time, so a slow frame must not skip a long stretch of it (the window where the lid is wholly outside the content area is short).
+ */
+export const MOST_LID_FRAME_S = 4 * STEP;
+/**
  * One frame of the page's clock: the world catches up to the real time the frame brought, up to MOST_FRAME_S, in whole STEPs (the steps are the
  * same whatever the frame lengths, so a seeded throw rests in the same pose on every timing). `owed` is the simulated time not yet stepped, less than
  * one STEP between frames, carried to the next frame and never dropped; the result is what is still owed after it. `onStep` is called after each step.
