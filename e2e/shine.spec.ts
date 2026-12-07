@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { REFERENCE_NOMINAL_MS, budgetFrom, reference } from './budget.ts';
+import { REFERENCE_NOMINAL_MS, TRIPWIRE_SLOWDOWN, budgetFrom, reference } from './budget.ts';
 import { REDRAWN_SHARE, SCROLL_SPEED, onScreen, percentile, redrawn, scrollMs, scrollRun, settle, mouse, fireBursts, type Box1, type Run, type Sample } from './shine-share.ts';
 
 /**
@@ -33,7 +33,7 @@ import { REDRAWN_SHARE, SCROLL_SPEED, onScreen, percentile, redrawn, scrollMs, s
  * Shine.board.stories.tsx): the loop's own time is the page's, and the worker's own time per batch (`WORK_BUDGET` too: the worker keeps
  * the display's rate only if a frame's foils fit in a frame) is read from the worker; a Fab canvas's size is read from the worker (a
  * transferred canvas's own attributes say nothing); a frame's rastered pixels are the page's plus the worker's batch with the same `t`.
- * The poison `slow` (25 ms in a Glitter Bomb post's draw on the page), `slow-worker` (25 ms in every batch of the worker) and `keep` (one
+ * The poison `slow` (60 ms in a Glitter Bomb post's draw on the page), `slow-worker` (60 ms in every batch of the worker) and `keep` (one
  * Fab's canvas, in the worker, ignores being freed) make those checks red.
  *
  * And the screen the shine changes is counted (`redrawn`): a post paints its content area, the whole body, which is bigger than its
@@ -68,7 +68,7 @@ const LAG = 2;
  * The 95th percentile of the loop's own time in a frame while the page scrolls, in ms. Measured here (software-drawn headless Chromium,
  * all sixteen posts, five in view as it was before a body had its floor) at 11.6 to 12.5 ms over eight timed runs while the foil's render did every cell's math each frame, and
  * at 3.9 to 4.4 ms once it precomputed what the light does not move (engine/ui/shine/foil.ts): most of the loop was that render. The
- * budget is under one 16.7 ms frame: a loop that costs more than a frame cannot keep its frames, and the 25 ms poisoned draw below is far
+ * budget is under one 16.7 ms frame: a loop that costs more than a frame cannot keep its frames, and the 60 ms poisoned draw below is far
  * past it. The same budget is the foil worker's per batch: its work is a frame's draws, which must fit a frame for the foil to keep
  * the display's rate.
  */
@@ -76,9 +76,8 @@ const WORK_BUDGET = 16;
 /**
  * `WORK_BUDGET` is nominal (e2e/budget.ts, #1310): a test times the reference between its runs and judges against `WORK_BUDGET * max(1, median reference / REFERENCE_NOMINAL_MS)`, where
  * REFERENCE_NOMINAL_MS is the reference's time on the machine the budget was set (84 ms, 2026-12-06, headless Chromium on an Intel Xeon at 2.30 GHz, 4 vCPUs). A runner more than 2.5 times
- * slower stops with a TRIPWIRE, which is not a miss of the budget. The 25 ms poisons are judged against the nominal budget, not the scaled one: a busy-wait of 25 ms is under the 40 ms the
- * budget scales to at the tripwire, so judged against the scaled budget they would pass on a runner 1.6 times slower than the reference (the poisoned loop read 25.4 ms against a scaled 40 here, the
- * poisoned worker 31.4 against 22.7 on a noisy run). They prove the check can go red; the scaled budget is the one the unpoisoned run is judged by.
+ * slower stops with a TRIPWIRE, which is not a miss of the budget. A poison is judged against the scaled budget like the real check, and must also miss the budget at the tripwire
+ * (`WORK_BUDGET` times 2.5), so it is red on every runner the test judges at all: the poisons busy-wait 60 ms, over the 40 ms the budget scales to at the cap.
  */
 /**
  * CPU throttling for a run that stands in for a slower machine than this one (`KB_CPU_THROTTLE=2`: Chrome's throttling of the page's
@@ -430,23 +429,33 @@ test.describe('a busy thread', () => {
     expect(p95, 'canvas pixels rastered a frame, over the shiny posts in view (95th percentile)').toBeLessThan(RASTER_SHARE);
   });
 
-  test('poisoned: a Glitter Bomb draw that takes 25 ms on the page turns the loop-time check red', async ({ page }) => {
+  test('poisoned: a Glitter Bomb draw that takes 60 ms on the page turns the loop-time check red', async ({ page }) => {
     test.setTimeout(120_000);
     await open(page, 'full', 'slow');
+    const refs = [await calibrate(page)];
     await scrollRun(page);
+    refs.push(await calibrate(page));
     const m = measure(await scrollRun(page));
-    console.log(`poisoned scroll: gap p95 ${m.gap.toFixed(1)} ms (bound ${GAP_BOUND}), loop own time p95 ${m.work.toFixed(2)} ms, worker own time p95 ${m.worker.toFixed(2)} ms (budget ${WORK_BUDGET})`);
-    expect(holds(m).work, 'the loop-time check is red').toBe(false);
-    expect(holdsBudgets(m), 'and so a run is refused').toBe(false);
+    refs.push(await calibrate(page));
+    const budget = budgetFrom(WORK_BUDGET, REFERENCE_NOMINAL_MS, refs);
+    console.log(`poisoned scroll: gap p95 ${m.gap.toFixed(1)} ms (bound ${GAP_BOUND}), loop own time p95 ${m.work.toFixed(2)} ms, worker own time p95 ${m.worker.toFixed(2)} ms (budget ${budget.toFixed(2)}, nominal ${WORK_BUDGET}, at the cap ${WORK_BUDGET * TRIPWIRE_SLOWDOWN})`);
+    expect(holds(m, budget).work, 'the loop-time check is red').toBe(false);
+    expect(holdsBudgets(m, budget), 'and so a run is refused').toBe(false);
+    expect(m.work, 'the poison misses even the budget at the tripwire').toBeGreaterThanOrEqual(WORK_BUDGET * TRIPWIRE_SLOWDOWN);
   });
 
-  test('poisoned: a foil worker that takes 25 ms a batch turns the worker-time check red', async ({ page }) => {
+  test('poisoned: a foil worker that takes 60 ms a batch turns the worker-time check red', async ({ page }) => {
     test.setTimeout(120_000);
     await open(page, 'full', 'slow-worker');
+    const refs = [await calibrate(page)];
     await scrollRun(page);
+    refs.push(await calibrate(page));
     const m = measure(await scrollRun(page));
-    console.log(`poisoned worker scroll: gap p95 ${m.gap.toFixed(1)} ms (bound ${GAP_BOUND}), loop own time p95 ${m.work.toFixed(2)} ms, worker own time p95 ${m.worker.toFixed(2)} ms (budget ${WORK_BUDGET})`);
-    expect(holds(m).worker, 'the worker-time check is red').toBe(false);
+    refs.push(await calibrate(page));
+    const budget = budgetFrom(WORK_BUDGET, REFERENCE_NOMINAL_MS, refs);
+    console.log(`poisoned worker scroll: gap p95 ${m.gap.toFixed(1)} ms (bound ${GAP_BOUND}), loop own time p95 ${m.work.toFixed(2)} ms, worker own time p95 ${m.worker.toFixed(2)} ms (budget ${budget.toFixed(2)}, nominal ${WORK_BUDGET}, at the cap ${WORK_BUDGET * TRIPWIRE_SLOWDOWN})`);
+    expect(holds(m, budget).worker, 'the worker-time check is red').toBe(false);
+    expect(m.worker, 'the poison misses even the budget at the tripwire').toBeGreaterThanOrEqual(WORK_BUDGET * TRIPWIRE_SLOWDOWN);
   });
 
   test('poisoned: a post that ignores being freed is named by the buffer check', async ({ page }) => {
