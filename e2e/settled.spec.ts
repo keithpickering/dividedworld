@@ -78,13 +78,13 @@ test('settledPost waits on the one content area alone', async ({ page }) => {
   /* Another post's area on the same page, which has no card that is settling. */
   const other = page.locator('[data-kb-content-area]:not(:has([data-late-room]))').first();
   await expect(other).toBeAttached();
-  const race = (done: Promise<'returned'>, wait: number) => Promise.race([done, page.waitForTimeout(wait).then(() => 'waiting' as const)]);
+  const race = (done: Promise<string>, wait: number) => Promise.race([done, page.waitForTimeout(wait).then(() => 'waiting' as const)]);
   const held = settledPost(page, room(page)).then(() => 'returned' as const, () => 'failed' as const);
   try {
     /* Raced against a sentinel so a wait that is page-wide fails here by name. */
     expect(await race(settledPost(page, other).then(() => 'returned' as const), 3_000)).toBe('returned');
     /* A timed claim that can only err toward passing: the wait cannot return while the post's own card says it is settling. */
-    expect(await race(held as Promise<'returned'>, 1_000)).toBe('waiting');
+    expect(await race(held, 1_000)).toBe('waiting');
     await release(page);
     expect(await held).toBe('returned');
     expect(await grown(page)).toBe('grown');

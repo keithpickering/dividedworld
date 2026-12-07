@@ -53,7 +53,10 @@ export async function settledPost(page: Page, locator: Locator): Promise<void> {
   try {
     await page.waitForFunction((el) => !el.hasAttribute('data-kb-settling'), area, { timeout: 30_000 });
   } catch (error) {
+    if (!(error instanceof Error && error.name === 'TimeoutError')) throw error;
     throw new Error(`settledPost: the post's content area still says data-kb-settling after 30 s (${String(locator)})`, { cause: error });
+  } finally {
+    await area.dispose();
   }
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 }
