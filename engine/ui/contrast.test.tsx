@@ -117,6 +117,13 @@ describe('the skin tokens: gradients are read stop by stop', () => {
     expect(fails(THEME_LIGHT(veil(0.8))).some(glow)).toBe(true);
     /* The phone's glow is held too. */
     expect(fails(THEME_LIGHT('--kb-banner-bg: #255aa3; --kb-banner-focus: #fff; --kb-banner-glow-phone: radial-gradient(300px 60px at 0 0, #a8d2fa, transparent);')).some((x) => /^light: the focus ring on the banner's glow on a phone/u.test(x))).toBe(true);
+    /* An inline SVG in the glow (hills behind the name) is read by its paints, as a scene is: a pale shape fails the white ring, a
+       dark one holds it, and one that blends cannot be read. */
+    const art = (fill: string, more = '') => `url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' fill='none'><path d='M0 8L4 0L8 8Z' fill='${fill}'${more}/></svg>") 0 100% / 8px 8px repeat-x`;
+    const hills = (fill: string, more = '') => `--kb-banner-bg: #12207a; --kb-banner-focus: #fff; --kb-banner-glow: ${art(fill, more).replace(/#/gu, '%23')};`;
+    expect(fails(THEME_LIGHT(hills('#a8d2fa'))).some(glow)).toBe(true);
+    expect(fails(THEME_LIGHT(hills('#08104c'))).filter(glow)).toEqual([]);
+    expect(fails(THEME_LIGHT(hills('#08104c', " fill-opacity='.5'"))).some((x) => glow(x) && /cannot be read/u.test(x))).toBe(true);
     /* A glow that cannot be read fails rather than passing unread. */
     expect(fails(THEME_LIGHT('--kb-banner-glow: radial-gradient(at 0 0, papayawhip, transparent);')).some((x) => glow(x) && /cannot be read/u.test(x))).toBe(true);
   });

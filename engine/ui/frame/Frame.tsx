@@ -17,7 +17,7 @@
  */
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { signInHref } from '../account/next.ts';
-import { useThemeKey } from '../appearance.ts';
+import { useMotionReduced, useThemeKey } from '../appearance.ts';
 import { useBoot } from '../boot.tsx';
 import { useKayfa } from '../context.tsx';
 import type { BoardSummary } from '../data/api.ts';
@@ -28,6 +28,7 @@ import { Wobble } from '../bbcode/Wobble.tsx';
 import { PlayProvider } from '../cards/play.tsx';
 import { BannerSearch } from '../search/BannerSearch.tsx';
 import { TipsProvider } from '../tips/Tips.tsx';
+import { BannerToy } from './BannerToy.tsx';
 import { Hud } from './Hud.tsx';
 import { GlassHostCtx } from './glass-host.ts';
 import { OpenThreadProvider } from '../thread/open.tsx';
@@ -55,6 +56,10 @@ export function Frame({ children }: { readonly children: ReactNode }) {
   const theme = useThemeKey();
   /* A test's partial instance may offer no themes; a page always has its house theme. */
   const art = ui.themes?.find((t) => t.key === theme)?.banner;
+  /* The theme's toy, if it has one, while motion is not reduced; the banner is marked once it has loaded (BannerToy). */
+  const reduced = useMotionReduced();
+  const toy = reduced ? undefined : ui.themes?.find((t) => t.key === theme)?.toy;
+  const [toyReady, setToyReady] = useState(false);
   const { pending } = useNavigation();
   /*
    * A move to another page reads as one: the page starts at its top and focus is on it, so a
@@ -116,7 +121,7 @@ export function Frame({ children }: { readonly children: ReactNode }) {
         <div className="kb-frame" data-kb-loading={pending ? true : undefined}>
           <Toolbar />
           <Wobble />
-          <header className="kb-banner" data-kb-jolt="">
+          <header className="kb-banner" data-kb-jolt="" data-kb-toy={toy && toyReady ? '' : undefined}>
             {/* The name and, under it, the tagline: the masthead (frame.css, .kb-masthead). */}
             <div className="kb-masthead">
               <Link to="/" className="kb-logo">{logoWords(ui.copy.siteName)}</Link>
@@ -125,6 +130,7 @@ export function Frame({ children }: { readonly children: ReactNode }) {
             <div className="kb-banner-side">
               {box && <BannerSearch />}
             </div>
+            {toy && <BannerToy key={theme} load={toy} onReady={setToyReady} />}
             <BoardButton glyph="boards" type="button" className="kb-menu-button" aria-expanded={open} aria-controls={navId} onClick={() => setOpen((o) => !o)}>
               Boards
             </BoardButton>

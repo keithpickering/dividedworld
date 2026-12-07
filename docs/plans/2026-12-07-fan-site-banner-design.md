@@ -7,7 +7,9 @@ lettering, dark hills with dot eyes behind the level strip, a closer mushroom (i
 drawing), and, as a bonus, a small platform game in the banner. The owner chose to have the first three built in the
 same session and the game written as this design and its plan (`docs/plans/2026-12-07-fan-site-banner-plan.md`) for a
 build session. Sections 1 to 3 record what was built. Sections 4 onward are the game's design. The decisions there
-marked **open** wait on the owner and are carried into the plan as the defaults shown.
+marked **open** waited on the owner; the owner's answers of 2026-12-07 are in section 8 and written into the sections
+they settle. The same day the owner asked for three changes to what was built (section 9), and for the game to be built
+in this session.
 
 ## 1. The masthead: a lettered stack (built)
 
@@ -88,8 +90,10 @@ hidden thing out), and once found it works as described here.
 ## 5. How it behaves
 
 **Tiles.** The level is a grid of 16px tiles across the banner's width and four rows high: the ground row (the strip
-that is there today) and three above it. The rows above the ground fit inside the scene's 56px clear, so no block ever
-stands behind the name, the tagline or the search box. Each run of ground has a wall at both ends of the banner, so the
+that is there today) and three above it, counted from the banner's right edge so the scene's blocks and the toy's sit on
+the ground's own grid (section 9). The rows above the ground fit inside the scene's 64px clear, so no block ever stands
+behind the name, the tagline or the search box. Floating blocks sit in the top row, two tiles above the ground, so the
+mushroom (20px tall) walks under them. Each run of ground has a wall at both ends of the banner, so the
 walk always turns somewhere.
 
 **Layouts.** A layout is drawn from a seeded source on load: a run of segments chosen from a short list (flat ground, a
@@ -99,6 +103,7 @@ column). The rules every layout keeps, each a test:
 - the mushroom's start is on solid ground, at least three tiles from any pit;
 - no pit is wider than a running jump clears (three tiles), so every part of the level can be reached;
 - no column is higher than a jump clears from the ground beside it (two tiles);
+- floating blocks are in the top row only, with nothing under them, so the mushroom can pass beneath;
 - the rightmost 12 tiles hold the stacked blocks today's scene draws there, so the banner looks as it does now until
   the mushroom is pressed;
 - the same seed and width give the same layout.
@@ -118,12 +123,15 @@ when the banner is scrolled out of view.
 through to whatever is under it, so it never catches a press meant for the search box it passes over. A press is judged
 where it lands, as a post's cover is (CLAUDE.md, "An obstacle blocks only what it sits on").
 
-**Reduced motion.** With motion reduced (the device's setting or the player's), the toy draws its level, still, and the
-mushroom takes no press. **Open:** the alternative is a stepped motion (tile by tile, no easing), which is still motion.
-The toy is not a game obstacle, so it owes no accessible path of equal cost; it is a moving picture, and reduced motion
-turns moving pictures off. Default: still.
+**Bumps.** A jump that meets a block from below stops the rise, and the block gives a nudge: it rises 4px and settles back
+over 160ms. Nothing else happens. A `?` block is only a color.
 
-**Keyboard and screen readers. Open.** Two ways:
+**Reduced motion.** With motion reduced (the device's setting or the player's), the toy is off: the banner draws the
+theme's still scene, as it does today, and no mushroom takes a press (the owner's answer, 2026-12-07). The toy is not a
+game obstacle, so it owes no accessible path of equal cost; it is a moving picture, and reduced motion turns moving
+pictures off.
+
+**Keyboard and screen readers.** The owner chose (a), 2026-12-07. The two ways weighed:
 
 - **(a, the default)** The mushroom is a real button, named in plain words ("Mushroom"), after the search box in the tab
   order. Enter and Space press it. It costs a keyboard reader one tab stop on every page while Fan Site is on, and a
@@ -169,9 +177,25 @@ apart. Fan Site's entry in `instances/divided-world/ui/index.ts` names the toy.
   Instead the jump is drawn over the name for a moment. The toy's layer is clipped to the banner, and the mushroom takes
   no press in the air, so it cannot catch a press on the name or the search box.
 
-## 8. Questions for the owner
+## 8. The owner's answers, 2026-12-07
 
-1. Reduced motion: still (default) or stepped (section 5)?
-2. Keyboard: a real button (default) or pointer-only (section 5)?
-3. Should a `?`-colored block do anything when the mushroom bumps it from below (a coin, a bounce)? Default: nothing in
-   this build. It can be added as a follow-up.
+1. Reduced motion turns the toy off.
+2. The mushroom is focusable: a real button.
+3. A block bumped from below gives a small visual nudge and nothing more. The owner noted the floating blocks had to
+   move up for the mushroom to pass under them; they are in the top row (section 5).
+
+## 9. Changes to what was built, 2026-12-07
+
+The owner, on the first build: "would like to see more of the hills, they're only peeking up a bit"; on the name, "the
+inner shadows are still breaking up the white shadow and preventing it from being a complete outline. Let's focus less
+on Photoshop-designed and more on just making a nice Mario-y logo"; and "the stacked blocks on top of the floor should
+line up with the floor itself (real tileset grid)".
+
+- **Hills.** The hills stand behind the words, not only under the clear: the far row rises about 90px, the near row
+  about 64px. They are darker than the banner's ground, so the words over them only gain contrast.
+- **The name.** The dark inner edge over the fill is gone (`--kb-logo-fill-edge-width: 0px`), and so is the hard gloss
+  break. The name is a soft red fill, an unbroken white outline, a dark navy ring round the white (eight 2px shadows), and
+  a navy drop under it, as the games' title letters are drawn. The fill hook of section 1 stays in the engine.
+- **The grid.** The ground strip is tiled from the banner's right edge, as the stacked blocks are placed, so the blocks
+  sit on the ground's columns at any banner width. The floating blocks move up to the top row, on the grid's rows, and
+  the clear grows from 56px to 64px (the banner is 8px taller again).

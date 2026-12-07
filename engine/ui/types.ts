@@ -7,6 +7,7 @@
  * Everything here a player reads out of character is plain and true ("The fiction may lie; the
  * log never does"). The System's in-character words are the rules' `Copy`.
  */
+import type { ComponentType } from 'react';
 import type { ConductMailOverride } from '../mail/conduct.ts';
 import type { GearView, GearViewShape } from '../rules/cosmetics.ts';
 import type { Quadrant, Span } from '../rules/types.ts';
@@ -33,7 +34,27 @@ export interface ThemeOption {
   readonly preview: { readonly light?: ThemePreview; readonly dark?: ThemePreview };
   /** A picture tiled along the foot of the banner while this theme is on, or none (the theme's `--kb-banner-bg` alone). */
   readonly banner?: BannerArt;
+  /** A toy drawn over the banner while this theme is on and motion is not reduced, or none (BannerToyProps). */
+  readonly toy?: BannerToyLoader;
 }
+
+/**
+ * What the engine hands a theme's banner toy (docs/plans/2026-12-07-fan-site-banner-design.md, section 6). The toy is drawn in a
+ * layer over the whole banner (frame.css, `.kb-banner-toy`), clipped to it, which takes no press itself: the toy gives
+ * `pointer-events` back only to what it means to be pressed. While it is mounted the banner draws `--kb-banner-scene-under-toy`
+ * in place of its scene, so the toy draws what it moves. It is not mounted where motion is reduced, so the theme's still scene stays.
+ * It names no instance; the engine names no game.
+ */
+export interface BannerToyProps {
+  /** The layer's size, in CSS pixels, as it is now. */
+  readonly width: number;
+  readonly height: number;
+  /** A source of chance, 0 up to and not including 1: seeded in the end-to-end build, so a test sees the same toy each time. */
+  readonly random: () => number;
+}
+
+/** A theme's banner toy, imported only while the theme is on, so other themes pay nothing for it. */
+export type BannerToyLoader = () => Promise<{ readonly default: ComponentType<BannerToyProps> }>;
 
 /**
  * Art a theme tiles across the banner's foot (engine/ui/frame/frame.css, `.kb-banner`). A theme's stylesheet may fetch nothing

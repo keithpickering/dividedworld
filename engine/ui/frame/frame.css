@@ -59,12 +59,32 @@
   --kb-banner-art-now: var(--kb-banner-art-moving);
   /* The glow (tokens.css) at this width: a phone's is its own (the phone block below). */
   --kb-banner-glow-now: var(--kb-banner-glow);
-  background: var(--kb-banner-art-now, none) left bottom / auto var(--kb-banner-art-height, 0px) repeat-x, var(--kb-banner-scene), var(--kb-banner-glow-now), var(--kb-banner-bg);
+  /* The scene, or while a theme's toy is on (Frame.tsx marks the banner) the scene the theme leaves under it, since the toy draws what moves. */
+  --kb-banner-scene-now: var(--kb-banner-scene);
+  position: relative;
+  background: var(--kb-banner-art-now, none) left bottom / auto var(--kb-banner-art-height, 0px) repeat-x, var(--kb-banner-scene-now), var(--kb-banner-glow-now), var(--kb-banner-bg);
   border: 1px solid var(--kb-frame);
   padding: calc(var(--kb-banner-pad) + 10px) 18px calc(var(--kb-banner-pad) + 10px + max(var(--kb-banner-art-clear, 0px), var(--kb-banner-scene-clear)));
   margin-top: 18px;
   /* The banner and the bar under it are one box: the banner takes the top corners, the bar the bottom ones. */
   border-radius: var(--kb-radius) var(--kb-radius) 0 0;
+}
+
+.kb-banner[data-kb-toy] {
+  --kb-banner-scene-now: var(--kb-banner-scene-under-toy);
+}
+
+/*
+ * A theme's toy (BannerToy.tsx): a layer over the whole banner, clipped to its rounded box, under its words in the tab order's sense
+ * only. The layer takes no press; the toy gives presses back to what it means to be pressed, so the name, the search box and the
+ * Boards button under it are pressed as ever.
+ */
+.kb-banner-toy {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  border-radius: inherit;
 }
 
 @media (prefers-reduced-motion: reduce) {
