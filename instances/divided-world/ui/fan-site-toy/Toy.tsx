@@ -74,7 +74,7 @@ const scaleOf = (b: Body) => {
   return `translateY(${(-DRAW_H * (1 - out) * (1 - scale)).toFixed(2)}px) scale(${scale.toFixed(3)})`;
 };
 /** The toy's sounds (sounds.ts: on the interface bus), warmed when it mounts. The rise plays an octave up, twice as fast, so its pulses span about the rise. */
-const SOUNDS = ['banner-toy.jump', 'banner-toy.bump', 'banner-toy.rise', 'banner-toy.coin'];
+const SOUNDS = ['banner-toy.jump', 'banner-toy.bump', 'banner-toy.rise', 'banner-toy.coin', 'banner-toy.bounce'];
 const RISE_RATE = 2;
 const key = (c: Cell) => `${c.col},${c.row}`;
 
@@ -146,7 +146,7 @@ export default function FanSiteToy({ width, height, random, clear, level: given,
     const { world: now, events } = step(was, room.current, dt);
     world.current = now;
     for (const c of events.bumped) { bump(c); void audio.current.play('banner-toy.bump'); }
-    events.bounced.forEach(() => { void audio.current.play('banner-toy.jump'); });
+    events.bounced.forEach(() => { void audio.current.play('banner-toy.bounce'); });
     events.spawned.forEach(() => { void audio.current.play('banner-toy.rise', { rate: RISE_RATE }); });
     for (const c of events.collected) { shine(c); void audio.current.play('banner-toy.coin'); }
     /* A mushroom taken away while its button has focus hands focus to the first mushroom, which is always there. */

@@ -296,7 +296,7 @@ could stand in one place. Now a mushroom that comes down onto another's top land
 - **The bounce.** As the carrier springs back, the one on top is thrown up at a jump's speed (`BOUNCE`), plus the
   carrier's own speed up if the carrier was rising. A mushroom jumping under one that is falling, or one landing on
   another's head in mid-air, is the "great heights" the owner asked for: the bounce adds to the carrier's jump, so a
-  pair can climb higher than either can jump alone. The bounce plays the jump sound.
+  pair can climb higher than either can jump alone. The bounce has its own sound (below).
 - **Which lands.** A mushroom lands when its feet were at or above the other's top a step before and now are not, while
   the two overlap across. A mushroom jumping up into another's feet makes that one land on it, the same as a fall.
   A mushroom never lands where it would stand inside a tile, and a mushroom carrying one is not landed on, so they
@@ -307,3 +307,8 @@ could stand in one place. Now a mushroom that comes down onto another's top land
   into a ceiling stops there with its rider, and the bounce follows.
 
 Nothing here reads or sends anything, and every new state ends by itself within 140 ms.
+
+**The bounce's sound.** The owner supplied a fifth ElevenLabs sound for the bounce, under the same terms as the other
+four. It is `banner-toy-bounce.mp3`, cut at an MP3 frame at 0.74 s, where its tail has faded below -55 dB, without
+re-encoding, and listed in `sounds.json` like the rest. It is an interface sound like the toy's others, captioned
+"Mushroom bounces", and at 0.74 s it is long enough for the loudness meter, so it needs no level of its own. A bounce plays it and never the jump.

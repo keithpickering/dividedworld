@@ -246,9 +246,9 @@ test('a rising mushroom is drawn small enough to fit inside its block and grows 
   expect(drawing().style.transform).toBe('');
 });
 
-test('the toy\'s sounds: none for a first press, a jump for a jump, a bump for a block met from below, a rise an octave up as a mushroom comes out, and the four warmed', () => {
+test('the toy\'s sounds: none for a first press, a jump for a jump, a bump for a block met from below, a rise an octave up as a mushroom comes out, and the five warmed', () => {
   render(<FanSiteToy width={640} height={144} random={seededRng('t')} clear={[]} level={question()} />);
-  expect(hub.warm).toHaveBeenCalledWith(['banner-toy.jump', 'banner-toy.bump', 'banner-toy.rise', 'banner-toy.coin']);
+  expect(hub.warm).toHaveBeenCalledWith(['banner-toy.jump', 'banner-toy.bump', 'banner-toy.rise', 'banner-toy.coin', 'banner-toy.bounce']);
   fireEvent.click(mushrooms()[0]!);
   expect(played()).toEqual([]);
   tick(1);
@@ -272,7 +272,7 @@ test('a plain block bumped plays the bump alone, nothing rising, and a coin coll
   expect(played().map(([k]) => k)).toEqual(['banner-toy.jump', 'banner-toy.bump', 'banner-toy.coin']);
 });
 
-test('a mushroom that lands on another sinks with it as it squashes, then bounces with a jump\'s sound', () => {
+test('a mushroom that lands on another sinks with it as it squashes, then bounces with its own sound', () => {
   const l = flat();
   l.tiles[FLOAT_ROW]!.fill('empty');
   const world: World = { ...begin(l), mushrooms: [
@@ -292,5 +292,6 @@ test('a mushroom that lands on another sinks with it as it squashes, then bounce
   }
   expect(squashed, 'the one under it squashed').toBe(true);
   expect(sank, 'the one on top sank with it').toBe(true);
-  expect(played().map(([k]) => k)).toContain('banner-toy.jump');
+  expect(played().map(([k]) => k)).toContain('banner-toy.bounce');
+  expect(played().map(([k]) => k), 'a bounce is not a jump').not.toContain('banner-toy.jump');
 });

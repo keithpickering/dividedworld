@@ -63,6 +63,7 @@ import bannerToyJump from './sounds/banner-toy-jump.mp3?url';
 import bannerToyBump from './sounds/banner-toy-bump.mp3?url';
 import bannerToyRise from './sounds/banner-toy-rise.mp3?url';
 import bannerToyCoin from './sounds/banner-toy-coin.mp3?url';
+import bannerToyBounce from './sounds/banner-toy-bounce.mp3?url';
 import { barsBytes, cardBytes, hissBytes, weatherBytes } from './tune-it-out/audio.ts';
 
 const LAUGH = 'The audience laughs';
@@ -139,7 +140,7 @@ const WHOOPS_GOOP_LEVEL = 0.4;
 const WHOOPS_SPLAT_LEVEL = 0.6;
 
 /**
- * Fan Site's banner toy (docs/plans/2026-12-07-fan-site-banner-design.md, section 12): sounds the board itself makes, apart from the game, so they are on the
+ * Fan Site's banner toy (docs/plans/2026-12-07-fan-site-banner-design.md, sections 12 and 13): sounds the board itself makes, apart from the game, so they are on the
  * interface bus, captioned only while they sound (the owner, 2026-12-07). The bump and the coin are shorter than the 400 ms loudness gate, so they measure
  * -70 LUFS and gainOf brings them up by their peak alone; looped ten times they measure -13.5 and -8.3 LUFS, and these levels bring that to TARGET_LUFS.
  */
@@ -211,6 +212,7 @@ export const sounds: SoundsUi = Object.freeze({
     slot('banner-toy.bump', 'banner-toy-bump.mp3', bannerToyBump, 'Block bumps', 'var(--kb-sweet)', { bus: 'interface', level: BANNER_TOY_BUMP_LEVEL }),
     slot('banner-toy.rise', 'banner-toy-rise.mp3', bannerToyRise, 'Mushroom rises', 'var(--kb-sweet)', { bus: 'interface' }),
     slot('banner-toy.coin', 'banner-toy-coin.mp3', bannerToyCoin, 'Coin chimes', 'var(--kb-sweet)', { bus: 'interface', level: BANNER_TOY_COIN_LEVEL }),
+    slot('banner-toy.bounce', 'banner-toy-bounce.mp3', bannerToyBounce, 'Mushroom bounces', 'var(--kb-sweet)', { bus: 'interface' }),
     made('tuneItOut.hiss', hissBytes, '[static hiss]', 0.5),
     made('tuneItOut.bars', barsBytes, '[color bars: a steady tone]', 0.35),
     made('tuneItOut.card', cardBytes, '[test card: a beep every second]', 0.3),
