@@ -3152,3 +3152,62 @@ describe('what the smoke covers, said to the engine', () => {
     expect(s.container.querySelector('.kb-row-words')!.hasAttribute('inert')).toBe(false);
   });
 });
+
+describe('it says when its canvas has its first size', () => {
+  const said = () => vi.fn<(busy: boolean) => void>();
+  const last = (say: ReturnType<typeof said>) => say.mock.calls.at(-1)?.[0];
+  const sizeIt = () => act(() => { for (const cb of [...sizeWatchers]) cb(); });
+  afterEach(() => { delete (HTMLElement.prototype as { checkVisibility?: unknown }).checkVisibility; });
+
+  test('a box that has a size at mount is never left busy', () => {
+    const say = said();
+    setup({ settling: say });
+    expect(last(say)).toBe(false);
+    expect(tiles({ container: document.body } as Setup).length).toBeGreaterThan(0);
+  });
+
+  test('a box with no size yet is busy, and not busy once the layer has measured one', () => {
+    AREA = { ...BOX, width: 0, height: 0 };
+    const say = said();
+    setup({ settling: say });
+    expect(last(say)).toBe(true);
+    AREA = BOX;
+    sizeIt();
+    expect(last(say)).toBe(false);
+  });
+
+  test('a box that is not rendered (a folded row, a hidden place) is not waited on', () => {
+    AREA = { ...BOX, width: 0, height: 0 };
+    (HTMLElement.prototype as { checkVisibility?: () => boolean }).checkVisibility = () => false;
+    const say = said();
+    setup({ settling: say });
+    expect(last(say)).toBe(false);
+  });
+
+  test('forced colors draw no canvas to size, and the effect is not busy', () => {
+    forced = true;
+    AREA = { ...BOX, width: 0, height: 0 };
+    const say = said();
+    setup({ settling: say });
+    expect(say.mock.calls.some(([b]) => b === true)).toBe(false);
+  });
+
+  test('the post going away while the canvas waits for its size leaves it not busy', () => {
+    AREA = { ...BOX, width: 0, height: 0 };
+    const say = said();
+    const s = setup({ settling: say });
+    expect(last(say)).toBe(true);
+    s.unmount();
+    expect(last(say)).toBe(false);
+  });
+
+  test('forced colors turning on while it waits ends the wait', () => {
+    AREA = { ...BOX, width: 0, height: 0 };
+    const say = said();
+    setup({ settling: say });
+    expect(last(say)).toBe(true);
+    forced = true;
+    act(() => { for (const l of forcedListeners) l(); });
+    expect(last(say)).toBe(false);
+  });
+});
