@@ -287,6 +287,8 @@ async function take(label: string, onlyArg?: string, verifyArg = false, resume =
        */
       const listed = seedList([0x2545f491]);
       await context.addInitScript((seeds: string) => {
+        /* A sub-frame (about:blank, srcdoc) has no address a query can be put on. */
+        if (!/^https?:$/.test(location.protocol)) return;
         const url = new URL(location.href);
         if (url.searchParams.has('seeds') || (url.searchParams.get('fixture') === 'boards' && !url.searchParams.has('story'))) return;
         url.searchParams.set('seeds', seeds);
