@@ -22,6 +22,10 @@
  *   - `Math.random`, `Math['random']`, `globalThis.Math.random` (or `window.`, `self.`, `global.`), and a
  *     destructured `const { random } = Math`.
  *
+ * `Math` is seen through parentheses and `as`, `!`, `<T>` and `satisfies`. A receiver is not checked for
+ * `getRandomValues`, so a mock or a method of that name on anything fires too; a false hit is resolved by
+ * renaming the method.
+ *
  * What it cannot see: a `Math` or `crypto` reached through a computed name built at run time
  * (`globalThis[name]`), or `random` read off an alias of `Math` (`const M = Math; M.random()`). Those are not
  * accidents; they take a decision to write, and review reads them.
@@ -51,7 +55,7 @@ const GLOBALS = new Set(['globalThis', 'window', 'self', 'global']);
 
 /** `Math`, or `globalThis.Math` and its kin. */
 function isMath(node) {
-  if (ts.isParenthesizedExpression(node)) return isMath(node.expression);
+  if (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isNonNullExpression(node) || ts.isTypeAssertionExpression(node) || ts.isSatisfiesExpression(node)) return isMath(node.expression);
   if (ts.isIdentifier(node)) return node.text === 'Math';
   return ts.isPropertyAccessExpression(node) && node.name.text === 'Math' && ts.isIdentifier(node.expression) && GLOBALS.has(node.expression.text);
 }
@@ -106,20 +110,42 @@ export function chanceFaults(files) {
   return faults;
 }
 
+/** The paths the guard reads: sources under the three roots, tests and stories left out. @param {string[]} paths */
+export function selectSources(paths) {
+  return paths.filter((p) => SOURCE.test(p) && !SKIPPED.test(p));
+}
+
+const ROOTS = [
+  ['engine/ui', /^engine\/ui\//],
+  ['instances/*/ui', /^instances\/[^/]+\/ui\//],
+  ['instances/*/cards', /^instances\/[^/]+\/cards\//],
+];
+
+/**
+ * The roots from which no file was read. A guard that read nothing under a root would pass, and every root holds
+ * code, so an empty one is a broken read.
+ * @param {Record<string, string>} files
+ */
+export function emptyRoots(files) {
+  const paths = Object.keys(files);
+  return ROOTS.filter(([, re]) => !paths.some((p) => re.test(p))).map(([name]) => name);
+}
+
 /** The tracked sources, read from disk. */
 export function treeFiles() {
   const tree = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8', cwd: repoRoot }).split('\0').filter(Boolean);
   /** @type {Record<string, string>} */
   const files = {};
-  for (const p of tree) if (SOURCE.test(p) && fs.existsSync(path.join(repoRoot, p))) files[p] = fs.readFileSync(path.join(repoRoot, p), 'utf8');
+  /* ls-files lists a file deleted in the working tree until it is committed; reading it would throw. */
+  for (const p of selectSources(tree)) if (fs.existsSync(path.join(repoRoot, p))) files[p] = fs.readFileSync(path.join(repoRoot, p), 'utf8');
   return files;
 }
 
 function main() {
   const files = treeFiles();
-  /* A guard reading nothing would pass; the screens are never empty, so an empty read is a broken read. */
-  if (!Object.keys(files).some((f) => f.startsWith('engine/ui/'))) {
-    console.error('  chance: no engine/ui file was read, which cannot be right; refusing to report a pass on nothing');
+  const empty = emptyRoots(files);
+  if (empty.length) {
+    console.error(`  chance: no file was read under ${empty.join(', ')}, which cannot be right; refusing to report a pass on nothing`);
     process.exit(1);
   }
   const faults = chanceFaults(files);

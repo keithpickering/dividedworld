@@ -10,7 +10,7 @@
  * file can look like it does without doing it (a test, a comment of any form, a string) must stay clean. The
  * last case runs the guard over the real tree.
  */
-import { chanceFaults, treeFiles } from './check-chance.mjs';
+import { chanceFaults, emptyRoots, selectSources, treeFiles } from './check-chance.mjs';
 
 let pass = 0;
 const failures = [];
@@ -67,6 +67,32 @@ check('a destructured getRandomValues fires', fires(`const { getRandomValues } =
 check('a .js and a .mjs file are read too', fires(`Math.random();`, 'engine/ui/x.js').length === 1 && fires(`Math.random();`, 'instances/a/ui/x.mjs').length === 1);
 check('a file in each of the three roots is read',
   fires(`Math.random();`, 'engine/ui/a.ts').length === 1 && fires(`Math.random();`, 'instances/a/ui/a.ts').length === 1 && fires(`Math.random();`, 'instances/a/cards/a.ts').length === 1);
+
+check('a type-asserted Math fires: (Math as any).random()', fires(`(Math as any).random();`).length === 1);
+check('a non-null Math fires: Math!.random', fires(`const f = Math!.random;`).length === 1);
+check('an angle-bracket-asserted Math fires', fires(`const n = (<any>Math).random();`, 'engine/ui/a.ts').length === 1);
+check('a satisfies-wrapped Math fires', fires(`const n = (Math satisfies object).random();`).length === 1);
+check('getRandomValues on an arbitrary receiver fires (a false hit is resolved by renaming)', fires(`mock.getRandomValues(a);`).length === 1);
+
+/* ---- which files are read ---- */
+{
+  const picked = selectSources(['engine/ui/a.ts', 'engine/ui/a.test.ts', 'engine/ui/a.stories.tsx', 'engine/rules/a.ts', 'instances/x/ui/a.tsx', 'instances/x/cards/a.tsx', 'instances/x/index.ts', 'engine/ui/a.css']);
+  check('selectSources keeps the three roots\' sources and drops skipped files and other paths',
+    JSON.stringify(picked) === JSON.stringify(['engine/ui/a.ts', 'instances/x/ui/a.tsx', 'instances/x/cards/a.tsx']), JSON.stringify(picked));
+}
+
+/* ---- a root that reads nothing is a broken read ---- */
+{
+  const full = { 'engine/ui/a.ts': '', 'instances/x/ui/a.ts': '', 'instances/x/cards/a.ts': '' };
+  check('all three roots read: none is empty', emptyRoots(full).length === 0, JSON.stringify(emptyRoots(full)));
+  check('an empty map names all three roots', emptyRoots({}).length === 3, JSON.stringify(emptyRoots({})));
+  check('only engine/ui names the two instance roots', emptyRoots({ 'engine/ui/a.ts': '' }).length === 2);
+  for (const missing of Object.keys(full)) {
+    const rest = { ...full };
+    delete rest[missing];
+    check(`without ${missing} it names exactly one root`, emptyRoots(rest).length === 1, JSON.stringify(emptyRoots(rest)));
+  }
+}
 
 /* ---- what stays clean ---- */
 check('engine/ui/chance.ts may read both', fires(`Math.random(); crypto.getRandomValues(a);`, 'engine/ui/chance.ts').length === 0);
