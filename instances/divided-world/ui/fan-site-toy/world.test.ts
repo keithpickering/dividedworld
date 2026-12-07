@@ -206,3 +206,11 @@ test('when the banner\'s content moves over the coin (a width or a font changes)
   const moved = keepCoinClear(w, r);
   assert.ok(moved.coin && coinCells({ ...moved, coin: null }, r).some((c) => c.col === moved.coin!.col && c.row === moved.coin!.row));
 });
+
+test('while the first mushroom is gone, no coin is put where it comes back', () => {
+  const l = level(40, 30);
+  const w: World = { ...begin(l), mushrooms: [{ ...walker(0, 6, 0), body: { ...walker(0, 6, 0).body, mode: 'gone', y: -3 } }] };
+  const cells = coinCells(w, room(l));
+  assert.ok(!cells.some((c) => c.row === 1 && (c.col === 30 || c.col === 31)), 'not on its start');
+  assert.ok(cells.some((c) => c.row === 1 && c.col === 6), 'where it fell, a coin may sit');
+});

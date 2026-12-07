@@ -86,7 +86,9 @@ export function coinCells(w: World, r: Room): Cell[] {
   const l = r.level;
   const questions: Cell[] = [];
   for (let row = 0; row < ROWS; row++) for (let col = 0; col < l.cols; col++) if (l.tiles[row]![col] === 'question') questions.push({ col, row });
-  const bodies = w.mushrooms.filter((m) => m.body.mode !== 'gone').map((m) => ({ x: m.body.x, y: m.body.y, width: BODY_W, height: BODY_H }));
+  /* The first mushroom, while gone, is counted where it comes back, so it never comes back standing on the coin. */
+  const bodies = w.mushrooms.filter((m) => m.body.mode !== 'gone' || !m.from)
+    .map((m) => (m.body.mode === 'gone' ? { x: l.start.x, y: 1 } : m.body)).map((b) => ({ x: b.x, y: b.y, width: BODY_W, height: BODY_H }));
   const clear = r.clear.map((c) => ({ x: c.x - CLEAR_PAD, y: c.y - CLEAR_PAD, width: c.width + 2 * CLEAR_PAD, height: c.height + 2 * CLEAR_PAD }));
   const out: Cell[] = [];
   for (let col = 0; col < l.cols; col++) {

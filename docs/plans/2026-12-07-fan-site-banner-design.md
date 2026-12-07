@@ -257,8 +257,8 @@ coin is drawn.
 banner's own content (each child of the banner but the toy's layer, with a size), measured as the layer is. The toy keeps
 coins out of them, and a mushroom takes presses only while it stands or walks and its drawing overlaps none of them. This
 replaces the rule that kept the search box safe by the mushroom being in the air: a mushroom risen onto a floating row
-walks at the search box's height at a desk and the Boards button's on a phone, and must not catch their presses. The
+walks at the search box's height at a desk and the Boards button's on a phone, and must not catch their presses. The rule is about where a press lands, so it holds pointer presses only: a mushroom keeps its place in the tab order and Enter or Space presses it wherever it is drawn, which is the keyboard's way to it. The
 engine still names no game: the boxes are its own banner's.
 
 **Masks and ways out.** Nothing here reads or sends anything; every state ends by itself or by a press (a dark block by
-its mushroom's fall, a coin by a touch, a new width resetting everything as before).
+its mushroom's fall, a coin by a touch, a new width resetting everything as before; focus on a risen mushroom that goes, by a pit or a new width, moves to the first).

@@ -125,7 +125,12 @@ export default function FanSiteToy({ width, height, random, clear, level: given,
   const first = useRef(true);
   useEffect(() => {
     stop();
-    if (!first.current) { world.current = begin(level); reshape(); }
+    if (!first.current) {
+      /* The risen mushrooms go with the old level; one that had focus hands it to the first mushroom, which stays. */
+      if ([...buttons.current].some(([id, el]) => id !== 0 && el === document.activeElement)) buttons.current.get(0)?.focus({ preventScroll: true });
+      world.current = begin(level);
+      reshape();
+    }
     first.current = false;
     draw();
     return stop;
@@ -168,6 +173,7 @@ export default function FanSiteToy({ width, height, random, clear, level: given,
     if (world.current !== was) { draw(); run(); }
   };
 
+  const ground = useMemo(() => levelPicture(level), [level]);
   const w = world.current;
   const spent = new Set(w.spent.map(key));
   const blocks: { col: number; row: number; kind: 'blue' | 'gold' | 'used' }[] = [];
@@ -181,7 +187,7 @@ export default function FanSiteToy({ width, height, random, clear, level: given,
 
   return (
     <div ref={root} className="kb-toy">
-      <img className="kb-toy-level" alt="" src={levelPicture(level)} width={level.cols * TILE + TILE} height={ROWS * TILE} style={{ left: level.offset - TILE }} />
+      <img className="kb-toy-level" alt="" src={ground} width={level.cols * TILE + TILE} height={ROWS * TILE} style={{ left: level.offset - TILE }} />
       {w.coin && (
         <img key={key(w.coin)} className="kb-toy-coin" alt="" data-kb-col={w.coin.col} data-kb-row={w.coin.row} src={COIN} width={TILE} height={TILE}
           style={{ left: level.offset + w.coin.col * TILE, bottom: w.coin.row * TILE }} />

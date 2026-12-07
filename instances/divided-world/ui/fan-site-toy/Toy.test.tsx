@@ -205,3 +205,15 @@ test('a mushroom whose drawing lies over the banner\'s content takes no press, t
   render(<FanSiteToy width={640} height={144} random={seededRng('t')} clear={[{ x: 0, y: 0, width: 640, height: 130 }]} level={flat()} />);
   expect(mushrooms()[0]!.style.pointerEvents).toBe('none');
 });
+
+test('a new width takes the risen mushrooms away; focus on one goes to the first mushroom', () => {
+  const { rerender } = render(<FanSiteToy width={640} height={144} random={seededRng('t')} clear={[]} level={question()} />);
+  fireEvent.click(mushrooms()[0]!);
+  tick(1);
+  fireEvent.click(mushrooms()[0]!);
+  tick(80);
+  act(() => { mushrooms()[1]!.focus(); });
+  rerender(<FanSiteToy width={656} height={144} random={seededRng('t')} clear={[]} level={{ ...question() }} />);
+  expect(mushrooms()).toHaveLength(1);
+  expect(document.activeElement).toBe(mushrooms()[0]);
+});
