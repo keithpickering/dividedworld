@@ -15,6 +15,7 @@ import {
   addThrow, boxShape, bodies, CHAIR, CHAIR_THICKNESS, SHAPES, cornersOf, createWorld, DEPTH, HALF, REST_RISE, remove, resize, probe, prismShape, rng, separation, settle, SETTLE_S, STAGGER_STEPS, step, STEP, throwOf,
   type BodyView, type Box, type Event, type World,
 } from './body.ts';
+import { advance, MOST_FRAME_S } from './clock.ts';
 import { Z_FRONT } from './chair.ts';
 import type { ThrownObject } from './objects.ts';
 
@@ -1009,5 +1010,36 @@ test('each object\'s hit lands at the throw\'s target, where its body is, so its
     assert.ok(hit && middle, `${o} seed ${seed}: no hit`);
     assert.ok(Math.abs(hit.x - th.target.x) < 1e-9 && Math.abs(hit.y - th.target.y) < 1e-9, `${o} seed ${seed}: hit ${hit.x},${hit.y} against target ${th.target.x},${th.target.y}`);
     assert.ok(Math.abs(middle.x - hit.x) < 1e-9 && Math.abs(middle.y - hit.y) < 1e-9 && Math.abs(middle.z) < 1e-9, `${o} seed ${seed}: the body is at ${middle.x},${middle.y},${middle.z} at its hit`);
+  }
+});
+
+/*
+ * A seeded throw rests the same way whatever the frame timing, and the world's clock is the page's: a frame's real time is stepped in full
+ * (up to MOST_FRAME_S), never dropped, so a slow runner's chair sleeps after about the time it takes, not many times it. (#1331: under CPU
+ * throttling a frame of 240 ms stepped 4 steps, 33 ms of the world's time, and the extinguisher's 2.9 s to rest took 24 s of the page's.)
+ */
+test('an extinguisher thrown at seed 104 rests in the same pose on frames of 16, 70, 150 and 250 ms, in about the time it takes', () => {
+  const rest = (frameS: number) => {
+    const world = worldOf(WORLD);
+    addThrow(world, throwOf(rng(104), WORDS, 'extinguisher'));
+    let owed = 0, real = 0, steps = 0;
+    while (!world.list.every((b) => b.asleep) && real < 60) {
+      owed = advance(world, owed, frameS, () => { steps++; });
+      real += frameS;
+    }
+    return { final: at(bodies(world), 0), real, steps, asleep: world.list.every((b) => b.asleep) };
+  };
+  const base = rest(STEP);
+  assert.ok(base.asleep, 'the reference run sleeps');
+  const sim = base.steps * STEP;
+  for (const frameS of [0.016, 0.07, 0.15, MOST_FRAME_S]) {
+    const r = rest(frameS);
+    assert.ok(r.asleep, `${frameS * 1000} ms frames: asleep`);
+    /* The run stops on the frame in which the body sleeps, so it may have stepped on to the end of that frame. */
+    assert.ok(r.steps >= base.steps && r.steps <= base.steps + Math.ceil(MOST_FRAME_S / STEP), `${frameS * 1000} ms frames: ${r.steps} steps, the reference ${base.steps}`);
+    const pose = (b: BodyView) => [b.position.x, b.position.y, b.position.z, b.quaternion.w, b.quaternion.x, b.quaternion.y, b.quaternion.z];
+    pose(r.final).forEach((v, i) => assert.ok(Math.abs(v - pose(base.final)[i]!) < 1e-9, `${frameS * 1000} ms frames: the same pose (component ${i}: ${v} against ${pose(base.final)[i]})`));
+    assert.equal(r.final.nudges, base.final.nudges);
+    assert.ok(r.real <= sim + frameS + 1e-6, `${frameS * 1000} ms frames: ${r.real.toFixed(2)} s of page time to rest, the body takes ${sim.toFixed(2)} s`);
   }
 });
