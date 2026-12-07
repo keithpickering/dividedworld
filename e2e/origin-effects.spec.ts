@@ -313,8 +313,8 @@ test('5. under Brighter effects the box\'s words and quote wear the bright ink; 
 
 test('6. Hot Box fills the box\'s row, the byline included, History stands over it, and a clearing opens on the words and not on History', async ({ page }) => {
   /* Poison: the History `<p>` loses its `data-kb-over-ink` mark (the smoke is then over the button, and a pointer on it opens a clearing). */
-  /* The smoke's canvas is sized (its picture made on a frame the paused clock would not give) before the clock stops. */
-  await open(page, 'hot-box', { frozen: true, ready: () => expect.poll(() => page.evaluate(() => (document.querySelector<HTMLCanvasElement>('.kb-origin canvas.dw-hotbox-smoke')?.width ?? 0) > 0), { message: 'the smoke is sized', timeout: 15_000 }).toBe(true) });
+  /* The smoke's canvas is sized (its picture made on a frame the paused clock would not give) before the clock stops: the effect says it is settling on the box's area until its canvas has its first size (and the chunk's load is said by the engine too). */
+  await open(page, 'hot-box', { frozen: true, ready: async () => { await expect(page.locator('.kb-origin .dw-hotbox').first()).toBeAttached(); await settledPost(page, page.locator('.kb-origin .dw-hotbox').first()); } });
   const smoke = box(page).locator('canvas.dw-hotbox-smoke');
   /* The smoke is the box's row's (Task 8 of docs/plans/2026-11-29-origin-row-plan.md): the byline under the band and the words, not the area alone. */
   await fills(smoke, rowEl(page), 'the smoke');

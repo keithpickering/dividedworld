@@ -25,7 +25,7 @@ const rules = (key: string, extra: Partial<CardRules> = {}): CardRules => ({
 const here = path.dirname(fileURLToPath(import.meta.url));
 const instance: Instance = {
   ...testInstance,
-  cards: [...testInstance.cards, rules('cover-card', { lasts: { unit: 'day', count: 1 }, stack: 3 }), rules('cover-b', { lasts: { unit: 'day', count: 1 } }), rules('bare', { lasts: { unit: 'day', count: 1 } }), rules('probe', { lasts: { unit: 'day', count: 1 } }), rules('folder', { lasts: { unit: 'day', count: 1 } }), rules('filler', { lasts: { unit: 'day', count: 1 } }), rules('releaser', { lasts: { unit: 'day', count: 1 } }), rules('slow', { lasts: { unit: 'day', count: 1 } })],
+  cards: [...testInstance.cards, rules('cover-card', { lasts: { unit: 'day', count: 1 }, stack: 3 }), rules('slow-load', { lasts: { unit: 'day', count: 1 } }), rules('slow-fx', { lasts: { unit: 'day', count: 1 } }), rules('cover-b', { lasts: { unit: 'day', count: 1 } }), rules('bare', { lasts: { unit: 'day', count: 1 } }), rules('probe', { lasts: { unit: 'day', count: 1 } }), rules('folder', { lasts: { unit: 'day', count: 1 } }), rules('filler', { lasts: { unit: 'day', count: 1 } }), rules('releaser', { lasts: { unit: 'day', count: 1 } }), rules('slow', { lasts: { unit: 'day', count: 1 } })],
 };
 
 /* The cover says how many are shut and opens one; the effect says what it was given and shuts them all again. */
@@ -62,9 +62,18 @@ const Busy = ({ cover, settling }: CoverProps) => {
     </div>
   );
 };
+/* An Effect whose code has not loaded yet, landed by hand; once it has, it says it is busy until a press. */
+let landFx: () => void = () => {};
+const BusyFx = ({ settling, children }: EffectProps) => {
+  useEffect(() => { settling(true); }, [settling]);
+  return <div data-testid="busy-fx"><button type="button" onClick={() => settling(false)}>fx done</button>{children}</div>;
+};
+const SlowEffect = lazy(() => new Promise<{ default: typeof BusyFx }>((resolve) => { landFx = () => resolve({ default: BusyFx }); }));
 const art = { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' };
 /* A Cover whose code has not loaded yet: it loads the first time a post wears it, as a card's cover does, and the test says when it lands. */
 let landSlow: () => void = () => {};
+let landLoad: () => void = () => {};
+const LoadingCover = lazy(() => new Promise<{ default: typeof Cover }>((resolve) => { landLoad = () => resolve({ default: Cover }); }));
 const SlowCover = lazy(() => new Promise<{ default: typeof Cover }>((resolve) => { landSlow = () => resolve({ default: Cover }); }));
 const cards: CardUi[] = [
   { key: 'cover-card', art, describe: () => 'cover-card', Effect: Curtain, Cover, coversRow: true },
@@ -75,6 +84,8 @@ const cards: CardUi[] = [
   { key: 'filler', art, describe: () => 'filler', Effect: Fill, fillsRow: true },
   { key: 'releaser', art, describe: () => 'releaser', Effect: Probe, Cover: Releaser, coversRow: true },
   { key: 'slow', art, describe: () => 'slow', Effect: Probe, Cover: SlowCover, coversRow: true },
+  { key: 'slow-load', art, describe: () => 'slow-load', Effect: Probe, Cover: LoadingCover, coversRow: true },
+  { key: 'slow-fx', art, describe: () => 'slow-fx', Effect: SlowEffect },
   { key: 'busy', art, describe: () => 'busy', Effect: Probe, Cover: Busy, coversRow: true },
 ];
 
@@ -113,6 +124,30 @@ describe('a Cover says when it has settled', () => {
     await waitFor(() => expect(area(second)).toHaveAttribute('data-kb-settling'));
     expect(area(screen.getByRole('article', { name: /^Post 3 by Spritey$/u }))).not.toHaveAttribute('data-kb-settling');
     await userEvent.click(within(second).getByRole('button', { name: 'I am done' }));
+    expect(area(second)).not.toHaveAttribute('data-kb-settling');
+  });
+
+  test('while a card\'s Cover chunk loads the content area is busy, and then the Cover\'s own answer holds', async () => {
+    const w = world();
+    w.fake.seed.card(w.spritey, w.ids[1]!, 'slow-load');
+    open(w, ['slow-load']);
+    const second = await screen.findByRole('article', { name: /^Post 2 by Pipewrench$/u });
+    expect(area(second)).toHaveAttribute('data-kb-settling');
+    await act(async () => { landLoad(); });
+    await waitFor(() => expect(within(second).getByTestId('cover')).toBeInTheDocument());
+    expect(area(second)).not.toHaveAttribute('data-kb-settling');
+  });
+
+  test('while a card\'s Effect chunk loads the content area is busy, until the Effect has landed and said it is done', async () => {
+    const w = world();
+    w.fake.seed.card(w.spritey, w.ids[1]!, 'slow-fx');
+    open(w);
+    const second = await screen.findByRole('article', { name: /^Post 2 by Pipewrench$/u });
+    expect(area(second)).toHaveAttribute('data-kb-settling');
+    await act(async () => { landFx(); });
+    await within(second).findByTestId('busy-fx');
+    expect(area(second)).toHaveAttribute('data-kb-settling');
+    await userEvent.click(within(second).getByRole('button', { name: 'fx done' }));
     expect(area(second)).not.toHaveAttribute('data-kb-settling');
   });
 

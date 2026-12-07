@@ -52,6 +52,7 @@ import { currentVersion, resolveWritten, versionAt, versionsOf } from './written
 import { actsOnPost, createPlays, hiddenByRewind, inPlayOrder, keepingKeys, livePlays, localKindsOf, nextEnd, playOf, playsFallingOn, readSurface, shownPlays, TIMER_MOST, useAt, usePlays, useRewound, withHandedOut, type Plays } from './plays.ts';
 import { createClaims, NO_INK } from './claims.ts';
 import { createCovers, CoversCtx, registerCovers, type Covers } from './obscure.ts';
+import { Loading } from './Loading.tsx';
 import { createSettling, useSettle, useSettlingMark, type Settling } from './settling.ts';
 import { useCopyGate } from './copy.ts';
 import { usePressGate } from './press-gate.ts';
@@ -682,7 +683,7 @@ function BoundEffect({ Effect, store, covers, settles, marks, cardKey: card, tal
   /* The card's sounds warm while its effect's code loads, so they are ready when the effect asks (`CardUi.sounds`). */
   useWarmSounds(useKayfa().ui.cards.find((c) => c.key === card)?.sounds);
   /* An effect may load on first use: until it lands the post shows its words (`children`), so a post never pops in without them. */
-  return <Suspense fallback={props.children}><Effect {...props} still={false} moment={null} show={show} obscure={obscure} settling={settling} met={met} holdScreen={holdScreen} covered={covered} marks={marks} tally={tally} /></Suspense>;
+  return <Suspense fallback={<Loading settles={settles} id={`load:${props.reach}:${card}`}>{props.children}</Loading>}><Effect {...props} still={false} moment={null} show={show} obscure={obscure} settling={settling} met={met} holdScreen={holdScreen} covered={covered} marks={marks} tally={tally} /></Suspense>;
 }
 
 /**
@@ -1031,7 +1032,7 @@ function MomentEffect({ Effect, card, at, onView, covers, settles, ...props }: O
   const obscure = useObscure(covers, card, own);
   const settling = useSettle(settles, `${props.reach}:${card}`);
   useWarmSounds(ui.cards.find((c) => c.key === card)?.sounds);
-  return <Suspense fallback={props.children}><Effect {...props} still={false} moment={moment} covered={false} show={show} obscure={obscure} settling={settling} met={nothing} holdScreen={nothing} marks={null} save={momentSave} release={momentRelease} give={momentGive} moreGifts={momentMore} wallet={null} {...(surface ? { surface } : {})} /></Suspense>;
+  return <Suspense fallback={<Loading settles={settles} id={`load:${props.reach}:${card}`}>{props.children}</Loading>}><Effect {...props} still={false} moment={moment} covered={false} show={show} obscure={obscure} settling={settling} met={nothing} holdScreen={nothing} marks={null} save={momentSave} release={momentRelease} give={momentGive} moreGifts={momentMore} wallet={null} {...(surface ? { surface } : {})} /></Suspense>;
 }
 
 /**
@@ -1046,7 +1047,7 @@ function StillEffect({ Effect, card, covers, settles, ...props }: Omit<EffectPro
   const surface = useMemo(() => (rules?.surface ? momentSurface(surfaceMost(card, rules.surface.limitKey, instance.settings)) : undefined), [rules, card, instance.settings]);
   const obscure = useObscure(covers, card, true);
   const settling = useSettle(settles, `post:${card}`);
-  return <Suspense fallback={props.children}><Effect {...props} still moment={null} covered={false} show={nothing} obscure={obscure} settling={settling} met={nothing} holdScreen={nothing} marks={null} save={momentSave} release={momentRelease} give={momentGive} moreGifts={momentMore} wallet={null} ink={NO_INK} {...(surface ? { surface } : {})} /></Suspense>;
+  return <Suspense fallback={<Loading settles={settles} id={`load:post:${card}`}>{props.children}</Loading>}><Effect {...props} still moment={null} covered={false} show={nothing} obscure={obscure} settling={settling} met={nothing} holdScreen={nothing} marks={null} save={momentSave} release={momentRelease} give={momentGive} moreGifts={momentMore} wallet={null} ink={NO_INK} {...(surface ? { surface } : {})} /></Suspense>;
 }
 
 export { useNarrow, useSheet } from '../media.ts';

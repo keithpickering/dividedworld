@@ -53,6 +53,26 @@ export function markArea(area: Element, store: Settling): () => void {
   return () => { stop(); const held = busyOf.get(area); held?.delete(store); area.toggleAttribute(SETTLING_MARK, (held?.size ?? 0) > 0); };
 }
 
+/**
+ * Mark the content area inside `root` (the first, in document order) while `store` is busy, finding it when the mark is set and again whenever the tree under `root` changes while busy, so an area
+ * that is not there yet is marked when it arrives and a replaced one leaves no stale mark. Nothing that is not a content area is ever marked. Returns the way to stop.
+ */
+export function markAreaIn(root: Element, store: Settling): () => void {
+  let marked: { area: Element; stop: () => void } | null = null;
+  let watch: MutationObserver | null = null;
+  const sync = (): void => {
+    const busy = store.busy();
+    const area = busy ? root.querySelector('[data-kb-content-area]') : null;
+    if (marked && marked.area !== area) { marked.stop(); marked = null; }
+    if (area && !marked) marked = { area, stop: markArea(area, store) };
+    if (busy && !watch && typeof MutationObserver === 'function') { watch = new MutationObserver(sync); watch.observe(root, { childList: true, subtree: true }); }
+    if (!busy && watch) { watch.disconnect(); watch = null; }
+  };
+  sync();
+  const unsubscribe = store.subscribe(sync);
+  return () => { unsubscribe(); watch?.disconnect(); watch = null; marked?.stop(); marked = null; };
+}
+
 /** The mark for the content area `node` is drawn in (the nearest, `bodyOf`), kept while `node` and `store` stay; no area, no mark. Sets an attribute and renders nothing. */
 export function useSettlingMark(node: Element | null, store: Settling | undefined): void {
   useEffect(() => {

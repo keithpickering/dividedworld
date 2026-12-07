@@ -2,7 +2,7 @@
  * The settling store (settling.ts): which of a post's cards are busy, and the mark on the content area it is drawn in. The store is pure; `markArea` is the one place that sets an attribute.
  */
 import { describe, expect, test, vi } from 'vitest';
-import { createSettling, markArea, SETTLING_MARK } from './settling.ts';
+import { createSettling, markArea, markAreaIn, SETTLING_MARK } from './settling.ts';
 
 describe('the store', () => {
   test('no card busy: not busy', () => {
@@ -79,5 +79,40 @@ describe('markArea', () => {
     expect(area.hasAttribute(SETTLING_MARK)).toBe(false);
     s.set('b', true);
     expect(area.hasAttribute(SETTLING_MARK)).toBe(false);
+  });
+});
+
+describe('markAreaIn: the area is found when the mark is set, never before', () => {
+  const grid = () => { const g = document.createElement('div'); document.body.append(g); return g; };
+  const area = () => { const a = document.createElement('div'); a.setAttribute('data-kb-content-area', ''); return a; };
+  const tick = () => new Promise<void>((done) => setTimeout(done, 0));
+
+  test('an area that is not in the grid yet is marked when it arrives, and the grid itself is never marked', async () => {
+    const g = grid(); const s = createSettling();
+    const stop = markAreaIn(g, s);
+    s.set('a', true);
+    expect(g.hasAttribute(SETTLING_MARK)).toBe(false);
+    const a = area(); g.append(a);
+    await tick();
+    expect(a.hasAttribute(SETTLING_MARK)).toBe(true);
+    expect(g.hasAttribute(SETTLING_MARK)).toBe(false);
+    s.set('a', false);
+    expect(a.hasAttribute(SETTLING_MARK)).toBe(false);
+    stop();
+  });
+
+  test('an area that is replaced while busy takes the mark with it and leaves none behind', async () => {
+    const g = grid(); const s = createSettling();
+    const first = area(); g.append(first);
+    const stop = markAreaIn(g, s);
+    s.set('a', true);
+    expect(first.hasAttribute(SETTLING_MARK)).toBe(true);
+    first.remove();
+    const second = area(); g.append(second);
+    await tick();
+    expect(first.hasAttribute(SETTLING_MARK)).toBe(false);
+    expect(second.hasAttribute(SETTLING_MARK)).toBe(true);
+    stop();
+    expect(second.hasAttribute(SETTLING_MARK)).toBe(false);
   });
 });

@@ -1136,6 +1136,16 @@ describe('it says when it has taken its place', () => {
     expect(last(say)).toBe(false);
   });
 
+  test('a row that is not rendered (a fold shut over it) reports no size, and is not waited on', () => {
+    stage();
+    (HTMLElement.prototype as { checkVisibility?: () => boolean }).checkVisibility = () => false;
+    try {
+      const say = said();
+      inRow(say);
+      expect(last(say)).toBe(false);
+    } finally { delete (HTMLElement.prototype as { checkVisibility?: unknown }).checkVisibility; }
+  });
+
   test('a reader already released is never covered, and is not busy', () => {
     stage();
     const say = said();

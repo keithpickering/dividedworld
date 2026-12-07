@@ -5,7 +5,7 @@
 import { animate, motionValue, type MotionValue } from 'motion/react';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { livePlays, usePlays, type Plays } from '../cards/plays.ts';
-import { createSettling, markArea } from '../cards/settling.ts';
+import { createSettling, markAreaIn } from '../cards/settling.ts';
 import type { CardUi } from '../cards/types.ts';
 import { useFeel } from '../glass/motion.ts';
 import type { PostbitPerson } from '../postbit/Postbit.tsx';
@@ -103,10 +103,7 @@ export function useFoldMotion(open: boolean, active: boolean, grid: RefObject<HT
     write();
     a.setAttribute('data-kb-fold-perspective', '');
     const mark = settles.current!;
-    if (!mark.stop) {
-      const area = g.querySelector<HTMLElement>('[data-kb-content-area]') ?? g;
-      mark.stop = markArea(area, mark.store);
-    }
+    mark.stop ??= markAreaIn(g, mark.store);
     mark.store.set('fold', true);
     const target = open ? natural() : 0;
     const ease = open ? ([0.2, 0.8, 0.2, 1] as const) : ([0.55, 0, 0.75, 0.2] as const);
