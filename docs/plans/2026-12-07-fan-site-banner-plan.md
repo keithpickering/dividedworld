@@ -1,0 +1,162 @@
+Record, written 2026-12-07.
+
+# Fan Site's banner as a Mario tribute: plan
+
+This is the plan for `docs/plans/2026-12-07-fan-site-banner-design.md`, sections 4 to 6 (the banner game). Sections 1 to
+3 of the design are built and merged with it. Where the design leaves a question open (its section 8), this plan builds
+the default the design names. If the owner has answered differently by the time the build starts, the answer goes into
+the design and this plan before the task it touches.
+
+The work is one release: no migration, no setting, and no words a player reads beyond the button's name "Mushroom".
+Every task writes its tests first and shows the red run. Task 1 is the engine. Tasks 2 to 5 are the instance's and
+follow it in order.
+
+## The numbers, in one place
+
+`instances/divided-world/ui/fan-site-toy/numbers.ts` exports these, and nothing else defines them:
+
+| Name | Value | Meaning |
+|---|---|---|
+| `TILE` | 16 | a tile's size, in CSS px |
+| `ROWS` | 4 | the ground row and three above it |
+| `STEP` | 1/120 | the physics step, in seconds |
+| `MAX_STEPS` | 8 | the most steps one frame catches up |
+| `WALK` | 3 | walking speed, in tiles a second |
+| `GRAVITY` | 14.7 | in tiles a second squared |
+| `JUMP` | 8.57 | the jump's upward speed, in tiles a second (apex 2.5 tiles, a running jump spans 3.5) |
+| `RESPAWN_MS` | 700 | the beat between falling out of a pit and coming back |
+| `BODY` | 1.5 by 1.25 | the mushroom's box, in tiles (24 by 20 px, the drawing's own box) |
+
+## Task 1: the engine's place for a theme's toy
+
+Model: sonnet
+
+Files: `engine/ui/types.ts` (`ThemeOption`), `engine/ui/frame/Frame.tsx` (beside `art`, line 57), `engine/ui/frame/frame.css`
+(`.kb-banner`), `engine/ui/tokens.css`, `engine/ui/frame/Frame.test.tsx`, `engine/ui/tables.test.tsx`.
+
+- `types.ts`:
+  `export interface BannerToyProps { readonly width: number; readonly height: number; readonly reduced: boolean; readonly random: () => number }`,
+  `export type BannerToyLoader = () => Promise<{ readonly default: ComponentType<BannerToyProps> }>`, and
+  `readonly toy?: BannerToyLoader` on `ThemeOption`, documented as the design's section 6 describes it.
+- `Frame.tsx`: when `ui.themes?.find((t) => t.key === theme)?.toy` exists, render
+  `<div className="kb-banner-toy" aria-hidden={false}>` as the banner's last child, holding the loaded component in a
+  `Suspense` with no fallback. Measure the banner with a `ResizeObserver` and pass `width` and `height`. Pass `reduced`
+  from `useMotionReduced()`. Pass `random`: in the e2e build (`import.meta.env.MODE === 'e2e'`),
+  `seededRng(new URLSearchParams(location.search).get('seed') ?? 'kb-e2e')`. Otherwise, `seededRng` seeded from
+  `crypto.getRandomValues`. Once the component has mounted, set `data-kb-toy` on `.kb-banner`. A load that fails leaves
+  the banner unmarked and logs nothing a player sees.
+- `frame.css`: `.kb-banner { position: relative; }` (check first that nothing positioned inside it changes).
+  `.kb-banner-toy { position: absolute; inset: 0; overflow: hidden; pointer-events: none; border-radius: inherit; }`.
+  `.kb-banner[data-kb-toy]` reads `var(--kb-banner-scene-under-toy)` in place of `var(--kb-banner-scene)` in its
+  background list.
+- `tokens.css`: `--kb-banner-scene-under-toy: var(--kb-banner-scene);`.
+
+Tests first:
+- `Frame.test.tsx`: a theme with a toy mounts it once in `.kb-banner-toy` with numeric `width` and `height` and a
+  `random` that returns numbers in [0, 1). A theme without one mounts nothing and leaves no `data-kb-toy`. A toy whose
+  loader rejects leaves no `data-kb-toy`. Switching away from the theme unmounts it.
+- `tables.test.tsx`: `.kb-banner[data-kb-toy]`'s background reads `--kb-banner-scene-under-toy` in the scene's place.
+  `.kb-banner-toy` has `pointer-events: none` and `overflow: hidden`.
+
+## Task 2: the level
+
+Model: sonnet
+
+Files: `instances/divided-world/ui/fan-site-toy/numbers.ts`, `level.ts`, `level.test.ts`.
+
+`level.ts` exports `type Tile = 'ground' | 'block' | 'question' | 'empty'`,
+`interface Level { readonly cols: number; readonly tiles: readonly (readonly Tile[])[]; readonly start: { col: number } }`
+(`tiles[row][col]`, row 0 the ground row), and `makeLevel(width: number, random: () => number): Level`.
+`cols = Math.floor(width / TILE)`. The level is built from segments chosen with `random`: flat (2 to 5 tiles), a pit (2 or
+3), a step (up one, flat 1 to 3, down one), floating blocks (3 to 5 tiles at row 2, one of them `question`), and a column
+(2 high). The rightmost 12 columns are fixed: today's scene's stacked blocks and floating blocks, read off the scene's
+SVG (`--kb-banner-scene` in `instances/divided-world/ui/themes/fan-site.css`). The start is at the first solid column that
+is at least three tiles from any pit, searched from the left.
+
+Tests first, each over 500 seeds and the widths 360, 390, 768, 1200 and 1440:
+- the start stands on ground and is at least three tiles from any pit;
+- no pit is wider than 3 tiles; no column of blocks rises more than 2 tiles above the ground beside it;
+- the first and last columns hold ground at row 0 (walls are the banner's edges, which the physics treats as solid);
+- the rightmost 12 columns equal the fixed tail;
+- the same seed and width give a deep-equal level, and two different seeds give different levels for at least 90% of
+  pairs at 1200.
+Poison: a generator that allows a 4-wide pit fails the second test by name.
+
+## Task 3: the body
+
+Model: sonnet
+
+Files: `instances/divided-world/ui/fan-site-toy/body.ts`, `body.test.ts`.
+
+`body.ts` exports `type Mode = 'standing' | 'walking' | 'jumping' | 'falling' | 'gone'`,
+`interface Body { x; y; vx; vy; mode; facing: 1 | -1; goneMs }` (in tiles, y up from the ground row's top),
+`start(level): Body`, `press(body): Body` and `step(body, level, dt): Body` (pure; `dt` is seconds of real time, split
+into `STEP`s, at most `MAX_STEPS`).
+
+- `press` while `standing` starts walking: `facing` points away from the nearer edge of the level. While `walking`, it
+  jumps (`vy = JUMP`, `vx` kept). In any other mode, it returns the body unchanged.
+- `step` moves across then down against solid tiles and the level's two edges. A wall reverses `facing` and `vx`.
+  Walking off a ledge is `falling`. Landing makes `walking` again if `vx` is not 0. Below row 0 by one body height is
+  `gone`. After `RESPAWN_MS` of `gone`, the body is `start(level)`.
+
+Tests first:
+- a body walking on flat ground reaches a wall and comes back;
+- a jump over a 3-wide pit at walking speed lands on the far side; the same jump over 4 does not;
+- `vx` is the same just before and just after a jump; a press in the air changes nothing;
+- a body in a pit is `gone`, then after `RESPAWN_MS` stands at the start;
+- one call with `dt = 1` takes `MAX_STEPS` steps, no more;
+- over 500 seeded levels at 1200, a body pressed once walks for 60 simulated seconds without leaving the level's box
+  except through a pit.
+
+## Task 4: the drawing
+
+Model: sonnet
+
+Files: `instances/divided-world/ui/fan-site-toy/art.ts`, `Toy.tsx`, `toy.css`, `Toy.test.tsx`,
+`instances/divided-world/ui/index.ts` (Fan Site's entry: `toy: () => import('./fan-site-toy/Toy.tsx')`),
+`instances/divided-world/ui/themes/fan-site.css` (`--kb-banner-scene-under-toy`: the hills alone, the scene's last two
+layers).
+
+- `art.ts` holds the tile and mushroom SVG strings (the theme's current ones, moved here verbatim). A test asserts
+  that `fan-site.css`'s `--kb-folder-new`, the scene's mushroom and the scene's tiles hold those same strings, so the
+  two cannot drift. A theme file cannot import, so the test is what holds them together.
+- `Toy.tsx` draws the level once per `makeLevel` result as one `<svg>` along the layer's foot (`aria-hidden`), and the
+  mushroom as a `<button type="button" aria-label="Mushroom" class="kb-toy-mushroom">` holding its SVG, positioned with
+  `transform: translate()` and given `pointer-events: auto` only while `standing` or `walking`. It runs a
+  `requestAnimationFrame` loop only while the body is not standing. The loop stops on `visibilitychange` to hidden and
+  when an `IntersectionObserver` reports the banner out of view, and starts again when it comes back. When `width`
+  changes, the level is drawn again from a fresh `random` stream seeded by the first value the toy drew, and the body
+  starts again.
+- `reduced`: draw the level and the mushroom standing at its start. The button is `disabled` and takes no press.
+- Focus ring: `--kb-banner-focus`, as the banner's other controls.
+
+Tests first (`Toy.test.tsx`, with fake timers and a stubbed `requestAnimationFrame`):
+- the level draws the tiles `makeLevel` gave, and the button is named "Mushroom";
+- the first press moves the button's transform across over frames; a second press while walking raises it and keeps
+  the across speed;
+- while in the air, the button's computed `pointer-events` is `none`;
+- with `reduced`, the button is disabled and no frame is requested;
+- a hidden document requests no frames.
+
+## Task 5: in the browser
+
+Model: sonnet
+
+Files: `e2e/banner-toy.spec.ts`.
+
+At `?fixture=boards&story=boards-01-index--index&seed=toy-1` with Fan Site applied, at 1440 and at 390:
+- the scene's own mushroom and blocks are not drawn (the computed background is the under-toy scene) and the toy's are;
+- a press on the mushroom sets it walking; within 3 s its box has moved at least 2 tiles;
+- the mushroom never covers the search box's box while it takes presses: sample 120 frames after a jump and assert that
+  whenever its box overlaps the search box, its `pointer-events` is `none`;
+- `reducedMotion: 'reduce'`: the button is disabled and its box does not move after a press;
+- Tab from the search box's button reaches the mushroom, and Enter starts it walking.
+
+## Review focus
+
+- The engine names no game and no instance: `toy` is a loader and props, and nothing in `engine/` reads Fan Site.
+- The toy computes nothing from a private fact and sends nothing: no fetch, no storage, no Act.
+- The mushroom takes a press only while standing or walking, so it never catches a press meant for the search box.
+- `art.ts` and `fan-site.css` hold the same drawings, and the test that says so has been seen to fail on a changed
+  stroke.
+- Reduced motion leaves a still picture and no frames.

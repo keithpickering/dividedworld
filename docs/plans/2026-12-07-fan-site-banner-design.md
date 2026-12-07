@@ -1,0 +1,177 @@
+Record, written 2026-12-07.
+
+# Fan Site's banner as a Mario tribute: design
+
+The owner asked to take Fan Site's banner "to the next level as a detailed Mario tribute", in four parts: the masthead
+lettering, dark hills with dot eyes behind the level strip, a closer mushroom (in the banner and the thread icons, one
+drawing), and, as a bonus, a small platform game in the banner. The owner chose to have the first three built in the
+same session and the game written as this design and its plan (`docs/plans/2026-12-07-fan-site-banner-plan.md`) for a
+build session. Sections 1 to 3 record what was built. Sections 4 onward are the game's design. The decisions there
+marked **open** wait on the owner and are carried into the plan as the defaults shown.
+
+## 1. The masthead: a lettered stack (built)
+
+The owner: "the two text shadows are a bit odd here. We could do better, like a combo of strokes + shadows, maybe some
+gradients since this area would be Photoshop-designed in a real forum."
+
+Before, the name was red with a 5px white outline and one hard navy shadow 3px down and right. The outline read as a
+second shadow, and the offset shadow floated off the letters.
+
+The name is now drawn as an image editor stacks a logo's layers, from the bottom:
+
+1. a soft drop shadow (`2px 6px 7px`, black at 60%);
+2. a navy extrusion: four hard shadows stepping one pixel down at a time, so the letters stand on a block;
+3. the 6px white outline (`--kb-logo-edge-width`), which the extrusion now sits under;
+4. a glossy red fill, light coral at the top to deep red at the foot with a hard break at the middle, as the theme's
+   bolt-block buttons break theirs;
+5. a thin dark-red inner edge over the fill, which parts the fill from the white outline.
+
+The fill and the inner edge are new. CSS gives a text one fill and one stroke, so the engine draws each word a second
+time over itself: `.kb-logo-word::after` writes the word's own text (`data-kb-text`, set by `Frame.tsx`) with an empty
+alternative (`content: attr(data-kb-text) / ""`), so a screen reader hears the name once and a copy of the page holds it
+once. The copy is clipped to the text with the fill as its background and draws its own edge. Four tokens drive it, all
+drawing nothing by default:
+
+| Token | Default | What it is |
+|---|---|---|
+| `--kb-logo-fill` | `none` | the fill over each word, a gradient as a rule |
+| `--kb-logo-fill-2` | `var(--kb-logo-fill)` | every second word's fill |
+| `--kb-logo-fill-edge-width`, `--kb-logo-fill-edge-color` | `0px`, `transparent` | an edge over the fill |
+
+A word is an inline block, so the copy wraps where the word does when the name folds on a narrow screen. The name
+stays decorative text held to no ratio (CLAUDE.md, "An accessible path costs what the obstacle costs").
+
+## 2. Dark hills with dot eyes (built)
+
+Two rows of dark navy mounds in the banner's scene (`--kb-banner-scene`), behind the level strip, as Midnight lays its
+ridgelines: a far row (a big hill and a small one in a 560px tile) and a nearer, darker row (344px). Each hill has a
+lighter rim and two dot eyes. The two widths share no small multiple, so the row does not look stamped. The hills rise
+higher than the old strip did, so the scene's clear went from 48px to 56px: Fan Site's banner is 8px taller, and every
+word still stands above the scene (`e2e/banner-height.spec.ts` holds that for any clear).
+
+## 3. The mushroom (built)
+
+The owner: the eyes were "a little too wide", the cap had no depth against the stem, and the side dots should be cut by
+the cap's edge "to create the appearance of side-facing dots". No smile. The same drawing is the four thread icons
+(`--kb-folder-old`, `-new`, `-hot`, `-new-hot`) and the banner's mushroom, in their own colors.
+
+- The cap's underside curves up into the middle, so the stem reads as tucked under it.
+- The stem carries the cap's shadow: a band of the outline color at 50% across its top, clipped to the stem.
+- The cap has a shaded lower rim and a short highlight stroke at its upper left.
+- The spots are clipped to the cap (`clipPath`, a reference inside the SVG, which `tools/check-theme.mjs` allows): a big
+  spot on the crown and two side spots that the cap's edge cuts to half-moons.
+- The eyes are tall ovals 2.2 units apart on a stem about 11 wide (they were 3.4 apart).
+
+## 4. The game: what it is
+
+A toy on the banner, found by pressing the mushroom. While Fan Site is on, the level strip along the banner's foot is a
+level, laid out at random on each load from a few shapes: ground with endless pits, floating blocks, steps and walls.
+
+- **First press:** the mushroom starts walking, away from the nearer wall. It walks until it meets a wall, then turns,
+  as a mushroom does in the games. It walks off ledges and falls.
+- **Press while walking:** it jumps and keeps its speed across, so a jump carries it over a pit or onto a block.
+- **A pit:** it falls out of the banner's foot and comes back where it started, standing, after a short beat. The pit is
+  endless. Nothing is lost and nothing is recorded.
+
+It is an Easter egg: no copy names it (CLAUDE.md, "The fiction may lie; the log never does", lets the glass leave a
+hidden thing out), and once found it works as described here.
+
+### What it is not
+
+- **No Act, no request, no storage.** It touches no data, sends nothing, and keeps nothing between loads. Its random
+  layout is drawn in the browser. So it computes nothing from a private fact (CLAUDE.md, "A response never proves a
+  private fact"), and there is no state a player can be stuck in.
+- **Not the engine's.** The engine offers a place for a theme's toy. The game, its levels and its drawing are Divided
+  World's (section 6).
+- **No score, no enemies, no sound.** Those are follow-ups the owner may ask for, each a separate concern.
+
+## 5. How it behaves
+
+**Tiles.** The level is a grid of 16px tiles across the banner's width and four rows high: the ground row (the strip
+that is there today) and three above it. The rows above the ground fit inside the scene's 56px clear, so no block ever
+stands behind the name, the tagline or the search box. Each run of ground has a wall at both ends of the banner, so the
+walk always turns somewhere.
+
+**Layouts.** A layout is drawn from a seeded source on load: a run of segments chosen from a short list (flat ground, a
+pit two or three tiles wide, a step up and down, a row of floating blocks with a `?`-colored one among them, a two-high
+column). The rules every layout keeps, each a test:
+
+- the mushroom's start is on solid ground, at least three tiles from any pit;
+- no pit is wider than a running jump clears (three tiles), so every part of the level can be reached;
+- no column is higher than a jump clears from the ground beside it (two tiles);
+- the rightmost 12 tiles hold the stacked blocks today's scene draws there, so the banner looks as it does now until
+  the mushroom is pressed;
+- the same seed and width give the same layout.
+
+**Width.** The banner is about 1200px at a desk and 360px on a phone. A layout is drawn for the width it has. When the
+width changes (a phone turned, a window resized), the layout is drawn again from the same seed for the new width and
+the mushroom goes back to its start.
+
+**Physics.** A fixed step of 1/120 s, catching up on real time, at most 8 steps per frame. Walking speed 3 tiles a
+second. A jump reaches 2.5 tiles. Gravity and the jump speed are fixed so that a running jump spans 3.5 tiles. A
+collision is a box against the tile grid, resolved across then down. Numbers are in the plan, in one place.
+
+**Frames.** The loop runs only while the mushroom moves. It stops when the mushroom stands, when the page is hidden, and
+when the banner is scrolled out of view.
+
+**Presses.** The mushroom takes presses only while it stands on something. In the air it takes none and lets presses
+through to whatever is under it, so it never catches a press meant for the search box it passes over. A press is judged
+where it lands, as a post's cover is (CLAUDE.md, "An obstacle blocks only what it sits on").
+
+**Reduced motion.** With motion reduced (the device's setting or the player's), the toy draws its level, still, and the
+mushroom takes no press. **Open:** the alternative is a stepped motion (tile by tile, no easing), which is still motion.
+The toy is not a game obstacle, so it owes no accessible path of equal cost; it is a moving picture, and reduced motion
+turns moving pictures off. Default: still.
+
+**Keyboard and screen readers. Open.** Two ways:
+
+- **(a, the default)** The mushroom is a real button, named in plain words ("Mushroom"), after the search box in the tab
+  order. Enter and Space press it. It costs a keyboard reader one tab stop on every page while Fan Site is on, and a
+  screen reader hears one more button in the banner.
+- **(b)** The toy is pointer-only and hidden from assistive technology, as the scene is today. No tab stop is added, but a
+  keyboard player cannot find the egg.
+
+(a) is chosen as the default because the forum's rule is that what can be pressed can be reached, and an Easter egg
+that keyboard players can never find is the kind of quiet exclusion that rule exists to prevent. The button's name
+does not explain the toy, so it still has to be found.
+
+## 6. The layers
+
+**Engine.** `ThemeOption` (`engine/ui/types.ts`) gains `toy?: BannerToyLoader`, a function that imports the toy's
+module, so a theme that has a toy costs other themes nothing. When the theme on the page has one, `Frame.tsx` mounts it
+in a layer over the whole banner (`.kb-banner-toy`), clipped to it and taking no press itself (only the standing
+mushroom does), and marks the banner `data-kb-toy`. The level sits along the layer's foot. The rest of the layer is
+room for a jump. While the banner is so marked, frame.css draws `--kb-banner-scene-under-toy` in place of
+`--kb-banner-scene`: the scene's background with the things the toy draws taken out. Its default is
+`var(--kb-banner-scene)`. Before the toy's module loads, and if it fails to load, the banner draws its scene as today.
+
+The engine hands the toy its box (width and height in CSS pixels), whether motion is reduced, and a `random()` source.
+In the e2e build that source is seeded, as `docs/plans/2026-12-06-deterministic-e2e-design.md` lays out for chance.
+Until that design's `engine/ui/chance.ts` lands, the toy takes `seededRng` (`engine/ui/shine/seeded.ts`) with a seed
+from the page in the e2e build and from `crypto` otherwise. The toy names no instance, and the engine names no game.
+
+**Instance.** `instances/divided-world/ui/fan-site-toy/`: the level shapes and generator (`level.ts`, pure), the physics
+(`body.ts`, pure), and the drawing (`Toy.tsx`). The drawing uses the tiles and mushroom of section 3, written once in a
+TypeScript module that both the toy and a generator of the theme's tokens read, so the scene and the toy cannot drift
+apart. Fan Site's entry in `instances/divided-world/ui/index.ts` names the toy.
+
+## 7. Weighed and set aside
+
+- **A canvas.** A canvas would draw the level in one element, but it would draw it again in each frame and would need
+  its own pixel-ratio handling. The level is a few dozen tiles that never change after load, so it is drawn once as an
+  SVG, and only the mushroom moves (a transform on one element).
+- **The theme drawing the toy in CSS.** A theme file holds only tokens and fetches nothing (`tools/check-theme.mjs`), and
+  motion with collisions is not something tokens can describe.
+- **Fixed hand-made layouts.** The owner asked for "a few simple block layouts, randomized on page load". Hand-made
+  layouts would fit one width. Segments fit any width and still look made, so the generator draws from hand-made
+  segments rather than fully at random.
+- **Growing the clear for higher jumps.** A jump higher than the clear would carry the mushroom behind the name.
+  Instead the jump is drawn over the name for a moment. The toy's layer is clipped to the banner, and the mushroom takes
+  no press in the air, so it cannot catch a press on the name or the search box.
+
+## 8. Questions for the owner
+
+1. Reduced motion: still (default) or stepped (section 5)?
+2. Keyboard: a real button (default) or pointer-only (section 5)?
+3. Should a `?`-colored block do anything when the mushroom bumps it from below (a coin, a bounce)? Default: nothing in
+   this build. It can be added as a follow-up.

@@ -68,6 +68,11 @@ describe('the period table (board-look plan, Task 3)', () => {
     /* The theme's art, if any, lies over the banner's ground (BannerArt); the ground is still the token. */
     expect(rules(frame, '.kb-banner').join(';')).toMatch(/background:\s*var\(--kb-banner-art-now, none\)[^;]*repeat-x, var\(--kb-banner-scene\), var\(--kb-banner-glow-now\), var\(--kb-banner-bg\)/);
     expect(rules(frame, '.kb-logo').join(';')).toMatch(/color:\s*var\(--kb-logo-fg\)[^]*text-shadow:\s*var\(--kb-logo-shadow\)/);
+    /* A fill laid over each word of the name, its edge drawn over the fill: a copy of the word that no reader hears or copies. */
+    const fill = rules(frame, '.kb-logo-word::after').join(';');
+    expect(fill).toMatch(/content:\s*attr\(data-kb-text\) \/ ""/);
+    expect(fill).toMatch(/background:\s*var\(--kb-logo-fill\)[^]*background-clip:\s*text[^]*-webkit-text-stroke:\s*var\(--kb-logo-fill-edge-width\) var\(--kb-logo-fill-edge-color\)/);
+    expect(rules(frame, '.kb-logo-word:nth-child(even)::after').join(';')).toMatch(/background:\s*var\(--kb-logo-fill-2\)/);
     expect(rules(frame, '.kb-nav').join(';')).toMatch(/background:\s*var\(--kb-nav-bg\)/);
     expect(rules(frame, '.kb-nav a:focus-visible').join(';')).toMatch(/outline-color:\s*var\(--kb-nav-fg\)/);
     expect(rules(frame, '.kb-nav a:hover').join(';')).toMatch(/color:\s*var\(--kb-nav-hover\)/);

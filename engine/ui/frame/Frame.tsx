@@ -40,7 +40,7 @@ import { BoardButton } from '../button/BoardButton.tsx';
  * and a theme can color and weight every second word (frame.css, .kb-logo-word:nth-child(even)).
  */
 function logoWords(name: string): ReactNode[] {
-  return name.split(/(\s+)/u).map((part, i) => (part.trim() === '' ? part : <span key={i} className="kb-logo-word">{part}</span>));
+  return name.split(/(\s+)/u).map((part, i) => (part.trim() === '' ? part : <span key={i} className="kb-logo-word" data-kb-text={part}>{part}</span>));
 }
 
 export function Frame({ children }: { readonly children: ReactNode }) {

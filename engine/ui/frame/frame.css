@@ -206,6 +206,37 @@
   font-weight: var(--kb-logo-weight-2);
 }
 
+/*
+ * A fill a theme may lay over each word (--kb-logo-fill, a gradient), drawn as a copy of the word over it: the word below keeps its
+ * color, its outline and its shadow, and the copy carries the fill and an edge of its own over it, as a masthead lettered in an
+ * image editor stacks its layers. The copy is the word's own text (Frame.tsx, data-kb-text) with an empty alternative, so a reader
+ * hears the name once and a copy of the page holds it once; it takes no press. An inline block, so the copy wraps where the word does.
+ * With no fill (the default) the copy is transparent and draws nothing.
+ */
+.kb-logo-word {
+  position: relative;
+  display: inline-block;
+}
+
+.kb-logo-word::after {
+  content: attr(data-kb-text) / "";
+  position: absolute;
+  inset: 0;
+  background: var(--kb-logo-fill);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-stroke: var(--kb-logo-fill-edge-width) var(--kb-logo-fill-edge-color);
+  text-shadow: none;
+  pointer-events: none;
+}
+
+.kb-logo-word:nth-child(even)::after {
+  background: var(--kb-logo-fill-2);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
 .kb-nav {
   padding: 8px 12px;
   background: var(--kb-nav-bg);

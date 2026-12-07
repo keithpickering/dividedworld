@@ -315,6 +315,8 @@ describe('the banner: the board\'s own', () => {
     const logo = within(screen.getByRole('banner')).getByRole('link', { name: 'Divided World' });
     expect(logo).toHaveClass('kb-logo');
     expect([...logo.children].map((c) => c.textContent)).toEqual(['Divided', 'World']);
+    /* Each word carries its own text for the fill a theme lays over it (frame.css, .kb-logo-word::after). */
+    expect([...logo.children].map((c) => c.getAttribute('data-kb-text'))).toEqual(['Divided', 'World']);
     expect(logo.textContent).toBe('Divided World');
   });
   test('each nav link carries its aria-hidden icon and keeps its name', async () => {
