@@ -19,3 +19,10 @@ test('every token art.ts draws is in each of fan-site.css\'s three blocks, as ar
     for (const v of found) assert.equal(v, value, `${name} in fan-site.css is not art.ts's; regenerate the theme from art.ts`);
   }
 });
+
+test('the hills are one tile repeated across the banner from its right edge, as a tiled background is (design, section 11)', () => {
+  const glow = themeTokens()['--kb-banner-glow']!;
+  const layers = glow.match(/url\(/gu) ?? [];
+  assert.equal(layers.length, 1, 'one image');
+  assert.match(glow, /\) 100% 100% \/ 384px 96px repeat-x$/u);
+});

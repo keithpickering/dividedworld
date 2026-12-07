@@ -8,9 +8,12 @@
  * Plain strings, no DOM: a test under node reads them.
  */
 
+/** A block's colors: the theme's blue, a lit `?` block's gold, and a spent `?` block's dim blue, darker than the blue (design, section 11). */
+const BLOCK = { blue: ['#3456e0', '#8aa0f0', '#0a1468'], gold: ['#ffd21a', '#fff6a0', '#a86a00'], used: ['#18226e', '#2c3a96', '#040838'] } as const;
+
 /** A riveted block, 16 by 16, in a group at (x, y). */
-export function block(kind: 'blue' | 'gold', x = 0, y = 0): string {
-  const [face, hi, lo] = kind === 'gold' ? ['#ffd21a', '#fff6a0', '#a86a00'] : ['#3456e0', '#8aa0f0', '#0a1468'];
+export function block(kind: keyof typeof BLOCK, x = 0, y = 0): string {
+  const [face, hi, lo] = BLOCK[kind];
   return `<g transform='translate(${x} ${y})'><rect width='16' height='16' fill='${face}'/><path d='M0 16V0H16L14 2H2V14Z' fill='${hi}'/>`
     + `<path d='M16 0V16H0L2 14H14V2Z' fill='${lo}'/><circle cx='4.5' cy='4.5' r='1' fill='${lo}'/><circle cx='11.5' cy='4.5' r='1' fill='${lo}'/>`
     + `<circle cx='4.5' cy='11.5' r='1' fill='${lo}'/><circle cx='11.5' cy='11.5' r='1' fill='${lo}'/></g>`;
@@ -42,6 +45,18 @@ export function mushroom(c: MushroomColors): string {
     + `<circle cx='22.600' cy='8.600' r='3' fill='${c.spot}'/><path d='M0 9.600C3 10.400 6.500 9.400 12 9.400s9 1 12 .2V14H0Z' fill='${c.ink}' fill-opacity='.3'/>`
     + `<path d='M4.600 6C5.800 4 8 2.700 10.400 2.400' stroke='${c.hi}' stroke-width='1.100' stroke-linecap='round'/></g>`
     + `<path d='${CAP}' stroke='${c.ink}'/>`;
+}
+
+/** A coin, face on, in a 16 by 16 tile: a gold disc with a dark edge, a slot down its middle and a glint. The toy spins it in CSS. */
+export function coin(): string {
+  return `<ellipse cx='8' cy='8' rx='5' ry='7' fill='#ffd21a' stroke='#05082a'/><ellipse cx='8' cy='8' rx='3.200' ry='5.200' stroke='#a86a00'/>`
+    + `<rect x='7.200' y='4.500' width='1.600' height='7' rx='.8' fill='#a86a00'/><path d='M5.200 5.200C5.700 3.900 6.500 3.200 7.300 3' stroke='#fff6a0' stroke-linecap='round'/>`;
+}
+
+/** A sparkle, 16 by 16: a four-pointed star, white over gold, where a coin was collected. */
+export function sparkle(): string {
+  return `<path d='M8 0L9.600 6.400 16 8 9.600 9.600 8 16 6.400 9.600 0 8 6.400 6.400Z' fill='#ffd21a'/>`
+    + `<path d='M8 3L8.900 7.100 13 8 8.900 8.900 8 13 7.100 8.900 3 8 7.100 7.100Z' fill='#fff'/>`;
 }
 
 /** A whole SVG document of a width and height around a body. */
@@ -96,11 +111,20 @@ function hill(x: number, w: number, top: number, base: number, fill: string, rim
 }
 const FAR = ['#101c74', '#2638a4', '#030722'] as const;
 const NEAR = ['#0a1456', '#1e2e92', '#000'] as const;
-/** The hills, for the glow: two rows of dark mounds tiled at widths that share no small multiple, so the row never looks stamped. */
+/** The hills' tile: 24 of the ground's tiles wide, the far row and the near row in one picture. */
+const HILLS_W = 384;
+const HILLS_H = 96;
+/**
+ * The hills, for the glow: one tile holding both rows, repeated from the banner's right edge as the ground is, so the banner shows the
+ * repeat as the early web's tiled backgrounds did (design, section 11). A hill that crosses the tile's edge is drawn at both ends of it,
+ * so no seam shows.
+ */
 function hills(): string {
-  const far = svg(560, 96, hill(150, 230, 8, 100, ...FAR, [2.4, 3.8]) + hill(430, 150, 40, 100, ...FAR, [2, 3.2]));
-  const near = svg(344, 68, hill(96, 170, 14, 72, ...NEAR, [2.2, 3.4]) + hill(268, 104, 30, 72, ...NEAR, [1.700, 2.800]));
-  return `${cssImage(near)} 40px 100% / 344px 68px repeat-x, ${cssImage(far)} 0 100% / 560px 96px repeat-x`;
+  const wrap = (x: number, w: number, draw: (x: number) => string) =>
+    draw(x) + (x - w / 2 < 0 ? draw(x + HILLS_W) : '') + (x + w / 2 > HILLS_W ? draw(x - HILLS_W) : '');
+  const far = wrap(112, 232, (x) => hill(x, 232, 6, 100, ...FAR, [2.4, 3.8])) + wrap(318, 140, (x) => hill(x, 140, 38, 100, ...FAR, [2, 3.2]));
+  const near = wrap(228, 160, (x) => hill(x, 160, 42, 100, ...NEAR, [2.2, 3.4])) + wrap(14, 104, (x) => hill(x, 104, 58, 100, ...NEAR, [1.700, 2.800]));
+  return `${cssImage(svg(HILLS_W, HILLS_H, far + near))} 100% 100% / ${HILLS_W}px ${HILLS_H}px repeat-x`;
 }
 /** The ground strip, tiled from the banner's right edge so the tail's blocks stand on its columns. */
 function ground(): string {

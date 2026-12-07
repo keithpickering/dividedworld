@@ -317,6 +317,8 @@
   --kb-tagline-weight: normal;
   --kb-tagline-case: none;
   --kb-tagline-spacing: normal;
+  /* The space between the name and the tagline under it: none by default; a theme whose name is drawn past its own box (a wide edge) parts them. */
+  --kb-tagline-gap: 0px;
   /* The padding above and below the banner's words at a desk and on a phone (the front door on a phone takes 8px more, and the base
      rule 10px more, so a theme's change moves every width alike: frame.css); the scene drawn along its foot (layers of
      inline SVG with their own position, size and repeat), and how far the foot is lowered so the words stand above it. */

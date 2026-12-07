@@ -210,3 +210,61 @@ At `?fixture=boards&story=boards-01-index--index&seed=toy-1` with Fan Site appli
   - a change in the banner's width draws a new level and stands the mushroom at its start;
   - focus stays on the button for the 0.7 s it is gone;
   - the toy takes a `level` prop that only its tests pass.
+
+## Tasks 6 to 10: blocks, coins, hills and the tagline (design, section 11)
+
+New numbers in `numbers.ts`: `RISE_MS` 800 (a mushroom's rise out of a block), `COIN_DELAY_MS` 1000 (the beat before the
+first coin), `COIN_REACH` 2 (how many tiles over a top a coin may sit), `CLEAR_PAD` 4 (px kept round the banner's content).
+
+### Task 6: the hills tile and the tagline's gap
+
+Model: inline
+
+Files: `art.ts` (`hills()`), `engine/ui/tokens.css` (`--kb-tagline-gap: 0px`), `engine/ui/frame/frame.css` (`.kb-tagline`
+`margin-top`), `instances/divided-world/ui/themes/fan-site.css` (regenerated from `themeTokens()`, and the gap in each
+block). Test first: `art.test.ts` holds the glow to one image, `384px 96px repeat-x`, anchored right.
+
+### Task 7: the engine hands the toy the banner's content boxes
+
+Model: inline
+
+Files: `engine/ui/types.ts` (`BannerToyRect`, `BannerToyProps.clear`), `engine/ui/frame/BannerToy.tsx` (measure each
+child of the banner but the layer, relative to the layer, skipping any with no size, on the same observer as the layer's
+size, watching each child too), `engine/ui/frame/Frame.test.tsx`. Test first: the toy is handed one box per sized child,
+none for the layer itself.
+
+### Task 8: the world (pure)
+
+Model: inline
+
+Files: `body.ts` (a `rising` mode; `tick` exported), `world.ts`, `world.test.ts`. `world.ts` holds the mushrooms (each
+with the block it rose from, or none for the first), the spent blocks, the coin and its beat, and steps them all on one
+fixed clock. Tests first: a lit `?` bumped goes spent and a mushroom rises from it and walks away from the bumper; a spent
+one bumped spawns nothing; two walkers meeting both turn, a walker meeting a stander turns alone, two overlapping and
+parting are left alone; a risen mushroom in a pit is removed and its block relit, while the first comes back; the coin
+appears a beat after the first walk, on a cell `coinCells` gives; every such cell, over 300 seeded levels, is empty, within
+reach of a top a walker reaches and never over a `?`; a coin's cell overlaps no `clear` box; a moving mushroom over the
+coin collects it and another appears elsewhere; `pressable` is false over a `clear` box.
+
+### Task 9: the drawing
+
+Model: inline
+
+Files: `art.ts` (`block('used')`, `coin()`, `sparkle()`), `Toy.tsx`, `toy.css`, `Toy.test.tsx`. One button per mushroom;
+a rising one clipped at its block's top and drawn under the floats; spent blocks drawn dim; the coin spinning (a CSS
+animation); a sparkle where one was collected. Tests first: a `?` bumped turns dim and a second "Mushroom" appears; a
+risen mushroom in a pit relights its block and, if focused, hands focus to the first; the coin is drawn after a walk, and
+collected leaves a sparkle and moves.
+
+### Task 10: in the browser
+
+Model: inline
+
+Files: `e2e/banner-toy.spec.ts`. At a desk, the coin, once shown, overlaps none of the banner's content boxes; a mushroom
+over the search box never takes a press.
+
+### Review focus, section 11
+
+- No mushroom takes a press over the banner's words or controls, on the ground, in the air or on a floating row.
+- Mushrooms never lock: two overlapping ones moving apart are not turned again.
+- The count of mushrooms is bounded by the level's `?` blocks; a width change starts the world over.

@@ -359,8 +359,9 @@ describe('the banner: the board\'s own', () => {
 
 describe('a theme\'s banner toy (docs/plans/2026-12-07-fan-site-banner-plan.md, Task 1)', () => {
   const copy = { siteName: 'X', siteTagline: 'x', shopName: 'S' };
-  const seen: { width: number; height: number; random: () => number }[] = [];
-  const Toy = (p: { width: number; height: number; random: () => number }) => { seen.push(p); return <button type="button">Toy</button>; };
+  type Props = { width: number; height: number; random: () => number; clear: readonly { x: number; y: number; width: number; height: number }[] };
+  const seen: Props[] = [];
+  const Toy = (p: Props) => { seen.push(p); return <button type="button">Toy</button>; };
   const show = (toy?: () => Promise<{ default: typeof Toy }>) => {
     const themes = [
       { key: 'house', name: 'House', href: '/house.css', modes: 'both', preview: {} },
@@ -386,6 +387,21 @@ describe('a theme\'s banner toy (docs/plans/2026-12-07-fan-site-banner-plan.md, 
     const draws = Array.from({ length: 50 }, () => last.random());
     expect(draws.every((n) => n >= 0 && n < 1)).toBe(true);
     expect(new Set(draws).size).toBeGreaterThan(40);
+  });
+  test('the toy is handed the box of each of the banner\'s own children that has a size, in the layer\'s pixels, and none for its own layer (design, section 11)', async () => {
+    const boxes: Record<string, [number, number, number, number]> = {
+      'kb-banner-toy': [10, 20, 1000, 140], 'kb-masthead': [40, 30, 300, 50], 'kb-banner-side': [700, 50, 300, 30], 'kb-menu-button': [0, 0, 0, 0],
+    };
+    const real = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function (this: Element) {
+      const b = Object.entries(boxes).find(([k]) => this.classList.contains(k))?.[1] ?? [0, 0, 0, 0];
+      return { x: b[0], y: b[1], left: b[0], top: b[1], width: b[2], height: b[3], right: b[0] + b[2], bottom: b[1] + b[3], toJSON: () => ({}) } as DOMRect;
+    };
+    try {
+      show(async () => ({ default: Toy }));
+      await waitFor(() => expect(banner()).toHaveAttribute('data-kb-toy'));
+      expect(seen.at(-1)!.clear).toEqual([{ x: 30, y: 10, width: 300, height: 50 }, { x: 690, y: 30, width: 300, height: 30 }]);
+    } finally { Element.prototype.getBoundingClientRect = real; }
   });
   test('a theme with no toy mounts none and leaves the banner unmarked', () => {
     show();

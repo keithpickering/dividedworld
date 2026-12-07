@@ -51,7 +51,15 @@ export interface BannerToyProps {
   readonly height: number;
   /** A source of chance, 0 up to and not including 1: seeded in the end-to-end build, so a test sees the same toy each time. */
   readonly random: () => number;
+  /**
+   * The boxes of the banner's own content (its name, its search, its Boards button: each child of the banner but the toy's layer that
+   * has a size), in the layer's pixels from its top left, as they are now. A toy keeps out of them what it means to be pressed or read
+   * (docs/plans/2026-12-07-fan-site-banner-design.md, section 11), so it never catches a press meant for them.
+   */
+  readonly clear: readonly BannerToyRect[];
 }
+/** A box in a banner toy's layer, in CSS pixels from the layer's top left. */
+export interface BannerToyRect { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
 
 /** A theme's banner toy, imported only while the theme is on, so other themes pay nothing for it. */
 export type BannerToyLoader = () => Promise<{ readonly default: ComponentType<BannerToyProps> }>;
