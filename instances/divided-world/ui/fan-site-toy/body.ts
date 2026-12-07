@@ -1,0 +1,116 @@
+/**
+ * The banner toy's mushroom (docs/plans/2026-12-07-fan-site-banner-design.md, section 5; the plan's Task 3), as a mushroom moves in the
+ * games: pressed once it walks until a wall turns it; pressed while walking it jumps and keeps its speed across; a jump into a block from
+ * below stops the rise and bumps the block; a pit takes it out of the banner, and after a beat it stands where it started.
+ *
+ * Lengths in tiles: x is the box's left edge from the grid's column 0, y its foot from the banner's foot (the ground's top is y = 1). A
+ * tile (col, row) fills [col, col + 1] across and [row, row + 1] up. Pure: no DOM, no clock; the caller hands each frame's seconds.
+ */
+import { solid, type Level } from './level.ts';
+import { BODY_H, BODY_W, GRAVITY, JUMP, MAX_STEPS, RESPAWN_MS, STEP, WALK } from './numbers.ts';
+
+export type Mode = 'standing' | 'walking' | 'jumping' | 'falling' | 'gone';
+export interface Body {
+  readonly x: number;
+  readonly y: number;
+  readonly vx: number;
+  readonly vy: number;
+  readonly mode: Mode;
+  /** How long it has been gone, while it is. */
+  readonly goneMs: number;
+  /** Real time not yet stepped, under one STEP. */
+  readonly acc: number;
+}
+export interface Bump { readonly col: number; readonly row: number }
+
+/** A hair, so a box that touches a tile's edge is not counted as inside it. */
+const E = 1e-6;
+
+/** The mushroom standing where the level starts it. */
+export function start(l: Level): Body {
+  return { x: l.start.x, y: 1, vx: 0, vy: 0, mode: 'standing', goneMs: 0, acc: 0 };
+}
+
+/** A press: standing, it walks away from the nearer edge; walking, it jumps; in the air or gone, nothing. */
+export function press(b: Body, l: Level): Body {
+  if (b.mode === 'standing') {
+    const facing = b.x + BODY_W / 2 > l.cols / 2 ? -1 : 1;
+    return { ...b, mode: 'walking', vx: WALK * facing };
+  }
+  if (b.mode === 'walking') return { ...b, mode: 'jumping', vy: JUMP };
+  return b;
+}
+
+/** The columns a span across covers. */
+function cols(x0: number, x1: number): number[] {
+  const out: number[] = [];
+  for (let c = Math.floor(x0 + E); c <= Math.floor(x1 - E); c++) out.push(c);
+  return out;
+}
+/** The rows a span up covers. */
+const rows = cols;
+
+/** One fixed step. */
+function tick(b: Body, l: Level): { body: Body; bumped: Bump | null } {
+  if (b.mode === 'gone') {
+    const goneMs = b.goneMs + STEP * 1000;
+    return { body: goneMs >= RESPAWN_MS ? start(l) : { ...b, goneMs }, bumped: null };
+  }
+  if (b.mode === 'standing') return { body: b, bumped: null };
+  let { x, y, vx, vy, mode } = b;
+  let bumped: Bump | null = null;
+
+  /* Across: a solid tile beside the box, or the banner's edge, turns it. */
+  if (vx !== 0) {
+    const nx = x + vx * STEP;
+    const lead = vx > 0 ? nx + BODY_W : nx;
+    /* The column the leading edge is in: an edge exactly on a tile's border is not in the tile past it. */
+    const col = vx > 0 ? Math.ceil(lead) - 1 : Math.floor(lead);
+    const blocked = rows(y, y + BODY_H).some((r) => solid(l, col, r));
+    if (blocked) { x = vx > 0 ? col - BODY_W : col + 1; vx = -vx; } else x = nx;
+  }
+
+  const under = cols(x, x + BODY_W);
+  if (mode === 'walking') {
+    /* Off a ledge, it falls. */
+    if (!under.some((c) => solid(l, c, Math.round(y) - 1))) { mode = 'falling'; vy = 0; }
+  } else {
+    vy -= GRAVITY * STEP;
+    const ny = y + vy * STEP;
+    if (vy > 0) {
+      /* Up into a tile: the rise stops, and the tile nearest the box's middle is bumped. */
+      const row = Math.floor(ny + BODY_H - E);
+      const hit = under.filter((c) => solid(l, c, row));
+      if (hit.length && row > Math.floor(y + BODY_H - E)) {
+        const mid = x + BODY_W / 2;
+        const col = hit.reduce((a, c) => (Math.abs(c + 0.5 - mid) < Math.abs(a + 0.5 - mid) ? c : a));
+        bumped = { col, row };
+        y = row - BODY_H; vy = 0; mode = 'falling';
+      } else y = ny;
+    } else {
+      /* Down onto a tile: it lands, and walks on if it was moving. */
+      const row = Math.floor(ny);
+      if (row < Math.floor(y + E) && under.some((c) => solid(l, c, row))) {
+        y = row + 1; vy = 0; mode = vx === 0 ? 'standing' : 'walking';
+      } else y = ny;
+    }
+  }
+  if (y < -BODY_H) return { body: { ...b, x, y, vx: 0, vy: 0, mode: 'gone', goneMs: 0 }, bumped };
+  return { body: { ...b, x, y, vx, vy, mode }, bumped };
+}
+
+/** A frame of `dt` real seconds: whole STEPs, at most MAX_STEPS (a frame after a long pause drops the rest), the remainder kept. */
+export function step(b: Body, l: Level, dt: number): { body: Body; bumped: Bump | null } {
+  let acc = b.acc + dt;
+  let n = Math.floor(acc / STEP + E);
+  acc -= n * STEP;
+  if (n > MAX_STEPS) { n = MAX_STEPS; acc = 0; }
+  let body: Body = { ...b, acc: 0 };
+  let bumped: Bump | null = null;
+  for (let i = 0; i < n; i++) {
+    const r = tick(body, l);
+    body = r.body;
+    bumped ??= r.bumped;
+  }
+  return { body: { ...body, acc: Math.max(0, acc) }, bumped };
+}
