@@ -36,12 +36,12 @@ Files: `engine/ui/types.ts` (`ThemeOption`), `engine/ui/frame/Frame.tsx` (beside
 (`.kb-banner`), `engine/ui/tokens.css`, `engine/ui/frame/Frame.test.tsx`, `engine/ui/tables.test.tsx`.
 
 - `types.ts`:
-  `export interface BannerToyProps { readonly width: number; readonly height: number; readonly reduced: boolean; readonly random: () => number }`,
+  `export interface BannerToyProps { readonly width: number; readonly height: number; readonly random: () => number }`,
   `export type BannerToyLoader = () => Promise<{ readonly default: ComponentType<BannerToyProps> }>`, and
   `readonly toy?: BannerToyLoader` on `ThemeOption`, documented as the design's section 6 describes it.
 - `Frame.tsx`: when `ui.themes?.find((t) => t.key === theme)?.toy` exists, render
   `<div className="kb-banner-toy" aria-hidden={false}>` as the banner's last child, holding the loaded component in a
-  `Suspense` with no fallback. Measure the banner with a `ResizeObserver` and pass `width` and `height`. Pass `reduced`
+  `Suspense` with no fallback. Measure the banner with a `ResizeObserver` and pass `width` and `height`. Read reduced motion
   from `useMotionReduced()`. Pass `random`: in the e2e build (`import.meta.env.MODE === 'e2e'`),
   `seededRng(new URLSearchParams(location.search).get('seed') ?? 'kb-e2e')`. Otherwise, `seededRng` seeded from
   `crypto.getRandomValues`. Once the component has mounted, set `data-kb-toy` on `.kb-banner`. A load that fails leaves
@@ -165,3 +165,24 @@ At `?fixture=boards&story=boards-01-index--index&seed=toy-1` with Fan Site appli
 - `art.ts` and `fan-site.css` hold the same drawings, and the test that says so has been seen to fail on a changed
   stroke.
 - Reduced motion mounts no toy and leaves the theme's still scene.
+
+## Plan gaps, found while building (2026-12-07)
+
+- **Task 1.** `BannerToyProps` carries no `reduced`: the toy is not mounted where motion is reduced, so it never sees it. The
+  loader is called from a `useEffect` in `engine/ui/frame/BannerToy.tsx` rather than through `React.lazy`/`Suspense`, so a
+  module that fails to load is caught there and the banner stays unmarked. `tools/check-theme.mjs` holds
+  `--kb-banner-scene-under-toy` to the scene's rules (the plan named the token but no check for it).
+- **The hills (design, section 9).** The scene's rules keep every scene layer within the clear, so the taller hills are
+  the banner's glow, and `engine/ui/contrast.ts` reads an inline SVG in a glow by its paints. Fan Site's
+  `--kb-banner-scene-under-toy` is then `none`.
+- **Task 2.** The mushroom starts where the still scene draws it, not at the first safe column from the left, so nothing
+  moves when the toy loads. The first segment of a level is always a pit, so every level at a tablet's width or wider
+  has one (seed `toy-1` drew none before). Column test 4 counted no higher than row 2 and could not see a three-high
+  column; it counts to the top row now.
+- **Task 3.** A jump launched from the pit's brink spans the 3.5 tiles plus the body's width, so it clears a pit a little
+  under five wide. The test that said "none four wide" says "none six wide". The bump is reported by `step`, which
+  returns `{ body, bumped }`.
+- **Task 4.** Tiles are drawn as `data:` images of art.ts's SVG (the page's CSP allows `img-src data:`), not inline
+  markup, so no `dangerouslySetInnerHTML` enters the code. The part tile at the banner's left edge is drawn as ground.
+- **Task 5.** The theme picker story has no banner, so the spec takes Fan Site's built stylesheet from the picker and
+  applies it to the index story, as the app applies a theme.
