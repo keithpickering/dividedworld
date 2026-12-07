@@ -964,6 +964,25 @@ describe('settling marks the content area', () => {
     expect(area(view.container)).not.toHaveAttribute('data-kb-settling');
   });
 
+  test('a busy card whose play leaves clears its own busy answer while the area stays mounted', () => {
+    reset();
+    const kayfa = kayfaOf([busyCard('one'), busyCard('two')]);
+    const having = (...cards: string[]) => { const st = createPlays(); st.add(cards.map((c, i) => play(c, i + 1))); return st; };
+    const tree = (st: ReturnType<typeof createPlays>) => <KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><div data-kb-content-area><PostEffects plays={st} post={words} place="thread" nameOf={() => 'x'}><span data-kb-words>hi</span></PostEffects></div></PlayerProvider></KayfaProvider>;
+    const view = render(tree(having('one', 'two')));
+    const hold = area(view.container);
+    act(() => { said['one']!(true); said['two']!(true); });
+    expect(hold).toHaveAttribute('data-kb-settling');
+    /* The inner card's play leaves: the outer, still busy, keeps the area marked. */
+    view.rerender(tree(having('two')));
+    expect(area(view.container)).toBe(hold);
+    expect(hold).toHaveAttribute('data-kb-settling');
+    /* The last busy card's play leaves: nothing is busy, and the area (still mounted) is clear. */
+    view.rerender(tree(having()));
+    expect(area(view.container)).toBe(hold);
+    expect(hold).not.toHaveAttribute('data-kb-settling');
+  });
+
   test('settling is the same function across renders for the same post and card', () => {
     const { view, mount } = live([busyCard('one')], ['one']);
     view.rerender(mount(['one']));
