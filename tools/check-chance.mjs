@@ -115,6 +115,7 @@ export function selectSources(paths) {
   return paths.filter((p) => SOURCE.test(p) && !SKIPPED.test(p));
 }
 
+/** @type {ReadonlyArray<readonly [string, RegExp]>} */
 const ROOTS = [
   ['engine/ui', /^engine\/ui\//],
   ['instances/*/ui', /^instances\/[^/]+\/ui\//],
