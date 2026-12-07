@@ -35,8 +35,8 @@ test.describe('with the light', () => {
     const at = { x: box.x + box.width * 0.3, y: box.y + box.height * 0.5 };
     await page.mouse.move(at.x - 40, at.y - 10);
     await page.mouse.move(at.x, at.y, { steps: 6 });
-    /* The light eases to the pointer; it has arrived when the row's own property is where the pointer is. */
-    await expect.poll(async () => Math.abs((await row(page, 3).evaluate((tr) => parseFloat(tr.style.getPropertyValue('--kb-light-x')))) - (at.x - box.x))).toBeLessThan(1);
+    /* The light eases to the pointer; it has arrived when the row's own property is where the pointer is, closer than the half pixel the fill is held to below (a looser poll let the fill be read while the light was still coming in). */
+    await expect.poll(async () => Math.abs((await row(page, 3).evaluate((tr) => parseFloat(tr.style.getPropertyValue('--kb-light-x')))) - (at.x - box.x))).toBeLessThan(0.1);
     const lit = await row(page, 3).evaluate((tr) => ({
       fill: getComputedStyle(tr, '::after').backgroundImage,
       x: tr.style.getPropertyValue('--kb-light-x'),

@@ -110,11 +110,11 @@ export function hazeUniforms(
 }
 
 /**
- * Draws `layer` on `canvas` (its width and height are `pixels`): compiles the two shaders on a WebGL context, draws one covering
+ * Draws `layer` on `canvas` (a page's, or a worker's OffscreenCanvas; its width and height are `pixels`): compiles the two shaders on a WebGL context, draws one covering
  * triangle, and throws where there is no context or the program does not link. The canvas keeps its picture until it is read.
  */
 export function drawHaze(
-  canvas: HTMLCanvasElement,
+  canvas: HTMLCanvasElement | OffscreenCanvas,
   layer: FieldLayer,
   size: { readonly width: number; readonly height: number },
   pixels: { readonly width: number; readonly height: number },

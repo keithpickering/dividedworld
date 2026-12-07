@@ -535,9 +535,12 @@ export function PackOpening({ name, art, cards, note, onClose, returnFocusTo, ha
     );
   };
 
+  /* Whether the words had landed as of the last render before the exit: an input that ends the entrance sets `headIn` as the exit starts, and the words' own `animate` must not follow it then, since Motion would take their opacity from the exit's fades, which wait for it, and the reveal would never end. */
+  const landed = useRef(headIn);
+  if (present) landed.current = headIn;
   const item = (n: number): MotionProps => {
     const p = staggerItem(feel, delays, n);
-    return feel ? { ...p, animate: headIn ? p.animate : p.initial } : p;
+    return feel ? { ...p, animate: landed.current ? p.animate : p.initial } : p;
   };
   const { exit: _dimExit, ...dim } = lifted.root as Values;
 

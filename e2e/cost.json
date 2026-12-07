@@ -300,6 +300,10 @@
       "count": 3,
       "mean": 0.89
     },
+    "rankings-lit.spec.ts": {
+      "count": 13,
+      "mean": 2.09
+    },
     "rankings-pager.spec.ts": {
       "count": 2,
       "mean": 0.92

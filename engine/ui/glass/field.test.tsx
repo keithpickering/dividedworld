@@ -10,7 +10,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FieldLayer } from '../types.ts';
-import { createRasters, GRACE_MS, rasterize, rasterSize, useFieldEnv, type Rasterize } from './field.ts';
+import { createRasters, fieldRasters, GRACE_MS, HAZE_IDLE_MS, hazeProbe, rasterize, rasterizeHaze, rasterSize, setHazeWorker, useFieldEnv, type Rasterize } from './field.ts';
 import { drawHaze } from './haze.ts';
 
 vi.mock('./haze.ts', () => ({ drawHaze: vi.fn() }));
@@ -321,6 +321,136 @@ describe('the real rasterizer', () => {
     await expect(rasterize(layer(1), VIEW, 1)).rejects.toThrow('no image');
     expect(loseContext).toHaveBeenCalledOnce();
     expect(canvas.width).toBe(0);
+  });
+});
+
+describe('the page\'s own rasterizer: the haze is baked after the content has painted, one layer to a task', () => {
+  /*
+   * The first frame's cost. The shader runs on the main thread (software GL in a headless browser, a slow GPU anywhere), and four layers
+   * drawn in the one task that mounts the glass held the page's own content behind them (e2e/load.spec.ts: the first thread row at 5.4s
+   * for 4.7s before the haze was a shader). So the page's cache draws nothing until a frame has been painted, and then one layer a
+   * frame, so what is on the page paints between the layers.
+   */
+  const png = () => (done: (b: Blob) => void) => done(new Blob());
+  beforeEach(() => {
+    vi.mocked(drawHaze).mockReset();
+    vi.spyOn(document, 'createElement').mockImplementation(() => ({ getContext: () => null, toBlob: png(), width: 0, height: 0 }) as unknown as HTMLCanvasElement);
+    fieldRasters.reset();
+  });
+  afterEach(() => { fieldRasters.reset(); vi.restoreAllMocks(); });
+
+  it('draws nothing in the task that asks, and no more than one layer in any task after it', async () => {
+    const painted: number[] = [];
+    const frames = vi.spyOn(window, 'requestAnimationFrame');
+    fieldRasters.acquire(WIDE, 1, VIEW);
+    /* Everything that is ready now has run: the microtasks, and the timers due at once. */
+    await vi.advanceTimersByTimeAsync(0);
+    expect(drawHaze).toHaveBeenCalledTimes(0);
+    /* Then every timer, one at a time: a task's worth each. */
+    let before = 0;
+    for (let i = 0; i < 100 && vi.getTimerCount() > 0; i++) {
+      await vi.advanceTimersToNextTimerAsync();
+      const now = vi.mocked(drawHaze).mock.calls.length;
+      painted.push(now - before);
+      before = now;
+    }
+    expect(Math.max(...painted)).toBe(1);
+    expect(drawHaze).toHaveBeenCalledTimes(WIDE.length);
+    /* Each layer waited for a frame of its own to be painted. */
+    expect(frames.mock.calls.length).toBeGreaterThanOrEqual(WIDE.length);
+    expect(fieldRasters.get().urls).toHaveLength(WIDE.length);
+  });
+});
+
+describe('the haze in a worker: the shader\'s wait is not the page\'s', () => {
+  /*
+   * A WebGL canvas read back (toBlob) blocks the thread that reads it until the shader is done, and where the shader runs on the CPU (a
+   * headless browser's software GL, a slow GPU) that is 100 to 300ms a layer: four of them in the thread that paints held the page's own
+   * content back (e2e/load.spec.ts), and drawn after the first frame they stalled the next 1.2s of clicks and frames (the same spec's
+   * 300ms windows, e2e/pack-reveal.spec.ts's 120 frames). A worker's OffscreenCanvas draws the same pixels and blocks only the worker.
+   */
+  class FakeWorker {
+    static all: FakeWorker[] = [];
+    posted: { id: number; layer: FieldLayer; size: { width: number; height: number }; pixels: { width: number; height: number } }[] = [];
+    ended = false;
+    private on: Record<string, ((e: unknown) => void)[]> = {};
+    constructor() { FakeWorker.all.push(this); }
+    addEventListener(kind: string, fn: (e: unknown) => void) { (this.on[kind] ??= []).push(fn); }
+    postMessage(m: FakeWorker['posted'][number]) { this.posted.push(m); }
+    terminate() { this.ended = true; }
+    emit(kind: string, e: unknown) { for (const fn of this.on[kind] ?? []) fn(e); }
+    answer(i: number, extra: object = { png: new Blob() }) { this.emit('message', { data: { id: this.posted[i]!.id, ...extra } }); }
+  }
+  beforeEach(() => {
+    FakeWorker.all = [];
+    vi.mocked(drawHaze).mockReset();
+    vi.stubGlobal('Worker', FakeWorker);
+    vi.stubGlobal('OffscreenCanvas', class {});
+    setHazeWorker(() => new FakeWorker() as unknown as Worker);
+  });
+  afterEach(() => { hazeProbe.reset(); setHazeWorker(null); });
+
+  it('draws a layer in the worker and draws nothing on this thread', async () => {
+    const made = vi.spyOn(document, 'createElement');
+    const url = rasterizeHaze(layer(7), VIEW, 1);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(FakeWorker.all).toHaveLength(1);
+    expect(FakeWorker.all[0]!.posted).toHaveLength(1);
+    expect(FakeWorker.all[0]!.posted[0]).toMatchObject({ layer: layer(7), size: VIEW, pixels: rasterSize(VIEW, 1) });
+    FakeWorker.all[0]!.answer(0);
+    expect(await url).toBe('blob:test/0');
+    expect(drawHaze).not.toHaveBeenCalled();
+    expect(made).not.toHaveBeenCalledWith('canvas');
+  });
+
+  it('answers each layer its own: four posted at once come back in any order', async () => {
+    const all = [1, 2, 3, 4].map((n) => rasterizeHaze(layer(n), VIEW, 1));
+    await vi.advanceTimersByTimeAsync(0);
+    const w = FakeWorker.all[0]!;
+    expect(w.posted.map((m) => m.layer.seed)).toEqual([1, 2, 3, 4]);
+    w.answer(2); w.answer(0); w.answer(3); w.answer(1);
+    /* The URLs are made as the answers come (3rd layer's first), and each goes to the layer it was drawn for. */
+    expect(await Promise.all(all)).toEqual(['blob:test/1', 'blob:test/3', 'blob:test/0', 'blob:test/2']);
+  });
+
+  it('rejects with the worker\'s own words where it cannot draw (no WebGL there), and does not draw on this thread instead', async () => {
+    const url = rasterizeHaze(layer(1), VIEW, 1);
+    await vi.advanceTimersByTimeAsync(0);
+    FakeWorker.all[0]!.answer(0, { error: 'this browser has no WebGL for the field' });
+    await expect(url).rejects.toThrow('no WebGL');
+    expect(drawHaze).not.toHaveBeenCalled();
+  });
+
+  it('ends after the last layer by HAZE_IDLE_MS, and starts again for the next', async () => {
+    const first = rasterizeHaze(layer(1), VIEW, 1);
+    await vi.advanceTimersByTimeAsync(0);
+    FakeWorker.all[0]!.answer(0);
+    await first;
+    await vi.advanceTimersByTimeAsync(HAZE_IDLE_MS - 1);
+    expect(FakeWorker.all[0]!.ended).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(FakeWorker.all[0]!.ended).toBe(true);
+    const next = rasterizeHaze(layer(2), VIEW, 1);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(FakeWorker.all).toHaveLength(2);
+    FakeWorker.all[1]!.answer(0);
+    await next;
+  });
+
+  it('a worker that cannot load is let go, and the layers it was holding are drawn here, a frame after one has painted', async () => {
+    vi.spyOn(document, 'createElement').mockImplementation(() => ({ getContext: () => null, toBlob: (done: (b: Blob) => void) => done(new Blob()), width: 0, height: 0 }) as unknown as HTMLCanvasElement);
+    const url = rasterizeHaze(layer(1), VIEW, 1);
+    await vi.advanceTimersByTimeAsync(0);
+    FakeWorker.all[0]!.emit('error', { message: 'could not load', filename: '', lineno: 0 });
+    expect(FakeWorker.all[0]!.ended).toBe(true);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(await url).toBe('blob:test/0');
+    expect(drawHaze).toHaveBeenCalledTimes(1);
+    /* And it is not tried again: the next layer goes straight to this thread. */
+    const next = rasterizeHaze(layer(2), VIEW, 1);
+    await vi.advanceTimersByTimeAsync(100);
+    await next;
+    expect(FakeWorker.all).toHaveLength(1);
   });
 });
 

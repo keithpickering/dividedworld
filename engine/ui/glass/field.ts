@@ -28,6 +28,10 @@
  * left by the travel never bares its right edge (the strips the HUD's smoke drifted on before the
  * field were wider than their frame for the same reason).
  *
+ * Where the browser can, the layers are drawn in a worker (`rasterizeHaze`, hazeWorker.ts): reading a WebGL canvas back waits for the
+ * shader, and that wait is the page's first frame's cost wherever the GL runs on the CPU. Otherwise they are drawn here, after the first
+ * frame has painted and one to a task (`paced`).
+ *
  * `rasterize` is the one function that touches a canvas; jsdom has none, so the cache takes it as a
  * parameter and tests give it a stand-in. Where the browser cannot draw the image (no WebGL,
  * a canvas that will not allocate) the layer is simply not drawn, and the
@@ -36,6 +40,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import type { FieldLayer } from '../types.ts';
 import { drawHaze } from './haze.ts';
+import type { HazeAnswer, HazeJob } from './hazeWorker.ts';
 import { largeViewportHeight } from './viewport.ts';
 
 /** A size in CSS pixels. */
@@ -101,6 +106,34 @@ export const rasterize: Rasterize = async (layer, size, dpr) => {
     canvas.width = canvas.height = 0;
   }
 };
+
+/**
+ * Waits until the page has painted a frame: a callback in the next animation frame runs before that frame is painted, and the timer it
+ * sets runs after. In a hidden tab no frame comes, so it waits for a timer alone (the haze is not seen there, and baking it then
+ * is harmless).
+ */
+export const afterPaint = (): Promise<void> => new Promise((done) => {
+  if (typeof requestAnimationFrame !== 'function' || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) { setTimeout(done, 0); return; }
+  requestAnimationFrame(() => { setTimeout(done, 0); });
+});
+
+/**
+ * `inner`, paced for the first frame: each layer is drawn only after a frame has painted, and one at a time, so what a page shows
+ * (its rows, its words) paints before the haze behind it and between one layer and the next. The shader runs on the main thread
+ * (a headless browser's software GL, a slow GPU anywhere) and a layer costs from 100ms to over 300ms there, so four drawn in the one
+ * task that mounts the glass held the page's own content behind them: the first thread row of e2e/load.spec.ts came at 5.4s for the
+ * 4.7s it came at when the haze was an SVG decoded off the thread. The ground the page is legible on shows until a layer is ready, as
+ * it always did, so only when the haze appears moves, not what it looks like. `wait` is a test's stand-in.
+ */
+export function paced(inner: Rasterize, wait: () => Promise<void> = afterPaint): Rasterize {
+  let tail: Promise<unknown> = Promise.resolve();
+  return (layer, size, dpr) => {
+    const job = tail.then(wait).then(() => inner(layer, size, dpr));
+    /* The next layer waits for this one to be done, made or not. */
+    tail = job.catch(() => undefined);
+    return job;
+  };
+}
 
 /** What the cache holds: the key of the set (`keyOf`) and each layer's URL, null where it is not ready or could not be made. */
 export interface RasterSet {
@@ -247,8 +280,96 @@ export function createRasters(initial: Rasterize = rasterize, revoke: (url: stri
   };
 }
 
+/** How long the haze worker stays after its last layer is answered (the next page's field, or a resize's, starts on the same one). */
+export const HAZE_IDLE_MS = 10_000;
+
+/** Whether this browser can draw the haze in a worker: a Worker, and an OffscreenCanvas to draw on there. */
+const offscreenHaze = (): boolean => typeof Worker === 'function' && typeof OffscreenCanvas !== 'undefined';
+
+const defaultHazeWorker = (): Worker => new Worker(new URL('./hazeWorker.ts', import.meta.url), { type: 'module' });
+let makeWorker: () => Worker = defaultHazeWorker;
+/** A test's own worker (null: the default). It applies to the next worker started. */
+export function setHazeWorker(maker: (() => Worker) | null): void { makeWorker = maker ?? defaultHazeWorker; }
+
+/** What a layer waiting on the worker holds: how to answer it, and what it was asked, to draw it here if the worker is lost. */
+interface Waiting { readonly ask: Parameters<Rasterize>; readonly done: (url: Promise<string>) => void }
+
+let hazeWorker: Worker | null = null;
+let hazeIdle: ReturnType<typeof setTimeout> | undefined;
+let hazeId = 0;
+const waiting = new Map<number, Waiting>();
+/* A worker that could not load is not started again in this page: its layers, and every one after, are drawn here. */
+let hazeBroken = false;
+
+/** Drawn on this thread, once a frame has painted and one layer to a task (`paced`): where there is no worker, or it is lost. */
+const rasterizeHere: Rasterize = paced(rasterize);
+
+/** The worker is no more (it failed to load, sent what could not be read, or idled out): the layers it held are drawn here. */
+function endHazeWorker(w: Worker, lost: boolean): void {
+  if (hazeWorker !== w) return;
+  clearTimeout(hazeIdle); hazeIdle = undefined;
+  w.terminate();
+  hazeWorker = null;
+  if (lost) hazeBroken = true;
+  const held = [...waiting.values()];
+  waiting.clear();
+  for (const h of held) h.done(rasterizeHere(...h.ask));
+}
+
+function startHazeWorker(): Worker {
+  clearTimeout(hazeIdle); hazeIdle = undefined;
+  if (hazeWorker) return hazeWorker;
+  const w = makeWorker();
+  /* Heard from: it loaded and answered. An `error` before that is a load failure (a policy that refuses it, a file that is not there). */
+  let heard = false;
+  w.addEventListener('error', (e) => {
+    const at = (e as ErrorEvent).filename ? ` (${(e as ErrorEvent).filename}:${(e as ErrorEvent).lineno})` : '';
+    console.error(`the haze worker failed: ${(e as ErrorEvent).message || 'no message'}${at}`);
+    if (!heard) endHazeWorker(w, true);
+  });
+  w.addEventListener('messageerror', () => { console.error('the haze worker sent a message that could not be read'); endHazeWorker(w, true); });
+  w.addEventListener('message', (e) => {
+    if (hazeWorker !== w) return;
+    heard = true;
+    const answer = (e as MessageEvent<HazeAnswer>).data;
+    const job = waiting.get(answer?.id);
+    if (!job) return;
+    waiting.delete(answer.id);
+    job.done('png' in answer ? Promise.resolve(URL.createObjectURL(answer.png)) : Promise.reject(new Error(answer.error)));
+    if (waiting.size === 0) hazeIdle = setTimeout(() => endHazeWorker(w, false), HAZE_IDLE_MS);
+  });
+  hazeWorker = w;
+  return w;
+}
+
+/**
+ * What the page draws a layer with. Where the browser can draw in a worker, the layer's haze is drawn there (haze.ts on an OffscreenCanvas;
+ * hazeWorker.ts): the wait for the shader, which is all of a layer's cost where GL runs on the CPU, blocks the worker and not the page,
+ * so the page's content paints at once and no click or frame waits on the haze. Where it cannot, or the worker is lost, the layer is drawn on
+ * this thread as `rasterize` does it, paced so that it comes after the page has painted (`paced`). The pixels are the same either way.
+ */
+export const rasterizeHaze: Rasterize = (layer, size, dpr) => {
+  if (hazeBroken || !offscreenHaze()) return rasterizeHere(layer, size, dpr);
+  return new Promise<string>((resolve, reject) => {
+    const id = ++hazeId;
+    const w = startHazeWorker();
+    waiting.set(id, { ask: [layer, size, dpr], done: (url) => { url.then(resolve, reject); } });
+    const job: HazeJob = { id, layer, size, pixels: rasterSize(size, dpr) };
+    try { w.postMessage(job); } catch (err) { waiting.delete(id); reject(err); }
+  });
+};
+
+/** For tests: ends the worker and forgets what waited on it and that it was lost. */
+export const hazeProbe = {
+  reset(): void {
+    if (hazeWorker) { hazeWorker.terminate(); hazeWorker = null; }
+    clearTimeout(hazeIdle); hazeIdle = undefined;
+    waiting.clear(); hazeBroken = false; hazeId = 0;
+  },
+};
+
 /** The page's cache: one for every window of every surface. */
-export const fieldRasters = createRasters();
+export const fieldRasters = createRasters(rasterizeHaze);
 
 /** The viewport's width class, pixel ratio and size, kept current. */
 export interface FieldEnv { readonly narrow: boolean; readonly dpr: number; readonly view: Size }

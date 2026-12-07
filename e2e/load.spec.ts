@@ -100,6 +100,9 @@ for (const [label, viewport] of [['desk', { width: 1280, height: 800 }], ['mid',
     await page.setViewportSize(viewport);
     await page.goto('/b/general?latency=2000');
     await expect(rows(page).first()).toBeVisible();
+    /* The logo's face (PT Sans) is fetched when the banner first lays out, which is the frame the rows first show in, and swaps in a few
+       hundred ms later with the logo's box 15px narrower. That is a face arriving, not a page opening, so the box is read once it has. */
+    await page.evaluate(() => document.fonts.ready);
     const boxes = () => page.evaluate((selectors) => selectors.map((s) => {
       const e = document.querySelector(s);
       if (!e) return `${s}: none`;

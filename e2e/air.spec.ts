@@ -101,21 +101,38 @@ test('two loads give the same pixels: the haze is drawn from its seed', async ({
   expect(first.brightest).toBeGreaterThan(first.ground);
 });
 
-test('with WebGL off at launch, the page shows its ground and the smoke is not marked drawn', async ({ baseURL }) => {
-  const browser = await chromium.launch({ args: ['--disable-gpu', '--disable-3d-apis', '--font-render-hinting=none', '--disable-lcd-text', '--force-color-profile=srgb'] });
-  try {
-    const context = await browser.newContext({ baseURL, bypassCSP: true, reducedMotion: 'reduce', deviceScaleFactor: 1, viewport: { width: 1440, height: 900 } });
-    const page = await context.newPage();
-    expect(await page.evaluate(() => document.createElement('canvas').getContext('webgl') === null), 'this browser has no WebGL').toBe(true);
-    await air(page, { drawn: false });
-    /* Nothing to wait for where nothing is drawn, so the page is let settle, and every raster that could have been made has had its time. */
-    await settled(page);
-    await page.waitForTimeout(2000);
-    expect(await page.locator('.kb-glass-page > .kb-smoke .kb-smoke-layers[data-kb-drawn]').count()).toBe(0);
-    expect(await page.locator('.kb-glass-page > .kb-smoke .kb-smoke-layer').count()).toBe(0);
-    const r = await read(page, await page.screenshot());
-    expect(r.brightest, 'every pixel is the ground').toBe(r.ground);
-  } finally {
-    await browser.close();
-  }
-});
+/*
+ * With no WebGL the haze is not drawn and the ground shows. The browser's flag (`--disable-3d-apis`) turns WebGL off for the page's canvas elements only:
+ * an OffscreenCanvas, on the page or in a worker, still gets a context in Chromium, so the two ways the page draws a layer (engine/ui/glass/field.ts) are each
+ * put where the browser would put them if WebGL were off for them too. Without an OffscreenCanvas the layer is drawn on the page's own canvas, which has none;
+ * with one, the worker answers what a worker with no context answers.
+ */
+const NO_OFFSCREEN = 'delete window.OffscreenCanvas;';
+const NO_WEBGL_IN_THE_WORKER = `
+  const Real = window.Worker;
+  window.Worker = class extends Real {
+    constructor(_url, options) {
+      super(URL.createObjectURL(new Blob(['self.onmessage = (e) => self.postMessage({ id: e.data.id, error: "this browser has no WebGL for the field" });'])), options);
+    }
+  };`;
+for (const [how, init] of [['drawn on the page', NO_OFFSCREEN], ['drawn in a worker', NO_WEBGL_IN_THE_WORKER]] as const) {
+  test(`with WebGL off at launch, the page shows its ground and the smoke is not marked drawn (${how})`, async ({ baseURL }) => {
+    const browser = await chromium.launch({ args: ['--disable-gpu', '--disable-3d-apis', '--font-render-hinting=none', '--disable-lcd-text', '--force-color-profile=srgb'] });
+    try {
+      const context = await browser.newContext({ baseURL, bypassCSP: true, reducedMotion: 'reduce', deviceScaleFactor: 1, viewport: { width: 1440, height: 900 } });
+      await context.addInitScript(init);
+      const page = await context.newPage();
+      expect(await page.evaluate(() => document.createElement('canvas').getContext('webgl') === null), 'this browser has no WebGL').toBe(true);
+      await air(page, { drawn: false });
+      /* Nothing to wait for where nothing is drawn, so the page is let settle, and every raster that could have been made has had its time. */
+      await settled(page, { smoke: false });
+      await page.waitForTimeout(2000);
+      expect(await page.locator('.kb-glass-page > .kb-smoke .kb-smoke-layers[data-kb-drawn]').count()).toBe(0);
+      expect(await page.locator('.kb-glass-page > .kb-smoke .kb-smoke-layer').count()).toBe(0);
+      const r = await read(page, await page.screenshot());
+      expect(r.brightest, 'every pixel is the ground').toBe(r.ground);
+    } finally {
+      await browser.close();
+    }
+  });
+}

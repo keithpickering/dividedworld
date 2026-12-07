@@ -17,7 +17,7 @@ export async function storyMovesDone(page: Page, { lift = true }: { readonly lif
 }
 
 /**
- * Waits for the page's entrances to settle before a measurement reads it (glass polish plan, Task 14): a screen's head, panels and rows
+ * Waits for the page's entrances to settle, and its smoke to be drawn, before a measurement reads it (glass polish plan, Task 14): a screen's head, panels and rows
  * enter by a stagger, an overlay by its mask, and a measurement taken mid-way reads a text at the opacity and place it has not yet reached.
  * Motion animates through the Web Animations API where it can and on requestAnimationFrame where it cannot, so the wait asks for both:
  * no running animation (`document.getAnimations()`), nothing held for its exit (`[data-kb-exiting]`), no inline opacity between
@@ -25,10 +25,14 @@ export async function storyMovesDone(page: Page, { lift = true }: { readonly lif
  * A page with a decoration that loops for as long as it is up (Stick Around's armed ring) never has no running animation: it passes `{ loops: true }`,
  * and an animation that repeats forever is not waited on, since it is not an entrance. Nor is an animation on a scroll's timeline (the phone
  * hand's card poses, engine/ui/cards/Hand.tsx): it runs for as long as it is up, moves only while the page scrolls, and so is at rest when the page is.
+ * The smoke is waited on too (its layers are drawn off the thread that paints and arrive after the page); `smoke: false` is for a page whose smoke cannot be drawn at all (no WebGL).
  */
-export async function settled(page: Page, { loops = false, lift = true }: { readonly loops?: boolean; readonly lift?: boolean } = {}): Promise<void> {
+export async function settled(page: Page, { loops = false, lift = true, smoke = true }: { readonly loops?: boolean; readonly lift?: boolean; readonly smoke?: boolean } = {}): Promise<void> {
   /* A story's moves first: what they open enters after them. */
   await storyMovesDone(page, { lift });
+  /* The haze is drawn off the thread that paints (engine/ui/glass/field.ts) and arrives some time after the page does, a second or more where the GL is the CPU's:
+     its layers mounting, and their images being fetched, are the page still changing (a layer's id in the compositor, a request the page makes). */
+  if (smoke) await page.waitForFunction(() => [...document.querySelectorAll('.kb-smoke-layers')].every((el) => el.hasAttribute('data-kb-drawn')), null, { timeout: 30_000 });
   await page.waitForFunction((ignoreLoops) => {
     const entering = (a: Animation) => a.playState !== 'finished' && a.playState !== 'idle' && a.playState !== 'paused'
       && a.timeline === document.timeline
