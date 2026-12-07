@@ -47,10 +47,48 @@ export function mushroom(c: MushroomColors): string {
     + `<path d='${CAP}' stroke='${c.ink}'/>`;
 }
 
-/** A coin, face on, in a 16 by 16 tile: a gold disc with a dark edge, a slot down its middle and a glint. The toy spins it in CSS. */
+/**
+ * The coin's colors: Divided World's coin (instances/divided-world/ui/icon/coin.svg) in yellow alone. The top half pale, the bottom
+ * gold, the seam between them a white glint over a gold bar, a dark dot above and a pale dot below, so it reads as the division sign;
+ * the rim darker gold with a light edge, and the toy's ink round it all.
+ */
+const COIN: Readonly<Record<string, string>> = {
+  K: '#05082a', T: '#fff6a0', G: '#ffffff', S: '#ffd21a', B: '#e0a200', D: '#a86a00', L: '#fff6a0', R: '#c88400', H: '#ffd21a',
+};
+const QUARTER = [
+  '....KKKKKKKK....', '...KTTTTTKRHK...', '..KTTTTTTTKRHK..', '..KTTDDTTTKRHK..', '.KTTTDDTTTTKRHK.', '.KTTTDDTTTTKRHK.', '.KTTTTTTTTTKRHK.', '.KGGGGGGGGGKHHK.',
+  '.KSSSSSSSSSKRHK.', '.KBBBBBBBBBKRHK.', '.KBBBLLBBBBKRHK.', '.KBBBLLBBBBKRHK.', '..KBBLLBBBKRHK..', '..KBBBBBBBKRHK..', '...KBBBBBKRHK...', '....KKKKKKKK....',
+];
+/**
+ * The coin's four frames, 16 by 16 pixels each, placed by hand: front, three-quarter, side, and the three-quarter mirrored. The toy
+ * steps through them with no motion between, as a sprite turns (design, section 15). The front fills the tile. Every row of every frame
+ * is centered on the tile, so the coin stays put as it turns; the three-quarter face is a pixel wider for it, and its dots sit half a
+ * pixel off the face's middle. Letters are COIN's colors, '.' is clear.
+ */
+export const COIN_FRAMES: readonly (readonly string[])[] = [
+  [
+    '.....KKKKKK.....', '...KKTTTTTTKK...', '..KTTTTTTTTTTK..', '.KTTTTTDDTTTTTK.', '.KTTTTDDDDTTTTK.', 'KTTTTTTDDTTTTTTK', 'KTTTTTTTTTTTTTTK', 'KGGGGGGGGGGGGGGK',
+    'KSSSSSSSSSSSSSSK', 'KBBBBBBBBBBBBBBK', 'KBBBBBBLLBBBBBBK', '.KBBBBLLLLBBBBK.', '.KBBBBBLLBBBBBK.', '..KBBBBBBBBBBK..', '...KKBBBBBBKK...', '.....KKKKKK.....',
+  ],
+  QUARTER,
+  ['.......KK.......', ...Array.from({ length: 14 }, (_, y) => (y === 6 ? '......KHHK......' : '......KHRK......')), '.......KK.......'],
+  QUARTER.map((row) => [...row].reverse().join('')),
+];
+
+/** One of the coin's frames as pixels, in a 16 by 16 tile. */
+export function coinFrame(i: number): string {
+  const rects = COIN_FRAMES[i]!.map((row, y) => [...row].map((ch, x) => (ch === '.' ? '' : `<rect x='${x}' y='${y}' width='1' height='1' fill='${COIN[ch]}'/>`)).join('')).join('');
+  return `<g shape-rendering='crispEdges'>${rects}</g>`;
+}
+
+/** The coin, face on, in a 16 by 16 tile: the first frame, which the counter shows still. */
 export function coin(): string {
-  return `<ellipse cx='8' cy='8' rx='5' ry='7' fill='#ffd21a' stroke='#05082a'/><ellipse cx='8' cy='8' rx='3.200' ry='5.200' stroke='#a86a00'/>`
-    + `<rect x='7.200' y='4.500' width='1.600' height='7' rx='.8' fill='#a86a00'/><path d='M4.300 6.600C4.400 5.200 4.800 4.200 5.400 3.500' stroke='#fff6a0' stroke-width='.8' stroke-linecap='round'/>`;
+  return coinFrame(0);
+}
+
+/** The coin's four frames side by side, 64 by 16, which the toy steps through as it turns (toy.css). */
+export function coinStrip(): string {
+  return COIN_FRAMES.map((_, i) => `<g transform='translate(${i * 16} 0)'>${coinFrame(i)}</g>`).join('');
 }
 
 /** A twinkle, 8 by 8: a small four-pointed star, white over gold. A few twinkle in turn where a coin was collected. */

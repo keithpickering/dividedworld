@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { seededRng } from '../../../../engine/ui/shine/seeded.ts';
 import FanSiteToy from './Toy.tsx';
 import type { Level, Tile } from './level.ts';
+import { coinFrame, coinStrip } from './art.ts';
 import { begin, counterBox, type World } from './world.ts';
 import { EASY_COINS, FLOAT_ROW, WALK } from './numbers.ts';
 
@@ -203,6 +204,19 @@ test('a coin appears a beat after the mushroom walks, and one collected leaves a
   expect(sparkle!.querySelectorAll('img.kb-toy-twinkle[alt=""]').length).toBeGreaterThan(2);
   expect(coin()).not.toBeNull();
   expect(coin()!.getAttribute('data-kb-col') + ',' + coin()!.getAttribute('data-kb-row')).not.toBe('26,1');
+});
+
+test('the coin on the banner shows the four frames it turns through, the counter the front alone (design, section 15)', () => {
+  const { l, world } = doomed();
+  render(<FanSiteToy width={640} height={144} random={seededRng('t')} clear={[]} level={l} world={world} />);
+  const strip = decodeURIComponent(document.querySelector('.kb-toy-coin')!.getAttribute('src')!);
+  expect(strip).toContain(`<svg xmlns='http://www.w3.org/2000/svg' width='64' height='16'`);
+  expect(strip).toContain(coinStrip());
+  expect(document.querySelector('.kb-toy-coin')).toHaveAttribute('width', '16');
+  tick(75);
+  const still = decodeURIComponent(screen.getByRole('status').querySelector('img')!.getAttribute('src')!);
+  expect(still).toContain(`width='16' height='16'`);
+  expect(still).toContain(coinFrame(0));
 });
 
 test('with no coin yet, one appears a beat after the first walk', () => {

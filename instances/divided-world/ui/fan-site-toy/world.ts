@@ -164,8 +164,11 @@ function placeCoin(w: World, r: Room): Cell | null {
   return cells.length ? cells[Math.floor(r.random() * cells.length)]! : null;
 }
 
-/** The coin's own box inside its tile, a little narrower than the tile, as it is drawn. */
-const coinBox = (c: Cell): Rect => ({ x: c.col + 0.2, y: c.row + 0.1, width: 0.6, height: 0.8 });
+/**
+ * The coin's own box inside its tile, as it is drawn (art.ts's COIN_FRAMES): as wide as it is on average as it turns (16, 14, 4 and 14px
+ * of the tile's 16, so 12), centered, and as tall as its fill, inside its outline's top and bottom rows.
+ */
+export const coinBox = (c: Cell): Rect => ({ x: c.col + 0.125, y: c.row + 0.0625, width: 0.75, height: 0.875 });
 
 /** One fixed step of every mushroom, then their meetings, then the coin. */
 function once(w: World, r: Room, ev: Events): World {

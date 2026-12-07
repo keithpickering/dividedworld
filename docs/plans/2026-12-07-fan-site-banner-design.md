@@ -345,3 +345,19 @@ the page alone: nothing is sent or kept, and a reload, a new width or a game ove
 
 **Masks and ways out.** Nothing here reads or sends anything. A game over ends itself: the first mushroom is back
 within 0.7 s, standing, and a press starts the next game.
+
+## 15. A four-frame coin, 2026-12-07
+
+The owner asked for a new coin: Divided World's coin (`instances/divided-world/ui/icon/coin.svg`) in yellow alone, filling
+the whole tile, turning in a few frames as a sprite does rather than squeezed smoothly by CSS. The prototype and the
+choices made from it are in `docs/research/2026-12-07-fan-site-coin/`.
+
+- **The drawing.** Hand-placed 16px pixels (the owner chose these over a vector drawing), in palette A: the top half
+  pale yellow, the bottom gold, the seam a white glint over a gold bar, a dark dot above and a pale dot below, so the coin
+  reads as the division sign it is in the logo. The rim is darker gold with a light edge, and the toy's ink outlines it.
+- **The turn.** Four frames, front, three-quarter, side, and the three-quarter mirrored, each shown for 200 ms (the
+  owner's choice), with no motion between. Every row of every frame is centered on the tile, so the coin stays put as it
+  turns; to keep the three-quarter frame centered with a thin rim, its face is a pixel wider and its dots sit half a pixel
+  off the face's middle (the owner's call). The counter shows the front frame, still.
+- **Its box.** A mushroom collects the coin by touching its box, which follows the drawing: as wide as the coin is on
+  average as it turns (12px of 16), centered, and as tall as its fill. It was 0.6 of a tile wide, as the old coin was.

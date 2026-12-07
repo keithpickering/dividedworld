@@ -12,7 +12,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSound, useWarmSounds } from '../../../../engine/ui/audio/sound.ts';
 import type { BannerToyProps } from '../../../../engine/ui/types.ts';
 import { seededRng } from '../../../../engine/ui/shine/seeded.ts';
-import { BANNER, block, coin, mushroom, svg, twinkle } from './art.ts';
+import { BANNER, block, coin, coinStrip, mushroom, svg, twinkle } from './art.ts';
 import type { Body } from './body.ts';
 import { makeLevel, type Level } from './level.ts';
 import { BODY_H, BODY_W, BUMP_MS, BUMP_PX, DRAW_H, DRAW_W, FLOAT_ROW, ROWS, TILE } from './numbers.ts';
@@ -21,7 +21,9 @@ import './toy.css';
 
 const picture = (doc: string) => `data:image/svg+xml,${encodeURIComponent(doc)}`;
 const MUSHROOM = picture(svg(24, 20, mushroom(BANNER)));
+/** The coin standing still, as the counter shows it, and the four frames it turns through on the banner (toy.css steps through them). */
 const COIN = picture(svg(TILE, TILE, coin()));
+const COIN_TURNING = picture(svg(TILE * 4, TILE, coinStrip()));
 const TWINKLE = picture(svg(8, 8, twinkle()));
 /** Where a sparkle's twinkles show, in px from the coin's tile's bottom left, in the order they twinkle (toy.css staggers them). */
 const TWINKLES = [[-3, 10], [11, 12], [9, -2], [-1, 1]] as const;
@@ -238,7 +240,7 @@ export default function FanSiteToy({ width, height, random, clear, level: given,
     <div ref={root} className="kb-toy">
       <img className="kb-toy-level" alt="" src={ground} width={level.cols * TILE + TILE} height={ROWS * TILE} style={{ left: level.offset - TILE }} />
       {w.coin && (
-        <img key={key(w.coin)} className="kb-toy-coin" alt="" data-kb-col={w.coin.col} data-kb-row={w.coin.row} src={COIN} width={TILE} height={TILE}
+        <img key={key(w.coin)} className="kb-toy-coin" alt="" data-kb-col={w.coin.col} data-kb-row={w.coin.row} src={COIN_TURNING} width={TILE} height={TILE}
           style={{ left: level.offset + w.coin.col * TILE, bottom: w.coin.row * TILE }} />
       )}
       {w.mushrooms.map((m) => (

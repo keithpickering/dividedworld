@@ -9,7 +9,8 @@ import { seededRng } from '../../../../engine/ui/shine/seeded.ts';
 import { type Body } from './body.ts';
 import { makeLevel, solid, type Level, type Tile } from './level.ts';
 import { BODY_H, BODY_W, BOUNCE, CLEAR_PAD, COIN_DELAY_MS, COIN_REACH, EASY_COINS, FLOAT_ROW, RISE_MS, ROWS, SQUASH_MS, STEP, TILE, WALK } from './numbers.ts';
-import { begin, coinCells, drawBox, keepCoinClear, press, pressable, squashOf, step, type Cell, type Events, type Mushroom, type Rect, type Room, type World } from './world.ts';
+import { COIN_FRAMES } from './art.ts';
+import { begin, coinBox, coinCells, drawBox, keepCoinClear, press, pressable, squashOf, step, type Cell, type Events, type Mushroom, type Rect, type Room, type World } from './world.ts';
 
 /** A hand-made level: `cols` of ground, with pits, floating blocks and `?` blocks where asked. */
 function level(cols: number, x: number, { pits = [] as number[], floats = [] as number[], questions = [] as number[] } = {}): Level {
@@ -379,4 +380,13 @@ test('a game over leaves an easy coin where it is', () => {
   const { world, events } = run(w0, room(l), 2.5);
   assert.deepEqual(events.over, [2]);
   assert.deepEqual(world.coin, { col: 20, row: 2 });
+});
+
+test('the coin\'s box is as wide as its drawing is on average as it turns, centered in its tile, and as tall as its fill', () => {
+  const widths = COIN_FRAMES.map((f) => Math.max(...f.map((row) => row.replaceAll('.', '').length)));
+  const box = coinBox({ col: 8, row: 1 });
+  assert.equal(box.width, widths.reduce((a, b) => a + b, 0) / 4 / 16);
+  assert.equal(box.x - 8, (1 - box.width) / 2, 'centered');
+  assert.equal(box.height, 14 / 16, 'inside the outline\'s top and bottom rows');
+  assert.equal(box.y - 1, 1 / 16);
 });
