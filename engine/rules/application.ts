@@ -143,12 +143,14 @@ export function applicationProblems(form: ApplicationForm, classes: readonly str
     scaleSets.length = 0;
     scaleSets.push(...next);
   }
+  for (const scales of scaleSets) {
+    for (const cls of Object.keys(form.placement.tiePoints(scales))) if (!known.has(cls) && !lacking.has(cls)) { lacking.add(cls); out.push(`the tie points name the class "${cls}", which the instance does not have`); }
+  }
   const reached = new Set<string>();
   const answers: Record<string, number> = {};
   const walk = (i: number): void => {
     if (i === choices.length) {
       for (const scales of scaleSets) {
-        for (const cls of Object.keys(form.placement.tiePoints(scales))) if (!known.has(cls) && !lacking.has(cls)) { lacking.add(cls); out.push(`the tie points name the class "${cls}", which the instance does not have`); }
         const placed = place(form, classes, answers, scales);
         if (placed !== null) reached.add(placed);
       }

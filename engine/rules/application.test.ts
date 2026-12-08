@@ -60,18 +60,23 @@ test('a Face and Heel tie goes to the split room class', () => {
 });
 
 test('another tie is decided by the tie points from the scales', () => {
-  // q1 d: technician 2, lurker 1; q2 c: lurker 2, heel 1 -> lurker 3, technician 2, heel 1. No tie; use q1 c + q2 b: lurker 2, tweener 1, heel 2, technician 1 -> lurker 2, heel 2.
-  const f = form();
-  assert.equal(place(f, ORDER, { q1: 2, q2: 1 }, { pop: 5 }), 'heel'); // heel not in tiePoints but lurker 5-5=0: lurker 2, heel 2 -> heel by class order
-  assert.equal(place(form({ tiePoints: (s) => ({ lurker: s['pop'] ?? 0 }) }), ORDER, { q1: 2, q2: 1 }, { pop: 3 }), 'lurker');
-  assert.equal(place(form({ tiePoints: (s) => ({ heel: s['pop'] ?? 0 }) }), ORDER, { q1: 2, q2: 1 }, { pop: 3 }), 'heel');
+  // q1 c and q2 b leave lurker and heel tied at 2 each.
+  const tied = { q1: 2, q2: 1 };
+  assert.equal(place(form({ tiePoints: (s) => ({ lurker: s['pop'] ?? 0 }) }), ORDER, tied, { pop: 3 }), 'lurker');
+  assert.equal(place(form({ tiePoints: (s) => ({ heel: s['pop'] ?? 0 }) }), ORDER, tied, { pop: 3 }), 'heel');
+  assert.equal(place(form({ tiePoints: (s) => ({ lurker: s['pop'] ?? 0 }) }), ORDER, tied, { pop: 0 }), 'heel'); // no points for either: class order
 });
 
 test('a tie left after the tie points falls to the class order', () => {
-  // technician and lurker tie at 2 each? q1 d (technician 2, lurker 1) + q2 c (lurker 2, heel 1): lurker 3. Use q1 c (lurker 2, tweener 1) + q2 b (heel 2, technician 1): lurker 2, heel 2.
+  // Lurker and heel tie at 2 each, and no tie points are given.
   const flat = form({ tiePoints: () => ({}) });
   assert.equal(place(flat, ORDER, { q1: 2, q2: 1 }, {}), 'heel');
   assert.equal(place(flat, ['lurker', 'heel', 'face', 'tweener', 'technician'], { q1: 2, q2: 1 }, {}), 'lurker');
+});
+
+test('a tie that holds Face but not Heel does not go to the split room class', () => {
+  // q1 d (technician 2, lurker 1) and q2 a (face 2, tweener 1): face and technician tie at 2.
+  assert.equal(place(form({ tiePoints: () => ({}) }), ORDER, { q1: 3, q2: 0 }, {}), 'face');
 });
 
 test('place sums only the placement section, and reads nothing else', () => {
@@ -136,7 +141,7 @@ test('applicationProblems names a placement section with no choice question, and
 });
 
 test('applicationProblems names a class no answer set reaches', () => {
-  // The instance has lurker; no weight, tie point or order position can ever make it win once it is never scored and a class before it always beats it... drop its weights.
+  // Lurker is in the instance but no option weighs it and no tie points give it any, so it can never lead.
   const noLurker = form({ questions: PLACEMENT.map((q) => q.kind === 'choice' ? { ...q, options: q.options.map((o) => ({ ...o, weights: Object.fromEntries(Object.entries(o.weights).filter(([k]) => k !== 'lurker')) })) } : q), tiePoints: () => ({}) });
   const problems = applicationProblems(noLurker, CLASSES, []);
   assert.ok(problems.some((p) => p.includes('lurker')), problems.join('; '));
@@ -146,6 +151,8 @@ test('applicationProblems names a class no answer set reaches', () => {
 test('applicationProblems names a reused scale key, and a reused question key', () => {
   const dup = form({ extra: [{ kind: 'scale', key: 'pop', text: 'Again', low: 'a', high: 'b' }] });
   assert.ok(applicationProblems(dup, CLASSES, []).some((p) => p.includes('pop')));
+  const dupChoice = form({ extra: [{ kind: 'choice', key: 'pop', text: 'Again', options: [{ text: 'a', weights: {} }] }] });
+  assert.ok(applicationProblems(dupChoice, CLASSES, []).some((p) => p.includes('pop')));
 });
 
 test('applicationProblems names a theme key that is not a theme key', () => {
