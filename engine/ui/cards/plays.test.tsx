@@ -8,7 +8,7 @@ import type { Act } from '../data/api.ts';
 import type { ActKind } from '../data/api.ts';
 import { localKey } from '../../rules/emoji.ts';
 import { backoff, REPEAT_TRIES } from './tails.ts';
-import { asThen, blindPlaysOf, CARD_BACK, createPlays, defaultView, effectCards, holdsEffects, hydrate, inForce, kindSpent, readSurface, rereadSurfaces, inPlayOrder, isBack, livePlays, localKindsOf, stackPlays, markedPlays, playOf, openingOf, playOver, playsFallingOn, nextEnd, lockoutLive, shownPlays, withHandedOut } from './plays.ts';
+import { asThen, blindPlaysOf, totalsWithheld, CARD_BACK, createPlays, defaultView, effectCards, holdsEffects, hydrate, inForce, kindSpent, readSurface, rereadSurfaces, inPlayOrder, isBack, livePlays, localKindsOf, stackPlays, markedPlays, playOf, openingOf, playOver, playsFallingOn, nextEnd, lockoutLive, shownPlays, withHandedOut } from './plays.ts';
 import type { CardPlay, CardView } from './types.ts';
 import { readRewinds, rewoundOf, rewoundPlays } from './plays.ts';
 import type { KayfaApi, Rewind } from '../data/api.ts';
@@ -36,6 +36,12 @@ describe('a play, read from its card Act', () => {
     expect(playOf(card({ payload: { card: 'jimmy-wails', drawn: 'close-up' } }))?.drawn).toBe('close-up');
     expect(playOf(card({ payload: { card: 'jimmy-wails', drawn: 3 } }))).not.toHaveProperty('drawn');
     expect(playOf(card({ payload: { card: 'whoops' } }))).not.toHaveProperty('drawn');
+  });
+  test('carries the post\'s counts when the play landed, only as an object of non-negative integers', () => {
+    expect(playOf(card({ payload: { card: 'kick-me', tally: { boo: 3, up: 0 } } }))?.tallyAt).toEqual({ boo: 3, up: 0 });
+    expect(playOf(card({ payload: { card: 'kick-me', tally: {} } }))?.tallyAt).toEqual({});
+    for (const tally of [[1], 'boo', 4, null, { boo: -1 }, { boo: 1.5 }, { boo: '2' }]) expect(playOf(card({ payload: { card: 'kick-me', tally } }))).not.toHaveProperty('tallyAt');
+    expect(playOf(card({ payload: { card: 'kick-me' } }))).not.toHaveProperty('tallyAt');
   });
   test('is nothing for an Act that is no card, a card with no card in it, or one with no post', () => {
     expect(playOf(card({ kind: 'post' }))).toBeNull();
@@ -1431,5 +1437,18 @@ describe('a rewind in the store', () => {
     await readRewinds(api, plays, [r, r, card()], new Set(['time-machine']));
     expect(rewindView).toHaveBeenCalledTimes(1);
     expect(plays.get(POST).rewinds).toHaveLength(1);
+  });
+});
+
+describe('whether a post\'s totals are withheld from a reader (totalsWithheld)', () => {
+  const blind = [{ play: 'p', caster: 'c', ends: '2099-01-01T00:00:00.000Z' }];
+  test.each([
+    ['no blind play: shown to anyone', [], false, false, false],
+    ['blind, the reader is the author: shown', blind, true, false, false],
+    ['blind, the reader cast it: shown', blind, false, true, false],
+    ['blind, the author who cast it: shown', blind, true, true, false],
+    ['blind, a stranger: withheld', blind, false, false, true],
+  ] as const)('%s', (_name, plays, isAuthor, isCaster, want) => {
+    expect(totalsWithheld(plays, isAuthor, isCaster)).toBe(want);
   });
 });

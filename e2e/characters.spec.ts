@@ -211,8 +211,18 @@ async function openTurnAt(page: Page, width: number, height = 1000) {
   await page.getByRole('tabpanel', { name: 'Pipewrench' }).getByRole('button', { name: 'Turn Pipewrench' }).click();
   const dialog = page.getByRole('dialog', { name: 'Turn Pipewrench' });
   await expect(dialog).toBeVisible();
-  /* The entrance scales the box's rect (motion tokens: scale 0.98) until it ends: measure from the boxes only once it has. */
-  await expect.poll(() => dialog.evaluate((el) => { const box = el as HTMLElement & { currentCSSZoom?: number }; return Math.abs(box.getBoundingClientRect().width - box.offsetWidth * (box.currentCSSZoom ?? 1)); })).toBeLessThan(0.01);
+  /* The entrance scales the box (motion tokens: scale 0.98) until it ends: measure from the boxes only once no scale is left on the dialog or
+     anything around it. The wait reads computed style, so it holds however Motion runs the entrance. A pixel tolerance is not enough: within
+     0.01px of the box's width, a 44px arrow can still read 43.9998 (issue #1448). Motion lands its value exactly, so this waits for the end
+     itself. An ancestor that keeps a transform other than a translate would make this wait time out, naming the element. */
+  await expect.poll(() => dialog.evaluate((el) => {
+    for (let e: Element | null = el; e; e = e.parentElement) {
+      const s = getComputedStyle(e);
+      if (s.scale !== 'none' && s.scale !== '1') return `${e.tagName}.${e.className}: scale ${s.scale}`;
+      if (s.transform !== 'none' && !/^matrix\(1, 0, 0, 1, [^,]+, [^,]+\)$/u.test(s.transform)) return `${e.tagName}.${e.className}: transform ${s.transform}`;
+    }
+    return 'unscaled';
+  }), { message: 'the dialog\'s entrance has ended' }).toBe('unscaled');
   return dialog;
 }
 const classGroup = (dialog: ReturnType<Page['locator']>) => dialog.getByRole('group', { name: 'Turn to' });
@@ -330,6 +340,46 @@ test('on a phone the Turn shows one class card and a peek, a swipe snaps to the 
   await expect(group.getByText('2–2 of 6')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });
+
+/* The glass's refusal notices are the regular weight (600), not the board's bold: engine/ui/base.css gives `.kb-notice[data-kb-tone="refusal"]` bold at the same specificity, and the glass rule must win it. */
+test('a refusal notice on the glass is the regular weight, not the board\'s bold', async ({ page }) => {
+  await page.goto('/characters/new');
+  await expect(page.getByRole('heading', { level: 1, name: 'New character' })).toBeVisible();
+  const weight = await page.evaluate(() => {
+    const p = document.createElement('p');
+    p.className = 'kb-notice';
+    p.setAttribute('data-kb-tone', 'refusal');
+    p.textContent = 'Refused';
+    document.querySelector('.kb-glass-screen')!.appendChild(p);
+    return getComputedStyle(p).fontWeight;
+  });
+  expect(weight).toBe('600');
+});
+
+/* The arrows stand on the legend's line and never hang into the cards under it: at 100% text the arrow's bottom is at or above the first card's top. */
+for (const [width, height] of [[390, 844], [1440, 900]] as const) {
+  test(`at ${width} the class arrows end above the first class card`, async ({ page }) => {
+    const dialog = await openTurnAt(page, width, height);
+    const group = classGroup(dialog);
+    const arrow = (await group.locator('.kb-class-arrow').first().boundingBox())!;
+    const card = (await group.locator('.kb-class-card').first().boundingBox())!;
+    expect(arrow.y + arrow.height).toBeLessThanOrEqual(card.y);
+  });
+}
+
+/* A press target: the class arrows are never under 44px square, on a phone or at 1440, whatever the text size (the glyph's role may shrink, the box does not). */
+for (const [width, height] of [[390, 844], [1440, 900]] as const) {
+  test(`at ${width} the class arrows are at least 44px square`, async ({ page }) => {
+    const dialog = await openTurnAt(page, width, height);
+    const arrows = classGroup(dialog).locator('.kb-class-arrow');
+    await expect(arrows).toHaveCount(2);
+    for (const i of [0, 1]) {
+      const box = (await arrows.nth(i).boundingBox())!;
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+    }
+  });
+}
 
 test('on a phone the arrow keys carry the choice to the Tweener and the row follows it', async ({ page }) => {
   const dialog = await openTurnAt(page, 390, 844);

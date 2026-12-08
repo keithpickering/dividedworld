@@ -18,9 +18,9 @@ import type { Instance } from '../../../engine/rules/types.ts';
 const quiet: Instance = { ...instance, system: { ...instance.system, feeds: [] } };
 const BOSS = instance.system.firstBoss;
 const FAKE_BOSS_DESCRIPTION = 'Puns, plunder and the occasional parrot.';
-const tiers = { strong: 'claude-opus-5-5', light: 'claude-haiku-5-5' };
+const tiers = { strong: 'claude-opus-5-5', steady: 'claude-sonnet-5-5', light: 'claude-haiku-5-5' };
 
-test('a meeting with a fake model queues a rename, writes memory and profile versions and debits the bank, once', async (t) => {
+test('a meeting with a fake model queues a rename, writes no memory or profile version and debits the bank, once', async (t) => {
   const db = psqlDb();
   await db.rpc('seed_instance', { payload: scratchSeed(instance) });
   sql(`update settings set value = 'true' where key = 'systemEnabled'`);
@@ -76,10 +76,9 @@ test('a meeting with a fake model queues a rename, writes memory and profile ver
   assert.equal(move.params.name, 'Pirate Puns Palace');
   assert.equal(move.params.description, FAKE_BOSS_DESCRIPTION, 'the description is the fake Boss\'s own words');
   assert.equal(move.demand.params.count, 12);
-  assert.equal(before('staff_memory') - memories!, 1);
-  assert.equal(before('staff_profiles') - profiles!, 1);
-  assert.equal(sql(`select body -> 'hobby' ->> 'name' from staff_memory where meeting = ${first.meeting}`), 'tag team matches');
-  assert.equal(sql(`select mood from staff_profile_now where staff = '${BOSS}'`), 'smug');
+  // The meeting writes no memory and no profile, though the fake model's answer carries both (the staff recap, design section 8).
+  assert.equal(before('staff_memory') - memories!, 0);
+  assert.equal(before('staff_profiles') - profiles!, 0);
   const bank = Number(sql(`select balance from move_bank where staff = '${BOSS}'`));
   assert.ok(Math.abs(bank - 2) < 0.01, `three banked, one spent: ${bank}`);
   const row = JSON.parse(sql(`select to_jsonb(m) from meetings m where id = ${first.meeting}`));
@@ -104,23 +103,29 @@ test('a meeting with a fake model queues a rename, writes memory and profile ver
   assert.equal(again.status, 'already met');
   assert.equal(requests.length, calling, 'no model is called for a slot already met');
   assert.equal(before('queued_moves') - queued!, 1);
-  assert.equal(before('staff_memory') - memories!, 1);
+  assert.equal(before('staff_memory') - memories!, 0);
   assert.equal(before('meetings') - meetings!, 1);
 
-  // A later slot whose model fails closes failed, writes nothing else, and leaves the bank where it was.
+  // The next day has no cause for a meeting (the floor is three days): the row closes none, with no model called and nothing queued.
+  const nextDay = await runMeeting(db, real, quiet, new Date(Date.parse(slot) + 24 * 3_600_000).toISOString(), Date.now, fake);
+  assert.equal(nextDay.status, 'none', JSON.stringify(nextDay));
+  assert.equal(requests.length, calling, 'a day with no cause calls no model');
+  assert.equal(sql(`select outcome from meetings where slot = '${new Date(Date.parse(slot) + 24 * 3_600_000).toISOString()}'`), 'none');
+
+  // A slot at the floor whose model fails closes failed, writes nothing else, and leaves the bank where it was.
   const broken = models(env, ledgerWriter(db), { tiers, oldVoice: { window: 1024, count: (t: string) => t.length }, fetch: (async () => new Response('{"error": "bad"}', { status: 400 })) as unknown as typeof fetch });
-  const later = new Date(Date.parse(slot) + 24 * 3_600_000).toISOString();
+  const later = new Date(Date.parse(slot) + 72 * 3_600_000).toISOString();
   const failed = await runMeeting(db, broken, quiet, later, Date.now, fake);
   assert.equal(failed.status, 'failed', JSON.stringify(failed));
   assert.equal(before('queued_moves') - queued!, 1);
-  assert.equal(before('staff_memory') - memories!, 1);
+  assert.equal(before('staff_memory') - memories!, 0);
   assert.ok(Math.abs(Number(sql(`select balance from move_bank where staff = '${BOSS}'`)) - bank) < 0.0001);
   assert.equal(sql(`select outcome || ':' || consecutive_failures from meetings where slot = '${later}'`), 'failed:1');
   assert.equal(sql(`select count(*) from model_calls where meeting = (select id from meetings where slot = '${later}') and outcome = 'failed'`), String(MEETING_PARTS.length), 'each part\'s failed call is in the ledger too: a part that fails does not stop the next');
 
   // With The System off, a slot is a row that says so.
   sql(`update settings set value = 'false' where key = 'systemEnabled'`);
-  const off = await runMeeting(db, real, quiet, new Date(Date.parse(slot) + 48 * 3_600_000).toISOString(), Date.now, fake);
+  const off = await runMeeting(db, real, quiet, new Date(Date.parse(slot) + 96 * 3_600_000).toISOString(), Date.now, fake);
   assert.equal(off.status, 'off');
   assert.equal(requests.length, calling, 'and no model is called');
 });

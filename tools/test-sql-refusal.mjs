@@ -744,7 +744,7 @@ const full = boundedSuite(runs.full);
 
   /* The real files: every upgrade test is named for its point, and no file replays the migrations on its own. */
   const real = have ? (() => { try { return runner.snapshotPoints(e2eFiles, allMigrations); } catch (e) { return String(e.message); } })() : 'no snapshotPoints';
-  check('the end-to-end files\' names give their points, each of which a migration has', Array.isArray(real) && real.join(',') === '0025,0028,0029,0082,0115,0139,0356', String(real));
+  check('the end-to-end files\' names give their points, each of which a migration has', Array.isArray(real) && real.join(',') === '0025,0028,0029,0082,0115,0139,0356,0467,0468,0469,0470,0471', String(real));
   const replaying = e2eFiles.filter((f) => runner.e2eRefusal?.(fs.readFileSync(path.join('supabase/tests/e2e', f), 'utf8')) != null);
   check('and no end-to-end file replays migrations on its own: the runner refuses none of them', typeof runner.e2eRefusal === 'function' && replaying.length === 0, replaying.join(', '));
 }

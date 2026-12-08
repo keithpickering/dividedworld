@@ -8,7 +8,7 @@
  * What counts. The text inside bold, italic, underline, strike, color, size, alignment, sub and superscript, a font, a marquee, glow, shadow, rainbow and highlight, list items and a
  * counterfeit quote (a forged real quote is one, `parse`'s `forged`), a spoiler and an inline spoiler (a name typed by hand or an id, not an Act) is the
  * post's own. A real quote holds another post's words, code holds text that is not prose, a link's words
- * are its target's name and an image or a video has none, and a rule (`[hr]`) has none either. A cut (real quotes nested past the parser's cap, not shown) has none too: each leaves one `\n` in its place and none of its
+ * are its target's name and an image or a video has none, and so is a mention's (`@[name](id)`: the name drawn there may not be the name typed, so a layer never writes over it, and it is one separator like a link), and a rule (`[hr]`) has none either. A cut (real quotes nested past the parser's cap, not shown) has none too: each leaves one `\n` in its place and none of its
  * words, so no word is joined across it. Each list item starts with a `\n`, and a list ends with one,
  * so its items are kept apart from each other and from the words around it.
  *
@@ -30,7 +30,26 @@ export interface Stretch { readonly start: number; readonly end: number }
  * bare address (an `autolink` node), in the text's own offsets and in its order. A card that must not touch a link reads those; the
  * words of a `[url]` are not in the text at all, so they are not among them.
  */
-export function visibleWalk(nodes: readonly BbNode[]): { text: string; offsets: Map<BbNode, number>; links: Stretch[] } {
+export function visibleWalk(nodes: readonly BbNode[]): Walked {
+  return walk(nodes, false);
+}
+
+/** What a walk gives: the text, each kept text node's offset into it, and the bare addresses' stretches. */
+export interface Walked { text: string; offsets: Map<BbNode, number>; links: Stretch[] }
+
+/**
+ * The plain words: `visibleWalk`'s text except that a mention gives `@` and its typed name where the card walk gives a separator (the search index reads these, and the fixtures,
+ * engine/bbcode/plain.fixtures.ts). The same walk with one option, never a second copy of it, so the two cannot drift. Its offsets are not the card walk's: nothing that
+ * lays a layer over words reads them.
+ */
+export function plainWalk(nodes: readonly BbNode[]): Walked {
+  return walk(nodes, true);
+}
+
+/** The plain words alone. */
+export const plainText = (nodes: readonly BbNode[]): string => plainWalk(nodes).text;
+
+function walk(nodes: readonly BbNode[], plain: boolean): Walked {
   let text = '';
   const offsets = new Map<BbNode, number>();
   const links: Stretch[] = [];
@@ -60,6 +79,9 @@ export function visibleWalk(nodes: readonly BbNode[]): { text: string; offsets: 
       }
       case 'hr':
         text += SEPARATOR;
+        break;
+      case 'mention':
+        text += plain ? `@${n.name}` : SEPARATOR;
         break;
       case 'quote': case 'cut': case 'code': case 'url': case 'img': case 'video':
         text += SEPARATOR;

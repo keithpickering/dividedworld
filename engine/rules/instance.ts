@@ -9,6 +9,7 @@ import { ALERT_KINDS } from './alerts.ts';
 import { JOBS } from './jobs.ts';
 import type { AnonymousPoster, Beat, DeveloperPersona, EconomyRead, Instance, Persona, Settings, QuizQuestion, Span, StockLines, SystemContent } from './types.ts';
 import { DIGEST_MOST } from '../system/digest.ts';
+import { CATCH_UP_DAYS } from '../system/meeting.ts';
 import { BEAT_KEY, conditionProblem, dueProblem } from '../system/conditions.ts';
 import { ANNOUNCE_MOST, LEAD_IN_BRIEF_MOST, MOOD_MOST, PITCH_MOST, PUSH_MOST } from '../system/beats.ts';
 import { MOVE_KINDS } from '../system/moves.ts';
@@ -102,6 +103,16 @@ function phasesRule(v: unknown): string | null {
     const extra = strayAt(phase, `phases.${p}`);
     if (extra !== undefined) return `${shape}; "${p}.${extra}" is not a number a phase holds`;
   }
+  return null;
+}
+/** The recap settings (the staff recap design, sections 1, 4 and 7): each factor a number above 1, every other field a whole number, the ceilings below. SQL's settings_held holds the same, in the same words. */
+const RECAP_FACTORS = ['pivotalSiteFactor', 'pivotalCrowdFactor'] as const;
+const RECAP_WHOLE: { readonly [k: string]: number | undefined } = { pivotalCrowdLeast: undefined, diaryDays: 30, itemsMost: 12, looseEndsMost: 8, changesMost: 10, looseEndDays: 30, threadsMost: undefined, postsMost: undefined, repliesMost: undefined };
+function recapRule(v: unknown): string | null {
+  const shape = 'an object of pivotalSiteFactor and pivotalCrowdFactor, each a number above 1, and of pivotalCrowdLeast, diaryDays, itemsMost, looseEndsMost, changesMost, looseEndDays, threadsMost, postsMost and repliesMost, each a whole number, at least 1 (diaryDays and looseEndDays at most 30, itemsMost at most 12, looseEndsMost at most 8, changesMost at most 10)';
+  if (!isPlain(v)) return shape;
+  for (const k of RECAP_FACTORS) if (typeof v[k] !== 'number' || !(v[k] > 1)) return `${shape}; "${k}" is not`;
+  for (const [k, most] of Object.entries(RECAP_WHOLE)) if (!isWhole(v[k], 1) || (most !== undefined && v[k] > most)) return `${shape}; "${k}" is not`;
   return null;
 }
 const whole = (min: number, what: string, most?: number) => (v: unknown): string | null => (isWhole(v, min) && (most === undefined || v <= most) ? null : `a whole number of ${what}, at least ${min}${most === undefined ? '' : ` and at most ${most}`}`);
@@ -493,6 +504,8 @@ const SETTINGS: { readonly [K in keyof Settings]-?: (v: unknown) => string | nul
   farewellWindowHours: whole(1, 'hours', 720),
   /** A week at most: how long a meeting's talking point is read by a persona's posts, counted from the meeting's slot. SQL's settings_held holds the same. */
   talkingPointsHours: whole(1, 'hours', 168),
+  /** A meeting at least every CATCH_UP_DAYS days, the days a meeting's window reaches back (SQL's settings_held holds the same, 7). */
+  meetingFloorDays: whole(1, 'days', CATCH_UP_DAYS),
   /** A bundle holds one to sixteen parts, as SQL's settings_held holds: a composed bundle is bounded by a setting, never by what a model proposes. */
   bundleMostParts: whole(1, 'parts', 16),
   bundleAuthoredMostParts: whole(1, 'parts', 16),
@@ -526,11 +539,12 @@ const SETTINGS: { readonly [K in keyof Settings]-?: (v: unknown) => string | nul
   demandCheckMinutes: whole(1, 'minutes', 1440),
   demandChecksPerTick: whole(1, 'moves', 1000),
   modelTiers: (v) => {
-    const shape = 'an object naming a model id for "strong" and for "light"';
+    const shape = 'an object naming a model id for "strong", for "steady" and for "light"';
     if (typeof v !== 'object' || v === null || Array.isArray(v)) return shape;
     const t = v as Record<string, unknown>;
-    return ['strong', 'light'].every((k) => typeof t[k] === 'string' && (t[k] as string).trim() !== '') ? null : shape;
+    return ['strong', 'steady', 'light'].every((k) => typeof t[k] === 'string' && (t[k] as string).trim() !== '') ? null : shape;
   },
+  recap: recapRule,
   cosmetics: cosmeticsRule,
 };
 
@@ -563,6 +577,11 @@ export function settingsProblems(settings: Settings): string[] {
   // A character never Turns twice within one settlement window (#931): the cooldown covers the window, as SQL's settings_held holds it (0399).
   if (isSpan(settings.turnCooldown) && isSpan(settings.settlementLength) && !cooldownCoversWindow(settings.turnCooldown, settings.settlementLength)) {
     out.push(`setting "turnCooldown" is ${JSON.stringify(settings.turnCooldown)}; it must be a span no shorter than settlementLength (${spanWords(settings.settlementLength)}), a month counting 28 days in the cooldown and 31 in the window`);
+  }
+  // The Boss's word must not lapse between two meetings held on time: the floor's days and six hours of margin (SQL holds each row alone; this is the pair).
+  if (isWhole(settings.meetingFloorDays, 1) && settings.meetingFloorDays <= CATCH_UP_DAYS && isWhole(settings.talkingPointsHours, 1)) {
+    const least = settings.meetingFloorDays * 24 + 6;
+    if (settings.talkingPointsHours < least) out.push(`setting "talkingPointsHours" is ${settings.talkingPointsHours}; it must be at least ${least} hours (meetingFloorDays * 24 + 6)`);
   }
   // No sentence relates the window to the floor: SQL's settings_held checks each row alone, and writeTokensMost computes the most from the pair, never
   // below 1, so no pair of valid rows stops the instance (design section 4; the owner's answer on #582).
@@ -1601,7 +1620,7 @@ function systemProblems(instance: Instance): string[] {
   const text = (v: unknown) => typeof v === 'string' && v.trim() !== '';
   for (const p of roster) {
     const who = `persona "${p.key}"`;
-    for (const part of ['name', 'title', 'signature', 'selfPrompt', 'startingHobby', 'temperament', 'persuadedBy'] as const) if (!text(p[part])) out.push(`${who} has no ${part}`);
+    for (const part of ['name', 'title', 'signature', 'selfPrompt', 'startingHobby', 'temperament', 'persuadedBy', 'takesTheCrowd', 'takesACard'] as const) if (!text(p[part])) out.push(`${who} has no ${part}`);
     if (typeof p.title === 'string' && p.title.length > STAFF_TITLE_MAX) out.push(`${who} has a title of ${p.title.length} characters; the seed keeps at most ${STAFF_TITLE_MAX} and cuts the rest in silence`);
     if (typeof p.signature === 'string' && p.signature.length > STAFF_SIGNATURE_MAX) out.push(`${who} has a signature of ${p.signature.length} characters; the seed keeps at most ${STAFF_SIGNATURE_MAX} and cuts the rest in silence`);
     for (const list of ['beats', 'petRules'] as const) if (!Array.isArray(p[list])) out.push(`${who} has no ${list}`);

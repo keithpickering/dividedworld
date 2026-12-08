@@ -24,7 +24,7 @@ import { ledgerWriter } from '../../functions/_shared/models/ledger.ts';
 /** This file needs a second Boss, which the real roster no longer has: its world is the placeholder fixtures'. */
 const instance = placeholderWorld(realInstance);
 
-const tiers = { strong: 'claude-opus-5-5', light: 'claude-haiku-5-5' };
+const tiers = { strong: 'claude-opus-5-5', steady: 'claude-sonnet-5-5', light: 'claude-haiku-5-5' };
 const roster = instance.system.roster;
 const OLD = instance.system.firstBoss;
 const MOD = instance.system.firstStaff[0]!;

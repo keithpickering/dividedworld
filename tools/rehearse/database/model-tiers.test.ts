@@ -21,7 +21,7 @@ scratch.pathname = `/${name}`;
 let admin: pg.Client;
 let conn: Connection;
 
-const SEEDED = { strong: 'claude-opus-5-5', light: 'claude-haiku-5-5' };
+const SEEDED = { strong: 'claude-opus-5-5', steady: 'claude-sonnet-5-5', light: 'claude-haiku-5-5' };
 const tiersNow = async () => (await conn.sql("select value from settings where key = 'modelTiers'"))[0]?.value;
 
 before(async () => {
@@ -52,13 +52,19 @@ test('neither tier named: the instance\'s setting is left as it is', async () =>
 test('one tier named: it replaces that tier and the other keeps the instance\'s model', async () => {
   await reseed();
   await writeModelTiers(conn, { light: 'claude-sonnet-5-5' });
-  assert.deepEqual(await tiersNow(), { strong: 'claude-opus-5-5', light: 'claude-sonnet-5-5' });
+  assert.deepEqual(await tiersNow(), { strong: 'claude-opus-5-5', steady: 'claude-sonnet-5-5', light: 'claude-sonnet-5-5' });
 });
 
-test('both named: both are written, and no other setting is touched', async () => {
+test('only steady named: it replaces steady and strong and light keep the instance\'s models', async () => {
   await reseed();
-  await writeModelTiers(conn, { strong: 'claude-sonnet-5-5', light: 'claude-sonnet-5-5' });
-  assert.deepEqual(await tiersNow(), { strong: 'claude-sonnet-5-5', light: 'claude-sonnet-5-5' });
+  await writeModelTiers(conn, { steady: 'claude-opus-5-5' });
+  assert.deepEqual(await tiersNow(), { strong: 'claude-opus-5-5', steady: 'claude-opus-5-5', light: 'claude-haiku-5-5' });
+});
+
+test('all three named: all are written, and no other setting is touched', async () => {
+  await reseed();
+  await writeModelTiers(conn, { strong: 'claude-sonnet-5-5', steady: 'claude-haiku-5-5', light: 'claude-sonnet-5-5' });
+  assert.deepEqual(await tiersNow(), { strong: 'claude-sonnet-5-5', steady: 'claude-haiku-5-5', light: 'claude-sonnet-5-5' });
   assert.equal((await conn.sql("select value from settings where key = 'systemEnabled'"))[0]?.value, true);
 });
 
@@ -66,19 +72,21 @@ test('a row with an extra key keeps it through the merge', async () => {
   await reseed();
   await conn.sql("update settings set value = value || '{\"fallback\": \"claude-sonnet-5-5\"}'::jsonb where key = 'modelTiers'");
   await writeModelTiers(conn, { strong: 'claude-sonnet-5-5' });
-  assert.deepEqual(await tiersNow(), { strong: 'claude-sonnet-5-5', light: 'claude-haiku-5-5', fallback: 'claude-sonnet-5-5' });
+  assert.deepEqual(await tiersNow(), { strong: 'claude-sonnet-5-5', steady: 'claude-sonnet-5-5', light: 'claude-haiku-5-5', fallback: 'claude-sonnet-5-5' });
 });
 
-test('no modelTiers row yet: both tiers named are written', async () => {
+test('no modelTiers row yet: all three tiers named are written', async () => {
   await conn.sql("delete from settings where key = 'modelTiers'");
-  await writeModelTiers(conn, { strong: 'claude-opus-5-5', light: 'claude-haiku-5-5' });
+  await writeModelTiers(conn, { strong: 'claude-opus-5-5', steady: 'claude-sonnet-5-5', light: 'claude-haiku-5-5' });
   assert.deepEqual(await tiersNow(), SEEDED);
 });
 
 test('no modelTiers row yet and one tier named: refused in plain words naming the missing tier, nothing written', async () => {
   await conn.sql("delete from settings where key = 'modelTiers'");
-  await assert.rejects(writeModelTiers(conn, { strong: 'claude-opus-5-5' }), /no modelTiers setting.*"light"/);
+  await assert.rejects(writeModelTiers(conn, { strong: 'claude-opus-5-5', light: 'claude-haiku-5-5' }), /no modelTiers setting.*"steady"/);
   assert.equal(await tiersNow(), undefined);
-  await assert.rejects(writeModelTiers(conn, { light: 'claude-opus-5-5' }), /no modelTiers setting.*"strong"/);
+  await assert.rejects(writeModelTiers(conn, { steady: 'claude-opus-5-5', light: 'claude-haiku-5-5' }), /no modelTiers setting.*"strong"/);
+  assert.equal(await tiersNow(), undefined);
+  await assert.rejects(writeModelTiers(conn, { steady: 'claude-opus-5-5' }), /no modelTiers setting.*"strong".*--strong, --steady and --light/);
   assert.equal(await tiersNow(), undefined);
 });

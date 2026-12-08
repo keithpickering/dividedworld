@@ -1168,3 +1168,26 @@ describe('the first-load splash', () => {
     });
   });
 });
+
+/* The splash's board flag and the recent pages are what a signed-in player's device kept; what a load that could not tell who is signed in does to them. */
+describe('what a load leaves of the device\'s board flag and recent pages', () => {
+  const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 300)); });
+  beforeEach(() => { localStorage.setItem('kb-splash-board', '1'); localStorage.setItem('kb-recent', '["/b/general"]'); });
+
+  test('a session read that failed (offline) clears neither: the player may well still be signed in', async () => {
+    const fake = createFake({ instance, settings: fallbackSettings });
+    vi.spyOn(fake, 'session').mockRejectedValue(new ReadFailure('offline'));
+    render(<App api={fake} />);
+    await settle();
+    expect(localStorage.getItem('kb-splash-board')).toBe('1');
+    expect(localStorage.getItem('kb-recent')).toContain('/b/general');
+  });
+
+  test('a server answer of signed out clears the board flag, which only says how to draw the next splash, and keeps the recent pages', async () => {
+    const fake = createFake({ instance, settings: fallbackSettings });
+    render(<App api={fake} />);
+    await settle();
+    expect(localStorage.getItem('kb-splash-board')).toBeNull();
+    expect(localStorage.getItem('kb-recent')).toContain('/b/general');
+  });
+});

@@ -15,9 +15,9 @@ import { useBannedUntil } from '../composer/ban.ts';
 import { Editor } from '../composer/Editor.tsx';
 import { PollEditor, problemOf } from '../polls/PollDraft.tsx';
 import type { PollDraft } from '../data/api.ts';
-import { Icon } from './Icons.tsx';
 import { Link, useNavigate } from '../router.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
+import { BoardButton } from '../button/BoardButton.tsx';
 
 export function NewThread({ board, boardId }: { readonly board: string; /** The board's id, which a bar names. */ readonly boardId: string }) {
   const { api, settings } = useKayfa();
@@ -65,9 +65,9 @@ export function NewThread({ board, boardId }: { readonly board: string; /** The 
   };
 
   const toggle = (
-    <button type="button" className="kb-button kb-new-thread-toggle" aria-expanded={open} aria-controls={`${id}-form`} onClick={() => setOpen(!open)}>
-      <Icon name="start" />Start a thread
-    </button>
+    <BoardButton glyph="start" type="button" accent="create" className="kb-new-thread-toggle" aria-expanded={open} aria-controls={`${id}-form`} onClick={() => setOpen(!open)}>
+      Start a thread
+    </BoardButton>
   );
   /* A ban or a bar stands where the fields would be. It is not a form: the barred box holds a form of its own, the apology, and a form may not hold one. */
   if (hudCharacter && (bannedUntil !== null || bar !== null)) {
@@ -102,7 +102,7 @@ export function NewThread({ board, boardId }: { readonly board: string; /** The 
             <div className="kb-field">
               <label htmlFor={`${id}-body`}>First post</label>
               <Editor id={`${id}-body`} label="First post" value={body} onChange={setBody} max={settings.postMaxLength} onSubmit={() => void submit()} submitVerb="starts it">
-                <button type="submit" className="kb-button" data-kb-primary="" disabled={busy || over}>Start thread</button>
+                <BoardButton glyph="send" type="submit" primary disabled={busy || over}>Start thread</BoardButton>
               </Editor>
             </div>
             <PollEditor value={poll} onChange={(next) => { setPoll(next); setPollProblem(null); }} settings={settings} problem={pollProblem} />

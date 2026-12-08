@@ -117,6 +117,25 @@ describe('Settings › The board', () => {
     expect(preview.style.getPropertyValue('--tp-button-case')).toBe('none');
   });
 
+  test('the miniature\'s Start a thread wears the theme\'s creating face, as the board\'s opener does', async () => {
+    const w = world();
+    open(w.fake);
+    await screen.findByRole('radiogroup', { name: 'Theme' });
+    const preview = banner().closest<HTMLElement>('.kb-tp-big')!;
+    expect(preview.style.getPropertyValue('--tp-button')).toBe('test--kb-button-create-bg');
+    expect(preview.style.getPropertyValue('--tp-button-edge')).toBe('test--kb-button-create-edge');
+    expect(preview.style.getPropertyValue('--tp-button-fg')).toBe('test--kb-button-create-fg');
+  });
+
+  test('the miniature\'s button label stands upright inside a skewed button, as the board\'s does', async () => {
+    const w = world();
+    open(w.fake);
+    await screen.findByRole('radiogroup', { name: 'Theme' });
+    const preview = banner().closest<HTMLElement>('.kb-tp-big')!;
+    expect(within(preview).getByText('Start a thread').tagName).toBe('SPAN');
+    expect(readFileSync(join(process.cwd(), 'engine/ui/account/account.css'), 'utf8')).toMatch(/\.kb-tp-btn > span \{[^}]*transform: skewX\(calc\(-1 \* var\(--tp-button-skew, 0deg\)\)\)/u);
+  });
+
   test('a refused theme is put back', async () => {
     const w = world();
     w.fake.setPreferences = async () => ({ ok: false, error: 'the theme could not be saved' });

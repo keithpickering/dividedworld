@@ -27,8 +27,8 @@ function setRoot(s: Setting): void {
   else root.removeAttribute('data-kb-motion-feel');
 }
 
-const STAGE: React.CSSProperties = { position: 'relative', height: 260, overflow: 'hidden', border: '1px solid var(--kb-glass-pale)', marginBottom: 12 };
-const CARD: React.CSSProperties = { background: 'var(--kb-glass-ground)', border: '1px solid var(--kb-glass-pale)', padding: 16 };
+const STAGE: React.CSSProperties = { position: 'relative', height: 260, overflow: 'hidden', border: '1px solid var(--kb-glass-pale)', marginBottom: 'var(--kb-glass-space-s)' };
+const CARD: React.CSSProperties = { background: 'var(--kb-glass-ground)', border: '1px solid var(--kb-glass-pale)', padding: 'var(--kb-glass-space-m)' };
 const TAB = { x: 16, y: 12, width: 120, height: 36 } as const;
 const STAGE_SIZE = { width: 720, height: 260 } as const;
 const TABS = ['Log', 'Characters', 'Settings'] as const;
@@ -36,8 +36,8 @@ const NAMES = ['Gabe', 'Mandy', 'Piranha'] as const;
 
 function Demo({ title, children, replay }: { title: string; children: React.ReactNode; replay: React.ReactNode }) {
   return (
-    <section style={{ marginBottom: 32 }}>
-      <h2 style={{ font: 'var(--kb-glass-size-body) var(--kb-glass-font-body)' }}>{title}</h2>
+    <section style={{ marginBottom: 'var(--kb-glass-space-xl)' }}>
+      <h2 style={{ fontFamily: 'var(--kb-glass-font-body)', fontSize: 'var(--kb-glass-type-body-size)', fontWeight: 'var(--kb-glass-weight-regular)' }}>{title}</h2>
       <div style={STAGE}>{children}</div>
       <ButtonRow>{replay}</ButtonRow>
     </section>
@@ -103,8 +103,8 @@ function Rows({ feel }: { feel: ReturnType<typeof useFeel> }) {
   const delays = stagger(feel, 20);
   return (
     <Demo title="A staggered screen of twenty rows" replay={<GlassButton size="s" onClick={() => setRun(run + 1)}>Play it again</GlassButton>}>
-      <div key={run} style={{ columns: 2, padding: 8 }}>
-        {Array.from({ length: 20 }, (_, i) => <motion.div key={i} {...staggerItem(feel, delays, i)} style={{ padding: '2px 8px' }}>Row {i + 1}</motion.div>)}
+      <div key={run} style={{ columns: 2, padding: 'var(--kb-glass-space-xs)' }}>
+        {Array.from({ length: 20 }, (_, i) => <motion.div key={i} {...staggerItem(feel, delays, i)} style={{ padding: 'var(--kb-glass-space-3xs) var(--kb-glass-space-xs)' }}>Row {i + 1}</motion.div>)}
       </div>
     </Demo>
   );

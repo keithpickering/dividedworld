@@ -77,8 +77,9 @@ begin
   select * into q from queued_moves where meeting = m1 and params ->> 'name' = 'Big Bad Bowser';
   if abs(extract(epoch from (q.go_live_at - (now() + interval '30 hours')))) > 5 then raise exception 'a go-live past the hold was moved'; end if;
   if (select balance from move_bank where staff = 'mt-boss') is distinct from 1::numeric then raise exception 'the bank was not debited by what was spent'; end if;
-  if (select hobby from (select body -> 'hobby' ->> 'name' as hobby from staff_memory where meeting = m1) x) is distinct from 'wrestling' then raise exception 'no memory version'; end if;
-  if (select array_to_string(interests, ',') || mood from staff_profiles where meeting = m1) is distinct from 'wrestling,piesmug' then raise exception 'no profile version'; end if;
+  -- The payload carries a memory and a profile; the meeting writes neither (the recap does, staff recap design, section 8).
+  if exists (select 1 from staff_memory where meeting = m1) then raise exception 'the meeting wrote a memory version'; end if;
+  if exists (select 1 from staff_profiles where meeting = m1) then raise exception 'the meeting wrote a profile version'; end if;
   select * into mt from meetings where id = m1;
   if mt.outcome is distinct from 'ok' or mt.finished_at is null or mt.bank_before is distinct from 3::numeric or mt.bank_after is distinct from 1::numeric
      or mt.consecutive_failures is distinct from 0 or mt.record #>> '{trims,0,predicate}' is distinct from 'atMost(2)' then
@@ -88,7 +89,7 @@ begin
   -- A second apply of the same meeting writes nothing: a retry cannot queue a move twice. Nor can its slot begin again.
   r := apply_meeting(m1, pg_temp.payload('mt-boss', jsonb_build_array(pg_temp.rename(general, 'Koopa Kart Klub', now(), 48)), 'later'));
   if r ->> 'status' is distinct from 'already applied' then raise exception 'a closed meeting was applied again: %', r; end if;
-  if (select count(*) from queued_moves where meeting = m1) is distinct from 2::bigint or (select count(*) from staff_memory where meeting = m1) is distinct from 1::bigint
+  if (select count(*) from queued_moves where meeting = m1) is distinct from 2::bigint or (select count(*) from staff_memory where meeting = m1) is distinct from 0::bigint
      or (select balance from move_bank where staff = 'mt-boss') is distinct from 1::numeric then
     raise exception 'an apply of a closed meeting wrote something';
   end if;
@@ -138,6 +139,7 @@ begin
   if not (r -> 'boards' @> jsonb_build_array(jsonb_build_object('id', general, 'name', 'General'))) or jsonb_array_length(r -> 'boards') is distinct from 1 then
     raise exception 'the boards a move may name are the ones that are not The System''s: %', r -> 'boards';
   end if;
+  insert into staff_memory (staff, meeting, body) values ('mt-boss', m1, jsonb_build_object('hobby', jsonb_build_object('name', 'later', 'since', 'today', 'from', 'a friend'), 'opinions', '[]'::jsonb, 'grudges', '[]'::jsonb, 'wheelhouse', '[]'::jsonb, 'realWorld', '[]'::jsonb, 'marks', '[]'::jsonb));
   if staff_memory_latest('mt-boss') #>> '{hobby,name}' is distinct from 'later' then raise exception 'the latest memory is not the latest: %', staff_memory_latest('mt-boss'); end if;
   if staff_memory_latest('mt-other') is not null then raise exception 'a Boss with no memory has one'; end if;
   if staff_memory_at('mt-boss') is distinct from (select max(at) from staff_memory where staff = 'mt-boss') then raise exception 'staff_memory_at is not the latest version''s time'; end if;
@@ -168,7 +170,7 @@ begin
   begin truncate meetings cascade; exception when sqlstate 'P0001' then denied := true; end;
   if not denied then raise exception 'meetings was truncated'; end if;
 
-  -- A favorite, an opinion and a grudge in the memory name debuted public characters only; the database keeps the filter whatever the caller sent.
+  -- A payload whose memory and profile name a character who is not public writes neither: the meeting writes no memory and no profile (the recap's own filter is apply_recap's).
   insert into characters (name, staff, staff_kind) values ('Mt Hidden', 'mt-hidden', 'persona');
   select id into hidden from characters where staff = 'mt-hidden';
   m8 := (begin_meeting(slot1 + interval '20 days') ->> 'meeting')::bigint;
@@ -177,9 +179,8 @@ begin
   pl := jsonb_set(pl, '{memory,opinions}', jsonb_build_array(jsonb_build_object('character', boss_char, 'score', 2, 'note', 'fine'), jsonb_build_object('character', hidden, 'score', 5, 'note', 'secret')));
   pl := jsonb_set(pl, '{memory,grudges}', jsonb_build_array(jsonb_build_object('character', hidden, 'score', -5, 'note', 'secret')));
   perform apply_meeting(m8, pl);
-  if (select favorites from staff_profiles where meeting = m8) is distinct from array[boss_char] then raise exception 'a favorite who is not public was written: %', (select favorites from staff_profiles where meeting = m8); end if;
-  if (select jsonb_array_length(body -> 'opinions') from staff_memory where meeting = m8) is distinct from 1 or (select jsonb_array_length(body -> 'grudges') from staff_memory where meeting = m8) is distinct from 0 then
-    raise exception 'an opinion or grudge naming a character who is not public was written: %', (select body from staff_memory where meeting = m8);
+  if exists (select 1 from staff_profiles where meeting = m8) or exists (select 1 from staff_memory where meeting = m8) then
+    raise exception 'a meeting wrote a memory or a profile naming a character who is not public';
   end if;
 
   -- A structural hold that is not set is an error, not a hold of zero: unset raises, and so does a JSON null (which would drop the hold in silence).

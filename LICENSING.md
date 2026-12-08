@@ -32,8 +32,10 @@ New art may name its own terms in its `art.json`; art offered without other term
 Some files are not ours to license, or carry terms of their own: fonts, sounds, photographs from Wikimedia Commons, and
 some fan art. Where a file's terms differ from its layer's, they are declared beside it, in an `art.json`, a
 `sounds.json`, a `CREDITS.md` or a `licenses.json` (`engine/licenses.json`, `instances/divided-world/licenses.json`).
-Two folders of code carry their own license file instead: `engine/system/tokenizers/gpt2/` (modified MIT, its `LICENSE`)
-and `.claude/skills/impeccable/` (Apache 2.0, its `LICENSE`). `tools/check-licenses.mjs` refuses a media file that none
+Three folders of code carry their own license file instead: `engine/system/tokenizers/gpt2/` (modified MIT, its
+`LICENSE`), `engine/ui/button/phosphor/` (MIT, its `LICENSE`) and `.claude/skills/impeccable/` (Apache 2.0, its
+`LICENSE`). The button icons in `engine/ui/button/phosphor/` ship to every reader's browser, so the engine credits them
+itself on `/license`, in every instance. `tools/check-licenses.mjs` refuses a media file that none
 of them declares. Each instance's License & credits page, at `/license`, lists them for players.
 
 Divided World's sounds were made with ElevenLabs and are used here under ElevenLabs' terms; they are not offered for

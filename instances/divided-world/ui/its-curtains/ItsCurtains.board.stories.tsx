@@ -16,6 +16,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useEffect, useRef, useState } from 'react';
 import { userEvent, within } from 'storybook/test';
+import { BoardButton } from '../../../../engine/ui/button/BoardButton.tsx';
 import { Frame } from '../../../../engine/ui/frame/Frame.tsx';
 import { useSound } from '../../../../engine/ui/audio/sound.ts';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
@@ -116,7 +117,7 @@ function LoopButton() {
   };
   return (
     <p style={{ position: 'fixed', right: 16, bottom: 16, zIndex: 80, margin: 0 }}>
-      <button type="button" className="kb-button" data-kb-size="small" onClick={press} aria-pressed={on}>{on ? 'Stop the drumroll' : 'Loop the drumroll'}</button>
+      <BoardButton type="button" size="small" onClick={press} aria-pressed={on}>{on ? 'Stop the drumroll' : 'Loop the drumroll'}</BoardButton>
     </p>
   );
 }

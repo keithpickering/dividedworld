@@ -400,6 +400,8 @@ export interface Settings {
   readonly farewellWindowHours: number;
   /** How many hours a meeting's talking point is read by a persona's posts after the meeting's slot, from 1 to 168 (a week); past it the persona has none until the next meeting. The bound is held in SQL's settings_held too. */
   readonly talkingPointsHours: number;
+  /** The most days between two meetings (the staff recap design, section 8): a run holds a meeting when this many days have passed since the last one that closed ok, whatever else is true. A whole number from 1 to CATCH_UP_DAYS (7); 1 is a meeting every day, as before this. The bound is held in SQL's settings_held too. */
+  readonly meetingFloorDays: number;
   /** The most parts a bundle the Boss composes in a meeting holds (the design's section 5; 4 by default). The bound is held in SQL's settings_held too. */
   readonly bundleMostParts: number;
   /** The most parts a bundle a persona's file authors (an arc beat's template) holds. An authored bundle costs nothing from the bank, so it is bounded by what a writer may write (8 by default). */
@@ -471,8 +473,18 @@ export interface Settings {
    * toast still counts and still has its row in Alerts, and a player's own choice replaces this list whole.
    */
   readonly toastDefaults: readonly AlertKind[];
-  /** The model each tier of a call uses (the meeting runs on `strong`, small lines on `light`), as the provider names it. */
-  readonly modelTiers: { readonly strong: string; readonly light: string };
+  /** The model each tier of a call uses (the meeting runs on `strong`, a persona's ordinary recap on `steady`, small lines on `light`), as the provider names it. */
+  readonly modelTiers: { readonly strong: string; readonly steady: string; readonly light: string };
+  /**
+   * A persona's daily recap (the staff recap design, sections 1, 4 and 7). `pivotal*`: when a day runs on the strong tier. `diaryDays`: how many of its
+   * entries a later prompt reads. `itemsMost`, `looseEndsMost`, `changesMost`: the most an entry holds and the most opinions and grudges a day may change.
+   * `looseEndDays`: how long a loose end stands with no answer. `threadsMost`, `postsMost`, `repliesMost`: the caps of the day's record.
+   */
+  readonly recap: {
+    readonly pivotalSiteFactor: number; readonly pivotalCrowdFactor: number; readonly pivotalCrowdLeast: number;
+    readonly diaryDays: number; readonly itemsMost: number; readonly looseEndsMost: number; readonly changesMost: number; readonly looseEndDays: number;
+    readonly threadsMost: number; readonly postsMost: number; readonly repliesMost: number;
+  };
   /**
    * The cosmetics' numbers (the cosmetics design): how much gear a character wears and how far past the portrait it reaches, how many
    * trophies a postbit shows, and how often and how oddly a Random Event strikes. Each is a starting point the season review replaces.
@@ -1068,6 +1080,10 @@ export interface Persona extends StaffSeed {
   readonly voice: 'chat' | 'oldVoice';
   /** What persuades it on appeal, a line for its appeal prompt. */
   readonly persuadedBy: string;
+  /** How it takes the crowd's reactions to its own Acts, in its own voice (the staff recap design, section 6): read by its recap. */
+  readonly takesTheCrowd: string;
+  /** How it takes words a card put in a post, in its own voice (section 3): read by its posts, its judgments and its recap. The engine computes nothing from it. */
+  readonly takesACard: string;
   /** What it says at each standing order when a model call is out of budget or fails, in its own voice; the instance's `stockLines` stand in only for a speaker the roster does not hold. */
   readonly stockLines: StockLines;
   /**

@@ -43,7 +43,7 @@ test('a quiz visit\'s question is a light-tier chat duty of its own', () => {
 });
 
 test('staffFor returns the staff key the instance assigns the duty', () => {
-  const instance = { system: { duties: { meeting: 'boss', standingOrderLine: 'boss', microEvent: 'boss', renameJudge: 'boss', appeal: 'beat', chatter: 'boss', filing: 'beat', reportJudge: 'beat', patrolJudge: 'beat', apologyJudge: 'beat', conversation: 'boss', roster: 'boss', quizQuestion: 'filer', concession: 'filer', banEntry: 'filer' } as const } };
+  const instance = { system: { duties: { meeting: 'boss', standingOrderLine: 'boss', microEvent: 'boss', renameJudge: 'boss', appeal: 'beat', chatter: 'boss', filing: 'beat', reportJudge: 'beat', patrolJudge: 'beat', apologyJudge: 'beat', conversation: 'boss', roster: 'boss', quizQuestion: 'filer', concession: 'filer', banEntry: 'filer', recap: 'boss' } as const } };
   assert.equal(staffFor('meeting', instance), 'boss');
   assert.equal(staffFor('appeal', instance), 'beat');
 });
@@ -51,4 +51,9 @@ test('staffFor returns the staff key the instance assigns the duty', () => {
 test('staffFor throws, naming the duty, for one the instance leaves unassigned', () => {
   assert.throws(() => staffFor('renameJudge', { system: { duties: { meeting: 'boss' } } } as never), /renameJudge/);
   assert.throws(() => staffFor('meeting', {}), /meeting/);
+});
+
+test('the staff recap is a steady-tier chat duty of its own, so the ledger prices a day\'s recaps apart from the meeting', () => {
+  assert.deepEqual(DUTY_SPECS.recap, { mode: 'chat', tier: 'steady' });
+  assert.ok((DUTIES as readonly string[]).includes('recap'));
 });

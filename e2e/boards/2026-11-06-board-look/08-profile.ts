@@ -23,23 +23,25 @@
  *    higher than the board draws it (y 25, the board's 35), and nothing under the banner moves (the owner's word of 2026-11-23).
  */
 import type { BoardManifest } from '../../board-match.ts';
+import { houseInks, houseLogo } from '../../house-masthead.ts';
 
 /** The Group row's room in the About table at 1440, in px: its row and its grid line. */
 const GROUP_ROW = 39.5;
 
 const manifest: BoardManifest = {
   board: '2026-11-06-board-look/08-profile',
+  inks: houseInks,
   size: { width: 1440, height: 1700 },
   build: { story: 'boards-08-profile--profile' },
   landmarks: [
-    { id: 'logo', role: 'text', buildRole: 'link', name: 'DIVIDED WORLD', buildName: 'Divided World', buildShift: { y: -10 } },
-    { id: 'nav', role: 'navigation', name: 'Boards', buildName: 'Main', type: false },
-    { id: 'nav-index', role: 'link', name: 'Index', within: 'nav' },
-    { id: 'nav-general', role: 'link', name: 'General', within: 'nav' },
-    { id: 'nav-system', role: 'link', name: 'Staff Announcements', within: 'nav', box: 'position', type: false, buildShift: { x: 638.05 } },
-    { id: 'crumb-index', role: 'link', name: 'Index', nth: 1, buildNth: 1, buildShift: { y: 8.1 } },
-    { id: 'title', role: 'heading', name: 'Spritey', buildShift: { y: 35.6 } },
-    { id: 'about', role: 'table', name: 'About Spritey', type: false, buildShift: { y: 38.6, height: 4.9 + GROUP_ROW } },
+    { id: 'logo', role: 'text', buildRole: 'link', name: 'DIVIDED WORLD', buildName: 'Divided World', ...houseLogo('desk', -10) },
+    { id: 'nav', role: 'navigation', name: 'Boards', buildName: 'Main', type: false, buildShift: { y: 14.69 } },
+    { id: 'nav-index', role: 'link', name: 'Index', within: 'nav', buildShift: { y: 14.69 } },
+    { id: 'nav-general', role: 'link', name: 'General', within: 'nav', buildShift: { y: 14.69 } },
+    { id: 'nav-system', role: 'link', name: 'Staff Announcements', within: 'nav', box: 'position', type: false, buildShift: { x: 638.05, y: 14.69 } },
+    { id: 'crumb-index', role: 'link', name: 'Index', nth: 1, buildNth: 1, buildShift: { y: 22.81 } },
+    { id: 'title', role: 'heading', name: 'Spritey', buildShift: { y: 50.31 } },
+    { id: 'about', role: 'table', name: 'About Spritey', type: false, buildShift: { y: 53.31, height: 4.9 + GROUP_ROW } },
     { id: 'about-band', role: 'columnheader', name: 'About Spritey', within: 'about', origin: 'about' },
     { id: 'fact-title', role: 'rowheader', name: 'Title', within: 'about', origin: 'about' },
     { id: 'fact-rank', role: 'rowheader', name: 'Rank', within: 'about', origin: 'about' },
@@ -53,12 +55,12 @@ const manifest: BoardManifest = {
     { id: 'fact-title-words', role: 'cell', name: 'Level editor guy', within: 'about', origin: 'about' },
     { id: 'standings', role: 'link', name: 'season standings', within: 'about', origin: 'about', box: 'position', buildShift: { y: 40.4 + GROUP_ROW } },
     { id: 'signature', role: 'text', name: 'posting in pencil since 2003', within: 'about', origin: 'about', box: 'position', buildShift: { y: 4.6 + GROUP_ROW } },
-    { id: 'record', role: 'table', name: 'Latest rows of the public record, newest first', type: false, buildShift: { y: -413.3 + GROUP_ROW, height: 5.4 } },
+    { id: 'record', role: 'table', name: 'Latest rows of the public record, newest first', type: false, buildShift: { y: -413.3 + GROUP_ROW + 14.67, height: 5.4 } },
     { id: 'record-band', role: 'heading', name: 'Public record', within: 'record', origin: 'record' },
     { id: 'record-when', role: 'columnheader', name: 'When', within: 'record', origin: 'record' },
     { id: 'record-what', role: 'columnheader', name: 'What', within: 'record', origin: 'record' },
-    { id: 'see-all', role: 'link', name: 'See the full record', buildShift: { y: -409.4 + GROUP_ROW } },
-    { id: 'footer', role: 'contentinfo', name: '', box: 'position', type: false, buildShift: { y: -410.4 + GROUP_ROW } },
+    { id: 'see-all', role: 'link', name: 'See the full record', buildShift: { y: -409.4 + GROUP_ROW + 14.65 } },
+    { id: 'footer', role: 'contentinfo', name: '', box: 'position', type: false, buildShift: { y: -410.4 + GROUP_ROW + 14.65 } },
   ],
 };
 

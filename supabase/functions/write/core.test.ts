@@ -251,7 +251,7 @@ test('a frame that ignores its budget ends the job at once: nothing is sent, the
   const fetch = (async () => { fetched++; return new Response('{}'); }) as unknown as typeof globalThis.fetch;
   const rows: ModelCallRow[] = [];
   const real = realModels((n) => ({ SYSTEM_COMPLETIONS_URL: 'https://old.example' } as Record<string, string>)[n], async (row) => { rows.push(row); }, {
-    tiers: { strong: 's', light: 'l' }, fetch, sleep: async () => {}, oldVoice: { window: 100, count: (t: string) => t.length },
+    tiers: { strong: 's', steady: 'm', light: 'l' }, fetch, sleep: async () => {}, oldVoice: { window: 100, count: (t: string) => t.length },
   });
   const out = await runWrites(db, real, inst, inst.settings, 8);
   assert.equal(fetched, 0);

@@ -427,6 +427,10 @@ end $$;
 -- Threads whose posts each carry a poll (with `bal` ballots by five characters) and eight plays (four kinds, two each). `n` posts. The persona writes none of them: a persona's own posts that nobody answered make 0425's pool_reply_ids read the
 -- thread under empty statistics (acts_patrol_posts, filtered by target: the reply read finds none and does not stop). That is pre-existing on main and inside 0425's own documented exception (the helpers
 -- may read the thread, never the table); the owner files it separately, so it is not this file's subject.
+-- Every 50 posts each helper below discards the session's cached plans. The template's `acts` is analyzed empty, and a plan a trigger or a foreign-key check
+-- caches is costed at the size the table had when it was cached: one cached over the first few dozen Acts seq-scans `acts` for every Act after, so the fixtures
+-- cost the square of their 30,000 Acts and ran past statement_timeout in CI (release on main at b12ec139, 303 s). On a live instance autovacuum's relcache
+-- invalidation replans them as the table grows; `discard plans` does that here and leaves the empty statistics the bounds below are measured under.
 -- A thread of `n` plain posts spun from the origin section 2 kept as `o_<kind>` (a play on a character is spun at the post it was pressed at).
 create function pg_temp.kind_thread(k text, n integer) returns uuid language plpgsql as $$
 declare
@@ -436,6 +440,7 @@ begin
   made := spin_written(pg_temp.f('o_' || k), pg_temp.f('d'), 'Kind ' || k || ' ' || n, 'Discuss.', false, array[]::uuid[], case when k = 'char' then pg_temp.f('o_char_at') end);
   th := (made -> 'thread' ->> 'id')::uuid;
   for i in 1..n loop
+    if i % 50 = 0 then discard plans; end if;
     perform tests.act(ch[1 + i % 3], 'post', th, jsonb_build_object('body', 'Kind post ' || i), null, now() - interval '1 day' + i * interval '1 second');
   end loop;
   return th;
@@ -471,6 +476,7 @@ begin
   made := spin_written(origin_play, ch[4], title, 'Discuss.', false, array[]::uuid[], null);
   t := (made -> 'thread' ->> 'id')::uuid;
   for i in 1..n loop
+    if i % 50 = 0 then discard plans; end if;
     who := ch[1 + i % 5];
     p := tests.act(who, 'post', t, jsonb_build_object('body', 'Bound post ' || i), null, base + i * interval '1 second');
     pl := pg_temp.mkpoll(t, p, who, secret => i % 3 = 0, closes => now() + interval '1 day', at => base + i * interval '1 second');

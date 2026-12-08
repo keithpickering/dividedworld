@@ -48,7 +48,6 @@ const ICONS = {
   home: [16, 14, <path className="s" d="M1.5,7.5 L8,1.5 L14.5,7.5 M3.5,6.5 V12.5 H12.5 V6.5 M7,12.5 V9.5 H9 V12.5" />],
   board: [16, 14, <path className="s" d="M1.5,2.5 H14.5 V12.5 H1.5 Z M4,5.5 H12 M4,7.5 H12 M4,9.5 H9" />],
   search: [16, 14, <path className="s" d="M6.5,1.5 H8.5 L10.5,3.5 V5.5 L8.5,7.5 H6.5 L4.5,5.5 V3.5 Z M9.5,7.5 L13.5,11.5" />],
-  start: [14, 14, <path className="s" d="M2.5,1.5 H9.5 L11.5,3.5 V12.5 H2.5 Z M5,7.5 H9 M7,5.5 V9.5" />],
 } as const satisfies Record<string, readonly [number, number, ReactNode]>;
 
 export type IconName = keyof typeof ICONS;
@@ -57,6 +56,20 @@ export type IconName = keyof typeof ICONS;
 export function Icon({ name }: { readonly name: IconName }) {
   const [w, h, body] = ICONS[name];
   return <svg className="kb-icon" aria-hidden="true" focusable="false" width={w} height={h} viewBox={`0 0 ${w} ${h}`}>{body}</svg>;
+}
+
+/**
+ * A thread's folder: the engine's drawing and a theme's slot side by side, and the tokens say which shows (`--kb-folder-own` is the engine's
+ * display, `--kb-folder-art` the slot's, the state's own `--kb-folder-<state>` its background; icons.css). Both are decoration, and
+ * `folderState` says the state beside it. Forced colors show the engine's folder whatever the tokens say.
+ */
+export function Folder({ isNew, isHot }: { readonly isNew: boolean; readonly isHot: boolean }) {
+  return (
+    <>
+      <span className="kb-folder-own" aria-hidden="true"><Icon name={folderIcon(isNew, isHot)} /></span>
+      <span className="kb-folder-art" data-kb-folder={folderIcon(isNew, isHot)} aria-hidden="true" />
+    </>
+  );
 }
 
 /** A folder's state, in words, for a reader who cannot see it. */

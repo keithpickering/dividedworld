@@ -14,6 +14,7 @@ import { Link } from '../router.tsx';
 import { isSignedOutDoc, type ScreenDoc } from '../screen-docs.ts';
 import { RECORD_KINDS, RECORD_LABELS, RECORD_PAGE, SEASONS_SHOWN, actRow, mergeWindow, newest, playLinksFrom, revealRow, seasonRow, turnLinksFrom, turnRow, type RecordKind, type RecordRow, type Words } from './record.ts';
 import './profile.css';
+import { BoardButton } from '../button/BoardButton.tsx';
 
 export const recordHref = (id: Id, kind: RecordKind, page = 1): string => {
   const q = new URLSearchParams();
@@ -68,8 +69,8 @@ function Record({ id, doc }: { readonly id: Id; readonly doc: RecordPage }) {
           {RECORD_KINDS.map((k) => (
             <li key={k}>
               {k === kind
-                ? <span className="kb-button kb-record-kind" data-kb-size="small" aria-current="page">{RECORD_LABELS[k]}</span>
-                : <Link className="kb-button kb-record-kind" data-kb-size="small" to={recordHref(id, k)}>{RECORD_LABELS[k]}</Link>}
+                ? <BoardButton as="span" className="kb-record-kind" size="small" aria-current="page">{RECORD_LABELS[k]}</BoardButton>
+                : <BoardButton className="kb-record-kind" size="small" to={recordHref(id, k)}>{RECORD_LABELS[k]}</BoardButton>}
             </li>
           ))}
         </ul>

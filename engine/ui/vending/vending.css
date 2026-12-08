@@ -2,7 +2,7 @@
  * The Vending Machine's layout and the glass's words on it (Vending.tsx; the Vending board,
  * docs/research/2026-10-29-two-worlds/07-vending.html). The wallet and the hand stand in a column
  * on the left (320px), the machine in the middle (620 by 944), the plain list on the right
- * (300px), 36px apart, which the Main board's 1312px column holds exactly. Every color is a glass
+ * (300px), 32px apart (the board draws 36, which the Main board's 1312px column held exactly; the spacing scale's step leaves 8px of it clear). Every color is a glass
  * token; the machine's own drawing (its body, its sign, its glass, the printing on it) is the
  * instance's art, which this sheet only gives a place: instances/divided-world/ui/vending.css.
  *
@@ -11,12 +11,14 @@
  * machine is a stack (no board draws it: the slots in two columns, the price display and the buy
  * button under them, the tray last), at the phone's sizes.
  */
+/* world: glass */
+
 .kb-vending {
   display: grid;
   grid-template-columns: 320px 620px 300px;
-  column-gap: 36px;
+  column-gap: var(--kb-glass-space-xl);
   align-items: start;
-  padding-top: 36px;
+  padding-top: var(--kb-glass-space-xl);
 }
 
 /*
@@ -27,14 +29,14 @@
  */
 .kb-vending-frame {
   container-type: inline-size;
-  font-size: var(--kb-glass-size-body);
+  font-size: var(--kb-glass-type-body-size);
 }
 
 @container (max-width: calc(20em + 768px)) {
   .kb-vending {
     grid-template-columns: minmax(0, 620px);
     justify-content: center;
-    row-gap: 24px;
+    row-gap: var(--kb-glass-space-l);
   }
 
   .kb-vending-machine {
@@ -47,7 +49,7 @@
 .kb-vending-side {
   display: flex;
   flex-direction: column;
-  gap: 28px;
+  gap: var(--kb-glass-space-xl);
   container-type: inline-size;
 }
 
@@ -55,37 +57,45 @@
  * The head is the board's, in the left column: the eyebrow and the title in the machine's yellow, the title at the board's 78px in this
  * 320px column, where "MACHINE" runs a few px past the column's edge and the tall face's ink a few above and below its lines (more at 200% text); its calm
  * reaches 32px past the column and 16px above and below, so no letter stands outside it. The yellow Anton cannot stand on the bare smoke
- * (e2e/glass-text.spec.ts holds it to its ceiling there), so this one heading keeps the calm it had. It is capped by the column's width
- * and not only by the text size, so a larger text size never makes a word wider than the machine beside it.
+ * (e2e/glass-text.spec.ts holds it to its ceiling there), so this one heading keeps the calm it had. On Main the title is capped at the board's 78px
+ * (the headline role's size and a half, 3.25rem and 1.5 of it) at every width: where the page stacks the column is as wide as the machine, up to 620px,
+ * and a share of its width alone (24.4cqw) would let the title grow to the display role's 112px. It is also capped by the column's width, so a larger text size
+ * never makes a word wider than the machine beside it. The phone's title is the display role's phone size (64px, where the board has none to draw), which the phone's rule below gives back, since the headline's phone size and a half is 60.
  */
 .kb-vending-head {
-  margin: -16px -32px -16px 0;
-  padding: 16px 32px 16px 0;
+  margin: calc(-1 * var(--kb-glass-space-m)) calc(-1 * var(--kb-glass-space-xl)) calc(-1 * var(--kb-glass-space-m)) 0;
+  padding: var(--kb-glass-space-m) var(--kb-glass-space-xl) var(--kb-glass-space-m) 0;
 }
 
 /* On the phone the column is the window's, clipped at its gutter: the head's box ends at the column's edge, and its calm's feather is the gutter's (calm.css). */
 :where(:root[data-kb-layout='phone']) .kb-vending-head {
-  margin: -16px 0;
-  padding: 16px 0;
+  margin: calc(-1 * var(--kb-glass-space-m)) 0;
+  padding: var(--kb-glass-space-m) 0;
 }
 
 .kb-vending-eyebrow {
   margin: 0;
   line-height: normal;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 800;
-  letter-spacing: 4px;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-wide);
   text-transform: uppercase;
   color: var(--kb-glass-ready);
 }
 
 .kb-vending-title {
   margin: 0;
-  font-size: min(4.875rem, 24.4cqw);
-  line-height: 0.95;
-  letter-spacing: 1px;
+  /* The third cap is the headline role's size times 1.5, 78px on Main: no role has that size. It holds the board's 78px title on Main (docs/plans/2026-12-03-glass-language-design.md section 17, an owner question), and the check passes it only because it is a role times a factor. */
+  font-size: min(var(--kb-glass-type-display-size), 24.4cqw, calc(var(--kb-glass-type-headline-size) * 1.5));
+  line-height: var(--kb-glass-leading-solid);
+  letter-spacing: var(--kb-glass-tracking-hair);
   color: var(--kb-glass-ready);
   text-shadow: 0 0 30px color-mix(in srgb, var(--kb-glass-ready) 35%, transparent);
+}
+
+/* The phone's title is the display role's phone size under the column's width alone: the cap above is Main's. */
+:where(:root[data-kb-layout='phone']) .kb-vending-title {
+  font-size: min(var(--kb-glass-type-display-size), 24.4cqw);
 }
 
 .kb-vending-wallet {
@@ -98,15 +108,15 @@
 }
 
 .kb-vending-wallet-in {
-  padding: 18px 20px;
+  padding: var(--kb-glass-space-m) var(--kb-glass-space-l);
 }
 
 .kb-vending-label {
   margin: 0;
   line-height: normal;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 800;
-  letter-spacing: 3px;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-wide);
   text-transform: uppercase;
   color: var(--kb-glass-text-2);
 }
@@ -115,28 +125,27 @@
   display: flex;
   --kb-orb-size: 40px;
   --kb-orb-gap: 8px;
-  margin-top: 12px;
+  margin-top: var(--kb-glass-space-s);
 }
 
 .kb-vending-sum {
-  margin: 12px 0 0;
+  margin: var(--kb-glass-space-s) 0 0;
   line-height: normal;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 600;
+  font-size: var(--kb-glass-type-body-size);
 }
 
 .kb-vending-sum b {
-  font-family: var(--kb-glass-font-display);
-  font-size: var(--kb-glass-size-display-s);
-  font-weight: 400;
+  font: var(--kb-glass-type-subhead);
+  font-variant-numeric: inherit;
+  line-height: normal;
   color: var(--kb-glass-ready);
 }
 
 .kb-vending-fine {
-  margin: 6px 0 0;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 500;
-  line-height: 1.5;
+  margin: var(--kb-glass-space-xs) 0 0;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-quiet);
+  line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text-2);
 }
 
@@ -162,10 +171,10 @@
   align-items: center;
   justify-content: center;
   align-self: flex-start;
-  gap: 12px;
+  gap: var(--kb-glass-space-s);
   min-width: 170px;
   min-height: 3.25rem;
-  padding: 0 20px;
+  padding: 0 var(--kb-glass-space-l);
   white-space: nowrap;
   text-decoration: none;
   background: var(--kb-glass-salty);
@@ -179,19 +188,17 @@
 }
 
 .kb-vending-hand-word {
-  font-family: var(--kb-glass-font-display);
-  font-weight: 400;
-  font-size: var(--kb-glass-size-lead);
-  line-height: 1;
-  letter-spacing: 1px;
+  font-size: var(--kb-glass-type-lead-size);
+  line-height: var(--kb-glass-leading-solid);
+  letter-spacing: var(--kb-glass-tracking-open);
   text-transform: uppercase;
 }
 
 .kb-vending-hand-count {
-  padding: 0 8px;
-  font-size: 1.375rem;
-  font-weight: 800;
-  line-height: 1.3;
+  padding: 0 var(--kb-glass-space-xs);
+  font-size: var(--kb-glass-type-read-size);
+  font-weight: var(--kb-glass-weight-strong);
+  line-height: var(--kb-glass-leading-snug);
   background: var(--kb-glass-ink-salty);
   color: var(--kb-glass-salty-text);
 }
@@ -209,7 +216,7 @@
   display: grid;
   grid-template-columns: 30px 352px 18px 190px 30px;
   grid-template-rows: 22px 82px 20px auto 20px 140px 28px;
-  margin-top: -12px;
+  margin-top: calc(-1 * var(--kb-glass-space-s));
 }
 
 .kb-vending-body {
@@ -229,15 +236,14 @@
 
 /*
  * The sign is one line in the marquee, whatever name was picked (a name has at most 20 characters) and the text size: a name
- * of n characters is laid out at no more than the width left after its letter spacing, over half an em a character.
+ * of n characters is laid out at no more than the width over 0.55 em a character: half an em for the letter and the open tracking's 0.05 em (`--kb-glass-tracking-open`, below). The 0.55 cannot be read from the token: the tier check refuses a tracking token in a font-size,
+ * even through a custom property, so a change to the token's value is made here too (e2e/vending-title.spec.ts holds the longest name to its box).
  */
 .kb-vending-sign {
   white-space: nowrap;
-  font-family: var(--kb-glass-font-display);
-  font-weight: 400;
-  font-size: min(3rem, calc((100cqw - 3px * var(--kb-sign-chars, 12)) / (var(--kb-sign-chars, 12) * 0.5)));
-  line-height: 1;
-  letter-spacing: 3px;
+  font: var(--kb-glass-type-headline);
+  font-size: min(var(--kb-glass-type-headline-size), calc(100cqw / (var(--kb-sign-chars, 12) * 0.55)));
+  letter-spacing: var(--kb-glass-tracking-open);
   text-transform: uppercase;
 }
 
@@ -255,16 +261,16 @@
   top: -10px;
   bottom: -10px;
   width: 60px;
-  transform: skewX(-14deg);
+  transform: skewX(var(--kb-glass-skew-tag));
   pointer-events: none;
 }
 
 .kb-vending-slots {
-  padding: 14px;
+  padding: var(--kb-glass-space-m);
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-auto-rows: minmax(max-content, 1fr);
-  gap: 6px 14px;
+  gap: var(--kb-glass-space-xs) var(--kb-glass-space-m);
 }
 
 /*
@@ -290,7 +296,7 @@
   display: flex;
   justify-content: center;
   align-items: flex-start;
-  padding: 2px 0 0;
+  padding: var(--kb-glass-space-3xs) 0 0;
   margin: 0;
   border: 0;
   background: transparent;
@@ -310,19 +316,19 @@ button.kb-vending-slot {
 .kb-vending-shelf {
   display: flex;
   flex-wrap: wrap;
-  row-gap: 2px;
+  row-gap: var(--kb-glass-space-3xs);
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding-top: 2px;
+  gap: var(--kb-glass-space-xs);
+  padding-top: var(--kb-glass-space-3xs);
 }
 
 /* The code and price are what a player reads, so they follow the text size; the shelf wraps and its row grows. A reader gets them from the slot's own name ("Buy Whoops!, 1.00 orb, ..."). */
 .kb-vending-slot-code {
-  font-size: var(--kb-glass-size-label);
-  font-weight: 800;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
   /* Tight and upper case, so that "E1 · 1.50 2.25" and "A2 · SOLD OUT" still leave the info control its place on the shelf (a wrapped shelf makes every row taller). */
-  letter-spacing: 0.2px;
+  letter-spacing: var(--kb-glass-tracking-hair);
   text-transform: uppercase;
   white-space: nowrap;
 }
@@ -337,9 +343,7 @@ button.kb-vending-slot {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-family: var(--kb-glass-font-display);
-  font-size: 3.375rem;
-  line-height: 1;
+  font: var(--kb-glass-type-headline);
 }
 
 /* ---- the control panel ---- */
@@ -350,36 +354,36 @@ button.kb-vending-slot {
   grid-row: 4;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: var(--kb-glass-space-m);
   align-items: stretch;
 }
 
 .kb-vending-lcd {
-  padding: 10px 12px;
+  padding: var(--kb-glass-space-s);
 }
 
 .kb-vending-lcd-name {
   display: block;
   line-height: normal;
-  font-size: var(--kb-glass-size-label);
-  font-weight: 700;
-  letter-spacing: 2px;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-label);
   text-transform: uppercase;
 }
 
 .kb-vending-lcd-price {
   display: block;
-  font-size: 2.875rem;
-  font-weight: 800;
-  line-height: 1;
+  font-size: var(--kb-glass-type-heading-size);
+  font-weight: var(--kb-glass-weight-strong);
+  line-height: var(--kb-glass-leading-solid);
 }
 
 .kb-vending-aura-in {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
-  padding: 14px 0;
+  gap: var(--kb-glass-space-xs);
+  padding: var(--kb-glass-space-m) 0;
 }
 
 .kb-vending-aura-slot {
@@ -399,10 +403,9 @@ button.kb-vending-slot {
   box-sizing: border-box;
   min-height: 76px;
   max-width: none;
-  padding: 6px 0;
+  padding: var(--kb-glass-space-xs) 0;
   border: 0;
   font: inherit;
-  font-weight: 400;
   letter-spacing: normal;
   text-transform: none;
   cursor: pointer;
@@ -443,19 +446,18 @@ button.kb-vending-slot {
 
 .kb-vending-buy-word {
   display: block;
-  font-family: var(--kb-glass-font-display);
-  font-size: 2rem;
-  line-height: 1;
+  font-size: var(--kb-glass-type-title-size);
+  line-height: var(--kb-glass-leading-solid);
   text-transform: uppercase;
 }
 
 .kb-vending-buy-card {
   display: block;
-  margin-top: 4px;
+  margin-top: var(--kb-glass-space-2xs);
   font-family: var(--kb-glass-font-body);
-  font-size: var(--kb-glass-size-label);
-  font-weight: 800;
-  letter-spacing: 1px;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-open);
   text-transform: uppercase;
 }
 
@@ -504,7 +506,7 @@ button.kb-vending-slot {
 .kb-vending-empty-line {
   --kb-card-color: var(--kb-glass-ready);
   position: relative;
-  padding: 14px 16px;
+  padding: var(--kb-glass-space-m);
 }
 
 /* The info control: an icon GlassButton, as wide as it is tall, outlined in its card's color. */
@@ -512,13 +514,13 @@ button.kb-vending-slot {
   flex: 0 0 auto;
   min-width: 0;
   padding-inline: 0;
-  width: var(--kb-button-height);
+  width: var(--kb-control-height);
 }
 
 .kb-vending-about-body {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--kb-glass-space-s);
   max-width: 28rem;
 }
 
@@ -529,22 +531,18 @@ button.kb-vending-slot {
  */
 .kb-glass-dialog.kb-vending-about-dialog--card { width: min(100%, 900px); }
 
-/* The title at the display size the play form's is (the board draws 60px), the medium on the phone (the board's 40px). */
+/* The title at the headline size the play form's is (the board draws 60px); its phone size is the role's own 40, which is the board's phone size. */
 .kb-vending-about-dialog--card .kb-glass-dialog-head {
-  font-size: var(--kb-glass-size-display-l);
-  line-height: 1;
-}
-
-:where(:root[data-kb-layout='phone']) .kb-vending-about-dialog--card .kb-glass-dialog-head {
-  font-size: var(--kb-glass-size-display-m);
+  font-size: var(--kb-glass-type-headline-size);
+  line-height: var(--kb-glass-leading-solid);
 }
 
 /* The face's glow (its ring's box-shadow, about 30px) rises into whatever stands over it, and the title is 52px of text on solid ground under high contrast: the body starts one glow's reach under the bar. */
 .kb-vending-about-card {
-  margin-top: 32px;
+  margin-top: var(--kb-glass-space-xl);
   display: grid;
   grid-template-columns: 276px minmax(0, 1fr);
-  column-gap: 40px;
+  column-gap: var(--kb-glass-space-2xl);
   align-items: start;
   max-width: none;
 }
@@ -552,14 +550,14 @@ button.kb-vending-slot {
 .kb-vending-about-text {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--kb-glass-space-s);
   min-width: 0;
 }
 
 :where(:root[data-kb-layout='phone']) .kb-vending-about-card {
   grid-template-columns: minmax(0, 1fr);
   /* One glow's reach between the face and the price under it. */
-  row-gap: 32px;
+  row-gap: var(--kb-glass-space-xl);
   justify-items: center;
 }
 
@@ -568,17 +566,15 @@ button.kb-vending-slot {
 /* "· more to play on a long post" is the price's second breath: lighter than the price it follows. */
 .kb-vending-about-extra {
   font-family: var(--kb-glass-font-body, inherit);
-  font-size: var(--kb-glass-size-body);
-  font-weight: 500;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-quiet);
   color: var(--kb-glass-text-2);
 }
 
 .kb-vending-about-price {
   margin: 0;
-  font-family: var(--kb-glass-font-display);
-  font-weight: 400;
-  font-size: var(--kb-glass-size-display-s);
-  line-height: 1;
+  font: var(--kb-glass-type-subhead);
+  font-variant-numeric: tabular-nums;
 }
 
 .kb-vending-about-body[data-kb-alignment='sweet'] .kb-vending-about-price {
@@ -591,9 +587,9 @@ button.kb-vending-slot {
 
 .kb-vending-about-says {
   margin: 0;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 500;
-  line-height: 1.5;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-quiet);
+  line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text-2);
 }
 
@@ -609,27 +605,24 @@ button.kb-vending-slot {
 /* One block, as the board draws it (no price shares its row). */
 .kb-vending-empty-line-row {
   margin: 0;
-  font-family: var(--kb-glass-font-display);
-  font-weight: 400;
-  font-size: var(--kb-glass-size-display-s);
-  line-height: 1;
+  font: var(--kb-glass-type-subhead);
   text-transform: uppercase;
   color: var(--kb-glass-ready-text);
 }
 
 .kb-vending-empty-line-says {
-  margin: 8px 0 0;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 500;
-  line-height: 1.5;
+  margin: var(--kb-glass-space-xs) 0 0;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-quiet);
+  line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text-2);
 }
 
 .kb-vending-signin {
   max-width: 680px;
   margin: 0;
-  font-size: var(--kb-glass-size-body);
-  line-height: 1.5;
+  font-size: var(--kb-glass-type-body-size);
+  line-height: var(--kb-glass-leading-open);
 }
 
 .kb-vending-signin a {
@@ -640,38 +633,22 @@ button.kb-vending-slot {
 
 :where(:root[data-kb-layout='phone']) .kb-vending {
   grid-template-columns: minmax(0, 1fr);
-  row-gap: 24px;
-  padding-top: 16px;
+  row-gap: var(--kb-glass-space-l);
+  padding-top: var(--kb-glass-space-m);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-vending-wallet-in {
   /* The words stand clear of the panel's border: a line that touches it is read over the border's neon, which a calm in the smoke cannot dim. */
-  padding-inline: 16px;
+  padding-inline: var(--kb-glass-space-m);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-vending-label {
-  font-size: var(--kb-glass-size-phone-small);
-}
-
-:where(:root[data-kb-layout='phone']) .kb-vending-sum,
-:where(:root[data-kb-layout='phone']) .kb-vending-fine,
-:where(:root[data-kb-layout='phone']) .kb-vending-empty-line-says,
-:where(:root[data-kb-layout='phone']) .kb-vending-signin {
-  font-size: var(--kb-glass-size-phone-body);
+  font-size: var(--kb-glass-type-label-size);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-vending-orbs {
   --kb-orb-size: 36px;
   --kb-orb-gap: 6px;
-}
-
-:where(:root[data-kb-layout='phone']) .kb-vending-empty-line-row {
-  font-size: var(--kb-glass-size-phone-display);
-}
-
-:where(:root[data-kb-layout='phone']) .kb-vending-buy-card,
-:where(:root[data-kb-layout='phone']) .kb-vending-lcd-name {
-  font-size: var(--kb-glass-size-phone-small);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-vending-machine {
@@ -681,8 +658,8 @@ button.kb-vending-slot {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: none;
-  row-gap: 16px;
-  padding: 12px;
+  row-gap: var(--kb-glass-space-m);
+  padding: var(--kb-glass-space-s);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-vending-marquee {
@@ -692,7 +669,7 @@ button.kb-vending-slot {
 }
 
 :where(:root[data-kb-layout='phone']) .kb-vending-sign {
-  font-size: min(2rem, calc((100cqw - 3px * var(--kb-sign-chars, 12)) / (var(--kb-sign-chars, 12) * 0.5)));
+  font-size: min(var(--kb-glass-type-title-size), calc(100cqw / (var(--kb-sign-chars, 12) * 0.55)));
 }
 
 :where(:root[data-kb-layout='phone']) .kb-vending-marquee,
@@ -740,8 +717,8 @@ button.kb-vending-slot {
 }
 
 :where(:root[data-kb-layout='phone']) .kb-vending-drop {
-  left: 50%;
-  margin-left: -46px;
+  /* The spacing scale's 2xl, 48px, where the board's margin was -46px: the card's drop stands 2px further left (docs/plans/2026-12-03-glass-language-design.md section 10). */
+  left: calc(50% - var(--kb-glass-space-2xl));
   top: 0;
 }
 
@@ -774,14 +751,14 @@ button.kb-vending-slot[aria-disabled='true'] {
   left: 6px;
   right: 6px;
   top: 30px;
-  padding: 3px 0;
+  padding: var(--kb-glass-space-2xs) 0;
   transform: rotate(-12deg);
   background: var(--kb-glass-salty);
   color: var(--kb-glass-ink-salty);
   text-align: center;
-  font-size: var(--kb-glass-size-label);
-  font-weight: 800;
-  letter-spacing: 2.5px;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-wide);
   text-transform: uppercase;
   pointer-events: none;
 }
@@ -805,10 +782,10 @@ button.kb-vending-slot[aria-disabled='true'] {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 16px;
-  padding: 24px 18px;
-  font-size: var(--kb-glass-size-body);
-  line-height: 1.5;
+  gap: var(--kb-glass-space-m);
+  padding: var(--kb-glass-space-l) var(--kb-glass-space-m);
+  font-size: var(--kb-glass-type-body-size);
+  line-height: var(--kb-glass-leading-open);
 }
 
 .kb-vending-unread p {
@@ -817,7 +794,7 @@ button.kb-vending-slot[aria-disabled='true'] {
 
 /* "In this pack": five small backs, all the same, and the line about opening. */
 .kb-vending-inpack {
-  padding: 14px;
+  padding: var(--kb-glass-space-m);
   border: 1px solid color-mix(in srgb, var(--kb-glass-pale) 35%, transparent);
   /* A solid panel under its words, over the machine's body, as the contrast guard wants a line of words backed. */
   background: var(--kb-glass-panel-strong);
@@ -825,9 +802,9 @@ button.kb-vending-slot[aria-disabled='true'] {
 
 .kb-vending-inpack-head {
   margin: 0;
-  font-size: var(--kb-glass-size-phone-small);
-  font-weight: 800;
-  letter-spacing: 2.5px;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-wide);
   text-transform: uppercase;
   color: var(--kb-glass-neon-text);
 }
@@ -838,8 +815,8 @@ button.kb-vending-slot[aria-disabled='true'] {
 
 .kb-vending-backs {
   display: flex;
-  gap: 6px;
-  margin-top: 12px;
+  gap: var(--kb-glass-space-xs);
+  margin-top: var(--kb-glass-space-s);
 }
 
 .kb-vending-backs > .kb-postcard {
@@ -848,10 +825,10 @@ button.kb-vending-slot[aria-disabled='true'] {
 }
 
 .kb-vending-inpack-line {
-  margin: 12px 0 0;
-  font-size: var(--kb-glass-size-label);
-  font-weight: 500;
-  line-height: 1.4;
+  margin: var(--kb-glass-space-s) 0 0;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-quiet);
+  line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text-2);
 }
 
@@ -860,99 +837,94 @@ button.kb-vending-slot[aria-disabled='true'] {
 .kb-vending-right {
   display: flex;
   flex-direction: column;
-  gap: 30px;
+  gap: var(--kb-glass-space-xl);
   min-width: 0;
 }
 
 .kb-vending-odds {
   width: 100%;
   border-collapse: collapse;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 600;
+  font-size: var(--kb-glass-type-body-size);
   color: var(--kb-glass-text);
 }
 
 .kb-vending-odds caption {
-  padding: 0 0 2px;
+  padding: 0 0 var(--kb-glass-space-3xs);
   text-align: left;
   caption-side: top;
-  font-family: var(--kb-glass-font-display);
-  font-weight: 400;
-  font-size: var(--kb-glass-size-display-m);
-  line-height: 1;
+  font: var(--kb-glass-type-heading);
   text-transform: uppercase;
   color: var(--kb-glass-text-hi);
 }
 
 .kb-vending-odds th {
-  padding: 16px 0 8px;
+  padding: var(--kb-glass-space-m) 0 var(--kb-glass-space-xs);
   text-align: left;
-  font-size: var(--kb-glass-size-label);
-  font-weight: 800;
-  letter-spacing: 2.5px;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-wide);
   text-transform: uppercase;
   color: var(--kb-glass-neon-text);
   border-bottom: 1px solid color-mix(in srgb, var(--kb-glass-pale) 40%, transparent);
 }
 
 .kb-vending-odds td {
-  padding: 7px 0;
+  padding: var(--kb-glass-space-xs) 0;
   border-bottom: 1px solid color-mix(in srgb, var(--kb-glass-text) 14%, transparent);
 }
 
 .kb-vending-odds td:last-child {
   text-align: right;
-  font-weight: 800;
+  font-weight: var(--kb-glass-weight-strong);
 }
 
 /* A fixed pack's cards, in the order it gives them, in place of the odds: the odds table's rows, numbered, with no chance. */
 .kb-vending-contents {
   margin: 0;
   padding: 0 0 0 1.6em;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 600;
+  font-size: var(--kb-glass-type-body-size);
   color: var(--kb-glass-text);
 }
 
 .kb-vending-contents li {
-  padding: 7px 0;
+  padding: var(--kb-glass-space-xs) 0;
   border-bottom: 1px solid color-mix(in srgb, var(--kb-glass-text) 14%, transparent);
 }
 
 .kb-vending-odds-who {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--kb-glass-space-s);
 }
 
 .kb-vending-note {
-  margin: 12px 0 0;
-  font-size: var(--kb-glass-size-label);
-  font-weight: 500;
-  line-height: 1.4;
+  margin: var(--kb-glass-space-s) 0 0;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-quiet);
+  line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text-2);
 }
 
 .kb-vending-moves {
-  padding-top: 24px;
+  padding-top: var(--kb-glass-space-l);
   border-top: 1px solid color-mix(in srgb, var(--kb-glass-text) 22%, transparent);
 }
 
 .kb-vending-moves-head {
   margin: 0;
   font-family: var(--kb-glass-font-body);
-  font-size: var(--kb-glass-size-label);
-  font-weight: 800;
-  letter-spacing: 3px;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-wide);
   text-transform: uppercase;
   color: var(--kb-glass-salty-text);
 }
 
 .kb-vending-move {
-  margin: 12px 0 0;
-  font-size: var(--kb-glass-size-label);
-  font-weight: 500;
-  line-height: 1.5;
+  margin: var(--kb-glass-space-s) 0 0;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-quiet);
+  line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text-2);
 }
 
@@ -960,24 +932,14 @@ button.kb-vending-slot[aria-disabled='true'] {
   color: var(--kb-glass-text-hi);
 }
 
-:where(:root[data-kb-layout='phone']) .kb-vending-odds {
-  font-size: var(--kb-glass-size-phone-body);
-}
-
-:where(:root[data-kb-layout='phone']) .kb-vending-odds caption {
-  font-size: var(--kb-glass-size-display-s);
-}
-
-:where(:root[data-kb-layout='phone']) .kb-vending-odds th {
-  font-size: var(--kb-glass-size-phone-body);
-}
-
+:where(:root[data-kb-layout='phone']) .kb-vending-odds th,
 :where(:root[data-kb-layout='phone']) :is(.kb-vending-note, .kb-vending-move, .kb-vending-inpack-line) {
-  font-size: var(--kb-glass-size-phone-body);
+  /* These are the label role on Main; on the phone they read at the body role's size (17), where the label's is 16. */
+  font-size: var(--kb-glass-type-body-size);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-vending-right {
-  gap: 22px;
+  gap: var(--kb-glass-space-l);
 }
 
 /* On the phone "In this pack" is a row, as board 04 draws it: the five backs small, and the line beside them; its label is left to the section's name. */
@@ -985,8 +947,8 @@ button.kb-vending-slot[aria-disabled='true'] {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px 14px;
-  padding: 12px 14px;
+  gap: var(--kb-glass-space-s) var(--kb-glass-space-m);
+  padding: var(--kb-glass-space-s) var(--kb-glass-space-m);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-vending-inpack-head {
@@ -1006,7 +968,6 @@ button.kb-vending-slot[aria-disabled='true'] {
   /* At least ten times its type wide, as the layout check holds every block of words to: beside the backs where the column has the room, under them where it does not. */
   flex: 1 1 10.5em;
   margin: 0;
-  line-height: 1.35;
 }
 
 /* The selected pack's aside: its odds and the line under them, never wider than the column. */

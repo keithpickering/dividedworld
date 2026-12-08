@@ -36,6 +36,8 @@ const kicks = () => `${count(kickMe.refunds!.count)} ${alignmentTag(kickMe.refun
 export const ui: CardUi = {
   key: 'kick-me',
   Effect: KickMeEffect,
+  /* The sign's splotches count the boos, over the post's reactions and its local kinds. */
+  readsTally: true,
   art: { color: '#d24a2c', ink: '#0d0301', canvas: kickMeCanvas, mark: kickMeMark, credit: kickMeArt.credit, tagline: 'Earn more when your post bombs.' },
   summary: `Used on your post. For ${spanWords(kickMe.lasts!)}, negative reactions pay ${flatVotes()} more, and the first ${kickMe.refunds!.count} landed ${alignmentTag(kickMe.refunds!.flavors[0]!)} Moves go back to their players.`,
   status: 'Wearing a Kick Me sign',

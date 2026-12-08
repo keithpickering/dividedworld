@@ -9,9 +9,9 @@
  * this is only what a screen draws.
  */
 import type { ComponentType, ReactNode } from 'react';
-import type { Settings } from '../../rules/types.ts';
+import type { Quadrant, Settings } from '../../rules/types.ts';
 import type { BeyondPost, CardRules, Gift, Reach } from '../../rules/cards.ts';
-import type { Act, Answer, Donated, DriveGift, EffectState, Id, SurfaceAct, Wallet } from '../data/api.ts';
+import type { Act, Answer, Donated, DriveGift, EffectState, Id, SurfaceAct, Tally, Wallet } from '../data/api.ts';
 import type { CardFace } from './faces.ts';
 import type { ReactionDeck } from '../reactions/deck.ts';
 
@@ -31,6 +31,12 @@ export interface CoverProps {
   readonly plays: readonly CardPlay[]; readonly cover: RowCover; readonly post: Id;
   /** The plays of this post the reader has released themselves from, on every device (`EffectProps.released`): a cover that ends in a release (Tune It Out's lock) is never drawn for a reader who has released it. */
   readonly released?: ReadonlySet<Id>;
+  /**
+   * Say that this cover is still taking its place in the row (`true`: the room it gives the row, the picture it makes of the post) or has (`false`), as `EffectProps.settling` does for an effect:
+   * while it is busy the engine marks the post's content area `data-kb-settling`. Bound to this post and this card, stable for the pair; the engine clears it when the cover is gone (it is opened,
+   * or the post stops wearing the play), so a cover that is opened while busy leaves nothing stuck. A cover that says busy must reach `false` on every path (a reader already released, reduced motion, a moment).
+   */
+  readonly settling: (busy: boolean) => void;
   /** Release the reader from a play for good, as `EffectProps.release` does, and show it at once. Given by the engine; absent only in a test that draws a cover alone. */
   readonly release?: EffectProps['release'];
   /**
@@ -115,6 +121,8 @@ export interface CardPlay {
   readonly drive?: Id;
   /** The key of the one the server drew at this play from the card's pool (`CardRules.draws`), from the play's own payload: a card with no draws has none. */
   readonly drawn?: string;
+  /** The post's public reaction counts ({kind: count}) when the play landed, from the play's own payload (`tally`). Absent when a live totals veil withheld them, on a play beyond a post, and on plays that predate the tally (0481). */
+  readonly tallyAt?: Readonly<Record<string, number>>;
   /** A play that is over the moment it lands (a heart): it keeps no `ends` and no effect, and the Lens says what it did. From the play's own payload (`instant: true`). */
   readonly instant?: true;
   /** The public name of the character a play on a character landed on, from its payload (`targetName`): what a discipline play's Lens words call its target. */
@@ -221,6 +229,11 @@ export interface Obscured {
   readonly version: number;
 }
 
+/*
+ * The obstacle marker, `data-kb-obstacle`, beside what `EffectProps` carries: an effect puts it on the root of anything it draws over the forum that holds controls of its own (a menu, a dialog,
+ * a panel), so the e2e accessibility passes (e2e/axe.ts) judge those on their own terms and the forum's without them.
+ */
+
 /**
  * What an effect is given. It wraps `children`, the post's words as they would be drawn without it,
  * and draws whatever it likes around them or over them; with several cards played on a post each
@@ -267,6 +280,16 @@ export interface EffectProps {
   /** The version of the post `written` is for (the post's Act, or the edit that made it), where it is known: what an author's save of a version names. */
   readonly version?: Id;
   readonly reader: EffectReader;
+  /**
+   * The post's current public reaction counts, as this reader's Reactions row has them (kind to count); null where they are withheld from this reader (a blind play stands and the reader is
+   * neither the author's player nor a caster: `totalsWithheld`), where this place has none (a moment, History, the front door), and always for a card that does not set `CardUi.readsTally`. It follows the thread's tallies as they grow.
+   */
+  readonly tally: Tally | null;
+  /**
+   * The post's local reaction kinds (the kinds cards added to this one post, each with its quadrant: `localKindsOf` over the post's plays, as the reactions row has them), which a card that
+   * reads `tally` needs to know what a counted kind is, since `plays` holds only this card's. Given only to a card with `CardUi.readsTally`, on a live post; absent elsewhere (a moment, History).
+   */
+  readonly localKinds?: readonly LocalKind[];
   readonly place: EffectPlace;
   /**
    * Which reach these plays are on (the card mechanic's design, section 7): the post's own, or one above it (its board, its thread,
@@ -289,6 +312,15 @@ export interface EffectProps {
    * say it again with a new cover when `version` changes. The engine clears it when the effect is gone. Call it from a passive effect (`useEffect`).
    */
   readonly obscure: (cover: Obscured | null) => void;
+  /**
+   * Say that this effect is still moving the post's layout or its words (`true`), or has stopped (`false`): the room it is still making, a canvas not yet given its first size, a physics body
+   * not yet asleep, an unfold, a first draw, a cover not yet in its place. While any card on the post says busy, the engine marks the post's content area `data-kb-settling`, which the tests
+   * wait on (e2e/settled.ts) instead of guessing a pause. A decoration that loops for as long as it is up (smoke drifting, a ring pulsing) says not busy once its layout is final; a timed
+   * life that ends on its own, like a puff, is not settling. Bound to this post and this card by the engine, stable for the pair, so an effect may list it in its dependencies; the engine
+   * clears it when the effect is gone. An effect that says busy must reach `false` on every path (a cover that shuts, reduced motion, a moment), or the tests that wait on it time out.
+   * Call it from a passive effect (`useEffect`). Saying it re-renders nothing.
+   */
+  readonly settling: (busy: boolean) => void;
   /** The reader has met this card's effect (the first-time callout). */
   readonly met: () => void;
   /**
@@ -546,6 +578,11 @@ export interface CardUi {
    */
   readonly drawsReactions?: true;
   /**
+   * The card's effect reads the post's reaction counts (`EffectProps.tally`) and the post's local kinds (`EffectProps.localKinds`). Only such an effect is woken when a reaction lands on its post;
+   * every other card's effect is given `tally: null` and never subscribes, so a reaction does not redraw an effect that does not read it.
+   */
+  readonly readsTally?: true;
+  /**
    * A live play of this card on a post covers the post's whole row wherever a post is drawn with one (a thread's post, the ORIGIN box, the front door, a moment); the engine mounts `Cover` over the row and holds the reader's state (thread/cover.tsx);
    * where a post has no row (History, the rewind's Present, Stick Around's lifted view) nothing is covered: the card's `Effect` draws its children alone. It must have both `Cover` and `Effect`, must not be a `takeover` and must not also set
    * `foldsRow` (`instanceUiProblems`).
@@ -637,4 +674,15 @@ export interface CardUi {
   readonly logDraw?: { readonly verb: string; readonly noun: string; readonly nouns: string; readonly surface: string };
   /** For a card with `CardRules.surface`: the verb of the post's own wash, after its subject ("washed": "You washed 9% of the wall off your post #4"). The engine's own is "washed". */
   readonly logWash?: { readonly verb: string };
+}
+
+/** A reaction a card added to one post (a `reaction` card's play, card notes Part 3): the key it is tallied under, its emoji and the quadrant it scores in. */
+export interface LocalKind {
+  /** `x-` and the emoji's code points (`localKey`): what a tally and `react` carry. */
+  readonly key: string;
+  readonly emoji: string;
+  readonly quadrant: Quadrant;
+  readonly play: Id;
+  /** An admin ended its play: the kind is no longer offered, and what it earned stays counted. */
+  readonly ended: boolean;
 }

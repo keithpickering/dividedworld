@@ -9,6 +9,11 @@
 -- thousands of tiny versions). Each version's text is distinct by a suffix (the same text twice is searched once, by digest), and the shape's words are what the quote's cap on runs (quote_run_cap, eight) leaves of them.
 do $$
 declare
+  -- The budgets are nominal figures, scaled to the runner by tests.test_budget (design docs/plans/2026-12-06-deterministic-e2e-design.md, section 4): each is judged against
+  -- `nominal * max(1, reference / REF_NOMINAL)`, the reference timed just before the call it judges, and a runner past 2.5 times REF_NOMINAL stops with a TRIPWIRE that says it is too slow to judge.
+  -- REF_NOMINAL is tests.test_budget's own reading (the median of three runs of its reference) on the machine these budgets were set: 19.6 ms, the median of five readings on 2026-12-06,
+  -- an Intel Xeon at 2.30 GHz, 4 vCPUs, Postgres 16.15.
+  REF_NOMINAL constant interval := interval '19.6 milliseconds';
   SHAPE_BUDGET constant interval := interval '250 milliseconds';
   BUSY_BUDGET constant interval := interval '250 milliseconds';
   BODY_CHARS constant integer := 20000;
@@ -16,6 +21,7 @@ declare
   NEEDLE_CHARS constant integer := 10000;
   POSTS constant integer := 300;
   POST_VERSIONS constant integer := 3;
+  live interval;
 
   au uuid := tests.account('fqs-author');
   ch uuid := tests.character(au, 'Fqs Author');
@@ -41,12 +47,13 @@ begin
     t0 := clock_timestamp();
     select w2.held into w from bbcode_walk(qbody, null, '{}', true) w2;
     walk_spent := clock_timestamp() - t0;
+    live := tests.test_budget(SHAPE_BUDGET, REF_NOMINAL);
     t0 := clock_timestamp();
     v := quote_forged(qbody, now());
     spent := clock_timestamp() - t0;
     raise notice 'shape %: body % chars, quote_forged %, of which the walk %', label, char_length(qbody), spent, walk_spent;
     if v is distinct from array[post_id] then raise exception '% : a near-miss is not forged: %', label, v; end if;
-    if spent > SHAPE_BUDGET then raise exception '% : quote_forged took %, over the budget of %', label, spent, SHAPE_BUDGET; end if;
+    if spent > live then raise exception '% : quote_forged took %, over the budget of %', label, spent, live; end if;
   end loop;
 
   -- busy: 300 posts, three versions each
@@ -64,18 +71,20 @@ begin
   parts := '{}';
   for i in 1..POSTS loop parts := parts || format('[quote=%s]Post %s of the busy instance said these words in no version, number %s.[/quote]', ids[i], i, i * 7); end loop;
   qbody := array_to_string(parts, ' ');
+  live := tests.test_budget(BUSY_BUDGET, REF_NOMINAL);
   t0 := clock_timestamp(); v := quote_forged(qbody, now()); spent := clock_timestamp() - t0;
   raise notice 'busy, doctored: % quotes, quote_forged %', POSTS, spent;
   if cardinality(v) <> POSTS then raise exception 'busy: % of % doctored posts are forged', cardinality(v), POSTS; end if;
-  if spent > BUSY_BUDGET then raise exception 'busy, doctored: quote_forged took %, over the budget of %', spent, BUSY_BUDGET; end if;
+  if spent > live then raise exception 'busy, doctored: quote_forged took %, over the budget of %', spent, live; end if;
   -- authentic, of the oldest version: the last one tried
   parts := '{}';
   for i in 1..POSTS loop parts := parts || format('[quote=%s]Post %s of the busy instance said these words in its first version, number %s.[/quote]', ids[i], i, i * 7); end loop;
   qbody := array_to_string(parts, ' ');
+  live := tests.test_budget(BUSY_BUDGET, REF_NOMINAL);
   t0 := clock_timestamp(); v := quote_forged(qbody, now()); spent := clock_timestamp() - t0;
   raise notice 'busy, authentic of the oldest: % quotes, quote_forged %', POSTS, spent;
   if cardinality(v) is distinct from 0::bigint then raise exception 'busy: % authentic quotes are forged', cardinality(v); end if;
-  if spent > BUSY_BUDGET then raise exception 'busy, authentic: quote_forged took %, over the budget of %', spent, BUSY_BUDGET; end if;
+  if spent > live then raise exception 'busy, authentic: quote_forged took %, over the budget of %', spent, live; end if;
 end $$;
 
 -- many versions (final review, F1): one post of about 20,000 characters with VERSIONS_MANY distinct versions, the words searched for only in the oldest, quoted by a body of about 370 quotes. Every version
@@ -87,8 +96,14 @@ create function pg_temp.noise(n integer) returns text language sql as $$
 $$;
 do $$
 declare
+  -- The budgets are nominal figures, scaled to the runner by tests.test_budget (design docs/plans/2026-12-06-deterministic-e2e-design.md, section 4): each is judged against
+  -- `nominal * max(1, reference / REF_NOMINAL)`, the reference timed just before the call it judges, and a runner past 2.5 times REF_NOMINAL stops with a TRIPWIRE that says it is too slow to judge.
+  -- REF_NOMINAL is tests.test_budget's own reading (the median of three runs of its reference) on the machine these budgets were set: 19.6 ms, the median of five readings on 2026-12-06,
+  -- an Intel Xeon at 2.30 GHz, 4 vCPUs, Postgres 16.15.
+  REF_NOMINAL constant interval := interval '19.6 milliseconds';
   MANY_BUDGET constant interval := interval '250 milliseconds';
   VERSIONS_MANY constant integer := 50;
+  live interval;
   BODY_CHARS constant integer := 20000;
 
   au uuid := tests.account('fqm-author');
@@ -112,49 +127,56 @@ begin
   parts := '{}';
   for i in 1..370 loop parts := parts || format('[quote=%s]zq[/quote]', post_id); end loop;
   qbody := array_to_string(parts, '');
+  live := tests.test_budget(MANY_BUDGET, REF_NOMINAL);
   t0 := clock_timestamp(); v := quote_forged(qbody, now()); spent := clock_timestamp() - t0;
   raise notice 'many, the same quote 370 times: body % chars, quote_forged %', char_length(qbody), spent;
   if cardinality(v) <> 0 then raise exception 'many: a quote that holds in the oldest version is forged: %', v; end if;
-  if spent > MANY_BUDGET then raise exception 'many: quote_forged took %, over the budget of %', spent, MANY_BUDGET; end if;
+  if spent > live then raise exception 'many: quote_forged took %, over the budget of %', spent, live; end if;
   perform tests.become(au);
+  live := tests.test_budget(MANY_BUDGET, REF_NOMINAL);
   t0 := clock_timestamp(); r := post(th, ch, qbody); spent := clock_timestamp() - t0; new_id := (r ->> 'id')::uuid;
   perform tests.unbecome();
   raise notice 'many, the same quote 370 times: post() %', spent;
   if jsonb_typeof(r) is distinct from 'object' then raise exception 'many: post returned %', r; end if;
-  if spent > MANY_BUDGET then raise exception 'many: the post insert took %, over the budget of %', spent, MANY_BUDGET; end if;
+  if spent > live then raise exception 'many: the post insert took %, over the budget of %', spent, live; end if;
   -- A test never commits, so the post's commit flush (0455: its row and entry are built then) is timed on its own, against the same budget.
+  live := tests.test_budget(MANY_BUDGET, REF_NOMINAL);
   t0 := clock_timestamp(); set constraints all immediate; set constraints all deferred; spent := clock_timestamp() - t0;
   raise notice 'many: the post insert: commit flush %', spent;
-  if spent > MANY_BUDGET then raise exception 'many: the post insert: the commit flush took %, over the budget of %', spent, MANY_BUDGET; end if;
+  if spent > live then raise exception 'many: the post insert: the commit flush took %, over the budget of %', spent, live; end if;
   if (select a.payload ? 'forged' from acts a where a.character = ch and a.kind = 'post' and a.payload ->> 'body' = qbody) then raise exception 'many: the authentic post was written forged'; end if;
 
   -- the hostile body: 350 distinct quotes, each holds in the oldest version only; 350 x 50 x 20,000 is over the budget
   parts := '{}';
   for i in 0..349 loop parts := parts || format('[quote=%s]w%s[/quote]', post_id, lpad(i::text, 3, '0')); end loop;
   qbody := array_to_string(parts, '');
+  live := tests.test_budget(MANY_BUDGET, REF_NOMINAL);
   t0 := clock_timestamp(); v := quote_forged(qbody, now()); spent := clock_timestamp() - t0;
   raise notice 'many, 350 distinct quotes: body % chars, quote_forged %', char_length(qbody), spent;
   if v is distinct from array[post_id] then raise exception 'many: a body over the work budget is not forged: %', v; end if;
-  if spent > MANY_BUDGET then raise exception 'many: the hostile body took %, over the budget of %', spent, MANY_BUDGET; end if;
+  if spent > live then raise exception 'many: the hostile body took %, over the budget of %', spent, live; end if;
   perform tests.become(au);
+  live := tests.test_budget(MANY_BUDGET, REF_NOMINAL);
   t0 := clock_timestamp(); r := post(th, ch, qbody); spent := clock_timestamp() - t0;
   perform tests.unbecome();
   raise notice 'many, 350 distinct quotes: post() %', spent;
-  if spent > MANY_BUDGET then raise exception 'many: the hostile post insert took %, over the budget of %', spent, MANY_BUDGET; end if;
+  if spent > live then raise exception 'many: the hostile post insert took %, over the budget of %', spent, live; end if;
   -- A test never commits, so the post's commit flush (0455: its row and entry are built then) is timed on its own, against the same budget.
+  live := tests.test_budget(MANY_BUDGET, REF_NOMINAL);
   t0 := clock_timestamp(); set constraints all immediate; set constraints all deferred; spent := clock_timestamp() - t0;
   raise notice 'many: the hostile post insert: commit flush %', spent;
-  if spent > MANY_BUDGET then raise exception 'many: the hostile post insert: the commit flush took %, over the budget of %', spent, MANY_BUDGET; end if;
+  if spent > live then raise exception 'many: the hostile post insert: the commit flush took %, over the budget of %', spent, live; end if;
   if (select not coalesce(a.payload -> 'forged' @> to_jsonb(array[post_id]), false) from acts a where a.character = ch and a.kind = 'post' and a.payload ->> 'body' = qbody) then raise exception 'many: the hostile post was not written forged'; end if;
 
   -- 20 distinct quotes: 20 x 50 x 20,000 is under the budget, and every one holds in the oldest version
   parts := '{}';
   for i in 0..19 loop parts := parts || format('[quote=%s]w%s[/quote]', post_id, lpad(i::text, 3, '0')); end loop;
   qbody := array_to_string(parts, '');
+  live := tests.test_budget(MANY_BUDGET, REF_NOMINAL);
   t0 := clock_timestamp(); v := quote_forged(qbody, now()); spent := clock_timestamp() - t0;
   raise notice 'many, 20 distinct quotes: quote_forged %', spent;
   if cardinality(v) <> 0 then raise exception 'many: 20 quotes within the budget are forged: %', v; end if;
-  if spent > MANY_BUDGET then raise exception 'many: 20 quotes took %, over the budget of %', spent, MANY_BUDGET; end if;
+  if spent > live then raise exception 'many: 20 quotes took %, over the budget of %', spent, live; end if;
 end $$;
 
 -- The time cap (final delta review, D1 and D2; supabase/migrations/0393_forged_quotes.sql, quote_search_cap). A count of characters cannot bound strpos, so the search stops by the clock: past 100 ms every post with an
@@ -167,7 +189,13 @@ end $$;
 --   the constant: quote_search_cap() is 100 ms; a change of it goes through this test and the two above.
 do $$
 declare
+  -- The budgets are nominal figures, scaled to the runner by tests.test_budget (design docs/plans/2026-12-06-deterministic-e2e-design.md, section 4): each is judged against
+  -- `nominal * max(1, reference / REF_NOMINAL)`, the reference timed just before the call it judges, and a runner past 2.5 times REF_NOMINAL stops with a TRIPWIRE that says it is too slow to judge.
+  -- REF_NOMINAL is tests.test_budget's own reading (the median of three runs of its reference) on the machine these budgets were set: 19.6 ms, the median of five readings on 2026-12-06,
+  -- an Intel Xeon at 2.30 GHz, 4 vCPUs, Postgres 16.15.
+  REF_NOMINAL constant interval := interval '19.6 milliseconds';
   CAP_BUDGET constant interval := interval '250 milliseconds';
+  live interval;
   au uuid := tests.account('fqc-author');
   ch uuid := tests.character(au, 'Fqc Author');
   th uuid := tests.thread('Forged time cap');
@@ -184,19 +212,22 @@ begin
   -- a near-miss (`z2 ab ...` stands in no version) and an honest one (`z1 ab ...` stands in the oldest)
   foreach qbody in array array[format('[quote=%s]z2%s[/quote] [quote=%s]z3%s[/quote]', post_id, repeat(' ab', 3000), post_id, repeat(' ab', 3000)),
                               format('[quote=%s]z1%s[/quote] [quote=%s]z1%s[/quote]', post_id, repeat(' ab', 3000), post_id, repeat(' ab', 2999))] loop
+    live := tests.test_budget(CAP_BUDGET, REF_NOMINAL);
     t0 := clock_timestamp(); v := quote_forged(qbody, now()); spent := clock_timestamp() - t0;
     raise notice 'cap, front-odd 200 versions: body % chars, quote_forged %, %', char_length(qbody), spent, v;
     if v is distinct from array[post_id] then raise exception 'cap: front-odd, 200 versions, is not forged: %', v; end if;
-    if spent > CAP_BUDGET then raise exception 'cap: front-odd, 200 versions, quote_forged took %, over the budget of %', spent, CAP_BUDGET; end if;
+    if spent > live then raise exception 'cap: front-odd, 200 versions, quote_forged took %, over the budget of %', spent, live; end if;
     perform tests.become(au);
+    live := tests.test_budget(CAP_BUDGET, REF_NOMINAL);
     t0 := clock_timestamp(); r := post(th, ch, qbody); spent := clock_timestamp() - t0;
     perform tests.unbecome();
     raise notice 'cap, front-odd 200 versions: post() %', spent;
-    if spent > CAP_BUDGET then raise exception 'cap: front-odd, 200 versions, the post insert took %, over the budget of %', spent, CAP_BUDGET; end if;
+    if spent > live then raise exception 'cap: front-odd, 200 versions, the post insert took %, over the budget of %', spent, live; end if;
     -- A test never commits, so the post's commit flush (0455: its row and entry are built then) is timed on its own, against the same budget.
+    live := tests.test_budget(CAP_BUDGET, REF_NOMINAL);
     t0 := clock_timestamp(); set constraints all immediate; set constraints all deferred; spent := clock_timestamp() - t0;
     raise notice 'cap: front-odd, 200 versions, the post insert: commit flush %', spent;
-    if spent > CAP_BUDGET then raise exception 'cap: front-odd, 200 versions, the post insert: the commit flush took %, over the budget of %', spent, CAP_BUDGET; end if;
+    if spent > live then raise exception 'cap: front-odd, 200 versions, the post insert: the commit flush took %, over the budget of %', spent, live; end if;
     if (select not coalesce(a.payload -> 'forged' @> to_jsonb(array[post_id]), false) from acts a where a.id = (r ->> 'id')::uuid) then raise exception 'cap: the front-odd post was not written forged'; end if;
   end loop;
 
@@ -206,10 +237,11 @@ begin
     perform tests.act(ch, 'edit', th, jsonb_build_object('body', 'tiny version number ' || i), post_id, base + make_interval(secs => i));
   end loop;
   qbody := format('[quote=%s]never said these words[/quote]', post_id);
+  live := tests.test_budget(CAP_BUDGET, REF_NOMINAL);
   t0 := clock_timestamp(); v := quote_forged(qbody, now()); spent := clock_timestamp() - t0;
   raise notice 'cap, 5,000 tiny versions: quote_forged %, %', spent, v;
   if v is distinct from array[post_id] then raise exception 'cap: 5,000 tiny versions are not forged: %', v; end if;
-  if spent > CAP_BUDGET then raise exception 'cap: 5,000 tiny versions took %, over the budget of %', spent, CAP_BUDGET; end if;
+  if spent > live then raise exception 'cap: 5,000 tiny versions took %, over the budget of %', spent, live; end if;
   -- the twin: the same quote of the newest version is found at once, and is authentic
   v := quote_forged(format('[quote=%s]tiny version number 5000[/quote]', post_id), now());
   if cardinality(v) <> 0 then raise exception 'cap: a quote of the newest of 5,000 versions is forged: %', v; end if;

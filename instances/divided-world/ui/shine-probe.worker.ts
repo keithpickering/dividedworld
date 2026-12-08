@@ -7,7 +7,7 @@
  * `OffscreenCanvasRenderingContext2D`) and kept by the batch's `t`, the animation frame's timestamp, so the page adds them to its own
  * count of the same frame. Not asked, nothing is patched and a batch costs what it costs.
  *
- * Poisons, each planted to see its check go red (e2e/shine.spec.ts): `slow-worker` makes every batch take 25 ms more; `keep` makes
+ * Poisons, each planted to see its check go red (e2e/shine.spec.ts): `slow-worker` makes every batch take 60 ms more; `keep` makes
  * one canvas ignore being freed (a width or height of 0), which the buffer check names.
  */
 import { serveFoils, type FoilScope } from '../../../engine/ui/shine/foilServe.ts';
@@ -19,10 +19,12 @@ const frames = new Map<number, { px: number; high: number }>();
 /** The most batches kept: a few seconds of a scroll at the display's rate. */
 const KEEP = 4000;
 let slow = false;
+/** What a poisoned batch costs, ms: past the 40 ms the shine spec's 16 ms budget scales to at its tripwire (e2e/budget.ts), so the poison misses the budget on every runner the spec judges. */
+const POISON_MS = 60;
 
 const served = serveFoils(scope, {
   frame(t, run) {
-    if (slow) for (const until = performance.now() + 25; performance.now() < until;) { /* busy */ }
+    if (slow) for (const until = performance.now() + POISON_MS; performance.now() < until;) { /* busy */ }
     if (!counter) { run(); return; }
     counter.take();
     run();

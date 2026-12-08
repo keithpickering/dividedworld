@@ -392,11 +392,10 @@ function metByText(m: DigestMove, name: (id: string) => string): string {
 }
 
 function memoryText(memory: Memory | null, names: (id: string) => string): string[] {
-  if (memory === null) return ['You are new to this board. You have no memory yet; form one from what follows.'];
+  if (memory === null) return ['You are new to this board. You have no memory yet.'];
   const out = [`Your hobby: ${clip(line(memory.hobby.name), 80)} (since ${clip(memory.hobby.since, 40)}, from ${clip(line(memory.hobby.from), 120)}).`];
   for (const o of memory.opinions) out.push(`Opinion of ${names(o.character)}: ${o.score}. ${clip(line(o.note), CLIPS.memoryNote)}`);
   for (const g of memory.grudges) out.push(`Grudge against ${names(g.character)}. ${clip(line(g.note), CLIPS.memoryNote)}`);
-  if (memory.wheelhouse.length) out.push(`The wheelhouse you have learned: ${memory.wheelhouse.map((w) => clip(line(w), CLIPS.memoryItem)).join('; ')}.`);
   if (memory.realWorld.length) out.push(`Real-world subjects you leave alone: ${memory.realWorld.map((w) => clip(line(w), CLIPS.memoryItem)).join('; ')}.`);
   return out;
 }

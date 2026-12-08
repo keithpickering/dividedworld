@@ -2,6 +2,8 @@
  * A rarity's gem (`.kb-gem`), the glass's own: drawn in the vending odds (PackOdds.tsx), the wardrobe's item rarity (Wardrobe.tsx) and the Random Event's rarity tag
  * (RandomEvent.tsx), so it lives in a stylesheet of its own, imported by each component that draws one, and none of them has to load another's page stylesheet for it.
  */
+/* world: glass */
+
 /* A rarity's gem, as the card face draws it: a rotated tile, its glyph saying the rarity by shape (postcard.css), never by color alone. */
 .kb-gem {
   --kb-gem-color: var(--kb-glass-text-2);
@@ -22,7 +24,7 @@
   font-family: var(--kb-glass-font-body);
   /* A share of the table's own type, so it follows the player's text size with the row it stands in (never a fixed px). */
   font-size: 0.8em;
-  line-height: 1;
+  line-height: var(--kb-glass-leading-solid);
 }
 
 .kb-gem[data-kb-rarity='uncommon'] { --kb-gem-color: var(--kb-glass-sweet); }

@@ -47,6 +47,7 @@ import { BOUNDS, CANS, type Can } from '../graffiti.ts';
 import { DrawMode, Marked } from './Compose.tsx';
 import { dockHostOf } from './Toolbar.tsx';
 import { lastCan } from './draft.ts';
+import { useKayfa } from '../../../../engine/ui/context.tsx';
 import { canShow, cursor } from '../whoops/cursor.ts';
 import { useSponge } from '../sponge/useSponge.ts';
 import { SWEEP_PX_S, sweepStep, type Sweep } from '../whoops/scrub.ts';
@@ -88,6 +89,7 @@ const interactive = (target: unknown): boolean => {
 };
 
 export function Effect({ post, plays, reader, surface, ink: registry, place, show, met, still, children }: EffectProps) {
+  const { chance } = useKayfa();
   const { session, hudCharacter } = usePlayer();
   const account = session.signedIn ? session.account : null;
   /*
@@ -359,7 +361,7 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
     const { box: bx } = now.current.size;
     sponge.move({ x: a[0] * bx.w, y: a[1] * bx.h }, { x: b[0] * bx.w, y: b[1] * bx.h }, false);
     if (motionReduced()) return;
-    suds.wash(sudsHost.current, { x: a[0] * bx.w, y: a[1] * bx.h }, { x: b[0] * bx.w, y: b[1] * bx.h }, true);
+    suds.wash(sudsHost.current, { x: a[0] * bx.w, y: a[1] * bx.h }, { x: b[0] * bx.w, y: b[1] * bx.h }, true, chance.random);
   };
 
   /* ------------------------------------------------------------------- the wash ---- */
@@ -530,7 +532,7 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
     if (!el) return;
     const over = !live.current && !overInk(e.target, bodyNow()) && !now.current.drawing && hitAtClient(e.clientX, e.clientY);
     shown.current = live.current && !live.current.touch ? 'sponge' : over ? 'sponge' : null;
-    cursor.over(el, e, shown.current);
+    cursor.over(el, e, shown.current, undefined, chance.random);
     sponge.hover(shown.current === 'sponge' && canShow(e));
   };
 
@@ -550,7 +552,7 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
     (e.currentTarget as Element | null)?.setPointerCapture?.(e.pointerId);
     shown.current = 'sponge';
     cursor.press(true);
-    if (now.current.surfaceEl) cursor.over(now.current.surfaceEl, e, 'sponge');
+    if (now.current.surfaceEl) cursor.over(now.current.surfaceEl, e, 'sponge', undefined, chance.random);
     sponge.hover(canShow(e));
   };
   const onPointerMove = (e: PointerEvent) => {
@@ -617,7 +619,7 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
       begin(g.x0, g.y0, g.id, true);
       const [hx, hy] = shareAt(g.cx, g.cy);
       const { box: b } = now.current.size;
-      if (!motionReduced()) suds.puff(sudsHost.current, { x: hx * b.w, y: hy * b.h });
+      if (!motionReduced()) suds.puff(sudsHost.current, { x: hx * b.w, y: hy * b.h }, chance.random);
       try { navigator.vibrate?.(8); } catch { /* not offered here */ }
     }, HOLD_MS);
   };

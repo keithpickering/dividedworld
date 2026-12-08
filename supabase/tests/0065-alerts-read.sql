@@ -258,10 +258,12 @@ begin
     raise notice '% reads % buffers', src, bufs;
     execute format('deallocate plan_%s', src);
   end loop;
-  -- The settlements both reads list are found by settled_ids (0423), a language sql function the plans above call and do not show: its statement, planned
+  -- The settlements both reads list are found by settled_ids (0423), a function the plans above call and do not show: its statement, planned
   -- as they run it (its parameters by position), finds the ledger lines by ledger_account and the crowd pay by wallet_events_crowd, never by a scan, and its
   -- buffers are inside the figures above. Run as the busy account's list runs it: every settlement before the cursor, a page of 30.
-  select regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(p.prosrc, '\mwho\M', '$1', 'g'), '\mlo\M', '$2', 'g'), '\mhi\M', '$3', 'g'),
+  -- settled_ids is plpgsql since 0466 (`return query` between its `begin` and `end`, as the two reads' above are): the statement alone is what is planned.
+  select regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(p.prosrc, '^\s*#variable_conflict[^\n]*\s*begin\s*return query\s*', ''), ';\s*end\s*$', ''),
+           '\mwho\M', '$1', 'g'), '\mlo\M', '$2', 'g'), '\mhi\M', '$3', 'g'),
            '\mafter\M', '$4', 'g'), '\mbefore\M', '$5', 'g'), '\mmost\M', '$6', 'g') into shown
   from pg_proc p where p.proname = 'settled_ids' and p.pronamespace = 'public'::regnamespace;
   if shown is null then raise exception 'settled_ids is a function with text to plan'; end if;

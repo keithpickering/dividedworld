@@ -39,7 +39,7 @@ export function useCopyGate(box: HTMLElement | null, covers: Covers): void {
       }
       if (ranges.length === 0) return;
       const judge = coveredAt(covers);
-      clipboard.setData('text/plain', ranges.map((r) => shownWords(box, r, judge)).filter((t) => t !== '').join('\n'));
+      clipboard.setData('text/plain', ranges.map((r) => shownWords(box, r, judge, 'copy')).filter((t) => t !== '').join('\n'));
       event.preventDefault();
     };
     box.addEventListener('copy', onCopy);

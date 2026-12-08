@@ -1,0 +1,278 @@
+import fs from 'node:fs';
+import { expect, test, type Page } from '@playwright/test';
+import type { E2eWindow } from './glass-screens.ts';
+
+/**
+ * Kick Me's rendered sign in a browser (docs/plans/2026-12-06-kick-me-renders-plan.md, Task 9; design, sections 1 to 5), on the in-memory fake the e2e build serves: a sign taped on a post, a kick that lands, a boo that
+ * lands, and where the words stand under it. The painter's arithmetic is Vitest's (instances/divided-world/ui/kick-me/*.test.ts); what is here is what only a browser decides: what is in the pixels of the frame the sign
+ * draws, the way e2e/season-two-cards.spec.ts's `wrappingDrawn` reads the present's box.
+ *
+ * The page holds two posts of the thread, each with its own sign (A, and B as the control). A sign's strip is painted from its play's id alone (its boot prints) and its boos (its splotches), so two fresh signs paint
+ * the same pixels in every frame until a print or a splotch is drawn on one of them: a frame of A against the same frame of B is exactly the prints and dirt A has and B has not, which is how a print is read without
+ * knowing where it was stamped. `differ` counts the pixels two frames do not share.
+ *
+ * Each case names the defect that turns it red, its poison, and `KB_POISON=<key>[,<key>]` (or `all`) plants it, as e2e/season-two-cards.spec.ts does: in the page, after the sign is drawn, never by skipping the action.
+ * Every key is in `POISON_KEYS`: a key the run is given that is not there fails the run.
+ */
+const POISON_KEYS = ['kick-rest-print', 'kick-stuck', 'kick-no-print', 'kick-dry', 'kick-under'] as const;
+const POISONED = new Set((process.env.KB_POISON ?? '').split(',').filter(Boolean));
+for (const key of POISONED) if (key !== 'all' && !(POISON_KEYS as readonly string[]).includes(key)) throw new Error(`KB_POISON names "${key}", which is no poison of e2e/kick-me.spec.ts: ${POISON_KEYS.join(', ')}`);
+const poisoned = (key: (typeof POISON_KEYS)[number]): boolean => POISONED.has(key) || POISONED.has('all');
+test.use({ bypassCSP: true, viewport: { width: 1280, height: 800 } });
+
+const manifest = JSON.parse(fs.readFileSync(new URL('../instances/divided-world/ui/kick-me/art/manifest.json', import.meta.url), 'utf8')) as { sheets: { rest: { frames: number } }; frame: { w: number; h: number }; border: number; signWidth: number; below: number };
+/** The rest strip's frames (4: stages 0 to 3), which its size and positions are shares of. */
+const REST_FRAMES = manifest.sheets.rest.frames;
+const TAG = 'THE-WORDS-UNDER-THE-SIGN';
+const WORDS = `${TAG} The physics in the original engine were never the problem, and I will say so again. I played forty of the contest entries last weekend, and the ones that felt good all used the default settings.`;
+/** The kicker: a Salty card that lands on any post with no setting, so each cast of it is a kick. */
+const KICKER = 'steel-chair';
+/** The boo: a kind in the Gimmick's quadrants. */
+const BOO = 'tomato';
+/** A frame of one sign differs from the control's by more than this many pixels when a print or splotch is on it, and by none when nothing is. */
+const PRINT_PIXELS = 300;
+const SPLOTCH_PIXELS = 100;
+/** The mud-range pixels of the clean first frame (measured: 4543 on the unprinted rest frame), and how many more a frame may hold before a print is in it (a real print adds about 107, the count is exact across signs and runs, so the slack is small). */
+const CLEAN_MUD = 4543;
+const MUD_SLACK = 30;
+
+const sign = (page: Page, which: 'a' | 'b') => page.locator('.dw-kick-frame').nth(which === 'a' ? 0 : 1);
+
+/** Seeds a thread with two posts of the demo's player's own, a sign on each, and opens it; returns once both signs are drawn. */
+async function open(page: Page) {
+  quiet(page);
+  await page.goto('/b/general');
+  await page.waitForFunction(() => '__kbFake' in globalThis);
+  const thread = await page.evaluate(async (words) => {
+    const w = globalThis as E2eWindow;
+    const fake = w.__kbFake;
+    const { me, characters } = w.__kbDemo;
+    /* The fake's clock is the world's own; the sign lasts three days from it, and the page reads its own clock, which is the later: the fake catches up first, or the sign is over as it is drawn. */
+    fake.clock.advance(Math.max(0, Date.now() - fake.clock.now()));
+    const made = fake.seed.thread('general', characters.hooligan, 'Kick Me', 'The thread the signs are on.');
+    const posts = [fake.seed.post(made.thread, characters.hooligan, words), fake.seed.post(made.thread, characters.hooligan, 'A control post, with a sign of its own.')];
+    fake.seed.cards(me, { 'kick-me': 2 });
+    for (const post of posts) {
+      const taped = await fake.useCard('kick-me', characters.hooligan, post, {}, '');
+      if (!taped.ok) throw new Error(`the sign was refused: ${taped.error}`);
+    }
+    (globalThis as unknown as { __kick: unknown }).__kick = { post: posts[0], casters: 0 };
+    return made.thread;
+  }, WORDS);
+  await page.evaluate((t) => { history.pushState(null, '', `/t/${t}`); window.dispatchEvent(new PopStateEvent('popstate')); }, thread);
+  await expect(page.locator('.dw-kick-frame')).toHaveCount(2, { timeout: 20_000 });
+  for (const which of ['a', 'b'] as const) await expect.poll(() => sign(page, which).evaluate((el) => el.style.backgroundImage.startsWith('url(')), { message: `sign ${which} is drawn from its painted strip`, timeout: 15_000 }).toBe(true);
+  await page.evaluate(() => document.fonts.ready);
+}
+
+const quieted = new WeakSet<Page>();
+function quiet(page: Page): void {
+  if (quieted.has(page)) return;
+  quieted.add(page);
+  void page.addInitScript(() => { try { sessionStorage.setItem('kb-demo-preferences', JSON.stringify({ gameSound: 'off' })); } catch { /* not kept */ } });
+}
+
+/** A Salty cast by another player on sign A's post, which the sign hands back (a kick); the page is signed in as the demo's player again after. */
+async function kick(page: Page): Promise<void> {
+  await page.evaluate(async (kicker) => {
+    const w = globalThis as E2eWindow;
+    const fake = w.__kbFake;
+    const { me } = w.__kbDemo;
+    const state = (globalThis as unknown as { __kick: { post: string; casters: number; caster?: string; character?: string } }).__kick;
+    if (state.caster === undefined) {
+      state.caster = fake.seed.account('kick-caster', { seasoned: true });
+      state.character = fake.seed.character(state.caster, 'Casty', 'face');
+    }
+    fake.seed.cards(state.caster, { [kicker]: 1 });
+    fake.signInAs(state.caster);
+    const answer = await fake.playCard(kicker, state.character!, state.post, {}, '');
+    fake.signInAs(me);
+    if (!answer.ok) throw new Error(`the cast was refused: ${answer.error}`);
+  }, KICKER);
+}
+
+/** A boo on sign A's post by a fresh player, after the sign went up. */
+async function boo(page: Page, n: number): Promise<void> {
+  const poison = poisoned('kick-dry');
+  await page.evaluate(async ({ kind, n, poison }) => {
+    const w = globalThis as E2eWindow;
+    const fake = w.__kbFake;
+    const state = (globalThis as unknown as { __kick: { post: string } }).__kick;
+    const at = Date.now();
+    const { me } = w.__kbDemo;
+    const who = fake.seed.account(`booer-${at}-${n}`, { seasoned: true });
+    const character = fake.seed.character(who, `Booer ${at} ${n}`, 'face');
+    /* The defect (poison `kick-dry`): the boo is answered and never counted, so no tally reaches the page. */
+    if (poison) fake.react = (async (post: string) => ({ ok: true, value: { act: post, tally: null } })) as unknown as typeof fake.react;
+    /* Through the fake's own `react`, as a player's press is, so the page is told of the new count. */
+    fake.signInAs(who);
+    const answer = await fake.react(state.post, character, kind);
+    fake.signInAs(me);
+    if (!answer.ok) throw new Error(`the boo was refused: ${answer.error}`);
+  }, { kind: BOO, n, poison });
+}
+
+/** Which frame of its strip a sign shows: its position is that frame's share of the strip over (frames - 1), and the strip is `frames` frames wide when at rest. */
+const shownFrame = (page: Page, which: 'a' | 'b') => sign(page, which).evaluate((el) => {
+  const frames = Number.parseFloat(el.style.backgroundSize) / 100;
+  return Math.round((Number.parseFloat(el.style.backgroundPosition) / 100) * (frames - 1));
+});
+/** The sign has come to rest on this frame of its rest strip (a kick plays its own strip first). */
+const restsOn = (page: Page, which: 'a' | 'b', frame: number) => expect.poll(() => sign(page, which).evaluate((el) => { const c = getComputedStyle(el); return { at: c.backgroundPosition, size: c.backgroundSize }; }).then((s) => `${Math.round(Number.parseFloat(s.at) * (REST_FRAMES - 1) / 100)}@${s.size}`), { message: `sign ${which} rests on frame ${frame}`, timeout: 10_000 }).toBe(`${frame}@${REST_FRAMES * 100}% 100%`);
+
+/** How many opaque pixels of sign A's shown frame are in the mud colors' range: r under 90, g/r 0.6 to 0.8, b/r 0.38 to 0.62. */
+const mudPixels = (page: Page): Promise<number> => page.evaluate(async () => {
+  const el = document.querySelector<HTMLElement>('.dw-kick-frame')!;
+  const image = new Image();
+  image.src = /url\("?([^"]+)"?\)/u.exec(el.style.backgroundImage)![1]!;
+  await image.decode();
+  const frames = Number.parseFloat(el.style.backgroundSize) / 100;
+  const index = Math.round((Number.parseFloat(el.style.backgroundPosition) / 100) * (frames - 1));
+  const w = image.naturalWidth / frames;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = image.naturalHeight;
+  const g = canvas.getContext('2d')!;
+  g.drawImage(image, -index * w, 0);
+  const d = g.getImageData(0, 0, canvas.width, canvas.height).data;
+  let n = 0;
+  for (let i = 0; i < d.length; i += 4) { const r = d[i]!; if (d[i + 3]! > 250 && r < 90 && d[i + 1]! / r > 0.6 && d[i + 1]! / r < 0.8 && d[i + 2]! / r > 0.38 && d[i + 2]! / r < 0.62) n++; }
+  return n;
+});
+
+/**
+ * How many pixels sign `a`'s frame `fa` does not share with sign `b`'s frame `fb` (a channel off by more than 10), and how many of the first are opaque: read from the painted strips' pixels (the strip is an object URL,
+ * so what it paints is in the picture and in no attribute).
+ */
+async function differ(page: Page, fa: number | 'shown', fb: number | 'shown'): Promise<{ readonly differ: number; readonly opaque: number }> {
+  return page.evaluate(async ({ fa, fb }) => {
+    const frame = async (el: HTMLElement, f: number | 'shown') => {
+      const url = /url\("?([^"]+)"?\)/u.exec(el.style.backgroundImage)![1]!;
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      const frames = Number.parseFloat(el.style.backgroundSize) / 100;
+      const index = f === 'shown' ? Math.round((Number.parseFloat(el.style.backgroundPosition) / 100) * (frames - 1)) : f;
+      const w = image.naturalWidth / frames;
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = image.naturalHeight;
+      const g = canvas.getContext('2d')!;
+      g.drawImage(image, -index * w, 0);
+      return g.getImageData(0, 0, canvas.width, canvas.height).data;
+    };
+    const [a, b] = [...document.querySelectorAll<HTMLElement>('.dw-kick-frame')];
+    /* A sign between strips is drawn from its stand-in, which has no frame: nothing to compare yet. */
+    if (!a || !b) return { differ: -1, opaque: 0 };
+    const da = await frame(a!, fa), db = await frame(b!, fb);
+    let differs = 0, opaque = 0;
+    for (let i = 0; i < da.length; i += 4) {
+      if (da[i + 3]! > 230) opaque++;
+      if (Math.max(Math.abs(da[i]! - db[i]!), Math.abs(da[i + 1]! - db[i + 1]!), Math.abs(da[i + 2]! - db[i + 2]!), Math.abs(da[i + 3]! - db[i + 3]!)) > 10) differs++;
+    }
+    return { differ: differs, opaque };
+  }, { fa, fb });
+}
+
+/**
+ * Poison `kick-rest-print`: a boot print stamped on every fresh sign's frame, A's and the control's (a small dark smudge of a real print's size), so the two still agree; fails at "a fresh sign's frame carries no more mud-dark pixels than the clean cardboard's".
+ */
+test('Kick Me: a sign is taped on, drawn from its sprite, and a fresh sign shows no print', async ({ page }) => {
+  await open(page);
+  const a = sign(page, 'a');
+  await expect(a).toHaveAttribute('aria-label', /Kick Me sign: 3 of 3 Salty Moves still go back/);
+  expect(await shownFrame(page, 'a'), 'a fresh sign shows the first frame of its strip').toBe(0);
+  /* The defect: a print on the first frame of every fresh sign (A and the control alike, so they still agree), drawn over the strip. */
+  if (poisoned('kick-rest-print')) await page.locator('.dw-kick-frame').evaluateAll(async (els) => { for (const el of els as HTMLElement[]) {
+    const image = new Image();
+    image.src = /url\("?([^"]+)"?\)/u.exec(el.style.backgroundImage)![1]!;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const g = canvas.getContext('2d')!;
+    g.drawImage(image, 0, 0);
+    g.fillStyle = '#3b2a1c';
+    g.beginPath();
+    g.arc(image.naturalWidth / 8, 150, 6, 0, 7); /* about 113 px of mud, a real print's size in this range */
+    g.fill();
+    el.style.backgroundImage = `url(${canvas.toDataURL()})`;
+  } });
+  const fresh = await differ(page, 'shown', 'shown');
+  expect(fresh.opaque, 'the frame is the painted sign, not an empty picture').toBeGreaterThan(10_000);
+  expect(fresh.differ, "a fresh sign's frame has no print: it is the control's, pixel for pixel").toBe(0);
+  /* The absolute check, for a print on every sign at once: the pixels in the mud colors' range (a print's #2e2218 to #4a3322; the lettering is redder and falls out of it). The clean frame holds CLEAN_MUD of them,
+     measured on the unprinted rest frame (its shading and corrugation are dark brown too), which is deterministic; a print stamped on it adds more than the slack. */
+  expect(await mudPixels(page), "a fresh sign's frame carries no more mud-dark pixels than the clean cardboard's").toBeLessThanOrEqual(CLEAN_MUD + MUD_SLACK);
+});
+
+/**
+ * Poison `kick-stuck`: the sign held on its first frame whatever lands; fails at "a kick crumples the sign: it rests on the next frame". Poison `kick-no-print`: the sign drawn from the control's strip, so no print of
+ * its own; fails at "the kicked frame has a print in it".
+ */
+test('Kick Me: a Salty cast lands, the sign crumples a stage and a boot print is in its frame', async ({ page }) => {
+  await open(page);
+  expect(await shownFrame(page, 'a')).toBe(0);
+  expect((await differ(page, 0, 0)).differ, 'sign A and the control agree before the kick').toBe(0);
+  await plantBefore(page);
+  await kick(page);
+  await restsOn(page, 'a', 1);
+  await expect(sign(page, 'a')).toHaveAttribute('aria-label', /2 of 3 Salty Moves/);
+  await expect(page.locator('.dw-kick-grit')).toHaveCount(0, { timeout: 5000 });
+  if (poisoned('kick-no-print')) await page.evaluate(() => { const [a, b] = [...document.querySelectorAll<HTMLElement>('.dw-kick-frame')]; a!.style.backgroundImage = b!.style.backgroundImage; });
+  const first = await differ(page, 1, 1);
+  expect(first.differ, 'the kicked frame has a print in it (its frame against the control\'s, which has none)').toBeGreaterThan(PRINT_PIXELS);
+  const stayed = await differ(page, 0, 0);
+  expect(stayed.differ, 'and the sign\'s first frame is still clean').toBe(0);
+});
+
+/** Holds the sign on its first frame before a kick (poison `kick-stuck`), with the sheet's own `!important`: the rules of the page take no inline style of the effect. */
+async function plantBefore(page: Page): Promise<void> {
+  if (!poisoned('kick-stuck')) return;
+  await page.addStyleTag({ content: '.dw-kick-frame { background-position: 0% 0% !important; background-size: 400% 100% !important; }' });
+}
+
+/**
+ * Poison `kick-dry`: a boo the page is never told of (the fake's `react` answers and counts nothing), so no dirt; fails at "one boo paints a splotch".
+ */
+test('Kick Me: a boo raises the dirt', async ({ page }) => {
+  await open(page);
+  expect((await differ(page, 0, 0)).differ, 'nothing is on the sign before a boo').toBe(0);
+  await boo(page, 1);
+  await expect.poll(async () => (await differ(page, 0, 0)).differ, { message: 'one boo paints a splotch', timeout: 10_000 }).toBeGreaterThan(SPLOTCH_PIXELS);
+  const one = (await differ(page, 0, 0)).differ;
+  for (let i = 2; i <= 5; i++) await boo(page, i);
+  await expect.poll(async () => (await differ(page, 0, 0)).differ, { message: 'a boo is dirt on the sign: four more raise it', timeout: 15_000 }).toBeGreaterThan(one + SPLOTCH_PIXELS);
+});
+
+/**
+ * Poison `kick-under`: the words lifted 80 px, as if the post's room for the sign were gone, so the first line sits under the sign; fails at "the first line of words is clear of the sign".
+ */
+test('Kick Me: at stage 3 the post\'s first line of words is not under the sign', async ({ page }) => {
+  await open(page);
+  for (let k = 1; k <= 3; k++) { await kick(page); await restsOn(page, 'a', k); }
+  await expect(sign(page, 'a')).toHaveAttribute('aria-label', /0 of 3 Salty Moves/);
+  if (poisoned('kick-under')) await page.addStyleTag({ content: '.dw-kick > :not(.dw-kick-layer) { position: relative; top: -80px; }' });
+  await page.evaluate(() => document.fonts.ready);
+  const box = await page.evaluate((tag) => {
+    const frame = document.querySelector<HTMLElement>('.dw-kick-frame')!;
+    const area = frame.closest('article')!.querySelector<HTMLElement>('.kb-act-main[data-kb-content-area]')!;
+    const walker = document.createTreeWalker(area, NodeFilter.SHOW_TEXT);
+    let line: DOMRect | null = null;
+    for (let n = walker.nextNode(); n && !line; n = walker.nextNode()) {
+      const at = (n.textContent ?? '').indexOf(tag);
+      if (at < 0) continue;
+      const range = document.createRange();
+      range.setStart(n, at);
+      range.setEnd(n, at + tag.length);
+      line = range.getBoundingClientRect();
+    }
+    const f = frame.getBoundingClientRect();
+    return { frame: { top: f.top, width: f.width }, line: line ? { top: line.top } : null };
+  }, TAG);
+  expect(box.line, 'the first line of the post is found').not.toBeNull();
+  /* The lowest the sign reaches: the frame's border row, plus `below` of the sign's width, at the frame's scale (the frame is 432 px wide for a 320 px sign). */
+  const scale = box.frame.width / manifest.frame.w;
+  const reaches = box.frame.top + (manifest.border + manifest.below * manifest.signWidth) * scale;
+  expect(box.line!.top, 'the first line of words is clear of the sign (px below its lowest edge)').toBeGreaterThanOrEqual(reaches - 1);
+});

@@ -27,6 +27,7 @@ import { lowerFirst } from '../copy-words.ts';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
 import './visit.css';
 import './forms.css';
+import { BoardButton } from '../button/BoardButton.tsx';
 
 /** The Lens tab kinds the forms take: pseudo-kinds like a visit's, which no card key can be. */
 export const REPORT_KIND = 'report';
@@ -186,7 +187,7 @@ export function ReportForm({ post, seq, ready, onSpin }: { readonly post: Id; re
         </p>
       </div>
       <div className="kb-lens-section kb-mod-field">
-        <h3 className="kb-visit-heading"><label htmlFor={`${ids}-reason`}>Why (shown with your report)</label></h3>
+        <h3 className="kb-visit-heading kb-glass-display-face"><label htmlFor={`${ids}-reason`}>Why (shown with your report)</label></h3>
         <textarea
           id={`${ids}-reason`} className="kb-mod-textarea" rows={3} value={reason} aria-describedby={`${ids}-count`} aria-invalid={over ? 'true' : undefined}
           onChange={(e) => { setReason(e.target.value); if (refusal) setRefusal(null); }}
@@ -313,7 +314,7 @@ export function AppealForm({ infraction, visit, nameOf, modPronouns = null, ban,
         )}
       </div>
       <div className="kb-lens-section kb-mod-field">
-        <h3 className="kb-visit-heading"><label htmlFor={`${ids}-plea`}>Your plea (public)</label></h3>
+        <h3 className="kb-visit-heading kb-glass-display-face"><label htmlFor={`${ids}-plea`}>Your plea (public)</label></h3>
         <textarea
           id={`${ids}-plea`} className="kb-mod-textarea" rows={4} value={plea} aria-describedby={`${ids}-count`} aria-invalid={over ? 'true' : undefined}
           onChange={(e) => { setPlea(e.target.value); if (refusal) setRefusal(null); }}
@@ -360,12 +361,12 @@ export function BanAppeal({ character, ban, onSpin, glass }: { readonly characte
           Appeal to the Boss · {auraWords(instance.settings.modBots.appealPrice)}
         </GlassButton>
       ) : (
-        <button
-          ref={opener} type="button" className="kb-button kb-ban-appeal" aria-haspopup="dialog" aria-busy={busy ? 'true' : undefined}
+        <BoardButton
+          glyph="appeal" ref={opener} type="button" className="kb-ban-appeal" aria-haspopup="dialog" aria-busy={busy ? 'true' : undefined}
           onClick={() => { if (!busy) void open(); }} {...rest}
         >
           Appeal to the Boss · {auraWords(instance.settings.modBots.appealPrice)}
-        </button>
+        </BoardButton>
       )}
       {/* refusal-line: the screen's own sentence, never server text */}
       {failed && <span role="alert" className="kb-visit-terms"> {PREPARED_FAILED}</span>}
@@ -393,9 +394,9 @@ export function MoveAppeal({ move, onUsed }: { readonly move: MoveAppealFacts; r
   const close = () => { setOpen(false); if (made.current) onUsed(); };
   return (
     <>
-      <button ref={opener} type="button" className="kb-button" data-kb-size="small" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+      <BoardButton glyph="appeal" ref={opener} type="button" size="small" aria-haspopup="dialog" onClick={() => setOpen(true)}>
         Appeal to {lowerFirst(move.hearer)} · {auraWords(instance.settings.modBots.appealPrice)}
-      </button>
+      </BoardButton>
       <Layers>
       {open && (
         <Overlay title="Appeal the move" surface="log" kicker={`Appeal to ${lowerFirst(move.hearer)}`} onClose={close} returnFocusTo={() => opener.current}>

@@ -55,7 +55,7 @@ describe('the machine\'s marquee', () => {
   const sign = () => document.querySelector('.kb-vending-sign')!;
   const names = ['FIRST NAME', 'SECOND NAME', 'THIRD NAME'];
   test('draws the entry the random function picks, and the group keeps the shop\'s plain name', async () => {
-    renderIn(seeded(300), <Vending />, { instance: shop, cards: faces, path: '/vending', copy: { shopName: 'Plain Shop', marquees: names }, random: () => 0.5 });
+    renderIn(seeded(300), <Vending />, { instance: shop, cards: faces, path: '/vending', copy: { shopName: 'Plain Shop', marquees: names }, chance: { random: () => 0.5, seed: () => 0 } });
     expect(await screen.findByRole('group', { name: 'Plain Shop' })).toBeInTheDocument();
     expect(sign()).toHaveTextContent('SECOND NAME');
     expect(sign().closest('[aria-hidden="true"]')).not.toBeNull();
@@ -127,8 +127,8 @@ describe('the machine as the Vending board draws it', () => {
   test('on the phone the head\'s box does not reach past the column, which would scroll the page sideways', () => {
     const css = readFileSync('engine/ui/vending/vending.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     const rule = css.match(/:where\(:root\[data-kb-layout='phone'\]\) \.kb-vending-head \{([^}]*)\}/)?.[1] ?? '';
-    expect(rule).toMatch(/margin:\s*-16px 0/);
-    expect(rule).toMatch(/padding:\s*16px 0/);
+    expect(rule).toMatch(/margin:\s*calc\(-1 \* var\(--kb-glass-space-m\)\) 0/);
+    expect(rule).toMatch(/padding:\s*var\(--kb-glass-space-m\) 0/);
   });
 
   test('the wallet panel says solid only, the wallet before and after, and the hand before and after', async () => {
@@ -195,11 +195,12 @@ describe('the info button on each card\'s slot', () => {
     expect(dialog.textContent).not.toContain('1.00+');
   });
 
-  test('the card info\'s title is the large display size (the play form\'s), and the medium one on the phone (the boards draw 60px and 40px)', () => {
+  test('the card info\'s title is the headline role (the play form\'s), and the role\'s own phone size, 40, on the phone (the boards draw 60px and 40px)', () => {
     const css = readFileSync('engine/ui/vending/vending.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     const rule = (selector: string) => css.match(new RegExp(`${selector.replace(/[.[\]()':=-]/g, '\\$&')}\\s*\\{([^}]*)\\}`))?.[1] ?? '';
-    expect(rule('.kb-vending-about-dialog--card .kb-glass-dialog-head')).toMatch(/font-size:\s*var\(--kb-glass-size-display-l\)/);
-    expect(rule(":where(:root[data-kb-layout='phone']) .kb-vending-about-dialog--card .kb-glass-dialog-head")).toMatch(/font-size:\s*var\(--kb-glass-size-display-m\)/);
+    expect(rule('.kb-vending-about-dialog--card .kb-glass-dialog-head')).toMatch(/font-size:\s*var\(--kb-glass-type-headline-size\)/);
+    /* The headline's size is 40 on the phone layout by itself (glass/tokens.css), so the phone has no rule of its own to restate it. */
+    expect(css).not.toMatch(/phone'\]\) \.kb-vending-about-dialog--card \.kb-glass-dialog-head/);
   });
 
   test('a card whose play costs nothing more says its price alone', async () => {

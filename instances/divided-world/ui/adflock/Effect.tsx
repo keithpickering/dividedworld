@@ -50,8 +50,8 @@ const px = (n: number): string => `${Math.round(n * 100) / 100}px`;
 const rect = (el: Element): DOMRect => el.getBoundingClientRect();
 
 export function AdFlockEffect({ post, plays, covered, still, moment, show, met, children }: EffectProps) {
-  const { settings, random: given } = useKayfa();
-  const random = given ?? Math.random;
+  const { settings, chance } = useKayfa();
+  const random = chance.random;
   /* A moment is the post as it was at a time, drawn again each time it is shown: its flock is seeded from its play, so it is the same flock each time. A live post draws from the screen's random. */
   const seedOf = plays[0]?.id ?? post.id;
   const momentRandom = useMemo(() => (moment ? seeded(seedOf) : null), [moment !== null, seedOf]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -285,7 +285,7 @@ function AdWindow({ win, level, maxH, bar, onPress, onCta, onNoThanks, onRaise, 
   const title = useId();
   const image = ad.art.includes('/');
   return (
-    <div role="dialog" aria-labelledby={title} className={`dw-ad dw-ad-${ad.look}`} onPointerDown={onRaise}
+    <div role="dialog" aria-labelledby={title} className={`dw-ad dw-ad-${ad.look}`} data-kb-obstacle="" onPointerDown={onRaise}
       style={{ left: px(win.x), top: px(win.y), zIndex: level, ...(maxH !== undefined ? { maxHeight: px(maxH) } : {}), ...(win.glide ? { transition: 'left .18s, top .18s' } : {}), width: sizeOf(ad, Infinity).w }}>
       <div ref={bar} className="dw-ad-tb" role="group" tabIndex={0} aria-label={`${ad.title}, title bar: drag it, or press an arrow key, to move this window`}
         onPointerDown={onBarDown} onPointerMove={onBarMove} onPointerUp={onBarUp} onPointerCancel={onBarUp} onKeyDown={onBarKey}>

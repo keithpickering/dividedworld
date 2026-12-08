@@ -16,9 +16,14 @@ const manifest: BoardManifest = {
   build: { story: 'boards-00-hud-past-the-cap--past-the-cap' },
   landmarks: [
     { id: 'hud', role: 'region', name: 'Game HUD', type: false, box: 'across' },
+    /*
+     * The orbs' figure is the `heading` role's 40px where the board draws it 46px (the scale's mapping of a 46px size), and the cap and the estimate are the `read` role's 22px
+     * at the `strong` weight (800 where the board draws 700): the cap stands 24.6px left of the board's place (16px before the scale) and 8px higher, and the estimate 4.6px left
+     * and 15px lower (16px before; the aura's top margin is the `s` step, 12px where the board draws 10px). docs/plans/2026-12-03-glass-language-design.md section 10.
+     */
     { id: 'aura', role: 'text', name: 'AURA', within: 'hud', origin: 'hud', box: 'position', type: false },
-    { id: 'figure-cap', role: 'text', name: '/ 6.00', within: 'hud', origin: 'hud', box: 'position', type: false, buildShift: { x: -16 } },
-    { id: 'over', role: 'text', name: '+0.85 EST. PAST THE CAP', buildName: '+0.85 est. past the cap', within: 'hud', origin: 'hud', box: 'position', type: false, buildShift: { y: 16 } },
+    { id: 'figure-cap', role: 'text', name: '/ 6.00', within: 'hud', origin: 'hud', box: 'position', type: false, buildShift: { x: -24.6, y: -8 } },
+    { id: 'over', role: 'text', name: '+0.85 EST. PAST THE CAP', buildName: '+0.85 est. past the cap', within: 'hud', origin: 'hud', box: 'position', type: false, buildShift: { x: -4.6, y: 15 } },
     { id: 'way', role: 'text', name: "Spend some before the settlement, or it won't fit.", within: 'hud', origin: 'hud', box: 'position', type: false },
   ],
 };

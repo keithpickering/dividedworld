@@ -217,7 +217,10 @@ for (const [name, story] of [['Whoops!', 'boards-01-lens--lens-whoops-who'], ['S
       await settled(page, { loops: true });
       const l = (await lens.boundingBox())!;
       expect(l.x + l.width).toBeCloseTo(1920 - 16, 0);
-      expect(l.y).toBeCloseTo(16, 0);
+      /* 16px below the browser toolbar, which the dock clears (design 2026-12-06-browser-toolbar-design, section 8). */
+      const toolbar = await page.evaluate(() => document.querySelector('.kb-tb')!.getBoundingClientRect().bottom);
+      expect(toolbar, 'the toolbar is drawn on this board page').toBeGreaterThan(0);
+      expect(l.y).toBeCloseTo(toolbar + 16, 0);
       expect(l.y + l.height).toBeLessThanOrEqual(1080);
       /* The post moves aside for it (e2e/lens-room.spec.ts holds this at every width): its words and the post are all left of the dock. */
       await page.waitForTimeout(600);

@@ -25,7 +25,7 @@ const say = async (text: string) => {
   return box;
 };
 const post = (seq: number) => document.getElementById(`post-${seq}`)!;
-const live = () => document.querySelector('.kb-thread [aria-live="polite"]')!;
+const live = () => document.querySelector('.kb-thread [aria-live="polite"]:not(form *)')!;
 
 describe('an answer that never came back', () => {
   test('a reply that did go through is found in the thread: the draft is cleared and the post shown, nothing is sent twice', async () => {

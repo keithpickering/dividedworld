@@ -24,10 +24,13 @@ const DARK = `
 :root[data-kb-mode="dark"] { --kb-page-bg: #bb0001; --kb-fg: #bb0002; --kb-meter-face: #bb0003; --kb-meter-lo: #bb0004; --kb-meter-hi: #bb0005; --kb-meter-dark: #bb0006; --kb-meter-fill: #bb0007; }
 `;
 
-async function viteBuild(theme: string, base?: string): Promise<string> {
+type Options = { base?: string; glassPaths?: string[]; throbber?: boolean };
+
+async function viteBuild(theme: string, { base, glassPaths, throbber }: Options = {}): Promise<string> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'splash-plugin-'));
   made.push(dir);
   fs.writeFileSync(path.join(dir, 'theme.css'), theme);
+  fs.writeFileSync(path.join(dir, 'strip.webp'), 'RIFFnotreallyawebp');
   fs.writeFileSync(path.join(dir, 'main.js'), 'document.getElementById("root").textContent = "app";\n');
   fs.writeFileSync(path.join(dir, 'index.html'), '<!doctype html><html><head><meta charset="utf-8"><title>t</title></head><body><div id="root"></div><script type="module" src="/main.js"></script></body></html>');
   await build({
@@ -35,18 +38,25 @@ async function viteBuild(theme: string, base?: string): Promise<string> {
     configFile: false,
     logLevel: 'silent',
     ...(base ? { base } : {}),
-    plugins: [splashPlugin({ fallbackTheme: path.join(dir, 'theme.css') })],
+    plugins: [splashPlugin({
+      fallbackTheme: path.join(dir, 'theme.css'),
+      ...(glassPaths ? { glassPaths } : {}),
+      ...(throbber ? { throbber: { strip: path.join(dir, 'strip.webp'), frames: 10 } } : {}),
+    })],
     build: { outDir: path.join(dir, 'dist'), emptyOutDir: true },
   });
   return dir;
 }
 
-async function built(theme: string, base?: string): Promise<{ html: string; css: string; dir: string }> {
-  const dir = await viteBuild(theme, base);
+async function built(theme: string, options: Options = {}): Promise<{ html: string; css: string; js: string; dir: string }> {
+  const { base } = options;
+  const dir = await viteBuild(theme, options);
   const html = fs.readFileSync(path.join(dir, 'dist/index.html'), 'utf8');
   const href = /<link[^>]*rel="stylesheet"[^>]*href="([^"]+)"/u.exec(html)?.[1] ?? '';
   const css = href ? fs.readFileSync(path.join(dir, 'dist', href.slice((base ?? '/').length)), 'utf8') : '';
-  return { html, css, dir };
+  const src = /<script\b[^>]*\ssrc="([^"]+)"/u.exec(html)?.[1] ?? '';
+  const js = src ? fs.readFileSync(path.join(dir, 'dist', src.slice((base ?? '/').length)), 'utf8') : '';
+  return { html, css, js, dir };
 }
 
 describe('splashPlugin', () => {
@@ -80,6 +90,14 @@ describe('splashPlugin', () => {
     expect(css).toContain('.kb-splash-meter');
   });
 
+  test("the throbber box's color is the engine's --kb-tb-throbber-bg, not a literal of the plugin's", async () => {
+    const tokens = fs.readFileSync(path.join(__dirname, '../engine/ui/tokens.css'), 'utf8');
+    const want = themeBlocks(tokens).root.get('--kb-tb-throbber-bg');
+    expect(want).toBeTruthy();
+    const { css } = await built(LIGHT);
+    expect(css).toContain(`--kb-splash-throbber-bg: ${want};`);
+  });
+
   test('a light-only theme writes no dark block', async () => {
     const { css } = await built(LIGHT);
     expect(css).toMatch(/--kb-splash-page-bg:\s*#aa0001/u);
@@ -87,7 +105,7 @@ describe('splashPlugin', () => {
     expect(css).not.toMatch(/#bb00/u);
   });
 
-  test("a dark block that sets only the page and text colors takes the engine's dark meter colors", async () => {
+  test("a dark block that sets only the page and text colors takes the engine's meter colors, which are Windows Classic's in dark as in light", async () => {
     const engine = themeBlocks(fs.readFileSync(path.join(__dirname, '../engine/ui/tokens.css'), 'utf8'));
     const engineDark = new Map([...engine.root, ...engine.dark]);
     const light = `:root[data-kb-mode="light"] { --kb-page-bg: #aa0001; --kb-fg: #aa0002; --kb-meter-face: #aa0003; --kb-meter-lo: #aa0004; --kb-meter-hi: #aa0005; --kb-meter-dark: #aa0006; --kb-meter-fill: #aa0007; }\n`;
@@ -102,13 +120,58 @@ describe('splashPlugin', () => {
     }
   });
 
+  test("the toolbar's words and Address well are the engine's --kb-tb-black and --kb-tb-white in both modes, whatever the theme sets", async () => {
+    const tokens = fs.readFileSync(path.join(__dirname, '../engine/ui/tokens.css'), 'utf8');
+    const root = themeBlocks(tokens).root;
+    const { css } = await built(LIGHT + DARK);
+    expect(root.get('--kb-tb-white')).toBeTruthy();
+    expect(root.get('--kb-tb-black')).toBeTruthy();
+    expect(css).toContain(`--kb-splash-tb-paper: ${root.get('--kb-tb-white')};`);
+    expect(css).toContain(`--kb-splash-tb-ink: ${root.get('--kb-tb-black')};`);
+    /* Set once, outside the dark block: a dark mode does not change them. */
+    expect(/@media \(prefers-color-scheme: dark\) \{[\s\S]*?\n\}\n/u.exec(css)?.[0]).not.toContain('--kb-splash-tb-');
+  });
+
   test('a fallback theme with a var() that resolves to nothing fails the build', async () => {
     await expect(viteBuild(LIGHT + ':root { --kb-meter-fill: var(--kb-no-such-token); }\n')).rejects.toThrow(/resolves to nothing/u);
   });
 
   test("under a sub-path base the page names the assets under it", async () => {
-    const { html } = await built(LIGHT, '/sub/');
+    const { html } = await built(LIGHT, { base: '/sub/' });
     expect(/<script\b[^>]*\ssrc="([^"]+)"/u.exec(html)?.[1]).toMatch(/^\/sub\/assets\//u);
     expect(/<link[^>]*rel="stylesheet"[^>]*href="([^"]+)"/u.exec(html)?.[1]).toMatch(/^\/sub\/assets\//u);
+  });
+
+  test('the glass paths are written into the splash script as the list it is given', async () => {
+    const { js } = await built(LIGHT, { glassPaths: ['/settings', '/sign-in'] });
+    expect(js).toContain('"/settings"');
+    expect(js).toContain('"/sign-in"');
+    expect(js).toMatch(/glassPaths:\[\s*"\/settings",\s*"\/sign-in"\s*\]/u);
+  });
+
+  test('a build with no glass paths hands the script an empty list', async () => {
+    const { js } = await built(LIGHT);
+    expect(js).toMatch(/glassPaths:\[\]/u);
+  });
+
+  test("the instance's strip is emitted as an asset and its URL and frame count are written into the stylesheet", async () => {
+    const { html, css, dir } = await built(LIGHT, { throbber: true });
+    const url = /--kb-splash-throbber:\s*url\("([^"]+)"\)/u.exec(css)?.[1] ?? '';
+    expect(url).toMatch(/^\/assets\/strip-[\w-]+\.webp$/u);
+    expect(fs.existsSync(path.join(dir, 'dist', url.slice(1)))).toBe(true);
+    expect(css).toMatch(/--kb-splash-throbber-frames:\s*10\b/u);
+    expect(html).not.toMatch(/kb-splash-globe/u);
+  });
+
+  test('a build with no throbber writes the default globe as an inline SVG and no strip', async () => {
+    const { html, css } = await built(LIGHT);
+    expect(html).toMatch(/<svg[^>]*kb-splash-globe/u);
+    expect(css).toMatch(/--kb-splash-throbber:\s*none/u);
+    expect(html).not.toMatch(/\sstyle\s*=/iu);
+  });
+
+  test('the strip is served under the sub-path base', async () => {
+    const { css } = await built(LIGHT, { base: '/sub/', throbber: true });
+    expect(/--kb-splash-throbber:\s*url\("([^"]+)"\)/u.exec(css)?.[1]).toMatch(/^\/sub\/assets\/strip-/u);
   });
 });

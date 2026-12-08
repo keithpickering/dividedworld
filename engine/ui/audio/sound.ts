@@ -9,9 +9,9 @@
  *
  * A caption is said once a play resolves, because a play is async (a file is fetched and decoded before it sounds): for the
  * length of the sound if it sounded, and for `CAPTION_MS` if it was skipped (locked, its bus off, a failed load) and it is a
- * game sound. An interface sound's caption is said only when it sounds; the design leaves this open until the first interface
- * sound. A skipped play resolves at once (nothing is fetched), so its caption appears at once; a sound that sounds says it as
- * it starts. A loop's caption is held while its gain is above `HELD_FROM`, and a skipped game loop still holds it.
+ * game sound. An interface sound's caption is said only when it sounds: a sound the board itself makes, apart from the game, is
+ * captioned while it is heard and not when its bus is off (the owner, on the first interface sounds, 2026-12-07). A skipped
+ * play resolves at once (nothing is fetched), so its caption appears at once; a sound that sounds says it as it starts. A loop's caption is held while its gain is above `HELD_FROM`, and a skipped game loop still holds it.
  *
  * `createSound(deps)` makes an instance with its own mixer and listeners, for tests; the module's own instance uses the real
  * `AudioContext` and `fetch`, and `resetSound(deps)` swaps it for a fresh one (a test's).

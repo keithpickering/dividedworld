@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MAX_DEPTH, parse, type BbNode } from './parse.ts';
-import { excerptText, quotedActs, visibleText, visibleWalk } from './visible.ts';
+import { excerptText, plainText, plainWalk, quotedActs, visibleText, visibleWalk } from './visible.ts';
 
 const ACT = '0f8fad5b-d9cb-469f-a165-70867728950e';
 const seen = (input: string) => visibleText(parse(input));
@@ -141,4 +141,17 @@ test('a bare address after a cut keeps its offsets in the visible text', () => {
   const { text, links } = visibleWalk(parse(`go ${bold(`[quote=${ID(900)}]cats[/quote]`)} then https://d.example/z end`));
   assert.equal(text, 'go \n then https://d.example/z end');
   assert.deepEqual(links.map((l) => text.slice(l.start, l.end)), ['https://d.example/z']);
+});
+
+test('a mention is one separator and no words in the card walk, with no offset; the plain words give @ and its name', () => {
+  const id = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
+  const tree = parse(`hi @[Pipewrench II](${id}) there`);
+  const walked = visibleWalk(tree);
+  assert.equal(walked.text, 'hi \n there');
+  const m = tree.find((n) => n.type === 'mention') as BbNode;
+  assert.ok(m);
+  assert.equal(walked.offsets.has(m), false);
+  assert.equal(plainWalk(tree).text, 'hi @Pipewrench II there');
+  assert.equal(plainText(tree), 'hi @Pipewrench II there');
+  assert.equal(plainText(parse(`[b]@[x](${id})[/b] [url=https://a.b]y[/url]`)), '@x \n');
 });

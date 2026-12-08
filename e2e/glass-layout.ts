@@ -152,6 +152,25 @@ export interface LayoutFacts {
 
 /** Heights are compared to within this, in px. */
 export const HEIGHT_TOLERANCE = 1;
+
+/** A line's vertical span: a text rect's top and bottom. */
+export interface Span { readonly top: number; readonly bottom: number }
+
+/**
+ * How many lines a block's text rects fall on. Two rects share a line when their vertical spans overlap by more than half of the
+ * shorter one: glyphs from different fonts on one line differ by a pixel or two in top (a multiplication sign and a digit, 1.37px at
+ * 32px type), and a rounded top puts those on either side of a bucket edge. Rects are grouped in order of top against the group's span.
+ */
+export function lineCount(spans: readonly Span[]): number {
+  const groups: { top: number; bottom: number }[] = [];
+  for (const q of [...spans].sort((a, b) => a.top - b.top)) {
+    const g = groups.find((x) => Math.min(x.bottom, q.bottom) - Math.max(x.top, q.top) > Math.min(x.bottom - x.top, q.bottom - q.top) / 2);
+    if (g) { g.top = Math.min(g.top, q.top); g.bottom = Math.max(g.bottom, q.bottom); }
+    else groups.push({ top: q.top, bottom: q.bottom });
+  }
+  return groups.length;
+}
+
 /** Other lengths (a rect's edge past a bound, a corner in a cut) are compared to within this. */
 const EDGE = 1;
 /** An upright is upright when its net skew is within this (tan of the face's 10 degrees is 0.176). */

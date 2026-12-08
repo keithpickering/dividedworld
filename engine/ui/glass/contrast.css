@@ -13,6 +13,8 @@
  * the `high` key at 7:1 against the bare ground; e2e/glass-preferences.spec.ts holds that each
  * line stands on solid ground.
  */
+/* world: glass */
+
 :root[data-kb-contrast='high'] .kb-glass-content,
 :root[data-kb-contrast='high'] .kb-glass-menu {
   background: var(--kb-glass-ground);

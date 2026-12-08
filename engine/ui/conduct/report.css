@@ -3,6 +3,7 @@
  * owner's brief: no card, mark, neon, gold or pink, nothing animated. Every color is a glass token that is neither a mark's nor a game's: text, its pale link ink, the
  * field colors. Report.test.tsx holds the entry's and the note's rules to that list.
  */
+/* world: glass */
 
 /* ---- Report to admins: the plain link ---- */
 
@@ -11,23 +12,23 @@
  * size. Never a tab, mark, chip or button. It is the last thing in the Lens's scrolling body.
  */
 .kb-report-foot {
-  margin: 20px 0 0;
-  padding: 12px 0 0;
+  margin: var(--kb-glass-space-l) 0 0;
+  padding: var(--kb-glass-space-s) 0 0;
   border-top: 1px solid color-mix(in srgb, var(--kb-glass-text) 22%, transparent);
 }
 
 .kb-report-link {
   display: inline-block;
-  padding-block: 6px;
-  font-size: var(--kb-glass-size-label);
-  font-weight: 600;
+  padding-block: var(--kb-glass-space-xs);
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-regular);
   color: var(--kb-glass-pale);
   text-decoration: underline;
   text-underline-offset: 4px;
 }
 
 :where(:root[data-kb-layout='phone']) .kb-report-link {
-  font-size: var(--kb-glass-size-phone-body);
+  font-size: var(--kb-glass-type-body-size);
 }
 
 /* On a History row: the board's own plain link, at the board's small size. */
@@ -45,16 +46,16 @@
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 4px 16px;
+  gap: var(--kb-glass-space-2xs) var(--kb-glass-space-m);
   box-sizing: border-box;
   margin: 0;
-  padding: 12px 16px;
+  padding: var(--kb-glass-space-s) var(--kb-glass-space-m);
   border-top: 1px solid var(--kb-glass-pale);
   background: var(--kb-glass-field);
   font-family: var(--kb-glass-font-body);
-  font-size: var(--kb-glass-size-label);
-  font-weight: 600;
-  line-height: 1.4;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-regular);
+  line-height: var(--kb-glass-leading-open);
   font-style: normal;
   color: var(--kb-glass-text);
 }
@@ -66,7 +67,7 @@
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hidden-note {
-  font-size: var(--kb-glass-size-phone-body);
+  font-size: var(--kb-glass-type-body-size);
 }
 
 /* In a quote's frame and a History row the strip is inline with the words' own margins. */
@@ -78,44 +79,52 @@
 /* The author's own panel under the note: muted, plain, ruled all round, never filled with an ink. */
 .kb-hidden-own {
   box-sizing: border-box;
-  margin: 8px 0 0;
-  padding: 14px 16px 16px;
+  margin: var(--kb-glass-space-xs) 0 0;
+  padding: var(--kb-glass-space-m);
   border: 1px solid color-mix(in srgb, var(--kb-glass-text) 30%, transparent);
   background: var(--kb-glass-field-2);
   font-family: var(--kb-glass-font-body);
-  font-size: var(--kb-glass-size-label);
-  font-weight: 500;
-  line-height: 1.45;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-quiet);
+  line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text-2);
 }
 
 .kb-hidden-own-head {
-  margin: 0 0 8px;
-  font-size: var(--kb-glass-size-label);
-  font-weight: 800;
-  letter-spacing: 2px;
+  margin: 0 0 var(--kb-glass-space-xs);
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-label);
   text-transform: uppercase;
   color: var(--kb-glass-text-2);
 }
 
 .kb-hidden-own-words {
-  margin: 0 0 14px;
-  font: var(--kb-size-body) / var(--kb-line) var(--kb-font-body);
+  margin: 0 0 var(--kb-glass-space-m);
   color: var(--kb-glass-text);
 }
+
+/* world: board */
+
+/* The player's own hidden words are set in the board's body type, as the post showed them. */
+.kb-hidden-own-words {
+  font: var(--kb-size-body) / var(--kb-line) var(--kb-font-body);
+}
+
+/* world: glass */
 
 .kb-hidden-own p {
   margin: 0;
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hidden-own {
-  font-size: var(--kb-glass-size-phone-body);
+  font-size: var(--kb-glass-type-body-size);
 }
 
 /* ---- the report dialog ---- */
 
 .kb-report-body > * + * {
-  margin-top: 20px;
+  margin-top: var(--kb-glass-space-l);
 }
 
 .kb-report-body .kb-acct-text {
@@ -124,11 +133,11 @@
 }
 
 .kb-report-note {
-  margin-top: 24px;
+  margin-top: var(--kb-glass-space-l);
 }
 
 .kb-report-sections {
-  margin: 20px 0 0;
+  margin: var(--kb-glass-space-l) 0 0;
   padding: 0;
   border: 0;
   min-width: 0;
@@ -139,8 +148,8 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 4px 20px;
-  padding: 4px 0;
+  gap: var(--kb-glass-space-2xs) var(--kb-glass-space-l);
+  padding: var(--kb-glass-space-2xs) 0;
   border-top: 1px solid color-mix(in srgb, var(--kb-glass-text) 22%, transparent);
 }
 
@@ -151,12 +160,12 @@
 .kb-report-section > label {
   display: flex;
   flex: 1 1 14em;
-  gap: 14px;
+  gap: var(--kb-glass-space-m);
   align-items: center;
   min-height: 52px;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 600;
-  line-height: 1.25;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-regular);
+  line-height: var(--kb-glass-leading-snug);
   color: var(--kb-glass-text);
   cursor: pointer;
 }
@@ -176,32 +185,24 @@
 
 .kb-report-section > a {
   flex: none;
-  padding-block: 8px;
-  font-size: var(--kb-glass-size-label);
-  font-weight: 600;
+  padding-block: var(--kb-glass-space-xs);
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-regular);
   color: var(--kb-glass-pale);
   text-underline-offset: 4px;
 }
 
 .kb-report-label {
   display: block;
-  margin: 0 0 8px;
-  font-size: var(--kb-glass-size-lead);
-  font-weight: 800;
-  line-height: 1.15;
+  margin: 0 0 var(--kb-glass-space-xs);
+  font-size: var(--kb-glass-type-lead-size);
+  font-weight: var(--kb-glass-weight-strong);
+  line-height: var(--kb-glass-leading-snug);
   color: var(--kb-glass-text);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-report-label {
-  font-size: var(--kb-glass-size-phone-body);
-}
-
-:where(:root[data-kb-layout='phone']) .kb-report-section > label {
-  font-size: var(--kb-glass-size-phone-body);
-}
-
-:where(:root[data-kb-layout='phone']) .kb-report-section > a {
-  font-size: var(--kb-glass-size-phone-small);
+  font-size: var(--kb-glass-type-body-size);
 }
 
 .kb-report-body .kb-mod-textarea {
@@ -214,24 +215,22 @@
 }
 
 .kb-report-body .kb-glass-form-foot {
-  margin-top: 24px;
+  margin-top: var(--kb-glass-space-l);
 }
 
 /* A state said in place of the form, or above it: the words, with a plain 3px rule in the text color. No red, no pink. */
 .kb-report-said {
   max-width: 62ch;
   margin: 0;
-  padding-left: 14px;
+  padding-left: var(--kb-glass-space-m);
   border-left: 3px solid var(--kb-glass-text);
-  font-size: var(--kb-glass-size-body);
-  font-weight: 600;
-  line-height: 1.5;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-regular);
+  line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text);
 }
 
-:where(:root[data-kb-layout='phone']) .kb-report-said {
-  font-size: var(--kb-glass-size-phone-body);
-}
+/* world: board */
 
 /* ---- a plain button that is drawn as a link (the app's own are <button>s where they open a dialog) ---- */
 
@@ -248,6 +247,8 @@
   color: var(--kb-link);
   text-underline-offset: 0.15em;
 }
+
+/* world: glass */
 
 .kb-report-body .kb-glass-form-foot > .kb-button-row { margin-left: auto; }
 .kb-report-foot .kb-report-link { padding-inline: 0; }

@@ -2,6 +2,8 @@
  * The pixel icons' tones (Icons.tsx; the drawing is docs/research/2026-11-06-board-look/gen.mjs's). Only color lives here: an icon's size is
  * its SVG's own width and height, which no rule below sets, so no icon is ever scaled and its half-pixel strokes land on the screen's pixels.
  */
+/* world: board */
+
 .kb-icon {
   display: inline-block;
   vertical-align: middle;
@@ -27,11 +29,35 @@
 .kb-icon .s { fill: none; stroke: currentColor; }
 
 /*
+ * A theme's own drawing of a thread's folder (Icons.tsx's `Folder`): the engine's folder and a 24 by 20 slot for the theme's, and the tokens say
+ * which shows (a theme that sets the drawings sets `--kb-folder-art: inline-block` and `--kb-folder-own: none`; tools/check-theme.mjs).
+ */
+.kb-folder-own { display: var(--kb-folder-own); vertical-align: middle; flex: none; }
+/* A block child makes the wrapper exactly the SVG's box, middle-aligned as the bare SVG was, so no row or legend line moves. */
+.kb-folder-own > .kb-icon { display: block; }
+.kb-folder-art {
+  display: var(--kb-folder-art);
+  flex: none;
+  vertical-align: middle;
+  width: 24px;
+  height: 20px;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+.kb-folder-art[data-kb-folder="old"] { background-image: var(--kb-folder-old); }
+.kb-folder-art[data-kb-folder="new"] { background-image: var(--kb-folder-new); }
+.kb-folder-art[data-kb-folder="hot"] { background-image: var(--kb-folder-hot); }
+.kb-folder-art[data-kb-folder="new-hot"] { background-image: var(--kb-folder-new-hot); }
+
+/*
  * Forced colors replace the page's palette with the user's, and the icons' tones are tokens it may flatten into one: a new, an old and a hot
  * folder must stay apart, so each part takes a system color by what it is (outline CanvasText, the old folder's back and front Canvas, the
  * new folder's front CanvasText with its sheet in Canvas, the flame Highlight).
  */
 @media (forced-colors: active) {
+  /* The engine's folder shows and the theme's art does not, whatever the tokens say: the art keeps its own colors, which would ignore the player's palette, where the engine's folder takes the system's. */
+  .kb-folder-own { display: inline-block; }
+  .kb-folder-art { display: none; }
   .kb-icon path,
   .kb-icon circle { stroke: CanvasText; }
   .kb-icon .back,
