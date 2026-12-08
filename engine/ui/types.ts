@@ -699,9 +699,9 @@ export interface OnboardingUi {
   readonly tips: Readonly<Record<TipKey, { readonly title: string; readonly line: string; /** The label of the button the engine gives this tip (`ACTION_TIPS`, engine/ui/tips/keys.ts). */ readonly action?: string }>>;
   readonly letter: string;
   /**
-   * The welcome page's words for an account that already has a character when it opens (one made from its application): the button that
+   * The welcome page's words for an account that already has a character when it opens (one made from its application): the lede, the button that
    * takes it to the board, and the line that stands in the next list for "Your first character". Optional, with a plain engine default
    * (`OPENED_WORDS`, engine/ui/welcome/Welcome.tsx); an instance's persona may say it in its voice, true of the game as it stands.
    */
-  readonly opened?: { readonly button: string; readonly next: { readonly title: string; readonly line: string } };
+  readonly opened?: { readonly lede: string; readonly button: string; readonly next: { readonly title: string; readonly line: string } };
 }

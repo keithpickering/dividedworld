@@ -317,6 +317,8 @@ describe('profile edit: the declared fields', () => {
     expect(screen.getByText('Shown on this character\'s profile.')).toBeInTheDocument();
     await userEvent.type(bio, 'Hello');
     expect(screen.getByText('5 of 20')).toBeInTheDocument();
+    expect(bio).toHaveAttribute('aria-describedby', 'pe-field-bio-count');
+    expect(document.getElementById('pe-field-bio-count')).toHaveTextContent('Shown on this character\'s profile. 5 of 20');
     await userEvent.type(screen.getByLabelText('Title'), 'The Title');
     await userEvent.click(screen.getByRole('button', { name: 'Save the profile' }));
     expect(await screen.findByText('Profile saved.')).toBeInTheDocument();

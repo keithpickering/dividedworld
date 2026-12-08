@@ -47,7 +47,7 @@ const NEXT: readonly { readonly title: string; readonly line: string }[] = [
 /** The engine's words for an account that already has a character when it opens; an instance's `onboarding.opened` replaces them. Plain and true: nothing here says how the character was made. */
 export const OPENED_WORDS = {
   button: 'Go to the board',
-  next: { title: 'Your character', line: 'You already have a character, and it can post. More are made in My characters.' },
+  next: { title: 'Your character', line: 'You already have a character, and it can post.' },
   lede: 'You\'re in. One letter, three settings, then the board.',
 } as const;
 
@@ -130,7 +130,7 @@ export function Welcome() {
           </div>
         </article>
         <aside className="kb-welcome-side" aria-label="What happens next">
-          <CalmRegion as="p" className="kb-welcome-lede">{hasCharacter ? OPENED_WORDS.lede : 'You\'re in. One letter, three settings, then your first character.'}</CalmRegion>
+          <CalmRegion as="p" className="kb-welcome-lede">{hasCharacter ? (opened?.lede ?? OPENED_WORDS.lede) : 'You\'re in. One letter, three settings, then your first character.'}</CalmRegion>
           <CalmRegion as="ul" className="kb-welcome-next">
             {next.map((n) => <li key={n.title}><b>{n.title}</b>{n.line}</li>)}
           </CalmRegion>

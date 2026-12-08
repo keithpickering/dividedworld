@@ -17,6 +17,7 @@ import { PageHead } from '../glass/PageHead.tsx';
 import { SignInPrompt, useSignedIn } from '../mini.tsx';
 import { usePlayer } from '../player.tsx';
 import { usePendingFrom, useNavigate } from '../router.tsx';
+import { defaultPip } from '../profile-edit/pip.ts';
 import { ClassCards } from './ClassCards.tsx';
 import { PronounPicker, pronounsHold } from './PronounPicker.tsx';
 import { words, type PronounSet } from '../../rules/pronouns.ts';
@@ -25,8 +26,9 @@ import './characters.css';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
 
-/** The words over the name field when the application's name was taken while it waited (the fighter application design, section 2.2). */
-export const NAME_TAKEN_WAITING = 'That name was taken while your application waited. Choose another.';
+/** Said over the form when it was filled from a held application: true whatever kept the application waiting. The name's own refusal, if it is taken now, comes from making the character. */
+export const FILLED_FROM_APPLICATION = 'Your application is filled in below.';
+export const BIO_NOT_SAVED = 'Your character was made, but its bio did not save. Add it in Edit profile.';
 
 /** The most characters of a name, as the server holds it. */
 const NAME_MAX = 40;
@@ -45,6 +47,8 @@ export function NewCharacter() {
   /* Whether the form was filled from a held application: its name was taken, so the name field is the one to change. */
   const [fromApplication, setFromApplication] = useState(false);
   const nameInput = useRef<HTMLInputElement>(null);
+  /* The character was made but its bio was not saved: the form is done (making it again would make a second), and the way on is Edit profile. */
+  const [made, setMade] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   /* The create's move names this button as its source: the button stays busy through the move, and the menu bar draws no second wait. */
@@ -62,12 +66,12 @@ export function NewCharacter() {
       if (!a.ok || a.value === null) return;
       const held = a.value;
       if (held.name !== null) setName(held.name);
-      if (held.class !== null) setCls(held.class);
+      if (held.class !== null && instance.classes.some((k) => k.key === held.class)) setCls(held.class);
       if (held.pronouns !== null) setPronouns(held.pronouns);
       setFields(held.fields);
       setFromApplication(true);
     }, () => { /* nothing is filled in */ });
-  }, [api, ready]);
+  }, [api, instance, ready]);
   useEffect(() => { if (fromApplication) nameInput.current?.focus(); }, [fromApplication]);
 
   if (signedIn === null || (signedIn && !loaded)) return <div className="kb-new-character" aria-busy="true" />;
@@ -86,6 +90,16 @@ export function NewCharacter() {
     );
   }
 
+  if (made !== null) {
+    return (
+      <div className="kb-new-character">
+        <PageHead title="New character" />
+        <CalmRegion as="p" className="kb-notice" role="alert">{BIO_NOT_SAVED}</CalmRegion>
+        <CalmRegion><ButtonRow><GlassButton to="/characters/edit" state={{ character: made }} kind="primary">Edit profile</GlassButton><GlassButton to="/characters">Back to your characters</GlassButton></ButtonRow></CalmRegion>
+      </div>
+    );
+  }
+
   const submit = async () => {
     if (!cls || name.trim() === '' || [...name].length > NAME_MAX || !pronounsHold(pronouns) || busy) return;
     setBusy(true);
@@ -93,9 +107,18 @@ export function NewCharacter() {
     try {
       const answer = await api.createCharacter(name, cls, pronouns);
       if (!answer.ok) { setRefusal(answer.error); return; }
-      /* The profile fields are the profile's, set on the character once it is made; the character stands whether or not they save. */
+      /* The profile fields are the profile's, set on the character once it is made. A refused or failed save keeps the application (the words are still there) and says so; the character stands. */
       const filled = Object.fromEntries(settings.profileFields.map((f) => [f.key, fields[f.key] ?? ''] as const).filter(([, v]) => v.trim() !== ''));
-      if (Object.keys(filled).length > 0) await api.setProfile(answer.value.id, '', '', instance.pipStyles[0]?.key ?? 'default', undefined, filled).catch(() => undefined);
+      let kept = true;
+      if (Object.keys(filled).length > 0) {
+        const saved = await api.setProfile(answer.value.id, '', '', defaultPip(instance), undefined, filled).catch(() => null);
+        kept = saved !== null && saved.ok;
+      }
+      if (!kept) {
+        await refresh();
+        setMade(answer.value.id);
+        return;
+      }
       /* The application has done its work: the character is made from it. */
       if (fromApplication) await api.dismissApplication().catch(() => undefined);
       await refresh();
@@ -118,7 +141,7 @@ export function NewCharacter() {
             <span>Name</span>
             <input ref={nameInput} className="kb-glass-input" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoComplete="off" aria-describedby={fromApplication ? 'new-name-taken new-name-hint' : 'new-name-hint'} />
           </label>
-          {fromApplication && <p id="new-name-taken" className="kb-notice">{NAME_TAKEN_WAITING}</p>}
+          {fromApplication && <p id="new-name-taken" className="kb-notice">{FILLED_FROM_APPLICATION}</p>}
           <FieldCount id="new-name-hint" hint="Letters, marks, digits and single spaces. Names are unique, look-alikes included." text={name} max={NAME_MAX} />
         </div>
         <div className="kb-new-classes">

@@ -24,6 +24,7 @@ import { useFaces } from '../characters/faces.ts';
 import { GlassLink } from '../glass/Link.tsx';
 import { PronounPicker, pronounsHold } from '../characters/PronounPicker.tsx';
 import { words as pronounWords, type PronounSet } from '../../rules/pronouns.ts';
+import { defaultPip } from './pip.ts';
 import { AvatarEditor } from './Cropper.tsx';
 import { factsOf, ProfilePreview } from './ProfilePreview.tsx';
 import type { PictureIo } from './crops.ts';
@@ -67,7 +68,7 @@ function Editor({ page, io }: { readonly page: MyCharactersPage; readonly io?: P
   const profile: Character | null = live && id !== null ? faces.get(id) ?? null : null;
   const [title, setTitle] = useState(profile?.title ?? '');
   const [signature, setSignature] = useState(profile?.signature ?? '');
-  const [pip, setPip] = useState(profile?.pipStyle ?? 'default');
+  const [pip, setPip] = useState(profile?.pipStyle ?? defaultPip(instance));
   const [pronouns, setPronouns] = useState<PronounSet | null>(setOf(profile));
   const [fields, setFields] = useState<Readonly<Record<string, string>>>(profile?.fields ?? {});
   const [busy, setBusy] = useState(false);
@@ -80,7 +81,7 @@ function Editor({ page, io }: { readonly page: MyCharactersPage; readonly io?: P
     setFormFor(id);
     setTitle(profile?.title ?? '');
     setSignature(profile?.signature ?? '');
-    setPip(profile?.pipStyle ?? 'default');
+    setPip(profile?.pipStyle ?? defaultPip(instance));
     setPronouns(setOf(profile));
     setFields(profile?.fields ?? {});
     setSaved('');

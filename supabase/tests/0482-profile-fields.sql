@@ -6,6 +6,7 @@
 --  5. An undebuted character's fields are not in the public read; its owner reads them through their own.
 --  6. An empty value removes the row; a key left out of a later call is left as it was.
 --  7. No Act is made, and the row holds no time.
+--  9. screen_settings carries the declared fields, and a JSON null while the setting is absent.
 --  8. The setting itself: a malformed `profileFields` and `applicationLifetime` are refused by the settings trigger.
 -- The instance below declares bio (500) and home (40, not read by the Mod Bots); the setting rows are this file's own.
 
@@ -147,4 +148,14 @@ begin
     exception when check_violation then null;
     end;
   end loop;
+end $$;
+
+-- 9. screen_settings carries the declared fields, and carries none while the setting is absent.
+do $$
+begin
+  if (select settings -> 'profileFields' -> 0 ->> 'key' from screen_settings) is distinct from 'bio' then raise exception 'screen_settings does not carry profileFields'; end if;
+  delete from settings where key = 'profileFields';
+  if (select settings -> 'profileFields' from screen_settings) is distinct from 'null'::jsonb then
+    raise exception 'screen_settings invents profileFields: %', (select settings -> 'profileFields' from screen_settings);
+  end if;
 end $$;

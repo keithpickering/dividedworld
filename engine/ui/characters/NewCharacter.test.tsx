@@ -252,7 +252,43 @@ describe('New character after an application', () => {
     expect(name).toHaveFocus();
     expect(within(f).getByRole('radio', { name: /^Heel/u })).toBeChecked();
     expect(within(f).getByLabelText('Bio')).toHaveValue('Hello there');
-    expect(f).toHaveTextContent('That name was taken while your application waited. Choose another.');
+    /* Said only what is true of any held application; whether the name is taken is the server's to say, on making it. */
+    expect(f).toHaveTextContent('Your application is filled in below.');
+    expect(f).not.toHaveTextContent('That name was taken');
+  });
+  test('a held application with an empty name fills the rest, says nothing about a taken name, and leaves the name empty', async () => {
+    const fake = await held();
+    vi.spyOn(fake, 'myApplication').mockResolvedValue({ ok: true, value: { name: '', class: 'heel', pronouns: PRONOUN_PRESETS.they, fields: {} } });
+    renderIn(fake, <NewCharacter />, { path: '/characters/new', settings: { profileFields: BIO } });
+    const f = await form();
+    await waitFor(() => expect(within(f).getByRole('radio', { name: /^Heel/u })).toBeChecked());
+    expect(within(f).getByLabelText('Name')).toHaveValue('');
+    expect(f).not.toHaveTextContent('That name was taken');
+  });
+  test('a held application whose class is no longer valid selects no class', async () => {
+    const fake = await held();
+    vi.spyOn(fake, 'myApplication').mockResolvedValue({ ok: true, value: { name: 'Racer', class: 'retired-class', pronouns: PRONOUN_PRESETS.they, fields: {} } });
+    renderIn(fake, <NewCharacter />, { path: '/characters/new', settings: { profileFields: BIO } });
+    const f = await form();
+    await waitFor(() => expect(within(f).getByLabelText('Name')).toHaveValue('Racer'));
+    for (const r of [/^Face/u, /^Heel/u]) expect(within(f).getByRole('radio', { name: r })).not.toBeChecked();
+  });
+  test('a refused bio save keeps the application, says so plainly and offers Edit profile; the character stands', async () => {
+    const fake = await held();
+    vi.spyOn(fake, 'setProfile').mockResolvedValue({ ok: false, error: 'a bio is at most 500 characters' });
+    const dismiss = vi.spyOn(fake, 'dismissApplication');
+    renderIn(fake, <NewCharacter />, { path: '/characters/new', settings: { profileFields: BIO } });
+    const f = await form();
+    const name = within(f).getByLabelText('Name');
+    await waitFor(() => expect(name).toHaveValue('Racer'));
+    await userEvent.clear(name);
+    await userEvent.type(name, 'Racer Two');
+    await userEvent.click(within(f).getByRole('button', { name: 'Make the character' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your character was made, but its bio did not save. Add it in Edit profile.');
+    expect(screen.getByRole('link', { name: 'Edit profile' })).toBeInTheDocument();
+    expect(dismiss).not.toHaveBeenCalled();
+    expect((await fake.myCharacters()).map((c) => c.name)).toEqual(['Racer Two']);
+    expect((await fake.myApplication()).ok && (await fake.myApplication() as { value: unknown }).value).not.toBeNull();
   });
   test('making the character saves the bio and dismisses the application', async () => {
     const fake = await held();
