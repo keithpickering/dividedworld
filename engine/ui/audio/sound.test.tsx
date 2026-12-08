@@ -464,6 +464,110 @@ describe('the page sound', () => {
     expect(fetchBytes).not.toHaveBeenCalled();
   });
 
+  const offPreference = { gameSound: 'off', gameVolume: 100, interfaceSound: 'off', interfaceVolume: 100 } as const;
+  const settle = () => act(async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); });
+
+  test('a game loop started with its bus off sounds at the kept gain once the bus is on and the page is unlocked', async () => {
+    const { result } = renderHook(() => useSound(), { wrapper: wrap });
+    const handle = await loopLoaded(result.current, 'build', { id: 'meter' });
+    act(() => handle.setGain(0.7));
+    expect(sources).toHaveLength(0);
+    on('game');
+    await gesture();
+    await settle();
+    expect(sources).toHaveLength(1);
+    expect(gains[1]!.gain.setTargetAtTime).toHaveBeenLastCalledWith(0.7, 0, 0.05);
+    expect(captions.lines().at(-1)).toMatchObject({ text: 'build caption', held: true });
+  });
+
+  test('a loop ended by its bus going off sounds again when the bus is back on, and an on-off-on cycle gives one source at a time', async () => {
+    const { result } = renderHook(() => useSound(), { wrapper: wrap });
+    on('game');
+    await gesture();
+    const handle = await loopLoaded(result.current, 'build', { id: 'meter' });
+    act(() => handle.setGain(0.9));
+    expect(sources).toHaveLength(1);
+    act(() => setSoundPreference(offPreference));
+    expect(sources[0]!.stop).toHaveBeenCalled();
+    on('game');
+    await settle();
+    expect(sources).toHaveLength(2);
+    on('game');
+    await settle();
+    expect(sources).toHaveLength(2);
+    expect(gains.at(-1)!.gain.setTargetAtTime).toHaveBeenLastCalledWith(0.9, 0, 0.05);
+  });
+
+  test('a loop asked for again when the game bus is back on keeps the rate and tone set while it was off', async () => {
+    const filters: { frequency: ReturnType<typeof param> }[] = [];
+    const created = makeContext.getMockImplementation()!;
+    makeContext.mockImplementationOnce(() => {
+      const ctx = created();
+      const make = ctx.createBufferSource;
+      ctx.createBufferSource = () => Object.assign(make(), { playbackRate: param() });
+      return Object.assign(ctx, {
+        createBiquadFilter: () => { const f = { type: '', frequency: param(), Q: param(), connect: vi.fn(), disconnect: vi.fn() }; filters.push(f); return f; },
+      });
+    });
+    resetSound({ makeContext, fetchBytes });
+    const shaped = [slot('drag', 'game', { loop: true, tone: true })];
+    const wrapShaped = ({ children }: { readonly children: ReactNode }) => (
+      <KayfaProvider value={{ ui: { sounds: { slots: shaped } } } as unknown as Kayfa}>{children}</KayfaProvider>
+    );
+    const { result } = renderHook(() => useSound(), { wrapper: wrapShaped });
+    on('game');
+    await gesture();
+    const handle = await loopLoaded(result.current, 'drag', { id: 'drag' });
+    act(() => handle.setGain(0.9));
+    expect(sources).toHaveLength(1);
+    act(() => setSoundPreference(offPreference));
+    act(() => { handle.setRate(1.3); handle.setTone(2000); });
+    on('game');
+    await settle();
+    expect(sources).toHaveLength(2);
+    const rate = (sources[1] as unknown as { playbackRate: ReturnType<typeof param> }).playbackRate;
+    expect(rate.setTargetAtTime).toHaveBeenLastCalledWith(1.3, expect.anything(), expect.anything());
+    expect(filters.at(-1)!.frequency.setTargetAtTime).toHaveBeenLastCalledWith(2000, expect.anything(), expect.anything());
+  });
+
+  test('a loop the mixer skips while the game bus is on is not asked for again when the bus is set on again', async () => {
+    const created = makeContext.getMockImplementation()!;
+    makeContext.mockImplementationOnce(() => { const c = created(); c.decodeAudioData = vi.fn(async () => { throw new Error('undecodable'); }); return c; });
+    const { result } = renderHook(() => useSound(), { wrapper: wrap });
+    on('game');
+    await gesture();
+    await loopLoaded(result.current, 'build', { id: 'meter' });
+    await settle();
+    expect(fetchBytes).toHaveBeenCalledTimes(1);
+    on('game');
+    await settle();
+    expect(fetchBytes).toHaveBeenCalledTimes(1);
+    expect(sources).toHaveLength(0);
+  });
+
+  test('an interface loop is not asked for again when the game bus is set on', async () => {
+    const { result } = renderHook(() => useSound(), { wrapper: withSlots([interfaceLoop]) });
+    const handle = await loopLoaded(result.current, 'hum', { id: 'hum' });
+    act(() => handle.setGain(0.9));
+    expect(fetchBytes).not.toHaveBeenCalled();
+    setSoundPreference({ gameSound: 'on', gameVolume: 100, interfaceSound: 'on', interfaceVolume: 100 });
+    await gesture();
+    await settle();
+    expect(fetchBytes).not.toHaveBeenCalled();
+    expect(sources).toHaveLength(0);
+  });
+
+  test('a loop stopped while its bus was off is not started when the bus comes back on', async () => {
+    const { result } = renderHook(() => useSound(), { wrapper: wrap });
+    const handle = await loopLoaded(result.current, 'build', { id: 'meter' });
+    act(() => handle.setGain(0.7));
+    act(() => handle.stop(0));
+    on('game');
+    await gesture();
+    await settle();
+    expect(sources).toHaveLength(0);
+  });
+
   describe('element', () => {
     const video = () => ({ muted: true });
     const words = { text: 'clip caption', ink: 'red' } as const;

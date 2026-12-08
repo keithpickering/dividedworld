@@ -7,11 +7,47 @@
  */
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { DEFAULT_PREFERENCES } from '../../../../engine/ui/data/api.ts';
 import { storyFromAddress } from './address.ts';
 import { boardStory, BOARD_STORY_IDS } from './stories.tsx';
 
+/** Every preference the story route tells the page's sound, in order. */
+const told = vi.hoisted(() => ({ calls: [] as unknown[] }));
+vi.mock('../../../../engine/ui/audio/sound.ts', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../../../engine/ui/audio/sound.ts')>();
+  return { ...real, setSoundPreference: (p: unknown) => { told.calls.push(p); real.setSoundPreference(p as never); } };
+});
+
+/** Story ids the test marks `parameters.silent`, as a story's own file would. */
+const silent = vi.hoisted(() => ({ ids: new Set<string>() }));
+vi.mock('@storybook/react-vite', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@storybook/react-vite')>();
+  type Composed = { readonly id: string; readonly parameters?: object };
+  return {
+    ...real,
+    composeStories: (...a: Parameters<typeof real.composeStories>) => Object.fromEntries(
+      Object.entries(real.composeStories(...a) as Record<string, Composed>).map(([name, s]) => [name, new Proxy(s, {
+        get: (t, k, r) => (k === 'parameters' && silent.ids.has(t.id) ? { ...t.parameters, silent: true } : Reflect.get(t, k, r)),
+      })]),
+    ),
+  };
+});
+
 describe('the story route', () => {
+  it('turns the game bus on for a story, so a sound story can be listened to, and leaves the interface bus as the device has it', () => {
+    told.calls.length = 0;
+    boardStory('boards-04-orbs--board');
+    expect(told.calls.at(-1)).toEqual({ ...DEFAULT_PREFERENCES, gameSound: 'on' });
+  });
+
+  it('leaves the game bus off for a story that says parameters.silent', () => {
+    told.calls.length = 0;
+    silent.ids.add('boards-04-orbs--board');
+    try { boardStory('boards-04-orbs--board'); } finally { silent.ids.delete('boards-04-orbs--board'); }
+    expect(told.calls.at(-1)).toEqual({ ...DEFAULT_PREFERENCES, gameSound: 'off' });
+  });
+
   it('has every board story, by the id Storybook gives it', () => {
     expect(BOARD_STORY_IDS).toContain('boards-04-orbs--board');
     /* The board match's stories are all `boards-`; the end-to-end build's own test-only stories (e2e/*.board.stories.tsx) are `e2e-` and are no board. */
