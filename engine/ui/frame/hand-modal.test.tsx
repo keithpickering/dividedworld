@@ -266,7 +266,8 @@ describe('the hand on the Main board, reopened while it gathers', () => {
     const last = runs.slice(4);
     expect(last).toHaveLength(2);
     await act(async () => { for (const r of runs) r.settle(); });
-    expect(drawer.hidden).toBe(true);
+    /* A settled gather clears and ends on the next animation frame, as a settled deal does. */
+    await waitFor(() => expect(drawer.hidden).toBe(true));
     expect(document.querySelector('[inert]')).toBeNull();
     expect(document.querySelector('.kb-hud')).not.toHaveAttribute('data-kb-hand-open');
     expect(hand).toHaveFocus();
