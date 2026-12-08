@@ -30,7 +30,9 @@
  *
  * Where the browser can, the layers are drawn in a worker (`rasterizeHaze`, hazeWorker.ts): reading a WebGL canvas back waits for the
  * shader, and that wait is the page's first frame's cost wherever the GL runs on the CPU. Otherwise they are drawn here, after the first
- * frame has painted and one to a task (`paced`).
+ * frame has painted and one to a task (`paced`). The worker is given the layers only while the player is not pressing anything (see
+ * `HAZE_QUIET_MS`): where the GL runs on the CPU a layer is one draw of 240 to 480ms that takes every core and cannot be stopped once it
+ * has begun, so one begun a moment before a press (a modal opening, a reveal's first frames) held the compositor for as long.
  *
  * `rasterize` is the one function that touches a canvas; jsdom has none, so the cache takes it as a
  * parameter and tests give it a stand-in. Where the browser cannot draw the image (no WebGL,
@@ -291,13 +293,29 @@ let makeWorker: () => Worker = defaultHazeWorker;
 /** A test's own worker (null: the default). It applies to the next worker started. */
 export function setHazeWorker(maker: (() => Worker) | null): void { makeWorker = maker ?? defaultHazeWorker; }
 
-/** What a layer waiting on the worker holds: how to answer it, and what it was asked, to draw it here if the worker is lost. */
-interface Waiting { readonly ask: Parameters<Rasterize>; readonly done: (url: Promise<string>) => void }
+/**
+ * How long the page must have gone without a press or a key before the worker is given the layers. Where the GL runs on the CPU (a headless
+ * browser, a machine with no GPU) a layer is one draw of 240 to 480ms that takes every core, the compositor's too: a modal's first frames
+ * drawn beside one came 250 to 440ms apart (e2e/pack-reveal.spec.ts counted one frame before the tear in about one run in five, the same
+ * reveal with the haze already drawn counted four to six). The shader cannot be stopped once it has begun, so what is done is to not begin it
+ * where a press is likely to follow one: the haze is drawn when the player has gone quiet, and a press while it is drawn ends the worker
+ * (the layers not yet answered start again from the start after the next quiet). The ground shows meanwhile, as it does before any raster.
+ */
+export const HAZE_QUIET_MS = 700;
+/** The longest the haze waits for a quiet, from the first layer asked: a player who never stops pressing still gets it. */
+export const HAZE_PATIENCE_MS = 6000;
+
+/** What a layer waiting on the worker holds: how to answer it, what it was asked and told (to draw it here if the worker is lost), and whether this worker has it. */
+interface Waiting { readonly ask: Parameters<Rasterize>; readonly done: (url: Promise<string>) => void; readonly job: HazeJob; sent: boolean }
 
 let hazeWorker: Worker | null = null;
 let hazeIdle: ReturnType<typeof setTimeout> | undefined;
 let hazeId = 0;
 const waiting = new Map<number, Waiting>();
+/* When the layers now waiting were first asked (Date.now), when the page last had a press or a key, and the timer for the quiet's end. */
+let hazeAskedAt = 0;
+let hazePressedAt = 0;
+let hazeQuiet: ReturnType<typeof setTimeout> | undefined;
 /* A worker that could not load is not started again in this page: its layers, and every one after, are drawn here. */
 let hazeBroken = false;
 
@@ -313,7 +331,54 @@ function endHazeWorker(w: Worker, lost: boolean): void {
   if (lost) hazeBroken = true;
   const held = [...waiting.values()];
   waiting.clear();
+  stopWatching();
   for (const h of held) h.done(rasterizeHere(...h.ask));
+}
+
+/** A press or a key: the quiet starts over, and a worker drawing is ended, its unanswered layers to be given again after the quiet. */
+function pressed(): void {
+  hazePressedAt = Date.now();
+  if (waiting.size === 0 || hazePatient()) return;
+  const w = hazeWorker;
+  if (w) {
+    clearTimeout(hazeIdle); hazeIdle = undefined;
+    w.terminate();
+    hazeWorker = null;
+    for (const h of waiting.values()) h.sent = false;
+  }
+  giveLayers();
+}
+
+const hazePatient = (): boolean => Date.now() - hazeAskedAt >= HAZE_PATIENCE_MS;
+
+function watching(on: boolean): void {
+  if (typeof document === 'undefined') return;
+  for (const kind of ['pointerdown', 'keydown']) {
+    if (on) document.addEventListener(kind, pressed, { capture: true, passive: true });
+    else document.removeEventListener(kind, pressed, { capture: true });
+  }
+}
+
+/** Nothing waits any more: no timer, and no listener on the page. */
+function stopWatching(): void {
+  clearTimeout(hazeQuiet); hazeQuiet = undefined;
+  hazeAskedAt = 0;
+  watching(false);
+}
+
+/** Gives the worker the layers it has not got once the page has been quiet for `HAZE_QUIET_MS` (counted from the first ask or the last press), or at once once it has waited `HAZE_PATIENCE_MS`. */
+function giveLayers(): void {
+  clearTimeout(hazeQuiet); hazeQuiet = undefined;
+  if (waiting.size === 0) return;
+  const left = hazePatient() ? 0 : Math.max(hazeAskedAt, hazePressedAt) + HAZE_QUIET_MS - Date.now();
+  if (left > 0) { hazeQuiet = setTimeout(giveLayers, left); return; }
+  const w = startHazeWorker();
+  for (const [id, h] of [...waiting]) {
+    if (h.sent) continue;
+    h.sent = true;
+    try { w.postMessage(h.job); } catch (err) { waiting.delete(id); h.done(Promise.reject(err)); }
+  }
+  if (waiting.size === 0) stopWatching();
 }
 
 function startHazeWorker(): Worker {
@@ -336,7 +401,7 @@ function startHazeWorker(): Worker {
     if (!job) return;
     waiting.delete(answer.id);
     job.done('png' in answer ? Promise.resolve(URL.createObjectURL(answer.png)) : Promise.reject(new Error(answer.error)));
-    if (waiting.size === 0) hazeIdle = setTimeout(() => endHazeWorker(w, false), HAZE_IDLE_MS);
+    if (waiting.size === 0) { hazeIdle = setTimeout(() => endHazeWorker(w, false), HAZE_IDLE_MS); stopWatching(); }
   });
   hazeWorker = w;
   return w;
@@ -352,10 +417,10 @@ export const rasterizeHaze: Rasterize = (layer, size, dpr) => {
   if (hazeBroken || !offscreenHaze()) return rasterizeHere(layer, size, dpr);
   return new Promise<string>((resolve, reject) => {
     const id = ++hazeId;
-    const w = startHazeWorker();
-    waiting.set(id, { ask: [layer, size, dpr], done: (url) => { url.then(resolve, reject); } });
+    if (waiting.size === 0) { hazeAskedAt = Date.now(); watching(true); }
     const job: HazeJob = { id, layer, size, pixels: rasterSize(size, dpr) };
-    try { w.postMessage(job); } catch (err) { waiting.delete(id); reject(err); }
+    waiting.set(id, { ask: [layer, size, dpr], done: (url) => { url.then(resolve, reject); }, job, sent: false });
+    giveLayers();
   });
 };
 
@@ -364,7 +429,7 @@ export const hazeProbe = {
   reset(): void {
     if (hazeWorker) { hazeWorker.terminate(); hazeWorker = null; }
     clearTimeout(hazeIdle); hazeIdle = undefined;
-    waiting.clear(); hazeBroken = false; hazeId = 0;
+    waiting.clear(); stopWatching(); hazePressedAt = 0; hazeBroken = false; hazeId = 0;
   },
 };
 

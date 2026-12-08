@@ -10,7 +10,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FieldLayer } from '../types.ts';
-import { createRasters, fieldRasters, GRACE_MS, HAZE_IDLE_MS, hazeProbe, rasterize, rasterizeHaze, rasterSize, setHazeWorker, useFieldEnv, type Rasterize } from './field.ts';
+import { createRasters, fieldRasters, GRACE_MS, HAZE_IDLE_MS, HAZE_PATIENCE_MS, HAZE_QUIET_MS, hazeProbe, rasterize, rasterizeHaze, rasterSize, setHazeWorker, useFieldEnv, type Rasterize } from './field.ts';
 import { drawHaze } from './haze.ts';
 
 vi.mock('./haze.ts', () => ({ drawHaze: vi.fn() }));
@@ -393,7 +393,7 @@ describe('the haze in a worker: the shader\'s wait is not the page\'s', () => {
   it('draws a layer in the worker and draws nothing on this thread', async () => {
     const made = vi.spyOn(document, 'createElement');
     const url = rasterizeHaze(layer(7), VIEW, 1);
-    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(HAZE_QUIET_MS);
     expect(FakeWorker.all).toHaveLength(1);
     expect(FakeWorker.all[0]!.posted).toHaveLength(1);
     expect(FakeWorker.all[0]!.posted[0]).toMatchObject({ layer: layer(7), size: VIEW, pixels: rasterSize(VIEW, 1) });
@@ -405,7 +405,7 @@ describe('the haze in a worker: the shader\'s wait is not the page\'s', () => {
 
   it('answers each layer its own: four posted at once come back in any order', async () => {
     const all = [1, 2, 3, 4].map((n) => rasterizeHaze(layer(n), VIEW, 1));
-    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(HAZE_QUIET_MS);
     const w = FakeWorker.all[0]!;
     expect(w.posted.map((m) => m.layer.seed)).toEqual([1, 2, 3, 4]);
     w.answer(2); w.answer(0); w.answer(3); w.answer(1);
@@ -415,7 +415,7 @@ describe('the haze in a worker: the shader\'s wait is not the page\'s', () => {
 
   it('rejects with the worker\'s own words where it cannot draw (no WebGL there), and does not draw on this thread instead', async () => {
     const url = rasterizeHaze(layer(1), VIEW, 1);
-    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(HAZE_QUIET_MS);
     FakeWorker.all[0]!.answer(0, { error: 'this browser has no WebGL for the field' });
     await expect(url).rejects.toThrow('no WebGL');
     expect(drawHaze).not.toHaveBeenCalled();
@@ -423,7 +423,7 @@ describe('the haze in a worker: the shader\'s wait is not the page\'s', () => {
 
   it('ends after the last layer by HAZE_IDLE_MS, and starts again for the next', async () => {
     const first = rasterizeHaze(layer(1), VIEW, 1);
-    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(HAZE_QUIET_MS);
     FakeWorker.all[0]!.answer(0);
     await first;
     await vi.advanceTimersByTimeAsync(HAZE_IDLE_MS - 1);
@@ -431,7 +431,7 @@ describe('the haze in a worker: the shader\'s wait is not the page\'s', () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(FakeWorker.all[0]!.ended).toBe(true);
     const next = rasterizeHaze(layer(2), VIEW, 1);
-    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(HAZE_QUIET_MS);
     expect(FakeWorker.all).toHaveLength(2);
     FakeWorker.all[1]!.answer(0);
     await next;
@@ -440,7 +440,7 @@ describe('the haze in a worker: the shader\'s wait is not the page\'s', () => {
   it('a worker that cannot load is let go, and the layers it was holding are drawn here, a frame after one has painted', async () => {
     vi.spyOn(document, 'createElement').mockImplementation(() => ({ getContext: () => null, toBlob: (done: (b: Blob) => void) => done(new Blob()), width: 0, height: 0 }) as unknown as HTMLCanvasElement);
     const url = rasterizeHaze(layer(1), VIEW, 1);
-    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(HAZE_QUIET_MS);
     FakeWorker.all[0]!.emit('error', { message: 'could not load', filename: '', lineno: 0 });
     expect(FakeWorker.all[0]!.ended).toBe(true);
     await vi.advanceTimersByTimeAsync(100);
@@ -451,6 +451,72 @@ describe('the haze in a worker: the shader\'s wait is not the page\'s', () => {
     await vi.advanceTimersByTimeAsync(100);
     await next;
     expect(FakeWorker.all).toHaveLength(1);
+  });
+
+  it('gives the worker nothing until the page has been quiet for HAZE_QUIET_MS: a layer is one draw that cannot be stopped, and a press just after it begins waits on it', async () => {
+    const url = rasterizeHaze(layer(1), VIEW, 1);
+    await vi.advanceTimersByTimeAsync(HAZE_QUIET_MS - 1);
+    expect(FakeWorker.all).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(FakeWorker.all[0]!.posted).toHaveLength(1);
+    FakeWorker.all[0]!.answer(0);
+    await url;
+  });
+
+  it('a press or a key starts the quiet over', async () => {
+    const url = rasterizeHaze(layer(1), VIEW, 1);
+    await vi.advanceTimersByTimeAsync(500);
+    document.dispatchEvent(new Event('pointerdown'));
+    await vi.advanceTimersByTimeAsync(HAZE_QUIET_MS - 1);
+    expect(FakeWorker.all).toHaveLength(0);
+    document.dispatchEvent(new Event('keydown'));
+    await vi.advanceTimersByTimeAsync(HAZE_QUIET_MS - 1);
+    expect(FakeWorker.all).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(FakeWorker.all[0]!.posted).toHaveLength(1);
+    FakeWorker.all[0]!.answer(0);
+    await url;
+  });
+
+  it('a press while the worker draws ends it, and the layers it has not answered are given to a new one after the quiet, from the start', async () => {
+    const all = [1, 2, 3].map((n) => rasterizeHaze(layer(n), VIEW, 1));
+    await vi.advanceTimersByTimeAsync(HAZE_QUIET_MS);
+    const first = FakeWorker.all[0]!;
+    expect(first.posted.map((m) => m.layer.seed)).toEqual([1, 2, 3]);
+    first.answer(0);
+    document.dispatchEvent(new Event('pointerdown'));
+    expect(first.ended).toBe(true);
+    await vi.advanceTimersByTimeAsync(HAZE_QUIET_MS - 1);
+    expect(FakeWorker.all).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    const second = FakeWorker.all[1]!;
+    expect(second.posted.map((m) => m.layer.seed)).toEqual([2, 3]);
+    /* What the ended worker had half drawn is never answered, and if it were it would not be heard. */
+    first.answer(1);
+    second.answer(0); second.answer(1);
+    expect(await Promise.all(all)).toEqual(['blob:test/0', 'blob:test/1', 'blob:test/2']);
+  });
+
+  it('a player who never stops pressing still gets the haze, HAZE_PATIENCE_MS after the first layer was asked', async () => {
+    const url = rasterizeHaze(layer(1), VIEW, 1);
+    for (let t = 0; t < HAZE_PATIENCE_MS - 500; t += 500) { document.dispatchEvent(new Event('pointerdown')); await vi.advanceTimersByTimeAsync(500); }
+    expect(FakeWorker.all).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(FakeWorker.all[0]!.posted).toHaveLength(1);
+    /* And once it has been waited for, a press no longer ends it. */
+    document.dispatchEvent(new Event('pointerdown'));
+    expect(FakeWorker.all[0]!.ended).toBe(false);
+    FakeWorker.all[0]!.answer(0);
+    await url;
+  });
+
+  it('listens to nothing once every layer is answered: a press then leaves the worker to its idle end', async () => {
+    const url = rasterizeHaze(layer(1), VIEW, 1);
+    await vi.advanceTimersByTimeAsync(HAZE_QUIET_MS);
+    FakeWorker.all[0]!.answer(0);
+    await url;
+    document.dispatchEvent(new Event('pointerdown'));
+    expect(FakeWorker.all[0]!.ended).toBe(false);
   });
 });
 
