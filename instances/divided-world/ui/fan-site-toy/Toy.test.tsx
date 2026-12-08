@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { seededRng } from '../../../../engine/ui/shine/seeded.ts';
 import FanSiteToy from './Toy.tsx';
 import type { Level, Tile } from './level.ts';
+import { coinFrame, coinStrip } from './art.ts';
 import { begin, counterBox, type World } from './world.ts';
 import { EASY_COINS, FLOAT_ROW, WALK } from './numbers.ts';
 
@@ -191,7 +192,7 @@ test('a risen mushroom lost to a pit is taken away and its block lights again; f
 
 test('a coin appears a beat after the mushroom walks, and one collected leaves a sparkle and appears elsewhere', () => {
   const l = flat();
-  const world: World = { ...begin(l), coin: { col: 26, row: 1 }, coinIn: 0 };
+  const world: World = { ...begin(l), coin: { col: 26, row: 1 } };
   render(<FanSiteToy width={640} height={144} random={seededRng('t')} clear={[]} level={l} world={world} />);
   const coin = () => document.querySelector('.kb-toy-coin');
   expect(coin()).toHaveAttribute('data-kb-col', '26');
@@ -205,12 +206,23 @@ test('a coin appears a beat after the mushroom walks, and one collected leaves a
   expect(coin()!.getAttribute('data-kb-col') + ',' + coin()!.getAttribute('data-kb-row')).not.toBe('26,1');
 });
 
-test('with no coin yet, one appears a beat after the first walk', () => {
+test('the coin on the banner shows the four frames it turns through, the counter the front alone (design, section 15)', () => {
+  const { l, world } = doomed();
+  render(<FanSiteToy width={640} height={144} random={seededRng('t')} clear={[]} level={l} world={world} />);
+  const strip = decodeURIComponent(document.querySelector('.kb-toy-coin')!.getAttribute('src')!);
+  expect(strip).toContain(`<svg xmlns='http://www.w3.org/2000/svg' width='64' height='16'`);
+  expect(strip).toContain(coinStrip());
+  expect(document.querySelector('.kb-toy-coin')).toHaveAttribute('width', '16');
+  tick(75);
+  const still = decodeURIComponent(screen.getByRole('status').querySelector('img')!.getAttribute('src')!);
+  expect(still).toContain(`width='16' height='16'`);
+  expect(still).toContain(coinFrame(0));
+});
+
+test('the first coin is on the banner from the start, before any press, and the mushroom still stands', () => {
   render(<FanSiteToy width={640} height={144} random={seededRng('t')} clear={[]} level={flat()} />);
-  expect(document.querySelector('.kb-toy-coin')).toBeNull();
-  fireEvent.click(mushrooms()[0]!);
-  tick(70);
   expect(document.querySelector('.kb-toy-coin')).not.toBeNull();
+  expect(frames, 'nothing moves, so no frames run').toHaveLength(0);
 });
 
 test('a mushroom whose drawing lies over the banner\'s content takes no press, though it walks', () => {
@@ -263,7 +275,7 @@ test('the toy\'s sounds: none for a first press, a jump for a jump, a bump for a
 
 test('a plain block bumped plays the bump alone, nothing rising, and a coin collected plays the coin', () => {
   const l = flat();
-  const world: World = { ...begin(l), coin: { col: 26, row: 1 }, coinIn: 0 };
+  const world: World = { ...begin(l), coin: { col: 26, row: 1 } };
   render(<FanSiteToy width={640} height={144} random={seededRng('t')} clear={[]} level={l} world={world} />);
   fireEvent.click(mushrooms()[0]!);
   tick(1);
@@ -303,7 +315,7 @@ function doomed(coins = 0): { l: Level; world: World } {
   const l = flat();
   l.tiles[0]![3] = 'empty';
   l.tiles[0]![4] = 'empty';
-  const world: World = { ...begin(l), mushrooms: [{ id: 0, origin: null, body: { x: 12, y: 1, vx: -WALK, vy: 0, mode: 'walking', goneMs: 0, acc: 0 } }], coin: { col: 8, row: 1 }, coinIn: 0, coins };
+  const world: World = { ...begin(l), mushrooms: [{ id: 0, origin: null, body: { x: 12, y: 1, vx: -WALK, vy: 0, mode: 'walking', goneMs: 0, acc: 0 } }], coin: { col: 8, row: 1 }, coins };
   return { l, world };
 }
 

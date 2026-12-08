@@ -48,19 +48,18 @@
   outline-offset: 2px;
 }
 
-/* The coin turns on its upright axis, as a coin spins in the games (design, section 11). The toy is not mounted where motion is reduced. */
+/* The coin turns as a sprite does in the games (design, section 15): its image is Toy.tsx's strip of four frames, 64px wide, and the
+   tile shows one frame at a time, stepping on with no motion between, 200ms each. The toy is not mounted where motion is reduced. */
 .kb-toy-coin {
-  animation: kb-toy-coin-spin 0.8s ease-in-out infinite;
+  object-fit: none;
+  object-position: 0 0;
+  image-rendering: pixelated;
+  animation: kb-toy-coin-turn 0.8s steps(4) infinite;
 }
 
-@keyframes kb-toy-coin-spin {
-  0%,
-  100% {
-    transform: scaleX(1);
-  }
-
-  50% {
-    transform: scaleX(0.12);
+@keyframes kb-toy-coin-turn {
+  to {
+    object-position: -64px 0;
   }
 }
 
