@@ -66,11 +66,14 @@ grant execute on function name_open(text) to service_role;
 
 -- The caller's own application, while it waits: its name, class, pronouns and fields, for New character to fill in. Null where there is none, or it is expired or already opened.
 create function my_application() returns jsonb
-language sql stable security definer set search_path = public, pg_temp as $$
-  select jsonb_build_object('name', a.name, 'class', a.class, 'pronouns', a.pronouns, 'fields', a.fields)
-  from applications a join auth.users u on lower(btrim(u.email)) = a.address
-  where u.id = auth.uid() and a.status = 'received' and a.expires_at > now()
-$$;
+language plpgsql stable security definer set search_path = public, pg_temp set plan_cache_mode = force_generic_plan set jit = off as $$
+begin
+  return (
+    select jsonb_build_object('name', a.name, 'class', a.class, 'pronouns', a.pronouns, 'fields', a.fields)
+    from applications a join auth.users u on lower(btrim(u.email)) = a.address
+    where u.id = auth.uid() and a.status = 'received' and a.expires_at > now()
+  );
+end $$;
 revoke execute on function my_application() from public, anon;
 grant execute on function my_application() to authenticated;
 

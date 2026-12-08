@@ -33,8 +33,8 @@ begin
                   'turnCooldown', 'walletCap', 'postMaxLength', 'titleMaxLength', 'registrationMode', 'settlementLength', 'cardSettings',
                   'presencePollSeconds', 'presenceWindow', 'toastDefaults', 'economy', 'searchLanguage', 'searchRankPool', 'pronouns', 'setLasts',
                   'oldVoiceWindow', 'oldVoicePromptFloor',
-                  'pollOptionsMax', 'pollQuestionMax', 'pollOptionMax', 'pollLastsMin', 'pollLastsMax', 'systemEnabled', 'seasonLength'] loop
+                  'pollOptionsMax', 'pollQuestionMax', 'pollOptionMax', 'pollLastsMin', 'pollLastsMax', 'systemEnabled', 'seasonLength', 'applicationLifetime'] loop
     if not k = any(listed) then raise exception 'the view''s key list lacks %', k; end if;
   end loop;
-  if cardinality(listed) <> 34 then raise exception 'the view''s key list holds % keys, not the 34 asked: %', cardinality(listed), listed; end if;
+  if cardinality(listed) <> 35 then raise exception 'the view''s key list holds % keys, not the 35 asked: %', cardinality(listed), listed; end if;
 end $$;

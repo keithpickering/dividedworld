@@ -176,7 +176,10 @@ declare
                          -- The poll editor's bounds (0395).
                          'pollOptionsMax', 'pollQuestionMax', 'pollOptionMax', 'pollLastsMin', 'pollLastsMax',
                          -- How long a season is (0442), for the Strategy Guide; the switch, systemEnabled, joins it where the instance holds one.
-                         'seasonLength'];
+                         'seasonLength',
+                         -- The profile fields the instance declares (0482): built apart from the key list, so the key is there (null) even with no row. applicationLifetime (0482) is, like inviteLifetime's
+                         -- peers the fixture sets no row for, absent here; 0442 checks it is in the view's key list.
+                         'profileFields'];
   k text;
 begin
   perform tests.become_anon();
