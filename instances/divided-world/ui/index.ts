@@ -43,6 +43,7 @@ import ontopicSquare from './avatars/ontopic-square.webp?url';
 import ontopicPortrait from './avatars/ontopic-portrait.webp?url';
 import qualityControlSquare from './avatars/quality-control-square.webp?url';
 import qualityControlPortrait from './avatars/quality-control-portrait.webp?url';
+import { application } from './application.ts';
 import { hintWords } from './hint-words.ts';
 import { trapStruckWords } from './trap-words.ts';
 import { onboarding } from './onboarding.ts';
@@ -341,6 +342,8 @@ export const instanceUi: InstanceUi = Object.freeze({
   throbber: { strip: throbberStrip, frames: 10 },
   onboarding,
   frontDoor,
+  /* The fighter application's form (application.ts): its sections, weights and the scorer's tie points. */
+  application,
   /* The Strategy Guide's Markdown and Gabe's hint for each class (guide/); tools/check-guide.mjs holds both to the instance. */
   guide: Object.freeze({ markdown: strategyGuide, hints }),
   /* The code of conduct (conduct.ts), version 1: the words are the instance's, the page at /conduct the glass's. */
