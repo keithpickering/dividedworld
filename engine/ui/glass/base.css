@@ -358,8 +358,10 @@
  * came back). They never nest or stack: inside a modal's blurred frame only the frame's own face blurs, and the page behind a modal (dimmed under it, the haze held,
  * smoke-hold.ts) keeps its fills and no blur. What stands in place of the blur is the fill the face already has, which is translucent.
  */
-.kb-glass-dialog :is(.kb-glass-pane .kb-glass-pane-face, .kb-glass-button, .kb-glass-tab),
-:root[data-kb-smoke-held] .kb-glass-page :is(.kb-glass-pane-face, .kb-glass-button, .kb-glass-tab) {
+.kb-glass-dialog .kb-glass-pane > .kb-glass-pane-face,
+.kb-glass-dialog .kb-glass-button,
+:root[data-kb-smoke-held] .kb-glass-page .kb-glass-pane-face,
+:root[data-kb-smoke-held] .kb-glass-page .kb-glass-button {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }

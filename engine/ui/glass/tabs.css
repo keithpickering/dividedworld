@@ -250,3 +250,10 @@
   text-align: end;
   color: var(--kb-glass-text);
 }
+
+/* A tab inside a modal's blurred frame, or on the page behind a modal, does not blur (base.css, #1505). */
+.kb-glass-dialog .kb-glass-tab,
+:root[data-kb-smoke-held] .kb-glass-page .kb-glass-tab {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
