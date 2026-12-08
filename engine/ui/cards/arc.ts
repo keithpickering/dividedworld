@@ -207,3 +207,41 @@ export function swipeMiddle(centers: readonly number[], middle: number): number 
   });
   return best;
 }
+
+/** The speed, in pixels a millisecond, past which a finger lifting off the row flicks it (250px a second), and the last stretch of the touch, in ms, it is judged over. */
+export const FLICK_SPEED = 0.25;
+export const FLICK_WINDOW = 100;
+
+/**
+ * The way a finger flicked the phone's row as it lifted, from where it was (`x`) and when (`t`, ms), oldest first, the lift's own place last: 1 toward the row's
+ * end (the finger went left, so the row scrolls on), -1 toward its start, 0 for no flick. The speed is the finger's over the last FLICK_WINDOW ms, from the
+ * first place in that stretch to the lift, or from the place just before the lift where the stretch holds only the lift; a move with no time between its two
+ * places is as fast as a move can be.
+ */
+export function swipeFlick(samples: readonly { readonly t: number; readonly x: number }[]): -1 | 0 | 1 {
+  const end = samples.at(-1);
+  if (!end || samples.length < 2) return 0;
+  let from = samples.findIndex((s) => s.t >= end.t - FLICK_WINDOW);
+  if (from === samples.length - 1) from -= 1;
+  const start = samples[from]!;
+  const dx = end.x - start.x;
+  const dt = end.t - start.t;
+  if (dx === 0 || (dt > 0 && Math.abs(dx) / dt < FLICK_SPEED)) return 0;
+  return dx < 0 ? 1 : -1;
+}
+
+/**
+ * The card a let-go row comes to rest on, by index (-1 for no cards): with no flick (`toward` 0) the one nearest the middle (`swipeMiddle`); after a flick, the
+ * nearest at or past the middle the way it went, so the row never turns back against a flick (a quick flick the browser carries less than half a step still
+ * reaches the next card), and past the last card, or before the first, that one. A card within a pixel of the middle counts as at it, so a row that stops a
+ * fraction of a pixel past a card rests on that card and not a step on.
+ */
+export function swipeRest(centers: readonly number[], middle: number, toward: -1 | 0 | 1): number {
+  if (toward === 0 || centers.length === 0) return swipeMiddle(centers, middle);
+  if (toward > 0) {
+    const i = centers.findIndex((c) => c >= middle - 1);
+    return i < 0 ? centers.length - 1 : i;
+  }
+  for (let i = centers.length - 1; i >= 0; i--) if (centers[i]! <= middle + 1) return i;
+  return 0;
+}
