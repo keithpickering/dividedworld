@@ -25,6 +25,7 @@
 
 .kb-app-fine-title {
   margin: 0;
+  font-family: var(--kb-glass-font-body);
   font-size: var(--kb-glass-type-label-size);
   font-weight: var(--kb-glass-weight-strong);
   letter-spacing: var(--kb-glass-tracking-label);

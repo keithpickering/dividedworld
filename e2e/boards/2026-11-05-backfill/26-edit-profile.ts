@@ -58,6 +58,13 @@ const manifest: BoardManifest = {
 };
 
 /**
+ * The instance's Bio field (the profile fields, `Settings.profileFields`; engine/ui/profile-edit/ProfileEdit.tsx) stands between Signature and Pip style: its
+ * label, a four-row textarea and its hint and count, and the form's gap above it. The board, drawn before profile fields, has none, so what stands under
+ * Signature stands lower by this much (measured from this board's build: the pip style's label 232.3px lower than the board's place for it).
+ */
+const BIO = 232.3;
+
+/**
  * The glass's scales (docs/plans/2026-12-03-glass-scales-plan.md, Task 9; docs/plans/2026-12-03-glass-language-design.md section 10): each move below is measured from this board's build before and after the
  * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
  *  - The page's top padding is the l step (24px for 27px): the title stands 3px higher.
@@ -71,7 +78,7 @@ const SCALES: Moves = {
   'signature-label': { y: 12.8 },
   'signature-hint': { y: 17.2 },
   'signature-count': { y: 17.2 },
-  'pip-label': { y: 19.2 },
+  'pip-label': { y: 19.2 + BIO },
 };
 
 export default withMoves(manifest, SCALES);

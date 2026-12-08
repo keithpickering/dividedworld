@@ -304,6 +304,8 @@ describe('what the measurement does not read', () => {
       <div class="kb-hand-board-post-bar"><span id="bar">Spritey · #41</span></div>
       <div class="kb-hand-board-post-foot"><span id="foot">quote</span></div>
       <div class="kb-profile-preview-post"><span id="postbit">Mrs. Hooligan</span><div><i id="signed">the signature</i></div></div>
+      <div class="kb-app-sheet"><h2 id="sheetHead">GENERAL INFORMATION</h2></div>
+      <p class="kb-app-sheets" id="sheetLookalike">A glass line whose class only starts like the application sheet's</p>
       <div class="kb-tp-big" aria-hidden="true"><b id="mini">DIVIDED WORLD</b><span><u id="miniDeep">Start a thread</u></span></div>
       <p class="kb-tp-bigger" id="miniLookalike">A glass line whose class only starts like the miniature's</p>
       <p class="kb-profile-preview-postal" id="postLookalike">A glass line whose class only starts like the profile preview's post</p>
@@ -325,6 +327,11 @@ describe('what the measurement does not read', () => {
     expect(isSkipped(at('outside'))).toBe(false);
     expect(isSkipped(at('barLookalike'))).toBe(false);
     expect(isSkipped(at('footLookalike'))).toBe(false);
+  });
+
+  test('a node inside the Application\'s sheet is skipped, and a glass line beside it is not', () => {
+    expect(isSkipped(at('sheetHead'))).toBe(true);
+    expect(isSkipped(at('sheetLookalike'))).toBe(false);
   });
 
   test('a node inside the postbit Edit profile previews as the thread will draw it is skipped, however deep, and a glass line beside it is not', () => {
