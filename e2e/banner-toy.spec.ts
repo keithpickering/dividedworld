@@ -65,9 +65,18 @@ for (const [name, size] of [['desk', { width: 1440, height: 900 }], ['phone', { 
     test('the mushroom takes no press while it is off the ground, so it never catches one meant for what it passes over', async ({ page }) => {
       await fanSite(page, size);
       const search = (await page.locator('.kb-banner-side').boundingBox())!;
+      /* Where the first run of touching floating blocks it meets begins: the left edge of the rightmost run, left of the mushroom. */
+      const gate = await page.evaluate((right) => {
+        const floats = [...document.querySelectorAll('.kb-toy-float')].map((f) => f.getBoundingClientRect()).filter((r) => r.right <= right).sort((p, q) => q.x - p.x);
+        let left = floats[0]!.x;
+        for (const r of floats) { if (r.right >= left - 1) left = Math.min(left, r.x); else break; }
+        return left;
+      }, (await box(page)).x + (await box(page)).width);
       await mushroom(page).click();
-      /* Past the floating blocks by the start, so the jump rises clear. */
-      await page.waitForTimeout(2000);
+      /* Past the floating blocks by the start, so the jump rises clear. The toy walks in real time (a frame's dt, capped), so how far it has come in a
+         fixed 2 s depends on the page's frame rate, which the glass's compositing lowers; the test waits for where it is, not for how long it has walked: the
+         mushroom's right edge left of the left edge of the first run of touching floating blocks it meets. */
+      await expect.poll(async () => (await box(page)).x + (await box(page)).width).toBeLessThanOrEqual(gate);
       await mushroom(page).click({ force: true });
       const rest = (await box(page)).y;
       const samples: { up: number; over: boolean; events: string }[] = [];
