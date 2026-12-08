@@ -50,3 +50,28 @@ test('the modal composites no more than the fix left it: a bound from the layer 
   console.log(`layers ${layers.length}, ${area.toFixed(1)} Mpx`);
   expect(layers.length, 'composited layers').toBeLessThanOrEqual(90);
 });
+
+/*
+ * The owner's recording (#1505, Vivaldi on Windows 11, 3798 by 1896 physical pixels: 1899 by 948 at a pixel ratio of 2): rectangles of the dialog, its left column and the menu
+ * bar's band vanished and came back, the look of a GPU tile manager over its memory budget. The layers that draw something are what it holds tiles for, so their area, in CSS
+ * pixels (times 4 at this ratio), is held to what main's came to at this size: 45.2 million (181 million device pixels) with the Turn modal open. Before the page's
+ * haze was hidden under a modal it was 53.2 (213), 8 million more, all of it the haze's layers and the top light's masks.
+ */
+test.describe('at the owner\'s size and pixel ratio', () => {
+  test.use({ viewport: { width: 1899, height: 948 }, deviceScaleFactor: 2 });
+
+  test('the layers that draw come to no more area than main\'s did', async ({ page }) => {
+    await open(page, turn);
+    const cdp = await page.context().newCDPSession(page);
+    let layers: { width: number; height: number; drawsContent: boolean }[] = [];
+    cdp.on('LayerTree.layerTreeDidChange', (e: { layers?: typeof layers }) => { if (e.layers) layers = e.layers; });
+    await cdp.send('LayerTree.enable');
+    await page.mouse.move(700, 500);
+    await page.mouse.move(760, 520);
+    await page.waitForTimeout(800);
+    const drawn = layers.filter((l) => l.drawsContent);
+    const area = drawn.reduce((a, l) => a + l.width * l.height, 0) / 1e6;
+    console.log(`drawing layers ${drawn.length}, ${area.toFixed(1)} Mpx (x4 at this ratio)`);
+    expect(area, 'CSS Mpx of layers that draw').toBeLessThanOrEqual(46);
+  });
+});
