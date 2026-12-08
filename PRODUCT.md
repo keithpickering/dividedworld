@@ -75,7 +75,7 @@ and never lets anyone measure who is behind them.
   for headings and moments, Barlow Condensed for the rest, both served from the instance's own files. The reference
   board in `docs/research/2026-12-03-glass-language/` is its look, and the boards in
   `docs/research/2026-10-29-two-worlds/` stay the reference for what each screen holds.
-- The board and the glass touch at a seam: a 1px rule of pale cyan with a cyan glow.
+- The board and the glass touch at a seam: a thin pale line lit along its length, with a glow only at its hot spot.
 - Neither look governs which interactions are allowed: a modal or a bottom sheet is used where it is the best
   experience.
 - Paper Mario: The Thousand-Year Door's HUD and orbs; WWE crowd psychology (Faces, Heels, Turns); Minus World's spells.
