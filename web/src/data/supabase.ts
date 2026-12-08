@@ -1118,6 +1118,8 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
   /* A character from its row and its profile row. Where a profile row came without a set (a select or a projection dropped the column: the column is not null), the
      engine's it/its stands for display only and `pronounsUnread` marks it, so Edit profile never offers it for saving over the set the player chose. With no profile row
      at all (a character made before an instance was seeded, 0124) nothing is stored to overwrite: it/its is what a read shows, unmarked, and set_profile makes the row. */
+  /** A profile's fields as an object of each key to its text (a document's nested `fields`, or the read above); anything else is none. */
+  const toFields = (v: unknown): Record<string, string> => (isObject(v) ? Object.fromEntries(Object.entries(v).filter(([, t]) => typeof t === 'string')) as Record<string, string> : {});
   const toCharacter = (c: Row, p: Row | undefined): Character => {
     const set = p?.['pronouns'];
     return face({
@@ -1134,6 +1136,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       trophies: rowsOf(p?.['trophies']).map(toShownTrophy),
       pipStyle: p?.['pip_style'] ?? 'default',
       pronouns: isObject(set) ? pronounsOrDefault(set) : ENGINE_DEFAULT_PRONOUNS,
+      fields: toFields(p?.['fields']),
       ...(p !== undefined && !isObject(set) ? { pronounsUnread: true as const } : {}),
       joined: c['joined'] ?? '',
       ...(typeof c['warn_points'] === 'number' && c['warn_points'] > 0 ? { warnPoints: c['warn_points'] } : {}),
@@ -1151,15 +1154,19 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     if (ids.length === 0) return [];
     /* Three reads in parallel, each a lookup by character: its name, its profile and the pieces it wears (gear_worn, public by character). The shelf of trophies has no
        table to read (trophy_shelf is the server's): a face read here carries none, and a screen document carries it nested with the profile. */
-    const [cs, ps, worn] = await Promise.all([
+    const [cs, ps, fieldRows, worn] = await Promise.all([
       byChunks(ids, (part) => list(() => client.from('characters_public').select('id,name,joined,staff,office,group').in('id', part))),
       byChunks(ids, (part) => list(() => client.from('character_profiles').select('character,title,signature,avatar_square,avatar_portrait,square_frame,portrait_frame,portrait_tallness,pip_style,pronouns').in('character', part))),
+      /* Its free-text profile fields (0482), public by character as the profile is; a read that fails leaves the fields empty rather than the face unread. */
+      byChunks(ids, (part) => every((start, end) => client.from('character_profile_fields').select('character,field,value').in('character', part).order('character', { ascending: true }).order('field', { ascending: true }).range(start, end))).catch(() => [] as Row[]),
       /* Paged and ordered, since a chunk of masks can wear more than the row cap holds: a page cut short would drop pieces silently. */
       byChunks(ids, (part) => every((start, end) => client.from('gear_worn').select('character,layer,gear,x,y,w,turn,view').in('character', part).order('character', { ascending: true }).order('layer', { ascending: true }).range(start, end))),
     ]);
     const outfits = new Map<string, Row[]>();
     for (const w of worn) outfits.set(w['character'] as string, [...(outfits.get(w['character'] as string) ?? []), w]);
-    const profile = new Map(ps.map((p) => [p['character'] as string, { ...p, outfit: outfits.get(p['character'] as string) ?? [] }]));
+    const fieldsOf = new Map<string, Record<string, string>>();
+    for (const f of fieldRows) fieldsOf.set(f['character'] as string, { ...(fieldsOf.get(f['character'] as string) ?? {}), [f['field'] as string]: String(f['value'] ?? '') });
+    const profile = new Map(ps.map((p) => [p['character'] as string, { ...p, outfit: outfits.get(p['character'] as string) ?? [], fields: fieldsOf.get(p['character'] as string) ?? {} }]));
     const byId = new Map(cs.map((c) => [c['id'] as string, c]));
     return ids.flatMap((id) => {
       const c = byId.get(id);
@@ -1175,7 +1182,13 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     } catch {
       found = undefined;
     }
-    return toCharacter({ id: p['character'], name: found?.['name'] ?? '', joined: found?.['joined'] ?? '', staff: found?.['staff'], office: found?.['office'], group: found?.['group'] }, p);
+    let fields: Record<string, string> = {};
+    try {
+      fields = Object.fromEntries((await list(() => client.from('character_profile_fields').select('character,field,value').eq('character', p['character']).limit(200))).map((f) => [String(f['field']), String(f['value'] ?? '')]));
+    } catch {
+      fields = {};
+    }
+    return toCharacter({ id: p['character'], name: found?.['name'] ?? '', joined: found?.['joined'] ?? '', staff: found?.['staff'], office: found?.['office'], group: found?.['group'] }, { ...p, fields });
   }
 
   /* -------------------------------------------------------------------- live ---- */
@@ -1386,9 +1399,20 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       if (a.ok) { await reloading; await reloadSession(); }
       return a.ok ? { ok: true, value: {} } : a;
     },
-    async requestCode(email, invite, next, conduct) {
-      const a = await edge('account', { action: 'requestCode', email, invite, next, ...(typeof conduct === 'number' ? { conduct } : {}) }, NOT_DONE);
+    async requestCode(email, invite, next, conduct, application) {
+      /* An application rides in its own object; its invite is the request's own (the function reads it there). The function answers 202 as a sign-in does, 429 {error} for the rate limit and bot checks, 400 {field, error} for the other refusals: edge() surfaces each as a refusal with the field. */
+      const { invite: carried, ...held } = application ?? {};
+      const a = await edge('account', { action: 'requestCode', email, invite: invite ?? carried ?? null, next, ...(typeof conduct === 'number' ? { conduct } : {}), ...(application === undefined ? {} : { application: held }) }, NOT_DONE);
       return a.ok ? { ok: true, value: { message: String(a.value['message'] ?? ''), ...(str(a.value['invite']) ? { invite: a.value['invite'] } : {}) } } : a;
+    },
+    async myApplication() {
+      const a = await rpcWrite(() => client.rpc('my_application'));
+      const v = a.ok && isObject(a.value) && Object.keys(a.value).length > 0 ? a.value : null;
+      return a.ok ? { ok: true, value: v === null ? null : { name: str(v['name']), class: str(v['class']), pronouns: isObject(v['pronouns']) ? pronounsOrDefault(v['pronouns']) : null, fields: toFields(v['fields']) } } : a;
+    },
+    async dismissApplication() {
+      const a = await rpcWrite(() => client.rpc('dismiss_application'));
+      return a.ok ? { ok: true, value: {} } : a;
     },
     verifyCode: async (email, code) => signedIn(await edge('account', { action: 'verifyCode', email, code }, NOT_DONE)),
     verifyLink: async (tokenHash) => signedIn(await edge('account', { action: 'verifyLink', tokenHash }, NOT_DONE)),
@@ -2539,11 +2563,17 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     unmask: (character, thread, message) => act({ action: 'unmask', character, thread, message }, toAct),
     createCharacter: (name, cls, pronouns) =>
       act({ action: 'createCharacter', name, class: cls, ...(pronouns === undefined ? {} : { pronouns }) }, (r): CreatedCharacter => ({ id: r['id'], name: r['name'], class: r['class'] })),
-    async setProfile(character, title, signature, pipStyle, pronouns) {
+    async setProfile(character, title, signature, pipStyle, pronouns, fields) {
       /* A null set keeps the stored one (set_profile, 0124). A set goes out normalized: the picker and the fake judge it trimmed and lowercased, as the act
          function sends createCharacter's, and set_profile lowers a set but refuses a space, in words that name no form. */
       const a = await rpcWrite(() => client.rpc('set_profile', { through: character, title, signature, pip_style: pipStyle, pronouns: pronouns === undefined ? null : normalizePronouns(pronouns) }));
-      return a.ok ? { ok: true, value: await profileCharacter(a.value) } : a;
+      if (!a.ok) return a;
+      /* The fields are their own call (set_profile_fields, 0482), made after the profile is stored; a refusal there is the player's to read and the profile above stays saved. */
+      if (fields !== undefined) {
+        const f = await rpcWrite(() => client.rpc('set_profile_fields', { character, fields }));
+        if (!f.ok) return f;
+      }
+      return { ok: true, value: await profileCharacter(a.value) };
     },
     async setAvatar(upload: AvatarUpload) {
       const form = new FormData();

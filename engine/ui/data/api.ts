@@ -796,6 +796,32 @@ export interface Frame {
   readonly h: number;
 }
 
+/**
+ * A front-door application as `requestCode` sends it to the account function (supabase/functions/account): the invite and conduct version ride beside it as requestCode's own
+ * arguments. `trap` is the honeypot field's value (always empty from a person) and `shownFor` is how long the page has been open, in milliseconds, measured by the page (performance.now); under 5000 is refused as a bot; a refusal is a 400 with the field named, or a
+ * 429 with none for the rate limit and the bot checks.
+ */
+export interface ApplicationSubmission {
+  readonly name: string;
+  readonly class: string;
+  readonly pronouns: PronounSet;
+  readonly fields: Readonly<Record<string, string>>;
+  /** Where the form carries an invite and `requestCode`'s own is null, this is used. */
+  readonly invite?: string | null;
+  /** The theme the form's checked options chose, if any (the amendment of 2026-12-08). */
+  readonly theme?: string | null;
+  readonly trap: string;
+  readonly shownFor: number;
+}
+
+/** What my_application() answers: the held application's own words, for New character to fill in. */
+export interface HeldApplication {
+  readonly name: string | null;
+  readonly class: string | null;
+  readonly pronouns: PronounSet | null;
+  readonly fields: Readonly<Record<string, string>>;
+}
+
 /** A debuted character, as anyone sees it: its name and its public profile. */
 export interface Character {
   readonly id: Id;
@@ -816,6 +842,8 @@ export interface Character {
   readonly pipStyle: string;
   /** Its pronouns (character_profiles.pronouns, public like a title): copy about this one character is written with them. A character with no profile row, or whose set a read did not carry (`pronounsUnread`), has the engine's it/its. */
   readonly pronouns: PronounSet;
+  /** Its free-text profile fields (character_profile_fields, public like the rest of a profile once it has debuted): each declared field's key to its text; a field with no text is absent. Absent altogether where a face was made without a profile read (a fixture). Keys the instance no longer declares may still be here and are not drawn. */
+  readonly fields?: Readonly<Record<string, string>>;
   /** Set only when a read gave this character's profile row without its set: `pronouns` is then the engine's it/its for display only, and is never offered for saving, so a save cannot overwrite the set the player chose. A character with no profile row at all is not marked: nothing is stored to overwrite. */
   readonly pronounsUnread?: true;
   /** The first day of the month it debuted, "2026-10-01": the month and never the time ("Joined Oct 2026"). */
@@ -2945,7 +2973,11 @@ export interface KayfaApi {
   session(): Promise<Session>;
   onSession(listener: (s: Session) => void): () => void;
   /** `next` is the path the player came from, which the emailed link carries back; the server drops one that is not a path on the site. `conduct` is the version of the code of conduct the register form's box agreed to; it rides with the login and the account records it when it opens. */
-  requestCode(email: string, invite: string | null, next: string | null, conduct?: number | null): Promise<Answer<{ readonly message: string; readonly invite?: string }>>;
+  requestCode(email: string, invite: string | null, next: string | null, conduct?: number | null, application?: ApplicationSubmission): Promise<Answer<{ readonly message: string; readonly invite?: string }>>;
+  /** The caller's own held application, while it waits (my_application, 0484): null where there is none, or it expired or was opened. It waits for New character when the name was taken by the time the account opened. */
+  myApplication(): Promise<Answer<HeldApplication | null>>;
+  /** Drops the caller's own held application (dismiss_application, 0484), once New character has made the character from it. */
+  dismissApplication(): Promise<Answer<Record<string, never>>>;
   verifyCode(email: string, code: string): Promise<Answer<SignedIn>>;
   /** The link in the same email as the code: `tokenHash` is the `token_hash` the link carries, and a good one signs in exactly as the code does (the same `account`, the same `why`, the same `barred`); a link that does not work is refused with field `link`. */
   verifyLink(tokenHash: string): Promise<Answer<SignedIn>>;
@@ -3474,7 +3506,7 @@ export interface KayfaApi {
   /** `pronouns` left out: the instance's default (`Settings.pronouns`), as the server takes it. */
   createCharacter(name: string, cls: string, pronouns?: PronounSet): Promise<Answer<CreatedCharacter>>;
   /** `pronouns` left out: the stored set stays. */
-  setProfile(character: Id, title: string, signature: string, pipStyle: string, pronouns?: PronounSet): Promise<Answer<Character>>;
+  setProfile(character: Id, title: string, signature: string, pipStyle: string, pronouns?: PronounSet, fields?: Readonly<Record<string, string>>): Promise<Answer<Character>>;
   setAvatar(upload: AvatarUpload): Promise<Answer<Character>>;
 
   /* Gear, trophies and Random Events (the cosmetics design). */
