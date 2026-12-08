@@ -270,3 +270,8 @@
     width: auto;
   }
 }
+
+/* The board's radio labels answer a pointer as its links do: underlined under it (the glass's hover check reads every radio label in the glass's page, the sheet's included). */
+.kb-app-sheet label:has(> input[type="radio"]:not(:disabled)):hover {
+  text-decoration: underline;
+}
