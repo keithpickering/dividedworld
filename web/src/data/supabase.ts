@@ -1165,7 +1165,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     const outfits = new Map<string, Row[]>();
     for (const w of worn) outfits.set(w['character'] as string, [...(outfits.get(w['character'] as string) ?? []), w]);
     const fieldsOf = new Map<string, Record<string, string>>();
-    for (const f of fieldRows ?? []) fieldsOf.set(f['character'] as string, { ...(fieldsOf.get(f['character'] as string) ?? {}), [f['field'] as string]: String(f['value'] ?? '') });
+    for (const f of (fieldRows ?? []).filter((r) => typeof r['character'] === 'string' && typeof r['field'] === 'string' && typeof r['value'] === 'string')) fieldsOf.set(f['character'] as string, { ...(fieldsOf.get(f['character'] as string) ?? {}), [f['field'] as string]: f['value'] as string });
     const profile = new Map(ps.map((p) => [p['character'] as string, { ...p, outfit: outfits.get(p['character'] as string) ?? [], ...(fieldRows === null ? {} : { fields: fieldsOf.get(p['character'] as string) ?? {} }) }]));
     const byId = new Map(cs.map((c) => [c['id'] as string, c]));
     return ids.flatMap((id) => {

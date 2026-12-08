@@ -596,6 +596,7 @@ describe('reads and their rows', () => {
     const h = harness((r) => {
       if (r.url.pathname.endsWith('/characters_public')) return rows([{ id: B, name: 'Bea', joined: '2026-10-01' }, { id: A, name: 'Al', joined: '2026-09-01' }]);
       if (r.url.pathname.endsWith('/gear_worn')) return rows([{ ...worn, layer: 1, gear: 'mustache' }, worn]);
+      if (r.url.pathname.endsWith('/character_profile_fields')) return rows([{ character: B, field: 'bio', value: 'Hello' }, { character: B, field: 'motto', value: 'Go' }]);
       return rows([{ character: B, title: 'Champ', signature: '[b]hi[/b]', avatar_square: 'sq.webp', avatar_portrait: 'po.webp', square_frame: { x: 0, y: 0, w: 0.5, h: 0.5 }, portrait_frame: null, portrait_tallness: 1.5, pip_style: 'fancy', pronouns: PRONOUN_PRESETS.she }]);
     });
     const list = await h.api.characters([B, A]);
@@ -605,9 +606,22 @@ describe('reads and their rows', () => {
     expect(h.to('gear_worn')[0]?.url.searchParams.get('character')).toBe(`in.(${B},${A})`);
     expect(h.to('gear_worn')[0]?.url.searchParams.get('select')).toBe('character,layer,gear,x,y,w,turn,view');
     expect(list).toEqual([
-      { id: B, name: 'Bea', title: 'Champ', signature: '[b]hi[/b]', avatarSquare: `${URL_}/storage/v1/object/public/avatars/sq.webp`, avatarPortrait: `${URL_}/storage/v1/object/public/avatars/po.webp`, squareFrame: { x: 0, y: 0, w: 0.5, h: 0.5 }, portraitFrame: null, portraitTallness: 1.5, outfit: [{ gear: 'hat', x: 0.5, y: 0.1, w: 0.4, turn: -10, layer: 0, view: null }, { gear: 'mustache', x: 0.5, y: 0.1, w: 0.4, turn: -10, layer: 1, view: null }], trophies: [], pipStyle: 'fancy', pronouns: PRONOUN_PRESETS.she, joined: '2026-10-01', group: '' },
+      { id: B, name: 'Bea', title: 'Champ', signature: '[b]hi[/b]', avatarSquare: `${URL_}/storage/v1/object/public/avatars/sq.webp`, avatarPortrait: `${URL_}/storage/v1/object/public/avatars/po.webp`, squareFrame: { x: 0, y: 0, w: 0.5, h: 0.5 }, portraitFrame: null, portraitTallness: 1.5, outfit: [{ gear: 'hat', x: 0.5, y: 0.1, w: 0.4, turn: -10, layer: 0, view: null }, { gear: 'mustache', x: 0.5, y: 0.1, w: 0.4, turn: -10, layer: 1, view: null }], trophies: [], pipStyle: 'fancy', pronouns: PRONOUN_PRESETS.she, fields: { bio: 'Hello', motto: 'Go' }, joined: '2026-10-01', group: '' },
       { id: A, name: 'Al', title: '', signature: '', avatarSquare: null, avatarPortrait: null, squareFrame: null, portraitFrame: null, portraitTallness: null, outfit: [], trophies: [], pipStyle: 'default', pronouns: ENGINE_DEFAULT_PRONOUNS, joined: '2026-09-01', group: '' },
     ]);
+  });
+
+  it('merges profile fields onto the right character, ignores rows without a text field, and leaves fields unset where the read fails', async () => {
+    const make = (fieldsAnswer: (r: { url: URL }) => Response) => harness((r) => {
+      if (r.url.pathname.endsWith('/characters_public')) return rows([{ id: B, name: 'Bea', joined: '2026-10-01' }, { id: A, name: 'Al', joined: '2026-09-01' }]);
+      if (r.url.pathname.endsWith('/gear_worn')) return rows([]);
+      if (r.url.pathname.endsWith('/character_profile_fields')) return fieldsAnswer(r);
+      return rows([{ character: B, title: 'T', pip_style: 'default' }, { character: A, title: 'U', pip_style: 'default' }]);
+    });
+    const honest = await make(() => rows([{ character: A, field: 'bio', value: 'Al bio' }, { character: B, field: 'bio', value: 'Bea bio' }, { character: B, title: 'stray' }, { character: B, field: 'x' }])).api.characters([B, A]);
+    expect(honest.map((c) => [c.name, c.fields])).toEqual([['Bea', { bio: 'Bea bio' }], ['Al', { bio: 'Al bio' }]]);
+    const failed = await make(() => new Response('{}', { status: 500 })).api.characters([B, A]);
+    expect(failed.every((c) => c.fields === undefined)).toBe(true);
   });
 
   it('reads gear_worn a page at a time, ordered, so past the row cap no piece is cut off silently', async () => {
