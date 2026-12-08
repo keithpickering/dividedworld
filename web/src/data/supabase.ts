@@ -2568,7 +2568,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
          function sends createCharacter's, and set_profile lowers a set but refuses a space, in words that name no form. */
       /* set_profile_fields judges before it writes; so are the fields here, in its words, so a refusal for them saves nothing of the profile either. */
       if (fields !== undefined) {
-        const declared = ((await settings()) as { readonly profileFields?: readonly { readonly key: string; readonly label: string; readonly max: number }[] }).profileFields ?? [];
+        const declared = (await settings()).profileFields;
         for (const [key, value] of Object.entries(fields)) {
           const def = declared.find((f) => f.key === key);
           if (def === undefined) return refusal(`there is no profile field "${key}"`);

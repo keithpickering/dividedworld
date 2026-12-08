@@ -18,6 +18,7 @@ const REST = ['', 'rest', 'v1'].join('/');
 const URL_ = 'https://proj.supabase.co';
 const PUBLISHABLE = 'sb_publishable_test0123456789';
 const FALLBACK: ScreenSettings = {
+  profileFields: [],
   pronouns: ENGINE_DEFAULT_PRONOUNS,
   postsPerPage: 20,
   searchLanguage: 'english',

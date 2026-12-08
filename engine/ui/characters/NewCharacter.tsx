@@ -7,7 +7,7 @@
  * Cancel are its ways out. Its surface draws no class's large text (engine/ui/glass/apply.ts), so
  * the class cards name each class in the glass's text, the class's color on the card.
  */
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useKayfa } from '../context.tsx';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { useClaim } from '../glass/claims.tsx';
@@ -25,11 +25,14 @@ import './characters.css';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
 
+/** The words over the name field when the application's name was taken while it waited (the fighter application design, section 2.2). */
+export const NAME_TAKEN_WAITING = 'That name was taken while your application waited. Choose another.';
+
 /** The most characters of a name, as the server holds it. */
 const NAME_MAX = 40;
 
 export function NewCharacter() {
-  const { api, settings } = useKayfa();
+  const { api, instance, settings } = useKayfa();
   const { characters, loaded, refresh } = usePlayer();
   const navigate = useNavigate();
   const signedIn = useSignedIn(api);
@@ -37,12 +40,35 @@ export function NewCharacter() {
   const [cls, setCls] = useState<string | null>(null);
   /* The instance's default (`Settings.pronouns`), which the screen settings carry. */
   const [pronouns, setPronouns] = useState<PronounSet>(settings.pronouns);
+  /* The profile fields the instance declares (a bio), as typed. */
+  const [fields, setFields] = useState<Readonly<Record<string, string>>>({});
+  /* Whether the form was filled from a held application: its name was taken, so the name field is the one to change. */
+  const [fromApplication, setFromApplication] = useState(false);
+  const nameInput = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   /* The create's move names this button as its source: the button stays busy through the move, and the menu bar draws no second wait. */
   const source = useId();
   useClaim(source);
   const pendingFromMe = usePendingFrom(source);
+
+  /* The application this account's address held, where the name was taken by the time the account opened: its class, pronouns and fields fill the form, and only the name needs changing. A read that fails leaves the form empty, as it is for any account. */
+  const asked = useRef(false);
+  const ready = signedIn === true && loaded;
+  useEffect(() => {
+    if (!ready || asked.current) return;
+    asked.current = true;
+    void api.myApplication().then((a) => {
+      if (!a.ok || a.value === null) return;
+      const held = a.value;
+      if (held.name !== null) setName(held.name);
+      if (held.class !== null) setCls(held.class);
+      if (held.pronouns !== null) setPronouns(held.pronouns);
+      setFields(held.fields);
+      setFromApplication(true);
+    }, () => { /* nothing is filled in */ });
+  }, [api, ready]);
+  useEffect(() => { if (fromApplication) nameInput.current?.focus(); }, [fromApplication]);
 
   if (signedIn === null || (signedIn && !loaded)) return <div className="kb-new-character" aria-busy="true" />;
   if (!signedIn) return <div className="kb-new-character"><SignInPrompt /></div>;
@@ -67,6 +93,11 @@ export function NewCharacter() {
     try {
       const answer = await api.createCharacter(name, cls, pronouns);
       if (!answer.ok) { setRefusal(answer.error); return; }
+      /* The profile fields are the profile's, set on the character once it is made; the character stands whether or not they save. */
+      const filled = Object.fromEntries(settings.profileFields.map((f) => [f.key, fields[f.key] ?? ''] as const).filter(([, v]) => v.trim() !== ''));
+      if (Object.keys(filled).length > 0) await api.setProfile(answer.value.id, '', '', instance.pipStyles[0]?.key ?? 'default', undefined, filled).catch(() => undefined);
+      /* The application has done its work: the character is made from it. */
+      if (fromApplication) await api.dismissApplication().catch(() => undefined);
       await refresh();
       /* My characters opens on the new one, carried in history.state, never in the address. Its roster is read afresh: one read ahead
          (a rest on Cancel, which links there) was read before the character was made and would show the roster without it. */
@@ -85,8 +116,9 @@ export function NewCharacter() {
         <div className="kb-new-name">
           <label className="kb-glass-field">
             <span>Name</span>
-            <input className="kb-glass-input" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoComplete="off" aria-describedby="new-name-hint" />
+            <input ref={nameInput} className="kb-glass-input" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoComplete="off" aria-describedby={fromApplication ? 'new-name-taken new-name-hint' : 'new-name-hint'} />
           </label>
+          {fromApplication && <p id="new-name-taken" className="kb-notice">{NAME_TAKEN_WAITING}</p>}
           <FieldCount id="new-name-hint" hint="Letters, marks, digits and single spaces. Names are unique, look-alikes included." text={name} max={NAME_MAX} />
         </div>
         <div className="kb-new-classes">
@@ -94,6 +126,15 @@ export function NewCharacter() {
           <p className="kb-roster-line">No other player will know {words(pronouns).their} class, unless you choose to reveal it.</p>
         </div>
         <PronounPicker name={name} value={pronouns} onChange={setPronouns} />
+        {settings.profileFields.map((f) => (
+          <div key={f.key} className="kb-new-name">
+            <label className="kb-glass-field">
+              <span>{f.label}</span>
+              <textarea className="kb-glass-input kb-glass-textarea" rows={4} value={fields[f.key] ?? ''} maxLength={f.max} onChange={(e) => setFields({ ...fields, [f.key]: e.target.value })} aria-describedby={`new-field-${f.key}-count`} />
+            </label>
+            <FieldCount id={`new-field-${f.key}-count`} hint="Shown on this character's profile." text={fields[f.key] ?? ''} max={f.max} />
+          </div>
+        ))}
         {refusal && <RefusalLine className="kb-notice" data-kb-tone="refusal">{refusal}</RefusalLine>}
         {/* In a calm, since "Make the character" waits drawn as text on a dashed edge until a name and a class are chosen. */}
         <FormFoot line={newCharacterFooter({ name, pronouns })}>

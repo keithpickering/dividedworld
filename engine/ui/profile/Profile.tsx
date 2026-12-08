@@ -105,6 +105,8 @@ function Profile({ character: c, doc }: { readonly character: Character; readonl
     { key: 'cards', label: 'Cards played', value: data.counts.cards },
     ...(monthJoined ? [{ key: 'joined', label: 'Joined', value: monthJoined }] : []),
     ...(worn.length > 0 ? [{ key: 'wearing', label: 'Wearing', value: worn.join(', ') }] : []),
+    /* The instance's declared free-text fields (Bio), each a row where the character has text for it, in the declared order; a key it no longer declares is not drawn. Plain text, as a title is. */
+    ...settings.profileFields.flatMap((f) => { const text = c.fields?.[f.key] ?? ''; return text.trim() ? [{ key: `field-${f.key}`, label: f.label, value: <span className="kb-about-field">{text}</span> }] : []; }),
     ...(stated?.revealed
       ? [{ key: 'class', label: 'Class', value: <>Revealed: {className(stated.revealed.class)} ({shortDate(stated.revealed.at)})</> }]
       : []),

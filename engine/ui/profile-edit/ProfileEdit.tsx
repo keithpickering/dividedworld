@@ -48,7 +48,7 @@ export function ProfileEdit({ doc, io }: { readonly doc: ScreenDoc<MyCharactersP
 }
 
 function Editor({ page, io }: { readonly page: MyCharactersPage; readonly io?: PictureIo }) {
-  const { api, instance } = useKayfa();
+  const { api, instance, settings } = useKayfa();
   const { characters } = page;
   const { hudCharacter } = usePlayer();
   const location = useLocation();
@@ -69,6 +69,7 @@ function Editor({ page, io }: { readonly page: MyCharactersPage; readonly io?: P
   const [signature, setSignature] = useState(profile?.signature ?? '');
   const [pip, setPip] = useState(profile?.pipStyle ?? 'default');
   const [pronouns, setPronouns] = useState<PronounSet | null>(setOf(profile));
+  const [fields, setFields] = useState<Readonly<Record<string, string>>>(profile?.fields ?? {});
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [saved, setSaved] = useState('');
@@ -81,6 +82,7 @@ function Editor({ page, io }: { readonly page: MyCharactersPage; readonly io?: P
     setSignature(profile?.signature ?? '');
     setPip(profile?.pipStyle ?? 'default');
     setPronouns(setOf(profile));
+    setFields(profile?.fields ?? {});
     setSaved('');
     setRefusal(null);
   }
@@ -135,7 +137,8 @@ function Editor({ page, io }: { readonly page: MyCharactersPage; readonly io?: P
     setRefusal(null);
     setSaved('');
     try {
-      const answer = await api.setProfile(id, title, signature, pip, pronouns);
+      const declared = Object.fromEntries(settings.profileFields.map((f) => [f.key, fields[f.key] ?? '']));
+      const answer = settings.profileFields.length === 0 ? await api.setProfile(id, title, signature, pip, pronouns) : await api.setProfile(id, title, signature, pip, pronouns, declared);
       if (!answer.ok) { setRefusal(answer.error); return; }
       setFace(answer.value);
       reload();
@@ -164,6 +167,15 @@ function Editor({ page, io }: { readonly page: MyCharactersPage; readonly io?: P
           </label>
           <FieldCount id="pe-signature-count" hint="BBCode, as in a post." text={signature} max={SIGNATURE_MAX} />
         </div>
+        {settings.profileFields.map((f) => (
+          <div key={f.key} className="kb-profile-field">
+            <label className="kb-glass-field">
+              <span>{f.label}</span>
+              <textarea className="kb-glass-input kb-glass-textarea" rows={4} value={fields[f.key] ?? ''} maxLength={f.max} onChange={(e) => setFields({ ...fields, [f.key]: e.target.value })} aria-describedby={`pe-field-${f.key}-count`} />
+            </label>
+            <FieldCount id={`pe-field-${f.key}-count`} hint="Shown on this character's profile." text={fields[f.key] ?? ''} max={f.max} />
+          </div>
+        ))}
         <label className="kb-glass-field">
           <span>Pip style</span>
           <select className="kb-glass-select" value={pip} onChange={(e) => setPip(e.target.value)}>

@@ -17,7 +17,7 @@
  * epoch milliseconds as the estimate function sends it.
  */
 import type { Attachment } from '../../rules/anchor.ts';
-import type { Quadrant, Span } from '../../rules/types.ts';
+import type { Quadrant, Settings, Span } from '../../rules/types.ts';
 import type { PronounSet } from '../../rules/pronouns.ts';
 import type { Piece } from '../../rules/cosmetics.ts';
 import type { BeyondPost, Gift, Rarity, Reach, SetConditions } from '../../rules/cards.ts';
@@ -194,6 +194,8 @@ export interface Suggestions {
 
 /** The instance settings a screen reads (the screen_settings view): none of them a private fact. */
 export interface ScreenSettings {
+  /** The free-text profile fields the instance declares (`profileFields`, 0482), in order: a key, the label a profile row and a textarea carry, and its most characters. */
+  readonly profileFields: Settings['profileFields'];
   /** The pronouns a new character starts with (`Settings.pronouns`, the setting `pronouns`): public, as a title is. */
   readonly pronouns: PronounSet;
   readonly postsPerPage: number;

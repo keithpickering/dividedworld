@@ -277,3 +277,26 @@ begin
 end $$;
 revoke execute on function set_profile_fields(uuid, jsonb) from public, anon;
 grant execute on function set_profile_fields(uuid, jsonb) to authenticated;
+
+-- The screens read the declared fields from screen_settings, to draw a row on a profile and a textarea on Edit profile and New character. screen_settings is copied whole from
+-- 0442_guide_settings.sql (its latest) with one more key, `profileFields`, as the instance declares it (key, label, max, and whether the Mod Bots read it, none of it private). Public, the same for every reader.
+create or replace view screen_settings as
+  select coalesce(jsonb_object_agg(s.key, s.value), '{}'::jsonb)
+         || jsonb_build_object('cardEconomy', (
+              select coalesce(jsonb_object_agg(e.key, e.value), '{}'::jsonb)
+              from settings x cross join lateral jsonb_each(x.value) e
+              where x.key = 'economy' and jsonb_typeof(x.value) = 'object'
+                and e.key in (select unnest(k.reads) from card_kinds k)))
+         || jsonb_build_object('groups', (
+              select coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('key', g.key, 'name', g.name, 'badge', g.badge, 'color', g.color, 'stripe', g.stripe, 'staff', g.condition = 'staff'))
+                                        order by g.source = 'conferred', coalesce(g.rung, 0), g.key), '[]'::jsonb) from group_kinds g))
+         || jsonb_build_object('profileFields', (
+              select case when jsonb_typeof(x.value) = 'array' then x.value else '[]'::jsonb end
+              from settings x where x.key = 'profileFields')) as settings
+  from settings s
+  where s.key in ('postsPerPage', 'hotReplies', 'editGrace', 'reactionCap', 'crowdPayEach', 'crowdFloor', 'crowdPayMost', 'charactersPerPlayer', 'invitesPerPlayer', 'inviteLifetime',
+                  'turnCooldown', 'walletCap', 'postMaxLength', 'titleMaxLength', 'registrationMode', 'settlementLength', 'cardSettings',
+                  'presencePollSeconds', 'presenceWindow', 'toastDefaults', 'economy', 'searchLanguage', 'searchRankPool', 'pronouns', 'setLasts',
+                  'oldVoiceWindow', 'oldVoicePromptFloor',
+                  'pollOptionsMax', 'pollQuestionMax', 'pollOptionMax', 'pollLastsMin', 'pollLastsMax',
+                  'systemEnabled', 'seasonLength');

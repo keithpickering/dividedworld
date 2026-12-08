@@ -230,3 +230,49 @@ describe('New character\'s head, name and foot', () => {
     expect(within(foot).getByRole('button', { name: 'Make the character' })).toBeEnabled();
   });
 });
+
+describe('New character after an application', () => {
+  const BIO = [{ key: 'bio', label: 'Bio', max: 500, modelReads: true }];
+  const held = async () => {
+    const fake = buildWorld({ registrationMode: 'open', profileFields: BIO });
+    fake.signInAs(null);
+    const submitted = await fake.requestCode('late@example.test', null, null, null, { name: 'Racer', class: 'heel', pronouns: PRONOUN_PRESETS.they, fields: { bio: 'Hello there' }, theme: null, trap: '', shownFor: 6000 });
+    expect(submitted.ok).toBe(true);
+    /* The name is taken while the application waits. */
+    fake.seed.character(fake.seed.account('rival'), 'Racer', 'face');
+    expect((await fake.verifyCode('late@example.test', '123456')).ok).toBe(true);
+    return fake;
+  };
+  test('is filled from the held application, the name field is focused and says the name was taken', async () => {
+    const fake = await held();
+    renderIn(fake, <NewCharacter />, { path: '/characters/new', settings: { profileFields: BIO } });
+    const f = await form();
+    const name = within(f).getByLabelText('Name');
+    await waitFor(() => expect(name).toHaveValue('Racer'));
+    expect(name).toHaveFocus();
+    expect(within(f).getByRole('radio', { name: /^Heel/u })).toBeChecked();
+    expect(within(f).getByLabelText('Bio')).toHaveValue('Hello there');
+    expect(f).toHaveTextContent('That name was taken while your application waited. Choose another.');
+  });
+  test('making the character saves the bio and dismisses the application', async () => {
+    const fake = await held();
+    renderIn(fake, <NewCharacter />, { path: '/characters/new', settings: { profileFields: BIO } });
+    const f = await form();
+    const name = within(f).getByLabelText('Name');
+    await waitFor(() => expect(name).toHaveValue('Racer'));
+    await userEvent.clear(name);
+    await userEvent.type(name, 'Racer Two');
+    await userEvent.click(within(f).getByRole('button', { name: 'Make the character' }));
+    await waitFor(() => expect(window.location.pathname).toBe('/characters'));
+    const [made] = await fake.myCharacters();
+    expect((await fake.characters([made!.id]))[0]).toMatchObject({ name: 'Racer Two', fields: { bio: 'Hello there' } });
+    expect(await fake.myApplication()).toEqual({ ok: true, value: null });
+  });
+  test('with no application it is empty, as before, and has no Bio field where the instance declares none', async () => {
+    open(world());
+    const f = await form();
+    expect(within(f).getByLabelText('Name')).toHaveValue('');
+    expect(within(f).queryByLabelText('Bio')).toBeNull();
+    expect(f).not.toHaveTextContent('That name was taken');
+  });
+});

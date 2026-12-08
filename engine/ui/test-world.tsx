@@ -15,7 +15,8 @@ import type { Boot, ScreenSettings, ThreadListener } from './data/api.ts';
 import { BootProvider } from './boot.tsx';
 import { PlayerProvider } from './player.tsx';
 import { ACTION_TIPS, TIP_KEYS } from './tips/keys.ts';
-import type { ConductUi, GuideUi, InstanceUi, Licensing } from './types.ts';
+import type { ApplicationForm } from '../rules/application.ts';
+import type { ConductUi, GuideUi, InstanceUi, Licensing, OnboardingUi } from './types.ts';
 import { RouterProvider } from './router.tsx';
 import { systemSettings, testCosmeticsContent, testSystem, testGroups } from '../rules/test-system.ts';
 
@@ -161,6 +162,8 @@ export interface WorldOptions {
   readonly guide?: GuideUi;
   /** A different welcome letter's Markdown than the test world's one line. */
   readonly letter?: string;
+  /** Overrides of the instance's onboarding words (the welcome page's words for an account opened with a character). */
+  readonly onboarding?: Partial<OnboardingUi>;
   /** A different code of conduct than the test world's small one. */
   readonly conduct?: ConductUi;
   /** Different licensing (source, terms, credits) than the test world's small one. */
@@ -171,6 +174,8 @@ export interface WorldOptions {
   readonly chance?: Chance;
   /** The instance's sounds (`InstanceUi.sounds`); none by default. */
   readonly sounds?: Kayfa['ui']['sounds'];
+  /** The instance's fighter application form (`InstanceUi.application`); none by default, so Register is the plain page. */
+  readonly application?: ApplicationForm;
   /** The first load's boot (`fake.boot()`): the player's provider starts from it as the app's does, and the screen takes the frame's rows from it. */
   readonly boot?: Boot;
 }
@@ -225,7 +230,7 @@ export function tapThread(fake: Fake): () => ThreadListener {
 
 export function renderIn(fake: Fake, element: ReactElement, options: WorldOptions = {}) {
   window.history.replaceState(options.state ?? null, '', options.path ?? '/');
-  const kayfa: Kayfa = { api: fake, instance: options.instance ?? testInstance, ui: options.glass || options.cards || options.packs || options.classLooks || options.avatars || options.guide || options.letter || options.conduct || options.licensing || options.copy || options.cardBack || options.sounds || options.rowOrder || options.secretEmoji ? { ...ui, ...(options.copy ? { copy: { ...ui.copy, ...options.copy } } : {}), ...(options.glass ? { glass: options.glass } : {}), ...(options.cards ? { cards: options.cards } : {}), ...(options.packs ? { packs: options.packs } : {}), ...(options.classLooks ? { classLooks: options.classLooks } : {}), ...(options.avatars ? { avatars: options.avatars } : {}), ...(options.guide ? { guide: options.guide } : {}), ...(options.letter ? { onboarding: { ...ui.onboarding, letter: options.letter } } : {}), ...(options.conduct ? { conduct: options.conduct } : {}), ...(options.licensing ? { licensing: options.licensing } : {}), ...(options.cardBack ? { cardBack: options.cardBack } : {}), ...(options.sounds ? { sounds: options.sounds } : {}), ...(options.rowOrder ? { rowOrder: options.rowOrder } : {}), ...(options.secretEmoji ? { secretEmoji: options.secretEmoji } : {}) } : ui, settings: { ...settings, groups: screenGroups, ...options.settings } as unknown as ScreenSettings, chance: options.chance ?? seededChance('test-world') };
+  const kayfa: Kayfa = { api: fake, instance: options.instance ?? testInstance, ui: options.glass || options.cards || options.packs || options.classLooks || options.avatars || options.guide || options.letter || options.onboarding || options.conduct || options.licensing || options.copy || options.cardBack || options.sounds || options.rowOrder || options.secretEmoji || options.application ? { ...ui, ...(options.copy ? { copy: { ...ui.copy, ...options.copy } } : {}), ...(options.glass ? { glass: options.glass } : {}), ...(options.cards ? { cards: options.cards } : {}), ...(options.packs ? { packs: options.packs } : {}), ...(options.classLooks ? { classLooks: options.classLooks } : {}), ...(options.avatars ? { avatars: options.avatars } : {}), ...(options.guide ? { guide: options.guide } : {}), ...(options.letter || options.onboarding ? { onboarding: { ...ui.onboarding, ...options.onboarding, ...(options.letter ? { letter: options.letter } : {}) } } : {}), ...(options.conduct ? { conduct: options.conduct } : {}), ...(options.licensing ? { licensing: options.licensing } : {}), ...(options.cardBack ? { cardBack: options.cardBack } : {}), ...(options.sounds ? { sounds: options.sounds } : {}), ...(options.rowOrder ? { rowOrder: options.rowOrder } : {}), ...(options.secretEmoji ? { secretEmoji: options.secretEmoji } : {}), ...(options.application ? { application: options.application } : {}) } : ui, settings: { ...settings, groups: screenGroups, ...options.settings } as unknown as ScreenSettings, chance: options.chance ?? seededChance('test-world') };
   return {
     fake,
     ...render(
