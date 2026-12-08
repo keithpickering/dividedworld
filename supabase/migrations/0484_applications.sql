@@ -18,7 +18,8 @@ create table applications (
   class text references class_kinds (key),
   pronouns jsonb,
   fields jsonb not null default '{}'::jsonb check (jsonb_typeof(fields) = 'object'),
-  invite text,
+  -- The invite the applicant carried, as invites.code_hash holds a code (invite_hash), never as written.
+  invite_hash text,
   conduct integer,
   -- A theme's key, in the pattern account_preferences.theme and set_preferences hold; null is none.
   theme text check (theme ~ '^[a-z][a-z0-9-]{0,39}$'),
@@ -46,10 +47,10 @@ begin
     raise exception 'an application names the address it is for' using hint = 'kayfabb.refusal', errcode = '22023';
   end if;
   delete from applications where expires_at <= now();
-  insert into applications as a (address, name, class, pronouns, fields, invite, conduct, theme, status, expires_at)
+  insert into applications as a (address, name, class, pronouns, fields, invite_hash, conduct, theme, status, expires_at)
   values (addr, btrim(payload ->> 'name'), payload ->> 'class', nullif(payload -> 'pronouns', 'null'::jsonb), coalesce(nullif(payload -> 'fields', 'null'::jsonb), '{}'::jsonb),
-    payload ->> 'invite', (payload ->> 'conduct')::integer, payload ->> 'theme', 'received', now() + application_lifetime())
-  on conflict (address) do update set name = excluded.name, class = excluded.class, pronouns = excluded.pronouns, fields = excluded.fields, invite = excluded.invite,
+    case when coalesce(payload ->> 'invite', '') <> '' then invite_hash(payload ->> 'invite') end, (payload ->> 'conduct')::integer, payload ->> 'theme', 'received', now() + application_lifetime())
+  on conflict (address) do update set name = excluded.name, class = excluded.class, pronouns = excluded.pronouns, fields = excluded.fields, invite_hash = excluded.invite_hash,
     conduct = excluded.conduct, theme = excluded.theme, status = 'received', expires_at = excluded.expires_at;
 end $$;
 revoke execute on function save_application(jsonb) from public, anon, authenticated;
@@ -90,6 +91,7 @@ declare
   spent bigint;
   addr text;
   app applications%rowtype;
+  want_conduct integer := open_account.conduct_version;
 begin
   if caller is null or not exists (select 1 from auth.users where id = caller) then
     raise exception 'sign in first' using hint = 'kayfabb.refusal', errcode = '28000';
@@ -102,19 +104,22 @@ begin
     return jsonb_build_object('account', caller, 'opened', false);
   end if;
   if mode = 'closed' then raise exception 'registration is closed' using hint = 'kayfabb.refusal', errcode = 'P0001'; end if;
+  -- The application, where one waits (unexpired and received), is the applicant's latest submission: its invite and conduct version come ahead of the code argument and the login's own, which Auth
+  -- keeps from the login's first request and so may be stale. With none, the code and version are as they were.
+  select * into app from applications a where a.address = addr and a.status = 'received' and a.expires_at > now() for update;
+  if found then want_conduct := coalesce(app.conduct, want_conduct); end if;
   if mode = 'invite' then
-    select id into spent from invites where code_hash = invite_hash(coalesce(code, '')) and used_by is null and expires_at > now() for update;
+    select id into spent from invites where code_hash = case when found and app.invite_hash is not null then app.invite_hash else invite_hash(coalesce(code, '')) end and used_by is null and expires_at > now() for update;
     if spent is null then raise exception 'that invite opens nothing' using hint = 'kayfabb.refusal', errcode = 'P0001'; end if;
   end if;
   insert into accounts (id) values (caller);
   if spent is not null then update invites set used_by = caller, used_at = now() where id = spent; end if;
   insert into conduct_acceptances (account, version)
-  select caller, open_account.conduct_version from settings s
-  where s.key = 'conductVersion' and open_account.conduct_version is not null and (s.value #>> '{}')::integer = open_account.conduct_version
+  select caller, want_conduct from settings s
+  where s.key = 'conductVersion' and want_conduct is not null and (s.value #>> '{}')::integer = want_conduct
   on conflict do nothing;
-  -- The application, where one waits: unexpired and received. The account is new, so it has no preferences row yet and the theme the form chose becomes its first.
-  select * into app from applications a where a.address = addr and a.status = 'received' and a.expires_at > now() for update;
-  if found then
+  -- The account is new, so it has no preferences row yet and the theme the form chose becomes its first.
+  if app.address is not null then
     if app.theme is not null then
       insert into account_preferences (account, theme) values (caller, app.theme) on conflict (account) do nothing;
     end if;
@@ -127,8 +132,8 @@ begin
           update applications a set status = 'opened' where a.address = addr;
         end;
       exception when unique_violation or invalid_parameter_value or string_data_right_truncation then
-        -- The name was taken in between, or the instance's class, pronouns or fields no longer hold: nothing was made, and the row stays for New character.
-        null;
+        -- The name was taken in between (create_character's own refusal, not any other conflict), or the instance's class, pronouns or fields no longer hold: nothing was made, and the row stays for New character.
+        if sqlstate = '23505' and sqlerrm is distinct from 'that name is taken' then raise; end if;
       end;
     end if;
   end if;

@@ -383,7 +383,7 @@ test('an instance exported and imported into a fresh database is the same instan
       -- Profile fields (0482): a bio and a second field for Ann's mask, so the table has rows to carry across.
       insert into character_profile_fields (character, field, value) values (a, 'bio', 'Exported, and back again.'), (a, 'home', 'A fresh database');
       -- A pending application (0484), no client's: the row an address's code has not yet opened, with every column set so the round trip has to carry each.
-      insert into applications (address, name, class, pronouns, fields, invite, conduct, theme, status, expires_at) values ('exp-applicant@test.invalid', 'Exported Applicant', 'alpha', '{"subject": "xe", "object": "xem", "determiner": "xyr", "possessive": "xyrs", "reflexive": "xemself", "plural": false}', '{"bio": "Applied."}', 'exp-invite', 1, 'fan-site', 'received', '2031-01-01T00:00:00Z');
+      insert into applications (address, name, class, pronouns, fields, invite_hash, conduct, theme, status, expires_at) values ('exp-applicant@test.invalid', 'Exported Applicant', 'alpha', '{"subject": "xe", "object": "xem", "determiner": "xyr", "possessive": "xyrs", "reflexive": "xemself", "plural": false}', '{"bio": "Applied."}', 'exp-invite', 1, 'fan-site', 'received', '2031-01-01T00:00:00Z');
       -- An original 0025 handed to the sweep: a row the export carries, naming a file it does not.
       insert into avatar_orphans (key) values ('exp-src.webp');
       insert into admins (account) values (ann);

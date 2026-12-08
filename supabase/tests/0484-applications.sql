@@ -108,7 +108,7 @@ declare
   got jsonb;
 begin
   perform tests.character(holder, 'Taken Name');
-  perform pg_temp.apply('{"address": "app-taken@test.invalid", "name": "taken name", "class": "alpha", "pronouns": {"subject": "xe", "object": "xem", "determiner": "xyr", "possessive": "xyrs", "reflexive": "xemself", "plural": false}, "fields": {"bio": "Mine."}}');
+  perform pg_temp.apply('{"address": "app-taken@test.invalid", "name": "taken name", "class": "alpha", "pronouns": {"subject": "xe", "object": "xem", "determiner": "xyr", "possessive": "xyrs", "reflexive": "xemself", "plural": false}, "fields": {"bio": "Mine."}, "theme": "fan-site"}');
   perform tests.become(u);
   if (open_account(null) ->> 'opened')::boolean is not true then raise exception 'a taken name stopped the account opening'; end if;
   if exists (select 1 from characters where owner = u) then raise exception 'a character was made under a taken name'; end if;
@@ -118,6 +118,7 @@ begin
   end if;
   if got ? 'address' or got ? 'theme' or got ? 'invite' then raise exception 'my_application() shows more than name, class, pronouns and fields: %', got; end if;
   perform tests.unbecome();
+  if (select theme from account_preferences where account = u) is distinct from 'fan-site' then raise exception 'a taken name lost the theme'; end if;
   if (select status from applications where address = 'app-taken@test.invalid') is distinct from 'received' then raise exception 'the row was not left received'; end if;
   -- 7. Another player sees nothing of it.
   perform tests.become(other); perform open_account(null);
@@ -161,4 +162,57 @@ begin
   perform tests.become_service();
   if pg_temp.refusal('select * from applications') is null then raise exception 'the service role read applications directly'; end if;
   perform tests.unbecome();
+end $$;
+
+-- ---- The swallow branch: a field over its limit opens the account, makes no character and no pack, and leaves the row received ----
+do $$
+declare
+  u uuid := pg_temp.login('app-long@test.invalid');
+begin
+  perform pg_temp.apply(jsonb_build_object('address', 'app-long@test.invalid', 'name', 'Too Wordy', 'class', 'alpha', 'fields', jsonb_build_object('bio', repeat('x', 501))));
+  perform tests.become(u);
+  if (open_account(null) ->> 'opened')::boolean is not true then raise exception 'an over-long field stopped the account opening'; end if;
+  perform tests.unbecome();
+  if exists (select 1 from characters where owner = u or name = 'Too Wordy') then raise exception 'a character survived a refused field'; end if;
+  if exists (select 1 from packs where account = u) then raise exception 'a pack survived a refused field'; end if;
+  if (select status from applications where address = 'app-long@test.invalid') is distinct from 'received' then raise exception 'the row was not left received'; end if;
+end $$;
+
+-- ---- The application's invite and conduct version come ahead of the code argument ----
+insert into settings (key, value) values ('registrationMode', '"invite"'), ('conductVersion', '1') on conflict (key) do update set value = excluded.value;
+do $$
+declare
+  ann uuid := tests.account('app-inviter');
+  c1 text; c2 text; c3 text;
+  u1 uuid := pg_temp.login('app-inv1@test.invalid');
+  u2 uuid := pg_temp.login('app-inv2@test.invalid');
+  u3 uuid := pg_temp.login('app-inv3@test.invalid');
+  why text;
+begin
+  update settings set value = '5' where key = 'invitesPerPlayer';
+  perform tests.become(ann);
+  c1 := create_invite() ->> 'code'; c2 := create_invite() ->> 'code'; c3 := create_invite() ->> 'code';
+  perform tests.unbecome();
+  -- The invite is held as its hash, never as written.
+  perform pg_temp.apply(jsonb_build_object('address', 'app-inv1@test.invalid', 'name', 'Invited One', 'class', 'alpha', 'invite', c1, 'conduct', 1));
+  if (select invite_hash from applications where address = 'app-inv1@test.invalid') is distinct from invite_hash(c1) then raise exception 'the invite is not held as its hash'; end if;
+  perform tests.become(u1);
+  if (open_account(null) ->> 'opened')::boolean is not true then raise exception 'the application''s invite did not open the account with a null code'; end if;
+  perform tests.unbecome();
+  if (select used_by from invites where code_hash = invite_hash(c1)) is distinct from u1 then raise exception 'the application''s invite was not spent'; end if;
+  if not exists (select 1 from conduct_acceptances where account = u1 and version = 1) then raise exception 'the application''s conduct version was not recorded'; end if;
+  if not exists (select 1 from characters where owner = u1 and name = 'Invited One') then raise exception 'no character from the invited application'; end if;
+  -- A spent code in the argument does not matter: the application's invite is the one.
+  perform pg_temp.apply(jsonb_build_object('address', 'app-inv2@test.invalid', 'name', 'Invited Two', 'class', 'alpha', 'invite', c2));
+  perform tests.become(u2);
+  if (open_account(c1) ->> 'opened')::boolean is not true then raise exception 'a spent code in the argument stopped the application''s invite'; end if;
+  perform tests.unbecome();
+  if (select used_by from invites where code_hash = invite_hash(c2)) is distinct from u2 then raise exception 'the second application''s invite was not spent'; end if;
+  -- A bad invite in the application refuses as the code path does, though the argument is good; nothing is opened and the good invite stays unspent.
+  perform pg_temp.apply(jsonb_build_object('address', 'app-inv3@test.invalid', 'name', 'Invited Three', 'class', 'alpha', 'invite', 'not-a-real-code'));
+  perform tests.become(u3);
+  why := pg_temp.refusal(format('select open_account(%L)', c3));
+  perform tests.unbecome();
+  if why is distinct from 'that invite opens nothing' then raise exception 'a bad application invite did not refuse: %', why; end if;
+  if exists (select 1 from accounts where id = u3) or (select used_by from invites where code_hash = invite_hash(c3)) is not null then raise exception 'a refused open left something behind'; end if;
 end $$;
