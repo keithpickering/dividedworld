@@ -32,6 +32,7 @@ const FALLBACK: ScreenSettings = {
   charactersPerPlayer: 6,
   invitesPerPlayer: 3,
   inviteLifetime: { unit: 'day', count: 7 },
+  applicationLifetime: { unit: 'day', count: 7 },
   turnCooldown: { unit: 'day', count: 30 },
   walletCap: 600,
   postMaxLength: 20000,

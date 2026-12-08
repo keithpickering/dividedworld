@@ -1,4 +1,5 @@
-import { act, cleanup, screen, within } from '@testing-library/react';
+import fs from 'node:fs';
+import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { ApplicationForm } from '../../rules/application.ts';
@@ -346,13 +347,81 @@ describe('the application page', () => {
   test('the honeypot is not in the accessibility tree, is out of the tab order, and is sent empty', async () => {
     open();
     await shown();
-    const trap = document.querySelector<HTMLInputElement>('input[name="website"]')!;
+    const trap = document.querySelector<HTMLInputElement>('input[name="contact-ref"]')!;
     expect(trap).not.toBeNull();
     expect(trap.closest('[aria-hidden="true"]')).not.toBeNull();
     expect(trap.tabIndex).toBe(-1);
     expect(trap.value).toBe('');
-    expect(screen.queryByRole('textbox', { name: /website/iu })).toBeNull();
+    expect(screen.queryByRole('textbox', { name: /contact/iu })).toBeNull();
     expect(screen.getAllByRole('textbox').every((t) => t !== trap)).toBe(true);
+  });
+
+  test('a filled honeypot is sent as `trap`, and the field is not one a browser autofills', async () => {
+    clock();
+    const { fake } = open();
+    const user = setup();
+    const send = vi.spyOn(fake, 'requestCode');
+    await user.type(await shown(), 'new@example.test');
+    await user.type(screen.getByLabelText('Main name'), 'Gloomba');
+    const trap = document.querySelector<HTMLInputElement>('input[name="contact-ref"]')!;
+    expect(trap).toHaveAttribute('autocomplete', 'off');
+    fireEvent.change(trap, { target: { value: 'http://spam' } });
+    await answer(user, 'A) Calmly', 'A) Politely');
+    await wait(2600);
+    await user.click(screen.getByRole('button', { name: /^Keep / }));
+    await user.click(screen.getByRole('checkbox', { name: /I certify it all/u }));
+    await user.click(screen.getByRole('checkbox', { name: /18 or older/u }));
+    await user.click(screen.getByRole('checkbox', { name: /agree to the code of conduct/u }));
+    await user.click(screen.getByRole('button', { name: 'Submit application' }));
+    await screen.findByRole('alert');
+    expect(send.mock.calls[0]![4]).toEqual(expect.objectContaining({ trap: 'http://spam' }));
+  });
+
+  test('the bar stops animating under reduced motion', () => {
+    const css = fs.readFileSync('engine/ui/account/application.css', 'utf8');
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{[^@]*\.kb-app-bar > i\s*\{\s*transition: none;/u);
+  });
+
+  test('Re-run analysis keeps focus while it runs and ignores a press; Review placement is ignored while it runs', async () => {
+    clock();
+    open();
+    const user = setup();
+    await shown();
+    await answer(user, 'A) Calmly', 'A) Politely');
+    await wait(2600);
+    await user.click(within(dialog()!).getByRole('button', { name: 'Keep Face' }));
+    const rerun = screen.getByRole('button', { name: 'Re-run analysis' });
+    await user.click(rerun);
+    expect(rerun).toHaveFocus();
+    expect(rerun).toHaveAttribute('aria-disabled', 'true');
+    await user.click(screen.getByRole('button', { name: 'Review placement' }));
+    expect(dialog()).toBeNull();
+    await wait(1100);
+    expect(rerun).not.toHaveAttribute('aria-disabled');
+    await user.click(screen.getByRole('button', { name: 'Review placement' }));
+    expect(dialog()).toBeInTheDocument();
+  });
+
+  test('a refusal that named a field goes when that field changes', async () => {
+    open();
+    const user = userEvent.setup();
+    await shown();
+    await user.click(screen.getByRole('button', { name: 'Submit application' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Enter the email address');
+    await user.type(screen.getByLabelText('Login email'), 'a');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  test('the fine print says what is kept: the email, the name, pronouns, class and description, and the theme only when one is set', async () => {
+    const user = userEvent.setup();
+    open();
+    await shown();
+    const print = () => screen.getByText(/Of the sheet/u).textContent;
+    expect(print()).toContain('name, pronouns, class and description are kept, with your email');
+    expect(print()).not.toContain('the theme');
+    await user.click(screen.getByRole('checkbox', { name: 'Fan Forum' }));
+    expect(print()).toContain('description, and the theme are kept');
+    expect(print()).toContain('never leave this page');
   });
 
   test('checking a themed option sends the theme and no forum, and the fine print says so only while it is checked', async () => {

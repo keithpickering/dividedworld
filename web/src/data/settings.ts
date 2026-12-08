@@ -23,6 +23,7 @@ export const fallbackSettings: ScreenSettings = Object.freeze({
   charactersPerPlayer: defaults.charactersPerPlayer,
   invitesPerPlayer: defaults.invitesPerPlayer,
   inviteLifetime: defaults.inviteLifetime,
+  applicationLifetime: defaults.applicationLifetime,
   turnCooldown: defaults.turnCooldown,
   walletCap: defaults.walletCap,
   postMaxLength: defaults.postMaxLength,

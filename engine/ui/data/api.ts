@@ -213,6 +213,8 @@ export interface ScreenSettings {
   readonly charactersPerPlayer: number;
   readonly invitesPerPlayer: number;
   readonly inviteLifetime: Span;
+  /** How long a submitted application waits for its code (`applicationLifetime`, 0482). */
+  readonly applicationLifetime: Span;
   readonly turnCooldown: Span;
   readonly walletCap: number;
   readonly postMaxLength: number;

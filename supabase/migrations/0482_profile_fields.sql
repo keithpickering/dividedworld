@@ -294,7 +294,7 @@ create or replace view screen_settings as
               select case when jsonb_typeof(x.value) = 'array' then x.value else '[]'::jsonb end
               from settings x where x.key = 'profileFields')) as settings
   from settings s
-  where s.key in ('postsPerPage', 'hotReplies', 'editGrace', 'reactionCap', 'crowdPayEach', 'crowdFloor', 'crowdPayMost', 'charactersPerPlayer', 'invitesPerPlayer', 'inviteLifetime',
+  where s.key in ('postsPerPage', 'hotReplies', 'editGrace', 'reactionCap', 'crowdPayEach', 'crowdFloor', 'crowdPayMost', 'charactersPerPlayer', 'invitesPerPlayer', 'inviteLifetime', 'applicationLifetime',
                   'turnCooldown', 'walletCap', 'postMaxLength', 'titleMaxLength', 'registrationMode', 'settlementLength', 'cardSettings',
                   'presencePollSeconds', 'presenceWindow', 'toastDefaults', 'economy', 'searchLanguage', 'searchRankPool', 'pronouns', 'setLasts',
                   'oldVoiceWindow', 'oldVoicePromptFloor',

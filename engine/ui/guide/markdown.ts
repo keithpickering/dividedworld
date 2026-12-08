@@ -331,7 +331,7 @@ type Kind = 'aura' | 'count' | 'span' | 'map';
  */
 const KINDS: { readonly [K in keyof ScreenSettings]-?: Kind | null } = {
   profileFields: null, postsPerPage: 'count', searchLanguage: null, searchRankPool: 'count', hotReplies: 'count', editGrace: 'span', reactionCap: 'count', crowdPayEach: 'aura', crowdFloor: 'aura', crowdPayMost: 'count', charactersPerPlayer: 'count', invitesPerPlayer: 'count',
-  inviteLifetime: 'span', turnCooldown: 'span', walletCap: 'aura', postMaxLength: 'count', titleMaxLength: 'count', pollOptionsMax: 'count', pollQuestionMax: 'count', pollOptionMax: 'count', pollLastsMin: 'span', pollLastsMax: 'span', registrationMode: null, pronouns: null,
+  inviteLifetime: 'span', applicationLifetime: 'span', turnCooldown: 'span', walletCap: 'aura', postMaxLength: 'count', titleMaxLength: 'count', pollOptionsMax: 'count', pollQuestionMax: 'count', pollOptionMax: 'count', pollLastsMin: 'span', pollLastsMax: 'span', registrationMode: null, pronouns: null,
   settlementLength: 'span', systemEnabled: null, seasonLength: 'span', setLasts: 'span', oldVoiceWindow: 'count', oldVoicePromptFloor: 'count', presencePollSeconds: 'count', presenceWindow: 'span', cardSettings: 'map', cardEconomy: 'map', economy: 'map', toastDefaults: null, groups: null, toastMs: 'count',
 };
 

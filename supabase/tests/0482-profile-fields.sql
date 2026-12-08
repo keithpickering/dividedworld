@@ -154,6 +154,7 @@ end $$;
 do $$
 begin
   if (select settings -> 'profileFields' -> 0 ->> 'key' from screen_settings) is distinct from 'bio' then raise exception 'screen_settings does not carry profileFields'; end if;
+  if (select settings -> 'applicationLifetime' ->> 'count' from screen_settings) is distinct from '7' then raise exception 'screen_settings does not carry applicationLifetime'; end if;
   delete from settings where key = 'profileFields';
   if (select settings -> 'profileFields' from screen_settings) is distinct from 'null'::jsonb then
     raise exception 'screen_settings invents profileFields: %', (select settings -> 'profileFields' from screen_settings);

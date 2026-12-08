@@ -247,7 +247,9 @@ function ApplicationSheet({ form }: { readonly form: ApplicationForm }) {
     );
   }
 
-  const setText = (key: string, value: string) => setTexts((t) => ({ ...t, [key]: value }));
+  /* A refusal that named a field goes when that field changes: the line must not outlive what it said. */
+  const settle = (field: string) => setRefusal((r) => (r?.field === field ? null : r));
+  const setText = (key: string, value: string) => { settle(key); setTexts((t) => ({ ...t, [key]: value })); };
   const toggle = (key: string, i: number, on: boolean) => setChecked((c) => ({ ...c, [key]: on ? [...(c[key] ?? []), i] : (c[key] ?? []).filter((x) => x !== i) }));
   const idOf = (q: Question) => `${uid}-${q.key}`;
   const hintOf = (q: Question) => ('hint' in q && q.hint ? <span id={`${idOf(q)}-hint`} className="kb-app-hint">{q.hint}</span> : null);
@@ -288,7 +290,7 @@ function ApplicationSheet({ form }: { readonly form: ApplicationForm }) {
             <td className="kb-app-q"><span id={`${id}-q`}>{q.text}</span></td>
             <td className="kb-app-a">
               <div role="group" aria-labelledby={`${id}-q`} data-kb-field="pronouns" tabIndex={-1} className="kb-app-group">
-                <PronounPicker name={texts[keyOf('name')] ?? ''} value={pronouns} onChange={setPronouns} look="board" />
+                <PronounPicker name={texts[keyOf('name')] ?? ''} value={pronouns} onChange={(p) => { settle('pronouns'); setPronouns(p); }} look="board" />
               </div>
             </td>
           </tr>
@@ -339,7 +341,7 @@ function ApplicationSheet({ form }: { readonly form: ApplicationForm }) {
                 {q.options.map((o, i) => (
                   <label key={i}>
                     <input type="radio" name={id} checked={picks[q.key] === i} data-kb-field={i === 0 ? `choice-${q.key}` : undefined} {...(i === 0 ? bad(`choice-${q.key}`) : {})}
-                      onChange={() => setPicks((p) => ({ ...p, [q.key]: i }))} />
+                      onChange={() => { settle(`choice-${q.key}`); setPicks((p) => ({ ...p, [q.key]: i })); }} />
                     {String.fromCharCode(65 + i)}) {o.text}
                   </label>
                 ))}
@@ -351,7 +353,7 @@ function ApplicationSheet({ form }: { readonly form: ApplicationForm }) {
         return (
           <tr key={q.key}>
             <td className="kb-app-a kb-app-waiver" colSpan={2}>
-              <label><input type="checkbox" data-kb-field="waiver" checked={waiver} onChange={(e) => setWaiver(e.target.checked)} {...bad('waiver')} /> {q.text}</label>
+              <label><input type="checkbox" data-kb-field="waiver" checked={waiver} onChange={(e) => { settle('waiver'); setWaiver(e.target.checked); }} {...bad('waiver')} /> {q.text}</label>
             </td>
           </tr>
         );
@@ -373,8 +375,8 @@ function ApplicationSheet({ form }: { readonly form: ApplicationForm }) {
           )}
           {placed !== null && (
             <div className="kb-app-buttons">
-              <BoardButton ref={review} onClick={() => setDialogOpen(true)}>Review placement</BoardButton>
-              <BoardButton onClick={() => setAgain((n) => n + 1)} disabled={running}>Re-run analysis</BoardButton>
+              <BoardButton type="button" ref={review} aria-disabled={running || undefined} onClick={() => { if (!running) setDialogOpen(true); }}>Review placement</BoardButton>
+              <BoardButton type="button" aria-disabled={running || undefined} onClick={() => { if (!running) setAgain((n) => n + 1); }}>Re-run analysis</BoardButton>
             </div>
           )}
         </div>
@@ -384,6 +386,7 @@ function ApplicationSheet({ form }: { readonly form: ApplicationForm }) {
 
   const kept = ['name', 'pronouns', 'class', ...(questions.some((q) => q.kind === 'profileField') ? ['description'] : [])];
   const keptWords = `${kept.slice(0, -1).join(', ')} and ${kept[kept.length - 1]!}`;
+  const themeKept = theme === null ? '' : ', and the theme';
 
   return (
     <div className="kb-acct kb-app">
@@ -394,7 +397,7 @@ function ApplicationSheet({ form }: { readonly form: ApplicationForm }) {
             <CalmRegion className="kb-door-form kb-app-invite">
               <label className="kb-acct-row kb-acct-field">
                 <span className="kb-acct-row-label">Invite</span>
-                <input className="kb-acct-input kb-door-invite" name="invite" autoComplete="off" spellCheck={false} value={invite} onChange={(e) => setInvite(e.target.value)} data-kb-field="invite" aria-describedby="kb-invite-help" {...(refusal?.field === 'invite' ? { 'aria-invalid': true as const } : {})} />
+                <input className="kb-acct-input kb-door-invite" name="invite" autoComplete="off" spellCheck={false} value={invite} onChange={(e) => { settle('invite'); setInvite(e.target.value); }} data-kb-field="invite" aria-describedby="kb-invite-help" {...(refusal?.field === 'invite' ? { 'aria-invalid': true as const } : {})} />
               </label>
               <p id="kb-invite-help" className="kb-acct-row-sentence">
                 {query.get('invite') ? 'Registration is by invite for now. Your invite link filled this in.' : 'Registration is by invite for now. A player gives you a link; its code is filled in for you.'}
@@ -417,22 +420,22 @@ function ApplicationSheet({ form }: { readonly form: ApplicationForm }) {
               </tbody>
             </table>
             {/* The honeypot: no person sees it or reaches it, and a program that fills every field fills it. */}
-            <div className="kb-app-trap" aria-hidden="true"><input type="text" name="website" tabIndex={-1} autoComplete="off" value={trap} onChange={(e) => setTrap(e.target.value)} /></div>
+            <div className="kb-app-trap" aria-hidden="true"><input type="text" name="contact-ref" tabIndex={-1} autoComplete="off" value={trap} onChange={(e) => setTrap(e.target.value)} /></div>
           </div>
         </div>
         <div className="kb-door kb-app-door">
           <CalmRegion className="kb-door-form kb-app-fine">
             <h2 className="kb-app-fine-title">Before you send it</h2>
             <label className="kb-acct-ack">
-              <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} data-kb-field="ack" {...bad('ack', `${uid}-ack-note`)} /> I am 18 or older.
+              <input type="checkbox" checked={ack} onChange={(e) => { settle('ack'); setAck(e.target.checked); }} data-kb-field="ack" {...bad('ack', `${uid}-ack-note`)} /> I am 18 or older.
             </label>
             <p id={`${uid}-ack-note`} className="kb-acct-row-sentence kb-door-ack-note">An acknowledgement, nothing legally binding.</p>
             <label className="kb-acct-ack">
-              <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} data-kb-field="conduct" {...bad('conduct')} />
+              <input type="checkbox" checked={agreed} onChange={(e) => { settle('conduct'); setAgreed(e.target.checked); }} data-kb-field="conduct" {...bad('conduct')} />
               <span>I&apos;ve read and agree to the <Link to="/conduct" target="_blank" rel="noopener">code of conduct</Link>.</span>
             </label>
             <p className="kb-acct-row-sentence">
-              We email a code to the address on the sheet. It opens your account and makes your main character from it. Only its {keptWords} are kept, for up to {spanWords(instance.settings.applicationLifetime)} until your code is used. The forums you check, the scales and your answers to the placement questions are not sent.
+              We email a code to the address on the sheet. It opens your account and makes your main character from it. Of the sheet&apos;s answers, only your character&apos;s {keptWords}{themeKept} are kept, with your email, for up to {spanWords(settings.applicationLifetime)} until your code is used. The forums, the scales and the placement answers never leave this page.
             </p>
             {themeName !== null && <p className="kb-acct-row-sentence">Your board will start on the {themeName} theme. You can change it on the welcome page.</p>}
             <RefusalLine id={errId} className="kb-acct-refusal">{refusal?.text ?? null}</RefusalLine>
