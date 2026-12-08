@@ -19,7 +19,7 @@ import * as preview from '../../../../.storybook/preview.tsx';
 
 setProjectAnnotations(preview as never);
 
-const modules = import.meta.glob<Record<string, unknown>>(['../../../../engine/ui/**/*.board.stories.tsx', '../../../../instances/*/ui/**/*.board.stories.tsx'], { eager: true });
+const modules = import.meta.glob<Record<string, unknown>>(['../../../../engine/ui/**/*.board.stories.tsx', '../../../../instances/*/ui/**/*.board.stories.tsx', '../../../../e2e/**/*.board.stories.tsx'], { eager: true });
 
 type Composed = ComponentType & { readonly id: string; readonly parameters?: WorldParameters };
 const STORIES: ReadonlyMap<string, Composed> = new Map(

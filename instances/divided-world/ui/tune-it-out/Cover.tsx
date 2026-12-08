@@ -93,11 +93,11 @@ function redeal(k: Kept, i: number, random: () => number): string {
 }
 
 /** The reader's set: what they kept, with the false stations laid again if the instance now has a different number of them, or a fresh one. */
-function startOf(kept: Kept | null, cfg: Config): Kept {
-  if (!kept) return fresh(Math.random, cfg.channels, cfg, KEYS);
-  const channels = kept.channels.length === cfg.channels ? kept.channels : placeChannels(cfg.channels, kept.station, Math.random);
+function startOf(kept: Kept | null, cfg: Config, random: () => number): Kept {
+  if (!kept) return fresh(random, cfg.channels, cfg, KEYS);
+  const channels = kept.channels.length === cfg.channels ? kept.channels : placeChannels(cfg.channels, kept.station, random);
   /* What is missing, or no longer in the library, is dealt; what is kept stays. */
-  const dealt = deal(cfg.channels, KEYS, Math.random, kept.deal);
+  const dealt = deal(cfg.channels, KEYS, random, kept.deal);
   const same = channels === kept.channels && dealt.length === kept.deal.length && dealt.every((k, i) => k === kept.deal[i]);
   return same ? kept : { ...kept, channels, deal: dealt };
 }
@@ -107,10 +107,10 @@ const FORGETS: ReaderMemory<Kept> = { get: () => null, set: () => {}, clear: () 
 
 type Phase = 'tuning' | 'catch' | 'degauss' | 'fade' | 'open';
 
-export function TuneItOutCover({ plays, cover, released, release, moment }: CoverProps) {
+export function TuneItOutCover({ plays, cover, released, release, moment, settling }: CoverProps) {
   const play = plays[0];
   if (!play) return null;
-  return <TvSet key={play.id} play={play} cover={cover} released={released?.has(play.id) === true} release={release} forgets={moment === true} />;
+  return <TvSet key={play.id} play={play} cover={cover} released={released?.has(play.id) === true} release={release} forgets={moment === true} settling={settling} />;
 }
 
 /**
@@ -119,14 +119,14 @@ export function TuneItOutCover({ plays, cover, released, release, moment }: Cove
  * reader who tuned the post in would find the moment's set already on their station, locking at once), and its lock releases nothing. It sounds as a live set does, since a moment's effects sound as on a live post
  * (docs/plans/2026-11-16-playable-moments-design.md, section 8).
  */
-export function TvSet({ play, cover, released, release, forgets = false }: { readonly play: CardPlay; readonly cover: RowCover; readonly released: boolean; readonly release: CoverProps['release']; readonly forgets?: boolean }) {
-  const { settings } = useKayfa();
+export function TvSet({ play, cover, released, release, settling, forgets = false }: { readonly play: CardPlay; readonly cover: RowCover; readonly released: boolean; readonly release: CoverProps['release']; readonly settling: CoverProps['settling']; readonly forgets?: boolean }) {
+  const { settings, chance } = useKayfa();
   const cfg = useMemo(() => settingsOf(settings.cardSettings), [settings.cardSettings]);
   const reduced = useFeel() === null;
   const memory = useMemo(() => (forgets ? FORGETS : readerMemory(play.id, parseKept)), [play.id, forgets]);
   /* A reader released when the set mounts is never covered; one released by this set's own lock stays to finish the reveal. */
   const through = useRef(released).current;
-  const [kept, setKept] = useState<Kept>(() => startOf(memory.get(), cfg));
+  const [kept, setKept] = useState<Kept>(() => startOf(memory.get(), cfg, chance.random));
   const [phase, setPhase] = useState<Phase>('tuning');
   const [surge, setSurge] = useState(false);
   const [view, setView] = useState(0);
@@ -174,12 +174,24 @@ export function TvSet({ play, cover, released, release, forgets = false }: { rea
   useEffect(() => () => { for (const t of timers.current) clearTimeout(t); }, []);
 
   /* The row is given the set's room: a TV needs a screen and its dials, whatever the post's length. */
+  /* The set is busy (CoverProps.settling) from the commit that gives the row its room until the row's size has been reported with it: the observer's report comes after the frame's layout, so the box the row
+     is in has grown with it by then, and a test (or a reader) that looks sooner reads a row the set has not yet taken its place in. Every way out says it is done: no observer to wait for, the set going away, a reader released. */
   useLayoutEffect(() => {
     const grid = root.current ? rowOf(root.current) : null;
     if (!grid || through) return;
     grid.setAttribute('data-dw-tune-set', '');
-    return () => grid.removeAttribute('data-dw-tune-set');
-  }, [through]);
+    settling(true);
+    const laid = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { laid?.disconnect(); settling(false); }) : null;
+    /* A row that is not rendered (a fold shut over it) never reports a size: nothing about it moves, so it is not waited on. checkVisibility is not everywhere, so a row with no box, or only boxes of no size, is
+       taken the same way. */
+    const boxed = [...grid.getClientRects()].some((r) => r.width > 0 || r.height > 0);
+    if (laid && boxed && (grid as { checkVisibility?: () => boolean }).checkVisibility?.() !== false) laid.observe(grid); else settling(false);
+    return () => {
+      laid?.disconnect();
+      settling(false);
+      grid.removeAttribute('data-dw-tune-set');
+    };
+  }, [through, settling]);
 
   /* Whether the post is near enough to be drawn: the picture, the frames and the clip are made only then, and let go when it is far. A set that is revealing keeps them. */
   const drawn = (near || view > 0 || phase !== 'tuning') && !through;
@@ -263,7 +275,7 @@ export function TvSet({ play, cover, released, release, forgets = false }: { rea
   const slipStation = (i: number): void => {
     const k = live.current.kept;
     for (const at of [...positions.current.keys()]) if (at.startsWith(`${i}:`)) positions.current.delete(at);
-    setKept({ ...k, channels: k.channels.map((c, j) => (j === i ? slip(c, k.station, Math.random) : c)), deal: k.deal.map((d, j) => (j === i ? redeal(k, j, Math.random) : d)) });
+    setKept({ ...k, channels: k.channels.map((c, j) => (j === i ? slip(c, k.station, chance.random) : c)), deal: k.deal.map((d, j) => (j === i ? redeal(k, j, chance.random) : d)) });
     setSurge(true);
     later(SURGE_MS, () => setSurge(false));
   };

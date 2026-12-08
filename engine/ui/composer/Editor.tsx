@@ -7,13 +7,16 @@ import { useEffect, useId, useLayoutEffect, useImperativeHandle, useMemo, useRef
 import { BbCode } from '../bbcode/render.tsx';
 import { useKayfaIfAny } from '../context.tsx';
 import { quotedActs } from '../../bbcode/visible.ts';
-import { quoteHead } from '../thread/lines.tsx';
+import { mentionOf, quoteHead } from '../thread/lines.tsx';
 import { Toolbar } from './Toolbar.tsx';
 import { videoOf } from '../../bbcode/video.ts';
 import { parse, safeImageSrc } from '../../bbcode/parse.ts';
 import { QuoteSomeone } from './QuoteSomeone.tsx';
+import { MentionList } from './MentionList.tsx';
+import { useMention } from './useMention.ts';
 import { applyTool, diffRange, hasCut, quoteSomeone, type Tool } from './text.ts';
 import './composer.css';
+import { BoardButton } from '../button/BoardButton.tsx';
 
 export interface EditorHandle {
   /** Focus the box with the cursor at `at` (the end by default). */
@@ -236,6 +239,8 @@ export function Editor({ label, value, onChange, max, onQuote, onSubmit, describ
   };
   const keep = () => { setOffer(null); box.current?.focus(); };
 
+  /* The `@` list: the box's text at its caret, and a choice goes in through `set` as an insertion the browser can undo. */
+  const mention = useMention(box, value, (next, at) => put(next, { start: at, end: at }));
   const keys = (e: KeyboardEvent) => {
     if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     const mod = onMac() ? e.metaKey : e.ctrlKey || e.metaKey;
@@ -254,24 +259,28 @@ export function Editor({ label, value, onChange, max, onQuote, onSubmit, describ
   return (
     <div className="kb-editor">
       <Toolbar onTool={tool} onQuote={onQuote} onSomeone={openSomeone} />
-      <textarea
-        ref={box}
-        className="kb-textarea kb-editor-box"
-        id={id}
-        aria-label={id ? undefined : label}
-        aria-describedby={[describedBy, onSubmit ? hintId : undefined].filter(Boolean).join(' ') || undefined}
-        rows={5}
-        value={value}
-        onChange={(e) => { if (pasting.current) pasting.current = false; else setOffer(null); onChange(e.target.value); }}
-        onKeyDown={keys}
-        onPaste={paste}
-      />
+      <div className="kb-editor-field">
+        <textarea
+          ref={box}
+          className="kb-textarea kb-editor-box"
+          id={id}
+          aria-label={id ? undefined : label}
+          aria-describedby={[describedBy, onSubmit ? hintId : undefined].filter(Boolean).join(' ') || undefined}
+          rows={5}
+          value={value}
+          onChange={(e) => { if (pasting.current) pasting.current = false; else setOffer(null); onChange(e.target.value); }}
+          onKeyDown={(e) => { if (!mention.onKeyDown(e)) keys(e); }}
+          onPaste={paste}
+          {...mention.boxProps}
+        />
+        {mention.open && <MentionList box={box} value={value} list={mention.list} />}
+      </div>
       <div className="kb-editor-offer kb-small" role="status">
         {offer && (
           <>
             <span>{offer.kind === 'video' ? 'Embed this video?' : 'Show this image?'}</span>
-            <button type="button" className="kb-button" onClick={embed}>Embed</button>
-            <button type="button" className="kb-button" onClick={keep}>Keep as link</button>
+            <BoardButton glyph="embed" type="button" onClick={embed}>Embed</BoardButton>
+            <BoardButton glyph="go" type="button" onClick={keep}>Keep as link</BoardButton>
           </>
         )}
       </div>
@@ -279,18 +288,20 @@ export function Editor({ label, value, onChange, max, onQuote, onSubmit, describ
         <span className={`kb-editor-count kb-small kb-num${over > 0 ? ' kb-editor-over' : ''}`}>{over > 0 ? `${n} of ${max} — ${over} over` : `${n} of ${max}`}</span>
         {onSubmit && <span id={hintId} className="kb-editor-hint kb-small kb-muted">Ctrl+Enter or Command+Enter {submitVerb}</span>}
         <span className="kb-editor-note kb-small" role="status">{note}</span>
-        <button type="button" className="kb-button" data-kb-size="small" aria-pressed={preview} aria-controls={previewId} onClick={() => setPreview(!preview)}>Preview</button>
+        <BoardButton glyph="preview" type="button" size="small" aria-pressed={preview} aria-controls={previewId} onClick={() => setPreview(!preview)}>Preview</BoardButton>
         {children}
       </div>
       <div role="status">
         {cut && <p className="kb-notice">Some quotes in this post are nested too deep to show. A note will take their place.</p>}
         {forged.length > 0 && <p className="kb-notice">A quote here isn't in the post it names, so it will show as a counterfeit.</p>}
       </div>
+      {/* How many characters the `@` list holds, said politely as it changes. A status is polite already; the region is always there so a change is heard. */}
+      <div className="kb-visually-hidden" role="status" aria-live="polite">{mention.liveText}</div>
       {someone && <QuoteSomeone onChoose={closeSomeone} onClose={() => closeSomeone(null)} returnFocusTo={() => box.current} />}
       <div id={previewId}>
         {preview && (
           <section className="kb-editor-preview" aria-label="Preview">
-            {value.trim() === '' ? <p className="kb-muted">Nothing to preview yet.</p> : <BbCode text={value} quoteHead={quoteHead} forged={forged} />}
+            {value.trim() === '' ? <p className="kb-muted">Nothing to preview yet.</p> : <BbCode text={value} quoteHead={quoteHead} mention={mentionOf} forged={forged} />}
           </section>
         )}
       </div>

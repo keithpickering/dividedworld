@@ -1,4 +1,6 @@
 /* The presence boxes (mock docs/research/2026-10-31-the-staff/mock-p1-presence.html), each a period table: the band's heading, then the names. */
+/* world: board */
+
 .kb-presence {
   margin-block-start: 0.8rem;
   overflow-wrap: anywhere;
@@ -60,12 +62,18 @@
   margin-inline-start: 0.4em;
   padding: 0 0.45em;
   border: 1px solid var(--kb-visit-ink);
-  background: var(--kb-glass-field);
-  color: var(--kb-glass-text-hi);
   font: bold 0.7rem / 1.2 var(--kb-font-mono);
   letter-spacing: 0.04em;
   text-decoration: none;
   text-transform: uppercase;
   white-space: nowrap;
   vertical-align: baseline;
+}
+
+/* world: glass */
+
+/* The tag's own glass: its ground and its words (its edge and its type, above, are the board's names). */
+.kb-presence-names a.kb-presence-visit {
+  background: var(--kb-glass-field);
+  color: var(--kb-glass-text-hi);
 }

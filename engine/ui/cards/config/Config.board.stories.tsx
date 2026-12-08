@@ -31,7 +31,7 @@ function Pieces() {
   const [spilled, setSpilled] = useState(false);
   const short = phrase.trim() !== '' && phrase.trim().length < 4;
   return (
-    <div className="kb-glass kb-play" style={{ width: 420, boxSizing: 'border-box', padding: 16, position: 'relative' }}>
+    <div className="kb-glass kb-play" style={{ width: 420, boxSizing: 'border-box', padding: 'var(--kb-glass-space-m)', position: 'relative' }}>
       <Clouds surface="play" />
       <fieldset ref={form} className="kb-play-config-group">
         <legend className="kb-visually-hidden">Your audience&apos;s cues</legend>

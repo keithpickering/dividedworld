@@ -18,6 +18,16 @@ export interface SoundSlot {
    * slot's name in the mixer's caches (nothing is fetched), so it must be unique among the slots. A generator that throws is a sound that failed to load, tried again on the next play.
    */
   readonly bytes?: () => ArrayBuffer;
+  /** A loop built with a lowpass filter that its handle's `setTone(hz)` drives (open at 20 000 Hz until then). A context that cannot make a filter plays the loop unfiltered. */
+  readonly tone?: true;
+  /**
+   * A loop sent, after its volume, through a ringing metal plate: a convolver whose impulse holds the plate's lowest modes (`baseHz` is the lowest, `aspect` the plate's width over its height),
+   * each dying in about `decayS` seconds at its base, faster the higher it is by `damping` (per kHz), mixed in at `wet`. The engine builds the impulse once when the slot warms; the ring rises and falls
+   * with the loop's volume and rings out after it stops. A context that cannot make a convolver or a buffer plays the loop dry.
+   */
+  readonly resonance?: { readonly baseHz: number; readonly decayS: number; readonly damping: number; readonly aspect: number; readonly wet: number };
+  /** The time constant, in milliseconds, of a loop's gain and tone changes (50 when absent): the shorter, the closer a change follows what the owner sets. */
+  readonly glideMs?: number;
 }
 export interface SoundsUi {
   readonly slots: readonly SoundSlot[];

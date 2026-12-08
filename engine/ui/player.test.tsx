@@ -1,12 +1,21 @@
 import { useLayoutEffect } from 'react';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render as renderPlain, screen, waitFor, type RenderOptions } from '@testing-library/react';
+import type { ReactElement, ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { AccountListener, Estimate, KayfaApi, MyCharacter, ReachListener, Session, Slot } from './data/api.ts';
 import { createFake } from './data/fake.ts';
+import { seededChance, type Chance } from './chance.ts';
+import { KayfaProvider, type Kayfa } from './context.tsx';
 import { testInstance } from './test-world.tsx';
 import { REACH_SPREAD_MS } from './alerts/useAlertFeed.ts';
 import { PlayerProvider, hudKey, usePlayer } from './player.tsx';
 import { ENGINE_DEFAULT_PRONOUNS } from '../rules/pronouns.ts';
+
+/* The provider reads its spread from the context's chance: a fresh seeded one for each test, which a test that picks the draw replaces. */
+let chance: Chance = seededChance('player-test');
+const withChance = ({ children }: { children: ReactNode }) => <KayfaProvider value={{ chance } as unknown as Kayfa}>{children}</KayfaProvider>;
+const render = (ui: ReactElement, options?: RenderOptions) => renderPlain(ui, { wrapper: withChance, ...options });
+beforeEach(() => { chance = seededChance('player-test'); });
 
 const char = (id: string, over: Partial<MyCharacter> = {}): MyCharacter => ({
   id, name: id.toUpperCase(), pronouns: ENGINE_DEFAULT_PRONOUNS, class: 'face', classSince: '2026-10-01T00:00:00Z', classShownAt: null, classDueAt: null, turnOpensAt: null, debutedAt: '2026-10-01T00:00:00Z',
@@ -649,9 +658,25 @@ describe('the HUD hears its own state', () => {
     expect(w.reads.mock.calls.length).toBe(before + 1);
   });
 
+  test('the read comes at the moment the context\'s chance draws within the spread: the same seed, the same moment', async () => {
+    fakeTimers();
+    chance = seededChance('spread');
+    const due = Math.floor(seededChance('spread').random() * REACH_SPREAD_MS);
+    expect(due, 'a draw far enough from both ends to tell').toBeGreaterThan(100);
+    const w = heard();
+    render(<PlayerProvider api={w.api}><Probe /></PlayerProvider>);
+    await settle();
+    const before = w.reads.mock.calls.length;
+    act(() => { w.reach.l?.onSettled?.({ id: '1', at: '2026-10-28T08:17:00Z' }); });
+    await ms(due - 50);
+    expect(w.reads.mock.calls.length, 'not before its moment').toBe(before);
+    await ms(100);
+    expect(w.reads.mock.calls.length, 'at its moment').toBe(before + 1);
+  });
+
   test('a settled pending (about 9 s out) and then a self: one read by the self\'s debounce, and none more by the end of the spread', async () => {
     fakeTimers();
-    vi.spyOn(Math, 'random').mockReturnValue(0.9);
+    chance = { random: () => 0.9, seed: () => 0 };
     const w = heard();
     render(<PlayerProvider api={w.api}><Probe /></PlayerProvider>);
     await settle();

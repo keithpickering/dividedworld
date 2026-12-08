@@ -87,6 +87,34 @@ describe('shownWords with a judge', () => {
     expect(shownWords(body, r, (x) => x < 100)).toBe('two\nthree four');
     expect(shownWords(body, r, (x) => x >= 300)).toBe('one two\nthree');
   });
+
+  test('a covered word in an element of its own leaves one space, not two', () => {
+    const { body } = post('one <b>two</b> three');
+    measure(body);
+    const r = document.createRange();
+    r.selectNodeContents(body);
+    expect(shownWords(body, r, middle)).toBe('one three');
+    expect(shownWords(body, r, middle, 'copy')).toBe('one three');
+  });
+});
+
+describe('shownWords, a mention (data-kb-quotable="gap")', () => {
+  const html = 'one <span data-kb-quotable="gap"><strong>@Renamed</strong></span> three';
+  test('a quote reads it as one gap, and a copy keeps the name the reader sees', () => {
+    const { body } = post(html);
+    measure(body);
+    const r = document.createRange();
+    r.selectNodeContents(body);
+    expect(shownWords(body, r)).toBe('one three');
+    expect(shownWords(body, r, undefined, 'copy')).toBe('one @Renamed three');
+  });
+  test('a covered mention is left out of a copy as any covered word is', () => {
+    const { body } = post(html);
+    measure(body);
+    const r = document.createRange();
+    r.selectNodeContents(body);
+    expect(shownWords(body, r, middle, 'copy')).toBe('one three');
+  });
 });
 
 /** The words box with the copy gate on it, over a covers store the test holds. */

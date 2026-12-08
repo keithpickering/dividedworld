@@ -39,7 +39,8 @@ test('gainOf: never so far up that the peak passes -1 dBFS', () => {
 
 test('every slot has a finite gain above 0, and every file in the manifest is a slot\'s', () => {
   for (const s of sounds.slots) assert.ok(Number.isFinite(s.gain) && (s.gain as number) > 0, `${s.key} has no usable gain`);
-  const slotFiles = filed.map((s) => fileOf(s.src)).sort();
+  /* A file may carry two slots, each with its own caption and level (Autocorrect's loops, docs/plans/2026-11-30-autocorrect-sounds-design.md, section 2.1), so the slots' files are compared as a set. */
+  const slotFiles = [...new Set(filed.map((s) => fileOf(s.src)))].sort();
   assert.deepEqual(slotFiles, manifest.map((e) => e.file).sort());
 });
 
@@ -74,4 +75,42 @@ test('the chip crowd: one murmur loop and a laugh, a cheer and a boo, on the gam
     assert.ok(Number.isFinite(s.gain) && (s.gain as number) > 0, `${s.key} gain ${s.gain}`);
     assert.ok(/^\.\/sounds\/chip\/chip-(murmur|laugh|cheer|boo)\.wav$/.test(s.src), s.src);
   }
+});
+
+test('the autocorrect tape: eleven slots on the game bus, captioned as the design says, loops where it says, and the loops share their two files', () => {
+  const tape = sounds.slots.filter((s) => s.key.startsWith('autocorrect.'));
+  assert.deepEqual(tape.map((s) => s.key), [
+    'autocorrect.peek-start', 'autocorrect.peek-fast-1', 'autocorrect.peek-fast-2', 'autocorrect.peek',
+    'autocorrect.settle', 'autocorrect.corner', 'autocorrect.pick', 'autocorrect.peel', 'autocorrect.unroll', 'autocorrect.tear', 'autocorrect.pop',
+  ]);
+  assert.deepEqual(tape.map((s) => s.bus), Array(11).fill('game'));
+  assert.deepEqual(tape.map((s) => s.caption), [
+    'Tape lifts', 'Tape lifts', 'Tape lifts', 'Tape lifts',
+    'Tape sticks back down', 'Corner lifts', 'Corner lifts', 'Tape peels away', 'Tape presses back down', 'Tape tears', 'Tape pops off',
+  ]);
+  assert.deepEqual(tape.map((s) => s.loop === true), [false, false, false, true, true, true, false, true, true, false, false]);
+  const file = (key: string) => fileOf(tape.find((s) => s.key === key)?.src ?? '');
+  assert.equal(file('autocorrect.settle'), file('autocorrect.peek'));
+  assert.equal(file('autocorrect.corner'), file('autocorrect.peek'));
+  /* A tear is an early pop (the owner's, 2026-11-30): the recorded tear was too massive. */
+  assert.equal(file('autocorrect.tear'), 'autocorrect-pop.mp3');
+  assert.equal(file('autocorrect.unroll'), file('autocorrect.peel'));
+  assert.equal(file('autocorrect.peek'), 'autocorrect-peek-slow-loop.mp3');
+  assert.equal(file('autocorrect.peel'), 'autocorrect-roll-loop.mp3');
+  assert.equal(file('autocorrect.peek-start'), 'autocorrect-peek-start.mp3');
+});
+
+test('the banner toy: a jump, a bump, a rise, a coin, a bounce and a game over, on the interface bus (the owner, 2026-12-07), captioned', () => {
+  const toy = sounds.slots.filter((s) => s.key.startsWith('banner-toy.'));
+  assert.deepEqual(toy.map((s) => s.key), ['banner-toy.jump', 'banner-toy.bump', 'banner-toy.rise', 'banner-toy.coin', 'banner-toy.bounce', 'banner-toy.over']);
+  for (const s of toy) {
+    assert.equal(s.bus, 'interface', s.key);
+    assert.ok(s.caption.length > 0, s.key);
+    assert.equal(s.loop, undefined, `${s.key} ends`);
+  }
+  assert.equal(sounds.preview?.interface, 'banner-toy.coin', 'the interface volume previews the coin');
+  const over = toy.find((s) => s.key === 'banner-toy.over')!;
+  const boo = sounds.slots.find((s) => s.key === 'laugh-track.chip-boo')!;
+  assert.equal(over.src, boo.src, 'the game over is Laugh Track\'s chip boo (the owner, until a sound of its own)');
+  assert.equal(boo.bus, 'game', 'Laugh Track\'s own stays on the game bus');
 });

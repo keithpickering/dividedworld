@@ -72,12 +72,34 @@
  * board_page's figures as a row's helper is outside drive_gifts_page's. `onlineFaults` holds the pin before the first measurement and after the last: a mask online
  * that is not the fixture's, or the fixture's mask or persona gone from the window (a machine that took five minutes over this file), fails by that name and not as a
  * budget.
+ *
+ * Plain and full cases (cold reads, Task 1; docs/plans/2026-12-03-cold-reads-design.md, sections 4 and 5). A screen function that has optional parts (a spun thread's origin, a
+ * poll, a rewind, a visit, a follow, an alert, a log) plans them only when its data has them, so seven pages (thread_page, board_page, log_page, boot, profile_page, alerts_page
+ * and index_page) are measured on two more fixtures beside the base one, and a function holds one case or more (`BUDGETS`, a case's key is `thread_page (plain)`; the base case keeps
+ * the bare name). The plain budget is the tight one, since it is what shows that the optional parts were not planned when nothing is there: two accounts with a character each,
+ * a board of its own with one thread of 33 posts between them, and nothing else (no play, poll, spin, visit or rewind). The full one is the other end: a spun thread whose origin
+ * holds plays (in force, ended by time and ended by an admin), a poll with a ballot from each of four characters, an edited post, a live rewind, a back that sprang, a quote, and a visit
+ * with its written quiz; the two accounts follow both threads and hold alerts, and the reader has log rows. Both are committed with the triggers on, as the SQL suite's
+ * fixtures write them, and the tables they wrote are analyzed (`SHAPE_TABLES`), so the planner's statistics are settled before the first measurement. None of their characters is online.
+ * They are made after every base case is measured, so the base figures stay what they were recorded as (the new tables' statistics reach the catalog cache of the cases after them, and
+ * moved the base figures by up to 0.28 MB when the shapes were made first). The figures of the new cases were measured on a local Postgres 17.11 (the Ubuntu PGDG build), by the rule
+ * above, with their budgets at 0 (the red run) before they were set; the workflow's sql job (run 47232831651, on 5e9d975, Postgres 17.11 in Docker) passed with
+ * every budget below, so each figure it measured is at or under its budget and not far under it, by the rules above (the job does not print a passing file's figures). Three pages measure the same on plain and full (index_page, board_page and profile_page), their plans not depending on what the data holds.
+ *
+ * The helpers a read reaches (cold reads, Task 2; the design's section 6). A `language sql` function that Postgres does not inline is planned again on every call, so a screen read
+ * that calls one pays for it on every request however well its own plans are kept. `calledSqlFunctions` makes each case's call once on a fresh connection, in one transaction, and
+ * answers the name of every `language sql` function in `public` whose `pg_stat_get_xact_function_calls` is above zero afterward (tools/test-sql.mjs sets track_functions = all on
+ * every clone). Postgres counts only a call it did not inline, so the list is exactly the `language sql` functions the read ran as functions. Over every case in BUDGETS, those names
+ * less `SQL_EXEMPT` must be empty (`sqlFunctionFaults`); an exemption is a `(name, reason)` whose reason says what needs the function to stay `language sql` (a policy or an index
+ * reads it, or it must stay inlinable where a screen read does not reach it) and holds at least `MIN_REASON` characters. The check sees what the fixtures reach, so the full cases are
+ * what keep a helper only a rare branch calls from being missed.
  * Reads only the scratch database tools/test-sql.mjs made (scratchUrl refuses any other); run by tools/test-sql.mjs.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { sql } from './psql-db.ts';
 import { screenNames } from './screen-functions.ts';
+import { makeShapes, type Plain, type Full } from './cold-shapes.ts';
 
 const MB = 1024 * 1024;
 /** The major version the budgets were recorded on. */
@@ -137,6 +159,9 @@ function makeFixture(): Fixture {
 let made: Fixture | undefined;
 const fixture = (): Fixture => (made ??= makeFixture());
 
+let shaped: { plain: Plain; full: Full } | undefined;
+const shapes = (): { plain: Plain; full: Full } => (shaped ??= (requireRecorded(), makeShapes(sql)));
+
 /** What `online` answers: ids, in order. */
 export interface Online { masks: string[]; staff: string[]; }
 /** Who the online boxes would name now: every character with a presence row inside the presence window (hidden ones too, so none is waved through), and every staff persona listed for a post inside it. */
@@ -175,6 +200,21 @@ const HELD = `select json_build_object(
     'caches', count(*) filter (where name = 'CacheMemoryContext'))
   from pg_backend_memory_contexts;`;
 
+/** The SQL that makes the call's caller: the account. */
+const becomes = (as: string): string => `tests.become('${as}')`;
+
+/**
+ * The document one call answers as its caller, on a connection of its own that nothing measures: the call's last line of output, parsed. A refusal makes psql fail, so a call
+ * that answers a refusal throws here with its message.
+ */
+export function answer(call: string, as: string): Record<string, unknown> {
+  requireRecorded();
+  const lines = sql(`begin; select ${becomes(as)}; select ${call}; commit;`).split(/\r?\n/).filter(Boolean);
+  const doc = JSON.parse(lines.at(-1) ?? '') as unknown;
+  assert.ok(typeof doc === 'object' && doc !== null && !Array.isArray(doc), `${call} did not answer a document: ${lines.at(-1)}`);
+  return doc as Record<string, unknown>;
+}
+
 /**
  * What a call kept, in bytes, from what the connection held before it and after it: every context but the catalog cache by the blocks it holds, the catalog cache by
  * the bytes it uses (the header says why). A reading with no CacheMemoryContext, or more than one, throws: the cache would be counted as nothing, or twice.
@@ -212,7 +252,7 @@ export function kept(call: string, as: string): number {
   const out = sql(`
     ${HELD}
     begin;
-    do $cold$ begin perform tests.become('${as}'); perform ${call}; perform tests.unbecome(); end $cold$;
+    do $cold$ begin perform ${becomes(as)}; perform ${call}; perform tests.unbecome(); end $cold$;
     commit;
     ${HELD}`);
   return keptBytes(...heldPair(out));
@@ -228,7 +268,7 @@ export function contexts(call: string, as: string, most = 12): string {
   requireRecorded();
   return sql(`
     begin;
-    do $cold$ begin perform tests.become('${as}'); perform ${call}; perform tests.unbecome(); end $cold$;
+    do $cold$ begin perform ${becomes(as)}; perform ${call}; perform tests.unbecome(); end $cold$;
     commit;
     select name || coalesce(': ' || left(regexp_replace(ident, '\\s+', ' ', 'g'), 140), '') || ' (' || round(total_bytes / 1024.0) || ' kB'
       || case when name = 'CacheMemoryContext' then ', ' || round(used_bytes / 1024.0) || ' kB used, the figure counted' else '' end || ')'
@@ -237,14 +277,89 @@ export function contexts(call: string, as: string, most = 12): string {
     from pg_statistic s join pg_class c on c.oid = s.starelid where c.relnamespace = 'public'::regnamespace group by starelid, c.reltuples order by sum(pg_column_size(s.*)) desc limit ${most};`);
 }
 
-/** One screen function's call, the account that makes it, and its budget in megabytes to one decimal. */
-interface Budget { call: (f: Fixture) => string; as: (f: Fixture) => string; mb: number; }
-const player = (f: Fixture) => f.player;
-const admin = (f: Fixture) => f.admin;
-const budget = (call: (f: Fixture) => string, as: (f: Fixture) => string, mb: number): Budget => ({ call, as, mb });
+/**
+ * The names of the `language sql` functions in `public` that one call ran as functions: on one fresh connection, in one transaction, becomes the account, makes the call once and
+ * unbecomes, then reads `pg_stat_get_xact_function_calls` for every such function (a function Postgres inlined is never called as one, so it has no count). Sorted. Each line is
+ * tagged so that psql's own lines (`BEGIN`) are never read as a name.
+ */
+export function calledSqlFunctions(call: string, as: string): string[] {
+  requireRecorded();
+  const out = sql(`
+    begin;
+    do $cold$ begin perform ${becomes(as)}; perform ${call}; perform tests.unbecome(); end $cold$;
+    select 'sqlfn:' || p.proname from pg_proc p join pg_language l on l.oid = p.prolang
+    where p.pronamespace = 'public'::regnamespace and l.lanname = 'sql' and pg_stat_get_xact_function_calls(p.oid) > 0 order by p.proname;
+    commit;`);
+  return [...new Set(out.split(/\r?\n/).filter((l) => l.startsWith('sqlfn:')).map((l) => l.slice('sqlfn:'.length)))].sort();
+}
+
+/** The fewest characters a reason on `SQL_EXEMPT` may have. */
+export const MIN_REASON = 20;
+/**
+ * Functions a screen read reaches that stay `language sql`, each with its reason: `(name, reason)`. A function belongs here only when something needs it as `language sql`
+ * (a policy or an index reads it, or it must stay inlinable where a screen read does not reach it); the others become `plpgsql` with a kept plan, or inline (0466).
+ */
+export const SQL_EXEMPT: ReadonlyArray<readonly [string, string]> = [];
+
+/** One line for each exemption whose reason is shorter than MIN_REASON characters (trimmed), and for each name listed twice. */
+export function exemptionFaults(exempt: ReadonlyArray<readonly [string, string]>): string[] {
+  const out = exempt.filter(([, why]) => why.trim().length < MIN_REASON).map(([n, why]) => `${n}: its exemption reason is ${why.trim().length} characters, under ${MIN_REASON}`);
+  const seen = new Set<string>();
+  for (const [n] of exempt) { if (seen.has(n)) out.push(`${n}: it is on the exemption list twice`); seen.add(n); }
+  return out;
+}
 
 /**
- * Each screen function, one real call that answers a document; a search read is called with a term and no filter, since the plan it keeps does not depend on the term.
+ * One line for each `language sql` function a case reached that is not exempt, naming one case that reached it. `reached` is the names each case's call ran, by the case's key
+ * (the first case in the order given is the one named).
+ */
+export function sqlFunctionFaults(reached: Record<string, string[]>, exempt: ReadonlyArray<readonly [string, string]>): string[] {
+  const free = new Set(exempt.map(([n]) => n));
+  const first = new Map<string, string>();
+  for (const [key, names] of Object.entries(reached)) for (const n of names) if (!free.has(n) && !first.has(n)) first.set(n, key);
+  return [...first].sort(([a], [b]) => (a < b ? -1 : 1)).map(([n, key]) => `${n}: it is a language sql function that ${key} ran as a function (not inlined); make it plpgsql with a kept plan, or inline it, or list it in SQL_EXEMPT with its reason`);
+}
+
+/**
+ * One line for each exemption no case reached as a `language sql` function: the function was converted, inlined, renamed or dropped, or the fixtures stopped reaching it, and the list says
+ * something that is no longer so. `reached` is as for `sqlFunctionFaults`.
+ */
+export function staleExemptions(reached: Record<string, string[]>, exempt: ReadonlyArray<readonly [string, string]>): string[] {
+  const seen = new Set(Object.values(reached).flat());
+  return exempt.filter(([n]) => !seen.has(n)).map(([n]) => `${n}: it is on the exemption list and no case ran it as a language sql function; take it off the list`);
+}
+
+/** The fixtures a case is measured on: `base` (the first, with a persona and plays on a thread of twenty posts), `plain` and `full` (`makeShapes`). */
+type FixtureName = 'base' | 'plain' | 'full' | 'system' | 'cursor';
+/** Every fixture's ids, which a case's call and caller read. */
+interface Ids { base: Fixture; plain: Plain; full: Full; }
+/** One call of a screen function: the fixture it reads, the call, the account that makes it and its budget in megabytes to one decimal. */
+interface Case { fixture: FixtureName; call: (i: Ids) => string; as: (i: Ids) => string; mb: number; }
+const player = (f: Fixture) => f.player;
+const admin = (f: Fixture) => f.admin;
+const reader = (f: Plain | Full) => f.reader;
+/** A case on the base fixture, the one every screen function has. Its key in the faults is the function's bare name. */
+const budget = (call: (f: Fixture) => string, as: (f: Fixture) => string, mb: number): Case => ({ fixture: 'base', call: (i) => call(i.base), as: (i) => as(i.base), mb });
+/** A case on the plain fixture. */
+const onPlain = (call: (f: Plain) => string, as: (f: Plain) => string, mb: number): Case => ({ fixture: 'plain', call: (i) => call(i.plain), as: (i) => as(i.plain), mb });
+/** A case on the full fixture. */
+const onFull = (call: (f: Full) => string, as: (f: Full) => string, mb: number): Case => ({ fixture: 'full', call: (i) => call(i.full), as: (i) => as(i.full), mb });
+/** A case on the system board, as the full reader (`system`): the board fixtures.sql makes, which is the one board whose page reads the staff stickies. */
+const onSystem = (call: (f: Full) => string, as: (f: Full) => string, mb: number): Case => ({ fixture: 'system', call: (i) => call(i.full), as: (i) => as(i.full), mb });
+/** A case on the base fixture with a cursor (`cursor`): a search that is continued from a page, which checks the cursor it was given. */
+const withCursor = (call: (f: Fixture) => string, as: (f: Fixture) => string, mb: number): Case => ({ fixture: 'cursor', call: (i) => call(i.base), as: (i) => as(i.base), mb });
+/** The cursor a search gave (a time, an Act's id), as a literal: a valid one is all search_cursor_ok needs to run its checks. */
+const CURSOR = `'{"at": "2100-01-01T00:00:00+00:00", "act": "00000000-0000-4000-8000-000000000001"}'::jsonb`;
+/** A case's key in the faults and the table: the function's name, and for a case not on the base fixture the fixture beside it, as `thread_page (plain)`. */
+export const caseKey = (name: string, c: { fixture: FixtureName }): string => (c.fixture === 'base' ? name : `${name} (${c.fixture})`);
+/** The function a case's key names. */
+export const caseName = (key: string): string => key.replace(/ \((?:plain|full|system|cursor)\)$/u, '');
+
+/**
+ * Each screen function, one real call or more that answers a document; a search read is called with a term and no filter, since the plan it keeps does not depend on the term.
+ * Every function has a case on the base fixture; the seven the cold-reads design stages (thread_page, board_page, log_page, boot, profile_page, alerts_page and index_page,
+ * docs/plans/2026-12-03-cold-reads-design.md, sections 4 and 5) have one on the plain fixture and one on the full, whose figures are the two ends of what a read plans: the plain
+ * budget is the tight one, since it is what shows that a part that is optional was not planned when nothing is there.
  * The budgets were re-recorded for #587, when every file began to run on a clone of its own: the figures are the template's and this file's fixture's, and no longer
  * what the files before this one left. They come from the workflow's sql job on Postgres 17, run 45678827582 on e8bf5dc, the first run on clones, and each is rounded
  * up to one decimal plus 0.3 MB. Seven fell by more than the far-under gap: board_page from a budget of 10.4 to a measured 9.167 MB, boot 7.3 to 6.053, index_page
@@ -255,26 +370,62 @@ const budget = (call: (f: Fixture) => string, as: (f: Fixture) => string, mb: nu
  * Before, for #968 (run 45475266814 on c1d072b), the catalog cache began to be counted by what it uses: a function whose call took the cache past a block fell by
  * 1.5 to 2 MB. Counted by blocks, board_page had moved by 2 MB twice, once for a change (0403_departed_personas.sql's two indexes) and once for no change at all,
  * by whether an analyze had run; both were one new block of CacheMemoryContext, which this count no longer reads.
+ * Raised for 0466_screen_helpers_keep_plans.sql (docs/plans/2026-12-03-cold-reads-plan.md, Task 2), which makes the helpers the reads call `plpgsql` with kept plans, so a connection keeps their plans too (measured on a
+ * local Postgres 17.11 by the rule above, as the other figures of 2026-12-03 are; confirmed by the workflow's sql job, as above). Before it, locally: alerts_page 5.360, board_page 9.070, boot 6.160, index_page 5.682, log_page
+ * 13.560, my_characters_page 3.465, profile_page 5.759, record_page 5.617, search_posts 5.347, search_threads 5.833, thread_page 14.897 MB, and the plain and full cases as the table of each run says. A budget moved only where its
+ * measurement was over it: alerts_page (5.4 to 6.0; full 6.0 to 6.4), board_page (9.5 to 10.0; plain and full 9.3 to 10.0), boot (6.4 to 6.8; plain 6.6 to 7.0; full 6.8 to 7.4), index_page (5.9 to 6.3; plain and full 6.3 to 6.7),
+ * log_page (13.7 to 14.8; plain 13.5 to 14.2; full 13.9 to 14.9), my_characters_page (3.6 to 4.0), profile_page (5.8 to 6.6; plain and full 6.2 to 6.8), record_page (5.7 to 6.4), search_posts (5.6 to 6.4), search_threads (6.1 to 6.7)
+ * and thread_page (15.1 to 16.2; plain 15.4 to 16.6; full 17.2 to 18.9). The others were inside theirs and stay.
+ * Staged for 0467_thread_page_staged.sql (docs/plans/2026-12-03-cold-reads-plan.md, Task 3), which runs thread_page in steps, so a statement a page does not need is never planned: measured locally on Postgres 17.11,
+ * by the rule above, on 4dba436's fuller fixture: thread_page from 15.815 to 13.146 MB (13.5), the plain case from 16.222 to 12.419 (12.8) and the full case from 18.746 to 19.430 (19.8), after each optional part (polls, visits) was made one read of acts_public by ids. After the quality review (the poll counts computed once, the concatenations de-duplicated, the visits' infractions found by a helper through the index) the figures are 13.192, 12.466 and 19.443 MB, which the same budgets hold by the rule. Budgets before: 16.2, 16.6 and 18.9. The full case rises: each optional part now keeps a plan of
+ * its own, where the one statement kept a single plan that shared its common parts, and a page that holds every part pays for each. The plain page, which is nearly every page, falls by 3.9 MB. Confirmed by the workflow's sql job, as above.
+ * Staged for 0468_log_page_staged.sql (docs/plans/2026-12-03-cold-reads-plan.md, Task 4), which runs what follows log_page's sources in steps, so a part a page does not show is never planned: measured locally on Postgres 17.11,
+ * by the rule above, on the fixtures of 0467's run: log_page from 14.453 to 13.230 MB (13.6), the plain case from 14.081 to 11.957 (12.3) and the full case from 14.603 to 13.430 (13.8). Budgets before: 14.8, 14.2 and 14.9. The sources
+ * (about 25 views of the caller's own rows) are all read to know which rows are the page's, so they are planned whatever the page holds, and are about three quarters of the planning. Confirmed by the workflow's sql job, as above.
+ * Staged for 0469_board_page_staged.sql (docs/plans/2026-12-03-cold-reads-plan.md, Task 5), which runs board_page in steps, so pinned_threads, effects_above and board_stubs are neither planned nor kept for a board with none of what they read:
+ * measured locally on Postgres 17.11, by the rule above, on the fixtures of 0468's run: board_page from 9.683 to 7.700 MB (8.0), the plain case from 9.675 to 7.184 (7.5) and the full case from 9.675 to 7.184 (7.5). Budgets before: 10.0, 10.0 and 10.0.
+ * The full fixture's board holds no pin, no banner and no stub either (its plays are on its threads), so its figure is the plain one. Confirmed by the workflow's sql job, as above.
+ * Staged for 0470_profile_page_staged.sql (docs/plans/2026-12-03-cold-reads-plan.md, Task 7), which runs profile_page in steps, so a character's page reads acts_public once, and its targets only where a play among its newest five aims at an Act or it has an announced Turn:
+ * measured locally on Postgres 17.11, by the rule above, on the fixtures of 0469's run: profile_page from 6.215 to 6.032 MB (6.4), the plain case from 6.437 to 5.990 (6.3) and the full case from 6.645 to 6.462 (6.8). Budgets before: 6.6, 6.8 and 6.8. Confirmed by the workflow's sql job, as above.
+ * Staged for 0471_alerts_page_staged.sql (docs/plans/2026-12-03-cold-reads-plan.md, Task 8), which runs what follows the page of alerts in steps (the chain and the Acts it reaches only when an alert names an Act, the people only when a chain
+ * reached a third link, the openings and reading only when a followed alert names a thread), so a part a page does not show is never planned: measured locally on Postgres 17.11, by the rule above, on the fixtures of 0469's run: alerts_page from 5.653
+ * to 4.900 MB (5.2), the plain case from 5.518 to 4.183 (4.5) and the full case from 6.001 to 6.132 (6.5). Budgets before: 6.0, 5.6 and 6.4. The full case rises by 0.13 MB: its page holds every part and each part now keeps a plan of its own, where the one
+ * statement shared them; a page that holds fewer parts, which is nearly every page, falls by 0.75 to 1.3 MB. Confirmed by the workflow's sql job, as above.
+ * The fuller full fixture (cold reads, Task 2 follow-up, 2026-12-03): the full fixture gained what the helper check could not reach without it (its header, in 0466_screen_helpers_keep_plans.sql: characters with profiles, worn gear and a trophy shelf; the reader's
+ * ruling, gift and drew alerts and a fall its character took under a visit; plays in force that reach a board, a thread and a character; a live author veil; a search hit with a link, a video and a quote), so a full case plans and keeps what those branches run, and the helpers
+ * they call, now `plpgsql` with kept plans. Measured locally on Postgres 17.11, by the rule above: alerts_page's full case from 6.636 to 8.425 MB (8.8; before 6.5), board_page's full from 7.205 to 8.636 (9.0; 7.5), boot's full from 7.456 to 8.011 (8.4; 7.4),
+ * index_page's plain and full from 6.321 to 7.029 (7.4; 6.7; the page reads every character's face, so the profiles of the full fixture's characters are in the plain case too: the plain fixture itself is as it was), log_page's full from 14.202 to 14.867 (15.2; 13.8),
+ * profile_page's full from 6.614 to 7.169 (7.5; 6.8), search_threads' full from 6.462 to 8.738 (9.1; 6.8) and thread_page's full from 19.648 to 20.919 (21.3; 19.8). Confirmed by the workflow's sql job, as above.
+ * The system and cursor cases (2026-12-03): `board_page (system)` is the page of the system board as the full reader (the one board whose page reads the staff stickies), and `search_posts (cursor)` and `search_threads (cursor)` a search on the base fixture given a cursor and the sort
+ * `newest` (which checks the cursor it was given), so that the helper check reaches staff_stickies and search_cursor_ok. Measured locally on Postgres 17.11: 4.737 (5.1), 6.213 (6.6) and 6.514 MB (6.9), the cursor a time past every post, so that the page is a full one. Confirmed by the workflow's sql job, as above.
+ * The plain and full cases (2026-12-03): the header says where their figures come from. As who: the reader (an account of that fixture) for every page but `boot` on the plain fixture, which a new account with no
+ * character reads, so that no part of a signed-in player's page is there to plan, and `profile_page`, which on the plain fixture is a plain character read by the other account.
  */
-export const BUDGETS: Record<string, Budget> = {
-  alerts_page: budget(() => 'public.alerts_page(null)', player, 5.4),
-  board_page: budget((f) => `public.board_page('${f.board}', 1, array[]::text[])`, player, 9.5),
-  boot: budget(() => 'public.boot()', player, 6.4),
-  drive_gifts_page: budget(() => `public.drive_gifts_page(gen_random_uuid(), now(), 'ffffffff-ffff-ffff-ffff-ffffffffffff')`, player, 2.3),
-  index_page: budget(() => 'public.index_page()', player, 5.9),
-  log_page: budget(() => 'public.log_page(null)', player, 13.7),
-  my_characters_page: budget(() => 'public.my_characters_page()', player, 3.6),
-  profile_page: budget((f) => `public.profile_page('${f.theirs}')`, player, 5.8),
-  queue_page: budget(() => 'public.queue_page()', admin, 4.1),
-  record_page: budget((f) => `public.record_page('${f.mine}', 'post', 1)`, player, 5.7),
-  results_page: budget(() => 'public.results_page(1, 1)', player, 0.7),
-  search_posts: budget(() => `public.search_posts('post', null, null, null, null, false, null, null, 5)`, player, 5.6),
-  search_suggest: budget(() => `public.search_suggest('co', null, null, false, 5)`, player, 3.0),
-  search_threads: budget(() => `public.search_threads('cold', null, null, null, null, false, null, null, 5)`, player, 6.1),
-  season_page: budget(() => `public.season_page('rankings', null, null, 1)`, player, 2.7),
-  thread_page: budget((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, player, 15.1),
-  updates_page: budget(() => 'public.updates_page(null, null, null)', player, 2.1),
+export const BUDGETS: Record<string, Case[]> = {
+  alerts_page: [budget(() => 'public.alerts_page(null)', player, 5.2), onPlain(() => 'public.alerts_page(null)', reader, 4.5), onFull(() => 'public.alerts_page(null)', reader, 8.8)],
+  board_page: [budget((f) => `public.board_page('${f.board}', 1, array[]::text[])`, player, 8.0), onPlain((f) => `public.board_page('${f.board}', 1, array[]::text[])`, reader, 7.5), onFull((f) => `public.board_page('${f.board}', 1, array[]::text[])`, reader, 9.0), onSystem(() => `public.board_page('the-system', 1, array[]::text[])`, reader, 5.1)],
+  boot: [budget(() => 'public.boot()', player, 6.8), onPlain(() => 'public.boot()', (f) => f.newcomer, 7.0), onFull(() => 'public.boot()', reader, 8.4)],
+  drive_gifts_page: [budget(() => `public.drive_gifts_page(gen_random_uuid(), now(), 'ffffffff-ffff-ffff-ffff-ffffffffffff')`, player, 2.3)],
+  index_page: [budget(() => 'public.index_page()', player, 6.3), onPlain(() => 'public.index_page()', reader, 7.4), onFull(() => 'public.index_page()', reader, 7.4)],
+  log_page: [budget(() => 'public.log_page(null)', player, 13.6), onPlain(() => 'public.log_page(null)', reader, 12.3), onFull(() => 'public.log_page(null)', reader, 15.2)],
+  my_characters_page: [budget(() => 'public.my_characters_page()', player, 4.0)],
+  profile_page: [budget((f) => `public.profile_page('${f.theirs}')`, player, 6.4), onPlain((f) => `public.profile_page('${f.theirs}')`, reader, 6.3), onFull((f) => `public.profile_page('${f.theirs}')`, reader, 7.5)],
+  queue_page: [budget(() => 'public.queue_page()', admin, 4.1)],
+  record_page: [budget((f) => `public.record_page('${f.mine}', 'post', 1)`, player, 6.4)],
+  results_page: [budget(() => 'public.results_page(1, 1)', player, 0.7)],
+  search_posts: [budget(() => `public.search_posts('post', null, null, null, null, false, null, null, 5)`, player, 6.4), withCursor(() => `public.search_posts('post', null, null, null, null, false, 'newest', ${CURSOR}, 5)`, player, 6.6)],
+  search_suggest: [budget(() => `public.search_suggest('co', null, null, false, 5)`, player, 3.0)],
+  search_threads: [budget(() => `public.search_threads('cold', null, null, null, null, false, null, null, 5)`, player, 6.7), onFull((f) => `public.search_threads('cold', '${f.mine}', null, null, null, false, null, null, 5)`, reader, 9.1), withCursor(() => `public.search_threads('cold', null, null, null, null, false, 'newest', ${CURSOR}, 5)`, player, 6.9)],
+  season_page: [budget(() => `public.season_page('rankings', null, null, 1)`, player, 2.7)],
+  thread_page: [budget((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, player, 13.5), onPlain((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, reader, 12.8), onFull((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, reader, 21.3)],
+  updates_page: [budget(() => 'public.updates_page(null, null, null)', player, 2.1)],
 };
+/** The cases with every one on the base fixture before any other, each group in the order it came: the plain and full fixtures are made when the first case on one is reached. */
+export function orderBaseFirst<T extends { c: { fixture: FixtureName } }>(cases: T[]): T[] {
+  return [...cases.filter(({ c }) => c.fixture === 'base'), ...cases.filter(({ c }) => c.fixture !== 'base')];
+}
+/** Every case's key and budget in megabytes, in the order of BUDGETS. */
+export const budgetList = (): Record<string, number> => Object.fromEntries(Object.entries(BUDGETS).flatMap(([n, cs]) => cs.map((c) => [caseKey(n, c), c.mb] as const)));
 
 /** A budget is its measurement rounded up to one decimal, plus this much room (megabytes). */
 const ROOM_MB = 0.3;
@@ -282,22 +433,24 @@ const ROOM_MB = 0.3;
 const FLOOR_MB = 2 * ROOM_MB;
 
 /**
- * One line for each fault: a screen function with no budget; a budget for a name that is no screen function; a measurement over its budget; a measurement under its
- * budget by more than the larger of a tenth of the budget and FLOOR_MB, so the budget is to be lowered. `budgets` and `measured` are in megabytes; a figure prints with
+ * One line for each fault: a screen function with no case (of any fixture); a case for a name that is no screen function; a measurement over its budget; a measurement under its
+ * budget by more than the larger of a tenth of the budget and FLOOR_MB, so the budget is to be lowered. `budgets` and `measured` are in megabytes, by the case's key (`caseKey`:
+ * the function's name, and the fixture in parentheses for a case that is not on the base fixture), and a fault names the case by that key; a figure prints with
  * three decimals so a small excess is visible.
  */
 export function budgetFaults(names: string[], budgets: Record<string, number>, measured: Record<string, number>): string[] {
   const out: string[] = [];
+  const named = new Set(Object.keys(budgets).map(caseName));
   for (const n of [...names].sort()) {
-    if (!(n in budgets)) out.push(`${n}: it is a screen function with no budget`);
+    if (!named.has(n)) out.push(`${n}: it is a screen function with no budget`);
   }
-  for (const n of Object.keys(budgets).sort()) {
-    if (!names.includes(n)) out.push(`${n}: it has a budget and is no screen function`);
-    const m = measured[n];
+  for (const k of Object.keys(budgets).sort()) {
+    if (!names.includes(caseName(k))) out.push(`${k}: it has a budget and is no screen function`);
+    const m = measured[k];
     if (m === undefined) continue;
-    const b = budgets[n]!;
-    if (m > b) out.push(`${n}: it kept ${m.toFixed(3)} MB, over its budget of ${b.toFixed(3)} MB`);
-    else if (b - m > Math.max(b / 10, FLOOR_MB)) out.push(`${n}: it kept ${m.toFixed(3)} MB, far under its budget of ${b.toFixed(3)} MB; lower the budget`);
+    const b = budgets[k]!;
+    if (m > b) out.push(`${k}: it kept ${m.toFixed(3)} MB, over its budget of ${b.toFixed(3)} MB`);
+    else if (b - m > Math.max(b / 10, FLOOR_MB)) out.push(`${k}: it kept ${m.toFixed(3)} MB, far under its budget of ${b.toFixed(3)} MB; lower the budget`);
   }
   return out;
 }
@@ -313,22 +466,121 @@ test('requireRecorded refuses a Postgres that is not the one the budgets were re
 
 test('every screen function keeps within its budget on a cold read, and no budget is far above it', () => {
   const f = fixture();
+  // The plain and the full fixture are made only when the first case on one is reached, after every case on the base fixture: their rows and the statistics analyzed for them are
+  // in the catalog cache of the cases that follow, and the base figures are the template's and the base fixture's, as they were recorded.
+  const ids: Ids = { base: f, get plain() { return shapes().plain; }, get full() { return shapes().full; } };
   const names = screenNames(sql);
   const measured: Record<string, number> = {};
   const own = { mask: f.theirs, persona: f.persona };
   assert.deepEqual(onlineFaults(online(), own), [], 'who is online is not what the fixture pinned, before the first measurement');
-  for (const n of names) {
-    const b = BUDGETS[n];
-    if (b) measured[n] = mb(kept(b.call(f), b.as(f)));
-  }
+  const cases = names.flatMap((n) => (BUDGETS[n] ?? []).map((c) => ({ key: caseKey(n, c), c })));
+  for (const { key, c } of orderBaseFirst(cases)) measured[key] = mb(kept(c.call(ids), c.as(ids)));
   assert.deepEqual(onlineFaults(online(), own), [], 'who is online is not what the fixture pinned, after the last measurement');
-  const table = names.map((n) => `${n}: ${n in measured ? measured[n]!.toFixed(3) : 'not measured'} MB`).join('\n');
-  const budgets = Object.fromEntries(Object.entries(BUDGETS).map(([n, b]) => [n, b.mb]));
+  const table = [...names.filter((n) => !(n in BUDGETS)).map((n) => `${n}: not measured`), ...cases.map(({ key }) => `${key}: ${measured[key]!.toFixed(3)} MB`)].sort().join('\n');
+  const budgets = budgetList();
   const faults = budgetFaults(names, budgets, measured);
-  const over = names.filter((n) => n in measured && measured[n]! > budgets[n]!);
-  const where = over.map((n) => `\n${n}, its largest contexts on a cold read:\n${contexts(BUDGETS[n]!.call(f), BUDGETS[n]!.as(f))}`).join('');
+  const over = cases.filter(({ key }) => measured[key]! > budgets[key]!);
+  const where = over.map(({ key, c }) => `\n${key}, its largest contexts on a cold read:\n${contexts(c.call(ids), c.as(ids))}`).join('');
   assert.deepEqual(faults, [], `${faults.join('\n')}\nmeasured:\n${table}${where}`);
   console.log(`measured (MB kept by a fresh connection after the first call):\n${table}`);
+});
+
+test('no screen read runs a language sql function as a function, but the ones listed with a reason', () => {
+  const f = fixture();
+  const ids: Ids = { base: f, get plain() { return shapes().plain; }, get full() { return shapes().full; } };
+  const names = screenNames(sql);
+  const cases = names.flatMap((n) => (BUDGETS[n] ?? []).map((c) => ({ key: caseKey(n, c), c })));
+  assert.deepEqual(exemptionFaults(SQL_EXEMPT), []);
+  const reached: Record<string, string[]> = {};
+  for (const { key, c } of orderBaseFirst(cases)) reached[key] = calledSqlFunctions(c.call(ids), c.as(ids));
+  const faults = sqlFunctionFaults(reached, SQL_EXEMPT);
+  assert.deepEqual(faults, [], faults.join('\n'));
+  const stale = staleExemptions(reached, SQL_EXEMPT);
+  assert.deepEqual(stale, [], stale.join('\n'));
+});
+
+test('staleExemptions names an exemption no case reached, and none that one did', () => {
+  const reached = { 'p (full)': ['h1'], q: [] as string[] };
+  const why = 'x'.repeat(20);
+  assert.deepEqual(staleExemptions(reached, [['h1', why]]), []);
+  assert.deepEqual(staleExemptions(reached, [['h1', why], ['gone', why]]), ['gone: it is on the exemption list and no case ran it as a language sql function; take it off the list']);
+  assert.equal(staleExemptions({}, [['h1', why]]).length, 1, 'with no case at all every exemption is stale');
+  assert.deepEqual(staleExemptions(reached, []), []);
+});
+
+test('exemptionFaults holds the reason to 20 characters and names a name listed twice', () => {
+  assert.deepEqual(exemptionFaults([['a', 'x'.repeat(20)], ['b', 'x'.repeat(19)], ['c', `  ${'x'.repeat(19)}  `], ['d', '']]), [
+    `b: its exemption reason is 19 characters, under 20`, `c: its exemption reason is 19 characters, under 20`, `d: its exemption reason is 0 characters, under 20`]);
+  assert.deepEqual(exemptionFaults([['a', 'x'.repeat(20)], ['a', 'y'.repeat(20)]]), ['a: it is on the exemption list twice']);
+  assert.deepEqual(exemptionFaults([]), []);
+});
+
+test('sqlFunctionFaults names each function not exempt with the first case that reached it', () => {
+  const reached = { 'p (plain)': ['h1', 'h2'], 'p (full)': ['h2', 'h3'], q: [] as string[] };
+  const named = sqlFunctionFaults(reached, []);
+  assert.equal(named.length, 3);
+  assert.match(named[0]!, /^h1: .* that p \(plain\) ran as a function/u);
+  assert.match(named[1]!, /^h2: .* that p \(plain\) ran as a function/u, 'the first case in order is the one named');
+  assert.match(named[2]!, /^h3: .* that p \(full\) ran as a function/u);
+  assert.deepEqual(sqlFunctionFaults(reached, [['h1', 'x'.repeat(20)], ['h2', 'x'.repeat(20)], ['h3', 'x'.repeat(20)]]), []);
+  assert.equal(sqlFunctionFaults(reached, [['h2', 'x'.repeat(20)]]).length, 2);
+});
+
+test('the helper check names a planted language sql function a read calls, and not once it is exempt or plpgsql', () => {
+  const f = fixture();
+  const read = 'public.cold_poison_read()';
+  const plant = (lang: 'sql' | 'plpgsql') => sql(`
+    create or replace function public.cold_poison_helper(x integer) returns integer language ${lang} stable set search_path = public, pg_temp
+      as $p$ ${lang === 'sql' ? 'select x + 1' : 'begin return x + 1; end'} $p$;
+    create or replace function public.cold_poison_read() returns integer language plpgsql stable set plan_cache_mode = force_generic_plan
+      as $p$ begin return public.cold_poison_helper(1); end $p$;
+    grant execute on function public.cold_poison_read() to authenticated; revoke execute on function public.cold_poison_read() from public, anon;`);
+  const faults = (exempt: ReadonlyArray<readonly [string, string]>) => sqlFunctionFaults({ cold_poison_read: calledSqlFunctions(read, f.player) }, exempt);
+  try {
+    plant('sql');
+    const named = faults([]);
+    assert.equal(named.length, 1, JSON.stringify(named));
+    assert.match(named[0]!, /^cold_poison_helper: .* that cold_poison_read ran as a function/u);
+    assert.deepEqual(faults([['cold_poison_helper', 'planted by the helper check poison']]), [], 'with its name on the exemption list it is not named');
+    plant('plpgsql');
+    assert.deepEqual(calledSqlFunctions(read, f.player), [], 'a plpgsql function is not a language sql function');
+    assert.deepEqual(faults([]), [], 'replaced by plpgsql it is not named');
+  } finally {
+    sql('drop function if exists public.cold_poison_read(); drop function if exists public.cold_poison_helper(integer)');
+  }
+});
+
+/** Whether a document part holds anything: a non-empty array or object, or any other value but null. */
+const holds = (v: unknown): boolean => (Array.isArray(v) ? v.length > 0 : v !== null && v !== undefined && (typeof v !== 'object' || Object.keys(v).length > 0));
+
+test('every plain and full case answers a document, and the full ones hold what they were made to and the plain ones none of it', () => {
+  const ids: Ids = { base: fixture(), ...shapes() };
+  const doc = (name: string, fx: FixtureName) => { const c = BUDGETS[name]!.find((x) => x.fixture === fx)!; return answer(c.call(ids), c.as(ids)); };
+  const thread = (fx: FixtureName) => { const d = doc('thread_page', fx); return { polls: d.polls, origin: d.origin, rewinds: d.rewinds }; };
+  const full = thread('full'), plain = thread('plain');
+  for (const k of ['polls', 'origin', 'rewinds'] as const) {
+    assert.ok(holds(full[k]), `thread_page (full) holds no ${k}: ${JSON.stringify(full[k])}`);
+    assert.ok(!holds(plain[k]), `thread_page (plain) holds ${k}: ${JSON.stringify(plain[k])}`);
+  }
+  assert.ok((doc('alerts_page', 'full').alerts as unknown[]).length >= 3, 'alerts_page (full) holds the 3 alerts the fixture wrote, and the ones the writers made');
+  assert.equal((doc('alerts_page', 'plain').alerts as unknown[]).length, 0, 'alerts_page (plain) holds no alert');
+  const logRows = (fx: FixtureName) => Object.entries((doc('log_page', fx).sources ?? {}) as Record<string, unknown>).filter(([, v]) => holds(v)).map(([k]) => k);
+  assert.ok(logRows('full').length > 0, 'log_page (full) holds no row');
+  assert.deepEqual(logRows('plain'), [], 'log_page (plain) holds rows');
+  // The cases the helper check needs (the system board's page, a search with a cursor) answer a document, not a refusal, and the board's holds the system board.
+  const sys = doc('board_page', 'system');
+  assert.ok(Object.keys(sys).length > 0, 'board_page (system) answered an empty document');
+  assert.ok(JSON.stringify(sys).includes('the-system'), 'board_page (system) is not the system board');
+  for (const n of ['search_posts', 'search_threads']) assert.ok(Object.keys(doc(n, 'cursor')).length > 0, `${n} (cursor) answered an empty document`);
+  for (const n of ['boot', 'profile_page', 'board_page', 'index_page']) {
+    for (const fx of ['plain', 'full'] as const) assert.ok(Object.keys(doc(n, fx)).length > 0, `${n} (${fx}) answered an empty document`);
+  }
+});
+
+test('orderBaseFirst puts every case on the base fixture before any other, and keeps each group\'s order', () => {
+  const mk = (key: string, fixture: FixtureName) => ({ key, c: { fixture } });
+  const got = orderBaseFirst([mk('a (plain)', 'plain'), mk('a', 'base'), mk('b (full)', 'full'), mk('b', 'base'), mk('c', 'base')]).map((x) => x.key);
+  assert.deepEqual(got, ['a', 'b', 'c', 'a (plain)', 'b (full)']);
 });
 
 test('the guard names a function that reads acts_public thirty times as over thread_page\'s budget', () => {
@@ -340,7 +592,7 @@ test('the guard names a function that reads acts_public thirty times as over thr
   try {
     sql(create);
     const m = mb(kept('public.cold_poison_page()', f.player));
-    const budget = BUDGETS.thread_page?.mb ?? 0;
+    const budget = BUDGETS.thread_page?.find((c) => c.fixture === 'base')?.mb ?? 0;
     const faults = budgetFaults(['cold_poison_page'], { cold_poison_page: budget }, { cold_poison_page: m });
     assert.ok(faults.some((x) => /^cold_poison_page: it kept [\d.]+ MB, over its budget of/.test(x)), `kept ${m.toFixed(3)} MB against thread_page's ${budget.toFixed(3)} MB: ${JSON.stringify(faults)}`);
   } finally {
@@ -399,6 +651,26 @@ test('budgetFaults names a function with no budget, a budget with no function an
   assert.deepEqual(budgetFaults(['a_page'], { a_page: 10 }, { a_page: 10 }), [], 'at the budget is allowed');
   assert.equal(budgetFaults(['a_page'], { a_page: 10 }, { a_page: 10.1 }).length, 1, 'over by a tenth of a megabyte is a fault');
   assert.match(budgetFaults(['a_page'], { a_page: 10 }, { a_page: 10.1234 })[0]!, /kept 10.123 MB, over its budget of 10.000 MB/, 'a fault prints three decimals');
+});
+
+test('budgetFaults names a case with its fixture, takes a function with one case of any fixture as budgeted, and every screen function has a base case', () => {
+  const budgets = { 'a_page': 10, 'a_page (plain)': 4, 'a_page (full)': 12, 'b_page (plain)': 3, 'gone_page (full)': 5 };
+  const measured = { 'a_page': 10, 'a_page (plain)': 4.5, 'a_page (full)': 7, 'b_page (plain)': 3, 'gone_page (full)': 5 };
+  assert.deepEqual(budgetFaults(['a_page', 'b_page', 'c_page'], budgets, measured), [
+    'c_page: it is a screen function with no budget',
+    'a_page (full): it kept 7.000 MB, far under its budget of 12.000 MB; lower the budget',
+    'a_page (plain): it kept 4.500 MB, over its budget of 4.000 MB',
+    'gone_page (full): it has a budget and is no screen function',
+  ]);
+  assert.equal(caseKey('a_page', { fixture: 'base' }), 'a_page');
+  assert.equal(caseKey('a_page', { fixture: 'full' }), 'a_page (full)');
+  assert.equal(caseName('a_page (plain)'), 'a_page');
+  assert.equal(caseName('a_page'), 'a_page');
+  // The seven pages the design stages have the plain and the full case, beside the base one; each is on its own fixture, and no function is without a base case.
+  for (const n of ['thread_page', 'board_page', 'log_page', 'boot', 'profile_page', 'alerts_page', 'index_page']) {
+    assert.deepEqual(BUDGETS[n]!.map((c) => c.fixture).filter((x) => x === 'base' || x === 'plain' || x === 'full'), ['base', 'plain', 'full'], `${n} has a base, a plain and a full case`);
+  }
+  for (const [n, cs] of Object.entries(BUDGETS)) assert.ok(cs.some((c) => c.fixture === 'base'), `${n} has no case on the base fixture`);
 });
 
 test('the far-under gap is the larger of a tenth of the budget and 0.6 MB', () => {

@@ -19,7 +19,7 @@ import { instance } from '../../functions/_shared/instance.ts';
 import { models } from '../../functions/_shared/models/index.ts';
 import { ledgerWriter } from '../../functions/_shared/models/ledger.ts';
 
-const tiers = { strong: 'claude-opus-5-5', light: 'claude-haiku-5-5' };
+const tiers = { strong: 'claude-opus-5-5', steady: 'claude-sonnet-5-5', light: 'claude-haiku-5-5' };
 const QC = instance.system.roster.find((p) => p.key === 'quality-control')!;
 
 const OPENER = 'Welcome to my new Plumber Platformer hack, a love letter to the games that raised me. I spent three years on the level design, and every pipe and ledge has a reason to be where it is. '

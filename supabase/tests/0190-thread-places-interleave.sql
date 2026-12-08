@@ -162,6 +162,12 @@ declare
   outcome text;
   t0 timestamptz;
   quick interval;
+  -- The bound is nominal, scaled to the runner by tests.test_budget (docs/plans/2026-12-06-deterministic-e2e-design.md, section 4): `nominal * max(1, reference / REF_NOMINAL)`, the reference timed just before each
+  -- call it judges, and a TRIPWIRE past 2.5 times REF_NOMINAL, tests.test_budget's own reading on the machine the bound was set: 19.6 ms (median of five, 2026-12-06, an Intel Xeon at 2.30 GHz, 4 vCPUs, Postgres 16.15).
+  -- It is still a bound on a refusal that is made at once: a start that waited for the merge would wait out its lock_timeout (5 s, and 2 s for the unrelated start), over the 2.5 s the bound scales to at the cap.
+  REF_NOMINAL constant interval := interval '19.6 milliseconds';
+  QUICK_NOMINAL constant interval := interval '1 second';
+  live interval;
   quick_other interval;
   went text;
 begin
@@ -176,6 +182,7 @@ begin
   perform pg_temp.player('starter');
   perform extensions.dblink_exec('starter', $q$set local lock_timeout = '5s'$q$);
   outcome := 'no refusal';
+  live := tests.test_budget(QUICK_NOMINAL, REF_NOMINAL);
   t0 := clock_timestamp();
   begin
     perform * from extensions.dblink('starter', $q$select start_thread('il-src-a', '7ace0000-0190-4000-8000-0000000000b1', 'Il late thread', 'Started while the merge lands.')::text$q$) as x(r text);
@@ -186,12 +193,13 @@ begin
   perform extensions.dblink_exec('starter', 'rollback');
   raise notice 'a start on the board being merged was answered in %: %', quick, outcome;
   perform pg_temp.expect(outcome like '%being merged%try again%', 'a start on a board being merged was not refused in plain words: ' || outcome);
-  perform pg_temp.expect(quick < interval '1 second', format('a start on a board being merged waited %s for the merge', quick));
+  perform pg_temp.expect(quick < live, format('a start on a board being merged waited %s for the merge (over %s, nominal %s)', quick, live, QUICK_NOMINAL));
 
   -- (2) A spin from a post on that board, the merge open: the thread it opens would be on the same board.
   perform pg_temp.player('starter');
   perform extensions.dblink_exec('starter', $q$set local lock_timeout = '5s'$q$);
   outcome := 'no refusal';
+  live := tests.test_budget(QUICK_NOMINAL, REF_NOMINAL);
   t0 := clock_timestamp();
   begin
     perform * from extensions.dblink('starter', format($q$select spin(%L, '7ace0000-0190-4000-8000-0000000000b1', 'Il late spin', 'Spun while the merge lands.')::text$q$, origin)) as x(r text);
@@ -202,11 +210,12 @@ begin
   perform extensions.dblink_exec('starter', 'rollback');
   raise notice 'a spin onto the board being merged was answered in %: %', quick, outcome;
   perform pg_temp.expect(outcome like '%being merged%try again%', 'a spin onto a board being merged was not refused in plain words: ' || outcome);
-  perform pg_temp.expect(quick < interval '1 second', format('a spin onto a board being merged waited %s for the merge', quick));
+  perform pg_temp.expect(quick < live, format('a spin onto a board being merged waited %s for the merge (over %s, nominal %s)', quick, live, QUICK_NOMINAL));
 
   -- (3) A persona's thread there, the merge open (the service role's call, as chatter makes it).
   perform extensions.dblink_exec('starter', 'begin');
   outcome := 'no refusal';
+  live := tests.test_budget(QUICK_NOMINAL, REF_NOMINAL);
   t0 := clock_timestamp();
   begin
     perform * from extensions.dblink('starter', $q$select write_staff_thread('il-boss', 'il-src-a', 'Il late staff thread', 'Written while the merge lands.')::text$q$) as x(r text);
@@ -217,16 +226,17 @@ begin
   perform extensions.dblink_exec('starter', 'rollback');
   raise notice 'a persona''s thread onto the board being merged was answered in %: %', quick, outcome;
   perform pg_temp.expect(outcome like '%being merged%try again%', 'a persona''s thread onto a board being merged was not refused in plain words: ' || outcome);
-  perform pg_temp.expect(quick < interval '1 second', format('a persona''s thread onto a board being merged waited %s for the merge', quick));
+  perform pg_temp.expect(quick < live, format('a persona''s thread onto a board being merged waited %s for the merge (over %s, nominal %s)', quick, live, QUICK_NOMINAL));
 
   -- A start on a board the merge does not touch, with the merge still open: it must not wait for it, and is not refused.
   perform pg_temp.player('other');
   perform extensions.dblink_exec('other', $q$set local lock_timeout = '2s'$q$);
+  live := tests.test_budget(QUICK_NOMINAL, REF_NOMINAL);
   t0 := clock_timestamp();
   perform * from extensions.dblink('other', $q$select start_thread('il-else', '7ace0000-0190-4000-8000-0000000000b2', 'Il unrelated thread', 'No merge here.')::text$q$) as x(r text);
   quick_other := clock_timestamp() - t0;
   perform extensions.dblink_exec('other', 'commit');
-  perform pg_temp.expect(quick_other < interval '1 second', format('a start on a board nobody is closing waited %s for a merge of another', quick_other));
+  perform pg_temp.expect(quick_other < live, format('a start on a board nobody is closing waited %s for a merge of another (over %s, nominal %s)', quick_other, live, QUICK_NOMINAL));
 
   -- The merge commits.
   perform extensions.dblink_exec('tick', 'commit');

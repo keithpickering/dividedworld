@@ -15,6 +15,7 @@ import { MEETING_PARTS, movesAsk, partAsk, partRule, partSchema, type MeetingPar
 import type { ChatRequest, CompletionRequest, ModelResult, Models } from '../../../engine/system/model.ts';
 import type { Instance } from '../../../engine/rules/types.ts';
 import type { Memory } from '../../../engine/system/memory.ts';
+import type { DayRecord } from '../../../engine/system/recap.ts';
 
 const H = 3_600_000;
 const DAY = 24 * H;
@@ -69,6 +70,8 @@ interface World {
   closed?: boolean;
   open?: boolean;
   failOn?: string | string[];
+  /** meeting_cause_facts throws (the one read that decides whether the run holds a meeting). */
+  failOnCause?: boolean;
   /** A digest part (a DIGEST_PARTS key) that fails with this error, once its own retries are spent; `'all'` fails every part. */
   failParts?: Record<string, Error> | 'all';
   publicIds?: string[];
@@ -83,8 +86,6 @@ interface World {
   career?: { led: unknown[]; offices: unknown[] };
   /** What staff_notes_recent returns for the Boss (default: none). */
   notes?: string[];
-  /** When the Boss's latest memory version was written (staff_memory_at; default: with the last meeting's slot). */
-  memoryAt?: string;
   /** The Mods on staff as meeting_context() lists them (0103); absent: an older database that does not. */
   mods?: { key: string; allowance: number; granted: number | null; boards: string[]; order: string | null }[];
   /** The rules in force as meeting_context() lists them (0103). */
@@ -115,6 +116,26 @@ interface World {
   replySilent?: string[];
   /** The request threads whose reply apply_meeting could not write (requests_ruled keeps the ruling and says why, in `replyFailed`). */
   replyFails?: string[];
+  /** Each persona's day as staff_day_record answers it (default: a quiet one, so no recap calls a model). */
+  records?: Record<string, DayRecord>;
+  /** The newest written day staff_diary answers for a persona, and the loose ends staff_loose_ends answers (default: none). */
+  diaries?: Record<string, unknown[]>;
+  looseEnds?: Record<string, unknown[]>;
+  /** A mood staff_mood_latest answers before any recap has written one (default: none). */
+  moods?: Record<string, string>;
+  /** Personas that already hold a row for this meeting (a resumed run). */
+  recapRows?: string[];
+  /** Whether fail_meeting itself throws (the close failed too: the row stays open, and the next run resumes it). */
+  closeFails?: boolean;
+  /** What meeting_cause_facts answers (default: no ok meeting yet, so the run holds one for its first): the newest ok meeting's slot, the requests waiting, and the personas that defied before this run. */
+  lastOk?: string | null;
+  /** What site_activity answers (default: 10 posts, median day 10). */
+  site?: { posts: number; medianDay: number };
+  waiting?: number;
+  defied?: string[];
+  /** What boss_dealings answers for a persona (default: none, so no word stands) and what staff_word_answers answers for the Boss's meeting (default: no word stood). */
+  dealings?: Record<string, unknown>;
+  wordAnswers?: Record<string, { answer: string | null; reason: string | null }>;
   /** Fields the digest adds over the default one (0433: polls, plays, standouts and the rest), spread over it. */
   digest?: Record<string, unknown>;
 }
@@ -122,7 +143,7 @@ function fakeDb(w: World = {}) {
   const calls: { fn: string; args: Record<string, any> }[] = [];
   let inFlight = 0;
   let mostInFlight = 0;
-  const state = { closed: w.closed ?? false, open: w.open ?? false, applied: [] as Record<string, any>[], failed: [] as Record<string, any>[], meeting: 7 };
+  const state = { closed: w.closed ?? false, open: w.open ?? false, applied: [] as Record<string, any>[], unheld: [] as Record<string, any>[], defied: [] as string[], failed: [] as Record<string, any>[], meeting: 7, recaps: [] as Record<string, any>[], rows: new Set<string>(w.recapRows ?? []), moods: { ...(w.moods ?? {}) } as Record<string, string> };
   const db: Db = {
     async rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
       calls.push({ fn, args });
@@ -147,7 +168,35 @@ function fakeDb(w: World = {}) {
           if (state.open) return { status: 'resumed', meeting: state.meeting } as T;
           state.open = true;
           return { status: 'begun', meeting: state.meeting } as T;
-        case 'fail_meeting': state.failed.push(args); state.closed = true; return { status: 'closed' } as T;
+        case 'fail_meeting':
+          if (w.closeFails) throw new DatabaseError('fail_meeting: the connection dropped', '08006', 500);
+          state.failed.push(args); state.closed = true; return { status: 'closed' } as T;
+        // The recaps' reads and write: a quiet day unless a world says otherwise; apply_recap keeps a persona's row and the mood its profile wrote.
+        case 'staff_day_done': return state.rows.has(String(args.of_staff)) as T;
+        case 'staff_day_last': return null as T;
+        case 'staff_day_record': return (w.records?.[String(args.of_staff)] ?? { acts: [], threads: [], crowd: { counts: { excitedPositive: 0, excitedNegative: 0, calmPositive: 0, boredNegative: 0 }, top: [] }, wrote: 0, notes: 0, answered: 0 }) as T;
+        case 'boss_dealings': return (w.dealings?.[String(args.of_staff)] ?? null) as T;
+        case 'staff_word_answers': return (w.wordAnswers ?? {}) as T;
+        case 'meeting_cause_facts':
+          if (w.failOnCause) throw new DatabaseError('meeting_cause_facts: the connection dropped', '08006', 500);
+          return { lastOk: w.lastOk ?? null, waiting: w.waiting ?? 0, defied: [...(w.defied ?? []), ...state.defied] } as T;
+        case 'close_unheld':
+          if (state.closed) return { status: 'already closed', meeting: state.meeting } as T;
+          state.unheld.push(args); state.closed = true; return { status: 'closed', meeting: state.meeting } as T;
+        case 'site_activity': return (w.site ?? { posts: 10, medianDay: 10 }) as T;
+        case 'staff_days_recent': return [] as T;
+        case 'staff_diary': return (w.diaries?.[String(args.of_staff)] ?? []) as T;
+        case 'staff_loose_ends': return (w.looseEnds?.[String(args.of_staff)] ?? []) as T;
+        case 'staff_mood_latest': return (state.moods[String(args.of_staff)] ?? null) as T;
+        case 'apply_recap': {
+          if (state.rows.has(String(args.of_staff))) return false as T;
+          state.rows.add(String(args.of_staff));
+          state.recaps.push(args);
+          if ((args.day as any)?.word?.answer === 'defied') state.defied.push(String(args.of_staff));
+          const mood = (args.profile as { mood?: string } | null)?.mood;
+          if (mood !== undefined) state.moods[String(args.of_staff)] = mood;
+          return true as T;
+        }
         case 'meeting_context':
           return { season: { startsAt: NOW - (w.seasonAge ?? 30 * DAY), endsAt: NOW + (w.endsIn ?? 60 * DAY) }, boss: w.boss ?? BOSS, lastSlot: w.lastSlot === undefined ? '2026-10-31T09:23:00.000Z' : w.lastSlot, boards: [{ id: BOARD, name: 'Mario Fan Games' }, { id: BOARD2, name: 'Off Topic' }], successors: w.successors ?? dividedWorld.system.roster.map((b) => b.key).filter((k) => k !== (w.boss ?? BOSS)), ...(w.inheritanceDue ? { inheritanceDue: w.inheritanceDue } : {}), ...(w.mods ? { mods: w.mods } : {}), ...(w.rules ? { rules: w.rules } : {}), ...(w.groups ? { groups: w.groups } : {}), ...(w.machine ? { machine: w.machine } : {}), ...(w.arc ? { arc: w.arc } : {}), ...(w.plot ? { plot: w.plot } : {}), ...(w.leadIns ? { leadIns: w.leadIns } : {}), ...(w.handoffFacts !== undefined ? { handoffFacts: w.handoffFacts } : {}), ...(w.predecessor !== undefined ? { predecessor: w.predecessor } : {}), ...(w.nomination !== undefined ? { nomination: w.nomination } : {}) } as T;
         case 'pool_context': return { season: null, boss: w.boss ?? BOSS, predecessor: null, offices: w.offices ?? {}, characters: {}, boards: {}, lockouts: [] } as T;
@@ -155,7 +204,7 @@ function fakeDb(w: World = {}) {
         case 'character_groups': return (args.ids as string[]).map((id) => ({ id, group: id === ANN ? 'Trial Members' : 'Members' })) as T;
         case 'staff_notes_recent': return (w.notes ?? []) as T;
         case 'staff_career': return (w.career ?? { led: [], offices: [] }) as T;
-        case 'staff_memory_at': return (w.memories?.[String(args.staff)] ? (w.memoryAt ?? '2026-10-31T09:23:00.000Z') : null) as T;
+        case 'character_faces': return {} as T;
         case 'staff_memory_latest': return (w.memories?.[String(args.staff)] ?? null) as T;
         case 'bank_now': return (w.bank ?? 5.9) as T;
         case 'boss_trophies': return (w.trophies ?? []) as T;
@@ -404,16 +453,16 @@ test('a model failure closes the meeting failed and writes nothing else', async 
 
 test('an answer the repair cannot save closes the meeting rejected', async () => {
   const d = fakeDb();
-  const m = fakeModels({ ...answer(), memory: 'I forget' });
+  const m = fakeModels({ ...answer(), moves: 'I forget' });
   const out = await run(d.db, m.models, quiet, SLOT, clock, noFeeds);
   assert.equal(out.status, 'rejected');
   assert.equal(d.count('apply_meeting'), 0);
-  assert.match(d.state.failed[0]!.error, /memory/);
+  assert.match(d.state.failed[0]!.error, /moves/);
 });
 
 test('a merged answer the repair rejects closes the meeting rejected with each part\'s outcome on the record', async () => {
   const d = fakeDb();
-  const m = fakeModels({ ...answer(), memory: 'I forget' });
+  const m = fakeModels({ ...answer(), moves: 'I forget' });
   const out = await run(d.db, m.models, quiet, SLOT, clock, noFeeds);
   assert.equal(out.status, 'rejected');
   const record = d.state.failed[0]!.record;
@@ -441,6 +490,35 @@ test('a meeting that throws after it begins closes its row failed with the real 
   const f = fakeDb({ failOn: 'apply_meeting' });
   await assert.rejects(run(f.db, fakeModels(answer()).models, quiet, SLOT, clock, noFeeds), /connection dropped/);
   assert.match(f.state.failed[0]!.error, /apply_meeting/);
+});
+
+test('a meeting_cause_facts error closes the row failed with the real error, and the error is still thrown', async () => {
+  const d = fakeDb({ failOnCause: true });
+  await assert.rejects(run(d.db, fakeModels(answer()).models, quiet, SLOT, clock, noFeeds), /meeting_cause_facts: the connection dropped/);
+  assert.deepEqual(d.state.failed.map((f) => [f.meeting, f.outcome]), [[7, 'failed']]);
+  assert.match(d.state.failed[0]!.error, /meeting_cause_facts: the connection dropped/);
+  assert.equal(d.count('close_unheld'), 0, 'and it is not closed as a meeting without a cause');
+});
+
+test('the site\'s posts are counted per day of the window: 40 over two days against a median of 10 is pivotal, 20 over two days is not', async () => {
+  // The window is the two days since the last good meeting; the factor is 2, so a day is pivotal at 20 posts a day.
+  const world = { lastSlot: new Date(Date.parse(SLOT) - 2 * DAY).toISOString(), lastOk: new Date(Date.parse(SLOT) - 2 * DAY).toISOString() };
+  const spike = fakeDb({ ...world, site: { posts: 40, medianDay: 10 } });
+  const held = await run(spike.db, fakeModels(answer()).models, quiet, SLOT, clock, noFeeds);
+  assert.notEqual(held.status, 'none', 'a spike holds the meeting');
+  assert.equal(spike.state.unheld.length, 0);
+  const calm = fakeDb({ ...world, site: { posts: 20, medianDay: 10 } });
+  const out = await run(calm.db, fakeModels(answer()).models, quiet, SLOT, clock, noFeeds);
+  assert.equal(out.status, 'none', '10 posts a day is the median day, not a spike');
+  assert.equal(calm.state.unheld.length, 1);
+});
+
+test('a run reads the site\'s activity once, for the recaps and the cause both, over the meeting\'s own window', async () => {
+  const d = fakeDb({ records: Object.fromEntries(dividedWorld.system.roster.map((p) => [p.key, { acts: [], threads: [], crowd: { counts: { excitedPositive: 3, excitedNegative: 0, calmPositive: 0, boredNegative: 0 }, top: [] }, wrote: 2, notes: 0, answered: 0 }])), offices: Object.fromEntries(dividedWorld.system.roster.map((p) => [p.key, 'member'])) });
+  await run(d.db, fakeModels(answer()).models, quiet, SLOT, clock, noFeeds);
+  assert.ok(d.count('staff_day_record') > 0, 'a persona was not quiet, so the recaps wanted the site');
+  assert.equal(d.count('site_activity'), 1);
+  assert.equal(d.calls.find((c) => c.fn === 'site_activity')!.args.since, '2026-10-31T09:23:00.000Z');
 });
 
 const TIMEOUT = () => new DatabaseError('digest_excerpts: canceling statement due to statement timeout', '57014', 500, 'canceling statement due to statement timeout');
@@ -800,27 +878,25 @@ test('a feed body is read only to the byte cap, and the titles in what was read 
   assert.match(m.chats[0]!.messages[0]!.content, /Big Headline/);
 });
 
-test('memory and favorites name only public characters', async () => {
+test('an answer that still carries a memory and a profile is applied without them: the payload names neither', async () => {
   const d = fakeDb({ publicIds: [ANN] });
   const a = answer();
   a.memory.opinions.push({ character: HIDDEN, score: 9, note: 'Who?' } as never);
   a.profile.favorites.push(HIDDEN);
   const out = await run(d.db, fakeModels(a).models, quiet, SLOT, clock, noFeeds);
+  assert.equal(out.status, 'ok');
   const p = d.state.applied[0]!.payload;
-  assert.deepEqual(p.memory.opinions.map((o: any) => o.character), [ANN]);
-  assert.deepEqual(p.profile.favorites, [ANN]);
-  assert.ok(out.trims.some((t: any) => t.predicate === 'publicCharacter' && t.path.startsWith('memory.opinions')));
-  assert.ok(out.trims.some((t: any) => t.predicate === 'publicCharacter' && t.path.startsWith('profile.favorites')));
-  assert.deepEqual(d.calls.find((c) => c.fn === 'public_characters')!.args.ids.sort(), [ANN, HIDDEN].sort(), 'the database is asked about every character the answer names');
+  assert.ok(!('memory' in p) && !('profile' in p));
+  assert.ok(!out.trims.some((t: any) => /^(memory|profile)/.test(t.path)));
 });
 
-test('a Boss with no moves banked still keeps its memory and profile', async () => {
+test('a Boss with no moves banked still applies its meeting, with no memory or profile', async () => {
   const d = fakeDb({ bank: 0.4 });
   const m = fakeModels(answer([rename(0)]));
   const out = await run(d.db, m.models, quiet, SLOT, clock, noFeeds);
   const p = d.state.applied[0]!.payload;
   assert.equal(p.moves.length, 0);
-  assert.equal(p.profile.mood, 'smug');
+  assert.ok(!('profile' in p));
   assert.ok(out.trims.some((t: any) => t.path === 'moves' && t.after === 0));
 });
 
@@ -840,31 +916,12 @@ test('the Boss\'s career is read for the Boss itself and carried in the system p
   assert.ok(fresh.chats[0]!.system.includes('You have held no office before.'), 'a Boss with no career is told so');
 });
 
-test('the Boss\'s recent notes are read for the Boss itself since the last meeting, capped by notesRead, and carried in the system prompt', async () => {
-  const served = fakeDb({ notes: ['Ann is up to something.', 'Bob owes me a rematch.'], memories: { [BOSS]: memory('my own hobby') } });
+test('the meeting reads no notes: the Boss is shown no notes section, and no note read is made', async () => {
+  const served = fakeDb({ notes: ['Ann is up to something.'], memories: { [BOSS]: memory('my own hobby') } });
   const m = fakeModels(answer([]));
   await run(served.db, m.models, quiet, SLOT, clock, noFeeds);
-  const reads = served.calls.filter((c) => c.fn === 'staff_notes_recent');
-  assert.equal(reads.length, 1);
-  assert.equal(reads[0]!.args.of_staff, BOSS);
-  assert.equal(reads[0]!.args.most, dividedWorld.settings.pool.notesRead);
-  assert.equal(reads[0]!.args.since, '2026-10-31T09:23:00.000Z', 'since its latest memory version');
-  const system = m.chats[0]!.system;
-  assert.ok(system.includes('Ann is up to something.') && system.includes('Bob owes me a rematch.'), system);
-  assert.ok(system.includes('your own recent thoughts'), system);
-  const fresh = fakeDb({ notes: ['Written as a member.'] });
-  await run(fresh.db, fakeModels(answer([])).models, quiet, SLOT, clock, noFeeds);
-  assert.equal(fresh.calls.find((c) => c.fn === 'staff_notes_recent')!.args.since, null, 'a Boss with no memory of its own reads every note it has written');
-  const bare = fakeModels(answer([]));
-  await run(fakeDb().db, bare.models, quiet, SLOT, clock, noFeeds);
-  assert.ok(!bare.chats[0]!.system.includes('your own recent thoughts'), 'a Boss with no notes is told nothing of them');
-});
-
-test('the Boss\'s notes are read since its latest memory version, not the last recorded slot: a meeting that failed after its slot was recorded skipped no notes', async () => {
-  const served = fakeDb({ notes: ['Written in the gap.'], memories: { [BOSS]: memory('my own hobby') }, memoryAt: '2026-10-29T08:00:00.000Z' });
-  await run(served.db, fakeModels(answer([])).models, quiet, SLOT, clock, noFeeds);
-  const read = served.calls.find((c) => c.fn === 'staff_notes_recent')!;
-  assert.equal(read.args.since, '2026-10-29T08:00:00.000Z', 'earlier than the recorded slot (2026-10-31T09:23Z), where the memory was last saved');
+  assert.equal(served.calls.filter((c) => c.fn === 'staff_notes_recent').length, 0);
+  assert.ok(!m.chats[0]!.system.includes('Ann is up to something.') && !m.chats[0]!.system.includes('Your notes'));
 });
 
 /* ------------------------------------------------------------------ orders, allowances and the Mods' memory (Mod Bots plan, Task 4) ---- */
@@ -882,7 +939,7 @@ const modWorld = (extra: World = {}): World => ({
 });
 const orderFor = (mod: string, boards: string[], allowance: number, extra: Record<string, unknown> = {}) => ({ mod, boards, order: `Watch ${mod}'s boards.`, allowance, ...extra });
 
-test('a meeting with two Mods writes both orders and memories in the apply, and the bank it works from holds what the Mods did not spend', async () => {
+test('a meeting with two Mods writes both orders, and no memory, in the apply, and the bank it works from holds what the Mods did not spend', async () => {
   // The bank holds 3.5 and Mod A did not spend 2: the Boss is told it holds 5.5 (the database returns them first), under the reign's cap of 10.
   const d = fakeDb(modWorld({ bank: 3.5 }));
   const m = fakeModels(answer([], {
@@ -892,7 +949,7 @@ test('a meeting with two Mods writes both orders and memories in the apply, and 
   const out = await run(d.db, m.models, quiet, SLOT, clock, noFeeds);
   assert.equal(out.status, 'ok', JSON.stringify(out));
   const payload = d.state.applied[0]!.payload;
-  assert.deepEqual(payload.orders.map((o: any) => [o.mod, o.boards, o.allowance, o.memory.hobby.name]), [[MOD_A, [BOARD], 2, 'crosswords'], [MOD_B, [BOARD2], 1, 'birds']], 'a board named twice stays with the first');
+  assert.deepEqual(payload.orders.map((o: any) => [o.mod, o.boards, o.allowance, 'memory' in o]), [[MOD_A, [BOARD], 2, false], [MOD_B, [BOARD2], 1, false]], 'a board named twice stays with the first');
   assert.ok(out.trims.some((t: any) => t.path === 'orders[1].boards[1]' && t.predicate === 'uniqueBoard'), JSON.stringify(out.trims));
   assert.match(m.chats[0]!.system, /Your bank is 5\.50, so you may make 5 moves/);
   assert.match(m.chats[0]!.system, new RegExp(`key ${MOD_A}`));
@@ -1321,7 +1378,7 @@ test('a meeting is four chat calls in order, each with its part\'s schema, rule 
   const payload = d.state.applied[0]!.payload;
   assert.equal(payload.moves.length, 1);
   assert.equal(payload.orders.length, 1);
-  assert.ok(payload.memory && payload.profile);
+  assert.ok(!('memory' in payload) && !('profile' in payload));
   assert.deepEqual(payload.record.parts, [{ part: 'moves', outcome: 'ok' }, { part: 'bundle', outcome: 'ok' }, { part: 'staff', outcome: 'ok' }, { part: 'self', outcome: 'ok' }]);
 });
 
@@ -1339,7 +1396,7 @@ test('a moves part that is rejected leaves no moves, and the staff and self part
   const payload = d.state.applied[0]!.payload;
   assert.equal(payload.moves.length, 0);
   assert.equal(payload.orders.length, 1);
-  assert.ok(payload.memory && payload.profile);
+  assert.ok(!('memory' in payload) && !('profile' in payload));
   assert.deepEqual(payload.record.parts.map((p: any) => [p.part, p.outcome]), [['moves', 'rejected'], ['bundle', 'ok'], ['staff', 'ok'], ['self', 'ok']]);
   assert.match(payload.record.parts[0].error, /required at moves/);
 });
@@ -1612,4 +1669,249 @@ test('a move\'s landing line reaches apply_meeting\'s move json, trimmed and rec
   assert.equal(b.line, null);
   assert.ok(out.trims.some((t: any) => t.path === 'moves[0].line' && t.predicate === 'maxLength(280)'), JSON.stringify(out.trims));
   assert.ok(out.trims.some((t: any) => t.path === 'moves[0].line' && t.predicate === 'tokens(moveLanded)'), JSON.stringify(out.trims));
+});
+
+
+/* ---------------------------------------------------------- the recaps (the staff recap plan, Task 6) ---- */
+
+const DAY_ACT = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1';
+const busyDay = (): DayRecord => ({
+  acts: [{ act: DAY_ACT, kind: 'post', thread: HOT, title: 'Pineapple', seq: 3, at: '2026-10-31T20:00:00.000Z', text: 'Pineapple belongs on pizza.', reactions: {}, plays: [], answers: [] }],
+  threads: [], crowd: { counts: { excitedPositive: 2, excitedNegative: 0, calmPositive: 0, boredNegative: 0 }, top: [] }, wrote: 1, notes: 0, answered: 1,
+});
+const recapAnswer = (mood = 'smug') => ({
+  entry: { items: [{ act: DAY_ACT, line: 'I said it and I meant it.' }], feeling: 'Smug.' }, loose: [], stance: 'shrug', reason: 'The crowd is the crowd.',
+  profile: { interests: ['pizza'], favorites: [], mood, signature: 'Mama mia' },
+});
+/** The meeting's own parts answer by their fields, a recap call by its own. */
+const withRecaps = (whole: Record<string, unknown>, recap: (r: ChatRequest) => unknown = () => recapAnswer()) => {
+  const part = perPart(whole);
+  return (r: ChatRequest): unknown => (r.duty === 'recap' ? recap(r) : part(r));
+};
+const diaryDay = (over: Record<string, unknown> = {}) => ({ slot: '2026-10-31T09:23:00.000Z', stance: 'listen', about: null, reason: 'the crowd groaned at my last ruling', feeling: 'wary of the thread', items: [{ line: 'Closed the pie thread early', act: null }], ...over });
+const ROSTER_ORDER = (keys: string[]) => ROSTER.map((b) => b.key).filter((k) => keys.includes(k));
+
+test('the recaps run before the meeting: each posting persona gets its row, quiet where it did nothing, the Boss\'s memory is read after them, and the record carries each recap', async () => {
+  const d = fakeDb({ offices: OFFICES, records: { [MOD_A]: busyDay(), [MEMBER_A]: busyDay() } });
+  const m = fakeModels(withRecaps(answer([])));
+  const out = await run(d.db, m.models, quiet, SLOT, clock, noFeeds);
+  assert.equal(out.status, 'ok', JSON.stringify(out));
+  const recaps = m.chats.filter((c) => c.duty === 'recap');
+  assert.deepEqual(recaps.map((c) => c.staff), ROSTER_ORDER([MOD_A, MEMBER_A]));
+  assert.ok(recaps.every((c) => c.tier === 'steady' && c.meeting === 7));
+  assert.deepEqual(m.chats.slice(0, recaps.length).map((c) => c.duty), recaps.map(() => 'recap'), 'every recap is asked before the first meeting call');
+  assert.equal(m.chats.filter((c) => c.duty === 'meeting').length, MEETING_PARTS.length);
+  assert.deepEqual(d.state.recaps.map((a) => a.of_staff), ROSTER_ORDER([BOSS, MOD_A, MEMBER_A]));
+  assert.equal(d.state.recaps.find((a) => a.of_staff === BOSS)!.day.outcome, 'quiet', 'the Boss did nothing: a quiet row, no call');
+  const lastApply = d.calls.map((c) => c.fn).lastIndexOf('apply_recap');
+  const firstMemory = d.calls.findIndex((c) => c.fn === 'staff_memory_latest' && c.args.staff === BOSS);
+  assert.ok(firstMemory > lastApply, 'the Boss\'s memory is read after the recaps wrote theirs');
+  const poolAt = d.calls.findIndex((c) => c.fn === 'pool_context');
+  const firstRecap = d.calls.findIndex((c) => c.fn === 'staff_day_done');
+  assert.ok(poolAt >= 0 && firstRecap > poolAt, 'the offices are read first');
+  assert.deepEqual(d.state.applied[0]!.payload.record.recaps, ROSTER_ORDER([BOSS, MOD_A, MEMBER_A]).map((staff) => ({ staff, weight: staff === BOSS ? 'quiet' : 'ordinary', outcome: staff === BOSS ? 'quiet' : 'written' })));
+});
+
+test('a run whose recap budget is spent before the first persona defers every recap, writes no row for them, and still runs the meeting', async () => {
+  const d = fakeDb({ offices: OFFICES, records: { [MOD_A]: busyDay(), [MEMBER_A]: busyDay() } });
+  const m = fakeModels(withRecaps(answer([])));
+  let calls = 0;
+  // The first reading is the meeting's own `now`; every later one is past the 60 s the recaps may take.
+  const slow = () => (calls++ === 0 ? NOW : NOW + 61_000);
+  const out = await run(d.db, m.models, quiet, SLOT, slow, noFeeds);
+  assert.equal(out.status, 'ok', JSON.stringify(out));
+  assert.equal(m.chats.filter((c) => c.duty === 'recap').length, 0);
+  assert.equal(d.state.recaps.length, 0, 'no row for a deferred persona');
+  assert.equal(m.chats.filter((c) => c.duty === 'meeting').length, MEETING_PARTS.length, 'the meeting still runs');
+  assert.deepEqual(d.state.applied[0]!.payload.record.recaps, ROSTER_ORDER([BOSS, MOD_A, MEMBER_A]).map((staff) => ({ staff, outcome: 'deferred' })));
+});
+
+test('a System that is off runs no recap and reads nothing of the personas', async () => {
+  const d = fakeDb({ enabled: false, offices: OFFICES, records: { [MOD_A]: busyDay() } });
+  const m = fakeModels(withRecaps(answer([])));
+  const out = await run(d.db, m.models, quiet, SLOT, clock, noFeeds);
+  assert.equal(out.status, 'off');
+  assert.equal(m.chats.length, 0);
+  for (const fn of ['staff_day_done', 'staff_day_record', 'apply_recap', 'pool_context']) assert.equal(d.count(fn), 0, fn);
+});
+
+test('a recap whose answer is rejected writes a failed row, the next persona\'s recap still runs, and the meeting still runs', async () => {
+  const d = fakeDb({ offices: OFFICES, records: { [MOD_A]: busyDay(), [MEMBER_A]: busyDay() } });
+  const m = fakeModels(withRecaps(answer([]), (r) => (r.staff === MEMBER_A ? new AnswerRejected('unusable', 'shape') : recapAnswer())));
+  const out = await run(d.db, m.models, quiet, SLOT, clock, noFeeds);
+  assert.equal(out.status, 'ok', JSON.stringify(out));
+  assert.equal(d.state.recaps.find((a) => a.of_staff === MEMBER_A)!.day.outcome, 'failed');
+  assert.equal(d.state.recaps.find((a) => a.of_staff === MOD_A)!.day.outcome, 'written', 'the persona after it was still asked');
+  assert.equal(m.chats.filter((c) => c.duty === 'meeting').length, MEETING_PARTS.length, 'and the meeting ran');
+  const recaps = d.state.applied[0]!.payload.record.recaps as { staff: string; outcome: string; predicate?: string }[];
+  assert.deepEqual(recaps.find((r) => r.staff === MEMBER_A), { staff: MEMBER_A, weight: 'ordinary', outcome: 'failed', predicate: 'shape' });
+});
+
+test('a database error in a recap fails the job: the row is closed failed with the error and the recaps made so far, and the error is thrown', async () => {
+  const d = fakeDb({ offices: OFFICES, records: { [MOD_A]: busyDay(), [MEMBER_A]: busyDay() }, failOn: ['apply_recap'] });
+  const m = fakeModels(withRecaps(answer([])));
+  await assert.rejects(run(d.db, m.models, quiet, SLOT, clock, noFeeds), (e: unknown) => e instanceof DatabaseError && /apply_recap/.test(e.message));
+  assert.equal(d.state.failed.length, 1);
+  assert.equal(d.state.failed[0]!.outcome, 'failed');
+  assert.match(d.state.failed[0]!.error, /apply_recap/);
+  assert.equal(m.chats.filter((c) => c.duty === 'meeting').length, 0, 'the meeting did not run');
+});
+
+test('an unrecorded model call in a recap stops the run after the recaps already made, which the closed row keeps', async () => {
+  const d = fakeDb({ offices: OFFICES, records: { [MOD_A]: busyDay(), [MEMBER_A]: busyDay() } });
+  const m = fakeModels(withRecaps(answer([]), (r) => (r.staff === MOD_A ? new LedgerWriteFailed('ledger down') : recapAnswer())));
+  await assert.rejects(run(d.db, m.models, quiet, SLOT, clock, noFeeds), (e: unknown) => e instanceof LedgerWriteFailed);
+  assert.equal(d.state.failed.length, 1);
+  const kept = d.state.failed[0]!.record.recaps as { staff: string; outcome: string }[];
+  const asked = ROSTER_ORDER([BOSS, MOD_A, MEMBER_A]);
+  assert.deepEqual(kept.map((r) => [r.staff, r.outcome]), asked.slice(0, asked.indexOf(MOD_A)).map((k) => [k, k === BOSS ? 'quiet' : 'written']));
+});
+
+test('a second run of the same meeting makes no second recap call: the run that died after its recaps resumes under the same id', async () => {
+  const w: World = { offices: OFFICES, records: { [MOD_A]: busyDay(), [MEMBER_A]: busyDay() }, applyThrows: true, closeFails: true };
+  const d = fakeDb(w);
+  const m = fakeModels(withRecaps(answer([])));
+  // The apply fails, and the close fails too: the row is left open.
+  await assert.rejects(run(d.db, m.models, quiet, SLOT, clock, noFeeds), (e: unknown) => e instanceof DatabaseError);
+  assert.equal(m.chats.filter((c) => c.duty === 'recap').length, 2);
+  const rowsBefore = d.state.recaps.length;
+  w.applyThrows = false;
+  w.closeFails = false;
+  const out = await run(d.db, m.models, quiet, SLOT, clock, noFeeds);
+  assert.equal(out.status, 'ok', JSON.stringify(out));
+  assert.equal(m.chats.filter((c) => c.duty === 'recap').length, 2, 'no second recap call');
+  assert.equal(d.state.recaps.length, rowsBefore, 'no second row');
+  assert.equal(d.count('begin_meeting'), 2);
+});
+
+test('the Boss\'s staff turn shows the Mod\'s new mood, and the posting list its stance and mood', async () => {
+  const d = fakeDb(modWorld({ offices: { [BOSS]: 'boss', [MOD_A]: 'mod' }, records: { [MOD_A]: busyDay() }, diaries: { [MOD_A]: [diaryDay({ feeling: 'proud of the ban', reason: 'the cheers were loud' })] }, moods: { [MOD_A]: 'sullen' } }));
+  const m = fakeModels(withRecaps(answer([], { orders: [orderFor(MOD_A, [BOARD], 1)] }), () => recapAnswer('giddy')));
+  const out = await run(d.db, m.models, quiet, SLOT, clock, noFeeds);
+  assert.equal(out.status, 'ok', JSON.stringify(out));
+  const system = m.chats.find((c) => c.duty === 'meeting')!.system;
+  assert.ok(/mood: giddy/i.test(system), 'the mood the recap wrote is shown');
+  assert.ok(!system.includes('sullen'), 'not the mood before it');
+  assert.ok(system.includes('proud of the ban') && system.includes('the cheers were loud'), 'the Mod\'s latest day is shown');
+  const line = system.split('\n').find((l) => l.startsWith(`- ${MOD_A}:`))!;
+  assert.ok(line.includes('giddy') && line.includes('the cheers were loud'), line);
+});
+
+test('the Boss\'s own diary reaches its prompt: its latest day, its loose ends and its stance, read after the recaps', async () => {
+  const looseEnds = [{ act: DAY_ACT, line: 'Ann never answered about the pie', raisedAt: '2026-10-30T12:00:00Z', carried: 1, newest: null, lastDay: false }];
+  const d = fakeDb({ offices: { [BOSS]: 'boss' }, diaries: { [BOSS]: [diaryDay()] }, looseEnds: { [BOSS]: looseEnds } });
+  const m = fakeModels(withRecaps(answer([])));
+  const out = await run(d.db, m.models, quiet, SLOT, clock, noFeeds);
+  assert.equal(out.status, 'ok', JSON.stringify(out));
+  const system = m.chats.find((c) => c.duty === 'meeting')!.system;
+  assert.ok(system.includes('Closed the pie thread early') && system.includes('Ann never answered about the pie'), system);
+  assert.match(system, /Your stance toward the crowd since .*you adjust toward what the crowd wants, because: the crowd groaned at my last ruling/);
+  const after = d.calls.filter((c) => c.fn === 'staff_diary' && c.args.of_staff === BOSS && c.args.days === 1);
+  assert.equal(after.length, 1);
+  assert.ok(Date.parse(after[0]!.args.at) > Date.parse(SLOT), 'read after the slot, so the day the recap just wrote is the newest');
+});
+
+
+/* ------------------------------------------------------------- the run holds a meeting only on cause (the boss word plan, Task 4) ---- */
+
+const ago = (ms: number) => new Date(Date.parse(SLOT) - ms).toISOString();
+const standingWord = (meeting = 3) => ({ word: { line: 'Watch the pie thread.', slot: ago(2 * H), meeting }, beat: null, allowance: null, rulings: [] });
+const meetingCalls = (m: { chats: ChatRequest[] }) => m.chats.filter((c) => c.duty === 'meeting').length;
+
+test('a run two hours after an ok meeting on an ordinary day makes the recap calls and no meeting call, closes none and reads no digest', async () => {
+  const d = fakeDb({ offices: OFFICES, records: { [MOD_A]: busyDay(), [MEMBER_A]: busyDay() }, lastOk: ago(2 * H), lastSlot: ago(2 * H) });
+  const m = fakeModels(withRecaps(answer([])));
+  const out = await run(d.db, m.models, quiet, SLOT, clock, noFeeds);
+  assert.deepEqual(out, { status: 'none', meeting: 7 });
+  assert.equal(m.chats.filter((c) => c.duty === 'recap').length, 2, 'the recaps are made');
+  assert.equal(meetingCalls(m), 0);
+  assert.equal(d.state.applied.length, 0);
+  assert.equal(d.calls.filter((c) => c.fn.startsWith('digest_')).length, 0, 'the digest is not read');
+  assert.equal(d.state.unheld.length, 1);
+  const record = d.state.unheld[0]!.record;
+  assert.equal(record.cause, null);
+  assert.deepEqual(record.recaps.map((r: any) => r.staff), ROSTER_ORDER([BOSS, MOD_A, MEMBER_A]), 'the record keeps the recaps');
+  assert.equal(d.state.failed.length, 0);
+});
+
+test('a waiting request holds a meeting whose record says waiting', async () => {
+  const d = fakeDb({ offices: OFFICES, lastOk: ago(2 * H), lastSlot: ago(2 * H), waiting: 1 });
+  const m = fakeModels(withRecaps(answer([])));
+  const out = await run(d.db, m.models, quiet, SLOT, clock, noFeeds);
+  assert.equal(out.status, 'ok', JSON.stringify(out));
+  assert.equal(d.state.applied[0]!.payload.record.cause, 'waiting');
+  assert.equal(d.state.unheld.length, 0);
+});
+
+test('three days after the last ok meeting the floor holds one, and its digest window starts at that meeting\'s slot', async () => {
+  assert.equal(quiet.settings.meetingFloorDays, 3, 'the instance\'s floor');
+  const last = ago(3 * DAY);
+  const d = fakeDb({ offices: OFFICES, lastOk: last, lastSlot: last });
+  const m = fakeModels(withRecaps(answer([])));
+  const out = await run(d.db, m.models, quiet, SLOT, clock, noFeeds);
+  assert.equal(out.status, 'ok', JSON.stringify(out));
+  assert.equal(d.state.applied[0]!.payload.record.cause, 'floor');
+  for (const part of DIGEST_PARTS) assert.equal(d.calls.find((c) => c.fn === part.fn)!.args.since, last, `${part.fn}: the window starts where the last meeting's slot was`);
+  // Two days is not enough.
+  const two = fakeDb({ offices: OFFICES, lastOk: ago(2 * DAY), lastSlot: ago(2 * DAY) });
+  assert.equal((await run(two.db, fakeModels(withRecaps(answer([]))).models, quiet, SLOT, clock, noFeeds)).status, 'none');
+});
+
+test('a persona whose recap answered defied causes the meeting; a defiance already on the books does too', async () => {
+  const word = { answer: 'defied', reason: 'The Boss is not my boss.' };
+  const d = fakeDb({ offices: OFFICES, records: { [MOD_A]: busyDay() }, dealings: { [MOD_A]: standingWord(3) }, lastOk: ago(2 * H), lastSlot: ago(2 * H) });
+  const m = fakeModels(withRecaps(answer([]), () => ({ ...recapAnswer(), word })));
+  const out = await run(d.db, m.models, quiet, SLOT, clock, noFeeds);
+  assert.equal(out.status, 'ok', JSON.stringify(out));
+  assert.equal(d.state.applied[0]!.payload.record.cause, 'defied');
+  // The recap's own apply carried the answer with the word's meeting.
+  assert.deepEqual(d.state.recaps.find((a) => a.of_staff === MOD_A)!.day.word, { meeting: 3, answer: 'defied', reason: 'The Boss is not my boss.' });
+  const ask = m.chats.find((c) => c.duty === 'recap')!;
+  assert.ok((ask.schema as any).properties.word, 'a word that stands is asked about');
+  // A defiance from an earlier run (the database's list) causes it without any recap answering.
+  const earlier = fakeDb({ offices: OFFICES, lastOk: ago(2 * H), lastSlot: ago(2 * H), defied: [MOD_A] });
+  assert.equal((await run(earlier.db, fakeModels(withRecaps(answer([]))).models, quiet, SLOT, clock, noFeeds)).status, 'ok');
+  assert.equal(earlier.state.applied[0]!.payload.record.cause, 'defied');
+});
+
+test('a persona with no word standing is not asked about one, and an answer given anyway is not written', async () => {
+  const d = fakeDb({ offices: OFFICES, records: { [MOD_A]: busyDay() }, lastOk: ago(2 * H), lastSlot: ago(2 * H) });
+  const m = fakeModels(withRecaps(answer([]), () => ({ ...recapAnswer(), word: { answer: 'defied', reason: 'x' } })));
+  const out = await run(d.db, m.models, quiet, SLOT, clock, noFeeds);
+  assert.equal(out.status, 'none', 'a defiance of nothing is not cause');
+  assert.ok(!(m.chats.find((c) => c.duty === 'recap')!.schema as any).properties.word);
+  assert.equal('word' in d.state.recaps.find((a) => a.of_staff === MOD_A)!.day, false);
+});
+
+test('a resumed none run writes nothing twice: the slot is met, no recap and no close are made again', async () => {
+  const d = fakeDb({ offices: OFFICES, records: { [MOD_A]: busyDay() }, lastOk: ago(2 * H), lastSlot: ago(2 * H) });
+  const m = fakeModels(withRecaps(answer([])));
+  assert.equal((await run(d.db, m.models, quiet, SLOT, clock, noFeeds)).status, 'none');
+  const recapCalls = m.chats.length;
+  const rows = d.state.recaps.length;
+  const again = await run(d.db, m.models, quiet, SLOT, clock, noFeeds);
+  assert.equal(again.status, 'already met');
+  assert.equal(m.chats.length, recapCalls);
+  assert.equal(d.state.recaps.length, rows);
+  assert.equal(d.state.unheld.length, 1);
+  // A run that died after its recaps (the row open) resumes, makes no recap call again, and closes none once.
+  const w: World = { offices: OFFICES, records: { [MOD_A]: busyDay() }, lastOk: ago(2 * H), lastSlot: ago(2 * H), open: true, recapRows: [BOSS, MOD_A, MEMBER_A] };
+  const r = fakeDb(w);
+  const rm = fakeModels(withRecaps(answer([])));
+  assert.equal((await run(r.db, rm.models, quiet, SLOT, clock, noFeeds)).status, 'none');
+  assert.equal(rm.chats.length, 0, 'no second recap call');
+  assert.equal(r.state.unheld.length, 1);
+});
+
+test('a farewell window, a due beat and an inheritance due each cause a meeting without waiting for the floor', async () => {
+  const base = { offices: OFFICES, lastOk: ago(2 * H), lastSlot: ago(2 * H) };
+  const held = async (w: World, why: string) => {
+    const d = fakeDb({ ...base, ...w });
+    const out = await run(d.db, fakeModels(withRecaps(answer([]))).models, quiet, SLOT, clock, noFeeds);
+    assert.equal(out.status, 'ok', JSON.stringify(out));
+    assert.equal(d.state.applied[0]!.payload.record.cause, why);
+  };
+  await held({ arc: { beats: [{ key: 'some-beat', mini: false, due: true }], heldBack: [] } }, 'pivotal');
+  await held({ inheritanceDue: [{ act: 'a', kind: 'renameBoard', params: {}, by: 'x', landedAt: '2026-10-01T00:00:00Z', expiresAt: null }] }, 'pivotal');
+  await held({ endsIn: 20 * H, handoffFacts: FACTS }, 'pivotal');
 });

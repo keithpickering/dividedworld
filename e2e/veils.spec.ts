@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { pageViolations } from './axe.ts';
+import { violations } from './axe.ts';
 import { settled } from './settled.ts';
 
 /**
@@ -151,7 +151,7 @@ for (const [board, size] of BOARDS) {
     ] as const) {
       test(`${what}: none`, async ({ page }) => {
         await open(page, VEILS(name), post);
-        expect(await pageViolations(page)).toEqual([]);
+        expect(await violations(page)).toEqual([]);
       });
     }
 
@@ -160,27 +160,27 @@ for (const [board, size] of BOARDS) {
       await page.locator('#post-41 .kb-mark[data-kb-card="whodunnit"]').click();
       await expect(page.locator('.kb-lens').first()).toBeVisible();
       await settled(page, { loops: true });
-      expect(await pageViolations(page)).toEqual([]);
+      expect(await violations(page)).toEqual([]);
       await page.keyboard.press('Escape');
       await open(page, VEILS('reader'), 42);
       await page.locator('#post-42').getByRole('button', { name: 'React', exact: true }).click();
       await expect(page.getByRole('dialog', { name: /^React to / })).toBeVisible();
       await settled(page, { loops: true });
-      expect(await pageViolations(page)).toEqual([]);
+      expect(await violations(page)).toEqual([]);
     });
 
     test('the stand-in\'s profile: none', async ({ page }) => {
       await page.goto(VEILS('stand-in-profile'));
       await expect(page.getByRole('heading', { level: 1, name: 'Anonymous' })).toBeVisible({ timeout: 15_000 });
       await settled(page, { loops: true });
-      expect(await pageViolations(page)).toEqual([]);
+      expect(await violations(page)).toEqual([]);
     });
 
     for (const mode of ['light', 'dark'] as const) {
       test(`the worn-off line, on the ${mode} board: none`, async ({ page }) => {
         await open(page, STORY(`boards-22-whodunnit--wore-off-${mode}`), 43);
         await expect(page.locator('#post-43 .dw-whodunnit-wore')).toBeVisible();
-        expect(await pageViolations(page)).toEqual([]);
+        expect(await violations(page)).toEqual([]);
       });
     }
   });

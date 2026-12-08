@@ -43,7 +43,7 @@ import { ThreadCtx, useOwnerOf, useThread, type ThreadContext, type Under } from
 import { moveOffice } from '../board/move-words.ts';
 import { GroupMoveLine, RulingTag, rulingOf } from './GroupMove.tsx';
 import { ConcealingLate, ConcealingNote, HiddenNote, HiddenOwn, useMyHidden } from '../conduct/Hidden.tsx';
-import { AnnounceLine, LastEdited, MoveEndLine, MoveKeepLine, SystemPost, UnmaskLine, quoteHead, text, useHistory, when, type PostAbout } from './lines.tsx';
+import { AnnounceLine, LastEdited, MoveEndLine, MoveKeepLine, SystemPost, UnmaskLine, quoteHead, mentionOf, text, useHistory, when, type PostAbout } from './lines.tsx';
 import { pageOf, threadHref } from './pages.ts';
 import { forgedList } from '../../bbcode/quoted.ts';
 import { Poll } from '../polls/Poll.tsx';
@@ -51,6 +51,7 @@ import { FoldedRow } from './fold.tsx';
 import { useLensStore } from '../cards/Lens.tsx';
 import { useShownMoment } from '../cards/Moment.tsx';
 import { useMomentRow, usePostRow } from './row.tsx';
+import { BoardButton } from '../button/BoardButton.tsx';
 
 export { ThreadCtx, type ThreadContext };
 
@@ -97,7 +98,7 @@ function Body({ act, name, spoken, person, editing, own, onEdit, onDone, marks, 
         <>
           <MoveTag kind={text(act.payload.kind)} office={moveOffice(act.payload)} />
           <GroupMoveLine act={act} office={moveOffice(act.payload)} />
-          <BbCode text={text(act.currentPayload.body)} quoteHead={quoteHead} forged={forgedList(act.currentPayload)} />
+          <BbCode text={text(act.currentPayload.body)} quoteHead={quoteHead} mention={mentionOf} forged={forgedList(act.currentPayload)} />
           <Reactions act={act.id} author={act.character} authorName={spoken} tallies={tallies} mine={mine} />
           {person && <Signature text={person.character.signature} />}
         </>
@@ -131,10 +132,10 @@ function Body({ act, name, spoken, person, editing, own, onEdit, onDone, marks, 
               ? (
                 <>
                   <HiddenNote />
-                  {own && <HiddenOwn own={own} onEdit={onEdit}><BbCode text={own.words} quoteHead={quoteHead} forged={own.forged} /></HiddenOwn>}
+                  {own && <HiddenOwn own={own} onEdit={onEdit}><BbCode text={own.words} quoteHead={quoteHead} mention={mentionOf} forged={own.forged} /></HiddenOwn>}
                 </>
               )
-              : <PostEffects plays={plays} post={act} place="thread" marks={marks} nameOf={casterName} bodyOf={(version) => <BbCode text={text(version.currentPayload.body)} quoteHead={quoteHead} forged={forgedList(version.currentPayload)} />}><BbCode text={text(act.currentPayload.body)} quoteHead={quoteHead} forged={forgedList(act.currentPayload)} /></PostEffects>}
+              : <PostEffects plays={plays} post={act} place="thread" tallies={tallies} marks={marks} nameOf={casterName} bodyOf={(version) => <BbCode text={text(version.currentPayload.body)} quoteHead={quoteHead} mention={mentionOf} forged={forgedList(version.currentPayload)} />}><BbCode text={text(act.currentPayload.body)} quoteHead={quoteHead} mention={mentionOf} forged={forgedList(act.currentPayload)} /></PostEffects>}
           {!editing && !hidden && act.concealing !== true && <Poll post={act.id} />}
           <LastEdited act={rewound?.rewind.version ?? act} />
           <Reactions act={act.id} author={by} authorName={spoken} tallies={tallies} mine={mine} plays={plays} />
@@ -196,14 +197,14 @@ function Actions({ act, about, canEdit, editing, onEdit, editButton, spinOrigin,
     <>
       <footer className="kb-act-foot" data-kb-cell="actions">
         <div className="kb-act-links kb-small">
-          {quotable && <button type="button" className="kb-button" data-kb-size="small" onClick={() => quote(act)}>Quote</button>}
-          <button
-            ref={spinButton} type="button" className="kb-button" data-kb-size="small" aria-expanded={spinning} aria-controls={`spin-${act.id}`}
+          {quotable && <BoardButton glyph="quote" type="button" size="small" onClick={() => quote(act)}>Quote</BoardButton>}
+          <BoardButton
+            glyph="spin" ref={spinButton} type="button" size="small" aria-expanded={spinning} aria-controls={`spin-${act.id}`}
             onClick={() => setSpinOrigin(spinning ? null : { id: act.id, label: act.seq === null ? null : `post ${act.seq}`, opener: spinButton.current })}
-          >Spin thread</button>
-          {mine && canEdit && !editing && <button ref={editButton} type="button" className="kb-button" data-kb-size="small" onClick={onEdit}>Edit</button>}
+          >Spin thread</BoardButton>
+          {mine && canEdit && !editing && <BoardButton glyph="edit" ref={editButton} type="button" size="small" onClick={onEdit}>Edit</BoardButton>}
           {act.kind === 'post' && history.button}
-          {onReport && <button type="button" className="kb-button" data-kb-size="small" aria-haspopup="dialog" onClick={(e) => onReport(e.currentTarget)}>Report</button>}
+          {onReport && <BoardButton glyph="report" type="button" size="small" aria-haspopup="dialog" onClick={(e) => onReport(e.currentTarget)}>Report</BoardButton>}
         </div>
         {/* Under the buttons, out of the content area: an effect on the post neither covers the list nor is sized around it. */}
         <SpunInto act={act.id} here={summary.board} />
@@ -419,7 +420,7 @@ export function BoardCardLine({ card }: { readonly card: Act }) {
       <p className="kb-act-line">{caster} played {name}{board === '' ? ' on the board' : ` on ${board}`}.</p>
       <Reactions act={card.id} author={card.character} authorName={caster} tallies={tallies} mine={mine} />
       <div className="kb-act-links kb-small">
-        <button ref={button} type="button" className="kb-button" data-kb-size="small" aria-expanded={spinning} aria-controls={`spin-${card.id}`} aria-label={`Spin thread from ${name} on ${board === '' ? 'the board' : board}`} onClick={() => setSpinning((s) => !s)}>Spin thread</button>
+        <BoardButton glyph="spin" ref={button} type="button" size="small" aria-expanded={spinning} aria-controls={`spin-${card.id}`} aria-label={`Spin thread from ${name} on ${board === '' ? 'the board' : board}`} onClick={() => setSpinning((s) => !s)}>Spin thread</BoardButton>
       </div>
       <div id={`spin-${card.id}`}>
         {spinning && (

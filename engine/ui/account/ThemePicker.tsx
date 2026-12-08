@@ -63,8 +63,11 @@ const SCOPE: readonly (readonly [string, string])[] = [
   ['--tp-page', '--kb-bg'], ['--tp-fg', '--kb-fg'], ['--tp-link', '--kb-link'], ['--tp-grid', '--kb-grid'], ['--tp-frame', '--kb-frame'],
   ['--tp-banner', '--kb-banner-bg'], ['--tp-logo', '--kb-logo-fg'], ['--tp-nav', '--kb-nav-bg'], ['--tp-navfg', '--kb-nav-fg'],
   ['--tp-head', '--kb-head-bg'], ['--tp-headfg', '--kb-head-fg'], ['--tp-r1', '--kb-row-1'], ['--tp-r2', '--kb-row-2'], ['--tp-r3', '--kb-row-3'],
-  ['--tp-button', '--kb-button-bg'], ['--tp-button-edge', '--kb-button-edge'], ['--tp-button-fg', '--kb-button-fg'], ['--tp-button-case', '--kb-button-case'],
+  ['--tp-button', '--kb-button-create-bg'], ['--tp-button-edge', '--kb-button-create-edge'], ['--tp-button-fg', '--kb-button-create-fg'], ['--tp-button-case', '--kb-button-case'],
   ['--tp-radius', '--kb-radius'], ['--tp-font-heading', '--kb-font-heading'],
+  ['--tp-logo-font', '--kb-font-logo'], ['--tp-logo-weight', '--kb-logo-weight'], ['--tp-logo-weight-2', '--kb-logo-weight-2'], ['--tp-logo-style', '--kb-logo-style'],
+  ['--tp-logo-case', '--kb-logo-case'], ['--tp-logo-2', '--kb-logo-fg-2'], ['--tp-logo-rule', '--kb-logo-rule'],
+  ['--tp-table-tl', '--kb-table-radius-tl'], ['--tp-table-tr', '--kb-table-radius-tr'], ['--tp-button-radius', '--kb-button-radius'], ['--tp-button-skew', '--kb-button-skew'],
 ];
 /* The page is drawn from the theme's page ground when it gives one (a tiled page), else from its plain background. */
 const scoped = (p: ThemePreview): CSSProperties => Object.fromEntries([...SCOPE.flatMap(([own, token]) => (p[token] === undefined ? [] : [[own, p[token]]])), ...(p['--kb-page-bg'] === undefined ? [] : [['--tp-page', p['--kb-page-bg']]])]) as CSSProperties;
@@ -81,10 +84,10 @@ function BoardPreview({ tokens }: { readonly tokens: ThemePreview }) {
   const { ui } = useKayfa();
   return (
     <div className="kb-tp-big" aria-hidden="true" style={scoped(tokens)}>
-      <div className="kb-tp-banner"><b>{ui.copy.siteName.toUpperCase()}</b><i /></div>
+      <div className="kb-tp-banner"><b>{ui.copy.siteName.split(/(\s+)/u).map((part, i) => (part.trim() === '' ? part : <span key={i} className="kb-tp-word">{part}</span>))}</b><i /></div>
       <div className="kb-tp-nav"><span>Index</span><span>General</span><span>Announcements</span></div>
       <div className="kb-tp-title">General</div>
-      <div className="kb-tp-btn">Start a thread</div>
+      <div className="kb-tp-btn"><span>Start a thread</span></div>
       <div className="kb-tp-table">
         <div className="kb-tp-h"><span /><span>Thread</span><span>Replies</span><span>Last post</span></div>
         {SAMPLE.map((r, i) => (

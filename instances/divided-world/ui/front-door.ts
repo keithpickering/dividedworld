@@ -16,18 +16,26 @@
  * A visitor's own reactions are added on their screen alone (docs/plans/2026-11-07-front-door-play-design.md).
  *
  * Where each card sits, and why:
- * - **Graffiti on #1**, the opener, drawn by Serious Deer, Hotel Mario and D-Guy on Snuckles's sheet: the wall is the critique, and a visitor
- *   sees a surface card before anything else.
- * - **Whoops! on #3**, thrown by Chadluminum in `#e8402a`, a custom hex near the 🍅 so the splat reads as "your post got lots of tomatoes"
+ * - **Graffiti on #1**, the opener, cast by D-Guy (the Tweener, who plays both sides) and drawn on by Serious Deer, Hotel Mario and D-Guy over
+ *   Snuckles's sheet: the wall is the critique, and a visitor sees a surface card before anything else.
+ * - **Whoops! on #3**, thrown by Chadluminum ("Try a taste-a my spaghetti sauce 🤌") in `#e8402a`, a custom hex near the 🍅 so the splat reads as "your post got lots of tomatoes"
  *   (seed 1, picked from a scan of seeds for one that covers most of the words). Hotel Mario, whose post it is, has washed part of it in a hurry:
  *   two messy, slanted streaks through his words, no more than leaves each line just legible at a desktop's width and a phone's (most of the
  *   ink stays): the play's saved state is his wash. The Lens reports the wash truthfully, and a visitor can scrub further on their own screen.
- * - **Autocorrect x3 on #5** at layers 1 to 3, each a different caster's tape over Hotel Mario's rant.
- * - **Overreaction on #6**, D-Guy's skull, counted under its local key (`x-1f480`), with two Feelin' Fabs (a stack that glows) and a Steel Chair.
- * - **Feelin' Fab on #2** and **Below the Fold on #9**, the thread's small plays.
- * - **Steel Chair x3 on #10**, Snuckles's exit: Hotel Mario, Chadluminum and Serious Deer, who argued all thread, unite against him. The
- *   first two throw folding chairs and the third a fire extinguisher, the rarest thing the card throws. What a throw is gets rolled from its
- *   play's id (./steel-chair/objects.ts), so these three plays name their ids, each picked from a scan for the roll it gives.
+ * - **Autocorrect x3 on #5** at layers 1 to 3, tape over Hotel Mario's rant: D-Guy's, then two of Chadluminum's, so a visitor sees that one
+ *   character may play a card on a post more than once.
+ * - **Overreaction on #6**, D-Guy's skull, scored as Hype and counted under its local key (`x-1f480`), with two Feelin' Fabs (a stack that
+ *   glows: D-Guy's, and Snuckles's "I get it!", each hearted) and a Steel Chair.
+ * - **Laugh Track on #4**, Chadluminum cueing the studio audience at "Steamboat Willie is a classic", the line Snuckles means sincerely.
+ * - **THIS on #8**, D-Guy pointing at "I think I fixed it" with nothing after the THIS, to an eye roll and a light bulb: the setup for Serious
+ *   Deer's AI accusation on #9.
+ * - **Feelin' Fab on #2** (Chadluminum's, "Positive World") and **Below the Fold on #9**, the thread's small plays.
+ * - **It's Curtains and Steel Chair x3 on #10**, Snuckles's exit. D-Guy hangs a red curtain over it, so a visitor opens it
+ *   to a drumroll and a ta-da, and the post's effects start only then: Hotel Mario, Chadluminum and Serious Deer, who argued all thread, unite
+ *   against him. The first two throw folding chairs and the third a fire extinguisher, the rarest thing the card throws. What a throw is gets
+ *   rolled from its play's id (./steel-chair/objects.ts), so these three plays name their ids, each picked from a scan for the roll it gives.
+ *
+ * #7, Serious Deer's note on the pillow shading, wears nothing: one plain post among the loud ones, and not every card in the deck is shown.
  *
  * The graffiti and the wash are shapes (./front-door/marks.ts: an arrow, a ring, "??", a heart, a scribble, wash passes across bands) turned into
  * the cards' own strokes with a fixed seed, so every visitor sees the same hand-drawn marks; move one by changing a number. A graffiti mark is a group on the
@@ -99,7 +107,7 @@ export const frontDoor: FrontDoorUi = Object.freeze({
       body: SHEET_BODY,
       reactions: Object.freeze({ heart: 1 }),
       plays: Object.freeze([Object.freeze({
-        card: 'graffiti', by: 'deer', config: Object.freeze({}),
+        card: 'graffiti', by: 'dguy', config: Object.freeze({}),
         draws: Object.freeze([
           { by: 'deer', draw: drawOver(SHEET, SHEET_MARKS[0]!) },
           { by: 'hotelmario', draw: drawOver(SHEET, SHEET_MARKS[1]!) },
@@ -112,14 +120,14 @@ export const frontDoor: FrontDoorUi = Object.freeze({
       by: 'dguy',
       body: 'The walk looks like it was hard to make 💪',
       reactions: Object.freeze({ heart: 1 }),
-      plays: Object.freeze([Object.freeze({ card: 'feelin-fab', by: 'snuckles', config: Object.freeze({}) })]),
+      plays: Object.freeze([Object.freeze({ card: 'feelin-fab', by: 'chadluminum', config: Object.freeze({}), message: 'Positive World' })]),
     }),
     Object.freeze({
       by: 'hotelmario',
       body: 'OF COURSE YOUR SPRITES LOOK LIKE THIS WITH THOSE STEAMBOAT WILLIE ASS FINGERS',
       reactions: Object.freeze({ tomato: 5, 'thumbs-up': 1 }),
       plays: Object.freeze([Object.freeze({
-        card: 'whoops', by: 'chadluminum', config: Object.freeze({ color: '#e8402a', seed: 1 }),
+        card: 'whoops', by: 'chadluminum', config: Object.freeze({ color: '#e8402a', seed: 1 }), message: 'Try a taste-a my spaghetti sauce 🤌',
         state: washPasses([{ top: 0.04, bottom: 0.05, left: 0.06, right: 0.93, slant: 0.03 }, { top: 0.13, bottom: 0.14, left: 0.12, right: 0.8, slant: 0.07 }], { aspect: WASH_ASPECT, width: 0.022, seed: 7 }),
         reactions: Object.freeze({ laughing: 2 }),
       })]),
@@ -128,6 +136,7 @@ export const frontDoor: FrontDoorUi = Object.freeze({
       by: 'snuckles',
       body: 'I don\'t understand. Is that good or bad? Steamboat Willie is a classic.',
       reactions: Object.freeze({ laughing: 1 }),
+      plays: Object.freeze([Object.freeze({ card: 'laugh-track', by: 'chadluminum', config: Object.freeze({ cues: Object.freeze([Object.freeze({ phrase: 'Steamboat Willie is a classic', sound: 'laugh' })]) }) })]),
     }),
     Object.freeze({
       by: 'hotelmario',
@@ -136,7 +145,7 @@ export const frontDoor: FrontDoorUi = Object.freeze({
       plays: Object.freeze([
         Object.freeze({ card: 'autocorrect', by: 'dguy', layer: 1, config: Object.freeze({ phrase: 'a man', replacement: 'a Goomba' }) }),
         Object.freeze({ card: 'autocorrect', by: 'chadluminum', layer: 2, config: Object.freeze({ phrase: 'where', replacement: 'how' }) }),
-        Object.freeze({ card: 'autocorrect', by: 'deer', layer: 3, config: Object.freeze({ phrase: 'put that thumbs up', replacement: 'do the Mario' }), reactions: Object.freeze({ laughing: 2 }) }),
+        Object.freeze({ card: 'autocorrect', by: 'chadluminum', layer: 3, config: Object.freeze({ phrase: 'put that thumbs up', replacement: 'do the Mario' }), reactions: Object.freeze({ laughing: 2 }) }),
       ]),
     }),
     Object.freeze({
@@ -144,9 +153,9 @@ export const frontDoor: FrontDoorUi = Object.freeze({
       body: 'Big talk from a guy whose girlfriend went to 7 hotels in one night.',
       reactions: Object.freeze({ 'x-1f480': 4, fire: 2, 'hundred-points': 1 }),
       plays: Object.freeze([
-        Object.freeze({ card: 'overreaction', by: 'dguy', config: Object.freeze({ emoji: '💀', quadrant: 'boredNegative' }) }),
-        Object.freeze({ card: 'feelin-fab', by: 'deer', layer: 1, config: Object.freeze({}) }),
-        Object.freeze({ card: 'feelin-fab', by: 'snuckles', layer: 2, config: Object.freeze({}) }),
+        Object.freeze({ card: 'overreaction', by: 'dguy', config: Object.freeze({ emoji: '💀', quadrant: 'excitedPositive' }) }),
+        Object.freeze({ card: 'feelin-fab', by: 'dguy', layer: 1, config: Object.freeze({}), reactions: Object.freeze({ heart: 2 }) }),
+        Object.freeze({ card: 'feelin-fab', by: 'snuckles', layer: 2, config: Object.freeze({}), message: 'I get it!', reactions: Object.freeze({ heart: 3 }) }),
         Object.freeze({ card: 'steel-chair', by: 'hotelmario', config: Object.freeze({}) }),
       ]),
     }),
@@ -159,6 +168,7 @@ export const frontDoor: FrontDoorUi = Object.freeze({
       by: 'snuckles',
       body: `What's shading?\n\nEDIT: ok I looked it up. I think I fixed it.\n\n[img]${sheetShadow}[/img]`,
       reactions: Object.freeze({ facepalm: 2 }),
+      plays: Object.freeze([Object.freeze({ card: 'this', by: 'dguy', config: Object.freeze({ phrase: 'I think I fixed it', words: '' }), reactions: Object.freeze({ 'eye-roll': 1, 'light-bulb': 1 }) })]),
     }),
     Object.freeze({
       by: 'deer',
@@ -171,6 +181,7 @@ export const frontDoor: FrontDoorUi = Object.freeze({
       body: 'That does it! I\'ll kindly take my Wigglers elsewhere!!!',
       reactions: Object.freeze({ laughing: 2 }),
       plays: Object.freeze([
+        Object.freeze({ card: 'its-curtains', by: 'dguy', config: Object.freeze({ fabric: 'red' }) }),
         Object.freeze({ id: 'pile-on-1', card: 'steel-chair', by: 'hotelmario', config: Object.freeze({}) }),
         Object.freeze({ id: 'pile-on-2', card: 'steel-chair', by: 'chadluminum', config: Object.freeze({}) }),
         Object.freeze({ id: 'pile-on-44', card: 'steel-chair', by: 'deer', config: Object.freeze({}) }),

@@ -3,6 +3,15 @@
  * 2003 box, and on its corner the Act's label in glass: a skewed tile in the glass's neon, the long label first and a plain
  * segment after it, divided by a rule. Every color is a board or glass token.
  */
+
+/*
+ * The notice's box is the board's 2003 table: its margin, its words' padding, its bold and the reactions' place under the words are
+ * the board's own numbers, not the glass's scale. On a phone the tag stands over the frame's top edge by 14px: that overlap is the
+ * board's (the table is pulled up under the tag by 14px, and its band's top padding clears the same 14px), so the glass tag keeps no
+ * overlap of its own to drift from it.
+ */
+/* world: board */
+
 .kb-move-notice {
   position: relative;
   margin: 0 0 14px;
@@ -23,11 +32,16 @@
 
 .kb-move-reactions {
   margin: 6px 0 0;
+}
+
+/* world: glass */
+
+.kb-move-reactions {
   padding: 0;
   list-style: none;
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--kb-glass-space-xs);
 }
 
 /* A top reaction is a small mark tile, as the board draws the game's reactions: a skewed glass tile, the emoji and a condensed count (display only). */
@@ -36,7 +50,7 @@
   align-items: center;
   box-sizing: border-box;
   height: 32px;
-  padding: 0 12px;
+  padding: 0 var(--kb-glass-space-s);
   transform: skewX(var(--kb-glass-skew));
   border: 2px solid var(--kb-glass-text-2);
   background: var(--kb-glass-ground);
@@ -46,17 +60,20 @@
 .kb-move-tile {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--kb-glass-space-xs);
   transform: skewX(calc(var(--kb-glass-skew) * -1));
 }
 
 .kb-move-emoji {
-  font-size: 18px;
-  line-height: 1;
+  font-size: var(--kb-glass-type-label-size);
+  line-height: var(--kb-glass-leading-solid);
 }
 
 .kb-move-tile b {
-  font: 700 22px / 1 var(--kb-glass-font-body);
+  font-family: var(--kb-glass-font-body);
+  font-size: var(--kb-glass-type-read-size);
+  font-weight: var(--kb-glass-weight-strong);
+  line-height: var(--kb-glass-leading-solid);
   font-variant-numeric: tabular-nums;
 }
 
@@ -74,24 +91,24 @@
   background: var(--kb-glass-ground);
   box-shadow: 0 0 16px color-mix(in srgb, var(--kb-glass-neon) 65%, transparent);
   font-family: var(--kb-glass-font-body);
-  font-size: var(--kb-glass-size-label);
-  line-height: 1.1;
+  font-size: var(--kb-glass-type-label-size);
+  line-height: var(--kb-glass-leading-snug);
 }
 
 .kb-move-label,
 .kb-move-way {
   display: inline-block;
   box-sizing: border-box;
-  padding: 3px 12px;
+  padding: var(--kb-glass-space-2xs) var(--kb-glass-space-s);
   transform: skewX(calc(var(--kb-glass-skew) * -1));
-  letter-spacing: 1px;
+  letter-spacing: var(--kb-glass-tracking-open);
 }
 
 .kb-move-label {
   text-transform: uppercase;
-  padding-left: 14px;
+  padding-left: var(--kb-glass-space-m);
   font-style: italic;
-  font-weight: 800;
+  font-weight: var(--kb-glass-weight-strong);
   color: var(--kb-glass-neon-text);
 }
 
@@ -100,8 +117,7 @@
   border-left: 1px solid color-mix(in srgb, var(--kb-glass-neon) 50%, transparent);
   background: transparent;
   font: inherit;
-  font-weight: 800;
-  letter-spacing: 1px;
+  font-weight: var(--kb-glass-weight-strong);
   color: var(--kb-glass-text-hi);
   cursor: pointer;
 }
@@ -110,8 +126,16 @@
   background: color-mix(in srgb, var(--kb-glass-neon) 22%, transparent);
 }
 
+/* world: board */
+
+/* The ring is the board's: the tag stands on the board's post, not under .kb-glass. */
 .kb-move-way:focus-visible {
   outline: 3px solid var(--kb-focus);
+}
+
+/* world: glass */
+
+.kb-move-way:focus-visible {
   outline-offset: 2px;
 }
 
@@ -119,20 +143,16 @@
  * On a phone each segment keeps its words whole, and Way out wraps under the label when the row is full (docs/research/2026-11-06-board-look/15-phone.html).
  */
 @media (max-width: 40em) {
-  /* In the flow, over the frame's top edge by 14px, so a label that wraps to a second line pushes the notice down and never covers its band. */
+  /* In the flow, over the frame's top edge (the board's table is pulled up under it, below), so a label that wraps to a second line pushes the notice down and never covers its band. */
   .kb-move-notice > .kb-move-tag {
     position: relative;
     top: auto;
     right: auto;
     display: flex;
     width: fit-content;
-    max-width: calc(100% - 12px);
-    margin: 0 6px -14px auto;
+    max-width: calc(100% - 2 * var(--kb-glass-space-xs));
+    margin: 0 var(--kb-glass-space-xs) 0 auto;
     justify-content: flex-end;
-  }
-
-  .kb-move-notice .kb-table td.kb-bar {
-    padding-top: calc(0.55em + 14px);
   }
 
   .kb-move-label,
@@ -145,6 +165,21 @@
     border-left: 0;
   }
 }
+
+/* world: board */
+
+/* On a phone the table is pulled up under the tag by 14px, and the band's top padding clears the same 14px, so the tag never covers the band's words. */
+@media (max-width: 40em) {
+  .kb-move-notice > .kb-move-table {
+    margin-top: -14px;
+  }
+
+  .kb-move-notice .kb-table td.kb-bar {
+    padding-top: calc(0.55em + 14px);
+  }
+}
+
+/* world: glass */
 
 /* The tag standing on a post in a thread: the same tile, at the right of the post's own box. */
 .kb-act[data-kb-kind='move'] {
@@ -160,17 +195,17 @@
 .kb-move-detail h3 {
   margin: 1em 0 0.2em;
   font-family: var(--kb-glass-font-body);
-  font-size: var(--kb-glass-size-label);
-  font-weight: 800;
-  letter-spacing: 2px;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-label);
   text-transform: uppercase;
   color: var(--kb-glass-neon-text);
 }
 
 .kb-move-detail p {
   margin: 0.3em 0;
-  font-size: var(--kb-glass-size-body);
-  line-height: 1.5;
+  font-size: var(--kb-glass-type-body-size);
+  line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text-2);
 }
 

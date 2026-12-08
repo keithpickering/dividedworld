@@ -4,8 +4,10 @@
  * (`div.kb-row-cover`, inside the row's grid) for each live play of the card on the post's own reach; the reader opens them one
  * at a time, outermost first, and Encore shuts them all again. The state is the reader's own, in the page's memory.
  */
-import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState, type ReactNode, type RefObject } from 'react';
+import { createContext, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, type ComponentType, type ReactNode, type RefObject } from 'react';
 import { livePlays, usePlays, type Plays } from '../cards/plays.ts';
+import { Loading } from '../cards/Loading.tsx';
+import { createSettling, markAreaIn, useSettle, type Settling } from '../cards/settling.ts';
 import type { CardUi, CoverProps, EffectProps, RowCover } from '../cards/types.ts';
 
 export type { CoverProps, RowCover };
@@ -61,6 +63,12 @@ const ROW_Z_STEP = 4;
  */
 export const overInkZ = (order: readonly string[] | undefined, cover: string | undefined): number => (cover === undefined ? rowZ(order, '') + 1 : rowZ(order, cover) - 3);
 
+/** A card's `Cover`, given the `settling` bound to the row's store and the card: the engine clears the card's mark when the cover goes. */
+function BoundCover({ Cover, settles, card, ...props }: Omit<CoverProps, 'settling'> & { readonly Cover: ComponentType<CoverProps>; readonly settles: Settling; readonly card: string }) {
+  const settling = useSettle(settles, `cover:${card}`);
+  return <Cover {...props} settling={settling} />;
+}
+
 /**
  * Whether a post covers its row and the reader's state of it, for a thread's post. It covers while the post wears a live play, on its own reach, of a card that covers the row;
  * an admin's ending of one lowers `total` when the post next renders. The covers run outermost first in the instance's order (`InstanceUi.rowOrder`, `rowRank`), the latest play first
@@ -98,6 +106,12 @@ export function useRowCovering({ plays, actId, eligible, now, cards, grid, post,
   const Cover = shown?.Cover;
   const same = shown ? stillShut.filter((p) => p.card === shown.key) : [];
   const drawn = Boolean(rowCover && Cover);
+  /* What its covers say about still taking their place (CoverProps.settling): the content area the grid holds is marked while any is busy, as a post's effects mark it (cards/settling.ts). */
+  const settles = useMemo(createSettling, []);
+  useEffect(() => {
+    const g = grid.current;
+    return g ? markAreaIn(g, settles) : undefined;
+  }, [grid, settles]);
   /* Run after every render: a cell added to the grid while a Cover is drawn is made inert at the next one. */
   useLayoutEffect(() => {
     const g = grid.current;
@@ -106,6 +120,11 @@ export function useRowCovering({ plays, actId, eligible, now, cards, grid, post,
     if (drawn) for (const el of g.children) if (!el.classList.contains('kb-row-cover') && !(el.classList.contains('kb-row-layer') && el.getAttribute('data-kb-covered') !== 'true') && !el.hasAttribute('inert')) { el.setAttribute('inert', ''); marked.push(el); }
     return () => { for (const el of marked) el.removeAttribute('inert'); };
   });
-  const host = drawn && Cover && rowCover ? <div className="kb-row-cover" style={{ zIndex: rowZ(order, next!.card) }}><Cover plays={same} cover={rowCover} post={post} released={here.released} release={release} {...(moment ? { moment } : {})} /></div> : null;
+  /* A card's Cover may load the first time a post wears it (`lazy`): until it lands, a plain cover in the row's color hides the row, so neither the post nor its author shows, and nothing else on the page waits for it. */
+  const host = drawn && Cover && rowCover ? (
+    <div className="kb-row-cover" style={{ zIndex: rowZ(order, next!.card) }}>
+      <Suspense fallback={<Loading settles={settles} id={`load:cover:${next!.card}`}><div className="kb-row-cover-wait" /></Loading>}><BoundCover Cover={Cover} settles={settles} card={next!.card} plays={same} cover={rowCover} post={post} released={here.released} release={release} {...(moment ? { moment } : {})} /></Suspense>
+    </div>
+  ) : null;
   return { covering: total > 0, shut, overZ: overInkZ(order, drawn ? next!.card : undefined), shutCards: stillShut.map((p) => p.card), rowCover, host };
 }

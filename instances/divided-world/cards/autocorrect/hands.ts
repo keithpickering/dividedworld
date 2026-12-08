@@ -27,9 +27,16 @@
  *   (`liftsOf`). A key's peek goes on from there to the strip's later lines, each with the pieces under it, since a key cannot press them. Letting go holds it for `peekStayMs`, then it lays down at `peekSettle` px a second (`settle`), or at once under
  *   reduced motion. Pressing any piece of a chain still up picks the pull up where it is. A held key lifts a piece's width every 0.45
  *   seconds. A peek changes no stuck model, so nothing a reader does is ever reported as a change.
+ * - **A roll anchors its end.** A waiting roll is that end of the tape, so a peek never lifts from it: a press nearer it lifts
+ *   from the other end, from nothing, and a piece in a chain whose peek side a roll anchors lifts from its own other end. Rolls at
+ *   both ends leave the nearer one. A peek lifts a piece by its stuck span at most, so a fold stops at a roll and never passes it.
  * - **Shares.** `sharesOf` gives a strip's stuck model back as the card's saved stretches (`fromPieces`), clamped, rounded to four
  *   places, with no empty stretch; an edge that was a line break and is no longer joined to its other half becomes a peel line.
  *   `dropsOf` gives the drops the same way, joined over the pieces' widths, rounded, in order, each once, none inside a stuck stretch.
+ * - **Travel** (the sounds design, section 2.2): `travel()` says, and resets, how far tape moved since it was last asked, as `drain()`
+ *   does for events: a peek lifted or lowered by a hand or a key, a let-go peek laying down (never under reduced motion), a peel line
+ *   forward, a roll pressed back, how many peeks began (a pull from 0 to above 0; picking a peek still up is no start), and how
+ *   long a pick's corner lifted (from `cornerDelayMs` until the pick is up, as the drawn corner does).
  */
 import type { Stretch } from '../autocorrect.ts';
 import { fromPieces, liftsOf, peelStep, settle } from './tape.ts';
@@ -77,6 +84,22 @@ export interface PieceSpec {
 }
 
 export type Side = 'a' | 'b';
+
+/** How far tape moved since `travel()` was last called, px, every field 0 or above. */
+export interface Travel {
+  /** A peek pulled up or lowered by a hand or a key, the distance whichever way. */
+  readonly lift: number;
+  /** A let-go peek laying itself down. Always 0 under reduced motion, whose lay-down is instant. */
+  readonly lay: number;
+  /** A peel line moved forward. */
+  readonly peel: number;
+  /** A roll pressed back down. */
+  readonly unroll: number;
+  /** How many peeks began: a peek whose pull went from 0 to above 0. */
+  readonly starts: number;
+  /** How long a pick's corner lifted, ms: the hold past `cornerDelayMs`, until the pick is up. */
+  readonly corner: number;
+}
 
 /** What the hands tell the Effect. */
 export type HandEvent =
@@ -147,6 +170,7 @@ export class Hands {
   private lifts = new Map<string, { side: Side; lift: number }>();
   private readonly out: HandEvent[] = [];
   private readonly changed = new Set<string>();
+  private moved = { lift: 0, lay: 0, peel: 0, unroll: 0, starts: 0, corner: 0 };
 
   constructor(settings: HandSettings) {
     this.settings = settings;
@@ -296,11 +320,36 @@ export class Hands {
     return [...own, ...later.flatMap((q) => [q.spec.id, ...q.spec.under.filter(stuck)])];
   }
 
-  /** The peek a press at `x` on a piece lifts: from the nearer end, a pull of 0 from where the hand went down. */
+  /** Whether a roll waits at this end of the tape on a piece, holding it down: a peek never lifts from there. */
+  private anchored(p: Piece, side: Side): boolean {
+    const k = side === 'a' ? 0 : p.stuck.length - 1;
+    const s = p.stuck[k];
+    return !!s && (side === 'a' ? startKind(s) : endKind(s)) === 1 && this.rollOf(p, k, side) >= 0.5;
+  }
+
+  /** The end a peek that wants `want` lifts this piece from: the other end where a roll anchors that one and not the other. */
+  private sideFor(p: Piece, want: Side): Side {
+    const other: Side = want === 'a' ? 'b' : 'a';
+    return this.anchored(p, want) && !this.anchored(p, other) ? other : want;
+  }
+
+  /** How far a peek can lift a piece: the tape still stuck on it, from its first stuck edge to its last, so a fold stops at a roll. */
+  private spanOf(id: string): number {
+    const p = this.pieces.get(id);
+    if (!p || !p.stuck.length) return 0;
+    return p.stuck[p.stuck.length - 1]![1] - p.stuck[0]![0];
+  }
+
+  /**
+   * The peek a press at `x` on a piece lifts: from the nearer end, a pull of 0 from where the hand went down. Where a roll anchors
+   * the nearer end, it lifts from the other one, from nothing, as the hand moves toward the roll.
+   */
   private peekFor(p: Piece, x: number): Peek {
-    const side: Side = x < p.spec.w / 2 ? 'a' : 'b';
+    const near: Side = x < p.spec.w / 2 ? 'a' : 'b';
+    const side = this.sideFor(p, near);
     const edge = side === 'a' ? (p.stuck[0]?.[0] ?? 0) : (p.stuck[p.stuck.length - 1]?.[1] ?? p.spec.w);
-    return { carrier: p.spec.id, side, pull: 0, base: Math.max(0, side === 'a' ? x - edge : edge - x), since: null, key: false, dirty: true };
+    const base = side !== near ? 0 : Math.max(0, side === 'a' ? x - edge : edge - x);
+    return { carrier: p.spec.id, side, pull: 0, base, since: null, key: false, dirty: true };
   }
 
   private pressPeek(p: Piece, x: number, pointer: number | string): 'covered' | 'peeking' {
@@ -369,7 +418,7 @@ export class Hands {
       if (!first) return false;
       const up = [...this.peeks.values()].find((pk) => pk.pull > 0 && this.chainOf(pk.carrier).includes(first.spec.id));
       if (!up && !first.spec.open) { this.out.push({ kind: 'covered', piece: first.spec.id }); return false; }
-      const pk = up ?? { carrier: first.spec.id, side: 'a' as Side, pull: 0, base: 0, since: null, key: true, dirty: true };
+      const pk = up ?? { carrier: first.spec.id, side: this.sideFor(first, 'a'), pull: 0, base: 0, since: null, key: true, dirty: true };
       pk.since = null;
       pk.base = pk.pull;
       pk.key = true;
@@ -447,6 +496,8 @@ export class Hands {
     const s = p?.stuck[w.k];
     if (!p || !s) { this.work = null; return; }
     if (w.pick !== null) {
+      const { cornerDelayMs, pickMs } = this.settings;
+      this.moved.corner += Math.max(0, Math.min(w.pick + ms, pickMs) - Math.max(w.pick, cornerDelayMs));
       w.pick += ms;
       if (w.pick >= this.settings.pickMs) {
         w.pick = null;
@@ -462,6 +513,7 @@ export class Hands {
     const r = peelStep({ rolled: w.rolled, strain: w.strain }, lead, dt, this.settings);
     w.rolled = r.rolled;
     w.strain = r.strain;
+    this.moved.peel += r.moved;
     let next = s;
     if (r.moved > 0) next = withKind(w.side === 'a' ? [s[0] + r.moved, s[1], s[2]] : [s[0], s[1] - r.moved, s[2]], w.side, 1);
     p.stuck[w.k] = next;
@@ -502,6 +554,7 @@ export class Hands {
     const room = Math.max(0, w.side === 'a' ? s[0] - root.at : root.at - s[1]);
     const moved = Math.min(peelStep({ rolled: w.rolled, strain: 0 }, back, dt, this.settings).moved, room);
     if (!(moved > 0)) { this.touch(p); return; }
+    this.moved.unroll += moved;
     const reached = moved >= room - EPS;
     w.rolled = reached ? 0 : Math.max(0, w.rolled - moved);
     const edge = reached ? root.at : (w.side === 'a' ? s[0] - moved : s[1] + moved);
@@ -524,7 +577,9 @@ export class Hands {
   private stepPeek(pk: Peek, ms: number, dt: number): void {
     const p = this.pieces.get(pk.carrier);
     if (!p) { this.peeks.delete(pk.carrier); return; }
-    const total = this.chainOf(pk.carrier).reduce((t, id) => t + (this.pieces.get(id)?.spec.w ?? 0), 0);
+    const total = this.chainOf(pk.carrier).reduce((t, id) => t + this.spanOf(id), 0);
+    const before = pk.pull;
+    const held = this.hand?.carrier === pk.carrier || pk.key;
     if (this.hand?.carrier === pk.carrier) { pk.pull = Math.max(0, pk.base + (this.hand.x - this.hand.x0) * (pk.side === 'a' ? 1 : -1)); pk.dirty = false; }
     else if (pk.key) pk.pull += (p.spec.w / KEY_PEEK_SECONDS) * dt;
     else if (pk.since !== null) {
@@ -538,18 +593,27 @@ export class Hands {
       }
     }
     pk.pull = Math.min(pk.pull, total);
+    const started = before <= 0 && pk.pull > 0;
+    /* A press away from the end lifts the flap to the hand at once: that jump is the start, not the hand's speed, so it is no lift. */
+    const by = Math.max(0, Math.abs(pk.pull - before) - (started && this.hand?.carrier === pk.carrier ? pk.base : 0));
+    if (held) this.moved.lift += by;
+    else if (pk.since !== null && !this.settings.reduced) this.moved.lay += by;
+    if (started) this.moved.starts++;
     if (pk.pull <= 0 && pk.since !== null) this.peeks.delete(pk.carrier);
   }
 
-  /** The lifts every peek gives its chain, and a stale mark on every piece whose lift changed. */
+  /**
+   * The lifts every peek gives its chain, and a stale mark on every piece whose lift changed. Each piece lifts its stuck span at
+   * most, from the peek's end unless a roll anchors that end of it alone, when it lifts from its other end.
+   */
   private refreshLifts(): void {
     const next = new Map<string, { side: Side; lift: number }>();
     for (const pk of this.peeks.values()) {
       const ids = this.chainOf(pk.carrier);
-      const lifts = liftsOf(pk.pull, ids.map((id) => this.pieces.get(id)!.spec.w));
+      const lifts = liftsOf(pk.pull, ids.map((id) => this.spanOf(id)));
       ids.forEach((id, i) => {
         const lift = lifts[i] ?? 0;
-        if (lift > 0 && lift > (next.get(id)?.lift ?? 0)) next.set(id, { side: pk.side, lift });
+        if (lift > 0 && lift > (next.get(id)?.lift ?? 0)) next.set(id, { side: this.sideFor(this.pieces.get(id)!, pk.side), lift });
       });
     }
     for (const id of new Set([...this.lifts.keys(), ...next.keys()])) {
@@ -626,6 +690,13 @@ export class Hands {
       off += p.spec.w;
     }
     return [...shares].sort((a, b) => a - b).filter((x) => !stuck.some(([from, to]) => from < x && x < to));
+  }
+
+  /** How far tape moved since the last call, and the count reset, as `drain` does for events. */
+  travel(): Travel {
+    const out = { ...this.moved };
+    this.moved = { lift: 0, lay: 0, peel: 0, unroll: 0, starts: 0, corner: 0 };
+    return out;
   }
 
   /** The events since the last call, and one `change` for each strip whose stuck model changed. */

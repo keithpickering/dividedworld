@@ -198,6 +198,39 @@ begin
   perform set_config('request.jwt.claims', '', true);
 end $$;
 
+-- ---- Time budgets that fit the runner (docs/plans/2026-12-06-deterministic-e2e-design.md, section 4; #1383) ----
+-- A wall-clock budget is written as its nominal figure beside the nominal time of the reference below on the machine where it was set. tests.test_budget times the
+-- reference on this runner and returns `nominal * max(1, reference / nominal reference)`: never tighter than the nominal budget, and larger only as far as the runner is
+-- measurably slower. Past a slowdown of 2.5 it raises 'TRIPWIRE: ...' (the runner is too slow to judge, which is not a missed budget). e2e/budget.ts is the same formula.
+-- Call it just before the timed statement, so the reference is read in the same moment; it takes the median of three readings.
+-- The formula alone, with the reference's time handed in, so that a test can give it any time (supabase/tests/0482-test-budget.sql).
+create function tests.budget_scaled(nominal interval, ref_nominal interval, ref_measured interval) returns interval language plpgsql immutable as $$
+declare slow numeric;
+begin
+  if nominal <= interval '0' or ref_nominal <= interval '0' or ref_measured <= interval '0' then
+    raise exception 'a budget needs positive figures: nominal %, nominal reference %, measured %', nominal, ref_nominal, ref_measured;
+  end if;
+  slow := greatest(1, extract(epoch from ref_measured) / extract(epoch from ref_nominal));
+  if slow > 2.5 then
+    raise exception 'TRIPWIRE: the reference workload took % against a nominal %, % times slower, past 2.5: this runner is too slow to judge a % budget, which is not a miss of it', ref_measured, ref_nominal, round(slow, 2), nominal;
+  end if;
+  return nominal * slow;
+end $$;
+
+-- The reference workload: a fixed aggregate over generate_series (no table, so no plan or cache state of any file's rows), timed once.
+create function tests.budget_reference() returns interval language plpgsql as $$
+declare t0 timestamptz := clock_timestamp();
+begin
+  perform count(*), sum(length(md5(g::text))) from generate_series(1, 30000) g;
+  return clock_timestamp() - t0;
+end $$;
+
+create function tests.test_budget(nominal interval, ref_nominal interval) returns interval language plpgsql as $$
+declare a interval := tests.budget_reference(); b interval := tests.budget_reference(); c interval := tests.budget_reference();
+begin
+  return tests.budget_scaled(nominal, ref_nominal, greatest(least(a, b), least(greatest(a, b), c)));
+end $$;
+
 grant execute on all functions in schema tests to anon, authenticated, service_role;
 
 -- ---- Races ----
@@ -319,3 +352,10 @@ begin
   insert into pending_turns (character, class_key, loudness, show_from, show_to) values (c, to_class, 'announced', show_from, show_to)
   on conflict (character) do update set class_key = excluded.class_key, loudness = 'announced', show_from = excluded.show_from, show_to = excluded.show_to, asked_at = clock_timestamp(), due_at = null;
 end $$;
+
+-- A relation's reads in this transaction so far: the scans it began, the entries its scans returned and the rows fetched from it (a table's: by its bitmap scans and, as pg_stat_all_tables.idx_tup_fetch adds them, by each of its indexes; an index's own is not added again).
+create function tests.xstats() returns table (rel text, scans bigint, entries bigint, fetched bigint) language sql as $$
+  select c.relname::text, pg_stat_get_xact_numscans(c.oid), pg_stat_get_xact_tuples_returned(c.oid),
+         pg_stat_get_xact_tuples_fetched(c.oid) + case when c.relkind = 'r' then coalesce((select sum(pg_stat_get_xact_tuples_fetched(i.indexrelid)) from pg_index i where i.indrelid = c.oid), 0)::bigint else 0 end
+  from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'i')
+$$;

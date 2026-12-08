@@ -34,6 +34,7 @@
  * row) where the board's follows Read-outs, so it is held by its words and type, not its place.
  */
 import type { BoardManifest, Landmark } from '../board-match.ts';
+import { withMoves, type Moves } from '../board-moves.ts';
 
 /**
  * A row of choices: its label, its radiogroup, each choice's face by its words, and its sentence. The radiogroup is found by its role and name
@@ -109,4 +110,24 @@ const manifest: BoardManifest = {
   ],
 };
 
-export default manifest;
+/**
+ * The glass's scales (docs/plans/2026-12-03-glass-scales-plan.md, Task 9; docs/plans/2026-12-03-glass-language-design.md section 10): each move below is measured from this board's build before and after the
+ * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
+ *  - The page's top padding is the l step (24px for 27px): the title stands 3px higher.
+ *  - A choice's words are tracked at the `label` step (0.09em, 1.89px at 21px) for 1.5px, 0.39px a letter wider: Follow my device is 6.2px wider, and each choice after it that much further right.
+ */
+const SCALES: Moves = {
+  title: { y: -3 },
+  'motion-follow-my-device': { width: 6.2 },
+  'motion-off': { x: 14.2 },
+  'motion-smooth': { x: 21.4 },
+  'motion-snappy': { x: 29.8 },
+  'smoke-low': { x: 9.6 },
+  'smoke-off': { x: 16.7 },
+  'contrast-high': { x: 11.1 },
+  'text-size-125-': { x: 9.6 },
+  'text-size-150-': { x: 17.1 },
+  'text-size-200-': { x: 24.7 },
+};
+
+export default withMoves(manifest, SCALES);

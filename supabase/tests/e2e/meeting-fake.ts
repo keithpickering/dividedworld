@@ -16,6 +16,12 @@ export const systemOf = (body: Body): string => textOf(body.system);
 export const firstMessageOf = (body: Body): string => textOf(body.messages?.[0]?.content);
 const lastMessageOf = (body: Body): string => textOf(body.messages?.[(body.messages?.length ?? 1) - 1]?.content);
 
+/**
+ * Whether a request is a persona's recap (supabase/functions/meet/recaps.ts), which the meeting makes for each posting persona whose day was not quiet before its parts: its system prompt
+ * says what a recap is in this sentence (recapPrompt in engine/system/recap.ts). A file that counts model calls reads a recap by it, so a recap is never counted as another duty.
+ */
+export const isRecap = (body: Body): boolean => systemOf(body).includes('This is the end of your day, and you are writing your diary.');
+
 /** Which meeting part a request asks for, or null when it is not a meeting call. */
 export function partOf(body: Body): MeetingPartKey | null {
   const last = lastMessageOf(body).trimEnd();

@@ -1,0 +1,146 @@
+/*
+ * A staff profile's Crowd Response (docs/research/2026-11-26-crowd-response/crowd-response.html): a framed section, its bar over a compass and the tables beside it, monochrome,
+ * in the board's tokens alone so light, dark and every theme follow. On a phone the compass stacks over the tables at full width.
+ */
+/* world: board */
+
+.kb-crowd {
+  margin: 0.6em 0;
+  border: 1px solid var(--kb-frame);
+}
+
+.kb-crowd-bar {
+  background: var(--kb-bar-bg);
+  color: var(--kb-bar-fg);
+  text-shadow: var(--kb-bar-shadow);
+  font: bold var(--kb-size-body) / 1.3 var(--kb-font-heading);
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--kb-frame);
+}
+
+.kb-crowd-bar > h2 {
+  margin: 0;
+  font: inherit;
+}
+
+.kb-crowd > p.kb-crowd-body {
+  margin: 0;
+  padding: 10px;
+  background: var(--kb-row-1);
+}
+
+.kb-crowd-grid {
+  display: grid;
+  grid-template-columns: minmax(14rem, 22rem) minmax(0, 1fr);
+  background: var(--kb-row-1);
+}
+
+.kb-crowd-chart {
+  padding: 12px;
+  border-right: 1px solid var(--kb-frame);
+}
+
+.kb-crowd-tables {
+  display: grid;
+  gap: 12px;
+  padding: 12px;
+  align-content: start;
+  min-width: 0;
+}
+
+.kb-crowd-compass {
+  display: block;
+  width: 100%;
+  height: auto;
+  color: var(--kb-fg);
+  font-family: var(--kb-font-heading);
+}
+
+.kb-crowd-shade {
+  fill: var(--kb-row-3);
+}
+
+.kb-crowd-frame {
+  fill: none;
+  stroke: var(--kb-frame);
+  stroke-width: 1.5;
+}
+
+.kb-crowd-axis,
+.kb-crowd-path {
+  stroke: var(--kb-muted);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+  fill: none;
+}
+
+.kb-crowd-corner {
+  fill: var(--kb-fg);
+  font-size: 12px;
+  font-weight: bold;
+}
+
+.kb-crowd-side {
+  fill: var(--kb-muted);
+  font-size: 10px;
+}
+
+.kb-crowd-dot {
+  fill: var(--kb-fg);
+}
+
+.kb-crowd-ring {
+  fill: none;
+  stroke: var(--kb-fg);
+  stroke-width: 1.5;
+}
+
+.kb-crowd-legend {
+  margin: 8px 0 0;
+}
+
+.kb-crowd-counts,
+.kb-crowd-history {
+  width: 100%;
+  margin: 0;
+}
+
+.kb-crowd-n {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.kb-crowd-stance {
+  border: 1px solid var(--kb-frame);
+  padding: 8px 10px;
+}
+
+.kb-crowd-stance p {
+  margin: 0;
+}
+
+.kb-crowd-stance-label {
+  font: bold var(--kb-size-body) / 1.3 var(--kb-font-heading);
+}
+
+.kb-crowd-reason {
+  margin-top: 4px;
+}
+
+.kb-crowd-stance a:focus-visible {
+  outline: 2px solid var(--kb-focus);
+  outline-offset: 2px;
+}
+
+.kb-crowd-note {
+  margin: 0;
+}
+
+:where(:root[data-kb-layout='phone']) .kb-crowd-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+:where(:root[data-kb-layout='phone']) .kb-crowd-chart {
+  border-right: 0;
+  border-bottom: 1px solid var(--kb-frame);
+}

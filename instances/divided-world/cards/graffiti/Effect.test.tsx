@@ -20,11 +20,18 @@ import { DESIGN, makeSplat } from '../whoops/splat.ts';
 import { Effect, MAX_SAVE_RETRIES, RETRY_AFTER_MS, WASH_AFTER_MS } from './Effect.tsx';
 import * as spray from './spray.ts';
 import * as suds from '../whoops/suds.ts';
+import { cursor } from '../whoops/cursor.ts';
+import { IDLE_MS } from '../sponge/useSponge.ts';
 import { COATS } from '../graffiti.ts';
 import { HOLD_MS } from '../wiping.ts';
 
 vi.mock('../whoops/suds.ts', () => ({ register: vi.fn(), unregister: vi.fn(), wash: vi.fn(), puff: vi.fn() }));
-vi.mock('../whoops/cursor.ts', () => ({ cursor: { over: vi.fn(), press: vi.fn(), leave: vi.fn() } }));
+vi.mock('../whoops/cursor.ts', () => ({ cursor: { over: vi.fn(), press: vi.fn(), leave: vi.fn(), warm: vi.fn() }, canShow: () => true }));
+/* The sounds are the sponge hook's and the sound stack's (useSponge.test.tsx): the world these tests mount has no instance sounds, so here the effect is seen to ask for them. */
+const sounds = vi.hoisted(() => ({
+  now: { play: vi.fn(async (_key: string, _opts?: unknown) => null), loop: vi.fn((_key: string, _o: unknown) => ({ setGain: vi.fn(), setRate: vi.fn(), setTone: vi.fn(), stop: vi.fn() })), caption: vi.fn(), holdCaption: vi.fn(), releaseCaption: vi.fn() },
+}));
+vi.mock('../../../../engine/ui/audio/sound.ts', async (original) => ({ ...(await original<typeof import('../../../../engine/ui/audio/sound.ts')>()), useSound: () => sounds.now, useWarmSounds: () => undefined }));
 vi.mock('./spray.ts', async (importOriginal) => {
   const real = await importOriginal<typeof import('./spray.ts')>();
   return { ...real, paintWall: vi.fn(), hitAt: vi.fn(real.hitAt) };
@@ -78,8 +85,8 @@ function surfaceOf(acts: readonly SurfaceAct[] | null, over: Partial<NonNullable
 function propsOf(o: { readonly surface?: EffectProps['surface']; readonly author?: boolean; readonly ink?: EffectProps['ink']; readonly children?: ReactNode } = {}): EffectProps {
   return {
     covered: false,
-    post: POST, plays: [PLAY], states: {}, released: new Set(), written: new Map(), reader: { author: o.author ?? false, caster: false }, place: 'thread', reach: 'post', still: false, moment: null,
-    save: async () => ({ ok: false, error: 'no' }), release: async (play) => ({ ok: true, value: { play, releasedAt: '' } }), show: () => {}, obscure: () => {}, met: () => {}, holdScreen: () => {}, marks: null,
+    post: POST, plays: [PLAY], states: {}, released: new Set(), written: new Map(), tally: null, reader: { author: o.author ?? false, caster: false }, place: 'thread', reach: 'post', still: false, moment: null,
+    save: async () => ({ ok: false, error: 'no' }), release: async (play) => ({ ok: true, value: { play, releasedAt: '' } }), show: () => {}, settling: () => {}, obscure: () => {}, met: () => {}, holdScreen: () => {}, marks: null,
     nameOf: () => 'A character', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
     ink: o.ink ?? createClaims().at('post:graffiti', 0), ...(o.surface ? { surface: o.surface } : {}),
     children: o.children ?? <p>The post&apos;s words.</p>,
@@ -148,6 +155,150 @@ describe('the ink layer', () => {
   });
 });
 
+describe('a reader\'s scrub, heard', () => {
+  test('a scrub of the wall starts the drag loop, and asks for no goop loop', () => {
+    vi.useFakeTimers();
+    const { frame } = mount();
+    const at = { x: 100, y: 0.5 * BOX.h };
+    act(() => { fireEvent.pointerDown(frame, { clientX: at.x, clientY: at.y, pointerId: 1, button: 0, pointerType: 'mouse' }); });
+    for (let stroke = 0; stroke < 6; stroke++) {
+      for (let i = 0; i < 10; i++) {
+        at.x += stroke % 2 === 0 ? 6 : -6;
+        act(() => { fireEvent.pointerMove(frame, { clientX: at.x, clientY: at.y, pointerId: 1, pointerType: 'mouse', buttons: 1 }); });
+        act(() => { vi.advanceTimersByTime(16); });
+      }
+    }
+    act(() => { fireEvent.pointerUp(frame, { clientX: at.x, clientY: at.y, pointerId: 1, pointerType: 'mouse' }); });
+    act(() => { vi.advanceTimersByTime(200); });
+    expect(sounds.now.loop.mock.calls.filter(([k]) => k === 'sponge.drag').length).toBeGreaterThan(0);
+    expect(sounds.now.loop.mock.calls.filter(([k]) => k.startsWith('whoops.goop'))).toHaveLength(0);
+  });
+
+  /** The drips loops asked for so far, with the handles the mock gave them. */
+  const drips = () => sounds.now.loop.mock.calls.flatMap(([k], i) => (k === 'sponge.drips' ? [sounds.now.loop.mock.results[i]!.value as { setGain: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn> }] : []));
+  const frames = (ms: number) => { for (let t = 0; t < ms; t += 16) act(() => { vi.advanceTimersByTime(16); }); };
+  const over = (frame: HTMLElement, type: 'pointerMove' | 'pointerLeave') => act(() => { fireEvent[type](frame, { clientX: 300, clientY: 0.5 * BOX.h, pointerId: 1, pointerType: 'mouse' }); });
+
+  test('the sponge hovering over the wall starts the drips loop, and leaving ends it', () => {
+    vi.useFakeTimers();
+    const { frame } = mount();
+    over(frame, 'pointerMove');
+    frames(200);
+    expect(drips(), 'hovering over ink drips').toHaveLength(1);
+    expect(drips()[0]!.stop).not.toHaveBeenCalled();
+    over(frame, 'pointerLeave');
+    frames(IDLE_MS + 2000);
+    expect(drips()[0]!.stop, 'the drips stop once the pointer leaves').toHaveBeenCalled();
+  });
+
+  test.each(['blur', 'lostpointercapture'] as const)('a stroke lost by %s ends it and stops the hover, so the drips stop', (how) => {
+    vi.useFakeTimers();
+    const { frame, root } = mount();
+    act(() => { fireEvent.pointerDown(frame, { clientX: 300, clientY: 0.5 * BOX.h, pointerId: 1, button: 0, pointerType: 'mouse' }); });
+    over(frame, 'pointerMove');
+    frames(200);
+    expect(drips()).toHaveLength(1);
+    vi.mocked(cursor.leave).mockClear();
+    act(() => { if (how === 'blur') fireEvent.blur(window); else fireEvent(frame, new PointerEvent('lostpointercapture', { pointerId: 1, pointerType: 'mouse' })); });
+    frames(IDLE_MS + 2000);
+    expect(drips()[0]!.stop, 'the lost stroke leaves nothing sounding').toHaveBeenCalled();
+    expect(vi.mocked(cursor.leave)).toHaveBeenCalled();
+    expect(vi.mocked(cursor.press)).toHaveBeenLastCalledWith(false);
+    expect(root.dataset.kbScrubbed, 'the stroke counted once').toBe('1');
+  });
+
+  test('a window blur with no stroke live still stops the hover, so the drips stop', () => {
+    vi.useFakeTimers();
+    const { frame } = mount();
+    over(frame, 'pointerMove');
+    frames(200);
+    expect(drips()).toHaveLength(1);
+    act(() => { fireEvent.blur(window); });
+    frames(IDLE_MS + 2000);
+    expect(drips()[0]!.stop, 'a hovering pointer left behind by an alt-tab leaves nothing sounding').toHaveBeenCalled();
+  });
+
+  test('the capture the browser drops after an ordinary pointerup leaves the cursor shown and the drips going', () => {
+    vi.useFakeTimers();
+    const { frame } = mount();
+    drag(frame, [[0.3, 0.5], [0.4, 0.5], [0.5, 0.5]]);
+    frames(200);
+    expect(drips(), 'the pointer rests over the ink').toHaveLength(1);
+    vi.mocked(cursor.leave).mockClear();
+    act(() => { fireEvent(frame, new PointerEvent('lostpointercapture', { pointerId: 1, pointerType: 'mouse' })); });
+    frames(IDLE_MS + 2000);
+    expect(vi.mocked(cursor.leave), 'the cursor is not taken away after the up').not.toHaveBeenCalled();
+    expect(drips()[0]!.stop, 'the hover goes on while the pointer rests').not.toHaveBeenCalled();
+  });
+
+  describe('a window hidden mid-stroke', () => {
+    const hide = (hidden: boolean) => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+      act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    };
+    afterEach(() => { delete (document as { hidden?: unknown }).hidden; });
+
+    test('ends a live stroke and the hover', () => {
+      vi.useFakeTimers();
+      const { frame } = mount();
+      act(() => { fireEvent.pointerDown(frame, { clientX: 300, clientY: 0.5 * BOX.h, pointerId: 1, button: 0, pointerType: 'mouse' }); });
+      over(frame, 'pointerMove');
+      frames(200);
+      expect(drips()).toHaveLength(1);
+      vi.mocked(cursor.leave).mockClear();
+      hide(true);
+      frames(IDLE_MS + 2000);
+      expect(drips()[0]!.stop, 'a hidden window leaves nothing sounding').toHaveBeenCalled();
+      expect(vi.mocked(cursor.leave)).toHaveBeenCalled();
+      expect(vi.mocked(cursor.press)).toHaveBeenLastCalledWith(false);
+    });
+
+    test('shown again changes nothing', () => {
+      vi.useFakeTimers();
+      const { frame } = mount();
+      act(() => { fireEvent.pointerDown(frame, { clientX: 300, clientY: 0.5 * BOX.h, pointerId: 1, button: 0, pointerType: 'mouse' }); });
+      over(frame, 'pointerMove');
+      frames(200);
+      expect(drips()).toHaveLength(1);
+      vi.mocked(cursor.leave).mockClear();
+      hide(false);
+      frames(IDLE_MS + 2000);
+      expect(drips()[0]!.stop).not.toHaveBeenCalled();
+      expect(vi.mocked(cursor.leave)).not.toHaveBeenCalled();
+    });
+  });
+
+  test('under reduced motion a scrub of the wall still starts the drag loop', () => {
+    vi.useFakeTimers();
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    try {
+      const { frame } = mount();
+      const at = { x: 100, y: 0.5 * BOX.h };
+      act(() => { fireEvent.pointerDown(frame, { clientX: at.x, clientY: at.y, pointerId: 1, button: 0, pointerType: 'mouse' }); });
+      for (let stroke = 0; stroke < 6; stroke++) {
+        for (let i = 0; i < 10; i++) {
+          at.x += stroke % 2 === 0 ? 6 : -6;
+          act(() => { fireEvent.pointerMove(frame, { clientX: at.x, clientY: at.y, pointerId: 1, pointerType: 'mouse', buttons: 1 }); });
+          act(() => { vi.advanceTimersByTime(16); });
+        }
+      }
+      expect(vi.mocked(suds.wash)).not.toHaveBeenCalled();
+      expect(sounds.now.loop.mock.calls.some(([k]) => k === 'sponge.drag')).toBe(true);
+    } finally { document.documentElement.removeAttribute('data-kb-motion'); }
+  });
+
+  test('opening draw mode while the pointer rests over the wall stops the hover', () => {
+    vi.useFakeTimers();
+    const { frame } = mount();
+    over(frame, 'pointerMove');
+    frames(200);
+    expect(drips()).toHaveLength(1);
+    act(() => { fireEvent.click(screen.getByRole('button', { name: /draw/i })); });
+    frames(IDLE_MS + 2000);
+    expect(drips()[0]!.stop, 'draw mode ends the hover').toHaveBeenCalled();
+  });
+});
+
 describe('a reader\'s scrub', () => {
   test('scrubs on their own screen and sends nothing, however long they wait', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
@@ -203,6 +354,24 @@ describe('the author\'s wash', () => {
     expect([cuts[0]!.draw, cuts[0]!.group]).toEqual(['a1', 0]);
     expect(cuts[0]!.presses.length).toBeGreaterThanOrEqual(4);
     for (const [u, v] of cuts[0]!.presses) { expect(u).toBeGreaterThan(0.25); expect(u).toBeLessThan(0.95); expect(v).toBeCloseTo(0.5, 1); }
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(surface.wash).toHaveBeenCalledTimes(1);
+  });
+
+  test('a stroke lost by blur keeps what was washed, and is saved once as its own pointerup would have', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const { frame, surface } = mount({ author: true });
+    const [first, ...rest] = ([[0.3, 0.5], [0.4, 0.5], [0.5, 0.5]] as const).map(([x, y]) => px(x, y));
+    const [x0, y0] = first!;
+    act(() => { fireEvent.pointerDown(frame, { clientX: x0, clientY: y0, pointerId: 1, button: 0, pointerType: 'mouse' }); });
+    for (const [x, y] of rest) act(() => { fireEvent.pointerMove(frame, { clientX: x, clientY: y, pointerId: 1, pointerType: 'mouse', buttons: 1 }); });
+    act(() => { fireEvent.blur(window); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(WASH_AFTER_MS + 100); });
+    expect(surface.wash).toHaveBeenCalledTimes(1);
+    const cuts = (vi.mocked(surface.wash).mock.calls[0]![1] as { cuts: { draw: string; presses: [number, number][] }[] }).cuts;
+    expect(cuts).toHaveLength(1);
+    expect(cuts[0]!.draw).toBe('a1');
+    expect(cuts[0]!.presses.length).toBeGreaterThanOrEqual(3);
     await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
     expect(surface.wash).toHaveBeenCalledTimes(1);
   });

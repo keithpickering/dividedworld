@@ -1,21 +1,25 @@
 /*
- * Divided World's house theme, the Silver house: the 2003 board in black, white and grays, light and dark, with color
- * only on the game's pieces (the board-look design; PRODUCT.md). It sets the tokens engine/ui/tokens.css names, in the
- * shape every theme follows: light on :root, dark under the device's prefers-color-scheme unless the player chose
- * light, and again for a player who chose dark. The gradients are the Silver band behind the column heads, the section
- * bars, the banner, the boards' bar and the Chrome buttons (docs/research/2026-11-06-board-look/gen.mjs). The orbs are
- * the six from the owner's TTYD pen (docs/research/2026-10-29-screens/).
+ * Divided World's house theme: the 2003 board in a period default skin's colors, sky blue in light and cool slate in dark
+ * (docs/plans/2026-12-05-house-sky-design.md, which replaces the grayscale Silver house of the board-look design), with the
+ * game's pieces in their own colors. It sets the tokens engine/ui/tokens.css names, in the shape every theme follows: light on
+ * :root, dark under the device's prefers-color-scheme unless the player chose light, and again for a player who chose dark.
+ * The orbs are the six from the owner's TTYD pen (docs/research/2026-10-29-screens/).
+ *
+ * Its shapes are Factory's (docs/plans/2026-12-05-period-themes-design.md): pinstriped gloss bars with rounded 9px top corners,
+ * gel pills holding a round glyph disc, and a masthead with 12px of padding. Its logo is the board's coin beside the name in
+ * PT Sans with the tagline under it (docs/research/2026-12-05-house-logo/house-logo-coin.html, C1). Every ground with words on it
+ * is opaque paint the contrast check reads: the pinstripes are lines of a color with transparent gaps over the gradient.
  */
 :root {
-  --kb-fg: #000;
-  --kb-bg: #d9d9d9;
-  --kb-rule: #000;
-  --kb-muted: #454545;
-  --kb-link: #000;
-  --kb-link-visited: #3a3a3a;
-  --kb-focus: #000;
+  --kb-fg: #0d1b2e;
+  --kb-bg: #e4ebf4;
+  --kb-rule: #23385a;
+  --kb-muted: #36465c;
+  --kb-link: #123e7a;
+  --kb-link-visited: #43337f;
+  --kb-focus: #0d1b2e;
   --kb-selection-fg: #fff;
-  --kb-selection-bg: #000;
+  --kb-selection-bg: #1d4f92;
   --kb-hud-bg: #fff;
   --kb-overlay: rgb(0 0 0 / 0.55);
 
@@ -49,228 +53,302 @@
    * The glass's violet laid toward the window's corners and up from the foot, over the whole window: over the '03
    * board's foot too, so the HUD and the board are not a sandwich (the owner, 2026-11-05: "bridge the HUD/settings and
    * the '03 board"); the corner glow lies in the gutters, clear to the column's edge, and there is no mask (the owner,
-   * 2026-11-07). On white it is a shade; the dark blocks below give it more, so that on black it reads as a glow, 0.55 and
-   * 0.45. The numbers are the owner's to tune.
+   * 2026-11-07). On the light page it is a shade; the dark blocks below give it more, so that on slate it reads as a glow, 0.55
+   * and 0.45. The numbers are the owner's to tune.
    */
   --kb-vignette-color: #1e083c;
   --kb-vignette-edge: 0.32;
   --kb-vignette-foot-color: #3c1478;
   --kb-vignette-foot: 0.08;
 
-  /* The Silver skin (board-look plan, Task 1): the bands, the rows, the Chrome buttons, the inputs and the icons. */
-  --kb-grid: #8a8a8a;
-  --kb-frame: #4a4a4a;
-  --kb-row-1: #f7f7f7;
-  --kb-row-2: #ebebeb;
-  --kb-row-3: #dedede;
-  --kb-head-bg: linear-gradient(#6a6a6a, #474747 50%, #383838 51%, #2b2b2b);
+  /* The skin's bands, rows, gel buttons, inputs and icons, in sky (the board-look plan's Task 1 named the tokens; the house-sky design colors them). */
+  --kb-grid: #9bb1cd;
+  --kb-frame: #2c5590;
+  --kb-row-1: #f7fafd;
+  --kb-row-2: #ecf2f9;
+  --kb-row-3: #dce6f2;
+  --kb-head-bg: repeating-linear-gradient(0deg, #1d4a85 0 1px, transparent 1px 3px), linear-gradient(#3a72b9, #2f66ac 50%, #275a9c 51%, #1c4a85);
   --kb-head-fg: #fff;
   --kb-head-focus: #fff;
-  --kb-head-shadow: 0 1px 0 #000;
-  --kb-bar-bg: linear-gradient(#ffffff, #e2e2e2 50%, #d4d4d4 51%, #c6c6c6);
-  --kb-bar-fg: #000;
+  --kb-head-shadow: 0 1px 0 #10305c;
+  --kb-bar-bg: linear-gradient(#ffffff, #e4edf8 50%, #d5e2f2 51%, #c7d8ee);
+  --kb-bar-fg: #0d1b2e;
   --kb-bar-shadow: 0 1px 0 #fff;
-  --kb-banner-bg: linear-gradient(#ffffff, #cfcfcf);
+  /* The board's sky (docs/research/2026-12-05-house-logo/house-logo-coin.html): the deep part is the ground, with opaque pinstripes, which
+     the loading status, the search and the ring hold on; the pale corner is the glow over it, where only the decorative name and tagline
+     stand (CLAUDE.md; docs/plans/2026-12-05-house-sky-masthead-design.md), translucent so the pinstripes show through. A phone's glow is
+     shorter, so it ends above the loading status's row. */
+  --kb-banner-bg: repeating-linear-gradient(0deg, #3671bf 0 1px, transparent 1px 3px), linear-gradient(160deg, #2f6bbd, #2b64b3 50%, #255aa3);
+  --kb-banner-glow: radial-gradient(130% 190% at 0 0, rgb(168 210 250 / 0.92), rgb(93 158 230 / 0.8) 34%, rgb(47 107 189 / 0) 62%);
+  --kb-banner-glow-phone: radial-gradient(330px 76px at 0 0, rgb(168 210 250 / 0.92), rgb(93 158 230 / 0.75) 45%, rgb(47 107 189 / 0));
   --kb-size-logo: 1.9375rem;
   --kb-size-logo-phone: 1.375rem;
-  --kb-logo-spacing: 0.09em;
+  --kb-logo-spacing: -0.01em;
   --kb-logo-leading: 1;
-  --kb-logo-fg: #111;
-  --kb-logo-shadow: 1px 1px 0 #fff, 2px 2px 0 #9a9a9a;
-  --kb-nav-bg: linear-gradient(#5e5e5e, #3a3a3a);
+  --kb-logo-fg: #fff;
+  --kb-logo-shadow: 0 1px 0 #173f73, 0 -1px 0 #173f73, 1px 2px 2px rgb(10 30 60 / 0.45);
+  --kb-nav-bg: linear-gradient(#4a77b5, #2f5994 50%, #264d84 51%, #1d3f70);
   --kb-nav-fg: #fff;
   --kb-nav-hover: #fff;
-  --kb-link-hover: #4a4a4a;
-  --kb-icon-ink: #1a1a1a;
-  --kb-icon-back: #b8b8b8;
-  --kb-icon-front: #f0f0f0;
-  --kb-icon-new: #6e6e6e;
+  --kb-link-hover: #1a4f99;
+  --kb-icon-ink: #0d1b2e;
+  --kb-icon-back: #a9c3e3;
+  --kb-icon-front: #f2f7fd;
+  --kb-icon-new: #3a74bd;
   --kb-icon-hi: #fff;
-  --kb-icon-line: #8a8a8a;
-  --kb-icon-hot: #4a4a4a;
+  --kb-icon-line: #7f9cc2;
+  --kb-icon-hot: #2f5994;
   --kb-input-bg: #fff;
-  --kb-input-edge: #7a7a7a;
+  --kb-input-edge: #5d7da6;
   --kb-input-shadow: inset 1px 1px 2px rgb(0 0 0 / 0.18);
-  --kb-button-bg: linear-gradient(#fcfcfc 0%, #d8d8d8 48%, #b4b4b4 52%, #e6e6e6 100%);
-  --kb-button-edge: #3a3a3a;
-  --kb-button-fg: #111;
+  --kb-button-bg: linear-gradient(#ffffff 0%, #d6e7f9 48%, #a7c9ee 52%, #dcebfa 100%);
+  --kb-button-edge: #2c5590;
+  --kb-button-fg: #0d2547;
   --kb-button-fg-shadow: 0 1px 0 rgb(255 255 255 / 0.9), 0 0 5px rgb(255 255 255 / 0.7);
-  --kb-button-case: lowercase;
   --kb-button-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55), inset 0 -1px 0 rgb(0 0 0 / 0.25), 1px 2px 3px rgb(0 0 0 / 0.35);
   --kb-button-primary-shadow: var(--kb-button-shadow);
   --kb-button-primary-fg-shadow: 0 1px 0 #000, 0 0 5px rgb(255 255 255 / 0.35);
   --kb-button-weight: bold;
   --kb-button-tracking: 0.06em;
   --kb-button-tracking-small: 0.04em;
-  --kb-button-radius: 0;
-  --kb-button-primary-bg: linear-gradient(#6a6a6a, #474747 50%, #383838 51%, #2b2b2b);
+  --kb-button-primary-bg: linear-gradient(#3a72b9, #2f66ac 50%, #275a9c 51%, #1c4a85);
   --kb-button-primary-fg: #fff;
-  --kb-button-hover-bg: linear-gradient(#ffffff 0%, #ececec 48%, #cacaca 52%, #f4f4f4 100%);
-  --kb-button-hover-fg: #111;
-  --kb-button-primary-hover-bg: linear-gradient(#727272, #555555 50%, #444444 51%, #383838);
+  --kb-button-hover-bg: linear-gradient(#ffffff 0%, #e4f0fc 48%, #bcd7f3 52%, #e8f2fd 100%);
+  --kb-button-hover-fg: #0d2547;
+  --kb-button-primary-hover-bg: linear-gradient(#3a72b9, #346cb3 50%, #2b60a3 51%, #20508d);
   --kb-button-primary-hover-fg: #fff;
-  --kb-badge-a: #3a3a3a;
+  /* House: Factory (period-themes plan): the heads' pinstripes, the gel pills and their glyph discs. */
+  --kb-button-disc-bg: radial-gradient(circle at 35% 30%, #4f88cc, #163f75 70%);
+  --kb-button-disc-edge: #0d2547;
+  --kb-banner-pad: 12px;
+  --kb-table-radius-tl: 9px;
+  --kb-table-radius-tr: 9px;
+  --kb-button-radius: 999px;
+  --kb-button-pad: 0.2em 0.9em 0.2em 0.25em;
+  --kb-button-pad-small: 0.15em 0.7em 0.15em 0.2em;
+  --kb-button-glyph: inline-grid;
+  --kb-button-disc-size: 1.5em;
+  --kb-button-disc-radius: 999px;
+  --kb-button-disc-fg: #fff;
+  --kb-badge-a: #1d4f92;
   --kb-badge-a-fg: #fff;
-  --kb-badge-b: #e8e8e8;
-  --kb-badge-b-fg: #000;
+  --kb-badge-b: #e4edf8;
+  --kb-badge-b-fg: #0d1b2e;
   --kb-tag-bg: #fff;
   --kb-mini-bg: #fff;
-  --kb-mini-rule: #000;
+  --kb-mini-rule: #0d1b2e;
   --kb-font-badge: Silkscreen, "Courier New", monospace;
+  /* The logo: the coin beside the name, the name in PT Sans (bundled, ParaType's files unmodified), bold then regular, the second word pale sky, and the tagline in small tracked capitals (the house-sky design). */
+  --kb-font-logo: "PT Sans", "Trebuchet MS", sans-serif;
+  --kb-logo-weight: bold;
+  --kb-logo-weight-2: normal;
+  --kb-logo-case: none;
+  --kb-logo-fg-2: #d3e8ff;
+  --kb-logo-mark: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 44'><path d='M3 21A19 19 0 0 1 41 21Z' fill='%23f6faff'/><path d='M3 23A19 19 0 0 0 41 23Z' fill='%231d4f92'/><path d='M33.5 7.5A17.5 17.5 0 0 1 39.6 21H33A13 13 0 0 0 33.5 7.5Z' fill='%23cfdff2'/><path d='M6.6 26.5A16 16 0 0 0 16 38.6 18 18 0 0 1 9.4 26.5Z' fill='%233f7fd0'/><rect x='3' y='20' width='38' height='2' fill='%23e4f6ff'/><rect x='3' y='22' width='38' height='2' fill='%2359b8ff'/><circle cx='22' cy='12.5' r='4.3' fill='%230f2c55'/><ellipse cx='20.6' cy='11' rx='1.5' ry='1' fill='%236d93c4'/><circle cx='22' cy='32' r='4.3' fill='%23f6faff'/><ellipse cx='20.6' cy='30.5' rx='1.5' ry='1' fill='%23ffffff'/><ellipse cx='11.5' cy='11.5' rx='4' ry='2' transform='rotate(-38 11.5 11.5)' fill='%23ffffff'/><circle cx='22' cy='22' r='19' fill='none' stroke='%23173f73' stroke-width='2'/></svg>");
+  --kb-logo-mark-size: 3.375rem;
+  --kb-logo-mark-size-phone: 2.5rem;
+  --kb-logo-mark-gap: 12px;
+  --kb-tagline-fg: #e8f2fe;
+  --kb-tagline-size: 0.6875rem;
+  --kb-tagline-weight: bold;
+  --kb-tagline-case: uppercase;
+  --kb-tagline-spacing: 0.14em;
+  --kb-banner-fg: #fff;
+  --kb-banner-focus: #000;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-kb-mode="light"]) {
-    --kb-fg: #e8e8e8;
-    --kb-bg: #141414;
+    --kb-fg: #e3e8ef;
+    --kb-bg: #111418;
     --kb-visit-ink: #f5d442;
-    --kb-rule: #fff;
-    --kb-muted: #b0b0b0;
-    --kb-link: #fff;
-    --kb-link-visited: #cfcfcf;
+    --kb-rule: #e3e8ef;
+    --kb-muted: #a3aebc;
+    --kb-link: #a8cff7;
+    --kb-link-visited: #c6baf0;
     --kb-focus: #fff;
-    --kb-selection-fg: #000;
-    --kb-selection-bg: #fff;
+    --kb-selection-fg: #0b1726;
+    --kb-selection-bg: #a8cff7;
     --kb-hud-bg: #000;
     --kb-orb-rim: #fff;
     --kb-orb-loss: rgb(0 0 0 / 0.55);
     --kb-pip: #fff;
     --kb-pip-empty: #555;
-    --kb-chip-bg: #1a1a1a;
+    --kb-chip-bg: #1a1f26;
     --kb-chip-own: #fff;
     --kb-vignette-color: #3c1478;
     --kb-vignette-edge: 0.55;
     --kb-vignette-foot-color: #5a1fb0;
     --kb-vignette-foot: 0.45;
 
-    --kb-grid: #4a4a4a;
-    --kb-frame: #000;
-    --kb-row-1: #262626;
-    --kb-row-2: #1f1f1f;
-    --kb-row-3: #2e2e2e;
-    --kb-head-bg: linear-gradient(#5a5a5a, #3c3c3c 50%, #2c2c2c 51%, #202020);
+    --kb-grid: #3a434f;
+    --kb-frame: #05070a;
+    --kb-row-1: #1d2229;
+    --kb-row-2: #181c22;
+    --kb-row-3: #242a32;
+    --kb-head-bg: repeating-linear-gradient(0deg, #1a2029 0 1px, transparent 1px 3px), linear-gradient(#4d5b6f, #36424f 50%, #2b3542 51%, #1f2731);
     --kb-head-fg: #fff;
     --kb-head-shadow: 0 1px 0 #000;
-    --kb-bar-bg: linear-gradient(#3e3e3e, #333 50%, #2a2a2a 51%, #232323);
+    --kb-bar-bg: linear-gradient(#323a45, #2a313a 50%, #232931 51%, #1e232a);
     --kb-bar-fg: #fff;
     --kb-bar-shadow: 0 1px 0 #000;
-    --kb-banner-bg: linear-gradient(#323232, #121212);
-    --kb-logo-fg: #f2f2f2;
-    --kb-logo-shadow: 1px 1px 0 #000, 2px 2px 0 #555;
-    --kb-nav-bg: linear-gradient(#3a3a3a, #262626);
+    --kb-banner-bg: repeating-linear-gradient(0deg, #2f3846 0 1px, transparent 1px 3px), linear-gradient(160deg, #46546a, #252d39 55%, #13171d);
+    /* Slate keeps its own banner: no glow. */
+    --kb-banner-glow: none;
+    --kb-banner-glow-phone: none;
+    --kb-logo-fg: #eef4fb;
+    --kb-logo-shadow: 0 1px 0 #000, 0 -1px 0 #000, 1px 2px 2px rgb(0 0 0 / 0.7);
+    --kb-nav-bg: linear-gradient(#36414f, #262e39 50%, #1f262f 51%, #171c23);
     --kb-nav-fg: #fff;
-    --kb-link-hover: #cfcfcf;
+    --kb-link-hover: #cfe4fb;
     --kb-icon-ink: #000;
-    --kb-icon-back: #8c8c8c;
-    --kb-icon-front: #d8d8d8;
-    --kb-icon-new: #555;
-    --kb-icon-hi: #f4f4f4;
-    --kb-icon-line: #8a8a8a;
-    --kb-icon-hot: #bdbdbd;
-    --kb-input-bg: #151515;
-    --kb-input-edge: #5e5e5e;
+    --kb-icon-back: #5c6b7e;
+    --kb-icon-front: #c9d3df;
+    --kb-icon-new: #3d7fcf;
+    --kb-icon-hi: #f4f8fc;
+    --kb-icon-line: #7d8ea3;
+    --kb-icon-hot: #8ec4f6;
+    --kb-input-bg: #0c0f13;
+    --kb-input-edge: #55616f;
     --kb-input-shadow: inset 1px 1px 2px rgb(0 0 0 / 0.6);
-    --kb-button-bg: linear-gradient(#6a6a6a 0%, #454545 48%, #2a2a2a 52%, #3c3c3c 100%);
+    --kb-button-bg: linear-gradient(#5d6a7b 0%, #435061 48%, #2f3946 52%, #465363 100%);
     --kb-button-edge: #000;
     --kb-button-fg: #fff;
     --kb-button-fg-shadow: 0 1px 0 #000, 0 0 5px rgb(255 255 255 / 0.35);
-    --kb-button-case: lowercase;
     --kb-button-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55), inset 0 -1px 0 rgb(0 0 0 / 0.25), 1px 2px 3px rgb(0 0 0 / 0.35);
     --kb-button-primary-shadow: var(--kb-button-shadow);
     --kb-button-primary-fg-shadow: 0 1px 0 #000, 0 0 5px rgb(255 255 255 / 0.35);
     --kb-button-weight: bold;
     --kb-button-tracking: 0.06em;
     --kb-button-tracking-small: 0.04em;
-    --kb-button-radius: 0;
-    --kb-button-primary-bg: linear-gradient(#5a5a5a, #3c3c3c 50%, #2c2c2c 51%, #202020);
+    --kb-button-primary-bg: linear-gradient(#4d5b6f, #36424f 50%, #2b3542 51%, #1f2731);
     --kb-button-primary-fg: #fff;
-    --kb-button-hover-bg: linear-gradient(#6e6e6e 0%, #505050 48%, #363636 52%, #484848 100%);
+    --kb-button-hover-bg: linear-gradient(#66748a 0%, #4b586b 48%, #36414f 52%, #4d5a6c 100%);
     --kb-button-hover-fg: #fff;
-    --kb-button-primary-hover-bg: linear-gradient(#6e6e6e, #505050 50%, #3c3c3c 51%, #2e2e2e);
+    --kb-button-primary-hover-bg: linear-gradient(#56657a, #3d4a5a 50%, #323d4b 51%, #262f3b);
     --kb-button-primary-hover-fg: #fff;
-    --kb-badge-a: #e8e8e8;
+    /* House: Factory (period-themes plan): the heads' pinstripes, the gel pills and their glyph discs. */
+    --kb-button-disc-bg: radial-gradient(circle at 35% 30%, #4f88cc, #0f2847 70%);
+    --kb-button-disc-edge: #000;
+    --kb-banner-pad: 12px;
+    --kb-table-radius-tl: 9px;
+    --kb-table-radius-tr: 9px;
+    --kb-button-radius: 999px;
+    --kb-button-pad: 0.2em 0.9em 0.2em 0.25em;
+    --kb-button-pad-small: 0.15em 0.7em 0.15em 0.2em;
+    --kb-button-glyph: inline-grid;
+    --kb-button-disc-size: 1.5em;
+    --kb-button-disc-radius: 999px;
+    --kb-button-disc-fg: #fff;
+    --kb-badge-a: #e3e8ef;
     --kb-badge-a-fg: #000;
-    --kb-badge-b: #2a2a2a;
-    --kb-badge-b-fg: #e8e8e8;
-    --kb-tag-bg: #1a1a1a;
-    --kb-mini-bg: #1a1a1a;
-    --kb-mini-rule: #e8e8e8;
+    --kb-badge-b: #242a32;
+    --kb-badge-b-fg: #e3e8ef;
+    --kb-tag-bg: #1a1f26;
+    --kb-mini-bg: #1a1f26;
+    --kb-mini-rule: #e3e8ef;
+    /* The logo in slate: the coin in slate and sky, the second word sky. */
+    --kb-logo-fg-2: #8ec4f6;
+    --kb-logo-mark: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 44'><path d='M3 21A19 19 0 0 1 41 21Z' fill='%23e8eef5'/><path d='M3 23A19 19 0 0 0 41 23Z' fill='%23163a66'/><path d='M33.5 7.5A17.5 17.5 0 0 1 39.6 21H33A13 13 0 0 0 33.5 7.5Z' fill='%23b7c4d3'/><path d='M6.6 26.5A16 16 0 0 0 16 38.6 18 18 0 0 1 9.4 26.5Z' fill='%233d7fcf'/><rect x='3' y='20' width='38' height='2' fill='%23d8f1ff'/><rect x='3' y='22' width='38' height='2' fill='%235fb6f5'/><circle cx='22' cy='12.5' r='4.3' fill='%230b1726'/><ellipse cx='20.6' cy='11' rx='1.5' ry='1' fill='%235d7189'/><circle cx='22' cy='32' r='4.3' fill='%23e8eef5'/><ellipse cx='20.6' cy='30.5' rx='1.5' ry='1' fill='%23ffffff'/><ellipse cx='11.5' cy='11.5' rx='4' ry='2' transform='rotate(-38 11.5 11.5)' fill='%23ffffff'/><circle cx='22' cy='22' r='19' fill='none' stroke='%23000000' stroke-width='2'/></svg>");
+    --kb-tagline-fg: #c9d3df;
+    --kb-banner-fg: #e3e8ef;
+    --kb-banner-focus: #fff;
   }
 }
 
 :root[data-kb-mode="dark"] {
-  --kb-fg: #e8e8e8;
-  --kb-bg: #141414;
+  --kb-fg: #e3e8ef;
+  --kb-bg: #111418;
   --kb-visit-ink: #f5d442;
-  --kb-rule: #fff;
-  --kb-muted: #b0b0b0;
-  --kb-link: #fff;
-  --kb-link-visited: #cfcfcf;
+  --kb-rule: #e3e8ef;
+  --kb-muted: #a3aebc;
+  --kb-link: #a8cff7;
+  --kb-link-visited: #c6baf0;
   --kb-focus: #fff;
-  --kb-selection-fg: #000;
-  --kb-selection-bg: #fff;
+  --kb-selection-fg: #0b1726;
+  --kb-selection-bg: #a8cff7;
   --kb-hud-bg: #000;
   --kb-orb-rim: #fff;
   --kb-orb-loss: rgb(0 0 0 / 0.55);
   --kb-pip: #fff;
   --kb-pip-empty: #555;
-  --kb-chip-bg: #1a1a1a;
+  --kb-chip-bg: #1a1f26;
   --kb-chip-own: #fff;
   --kb-vignette-color: #3c1478;
   --kb-vignette-edge: 0.55;
   --kb-vignette-foot-color: #5a1fb0;
   --kb-vignette-foot: 0.45;
 
-  --kb-grid: #4a4a4a;
-  --kb-frame: #000;
-  --kb-row-1: #262626;
-  --kb-row-2: #1f1f1f;
-  --kb-row-3: #2e2e2e;
-  --kb-head-bg: linear-gradient(#5a5a5a, #3c3c3c 50%, #2c2c2c 51%, #202020);
+  --kb-grid: #3a434f;
+  --kb-frame: #05070a;
+  --kb-row-1: #1d2229;
+  --kb-row-2: #181c22;
+  --kb-row-3: #242a32;
+  --kb-head-bg: repeating-linear-gradient(0deg, #1a2029 0 1px, transparent 1px 3px), linear-gradient(#4d5b6f, #36424f 50%, #2b3542 51%, #1f2731);
   --kb-head-fg: #fff;
   --kb-head-shadow: 0 1px 0 #000;
-  --kb-bar-bg: linear-gradient(#3e3e3e, #333 50%, #2a2a2a 51%, #232323);
+  --kb-bar-bg: linear-gradient(#323a45, #2a313a 50%, #232931 51%, #1e232a);
   --kb-bar-fg: #fff;
   --kb-bar-shadow: 0 1px 0 #000;
-  --kb-banner-bg: linear-gradient(#323232, #121212);
-  --kb-logo-fg: #f2f2f2;
-  --kb-logo-shadow: 1px 1px 0 #000, 2px 2px 0 #555;
-  --kb-nav-bg: linear-gradient(#3a3a3a, #262626);
+  --kb-banner-bg: repeating-linear-gradient(0deg, #2f3846 0 1px, transparent 1px 3px), linear-gradient(160deg, #46546a, #252d39 55%, #13171d);
+  /* Slate keeps its own banner: no glow. */
+  --kb-banner-glow: none;
+  --kb-banner-glow-phone: none;
+  --kb-logo-fg: #eef4fb;
+  --kb-logo-shadow: 0 1px 0 #000, 0 -1px 0 #000, 1px 2px 2px rgb(0 0 0 / 0.7);
+  --kb-nav-bg: linear-gradient(#36414f, #262e39 50%, #1f262f 51%, #171c23);
   --kb-nav-fg: #fff;
-  --kb-link-hover: #cfcfcf;
+  --kb-link-hover: #cfe4fb;
   --kb-icon-ink: #000;
-  --kb-icon-back: #8c8c8c;
-  --kb-icon-front: #d8d8d8;
-  --kb-icon-new: #555;
-  --kb-icon-hi: #f4f4f4;
-  --kb-icon-line: #8a8a8a;
-  --kb-icon-hot: #bdbdbd;
-  --kb-input-bg: #151515;
-  --kb-input-edge: #5e5e5e;
+  --kb-icon-back: #5c6b7e;
+  --kb-icon-front: #c9d3df;
+  --kb-icon-new: #3d7fcf;
+  --kb-icon-hi: #f4f8fc;
+  --kb-icon-line: #7d8ea3;
+  --kb-icon-hot: #8ec4f6;
+  --kb-input-bg: #0c0f13;
+  --kb-input-edge: #55616f;
   --kb-input-shadow: inset 1px 1px 2px rgb(0 0 0 / 0.6);
-  --kb-button-bg: linear-gradient(#6a6a6a 0%, #454545 48%, #2a2a2a 52%, #3c3c3c 100%);
+  --kb-button-bg: linear-gradient(#5d6a7b 0%, #435061 48%, #2f3946 52%, #465363 100%);
   --kb-button-edge: #000;
   --kb-button-fg: #fff;
   --kb-button-fg-shadow: 0 1px 0 #000, 0 0 5px rgb(255 255 255 / 0.35);
-  --kb-button-case: lowercase;
   --kb-button-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55), inset 0 -1px 0 rgb(0 0 0 / 0.25), 1px 2px 3px rgb(0 0 0 / 0.35);
   --kb-button-primary-shadow: var(--kb-button-shadow);
   --kb-button-primary-fg-shadow: 0 1px 0 #000, 0 0 5px rgb(255 255 255 / 0.35);
   --kb-button-weight: bold;
   --kb-button-tracking: 0.06em;
   --kb-button-tracking-small: 0.04em;
-  --kb-button-radius: 0;
-  --kb-button-primary-bg: linear-gradient(#5a5a5a, #3c3c3c 50%, #2c2c2c 51%, #202020);
+  --kb-button-primary-bg: linear-gradient(#4d5b6f, #36424f 50%, #2b3542 51%, #1f2731);
   --kb-button-primary-fg: #fff;
-  --kb-button-hover-bg: linear-gradient(#6e6e6e 0%, #505050 48%, #363636 52%, #484848 100%);
+  --kb-button-hover-bg: linear-gradient(#66748a 0%, #4b586b 48%, #36414f 52%, #4d5a6c 100%);
   --kb-button-hover-fg: #fff;
-  --kb-button-primary-hover-bg: linear-gradient(#6e6e6e, #505050 50%, #3c3c3c 51%, #2e2e2e);
+  --kb-button-primary-hover-bg: linear-gradient(#56657a, #3d4a5a 50%, #323d4b 51%, #262f3b);
   --kb-button-primary-hover-fg: #fff;
-  --kb-badge-a: #e8e8e8;
+  /* House: Factory (period-themes plan): the heads' pinstripes, the gel pills and their glyph discs. */
+  --kb-button-disc-bg: radial-gradient(circle at 35% 30%, #4f88cc, #0f2847 70%);
+  --kb-button-disc-edge: #000;
+  --kb-banner-pad: 12px;
+  --kb-table-radius-tl: 9px;
+  --kb-table-radius-tr: 9px;
+  --kb-button-radius: 999px;
+  --kb-button-pad: 0.2em 0.9em 0.2em 0.25em;
+  --kb-button-pad-small: 0.15em 0.7em 0.15em 0.2em;
+  --kb-button-glyph: inline-grid;
+  --kb-button-disc-size: 1.5em;
+  --kb-button-disc-radius: 999px;
+  --kb-button-disc-fg: #fff;
+  --kb-badge-a: #e3e8ef;
   --kb-badge-a-fg: #000;
-  --kb-badge-b: #2a2a2a;
-  --kb-badge-b-fg: #e8e8e8;
-  --kb-tag-bg: #1a1a1a;
-  --kb-mini-bg: #1a1a1a;
-  --kb-mini-rule: #e8e8e8;
+  --kb-badge-b: #242a32;
+  --kb-badge-b-fg: #e3e8ef;
+  --kb-tag-bg: #1a1f26;
+  --kb-mini-bg: #1a1f26;
+  --kb-mini-rule: #e3e8ef;
+  /* The logo in slate: the coin in slate and sky, the second word sky. */
+  --kb-logo-fg-2: #8ec4f6;
+  --kb-logo-mark: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 44'><path d='M3 21A19 19 0 0 1 41 21Z' fill='%23e8eef5'/><path d='M3 23A19 19 0 0 0 41 23Z' fill='%23163a66'/><path d='M33.5 7.5A17.5 17.5 0 0 1 39.6 21H33A13 13 0 0 0 33.5 7.5Z' fill='%23b7c4d3'/><path d='M6.6 26.5A16 16 0 0 0 16 38.6 18 18 0 0 1 9.4 26.5Z' fill='%233d7fcf'/><rect x='3' y='20' width='38' height='2' fill='%23d8f1ff'/><rect x='3' y='22' width='38' height='2' fill='%235fb6f5'/><circle cx='22' cy='12.5' r='4.3' fill='%230b1726'/><ellipse cx='20.6' cy='11' rx='1.5' ry='1' fill='%235d7189'/><circle cx='22' cy='32' r='4.3' fill='%23e8eef5'/><ellipse cx='20.6' cy='30.5' rx='1.5' ry='1' fill='%23ffffff'/><ellipse cx='11.5' cy='11.5' rx='4' ry='2' transform='rotate(-38 11.5 11.5)' fill='%23ffffff'/><circle cx='22' cy='22' r='19' fill='none' stroke='%23000000' stroke-width='2'/></svg>");
+  --kb-tagline-fg: #c9d3df;
+  --kb-banner-fg: #e3e8ef;
+  --kb-banner-focus: #fff;
 }

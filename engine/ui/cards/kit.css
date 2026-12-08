@@ -3,11 +3,13 @@
  * inheriting them, because a kit is drawn into the Lens, not into the glass itself, and would
  * otherwise take the 2003 board's body face. A card's color arrives as `--kb-tag`; with none, the glass's sweet.
  */
+/* world: glass */
+
 .kb-kit {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.6rem;
+  gap: var(--kb-glass-space-xs);
 }
 
 /* A named kit (a choice among its controls): the name over one row of the hold and the options (board 29's "Your tools, as the author"). */
@@ -16,11 +18,11 @@
 }
 
 .kb-kit-label {
-  margin: 0 0 8px;
+  margin: 0 0 var(--kb-glass-space-xs);
   font-family: var(--kb-glass-font-body);
-  font-size: var(--kb-glass-size-label);
-  font-weight: 800;
-  letter-spacing: 1.5px;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-label);
   text-transform: uppercase;
   color: var(--kb-glass-text);
 }
@@ -29,7 +31,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.6rem;
+  gap: var(--kb-glass-space-xs);
 }
 
 .kb-kit-tile {
@@ -37,19 +39,19 @@
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 0.6rem;
+  gap: var(--kb-glass-space-xs);
   box-sizing: border-box;
   min-height: 44px;
-  padding: 0.2rem 1.1rem;
+  padding: var(--kb-glass-space-2xs) var(--kb-glass-space-m);
   transform: skewX(var(--kb-glass-skew));
   border: 2px solid var(--kb-tile);
   background: var(--kb-glass-field);
   color: var(--kb-glass-text-2);
   font-family: var(--kb-glass-font-body);
-  font-size: var(--kb-glass-size-label);
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  line-height: 1.1;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-label);
+  line-height: var(--kb-glass-leading-snug);
   text-decoration: none;
   text-transform: uppercase;
   cursor: pointer;

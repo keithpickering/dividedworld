@@ -64,4 +64,12 @@ describe('puffAlpha and puffDone', () => {
     assert.equal(puffDone(end), true);
     assert.equal(puffDone(end + 1), true);
   });
+  test('takes a shorter fade when asked, as Present For You\'s 3 s', () => {
+    const t0 = PUFF.billowMs + PUFF.holdMs;
+    assert.equal(puffAlpha(t0, 3000), PUFF.full);
+    assert.ok(Math.abs(puffAlpha(t0 + 1500, 3000) - PUFF.full / 2) < 1e-9);
+    assert.equal(puffAlpha(t0 + 3000, 3000), 0);
+    assert.equal(puffDone(t0 + 3000 - 1, 3000), false);
+    assert.equal(puffDone(t0 + 3000, 3000), true);
+  });
 });

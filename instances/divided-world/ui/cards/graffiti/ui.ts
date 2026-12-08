@@ -31,6 +31,9 @@ export const ui: CardUi = {
   logDraw: GRAFFITI_LOG_DRAW,
   logWash: GRAFFITI_LOG_WASH,
   beneath: true,
+  sounds: [
+    'sponge.drag', 'sponge.pops', 'sponge.drips',
+  ],
   art: { color: '#d24a2c', ink: '#0d0301', canvas: graffitiCanvas, mark: graffitiMark, credit: graffitiArt.credit, tagline: 'Turn a post into a wall.' },
   summary: 'Turn a post into a wall anyone can tag. The author can wash it off; anyone can tag it again.',
   status: 'A wall anyone can tag',

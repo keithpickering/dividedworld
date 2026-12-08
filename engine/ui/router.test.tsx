@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { StrictMode, useEffect, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { KayfaProvider, type Kayfa } from './context.tsx';
-import { addressOf, Link, RouterProvider, searchOf, useLocation, useNavigate, useNavigation, usePendingFrom, usePrefetch, useNavigationGuard, useRouterAccount, useRouterInternals, type Location, type NavigationGuard } from './router.tsx';
+import { addressOf, Link, RouterProvider, searchOf, useLocation, useNavigate, useNavigation, usePendingFrom, usePrefetch, useNavigationGuard, useRouterAccount, useRouterInternals, useStop, type Location, type NavigationGuard } from './router.tsx';
 import { Routes, type Route } from './routes.tsx';
 import { ReadFailure } from './data/api.ts';
 import { resetReadAhead } from './ahead.ts';
@@ -307,6 +307,7 @@ let nav: ReturnType<typeof useNavigate>;
 let prefetch: ReturnType<typeof usePrefetch>;
 let navigation: ReturnType<typeof useNavigation>;
 let retry: ReturnType<typeof useRouterInternals>['retry'];
+let stop: ReturnType<typeof useStop>;
 const log: string[] = [];
 let seenState: unknown;
 
@@ -315,19 +316,20 @@ function Probe() {
   prefetch = usePrefetch();
   navigation = useNavigation();
   retry = useRouterInternals().retry;
+  stop = useStop();
   seenState = useLocation().state;
   return null;
 }
 function Index() { log.push(`index@${useLocation().path}`); return <p>index screen</p>; }
 
-function mount(load: Route['load'], { account = null as string | null, path = '/' } = {}) {
+function mount(load: Route['load'], { account = null as string | null, path = '/', known = true } = {}) {
   const routes: Route[] = [
     { path: '/', render: () => <Index /> },
     { path: '/t/:id', load, key: (p) => p.id!, render: (p, doc) => <p>thread {p.id}: {String(doc)}</p> },
     { path: '/plain/:id', render: (p) => <p>plain {p.id}</p> },
   ];
   window.history.replaceState(null, '', path);
-  function Account({ id }: { id: string | null }) { useRouterAccount(id); return null; }
+  function Account({ id }: { id: string | null }) { useRouterAccount(known ? id : undefined); return null; }
   let setAccount: (id: string | null) => void = () => undefined;
   function Shell() {
     const [id, set] = useState(account);
@@ -370,6 +372,33 @@ describe('the router loads before it moves', () => {
     await answer(calls[1], 'B1');
     expect(screen.getByText('thread b: B1')).toBeInTheDocument();
     expect(window.location.pathname).toBe('/t/b');
+  });
+  test('stop() cancels a pending load as Escape does: the old screen stays and the outcome is cancelled', async () => {
+    const { load, calls } = manualLoader();
+    mount(load);
+    act(() => nav('/t/a'));
+    act(() => stop());
+    expect(calls[0]!.signal.aborted).toBe(true);
+    expect(navigation.pending).toBeNull();
+    expect(navigation.outcome?.kind).toBe('cancelled');
+    await answer(calls[0], 'late');
+    expect(screen.getByText('index screen')).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/');
+  });
+  test('stop() with nothing out, and during a silent retry, changes nothing', async () => {
+    const { load, calls } = manualLoader();
+    mount(load, { path: '/t/a' });
+    await answer(calls[0], 'A1');
+    const before = navigation.outcome;
+    act(() => stop());
+    expect(navigation.outcome).toBe(before);
+    act(() => retry());
+    expect(navigation.pending?.silent).toBe(true);
+    act(() => stop());
+    expect(calls[1]!.signal.aborted).toBe(false);
+    expect(navigation.pending?.silent).toBe(true);
+    await answer(calls[1], 'A2');
+    expect(screen.getByText('thread a: A2')).toBeInTheDocument();
   });
   test('Escape aborts a pending load and the old screen stays', async () => {
     const { load, calls } = manualLoader();
@@ -732,6 +761,43 @@ describe('an account change while a page is shown or opening', () => {
     expect(screen.getByText('thread a: A-p2')).toBeInTheDocument();
     expect(window.location.pathname).toBe('/t/a');
     expect(navigation.pending).toBeNull();
+  });
+  describe('sign-out', () => {
+    const keys = ['kb-recent', 'kb-splash-board'];
+    beforeEach(() => { for (const k of keys) localStorage.setItem(k, '1'); localStorage.setItem('kb-keep', '1'); });
+    afterEach(() => { for (const k of [...keys, 'kb-keep']) localStorage.removeItem(k); });
+
+    test('the account going to null clears the recent pages and the board flag, and nothing else', () => {
+      const view = mount(manualLoader().load, { account: 'p1' });
+      expect(localStorage.getItem('kb-recent')).toBe('1');
+      view.setAccount(null);
+      expect(localStorage.getItem('kb-recent')).toBeNull();
+      expect(localStorage.getItem('kb-splash-board')).toBeNull();
+      expect(localStorage.getItem('kb-keep')).toBe('1');
+    });
+    test('the first account and a change between accounts clear nothing', () => {
+      const view = mount(manualLoader().load, { account: 'p1' });
+      view.setAccount('p2');
+      expect(localStorage.getItem('kb-recent')).toBe('1');
+      expect(localStorage.getItem('kb-splash-board')).toBe('1');
+    });
+    test('a session that resolves signed out on load (it expired while the tab was closed) clears the board flag only, and nothing else', () => {
+      mount(manualLoader().load, { account: null });
+      expect(localStorage.getItem('kb-recent')).toBe('1');
+      expect(localStorage.getItem('kb-splash-board')).toBeNull();
+      expect(localStorage.getItem('kb-keep')).toBe('1');
+    });
+    test('while the session is still unknown (the hook is given undefined) nothing is cleared', () => {
+      mount(manualLoader().load, { account: null, known: false });
+      expect(localStorage.getItem('kb-recent')).toBe('1');
+      expect(localStorage.getItem('kb-splash-board')).toBe('1');
+    });
+    test('a storage that throws does not break sign-out', () => {
+      const view = mount(manualLoader().load, { account: 'p1' });
+      const spy = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => { throw new Error('no'); });
+      expect(() => view.setAccount(null)).not.toThrow();
+      spy.mockRestore();
+    });
   });
   test('the first account the router hears of drops the prefetches made before it was known', () => {
     const { load, calls } = manualLoader();

@@ -2,13 +2,15 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { fogAlpha } from '../instances/divided-world/ui/hot-box/smoke.ts';
 import { FLOOR_DEPTH, roomHeightOf } from '../instances/divided-world/ui/steel-chair/chair.ts';
 import { inflateSync } from 'node:zlib';
-import { pageViolations } from './axe.ts';
+import { violations } from './axe.ts';
 import { watchPuff } from './puff-watch.ts';
+import { withSeeds } from './seeds.ts';
 import { borderBox, centerOf, padBox, SIDES, sampleHeads, slogTyped, type Rect } from './boxes.ts';
-import { settled } from './settled.ts';
+import { settled, settledPost } from './settled.ts';
+import { throttle } from './throttle.ts';
 import { lockTheSet } from './tune-dial.ts';
 import { BODY_FLOOR, REDRAWN_SHARE, redrawn, type Sample } from './shine-share.ts';
-import { FRAME_MOST_S, LID_SECONDS, NO_LID_BY_S } from './lid-watch.ts';
+import { LID_SECONDS, NO_LID_BY_S, VIRTUAL_FRAMES } from './lid-watch.ts';
 
 
 /** The room a post of chairs keeps: the stories' plays have ids that roll chairs. */
@@ -40,6 +42,7 @@ const ROOM_HEIGHT = roomHeightOf([]);
  * engine/ui/spin/Spin.test.tsx's case 4 holds it.
  */
 test.use({ bypassCSP: true, viewport: { width: 1440, height: 1120 } });
+test.beforeEach(({ page }) => throttle(page));
 
 const STORY = (name: string) => `/?fixture=boards&story=boards-26-origin-effects--${name}`;
 const box = (page: Page) => page.getByRole('group', { name: 'Origin', exact: true });
@@ -310,8 +313,8 @@ test('5. under Brighter effects the box\'s words and quote wear the bright ink; 
 
 test('6. Hot Box fills the box\'s row, the byline included, History stands over it, and a clearing opens on the words and not on History', async ({ page }) => {
   /* Poison: the History `<p>` loses its `data-kb-over-ink` mark (the smoke is then over the button, and a pointer on it opens a clearing). */
-  /* The smoke's canvas is sized (its picture made on a frame the paused clock would not give) before the clock stops. */
-  await open(page, 'hot-box', { frozen: true, ready: () => expect.poll(() => page.evaluate(() => (document.querySelector<HTMLCanvasElement>('.kb-origin canvas.dw-hotbox-smoke')?.width ?? 0) > 0), { message: 'the smoke is sized', timeout: 15_000 }).toBe(true) });
+  /* The smoke's canvas is sized (its picture made on a frame the paused clock would not give) before the clock stops: the effect says it is settling on the box's area until its canvas has its first size (and the chunk's load is said by the engine too). */
+  await open(page, 'hot-box', { frozen: true, ready: async () => { await expect(page.locator('.kb-origin .dw-hotbox').first()).toBeAttached(); await settledPost(page, page.locator('.kb-origin .dw-hotbox').first()); } });
   const smoke = box(page).locator('canvas.dw-hotbox-smoke');
   /* The smoke is the box's row's (Task 8 of docs/plans/2026-11-29-origin-row-plan.md): the byline under the band and the words, not the area alone. */
   await fills(smoke, rowEl(page), 'the smoke');
@@ -384,24 +387,15 @@ const REST_MS = 10_000;
 const CHAIR_SEEDS = [101, 104, 113];
 
 async function openChair(page: Page, name: string, seed: number, timeout = REST_MS) {
-  /* A run's seed is the one value read as `getRandomValues(new Uint32Array(1))`, as e2e/steel-chair.spec.ts replaces it; any other read is the page's own. */
-  await page.addInitScript((given: number) => {
-    const w = window as unknown as { __seed: number };
-    const real = crypto.getRandomValues.bind(crypto);
-    crypto.getRandomValues = ((a: ArrayBufferView) => {
-      if (a instanceof Uint32Array && a.length === 1) { a[0] = given; w.__seed = given; return a; }
-      return real(a as Uint8Array);
-    }) as typeof crypto.getRandomValues;
-  }, seed);
-  await page.goto(STORY(name));
+  /* The run's seed is named in the address (e2e/seeds.ts), as e2e/steel-chair.spec.ts names it. */
+  await page.goto(withSeeds(STORY(name), [seed]));
   await expect(box(page)).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('.dw-chair').first()).toBeAttached();
   await page.evaluate(() => document.fonts.ready);
   await area(page).scrollIntoViewIfNeeded();
-  await expect.poll(() => page.evaluate(() => {
-    const groups = [...document.querySelectorAll('.kb-origin .dw-chair-group')];
-    return groups.length === 1 && groups.every((g) => g.hasAttribute('data-rest'));
-  }), { timeout, message: 'one chair drawn and asleep' }).toBe(true);
+  /* The throw has entered, and then the effect says it is settling on the box's content area until every body sleeps. */
+  await expect.poll(() => page.locator('.kb-origin .dw-chair-group').count(), { timeout, message: 'one chair drawn' }).toBe(1);
+  await settledPost(page, page.locator('.kb-origin .dw-chair').first(), { timeout });
 }
 
 /* The ladder (Task 12) rests with the others' checks and its own room; a ladder takes longer to sleep than a chair, so its wait is the longer one. */
@@ -986,7 +980,7 @@ test('18. after the box changes from 1440 to 390 wide, the layers fill the area 
 for (const name of ['chair-landed', 'chair-landed-phone'] as const) {
   test(`19. axe finds nothing on ${name}`, async ({ page }) => {
     await openChairAt(page, name, name === 'chair-landed' ? { width: 1440, height: 1120 } : { width: 390, height: 844 });
-    expect(await pageViolations(page)).toEqual([]);
+    expect(await violations(page)).toEqual([]);
   });
 }
 
@@ -1004,14 +998,7 @@ const PUFF_MS = 600 + 400 + 4000;
 const OBJECT_SEED = 104;
 
 async function openObject(page: Page, name: string, seed = OBJECT_SEED) {
-  await page.addInitScript((given: number) => {
-    const real = crypto.getRandomValues.bind(crypto);
-    crypto.getRandomValues = ((a: ArrayBufferView) => {
-      if (a instanceof Uint32Array && a.length === 1) { a[0] = given; return a; }
-      return real(a as Uint8Array);
-    }) as typeof crypto.getRandomValues;
-  }, seed);
-  await page.goto(STORY(name));
+  await page.goto(withSeeds(STORY(name), [seed]));
   await expect(box(page)).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('.dw-chair').first()).toBeAttached();
   await page.evaluate(() => document.fonts.ready);
@@ -1033,29 +1020,23 @@ test('20. the extinguisher\'s puff is drawn in the box\'s area from its floor co
 });
 
 test('21. the can\'s lid leaves the box\'s area and is seen outside it', async ({ page }) => {
-  /* The watcher runs on the effect's own capped clock, so a slow machine takes longer in wall time: this only ends a hang. */
+  /* The watcher runs on virtual frames of 1/60 s (lid-watch.ts), so a slow machine takes longer in wall time and samples the arc as densely: this only ends a hang. */
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.addInitScript((given: number) => {
-    const real = crypto.getRandomValues.bind(crypto);
-    crypto.getRandomValues = ((a: ArrayBufferView) => {
-      if (a instanceof Uint32Array && a.length === 1) { a[0] = given; return a; }
-      return real(a as Uint8Array);
-    }) as typeof crypto.getRandomValues;
-  }, 101);
-  await page.goto(STORY('can'));
+  await page.addInitScript(VIRTUAL_FRAMES);
+  await page.goto(withSeeds(STORY('can'), [101]));
   if (POISON === 'lidclip') await page.addStyleTag({ content: '.kb-origin-area { overflow: hidden; }' });
-  await expect(page.locator('.dw-chair').first()).toBeAttached();
+  await expect(page.locator('.dw-chair').first(), 'the card\'s chunk loaded within 30 s').toBeAttached({ timeout: 30_000 });
   await page.evaluate(() => document.fonts.ready);
   await area(page).scrollIntoViewIfNeeded();
-  const seen = await page.evaluate(([frameMost, lidSeconds, noLidBy]) => new Promise<{ lids: number; outside: number; seen: number; gone: boolean }>((resolve) => {
+  const seen = await page.evaluate(([lidSeconds, noLidBy]) => new Promise<{ lids: number; outside: number; seen: number; gone: boolean }>((resolve) => {
     const a = document.querySelector<HTMLElement>('.kb-origin-area:has(.dw-chair)')!;
     const out = { lids: 0, outside: 0, seen: 0, gone: false };
-    /* The effect's own clock (Effect.tsx): each frame ages it by at most `frameMost`, so a slow frame does not age the lid as wall time would. */
+    /* The effect's own clock (Effect.tsx), read from the same virtual frames (lid-watch.ts): a frame is 1/60 s whatever the machine, so this samples the arc every 1/60 s. */
     let last = 0, clock = 0, lidFrom = -1;
     const clips = (el: Element): boolean => { const s = getComputedStyle(el); return s.overflowX !== 'visible' || s.overflowY !== 'visible' || /paint|strict|content/.test(s.contain) || s.clipPath !== 'none'; };
     const tick = (t: number): void => {
-      clock += last ? Math.min(frameMost, Math.max(0, (t - last) / 1000)) : 0;
+      clock += last ? (t - last) / 1000 : 0;
       last = t;
       const lid = a.querySelector<HTMLElement>('.dw-chair-lid');
       if (lid && lidFrom < 0) lidFrom = clock;
@@ -1080,11 +1061,12 @@ test('21. the can\'s lid leaves the box\'s area and is seen outside it', async (
         }
       } else if (out.lids > 0) { out.gone = true; resolve(out); return; }
       /* Stop once the lid has had its whole arc and some frames over, or when none has appeared by `noLidBy` of the effect's time. */
-      if (lidFrom < 0 ? clock > noLidBy : clock - lidFrom > lidSeconds + 3 * frameMost) { resolve(out); return; }
+      if (lidFrom < 0 ? clock > noLidBy : clock - lidFrom > lidSeconds + 0.5) { resolve(out); return; }
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
-  }), [FRAME_MOST_S, LID_SECONDS, NO_LID_BY_S] as const);
+    (window as unknown as { __releaseFrames: () => void }).__releaseFrames();
+  }), [LID_SECONDS, NO_LID_BY_S] as const);
   console.log(`origin can: ${seen.lids} frames with a lid, ${seen.outside} wholly outside the area, ${seen.seen} of them seen`);
   expect(seen.lids, 'a lid was drawn').toBeGreaterThan(0);
   expect(seen.outside, 'the lid was wholly outside the box\'s area at some frame').toBeGreaterThan(0);
@@ -1150,6 +1132,18 @@ const openBox = async (page: Page, name: string) => {
 
 /** The row, and the poison that moves it. */
 const rowEl = (page: Page) => box(page).locator(':scope > .kb-origin-row');
+/**
+ * The row's cover, once its card's Cover has landed. A card's Cover is lazy, and until it loads the cover host draws a plain stand-in
+ * (`.kb-row-cover-wait`, engine/ui/thread/cover.tsx) that is a `.kb-row-cover` too: a count of covers passes on it, a press on it opens nothing, and the
+ * card's Cover, when it lands, sets the row's height (Tune It Out's by 6.4 px, the chair's floor room by 57). So a case that measures or presses the cover
+ * waits for the stand-in to go (issues #1421 and #1425: on a loaded runner the chunk landed in the middle of the measurement).
+ */
+async function coverLanded(page: Page, kind = '.kb-row-cover') {
+  const cover = rowEl(page).locator(`:scope > ${kind}`);
+  await expect(cover).toHaveCount(1);
+  await expect(cover.locator(':scope > .kb-row-cover-wait'), "the card's Cover has landed").toHaveCount(0, { timeout: 10_000 });
+  return cover;
+}
 const PLAY = (n: string) => `00000000-0000-4000-8000-0000000002${n}`;
 
 /**
@@ -1314,10 +1308,9 @@ for (const [name, size, kind] of ROW_STORIES) {
     await page.setViewportSize(size);
     await openBox(page, name);
     await poisonRow(page);
-    const cover = rowEl(page).locator(`:scope > ${kind}`);
-    await expect(cover).toHaveCount(1);
-    /* The cover is placed from a ResizeObserver: wait until it is the row's rect, within a pixel, then measure. */
-    await expect.poll(async () => { const rr = await borderBox(rowEl(page)); const cc = await borderBox(cover); return SIDES.every((k) => Math.abs(cc[k] - rr[k]) <= 1); }, { message: 'the cover has taken its place', timeout: 10_000 }).toBe(true);
+    const cover = await coverLanded(page, kind);
+    /* The cover has landed; the box's content area says it is settling until the set has taken its place in the row (CoverProps.settling), and the row is read after that, not after a guess (#1425). */
+    await settledPost(page, area(page).first());
     const r = await borderBox(rowEl(page));
     const c = await borderBox(cover);
     const inside = await boxInside(page);
@@ -1380,28 +1373,30 @@ for (const [name, size] of FOLD_STORIES) {
 }
 
 /**
- * 32. A press on the bar opens the row; under full motion `data-kb-fold-moving` is set during the unfold, and under Motion Off it is never set and the row is there at once.
+ * 32. A press on the bar opens the row; under full motion the box's content area carries `data-kb-settling` during the unfold, and under Motion Off it is never set and the row is there at once.
  * Poison: a box whose unfold never marks its root (no motion), or Motion Off that still marks it.
  */
 for (const [motion, moves] of [['full', true], ['reduce', false]] as const) {
-  test(`32. fold: a press to open ${moves ? 'marks the box while it unfolds' : 'never marks the box, and the row is open at once'} (motion ${motion})`, async ({ page }) => {
+  test(`32. fold: a press to open ${moves ? 'marks the box content area while it unfolds' : 'never marks the box content area, and the row is open at once'} (motion ${motion})`, async ({ page }) => {
     await openBox(page, 'fold');
+    /* The fold's own mark is what is watched, so nothing else may hold the area's mark at the press: the fold card's lazy chunk says busy on the area while it loads (engine/ui/cards/Loading.tsx), and a mark already on is no change for the watcher below. */
+    await settledPost(page, area(page).first());
     /* Poison (KB_POISON=origin-row): Motion Off asked for in the full case (no unfold is marked), and a mark set by hand in the Off case (a box marked with nothing moving). */
     await page.evaluate((m) => document.documentElement.setAttribute('data-kb-motion', m), POISON === 'origin-row' && moves ? 'reduce' : motion);
     await page.evaluate(() => {
       const w = window as unknown as { __moving: string[] };
       w.__moving = [];
-      new MutationObserver((records) => { for (const r of records) if ((r.target as Element).hasAttribute('data-kb-fold-moving')) w.__moving.push((r.target as Element).className); }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['data-kb-fold-moving'] });
+      new MutationObserver((records) => { for (const r of records) if ((r.target as Element).hasAttribute('data-kb-settling')) w.__moving.push((r.target as Element).className); }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['data-kb-settling'] });
     });
     const before = (await borderBox(box(page))).bottom;
-    if (POISON === 'origin-row' && !moves) await page.evaluate(() => document.querySelector('.kb-origin')!.setAttribute('data-kb-fold-moving', ''));
+    if (POISON === 'origin-row' && !moves) await page.evaluate(() => document.querySelector('.kb-origin-area')!.setAttribute('data-kb-settling', ''));
     await foldToggle(page).click();
     await expect(rowEl(page)).toBeVisible();
     if (!moves) expect(await rowEl(page).evaluate((el) => el.getBoundingClientRect().height), 'the row is open by the next frame').toBeGreaterThan(20);
-    await expect.poll(() => page.evaluate(() => document.querySelector('[data-kb-fold-moving]') !== null), { message: 'the unfold ends', timeout: 10_000 }).toBe(false);
-    const seen = await page.evaluate(() => ({ marks: (window as unknown as { __moving: string[] }).__moving, left: document.querySelector('[data-kb-fold-moving]') !== null }));
-    if (moves) expect(seen.marks.some((c) => c.includes('kb-origin')), `the box carried data-kb-fold-moving during the unfold (saw ${JSON.stringify(seen.marks)})`).toBe(true);
-    else expect(seen.marks, 'nothing carried data-kb-fold-moving').toEqual([]);
+    await expect.poll(() => page.evaluate(() => document.querySelector('[data-kb-settling]') !== null), { message: 'the unfold ends', timeout: 10_000 }).toBe(false);
+    const seen = await page.evaluate(() => ({ marks: (window as unknown as { __moving: string[] }).__moving, left: document.querySelector('[data-kb-settling]') !== null }));
+    if (moves) expect(seen.marks.some((c) => c.includes('kb-origin-area')), `the box's content area carried data-kb-settling during the unfold (saw ${JSON.stringify(seen.marks)})`).toBe(true);
+    else expect(seen.marks, 'nothing carried data-kb-settling').toEqual([]);
     expect(seen.left, 'and nothing is left on it at rest').toBe(false);
     expect((await borderBox(box(page))).bottom, 'the box grew by the row').toBeGreaterThan(before + 40);
   });
@@ -1413,12 +1408,12 @@ for (const [motion, moves] of [['full', true], ['reduce', false]] as const) {
  */
 test('33. curtains-over-chair: the box is as tall a second after the curtain opens as it was shut', async ({ page }) => {
   await openBox(page, 'curtains-over-chair');
+  const cover = await coverLanded(page);
   await settled(page, { loops: true });
-  const cover = rowEl(page).locator(':scope > .kb-row-cover');
-  await expect(cover).toHaveCount(1);
-  /* The shut box is measured once its height has held for a few frames. */
-  let h0 = -1;
-  await expect.poll(async () => { const b = await borderBox(box(page)); const h = b.bottom - b.top; const held = Math.abs(h - h0) < 0.5; h0 = h; return held; }, { message: 'the shut box has stopped growing', intervals: [100, 100, 100, 100, 250], timeout: 10_000 }).toBe(true);
+  /* The chair's effect is attached under the curtain, and says it is settling on the box's content area until the floor's room is made (decision 7); the shut box is read after that (#1421). */
+  await expect(page.locator('.kb-origin .dw-chair').first()).toBeAttached();
+  await settledPost(page, area(page).first());
+  const h0 = await borderBox(box(page)).then((b) => b.bottom - b.top);
   const m = await centerOf(area(page));
   await page.mouse.click(m.x, m.y);
   await expect(cover).toHaveCount(0, { timeout: 5000 });
@@ -1466,4 +1461,27 @@ test("33c. curtains-landed: As it landed from the marks draws the moment's curta
   await expect(cover).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(rowEl(page).locator(':scope > .kb-row-cover')).toHaveCount(0);
+});
+
+/**
+ * 33d. The tag of a moment shown in a live box stands over the moment's own ring. Opened to As it landed from the box's marks, the box's area is no post's body, so no date bar lends the tag a hang:
+ * it stands in the moment's flow, unhung, and thread.css lifts what carries `data-kb-over-ink` inside a content area to z-index 2, under the ring's 3, which then paints its edge and glow over the tag
+ * (and its Reset and Back to now). The tag's own rule (moment.css) holds it at the ring's level, hung or not.
+ * Poison: the tag's rule that lifts it in a content area taken away (it then reads thread.css's 2).
+ */
+test("33d. curtains-landed: the unhung tag of the moment stands at or over its ring", async ({ page }) => {
+  await openBox(page, 'curtains-landed');
+  await box(page).getByRole('button', { name: /, 1 play/u }).first().click();
+  const lens = page.getByRole('dialog', { name: 'Cards on this post' });
+  await lens.getByRole('button', { name: /^1 play · Spritey/u }).click();
+  await lens.getByRole('button', { name: 'As it landed' }).click();
+  const tag = box(page).locator('.kb-moment-tag');
+  await expect(tag).toHaveCount(1);
+  await expect(tag, 'no date bar hangs it in a box').not.toHaveAttribute('data-kb-hung', /.*/u);
+  const z = await box(page).evaluate((el) => {
+    const level = (q: string) => { const n = parseInt(getComputedStyle(el.querySelector(q)!).zIndex, 10); return Number.isNaN(n) ? 0 : n; };
+    return { tag: level('.kb-moment-tag'), ring: level('.kb-moment-ring') };
+  });
+  expect(z.ring, 'the ring is lifted').toBeGreaterThan(0);
+  expect(z.tag, `the tag's z-index (${z.tag}) is at least the ring's (${z.ring})`).toBeGreaterThanOrEqual(z.ring);
 });

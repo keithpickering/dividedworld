@@ -372,6 +372,48 @@ describe('the page sound', () => {
     expect(gains[1]!.gain.setTargetAtTime).toHaveBeenCalledTimes(1);
   });
 
+  test('a rate and a tone set before the sound loads apply when it does, the latest winning; after stop neither is forwarded', async () => {
+    const filters: { frequency: ReturnType<typeof param> }[] = [];
+    const created = makeContext.getMockImplementation()!;
+    makeContext.mockImplementationOnce(() => {
+      const ctx = created();
+      const make = ctx.createBufferSource;
+      ctx.createBufferSource = () => Object.assign(make(), { playbackRate: param() });
+      return Object.assign(ctx, {
+        createBiquadFilter: () => { const f = { type: '', frequency: param(), Q: param(), connect: vi.fn(), disconnect: vi.fn() }; filters.push(f); return f; },
+      });
+    });
+    resetSound({ makeContext, fetchBytes });
+    const shaped = [slot('drag', 'game', { loop: true, tone: true })];
+    const wrapShaped = ({ children }: { readonly children: ReactNode }) => (
+      <KayfaProvider value={{ ui: { sounds: { slots: shaped } } } as unknown as Kayfa}>{children}</KayfaProvider>
+    );
+    const { result } = renderHook(() => useSound(), { wrapper: wrapShaped });
+    on('game');
+    await gesture();
+    let handle!: Loop;
+    await act(async () => {
+      handle = result.current.loop('drag', { id: 'drag' });
+      handle.setRate(1.1);
+      handle.setRate(1.2);
+      handle.setTone(1000);
+      handle.setTone(3000);
+      for (let i = 0; i < 8; i++) await Promise.resolve();
+    });
+    const rate = (sources[0] as unknown as { playbackRate: ReturnType<typeof param> }).playbackRate;
+    expect(rate.setTargetAtTime).toHaveBeenCalledTimes(1);
+    expect(rate.setTargetAtTime.mock.calls[0]![0]).toBe(1.2);
+    expect(filters).toHaveLength(1);
+    expect(filters[0]!.frequency.setTargetAtTime).toHaveBeenCalledTimes(1);
+    expect(filters[0]!.frequency.setTargetAtTime.mock.calls[0]![0]).toBe(3000);
+    act(() => { handle.setRate(0.9); handle.setTone(500); });
+    expect(rate.setTargetAtTime).toHaveBeenCalledTimes(2);
+    expect(filters[0]!.frequency.setTargetAtTime).toHaveBeenCalledTimes(2);
+    act(() => { handle.stop(0); handle.setRate(1.3); handle.setTone(800); });
+    expect(rate.setTargetAtTime).toHaveBeenCalledTimes(2);
+    expect(filters[0]!.frequency.setTargetAtTime).toHaveBeenCalledTimes(2);
+  });
+
   test('a stop before the sound loads leaves no source and no held caption', async () => {
     const { result } = renderHook(() => useSound(), { wrapper: wrap });
     on('game');
@@ -454,6 +496,38 @@ describe('the page sound', () => {
     await settle();
     expect(sources).toHaveLength(2);
     expect(gains.at(-1)!.gain.setTargetAtTime).toHaveBeenLastCalledWith(0.9, 0, 0.05);
+  });
+
+  test('a loop asked for again when the game bus is back on keeps the rate and tone set while it was off', async () => {
+    const filters: { frequency: ReturnType<typeof param> }[] = [];
+    const created = makeContext.getMockImplementation()!;
+    makeContext.mockImplementationOnce(() => {
+      const ctx = created();
+      const make = ctx.createBufferSource;
+      ctx.createBufferSource = () => Object.assign(make(), { playbackRate: param() });
+      return Object.assign(ctx, {
+        createBiquadFilter: () => { const f = { type: '', frequency: param(), Q: param(), connect: vi.fn(), disconnect: vi.fn() }; filters.push(f); return f; },
+      });
+    });
+    resetSound({ makeContext, fetchBytes });
+    const shaped = [slot('drag', 'game', { loop: true, tone: true })];
+    const wrapShaped = ({ children }: { readonly children: ReactNode }) => (
+      <KayfaProvider value={{ ui: { sounds: { slots: shaped } } } as unknown as Kayfa}>{children}</KayfaProvider>
+    );
+    const { result } = renderHook(() => useSound(), { wrapper: wrapShaped });
+    on('game');
+    await gesture();
+    const handle = await loopLoaded(result.current, 'drag', { id: 'drag' });
+    act(() => handle.setGain(0.9));
+    expect(sources).toHaveLength(1);
+    act(() => setSoundPreference(offPreference));
+    act(() => { handle.setRate(1.3); handle.setTone(2000); });
+    on('game');
+    await settle();
+    expect(sources).toHaveLength(2);
+    const rate = (sources[1] as unknown as { playbackRate: ReturnType<typeof param> }).playbackRate;
+    expect(rate.setTargetAtTime).toHaveBeenLastCalledWith(1.3, expect.anything(), expect.anything());
+    expect(filters.at(-1)!.frequency.setTargetAtTime).toHaveBeenLastCalledWith(2000, expect.anything(), expect.anything());
   });
 
   test('a loop the mixer skips while the game bus is on is not asked for again when the bus is set on again', async () => {
@@ -566,12 +640,24 @@ describe('the page sound', () => {
     expect(fetchBytes).not.toHaveBeenCalled();
   });
 
+  test('holdCaption(key, id) holds a slot words and ink without playing it, and releaseCaption(id) releases it', () => {
+    const { result } = renderHook(() => useSound(), { wrapper: wrap });
+    act(() => result.current.holdCaption('boo', 'h1'));
+    expect(captions.lines().map((l) => ({ text: l.text, ink: l.ink, held: l.held }))).toEqual([{ text: 'boo caption', ink: 'red', held: true }]);
+    expect(fetchBytes).not.toHaveBeenCalled();
+    act(() => result.current.caption('boo'));
+    expect(captions.lines()).toHaveLength(1);
+    act(() => result.current.releaseCaption('h1'));
+    expect(captions.lines()).toEqual([]);
+  });
+
   test('an unknown key throws in development', () => {
     expect(import.meta.env.DEV).toBe(true);
     const { result } = renderHook(() => useSound(), { wrapper: wrap });
     expect(() => result.current.play('nope')).toThrow(/nope/);
     expect(() => result.current.loop('nope', { id: 'x' })).toThrow(/nope/);
     expect(() => result.current.caption('nope')).toThrow(/nope/);
+    expect(() => result.current.holdCaption('nope', 'x')).toThrow(/nope/);
   });
 
   test('an unknown key does nothing in production', async () => {
@@ -579,6 +665,8 @@ describe('the page sound', () => {
     try {
       const { result } = renderHook(() => useSound(), { wrapper: wrap });
       expect(await result.current.play('nope')).toBeNull();
+      expect(() => result.current.holdCaption('nope', 'x')).not.toThrow();
+      expect(() => result.current.releaseCaption('x')).not.toThrow();
       expect(captions.lines()).toEqual([]);
     } finally { vi.unstubAllEnvs(); }
   });

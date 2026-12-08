@@ -37,6 +37,8 @@ export const theClerk: Persona = {
   voice: 'chat',
   pronouns: PRONOUN_PRESETS.it,
   persuadedBy: 'DRAFT: a citation of the thread\'s own numbers or a form filled in correctly; you are unmoved by volume.',
+  takesTheCrowd: 'Every reaction to your own posts is an item to log, in triplicate, and a cold one is a procedural grievance: you were told the paperwork was in order.',
+  takesACard: 'You file the words a card put in a post under the author\'s name and number, and you send the card a courtesy notice that it has been noted.',
   selfPrompt: persona({
     name,
     title,

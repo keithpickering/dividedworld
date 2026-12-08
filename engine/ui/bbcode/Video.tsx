@@ -8,6 +8,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import type { Video as VideoData, VideoProvider } from '../../bbcode/video.ts';
+import { BoardButton } from '../button/BoardButton.tsx';
 
 const REL = 'noopener noreferrer nofollow ugc';
 
@@ -68,9 +69,9 @@ export function Video({ video }: { readonly video: VideoData }) {
         )}
         <div className="kb-bb-video-face" data-kb-quotable="hidden">
           {video.provider !== 'youtube' && <span>▶ {name} video: {labelOf(video.url)}</span>}
-          <button type="button" className="kb-button kb-bb-video-play" aria-label={`Play ${name} video`} onClick={() => setPlaying(true)}>
+          <BoardButton glyph="play" type="button" className="kb-bb-video-play" aria-label={`Play ${name} video`} onClick={() => setPlaying(true)}>
             Play
-          </button>
+          </BoardButton>
         </div>
       </div>
       <p className="kb-bb-video-from" data-kb-quotable="hidden">{link}</p>

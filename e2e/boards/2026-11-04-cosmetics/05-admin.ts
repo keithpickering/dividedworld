@@ -15,6 +15,7 @@
  *  - Field and heading type, the buttons' measure and the table's art and cells are the glass's (type: false, position only); the recent awards' names and the belt art come from the instance.
  */
 import type { BoardManifest, Landmark } from '../../board-match.ts';
+import { withMoves, type Moves } from '../../board-moves.ts';
 
 /** A part held by its place from the Award panel's heading's corner. */
 const at = (id: string, role: string, name: string, more: Partial<Landmark> = {}): Landmark => ({ id, role, name, origin: 'award', type: false, box: 'position', ...more });
@@ -45,4 +46,32 @@ const manifest: BoardManifest = {
     at('head-by', 'columnheader', 'BY', { buildShift: { x: 29, y: -9 }, buildName: 'By', origin: 'recent' }),
   ],
 };
-export default manifest;
+/**
+ * The glass's scales (docs/plans/2026-12-03-glass-scales-plan.md, Task 11; docs/plans/2026-12-03-glass-language-design.md section 10): each move below is measured from this board's build before and after the
+ * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
+ *  - The page's bottom padding is the 2xl step (48px for 40px) and the lead and note are the `body` role at the `open` leading (1.5 for 1.5: the same), the columns' gap the xl step (32px for 28px), the panels' heads tracked at the
+ *    `label` step (0.09em for 2.5px), a label's margin the s and xs steps (12px and 8px for 12px and 6px) and a field's row the m step (16px for 14px): what stands under each panel's heading stands lower by the steps
+ *    above it, 2px at the first label to 10px at Grant, and the text is 2px narrower (the panel's inner gap).
+ */
+const SCALES: Moves = {
+  award: { y: 2, width: -2 },
+  trophy: { y: 4, width: -2 },
+  who: { y: 6, width: -2 },
+  line: { y: 8, width: -2 },
+  'award-button': { y: 6 },
+  grant: { y: 10, width: -2 },
+  item: { y: 4, width: -2.4 },
+  'grant-who': { y: 4, width: -2.4 },
+  copies: { y: 4, width: -1.2 },
+  'grant-button': { y: 2 },
+  make: { x: 2, width: -2 },
+  name: { y: 4, width: -2 },
+  kind: { y: 8, width: -2 },
+  'make-button': { y: 6 },
+  recent: { x: 2, y: 10, width: -2 },
+  'head-trophy': { y: 2 },
+  'head-to': { y: 2 },
+  'head-by': { y: 2, width: -2.9 },
+};
+
+export default withMoves(manifest, SCALES);

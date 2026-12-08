@@ -235,6 +235,23 @@ describe('the front door', () => {
     expect(within(lens).getByRole('button', { name: 'Fire, 1. React' })).toBeInTheDocument();
   });
 
+  test('a play\'s message is the caster\'s words on it, as a thread\'s play carries them', () => {
+    drawWith([{ by: 'bo', body: 'Words.', reactions: {}, plays: [{ card: 'noted', by: 'ann', config: {}, message: 'Nice one' }] }]);
+    expect(notedSeen!.plays[0]!.message).toBe('Nice one');
+  });
+
+  test('the Lens shows each caster with their own picture, as a thread\'s does', async () => {
+    function Faces() {
+      const k = useKayfa();
+      const cast = k.ui.frontDoor.cast.map((c) => (c.key === 'ann' ? { ...c, avatarSquare: '/x/ann.png' } : c));
+      return <KayfaProvider value={{ ...k, ui: { ...k.ui, frontDoor: { ...k.ui.frontDoor, cast } } }}><FrontDoor /></KayfaProvider>;
+    }
+    renderInWorld(<Faces />, { cards: [test_card] });
+    await userEvent.click(within(document.querySelector('[data-kb-seq="2"] .kb-act-meta') as HTMLElement).getByRole('button', { name: /Whoops/ }));
+    const lens = await screen.findByRole('dialog', { name: 'Cards on this post' });
+    expect(lens.querySelector('.kb-lens-face img')?.getAttribute('src')).toBe('/x/ann.png');
+  });
+
   test('a post with a play of a card draws that card\'s effect around its words, once, and not on the other post', () => {
     draw();
     const effect = screen.getByTestId('effect');

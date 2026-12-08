@@ -23,6 +23,7 @@ import { outcomePostMost, type RuleLine } from '../../../engine/system/judgment.
 import type { Models } from '../../../engine/system/model.ts';
 import { tokenCounter } from '../../../engine/system/tokens.ts';
 import type { Trim } from '../../../engine/system/validate.ts';
+import { seeOf } from '../_shared/diary-reads.ts';
 import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { readContext } from '../_shared/pool-read.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
@@ -108,7 +109,7 @@ export async function runConcessions(db: Db, models: Models, instance: Instance,
   const learn = async (staff: string) => {
     const have = known.get(staff);
     if (have) return have;
-    const full = await learnMod(db, roster, settings, staff);
+    const full = await learnMod(db, roster, settings, staff, seeOf(tuned, clock()));
     known.set(staff, full);
     return full;
   };
@@ -153,7 +154,7 @@ export async function runConcessions(db: Db, models: Models, instance: Instance,
     budget.take();
     callsMade = 1;
     const made = await callConcession(models, settings, persona, {
-      persona, office: 'mod', offices: tuned.system.offices, pronouns: mod.pronouns, order: mod.standing.order, career: mod.career, memory: mod.memory, notes: mod.notes, rules,
+      persona, office: 'mod', offices: tuned.system.offices, pronouns: mod.pronouns, order: mod.standing.order, career: mod.career, memory: mod.memory, notes: mod.notes, ...mod.read, rules,
       allowance: mod.standing.allowance, beat: mod.standing.beat, ruleDaysMost: settings.modBots.ruleDaysMost, expiryLeastHours: settings.moveExpiryLeastHours, names: (id) => mod.names[id] ?? 'a character',
       board: { name: v.board_name, premise: v.board_premise ?? '' }, thread: v.thread, title: heard.title, read: heard.read,
       charges: v.charges.map((c) => ({ rule: c.rule ?? 'a breach of the rules', band: c.band, cause: c.cause })),

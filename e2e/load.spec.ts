@@ -3,8 +3,9 @@ import { expect, test, type Page } from '@playwright/test';
 /* The forum-load design's end to end: the demo world with every api answer 300 ms late (`?latency=`, web/src/data/backend.ts). */
 const LATENCY = '/b/general?latency=300';
 
-const meter = (page: Page) => page.getByRole('progressbar', { name: 'Loading the page' });
-const banner = (page: Page) => page.locator('.kb-address-text');
+const meter = (page: Page) => page.locator('.kb-tb').getByRole('progressbar', { name: 'Loading the page' });
+const address = (page: Page) => page.locator('.kb-tb').getByRole('textbox', { name: 'Address' });
+const banner = (page: Page) => page.locator('.kb-tb-status-text');
 const rows = (page: Page) => page.locator('.kb-thread-row');
 
 async function openBoard(page: Page) {
@@ -32,6 +33,8 @@ test('a click to a thread keeps the board on screen, shows the meter and Opening
   await expect(banner(page)).toContainText('Opening ');
   await expect(banner(page)).toContainText('…');
   await expect(meter(page)).toBeVisible();
+  /* The Address holds the page still shown, until the new one lands. */
+  await expect(address(page)).toHaveValue(/\/b\/general/u);
   /* Mid-load the board's list is still what is shown. */
   await expect(list).toBeVisible();
   await expect(page.locator('#post-1')).toHaveCount(0);
@@ -86,11 +89,12 @@ test('an address with a thread that does not exist shows "The thread you request
 });
 
 /*
- * The banner holds still while a page opens (the owner's word of 2026-11-22): `Opening {host}{path}…` is longer than the host at rest, and
- * nothing around it may move for that, neither the banner's height nor any of its pieces, so the page under it does not jump on every click.
- * The address is the one thing allowed to change, and only its words. Measured at a desk, between the desk and the phone, and on a phone.
+ * The banner holds still while a page opens (the owner's word of 2026-11-22): the toolbar's `Opening page {address}…` is longer than its
+ * words at rest, and nothing around it may move for that, neither the toolbar, the banner's height nor any of its pieces, so the page
+ * under it does not jump on every click. The address is the one thing allowed to change, and only its words. Measured at a desk, between
+ * the desk and the phone, and on a phone.
  */
-const STILL = ['.kb-banner', '.kb-logo', '.kb-tagline', '.kb-address', '.kb-meter', '.kb-banner-search', '.kb-menu-button', '.kb-nav', '.kb-frame > .kb-page'];
+const STILL = ['.kb-tb', '.kb-tb-addr', '.kb-banner', '.kb-logo', '.kb-tagline', '.kb-meter', '.kb-banner-search', '.kb-menu-button', '.kb-nav', '.kb-frame > .kb-page'];
 for (const [label, viewport] of [['desk', { width: 1280, height: 800 }], ['mid', { width: 700, height: 800 }], ['phone', { width: 390, height: 800 }]] as const) {
   test(`${label}: the banner and the page under it hold still while a page opens`, async ({ page }) => {
     await page.setViewportSize(viewport);
@@ -103,11 +107,19 @@ for (const [label, viewport] of [['desk', { width: 1280, height: 800 }], ['mid',
       return `${s}: ${Math.round(r.x)},${Math.round(r.y)} ${Math.round(r.width)}x${Math.round(r.height)}`;
     }), STILL);
     const rest = await boxes();
+    const meterAtRest = viewport.width > 860 ? null : await page.locator('.kb-tb .kb-meter').boundingBox();
     await rows(page).first().locator('.kb-thread-title').click();
     await expect(banner(page)).toContainText('Opening ');
     expect(await boxes()).toEqual(rest);
-    /* The address is one line, whatever it says. */
-    const lines = await banner(page).evaluate((e) => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)));
-    expect(lines).toBe(1);
+    if (viewport.width > 860) {
+      /* The status words are shown from 861px up (toolbar.css), and they are one line, whatever they say. */
+      const lines = await banner(page).evaluate((e) => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)));
+      expect(lines).toBe(1);
+    } else {
+      /* At 860px and under the words are not shown (display: none), so there is no line to count: the meter, which stays, does not move. */
+      const meter = page.locator('.kb-tb .kb-meter');
+      await expect(meter).toBeVisible();
+      expect(await meter.boundingBox()).toEqual(meterAtRest);
+    }
   });
 }

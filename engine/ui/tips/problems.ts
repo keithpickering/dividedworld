@@ -2,17 +2,19 @@
  * What an instance's UI must fill exactly, checked beside `instanceProblems` (engine/rules/instance.ts), which checks its
  * rules: `onboarding.tips` has every tip key the engine knows and none it does not, each with a title and a line, and the
  * welcome letter is text; the licensing names an https source and has terms; the code of conduct has a positive whole version and sections with unique keys, each with a title and text; `copy.marquees`, when given, is a non-empty list of names of 1 to 20 characters; `copy.badges`, when given, is a non-empty list of pairs of two words of 12 characters between them; the front door names only cast
- * members, reactions and ranks the instance has, and cards with a `CardUi`; and a card's `sounds`, when it names any, are keys of the instance's `sounds.slots`. Pure, so the self-test can plant each defect; the build runs it
+ * members, reactions and ranks the instance has, and cards with a `CardUi`, each play landing where it sits by its card's own `canApply`; and a card's `sounds`, when it names any, are keys of the instance's `sounds.slots`. Pure, so the self-test can plant each defect; the build runs it
  * against the real instance (instances/divided-world/ui/index.test.tsx).
  */
 import type { Instance } from '../../rules/types.ts';
-import type { CardRules } from '../../rules/cards.ts';
+import type { CardEffect, CardRules, CardTarget } from '../../rules/cards.ts';
+import { parse } from '../../bbcode/parse.ts';
+import { visibleWalk } from '../../bbcode/visible.ts';
 import { MAP, type ClassMarks, type FrontDoorPost, type InstanceUi } from '../types.ts';
 import type { CardPlay, CardUi } from '../cards/types.ts';
 import { QUADRANTS, type Quadrant } from '../../rules/types.ts';
 import { ACTION_TIPS, TIP_KEYS } from './keys.ts';
 import { wordsProblems } from '../cards/lens-words.ts';
-import { surfaceMost } from '../../rules/cards.ts';
+import { casterMessage, surfaceMost } from '../../rules/cards.ts';
 import { coatsOf, paintedCount } from '../../rules/surface.ts';
 import { localKey, singleEmoji } from '../../rules/emoji.ts';
 import { CONDUCT_TEMPLATES, TEMPLATES } from '../../mail/conduct.ts';
@@ -363,21 +365,33 @@ function frontDoorProblems(ui: Pick<InstanceUi, 'frontDoor' | 'cards'>, instance
       if (emoji !== null && QUADRANTS.includes(play.config.quadrant as Quadrant)) local.add(localKey(emoji));
     }
     for (const key of Object.keys(post.reactions ?? {})) if (!reactions.has(key) && !local.has(key)) out.push(`front door post ${i} has a reaction "${key}", which the instance does not have`);
+    /* Where a play lands is judged as a thread would judge it: on the post's visible text, with the plays before it on the post as its effects. */
+    const seen = visibleWalk(parse(post.body));
+    const target: CardTarget = { reach: 'post', act: frontDoorId(String(i)), kind: 'post', length: post.body.length, text: seen.text, links: seen.links };
     (post.plays ?? []).forEach((play, j) => {
       if (!keys.has(play.by)) out.push(`front door post ${i} has a play by "${play.by}", who is not in the cast`);
       if (!cards.has(play.card)) out.push(`front door post ${i} plays "${play.card}", which has no CardUi`);
       const rules = (instance.cards ?? []).find((c) => c.key === play.card);
-      if (rules !== undefined) out.push(...playRulesProblems(`front door post ${i} play ${j} ("${play.card}")`, `front door post ${i} play ${j}`, play, rules, keys, instance.settings, { version: frontDoorId(String(i)), body: post.body }));
+      if (rules === undefined) return;
+      const who = `front door post ${i} play ${j} ("${play.card}")`;
+      out.push(...playRulesProblems(who, `front door post ${i} play ${j}`, play, rules, keys, instance.settings, { version: frontDoorId(String(i)), body: post.body }));
+      const config = rules.validateConfig(play.config);
+      if (!config.ok) return;
+      const before: CardEffect[] = (post.plays ?? []).slice(0, j).map((p, k) => ({ card: p.card, act: frontDoorId(`${i}:${k}`), ...(QUADRANTS.includes(p.config.quadrant as Quadrant) ? { quadrant: p.config.quadrant as Quadrant } : {}) }));
+      const lands = rules.canApply(target, before, config.value);
+      if (!lands.ok) out.push(`${who} is refused where it lands: ${lands.why}`);
     });
   });
   return out;
 }
 
-/** A play held to its card's rules: its config, its state, and the draws on its surface, each as the card itself would take them. */
+/** A play held to its card's rules: its config, its message, its state, and the draws on its surface, each as the card itself would take them. */
 function playRulesProblems(who: string, at: string, play: NonNullable<FrontDoorPost['plays']>[number], rules: CardRules, cast: ReadonlySet<string>, settings: Instance['settings'], post: { readonly version: string; readonly body: string }): string[] {
   const out: string[] = [];
   const config = rules.validateConfig(play.config);
   if (!config.ok) out.push(`${who} has a config the card refuses: ${config.why}`);
+  const said = casterMessage(play.message);
+  if (!said.ok) out.push(`${who} has a message the card refuses: ${said.why}`);
   if (play.state !== undefined) {
     if (rules.validateState === undefined) out.push(`${who} has a state, and the card keeps none`);
     else {

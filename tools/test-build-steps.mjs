@@ -17,11 +17,19 @@
  */
 import fs from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { steps, problems, runSteps, defaultJobs, SERIAL, AFTER, OUTSIDE_THE_BUILD, SCRIPTS } from './build.mjs';
+import { steps, problems, runSteps, defaultJobs, SERIAL, AFTER, OUTSIDE_THE_BUILD, SCRIPTS, UI_STEP } from './build.mjs';
 
 const TRACKED = new Set(execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean));
 const PKG = JSON.parse(fs.readFileSync('package.json', 'utf8')).scripts;
-const REAL = { plain: steps(), checked: steps({ check: true }), tracked: TRACKED, scripts: PKG, outside: OUTSIDE_THE_BUILD };
+const REAL = {
+  plain: steps(),
+  checked: steps({ check: true }),
+  noUi: steps({ withoutUi: true }),
+  checkedNoUi: steps({ check: true, withoutUi: true }),
+  tracked: TRACKED,
+  scripts: PKG,
+  outside: OUTSIDE_THE_BUILD,
+};
 
 let failures = 0;
 
@@ -221,6 +229,21 @@ const test = async (name, fn) => {
   });
   await test('a zero constrained memory is no limit, and there is always at least one worker', () => defaultJobs({ available: 1, totalMem: 1 * GB, constrainedMem: 0 }).jobs === 1 && /totalmem/.test(defaultJobs({ ...base }).memHow));
 }
+
+/* ---- --without-ui: CI's build job leaves test:ui to the sharded ui job (design section 5, issue #1441) ---- */
+red('--without-ui removes nothing',
+  { noUi: REAL.plain }, /--without-ui must remove exactly "npm run test:ui"/);
+red('--without-ui removes another step as well',
+  { noUi: drop(drop(REAL.plain, UI_STEP), HERO) }, /--without-ui must remove exactly "npm run test:ui"/);
+red('--without-ui reorders the steps it keeps',
+  { noUi: [...drop(drop(REAL.plain, UI_STEP), HERO), HERO] }, /--without-ui must remove exactly "npm run test:ui"/);
+red('--check --without-ui does not prepend the type check',
+  { checkedNoUi: REAL.noUi }, /--check --without-ui must be the --without-ui list with the type check prepended/);
+red('--check --without-ui is the --check list, test:ui and all',
+  { checkedNoUi: REAL.checked }, /--check --without-ui must be the --without-ui list with the type check prepended/);
+red('test:ui is not a step of the build at all, so the flag would remove nothing',
+  { plain: drop(REAL.plain, UI_STEP), checked: drop(REAL.checked, UI_STEP), noUi: drop(REAL.plain, UI_STEP),
+    checkedNoUi: ['npm run typecheck', ...drop(REAL.plain, UI_STEP)] }, /"npm run test:ui" must be in STEPS exactly once/);
 
 /* ---- the exit ---- */
 {

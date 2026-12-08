@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import { expect, test, type Page } from '@playwright/test';
 import { SMOKE, fogAlpha, holeRadius } from '../instances/divided-world/ui/hot-box/smoke.ts';
 import { settled } from './settled.ts';
+import { budgetFrom, reference } from './budget.ts';
 
 /**
  * Hot Box as a browser draws it (docs/plans/2026-11-15-hot-box-plan.md, Task 7, as amended for forced colors, and docs/plans/2026-11-15-hot-box-fog-plan.md,
@@ -35,6 +36,14 @@ if (!Number.isFinite(SWEEP_PX_S)) throw new Error('SWEEP_PX_S is not in instance
 /* The ladder's budget, read from the effect's own source (importing the effect would pull in React and its stylesheet), and refused if it is not found. */
 const FOG_BUDGET_MS = Number(/export const FOG_BUDGET_MS = (\d+(?:\.\d+)?)/.exec(readFileSync(new URL('../instances/divided-world/ui/hot-box/ladder.ts', import.meta.url), 'utf8'))?.[1]);
 if (!Number.isFinite(FOG_BUDGET_MS)) throw new Error('FOG_BUDGET_MS is not in instances/divided-world/ui/hot-box/ladder.ts');
+/**
+ * The cost budget is nominal (e2e/budget.ts, #1310): the throttled case times the reference between its sweep's setup and its end, at the throttle it is judged at, and judges against
+ * `FOG_BUDGET_MS * max(1, median reference / FOG_REFERENCE_NOMINAL_MS)`, or stops with a TRIPWIRE past 2.5 times it. FOG_REFERENCE_NOMINAL_MS is the reference's time at the 4x throttle the
+ * budget is set at: 371 ms, the median of five runs on 2026-12-06 (three sets of five gave medians of 365.7, 371.1 and 407.6; 83.6 to 91.9 ms unthrottled), headless Chromium on an Intel Xeon at 2.30 GHz,
+ * 4 vCPUs, nothing else running. `KB_CPU_THROTTLE=2` slows the case a further 2x, as a runner twice as slow would.
+ */
+const FOG_REFERENCE_NOMINAL_MS = 371;
+const EXTRA_THROTTLE = Number(process.env.KB_CPU_THROTTLE ?? 1);
 /* The frames painted at the ladder's last rung before the fog's cost there is judged: as many as the ladder judges its own mean on, read from the effect's
  * source as the budget is, so that it is a mean. */
 const LADDER_SETTLED = Number(/const LADDER_FIRST = (\d+)/.exec(readFileSync(new URL('../instances/divided-world/ui/hot-box/ladder.ts', import.meta.url), 'utf8'))?.[1]);
@@ -733,16 +742,22 @@ test.describe('what the fog costs', () => {
     for (const rate of [1, 4]) {
       test(`${label} at ${rate}x CPU: the fog's painter is within ${FOG_BUDGET_MS} ms a frame, or the ladder has stepped down to where it is`, async ({ page }) => {
         test.setTimeout(90_000);
-        if (rate > 1) await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate });
+        if (rate > 1 || EXTRA_THROTTLE > 1) await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: rate * EXTRA_THROTTLE });
+        /* The reference is timed at the throttle the case runs at, twice on the blank page before the sweep and once after it, and the budget is scaled by their median. */
+        const refs: number[] = rate === 4 ? [await reference(page), await reference(page)] : [];
         const got = await sweepFor(page, rate === 4 ? 6000 : 3000, story);
+        if (rate === 4) refs.push(await reference(page));
+        /* Before anything is asserted, so a runner too slow to judge says so (a TRIPWIRE) and is not read as a miss. */
+        const budget = rate === 4 ? budgetFrom(FOG_BUDGET_MS, FOG_REFERENCE_NOMINAL_MS, refs) : FOG_BUDGET_MS;
         const text = `${label}, ${rate}x CPU, pointer sweeping ${rate === 4 ? 6 : 3} s${got.waited ? ` and ${(got.waited.ms / 1000).toFixed(1)} s past it, waiting for the ladder to settle${got.waited.capped ? ', which it had not by the cap' : ''}` : ''}: ${got.frames} frames, mean ${got.mean.toFixed(2)} ms, mean at the rung it settled on ${got.atRung.toFixed(2)} ms over ${got.atRungFrames} frames, worst ${got.max.toFixed(1)} ms, ladder rung ${got.level}`;
         test.info().annotations.push({ type: 'cost', description: text });
         console.log(`hot-box cost: ${text}`);
         expect(got.frames, 'the painter ran').toBeGreaterThan(10);
         /* Only the throttled run is held to the budget (a phone's speed); the unthrottled one is the figure to compare it with. */
         if (rate === 4) {
+          console.log(`hot-box budget: ${FOG_BUDGET_MS} ms nominal, ${budget.toFixed(2)} ms on this runner (references ${refs.map((r) => r.toFixed(0)).join(', ')} ms against a nominal ${FOG_REFERENCE_NOMINAL_MS}, extra throttle ${EXTRA_THROTTLE})`);
           expect(got.atRungFrames, 'the ladder has settled: frames were painted at its last rung').toBeGreaterThanOrEqual(LADDER_SETTLED);
-          expect(got.atRung, `the ladder settled on rung ${got.level} and the frames painted at it are within the budget`).toBeLessThanOrEqual(FOG_BUDGET_MS);
+          expect(got.atRung, `the ladder settled on rung ${got.level} and the frames painted at it are within the budget of ${budget.toFixed(2)} ms (${FOG_BUDGET_MS} ms scaled to this runner)`).toBeLessThanOrEqual(budget);
         }
       });
     }

@@ -51,6 +51,7 @@ import { frontDoorId, frontDoorPlayId } from './ids.ts';
 import { absolutePictures, absoluteSrc } from './pictures.ts';
 import { ENGINE_DEFAULT_PRONOUNS } from '../../rules/pronouns.ts';
 import { forgedList } from '../../bbcode/quoted.ts';
+import { BoardButton } from '../button/BoardButton.tsx';
 
 /** The instant every staged Act and play carries: a made-up thread has no real time. */
 const STAGED_AT = '2026-01-01T00:00:00.000Z';
@@ -92,12 +93,11 @@ interface Stores { readonly plays: Plays; readonly tallies: Tallies; readonly mi
 const noSpin = () => {};
 const stagedRelease: EffectProps['release'] = async () => ({ ok: false, error: 'nothing on the front door is saved' });
 
-function Post({ staged, stores, nameOf }: { readonly staged: Staged; readonly stores: Stores; readonly nameOf: (c: Id | null) => string }) {
+function Post({ staged, stores, nameOf, faceOf }: { readonly staged: Staged; readonly stores: Stores; readonly nameOf: (c: Id | null) => string; readonly faceOf: (c: Id | null) => string | null }) {
   const { act, person } = staged;
   const seq = act.seq!;
   const name = person?.character.name ?? 'A character';
-  /* The sample cast has no pictures. */
-  const marks = <PostMarks post={act.id} plays={stores.plays} to={null} moments={false} nameOf={nameOf} faceOf={() => null} tallies={stores.tallies} mine={stores.mine} onSpin={noSpin} />;
+  const marks = <PostMarks post={act.id} plays={stores.plays} to={null} moments={false} nameOf={nameOf} faceOf={faceOf} tallies={stores.tallies} mine={stores.mine} onSpin={noSpin} />;
   const body = typeof act.currentPayload.body === 'string' ? act.currentPayload.body : '';
   /* A post wearing a card that folds the row is drawn as the thread draws it (thread/fold.tsx): a bar with the marks in it, and the row behind. A staged post's plays are live at the staged instant. */
   const { ui } = useKayfa();
@@ -137,7 +137,7 @@ function useHighContrast(): boolean {
 
 /** The visitor's own mute for the door's game sound; its press is the gesture that unlocks audio, so it needs no other code. */
 function SoundToggle({ on, set }: { readonly on: boolean; readonly set: (on: boolean) => void }) {
-  return <button type="button" className="kb-button" aria-pressed={on} onClick={() => set(!on)}>Sound: {on ? 'on' : 'off'}</button>;
+  return <BoardButton glyph="sound" type="button" aria-pressed={on} onClick={() => set(!on)}>Sound: {on ? 'on' : 'off'}</BoardButton>;
 }
 
 export function FrontDoor() {
@@ -162,6 +162,8 @@ export function FrontDoor() {
     return [c.key, person] as const;
   })), [door.cast, instance.ranks]);
   const nameOf = useCallback((id: Id | null) => door.cast.find((c) => idOf(c.key) === id)?.name ?? 'A character', [door.cast]);
+  /* A caster's face in the Lens is the square picture its postbit draws from; a cast member with none shows the initial, as a character with no avatar does. */
+  const faceOf = useCallback((id: Id | null) => door.cast.find((c) => idOf(c.key) === id)?.avatarSquare ?? null, [door.cast]);
 
   const staged = useMemo<readonly Staged[]>(() => door.posts.map((post, i) => {
     const person = cast.get(post.by);
@@ -183,7 +185,7 @@ export function FrontDoor() {
         const id = frontDoorPlayId(i, j, p);
         acts.push({
           id, character: idOf(p.by), kind: 'card', thread: idOf('thread'), targetActId: idOf(String(i)), seq: null, createdAt: STAGED_AT,
-          payload: { card: p.card, layer: p.layer ?? 1, config: p.config }, currentPayload: {}, editedAt: null, shownEditedAt: null,
+          payload: { card: p.card, layer: p.layer ?? 1, config: p.config, ...(p.message === undefined ? {} : { message: p.message }) }, currentPayload: {}, editedAt: null, shownEditedAt: null,
         });
         if (p.reactions) tallies.merge(id, p.reactions);
       });
@@ -235,7 +237,7 @@ export function FrontDoor() {
           <LensProvider>
             <div className="kb-acts">
               <div className="kb-acts-head" aria-hidden="true"><span>Author</span><span>Message</span></div>
-              {staged.map((s) => <Post key={s.act.id} staged={s} stores={stores} nameOf={nameOf} />)}
+              {staged.map((s) => <Post key={s.act.id} staged={s} stores={stores} nameOf={nameOf} faceOf={faceOf} />)}
             </div>
           </LensProvider>
         </StagedCtx.Provider>
@@ -245,7 +247,7 @@ export function FrontDoor() {
           <div className="kb-updates-by">
             <PersonaMark name={persona.name} picture={picture} />
             <div>
-              <b className="kb-updates-name">{persona.name}</b>
+              <b className="kb-updates-name kb-glass-display-face">{persona.name}</b>
               {persona.tagline !== '' && <span className="kb-updates-tagline">{persona.tagline}</span>}
             </div>
           </div>

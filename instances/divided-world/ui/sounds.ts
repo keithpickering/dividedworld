@@ -1,5 +1,5 @@
 /**
- * Divided World's sounds: the audience's laugh track, Steel Chair's (the chair's and its other objects'), It's Curtains' and Below the Fold's, each with its caption and the ink of its dot.
+ * Divided World's sounds: Fan Site's banner toy's (on the interface bus), the audience's laugh track, Steel Chair's (the chair's and its other objects'), It's Curtains', Below the Fold's, Autocorrect's, the sponge's (Whoops!'s and Graffiti's) and Whoops!'s ink's, each with its caption and the ink of its dot.
  * The files are in `sounds/`, listed in `sounds/sounds.json` (tools/check-sounds.mjs holds the two to each other); Tune It Out's four are made in the page and have none.
  * The engine plays them on the game bus (engine/ui/audio/types.ts), each with the `gain` that brings its measured
  * loudness (the manifest's `lufs` and `peak`, written by tools/measure-sounds.mjs) to the same level.
@@ -35,6 +35,11 @@ import itsCurtainsDrumroll from './sounds/its-curtains-drumroll.mp3?url';
 import itsCurtainsCrash from './sounds/its-curtains-crash.mp3?url';
 import itsCurtainsWhoosh from './sounds/its-curtains-whoosh.mp3?url';
 import itsCurtainsTada from './sounds/its-curtains-tada.mp3?url';
+import presentRattleLoop from './sounds/present-rattle-loop.mp3?url';
+import presentPop from './sounds/present-pop.mp3?url';
+import presentFizzle from './sounds/present-fizzle.mp3?url';
+import kickMeThud from './sounds/kick-me-thud.mp3?url';
+import kickMeRip from './sounds/kick-me-rip.mp3?url';
 import belowTheFoldOpen from './sounds/below-the-fold-open.mp3?url';
 import belowTheFoldClose from './sounds/below-the-fold-close.mp3?url';
 import belowTheFoldSlam from './sounds/below-the-fold-slam.mp3?url';
@@ -42,6 +47,23 @@ import chipMurmur from './sounds/chip/chip-murmur.wav?url';
 import chipLaugh from './sounds/chip/chip-laugh.wav?url';
 import chipCheer from './sounds/chip/chip-cheer.wav?url';
 import chipBoo from './sounds/chip/chip-boo.wav?url';
+import autocorrectPeekStart from './sounds/autocorrect-peek-start.mp3?url';
+import autocorrectPeekFast1 from './sounds/autocorrect-peek-fast-1.mp3?url';
+import autocorrectPeekFast2 from './sounds/autocorrect-peek-fast-2.mp3?url';
+import autocorrectPeekSlowLoop from './sounds/autocorrect-peek-slow-loop.mp3?url';
+import autocorrectPick from './sounds/autocorrect-pick.mp3?url';
+import autocorrectRollLoop from './sounds/autocorrect-roll-loop.mp3?url';
+import autocorrectPop from './sounds/autocorrect-pop.mp3?url';
+import spongeDrag from './sounds/sponge-drag-loop.mp3?url';
+import spongePops from './sounds/sponge-pops-loop.mp3?url';
+import spongeDrips from './sounds/sponge-drips-loop.mp3?url';
+import whoopsGoop from './sounds/whoops-goop-loop.mp3?url';
+import whoopsSplat from './sounds/whoops-splat.mp3?url';
+import bannerToyJump from './sounds/banner-toy-jump.mp3?url';
+import bannerToyBump from './sounds/banner-toy-bump.mp3?url';
+import bannerToyRise from './sounds/banner-toy-rise.mp3?url';
+import bannerToyCoin from './sounds/banner-toy-coin.mp3?url';
+import bannerToyBounce from './sounds/banner-toy-bounce.mp3?url';
 import { barsBytes, cardBytes, hissBytes, weatherBytes } from './tune-it-out/audio.ts';
 
 const LAUGH = 'The audience laughs';
@@ -51,6 +73,8 @@ const BOO = 'The audience boos';
 const CLATTER = 'Clatter';
 const CLUNK = 'Clunk';
 const SLAMS = 'Door slams';
+/** The sponge's caption, shared by every sponge slot (the drag, the suds and the drips): the cleaning is one thing, so the caption stack shows one line while it goes on (useSponge holds it, and the loops' holds fold into it). Whoops!'s goop and splat keep their own. */
+const SCRUB = 'Sponge scrubs';
 
 /** The loudness every sound is brought to, in LUFS. */
 export const TARGET_LUFS = -18;
@@ -65,10 +89,10 @@ export function gainOf(m: { lufs: number; peak: number }): number {
 const measured = new Map(manifest.map((e) => [e.file, e]));
 
 /* `level` is a mix the design sets on top of the loudness the manifest brings a sound to, as the owner tuned It's Curtains' four (2026-11-25). */
-const slot = (key: string, file: string, src: string, caption: string, ink: string, { loop, level = 1 }: { readonly loop?: true; readonly level?: number } = {}): SoundSlot => {
+const slot = (key: string, file: string, src: string, caption: string, ink: string, { loop, level = 1, tone, glideMs, resonance, bus = 'game' }: { readonly loop?: true; readonly level?: number; readonly tone?: true; readonly glideMs?: number; readonly resonance?: NonNullable<SoundSlot['resonance']>; readonly bus?: SoundSlot['bus'] } = {}): SoundSlot => {
   const m = measured.get(file);
   if (!m) throw new Error(`sounds/sounds.json has no entry for ${file} (tools/check-sounds.mjs holds that there is one)`);
-  return Object.freeze({ key, src, bus: 'game', caption, ink, gain: gainOf(m) * level, ...(loop ? { loop } : {}) });
+  return Object.freeze({ key, src, bus, caption, ink, gain: gainOf(m) * level, ...(loop ? { loop } : {}), ...(tone ? { tone } : {}), ...(glideMs !== undefined ? { glideMs } : {}), ...(resonance ? { resonance } : {}) });
 };
 
 /*
@@ -76,6 +100,52 @@ const slot = (key: string, file: string, src: string, caption: string, ink: stri
  * against the files'. The three channels' are placeholders, as their pictures are (tune-it-out/channels.ts); the owner's clips bring their own sound.
  */
 const made = (key: string, bytes: () => ArrayBuffer, caption: string, level: number): SoundSlot => Object.freeze({ key, src: `generated:${key}`, bus: 'game', caption, ink: 'var(--kb-salty)', gain: level, loop: true, bytes });
+
+/**
+ * The pick-up, at every peek's start: three soft ticks of tape, 270 ms (the owner's take, 2026-11-30), too short to measure (−70 LUFS), so its gain comes from
+ * its peak alone and would put it about 8 dB over the loop. This brings it to about 2 dB over the loop: tuned by ear (design section 4).
+ */
+const AUTOCORRECT_START_LEVEL = 0.5;
+/** The peek's loop, under its start: tuned by ear (design section 4). */
+const AUTOCORRECT_PEEK_LEVEL = 0.9;
+/** The lay-down's loop, faint: tuned by ear (design section 4). */
+const AUTOCORRECT_SETTLE_LEVEL = 0.35;
+/** The corner's loop, the peek's tape under a pick's corner as it lifts, below the peel's roll that follows it: tuned by ear (design section 4). */
+const AUTOCORRECT_CORNER_LEVEL = 0.5;
+/** The unroll's loop, softer than the peel's: tuned by ear (design section 4). */
+const AUTOCORRECT_UNROLL_LEVEL = 0.6;
+/** The drag loop: tuned by ear (design section 5). */
+const SPONGE_DRAG_LEVEL = 0.5;
+/** The suds' pops loop: tuned by ear (design section 5). */
+const SPONGE_POPS_LEVEL = 0.25;
+/** The drag's pitch glide, in milliseconds: the time constant of its rate and tone changes, short enough that the sound follows the hand and long enough that a turn of the stroke does not click (docs/plans/2026-11-30-sponge-friction-design.md, decision 4). */
+const SPONGE_DRAG_GLIDE_MS = 20;
+/** The panel ring under the drag, the owner's "nice at 0.3" (docs/plans/2026-11-30-sponge-friction-design.md, decision 3): a plate's base pitch in Hz. */
+const SPONGE_RING_BASE_HZ = 260;
+/** The panel ring's decay, in seconds. */
+const SPONGE_RING_DECAY_S = 0.9;
+/** The panel ring's damping: how much faster its higher modes die than its base. */
+const SPONGE_RING_DAMPING = 0.6;
+/** The panel ring's plate aspect, the ratio that spreads its modes. */
+const SPONGE_RING_ASPECT = 0.62;
+/** The panel ring's wet mix: how much of the ring joins the dry drag. */
+const SPONGE_RING_WET = 0.3;
+/** The drips loop's mix. The file is the denoised copy (docs/plans/2026-11-30-sponge-friction-design.md, decision 5), measured -30.8 LUFS, peak -3.8 dBFS; this level makes gainOf(file) x level equal main's drips' (gainOf at -29.9 LUFS, -3.2 dBFS, times 0.3) to within 0.1 dB, so the drips sound as the owner heard them. */
+const SPONGE_DRIPS_LEVEL = 0.28;
+/** The drag's ring as the engine's resonance field takes it. */
+const SPONGE_DRAG_RESONANCE = Object.freeze({ baseHz: SPONGE_RING_BASE_HZ, decayS: SPONGE_RING_DECAY_S, damping: SPONGE_RING_DAMPING, aspect: SPONGE_RING_ASPECT, wet: SPONGE_RING_WET });
+/** The ink's squelch loop: tuned by ear (design section 5). */
+const WHOOPS_GOOP_LEVEL = 0.4;
+/** The ink's splat: tuned by ear (design section 5). */
+const WHOOPS_SPLAT_LEVEL = 0.6;
+
+/**
+ * Fan Site's banner toy (docs/plans/2026-12-07-fan-site-banner-design.md, sections 12 to 14): sounds the board itself makes, apart from the game, so they are on the
+ * interface bus, captioned only while they sound (the owner, 2026-12-07). The bump and the coin are shorter than the 400 ms loudness gate, so they measure
+ * -70 LUFS and gainOf brings them up by their peak alone; looped ten times they measure -13.5 and -8.3 LUFS, and these levels bring that to TARGET_LUFS.
+ */
+const BANNER_TOY_BUMP_LEVEL = 0.669;
+const BANNER_TOY_COIN_LEVEL = 0.324;
 
 export const sounds: SoundsUi = Object.freeze({
   slots: Object.freeze([
@@ -113,13 +183,42 @@ export const sounds: SoundsUi = Object.freeze({
     slot('its-curtains.crash', 'its-curtains-crash.mp3', itsCurtainsCrash, 'Cymbal crash', 'var(--kb-pepperoni)'),
     slot('its-curtains.whoosh', 'its-curtains-whoosh.mp3', itsCurtainsWhoosh, 'Curtain whooshes', 'var(--kb-pepperoni)', { level: 0.9 }),
     slot('its-curtains.tada', 'its-curtains-tada.mp3', itsCurtainsTada, 'Ta-da!', 'var(--kb-pepperoni)', { level: 0.9 }),
+    slot('present-for-you.rattle', 'present-rattle-loop.mp3', presentRattleLoop, 'Box rattling', 'var(--kb-pepperoni)', { loop: true }),
+    slot('present-for-you.pop', 'present-pop.mp3', presentPop, 'Box pops open', 'var(--kb-pepperoni)'),
+    slot('present-for-you.fizzle', 'present-fizzle.mp3', presentFizzle, 'Box fizzles', 'var(--kb-pepperoni)'),
+    slot('kick-me.thud', 'kick-me-thud.mp3', kickMeThud, 'Sign kicked', 'var(--kb-pepperoni)'),
+    slot('kick-me.rip', 'kick-me-rip.mp3', kickMeRip, 'Tape tears', 'var(--kb-pepperoni)'),
     slot('below-the-fold.open', 'below-the-fold-open.mp3', belowTheFoldOpen, 'Door creaks open', 'var(--kb-salty)'),
     slot('below-the-fold.close', 'below-the-fold-close.mp3', belowTheFoldClose, SLAMS, 'var(--kb-salty)'),
     slot('below-the-fold.slam', 'below-the-fold-slam.mp3', belowTheFoldSlam, SLAMS, 'var(--kb-salty)'),
+    slot('autocorrect.peek-start', 'autocorrect-peek-start.mp3', autocorrectPeekStart, 'Tape lifts', 'var(--kb-pepperoni)', { level: AUTOCORRECT_START_LEVEL }),
+    slot('autocorrect.peek-fast-1', 'autocorrect-peek-fast-1.mp3', autocorrectPeekFast1, 'Tape lifts', 'var(--kb-pepperoni)'),
+    slot('autocorrect.peek-fast-2', 'autocorrect-peek-fast-2.mp3', autocorrectPeekFast2, 'Tape lifts', 'var(--kb-pepperoni)'),
+    slot('autocorrect.peek', 'autocorrect-peek-slow-loop.mp3', autocorrectPeekSlowLoop, 'Tape lifts', 'var(--kb-pepperoni)', { loop: true, level: AUTOCORRECT_PEEK_LEVEL }),
+    slot('autocorrect.settle', 'autocorrect-peek-slow-loop.mp3', autocorrectPeekSlowLoop, 'Tape sticks back down', 'var(--kb-pepperoni)', { loop: true, level: AUTOCORRECT_SETTLE_LEVEL }),
+    slot('autocorrect.corner', 'autocorrect-peek-slow-loop.mp3', autocorrectPeekSlowLoop, 'Corner lifts', 'var(--kb-pepperoni)', { loop: true, level: AUTOCORRECT_CORNER_LEVEL }),
+    slot('autocorrect.pick', 'autocorrect-pick.mp3', autocorrectPick, 'Corner lifts', 'var(--kb-pepperoni)'),
+    slot('autocorrect.peel', 'autocorrect-roll-loop.mp3', autocorrectRollLoop, 'Tape peels away', 'var(--kb-pepperoni)', { loop: true }),
+    slot('autocorrect.unroll', 'autocorrect-roll-loop.mp3', autocorrectRollLoop, 'Tape presses back down', 'var(--kb-pepperoni)', { loop: true, level: AUTOCORRECT_UNROLL_LEVEL }),
+    /* A tear is an early pop: the owner's paper flick (2026-11-30), since the recorded tear was too massive. */
+    slot('autocorrect.tear', 'autocorrect-pop.mp3', autocorrectPop, 'Tape tears', 'var(--kb-pepperoni)'),
+    slot('autocorrect.pop', 'autocorrect-pop.mp3', autocorrectPop, 'Tape pops off', 'var(--kb-pepperoni)'),
+    slot('sponge.drag', 'sponge-drag-loop.mp3', spongeDrag, SCRUB, 'var(--kb-salty)', { loop: true, level: SPONGE_DRAG_LEVEL, tone: true, glideMs: SPONGE_DRAG_GLIDE_MS, resonance: SPONGE_DRAG_RESONANCE }),
+    slot('sponge.pops', 'sponge-pops-loop.mp3', spongePops, SCRUB, 'var(--kb-salty)', { loop: true, level: SPONGE_POPS_LEVEL }),
+    slot('sponge.drips', 'sponge-drips-loop.mp3', spongeDrips, SCRUB, 'var(--kb-salty)', { loop: true, level: SPONGE_DRIPS_LEVEL }),
+    slot('whoops.goop', 'whoops-goop-loop.mp3', whoopsGoop, 'Ink squelches', 'var(--kb-salty)', { loop: true, level: WHOOPS_GOOP_LEVEL }),
+    slot('whoops.splat', 'whoops-splat.mp3', whoopsSplat, 'Ink splats', 'var(--kb-salty)', { level: WHOOPS_SPLAT_LEVEL }),
+    slot('banner-toy.jump', 'banner-toy-jump.mp3', bannerToyJump, 'Mushroom jumps', 'var(--kb-sweet)', { bus: 'interface' }),
+    slot('banner-toy.bump', 'banner-toy-bump.mp3', bannerToyBump, 'Block bumps', 'var(--kb-sweet)', { bus: 'interface', level: BANNER_TOY_BUMP_LEVEL }),
+    slot('banner-toy.rise', 'banner-toy-rise.mp3', bannerToyRise, 'Mushroom rises', 'var(--kb-sweet)', { bus: 'interface' }),
+    slot('banner-toy.coin', 'banner-toy-coin.mp3', bannerToyCoin, 'Coin chimes', 'var(--kb-sweet)', { bus: 'interface', level: BANNER_TOY_COIN_LEVEL }),
+    slot('banner-toy.bounce', 'banner-toy-bounce.mp3', bannerToyBounce, 'Mushroom bounces', 'var(--kb-sweet)', { bus: 'interface' }),
+    /* The game over (section 14): Laugh Track's chip boo, on the interface bus with the toy's others, until a sound of its own (the owner, 2026-12-07). */
+    slot('banner-toy.over', 'chip/chip-boo.wav', chipBoo, 'Game over: the crowd boos', 'var(--kb-salty)', { bus: 'interface', level: 0.8 }),
     made('tuneItOut.hiss', hissBytes, '[static hiss]', 0.5),
     made('tuneItOut.bars', barsBytes, '[color bars: a steady tone]', 0.35),
     made('tuneItOut.card', cardBytes, '[test card: a beep every second]', 0.3),
     made('tuneItOut.weather', weatherBytes, '[weather map: lounge music]', 0.35),
   ]),
-  preview: Object.freeze({ game: 'laugh-track.laugh-1' }),
+  preview: Object.freeze({ game: 'laugh-track.laugh-1', interface: 'banner-toy.coin' }),
 });

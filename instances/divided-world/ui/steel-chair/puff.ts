@@ -46,13 +46,13 @@ export function puffTarget(spout: PuffPoint, box: PuffBox, ms: number): (x: numb
   return front > 0 ? (x, y) => { const dx = x - sx, dy = y - sy; return dx * dx + dy * dy <= reach ? 1 : 0; } : () => 0;
 }
 
-/** The whole fog's opacity: `full` until the hold ends, then a straight line to 0 over `fadeMs`. */
-export function puffAlpha(ms: number): number {
+/** The whole fog's opacity: `full` until the hold ends, then a straight line to 0 over `fadeMs` (the extinguisher's, unless a caller asks for a shorter clearing). */
+export function puffAlpha(ms: number, fadeMs: number = PUFF.fadeMs): number {
   const into = ms - (PUFF.billowMs + PUFF.holdMs);
-  return into <= 0 ? PUFF.full : PUFF.full * Math.max(0, 1 - into / PUFF.fadeMs);
+  return into <= 0 ? PUFF.full : PUFF.full * Math.max(0, 1 - into / fadeMs);
 }
 
 /** True from the end of the fade. */
-export function puffDone(ms: number): boolean {
-  return ms >= PUFF.billowMs + PUFF.holdMs + PUFF.fadeMs;
+export function puffDone(ms: number, fadeMs: number = PUFF.fadeMs): boolean {
+  return ms >= PUFF.billowMs + PUFF.holdMs + fadeMs;
 }

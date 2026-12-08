@@ -10,6 +10,7 @@
     "build": "node tools/build.mjs --check",
     "build:ci": "node tools/build.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.tools.json && tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.ui.json",
+    "shots": "node --experimental-strip-types --no-warnings=ExperimentalWarning e2e/story-shots.ts",
     "test:engine": "node --experimental-strip-types --no-warnings=ExperimentalWarning --test \"engine/**/*.test.ts\" \"instances/**/*.test.ts\" \"supabase/functions/**/*.test.ts\" \"tools/rehearse/*.test.ts\" \"tools/release/*.test.ts\" \"tools/clips/*.test.ts\"",
     "secret-emoji": "node tools/secret-emoji.mjs",
     "rehearse": "node --experimental-strip-types --no-warnings=ExperimentalWarning tools/rehearse/cli.ts",

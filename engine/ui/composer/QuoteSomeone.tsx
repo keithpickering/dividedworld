@@ -7,6 +7,7 @@ import { useKayfa } from '../context.tsx';
 import { Modal } from '../modal.tsx';
 import { BoardCombobox } from '../search/BoardCombobox.tsx';
 import { charactersSource } from '../search/suggest.ts';
+import { BoardButton } from '../button/BoardButton.tsx';
 
 export interface QuoteSomeoneProps {
   readonly onChoose: (character: { readonly id: string; readonly name: string }) => void;
@@ -22,7 +23,7 @@ export function QuoteSomeone({ onChoose, onClose, returnFocusTo }: QuoteSomeoneP
       <p className="kb-small kb-muted">Wraps your selection as words this character said. Choose a character who has debuted.</p>
       <BoardCombobox label="Character to quote" showLabel placeholder="Start a name" source={source} onChoose={(option) => onChoose({ id: option.id, name: option.label })} />
       <div className="kb-dialog-actions">
-        <button type="button" className="kb-button" onClick={onClose}>Cancel</button>
+        <BoardButton glyph="cancel" type="button" onClick={onClose}>Cancel</BoardButton>
       </div>
     </Modal>
   );

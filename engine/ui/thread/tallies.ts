@@ -49,3 +49,11 @@ export function createTallies(): Tallies {
 export function useTally(tallies: Tallies, act: Id): Tally {
   return useSyncExternalStore((l) => tallies.subscribe(act, l), () => tallies.get(act));
 }
+
+const NEVER = () => () => {};
+const NO_COUNTS = () => null;
+
+/** A post's counts where there is a store to read them from, else null; with none, nothing is subscribed to, so a card's effect that does not read the counts is never woken by them. */
+export function useTallyIf(tallies: Tallies | null, act: Id): Tally | null {
+  return useSyncExternalStore(tallies ? (l) => tallies.subscribe(act, l) : NEVER, tallies ? () => tallies.get(act) : NO_COUNTS);
+}
