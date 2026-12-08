@@ -71,7 +71,10 @@ and never lets anyone measure who is behind them.
 - The glass: a near-black ground under drifting haze, lit cool from above and violet from the floor; frosted panes that
   answer one light; cyan ink and a bar for the current, a cyan border for the primary action, a cyan fill only under
   the pointer or the keys; gold for the ready and earned, Salty pink for loss; buttons, tabs and tags skewed, panes
-  chamfered; no rounded pills, and no glow but the lit control's, the seam's hot spot and what was just earned.
+  chamfered; no rounded pills, and no glow but the lit control's, the seam's hot spot and what was just earned. Anton
+  for headings and moments, Barlow Condensed for the rest, both served from the instance's own files. The reference
+  board in `docs/research/2026-12-03-glass-language/` is its look, and the boards in
+  `docs/research/2026-10-29-two-worlds/` stay the reference for what each screen holds.
 - The board and the glass touch at a seam: a 1px rule of pale cyan with a cyan glow.
 - Neither look governs which interactions are allowed: a modal or a bottom sheet is used where it is the best
   experience.
