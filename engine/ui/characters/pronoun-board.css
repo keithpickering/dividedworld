@@ -1,0 +1,80 @@
+/*
+ * The pronoun picker in the board's look (PronounPicker.tsx, look="board"): plain radios in a row, the board's inputs
+ * (.kb-input, .kb-field from base.css) and the board's tokens only. Its problems are said, never colored, as .kb-notice is.
+ */
+.kb-pronouns-board {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6em;
+  font: var(--kb-size-small) / var(--kb-line) var(--kb-font-body);
+  color: var(--kb-fg);
+}
+
+.kb-pronouns-board fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3em 1.2em;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.kb-pronouns-board legend {
+  padding: 0;
+  margin-bottom: 0.2em;
+  font-weight: bold;
+}
+
+.kb-pronouns-board .kb-pronoun-opt {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+}
+
+.kb-pronouns-board .kb-pronoun-opt input {
+  margin: 0;
+  accent-color: var(--kb-fg);
+}
+
+.kb-pronouns-board .kb-pronoun-opt input:focus-visible,
+.kb-pronouns-board .kb-input:focus-visible {
+  outline: 2px solid var(--kb-focus);
+  outline-offset: 2px;
+}
+
+.kb-pronouns-board .kb-pronoun-custom {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1em;
+  align-items: start;
+}
+
+.kb-pronouns-board .kb-pronoun-field {
+  flex: 1 1 11em;
+  max-width: 16em;
+}
+
+.kb-pronouns-board .kb-input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.kb-pronouns-board .kb-input[aria-invalid='true'] {
+  border-width: 2px;
+}
+
+.kb-pronouns-board .kb-pronoun-verbs {
+  flex: 1 1 100%;
+}
+
+.kb-pronouns-board .kb-pronoun-problem {
+  margin: 0.2em 0 0;
+  color: var(--kb-fg);
+  font-weight: bold;
+}
+
+.kb-pronouns-board .kb-pronoun-preview {
+  margin: 0.4em 0 0;
+}
