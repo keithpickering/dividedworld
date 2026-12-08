@@ -19,31 +19,41 @@ export function block(kind: keyof typeof BLOCK, x = 0, y = 0): string {
     + `<circle cx='4.5' cy='11.5' r='1' fill='${lo}'/><circle cx='11.5' cy='11.5' r='1' fill='${lo}'/></g>`;
 }
 
-export interface MushroomColors { readonly cap: string; readonly spot: string; readonly stem: string; readonly ink: string; readonly hi: string }
+/** A mushroom's colors; `spotHi` is the cap's highlight where it crosses a spot. */
+export interface MushroomColors { readonly cap: string; readonly spot: string; readonly stem: string; readonly ink: string; readonly hi: string; readonly spotHi: string }
 /** The thread icons' dim mushroom (an old thread). */
-export const DIM: MushroomColors = { cap: '#2a3ea8', spot: '#4458c8', stem: '#5a6ec0', ink: '#0a1250', hi: '#4458c8' };
+export const DIM: MushroomColors = { cap: '#2a3ea8', spot: '#4458c8', stem: '#5a6ec0', ink: '#0a1250', hi: '#4458c8', spotHi: '#4458c8' };
 /** The thread icons' lit mushroom (a new post). */
-export const LIT: MushroomColors = { cap: '#ffd21a', spot: '#ff3a2a', stem: '#c4d8ff', ink: '#05082a', hi: '#fff6a0' };
+export const LIT: MushroomColors = { cap: '#ffd21a', spot: '#ff3a2a', stem: '#c4d8ff', ink: '#05082a', hi: '#fff6a0', spotHi: '#fff6a0' };
 /** The banner's mushroom, the toy's too. */
-export const BANNER: MushroomColors = { cap: '#3456e0', spot: '#22d4ff', stem: '#c4d8ff', ink: '#05082a', hi: '#8aa0f0' };
+export const BANNER: MushroomColors = { cap: '#3456e0', spot: '#22d4ff', stem: '#c4d8ff', ink: '#05082a', hi: '#8aa0f0', spotHi: '#c4d8ff' };
 
 const CAP = 'M12 1.2C5.700 1.2 1.2 5.300 1.2 9.700c0 1.500.9 2.400 2.500 2.400 2.600 0 4.400-1.500 8.300-1.500s5.700 1.500 8.300 1.500c1.600 0 2.500-.9 2.500-2.400C22.800 5.300 18.300 1.2 12 1.2Z';
 const STEM = 'M7.200 10h9.600c.9 1.900 1.300 3.900 1.200 5.600a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3c-.1-1.700.3-3.700 1.200-5.600Z';
 
+/** The cap's spots: the top one, and the two at its sides, which the cap's edge cuts. */
+const SPOT_TOP = "cx='12' cy='3.424' rx='4.314' ry='3.299'";
+const SPOT_L = "cx='1.400' cy='8.600' r='3'";
+const SPOT_R = "cx='22.600' cy='8.600' r='3'";
+const HI = 'M3.243 6.588C4.649 4.304 7.226 2.820 10.038 2.477';
+
 /**
  * The mushroom in a 24 by 20 box: the cap tucked over the stem with its shadow on the stem, the side spots cut by the cap's edge
- * (clipped to it) so they read as facing away, the eyes close together. No smile.
+ * (clipped to it) so they read as facing away, the cap's highlight lighter where it crosses a spot (masked to the spots), the eyes
+ * close together. No smile.
  */
 export function mushroom(c: MushroomColors): string {
-  return `<defs><clipPath id='c'><path d='${CAP}'/></clipPath><clipPath id='s'><path d='${STEM}'/></clipPath></defs>`
+  const hi = (color: string, extra = '') => `<path${extra} d='${HI}' stroke='${color}' stroke-width='1.272' stroke-linecap='round'/>`;
+  return `<defs><clipPath id='c'><path d='${CAP}'/></clipPath><clipPath id='s'><path d='${STEM}'/></clipPath>`
+    + `<mask id='m' maskUnits='userSpaceOnUse'><ellipse ${SPOT_TOP} fill='#fff'/><circle ${SPOT_L} fill='#fff'/></mask></defs>`
     + `<path d='${STEM}' fill='${c.stem}'/>`
     + `<path clip-path='url(#s)' d='M5 9h14v5c-2-1.200-4.300-1.600-7-1.600s-5 .4-7 1.600Z' fill='${c.ink}' fill-opacity='.5'/>`
     + `<path d='${STEM}' stroke='${c.ink}'/>`
-    + `<ellipse cx='10.900' cy='14.800' rx='.7' ry='1.350' fill='${c.ink}'/><ellipse cx='13.100' cy='14.800' rx='.7' ry='1.350' fill='${c.ink}'/>`
+    + `<ellipse cx='10.680' cy='13.478' rx='.7' ry='1.350' fill='${c.ink}'/><ellipse cx='13.409' cy='13.478' rx='.7' ry='1.350' fill='${c.ink}'/>`
     + `<path d='${CAP}' fill='${c.cap}'/>`
-    + `<g clip-path='url(#c)'><ellipse cx='12' cy='5.300' rx='3.300' ry='2.500' fill='${c.spot}'/><circle cx='1.400' cy='8.600' r='3' fill='${c.spot}'/>`
-    + `<circle cx='22.600' cy='8.600' r='3' fill='${c.spot}'/><path d='M0 9.600C3 10.400 6.500 9.400 12 9.400s9 1 12 .2V14H0Z' fill='${c.ink}' fill-opacity='.3'/>`
-    + `<path d='M4.600 6C5.800 4 8 2.700 10.400 2.400' stroke='${c.hi}' stroke-width='1.100' stroke-linecap='round'/></g>`
+    + `<g clip-path='url(#c)'><circle ${SPOT_R} fill='${c.spot}'/><ellipse ${SPOT_TOP} fill='${c.spot}'/><circle ${SPOT_L} fill='${c.spot}'/>`
+    + `<path d='M1.580 8.254C4.189 10.346 7.233 7.731 12.016 7.731s7.826 2.615 10.435.523V19.758H1.580Z' fill='${c.ink}' fill-opacity='.3'/>`
+    + hi(c.hi) + hi(c.spotHi, " mask='url(#m)'") + `</g>`
     + `<path d='${CAP}' stroke='${c.ink}'/>`;
 }
 
