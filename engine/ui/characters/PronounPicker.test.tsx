@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { useState } from 'react';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -139,14 +142,14 @@ describe('the pronoun picker, board look', () => {
   const choices = () => within(group()).getAllByRole('radio').map((r) => r.closest('label')?.textContent?.replace(/\s+/gu, ' ').trim());
 
   test('offers the same choices under the same names as the glass look, in the board\'s classes', async () => {
-    const { container, unmount } = render(<Harness />);
+    const { unmount } = render(<Harness />);
     const glass = choices();
     unmount();
     const board = render(<Harness look="board" />);
     expect(choices()).toEqual(glass);
     expect(board.container.querySelector('.kb-pronouns')).toHaveClass('kb-pronouns-board');
+    expect(screen.getByText(/posted\./u)).not.toHaveClass('kb-roster-line');
     expect(board.container.querySelector('.kb-glass-field, .kb-glass-input, .kb-choice')).toBeNull();
-    expect(container).toBeDefined();
     await userEvent.click(within(group()).getByRole('radio', { name: /^Custom/u }));
     for (const label of ['Subject', 'Object', 'Possessive adjective', 'Possessive', 'Reflexive']) {
       expect(screen.getByLabelText(label)).toHaveClass('kb-input');
@@ -165,6 +168,11 @@ describe('the pronoun picker, board look', () => {
     await userEvent.click(within(group()).getByRole('radio', { name: /^she\/her/u }));
     expect(screen.getByRole('status')).toHaveTextContent('Pronouns she/her. She is a Face.');
     expect(screen.getByText(/posted\./u)).toHaveTextContent('Gloomba posted. She is a Face.');
+  });
+
+  test('its stylesheet names no glass token', () => {
+    const css = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'pronoun-board.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(css).not.toContain('--kb-glass-');
   });
 
   test('passes the axe check', async () => {

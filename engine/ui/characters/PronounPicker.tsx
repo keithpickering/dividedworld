@@ -115,7 +115,7 @@ export function PronounPicker({ name, value, onChange, look = 'glass' }: Pronoun
           </fieldset>
         </div>
       )}
-      <p className="kb-pronoun-preview kb-roster-line">
+      <p className={board ? 'kb-pronoun-preview' : 'kb-pronoun-preview kb-roster-line'}>
         {who} posted. {shown.They} {shown.is} a Face. The card is {shown.theirs}; {shown.they} played it on {shown.their} own post {shown.themself}.
       </p>
       <p role="status" className="kb-visually-hidden">{announced}</p>
