@@ -16,8 +16,8 @@ const session: Session = { access_token: 'tok', refresh_token: 'ref', expires_in
 const noAuth: Auth = { requestCode: async () => {}, verifyCode: async () => ({ refused: 'code' }), verifyLink: async () => ({ refused: 'link' }) };
 
 const RULES = { classes: ['alpha', 'beta'], fields: [{ key: 'bio', max: 20 }] };
-const WALL = 1_000_000;
-const FORM = { name: 'Fighter One', class: 'alpha', pronouns: { subject: 'xe', object: 'xem', determiner: 'xyr', possessive: 'xyrs', reflexive: 'xemself', plural: false }, fields: { bio: 'Raised by wolves.' }, trap: '', shownAt: WALL - 60_000 };
+const KEY = 'service-key-for-tests';
+const FORM = { name: 'Fighter One', class: 'alpha', pronouns: { subject: 'xe', object: 'xem', determiner: 'xyr', possessive: 'xyrs', reflexive: 'xemself', plural: false }, fields: { bio: 'Raised by wolves.' }, trap: '', shownFor: 60_000 };
 const apply = (email: string, application: Record<string, unknown> = {}, more: Record<string, unknown> = {}) => ({ action: 'requestCode', email, invite: INVITE, application: { ...FORM, ...application }, ...more });
 const TOO_MANY = 'too many applications from here; try again in an hour';
 
@@ -25,7 +25,7 @@ const TOO_MANY = 'too many applications from here; try again in an hour';
  * A virtual clock, and a Supabase Auth whose work takes longer for an address it knows, as
  * finding a login and sending it a code takes longer than finding none: the answer must not show it.
  */
-function world(options: { mode?: 'open' | 'invite' | 'closed'; taken?: string[]; ip?: string | null } = {}) {
+function world(options: { mode?: 'open' | 'invite' | 'closed'; taken?: string[]; ip?: string | null; secret?: string } = {}) {
   let now = 0;
   const clock = { now: () => now, sleep: async (ms: number) => { now += ms; } };
   const calls: string[] = [];
@@ -46,8 +46,9 @@ function world(options: { mode?: 'open' | 'invite' | 'closed'; taken?: string[];
     if (fn === 'save_application') { saved.push(args.payload as Record<string, unknown>); return null as T; }
     if (fn === 'register_attempt') {
       const count = (k: unknown) => attempts.filter((a) => a === k).length;
-      if (count(args.ip_key) >= 10 || count(args.address_key) >= 3) return false as T;
-      attempts.push(String(args.ip_key), String(args.address_key));
+      if ((args.ip_key !== null && count(args.ip_key) >= 10) || count(args.address_key) >= 3) return false as T;
+      if (args.ip_key !== null) attempts.push(String(args.ip_key));
+      attempts.push(String(args.address_key));
       return true as T;
     }
     return (fn === 'invite_open' ? (mode === 'closed' ? 'closed' : mode === 'open' || args.code === INVITE ? 'opens' : 'nothing') : null) as T;
@@ -55,7 +56,7 @@ function world(options: { mode?: 'open' | 'invite' | 'closed'; taken?: string[];
   const player = (token: string): Db => ({ rpc: async <T>(fn: string, args: Record<string, unknown>) => { calls.push(`player(${token}):${fn}:${JSON.stringify(args)}`); return { account: 'u1', opened: true } as T; } });
   const answer = async (request: unknown) => {
     const start = now;
-    const out = await runAccount({ auth, service, player, clock, site: SITE, rules: RULES, ip: options.ip === undefined ? '203.0.113.7' : options.ip, wall: () => WALL }, request);
+    const out = await runAccount({ auth, service, player, clock, site: SITE, rules: async () => { calls.push('rules'); return RULES; }, ip: options.ip === undefined ? '203.0.113.7' : options.ip, secret: options.secret ?? KEY }, request);
     return { ...out, took: now - start };
   };
   return { answer, calls, clock, saved, attempts, answerWith: (user: Partial<Session['user']>) => { override = user; } };
@@ -407,16 +408,17 @@ test('an application is answered the same, in the same time, for an address with
   assert.deepEqual(w.saved[0], { address: KNOWN, name: 'Fighter One', class: 'alpha', pronouns: FORM.pronouns, fields: FORM.fields, invite: INVITE, conduct: null, theme: null });
 });
 
-test('the trap filled, a submit under five seconds after the page was shown, and a missing time each get the rate limit\'s words, and save nothing', async () => {
-  for (const bad of [{ trap: 'http://spam' }, { shownAt: WALL - 4_999 }, { shownAt: WALL + 1 }, { shownAt: undefined }, { shownAt: 'now' }]) {
+test('the trap filled, a submit under five seconds after the page was shown, and a missing or unreal time each get the rate limit\'s words, and save nothing', async () => {
+  for (const bad of [{ trap: 'http://spam' }, { shownFor: 4_999 }, { shownFor: -1 }, { shownFor: undefined }, { shownFor: 'now' }, { shownFor: Infinity }, { shownFor: null }]) {
     const w = world();
     const out = await w.answer(apply(UNKNOWN, bad));
     assert.deepEqual([out.status, out.body], [429, { error: TOO_MANY }], JSON.stringify(bad));
     assert.equal(out.took, ANSWER_FLOOR_MS);
     assert.deepEqual(w.saved, []);
     assert.deepEqual(w.attempts, []);
+    assert.ok(!w.calls.includes('rules'), 'the settings were read for a refused bot');
   }
-  const edge = await world().answer(apply(UNKNOWN, { shownAt: WALL - 5_000 }));
+  const edge = await world().answer(apply(UNKNOWN, { shownFor: 5_000 }));
   assert.equal(edge.status, 202);
 });
 
@@ -448,8 +450,38 @@ test('the counts are kept by a hash of the IP address and of the address submitt
   }
   await w.answer(apply('casey@test.invalid'));
   assert.equal(w.attempts[1], w.attempts[3], 'the address is counted in one case');
-  const none = world({ ip: null });
-  assert.equal((await none.answer(apply(UNKNOWN))).status, 202);
+  // The same address in another case and with spaces around it is the one key; a different secret makes different keys (an HMAC, so a dump cannot be brute-forced without the key).
+  const spaced = world();
+  await spaced.answer(apply('  CASEY@test.invalid '));
+  assert.equal(spaced.attempts[1], w.attempts[1]);
+  const other = world({ secret: 'another-key' });
+  await other.answer(apply('casey@test.invalid'));
+  assert.notEqual(other.attempts[1], w.attempts[1]);
+  assert.notEqual(other.attempts[0], w.attempts[0]);
+});
+
+test('with no IP address at all the IP limit is skipped and the address limit still holds', async () => {
+  const w = world({ ip: null });
+  for (let i = 0; i < 12; i++) assert.equal((await w.answer(apply(`n${i}@test.invalid`))).status, 202, String(i));
+  assert.ok(w.attempts.every((k) => k.startsWith('address:')));
+  for (let i = 0; i < 3; i++) await w.answer(apply('same@test.invalid'));
+  assert.deepEqual((await w.answer(apply('same@test.invalid'))).body, { error: TOO_MANY });
+});
+
+test('a refusal after the count still spends a place, and the settings are read only after the count', async () => {
+  const w = world();
+  for (let i = 0; i < 3; i++) assert.equal((await w.answer(apply(UNKNOWN, { class: 'gamma' }))).status, 400);
+  assert.equal(w.attempts.length, 6);
+  assert.deepEqual((await w.answer(apply(UNKNOWN))).body, { error: TOO_MANY });
+});
+
+test('settings that cannot be read are a plain retry-later in the floor, never a thrown error', async () => {
+  let now = 0;
+  const clock = { now: () => now, sleep: async (ms: number) => { now += ms; } };
+  const service: Db = { rpc: async <T>(fn: string) => (fn === 'register_attempt' ? true : fn === 'name_open' ? true : 'opens') as T };
+  const out = await runAccount({ auth: noAuth, service, player: () => service, clock, site: SITE, secret: KEY, ip: '1.1.1.1', rules: async () => { throw new Error('settings down'); } }, apply(UNKNOWN));
+  assert.equal(out.status, 503);
+  assert.equal(now, ANSWER_FLOOR_MS);
 });
 
 test('a taken name is refused before anything is saved', async () => {

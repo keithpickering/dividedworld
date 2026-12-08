@@ -129,7 +129,11 @@ function redirect(site: string, create: boolean, next: unknown): string {
   return url.toString();
 }
 
-const sha256 = async (text: string) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))), (b) => b.toString(16).padStart(2, '0')).join('');
+/** HMAC-SHA256 of the text under the key, in hex: what a rate-limit key is, so rows read out of a dump or a backup cannot be matched to an IP address or an address without the key. */
+async function hmac(secret: string, text: string): Promise<string> {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return Array.from(new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(text))), (b) => b.toString(16).padStart(2, '0')).join('');
+}
 
 /**
  * What is wrong with an application's own words, as the one plain refusal, or null where it is whole. Every refusal names the predicate that failed
@@ -152,22 +156,25 @@ function applicationRefusal(a: Fields, rules: ApplicationRules): AccountAnswer |
   return null;
 }
 
-type Deps = { auth: Auth; service: Db; player: (token: string) => Db; site: string; rules?: ApplicationRules; ip?: string | null; wall?: () => number };
+type Deps = { auth: Auth; service: Db; player: (token: string) => Db; site: string; /** Read after the bot checks and the rate limit, so a refused request costs no settings read, and inside the answer's floor and its failure handling. */
+  rules?: () => Promise<ApplicationRules>; ip?: string | null; secret?: string };
 
 /** A submission's checks, in order, before anything is saved; the refusal that stops it, or null where it may be saved. */
 async function applicationStopped(deps: Deps, a: Fields, address: string, opens: string): Promise<AccountAnswer | null> {
   if (opens === 'closed') return refused('registration', 'registration is closed, so no applications are taken');
   const tooMany: AccountAnswer = { status: 429, body: { error: TOO_MANY } };
-  const shown = typeof a.shownAt === 'number' && Number.isFinite(a.shownAt) ? a.shownAt : null;
+  // How long the page had been open, measured by the page: a clock is never compared, so a skewed one locks no one out.
+  const open = typeof a.shownFor === 'number' && Number.isFinite(a.shownFor) && a.shownFor >= 0 ? a.shownFor : null;
   const filled = a.trap !== undefined && a.trap !== null && a.trap !== '';
-  if (filled || shown === null || (deps.wall ?? Date.now)() - shown < FASTEST_SUBMIT_MS) return tooMany;
-  // Counted before the rest is judged, by a hash of each, so an address with a login and one without spend the same places. No IP is one shared key rather than none, so a missing header is never a way round.
-  const counted = await deps.service.rpc<boolean>('register_attempt', { ip_key: `ip:${await sha256(deps.ip ?? '')}`, address_key: `address:${await sha256(address.toLowerCase())}` });
+  if (filled || open === null || open < FASTEST_SUBMIT_MS) return tooMany;
+  // Counted before the rest is judged, by a keyed hash of each, so an address with a login and one without spend the same places. Where no IP header came at all, only the address is counted.
+  const secret = deps.secret ?? '';
+  const counted = await deps.service.rpc<boolean>('register_attempt', { ip_key: deps.ip ? `ip:${await hmac(secret, deps.ip)}` : null, address_key: `address:${await hmac(secret, address.toLowerCase())}` });
   if (!counted) return tooMany;
   const name = typeof a.name === 'string' ? a.name.trim() : '';
   if ([...name].length < 1 || [...name].length > 40) return refused('name', 'is 1 to 40 characters');
   if (!(await deps.service.rpc<boolean>('name_open', { name }))) return refused('name', 'that name is taken');
-  return applicationRefusal(a, deps.rules ?? { classes: [], fields: [] });
+  return applicationRefusal(a, deps.rules === undefined ? { classes: [], fields: [] } : await deps.rules());
 }
 
 async function answer(deps: Deps, request: unknown): Promise<AccountAnswer> {

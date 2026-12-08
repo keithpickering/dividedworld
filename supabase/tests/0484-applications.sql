@@ -246,6 +246,14 @@ begin
   why := pg_temp.refusal($q$select register_attempt('', 'x')$q$);
   perform tests.unbecome();
   if (select count(*) from register_attempts) is distinct from 2 then raise exception 'rows past an hour were not pruned'; end if;
+  -- With no IP key only the address is counted: the address limit holds and no row has a null key.
+  perform tests.become_service();
+  for i in 1..3 loop
+    if not register_attempt(null, 'addr:noip') then raise exception 'a submission with no IP was refused early'; end if;
+  end loop;
+  if register_attempt(null, 'addr:noip') then raise exception 'the address limit did not hold with no IP'; end if;
+  perform tests.unbecome();
+  if exists (select 1 from register_attempts where key is null) then raise exception 'a null key was recorded'; end if;
   if why is null then raise exception 'an empty key was counted'; end if;
   -- No API role reads the table or calls the function.
   if has_table_privilege('anon', 'register_attempts', 'select,insert,update,delete') or has_table_privilege('authenticated', 'register_attempts', 'select,insert,update,delete') or has_table_privilege('service_role', 'register_attempts', 'select,insert,update,delete') then raise exception 'an API role reaches register_attempts'; end if;

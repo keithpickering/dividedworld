@@ -281,7 +281,7 @@ export function tables(c) {
       from pg_class c join pg_namespace n on n.oid = c.relnamespace
       where c.relkind in ('r', 'p') and not c.relispartition
         and (n.nspname = 'public' or (n.nspname = 'auth' and c.relname in ('users', 'identities')))
-        and format('%I.%I', n.nspname, c.relname) <> all (array[${MIGRATION_DATA.map((t) => `'${t}'`).join(', ')}]::text[])
+        and format('%I.%I', n.nspname, c.relname) <> all (array[${[...MIGRATION_DATA, ...NOT_CARRIED].map((t) => `'${t}'`).join(', ')}]::text[])
     ) t`));
 }
 
@@ -292,6 +292,9 @@ export function tables(c) {
  * refused, since every character's name keys are that release's.
  */
 export const MIGRATION_DATA = ['public.name_maps', 'public.name_classes', 'public.unicode_data'];
+
+/** Tables no export carries: the front door's hour-long rate-limit counter (supabase/migrations/0484_applications.sql), which holds keyed hashes and nothing worth carrying. */
+export const NOT_CARRIED = ['public.register_attempts'];
 
 /** The release of each kind of name fold the database holds, and the hash of the file it came from. */
 export const nameFolds = (c) => JSON.parse(psql(c, `select coalesce(json_object_agg(what, json_build_object('version', version, 'sha256', source_sha256) order by what), '{}') from public.unicode_data`));
@@ -308,5 +311,6 @@ export function fail(e) {
 export const NOT_EXPORTED = [
   'the name folds (public.name_maps, public.name_classes, public.unicode_data): the migrations load them, and the manifest names their release and source files (nameFolds), which an import requires the new database to hold; every character\'s name keys are computed again there and must be the ones carried',
   'the two Vault secrets the scheduled jobs call the Edge Functions with, kayfabb_functions_url and kayfabb_jobs_key: secrets, which are set by hand on the new project, with select vault.create_secret(<the functions URL>, \'kayfabb_functions_url\') and select vault.create_secret(<the kayfabb_jobs secret key>, \'kayfabb_jobs_key\') (supabase/migrations/0071_jobs_key.sql reads them); until then the settlement and the meeting run and call nothing',
+  'the front door\'s rate-limit counter (public.register_attempts): an hour of keyed hashes, which expire by themselves',
   'Supabase Auth\'s sessions and refresh tokens: they end, and each player signs in once more',
 ];

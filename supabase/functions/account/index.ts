@@ -38,14 +38,18 @@ Deno.serve(async (request) => {
   const env = environment((name) => Deno.env.get(name));
   const { tooLong, body } = await boundedJson(request, 4 * 1024);
   if (tooLong) return answer(413, { error: 'that request is too long' });
-  const service = postgrest({ url: env.url, key: env.secret });
-  // An application is checked against the instance as the settings rows have it now (its profile fields are tunable); a sign-in needs none of that.
-  const submitting = typeof body === 'object' && body !== null && 'application' in body;
-  const rules = submitting ? await withDatabaseSettings(instance, service).then((tuned) => ({ classes: tuned.classes.map((c) => c.key), fields: tuned.settings.profileFields.map((f) => ({ key: f.key, max: f.max })) })) : undefined;
+  // register_attempt records a place, so a failure that may have followed its commit is not repeated.
+  const service = postgrest({ url: env.url, key: env.secret, safeToRepeat: (fn) => fn !== 'register_attempt' });
+  // An application is checked against the instance as the settings rows have it now (its profile fields are tunable); read only when an application reaches that check.
+  const rules = async () => {
+    const tuned = await withDatabaseSettings(instance, service);
+    return { classes: tuned.classes.map((c) => c.key), fields: tuned.settings.profileFields.map((f) => ({ key: f.key, max: f.max })) };
+  };
   const out = await runAccount({
     auth: gotrue({ url: env.url, key: env.publishable }),
     service,
     rules,
+    secret: env.secret,
     ip: clientIp(request.headers),
     player: (token) => postgrest({ url: env.url, key: env.publishable, bearer: token }),
     clock,
