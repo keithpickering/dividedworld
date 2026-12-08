@@ -119,6 +119,8 @@ function visiblePart(line: Box, el: Element): Box | null {
       const inner = { x: r.left + bl, y: r.top + bt, width: r.width - bl - br, height: r.height - bt - bb };
       box = intersect(box, inner);
     }
+    /* A fixed box stands in the window, not in what is above it: the clips above it (the glass page's `overflow-x: clip`, which holds no fixed box) are not on it. */
+    if (s.position === 'fixed') break;
   }
   return box;
 }
