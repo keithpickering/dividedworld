@@ -312,7 +312,7 @@ let hazeWorker: Worker | null = null;
 let hazeIdle: ReturnType<typeof setTimeout> | undefined;
 let hazeId = 0;
 const waiting = new Map<number, Waiting>();
-/* When the layers now waiting were first asked (Date.now), when the page last had a press or a key, and the timer for the quiet's end. */
+/* When the layers now waiting were first asked (performance.now), when the page last had a press or a key, and the timer for the quiet's end. */
 let hazeAskedAt = 0;
 let hazePressedAt = 0;
 let hazeQuiet: ReturnType<typeof setTimeout> | undefined;
@@ -337,7 +337,7 @@ function endHazeWorker(w: Worker, lost: boolean): void {
 
 /** A press or a key: the quiet starts over, and a worker drawing is ended, its unanswered layers to be given again after the quiet. */
 function pressed(): void {
-  hazePressedAt = Date.now();
+  hazePressedAt = performance.now();
   if (waiting.size === 0 || hazePatient()) return;
   const w = hazeWorker;
   if (w) {
@@ -349,7 +349,7 @@ function pressed(): void {
   giveLayers();
 }
 
-const hazePatient = (): boolean => Date.now() - hazeAskedAt >= HAZE_PATIENCE_MS;
+const hazePatient = (): boolean => performance.now() - hazeAskedAt >= HAZE_PATIENCE_MS;
 
 function watching(on: boolean): void {
   if (typeof document === 'undefined') return;
@@ -370,7 +370,7 @@ function stopWatching(): void {
 function giveLayers(): void {
   clearTimeout(hazeQuiet); hazeQuiet = undefined;
   if (waiting.size === 0) return;
-  const left = hazePatient() ? 0 : Math.max(hazeAskedAt, hazePressedAt) + HAZE_QUIET_MS - Date.now();
+  const left = hazePatient() ? 0 : Math.max(hazeAskedAt, hazePressedAt) + HAZE_QUIET_MS - performance.now();
   if (left > 0) { hazeQuiet = setTimeout(giveLayers, left); return; }
   const w = startHazeWorker();
   for (const [id, h] of [...waiting]) {
@@ -417,7 +417,7 @@ export const rasterizeHaze: Rasterize = (layer, size, dpr) => {
   if (hazeBroken || !offscreenHaze()) return rasterizeHere(layer, size, dpr);
   return new Promise<string>((resolve, reject) => {
     const id = ++hazeId;
-    if (waiting.size === 0) { hazeAskedAt = Date.now(); watching(true); }
+    if (waiting.size === 0) { hazeAskedAt = performance.now(); watching(true); }
     const job: HazeJob = { id, layer, size, pixels: rasterSize(size, dpr) };
     waiting.set(id, { ask: [layer, size, dpr], done: (url) => { url.then(resolve, reject); }, job, sent: false });
     giveLayers();
