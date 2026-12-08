@@ -473,6 +473,7 @@ export async function runMeeting(
         coveredMost: settings.postMaxLength,
         window: { lastMeetingAt: context.lastSlot, seasonStartsAt: context.season.startsAt },
         cardName: (key) => cardsByKey.get(key)?.name,
+        fieldLabels: Object.fromEntries(settings.profileFields.map((f) => [f.key, f.label])),
       }),
       ...(due.length ? ['', ...inheritedText(due, settings.inheritanceGraceDays)] : []),
       ...(context.predecessor ? ['', ...predecessorText(context.predecessor)] : []),

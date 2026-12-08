@@ -724,7 +724,7 @@ begin
   perform pg_temp.expect(not exists (select 1 from jsonb_array_elements(r) e where (e ->> 'id')::uuid in (hid, gone)), 'digest_characters named a character that is not public or is gone');
   perform pg_temp.expect((select (e ->> 'name') = 'Dp Public' and e -> 'pronouns' = '{"subject": "they", "object": "them", "determiner": "their", "possessive": "theirs", "reflexive": "themself", "plural": true}'::jsonb and e -> 'staff' = 'false'::jsonb from jsonb_array_elements(r) e where (e ->> 'id')::uuid = pub), 'the public character is not named with its pronouns: ' || r::text);
   perform pg_temp.expect((select e -> 'staff' = 'true'::jsonb from jsonb_array_elements(r) e where (e ->> 'id')::uuid = staffp), 'a persona is not flagged staff: ' || r::text);
-  perform pg_temp.expect((select array_agg(k order by k) from jsonb_object_keys((select e from jsonb_array_elements(r) e limit 1)) k) = array['id', 'name', 'pronouns', 'staff'], 'the fields are not id, name, pronouns, staff');
+  perform pg_temp.expect((select array_agg(k order by k) from jsonb_object_keys((select e from jsonb_array_elements(r) e limit 1)) k) = array['fields', 'id', 'name', 'pronouns', 'staff'], 'the fields are not fields, id, name, pronouns, staff');
   -- sorted by id, and the empty ask answers an empty list
   perform pg_temp.expect((select array_agg((e ->> 'id')::uuid) from jsonb_array_elements(r) e) = (select array_agg((e ->> 'id')::uuid order by (e ->> 'id')::uuid) from jsonb_array_elements(r) e), 'digest_characters is not sorted by id');
   perform tests.become_service();
