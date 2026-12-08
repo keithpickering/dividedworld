@@ -354,6 +354,17 @@
 }
 
 /*
+ * A blur is a surface of its own that reads what is under it (#1505: flicker behind and inside the Turn modal, Windows, GPU compositing: whole layers dropped out and
+ * came back). They never nest or stack: inside a modal's blurred frame only the frame's own face blurs, and the page behind a modal (dimmed under it, the haze held,
+ * smoke-hold.ts) keeps its fills and no blur. What stands in place of the blur is the fill the face already has, which is translucent.
+ */
+.kb-glass-dialog :is(.kb-glass-pane .kb-glass-pane-face, .kb-glass-button, .kb-glass-tab),
+:root[data-kb-smoke-held] .kb-glass-page :is(.kb-glass-pane-face, .kb-glass-button, .kb-glass-tab) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/*
  * Forced colors replaces an author background with the system's, so the edge (the element's background) and the panel (its
  * ::after) would both turn Canvas and the edge would vanish. System colors are kept: the edge is CanvasText, the panel Canvas. !important, because a piece's own rule
  * (two classes) sets its colors and outranks this one.

@@ -1,0 +1,53 @@
+import { expect, test } from '@playwright/test';
+import { OVERLAYS, open } from './glass-screens.ts';
+
+/**
+ * What a modal costs the compositor (#1505: heavy flicker behind and inside the Turn modal, Windows 11, Vivaldi, GPU compositing: whole layers dropped out and came back).
+ * Every `backdrop-filter` is a surface of its own that reads what is under it, so a blurred pane inside a blurred modal, and every blurred pane of the page behind the
+ * modal's dim, are surfaces stacked on one another over a drifting haze. Under a modal the haze holds (engine/ui/glass/smoke-hold.ts), the page behind it keeps its fill
+ * and no blur, and inside the modal's own frame only the frame blurs. The Turn modal, from My characters, is the owner's case.
+ */
+test.use({ bypassCSP: true, reducedMotion: 'no-preference', viewport: { width: 1440, height: 900 } });
+
+const turn = OVERLAYS.find((s) => s.name.startsWith('The Turn modal'))!;
+
+/** The elements that blur what is behind them, by where they stand. */
+const blurred = (page: import('@playwright/test').Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('*')]
+  .filter((el) => (getComputedStyle(el).backdropFilter || 'none') !== 'none')
+  .map((el) => ({ at: `${el.tagName.toLowerCase()}.${String(el.className).split(' ').slice(0, 3).join('.')}`, inDialog: el.closest('.kb-glass-dialog') !== null, ownFace: el.matches('.kb-glass-dialog > .kb-glass-pane-face'), page: el.closest('.kb-glass-page') !== null })));
+
+test('the haze is held while the Turn modal is open', async ({ page }) => {
+  await open(page, turn);
+  await expect(page.locator('html')).toHaveAttribute('data-kb-smoke-held', '');
+  const states = await page.evaluate(() => [...document.querySelectorAll('.kb-smoke-layer')].map((el) => getComputedStyle(el).animationPlayState));
+  expect(states.length).toBeGreaterThan(0);
+  expect(states.filter((s) => s !== 'paused'), 'layers still drifting').toEqual([]);
+});
+
+test('no blur sits inside the modal\'s blurred frame: only the frame\'s own face blurs', async ({ page }) => {
+  await open(page, turn);
+  const inside = (await blurred(page)).filter((b) => b.inDialog && !b.ownFace);
+  expect(inside, 'blurred elements inside the dialog').toEqual([]);
+});
+
+test('the page behind the modal keeps its fill and no blur', async ({ page }) => {
+  await open(page, turn);
+  const behind = (await blurred(page)).filter((b) => b.page);
+  expect(behind, 'blurred elements of the page behind the modal').toEqual([]);
+});
+
+test('the modal composites no more than the fix left it: a bound from the layer tree', async ({ page }) => {
+  await open(page, turn);
+  const cdp = await page.context().newCDPSession(page);
+  let layers: { width: number; height: number }[] = [];
+  cdp.on('LayerTree.layerTreeDidChange', (e: { layers?: { width: number; height: number }[] }) => { if (e.layers) layers = e.layers; });
+  await cdp.send('LayerTree.enable');
+  await page.mouse.move(700, 500);
+  await page.mouse.move(760, 520);
+  await page.waitForTimeout(800);
+  const area = layers.reduce((a, l) => a + l.width * l.height, 0) / 1e6;
+  /* Measured at 1440: main 75 layers and 52 Mpx (no haze, no blur); this branch before the fix 98 and 77; after it 87, the dozen more being the haze's own layers, which the page and the modal's window each draw (held, not removed: it stays where it was under the dim). */
+  console.log(`layers ${layers.length}, ${area.toFixed(1)} Mpx`);
+  expect(layers.length, 'composited layers').toBeLessThanOrEqual(90);
+  expect(area, 'composited megapixels').toBeLessThanOrEqual(70);
+});
