@@ -36,6 +36,7 @@ import { earnedGroup } from '../../rules/groups.ts';
 import { ALERT_KINDS, isWritten, type WrittenKind } from '../../rules/alerts.ts';
 import { ANONYMOUS_STAFF_KEY, DEFAULT_ANONYMOUS, DEFAULT_DEVELOPER } from '../../rules/instance.ts';
 import { emojiBase, emojiOfKey, localKey, localReaction, singleEmoji } from '../../rules/emoji.ts';
+import { THEME_KEY } from '../../rules/application.ts';
 import { normalizePronouns, pronounProblems, type PronounSet } from '../../rules/pronouns.ts';
 import type { Career } from '../../system/career.ts';
 import type { HandoffFacts } from '../../system/meeting.ts';
@@ -4555,7 +4556,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     /* open_account (0484): an address that already has its account drops its held application and makes nothing from it. */
     if (known) { applications.delete(address); setSession({ email: address, account: known }); return ok({ account: true }); }
     const pending = applications.get(address);
-    const opened = tryOpen(address, pendingInvite.get(address) ?? pending?.app.invite ?? null);
+    const opened = tryOpen(address, pending?.app.invite ?? pendingInvite.get(address) ?? null);
     if ('account' in opened) {
       setSession({ email: address, account: opened.account });
       if (pending && !pending.opened && now() < pending.expiresAt) openFromApplication(address, pending);
@@ -4580,10 +4581,17 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         if ([...name].length < 1 || [...name].length > 40) return refuse('is 1 to 40 characters', 'name');
         if ([...characters.values()].some((c) => sameName(c.name, name))) return refuse('that name is taken', 'name');
         if (!options.instance.classes.some((k) => k.key === application.class)) return refuse('is not a class here', 'class');
-        if (!pronounsHold(application.pronouns)) return refuse(PRONOUNS_REFUSAL, 'pronouns');
-        const wrong = profileFieldsRefusal(application.fields);
-        if (wrong !== null) return refuse(wrong, 'fields');
-        applications.set(address, { app: { ...application, name, invite: application.invite ?? invite }, theme: application.theme ?? null, expiresAt: now() + span(settings.applicationLifetime), opened: false });
+        const problems = pronounProblems(application.pronouns);
+        if (problems.length > 0) return refuse(problems.join('; '), 'pronouns');
+        for (const [key, value] of Object.entries(application.fields)) {
+          const def = settings.profileFields.find((f) => f.key === key);
+          if (def === undefined) return refuse(`has "${key}", which this instance has no field for`, 'fields');
+          if (typeof value !== 'string') return refuse(`has a ${key} that is not text`, 'fields');
+          const length = [...value].length;
+          if (length > def.max) return refuse(`has a ${key} of ${length} characters; at most ${def.max}`, 'fields');
+        }
+        if (application.theme != null && !THEME_KEY.test(application.theme)) return refuse('is a lowercase key of letters, digits and hyphens', 'theme');
+        applications.set(address, { app: { ...application, name, invite: invite ?? application.invite ?? null }, theme: application.theme ?? null, expiresAt: now() + span(settings.applicationLifetime), opened: false });
         invite = invite ?? application.invite ?? null;
       }
       pendingInvite.set(address, invite);

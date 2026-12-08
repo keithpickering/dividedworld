@@ -145,6 +145,32 @@ describe('a front-door application is held per address and opens an account at i
     expect(await fake.myCharacters()).toEqual([]);
     expect(must(await fake.myApplication())).toBeNull();
   });
+  test('an invite-mode application opens with its own invite, even where a later request carries another', async () => {
+    const { fake } = world({ registrationMode: 'invite', profileFields: BIO });
+    const code = must(await fake.createInvite()).code;
+    fake.signInAs(null);
+    must(await fake.requestCode('inv@example.test', null, null, null, submission({ invite: code })));
+    must(await fake.requestCode('inv@example.test', 'wrong', null));
+    await signInNew(fake, 'inv@example.test');
+    expect((await fake.myCharacters()).map((c) => c.name)).toEqual(['Newcomer']);
+  });
+  test('a second submission replaces the first', async () => {
+    const { fake } = world({ registrationMode: 'open', profileFields: BIO });
+    fake.signInAs(null);
+    must(await fake.requestCode('twice@example.test', null, null, null, submission({ name: 'First' })));
+    must(await fake.requestCode('twice@example.test', null, null, null, submission({ name: 'Second', theme: null })));
+    await signInNew(fake, 'twice@example.test');
+    expect((await fake.myCharacters()).map((c) => c.name)).toEqual(['Second']);
+    expect((await fake.preferences()).theme).not.toBe('fan-site');
+  });
+  test('an application is refused in core.ts\'s words for a theme, fields (untrimmed length) and pronouns', async () => {
+    const { fake } = world({ registrationMode: 'open', profileFields: BIO });
+    fake.signInAs(null);
+    expect(await fake.requestCode('a@example.test', null, null, null, submission({ theme: 'Bad Theme' }))).toEqual(refused('is a lowercase key of letters, digits and hyphens', 'theme'));
+    expect(await fake.requestCode('a@example.test', null, null, null, submission({ fields: { bio: ' '.repeat(21) } }))).toEqual(refused('has a bio of 21 characters; at most 20', 'fields'));
+    expect(await fake.requestCode('a@example.test', null, null, null, submission({ fields: { nope: 'x' } }))).toEqual(refused('has "nope", which this instance has no field for', 'fields'));
+    expect(await fake.requestCode('a@example.test', null, null, null, submission({ pronouns: { ...PRONOUN_PRESETS.they, object: '' } }))).toMatchObject({ ok: false, field: 'pronouns' });
+  });
   test('set_profile_fields: fields round-trip through setProfile and the profile read, an empty one removes it, a key left out stays, and a bad one stores nothing', async () => {
     const { fake, anaFace } = world({ profileFields: [...BIO, { key: 'motto', label: 'Motto', max: 10, modelReads: true }] });
     expect(must(await fake.setProfile(anaFace, 'T', 's', 'default', undefined, { bio: '  Hi  ', motto: 'Go' })).fields).toEqual({ bio: 'Hi', motto: 'Go' });

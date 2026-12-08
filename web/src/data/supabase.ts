@@ -1136,7 +1136,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       trophies: rowsOf(p?.['trophies']).map(toShownTrophy),
       pipStyle: p?.['pip_style'] ?? 'default',
       pronouns: isObject(set) ? pronounsOrDefault(set) : ENGINE_DEFAULT_PRONOUNS,
-      fields: toFields(p?.['fields']),
+      ...(isObject(p?.['fields']) ? { fields: toFields(p['fields']) } : {}),
       ...(p !== undefined && !isObject(set) ? { pronounsUnread: true as const } : {}),
       joined: c['joined'] ?? '',
       ...(typeof c['warn_points'] === 'number' && c['warn_points'] > 0 ? { warnPoints: c['warn_points'] } : {}),
@@ -1158,15 +1158,15 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       byChunks(ids, (part) => list(() => client.from('characters_public').select('id,name,joined,staff,office,group').in('id', part))),
       byChunks(ids, (part) => list(() => client.from('character_profiles').select('character,title,signature,avatar_square,avatar_portrait,square_frame,portrait_frame,portrait_tallness,pip_style,pronouns').in('character', part))),
       /* Its free-text profile fields (0482), public by character as the profile is; a read that fails leaves the fields empty rather than the face unread. */
-      byChunks(ids, (part) => every((start, end) => client.from('character_profile_fields').select('character,field,value').in('character', part).order('character', { ascending: true }).order('field', { ascending: true }).range(start, end))).catch(() => [] as Row[]),
+      byChunks(ids, (part) => every((start, end) => client.from('character_profile_fields').select('character,field,value').in('character', part).order('character', { ascending: true }).order('field', { ascending: true }).range(start, end))).catch(() => null),
       /* Paged and ordered, since a chunk of masks can wear more than the row cap holds: a page cut short would drop pieces silently. */
       byChunks(ids, (part) => every((start, end) => client.from('gear_worn').select('character,layer,gear,x,y,w,turn,view').in('character', part).order('character', { ascending: true }).order('layer', { ascending: true }).range(start, end))),
     ]);
     const outfits = new Map<string, Row[]>();
     for (const w of worn) outfits.set(w['character'] as string, [...(outfits.get(w['character'] as string) ?? []), w]);
     const fieldsOf = new Map<string, Record<string, string>>();
-    for (const f of fieldRows) fieldsOf.set(f['character'] as string, { ...(fieldsOf.get(f['character'] as string) ?? {}), [f['field'] as string]: String(f['value'] ?? '') });
-    const profile = new Map(ps.map((p) => [p['character'] as string, { ...p, outfit: outfits.get(p['character'] as string) ?? [], fields: fieldsOf.get(p['character'] as string) ?? {} }]));
+    for (const f of fieldRows ?? []) fieldsOf.set(f['character'] as string, { ...(fieldsOf.get(f['character'] as string) ?? {}), [f['field'] as string]: String(f['value'] ?? '') });
+    const profile = new Map(ps.map((p) => [p['character'] as string, { ...p, outfit: outfits.get(p['character'] as string) ?? [], ...(fieldRows === null ? {} : { fields: fieldsOf.get(p['character'] as string) ?? {} }) }]));
     const byId = new Map(cs.map((c) => [c['id'] as string, c]));
     return ids.flatMap((id) => {
       const c = byId.get(id);
@@ -1182,13 +1182,13 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     } catch {
       found = undefined;
     }
-    let fields: Record<string, string> = {};
+    let fields: Record<string, string> | undefined;
     try {
       fields = Object.fromEntries((await list(() => client.from('character_profile_fields').select('character,field,value').eq('character', p['character']).limit(200))).map((f) => [String(f['field']), String(f['value'] ?? '')]));
     } catch {
-      fields = {};
+      fields = undefined;
     }
-    return toCharacter({ id: p['character'], name: found?.['name'] ?? '', joined: found?.['joined'] ?? '', staff: found?.['staff'], office: found?.['office'], group: found?.['group'] }, { ...p, fields });
+    return toCharacter({ id: p['character'], name: found?.['name'] ?? '', joined: found?.['joined'] ?? '', staff: found?.['staff'], office: found?.['office'], group: found?.['group'] }, fields === undefined ? p : { ...p, fields });
   }
 
   /* -------------------------------------------------------------------- live ---- */
@@ -2566,6 +2566,17 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     async setProfile(character, title, signature, pipStyle, pronouns, fields) {
       /* A null set keeps the stored one (set_profile, 0124). A set goes out normalized: the picker and the fake judge it trimmed and lowercased, as the act
          function sends createCharacter's, and set_profile lowers a set but refuses a space, in words that name no form. */
+      /* set_profile_fields judges before it writes; so are the fields here, in its words, so a refusal for them saves nothing of the profile either. */
+      if (fields !== undefined) {
+        const declared = ((await settings()) as { readonly profileFields?: readonly { readonly key: string; readonly label: string; readonly max: number }[] }).profileFields ?? [];
+        for (const [key, value] of Object.entries(fields)) {
+          const def = declared.find((f) => f.key === key);
+          if (def === undefined) return refusal(`there is no profile field "${key}"`);
+          if (typeof value !== 'string') return refusal(`the ${def.label.toLowerCase()} is text`);
+          const n = [...value.trim()].length;
+          if (n > def.max) return refusal(`the ${def.label.toLowerCase()} has ${n} characters; at most ${def.max}`);
+        }
+      }
       const a = await rpcWrite(() => client.rpc('set_profile', { through: character, title, signature, pip_style: pipStyle, pronouns: pronouns === undefined ? null : normalizePronouns(pronouns) }));
       if (!a.ok) return a;
       /* The fields are their own call (set_profile_fields, 0482), made after the profile is stored; a refusal there is the player's to read and the profile above stays saved. */
