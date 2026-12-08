@@ -4,7 +4,7 @@
  * as its player made it public. Its requests are the same for every player but the own-row read,
  * so nothing it asks for or shows is computed from another player's private rows.
  */
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { useLayoutEffect, useState } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { usePlayer } from '../player.tsx';
@@ -540,7 +540,7 @@ describe('Rankings on the parts', () => {
     expect(pane).toHaveClass('kb-rankings-board');
   });
 
-  test('each row\'s link is lit by the lit state, and a stretched hit area inside it holds no words', async () => {
+  test('each row\'s link is lit by the lit state, and the name is all it holds: nothing stretched over the row', async () => {
     const w = world();
     w.fake.signInAs(w.me);
     renderIn(w.fake, <RankingsScreen />, { path: '/rankings' });
@@ -548,11 +548,85 @@ describe('Rankings on the parts', () => {
     for (const row of bodyRows()) {
       const link = within(row).getByRole('link');
       expect(link).toHaveClass('kb-glass-lit', 'kb-rankings-link');
-      const hit = link.querySelector('.kb-rankings-hit');
-      expect(hit).not.toBeNull();
-      expect(hit).toHaveAttribute('aria-hidden', 'true');
-      expect(hit).toBeEmptyDOMElement();
+      expect(link.querySelector('.kb-rankings-hit')).toBeNull();
+      expect(link.children).toHaveLength(0);
+      expect(row.querySelectorAll('a')).toHaveLength(1);
+      /* The other cells are not inside the link, so they are text a reader can select. */
+      for (const cell of row.querySelectorAll('td')) expect(cell.closest('a')).toBeNull();
     }
+  });
+
+  describe('a press elsewhere on the row (#1496: the name is the link)', () => {
+    const open = async () => {
+      const w = world();
+      w.fake.signInAs(w.me);
+      const user = userEvent.setup();
+      renderIn(w.fake, <><RankingsScreen /><Where /></>, { path: '/rankings' });
+      await screen.findByRole('table');
+      const row = rowOf('Gloomba');
+      return { user, row, to: within(row).getByRole('link').getAttribute('href')! };
+    };
+    const where = () => screen.getByTestId('where').textContent;
+    afterEach(() => { window.getSelection()?.removeAllRanges(); });
+
+    test('opens the character, as the name\'s link does', async () => {
+      const { user, row, to } = await open();
+      await user.click(row.querySelector('td.kb-rankings-place')!);
+      await waitFor(() => expect(where()).toBe(to));
+    });
+
+    test('opens it from the standing and the class cells too', async () => {
+      const { user, row, to } = await open();
+      await user.click(row.querySelector('td.kb-rankings-standing')!);
+      await waitFor(() => expect(where()).toBe(to));
+      await goTo('/rankings');
+      await waitFor(() => expect(where()).toBe('/rankings'));
+      await user.click(rowOf('Gloomba').querySelector('td.kb-rankings-cls')!);
+      await waitFor(() => expect(where()).toBe(to));
+    });
+
+    test('does not open the character when the press ends a text selection', async () => {
+      const { row } = await open();
+      const cell = row.querySelector('td.kb-rankings-standing')!;
+      window.getSelection()!.selectAllChildren(cell);
+      expect(window.getSelection()!.toString()).not.toBe('');
+      fireEvent.click(cell);
+      expect(where()).toBe('/rankings');
+    });
+
+    test('a selection standing in another row does not hold this row\'s press back', async () => {
+      const { user, row, to } = await open();
+      window.getSelection()!.selectAllChildren(rowOf('Spritey').querySelector('td.kb-rankings-standing')!);
+      await user.click(row.querySelector('td.kb-rankings-place')!);
+      await waitFor(() => expect(where()).toBe(to));
+    });
+
+    test('does not open on a modifier-click or a press of another button elsewhere on the row; the link keeps its own', async () => {
+      const { row } = await open();
+      const cell = row.querySelector('td.kb-rankings-place')!;
+      for (const init of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }, { button: 2 }]) fireEvent.click(cell, init);
+      expect(where()).toBe('/rankings');
+      /* On the link a modified click is the browser's: the link does not navigate in place, and the row does not add a second move. */
+      const link = within(row).getByRole('link');
+      expect(fireEvent.click(link, { ctrlKey: true })).toBe(true);
+      expect(where()).toBe('/rankings');
+    });
+
+    test('the link\'s own click is the link\'s alone: one move, and the row adds none', async () => {
+      const { user, row, to } = await open();
+      const push = vi.spyOn(window.history, 'pushState');
+      await user.click(within(row).getByRole('link'));
+      await waitFor(() => expect(where()).toBe(to));
+      expect(push.mock.calls.filter(([, , url]) => String(url) === to)).toHaveLength(1);
+    });
+
+    test('keyboard is unchanged: the link is the row\'s one tab stop, and the row is no new focusable', async () => {
+      const { user, row } = await open();
+      expect(row).not.toHaveAttribute('tabindex');
+      expect(row.querySelectorAll('[tabindex], button, input, select, textarea, a[href]')).toHaveLength(1);
+      await user.tab();
+      expect(within(rowOf('Spritey')).getByRole('link')).toHaveFocus();
+    });
   });
 
   test('"Yours" is a Tag, and stays in the accessible name of the row header where it was', async () => {
@@ -622,7 +696,8 @@ describe('Rankings on the parts', () => {
       return out;
     };
     const keys = '.kb-rankings-table tbody > tr:has(.kb-rankings-link:is(:focus-visible, :active))';
-    const pointer = '.kb-rankings-table tbody > tr:has(.kb-rankings-link:hover)';
+    /* Any part of the row under the pointer lights it, not only the name: the row's own hover. */
+    const pointer = '.kb-rankings-table tbody > tr:hover';
     const row = '.kb-rankings-table tbody > tr';
     /* The lit way is the link's own: each of the keys, a press and a pointer that hovers (and only there: the pointer's rule is inside the hover media) turns the one switch on, and nothing else. */
     expect(decls(keys)).toEqual(['--kb-row-lit: ;']);
@@ -636,11 +711,12 @@ describe('Rankings on the parts', () => {
     expect(decls(`${row}::after`).join(' ')).toMatch(/inset: 0 calc\(var\(--kb-rankings-reach\) \* -1\); z-index: -1; clip-path: polygon\(14px 0, 100% 0, calc\(100% - 14px\) 100%, 0 100%\); background: var\(--kb-row-fill\)/u);
     expect(decls(`${row} > .kb-rankings-name::after`).join(' ')).toMatch(/inset: 12px 40px -4px; z-index: -2; background: var\(--kb-row-bloom\); filter: var\(--kb-row-lit\) blur\(22px\)/u);
     expect(decls(`${row}::before`)).toEqual([]);
-    /* The link's own fill and bloom are not drawn, and its hit area is the row. */
+    /* The link's own fill and bloom are not drawn; nothing is stretched over the row, so its other cells are text a reader selects (#1496). */
     expect(decls('.kb-rankings-table .kb-rankings-link.kb-glass-lit::before')).toEqual(['content: none;']);
     expect(decls('.kb-rankings-table .kb-rankings-link.kb-glass-lit::after')).toEqual(['content: none;']);
-    expect(decls('.kb-rankings-hit').join(' ')).toMatch(/position: absolute; inset: 0/u);
-    /* The row is the hit area's containing block, even where the browser ignores `position` on a table row. */
+    expect(css).not.toContain('kb-rankings-hit');
+    expect(decls('.kb-rankings-link')).toEqual([]);
+    /* The row is the fill's containing block, even where the browser ignores `position` on a table row (the fill is positioned, and a row that stayed static would give it the pane's box). */
     expect(decls(row).join(' ')).toMatch(/position: relative; transform: translate\(0\)/u);
     /* Yours is inverted (the dark ink for its fill, the neon text for its ink), a filled class tag is ringed in the dark ink, and a revealed one takes the dark ink and edge. */
     expect(decls(".kb-rankings-table .kb-glass-tag[data-kb-tone='yours']").join(' ')).toMatch(/background: var\(--kb-row-tag, var\(--kb-glass-neon\)\); color: var\(--kb-row-tag-ink, var\(--kb-glass-ink-neon\)\)/u);

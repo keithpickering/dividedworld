@@ -142,8 +142,8 @@
 /*
  * A row under the keys or a press, or under a pointer that hovers (a touch screen keeps :hover on what was last tapped), is lit as the reference board's cursor row is: a
  * cyan fill, skewed with its corners cut, that reaches `--kb-rankings-reach` past the table on each side, with the light's highlight on it, the dark ink, and one soft
- * bloom under it that the pane does not clip. The link is the lit state's (`kb-glass-lit`, parts.css) and its hit area is the row, so the row's own fill and bloom are
- * drawn here and the link's are not.
+ * bloom under it that the pane does not clip. The link is the lit state's (`kb-glass-lit`, parts.css) and only the name is the link (#1496: the other cells are text a reader selects and copies; a press on
+ * them opens the character through the row's own click, Rankings.tsx), so the row's own fill and bloom are drawn here, lit by the pointer anywhere on the row, and the link's are not.
  *
  * The fill is the row's `::after` and the bloom the row header's, which stands on the row as the row's own does (the header is not positioned, so the row is the
  * containing block of both), each under every cell's words (z-index -1 and -2 in the row's own stacking context). The fill is the row's so that it is the ancestor of
@@ -162,10 +162,12 @@
  * system's highlight and the words its text color, the tags told apart by the same two.
  */
 .kb-rankings-table tbody > tr {
-  /* The row is the containing block of the hit area and the stacking context of its fill. A transform too, since a browser that ignores `position` on a table row still makes a transformed one a containing block: the hit area never covers the pane. */
+  /* The row is the containing block of its fill and the stacking context of it. A transform too, since a browser that ignores `position` on a table row still makes a transformed one a containing block: the fill never covers the pane. */
   position: relative;
   transform: translate(0);
   isolation: isolate;
+  /* A press anywhere on the row opens the character (Rankings.tsx). */
+  cursor: pointer;
   /* The light's resting place on the row (the styles' place, as the parts have), so it never reads the pane's, which is in the pane's own box. */
   --kb-light-x: 70%;
   --kb-light-y: 40%;
@@ -201,18 +203,6 @@
   filter: var(--kb-row-lit) blur(22px);
 }
 
-/* The link is the lit state's, and the lit state's `:where` would make it a positioned stacking context of its own: it stays where it is, so its hit area is the row's. */
-.kb-rankings-link {
-  position: static;
-  isolation: auto;
-}
-
-.kb-rankings-hit {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-}
-
 /* The link's own fill and bloom (parts.css) are the row's now: none is drawn on the name. */
 .kb-rankings-table .kb-rankings-link.kb-glass-lit::before,
 .kb-rankings-table .kb-rankings-link.kb-glass-lit::after {
@@ -223,7 +213,8 @@
   --kb-row-lit: ;
 }
 @media (hover: hover) {
-  .kb-rankings-table tbody > tr:has(.kb-rankings-link:hover) {
+  /* Any part of the row under the pointer, the name or the rest. */
+  .kb-rankings-table tbody > tr:hover {
     --kb-row-lit: ;
   }
 }

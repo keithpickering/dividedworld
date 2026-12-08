@@ -46,8 +46,9 @@ export type LightWrite = (x: number | null, y?: number) => void;
 export const LIT_SELECTOR = '.kb-glass-button, .kb-glass-tab, .kb-glass-lit';
 
 /**
- * A lit control inside a host that says `data-kb-lit-host` lights the host's box, not its own: a standings row's link is the lit state's, but the fill
- * is the row's (rankings.css), so the light is written into the row, in the row's own box, where the fill's highlight reads it.
+ * A host that says `data-kb-lit-host` has the light written into its own box wherever the pointer is on it, and a lit control inside it lights the host's box,
+ * not its own: a standings row's name is the lit state's link, but the fill is the row's (rankings.css) and lit by the pointer anywhere on the row, so the light
+ * is written into the row, in the row's own box, where the fill's highlight reads it.
  */
 export const LIT_HOST = '[data-kb-lit-host]';
 
@@ -138,8 +139,8 @@ export function createLight(win: LightWindow): Light {
     const e = event as PointerEvent;
     if (e.pointerType === 'touch') return;
     pointer = { x: e.clientX, y: e.clientY };
-    const found = e.target instanceof Element ? e.target.closest(LIT_SELECTOR) : null;
-    const host = found?.closest(LIT_HOST) ?? found;
+    /* A host is lit wherever the pointer is on it; any other lit control, where it is on the control. */
+    const host = e.target instanceof Element ? e.target.closest(LIT_HOST) ?? e.target.closest(LIT_SELECTOR) : null;
     const target = host?.isConnected ? host : null;
     if (target !== lit) { if (lit) writeOwn(lit)(null); lit = target; }
     if (frame === null) frame = win.requestAnimationFrame(step);

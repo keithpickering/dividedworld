@@ -23,7 +23,7 @@
  * season, and the reveals and announced Turns of the page's characters, the player's own among them, so the questions sent never say which rows are
  * the player's. What differs is the player's own rows (`usePlayer`), which only say what the player already knows; the last settlement is boot's.
  */
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type MouseEvent } from 'react';
 import { rankIndex } from '../../rules/ranks.ts';
 import { dayAndTime, figure } from '../characters/format.ts';
 import { useKayfa } from '../context.tsx';
@@ -99,6 +99,21 @@ function FinalClassCell({ shown, className }: { readonly shown: SeasonResultRow[
       <span className="kb-rankings-when">Revealed {shortDate(f.at)}</span>
     </span>
   );
+}
+
+/**
+ * A press on a row opens its character where the name's link is not what was pressed (#1496: the name is the link, and the row's other
+ * cells are text a reader can select and copy). It is the link's own click, so the move is the link's: the same navigation, and the
+ * same wait shown. It does not answer a press that ends a text selection in the row (a drag across its cells), a modifier-click or
+ * another button (the browser's, and only the link offers them), or a press on something that answers for itself. The keyboard is
+ * unchanged: the link is the row's one tab stop, and the row is no new one.
+ */
+function openFromRow(e: MouseEvent<HTMLTableRowElement>) {
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  if (e.target instanceof Element && e.target.closest('a, button, input, select, textarea, label')) return;
+  const selection = window.getSelection();
+  if (selection && !selection.isCollapsed && selection.rangeCount > 0 && selection.getRangeAt(0).intersectsNode(e.currentTarget)) return;
+  e.currentTarget.querySelector<HTMLAnchorElement>('a.kb-rankings-link')?.click();
 }
 
 /** A row's place: its number, or a dash read as "Unplaced" where it stands at 0 or below (#492), as the class column reads "Not revealed". */
@@ -194,10 +209,10 @@ export function Rankings({ season, settledAt, standings, reveals, turns, mine, t
                   const rank = instance.ranks[rankIndex(instance.ranks, s.standing)]?.name ?? '';
                   const marked = done !== null && done.highlight === s.character;
                   return (
-                    <tr key={s.character} role="row" data-kb-lit-host="" data-kb-own={mineHere ? '' : undefined} data-kb-highlight={marked ? '' : undefined} aria-current={marked ? 'true' : undefined}>
+                    <tr key={s.character} role="row" onClick={openFromRow} data-kb-lit-host="" data-kb-own={mineHere ? '' : undefined} data-kb-highlight={marked ? '' : undefined} aria-current={marked ? 'true' : undefined}>
                       <td role="cell" className="kb-rankings-place kb-num"><PlaceCell place={s.place} /></td>
                       <th scope="row" role="rowheader" className="kb-rankings-name">
-                        <Link className="kb-glass-lit kb-rankings-link" to={`/c/${encodeURIComponent(s.character)}`}>{s.name}<span className="kb-rankings-hit" aria-hidden="true" /></Link>
+                        <Link className="kb-glass-lit kb-rankings-link" to={`/c/${encodeURIComponent(s.character)}`}>{s.name}</Link>
                         {marked && <span className="kb-visually-hidden"> (the character you followed)</span>}
                         {mineHere && <> <Tag tone="yours" className="kb-rankings-yours">Yours</Tag></>}
                       </th>

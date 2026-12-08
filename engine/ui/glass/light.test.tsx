@@ -246,6 +246,28 @@ describe('the light', () => {
     row.remove();
   });
 
+  test('a host has the light written into it wherever the pointer is on it, not only over its lit control (#1496: the name is the link)', () => {
+    const s = standIn();
+    const light = createLight(s.win);
+    light.register(boxed(0, 0), vi.fn());
+    const row = boxed(100, 300, 800, 60);
+    row.setAttribute('data-kb-lit-host', '');
+    const link = boxed(120, 310, 90, 20);
+    link.className = 'kb-glass-lit';
+    const cell = boxed(500, 300, 100, 60);
+    row.append(link, cell);
+    document.body.append(row);
+    s.move(550, 320, cell);
+    arrive(s);
+    expect(row.style.getPropertyValue('--kb-light-x')).toBe('450px');
+    expect(row.style.getPropertyValue('--kb-light-y')).toBe('20px');
+    expect(link.style.getPropertyValue('--kb-light-x')).toBe('');
+    s.move(900, 700, document.body);
+    arrive(s);
+    expect(row.style.getPropertyValue('--kb-light-x')).toBe('');
+    row.remove();
+  });
+
   test('a lit control that has left the document is dropped, not written', () => {
     const s = standIn();
     createLight(s.win).register(boxed(0, 0), vi.fn());

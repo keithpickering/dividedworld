@@ -707,7 +707,7 @@ test.describe('a lit row of the standings', () => {
   test('the poison, under a pointer: the ink a hovered row keeps the resting white on its fill is named', async ({ page }) => {
     test.setTimeout(90_000);
     await open(page, rankings);
-    await plant(page, '.kb-rankings-table tbody > tr:has(.kb-rankings-link:hover) { --kb-row-ink: #ffffff !important; }');
+    await plant(page, '.kb-rankings-table tbody > tr:hover { --kb-row-ink: #ffffff !important; }');
     const box = (await page.locator('.kb-rankings-table tbody > tr').nth(0).locator('td.kb-rankings-rank').boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     expect((await measure(page)).filter((m) => m.includes('kb-rankings-standing'))).not.toEqual([]);

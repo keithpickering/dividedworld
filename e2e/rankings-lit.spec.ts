@@ -4,7 +4,7 @@ import { settled } from './settled.ts';
 
 /**
  * The lit row of the standings (the glass look plan, Task 9 and its review fixes; the glass language design, sections 3 and 8; engine/ui/rankings/rankings.css), read
- * where it is drawn: its fill is the row's `::after`, which the light's highlight is on, its bloom the row header's; its hit area is the row, in a browser that
+ * where it is drawn: its fill is the row's `::after`, which the light's highlight is on, its bloom the row header's; its name alone is the link and the fill is placed over the row, in a browser that
  * ignores `position` on a table row too; and under forced colors it is the system's highlight, in the high key as in the others. The words' legibility on the fill
  * is e2e/glass-text.spec.ts's.
  */
@@ -58,9 +58,10 @@ test.describe('with the light', () => {
   test('a poison: a row that does not name itself the light\'s host draws the highlight at the link\'s place, which is named', async ({ page }) => {
     await opened(page);
     await page.evaluate(() => document.querySelectorAll('[data-kb-lit-host]').forEach((el) => el.removeAttribute('data-kb-lit-host')));
-    const box = (await row(page, 3).boundingBox())!;
-    await page.mouse.move(box.x + box.width * 0.3 - 40, box.y + 10);
-    await page.mouse.move(box.x + box.width * 0.3, box.y + box.height / 2, { steps: 6 });
+    /* The pointer is on the name, the one lit control of the row (the rest of the row is the host's, and without the host it has no light to write). */
+    const name = (await link(page, 3).boundingBox())!;
+    await page.mouse.move(name.x - 30, name.y + name.height / 2);
+    await page.mouse.move(name.x + name.width / 2, name.y + name.height / 2, { steps: 6 });
     await expect.poll(() => link(page, 3).evaluate((a) => a.style.getPropertyValue('--kb-light-x'))).not.toBe('');
     expect(await row(page, 3).evaluate((tr) => tr.style.getPropertyValue('--kb-light-x'))).toBe('');
   });
@@ -163,31 +164,103 @@ test.describe('a lit row under forced colors always draws the system\'s highligh
   }
 });
 
-test.describe('the hit area is the row', () => {
-  const hitIsRow = (page: Page, n: number) => row(page, n).evaluate((tr) => {
-    const hit = tr.querySelector('.kb-rankings-hit')!.getBoundingClientRect();
-    const r = tr.getBoundingClientRect();
-    return { dl: Math.abs(hit.left - r.left), dr: Math.abs(hit.right - r.right), dt: Math.abs(hit.top - r.top), db: Math.abs(hit.bottom - r.bottom) };
+test.describe('the name is the link, and the fill is the row\'s box', () => {
+  /** The row's fill is its `::after`: positioned, reaching the reach past the row each side, so its width is the row's and two reaches. */
+  const fillIsRow = (page: Page, n: number) => row(page, n).evaluate((tr) => {
+    const fill = parseFloat(getComputedStyle(tr, '::after').width);
+    return Math.abs(fill - (tr.getBoundingClientRect().width + 32));
   });
 
-  test('the stretched hit span covers the row and nothing more', async ({ page }) => {
+  test('nothing is stretched over the row: the link is the name, and the other cells are not in it', async ({ page }) => {
     await opened(page);
-    expect(Object.values(await hitIsRow(page, 3)).every((d) => d < 1)).toBe(true);
+    expect(await page.locator('.kb-rankings-hit').count()).toBe(0);
+    const got = await row(page, 3).evaluate((tr) => {
+      const a = tr.querySelector('a.kb-rankings-link')!.getBoundingClientRect();
+      const rank = tr.querySelector('td.kb-rankings-rank')!.getBoundingClientRect();
+      return { right: a.right, rankLeft: rank.left, width: a.width, row: tr.getBoundingClientRect().width };
+    });
+    expect(got.right, 'the link ends before the rank cell begins').toBeLessThanOrEqual(got.rankLeft);
+    expect(got.width, 'the link is the name, not the row').toBeLessThan(got.row / 2);
+  });
+
+  test('the fill is the row\'s own box', async ({ page }) => {
+    await opened(page);
+    expect(await fillIsRow(page, 3)).toBeLessThan(1);
   });
 
   for (const motion of ['reduce', 'no-preference'] as const) {
-    test(`in a browser that ignores \`position\` on a table row, the row is still what the hit span is stretched over (motion ${motion})`, async ({ page }) => {
+    test(`in a browser that ignores \`position\` on a table row, the row is still what the fill is placed over (motion ${motion})`, async ({ page }) => {
       await page.emulateMedia({ reducedMotion: motion });
       await opened(page);
-      /* Such a browser leaves a row static: the span's containing block would be the pane's. The row names itself another way: a transform (and, while a row's entrance has left its inline styles, a filter). */
+      /* Such a browser leaves a row static: the fill's containing block would be the pane's. The row names itself another way: a transform. */
       await page.addStyleTag({ content: '.kb-rankings-table tbody > tr { position: static !important; }' });
-      expect(Object.values(await hitIsRow(page, 3)).every((d) => d < 1)).toBe(true);
+      expect(await fillIsRow(page, 3)).toBeLessThan(1);
     });
   }
 
-  test('the poison: a row that is neither positioned nor transformed leaves its hit span stretched over the pane, which is named', async ({ page }) => {
+  test('the poison: a row that is neither positioned nor transformed leaves its fill placed over the pane, which is named', async ({ page }) => {
     await opened(page);
     await page.addStyleTag({ content: '.kb-rankings-table tbody > tr { position: static !important; transform: none !important; filter: none !important; }' });
-    expect(Object.values(await hitIsRow(page, 3)).every((d) => d < 1)).toBe(false);
+    expect(await fillIsRow(page, 3)).toBeGreaterThan(1);
+  });
+
+  test('the pointer anywhere on the row lights the whole row: the rank cell, the standing and the row\'s empty end', async ({ page }) => {
+    await opened(page);
+    /* Lit is the fill drawn: the row's `::after` has its gradients, and at rest it has none (the switch is empty when lit and unset otherwise, which reads the same from outside). */
+    const fill = () => row(page, 4).evaluate((tr) => getComputedStyle(tr, '::after').backgroundImage);
+    for (const sel of ['td.kb-rankings-rank', 'td.kb-rankings-standing', 'td.kb-rankings-cls']) {
+      await page.mouse.move(2, 2);
+      await expect.poll(fill, `at rest before ${sel}`).toBe('none');
+      const b = (await row(page, 4).locator(sel).boundingBox())!;
+      await page.mouse.move(b.x + 4, b.y + b.height / 2);
+      await expect.poll(fill, `lit by the pointer on ${sel}`).toMatch(/gradient/u);
+    }
+  });
+});
+
+test.describe('a press and a drag on the row (#1496)', () => {
+  const here = (page: Page) => new URL(page.url()).pathname + new URL(page.url()).search;
+  const cellBox = async (page: Page, n: number, cell: string) => (await row(page, n).locator(cell).boundingBox())!;
+  const selected = (page: Page) => page.evaluate(() => window.getSelection()?.toString() ?? '');
+
+  test('a drag across a standing selects its text and opens nothing', async ({ page }) => {
+    await opened(page);
+    const start = here(page);
+    const rank = await cellBox(page, 3, 'td.kb-rankings-rank');
+    const standing = await cellBox(page, 3, 'td.kb-rankings-standing');
+    const texts = await row(page, 3).evaluate((tr) => ({ rank: tr.querySelector('td.kb-rankings-rank')!.textContent!.trim(), standing: tr.querySelector('td.kb-rankings-standing')!.textContent!.trim() }));
+    await page.mouse.move(rank.x + 2, rank.y + rank.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(standing.x + standing.width - 2, standing.y + standing.height / 2, { steps: 8 });
+    await page.mouse.up();
+    const text = await selected(page);
+    expect(text, 'the rank cell\'s words are selected').toContain(texts.rank);
+    expect(text, 'the standing\'s words are selected').toContain(texts.standing);
+    expect(here(page), 'a drag that selects opens nothing').toBe(start);
+  });
+
+  test('a press on a cell elsewhere on the row opens what the name\'s link opens', async ({ page }) => {
+    await opened(page);
+    const start = here(page);
+    const to = new URL((await link(page, 3).getAttribute('href'))!, page.url());
+    const b = await cellBox(page, 3, 'td.kb-rankings-place');
+    await page.mouse.click(b.x + 4, b.y + b.height / 2);
+    await expect.poll(() => here(page)).not.toBe(start);
+    expect(new URL(page.url()).pathname).toBe(to.pathname);
+  });
+
+  test('a press on the name is the link\'s own', async ({ page }) => {
+    await opened(page);
+    const start = here(page);
+    const to = new URL((await link(page, 3).getAttribute('href'))!, page.url());
+    await link(page, 3).click();
+    await expect.poll(() => here(page)).not.toBe(start);
+    expect(new URL(page.url()).pathname).toBe(to.pathname);
+  });
+
+  test('the link is the one tab stop of a row', async ({ page }) => {
+    await opened(page);
+    const stops = await row(page, 3).evaluate((tr) => [...tr.querySelectorAll<HTMLElement>('*')].filter((el) => el.tabIndex >= 0).map((el) => el.tagName));
+    expect(stops).toEqual(['A']);
   });
 });
