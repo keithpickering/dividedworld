@@ -43,7 +43,7 @@ import { ThreadCtx, useOwnerOf, useThread, type ThreadContext, type Under } from
 import { moveOffice } from '../board/move-words.ts';
 import { GroupMoveLine, RulingTag, rulingOf } from './GroupMove.tsx';
 import { ConcealingLate, ConcealingNote, HiddenNote, HiddenOwn, useMyHidden } from '../conduct/Hidden.tsx';
-import { AnnounceLine, LastEdited, MoveEndLine, MoveKeepLine, SystemPost, UnmaskLine, quoteHead, text, useHistory, when, type PostAbout } from './lines.tsx';
+import { AnnounceLine, LastEdited, MoveEndLine, MoveKeepLine, SystemPost, UnmaskLine, quoteHead, mentionOf, text, useHistory, when, type PostAbout } from './lines.tsx';
 import { pageOf, threadHref } from './pages.ts';
 import { forgedList } from '../../bbcode/quoted.ts';
 import { Poll } from '../polls/Poll.tsx';
@@ -98,7 +98,7 @@ function Body({ act, name, spoken, person, editing, own, onEdit, onDone, marks, 
         <>
           <MoveTag kind={text(act.payload.kind)} office={moveOffice(act.payload)} />
           <GroupMoveLine act={act} office={moveOffice(act.payload)} />
-          <BbCode text={text(act.currentPayload.body)} quoteHead={quoteHead} forged={forgedList(act.currentPayload)} />
+          <BbCode text={text(act.currentPayload.body)} quoteHead={quoteHead} mention={mentionOf} forged={forgedList(act.currentPayload)} />
           <Reactions act={act.id} author={act.character} authorName={spoken} tallies={tallies} mine={mine} />
           {person && <Signature text={person.character.signature} />}
         </>
@@ -132,10 +132,10 @@ function Body({ act, name, spoken, person, editing, own, onEdit, onDone, marks, 
               ? (
                 <>
                   <HiddenNote />
-                  {own && <HiddenOwn own={own} onEdit={onEdit}><BbCode text={own.words} quoteHead={quoteHead} forged={own.forged} /></HiddenOwn>}
+                  {own && <HiddenOwn own={own} onEdit={onEdit}><BbCode text={own.words} quoteHead={quoteHead} mention={mentionOf} forged={own.forged} /></HiddenOwn>}
                 </>
               )
-              : <PostEffects plays={plays} post={act} place="thread" marks={marks} nameOf={casterName} bodyOf={(version) => <BbCode text={text(version.currentPayload.body)} quoteHead={quoteHead} forged={forgedList(version.currentPayload)} />}><BbCode text={text(act.currentPayload.body)} quoteHead={quoteHead} forged={forgedList(act.currentPayload)} /></PostEffects>}
+              : <PostEffects plays={plays} post={act} place="thread" tallies={tallies} marks={marks} nameOf={casterName} bodyOf={(version) => <BbCode text={text(version.currentPayload.body)} quoteHead={quoteHead} mention={mentionOf} forged={forgedList(version.currentPayload)} />}><BbCode text={text(act.currentPayload.body)} quoteHead={quoteHead} mention={mentionOf} forged={forgedList(act.currentPayload)} /></PostEffects>}
           {!editing && !hidden && act.concealing !== true && <Poll post={act.id} />}
           <LastEdited act={rewound?.rewind.version ?? act} />
           <Reactions act={act.id} author={by} authorName={spoken} tallies={tallies} mine={mine} plays={plays} />

@@ -26,23 +26,24 @@
  *    lower, as the match measures them.
  */
 import type { BoardManifest } from '../../board-match.ts';
-import { PHONE_MAST } from '../../house-masthead.ts';
+import { PHONE_MAST, houseInks, houseLogo } from '../../house-masthead.ts';
 
 const manifest: BoardManifest = {
   board: '2026-11-06-board-look/07-phone',
+  inks: houseInks,
   size: { width: 390, height: 844 },
   build: { moment: '01-main' },
   landmarks: [
-    { id: 'logo', role: 'text', buildRole: 'link', name: 'DIVIDED WORLD', buildName: 'Divided World', buildShift: { y: 13 } },
+    { id: 'logo', role: 'text', buildRole: 'link', name: 'DIVIDED WORLD', buildName: 'Divided World', ...houseLogo('phone', 13) },
     { id: 'boards-button', role: 'button', name: 'boards', buildName: 'Boards', type: false, buildShift: { x: -30.31, y: 8, width: 24.5 + 7.5, height: 14.25 } },
     { id: 'crumb-index', role: 'link', name: 'Index', buildShift: { y: 25.1 + PHONE_MAST } },
     { id: 'crumb-board', role: 'link', name: 'General', buildShift: { y: 25.1 + PHONE_MAST } },
     { id: 'title', role: 'heading', name: 'who keeps splatting my posts', buildShift: { y: 29.3 + PHONE_MAST } },
     { id: 'pager-where', role: 'text', name: 'Page 3 of 3', buildShift: { y: 26.7 + PHONE_MAST } },
     { id: 'post-41-author', role: 'link', name: 'Spritey', box: 'position', buildShift: { y: 23.6 + PHONE_MAST } },
-    { id: 'post-41-rank', role: 'text', name: 'Main Eventer', box: 'position', buildSize: 13.75, buildShift: { y: 31.12 } },
-    { id: 'post-41-when', role: 'text', name: 'Oct 29, 9:14 PM', box: 'position', buildShift: { y: 43.42 } },
-    { id: 'post-41-permalink', role: 'link', name: '#41', buildName: 'Permalink to post #41', box: 'position', buildShift: { y: 43.42 } },
+    { id: 'post-41-rank', role: 'text', name: 'Main Eventer', box: 'position', buildSize: 13.75, buildShift: { y: 22.55 + PHONE_MAST } },
+    { id: 'post-41-when', role: 'text', name: 'Oct 29, 9:14 PM', box: 'position', buildShift: { y: 34.85 + PHONE_MAST } },
+    { id: 'post-41-permalink', role: 'link', name: '#41', buildName: 'Permalink to post #41', box: 'position', buildShift: { y: 34.85 + PHONE_MAST } },
   ],
 };
 

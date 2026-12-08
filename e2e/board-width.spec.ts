@@ -115,9 +115,12 @@ for (const scheme of ['light', 'dark'] as const) {
         expect(await vignette.evaluate((e) => { const c = getComputedStyle(e); return [c.maskImage, c.webkitMaskImage]; }), 'the vignette has no mask').toEqual(['none', 'none']);
         /* The column's own edges, and its middle, at the top, the middle, and the foot above the HUD (the foot's 220px is y 680 to 900). */
         const xs = [left, width / 2 - W / 2, width - left - W];
-        const ys = [0, 450, 700, 800, height - W];
+        /* The window's top is the browser toolbar's, which stands over the vignette (z-index 25 over its 20; docs/plans/2026-12-06-browser-toolbar-design.md,
+           section 8), so "the top" is sampled just under the toolbar's own box, read from it; every other sample is where it was. */
+        const top = Math.ceil(await page.locator('.kb-tb').evaluate((e) => e.getBoundingClientRect().bottom));
+        const ys = [top, 450, 700, 800, height - W];
         const inside = xs.flatMap((x) => ys.map((y) => [x, y] as const));
-        const gutter = [[0, 0], [0, 450], [0, height - W], [width - W, 450]] as const;
+        const gutter = [[0, top], [0, 450], [0, height - W], [width - W, 450]] as const;
         const all = [...inside, ...gutter];
         const drawn = await Promise.all(all.map(([x, y]) => strip(page, x, y)));
         await vignette.evaluate((e) => { (e as HTMLElement).style.display = 'none'; });
@@ -163,7 +166,9 @@ for (const scheme of ['light', 'dark'] as const) {
         const W = 8;
         const left = (width - Math.min(width * 0.96, MAX)) / 2;
         const xs = [left, width / 2 - W / 2, width - left - W];
-        const ys = [0, 60, 135, 200, height / 2, height - 220 - W - 4];
+        /* The top sample is just under the browser toolbar, which stands over the vignette (docs/plans/2026-12-06-browser-toolbar-design.md, section 8): the toolbar's own box is not the column. */
+        const top = Math.ceil(await page.locator('.kb-tb').evaluate((e) => e.getBoundingClientRect().bottom));
+        const ys = [top, 60, 135, 200, height / 2, height - 220 - W - 4];
         const at = xs.flatMap((x) => ys.map((y) => [x, y] as const));
         const strip = (x: number, y: number) => page.screenshot({ clip: { x, y, width: W, height: W }, animations: 'disabled' });
         const vignette = page.locator('.kb-vignette');
@@ -191,6 +196,10 @@ for (const scheme of ['light', 'dark'] as const) {
           const out: { x: number; y: number; color: string; text: string }[] = [];
           for (const el of document.querySelectorAll('body *')) {
             if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim())) continue;
+            /* The site's name and tagline are decorative text, held to no ratio (CLAUDE.md, "An accessible path costs what the obstacle costs"); every other word on the banner is read. */
+            if (el.closest('.kb-masthead')) continue;
+            /* The browser toolbar's words are on its own opaque face, which stands over the vignette (docs/plans/2026-12-06-browser-toolbar-design.md, section 8); their contrast is held by the theme contrast check (engine/ui/contrast.ts). Only the toolbar's box is left out. */
+            if (el.closest('.kb-tb')) continue;
             const r = el.getBoundingClientRect();
             const cs = getComputedStyle(el);
             if (r.width < 4 || r.height < 4 || r.bottom > innerHeight || r.top < 0 || cs.visibility === 'hidden' || cs.display === 'none') continue;

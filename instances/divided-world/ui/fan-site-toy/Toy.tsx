@@ -1,0 +1,275 @@
+/**
+ * Fan Site's banner toy (docs/plans/2026-12-07-fan-site-banner-design.md, sections 4, 5 and 11; the plan's Tasks 4 and 9): the level along
+ * the banner's foot, drawn once as a picture of art.ts's blocks, each floating block and `?` block a picture of its own so a bump can nudge
+ * it and a spent one can go dim; every mushroom, each a button; and the coin. Pressed, a mushroom walks; pressed again while walking, it
+ * jumps. A mushroom takes presses only while it stands or walks clear of the banner's own content, so a press elsewhere reaches what is
+ * under it. Frames run only while something moves and the page shows. The world itself is world.ts's, pure. From the first coin of a game a
+ * counter shows the count in the top-right corner, until the game is over (section 14).
+ *
+ * An Easter egg: nothing names it but its buttons. It sends nothing and keeps nothing.
+ */
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSound, useWarmSounds } from '../../../../engine/ui/audio/sound.ts';
+import type { BannerToyProps } from '../../../../engine/ui/types.ts';
+import { seededRng } from '../../../../engine/ui/shine/seeded.ts';
+import { BANNER, block, coin, coinStrip, mushroom, svg, twinkle } from './art.ts';
+import type { Body } from './body.ts';
+import { makeLevel, type Level } from './level.ts';
+import { BODY_H, BODY_W, BUMP_MS, BUMP_PX, DRAW_H, DRAW_W, FLOAT_ROW, ROWS, TILE } from './numbers.ts';
+import { begin, busy, counterBox, keepCoinClear, press, pressable, squashOf, step, type Cell, type Room, type World } from './world.ts';
+import './toy.css';
+
+const picture = (doc: string) => `data:image/svg+xml,${encodeURIComponent(doc)}`;
+const MUSHROOM = picture(svg(24, 20, mushroom(BANNER)));
+/** The coin standing still, as the counter shows it, and the four frames it turns through on the banner (toy.css steps through them). */
+const COIN = picture(svg(TILE, TILE, coin()));
+const COIN_TURNING = picture(svg(TILE * 4, TILE, coinStrip()));
+const TWINKLE = picture(svg(8, 8, twinkle()));
+/** Where a sparkle's twinkles show, in px from the coin's tile's bottom left, in the order they twinkle (toy.css staggers them). */
+const TWINKLES = [[-3, 10], [11, 12], [9, -2], [-1, 1]] as const;
+const LOOSE = { blue: picture(svg(TILE, TILE, block('blue'))), gold: picture(svg(TILE, TILE, block('gold'))), used: picture(svg(TILE, TILE, block('used'))) };
+/** How long a sparkle shows (toy.css's animation runs as long). */
+const SPARKLE_MS = 450;
+/** A rising mushroom's drawing starts at this scale, which fits it inside its block, and grows to its size as it comes out. */
+const RISE_SCALE = TILE / DRAW_W;
+
+/** The blocks drawn on their own, not in the level's picture: the floating row, and every `?` block, so each can be nudged or go dim. */
+const loose = (l: Level, col: number, row: number) => l.tiles[row]![col] !== 'empty' && (row === FLOAT_ROW || l.tiles[row]![col] === 'question');
+
+/** The level's still part as one picture: the ground and every block but the loose ones. */
+function levelPicture(l: Level): string {
+  const parts: string[] = [];
+  /* The part tile at the left edge, if any, is ground the mushroom never reaches (the edge is its wall), drawn so the strip runs on. */
+  parts.push(block('blue', -TILE, (ROWS - 1) * TILE));
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < l.cols; c++) {
+      if (l.tiles[r]![c] === 'empty' || loose(l, c, r)) continue;
+      parts.push(block('blue', c * TILE, (ROWS - 1 - r) * TILE));
+    }
+  }
+  return picture(svg(l.cols * TILE + TILE, ROWS * TILE, `<g transform='translate(${TILE} 0)'>${parts.join('')}</g>`));
+}
+
+/** A body's place on the layer, from its foot at the banner's foot, lowered by `sink` px (a perched one, with the squash under it). */
+const transformOf = (l: Level, b: Body, sink = 0) => `translate(${l.offset + b.x * TILE - (DRAW_W - BODY_W * TILE) / 2}px, ${-b.y * TILE + sink}px)`;
+/** How far a perched mushroom is drawn below its box: as far as the one under it is squashed (design, section 13). */
+const sinkOf = (w: World, m: { readonly perch?: { readonly on: number } }) => (m.perch ? squashOf(w, m.perch.on) * DRAW_H : 0);
+/** How much wider a squashed mushroom is drawn for each share of its height it loses. */
+const SQUASH_SPREAD = 0.6;
+/** A mushroom's drawing: scaled as it rises, squashed from its foot while one is perched on it, else as it is. */
+const drawingOf = (w: World, m: { readonly id: number; readonly body: Body }) => {
+  const rising = scaleOf(m.body);
+  if (rising) return rising;
+  const a = squashOf(w, m.id);
+  return a > 0 ? `scale(${(1 + SQUASH_SPREAD * a).toFixed(3)}, ${(1 - a).toFixed(3)})` : '';
+};
+/** A rising mushroom is cut at its block's top, so it shows only as it comes out. */
+const clipOf = (b: Body) => (b.mode === 'rising' && b.riseTo !== undefined ? `inset(0 0 ${Math.max(0, (b.riseTo - b.y) * TILE)}px 0)` : 'none');
+/**
+ * A rising mushroom's drawing: it starts at RISE_SCALE, which fits it inside its block, and grows to its size as it comes out. Scaled at its
+ * foot, it is lifted so the part above the block's top is the same share of it as of the body, so it shows from the start of the rise and
+ * never comes out wider than it has grown. '' once it walks.
+ */
+const scaleOf = (b: Body) => {
+  if (b.mode !== 'rising' || b.riseTo === undefined) return '';
+  const out = Math.min(1, Math.max(0, 1 - (b.riseTo - b.y) / BODY_H));
+  const scale = RISE_SCALE + (1 - RISE_SCALE) * out;
+  return `translateY(${(-DRAW_H * (1 - out) * (1 - scale)).toFixed(2)}px) scale(${scale.toFixed(3)})`;
+};
+/** The toy's sounds (sounds.ts: on the interface bus), warmed when it mounts. The rise plays an octave up, twice as fast, so its pulses span about the rise. */
+const SOUNDS = ['banner-toy.jump', 'banner-toy.bump', 'banner-toy.rise', 'banner-toy.coin', 'banner-toy.bounce', 'banner-toy.over'];
+const RISE_RATE = 2;
+const key = (c: Cell) => `${c.col},${c.row}`;
+
+export default function FanSiteToy({ width, height, random, clear, level: given, world: initial }:
+  BannerToyProps & { readonly level?: Level; readonly world?: World }) {
+  /* One seed for the toy's life, so a new width draws its level from the same chance; the coins draw from a stream of their own. */
+  const seed = useMemo(() => String(random()), [random]);
+  const level = useMemo(() => given ?? makeLevel(width, seededRng(seed)), [given, width, seed]);
+  const chance = useMemo(() => seededRng(`${seed}:coins`), [seed]);
+  /* The counter is content the coins keep clear of, as the banner's own is, whether or not it shows yet. */
+  const kept = useMemo(() => [...clear, counterBox(width)], [clear, width]);
+  const room = useRef<Room>({ level, height, clear: kept, random: chance });
+  room.current = { level, height, clear: kept, random: chance };
+  const world = useRef<World>(initial ?? begin(level, room.current));
+  /* The world's shape (which mushrooms, which blocks spent, where the coin is) is drawn by React; where each mushroom is, by draw(). */
+  const [, setShape] = useState(0);
+  const reshape = () => setShape((n) => n + 1);
+  const [sparkles, setSparkles] = useState<readonly { id: number; cell: Cell }[]>([]);
+  const sparkleId = useRef(0);
+  const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
+  const buttons = useRef(new Map<number, HTMLButtonElement>());
+  const root = useRef<HTMLDivElement>(null);
+  useWarmSounds(SOUNDS);
+  const sound = useSound();
+  /* The latest sound, read by the frame loop, which outlives a render. */
+  const audio = useRef(sound);
+  audio.current = sound;
+  const frame = useRef<number | null>(null);
+  const last = useRef<number | null>(null);
+  const seen = useRef(true);
+
+  /* Writes each mushroom where it is: its place, its cut while it rises, whether it takes a press, whether it shows. */
+  const draw = () => {
+    for (const m of world.current.mushrooms) {
+      const el = buttons.current.get(m.id);
+      if (!el) continue;
+      el.style.transform = transformOf(level, m.body, sinkOf(world.current, m));
+      el.style.clipPath = clipOf(m.body);
+      /* The drawing, not the button, is scaled, so the cut at the block's top stays in the layer's px. */
+      const img = el.firstElementChild as HTMLElement | null;
+      if (img) img.style.transform = drawingOf(world.current, m);
+      el.style.pointerEvents = pressable(m, room.current) ? 'auto' : 'none';
+      el.style.opacity = m.body.mode === 'gone' ? '0' : '1';
+    }
+  };
+
+  const bump = (c: Cell) => {
+    const el = root.current?.querySelector<HTMLElement>(`.kb-toy-float[data-kb-col="${c.col}"][data-kb-row="${c.row}"]`);
+    if (!el) return;
+    el.setAttribute('data-kb-bumped', String(Number(el.getAttribute('data-kb-bumped') ?? 0) + 1));
+    el.animate?.([{ transform: 'translateY(0)' }, { transform: `translateY(-${BUMP_PX}px)`, offset: 0.4 }, { transform: 'translateY(0)' }], { duration: BUMP_MS, easing: 'ease-out' });
+  };
+
+  const shine = (cell: Cell) => {
+    const id = sparkleId.current++;
+    setSparkles((s) => [...s, { id, cell }]);
+    const t = setTimeout(() => { timers.current.delete(t); setSparkles((s) => s.filter((x) => x.id !== id)); }, SPARKLE_MS);
+    timers.current.add(t);
+  };
+
+  const stop = () => {
+    if (frame.current !== null) cancelAnimationFrame(frame.current);
+    frame.current = null;
+    last.current = null;
+  };
+  const loop = (t: number) => {
+    frame.current = null;
+    const dt = last.current === null ? 0 : (t - last.current) / 1000;
+    last.current = t;
+    const was = world.current;
+    const { world: now, events } = step(was, room.current, dt);
+    world.current = now;
+    for (const c of events.bumped) { bump(c); void audio.current.play('banner-toy.bump'); }
+    events.bounced.forEach(() => { void audio.current.play('banner-toy.bounce'); });
+    events.spawned.forEach(() => { void audio.current.play('banner-toy.rise', { rate: RISE_RATE }); });
+    for (const c of events.collected) { shine(c); void audio.current.play('banner-toy.coin'); }
+    events.over.forEach(() => { void audio.current.play('banner-toy.over'); });
+    /* A mushroom taken away while its button has focus hands focus to the first mushroom, which is always there. */
+    if (events.removed.some((id) => buttons.current.get(id) === document.activeElement)) buttons.current.get(0)?.focus({ preventScroll: true });
+    if (events.spawned.length || events.removed.length || events.relit.length || events.collected.length || events.over.length || now.coin !== was.coin) reshape();
+    draw();
+    if (busy(world.current)) run();
+    else last.current = null;
+  };
+  const run = () => {
+    if (frame.current !== null || !seen.current || document.hidden) return;
+    frame.current = requestAnimationFrame(loop);
+  };
+
+  /* A new level (a new width) starts the world again. */
+  const first = useRef(true);
+  useEffect(() => {
+    stop();
+    if (!first.current) {
+      /* The risen mushrooms go with the old level; one that had focus hands it to the first mushroom, which stays. */
+      if ([...buttons.current].some(([id, el]) => id !== 0 && el === document.activeElement)) buttons.current.get(0)?.focus({ preventScroll: true });
+      world.current = begin(level, room.current);
+      reshape();
+    }
+    first.current = false;
+    draw();
+    /* A world handed in already moving (a test's) runs at once; a level's own starts standing. */
+    if (busy(world.current)) run();
+    return stop;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [level]);
+
+  /* The banner's content moved (a font loaded, the name wrapped): the coin moves off it, and what takes a press is judged again. */
+  useEffect(() => {
+    const was = world.current;
+    world.current = keepCoinClear(was, room.current);
+    if (world.current !== was) reshape();
+    draw();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kept, height]);
+
+  /* Each render may add a mushroom's button: place it before it is painted. */
+  useEffect(() => { draw(); });
+
+  /* No frames while the page is hidden or the banner is out of view; on again when it comes back, if anything moves. */
+  useEffect(() => {
+    const onVisible = () => { if (document.hidden) stop(); else if (busy(world.current)) run(); };
+    document.addEventListener('visibilitychange', onVisible);
+    let watch: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver === 'function' && root.current) {
+      watch = new IntersectionObserver(([e]) => {
+        seen.current = e?.isIntersecting ?? true;
+        if (!seen.current) stop(); else if (busy(world.current)) run();
+      });
+      watch.observe(root.current);
+    }
+    return () => { document.removeEventListener('visibilitychange', onVisible); watch?.disconnect(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [level]);
+
+  useEffect(() => () => { for (const t of timers.current) clearTimeout(t); timers.current.clear(); }, []);
+
+  const onPress = (id: number) => {
+    const was = world.current;
+    world.current = press(was, id, level);
+    if (world.current === was) return;
+    if (world.current.mushrooms.find((m) => m.id === id)?.body.mode === 'jumping') void sound.play('banner-toy.jump');
+    draw();
+    run();
+  };
+
+  const ground = useMemo(() => levelPicture(level), [level]);
+  const w = world.current;
+  const spent = new Set(w.spent.map(key));
+  const blocks: { col: number; row: number; kind: 'blue' | 'gold' | 'used' }[] = [];
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < level.cols; c++) {
+      if (!loose(level, c, r)) continue;
+      const q = level.tiles[r]![c] === 'question';
+      blocks.push({ col: c, row: r, kind: q ? (spent.has(key({ col: c, row: r })) ? 'used' : 'gold') : 'blue' });
+    }
+  }
+
+  return (
+    <div ref={root} className="kb-toy">
+      <img className="kb-toy-level" alt="" src={ground} width={level.cols * TILE + TILE} height={ROWS * TILE} style={{ left: level.offset - TILE }} />
+      {w.coin && (
+        <img key={key(w.coin)} className="kb-toy-coin" alt="" data-kb-col={w.coin.col} data-kb-row={w.coin.row} src={COIN_TURNING} width={TILE} height={TILE}
+          style={{ left: level.offset + w.coin.col * TILE, bottom: w.coin.row * TILE }} />
+      )}
+      {w.mushrooms.map((m) => (
+        <button key={m.id} ref={(el) => { if (el) buttons.current.set(m.id, el); else buttons.current.delete(m.id); }} type="button" className="kb-toy-mushroom"
+          aria-label="Mushroom" onClick={() => onPress(m.id)}
+          style={{ width: DRAW_W, height: DRAW_H, transform: transformOf(level, m.body, sinkOf(w, m)), clipPath: clipOf(m.body), pointerEvents: pressable(m, room.current) ? 'auto' : 'none' }}>
+          <img alt="" src={MUSHROOM} width={DRAW_W} height={DRAW_H} style={{ transform: drawingOf(w, m) }} />
+        </button>
+      ))}
+      {blocks.map((b) => (
+        <img key={key(b)} className="kb-toy-float" alt="" data-kb-col={b.col} data-kb-row={b.row} data-kb-spent={b.kind === 'used' ? '' : undefined}
+          src={LOOSE[b.kind]} width={TILE} height={TILE} style={{ left: level.offset + b.col * TILE, bottom: b.row * TILE }} />
+      ))}
+      {/* Always in the page, so a screen reader hears the first coin: a status is announced as it changes. Empty while nothing is counted. */}
+      <div className="kb-toy-count" role="status" aria-live="polite">
+        {w.coins > 0 && (
+          <>
+            <img alt="" src={COIN} width={TILE} height={TILE} />
+            <span aria-hidden="true">{`\u00d7${w.coins}`}</span>
+            <span className="kb-visually-hidden">{`Coins: ${w.coins}`}</span>
+          </>
+        )}
+      </div>
+      {sparkles.map((s) => (
+        <span key={s.id} className="kb-toy-sparkle" data-kb-col={s.cell.col} data-kb-row={s.cell.row}
+          style={{ left: level.offset + s.cell.col * TILE, bottom: s.cell.row * TILE }}>
+          {TWINKLES.map(([x, y], i) => <img key={i} className="kb-toy-twinkle" alt="" src={TWINKLE} width={8} height={8} style={{ left: x, bottom: y }} />)}
+        </span>
+      ))}
+    </div>
+  );
+}

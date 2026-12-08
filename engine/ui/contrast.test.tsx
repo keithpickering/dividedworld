@@ -95,10 +95,48 @@ describe('the skin tokens: gradients are read stop by stop', () => {
     expect(fails(THEME_LIGHT('--kb-head-bg: var(--kb-nope, #fff); --kb-head-fg: #000;')).filter((x) => headMsg(x))).toEqual([]);
     expect(fails(THEME_LIGHT('--kb-head-bg: var(--kb-head-bg); --kb-head-fg: #000;')).some((x) => headMsg(x) && /cannot (be )?read/u.test(x))).toBe(true);
   });
-  test('the logo and the badges are held at 3:1, not 4.5:1', () => {
-    expect(fails(THEME_LIGHT('--kb-banner-bg: #fff; --kb-logo-fg: #949494;')).filter((x) => /logo/u.test(x))).toEqual([]);
-    expect(fails(THEME_LIGHT('--kb-banner-bg: #fff; --kb-logo-fg: #bbb;')).some((x) => /logo/u.test(x) && /needs 3:1/u.test(x))).toBe(true);
+  test('the badges are held at 3:1, not 4.5:1', () => {
+    expect(fails(THEME_LIGHT('--kb-badge-a: #fff; --kb-badge-a-fg: #949494;')).filter((x) => /badge/u.test(x))).toEqual([]);
     expect(fails(THEME_LIGHT('--kb-badge-a: #fff; --kb-badge-a-fg: #bbb;')).some((x) => /badge/u.test(x))).toBe(true);
+  });
+  test('the site\'s name and tagline are decorative text, held to no ratio (CLAUDE.md, "An accessible path costs what the obstacle costs")', () => {
+    const faint = '--kb-banner-bg: #fff; --kb-logo-fg: #fefefe; --kb-logo-fg-2: #fefefe; --kb-tagline-fg: #fefefe;';
+    expect(fails(THEME_LIGHT(faint)).filter((x) => /logo|tagline/u.test(x))).toEqual([]);
+    expect(PAIRS.filter(([fg]) => /logo|tagline/u.test(fg))).toEqual([]);
+  });
+  test('the banner\'s focus ring is held on its glow, each of the glow\'s stops over each of the ground\'s', () => {
+    const glow = (x: string) => /^light: the focus ring on the banner's glow/u.test(x);
+    const sky = '--kb-banner-bg: #255aa3; --kb-banner-glow: radial-gradient(720px 180px at 0 0, #a8d2fa, rgb(93 158 230 / 0.6) 45%, transparent);';
+    /* White holds on the deep ground (6.84:1) and not on the pale glow; black holds on both. */
+    expect(fails(THEME_LIGHT(`${sky} --kb-banner-focus: #fff;`)).some(glow)).toBe(true);
+    expect(fails(THEME_LIGHT(`${sky} --kb-banner-focus: #fff;`)).filter((x) => /^light: the focus ring on the banner \(/u.test(x))).toEqual([]);
+    expect(fails(THEME_LIGHT(`${sky} --kb-banner-focus: #000;`)).filter(glow)).toEqual([]);
+    /* A translucent stop is laid over the ground, not read as its own color: a faint white leaves the ground nearly as it is. */
+    const veil = (a: number) => `--kb-banner-bg: #255aa3; --kb-banner-focus: #fff; --kb-banner-glow: linear-gradient(rgb(255 255 255 / ${a}), transparent);`;
+    expect(fails(THEME_LIGHT(veil(0.05))).filter(glow)).toEqual([]);
+    expect(fails(THEME_LIGHT(veil(0.8))).some(glow)).toBe(true);
+    /* The phone's glow is held too. */
+    expect(fails(THEME_LIGHT('--kb-banner-bg: #255aa3; --kb-banner-focus: #fff; --kb-banner-glow-phone: radial-gradient(300px 60px at 0 0, #a8d2fa, transparent);')).some((x) => /^light: the focus ring on the banner's glow on a phone/u.test(x))).toBe(true);
+    /* An inline SVG in the glow (hills behind the name) is read by its paints, as a scene is: a pale shape fails the white ring, a
+       dark one holds it, and one that blends cannot be read. */
+    const art = (fill: string, more = '') => `url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' fill='none'><path d='M0 8L4 0L8 8Z' fill='${fill}'${more}/></svg>") 0 100% / 8px 8px repeat-x`;
+    const hills = (fill: string, more = '') => `--kb-banner-bg: #12207a; --kb-banner-focus: #fff; --kb-banner-glow: ${art(fill, more).replace(/#/gu, '%23')};`;
+    expect(fails(THEME_LIGHT(hills('#a8d2fa'))).some(glow)).toBe(true);
+    expect(fails(THEME_LIGHT(hills('#08104c'))).filter(glow)).toEqual([]);
+    expect(fails(THEME_LIGHT(hills('#08104c', " fill-opacity='.5'"))).some((x) => glow(x) && /cannot be read/u.test(x))).toBe(true);
+    /* A glow that cannot be read fails rather than passing unread. */
+    expect(fails(THEME_LIGHT('--kb-banner-glow: radial-gradient(at 0 0, papayawhip, transparent);')).some((x) => glow(x) && /cannot be read/u.test(x))).toBe(true);
+  });
+  test('the banner\'s own text and focus ring are held on the banner, each following the page\'s by default', () => {
+    const on = (x: string, what: RegExp) => what.test(x) && /--kb-banner-bg/u.test(x);
+    const text = /^light: text on the banner/u;
+    const ring = /^light: the focus ring on the banner/u;
+    expect(fails(THEME_LIGHT('--kb-banner-bg: #1f4f92; --kb-banner-fg: #0d1b2e;')).some((x) => on(x, text))).toBe(true);
+    expect(fails(THEME_LIGHT('--kb-banner-bg: #1f4f92; --kb-banner-fg: #fff;')).filter((x) => on(x, text))).toEqual([]);
+    expect(fails(THEME_LIGHT('--kb-banner-bg: #1f4f92; --kb-fg: #0d1b2e;')).some((x) => on(x, text))).toBe(true);
+    expect(fails(THEME_LIGHT('--kb-banner-bg: #1f4f92; --kb-focus: #000; --kb-banner-focus: #000;')).some((x) => on(x, ring))).toBe(true);
+    expect(fails(THEME_LIGHT('--kb-banner-bg: #1f4f92; --kb-focus: #000; --kb-banner-focus: #fff;')).filter((x) => on(x, ring))).toEqual([]);
+    expect(fails(THEME_LIGHT('--kb-banner-bg: #1f4f92; --kb-focus: #000;')).some((x) => on(x, ring))).toBe(true);
   });
   test('each new pair is checked: nav, bar, button, primary button, input, rows', () => {
     const bad = (css: string, word: RegExp) => expect(fails(THEME_LIGHT(css)).some((x) => word.test(x)), css).toBe(true);
@@ -108,10 +146,26 @@ describe('the skin tokens: gradients are read stop by stop', () => {
     bad('--kb-button-primary-bg: #fff; --kb-button-primary-fg: #ddd;', /primary/u);
     bad('--kb-button-hover-bg: #fff; --kb-button-hover-fg: #ddd;', /under the pointer/u);
     bad('--kb-button-primary-hover-bg: #fff; --kb-button-primary-hover-fg: #ddd;', /primary Chrome button's label under/u);
+    /* The accents (docs/plans/2026-12-06-button-accents.md): each family's label on its face, at rest and under the pointer. */
+    bad('--kb-button-create-bg: #fff; --kb-button-create-fg: #ddd;', /creating Chrome button's label \(/u);
+    bad('--kb-button-create-hover-bg: #fff; --kb-button-create-hover-fg: #ddd;', /creating Chrome button's label under/u);
+    bad('--kb-button-search-bg: #fff; --kb-button-search-fg: #ddd;', /^light: a search Chrome button's label \(/u);
+    bad('--kb-button-search-hover-bg: #fff; --kb-button-search-hover-fg: #ddd;', /^light: a search Chrome button's label under/u);
+    bad('--kb-button-primary-search-bg: #fff; --kb-button-primary-search-fg: #ddd;', /primary search Chrome button's label \(/u);
+    bad('--kb-button-primary-search-hover-bg: #fff; --kb-button-primary-search-hover-fg: #ddd;', /primary search Chrome button's label under/u);
     /* Hot Rod's Send on an empty reply: the muted red on a dark gray face, 2.24:1, which the check did not hold before. */
     bad('--kb-button-disabled-bg: radial-gradient(#5a5a5a, #161616); --kb-button-disabled-fg: #ff5a4a;', /disabled Chrome button/u);
     bad('--kb-input-bg: #222;', /input|text box/u);
     bad('--kb-row-2: #222;', /row/u);
+  });
+  test('the toolbar\'s words are held on its face and in its wells, and its fill on the face', () => {
+    const bad = (css: string, word: RegExp) => expect(fails(THEME_LIGHT(css)).some((x) => word.test(x)), css).toBe(true);
+    bad('--kb-tb-black: #777;', /the toolbar's words on its face/u);
+    bad('--kb-tb-white: #666;', /the toolbar's words in the Address well/u);
+    bad('--kb-meter-face: #1e1e1e;', /the toolbar's words on its face/u);
+    bad('--kb-meter-fill: #d0d0d0;', /the loading meter's fill in its well/u);
+    bad('--kb-meter-fill: #cccccc;', /a selected row's words on the meter's navy/u);
+    expect(fails(engine).filter((x) => /the toolbar's|the meter's navy|loading meter/u.test(x))).toEqual([]);
   });
   test('a hovered link on the boards\' bar is held on the bar, not only on the page', () => {
     /* The Silver bar is #5e5e5e to #3a3a3a, and a gray hover that reads on the page is about 1:1 on it. */
@@ -224,6 +278,15 @@ describe('the skin tokens: the defaults draw today\'s board', () => {
     for (const [name, v] of Object.entries(PLAIN)) expect(t[name], `${mode} ${name}`).toBe(v);
     for (const n of ['ink', 'back', 'front', 'new', 'hi', 'line', 'hot']) expect(t[`--kb-icon-${n}`], `${mode} icon ${n}`).toBeDefined();
   });
+  test.each(['light', 'light (chosen)', 'dark', 'dark (device)'] as const)('%s: each accent draws the face its button has without it, so a theme that sets none changes nothing', (mode) => {
+    const t = seen[mode];
+    for (const part of ['bg', 'fg', 'fg-shadow', 'edge', 'hover-bg', 'hover-fg']) {
+      expect(resolveToken(t, `--kb-button-create-${part}`), `create ${part}`).toBe(resolveToken(t, `--kb-button-${part}`));
+      expect(resolveToken(t, `--kb-button-search-${part}`), `search ${part}`).toBe(resolveToken(t, `--kb-button-${part}`));
+      expect(resolveToken(t, `--kb-button-primary-search-${part}`), `primary search ${part}`).toBe(resolveToken(t, `--kb-button-primary-${part}`));
+    }
+    expect(resolveToken(t, '--kb-button-primary-edge')).toBe(resolveToken(t, '--kb-button-edge'));
+  });
   test('the tokens that already existed keep their values', () => {
     expect(seen.light).toMatchObject({ '--kb-fg': '#000', '--kb-bg': '#fff', '--kb-rule': '#000', '--kb-link': '#000', '--kb-muted': '#555' });
     expect(seen.dark).toMatchObject({ '--kb-fg': '#fff', '--kb-bg': '#000', '--kb-rule': '#fff', '--kb-link': '#fff', '--kb-muted': '#aaa' });
@@ -286,6 +349,12 @@ describe('a pressed Chrome button is held too (the pressed filter dims face and 
     const f = fails(reskin);
     expect(f.some((x) => /^light: a Chrome button's label \(/u.test(x)), 'the pair at rest passes').toBe(false);
     expect(f.some((x) => /^light: a pressed Chrome button's label/u.test(x)), f.join('\n')).toBe(true);
+  });
+
+  test('a pressed creating button (Start a thread while its form is open) is held on its own face', () => {
+    const f = fails(THEME_LIGHT('--kb-button-create-bg: #fff; --kb-button-create-fg: #767676; --kb-button-create-hover-bg: #fff; --kb-button-create-hover-fg: #767676;'));
+    expect(f.some((x) => /^light: a creating Chrome button's label \(/u.test(x)), 'the pair at rest passes').toBe(false);
+    expect(f.some((x) => /^light: a pressed creating Chrome button's label/u.test(x)), f.join('\n')).toBe(true);
   });
 
   test('the factor is read from --kb-button-pressed-brightness, so a theme that dims less passes', () => {

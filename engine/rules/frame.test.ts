@@ -106,3 +106,10 @@ test('a post with no words at all (a version an admin hid reads as none) still t
   assert.equal(frameProblem(postOf(''), { box: { w: 10.17, h: 23.5 }, imageEms: [] }), null);
   assert.equal(frameProblem({ versions: [], reactions: 16 }, { box: { w: 65.8, h: 23.53 }, imageEms: [] }), null);
 });
+
+test('a mention takes the room its "@name" takes: a body with a long one is allowed a taller box than the same body without it', () => {
+  const id = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
+  for (const w of [10.17, 20.33]) {
+    assert.ok(tallestBox(postOf(`hi @[${'W'.repeat(40)}](${id})`), w) > tallestBox(postOf('hi '), w), `at ${w} ems`);
+  }
+});

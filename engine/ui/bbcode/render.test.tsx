@@ -891,3 +891,36 @@ describe('a secret emoji in a post', () => {
     expect(out().querySelector('img')).toBeNull();
   });
 });
+
+describe('a mention (@[Name](id)) with no screen to say who it is', () => {
+  const ID = '33333333-3333-4333-8333-333333333333';
+
+  test('is the typed name, in bold, with no link and no avatar', () => {
+    show(`hi @[Typed](${ID}) there`);
+    const m = out().querySelector('strong.kb-mention')!;
+    expect(m).toHaveTextContent('@Typed');
+    expect(out().querySelector('a')).toBeNull();
+    expect(out().querySelector('.kb-mini')).toBeNull();
+    expect(out().textContent).toBe('hi @Typed there');
+  });
+
+  test('is drawn by the screen\'s `mention` where one is given, with the id lowercased', () => {
+    render(<RouterProvider><div data-testid="out"><BbCode text={`@[Typed](${ID.toUpperCase()})`} mention={(m) => <i data-id={m.id}>{m.name}</i>} /></div></RouterProvider>);
+    expect(out().querySelector('i')).toHaveAttribute('data-id', ID);
+  });
+
+  test('inside a carded post is drawn once, whole, and a cover on every word never lands on it', () => {
+    const text = `ab @[Typed](${ID}) cd`;
+    render(<RouterProvider><div data-testid="out"><TextLayer runs={[]}><CoverPieces on covered={[[0, 10]]}><BbCode text={text} /></CoverPieces></TextLayer></div></RouterProvider>);
+    const m = out().querySelector('strong.kb-mention')!;
+    expect(m).toHaveTextContent('@Typed');
+    expect(m.closest('[data-kb-covered]')).toBeNull();
+    expect(m.closest('[aria-hidden]')).toBeNull();
+    expect(out().querySelectorAll('strong.kb-mention')).toHaveLength(1);
+  });
+
+  test('@[b](id) is a mention, never bold', () => {
+    show(`@[b](${ID})x[/b]`);
+    expect(out().querySelector('strong.kb-mention')).toHaveTextContent('@b');
+  });
+});

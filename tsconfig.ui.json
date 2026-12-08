@@ -35,6 +35,7 @@
     ".storybook/**/*.ts",
     ".storybook/**/*.tsx",
     "e2e/**/*.ts",
+    "e2e/**/*.tsx",
     "vitest.config.ts"
   ]
 }

@@ -153,6 +153,11 @@ declare
   oa uuid := tests.character(ann, 'Ps Author'); rd uuid := tests.character(rdr, 'Ps Reader');
   voters uuid[] := '{}'; owners uuid[] := '{}'; t uuid := tests.thread('Ps polls'); other uuid := tests.thread('Ps other thread');
   p uuid; k integer; r record; doc jsonb; read_rows numeric; voters_out numeric; started timestamptz; took numeric; read0 numeric; read1 numeric; deep_id uuid; deep_at timestamptz; first_read numeric; deep_read numeric;
+  -- The 5 s bound is nominal, scaled to the runner by tests.test_budget (docs/plans/2026-12-06-deterministic-e2e-design.md, section 4), the reference timed just before the call, and a TRIPWIRE past 2.5 times
+  -- REF_NOMINAL: tests.test_budget's own reading on the machine the bound was set, 19.6 ms (median of five, 2026-12-06, an Intel Xeon at 2.30 GHz, 4 vCPUs, Postgres 16.15).
+  REF_NOMINAL constant interval := interval '19.6 milliseconds';
+  PAGE_BOUND constant interval := interval '5 seconds';
+  live interval;
 begin
   for k in 0..39 loop owners := owners || tests.account('ps-voter-' || k); end loop;
   for k in 1..200 loop voters := voters || tests.character(owners[k % 40 + 1], 'Ps Voter ' || k); end loop;
@@ -216,6 +221,7 @@ begin
   perform pg_stat_force_next_flush();
   read0 := (select idx_tup_fetch from pg_stat_xact_user_tables where relname = 'acts');
   perform tests.become(rdr);
+  live := tests.test_budget(PAGE_BOUND, REF_NOMINAL);
   started := clock_timestamp();
   doc := thread_page(t, 1, null, 20, '{}');
   took := extract(epoch from clock_timestamp() - started) * 1000;
@@ -227,7 +233,7 @@ begin
   if jsonb_array_length(doc -> 'polls') is distinct from 20 or jsonb_array_length(doc -> 'voters') is distinct from 1000 or jsonb_array_length(doc -> 'votersMore') is distinct from 20 or jsonb_array_length(doc -> 'voterCast') is distinct from 50 then
     raise exception '3 the document holds % polls, % voters, % polls with more, % heads: 20, 1,000, 20 and 50 are those of 20 polls of 200 voters (the 50 newest characters are the same on each poll, so 50 heads)', jsonb_array_length(doc -> 'polls'), jsonb_array_length(doc -> 'voters'), jsonb_array_length(doc -> 'votersMore'), jsonb_array_length(doc -> 'voterCast');
   end if;
-  if took > 5000 then raise exception '3 a page of 20 polls of 800 ballots took % ms', took; end if;
+  if took > extract(epoch from live) * 1000 then raise exception '3 a page of 20 polls of 800 ballots took % ms, over the bound of % ms (nominal 5000)', took, extract(epoch from live) * 1000; end if;
 end $$;
 
 -- ---- 4. A character that votes again and again (blocking finding B1 of the polls' review) ----

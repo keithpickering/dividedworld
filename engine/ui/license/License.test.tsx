@@ -21,7 +21,7 @@ const licensing: Licensing = {
 };
 
 describe('the license and credits page, at /license', () => {
-  test('is titled, and opens with the engine\'s notice, the GNU license link and the source link', () => {
+  test('is titled, and opens with the engine\'s notice, the GNU license link, the source link and the button icons\' credit', () => {
     renderInWorld(<License />, { path: '/license', licensing });
     expect(screen.getByRole('heading', { level: 1, name: 'License & credits' })).toBeInTheDocument();
     const engine = document.getElementById('kayfabb') as HTMLElement;
@@ -31,6 +31,8 @@ describe('the license and credits page, at /license', () => {
     expect(engine.textContent).toContain('Copyright (C) 2026 Keith Pickering and the KayfaBB contributors.');
     expect(within(engine).getByRole('link', { name: 'GNU Affero General Public License, version 3' })).toHaveAttribute('href', 'https://www.gnu.org/licenses/agpl-3.0.html');
     expect(within(engine).getByRole('link', { name: 'Get the source this site runs' })).toHaveAttribute('href', 'https://example.com/the-source');
+    expect(engine.textContent).toContain('The button icons are from Phosphor Icons, copyright (c) 2023 Phosphor Icons, under the MIT License.');
+    expect(within(engine).getByRole('link', { name: 'MIT License' })).toHaveAttribute('href', 'https://github.com/phosphor-icons/core/blob/main/LICENSE');
   });
 
   test('draws the instance\'s terms as Markdown, under their own heading', () => {

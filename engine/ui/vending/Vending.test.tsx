@@ -55,7 +55,7 @@ describe('the machine\'s marquee', () => {
   const sign = () => document.querySelector('.kb-vending-sign')!;
   const names = ['FIRST NAME', 'SECOND NAME', 'THIRD NAME'];
   test('draws the entry the random function picks, and the group keeps the shop\'s plain name', async () => {
-    renderIn(seeded(300), <Vending />, { instance: shop, cards: faces, path: '/vending', copy: { shopName: 'Plain Shop', marquees: names }, random: () => 0.5 });
+    renderIn(seeded(300), <Vending />, { instance: shop, cards: faces, path: '/vending', copy: { shopName: 'Plain Shop', marquees: names }, chance: { random: () => 0.5, seed: () => 0 } });
     expect(await screen.findByRole('group', { name: 'Plain Shop' })).toBeInTheDocument();
     expect(sign()).toHaveTextContent('SECOND NAME');
     expect(sign().closest('[aria-hidden="true"]')).not.toBeNull();

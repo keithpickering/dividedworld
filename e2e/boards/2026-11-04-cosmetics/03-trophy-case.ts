@@ -22,6 +22,7 @@
  *  - The lineage's bar names the belt with the engine's own article, once ("The Hardcore Belt's lineage"); the board's holders are plain text where the build's are links to the profiles.
  */
 import type { BoardManifest, Landmark } from '../../board-match.ts';
+import { houseInks } from '../../house-masthead.ts';
 
 /** The glass's type scale, 1.25 times the board's 12px. */
 const BODY = 15;
@@ -33,6 +34,7 @@ const at = (id: string, role: string, name: string, shift: { x?: number; y?: num
 
 const manifest: BoardManifest = {
   board: '2026-11-04-cosmetics/03-trophy-case',
+  inks: houseInks,
   size: { width: 1180, height: 584 },
   build: { story: 'boards-03-trophy-case--trophy-case' },
   landmarks: [

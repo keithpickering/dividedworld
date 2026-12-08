@@ -32,12 +32,12 @@ beforeEach(() => { for (const [k, v] of Object.entries(PALETTE)) document.docume
 afterEach(() => { for (const k of SPLASH_TOKENS) document.documentElement.style.removeProperty(k); });
 
 describe('remembering the splash colors', () => {
-  test('a write holds the seven resolved colors, the mode and fixed', () => {
+  test('a write holds the eight resolved colors, the mode and fixed', () => {
     const storage = memory();
     rememberSplash(document, { ...appearance, mode: 'dark', motion: 'reduce' }, storage, false);
     const stored = parseStored(storage.getItem(SPLASH_KEY));
     expect(stored).not.toBeNull();
-    expect(stored).toMatchObject({ v: 1, mode: 'dark', fixed: true, motion: 'reduce' });
+    expect(stored).toMatchObject({ v: 2, mode: 'dark', fixed: true, motion: 'reduce' });
     expect(Object.keys(stored!.tokens).sort()).toEqual([...SPLASH_TOKENS].sort());
     expect(stored!.tokens['--kb-page-bg']).toBe('rgb(16, 32, 48)');
     expect(stored!.tokens['--kb-meter-face']).toBe('rgb(10, 20, 30)');
@@ -73,6 +73,26 @@ describe('remembering the splash colors', () => {
 
   test('no storage at all throws nothing', () => {
     expect(() => rememberSplash(document, appearance, null, false)).not.toThrow();
+  });
+
+  test('the root\'s computed font size is saved in px, and 16 when the root has none set', () => {
+    const storage = memory();
+    document.documentElement.style.fontSize = '24px';
+    try {
+      rememberSplash(document, appearance, storage, false);
+      expect(parseStored(storage.getItem(SPLASH_KEY))?.rem).toBe(24);
+    } finally { document.documentElement.style.removeProperty('font-size'); }
+    rememberSplash(document, appearance, storage, false);
+    expect(parseStored(storage.getItem(SPLASH_KEY))?.rem).toBe(16);
+  });
+
+  test('a root size parseStored would refuse is written as the 16 it would read back', () => {
+    const storage = memory();
+    document.documentElement.style.fontSize = '200px';
+    try {
+      rememberSplash(document, appearance, storage, false);
+      expect(JSON.parse(storage.getItem(SPLASH_KEY)!).rem).toBe(16);
+    } finally { document.documentElement.style.removeProperty('font-size'); }
   });
 
   test('what it writes, parseStored reads back equal', () => {

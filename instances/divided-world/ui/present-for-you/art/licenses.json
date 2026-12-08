@@ -1,0 +1,28 @@
+[
+  {
+    "files": [
+      "lid-inside.webp",
+      "lid-paper.webp",
+      "lid-ribbon.webp",
+      "lid-shine.webp",
+      "open-inside.webp",
+      "open-paper.webp",
+      "open-ribbon.webp",
+      "open-shine.webp",
+      "rest-paper.webp",
+      "rest-ribbon.webp",
+      "rest-shine.webp",
+      "shake-paper.webp",
+      "shake-ribbon.webp",
+      "shake-shine.webp"
+    ],
+    "maker": "Divided World",
+    "terms": {
+      "name": "CC0 1.0",
+      "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    "source": "docs/research/2026-12-05-present-renders/present.py",
+    "work": "Present For You box, pre-rendered sheets",
+    "note": "Rendered in Blender (bpy) by present.py from the owner's gift box model (model.blend, beside this folder). Each sheet is separate layers (paper, ribbon, shine, and inside for the open and lid sheets) that the page tints."
+  }
+]

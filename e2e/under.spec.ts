@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { pageViolations } from './axe.ts';
+import { violations } from './axe.ts';
 
 /**
  * A reply cut in under its post (docs/plans/2026-11-11-card-notes-part-2-plan.md, Task 10) as a browser lays it out: the nested reply is an
@@ -66,7 +66,7 @@ for (const mode of ['light', 'dark'] as const) {
 
     test('axe finds nothing, color contrast included', async ({ page }) => {
       await open(page, mode);
-      expect(await pageViolations(page)).toEqual([]);
+      expect(await violations(page)).toEqual([]);
     });
 
     test('at a phone\'s width the nested reply stays inside the page', async ({ page }) => {

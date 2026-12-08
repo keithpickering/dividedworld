@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { pageViolations } from './axe.ts';
+import { violations } from './axe.ts';
 
 /* The page's axe check injects a script and a style; the site's policy (e2e/csp.spec.ts holds it) would block them. */
 test.use({ bypassCSP: true });
@@ -59,7 +59,7 @@ test('the Turn dialog asks for a thread before it commits, says it commits, and 
   await expect(dialog.getByText('Once announced, this Turn can', { exact: false })).toBeVisible();
   await expect(dialog.getByText(`At once, in ${THREAD}`)).toBeVisible();
   await expect(confirm).toBeEnabled();
-  expect(await pageViolations(page)).toEqual([]);
+  expect(await violations(page)).toEqual([]);
 
   /* Escape closes the dialog and gives focus back to the Turn button. */
   await page.keyboard.press('Escape');
@@ -89,5 +89,5 @@ test('confirming an announced Turn by keyboard says where it was announced, and 
   await expect(row.getByText(new RegExp(`Announced in ${THREAD}`, 'u'))).toBeVisible();
   await expect(row.getByRole('button', { name: /^Change Pipewrench/u })).toHaveCount(0);
   await expect(row.getByRole('button', { name: /^Withdraw Pipewrench/u })).toHaveCount(0);
-  expect(await pageViolations(page)).toEqual([]);
+  expect(await violations(page)).toEqual([]);
 });

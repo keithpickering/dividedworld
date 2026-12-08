@@ -616,6 +616,14 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
       'laugh-track.titter', 'laugh-track.ooh', 'laugh-track.grumble',
     ]);
   });
+  test('Present For You names every sound its unwrap plays, so each is warm before the box is opened: its own three, the ta-da and the hiss it borrows', () => {
+    const present = instanceUi.cards.find((c) => c.key === 'present-for-you')!;
+    expect(present.sounds).toEqual(['present-for-you.rattle', 'present-for-you.pop', 'present-for-you.fizzle', 'its-curtains.tada', 'steel-chair.extinguisher-hiss']);
+    const keys = new Set(sounds.slots.map((s) => s.key));
+    for (const k of present.sounds!) expect(keys.has(k), k).toBe(true);
+    expect(present.sounds!.filter((k) => k.startsWith('present-for-you.')).sort()).toEqual([...keys].filter((k) => k.startsWith('present-for-you.')).sort());
+  });
+
   test('Below the Fold names its three sounds, which are the instance\'s slots starting below-the-fold., each captioned and inked', () => {
     const fold = instanceUi.cards.find((c) => c.key === 'below-the-fold')!;
     expect(fold.sounds).toEqual(['below-the-fold.open', 'below-the-fold.close', 'below-the-fold.slam']);
@@ -926,13 +934,14 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
       expect(fs.existsSync(path.join(dir, f.file)), f.file).toBe(true);
       const resolved = instanceUi.glass.fonts[i]!.file;
       expect(resolved, f.file).not.toBe(f.file);
-      expect(resolved, f.file).toMatch(/\.woff2(\?.*)?$/);
+      /* The bundler's URL keeps the file's own extension, which installGlassFonts reads its format from. */
+      expect(resolved, f.file).toMatch(new RegExp(`\\.${f.file.split('.').pop()!}(\\?.*)?$`, 'u'));
     });
   });
   test('no font file sits in ui/fonts/ that glass.json does not name', () => {
     const dir = path.dirname(fileURLToPath(import.meta.url));
     const named = new Set((JSON.parse(fs.readFileSync(path.join(dir, 'glass.json'), 'utf8')).fonts as { file: string }[]).map((f) => f.file));
-    const shipped = fs.readdirSync(path.join(dir, 'fonts')).filter((f) => f.endsWith('.woff2')).map((f) => `fonts/${f}`);
+    const shipped = fs.readdirSync(path.join(dir, 'fonts')).filter((f) => /\.(woff2|woff|ttf|otf)$/u.test(f)).map((f) => `fonts/${f}`);
     expect(shipped.filter((f) => !named.has(f)), 'shipped but unnamed').toEqual([]);
   });
   test('the names tokens.css declares are the names the glass writes: two lists that must agree are one list', () => {
@@ -1626,6 +1635,13 @@ describe('Divided World\'s sounds', () => {
     { key: 'its-curtains.crash', file: 'its-curtains-crash.mp3', caption: 'Cymbal crash', ink: 'var(--kb-pepperoni)' },
     { key: 'its-curtains.whoosh', file: 'its-curtains-whoosh.mp3', caption: 'Curtain whooshes', ink: 'var(--kb-pepperoni)', level: 0.9 },
     { key: 'its-curtains.tada', file: 'its-curtains-tada.mp3', caption: 'Ta-da!', ink: 'var(--kb-pepperoni)', level: 0.9 },
+    /* Present For You's (docs/plans/2026-12-05-present-renders-plan.md, Task 9): its own three, beside the ta-da and the hiss it reuses. */
+    { key: 'present-for-you.rattle', file: 'present-rattle-loop.mp3', caption: 'Box rattling', ink: 'var(--kb-pepperoni)', loop: true },
+    { key: 'present-for-you.pop', file: 'present-pop.mp3', caption: 'Box pops open', ink: 'var(--kb-pepperoni)' },
+    { key: 'present-for-you.fizzle', file: 'present-fizzle.mp3', caption: 'Box fizzles', ink: 'var(--kb-pepperoni)' },
+    /* Kick Me's (docs/plans/2026-12-06-kick-me-renders-plan.md, Task 8): the sign's thud and the tape's rip. */
+    { key: 'kick-me.thud', file: 'kick-me-thud.mp3', caption: 'Sign kicked', ink: 'var(--kb-pepperoni)' },
+    { key: 'kick-me.rip', file: 'kick-me-rip.mp3', caption: 'Tape tears', ink: 'var(--kb-pepperoni)' },
     { key: 'below-the-fold.open', file: 'below-the-fold-open.mp3', caption: 'Door creaks open', ink: 'var(--kb-salty)' },
     { key: 'below-the-fold.close', file: 'below-the-fold-close.mp3', caption: 'Door slams', ink: 'var(--kb-salty)' },
     { key: 'below-the-fold.slam', file: 'below-the-fold-slam.mp3', caption: 'Door slams', ink: 'var(--kb-salty)' },
@@ -1647,6 +1663,12 @@ describe('Divided World\'s sounds', () => {
     { key: 'sponge.drips', file: 'sponge-drips-loop.mp3', caption: 'Sponge scrubs', ink: 'var(--kb-salty)', loop: true, level: 0.28 },
     { key: 'whoops.goop', file: 'whoops-goop-loop.mp3', caption: 'Ink squelches', ink: 'var(--kb-salty)', loop: true, level: 0.4 },
     { key: 'whoops.splat', file: 'whoops-splat.mp3', caption: 'Ink splats', ink: 'var(--kb-salty)', level: 0.6 },
+    { key: 'banner-toy.jump', file: 'banner-toy-jump.mp3', caption: 'Mushroom jumps', ink: 'var(--kb-sweet)' },
+    { key: 'banner-toy.bump', file: 'banner-toy-bump.mp3', caption: 'Block bumps', ink: 'var(--kb-sweet)', level: 0.669 },
+    { key: 'banner-toy.rise', file: 'banner-toy-rise.mp3', caption: 'Mushroom rises', ink: 'var(--kb-sweet)' },
+    { key: 'banner-toy.coin', file: 'banner-toy-coin.mp3', caption: 'Coin chimes', ink: 'var(--kb-sweet)', level: 0.324 },
+    { key: 'banner-toy.bounce', file: 'banner-toy-bounce.mp3', caption: 'Mushroom bounces', ink: 'var(--kb-sweet)' },
+    { key: 'banner-toy.over', file: 'chip/chip-boo.wav', caption: 'Game over: the crowd boos', ink: 'var(--kb-salty)', level: 0.8 },
   ];
   /* Tune It Out's four slots are made in the page and are tested below; the rest are files. */
   const allSlots = instanceUi.sounds?.slots ?? [];
@@ -1665,7 +1687,7 @@ describe('Divided World\'s sounds', () => {
     expect(keysOf('graffiti')).toEqual([...sponge].sort());
   });
 
-  test('there are exactly the fifty-two slots of the designs, in order, with their keys, captions, inks and loops', () => {
+  test('there are exactly the sixty-three slots of the designs, in order, with their keys, captions, inks and loops', () => {
     expect(slots.map((s) => s.key)).toEqual(TABLE.map((t) => t.key));
     for (const row of TABLE) {
       const slot = slots.find((s) => s.key === row.key);
@@ -1674,7 +1696,7 @@ describe('Divided World\'s sounds', () => {
       expect(slot!.ink, `${row.key}'s ink`).toBe(row.ink);
       expect(slot!.loop, `${row.key}'s loop`).toEqual(row.loop ? true : undefined);
     }
-    expect(slots).toHaveLength(52);
+    expect(slots).toHaveLength(63);
   });
   test("the sponge's drag loop is one voice: its pitch glides over 20 ms and a plate rings under it", () => {
     const drag = slots.find((s) => s.key === 'sponge.drag')!;
@@ -1698,8 +1720,8 @@ describe('Divided World\'s sounds', () => {
       expect(slot.gain, `${row.key}'s gain`).toBeCloseTo(gainOf(m) * (row.level ?? 1), 10);
     }
   });
-  test('every slot plays on the game bus', () => {
-    for (const slot of slots) expect(slot.bus, `${slot.key}'s bus`).toBe('game');
+  test('every slot plays on the game bus but Fan Site\'s banner toy\'s, which are the board\'s own sounds, on the interface bus (the owner, 2026-12-07)', () => {
+    for (const slot of slots) expect(slot.bus, `${slot.key}'s bus`).toBe(slot.key.startsWith('banner-toy.') ? 'interface' : 'game');
   });
   test('every slot\'s file is in the folder\'s manifest, and is the file the design names', () => {
     for (const row of TABLE) {
@@ -1727,9 +1749,10 @@ describe('Divided World\'s sounds', () => {
       expect(s.bytes!().byteLength, `${s.key}'s bytes`).toBeGreaterThan(44);
     }
   });
-  test('the preview names a slot, the game bus\'s', () => {
+  test('each bus\'s preview names a slot on that bus', () => {
     expect(instanceUi.sounds?.preview?.game).toBe('laugh-track.laugh-1');
-    expect(slots.map((s) => s.key)).toContain(instanceUi.sounds?.preview?.game);
+    expect(instanceUi.sounds?.preview?.interface).toBe('banner-toy.coin');
+    for (const bus of ['game', 'interface'] as const) expect(slots.find((s) => s.key === instanceUi.sounds?.preview?.[bus])?.bus).toBe(bus);
   });
 });
 

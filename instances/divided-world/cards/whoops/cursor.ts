@@ -117,6 +117,8 @@ let drops: Drop[] = [];
 let puffs: Puff[] = [];
 let puffColor = '#000';
 let puffAcc = 0;
+/** The generator the effect last handed `over`, which places the drops and puffs a frame sheds: this module draws from nothing else. */
+let draw: () => number = () => 0.5;
 
 /** Whether the drawn cursor would show for this pointer: a mouse on a fine pointer. An Effect asks it too, so its sounds agree with the cursor. */
 export const canShow = (e: CursorPointer) => e.pointerType === 'mouse' && (window.matchMedia?.(FINE).matches ?? false);
@@ -216,15 +218,15 @@ function tick(now: number): void {
     acc += dt * DRIPS * (0.9 + speed / 260 + (pressed ? 1.4 : 0));
     while (acc > 1) {
       acc -= 1;
-      drops.push({ x: x + (Math.random() - 0.5) * 36, y: y + 12 + Math.random() * 4, vx: (Math.random() - 0.5) * 10, vy: 20 + Math.random() * 40, r: 2 + Math.random() * 1.6, born: now });
+      drops.push({ x: x + (draw() - 0.5) * 36, y: y + 12 + draw() * 4, vx: (draw() - 0.5) * 10, vy: 20 + draw() * 40, r: 2 + draw() * 1.6, born: now });
     }
   }
   if (mode === 'can' && pressed && !motionReduced()) {
     puffAcc += dt * PUFFS;
     while (puffAcc > 1) {
       puffAcc -= 1;
-      const a = Math.random() * Math.PI * 2, v = 30 + Math.random() * 70;
-      puffs.push({ x: x + Math.cos(a) * 2, y: y + Math.sin(a) * 2, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: 1 + Math.random() * 1.8, born: now });
+      const a = draw() * Math.PI * 2, v = 30 + draw() * 70;
+      puffs.push({ x: x + Math.cos(a) * 2, y: y + Math.sin(a) * 2, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: 1 + draw() * 1.8, born: now });
     }
   }
   speed *= Math.exp(-dt * 6);
@@ -256,7 +258,7 @@ function tick(now: number): void {
   drawing.globalAlpha = 1;
 }
 
-function over(el: HTMLElement, e: CursorPointer, want: CursorMode, ink?: string): void {
+function over(el: HTMLElement, e: CursorPointer, want: CursorMode, ink: string | undefined, random: () => number): void {
   if (!want || !canShow(e)) { if (host === el) release(); return; }
   ensure();
   if (host !== el) {
@@ -270,6 +272,7 @@ function over(el: HTMLElement, e: CursorPointer, want: CursorMode, ink?: string)
   speed = Math.min(2000, speed * 0.7 + (d / dt) * 0.3);
   x = e.clientX; y = e.clientY; lastMove = now;
   mode = want;
+  draw = random;
   const [show, at] = want === 'pen' ? [penEl!, PEN_AT] : want === 'can' ? [canEl!, CAN_AT] : [spongeEl!, SPONGE_AT];
   if (want === 'sponge') {
     const cell = poseOf(el, x, y);

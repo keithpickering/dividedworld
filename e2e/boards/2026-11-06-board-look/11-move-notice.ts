@@ -20,13 +20,15 @@
  *    higher than the board draws it (y 25, the board's 35), and nothing under the banner moves (the owner's word of 2026-11-23).
  */
 import type { BoardManifest } from '../../board-match.ts';
+import { houseInks, houseLogo } from '../../house-masthead.ts';
 
 const manifest: BoardManifest = {
   board: '2026-11-06-board-look/11-move-notice',
+  inks: houseInks,
   size: { width: 1440, height: 1000 },
   build: { story: 'boards-11-move-notice--move-notice' },
   landmarks: [
-    { id: 'logo', role: 'text', buildRole: 'link', name: 'DIVIDED WORLD', buildName: 'Divided World', buildShift: { y: -10 } },
+    { id: 'logo', role: 'text', buildRole: 'link', name: 'DIVIDED WORLD', buildName: 'Divided World', ...houseLogo('desk', -10) },
     { id: 'nav', role: 'navigation', name: 'Boards', buildName: 'Main', type: false, buildShift: { y: 14.69 } },
     { id: 'crumb-index', role: 'link', name: 'Index', nth: 1, buildNth: 1, buildShift: { y: 22.81 } },
     { id: 'title', role: 'heading', name: 'Pointless Toast Palace', box: 'position', buildShift: { y: 58.56 } },

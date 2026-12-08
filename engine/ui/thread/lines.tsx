@@ -20,7 +20,8 @@ import { sameYear } from '../postbit/dates.ts';
 import { Link } from '../router.tsx';
 import { ThreadCtx, useThread } from './context.ts';
 import { useCharacter, useKnownAct, useLocated } from './locate.tsx';
-import { Byline, Mini } from '../mini.tsx';
+import { mentionOf } from './mention.tsx';
+import { Byline, CharacterLink, Mini } from '../mini.tsx';
 import { pageOf, threadHref } from './pages.ts';
 import { BoardButton } from '../button/BoardButton.tsx';
 
@@ -78,6 +79,9 @@ export function QuoteHead({ of }: { readonly of: QuoteOf }) {
   return of.act === null ? <CounterfeitHead user={of.user} name={of.name} /> : <ForgedHead key={of.act} act={of.act} />;
 }
 export const quoteHead = (q: QuoteOf): ReactNode => <QuoteHead of={q} />;
+
+/** A mention's drawing lives in mention.tsx, a module of its own so a signature (postbit) can draw one without importing the thread's lines. */
+export { mentionOf };
 
 /** What names a post to a reader who reports one of its versions: its number and its author's name, as the post's own head says them. */
 export interface PostAbout { readonly seq: number | null; readonly name: string }
@@ -142,7 +146,7 @@ function Versions({ post, about }: { readonly post: Id; readonly about: PostAbou
         const last = i === versions.length - 1;
         const which = i === 0 ? 'Original' : `Edit ${i}`;
         const hidden = versionHidden(v);
-        const words = <BbCode text={text(v.payload.body)} quoteHead={quoteHead} forged={forgedList(v.payload)} />;
+        const words = <BbCode text={text(v.payload.body)} quoteHead={quoteHead} mention={mentionOf} forged={forgedList(v.payload)} />;
         /* Only the version's own rows are drawn: a version with none for a play draws none for it. */
         const written = tails ? resolveWritten(tails.rows, ids, v.id, 'version') : null;
         return (
@@ -233,5 +237,5 @@ export { Debuts };
 
 /** The words of The System's own post: the tally of a settlement, or the season's reveal (engine/ui/reveal/). */
 export function SystemPost({ act }: { readonly act: Act }) {
-  return act.kind === 'reveal' ? <RevealPost act={act} quoteHead={quoteHead} /> : <TallyPost act={act} quoteHead={quoteHead} />;
+  return act.kind === 'reveal' ? <RevealPost act={act} quoteHead={quoteHead} mention={mentionOf} /> : <TallyPost act={act} quoteHead={quoteHead} mention={mentionOf} />;
 }

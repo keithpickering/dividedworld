@@ -15,19 +15,21 @@
  *    higher than the board draws it (y 25, the board's 35), and nothing under the banner moves (the owner's word of 2026-11-23).
  */
 import type { BoardManifest } from '../../board-match.ts';
+import { houseInks, houseLogo } from '../../house-masthead.ts';
 
 /** A small Chrome button's type: --kb-size-fine (12.5px), the board-look plan's Task 4, where the board draws it at 11.25px; its width follows (the button's words and padding at that size). */
 const BUTTON_SIZE = 12.5;
 
 const manifest: BoardManifest = {
   board: '2026-11-06-board-look/09-record',
+  inks: houseInks,
   size: { width: 1440, height: 1000 },
   build: { story: 'boards-10-record--record' },
   // The kind pills stand in a row under 'kinds' (origin), each placed by the widths of those before it, so House's pill padding moves the later ones:
   // Class statements now stands -0.23px from where the board draws it (it stood +10px before House), and Seasons +11.09px (it stood +21.8px). Both
   // are the measured stand from the comparison's report, not derived.
   landmarks: [
-    { id: 'logo', role: 'text', buildRole: 'link', name: 'DIVIDED WORLD', buildName: 'Divided World', buildShift: { y: -10 } },
+    { id: 'logo', role: 'text', buildRole: 'link', name: 'DIVIDED WORLD', buildName: 'Divided World', ...houseLogo('desk', -10) },
     { id: 'crumb-index', role: 'link', name: 'Index', nth: 1, buildNth: 1, buildShift: { y: 22.81 } },
     { id: 'crumb-name', role: 'link', name: 'Spritey', buildShift: { y: 22.81 } },
     { id: 'title', role: 'heading', name: 'Spritey’s public record', buildShift: { y: 50.31 } },

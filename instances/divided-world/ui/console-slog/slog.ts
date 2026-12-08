@@ -96,6 +96,7 @@ export function baseUnits(nodes: readonly BbNode[], bands: number, offsets: Read
           break;
         }
         case 'video': startLine(into); chars('[VIDEO]\n', into); break;
+        case 'mention': chars(`@${n.name}`, into); break;
         case 'hr': startLine(into); chars('--------\n', into); break;
         case 'quote': case 'counterfeit': {
           const inner: Unit[] = [];

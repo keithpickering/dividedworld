@@ -17,7 +17,7 @@
  */
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { signInHref } from '../account/next.ts';
-import { useThemeKey } from '../appearance.ts';
+import { useMotionReduced, useThemeKey } from '../appearance.ts';
 import { useBoot } from '../boot.tsx';
 import { useKayfa } from '../context.tsx';
 import type { BoardSummary } from '../data/api.ts';
@@ -28,10 +28,11 @@ import { Wobble } from '../bbcode/Wobble.tsx';
 import { PlayProvider } from '../cards/play.tsx';
 import { BannerSearch } from '../search/BannerSearch.tsx';
 import { TipsProvider } from '../tips/Tips.tsx';
+import { BannerToy } from './BannerToy.tsx';
 import { Hud } from './Hud.tsx';
 import { GlassHostCtx } from './glass-host.ts';
 import { OpenThreadProvider } from '../thread/open.tsx';
-import { Loading } from './Loading.tsx';
+import { Toolbar } from './Toolbar.tsx';
 import './frame.css';
 import { BoardButton } from '../button/BoardButton.tsx';
 
@@ -40,7 +41,7 @@ import { BoardButton } from '../button/BoardButton.tsx';
  * and a theme can color and weight every second word (frame.css, .kb-logo-word:nth-child(even)).
  */
 function logoWords(name: string): ReactNode[] {
-  return name.split(/(\s+)/u).map((part, i) => (part.trim() === '' ? part : <span key={i} className="kb-logo-word">{part}</span>));
+  return name.split(/(\s+)/u).map((part, i) => (part.trim() === '' ? part : <span key={i} className="kb-logo-word" data-kb-text={part}>{part}</span>));
 }
 
 export function Frame({ children }: { readonly children: ReactNode }) {
@@ -55,6 +56,10 @@ export function Frame({ children }: { readonly children: ReactNode }) {
   const theme = useThemeKey();
   /* A test's partial instance may offer no themes; a page always has its house theme. */
   const art = ui.themes?.find((t) => t.key === theme)?.banner;
+  /* The theme's toy, if it has one, while motion is not reduced; the banner is marked once it has loaded (BannerToy). */
+  const reduced = useMotionReduced();
+  const toy = reduced ? undefined : ui.themes?.find((t) => t.key === theme)?.toy;
+  const [toyReady, setToyReady] = useState(false);
   const { pending } = useNavigation();
   /*
    * A move to another page reads as one: the page starts at its top and focus is on it, so a
@@ -98,9 +103,10 @@ export function Frame({ children }: { readonly children: ReactNode }) {
     ...(session.signedIn ? [] : [{ to: signInHref(path, here), label: 'Sign in' }]),
   ];
   /*
-   * Search (the search design, section 7, as amended by the owner): signed in, the banner's right side is a column, the address with its
-   * loading meter on top and the search box on a row of its own under it (section 7 had the box take the address's place; the address
-   * now always shows). The column is a fixed width, so the address changing while a page opens moves nothing (frame.css, .kb-banner-side). The boards bar ends in a Search link. On /search the page has its own keyword field, so the box is not drawn there.
+   * Search (the search design, section 7, as amended by the owner): signed in, the banner's right side is the search box alone. The address
+   * and its loading meter that stood above it moved to the browser toolbar fixed to the window's top (Toolbar.tsx, drawn first in the
+   * frame; docs/plans/2026-12-06-browser-toolbar-design.md). The column is a fixed width (frame.css, .kb-banner-side). The boards bar ends
+   * in a Search link. On /search the page has its own keyword field, so the box is not drawn there.
    * Signed out there is neither (a visitor reads no thread).
    */
   const onSearch = path === '/search';
@@ -113,17 +119,18 @@ export function Frame({ children }: { readonly children: ReactNode }) {
         <PlayProvider>
         <GlassHostCtx.Provider value={host}>
         <div className="kb-frame" data-kb-loading={pending ? true : undefined}>
+          <Toolbar />
           <Wobble />
-          <header className="kb-banner" data-kb-jolt="">
+          <header className="kb-banner" data-kb-jolt="" data-kb-toy={toy && toyReady ? '' : undefined}>
             {/* The name and, under it, the tagline: the masthead (frame.css, .kb-masthead). */}
             <div className="kb-masthead">
               <Link to="/" className="kb-logo">{logoWords(ui.copy.siteName)}</Link>
-              <span className="kb-tagline kb-muted kb-small">{ui.copy.siteTagline}</span>
+              <span className="kb-tagline">{ui.copy.siteTagline}</span>
             </div>
             <div className="kb-banner-side">
-              <Loading />
               {box && <BannerSearch />}
             </div>
+            {toy && <BannerToy key={theme} load={toy} onReady={setToyReady} />}
             <BoardButton glyph="boards" type="button" className="kb-menu-button" aria-expanded={open} aria-controls={navId} onClick={() => setOpen((o) => !o)}>
               Boards
             </BoardButton>

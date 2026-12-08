@@ -33,6 +33,7 @@ import fanSite from './themes/fan-site.css?url';
 import fanSitePreview from './themes/fan-site.css?preview';
 import coinUrl from './icon/coin.svg?url';
 import cardBackCanvas from './card-back/art.webp?url';
+import throbberStrip from './throbber/flip.webp?url';
 import pipFull from './pips/default-full.svg?url';
 import pipEmpty from './pips/default-empty.svg?url';
 import gabe from './avatars/gabe.png?url';
@@ -69,7 +70,7 @@ The Snuckles image's license covers that image only and grants no rights in the 
 The sounds were made with ElevenLabs and are used here under ElevenLabs' terms; they are not offered for reuse.`;
 
 /** The font files, as URLs the bundler gives them, by their path under this folder. */
-const FONT_URLS = import.meta.glob<string>('./fonts/*.woff2', { query: '?url', import: 'default', eager: true });
+const FONT_URLS = import.meta.glob<string>('./fonts/*.{woff2,woff,ttf,otf}', { query: '?url', import: 'default', eager: true });
 
 /**
  * The glass, from glass.json (the contrast guard reads the same file): each font's `file`, a path
@@ -220,7 +221,7 @@ export const instanceUi: InstanceUi = Object.freeze({
       clear: 40,
       credit: HOT_DEBATE_CREDIT,
     }) },
-    { key: 'fan-site', name: 'Fan Site', href: fanSite, modes: 'dark' as const, preview: fanSitePreview },
+    { key: 'fan-site', name: 'Fan Site', href: fanSite, modes: 'dark' as const, preview: fanSitePreview, toy: () => import('./fan-site-toy/Toy.tsx') },
     { key: 'minimal-green', name: 'Minimal Green', href: minimalGreen, modes: 'dark' as const, preview: minimalGreenPreview },
   ]),
   quadrantLabels,
@@ -248,7 +249,7 @@ export const instanceUi: InstanceUi = Object.freeze({
   },
   copy: Object.freeze({
     siteName: 'Divided World',
-    siteTagline: 'dw.gripe',
+    siteTagline: 'dw.gripe · message board',
     // Who speaks for the board: the glass names no one but these (the board look design, section 7).
     roleWord: 'The Boss',
     staffWord: 'The staff',
@@ -337,6 +338,7 @@ export const instanceUi: InstanceUi = Object.freeze({
   /* The back of a card wears the favicon's coin (the owner's word, 2026-11-07). */
   /* The back's picture holds the coin, raised and glowing; the mark is still given, for a back drawn without it. */
   cardBack: { mark: coinUrl, canvas: cardBackCanvas },
+  throbber: { strip: throbberStrip, frames: 10 },
   onboarding,
   frontDoor,
   /* The Strategy Guide's Markdown and Gabe's hint for each class (guide/); tools/check-guide.mjs holds both to the instance. */

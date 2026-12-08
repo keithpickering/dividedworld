@@ -94,6 +94,13 @@ export interface BoardManifest {
    * has one build for each. A side has its own build, presses and landmarks; its ids stand alone.
    */
   readonly also?: readonly BoardSide[];
+  /**
+   * A theme's recoloring of the board's inks, as pairs of a board ink and the build ink that replaced it: a landmark whose board color is
+   * a pair's first may stand in the build in that pair's second, and a board ink may pair with more than one (House's black is now its
+   * text and its links). A landmark's `buildType.color` is still the one color it is held to. Each pair is a decision of a design, and
+   * the manifest that gives them says which.
+   */
+  readonly inks?: readonly (readonly [board: string, build: string])[];
 }
 
 /**
@@ -154,7 +161,8 @@ const mismatch = (landmark: string, field: string, board: string, build: string,
 });
 
 /** `rgb(r, g, b)`, `rgba(r, g, b, a)`, `rgb(r g b / a)` (channels may be percents), a hex color or `transparent`, as channels 0-255 and alpha 0-1; null when unreadable. */
-function parseColor(value: string): { r: number; g: number; b: number; a: number } | null {
+type Rgba = { r: number; g: number; b: number; a: number };
+function parseColor(value: string): Rgba | null {
   const text = value.trim().toLowerCase();
   if (text === 'transparent') return { r: 0, g: 0, b: 0, a: 0 };
   const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/.exec(text);
@@ -198,7 +206,7 @@ function compareBox(id: string, mode: BoxMode, board: Box, build: Box, origin?: 
 /** A box's place as an offset from another's top-left. */
 const offsetFrom = (box: Box, origin: Box, edge: 'top' | 'bottom' = 'top'): Box => ({ ...box, x: box.x - origin.x, y: box.y - origin.y - (edge === 'bottom' ? origin.height : 0) });
 
-function compareType(id: string, board: TypeRead, build: TypeRead, decidedSize?: number, decided?: Landmark['buildType']): Mismatch[] {
+function compareType(id: string, board: TypeRead, build: TypeRead, decidedSize?: number, decided?: Landmark['buildType'], inks?: BoardManifest['inks']): Mismatch[] {
   const out: Mismatch[] = [];
   if (decided?.family !== undefined) {
     if (firstFamily(decided.family) === firstFamily(board.family)) out.push({ ...mismatch(id, 'font-family', board.family, board.family, `a departure that is none: the manifest's buildType names the board's own font-family ${board.family}`) });
@@ -224,9 +232,17 @@ function compareType(id: string, board: TypeRead, build: TypeRead, decidedSize?:
   } else {
     const a = parseColor(board.color);
     const b = parseColor(build.color);
+    const same = (x: Rgba, y: Rgba) => x.r === y.r && x.g === y.g && x.b === y.b && x.a === y.a;
+    const pairs = (inks ?? []).map(([from, to]) => ({ from: parseColor(from), to: parseColor(to), text: `${from} to ${to}` }));
+    const unread = pairs.find((p) => !p.from || !p.to);
+    const paired = a ? pairs.filter((p) => p.from && same(p.from, a)).map((p) => p.to!) : [];
     if (!a || !b) out.push(mismatch(id, 'color', board.color, build.color, 'a color that cannot be read'));
+    else if (unread) out.push(mismatch(id, 'color', board.color, build.color, `a color that cannot be read in the manifest's inks: ${unread.text}`));
     else if (a.a !== 1 || b.a !== 1) out.push(mismatch(id, 'color', board.color, build.color, 'a translucent color is not an opaque match'));
-    else if (a.r !== b.r || a.g !== b.g || a.b !== b.b) out.push(mismatch(id, 'color', board.color, build.color));
+    else if (!same(a, b) && !paired.some((p) => same(p, b))) {
+      const named = paired.map((p) => `rgb(${p.r}, ${p.g}, ${p.b})`).join(' or ');
+      out.push(mismatch(id, 'color', board.color, build.color, named ? `nor ${named}, the ink the manifest pairs with it` : ''));
+    }
   }
   if (decided?.letterSpacing !== undefined) {
     if (Math.abs(decided.letterSpacing - board.letterSpacing) <= SPACING_TOLERANCE) out.push(none('letter-spacing', String(board.letterSpacing)));
@@ -268,7 +284,7 @@ export function compareBoard(board: Snapshot, build: Snapshot, manifest: BoardMa
       } else if (b.box && u.box) out.push(...compareBox(l.id, l.box ?? 'full', offsetFrom(b.box, ob.box, l.originEdge), shifted(offsetFrom(u.box, ou.box, l.originEdge)), l.originEdge === 'bottom' ? `the bottom of ${l.origin}` : l.origin));
     } else if (b.box && u.box) out.push(...compareBox(l.id, l.box ?? 'full', b.box, shifted(u.box)));
     if (l.type !== false) {
-      if (b.type && u.type) out.push(...compareType(l.id, b.type, u.type, l.buildSize, l.buildType));
+      if (b.type && u.type) out.push(...compareType(l.id, b.type, u.type, l.buildSize, l.buildType, manifest.inks));
       else if (b.type || u.type) out.push(mismatch(l.id, 'font', b.type ? 'text' : 'no text', u.type ? 'text' : 'no text', 'one side has no text to read'));
     }
   }

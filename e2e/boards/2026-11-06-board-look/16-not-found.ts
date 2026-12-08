@@ -6,9 +6,11 @@
  * (engine/ui/frame/NotFound.board.stories.tsx) draws them.
  */
 import type { BoardManifest } from '../../board-match.ts';
+import { houseInks } from '../../house-masthead.ts';
 
 const manifest: BoardManifest = {
   board: '2026-11-06-board-look/16-not-found',
+  inks: houseInks,
   size: { width: 1440, height: 1000 },
   build: { story: 'boards-16-not-found--not-found' },
   landmarks: [

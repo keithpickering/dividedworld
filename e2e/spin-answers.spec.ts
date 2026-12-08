@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { Fake } from '../engine/ui/data/fake.ts';
 import type { Demo } from '../web/src/demo.ts';
-import { pageViolations } from './axe.ts';
+import { violations } from './axe.ts';
 
 /**
  * A thread spun from a Mod's answer, as a browser draws it (docs/plans/2026-11-23-spin-mod-answers-plan.md, Task 7). On the demo world: the player's mask reports
@@ -50,7 +50,7 @@ test('a dismissed report spun from the form shows both bylines, the Mod\'s words
   await expect(bylines.last()).toContainText(MOD);
   await expect(box).toContainText('This post is not in the spirit of the game.');
   await expect(box).toContainText(`${MOD} dismissed it. No visit opened.`);
-  expect(await pageViolations(page)).toEqual([]);
+  expect(await violations(page)).toEqual([]);
 });
 
 test('an appeal\'s ruling spun from the Mod\'s moderation log shows the ruling\'s plain line', async ({ page }) => {
@@ -77,5 +77,5 @@ test('an appeal\'s ruling spun from the Mod\'s moderation log shows the ruling\'
   await expect(box).toContainText('It stays.');
   await expect(box).toContainText(`${MOD} Two upheld it. Nothing changed.`);
   await expect(box).not.toContainText(/Aura/u);
-  expect(await pageViolations(page)).toEqual([]);
+  expect(await violations(page)).toEqual([]);
 });

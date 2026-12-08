@@ -17,7 +17,14 @@ import { storyNameFromExport, toId } from 'storybook/internal/csf';
  * going unread.
  */
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const ENGINE_UI = path.join(REPO, 'engine', 'ui');
+export const ENGINE_UI = path.join(REPO, 'engine', 'ui');
+/**
+ * The end-to-end build's own test-only stories (e2e/late-room.board.stories.tsx), which the story route globs and Storybook's catalogue never reads. They are not boards, so
+ * `boardStoryIds()` leaves them out by default and its consumers (the picture sheets in story-shots.ts, the effect tiles) never see them. The one consumer that must
+ * see them is the a11y sweep (e2e/a11y.spec.ts), which compares its list with the route's whole list and should find no violation in them either: it passes `[ENGINE_UI, ...instanceUis(), E2E_DIR]`
+ * by name, so the sweep's reading of them is deliberate.
+ */
+export const E2E_DIR = path.join(REPO, 'e2e');
 /** An instance's own board stories live beside its art, in its `ui` folder (the story route globs both). */
 export const instanceUis = (repo = REPO): string[] => {
   const instances = path.join(repo, 'instances');

@@ -29,34 +29,34 @@ afterEach(() => { cleanup(); __stopConfetti(); vi.useRealTimers(); document.docu
 describe('the row cover', () => {
   test('draws the outermost shut curtain in its fabric, and the next one under it', () => {
     const c = cover(2, 2);
-    const { container } = renderInWorld(<ItsCurtainsCover plays={[play('b', 'royal-blue', 2), play('a', 'gold', 1)]} cover={c} post="p1" />);
+    const { container } = renderInWorld(<ItsCurtainsCover plays={[play('b', 'royal-blue', 2), play('a', 'gold', 1)]} cover={c} post="p1" settling={() => {}} />);
     expect(container.querySelector('button[data-dw-fabric="royal-blue"]')).not.toBeNull();
     expect(container.querySelector('[data-dw-under][data-dw-fabric="gold"]')).not.toBeNull();
   });
 
   test('a lone curtain has none under it, and its button says no count', () => {
-    const { container } = renderInWorld(<ItsCurtainsCover plays={[play('a', 'emerald', 1)]} cover={cover(1, 1)} post="p1" />);
+    const { container } = renderInWorld(<ItsCurtainsCover plays={[play('a', 'emerald', 1)]} cover={cover(1, 1)} post="p1" settling={() => {}} />);
     expect(container.querySelector('[data-dw-under]')).toBeNull();
     expect(screen.getByRole('button', { name: 'Open the curtain' })).toBeInTheDocument();
   });
 
   test('counts from the outermost: 1 of 3, and once one is open 2 of 3', () => {
-    const view = renderInWorld(<ItsCurtainsCover plays={[play('c', 'red', 3), play('b', 'gold', 2), play('a', 'black', 1)]} cover={cover(3, 3)} post="p1" />);
+    const view = renderInWorld(<ItsCurtainsCover plays={[play('c', 'red', 3), play('b', 'gold', 2), play('a', 'black', 1)]} cover={cover(3, 3)} post="p1" settling={() => {}} />);
     expect(screen.getByRole('button', { name: 'Open the curtain, 1 of 3' })).toBeInTheDocument();
     view.unmount();
-    renderInWorld(<ItsCurtainsCover plays={[play('b', 'gold', 2), play('a', 'black', 1)]} cover={cover(2, 3)} post="p1" />);
+    renderInWorld(<ItsCurtainsCover plays={[play('b', 'gold', 2), play('a', 'black', 1)]} cover={cover(2, 3)} post="p1" settling={() => {}} />);
     expect(screen.getByRole('button', { name: 'Open the curtain, 2 of 3' })).toBeInTheDocument();
   });
 
   test('a fabric that is not on the list is drawn red', () => {
-    const { container } = renderInWorld(<ItsCurtainsCover plays={[play('a', '#00ff00', 1)]} cover={cover(1, 1)} post="p1" />);
+    const { container } = renderInWorld(<ItsCurtainsCover plays={[play('a', '#00ff00', 1)]} cover={cover(1, 1)} post="p1" settling={() => {}} />);
     expect(container.querySelector('button[data-dw-fabric="red"]')).not.toBeNull();
   });
 
   test('a press opens the engine\'s cover once the halves are out, not before', () => {
     vi.useFakeTimers();
     const c = cover(1, 1);
-    renderInWorld(<ItsCurtainsCover plays={[play('a', 'purple', 1)]} cover={c} post="p1" />);
+    renderInWorld(<ItsCurtainsCover plays={[play('a', 'purple', 1)]} cover={c} post="p1" settling={() => {}} />);
     fireEvent.click(screen.getByRole('button'), { detail: 1 });
     expect(c.open).not.toHaveBeenCalled();
     act(() => { vi.advanceTimersByTime(TUNING.openMs + TUNING.settleMs + 1); });
@@ -64,7 +64,7 @@ describe('the row cover', () => {
   });
 
   test('draws nothing when no curtain is left shut', () => {
-    const { container } = renderInWorld(<ItsCurtainsCover plays={[]} cover={cover(0, 1)} post="p1" />);
+    const { container } = renderInWorld(<ItsCurtainsCover plays={[]} cover={cover(0, 1)} post="p1" settling={() => {}} />);
     expect(container.querySelector('[data-dw-curtain]')).toBeNull();
   });
 });

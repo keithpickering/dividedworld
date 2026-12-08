@@ -50,6 +50,8 @@
 
   --kb-font-body: Verdana, Geneva, sans-serif;
   --kb-font-mono: "Courier New", Courier, monospace;
+  /* The browser toolbar's face (frame/toolbar.css) and the splash's copy of it: the system UI face a 2003 browser drew its chrome in. */
+  --kb-font-chrome: Tahoma, Verdana, "DejaVu Sans", sans-serif;
   /* The board's headings and head bands (h1 to h3, a table's head, a section bar, a box's or a modal's head, the logo): a theme may
      set them in a face of their own while code, captions and the small print keep --kb-font-mono. Unset, they are the monospace, as
      the 2003 board drew them. */
@@ -64,6 +66,8 @@
   --kb-size-small: 0.859375rem;
   --kb-size-fine: 0.78125rem;
   --kb-size-heading: 1.171875rem;
+  /* The browser toolbar's 11px, a 2003 window's chrome, unscaled; in rem so it follows the player's text size. */
+  --kb-size-chrome: 0.6875rem;
   --kb-size-title: 1.40625rem;
   --kb-size-logo: 1.5625rem;
   /* The name on a phone: the same as anywhere until a theme sets it. */
@@ -106,12 +110,40 @@
   --kb-warn-outline: #000;
   /* A visit's ink (cards/visit.css): its mark's border and stopwatch and its Lens tab's underline. Drawn on the glass's dark field in either mode, so one value serves both. */
   --kb-visit-ink: #f5d442;
-  /* The loading meter's well (engine/ui/frame/Loading.tsx): a game piece's own colors, the 2003 progress bar. */
+  /* The loading meter's well and the browser toolbar's face and bevels (engine/ui/frame/Toolbar.tsx): Windows Classic's own colors, the 2003 progress bar
+     and its strip. By the owner's word (docs/plans/2026-12-06-browser-toolbar-design.md, section 2) they are the same in light and dark and in every
+     theme, so no dark block sets them; the page under the toolbar keeps its theme. The meter is drawn nowhere else but the splash's, which follows it. */
   --kb-meter-face: #d4d0c8;
   --kb-meter-lo: #808080;
   --kb-meter-hi: #fff;
   --kb-meter-dark: #404040;
   --kb-meter-fill: #0a246a;
+  /* The browser toolbar's icons and throbber (frame/Toolbar.tsx, Throbber.tsx): the 2003 look, flat saturated fills with a darker edge
+     of the same hue (Back, Forward, Go and Done's green; Stop's red; Refresh's blue; the house's and magnifier handle's gold; the pale
+     blue of a window or lens; the page's paper), the zone's Earth in ocean blue, and the engine's own throbber globe, meridian and ring.
+     They are a game piece's own colors and hold in either mode, so one value serves both. --kb-tb-white is the glyphs' highlight, the
+     paper, the Address well's and the recent list's ground, and the text on a selected row; --kb-tb-black is the toolbar's words and its
+     focus ring. */
+  --kb-tb-green: #2f9e3a;
+  --kb-tb-green-edge: #1b5e20;
+  --kb-tb-red: #d23a2a;
+  --kb-tb-red-edge: #7a1a10;
+  --kb-tb-blue: #2a7ad2;
+  --kb-tb-blue-edge: #2a5a92;
+  --kb-tb-glass: #cfe6ff;
+  --kb-tb-gold: #e8b23a;
+  --kb-tb-gold-edge: #7a5a10;
+  --kb-tb-white: #fff;
+  --kb-tb-black: #000;
+  --kb-tb-paper-edge: #555;
+  --kb-tb-fold: #ddd;
+  --kb-tb-sea: #5aa0e6;
+  --kb-tb-sea-edge: #1c4f8a;
+  --kb-tb-globe: #1f5fae;
+  --kb-tb-meridian: #8fd0ff;
+  --kb-tb-ring: #ffcc33;
+  /* The throbber's box is black in every theme, as a 2003 browser's was. */
+  --kb-tb-throbber-bg: #000;
   /* A highlight's ink (bbcode.css): black or white, whichever reads better on the color a player gave, in either mode, so neither follows the page's. */
   --kb-ink-black: #000;
   --kb-ink-white: #fff;
@@ -162,6 +194,17 @@
   --kb-bar-fg: var(--kb-fg);
   --kb-bar-shadow: none;
   --kb-banner-bg: var(--kb-bg);
+  /* A light over the banner's ground, under its art and scene (gradients, or inline SVG such as hills behind the name, read by its paints):
+     decoration where only the site's name and tagline stand, which are
+     decorative text (CLAUDE.md), so no text pair reads it; the ring round the name is held on it (contrast.ts), and every other word on
+     the banner is held where it stands by e2e/board-width.spec.ts. Its stops may be translucent, laid over the ground. A phone sets the
+     loading status right under the name, so its glow is its own and ends above that row. */
+  --kb-banner-glow: none;
+  --kb-banner-glow-phone: var(--kb-banner-glow);
+  /* The banner's own text (the address over the loading meter) and the ring round what can be focused on it (the name, the search
+     box and its button, the Boards button): the page's unless a theme's banner is a ground they do not hold on. */
+  --kb-banner-fg: var(--kb-fg);
+  --kb-banner-focus: var(--kb-focus);
   --kb-logo-fg: var(--kb-fg);
   --kb-logo-shadow: none;
   --kb-nav-bg: var(--kb-bg);
@@ -208,6 +251,32 @@
   --kb-button-hover-fg: var(--kb-bg);
   --kb-button-primary-hover-bg: var(--kb-button-primary-bg);
   --kb-button-primary-hover-fg: var(--kb-button-primary-fg);
+  /* The primary button's edge: the plain button's unless a skin gives the primary a bevel of its own. */
+  --kb-button-primary-edge: var(--kb-button-edge);
+  /*
+   * The accents (docs/plans/2026-12-06-button-accents.md): a face a skin may give a kind of button, keyed on data-kb-accent. `create` is a
+   * plain button that starts something new (the board's Start a thread); `search` a plain search button (the banner's), and
+   * `primary-search` a primary one (the search page's). Each family defaults to the face the button has without it, so a skin that sets
+   * none draws every button as before. contrast.ts holds each family's label on its face, at rest, under the pointer and pressed.
+   */
+  --kb-button-create-bg: var(--kb-button-bg);
+  --kb-button-create-fg: var(--kb-button-fg);
+  --kb-button-create-fg-shadow: var(--kb-button-fg-shadow);
+  --kb-button-create-edge: var(--kb-button-edge);
+  --kb-button-create-hover-bg: var(--kb-button-hover-bg);
+  --kb-button-create-hover-fg: var(--kb-button-hover-fg);
+  --kb-button-search-bg: var(--kb-button-bg);
+  --kb-button-search-fg: var(--kb-button-fg);
+  --kb-button-search-fg-shadow: var(--kb-button-fg-shadow);
+  --kb-button-search-edge: var(--kb-button-edge);
+  --kb-button-search-hover-bg: var(--kb-button-hover-bg);
+  --kb-button-search-hover-fg: var(--kb-button-hover-fg);
+  --kb-button-primary-search-bg: var(--kb-button-primary-bg);
+  --kb-button-primary-search-fg: var(--kb-button-primary-fg);
+  --kb-button-primary-search-fg-shadow: var(--kb-button-primary-fg-shadow);
+  --kb-button-primary-search-edge: var(--kb-button-primary-edge);
+  --kb-button-primary-search-hover-bg: var(--kb-button-primary-hover-bg);
+  --kb-button-primary-search-hover-fg: var(--kb-button-primary-hover-fg);
   /* A button that cannot be pressed now (Send on an empty reply): flat, its label and edge in the muted ink on the page's own ground,
      where the muted ink is already held, so it reads as out of play on any skin's face. A skin may set a face of its own for it;
      contrast.ts holds the label on it at 4.5:1. */
@@ -226,12 +295,39 @@
   --kb-logo-edge-width: 0px;
   --kb-logo-edge-color: currentColor;
   --kb-logo-rule: 0 none;
+  /* A fill over each word of the name, a gradient as a rule (frame.css, .kb-logo-word::after), every second word's of its own, and an
+     edge drawn over that fill, inside the outline. None by default: the name is its color alone. */
+  --kb-logo-fill: none;
+  --kb-logo-fill-2: var(--kb-logo-fill);
+  --kb-logo-fill-edge-width: 0px;
+  --kb-logo-fill-edge-color: transparent;
+  /* A band between the outline and the fill, whole round each letter (frame.css, .kb-logo-word::before). None by default. */
+  --kb-logo-band-width: 0px;
+  --kb-logo-band-color: transparent;
+  /* A mark drawn left of the name and the tagline, spanning both (frame.css, .kb-masthead): an inline SVG, as a theme's other art,
+     at its size, with its gap after it. None by default, and no width, so a theme that sets none draws only the name. */
+  --kb-logo-mark: none;
+  --kb-logo-mark-size: 0px;
+  --kb-logo-mark-size-phone: var(--kb-logo-mark-size);
+  --kb-logo-mark-gap: 0px;
+  /* The tagline under the name: its color (decorative text, held to no ratio: CLAUDE.md), size, weight, case and letter spacing. By
+     default the small muted type it has always been. */
+  --kb-tagline-fg: var(--kb-muted);
+  --kb-tagline-size: var(--kb-size-small);
+  --kb-tagline-weight: normal;
+  --kb-tagline-case: none;
+  --kb-tagline-spacing: normal;
+  /* The space between the name and the tagline under it: none by default; a theme whose name is drawn past its own box (a wide edge) parts them. */
+  --kb-tagline-gap: 0px;
   /* The padding above and below the banner's words at a desk and on a phone (the front door on a phone takes 8px more, and the base
      rule 10px more, so a theme's change moves every width alike: frame.css); the scene drawn along its foot (layers of
      inline SVG with their own position, size and repeat), and how far the foot is lowered so the words stand above it. */
   --kb-banner-pad: 6px;
   --kb-banner-scene: none;
   --kb-banner-scene-clear: 0px;
+  /* The scene drawn while a theme's toy is on (BannerToyProps, engine/ui/types.ts): the toy draws what moves, so a theme takes those
+     layers out here. Held as the scene is (tools/check-theme.mjs). */
+  --kb-banner-scene-under-toy: var(--kb-banner-scene);
   /* A table's two top corners (the bottom two are --kb-radius). */
   --kb-table-radius-tl: var(--kb-radius);
   --kb-table-radius-tr: var(--kb-radius);
@@ -312,11 +408,6 @@
     --kb-pip-empty: #555;
     --kb-chip-bg: #000;
     --kb-chip-own: #fff;
-    --kb-meter-face: #1e1e1e;
-    --kb-meter-lo: #6a6a6a;
-    --kb-meter-hi: #b0b0b0;
-    --kb-meter-dark: #000;
-    --kb-meter-fill: #7fb2ff;
     --kb-rainbow-1: #ff6b6b;
     --kb-rainbow-2: #ffa94d;
     --kb-rainbow-3: #ffe14d;
@@ -347,11 +438,6 @@
   --kb-pip-empty: #555;
   --kb-chip-bg: #000;
   --kb-chip-own: #fff;
-  --kb-meter-face: #1e1e1e;
-  --kb-meter-lo: #6a6a6a;
-  --kb-meter-hi: #b0b0b0;
-  --kb-meter-dark: #000;
-  --kb-meter-fill: #7fb2ff;
   --kb-rainbow-1: #ff6b6b;
   --kb-rainbow-2: #ffa94d;
   --kb-rainbow-3: #ffe14d;

@@ -161,6 +161,7 @@ interface Gesture { readonly id: number; readonly x0: number; readonly y0: numbe
 interface Live { readonly pointer: number; readonly touch: boolean; lx: number; ly: number }
 
 export function DrawMode(p: DrawModeProps) {
+  const { chance } = useKayfa();
   const { session } = usePlayer();
   const account = session.signedIn ? session.account : null;
   const [can, setCan] = useState<Can>(() => lastCan(account));
@@ -301,7 +302,7 @@ export function DrawMode(p: DrawModeProps) {
     changed();
   };
 
-  const showCursor = (e: PointerEvent) => { if (surfaceEl) cursor.over(surfaceEl, e, 'can', CANS[now.current.can]); };
+  const showCursor = (e: PointerEvent) => { if (surfaceEl) cursor.over(surfaceEl, e, 'can', CANS[now.current.can], chance.random); };
 
   const onPointerDown = (e: PointerEvent) => {
     if (e.pointerType === 'touch' || live.current || (e.pointerType === 'mouse' && e.button !== 0)) return;

@@ -26,8 +26,8 @@ const full = (extra = '') => `:root { ${REQUIRED_TOKENS.map((t) => `${t}: #12345
 {
   const p = previewOf(house);
   check('the house theme is clean', p.faults.length === 0, p.faults.join('; '));
-  check('the house light preview carries its --kb-head-bg', p.light?.['--kb-head-bg'] === 'repeating-linear-gradient(0deg, #1f1f1f 0 1px, transparent 1px 3px), linear-gradient(#6a6a6a, #474747 50%, #383838 51%, #2b2b2b)', JSON.stringify(p.light?.['--kb-head-bg']));
-  check('the house dark preview differs from light (its dark blocks are laid over :root)', p.dark !== undefined && p.dark['--kb-bg'] === '#141414' && p.light?.['--kb-bg'] === '#d9d9d9');
+  check('the house light preview carries its --kb-head-bg', p.light?.['--kb-head-bg'] === 'repeating-linear-gradient(0deg, #1d4a85 0 1px, transparent 1px 3px), linear-gradient(#3a72b9, #2f66ac 50%, #275a9c 51%, #1c4a85)', JSON.stringify(p.light?.['--kb-head-bg']));
+  check('the house dark preview differs from light (its dark blocks are laid over :root)', p.dark !== undefined && p.dark['--kb-bg'] === '#111418' && p.light?.['--kb-bg'] === '#e4ebf4');
   check('a dark token the dark blocks do not set is the :root one (as in the browser)', p.dark?.['--kb-link'] !== undefined);
   check('the module source is the preview as JSON', previewModule(THEME, house).startsWith('export default {"light":'));
 }
@@ -47,7 +47,7 @@ check('a var() to a token nobody sets fires', previewOf(full('--kb-fg: var(--kb-
 check('a var() loop fires', previewOf(full('--kb-fg: var(--kb-link); --kb-link: var(--kb-fg);')).faults.some((x) => /resolves to nothing/.test(x)));
 check('a var() fallback is used', previewOf(full('--kb-fg: var(--kb-nowhere, #fff);')).light?.['--kb-fg'] === '#fff');
 check('a var() to a theme token is followed', previewOf(full('--kb-fg: var(--kb-bg);')).light?.['--kb-fg'] === '#123456');
-check('an optional token falls to the engine default, resolved in the theme', previewOf(full()).light?.['--kb-button-bg'] === '#123456');
+check('an optional token falls to the engine default, resolved in the theme', previewOf(full()).light?.['--kb-button-create-bg'] === '#123456');
 check('--kb-radius and --kb-font-heading a theme sets are previewed', (() => { const p = previewOf(full('--kb-radius: 8px; --kb-font-heading: serif;')).light; return p?.['--kb-radius'] === '8px' && p?.['--kb-font-heading'] === 'serif'; })(), JSON.stringify(previewOf(full('--kb-radius: 8px; --kb-font-heading: serif;')).light));
 check('a theme that sets neither previews the engine\'s 0 and its monospace, resolved from tokens.css', (() => {
   const tokens = themeBlocks(fs.readFileSync('engine/ui/tokens.css', 'utf8')).root;

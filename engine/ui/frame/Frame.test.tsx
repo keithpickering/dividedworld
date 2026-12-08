@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { useEffect, useRef } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -5,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { AccountListener, Character, KayfaApi, MyCharacter } from '../data/api.ts';
 import { ALERTS_UNREAD_BOUND } from '../data/api.ts';
 import { KayfaProvider, type Kayfa } from '../context.tsx';
+import { seededChance } from '../chance.ts';
 import { PlayerProvider, hudKey, usePlayer } from '../player.tsx';
 import { RouterProvider, useRouterInternals } from '../router.tsx';
 import { Routes } from '../routes.tsx';
@@ -13,6 +16,7 @@ import { boardPlace, forgetBoard, keepBoardPlace } from '../glass/back.ts';
 import { boardSwitch } from '../glass/board.ts';
 import { Link, useLocation } from '../router.tsx';
 import { axeViolations, describeViolations } from '../a11y.ts';
+import { tokensOf } from '../contrast.ts';
 import { Frame } from './Frame.tsx';
 import { LoadedThread } from '../loaded.tsx';
 import { ENGINE_DEFAULT_PRONOUNS } from '../../rules/pronouns.ts';
@@ -133,6 +137,146 @@ describe('the counterfeit quote\'s filter', () => {
   });
 });
 
+describe('the toolbar: the frame wears it', () => {
+  test('is drawn once, as the Browser toolbar, and the banner holds no meter', () => {
+    setup();
+    expect(screen.getByRole('toolbar', { name: 'Browser' })).toBeInTheDocument();
+    expect(screen.getByRole('toolbar', { name: 'Browser' }).closest('.kb-tb')).toBe(document.querySelector('.kb-frame')!.firstElementChild);
+    expect(within(screen.getByRole('banner')).queryByRole('progressbar')).toBeNull();
+    expect(screen.getAllByRole('progressbar')).toHaveLength(1);
+    expect(document.querySelector('.kb-banner .kb-address')).toBeNull();
+  });
+
+  test('its progressbar runs while a click\'s load is out', async () => {
+    window.history.replaceState(null, '', '/b/general');
+    const routes = [
+      { path: '/b/general', render: () => <p>the board</p> },
+      { path: '/alerts', load: () => new Promise<unknown>(() => undefined), render: () => <p>the alerts</p> },
+    ];
+    setup(true, undefined, <Routes routes={routes} />);
+    const bar = screen.getByRole('progressbar', { name: 'Loading the page' });
+    expect(bar).toHaveAttribute('aria-valuenow', '0');
+    await userEvent.click(await within(await hud()).findByRole('link', { name: /Alerts/u }));
+    await waitFor(() => expect(Number(bar.getAttribute('aria-valuenow'))).toBeGreaterThan(0));
+    expect(within(screen.getByRole('banner')).queryByRole('progressbar')).toBeNull();
+  });
+});
+
+describe('the toolbar\'s stacking, read from the stylesheets', () => {
+  const css = (f: string) => readFileSync(join(process.cwd(), f), 'utf8');
+  /**
+   * The z-index of the BASE rule for a selector: the first top-level rule whose selector list has exactly this selector. Comments are
+   * dropped first, and every at-rule block (`@media`, `@supports`, `@keyframes`) is skipped whole, so a z-index a media query sets for one
+   * width is never mistaken for the one the rule has everywhere. It fails the test naming the selector when there is none.
+   */
+  const zOf = (sheet: string, selector: string): number => {
+    const text = sheet.replace(/\/\*[\s\S]*?\*\//gu, '');
+    let depth = 0;
+    let start = 0;
+    let open = 0;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (c === '{') { if (depth === 0) open = i; depth++; }
+      else if (c === '}') {
+        depth--;
+        if (depth === 0) {
+          const prelude = text.slice(start, open).trim();
+          start = i + 1;
+          if (prelude.startsWith('@')) continue;
+          const list = prelude.split(/,(?![^(]*\))/u).map((x) => x.trim());
+          if (!list.includes(selector)) continue;
+          const z = /(?:^|[;{\s])z-index:\s*(-?\d+)/u.exec(text.slice(open, i));
+          if (z) return Number(z[1]);
+        }
+      } else if (c === ';' && depth === 0) start = i + 1;
+    }
+    throw new Error(`no base rule with a z-index on ${selector}`);
+  };
+  const toolbar = css('engine/ui/frame/toolbar.css');
+  const frame = css('engine/ui/frame/frame.css');
+  const tb = () => zOf(toolbar, '.kb-tb');
+
+  test('the toolbar (.kb-tb) is over the vignette (.kb-vignette) and under the HUD (.kb-hud) and the toasts (.kb-toasts)', () => {
+    expect(tb()).toBeGreaterThan(zOf(frame, '.kb-vignette'));
+    expect(tb()).toBeLessThan(zOf(frame, '.kb-hud'));
+    expect(tb()).toBeLessThan(zOf(css('engine/ui/alerts/toasts.css'), '.kb-toasts'));
+  });
+
+  test('the toolbar is under the hand\'s layers: the backdrop, the peek and the drawer on both boards', () => {
+    for (const selector of ['.kb-hand-backdrop', '.kb-hand-peek', ':where(:root:not([data-kb-layout=\'phone\'])) .kb-hand-drawer', ':where(:root[data-kb-layout=\'phone\']) .kb-hand-drawer']) {
+      expect(tb(), selector).toBeLessThan(zOf(frame, selector));
+    }
+  });
+
+  test('the toolbar is over the board\'s effects drawn in the page: the graffiti dock (.kb-graffiti-dock)', () => {
+    expect(tb()).toBeGreaterThan(zOf(css('instances/divided-world/cards/graffiti/graffiti.css'), '.kb-graffiti-dock.kb-graffiti-dock'));
+  });
+
+  /*
+   * The design's Layering exceptions (docs/plans/2026-12-06-browser-toolbar-design.md, section 8), by the owner's word of 2026-12-06: the
+   * effects that already draw above the HUD fall over the toolbar too. They are named here and no others, so a later effect above the HUD
+   * is added to this list on purpose, with the owner's say.
+   */
+  const aboveTheHud: readonly (readonly [string, string])[] = [
+    ['instances/divided-world/cards/whoops/whoops.css', '.kb-whoops-cursor'],
+    ['instances/divided-world/cards/whoops/whoops.css', '.kb-whoops-drips'],
+  ];
+  /* The confetti's canvas places itself with an inline style, not a stylesheet (confetti.ts, `throwConfetti`; its own test holds that the style is applied), so its z-index is read from that style. */
+  const confettiZ = (): number => {
+    const z = /'dw-confetti'[\s\S]*?zIndex:\s*'(-?\d+)'/u.exec(css('instances/divided-world/ui/its-curtains/confetti.ts'));
+    if (!z) throw new Error('no inline z-index on the confetti canvas in confetti.ts');
+    return Number(z[1]);
+  };
+  test('the effects that fall over the toolbar are the Layering exceptions: Its Curtains\' confetti and Whoops!\'s cursor and drips, each above the HUD', () => {
+    expect(confettiZ(), '.dw-confetti').toBeGreaterThan(zOf(frame, '.kb-hud'));
+    for (const [file, selector] of aboveTheHud) expect(zOf(css(file), selector), selector).toBeGreaterThan(zOf(frame, '.kb-hud'));
+  });
+  test('the toolbar is under the glass that shows over the board: the modal overlay (.kb-overlay), the sheet (.kb-sheet) and the float (.kb-float)', () => {
+    expect(tb()).toBeLessThan(zOf(css('engine/ui/base.css'), '.kb-overlay'));
+    expect(tb()).toBeLessThan(zOf(css('engine/ui/base.css'), '.kb-sheet'));
+    expect(tb()).toBeLessThan(zOf(css('engine/ui/glass/shell.css'), '.kb-float'));
+  });
+
+  test('the toolbar is over the page\'s own layers: the armed card\'s tag (.kb-hand-armed)', () => {
+    expect(tb()).toBeGreaterThan(zOf(frame, '.kb-hand-armed'));
+  });
+
+  test('the frame pads the page by the toolbar\'s height and sets it on the root', () => {
+    expect(frame).toMatch(/:root:has\(\.kb-tb\)\s*\{[^}]*--kb-toolbar-height:\s*1\.875rem/u);
+    expect(frame).toMatch(/:root:has\(\.kb-tb\)\s*\{[^}]*scroll-padding-top:\s*calc\(var\(--kb-toolbar-height\) \+ 8px\)/u);
+    expect(frame).toMatch(/\.kb-frame\s*\{[^}]*padding-top:\s*var\(--kb-toolbar-height, 0px\)/u);
+  });
+});
+
+describe('the toolbar keeps Windows Classic\'s gray in every theme, read from the stylesheets', () => {
+  /* The owner's word of 2026-12-06 (docs/plans/2026-12-06-browser-toolbar-design.md, section 2): the face, bevels and navy fill are the same in light and
+     dark, with a white Address well and black words, and the page under the toolbar keeps its theme. jsdom has no cascade for a media query, so the
+     tokens are resolved per mode from the source and the toolbar's own sheets are read for any use of the page's colors. */
+  const css = (f: string) => readFileSync(join(process.cwd(), f), 'utf8');
+  const CLASSIC = { '--kb-meter-face': '#d4d0c8', '--kb-meter-lo': '#808080', '--kb-meter-hi': '#fff', '--kb-meter-dark': '#404040', '--kb-meter-fill': '#0a246a', '--kb-tb-white': '#fff', '--kb-tb-black': '#000' };
+  const modes = Object.entries(tokensOf(css('engine/ui/tokens.css')));
+
+  test.each(modes)('%s: the face, bevels, fill, white and black resolve to the classic values', (_mode, t) => {
+    expect(Object.fromEntries(Object.keys(CLASSIC).map((k) => [k, t[k]]))).toEqual(CLASSIC);
+  });
+
+  test('the page\'s own tokens still change with the theme', () => {
+    const t = Object.fromEntries(modes);
+    expect(t['light']!['--kb-bg']).not.toBe(t['dark']!['--kb-bg']);
+  });
+
+  test.each(['engine/ui/frame/toolbar.css', 'engine/ui/frame/throbber.css'])('%s draws from no themed color: not --kb-bg, --kb-fg or a link or rule token', (file) => {
+    const sheet = css(file).replace(/\/\*[\s\S]*?\*\//gu, '');
+    expect(sheet.match(/var\(--kb-(?:bg|fg|page-bg|rule|link|muted|focus)\b[^)]*\)/gu) ?? []).toEqual([]);
+  });
+
+  test('the splash\'s toolbar layout draws from no saved page color either', () => {
+    const sheet = css('engine/ui/frame/splash/splash.css').replace(/\/\*[\s\S]*?\*\//gu, '');
+    const layout = sheet.slice(sheet.indexOf('.kb-splash-tb {'));
+    expect(layout.match(/var\(--kb-splash-(?:bg|fg|page-bg)\)/gu) ?? []).toEqual([]);
+  });
+});
+
 describe('the vignette', () => {
   test('is one aria-hidden element in the frame, below the HUD in the tree and out of the reading order', () => {
     setup();
@@ -172,6 +316,8 @@ describe('the banner: the board\'s own', () => {
     const logo = within(screen.getByRole('banner')).getByRole('link', { name: 'Divided World' });
     expect(logo).toHaveClass('kb-logo');
     expect([...logo.children].map((c) => c.textContent)).toEqual(['Divided', 'World']);
+    /* Each word carries its own text for the fill a theme lays over it (frame.css, .kb-logo-word::after). */
+    expect([...logo.children].map((c) => c.getAttribute('data-kb-text'))).toEqual(['Divided', 'World']);
     expect(logo.textContent).toBe('Divided World');
   });
   test('each nav link carries its aria-hidden icon and keeps its name', async () => {
@@ -211,6 +357,89 @@ describe('the banner: the board\'s own', () => {
   });
 });
 
+describe('a theme\'s banner toy (docs/plans/2026-12-07-fan-site-banner-plan.md, Task 1)', () => {
+  const copy = { siteName: 'X', siteTagline: 'x', shopName: 'S' };
+  type Props = { width: number; height: number; random: () => number; clear: readonly { x: number; y: number; width: number; height: number }[] };
+  const seen: Props[] = [];
+  const Toy = (p: Props) => { seen.push(p); return <button type="button">Toy</button>; };
+  const show = (toy?: () => Promise<{ default: typeof Toy }>) => {
+    const themes = [
+      { key: 'house', name: 'House', href: '/house.css', modes: 'both', preview: {} },
+      { key: 'play', name: 'Play', href: '/play.css', modes: 'dark', preview: {}, toy },
+    ];
+    return render(
+      <RouterProvider><KayfaProvider value={{ api: {}, chance: seededChance('frame-test'), instance: { classes: [], cards: [], settings: {} }, ui: { glass: testGlass, copy, licensing: { source: 'https://example.com/source', terms: 'T', credits: [] }, cards: [], themes, frontDoor: { prompt: { title: 'Who?', line: 'A game.' } } }, settings: {} } as unknown as Kayfa}><PlayerProvider api={{ session: async () => ({ signedIn: false, account: null, bar: null, conductAccepted: true }), onSession: () => () => {} } as unknown as KayfaApi}><Frame><p>x</p></Frame></PlayerProvider></KayfaProvider></RouterProvider>,
+    );
+  };
+  const banner = () => document.querySelector('.kb-banner')!;
+  beforeEach(() => { seen.length = 0; document.documentElement.setAttribute('data-kb-theme', 'play'); document.documentElement.setAttribute('data-kb-motion', 'full'); });
+  afterEach(() => { document.documentElement.removeAttribute('data-kb-theme'); document.documentElement.removeAttribute('data-kb-motion'); });
+
+  test('a theme with a toy mounts it once over the banner, with its size and a source of chance, and marks the banner', async () => {
+    show(async () => ({ default: Toy }));
+    await waitFor(() => expect(banner()).toHaveAttribute('data-kb-toy'));
+    const layer = banner().querySelector('.kb-banner-toy')!;
+    expect(layer).toContainElement(screen.getByRole('button', { name: 'Toy' }));
+    expect(screen.getAllByRole('button', { name: 'Toy' })).toHaveLength(1);
+    const last = seen.at(-1)!;
+    expect(typeof last.width).toBe('number');
+    expect(typeof last.height).toBe('number');
+    const draws = Array.from({ length: 50 }, () => last.random());
+    expect(draws.every((n) => n >= 0 && n < 1)).toBe(true);
+    expect(new Set(draws).size).toBeGreaterThan(40);
+  });
+  test('the toy is handed the box of each of the banner\'s own children that has a size, in the layer\'s pixels, and none for its own layer (design, section 11)', async () => {
+    const boxes: Record<string, [number, number, number, number]> = {
+      'kb-banner-toy': [10, 20, 1000, 140], 'kb-masthead': [40, 30, 300, 50], 'kb-banner-side': [700, 50, 300, 30], 'kb-menu-button': [0, 0, 0, 0],
+    };
+    const real = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function (this: Element) {
+      const b = Object.entries(boxes).find(([k]) => this.classList.contains(k))?.[1] ?? [0, 0, 0, 0];
+      return { x: b[0], y: b[1], left: b[0], top: b[1], width: b[2], height: b[3], right: b[0] + b[2], bottom: b[1] + b[3], toJSON: () => ({}) } as DOMRect;
+    };
+    try {
+      show(async () => ({ default: Toy }));
+      await waitFor(() => expect(banner()).toHaveAttribute('data-kb-toy'));
+      expect(seen.at(-1)!.clear).toEqual([{ x: 30, y: 10, width: 300, height: 50 }, { x: 690, y: 30, width: 300, height: 30 }]);
+    } finally { Element.prototype.getBoundingClientRect = real; }
+  });
+  test('a theme with no toy mounts none and leaves the banner unmarked', () => {
+    show();
+    expect(banner().querySelector('.kb-banner-toy')).toBeNull();
+    expect(banner()).not.toHaveAttribute('data-kb-toy');
+  });
+  test('a toy that fails to load leaves the banner unmarked, drawing its scene', async () => {
+    let failed = false;
+    show(async () => { failed = true; throw new Error('offline'); });
+    await waitFor(() => expect(failed).toBe(true));
+    await act(async () => { await Promise.resolve(); });
+    expect(banner()).not.toHaveAttribute('data-kb-toy');
+    expect(screen.queryByRole('button', { name: 'Toy' })).toBeNull();
+  });
+  test('a module with no toy in it leaves the banner unmarked, drawing its scene', async () => {
+    let loaded = false;
+    show((async () => { loaded = true; return {}; }) as unknown as () => Promise<{ default: typeof Toy }>);
+    await waitFor(() => expect(loaded).toBe(true));
+    await act(async () => { await Promise.resolve(); });
+    expect(banner()).not.toHaveAttribute('data-kb-toy');
+  });
+  test('where motion is reduced the toy is not mounted, so the theme\'s still scene stays', async () => {
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    let loaded = false;
+    show(async () => { loaded = true; return { default: Toy }; });
+    await act(async () => { await Promise.resolve(); });
+    expect(loaded).toBe(false);
+    expect(banner()).not.toHaveAttribute('data-kb-toy');
+  });
+  test('switching to a theme without the toy takes it away', async () => {
+    show(async () => ({ default: Toy }));
+    await waitFor(() => expect(banner()).toHaveAttribute('data-kb-toy'));
+    act(() => { document.documentElement.setAttribute('data-kb-theme', 'house'); });
+    await waitFor(() => expect(banner()).not.toHaveAttribute('data-kb-toy'));
+    expect(screen.queryByRole('button', { name: 'Toy' })).toBeNull();
+  });
+});
+
 describe('the footer ends every board page', () => {
   test('says "Powered by KayfaBB", then the instance\'s badges in its own words, hidden from assistive tech, and links exactly the source and the license page', () => {
     setup();
@@ -232,7 +461,7 @@ describe('the footer ends every board page', () => {
     ];
     const copy = { siteName: 'X', siteTagline: 'x', shopName: 'S' };
     const show = () => render(
-      <RouterProvider><KayfaProvider value={{ api: {}, instance: { classes: [], cards: [], settings: {} }, ui: { glass: testGlass, copy, licensing: { source: 'https://example.com/source', terms: 'T', credits: [] }, cards: [], themes, frontDoor: { prompt: { title: 'Who?', line: 'A game.' } } }, settings: {} } as unknown as Kayfa}><PlayerProvider api={{ session: async () => ({ signedIn: false, account: null, bar: null, conductAccepted: true }), onSession: () => () => {} } as unknown as KayfaApi}><Frame><p>x</p></Frame></PlayerProvider></KayfaProvider></RouterProvider>,
+      <RouterProvider><KayfaProvider value={{ api: {}, chance: seededChance('frame-test'), instance: { classes: [], cards: [], settings: {} }, ui: { glass: testGlass, copy, licensing: { source: 'https://example.com/source', terms: 'T', credits: [] }, cards: [], themes, frontDoor: { prompt: { title: 'Who?', line: 'A game.' } } }, settings: {} } as unknown as Kayfa}><PlayerProvider api={{ session: async () => ({ signedIn: false, account: null, bar: null, conductAccepted: true }), onSession: () => () => {} } as unknown as KayfaApi}><Frame><p>x</p></Frame></PlayerProvider></KayfaProvider></RouterProvider>,
     );
     document.documentElement.setAttribute('data-kb-theme', 'flames');
     try {
@@ -253,7 +482,7 @@ describe('the footer ends every board page', () => {
     cleanup();
     const copy = { siteName: 'X', siteTagline: 'x', shopName: 'S' };
     render(
-      <RouterProvider><KayfaProvider value={{ api: {}, instance: { classes: [], cards: [], settings: {} }, ui: { glass: testGlass, copy, licensing: { source: 'https://example.com/source', terms: 'T', credits: [] }, cards: [], frontDoor: { prompt: { title: 'Who?', line: 'A game.' } } }, settings: {} } as unknown as Kayfa}><PlayerProvider api={{ session: async () => ({ signedIn: false, account: null, bar: null, conductAccepted: true }), onSession: () => () => {} } as unknown as KayfaApi}><Frame><p>x</p></Frame></PlayerProvider></KayfaProvider></RouterProvider>,
+      <RouterProvider><KayfaProvider value={{ api: {}, chance: seededChance('frame-test'), instance: { classes: [], cards: [], settings: {} }, ui: { glass: testGlass, copy, licensing: { source: 'https://example.com/source', terms: 'T', credits: [] }, cards: [], frontDoor: { prompt: { title: 'Who?', line: 'A game.' } } }, settings: {} } as unknown as Kayfa}><PlayerProvider api={{ session: async () => ({ signedIn: false, account: null, bar: null, conductAccepted: true }), onSession: () => () => {} } as unknown as KayfaApi}><Frame><p>x</p></Frame></PlayerProvider></KayfaProvider></RouterProvider>,
     );
     expect(screen.getByRole('contentinfo')).toHaveTextContent('Powered by KayfaBB');
     expect(document.querySelector('.kb-badges')).toBeNull();
@@ -1028,6 +1257,7 @@ describe('search in the banner (the search plan, Task 6)', () => {
     expect(link).toHaveAttribute('href', '/search');
     expect(link.parentElement).toBe(within(nav).getAllByRole('listitem').at(-1));
     expect(link.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    expect(within(banner()).getByRole('button', { name: 'Search' })).toHaveAttribute('data-kb-accent', 'search');
   });
   test('on /search the box is gone (the page has its own keyword field) and the host line shows', async () => {
     window.history.replaceState(null, '', '/search');

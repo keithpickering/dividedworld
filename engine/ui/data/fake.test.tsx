@@ -2864,6 +2864,14 @@ describe('a card set face down, a ward and a trap, as the server holds them', ()
     expect((await fake.playMoment(spring.id))!.layers.map((l) => l.act.id).sort()).toEqual([spring.id, set.id].sort());
   });
 
+  test('a held card used on a post records the post\'s counts as they stood, as a played one does', async () => {
+    const { fake, ana, bo, anaFace, boFace, opener } = setup();
+    fake.signInAs(bo);
+    must(await fake.react(opener, boFace, 'fire'));
+    fake.signInAs(ana);
+    expect(must(await fake.useCard('shield', anaFace, opener, {}, '')).payload.tally).toEqual({ fire: 1 });
+  });
+
   test('a ward on the user\'s own post turns a cast away in its words', async () => {
     const { fake, bo, anaFace, boFace, opener, bos } = setup();
     expect((await fake.useCard('shield', anaFace, bos, {}, '')).ok).toBe(false);
@@ -3890,6 +3898,35 @@ describe('live alerts derived from Acts', () => {
     await flush();
     expect(w.heard.bo).toEqual([expect.objectContaining({ kind: 'cardOnYours', character: w.boFace })]);
     expect(w.heard.ana).toEqual([]);
+  });
+});
+
+/* The mention alert (0480, write_mentions, called at the end of write_framed; the mentions plan, Task 3): a post that names a debuted character tells its owner, and never the poster's own masks. */
+describe('mention alerts', () => {
+  function mentionWorld() {
+    const w = world({ postMaxLength: 2000 });
+    const heard = [] as { kind: string; character: unknown }[];
+    w.fake.signInAs(w.bo);
+    w.fake.subscribeAccount({ onAlert: (a) => heard.push(a) });
+    w.fake.signInAs(w.ana);
+    const mentionsFor = async (account: string) => { w.fake.signInAs(account); const rows = (await w.fake.alerts()).filter((a) => a.kind === 'mention'); w.fake.signInAs(w.ana); return rows; };
+    return { ...w, heard, mentionsFor };
+  }
+  test('a post that mentions another player\'s debuted character writes one alert for its owner, about the post, and the owner hears it live', async () => {
+    const w = mentionWorld();
+    const made = must(await w.fake.post(w.thread, w.anaFace, `Hi @[Bo Face](${w.boFace}) and @[Bo Face](${w.boFace}).`, null));
+    await flush();
+    expect(await w.mentionsFor(w.bo)).toMatchObject([{ kind: 'mention', act: made.id, character: w.boFace, name: 'Bo Face', sub: null }]);
+    expect(w.heard).toEqual([expect.objectContaining({ kind: 'mention', character: w.boFace })]);
+    expect(await w.mentionsFor(w.ana)).toEqual([]);
+  });
+  test('a post that mentions the poster\'s own other mask writes no alert for it, and still tells the other player\'s', async () => {
+    const w = mentionWorld();
+    must(await w.fake.post(w.thread, w.anaFace, `Talking to @[Ana Heel](${w.anaHeel}) and @[Bo Face](${w.boFace}).`, null));
+    await flush();
+    expect(await w.mentionsFor(w.ana)).toEqual([]);
+    expect(await w.mentionsFor(w.bo)).toHaveLength(1);
+    expect(w.heard).toEqual([expect.objectContaining({ kind: 'mention', character: w.boFace })]);
   });
 });
 
@@ -6445,6 +6482,28 @@ describe('post veils, blind totals and a post-local reaction (card notes, Part 3
     const place = must(await w.fake.spin(report, w.anaFace, 'About it', 'b')).thread.origin;
     expect(place).toMatchObject({ kind: 'answer', spun: 'ask', asker: { id: stand } });
     expect(JSON.stringify(place)).not.toContain(w.boFace);
+  });
+
+  test('a play on a post records its counts as they stood, none for a thread, a board or a character, none under a live totals veil', async () => {
+    const w = veilWorld();
+    const { fake } = w;
+    const react = async (as: string, kind: string) => { fake.signInAs(as); const who = as === w.bo ? w.boFace : as === w.cy ? w.cyFace : w.anaFace; return must(await fake.react(w.post, who, kind)); };
+    const bare = fake.seed.thread('general', w.boFace, 'Quiet', 'Nobody reacted').act;
+    fake.signInAs(w.ana);
+    expect((must(await fake.playCard('overreaction', w.anaFace, bare, skull, '')).payload)).toMatchObject({ tally: {} });
+    await react(w.cy, 'heart'); await react(w.cy, 'fire');
+    fake.signInAs(w.ana);
+    const first = must(await fake.playCard('overreaction', w.anaFace, w.post, skull, ''));
+    expect(first.payload.tally).toEqual({ heart: 1, fire: 1 });
+    await react(w.ana, 'heart');
+    fake.signInAs(w.ana);
+    expect((await fake.act(first.id))!.payload.tally).toEqual({ heart: 1, fire: 1 });
+    expect(must(await fake.playCard('overreaction', w.anaFace, w.post, { ...skull, emoji: '\u{1F345}' }, '')).payload.tally).toEqual({ heart: 2, fire: 1 });
+    const glowed = must(await fake.playCard('glow', w.anaFace, w.boFace, {}, '', 'character', w.post));
+    expect(glowed.payload).not.toHaveProperty('tally');
+    must(await fake.playCard('blind-study', w.anaFace, w.post, {}, ''));
+    const under = must(await fake.playCard('overreaction', w.anaFace, w.post, { ...skull, emoji: '\u{1F3B2}' }, ''));
+    expect(under.payload).not.toHaveProperty('tally');
   });
 
   test('the stand-in is a character of its own, named by the instance (else the engine\'s plain one), holding the anonymous office, and no player\'s', async () => {

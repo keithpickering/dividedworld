@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { expect, test, type Page } from '@playwright/test';
 import { settled } from './settled.ts';
+import { throttle } from './throttle.ts';
 
 /**
  * Below the Fold as a browser draws it (docs/plans/2026-11-11-below-the-fold-plan.md, Task 4; the row's bar is docs/plans/2026-11-13-fold-the-row-plan.md, Task 6): the folded post is the bar and none of
@@ -11,6 +12,7 @@ import { settled } from './settled.ts';
  * bar itself.
  */
 test.use({ bypassCSP: true });
+test.beforeEach(({ page }) => throttle(page));
 
 const STORY = (name: string) => `/?fixture=boards&story=boards-20-below-the-fold--${name}`;
 const axeSource = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
@@ -112,7 +114,7 @@ test.describe('with reduced motion', () => {
       toggle.click();
       await new Promise((done) => requestAnimationFrame(done));
       const grid = toggle.closest('article')!.querySelector<HTMLElement>('.kb-act-grid')!;
-      return { hidden: grid.hidden, transform: grid.style.transform, height: grid.style.height, moving: toggle.closest('article')!.hasAttribute('data-kb-fold-moving') };
+      return { hidden: grid.hidden, transform: grid.style.transform, height: grid.style.height, moving: toggle.closest('article')!.querySelector('[data-kb-content-area]')!.hasAttribute('data-kb-settling') };
     });
     expect(after).toEqual({ hidden: false, transform: '', height: '', moving: false });
     await settled(page, { loops: true });
@@ -125,7 +127,7 @@ test('without reduced motion the open settles with the grid at rest', async ({ p
   await bar(page).click();
   await expect(body(page)).toBeVisible();
   await settled(page, { loops: true });
-  const rest = await body(page).evaluate((el) => ({ transform: (el as HTMLElement).style.transform, height: (el as HTMLElement).style.height, moving: el.closest('article')!.hasAttribute('data-kb-fold-moving') }));
+  const rest = await body(page).evaluate((el) => ({ transform: (el as HTMLElement).style.transform, height: (el as HTMLElement).style.height, moving: el.closest('article')!.querySelector('[data-kb-content-area]')!.hasAttribute('data-kb-settling') }));
   expect(rest).toEqual({ transform: '', height: '', moving: false });
 });
 

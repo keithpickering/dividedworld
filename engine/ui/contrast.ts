@@ -279,6 +279,10 @@ export const PAIRS: readonly (readonly [string, string, number, string])[] = [
   ['--kb-link-hover', '--kb-hud-bg', 4.5, 'hovered links on the HUD'],
   ['--kb-selection-fg', '--kb-selection-bg', 4.5, 'selected text'],
   ['--kb-meter-fill', '--kb-meter-face', 3, 'the loading meter\'s fill in its well'],
+  /* The browser toolbar is Windows Classic's gray in every theme (design 2026-12-06, section 2): its words, the Address well's and the recent list's, and a selected row's. */
+  ['--kb-tb-black', '--kb-meter-face', 4.5, 'the toolbar\'s words on its face'],
+  ['--kb-tb-black', '--kb-tb-white', 4.5, 'the toolbar\'s words in the Address well and the recent list'],
+  ['--kb-tb-white', '--kb-meter-fill', 4.5, 'a selected row\'s words on the meter\'s navy'],
   ['--kb-fg', '--kb-chip-bg', 4.5, 'text on a reaction chip'],
   ['--kb-muted', '--kb-chip-bg', 4.5, 'muted text on a reaction chip'],
   ['--kb-rule', '--kb-bg', 3, 'rules and control borders'],
@@ -304,13 +308,20 @@ export const PAIRS: readonly (readonly [string, string, number, string])[] = [
   ...(['--kb-row-1', '--kb-row-2', '--kb-row-3'] as const).map((row, i): [string, string, number, string] => ['--kb-focus', row, 3, `the focus ring on table row ${i + 1}`]),
   ['--kb-head-focus', '--kb-head-bg', 3, 'the focus ring on the column-title band'],
   ['--kb-focus', '--kb-bar-bg', 3, 'the focus ring on the light band'],
-  ['--kb-focus', '--kb-banner-bg', 3, 'the focus ring on the banner'],
-  ['--kb-logo-fg', '--kb-banner-bg', 3, 'the logo on the banner (large text)'],
-  ['--kb-logo-fg-2', '--kb-banner-bg', 3, 'the second logo word on the banner (large text)'],
+  ['--kb-banner-focus', '--kb-banner-bg', 3, 'the focus ring on the banner'],
+  ['--kb-banner-fg', '--kb-banner-bg', 4.5, 'text on the banner (the address over the loading meter)'],
+  /* The site's name and tagline are decorative text, held to no ratio (CLAUDE.md, "An accessible path costs what the obstacle costs"). */
   ['--kb-button-fg', '--kb-button-bg', 4.5, 'a Chrome button\'s label'],
   ['--kb-button-primary-fg', '--kb-button-primary-bg', 4.5, 'a primary Chrome button\'s label'],
   ['--kb-button-hover-fg', '--kb-button-hover-bg', 4.5, 'a Chrome button\'s label under the pointer'],
   ['--kb-button-primary-hover-fg', '--kb-button-primary-hover-bg', 4.5, 'a primary Chrome button\'s label under the pointer'],
+  /* The accents (docs/plans/2026-12-06-button-accents.md): each family's label on its own face. */
+  ['--kb-button-create-fg', '--kb-button-create-bg', 4.5, 'a creating Chrome button\'s label'],
+  ['--kb-button-create-hover-fg', '--kb-button-create-hover-bg', 4.5, 'a creating Chrome button\'s label under the pointer'],
+  ['--kb-button-search-fg', '--kb-button-search-bg', 4.5, 'a search Chrome button\'s label'],
+  ['--kb-button-search-hover-fg', '--kb-button-search-hover-bg', 4.5, 'a search Chrome button\'s label under the pointer'],
+  ['--kb-button-primary-search-fg', '--kb-button-primary-search-bg', 4.5, 'a primary search Chrome button\'s label'],
+  ['--kb-button-primary-search-hover-fg', '--kb-button-primary-search-hover-bg', 4.5, 'a primary search Chrome button\'s label under the pointer'],
   /* Disabled controls are outside WCAG's floor, but Send stands disabled on every empty reply box, so its label is read and held. */
   ['--kb-button-disabled-fg', '--kb-button-disabled-bg', 4.5, 'a disabled Chrome button\'s label'],
   ['--kb-fg', '--kb-input-bg', 4.5, 'text in a text box'],
@@ -335,6 +346,12 @@ const PRESSED_PAIRS: readonly (readonly [string, string, string])[] = [
   ['--kb-button-primary-fg', '--kb-button-primary-bg', 'a pressed primary Chrome button\'s label'],
   ['--kb-button-hover-fg', '--kb-button-hover-bg', 'a pressed Chrome button\'s label under the pointer'],
   ['--kb-button-primary-hover-fg', '--kb-button-primary-hover-bg', 'a pressed primary Chrome button\'s label under the pointer'],
+  ['--kb-button-create-fg', '--kb-button-create-bg', 'a pressed creating Chrome button\'s label'],
+  ['--kb-button-create-hover-fg', '--kb-button-create-hover-bg', 'a pressed creating Chrome button\'s label under the pointer'],
+  ['--kb-button-search-fg', '--kb-button-search-bg', 'a pressed search Chrome button\'s label'],
+  ['--kb-button-search-hover-fg', '--kb-button-search-hover-bg', 'a pressed search Chrome button\'s label under the pointer'],
+  ['--kb-button-primary-search-fg', '--kb-button-primary-search-bg', 'a pressed primary search Chrome button\'s label'],
+  ['--kb-button-primary-search-hover-fg', '--kb-button-primary-search-hover-bg', 'a pressed primary search Chrome button\'s label under the pointer'],
 ];
 
 const dim = (color: string, factor: number): string => `#${parseColor(color).map((c) => Math.round(Math.min(255, c * factor)).toString(16).padStart(2, '0')).join('')}`;
@@ -345,6 +362,51 @@ export function worstRatio(tokens: Tokens, fg: string, bg: string): number {
   parseColor(text);
   return Math.min(...backgroundStops(resolveToken(tokens, bg)).map((stop) => ratio(text, stop)));
 }
+
+/** An rgb() or rgba() color with its alpha (1 where it gives none), or a color parseColor reads, as channels and alpha. */
+function parseAlpha(value: string): [number, number, number, number] {
+  const v = value.trim();
+  const m = /^rgba?\(\s*(\d{1,3})\s*[,\s]\s*(\d{1,3})\s*[,\s]\s*(\d{1,3})\s*(?:[,/]\s*(\d*\.?\d+)(%?))\s*\)$/iu.exec(v);
+  if (m) {
+    const a = Number(m[4]) / (m[5] ? 100 : 1);
+    if ([m[1], m[2], m[3]].some((n) => Number(n) > 255) || a > 1) throw new Error(`not a color this check can read: ${value}`);
+    return [Number(m[1]), Number(m[2]), Number(m[3]), a];
+  }
+  return [...parseColor(v), 1];
+}
+
+/**
+ * The banner's glow (tokens.css): each of its color stops, an opaque one as itself and a translucent one laid over each of the
+ * ground's stops, as #rrggbb, and each paint of an inline SVG layer. `transparent` is the ground showing, which the ground's own pair reads. `none` is no glow.
+ */
+export function glowStops(glow: string, ground: string): string[] {
+  if (glow.trim() === 'none') return [];
+  const under = backgroundStops(ground).map(parseColor);
+  const hex = (c: number[]) => `#${c.map((x) => Math.round(x).toString(16).padStart(2, '0')).join('')}`;
+  const out: string[] = [];
+  for (const layer of splitTop(glow)) {
+    /* An inline SVG (a theme's hills behind the name) paints its shapes opaque, read strictly as a scene's are; between them the ground shows. */
+    const svg = INLINE_SVG.exec(layer);
+    if (svg) { out.push(...svgStops(svg[2]!).map((c) => hex(parseColor(c)))); continue; }
+    const g = GRADIENT.exec(layer);
+    if (!g) throw new Error(`a glow is gradients or inline SVG, which this is not: ${layer.slice(0, 80)}`);
+    for (const arg of splitTop(g[1]!)) {
+      const c = COLOR.exec(arg);
+      if (c && c[1]!.toLowerCase() === 'transparent') continue;
+      if (!c) { if (NO_COLOR.test(arg)) continue; throw new Error(`not a color stop this check can read: ${arg}`); }
+      const [r, gg, b, a] = parseAlpha(c[1]!);
+      if (a === 1) out.push(hex([r, gg, b]));
+      else for (const u of under) out.push(hex([r * a + u[0] * (1 - a), gg * a + u[1] * (1 - a), b * a + u[2] * (1 - a)]));
+    }
+  }
+  return out;
+}
+
+/** The banner's focus ring on its glow, at a desk and on a phone: [glow token, what it is]. */
+const GLOW_RINGS: readonly (readonly [string, string])[] = [
+  ['--kb-banner-glow', "the focus ring on the banner's glow"],
+  ['--kb-banner-glow-phone', "the focus ring on the banner's glow on a phone"],
+];
 
 const resolveOrNull = (tokens: Tokens, name: string): string | null => { try { return resolveToken(tokens, name); } catch { return null; } };
 
@@ -358,6 +420,16 @@ export function contrastFailures(...sheets: string[]): string[] {
       try { got = worstRatio(tokens, fg, bg); }
       catch (e) { failures.push(`${mode}: ${what} (${fg} on ${bg}) cannot be read: ${(e as Error).message}`); continue; }
       if (got < least) failures.push(`${mode}: ${what} (${fg} ${tokens[fg]} on ${bg} ${tokens[bg]}) is ${got.toFixed(2)}:1 at its worst stop, needs ${least}:1`);
+    }
+    for (const [glowName, what] of GLOW_RINGS) {
+      if (tokens[glowName] === undefined) continue;
+      try {
+        const ring = resolveToken(tokens, '--kb-banner-focus');
+        const stops = glowStops(resolveToken(tokens, glowName), resolveToken(tokens, '--kb-banner-bg'));
+        if (stops.length === 0) continue;
+        const got = Math.min(...stops.map((stop) => ratio(ring, stop)));
+        if (got < 3) failures.push(`${mode}: ${what} (--kb-banner-focus ${tokens['--kb-banner-focus']} on ${glowName}) is ${got.toFixed(2)}:1 at its worst stop, needs 3:1`);
+      } catch (e) { failures.push(`${mode}: ${what} (--kb-banner-focus on ${glowName}) cannot be read: ${(e as Error).message}`); }
     }
     if (tokens[DISC_PAIR.bg] !== undefined) {
       const disc = resolveOrNull(tokens, DISC_PAIR.bg);

@@ -45,8 +45,8 @@ export async function openStage({ skin = 'default', as = null, view = null, css,
     /* A post's pictures are pixel art, shown pixel for pixel, and are all loaded before a film starts, so none arrives during it and moves the page. */
     sheet.insertRule('.kb-bb-img { image-rendering: pixelated; }');
     for (const img of document.querySelectorAll('img.kb-bb-img')) img.loading = 'eager';
-    /* The address is hidden by a rule, not by a style on the element it is now: the stage's in-place navigation (\`__shot.show\`) draws the banner afresh, and an element hidden by hand comes back visible. */
-    if (quiet.includes('host')) sheet.insertRule('.kb-address-text { visibility: hidden !important; }');
+    /* The address is hidden by a rule, not by a style on the element it is now (the toolbar's Address and its status words): the stage's in-place navigation (\`__shot.show\`) draws the frame afresh, and an element hidden by hand comes back visible. */
+    if (quiet.includes('host')) sheet.insertRule('.kb-tb-addr, .kb-tb-status-text { visibility: hidden !important; }');
   })()`);
   await cam.until(`[...document.querySelectorAll('img.kb-bb-img')].every((i) => i.complete && i.naturalWidth > 0)`, { label: "the posts' pictures loaded" });
   /* The parts the other players play, and what the rounds before a shot left on the post. */

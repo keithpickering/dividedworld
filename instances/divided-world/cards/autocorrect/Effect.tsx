@@ -282,6 +282,8 @@ interface PieceProps {
   readonly onDown: PieceHandler;
   readonly onMove: PieceHandler;
   readonly onUp: PieceHandler;
+  /** The piece says it is waiting for its first look at the view (`true`), and that it is not (`false`): the effect is settling while any piece waits. */
+  readonly waits: (seed: string, waiting: boolean) => void;
 }
 
 /**
@@ -290,7 +292,7 @@ interface PieceProps {
  * as an end is picked, and a peek's flap hinged at the fold, turned up in perspective with its sticky side showing. The tape's
  * body takes the mask; the roll, the corner and the flap sit beside it so the mask never clips them.
  */
-const Piece = memo(function Piece({ strip, index, box, words, fontPx, pad, own, mask, clip, stuck, focused, view, shake, onDown, onMove, onUp }: PieceProps) {
+const Piece = memo(function Piece({ strip, index, box, words, fontPx, pad, own, mask, clip, stuck, focused, view, shake, onDown, onMove, onUp, waits }: PieceProps) {
   const div = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const tilt = useMemo(() => ((seeded(strip.key)() - 0.5) * 2.4).toFixed(2), [strip.key]);
@@ -299,20 +301,26 @@ const Piece = memo(function Piece({ strip, index, box, words, fontPx, pad, own, 
     const cv = canvas.current;
     if (!cv) return undefined;
     let drawn = false;
+    /* The piece is waited on until its first look at the view, whichever way it falls: a piece far off has nothing to draw yet, and the paper's draw moves no layout. */
+    let looked = false;
+    waits(seed, true);
+    const look = () => { if (!looked) { looked = true; waits(seed, false); } };
     const stop = watchInView(cv, (inView) => {
-      if (!inView || drawn) return;
-      drawn = true;
-      const ctx = cv.getContext('2d');
-      if (!ctx) return;
-      const dpr = Math.min(3, window.devicePixelRatio || 1);
-      cv.width = Math.ceil(box.w * dpr);
-      cv.height = Math.ceil(box.h * dpr);
-      ctx.scale(dpr, dpr);
-      drawPaper(ctx as unknown as PaperContext, box.w, box.h, seed);
-      div.current?.setAttribute('data-kb-ac-drawn', '');
+      try {
+        if (!inView || drawn) return;
+        drawn = true;
+        const ctx = cv.getContext('2d');
+        if (!ctx) return;
+        const dpr = Math.min(3, window.devicePixelRatio || 1);
+        cv.width = Math.ceil(box.w * dpr);
+        cv.height = Math.ceil(box.h * dpr);
+        ctx.scale(dpr, dpr);
+        drawPaper(ctx as unknown as PaperContext, box.w, box.h, seed);
+        div.current?.setAttribute('data-dw-ac-drawn', '');
+      } finally { look(); }
     }, { rootMargin: `${SPAN_MARGIN}px 0px` });
-    return () => { stop(); div.current?.removeAttribute('data-kb-ac-drawn'); };
-  }, [box.w, box.h, seed]);
+    return () => { stop(); look(); div.current?.removeAttribute('data-dw-ac-drawn'); };
+  }, [box.w, box.h, seed, waits]);
   const style = { left: box.x, top: box.y, width: box.w, height: box.h, zIndex: strip.z + 1, '--dw-ac-tilt': `${tilt}deg` } as CSSProperties;
   /* The corner's fold: its two faces are made when a pick is first shown and kept while it is held, so a frame of the pick is two image draws. */
   const foldCanvas = useRef<HTMLCanvasElement>(null);
@@ -580,7 +588,7 @@ function Residue({ regions, span, width, host }: ResidueProps) {
 interface Entry { readonly shares: readonly Stretch[]; readonly drops: readonly number[] }
 type Local = Readonly<Record<string, Readonly<Record<string, Entry>>>>;
 
-export function AutocorrectEffect({ post, plays, states, reader, moment, save, show, met, redrawn, children }: EffectProps) {
+export function AutocorrectEffect({ post, plays, states, reader, moment, save, show, met, settling, redrawn, children }: EffectProps) {
   const { settings, instance } = useKayfa();
   const sound = useSound();
   const soundNow = useRef(sound);
@@ -981,6 +989,12 @@ export function AutocorrectEffect({ post, plays, states, reader, moment, save, s
   /* Whole stacks (design docs/plans/2026-11-27-autocorrect-whole-strip-design.md), by their first strip's start: found from widths only. */
   const [whole, setWhole] = useState<Record<string, true>>({});
   const [laid, setLaid] = useState<Layout | null>(null);
+  /* The pieces still waiting for their first look at the view: the post is settling while any waits (EffectProps.settling). A piece says it at mount and at its end, in passive effects. */
+  const waiting = useRef(new Set<string>());
+  const waits = useCallback((seed: string, on: boolean) => {
+    if (on) waiting.current.add(seed); else waiting.current.delete(seed);
+    settling(waiting.current.size > 0);
+  }, [settling]);
   const world = useRef({ strips, stacks, loaded, rooms, whole, key: '', redrawn: false });
   world.current = { strips, stacks, loaded, rooms, whole, key: `${text}\u0000${configsKey}`, redrawn: redrawn === true };
   const extra = useRef<{ key: string; at: Record<string, number> }>({ key: '', at: {} });
@@ -991,7 +1005,11 @@ export function AutocorrectEffect({ post, plays, states, reader, moment, save, s
    * writing dealt across them. Called on mount, on a resize of the post's box, when fonts are ready and for a new version, never
    * per frame.
    */
-  const layout = useCallback(() => {
+  const outcome = useRef<'more' | 'changed' | 'done'>('done');
+  const laidNow = useRef<Layout | null>(null);
+  laidNow.current = laid;
+  const measure = useCallback(() => {
+    outcome.current = 'done';
     const host = box.current;
     /* A card that redraws the words as plain text (Console Slog) has no tape to measure: the forms below are all it reads. */
     if (!host || world.current.redrawn) return;
@@ -1118,8 +1136,8 @@ export function AutocorrectEffect({ post, plays, states, reader, moment, save, s
       }
     }
     for (const [end, n] of Object.entries(extra.current.at)) if (!wholeEnds.has(Number(end))) nextRooms[end] = (nextRooms[end] ?? 0) + n;
-    if (!sameJson(nextWhole, haveWhole)) { setWhole(nextWhole); return; }
-    if (!sameJson(nextRooms, have)) { setRooms(nextRooms); return; }
+    if (!sameJson(nextWhole, haveWhole)) { outcome.current = 'more'; setWhole(nextWhole); return; }
+    if (!sameJson(nextRooms, have)) { outcome.current = 'more'; setRooms(nextRooms); return; }
 
     const out: Record<string, Laid> = {};
     const bump: Record<string, number> = {};
@@ -1166,11 +1184,24 @@ export function AutocorrectEffect({ post, plays, states, reader, moment, save, s
     }
     if (Object.keys(bump).length) {
       setRooms(Object.fromEntries(Object.entries({ ...nextRooms, ...bump }).map(([end, n]) => [end, (nextRooms[end] ?? 0) + (bump[end] ?? 0)])));
+      outcome.current = 'more';
       return;
     }
     const next: Layout = { w: hostRect.width, base, strips: out };
+    if (sameJson(laidNow.current, next)) return;
+    outcome.current = 'changed';
     setLaid((was) => (sameJson(was, next) ? was : next));
   }, []);
+  /*
+   * The measuring is what moves the tape, so the effect is settling from its start until the layout it ends in is on the page: at once where nothing changed, after the commit of a new
+   * layout (the effect below), and not before the passes that ask for another (rooms, whole stacks) have run it again. A throw in the measuring ends it too.
+   */
+  const layout = useCallback(() => {
+    waits('layout', true);
+    try { measure(); } catch (error) { waits('layout', false); throw error; }
+    if (outcome.current === 'done') waits('layout', false);
+  }, [measure, waits]);
+  useEffect(() => { if (laid) waits('layout', false); }, [laid, waits]);
   const layoutNow = useRef(layout);
   layoutNow.current = layout;
   /* A new version of the post, a new set of plays, or new rooms in the line: measured before the page paints. */
@@ -1375,7 +1406,7 @@ export function AutocorrectEffect({ post, plays, states, reader, moment, save, s
               <Piece
                 key={`${s.key}:${i}`} strip={s} index={i} box={b} words={at.words[i] ?? ''} fontPx={laid.base * MARKER * at.scale} pad={laid.base * PAD_EM}
                 own={piece.own} mask={view.lift ? maskOf(view.shown, b.w) : piece.mask} clip={piece.clip} stuck={piece.attr}
-                focused={focused === s.key} view={view} shake={!motionReduced()} onDown={onDown} onMove={onMove} onUp={onUp}
+                focused={focused === s.key} view={view} shake={!motionReduced()} onDown={onDown} onMove={onMove} onUp={onUp} waits={waits}
               />
             )];
           });
