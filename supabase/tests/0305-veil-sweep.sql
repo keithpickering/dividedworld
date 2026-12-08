@@ -298,6 +298,8 @@ select 'function', n, m, w from (values
   ('my_totals_withheld', 'no author', 'whether a post''s totals are withheld from the caller''s own account (a totals veil, 0358): a boolean about the totals, never a character; the reaction_tallies policy calls it'),
   ('next_settlement_at', 'no author', 'a time'),
   ('open_account', 'no author', 'a write: the caller''s own account'),
+  ('my_application', 'no author', 'the caller''s own pending application: the name, class, pronouns and fields they submitted'),
+  ('dismiss_application', 'no author', 'a write: deletes the caller''s own pending application'),
   ('open_appeal', 'no author', 'a write: the caller''s own appeal'),
   ('open_report', 'no author', 'a write: refuses a post whose author is hidden, in words that name no one'),
   ('pack_pulls_problem', 'no author', 'a pure function of its argument'),

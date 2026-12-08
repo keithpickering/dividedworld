@@ -1,0 +1,138 @@
+-- Applications, and opening an account from one (docs/plans/2026-12-05-fighter-application-plan.md, Task 5 and the amendment of 2026-12-08; design docs/plans/2026-12-05-fighter-application-design.md,
+-- sections 2 to 2.2 and 5).
+-- A person who fills in the front door's application is held in `applications` until their code is used: the character's name, class, pronouns and profile fields, the invite and conduct version
+-- the form carried, the theme the form's options chose (null for none), a status (`received`, `opened`) and an expiry (`applicationLifetime`, set in 0482). The row is the engine's own and no
+-- API role reads or writes it: the `account` Edge Function (the service role) writes it through save_application, and the player reads their own unexpired, unopened row through my_application().
+-- The row is written for every address alike, whether it has a login or not (design section 5), and `address` is lowercased and trimmed so a retry in another case is the same row.
+-- open_account (0341) reads the caller's row by their login's address once the account is open. Where the name is open it makes the character as New character does, by create_character itself (the
+-- latest definition, 0436: active at once, loudness announced, the welcome pack), and the bio through set_profile_fields, then marks the row `opened`. Where the account already existed it drops the row and
+-- makes nothing. Where the name is taken it opens the account and leaves the row, for New character to fill in from my_application(). Where the application expired it opens the account and makes nothing.
+-- A theme goes into account_preferences only for an account this call made, never over an existing row.
+-- Ways out: every row ends by itself (expiry; every save sweeps all expired rows, so the table holds at most a lifetime's submissions), by opening, or by the player's dismiss_application().
+-- Nothing a response says depends on whether an address has an account: save_application answers nothing, and open_account's answer is as it was.
+-- A busy instance: one row per address submitted, keyed by address; the sweep is a delete of expired rows, bounded by a lifetime's submissions.
+
+create table applications (
+  address text primary key check (address = lower(btrim(address)) and address <> ''),
+  name text,
+  class text references class_kinds (key),
+  pronouns jsonb,
+  fields jsonb not null default '{}'::jsonb check (jsonb_typeof(fields) = 'object'),
+  invite text,
+  conduct integer,
+  -- A theme's key, in the pattern account_preferences.theme and set_preferences hold; null is none.
+  theme text check (theme ~ '^[a-z][a-z0-9-]{0,39}$'),
+  status text not null default 'received' check (status in ('received', 'opened')),
+  expires_at timestamptz not null
+);
+alter table applications enable row level security;
+revoke all on applications from public, anon, authenticated, service_role;
+create index applications_expires on applications (expires_at);
+
+-- How long an application waits: the setting, or a week where an instance has not set it.
+create function application_lifetime() returns interval
+language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce(span_interval((select value from settings where key = 'applicationLifetime')), interval '7 days')
+$$;
+revoke execute on function application_lifetime() from public, anon, authenticated;
+
+-- Hold an application for an address, replacing the one before it, after sweeping every expired row. The payload's keys: address, name, class, pronouns, fields, invite, conduct, theme.
+create function save_application(payload jsonb) returns void
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  addr text := lower(btrim(payload ->> 'address'));
+begin
+  if jsonb_typeof(payload) is distinct from 'object' or addr is null or addr = '' then
+    raise exception 'an application names the address it is for' using hint = 'kayfabb.refusal', errcode = '22023';
+  end if;
+  delete from applications where expires_at <= now();
+  insert into applications as a (address, name, class, pronouns, fields, invite, conduct, theme, status, expires_at)
+  values (addr, btrim(payload ->> 'name'), payload ->> 'class', nullif(payload -> 'pronouns', 'null'::jsonb), coalesce(nullif(payload -> 'fields', 'null'::jsonb), '{}'::jsonb),
+    payload ->> 'invite', (payload ->> 'conduct')::integer, payload ->> 'theme', 'received', now() + application_lifetime())
+  on conflict (address) do update set name = excluded.name, class = excluded.class, pronouns = excluded.pronouns, fields = excluded.fields, invite = excluded.invite,
+    conduct = excluded.conduct, theme = excluded.theme, status = 'received', expires_at = excluded.expires_at;
+end $$;
+revoke execute on function save_application(jsonb) from public, anon, authenticated;
+grant execute on function save_application(jsonb) to service_role;
+
+-- Whether no existing character holds a name, or one that looks like it: the uniqueness create_character relies on (name_key, name_look: 0011), over characters alone, never over applications.
+create function name_open(name text) returns boolean
+language sql stable security definer set search_path = public, pg_temp as $$
+  select not exists (select 1 from characters c where c.name_key = name_skeleton(btrim(name_open.name, ' ')) or c.name_look = name_look(btrim(name_open.name, ' ')))
+$$;
+revoke execute on function name_open(text) from public, anon, authenticated;
+grant execute on function name_open(text) to service_role;
+
+-- The caller's own application, while it waits: its name, class, pronouns and fields, for New character to fill in. Null where there is none, or it is expired or already opened.
+create function my_application() returns jsonb
+language sql stable security definer set search_path = public, pg_temp as $$
+  select jsonb_build_object('name', a.name, 'class', a.class, 'pronouns', a.pronouns, 'fields', a.fields)
+  from applications a join auth.users u on lower(btrim(u.email)) = a.address
+  where u.id = auth.uid() and a.status = 'received' and a.expires_at > now()
+$$;
+revoke execute on function my_application() from public, anon;
+grant execute on function my_application() to authenticated;
+
+-- Delete the caller's own application, once New character has made the character from it.
+create function dismiss_application() returns void
+language sql security definer set search_path = public, pg_temp as $$
+  delete from applications a using auth.users u where u.id = auth.uid() and lower(btrim(u.email)) = a.address
+$$;
+revoke execute on function dismiss_application() from public, anon;
+grant execute on function dismiss_application() to authenticated;
+
+-- open_account (0341), with the application step: everything it did it still does, in the same order and with the same answer.
+create or replace function open_account(code text, conduct_version integer default null) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  caller uuid := auth.uid();
+  mode text := setting('registrationMode') #>> '{}';
+  spent bigint;
+  addr text;
+  app applications%rowtype;
+begin
+  if caller is null or not exists (select 1 from auth.users where id = caller) then
+    raise exception 'sign in first' using hint = 'kayfabb.refusal', errcode = '28000';
+  end if;
+  perform pg_advisory_xact_lock(hashtext('kayfabb.open_account'), hashtext(caller::text));
+  select lower(btrim(u.email)) into addr from auth.users u where u.id = caller;
+  if exists (select 1 from accounts where id = caller) then
+    -- The address already has its account: the application row has nothing to do, and nothing is made from it.
+    delete from applications where address = addr;
+    return jsonb_build_object('account', caller, 'opened', false);
+  end if;
+  if mode = 'closed' then raise exception 'registration is closed' using hint = 'kayfabb.refusal', errcode = 'P0001'; end if;
+  if mode = 'invite' then
+    select id into spent from invites where code_hash = invite_hash(coalesce(code, '')) and used_by is null and expires_at > now() for update;
+    if spent is null then raise exception 'that invite opens nothing' using hint = 'kayfabb.refusal', errcode = 'P0001'; end if;
+  end if;
+  insert into accounts (id) values (caller);
+  if spent is not null then update invites set used_by = caller, used_at = now() where id = spent; end if;
+  insert into conduct_acceptances (account, version)
+  select caller, open_account.conduct_version from settings s
+  where s.key = 'conductVersion' and open_account.conduct_version is not null and (s.value #>> '{}')::integer = open_account.conduct_version
+  on conflict do nothing;
+  -- The application, where one waits: unexpired and received. The account is new, so it has no preferences row yet and the theme the form chose becomes its first.
+  select * into app from applications a where a.address = addr and a.status = 'received' and a.expires_at > now() for update;
+  if found then
+    if app.theme is not null then
+      insert into account_preferences (account, theme) values (caller, app.theme) on conflict (account) do nothing;
+    end if;
+    if app.name is not null and app.class is not null and name_open(app.name) then
+      begin
+        -- create_character reads the caller from auth.uid(), which is this caller and now has its account.
+        declare made uuid := (create_character(app.name, app.class, app.pronouns) ->> 'id')::uuid;
+        begin
+          if app.fields <> '{}'::jsonb then perform set_profile_fields(made, app.fields); end if;
+          update applications a set status = 'opened' where a.address = addr;
+        end;
+      exception when unique_violation or invalid_parameter_value or string_data_right_truncation then
+        -- The name was taken in between, or the instance's class, pronouns or fields no longer hold: nothing was made, and the row stays for New character.
+        null;
+      end;
+    end if;
+  end if;
+  return jsonb_build_object('account', caller, 'opened', true);
+end $$;
+revoke execute on function open_account(text, integer) from public, anon, authenticated;
+grant execute on function open_account(text, integer) to authenticated;

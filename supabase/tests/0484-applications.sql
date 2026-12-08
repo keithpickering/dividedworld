@@ -1,0 +1,164 @@
+-- Applications, and opening an account from one (supabase/migrations/0484_applications.sql; docs/plans/2026-12-05-fighter-application-plan.md, Task 5 and the amendment of 2026-12-08;
+-- design docs/plans/2026-12-05-fighter-application-design.md, sections 2 to 2.2 and 5).
+--  1. A saved application opens the account with its character, class, pronouns and bio, debuted now, and is marked opened.
+--  2. A second save for the same address (any case, any padding) replaces the first.
+--  3. An expired application opens the account and makes nothing; save_application sweeps every expired row on its way in.
+--  4. A taken name opens the account, makes no character and leaves the row for my_application(); dismiss_application() deletes it.
+--  5. An address with an account already open drops the row and makes nothing.
+--  6. name_open is false for a look-alike of an existing name and true for a name only an application holds.
+--  7. anon and authenticated cannot read the table or call the service functions; my_application() is the caller's own row alone.
+--  8. The theme: fan-site opens into account_preferences; none leaves the default; an existing account's row is never touched.
+-- The setting rows below are this file's own.
+
+insert into settings (key, value) values
+  ('profileFields', '[{"key": "bio", "label": "Bio", "max": 500, "modelReads": true}]'),
+  ('applicationLifetime', '{"unit": "day", "count": 7}'),
+  ('registrationMode', '"open"')
+on conflict (key) do update set value = excluded.value;
+
+create function pg_temp.refusal(stmt text) returns text language plpgsql as $$
+begin execute stmt; return null; exception when others then return sqlerrm; end $$;
+create function pg_temp.login(email text) returns uuid language plpgsql as $$
+declare made uuid := gen_random_uuid();
+begin insert into auth.users (id, email) values (made, email); return made; end $$;
+-- Save an application as the Edge Function does: the service role, one payload.
+create function pg_temp.apply(payload jsonb) returns void language plpgsql as $$
+begin perform tests.become_service(); perform save_application(payload); perform tests.unbecome(); end $$;
+
+select tests.unbecome();
+
+-- ---- 1, 2 and 8. A saved application opens the account with its character; a second save replaces the first ----
+do $$
+declare
+  u uuid := pg_temp.login('app-new@test.invalid');
+  c characters%rowtype;
+  got jsonb;
+begin
+  perform pg_temp.apply('{"address": "  App-New@Test.Invalid ", "name": "First Try", "class": "alpha", "fields": {"bio": "Old."}}');
+  perform pg_temp.apply('{"address": "app-new@test.invalid", "name": "App Fighter", "class": "alpha", "pronouns": {"subject": "xe", "object": "xem", "determiner": "xyr", "possessive": "xyrs", "reflexive": "xemself", "plural": false}, "fields": {"bio": "Raised by wolves."}, "theme": "fan-site"}');
+  if (select count(*) from applications where address like 'app-new@%') is distinct from 1 then raise exception 'a second save did not replace the first'; end if;
+  if (select address from applications where address like 'app-new@%') is distinct from 'app-new@test.invalid' then raise exception 'the address is not lowercased and trimmed'; end if;
+  if (select status from applications where address like 'app-new@%') is distinct from 'received' then raise exception 'a saved application is not received'; end if;
+  if (select expires_at from applications where address like 'app-new@%') not between now() + interval '6 days 23 hours' and now() + interval '7 days 1 hour' then raise exception 'the expiry is not applicationLifetime from now'; end if;
+
+  perform tests.become(u);
+  got := open_account(null);
+  perform tests.unbecome();
+  if (got ->> 'opened')::boolean is not true then raise exception 'the account was not opened: %', got; end if;
+  select * into c from characters where owner = u;
+  if c.id is null or c.name is distinct from 'App Fighter' then raise exception 'the application made no character, or the wrong one: %', c.name; end if;
+  if c.debuted_at is null or c.debuted_at > now() then raise exception 'the character did not debut now'; end if;
+  if (select class_key from class_history where character = c.id) is distinct from 'alpha' then raise exception 'the character has the wrong class'; end if;
+  if (select pronouns ->> 'subject' from character_profiles where character = c.id) is distinct from 'xe' then raise exception 'the pronouns were not kept'; end if;
+  perform tests.become(u);
+  if (select f.value from character_profile_fields f where f."character" = c.id and f.field = 'bio') is distinct from 'Raised by wolves.' then raise exception 'the bio was not kept'; end if;
+  perform tests.unbecome();
+  if (select status from applications where address = 'app-new@test.invalid') is distinct from 'opened' then raise exception 'the row is not marked opened'; end if;
+  -- 8. The theme went into the new account's preferences.
+  if (select theme from account_preferences where account = u) is distinct from 'fan-site' then raise exception 'the theme did not open into preferences: %', (select theme from account_preferences where account = u); end if;
+end $$;
+
+-- ---- 8. No theme leaves the default; an account already open keeps its theme ----
+do $$
+declare
+  plain uuid := pg_temp.login('app-plain@test.invalid');
+  old uuid := tests.account('app-old');
+begin
+  perform pg_temp.apply('{"address": "app-plain@test.invalid", "name": "Plain Fighter", "class": "alpha"}');
+  perform tests.become(plain); perform open_account(null); perform tests.unbecome();
+  if not exists (select 1 from characters where owner = plain and name = 'Plain Fighter') then raise exception 'no character from an application with no bio, pronouns or theme'; end if;
+  if exists (select 1 from account_preferences where account = plain and theme is distinct from 'default') then raise exception 'no theme should leave the default'; end if;
+
+  -- 5 and 8. An address with an account open: the row is dropped, nothing is made, the account's own theme stands.
+  perform tests.become(old); perform set_preferences(theme => 'dark-theme'); perform tests.unbecome();
+  perform pg_temp.apply('{"address": "app-old@test.invalid", "name": "Old Hand", "class": "alpha", "theme": "fan-site"}');
+  if not exists (select 1 from applications where address = 'app-old@test.invalid') then raise exception 'the row was not written for an address with an account'; end if;
+  perform tests.become(old);
+  if (open_account(null) ->> 'opened')::boolean is not false then raise exception 'an open account was opened again'; end if;
+  perform tests.unbecome();
+  if exists (select 1 from applications where address = 'app-old@test.invalid') then raise exception 'the row stayed after the account was found open'; end if;
+  if exists (select 1 from characters where name = 'Old Hand') then raise exception 'a character was made for an account already open'; end if;
+  if (select theme from account_preferences where account = old) is distinct from 'dark-theme' then raise exception 'an existing account''s theme was touched'; end if;
+end $$;
+
+-- ---- 3. An expired application opens the account and makes nothing; a save sweeps every expired row ----
+do $$
+declare
+  u uuid := pg_temp.login('app-late@test.invalid');
+begin
+  perform pg_temp.apply('{"address": "app-late@test.invalid", "name": "Too Late", "class": "alpha", "theme": "fan-site"}');
+  update applications set expires_at = now() - interval '1 minute' where address = 'app-late@test.invalid';
+  perform tests.become(u);
+  if (open_account(null) ->> 'opened')::boolean is not true then raise exception 'an expired application stopped the account opening'; end if;
+  if my_application() is not null then raise exception 'my_application() shows an expired row'; end if;
+  perform tests.unbecome();
+  if exists (select 1 from characters where owner = u) then raise exception 'an expired application made a character'; end if;
+  if exists (select 1 from account_preferences where account = u and theme = 'fan-site') then raise exception 'an expired application set a theme'; end if;
+  -- The sweep: another address's save deletes every expired row.
+  perform pg_temp.apply('{"address": "app-sweeper@test.invalid", "name": "Sweeper", "class": "alpha"}');
+  if exists (select 1 from applications where address = 'app-late@test.invalid') then raise exception 'save_application left an expired row'; end if;
+end $$;
+
+-- ---- 4. A taken name opens the account, makes nothing and leaves the row for my_application() ----
+do $$
+declare
+  holder uuid := tests.account('app-holder');
+  u uuid := pg_temp.login('app-taken@test.invalid');
+  other uuid := pg_temp.login('app-other@test.invalid');
+  got jsonb;
+begin
+  perform tests.character(holder, 'Taken Name');
+  perform pg_temp.apply('{"address": "app-taken@test.invalid", "name": "taken name", "class": "alpha", "pronouns": {"subject": "xe", "object": "xem", "determiner": "xyr", "possessive": "xyrs", "reflexive": "xemself", "plural": false}, "fields": {"bio": "Mine."}}');
+  perform tests.become(u);
+  if (open_account(null) ->> 'opened')::boolean is not true then raise exception 'a taken name stopped the account opening'; end if;
+  if exists (select 1 from characters where owner = u) then raise exception 'a character was made under a taken name'; end if;
+  got := my_application();
+  if got ->> 'name' is distinct from 'taken name' or got ->> 'class' is distinct from 'alpha' or got #>> '{pronouns,subject}' is distinct from 'xe' or got #>> '{fields,bio}' is distinct from 'Mine.' then
+    raise exception 'my_application() does not hold the application: %', got;
+  end if;
+  if got ? 'address' or got ? 'theme' or got ? 'invite' then raise exception 'my_application() shows more than name, class, pronouns and fields: %', got; end if;
+  perform tests.unbecome();
+  if (select status from applications where address = 'app-taken@test.invalid') is distinct from 'received' then raise exception 'the row was not left received'; end if;
+  -- 7. Another player sees nothing of it.
+  perform tests.become(other); perform open_account(null);
+  if my_application() is not null then raise exception 'a player read another address''s application'; end if;
+  perform tests.unbecome();
+  -- New character has made the character: dismiss deletes the row.
+  perform tests.become(u); perform dismiss_application(); perform tests.unbecome();
+  if exists (select 1 from applications where address = 'app-taken@test.invalid') then raise exception 'dismiss_application left the row'; end if;
+end $$;
+
+-- ---- 6. name_open: a look-alike of an existing name is not open; a name only an application holds is ----
+do $$
+declare
+  holder uuid := tests.account('app-nameholder');
+begin
+  perform tests.character(holder, 'Looks Alike');
+  perform pg_temp.apply('{"address": "app-held@test.invalid", "name": "Only Applied", "class": "alpha"}');
+  perform tests.become_service();
+  if name_open('Looks Alike') then raise exception 'an existing name is open'; end if;
+  if name_open('  looks alike ') then raise exception 'the same name in another case is open'; end if;
+  if name_open('L00ks A1ike') then raise exception 'a look-alike of an existing name is open'; end if;
+  if not name_open('Only Applied') then raise exception 'a name only an application holds is not open'; end if;
+  if not name_open('Entirely Fresh') then raise exception 'a free name is not open'; end if;
+  perform tests.unbecome();
+end $$;
+
+-- ---- 7. No API role reads the table or calls the service functions ----
+do $$
+declare
+  u uuid := pg_temp.login('app-deny@test.invalid');
+begin
+  perform tests.become_anon();
+  if pg_temp.refusal('select * from applications') is null then raise exception 'a visitor read applications'; end if;
+  if pg_temp.refusal($q$select save_application('{"address": "a@b.c", "name": "X", "class": "alpha"}')$q$) is null then raise exception 'a visitor saved an application'; end if;
+  if pg_temp.refusal('select name_open(''X'')') is null then raise exception 'a visitor called name_open'; end if;
+  perform tests.become(u);
+  if pg_temp.refusal('select * from applications') is null then raise exception 'a player read applications'; end if;
+  if pg_temp.refusal('insert into applications (address, expires_at) values (''x@y.z'', now())') is null then raise exception 'a player wrote applications'; end if;
+  if pg_temp.refusal($q$select save_application('{"address": "a@b.c", "name": "X", "class": "alpha"}')$q$) is null then raise exception 'a player saved an application'; end if;
+  if pg_temp.refusal('select name_open(''X'')') is null then raise exception 'a player called name_open'; end if;
+  perform tests.become_service();
+  if pg_temp.refusal('select * from applications') is null then raise exception 'the service role read applications directly'; end if;
+  perform tests.unbecome();
+end $$;
