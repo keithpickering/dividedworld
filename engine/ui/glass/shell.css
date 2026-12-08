@@ -365,6 +365,8 @@
  */
 .kb-glass-content {
   position: relative;
+  /* The room the window leaves at the column's left, which the title's lockup reaches the window's edge by (parts.css, #1497): the page measures it (headReach.ts) and sets it on the column's own style, which wins over this. */
+  --kb-head-reach: 0px;
 }
 
 /*

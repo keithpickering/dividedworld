@@ -25,13 +25,11 @@
  * The head that stands at the top of the page's own column (a page's wrapper is the screen's child and its head is the wrapper's first child, or the head is
  * the screen's own child) runs off the window's left edge (the owner's answer of 2026-12-08, #1497), with the title where the column's words are: the bleed is the
  * column's gutter and, on a window wider than the column (its measure and its two gutters, 1440px at the Main layout, centered), the room the column leaves at
- * its left, `--kb-head-reach`. The window's width is `100vw`, which a scrollbar that takes room makes larger than the layout's by the scrollbar: the head then
- * starts that much past the window's left edge, where nothing scrolls to and nothing is seen. The scope is the screen's children and
+ * its left, `--kb-head-reach`, which the page measures where the column stands (headReach.ts) and shell.css has at 0 until it has. The scope is the screen's children and
  * their first children, never a descendant at any depth, so a head in a panel is the ordinary one above and the selector is anchored on a handful of boxes.
  */
 .kb-glass-screen > .kb-page-head:not([data-kb-inset]),
 .kb-glass-screen > * > .kb-page-head:first-child:not([data-kb-inset]) {
-  --kb-head-reach: max(0px, calc((100vw - var(--kb-glass-measure-content) - 2 * var(--kb-glass-measure-gutter)) / 2));
   --kb-head-bleed: calc(var(--kb-glass-measure-gutter) + var(--kb-head-reach));
   --kb-head-pad: 0px;
 }

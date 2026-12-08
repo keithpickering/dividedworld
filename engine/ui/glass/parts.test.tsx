@@ -264,7 +264,6 @@ describe('the title lockup (the glass language design, section 3; the glass look
   describe('only a head at the top of the page\'s column is flush and bleeds', () => {
     /* The bleed is the gutter and the room a wide window leaves at the column's left, so the head reaches the window's edge (#1497). */
     const bleed = selectorsSetting(PLAIN, '--kb-head-bleed', 'calc(var(--kb-glass-measure-gutter) + var(--kb-head-reach))');
-    const reach = selectorsSetting(PLAIN, '--kb-head-reach', 'max(0px, calc((100vw - var(--kb-glass-measure-content) - 2 * var(--kb-glass-measure-gutter)) / 2))');
     const flush = selectorsSetting(PLAIN, 'padding-top', '0').filter((x) => x.includes('.kb-page-head'));
     const tree = (head: string, wrap: (inner: string) => string) => {
       const host = document.createElement('div');
@@ -279,8 +278,6 @@ describe('the title lockup (the glass language design, section 3; the glass look
       expect(bleed.length).toBeGreaterThan(0);
       expect(hits(tree(plain, (h) => `<div class="kb-roster">${h}</div>`), bleed, '.kb-page-head')).toBe(true);
       expect(hits(tree(plain, (h) => h), bleed, '.kb-page-head')).toBe(true);
-      /* The reach is written on the same heads: half of what the window leaves beside the column, never below nothing. */
-      expect(reach).toEqual(bleed);
     });
 
     test('the wrapper that opens with it loses its top padding, and a screen child that is the head does not need to', () => {
