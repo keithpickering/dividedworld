@@ -28,22 +28,29 @@
  *
  * What the hand holds is the cards' (engine/ui/cards/Hand.tsx): a sheet above the bar on the Phone
  * board's layout, and on the Main board's the cards themselves, on the arc through the seam over the
- * hand button. The two are opened alike and kept apart in what they do to the rest of the page.
+ * hand button. The two are opened alike and kept apart only in how they look and where the cards deal.
  *
- * On the Phone board the hand is a region that takes focus when it opens, so a keyboard is in it at
- * once; its Close the hand button, or Esc, closes it and returns focus to the hand button. The HUD
- * stays live under it, and arming a card puts the sheet away, since it covers the posts to pick.
- *
- * On the Main board it is a modal dialog, "Your hand" (the hand-arc design, sections 3 and 4): while
+ * On both layouts the hand is a modal dialog, "Your hand" (the hand-arc design, sections 3 and 4; the phone-hand design, section 3): while
  * it is open the plate, the aura, Alerts and Menu are inert and fade to 40% (frame.css; the HUD root
  * carries data-kb-hand-open), and the hand button stays live as the way to close it. Opening puts
  * focus on the armed card, else the first. A press anywhere else lands on the backdrop, a
- * transparent div between the board and the cards, or on the HUD's own faded parts, which are inert and sit above it: either closes the hand on the press, and the click
+ * transparent div between the board and the cards (on the phone, the sheet), or on the HUD's own faded parts, which are inert and sit above it: either closes the hand on the press, and the click
  * that ends the press is swallowed, since by then the backdrop is gone and the click would land on
  * whatever lay beneath it, a link or a post's button the player only meant to dismiss the hand from.
- * Arming a card closes the hand, as on the phone, and leaves the armed card's postcard peeking from behind
- * the HUD above the hand button (the peek: its top 90px and its tag above the seam), so the player can see what is in hand while they pick a post; pressing
- * the armed card in the hand puts it back and leaves the hand open.
+ * Every close (that press, Esc, the Close the hand button, the hand button, arming a card) returns focus to the hand button. On the phone Tab and Shift+Tab
+ * wrap inside the dialog (the cards, the Close button and the Vending Machine button), since the Hand leaves Tab alone there.
+ * Arming a card closes the hand and, on the Main board, leaves the armed card's postcard peeking from behind
+ * the HUD above the hand button (the peek: its top 90px and its tag above the seam), so the player can see what is in hand while they pick a post; the phone
+ * draws no peek, since a post's + mark stands there, and its hand button carries the armed card's name instead. Pressing
+ * the armed card in the hand puts it back and leaves the hand open, on both.
+ *
+ * The Hand stays mounted while the drawer is hidden (`hidden` is the drawer's own, and nothing in it has a layout), so the drawer passes it `open`: the Phone board's
+ * row is measured, centered on the armed card and posed in a layout effect of the commit that takes `hidden` off, which is when the drawer first has a layout.
+ *
+ * The hand opens calmly (the phone-hand design, section 1): a card lifts for a keyboard's focus, a hover or the arming, and never for the focus the
+ * script gives the first card after a mouse press (frame.css, the lift). Hover lifts nothing from the opening until the pointer moves more than 4px
+ * from the press that opened the hand (the drawer carries data-kb-hover-waits), since the last card lands under that pointer; and nothing lifts while
+ * the cards deal or gather (data-kb-dealing), so the end of the deal is not followed by a second movement. The armed card stands lifted throughout.
  *
  * The swap is named "Swap mask" on the Main board's layout and "Posting as" on the Phone board's.
  * Which layout it is comes from useBoard (engine/ui/glass/useBoard.ts): the Main board's from the
@@ -51,15 +58,18 @@
  * at the window's scale below 1440px, and the Phone board's below that width. The glass pages
  * switch at the same width.
  */
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import type { Character } from '../data/api.ts';
 import { useKayfa } from '../context.tsx';
 import { playIn, playOut, type Stop } from '../glass/play.ts';
-import { fanDeal, overlay as overlayPreset, stagger, useFeel } from '../glass/motion.ts';
+import { SecretLock } from '../glass/SecretLock.tsx';
+import { fanDeal, overlay as overlayPreset, recast, stagger, useFeel } from '../glass/motion.ts';
 import { usePlayer } from '../player.tsx';
 import { registerHref, signInHref } from '../account/next.ts';
 import { isLeaving } from '../glass/Held.tsx';
 import { Avatar } from '../glass/Avatar.tsx';
+import { BanStamp } from '../glass/BanStamp.tsx';
+import { useAhead } from '../composer/until.ts';
 import { publishHudTab } from './hud-tab.ts';
 import { dayAndTime } from '../characters/format.ts';
 import { useBoot } from '../boot.tsx';
@@ -67,6 +77,7 @@ import { Link, searchOf, useLocation, useNavigate, useNavigation, useRouterInter
 import { usePendingControl } from '../glass/claims.tsx';
 import { Spinner } from '../glass/Spinner.tsx';
 import { Hand } from '../cards/Hand.tsx';
+import { useSealedPacks } from '../cards/sealed.ts';
 import { Postcard } from '../cards/Postcard.tsx';
 import { facesOf, withCardEconomy } from '../cards/faces.ts';
 import { usePlay } from '../cards/play.tsx';
@@ -86,7 +97,9 @@ import { useTip, useTipsStore } from '../tips/Tips.tsx';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { RevealOverlay } from '../characters/RevealOverlay.tsx';
+import { TurnDialog } from '../characters/TurnDialog.tsx';
 import { useOpenThread } from '../thread/open.tsx';
+import { LateNote } from '../jobs/LateNote.tsx';
 
 /** The tab's slopes: 28px across, 24px tall, its top 20px wider than the aura each side, as the Main board draws them. */
 const SLOPE = 28;
@@ -94,18 +107,20 @@ const TAB = 24;
 const TAB_OUT = 20;
 /** The room the picker's own chevron takes at the name's right, in the phone's px (the name is drawn by the HUD, and stops short of it). */
 const PICKER_CHEVRON = 16;
+/** How many tenths the picked name may step down to fit its lines in its box (0.9^20 is under a fifth, far below frame.css's floor). */
+const FIT_STEPS = 20;
+
+/** Everything the sheet's `overlay` preset (glass/motion.ts) can write inline on the drawer, fade, scale, blur or the Skew feel's mask and clip, and its origin: a stopped run leaves them where they stood. */
+const SHEET_INLINE = ['opacity', 'transform', 'transform-origin', 'filter', 'clip-path', 'mask-image', '-webkit-mask-image'] as const;
+const unposeSheet = (el: HTMLElement) => { for (const p of SHEET_INLINE) el.style.removeProperty(p); };
 
 /** The count as the HUD says it: nothing at none, the number to 9, "9+" at the bound. */
 export const unreadText = (n: number | null): string | null => (n === null || n <= 0 ? null : n >= ALERTS_UNREAD_BOUND ? `${ALERTS_UNREAD_BOUND - 1}+` : String(n));
 
-/** The lock before the HUD's secret line: shut while the class is private, its shackle lifted off the right post once it is public. */
-function SecretLock({ open = false }: { readonly open?: boolean }) {
-  return (
-    <svg aria-hidden="true" focusable="false" width="15" height="16" viewBox="0 0 11 12">
-      <rect x="1" y="5" width="9" height="6.5" rx="1" />
-      <path d={open ? 'M3 5 V3.4 a2.5 2.5 0 0 1 5 0' : 'M3 5 V3.4 a2.5 2.5 0 0 1 5 0 V5'} />
-    </svg>
-  );
+/** One mask's option in the picker: "(banned)" drops at the ban's end by itself (`useAhead`), with no read, for a mask that is not the HUD's own. */
+function HudOption({ id, name, bannedUntil }: { readonly id: string; readonly name: string; readonly bannedUntil: string | null | undefined }) {
+  const banned = useAhead(bannedUntil);
+  return <option value={id}>{name}{banned ? ' (banned)' : ''}</option>;
 }
 
 export function Hud() {
@@ -125,7 +140,7 @@ export function Hud() {
   const menuSource = menuWait.source;
   const { board, scale } = useBoard();
   const wide = board === 'main';
-  const [readFace, setFace] = useState<Character | null>(null);
+  const [readFaces, setFaces] = useState<readonly Character[]>([]);
   const [readNext, setNext] = useState<string | null>(null);
   const [tab, setTab] = useState<readonly [number, number, number, number] | null>(null);
   const handButton = useRef<HTMLButtonElement>(null);
@@ -135,6 +150,7 @@ export function Hud() {
   const plate = useRef<HTMLDivElement>(null);
   const picker = useRef<HTMLSelectElement>(null);
   const wordProbe = useRef<HTMLSpanElement>(null);
+  const picked = useRef<HTMLSpanElement>(null);
   /* How much of the phone's name size the picker's name keeps so its widest word fits its room, from 0 to 1 (frame.css floors the size, then wraps inside a word). */
   const [fit, setFit] = useState(1);
   /* On the Phone board Menu is always its glyph, with the word kept for a screen reader: a Menu that measured the row and chose between its word and its glyph flipped between them from one visit to the next. */
@@ -151,10 +167,13 @@ export function Hud() {
   const openThread = useOpenThread();
   const toCharacters = useMemo(() => (openThread ? { state: { thread: openThread } } : {}), [openThread]);
   const [revealing, setRevealing] = useState(false);
+  const [turning, setTurning] = useState(false);
+  const turnButton = useRef<HTMLButtonElement>(null);
   const [done, setDone] = useState('');
   const secret = useRef<HTMLButtonElement>(null);
   /* A reveal replaces the button with the Revealed line before the overlay closes, so focus returns to the line. */
   const revealedLine = useRef<HTMLSpanElement>(null);
+  /* A Turn written takes the Turn button away (it is My characters' to show from then): focus returns to the Swap mask picker, which stays (the status line that says it was done empties). */
   /* The Reveal's done line, in a status region of the HUD's own. It puts itself away, where My characters' flash stays until the player's next action: the HUD has no next action on its own surface to clear it. */
   useEffect(() => {
     if (!done) return undefined;
@@ -190,17 +209,46 @@ export function Hud() {
   useTip('ghost', aura, { when: signedIn && player.wallet !== null && player.pending !== 0 });
 
   const hudId = hud?.id ?? null;
-  /* Boot's faces are in the first render; a mask boot does not hold (made after it) is read, and a later page asks again. */
-  const bootFace = hudId && boot ? boot.faces.find((f) => f.id === hudId) ?? null : null;
-  const face = bootFace ?? readFace;
+  /*
+   * Every mask the picker offers has its face ready before it is chosen, so a swap draws the new mask's picture in the commit that
+   * swaps it, under the recast, and never its letter first. Boot's faces are in the first render; the masks boot does not hold (made
+   * after it, or no boot at all) are read in one read for all of them, not one per swap, and a later page asks again. A mask whose face
+   * is not read yet has its letter in the slot.
+   */
+  const acting = player.actingCharacters;
+  const unbooted = useMemo(() => acting.map((c) => c.id).filter((id) => !boot?.faces.some((f) => f.id === id)), [acting, boot]);
+  const unbootedKey = unbooted.join(',');
   useEffect(() => {
     let live = true;
-    setFace(null);
-    if (!hudId || bootFace) return;
-    /* No face is the initial in the slot; a later page asks again. */
-    void api.characters([hudId]).then((cs) => { if (live) setFace(cs[0] ?? null); }, () => {});
+    /* What was read stays drawn until the new read lands: a face is found by its id, so one no longer offered is never drawn. */
+    if (unbooted.length === 0) return;
+    void api.characters(unbooted).then((cs) => { if (live) setFaces(cs); }, () => {});
     return () => { live = false; };
-  }, [api, hudId, bootFace]);
+  // The read is of the ids, not of the array that carries them: a new array with the same masks reads nothing again.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [api, unbootedKey]);
+  const faceOf = (id: string) => boot?.faces.find((f) => f.id === id) ?? readFaces.find((f) => f.id === id) ?? null;
+  const face = hudId ? faceOf(hudId) : null;
+  /*
+   * And its picture is in the browser's cache, decoded: each mask's avatar is fetched once, ahead, and held here so it is not let go
+   * before it lands. These are the player's own masks' public pictures, asked for by their own browser; no other player sees the asking.
+   * At six masks a player, at most six small files, whatever the size of the instance.
+   */
+  const avatarUrls = acting.map((c) => faceOf(c.id)?.avatarSquare ?? null).filter((u): u is string => u !== null);
+  const avatarKey = avatarUrls.join('\n');
+  const warmed = useRef(new Map<string, HTMLImageElement>());
+  useEffect(() => {
+    for (const url of avatarUrls) {
+      if (warmed.current.has(url)) continue;
+      const img = new Image();
+      img.decoding = 'async';
+      img.src = url;
+      warmed.current.set(url, img);
+      /* Setting the source fetches it; decoding it too, where the browser can, saves the first paint that work. */
+      if (typeof img.decode === 'function') void img.decode().catch(() => {});
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [avatarKey]);
 
   const booted = boot !== null;
   const next = booted ? boot.nextSettlementAt : readNext;
@@ -274,32 +322,55 @@ export function Hud() {
   }), []);
 
   /*
-   * The mask's name is drawn over the picker (frame.css) and wraps at its spaces, so what must fit is its widest word: the size it keeps is what the
-   * picker's room allows. It is judged again whenever the bar, the name or the picker changes size, and when the text size does.
+   * The mask's name is drawn over the picker (frame.css) and wraps at its spaces, so what must fit is its widest word and its lines: the size it keeps
+   * is what the picker's room allows for the word, then stepped down until the wrapped name's height fits the box (a name of three words, as a banned
+   * one is, would otherwise be three lines in a box for two, clipped top and bottom). It is judged again whenever the bar, the name or the picker changes size, and when the text size does.
    */
   const hudName = hud?.name ?? null;
+  /* The mask is banned while its end is ahead: it ends by itself at that time, so the stamp, the link's name and "(banned)" go with no read. */
+  const hudBanned = useAhead(hud?.bannedUntil);
+  const shownName = hud && hudBanned ? `${hud.name} (banned)` : hudName;
   const size = useTextSize();
   useEffect(() => {
     const bar = section.current;
     const choose = picker.current;
     const widest = wordProbe.current;
-    if (wide || !bar || !choose || !widest || typeof ResizeObserver === 'undefined') { setFit(1); return undefined; }
+    const drawn = picked.current;
+    if (wide || !bar || !choose || !widest || !drawn || typeof ResizeObserver === 'undefined') { setFit(1); return undefined; }
     const judge = () => {
       const wordWidth = widest.getBoundingClientRect().width;
       const roomNow = choose.getBoundingClientRect().width - PICKER_CHEVRON;
-      setFit(wordWidth > 0 && roomNow > 0 ? Math.min(1, roomNow / wordWidth) : 1);
+      let kept = wordWidth > 0 && roomNow > 0 ? Math.min(1, roomNow / wordWidth) : 1;
+      /*
+       * The name's own lines, counted as drawn at each size (a range's rects, one or more per line): a step down is a tenth less, and frame.css floors the
+       * size (at the floor three lines of 16px are 48 in a 47px box: the half pixel each side is spare leading, no glyph is cut).
+       */
+      const lines = document.createRange();
+      lines.selectNodeContents(drawn);
+      const count = () => new Set([...lines.getClientRects()].map((r) => Math.round(r.top))).size;
+      /* Past frame.css's floor a step changes nothing drawn, so the loop stops when the computed size does not move between steps. */
+      let before = NaN;
+      for (let step = 0; step <= FIT_STEPS; step++) {
+        drawn.style.setProperty('--kb-hud-pick-fit', String(kept));
+        if (drawn.clientHeight <= 0) break;
+        const drawnSize = parseFloat(getComputedStyle(drawn).fontSize);
+        if (count() * drawnSize <= drawn.clientHeight + 0.5 || drawnSize === before) break;
+        before = drawnSize;
+        if (step < FIT_STEPS) kept *= 0.9;
+      }
+      setFit(kept);
     };
     judge();
     const watch = new ResizeObserver(judge);
-    for (const el of [bar, choose, widest]) watch.observe(el);
+    for (const el of [bar, choose, widest, drawn]) watch.observe(el);
     return () => watch.disconnect();
-  }, [wide, hudName, board, scale, size]);
+  }, [wide, shownName, board, scale, size]);
 
-  /* The opened hand takes focus, so the keyboard is in it at once: on the Main board the armed card's button, else the first card's; on the phone, or with no card, the sheet. */
+  /* The opened hand takes focus, so the keyboard is in it at once (a focus after a mouse press does not lift the card: the lift follows :focus-visible, frame.css): the armed card's button, else the first card's; with no card, the sheet. On the phone the card's focus brings it to the middle (Hand), and the page is not scrolled for it. */
   useEffect(() => {
     if (!handOpen) return;
-    const at = wide ? drawer.current?.querySelector<HTMLElement>('li.kb-hand-card[data-armed] > button') ?? drawer.current?.querySelector<HTMLElement>('li.kb-hand-card > button') : null;
-    (at ?? drawer.current)?.focus();
+    const at = drawer.current?.querySelector<HTMLElement>('li.kb-hand-card[data-armed] > button') ?? drawer.current?.querySelector<HTMLElement>('li.kb-hand-card > button');
+    (at ?? drawer.current)?.focus({ preventScroll: true });
   // Only the opening moves focus: arming a card closes the hand, and a card put back leaves it where it is.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [handOpen]);
@@ -332,6 +403,17 @@ export function Hud() {
     handButton.current?.focus();
   };
   const ignoreAside = (e: { preventDefault: () => void }) => e.preventDefault();
+  /* On the phone Tab and Shift+Tab wrap inside the dialog: the Hand leaves Tab to it, and the page behind is inert. The Main board's cards wrap themselves (Hand). */
+  const trapTab = (e: ReactKeyboardEvent) => {
+    if (wide || e.key !== 'Tab' || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+    const live = [...(drawer.current?.querySelectorAll<HTMLElement>('button:not([disabled]), a[href]') ?? [])];
+    const first = live[0];
+    const last = live[live.length - 1];
+    if (!first || !last) return;
+    const on = document.activeElement;
+    if (!e.shiftKey && on === last) { e.preventDefault(); first.focus({ preventScroll: true }); }
+    else if (e.shiftKey && (on === first || on === drawer.current)) { e.preventDefault(); last.focus({ preventScroll: true }); }
+  };
 
   /*
    * The hand drawer opens from the hand button and its close plays out (glass/play.ts, motion.ts `overlay`). It stays on the page, so on a close it is
@@ -349,53 +431,143 @@ export function Hud() {
   /* The drawer's running play: the next run, and the unmount, stop it, so a superseded exit never clears the entrance that replaced it. */
   const drawerRun = useRef<Stop | null>(null);
   useLayoutEffect(() => () => { drawerRun.current?.(); drawerRun.current = null; }, []);
+  /*
+   * Hover waits for the pointer. On every open the drawer carries data-kb-hover-waits (frame.css holds the hover's lift back while it does), removed by the
+   * first pointermove on the window more than 4px from the press that opened the hand (the hand button's pointerdown point), or by the first pointermove at all
+   * when no press opened it (a key). The press belongs to one change of the hand alone: it is read and forgotten there.
+   */
+  const pressedAt = useRef<{ x: number; y: number } | null>(null);
+  useLayoutEffect(() => {
+    const from = pressedAt.current;
+    pressedAt.current = null;
+    const el = drawer.current;
+    if (!handOpen || !el) return undefined;
+    el.setAttribute('data-kb-hover-waits', '');
+    const move = (e: PointerEvent) => {
+      if (from && Math.hypot(e.clientX - from.x, e.clientY - from.y) <= 4) return;
+      el.removeAttribute('data-kb-hover-waits');
+      window.removeEventListener('pointermove', move);
+    };
+    window.addEventListener('pointermove', move);
+    return () => { window.removeEventListener('pointermove', move); el.removeAttribute('data-kb-hover-waits'); };
+  }, [handOpen]);
   useLayoutEffect(() => {
     if (drawerWas.current === handOpen) return;
     drawerWas.current = handOpen;
     drawerRun.current?.();
     drawerRun.current = null;
     const el = drawer.current;
+    el?.removeAttribute('data-kb-dealing');
+    /* Every run starts from the stylesheet: a stopped run leaves what it had written, and Motion going Off ends the runs here without a new one. */
+    if (el && !wide) unposeSheet(el);
     if (!el || !feel) { setDrawerLeaving(false); return; }
     const a = handButton.current?.getBoundingClientRect();
     const place = () => {
       const b = el.getBoundingClientRect();
       return a && b.width > 0 ? { x: a.left + a.width / 2 - b.left, y: a.top + a.height / 2 - b.top } : undefined;
     };
-    if (wide) {
-      /* The Main board's cards deal from the hand button and gather back into it (motion.ts `fanDeal`), each on its own `li`; the drawer's box plays nothing. */
-      const cards = [...el.querySelectorAll<HTMLElement>('li.kb-hand-card')];
-      /* A run that was just stopped (a reopen during the gather, or the reverse) leaves the pose it had reached written on the card, and a stopped run clears nothing: put each card back on its slot's stylesheet before measuring from it. */
-      for (const li of cards) { li.style.transition = 'none'; li.style.removeProperty('transform'); li.style.removeProperty('opacity'); }
-      const delays = stagger(feel, cards.length);
-      const runs: Stop[] = [];
-      let left = cards.length;
-      if (handOpen) setDrawerLeaving(false);
-      else if (left === 0) { setDrawerLeaving(false); return; }
-      cards.forEach((li, i) => {
-        const b = li.getBoundingClientRect();
-        const from = a && b.width > 0 ? { x: a.left + a.width / 2 - (b.left + b.width / 2), y: a.top + a.height / 2 - (b.top + b.height / 2) } : { x: 0, y: 0 };
-        const turn = parseFloat(li.style.getPropertyValue('--kb-fan-turn')) || 0;
-        const p = fanDeal(feel, i, delays, from, turn);
-        /* The stylesheet eases the card's transform for its lift; a running play writes the transform itself, frame by frame, so the ease is off for the run. */
-        li.style.transition = 'none';
-        const rest = () => li.style.removeProperty('transition');
-        if (handOpen) {
-          /* When the card lands the play removes its inline transform, and the stylesheet's ease for the lift comes back. */
-          const stop = playIn(li, p, rest);
-          runs.push(() => { stop(); rest(); });
-          return;
-        }
-        const stop = playOut(li, p, () => { rest(); if (--left === 0) setDrawerLeaving(false); });
-        runs.push(() => { stop(); rest(); });
-      });
-      drawerRun.current = () => { for (const stop of runs) stop(); };
-      return;
+    /* A run that was just stopped (a reopen during the gather, or the reverse) leaves the pose it had reached written on the card, and a stopped run clears nothing: put each card back on its slot's stylesheet before measuring from it. Only `transform` and `opacity` are the deal's: the phone's pose is in `translate`, `rotate` and `scale`, which stay. */
+    const all = [...el.querySelectorAll<HTMLElement>('li.kb-hand-card')];
+    for (const li of all) { li.style.transition = 'none'; li.style.removeProperty('transform'); li.style.removeProperty('opacity'); }
+    /* The Main board's cards all deal. The phone's row is as long as the kinds held, so only the cards within its visible width deal and the rest stay at rest: a long row deals as fast as a short one. */
+    const row = !wide ? el.querySelector<HTMLElement>('ul.kb-hand-cards')?.getBoundingClientRect() : undefined;
+    const cards = row && row.width > 0 ? all.filter((li) => { const r = li.getBoundingClientRect(); return r.right > row.left && r.left < row.right; }) : all;
+    for (const li of all) if (!cards.includes(li)) li.style.removeProperty('transition');
+    /* Each card deals from the hand button and gathers back into it (motion.ts `fanDeal`), on its own `li`. On the Main board the drawer's box plays nothing; on the phone it plays the sheet's `overlay` around them. */
+    const delays = stagger(feel, cards.length);
+    const runs: Stop[] = [];
+    let left = cards.length;
+    /* The close is done when the last card's gather and, on the phone, the sheet's exit have ended. */
+    let pending = left + (wide ? 0 : 1);
+    const gone = () => { if (--pending === 0) setDrawerLeaving(false); };
+    if (handOpen) setDrawerLeaving(false);
+    else if (pending === 0) { setDrawerLeaving(false); return; }
+    /* While the cards deal or gather nothing lifts (frame.css): the mark is on until the last play ends, or the run is stopped. */
+    if (left > 0) el.setAttribute('data-kb-dealing', '');
+    const landed = () => { if (--left === 0) el.removeAttribute('data-kb-dealing'); };
+    cards.forEach((li, i) => {
+      const b = li.getBoundingClientRect();
+      const from = a && b.width > 0 ? { x: a.left + a.width / 2 - (b.left + b.width / 2), y: a.top + a.height / 2 - (b.top + b.height / 2) } : { x: 0, y: 0 };
+      /* The Main board's slot turns the card by --kb-fan-turn; the phone's pose turns it by `rotate`, so its deal adds none. */
+      const turn = wide ? parseFloat(li.style.getPropertyValue('--kb-fan-turn')) || 0 : 0;
+      const p = fanDeal(feel, i, delays, from, turn);
+      /* The stylesheet eases the card's transform for its lift; a running play writes the transform itself, frame by frame, so the ease is off for the run. */
+      li.style.transition = 'none';
+      /* A stopped run commits the pose it had reached: none of it is left on the card, whose stylesheet draws it. */
+      const rest = () => li.style.removeProperty('transition');
+      const unpose = () => { li.style.removeProperty('transform'); li.style.removeProperty('opacity'); };
+      if (handOpen) {
+        /* When the card lands the play removes its inline transform, and the stylesheet's ease for the lift comes back. */
+        const stop = playIn(li, p, () => { rest(); landed(); });
+        runs.push(() => { stop(); rest(); unpose(); });
+        return;
+      }
+      const stop = playOut(li, p, () => { rest(); landed(); gone(); });
+      runs.push(() => { stop(); rest(); unpose(); });
+    });
+    if (!wide) {
+      /* The sheet's own stop, like each card's, gives the committed pose back to the stylesheet. */
+      /* On a close the sheet's exit is held back by the last card's gather delay, so it ends with the last card: the cards gather while the sheet is whole, the sheet leaves as the last lands, and it is never back at full opacity for the stagger's tail. */
+      const sheet = overlayPreset(feel, place());
+      const hold = delays[delays.length - 1] ?? 0;
+      const exit = sheet.exit && typeof sheet.exit !== 'string' && hold > 0 ? { ...sheet.exit, transition: { ...(sheet.exit as { transition?: object }).transition, delay: hold } } : sheet.exit;
+      const stop = handOpen ? playIn(el, sheet) : playOut(el, { ...sheet, exit } as typeof sheet, gone);
+      runs.push(() => { stop(); unposeSheet(el); });
     }
-    if (handOpen) { setDrawerLeaving(false); drawerRun.current = playIn(el, overlayPreset(feel, place())); return; }
-    let over = false;
-    const end = () => { if (!over) { over = true; setDrawerLeaving(false); } };
-    drawerRun.current = playOut(el, overlayPreset(feel, place()), end);
+    drawerRun.current = () => { for (const stop of runs) stop(); el.removeAttribute('data-kb-dealing'); };
   }, [handOpen, feel]);
+
+  /*
+   * The plate recast for another mask (motion.ts `recast`; the owner's choice of 2026-11-20, "Recast in place"). When the HUD's mask
+   * changes to another of the same account's, the new mask's parts arrive in a short stagger, from below when it lies after the one left
+   * in the picker's order and from above when before (or from below when the one left is gone from it), and the plate's edge flares once
+   * (frame.css, data-kb-recast). Enter only: the old mask is gone with the change, so nothing is read twice, and the picker is the same
+   * element throughout, so the keyboard stays on it. It plays before paint, so the new mask is never drawn at rest first. Nothing plays
+   * when the HUD first draws its mask, when the account changes, or under Off. A change before the last has landed stops it and gives
+   * every part back to its stylesheet first. It reads only the player's own rows and sends nothing (player.tsx).
+   */
+  const account = player.session.account;
+  const recastFrom = useRef<{ readonly account: string | null; readonly id: string | null }>({ account, id: hudId });
+  const recastRun = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => {
+    const was = recastFrom.current;
+    recastFrom.current = { account, id: hudId };
+    if (was.id === hudId && was.account === account) return;
+    recastRun.current?.();
+    recastRun.current = null;
+    const el = plate.current;
+    if (!el || !feel || hudId === null || was.id === null || was.account !== account) return;
+    const order = acting.map((c) => c.id);
+    const from = order.indexOf(was.id);
+    const dir: 1 | -1 = from < 0 || order.indexOf(hudId) > from ? 1 : -1;
+    /* The parts the board draws: the phone has no name line, and draws the name over the picker instead. */
+    const sel = wide ? ['.kb-hud-avatar', '.kb-hud-name', '.kb-hud-class-line'] : ['.kb-hud-avatar', '.kb-hud-picked'];
+    const parts = sel.map((s) => el.querySelector<HTMLElement>(s)).filter((p): p is HTMLElement => p !== null);
+    const delays = stagger(feel, parts.length);
+    const unpose = (p: HTMLElement) => { for (const prop of ['transform', 'opacity', 'filter', 'clip-path']) p.style.removeProperty(prop); };
+    const stops = parts.map((p, i) => { unpose(p); return playIn(p, recast(feel, dir, delays, i)); });
+    /* The flare is the stylesheet's, on the feel's screen duration and ease, set again from its start for each change. The phone's plate is not a box (frame.css), so it has no edge to flare. */
+    const flareEnd = (e: Event) => { if (e.target === el) el.removeAttribute('data-kb-recast'); };
+    if (wide) {
+      el.style.setProperty('--kb-hud-recast-ms', `${feel.screen}ms`);
+      el.style.setProperty('--kb-hud-recast-ease', feel.ease);
+      el.removeAttribute('data-kb-recast');
+      void el.offsetWidth;
+      el.setAttribute('data-kb-recast', '');
+      el.addEventListener('animationend', flareEnd);
+      el.addEventListener('animationcancel', flareEnd);
+    }
+    recastRun.current = () => {
+      for (const stop of stops) stop();
+      for (const p of parts) unpose(p);
+      el.removeEventListener('animationend', flareEnd);
+      el.removeEventListener('animationcancel', flareEnd);
+      el.removeAttribute('data-kb-recast');
+    };
+  // Only a change of mask plays: the order, the board and the feel are read as they stand when it changes.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hudId, account]);
+  useLayoutEffect(() => () => { recastRun.current?.(); recastRun.current = null; }, []);
 
   /* Esc on the board: the hand's when it is open, else the menu's. */
   useEffect(() => {
@@ -430,15 +602,19 @@ export function Hud() {
   const pick = (face: { readonly key: string }) => {
     const putBack = armed === face.key;
     play.arm(putBack ? null : face.key);
-    /* The Phone board's sheet covers the foot of the page, where the posts to pick are: it is put away, and the armed card waits in the hand. The Main board's arc is put away when a card is armed, for its backdrop and its fade, and stays open when the card is put back. */
-    if (!wide || !putBack) {
+    /* The hand covers the foot of the page, where the posts to pick are: it is put away when a card is armed, and the armed card waits in the hand. It stays open when the card is put back. */
+    if (!putBack) {
       setHandOpen(false);
-      /* The sheet held the keyboard's place and is hidden now: it goes to the hand button, which is the armed card's words. */
+      /* The hand held the keyboard's place and is hidden now: it goes to the hand button, which on the phone is the armed card's words. */
       handButton.current?.focus();
     }
   };
 
   const held = player.cards.reduce((n, c) => n + c.held, 0);
+  /* The packs waiting sealed, read again whenever the cards change (an opening changes them): the hand draws them and the hand button counts them. */
+  const sealedRead = useSealedPacks(signedIn, player.cards);
+  const sealedCount = sealedRead.sealed.length;
+  const sealedWord = sealedCount === 0 ? '' : `, ${sealedCount} sealed ${sealedCount === 1 ? 'pack' : 'packs'}`;
   /*
    * On the Phone board's layout an armed card is the hand button's words, and one press puts it back
    * (the owner's answer on #80): the sheet is put away once a card is armed, so the HUD is where the
@@ -446,10 +622,11 @@ export function Hud() {
    * The Main board keeps the fan open with the armed card and its tag, and Esc.
    */
   const peeked = wide && !handOpen && armed !== null ? faces.find((f) => f.key === armed) ?? null : null;
-  const modal = wide && handOpen;
+  const modal = handOpen;
   const armedName = !wide && armed !== null ? instance.cards.find((c) => c.key === armed)?.name ?? armed : null;
-  const handName = armedName !== null ? `${playing ? 'Playing' : 'Armed'} · ${armedName}, press to put it back` : `Hand, ${held} ${held === 1 ? 'postcard' : 'postcards'}${handOpen ? ', open' : ''}`;
+  const handName = armedName !== null ? `${playing ? 'Playing' : 'Armed'} · ${armedName}, press to put it back` : `Hand, ${held} ${held === 1 ? 'postcard' : 'postcards'}${sealedWord}${handOpen ? ', open' : ''}`;
   const className = hud ? instance.classes.find((c) => c.key === hud.class)?.name ?? hud.class : null;
+  const classTagStyle = hud ? { '--kb-hud-class-fill': `var(--kb-glass-class-${hud.class}-fill)`, '--kb-hud-class-ink': `var(--kb-glass-class-${hud.class}-ink)` } as CSSProperties : undefined;
   const tabVars = tab ? { '--tab-a': `${tab[0]}px`, '--tab-b': `${tab[1]}px`, '--tab-c': `${tab[2]}px`, '--tab-d': `${tab[3]}px` } as CSSProperties : undefined;
   const seam = tab ? `0,${TAB + 6} ${tab[0]},${TAB + 6} ${tab[1]},6 ${tab[2]},6 ${tab[3]},${TAB + 6} 10000,${TAB + 6}` : `0,${TAB + 6} 10000,${TAB + 6}`;
 
@@ -457,12 +634,18 @@ export function Hud() {
     <>
       {signedIn && modal && <div className="kb-hand-backdrop" aria-hidden="true" onPointerDown={dismiss} onContextMenu={ignoreAside} onAuxClick={ignoreAside} />}
       {signedIn && (
-        <div ref={drawer} id={drawerId} className="kb-glass kb-hand-drawer" role={wide ? 'dialog' : 'region'} {...(modal ? { 'aria-modal': true } : {})} aria-label="Your hand" tabIndex={-1} hidden={!handOpen && !drawerLeaving} {...(drawerLeaving && !handOpen ? { inert: true, 'aria-hidden': true, 'data-kb-exiting': '' } : {})} style={{ ...handCalm, '--kb-hand-lift-ms': feel ? `${feel.enter}ms` : '0ms', '--kb-hand-lift-ease': feel?.ease ?? 'ease' } as CSSProperties}>
+        <div ref={drawer} id={drawerId} className="kb-glass kb-hand-drawer" role="dialog" {...(modal ? { 'aria-modal': true } : {})} aria-label="Your hand" tabIndex={-1} onKeyDown={trapTab} hidden={!handOpen && !drawerLeaving} {...(drawerLeaving && !handOpen ? { inert: true, 'aria-hidden': true, 'data-kb-exiting': '' } : {})} style={{ ...handCalm, '--kb-hand-lift-ms': feel ? `${feel.enter}ms` : '0ms', '--kb-hand-lift-ease': feel?.ease ?? 'ease' } as CSSProperties}>
           <Smoke surface="hand">
             <Hand
               held={player.cards} faces={faces} vendingHref={GLASS_NAV.vending}
+              sealed={sealedRead.sealed}
+              onOpened={async () => { await player.refresh(); await sealedRead.reload(); }}
+              handLink={() => handButton.current}
               armed={armed}
               playing={playing}
+              instant={!feel}
+              opening={armed}
+              open={handOpen}
               onPick={hud ? pick : undefined}
               onClose={() => { setHandOpen(false); handButton.current?.focus(); }}
             />
@@ -501,7 +684,7 @@ export function Hud() {
                       Your characters couldn't be loaded. <GlassButton onClick={() => void player.refresh()}>Try again</GlassButton>
                     </CalmRegion>
                   ) : !hud ? (
-                    <Link to="/characters/new" className="kb-hud-make kb-glass-cut-button">Make a character</Link>
+                    <Link to="/characters/new" className="kb-hud-make kb-glass-display-face kb-glass-cut-button">Make a character</Link>
                   ) : (
                     <>
                       <Link
@@ -510,41 +693,50 @@ export function Hud() {
                         source={avatarWait.source}
                         data-kb-pending={avatarWait.pending ? '' : undefined}
                         className="kb-hud-avatar"
-                        aria-label="My characters"
+                        aria-label={hudBanned && hud.bannedUntil ? `My characters. ${hud.name} is banned until ${dayAndTime(hud.bannedUntil)}.` : 'My characters'}
                       >
-                        <Avatar src={face?.avatarSquare ?? null} name={hud.name} />
+                        <Avatar src={face?.avatarSquare ?? null} name={hud.name} className={hudBanned ? 'kb-banned' : undefined} />
+                        <BanStamp character={hud.id} until={hud.bannedUntil ?? null} size={wide ? 'small' : 'mark'} />
                         {avatarWait.pending && <span className="kb-hud-wait"><Spinner /></span>}
                       </Link>
                       <span className="kb-hud-who">
                         <span className="kb-hud-name kb-glass-display" style={{ '--kb-name-chars': hud.name.length } as CSSProperties}>{hud.name}</span>
                         <span className="kb-hud-class-line">
-                          <span className="kb-hud-class kb-glass-skew-tag" style={{ '--kb-hud-class-fill': `var(--kb-glass-class-${hud.class}-fill)`, '--kb-hud-class-ink': `var(--kb-glass-class-${hud.class}-ink)` } as CSSProperties}>
-                            {className}
-                          </span>
+                          {/* The class tag opens the Turn (a change of class) where the character may Turn now and has no Turn waiting (My characters changes, withdraws or announces a waiting one); otherwise it is a plain tag. A Turn from here is posted in the thread being read (`at`), or in one the player picks. Its name starts with the class it shows, so a voice command that reads the tag finds it. */}
+                          {hud.retiredAt === null && hud.debutedAt !== null && hud.pendingTurn === null && hud.turnOpensAt === null ? (
+                            <button ref={turnButton} type="button" className="kb-hud-class kb-glass-skew-tag" style={classTagStyle} aria-label={`${className}: Turn ${hud.name}`} onClick={() => setTurning(true)}>
+                              {className}
+                            </button>
+                          ) : (
+                            <span className="kb-hud-class kb-glass-skew-tag" style={classTagStyle}>
+                              {className}
+                            </span>
+                          )}
                           {hud.classShownAt !== null ? (
                             <span ref={revealedLine} tabIndex={-1} className="kb-hud-secret"><SecretLock open />Revealed</span>
                           ) : hud.debutedAt !== null && hud.retiredAt === null ? (
-                            <button ref={secret} type="button" className="kb-hud-secret" aria-label={`Only you see this: reveal ${hud.name}'s class`} onClick={() => setRevealing(true)}><SecretLock />Only you see this</button>
+                            <button ref={secret} type="button" className="kb-hud-secret" aria-label={`Secret: no other player sees this. Reveal ${hud.name}'s class`} onClick={() => setRevealing(true)}><SecretLock />Secret</button>
                           ) : (
                             /* Defensive: the HUD's mask is always a live one (player.tsx canAct), so this is never drawn today. */
-                            <span className="kb-hud-secret"><SecretLock />Only you see this</span>
+                            <span className="kb-hud-secret"><SecretLock />Secret<span className="kb-visually-hidden">: no other player sees this</span></span>
                           )}
                           {wide && hiddenMark}
                         </span>
                         <span role="status" className="kb-hud-flash">{done}</span>
                       </span>
+                      {turning && <TurnDialog kicker="Turn" character={hud} face={face ?? undefined} nextSettlement={null} at={openThread} onClose={() => setTurning(false)} onDone={(m) => { setDone(m); setTurning(false); }} returnFocusTo={() => turnButton.current ?? picker.current} />}
                       {revealing && <RevealOverlay kicker="Reveal" character={hud} at={openThread} onClose={() => setRevealing(false)} onDone={setDone} returnFocusTo={() => secret.current ?? revealedLine.current} />}
                       <CalmRegion as="span" calm={!wide} className="kb-hud-swap">
                         <label htmlFor={selectId} className="kb-hud-swap-label">{wide ? 'Swap mask' : 'Posting as'}</label>
                         {/* The phone's HUD has no name line: the mark stands by the mask it names. */}
                         {!wide && hiddenMark}
-                        {!wide && <span ref={wordProbe} className="kb-hud-name-probe kb-hud-name-probe--word" aria-hidden="true">{hud.name}</span>}
+                        {!wide && <span ref={wordProbe} className="kb-hud-name-probe kb-hud-name-probe--word kb-glass-display-face" aria-hidden="true">{shownName}</span>}
                         <span className="kb-hud-pick" style={{ '--kb-hud-chevron': `${PICKER_CHEVRON}px` } as CSSProperties}>
                           <select ref={picker} id={selectId} className="kb-hud-select" value={hud.id} onChange={(e) => player.setHudCharacter(e.target.value)}>
-                            {player.actingCharacters.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                            {player.actingCharacters.map((c) => <HudOption key={c.id} id={c.id} name={c.name} bannedUntil={c.bannedUntil} />)}
                           </select>
                           {/* The phone's picker shows the name here, over its own text (which is clear): a native picker clips the name to its box, this wraps it and sizes it to fit. */}
-                          {!wide && <span className="kb-hud-picked" aria-hidden="true" style={{ '--kb-hud-pick-fit': fit } as CSSProperties}>{hud.name}</span>}
+                          {!wide && <span ref={picked} className="kb-hud-picked kb-glass-display-face" aria-hidden="true" style={{ '--kb-hud-pick-fit': fit } as CSSProperties}>{shownName}</span>}
                           {!wide && <svg className="kb-hud-chevron" aria-hidden="true" focusable="false" width="14" height="10" viewBox="0 0 14 10"><path d="M1 2l6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2" /></svg>}
                         </span>
                       </CalmRegion>
@@ -576,7 +768,7 @@ export function Hud() {
                   <span className="kb-hud-sockets" aria-hidden="true">
                     {Array.from({ length: orbFills(0, 0, settings.walletCap).orbs.length }, (_, i) => <span key={i} className="kb-hud-socket" />)}
                   </span>
-                  <p className="kb-hud-aura-line">No mask, no Aura, no hand yet. Your first character fills them.</p>
+                  <p className="kb-hud-aura-line">Earn reactions to fill your Aura and add effects to posts.</p>
                 </CalmRegion>
               )}
               {!signedIn && (
@@ -601,9 +793,10 @@ export function Hud() {
               {signedIn && (
                 <div className="kb-hud-side">
                   <CalmRegion as="p" className="kb-hud-clock">
-                    <span className="kb-hud-clock-label">Next settlement</span>
+                    <span className="kb-hud-clock-label">Next settle</span>
                     {next ? <time className="kb-hud-clock-time kb-num" dateTime={next}>{dayAndTime(next)}</time> : <span className="kb-hud-clock-time">not yet set</span>}
                   </CalmRegion>
+                  <LateNote job="kayfabb-settle" lead={({ missed }) => (missed === '' ? 'Settlement is late: it has not run.' : `Settlement is late: it was due at ${missed} and has not run.`)} tail="Nothing is lost: every missed window settles when it runs. The admins can see this." />
                   <Link
                     to={GLASS_NAV.alerts}
                     source={alertsWait.source}
@@ -618,7 +811,7 @@ export function Hud() {
                       <path d="M11 2.5c-3.6 0-6.2 2.8-6.2 6.4v4.6L2.5 17.6h17l-2.3-4.1V8.9c0-3.6-2.6-6.4-6.2-6.4z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
                       <path d="M8.2 20.2a2.9 2.9 0 0 0 5.6 0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
                     </svg>
-                    <span className="kb-hud-alerts-word kb-glass-upright">Alerts</span>
+                    <span className="kb-hud-alerts-word kb-glass-display-face kb-glass-upright">Alerts</span>
                     {' '}
                     {unread !== null && <span className="kb-hud-alerts-count kb-glass-upright kb-num" aria-hidden="true">{unread}</span>}
                     {alertsWait.pending && <span className="kb-hud-wait kb-glass-upright"><Spinner /></span>}
@@ -634,7 +827,7 @@ export function Hud() {
                       onClick={() => navigate(GLASS_NAV.characters, { source: menuSource, ...toCharacters })}
                     >
                       <kbd className="kb-hud-key kb-glass-upright" aria-hidden="true">ESC</kbd>
-                      <span className={compact ? 'kb-visually-hidden' : 'kb-glass-upright'}>Menu</span>
+                      <span className={compact ? 'kb-visually-hidden kb-glass-display-face' : 'kb-glass-display-face kb-glass-upright'}>Menu</span>
                       {compact && (
                         <svg className="kb-hud-menu-glyph kb-glass-upright" aria-hidden="true" focusable="false" width="22" height="18" viewBox="0 0 22 18">
                           <path d="M2 3h18M2 9h18M2 15h18" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
@@ -650,11 +843,12 @@ export function Hud() {
                       {...(armedName === null ? { 'aria-expanded': handOpen, 'aria-controls': drawerId } : {})}
                       aria-label={handName}
                       data-kb-armed={armedName !== null ? 'true' : undefined}
-                      onClick={() => (armedName !== null ? play.arm(null) : setHandOpen(!handOpen))}
+                      onPointerDown={(e) => { pressedAt.current = { x: e.clientX, y: e.clientY }; }}
+                      onClick={() => { if (armedName !== null) { pressedAt.current = null; play.arm(null); } else setHandOpen(!handOpen); }}
                     >
                       {armedName !== null
-                        ? <span className="kb-hud-hand-armed kb-glass-upright">{playing ? 'Playing' : 'Armed'} · {armedName}</span>
-                        : <><span className="kb-glass-upright">Hand</span> <span className="kb-hud-hand-count kb-glass-upright kb-num">{held}</span></>}
+                        ? <span className="kb-hud-hand-armed kb-glass-display-face kb-glass-upright">{playing ? 'Playing' : 'Armed'} · {armedName}</span>
+                        : <><span className="kb-glass-display-face kb-glass-upright">Hand</span> <span className={`kb-hud-hand-count ${wide ? '' : 'kb-glass-display-face '}kb-glass-upright kb-num`}>{held}</span>{sealedCount > 0 && <span className="kb-hud-hand-dot" aria-hidden="true" data-kb-art />}</>}
                     </button>
                   </div>
                 </div>

@@ -92,6 +92,21 @@ describe('the admin queue', () => {
     expect(within(waiting).getByRole('button', { name: 'Hold: Minus World' })).toBeInTheDocument();
   });
 
+  test('a move whose time has come says "ANY MINUTE NOW", and with the tick stopped says the tick is late instead', async () => {
+    open({ build: (fake, w) => { fake.seed.queueMove('director', { board: w.second, name: 'Late Hall', goLiveAt: fake.clock.now() + 20_000 }); } });
+    const running = await group(/^Waiting to land/u);
+    expect(running).toHaveTextContent('ANY MINUTE NOW');
+    expect(running).not.toHaveTextContent(/Late:/u);
+    cleanup();
+    open({ build: (fake, w) => {
+      fake.seed.queueMove('director', { board: w.second, name: 'Late Hall', goLiveAt: fake.clock.now() + 20_000 });
+      fake.seed.job('kayfabb-system-tick', { lastOkAt: new Date(fake.clock.now() - 3 * 3_600_000).toISOString() });
+    } });
+    const stopped = await group(/^Waiting to land/u);
+    await waitFor(() => expect(stopped).toHaveTextContent(/Late: the tick that lands moves has not run since .+\./u));
+    expect(stopped).not.toHaveTextContent('ANY MINUTE NOW');
+  });
+
   test('a move the tick could not land shows the failure in the server\'s words, and stays open to a hold', async () => {
     open({ build: (fake, w) => { fake.seed.queueMove('director', { board: w.second, name: 'Stuck Hall', goLiveAt: fake.clock.now() - 60_000, failure: { at: fake.clock.now() - 30_000, text: 'the board no longer exists' } }); } });
     const waiting = await group(/^Waiting to land/u);
@@ -214,7 +229,7 @@ describe('holding and reversing', () => {
     /* Another admin held it first. */
     fake.seed.holdQueued(1);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Hold it' }));
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent('that move is already held');
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('That move is already held');
     await waitFor(() => expect(screen.queryByText('Nothing is waiting.')).not.toBeNull());
   });
 });
@@ -225,7 +240,8 @@ describe('the page is its document', () => {
     seedMoves(fake, testInstance, { signIn: 'admin' });
     const boot = await fake.boot();
     const doc = { ...(await fake.queuePage())!, boards: await fake.boards() };
-    const read = holdReads(fake, ['session']);
+    /* The admin pages' strip reads the jobs on its own cache (useJobHealth), which is no read of the page's. */
+    const read = holdReads(fake, ['session', 'jobStatus']);
     renderIn(fake, <QueueScreen doc={doc} now={fake.clock.now()} />, { path: '/admin/queue', boot });
     expect(screen.getByRole('region', { name: /^Waiting to land/u })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: /^In force/u })).toBeInTheDocument();
@@ -417,7 +433,7 @@ describe('a nomination of a successor', () => {
       const { fake } = open({ build: (fake) => handover(fake) });
       let release!: () => void;
       const real = fake.dismissHandoverTodo.bind(fake);
-      const dismiss = vi.spyOn(fake, 'dismissHandoverTodo').mockImplementation((season) => new Promise((resolve) => { release = () => resolve(real(season)); }));
+      const dismiss = vi.spyOn(fake, 'dismissHandoverTodo').mockImplementation((handover) => new Promise((resolve) => { release = () => resolve(real(handover)); }));
       const todo = await group(/^To do/u);
       const button = within(todo).getByRole('button', { name: 'Dismiss the season 2 to-do' });
       await userEvent.click(button);
@@ -437,7 +453,7 @@ describe('a nomination of a successor', () => {
       } });
       let release!: () => void;
       const real = fake.dismissHandoverTodo.bind(fake);
-      const dismiss = vi.spyOn(fake, 'dismissHandoverTodo').mockImplementation((season) => new Promise((resolve) => { release = () => resolve(real(season)); }));
+      const dismiss = vi.spyOn(fake, 'dismissHandoverTodo').mockImplementation((handover) => new Promise((resolve) => { release = () => resolve(real(handover)); }));
       const todo = await group(/^To do/u);
       const two = within(todo).getByRole('button', { name: 'Dismiss the season 2 to-do' });
       const three = within(todo).getByRole('button', { name: 'Dismiss the season 3 to-do' });
@@ -446,7 +462,7 @@ describe('a nomination of a successor', () => {
       expect(three).not.toHaveAttribute('aria-busy');
       release();
       await waitFor(() => expect(dismiss).toHaveBeenCalledTimes(1));
-      expect(dismiss).toHaveBeenCalledWith(2);
+      expect(dismiss).toHaveBeenCalledWith(1);
     });
 
     test('the to-do shows the outgoing Boss\'s handoff note and the code\'s facts of its season, out of character; where the last meeting failed it says there is no note and shows the facts alone', async () => {
@@ -489,7 +505,7 @@ describe('a nomination of a successor', () => {
       expect(todo).toHaveTextContent('Season 2 opens with Comptroller.');
       expect(todo).toHaveTextContent('Season 2: The Boss is Comptroller (was a Moderator).');
       expect(todo).toHaveTextContent('Old Boss is now a member.');
-      expect(within(todo).getByRole('link', { name: 'Write the announcement for season 2' })).toHaveAttribute('href', '/updates?write=handover&season=2');
+      expect(within(todo).getByRole('link', { name: 'Write the announcement for season 2' })).toHaveAttribute('href', '/updates?write=handover&handover=1');
       expect(within(todo).getByRole('button', { name: 'Dismiss the season 2 to-do' })).toBeInTheDocument();
       const waiting = await group(/^Waiting to land/u);
       expect(todo.compareDocumentPosition(waiting) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -516,6 +532,51 @@ describe('a nomination of a successor', () => {
       expect(names).toHaveLength(2);
       expect(new Set(names).size).toBe(2);
       expect(within(todo).getByRole('link', { name: 'Write the announcement for season 2' })).toBeInTheDocument();
+    });
+
+    test('a departure and a roll-over in one season are two rows, each dismissed on its own by its handover', async () => {
+      const { fake } = open({ build: (fake) => {
+        handover(fake, fake.clock.now() - 7_200_000);
+        fake.seed.staff('third', 'Third', 'mod');
+        fake.seed.handover({ outgoing: 'comptroller', boss: 'third', at: fake.clock.now() - 3_600_000, how: 'rotation', bossWas: 'mod', outgoingOffice: 'benched', cause: 'departure' });
+      } });
+      const dismiss = vi.spyOn(fake, 'dismissHandoverTodo');
+      const todo = await group(/^To do/u);
+      expect(todo).toHaveTextContent('Season 2 opens with Comptroller.');
+      expect(todo).toHaveTextContent('Third takes over Season 2 from Comptroller.');
+      expect(todo).toHaveTextContent("Comptroller left the instance's roster and is now benched.");
+      expect(within(todo).getAllByRole('link', { name: /^Write the announcement/u })).toHaveLength(2);
+      await userEvent.click(within(todo).getByRole('button', { name: 'Dismiss the to-do: Third takes over Season 2 from Comptroller' }));
+      await waitFor(() => expect(within(todo).queryByRole('button', { name: 'Dismiss the to-do: Third takes over Season 2 from Comptroller' })).toBeNull());
+      expect(dismiss).toHaveBeenCalledWith(2);
+      expect(todo).toHaveTextContent('Season 2 opens with Comptroller.');
+      expect(todo).not.toHaveTextContent('Third takes over');
+      await userEvent.click(within(todo).getByRole('button', { name: 'Dismiss the season 2 to-do' }));
+      await waitFor(() => expect(todo).toHaveTextContent('Nothing to do.'));
+      expect(dismiss).toHaveBeenLastCalledWith(1);
+    });
+
+    test('two departures in one season have distinct accessible names, and each dismisses its own', async () => {
+      const { fake } = open({ build: (fake) => {
+        fake.seed.staff('comptroller', 'Comptroller', 'boss');
+        fake.seed.staff('third', 'Third', 'mod');
+        fake.seed.staff('fourth', 'Fourth', 'mod');
+        fake.seed.handover({ outgoing: 'comptroller', boss: 'third', at: fake.clock.now() - 7_200_000, how: 'rotation', bossWas: 'mod', outgoingOffice: 'benched', cause: 'departure' });
+        fake.seed.handover({ outgoing: 'third', boss: 'fourth', at: fake.clock.now() - 3_600_000, how: 'rotation', bossWas: 'mod', outgoingOffice: 'benched', cause: 'departure' });
+        fake.seed.handover({ outgoing: 'fourth', boss: 'third', at: fake.clock.now() - 1_800_000, how: 'rotation', bossWas: 'mod', outgoingOffice: 'benched', cause: 'departure' });
+      } });
+      const dismiss = vi.spyOn(fake, 'dismissHandoverTodo');
+      const todo = await group(/^To do/u);
+      const names = within(todo).getAllByRole('button', { name: /^Dismiss/u }).map((b) => b.getAttribute('aria-label'));
+      expect(names).toHaveLength(3);
+      expect(new Set(names).size).toBe(3);
+      const links = within(todo).getAllByRole('link', { name: /^Write the announcement/u }).map((a) => a.getAttribute('aria-label'));
+      expect(new Set(links).size).toBe(3);
+      await userEvent.click(within(todo).getByRole('button', { name: 'Dismiss the to-do: Third takes over Season 1 from Fourth' }));
+      await waitFor(() => expect(within(todo).queryByRole('button', { name: 'Dismiss the to-do: Third takes over Season 1 from Fourth' })).toBeNull());
+      expect(within(todo).getByRole('button', { name: 'Dismiss the to-do: Third takes over Season 1 from Comptroller' })).toBeInTheDocument();
+      expect(within(todo).getByRole('button', { name: 'Dismiss the to-do: Fourth takes over Season 1 from Third' })).toBeInTheDocument();
+      expect(dismiss).toHaveBeenCalledTimes(1);
     });
 
     test('no change of Boss, no row: the group says there is nothing to do', async () => {
@@ -622,7 +683,7 @@ describe('How players reach you, on the admin screen', () => {
     await fill(2, 'Script', 'javascript:alert(1)');
     await userEvent.click(within(f).getByRole('button', { name: 'Save how players reach you' }));
     const alert = await within(row(2)).findByRole('alert');
-    expect(alert).toHaveTextContent('row 2 has an address that is https: or mailto:');
+    expect(alert).toHaveTextContent('Row 2 has an address that is https: or mailto:');
     expect(within(row(1)).queryByRole('alert')).toBeNull();
     expect(within(row(2)).getByLabelText('Link 2 address')).toHaveAttribute('aria-invalid', 'true');
     expect((within(row(2)).getByLabelText('Link 2 address') as HTMLInputElement).value).toBe('javascript:alert(1)');
@@ -635,10 +696,10 @@ describe('How players reach you, on the admin screen', () => {
     const f = await form();
     await fill(1, 'Sneaky', 'javascript:a@b.example');
     await userEvent.click(within(f).getByRole('button', { name: 'Save how players reach you' }));
-    expect(await within(row(1)).findByRole('alert')).toHaveTextContent('row 1');
+    expect(await within(row(1)).findByRole('alert')).toHaveTextContent('Row 1');
     await userEvent.clear(within(row(1)).getByLabelText('Link 1 label'));
     await userEvent.click(within(f).getByRole('button', { name: 'Save how players reach you' }));
-    expect(await within(row(1)).findByRole('alert')).toHaveTextContent('row 1 has an address and no label');
+    expect(await within(row(1)).findByRole('alert')).toHaveTextContent('Row 1 has an address and no label');
   });
 
   test('holds at five rows, and a row can be removed', async () => {
@@ -766,7 +827,7 @@ describe('How players reach you, on the admin screen', () => {
       await userEvent.click(within(g).getByRole('button', { name: /^End:/u }));
       const dialog = await screen.findByRole('dialog');
       await userEvent.click(within(dialog).getByRole('button', { name: 'End it' }));
-      expect(await within(dialog).findByRole('alert')).toHaveTextContent('that card has already worn off');
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent('That card has already worn off');
       expect(screen.getByRole('dialog')).toBeInTheDocument();
     });
   });
@@ -825,7 +886,7 @@ describe('replacing a description', () => {
     await userEvent.type(within(card).getByRole('textbox', { name: /^Replace description/u }), '   x');
     vi.spyOn(fake, 'describeBoard').mockResolvedValueOnce({ ok: false, error: 'there is no such board' });
     await userEvent.click(within(card).getByRole('button', { name: `Save the description of ${first.name}` }));
-    expect(await within(card).findByRole('alert')).toHaveTextContent('there is no such board');
+    expect(await within(card).findByRole('alert')).toHaveTextContent('There is no such board');
   });
 });
 

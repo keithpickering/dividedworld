@@ -77,7 +77,8 @@ function fakeDb(w: World = {}) {
         case 'rules_in_force': return [{ board: GAMES, number: 2, predicate: 'noDoublePost', param: null, band: 'moderate' }, { board: null, number: 1, predicate: 'noAllCaps', param: null, band: 'minor' }] as T;
         case 'board_premises': return (args.boards as string[]).map((id) => ({ id, name: 'Games', premise: 'Talk about games.' })) as T;
         case 'staff_career': return { led: [], offices: [{ office: 'mod', since: '2026-10-01T00:00:00Z', until: null, cause: 'seed' }] } as T;
-        case 'staff_memory_latest': case 'staff_memory_at': return null as T;
+        case 'staff_diary': case 'staff_loose_ends': return [] as T;
+        case 'staff_memory_latest': case 'staff_day_last': case 'staff_memory_at': return null as T;
         case 'staff_notes_recent': return ['Games gets bumped.'] as T;
         case 'character_faces': return {} as T;
         case 'patrol_sample': return (w.sample ?? [post(P1), post(P2, 'Ann', 'Hello.'), post(P3, 'Cy', 'FRIDAY')]).slice(0, Number(args.most)) as T;
@@ -121,13 +122,13 @@ test('a due patrol is judged once on the patrolJudge duty, light tier, as the Mo
   assert.equal(c.tier, 'light');
   assert.equal(c.staff, MON);
   assert.ok(c.rules);
-  assert.deepEqual(d.of('patrol_sample'), [{ boards: [GAMES], most: dividedWorld.settings.modBots.patrolSample }]);
+  assert.deepEqual(d.of('patrol_sample'), [{ boards: [GAMES], most: dividedWorld.settings.modBots.patrolSample, pool: dividedWorld.settings.modBots.patrolPool, seed: 1 }], 'the call carries the pool and the claimed patrol\'s id, so a retry of the patrol draws the same sample');
   assert.match(c.system, /Crack down on bumping in Games\./, 'the Boss\'s order');
   assert.match(c.messages[0]!.content, /Talk about games\./);
   assert.match(c.messages[0]!.content, new RegExp(P1));
-  assert.match(c.messages[0]!.content, /by Bob \(they\/them\): "Odyssey/, 'an author is written with the pronouns the sample gave');
+  assert.match(c.messages[0]!.content, /by Bob \(they\/them\):\n"Odyssey/, 'an author is written with the pronouns the sample gave');
   const def = dividedWorld.settings.pronouns;
-  assert.ok(c.messages[0]!.content.includes(`by Ann (${def.object === def.subject ? `${def.subject}/${def.determiner}` : `${def.subject}/${def.object}`}): "Hello."`), 'an author with no profile row takes the instance default');
+  assert.ok(c.messages[0]!.content.includes(`by Ann (${def.object === def.subject ? `${def.subject}/${def.determiner}` : `${def.subject}/${def.object}`}):\n"Hello."`), 'an author with no profile row takes the instance default');
   assert.match(c.system, /Your pronouns are/, 'the Mod is told its own');
   assert.deepEqual(d.state.visits.map((v) => [v.post, v.staff, v.charge.cause, v.charge.patrol_id]), [[P1, MON, 'patrol', 1], [P3, MON, 'patrol', 1]]);
   assert.deepEqual(d.state.visits[0]!.charge, { rule_number: 2, board: GAMES, band: 'moderate', cause: 'patrol', about_act: P1, predicate: 'noDoublePost', rule: 'Rule 2: no double posting', patrol_id: 1 });
@@ -135,6 +136,29 @@ test('a due patrol is judged once on the patrolJudge duty, light tier, as the Mo
   assert.deepEqual(d.state.patrolRows.get(1)!.sampled, [P1, P2, P3]);
   assert.equal(d.state.patrolRows.get(1)!.outcome.visits, 2);
   assert.deepEqual(out.patrols.map((p) => [p.patrol, p.status, p.findings, p.visits]), [[1, 'judged', 2, 2]]);
+});
+
+test('a sample over readMost is read whole newest first and what does not fit is neither shown nor recorded as sampled, so a finding naming it starts no visit', async () => {
+  const d = fakeDb({ sample: [post(P1, 'Bob', 'a'.repeat(700)), post(P2, 'Ann', 'b'.repeat(700)), post(P3, 'Cy', 'c'.repeat(700))] });
+  const m = fakeModels(() => ({ findings: [find(P1), find(P3)] }));
+  const small: Instance = { ...dividedWorld, settings: { ...dividedWorld.settings, pool: { ...dividedWorld.settings.pool, readMost: 1000 } } };
+  await run(d, m, small);
+  const text = m.chats[0]!.messages[0]!.content;
+  assert.ok(text.includes('a'.repeat(700)) && !text.includes('…'), 'the newest is whole');
+  assert.ok(!text.includes('c'.repeat(700)) && !text.includes(P3), 'the post that did not fit is not shown');
+  assert.deepEqual(d.state.visits.map((v) => v.post), [P1], 'no visit on a post never read');
+  assert.deepEqual(d.state.patrolRows.get(1)!.sampled, [P1]);
+});
+
+test('a post that does not fit ends the patrol\'s reading: a tiny post behind it is not shown, judged or recorded as sampled', async () => {
+  const d = fakeDb({ sample: [post(P1, 'Bob', 'a'.repeat(300)), post(P2, 'Ann', 'b'.repeat(1500)), post(P3, 'Cy', 'c'.repeat(5))] });
+  const m = fakeModels(() => ({ findings: [find(P1), find(P3)] }));
+  const small: Instance = { ...dividedWorld, settings: { ...dividedWorld.settings, pool: { ...dividedWorld.settings.pool, readMost: 1000 } } };
+  await run(d, m, small);
+  const text = m.chats[0]!.messages[0]!.content;
+  assert.ok(!text.includes('b'.repeat(1500)) && !text.includes('c'.repeat(5)) && !text.includes(P3), 'neither the big second nor the tiny third is shown');
+  assert.deepEqual(d.state.visits.map((v) => v.post), [P1], 'no visit on the tiny post never read');
+  assert.deepEqual(d.state.patrolRows.get(1)!.sampled, [P1]);
 });
 
 test('the call\'s record is kept against the patrol, before any visit starts', async () => {
@@ -307,7 +331,7 @@ test('masks: the prompt holds no owner, class or reactor, and the run reads noth
   const c = m.chats[0]!;
   for (const text of [c.system, c.messages[0]!.content]) assert.ok(!/\bowner|\breactor|\bclass\b|\bclasses\b|\baccount\b|\bplayer behind/i.test(text), text.slice(0, 200));
   const allowed = new Set(['instance_settings', 'refund_stale_reports', 'refund_stale_appeals', 'judgment_load_today', 'claim_patrol', 'mod_standing', 'rules_in_force', 'board_premises', 'staff_career', 'staff_memory_latest',
-    'staff_memory_at', 'staff_notes_recent', 'character_faces', 'patrol_sample', 'record_patrol_call', 'patrol_record', 'start_visit', 'apply_mod_move', 'mod_group_context']);
+    'staff_memory_at', 'staff_diary', 'staff_loose_ends', 'staff_day_last', 'staff_notes_recent', 'character_faces', 'patrol_sample', 'record_patrol_call', 'patrol_record', 'start_visit', 'apply_mod_move', 'mod_group_context']);
   assert.deepEqual([...new Set(d.calls.map((x) => x.fn))].filter((f) => !allowed.has(f)), [], 'a call outside the reviewed list');
   // No argument names an account, an owner or a character: posts and boards only.
   for (const call of d.calls) assert.ok(!/owner|account|reactor/i.test(JSON.stringify(call.args)), call.fn);
@@ -363,7 +387,7 @@ test('a patrol\'s conferGroup is told the catalog, queued with the apology deman
   assert.ok(!m.chats[0]!.system.includes('VIPs'));
   assert.equal(d.state.moves.length, 1);
   assert.deepEqual([d.state.moves[0]!.staff, d.state.moves[0]!.cause], [MON, V(1)]);
-  assert.deepEqual(d.state.moves[0]!.move, { kind: 'conferGroup', params: { character: WHO, group: 'trial', board: GAMES }, expires_in_hours: 48, why: 'Needs a cooling off.', demand: { kind: 'apologyAccepted', params: {} } });
+  assert.deepEqual(d.state.moves[0]!.move, { kind: 'conferGroup', params: { character: WHO, group: 'trial', board: GAMES }, expires_in_hours: 48, why: 'Needs a cooling off.', line: null, demand: { kind: 'apologyAccepted', params: {} } });
 });
 
 test('a patrol with no allowance reads no groups and queues no move, the conferGroup dropped for the allowance', async () => {

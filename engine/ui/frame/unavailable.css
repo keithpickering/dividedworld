@@ -4,6 +4,8 @@
  * a sheet inside the frame: white in light and charcoal in dark, in its own colors and not the theme's, so a dark-mode reader
  * gets no white flash. Its glyph is a gray page with its corner folded, drawn in CSS.
  */
+/* world: board */
+
 .kb-unavailable {
   box-sizing: border-box;
   margin: 0 0 14px;

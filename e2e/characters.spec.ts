@@ -10,7 +10,7 @@ async function tabTo(page: Page, target: ReturnType<Page['locator']>) {
   await expect(target).toBeFocused();
 }
 
-/* The Turn, by keyboard only: open the modal, choose, confirm, see it pending, change it, withdraw it. */
+/* The Turn, by keyboard only: open the modal, choose, make it silent (an announced Turn is posted at once and stands, e2e/turn-dialog.spec.ts), confirm, see it pending, change it, withdraw it. */
 test('asks for a Turn, sees it pending, and withdraws it, with the keyboard alone', async ({ page }) => {
   await page.goto('/characters');
   /* On the glass a character's controls are in its panel, chosen by its card (the Roster board); before, its table row. */
@@ -42,7 +42,12 @@ test('asks for a Turn, sees it pending, and withdraws it, with the keyboard alon
     await page.keyboard.press('Tab');
     expect(await dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true);
   }
+  /* Announced is the default and needs a thread; Silent (one arrow up) is waiting, changeable and withdrawable. */
+  await tabTo(page, dialog.getByRole('radio', { name: /^Announced/u }));
+  await page.keyboard.press('ArrowUp');
+  await expect(dialog.getByRole('radio', { name: /^Silent/u })).toBeChecked();
   const confirm = dialog.getByRole('button', { name: 'Confirm Turn' });
+  await expect(confirm).toBeEnabled();
   await tabTo(page, confirm);
   await page.keyboard.press('Enter');
 
@@ -52,15 +57,17 @@ test('asks for a Turn, sees it pending, and withdraws it, with the keyboard alon
   /* Focus stays in the row: on Change, where the Turn button was. */
   await expect(row.getByRole('button', { name: /Change Pipewrench/u })).toBeFocused();
 
-  /* Change it to silent. */
+  /* Change it: the dialog opens with the silent choice filled in, and the arrow keys move within the loudness group. */
   await page.keyboard.press('Enter');
   const change = page.getByRole('dialog', { name: /Change Pipewrench/u });
   await expect(change).toBeVisible();
-  /* Tab reaches a radio group at its chosen option (Announced); the arrow keys move within it. */
-  const announced = change.getByRole('radio', { name: /^Announced/u });
-  await tabTo(page, announced);
+  const silent = change.getByRole('radio', { name: /^Silent/u });
+  await expect(silent).toBeChecked();
+  await tabTo(page, silent);
+  await page.keyboard.press('ArrowDown');
+  await expect(change.getByRole('radio', { name: /^Announced/u })).toBeChecked();
   await page.keyboard.press('ArrowUp');
-  await expect(change.getByRole('radio', { name: /^Silent/u })).toBeChecked();
+  await expect(silent).toBeChecked();
   await tabTo(page, change.getByRole('button', { name: 'Change the Turn' }));
   await page.keyboard.press('Enter');
   await expect(change).toBeHidden();
@@ -204,8 +211,18 @@ async function openTurnAt(page: Page, width: number, height = 1000) {
   await page.getByRole('tabpanel', { name: 'Pipewrench' }).getByRole('button', { name: 'Turn Pipewrench' }).click();
   const dialog = page.getByRole('dialog', { name: 'Turn Pipewrench' });
   await expect(dialog).toBeVisible();
-  /* The entrance scales the box's rect (motion tokens: scale 0.98) until it ends: measure from the boxes only once it has. */
-  await expect.poll(() => dialog.evaluate((el) => { const box = el as HTMLElement & { currentCSSZoom?: number }; return Math.abs(box.getBoundingClientRect().width - box.offsetWidth * (box.currentCSSZoom ?? 1)); })).toBeLessThan(0.01);
+  /* The entrance scales the box (motion tokens: scale 0.98) until it ends: measure from the boxes only once no scale is left on the dialog or
+     anything around it. The wait reads computed style, so it holds however Motion runs the entrance. A pixel tolerance is not enough: within
+     0.01px of the box's width, a 44px arrow can still read 43.9998 (issue #1448). Motion lands its value exactly, so this waits for the end
+     itself. An ancestor that keeps a transform other than a translate would make this wait time out, naming the element. */
+  await expect.poll(() => dialog.evaluate((el) => {
+    for (let e: Element | null = el; e; e = e.parentElement) {
+      const s = getComputedStyle(e);
+      if (s.scale !== 'none' && s.scale !== '1') return `${e.tagName}.${e.className}: scale ${s.scale}`;
+      if (s.transform !== 'none' && !/^matrix\(1, 0, 0, 1, [^,]+, [^,]+\)$/u.test(s.transform)) return `${e.tagName}.${e.className}: transform ${s.transform}`;
+    }
+    return 'unscaled';
+  }), { message: 'the dialog\'s entrance has ended' }).toBe('unscaled');
   return dialog;
 }
 const classGroup = (dialog: ReturnType<Page['locator']>) => dialog.getByRole('group', { name: 'Turn to' });
@@ -324,6 +341,46 @@ test('on a phone the Turn shows one class card and a peek, a swipe snaps to the 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });
 
+/* The glass's refusal notices are the regular weight (600), not the board's bold: engine/ui/base.css gives `.kb-notice[data-kb-tone="refusal"]` bold at the same specificity, and the glass rule must win it. */
+test('a refusal notice on the glass is the regular weight, not the board\'s bold', async ({ page }) => {
+  await page.goto('/characters/new');
+  await expect(page.getByRole('heading', { level: 1, name: 'New character' })).toBeVisible();
+  const weight = await page.evaluate(() => {
+    const p = document.createElement('p');
+    p.className = 'kb-notice';
+    p.setAttribute('data-kb-tone', 'refusal');
+    p.textContent = 'Refused';
+    document.querySelector('.kb-glass-screen')!.appendChild(p);
+    return getComputedStyle(p).fontWeight;
+  });
+  expect(weight).toBe('600');
+});
+
+/* The arrows stand on the legend's line and never hang into the cards under it: at 100% text the arrow's bottom is at or above the first card's top. */
+for (const [width, height] of [[390, 844], [1440, 900]] as const) {
+  test(`at ${width} the class arrows end above the first class card`, async ({ page }) => {
+    const dialog = await openTurnAt(page, width, height);
+    const group = classGroup(dialog);
+    const arrow = (await group.locator('.kb-class-arrow').first().boundingBox())!;
+    const card = (await group.locator('.kb-class-card').first().boundingBox())!;
+    expect(arrow.y + arrow.height).toBeLessThanOrEqual(card.y);
+  });
+}
+
+/* A press target: the class arrows are never under 44px square, on a phone or at 1440, whatever the text size (the glyph's role may shrink, the box does not). */
+for (const [width, height] of [[390, 844], [1440, 900]] as const) {
+  test(`at ${width} the class arrows are at least 44px square`, async ({ page }) => {
+    const dialog = await openTurnAt(page, width, height);
+    const arrows = classGroup(dialog).locator('.kb-class-arrow');
+    await expect(arrows).toHaveCount(2);
+    for (const i of [0, 1]) {
+      const box = (await arrows.nth(i).boundingBox())!;
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+    }
+  });
+}
+
 test('on a phone the arrow keys carry the choice to the Tweener and the row follows it', async ({ page }) => {
   const dialog = await openTurnAt(page, 390, 844);
   const group = classGroup(dialog);
@@ -344,6 +401,8 @@ test('on a phone the arrow keys carry the choice to the Tweener and the row foll
 test('a Turn reopened on a pending Lurker opens with the Lurker in view', async ({ page }) => {
   const dialog = await openTurnAt(page, 1440);
   await classGroup(dialog).getByRole('radio', { name: 'Lurker' }).check();
+  /* Silent: it waits, and can be reopened to change (an announced Turn is posted at once and stands). */
+  await dialog.getByRole('radio', { name: /^Silent/u }).check();
   await dialog.getByRole('button', { name: 'Confirm Turn' }).click();
   await expect(dialog).toBeHidden();
   await page.getByRole('tabpanel', { name: 'Pipewrench' }).getByRole('button', { name: /Change Pipewrench/u }).click();
@@ -601,6 +660,6 @@ test('the glow\'s room shows at an end with nothing beyond it, and is hidden at 
   await expect.poll(async () => rooms(dialog)).toEqual({ before: 0, after: 32, room: 32 });
   await classGroup(dialog).getByRole('radio', { name: 'Lurker' }).check();
   await expect.poll(async () => rooms(dialog)).toEqual({ before: 32, after: 0, room: 32 });
-  const mask = await classGroup(dialog).locator('.kb-class-grid').evaluate((el) => getComputedStyle(el).maskImage);
-  expect(mask).toMatch(/^linear-gradient\(90deg, rgba\(0, 0, 0, 0\) 32px, /u);
+  /* The room eases over 0.2s and `rooms` reads it rounded, so the poll above can pass at 31.6px: the mask is polled until it has landed. */
+  await expect.poll(async () => classGroup(dialog).locator('.kb-class-grid').evaluate((el) => getComputedStyle(el).maskImage)).toMatch(/^linear-gradient\(90deg, rgba\(0, 0, 0, 0\) 32px, /u);
 });

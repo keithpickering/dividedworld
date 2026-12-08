@@ -5,8 +5,8 @@
  * (engine/ui/rankings/Rankings.board.stories.tsx) once the owner approved it (issue #50), so it is
  * compared in full: the menu bar with Rankings current, the heading and the season's line, the lead,
  * the table's heads, and every row's name, place, rank and standing, the player's own three marked
- * Yours, and the classes, with both ways a stranger's class shows (Gloomba's reveal; Thwompson's,
- * Turned since).
+ * Yours, and the classes: Gloomba's reveal shows, and Thwompson's, revealed on Oct 8, is cleared by its
+ * announced Turn (the Turn-clears-reveal departure below).
  *
  * Departure by the glass polish (docs/plans/2026-11-04-glass-polish-design.md, the owner's answer of 2026-11-04): the table's text starts at the page's
  * left edge (the first column has no left padding, and an own row's neon band is drawn outside the table), so the Place and Character columns
@@ -22,32 +22,49 @@
  * board's. The place dash is not compared with the board: it takes the place column's size and weight, as the number it stands for does, in the
  * class dash's quieter color, and the board draws nothing it could be held to (its "6" is the cell's own text, so not even its place lines up).
  *
+ * Departure by the Turn-clears-reveal design (docs/plans/2026-11-25-turn-clears-reveal-design.md): the board, a record, draws Thwompson's
+ * class as the Lurker chip with "Revealed Oct 8" and "Has Turned since Oct 30" under it. An announced Turn now clears a shown class, so the
+ * build draws Thwompson's class cell as the dash, like any stranger's. `class-thwompson`, `revealed-thwompson` and `turned-thwompson` are gone,
+ * and a `none-thwompson` landmark takes their place: the board draws no dash in that cell, so it is found by the build's dash order (`buildNth`,
+ * the build's first dash, before the four Ringside rows' place and class dashes) and not compared with the board (`box: 'none'`), as the place
+ * dashes are. The four Ringside class dashes' `buildNth` shift by one for the same reason. The board's Thwompson row is two lines tall in the
+ * class column (the Revealed and Turned lines each take a line) and the build's is one, 32px shorter, so every landmark from Thwompson's row
+ * down is 32px higher in the build. Every comparison keeps its old mode and adds the one shift (`buildShift`), so nothing loses a dimension:
+ * Thwompson's row (5): its rowheader and its place cell (`height`) and its rank and standing cells (`full`) are `height: -32`; they are
+ * top-aligned, so their y does not move. Rows 6 to 9 (Ringside 1 to 4) rise 32px: each rowheader (`height`), name link (`height`), place, rank
+ * and standing cell and class dash is held where it was (the same mode and the same origin, the table) with `y: -32`; the name links' origin is
+ * the table, as for every row. `none-thwompson` is found by `buildNth` 0 and its box is not compared (`box: 'none'`), but its type is still
+ * compared with the board's first dash. Nothing above Thwompson's row changed.
+ *
  * The season's line and the dates are in the reader's own time; the board draws them in UTC, and the
  * board match opens both pages in UTC (e2e/boards.spec.ts), whatever the machine's zone.
  */
 import type { BoardManifest, Landmark } from '../board-match.ts';
+import { withMoves, type Moves } from '../board-moves.ts';
 
 /** How many cells of each text the rows before have: a cell is found in the table by its text and its place among those. */
 const seen = new Map<string, number>();
-const cell = (id: string, name: string, box?: Landmark['box']): Landmark => {
+const cell = (id: string, name: string, box?: Landmark['box'], buildShift?: Landmark['buildShift']): Landmark => {
   const nth = seen.get(name) ?? 0;
   seen.set(name, nth + 1);
-  return { id, role: 'cell', name, within: 'table', nth, origin: 'table', ...(box ? { box } : {}) };
+  return { id, role: 'cell', name, within: 'table', nth, origin: 'table', ...(box ? { box } : {}), ...(buildShift ? { buildShift } : {}) };
 };
 
 /** A row: its header (the name, with Yours on the player's own), its link, and its place, rank and standing. */
 function row(n: number, name: string, place: string, rank: string, standing: string, own: boolean, buildPlace?: string): Landmark[] {
   const id = `row-${n}`;
-  const placeCell = cell(`${id}-place`, place, 'height');
+  /* Thwompson's row (5) is 32px shorter in the build, so its landmarks are 32px shorter (`height`), and every row below it (6 and on) stands 32px higher (`y`); the header says why. */
+  const shift: Landmark['buildShift'] | undefined = n === 5 ? { height: -32 } : n > 5 ? { y: -32 } : undefined;
+  const placeCell = cell(`${id}-place`, place, 'height', shift);
   return [
-    { id, role: 'rowheader', name: own ? `${name} Yours` : name, within: 'table', type: false, origin: 'table', box: 'height' },
-    { id: `${id}-name`, role: 'link', name, within: id, origin: 'table', box: 'height' },
+    { id, role: 'rowheader', name: own ? `${name} Yours` : name, within: 'table', type: false, origin: 'table', box: 'height', ...(shift ? { buildShift: shift } : {}) },
+    { id: `${id}-name`, role: 'link', name, within: id, origin: 'table', box: 'height', ...(n > 5 ? { buildShift: shift } : {}) },
     ...(own ? [{ id: `${id}-yours`, role: 'text', name: 'Yours', within: id, origin: 'table', box: 'height' as const }] : []),
     /* The board's "6" cells are the build's "Unplaced" ones, in the same order, so the place among them (`nth`) holds on both sides. */
     /* Its word is hidden from the eye and its dash from a reader, so it has no type to read; the board draws no dash to hold the dash's own type to (the header). */
     buildPlace === undefined ? placeCell : { ...placeCell, buildName: buildPlace, type: false },
-    cell(`${id}-rank`, rank),
-    cell(`${id}-standing`, standing),
+    cell(`${id}-rank`, rank, undefined, shift),
+    cell(`${id}-standing`, standing, undefined, shift),
   ];
 }
 
@@ -91,7 +108,7 @@ const manifest: BoardManifest = {
     {
       id: 'lead', box: 'none', role: 'text', name: 'The season\'s standings, as the last settlement left them. Your own characters are marked, with their classes, which only you see here. Anyone else\'s class shows only once its player has revealed it.',
       /* Departure by #492 (the header): the lead says why a row at 0 takes no place. */
-      buildName: 'The season\'s standings, as the last settlement left them. A character at 0 Aura or below takes no place. Your own characters are marked, with their classes, which only you see here. Anyone else\'s class shows only once its player has revealed it.',
+      buildName: 'The season\'s standings, as the last settlement left them. A character at 0 Aura or below takes no place. Your own characters are marked, with their classes, which no other player sees here. Anyone else\'s class shows only once its player has revealed it.',
     },
 
     /* The table and its heads. */
@@ -114,21 +131,88 @@ const manifest: BoardManifest = {
     ...row(8, 'Ringside 3', '6', 'Jobber', '0.00', false, 'Unplaced'),
     ...row(9, 'Ringside 4', '6', 'Jobber', '0.00', false, 'Unplaced'),
 
-    /* The classes, by their words in the table: the player's own filled, the two said in public outlined with their dates. */
+    /* The classes, by their words in the table: the player's own filled, Gloomba's said in public outlined with its date; Thwompson's was cleared by its announced Turn (the header). */
     { id: 'class-spritey', role: 'text', name: 'Jabroni', within: 'table', origin: 'table' },
     { id: 'class-hooligan', role: 'text', name: 'Face', within: 'table', nth: 0, origin: 'table' },
     { id: 'class-pipewrench', role: 'text', name: 'Face', within: 'table', nth: 1, origin: 'table' },
     { id: 'class-gloomba', role: 'text', name: 'Heel', within: 'table', origin: 'table' },
     { id: 'revealed-gloomba', role: 'text', name: 'Revealed Oct 30', within: 'table', origin: 'table' },
-    { id: 'class-thwompson', role: 'text', name: 'Lurker', within: 'table', origin: 'table' },
-    { id: 'revealed-thwompson', role: 'text', name: 'Revealed Oct 8', within: 'table', origin: 'table' },
-    { id: 'turned-thwompson', role: 'text', name: 'Has Turned since Oct 30', within: 'table', origin: 'table' },
     /*
-     * No class for the rest: the dash is hidden from a reader and "Not revealed" from the eye, so each dash is compared by its box and type. In the
-     * build each Ringside row's place dash (#492, the header) comes before its class dash, so the class dashes are the build's second, fourth, sixth and eighth.
+     * No class for the rest: the dash is hidden from a reader and "Not revealed" from the eye, so each dash is compared by its box and type. Thwompson's
+     * class dash is the build's first dash and the board draws none there, so its box is not compared (the header). In the build each Ringside
+     * row's place dash (#492, the header) comes before its class dash, so the class dashes are the build's third, fifth, seventh and ninth.
      */
-    ...[1, 2, 3, 4].map((n): Landmark => ({ id: `none-ringside-${n}`, role: 'text', name: '—', within: 'table', nth: n - 1, buildNth: 2 * n - 1, origin: 'table' })),
+    { id: 'none-thwompson', role: 'text', name: '—', within: 'table', nth: 0, buildNth: 0, origin: 'table', box: 'none' },
+    ...[1, 2, 3, 4].map((n): Landmark => ({ id: `none-ringside-${n}`, role: 'text', name: '—', within: 'table', nth: n - 1, buildNth: 2 * n, origin: 'table', buildShift: { y: -32 } })),
   ],
 };
 
-export default manifest;
+/**
+ * The glass's scales (docs/plans/2026-12-03-glass-scales-plan.md, Task 11; docs/plans/2026-12-03-glass-language-design.md section 10): each move below is measured from this board's build before and after the
+ * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
+ *  - A row's lines are the `read` role (22px) at the `open` leading (1.5 for 1.4): each row is 1.5px taller (measured: the fourth, which holds the Gloomba chips, 1px), so a row stands 1.5px lower for each row above it, less 0.5px from the fifth on: row 2 1.5px, row 4 4.5px, row 5 5.5px and row 9 11.5px; the table's cells keep their m step of right padding.
+ *    The table is 12px lower (the xl step of margin under the lead, 32px for 28px, and the 2xl step above the table, 48px for 40px) and 13px taller. The cells' 700 is the `strong` weight (800).
+ *  - A name is tracked at the `tight` step (0.025em, 0.55px for 0.5px) and a class chip at the `label` step (1.8px for 1.5px), 1.2px to 2.1px wider (the revealed chip keeps its 7px of padding, so it only moves with the chip before it, 1.2px right); the "yours" tag's tracking is the `open` step (1px).
+ */
+const SCALES: Moves = {
+  table: { y: 12, height: 13 },
+  'row-1': { height: 1.5 },
+  'row-1-name': { y: 1 },
+  'row-1-yours': { x: 2.4, y: 1 },
+  'row-1-place': { height: 1.5, weight: 800 },
+  'row-1-rank': { height: 1.5 },
+  'row-1-standing': { height: 1.5, weight: 800 },
+  'row-2': { y: 1.5, height: 1.5 },
+  'row-2-name': { y: 2.5 },
+  'row-2-yours': { x: 2.7, y: 2.5 },
+  'row-2-place': { y: 1.5, height: 1.5, weight: 800 },
+  'row-2-rank': { y: 1.5, height: 1.5 },
+  'row-2-standing': { y: 1.5, height: 1.5, weight: 800 },
+  'row-3': { y: 3, height: 1.5 },
+  'row-3-name': { y: 4 },
+  'row-3-yours': { x: 2.5, y: 4 },
+  'row-3-place': { y: 3, height: 1.5, weight: 800 },
+  'row-3-rank': { y: 3, height: 1.5 },
+  'row-3-standing': { y: 3, height: 1.5, weight: 800 },
+  'row-4': { y: 4.5, height: 1 },
+  'row-4-name': { y: 5.5 },
+  'row-4-place': { y: 4.5, height: 1, weight: 800 },
+  'row-4-rank': { y: 4.5, height: 1 },
+  'row-4-standing': { y: 4.5, height: 1, weight: 800 },
+  'row-5': { y: 5.5, height: 1.5 },
+  'row-5-name': { y: 6.5 },
+  'row-5-place': { y: 5.5, height: 1.5, weight: 800 },
+  'row-5-rank': { y: 5.5, height: 1.5 },
+  'row-5-standing': { y: 5.5, height: 1.5, weight: 800 },
+  'row-6': { y: 7, height: 1.5 },
+  'row-6-name': { y: 8 },
+  'row-6-place': { y: 7, height: 1.5 },
+  'row-6-rank': { y: 7, height: 1.5 },
+  'row-6-standing': { y: 7, height: 1.5, weight: 800 },
+  'row-7': { y: 8.5, height: 1.5 },
+  'row-7-name': { y: 9.5 },
+  'row-7-place': { y: 8.5, height: 1.5 },
+  'row-7-rank': { y: 8.5, height: 1.5 },
+  'row-7-standing': { y: 8.5, height: 1.5, weight: 800 },
+  'row-8': { y: 10, height: 1.5 },
+  'row-8-name': { y: 11 },
+  'row-8-place': { y: 10, height: 1.5 },
+  'row-8-rank': { y: 10, height: 1.5 },
+  'row-8-standing': { y: 10, height: 1.5, weight: 800 },
+  'row-9': { y: 11.5, height: 1.5 },
+  'row-9-name': { y: 12.5 },
+  'row-9-place': { y: 11.5, height: 1.5 },
+  'row-9-rank': { y: 11.5, height: 1.5 },
+  'row-9-standing': { y: 11.5, height: 1.5, weight: 800 },
+  'class-spritey': { width: 2.1 },
+  'class-hooligan': { y: 1.5, width: 1.2 },
+  'class-pipewrench': { y: 3, width: 1.2 },
+  'class-gloomba': { y: 4.5, width: 1.2 },
+  'revealed-gloomba': { x: 1.2, y: 4.5 },
+  'none-ringside-1': { y: 7 },
+  'none-ringside-2': { y: 8.5 },
+  'none-ringside-3': { y: 10 },
+  'none-ringside-4': { y: 11.5 },
+};
+
+export default withMoves(manifest, SCALES);

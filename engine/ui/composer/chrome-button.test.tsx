@@ -48,8 +48,22 @@ describe('.kb-button in base.css', () => {
     const r = rule('.kb-button');
     for (const t of ['--kb-button-bg', '--kb-button-edge', '--kb-button-fg', '--kb-button-fg-shadow', '--kb-button-case', '--kb-button-radius']) expect(r, t).toContain(t);
     expect(r).toMatch(/text-transform:\s*var\(--kb-button-case\)/u);
-    expect(r).toMatch(/font:\s*var\(--kb-button-weight\)/u);
+    expect(r).toMatch(/font:\s*var\(--kb-button-style\) var\(--kb-button-weight\)[^;]*var\(--kb-button-font\)/u);
+    expect(r).toMatch(/border-color:\s*var\(--kb-button-edge\)/u);
     for (const t of ['--kb-button-shadow', '--kb-button-tracking']) expect(r, t).toContain(t);
+  });
+
+  test('an accent draws its own family, never on a button that cannot be pressed now, and a primary search keeps the primary rule', () => {
+    const rules = [...base.matchAll(/([^{}]*data-kb-accent[^{}]*)\{([^}]*)\}/gu)].map((m) => [m[1]!.trim(), m[2]!] as const);
+    const families = { create: '--kb-button-create-', search: '--kb-button-search-', 'primary-search': '--kb-button-primary-search-' };
+    for (const [family, prefix] of Object.entries(families)) {
+      const own = rules.filter(([, body]) => body.includes(prefix));
+      expect(own.length, family).toBe(2);
+      for (const [sel] of own) expect(sel, sel).toMatch(/:disabled, \[aria-disabled='true'\]\)$/u);
+      expect(own.some(([sel]) => /:hover/u.test(sel)), family).toBe(true);
+    }
+    for (const [sel] of rules.filter(([, body]) => body.includes('--kb-button-search-'))) expect(sel).toMatch(/:not\(\[data-kb-primary\]/u);
+    expect(rule('.kb-button[data-kb-primary]')).toMatch(/border-color:\s*var\(--kb-button-primary-edge\)/u);
   });
 
   /* A rule whose selector list holds `sel` (as any member): its body. Anchored to the rule's braces, so deleting the rule empties it. */
@@ -71,7 +85,7 @@ describe('.kb-button in base.css', () => {
 
   test('aria-disabled draws as :disabled does', () => {
     const body = block(".kb-button[aria-disabled='true']");
-    for (const decl of [/color:\s*var\(--kb-muted\)/u, /background:\s*var\(--kb-button-bg\)/u, /border-color:\s*var\(--kb-muted\)/u, /box-shadow:\s*none/u]) expect(body).toMatch(decl);
+    for (const decl of [/color:\s*var\(--kb-button-disabled-fg\)/u, /background:\s*var\(--kb-button-disabled-bg\)/u, /border-color:\s*var\(--kb-button-disabled-fg\)/u, /box-shadow:\s*none/u]) expect(body).toMatch(decl);
     expect(base).toMatch(/\.kb-button:disabled,\s*\.kb-button\[aria-disabled='true'\]\s*\{/u);
   });
 

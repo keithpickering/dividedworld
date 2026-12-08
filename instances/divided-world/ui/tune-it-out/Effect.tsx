@@ -1,0 +1,43 @@
+/**
+ * Tune It Out's effect on a post (docs/plans/2026-11-27-season-two-cards-design.md, section 4; the plan's Task 10; every place has the row, docs/plans/2026-11-29-origin-row-design.md).
+ * Wherever a post is drawn with a row (a thread's post, the ORIGIN box, the front door, a moment) the card sets `coversRow`, the engine draws the set over the whole row (Cover.tsx) and
+ * gives this effect `cover`; the effect then draws `children` alone and tells the Lens what the set shows, which the Cover keeps for it (status.ts), and how it ends. It also makes the
+ * page read the reader's releases of the play (an effect's plays are what the page reads them for), so a reader who tuned the post in on another device is never covered. Where a post has
+ * no row (History, which draws no row card) there is no `cover` and the effect draws the words alone and says nothing: it has no set of its own.
+ * Nothing is saved or sent from here: the release is the Cover's, at the lock. A moment's set is the Cover's too (`CoverProps.moment`): it sounds as a live one and keeps nothing.
+ */
+import { useEffect, useRef } from 'react';
+import type { CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
+import { useSetWords } from './status.ts';
+
+/** The Lens's way out of a set that is tuned to static. */
+export const LENS_ENDS = 'Ends when you turn both dials to the station.';
+
+export function TuneItOutEffect({ cover, ...props }: EffectProps) {
+  return cover ? <SetWords cover={cover} {...props} /> : <>{props.children}</>;
+}
+
+function SetWords({ plays, cover, released, show, met, moment, children }: EffectProps & { readonly cover: NonNullable<EffectProps['cover']> }) {
+  const id = plays[0]?.id;
+  const said = useSetWords(id);
+  const through = id !== undefined && released.has(id);
+  const shut = cover.shut > 0 && !through;
+  const state = shut ? said ?? 'Static on the screen' : 'Tuned in';
+
+  useEffect(() => {
+    const view: CardView = { progress: null, state, ...(shut ? { ends: LENS_ENDS } : {}), yours: shut, controls: [], notes: {} };
+    show(view);
+  }, [show, state, shut]);
+  useEffect(() => () => show(null), [show]);
+
+  /* The reader has met the card when it is first drawn (a moment meets nothing). */
+  const met1 = useRef(false);
+  useEffect(() => {
+    if (moment !== null || met1.current) return;
+    met1.current = true;
+    met();
+  }, [met, moment]);
+
+  /* The engine draws the set over the row; this draws the words alone. */
+  return <>{children}</>;
+}

@@ -6,6 +6,7 @@ import { createFake, TEST_LINK } from '../../engine/ui/data/fake.ts';
 import { instance } from '../../instances/divided-world/index.ts';
 import { instanceUi } from '../../instances/divided-world/ui/index.ts';
 import { App, ESTIMATE_WAIT_MS, NO_MENU } from './App.tsx';
+import { LOAD_LIMIT_MS } from '../../engine/ui/router.tsx';
 import { startLoad } from '../../engine/ui/log/Settlement.tsx';
 import { seedDemo } from './demo.ts';
 import { seedMoves } from '../../engine/ui/board/move-world.ts';
@@ -84,7 +85,7 @@ test('another account signing in starts the open screen afresh: the last account
   const fake = createFake({ instance, settings: fallbackSettings });
   seedDemo(fake);
   const pipe = (await fake.myCharacters()).find((c) => c.name === 'Pipewrench')!;
-  await fake.turn(pipe.id, instance.classes.find((c) => c.key !== pipe.class)!.key, 'announced', false, false);
+  await fake.turn(pipe.id, instance.classes.find((c) => c.key !== pipe.class)!.key, 'silent', false, false);
   render(<App api={fake} />);
   await userEvent.click(await screen.findByRole('tab', { name: /^Pipewrench/u }));
   await userEvent.click(await screen.findByRole('button', { name: 'Withdraw Pipewrench\'s Turn' }));
@@ -277,7 +278,7 @@ async function settledWorld() {
   const fake = createFake({ instance, settings: fallbackSettings });
   seedDemo(fake);
   const [mine] = await fake.myCharacters();
-  fake.seed.settle({ at: fake.clock.now(), debut: false, turns: false, ledger: [{ character: mine!.id, reason: 'heel.drewHeat', amount: 20 }] });
+  fake.seed.settle({ at: fake.clock.now(), turns: false, ledger: [{ character: mine!.id, reason: 'heel.drewHeat', amount: 20 }] });
   return fake;
 }
 
@@ -344,6 +345,19 @@ test('/conduct, signed out, is a glass page on the settings smoke that lists the
   render(<App api={fake} />);
   expect(await screen.findByRole('heading', { level: 1, name: 'Code of conduct' })).toBeInTheDocument();
   expect(document.getElementById('person')).not.toBeNull();
+  expect(screen.queryByRole('banner')).toBeNull();
+  expect(screen.queryByRole('region', { name: 'Game HUD' })).toBeNull();
+  expect(document.querySelector('.kb-glass-content-panel')).toBeNull();
+  await userEvent.click(within(await screen.findByRole('navigation', { name: 'Menu' })).getByRole('link', { name: 'Back to the board' }));
+  expect(window.location.pathname).toBe('/');
+});
+
+test('/license, signed out, is a glass page on the settings smoke that shows the engine\'s notice and the instance\'s terms', async () => {
+  window.history.pushState(null, '', '/license');
+  const fake = createFake({ instance, settings: fallbackSettings });
+  render(<App api={fake} />);
+  expect(await screen.findByRole('heading', { level: 1, name: 'License & credits' })).toBeInTheDocument();
+  expect(document.getElementById('kayfabb')).not.toBeNull();
   expect(screen.queryByRole('banner')).toBeNull();
   expect(screen.queryByRole('region', { name: 'Game HUD' })).toBeNull();
   expect(document.querySelector('.kb-glass-content-panel')).toBeNull();
@@ -538,7 +552,7 @@ describe('the welcome', () => {
     await fake.openAccount(code);
     expect(await screen.findByRole('heading', { level: 1, name: 'Welcome' })).toBeInTheDocument();
     expect(window.location.pathname).toBe('/welcome');
-    expect(screen.getByRole('heading', { level: 2, name: 'After nine years of development' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Hi. I\'m Gabe.' })).toBeInTheDocument();
     await waitFor(async () => expect((await fake.preferences()).welcomedAt).not.toBeNull());
   });
 
@@ -698,7 +712,7 @@ describe('the first load draws once, from boot', () => {
     /* The thread draws from its document (Task 13): one read, started with boot and not after it, and the catch-up's one read of the drawn page again once its channels are joined: the only read the thread makes of its own. */
     threadPage: 2,
   };
-  const HELD_TO_ZERO = ['boards', 'myCharacters', 'wallet', 'myCards', 'alertsUnread', 'nextSettlementAt', 'lastSettledAt', 'log', 'preferences', 'characters', 'acts', 'reading', 'board', 'tallies', 'myReactions', 'cardsOnMany', 'effectsAbove', 'following', 'characterStats', 'standingAmounts', 'classReveals', 'turnsAnnounced', 'thread'] as const;
+  const HELD_TO_ZERO = ['boards', 'myCharacters', 'wallet', 'myCards', 'alertsUnread', 'nextSettlementAt', 'lastSettledAt', 'log', 'preferences', 'characters', 'acts', 'reading', 'board', 'tallies', 'myReactions', 'postPlays', 'effectsAbove', 'following', 'characterStats', 'standingAmounts', 'classReveals', 'turnsAnnounced', 'thread'] as const;
 
   test('/t/<id> asks boot and the estimate once and none of the frame\'s own reads, and the banner and HUD are in the first render after aria-busy clears', async () => {
     const fake = createFake({ instance, settings: fallbackSettings });
@@ -1031,7 +1045,7 @@ describe('The emailed link, through the app', () => {
     window.history.pushState(null, '', '/sign-in#token_hash=aaaaaaaaaaaaaaaaaaaa');
     render(<App api={fake} />);
     await userEvent.click(await screen.findByRole('button', { name: /^Sign in$/u }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('that link does not work, or it has expired: ask for a new code');
+    expect(await screen.findByRole('alert')).toHaveTextContent('That link does not work, or it has expired: ask for a new code');
     expect(screen.getByLabelText('Email address')).toBeInTheDocument();
     expect(screen.queryByText('This link signs you in. It works once.')).toBeNull();
   });
@@ -1055,5 +1069,125 @@ describe('The emailed link, through the app', () => {
     window.history.pushState(null, '', '/sign-in?next=%2Fsettings');
     render(<App api={fake} />);
     await waitFor(() => expect(window.location.pathname).toBe('/settings'));
+  });
+});
+
+/* The first-load splash (index.html's #kb-splash) covers Gate's wait and goes in the commit the page draws in. */
+describe('the first-load splash', () => {
+  const splash = () => document.getElementById('kb-splash');
+  beforeEach(() => { document.body.insertAdjacentHTML('afterbegin', '<div id="kb-splash"></div>'); });
+  afterEach(() => { splash()?.remove(); });
+
+  test('it stays up while boot is held and is gone in the render that opens the page', async () => {
+    const fake = createFake({ instance, settings: fallbackSettings });
+    seedDemo(fake);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    const boot = fake.boot.bind(fake);
+    vi.spyOn(fake, 'boot').mockImplementation(async () => { await held; return boot(); });
+    render(<App api={fake} />);
+    expect(splash()).not.toBeNull();
+    const gone: boolean[] = [];
+    const watch = new MutationObserver(() => {
+      if (document.querySelector('main[aria-busy="true"]') === null && document.querySelector('[role="banner"], header') !== null) gone.push(splash() === null);
+    });
+    watch.observe(document.body, { childList: true, subtree: true, attributes: true });
+    release();
+    await screen.findByRole('banner');
+    watch.disconnect();
+    expect(splash()).toBeNull();
+    expect(gone.length).toBeGreaterThan(0);
+    expect(gone.every(Boolean)).toBe(true);
+    expect(screen.getAllByRole('status').some((e) => e.textContent === 'Page loaded')).toBe(true);
+  });
+
+  test('with boot rejected it is gone when CannotDisplay draws', async () => {
+    const fake = createFake({ instance, settings: fallbackSettings });
+    fake.signInAs(fake.seed.account('unread'));
+    vi.spyOn(fake, 'boot').mockRejectedValue(new ReadFailure('offline'));
+    render(<App api={fake} />);
+    await screen.findByText(/You are not connected/u);
+    expect(splash()).toBeNull();
+  });
+
+  /* Issue #1301: the app claims the splash, so its own 20 s script limit stands down; a boot that never answers must still end in CannotDisplay. */
+  describe('a first load that never answers', () => {
+    afterEach(() => { vi.useRealTimers(); });
+    /* shouldAdvanceTime lets the fake clock creep forward with real time (20 ms per real 20 ms); a test that stops the clock one tick short of the limit passes false, or a slow machine crosses the limit by itself. */
+    const hang = (shouldAdvanceTime = true) => {
+      vi.useFakeTimers({ shouldAdvanceTime, toFake: ['setTimeout', 'clearTimeout'] });
+      const fake = createFake({ instance, settings: fallbackSettings });
+      seedDemo(fake);
+      fake.signInAs(fake.seed.account('unread'));
+      let release = () => {};
+      const held = new Promise<void>((resolve) => { release = resolve; });
+      const boot = fake.boot.bind(fake);
+      const spy = vi.spyOn(fake, 'boot').mockImplementation(async () => { await held; return boot(); });
+      return { fake, release, boot, spy };
+    };
+    const SILENT = /did not answer in time/u;
+
+    test('one tick short of the limit the splash is still up and nothing failed', async () => {
+      const { fake } = hang(false);
+      render(<App api={fake} />);
+      await act(async () => { vi.advanceTimersByTime(LOAD_LIMIT_MS - 1); });
+      expect(splash()).not.toBeNull();
+      expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    });
+
+    test('at the limit the splash is gone and CannotDisplay offers Try again', async () => {
+      const { fake } = hang();
+      render(<App api={fake} />);
+      await act(async () => { vi.advanceTimersByTime(LOAD_LIMIT_MS); });
+      expect(await screen.findByText(SILENT)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+      expect(splash()).toBeNull();
+    });
+
+    test('a boot that answers after the limit does not replace CannotDisplay', async () => {
+      const { fake, release } = hang();
+      render(<App api={fake} />);
+      await act(async () => { vi.advanceTimersByTime(LOAD_LIMIT_MS); });
+      await screen.findByText(SILENT);
+      release();
+      await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+      expect(screen.getByText(SILENT)).toBeInTheDocument();
+      expect(screen.queryByRole('banner')).toBeNull();
+    });
+
+    test('Try again after the limit, with boot answering, draws the page', async () => {
+      const { fake, boot, spy } = hang();
+      render(<App api={fake} />);
+      await act(async () => { vi.advanceTimersByTime(LOAD_LIMIT_MS); });
+      await screen.findByText(SILENT);
+      spy.mockImplementation(async () => boot());
+      await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      await waitFor(() => expect(document.querySelector('.kb-world')).not.toBeNull());
+      /* The frame is drawn again (the bare failure page has none) and the splash is over; the route's own load had hit its own limit at the same moment, which Try again does not rerun. */
+      expect(splash()).toBeNull();
+    });
+  });
+});
+
+/* The splash's board flag and the recent pages are what a signed-in player's device kept; what a load that could not tell who is signed in does to them. */
+describe('what a load leaves of the device\'s board flag and recent pages', () => {
+  const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 300)); });
+  beforeEach(() => { localStorage.setItem('kb-splash-board', '1'); localStorage.setItem('kb-recent', '["/b/general"]'); });
+
+  test('a session read that failed (offline) clears neither: the player may well still be signed in', async () => {
+    const fake = createFake({ instance, settings: fallbackSettings });
+    vi.spyOn(fake, 'session').mockRejectedValue(new ReadFailure('offline'));
+    render(<App api={fake} />);
+    await settle();
+    expect(localStorage.getItem('kb-splash-board')).toBe('1');
+    expect(localStorage.getItem('kb-recent')).toContain('/b/general');
+  });
+
+  test('a server answer of signed out clears the board flag, which only says how to draw the next splash, and keeps the recent pages', async () => {
+    const fake = createFake({ instance, settings: fallbackSettings });
+    render(<App api={fake} />);
+    await settle();
+    expect(localStorage.getItem('kb-splash-board')).toBeNull();
+    expect(localStorage.getItem('kb-recent')).toContain('/b/general');
   });
 });

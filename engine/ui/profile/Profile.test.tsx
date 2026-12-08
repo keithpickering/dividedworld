@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, test, vi } from 'vitest';
 import { PRONOUN_PRESETS } from '../../rules/pronouns.ts';
 import type { Fake } from '../data/fake.ts';
@@ -25,7 +25,7 @@ function world(fake: Fake) {
   for (let i = 0; i < 4; i++) fake.seed.post(thread, spritey, `reply ${i + 1} [b]bold[/b]`, { at: T0 + 3 * DAY + i * 3_600_000 });
   fake.seed.card(spritey, act, 'whoops', { at: T0 + 4 * DAY });
   fake.seed.post(thread, pipe, 'hello', { at: T0 + 5 * DAY });
-  fake.seed.settle({ at: Date.UTC(2026, 9, 29, 8, 17), debut: false, standings: { [spritey]: 350, [pipe]: 120 } });
+  fake.seed.settle({ at: Date.UTC(2026, 9, 29, 8, 17), standings: { [spritey]: 350, [pipe]: 120 } });
   fake.signInAs(me);
   return { me, other, spritey, pipe, waiting, thread, act };
 }
@@ -59,7 +59,7 @@ describe('the public profile', () => {
   test('a character at 0 Aura or below has no place this season: its Place says unplaced, never a number (#492)', async () => {
     const fake = buildWorld();
     const w = world(fake);
-    fake.seed.settle({ at: Date.UTC(2026, 9, 30, 8), debut: false, standings: { [w.pipe]: 0 } });
+    fake.seed.settle({ at: Date.UTC(2026, 9, 30, 8), standings: { [w.pipe]: 0 } });
     open(w.pipe, fake);
     const facts = await screen.findByRole('table', { name: 'About Pipewrench' });
     await waitFor(() => expect(fact(facts, 'Aura this season')).toHaveTextContent('0.00'));
@@ -184,7 +184,7 @@ describe('what the profile says of a class: only what its player made public', (
     expect(document.body).not.toHaveTextContent(/Heel|Face|Jabroni/u);
   });
 
-  test('the latest reveal is stated as of its date, and a later announced Turn says it has Turned since', async () => {
+  test('the latest reveal is stated as of its date, and it is the whole of what the Class fact says', async () => {
     const fake = buildWorld();
     const w = world(fake);
     fake.seed.reveal(w.pipe, w.thread, { class: 'heel', at: OCT3 });
@@ -194,7 +194,7 @@ describe('what the profile says of a class: only what its player made public', (
     expect(facts).not.toHaveTextContent('Has Turned since');
   });
 
-  test('a Turn announced after the reveal makes the statement out of date', async () => {
+  test('a Turn announced after the reveal clears the Class fact', async () => {
     const fake = buildWorld();
     const w = world(fake);
     const sys = fake.seed.thread('announcements', null, 'Turns', '');
@@ -202,8 +202,10 @@ describe('what the profile says of a class: only what its player made public', (
     fake.seed.announceTurn(w.pipe, sys.thread, { at: OCT20 });
     open(w.pipe, fake);
     const facts = await screen.findByRole('table', { name: 'About Pipewrench' });
-    await waitFor(() => expect(facts).toHaveTextContent('Revealed: Heel (Oct 3)'));
-    expect(facts).toHaveTextContent('Has Turned since (Oct 20)');
+    await waitFor(() => expect(within(facts).getByText(/^Posts/u)).toBeInTheDocument());
+    expect(facts).not.toHaveTextContent('Revealed:');
+    expect(facts).not.toHaveTextContent('Has Turned since');
+    expect(within(facts).queryByText('Class')).toBeNull();
   });
 
   test('the public record lists every reveal, and an announced Turn names the old class only if it was announced with it', async () => {
@@ -331,6 +333,51 @@ describe('past seasons, announced Turns and the size of the season', () => {
 
 });
 
+/* The stand-in a card's veil shows in place of a post's author (card notes, Part 3): the plain profile, with one glass line under its name. */
+describe('the stand-in\'s profile', () => {
+  const STAND_IN = 'This is a stand-in. It is shown in place of a post\'s author while a card hides them.';
+  const veiling = {
+    ...testInstance,
+    anonymous: { name: 'Nobody', tagline: 'Could be anyone.' },
+    cards: [...testInstance.cards, {
+      key: 'whodunnit', name: 'Whodunnit?', alignment: 'pepperoni' as const, rarity: 'rare' as const, reaches: ['post' as const], lasts: { unit: 'day' as const, count: 3 }, veil: 'author' as const,
+      playPrice: () => 0, validateConfig: () => ({ ok: true as const, value: {} }), canApply: () => ({ ok: true as const, value: undefined }),
+    }],
+  };
+
+  test('says what it is under its name, as one plain line; an ordinary character\'s profile has no such line', async () => {
+    const fake = buildWorld(undefined, veiling);
+    const w = world(fake);
+    fake.seed.cards(w.me, { whodunnit: 1 });
+    const played = await fake.playCard('whodunnit', w.pipe, w.act, {}, '');
+    expect(played.ok).toBe(true);
+    const stand = (await fake.act(w.act))!.character!;
+    renderIn(fake, <LoadedProfile id={stand} />, { path: `/c/${stand}`, instance: veiling });
+    const name = await screen.findByRole('heading', { level: 1, name: 'Nobody' });
+    expect(name.nextElementSibling).toHaveTextContent(STAND_IN);
+    expect(screen.getAllByText(STAND_IN)).toHaveLength(1);
+    cleanup();
+    renderIn(fake, <LoadedProfile id={w.pipe} />, { path: `/c/${w.pipe}`, instance: veiling });
+    await screen.findByRole('heading', { level: 1, name: 'Pipewrench' });
+    expect(screen.queryByText(STAND_IN)).toBeNull();
+  });
+
+  test('has no Group row: the stand-in is no Mod Bot and holds no rung, so its profile names no staff group (and the server answers it none)', async () => {
+    const fake = buildWorld(undefined, veiling);
+    const w = world(fake);
+    fake.seed.cards(w.me, { whodunnit: 1 });
+    expect((await fake.playCard('whodunnit', w.pipe, w.act, {}, '')).ok).toBe(true);
+    const stand = (await fake.act(w.act))!.character!;
+    renderIn(fake, <LoadedProfile id={stand} />, { path: `/c/${stand}`, instance: veiling });
+    const facts = await screen.findByRole('table', { name: 'About Nobody' });
+    expect(within(facts).queryByRole('rowheader', { name: 'Group' })).toBeNull();
+    expect(facts.querySelector('.kb-group-bar')).toBeNull();
+    cleanup();
+    renderIn(fake, <LoadedProfile id={w.pipe} />, { path: `/c/${w.pipe}`, instance: veiling });
+    expect(within(await screen.findByRole('table', { name: 'About Pipewrench' })).getByRole('rowheader', { name: 'Group' })).toBeTruthy();
+  });
+});
+
 describe('the Wearing row and the trophy case', () => {
   const shop: Instance = {
     ...testInstance,
@@ -340,7 +387,7 @@ describe('the Wearing row and the trophy case', () => {
     ],
     trophies: { kinds: [...testInstance.trophies.kinds, { key: 'belt', name: 'Test Belt', belt: true }], seasonPlaces: ['p1', 'p2', 'p3'], boss: ['belt'], demandMet: 'met' },
   };
-  const piece = (gear: string, layer: number) => ({ gear, x: 0.5, y: 0.2, w: 0.5, turn: 0, layer });
+  const piece = (gear: string, layer: number) => ({ gear, x: 0.5, y: 0.2, w: 0.5, turn: 0, layer, view: null as null });
   async function dressed() {
     const fake = buildWorld(undefined, shop);
     const owner = fake.seed.account('owner');

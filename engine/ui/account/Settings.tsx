@@ -47,6 +47,7 @@ import { usePreferenceSaves, type TipsChange } from './preferences.ts';
 import { useSession } from './session.ts';
 import './account.css';
 import { CalmRegion } from '../glass/Calm.tsx';
+import { RefusalLine } from '../glass/RefusalLine.tsx';
 
 const SMOKE: readonly Option<Preferences['smoke']>[] = [
   { value: 'full', label: 'Full' },
@@ -69,6 +70,7 @@ const POSTBIT: readonly Option<Preferences['postbit']>[] = [
 const NOTIFICATIONS: readonly { readonly kind: AlertKind; readonly title: string; readonly sentence: string }[] = [
   { kind: 'quote', title: 'Quotes', sentence: 'A post quotes one of your characters.' },
   { kind: 'framed', title: 'Words put in your mouth', sentence: "A post quotes one of your characters with words that aren't in the post it points to." },
+  { kind: 'mention', title: 'Mentions', sentence: 'A post names one of your characters.' },
   { kind: 'cardOnYours', title: 'Cards on yours', sentence: 'A card is played on one of your posts.' },
   { kind: 'cardEnded', title: 'Cards an admin ended', sentence: 'An admin ended a card one of your characters played.' },
   { kind: 'trapStruck', title: 'Traps that hit', sentence: 'A face-down card struck one of your posts, or a trap caught a card you cast.' },
@@ -76,7 +78,9 @@ const NOTIFICATIONS: readonly { readonly kind: AlertKind; readonly title: string
   { kind: 'trophy', title: 'Trophies', sentence: 'One of your characters is given a trophy.' },
   { kind: 'beltLost', title: 'Belts lost', sentence: 'One of your characters loses a belt to another.' },
   { kind: 'beltBack', title: 'Belts back', sentence: 'One of your characters holds a belt again after an admin took a taker\'s award back.' },
-  { kind: 'ruling', title: 'Rulings', sentence: 'A ruling lands on one of your characters.' },
+  { kind: 'ruling', title: 'Rulings', sentence: 'A Mod Bot, the Boss or an admin rules on one of your characters.' },
+  { kind: 'gift', title: 'Gifts', sentence: 'A gift is given to a drive on one of your characters\' posts.' },
+  { kind: 'conduct', title: 'Code of conduct', sentence: 'An admin hides or brings back one of your posts.' },
   { kind: 'settlement', title: 'Settlements', sentence: 'A settlement is in and moved your characters.' },
   { kind: 'update', title: 'Updates', sentence: 'The developer posts an update.' },
   { kind: 'followed', title: 'Followed threads', sentence: 'A thread you follow has new posts.' },
@@ -142,7 +146,7 @@ function TipsRow({ on, change }: { readonly on: boolean; readonly change: (how: 
         </label>
         <p id={`${id}-says`} className="kb-acct-row-sentence">
           Tips are the small notes that explain the board as you meet it: the HUD tour, the reaction grid, the ghost on your orbs and each card's marks. Off hides every tip and card note. On shows the ones you have not read yet.
-          Show tips again also brings back the ones you have read, and turns tips on. Replay the HUD tour shows the three steps of the tour again and turns tips on.
+          Show tips again also brings back the ones you have read, and turns tips on. Replay the HUD tour shows the tour again and turns tips on.
         </p>
         <ButtonRow>
           <GlassButton onClick={() => change('restore')}>Show tips again</GlassButton>
@@ -203,7 +207,7 @@ export function SettingsScreen({ doc }: { readonly doc?: ScreenDoc<AccountDoc> }
     return <Frame section={null}><CalmRegion as="p" className="kb-acct-lead"><GlassLink to="/sign-in">Sign in</GlassLink> to change your settings.</CalmRegion></Frame>;
   }
   if (prefs === null) {
-    return <Frame section={section}><CalmRegion className="kb-settings-section" aria-busy="true">{refusal && <p role="alert" className="kb-acct-refusal">{refusal}</p>}</CalmRegion></Frame>;
+    return <Frame section={section}><CalmRegion className="kb-settings-section" aria-busy="true">{refusal && <RefusalLine className="kb-acct-refusal">{refusal}</RefusalLine>}</CalmRegion></Frame>;
   }
 
   const signOut = async () => {
@@ -218,7 +222,7 @@ export function SettingsScreen({ doc }: { readonly doc?: ScreenDoc<AccountDoc> }
 
   const said = (
     <>
-      {refusal && <p role="alert" className="kb-acct-refusal">{refusal}</p>}
+      {refusal && <RefusalLine className="kb-acct-refusal">{refusal}</RefusalLine>}
       <p role="status" className="kb-acct-note">{saved && !refusal ? 'Saved to your account.' : ''}</p>
     </>
   );
@@ -303,9 +307,9 @@ export function SettingsScreen({ doc }: { readonly doc?: ScreenDoc<AccountDoc> }
         <p className="kb-acct-lead">These change how the board and the glass look, read and move. They never change how hard a card is to get through.</p>
         <MotionRow value={prefs.motion} onChange={(v) => change({ motion: v })} />
         <Choice legend="Smoke" options={SMOKE} value={prefs.smoke} onChange={(v) => change({ smoke: v })}
-          sentence="How much cloud sits behind the glass. Off leaves plain black. Text is readable at every setting." />
+          sentence="How much cloud sits behind the glass. Text is readable at every setting." />
         <Choice legend="Contrast" options={CONTRAST} value={prefs.contrast} onChange={(v) => change({ contrast: v })}
-          sentence="High puts solid black behind every line of text on the glass and lifts it all to at least 7:1. The smoke stays at the edges of the screen." />
+          sentence="High puts solid black behind every line of text on the glass and lifts it all to at least 7:1." />
         <TextSizeRow value={prefs.textSize} onChange={(v) => change({ textSize: v })} />
         <EffectsRow value={prefs.effects} onChange={(v) => change({ effects: v })} />
         <TiltRow value={prefs.tilt} onChange={(v) => change({ tilt: v })} />

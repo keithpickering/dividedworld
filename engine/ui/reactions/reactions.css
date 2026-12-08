@@ -1,11 +1,42 @@
 /* Reactions under a post: meta tiles (glass/meta-tile.css; the chips below are MoveNotice's and the front door's), and the picker, the glass's. */
+/* world: board */
+
+/* How far a pending tile's grace ring stands out from the tile (below): the row keeps that much clear around each tile, so the ring never meets a neighbor. The board's own 6px, which the glass's ring below reads for its inset, so ring and row cannot drift apart; the spacing scale has no 6px step, and the board's rows are not converted. */
+:root {
+  --kb-grace-reach: 6px;
+}
+
 .kb-reactions {
   position: relative;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.4em;
+  gap: 0.4em calc(2 * var(--kb-grace-reach));
   align-items: center;
   margin: 0.6em 0 0;
+}
+
+/* The one plain line a card puts under a row (who can see the totals, and until when): the board's own small text, on a line of its own. */
+.kb-reactions-line {
+  flex: 1 0 100%;
+  margin: 0;
+}
+
+/*
+ * The line a card that draws the reactions leaves in the row ("loose inside it") stands over whatever that card, or another, drew in
+ * the content area: a dark ink or a redrawn ground under the board's own small text would leave it unread. So it brings its own ground,
+ * the chips' (as everything the engine lifts over a post's ink does), and its text is the board's.
+ */
+.kb-reactions[data-kb-loose] .kb-reactions-line {
+  flex: 0 1 auto;
+  background: var(--kb-chip-bg);
+  color: var(--kb-fg);
+  padding: 0 0.5em;
+}
+
+/* The server's words for a reaction refused at its send: a line of its own under the row, until the next press on it. */
+.kb-reactions-refusal {
+  flex: 1 0 100%;
+  margin: 0;
 }
 
 .kb-chips {
@@ -33,11 +64,14 @@
 .kb-reaction-list {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.3em;
+  /* Two pending tiles side by side, or a wrapped line under one, keep their rings apart; the block padding keeps the ring off the post's edge. */
+  gap: calc(2 * var(--kb-grace-reach));
   list-style: none;
   margin: 0;
-  padding: 0;
+  padding: var(--kb-grace-reach) 0;
 }
+
+/* world: glass */
 
 /* A reaction's tile: the line is a calm, with no glow; the emoji take the system's emoji faces before the body face. */
 .kb-reaction {
@@ -46,13 +80,23 @@
   white-space: nowrap;
 }
 
+/* world: board */
+
+/* The emoji take the board's emoji faces (the tile is the glass's, the face list the board's). */
 .kb-reaction .kb-reaction-emoji {
   font-family: var(--kb-font-emoji);
 }
 
+/* Your own kind: the ring's ink is the post's own, a board token, named here for the glass's ring below. */
+.kb-reaction[data-kb-own] {
+  --kb-reaction-own-ink: var(--kb-fg);
+}
+
+/* world: glass */
+
 /* Your own kind: a ring (the ground's gap, then the ink), on your screen only. */
 .kb-reaction[data-kb-own] {
-  box-shadow: 0 0 0 2px var(--kb-glass-ground), 0 0 0 4px var(--kb-fg);
+  box-shadow: 0 0 0 2px var(--kb-glass-ground), 0 0 0 4px var(--kb-reaction-own-ink);
 }
 
 /* Inside the glass --kb-fg is not the ground's ink: the ring is the glass's own. */
@@ -61,9 +105,16 @@
   box-shadow: 0 0 0 2px var(--kb-glass-ground), 0 0 0 4px var(--kb-glass-text-hi);
 }
 
+/* world: board */
+
 /* Focus on your own kind: the ring stays, and the outline stands beyond it in the post's ink (meta-tile.css's white ring would vanish on a white post, and its ink doubling is the shadow the ring takes). */
 .kb-reaction[data-kb-own]:focus-visible {
   outline-color: var(--kb-fg);
+}
+
+/* world: glass */
+
+.kb-reaction[data-kb-own]:focus-visible {
   outline-offset: 7px;
 }
 
@@ -85,6 +136,288 @@
 /* A tile already used or out of reach dims its emoji alone, so the count and the ring keep their contrast. */
 .kb-reaction[aria-disabled="true"] .kb-reaction-emoji {
   opacity: 0.4;
+}
+
+/*
+ * The stamp (Reactions.tsx): a reaction this screen just left lands on its tile. One beat over --kb-stamp-t, the impact at 32% of it:
+ * the emoji leaps and swells, then slams back with a squash; the tile thuds under it; the seal (a ring in the kind's class color, at
+ * the own ring's place) drops from twice the tile's size onto it and fades into the own ring beneath; the wave rolls out from the
+ * impact, the shards burst, and the count rolls up from below. The class color is the instance's for the kind's quadrant
+ * (--kb-reaction-hue, set on the tile), else the glass's gold for the ready and earned. A kind chosen in the picker waits for the
+ * picker's exit (`data-kb-landed="after"`). Scale and translate are written as their own properties, so the tile keeps its skew.
+ */
+.kb-reaction {
+  --kb-stamp-t: 720ms;
+  --kb-stamp-delay: 0ms;
+  --kb-stamp-hue: var(--kb-reaction-hue, var(--kb-glass-ready));
+}
+
+.kb-reaction[data-kb-landed='after'] {
+  --kb-stamp-delay: var(--kb-motion-smooth-exit, 300ms);
+}
+
+:root[data-kb-motion-feel='snappy'] .kb-reaction {
+  --kb-stamp-t: 480ms;
+}
+
+:root[data-kb-motion-feel='snappy'] .kb-reaction[data-kb-landed='after'] {
+  --kb-stamp-delay: var(--kb-motion-snappy-exit, 140ms);
+}
+
+.kb-reaction .kb-reaction-emoji,
+.kb-reaction .kb-reaction-count,
+.kb-reaction .kb-reaction-count > span {
+  display: inline-block;
+}
+
+/*
+ * The count's window: the new number rises into it from below, as an odometer's does. Its digits are all one width, so a tile is as
+ * wide after a reaction as before it and the row beside it stays still; only a count that gains a digit (9 to 10) widens it.
+ */
+.kb-reaction .kb-reaction-count {
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  vertical-align: bottom;
+  padding-block: 0.1em;
+  margin-block: -0.1em;
+}
+
+/* The press: the tile gives at once, before any answer. */
+button.kb-reaction {
+  transition: scale 90ms cubic-bezier(0.3, 0, 0.4, 1);
+}
+
+button.kb-reaction:active:not([aria-disabled='true']) {
+  scale: 0.92;
+}
+
+/* A press waiting on its answer: the emoji bobs, so a slow answer reads as on its way (it starts late, so a quick one never shows it). */
+.kb-reaction[data-kb-sending] .kb-reaction-emoji {
+  animation: kb-stamp-wait 520ms 140ms cubic-bezier(0.45, 0, 0.55, 1) infinite alternate both;
+}
+
+@keyframes kb-stamp-wait {
+  from { translate: 0 0; scale: 1; }
+  to { translate: 0 -0.14em; scale: 1.12; }
+}
+
+.kb-reaction[data-kb-landed] {
+  position: relative;
+  z-index: 1;
+  animation: kb-stamp-thud var(--kb-stamp-t) var(--kb-stamp-delay) both;
+}
+
+@keyframes kb-stamp-thud {
+  0% { scale: 1; animation-timing-function: cubic-bezier(0.2, 0, 0.4, 1); }
+  24% { scale: 1.05; animation-timing-function: cubic-bezier(0.6, 0, 1, 1); }
+  32% { scale: 0.88; animation-timing-function: cubic-bezier(0.2, 0.8, 0.4, 1); }
+  48% { scale: 1.06; animation-timing-function: ease-in-out; }
+  66% { scale: 0.98; animation-timing-function: ease-out; }
+  100% { scale: 1; }
+}
+
+.kb-reaction[data-kb-landed] .kb-reaction-emoji {
+  animation: kb-stamp-leap var(--kb-stamp-t) var(--kb-stamp-delay) both;
+}
+
+/* The emoji stays lit through the beat, then settles to what its tile shows at rest (an own kind's dimmed face). */
+@keyframes kb-stamp-leap {
+  0% { translate: 0 0; scale: 1; opacity: 1; animation-timing-function: cubic-bezier(0.15, 0.6, 0.3, 1); }
+  24% { translate: 0 -0.55em; scale: 1.6; animation-timing-function: cubic-bezier(0.7, 0, 1, 0.6); }
+  32% { translate: 0 0.04em; scale: 1.35 0.7; animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1); }
+  46% { translate: 0 -0.08em; scale: 0.88 1.14; animation-timing-function: ease-in-out; }
+  62% { translate: 0 0; scale: 1.06 0.95; animation-timing-function: ease-out; }
+  80% { scale: 1; opacity: 1; }
+  100% { translate: 0 0; scale: 1; }
+}
+
+.kb-reaction[data-kb-landed] .kb-reaction-count > span {
+  animation: kb-stamp-count var(--kb-stamp-t) var(--kb-stamp-delay) both;
+}
+
+@keyframes kb-stamp-count {
+  0%, 30% { translate: 0 110%; }
+  48% { translate: 0 -12%; animation-timing-function: ease-out; }
+  60%, 100% { translate: 0 0; }
+}
+
+.kb-reaction-stamp {
+  position: absolute;
+  inset: -2px;
+  pointer-events: none;
+}
+
+.kb-reaction-seal,
+.kb-reaction-wave {
+  position: absolute;
+  inset: 0;
+}
+
+.kb-reaction-seal {
+  box-shadow: 0 0 0 2px var(--kb-glass-ground), 0 0 0 4px var(--kb-stamp-hue);
+  background: color-mix(in srgb, var(--kb-stamp-hue) 40%, transparent);
+  animation: kb-stamp-seal var(--kb-stamp-t) var(--kb-stamp-delay) both;
+}
+
+@keyframes kb-stamp-seal {
+  0% { scale: 2.2; opacity: 0; background-color: transparent; animation-timing-function: cubic-bezier(0.55, 0, 0.9, 0.5); }
+  32% { scale: 1; opacity: 1; animation-timing-function: ease-out; }
+  50% { background-color: transparent; }
+  70% { opacity: 1; animation-timing-function: ease-in; }
+  100% { scale: 1; opacity: 0; background-color: transparent; }
+}
+
+.kb-reaction-wave {
+  outline: 2px solid var(--kb-stamp-hue);
+  outline-offset: 2px;
+  opacity: 0;
+  animation: kb-stamp-wave var(--kb-stamp-t) var(--kb-stamp-delay) both;
+}
+
+@keyframes kb-stamp-wave {
+  0%, 31% { outline-offset: 2px; opacity: 0; }
+  32% { outline-offset: 3px; opacity: 0.9; animation-timing-function: cubic-bezier(0.1, 0.7, 0.3, 1); }
+  100% { outline-offset: 1.1em; opacity: 0; outline-width: 1px; }
+}
+
+/* A shard: a sliver on the tile's skew, laid by its index around the impact, the class color and the gold by turns. */
+.kb-reaction-shard {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0.16em;
+  height: 0.62em;
+  margin: -0.31em 0 0 -0.08em;
+  background: var(--kb-stamp-hue);
+  rotate: calc(var(--kb-shard) * 45deg + 22.5deg);
+  opacity: 0;
+  --kb-shard-reach: 2.3em;
+  animation: kb-stamp-shard var(--kb-stamp-t) var(--kb-stamp-delay) both;
+}
+
+.kb-reaction-shard:nth-child(odd) {
+  background: var(--kb-glass-ready);
+  --kb-shard-reach: 1.7em;
+}
+
+@keyframes kb-stamp-shard {
+  0%, 31% { transform: translateY(-0.6em) scaleY(0.3); opacity: 0; }
+  33% { transform: translateY(-0.95em) scaleY(1.35); opacity: 1; animation-timing-function: cubic-bezier(0.1, 0.75, 0.25, 1); }
+  100% { transform: translateY(calc(var(--kb-shard-reach) * -1)) scaleY(0.15); opacity: 0; }
+}
+
+/* A kind pressed in the picker gives at once; the picker then closes, and the row draws it pending. */
+.kb-picker-kind {
+  transition: scale 90ms cubic-bezier(0.3, 0, 0.4, 1), background-color 120ms ease-out, border-color 120ms ease-out;
+}
+
+.kb-picker-kind:active:not(:disabled):not([aria-disabled='true']) {
+  scale: 0.9;
+}
+
+/*
+ * The grace (Reactions.tsx; reaction-grace design, sections 2 and 3): a pressed kind waits on this screen before it is sent. Its tile
+ * wears a ring in the kind's class color that drains over the grace, and its count is drawn a step down in emphasis. Reactions.tsx sets
+ * --kb-grace-ms (the whole grace, from REACTION_GRACE_MS: no second number lives here) and --kb-grace-due (what is left of it as the tile
+ * is drawn), so a tile drawn partway through, by a render or by a second row of the Act, starts its ring from where it is: a negative
+ * delay of the time already spent. The ring is a conic mask on the tile's own border edge, so it skews with the tile.
+ */
+@property --kb-grace-sweep {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 360deg;
+}
+
+.kb-reaction[data-kb-pending] {
+  position: relative;
+}
+
+.kb-reaction[data-kb-pending]::after {
+  /* The ring stands the board row's reach out from the tile (the row keeps that much clear, above) and is a step thick (4px; the board drew 3, and §10 takes the larger step on a tie): inset is not tiered, so its outer edge reads the row's own var and stays where the row keeps clear, and the thickness takes the scale so no board literal feeds a glass padding. */
+  content: '';
+  position: absolute;
+  inset: calc(-1 * var(--kb-grace-reach));
+  box-sizing: border-box;
+  padding: var(--kb-glass-space-2xs);
+  pointer-events: none;
+  background: conic-gradient(var(--kb-reaction-hue, var(--kb-glass-ready)) var(--kb-grace-sweep), transparent 0);
+  /* A mask reads only alpha: currentColor is any opaque stop, as characters.css's fade does. */
+  -webkit-mask: linear-gradient(currentColor 0 0) content-box, linear-gradient(currentColor 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(currentColor 0 0) content-box exclude, linear-gradient(currentColor 0 0);
+  animation: kb-grace-drain var(--kb-grace-ms) linear calc(var(--kb-grace-due) - var(--kb-grace-ms)) both;
+}
+
+@keyframes kb-grace-drain {
+  from { --kb-grace-sweep: 360deg; }
+  to { --kb-grace-sweep: 0deg; }
+}
+
+.kb-reaction[data-kb-pending] .kb-reaction-count {
+  color: var(--kb-glass-text-2);
+}
+
+/* The press's pop: the tile's give (above) and a swell of the emoji, which settles at once. */
+.kb-reaction[data-kb-pending] .kb-reaction-emoji {
+  animation: kb-grace-pop 260ms cubic-bezier(0.2, 0.8, 0.4, 1) both;
+}
+
+@keyframes kb-grace-pop {
+  0% { scale: 1; }
+  35% { scale: 1.45; }
+  100% { scale: 1; }
+}
+
+/* The seconds left, drawn instead of the ring where nothing moves (Reactions.tsx draws it only under Off). */
+.kb-reaction-grace {
+  font-variant-numeric: tabular-nums;
+  color: var(--kb-glass-text-2);
+  /* Set apart from the count it follows ("2" and "4" must not read as 24). */
+  margin-inline-start: 0.4em;
+  padding-inline-start: 0.4em;
+  border-inline-start: 1px solid var(--kb-glass-text-2);
+}
+
+/* Off (the device's reduced motion, unless the player chose full motion, or the player's own Off): nothing moves; the ring and count are simply there. */
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-kb-motion='full']) :is(button.kb-reaction, .kb-reaction[data-kb-landed], .kb-reaction .kb-reaction-emoji, .kb-reaction .kb-reaction-count > span, .kb-reaction-stamp *, .kb-picker-kind, .kb-picker-kind > span) {
+    animation: none;
+    transition: none;
+    scale: none;
+  }
+
+  :root:not([data-kb-motion='full']) .kb-reaction-stamp,
+  :root:not([data-kb-motion='full']) .kb-reaction[data-kb-pending]::after {
+    display: none;
+    animation: none;
+  }
+}
+
+:root[data-kb-motion='reduce'] :is(button.kb-reaction, .kb-reaction[data-kb-landed], .kb-reaction .kb-reaction-emoji, .kb-reaction .kb-reaction-count > span, .kb-reaction-stamp *, .kb-picker-kind, .kb-picker-kind > span) {
+  animation: none;
+  transition: none;
+  scale: none;
+}
+
+:root[data-kb-motion='reduce'] .kb-reaction-stamp,
+:root[data-kb-motion='reduce'] .kb-reaction[data-kb-pending]::after {
+  display: none;
+  animation: none;
+}
+
+@media (forced-colors: active) {
+  .kb-reaction-stamp {
+    display: none;
+  }
+
+  /* The ring has no color to keep: the pending tile is outlined, and the seconds are in its name. */
+  .kb-reaction[data-kb-pending]::after {
+    background: none;
+    border: 2px dashed Highlight;
+    -webkit-mask: none;
+    mask: none;
+    animation: none;
+  }
 }
 
 /* React is sweet, as the glass's action tiles are. */
@@ -119,24 +452,24 @@
   --kb-dialog-pad-x: 20px;
   --kb-dialog-pad-top: 14px;
   --kb-dialog-pad-bottom: 20px;
-  --kb-dialog-close-inset: 0px;
+  /* Close stands in from the side, so the frame's clearance from the cut (glass/shell.css) is taken there and not from the bar's top. */
+  --kb-dialog-close-inset: 20px;
   width: 540px; /* Picker.tsx's POPOVER_WIDTH */
   max-width: 100%;
 }
 
 .kb-picker .kb-glass-dialog-head {
-  font-size: 1.875rem;
-  line-height: 1;
-  letter-spacing: 0.5px;
+  line-height: var(--kb-glass-leading-solid);
+  letter-spacing: var(--kb-glass-tracking-hair);
   color: var(--kb-glass-text);
 }
 
 .kb-picker-left {
   /* After the title, before Close: the count stands at the bar's right, beside Close. */
   margin-left: auto;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 800;
-  letter-spacing: 2px;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-label);
   text-transform: uppercase;
   color: var(--kb-glass-pale);
 }
@@ -144,18 +477,20 @@
 /* The field: the two axes' words above and below, the quadrants between, and the cross through them. */
 .kb-picker-field {
   position: relative;
-  margin: 10px 0 0;
+  margin: var(--kb-glass-space-s) 0 0;
+  /* The field is set in the label's size (what its words inherit is theirs to restate, and the axis labels and the quadrants do), so 1.4em is 1.4 labels. */
+  font-size: var(--kb-glass-type-label-size);
   /* The axis labels stand in this padding, above and below the grid: it grows with the label, so at a larger text size the label is never over the grid's tiles and their borders. */
-  padding: max(28px, calc(var(--kb-glass-size-label) * 1.4)) 0;
+  padding: max(var(--kb-glass-space-xl), 1.4em) 0;
 }
 
 .kb-picker-axis {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
-  font-size: var(--kb-glass-size-label);
-  font-weight: 800;
-  letter-spacing: 3px;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-wide);
   text-transform: uppercase;
   white-space: nowrap;
   color: var(--kb-glass-text-2);
@@ -170,14 +505,17 @@
   pointer-events: none;
 }
 
-.kb-picker-cross[data-kb-cross='down'] { left: 50%; top: 28px; bottom: 28px; width: 1px; }
+.kb-picker-cross[data-kb-cross='down'] { left: 50%; top: var(--kb-glass-space-xl); bottom: var(--kb-glass-space-xl); width: 1px; }
 .kb-picker-cross[data-kb-cross='across'] { top: 50%; left: 0; right: 0; height: 1px; }
 
 .kb-picker-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-auto-rows: minmax(134px, auto); /* the board's quadrant, room for a row of kinds under its label and more */
-  gap: 6px;
+  /* The board's quadrant, room for a row of kinds under its label and more. The rows are one height, the fuller quadrant's (a 1fr row in a grid of no set
+     height is as tall as the tallest row's content): a kind a card added grows every quadrant alike, so the cross at the field's middle stays in the gap
+     between them, and a column of kinds runs straight down into the quadrant below as Picker.tsx's `cells` lays the arrow keys. */
+  grid-auto-rows: minmax(134px, 1fr);
+  gap: var(--kb-glass-space-xs);
 }
 
 .kb-picker-quad {
@@ -187,8 +525,8 @@
   --kb-picker-ring: 60%;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 10px;
+  gap: var(--kb-glass-space-xs);
+  padding: var(--kb-glass-space-s);
   background: color-mix(in srgb, var(--kb-picker-fill) var(--kb-picker-tint), transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--kb-picker-fill) var(--kb-picker-ring), transparent);
 }
@@ -206,8 +544,8 @@
   /* Above the axis words' calm, whose feather lies over it. */
   position: relative;
   z-index: 1;
-  font-size: 1.5rem;
-  line-height: 1;
+  font-size: var(--kb-glass-type-lead-size);
+  line-height: var(--kb-glass-leading-solid);
   color: var(--kb-picker-large);
 }
 
@@ -219,7 +557,7 @@
 .kb-picker-kinds {
   display: grid;
   grid-template-columns: repeat(var(--kb-picker-columns, 4), 52px); /* Picker.tsx's KIND_COLUMNS for the layout */
-  gap: 4px;
+  gap: var(--kb-glass-space-2xs);
 }
 
 .kb-picker-kind {
@@ -232,25 +570,24 @@
   width: 52px;
   height: 52px;
   padding: 0;
-  font-size: 1.625rem;
-  line-height: 1;
+  font-size: var(--kb-glass-type-subhead-size);
+  line-height: var(--kb-glass-leading-solid);
   color: var(--kb-glass-text-hi);
   background: color-mix(in srgb, var(--kb-glass-text-hi) 4%, transparent);
   border: 1px solid color-mix(in srgb, var(--kb-glass-text-hi) 18%, transparent);
   cursor: pointer;
 }
 
-.kb-picker-kind:hover:not(:disabled) { background: color-mix(in srgb, var(--kb-glass-text-hi) 12%, transparent); }
-.kb-picker-kind:disabled { cursor: default; }
-.kb-picker-kind:disabled > span { opacity: 0.4; } /* the emoji only: a kind already left keeps its outline's contrast */
+.kb-picker-kind:hover:not(:disabled):not([aria-disabled='true']) { background: color-mix(in srgb, var(--kb-glass-text-hi) 12%, transparent); }
+.kb-picker-kind:disabled, .kb-picker-kind[aria-disabled='true'] { cursor: default; }
+.kb-picker-kind:disabled > span, .kb-picker-kind[aria-disabled='true'] > span { opacity: 0.4; } /* the emoji only: a kind already left keeps its outline's contrast */
 .kb-picker-kind[data-kb-own] { border: 2px solid var(--kb-glass-text-hi); }
 
 .kb-picker-hint,
 .kb-picker-none,
 .kb-picker-refusal {
-  margin: 8px 0 0;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 600;
+  margin: var(--kb-glass-space-xs) 0 0;
+  font-size: var(--kb-glass-type-body-size);
   color: var(--kb-glass-text-2);
 }
 
@@ -261,7 +598,7 @@
   padding: 0;
 }
 
-/* In a window without the popover's room (a phone): a sheet above the HUD (Overlay.tsx), the kinds two across, at the phone's sizes. */
+/* In a window without the popover's room (a phone): a sheet above the HUD (Overlay.tsx), the kinds two across. Its text takes the roles' phone sizes by itself. */
 .kb-glass-dialog.kb-picker[data-kb-place='sheet'] {
   width: auto;
   --kb-dialog-pad-x: 16px;
@@ -272,24 +609,12 @@
 
 .kb-picker[data-kb-place='sheet'] .kb-glass-dialog-head,
 .kb-picker[data-kb-place='sheet'] .kb-picker-label {
-  font-size: var(--kb-glass-size-phone-display);
   /* Room in its own box for its descender, inside its calm's interior. */
-  line-height: 1.15;
-}
-
-.kb-picker[data-kb-place='sheet'] .kb-picker-left,
-.kb-picker[data-kb-place='sheet'] .kb-picker-hint,
-.kb-picker[data-kb-place='sheet'] .kb-picker-none,
-.kb-picker[data-kb-place='sheet'] .kb-picker-refusal {
-  font-size: var(--kb-glass-size-phone-body);
-}
-
-.kb-picker[data-kb-place='sheet'] .kb-picker-axis {
-  font-size: var(--kb-glass-size-phone-small);
+  line-height: var(--kb-glass-leading-snug);
 }
 
 .kb-picker[data-kb-place='sheet'] .kb-picker-grid {
-  grid-auto-rows: auto;
+  grid-auto-rows: 1fr; /* one height still, with no floor: the sheet's kinds are two across */
 }
 
 .kb-picker[data-kb-place='sheet'] .kb-picker-kinds {

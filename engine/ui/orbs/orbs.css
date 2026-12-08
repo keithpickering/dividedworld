@@ -7,6 +7,8 @@
  * gloss sits over all. Sizes in em, so the orbs scale with the HUD's text, unless the place they
  * stand in sets an orb's size and the gap between them (`--kb-orb-size`, `--kb-orb-gap`).
  */
+/* world: glass */
+
 .kb-orbs {
   display: inline-flex;
   align-items: center;
@@ -77,18 +79,18 @@
   font-family: var(--kb-glass-font-display);
   /* The display face's one weight: an inherited 600 would draw it in a faux bold. */
   font-weight: 400;
-  font-size: var(--kb-glass-size-display-xs);
+  font-size: var(--kb-glass-type-label-size-main);
   color: var(--kb-glass-text-hi);
 }
 
 .kb-orbs-cap {
-  font-size: var(--kb-glass-size-label);
+  font-size: var(--kb-glass-type-label-size-main);
   color: var(--kb-glass-text-2);
 }
 
 .kb-orbs-pending,
 .kb-orbs-over {
-  font-size: var(--kb-glass-size-label);
+  font-size: var(--kb-glass-type-label-size-main);
   color: var(--kb-glass-estimate);
 }
 
@@ -102,7 +104,7 @@
 
 .kb-orbs-way {
   flex-basis: 100%;
-  font-size: var(--kb-glass-size-label);
+  font-size: var(--kb-glass-type-label-size-main);
   font-weight: 600;
   color: var(--kb-glass-estimate);
 }

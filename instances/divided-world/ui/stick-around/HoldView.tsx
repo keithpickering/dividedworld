@@ -30,6 +30,7 @@ import { when } from '../../../../engine/ui/thread/lines.tsx';
 import { stickAround } from '../../cards/stick-around.ts';
 import type { HoldStageValue } from './Effect.tsx';
 import { barStep, countPresses, FULL, pushPastEnd } from '../../cards/stick-around/hold.ts';
+import { RefusalLine } from '../../../../engine/ui/glass/RefusalLine.tsx';
 
 /** What a scrolling key scrolls by, as the browser would: a line of arrows, or most of a screen for a page. */
 const ARROW = 48;
@@ -252,7 +253,7 @@ export function HoldView({ post, play, stage, release, onBreakFree, marks, words
                 <span className="kb-hold-check-words">{sentence}</span>
               </span>
             </label>
-            {refused && <p role="alert" className="kb-hold-refused">{refused}</p>}
+            {refused && <RefusalLine className="kb-hold-refused">{refused}</RefusalLine>}
           </section>
         </div>
         <div className="kb-hold-foot">

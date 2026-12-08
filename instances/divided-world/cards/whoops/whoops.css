@@ -11,8 +11,9 @@
 }
 
 /*
- * The frame holds the words. In the ORIGIN box it clips the ink at its own edge. In the thread the effect lets the ink out
- * (Effect.tsx) to the post body's corner, so the ink reaches the body's borders over the tag's row and the reactions row. A vertical
+ * The frame holds the words. Where no content area surrounds it (Stick Around's view) it clips the ink at its own edge. Wherever there is
+ * one, a post's body in the thread or the ORIGIN box's area, the effect lets the ink out (Effect.tsx) to that area's corner, so the ink
+ * reaches its borders over the tag's row and the reactions row. A vertical
  * drag still scrolls the page; a sideways one scrubs (the effect keeps the same on the post body it takes touches on).
  */
 .kb-whoops-frame {
@@ -22,10 +23,12 @@
 }
 
 /*
- * The ink and the suds canvases are placed and sized by the effect, to the body's box (inline left, top, width and height), and
+ * The ink is one canvas for each band near the viewport of each layer that is not gone (`data-kb-band`, `data-kb-layer`), placed and
+ * sized by the effect over its band of the body's box (inline left, top, width and height); the suds are one canvas over the box. All
  * mark themselves `data-kb-effect-ink`: the thread's sheet (thread/thread.css) puts them above the words and below what the engine
  * lifts (`data-kb-over-ink`: the reactions row, the spun line), so those stay in front, visible and usable, even when another card's
- * effect wraps this one. The suds canvas comes after the ink in order, at the same level, so it is drawn over it.
+ * effect wraps this one. The layers are stacked in order at the same level, each over the one before, and the suds canvas comes after
+ * them, so it is drawn over them all.
  */
 .kb-whoops-ink,
 .kb-whoops-suds {
@@ -44,7 +47,7 @@
 .kb-whoops-ink-legend {
   padding: 0;
   font-family: var(--kb-glass-font-body);
-  font-size: var(--kb-glass-size-label);
+  font-size: var(--kb-glass-type-label-size-main);
   font-weight: 800;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -101,7 +104,7 @@
 }
 
 .kb-whoops-pick-label {
-  font-size: var(--kb-glass-size-body);
+  font-size: var(--kb-glass-type-body-size-main);
   color: var(--kb-glass-text-2);
 }
 

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { parse } from '../../bbcode/parse.ts';
+import { holds, quoteHeld, quoteSource } from '../../bbcode/quoted.ts';
 import { applyTool, diffRange, framedIn, quoteSomeone, quoteText } from './text.ts';
 
 describe('what a toolbar press does to the text', () => {
@@ -38,6 +39,20 @@ describe('what a toolbar press does to the text', () => {
     expect(quoteText('', 'id1', 'words')).toBe('[quote=id1]words[/quote]\n');
     expect(quoteText('mine', 'id1', 'words')).toBe('mine\n[quote=id1]words[/quote]\n');
     expect(quoteText('mine\n', 'id1', 'words')).toBe('mine\n[quote=id1]words[/quote]\n');
+  });
+  test('a post that ends inside an open inline spoiler or link is closed before the quote ends, so the quote is never forged', () => {
+    const POST = '2a8fad5b-d9cb-469f-a165-70867728950e';
+    const bodies = [
+      '[quote="Geno"x]a[/quote] [ispoiler]a[quote=x]b[/quote]c [img=x]https://a.example/c.png[/img]',
+      '[b]bold [ispoiler]hidden [i]more',
+      'see [url=https://a.example/x]a link [quote=x]b[/quote] and more',
+      '[url]https://a.example/y',
+    ];
+    for (const body of bodies) {
+      const held = quoteHeld(parse(quoteText('', POST, body))).get(POST) ?? [];
+      expect(held.length).toBeGreaterThan(0);
+      expect(held.filter((pieces) => !holds(quoteSource(parse(body)), pieces))).toEqual([]);
+    }
   });
 });
 

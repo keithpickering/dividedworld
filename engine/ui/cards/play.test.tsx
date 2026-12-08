@@ -6,19 +6,19 @@
  * three, a wallet of 4.62, a long post (812 characters, so Whoops! costs 0.25 more on it) and a
  * post that already carries three Whoops!.
  */
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect, useId, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { landsOn, ok, refuse, type CardRules } from '../../rules/cards.ts';
+import { isLive, landsOn, ok, refuse, type CardRules } from '../../rules/cards.ts';
 import type { Instance } from '../../rules/types.ts';
 import { LOST_ANSWER } from '../data/api.ts';
-import { plainRefusal } from './faces.ts';
+import { sentence } from '../glass/sentence.ts';
 import { LensHost } from './Lens.tsx';
 import { Frame } from '../frame/Frame.tsx';
 import { hudKey, usePlayer } from '../player.tsx';
 import { usePlay } from './play.tsx';
-import { buildWorld, renderIn, testInstance } from '../test-world.tsx';
+import { buildWorld, renderIn, testCutter, testInstance } from '../test-world.tsx';
 import { ThreadScreen } from '../thread/Thread.tsx';
 import type { Answer } from '../data/api.ts';
 import type { CardUi, ComposeProps, ConfigFormProps } from './types.ts';
@@ -91,11 +91,12 @@ function world(server: Instance = instance) {
   return { fake, thread, ids: [p1, p2, p3, p4], pipe, me, other, hooligan, gloomba };
 }
 
-async function open(w: ReturnType<typeof world>, ui: CardUi[] = cards) {
+/** `hand` is how many postcards the world's player holds: three (two Whoops! and a Stick Around) unless the test dealt more. */
+async function open(w: ReturnType<typeof world>, ui: CardUi[] = cards, on: Instance = instance, hand = 3) {
   /* The screens on the compiled instance, given the settings the backend reads, as the app gives them (web/src/App.tsx). */
-  renderIn(w.fake, <Frame><LoadedThread thread={w.thread} /></Frame>, { path: `/t/${w.thread}`, instance, cards: ui, settings: { postMaxLength: 1000, cardEconomy: (await w.fake.settings()).cardEconomy } });
+  renderIn(w.fake, <Frame><LoadedThread thread={w.thread} /></Frame>, { path: `/t/${w.thread}`, instance: on, cards: ui, settings: { postMaxLength: 1000, cardEconomy: (await w.fake.settings()).cardEconomy } });
   await screen.findByRole('article', { name: /^Post 4 /u });
-  await screen.findByRole('button', { name: /^Hand, 3 postcards/u });
+  await screen.findByRole('button', { name: new RegExp(`^Hand, ${hand} postcards`, 'u') });
 }
 const post = (seq: number) => document.getElementById(`post-${seq}`)!;
 const handButton = () => screen.getByRole('button', { name: /^Hand, \d postcards?/u });
@@ -180,6 +181,109 @@ describe('where the ghost mark stands', () => {
     await arm(user);
     await user.click(here(2)!);
     expect(await screen.findByRole('dialog', { name: /Whoops!/u })).toBeInTheDocument();
+  });
+});
+
+/* A Cheap Shot up (the Cheap Shot design, section 3.4): the cast form says the Move uses it up, and the ward it gets past no longer hides the card. */
+describe('with a pierce up', () => {
+  const shotRules: CardRules = { key: 'cheap-shot', name: 'Cheap Shot', alignment: 'salty', rarity: 'rare', play: 'use', gimmick: { kind: 'pierce', upTo: 'uncommon' }, playPrice: () => 0, canApply: (t, e, _config, now) => landsOn({ key: 'cheap-shot' }, t, e, now), validateConfig: (c) => ok(c) };
+  const withShot: Instance = { ...instance, cards: [...instance.cards, shotRules] };
+  const asked = async (w: ReturnType<typeof world>, up: boolean) => {
+    const real = w.fake.effectsAbove.bind(w.fake);
+    const above = vi.spyOn(w.fake, 'effectsAbove').mockImplementation(async (...args) => {
+      const read = await real(...args);
+      if (!up || !args[0].includes(w.pipe)) return read;
+      const act = { id: 'shot-1', character: w.pipe, kind: 'card', thread: w.thread, targetActId: null, seq: null, createdAt: '2026-10-29T21:00:00Z', payload: { card: 'cheap-shot', reach: 'character', character: w.pipe, ends: '2999-01-01T00:00:00.000Z' }, currentPayload: {}, editedAt: null, shownEditedAt: null } as const;
+      return [...read, { play: act.id, reach: 'character' as const, target: w.pipe, endsAt: '2999-01-01T00:00:00.000Z', act }];
+    });
+    const user = userEvent.setup();
+    await open(w, cards, withShot);
+    await arm(user);
+    await waitFor(() => expect(above).toHaveBeenCalled());
+    return { user, above };
+  };
+  test('the form says the Move uses up the Cheap Shot, and not without one', async () => {
+    const w = world();
+    const { user } = await asked(w, true);
+    await user.click(await within(post(2)).findByRole('button', { name: 'Play Whoops! on post 2' }));
+    const form = await screen.findByRole('dialog', { name: /Whoops!/u });
+    expect(within(form).getByText('This Move uses up your Cheap Shot.')).toBeInTheDocument();
+    cleanup();
+    const bare = world();
+    const next = await asked(bare, false);
+    await next.user.click(await within(post(2)).findByRole('button', { name: 'Play Whoops! on post 2' }));
+    const plain = await screen.findByRole('dialog', { name: /Whoops!/u });
+    expect(within(plain).queryByText(/uses up your/u)).toBeNull();
+  });
+  test('the form setting a Move face down says nothing of using up the Cheap Shot, and says it again when switched back to playing', async () => {
+    const w = world();
+    const { user } = await asked(w, true);
+    await user.click(await within(post(3)).findByRole('button', { name: 'Play Whoops! on post 3' }));
+    const form = await screen.findByRole('dialog', { name: /Whoops!/u });
+    expect(within(form).getByText('This Move uses up your Cheap Shot.')).toBeInTheDocument();
+    await user.click(within(form).getByRole('radio', { name: 'Set face down' }));
+    expect(within(form).queryByText(/uses up your/u)).toBeNull();
+    await user.click(within(form).getByRole('radio', { name: 'Play it now' }));
+    expect(within(form).getByText('This Move uses up your Cheap Shot.')).toBeInTheDocument();
+  });
+  test('every ghost mark on the page shares one read of the acting character\'s plays', async () => {
+    const w = world();
+    const { above } = await asked(w, true);
+    await screen.findByRole('button', { name: 'Play Whoops! on post 2' });
+    expect(above.mock.calls.filter(([chars]) => chars.length === 1 && chars[0] === w.pipe)).toHaveLength(1);
+  });
+});
+
+/* The pierce the store holds, as the page reads it (pierce.ts): a Move that names it ends it, a ward's refusal turns on it, and a failed read is made again. */
+describe('the page\'s pierce', () => {
+  const shotRules: CardRules = { key: 'cheap-shot', name: 'Cheap Shot', alignment: 'salty', rarity: 'rare', play: 'use', gimmick: { kind: 'pierce', upTo: 'uncommon' }, playPrice: () => 0, canApply: (t, e, _config, now) => landsOn({ key: 'cheap-shot' }, t, e, now), validateConfig: (c) => ok(c) };
+  const shield: CardRules = { key: 'shield', name: 'Shield', alignment: 'sweet', rarity: 'uncommon', play: 'use', gimmick: { kind: 'ward', upTo: 'uncommon' }, playPrice: () => 0, canApply: (t, e, _config, now) => landsOn({ key: 'shield' }, t, e, now), validateConfig: (c) => ok(c) };
+  const server: Instance = { ...instance, cards: [...instance.cards, shotRules, shield] };
+  /** The thread under a live uncommon Shield on post 2, the acting character holding a Cheap Shot or not, and a Move that names it or not. */
+  const draw = async (up: boolean, spends: boolean) => {
+    const w = world();
+    w.fake.seed.card(w.gloomba, w.ids[1]!, 'shield', { message: 'no', layer: 1, config: {} });
+    const real = w.fake.effectsAbove.bind(w.fake);
+    vi.spyOn(w.fake, 'effectsAbove').mockImplementation(async (...args) => {
+      const read = await real(...args);
+      if (!up || !args[0].includes(w.pipe)) return read;
+      const shot = { id: 'shot-1', character: w.pipe, kind: 'card', thread: w.thread, targetActId: null, seq: null, createdAt: '2026-10-29T21:00:00Z', payload: { card: 'cheap-shot', reach: 'character', character: w.pipe, ends: '2999-01-01T00:00:00.000Z' }, currentPayload: {}, editedAt: null, shownEditedAt: null } as const;
+      const move = { ...shot, id: 'move-1', targetActId: w.ids[1]!, seq: 5, payload: { card: 'whoops', pierce: { by: 'shot-1', card: 'cheap-shot' } } } as const;
+      return [...read, { play: shot.id, reach: 'character' as const, target: w.pipe, endsAt: '2999-01-01T00:00:00.000Z', act: shot }, ...(spends ? [{ play: move.id, reach: 'post' as const, target: w.ids[1]!, endsAt: null, act: move }] : [])] as typeof read;
+    });
+    const user = userEvent.setup();
+    await open(w, cards, server);
+    await arm(user);
+    return { w, user };
+  };
+  test('a ghost mark is drawn on a post under an uncommon ward with a pierce up', async () => {
+    await draw(true, false);
+    expect(await within(post(2)).findByRole('button', { name: 'Play Whoops! on post 2' })).toBeInTheDocument();
+  });
+  test('and none without one', async () => {
+    await draw(false, false);
+    await within(post(3)).findByRole('button', { name: 'Play Whoops! on post 3' });
+    expect(here(2)).toBeNull();
+  });
+  test('a pierce a Move has named is spent: the ward turns the card away again', async () => {
+    await draw(true, true);
+    await within(post(3)).findByRole('button', { name: 'Play Whoops! on post 3' });
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Hand, 3 postcards/u })).toBeInTheDocument());
+    expect(here(2)).toBeNull();
+  });
+  test('a read of the acting character\'s plays that failed is made again by the next ask', async () => {
+    const w = world();
+    const real = w.fake.effectsAbove.bind(w.fake);
+    const read = vi.spyOn(w.fake, 'effectsAbove').mockRejectedValueOnce(new Error('down'));
+    read.mockImplementation(real);
+    const mine = () => read.mock.calls.filter(([c]) => c.length === 1 && c[0] === w.pipe).length;
+    const user = userEvent.setup();
+    await open(w, cards, server);
+    await arm(user);
+    await waitFor(() => expect(mine()).toBe(1));
+    await user.keyboard('{Escape}');
+    await arm(user);
+    await waitFor(() => expect(mine()).toBe(2));
   });
 });
 
@@ -469,6 +573,22 @@ describe('the play form', () => {
     expect(462 - (await w.fake.wallet()).balance).toBe(40);
   });
 
+  /* A card may price a play from the effects already on the post: the form hands the rules the same plays the server reads. */
+  test('a card that prices from the plays already on the post is priced with them, in the surcharge row and the cost', async () => {
+    const user = userEvent.setup();
+    const reading: CardRules<{ color: string }> = { ...whoopsRules, playPrice: (_s, _t, _c, effects) => 100 * effects.filter((e) => e.card === 'whoops' && isLive(e)).length };
+    const served: Instance = { ...instance, cards: [reading, stickRules] };
+    const w = world(served);
+    for (const layer of [1, 2]) w.fake.seed.card(w.gloomba, w.ids[1]!, 'whoops', { message: `layer ${layer}`, layer, config: { color: '#ff2bd6' } });
+    await open(w, cards, served);
+    const form = await playHere(user, 2);
+    expect(within(form).getByText('To pay now').closest('div')!.textContent).toContain('2.00');
+    expect(within(form).getByText('Long post, +0.25 per 500 characters').closest('div')!.textContent).toContain('2.00');
+    await user.click(within(form).getByRole('button', { name: 'Play as Pipewrench' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(462 - (await w.fake.wallet()).balance).toBe(200);
+  });
+
   test('on a post by another of the player\'s own characters it says so, and not on anyone else\'s', async () => {
     const user = userEvent.setup();
     const w = world();
@@ -513,7 +633,7 @@ describe('the play form', () => {
     expect(here(1)).toBeNull();
     expect(screen.getByRole('status', { name: 'Playing a card' })).toHaveTextContent('Played Whoops! on Gloomba\'s post #2.');
     /* The play kept the ink the player chose. */
-    const played = (await w.fake.cardsOn(w.ids[1]!, 10)).at(-1)!;
+    const played = (await w.fake.postPlays([w.ids[1]!])).plays.at(-1)!;
     expect(played.payload).toMatchObject({ card: 'whoops', layer: 1, message: 'you dropped your ink', config: { color: '#19e3ff' } });
   });
 
@@ -568,7 +688,7 @@ describe('the play form', () => {
     const before = rows.mock.calls.length;
     await user.click(within(form).getByRole('button', { name: 'Play as Pipewrench' }));
     const words = await within(form).findByRole('alert');
-    expect(words).toHaveTextContent(plainRefusal(LOST_ANSWER));
+    expect(words).toHaveTextContent(sentence(LOST_ANSWER, []));
     expect(words).toHaveTextContent('Your play is not on the post yet.');
     expect(rows.mock.calls.length).toBeGreaterThan(before);
     /* Never a blind resend: it waits for the player, who presses what the button now says. */
@@ -576,7 +696,7 @@ describe('the play form', () => {
     await user.click(within(form).getByRole('button', { name: 'Play again anyway' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(lost).toHaveBeenCalledTimes(2);
-    expect(await w.fake.cardsOn(w.ids[1]!, 10)).toHaveLength(1);
+    expect((await w.fake.postPlays([w.ids[1]!])).plays).toHaveLength(1);
   });
 
   test('a lost answer for a play that did go through is found on the post, and the form finishes', async () => {
@@ -592,7 +712,7 @@ describe('the play form', () => {
     await user.click(within(form).getByRole('button', { name: 'Play as Pipewrench' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(lost).toHaveBeenCalledTimes(1);
-    expect(await w.fake.cardsOn(w.ids[1]!, 10)).toHaveLength(1);
+    expect((await w.fake.postPlays([w.ids[1]!])).plays).toHaveLength(1);
     expect(await within(post(2)).findByRole('button', { name: /^Whoops!, 1 play, .* Opens the cards on this post\.$/u })).toBeInTheDocument();
     await waitFor(() => expect(handButton()).toHaveAccessibleName('Hand, 2 postcards'));
     await act(async () => {});
@@ -650,7 +770,7 @@ describe('from the Task 3 quality review', () => {
 
   describe('a play that did not take (0149)', () => {
     /* A card that writes: its play whose first generation failed was refunded and is over, so it is no layer on the post. */
-    const writing = { ...whoopsRules, writes: { tokens: () => 40, frame: () => ({ prompt: '', stop: [] as string[] }) } };
+    const writing = { ...whoopsRules, writes: { sampling: { temperature: 0.9, topP: 0.95 }, tokens: () => 40, frame: () => ({ prompt: '', stop: [] as string[] }) } };
     const server: Instance = { ...instance, cards: [writing, stickRules] };
     const three = (w: ReturnType<typeof world>) => [1, 2, 3].map((layer) => w.fake.seed.card(w.gloomba, w.ids[1]!, 'whoops', { message: `layer ${layer}`, layer, config: { color: '#ff2bd6' } }));
 
@@ -665,8 +785,8 @@ describe('from the Task 3 quality review', () => {
       expect(within(form).getByRole('button', { name: 'Play as Pipewrench' })).toBeEnabled();
       await user.click(within(form).getByRole('button', { name: 'Play as Pipewrench' }));
       await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Whoops!' })).toBeNull());
-      /* Three plays are live now, the one that did not take among four: a fourth is refused, in the form as at the server. */
-      expect((await w.fake.cardsOn(w.ids[1]!, 10)).filter((a) => a.kind === 'card')).toHaveLength(4);
+      /* Three plays are live now (the one that did not take is over and no stand-in, so the page no longer holds it; it counts as a play that did not take): a fourth is refused, in the form as at the server. */
+      expect((await w.fake.postPlays([w.ids[1]!])).plays.filter((a) => a.kind === 'card')).toHaveLength(3);
       await waitFor(() => expect(here(2)).toBeNull());
     });
 
@@ -1277,14 +1397,14 @@ describe('a card that is played on the post (CardUi.Compose)', () => {
       document.documentElement.style.removeProperty('scroll-padding-bottom');
     });
 
-    test('a post whose top is off screen is scrolled to, smoothly', async () => {
+    test('a post whose top is off screen is scrolled to, at once', async () => {
       const user = userEvent.setup();
       await onPost();
       const scroll = vi.fn();
       body(2).scrollIntoView = scroll;
       topAt(2, -400);
       await open(user);
-      expect(scroll).toHaveBeenCalledWith({ block: 'start', behavior: 'smooth' });
+      expect(scroll).toHaveBeenCalledWith({ block: 'start', behavior: 'instant' });
     });
 
     test('under reduced motion the scroll is instant', async () => {
@@ -1295,7 +1415,7 @@ describe('a card that is played on the post (CardUi.Compose)', () => {
       body(2).scrollIntoView = scroll;
       topAt(2, -400);
       await open(user);
-      expect(scroll).toHaveBeenCalledWith({ block: 'start', behavior: 'auto' });
+      expect(scroll).toHaveBeenCalledWith({ block: 'start', behavior: 'instant' });
     });
 
     test('a post wholly inside the clear area is not scrolled', async () => {
@@ -1315,7 +1435,7 @@ describe('a card that is played on the post (CardUi.Compose)', () => {
       body(2).scrollIntoView = scroll;
       boxAt(2, 300, 300);
       await open(user);
-      expect(scroll).toHaveBeenCalledWith({ block: 'start', behavior: 'smooth' });
+      expect(scroll).toHaveBeenCalledWith({ block: 'start', behavior: 'instant' });
     });
 
     test('a post taller than the clear area whose top is already at its top is not scrolled again', async () => {
@@ -1341,7 +1461,7 @@ describe('a card that is played on the post (CardUi.Compose)', () => {
       document.documentElement.style.scrollPaddingBottom = '400px';
       await user.click(screen.getByRole('button', { name: 'Screen is up' }));
       await frame();
-      expect(scroll).toHaveBeenCalledWith({ block: 'start', behavior: 'smooth' });
+      expect(scroll).toHaveBeenCalledWith({ block: 'start', behavior: 'instant' });
       expect(scroll).toHaveBeenCalledTimes(1);
     });
 
@@ -1361,5 +1481,361 @@ describe('a card that is played on the post (CardUi.Compose)', () => {
       await frame();
       expect(scroll).toHaveBeenCalledTimes(1);
     });
+  });
+});
+
+/* A card that carries a reply (Line Cutter's rule): the form holds an editor for the post written under the post played on, and the play waits for words in it. */
+describe('the play form of a card that replies', () => {
+  const replying: Instance = { ...instance, cards: [...instance.cards, testCutter] };
+  const ui: CardUi[] = [...cards, { key: 'cutter', art: { color: '#e8a33d', ink: '#1a1300', canvas: '', mark: '', credit: 'Test' }, describe: () => 'Cuts a reply in under a post.' }];
+  const REPLY = 'Excuse me, I was next.';
+  async function setup() {
+    const w = world(replying);
+    w.fake.seed.cards(w.me, { whoops: 2, 'stick-around': 1, cutter: 2 });
+    await open(w, ui, replying, 5);
+    return w;
+  }
+  const armCutter = async (user: ReturnType<typeof userEvent.setup>, seq: number) => {
+    await user.click(handButton());
+    await user.click(within(drawer()).getByRole('button', { name: /^Cutter, /u }));
+    await user.click(within(post(seq)).getByRole('button', { name: `Play Cutter on post ${seq}` }));
+    return screen.findByRole('dialog', { name: 'Cutter' });
+  };
+  const play = (form: HTMLElement) => within(form).getByRole('button', { name: /^Play as Pipewrench/u });
+
+  test('the editor, labeled "Your reply", is in the form of a card that replies and in no other', async () => {
+    const user = userEvent.setup();
+    const w = await setup();
+    const form = await armCutter(user, 2);
+    const editor = within(form).getByRole('textbox', { name: 'Your reply' });
+    expect(editor).toHaveAccessibleDescription(/Posted with the card, right under that post\./u);
+    expect(within(form).getByText('Posted with the card, right under that post.')).toBeInTheDocument();
+    expect(within(form).getByRole('textbox', { name: 'Your message' })).toBeInTheDocument();
+    /* The post's own bound: the editor counts against it. */
+    expect(within(form).getByText('0 of 1000')).toBeInTheDocument();
+  });
+
+  test('another card\'s form has no editor', async () => {
+    const user = userEvent.setup();
+    await setup();
+    await arm(user);
+    await user.click(within(post(2)).getByRole('button', { name: 'Play Whoops! on post 2' }));
+    const other = await screen.findByRole('dialog', { name: 'Whoops!' });
+    expect(within(other).queryByRole('textbox', { name: 'Your reply' })).toBeNull();
+    expect(within(other).getByRole('textbox', { name: 'Your message' })).toBeInTheDocument();
+  });
+
+  test('Play waits for a reply with a letter or a digit in it', async () => {
+    const user = userEvent.setup();
+    await setup();
+    const form = await armCutter(user, 2);
+    expect(play(form)).toBeDisabled();
+    const editor = within(form).getByRole('textbox', { name: 'Your reply' });
+    await user.type(editor, '  ... !?  ');
+    expect(play(form)).toBeDisabled();
+    await user.clear(editor);
+    await user.type(editor, 'a1');
+    expect(play(form)).toBeEnabled();
+  });
+
+  test('a reply longer than a post may be keeps Play disabled until it is cut back', async () => {
+    const user = userEvent.setup();
+    await setup();
+    const form = await armCutter(user, 2);
+    const editor = within(form).getByRole('textbox', { name: 'Your reply' });
+    await user.click(editor);
+    await user.paste('a'.repeat(1001));
+    expect(play(form)).toBeDisabled();
+    await user.keyboard('{Backspace}');
+    expect(play(form)).toBeEnabled();
+  });
+
+  test('Ctrl+Enter in the editor plays only where Play is enabled: not on an empty reply, not on one that is too long', async () => {
+    const user = userEvent.setup();
+    const w = await setup();
+    const sent = vi.spyOn(w.fake, 'playCard');
+    const form = await armCutter(user, 2);
+    const editor = within(form).getByRole('textbox', { name: 'Your reply' });
+    await user.click(editor);
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    await user.paste('a'.repeat(1001));
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    expect(sent).not.toHaveBeenCalled();
+    await user.keyboard('{Backspace}{Control>}{Enter}{/Control}');
+    await waitFor(() => expect(sent).toHaveBeenCalledTimes(1));
+  });
+
+  test('the fake backend is given the words of the reply with the play, and the post is played on', async () => {
+    const user = userEvent.setup();
+    const w = await setup();
+    const sent = vi.spyOn(w.fake, 'playCard');
+    const form = await armCutter(user, 2);
+    await user.type(within(form).getByRole('textbox', { name: 'Your reply' }), REPLY);
+    await user.click(play(form));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(sent).toHaveBeenCalledTimes(1);
+    expect(sent.mock.calls[0]![0]).toBe('cutter');
+    expect(sent.mock.calls[0]![2]).toBe(w.ids[1]);
+    expect(sent.mock.calls[0]![8]).toEqual({ body: REPLY });
+    expect((await w.fake.postPlays([w.ids[1]!])).plays.map((a) => a.payload.card)).toEqual(['cutter']);
+  });
+
+  test('the framing the editor holds goes with the words', async () => {
+    const user = userEvent.setup();
+    const w = await setup();
+    const sent = vi.spyOn(w.fake, 'playCard');
+    const form = await armCutter(user, 2);
+    const who = w.gloomba;
+    await user.click(within(form).getByRole('textbox', { name: 'Your reply' }));
+    await user.paste(`[quote user=${who}]said it[/quote]`);
+    await user.click(play(form));
+    await waitFor(() => expect(sent).toHaveBeenCalled());
+    const reply = sent.mock.calls[0]![8] as { body: string; framing?: string[] };
+    expect(reply.body).toBe(`[quote user=${who}]said it[/quote]`);
+    expect(reply.framing).toEqual([who]);
+  });
+
+  test('it is only ever cast face up: no face-down choice, even on one\'s own post, where another card is asked how', async () => {
+    const user = userEvent.setup();
+    await setup();
+    const form = await armCutter(user, 3);
+    expect(within(form).queryByRole('group', { name: 'How to play it' })).toBeNull();
+    expect(within(form).queryByRole('radio', { name: 'Set face down' })).toBeNull();
+  });
+
+  test('where another card is asked how to be played on one\'s own post, this one is not', async () => {
+    const user = userEvent.setup();
+    await setup();
+    await arm(user);
+    await user.click(within(post(3)).getByRole('button', { name: 'Play Whoops! on post 3' }));
+    const asked = await screen.findByRole('dialog', { name: 'Whoops!' });
+    expect(within(asked).getByRole('radio', { name: 'Set face down' })).toBeInTheDocument();
+  });
+
+  test('an answer lost after the play went through: the look finds the play, the form closes, and the thread draws the reply under its post though no broadcast came', async () => {
+    const user = userEvent.setup();
+    const w = await setup();
+    const form = await armCutter(user, 2);
+    await user.type(within(form).getByRole('textbox', { name: 'Your reply' }), REPLY);
+    w.fake.seed.loseNextAnswer(true);
+    w.fake.broadcast.hold();
+    await user.click(play(form));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Cutter' })).toBeNull());
+    const reply = await screen.findByRole('article', { name: /^Post 5 by Pipewrench, cut in under post 2$/u });
+    expect(post(2).nextElementSibling).toBe(reply);
+  });
+
+  /** The next cast comes back caught: the play's Act as the server writes it, naming the set that caught it, with no reply made. */
+  const caughtOnce = (w: Awaited<ReturnType<typeof setup>>) => {
+    /* The fake wrote an ordinary play: its broadcast is held, so the screen hears only the caught Act it was answered with. */
+    w.fake.broadcast.hold();
+    const real = w.fake.playCard.bind(w.fake);
+    return vi.spyOn(w.fake, 'playCard').mockImplementationOnce(async (...args) => {
+      const answer = await real(...args);
+      return answer.ok ? { ok: true, value: { ...answer.value, payload: { ...answer.value.payload, caught: 'a-set' } } } : answer;
+    });
+  };
+
+  test('after a caught cast the play is finished: Play stays disabled and the notice stays until the reply is changed, so a second press cannot spend another card', async () => {
+    const user = userEvent.setup();
+    const w = await setup();
+    const sent = caughtOnce(w);
+    const form = await armCutter(user, 2);
+    const editor = within(form).getByRole('textbox', { name: 'Your reply' });
+    await user.type(editor, REPLY);
+    await user.click(play(form));
+    const notice = await within(form).findByRole('status', { name: 'What came of the play' });
+    expect(notice).toHaveTextContent('Your reply was not posted.');
+    expect(play(form)).toBeDisabled();
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    expect(sent).toHaveBeenCalledTimes(1);
+    expect(notice).toHaveTextContent('Your reply was not posted.');
+    /* The player's own choice to try again, with another card: a change to the reply. */
+    await user.type(editor, '!');
+    expect(play(form)).toBeEnabled();
+  });
+
+  test('a caught cast tells the screen the play is over without closing the form: the card is no longer armed, and the post offers no play of it', async () => {
+    const user = userEvent.setup();
+    const w = await setup();
+    caughtOnce(w);
+    const form = await armCutter(user, 2);
+    expect(within(post(1)).getByRole('button', { name: 'Play Cutter on post 1' })).toBeInTheDocument();
+    await user.type(within(form).getByRole('textbox', { name: 'Your reply' }), REPLY);
+    await user.click(play(form));
+    await within(form).findByRole('status', { name: 'What came of the play' });
+    await waitFor(() => expect(within(post(1)).queryByRole('button', { name: 'Play Cutter on post 1' })).toBeNull());
+    expect(screen.getByRole('dialog', { name: 'Cutter' })).toBeInTheDocument();
+  });
+
+  test('a caught cast that spent the last card of its kind keeps Play disabled even after the reply is changed, and says so', async () => {
+    const user = userEvent.setup();
+    const w = await setup();
+    w.fake.seed.cards(w.me, { cutter: 1 });
+    caughtOnce(w);
+    const form = await armCutter(user, 2);
+    const editor = within(form).getByRole('textbox', { name: 'Your reply' });
+    await user.type(editor, REPLY);
+    await user.click(play(form));
+    await within(form).findByRole('status', { name: 'What came of the play' });
+    await user.type(editor, '!');
+    expect(play(form)).toBeDisabled();
+    expect(within(form).getByRole('status', { name: 'What came of the play' })).toHaveTextContent('You hold no more of this card, so it cannot be played again.');
+  });
+
+  test('a refusal says so in plain words and the reply is still in the editor', async () => {
+    const user = userEvent.setup();
+    const w = await setup();
+    vi.spyOn(w.fake, 'playCard').mockResolvedValueOnce({ ok: false, error: 'a post carries one reply drawn under it at a time', field: 'target' });
+    const form = await armCutter(user, 2);
+    const editor = within(form).getByRole('textbox', { name: 'Your reply' });
+    await user.type(editor, REPLY);
+    await user.click(play(form));
+    expect(await within(form).findByRole('alert')).toHaveTextContent('A post carries one reply drawn under it at a time.');
+    expect(editor).toHaveValue(REPLY);
+    expect(play(form)).toBeEnabled();
+  });
+
+  test('a cast a trap caught says, beside the caught words, that the reply was not posted, and keeps the reply for the player', async () => {
+    const user = userEvent.setup();
+    const w = await setup();
+    const real = w.fake.playCard.bind(w.fake);
+    /* The caught play's Act, as the server writes it: a card Act naming the set that caught it, with no reply made. */
+    vi.spyOn(w.fake, 'playCard').mockImplementationOnce(async (...args) => {
+      const answer = await real(...args);
+      return answer.ok ? { ok: true, value: { ...answer.value, payload: { ...answer.value.payload, caught: 'a-set' } } } : answer;
+    });
+    const form = await armCutter(user, 2);
+    const editor = within(form).getByRole('textbox', { name: 'Your reply' });
+    await user.type(editor, REPLY);
+    await user.click(play(form));
+    expect(await within(form).findByRole('status', { name: 'What came of the play' })).toHaveTextContent('Caught by a trap. It did nothing. Your reply was not posted.');
+    expect(screen.getByRole('dialog', { name: 'Cutter' })).toBeInTheDocument();
+    expect(editor).toHaveValue(REPLY);
+  });
+});
+
+/*
+ * Cards on a spun thread (docs/plans/2026-11-16-cards-on-a-spun-thread-design.md, section 4): the opening post is a post for every card,
+ * so it offers what any post offers: the armed card's play mark, the form, a strip of marks with the Lens, and a character's mark on its
+ * postbit; and the thread's head offers a thread Gimmick to the character who started it.
+ */
+describe('cards on a spun thread: the opening post offers what any post does', () => {
+  const ward: CardRules = { key: 'ward', name: 'Ward', alignment: 'sweet', rarity: 'common', play: 'use', reaches: ['post'], gimmick: { kind: 'noQuote' }, lasts: { unit: 'day', count: 1 }, playPrice: () => 0, validateConfig: (c) => ok(c ?? {}), canApply: (t, e, _c, now) => landsOn({ key: 'ward', reaches: ['post'] }, t, e, now) };
+  const hallway: CardRules = { key: 'hallway', name: 'Hallway', alignment: 'pepperoni', rarity: 'common', play: 'set', trap: { trigger: { on: 'visit' } }, playPrice: () => 0, validateConfig: (c) => ok(c ?? {}), canApply: () => ok(undefined) };
+  const glint: CardRules = { key: 'glint', name: 'Glint', alignment: 'pepperoni', rarity: 'uncommon', reaches: ['character'], lasts: { unit: 'day', count: 7 }, playPrice: () => 0, validateConfig: (c) => ok(c ?? {}), canApply: (t, e, _c, now) => landsOn({ key: 'glint', reaches: ['character'] }, t, e, now) };
+  const vibes: CardRules = { key: 'good-vibes', name: 'Good Vibes', alignment: 'sweet', rarity: 'uncommon', play: 'use', reaches: ['thread'], gimmick: { kind: 'price', flavors: ['salty'], add: 25 }, lasts: { unit: 'day', count: 1 }, playPrice: () => 0, validateConfig: (c) => ok(c), canApply: (t, e, _c, now) => landsOn({ key: 'good-vibes', reaches: ['thread'] }, t, e, now) };
+  const served: Instance = { ...instance, cards: [whoopsRules, ward, hallway, glint, vibes] };
+  const faces: CardUi[] = [...cards, ...[ward, hallway, glint, vibes].map((r) => ({ key: r.key, art: { color: '#2ee6ff', ink: '#03141a', canvas: '', mark: '', credit: 'Test' }, describe: () => 'Test card.' }))];
+
+  /** A thread spun from Gloomba's post by Pipewrench: its opening post is Pipewrench's. Both players hold cards of each kind. */
+  async function spunWorld() {
+    const w = world(served);
+    const spun = await w.fake.spin(w.ids[1]!, w.pipe, 'Spun off', 'Taking this elsewhere.');
+    if (!spun.ok) throw new Error(spun.error);
+    const thread = spun.value.thread.id;
+    const first = spun.value.act.id;
+    const held = { whoops: 2, ward: 1, hallway: 1, glint: 1, 'good-vibes': 1 };
+    w.fake.seed.cards(w.me, held);
+    w.fake.seed.cards(w.other, held);
+    w.fake.seed.wallet(w.other, 462);
+    return { ...w, thread, first };
+  }
+  type Spun = Awaited<ReturnType<typeof spunWorld>>;
+  async function openSpun(w: Spun) {
+    renderIn(w.fake, <Frame><LoadedThread thread={w.thread} /></Frame>, { path: `/t/${w.thread}`, instance: served, cards: faces, settings: { postMaxLength: 1000, cardEconomy: (await w.fake.settings()).cardEconomy } });
+    await screen.findByRole('article', { name: /^Post 1 /u });
+    await screen.findByRole('button', { name: /^Hand, \d postcards/u });
+  }
+  const armed = async (user: ReturnType<typeof userEvent.setup>, name: RegExp) => {
+    await user.click(handButton());
+    await user.click(within(drawer()).getByRole('button', { name }));
+  };
+
+  test('an armed post card draws its play mark on the opening post, which opens the form there, and the play lands as a mark in its strip with its Lens', async () => {
+    const user = userEvent.setup();
+    const w = await spunWorld();
+    await openSpun(w);
+    await arm(user);
+    const ghost = within(post(1)).getByRole('button', { name: 'Play Whoops! on post 1' });
+    expect(ghost.closest('.kb-act-meta')).not.toBeNull();
+    await user.click(ghost);
+    const form = await screen.findByRole('dialog', { name: 'Whoops!' });
+    expect(within(form).getByRole('link', { name: /post #1/u })).toHaveAttribute('href', `/t/${w.thread}?page=1#post-1`);
+    await user.click(within(form).getByRole('button', { name: 'Play as Pipewrench' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Whoops!' })).toBeNull());
+    expect((await w.fake.postPlays([w.first])).plays.map((a) => a.payload.card)).toEqual(['whoops']);
+    const strip = post(1).querySelector('.kb-act-meta .kb-marks') as HTMLElement;
+    const mark = await within(strip).findByRole('button', { name: /^Whoops!, 1 play\b/u });
+    await user.click(mark);
+    expect(await screen.findByRole('dialog', { name: /Cards on this post/u })).toBeInTheDocument();
+  });
+
+  test('a Gimmick and a Set are offered on the opening post to its author\'s player alone', async () => {
+    const user = userEvent.setup();
+    const w = await spunWorld();
+    await openSpun(w);
+    await armed(user, /^Ward, /u);
+    expect(within(post(1)).getByRole('button', { name: 'Use Ward on post 1' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await armed(user, /^Hallway, /u);
+    expect(within(post(1)).getByRole('button', { name: 'Set Hallway face down on post 1' })).toBeInTheDocument();
+    cleanup();
+    w.fake.signInAs(w.other);
+    localStorage.clear();
+    await openSpun(w);
+    await armed(user, /^Ward, /u);
+    expect(within(post(1)).queryByRole('button', { name: /^Use Ward/u })).toBeNull();
+    await user.keyboard('{Escape}');
+    await armed(user, /^Hallway, /u);
+    expect(within(post(1)).queryByRole('button', { name: /^Set Hallway/u })).toBeNull();
+    expect(within(post(1)).queryByRole('button', { name: /^Play Hallway/u })).toBeNull();
+  });
+
+  test('an armed character card draws its mark on the opening post\'s postbit', async () => {
+    const user = userEvent.setup();
+    const w = await spunWorld();
+    await openSpun(w);
+    await armed(user, /^Glint, /u);
+    const bit = post(1).querySelector('.kb-postbit') as HTMLElement;
+    expect(within(bit).getByRole('button', { name: 'Play Glint on Pipewrench' })).toBeInTheDocument();
+  });
+
+  test('an armed thread Gimmick draws its mark in the thread\'s head for the character who spun it and for no other', async () => {
+    const user = userEvent.setup();
+    const w = await spunWorld();
+    await openSpun(w);
+    const head = () => document.querySelector('.kb-thread-head') as HTMLElement;
+    await armed(user, /^Good Vibes, /u);
+    expect(within(head()).getByRole('button', { name: /^Use Good Vibes on /u })).toBeInTheDocument();
+    cleanup();
+    localStorage.setItem(hudKey(w.me), w.hooligan);
+    await openSpun(w);
+    await armed(user, /^Good Vibes, /u);
+    expect(within(head()).queryByRole('button', { name: /^Use Good Vibes on /u })).toBeNull();
+  });
+
+  test('the form keeps the opening post\'s live copy: three Whoops! landing while it is open update its words', async () => {
+    const user = userEvent.setup();
+    const w = await spunWorld();
+    await openSpun(w);
+    await arm(user);
+    await user.click(within(post(1)).getByRole('button', { name: 'Play Whoops! on post 1' }));
+    const form = await screen.findByRole('dialog', { name: 'Whoops!' });
+    await act(async () => { for (const layer of [1, 2, 3]) w.fake.seed.card(w.gloomba, w.first, 'whoops', { message: `layer ${layer}`, layer, config: { color: '#ff2bd6' }, live: true }); });
+    await waitFor(() => expect(within(form).getByRole('button', { name: 'Play as Pipewrench' })).toBeDisabled());
+    expect(within(form).getByRole('status', { name: 'Cost' })).toHaveTextContent(/already carries 3/u);
+  });
+
+  test('the form reads the opening post again and takes what it answers: its words are the price', async () => {
+    const user = userEvent.setup();
+    const w = await spunWorld();
+    await openSpun(w);
+    await arm(user);
+    const real = w.fake.actsById.bind(w.fake);
+    vi.spyOn(w.fake, 'actsById').mockImplementation(async (...args) => (await real(...args)).map((a) => (a.id === w.first ? { ...a, currentPayload: { ...a.currentPayload, body: 'x'.repeat(812) } } : a)));
+    await user.click(within(post(1)).getByRole('button', { name: 'Play Whoops! on post 1' }));
+    const form = await screen.findByRole('dialog', { name: 'Whoops!' });
+    await waitFor(() => expect(within(form).getByText('To pay now').closest('div')).toHaveTextContent('0.25'));
   });
 });

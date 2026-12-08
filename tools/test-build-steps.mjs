@@ -17,11 +17,19 @@
  */
 import fs from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { steps, problems, runSteps, defaultJobs, SERIAL, AFTER, OUTSIDE_THE_BUILD, SCRIPTS } from './build.mjs';
+import { steps, problems, runSteps, defaultJobs, SERIAL, AFTER, OUTSIDE_THE_BUILD, SCRIPTS, UI_STEP } from './build.mjs';
 
 const TRACKED = new Set(execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean));
 const PKG = JSON.parse(fs.readFileSync('package.json', 'utf8')).scripts;
-const REAL = { plain: steps(), checked: steps({ check: true }), tracked: TRACKED, scripts: PKG, outside: OUTSIDE_THE_BUILD };
+const REAL = {
+  plain: steps(),
+  checked: steps({ check: true }),
+  noUi: steps({ withoutUi: true }),
+  checkedNoUi: steps({ check: true, withoutUi: true }),
+  tracked: TRACKED,
+  scripts: PKG,
+  outside: OUTSIDE_THE_BUILD,
+};
 
 let failures = 0;
 
@@ -74,6 +82,8 @@ red('an npm script names itself',
   /reaches itself/);
 red('a step the runner cannot spawn',
   { plain: [...REAL.plain, 'esbuild src/x.ts'], checked: [...REAL.checked, 'esbuild src/x.ts'] }, /not a step the runner can spawn/);
+red('a step carrying a node flag that is not allow-listed',
+  { plain: [...REAL.plain, 'node --inspect-brk tools/check-x.mjs'], checked: [...REAL.checked, 'node --inspect-brk tools/check-x.mjs'] }, /not a step the runner can spawn/);
 
 /* ---- once ---- */
 red('a guard listed twice',
@@ -97,6 +107,20 @@ red('an excused check without its test',
 red('a check whose test is not immediately before it',
   { plain: moved(REAL.plain), checked: ['npm run typecheck', ...moved(REAL.plain)] },
   /test-working-rules\.mjs must run immediately before tools\/check-working-rules\.mjs/);
+
+/* ---- a step with node flags (a tool that imports TypeScript runs under --experimental-strip-types) ---- */
+const FLAGS = 'node --experimental-strip-types --no-warnings=ExperimentalWarning';
+red('a flagged step names a tool git does not track',
+  { plain: [...REAL.plain, `${FLAGS} tools/check-nothing-here.mjs`], checked: [...REAL.checked, `${FLAGS} tools/check-nothing-here.mjs`] },
+  /check-nothing-here\.mjs names a file git does not track/);
+const movedFlagged = (list) => {
+  const out = list.filter((s) => s !== `${FLAGS} tools/test-clips.mjs`);
+  out.push(`${FLAGS} tools/test-clips.mjs`);
+  return out;
+};
+red('a flagged check whose test is not immediately before it',
+  { plain: movedFlagged(REAL.plain), checked: ['npm run typecheck', ...movedFlagged(REAL.plain)] },
+  /test-clips\.mjs must run immediately before tools\/check-clips\.mjs/);
 
 /* ---- package.json ---- */
 red('the chain creeps back into package.json',
@@ -205,6 +229,21 @@ const test = async (name, fn) => {
   });
   await test('a zero constrained memory is no limit, and there is always at least one worker', () => defaultJobs({ available: 1, totalMem: 1 * GB, constrainedMem: 0 }).jobs === 1 && /totalmem/.test(defaultJobs({ ...base }).memHow));
 }
+
+/* ---- --without-ui: CI's build job leaves test:ui to the sharded ui job (design section 5, issue #1441) ---- */
+red('--without-ui removes nothing',
+  { noUi: REAL.plain }, /--without-ui must remove exactly "npm run test:ui"/);
+red('--without-ui removes another step as well',
+  { noUi: drop(drop(REAL.plain, UI_STEP), HERO) }, /--without-ui must remove exactly "npm run test:ui"/);
+red('--without-ui reorders the steps it keeps',
+  { noUi: [...drop(drop(REAL.plain, UI_STEP), HERO), HERO] }, /--without-ui must remove exactly "npm run test:ui"/);
+red('--check --without-ui does not prepend the type check',
+  { checkedNoUi: REAL.noUi }, /--check --without-ui must be the --without-ui list with the type check prepended/);
+red('--check --without-ui is the --check list, test:ui and all',
+  { checkedNoUi: REAL.checked }, /--check --without-ui must be the --without-ui list with the type check prepended/);
+red('test:ui is not a step of the build at all, so the flag would remove nothing',
+  { plain: drop(REAL.plain, UI_STEP), checked: drop(REAL.checked, UI_STEP), noUi: drop(REAL.plain, UI_STEP),
+    checkedNoUi: ['npm run typecheck', ...drop(REAL.plain, UI_STEP)] }, /"npm run test:ui" must be in STEPS exactly once/);
 
 /* ---- the exit ---- */
 {

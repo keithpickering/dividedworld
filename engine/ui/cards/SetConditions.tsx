@@ -236,7 +236,7 @@ export function SetConditions({ id, open, onToggle, draft, onChange, lockedSays,
                     ))}
                   </ul>
                 )}
-                <p className="kb-play-fine kb-play-who-count">{draft.who.length} of {SET_WHO_MOST}{full ? '. Five is the most. Remove one to add another.' : ''}</p>
+                <p className="kb-play-fine kb-play-who-count kb-glass-display-face">{draft.who.length} of {SET_WHO_MOST}{full ? '. Five is the most. Remove one to add another.' : ''}</p>
                 {/* A fieldset that is disabled disables the box inside it. */}
                 <fieldset className="kb-play-who-box" disabled={full} onKeyDown={keep}>
                   <GlassCombobox key={boxKey} label="Character" placeholder="Start a name" minChars={2} source={source} onChoose={choose} />

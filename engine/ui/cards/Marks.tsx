@@ -11,6 +11,9 @@
  * Marks are positioned over the post and never in the page's flow (marks.css), so a post is as tall with no marks as
  * with nine. Order is billing's, set when the page was read: a kind's place is the place of its first play there, and
  * a play that arrives live puts a new kind at the end, so no live reaction moves a mark under a reader's pointer.
+ * Billing puts the spent kinds last (spent-marks design, section 4), so live cards fill the strip before "+N". Spent
+ * is judged at a post's first billing in this page's life, so a clock passing, on a re-read or a catch-up, never moves
+ * a mark; a kind that goes spent while the page is open keeps its place.
  * Past four marks on a desktop, or three under the thread's 40em, the rest are one "+N" mark that opens the first kind
  * it hides. While a card is armed and can land on the post, the strip ends in the ghost mark (PlayActions.tsx).
  *
@@ -29,13 +32,13 @@ import type { Mine } from '../reactions/mine.ts';
 import type { Tallies } from '../thread/tallies.ts';
 import { inkOf, useNarrow, useOnInk, useUntil } from './Effects.tsx';
 import { Callout, useCallout } from './Callout.tsx';
-import { Lens, useLensFor, useLensHost, useLensStore, useResolvedView } from './Lens.tsx';
+import { Lens, useLensFor, useLensHost, useLensStore, useMomentThen, useResolvedView } from './Lens.tsx';
 import { GhostMark, ReachGhost, type ReachAt } from './PlayActions.tsx';
 import type { LensForm } from './Forms.tsx';
 import { VisitMark } from './Visit.tsx';
-import { VISIT_KIND } from './visit.ts';
+import { VISIT_KIND, type MarkOn } from './visit.ts';
 import { MARKS_NARROW, MARKS_WIDE, backWords, kindsOf, markName, moreName, sumOf } from './marks.ts';
-import { inPlayOrder, isBack, markedPlays, shownPlays, usePlays, type Plays } from './plays.ts';
+import { asThen, inPlayOrder, isBack, keepingKeys, kindSpent, markedPlays, shownPlays, usePlays, useRewound, type Plays } from './plays.ts';
 import type { CardPlay } from './types.ts';
 import '../glass/meta-tile.css';
 /* The back's cloud is postcard.css's, which marks.css draws over, so it loads first. */
@@ -85,24 +88,40 @@ interface MarkProps {
   readonly nameOf?: (character: Id | null) => string;
   /** What the marks are on, as a screen reader hears it: a post, or a character, a thread or a board. */
   readonly where: string;
+  /** When the post was written, where it is a character's postbit: the mark's view reads only the plays that fall on that post (as the strip's `postAt`). */
+  readonly postAt?: string;
+  /** Plays shown as they stood in a moment (`PostMarks.then`): an end since is no part of what the mark says. */
+  readonly then?: ReadonlySet<Id>;
+  /** How many of this kind's plays a live rewind hides (`rewoundOf`): the mark says how many are drawn, so the server's count is lowered by them. */
+  readonly hidden: number;
 }
 
-const Mark = memo(function Mark({ post, kind, plays, store, tallies, postTotal, compare, expanded, lensOpen, onOpen, nameOf, where }: MarkProps) {
-  const { instance, ui } = useKayfa();
+const Mark = memo(function Mark({ post, kind, plays, store, tallies, postTotal, compare, expanded, lensOpen, onOpen, nameOf, where, postAt, then, hidden }: MarkProps) {
+  const { api, instance, ui } = useKayfa();
   const back = isBack(kind);
   /* A card back that sprang shows the card it was, in its place: no mark moves (the card mechanic's design, section 4). */
   const revealed = back ? plays.find((p) => p.revealed)?.revealed?.card : undefined;
   const shownKind = revealed ?? kind;
   const rules = instance.cards.find((c) => c.key === shownKind);
   const cardUi = ui.cards.find((c) => c.key === shownKind);
-  const view = useResolvedView(store, post, kind, nameOf);
+  const view = useResolvedView(store, post, kind, nameOf, postAt, then);
   const more = useOutdrawing(tallies, plays, postTotal, compare);
-  const name = back ? backWords(plays[0]!, nameOf?.(plays[0]!.caster) ?? 'someone', (k) => instance.cards.find((c) => c.key === k)?.name ?? k).name : rules?.name ?? kind;
+  /* Only the name is read here, so the clock passed does not matter. */
+  const name = back ? backWords(plays[0]!, nameOf?.(plays[0]!.caster) ?? 'someone', (k) => instance.cards.find((c) => c.key === k)?.name ?? k, api.now()).name : rules?.name ?? kind;
   const art = back && !revealed ? undefined : cardUi?.art;
   const icon = art?.mark;
-  const caught = plays.every((p) => p.caught || p.reversed || p.untaken);
-  /* What the mark counts: the plays that took. A play that did not take (`untaken`) is over, so it is no layer on the post; where none took, the mark counts them all, since it still says what became of each. */
-  const counted = plays.filter((p) => !p.untaken).length || plays.length;
+  /* Spent (spent-marks design, section 2): every play of the kind is over. The clock is `useUntil`'s, so a play's end unlights the mark with no re-read. */
+  const now = useUntil(plays);
+  const keeps = useMemo(() => keepingKeys(instance.cards), [instance.cards]);
+  const judged = useMomentThen(store, post, then);
+  const spent = kindSpent(plays, now, keeps, judged);
+  /* What the mark counts: the plays that took, of every play the post has had (the server's count, which the store keeps, since a page holds only some of an old kind's plays). A play that did not take (`untaken`) is over, so it is no layer on the post; where none took, the mark counts them all, since it still says what became of each.
+     A back's kinds are counted by the store as one (every back that sprang), which is no one mark's, so a back's mark counts its own plays. */
+  /* Read as a number, so a mark is drawn again only when its own kind's count moves, never for another kind's play. */
+  const subscribe = useCallback((l: () => void) => store.subscribe(post, l), [store, post]);
+  const kept = useSyncExternalStore(subscribe, () => { const c = back ? undefined : store.get(post).counts.get(kind); return c ? c.took || c.all : 0; });
+  /* A play a rewind hides is neither drawn nor counted: the count says how many of the kind the post shows (it comes back with them). */
+  const counted = kept > 0 ? Math.max(1, kept - hidden) : plays.filter((p) => !p.untaken).length || plays.length;
   /* The ink is the top-billed play's, where the card chooses one for it (`CardUi.tag` is given the kind's plays in play order). */
   const ordered = useMemo(() => [...plays].sort(inPlayOrder), [plays]);
   const onInk = useOnInk();
@@ -110,8 +129,8 @@ const Mark = memo(function Mark({ post, kind, plays, store, tallies, postTotal, 
   const progress = view.progress === null ? null : Math.min(1, Math.max(0, view.progress));
   const style = {
     ...(art ? { '--kb-mark-color': art.color } : {}),
-    ...(ink ? { '--kb-mark-ink': ink } : {}),
-    ...(progress === null ? {} : { '--kb-mark-progress': progress }),
+    ...(ink && !spent ? { '--kb-mark-ink': ink } : {}),
+    ...(progress === null || spent ? {} : { '--kb-mark-progress': progress }),
   } as CSSProperties;
   const button = useRef<HTMLButtonElement>(null);
   const chosen = useCallout(kind, cardUi?.hint, button);
@@ -119,8 +138,8 @@ const Mark = memo(function Mark({ post, kind, plays, store, tallies, postTotal, 
   return (
     <>
     <button
-      ref={button} type="button" className="kb-mark kb-meta-tile" data-kb-card={kind} data-kb-plays={counted} data-kb-alignment={back && !revealed ? undefined : rules?.alignment} data-kb-edge={progress === null ? undefined : 'true'}
-      data-kb-back={back ? (revealed ? 'sprung' : 'down') : undefined} data-kb-caught={caught ? 'true' : undefined}
+      ref={button} type="button" className="kb-mark kb-meta-tile" data-kb-card={kind} data-kb-plays={counted} data-kb-alignment={back && !revealed ? undefined : rules?.alignment} data-kb-edge={progress === null || spent ? undefined : 'true'}
+      data-kb-back={back ? (revealed ? 'sprung' : 'down') : undefined} data-kb-spent={spent ? 'true' : undefined}
       aria-label={markName({ card: name, plays: counted, state: back ? '' : view.state, more, yours: view.yours, where })} aria-haspopup="dialog" aria-expanded={expanded} aria-describedby={callout ?? undefined}
       style={style} onClick={(e) => onOpen(kind, e.currentTarget)}
     >
@@ -129,7 +148,7 @@ const Mark = memo(function Mark({ post, kind, plays, store, tallies, postTotal, 
         {back && !revealed ? <span className="kb-card-back" /> : icon ? <img className="kb-mark-icon" src={icon} alt="" draggable={false} /> : <span className="kb-mark-swatch" />}
         {counted > 1 && <span className="kb-mark-count">×{counted}</span>}
       </span>
-      {progress !== null && <span className="kb-mark-edge" aria-hidden="true" />}
+      {progress !== null && !spent && <span className="kb-mark-edge" aria-hidden="true" />}
       {view.yours && <span className="kb-mark-notch" data-kb-notch="" aria-hidden="true" />}
       {more && <span className="kb-mark-sign" data-kb-more="" aria-hidden="true" />}
     </button>
@@ -191,16 +210,20 @@ export interface MarkStripProps {
   readonly reachAt?: ReachAt;
   /** What the marks are on, as a screen reader hears it: the reach's (`reachAt`) unless said, else a post. */
   readonly where?: string;
+  /** When the post the strip is on was written, where it is a character's postbit (`reachAt.reach` is 'character'): an ended play of a card that keeps is marked only for a post written while it was up. */
+  readonly postAt?: string;
   /** Compare the plays' reactions with the post's for the corner sign; false where the post's tally is not read here (a card play's ORIGIN box, whose post is in another thread). */
   readonly compare?: boolean;
   /** A character's name, for a card back's (who set it). */
   readonly nameOf?: (character: Id | null) => string;
+  /** Plays shown as they stood in a moment and not as the post has them (`PostMarks.then`): their ends since are not shown. */
+  readonly then?: ReadonlySet<Id>;
   /** The post's visit, if it has one: its mark is first in the strip, ahead of the card kinds (Visit.tsx), and takes a place of the room the cards have. */
-  readonly visit?: { readonly visit: Visit; readonly mod: string; readonly pronouns: PronounSet };
+  readonly visit?: { readonly visit: Visit; readonly mod: string; readonly pronouns: PronounSet; /** `answer` where the post is a Mod's outcome post that answers the visit, not the visited post. */ readonly on?: MarkOn };
 }
 
 /** One mark per kind of card played on the post, "+N" for the kinds past the strip's room, and the ghost mark while an armed card can land here. */
-export function MarkStrip({ post, plays, tallies, onOpen, open = null, ghost, reachAt, where = reachAt?.reach ?? 'post', compare = true, nameOf, visit }: MarkStripProps) {
+export function MarkStrip({ post, plays, tallies, onOpen, open = null, ghost, reachAt, where = reachAt?.reach ?? 'post', postAt, compare = true, nameOf, then, visit }: MarkStripProps) {
   const here = usePlays(plays, post);
   const narrow = useNarrow();
   /* A strip a takeover hosts (Stick Around's view) offers no ghost mark: its play form would open under the view. */
@@ -227,7 +250,16 @@ export function MarkStrip({ post, plays, tallies, onOpen, open = null, ghost, re
   const { api, instance } = useKayfa();
   /* A play beyond a post goes at its end, by itself: no reread (its way out). */
   const now = useUntil(here.billed);
-  const billed = useMemo(() => markedPlays(shownPlays(here.billed, api.now()), now), [here.billed, now, api]);
+  /* A live rewind on the post (a moment's strip, `then`, draws the post as it stood and never rewinds): the plays it hides are left out, not ended. */
+  const rewound = useRewound(plays, post);
+  const out = then === undefined ? rewound : null;
+  const billed = useMemo(() => {
+    const marked = markedPlays(shownPlays(asThen(here.billed, then), api.now()), now, keepingKeys(instance.cards), postAt);
+    if (out === null) return marked;
+    const kept = new Set(out.shown);
+    const drawn = marked.filter((p) => kept.has(p));
+    return drawn.length === marked.length ? marked : drawn;
+  }, [here.billed, now, api, instance.cards, postAt, then, out]);
   const byKind = useKindPlays(billed);
   /* `onOpen` may be a new function every render of the post; the marks are given one that is not. */
   const latest = useRef(onOpen);
@@ -240,9 +272,9 @@ export function MarkStrip({ post, plays, tallies, onOpen, open = null, ghost, re
   const hidden = kinds.slice(shown.length);
   return (
     <span className="kb-marks" ref={strip}>
-      {visit && <VisitMark visit={visit.visit} mod={visit.mod} pronouns={visit.pronouns} expanded={open === VISIT_KIND} onOpen={press} />}
+      {visit && <VisitMark visit={visit.visit} mod={visit.mod} pronouns={visit.pronouns} on={visit.on ?? 'post'} expanded={open === VISIT_KIND} onOpen={press} />}
       {shown.map((kind) => (
-        <Mark key={kind} post={post} kind={kind} plays={byKind.get(kind)!} store={plays} tallies={tallies} postTotal={postTotal} compare={compare} expanded={open === kind} lensOpen={open !== null} onOpen={press} nameOf={nameOf} where={where} />
+        <Mark key={kind} post={post} kind={kind} plays={byKind.get(kind)!} store={plays} tallies={tallies} postTotal={postTotal} compare={compare} expanded={open === kind} lensOpen={open !== null} onOpen={press} nameOf={nameOf} where={where} postAt={postAt} then={then} hidden={out === null || isBack(kind) ? 0 : out.hidden.filter((p) => p.card === kind && !p.untaken).length} />
       ))}
       {hidden.length > 0 && <More hidden={hidden.length} first={hidden[0]!} expanded={open !== null && hidden.includes(open)} onOpen={press} />}
       {ghost && !hosted && <GhostMark act={ghost} />}
@@ -256,17 +288,23 @@ export function MarkStrip({ post, plays, tallies, onOpen, open = null, ghost, re
  * first kind it hides, and the same mark again closes it. One Lens is open on a page, so a strip subscribes to whether it is
  * the one and is redrawn for its own opening and closing alone.
  */
-export function PostMarks({ post, plays, to, nameOf, faceOf, tallies, mine, ghost, reachAt, where = reachAt?.reach ?? 'post', compare = true, moments = true, onSpin, visit, modPronouns = ENGINE_DEFAULT_PRONOUNS, author = null, thread, onSpinAct, ask = null, reportTo }: {
-  readonly post: Id; readonly ghost?: Act; readonly reachAt?: ReachAt; readonly where?: string; readonly compare?: boolean; readonly plays: Plays; readonly to: string | null; readonly nameOf: (character: Id | null) => string;
+export function PostMarks({ post, plays, to, nameOf, faceOf, tallies, mine, ghost, reachAt, where = reachAt?.reach ?? 'post', postAt, compare = true, moments = true, then, onSpin, visit, on = 'post', modPronouns = ENGINE_DEFAULT_PRONOUNS, author = null, thread, onSpinAct, ask = null, reportTo }: {
+  readonly post: Id; readonly ghost?: Act; readonly reachAt?: ReachAt; readonly where?: string; readonly postAt?: string; readonly compare?: boolean; readonly plays: Plays;
+  /** Where the Lens's Go to post leads: null where the Lens is on the page the post is on (a thread page's post, postbit and head), so none is drawn. */
+  readonly to: string | null; readonly nameOf: (character: Id | null) => string;
   /** A character's picture URL, or null for none: the Lens draws it by the name. */
   readonly faceOf: (character: Id | null) => string | null;
   /** Whether a play's Lens row offers As it landed: not in an ORIGIN box that already draws the play's moment. */
   readonly moments?: boolean;
+  /** Plays on the strip that are shown as they stood in a moment and not as the post has them (an ORIGIN box's other drawn plays): their Lens rows offer no reaction, spin, moment or end. */
+  readonly then?: ReadonlySet<Id>;
   readonly tallies: Tallies; readonly mine: Mine;
   /** Spin a thread from a play: the Lens has closed, and the post opens its spin form for it, giving focus back to `opener` when the form closes. */
   readonly onSpin: (play: CardPlay, name: string, opener: HTMLElement) => void;
   /** The post's latest visit, with the post's author and thread (Visit.tsx): a mark ahead of the cards' and a tab in the Lens. */
   readonly visit?: Visit | undefined; readonly author?: Id | null; readonly thread?: Id;
+  /** `answer` where `visit` is the visit this post answers (a Mod's outcome post), not one made to this post: the mark names it so, and `author` is the visited post's. */
+  readonly on?: MarkOn;
   /** The visit's Mod's pronouns, as the thread knows them (the character holding the office now). */
   readonly modPronouns?: PronounSet;
   /** Spin a thread from one of the visit's Acts: the Lens has closed. */
@@ -298,9 +336,9 @@ export function PostMarks({ post, plays, to, nameOf, faceOf, tallies, mine, ghos
   const form = ask !== null && open?.card === ask.form.kind ? ask.form : undefined;
   return (
     <span className="kb-marks-anchor" ref={anchor}>
-      <MarkStrip post={post} plays={plays} tallies={tallies} ghost={ghost} reachAt={reachAt} where={where} compare={compare} open={open?.card ?? null} onOpen={onOpen} nameOf={nameOf} visit={current ? { visit: current, mod: nameOf(current.mod), pronouns: modPronouns } : undefined} />
+      <MarkStrip post={post} plays={plays} tallies={tallies} ghost={ghost} reachAt={reachAt} where={where} postAt={postAt} compare={compare} open={open?.card ?? null} onOpen={onOpen} nameOf={nameOf} then={then} visit={current ? { visit: current, mod: nameOf(current.mod), pronouns: modPronouns, on } : undefined} />
       <Layers>
-      {open && <Lens open={open} store={store} post={post} plays={plays} tallies={tallies} mine={mine} compare={compare} to={to} nameOf={nameOf} faceOf={faceOf} modPronouns={modPronouns} strip={strip} onSpin={onSpin} where={where} moments={moments} visit={current && thread ? { visit: current, thread, author, onSpinAct, onEnded: setSeen } : undefined} form={form} reportTo={reportTo} />}
+      {open && <Lens open={open} store={store} post={post} plays={plays} tallies={tallies} mine={mine} compare={compare} to={to} nameOf={nameOf} author={author} faceOf={faceOf} modPronouns={modPronouns} strip={strip} onSpin={onSpin} where={where} postAt={postAt} moments={moments} then={then} visit={current && thread ? { visit: current, thread, author, onSpinAct, onEnded: setSeen } : undefined} form={form} onSpinAct={onSpinAct} reportTo={reportTo} />}
       </Layers>
     </span>
   );

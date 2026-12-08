@@ -30,6 +30,7 @@ import { OpenAccount } from './OpenAccount.tsx';
 import { setWhy, useSession } from './session.ts';
 import './account.css';
 import { CalmRegion } from '../glass/Calm.tsx';
+import { RefusalLine } from '../glass/RefusalLine.tsx';
 
 type Sent = { readonly message: string; readonly invite?: string };
 type Field = 'email' | 'invite' | 'ack' | 'conduct' | 'code';
@@ -150,7 +151,7 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
     const ids = [extra, refusal?.field === field ? errId : undefined].filter(Boolean).join(' ');
     return { 'aria-invalid': refusal?.field === field ? true : undefined, 'aria-describedby': ids || undefined };
   };
-  const alert = refusal && <p role="alert" id={errId} className="kb-acct-refusal">{refusal.text}</p>;
+  const alert = refusal && <RefusalLine id={errId} className="kb-acct-refusal">{refusal.text}</RefusalLine>;
   const stay = held && <GlassButton onClick={() => navigate(next, { replace: true })}>Stay signed in</GlassButton>;
   /* The other ways in: the other screen with why, and a person for the player who cannot get a code. */
   const aside = (

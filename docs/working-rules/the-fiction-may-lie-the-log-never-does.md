@@ -18,3 +18,21 @@ sort of zazzed up." Asked, the owner accepted the rewording ("Yeah, that works f
 tooltips for onboarding technically could appear on any page, whatever page is relevant. And those should not be
 excluded from this developer persona voice either." The last sentence now names the welcome page, the guide and the
 tips, committed to the repository and approved by the owner in review.
+
+The owner's words. In the design session for Gabe's voice of 2026-11-21 (`docs/plans/2026-11-21-gabes-voice-design.md`,
+section 1; #904). The owner wrote an intro post as Gabe, a tall tale from its first line (the RAM sold for a yacht, a
+shelved Half-Life sequel, Personality Cores left over from an escape room, "nothing will go horribly wrong. That's the
+Gabe-N Guar-N-tee"), and asked for a style guide built from it. The rule said the persona was "always true" and "never
+bluffs", which to the letter forbade the post. Asked where the line is, with tall tales about himself and the game's
+origin free and the mechanics always true proposed, the owner answered: "You've got it right. Gabe is facetiously
+optimistic that this will be the final and only boss, and he will claim the same every time a new one takes over." The
+rule's last sentences now say what the persona may make up and what he may never be wrong about.
+
+The owner's words. In the secret emoji design session of 2026-11-29 (`docs/plans/2026-11-29-secret-emoji-design.md`,
+section 1; #1333). The owner asked for hidden codewords that draw the owner's own emoji art in posts and in Overreaction.
+The rule said whatever the glass says about how the game works is always true and never bluffs, which, read strictly,
+leaves no room for a surprise the glass does not announce. The owner answered: "I think the rules just don't account for
+the idea of an Easter egg currently. Withholding superficial information isn't dishonest; revealing that which is meant
+to be a surprise works against enjoyment." Asked, the owner accepted the wording of the rule's last sentence ("Use that
+wording"): an Easter egg may go unmentioned, as long as nothing said is made false by it, and once found it works as
+described.

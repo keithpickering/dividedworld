@@ -102,7 +102,7 @@ html[data-kb-float] .kb-glass-overlay:has(> .kb-hold-view) {
   background: var(--kb-glass-ground);
   box-shadow: 0 0 18px color-mix(in srgb, var(--kb-glass-sweet) 70%, transparent);
   color: var(--kb-glass-text);
-  font-size: var(--kb-glass-size-body);
+  font-size: var(--kb-glass-type-body-size-main);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -168,7 +168,7 @@ html[data-kb-float] .kb-glass-overlay:has(> .kb-hold-view) {
   max-width: 1000px;
   margin: 28px auto 8px;
   color: var(--kb-glass-text);
-  font-size: var(--kb-glass-size-body);
+  font-size: var(--kb-glass-type-body-size-main);
   font-weight: 600;
 }
 
@@ -207,7 +207,7 @@ html[data-kb-float] .kb-glass-overlay:has(> .kb-hold-view) {
 }
 
 .kb-hold-check-head {
-  font-size: var(--kb-glass-size-label);
+  font-size: var(--kb-glass-type-label-size-main);
   font-weight: 800;
   letter-spacing: 3px;
   text-transform: uppercase;
@@ -216,7 +216,7 @@ html[data-kb-float] .kb-glass-overlay:has(> .kb-hold-view) {
 
 .kb-hold-check-words {
   margin-top: 6px;
-  font-size: var(--kb-glass-size-lead);
+  font-size: var(--kb-glass-type-lead-size-main);
   line-height: 1.3;
   overflow-wrap: anywhere;
 }
@@ -253,7 +253,7 @@ html[data-kb-float] .kb-glass-overlay:has(> .kb-hold-view) {
 .kb-hold-bar-head {
   display: flex;
   justify-content: space-between;
-  font-size: var(--kb-glass-size-label);
+  font-size: var(--kb-glass-type-label-size-main);
   font-weight: 800;
   letter-spacing: 3px;
   text-transform: uppercase;
@@ -275,7 +275,7 @@ html[data-kb-float] .kb-glass-overlay:has(> .kb-hold-view) {
 
 .kb-hold-hint {
   margin: 10px 0 0;
-  font-size: var(--kb-glass-size-body);
+  font-size: var(--kb-glass-type-body-size-main);
   font-weight: 500;
   line-height: 1.4;
 }
@@ -288,7 +288,7 @@ html[data-kb-float] .kb-glass-overlay:has(> .kb-hold-view) {
   border: 0;
   background: var(--kb-glass-ready);
   font: inherit;
-  font-size: var(--kb-glass-size-lead);
+  font-size: var(--kb-glass-type-lead-size-main);
   font-weight: 800;
   letter-spacing: 3px;
   text-transform: uppercase;
@@ -299,7 +299,7 @@ html[data-kb-float] .kb-glass-overlay:has(> .kb-hold-view) {
 .kb-hold-ways {
   margin: 0;
   min-height: 1.3em;
-  font-size: var(--kb-glass-size-body);
+  font-size: var(--kb-glass-type-body-size-main);
   color: var(--kb-glass-text);
 }
 
@@ -309,10 +309,16 @@ html[data-kb-float] .kb-glass-overlay:has(> .kb-hold-view) {
     padding: 8px;
   }
 
+  /*
+   * The bar is a column here and has no Close, so only its first row (the title) reaches toward the top right cut: the bar keeps its
+   * 14px top, and the title stands clear of the cut by its right margin instead (the frame's clearance, glass/shell.css
+   * `--kb-dialog-chamfer-clear`, taken from the side), so the view's post and Break free stay where they were, above the Lens.
+   */
   .kb-glass-dialog.kb-hold-view {
     --kb-dialog-pad-x: 14px;
     --kb-dialog-pad-top: 14px;
     --kb-dialog-pad-bottom: 16px;
+    --kb-dialog-bar-top: var(--kb-dialog-pad-top);
   }
 
   .kb-hold-view .kb-glass-dialog-bar {
@@ -321,9 +327,13 @@ html[data-kb-float] .kb-glass-overlay:has(> .kb-hold-view) {
     gap: 10px;
   }
 
+  .kb-hold-view .kb-glass-dialog-bar > .kb-glass-dialog-head {
+    margin-right: max(0px, calc(var(--kb-cut) + var(--kb-dialog-chamfer-clear) - var(--kb-dialog-pad-x) - var(--kb-dialog-bar-top)));
+  }
+
   .kb-hold-tag {
     max-width: 100%;
-    font-size: var(--kb-glass-size-phone-body);
+    font-size: var(--kb-glass-type-body-size-phone);
   }
 
   .kb-hold-foot {
@@ -337,13 +347,13 @@ html[data-kb-float] .kb-glass-overlay:has(> .kb-hold-view) {
 
   .kb-hold-bar-head,
   .kb-hold-check-head {
-    font-size: var(--kb-glass-size-phone-small);
+    font-size: var(--kb-glass-type-label-size-phone);
   }
 
   .kb-hold-hint,
   .kb-hold-ways,
   .kb-hold-release {
-    font-size: var(--kb-glass-size-phone-body);
+    font-size: var(--kb-glass-type-body-size-phone);
   }
 
   .kb-hold-check {
@@ -352,12 +362,12 @@ html[data-kb-float] .kb-glass-overlay:has(> .kb-hold-view) {
   }
 
   .kb-hold-check-words {
-    font-size: var(--kb-glass-size-phone-body);
+    font-size: var(--kb-glass-type-body-size-phone);
   }
 
   .kb-hold-button {
     min-height: 52px;
-    font-size: var(--kb-glass-size-phone-body);
+    font-size: var(--kb-glass-type-body-size-phone);
   }
 
   .kb-hold-post {

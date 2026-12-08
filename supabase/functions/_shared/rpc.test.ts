@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DatabaseError, TransportError, postgrest, sessionRefused } from './rpc.ts';
+import { DatabaseError, TransportError, UnreadableAnswer, postgrest, sessionRefused } from './rpc.ts';
 
 type Call = { url: string; init: RequestInit };
 /** A fetch that answers from a script, one answer per call, and records the calls. */
@@ -136,4 +136,14 @@ test('a transport failure says whether the request ever ran: only four 503s mean
   const { fetch } = scripted(json(502, {}));
   const once = postgrest({ url: 'https://p.example', key: 'k', fetch, sleep: noWait, safeToRepeat: () => false });
   await assert.rejects(once.rpc('post', {}), (e: unknown) => e instanceof TransportError && e.ran === 'maybe');
+});
+
+test('an answer that is not PostgREST\'s JSON is an UnreadableAnswer, which is still a database error', async () => {
+  for (const response of [new Response('<html>ok</html>', { status: 200 }), new Response('<html>Unknown</html>', { status: 520 })]) {
+    const { fetch } = scripted(response);
+    const db = postgrest({ url: 'https://p.example', key: 'k', fetch, sleep: noWait });
+    await assert.rejects(db.rpc('f', {}), (e: unknown) => e instanceof UnreadableAnswer && e instanceof DatabaseError);
+  }
+  const { fetch } = scripted(new Response(JSON.stringify({ code: '23505', message: 'duplicate key' }), { status: 409 }));
+  await assert.rejects(postgrest({ url: 'https://p.example', key: 'k', fetch, sleep: noWait }).rpc('f', {}), (e: unknown) => e instanceof DatabaseError && !(e instanceof UnreadableAnswer));
 });

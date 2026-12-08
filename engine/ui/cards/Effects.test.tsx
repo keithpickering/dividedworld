@@ -1,27 +1,56 @@
 /**
- * How a post's effects nest (`PostEffects`): each card's wraps the ones played before it, so the latest is outermost, except a card with
- * `CardUi.beneath`, which nests innermost under every card without it, and a takeover, which is outermost. The cards are the engine's own
+ * How a post's effects nest (`PostEffects`): each card's wraps the ones played before it, so the latest is outermost, except a card that
+ * writes, which is innermost of all (its tail is the words' next sibling), a card with `CardUi.beneath`, which nests inside every card without
+ * it, and a takeover, which is outermost. The cards are the engine's own
  * test cards, never an instance's.
  */
-import { render } from '@testing-library/react';
-import type { ReactNode } from 'react';
-import { describe, expect, test } from 'vitest';
+import { act, render, waitFor } from '@testing-library/react';
+import { BbCode } from '../bbcode/render.tsx';
+import { RouterProvider } from '../router.tsx';
+import { lazy, useEffect, useState, type ReactNode } from 'react';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { fakeSound } from '../audio/test-sound.ts';
+import { resetSound, setSoundPreference } from '../audio/sound.ts';
+import type { SoundSlot } from '../audio/types.ts';
 import { landsOn, ok, type CardRules } from '../../rules/cards.ts';
 import type { Instance } from '../../rules/types.ts';
 import { KayfaProvider, type Kayfa } from '../context.tsx';
-import type { Act } from '../data/api.ts';
+import type { Act, PlayMoment, Rewind } from '../data/api.ts';
 import { PlayerProvider } from '../player.tsx';
-import { buildWorld, testInstance } from '../test-world.tsx';
-import { PostEffects } from './Effects.tsx';
-import { createPlays } from './plays.ts';
-import type { CardUi, EffectProps } from './types.ts';
+import { buildWorld, renderIn, testGlass, testInstance } from '../test-world.tsx';
+import { createClaims } from './claims.ts';
+import { useCovers } from './obscure.ts';
+import { MomentEffects, nestOrder, PostEffects, VersionEffects } from './Effects.tsx';
+import { CalloutProvider } from './Callout.tsx';
+import { LensProvider, useLensStore } from './Lens.tsx';
+import { CoveredCtx, RowCoverCtx, type RowCover } from '../thread/cover.tsx';
+import { RowFoldCtx } from '../thread/fold.tsx';
+import { RowFillCtx } from '../thread/fill.tsx';
+import { PlayProvider, usePlay, type PlayTarget } from './play.tsx';
+import { createPlays, hydrate, playOf } from './plays.ts';
+import { createTallies, type Tallies } from '../thread/tallies.ts';
+import type { CardUi, EffectProps, Obscured, Written } from './types.ts';
 
-const rules = (key: string): CardRules => ({
+/* Every rank a post's registry hands an effect, as `claims.at(key, rank)` is called: the rank an effect really receives. */
+const handed = vi.hoisted(() => ({ ranks: new Map<string, number>() }));
+vi.mock('./claims.ts', async (original) => {
+  const real = await original<typeof import('./claims.ts')>();
+  return { ...real, createClaims: () => { const claims = real.createClaims(); return { at: (key: string, rank: number) => { handed.ranks.set(key, rank); return claims.at(key, rank); } }; } };
+});
+
+const rules = (key: string, extra: Partial<CardRules> = {}): CardRules => ({
   key, name: key, alignment: 'pepperoni', rarity: 'common', reaches: ['post'], playPrice: () => 0, validateConfig: (c: unknown) => ok(c),
   canApply: (t, e, _config, now) => landsOn({ key, reaches: ['post'] }, t, e, now),
+  ...extra,
 });
 const KEYS = ['one', 'two', 'three'];
-const instance: Instance = { ...testInstance, cards: KEYS.map(rules) };
+/* A card that writes: its rules have `writes`, and its effect draws a tail after the words. */
+const WRITES: CardRules['writes'] = { sampling: { temperature: 0.9, topP: 0.95 }, tokens: () => 40, frame: () => ({ prompt: '', stop: [] }) };
+const WRITERS = ['scribe', 'typer'];
+const instance: Instance = {
+  ...testInstance,
+  cards: [...KEYS.map((k) => rules(k)), ...WRITERS.map((k) => rules(k, { writes: WRITES, stack: 2 })), rules('beacon', { reaches: ['thread'] }), rules('comp'), rules('folder', { reaches: ['post', 'thread'] })],
+};
 const at = '2026-10-29T12:00:00.000Z';
 /** A play, its layer and time ordering it after the ones before in `played`. */
 const play = (card: string, n: number): Act => ({
@@ -32,9 +61,12 @@ const words: Act = { id: 'p1', character: 'c1', kind: 'post', thread: 't1', targ
 const wrap = (key: string) => ({ children }: EffectProps): ReactNode => <div data-kb-wrap={key}>{children}</div>;
 const ui = (key: string, extra: Partial<CardUi> = {}): CardUi => ({ key, art: { color: '#ffd23f', ink: '#1a1300', canvas: '', mark: '', credit: 'Test' }, describe: () => `${key}.`, Effect: wrap(key), ...extra });
 
+const tails = (key: string) => ({ children }: EffectProps): ReactNode => <>{children}<span data-kb-tail={key} /></>;
+const writer = (key: string, extra: Partial<CardUi> = {}): CardUi => ui(key, { Effect: tails(key), ...extra });
+
 /** The cards' wraps from the outside in, as the page nests them. */
-function nesting(cards: CardUi[], played: string[]): string[] {
-  const kayfa = { api: buildWorld({}, instance), instance, ui: { cards, glass: {} }, settings: {} } as unknown as Kayfa;
+function nesting(cards: CardUi[], played: string[], rowOrder?: readonly string[]): string[] {
+  const kayfa = { api: buildWorld({}, instance), instance, ui: { cards, glass: {}, ...(rowOrder ? { rowOrder } : {}) }, settings: {} } as unknown as Kayfa;
   const store = createPlays();
   store.add(played.map((c, i) => play(c, i + 1)));
   const { container } = render(<KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'}><span data-kb-words>hi</span></PostEffects></PlayerProvider></KayfaProvider>);
@@ -60,7 +92,957 @@ describe('how effects nest', () => {
     expect(nesting([ui('one', { beneath: true }), ui('two'), ui('three', { beneath: true })], ['one', 'two', 'three'])).toEqual(['two', 'three', 'one']);
   });
 
+  /*
+   * A card that draws the post's reactions stands in for the reactions row, which the engine draws outside every effect's words: nested inside another card, its reactions would be
+   * inside that card's words, and a card that makes its words inert while they are covered (Whoops!'s ink) would leave reactions drawn over the ink that take no press.
+   */
+  test('a card that draws the reactions is outside every other card of the rest, whatever the play order', () => {
+    const cards = [ui('loose', { drawsReactions: true }), ui('two'), ui('three', { beneath: true })];
+    expect(nesting(cards, ['loose', 'two', 'three'])).toEqual(['loose', 'two', 'three']);
+    expect(nesting(cards, ['two', 'loose', 'three'])).toEqual(['loose', 'two', 'three']);
+  });
+
+  test('a card that draws the reactions is still inside a takeover and a card that covers the row', () => {
+    const cards = [ui('loose', { drawsReactions: true }), ui('two'), ui('over', { takeover: true }), ui('cover', { coversRow: true })];
+    expect(nesting(cards, ['over', 'cover', 'two', 'loose'])).toEqual(['cover', 'over', 'loose', 'two']);
+  });
+
   test('a takeover is outermost whatever else is beneath it', () => {
     expect(nesting([ui('one', { takeover: true }), ui('two', { beneath: true }), ui('three')], ['one', 'two', 'three'])).toEqual(['one', 'three', 'two']);
+  });
+
+  test('a card that covers the row is outside a takeover and outside a card played after it', () => {
+    expect(nesting([ui('one', { coversRow: true }), ui('two'), ui('three', { takeover: true })], ['one', 'two', 'three'])).toEqual(['one', 'three', 'two']);
+  });
+});
+
+describe('the row\'s layers nest in the instance\'s order (InstanceUi.rowOrder)', () => {
+  /* Ranked outermost first: a cover, a fill, a cover inside it. */
+  const layers = [ui('one', { coversRow: true }), ui('two', { fillsRow: true }), ui('three', { coversRow: true }), ui('plain')];
+  const order = ['one', 'two', 'three'];
+  const KEY = new Set<string>();
+
+  test('nestOrder returns them by rank (innermost first, as they are wrapped), however they were played', () => {
+    const played = [{ key: 'two' }, { key: 'three' }, { key: 'plain' }, { key: 'one' }];
+    expect(nestOrder(played, layers, KEY, order).covers.map((c) => c.key)).toEqual(['three', 'two', 'one']);
+    expect(nestOrder([...played].reverse(), layers, KEY, order).covers.map((c) => c.key)).toEqual(['three', 'two', 'one']);
+  });
+
+  test('a fill is a row layer whatever else it is: neither the rest nor the takeovers hold it', () => {
+    const got = nestOrder([{ key: 'two' }, { key: 'plain' }], [ui('two', { fillsRow: true, takeover: true }), ui('plain')], KEY, ['two']);
+    expect(got.covers.map((c) => c.key)).toEqual(['two']);
+    expect(got.takeovers).toEqual([]);
+    expect(got.rest.map((c) => c.key)).toEqual(['plain']);
+  });
+
+  test('two plays of one cover stay latest outermost', () => {
+    const plays = [{ key: 'one', n: 1 }, { key: 'three', n: 1 }, { key: 'one', n: 2 }];
+    expect(nestOrder(plays, layers, KEY, order).covers.map((c) => `${c.key}${c.n}`)).toEqual(['three1', 'one1', 'one2']);
+  });
+
+  test('a card the order does not list is outermost, as a latest play was before the order', () => {
+    expect(nestOrder([{ key: 'one' }, { key: 'three' }], layers, KEY, ['three']).covers.map((c) => c.key)).toEqual(['three', 'one']);
+    expect(nestOrder([{ key: 'three' }, { key: 'one' }], layers, KEY, ['three']).covers.map((c) => c.key)).toEqual(['three', 'one']);
+  });
+
+  test('the page nests them by rank where a post has no row: a fill wraps the words as any effect does', () => {
+    expect(nesting(layers, ['two', 'three', 'plain', 'one'], order)).toEqual(['one', 'two', 'three', 'plain']);
+  });
+});
+
+/* ---------------------------------------------------------------------------- a card that writes ---- */
+
+const later = new Date(Date.now() + 3_600_000).toISOString();
+/** A play above the post (a thread's), as reach.test.tsx lays one. */
+const above = (card: string): Act => ({
+  id: `play-${card}`, character: 'c9', kind: 'card', thread: 't1', targetActId: 'p0', seq: null, createdAt: at,
+  payload: { card, message: '', config: {}, reach: 'thread', thread: 't1', ends: later }, currentPayload: {}, editedAt: null, shownEditedAt: null,
+});
+const kayfaOf = (cards: CardUi[]) => ({ api: buildWorld({}, instance), instance, ui: { cards, glass: testGlass }, settings: {} } as unknown as Kayfa);
+/** The wraps from an element outward (innermost first). */
+const outward = (from: Element | null): string[] => {
+  const out: string[] = [];
+  for (let el = from; el; el = el.parentElement) if (el.getAttribute('data-kb-wrap')) out.push(el.getAttribute('data-kb-wrap')!);
+  return out;
+};
+/** The `data-kb-tail` keys that follow the words as siblings, in order. */
+const tailsAfter = (words: Element): string[] => {
+  const out: string[] = [];
+  for (let el = words.nextElementSibling; el && el.hasAttribute('data-kb-tail'); el = el.nextElementSibling) out.push(el.getAttribute('data-kb-tail')!);
+  return out;
+};
+function drawn(cards: CardUi[], played: (string | Act)[], more?: ReactNode, fold: { open: boolean; toggle: () => void; moves: boolean } | null = null) {
+  const kayfa = kayfaOf(cards);
+  const store = createPlays();
+  store.add(played.map((c, i) => (typeof c === 'string' ? play(c, i + 1) : c)));
+  const view = render(<KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><PlayProvider><RowFoldCtx.Provider value={fold}><PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'}><span data-kb-words>hi</span></PostEffects></RowFoldCtx.Provider>{more}</PlayProvider></PlayerProvider></KayfaProvider>);
+  return { ...view, words: view.container.querySelector('[data-kb-words]')! };
+}
+
+describe('a card that redraws the words nests innermost (CardUi.redraws)', () => {
+  const cards = [ui('one', { beneath: true }), ui('two'), ui('three', { takeover: true }), writer('scribe'), ui('typist', { redraws: true })];
+  const names = (list: readonly { readonly key: string }[]) => list.map((c) => c.key);
+  test('nestOrder holds it in a group of its own, first or last in play order, apart from every other group', () => {
+    for (const order of [['typist', 'one', 'two', 'scribe', 'three'], ['one', 'two', 'scribe', 'three', 'typist']]) {
+      const got = nestOrder(order.map((key) => ({ key })), cards, new Set(['scribe']));
+      expect(names(got.redraws)).toEqual(['typist']);
+      expect(names(got.writing)).toEqual(['scribe']);
+      expect(names(got.rest)).toEqual(['one', 'two']);
+      expect(names(got.takeovers)).toEqual(['three']);
+    }
+  });
+  test('only on the post\'s own reach: a character-reach play of it is no redrawer', () => {
+    const got = nestOrder([{ key: 'typist', reach: 'character' as const }], cards, new Set(['scribe']));
+    expect(got.redraws).toEqual([]);
+    expect(names(got.rest)).toEqual(['typist']);
+  });
+  test('two redrawing cards nest in play order', () => {
+    const two = [ui('a', { redraws: true }), ui('b', { redraws: true })];
+    expect(names(nestOrder([{ key: 'b' }, { key: 'a' }], two, new Set()).redraws)).toEqual(['b', 'a']);
+  });
+  test('mounted, the typist is the words\' innermost wrap, inside the writing card\'s tail and every other card', () => {
+    const { words } = drawn(cards, ['typist', 'one', 'two', 'scribe']);
+    expect(tailsAfter(words.parentElement!)).toEqual(['scribe']);
+    expect(outward(words)).toEqual(['typist', 'one', 'two']);
+  });
+});
+
+describe('an effect is given redrawn while a redrawer holds the post (EffectProps.redrawn)', () => {
+  const seen: Record<string, boolean | undefined> = {};
+  const Spy = (key: string) => function Spy({ children, redrawn }: EffectProps): ReactNode { seen[key] = redrawn; return <div data-kb-wrap={key}>{children}</div>; };
+  const cards = [ui('typist', { redraws: true, Effect: Spy('typist') }), ui('two', { Effect: Spy('two') })];
+  const mount = (store: ReturnType<typeof createPlays>) => {
+    const kayfa = kayfaOf(cards);
+    return <KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'}><span data-kb-words>hi</span></PostEffects></PlayerProvider></KayfaProvider>;
+  };
+  test('the other card has it until the play is released, and the redrawer never does', () => {
+    for (const k of Object.keys(seen)) delete seen[k];
+    const store = createPlays();
+    store.add([play('typist', 1), play('two', 2)]);
+    const view = render(mount(store));
+    expect(seen['two']).toBe(true);
+    expect(seen['typist']).toBeUndefined();
+    act(() => { store.setReleased(['play-typist']); });
+    view.rerender(mount(store));
+    expect(seen['two']).toBeUndefined();
+    expect(seen['typist']).toBeUndefined();
+  });
+  test('with no redrawing play on the post it is never given', () => {
+    for (const k of Object.keys(seen)) delete seen[k];
+    const store = createPlays();
+    store.add([play('two', 1)]);
+    render(mount(store));
+    expect(seen['two']).toBeUndefined();
+  });
+  test('a redrawing play on the character\'s reach holds no post: the other card is not given it', () => {
+    for (const k of Object.keys(seen)) delete seen[k];
+    const store = createPlays();
+    store.add([above('typist'), play('two', 2)]);
+    render(mount(store));
+    expect(seen['two']).toBeUndefined();
+  });
+  test('a moment releases nothing, so the redrawer\'s play in it gives the other card redrawn and never the redrawer', () => {
+    for (const k of Object.keys(seen)) delete seen[k];
+    const kayfa = kayfaOf(cards);
+    const moment: PlayMoment = { version: words, layers: [{ act: play('typist', 1), state: null }, { act: play('two', 2), state: null }], above: [], recorded: true, at: play('two', 2).createdAt };
+    render(<KayfaProvider value={kayfa}><CalloutProvider met={[]}><MomentEffects moment={moment} place="thread" nameOf={() => 'x'} onView={() => {}}><span data-kb-words>hi</span></MomentEffects></CalloutProvider></KayfaProvider>);
+    expect(seen['two']).toBe(true);
+    expect(seen['typist']).toBeUndefined();
+  });
+});
+
+describe('a card names the sounds its effect may play', () => {
+  afterEach(() => { resetSound(); });
+  const slot = (key: string): SoundSlot => ({ key, src: `/${key}.mp3`, bus: 'game', caption: key });
+  const setup = (sounds?: readonly string[]) => {
+    const { fetched } = fakeSound();
+    setSoundPreference({ gameSound: 'on', gameVolume: 100, interfaceSound: 'off', interfaceVolume: 100 });
+    let open!: () => void;
+    const gate = new Promise<void>((resolve) => { open = resolve; });
+    const Effect = lazy(async () => { await gate; return { default: wrap('late') }; });
+    const kayfa = { api: buildWorld({}, instance), instance, ui: { cards: [ui('one', { Effect, ...(sounds ? { sounds } : {}) })], glass: testGlass, sounds: { slots: [slot('x.one'), slot('x.two')] } }, settings: {} } as unknown as Kayfa;
+    const store = createPlays();
+    store.add([play('one', 1)]);
+    const view = render(<KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'}><span data-kb-words>hi</span></PostEffects></PlayerProvider></KayfaProvider>);
+    return { fetched, open, view };
+  };
+
+  test('a post wearing the card fetches its sounds before the effect\'s code has loaded, and no others', async () => {
+    const { fetched, open, view } = setup(['x.one']);
+    expect(view.container.querySelector('[data-kb-wrap="late"]')).toBeNull();
+    expect(fetched.mock.calls.map((c) => c[0])).toEqual(['/x.one.mp3']);
+    await act(async () => { open(); await Promise.resolve(); });
+    await waitFor(() => expect(view.container.querySelector('[data-kb-wrap="late"]')).not.toBeNull());
+    expect(fetched).toHaveBeenCalledTimes(1);
+  });
+
+  test('a card that names no sounds fetches none', async () => {
+    const { fetched, open } = setup();
+    await act(async () => { open(); await Promise.resolve(); });
+    expect(fetched).not.toHaveBeenCalled();
+  });
+});
+
+describe('a card that writes nests innermost', () => {
+  test('played last, it is innermost: the tail is the words\' next sibling', () => {
+    const { words } = drawn([ui('one'), writer('scribe')], ['one', 'scribe']);
+    expect(tailsAfter(words)).toEqual(['scribe']);
+    expect(outward(words)).toEqual(['one']);
+  });
+
+  test('it is inside a beneath card played before it and one played after it', () => {
+    const { words } = drawn([ui('one', { beneath: true }), writer('scribe'), ui('two', { beneath: true })], ['one', 'scribe', 'two']);
+    expect(tailsAfter(words)).toEqual(['scribe']);
+    expect(outward(words)).toEqual(['one', 'two']);
+  });
+
+  test('a takeover is outside it', () => {
+    const { words } = drawn([ui('one'), writer('scribe'), ui('three', { takeover: true })], ['one', 'scribe', 'three']);
+    expect(tailsAfter(words)).toEqual(['scribe']);
+    expect(outward(words)).toEqual(['one', 'three']);
+    expect(words.parentElement!.closest('[data-kb-wrap="three"]')).not.toBeNull();
+  });
+
+  test('a card that writes and takes over is a takeover: outermost, around the cards without it', () => {
+    const { words } = drawn([writer('scribe', { takeover: true }), ui('one')], ['scribe', 'one']);
+    expect(outward(words)).toEqual(['one']);
+    expect(tailsAfter(words)).toEqual([]);
+    expect(words.closest('[data-kb-wrap="one"]')!.nextElementSibling?.getAttribute('data-kb-tail')).toBe('scribe');
+  });
+
+  test('two cards that write keep their play order, both inside every other card', () => {
+    const { words } = drawn([writer('scribe'), ui('one'), writer('typer')], ['scribe', 'one', 'typer']);
+    expect(tailsAfter(words)).toEqual(['scribe', 'typer']);
+    expect(outward(words)).toEqual(['one']);
+  });
+
+  test('it is inside the effect of a play above the post (a thread\'s)', () => {
+    const { words } = drawn([ui('beacon'), writer('scribe')], [above('beacon'), 'scribe']);
+    expect(tailsAfter(words)).toEqual(['scribe']);
+    expect(outward(words)).toEqual(['beacon']);
+  });
+
+  test('the ranks the effects are given ascend from the innermost out, in the new order', () => {
+    const claimed: Record<string, EffectProps['ink']> = {};
+    const Claimer = (key: string, tail: boolean) => function Claimer({ ink, children }: EffectProps): ReactNode {
+      useEffect(() => ink.claim(() => true), [ink]);
+      claimed[key] = ink;
+      return tail ? <>{children}<span data-kb-tail={key} /></> : <div data-kb-wrap={key}>{children}</div>;
+    };
+    handed.ranks.clear();
+    /* Played one, scribe, two, three; from the innermost out the order is scribe (it writes), two (beneath), one (plain), three (a takeover). */
+    drawn([ui('one', { Effect: Claimer('one', false) }), ui('scribe', { Effect: Claimer('scribe', true) }), ui('two', { beneath: true, Effect: Claimer('two', false) }), ui('three', { takeover: true, Effect: Claimer('three', false) })], ['one', 'scribe', 'two', 'three']);
+    /* The ranks each effect is given: consecutive from 0, ascending from the innermost out. */
+    expect(Object.fromEntries(handed.ranks)).toEqual({ 'post:scribe': 0, 'post:two': 1, 'post:one': 2, 'post:three': 3 });
+    /* An all-claiming hit test is on top only for the outermost, whose rank is the highest. */
+    expect(Object.entries(claimed).filter(([, ink]) => ink.topAt(0, 0)).map(([key]) => key)).toEqual(['three']);
+  });
+
+  test('with a compose open on the post, the tail is inside the compose\'s body, next to the words, and the other cards are outside it', async () => {
+    const Open = ({ target }: { readonly target: PlayTarget }) => {
+      const p = usePlay();
+      useEffect(() => { p?.openCompose('comp', target); }, []);
+      return null;
+    };
+    const target: PlayTarget = { post: words, title: 't', author: 'a', to: '/x', plays: createPlays(), know: async () => {} };
+    const comp = ui('comp', { Compose: ({ children }) => <div data-kb-compose-fake>{children}</div> });
+    const { words: w, container } = drawn([ui('one'), writer('scribe'), comp], ['one', 'scribe'], <Open target={target} />);
+    await vi.waitFor(() => expect(container.querySelector('.kb-compose-body')).not.toBeNull());
+    const body = container.querySelector('.kb-compose-body')!;
+    expect(body.contains(w)).toBe(true);
+    expect(tailsAfter(w)).toEqual(['scribe']);
+    expect(w.nextElementSibling!.closest('.kb-compose-body')).toBe(body);
+    expect(body.closest('[data-kb-wrap="one"]')).not.toBeNull();
+    expect(body.querySelector('[data-kb-wrap="one"]')).toBeNull();
+  });
+});
+
+describe('the words box (data-kb-words-box)', () => {
+  test('holds the words and a writing card\'s wrap, and the other card\'s wrap holds the box', () => {
+    const { words } = drawn([ui('one'), writer('scribe')], ['one', 'scribe']);
+    const box = words.closest('[data-kb-words-box]')!;
+    expect(box).not.toBeNull();
+    expect(tailsAfter(words)).toEqual(['scribe']);
+    expect(box.contains(words.nextElementSibling)).toBe(true);
+    expect(box.closest('[data-kb-wrap="one"]')).not.toBeNull();
+    expect(box.querySelector('[data-kb-wrap]')).toBeNull();
+  });
+
+  test('a post with no plays has the box', () => {
+    const { words } = drawn([ui('one')], []);
+    expect(words.parentElement!.hasAttribute('data-kb-words-box')).toBe(true);
+  });
+
+  test('with a compose open, the compose\'s body element is the box, one element', async () => {
+    const Open = ({ target }: { readonly target: PlayTarget }) => {
+      const p = usePlay();
+      useEffect(() => { p?.openCompose('comp', target); }, []);
+      return null;
+    };
+    const target: PlayTarget = { post: words, title: 't', author: 'a', to: '/x', plays: createPlays(), know: async () => {} };
+    const comp = ui('comp', { Compose: ({ children }) => <div data-kb-compose-fake>{children}</div> });
+    const { words: w, container } = drawn([ui('one'), comp], ['one'], <Open target={target} />);
+    await vi.waitFor(() => expect(container.querySelector('.kb-compose-body')).not.toBeNull());
+    expect(container.querySelectorAll('[data-kb-words-box]')).toHaveLength(1);
+    expect(w.parentElement!.hasAttribute('data-kb-words-box')).toBe(true);
+    expect(container.querySelector('.kb-compose-body')!.contains(w.parentElement)).toBe(true);
+  });
+});
+
+describe('a post\'s history version nests the same way', () => {
+  const version = (cards: CardUi[], played: string[]) => {
+    const kayfa = kayfaOf(cards);
+    const plays = played.map((c, i) => playOf(play(c, i + 1))!);
+    const written = new Map<string, Written>(plays.map((p) => [p.id, { text: 'x' }]));
+    const view = render(<KayfaProvider value={kayfa}><VersionEffects post={words} version="v1" plays={plays} written={written}><span data-kb-words>hi</span></VersionEffects></KayfaProvider>);
+    return view.container.querySelector('[data-kb-words]')!;
+  };
+
+  test('a card that writes is innermost whatever the play order', () => {
+    const w = version([ui('one'), writer('scribe')], ['one', 'scribe']);
+    expect(tailsAfter(w)).toEqual(['scribe']);
+    expect(outward(w)).toEqual(['one']);
+  });
+
+  test('a beneath card is inside a card without it', () => {
+    expect(outward(version([ui('one'), ui('two', { beneath: true })], ['one', 'two']))).toEqual(['two', 'one']);
+  });
+
+  test('it still gives a writing card still: true and moment: null', () => {
+    let got: EffectProps | null = null;
+    version([ui('one', { Effect: (props: EffectProps) => { got = props; return <>{props.children}</>; } })], ['one']);
+    expect(got).not.toBeNull();
+    expect(got!.still).toBe(true);
+    expect(got!.moment).toBeNull();
+  });
+});
+
+describe('a play is handed how many casts name it (the refund outcome)', () => {
+  test('an Effect on a post with a sign play and two casts naming it is given the sign\'s play with handedOut: 2', () => {
+    const seen = new Map<string, number | undefined>();
+    const Spy = ({ plays, children }: EffectProps): ReactNode => { for (const p of plays) seen.set(p.id, p.handedOut); return <>{children}</>; };
+    const named = (id: string, n: number): Act => ({ ...play('two', n), id, payload: { card: 'two', message: '', config: {}, layer: n, handedBack: { by: 'play-one', card: 'one' } } });
+    drawn([ui('one', { Effect: Spy }), ui('two', { Effect: Spy })], ['one', named('cast-a', 2), named('cast-b', 3)]);
+    expect(seen.get('play-one')).toBe(2);
+    expect(seen.get('cast-a')).toBeUndefined();
+    expect(seen.get('cast-b')).toBeUndefined();
+  });
+});
+
+describe('a card that folds the row is given the row\'s fold (CardUi.foldsRow)', () => {
+  /* Records the `fold` each draw of the effect is given. */
+  const seen: (EffectProps['fold'] | 'none')[] = [];
+  const Spy = ({ children, fold }: EffectProps): ReactNode => { seen.push(fold ?? 'none'); return <>{children}</>; };
+  const folder = (extra: Partial<CardUi> = {}) => ui('folder', { Effect: Spy, foldsRow: true, ...extra });
+  const inRow = (cards: CardUi[], played: (string | Act)[], value: { open: boolean; toggle: () => void; moves: boolean } | null) => {
+    seen.length = 0;
+    return drawn(cards, played, undefined, value);
+  };
+
+  test('inside a row it is given the reader\'s state and the press that changes it', () => {
+    const toggle = vi.fn();
+    inRow([folder()], ['folder'], { open: false, toggle, moves: false });
+    expect(seen.at(-1)).toEqual({ open: false, toggle, moves: false });
+  });
+
+  test('outside a row it is given none', () => {
+    inRow([folder()], ['folder'], null);
+    expect(seen.at(-1)).toBe('none');
+  });
+
+  test('a card without foldsRow is never given it', () => {
+    inRow([folder({ foldsRow: undefined })], ['folder'], { open: true, toggle: vi.fn(), moves: false });
+    expect(seen.at(-1)).toBe('none');
+  });
+
+  test('a play on the thread\'s reach is never given it', () => {
+    inRow([folder()], [above('folder')], { open: true, toggle: vi.fn(), moves: false });
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every((f) => f === 'none')).toBe(true);
+  });
+});
+
+describe('a card that covers the row is given the row\'s cover (CardUi.coversRow)', () => {
+  const seen: { cover: EffectProps['cover'] | 'none'; covered: boolean }[] = [];
+  const Spy = ({ children, cover, covered }: EffectProps): ReactNode => { seen.push({ cover: cover ?? 'none', covered }); return <>{children}</>; };
+  const coverer = (extra: Partial<CardUi> = {}) => ui('folder', { Effect: Spy, coversRow: true, ...extra });
+  const value: RowCover = { shut: 1, total: 1, open: vi.fn(), encore: vi.fn() };
+  const inRow = (cards: CardUi[], played: (string | Act)[], cover: RowCover | null, covered = false) => {
+    seen.length = 0;
+    const kayfa = kayfaOf(cards);
+    const store = createPlays();
+    store.add(played.map((c, i) => (typeof c === 'string' ? play(c, i + 1) : c)));
+    render(<KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><PlayProvider><RowCoverCtx.Provider value={cover}><CoveredCtx.Provider value={covered}><PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'}><span data-kb-words>hi</span></PostEffects></CoveredCtx.Provider></RowCoverCtx.Provider></PlayProvider></PlayerProvider></KayfaProvider>);
+  };
+
+  test('inside a row it is given the reader\'s cover', () => {
+    inRow([coverer()], ['folder'], value);
+    expect(seen.at(-1)?.cover).toBe(value);
+  });
+
+  test('outside a row it is given none', () => {
+    inRow([coverer()], ['folder'], null);
+    expect(seen.at(-1)?.cover).toBe('none');
+  });
+
+  test('a card without coversRow is never given it, and a play on the thread\'s reach is not', () => {
+    inRow([coverer({ coversRow: undefined })], ['folder'], value);
+    expect(seen.at(-1)?.cover).toBe('none');
+    inRow([coverer()], [above('folder')], value);
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every((s) => s.cover === 'none')).toBe(true);
+  });
+
+  test('every effect is given whether the post is covered', () => {
+    inRow([coverer({ coversRow: undefined })], ['folder'], null, true);
+    expect(seen.at(-1)?.covered).toBe(true);
+    inRow([coverer({ coversRow: undefined })], ['folder'], null, false);
+    expect(seen.at(-1)?.covered).toBe(false);
+  });
+});
+
+describe('a rewind\'s present frames the post with the redrawer innermost', () => {
+  const clock = rules('clock', { rarity: 'rare', rewind: { upTo: 'rare' }, lasts: { unit: 'day', count: 1 } });
+  const own: Instance = { ...testInstance, cards: [rules('typist'), rules('two'), clock] };
+  const soon = new Date(Date.now() + 3_600_000).toISOString();
+  const T = (m: number) => `2026-10-29T12:0${m}:00.000Z`;
+  const old: Act = { ...words, currentPayload: { body: 'old' } };
+  const rewind: Rewind = { play: 'play-clock', post: 'p1', at: T(0), version: old };
+  const rewinding: Act = { ...play('clock', 3), payload: { card: 'clock', message: '', config: {}, layer: 1, ends: soon } };
+  const Show = () => { const lens = useLensStore(); useEffect(() => { lens.showPresent('play-clock'); }, [lens]); return null; };
+  const frame = () => {
+    const api = buildWorld({}, own);
+    const kayfa = { api, instance: own, ui: { cards: [ui('typist', { redraws: true }), ui('two'), ui('clock')], glass: testGlass }, settings: {} } as unknown as Kayfa;
+    const store = createPlays();
+    hydrate(store, [play('typist', 1), play('two', 2), rewinding], {}, [], {}, {}, [], [], [rewind]);
+    const body = (v: Act) => <span data-kb-words>{String(v.currentPayload.body)}</span>;
+    const view = render(<KayfaProvider value={kayfa}><PlayerProvider api={api}><PlayProvider><LensProvider><Show /><PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'} bodyOf={body}>{body(words)}</PostEffects></LensProvider></PlayProvider></PlayerProvider></KayfaProvider>);
+    return view.container;
+  };
+  test('the words sit inside the typist, then the other card, then the present\'s frame', async () => {
+    const container = frame();
+    await waitFor(() => expect(container.querySelector('.kb-moment')).not.toBeNull());
+    const w = container.querySelector('[data-kb-words]')!;
+    expect(outward(w)).toEqual(['typist', 'two']);
+    expect(w.closest('[data-kb-wrap="typist"]')!.closest('[data-kb-wrap="two"]')!.closest('.kb-moment')).not.toBeNull();
+    expect(w.closest('.kb-moment')!.querySelector(':scope [data-kb-wrap="two"]')).not.toBeNull();
+  });
+});
+
+describe('a card that fills the row is drawn in the row\'s layer wherever a row gives one', () => {
+  test('in an ORIGIN box row (place="origin") the effect mounts in the layer and not around the words', () => {
+    const cards = [ui('one', { fillsRow: true, Effect: ({ children }: EffectProps): ReactNode => <div data-kb-fill="one">{children}</div> })];
+    const kayfa = kayfaOf(cards);
+    const layer = document.createElement('div');
+    document.body.append(layer);
+    const store = createPlays();
+    store.add([play('one', 1)]);
+    const { container } = render(<KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><PlayProvider><RowFillCtx.Provider value={{ host: () => layer, covered: () => false }}><PostEffects plays={store} post={words} place="origin" nameOf={() => 'x'}><span data-kb-words>hi</span></PostEffects></RowFillCtx.Provider></PlayProvider></PlayerProvider></KayfaProvider>);
+    expect(layer.querySelector('[data-kb-fill="one"]')).not.toBeNull();
+    expect(container.querySelector('[data-kb-fill]')).toBeNull();
+    layer.remove();
+  });
+});
+
+describe('a card says what it covers of the words (EffectProps.obscure)', () => {
+  const cover: Obscured = { at: () => true, version: 1 };
+  const Coverer = ({ children, obscure }: EffectProps): ReactNode => { useEffect(() => { obscure(cover); }, [obscure]); return <>{children}</>; };
+  const Probe = ({ seen }: { readonly seen: { covers: readonly Obscured[]; version: number }[] }): ReactNode => { seen.push(useCovers()); return <span data-kb-words>hi</span>; };
+  const mount = (seen: { covers: readonly Obscured[]; version: number }[]) => {
+    const kayfa = { api: buildWorld({}, instance), instance, ui: { cards: [ui('one', { Effect: Coverer }), ui('two')], glass: {} }, settings: {} } as unknown as Kayfa;
+    const el = (names: string[]) => { const own = createPlays(); own.add(names.map((c, i) => play(c, i + 1))); return <KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><PostEffects plays={own} post={words} place="thread" nameOf={() => 'x'}><Probe seen={seen} /></PostEffects></PlayerProvider></KayfaProvider>; };
+    return { el };
+  };
+
+  test('useCovers inside the words sees the cover, and it is gone when the card unmounts', () => {
+    const seen: { covers: readonly Obscured[]; version: number }[] = [];
+    const { el } = mount(seen);
+    const { rerender } = render(el(['one']));
+    expect(seen.at(-1)?.covers).toEqual([cover]);
+    const versionWith = seen.at(-1)!.version;
+    rerender(el([]));
+    expect(seen.at(-1)?.covers).toEqual([]);
+    expect(seen.at(-1)?.version).not.toBe(versionWith);
+  });
+
+  test('every effect is given the same obscure on each render', () => {
+    const fns = new Set<EffectProps['obscure']>();
+    let count = 0;
+    const Spy = ({ children, obscure }: EffectProps): ReactNode => { count += 1; fns.add(obscure); return <>{children}</>; };
+    const kayfa = { api: buildWorld({}, instance), instance, ui: { cards: [ui('one', { Effect: Spy })], glass: {} }, settings: {} } as unknown as Kayfa;
+    const store = createPlays();
+    store.add([play('one', 1)]);
+    /* A fresh element each time, so React renders the effect again rather than bailing out on an identical one. */
+    const el = (text: string): ReactNode => <KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'}><span data-kb-words>{text}</span></PostEffects></PlayerProvider></KayfaProvider>;
+    const { rerender } = render(el('hi'));
+    rerender(el('hi again'));
+    expect(count).toBeGreaterThan(1);
+    expect(fns.size).toBe(1);
+    expect(typeof [...fns][0]).toBe('function');
+  });
+});
+
+/*
+ * Heads Will Roll under Whoops! ink, under the cover contract ("An obstacle blocks only what it sits on"): the card that draws the post's reactions nests outside every other card (#1362), so its
+ * heads lie outside the post's words box, where the press gate (press-gate.ts) and `reachable` (judge.ts) work, and the heads' layer is lifted over the ink (`data-kb-over-ink`). A press on a head
+ * at a point the ink covers reaches the head, and Tab still reaches it. The poison: the same head drawn inside the words, not lifted, is the gate's, and its press does nothing.
+ */
+describe('a card that draws the reactions, under a card that covers the words', () => {
+  const press = (target: Element) => {
+    const init = { bubbles: true, cancelable: true, clientX: 10, clientY: 10 };
+    for (const [type, detail] of [['pointerdown', 0], ['mousedown', 1], ['pointerup', 0], ['mouseup', 1], ['click', 1]] as const) target.dispatchEvent(new MouseEvent(type, { ...init, detail }));
+  };
+  const Ink = ({ children, obscure }: EffectProps): ReactNode => { useEffect(() => { obscure({ at: () => true, version: 1 }); }, [obscure]); return <div data-kb-wrap="ink">{children}</div>; };
+  const mount = (heads: (onHead: () => void) => { outside: ReactNode; inside: ReactNode }, onHead: () => void) => {
+    const { outside, inside } = heads(onHead);
+    const Loose = ({ children }: EffectProps): ReactNode => <div data-kb-wrap="loose">{children}{outside}</div>;
+    const kayfa = kayfaOf([ui('loose', { Effect: Loose, drawsReactions: true }), ui('ink', { Effect: Ink })]);
+    const store = createPlays();
+    /* Whoops! played after the heads, as in e2e/season-two-cards.spec.ts. */
+    store.add([play('loose', 1), play('ink', 2)]);
+    return render(<KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><PlayProvider><PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'}><span data-kb-words>hi{inside}</span></PostEffects></PlayProvider></PlayerProvider></KayfaProvider>);
+  };
+
+  test('a press on a head at a covered point reaches the head, and the head stays in the Tab order', async () => {
+    const onHead = vi.fn();
+    const { container } = mount((on) => ({ outside: <div className="heads" data-kb-over-ink=""><button type="button" data-head="" onClick={on}>head</button></div>, inside: null }), onHead);
+    const head = container.querySelector('[data-head]')!;
+    await waitFor(() => expect(container.querySelector('[data-kb-words-box]')).not.toBeNull());
+    expect(container.querySelector('[data-kb-words-box]')!.contains(head), 'the heads lie outside the words box').toBe(false);
+    expect(head.closest('[data-kb-wrap="ink"]'), 'the ink\'s card is inside the heads\' card').toBeNull();
+    press(head);
+    expect(onHead).toHaveBeenCalledTimes(1);
+    expect(head.hasAttribute('tabindex')).toBe(false);
+  });
+
+  test('the poison: a head drawn inside the words, not lifted over the ink, is the gate\'s, and its press does nothing', async () => {
+    const onHead = vi.fn();
+    const { container } = mount((on) => ({ outside: null, inside: <button type="button" data-head="" onClick={on}>head</button> }), onHead);
+    const head = container.querySelector('[data-head]')!;
+    expect(container.querySelector('[data-kb-words-box]')!.contains(head)).toBe(true);
+    press(head);
+    expect(onHead).not.toHaveBeenCalled();
+  });
+});
+
+describe('the engine judges the words a cover hides (useJudgedWords)', () => {
+  /* Jsdom has no layout: every word of the post's words box gets a box 100px wide at its place in the text, one line high. */
+  const POST = 'open shut words [url=/x]link phrase[/url] more';
+  const originals = Object.getOwnPropertyDescriptor(Range.prototype, 'getClientRects');
+  let measured: Element[] = [];
+  afterEach(() => {
+    if (originals) Object.defineProperty(Range.prototype, 'getClientRects', originals); else delete (Range.prototype as { getClientRects?: unknown }).getClientRects;
+    measured = [];
+  });
+  const stub = () => {
+    Object.defineProperty(Range.prototype, 'getClientRects', {
+      configurable: true,
+      value(this: Range) {
+        const box = (this.commonAncestorContainer instanceof Element ? this.commonAncestorContainer : this.commonAncestorContainer.parentElement)!.closest('[data-kb-words-box]')!;
+        measured.push(box);
+        const order: string[] = (box.textContent ?? '').match(/\S+/g) ?? [];
+        const at = order.indexOf(this.toString());
+        return [{ left: at * 100, right: at * 100 + 100, top: 0, bottom: 10, width: 100, height: 10 }];
+      },
+    });
+  };
+  /* The cover: covered where x is in [100, 300) while `shut`, which is "shut", "words" and the link's two words; no cover at all while open. */
+  let setShut: (shut: boolean) => void = () => {};
+  const Hider = ({ children, obscure }: EffectProps): ReactNode => {
+    const [shut, set] = useState(false);
+    setShut = set;
+    useEffect(() => { obscure(shut ? { at: (x) => x >= 100 && x < 500, version: 1 } : null); }, [obscure, shut]);
+    return <>{children}</>;
+  };
+  const mount = (name = 'one') => {
+    const kayfa = { api: buildWorld({}, instance), instance, ui: { cards: [ui(name, { Effect: Hider })], glass: {} }, settings: {} } as unknown as Kayfa;
+    const store = createPlays();
+    store.add([play(name, 1)]);
+    return render(
+      <KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><RouterProvider>
+        <article className="kb-act">
+          <button type="button" className="kb-mark" data-kb-card={name}>mark</button>
+          <PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'}><BbCode text={POST} /></PostEffects>
+        </article>
+      </RouterProvider></PlayerProvider></KayfaProvider>,
+    );
+  };
+
+  test('the covered words are drawn covered, and a link whose words are all covered leaves the tab order', () => {
+    stub();
+    const { container } = mount();
+    expect(container.querySelector('[data-kb-covered]')).toBeNull();
+    act(() => setShut(true));
+    expect([...container.querySelectorAll('[data-kb-covered]')].map((e) => e.textContent)).toEqual(['shut words', 'link phrase']);
+    expect(container.querySelector('a')!.getAttribute('tabindex')).toBe('-1');
+    expect(container.querySelector('a')!.getAttribute('aria-hidden')).toBe('true');
+    act(() => setShut(false));
+    expect(container.querySelector('[data-kb-covered]')).toBeNull();
+    expect(container.querySelector('a')!.hasAttribute('tabindex')).toBe(false);
+  });
+
+  test('a post no cover has ever been on is never searched for focusables', () => {
+    stub();
+    const seen = vi.spyOn(Element.prototype, 'querySelectorAll');
+    const { container } = mount();
+    const searched = () => seen.mock.calls.filter(([q], i) => String(q).includes('a[href]') && (seen.mock.contexts[i] as Element).hasAttribute('data-kb-words-box')).length;
+    expect(searched()).toBe(0);
+    act(() => setShut(true));
+    expect(searched()).toBeGreaterThan(0);
+    act(() => setShut(false));
+    expect(container.querySelector('a')!.hasAttribute('tabindex')).toBe(false);
+    seen.mockRestore();
+  });
+
+  test('focus on a link that becomes covered moves to the mark of the card that covered it', () => {
+    stub();
+    const { container } = mount();
+    const link = container.querySelector<HTMLElement>('a')!;
+    link.focus();
+    expect(document.activeElement).toBe(link);
+    act(() => setShut(true));
+    expect(document.activeElement).toBe(container.querySelector('.kb-mark[data-kb-card="one"]'));
+  });
+
+  test('focus on a link that stays open is not moved', () => {
+    stub();
+    const { container } = mount();
+    act(() => setShut(true));
+    const mark = container.querySelector<HTMLElement>('.kb-mark')!;
+    mark.focus();
+    act(() => setShut(false));
+    expect(document.activeElement).toBe(mark);
+  });
+
+  test('a browser that cannot measure a range finds every word covered while a cover is registered', () => {
+    const { container } = mount();
+    act(() => setShut(true));
+    expect([...container.querySelectorAll('[data-kb-covered]')].map((e) => e.textContent).join('')).toBe('open shut words link phrase more');
+    expect(container.querySelector('a')!.getAttribute('tabindex')).toBe('-1');
+  });
+
+  test('judging settles: nothing measures again until the covers, the size or the words change', async () => {
+    stub();
+    const { container } = mount();
+    act(() => setShut(true));
+    await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+    const settled = measured.length;
+    expect(settled).toBeGreaterThan(0);
+    await act(async () => { await new Promise((r) => setTimeout(r, 60)); });
+    expect(measured.length).toBe(settled);
+    expect(container.querySelector('[data-kb-covered]')).not.toBeNull();
+  });
+
+  test('a picture loading (or failing to) inside the words judges them again while a cover is registered, since it changes no text and may change no size', async () => {
+    stub();
+    const { container } = mount();
+    const box = container.querySelector<HTMLElement>('[data-kb-words-box]')!;
+    const img = document.createElement('img');
+    box.append(img);
+    /* No cover: a load measures nothing. */
+    act(() => { img.dispatchEvent(new Event('load')); });
+    expect(measured).toEqual([]);
+    act(() => setShut(true));
+    await act(async () => { await new Promise((r) => setTimeout(r, 120)); });
+    const settled = measured.length;
+    expect(settled).toBeGreaterThan(0);
+    /* A load does not bubble: the words box hears it in capture. */
+    act(() => { img.dispatchEvent(new Event('load')); });
+    expect(measured.length).toBeGreaterThan(settled);
+    const loaded = measured.length;
+    act(() => { img.dispatchEvent(new Event('error')); });
+    expect(measured.length).toBeGreaterThan(loaded);
+  });
+
+  test('a post with no cover is never measured', () => {
+    stub();
+    mount();
+    expect(measured).toEqual([]);
+  });
+});
+
+describe('an effect is given the post\'s counts (EffectProps.tally)', () => {
+  const FAR = '2099-01-02T15:30:00.000Z';
+  const blinded: Instance = { ...instance, cards: [...instance.cards, rules('blind', { veil: 'totals' }), rules('react', { reaction: true, stack: 3 }), rules('quiet')] };
+  const seen: { tally: EffectProps['tally'] | undefined; kinds: EffectProps['localKinds']; renders: number; quiet: number; quietTally: EffectProps['tally'] | undefined; quietKinds: EffectProps['localKinds'] } = { tally: undefined, kinds: undefined, renders: 0, quiet: 0, quietTally: undefined, quietKinds: undefined };
+  const Spy = ({ children, tally, localKinds }: EffectProps): ReactNode => { seen.tally = tally; seen.kinds = localKinds; seen.renders++; return <>{children}</>; };
+  /* A card that does not read the counts: it is never woken by them and is given none. */
+  const Quiet = ({ children, tally, localKinds }: EffectProps): ReactNode => { seen.quiet++; seen.quietTally = tally; seen.quietKinds = localKinds; return <>{children}</>; };
+  const cards = [ui('one', { Effect: Spy, readsTally: true }), ui('quiet', { Effect: Quiet }), ui('react', { Effect: wrap('react') }), ui('blind', { Effect: wrap('blind') })];
+  const blindPlay = (): Act => ({ ...play('blind', 2), payload: { card: 'blind', message: '', config: {}, layer: 2, ends: FAR } });
+  const mount = (store: ReturnType<typeof createPlays>, tallies?: Tallies, world = buildWorld({}, blinded)) => {
+    const kayfa = { api: world, instance: blinded, ui: { cards, glass: testGlass }, settings: {} } as unknown as Kayfa;
+    return <KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'} {...(tallies ? { tallies } : {})}><span data-kb-words>hi</span></PostEffects></PlayerProvider></KayfaProvider>;
+  };
+  const reset = () => { seen.tally = undefined; seen.kinds = undefined; seen.renders = 0; seen.quiet = 0; seen.quietTally = undefined; seen.quietKinds = undefined; };
+
+  test('equal to the store\'s counts for the post, and a merge re-renders it with the new counts', () => {
+    reset();
+    const store = createPlays(); store.add([play('one', 1)]);
+    const tallies = createTallies(); tallies.merge('p1', { fire: 2 }); tallies.merge('other', { fire: 9 });
+    render(mount(store, tallies));
+    expect(seen.tally).toEqual({ fire: 2 });
+    act(() => { tallies.merge('p1', { fire: 3, tea: 1 }); });
+    expect(seen.tally).toEqual({ fire: 3, tea: 1 });
+  });
+
+  test('a merge for another post does not re-render the effect', () => {
+    reset();
+    const store = createPlays(); store.add([play('one', 1)]);
+    const tallies = createTallies(); tallies.merge('p1', { fire: 2 });
+    render(mount(store, tallies));
+    const before = seen.renders;
+    act(() => { tallies.merge('other', { fire: 9 }); });
+    expect(seen.renders).toBe(before);
+  });
+
+  test('an effect whose card does not read the counts is given none and is not re-rendered by a merge on its own post', () => {
+    reset();
+    const store = createPlays(); store.add([play('quiet', 1), play('one', 2)]);
+    const tallies = createTallies(); tallies.merge('p1', { fire: 2 });
+    render(mount(store, tallies));
+    expect(seen.quietTally).toBeNull();
+    const before = { quiet: seen.quiet, reading: seen.renders };
+    act(() => { tallies.merge('p1', { fire: 5 }); });
+    expect(seen.tally).toEqual({ fire: 5 });
+    expect(seen.renders).toBeGreaterThan(before.reading);
+    expect(seen.quiet).toBe(before.quiet);
+  });
+
+  test('an effect that reads the counts is given the post\'s local kinds, from every card\'s plays; one that does not is given none', () => {
+    reset();
+    const store = createPlays();
+    const skull = { ...play('react', 1), id: 'play-skull', payload: { card: 'react', message: '', config: { emoji: '\u{1F480}', quadrant: 'excitedPositive' }, layer: 1 } };
+    store.add([skull, play('one', 2), play('quiet', 3)]);
+    render(mount(store, createTallies()));
+    expect(seen.kinds).toEqual([expect.objectContaining({ emoji: '\u{1F480}', quadrant: 'excitedPositive', play: 'play-skull' })]);
+    expect(seen.quiet).toBeGreaterThan(0);
+    expect(seen.quietKinds ?? []).toEqual([]);
+  });
+
+  test('null with no store', () => {
+    reset();
+    const store = createPlays(); store.add([play('one', 1)]);
+    render(mount(store));
+    expect(seen.tally).toBeNull();
+  });
+
+  test('null under a live blind play for a stranger, though the store holds counts', () => {
+    reset();
+    const store = createPlays(); store.add([play('one', 1), blindPlay()]);
+    const tallies = createTallies(); tallies.merge('p1', { fire: 2 });
+    render(mount(store, tallies));
+    expect(seen.tally).toBeNull();
+  });
+
+  test('the counts under a live blind play for the post\'s author\'s player', async () => {
+    reset();
+    const world = buildWorld({}, blinded);
+    const me = world.seed.account('me');
+    const mask = world.seed.character(me, 'Mask', 'face');
+    world.signInAs(me);
+    const store = createPlays(); store.add([play('one', 1), blindPlay()]);
+    const tallies = createTallies(); tallies.merge('p1', { fire: 2 });
+    const mine: Act = { ...words, character: mask };
+    renderIn(world, <PostEffects plays={store} post={mine} place="thread" nameOf={() => 'x'} tallies={tallies}><span data-kb-words>hi</span></PostEffects>, { instance: blinded, cards });
+    await waitFor(() => expect(seen.tally).toEqual({ fire: 2 }));
+  });
+
+  test('the counts under a live blind play for the reader who cast it, and null for a stranger beside them', async () => {
+    reset();
+    const world = buildWorld({}, blinded);
+    const me = world.seed.account('me');
+    const mask = world.seed.character(me, 'Caster', 'face');
+    world.signInAs(me);
+    const store = createPlays(); store.add([play('one', 1), { ...blindPlay(), character: mask }]);
+    const tallies = createTallies(); tallies.merge('p1', { fire: 2 });
+    /* The post is by someone else (`c1`), so the reader is the caster and not the author. */
+    const view = renderIn(world, <PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'} tallies={tallies}><span data-kb-words>hi</span></PostEffects>, { instance: blinded, cards });
+    await waitFor(() => expect(seen.tally).toEqual({ fire: 2 }));
+    view.unmount();
+    reset();
+    render(mount(store, tallies));
+    expect(seen.tally).toBeNull();
+  });
+
+  test('a blind play whose end passes while the post is on screen: the effect goes from null to the counts', () => {
+    reset();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const world = buildWorld({}, blinded);
+      const store = createPlays();
+      store.add([play('one', 1), { ...blindPlay(), payload: { card: 'blind', message: '', config: {}, layer: 2, ends: new Date(world.now() + 60_000).toISOString() } }]);
+      const tallies = createTallies(); tallies.merge('p1', { fire: 2 });
+      render(mount(store, tallies, world));
+      expect(seen.tally).toBeNull();
+      act(() => { world.clock.advance(61_000); vi.advanceTimersByTime(61_000); });
+      expect(seen.tally).toEqual({ fire: 2 });
+    } finally { vi.useRealTimers(); }
+  });
+
+  test('a moment and a History version are given null', () => {
+    reset();
+    const kayfa = kayfaOf([ui('one', { Effect: Spy, readsTally: true })]);
+    const moment: PlayMoment = { version: words, layers: [{ act: play('one', 1), state: null }], above: [], recorded: true, at: play('one', 1).createdAt };
+    render(<KayfaProvider value={kayfa}><CalloutProvider met={[]}><MomentEffects moment={moment} place="thread" nameOf={() => 'x'} onView={() => {}}><span data-kb-words>hi</span></MomentEffects></CalloutProvider></KayfaProvider>);
+    expect(seen.renders).toBeGreaterThan(0);
+    expect(seen.tally).toBeNull();
+    reset();
+    const plays = [playOf(play('one', 1))!];
+    render(<KayfaProvider value={kayfa}><VersionEffects post={words} version="v1" plays={plays} written={new Map([[plays[0]!.id, { text: 'x' }]])}><span data-kb-words>hi</span></VersionEffects></KayfaProvider>);
+    expect(seen.renders).toBeGreaterThan(0);
+    expect(seen.tally).toBeNull();
+  });
+});
+
+/*
+ * An effect says when it has settled (EffectProps.settling; settling.ts): while any card on a post is busy its content area carries `data-kb-settling`, set from the store's subscription,
+ * so a busy change re-renders no effect. The cards are the engine's own test cards.
+ */
+describe('settling marks the content area', () => {
+  type Say = (busy: boolean) => void;
+  const said: Record<string, Say> = {};
+  const renders: Record<string, number> = {};
+  const seenSettling: Record<string, Set<unknown>> = {};
+  /* An effect that hands its `settling` to the test, and counts its renders. */
+  const busyCard = (key: string): CardUi => ui(key, {
+    Effect: ({ settling, children }: EffectProps) => {
+      renders[key] = (renders[key] ?? 0) + 1;
+      (seenSettling[key] ??= new Set()).add(settling);
+      said[key] = settling;
+      return <div data-kb-wrap={key}>{children}</div>;
+    },
+  });
+  const reset = () => { for (const o of [said, renders, seenSettling] as Record<string, unknown>[]) for (const k of Object.keys(o)) delete o[k]; };
+  const area = (c: HTMLElement) => c.querySelector<HTMLElement>('[data-kb-content-area]')!;
+  const live = (cards: CardUi[], played: string[]) => {
+    reset();
+    const kayfa = kayfaOf(cards);
+    const store = createPlays();
+    store.add(played.map((c, i) => play(c, i + 1)));
+    const mount = (_list: string[]) => {
+      return <KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><div className="kb-act-main" data-kb-content-area><PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'}><span data-kb-words>hi</span></PostEffects></div></PlayerProvider></KayfaProvider>;
+    };
+    return { view: render(mount(played)), store, kayfa, mount };
+  };
+
+  test('no card busy: no mark', () => {
+    const { view } = live([busyCard('one')], ['one']);
+    expect(area(view.container)).not.toHaveAttribute('data-kb-settling');
+  });
+
+  test('one busy marks the area, on the bordered content area\'s own element and not the words\' box', () => {
+    const { view } = live([busyCard('one')], ['one']);
+    act(() => said['one']!(true));
+    expect(area(view.container)).toHaveAttribute('data-kb-settling');
+    expect(area(view.container).classList.contains('kb-act-main')).toBe(true);
+    expect(view.container.querySelector('[data-kb-words-box]')).not.toHaveAttribute('data-kb-settling');
+    expect(view.container.querySelectorAll('[data-kb-settling]')).toHaveLength(1);
+    act(() => said['one']!(false));
+    expect(area(view.container)).not.toHaveAttribute('data-kb-settling');
+  });
+
+  test('two busy then one done keeps it marked', () => {
+    const { view } = live([busyCard('one'), busyCard('two')], ['one', 'two']);
+    act(() => { said['one']!(true); said['two']!(true); });
+    act(() => said['one']!(false));
+    expect(area(view.container)).toHaveAttribute('data-kb-settling');
+    act(() => said['two']!(false));
+    expect(area(view.container)).not.toHaveAttribute('data-kb-settling');
+  });
+
+  test('an effect that unmounts while busy clears its mark', () => {
+    reset();
+    const kayfa = kayfaOf([busyCard('one')]);
+    const store = createPlays();
+    store.add([play('one', 1)]);
+    const tree = (shown: boolean) => <KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><div data-kb-content-area>{shown && <PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'}><span data-kb-words>hi</span></PostEffects>}</div></PlayerProvider></KayfaProvider>;
+    const view = render(tree(true));
+    act(() => said['one']!(true));
+    expect(area(view.container)).toHaveAttribute('data-kb-settling');
+    view.rerender(tree(false));
+    expect(area(view.container)).not.toHaveAttribute('data-kb-settling');
+  });
+
+  test('a busy card whose play leaves clears its own busy answer while the area stays mounted', () => {
+    reset();
+    const kayfa = kayfaOf([busyCard('one'), busyCard('two')]);
+    const having = (...cards: string[]) => { const st = createPlays(); st.add(cards.map((c, i) => play(c, i + 1))); return st; };
+    const tree = (st: ReturnType<typeof createPlays>) => <KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><div data-kb-content-area><PostEffects plays={st} post={words} place="thread" nameOf={() => 'x'}><span data-kb-words>hi</span></PostEffects></div></PlayerProvider></KayfaProvider>;
+    const view = render(tree(having('one', 'two')));
+    const hold = area(view.container);
+    act(() => { said['one']!(true); said['two']!(true); });
+    expect(hold).toHaveAttribute('data-kb-settling');
+    /* The inner card's play leaves: the outer, still busy, keeps the area marked. */
+    view.rerender(tree(having('two')));
+    expect(area(view.container)).toBe(hold);
+    expect(hold).toHaveAttribute('data-kb-settling');
+    /* The last busy card's play leaves: nothing is busy, and the area (still mounted) is clear. */
+    view.rerender(tree(having()));
+    expect(area(view.container)).toBe(hold);
+    expect(hold).not.toHaveAttribute('data-kb-settling');
+  });
+
+  test('with a compose open the words stand in the compose\'s body, and the area is still marked while a card is busy', async () => {
+    reset();
+    const Open = ({ target }: { readonly target: PlayTarget }) => {
+      const p = usePlay();
+      useEffect(() => { p?.openCompose('comp', target); }, []);
+      return null;
+    };
+    const target: PlayTarget = { post: words, title: 't', author: 'a', to: '/x', plays: createPlays(), know: async () => {} };
+    const comp = ui('comp', { Compose: ({ children }) => <div data-kb-compose-fake>{children}</div> });
+    const kayfa = kayfaOf([busyCard('one'), comp]);
+    const store = createPlays();
+    store.add([play('one', 1)]);
+    const view = render(<KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><PlayProvider><div className="kb-act-main" data-kb-content-area><PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'}><span data-kb-words>hi</span></PostEffects></div><Open target={target} /></PlayProvider></PlayerProvider></KayfaProvider>);
+    await vi.waitFor(() => expect(view.container.querySelector('.kb-compose-body')).not.toBeNull());
+    act(() => said['one']!(true));
+    expect(area(view.container)).toHaveAttribute('data-kb-settling');
+    expect(view.container.querySelectorAll('[data-kb-settling]')).toHaveLength(1);
+    act(() => said['one']!(false));
+    expect(area(view.container)).not.toHaveAttribute('data-kb-settling');
+  });
+
+  test('settling is the same function across renders for the same post and card', () => {
+    const { view, mount } = live([busyCard('one')], ['one']);
+    view.rerender(mount(['one']));
+    view.rerender(mount(['one']));
+    expect(seenSettling['one']!.size).toBe(1);
+  });
+
+  test('a busy change re-renders no effect', () => {
+    const { view } = live([busyCard('one'), busyCard('two')], ['one', 'two']);
+    const before = { ...renders };
+    act(() => { said['one']!(true); said['two']!(true); });
+    act(() => { said['one']!(false); said['two']!(false); });
+    expect(renders).toEqual(before);
+    expect(area(view.container)).not.toHaveAttribute('data-kb-settling');
+  });
+
+  test('in a moment it works as it does live', () => {
+    reset();
+    const kayfa = kayfaOf([busyCard('one')]);
+    const moment: PlayMoment = { version: words, layers: [{ act: play('one', 1), state: null }], above: [], recorded: true, at: play('one', 1).createdAt };
+    const view = render(<KayfaProvider value={kayfa}><CalloutProvider met={[]}><div data-kb-content-area><MomentEffects moment={moment} place="thread" nameOf={() => 'x'} onView={() => {}}><span data-kb-words>hi</span></MomentEffects></div></CalloutProvider></KayfaProvider>);
+    expect(area(view.container)).not.toHaveAttribute('data-kb-settling');
+    act(() => said['one']!(true));
+    expect(area(view.container)).toHaveAttribute('data-kb-settling');
+    const before = renders['one'];
+    act(() => said['one']!(false));
+    expect(area(view.container)).not.toHaveAttribute('data-kb-settling');
+    expect(renders['one']).toBe(before);
+    view.unmount();
+  });
+
+  test('in a History version it works as it does live', () => {
+    reset();
+    const kayfa = kayfaOf([busyCard('one')]);
+    const plays = [playOf(play('one', 1))!];
+    const view = render(<KayfaProvider value={kayfa}><div data-kb-content-area><VersionEffects post={words} version="v1" plays={plays} written={new Map([[plays[0]!.id, { text: 'x' }]])}><span data-kb-words>hi</span></VersionEffects></div></KayfaProvider>);
+    act(() => said['one']!(true));
+    expect(area(view.container)).toHaveAttribute('data-kb-settling');
+    act(() => said['one']!(false));
+    expect(area(view.container)).not.toHaveAttribute('data-kb-settling');
   });
 });

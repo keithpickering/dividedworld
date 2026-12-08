@@ -19,6 +19,7 @@ import { CONTACT_HREF_MAX, CONTACT_LABEL_MAX, CONTACT_MOST, CONTACT_WS, type Con
 import './write-update.css';
 import './admin-contact.css';
 import { CalmRegion } from '../glass/Calm.tsx';
+import { RefusalLine } from '../glass/RefusalLine.tsx';
 
 /** A row with anything in it but the contact's whitespace: what the server keeps rather than drops as empty. */
 const VISIBLE = new RegExp(`[^${CONTACT_WS}]`, 'u');
@@ -130,7 +131,7 @@ export function AdminContact({ initial }: { readonly initial: readonly ContactLi
                 </div>
                 <GlassButton size="s" onClick={() => remove(r.key)}>Remove{' '}<span className="kb-visually-hidden">link {i + 1}</span></GlassButton>
               </div>
-              {mine && <p role="alert" id={`${id}-r${r.key}`} className="kb-write-update-refusal">{refusal}</p>}
+              {mine && <RefusalLine id={`${id}-r${r.key}`} className="kb-write-update-refusal">{refusal}</RefusalLine>}
             </div>
           );
         })}
@@ -139,7 +140,7 @@ export function AdminContact({ initial }: { readonly initial: readonly ContactLi
           <GlassButton type="submit" kind="primary" busy={busy}>Save how players reach you</GlassButton>
         </ButtonRow>
         <div role="status" className="kb-write-update-status">{saved ? 'Saved. Players see it on the Reach a person page.' : ''}</div>
-        {refusal !== null && named === null && <p role="alert" className="kb-write-update-refusal">{refusal}</p>}
+        {refusal !== null && named === null && <RefusalLine className="kb-write-update-refusal">{refusal}</RefusalLine>}
       </form>
     </CalmRegion>
   );

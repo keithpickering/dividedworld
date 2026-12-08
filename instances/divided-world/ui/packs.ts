@@ -1,15 +1,24 @@
 /**
- * How Divided World's packs draw themselves (`InstanceUi.packs`, one entry per `PackRules.key`): a name and face art, placed as a
- * card's is. The Booster's art is a placeholder (a foil wrapper, with the coin as its mark); the art is the owner's to give.
+ * How Divided World's packs draw themselves (`InstanceUi.packs`, one entry per `PackRules.key`): a name and its art. The
+ * Booster's is a picture of the whole pack and the relief the page's light reads (specs/card-art.md, "A pack"); the coin is its mark.
  */
 import type { InstanceUi } from '../../../engine/ui/types.ts';
-import boosterCanvas from './packs/booster/art.svg?url';
+import boosterPicture from './packs/booster/art.webp?url';
+import boosterRelief from './packs/booster/relief.webp?url';
 import boosterMark from './packs/booster/mark.svg?url';
 import boosterArt from './packs/booster/art.json';
+import starterPicture from './packs/starter/art.webp?url';
+import starterRelief from './packs/starter/relief.webp?url';
+import starterMark from './packs/starter/mark.svg?url';
+import starterArt from './packs/starter/art.json';
 
 export const packsUi: InstanceUi['packs'] = Object.freeze({
   booster: Object.freeze({
     name: 'Booster',
-    art: Object.freeze({ color: '#ffd93d', ink: '#1a1403', canvas: boosterCanvas, mark: boosterMark, credit: boosterArt.credit, tagline: 'Five cards, sight unseen.' }),
+    art: Object.freeze({ color: '#ffd93d', ink: '#1a1403', picture: boosterPicture, relief: boosterRelief, mark: boosterMark, credit: boosterArt.credit, tagline: 'Five cards, sight unseen.' }),
+  }),
+  starter: Object.freeze({
+    name: 'Starter Pack',
+    art: Object.freeze({ color: '#19e3ff', ink: '#021a1f', picture: starterPicture, relief: starterRelief, mark: starterMark, credit: starterArt.credit, tagline: 'Six cards, two of each flavor.' }),
   }),
 });

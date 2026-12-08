@@ -25,7 +25,7 @@ test('replies with the keyboard only: Tab to the box, type, Send with Enter on t
   /* Focus follows the reply: it lands on the new post, and the thread's polite region says so. */
   const posted = page.locator('.kb-act', { hasText: 'Reply from the keyboard.' });
   await expect(posted).toBeFocused();
-  await expect(page.locator('.kb-thread [aria-live="polite"]')).toContainText('Reply posted');
+  await expect(page.locator('.kb-thread > [aria-live="polite"]')).toContainText('Reply posted');
 });
 
 test('a toolbar press can be undone with Ctrl+Z', async ({ page }) => {

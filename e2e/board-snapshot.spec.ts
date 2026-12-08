@@ -3,8 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
-import type { BoardManifest, Landmark } from './board-match.ts';
-import { pressControls, routeBoardFonts, settledSnapshot, snapshotPage, standInFaces } from './board-snapshot.ts';
+import { compareBoard, type BoardManifest, type Landmark } from './board-match.ts';
+import { TOOLBAR_OUT, pressControls, routeBoardFonts, settledSnapshot, snapshotPage, standInFaces } from './board-snapshot.ts';
 
 /**
  * The board snapshot's self-test: e2e/board-snapshot.ts read over pages built in place with
@@ -63,6 +63,17 @@ test('the build side picks buildNth among its matches where it is given, nth oth
   expect((await snapshotPage(page, m, 'build')).shots[0]!.found).toBe(true);
 });
 
+test('buildSelector finds the build\'s outer element of a text whose words sit in an inner span, the board side keeps getByText', async ({ page }) => {
+  await page.setContent(`<span class="b" style="padding:10px;display:inline-block"><span class="l">All</span></span>`);
+  const m = manifest(lm('all', { role: 'text', name: 'All', buildSelector: '.b' }));
+  const build = (await snapshotPage(page, m, 'build')).shots[0]!;
+  const board = (await snapshotPage(page, m, 'board')).shots[0]!;
+  expect(build.found).toBe(true);
+  expect(build.box!.width).toBeGreaterThan(board.box!.width + 15);
+  const wrong = manifest(lm('all', { role: 'text', name: 'All', buildSelector: '.nowhere' }));
+  expect((await snapshotPage(page, wrong, 'build')).shots[0]!.found).toBe(false);
+});
+
 test('the build is pressed in order before it is read, and a control that is not there fails by name', async ({ page }) => {
   await page.setContent(`<button onclick="document.querySelector('#b').hidden=false">Open</button>
     <button id="b" hidden onclick="this.textContent='Shut'">Close</button>`);
@@ -78,6 +89,16 @@ test('the build side searches buildRole, the board side role: right passes, wron
   expect((await snapshotPage(page, m('heading'), 'build')).shots[0]!.found).toBe(false);
   /* The board side ignores it: the board draws what the manifest's role says. */
   expect((await snapshotPage(page, m('link'), 'board')).shots[0]!.found).toBe(false);
+});
+
+test('a landmark is found as text on the side whose role is text, and as a role on the other', async ({ page }) => {
+  await page.setContent(`<p>Hurt by bored reactions</p><fieldset><legend>Class</legend>cards</fieldset>`);
+  const m = manifest(lm('row', { role: 'text', name: 'Hurt by bored reactions', buildRole: 'group', buildName: 'Class' }));
+  expect((await snapshotPage(page, m, 'board')).shots[0]!.box!.height).toBeLessThan(30);
+  /* The build side asks for the group named Class, not for the words "Class" (the legend), whose box is the legend's alone. */
+  const build = (await snapshotPage(page, m, 'build')).shots[0]!;
+  expect(build.found).toBe(true);
+  expect(build.box!.height).toBeGreaterThan(30);
 });
 
 test('a press with nth -1 presses the last match, and a press with fill types its text', async ({ page }) => {
@@ -281,4 +302,55 @@ test('the fonts route answers the stylesheet and the files, by their own types, 
   } finally {
     fs.rmSync(outer, { recursive: true, force: true });
   }
+});
+
+/**
+ * The toolbar taken out of the build (e2e/board-snapshot.ts, `TOOLBAR_OUT`), driven red on the defect it exists to catch: a build read with the toolbar
+ * left in stands 30px lower than the comps, which draw the banner at the window's top, and the banner's position fails. The page is the frame's real
+ * rules (frame.css, toolbar.css) around a banner and a nav, so the rule is held against the selector that sets the padding's variable
+ * (`:root:has(.kb-tb)`, which a plain `:root` rule loses to).
+ */
+const frameCss = ['frame.css', 'toolbar.css'].map((f) => fs.readFileSync(path.join(here, '..', 'engine', 'ui', 'frame', f), 'utf8')).join('\n');
+const bar = '<div class="kb-tb" role="toolbar" aria-label="Browser"></div>';
+const frameWith = (toolbar: string) => `<style>body{margin:0}</style><div class="kb-frame">${toolbar}<header class="kb-banner" role="banner" aria-label="Site"><span>Divided World</span></header><nav aria-label="Boards"><a href="/">Index</a></nav></div>`;
+const bannerAndNav = manifest(lm('banner', { role: 'banner', name: 'Site', type: false }), lm('nav', { role: 'navigation', name: 'Boards', type: false }));
+
+async function frame(page: import('@playwright/test').Page, toolbar: string) {
+  await page.setContent(frameWith(toolbar));
+  await page.addStyleTag({ content: frameCss });
+}
+
+test('a snapshot of the build with the toolbar left in fails on the banner\'s position, and read with it out it matches the comps', async ({ page }) => {
+  /* The comps' page: the same frame with no toolbar, so the banner stands where the board draws it. */
+  await frame(page, '');
+  const board = await snapshotPage(page, bannerAndNav, 'board');
+  const top = board.shots[0]!.box!.y;
+  await frame(page, bar);
+  const left = await snapshotPage(page, bannerAndNav, 'build', { toolbar: 'in' });
+  expect(left.shots[0]!.box!.y - top, 'the frame pads the page by the toolbar\'s height').toBe(30);
+  expect(compareBoard(board, left, bannerAndNav).map((m) => m.message)).toEqual([
+    expect.stringMatching(/^banner: y is [\d.]+ in the build, [\d.]+ on the board \(more than 8px apart\)$/u),
+    expect.stringMatching(/^nav: y is /u),
+  ]);
+  const out = await snapshotPage(page, bannerAndNav, 'build');
+  expect(out.shots[0]!.box!.y).toBe(top);
+  expect(compareBoard(board, out, bannerAndNav)).toEqual([]);
+  /* The rule is a real removal: the bar is not drawn. */
+  expect(await page.locator('.kb-tb').isVisible()).toBe(false);
+});
+
+test('a plain :root rule would lose to the frame\'s own :root:has(.kb-tb), so the rule\'s variable is important', async ({ page }) => {
+  await frame(page, '');
+  const top = (await page.getByRole('banner', { name: 'Site' }).boundingBox())!.y;
+  await frame(page, bar);
+  /* The poison: the rule as first written, with no !important. */
+  await page.evaluate((css) => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(css);
+    document.adoptedStyleSheets = [sheet];
+  }, TOOLBAR_OUT.replace(/ !important/gu, ''));
+  expect((await page.getByRole('banner', { name: 'Site' }).boundingBox())!.y - top, 'the padding survives a rule that is not important').toBe(30);
+  await page.evaluate(() => { document.adoptedStyleSheets = []; });
+  await snapshotPage(page, bannerAndNav, 'build');
+  expect((await page.getByRole('banner', { name: 'Site' }).boundingBox())!.y).toBe(top);
 });

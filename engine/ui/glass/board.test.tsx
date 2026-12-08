@@ -12,10 +12,11 @@ import type { GlassTheme } from '../types.ts';
 import { testGlass } from '../test-world.tsx';
 import { boardLayout, boardSwitch, FOLD_FROM_TEXT_SIZE, MAIN_BOARD_WIDTH } from './board.ts';
 
-const sized = (sizes: Record<string, { px: number; phone?: boolean }>) =>
-  ({ sizes: Object.fromEntries(Object.entries(sizes).map(([k, s]) => [k, { family: 'F', weight: 400, ...s }])) }) as unknown as GlassTheme;
+/** A theme's type roles, each by its Main size and its phone size. */
+const roled = (type: Record<string, { px: number; phone: number }>) =>
+  ({ type: Object.fromEntries(Object.entries(type).map(([k, t]) => [k, { face: 'body', weight: 400, leading: 'solid', ...t }])) }) as unknown as GlassTheme;
 
-const glass = sized({ small: { px: 14 }, body: { px: 18 }, display: { px: 40 }, 'phone-small': { px: 12, phone: true }, 'phone-body': { px: 15, phone: true } });
+const glass = roled({ label: { px: 14, phone: 12 }, body: { px: 18, phone: 15 }, display: { px: 40, phone: 24 } });
 
 describe('boardSwitch', () => {
   test('is the Main board\'s width times the smallest phone size over the smallest Main board size', () => {
@@ -23,11 +24,16 @@ describe('boardSwitch', () => {
     expect(boardSwitch(glass)).toBeCloseTo((1440 * 12) / 14, 9);
   });
   test('reads the smallest of each kind, in whatever order the theme lists them', () => {
-    expect(boardSwitch(sized({ big: { px: 30 }, 'p-big': { px: 24, phone: true }, small: { px: 20 }, 'p-small': { px: 16, phone: true } }))).toBe(1152);
+    expect(boardSwitch(roled({ big: { px: 30, phone: 24 }, small: { px: 20, phone: 16 } }))).toBe(1152);
+    expect(boardSwitch(roled({ small: { px: 20, phone: 16 }, big: { px: 30, phone: 24 } }))).toBe(1152);
   });
-  test('refuses a theme that has no phone size or no Main board size, which it cannot be worked out from', () => {
-    expect(() => boardSwitch(sized({ body: { px: 20 } }))).toThrow(/phone/);
-    expect(() => boardSwitch(sized({ 'phone-body': { px: 16, phone: true } }))).toThrow(/Main board/);
+  test('moves when a role with a smaller phone size or a smaller Main size is added', () => {
+    const base = { big: { px: 30, phone: 24 }, small: { px: 20, phone: 16 } };
+    expect(boardSwitch(roled({ ...base, tiny: { px: 20, phone: 12 } }))).toBe(864);
+    expect(boardSwitch(roled({ ...base, tiny: { px: 16, phone: 16 } }))).toBe(1440);
+  });
+  test('refuses a theme that has no roles, which it cannot be worked out from', () => {
+    expect(() => boardSwitch(roled({}))).toThrow(/role/);
   });
 });
 
@@ -73,7 +79,7 @@ describe('boardLayout', () => {
  *
  * A size in rem is read as its px at the root's 16px, the size it draws at 100% text.
  *
- * What it does not see: a size given through a variable (`var(--kb-glass-size-label)`, which is a
+ * What it does not see: a size given through a variable (`var(--kb-glass-type-label-size)`, which is a
  * token, or anything else) or a calc(), a size in any unit but px and rem, and a size set from
  * script or inline. Those are kept honest by the glass plan's closed list of tokens (section 4), not
  * here.
@@ -96,8 +102,8 @@ const UI = path.join(here, '..');
  * every folder that holds a sheet is one or the other, so a new folder is a failure until it is
  * named here.
  */
-const GLASS_FOLDERS = ['glass', 'admin', 'frame', 'orbs', 'account', 'characters', 'profile-edit', 'rankings', 'log', 'reactions', 'cards', 'vending', 'updates', 'season', 'alerts', 'audio', 'tips', 'guide', 'welcome', 'contact', 'conduct', 'events', 'wardrobe'];
-const BOARD_FOLDERS = ['bbcode', 'board', 'composer', 'front-door', 'gear', 'index', 'postbit', 'presence', 'profile', 'reveal', 'search', 'spin', 'thread'];
+const GLASS_FOLDERS = ['glass', 'admin', 'frame', 'orbs', 'account', 'characters', 'profile-edit', 'rankings', 'log', 'reactions', 'cards', 'vending', 'updates', 'season', 'alerts', 'audio', 'tips', 'guide', 'welcome', 'contact', 'conduct', 'license', 'events', 'wardrobe'];
+const BOARD_FOLDERS = ['bbcode', 'board', 'composer', 'emoji', 'front-door', 'gear', 'index', 'polls', 'postbit', 'presence', 'profile', 'reveal', 'search', 'spin', 'thread'];
 const sheetsIn = (folder: string) => fs.readdirSync(path.join(UI, folder)).filter((f) => f.endsWith('.css')).map((f) => path.join(UI, folder, f));
 const SHEETS = GLASS_FOLDERS.flatMap(sheetsIn);
 const PHONE = ":where(:root[data-kb-layout='phone'])";
@@ -166,7 +172,7 @@ function smallFixedSizes(floor: number): string[] {
 }
 
 describe('the smallest text on the scaled layout', () => {
-  const floor = Math.min(...Object.values(testGlass.sizes).filter((s) => !s.phone).map((s) => s.px));
+  const floor = Math.min(...Object.values(testGlass.type).map((t) => t.px));
   test('the floor is the test world\'s smallest Main board size, and the sheets it reads are there', () => {
     expect(floor).toBe(20);
     expect(SHEETS.map((s) => path.basename(s))).toEqual(expect.arrayContaining(['frame.css', 'shell.css', 'base.css', 'calm.css', 'contrast.css', 'orbs.css', 'orbs-board.css', 'rankings.css', 'log.css', 'settlement.css', 'characters.css', 'profile-edit.css', 'reactions.css', 'reactions-board.css', 'account.css']));
@@ -196,11 +202,11 @@ describe('the text size', () => {
     const sheet = path.join(UI, 'account', 'account.css');
     const planted = (css: string) => css
       .replace('.kb-acct-section-title {\n', '.kb-acct-section-title {\n  font-size: 112px;\n')
-      .replace(":where(:root[data-kb-layout='phone']) .kb-acct-value {\n", ":where(:root[data-kb-layout='phone']) .kb-acct-value {\n  font: 700 20px/1.1 sans-serif;\n");
+      .replace(":where(:root[data-kb-layout='phone']) .kb-acct-seg-face {\n", ":where(:root[data-kb-layout='phone']) .kb-acct-seg-face {\n  font: 700 20px/1.1 sans-serif;\n");
     const found = sizesInPx((s) => (s === sheet ? planted(fs.readFileSync(s, 'utf8')) : fs.readFileSync(s, 'utf8')));
     expect(found).toEqual([
       'account.css: .kb-acct-section-title { font-size: 112px }',
-      "account.css: :where(:root[data-kb-layout='phone']) .kb-acct-value { font-size: 20px }",
+      "account.css: :where(:root[data-kb-layout='phone']) .kb-acct-seg-face { font-size: 20px }",
     ]);
   });
 });

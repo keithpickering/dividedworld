@@ -6,6 +6,7 @@
 import { configDefaults, defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { themePreviewPlugin } from './tools/theme-preview.mjs';
+import RoundRobinSequencer from './tools/vitest-sequencer.ts';
 
 /**
  * The story sweep (web/a11y.test.tsx) is about a second of axe for each of several hundred stories, and a test file runs
@@ -26,6 +27,8 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['web/test-setup.ts'],
     css: true,
+    /* `--shard i/n` deals files round-robin by project and path, so the sweep's parts spread across the shards (tools/vitest-sequencer.ts). */
+    sequence: { sequencer: RoundRobinSequencer },
     env,
     /* One bound for every test, sized for the build and not an idle machine: tools/build.mjs runs this suite beside the other steps on
        every worker it has, while Vitest starts its own workers, so a test of a second alone (an a11y story, a form clicked sixty times)

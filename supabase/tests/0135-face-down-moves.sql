@@ -67,14 +67,17 @@ begin
   end loop;
 end $$;
 
--- A back that appears while a quote waits for the character and board rows is not sprung by that quote. lock_for_quote sees one live back on the quoted post and waits for the poster's
--- character row (step 2b); meanwhile that back springs and another is set on the post; the quote then finds the new back at step 3 with no 2b locks taken for it, so it does not hold it: it stays set.
+-- A back cannot appear while a quote waits for the character and board rows. lock_for_quote sees one live back on the quoted post and takes the post `for share` before it waits for the poster's
+-- character row (step 2b; 0357_post_veils: post, then face_down, then characters, so a veil cast on the post and a back springing on it are laid one at a time). The back it saw may still spring
+-- meanwhile (another quote's spring takes the back's face_down row, which this quote has not reached yet), but a second back set on the post (set_card takes the post's row first) waits for the quote:
+-- the quote finds no live back at step 3 and holds none, and the second back is set once it is done. Before 0357 the second back could be set in that window, and the quote found it at step 3 with no 2b
+-- locks taken and left it set; that window is now closed.
 do $$
 declare
   setter uuid := gen_random_uuid(); quoter uuid := gen_random_uuid();
   s uuid := gen_random_uuid(); q uuid := gen_random_uuid(); q2 uuid := gen_random_uuid();
   t uuid := gen_random_uuid(); x uuid := gen_random_uuid(); waiting uuid := gen_random_uuid(); springing uuid := gen_random_uuid();
-  held text; tries integer := 0;
+  held text; tries integer := 0; max_tries constant integer := 1200; set_waited boolean := false;
 begin
   perform tests.commit(format($sql$
     insert into auth.users (id, email) values (%1$L, 'sp-win-setter@test.invalid'), (%2$L, 'sp-win-quoter@test.invalid');
@@ -83,40 +86,59 @@ begin
     insert into class_history (character, class_key, started_at) values (%3$L, 'alpha', now()), (%4$L, 'alpha', now()), (%5$L, 'alpha', now());
     insert into threads (id, board, title) select %6$L, b.id, 'Window' from boards b where b.slug = 'general';
     insert into card_ledger (account, card, kind, price) select %1$L, 'spxwhoops', 'bought', 0 from generate_series(1, 3);
-    insert into acts (id, character, kind, thread, payload) values (%7$L, %3$L, 'post', %6$L, '{"body": "Backed twice, in turn."}'), (%8$L, %4$L, 'post', %6$L, '{"body": "The quote that waits."}'), (%9$L, %5$L, 'post', %6$L, '{"body": "The quote that springs the first."}');
+    insert into acts (id, character, kind, thread, payload) values (%7$L, %3$L, 'post', %6$L, '{"body": "Backed twice, in turn."}'), (%8$L, %4$L, 'post', %6$L, '{"body": "The quote that waits."}'), (%9$L, %5$L, 'post', %6$L, '{"body": "The quote that springs."}');
     do $d$ begin perform set_card(%1$L, 'spxwhoops', %3$L, %7$L, '{}', 0); end $d$;
   $sql$, setter, quoter, s, q, q2, t, x, waiting, springing));
   perform extensions.dblink_connect('win_h', current_setting('kayfabb.scratch_url'));
   perform extensions.dblink_connect('win_q', current_setting('kayfabb.scratch_url'));
+  perform extensions.dblink_connect('win_s', current_setting('kayfabb.scratch_url'));
   begin
     perform extensions.dblink_exec('win_h', 'begin');
     perform extensions.dblink_exec('win_h', format('do $h$ begin perform 1 from characters where id = %L for no key update; end $h$', q));
-    perform extensions.dblink_send_query('win_q', format('select lock_for_quote(%L, %L, %L)::text', q, t, x));
+    perform extensions.dblink_send_query('win_q', format('select /* win_q */ lock_for_quote(%L, %L, %L)::text', q, t, x));
     loop
-      exit when exists (select 1 from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database() and pid <> pg_backend_pid());
+      perform pg_stat_clear_snapshot();
+      exit when exists (select 1 from pg_stat_activity where wait_event_type = 'Lock' and query like '%/* win_q */%' and pid <> pg_backend_pid());
       tries := tries + 1;
-      if tries > 400 then raise exception 'lock_for_quote never waited for the character row'; end if;
+      -- Gives up at 30 s, the lock_timeout (tools/test-sql.mjs, SESSION_BOUNDS), 1200 looks of 25 ms: the pool runs several files at once, so a parked session can take seconds to show here on a loaded runner. The loop leaves the moment the wait shows, so the bound is only how long a broken race takes to fail.
+      if tries > max_tries then raise exception 'lock_for_quote never waited for the character row'; end if;
       perform pg_sleep(0.025);
     end loop;
-    -- While it waits: the first back springs (another character's quote), and a second back is set on the same post.
-    perform tests.commit(format($sql$
-      do $d$ begin
-        perform spring_traps('quote', %1$L, %2$L);
-        perform set_card(%3$L, 'spxwhoops', %4$L, %1$L, '{}', 0);
-      end $d$;
-    $sql$, x, springing, setter, s));
+    -- While it waits: the first back springs (another character's quote, committed on its own: it takes the back's face_down row, which the quote has not reached), then a second back is set on the
+    -- same post, which waits for the quote (set_card takes the post's row first, as place_set does; the quote holds it `for share`).
+    perform tests.commit(format($sql$ do $d$ begin perform spring_traps('quote', %1$L, %2$L); end $d$; $sql$, x, springing));
+    perform extensions.dblink_send_query('win_s', format($sql$
+      do $d$ begin /* win_s */
+        perform set_card(%1$L, 'spxwhoops', %2$L, %3$L, '{}', 0);
+      end $d$
+    $sql$, setter, s, x));
+    tries := 0;
+    loop
+      perform pg_stat_clear_snapshot();
+      if exists (select 1 from pg_stat_activity where wait_event_type = 'Lock' and query like '%/* win_s */%' and pid <> pg_backend_pid()) then set_waited := true; exit; end if;
+      exit when extensions.dblink_is_busy('win_s') = 0;
+      tries := tries + 1;
+      -- Bounded as above.
+      exit when tries > max_tries;
+      perform pg_sleep(0.025);
+    end loop;
     perform extensions.dblink_exec('win_h', 'rollback');
     select r into held from extensions.dblink_get_result('win_q') as v(r text);
     perform * from extensions.dblink_get_result('win_q') as v(r text);
+    perform * from extensions.dblink_get_result('win_s') as v(r text);
+    perform * from extensions.dblink_get_result('win_s') as v(r text);
   exception when others then
     perform extensions.dblink_disconnect('win_h');
     perform extensions.dblink_disconnect('win_q');
+    perform extensions.dblink_disconnect('win_s');
     raise;
   end;
   perform extensions.dblink_disconnect('win_h');
   perform extensions.dblink_disconnect('win_q');
-  if (select count(*) from face_down f where f.post = x) is distinct from 2::bigint then raise exception 'the second back was not set while the quote waited'; end if;
-  if held is distinct from '{}' then raise exception 'a quote held a back it had not seen when it took its rows: %', held; end if;
+  perform extensions.dblink_disconnect('win_s');
+  if not set_waited then raise exception 'a second back on the post did not wait for a quote holding it'; end if;
+  if held is distinct from '{}' then raise exception 'a quote held a back that sprang while it waited, or one set after it: %', held; end if;
+  if (select count(*) from face_down f where f.post = x) is distinct from 2::bigint then raise exception 'the second back was not set once the quote was done'; end if;
 end $$;
 
 -- A quote that lands a Move on its own character, and a cast of the same card on that character at once: the character carries one, the quote is never refused, and nothing deadlocks.
@@ -508,7 +530,7 @@ begin
       'firstStaff', jsonb_build_array('fdm-mod'),
       'moves', jsonb_build_array(jsonb_build_object('key', 'nameSuccessor', 'structural', true)),
       'demands', jsonb_build_array(jsonb_build_object('key', 'postsOnBoard')))));
-  insert into settings (key, value) values ('pool', '{"weekly": 20, "holdback": 0.2, "threadsWeekly": 1, "cardRarityMost": "uncommon", "priorityDays": 28, "notesRead": 12, "chatterThreadPosts": 8, "strengths": {"named": 5, "quoted": 5, "legacy": 5, "successorStumbles": 5, "oldFlame": 5, "homeTurf": 2, "seasonTurn": 2, "hotOnBeat": 2}, "chatterCron": "37 17 * * *"}') on conflict (key) do update set value = excluded.value;
+  insert into settings (key, value) values ('pool', '{"weekly": 20, "holdback": 0.2, "threadsWeekly": 1, "cardRarityMost": "uncommon", "priorityDays": 28, "notesRead": 12, "chatterThreadPosts": 8, "strengths": {"named": 5, "quoted": 5, "legacy": 5, "successorStumbles": 5, "oldFlame": 5, "homeTurf": 2, "seasonTurn": 2, "hotOnBeat": 2}, "sessions": {"perDay": 3, "minutes": {"least": 20, "most": 60}, "waking": {"from": 13, "to": 5}}, "turns": {"waitHours": 48, "perThread": 2, "perSession": 4}, "charsPerDay": 780000, "readMost": 40000, "chatterCron": "37 17 * * *"}') on conflict (key) do update set value = excluded.value;
   insert into card_kinds (key, name, alignment, rarity, play, trap) values
     ('fdpmove', 'Persona Move', 'salty', 'common', 'cast', null),
     ('fdptrap', 'Persona Trap', 'salty', 'common', 'set', '{"trigger": {"on": "cast"}}'),
@@ -633,11 +655,11 @@ begin
     raise exception 'the thread card landed %', (select to_jsonb(k) from acts k where k.id = laid);
   end if;
 
-  -- The Board back lands on the quoting thread's board, written in the announcements thread, and a board holds one live card.
+  -- The Board back lands on the quoting thread's board, written in the thread its set was laid in, and a board holds one live card.
   made := pg_temp.quote(b, t, 'Quoting the board card.', p4);
   spring := (made -> 'sprung' ->> 'id')::uuid;
   select k.id into laid from acts k where k.kind = 'card' and k.payload ->> 'spring' = spring::text;
-  if (select (k.payload ->> 'reach', k.thread) from acts k where k.id = laid) is distinct from ('board'::text, (select (s.value #>> '{}')::uuid from settings s where s.key = 'systemAnnouncements'))
+  if (select (k.payload ->> 'reach', k.thread) from acts k where k.id = laid) is distinct from ('board'::text, t)
      or not exists (select 1 from play_reach r where r.play = laid and r.board = (select board from threads where id = t)) then
     raise exception 'the board card landed %', (select to_jsonb(k) from acts k where k.id = laid);
   end if;
@@ -655,7 +677,8 @@ declare
   ann uuid := tests.account('sp-auto-ann'); bob uuid := tests.account('sp-auto-bob');
   a uuid := tests.character(ann, 'Sp Auto Ann'); b uuid := tests.character(bob, 'Sp Auto Bob');
   t uuid := tests.thread('Phrases');
-  p uuid := tests.post(a, t, 'A post with a phrase under it.');
+  -- The post holds the words quoted from it, so that quote is an authentic one (a doctored quote is a counterfeit, its words the quoter's own: supabase/migrations/0393_forged_quotes.sql).
+  p uuid := tests.post(a, t, 'A post with a phrase under it. come to heel');
   the_set uuid;
   made jsonb;
 begin
@@ -927,9 +950,12 @@ begin
   -- The quoting character already carries a Bomb, so the Bomb back cannot land; the retired setter cannot act.
   perform tests.act(bomber, 'card', t, jsonb_build_object('card', 'spxbomb', 'message', '', 'config', '{}', 'reach', 'character', 'character', q, 'ends', now() + interval '3 days', 'targetName', 'Even Quoter'), quoting);
   insert into play_reach (play, reach, character, ends_at) select a.id, 'character', q, now() + interval '3 days' from acts a where a.kind = 'card' and a.payload ->> 'card' = 'spxbomb' and a.payload ->> 'character' = q::text;
-  update characters set retired_at = now() where id = retiree;
-  -- Every setter's row has been rewritten once, as the retiree's was (a rewritten row is a longer chain to read, which says nothing of the statement).
-  update characters set debuted_at = debuted_at where id in (idler, trapper, phrasey, bomber, springer);
+  -- Every setter's row is rewritten once, as the retiree's is, and each rewrite is made not a HOT update on purpose, by moving created_at (the key of characters_waiting, which
+  -- spring_facts does not read) by a microsecond. Whether an update is HOT depends on the free space left on the row's page, which earlier files and vacuums decide, and a non-HOT one
+  -- leaves a second characters_pkey entry that one more read of the setter's row finds: with the rewrites left to chance, the backs whose rows sat on a full page read one more than
+  -- the rest, which says nothing of the statement. Forced off their pages, every setter's rewrite leaves the same entries.
+  update characters set retired_at = now(), created_at = created_at - interval '1 microsecond' where id = retiree;
+  update characters set created_at = created_at - interval '1 microsecond' where id in (idler, trapper, phrasey, bomber, springer);
   -- The quoting post is warded too: a Ward is read for every back, and the Whoops back (common) is turned away by it as a cast would be.
   perform tests.act(q, 'card', t, jsonb_build_object('card', 'spxward', 'layer', 1, 'message', '', 'config', '{}'::jsonb, 'ends', now() + interval '7 days'), quoting);
 
@@ -952,6 +978,11 @@ begin
   if (select count(distinct r) from unnest(facts_reads) r) is distinct from 1::bigint then raise exception 'the backs make different reads before a quote''s decision: Idle, Trap Card, phrase, Bomb, retired, springing = %', facts_reads; end if;
   if (select count(distinct r) from unnest(cast_reads) r) is distinct from 1::bigint then raise exception 'the backs make different reads before a cast''s decision: %', cast_reads; end if;
   if (select sum(v) from unnest(facts_reads[1]::bigint[]) v) < 8 then raise exception 'the reads were not counted (%)', facts_reads[1]; end if;
+  -- The announcements thread is found by its key (setting_thread, migration 0360): `threads` (the seventh relation in name order) is read by one probe of its key however many threads an instance holds,
+  -- where the text comparison it replaced read a whole index of it, and the entries that read moved with every dead one.
+  if (facts_reads[1]::bigint[])[7] > 8 or (cast_reads[1]::bigint[])[7] > 8 then
+    raise exception 'a back''s decision reads % and % entries of threads, a whole index and not a key', (facts_reads[1]::bigint[])[7], (cast_reads[1]::bigint[])[7];
+  end if;
   -- The phrase's pattern is one fixed length for every back and its own for each (built around the back's id), a back with no phrase included.
   foreach one in array backs loop
     select * into fd from face_down f where f.post = one;
@@ -1086,7 +1117,7 @@ begin
   made := pg_temp.quote(a1, t1, 'Quoting myself.', p1);
   if made -> 'sprung' is null or pg_temp.sprung_of(set1) is null then raise exception 'a character quoting its own post did not spring its back: %', made; end if;
   -- The setter's other mask: it springs, and the setter's account is told nothing.
-  delete from alerts; delete from broadcasts_due where topic like 'account:%';
+  delete from alerts where true; delete from broadcasts_due where topic like 'account:%';
   made := pg_temp.quote(a2, t1, 'Quoting from my other mask.', p2);
   if made -> 'sprung' is null or pg_temp.sprung_of(set2) is null then raise exception 'the setter''s other mask did not spring the back: %', made; end if;
   if exists (select 1 from alerts where account = ann) or exists (select 1 from broadcasts_due where topic = 'account:' || ann) then raise exception 'the setter was alerted to their own masks'' doing'; end if;

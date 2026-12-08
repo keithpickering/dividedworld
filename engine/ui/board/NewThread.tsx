@@ -13,8 +13,11 @@ import { BannedNote } from '../composer/BannedNote.tsx';
 import { BarredNote, useBar } from '../composer/BarredNote.tsx';
 import { useBannedUntil } from '../composer/ban.ts';
 import { Editor } from '../composer/Editor.tsx';
-import { Icon } from './Icons.tsx';
+import { PollEditor, problemOf } from '../polls/PollDraft.tsx';
+import type { PollDraft } from '../data/api.ts';
 import { Link, useNavigate } from '../router.tsx';
+import { RefusalLine } from '../glass/RefusalLine.tsx';
+import { BoardButton } from '../button/BoardButton.tsx';
 
 export function NewThread({ board, boardId }: { readonly board: string; /** The board's id, which a bar names. */ readonly boardId: string }) {
   const { api, settings } = useKayfa();
@@ -23,6 +26,8 @@ export function NewThread({ board, boardId }: { readonly board: string; /** The 
   const id = useId();
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
+  const [poll, setPoll] = useState<PollDraft | null>(null);
+  const [pollProblem, setPollProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
@@ -43,10 +48,12 @@ export function NewThread({ board, boardId }: { readonly board: string; /** The 
   const submit = async (e?: FormEvent) => {
     e?.preventDefault();
     if (!hudCharacter || busy || over) return;
+    const problem = poll ? problemOf(poll, settings) : null;
+    if (problem !== null) { setPollProblem(problem); return; }
     setBusy(true);
     setRefusal(null);
     try {
-      const answer = await api.startThread(board, hudCharacter.id, title, body, ...framingArgs(body));
+      const answer = poll ? await api.startThread(board, hudCharacter.id, title, body, framingArgs(body)[0] ?? [], poll) : await api.startThread(board, hudCharacter.id, title, body, ...framingArgs(body));
       if (!answer.ok) { setRefusal(answer.error); return; }
       void refresh();
       navigate(`/t/${answer.value.thread.id}`);
@@ -58,9 +65,9 @@ export function NewThread({ board, boardId }: { readonly board: string; /** The 
   };
 
   const toggle = (
-    <button type="button" className="kb-button kb-new-thread-toggle" aria-expanded={open} aria-controls={`${id}-form`} onClick={() => setOpen(!open)}>
-      <Icon name="start" />Start a thread
-    </button>
+    <BoardButton glyph="start" type="button" accent="create" className="kb-new-thread-toggle" aria-expanded={open} aria-controls={`${id}-form`} onClick={() => setOpen(!open)}>
+      Start a thread
+    </BoardButton>
   );
   /* A ban or a bar stands where the fields would be. It is not a form: the barred box holds a form of its own, the apology, and a form may not hold one. */
   if (hudCharacter && (bannedUntil !== null || bar !== null)) {
@@ -95,10 +102,11 @@ export function NewThread({ board, boardId }: { readonly board: string; /** The 
             <div className="kb-field">
               <label htmlFor={`${id}-body`}>First post</label>
               <Editor id={`${id}-body`} label="First post" value={body} onChange={setBody} max={settings.postMaxLength} onSubmit={() => void submit()} submitVerb="starts it">
-                <button type="submit" className="kb-button" data-kb-primary="" disabled={busy || over}>Start thread</button>
+                <BoardButton glyph="send" type="submit" primary disabled={busy || over}>Start thread</BoardButton>
               </Editor>
             </div>
-            {refusal && <p role="alert" className="kb-notice" data-kb-tone="refusal">{refusal}</p>}
+            <PollEditor value={poll} onChange={(next) => { setPoll(next); setPollProblem(null); }} settings={settings} problem={pollProblem} />
+            {refusal && <RefusalLine className="kb-notice" data-kb-tone="refusal">{refusal}</RefusalLine>}
           </>
         )}
       </form>

@@ -4,9 +4,11 @@
  * `instances/divided-world/ui/glitter-bomb/`, and the engine only knows it as a host that draws its own loose glitter). This file is
  * the first two, and how what lies there is drawn:
  *
- * - `landPost(article)` registers each of a post's cells (its element children but a visually hidden heading) as a landing place of
+ * - `landPost(article)` registers each of a post's cells (the element children of its inner `.kb-act-grid`; of the article itself where it has no grid, as a front-door post has none; a visually hidden heading is no cell) as a landing place of
  *   the `cell` rank, so a Glitter Bomb on the body wins the body (docs/plans/2026-11-11-shake-plan.md, task 1). Its way out lets go of
  *   them and drops their glitter and tiles.
+ * - `landBox(el)` makes one element a landing place of that same rank, with tiles in it: the thread's Reply box, whose own ground is
+ *   not the page's (docs/plans/2026-11-21-glitter-hands-plan.md). Its way out drops its glitter and tiles.
  * - `landPage()` makes the thread screen's own page a landing place, in document px, wherever the ground under the point is the page's
  *   (`groundOf`) and no registered host is there. Its way out sweeps every loose flake on the page and removes the page's tiles.
  * - Tiles: a canvas of at most `TILE_W` by `TILE_H` CSS px of a surface's own px, made where the first flake lands in that cell of the
@@ -45,6 +47,11 @@ let draws = 0;
 const pageHost = {};
 let pageHolds = 0;
 let onResize: (() => void) | null = null;
+/**
+ * The page's own box, watched: it narrows with no resize event when a vertical scrollbar shows up (a page grown taller), and the page's
+ * tiles must narrow with it or the last column stands past the edge.
+ */
+let pageBox: ResizeObserver | null = null;
 /** Whether an element's point is the page's ground, per element, for the frame being run. */
 let ground = new Map<Element, boolean>();
 
@@ -123,12 +130,20 @@ function attach(t: Tile): void {
   } catch { /* a cell taken apart under it: the next call puts it back */ }
 }
 
-/** Sizes the tile's box to what is left of its surface from its corner, and its backing store to that at the density. */
+/**
+ * Sizes the tile's box to what is left of its surface from its corner. A tile whose corner is at or past its surface's edge (a flake
+ * within `REACH` of the edge touches the next column; the surface narrowed under it; a zero rect) has nothing left and takes no room:
+ * it is `display: none` and 0 by 0, so it never stands past the edge and makes the page scroll sideways. It stays, so a surface that
+ * grows back over it shows it again.
+ */
 function fit(t: Tile): { w: number; h: number } {
   const size = sizeOf(t.s);
-  const w = Math.max(1, Math.min(TILE_W, Math.ceil(size.w - t.tx * TILE_W))), h = Math.max(1, Math.min(TILE_H, Math.ceil(size.h - t.ty * TILE_H)));
+  const left = Math.ceil(size.w - t.tx * TILE_W), down = Math.ceil(size.h - t.ty * TILE_H);
+  const room = left > 0 && down > 0;
+  const w = room ? Math.min(TILE_W, left) : 0, h = room ? Math.min(TILE_H, down) : 0;
   const st = t.canvas.style;
   st.position = 'absolute'; st.left = `${t.tx * TILE_W}px`; st.top = `${t.ty * TILE_H}px`; st.width = `${w}px`; st.height = `${h}px`; st.pointerEvents = 'none';
+  st.display = room ? '' : 'none';
   return { w, h };
 }
 
@@ -141,6 +156,12 @@ function draw(t: Tile, keep = false): void {
   const { w, h } = fit(t);
   const d = density();
   const x0 = t.tx * TILE_W, y0 = t.ty * TILE_H;
+  if (!w || !h) {
+    /* No room: nothing to draw. It is kept while a flake lies in its square of the grid, for the surface to grow back over. */
+    const any = loose(t.s.host).some((f) => f.x + REACH >= x0 && f.x - REACH < x0 + TILE_W && f.y + REACH >= y0 && f.y - REACH < y0 + TILE_H);
+    if (keep || any) { t.canvas.width = 0; t.canvas.height = 0; } else removeTile(t);
+    return;
+  }
   const mine = loose(t.s.host).filter((f) => f.x + REACH >= x0 && f.x - REACH < x0 + w && f.y + REACH >= y0 && f.y - REACH < y0 + h) as LooseFlake[];
   if (!mine.length) {
     if (keep) { t.canvas.width = 0; t.canvas.height = 0; } else removeTile(t);
@@ -223,29 +244,60 @@ function release(): void { if (--hooked === 0) { setLanding(null); marked.clear(
  * Registers a post's cells as landing places. Called when the post mounts; the way out is for when it unmounts. A cell the post adds
  * later is not one (the cells are read once).
  */
+/**
+ * What the engine draws over a whole row as a child of its grid, `position: absolute; inset: 0`: a fill's layer (thread/fill.tsx) and a cover (thread/cover.tsx). They are
+ * no cells and take no glitter. A landed cell is `position: relative` (thread.css), which would put such a layer back in the grid's flow, outside and under the row (an
+ * AdFlock window flung at put its whole flock there); and glitter that comes down on what one draws (a window, a curtain) is not the post's.
+ */
+const OVER_ROW = '.kb-row-layer, .kb-row-cover';
+
 export function landPost(article: HTMLElement): () => void {
-  const mine: Array<{ cell: HTMLElement; s: Surface; off: () => void }> = [];
-  for (const child of Array.from(article.children)) {
-    if (!(child instanceof HTMLElement) || child.classList.contains('kb-visually-hidden')) continue;
-    const s: Surface = { kind: 'cell', host: child, el: child, tiles: new Map() };
-    surfaces.set(child, s);
-    const off = cling.register(child, { rank: 'cell', landed: () => { const l = loose(child); const f = l[l.length - 1]; if (f) mark(s, f as LooseFlake, true); } });
-    let ro: ResizeObserver | null = null;
-    if (typeof ResizeObserver !== 'undefined') { ro = new ResizeObserver(() => refit(s)); ro.observe(child); }
-    mine.push({ cell: child, s, off: () => { off(); ro?.disconnect(); } });
+  const cells = article.querySelector(':scope > .kb-act-grid') ?? article;
+  const mine: Array<() => void> = [];
+  for (const child of Array.from(cells.children)) {
+    if (!(child instanceof HTMLElement) || child.classList.contains('kb-visually-hidden') || child.matches(OVER_ROW)) continue;
+    mine.push(landCell(child));
   }
+  return heldWhile(mine);
+}
+
+/**
+ * Makes one element a landing place of the `cell` rank, with tiles of its own, as each of a post's cells is: the thread's Reply box,
+ * which paints its own ground and so is not the page's (docs/plans/2026-11-21-glitter-hands-plan.md, task 3). It is marked
+ * `data-kb-land-box`, by which `engine/ui/base.css` lays its tiles over its ground and under its content. Called when it mounts; the
+ * way out drops its glitter and tiles and lets go of it.
+ */
+export function landBox(el: HTMLElement): () => void {
+  el.setAttribute('data-kb-land-box', '');
+  const off = landCell(el);
+  return heldWhile([() => { off(); el.removeAttribute('data-kb-land-box'); }]);
+}
+
+/** Registers one element as a `cell` surface; the way back out lets go of it and drops its glitter, tiles and mark. */
+function landCell(cell: HTMLElement): () => void {
+  const s: Surface = { kind: 'cell', host: cell, el: cell, tiles: new Map() };
+  surfaces.set(cell, s);
+  const off = cling.register(cell, { rank: 'cell', landed: () => { const l = loose(cell); const f = l[l.length - 1]; if (f) mark(s, f as LooseFlake, true); } });
+  let ro: ResizeObserver | null = null;
+  if (typeof ResizeObserver !== 'undefined') { ro = new ResizeObserver(() => refit(s)); ro.observe(cell); }
+  return () => {
+    off();
+    ro?.disconnect();
+    dropLoose(cell);
+    removeTiles(s);
+    surfaces.delete(cell);
+    cell.removeAttribute('data-kb-landed');
+  };
+}
+
+/** Holds the landing hooks while these surfaces live; the way out, once only, lets go of them all and of the hold. */
+function heldWhile(outs: Array<() => void>): () => void {
   hold();
   let gone = false;
   return () => {
     if (gone) return;
     gone = true;
-    for (const { cell, s, off } of mine) {
-      off();
-      dropLoose(cell);
-      removeTiles(s);
-      surfaces.delete(cell);
-      cell.removeAttribute('data-kb-landed');
-    }
+    for (const out of outs) out();
     release();
   };
 }
@@ -260,6 +312,7 @@ export function landPage(): () => void {
     surfaces.set(pageHost, s);
     onResize = () => refit(s);
     if (typeof window !== 'undefined') window.addEventListener('resize', onResize);
+    if (typeof ResizeObserver !== 'undefined') { pageBox = new ResizeObserver(onResize); pageBox.observe(document.documentElement); }
     hooks.page = { host: pageHost, landed: () => { const l = loose(pageHost); const f = l[l.length - 1]; if (f) mark(s, f as LooseFlake, true); } };
   }
   hold();
@@ -270,6 +323,7 @@ export function landPage(): () => void {
     if (--pageHolds === 0) {
       if (onResize) window.removeEventListener('resize', onResize);
       onResize = null;
+      pageBox?.disconnect(); pageBox = null;
       sweepLoose();
       for (const s of surfaces.values()) removeTiles(s);
       surfaces.delete(pageHost);
@@ -303,6 +357,7 @@ export const probe = {
     ground = new Map();
     if (onResize) window.removeEventListener('resize', onResize);
     onResize = null;
+    pageBox?.disconnect(); pageBox = null;
     draws = 0; pageHolds = 0; hooked = 0; hooks.page = null;
     setLanding(null);
   },

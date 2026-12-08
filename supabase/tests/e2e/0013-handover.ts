@@ -8,7 +8,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { firstMessageOf, partOf, partAnswer } from './meeting-fake.ts';
-import { psqlDb, sql, scratchSeed } from './psql-db.ts';
+import { psqlDb, sql, scratchSeed, openSeasonAhead } from './psql-db.ts';
 import { runMeeting } from '../../functions/meet/core.ts';
 import { instance as realInstance } from '../../functions/_shared/instance.ts';
 import { placeholderWorld } from '../../../instances/divided-world/system/fixtures/index.ts';
@@ -20,7 +20,7 @@ import type { Instance } from '../../../engine/rules/types.ts';
 const instance = placeholderWorld(realInstance);
 
 const quiet: Instance = { ...instance, system: { ...instance.system, feeds: [] } };
-const tiers = { strong: 'claude-opus-5-5', light: 'claude-haiku-5-5' };
+const tiers = { strong: 'claude-opus-5-5', steady: 'claude-sonnet-5-5', light: 'claude-haiku-5-5' };
 const ROSTER = instance.system.roster.filter((b) => !instance.system.firstStaff.includes(b.key)).map((b) => b.key);
 const OLD = instance.system.firstBoss;
 const NOMINEE = ROSTER.find((k) => k !== OLD)!;
@@ -33,7 +33,7 @@ const makeDue = (where: string) => sql(`
   update queued_moves set go_live_at = now() - interval '1 minute' where landed_act is null and held_at is null and ${where};
   alter table queued_moves enable trigger queued_moves_guard;`);
 
-test('the outgoing Boss names a successor, the season rolls over, and the new Boss keeps the old rename and makes its own', async () => {
+test('the outgoing Boss names a successor, the season rolls over, and the new Boss keeps the old rename and makes its own', async (t) => {
   assert.notEqual(NOMINEE, ROTATION, 'the roster must let a nomination differ from the rotation');
   const db = psqlDb();
   await db.rpc('seed_instance', { payload: scratchSeed(instance) });
@@ -59,12 +59,13 @@ test('the outgoing Boss names a successor, the season rolls over, and the new Bo
     return new Response(JSON.stringify({ choices: [{ text: ' ur board is now about pirates!!!\nBoard: next' }], usage: { prompt_tokens: 300, completion_tokens: 12 } }), { status: 200 });
   }) as unknown as typeof fetch;
   const env = (name: string) => ({ ANTHROPIC_API_KEY: 'test-key', SYSTEM_COMPLETIONS_URL: 'https://completions.test' } as Record<string, string>)[name];
-  const real = models(env, ledgerWriter(db), { tiers, fetch: fake });
+  const real = models(env, ledgerWriter(db), { tiers, oldVoice: { window: 1024, count: (t: string) => t.length }, fetch: fake });
   const memory = { hobby: { name: 'tag team matches', since: 'today', from: 'a board' }, opinions: [], grudges: [], wheelhouse: [], realWorld: [], marks: [] };
   const profile = { interests: ['tag teams'], favorites: [], mood: 'smug', signature: 'It is decided.' };
-  /* The first meeting is held a day before the open season's end, whatever the seasons other files left, so it is the meltdown's last week. */
+  /* The first meeting is held thirty hours before the open season's end, whatever the seasons other files left, so it is the meltdown's last week. */
   const endsAt = Number(sql(`select (extract(epoch from starts_at + span_interval(setting('seasonLength'))) * 1000)::bigint from seasons where ends_at is null`));
-  const lastWeek = () => endsAt - 86_400_000;
+  // Thirty hours before the end: inside the farewell window, with the structural hold (a day) still landing a rename and a nomination before the season ends.
+  const lastWeek = () => endsAt - 30 * 3_600_000;
   const rename = (name: string, at: number) => ({
     kind: 'renameBoard',
     params: { board, name, premise: 'A premise.' },
@@ -99,6 +100,8 @@ test('the outgoing Boss names a successor, the season rolls over, and the new Bo
   const [oldRename, nominationAct] = landed as string[];
   assert.equal(boardName(), 'Pirate Puns Palace');
 
+  // A player's mask that debuted in the season, so that its end writes results (the season began in 2000; the masks made now debuted after it).
+  sql(`select tests.character(tests.account('season-member'), 'Season Member', 'alpha', '2000-01-02')`);
   // The season rolls over. The nominated Boss arrives, not the rotation's.
   const before = sql(`select clock_timestamp()`);
   assert.equal(sql(`select reveal_season(starts_at + span_interval(setting('seasonLength'))) is not null from seasons where ends_at is null`), 't');
@@ -109,10 +112,14 @@ test('the outgoing Boss names a successor, the season rolls over, and the new Bo
   assert.equal(sql(`select count(*) from open_moves where move_act = '${oldRename}'`), '1', 'the old rename carries over');
   assert.equal(boardName(), 'Pirate Puns Palace');
   assert.equal(Number(sql(`select balance from move_bank where staff = '${NOMINEE}'`)), 0, 'an arriving Boss starts at zero');
+  // The arrival is owed (0445), and paid from stock here as the tick's grace pays it.
+  sql(`select pay_owed_line(owed, null) from lines_owed_open`);
   const said = (staff: string) => Number(sql(`select count(*) from acts a join characters c on c.id = a.character where c.staff = '${staff}' and a.kind = 'post' and a.created_at >= '${before}'`));
   assert.equal(said(OLD), 1, 'the outgoing Boss says farewell once');
   assert.equal(said(NOMINEE), 1, 'the new Boss arrives once');
 
+  // The new season started where the old one ended, long ago, so its end is put ahead: a rename the new Boss makes now would land after a season long over, and be dropped.
+  t.after(openSeasonAhead());
   // The new Boss's first meeting is shown the old rename, in plain words, keeps it, and makes a rename of its own.
   sql(`update move_bank set balance = 2, as_of = now() where staff = '${NOMINEE}'`);
   answer = { memory, profile, moves: [rename('Toast Tuesday Tavern', Date.now())], inherited: [{ move_act: oldRename, decision: 'keep' }] };

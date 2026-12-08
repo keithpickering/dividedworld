@@ -5,6 +5,7 @@
  */
 import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { Tool } from './text.ts';
+import { BoardButton } from '../button/BoardButton.tsx';
 
 interface Entry {
   readonly tool: Tool | 'quote' | 'someone';
@@ -55,16 +56,16 @@ export function Toolbar({ onTool, onQuote, onSomeone }: ToolbarProps) {
   return (
     <div ref={bar} className="kb-toolbar" role="toolbar" aria-label="Formatting" onKeyDown={key}>
       {entries.map((e, i) => (
-        <button
+        <BoardButton
           key={e.tool}
           type="button"
-          className="kb-button kb-toolbar-button"
-          data-kb-size="small"
+          className="kb-toolbar-button"
+          size="small"
           aria-label={e.name}
           tabIndex={i === active ? 0 : -1}
           onFocus={() => setActive(i)}
           onClick={() => (e.tool === 'quote' ? onQuote?.() : e.tool === 'someone' ? onSomeone() : onTool(e.tool))}
-        >{e.show}</button>
+        >{e.show}</BoardButton>
       ))}
     </div>
   );

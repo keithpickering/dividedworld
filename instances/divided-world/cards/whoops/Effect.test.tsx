@@ -1,35 +1,53 @@
 /**
  * Whoops!'s drawing (cards plan Task 5; design section 11), as a reader and the post's author meet it.
  * jsdom has no layout and no canvas, so the body's box is stubbed (the cell's client size; its rects sit at 0, 0) and the model the component
- * keeps (which layers are live, how much of each is washed, which lines are read) is read from the
+ * keeps (which layers are live, how much of each is washed, what its cover answers) is read from the
  * attributes it publishes; the pure rules behind them are scrub.test.ts's, and the pixels are the board
  * match's and e2e/whoops.spec.ts's.
  */
 import { act, createEvent, fireEvent, screen, within } from '@testing-library/react';
 import { useState, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import type { CardPlay, CardView, EffectProps, KitControl } from '../../../../engine/ui/cards/types.ts';
+import type { CardPlay, CardView, EffectProps, KitControl, Obscured } from '../../../../engine/ui/cards/types.ts';
 import type { Act, EffectState } from '../../../../engine/ui/data/api.ts';
 import { sameView } from '../../../../engine/ui/cards/plays.ts';
 import { Kit } from '../../../../engine/ui/cards/Kit.tsx';
 import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
 import { STROKES, whoops } from '../whoops.ts';
 import { LOST_ANSWER } from '../../../../engine/ui/data/api.ts';
-import { DROPS_SPEED, Effect, MAX_SAVE_RETRIES, RETRY_AFTER_MS, SAVE_AFTER_MS, dropsOf, percentWashed, savedOf } from './Effect.tsx';
+import { DROPS_SPEED, Effect, MAX_SAVE_RETRIES, RETRY_AFTER_MS, SAVE_AFTER_MS, dropsOf, heldBytes, percentWashed, savedOf } from './Effect.tsx';
 import { FIELD_SCALE, buildLayer, layerKey, type BuildInput } from './build.ts';
 import type { BuildClient } from './buildClient.ts';
 import { viewProblems } from '../../../../engine/ui/cards/lens-words.ts';
 import { cursor } from './cursor.ts';
-import { paint, paintStandIn, type PaintLayer } from './paint.ts';
+import { MAX_CANVAS_PX, paintSplat } from './paint.ts';
 import { decodePoints, packStroke } from './points.ts';
 import { BRUSH_PX, LayerInk, PEN_PX, ROW_PX, brushOf, coveredLines, fits, fitStroke, minStepOf, type Pt, type Stroke } from './scrub.ts';
-import { DESIGN, THRESHOLD, makeSplat, type Box } from './splat.ts';
+import { IDLE_MS } from '../sponge/useSponge.ts';
+import { DESIGN, THRESHOLD, makeSplat, unitPx, type Box } from './splat.ts';
+import { bandGrid, strokesInto } from './field.ts';
 import * as suds from './suds.ts';
 import { createClaims } from '../../../../engine/ui/cards/claims.ts';
 
 /* The suds and the drawn cursor are their own modules' (suds.test.ts, cursor.test.tsx): here the effect is seen to call them. */
 vi.mock('./suds.ts', () => ({ register: vi.fn(), unregister: vi.fn(), wash: vi.fn(), puff: vi.fn() }));
-vi.mock('./cursor.ts', () => ({ cursor: { over: vi.fn(), press: vi.fn(), leave: vi.fn() } }));
+vi.mock('./cursor.ts', () => ({ cursor: { over: vi.fn(), press: vi.fn(), leave: vi.fn(), warm: vi.fn() }, canShow: () => true }));
+/* The sounds are the sponge hook's and the sound stack's (useSponge.test.tsx): the world these tests mount has no instance sounds, so here the effect is seen to ask for them. */
+const sounds = vi.hoisted(() => ({
+  now: {
+    play: vi.fn(async (_key: string, _opts?: unknown) => null),
+    loop: vi.fn((_key: string, _o: unknown) => ({ setGain: vi.fn(), setRate: vi.fn(), setTone: vi.fn(), stop: vi.fn() })),
+    caption: vi.fn(),
+    holdCaption: vi.fn(),
+    releaseCaption: vi.fn(),
+  },
+}));
+vi.mock('../../../../engine/ui/audio/sound.ts', async (original) => ({ ...(await original<typeof import('../../../../engine/ui/audio/sound.ts')>()), useSound: () => sounds.now, useWarmSounds: () => undefined }));
+/* The splat's painter is the config form's preview now: nothing in a post's drawing calls it, and a test says so. */
+vi.mock('./paint.ts', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./paint.ts')>();
+  return { ...real, paintSplat: vi.fn(real.paintSplat) };
+});
 
 /*
  * The page's build client is the test's to hold: by default the real one with no worker (a light layer is built on the spot, as in the
@@ -42,13 +60,14 @@ vi.mock('./buildClient.ts', async (importOriginal) => {
 });
 
 /* Every ink grid the component builds is counted, so a test can tell a rebuild from a kept grid. Tests that count do not build their own. */
-const built = vi.hoisted(() => ({ grids: 0 }));
+const built = vi.hoisted(() => ({ grids: 0, made: [] as unknown[] }));
 vi.mock('./scrub.ts', async (importOriginal) => {
   const real = await importOriginal<typeof import('./scrub.ts')>();
   class Counted extends real.LayerInk {
     constructor(...args: ConstructorParameters<typeof real.LayerInk>) {
       super(...args);
       built.grids++;
+      built.made.push(this);
     }
   }
   return { ...real, LayerInk: Counted };
@@ -74,7 +93,7 @@ let boxHeight: number | null = null;
 let frameBox: Box | null = null;
 const boxNow = (): Box => ({ w: boxWidth, h: boxHeight ?? layoutLines * LINE_PX });
 
-const isBox = (el: HTMLElement) => el.classList?.contains('kb-act-main') || el.classList?.contains('kb-whoops-frame');
+const isBox = (el: HTMLElement) => el.classList?.contains('kb-act-main') || el.classList?.contains('kb-origin-area') || el.classList?.contains('kb-whoops-frame');
 
 beforeEach(() => {
   boxWidth = MAX_FRAME;
@@ -83,6 +102,8 @@ beforeEach(() => {
   frameBox = null;
   vi.clearAllMocks();
   seam.client = null;
+  /* The default client is made for each test: its one-frame-at-a-time queue holds a flag for a frame it asked for, and a test that ends before that frame runs (a real-timer test's real frame, or a fake one the clock let go) would leave the flag set and every later test's builds waiting for it. Its pace, learned from the clocks of earlier tests, goes too. */
+  seam.real = null;
   /* The body's box (the cell in the thread, the frame in the ORIGIN box); jsdom lays nothing out, so every rect is at 0, 0 and the frame sits at the cell's corner. */
   Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get(this: HTMLElement) { return this.classList?.contains('kb-whoops-frame') && frameBox ? frameBox.w : isBox(this) ? boxNow().w : 0; } });
   Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get(this: HTMLElement) { return this.classList?.contains('kb-whoops-frame') && frameBox ? frameBox.h : isBox(this) ? boxNow().h : 0; } });
@@ -128,52 +149,118 @@ interface Options {
   readonly nameOf?: EffectProps['nameOf'];
   /** The instance's share washed that counts as clean; null is an instance whose settings carry none. */
   readonly clean?: number | null;
-  /** Drawn in a play's moment (`EffectProps.still`). */
+  /** Drawn in a play's moment (`EffectProps.moment`): the live effect for a reader who is nobody. */
+  readonly moment?: { readonly at: number } | null;
+  /** A stale `EffectProps.still` flag, which the effect no longer reads. */
   readonly still?: boolean;
   /** `thread` (the default) renders inside the post body's cell, `.kb-act-main`, which is then the ink's box; `origin` is the ORIGIN box, where the frame is. */
   readonly place?: 'thread' | 'origin';
+  /** At place `origin`, whether the ORIGIN box's content area is there (the default); false is Stick Around's view, where the words stand in no content area. */
+  readonly area?: boolean;
   /** What the engine draws beside the effect in the post body, such as the reactions row. */
   readonly beside?: ReactNode;
+  /** A second Whoops! effect, the lifted ORIGIN box's own, drawn inside the post body beside the first: the box lifted over the body's ink, holding its own content area and the effect in it. */
+  readonly nested?: boolean;
 }
+
+/** The covers each mounted effect has said, by its root: what a test asks where the old hidden copy of the lines was read. */
+const coversOf = new WeakMap<HTMLElement, (Obscured | null)[]>();
 
 function mount(o: Options = {}) {
   const save = o.save ?? vi.fn(ok as unknown as EffectProps['save']);
   /* The engine draws the card's controls from the view the effect publishes (Kit.tsx); this host does the same beside the effect, so a test presses what a player would. */
   const shown: (CardView | null)[] = [];
+  /* Every cover the effect says to the engine (`EffectProps.obscure`), in order; the last is the one in force. */
+  const covers: (Obscured | null)[] = [];
   let say: (view: CardView | null) => void = () => {};
   const show: EffectProps['show'] = (view) => { shown.push(view); say(view); };
   const props: EffectProps = {
-    post: POST, plays: plays(o.layers ?? 1), states: o.states ?? {}, released: new Set(), written: new Map(), reader: { author: o.author ?? false, caster: false },
-    place: o.place ?? 'thread', reach: 'post', still: o.still ?? false, save, release: async (play) => ({ ok: true, value: { play, releasedAt: '' } }), show, met: o.met ?? (() => {}), ink: createClaims().at('post:whoops', 0), holdScreen: () => {}, marks: null, nameOf: o.nameOf ?? ((c) => CASTERS[c ?? ''] ?? 'A character'), give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null, children: <p>{textOf(layoutLines)}</p>,
+    covered: false, settling: () => {}, obscure: (cover) => { covers.push(cover); },
+    post: POST, plays: plays(o.layers ?? 1), states: o.states ?? {}, released: new Set(), written: new Map(), tally: null, reader: { author: o.author ?? false, caster: false },
+    place: o.place ?? 'thread', reach: 'post', still: o.still ?? false, moment: o.moment ?? null, save, release: async (play) => ({ ok: true, value: { play, releasedAt: '' } }), show, met: o.met ?? (() => {}), ink: createClaims().at('post:whoops', 0), holdScreen: () => {}, marks: null, nameOf: o.nameOf ?? ((c) => CASTERS[c ?? ''] ?? 'A character'), give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null, children: <p>{textOf(layoutLines)}</p>,
   };
   /* The saved states arrive from outside, as another device's save is heard: the host holds them and lets a test push a new set. */
   let push: (next: Record<string, EffectState>) => void = () => {};
   let replay: () => void = () => {};
+  let edit: () => void = () => {};
   function Host() {
     const [held, set] = useState(props.states);
     /* The engine hands an effect a new list of the same plays whenever the post's plays are drawn again (Effects.tsx `PostEffects`). */
     const [list, setList] = useState(props.plays);
     push = set;
     replay = () => setList((was) => [...was]);
+    /* The post is edited: its payload is a new one, and the layers are built again from the saved states (nothing in them changes). */
+    const [payload, setPayload] = useState(props.post.currentPayload);
+    edit = () => setPayload({});
     const [view, setView] = useState<CardView | null>(null);
     say = setView;
-    const effect = <Effect {...props} plays={list} states={held} />;
+    const effect = <Effect {...props} post={{ ...props.post, currentPayload: payload }} plays={list} states={held} />;
+    const inner = o.nested ? <div className="kb-origin" data-kb-over-ink><div className="kb-origin-area" data-kb-content-area><Effect {...props} place="origin" ink={createClaims().at('post:whoops', 1)} /></div></div> : null;
     return (
       <>
-        {props.place === 'thread' ? <div className="kb-act-main">{effect}{o.beside}</div> : effect}
+        {props.place === 'thread' ? <div className="kb-act-main" data-kb-content-area>{effect}{o.beside}{inner}</div>
+          : o.area === false ? effect
+          /* The ORIGIN box as the engine draws it: the opening post's body, the box (lifted over its ink) and the box's own area. */
+          : <div className="kb-act-main" data-kb-content-area><div className="kb-origin" data-kb-over-ink><div className="kb-origin-area" data-kb-content-area>{effect}{o.beside}</div></div></div>}
         <Kit card="whoops" controls={view?.controls ?? []} />
       </>
     );
   }
   const world = renderInWorld(<Host />, { settings: { cardSettings: o.clean === null ? {} : { 'whoops.clean': o.clean ?? 95 } } });
   const root = world.container.querySelector('.kb-whoops') as HTMLElement;
-  return { ...world, shown, save: save as ReturnType<typeof vi.fn>, root, frame: world.container.querySelector('.kb-whoops-frame') as HTMLElement, cell: world.container.querySelector('.kb-act-main') as HTMLElement, hear: (next: Record<string, EffectState>) => act(() => push(next)), replay: () => act(() => replay()) };
+  coversOf.set(root, covers);
+  return { ...world, shown, covers, save: save as ReturnType<typeof vi.fn>, root, frame: world.container.querySelector('.kb-whoops-frame') as HTMLElement, cell: world.container.querySelector('.kb-act-main') as HTMLElement, area: world.container.querySelector('.kb-origin-area') as HTMLElement, hear: (next: Record<string, EffectState>) => act(() => push(next)), replay: () => act(() => replay()), edit: () => act(() => edit()) };
 }
+
+/**
+ * IntersectionObserver faked for the post (the frame, watched at '100% 0px') and for the bands (`.kb-band` elements at '50% 0px', which
+ * `watchBands` places): each element is told it is in view or not as it is first watched, and again when a test says. `bands` says which
+ * bands the viewport holds; the post is in view unless said otherwise. Observers made are let go with the effects that made them.
+ */
+function sight(start: { post?: boolean; bands?: (band: number) => boolean } = {}) {
+  interface Obs { cb: IntersectionObserverCallback; opts?: IntersectionObserverInit; seen: Set<Element> }
+  const made: Obs[] = [];
+  let postIn = start.post ?? true;
+  let bandIn: (band: number) => boolean = start.bands ?? (() => true);
+  const isBand = (o: Obs) => o.opts?.rootMargin === '50% 0px';
+  const entry = (target: Element, on: boolean) => ({ target, isIntersecting: on, intersectionRatio: on ? 1 : 0 }) as unknown as IntersectionObserverEntry;
+  const verdict = (o: Obs, el: Element) => (isBand(o) ? bandIn([...(el.parentElement?.querySelectorAll(':scope > .kb-band') ?? [])].indexOf(el)) : postIn);
+  class Fake {
+    private readonly mine: Obs;
+    constructor(cb: IntersectionObserverCallback, opts?: IntersectionObserverInit) { this.mine = { cb, opts, seen: new Set() }; made.push(this.mine); }
+    observe(el: Element) { this.mine.seen.add(el); this.mine.cb([entry(el, verdict(this.mine, el))], this as unknown as IntersectionObserver); }
+    unobserve(el: Element) { this.mine.seen.delete(el); }
+    disconnect() { this.mine.seen.clear(); }
+    takeRecords() { return []; }
+  }
+  vi.stubGlobal('IntersectionObserver', Fake);
+  const tell = (only?: (o: Obs) => boolean) => act(() => { for (const o of made) if (!only || only(o)) for (const el of [...o.seen]) o.cb([entry(el, verdict(o, el))], {} as IntersectionObserver); });
+  return {
+    /** The post comes near the viewport, or goes far from it. */
+    see(on: boolean) { postIn = on; tell((o) => !isBand(o)); },
+    /** The viewport holds the bands `f` says it does. */
+    bands(f: (band: number) => boolean) { bandIn = f; tell(isBand); },
+  };
+}
+
 
 /** The washed share of each layer, as the component publishes it. */
 const washed = (root: HTMLElement) => root.dataset.kbWashed!.split(' ').map(Number);
 const states = (root: HTMLElement) => root.dataset.kbLayers!.split(' ');
-const readout = (root: HTMLElement) => root.querySelector('[data-kb-readout]')?.textContent ?? '';
+/** The cover in force on a mounted effect: the last one said, or null when it covers nothing. */
+const coverOf = (root: HTMLElement): Obscured | null => coversOf.get(root)!.at(-1) ?? null;
+/** Whether a line of the post is under the cover in force, judged as the ink is judged for the lines (half of its length or more): where a screen reader's hidden copy used to say so. */
+function lineCovered(root: HTMLElement, line: number, lineHeight = LINE_PX): boolean {
+  const cover = coverOf(root);
+  if (!cover) return false;
+  let under = 0;
+  const ACROSS = 51;
+  for (let k = 0; k < ACROSS; k++) {
+    const [x, y] = px(k / (ACROSS - 1), ((line + 0.5) * lineHeight) / boxNow().h);
+    if (cover.at(x, y)) under++;
+  }
+  return under / ACROSS >= 0.5;
+}
 
 /** The brush a reader's 30px drag makes on this screen's box, as the model keeps it. */
 const brush = () => brushOf(BRUSH_PX, boxNow());
@@ -327,16 +414,20 @@ describe('the layers', () => {
   });
 
   test('the post\'s words are laid out like any other post\'s: no fixed width, no transform and no padding, at 988px and at 390px', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
     for (const width of [MAX_FRAME, PHONE_FRAME]) {
       boxWidth = width;
       const { root, frame, unmount } = mount();
       const layout = root.querySelector('[data-kb-whoops-layout]') as HTMLElement;
       expect(layout.getAttribute('style') ?? '').toBe('');
       expect(frame.style.height).toBe('');
-      /* The ink is fitted to the body: a canvas the body's size, reaching out of the frame to the body's corner. */
-      const ink = root.querySelector('canvas[data-kb-effect-ink]') as HTMLCanvasElement;
-      expect([ink.width, ink.height]).toEqual([width, LINES * LINE_PX]);
-      expect([ink.style.left, ink.style.top, ink.style.width, ink.style.height]).toEqual(['0px', '0px', `${width}px`, `${LINES * LINE_PX}px`]);
+      /* The ink is fitted to the body: canvases laid down the body's box (a band of it each), reaching out of the frame to the body's corner. */
+      for (let k = 0; k < 4; k++) act(() => { vi.advanceTimersByTime(60); });
+      const [first, last] = [...root.querySelectorAll<HTMLCanvasElement>('canvas.kb-whoops-ink')];
+      expect([first!.width, first!.height]).toEqual([width, 512]);
+      expect([first!.style.left, first!.style.top, first!.style.width, first!.style.height]).toEqual(['0px', '0px', `${width}px`, '512px']);
+      expect([last!.width, last!.height]).toEqual([width, LINES * LINE_PX - 512]);
+      expect([last!.style.left, last!.style.top, last!.style.width, last!.style.height]).toEqual(['0px', '512px', `${width}px`, `${LINES * LINE_PX - 512}px`]);
       unmount();
     }
   });
@@ -711,12 +802,33 @@ describe('the keyboard path', () => {
     hold(button);
     frames(8000);
     expect(states(root)).toEqual(['live']);
-    /* Every pass takes `WASH_TAKES` of the ink and a core takes several, so it is about 86 seconds at the sweep's pace (it was a minute while one pass cleared): a hand's time, never a moment and never none. */
-    /* It measures the sweep's own time to clean one layer in fake time: 86 seconds. The upper bound is 1.25 times that, so a sweep that slows by a quarter is caught. */
+    /* Every pass takes `WASH_TAKES` of the ink and a core takes several, so at a hand's 400px a second it is about 114 seconds of fake time on this 988px box (it was 86 seconds at 0.55 of the width a second): a hand's time, never a moment and never none. */
+    /* SWEEP_MS is the sweep's own time to clean one layer here, measured (114 seconds). The upper bound is 1.25 times that, so a sweep that slows by a quarter is caught, and the lower is 0.8 times, so one that quickens is. */
+    const SWEEP_MS = 114_000;
     let t = 8000;
-    while (states(root)[0] === 'live' && t < 108_000) { frames(1000); t += 1000; }
+    while (states(root)[0] === 'live' && t < SWEEP_MS * 1.25) { frames(1000); t += 1000; }
     expect(states(root)).toEqual(['clean']);
-    expect(t).toBeGreaterThan(30_000);
+    expect(t).toBeGreaterThan(10_000);
+    expect(t).toBeGreaterThan(SWEEP_MS * 0.8);
+  }, 60_000);
+
+  test('a line read through thinned ink is said', () => {
+    clock();
+    const from = built.made.length;
+    const { root } = mount({ layers: 1 });
+    const ink = built.made.slice(from).at(-1) as LayerInk;
+    const region = root.querySelector<HTMLElement>('[data-kb-uncovered]')!;
+    const button = screen.getByRole('button', { name: 'Hold to scrub' });
+    hold(button);
+    for (let k = 0; k < 120 && region.textContent === ''; k++) frames(500);
+    release(button);
+    const said = /L(\d\d) alpha beta gamma/u.exec(region.textContent ?? '');
+    expect(said).not.toBeNull();
+    /* Said while the layer is live, and while ink still lies over most of the line: the eye reads through what is thin. */
+    expect(states(root)).toEqual(['live']);
+    const y = ((Number(said![1]) + 0.5) * LINE_PX) / boxNow().h;
+    const inked = Array.from({ length: 51 }, (_, k) => ink.has(k / 50, y)).filter(Boolean).length;
+    expect(inked).toBeGreaterThanOrEqual(26);
   }, 60_000);
 
   test('a line it uncovers is said, in the polite region on the page from the start', () => {
@@ -736,42 +848,112 @@ describe('the keyboard path', () => {
     const { root } = mount({ layers: 2 });
     const button = screen.getByRole('button', { name: 'Hold to scrub' });
     hold(button);
-    /* Each layer takes a hand's time, as one does alone (about 86 seconds each at the sweep's pace). */
+    /* Each layer takes a hand's time, as one does alone (measured at the sweep's pace: the top one is clean at about 162 seconds and both at about 205, the bounds 1.25 times those). */
     let t = 0;
-    while (states(root)[1] === 'live' && t < 150_000) { frames(1000); t += 1000; }
+    while (states(root)[1] === 'live' && t < 202_500) { frames(1000); t += 1000; }
     expect(states(root)[1]).toBe('clean');
-    while (states(root)[0] === 'live' && t < 300_000) { frames(1000); t += 1000; }
+    while (states(root)[0] === 'live' && t < 256_000) { frames(1000); t += 1000; }
     expect(states(root)).toEqual(['clean', 'clean']);
   }, 60_000);
 });
 
-describe('what a screen reader is given', () => {
-  test('a line under ink is hidden from a screen reader as it is from the eye, and the lines clear of it are read', () => {
+describe('what the ink covers, and what a screen reader is given', () => {
+  test('the words are never inert: the card says what its ink covers, a line under it is covered and the lines clear of it are not', () => {
     layoutLines = TEXT_LINES;
     const { root } = mount();
     const layout = root.querySelector('[data-kb-whoops-layout]') as HTMLElement;
-    expect(layout).toHaveAttribute('inert');
-    const covered = coveredLine(inkOf(0)).line;
-    const text = readout(root);
-    expect(text).not.toContain(nameOfLine(covered));
-    /* The splat covers the whole body, so some lines are clear and some are not. */
-    expect(text).toContain('alpha beta gamma');
-    expect(text.length).toBeLessThan(textOf(TEXT_LINES).length);
+    expect(layout).not.toHaveAttribute('inert');
+    expect(root.querySelector('[data-kb-readout]'), 'there is no hidden copy of the lines').toBeNull();
+    expect(layout).toHaveTextContent(nameOfLine(0));
+    const lines = Array.from({ length: TEXT_LINES }, (_, k) => lineCovered(root, k));
+    /* The splat covers part of the body, so some lines are clear and some are not. */
+    expect(lines).toContain(true);
+    expect(lines).toContain(false);
+    expect(lineCovered(root, coveredLine(inkOf(0)).line)).toBe(true);
+  });
+
+  test('with ink on every line the layout is still never inert', () => {
+    layoutLines = 4;
+    boxHeight = 4 * LINE_PX;
+    const { root } = mount({ layers: 3 });
+    const layout = root.querySelector('[data-kb-whoops-layout]') as HTMLElement;
+    expect(Array.from({ length: 4 }, (_, k) => lineCovered(root, k)).every(Boolean), 'every line is under ink').toBe(true);
+    expect(layout).not.toHaveAttribute('inert');
+  });
+
+  test('obscure is given a cover while ink is live, and null once every layer is clean', () => {
+    const live = mount();
+    expect(coverOf(live.root)).not.toBeNull();
+    live.unmount();
+    const cleaned = mount({ states: { 'play-1': { state: { strokes: [], clean: true }, savedAt: '2026-10-29T22:00:00.000Z' } } });
+    expect(coverOf(cleaned.root)).toBeNull();
+    cleaned.unmount();
+    const { frame, root, covers } = mount();
+    expect(coverOf(root)).not.toBeNull();
+    const ink = inkOf(0);
+    scrubTo(frame, root, 0, ink, 0.97);
+    expect(states(root)).toEqual(['clean']);
+    expect(covers.at(-1), 'a layer washed clean says it covers nothing').toBeNull();
+  });
+
+  test('at is true over a splat\'s center and false over a point a stroke washed', () => {
+    const { frame, root } = mount();
+    const ink = inkOf(0);
+    const [cx, cy] = coreSpot(ink);
+    expect(coverOf(root)!.at(...px(cx, cy))).toBe(true);
+    const { y } = coveredLine(ink);
+    const row = rowAcross(ink, y);
+    const before = coverOf(root);
+    drag(frame, row);
+    washOn(ink, row, brush());
+    const clear = row.find(([x, yy]) => !ink.covers(x, yy));
+    expect(clear, 'the stroke washed some point of the row').toBeDefined();
+    const after = coverOf(root)!;
+    expect(after.at(...px(clear![0], clear![1]))).toBe(false);
+    expect(before!.at(...px(clear![0], clear![1])), 'the cover is the same model, kept up with the strokes').toBe(false);
+    expect(after.at(...px(cx, cy)), 'the center, which one pass leaves, is still covered').toBe(true);
+  });
+
+  test('the cover\'s version changes after a stroke ends and not during a move', () => {
+    const { frame, root, covers } = mount();
+    const ink = inkOf(0);
+    const [x, y] = inkSpot(ink);
+    const [sx, sy] = px(x, y);
+    act(() => { fireEvent.pointerDown(frame, { clientX: sx, clientY: sy, pointerId: 1, button: 0, pointerType: 'mouse' }); });
+    const started = coverOf(root)!;
+    const said = covers.length;
+    for (const dx of [4, 8, 12, 16]) act(() => { fireEvent.pointerMove(frame, { buttons: 1, clientX: sx + dx, clientY: sy, pointerId: 1, pointerType: 'mouse' }); });
+    expect(covers.length, 'nothing is said during a move').toBe(said);
+    expect(coverOf(root)!.version).toBe(started.version);
+    act(() => { fireEvent.pointerUp(frame, { clientX: sx + 16, clientY: sy, pointerId: 1, pointerType: 'mouse' }); });
+    expect(covers.length).toBeGreaterThan(said);
+    expect(coverOf(root)!.version).not.toBe(started.version);
+    expect(coverOf(root)).not.toBe(started);
+  });
+
+  test('a press on ink still starts a scrub', () => {
+    const { frame, root } = mount();
+    const ink = inkOf(0);
+    const [x, y] = inkSpot(ink);
+    const before = washed(root)[0]!;
+    drag(frame, [[x, y], [x + 0.05, y]]);
+    expect(washed(root)[0]!).toBeGreaterThan(before);
   });
 
   test('a line is read out once it is uncovered', () => {
     const { frame, root } = mount();
     const ink = inkOf(0);
     const { line, y } = coveredLine(ink);
-    expect(readout(root)).not.toContain(nameOfLine(line));
+    expect(lineCovered(root, line)).toBe(true);
     drag(frame, rowAcross(ink, y));
-    expect(readout(root)).toContain(nameOfLine(line));
+    expect(lineCovered(root, line)).toBe(false);
   });
 
-  test('with no ink left, the post is plain: nothing hidden, nothing read twice', () => {
+  test('with no ink left, the post is plain: nothing covered, nothing read twice', () => {
     const { root } = mount({ states: { 'play-1': { state: { strokes: [], clean: true }, savedAt: '2026-10-29T22:00:00.000Z' } } });
     expect(root.querySelector('[data-kb-whoops-layout]')).not.toHaveAttribute('inert');
     expect(root.querySelector('[data-kb-readout]')).toBeNull();
+    expect(coverOf(root)).toBeNull();
   });
 });
 
@@ -823,6 +1005,129 @@ describe('motion', () => {
     scrubTo(instant.frame, instant.root, 0, inkOf(0), 0.5);
     expect(states(instant.root)).toEqual(['clean']);
     expect(instant.root).not.toHaveAttribute('data-kb-fading');
+  });
+});
+
+describe('the sponge, heard', () => {
+  type Held = { setGain: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn> };
+  /** The loops asked for under a key so far, with the handles the mock gave them. */
+  const loops = (key: string) => sounds.now.loop.mock.calls.flatMap(([k], i) => (k === key ? [sounds.now.loop.mock.results[i]!.value as Held] : []));
+  const frames = (ms: number) => { for (let t = 0; t < ms; t += 16) act(() => { vi.advanceTimersByTime(16); }); };
+  const hoverAt = (frame: HTMLElement, type: 'pointerMove' | 'pointerLeave' | 'pointerCancel') => {
+    const [x, y] = px(...inkSpot(inkOf(0)));
+    act(() => { fireEvent[type](frame, { clientX: x, clientY: y, pointerId: 1, pointerType: 'mouse' }); });
+  };
+  const timed = (points: readonly (readonly [number, number])[]) => {
+    const [first, ...rest] = points.map(([x, y]) => px(x, y));
+    return { first: first!, rest };
+  };
+  /** A drag of a held pointer that frames the clock between its moves, so the sponge's loops follow it. */
+  const held = (frame: HTMLElement, points: readonly (readonly [number, number])[]) => {
+    const { first, rest } = timed(points);
+    act(() => { fireEvent.pointerDown(frame, { clientX: first[0], clientY: first[1], pointerId: 1, button: 0, pointerType: 'mouse' }); });
+    for (const [x, y] of rest) {
+      act(() => { fireEvent.pointerMove(frame, { buttons: 1, clientX: x, clientY: y, pointerId: 1, pointerType: 'mouse' }); });
+      frames(32);
+    }
+    const [lx, ly] = rest.at(-1) ?? first;
+    act(() => { fireEvent.pointerUp(frame, { clientX: lx, clientY: ly, pointerId: 1, pointerType: 'mouse' }); });
+  };
+  /** Left and right across the width of the box at a row, `n` times: a hand fast enough for the goop. */
+  const zigzag = (y: number, n: number): [number, number][] => Array.from({ length: n }, (_, i): [number, number] => [i % 2 === 0 ? 0.1 : 0.4, y]);
+
+  test("the author's pen drag starts the goop loop, from the pen's px", () => {
+    vi.useFakeTimers();
+    const { frame } = mount({ author: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Write in ink' }));
+    held(frame, zigzag(0.985, 8));
+    expect(loops('whoops.goop'), 'the pen goops').toHaveLength(1);
+    expect(Math.max(...loops('whoops.goop')[0]!.setGain.mock.calls.map(([g]) => g as number))).toBeGreaterThan(0);
+  });
+
+  test("a reader's drag over bare post drives the sponge's drag loop and starts no goop loop", () => {
+    vi.useFakeTimers();
+    const { frame } = mount();
+    const [x, y] = inkSpot(inkOf(0));
+    held(frame, [[x, y], ...zigzag(0.985, 8)]);
+    expect(loops('sponge.drag').length, 'the sponge is heard').toBeGreaterThan(0);
+    expect(loops('whoops.goop'), 'bare post is no ink to goop').toHaveLength(0);
+  });
+
+  test('a scrub across the ink starts the sponge.drag loop, and plays no one-shot', () => {
+    vi.useFakeTimers();
+    const { frame } = mount();
+    const [x, y] = inkSpot(inkOf(0));
+    held(frame, [[x, y], ...zigzag(0.985, 8)]);
+    expect(loops('sponge.drag').length, 'the drag is heard').toBeGreaterThan(0);
+    expect(sounds.now.play.mock.calls.filter(([k]) => k.startsWith('sponge.')), 'the sponge plays no take').toHaveLength(0);
+  });
+
+  test('under reduced motion a scrub still reaches the sponge, and starts the drag loop', () => {
+    vi.useFakeTimers();
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    const { frame } = mount();
+    const [x, y] = inkSpot(inkOf(0));
+    held(frame, [[x, y], ...zigzag(0.985, 8)]);
+    expect(vi.mocked(suds.wash)).not.toHaveBeenCalled();
+    expect(loops('sponge.drag').length).toBeGreaterThan(0);
+  });
+
+  test('the sponge hovering over ink starts the drips loop; pointerleave, pointercancel and a lost capture each end the hover', () => {
+    for (const how of ['pointerLeave', 'pointerCancel', 'lostpointercapture'] as const) {
+      vi.useFakeTimers();
+      sounds.now.loop.mockClear();
+      const { frame, unmount } = mount();
+      hoverAt(frame, 'pointerMove');
+      frames(200);
+      expect(loops('sponge.drips'), `${how}: hovering over ink drips`).toHaveLength(1);
+      expect(loops('sponge.drips')[0]!.stop).not.toHaveBeenCalled();
+      /* A capture is lost only from a stroke, and the release after a lift must not end the hover it just made, so this one is a live stroke's. */
+      if (how === 'lostpointercapture') {
+        const [x, y] = px(...inkSpot(inkOf(0)));
+        act(() => { fireEvent.pointerDown(frame, { clientX: x, clientY: y, pointerId: 1, button: 0, pointerType: 'mouse' }); });
+        act(() => { fireEvent(frame, new PointerEvent('lostpointercapture', { pointerId: 1, pointerType: 'mouse' })); });
+      } else hoverAt(frame, how);
+      frames(IDLE_MS + 2000);
+      expect(loops('sponge.drips')[0]!.stop, `${how} ends the hover`).toHaveBeenCalled();
+      unmount();
+      vi.useRealTimers();
+    }
+  });
+
+  test('the capture the browser drops after an ordinary pointerup leaves the cursor shown and the drips going', () => {
+    vi.useFakeTimers();
+    const { frame } = mount({ layers: 2 });
+    const [x, y] = inkSpot(inkOf(0));
+    held(frame, [[x, y], [x + 0.005, y], [x, y]]);
+    frames(200);
+    expect(loops('sponge.drips'), 'the pointer rests over the ink').toHaveLength(1);
+    vi.mocked(cursor.leave).mockClear();
+    act(() => { fireEvent(frame, new PointerEvent('lostpointercapture', { pointerId: 1, pointerType: 'mouse' })); });
+    frames(IDLE_MS + 2000);
+    expect(vi.mocked(cursor.leave), 'the cursor is not taken away after the up').not.toHaveBeenCalled();
+    expect(loops('sponge.drips')[0]!.stop, 'the hover goes on while the pointer rests').not.toHaveBeenCalled();
+  });
+
+  test('with only a hover live, the window losing focus ends it', () => {
+    vi.useFakeTimers();
+    const { frame } = mount();
+    hoverAt(frame, 'pointerMove');
+    frames(200);
+    expect(loops('sponge.drips')).toHaveLength(1);
+    act(() => { fireEvent.blur(window); });
+    frames(IDLE_MS + 2000);
+    expect(loops('sponge.drips')[0]!.stop, 'blur ends a hover with no stroke').toHaveBeenCalled();
+  });
+
+  test("switching to the author's pen while the pointer rests over ink ends the hover", () => {
+    vi.useFakeTimers();
+    const { frame } = mount({ author: true });
+    hoverAt(frame, 'pointerMove');
+    frames(200);
+    expect(loops('sponge.drips')).toHaveLength(1);
+    act(() => { fireEvent.click(screen.getByRole('button', { name: 'Write in ink' })); });
+    frames(IDLE_MS + 2000);
+    expect(loops('sponge.drips')[0]!.stop, 'the pen is no sponge').toHaveBeenCalled();
   });
 });
 
@@ -879,21 +1184,21 @@ describe('the author\'s pen strokes belong to their layer', () => {
   const saved = (id: string, strokes: Stroke[]): Record<string, EffectState> => ({ [id]: { state: { strokes: strokes.map(packStroke) }, savedAt: '2026-10-29T22:00:00.000Z' } });
   const name = nameOfLine;
 
-  test('a line under a pen stroke is hidden from a screen reader as from the eye, and one clear of it is read', () => {
+  test('a line under a pen stroke is covered for a screen reader as for the eye, and one clear of it is open', () => {
     const plain = mount();
-    expect(readout(plain.root)).toContain(name(penLine));
+    expect(lineCovered(plain.root, penLine)).toBe(false);
     plain.unmount();
     const { root } = mount({ states: saved('play-1', [penAt(penLine)]) });
-    expect(readout(root)).not.toContain(name(penLine));
-    expect(readout(root)).toContain(name(penLine + 3));
+    expect(lineCovered(root, penLine)).toBe(true);
+    expect(lineCovered(root, penLine + 3)).toBe(false);
   });
 
   test('a reader\'s stroke over a pen stroke removes it on their screen, and the line is read', () => {
     const { frame, root, save } = mount({ states: saved('play-1', [penAt(penLine)]) });
-    expect(readout(root)).not.toContain(name(penLine));
+    expect(lineCovered(root, penLine)).toBe(true);
     /* A pass takes 1.5 of a field that is 1 under a pen line, so one clears the pen, but a splat's core on the same line takes several: the whole width, a few times over. */
     for (let pass = 0; pass < 6; pass++) drag(frame, [0, 0.1, 0.3, 0.5, 0.7, 0.9, 1].map((x): [number, number] => [x, lineY(penLine)]));
-    expect(readout(root)).toContain(name(penLine));
+    expect(lineCovered(root, penLine)).toBe(false);
     expect(save).not.toHaveBeenCalled();
   });
 
@@ -912,15 +1217,15 @@ describe('the author\'s pen strokes belong to their layer', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
     /* Washed to the whole, so the layer is not clean while any ink, the pen's included, is left. */
     const { root } = mount({ clean: 100, states: saved('play-1', [penAt(penLine)]) });
-    expect(readout(root)).not.toContain(name(penLine));
+    expect(lineCovered(root, penLine)).toBe(true);
     const button = screen.getByRole('button', { name: 'Hold to scrub' });
     act(() => { fireEvent.keyDown(button, { key: ' ' }); });
     act(() => { vi.advanceTimersByTime(120_000); });
     act(() => { fireEvent.keyUp(button, { key: ' ' }); });
-    /* Nothing is under ink: the words are plain on the page for a screen reader, with no hidden copy. */
+    /* Nothing is under ink: the words are plain on the page for a screen reader (the layer, washed to the whole, is not flagged clean, so its cover stands and covers no line). */
     expect(root.querySelector('[data-kb-whoops-layout]')).not.toHaveAttribute('inert');
     expect(root.querySelector('[data-kb-whoops-layout]')).toHaveTextContent(name(penLine));
-    expect(readout(root)).toBe('');
+    expect(lineCovered(root, penLine)).toBe(false);
   }, 60_000);
 
   test('a reader\'s scrub of the author\'s pen is not saved, and the author\'s own is', async () => {
@@ -936,42 +1241,34 @@ describe('the author\'s pen strokes belong to their layer', () => {
 });
 
 describe('the canvas', () => {
-  /** A recording stand-in for a 2D context: every call and every style set is logged against the context it was made on. */
-  function recorder(log: string[], name: string, onStroke: (style: unknown) => void) {
-    const state: Record<string, unknown> = {};
-    return new Proxy({}, {
-      get: (_t, key: string) => (key in state ? state[key] : (...args: unknown[]) => {
-        log.push(`${name}.${key}`);
-        if (key === 'stroke') onStroke(state.strokeStyle);
-        if (key === 'createRadialGradient') return { addColorStop() {} };
-        return args.length ? undefined : undefined;
-      }),
-      set: (_t, key: string, value) => { state[key] = value; return true; },
-    }) as unknown as CanvasRenderingContext2D;
-  }
-
-  test('each pen stroke is drawn in its layer, under the layers above it, and none over them all', () => {
-    const log: string[] = [];
-    const penColors: string[] = [];
-    const canvases = new Map<HTMLCanvasElement, string>();
-    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement) {
-      if (!canvases.has(this)) canvases.set(this, canvases.size === 0 ? 'main' : 'work');
-      return recorder(log, canvases.get(this)!, (style) => penColors.push(`${canvases.get(this)}:${String(style)}`));
-    } as unknown as HTMLCanvasElement['getContext'];
+  test('a pen stroke is drawn on its own layer\'s canvases only: the layers are canvases of their own, so the ones above cover it and none lies over them all', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
     (globalThis as { Path2D?: unknown }).Path2D ??= class {};
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 64;
-    canvases.set(canvas, 'main');
-    const stroke: Stroke = { tool: 'ink', color: '#19e3ff', ...pen(), points: [[0.2, 0.2], [0.4, 0.2]] };
-    const painted = document.createElement('canvas');
-    const geo = { dpr: 1, box: { w: 64, h: 64 }, left: 0, top: 0 };
-    const layers: PaintLayer[] = [
-      { picture: paintStandIn({ painted, color: COLORS[0]!, strokes: [stroke] }, geo, 64, 64, 0), alpha: 1 },
-      { picture: paintStandIn({ painted, color: COLORS[1]!, strokes: [] }, geo, 64, 64, 1), alpha: 1 },
-    ];
-    paint(canvas, geo, layers);
-    expect(penColors).toEqual(['work:#19e3ff']);
-    expect(log.filter((l) => l === 'main.stroke')).toEqual([]);
+    const strokes = new Map<HTMLCanvasElement, string[]>();
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement) {
+      const state: Record<string, unknown> = {};
+      return new Proxy({}, {
+        get: (_t, key: string) => (key in state ? state[key] : (...args: unknown[]) => {
+          if (key === 'stroke') strokes.set(this, [...(strokes.get(this) ?? []), String(state.strokeStyle)]);
+          if (key === 'createImageData') return { width: args[0], height: args[1], data: new Uint8ClampedArray(Number(args[0]) * Number(args[1]) * 4) };
+          return undefined;
+        }),
+        set: (_t, key: string, value) => { state[key] = value; return true; },
+      });
+    } as unknown as HTMLCanvasElement['getContext'];
+    /* Builds are held, so the stand-in is what is drawn. */
+    seam.client = { requestBuild: () => {}, cancel: () => {}, active: () => false, requester: () => 1, pace: () => 1 };
+    const { root, frame } = mount({ layers: 2, author: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Write in ink' }));
+    for (let k = 0; k < 4; k++) act(() => { vi.advanceTimersByTime(60); });
+    const line: [number, number][] = [[0.03, 0.985], [0.08, 0.985], [0.13, 0.985]];
+    act(() => { fireEvent.pointerDown(frame, { clientX: px(...line[0]!)[0], clientY: px(...line[0]!)[1], pointerId: 1, button: 0, pointerType: 'mouse' }); });
+    act(() => { fireEvent.pointerMove(frame, { buttons: 1, clientX: px(...line[1]!)[0], clientY: px(...line[1]!)[1], pointerId: 1, pointerType: 'mouse' }); });
+    act(() => { fireEvent.pointerUp(frame, { clientX: px(...line[1]!)[0], clientY: px(...line[1]!)[1], pointerId: 1, pointerType: 'mouse' }); });
+    for (let k = 0; k < 4; k++) act(() => { vi.advanceTimersByTime(60); });
+    const drawn = (layer: string) => [...root.querySelectorAll<HTMLCanvasElement>(`canvas.kb-whoops-ink[data-kb-layer="${layer}"]`)].flatMap((c) => strokes.get(c) ?? []);
+    expect(new Set(drawn('1')), 'the top layer holds the pen, in its ink').toEqual(new Set([COLORS[1]]));
+    expect(drawn('0'), 'the layer under it is not drawn on').toEqual([]);
   });
 });
 
@@ -1068,6 +1365,7 @@ describe('the body\'s box', () => {
   });
 
   test('words moved out of the cell by a plain appendChild, with no render: the frame takes the press in its own box, and the cell it left takes nothing; moved back, the cell\'s gutter washes again', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
     const { cell, frame, root } = mount();
     const away = document.createElement('div');
     document.body.append(away);
@@ -1087,7 +1385,9 @@ describe('the body\'s box', () => {
       act(() => { fireEvent.pointerMove(frame, at(moved, 0.06)); });
       act(() => { fireEvent.pointerUp(frame, at(moved, 0.06)); });
     }
-    const canvas = root.querySelector('canvas[data-kb-effect-ink]') as HTMLCanvasElement;
+    /* The suds canvas is mounted a frame after the bands are heard near. */
+    for (let k = 0; k < 4; k++) act(() => { vi.advanceTimersByTime(60); });
+    const canvas = root.querySelector('canvas.kb-whoops-suds') as HTMLCanvasElement;
     expect(washed(root)[0], 'the frame takes the press where it now lives').toBeGreaterThan(0);
     expect(canvas.width, 'in the frame\'s box, not the cell\'s').toBe(600);
     const expected = new LayerInk(splatFor(0), Array.from({ length: PASSES }, () => ({ tool: 'wash', ...brushOf(BRUSH_PX, moved), points: [[x, y], [x + 0.06, y]] }) as Stroke), moved).washed;
@@ -1122,11 +1422,74 @@ describe('the body\'s box', () => {
     expect(washed(root)[0]).toBeGreaterThan(0);
   });
 
-  test('in the ORIGIN box the frame is the surface and the box', () => {
-    const { frame, root } = mount({ place: 'origin' });
+  test('in the ORIGIN box the content area is the surface and the box, and the frame, a smaller element in it, is neither', () => {
+    /* The frame is the words' own element: smaller than the area, and sitting 12px right and 8px down in it. */
+    frameBox = { w: 100, h: 40 };
+    const realRect = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function (this: Element) {
+      const at = this.classList.contains('kb-whoops-frame') ? { left: 12, top: 8 } : { left: 0, top: 0 };
+      return { ...at, right: at.left, bottom: at.top, width: 0, height: 0, x: at.left, y: at.top, toJSON() {} } as DOMRect;
+    };
+    try {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
+      const { area, frame, root } = mount({ place: 'origin' });
+      for (let k = 0; k < 4; k++) act(() => { vi.advanceTimersByTime(60); });
+      const ink = root.querySelector<HTMLCanvasElement>('canvas.kb-whoops-ink')!;
+      const sud = root.querySelector<HTMLCanvasElement>('canvas.kb-whoops-suds')!;
+      expect(sud.width, "the suds canvas is the area's width, not the frame's").toBe(boxNow().w);
+      expect([ink.style.left, ink.style.top], 'placed in the area, reaching out of the frame to its corner').toEqual(['-12px', '-8px']);
+      expect(ink.style.width, "the ink is the area's width").toBe(`${boxNow().w}px`);
+      expect(frame.style.overflow, 'the frame lets the ink reach out of it').toBe('visible');
+      expect(area.style.touchAction, 'the area is the surface that is held for the touch').toBe('pan-y pinch-zoom');
+      /* A press in the area outside the frame (the shares are the area's) washes. */
+      const [x, y] = inkSpot(inkOf(0));
+      press(area, [[x, y], [x + 0.05, y]]);
+      expect(washed(root)[0], 'a press on the area, outside the frame, washes').toBeGreaterThan(0);
+    } finally {
+      Element.prototype.getBoundingClientRect = realRect;
+    }
+  });
+
+  test("at place origin with no content area around it (Stick Around's view), the frame is the surface and the box, as before", () => {
+    const { frame, root } = mount({ place: 'origin', area: false });
+    expect(frame.style.overflow, 'no body, nothing to reach out to').toBe('');
     const [x, y] = inkSpot(inkOf(0));
     press(frame, [[x, y], [x + 0.05, y]]);
     expect(washed(root)[0]).toBeGreaterThan(0);
+  });
+
+  test('a lifted element that holds the body (the box, for its own ink) does not stop a stroke', () => {
+    /* The box is lifted over the opening post's ink and holds the area: a press in the area, which is inside it, is the area's own. */
+    const { area, root } = mount({ place: 'origin' });
+    const [x, y] = inkSpot(inkOf(0));
+    press(area, [[x, y], [x + 0.05, y], [x + 0.1, y]]);
+    expect(washed(root)[0], 'a press under the lifted box, in the body, starts a stroke').toBeGreaterThan(0);
+  });
+
+  test('a press inside a lifted element inside the body starts nothing, in the box and in the thread', () => {
+    for (const place of ['origin', 'thread'] as const) {
+      const chip = <div data-kb-over-ink><button type="button">React</button></div>;
+      const { root, unmount } = mount({ place, beside: chip });
+      const [x, y] = inkSpot(inkOf(0));
+      const down = fireEvent.pointerDown(screen.getByRole('button', { name: 'React' }), { clientX: px(x, y)[0], clientY: px(x, y)[1], pointerId: 1, button: 0, pointerType: 'mouse' });
+      expect(down, `${place}: the press is not prevented`).toBe(true);
+      expect(washed(root)[0], `${place}: nothing is washed`).toBe(0);
+      unmount();
+    }
+  });
+
+  test("with the effect on an outer body and another in a nested lifted box, a press on the box's words is the inner effect's alone, and one on the outer body's words the outer's alone", () => {
+    /* The box as the engine draws it, inside the opening post's body: lifted, holding its own area and its own effect. */
+    const { container, root: outer } = mount({ nested: true });
+    const [outerRoot, innerRoot] = [...container.querySelectorAll<HTMLElement>('.kb-whoops')];
+    expect(outerRoot, "the first effect is the outer body's").toBe(outer);
+    const frames = [...container.querySelectorAll<HTMLElement>('.kb-whoops-frame')];
+    const [x, y] = inkSpot(inkOf(0));
+    press(frames[1]!, [[x, y], [x + 0.05, y], [x + 0.1, y]]);
+    expect(washed(innerRoot!)[0], "the box's own effect takes a press on the box's words").toBeGreaterThan(0);
+    expect(washed(outerRoot!)[0], "the outer effect does not: the press is the lifted box's").toBe(0);
+    press(frames[0]!, [[x, y], [x + 0.05, y], [x + 0.1, y]]);
+    expect(washed(outerRoot!)[0], "a press on the outer body's own words is the outer effect's").toBeGreaterThan(0);
   });
 
   test('pointer events of type touch are ignored, so a finger is never read twice', () => {
@@ -1143,18 +1506,25 @@ describe('the body\'s box', () => {
     expect(cell.style.touchAction).toBe('');
   });
 
-  test('the ink canvas holds at most 4 million pixels: a 390x20000 body gets a density under 1', () => {
+  test('a tall body is drawn as softly as a short one: its ink canvases are a band tall at a point a pixel, never lowered to fit a whole-post canvas', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
     vi.stubGlobal('devicePixelRatio', 2);
+    seam.client = { requestBuild: () => {}, cancel: () => {}, active: () => false, requester: () => 1, pace: () => 1 };
     boxWidth = 390;
     boxHeight = 20_000;
     const { root } = mount();
-    const canvas = root.querySelector('canvas[data-kb-effect-ink]') as HTMLCanvasElement;
-    expect(canvas.width).toBeLessThan(390);
-    expect(canvas.width * canvas.height).toBeLessThanOrEqual(4_000_000);
-  });
+    for (let k = 0; k < 4; k++) act(() => { vi.advanceTimersByTime(60); });
+    const inks = [...root.querySelectorAll<HTMLCanvasElement>('canvas.kb-whoops-ink')];
+    expect(inks.length, 'a band each of the 40 (no observer here: every band counts as near)').toBe(40);
+    for (const canvas of inks.slice(0, 39)) expect([canvas.width, canvas.height]).toEqual([390, 512]);
+    expect(inks.reduce((n, c) => n + c.width * c.height, 0), 'a point to the pixel, however tall').toBe(390 * 20_000);
+  }, 60_000);
 
   test('the suds stay registered when the top ink changes mid-wash (a layer going clean): they are re-registered with the new ink, and let go only when the post goes', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
     const { frame, root, unmount } = mount({ layers: 2 });
+    /* The suds are registered once the bands are heard near, a frame on. */
+    for (let k = 0; k < 4; k++) act(() => { vi.advanceTimersByTime(60); });
     const before = vi.mocked(suds.register).mock.calls.at(-1)!;
     expect(before[4]).toBe(COLORS[1]);
     scrubTo(frame, root, 1, inkOf(1), 0.97);
@@ -1165,29 +1535,25 @@ describe('the body\'s box', () => {
     expect(vi.mocked(suds.unregister)).toHaveBeenCalledTimes(1);
   });
 
-  test('the suds canvas is the ink\'s size and place, registered while the post is near with its box and density, and let go when it leaves', () => {
-    const watchers: ((entries: { isIntersecting: boolean }[]) => void)[] = [];
-    vi.stubGlobal('IntersectionObserver', class {
-      constructor(watch: (entries: { isIntersecting: boolean }[]) => void) { watchers.push(watch); }
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    });
-    const see = (isIntersecting: boolean) => act(() => { watchers.forEach((w) => w([{ isIntersecting }])); });
+  test('the suds canvas is the box\'s size and place, over the ink, registered while the post is near with its box and density, and let go when it leaves', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
+    const eyes = sight();
     const { root, unmount } = mount();
-    see(true);
-    const [ink, sud] = [...root.querySelectorAll<HTMLCanvasElement>('canvas')];
+    for (let k = 0; k < 4; k++) act(() => { vi.advanceTimersByTime(60); });
+    const inks = [...root.querySelectorAll<HTMLCanvasElement>('canvas.kb-whoops-ink')];
+    const sud = root.querySelector<HTMLCanvasElement>('canvas.kb-whoops-suds')!;
+    expect(inks.length).toBeGreaterThan(0);
     expect(sud).toHaveAttribute('data-kb-effect-ink');
-    expect([sud!.width, sud!.height, sud!.style.left, sud!.style.top]).toEqual([ink!.width, ink!.height, ink!.style.left, ink!.style.top]);
-    expect(ink!.compareDocumentPosition(sud!) & Node.DOCUMENT_POSITION_FOLLOWING, 'the suds are over the ink').toBeTruthy();
+    expect([sud.width, sud.height, sud.style.left, sud.style.top]).toEqual([boxNow().w, boxNow().h, inks[0]!.style.left, inks[0]!.style.top]);
+    for (const ink of inks) expect(ink.compareDocumentPosition(sud) & Node.DOCUMENT_POSITION_FOLLOWING, 'the suds are over the ink').toBeTruthy();
     const last = vi.mocked(suds.register).mock.calls.at(-1)!;
     expect(last[1]).toBe(sud);
     expect(last[2]).toEqual(boxNow());
     expect(last[3]).toBe(1);
     const host = last[0];
-    see(false);
+    eyes.see(false);
     expect(vi.mocked(suds.unregister)).toHaveBeenCalledWith(host);
-    see(true);
+    eyes.see(true);
     expect(vi.mocked(suds.register).mock.calls.at(-1)![0]).toBe(host);
     unmount();
     expect(vi.mocked(suds.unregister).mock.calls.at(-1)![0]).toBe(host);
@@ -1219,7 +1585,7 @@ describe('the body\'s box', () => {
       expect(modes().at(-1)).toBe('sponge');
       act(() => (shown.at(-1)!.controls[1] as Extract<KitControl, { kind: 'choose' }>).choose('ink'));
       move(cell, [0.001, 0.001]);
-      expect(over.mock.calls.at(-1)!.slice(2)).toEqual(['pen', COLORS[1]]);
+      expect(over.mock.calls.at(-1)!.slice(2, 4)).toEqual(['pen', COLORS[1]]);
     });
 
     test('is kept while a stroke is under way, and pressed and released with the pointer', () => {
@@ -1231,6 +1597,13 @@ describe('the body\'s box', () => {
       expect(modes().at(-1), 'a stroke carried off the ink keeps the sponge').toBe('sponge');
       act(() => { fireEvent.pointerUp(cell, { clientX: 0, clientY: 0, pointerId: 1, pointerType: 'mouse' }); });
       expect(vi.mocked(cursor.press)).toHaveBeenLastCalledWith(false);
+    });
+
+    test('has its sponge sheet warmed when the effect mounts, before any pointer comes near', () => {
+      vi.mocked(cursor.warm).mockClear();
+      mount();
+      expect(vi.mocked(cursor.warm)).toHaveBeenCalled();
+      expect(vi.mocked(cursor.over)).not.toHaveBeenCalled();
     });
 
     test('is given back when the pointer leaves, and when the effect goes', () => {
@@ -1546,7 +1919,7 @@ describe('saving, one at a time', () => {
     const net = gated();
     const [x, y] = inkSpot(inkOf(0));
     const line: [number, number][] = [[x, y], [x + 0.03, y], [x + 0.05, y]];
-    const { frame, root, hear, replay } = mount({ author: true, save: net.save });
+    const { frame, root, hear, edit } = mount({ author: true, save: net.save });
     drag(frame, line);
     const once = inkOf(0, [washStroke(line)]).washed;
     const twice = inkOf(0, [washStroke(line), washStroke(line)]).washed;
@@ -1555,7 +1928,7 @@ describe('saving, one at a time', () => {
     await settle(SAVE_AFTER_MS);
     expect(net.calls).toHaveLength(1);
     /* The server's state reaches this screen (another channel than the answer) before the answer does; the page may also have settled a little, so the layer is built again, not taken as the echo (the engine draws the post's plays again with the news). */
-    await act(async () => { replay(); hear({ [net.calls[0]!.play]: { state: net.calls[0]!.state, savedAt: SAVED_AT } }); });
+    await act(async () => { edit(); hear({ [net.calls[0]!.play]: { state: net.calls[0]!.state, savedAt: SAVED_AT } }); });
     expect(washed(root)[0], 'the stroke the save carried is in the saved state and is not added again from the ones kept').toBeCloseTo(once, 3);
     await net.accept(0);
     expect(washed(root)[0]).toBeCloseTo(once, 3);
@@ -1797,25 +2170,40 @@ describe('what a post costs a page', () => {
   };
   const canvases = (root: HTMLElement) => root.querySelectorAll('canvas');
 
-  test('the pixel density is capped at two', () => {
+  test('the suds\' pixel density is capped at two, and the ink\'s at one', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
     vi.stubGlobal('devicePixelRatio', 3);
-    expect(mount().root.querySelector('canvas')!.width).toBe(MAX_FRAME * 2);
+    const { root } = mount();
+    for (let k = 0; k < 4; k++) act(() => { vi.advanceTimersByTime(60); });
+    expect((root.querySelector<HTMLCanvasElement>("canvas.kb-whoops-suds"))!.width).toBe(MAX_FRAME * 2);
+    expect(root.querySelector<HTMLCanvasElement>('canvas.kb-whoops-ink')!.width, 'the ink is a point to the CSS px at most').toBe(MAX_FRAME);
   });
 
-  test('below the cap the density is the screen\'s own', () => {
+  test('below the cap the suds\' density is the screen\'s own, and the ink\'s too, below one', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
     vi.stubGlobal('devicePixelRatio', 1.5);
-    expect(mount().root.querySelector('canvas')!.width).toBe(MAX_FRAME * 1.5);
+    const dense = mount().root;
+    for (let k = 0; k < 4; k++) act(() => { vi.advanceTimersByTime(60); });
+    expect(dense.querySelector<HTMLCanvasElement>('canvas.kb-whoops-suds')!.width).toBe(MAX_FRAME * 1.5);
+    vi.stubGlobal('devicePixelRatio', 0.5);
+    const { root } = mount();
+    for (let k = 0; k < 4; k++) act(() => { vi.advanceTimersByTime(60); });
+    const first = root.querySelector<HTMLCanvasElement>('canvas.kb-whoops-ink')!;
+    expect([first.width, first.height], 'a band of 256 points is 512 CSS px').toEqual([MAX_FRAME / 2, 256]);
+    expect(parseFloat(first.style.height), 'stretched to fill the box, as the lattice has 338 rows for 675 px').toBeCloseTo((256 * 675) / 338, 5);
   });
 
-  test('a post not near the viewport draws no canvas, and one that comes near draws it, hidden from a screen reader', () => {
-    const see = stubObserver();
+  test('a post not near the viewport draws no canvas, and one that comes near draws them, hidden from a screen reader', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
+    const eyes = sight({ post: false });
     const { root } = mount();
     expect(canvases(root)).toHaveLength(0);
-    see(true);
-    /* The ink, and the suds over it. */
-    expect(canvases(root)).toHaveLength(2);
+    eyes.see(true);
+    for (let k = 0; k < 4; k++) act(() => { vi.advanceTimersByTime(60); });
+    /* The ink, a canvas for each of the two bands, and the suds over it. */
+    expect(canvases(root)).toHaveLength(3);
     for (const canvas of canvases(root)) expect(canvas).toHaveAttribute('aria-hidden', 'true');
-    see(false);
+    eyes.see(false);
     expect(canvases(root)).toHaveLength(0);
   });
 
@@ -1875,7 +2263,7 @@ describe('what the effect says to a screen reader', () => {
     expect(region).not.toBeNull();
     expect(region).toHaveAttribute('aria-live', 'polite');
     expect(region).toBeEmptyDOMElement();
-    expect(root.querySelector('[data-kb-readout][aria-live]')).toBeNull();
+    expect(root.querySelector('[data-kb-readout]')).toBeNull();
     const ink = inkOf(0);
     const { line, y } = coveredLine(ink);
     const name = nameOfLine(line);
@@ -1887,10 +2275,11 @@ describe('what the effect says to a screen reader', () => {
 });
 
 /*
- * Drawn in a play's moment (`EffectProps.still`; docs/plans/2026-11-03-effect-history-plan.md, Task 7): each layer as its saved state
- * says, nothing the reader does changing it, nothing saved, met or faded, and its words given to the moment's frame.
+ * Drawn in a play's moment (`EffectProps.moment`; docs/plans/2026-11-16-playable-moments-design.md, sections 2, 3 and 6): the live effect
+ * for a reader who is nobody, started from each layer's saved state. A scrub washes more on this screen, nothing is ever saved, and a
+ * moment is a fresh start each time it is mounted.
  */
-describe('in a moment, still', () => {
+describe('in a moment', () => {
   /** A saved state washing a layer about `share` of the way, as the author's strokes would. */
   function savedWash(layer: number, share: number): { state: { strokes: ReturnType<typeof packStroke>[] }; washed: number } {
     const ink = inkOf(layer);
@@ -1904,58 +2293,122 @@ describe('in a moment, still', () => {
     return { state: { strokes: strokes.map(packStroke) }, washed: ink.washed };
   }
   const at = '2026-10-29T22:00:00.000Z';
+  const MOMENT = { at: 1_000 };
   const lastView = (shown: readonly (CardView | null)[]) => shown.filter((v): v is CardView => v !== null).at(-1)!;
+  const clock = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
 
-  test('a saved 40% wash draws as it was saved, with no control', () => {
+  test('a layer saved 40% washed starts 40% washed, and a scrub over it washes more, on this screen', () => {
     const wash = savedWash(0, 0.4);
-    const { root, shown } = mount({ still: true, states: { 'play-1': { state: wash.state, savedAt: at } } });
-    expect(washed(root)[0]).toBeCloseTo(wash.washed, 2);
-    expect(lastView(shown).controls).toEqual([]);
+    const { root, frame } = mount({ moment: MOMENT, states: { 'play-1': { state: wash.state, savedAt: at } } });
+    const start = washed(root)[0]!;
+    expect(start).toBeCloseTo(wash.washed, 2);
+    scrubTo(frame, root, 0, inkOf(0, savedOf(wash.state).strokes), Math.min(0.95, start + 0.2));
+    expect(washed(root)[0]!).toBeGreaterThan(start + 0.05);
   });
 
-  test('a pointer drag changes nothing, and nothing is saved or met', () => {
-    vi.useFakeTimers();
-    const met = vi.fn();
-    const wash = savedWash(0, 0.4);
-    const { root, frame, save } = mount({ still: true, author: true, met, states: { 'play-1': { state: wash.state, savedAt: at } } });
-    const before = washed(root);
+  test('save is never called, whatever is scrubbed, and no stroke is queued', () => {
+    clock();
+    const { root, frame, save, unmount } = mount({ moment: MOMENT, states: { 'play-1': { state: savedWash(0, 0.4).state, savedAt: at } } });
     scrubTo(frame, root, 0, inkOf(0), 0.9);
     act(() => { vi.advanceTimersByTime(SAVE_AFTER_MS * 4); });
-    expect(washed(root)).toEqual(before);
+    expect(washed(root)[0]!).toBeGreaterThan(0.4);
     expect(save).not.toHaveBeenCalled();
-    expect(met).not.toHaveBeenCalled();
+    unmount();
+    expect(save, 'a stroke left dirty is not sent as the post leaves').not.toHaveBeenCalled();
   });
 
-  test('a layer saved clean is not drawn, and nothing fades, even when the clean state arrives after it is drawn', () => {
-    const { root } = mount({ still: true, layers: 2, states: { 'play-1': { state: { strokes: [], clean: true }, savedAt: at } } });
-    expect(states(root)).toEqual(['clean', 'live']);
-    expect(root).not.toHaveAttribute('data-kb-fading');
-    const later = mount({ still: true, layers: 2 });
-    expect(states(later.root)).toEqual(['live', 'live']);
-    later.hear({ 'play-2': { state: { strokes: [], clean: true }, savedAt: at } });
-    expect(states(later.root)).toEqual(['live', 'clean']);
-    expect(later.root).not.toHaveAttribute('data-kb-fading');
+  test('the words are not inert while a line is covered, the controls hold Hold to scrub, and holding it sweeps and says each uncovered line, as live', () => {
+    clock();
+    layoutLines = TEXT_LINES;
+    const { root, shown } = mount({ moment: MOMENT });
+    expect(root.querySelector('[data-kb-whoops-layout]')).not.toHaveAttribute('inert');
+    expect(coverOf(root)).not.toBeNull();
+    expect(lastView(shown).controls.map((c) => c.label)).toEqual(['Hold to scrub']);
+    const region = root.querySelector<HTMLElement>('[data-kb-uncovered]')!;
+    expect(region).toBeEmptyDOMElement();
+    const button = screen.getByRole('button', { name: 'Hold to scrub' });
+    act(() => { fireEvent.keyDown(button, { key: ' ' }); });
+    for (let k = 0; k < 60 && region.textContent === ''; k++) act(() => { vi.advanceTimersByTime(500); });
+    act(() => { fireEvent.keyUp(button, { key: ' ' }); });
+    expect(washed(root)[0]!).toBeGreaterThan(0);
+    expect(region.textContent).toMatch(/L\d\d alpha beta gamma/u);
+  }, 30_000);
+
+  test('held for the same frames, the sweep washes as much in a moment as live', () => {
+    clock();
+    const held = (o: { moment?: { at: number } }) => {
+      const { root, unmount } = mount(o);
+      const button = screen.getByRole('button', { name: 'Hold to scrub' });
+      act(() => { fireEvent.keyDown(button, { key: ' ' }); });
+      act(() => { vi.advanceTimersByTime(2000); });
+      act(() => { fireEvent.keyUp(button, { key: ' ' }); });
+      const share = washed(root)[0]!;
+      unmount();
+      return share;
+    };
+    const live = held({});
+    expect(live).toBeGreaterThan(0);
+    expect(held({ moment: MOMENT })).toBeCloseTo(live, 5);
   });
 
-  test('its words: one layer as its caster\'s ink and share washed, three top first, a clean one "washed clean"', () => {
+  test('a reader forced to author in a moment still has no tool choice and never saves', () => {
+    clock();
     const wash = savedWash(0, 0.4);
-    const one = mount({ still: true, states: { 'play-1': { state: wash.state, savedAt: at } } });
-    expect(lastView(one.shown).state).toBe('As it landed');
-    expect(lastView(one.shown).notes).toEqual({ 'play-1': `Mrs. Hooligan's magenta, ${percentWashed(wash.washed, false)}% washed` });
-    expect(viewProblems(lastView(one.shown), { holds: false, covers: false })).toEqual([]);
-    one.unmount();
-    const three = mount({ still: true, layers: 3, states: { 'play-2': { state: { strokes: [], clean: true }, savedAt: at } } });
-    expect(lastView(three.shown).state).toBe('As it landed');
-    expect(lastView(three.shown).notes).toEqual({ 'play-3': "Spritey's yellow, 0% washed", 'play-2': "Gloomba's cyan, washed clean", 'play-1': "Mrs. Hooligan's magenta, 0% washed" });
-    expect(viewProblems(lastView(three.shown), { holds: false, covers: false })).toEqual([]);
+    const { root, frame, shown, save, unmount } = mount({ moment: MOMENT, author: true, states: { 'play-1': { state: wash.state, savedAt: at } } });
+    const view = lastView(shown);
+    expect(view.controls.map((c) => c.label)).toEqual(['Hold to scrub']);
+    expect(view.yours).toBeFalsy();
+    scrubTo(frame, root, 0, inkOf(0), 0.9);
+    act(() => { vi.advanceTimersByTime(SAVE_AFTER_MS * 4); });
+    expect(save).not.toHaveBeenCalled();
+    unmount();
+    expect(save, 'a stroke left dirty is not sent as the post leaves').not.toHaveBeenCalled();
+  });
+
+  test('remounted (Reset), it is 40% washed again', () => {
+    const wash = savedWash(0, 0.4);
+    const states = { 'play-1': { state: wash.state, savedAt: at } };
+    const first = mount({ moment: MOMENT, states });
+    scrubTo(first.frame, first.root, 0, inkOf(0), 0.9);
+    expect(washed(first.root)[0]!).toBeGreaterThan(0.5);
+    first.unmount();
+    const again = mount({ moment: MOMENT, states });
+    expect(washed(again.root)[0]).toBeCloseTo(wash.washed, 2);
+  });
+
+  describe('a stale `still` flag with no moment is ignored: the effect is the live one a reader sees', () => {
+    test('a scrub over a 40% washed layer washes more', () => {
+      const wash = savedWash(0, 0.4);
+      const { root, frame } = mount({ still: true, states: { 'play-1': { state: wash.state, savedAt: at } } });
+      const start = washed(root)[0]!;
+      scrubTo(frame, root, 0, inkOf(0, savedOf(wash.state).strokes), Math.min(0.95, start + 0.2));
+      expect(washed(root)[0]!).toBeGreaterThan(start + 0.05);
+    });
+
+    test('the words are not inert while a line is covered, a cover is said, and the controls hold Hold to scrub', () => {
+      layoutLines = TEXT_LINES;
+      const { root, shown } = mount({ still: true });
+      expect(root.querySelector('[data-kb-whoops-layout]')).not.toHaveAttribute('inert');
+      expect(coverOf(root)).not.toBeNull();
+      expect(lastView(shown).controls.map((c) => c.label)).toEqual(['Hold to scrub']);
+    });
+
+    test('a layer washed clean fades', () => {
+      clock();
+      const { root, hear } = mount({ still: true, layers: 2 });
+      hear({ 'play-2': { state: { strokes: [], clean: true }, savedAt: at } });
+      expect(states(root)).toEqual(['live', 'clean']);
+      expect(root).toHaveAttribute('data-kb-fading');
+    });
   });
 });
+
 
 describe('the canvas, with the frame offset in the cell', () => {
   const realRect = Element.prototype.getBoundingClientRect;
   afterEach(() => { Element.prototype.getBoundingClientRect = realRect; });
 
-  test('the ink is drawn at the box\'s origin in its canvas, whatever the frame\'s offset in the cell', async () => {
+  test('the ink is placed at the box\'s corner whatever the frame\'s offset in the cell, and drawn from the band\'s own first row with no offset of its own', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
     (globalThis as { Path2D?: unknown }).Path2D ??= class {};
     /* The frame sits 9.875px right and 7.5px down in the cell. */
@@ -1963,28 +2416,33 @@ describe('the canvas, with the frame offset in the cell', () => {
       const at = this.classList.contains('kb-whoops-frame') ? { left: 9.875, top: 7.5 } : { left: 0, top: 0 };
       return { ...at, right: at.left, bottom: at.top, width: 0, height: 0, x: at.left, y: at.top, toJSON() {} } as DOMRect;
     };
-    const drawn: unknown[][] = [];
-    const moved: unknown[][] = [];
-    const canvases = new Map<HTMLCanvasElement, string>();
+    const moved: { canvas: HTMLCanvasElement; args: number[] }[] = [];
     HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement) {
-      if (!canvases.has(this)) canvases.set(this, canvases.size === 0 ? 'main' : 'work');
       const state: Record<string, unknown> = {};
       return new Proxy({}, {
         get: (_t, key: string) => (key in state ? state[key] : (...args: unknown[]) => {
-          if (key === 'drawImage' && args.length === 5) drawn.push(args);
-          if (key === 'setTransform') moved.push(args);
+          if (key === 'setTransform') moved.push({ canvas: this, args: args as number[] });
           if (key === 'createImageData') return { data: new Uint8ClampedArray(Number(args[0]) * Number(args[1]) * 4) };
-          if (key === 'createRadialGradient' || key === 'createLinearGradient') return { addColorStop() {} };
           return undefined;
         }),
         set: (_t, key: string, value) => { state[key] = value; return true; },
       });
     } as unknown as HTMLCanvasElement['getContext'];
-    mount();
-    await act(async () => { await vi.advanceTimersByTimeAsync(100); });
-    expect(drawn.length).toBeGreaterThan(0);
-    for (const [, x, y] of drawn) expect([x, y]).toEqual([0, 0]);
-    for (const m of moved) expect([m[4], m[5]]).toEqual([0, 0]);
+    /* The builds are held, so the stand-in is what is drawn. */
+    seam.client = { requestBuild: () => {}, cancel: () => {}, active: () => false, requester: () => 1, pace: () => 1 };
+    const { root } = mount();
+    for (let k = 0; k < 4; k++) act(() => { vi.advanceTimersByTime(60); });
+    const inks = [...root.querySelectorAll<HTMLCanvasElement>('canvas.kb-whoops-ink')];
+    expect(inks).toHaveLength(2);
+    expect(inks.map((c) => [c.style.left, c.style.top])).toEqual([['-9.875px', '-7.5px'], ['-9.875px', `${512 - 7.5}px`]]);
+    /* Each canvas's own frame starts at its band's first row: the stand-in is moved up by that and by nothing else. */
+    for (const [band, c] of inks.entries()) {
+      const calls = moved.filter((m) => m.canvas === c);
+      expect(calls.length).toBeGreaterThan(0);
+      /* The reset to the identity is the only other transform. */
+      for (const m of calls) expect([m.args[4], [0, -512 * band].includes(m.args[5]!)], `band ${band}`).toEqual([0, true]);
+      expect(calls.some((m) => m.args[5] === -512 * band), `band ${band} is drawn from its first row`).toBe(true);
+    }
   });
 });
 
@@ -1992,15 +2450,16 @@ describe('the canvas, with the frame offset in the cell', () => {
 
 describe('the ink field: the picture a layer is drawn from', () => {
   const clock = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
-  const frames = () => act(() => { vi.advanceTimersByTime(60); });
+  /* A frame draws, the bands are heard near, React renders their canvases, and the next frame paints them: a few frames settle it. */
+  const frames = () => { for (let k = 0; k < 4; k++) act(() => { vi.advanceTimersByTime(60); }); };
 
-  interface Fake { w: number; h: number; surface: Uint8ClampedArray; puts: { sx: number; sy: number; sw: number; sh: number }[]; draws: HTMLCanvasElement[]; strokes: number }
+  interface Fake { w: number; h: number; surface: Uint8ClampedArray; puts: { sx: number; sy: number; sw: number; sh: number }[]; draws: HTMLCanvasElement[]; strokes: number; arcs: { x: number; y: number; r: number; fill: unknown }[] }
   /** 2D contexts that keep what is put on them, so a test reads a canvas's pixels (jsdom has none), and log what is drawn onto it. */
   function fakeCanvases() {
     const fakes = new Map<HTMLCanvasElement, Fake>();
     const of = (c: HTMLCanvasElement): Fake => {
       let f = fakes.get(c);
-      if (!f) { f = { w: -1, h: -1, surface: new Uint8ClampedArray(0), puts: [], draws: [], strokes: 0 }; fakes.set(c, f); }
+      if (!f) { f = { w: -1, h: -1, surface: new Uint8ClampedArray(0), puts: [], draws: [], strokes: 0, arcs: [] }; fakes.set(c, f); }
       if (f.w !== c.width || f.h !== c.height) { f.w = c.width; f.h = c.height; f.surface = new Uint8ClampedArray(f.w * f.h * 4); }
       return f;
     };
@@ -2022,6 +2481,7 @@ describe('the ink field: the picture a layer is drawn from', () => {
           }
           if (key === 'drawImage') return (src: HTMLCanvasElement) => { f.draws.push(src); };
           if (key === 'stroke') return () => { f.strokes++; };
+          if (key === 'arc') return (x: number, y: number, r: number) => { f.arcs.push({ x, y, r, fill: state.fillStyle }); };
           if (key === 'createRadialGradient' || key === 'createLinearGradient') return () => ({ addColorStop() {} });
           return () => undefined;
         },
@@ -2034,19 +2494,25 @@ describe('the ink field: the picture a layer is drawn from', () => {
   /** A client that holds every build until told (or answers at once), and records what was asked and dropped. */
   function heldClient(holding = true) {
     const asks = new Map<string, { input: BuildInput; onDone: (b: ReturnType<typeof buildLayer>) => void }>();
-    const requested: string[] = [], cancelled: string[] = [];
-    let hold = holding;
+    const requested: string[] = [], cancelled: string[] = [], inputs: BuildInput[] = [];
+    /** Every ask ever made, cancelled or not: a worker can answer one that was let go after the page cancelled it. */
+    const everAsked: { key: string; input: BuildInput; onDone: (b: ReturnType<typeof buildLayer>) => void }[] = [];
+    let hold = holding, tokens = 0;
     const client: BuildClient = {
       requestBuild(key, input, onDone) {
         requested.push(key);
+        inputs.push(input);
+        everAsked.push({ key, input, onDone });
         if (hold) asks.set(key, { input, onDone }); else onDone(buildLayer(input));
       },
       cancel(key) { cancelled.push(key); asks.delete(key); },
       active: () => false,
+      requester: () => ++tokens,
+      pace: () => 1,
     };
     seam.client = client;
     return {
-      requested, cancelled, asks,
+      requested, cancelled, inputs, asks, everAsked,
       release: () => act(() => { hold = false; for (const [k, a] of [...asks]) { asks.delete(k); a.onDone(buildLayer(a.input)); } }),
     };
   }
@@ -2069,12 +2535,16 @@ describe('the ink field: the picture a layer is drawn from', () => {
   /** A line along bare paper (no layer-0 splat reaches it), in 49px steps: slow enough at 100ms a move to throw nothing. */
   const BARE: [number, number][] = [[0.03, 0.985], [0.08, 0.985], [0.13, 0.985]];
   const penOn = (points: readonly Pt[], drops?: 0 | 1 | 2 | 3): Stroke => ({ tool: 'ink', color: COLORS[0]!, ...pen(), points, ...(drops !== undefined ? { drops } : null) });
-  const referenceOf = (strokes: readonly Stroke[], layer = 0) => buildLayer({ seed: SEEDS[layer]!, color: COLORS[layer]!, box: boxNow(), density: 1, strokes }).image.data;
-  const inkCanvas = (root: HTMLElement) => root.querySelector<HTMLCanvasElement>('canvas[data-kb-effect-ink]')!;
-  /** What `paint` last drew on the ink canvas: the layer's picture, and whether it is a build's (put on) or the stand-in's (drawn). */
-  const lastPicture = (fk: ReturnType<typeof fakeCanvases>, root: HTMLElement) => {
-    const src = fk.of(inkCanvas(root)).draws.at(-1)!;
-    return { src, build: fk.of(src).puts.length > 0 };
+  /** The whole post's picture of a layer, as one band of every row. */
+  const referenceOf = (strokes: readonly Stroke[], layer = 0) => buildLayer({ seed: SEEDS[layer]!, color: COLORS[layer]!, box: boxNow(), density: 1, strokes, band: { row0: 0, rows: Math.ceil(boxNow().h) } }).image.data;
+  const inkCanvases = (root: HTMLElement) => [...root.querySelectorAll<HTMLCanvasElement>('canvas.kb-whoops-ink')];
+  /** The layer's picture on the page: its bands' canvases top to bottom, their pixels laid together, whether every band has had a picture put on it (a build's, where the stand-in is drawn), and the strokes drawn on them. */
+  const lastPicture = (fk: ReturnType<typeof fakeCanvases>, root: HTMLElement, layer = 0) => {
+    const canvases = inkCanvases(root).filter((c) => c.dataset.kbLayer === String(layer)).sort((a, b) => Number(a.dataset.kbBand) - Number(b.dataset.kbBand));
+    const surface = new Uint8ClampedArray(canvases.reduce((n, c) => n + c.width * c.height * 4, 0));
+    let at = 0;
+    for (const c of canvases) { surface.set(fk.of(c).surface, at); at += c.width * c.height * 4; }
+    return { canvases, surface, build: canvases.length > 0 && canvases.every((c) => fk.of(c).puts.length > 0), strokes: canvases.reduce((n, c) => n + fk.of(c).strokes, 0) };
   };
   const maxDiff = (a: Uint8ClampedArray, b: Uint8ClampedArray) => { let m = 0; for (let i = 0; i < a.length; i++) m = Math.max(m, Math.abs(a[i]! - b[i]!)); return m; };
 
@@ -2086,21 +2556,23 @@ describe('the ink field: the picture a layer is drawn from', () => {
   test('a pen stroke on a light layer changes the picture inside its rectangle and nowhere else', () => {
     clock();
     const fk = fakeCanvases();
+    sight();
     const { frame, root } = mount({ author: true });
     writeInk();
     frames();
     const first = lastPicture(fk, root);
     expect(first.build, 'a light layer is built before its first frame').toBe(true);
-    const picture = fk.of(first.src);
+    /* The line is on bare paper in the last band (rows 512 on). */
+    const canvas = first.canvases[1]!, picture = fk.of(canvas);
     const before = Uint8ClampedArray.from(picture.surface);
     const puts = picture.puts.length;
     dragTimed(frame, BARE, 100);
     frames();
-    expect(lastPicture(fk, root).src, 'the same canvas is updated in place').toBe(first.src);
+    expect(lastPicture(fk, root).canvases[1], 'the same canvas is updated in place').toBe(canvas);
     /* The stroke's reach: 2r = 16px each side of the line, and a pixel of shading around that. */
     const b = boxNow();
     /* The line's reach is 2r = 16px, and the bulb at its end (1.35r, reaching twice that) a little further: 26 all round. */
-    const [x0, x1, y0, y1] = [0.03 * b.w - 26, 0.13 * b.w + 26, 0.985 * b.h - 26, 0.985 * b.h + 26];
+    const [x0, x1, y0, y1] = [0.03 * b.w - 26, 0.13 * b.w + 26, 0.985 * b.h - 26 - 512, 0.985 * b.h + 26 - 512];
     let changed = 0;
     for (let y = 0; y < picture.h; y++) for (let x = 0; x < picture.w; x++) {
       const i = (y * picture.w + x) * 4;
@@ -2109,10 +2581,11 @@ describe('the ink field: the picture a layer is drawn from', () => {
       expect(x >= x0 && x <= x1 && y >= y0 && y <= y1, `pixel ${x},${y} changed outside the stroke's rectangle`).toBe(true);
     }
     expect(changed).toBeGreaterThan(500);
-    /* Only that rectangle was put on the canvas. */
+    /* Only that rectangle was put on the canvas, and the band above it was not touched. */
     const newPuts = picture.puts.slice(puts);
     expect(newPuts.length).toBeGreaterThan(0);
     for (const r of newPuts) expect([r.sx >= x0 - 2, r.sx + r.sw <= x1 + 2, r.sy >= y0 - 2, r.sy + r.sh <= y1 + 2], `put ${JSON.stringify(r)}`).toEqual([true, true, true, true]);
+    expect(fk.of(first.canvases[0]!).puts, 'a band the stroke does not reach is not put on again').toHaveLength(1);
   });
 
   test('the stand-in, then the build: a stroke made between is in both, once', () => {
@@ -2124,17 +2597,17 @@ describe('the ink field: the picture a layer is drawn from', () => {
     frames();
     const stand = lastPicture(fk, root);
     expect(stand.build, 'held back, the layer is drawn by the stand-in').toBe(false);
-    const flat = fk.of(stand.src).strokes;
+    const flat = stand.strokes;
     dragTimed(frame, BARE, 100);
     frames();
     expect(lastPicture(fk, root).build).toBe(false);
-    expect(fk.of(lastPicture(fk, root).src).strokes, 'the stroke is drawn flat by the stand-in').toBeGreaterThan(flat);
+    expect(lastPicture(fk, root).strokes, 'the stroke is drawn flat by the stand-in').toBeGreaterThan(flat);
     held.release();
     frames();
     const done = lastPicture(fk, root);
     expect(done.build, 'released, the build').toBe(true);
     const line = penOn(BARE, 0);
-    const got = fk.of(done.src).surface;
+    const got = done.surface;
     expect(maxDiff(got, referenceOf([line])), 'the stroke is in the build, as if it had been in it from the first').toBeLessThanOrEqual(4);
     expect(maxDiff(got, referenceOf([line, line])), 'and it is in once: twice would be a wider line').toBeGreaterThan(8);
   });
@@ -2157,7 +2630,7 @@ describe('the ink field: the picture a layer is drawn from', () => {
     const wash = washStroke(line);
     const once = referenceOf([wash]), twice = referenceOf([wash, wash]);
     expect(maxDiff(once, twice), 'the premise: a second wash over the same line shows').toBeGreaterThan(8);
-    const got = fk.of(done.src).surface;
+    const got = done.surface;
     expect(maxDiff(got, once), 'the wash is in the build, as if it had been in it from the first').toBeLessThanOrEqual(4);
     expect(maxDiff(got, twice), 'and it is in once, not twice').toBeGreaterThan(8);
   });
@@ -2179,7 +2652,7 @@ describe('the ink field: the picture a layer is drawn from', () => {
     const done = lastPicture(fk, root);
     expect(done.build).toBe(true);
     const line = penOn(BARE, 0);
-    expect(maxDiff(fk.of(done.src).surface, referenceOf([line]))).toBeLessThanOrEqual(4);
+    expect(maxDiff(done.surface, referenceOf([line]))).toBeLessThanOrEqual(4);
   });
 
   test('a build that already holds the stroke is not given it again, and the one it replaced is dropped', () => {
@@ -2192,15 +2665,15 @@ describe('the ink field: the picture a layer is drawn from', () => {
     dragTimed(frame, BARE, 100);
     frames();
     const first = [...held.asks.keys()];
-    expect(first).toHaveLength(1);
-    /* Another device saves a dab: the layer is built again, from its strokes, this one in them. The first request is let go. */
+    expect(first, 'a build for each of the two bands').toHaveLength(2);
+    /* Another device saves a dab: the layer is built again, from its strokes, this one in them. The first requests are let go. */
     const dab: Stroke = { tool: 'wash', ...brush(), points: [[0.5, 0.2]] };
     hear({ 'play-1': { state: { strokes: [packStroke(dab)] }, savedAt: SAVED_AT } });
     frames();
-    expect(held.cancelled).toContain(first[0]);
-    expect(held.asks.size).toBe(1);
-    expect([...held.asks.keys()][0]).not.toBe(first[0]);
-    /* The new request holds what the other device saved, and the stroke as it is kept (simplified, its drops on it). */
+    expect(held.cancelled).toEqual(expect.arrayContaining(first));
+    expect(held.asks.size).toBe(2);
+    for (const key of held.asks.keys()) expect(first).not.toContain(key);
+    /* The new requests hold what the other device saved, and the stroke as it is kept (simplified, its drops on it). */
     const asked = [...held.asks.values()][0]!.input.strokes;
     expect(asked.map((s) => s.tool)).toEqual(['wash', 'ink']);
     held.release();
@@ -2208,21 +2681,23 @@ describe('the ink field: the picture a layer is drawn from', () => {
     const done = lastPicture(fk, root);
     expect(done.build).toBe(true);
     const kept = asked[1]!;
-    expect(maxDiff(fk.of(done.src).surface, referenceOf([dab, kept])), 'the stroke is in it, once').toBeLessThanOrEqual(4);
-    expect(maxDiff(fk.of(done.src).surface, referenceOf([dab, kept, kept]))).toBeGreaterThan(8);
+    expect(maxDiff(done.surface, referenceOf([dab, kept])), 'the stroke is in it, once').toBeLessThanOrEqual(4);
+    expect(maxDiff(done.surface, referenceOf([dab, kept, kept]))).toBeGreaterThan(8);
   });
 
   test('a rebuild of the model in the middle of a stroke does not leave the rest of it on a dead model', () => {
-    const { frame, root, replay } = mount();
+    const { frame, root, hear } = mount();
     const [x, y] = inkSpot(inkOf(0));
     const path: Pt[] = [[x, y], [x + 0.01, y], [x + 0.02, y], [x + 0.03, y], [x + 0.04, y], [x + 0.05, y]];
     const px2 = (p: Pt) => px(p[0], p[1]);
     act(() => { fireEvent.pointerDown(frame, { clientX: px2(path[0]!)[0], clientY: px2(path[0]!)[1], pointerId: 1, button: 0, pointerType: 'mouse' }); });
     for (const p of path.slice(1, 3)) act(() => { fireEvent.pointerMove(frame, { buttons: 1, clientX: px2(p)[0], clientY: px2(p)[1], pointerId: 1, pointerType: 'mouse' }); });
-    replay();
+    /* Another device's save changes a state: the model is built again from it. */
+    const dab: Stroke = { tool: 'wash', ...brush(), points: [[0.02, 0.02]] };
+    hear({ 'play-1': { state: { strokes: [packStroke(dab)] }, savedAt: SAVED_AT } });
     for (const p of path.slice(3)) act(() => { fireEvent.pointerMove(frame, { buttons: 1, clientX: px2(p)[0], clientY: px2(p)[1], pointerId: 1, pointerType: 'mouse' }); });
     act(() => { fireEvent.pointerUp(frame, { clientX: px2(path.at(-1)!)[0], clientY: px2(path.at(-1)!)[1], pointerId: 1, pointerType: 'mouse' }); });
-    const whole = inkOf(0, [{ tool: 'wash', ...brush(), points: path }]);
+    const whole = inkOf(0, [dab, { tool: 'wash', ...brush(), points: path }]);
     expect(whole.washed).toBeGreaterThan(0);
     expect(washed(root)[0], 'the current model washed the whole stroke').toBeCloseTo(whole.washed, 3);
   });
@@ -2264,6 +2739,20 @@ describe('the ink field: the picture a layer is drawn from', () => {
     expect((slow.save.mock.calls.at(-1)![1] as { strokes: { drops?: number }[] }).strokes.at(-1)!.drops).toBe(0);
   });
 
+  test('a fast pen lift with drops plays the splat, and a slow one does not', () => {
+    authorClock();
+    const fast = mount({ author: true });
+    writeInk();
+    dragTimed(fast.frame, BARE, 5);
+    expect(sounds.now.play.mock.calls.filter(([k]) => k === 'whoops.splat')).toHaveLength(1);
+    fast.unmount();
+    sounds.now.play.mockClear();
+    const slow = mount({ author: true });
+    writeInk();
+    dragTimed(slow.frame, BARE, 100);
+    expect(sounds.now.play.mock.calls.filter(([k]) => k === 'whoops.splat')).toHaveLength(0);
+  });
+
   test('what is saved is encoded, simplified and within fits, and what is kept is the same', async () => {
     authorClock();
     const { frame, save } = mount({ author: true });
@@ -2286,64 +2775,42 @@ describe('the ink field: the picture a layer is drawn from', () => {
   test('a post that leaves lets its pictures go, and builds again when it returns', () => {
     clock();
     fakeCanvases();
-    const watchers: ((entries: { isIntersecting: boolean }[]) => void)[] = [];
-    vi.stubGlobal('IntersectionObserver', class {
-      constructor(watch: (entries: { isIntersecting: boolean }[]) => void) { watchers.push(watch); }
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    });
-    const see = (isIntersecting: boolean) => act(() => { watchers.forEach((w) => w([{ isIntersecting }])); });
+    const eyes = sight({ post: false });
     const held = heldClient(false);
     const { root } = mount();
-    see(true);
+    eyes.see(true);
     frames();
-    expect(root.dataset.kbPictures, 'built for the post that is near').toBe('1');
-    expect(held.requested).toHaveLength(1);
-    see(false);
+    expect(root.dataset.kbPictures, 'built for each band of the post that is near').toBe('2');
+    expect(held.requested).toHaveLength(2);
+    eyes.see(false);
     frames();
     expect(root.dataset.kbPictures, 'the cache is empty').toBe('0');
-    see(true);
+    expect(root.dataset.kbBands, 'and no band is held').toBe('');
+    eyes.see(true);
     frames();
-    expect(root.dataset.kbPictures).toBe('1');
-    expect(held.requested, 'and built again').toHaveLength(2);
+    expect(root.dataset.kbPictures).toBe('2');
+    expect(held.requested, 'and built again').toHaveLength(4);
   });
 
   test('a build still out when the post leaves is dropped, and its answer is not used', () => {
     clock();
     fakeCanvases();
-    const watchers: ((entries: { isIntersecting: boolean }[]) => void)[] = [];
-    vi.stubGlobal('IntersectionObserver', class {
-      constructor(watch: (entries: { isIntersecting: boolean }[]) => void) { watchers.push(watch); }
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    });
-    const see = (isIntersecting: boolean) => act(() => { watchers.forEach((w) => w([{ isIntersecting }])); });
+    const eyes = sight({ post: false });
     const held = heldClient();
     const { root } = mount();
-    see(true);
+    eyes.see(true);
     frames();
-    const [key] = [...held.asks.keys()];
-    expect(key).toBeDefined();
-    see(false);
-    expect(held.cancelled).toContain(key);
+    const keys = [...held.asks.keys()];
+    expect(keys).toHaveLength(2);
+    eyes.see(false);
+    expect(held.cancelled).toEqual(expect.arrayContaining(keys));
     held.release();
     frames();
     expect(root.dataset.kbPictures).toBe('0');
   });
 
-  /** A post that goes far from the viewport and comes back, and the build client held by the test. */
-  function viewport() {
-    const watchers: ((entries: { isIntersecting: boolean }[]) => void)[] = [];
-    vi.stubGlobal('IntersectionObserver', class {
-      constructor(watch: (entries: { isIntersecting: boolean }[]) => void) { watchers.push(watch); }
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    });
-    return (isIntersecting: boolean) => act(() => { watchers.forEach((w) => w([{ isIntersecting }])); });
-  }
+  /** A post that goes far from the viewport and comes back: `see(true)` and `see(false)`. */
+  const viewport = () => sight({ post: false }).see;
 
   test('a resize while the build is out, with one stroke finished and one still open: after the build arrives both are in the picture once, and in the model', () => {
     clock();
@@ -2379,7 +2846,8 @@ describe('the ink field: the picture a layer is drawn from', () => {
     boxWidth = 800;
     act(() => { resizes.forEach((r) => r()); });
     frames();
-    expect(held.asks.size, 'only the new size is waited for').toBe(1);
+    expect(held.asks.size, 'only the new size is waited for, a band each').toBe(2);
+    expect([...held.asks.values()].every((a) => a.input.box.w === 800)).toBe(true);
     const asked = [...held.asks.values()][0]!.input;
     expect(asked.box.w).toBe(800);
     expect(asked.strokes.map((s) => s.tool), 'the finished stroke is in what the build is asked for').toEqual(['ink']);
@@ -2391,17 +2859,17 @@ describe('the ink field: the picture a layer is drawn from', () => {
     const done = lastPicture(fk, root);
     expect(done.build).toBe(true);
     const open: Stroke = { tool: 'ink', color: COLORS[0]!, ...oldPen, points: second!, drops: 0 };
-    const got = fk.of(done.src).surface;
+    const got = done.surface;
     /* A line of pixels along a stroke's edge sits on the threshold, where the build's stored field (rounded to 1/4096) and the live grid's differ in the last place: so the pictures are compared by how many pixels differ, not by the worst one. */
     const apart = (a: Uint8ClampedArray, b: Uint8ClampedArray) => { let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i]! - b[i]!) > 4 || Math.abs(a[i + 3]! - b[i + 3]!) > 4) n++; return n; };
     expect(apart(got, referenceOf([...asked.strokes, open])), 'both strokes are in the picture').toBeLessThan(boxNow().w);
     expect(apart(got, referenceOf([...asked.strokes, ...asked.strokes, open])), 'the finished one is in once').toBeGreaterThan(5 * boxNow().w);
     expect(apart(got, referenceOf([...asked.strokes, open, open])), 'and so is the open one').toBeGreaterThan(5 * boxNow().w);
     expect(apart(got, referenceOf(asked.strokes)), 'the open one is in').toBeGreaterThan(5 * boxNow().w);
-    /* The model has both: the line under each is hidden from a screen reader. */
-    expect(readout(root)).not.toContain(nameOfLine(k1));
-    expect(readout(root)).not.toContain(nameOfLine(k1 + 3));
-    expect(readout(root), 'a line clear of both is still read').toContain(nameOfLine(k1 + 6));
+    /* The model has both: the line under each is covered. */
+    expect(lineCovered(root, k1)).toBe(true);
+    expect(lineCovered(root, k1 + 3)).toBe(true);
+    expect(lineCovered(root, k1 + 6), 'a line clear of both is still read').toBe(false);
   });
 
   test('a reader\'s unsaved strokes survive the post leaving and returning, in the model and in the picture', () => {
@@ -2431,8 +2899,8 @@ describe('the ink field: the picture a layer is drawn from', () => {
     expect(done.build).toBe(true);
     /* The strokes come back as this screen kept them: simplified, as a stroke is when it is kept (`fitStroke`). */
     const made = rows.flatMap((row) => fitStroke(washStroke(row), minStepOf(boxNow())));
-    expect(maxDiff(fk.of(done.src).surface, referenceOf(made)), 'the picture holds them').toBeLessThanOrEqual(4);
-    expect(maxDiff(fk.of(done.src).surface, referenceOf([])), 'and is not the untouched layer').toBeGreaterThan(8);
+    expect(maxDiff(done.surface, referenceOf(made)), 'the picture holds them').toBeLessThanOrEqual(4);
+    expect(maxDiff(done.surface, referenceOf([])), 'and is not the untouched layer').toBeGreaterThan(8);
   });
 
   test('after live strokes the picture\'s grid and the model agree: the washed share, and the field at the model\'s cell centers', () => {
@@ -2449,12 +2917,13 @@ describe('the ink field: the picture a layer is drawn from', () => {
     frames();
     const picture = lastPicture(fk, root);
     expect(picture.build).toBe(true);
-    expect(maxDiff(fk.of(picture.src).surface, referenceOf(kept)), 'the picture is the grid the strokes were applied to').toBeLessThanOrEqual(4);
+    expect(maxDiff(picture.surface, referenceOf(kept)), 'the picture is the grid the strokes were applied to').toBeLessThanOrEqual(4);
     /* The grid as built from the same strokes, read at the model's cell centers. */
     const box = boxNow();
     const model = inkOf(0, kept);
-    const grid = buildLayer({ seed: SEEDS[0]!, color: COLORS[0]!, box, density: 1, strokes: kept });
-    const once = buildLayer({ seed: SEEDS[0]!, color: COLORS[0]!, box, density: 1, strokes: [] });
+    const whole = { row0: 0, rows: Math.ceil(box.h) };
+    const grid = buildLayer({ seed: SEEDS[0]!, color: COLORS[0]!, box, density: 1, strokes: kept, band: whole });
+    const once = buildLayer({ seed: SEEDS[0]!, color: COLORS[0]!, box, density: 1, strokes: [], band: whole });
     const cols = Math.ceil(box.w);
     const at1 = (field: Uint16Array, cx: number, cy: number) => field[Math.min(Math.ceil(box.h) - 1, Math.floor(cy)) * cols + Math.min(cols - 1, Math.floor(cx))]! / FIELD_SCALE;
     const { cols: mc, rows: mr, step } = model.cells;
@@ -2478,7 +2947,7 @@ describe('the ink field: the picture a layer is drawn from', () => {
     const held = heldClient(false);
     const { frame, root } = mount({ layers: 1 });
     frames();
-    expect(root.dataset.kbPictures, 'drawn from a build').toBe('1');
+    expect(root.dataset.kbPictures, 'drawn from a build, a band each').toBe('2');
     scrubTo(frame, root, 0, inkOf(0), 0.96);
     frames();
     expect(states(root)).toEqual(['clean']);
@@ -2486,13 +2955,486 @@ describe('the ink field: the picture a layer is drawn from', () => {
     expect(held.cancelled.length, 'its build slot was let go').toBeGreaterThanOrEqual(1);
   }, 60_000);
 
+  /* ------------------------------------------------------------------ bands ---- */
+
+  const inkOfBand = (root: HTMLElement, band: number, layer = 0) => root.querySelector<HTMLCanvasElement>(`canvas.kb-whoops-ink[data-kb-band="${band}"][data-kb-layer="${layer}"]`)!;
+  const total = (p: ReturnType<typeof heldBytes>) => p.canvas + p.grids + p.scratch;
+
+  test('a tall post holds only the bands near the viewport', () => {
+    clock();
+    fakeCanvases();
+    sight({ bands: (i) => i >= 3 && i <= 6 });
+    const held = heldClient(false);
+    boxWidth = 390;
+    boxHeight = 20_000;
+    const { root } = mount({ layers: 3 });
+    frames();
+    const inks = inkCanvases(root);
+    expect(inks, 'three layers of four bands').toHaveLength(12);
+    expect([...new Set(inks.map((c) => c.dataset.kbBand))].sort()).toEqual(['3', '4', '5', '6']);
+    expect([...new Set(inks.map((c) => c.dataset.kbLayer))].sort()).toEqual(['0', '1', '2']);
+    for (const c of inks) {
+      expect(c).toHaveAttribute('aria-hidden', 'true');
+      expect(c).toHaveAttribute('data-kb-effect-ink');
+      expect([c.width, c.height]).toEqual([390, 512]);
+      expect([c.style.top, c.style.height]).toEqual([`${Number(c.dataset.kbBand) * 512}px`, '512px']);
+    }
+    expect(root.dataset.kbBands).toBe('3 4 5 6');
+    expect(root.dataset.kbPictures).toBe('12');
+    expect(held.requested, 'a build for each, and for no other band').toHaveLength(12);
+    expect([...new Set(held.inputs.map((i) => i.band.row0))].sort((a, b) => a - b)).toEqual([1536, 2048, 2560, 3072]);
+    const probe = heldBytes();
+    expect(probe.canvas, 'the canvases\' backing').toBe(12 * 390 * 512 * 4);
+    expect(probe.grids, 'the grids, with an apron row each side').toBe(12 * 390 * 514 * 5);
+    expect(total(probe) / 3, 'the pixels held a layer').toBeLessThan(12_000_000);
+  }, 60_000);
+
+  test('the suds canvas is placed over the near bands and sized to them, and follows the near set', () => {
+    clock();
+    fakeCanvases();
+    const eyes = sight({ bands: (i) => i >= 3 && i <= 6 });
+    heldClient(false);
+    boxWidth = 390;
+    boxHeight = 20_000;
+    const { root, frame } = mount({ layers: 1 });
+    frames();
+    const sud = () => root.querySelector<HTMLCanvasElement>('canvas.kb-whoops-suds')!;
+    expect(root.dataset.kbBands).toBe('3 4 5 6');
+    expect([sud().width, sud().height], 'four bands tall at one canvas px to the CSS px').toEqual([390, 4 * 512]);
+    expect([sud().style.top, sud().style.height, sud().style.width]).toEqual([`${3 * 512}px`, `${4 * 512}px`, '390px']);
+    expect(sud().style.top, 'placed with band 3').toBe(inkOfBand(root, 3).style.top);
+    const last = vi.mocked(suds.register).mock.calls.at(-1)!;
+    expect([last[1], last[2], last[3], last[5]], 'the canvas, the whole box, the density and the span\'s offset').toEqual([sud(), boxNow(), 1, 3 * 512]);
+    const host = last[0];
+    /*
+     * The page-place chain, in CSS px of the box (the suds module is mocked, so nothing is drawn here and suds.test.ts holds the drawing half):
+     * the canvas's own CSS offset within the box (the box sits at 0, 0 here, so its `top` style), the `top` handed to `register` (which the module
+     * subtracts from a box position to draw), and the point handed to `wash` (the point's own box position). Offset + (point - top) is the page's point.
+     */
+    const canvasTop = parseFloat(sud().style.top), canvasHeight = parseFloat(sud().style.height);
+    expect(last[5], 'register is handed the canvas\'s own offset in the box, not the whole box\'s 0').toBe(canvasTop);
+    const y = 2300 / 20_000;
+    vi.mocked(suds.wash).mockClear();
+    drag(frame, [[0.3, y], [0.4, y], [0.5, y]]);
+    const [h, from] = vi.mocked(suds.wash).mock.calls[0]!;
+    expect(h).toBe(host);
+    expect(from.y, 'the point given to wash is the point\'s place in the box').toBeCloseTo(2300, 3);
+    expect(canvasTop + (from.y - last[5]!), 'canvas offset + drawn coordinate is the point on the page').toBeCloseTo(2300, 3);
+    expect(from.y - last[5]!, 'inside the canvas, in CSS px').toBeGreaterThan(0);
+    expect(from.y - last[5]!).toBeLessThan(canvasHeight);
+    /* The near set moves: the suds are placed again, over its bands, for the same host (the module keeps what is in the air). */
+    eyes.bands((i) => i >= 4 && i <= 7);
+    frames();
+    expect(root.dataset.kbBands).toBe('4 5 6 7');
+    expect(sud().style.top).toBe(`${4 * 512}px`);
+    const moved = vi.mocked(suds.register).mock.calls.at(-1)!;
+    expect([moved[0], moved[1], moved[5]]).toEqual([host, sud(), 4 * 512]);
+    expect(vi.mocked(suds.unregister), 'not let go').not.toHaveBeenCalled();
+  }, 60_000);
+
+  test('the suds canvas holds its span at the screen\'s density on a tall box, as the whole box would be over the cap', () => {
+    clock();
+    fakeCanvases();
+    vi.stubGlobal('devicePixelRatio', 2);
+    sight({ bands: (i) => i >= 3 && i <= 6 });
+    heldClient(false);
+    boxWidth = 390;
+    boxHeight = 20_000;
+    expect(390 * 20_000 * 4, 'the whole box at density 2 is over the cap').toBeGreaterThan(MAX_CANVAS_PX);
+    expect(390 * 2048 * 4, 'its span at density 2 is under it').toBeLessThan(MAX_CANVAS_PX);
+    const { root } = mount({ layers: 1 });
+    frames();
+    const sud = root.querySelector<HTMLCanvasElement>('canvas.kb-whoops-suds')!;
+    expect([sud.width, sud.height], 'the span at density 2, not lowered').toEqual([780, 4096]);
+    expect(vi.mocked(suds.register).mock.calls.at(-1)![3]).toBe(2);
+    expect([sud.style.width, sud.style.height], 'still the span in CSS px').toEqual(['390px', '2048px']);
+  }, 60_000);
+
+  test('the suds canvas is lowered in density only when its own span is over the cap', () => {
+    clock();
+    fakeCanvases();
+    vi.stubGlobal('devicePixelRatio', 2);
+    sight({ bands: (i) => i >= 3 && i <= 6 });
+    heldClient(false);
+    boxWidth = 2000;
+    boxHeight = 20_000;
+    expect(2000 * 2048 * 4, 'the span at density 2 is over the cap').toBeGreaterThan(MAX_CANVAS_PX);
+    const { root } = mount({ layers: 1 });
+    frames();
+    const sud = root.querySelector<HTMLCanvasElement>('canvas.kb-whoops-suds')!;
+    const density = vi.mocked(suds.register).mock.calls.at(-1)![3];
+    expect(density, 'lowered').toBeLessThan(2);
+    expect(density, 'to fit the span, no further').toBeGreaterThan(0.9 * Math.sqrt(MAX_CANVAS_PX / (2000 * 2048)));
+    expect(sud.width * sud.height, 'held to the cap').toBeLessThanOrEqual(MAX_CANVAS_PX);
+    expect([sud.width, sud.height]).toEqual([Math.ceil(2000 * density), Math.ceil(2048 * density)]);
+  }, 60_000);
+
+  test('when the near set shifts by a band, the suds are placed and registered together, before paint', () => {
+    clock();
+    fakeCanvases();
+    const eyes = sight({ bands: (i) => i === 3 || i === 4 });
+    heldClient(false);
+    boxWidth = 390;
+    boxHeight = 20_000;
+    const { root } = mount({ layers: 1 });
+    frames();
+    const sud = () => root.querySelector<HTMLCanvasElement>('canvas.kb-whoops-suds')!;
+    expect(root.dataset.kbBands).toBe('3 4');
+    expect(vi.mocked(suds.register).mock.calls.at(-1)![5]).toBe(3 * 512);
+    /* Every register from here on is looked at where it is called from: the canvas must already be at the top it is handed, and it must be a layout effect's call (before paint), not a passive one's. */
+    const seen: { top: number; css: number; phase: string }[] = [];
+    vi.mocked(suds.register).mockImplementation((_h, canvas, _b, _d, _i, top) => {
+      const stack = new Error().stack ?? '';
+      seen.push({ top: top ?? 0, css: parseFloat(canvas.style.top), phase: /PassiveMount/.test(stack) ? 'passive' : /commitHookLayoutEffects|commitLayoutEffectOnFiber/.test(stack) ? 'layout' : 'other' });
+    });
+    eyes.bands((i) => i === 4 || i === 5);
+    frames();
+    expect(root.dataset.kbBands).toBe('4 5');
+    expect(sud().style.top).toBe(`${4 * 512}px`);
+    expect(seen.length, 'registered over the band that came near').toBeGreaterThanOrEqual(1);
+    for (const s of seen) expect(s, 'the top handed over is the canvas\'s own offset, and is handed before paint').toEqual({ top: 4 * 512, css: 4 * 512, phase: 'layout' });
+    expect(vi.mocked(suds.register).mock.calls.at(-1)![5], 'and the last top handed over is the canvas\'s').toBe(parseFloat(sud().style.top));
+    vi.mocked(suds.register).mockImplementation(() => {});
+  }, 60_000);
+
+  test('with no band near the suds canvas is not mounted, the suds are let go, and a brush throws them to nothing', () => {
+    clock();
+    fakeCanvases();
+    const eyes = sight({ bands: (i) => i >= 3 && i <= 6 });
+    heldClient(false);
+    boxWidth = 390;
+    boxHeight = 20_000;
+    const { root, frame } = mount({ layers: 1 });
+    frames();
+    const host = vi.mocked(suds.register).mock.calls.at(-1)![0];
+    eyes.bands(() => false);
+    frames();
+    expect(root.dataset.kbBands).toBe('');
+    expect(root.querySelector('canvas.kb-whoops-suds')).toBeNull();
+    expect(vi.mocked(suds.unregister)).toHaveBeenCalledWith(host);
+    expect(() => drag(frame, [[0.3, 0.115], [0.4, 0.115], [0.5, 0.115]])).not.toThrow();
+    eyes.bands((i) => i === 5);
+    frames();
+    expect(root.querySelector('canvas.kb-whoops-suds')!.getAttribute('style')).toContain(`top: ${5 * 512}px`);
+    expect(vi.mocked(suds.register).mock.calls.at(-1)![5], 'registered again over the band that came near').toBe(5 * 512);
+  }, 60_000);
+
+  test('a band that leaves lets its picture go, and one that returns is built again with the strokes made meanwhile', () => {
+    clock();
+    const fk = fakeCanvases();
+    const eyes = sight();
+    const held = heldClient(false);
+    boxWidth = 390;
+    boxHeight = 1400;
+    const { root, frame } = mount({ author: true });
+    writeInk();
+    frames();
+    expect(root.dataset.kbBands).toBe('0 1 2');
+    expect(root.dataset.kbPictures).toBe('3');
+    const first = [...held.requested];
+    expect(first).toHaveLength(3);
+    const all = total(heldBytes());
+    eyes.bands((i) => i === 0);
+    frames();
+    expect(root.dataset.kbBands).toBe('0');
+    expect(root.dataset.kbPictures, 'bands 1 and 2 let their pictures go').toBe('1');
+    expect(held.cancelled).toEqual(expect.arrayContaining([first[1], first[2]]));
+    expect(inkCanvases(root), 'and their canvases').toHaveLength(1);
+    expect(total(heldBytes()), 'and what they held').toBeLessThan(all / 2);
+    /* A pen line in band 2's rows while it is away. */
+    const line: [number, number][] = [[0.1, 0.95], [0.3, 0.95], [0.5, 0.95]];
+    dragTimed(frame, line, 100);
+    frames();
+    eyes.bands(() => true);
+    frames();
+    expect(root.dataset.kbPictures).toBe('3');
+    const asked = held.inputs.filter((i) => i.band.row0 === 1024).at(-1)!;
+    expect(held.requested.length, 'band 2 and band 1 were built again, band 0 not').toBe(5);
+    expect(asked.strokes.map((s) => s.tool), 'the line made meanwhile is in what the band is asked for').toEqual(['ink']);
+    const got = fk.of(inkOfBand(root, 2)).surface;
+    const want = buildLayer({ ...asked, band: { row0: 1024, rows: 376 } }).image.data;
+    expect(maxDiff(got, want)).toBeLessThanOrEqual(4);
+    let inked = 0;
+    for (let i = 3; i < got.length; i += 4) if (got[i]! > 0) inked++;
+    expect(inked, 'and it shows').toBeGreaterThan(300);
+  });
+
+  test('a stroke across a band\'s edge is drawn in both bands, as the whole post draws it at the seam', () => {
+    clock();
+    const fk = fakeCanvases();
+    sight();
+    heldClient(false);
+    boxWidth = 390;
+    boxHeight = 1400;
+    const { root, frame } = mount({ author: true });
+    writeInk();
+    frames();
+    const bands = [inkOfBand(root, 0), inkOfBand(root, 1)];
+    expect(bands.map((c) => c.height)).toEqual([512, 512]);
+    const before = bands.map((c) => Uint8ClampedArray.from(fk.of(c).surface));
+    const puts = bands.map((c) => fk.of(c).puts.length);
+    /* Two runs along the seam, 8px either side of it, with the pen, at the thin edge of the splat where a line shows: the edge of each run's ink is at the seam, so the shading's gradient at the band's edge rows is steep, and a row of the neighbor is what it reads. */
+    const line: [number, number][] = [[0.9, 504 / 1400], [0.96, 504 / 1400], [0.96, 520 / 1400], [0.9, 520 / 1400]];
+    dragTimed(frame, line, 100);
+    frames();
+    const stroke = penOn(line, 0);
+    const box = boxNow();
+    const whole = buildLayer({ seed: SEEDS[0]!, color: COLORS[0]!, box, density: 1, strokes: [stroke], band: { row0: 0, rows: 1400 } }).image.data;
+    const seam = (band: number) => {
+      const c = bands[band]!, f = fk.of(c);
+      let worst = 0, changed = 0, first = '';
+      for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) {
+        const i = (y * c.width + x) * 4;
+        if (before[band]![i + 3] !== f.surface[i + 3] || before[band]![i] !== f.surface[i]) changed++;
+        const lattice = band * 512 + y;
+        if (Math.abs(lattice - 512) > 40) continue;
+        /* A pixel with no ink has no color: the shading leaves what was in its buffer. */
+        const clear = f.surface[i + 3] === 0 && whole[(lattice * c.width + x) * 4 + 3] === 0;
+        for (let k = 0; k < (clear ? 0 : 4); k++) {
+          const d = Math.abs(f.surface[i + k]! - whole[(lattice * c.width + x) * 4 + k]!);
+          if (d > worst) { worst = d; first = `band ${band} row ${y} column ${x} channel ${k}: ${f.surface[i + k]} vs ${whole[(lattice * c.width + x) * 4 + k]}`; }
+        }
+      }
+      return { worst, changed, first };
+    };
+    for (const band of [0, 1]) {
+      const { worst, changed, first } = seam(band);
+      expect(changed, `band ${band} shows the stroke`).toBeGreaterThan(200);
+      /* Not 0: the live grid starts from a build stored quantized by FIELD_SCALE and the stroke then runs on it in float, where the whole-post build holds the stroke from the first. The largest difference measured is 2; the bound is that plus one. */
+      expect(worst, `band ${band} at the seam: ${first}`).toBeLessThanOrEqual(3);
+    }
+    /* The rectangle put on each canvas is the stroke's rectangle on that band's own grid (a band's rows and one of apron each side) grown by one point, kept to the band's own rows: the shading reads a neighbor past it. */
+    for (const band of [0, 1]) {
+      const row0 = band * 512, top = Math.max(0, row0 - 1), end = Math.min(1400, row0 + 512 + 1), above = row0 - top;
+      const rect = strokesInto(bandGrid(box, 1, top, end - top), box, [stroke]);
+      const want = [Math.max(0, rect.x0 - 1), Math.min(390, rect.x1 + 1), Math.max(above, rect.y0 - 1) - above, Math.min(above + 512, rect.y1 + 1) - above];
+      const put = fk.of(bands[band]!).puts.slice(puts[band]!);
+      expect(put.length, `band ${band} was put on`).toBeGreaterThan(0);
+      expect([Math.min(...put.map((r) => r.sx)), Math.max(...put.map((r) => r.sx + r.sw)), Math.min(...put.map((r) => r.sy)), Math.max(...put.map((r) => r.sy + r.sh))], `band ${band}'s put rectangle`).toEqual(want);
+    }
+  });
+
+  test('a build that arrives for a picture already let go is ignored', () => {
+    clock();
+    const fk = fakeCanvases();
+    const eyes = sight();
+    const held = heldClient();
+    boxWidth = 390;
+    boxHeight = 1400;
+    const { root } = mount({ layers: 1 });
+    frames();
+    expect(held.asks.size, 'three bands are waiting for their builds').toBe(3);
+    const old = held.everAsked.find((a) => a.input.band.row0 === 1024)!;
+    /* Band 2 leaves (its picture is let go and its ask cancelled) and returns (asked for again). */
+    eyes.bands((i) => i < 2);
+    frames();
+    expect(held.cancelled, 'its ask was cancelled').toContain(old.key);
+    eyes.bands(() => true);
+    frames();
+    expect(held.everAsked.filter((a) => a.input.band.row0 === 1024), 'and asked for again').toHaveLength(2);
+    const canvas = inkOfBand(root, 2);
+    const putsBefore = fk.of(canvas).puts.length, pictures = root.dataset.kbPictures, bytes = heldBytes();
+    act(() => { old.onDone(buildLayer(old.input)); });
+    frames();
+    expect(fk.of(canvas).puts.length, 'the dead picture is not put on the new one\'s canvas').toBe(putsBefore);
+    expect(root.dataset.kbPictures, 'no grid is counted for it').toBe(pictures);
+    expect(heldBytes(), 'and none is held').toEqual(bytes);
+  }, 60_000);
+
+  test('a stroke across a seam allocates no scratch after its first frame', () => {
+    clock();
+    const fk = fakeCanvases();
+    /* The pixels a canvas is given, as the buffers they are written into: a new buffer is an allocation. */
+    const buffers = new Set<ArrayBufferLike>();
+    vi.stubGlobal('ImageData', class { constructor(readonly data: Uint8ClampedArray, readonly width: number, readonly height: number) { buffers.add(data.buffer); } });
+    sight();
+    heldClient(false);
+    boxWidth = 390;
+    boxHeight = 1400;
+    const { root, frame } = mount({ author: true });
+    writeInk();
+    frames();
+    buffers.clear();
+    const bands = [inkOfBand(root, 0), inkOfBand(root, 1)];
+    /* Moves either side of the seam: band 0's grid is 513 rows (one of apron), band 1's 514, so each frame shades both sizes. */
+    const line: [number, number][] = [[0.5, 504 / 1400], [0.56, 520 / 1400], [0.62, 504 / 1400], [0.68, 520 / 1400], [0.74, 504 / 1400], [0.8, 520 / 1400], [0.86, 504 / 1400], [0.92, 520 / 1400]];
+    let t = 1000;
+    at(frame, 'pointerDown', line[0]!, t);
+    const sizes: number[] = [], counts: number[] = [];
+    for (const p of line.slice(1)) {
+      at(frame, 'pointerMove', p, (t += 100));
+      frames();
+      sizes.push(heldBytes().scratch);
+      counts.push(buffers.size);
+    }
+    at(frame, 'pointerUp', line.at(-1)!, t + 1);
+    for (const band of [0, 1]) expect(fk.of(bands[band]!).puts.length, `band ${band} was shaded`).toBeGreaterThan(1);
+    expect(sizes[0], 'a scratch is held').toBeGreaterThan(0);
+    expect(new Set(sizes.slice(1)), 'its size does not change after the first frame').toEqual(new Set([sizes[0]]));
+    expect(counts.slice(1), 'and no buffer is made after the first frame').toEqual(counts.slice(1).map(() => counts[0]));
+  }, 60_000);
+
+  test('a stroke open while its band leaves and returns is in the band\'s picture once, and is not lost', () => {
+    clock();
+    const fk = fakeCanvases();
+    const eyes = sight();
+    heldClient(false);
+    boxWidth = 390;
+    boxHeight = 1400;
+    const { root, frame } = mount({ author: true });
+    writeInk();
+    frames();
+    const line: [number, number][] = [[0.1, 0.94], [0.2, 0.95], [0.3, 0.94], [0.4, 0.95], [0.5, 0.94], [0.6, 0.95]];
+    let t = 1000;
+    at(frame, 'pointerDown', line[0]!, t);
+    at(frame, 'pointerMove', line[1]!, (t += 100));
+    frames();
+    eyes.bands((i) => i < 2);
+    frames();
+    expect(inkOfBand(root, 2), 'band 2 is away').toBeNull();
+    at(frame, 'pointerMove', line[2]!, (t += 100));
+    at(frame, 'pointerMove', line[3]!, (t += 100));
+    eyes.bands(() => true);
+    frames();
+    at(frame, 'pointerMove', line[4]!, (t += 100));
+    at(frame, 'pointerMove', line[5]!, (t += 100));
+    at(frame, 'pointerUp', line[5]!, t + 1);
+    frames();
+    const stroke = penOn(line, 0);
+    const band = { row0: 1024, rows: 376 };
+    const once = buildLayer({ seed: SEEDS[0]!, color: COLORS[0]!, box: boxNow(), density: 1, strokes: [stroke], band }).image.data;
+    const twice = buildLayer({ seed: SEEDS[0]!, color: COLORS[0]!, box: boxNow(), density: 1, strokes: [stroke, stroke], band }).image.data;
+    const got = fk.of(inkOfBand(root, 2)).surface;
+    expect(maxDiff(got, once), 'the whole line is in the band, from its first point').toBeLessThanOrEqual(4);
+    expect(maxDiff(got, twice), 'and once: twice is a wider line').toBeGreaterThan(8);
+  });
+
+  test('the stand-in is flat circles and holds no picture', () => {
+    clock();
+    const fk = fakeCanvases();
+    sight();
+    const held = heldClient();
+    const { root } = mount({ layers: 1 });
+    frames();
+    expect(held.asks.size, 'both bands are waiting for their build').toBe(2);
+    const canvases = inkCanvases(root);
+    expect(canvases).toHaveLength(2);
+    const unit = unitPx(boxNow());
+    const arcs = canvases.flatMap((c) => fk.of(c).arcs);
+    const box = boxNow();
+    for (const ball of splatFor(0).balls) {
+      const x = (ball.x / DESIGN.w) * box.w, y = ball.y * box.h, r = ball.r * unit;
+      /* A ball that lies off the box is in no band. */
+      if (y + r < 0 || y - r > box.h) continue;
+      expect(arcs.some((a) => Math.abs(a.x - x) < 1e-6 && Math.abs(a.y - y) < 1e-6 && Math.abs(a.r - r) < 1e-6), `a flat circle for the ball at ${x.toFixed(1)}, ${y.toFixed(1)}`).toBe(true);
+    }
+    expect(new Set(arcs.map((a) => a.fill)), 'in the layer\'s ink').toEqual(new Set([COLORS[0]]));
+    for (const c of canvases) expect(fk.of(c).puts, 'no picture is put on a canvas').toHaveLength(0);
+    expect(root.dataset.kbPictures).toBe('0');
+    expect(heldBytes().grids, 'no grid is held').toBe(0);
+    expect(vi.mocked(paintSplat), 'the splat is not painted').not.toHaveBeenCalled();
+  });
+
+  test('the sweep\'s open band shows in the stand-in', () => {
+    clock();
+    const fk = fakeCanvases();
+    sight();
+    heldClient();
+    const { root } = mount({ layers: 1 });
+    const button = screen.getByRole('button', { name: 'Hold to scrub' });
+    frames();
+    const stroked = () => inkCanvases(root).reduce((n, c) => n + fk.of(c).strokes, 0);
+    expect(stroked()).toBe(0);
+    act(() => { fireEvent.keyDown(button, { key: ' ' }); });
+    /* Held until the sweep is first on ink, inside its first band: nothing has been finished yet, so only the open stroke can be what is drawn. */
+    for (let k = 0; k < 100 && washed(root)[0] === 0; k++) act(() => { vi.advanceTimersByTime(50); });
+    expect(washed(root)[0], 'the sweep is washing').toBeGreaterThan(0);
+    expect(stroked(), 'and its open stroke is drawn on the stand-in').toBeGreaterThan(0);
+    const seen = stroked();
+    act(() => { vi.advanceTimersByTime(200); });
+    expect(stroked(), 'and again as it goes on').toBeGreaterThan(seen);
+    act(() => { fireEvent.keyUp(button, { key: ' ' }); });
+  });
+
+  test('a save\'s echo does not rebuild: no build is asked for, and the pictures are never let go', async () => {
+    clock();
+    fakeCanvases();
+    sight();
+    const held = heldClient(false);
+    const net = gated();
+    const { root, frame, hear, replay } = mount({ author: true, save: net.save });
+    net.heard.current = hear;
+    writeInk();
+    frames();
+    dragTimed(frame, BARE, 100);
+    frames();
+    expect(root.dataset.kbPictures).toBe('2');
+    await settle(SAVE_AFTER_MS);
+    expect(net.calls).toHaveLength(1);
+    const asked = held.requested.length;
+    const seen: (string | undefined)[] = [];
+    await net.accept(0);
+    seen.push(root.dataset.kbPictures);
+    /* The page draws the post's plays again, as it does whenever they are heard. */
+    await act(async () => { replay(); });
+    seen.push(root.dataset.kbPictures);
+    await settle(100);
+    frames();
+    seen.push(root.dataset.kbPictures);
+    expect(seen, 'never fewer than were held').toEqual(['2', '2', '2']);
+    expect(held.requested, 'no build was asked for').toHaveLength(asked);
+  });
+
+  test('two posts with the same play do not cancel each other\'s builds', () => {
+    clock();
+    fakeCanvases();
+    sight();
+    const held = heldClient();
+    const a = mount();
+    const b = mount();
+    frames();
+    expect(held.requested).toHaveLength(4);
+    expect(new Set(held.requested).size, 'each post asks with a key of its own').toBe(4);
+    a.unmount();
+    held.release();
+    frames();
+    expect(b.root.dataset.kbPictures, 'the other post\'s builds were not let go with it').toBe('2');
+  });
+
+  test('a box narrower than a pixel starts no sweep (its pace would be infinite)', () => {
+    clock();
+    const resizes: (() => void)[] = [];
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(cb: () => void) { resizes.push(cb); }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    });
+    const { root } = mount();
+    const button = screen.getByRole('button', { name: 'Hold to scrub' });
+    frames();
+    boxWidth = 0;
+    act(() => { resizes.forEach((r) => r()); });
+    frames();
+    const before = washed(root)[0];
+    const asked = vi.spyOn(globalThis, 'requestAnimationFrame');
+    act(() => { fireEvent.keyDown(button, { key: ' ' }); });
+    expect(asked, 'no frame is asked for by a sweep that never starts').not.toHaveBeenCalled();
+    act(() => { vi.advanceTimersByTime(2000); });
+    expect(washed(root)[0]).toBe(before);
+    act(() => { fireEvent.keyUp(button, { key: ' ' }); });
+    asked.mockRestore();
+  });
+
   test('a layer is asked for with the key of its strokes, so a stroke changes it', () => {
     clock();
     fakeCanvases();
     const held = heldClient(false);
     mount({ states: { 'play-1': { state: { strokes: [packStroke({ tool: 'wash', ...brush(), points: [[0.5, 0.5], [0.6, 0.5]] })] }, savedAt: SAVED_AT } } });
     frames();
-    expect(held.requested).toEqual([layerKey('play-1', boxNow(), 1, [{ tool: 'wash', ...brush(), points: [[0.5, 0.5], [0.6, 0.5]] }])]);
+    const strokes = [{ tool: 'wash' as const, ...brush(), points: [[0.5, 0.5], [0.6, 0.5]] as Pt[] }];
+    /* A key for each band (named by its first row) and this effect's requester token. */
+    expect(held.requested).toEqual([layerKey('play-1', boxNow(), 1, strokes, 0, 1), layerKey('play-1', boxNow(), 1, strokes, 512, 1)]);
   });
 });
 
@@ -2505,7 +3447,7 @@ describe('a save whose answer was lost', () => {
     authorClock();
     const net = gated();
     const line = lineAt();
-    const { frame, root, hear, replay } = mount({ author: true, save: net.save });
+    const { frame, root, hear, edit } = mount({ author: true, save: net.save });
     drag(frame, line);
     const once = inkOf(0, [washStroke(line)]).washed;
     const twice = inkOf(0, [washStroke(line), washStroke(line)]).washed;
@@ -2514,7 +3456,7 @@ describe('a save whose answer was lost', () => {
     expect(net.calls).toHaveLength(1);
     await act(async () => { net.calls[0]!.answer(lost); });
     /* The server did store it, and the state reaches this screen (the page is also drawn again, so the layer is built from it). */
-    await act(async () => { replay(); hear({ [net.calls[0]!.play]: { state: net.calls[0]!.state, savedAt: SAVED_AT } }); });
+    await act(async () => { edit(); hear({ [net.calls[0]!.play]: { state: net.calls[0]!.state, savedAt: SAVED_AT } }); });
     expect(washed(root)[0], 'the stroke in the saved state is not added again from the ones kept').toBeCloseTo(once, 3);
     await settle(RETRY_AFTER_MS);
     expect(net.calls).toHaveLength(2);
@@ -2543,7 +3485,7 @@ describe('a save whose answer was lost', () => {
     authorClock();
     const net = gated();
     const [a, b] = rows();
-    const { frame, root, hear, replay } = mount({ author: true, save: net.save });
+    const { frame, root, hear, edit } = mount({ author: true, save: net.save });
     drag(frame, a!);
     await settle(SAVE_AFTER_MS);
     await act(async () => { net.calls[0]!.answer(lost); });
@@ -2552,7 +3494,7 @@ describe('a save whose answer was lost', () => {
     expect(net.calls, 'the second save carries both').toHaveLength(2);
     await act(async () => { net.calls[1]!.answer(lost); });
     /* Only the first was stored. */
-    await act(async () => { replay(); hear({ [net.calls[0]!.play]: { state: net.calls[0]!.state, savedAt: SAVED_AT } }); });
+    await act(async () => { edit(); hear({ [net.calls[0]!.play]: { state: net.calls[0]!.state, savedAt: SAVED_AT } }); });
     const once = inkOf(0, [washStroke(a!), washStroke(b!)]).washed;
     expect(washed(root)[0], 'the stroke the first save stored is counted once').toBeCloseTo(once, 3);
     await settle(RETRY_AFTER_MS * 4);
@@ -2565,7 +3507,7 @@ describe('a save whose answer was lost', () => {
     authorClock();
     const net = gated();
     const [a, b, c] = rows();
-    const { frame, root, hear, replay } = mount({ author: true, save: net.save });
+    const { frame, root, hear, edit } = mount({ author: true, save: net.save });
     drag(frame, a!);
     await settle(SAVE_AFTER_MS);
     await act(async () => { net.calls[0]!.answer(lost); });
@@ -2573,7 +3515,7 @@ describe('a save whose answer was lost', () => {
     await settle(SAVE_AFTER_MS);
     expect(net.calls).toHaveLength(2);
     await act(async () => { net.calls[1]!.answer({ ok: false, error: 'at most 200 strokes' }); });
-    await act(async () => { replay(); hear({ [net.calls[0]!.play]: { state: net.calls[0]!.state, savedAt: SAVED_AT } }); });
+    await act(async () => { edit(); hear({ [net.calls[0]!.play]: { state: net.calls[0]!.state, savedAt: SAVED_AT } }); });
     expect(washed(root)[0], 'counted once').toBeCloseTo(inkOf(0, [washStroke(a!), washStroke(b!)]).washed, 3);
     drag(frame, c!);
     await settle(SAVE_AFTER_MS);

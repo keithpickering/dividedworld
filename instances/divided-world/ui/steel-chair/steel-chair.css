@@ -1,0 +1,162 @@
+/*
+ * Steel Chair (Effect.tsx, docs/plans/2026-11-15-steel-chair-plan.md, Tasks 4 and 5): a chair is thrown at the post, dents it and falls to
+ * the floor. The world is the post's content area, the bordered box that holds the words; its borders are the chair's walls and floor. The
+ * layer of chairs and the layer of dents' shading fill that box border to border the way Feelin' Fab's foil and Whoops!'s ink do: the
+ * effect calls `placeLayer(layer, bodyBox(host, body))` (engine/ui/cards/body.ts) for each layer's inline left, top, width and height
+ * (the page allows no inline style sheet), and marks each layer `data-kb-effect-ink`, which the engine's thread CSS (`.kb-act-main
+ * [data-kb-effect-ink]`) lifts above the words. So this file holds only the static rules, and a layer's 100% size is just the fallback
+ * for the moment before the first measure, as in fab.css.
+ * Every position, size, color of a piece and transform is the effect's. The chairs and the shading are drawn in color and depth on
+ * purpose: they are game pieces on the board, while the post stays the house style. Colors here are literals, as the instance's CSS
+ * is not held to the engine's tokens.
+ */
+.dw-chair {
+  position: relative;
+}
+
+/* The hit's one shake (4 px, 0.25 s): the effect sets `data-dw-chair-shake` on the content area it found (or on its host where there is none), so the whole
+   post moves, layers and all. The area is already a stacking context, so the transform traps nothing new. No filter is set here: the dent's bend is
+   the engine's (`setBend`, docs/plans/2026-11-23-dent-bend-design.md). */
+[data-dw-chair-shake] {
+  animation: dw-chair-shake 0.25s linear 1;
+}
+@keyframes dw-chair-shake {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(-4px, 1px); }
+  40% { transform: translate(4px, -1px); }
+  60% { transform: translate(-3px, 1px); }
+  80% { transform: translate(2px, 0); }
+}
+/* The ladder's hit shakes the post 1.5 times as far as the chair's (the owner's tuning, 2026-11-25): 6 px against 4. */
+[data-dw-chair-shake='heavy'] {
+  animation-name: dw-chair-shake-heavy;
+}
+@keyframes dw-chair-shake-heavy {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(-6px, 1px); }
+  40% { transform: translate(6px, -1px); }
+  60% { transform: translate(-4.5px, 1px); }
+  80% { transform: translate(3px, 0); }
+}
+
+/*
+ * The floor's room: `var(--dw-chair-room, 77px)` (chair.ts `roomHeightOf`: the effect sets the property from the objects its plays rolled, and 77 is the
+ * fallback, `roomHeightOf([])`, held equal by Effect.test.tsx: CSS cannot read it) above the content area's bottom border
+ * where chairs come to rest: a bound on how high any rest is drawn (a chair never rests on its end; it lies flat, or stacked on another),
+ * so a resting chair reaches neither the reactions row nor the words. After the effect's host come the edited note, the reactions row, the
+ * signature and the spun line, so a strip right under the words would be nowhere near the floor. So the effect marks the content area it found
+ * (`data-dw-chair-room`, the nearest one, which a selector reading `:has()` could not tell from an outer one) while a play is live, and the room
+ * is that area's last block: at the foot of whichever content area the chairs are in. In a thread post that area is a flex column (PR #695)
+ * and the room is its last item; in a spun thread's ORIGIN box it is the area's last block. It is static: nothing measures or sets it, and the
+ * effect's resize observer sees the area grow. The host is `data-kb-bleed` where a body was found, and then its own strip is hidden.
+ */
+[data-dw-chair-room] {
+  /* A full dent (160, dent.ts `FULL_DENT`) and the room (77 where no property says otherwise), held equal to the constants by Effect.test.tsx: a tiny post's box grows to hold a
+     dent, and the dent is not cut down to fit a small box. Where the engine gives the area a least height of its own (a post's body, 22.5em) that
+     rule stands. */
+  min-height: calc(160px + var(--dw-chair-room, 77px));
+}
+[data-dw-chair-room]::after {
+  content: '';
+  display: block;
+  height: var(--dw-chair-room, 77px);
+  pointer-events: none;
+}
+.dw-chair[data-kb-bleed] .dw-chair-room {
+  display: none;
+}
+/* Where there is no content area (a moment or a preview outside a thread; the world is the host's own box), the room is a strip in the host. */
+.dw-chair-room {
+  height: var(--dw-chair-room, 77px);
+  pointer-events: none;
+}
+
+/* The extinguisher's puff (Puff.tsx): the tiles the engine's layer makes over the content area, border to border, above the words (the engine lifts a marked tile in the thread; this does it elsewhere). They take no pointer. */
+.dw-chair-puff {
+  display: block;
+  z-index: 1;
+}
+
+/* The chairs' layer and the dents' shading layer each fill the content area, placed by `placeLayer` and marked `data-kb-effect-ink`
+   (see the header); each `.dw-chair-dent` is positioned inside the dents' layer. */
+.dw-chair-layer,
+.dw-chair-shading {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+}
+/* No perspective on the layer: the world is drawn in an oblique view (chair.ts `project`: y is drawn higher the farther back), so the side walls
+   are the content area's borders at every depth and nothing is drawn below its bottom border. Each chair has a mild perspective of its own, in
+   its group's transform (chair.ts `transformOf`), about its own center; the effect sets each group's z-index so a nearer chair paints over a farther. */
+
+/* One chair: a zero-size group at its projected position, each piece a child placed by its own matrix. A can's lid in flight is a group of its
+   own on the same layer (`.dw-chair-lid`, made by the effect at the can's hit: its transform, opacity and z-index are the frame loop's). */
+.dw-chair-group,
+.dw-chair-lid {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  transform-style: preserve-3d;
+  pointer-events: none;
+}
+
+/* A piece: a rectangle whose size, left, top, transform and background (the shade) the effect sets. Seen from behind it shows too. */
+.dw-chair-piece {
+  position: absolute;
+  box-sizing: border-box;
+  backface-visibility: visible;
+  pointer-events: none;
+}
+/* The back frame and the rear legs' frame: a bordered box with no bottom edge, so it reads as a hollow of tubing. */
+.dw-chair-piece[data-kind='frame'] {
+  background: transparent;
+  border: 3px solid #8d96a3;
+  border-bottom: 0;
+}
+
+/*
+ * A dent's shading, in two layers (`.dw-chair-shading`, each filling the content area like the chairs' layer), so that overlapping dents never
+ * bury the words. Nothing here blends with what is behind it (docs/plans/2026-11-16-steel-chair-origin-design.md, 2): an element that blends takes
+ * its backdrop from the nearest stacking context, and a place that shows a post (the ORIGIN box's area) or another card's wrapper may make one with
+ * nothing painted in it, so a blended image was drawn as it was, an opaque white block. The images carry their own alpha instead, laid on plainly:
+ *  - the shade (dent.ts `dentShade`) is black, its alpha how much of the post's color is taken away: 0 where the metal is flat, and at most half
+ *    of it on the side turned from the light. Over a color that is what multiplying by a gray gave;
+ *  - the light (dent.ts `dentLight`: a soft sheen and a small glint, no brighter than 140) is white, its alpha how much of the way to white the
+ *    post is taken: 0 where the metal is flat. Over a color that is what screening a gray gave.
+ * Alpha laid over alpha compounds, where the blend took the darkest and the lightest of the overlapping dents, so a dent that lands on others is
+ * drawn from an image already corrected against them (dent.ts `capped`): where dents overlap the post is darkened as much as the darkest of them
+ * does alone, and lit as much as the brightest, so no word is ever darkened below half or washed out.
+ * Both images are drawn from one height map per play, lit from one fixed direction, so every dent is lit alike; the effect sets each dent's
+ * box and its image's address in `--dw-dent-img` and `--dw-glow-img` (an empty address sets none, and the dent shows nothing).
+ * Under `forced-colors` both layers are hidden, below.
+ */
+.dw-chair-dent,
+.dw-chair-glow {
+  position: absolute;
+  pointer-events: none;
+}
+.dw-chair-dent {
+  background: var(--dw-dent-img, none) center / 100% 100% no-repeat;
+}
+.dw-chair-glow {
+  background: var(--dw-glow-img, none) center / 100% 100% no-repeat;
+}
+
+/* No shake under reduced motion (the effect also draws the dent and the resting chairs at once and starts no frame). */
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-kb-motion='full']) [data-dw-chair-shake] { animation: none; }
+}
+:root[data-kb-motion='reduce'] [data-dw-chair-shake] { animation: none; }
+
+/* Forced colors: the system palette would turn the shading and the steel into flat boxes, so they are hidden. The filter stays: it draws
+   nothing of its own, it only bends the words, so the dent is still seen as a dent. The room stays too, so the post does not change size. */
+@media (forced-colors: active) {
+  .dw-chair-shading,
+  .dw-chair-layer { display: none; }
+}

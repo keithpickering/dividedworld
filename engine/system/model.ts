@@ -14,7 +14,7 @@ import type { Duty } from './duties.ts';
 import type { Rule, Trim } from './validate.ts';
 
 /** The tier an instance maps to a model: a setting per tier, not a model id in the engine. */
-export type Tier = 'strong' | 'light';
+export type Tier = 'strong' | 'steady' | 'light';
 
 export interface ChatMessage {
   readonly role: 'user' | 'assistant';
@@ -53,6 +53,20 @@ export interface CompletionRequest extends CallContext {
   readonly maxChars?: number;
   /** `'many'` keeps the answer's newlines (a text continued over several lines); `'one'`, cut at the first, when unset. */
   readonly lines?: 'one' | 'many';
+  /** Sample only from the `topK` likeliest tokens (llama.cpp `top_k`); not sent when unset. */
+  readonly topK?: number;
+  /** Drop tokens less likely than `minP` times the likeliest one's (llama.cpp `min_p`); not sent when unset. */
+  readonly minP?: number;
+  /** Penalize a token already in the last `repeatLastN` (llama.cpp `repeat_penalty`); not sent when unset. */
+  readonly repeatPenalty?: number;
+  /** How many of the latest tokens `repeatPenalty` looks back over (llama.cpp `repeat_last_n`); not sent when unset. */
+  readonly repeatLastN?: number;
+  /** Never let the model end the answer by choice, so the length bought is the length written (llama.cpp `ignore_eos`); not sent when unset. */
+  readonly ignoreEos?: boolean;
+  /** Token ids the answer may never contain, sent as llama.cpp's `logit_bias` array form; not sent when empty or unset. */
+  readonly ban?: readonly number[];
+  /** A pattern the answer is also cut at, applied where the answer is cut (`cutCompletion`) and never sent; for a stop a plain string cannot say. */
+  readonly stopPattern?: RegExp;
 }
 
 /** What a provider reported, each field as it reported it; a field it did not report is absent. */
@@ -108,5 +122,20 @@ export class SchemaRefused extends AnswerRejected {
     const first = problems[0]!;
     super(`the schema is refused: ${first.predicate.replace(/^keyword\((.*)\)$/, '$1')} at ${first.path || 'the top'}`, first.predicate);
     this.problems = problems;
+  }
+}
+
+/**
+ * A completion prompt that does not fit the old voice's window with the answer's room (`count(prompt) + maxTokens > window`), caught before
+ * anything is sent. An `AnswerRejected` so a caller that handles a call with no usable answer handles this one; the model layer writes its row
+ * as `failed`, as for a refused schema, because nothing was asked and nothing was paid for. Its predicate is `promptTooLong`.
+ */
+export class PromptTooLong extends AnswerRejected {
+  readonly prompt: number;
+  readonly room: number;
+  constructor(prompt: number, room: number) {
+    super(`the prompt is ${prompt} tokens and the window leaves room for ${room}`, 'promptTooLong');
+    this.prompt = prompt;
+    this.room = room;
   }
 }

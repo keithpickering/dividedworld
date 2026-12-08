@@ -4,6 +4,8 @@
  * column the post's full height and the post's line (when, and its permalink) over the words. Stacked
  * or on a phone (40em and under), the postbit heads the post and there is no column head.
  */
+/* world: board */
+
 .kb-thread {
   min-width: 0;
 }
@@ -39,7 +41,16 @@
   --kb-postbit-column: minmax(8em, min(18%, 14em));
   background: var(--kb-grid);
   border: 1px solid var(--kb-frame);
+  border-radius: var(--kb-radius);
+  /* What a cell that paints its own ground at the frame's corner takes: one pixel inside the 1px edge. */
+  --kb-acts-corner: var(--kb-radius-inner);
+  --kb-acts-corner-left: var(--kb-acts-corner);
   margin: 0 0 0.6em;
+}
+
+/* A reply drawn under a post is indented past the frame's left edge, so no corner of the frame is at its left. */
+.kb-acts .kb-act[data-kb-under] {
+  --kb-acts-corner-left: 0px;
 }
 
 .kb-acts-head {
@@ -47,11 +58,15 @@
   grid-template-columns: var(--kb-postbit-column) minmax(0, 1fr);
   background: var(--kb-grid);
   border-bottom: 1px solid var(--kb-grid);
+  /* The row's own ground (the grid line between its two cells) is square unless it takes the frame's corners too: square, it paints over
+     the inside of the frame's rounded edge, a dark wedge between the edge and the cells' curve. */
+  border-top-left-radius: var(--kb-acts-corner);
+  border-top-right-radius: var(--kb-acts-corner);
 }
 
 /* The type is on the cells, so the column's em is the posts' and the rules line up. */
 .kb-acts-head > span {
-  font: bold var(--kb-size-small) / 1.3 var(--kb-font-mono);
+  font: bold var(--kb-size-small) / 1.3 var(--kb-font-heading);
   /* The cells' own horizontal padding below (the postbit's 6%, the words' 1%), so the head's text sits over theirs. */
   padding: 0.45em 6%;
   background: var(--kb-head-bg);
@@ -64,8 +79,114 @@
   margin-left: 1px;
 }
 
+/* The head's two cells paint their own ground at the frame's top corners, one pixel inside its edge. */
+.kb-acts-head > span:first-child {
+  border-top-left-radius: var(--kb-acts-corner);
+}
+
+.kb-acts-head > span:last-child {
+  border-top-right-radius: var(--kb-acts-corner);
+}
+
 .kb-act {
   --kb-post-bg: var(--kb-row-1);
+  scroll-margin-top: 0.5em;
+}
+
+/*
+ * The frame's corners. The post at an end of the frame has cells that paint their own ground there, and nothing clips, so each takes the corner
+ * one pixel inside the frame's 1px edge (--kb-acts-corner; a nested reply's left is indented past the frame's, so it keeps its own square).
+ * The post's grid shows the frame's own color at its corners, so it takes them too. Which cell meets a corner depends on the layout.
+ * The first post's top is the frame's only where no column head stands over it, and a folded post's bar is a cell of its own (fold.css).
+ */
+
+/* Every layout: the post's own grid. */
+
+.kb-acts > .kb-act:first-child > .kb-act-grid {
+  border-top-left-radius: var(--kb-acts-corner-left);
+  border-top-right-radius: var(--kb-acts-corner);
+}
+
+.kb-acts > .kb-act:last-child > .kb-act-grid {
+  border-bottom-left-radius: var(--kb-acts-corner-left);
+  border-bottom-right-radius: var(--kb-acts-corner);
+}
+
+/* Side by side: the postbit on the left, the line and the actions on the right. */
+
+.kb-acts > .kb-act:first-child > .kb-act-grid > .kb-postbit,
+.kb-acts > .kb-act:first-child > .kb-act-grid > .kb-postbit-system {
+  border-top-left-radius: var(--kb-acts-corner-left);
+}
+
+.kb-acts > .kb-act:first-child > .kb-act-grid > .kb-act-meta {
+  border-top-right-radius: var(--kb-acts-corner);
+}
+
+.kb-acts > .kb-act:last-child > .kb-act-grid > .kb-postbit,
+.kb-acts > .kb-act:last-child > .kb-act-grid > .kb-postbit-system {
+  border-bottom-left-radius: var(--kb-acts-corner-left);
+}
+
+.kb-acts > .kb-act:last-child > .kb-act-grid > .kb-act-foot,
+.kb-acts > .kb-act:last-child > .kb-act-grid > .kb-act-panels:has(> :not(:empty)) {
+  border-bottom-right-radius: var(--kb-acts-corner);
+}
+
+/* Panels open under the actions: the panels are the bottom, so the actions give up their corners. */
+
+.kb-acts > .kb-act:last-child > .kb-act-grid:has(> .kb-act-panels > :not(:empty)) > .kb-act-foot {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+/* One column at every width (stacked, and an unmask line with no postbit): a full-width cell at each end. */
+
+.kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"]):first-child > .kb-act-grid > .kb-postbit,
+.kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"]):first-child > .kb-act-grid > .kb-postbit-system {
+  border-top-left-radius: var(--kb-acts-corner-left);
+  border-top-right-radius: var(--kb-acts-corner);
+}
+
+.kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"]):first-child > .kb-act-grid > .kb-act-meta {
+  border-top-right-radius: 0;
+}
+
+.kb-acts > .kb-act[data-kb-kind="unmask"]:first-child > .kb-act-grid > .kb-act-meta {
+  border-top-left-radius: var(--kb-acts-corner-left);
+  border-top-right-radius: var(--kb-acts-corner);
+}
+
+.kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"]):last-child > .kb-act-grid > .kb-postbit,
+.kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"]):last-child > .kb-act-grid > .kb-postbit-system {
+  border-bottom-left-radius: 0;
+}
+
+.kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"]):last-child > .kb-act-grid > .kb-act-foot,
+.kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"]):last-child > .kb-act-grid > .kb-act-panels:has(> :not(:empty)) {
+  border-bottom-left-radius: var(--kb-acts-corner-left);
+  border-bottom-right-radius: var(--kb-acts-corner);
+}
+
+.kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"]):last-child > .kb-act-grid:has(> .kb-act-panels > :not(:empty)) > .kb-act-foot {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+/* A card line between two posts, at an end of the frame: it is the row there. */
+
+.kb-acts > .kb-act-boardcard:first-child {
+  border-top-left-radius: var(--kb-acts-corner);
+  border-top-right-radius: var(--kb-acts-corner);
+}
+
+.kb-acts > .kb-act-boardcard:last-child {
+  border-bottom-left-radius: var(--kb-acts-corner);
+  border-bottom-right-radius: var(--kb-acts-corner);
+}
+
+/* The post's cells, in one grid: the row moves as one sheet. The article holds the hidden heading, the cut line and this grid. */
+.kb-act-grid {
   display: grid;
   grid-template-columns: var(--kb-postbit-column) minmax(0, 1fr);
   grid-template-areas:
@@ -76,7 +197,6 @@
   grid-template-rows: auto 1fr auto auto;
   column-gap: 1px;
   background: var(--kb-grid);
-  scroll-margin-top: 0.5em;
 }
 
 /* By the post's seq, so a post keeps its color when earlier pages are prepended or a page holds an odd number of posts. */
@@ -84,7 +204,7 @@
   --kb-post-bg: var(--kb-row-2);
 }
 
-.kb-act > * {
+.kb-act-grid > * {
   background: var(--kb-post-bg);
 }
 
@@ -124,7 +244,9 @@
 
 .kb-act-foot {
   grid-area: foot;
-  /* The action buttons are Chrome's small ones; the row keeps room for their 24px target. */
+  /* The action buttons are Chrome's small ones; the row keeps room for their 24px target. "Spun into" wraps to a row under them. */
+  flex-wrap: wrap;
+  row-gap: 0.4em;
   align-items: center;
   padding-block: 0.4em;
   margin-top: 1px;
@@ -150,8 +272,8 @@
   margin-top: 1px;
 }
 
-.kb-act > .kb-postbit,
-.kb-act > .kb-postbit-system {
+.kb-act-grid > .kb-postbit,
+.kb-act-grid > .kb-postbit-system {
   grid-area: bit;
   padding: 0.5em 6%;
 }
@@ -166,17 +288,18 @@
  * what hangs out of it is trapped inside: the marks strip (`.kb-marks`, z-index 3, marks.css) hangs from the line above over the words'
  * first line and the first-time callout (z-index 4) hangs under it over the words, so the line above takes no level of its own and both
  * keep theirs in the post's stack, over the words. Rather than clip the reach, which would cut a cap the owner meant to stand out, the
- * postbit goes under; the post is isolated so that -1 is under its cells and never under the post's own grid or the page.
+ * postbit goes under; the post's inner grid (`.kb-act-grid`, which holds the cells and so is the stack this note is about) is isolated so that -1 is under
+ * its cells and never under the page. The article around it is no stacking context of its own.
  *
  * The words are at 1: a moment's ring and its glow (cards/moment.css) sit in the words' layer, drawn unclipped, so a glow that spills
  * past the words paints over the actions and the panels, landed or not, and its tag hung on the date bar covers the date. The marks, at
  * 3 and 4 in the post's stack, are above the words still.
  */
-.kb-act {
+.kb-act-grid {
   isolation: isolate;
 }
 
-.kb-act > .kb-postbit {
+.kb-act-grid > .kb-postbit {
   z-index: -1;
 }
 
@@ -198,16 +321,16 @@
  * is gear, which belongs under the other cells, the foot's buttons have no popovers, and the body is isolated already. The tiles
  * stay at -1 inside each cell, so none of this changes where glitter lies.
  */
-.kb-act > [data-kb-landed] {
+.kb-act-grid > [data-kb-landed] {
   position: relative;
   isolation: isolate;
 }
 
-.kb-act > .kb-act-meta[data-kb-landed] {
+.kb-act-grid > .kb-act-meta[data-kb-landed] {
   z-index: 2;
 }
 
-.kb-act > [data-kb-landed] > canvas[data-kb-landing] {
+.kb-act-grid > [data-kb-landed] > canvas[data-kb-landing] {
   z-index: -1;
 }
 
@@ -218,72 +341,112 @@
   /*
    * A card's effect may paint over the post's words, out to the borders of this body (Whoops!'s ink, instances/divided-world/
    * cards/whoops/whoops.css). The effect marks the layer it paints with `data-kb-effect-ink`, wherever another card's effect has
-   * wrapped it. What the engine lifts over that layer (the reactions row, the spun line) carries `data-kb-over-ink`: it is
+   * wrapped it. What the engine lifts over that layer (the reactions row) carries `data-kb-over-ink`: it is
    * lifted by that mark, as wide as its content, so the rest of its row is ink an effect may take, and an effect starts nothing
    * on a press inside it. Any control the engine draws over a post's ink carries the mark. No wrapper is a stacking context
-   * of its own, so the ink is in this one.
+   * of its own, so the ink is in this one. These three rules (ink, lifted, bright) are written against `data-kb-content-area`, which
+   * this body carries (Post.tsx) and the ORIGIN box's area does too, so each holds in every place a post is painted.
    */
   isolation: isolate;
+  /* A column, so the reactions row can stand at the foot of the body (below). */
+  display: flex;
+  flex-direction: column;
 }
 
 /*
  * A post's body is never so short that a card played on it is wasted (the owner, 2026-11-06: "posts should have a min-height so it's
- * never a waste of time to play a card even if someone wrote a single line with no avatar/sig"): 8em, whether a postbit stands beside it
- * or the post is stacked. A line of the game's (an unmask, a move's end) is no post and keeps its own height.
+ * never a waste of time to play a card even if someone wrote a single line with no avatar/sig"). The height is the body's beside a
+ * desktop postbit with a 1:2 avatar (the owner, 2026-11-14): name, title, rank, the 7.5em by 15em slot, group and counts make a row
+ * about 26.8em tall, less the line above and the actions, so 22.5em. It holds at every width, so a phone's body is never shorter than
+ * the postbit band over it. A line of the game's (an unmask, a move's end) is no post and keeps its own height. The selector reads the
+ * post by descent, not as a parent: the cells are in `.kb-act-grid`, and e2e/post-room.spec.ts holds that it finds them.
  */
-.kb-act:is([data-kb-kind="post"], [data-kb-kind="spin"]) > .kb-act-main {
-  min-height: 8em;
+.kb-act:is([data-kb-kind="post"], [data-kb-kind="spin"]) .kb-act-main {
+  min-height: 22.5em;
 }
 
-.kb-act-main [data-kb-effect-ink] {
+/*
+ * The reactions row stands at the foot of the body, with the signature under it, and the room a short post is given lies between the
+ * words and the row, where an effect has it. The margin before the row is its own (reactions.css), kept on what comes before it, since
+ * an automatic margin replaces the row's.
+ */
+.kb-act-main > .kb-reactions {
+  margin-top: auto;
+}
+
+.kb-act-main > :has(+ .kb-reactions) {
+  margin-bottom: 0.6em;
+}
+
+/*
+ * The bend (docs/plans/2026-11-23-dent-bend-design.md, sections 2.2 and 2.3; engine/ui/cards/body.ts `setBend`). An effect that bends a post sets
+ * `--kb-bend` (a filter in the content area's coordinates) and `--kb-bend-words` (one in the words box's) on the area; every area resets both to none, so a
+ * nested area (an ORIGIN box in a post's body) never inherits its post's bend. A layer that fills the area asks to be bent with `data-kb-bend`. The words
+ * box is the one plain block the engine draws the words in: no margin, padding or position of its own, so it changes no layout.
+ */
+[data-kb-content-area] {
+  --kb-bend: none;
+  --kb-bend-words: none;
+}
+
+[data-kb-words-box] {
+  filter: var(--kb-bend-words, none);
+}
+
+[data-kb-bend] {
+  filter: var(--kb-bend, none);
+}
+
+[data-kb-content-area] [data-kb-effect-ink] {
   z-index: 1;
 }
 
-.kb-act-main [data-kb-over-ink] {
+[data-kb-content-area] [data-kb-over-ink] {
   position: relative;
   z-index: 2;
   width: fit-content;
   max-width: 100%;
 }
 
+/* The ORIGIN box is lifted whole over the opening post's ink (design 2026-11-15, section 4), and is no chip: it keeps the full width of the post's body. */
+[data-kb-content-area] .kb-origin[data-kb-over-ink] {
+  width: auto;
+}
+
 /*
  * Brighter effects (docs/plans/2026-11-08-brighter-effects-design.md, section 1): an effect that draws a bright look under the words
- * (Feelin' Fab's rainbow) asks for it with `data-kb-bright-ink` on this body (cards/body.ts `markBrightInk`), and the four post inks
+ * (Feelin' Fab's rainbow) asks for it with `data-kb-bright-ink` on the content area it painted (cards/body.ts `markBrightInk`), and the four post inks
  * become the instance's ink (`--kb-bright-ink`) with its outline (`--kb-bright-outline`) around every glyph, since white on yellow
- * is readable only by the outline. The engine names no color; the instance sets both properties. A quote's border is the ink too.
- * What brings its own ground (the reaction chips, the ORIGIN box, whatever the engine lifts over a post's ink) takes the board's four
+ * is readable only by the outline. The engine names no color; the instance sets both properties. A quote's border is the ink too: the
+ * rule sets `--kb-quote-rule` (bbcode.css reads it for `.kb-quote`'s border), and the reset below sets it back to the rule's color, so
+ * with two areas nested and both bright the nearer one's setting is what inheritance gives (a selector cannot say which is nearer).
+ * What brings its own ground (the reaction chips, the ORIGIN box, a moment's list, whatever the engine lifts over a post's ink) takes the board's four
  * inks back from the root's copies (tokens.css `--kb-board-*`) and drops the shadow, so white is never drawn on a light chip. That
  * includes a shut spoiler (its bar is the ink on the ink, and an outline over it would show the hidden glyphs) and the video box and
  * its face, which paint the board's ground.
  */
-.kb-act-main[data-kb-bright-ink] {
+[data-kb-content-area][data-kb-bright-ink] {
   --kb-fg: var(--kb-bright-ink);
   --kb-link: var(--kb-bright-ink);
   --kb-link-visited: var(--kb-bright-ink);
   --kb-muted: var(--kb-bright-ink);
+  --kb-quote-rule: var(--kb-bright-ink);
   color: var(--kb-bright-ink);
   text-shadow: -1px -1px 0 var(--kb-bright-outline), 1px -1px 0 var(--kb-bright-outline), -1px 1px 0 var(--kb-bright-outline), 1px 1px 0 var(--kb-bright-outline), 0 0 3px var(--kb-bright-outline);
 }
 
-.kb-act-main[data-kb-bright-ink] .kb-quote {
-  border-color: var(--kb-bright-ink);
-}
-
-.kb-act-main[data-kb-bright-ink] :is(.kb-tally, .kb-origin, [data-kb-over-ink], .kb-bb-ispoiler:not([aria-expanded="true"]), .kb-bb-video-box, .kb-bb-video-face > span) {
+[data-kb-content-area][data-kb-bright-ink] :is(.kb-tally, .kb-origin, .kb-moment-list, [data-kb-over-ink], .kb-bb-ispoiler:not([aria-expanded="true"]), .kb-bb-video-box, .kb-bb-video-face > span) {
   --kb-fg: var(--kb-board-fg);
   --kb-link: var(--kb-board-link);
   --kb-link-visited: var(--kb-board-link-visited);
   --kb-muted: var(--kb-board-muted);
+  --kb-quote-rule: var(--kb-rule);
   color: var(--kb-board-fg);
   text-shadow: none;
 }
 
-.kb-act-main[data-kb-bright-ink] :is(.kb-tally, .kb-origin, [data-kb-over-ink], .kb-bb-ispoiler:not([aria-expanded="true"]), .kb-bb-video-box, .kb-bb-video-face > span) .kb-quote {
-  border-color: var(--kb-rule);
-}
-
 /* A line of the game's (an unmask): no postbit, the words across the whole width. */
-.kb-act[data-kb-kind="unmask"] {
+.kb-act[data-kb-kind="unmask"] > .kb-act-grid {
   grid-template-columns: minmax(0, 1fr);
   grid-template-areas:
     "meta"
@@ -298,7 +461,7 @@
 }
 
 /* Stacked, chosen by the reader or forced on a phone: a header band, then the words. */
-.kb-act[data-kb-postbit="stacked"] {
+.kb-act[data-kb-postbit="stacked"] > .kb-act-grid {
   grid-template-columns: minmax(0, 1fr);
   grid-template-areas:
     "bit"
@@ -309,8 +472,8 @@
   grid-template-rows: none;
 }
 
-.kb-act[data-kb-postbit="stacked"] > .kb-postbit,
-.kb-act[data-kb-postbit="stacked"] > .kb-postbit-system {
+.kb-act[data-kb-postbit="stacked"] > .kb-act-grid > .kb-postbit,
+.kb-act[data-kb-postbit="stacked"] > .kb-act-grid > .kb-postbit-system {
   margin-bottom: 1px;
 }
 
@@ -319,8 +482,8 @@
     display: none;
   }
 
-  .kb-act,
-  .kb-act[data-kb-postbit] {
+  .kb-act > .kb-act-grid,
+  .kb-act[data-kb-postbit] > .kb-act-grid {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
       "bit"
@@ -331,13 +494,49 @@
     grid-template-rows: none;
   }
 
-  .kb-act > .kb-postbit,
-  .kb-act > .kb-postbit-system {
+  .kb-act-grid > .kb-postbit,
+  .kb-act-grid > .kb-postbit-system {
     padding: 0.4em 3%;
     margin-bottom: 1px;
   }
 
-  .kb-act[data-kb-kind="unmask"] {
+  /*
+   * One column on a phone, whatever the layout chose. The column head is hidden but still the frame's first child, so the first post is the one
+   * after it. These repeat the one-column rules above for side-by-side posts and override the side rules (a postbit that is no longer at the
+   * bottom left, actions that now span the bottom); the panels-open reset needs no repeat, the side one already clears both corners.
+   */
+  :is(.kb-acts > .kb-act:first-child, .kb-acts > .kb-acts-head + .kb-act) > .kb-act-grid {
+    border-top-left-radius: var(--kb-acts-corner-left);
+    border-top-right-radius: var(--kb-acts-corner);
+  }
+
+  :is(.kb-acts > .kb-act:first-child, .kb-acts > .kb-acts-head + .kb-act) > .kb-act-grid > .kb-postbit,
+  :is(.kb-acts > .kb-act:first-child, .kb-acts > .kb-acts-head + .kb-act) > .kb-act-grid > .kb-postbit-system {
+    border-top-left-radius: var(--kb-acts-corner-left);
+    border-top-right-radius: var(--kb-acts-corner);
+  }
+
+  :is(.kb-acts > .kb-act:first-child, .kb-acts > .kb-acts-head + .kb-act) > .kb-act-grid > .kb-act-meta {
+    border-top-right-radius: 0;
+  }
+
+  :is(.kb-acts > .kb-act[data-kb-kind="unmask"]:first-child, .kb-acts > .kb-acts-head + .kb-act[data-kb-kind="unmask"]) > .kb-act-grid > .kb-act-meta {
+    border-top-left-radius: var(--kb-acts-corner-left);
+    border-top-right-radius: var(--kb-acts-corner);
+  }
+
+  .kb-acts > .kb-act:last-child > .kb-act-grid > .kb-postbit,
+  .kb-acts > .kb-act:last-child > .kb-act-grid > .kb-postbit-system {
+    border-bottom-left-radius: 0;
+  }
+
+  .kb-acts > .kb-act:last-child > .kb-act-grid > .kb-act-foot,
+  .kb-acts > .kb-act:last-child > .kb-act-grid > .kb-act-panels:has(> :not(:empty)) {
+    border-bottom-left-radius: var(--kb-acts-corner-left);
+    border-bottom-right-radius: var(--kb-acts-corner);
+  }
+
+  .kb-act[data-kb-kind="unmask"] > .kb-act-grid {
     grid-template-areas:
       "meta"
       "main"
@@ -488,6 +687,11 @@
   box-sizing: border-box;
 }
 
+/* A refusal beside the button is a line of its own (RefusalLine draws a p), sitting in the strip without a paragraph's margins. */
+.kb-thread-controls > p {
+  margin: 0;
+}
+
 .kb-thread-follow[aria-disabled] {
   cursor: progress;
 }
@@ -506,4 +710,78 @@
   position: absolute;
   z-index: 30;
   white-space: nowrap;
+}
+
+/*
+ * A reply a play in force draws under its post (a card that replies): an article of its own right after the post's, drawn by the same rules, indented under it with
+ * a rail down its left edge. The rail is the only color: its card's flavor token, set on the article by the post (`--kb-rail`), and the board's muted ink where the
+ * card is not known. It is a mark beside the words and never carries one, so no text lies on it. The post's own spacer row stays between the two; the indent takes the
+ * place of the table's first column's width at most, and shrinks on a phone, where nothing may scroll sideways.
+ */
+.kb-act[data-kb-under] {
+  margin-inline-start: 1.5rem;
+  border-inline-start: 0.3rem solid var(--kb-rail, var(--kb-muted));
+}
+
+/* A board card played in this thread: one line between two posts (Post.tsx, BoardCardLine), a band of the post's color with its reactions and its Spin under it. It sits on no post and fills none. */
+.kb-act-boardcard {
+  margin: 0 0 1px;
+  padding: 0.35em 1%;
+  background: var(--kb-post-bg);
+  color: var(--kb-muted);
+  overflow-wrap: anywhere;
+}
+
+/* The one plain line above the date row: what it is, for a reader who is not following the indent. A band of the post's color, ruled from the next as the others are. */
+.kb-act-cutline {
+  margin: 0 0 1px;
+  padding: 0.25em 1%;
+  background: var(--kb-post-bg);
+  color: var(--kb-muted);
+  overflow-wrap: anywhere;
+}
+
+.kb-act[data-kb-under][data-kb-postbit] {
+  grid-template-columns: var(--kb-postbit-column) minmax(0, 1fr);
+  grid-template-areas:
+    "cut cut"
+    "bit meta"
+    "bit main"
+    "bit foot"
+    "bit panels";
+  grid-template-rows: auto auto 1fr auto auto;
+}
+
+.kb-act[data-kb-under][data-kb-postbit="stacked"] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    "cut"
+    "bit"
+    "meta"
+    "main"
+    "foot"
+    "panels";
+  grid-template-rows: none;
+}
+
+@media (max-width: 40em) {
+  .kb-act[data-kb-under] {
+    margin-inline-start: 0.6rem;
+  }
+
+  .kb-act[data-kb-under][data-kb-postbit] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "cut"
+      "bit"
+      "meta"
+      "main"
+      "foot"
+      "panels";
+    grid-template-rows: none;
+  }
+
+  .kb-act-cutline {
+    padding-inline: 3%;
+  }
 }

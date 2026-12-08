@@ -1,4 +1,6 @@
 /* A board's thread list. A phone (40em and under) folds each row into a card. */
+/* world: board */
+
 .kb-board {
   min-width: 0;
 }
@@ -226,12 +228,12 @@
 }
 
 /*
- * The current page is a small band in the column head's gradient (the board look's Task 6), its words and focus ring the head's. The band is the
+ * The current page is a small band, by default in the column head's gradient (the board look's Task 6) and its words (--kb-pager-here-bg and -fg), its focus ring the head's. The band is the
  * board world's (a board and a thread); the glass pagers (the Rankings and the Record) share the class and keep their own look.
  */
 :where(.kb-board, .kb-thread) .kb-pager-here {
-  background: var(--kb-head-bg);
-  color: var(--kb-head-fg);
+  background: var(--kb-pager-here-bg);
+  color: var(--kb-pager-here-fg);
   text-shadow: var(--kb-head-shadow);
   border: 1px solid var(--kb-frame);
 }
@@ -395,6 +397,39 @@
   .kb-thread-last .kb-thread-last-link {
     white-space: nowrap;
   }
+
+  /*
+   * The last post is one unit, "[avatar] name, date" (the index's .kb-board-last-by is the same idea): one box no wider than the row, which moves whole to the line
+   * after "last:" when it does not fit beside it. Its two items wrap as flex items do: the name (which may wrap inside its own box) and the date with its comma.
+   * When both do not fit one line the date takes a line of its own, and the comma is hung (the next rules) so that no line ends on a comma or starts with one.
+   */
+  .kb-thread-last-by {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    max-width: 100%;
+    vertical-align: top;
+    /* The clip is on the left edge only, at the comma's gap: the comma's box lies left of it where the date starts a line. Every other side is clear of the box by more than the focus ring's 4px (2px and its 2px offset). */
+    clip-path: inset(-0.5em -0.5em -0.5em calc(-1 * var(--kb-comma-gap)));
+  }
+
+  .kb-thread-last-by > .kb-who {
+    min-width: 0;
+    /* The room the comma takes after the name, so that the date's pull to the left below leaves its fit on the name's line unchanged. */
+    margin-inline-end: calc(var(--kb-comma) + var(--kb-comma-gap));
+  }
+
+  /* The comma is at the head of this item in a box of a set width and a set gap before the date, and the item is pulled left by both: beside the name the comma sits against the name, and at the start of a line it lies left of the unit's edge, under the clip. */
+  .kb-thread-last-when {
+    margin-inline-start: calc(-1 * (var(--kb-comma) + var(--kb-comma-gap)));
+    white-space: nowrap;
+  }
+
+  .kb-thread-last-when > .kb-thread-sep {
+    display: inline-block;
+    width: var(--kb-comma);
+    margin-inline-end: var(--kb-comma-gap);
+  }
 }
 
 /* Focus lands on the heading after a page turn; it is a place to start reading, not a control. */
@@ -412,4 +447,23 @@
 
 .kb-new-thread[hidden] {
   display: none;
+}
+
+/*
+ * The bar over the list when threads wait (the live-lists design, section 2): the classic table's own bar, one row on the section-bar ground (`td.kb-bar`'s tokens, base.css) with the
+ * table's rule, black on white and no color. It is a polite status region, empty until a thread waits; its Show button reads the page again.
+ */
+.kb-board-new:not(:empty) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3em 0.8em;
+  margin: 0.6em 0;
+  padding: 0.3em 1%;
+  border: 1px solid var(--kb-rule);
+  background: var(--kb-bar-bg);
+  color: var(--kb-bar-fg);
+  text-shadow: var(--kb-bar-shadow);
+  font-size: var(--kb-size-fine);
+  font-weight: bold;
 }

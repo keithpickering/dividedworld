@@ -4,6 +4,8 @@
  * sets them. A specimen for the board match and the owner's review, not a screen: its places are the
  * board's pixels. Every color is a glass token (the cards' own come from their art).
  */
+/* world: glass */
+
 .kb-hand-board {
   position: relative;
   width: 1440px;
@@ -31,7 +33,7 @@
 
 .kb-hand-board-eyebrow {
   margin: 0;
-  font-size: var(--kb-glass-size-body);
+  font-size: var(--kb-glass-type-body-size-main);
   font-weight: 800;
   line-height: 1.2;
   letter-spacing: 4px;
@@ -41,7 +43,8 @@
 
 .kb-hand-board-title {
   margin: 0;
-  font-size: var(--kb-glass-size-display-xl);
+  /* The board's own 96px (the old display-xl): 6/7 of display's 112px at Main, kept so the drawn object stays at the board's pixels (OBJECTS, section 11). */
+  font-size: calc(var(--kb-glass-type-display-size-main) * 6 / 7);
   line-height: 1;
   letter-spacing: 2px;
   color: var(--kb-glass-salty-text);
@@ -94,7 +97,7 @@
   right: 20px;
   top: 288px;
   margin: 0;
-  font-size: var(--kb-glass-size-body);
+  font-size: var(--kb-glass-type-body-size-main);
   font-weight: 600;
   line-height: 1.5;
   color: var(--kb-glass-text-2);
@@ -108,7 +111,7 @@
   width: 880px;
   display: grid;
   grid-template-columns: 308px 296px 276px;
-  font-size: var(--kb-glass-size-body);
+  font-size: var(--kb-glass-type-body-size-main);
   font-weight: 800;
   line-height: 1.2;
   letter-spacing: 2px;
@@ -146,7 +149,7 @@
 
 .kb-hand-board-onboard-head {
   margin: 0 0 10px;
-  font-size: var(--kb-glass-size-body);
+  font-size: var(--kb-glass-type-body-size-main);
   font-weight: 800;
   line-height: 1.2;
   letter-spacing: 3px;
@@ -154,12 +157,18 @@
   color: var(--kb-glass-text-2);
 }
 
+/* The glass's halo around the board's post below. */
+.kb-hand-board-post {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--kb-glass-pale) 60%, transparent), 0 0 26px color-mix(in srgb, var(--kb-glass-neon) 35%, transparent);
+}
+
+/* world: board */
+
 .kb-hand-board-post {
   background: var(--kb-bg);
   color: var(--kb-fg);
   border: 1px solid var(--kb-rule);
   font: var(--kb-size-body) / 1.5 var(--kb-font-body);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--kb-glass-pale) 60%, transparent), 0 0 26px color-mix(in srgb, var(--kb-glass-neon) 35%, transparent);
 }
 
 .kb-hand-board-post-bar {
@@ -167,7 +176,7 @@
   justify-content: space-between;
   padding: 3px 8px;
   border-bottom: 1px solid var(--kb-rule);
-  font: bold var(--kb-size-small) / 1.5 var(--kb-font-mono);
+  font: bold var(--kb-size-small) / 1.5 var(--kb-font-heading);
 }
 
 /* The play's tag, in the post's flow here, below its bar. */

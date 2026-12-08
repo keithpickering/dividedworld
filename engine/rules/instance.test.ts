@@ -1,19 +1,27 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BRIBE_BOUNDS, DEFAULT_DEVELOPER, deepFreeze, instanceProblems, settingsProblems, withOverrides } from './instance.ts';
+import { ANONYMOUS_STAFF_KEY, BRIBE_BOUNDS, DEFAULT_ANONYMOUS, DEFAULT_DEVELOPER, SETTING_FIELDS, deepFreeze, dropUnknownFields, instanceProblems, settingsProblems, withOverrides } from './instance.ts';
 import type { Instance, Persona, Settings, SystemContent } from './types.ts';
 import { PHASE_CAPS } from '../system/phases.ts';
+import { ANNOUNCE_MOST, LEAD_IN_BRIEF_MOST, MOOD_MOST, PITCH_MOST, PUSH_MOST } from '../system/beats.ts';
 import { DUTIES } from '../system/duties.ts';
 import { STOCK_LINE_KEYS } from '../system/stock.ts';
 import { DIGEST_MOST } from '../system/digest.ts';
 import { testGroups } from './test-system.ts';
 import { PRONOUN_PRESETS } from './pronouns.ts';
+import { JOBS } from './jobs.ts';
 
 const settings: Settings = {
   walletCap: 600,
   vote: 10,
   halving: 0.5,
+  debateDays: 3,
+  revealPerk: 0.2,
   reactionCap: 3,
+  postEffects: 8,
+  crowdPayEach: 2,
+  crowdFloor: 2,
+  crowdPayMost: 10,
   charactersPerPlayer: 6,
   settlementCron: '17 8 * * *',
   viewCountCron: '41 * * * *',
@@ -24,6 +32,11 @@ const settings: Settings = {
   turnCooldown: { unit: 'day', count: 30 },
   registrationMode: 'invite',
   postMaxLength: 20000,
+  pollOptionsMax: 10,
+  pollQuestionMax: 200,
+  pollOptionMax: 100,
+  pollLastsMin: { unit: 'hour', count: 1 },
+  pollLastsMax: { unit: 'day', count: 14 },
   titleMaxLength: 120,
   postsPerPage: 20,
   hotReplies: 10,
@@ -37,7 +50,13 @@ const settings: Settings = {
   presencePollSeconds: 30,
   systemEnabled: false,
   oldVoice: true,
+  startingPack: null,
   cardWriteSettleSeconds: 30,
+  oldVoiceWindow: 1024,
+  oldVoiceTokenizer: 'gpt2',
+  oldVoicePromptFloor: 256,
+  cardWriteFullShare: 0.9,
+  cardWriteTopUps: 3,
   pronouns: PRONOUN_PRESETS.it,
   meetingCron: '23 9 * * *',
   phases: {
@@ -55,32 +74,40 @@ const settings: Settings = {
   movedStubDays: 7,
   bundleMostParts: 4,
   farewellWindowHours: 36,
+  talkingPointsHours: 30,
+  meetingFloorDays: 1,
   bundleAuthoredMostParts: 8,
   digestExcerpts: 8,
+  digestConversations: 6,
+  digestPolls: 5, digestSpins: 5, digestPlays: 5, digestStandoutDays: 7,
   digestExcerptChars: 280,
   memoryOpinions: 40,
   memoryGrudges: 20,
   memoryWheelhouse: 30,
   memoryRealWorld: 30,
-  pool: { weekly: 20, holdback: 0.2, threadsWeekly: 1, cardRarityMost: 'common', priorityDays: 28, notesRead: 12, chatterThreadPosts: 8, strengths: { named: 5, quoted: 5, legacy: 5, successorStumbles: 5, oldFlame: 5, homeTurf: 2, seasonTurn: 2, hotOnBeat: 2 }, chatterCron: '37 17 * * *' },
-  modBots: { allowanceMost: 3, ruleDaysMost: 7, visitHours: { least: 2, most: 12 }, patrolsPerDay: 6, patrolSample: 5, reportPrice: 25, reportsPerDay: 3, judgmentsPerDay: 60, filingLinesPerDay: 60, appealPrice: 50, tailHours: 24, cap: { punishments: 3, days: 7 }, filingCron: '*/5 * * * *', filingGraceMinutes: 10 },
+  pool: { weekly: 20, holdback: 0.2, threadsWeekly: 1, cardRarityMost: 'common', priorityDays: 28, notesRead: 12, chatterThreadPosts: 8, strengths: { named: 5, quoted: 5, legacy: 5, successorStumbles: 5, oldFlame: 5, homeTurf: 2, seasonTurn: 2, hotOnBeat: 2 }, sessions: { perDay: 3, minutes: { least: 20, most: 60 }, waking: { from: 13, to: 5 } }, turns: { waitHours: 48, perThread: 2, perSession: 4 }, charsPerDay: 800_000, readMost: 40_000, chatterCron: '37 17 * * *' },
+  modBots: { allowanceMost: 3, ruleDaysMost: 7, visitHours: { least: 2, most: 12 }, patrolsPerDay: 6, patrolSample: 5, patrolPool: 20, reportPrice: 25, reportsPerDay: 3, judgmentsPerDay: 60, filingLinesPerDay: 60, appealPrice: 50, tailHours: 24, cap: { punishments: 3, days: 7 }, filingCron: '*/5 * * * *', filingGraceMinutes: 10, quizQuestionsPerDay: 60, quizWriteMinutes: 15, concessionsPerDay: 60, concessionWriteMinutes: 15 },
   warnBar: { size: 10, bands: { minor: 2, moderate: 4, severe: 7 }, decay: { unit: 'day', count: 14 }, banDays: [1, 3, 7] },
   apology: { apologyEveryHours: 24, apologyJudgeBatch: 10, apologyRulingMaxWords: 80 },
+  owedLines: { graceMinutes: 15, perDay: 60, perRun: 20 },
   conduct: { openReportsMost: 3, adminAddress: null },
+  staffRequests: { daysMost: 3, meetingMost: 10 },
   boardNameMaxLength: 60,
   moveExpiryMostDays: 42,
   demandCheckMinutes: 5,
   demandChecksPerTick: 40,
   moveExpiryLeastHours: 24,
-  modelTiers: { strong: 'claude-opus-5-5', light: 'claude-haiku-5-5' },
+  modelTiers: { strong: 'claude-opus-5-5', steady: 'claude-sonnet-5-5', light: 'claude-haiku-5-5' },
+  recap: { pivotalSiteFactor: 2, pivotalCrowdFactor: 2, pivotalCrowdLeast: 10, diaryDays: 7, itemsMost: 6, looseEndsMost: 4, changesMost: 3, looseEndDays: 5, threadsMost: 8, postsMost: 6, repliesMost: 8 },
   cosmetics: {
     gear: { wornMost: 12, reach: 0.4 },
     trophies: { shownMost: 3 },
-    events: { windowMinutes: 15, dayMost: 4, outcomes: { line: 70, gear: 20, card: 10 }, gearRarity: { common: 80, uncommon: 17, rare: 3 }, cardRarity: { common: 80, uncommon: 17, rare: 3 } },
+    events: { windowMinutes: 15, dayMost: 4, outcomes: { line: 70, gear: 20, card: 10 }, gearRarity: { common: 80, uncommon: 17, rare: 3 }, cardRarity: { common: 80, uncommon: 17, rare: 3 }, eventRarity: { common: 80, uncommon: 15, rare: 4, legendary: 1 } },
   },
   setLasts: { unit: 'day', count: 7 },
   reachRarity: { character: 'uncommon', thread: 'rare', board: 'legendary' },
   reachLasts: { character: { unit: 'day', count: 7 }, thread: { unit: 'day', count: 1 }, board: { unit: 'day', count: 1 } },
+  jobGraceMinutes: { 'kayfabb-mail': 10 },
   hints: { least: 10, share: 0.6, split: 0.3, window: { unit: 'minute', count: 360 } },
   toastDefaults: ['quote', 'cardOnYours', 'cardEnded', 'trapStruck', 'trapSprang', 'ruling', 'settlement', 'update'],
 };
@@ -89,16 +116,17 @@ const bossFields = { startingHobby: 'tomatoes', temperament: 'petty' };
 const botFields = {
   beats: ['general'], petRules: ['noBump'], strictness: { visitHours: { least: 2, most: 12 }, bands: ['small'] },
   weakness: { kind: 'quiz', questions: [{ question: 'Which is a number?', choices: ['one', 'cat'], answer: 'one' }] },
-  voice: 'chat', persuadedBy: 'Pedantry.',
+  voice: 'chat', persuadedBy: 'Pedantry.', takesTheCrowd: 'You count every reaction as a verdict.', takesACard: 'You read a card\'s words as the author\'s own.', concessions: ['Fine, {who}.', 'Have it your way, {who}.', 'You win this one.'],
 } as const;
-const boss: Persona = { key: 'boss-a', name: 'Boss A', title: 'The Boss', signature: 'Hi.', selfPrompt: 'You are a boss.', ...bossFields, ...botFields };
-const bot: Persona = { key: 'bot-a', name: 'Bot A', title: 'Hall monitor', signature: 'Walk.', selfPrompt: 'You are a bot.', ...bossFields, ...botFields };
+const personaLines = Object.fromEntries(STOCK_LINE_KEYS.map((k) => [k, ['A line.']])) as unknown as Persona['stockLines'];
+const boss: Persona = { key: 'boss-a', name: 'Boss A', title: 'The Boss', signature: 'Hi.', selfPrompt: 'You are a boss.', stockLines: personaLines, ...bossFields, ...botFields };
+const bot: Persona = { key: 'bot-a', name: 'Bot A', title: 'Hall monitor', signature: 'Walk.', selfPrompt: 'You are a bot.', stockLines: personaLines, ...bossFields, ...botFields };
 
 const system: SystemContent = {
   roster: [boss, bot],
   firstBoss: 'boss-a',
   firstStaff: ['bot-a'],
-  duties: { meeting: 'boss', standingOrderLine: 'boss', microEvent: 'boss', renameJudge: 'boss', appeal: 'beat', chatter: 'boss', filing: 'beat', reportJudge: 'beat', patrolJudge: 'beat', apologyJudge: 'beat' },
+  duties: { meeting: 'boss', standingOrderLine: 'boss', microEvent: 'boss', renameJudge: 'boss', appeal: 'beat', chatter: 'boss', filing: 'beat', reportJudge: 'beat', patrolJudge: 'beat', apologyJudge: 'beat', conversation: 'boss', roster: 'boss', quizQuestion: 'filer', concession: 'filer', banEntry: 'filer', recap: 'boss' },
   stockLines: Object.fromEntries(STOCK_LINE_KEYS.map((k) => [k, ['A line.']])) as unknown as SystemContent['stockLines'],
   feeds: [],
   realWorld: ['politics'],
@@ -107,7 +135,10 @@ const system: SystemContent = {
   nameStyle: () => [],
   nameStyleBrief: 'any name',
   offices: { boss: { premise: 'B.', answerRules: 'Br.' }, mod: { premise: 'M.', answerRules: 'Mr.' }, member: { premise: 'E.', answerRules: 'Er.' } },
-  announcementsTitle: 'Announcements',
+  threadTitles: { setRule: 'New rule in {board}' },
+  handoverThreadTitle: '{boss} takes the chair',
+  rosterHeadings: { newcomers: 'New faces', announced: 'Turns announced', landed: 'Turns taking effect', reveals: 'Reveals' },
+  rosterStockHeading: 'The roster, as of the last settlement.',
 };
 
 const testCard = (over: Record<string, unknown>) => ({ key: 'splat', name: 'Splat', alignment: 'salty' as const, rarity: 'common' as const, playPrice: () => 0, canApply: () => ({ ok: true as const, value: undefined }), validateConfig: (c: unknown) => ({ ok: true as const, value: c }), ...over });
@@ -118,6 +149,7 @@ const packCards = [
 const good: Instance = {
   key: 'test-world',
   name: 'Test World',
+  withdrawn: [],
   classes: [{ key: 'a', name: 'A', earn: () => [] }],
   cards: packCards,
   reactions: [
@@ -129,7 +161,7 @@ const good: Instance = {
   ranks: [{ name: 'Rookie', from: 0 }, { name: 'Regular', from: 100 }, { name: 'Legend', from: 1000 }],
   pipStyles: [{ key: 'default', name: 'Default', full: 'pip-full.svg', empty: 'pip-empty.svg' }],
   groups: testGroups,
-  copy: { announcementsThreadTitle: 'Season {season}: Promos' },
+  copy: { rosterThreadTitle: 'Season {season}: Roster Report', meetingsThreadTitle: 'Season {season}: Staff Meetings' },
   system,
   packs: [],
   machine: [],
@@ -169,6 +201,22 @@ test('a card\'s stack is a whole number, at least 1', () => {
   assert.deepEqual(instanceProblems(card(3)), []);
   assert.deepEqual(instanceProblems(card(undefined)), []);
   for (const bad of [0, 1.5, '3', -1]) assert.match(instanceProblems(card(bad)).join('\n'), /card "splat" stacks .*; a stack is a whole number, at least 1/, String(bad));
+});
+
+test('the owed lines settings: each a whole number within its bounds, nothing else, and the object present', () => {
+  const o = settings.owedLines;
+  const bad = (v: unknown) => settingsProblems({ ...settings, owedLines: v as typeof o }).join('\n');
+  assert.match(bad({ ...o, perRun: 0 }), /owedLines.*"perRun" is not/);
+  assert.match(bad({ ...o, perRun: 201 }), /owedLines.*"perRun" is not/);
+  assert.match(bad({ ...o, graceMinutes: 0 }), /owedLines.*"graceMinutes" is not/);
+  assert.match(bad({ ...o, graceMinutes: 1441 }), /owedLines.*"graceMinutes" is not/);
+  assert.match(bad({ ...o, perDay: -1 }), /owedLines.*"perDay" is not/);
+  assert.match(bad({ ...o, perDay: 1.5 }), /owedLines.*"perDay" is not/);
+  assert.match(bad({ ...o, other: 1 }), /owedLines.*"other" is not one of its fields/);
+  assert.deepEqual(settingsProblems({ ...settings, owedLines: { graceMinutes: 1, perDay: 0, perRun: 1 } }), [], 'perDay 0 turns the voice off');
+  const { owedLines: _gone, ...without } = settings;
+  assert.match(settingsProblems(without as Settings).join('\n'), /setting "owedLines" is missing/);
+  assert.match(instanceProblems({ ...good, settings: { ...good.settings, owedLines: { ...o, perRun: 0 } } }).join('\n'), /owedLines/);
 });
 
 test('the view counts are recounted on a cron of their own', () => {
@@ -314,7 +362,14 @@ test('settings out of range are problems', () => {
   assert.match(settingsProblems({ ...settings, walletCap: 0 }).join('\n'), /walletCap/);
   assert.match(settingsProblems({ ...settings, vote: 2.5 }).join('\n'), /vote/);
   assert.match(settingsProblems({ ...settings, halving: 1.5 }).join('\n'), /halving/);
+  for (const bad of [-0.1, 1.5, '0.2', null]) assert.match(settingsProblems({ ...settings, revealPerk: bad as number }).join('\n'), /revealPerk/, `revealPerk ${JSON.stringify(bad)}`);
+  for (const good of [0, 0.2, 1]) assert.deepEqual(settingsProblems({ ...settings, revealPerk: good }).filter((p) => /revealPerk/.test(p)), [], `revealPerk ${good}`);
   assert.match(settingsProblems({ ...settings, reactionCap: 0 }).join('\n'), /reactionCap/);
+  for (const bad of [0, 17, 2.5, undefined]) assert.match(settingsProblems({ ...settings, postEffects: bad as number }).join('\n'), /postEffects/, `postEffects ${String(bad)}`);
+  for (const good of [1, 8, 16]) assert.deepEqual(settingsProblems({ ...settings, postEffects: good }).filter((p) => /postEffects/.test(p)), [], `postEffects ${good}`);
+  for (const bad of [0, 1.5, -2, '3', NaN, 366, 3_000_000_000]) assert.match(settingsProblems({ ...settings, debateDays: bad as number }).join('\n'), /debateDays/, `debateDays ${String(bad)}`);
+  assert.deepEqual(settingsProblems({ ...settings, debateDays: 1 }), [], 'one day is the least');
+  assert.deepEqual(settingsProblems({ ...settings, debateDays: 365 }), [], 'a year is the most');
   for (const cron of ['daily', '* * * * * *', '99 99 * * *', '60 * * * *', '* 24 * * *', '* * 0 * *', '* * * 13 *', '* * * * 8', '*/0 * * * *', '5-1 * * * *', 'MON * * * *', ''])
     assert.match(settingsProblems({ ...settings, settlementCron: cron }).join('\n'), /settlementCron/, `cron ${JSON.stringify(cron)}`);
   for (const cron of ['17 8 * * *', '*/15 0-6 * * 1-5', '0 0 1,15 * 0', '0 12 * * 7'])
@@ -405,12 +460,75 @@ test('deepFreeze reaches inside an object already frozen at the top, and survive
   assert.ok(Object.isFrozen(loop));
 });
 
-test('an instance says The System\'s words, each title naming its season', () => {
-  assert.match(instanceProblems({ ...good, copy: { ...good.copy, announcementsThreadTitle: ' ' } }).join('\n'), /no copy for announcementsThreadTitle/);
-  assert.match(instanceProblems({ ...good, copy: { ...good.copy, announcementsThreadTitle: 'Promos' } }).join('\n'), /announcementsThreadTitle does not say which season/);
-  assert.match(instanceProblems({ ...good, copy: undefined } as unknown as Instance).join('\n'), /no copy for announcementsThreadTitle/);
+test('an instance says the copy the Roster Report and the Staff Meetings are titled with, each title naming its season and filling no other token', () => {
+  assert.match(instanceProblems({ ...good, copy: { ...good.copy, rosterThreadTitle: ' ' } }).join('\n'), /no copy for rosterThreadTitle/);
+  assert.match(instanceProblems({ ...good, copy: { ...good.copy, rosterThreadTitle: 'Roster Report' } }).join('\n'), /rosterThreadTitle does not say which season/);
+  assert.match(instanceProblems({ ...good, copy: { ...good.copy, meetingsThreadTitle: 'Staff Meetings' } }).join('\n'), /meetingsThreadTitle does not say which season/);
+  assert.match(instanceProblems({ ...good, copy: { ...good.copy, meetingsThreadTitle: ' ' } }).join('\n'), /no copy for meetingsThreadTitle/);
+  assert.match(instanceProblems({ ...good, copy: { ...good.copy, rosterThreadTitle: 'Season {season}: {boss} Report' } }).join('\n'), /copy for rosterThreadTitle uses \{boss\}/);
+  // meetingsThreadTitle is optional (Copy.meetingsThreadTitle?, and 0439 skips the minutes without it): its absence is no problem, a blank one is.
+  const { meetingsThreadTitle: _m, ...noMeetings } = good.copy!;
+  assert.deepEqual(instanceProblems({ ...good, copy: noMeetings }), [], 'an instance with no meetings title is whole');
+  assert.match(instanceProblems({ ...good, copy: undefined } as unknown as Instance).join('\n'), /no copy for rosterThreadTitle/);
   // A copy written before 0099 holds only the old keys, and so lacks the one now asked for (unknown keys are not refused).
-  assert.match(instanceProblems({ ...good, copy: { revealTitle: 'Season {season}', revealBody: 'x', turnsThreadTitle: 'S{season}' } } as unknown as Instance).join('\n'), /no copy for announcementsThreadTitle/);
+  assert.match(instanceProblems({ ...good, copy: { revealTitle: 'Season {season}', revealBody: 'x', turnsThreadTitle: 'S{season}' } } as unknown as Instance).join('\n'), /no copy for rosterThreadTitle/);
+  // The key it was called before the Roster Report (0440) no longer counts.
+  assert.match(instanceProblems({ ...good, copy: { announcementsThreadTitle: 'Season {season}: Promos', meetingsThreadTitle: 'Season {season}: Staff Meetings' } } as unknown as Instance).join('\n'), /no copy for rosterThreadTitle/);
+  assert.deepEqual(instanceProblems(good), []);
+});
+
+test('an instance says the Banlist\'s words as a pair: a title naming its season and an entry naming its post once inside a link, with the four tokens only', () => {
+  const title = 'Season {season}: Banlist';
+  const entry = '{character} is banned for {days} days under {rule}. [url={post}]The post[/url]';
+  const withBan = (c: Record<string, unknown>) => instanceProblems({ ...good, copy: { ...good.copy, ...c } } as unknown as Instance).join('\n');
+  assert.equal(withBan({ banlistThreadTitle: title, banlistEntry: entry }), '', 'a whole pair');
+  assert.match(withBan({ banlistThreadTitle: title }), /banlistThreadTitle and banlistEntry come as a pair/);
+  assert.match(withBan({ banlistEntry: entry }), /banlistThreadTitle and banlistEntry come as a pair/);
+  assert.match(withBan({ banlistThreadTitle: 'Banlist', banlistEntry: entry }), /banlistThreadTitle does not say which season/);
+  assert.match(withBan({ banlistThreadTitle: 'Season {season} {boss}', banlistEntry: entry }), /copy for banlistThreadTitle uses \{boss\}/);
+  assert.match(withBan({ banlistThreadTitle: ' ', banlistEntry: entry }), /no copy for banlistThreadTitle/);
+  assert.match(withBan({ banlistThreadTitle: title, banlistEntry: ' ' }), /no copy for banlistEntry/);
+  assert.match(withBan({ banlistThreadTitle: title, banlistEntry: '{character} is banned for {days} days under {rule}.' }), /banlistEntry does not link the post \(\{post\} once, inside a \[url=/);
+  assert.match(withBan({ banlistThreadTitle: title, banlistEntry: '{character} {days} {rule} {post}' }), /banlistEntry does not link the post/, 'a {post} outside a link');
+  assert.match(withBan({ banlistThreadTitle: title, banlistEntry: `${entry} [url={post}]again[/url]` }), /banlistEntry does not link the post/, 'twice');
+  assert.match(withBan({ banlistThreadTitle: title, banlistEntry: `${entry} {season} {boss}` }), /banlistEntry uses \{season\}.*\n.*banlistEntry uses \{boss\}|banlistEntry uses \{season\}/s);
+});
+
+test('each thread title is a move kind the engine has, and fills only the tokens that move carries', () => {
+  const titled = (threadTitles: Record<string, string>) => said(withSystem({ threadTitles }));
+  assert.deepEqual(instanceProblems(withSystem({ threadTitles: { renameBoard: '{board} is now {name}', createBoard: 'New board: {name}', awardTrophy: '{trophyName} goes to {characterName}', conferGroup: 'Welcome to {groupName}', nameSuccessor: 'On the matter of succession' } })), []);
+  assert.match(titled({ nonsenseKind: 'A thread.' }), /threadTitles names "nonsenseKind", which is not a move kind/);
+  assert.match(titled({ setRule: 'New rule in {board}, {nonsense}' }), /thread title for "setRule" uses \{nonsense\}/);
+  assert.match(titled({ createBoard: 'New board: {board}' }), /thread title for "createBoard" uses \{board\}/, 'a board is not a parameter of making one');
+  assert.match(titled({ setRule: 'Season {season} rule' }), /thread title for "setRule" uses \{season\}/, 'the season is filled in the copy, not in a move\'s title');
+  assert.match(titled({ setRule: '   ' }), /thread title for "setRule" is blank/);
+  assert.match(said(withSystem({ handoverThreadTitle: ' ' })), /handoverThreadTitle is empty/);
+  assert.match(said(withSystem({ handoverThreadTitle: '{boss} takes the chair, {board}' })), /handoverThreadTitle uses \{board\}/);
+  assert.deepEqual(instanceProblems(withSystem({ handoverThreadTitle: 'Season {season}: {boss} takes the chair' })), [], 'the season and the Boss are what a handover is given');
+});
+
+test('a thread title fills only tokens the database fills: strings, a readable board, the Boss and its pronouns, never a raw uuid or an optional field', () => {
+  const titled = (threadTitles: Record<string, string>) => said(withSystem({ threadTitles }));
+  // Numbers are filled (system_line_fill writes a number as its digits), so these are good.
+  assert.deepEqual(instanceProblems(withSystem({ threadTitles: { repriceSlot: 'Prices cut {percent}%', flashSale: 'Flash sale for {hours} hours' } })), []);
+  // The pronoun forms of the Boss, and {rule} on the rule move, are filled.
+  assert.deepEqual(instanceProblems(withSystem({ threadTitles: { setRule: '{boss} makes {boss.their} rule: {rule}', moveThread: '{boss.They} moved a thread to {board}' } })), []);
+  assert.match(titled({ setRule: '{boss.nonsense} rule' }), /thread title for "setRule" uses \{boss\.nonsense\}/);
+  assert.match(titled({ createBoard: '{rule} for {name}' }), /thread title for "createBoard" uses \{rule\}/, 'only the rule move is given a rule');
+  // A raw uuid is no words: the message points at the readable form.
+  assert.match(titled({ moveThread: 'Moved {thread}' }), /uses \{thread\}, which is a raw id/);
+  assert.match(titled({ mergeBoard: '{board} into {into}' }), /uses \{into\}, which is a raw id/);
+  assert.match(titled({ awardTrophy: '{trophyName} to {character}' }), /uses \{character\}, which is a raw id.*\{characterName\}/);
+  assert.match(titled({ pullSlot: 'Pulled {slot}' }), /uses \{slot\}, which is a raw id/);
+  // An optional field may be absent, and a token for it would stay as written.
+  assert.match(titled({ setRule: 'Rule for {predicate}: {param}' }), /uses \{param\}, which that move may not carry/);
+  assert.match(titled({ conferGroup: 'Welcome to {groupName} in {board}' }), /uses \{board\}, which that move may not carry/);
+  assert.deepEqual(instanceProblems(withSystem({ threadTitles: { setRule: 'New rule in {board}' } })), [], 'a rule move always has a board name (every board where it has none)');
+});
+
+test('the staff board\'s headings and stock heading are said for each list the Roster Report has', () => {
+  assert.match(said(withSystem({ rosterHeadings: { ...system.rosterHeadings, reveals: ' ' } })), /rosterHeadings has no heading for "reveals"/);
+  assert.match(said(withSystem({ rosterStockHeading: '' })), /rosterStockHeading is empty/);
 });
 
 /* ------------------------------------------------------------------------ The System's content ---- */
@@ -429,19 +547,31 @@ test('a duty assigned to a staff key that does not exist is a problem; a key tha
 test('a duty left unassigned is a problem, one for each', () => {
   const { appeal: _a, ...rest } = system.duties;
   assert.match(said(withSystem({ duties: rest as SystemContent['duties'] })), /duty "appeal" is assigned to no one/);
-  assert.equal(DUTIES.length, 10);
+  assert.equal(DUTIES.length, 16);
 });
 
 test('a standing order with no stock line is a problem, and so is one with an empty list', () => {
   const { moveExpired: _x, ...rest } = system.stockLines;
-  assert.match(said(withSystem({ stockLines: rest as SystemContent['stockLines'] })), /stock line "moveExpired"/);
-  assert.match(said(withSystem({ stockLines: { ...system.stockLines, moveMet: [] } })), /stock line "moveMet"/);
-  assert.match(said(withSystem({ stockLines: { ...system.stockLines, moveMet: ['  '] } })), /stock line "moveMet"/);
+  assert.match(said(withSystem({ stockLines: rest as SystemContent['stockLines'] })), /^stock line "moveExpired"/m);
+  assert.match(said(withSystem({ stockLines: { ...system.stockLines, moveMet: [] } })), /^stock line "moveMet"/m);
+  assert.match(said(withSystem({ stockLines: { ...system.stockLines, moveMet: ['  '] } })), /^stock line "moveMet"/m);
 });
 
 test('a stock line naming a token its key does not offer is a problem', () => {
   assert.match(said(withSystem({ stockLines: { ...system.stockLines, moveMet: ['Well done, {boss}.'] } })), /stock line "moveMet".*\{boss\}/);
   assert.deepEqual(instanceProblems(withSystem({ stockLines: { ...system.stockLines, moveMet: ['The {move} is over.'] } })), []);
+});
+
+test('a persona\'s own stock lines are checked as the instance\'s are, each problem naming the persona and the key', () => {
+  assert.match(said(withBot({ stockLines: undefined as never })), /bot-a has no stock lines/);
+  const { moveExpired: _x, ...rest } = personaLines;
+  assert.match(said(withBot({ stockLines: rest as Persona['stockLines'] })), /bot-a's stock line "moveExpired"/);
+  assert.match(said(withBoss({ stockLines: { ...personaLines, moveMet: [] } })), /boss-a's stock line "moveMet"/);
+  assert.match(said(withBot({ stockLines: { ...personaLines, moveMet: ['  '] } })), /bot-a's stock line "moveMet"/);
+  assert.match(said(withBot({ stockLines: { ...personaLines, bogus: ['A line.'] } as never })), /bot-a's stock line "bogus" is for no standing order/);
+  assert.match(said(withBot({ stockLines: { ...personaLines, moveLanded: ['Hi {appellant}.'] } })), /bot-a's stock line "moveLanded" uses \{appellant\}/);
+  assert.match(said(withBot({ stockLines: { ...personaLines, visitFiled: ['Note from {boss.their} desk.'] } })), /bot-a's stock line "visitFiled" uses \{boss\.their\}/);
+  assert.deepEqual(instanceProblems(withBot({ stockLines: { ...personaLines, moveMet: ['The {move} is over.'] } })), []);
 });
 
 test('firstBoss must be in the roster, and an empty roster is flagged', () => {
@@ -473,11 +603,19 @@ test('a key used twice in the roster is a problem, and so is the developer\'s ke
 
 test('a persona has every field: a bot field missing from a Boss and a Boss field missing from a bot are each named', () => {
   const without = (p: Persona, field: string) => { const { [field as keyof Persona]: _gone, ...rest } = p; return rest as unknown as Persona; };
-  for (const field of ['beats', 'petRules', 'strictness', 'weakness', 'voice', 'persuadedBy']) {
+  for (const field of ['beats', 'petRules', 'strictness', 'weakness', 'voice', 'persuadedBy', 'takesTheCrowd', 'takesACard']) {
     assert.match(said(withSystem({ roster: [without(boss, field), bot] })), new RegExp(`persona "boss-a" has no ${field}`), field);
   }
   for (const field of ['startingHobby', 'temperament']) {
     assert.match(said(withSystem({ roster: [boss, without(bot, field)] })), new RegExp(`persona "bot-a" has no ${field}`), field);
+  }
+});
+
+test('a persona with no takesTheCrowd or takesACard, or only spaces in either, is named', () => {
+  for (const field of ['takesTheCrowd', 'takesACard']) {
+    assert.match(said(withBot({ [field]: '' })), new RegExp(`persona "bot-a" has no ${field}`), `${field} empty`);
+    assert.match(said(withBot({ [field]: '   ' })), new RegExp(`persona "bot-a" has no ${field}`), `${field} spaces`);
+    assert.match(said(withBoss({ [field]: '  ' })), new RegExp(`persona "boss-a" has no ${field}`), `${field} spaces on a Boss`);
   }
 });
 
@@ -556,7 +694,7 @@ test('a persona in each office\'s frame: every posting office has a premise and 
 
 test('the name style must also be said in words for the meeting\'s prompt', () => {
   assert.match(said(withSystem({ nameStyleBrief: ' ' })), /nameStyleBrief/);
-  assert.match(said(withSystem({ announcementsTitle: ' ' })), /announcementsTitle/);
+  assert.doesNotMatch(said(withSystem({ nameStyleBrief: 'x' })), /announcementsTitle/, 'no announcements thread is named by the system (0437)');
 });
 
 test('nameStyle must be a function', () => {
@@ -595,6 +733,81 @@ test('the pool\'s settings are checked: whole numbers, a holdback from 0 to 0.5,
   assert.match(settingsProblems({ ...settings, pool: [] } as unknown as Settings).join('\n'), /setting "pool"/);
 });
 
+test('the pool\'s sessions and turns are checked at each edge (chattier staff design, Task 1)', () => {
+  const pool = settings.pool as unknown as { sessions: { perDay: number; minutes: { least: number; most: number }; waking: { from: number; to: number } }; turns: { waitHours: number; perThread: number; perSession: number } };
+  const run = (change: object) => settingsProblems({ ...settings, pool: { ...pool, ...change } } as unknown as Settings).join('\n');
+  const sessions = (change: object) => run({ sessions: { ...pool.sessions, ...change } });
+  const turns = (change: object) => run({ turns: { ...pool.turns, ...change } });
+  for (const v of [-1, 9, 1.5, '3', null]) assert.match(sessions({ perDay: v }), /setting "pool"/, `perDay ${String(v)}`);
+  for (const v of [0, 8]) assert.deepEqual(sessions({ perDay: v }), '', `perDay ${v}`);
+  for (const v of [9, 181, 15.5]) assert.match(sessions({ minutes: { least: v, most: 180 } }) + sessions({ minutes: { least: 10, most: v } }), /setting "pool"/, `minutes ${v}`);
+  assert.match(sessions({ minutes: { least: 60, most: 30 } }), /setting "pool"/, 'least above most');
+  assert.equal(sessions({ minutes: { least: 10, most: 10 } }), '');
+  assert.equal(sessions({ minutes: { least: 180, most: 180 } }), '');
+  for (const v of [24, -1, 1.5, null]) {
+    assert.match(sessions({ waking: { from: v, to: 5 } }), /setting "pool"/, `waking.from ${String(v)}`);
+    assert.match(sessions({ waking: { from: 13, to: v } }), /setting "pool"/, `waking.to ${String(v)}`);
+  }
+  for (const w of [{ from: 0, to: 23 }, { from: 23, to: 0 }, { from: 13, to: 5 }]) assert.equal(sessions({ waking: w }), '');
+  assert.match(run({ sessions: undefined }), /setting "pool"/);
+  assert.match(sessions({ extra: 1 }), /setting "pool"/);
+  for (const v of [0, 169, 1.5]) assert.match(turns({ waitHours: v }), /setting "pool"/, `waitHours ${v}`);
+  for (const v of [1, 168]) assert.equal(turns({ waitHours: v }), '');
+  for (const v of [0, 7]) assert.match(turns({ perThread: v, perSession: 12 }), /setting "pool"/, `perThread ${v}`);
+  assert.match(turns({ perThread: 3, perSession: 2 }), /setting "pool"/, 'perSession below perThread');
+  assert.match(turns({ perSession: 13 }), /setting "pool"/);
+  assert.equal(turns({ perThread: 6, perSession: 12 }), '');
+  assert.equal(turns({ perThread: 1, perSession: 1 }), '');
+  assert.match(turns({ perDay: 60 }), /setting "pool"/, 'turns.perDay is gone (whole posts design, section 5)');
+  for (const v of [-1, 20_000_001, 1.5, '5', null]) assert.match(run({ charsPerDay: v }), /setting "pool"/, `charsPerDay ${String(v)}`);
+  for (const v of [0, 20_000_000]) assert.equal(run({ charsPerDay: v }), '', `charsPerDay ${v}`);
+  for (const v of [999, 200_001, 1.5, '5', null]) assert.match(run({ readMost: v }), /setting "pool"/, `readMost ${String(v)}`);
+  for (const v of [1000, 200_000]) assert.equal(run({ readMost: v }), '', `readMost ${v}`);
+  assert.match(run({ charsPerDay: undefined }), /setting "pool"/);
+  assert.match(run({ readMost: undefined }), /setting "pool"/);
+  assert.match(run({ turns: undefined }), /setting "pool"/);
+  assert.match(turns({ extra: 1 }), /setting "pool"/);
+});
+
+test('digestConversations is a whole number from 0 to the digest\'s ceiling', () => {
+  const bad = (v: unknown) => settingsProblems({ ...settings, digestConversations: v } as unknown as Settings).join('\n');
+  for (const v of [-1, 1.5, '6', null, DIGEST_MOST.conversations + 1]) assert.match(bad(v), /digestConversations/, String(v));
+  for (const v of [0, DIGEST_MOST.conversations]) assert.equal(bad(v), '');
+  assert.equal(DIGEST_MOST.conversations, 12);
+});
+
+test('the digest\'s polls, spins, plays and standout days are whole numbers from 1 to their ceilings', () => {
+  const ceilings = { digestPolls: DIGEST_MOST.polls, digestSpins: DIGEST_MOST.spins, digestPlays: DIGEST_MOST.plays, digestStandoutDays: DIGEST_MOST.standoutDays } as const;
+  for (const key of Object.keys(ceilings) as (keyof typeof ceilings)[]) {
+    const most = ceilings[key];
+    const bad = (v: unknown) => settingsProblems({ ...settings, [key]: v } as unknown as Settings).join('\n');
+    const { [key]: _gone, ...without } = settings;
+    assert.match(settingsProblems(without as Settings).join('\n'), new RegExp(`setting "${key}" is missing`));
+    for (const v of [0, -1, 1.5, '5', null, true, most + 1]) assert.match(bad(v), new RegExp(key), `${key} = ${String(v)}`);
+    for (const v of [1, most]) assert.equal(bad(v), '', `${key} = ${v}`);
+  }
+  assert.equal(DIGEST_MOST.polls, 20);
+  assert.equal(DIGEST_MOST.spins, 20);
+  assert.equal(DIGEST_MOST.plays, 20);
+  assert.equal(DIGEST_MOST.standoutDays, 30);
+  assert.equal(DIGEST_MOST.standouts, 3);
+});
+
+test('a persona\'s habits are held like the pool\'s sessions: an hour favored once, whole, from 0 to 23', () => {
+  const habits = (h: unknown) => said(withBot({ habits: h } as never));
+  assert.equal(habits(undefined), '');
+  assert.equal(habits({ perDay: 2, minutes: { least: 15, most: 45 }, hours: [3, 4, 22] }), '');
+  assert.equal(habits({}), '');
+  assert.match(habits({ hours: [] }), /persona "bot-a" has habits that fail/);
+  assert.match(habits({ hours: [3, 3] }), /persona "bot-a" has habits that fail/);
+  assert.match(habits({ hours: [24] }), /persona "bot-a" has habits that fail/);
+  assert.match(habits({ hours: [1.5] }), /persona "bot-a" has habits that fail/);
+  assert.match(habits({ perDay: 9 }), /persona "bot-a" has habits that fail/);
+  assert.match(habits({ minutes: { least: 9, most: 30 } }), /persona "bot-a" has habits that fail/);
+  assert.match(habits({ minutes: { least: 60, most: 30 } }), /persona "bot-a" has habits that fail/);
+  assert.match(habits({ minutes: { least: 10, most: 181 } }), /persona "bot-a" has habits that fail/);
+});
+
 test('the new settings are checked like the others', () => {
   const bad = (k: string, v: unknown) => settingsProblems({ ...settings, [k]: v } as unknown as Settings).join('\n');
   assert.match(bad('systemEnabled', 'yes'), /systemEnabled/);
@@ -602,7 +815,7 @@ test('the new settings are checked like the others', () => {
   assert.match(bad('meetingCron', 'daily'), /meetingCron/);
   assert.match(bad('phases', { ...settings.phases, reign: { weeklyMoves: 0, bankCap: 10, moveExpiryMostDays: 28 } }), /phases/);
   assert.match(bad('phases', { ...settings.phases, honeymoon: { weeklyMoves: 2, bankCap: 4, moveExpiryMostDays: 7 } }), /phases/);
-  for (const k of ['inheritanceGraceDays', 'rosterRecentExcluded', 'structuralHoldHours', 'microEventDailyCalls', 'digestThreads', 'digestBoards', 'digestBoardDays', 'movedStubDays', 'farewellWindowHours', 'bundleMostParts', 'bundleAuthoredMostParts', 'digestExcerpts', 'digestExcerptChars', 'memoryOpinions', 'memoryGrudges', 'memoryWheelhouse', 'memoryRealWorld', 'boardNameMaxLength', 'moveExpiryMostDays', 'moveExpiryLeastHours', 'demandCheckMinutes', 'demandChecksPerTick']) {
+  for (const k of ['inheritanceGraceDays', 'rosterRecentExcluded', 'structuralHoldHours', 'microEventDailyCalls', 'digestThreads', 'digestBoards', 'digestBoardDays', 'movedStubDays', 'farewellWindowHours', 'talkingPointsHours', 'bundleMostParts', 'bundleAuthoredMostParts', 'digestExcerpts', 'digestExcerptChars', 'memoryOpinions', 'memoryGrudges', 'memoryWheelhouse', 'memoryRealWorld', 'boardNameMaxLength', 'moveExpiryMostDays', 'moveExpiryLeastHours', 'demandCheckMinutes', 'demandChecksPerTick']) {
     assert.match(bad(k, -1), new RegExp(k), k);
     assert.match(bad(k, 1.5), new RegExp(k), k);
   }
@@ -634,6 +847,9 @@ test('the new settings are checked like the others', () => {
   }
   assert.match(bad('modelTiers', { strong: 'a' }), /modelTiers/);
   assert.match(bad('modelTiers', { strong: 'a', light: '' }), /modelTiers/);
+  assert.match(bad('modelTiers', { strong: 'a', light: 'b' }), /modelTiers/);
+  assert.match(bad('modelTiers', { strong: 'a', steady: '', light: 'b' }), /modelTiers/);
+  assert.match(bad('modelTiers', { strong: 'a', steady: '   ', light: 'b' }), /modelTiers/);
   // The warn bar: a band above the bar's size is a problem, as is an empty ladder, a ladder step below one day and a decay that is no span.
   const wb = settings.warnBar;
   assert.match(bad('warnBar', { ...wb, bands: { ...wb.bands, severe: wb.size + 1 } }), /warnBar.*bands\.severe/);
@@ -667,6 +883,18 @@ test('the conduct settings: openReportsMost a whole number of at least 1, adminA
   assert.match(bad('conduct', { openReportsMost: 3 }), /conduct.*"adminAddress" is not/);
   assert.match(bad('conduct', 'x'), /conduct/);
   assert.match(bad('conduct', null), /conduct/);
+});
+
+test('the staff requests settings: daysMost and meetingMost whole numbers of at least 1, and nothing else in the object', () => {
+  const bad = (v: unknown) => settingsProblems({ ...settings, staffRequests: v } as unknown as Settings).join('\n');
+  const gs = settings.staffRequests;
+  for (const k of ['daysMost', 'meetingMost'] as const) {
+    for (const v of [0, -1, 1.5, '3', null, true, 9007199254740992]) assert.match(bad({ ...gs, [k]: v }), new RegExp(`staffRequests.*"${k}" is not`), `${k} = ${JSON.stringify(v)}`);
+    for (const v of [1, 3]) assert.deepEqual(settingsProblems({ ...settings, staffRequests: { ...gs, [k]: v } }), [], `${k} may be ${v}`);
+  }
+  assert.match(bad({ ...gs, other: 1 }), /staffRequests.*"other" is not one of its fields/);
+  assert.match(bad({ daysMost: 3 }), /staffRequests.*"meetingMost" is not/);
+  for (const v of ['x', [], null]) assert.match(bad(v), /staffRequests/, JSON.stringify(v));
 });
 
 test('a bot voice that is neither chat nor oldVoice is a problem', () => {
@@ -735,6 +963,18 @@ test('toastDefaults: the kinds that toast until a player chooses, each a kind of
 // The cards under test, beside the three whose rarities the event odds name.
 const withCards = (...cards: Record<string, unknown>[]) => ({ ...good, cards: [...cards.map(testCard), ...packCards] }) as unknown as Instance;
 
+test('a card that draws an effect reaches a post and is not a set card', () => {
+  assert.deepEqual(instanceProblems(withCards({ drawsEffect: {} })), []);
+  assert.match(instanceProblems(withCards({ drawsEffect: {}, reaches: ['character'], lasts: { unit: 'day', count: 1 } })).join('\n'), /card "splat" draws an effect and reaches no post/);
+  assert.match(instanceProblems(withCards({ drawsEffect: {}, play: 'set', trap: { trigger: { on: 'visit' } } })).join('\n'), /card "splat" draws an effect and is a set card/);
+});
+
+test('a card whose clear is final gives a cleared', () => {
+  assert.deepEqual(instanceProblems(withCards({ drawsEffect: { final: true, cleared: () => true } })), []);
+  assert.deepEqual(instanceProblems(withCards({ drawsEffect: { cleared: () => true } })), []);
+  assert.match(instanceProblems(withCards({ drawsEffect: { final: true } })).join('\n'), /card "splat" says its clear is final and gives no cleared; a clear is read from cleared/);
+});
+
 test('a card carries one of the four rarities', () => {
   assert.deepEqual(instanceProblems(withCards({ rarity: 'legendary' })), []);
   assert.match(instanceProblems(withCards({ rarity: undefined })).join('\n'), /card "splat" has no rarity/);
@@ -756,23 +996,41 @@ test('a trap is a set card\'s, and a gimmick and a time up are a use card\'s', (
   assert.match(instanceProblems(withCards({ play: 'use', gimmick: ward, lasts: day, reaches: ['board'] })).join('\n'), /card "splat" is a use card and reaches a board; a use card reaches a post, a character or a thread/);
   assert.match(instanceProblems(withCards({ play: 'use', gimmick: ward, lasts: day, reaches: ['post', 'moon'] })).join('\n'), /a use card reaches a post, a character or a thread/);
   assert.deepEqual(instanceProblems(withCards({ play: 'use', gimmick: ward, lasts: { unit: 'day', count: 1 }, rarity: 'rare', reaches: ['post', 'character', 'thread'] })), []);
-  assert.match(instanceProblems(withCards({ play: 'set', trap, lasts: day })).join('\n'), /card "splat" has a time up \(lasts\), and only a use card or a card reaching beyond a post does/);
+  assert.match(instanceProblems(withCards({ play: 'set', trap, lasts: day })).join('\n'), /card "splat" has a time up \(lasts\), and only a use card, a cast card or a card reaching beyond a post does/);
+  assert.deepEqual(instanceProblems(withCards({ lasts: day })), [], 'a cast on a post may end');
   assert.match(instanceProblems(withCards({ play: 'use', gimmick: ward, lasts: { unit: 'minute', count: 7 } })).join('\n'), /card "splat" lasts .*; it must be a span/);
   assert.deepEqual(instanceProblems(withCards({ rarity: 'uncommon', reaches: ['character'], lasts: { unit: 'hour', count: 36 } })), [], 'a card may last hours');
   assert.match(instanceProblems(withCards({ play: 'deal' })).join('\n'), /card "splat" is played "deal"; a card is cast, used, set or kept/);
 });
 
-test('a cast card on a character may carry an earn, and nothing else a gimmick', () => {
+test('a cast card on a character or a post alone may carry an earn, and nothing else a gimmick', () => {
   const earn = { kind: 'earn', quadrants: ['calmPositive'], by: 0.1 };
   const hours = { unit: 'hour', count: 36 };
   const cast = (over: Record<string, unknown>) => instanceProblems(withCards({ rarity: 'uncommon', lasts: hours, ...over })).join('\n');
   assert.equal(cast({ reaches: ['character'], gimmick: earn }), '', 'a cast earn on a character passes');
-  assert.equal(cast({ reaches: ['character'], gimmick: { ...earn, group: 'warm' } }), '');
-  assert.match(cast({ gimmick: earn }), /card "splat" has a gimmick, and only a use card has one, or a cast card on a character an earn/, 'a cast earn on a post');
-  assert.match(cast({ reaches: ['character'], gimmick: { kind: 'ward', flavors: ['salty'] } }), /only a use card has one, or a cast card on a character an earn/, 'a cast ward');
-  assert.match(cast({ rarity: 'rare', reaches: ['character', 'post'], gimmick: earn }), /only a use card has one, or a cast card on a character an earn/, 'a cast earn on a character and a post');
-  assert.match(cast({ reaches: ['character'], gimmick: { ...earn, group: '' } }), /card "splat" has an earn with the group ""; a group is a word/);
-  assert.match(cast({ reaches: ['character'], gimmick: { ...earn, group: 3 } }), /card "splat" has an earn with the group 3; a group is a word/);
+  assert.equal(cast({ reaches: ['character'], gimmick: { kind: 'earn', quadrants: ['calmPositive'], flat: 0.1 } }), '', 'a cast flat earn passes');
+  assert.match(cast({ reaches: ['character'], gimmick: { kind: 'cushion', share: 0.5 } }), /card "splat" has a gimmick, and only a use card has one, or a cast card on a character alone or a post alone an earn/, 'a cast cushion is refused');
+  const gimmickWords = /card "splat" has a gimmick, and only a use card has one, or a cast card on a character alone or a post alone an earn/;
+  const days3 = { unit: 'day', count: 3 };
+  assert.equal(cast({ gimmick: earn, lasts: days3 }), '', 'a cast earn on a post, reaches left out');
+  assert.equal(cast({ reaches: ['post'], gimmick: earn, lasts: days3 }), '', 'a cast earn on a post alone');
+  assert.match(cast({ gimmick: earn, lasts: undefined }), /card "splat" has an earn with no time up \(lasts\); an earn on a cast card ends at its time/, 'a cast earn on a post with no time up');
+  assert.match(cast({ reaches: ['character'], gimmick: { kind: 'ward', flavors: ['salty'] } }), gimmickWords, 'a cast ward');
+  assert.match(cast({ gimmick: { kind: 'ward', flavors: ['salty'] }, lasts: days3 }), gimmickWords, 'a cast ward on a post');
+  assert.match(cast({ rarity: 'rare', reaches: ['character', 'post'], gimmick: earn, lasts: days3 }), gimmickWords, 'a cast earn on a character and a post');
+});
+
+test('a pierce is a use card on a character alone, up to no rarer than itself', () => {
+  const hours = { unit: 'hour', count: 36 };
+  const pierce = (over: Record<string, unknown>, gimmick: Record<string, unknown> = { upTo: 'uncommon' }) => instanceProblems(withCards({ play: 'use', rarity: 'uncommon', reaches: ['character'], lasts: hours, gimmick: { kind: 'pierce', ...gimmick }, ...over })).join('\n');
+  assert.equal(pierce({}), '', 'a use card reaching a character, up to its own rarity');
+  assert.match(pierce({}, {}), /card "splat" has a pierce up to undefined; a rarity is common, uncommon, rare or legendary/);
+  assert.match(pierce({}, { upTo: 'mythic' }), /card "splat" has a pierce up to "mythic"; a rarity is common, uncommon, rare or legendary/);
+  assert.match(pierce({ play: 'cast' }), /card "splat" has a pierce and is not a use card/);
+  assert.match(pierce({ reaches: ['post'] }), /card "splat" has a pierce and reaches more than a character/);
+  assert.match(pierce({ reaches: ['character', 'post'] }), /card "splat" has a pierce and reaches more than a character/);
+  assert.doesNotMatch(pierce({}, { upTo: 'mythic' }), /rarer than the card/, 'an unknown rarity is one problem, not two');
+  assert.match(pierce({}, { upTo: 'rare' }), /card "splat" has a pierce up to rare, rarer than the card/);
 });
 
 test('a card that stops quotes reaches a post alone', () => {
@@ -792,13 +1050,23 @@ test('a gimmick is a ward, an earn or a price, each with its numbers', () => {
   assert.match(use({ kind: 'ward' }), /card "splat" has a ward that names no rarity, flavor or card/);
   assert.match(use({ kind: 'ward', upTo: 'mythic' }), /card "splat" has a ward up to "mythic"/);
   assert.match(use({ kind: 'ward', flavors: ['bitter'] }), /card "splat" has a ward of the flavors \["bitter"\]/);
-  assert.match(use({ kind: 'sneeze' }), /card "splat" has a gimmick of kind "sneeze"; a gimmick is ward, earn, price, ride or noQuote/);
+  assert.match(use({ kind: 'sneeze' }), /card "splat" has a gimmick of kind "sneeze"; a gimmick is ward, earn, price, ride, noQuote, cushion or pierce/);
   assert.equal(use({ kind: 'earn', quadrants: ['excitedPositive'], by: 0.5 }), '');
   assert.equal(use({ kind: 'earn', reactions: ['fire'], by: 1 }), '');
   assert.match(use({ kind: 'earn', quadrants: ['excitedPositive'], by: 0 }), /card "splat" has an earn of 0; by is above 0 and at most 1/);
   assert.match(use({ kind: 'earn', quadrants: ['excitedPositive'], by: 1.5 }), /card "splat" has an earn of 1.5; by is above 0 and at most 1/);
   assert.match(use({ kind: 'earn', by: 0.5 }), /card "splat" has an earn that names no quadrant and no reaction/);
-  assert.match(use({ kind: 'earn', quadrants: ['excitedPositive'] }), /an earn with no by/);
+  assert.match(use({ kind: 'earn', quadrants: ['excitedPositive'] }), /card "splat" has an earn with no size; an earn has by or flat, and not both/);
+  assert.match(use({ kind: 'earn', quadrants: ['excitedPositive'], by: 0.5, flat: 0.5 }), /card "splat" has an earn with no size; an earn has by or flat, and not both/);
+  assert.equal(use({ kind: 'earn', quadrants: ['excitedPositive'], flat: 0.25 }), '');
+  assert.equal(use({ kind: 'earn', reactions: ['fire'], flat: 1, acts: ['post', 'card'] }), '');
+  for (const bad of [0, 1.5, -1, '0.5', null]) assert.match(use({ kind: 'earn', quadrants: ['excitedPositive'], flat: bad }), new RegExp(`card "splat" has an earn of flat ${JSON.stringify(bad)}; flat is above 0 and at most 1`), JSON.stringify(bad));
+  assert.match(use({ kind: 'earn', quadrants: ['excitedPositive'], by: 0.5, acts: ['post'] }), /card "splat" has an earn with acts and by; only a flat earn names acts/);
+  for (const bad of [[], 'post', null, ['post', 'sneeze'], [3]]) assert.ok(use({ kind: 'earn', quadrants: ['excitedPositive'], flat: 0.5, acts: bad }).includes(`card "splat" has an earn naming the acts ${JSON.stringify(bad)}; an act is a kind of Act`), JSON.stringify(bad));
+  for (const bad of ['warm', '', 3]) assert.match(use({ kind: 'earn', quadrants: ['excitedPositive'], by: 0.5, group: bad }), /card "splat" has an earn with a group; no earn has one, and of the flat earns on one vote the largest applies/);
+  assert.equal(use({ kind: 'cushion', share: 0.5 }), '');
+  assert.equal(use({ kind: 'cushion', share: 1 }), '');
+  for (const bad of [0, 1.5, -1, '0.5', undefined]) assert.match(use({ kind: 'cushion', share: bad }), new RegExp(`card "splat" has a cushion of ${bad === undefined ? 'undefined' : JSON.stringify(bad)}; share is above 0 and at most 1`), String(bad));
   for (const bad of [[], 'excitedPositive', null]) assert.match(use({ kind: 'earn', quadrants: bad, by: 0.5 }), /card "splat" has an earn naming no quadrant/, JSON.stringify(bad));
   for (const bad of [[], 'fire', null]) assert.match(use({ kind: 'earn', reactions: bad, by: 0.5 }), /card "splat" has an earn naming no reaction/, JSON.stringify(bad));
   for (const bad of [[], [1], ['splat', 2]]) assert.match(use({ kind: 'ward', cards: bad }), /card "splat" has a ward of the cards .*; cards are named by key/, JSON.stringify(bad));
@@ -831,12 +1099,98 @@ test('a trap outcome is a ride on a set card that springs on a cast and names it
   assert.match(set({ trigger: cast, outcome: { kind: 'ride', share: 0 } }), /card "splat" has an outcome of share 0; share is above 0 and at most 1/);
   assert.match(set({ trigger: cast, outcome: { kind: 'ride', share: 2 } }), /card "splat" has an outcome of share 2; share is above 0 and at most 1/);
   assert.match(set({ trigger: cast, outcome: { kind: 'ride' } }), /card "splat" has an outcome with no share/);
-  assert.match(set({ trigger: cast, outcome: { kind: 'sneeze', share: 1 } }), /card "splat" has an outcome of kind "sneeze"; an outcome is ride/);
+  assert.match(set({ trigger: cast, outcome: { kind: 'sneeze', share: 1 } }), /card "splat" has an outcome of kind "sneeze"; an outcome is ride, refund or lockout/);
   assert.match(set({ trigger: cast, outcome: 'ride' }), /card "splat" has an outcome that is not an object/);
   assert.match(set({ trigger: { on: 'visit' }, outcome: { kind: 'ride', share: 1 } }, {}), /card "splat" has an outcome, and only a set card that springs on a cast does/);
-  assert.match(set({ trigger: cast, match: { upTo: 'common' }, outcome: { kind: 'ride', share: 1 } }, {}), /card "splat" has an outcome beside a match; a ride outcome names its card \(catches\)/);
+  const everyRide = (every: unknown) => set({ trigger: cast, match: { upTo: 'common' }, outcome: { kind: 'ride', share: 0.25, every } }, {});
+  assert.doesNotMatch(set({ trigger: cast, match: { upTo: 'common' }, outcome: { kind: 'ride', share: 0.25, every: true } }, {}), /card "splat"/);
+  assert.match(everyRide('yes'), /card "splat" has an outcome whose every is "yes"; every is true or left out/);
+  assert.match(everyRide(false), /card "splat" has an outcome whose every is false; every is true or left out/);
+  // An every left undefined is left out, as it is once the card is JSON in the database.
+  assert.doesNotMatch(everyRide(undefined), /card "splat"/);
   assert.match(set({ trigger: cast, outcome: { kind: 'ride', share: 1 } }, {}), /card "splat" springs on a cast and names no card to catch/);
   assert.match(instanceProblems(withCards({ trap: { trigger: cast, outcome: { kind: 'ride', share: 1 } } })).join('\n'), /card "splat" has a trap, and only a set card has one/);
+});
+
+test('the anonymous poster: the developer\'s checks again, with its own subject and its own reserved key', () => {
+  assert.deepEqual(DEFAULT_ANONYMOUS, { name: 'Anonymous', tagline: '' });
+  assert.equal(ANONYMOUS_STAFF_KEY, 'anonymous');
+  assert.deepEqual(instanceProblems({ ...good, anonymous: { name: 'A. Nonymous', tagline: 'Nobody', avatar: 'anon' } }), []);
+  const bad = (anonymous: unknown) => instanceProblems({ ...good, anonymous } as Instance).join('\n');
+  assert.match(bad({ name: ' ' }), /the anonymous poster has no name/);
+  assert.match(bad({ name: 'G'.repeat(41) }), /the anonymous poster name is 41 characters; a character's name is at most 40/);
+  assert.match(bad({ name: ' Padded ' }), /the anonymous poster name has a space/);
+  assert.match(bad({ name: 'Anon', tagline: 'x'.repeat(41) }), /the anonymous poster tagline is 41 characters/);
+  assert.match(bad({ name: 'Anon', avatar: ' ' }), /the anonymous poster avatar is blank/);
+  assert.match(said(withBoss({ key: 'anonymous' })), /persona key "anonymous" is reserved for the anonymous poster/);
+  assert.match(said(withBot({ key: 'anonymous' })), /persona key "anonymous" is reserved for the anonymous poster/);
+});
+
+test('a reaction key of an instance may not start with x-, which a card keeps for one post', () => {
+  const kind = (key: string, emoji: string) => ({ key, emoji, label: key, quadrant: 'calmPositive' as const });
+  const base = good.reactions;
+  assert.match(instanceProblems({ ...good, reactions: [...base, kind('x-1f480', '💀')] }).join('\n'), /reaction key "x-1f480" starts with x-, which is kept for reactions a card adds to one post/);
+  assert.deepEqual(instanceProblems({ ...good, reactions: [...base, kind('xylophone', '🎼')] }), []);
+});
+
+test('a veil or a reaction is a cast card on a post, a veil ends, and the two never meet', () => {
+  const week = { unit: 'day', count: 3 };
+  const reaction = { reaction: true as const };
+  const bad = (more: Record<string, unknown>) => instanceProblems(withCards({ lasts: week, ...more })).join('\n');
+  assert.deepEqual(instanceProblems(withCards({ veil: 'author', lasts: week })), []);
+  assert.deepEqual(instanceProblems(withCards({ veil: 'totals', lasts: week })), []);
+  assert.deepEqual(instanceProblems(withCards({ ...reaction })), [], 'a reaction card need not end');
+  assert.match(bad({ veil: 'author', play: 'use', gimmick: { kind: 'ward', upTo: 'common' } }), /card "splat" has a veil, and only a cast card does/);
+  assert.match(bad({ reaction: true, play: 'use', gimmick: { kind: 'ward', upTo: 'common' } }), /card "splat" has a reaction, and only a cast card does/);
+  assert.match(bad({ veil: 'author', reaches: ['post', 'thread'], rarity: 'rare' }), /card "splat" has a veil, and a card with a veil reaches a post alone/);
+  assert.match(bad({ reaction: true, reaches: ['character'], rarity: 'rare' }), /card "splat" has a reaction, and a card with a reaction reaches a post alone/);
+  assert.match(instanceProblems(withCards({ veil: 'author' })).join('\n'), /card "splat" has a veil with no time up \(lasts\); a veil ends at its time/);
+  assert.match(bad({ veil: 'everyone' }), /card "splat" has a veil of "everyone"; a veil is author or totals/);
+  assert.match(bad({ veil: 'author', reaction: true }), /card "splat" has both a veil and a reaction; a card has one of the two/);
+  assert.match(bad({ reaction: true, writes: { tokens: () => 1, frame: () => ({ prompt: '', stop: [] }) } }), /card "splat" has a reaction and writes; a card with a reaction does not write/);
+  assert.match(bad({ reaction: true, seeded: true }), /card "splat" has a reaction and is seeded; a card with a reaction is not/);
+  assert.match(bad({ reaction: 'yes' }), /card "splat" has a reaction of "yes"; a reaction is true or left out/);
+});
+
+test('a lockout outcome has whole hours from 1 to 168 and nothing else', () => {
+  const cast = { on: 'cast' };
+  const match = { flavors: ['sweet'], upTo: 'uncommon' };
+  const set = (outcome: unknown) => instanceProblems(withCards({ play: 'set', trap: { trigger: cast, match, outcome } })).join('\n');
+  assert.equal(set({ kind: 'lockout', hours: 24 }), '');
+  assert.equal(set({ kind: 'lockout', hours: 1 }), '');
+  assert.equal(set({ kind: 'lockout', hours: 168 }), '');
+  for (const hours of [0, 169, 1.5, -1, NaN, Infinity]) assert.equal(set({ kind: 'lockout', hours }), `card "splat" locks out for ${hours} hours; a lockout is a whole number of hours from 1 to 168`);
+  assert.equal(set({ kind: 'lockout', hours: '24' }), 'card "splat" locks out for "24" hours; a lockout is a whole number of hours from 1 to 168');
+  assert.equal(set({ kind: 'lockout', hours: null }), 'card "splat" locks out for null hours; a lockout is a whole number of hours from 1 to 168');
+  assert.equal(set({ kind: 'lockout' }), 'card "splat" has a lockout outcome with no hours; a lockout is a whole number of hours from 1 to 168');
+  assert.match(set({ kind: 'lockout', hours: 24, share: 1 }), /card "splat" has a lockout outcome with share; a lockout outcome has hours alone/);
+  assert.match(set({ kind: 'lockout', hours: 24, every: true }), /card "splat" has a lockout outcome with every; a lockout outcome has hours alone/);
+  assert.match(set({ kind: 'lock', hours: 24 }), /card "splat" has an outcome of kind "lock"; an outcome is ride, refund or lockout/);
+});
+
+test('a refund outcome has a kind alone, and refunds is a use card on a post alone with a time up', () => {
+  const cast = { on: 'cast' };
+  const match = { flavors: ['sweet'], upTo: 'uncommon' };
+  const set = (outcome: unknown) => instanceProblems(withCards({ play: 'set', trap: { trigger: cast, match, outcome } })).join('\n');
+  assert.equal(set({ kind: 'refund' }), '');
+  assert.match(set({ kind: 'refund', share: 1 }), /card "splat" has a refund outcome with share; a refund outcome has a kind alone/);
+  assert.equal(set({ kind: 'refund', every: true }), 'card "splat" has a refund outcome with every; a refund outcome has a kind alone');
+  assert.equal(set({ kind: 'refund', every: 'x' }), 'card "splat" has a refund outcome with every; a refund outcome has a kind alone');
+  assert.match(set({ kind: 'gift' }), /card "splat" has an outcome of kind "gift"; an outcome is ride, refund or lockout/);
+  const lasts = { unit: 'day', count: 7 };
+  const refunds = { flavors: ['salty'], count: 3 };
+  const use = (r: unknown, more: Record<string, unknown> = {}) => instanceProblems(withCards({ play: 'use', reaches: ['post'], lasts, gimmick: { kind: 'ward', upTo: 'common' }, refunds: r, ...more })).join('\n');
+  assert.equal(use(refunds), '');
+  assert.match(use('x'), /card "splat" has refunds that are not an object/);
+  assert.match(use(null), /card "splat" has refunds that are not an object/);
+  assert.match(instanceProblems(withCards({ play: 'cast', reaches: ['post'], lasts, refunds })).join('\n'), /card "splat" has refunds, and only a use card does/);
+  assert.match(use(refunds, { reaches: ['post', 'thread'], rarity: 'rare' }), /card "splat" has refunds, and a card with refunds reaches a post alone/);
+  assert.match(use(refunds, { lasts: undefined }), /card "splat" has refunds with no time up \(lasts\)/);
+  assert.match(use({ flavors: [], count: 3 }), /card "splat" has refunds whose flavors are \[\]; flavors are one or more of sweet, salty and pepperoni/);
+  assert.match(use({ flavors: ['salty', 'salty'], count: 3 }), /card "splat" has refunds whose flavors are \["salty","salty"\]; flavors are one or more of sweet, salty and pepperoni/);
+  assert.match(use({ flavors: ['bitter'], count: 3 }), /card "splat" has refunds whose flavors are \["bitter"\]; flavors are one or more of sweet, salty and pepperoni/);
+  assert.match(use({ count: 3 }), /card "splat" has refunds whose flavors are undefined; flavors are one or more of sweet, salty and pepperoni/);
+  for (const count of [0, 11, 1.5, '3']) assert.match(use({ flavors: ['salty'], count }), new RegExp(`card "splat" has refunds whose count is ${JSON.stringify(count).replace(/"/g, '\\"')}; count is a whole number from 1 to 10`));
 });
 
 test('a skim is a cast card that reaches a post alone, lasts, and does not write', () => {
@@ -853,7 +1207,7 @@ test('a skim is a cast card that reaches a post alone, lasts, and does not write
   assert.match(instanceProblems(withCards({ skim })).join('\n'), /card "splat" has a skim with no time up \(lasts\)/);
   assert.match(bad({ reaches: ['thread'], rarity: 'rare' }), /card "splat" has a skim, and a card with a skim reaches a post alone/);
   assert.match(bad({ reaches: ['post', 'thread'], rarity: 'rare' }), /card "splat" has a skim, and a card with a skim reaches a post alone/);
-  assert.match(bad({ writes: { tokens: () => 1, frame: () => ({ prompt: '', stop: [] }) } }), /card "splat" has a skim and writes; a card with a skim does not write/);
+  assert.match(bad({ writes: { sampling: { temperature: 0.9, topP: 0.95 }, tokens: () => 1, frame: () => ({ prompt: '', stop: [] }) } }), /card "splat" has a skim and writes; a card with a skim does not write/);
 });
 
 test('scoresAs is true or left out, on a cast card that reaches a character alone', () => {
@@ -956,8 +1310,8 @@ test('a card beyond a post ends at its time, and no later than its reach\'s boun
   assert.match(instanceProblems(withCards({ rarity: 'legendary', reaches: ['thread', 'board'], lasts: { unit: 'week', count: 1 } })).join('\n'), /card "splat" lasts 1 week, longer than a thread effect may \(reachLasts\.thread, 1 day\)/);
 });
 
-test('a Cast on a post alone has no time up', () => {
-  assert.match(instanceProblems(withCards({ reaches: ['post'], lasts: { unit: 'day', count: 1 } })).join('\n'), /card "splat" has a time up \(lasts\), and only a use card or a card reaching beyond a post does/);
+test('a Cast on a post alone may have a time up, and a Set may not', () => {
+  assert.deepEqual(instanceProblems(withCards({ reaches: ['post'], lasts: { unit: 'day', count: 1 } })), []);
 });
 
 test('a set card lands on a post alone', () => {
@@ -973,6 +1327,36 @@ test('each reach\'s least rarity and longest time are settings', () => {
   }
   for (const bad of [{ character: { unit: 'day', count: 7 }, thread: { unit: 'day', count: 1 } }, { character: { unit: 'minute', count: 7 }, thread: { unit: 'day', count: 1 }, board: { unit: 'day', count: 1 } }, 7]) {
     assert.match(settingsProblems({ ...settings, reachLasts: bad as never }).join('\n'), /setting "reachLasts" .*; it must be an object giving character, thread and board each a span/, JSON.stringify(bad));
+  }
+});
+
+test('talkingPointsHours is a whole number of hours from 1 to 168', () => {
+  for (const good of [30, 168]) assert.deepEqual(settingsProblems({ ...settings, talkingPointsHours: good }), [], String(good));
+  for (const bad of [0, 169, 1.5, '30', null, true]) assert.match(settingsProblems({ ...settings, talkingPointsHours: bad as never }).join('\n'), /setting "talkingPointsHours"/, String(bad));
+});
+
+test('meetingFloorDays is a whole number of days from 1 to the catch-up days, and the Boss\'s word outlasts it', () => {
+  for (const good of [1, 3, 6]) assert.deepEqual(settingsProblems({ ...settings, meetingFloorDays: good, talkingPointsHours: good * 24 + 6 }), [], String(good));
+  // A floor of 7 passes its own rule, but the word's week ceiling (168 hours) is under 7 * 24 + 6: the pair is always named.
+  assert.match(settingsProblems({ ...settings, meetingFloorDays: 7, talkingPointsHours: 168 }).join('\n'), /setting "talkingPointsHours"/);
+  for (const bad of [0, 8, 1.5, '3', null, true]) assert.match(settingsProblems({ ...settings, meetingFloorDays: bad as never }).join('\n'), /setting "meetingFloorDays"/, String(bad));
+  const lapses = settingsProblems({ ...settings, meetingFloorDays: 3, talkingPointsHours: 30 }).join('\n');
+  assert.match(lapses, /setting "talkingPointsHours" is 30; it must be at least 78 hours \(meetingFloorDays \* 24 \+ 6\)/);
+  assert.deepEqual(settingsProblems({ ...settings, meetingFloorDays: 3, talkingPointsHours: 78 }), []);
+});
+
+test('jobGraceMinutes is keyed by job name, each a whole number of minutes from 1 to 1440', () => {
+  const { jobGraceMinutes: _j, ...without } = settings;
+  assert.match(settingsProblems(without as Settings).join('\n'), /setting "jobGraceMinutes" is missing/);
+  const all = Object.fromEntries(JOBS.map((j) => [j.name, j.defaultGraceMinutes]));
+  assert.deepEqual(settingsProblems({ ...settings, jobGraceMinutes: all }), []);
+  assert.deepEqual(settingsProblems({ ...settings, jobGraceMinutes: { 'kayfabb-mail': 1440 } }), [], 'a key may be left to the default');
+  assert.match(settingsProblems({ ...settings, jobGraceMinutes: { 'kayfabb-ghost': 10 } }).join('\n'), /setting "jobGraceMinutes" .*; it must be .*"kayfabb-ghost" is not a job/);
+  for (const bad of [0, 1441, 1.5, -3, '10', null, NaN]) {
+    assert.match(settingsProblems({ ...settings, jobGraceMinutes: { 'kayfabb-mail': bad as never } }).join('\n'), /setting "jobGraceMinutes" .*; it must be .*"kayfabb-mail" is not a whole number of minutes from 1 to 1440/, String(bad));
+  }
+  for (const bad of [7, 'kayfabb-mail', null, ['kayfabb-mail']]) {
+    assert.match(settingsProblems({ ...settings, jobGraceMinutes: bad as never }).join('\n'), /setting "jobGraceMinutes" .*; it must be an object giving some of the jobs/, JSON.stringify(bad));
   }
 });
 
@@ -1183,6 +1567,118 @@ test('an authored bundle over bundleAuthoredMostParts is a problem, and a person
   assert.match(arcWith(many, { miniArcs: [], holdsBack: [] }), /persona "boss-a".*25 beats.*\(atMost\(24\)\)/);
 });
 
+/* ------------------------------------------------------------------------ announcements, lead-ins and aftermath ---- */
+
+const announce = { titleHint: 'a memo title', defaultTitle: 'A big change', defaultBody: 'Here is what I am doing.', defaultPitch: 'I split the forum.', push: 'Ask how everyone likes it.' };
+const leadIn = { unlock: [{ kind: 'phase', phase: 'honeymoon', daysIntoPhase: 7 }], brief: 'The threads pile up.', mood: 'Overwhelmed by threads.' };
+const restore = {
+  key: 'restore',
+  unlock: [{ kind: 'beatLanded', beat: 'split', of: 'predecessor' }, { kind: 'beatLanded', beat: 'everything', of: 'predecessor' }],
+  brief: 'Put it back.',
+  announce,
+  leadIn,
+  bundle: { name: 'Restoration', parts: [{ role: 'home', kind: 'createBoard', params: {} }, { role: 'back', kind: 'moveThread', params: { from: { role: 'minus', beat: 'split', of: 'predecessor' }, into: { role: 'home' } } }] },
+} as const;
+const unfinished = { key: 'unfinished', unlock: [{ kind: 'beatLanded', beat: 'split', of: 'predecessor' }, { kind: 'beatLanded', beat: 'everything', of: 'predecessor', not: true }], brief: 'Finish it.' } as const;
+const announcedFields = { ...arcFields, arc: [{ ...split, announce, leadIn }, picking, everything], aftermath: [restore, unfinished] } as unknown as Partial<Persona>;
+const announcedOf = (change: Record<string, unknown>) => said(withBoss({ ...announcedFields, ...change } as Partial<Persona>));
+const afterWith = (...aftermath: unknown[]) => announcedOf({ aftermath });
+
+test('a persona with announced beats, a lead-in and an aftermath passes', () => {
+  assert.deepEqual(instanceProblems(withBoss(announcedFields)), []);
+});
+
+test('an announce block with a blank field, or one over its bound, names the predicate', () => {
+  const arcWithAnnounce = (a: Record<string, unknown>) => announcedOf({ arc: [{ ...split, announce: { ...announce, ...a } }, picking, everything] });
+  for (const field of ['titleHint', 'defaultTitle', 'defaultBody', 'defaultPitch', 'push']) {
+    assert.match(arcWithAnnounce({ [field]: ' ' }), new RegExp(`persona "boss-a".*beat "split".*announce.*${field}.*\\(required\\)`), field);
+  }
+  assert.match(arcWithAnnounce({ defaultTitle: 'x'.repeat(121) }), /beat "split".*announce.*defaultTitle.*\(atMost\(120\)\)/);
+  assert.match(arcWithAnnounce({ defaultBody: 'x'.repeat(ANNOUNCE_MOST + 1) }), new RegExp(`beat "split".*announce.*defaultBody.*\\(atMost\\(${ANNOUNCE_MOST}\\)\\)`));
+  assert.match(arcWithAnnounce({ defaultPitch: 'x'.repeat(PITCH_MOST + 1) }), new RegExp(`beat "split".*announce.*defaultPitch.*\\(atMost\\(${PITCH_MOST}\\)\\)`));
+  assert.match(arcWithAnnounce({ push: 'x'.repeat(PUSH_MOST + 1) }), new RegExp(`beat "split".*announce.*push.*\\(atMost\\(${PUSH_MOST}\\)\\)`));
+  assert.deepEqual(instanceProblems(withBoss({ ...announcedFields, arc: [{ ...split, announce: { ...announce, defaultTitle: 'x'.repeat(120), defaultBody: 'x'.repeat(ANNOUNCE_MOST), defaultPitch: 'x'.repeat(PITCH_MOST), push: 'x'.repeat(PUSH_MOST) } }, picking, everything] } as Partial<Persona>)), []);
+});
+
+test('a lead-in needs a condition, a brief and a mood within their bounds, and conditions the catalog accepts', () => {
+  const withLeadIn = (l: Record<string, unknown>) => announcedOf({ arc: [{ ...split, leadIn: { ...leadIn, ...l } }, picking, everything] });
+  assert.match(withLeadIn({ unlock: [] }), /persona "boss-a".*beat "split".*leadIn.*\(nonEmpty\)/);
+  assert.match(withLeadIn({ brief: ' ' }), /beat "split".*leadIn.*brief.*\(required\)/);
+  assert.match(withLeadIn({ mood: ' ' }), /beat "split".*leadIn.*mood.*\(required\)/);
+  assert.match(withLeadIn({ brief: 'x'.repeat(LEAD_IN_BRIEF_MOST + 1) }), new RegExp(`beat "split".*leadIn.*brief.*\\(atMost\\(${LEAD_IN_BRIEF_MOST}\\)\\)`));
+  assert.match(withLeadIn({ mood: 'x'.repeat(MOOD_MOST + 1) }), new RegExp(`beat "split".*leadIn.*mood.*\\(atMost\\(${MOOD_MOST}\\)\\)`));
+  assert.match(withLeadIn({ unlock: [{ kind: 'phase', daysIntoPhase: 7 }] }), /beat "split".*leadIn unlock 1.*\(atLeastOneOf\(phase, daysBeforeEnd\)\)/);
+});
+
+test('of: predecessor outside the aftermath is a problem, in a condition and in a bundle ref', () => {
+  assert.match(arcWith([split, { ...picking, unlock: [{ kind: 'beatLanded', beat: 'split', of: 'predecessor' }] }]), /beat "picking-apart".*\(aftermathOnly\)/);
+  assert.match(arcOf({ miniArcs: [{ ...lap, unlock: [{ kind: 'boardActivity', board: { role: 'fangames', beat: 'split', of: 'predecessor' }, days: 7, above: 1 }] }] }), /beat "victory-lap".*\(aftermathOnly\)/);
+  const reach = { ...everything, bundle: { name: 'E', parts: [{ role: 'final', kind: 'mergeBoard', params: { board: { role: 'fangames', beat: 'split', of: 'predecessor' }, into: { role: 'minus', beat: 'split' } } }] } };
+  assert.match(arcWith([split, picking, reach]), /beat "everything".*part "final".*\(aftermathOnly\)/);
+  assert.match(announcedOf({ arc: [{ ...split, leadIn: { ...leadIn, unlock: [{ kind: 'beatLanded', beat: 'split', of: 'predecessor' }] } }, picking, everything] }), /beat "split".*leadIn unlock 1.*\(aftermathOnly\)/);
+});
+
+test('in the aftermath, a predecessor reference names a beat of the persona\'s own arc, and a role that beat\'s bundle makes', () => {
+  assert.match(afterWith({ ...restore, unlock: [{ kind: 'beatLanded', beat: 'ghost', of: 'predecessor' }] }), /persona "boss-a".*beat "restore".*"ghost".*\(beatOfPersona\)/);
+  assert.match(afterWith({ ...restore, unlock: [{ kind: 'boardActivity', board: { role: 'minus', beat: 'ghost', of: 'predecessor' }, days: 7, above: 1 }] }), /beat "restore".*"ghost".*\(beatOfPersona\)/);
+  assert.match(afterWith({ ...restore, unlock: [{ kind: 'boardActivity', board: { role: 'void', beat: 'split', of: 'predecessor' }, days: 7, above: 1 }] }), /beat "restore".*role "void".*beat "split".*\(roleOfBeat\)/);
+  const badRef = { ...restore, bundle: { name: 'R', parts: [{ role: 'back', kind: 'moveThread', params: { from: { role: 'void', beat: 'split', of: 'predecessor' }, into: { role: 'home' } } }] } };
+  assert.match(afterWith(badRef), /beat "restore".*part "back".*role "void".*\(roleOfBeat\)/);
+  const noBundle = { ...restore, unlock: [{ kind: 'boardActivity', board: { role: 'x', beat: 'picking-apart', of: 'predecessor' }, days: 7, above: 1 }] };
+  assert.match(afterWith(noBundle), /beat "restore".*role "x".*beat "picking-apart".*\(roleOfBeat\)/);
+});
+
+test('an aftermath beat is never due or repeatable', () => {
+  assert.match(afterWith({ ...restore, due: { daysBeforeEnd: 2 } }), /persona "boss-a".*beat "restore".*due.*\(noDueOnAftermath\)/);
+  assert.match(afterWith({ ...restore, repeatable: true }), /beat "restore".*repeatable.*\(miniArcOnly\)/);
+});
+
+test('an aftermath beat is checked as a beat is: key, brief, unlock, bundle, announce and lead-in', () => {
+  assert.match(afterWith({ ...restore, brief: ' ' }), /beat "restore".*brief.*\(required\)/);
+  assert.match(afterWith({ ...restore, unlock: [] }), /beat "restore".*unlock.*\(atLeast\(1\)\)/);
+  assert.match(afterWith({ ...restore, key: 'Restore It' }), /beat "Restore It".*\(isKey\)/);
+  assert.match(afterWith(restore, { ...unfinished, key: 'restore' }), /beat "restore" is used twice.*\(isUnique\)/);
+  assert.match(afterWith({ ...restore, bundle: { ...restore.bundle, parts: [{ role: 'home', kind: 'burnBoard', params: {} }] } }), /beat "restore".*part "home".*"burnBoard".*\(oneOf\(/);
+  assert.match(afterWith({ ...restore, announce: { ...announce, push: ' ' } }), /beat "restore".*announce.*push.*\(required\)/);
+  assert.match(afterWith({ ...restore, leadIn: { ...leadIn, unlock: [] } }), /beat "restore".*leadIn.*\(nonEmpty\)/);
+  assert.match(announcedOf({ aftermath: 'no' }), /aftermath that is no list \(isArray\)/);
+});
+
+test('a beat or lead-in whose every condition is a negated beatLanded would hold from the first day', () => {
+  const allNot = [{ kind: 'beatLanded', beat: 'split', not: true }];
+  assert.match(arcWith([split, { ...picking, unlock: allNot }]), /beat "picking-apart".*unlock.*\(notAllNegated\)/);
+  assert.match(announcedOf({ arc: [{ ...split, leadIn: { ...leadIn, unlock: [{ kind: 'beatLanded', beat: 'everything', not: true }] } }, picking, everything] }), /beat "split".*leadIn.*\(notAllNegated\)/);
+  assert.match(afterWith({ ...unfinished, unlock: [{ kind: 'beatLanded', beat: 'everything', of: 'predecessor', not: true }] }), /beat "unfinished".*\(notAllNegated\)/);
+  assert.deepEqual(instanceProblems(withBoss({ ...arcFields, arc: [split, { ...picking, unlock: [...allNot, { kind: 'phase', phase: 'reign' }] }, everything] } as Partial<Persona>)), []);
+});
+
+test('not with any value but true names isTrue', () => {
+  assert.match(arcWith([split, { ...picking, unlock: [{ kind: 'beatLanded', beat: 'split', not: false }] }]), /beat "picking-apart".*unlock 1.*\(isTrue\)/);
+  assert.match(afterWith({ ...unfinished, unlock: [{ kind: 'beatLanded', beat: 'split', of: 'predecessor', not: 1 }] }), /beat "unfinished".*\(isTrue\)/);
+});
+
+test('the beat bound counts aftermath beats with the rest', () => {
+  const some = (n: number, key: string) => Array.from({ length: n }, (_, i) => ({ ...unfinished, key: `${key}${i}` }));
+  assert.match(announcedOf({ arc: [], miniArcs: [], holdsBack: [], aftermath: some(25, 'a') }), /25 beats.*\(atMost\(24\)\)/);
+  assert.match(announcedOf({ arc: [split, picking, everything], miniArcs: [lap], holdsBack: [], aftermath: some(21, 'a') }), /25 beats.*\(atMost\(24\)\)/);
+  assert.deepEqual(instanceProblems(withBoss({ ...arcFields, arc: [split, picking, everything], miniArcs: [lap], holdsBack: [], aftermath: some(20, 'a') } as Partial<Persona>)), []);
+});
+
+test('a bundle ref with an of that is not predecessor is refused, and in the aftermath a plain reference stays in the aftermath', () => {
+  const bogus = { ...restore, bundle: { name: 'R', parts: [{ role: 'back', kind: 'moveThread', params: { from: { role: 'minus', beat: 'split', of: 'bogus' }, into: { role: 'home' } } }] } };
+  assert.match(afterWith(bogus), /beat "restore".*part "back".*\(oneOf\(predecessor\)\)/);
+  // A plain beatLanded in the aftermath names an aftermath beat, never one of the arc.
+  assert.match(afterWith({ ...unfinished, unlock: [{ kind: 'beatLanded', beat: 'split' }] }), /beat "unfinished".*"split".*\(beatOfPersona\)/);
+  // ...and an earlier one: waiting on itself or a later aftermath beat is refused.
+  assert.match(afterWith({ ...unfinished, unlock: [{ kind: 'beatLanded', beat: 'restore' }] }, restore), /beat "unfinished".*"restore".*\(earlierBeat\)/);
+  assert.deepEqual(instanceProblems(withBoss({ ...announcedFields, aftermath: [restore, { ...unfinished, unlock: [{ kind: 'beatLanded', beat: 'restore' }] }] } as Partial<Persona>)), []);
+  // A plain board ref in the aftermath names an aftermath beat's bundle, not the arc's.
+  assert.match(afterWith({ ...unfinished, unlock: [{ kind: 'boardActivity', board: { role: 'minus', beat: 'split' }, days: 7, above: 1 }] }), /beat "unfinished".*"split".*\(beatOfPersona\)/);
+  assert.deepEqual(instanceProblems(withBoss({ ...announcedFields, aftermath: [restore, { ...unfinished, unlock: [{ kind: 'boardActivity', board: { role: 'home', beat: 'restore' }, days: 7, above: 1 }] }] } as Partial<Persona>)), []);
+  const later = { ...restore, bundle: { name: 'R', parts: [{ role: 'back', kind: 'moveThread', params: { from: { role: 'home', beat: 'unfinished' }, into: { role: 'home' } } }] } };
+  assert.match(afterWith(later, { ...unfinished, bundle: { name: 'U', parts: [{ role: 'home', kind: 'createBoard', params: {} }] } }), /beat "restore".*part "back".*"unfinished".*\(earlierBeat\)/);
+});
+
 // Cosmetics: gear, trophies and Random Events (docs/plans/2026-11-04-cosmetics-plan.md, Task 1).
 const cosmeticsSettings = (events: Partial<Settings['cosmetics']['events']>): Settings => ({ ...settings, cosmetics: { ...settings.cosmetics, events: { ...settings.cosmetics.events, ...events } } });
 const trophied = (over: Partial<Instance['trophies']>): Instance => ({ ...good, trophies: { ...good.trophies, ...over } });
@@ -1233,10 +1729,124 @@ test('an event outcome has a line, and a gear or card line says {item}', () => {
 });
 
 test('the event odds are never a promise the draw cannot keep: a rarity with no item at it is a problem', () => {
-  assert.match(said({ ...good, settings: cosmeticsSettings({ gearRarity: { legendary: 1 } }) }), /events\.gearRarity names legendary, and the instance has no gear of that rarity/);
-  assert.match(said({ ...good, settings: cosmeticsSettings({ cardRarity: { legendary: 1 } }) }), /events\.cardRarity names legendary, and the instance has no card of that rarity/);
-  assert.match(said({ ...good, gear: good.gear.filter((g) => g.rarity !== 'rare') }), /events\.gearRarity names rare, and the instance has no gear of that rarity/);
+  assert.match(said({ ...good, settings: cosmeticsSettings({ gearRarity: { legendary: 1 } }) }), /events\.gearRarity names legendary, and the instance has no gear of that rarity that can be drawn/);
+  assert.match(said({ ...good, settings: cosmeticsSettings({ cardRarity: { legendary: 1 } }) }), /events\.cardRarity names legendary, and the instance has no card of that rarity that can be drawn/);
+  assert.match(said({ ...good, gear: good.gear.filter((g) => g.rarity !== 'rare') }), /events\.gearRarity names rare, and the instance has no gear of that rarity that can be drawn/);
   assert.match(said({ ...good, settings: cosmeticsSettings({ gearRarity: {} }) }), /setting "cosmetics"/);
+});
+
+// Event rarity (docs/plans/2026-11-26-event-rarity-plan.md, Task 1).
+test('events.eventRarity is required, weighs one or more known rarities, and each weight is a positive whole number', () => {
+  const bad = (events: unknown) => settingsProblems({ ...settings, cosmetics: { ...settings.cosmetics, events } } as unknown as Settings).join('\n');
+  const { eventRarity: _gone, ...without } = settings.cosmetics.events;
+  assert.match(bad(without), /"events\.eventRarity"/);
+  assert.match(bad({ ...settings.cosmetics.events, eventRarity: {} }), /"events\.eventRarity" must give at least one weight/);
+  assert.match(bad({ ...settings.cosmetics.events, eventRarity: { epic: 1 } }), /"events\.eventRarity\.epic" is not one of events\.eventRarity.s fields \(common, uncommon, rare, legendary\)/);
+  assert.match(bad({ ...settings.cosmetics.events, eventRarity: { common: 0 } }), /"events\.eventRarity\.common" has a weight of 0/);
+  assert.equal(bad(settings.cosmetics.events), '');
+  assert.match(settingsProblems({ ...settings, cosmetics: 5 } as unknown as Settings).join('\n'), /eventRarity/, 'the shape sentence names it');
+});
+
+const attic = { key: 'attic', outcome: 'gear', rarity: 'rare', item: 'hat', text: 'You find the {item}.' } as const;
+const hat = { key: 'hat', name: 'Hat', line: 'A hat.', rarity: 'rare', eventOnly: true } as const;
+const withEvents = (over: Partial<Instance> & { lines: Instance['events']['lines'] }): Instance => ({ ...good, ...over, events: { lines: over.lines } });
+const lineOf = (over: Record<string, unknown>) => [...good.events.lines, { key: 'x', outcome: 'gear', text: 'A {item}.', ...over }] as Instance['events']['lines'];
+
+test('an event-only piece of gear that an event names is whole', () => {
+  assert.deepEqual(instanceProblems(withEvents({ gear: [...good.gear, hat], lines: [...good.events.lines, attic] })), []);
+});
+
+test('a rare event naming common gear passes', () => {
+  assert.deepEqual(instanceProblems(withEvents({ lines: lineOf({ rarity: 'rare', item: 'cap' }) })), []);
+});
+
+test('an uncommon event naming uncommon gear passes', () => {
+  assert.deepEqual(instanceProblems(withEvents({ lines: lineOf({ rarity: 'uncommon', item: 'monocle' }) })), []);
+});
+
+test('an event line\'s rarity is one of the four', () => {
+  assert.match(said(withEvents({ lines: lineOf({ rarity: 'mythic' }) })), /event line "x" has the rarity "mythic"; a rarity is common, uncommon, rare or legendary/);
+});
+
+test('only a gear or card event gives an item', () => {
+  assert.match(said(withEvents({ lines: [...good.events.lines, { key: 'x', outcome: 'line', text: 'Hi.', item: 'cap' }] as Instance['events']['lines'] })), /event line "x" is a line event and names the item "cap"; only a gear or card event gives an item/);
+});
+
+test('a gear event names gear the instance has', () => {
+  assert.match(said(withEvents({ lines: lineOf({ item: 'ghost' }) })), /event line "x" names the gear "ghost", and the instance has no such gear/);
+});
+
+test('a card\'s key is no gear', () => {
+  assert.match(said(withEvents({ lines: lineOf({ item: 'a' }) })), /event line "x" names the gear "a", and the instance has no such gear/);
+});
+
+test('a card event names a card the instance has', () => {
+  assert.match(said(withEvents({ lines: lineOf({ outcome: 'card', item: 'ghost' }) })), /event line "x" names the card "ghost", and the instance has no such card/);
+});
+
+test('a gear\'s key is no card', () => {
+  assert.match(said(withEvents({ lines: lineOf({ outcome: 'card', item: 'cap' }) })), /event line "x" names the card "cap", and the instance has no such card/);
+});
+
+test('a common gear event may not name rare gear', () => {
+  assert.match(said(withEvents({ lines: lineOf({ item: 'crown' }) })), /event line "x" is common and names the rare gear "crown"; an event is at least as rare as the item it gives/);
+});
+
+test('a common card event may not name a rare card', () => {
+  assert.match(said(withEvents({ lines: lineOf({ outcome: 'card', item: 'c' }) })), /event line "x" is common and names the rare card "c"; an event is at least as rare as the item it gives/);
+});
+
+const onlyCard = [packCards[0]!, { ...packCards[1]!, eventOnly: true }, packCards[2]!] as Instance['cards'];
+
+test('an event-only piece of gear that no event names could never be found', () => {
+  assert.match(said({ ...good, gear: [...good.gear, hat] }), /gear "hat" is event-only and no event line names it, so it could never be found/);
+});
+
+test('an event-only card that no event names could never be found', () => {
+  assert.match(said({ ...good, cards: onlyCard }), /card "b" is event-only and no event line names it, so it could never be found/);
+});
+
+test('an event-only piece of gear named only at a rarity eventRarity does not weigh could never be found', () => {
+  const lines = [...good.events.lines, { ...attic, rarity: 'legendary' }] as Instance['events']['lines'];
+  assert.match(said({ ...withEvents({ gear: [...good.gear, hat], lines }), settings: cosmeticsSettings({ eventRarity: { common: 1 } }) }), /gear "hat" is event-only and no event line at a rarity events\.eventRarity weighs names it, so it could never be found/);
+});
+
+test('an event-only card named only at a rarity eventRarity does not weigh could never be found', () => {
+  assert.match(said({ ...withEvents({ cards: onlyCard, lines: lineOf({ outcome: 'card', rarity: 'legendary', item: 'b' }) }), settings: cosmeticsSettings({ eventRarity: { common: 1 }, cardRarity: { common: 1 } }) }), /card "b" is event-only and no event line at a rarity events\.eventRarity weighs names it, so it could never be found/);
+});
+
+test('an event-only card named only by a gear event could never be found', () => {
+  const lines = [...good.events.lines, { key: 'x', outcome: 'gear', text: 'A {item}.', item: 'b' }] as Instance['events']['lines'];
+  assert.match(said({ ...withEvents({ cards: onlyCard, lines }), settings: cosmeticsSettings({ cardRarity: { common: 1 } }) }), /card "b" is event-only and no event line names it, so it could never be found/);
+});
+
+test('an event-only card that is also retired and named by no event passes', () => {
+  assert.deepEqual(instanceProblems({ ...good, cards: [packCards[0]!, { ...packCards[1]!, eventOnly: true, retired: true }, packCards[2]!] as Instance['cards'], settings: cosmeticsSettings({ cardRarity: { common: 1 } }) }), []);
+});
+
+test('an event-only card that an event names passes', () => {
+  assert.deepEqual(instanceProblems({ ...withEvents({ cards: onlyCard, lines: lineOf({ outcome: 'card', rarity: 'uncommon', item: 'b' }) }), settings: cosmeticsSettings({ cardRarity: { common: 1 } }) }), []);
+});
+
+const onlyCommon = { ...settings, cosmetics: { ...settings.cosmetics, events: { ...settings.cosmetics.events, eventRarity: { common: 1 } } } };
+const rareGearLines = good.events.lines.map((l) => (l.outcome === 'gear' ? { ...l, rarity: 'rare' as const } : l));
+
+test('an outcome whose events all sit at rarities eventRarity does not weigh would have nothing to say', () => {
+  assert.match(said({ ...withEvents({ lines: rareGearLines }), settings: onlyCommon }), /the events' outcome "gear" has no event line at a rarity events\.eventRarity weighs, and a Random Event that picks it would have nothing to say/);
+});
+
+test('an outcome with one event at a rarity eventRarity weighs passes', () => {
+  assert.deepEqual(instanceProblems({ ...withEvents({ lines: [...rareGearLines, { key: 'also', outcome: 'gear', text: 'A {item}.' }] }), settings: onlyCommon }), []);
+});
+
+test('a gear rarity every piece of is event-only cannot be named by the event odds', () => {
+  const onlyRare = [...good.gear.filter((g) => g.rarity !== 'rare'), { ...hat, key: 'crown' }];
+  assert.match(said({ ...good, gear: onlyRare, events: { lines: [...good.events.lines, { ...attic, item: 'crown' }] } }), /events\.gearRarity names rare, and the instance has no gear of that rarity that can be drawn/);
+});
+
+test('a card rarity every card of is event-only cannot be named by the event odds', () => {
+  const cards = [packCards[0]!, packCards[1]!, { ...packCards[2]!, eventOnly: true }] as Instance['cards'];
+  assert.match(said(withEvents({ cards, lines: lineOf({ outcome: 'card', rarity: 'rare', item: 'c' }) })), /events\.cardRarity names rare, and the instance has no card of that rarity that can be drawn/);
 });
 
 test('an event weight is a positive whole number, and only none may be 0', () => {
@@ -1327,4 +1937,416 @@ test('needsMessage is a sentence for a cast or a use, and nothing for a set', ()
   assert.match(say({ needsMessage: true }), /card "splat" needsMessage true; it is the sentence a blank message is refused with/);
   assert.match(say({ needsMessage: 'x'.repeat(201) }), /card "splat" needsMessage is longer than 200 characters/);
   assert.match(say({ play: 'set', trap: { trigger: { on: 'cast' } }, needsMessage: 'say something' }), /card "splat" needs a message, and only a cast or a use carries one/);
+});
+
+test('the old voice window settings each refuse a value outside their bounds, in their own words', () => {
+  const bad = (k: string, v: unknown) => settingsProblems({ ...settings, [k]: v } as unknown as Settings).join('\n');
+  for (const v of [63, 1_000_001, 100.5]) assert.match(bad('oldVoiceWindow', v), /setting "oldVoiceWindow" is .*; it must be a whole number of tokens from 64 to 1,000,000/, String(v));
+  assert.match(bad('oldVoiceTokenizer', 'llama'), /setting "oldVoiceTokenizer" is "llama"; it must be "gpt2" or "bytes"/);
+  assert.match(bad('oldVoicePromptFloor', 0), /setting "oldVoicePromptFloor" is 0; it must be a whole number of tokens, at least 1/);
+  assert.match(bad('cardWriteFullShare', 1.5), /setting "cardWriteFullShare" is 1.5; it must be a number from 0 to 1/);
+  for (const v of [6, 2.5, -1]) assert.match(bad('cardWriteTopUps', v), /setting "cardWriteTopUps" is .*; it must be a whole number from 0 to 5/, String(v));
+  for (const [k, v] of [['oldVoiceWindow', 64], ['oldVoiceWindow', 1_000_000], ['oldVoiceTokenizer', 'bytes'], ['cardWriteFullShare', 0], ['cardWriteFullShare', 1], ['cardWriteTopUps', 0], ['cardWriteTopUps', 5]] as const) {
+    assert.deepEqual(settingsProblems({ ...settings, [k]: v, ...(k === 'oldVoiceWindow' ? { oldVoicePromptFloor: 1 } : {}) } as unknown as Settings), [], `${k} = ${v}`);
+  }
+});
+
+test('a prompt floor at or above the window is held: each row keeps its own bounds and no pair is refused (design section 4)', () => {
+  const said = (window: number, floor: number) => settingsProblems({ ...settings, oldVoiceWindow: window, oldVoicePromptFloor: floor });
+  for (const [w, f] of [[1024, 1024], [1024, 2000], [64, 256], [64, 1]] as const) assert.deepEqual(said(w, f), [], `${w} / ${f}`);
+  assert.deepEqual(said(1024, 1023), []);
+  const tuned = { ...good, settings: { ...good.settings, oldVoiceWindow: 64, oldVoicePromptFloor: 256 } } as Instance;
+  assert.deepEqual(instanceProblems(tuned), [], 'the instance with such tuned values is whole');
+  // Each side still has its own sentence.
+  assert.equal(said(63, 256).length, 1);
+  assert.equal(said(1024, 0).length, 1);
+});
+
+test('a card that replies is a cast card that reaches a post alone, stack 1, and never writes; a card that keeps is a cast card on one thread or one character with a time up', () => {
+  const day = { unit: 'day', count: 1 };
+  const writes = { tokens: () => 40, frame: () => ({ prompt: '', stop: [] as string[] }) };
+  const bad = (over: Record<string, unknown>) => instanceProblems(withCards({ rarity: 'rare', ...over })).join('\n');
+  assert.equal(bad({ replies: true }), '', 'a well-formed card that replies');
+  assert.equal(bad({ replies: true, reaches: ['post'], stack: 1 }), '');
+  assert.match(bad({ replies: 'yes' }), /card "splat" replies "yes"; replies is true or left out/);
+  assert.match(bad({ replies: false }), /card "splat" replies false; replies is true or left out/);
+  assert.match(bad({ replies: true, play: 'use', gimmick: { kind: 'ward', flavors: ['salty'] }, lasts: day }), /card "splat" replies, and only a cast card does/);
+  assert.match(bad({ replies: true, reaches: ['post', 'thread'], lasts: day }), /card "splat" replies, and a card that replies reaches a post alone/);
+  assert.match(bad({ replies: true, reaches: ['thread'], lasts: day }), /card "splat" replies, and a card that replies reaches a post alone/);
+  assert.match(bad({ replies: true, stack: 2 }), /card "splat" replies, and a card that replies has a stack of 1/);
+  assert.match(bad({ replies: true, writes }), /card "splat" replies and writes; a card that replies does not write/);
+  assert.equal(bad({ keeps: true, reaches: ['thread'], lasts: day }), '', 'a well-formed card that keeps');
+  assert.match(bad({ keeps: 'yes', reaches: ['thread'], lasts: day }), /card "splat" keeps "yes"; keeps is true or left out/);
+  assert.match(bad({ keeps: true }), /card "splat" keeps, and only a cast card that reaches one thread or one character, with a time up, does/, 'a post');
+  assert.match(bad({ keeps: true, reaches: ['thread', 'board'], lasts: day, rarity: 'legendary' }), /card "splat" keeps, and only a cast card that reaches one thread or one character, with a time up, does/, 'two reaches');
+  assert.equal(bad({ keeps: true, reaches: ['character'], lasts: day }), '', 'a well-formed card that keeps on a character');
+  assert.match(bad({ keeps: true, reaches: ['character', 'thread'], lasts: day }), /card "splat" keeps, and only a cast card that reaches one thread or one character, with a time up, does/, 'a character and a thread');
+  assert.match(bad({ keeps: true, reaches: ['post'] }), /card "splat" keeps, and only a cast card that reaches one thread or one character, with a time up, does/, 'a post named');
+  assert.match(bad({ keeps: true, reaches: ['character'] }), /card "splat" keeps, and only a cast card that reaches one thread or one character, with a time up, does/, 'a character with no time up');
+  assert.match(bad({ keeps: true, reaches: ['thread'] }), /card "splat" keeps, and only a cast card that reaches one thread or one character, with a time up, does/, 'no time up');
+  assert.match(bad({ keeps: true, reaches: ['thread'], lasts: day, play: 'use', gimmick: { kind: 'ward', flavors: ['salty'] } }), /card "splat" keeps, and only a cast card that reaches one thread or one character, with a time up, does/, 'a use card');
+});
+
+test('a discipline is one of four kinds on a cast card, held apart from the effects that write, reply, keep, skim, score, ride on a gimmick, draw, run a drive or need a message', () => {
+  const day = { unit: 'day', count: 1 };
+  const week = { unit: 'week', count: 1 };
+  const writes = { tokens: () => 40, frame: () => ({ prompt: '', stop: [] as string[] }) };
+  const bad = (over: Record<string, unknown>) => instanceProblems(withCards({ rarity: 'rare', ...over })).join('\n');
+  const relief = { discipline: { kind: 'relief', points: 'lightestBand' }, reaches: ['character'] };
+  assert.equal(bad(relief), '', 'a well-formed relief: no time up asked, since it is over when it lands');
+  assert.equal(bad({ discipline: { kind: 'relief', points: 'all' }, reaches: ['character'] }), '');
+  assert.equal(bad({ discipline: { kind: 'unban' }, reaches: ['character'] }), '', 'a well-formed unban');
+  assert.equal(bad({ discipline: { kind: 'fall' }, reaches: ['post'] }), '', 'a well-formed fall');
+  assert.equal(bad({ discipline: { kind: 'fall' }, stack: 1 }), '', 'a fall reaches a post by default');
+  assert.equal(bad({ discipline: { kind: 'watch', weight: 2 }, reaches: ['character'], lasts: week }), '', 'a well-formed watch');
+  assert.match(bad({ discipline: 'relief', reaches: ['character'] }), /card "splat" has a discipline that is not an object with a kind/);
+  assert.match(bad({ discipline: { kind: 'smite' }, reaches: ['character'] }), /card "splat" has the discipline kind "smite"; a discipline is relief, unban, fall or watch/);
+  assert.match(bad({ ...relief, play: 'use', gimmick: { kind: 'ward', flavors: ['salty'] }, lasts: day }), /card "splat" has a discipline, and only a cast card does/);
+  assert.match(bad({ ...relief, play: 'set', trap: { trigger: { on: 'cast' } }, catches: () => 'a' }), /card "splat" has a discipline, and only a cast card does/);
+  assert.match(bad({ discipline: { kind: 'relief', points: 'some' }, reaches: ['character'] }), /card "splat" has a relief of "some"; relief takes the lightestBand or all/);
+  for (const d of [{ kind: 'relief', points: 'all' }, { kind: 'unban' }]) {
+    const name = d.kind; const an = name === 'unban' ? 'an unban' : 'a relief';
+    assert.match(bad({ discipline: d, reaches: ['post'] }), new RegExp(`card "splat" has ${an}, and ${an} reaches a character alone`));
+    assert.match(bad({ discipline: d, reaches: ['character', 'thread'], lasts: day }), new RegExp(`${an} reaches a character alone`));
+    assert.match(bad({ discipline: d }), new RegExp(`${an} reaches a character alone`), 'no reaches means a post');
+    assert.match(bad({ discipline: d, reaches: ['character'], lasts: day }), new RegExp(`card "splat" has ${an} and a time up; ${an} is over when it lands and has none`));
+    assert.match(bad({ discipline: d, reaches: ['character'], stack: 2 }), new RegExp(`card "splat" has ${an} and a stack; ${an} is over when it lands and has none`));
+    assert.match(bad({ discipline: d, reaches: ['character'], stack: 1 }), new RegExp(`has ${an} and a stack`), 'any stack, even 1');
+    assert.match(bad({ discipline: d, reaches: ['character'], pins: true }), new RegExp(`card "splat" has ${an} and pins`));
+  }
+  assert.doesNotMatch(bad(relief), /reaches beyond a post with no time up/, 'an instant card needs no time up');
+  assert.match(bad({ discipline: { kind: 'watch', weight: 2 }, reaches: ['character'] }), /reaches beyond a post with no time up/, 'a watch is not instant');
+  assert.match(bad({ discipline: { kind: 'fall' }, reaches: ['post', 'character'], lasts: day }), /card "splat" has a fall, and a fall reaches a post alone/);
+  assert.match(bad({ discipline: { kind: 'fall' }, reaches: ['thread'], lasts: day }), /a fall reaches a post alone/);
+  assert.match(bad({ discipline: { kind: 'fall' }, stack: 2 }), /card "splat" has a fall, and a fall has a stack of 1/);
+  assert.match(bad({ discipline: { kind: 'fall' }, lasts: day }), /card "splat" has a fall and a time up; a fall lasts until a filing spends it/);
+  assert.match(bad({ discipline: { kind: 'watch', weight: 2 }, reaches: ['post'], lasts: day }), /card "splat" has a watch, and a watch reaches a character alone/);
+  assert.match(bad({ discipline: { kind: 'watch', weight: 2 }, reaches: ['character'] }), /card "splat" has a watch with no time up \(lasts\); a watch ends at its time/);
+  for (const weight of [1, 0.5, 11, Infinity, NaN, '2', undefined]) {
+    assert.match(bad({ discipline: { kind: 'watch', weight }, reaches: ['character'], lasts: week }), /card "splat" has a watch of weight .*; weight is a number above 1 and at most 10/, String(weight));
+  }
+  assert.equal(bad({ discipline: { kind: 'watch', weight: 10 }, reaches: ['character'], lasts: week }), '', 'ten is the most');
+  const held: [string, Record<string, unknown>][] = [
+    ['writes', { writes }], ['replies', { replies: true }], ['keeps', { keeps: true, reaches: ['thread'], lasts: day }], ['a skim', { skim: { share: 0.1 }, lasts: week }],
+    ['scoresAs', { scoresAs: true }], ['a gimmick', { gimmick: { kind: 'earn', by: 1.2 } }], ['draws', { draws: ['a'] }], ['a message', { needsMessage: 'say why' }],
+    ['a drive', { drive: {} }], ['a surface', { surface: {} }],
+  ];
+  for (const [what, over] of held) assert.match(bad({ discipline: { kind: 'fall' }, ...over }), /card "splat" has a fall and (writes|replies|keeps|a skim|scoresAs|a gimmick|draws|needsMessage|a drive|a surface); a card with a discipline has no other effect/, what);
+});
+
+test('a card that cuts is a cast card on a post or a character, with no time up and no other effect', () => {
+  const bad = (over: Record<string, unknown>) => instanceProblems(withCards({ rarity: 'rare', reaches: ['post', 'character'], cuts: { upTo: 'rare' }, ...over })).join('\n');
+  assert.equal(bad({}), '', 'a well-formed card that cuts: no time up asked, since it is over when it lands');
+  assert.equal(bad({ rarity: 'legendary', cuts: { upTo: 'legendary' } }), '');
+  assert.match(bad({ cuts: { upTo: 'mythic' } }), /card "splat" has cuts up to "mythic"; a rarity is common, uncommon, rare or legendary/);
+  assert.match(bad({ cuts: {} }), /card "splat" has cuts up to nothing; a rarity is common/);
+  assert.match(bad({ play: 'use', gimmick: { kind: 'ward', flavors: ['salty'] }, lasts: { unit: 'day', count: 1 } }), /card "splat" has cuts and is not a cast card/);
+  assert.match(bad({ rarity: 'uncommon' }), /card "splat" has cuts up to rare, rarer than the card/);
+  assert.match(bad({ reaches: ['post', 'thread'], lasts: { unit: 'day', count: 1 } }), /card "splat" has cuts and reaches a thread; a card that cuts reaches a post or a character/);
+  assert.match(bad({ reaches: ['board'], lasts: { unit: 'day', count: 1 } }), /card "splat" has cuts and reaches a board; a card that cuts reaches a post or a character/);
+  assert.match(bad({ lasts: { unit: 'day', count: 1 } }), /card "splat" has cuts and a time up \(lasts\); a card that cuts is over when it lands/);
+  const held: [string, Record<string, unknown>][] = [
+    ['a gimmick', { gimmick: { kind: 'earn', by: 1.2 } }], ['a skim', { skim: { share: 0.1 }, lasts: { unit: 'week', count: 1 } }], ['a discipline', { discipline: { kind: 'unban' } }],
+    ['writes', { writes: { tokens: () => 40, frame: () => ({ prompt: '', stop: [] as string[] }) } }], ['replies', { replies: true }], ['scoresAs', { scoresAs: true }],
+    ['draws', { draws: ['a'] }], ['a drive', { drive: {} }], ['a surface', { surface: {} }], ['needsMessage', { needsMessage: 'say why' }],
+  ];
+  for (const [what, over] of held) assert.match(bad(over), new RegExp(`card "splat" has cuts and ${what}; a card that cuts has no other effect`), what);
+  for (const [field, said] of [['stack', 'a stack'], ['pins', 'pins']] as const) {
+    assert.match(bad({ [field]: field === 'pins' ? true : 1 }), new RegExp(`card "splat" has cuts and ${said}; a card that cuts is over when it lands and has none`), field);
+  }
+});
+
+// Fixed packs and the starting pack (docs/plans/2026-11-18-starter-pack-plan.md, Task 1).
+test('a fixed pack and a starting pack that agree have no problems', () => {
+  const fixed = { key: 'starter', contents: ['a', 'a', 'c'] };
+  const world = stocked({ packs: [fixed], machine: [], settings: { ...good.settings, startingPack: 'starter' } });
+  assert.deepEqual(instanceProblems(world), []);
+});
+
+test('a pack is a pull pack or a fixed pack, never both and never neither', () => {
+  const refusedOnce = (packs: unknown[]) => instanceProblems(stocked({ packs: packs as never, machine: [] })).filter((p) => p.includes('pack "p"'));
+  assert.deepEqual(refusedOnce([{ key: 'p', pulls: [{ weights: { common: 1 } }], contents: ['a'] }]), ['pack "p" has both pulls and contents; a pack is one or the other']);
+  assert.deepEqual(refusedOnce([{ key: 'p' }]), ['pack "p" has neither pulls nor contents']);
+});
+
+test('a fixed pack has cards, each one the instance has and sells', () => {
+  assert.match(said(stocked({ packs: [{ key: 'f', contents: [] }], machine: [] })), /pack "f" has no cards in its contents/);
+  assert.match(said(stocked({ packs: [{ key: 'f', contents: ['a', 'ghost'] }], machine: [] })), /pack "f" holds "ghost", and the instance has no such card/);
+  const writer = testCard({ key: 'w', writes: { kind: 'x' } });
+  const world = (oldVoice: boolean) => stocked({ cards: [writer, ...packCards], packs: [{ key: 'f', contents: ['a', 'w'] }], machine: [], settings: { ...good.settings, oldVoice } });
+  assert.match(said(world(false)), /pack "f" holds "w", which this instance withholds/);
+  assert.doesNotMatch(said(world(true)), /pack "f"/);
+});
+
+test('a fixed pack leaves nothing out', () => {
+  assert.match(said(stocked({ packs: [{ key: 'f', contents: ['a'], leaves: ['b'] } as never], machine: [] })), /pack "f" is fixed and has a leaves list; a fixed pack leaves nothing out/);
+});
+
+test('a starting pack is a fixed pack the instance has, or null', () => {
+  const withStart = (startingPack: unknown, packs: Instance['packs']) => stocked({ packs, machine: [], settings: { ...good.settings, startingPack } as never });
+  const fixed = { key: 'f', contents: ['a'] };
+  const pull = { key: 'p', pulls: [{ weights: { common: 1 } }] };
+  assert.match(said(withStart('ghost', [fixed])), /setting "startingPack" is "ghost".*no pack of this instance's/);
+  assert.match(said(withStart('p', [pull, fixed])), /setting "startingPack" is "p".*pull pack.*fixed/);
+  assert.deepEqual(instanceProblems(withStart(null, [fixed, pull])), []);
+  assert.match(settingsProblems({ ...settings, startingPack: 7 } as never).join('\n'), /startingPack/);
+});
+
+test('a Turn cooldown is never shorter than a settlement window (#931), a month counting 28 days in the cooldown and 31 in the window', () => {
+  const pair = (turnCooldown: Settings['turnCooldown'], settlementLength: Settings['settlementLength']) =>
+    settingsProblems({ ...settings, turnCooldown, settlementLength }).filter((p) => p.includes('settlementLength'));
+  const refused = /^setting "turnCooldown" is .*; it must be a span no shorter than settlementLength/;
+  assert.match(pair({ unit: 'day', count: 6 }, { unit: 'week', count: 1 }).join('\n'), refused, 'six days against a week');
+  assert.match(pair({ unit: 'day', count: 30 }, { unit: 'month', count: 1 }).join('\n'), refused, 'a 31-day month outlasts 30 days');
+  assert.match(pair({ unit: 'month', count: 1 }, { unit: 'month', count: 2 }).join('\n'), refused, 'a month against two');
+  assert.match(pair({ unit: 'month', count: 1 }, { unit: 'day', count: 29 }).join('\n'), refused, 'a 28-day month is shorter than 29 days');
+  assert.match(pair({ unit: 'month', count: 1 }, { unit: 'day', count: 30 }).join('\n'), refused, 'a 28-day month is shorter than 30 days');
+  assert.deepEqual(pair({ unit: 'day', count: 31 }, { unit: 'month', count: 1 }), [], 'thirty-one days cover any month');
+  assert.deepEqual(pair({ unit: 'month', count: 1 }, { unit: 'week', count: 4 }), [], 'any month covers four weeks');
+  assert.deepEqual(pair({ unit: 'month', count: 1 }, { unit: 'month', count: 1 }), [], 'a month covers a month');
+  assert.deepEqual(pair({ unit: 'week', count: 1 }, { unit: 'day', count: 7 }), [], 'a week covers seven days');
+  assert.deepEqual(pair({ unit: 'day', count: 30 }, { unit: 'day', count: 1 }), [], 'the defaults');
+  assert.deepEqual(settingsProblems(settings), [], 'the whole of the test settings, unfiltered');
+  // A row that is not a span is its own refusal, never this one.
+  assert.deepEqual(pair({ unit: 'day', count: 0 }, { unit: 'week', count: 1 }), []);
+});
+
+// Cards that have left: out of print, renamed (formerly) and withdrawn (docs/plans/2026-11-20-card-retirement-plan.md, Task 1).
+const leftWith = (over: Partial<Instance>): Instance => stocked({ packs: [], machine: [], ...over });
+const retiredB = [packCards[0]!, { ...packCards[1]!, retired: true }, packCards[2]!] as Instance['cards'];
+
+test('an instance with a retired card, a formerly and a withdrawn key has no problems', () => {
+  const cards = [packCards[0]!, { ...packCards[1]!, retired: true }, { ...packCards[2]!, formerly: [{ key: 'old-c', name: 'Old C' }] }] as Instance['cards'];
+  assert.deepEqual(instanceProblems(leftWith({ cards, withdrawn: [{ key: 'gone', name: 'Gone', refund: 100 }] })), []);
+});
+
+test('a key is in one of cards, formerly and withdrawn, never two', () => {
+  const formerly = (key: string) => [packCards[0]!, { ...packCards[1]!, formerly: [{ key, name: 'X' }] }, packCards[2]!] as Instance['cards'];
+  assert.match(said(leftWith({ cards: formerly('a') })), /key "a" is a card and was a card's formerly/);
+  assert.match(said(leftWith({ withdrawn: [{ key: 'a', name: 'A', refund: 100 }] })), /key "a" is a card and withdrawn/);
+  assert.match(said(leftWith({ cards: formerly('old'), withdrawn: [{ key: 'old', name: 'Old', refund: 100 }] })), /key "old" is a card's formerly and withdrawn/);
+  const twice = [{ ...packCards[0]!, formerly: [{ key: 'old', name: 'Old' }] }, { ...packCards[1]!, formerly: [{ key: 'old', name: 'Old' }] }, packCards[2]!] as Instance['cards'];
+  assert.match(said(leftWith({ cards: twice })), /key "old" is a card's formerly twice/);
+  assert.match(said(leftWith({ withdrawn: [{ key: 'g', name: 'G', refund: 1 }, { key: 'g', name: 'G', refund: 1 }] })), /withdrawn key "g" is used twice/);
+});
+
+test('a formerly or withdrawn key is a valid card key', () => {
+  const formerly = [{ ...packCards[0]!, formerly: [{ key: 'Not A Key', name: 'X' }] }, packCards[1]!, packCards[2]!] as Instance['cards'];
+  assert.match(said(leftWith({ cards: formerly })), /formerly key "Not A Key" is not lowercase words joined by hyphens/);
+  assert.match(said(leftWith({ withdrawn: [{ key: '9x', name: 'X', refund: 1 }] })), /withdrawn key "9x" is not lowercase words joined by hyphens/);
+});
+
+test('a refund is a positive whole number of hundredths', () => {
+  for (const refund of [0, -5, 1.5, Number.NaN]) assert.match(said(leftWith({ withdrawn: [{ key: 'gone', name: 'Gone', refund }] })), /withdrawn "gone" refunds .*; a refund is a positive whole number of hundredths/, String(refund));
+});
+
+test('a pack never names a card that is out of print, in its contents or its leaves, and a pull pack reaches none', () => {
+  assert.match(said(leftWith({ cards: retiredB, packs: [{ key: 'f', contents: ['a', 'b'] }] })), /pack "f" holds "b", which is out of print/);
+  assert.match(said(leftWith({ cards: retiredB, packs: [{ key: 'p', pulls: [{ weights: { common: 1 } }], leaves: ['b'] }] })), /pack "p" leaves out "b", which is out of print/);
+  assert.match(said(leftWith({ cards: retiredB, packs: [{ key: 'p', pulls: [{ weights: { uncommon: 1 } }] }] })), /pack "p".*uncommon.*no eligible card/);
+  assert.deepEqual(instanceProblems(leftWith({ cards: retiredB, packs: [{ key: 'p', pulls: [{ weights: { common: 1 } }, { weights: { rare: 1 } }] }] })), []);
+});
+
+test('a pack never names a card that has been renamed or withdrawn', () => {
+  assert.match(said(leftWith({ withdrawn: [{ key: 'gone', name: 'Gone', refund: 100 }], packs: [{ key: 'f', contents: ['a', 'gone'] }] })), /pack "f" holds "gone", and the instance has no such card/);
+});
+
+test('a machine slot never names a card that is out of print', () => {
+  const slot = { item: { card: 'b' }, availability: 'onSale', price: 100 } as const;
+  assert.match(said(leftWith({ cards: retiredB, machine: [slot] })), /the slot for card "b" names a card that is out of print/);
+});
+
+// Event-only cards (docs/plans/2026-11-26-event-rarity-plan.md, Task 1).
+const eventOnlyC = [packCards[0]!, packCards[1]!, { ...packCards[2]!, eventOnly: true }] as Instance['cards'];
+const catches = lineOf({ outcome: 'card', rarity: 'rare', item: 'c' });
+
+test('a fixed pack never holds an event-only card', () => {
+  assert.match(said({ ...leftWith({ cards: eventOnlyC, packs: [{ key: 'p', contents: ['a', 'c'] }] }), events: { lines: catches } }), /pack "p" holds "c", which is event-only; an event-only card is found only through its events/);
+});
+
+test('the machine never sells an event-only card', () => {
+  const slot = { item: { card: 'c' }, availability: 'onSale', price: 100 } as const;
+  assert.match(said({ ...leftWith({ cards: eventOnlyC, machine: [slot] }), events: { lines: catches } }), /the slot for card "c" names an event-only card; an event-only card is found only through its events/);
+});
+
+test('a pull never reaches an event-only card', () => {
+  assert.match(said({ ...leftWith({ cards: eventOnlyC, packs: [{ key: 'p', pulls: [{ weights: { rare: 1 } }] }] }), events: { lines: catches } }), /pack "p", pull 1 names rare, and the pack has no eligible card of that rarity/);
+});
+
+test('a pack may leave an event-only card out', () => {
+  assert.deepEqual(instanceProblems({ ...leftWith({ cards: eventOnlyC, packs: [{ key: 'p', pulls: [{ weights: { common: 1 } }], leaves: ['c'] }] }), events: { lines: catches }, settings: cosmeticsSettings({ cardRarity: { common: 1 } }) }), []);
+});
+
+test('a persona\'s concessions are three to eight lines, each text of at most 280 characters with no brace token but {who}, each problem naming the persona', () => {
+  const lines = (n: number) => Array.from({ length: n }, (_, i) => `Line ${i + 1}, {who}.`);
+  assert.deepEqual(instanceProblems(withBot({ concessions: lines(3) })), []);
+  assert.deepEqual(instanceProblems(withBot({ concessions: lines(8) })), []);
+  assert.deepEqual(instanceProblems(withBot({ concessions: ['x'.repeat(280), 'Fine.', 'Fine, {who}.'] })), []);
+  assert.match(said(withBot({ concessions: lines(2) })), /persona "bot-a" has 2 concessions; it needs 3 to 8/);
+  assert.match(said(withBot({ concessions: lines(9) })), /persona "bot-a" has 9 concessions; it needs 3 to 8/);
+  assert.match(said(withBot({ concessions: undefined as never })), /persona "bot-a" has no concessions/);
+  assert.match(said(withBot({ concessions: ['Fine.', '  ', 'Fine, {who}.'] })), /persona "bot-a"'s concession 2 is blank/);
+  assert.match(said(withBot({ concessions: ['Fine.', 'x'.repeat(281), 'Fine, {who}.'] })), /persona "bot-a"'s concession 2 is 281 characters; at most 280/);
+  assert.match(said(withBot({ concessions: ['Fine, {name}.', 'Fine.', 'Fine, {who}.'] })), /persona "bot-a"'s concession 1 uses \{name\}; the only token is \{who\}/);
+  assert.match(said(withBoss({ concessions: [7 as never, 'Fine.', 'Fine, {who}.'] })), /persona "boss-a"'s concession 1 is not text/);
+});
+
+test('a formerly or withdrawn entry has a name, and the instance has a withdrawn list', () => {
+  const formerly = [{ ...packCards[0]!, formerly: [{ key: 'old', name: ' ' }] }, packCards[1]!, packCards[2]!] as Instance['cards'];
+  assert.match(said(leftWith({ cards: formerly })), /formerly key "old" has no name/);
+  assert.match(said(leftWith({ withdrawn: [{ key: 'gone', name: '', refund: 100 }] })), /withdrawn "gone" has no name/);
+  assert.match(said(leftWith({ withdrawn: undefined as never })), /the instance has no withdrawn list/);
+});
+
+test('a rewind is a cast card on a post alone, with a time up, and none of what a rewind cannot carry', () => {
+  const week = { unit: 'day', count: 3 };
+  const rewind = { upTo: 'rare' };
+  const ok = { rarity: 'legendary', reaches: ['post'], lasts: week, rewind, drawsEffect: {} };
+  const bad = (more: Record<string, unknown>) => instanceProblems(withCards({ ...ok, ...more })).join('\n');
+  assert.deepEqual(instanceProblems(withCards(ok)), [], 'a well-formed rewind card, which draws an effect');
+  assert.match(bad({ play: 'use', gimmick: { kind: 'ward', upTo: 'common' } }), /card "splat" has a rewind, and only a cast card does/);
+  assert.match(bad({ reaches: ['post', 'thread'] }), /card "splat" has a rewind, and a card with a rewind reaches a post alone/);
+  assert.match(bad({ lasts: undefined }), /card "splat" has a rewind, and a card with a rewind has a time up \(lasts\)/);
+  assert.match(bad({ rewind: null }), /card "splat" has a rewind, and its upTo is one of/, 'a null rewind is a problem, not a crash');
+  assert.match(bad({ rewind: ['rare'] }), /card "splat" has a rewind, and its upTo is one of/);
+  assert.match(bad({ rewind: { upTo: 'mythic' } }), /card "splat" has a rewind, and its upTo is one of common, uncommon, rare or legendary/);
+  for (const [name, value] of [['gimmick', { kind: 'earn', quadrants: ['calmPositive'], by: 0.1 }], ['veil', 'author'], ['reaction', true], ['writes', {}], ['replies', true], ['draws', ['a']], ['drive', {}], ['surface', {}]] as const) {
+    assert.match(bad({ [name]: value }), new RegExp(`card "splat" has a rewind, and a card with a rewind has no ${name}`), name);
+  }
+});
+
+test('a card that wraps another stacks one and reaches a post alone', () => {
+  const bad = (more: Record<string, unknown>) => instanceProblems(withCards({ wraps: true, ...more })).join('\n');
+  assert.deepEqual(instanceProblems(withCards({ wraps: true })), [], 'a well-formed wrapper');
+  assert.deepEqual(instanceProblems(withCards({ wraps: true, stack: 1, reaches: ['post'] })), []);
+  assert.match(bad({ play: 'use', gimmick: { kind: 'ward', upTo: 'common' } }), /card "splat" wraps a card, and a present is a cast card/);
+  assert.match(bad({ stack: 2 }), /card "splat" wraps a card, and a present stacks at most 1/);
+  assert.match(bad({ lasts: { unit: 'day', count: 1 } }), /card "splat" wraps a card, and a present has no time up: nothing returns the gift from a box that wears off/);
+  assert.match(bad({ reaches: ['post', 'thread'] }), /card "splat" wraps a card, and a card that wraps reaches a post alone/);
+  assert.match(bad({ reaches: ['character'] }), /card "splat" wraps a card, and a card that wraps reaches a post alone/);
+});
+
+test('the modBots check holds the quiz settings, naming the field', () => {
+  const mod = (over: Record<string, unknown>) => settingsProblems({ ...settings, modBots: { ...settings.modBots, ...over } }).join('\n');
+  assert.match(mod({ quizQuestionsPerDay: -1 }), /"quizQuestionsPerDay" is not/);
+  assert.match(mod({ quizQuestionsPerDay: undefined }), /"quizQuestionsPerDay" is not/);
+  assert.match(mod({ quizWriteMinutes: 0 }), /"quizWriteMinutes" is not/);
+  assert.match(mod({ quizWriteMinutes: 1.5 }), /"quizWriteMinutes" is not/);
+  assert.deepEqual(settingsProblems({ ...settings, modBots: { ...settings.modBots, quizQuestionsPerDay: 0 } }), [], '0 means the bank always');
+  assert.match(mod({ concessionsPerDay: -1 }), /"concessionsPerDay" is not/);
+  assert.match(mod({ concessionsPerDay: undefined }), /"concessionsPerDay" is not/);
+  assert.match(mod({ concessionWriteMinutes: 0 }), /"concessionWriteMinutes" is not/);
+  assert.match(mod({ concessionWriteMinutes: 1.5 }), /"concessionWriteMinutes" is not/);
+  assert.deepEqual(settingsProblems({ ...settings, modBots: { ...settings.modBots, concessionsPerDay: 0 } }), [], '0 means the stock always');
+});
+
+test('a quiz persona\'s quizBrief is at most 300 characters, and the problem names the persona', () => {
+  const quiz = (quizBrief: unknown) => withBot({ weakness: { kind: 'quiz', questions: [{ question: 'Q?', choices: ['a', 'b'], answer: 'a' }], quizBrief } as never });
+  assert.match(said(quiz('x'.repeat(301))), /"bot-a".*quizBrief.*300 characters/);
+  assert.match(said(quiz(7)), /"bot-a".*quizBrief/);
+  assert.deepEqual(instanceProblems(quiz('x'.repeat(300))), []);
+  assert.deepEqual(instanceProblems(quiz('Ask whether it is on topic.')), []);
+});
+
+/** The object at a dotted path of the settings, or undefined where the path leads nowhere. */
+const at = (root: unknown, path: string): Record<string, unknown> | undefined => {
+  let o: unknown = root;
+  for (const k of path.split('.')) o = typeof o === 'object' && o !== null ? (o as Record<string, unknown>)[k] : undefined;
+  return typeof o === 'object' && o !== null && !Array.isArray(o) ? (o as Record<string, unknown>) : undefined;
+};
+const withExtra = (path: string): Settings => {
+  const copy = structuredClone(settings) as Settings;
+  at(copy, path)!['aFieldFromANewerRelease'] = 1;
+  return copy;
+};
+
+test('every strict setting in SETTING_FIELDS: one extra field is refused, dropped by name, and the rest passes (2026-11-27, D4)', () => {
+  const paths = Object.keys(SETTING_FIELDS).filter((p) => at(settings, p) !== undefined);
+  assert.ok(paths.length >= 25, `the table reaches ${paths.length} paths of the valid settings`);
+  assert.deepEqual(Object.keys(SETTING_FIELDS).filter((p) => at(settings, p) === undefined), [], 'every entry is a path of the settings');
+  for (const path of paths) {
+    const given = withExtra(path);
+    assert.ok(settingsProblems(given).length > 0, `${path}: an extra field is refused`);
+    const { settings: cleaned, dropped } = dropUnknownFields(given);
+    assert.deepEqual(dropped, [`${path}.aFieldFromANewerRelease`], path);
+    assert.deepEqual(settingsProblems(cleaned), [], `${path}: whole after the drop`);
+    assert.deepEqual(cleaned, settings, `${path}: nothing else changed`);
+  }
+});
+
+test('a key under pool.strengths the code does not know is dropped, and a known one stays', () => {
+  const given = structuredClone(settings) as Settings;
+  (given.pool.strengths as Record<string, number>).newTrigger = 3;
+  const { settings: cleaned, dropped } = dropUnknownFields(given);
+  assert.deepEqual(dropped, ['pool.strengths.newTrigger']);
+  assert.deepEqual(cleaned.pool.strengths, settings.pool.strengths);
+});
+
+test('dropUnknownFields does not change its input, and settings with nothing unknown come back equal and drop nothing', () => {
+  const given = withExtra('modBots');
+  const before = structuredClone(given);
+  dropUnknownFields(given);
+  assert.deepEqual(given, before);
+  const clean = dropUnknownFields(settings);
+  assert.deepEqual(clean.dropped, []);
+  assert.deepEqual(clean.settings, settings);
+});
+
+test('the economy is not touched: an unknown key in it is no problem and is never dropped', () => {
+  const given = { ...settings, economy: { ...settings.economy, 'a.newer.bonus': 3 } };
+  const { settings: cleaned, dropped } = dropUnknownFields(given);
+  assert.deepEqual(dropped, []);
+  assert.deepEqual(cleaned.economy, given.economy);
+});
+
+test('a missing field is never filled: a modBots row without quizWriteMinutes still fails after the drop', () => {
+  const { quizWriteMinutes: _gone, ...row } = settings.modBots;
+  const given = { ...settings, modBots: { ...row, aFieldFromANewerRelease: 1 } } as unknown as Settings;
+  const { settings: cleaned, dropped } = dropUnknownFields(given);
+  assert.deepEqual(dropped, ['modBots.aFieldFromANewerRelease']);
+  assert.match(settingsProblems(cleaned).join('\n'), /"quizWriteMinutes" is not/);
+  assert.ok(!('quizWriteMinutes' in cleaned.modBots));
+});
+
+test('malformed shapes pass through dropUnknownFields without a throw, drop nothing, and settingsProblems still names them', () => {
+  const bad: [string, (c: Record<string, any>) => void][] = [
+    ['modBots', (c) => { c.modBots = null; }],
+    ['pool', (c) => { c.pool = 'x'; }],
+    ['pool.sessions.minutes', (c) => { c.pool.sessions.minutes = 5; }],
+    ['pool.strengths', (c) => { c.pool.strengths = []; }],
+    ['warnBar.bands', (c) => { c.warnBar.bands = []; }],
+    ['cosmetics.events', (c) => { c.cosmetics.events = null; }],
+    ['jobGraceMinutes', (c) => { c.jobGraceMinutes = 7; }],
+  ];
+  for (const [name, mangle] of bad) {
+    const given = structuredClone(settings) as Settings;
+    mangle(given as unknown as Record<string, any>);
+    const out = dropUnknownFields(given);
+    assert.deepEqual(out.dropped, [], name);
+    assert.deepEqual(out.settings, given, name);
+    assert.ok(settingsProblems(out.settings).length > 0, name);
+  }
+});
+
+test('recap: each factor above 1, every other field a whole number at least 1, and the ceilings', () => {
+  const recap = settings.recap;
+  const bad = (r: unknown) => settingsProblems({ ...settings, recap: r as never }).join('\n');
+  assert.deepEqual(settingsProblems(settings), []);
+  for (const f of ['pivotalSiteFactor', 'pivotalCrowdFactor'] as const) {
+    assert.match(bad({ ...recap, [f]: 1 }), /setting "recap"/, `${f} 1`);
+    assert.match(bad({ ...recap, [f]: '2' }), /setting "recap"/, `${f} string`);
+    assert.deepEqual(settingsProblems({ ...settings, recap: { ...recap, [f]: 1.5 } }), [], `${f} 1.5 is a factor`);
+  }
+  for (const f of ['pivotalCrowdLeast', 'diaryDays', 'itemsMost', 'looseEndsMost', 'changesMost', 'looseEndDays', 'threadsMost', 'postsMost', 'repliesMost'] as const) {
+    assert.match(bad({ ...recap, [f]: 0 }), /setting "recap"/, `${f} 0`);
+    assert.match(bad({ ...recap, [f]: 1.5 }), /setting "recap"/, `${f} 1.5`);
+    assert.deepEqual(settingsProblems({ ...settings, recap: { ...recap, [f]: 1 } }), [], `${f} 1`);
+  }
+  for (const [f, most] of [['diaryDays', 30], ['looseEndDays', 30], ['itemsMost', 12], ['looseEndsMost', 8], ['changesMost', 10]] as const) {
+    assert.match(bad({ ...recap, [f]: most + 1 }), /setting "recap"/, `${f} ${most + 1}`);
+    assert.deepEqual(settingsProblems({ ...settings, recap: { ...recap, [f]: most } }), [], `${f} ${most}`);
+  }
+  const { diaryDays: _d, ...missing } = recap;
+  assert.match(bad(missing), /setting "recap"/, 'a missing field');
+  for (const v of [null, 'x', [], 5]) assert.match(bad(v), /setting "recap"/);
 });

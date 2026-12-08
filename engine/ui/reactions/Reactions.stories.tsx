@@ -1,11 +1,16 @@
-import type { Meta, StoryObj } from '@storybook/react-vite';
+import type { Decorator, Meta, StoryObj } from '@storybook/react-vite';
 import { useEffect, useState } from 'react';
-import { useKayfa } from '../context.tsx';
+import { KayfaProvider, useKayfa } from '../context.tsx';
 import type { Id } from '../data/api.ts';
 import type { World } from '../story.tsx';
 import { ThreadScreen } from '../thread/Thread.tsx';
 import { userEvent, within } from 'storybook/test';
 import { LoadedThread } from '../loaded.tsx';
+import { codewordHash, localKey } from '../../rules/emoji.ts';
+
+/* A made-up codeword and a plain circle for its picture: no real picture is used. */
+const ART = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="#fc0"/></svg>')}`;
+const POOL = [{ hash: codewordHash(':example:'), name: 'a grinning face', art: ART }];
 
 function ThreadTitled({ title }: { readonly title: string }) {
   const { api } = useKayfa();
@@ -44,6 +49,19 @@ const hot: World = (fake, instance) => {
   fake.seed.react(w.me, w.pipe, t.act, w.kinds[3]!);
 };
 
+/* A post whose chip is the codeword :example:, counted twice; its key is the same local key a card's reaction takes. */
+const secret: World = (fake, instance) => {
+  const w = cast(fake, instance);
+  const t = fake.seed.thread(instance.boards.find((b) => !b.system)!.slug, w.spritey, 'Codeword chip', 'A chip for a codeword the pool draws.');
+  fake.seed.tally(t.act, { [localKey(':example:')]: 2 });
+};
+
+/* The pool the instance would give; the decorator puts it in the context the preview fixed. */
+const withPool: Decorator = (Story) => {
+  const kayfa = useKayfa();
+  return <KayfaProvider value={{ ...kayfa, ui: { ...kayfa.ui, secretEmoji: POOL } }}><Story /></KayfaProvider>;
+};
+
 /** Another player's post: each kind a tile (button), the player's own kind ringed and disabled, and React; one more tile is pressed. */
 export const Tiles: Story = {
   parameters: { world: hot },
@@ -78,4 +96,31 @@ export const OwnPost: Story = {
       w.fans.forEach((x, i) => fake.seed.react(x.f, x.c, t.act, w.kinds[i * 4]!));
     }) satisfies World,
   },
+};
+
+/** A reaction just pressed: its chip counts one more, in the pending style, with the ring draining over the grace before it is sent. */
+export const Pending: Story = {
+  parameters: { world: hot },
+  play: async ({ canvasElement }) => { await userEvent.click((await within(canvasElement).findAllByRole('button', { name: /\. React as/u }))[0]!); },
+};
+
+/** The same under reduced motion: no ring moves, and the tile shows the seconds left as text. */
+export const PendingReducedMotion: Story = {
+  name: 'Pending, reduced motion',
+  parameters: { world: hot },
+  decorators: [(Story) => {
+    useEffect(() => {
+      document.documentElement.setAttribute('data-kb-motion', 'reduce');
+      return () => document.documentElement.removeAttribute('data-kb-motion');
+    }, []);
+    return <Story />;
+  }],
+  play: async ({ canvasElement }) => { await userEvent.click((await within(canvasElement).findAllByRole('button', { name: /\. React as/u }))[0]!); },
+};
+
+/** A post with a secret reaction chip: the codeword :example: is drawn as the pool's picture, counted, and named by its codeword. */
+export const SecretChip: Story = {
+  args: { title: 'Codeword chip' },
+  parameters: { world: secret },
+  decorators: [withPool],
 };

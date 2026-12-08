@@ -8,6 +8,7 @@ import type { Instance as WorldInstance } from '../../../engine/rules/types.ts';
 
 const dividedWorld: WorldInstance = placeholderWorld(realInstance);
 import { AnswerRejected } from '../_shared/models/index.ts';
+import { CHATTER_TOKENS } from '../../../engine/system/chatter.ts';
 import type { ChatRequest, ModelResult, Models } from '../../../engine/system/model.ts';
 
 const MON = 'placeholder-monitor';
@@ -33,6 +34,12 @@ interface World {
   endless?: boolean;
   /** The Boss's meeting context: absent (no season) or failing. */
   context?: 'none' | 'fails';
+  /** The whole body `pool_read` gives the punished post. */
+  postBody?: string;
+  /** `pool_read` does not hold the punished post. */
+  unreadable?: boolean;
+  /** What `pool_read` adds (0426): the judged post's poll, plays and reactions, and the thread's origin. */
+  extras?: { post?: Record<string, unknown>; origin?: Record<string, unknown> };
 }
 
 function fakeDbs(w: World = {}) {
@@ -74,10 +81,11 @@ function fakeDbs(w: World = {}) {
         case 'rules_in_force': return [{ board: GAMES, number: 2, predicate: 'noDoublePost', param: null, band: 'moderate' }] as T;
         case 'staff_career': return { led: [], offices: [{ office: 'mod', since: '2026-10-01T00:00:00Z', until: null, cause: 'seed' }] } as T;
         case 'staff_memory_latest': return null as T;
-        case 'staff_memory_at': return null as T;
+        case 'staff_diary': case 'staff_loose_ends': return [] as T;
+        case 'staff_day_last': case 'staff_memory_at': return null as T;
         case 'staff_notes_recent': return [] as T;
         case 'character_faces': return Object.fromEntries((args.ids as string[]).map((id) => [id, { name: 'Bob', pronouns: { subject: 'they', object: 'them', determiner: 'their', possessive: 'theirs', reflexive: 'themself', plural: true } }])) as T;
-        case 'pool_thread': return { title: 'Best Mario game?', posts: [{ act: POST, name: 'Bob', pronouns: { subject: 'they', object: 'them', determiner: 'their', possessive: 'theirs', reflexive: 'themself', plural: true }, body: 'Odyssey. Odyssey.' }] } as T;
+        case 'pool_read': return { title: 'Best Mario game?', self: null, posts: w.unreadable ? [] : [{ act: POST, seq: 1, at: '2026-11-04T09:00:00.000Z', author: 'bob', name: 'Bob', pronouns: { subject: 'they', object: 'them', determiner: 'their', possessive: 'theirs', reflexive: 'themself', plural: true }, body: w.postBody ?? 'Odyssey. Odyssey.', replyTo: null, quotes: [], ...w.extras?.post }], ...(w.extras?.origin ? { origin: w.extras.origin } : {}) } as T;
         case 'record_staff_call': { state.records.push(args); return { recorded: true } as T; }
         case 'close_appeal': {
           state.closed.push(args);
@@ -105,6 +113,13 @@ function fakeModels(reply: (r: ChatRequest) => unknown) {
 }
 const go = (d: ReturnType<typeof fakeDbs>, m: { models: Models }, req: unknown = body) => runAppeal(d.dbs, async () => m.models, dividedWorld, req);
 
+test('a close that names no ruling Act answers null', async () => {
+  const d = fakeDbs({ closeSays: { ruling_act: undefined } });
+  const out = await go(d, fakeModels(() => ({ verdict: 'reduced', line: 'Half, then.' })));
+  assert.equal(out.status, 200, JSON.stringify(out.body));
+  assert.equal(out.body['answer'], null);
+});
+
 test('an infraction\'s appeal: opened as the player, judged on the appeal duty by the staff member the database names, recorded, and closed with the verdict', async () => {
   const d = fakeDbs();
   const m = fakeModels(() => ({ verdict: 'reduced', line: 'Half, then.' }));
@@ -116,12 +131,14 @@ test('an infraction\'s appeal: opened as the player, judged on the appeal duty b
   assert.equal(m.chats[0]!.duty, 'appeal');
   assert.equal(m.chats[0]!.staff, MON);
   assert.equal(m.chats[0]!.tier, 'light');
+  assert.equal(m.chats[0]!.maxTokens, CHATTER_TOKENS, 'the line may be a post, as the ruling\'s may be posted');
   assert.deepEqual(d.state.closed, [{ appeal_act: APPEAL, verdict: 'reduced', line: 'Half, then.', staff: MON }]);
   assert.equal(d.state.records.length, 1);
   assert.deepEqual([d.state.records[0].cause_act, d.state.records[0].duty, d.state.records[0].staff], [APPEAL, 'appeal', MON]);
   assert.equal(d.state.refunds, 0);
   assert.equal(out.body['verdict'], 'reduced');
   assert.equal(out.body['appeal'], APPEAL);
+  assert.equal(out.body['answer'], 'ffffffff-ffff-4fff-8fff-fffffffffff1', 'the ruling\'s Act is carried back, for the spin that names it');
   assert.deepEqual(d.calls.filter((c) => c.db === 'service' && c.fn === 'open_appeal'), [], 'the service never opens an appeal for a player');
 });
 
@@ -158,7 +175,7 @@ test('a group punishment\'s appeal: the prompt says what the move did by the gro
   assert.match(text, /ends early if they apologize/);
   assert.match(text, /appeal a punishment you made/);
   assert.ok(!/The post it is about/.test(text), 'a move is about no post');
-  assert.equal(d.count('pool_thread'), 0, 'the Announcements thread is not read for a move');
+  assert.equal(d.count('pool_read'), 0, 'the Announcements thread is not read for a move');
   assert.deepEqual(d.state.closed.map((c) => [c.verdict, c.line, c.staff]), [['increased', 'Longer.', BOSS]]);
   const most = dividedWorld.settings.phases.honeymoon.moveExpiryMostDays;
   assert.equal(d.state.closed[0].most_days, most, 'the season is three days old: the honeymoon\'s most days, passed to the database');
@@ -387,4 +404,44 @@ test('a barred account is answered 403 with the hint, and nothing is judged', as
   assert.deepEqual({ status: out.status, body: out.body }, { status: 403, body: { error: 'this account is banned', hint: 'kayfabb.barred' } });
   assert.equal(m.chats.length, 0);
   assert.deepEqual(d.calls.map((c) => c.fn), ['open_appeal']);
+});
+
+test('an appeal on a 5,000-character post passes it to the hearer whole; one whose post cannot be read is judged by no one and refunded', async () => {
+  const long = `${'A very long case for the defense of the pineapple. '.repeat(100)}`.slice(0, 5_000);
+  const d = fakeDbs({ postBody: long });
+  const m = fakeModels(() => ({ verdict: 'upheld', line: 'No.' }));
+  const out = await go(d, m);
+  assert.equal(out.status, 200, JSON.stringify(out.body));
+  const message = m.chats[0]!.messages[0]!.content;
+  assert.equal(message.split(long).length - 1, 1, 'the whole post, once');
+  assert.ok(!message.includes('…'));
+  assert.deepEqual(d.calls.filter((c) => c.fn === 'pool_read').map((c) => c.args.named), [[POST]]);
+  const gone = fakeDbs({ unreadable: true });
+  const none = fakeModels(() => ({ verdict: 'upheld', line: 'No.' }));
+  const refused = await go(gone, none);
+  assert.equal(refused.status, 502);
+  assert.equal(none.chats.length, 0, 'no ruling on a post the hearer did not see');
+  assert.equal(gone.state.closed.length, 0);
+  assert.equal(gone.state.refunds, 1);
+});
+
+const POLL = { question: 'Best kart?', options: ['Standard', 'Bike'], pick: 1, secret: false, endsAt: '2099-01-01T00:00:00.000Z', closed: false, closedBy: null, closedAt: null, counts: [3, 1], voters: 4 };
+const PLAY = (play: string) => ({ play, card: null, at: '2026-11-04T09:30:00.000Z', by: null, config: null, state: null, text: null, covered: null });
+const ORIGIN = { kind: 'post', place: { kind: 'post', seq: 4, title: 'Best kart?' }, at: '2026-05-01T00:00:00.000Z', spunAt: '2026-11-03T00:00:00.000Z', moment: false,
+  post: { act: 'origin-act', seq: 4, at: '2026-05-01T00:00:00.000Z', author: 'wario', name: 'Wario', pronouns: null, body: 'The origin words.', title: 'Best kart?', poll: null, plays: [], reactions: {} } };
+const EXTRAS = { post: { poll: POLL, plays: [PLAY('play-1'), PLAY('play-2')], reactions: { [dividedWorld.reactions[0]!.key]: 3 } }, origin: ORIGIN };
+const seesTheBoard = (message: string) => {
+  assert.ok(message.includes('[poll on this post] "Best kart?" (pick one)'), 'the poll');
+  assert.equal(message.split('was played on this post').length - 1, 2, 'both plays');
+  assert.ok(message.includes(`[Reactions: ${dividedWorld.reactions[0]!.emoji} 3]`), 'the reactions');
+  assert.ok(message.includes('(This thread was spun '), 'the origin line');
+  assert.ok(message.includes('The origin words.'), 'the origin block');
+};
+
+test('the judge of a appeal is sent the post\'s poll, plays, reactions and the thread\'s origin, rendered', async () => {
+  const d = fakeDbs({ extras: EXTRAS });
+  const m = fakeModels(() => ({ verdict: 'reduced', line: 'Half, then.' }));
+  const out = await go(d, m);
+  assert.equal(out.status, 200, JSON.stringify(out.body));
+  seesTheBoard(m.chats[0]!.messages[0]!.content);
 });

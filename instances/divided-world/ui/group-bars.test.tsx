@@ -8,7 +8,7 @@ import { groups } from '../groups.ts';
 const read = (file: string) => readFileSync(join(process.cwd(), file), 'utf8');
 const engine = read('engine/ui/tokens.css');
 const house = read('instances/divided-world/ui/theme.css');
-const themes = ['blue-steel', 'fan-site', 'hot-rod', 'midnight'].map((t) => read(`instances/divided-world/ui/themes/${t}.css`));
+const themes = ['blue-steel', 'fan-site', 'hot-rod', 'midnight', 'minimal-green'].map((t) => read(`instances/divided-world/ui/themes/${t}.css`));
 const all = [...groups.ladder, ...groups.conferred];
 
 /*

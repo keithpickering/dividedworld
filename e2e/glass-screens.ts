@@ -2,6 +2,7 @@ import { expect, type Page } from '@playwright/test';
 import type { Fake } from '../engine/ui/data/fake.ts';
 import type { Demo } from '../web/src/demo.ts';
 import { loadFaces } from './fonts.ts';
+import { armCard } from './focus.ts';
 
 /**
  * Every screen the glass is measured on, shared by the specs that visit them all
@@ -64,7 +65,7 @@ export const PAGES: readonly Screen[] = [
     path: '/b/general',
     then: async (page) => {
       await page.getByRole('button', { name: /^Hand, \d+ postcards?$/ }).click();
-      await page.getByRole('button', { name: /^Whoops!, Salty\b/ }).first().click();
+      await armCard(page, /^Whoops!, Salty\b/);
     },
   },
   { name: 'Settings', board: '11-settings', path: '/settings' },
@@ -103,17 +104,6 @@ export const PAGES: readonly Screen[] = [
     },
   },
 ];
-
-/** A new character waits to debut; its two debut dialogs open from its panel. */
-const debut = (button: string, dialog: string) => async (page: Page) => {
-  await page.getByLabel(/name/iu).first().fill('Waiting Wanda');
-  await page.getByRole('radio').first().check();
-  /* Drop now is the default (the onboarding plan's Task 1), so a character that waits chooses the settlement. */
-  await page.getByRole('radio', { name: 'Debut at the settlement' }).check();
-  await page.getByRole('button', { name: 'Make the character' }).click();
-  await page.getByRole('button', { name: button }).click();
-  await expect(page.getByRole('dialog', { name: dialog })).toBeVisible();
-};
 
 /** Every glass overlay (engine/ui/glass/Overlay.tsx), opened from where a player opens it. */
 export const OVERLAYS: readonly Screen[] = [
@@ -156,8 +146,6 @@ export const OVERLAYS: readonly Screen[] = [
       await expect(page.getByRole('dialog', { name: 'Whoops!' })).toBeVisible();
     },
   },
-  { name: 'The Debut dialog, dropping now', board: '2026-11-05-backfill/40-debut-now', path: '/characters/new', then: debut('Drop Waiting Wanda now', 'Drop Waiting Wanda now') },
-  { name: 'The Debut dialog, choosing how', board: '2026-11-05-backfill/24-debut', path: '/characters/new', then: debut('Change how Waiting Wanda debuts', 'How Waiting Wanda debuts') },
 ];
 
 /**
@@ -178,7 +166,7 @@ export const FIXTURE_OVERLAYS: readonly Screen[] = [
     path: '/?fixture=boards&moment=05-cards',
     then: async (page) => {
       await page.getByRole('button', { name: /^Hand, \d+ postcards?$/ }).click();
-      await page.getByRole('button', { name: /^Whoops!, Salty\b/ }).first().click();
+      await armCard(page, /^Whoops!, Salty\b/);
       await page.getByRole('button', { name: /^Play Whoops! on post \d+$/u }).last().click();
       await expect(page.getByRole('dialog', { name: 'Whoops!' })).toBeVisible();
     },

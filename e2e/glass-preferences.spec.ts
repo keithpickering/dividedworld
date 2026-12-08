@@ -195,7 +195,7 @@ test.describe('high contrast', () => {
   test('the hand, open over the board: every line stands on solid ground', async ({ page }) => {
     await prefer(page, '/b/general', { contrast: 'high' });
     await page.getByRole('region', { name: 'Game HUD' }).getByRole('button', { name: /^Hand, / }).click();
-    /* The hand is a modal dialog on the wide layout (Hud.tsx), a region on the phone's. */
+    /* The hand is a modal dialog on both layouts (Hud.tsx). */
     await expect(page.getByRole('dialog', { name: 'Your hand' })).toBeVisible();
     expect(await linesOffGround(page)).toEqual([]);
   });
@@ -229,7 +229,7 @@ test.describe('200% text at 1280px wide', () => {
     });
   }
 
-  for (const [path, name] of [['/sign-in', 'Sign in'], ['/register', 'Register'], ['/b/general', 'WELCOME TO THE BEEF ZONE']] as const) {
+  for (const [path, name] of [['/sign-in', 'Sign in'], ['/register', 'Register'], ['/b/general', 'Look At My Wiggler Sprites']] as const) {
     test(`${path}, signed out, read at 200%: one column, no sideways scroll, no text cut off`, async ({ page }) => {
       await page.goto('/');
       await page.waitForFunction(() => '__kbFake' in globalThis);

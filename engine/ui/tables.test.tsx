@@ -17,7 +17,7 @@ describe('the rankings table', () => {
     }
     expect(rules(text, '.kb-rankings-table tr[data-kb-own] td:first-child').join(';')).not.toMatch(/padding-left/);
     expect(rules(text, '.kb-rankings-table tr[data-kb-own] td:first-child::before').join(';')).toMatch(/left:\s*-\d+px/);
-    expect(rules(text, `${PHONE} .kb-rankings-table tbody tr`).join(';')).toMatch(/padding:\s*10px 0;/);
+    expect(rules(text, `${PHONE} .kb-rankings-table tbody tr`).join(';')).toMatch(/padding:\s*var\(--kb-glass-space-s\) 0;/);
   });
   test('the phone\'s hidden head row is no table row', () => {
     expect(rules(text, `${PHONE} .kb-rankings-table thead tr`).join(';')).toMatch(/display:\s*block/);
@@ -65,12 +65,47 @@ describe('the period table (board-look plan, Task 3)', () => {
     expect(rules(base, '*').join(';')).toMatch(/scrollbar-color:\s*var\(--kb-scrollbar-thumb\) var\(--kb-scrollbar-track\)/);
   });
   test('the banner and the boards\' bar are one block on their tokens', () => {
-    expect(rules(frame, '.kb-banner').join(';')).toMatch(/background:\s*var\(--kb-banner-bg\)/);
+    /* The theme's art, if any, lies over the banner's ground (BannerArt); the ground is still the token. */
+    expect(rules(frame, '.kb-banner').join(';')).toMatch(/background:\s*var\(--kb-banner-art-now, none\)[^;]*repeat-x, var\(--kb-banner-scene-now\), var\(--kb-banner-glow-now\), var\(--kb-banner-bg\)/);
     expect(rules(frame, '.kb-logo').join(';')).toMatch(/color:\s*var\(--kb-logo-fg\)[^]*text-shadow:\s*var\(--kb-logo-shadow\)/);
+    /* A fill laid over each word of the name, its edge drawn over the fill: a copy of the word that no reader hears or copies. */
+    const fill = rules(frame, '.kb-logo-word::after').join(';');
+    expect(fill).toMatch(/content:\s*attr\(data-kb-text\) \/ ""/);
+    expect(fill).toMatch(/background:\s*var\(--kb-logo-fill\)[^]*background-clip:\s*text[^]*-webkit-text-stroke:\s*var\(--kb-logo-fill-edge-width\) var\(--kb-logo-fill-edge-color\)/);
+    expect(rules(frame, '.kb-logo-word:nth-child(even)::after').join(';')).toMatch(/background:\s*var\(--kb-logo-fill-2\)/);
+    /* A band between the word's edge and its fill: a second copy, under the fill, stroked and filled in the band's color, so the band runs whole round every letter. */
+    const band = rules(frame, '.kb-logo-word::before').join(';');
+    expect(band).toMatch(/content:\s*attr\(data-kb-text\) \/ ""/);
+    expect(band).toMatch(/color:\s*var\(--kb-logo-band-color\)[^]*-webkit-text-stroke:\s*var\(--kb-logo-band-width\) var\(--kb-logo-band-color\)[^]*text-shadow:\s*none/);
+    /* Forced colors repaints the transparent copies in the system's text color, so neither copy is drawn there: the word shows once. */
+    expect(frame).toMatch(/@media \(forced-colors: active\) \{\s*\.kb-logo-word::before,\s*\.kb-logo-word::after \{\s*content: none;\s*\}\s*\}/);
+    /* A theme's toy (BannerToyProps): while it is on, the banner draws the scene the theme leaves under it, and the toy's layer takes no press itself. */
+    expect(rules(frame, '.kb-banner[data-kb-toy]').join(';')).toMatch(/--kb-banner-scene-now:\s*var\(--kb-banner-scene-under-toy\)/);
+    expect(rules(frame, '.kb-banner').join(';')).toMatch(/--kb-banner-scene-now:\s*var\(--kb-banner-scene\)/);
+    const toy = rules(frame, '.kb-banner-toy').join(';');
+    expect(toy).toMatch(/position:\s*absolute/);
+    expect(toy).toMatch(/pointer-events:\s*none/);
+    expect(toy).toMatch(/overflow:\s*hidden/);
     expect(rules(frame, '.kb-nav').join(';')).toMatch(/background:\s*var\(--kb-nav-bg\)/);
     expect(rules(frame, '.kb-nav a:focus-visible').join(';')).toMatch(/outline-color:\s*var\(--kb-nav-fg\)/);
     expect(rules(frame, '.kb-nav a:hover').join(';')).toMatch(/color:\s*var\(--kb-nav-hover\)/);
     expect(rules(frame, '.kb-nav a:visited').join(';')).toMatch(/color:\s*var\(--kb-nav-fg\)/);
+  });
+  test('the table tokens round the table and its four corner cells and nothing a post\'s words draw (the ORIGIN box, a quote, code, a spoiler)', () => {
+    const sheets = [
+      'engine/ui/base.css', 'engine/ui/frame/frame.css', 'engine/ui/tokens.css',
+      ...fs.readdirSync('engine/ui', { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.css')).map((f) => `engine/ui/${f}`),
+    ].filter((f, i, a) => a.indexOf(f) === i);
+    const users: string[] = [];
+    for (const f of sheets) {
+      for (const m of css(f).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+        if (/var\(--kb-table-radius-/.test(m[2]!)) users.push(`${f}: ${m[1]!.trim()}`);
+      }
+    }
+    expect(users.every((u) => /\.kb-table\b/.test(u)), users.join('\n')).toBe(true);
+    expect(users.length).toBeGreaterThanOrEqual(3);
+    expect(rules(base, '.kb-table').join(';')).toMatch(/border-radius:\s*var\(--kb-table-radius-tl\) var\(--kb-table-radius-tr\) var\(--kb-radius\) var\(--kb-radius\)/);
+    expect(tokens).toMatch(/--kb-table-radius-tl:\s*var\(--kb-radius\)/);
   });
   test('the badges wrap rather than run past the page', () => {
     expect(rules(frame, '.kb-badges').join(';')).toMatch(/flex-wrap:\s*wrap/);

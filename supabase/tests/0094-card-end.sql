@@ -92,7 +92,7 @@ declare
   t uuid := (select thread from acts where id = p);
   caught uuid := tests.act(caster, 'card', t, jsonb_build_object('card', 'splat', 'caught', gen_random_uuid()), p);
   worn uuid := tests.act(caster, 'card', t, jsonb_build_object('card', 'selfie', 'ends', now() - interval '1 hour'), p);
-  worn_reach uuid := tests.act(caster, 'card', t, '{"card": "selfie", "reach": "character"}', p);
+  worn_reach uuid := tests.act(caster, 'card', t, '{"card": "selfie", "reach": "character"}', p, now() - interval '2 hours');
   face_down uuid := tests.act(author, 'set', t, '{}', p);
   why text;
 begin
@@ -173,10 +173,10 @@ begin
   perform set_config('kayfabb.card_end_writer', 'on', true);
   -- Targeting a post.
   why := pg_temp.refusal(format($s$insert into acts (character, kind, thread, target_act_id, payload) values (null, 'card_end', %L, %L, '{"why": "reversed", "by": "admin"}')$s$, t, p));
-  if why is null or why not like 'a card_end is of a card play, in its thread%' then raise exception 'a card_end targeting a post must fail: %', why; end if;
+  if why is null or why not like 'a card_end is of a card play or a lockout, in its thread%' then raise exception 'a card_end targeting a post must fail: %', why; end if;
   -- Out of the play's thread.
   why := pg_temp.refusal(format($s$insert into acts (character, kind, thread, target_act_id, payload) values (null, 'card_end', %L, %L, '{"why": "reversed", "by": "admin"}')$s$, other_thread, play));
-  if why is null or why not like 'a card_end is of a card play, in its thread%' then raise exception 'a card_end out of its play''s thread must fail: %', why; end if;
+  if why is null or why not like 'a card_end is of a card play or a lockout, in its thread%' then raise exception 'a card_end out of its play''s thread must fail: %', why; end if;
   -- With a character.
   why := pg_temp.refusal(format($s$insert into acts (character, kind, thread, target_act_id, payload) values (%L, 'card_end', %L, %L, '{"why": "reversed", "by": "admin"}')$s$, author, t, play));
   if why is null or why not like '%acts_character_null%' then raise exception 'a card_end with a character must fail: %', why; end if;
@@ -379,12 +379,12 @@ begin
   perform pg_temp.end_play(first_play);
   perform place_cast(caster, 'ce-th', t, '{}', '', 'thread', null, player, 0);
 
-  board_play := (place_cast(caster, 'ce-bd', brd, '{}', '', 'board', null, player, 0) ->> 'id')::uuid;
-  why := pg_temp.refusal(format($s$select place_cast(%L, 'ce-bd2', %L, '{}', '', 'board', null, %L, 0)$s$, caster, brd, player));
+  board_play := (place_cast(caster, 'ce-bd', brd, '{}', '', 'board', null, player, 0, '{}', t) ->> 'id')::uuid;
+  why := pg_temp.refusal(format($s$select place_cast(%L, 'ce-bd2', %L, '{}', '', 'board', null, %L, 0, '{}', %L)$s$, caster, brd, player, t));
   if why is null or why not like 'this board already carries a board card until%' then raise exception 'a live board card holds the board: %', why; end if;
   perform pg_temp.end_play(board_play);
-  perform place_cast(caster, 'ce-bd2', brd, '{}', '', 'board', null, player, 0);
-  why := pg_temp.refusal(format($s$select place_cast(%L, 'ce-bd', %L, '{}', '', 'board', null, %L, 0)$s$, caster, brd, player));
+  perform place_cast(caster, 'ce-bd2', brd, '{}', '', 'board', null, player, 0, '{}', t);
+  why := pg_temp.refusal(format($s$select place_cast(%L, 'ce-bd', %L, '{}', '', 'board', null, %L, 0, '{}', %L)$s$, caster, brd, player, t));
   if why is null or why not like 'this board already carries a board card until%' then raise exception 'the second board card holds it again: %', why; end if;
 end $$;
 
@@ -504,11 +504,19 @@ declare
 begin
   select count(*) into n from alerts where kind = 'cardEnded' and account = cast_acc;
   if n <> 4 then raise exception 'the caster has one cardEnded alert per reversed play (4), got %', n; end if;
-  select * into r from alerts where kind = 'cardEnded' and act = end_id;
-  if r.account is distinct from cast_acc or r.character is distinct from c1 or r.sub is not null then raise exception 'the alert is the caster''s, about the card_end: %', to_jsonb(r); end if;
-  if exists (select 1 from alerts where kind = 'cardEnded' and account in (tgt_acc, third_acc)) then raise exception 'neither the target''s author nor a third player is alerted'; end if;
-  if exists (select 1 from alerts a join acts e on e.id = a.act where a.kind = 'cardEnded' and e.target_act_id in (select id from acts where character = staff)) then
-    raise exception 'a staff caster''s reversed play writes no alert';
+  select * into r from alerts where kind = 'cardEnded' and act = end_id and sub is null;
+  if r.account is distinct from cast_acc or r.character is distinct from c1 then raise exception 'the alert is the caster''s, about the card_end: %', to_jsonb(r); end if;
+  -- An admin's end of a card now tells the target too (docs/plans/2026-11-23-rulings-and-missing-alerts-design.md, section 3, which revises this file's
+  -- "neither the target's author nor a third player is alerted"): the target's author has one cardEnded/onYours alert per reversed play on what is theirs
+  -- (the post, the character, the thread they started, and the staff persona's play on their post: 4), none on the caster's own post (the caster's
+  -- own other mask, so the caster's alert is the only one); 0423-rulings-alerts.sql tests the target's side in full. A third player hears nothing.
+  if (select count(*) from alerts where kind = 'cardEnded' and account = tgt_acc and sub = 'onYours' and character = (select id from characters where name = 'Ce4 Target')) is distinct from 4::bigint
+     or exists (select 1 from alerts where kind = 'cardEnded' and account = tgt_acc and sub is distinct from 'onYours')
+     or exists (select 1 from alerts where kind = 'cardEnded' and account = third_acc) then
+    raise exception 'the target''s author has one onYours alert per reversed play on theirs (4) and a third player none: %', (select jsonb_agg(to_jsonb(a)) from alerts a where a.kind = 'cardEnded' and a.account in (tgt_acc, third_acc));
+  end if;
+  if exists (select 1 from alerts a join acts e on e.id = a.act where a.kind = 'cardEnded' and a.sub is null and e.target_act_id in (select id from acts where character = staff)) then
+    raise exception 'a staff caster''s reversed play writes no caster''s alert';
   end if;
   perform tests.become(cast_acc);
   if (select count(*) from my_alerts() where kind = 'cardEnded') is distinct from 4::bigint then raise exception 'my_alerts lists the caster''s cardEnded alerts'; end if;
@@ -715,7 +723,7 @@ begin
   caught := tests.act(bot, 'card', t, '{"card": "ce-wh", "layer": 2, "caught": "x"}', p);
   old := tests.act(bot, 'card', t, '{"card": "ce-wh", "layer": 3}', p, now() - interval '40 days');
   live := tests.act(bot, 'card', t, jsonb_build_object('card', 'ce-wd', 'layer', 2, 'ends', now() + interval '1 day'), p);
-  reach_gone := tests.act(bot, 'card', t, '{"card": "ce-ch", "reach": "character"}', p);
+  reach_gone := tests.act(bot, 'card', t, '{"card": "ce-ch", "reach": "character"}', p, now() - interval '2 hours');
   perform set_config('kayfabb.staff_writer', '', true);
   insert into play_reach (play, reach, character, ends_at) values (reach_gone, 'character', author, now() - interval '1 minute');
   q := pg_temp.queue();

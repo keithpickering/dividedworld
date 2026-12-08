@@ -27,6 +27,7 @@
  * measured from its own corner; the third is the HUD past its cap, another.
  */
 import type { BoardManifest, Landmark } from '../../board-match.ts';
+import { withMoves, type Moves } from '../../board-moves.ts';
 
 /** A GlassButton, 48px tall where the board's `.btn` is 54. */
 const BUTTON = { height: -6 } as const;
@@ -79,7 +80,23 @@ function invite(id: string, code: string, buildCode: string, when: string, state
   ];
 }
 
-export default manifest;
+/**
+ * The glass's scales (docs/plans/2026-12-03-glass-scales-plan.md, Task 9; docs/plans/2026-12-03-glass-language-design.md section 10): each move below is measured from this board's build before and after the
+ * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
+ *  - The page's top padding is the l step (24px for 27px): the title stands 3px higher.
+ *  - Reach a person's and the address's 700 are the `strong` weight (800).
+ *  - The invites' count stands 4.4px lower (the address row's label takes the `snug` leading, 1.2 for 1.1: 2.4px at 24px, and its value's margin is the s step, 12px for 10px: 2px), and Make an invite 6px (the
+ *    invites' rows are padded the m step, 16px for 14px).
+ */
+const SCALES: Moves = {
+  title: { y: -3 },
+  reach: { weight: 800 },
+  address: { weight: 800 },
+  'invites-count': { y: 4.4 },
+  make: { y: 6 },
+};
+
+export default withMoves(manifest, SCALES);
 
 /*
  * Board 36's first screen, Account on a phone (docs/research/2026-11-05-backfill/36-account-phone.html): three phone screens at 390 by 844 side by side on one
@@ -92,6 +109,14 @@ export default manifest;
  * Reissue under it; the build's list row does the same (engine/ui/account/account.css).
  */
 const PHONE = '2026-11-05-backfill/36-account-phone';
+
+/**
+ * The card info sheet's bar stands clear of the frame's top right cut (the owner, 2026-11-17: Close and the corners' words keep about 14px off the chamfer,
+ * glass/shell.css `--kb-dialog-chamfer-clear`): its top is 48px where it was 32, so everything in the sheet stands `SHEET_LOWER` lower, and the eyebrow (the kicker)
+ * stands on Close's middle line, `KICKER_ON_CLOSE` lower again.
+ */
+const SHEET_LOWER = 16;
+const KICKER_ON_CLOSE = 16.5;
 
 const at = (id: string, role: string, name: string, shift: { x?: number; y?: number } = {}, more: Partial<Landmark> = {}): Landmark => ({
   id, role, name, origin: 'menu', box: 'position', type: false, buildShift: shift, ...more,
@@ -118,8 +143,9 @@ export const phone: BoardManifest = {
     /* The board's code ("ab12cd34", 8 spaced characters) is wider than the build's "Invite 2", so the state beside it stands 19px and 25px further left; and the build's Reissue (48px on the phone's controls, the board's 44) makes the open row 11px taller, so what follows it stands that much lower (the shifts below are added to the board's places). */
     ...phoneInvite('open', 'ab12cd34', 'Invite 2', 'OPEN', 'Open', 'OPEN · expires Nov 12', 'OPEN · expires Nov 12', { x: -19, y: 0 }),
     { id: 'open-reissue', role: 'button', name: 'REISSUE', buildName: 'Reissue invite 2', origin: 'invites-count', originEdge: 'bottom', box: 'position', type: false },
-    ...phoneInvite('used', '9f3k2m7q', 'Invite 1', 'USED', 'Used', 'USED · Nov 2', 'USED · made Nov 2', { x: -25, y: 11 }),
-    { id: 'make', role: 'button', name: 'MAKE AN INVITE', origin: 'invites-count', originEdge: 'bottom', box: 'position', type: false, buildShift: { y: 15 } },
+    ...phoneInvite('used', '9f3k2m7q', 'Invite 1', 'USED', 'Used', 'USED · Nov 2', 'USED · made Nov 2', { x: -25, y: -0.4 }),
+    /* The used invite's row and Make an invite stand about 11px nearer the count than they did: on the phone layout the page's own text is the body role's 17px, where it inherited 21 (the type roles, docs/plans/2026-12-03-glass-language-design.md section 10). */
+    { id: 'make', role: 'button', name: 'MAKE AN INVITE', origin: 'invites-count', originEdge: 'bottom', box: 'position', type: false, buildShift: { y: 3.3 } },
   ],
   also: [
     {
@@ -136,10 +162,10 @@ export const phone: BoardManifest = {
       press: [{ role: 'button', name: 'About Whoops!' }],
       landmarks: [
         { id: 'sheet', role: 'figure', name: 'Card info, as a sheet', buildRole: 'dialog', buildName: 'Whoops!', type: false, box: 'none' },
-        at('eyebrow', 'text', 'SLOT A2 · SALTY', { y: -30 }, { within: 'sheet', origin: 'sheet', buildName: 'Slot A2 · Move' }),
-        at('title', 'heading', 'WHOOPS!', { y: 14 }, { within: 'sheet', origin: 'sheet' }),
-        at('face', 'figure', 'Whoops!, Salty, Cast, Common', { x: -8, y: 32 }, { within: 'sheet', origin: 'sheet', buildRole: 'article', buildName: 'Whoops!, Salty, Move, common postcard', box: 'center' }),
-        at('price', 'text', '1.00 to buy · more on a long post', { y: 209 }, { within: 'sheet', origin: 'sheet', buildName: '1.00 to buy · more to play on a long post' }),
+        at('eyebrow', 'text', 'SLOT A2 · SALTY', { y: -30 + SHEET_LOWER + KICKER_ON_CLOSE }, { within: 'sheet', origin: 'sheet', buildName: 'Slot E1 · Move' }),
+        at('title', 'heading', 'WHOOPS!', { y: 14 + SHEET_LOWER }, { within: 'sheet', origin: 'sheet' }),
+        at('face', 'figure', 'Whoops!, Salty, Cast, Common', { x: -8, y: 32 + SHEET_LOWER }, { within: 'sheet', origin: 'sheet', buildRole: 'article', buildName: 'Whoops!, Salty, Move, common postcard', box: 'center' }),
+        at('price', 'text', '1.00 to buy · more on a long post', { y: 209 + SHEET_LOWER }, { within: 'sheet', origin: 'sheet', buildName: '1.00 to buy · more to play on a long post' }),
       ],
     },
     {

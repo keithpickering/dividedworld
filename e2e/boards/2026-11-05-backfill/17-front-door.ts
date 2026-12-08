@@ -16,8 +16,10 @@
  * height.
  *
  * Departures by the owner's copy (instances/divided-world/ui/front-door.ts, 2026-11-08): the prompt reads "Who will you play?" where the board draws "Who will you
- * play as?", and the pitch is the one line "Divided World: a kayfabe social deduction game disguised as a 2003 message board" where the board draws the mask line; each is found
- * by the build's words (`buildName`) and compared by place, as the pitch always was (the prompt's shorter words make it narrower).
+ * play as?", and the pitch is the one line "Divided World: a kayfabe forum game where everyone plays multiple characters." where the board draws the mask line; each is found
+ * by the build's words (`buildName`) and compared by place, as the pitch always was (the prompt's shorter words make it narrower). The
+ * owner's copy of 2026-11-23 rewrote the pitch to the words above and the empty notch's line to "Earn reactions to fill your Aura and add
+ * effects to posts.", found the same way.
  */
 import type { BoardManifest } from '../../board-match.ts';
 
@@ -27,14 +29,17 @@ const manifest: BoardManifest = {
   build: { story: 'boards-00-front-door--front-door' },
   landmarks: [
     { id: 'hud', role: 'region', name: 'Game HUD', type: false, box: 'across' },
-    { id: 'mark', role: 'text', name: '?', within: 'hud', origin: 'hud' },
-    { id: 'prompt', role: 'heading', name: 'WHO WILL YOU PLAY AS?', buildName: 'WHO WILL YOU PLAY?', within: 'hud', origin: 'hud', box: 'position' },
-    { id: 'pitch', role: 'text', name: 'A message board where everyone wears a mask, and everyone is someone you know.', buildName: 'Divided World: a kayfabe social deduction game disguised as a 2003 message board', within: 'hud', origin: 'hud', box: 'position', buildSize: 20 },
+    /* The mark is the `headline` role's 52px where the board draws 54px, and the prompt the `subhead` role's 26px where it draws 30px: the type scale's mapping of those sizes (docs/plans/2026-12-03-glass-language-design.md section 10). */
+    { id: 'mark', role: 'text', name: '?', within: 'hud', origin: 'hud', buildSize: 52 },
+    { id: 'prompt', role: 'heading', name: 'WHO WILL YOU PLAY AS?', buildName: 'WHO WILL YOU PLAY?', within: 'hud', origin: 'hud', box: 'position', buildSize: 26, buildShift: { x: 1, y: 5 } },
+    { id: 'pitch', role: 'text', name: 'A message board where everyone wears a mask, and everyone is someone you know.', buildName: 'Divided World: a kayfabe forum game where everyone plays multiple characters.', within: 'hud', origin: 'hud', box: 'position', buildSize: 20 },
     { id: 'aura', role: 'text', name: 'AURA', within: 'hud', origin: 'hud', box: 'position', type: false },
-    { id: 'notch-line', role: 'text', name: 'No mask, no Aura, no hand yet. Your first character fills them.', within: 'hud', origin: 'hud', box: 'position' },
-    { id: 'sign-in', role: 'link', name: 'SIGN IN', within: 'hud', origin: 'hud', box: 'height', buildShift: { height: -6 } },
-    { id: 'register', role: 'link', name: 'REGISTER WITH AN INVITE', within: 'hud', origin: 'hud', box: 'height', buildShift: { height: -6 } },
-    { id: 'no-invite', role: 'text', name: 'No invite? Ask someone who plays.', within: 'hud', origin: 'hud', box: 'position' },
+    { id: 'notch-line', role: 'text', name: 'No mask, no Aura, no hand yet. Your first character fills them.', buildName: 'Earn reactions to fill your Aura and add effects to posts.', within: 'hud', origin: 'hud', box: 'position' },
+    /* The links stand 4px higher than the board draws them, and 6px shorter as before: the way in's top margin is the `2xl` step, 48px where it was 52px (docs/plans/2026-12-03-glass-language-design.md section 10). */
+    { id: 'sign-in', role: 'link', name: 'SIGN IN', within: 'hud', origin: 'hud', box: 'height', buildShift: { y: -4, height: -6 } },
+    { id: 'register', role: 'link', name: 'REGISTER WITH AN INVITE', within: 'hud', origin: 'hud', box: 'height', buildShift: { y: -4, height: -6 } },
+    /* The note under the way in is held 4px higher with it, on the 6px it already stood above (the same `2xl` step, docs/plans/2026-12-03-glass-language-design.md section 10). */
+    { id: 'no-invite', role: 'text', name: 'No invite? Ask someone who plays.', within: 'hud', origin: 'hud', box: 'position', buildShift: { y: -10 } },
   ],
 };
 

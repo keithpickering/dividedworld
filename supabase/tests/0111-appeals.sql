@@ -85,7 +85,7 @@ create function pg_temp.banned(c uuid, t uuid) returns uuid language sql as $$ s
 do $$
 declare
   u uuid := gen_random_uuid(); c uuid := gen_random_uuid(); t uuid := gen_random_uuid(); p uuid := gen_random_uuid(); ap uuid := gen_random_uuid();
-  inf uuid; tries integer := 0; said text[];
+  inf uuid; tries integer := 0; max_tries constant integer := 1200; said text[];
   ra text; rb text;
 begin
   perform tests.commit(format($sql$
@@ -131,9 +131,12 @@ begin
   perform extensions.dblink_send_query('apl_a', format('select /* apl_a */ refund_appeal(%L)', ap));
   perform extensions.dblink_send_query('apl_b', format('select /* apl_b */ close_appeal(%L, ''upheld'')', ap));
   loop
+    -- A transaction reads one snapshot of pg_stat_activity until it is cleared, so a session that began to wait after the last look is not seen.
+    perform pg_stat_clear_snapshot();
     exit when (select count(*) from pg_stat_activity a where (a.query like '%/* apl_a */%' or a.query like '%/* apl_b */%') and a.pid <> pg_backend_pid() and a.wait_event_type = 'Lock') = 2;
     tries := tries + 1;
-    if tries > 400 then raise exception 'the refund and the close never both waited on the appeal''s lock'; end if;
+    -- Gives up at 30 s, the lock_timeout (tools/test-sql.mjs, SESSION_BOUNDS), 1200 looks of 25 ms: the pool runs several files at once, so a parked session can take seconds to show here on a loaded runner. The loop leaves the moment the wait shows, so the bound is only how long a broken race takes to fail.
+    if tries > max_tries then raise exception 'the refund and the close never both waited on the appeal''s lock'; end if;
     perform pg_sleep(0.025);
   end loop;
   perform extensions.dblink_exec('apl_h', 'commit');
@@ -227,9 +230,9 @@ begin
   seed := jsonb_build_object(
     'settings', jsonb_build_object('systemEnabled', true, 'structuralHoldHours', 24,
       'warnBar', jsonb_build_object('size', 10, 'bands', jsonb_build_object('minor', 2, 'moderate', 4, 'severe', 7), 'decay', jsonb_build_object('unit', 'day', 'count', 14), 'banDays', jsonb_build_array(1, 3, 7)),
-      'modBots', jsonb_build_object('allowanceMost', 3, 'ruleDaysMost', 7, 'visitHours', jsonb_build_object('least', 3, 'most', 5), 'patrolsPerDay', 6, 'patrolSample', 5,
+      'modBots', jsonb_build_object('allowanceMost', 3, 'ruleDaysMost', 7, 'visitHours', jsonb_build_object('least', 3, 'most', 5), 'patrolsPerDay', 6, 'patrolSample', 5, 'patrolPool', 20,
         'reportPrice', 25, 'reportsPerDay', 3, 'judgmentsPerDay', 60, 'filingLinesPerDay', 60, 'appealPrice', 50, 'tailHours', 24,
-        'cap', jsonb_build_object('punishments', 3, 'days', 7), 'filingCron', '*/5 * * * *', 'filingGraceMinutes', 10),
+        'cap', jsonb_build_object('punishments', 3, 'days', 7), 'filingCron', '*/5 * * * *', 'filingGraceMinutes', 10, 'quizQuestionsPerDay', 60, 'quizWriteMinutes', 15, 'concessionsPerDay', 60, 'concessionWriteMinutes', 15),
       'systemLines', jsonb_build_object('moveLanded', jsonb_build_array('It is done: {move}.'), 'ruleSet', jsonb_build_array('On {board}: {rule}.'),
         'visitArrived', jsonb_build_array('{mod} is looking at this post under {rule}.'),
         'visitFiled', jsonb_build_array('{mod} filed this post under {rule}.'),

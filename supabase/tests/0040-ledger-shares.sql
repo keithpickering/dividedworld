@@ -74,14 +74,14 @@ begin
   end if;
 
   -- Append-only: no update, delete or truncate.
-  if coalesce(pg_temp.refusal('update ledger_shares set amount = 1'), '') not like 'a ledger row is never edited or removed%'
-     or coalesce(pg_temp.refusal('delete from ledger_shares'), '') not like 'a ledger row is never edited or removed%'
+  if coalesce(pg_temp.refusal('update ledger_shares set amount = 1 where true'), '') not like 'a ledger row is never edited or removed%'
+     or coalesce(pg_temp.refusal('delete from ledger_shares where true'), '') not like 'a ledger row is never edited or removed%'
      or coalesce(pg_temp.refusal('truncate ledger_shares'), '') not like 'a ledger row is never edited or removed%' then
-    raise exception 'a share was changed: %, %, %', pg_temp.refusal('update ledger_shares set amount = 1'), pg_temp.refusal('delete from ledger_shares'), pg_temp.refusal('truncate ledger_shares');
+    raise exception 'a share was changed: %, %, %', pg_temp.refusal('update ledger_shares set amount = 1 where true'), pg_temp.refusal('delete from ledger_shares where true'), pg_temp.refusal('truncate ledger_shares');
   end if;
   -- Not even in replica mode, as a restore with triggers disabled runs.
   perform set_config('session_replication_role', 'replica', true);
-  changed := coalesce(pg_temp.refusal('delete from ledger_shares'), '') || ' / ' || coalesce(pg_temp.refusal('truncate ledger_shares'), '');
+  changed := coalesce(pg_temp.refusal('delete from ledger_shares where true'), '') || ' / ' || coalesce(pg_temp.refusal('truncate ledger_shares'), '');
   perform set_config('session_replication_role', 'origin', true);
   if changed not like 'a ledger row is never edited or removed% / a ledger row is never edited or removed%' then raise exception 'a share was changed in replica mode: %', changed; end if;
 end $$;
@@ -147,10 +147,10 @@ begin
   if to_regprocedure('apply_settlement(timestamptz, timestamptz, jsonb, jsonb, jsonb)') is not null then
     raise exception 'the five-argument apply_settlement still exists';
   end if;
-  if to_regprocedure('apply_settlement(timestamptz, timestamptz, jsonb, jsonb, jsonb, jsonb)') is null then raise exception 'the six-argument apply_settlement is missing'; end if;
-  if not has_function_privilege('service_role', 'apply_settlement(timestamptz, timestamptz, jsonb, jsonb, jsonb, jsonb)', 'execute')
-     or has_function_privilege('authenticated', 'apply_settlement(timestamptz, timestamptz, jsonb, jsonb, jsonb, jsonb)', 'execute')
-     or has_function_privilege('anon', 'apply_settlement(timestamptz, timestamptz, jsonb, jsonb, jsonb, jsonb)', 'execute') then
+  if to_regprocedure('apply_settlement(timestamptz, timestamptz, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb)') is null then raise exception 'the eight-argument apply_settlement is missing (0384 added crowd, 0398 the tallied sums)'; end if;
+  if not has_function_privilege('service_role', 'apply_settlement(timestamptz, timestamptz, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb)', 'execute')
+     or has_function_privilege('authenticated', 'apply_settlement(timestamptz, timestamptz, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb)', 'execute')
+     or has_function_privilege('anon', 'apply_settlement(timestamptz, timestamptz, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb)', 'execute') then
     raise exception 'apply_settlement is the service role''s alone';
   end if;
   if has_table_privilege('authenticated', 'ledger_shares', 'select') or has_table_privilege('anon', 'ledger_shares', 'select') then

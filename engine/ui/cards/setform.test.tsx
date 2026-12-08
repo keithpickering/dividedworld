@@ -18,14 +18,16 @@ import type { CardUi, ConfigFormProps } from './types.ts';
 
 const base = { priceKey: 'x.price', playPrice: () => 0, validateConfig: (c: unknown) => ok(c ?? {}) };
 const blot: CardRules = { ...base, key: 'blot', name: 'Blot', alignment: 'salty', rarity: 'common', canApply: (t, e, _config, now) => landsOn({ key: 'blot' }, t, e, now) };
-const spark: CardRules = { ...base, key: 'spark', name: 'Spark', alignment: 'sweet', rarity: 'common', reaches: ['character'], canApply: () => ok(undefined) };
+const spark: CardRules = { ...base, key: 'spark', name: 'Spark', alignment: 'sweet', rarity: 'common', reaches: ['character'], canApply: (t, e, _config, now) => landsOn({ key: 'spark', reaches: ['character'] }, t, e, now) };
 const snare: CardRules = { ...base, key: 'snare', name: 'Snare', alignment: 'salty', rarity: 'uncommon', play: 'set', trap: { trigger: { on: 'cast' } }, catches: (c) => (c as { card?: string }).card ?? '', canApply: () => ok(undefined),
   validateConfig: (c) => (typeof (c as { card?: unknown } | undefined)?.card === 'string' ? ok(c) : refuse('the card is the key of the card to catch')) };
+/** A set card that waits for a match and not a named card: it has no `catches`. */
+const lure: CardRules = { ...base, key: 'lure', name: 'Lure', alignment: 'salty', rarity: 'uncommon', play: 'set', trap: { trigger: { on: 'cast' }, match: { flavors: ['salty'], upTo: 'common' } }, canApply: () => ok(undefined) };
 const pass: CardRules = { ...base, key: 'pass', name: 'Pass', alignment: 'sweet', rarity: 'uncommon', play: 'set', trap: { trigger: { on: 'visit' } }, canApply: () => ok(undefined) };
 const dud: CardRules = { ...base, key: 'dud', name: 'Dud', alignment: 'pepperoni', rarity: 'common', play: 'set', trap: { trigger: { on: 'visit' } }, canApply: () => ok(undefined) };
 const shield: CardRules = { ...base, key: 'shield', name: 'Shield', alignment: 'sweet', rarity: 'common', play: 'use', canApply: () => ok(undefined) };
 /** Moves that can only be cast now and face up (faceUpOnly): one that writes, one that needs a message, one that draws, one with a drive. */
-const scribe: CardRules = { ...blot, key: 'scribe', name: 'Scribe', writes: { tokens: () => 40, frame: () => ({ prompt: '', stop: [] }) } };
+const scribe: CardRules = { ...blot, key: 'scribe', name: 'Scribe', writes: { sampling: { temperature: 0.9, topP: 0.95 }, tokens: () => 40, frame: () => ({ prompt: '', stop: [] }) } };
 const plea: CardRules = { ...blot, key: 'plea', name: 'Plea', needsMessage: 'say why' };
 const dealer: CardRules = { ...blot, key: 'dealer', name: 'Dealer', draws: ['a', 'b'] };
 const appeal: CardRules = { ...blot, key: 'appeal', name: 'Appeal', drive: { lasts: { unit: 'day', count: 7 }, gifts: ['x.price'], overhead: 'x.price' } };
@@ -55,6 +57,7 @@ const cards: CardUi[] = [
   { key: 'blot', art: art('pink'), describe: () => 'Splats.', ConfigForm: Ink },
   { key: 'spark', art: art('cyan'), describe: () => 'Sparkles.' },
   { key: 'snare', art: art('red'), describe: () => 'Catches.', ConfigForm: Pick },
+  { key: 'lure', art: art('red'), describe: () => 'Lures.' },
   { key: 'pass', art: art('blue'), describe: () => 'Passes.' },
   { key: 'dud', art: art('orange'), describe: () => 'Nothing.' },
   { key: 'shield', art: art('green'), describe: () => 'Shields.' },
@@ -111,7 +114,7 @@ async function armAndOpen(user: ReturnType<typeof userEvent.setup>, card: string
 }
 
 describe('a card that writes, where the instance runs no old voice', () => {
-  const typewriter: CardRules = { ...blot, key: 'typewriter', name: 'Typewriter', writes: { tokens: () => 40, frame: () => ({ prompt: '', stop: [] }) } };
+  const typewriter: CardRules = { ...blot, key: 'typewriter', name: 'Typewriter', writes: { sampling: { temperature: 0.9, topP: 0.95 }, tokens: () => 40, frame: () => ({ prompt: '', stop: [] }) } };
   const castable = async (oldVoice: boolean) => {
     const user = userEvent.setup();
     const played: Instance = { ...instance, cards: [...instance.cards, typewriter], settings: { ...instance.settings, oldVoice } };
@@ -202,13 +205,13 @@ describe('a Move on one\'s own post', () => {
     expect(setCard).not.toHaveBeenCalled();
   });
 
-  test('says where it lands by the card\'s first reach, and Set on another mask\'s post is sent as that mask', async () => {
+  test('says where it lands by the card\'s first reach, and Set on another mask\'s post is sent as that mask (a card that reaches a character is only ever set here, so no choice is asked)', async () => {
     const user = userEvent.setup();
     const w = world();
     const setCard = vi.spyOn(w.fake, 'setCard');
     await open(w);
-    const dialog = await armAndOpen(user, 'Spark', 'Play Spark on post 4', 4);
-    await user.click(within(dialog).getByRole('radio', { name: 'Set face down' }));
+    const dialog = await armAndOpen(user, 'Spark', 'Set Spark face down on post 4', 4);
+    expect(within(dialog).queryByRole('group', { name: 'How to play it' })).toBeNull();
     expect(dialog.querySelector('[data-kb-sets]')).toHaveTextContent("Springs when someone quotes this post, and lands on the quoting post's writer.");
     await user.click(within(dialog).getByRole('button', { name: 'Set face down as Mrs. Hooligan' }));
     await waitFor(() => expect(setCard).toHaveBeenCalledWith('spark', w.hooligan, expect.any(String), {}));
@@ -228,6 +231,48 @@ describe('a Move on one\'s own post', () => {
   });
 });
 
+describe('the choice is asked only where both ways can happen', () => {
+  test('a card that reaches a character, on one\'s own post, offers no pair and submits a set', async () => {
+    const user = userEvent.setup();
+    const w = world();
+    const setCard = vi.spyOn(w.fake, 'setCard');
+    const playCard = vi.spyOn(w.fake, 'playCard');
+    await open(w);
+    const dialog = await armAndOpen(user, 'Spark', 'Set Spark face down on post 3', 3);
+    expect(within(dialog).queryByRole('group', { name: 'How to play it' })).toBeNull();
+    expect(within(dialog).queryByRole('radio', { name: /^(Play it now|Set face down)$/u })).toBeNull();
+    await user.click(within(dialog).getByRole('button', { name: 'Set face down as Pipewrench' }));
+    await waitFor(() => expect(setCard).toHaveBeenCalledWith('spark', w.pipe, expect.any(String), {}));
+    expect(playCard).not.toHaveBeenCalled();
+  });
+
+  test('a card that reaches a post still offers the pair on one\'s own post', async () => {
+    const user = userEvent.setup();
+    const w = world();
+    await open(w);
+    const dialog = await armAndOpen(user, 'Blot', 'Play Blot on post 3', 3);
+    expect(within(dialog).getByRole('group', { name: 'How to play it' })).toBeInTheDocument();
+  });
+
+  test('the card\'s own form is told: it can be set while the choice stands at Play it now, and will be once Set face down is chosen', async () => {
+    const user = userEvent.setup();
+    const seen: string[] = [];
+    const Spy = (p: ConfigFormProps) => { seen.push(String(p.faceDown)); return null; };
+    const w = world();
+    renderIn(w.fake, <Frame><LoadedThread thread={w.thread} /></Frame>, { path: `/t/${w.thread}`, instance, cards: cards.map((c) => (c.key === 'blot' ? { ...c, ConfigForm: Spy } : c)), settings: { postMaxLength: 1000 } });
+    await screen.findByRole('article', { name: /^Post 4 /u });
+    await screen.findByRole('button', { name: /^Hand, \d+ postcards?/u });
+    const dialog = await armAndOpen(user, 'Blot', 'Play Blot on post 3', 3);
+    expect(seen.at(-1)).toBe('can');
+    await user.click(within(dialog).getByRole('radio', { name: 'Set face down' }));
+    expect(seen.at(-1)).toBe('will');
+    await user.keyboard('{Escape}');
+    await user.click(await within(post(2)).findByRole('button', { name: 'Play Blot on post 2' }));
+    await screen.findByRole('dialog');
+    expect(seen.at(-1)).toBe('no');
+  });
+});
+
 describe('a set card', () => {
   test('opens as Set with no choice, says what it does from its rules, and shows only its own posts\' marks', async () => {
     const user = userEvent.setup();
@@ -240,6 +285,15 @@ describe('a set card', () => {
     /* Only the cards cast on a post: no Use (Shield), no set card (Snare, Pass, Dud), no card beyond a post (Spark). */
     expect(within(dialog).getAllByRole('radio').map((r) => r.getAttribute('aria-label'))).toEqual(['Blot']);
     expect(within(post(2)).queryByRole('button', { name: /face down on post/u })).toBeNull();
+  });
+
+  test('a set card that waits for a match says what it matches, not a card it names', async () => {
+    const user = userEvent.setup();
+    const played: Instance = { ...instance, cards: [...instance.cards, lure] };
+    const w = world({ lure: 1 }, played);
+    await open(w, played);
+    const dialog = await armAndOpen(user, 'Lure', 'Set Lure face down on post 3', 3);
+    expect(dialog.querySelector('[data-kb-sets]')).toHaveTextContent('Waits for a Salty card, up to common, to be cast on this post, and takes it.');
   });
 
   test('an untouched picker chooses nothing: Set waits, said in words the button is tied to, until the card\'s settings are accepted', async () => {
@@ -281,7 +335,7 @@ describe('a set card', () => {
 
 describe('landing, asked as a Set', () => {
   test('a Move lands face down where its cast is not offered, and a cast set card without a configuration still lands', () => {
-    const ctx = { cards: instance.cards };
+    const ctx = { postEffects: 8, cards: instance.cards };
     const target = { id: 'p', kind: 'post', currentPayload: { body: 'x' } } as never;
     expect(landing(spark, target, [], { ...ctx, faceDown: true }).ok).toBe(true);
     expect(landing(snare, target, [], ctx).ok).toBe(true);

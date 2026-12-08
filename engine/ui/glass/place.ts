@@ -37,15 +37,29 @@ export interface Placement {
   readonly maxWidth: number;
 }
 
+/** The browser toolbar's height on a board page (`--kb-toolbar-height`, frame.css), in px; 0 where there is none (glass pages).
+ * It is set in rem, so it follows the player's text size; a rem value is resolved against the root's computed font size. */
+export function toolbarHeight(): number {
+  const root = getComputedStyle(document.documentElement);
+  const value = root.getPropertyValue('--kb-toolbar-height').trim();
+  const h = parseFloat(value);
+  if (!Number.isFinite(h) || h <= 0) return 0;
+  if (!value.endsWith('rem')) return h;
+  const rootSize = parseFloat(root.fontSize);
+  return h * (Number.isFinite(rootSize) && rootSize > 0 ? rootSize : 16);
+}
+
 export function placePopover({ button, container, size, viewport, hudTop, gap = 4, margin = 4 }: PlaceInput): Placement {
   const below = hudTop - button.bottom - gap - margin;
-  const above = button.top - gap - margin;
+  /* The top of the room: the margin below the window's top, and below the browser toolbar where the page has one. */
+  const floor = margin + toolbarHeight();
+  const above = button.top - gap - floor;
   const side = size.height <= below || (size.height > above && below >= above) ? 'below' : 'above';
   const room = side === 'below' ? below : above;
   const capped = size.height > room;
   const height = capped ? Math.max(0, room) : size.height;
   /* An anchor scrolled out of the window would take the popover with it: it is held inside, between the window's top and the HUD. */
-  const edge = Math.min(Math.max(side === 'below' ? button.bottom + gap : button.top - gap - height, margin), Math.max(margin, hudTop - margin - height));
+  const edge = Math.min(Math.max(side === 'below' ? button.bottom + gap : button.top - gap - height, floor), Math.max(floor, hudTop - margin - height));
   const maxWidth = viewport.width - 2 * margin;
   const width = Math.min(size.width, maxWidth);
   const left = Math.min(Math.max(container.left, margin), viewport.width - margin - width);

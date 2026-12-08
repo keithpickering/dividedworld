@@ -181,7 +181,38 @@ function substitute(tokens: Tokens, value: string, seen: readonly string[]): str
   }
 }
 
-const GRADIENT = /^(?:repeating-)?(?:linear|radial|conic)-gradient\((.*)\)$/isu;
+/* What may follow a layer: where it sits and how big one tile of it is (`0 0 / 40px 40px`), and how it repeats, as the
+   background shorthand takes them; the tail holds no color, so only its shape is checked. */
+const TAIL = '((?:\\s*\\/\\s*|\\s+(?:[-+]?\\d*\\.?\\d+(?:%|px|em|rem)?|left|right|top|bottom|center|auto|cover|contain|repeat|no-repeat|repeat-x|repeat-y|space|round))*)';
+const GRADIENT = new RegExp(`^(?:repeating-)?(?:linear|radial|conic)-gradient\\((.*)\\)${TAIL}$`, 'isu');
+/* An SVG written into the theme, the one url( tools/check-theme.mjs lets through: quoted, plain, percent-encoded. */
+const INLINE_SVG = new RegExp(`^url\\(\\s*(["'])data:image/svg\\+xml,(.*)\\1\\s*\\)${TAIL}$`, 'isu');
+const SVG_PAINT = /(?<![\w-])(fill|stroke|stop-color|flood-color|lighting-color|color)\s*=\s*(["'])(.*?)\2/giu;
+
+/**
+ * Every color an inline SVG paints. It is read strictly, so what it says is what is drawn: its root sets `fill` (a shape
+ * with none of its own would paint black unread), every paint is `none`, a reference inside the file (`url(#g)`, whose
+ * stops are read where they stand, and each stop names its color) or a color parseColor reads, and nothing blends (no opacity) or styles (no `style`).
+ */
+function svgStops(encoded: string): string[] {
+  const svg = decodeURIComponent(encoded);
+  if (/<style|(?<![\w-])style\s*=/iu.test(svg)) throw new Error('an inline SVG with a style this check does not read; write each paint as an attribute');
+  if (/(?<![\w-])(?:fill-|stroke-|stop-)?opacity\s*=/iu.test(svg)) throw new Error('an inline SVG with an opacity, which blends with what is under it');
+  const root = /<svg\b(?:"[^"]*"|'[^']*'|[^>"'])*>/iu.exec(svg);
+  if (!root || !/(?<![\w-])fill\s*=/iu.test(root[0])) throw new Error("an inline SVG whose root sets no fill, so a shape with none of its own paints black unread");
+  for (const stop of svg.matchAll(/<stop\b(?:"[^"]*"|'[^']*'|[^>"'])*>/giu)) {
+    if (!/(?<![\w-])stop-color\s*=/iu.test(stop[0])) throw new Error('an inline SVG gradient stop with no stop-color, which paints black unread');
+  }
+  const stops: string[] = [];
+  for (const m of svg.matchAll(SVG_PAINT)) {
+    const v = m[3]!.trim();
+    if (v.toLowerCase() === 'none' || /^url\(\s*#/iu.test(v)) continue;
+    parseColor(v);
+    stops.push(v);
+  }
+  if (!stops.length) throw new Error('an inline SVG that paints no color');
+  return stops;
+}
 /** What a gradient's argument may be when it holds no color: a direction, a shape or position, an interpolation, a hint. */
 const WORD = '(?:to|in|from|at|circle|ellipse|closest-side|closest-corner|farthest-side|farthest-corner|left|right|top|bottom|center'
   + '|srgb|srgb-linear|lab|oklab|lch|oklch|hsl|hwb|xyz|xyz-d50|xyz-d65|shorter|longer|increasing|decreasing|hue)';
@@ -191,8 +222,8 @@ const NO_COLOR = new RegExp(`^(?:${WORD}|${NUM})(?:\\s+(?:${WORD}|${NUM}))*$`, '
 const COLOR = /^(#[0-9a-f]{3,6}|rgba?\([^)]*\)|transparent)(?:\s+[-+]?\d*\.?\d+(?:%|px|em|rem|deg|turn)?){0,2}$/iu;
 
 /**
- * Every color a background value paints, stop by stop: a plain color, a gradient (linear, radial, conic, repeating) or
- * layers of them separated by commas; a `transparent` stop is skipped, and is refused in the last layer, which has nothing
+ * Every color a background value paints, stop by stop: a plain color, a gradient (linear, radial, conic, repeating) or an
+ * inline SVG (svgStops), either followed by its position, tile size and repeat, or layers of them separated by commas; a `transparent` stop is skipped, and is refused in the last layer, which has nothing
  * under it to read. A value that holds anything else (a url(), a named color, a color with alpha, a
  * gradient it cannot take apart) throws, so the check fails on it rather than passing over it.
  */
@@ -201,6 +232,13 @@ export function backgroundStops(value: string): string[] {
   const layers = splitTop(value);
   layers.forEach((layer, i) => {
     if (layer === '') throw new Error(`an empty layer in ${value}`);
+    const svg = INLINE_SVG.exec(layer);
+    if (svg) {
+      stops.push(...svgStops(svg[2]!));
+      /* Between its shapes the layers under it show, and under the last there is only the page, which is not known here. */
+      if (i === layers.length - 1) throw new Error(`the last layer is an SVG, which lets the page show through between its shapes: ${layer.slice(0, 80)}`);
+      return;
+    }
     const g = GRADIENT.exec(layer);
     if (!g) { parseColor(layer); stops.push(layer); return; }
     const before = stops.length;
@@ -241,6 +279,10 @@ export const PAIRS: readonly (readonly [string, string, number, string])[] = [
   ['--kb-link-hover', '--kb-hud-bg', 4.5, 'hovered links on the HUD'],
   ['--kb-selection-fg', '--kb-selection-bg', 4.5, 'selected text'],
   ['--kb-meter-fill', '--kb-meter-face', 3, 'the loading meter\'s fill in its well'],
+  /* The browser toolbar is Windows Classic's gray in every theme (design 2026-12-06, section 2): its words, the Address well's and the recent list's, and a selected row's. */
+  ['--kb-tb-black', '--kb-meter-face', 4.5, 'the toolbar\'s words on its face'],
+  ['--kb-tb-black', '--kb-tb-white', 4.5, 'the toolbar\'s words in the Address well and the recent list'],
+  ['--kb-tb-white', '--kb-meter-fill', 4.5, 'a selected row\'s words on the meter\'s navy'],
   ['--kb-fg', '--kb-chip-bg', 4.5, 'text on a reaction chip'],
   ['--kb-muted', '--kb-chip-bg', 4.5, 'muted text on a reaction chip'],
   ['--kb-rule', '--kb-bg', 3, 'rules and control borders'],
@@ -258,6 +300,7 @@ export const PAIRS: readonly (readonly [string, string, number, string])[] = [
     ['--kb-link-hover', row, 4.5, `hovered links on table row ${i + 1}`],
   ]),
   ['--kb-head-fg', '--kb-head-bg', 4.5, 'column head text on the head band'],
+  ['--kb-pager-here-fg', '--kb-pager-here-bg', 4.5, 'the number you are on, on its small band'],
   ['--kb-bar-fg', '--kb-bar-bg', 4.5, 'section heading on the light band'],
   ['--kb-nav-fg', '--kb-nav-bg', 4.5, 'links on the boards\' bar'],
   ['--kb-nav-hover', '--kb-nav-bg', 4.5, 'hovered links on the boards\' bar'],
@@ -265,16 +308,33 @@ export const PAIRS: readonly (readonly [string, string, number, string])[] = [
   ...(['--kb-row-1', '--kb-row-2', '--kb-row-3'] as const).map((row, i): [string, string, number, string] => ['--kb-focus', row, 3, `the focus ring on table row ${i + 1}`]),
   ['--kb-head-focus', '--kb-head-bg', 3, 'the focus ring on the column-title band'],
   ['--kb-focus', '--kb-bar-bg', 3, 'the focus ring on the light band'],
-  ['--kb-focus', '--kb-banner-bg', 3, 'the focus ring on the banner'],
-  ['--kb-logo-fg', '--kb-banner-bg', 3, 'the logo on the banner (large text)'],
+  ['--kb-banner-focus', '--kb-banner-bg', 3, 'the focus ring on the banner'],
+  ['--kb-banner-fg', '--kb-banner-bg', 4.5, 'text on the banner (the address over the loading meter)'],
+  /* The site's name and tagline are decorative text, held to no ratio (CLAUDE.md, "An accessible path costs what the obstacle costs"). */
   ['--kb-button-fg', '--kb-button-bg', 4.5, 'a Chrome button\'s label'],
   ['--kb-button-primary-fg', '--kb-button-primary-bg', 4.5, 'a primary Chrome button\'s label'],
   ['--kb-button-hover-fg', '--kb-button-hover-bg', 4.5, 'a Chrome button\'s label under the pointer'],
   ['--kb-button-primary-hover-fg', '--kb-button-primary-hover-bg', 4.5, 'a primary Chrome button\'s label under the pointer'],
+  /* The accents (docs/plans/2026-12-06-button-accents.md): each family's label on its own face. */
+  ['--kb-button-create-fg', '--kb-button-create-bg', 4.5, 'a creating Chrome button\'s label'],
+  ['--kb-button-create-hover-fg', '--kb-button-create-hover-bg', 4.5, 'a creating Chrome button\'s label under the pointer'],
+  ['--kb-button-search-fg', '--kb-button-search-bg', 4.5, 'a search Chrome button\'s label'],
+  ['--kb-button-search-hover-fg', '--kb-button-search-hover-bg', 4.5, 'a search Chrome button\'s label under the pointer'],
+  ['--kb-button-primary-search-fg', '--kb-button-primary-search-bg', 4.5, 'a primary search Chrome button\'s label'],
+  ['--kb-button-primary-search-hover-fg', '--kb-button-primary-search-hover-bg', 4.5, 'a primary search Chrome button\'s label under the pointer'],
+  /* Disabled controls are outside WCAG's floor, but Send stands disabled on every empty reply box, so its label is read and held. */
+  ['--kb-button-disabled-fg', '--kb-button-disabled-bg', 4.5, 'a disabled Chrome button\'s label'],
   ['--kb-fg', '--kb-input-bg', 4.5, 'text in a text box'],
   ['--kb-badge-a-fg', '--kb-badge-a', 3, 'the first footer badge (decorative)'],
   ['--kb-badge-b-fg', '--kb-badge-b', 3, 'the second footer badge (decorative)'],
 ];
+
+/**
+ * Pairs read only where their ground is drawn: a button's glyph sits on a disc only when a theme gives the disc a face
+ * (`--kb-button-disc-bg` other than `transparent`); with none, the glyph stands on the button itself, which the label pairs hold.
+ * `currentColor` as the disc's ink is the button's label color, so it is read as `--kb-button-fg`.
+ */
+const DISC_PAIR = { fg: '--kb-button-disc-fg', bg: '--kb-button-disc-bg', least: 3, what: 'a button glyph on its disc' } as const;
 
 /**
  * A pressed button (aria-expanded, aria-pressed, aria-current) is drawn under `filter: brightness(--kb-button-pressed-brightness)`
@@ -286,6 +346,12 @@ const PRESSED_PAIRS: readonly (readonly [string, string, string])[] = [
   ['--kb-button-primary-fg', '--kb-button-primary-bg', 'a pressed primary Chrome button\'s label'],
   ['--kb-button-hover-fg', '--kb-button-hover-bg', 'a pressed Chrome button\'s label under the pointer'],
   ['--kb-button-primary-hover-fg', '--kb-button-primary-hover-bg', 'a pressed primary Chrome button\'s label under the pointer'],
+  ['--kb-button-create-fg', '--kb-button-create-bg', 'a pressed creating Chrome button\'s label'],
+  ['--kb-button-create-hover-fg', '--kb-button-create-hover-bg', 'a pressed creating Chrome button\'s label under the pointer'],
+  ['--kb-button-search-fg', '--kb-button-search-bg', 'a pressed search Chrome button\'s label'],
+  ['--kb-button-search-hover-fg', '--kb-button-search-hover-bg', 'a pressed search Chrome button\'s label under the pointer'],
+  ['--kb-button-primary-search-fg', '--kb-button-primary-search-bg', 'a pressed primary search Chrome button\'s label'],
+  ['--kb-button-primary-search-hover-fg', '--kb-button-primary-search-hover-bg', 'a pressed primary search Chrome button\'s label under the pointer'],
 ];
 
 const dim = (color: string, factor: number): string => `#${parseColor(color).map((c) => Math.round(Math.min(255, c * factor)).toString(16).padStart(2, '0')).join('')}`;
@@ -297,6 +363,53 @@ export function worstRatio(tokens: Tokens, fg: string, bg: string): number {
   return Math.min(...backgroundStops(resolveToken(tokens, bg)).map((stop) => ratio(text, stop)));
 }
 
+/** An rgb() or rgba() color with its alpha (1 where it gives none), or a color parseColor reads, as channels and alpha. */
+function parseAlpha(value: string): [number, number, number, number] {
+  const v = value.trim();
+  const m = /^rgba?\(\s*(\d{1,3})\s*[,\s]\s*(\d{1,3})\s*[,\s]\s*(\d{1,3})\s*(?:[,/]\s*(\d*\.?\d+)(%?))\s*\)$/iu.exec(v);
+  if (m) {
+    const a = Number(m[4]) / (m[5] ? 100 : 1);
+    if ([m[1], m[2], m[3]].some((n) => Number(n) > 255) || a > 1) throw new Error(`not a color this check can read: ${value}`);
+    return [Number(m[1]), Number(m[2]), Number(m[3]), a];
+  }
+  return [...parseColor(v), 1];
+}
+
+/**
+ * The banner's glow (tokens.css): each of its color stops, an opaque one as itself and a translucent one laid over each of the
+ * ground's stops, as #rrggbb, and each paint of an inline SVG layer. `transparent` is the ground showing, which the ground's own pair reads. `none` is no glow.
+ */
+export function glowStops(glow: string, ground: string): string[] {
+  if (glow.trim() === 'none') return [];
+  const under = backgroundStops(ground).map(parseColor);
+  const hex = (c: number[]) => `#${c.map((x) => Math.round(x).toString(16).padStart(2, '0')).join('')}`;
+  const out: string[] = [];
+  for (const layer of splitTop(glow)) {
+    /* An inline SVG (a theme's hills behind the name) paints its shapes opaque, read strictly as a scene's are; between them the ground shows. */
+    const svg = INLINE_SVG.exec(layer);
+    if (svg) { out.push(...svgStops(svg[2]!).map((c) => hex(parseColor(c)))); continue; }
+    const g = GRADIENT.exec(layer);
+    if (!g) throw new Error(`a glow is gradients or inline SVG, which this is not: ${layer.slice(0, 80)}`);
+    for (const arg of splitTop(g[1]!)) {
+      const c = COLOR.exec(arg);
+      if (c && c[1]!.toLowerCase() === 'transparent') continue;
+      if (!c) { if (NO_COLOR.test(arg)) continue; throw new Error(`not a color stop this check can read: ${arg}`); }
+      const [r, gg, b, a] = parseAlpha(c[1]!);
+      if (a === 1) out.push(hex([r, gg, b]));
+      else for (const u of under) out.push(hex([r * a + u[0] * (1 - a), gg * a + u[1] * (1 - a), b * a + u[2] * (1 - a)]));
+    }
+  }
+  return out;
+}
+
+/** The banner's focus ring on its glow, at a desk and on a phone: [glow token, what it is]. */
+const GLOW_RINGS: readonly (readonly [string, string])[] = [
+  ['--kb-banner-glow', "the focus ring on the banner's glow"],
+  ['--kb-banner-glow-phone', "the focus ring on the banner's glow on a phone"],
+];
+
+const resolveOrNull = (tokens: Tokens, name: string): string | null => { try { return resolveToken(tokens, name); } catch { return null; } };
+
 /** The pairs below their least ratio, or naming a token that is not set; empty when the tokens are sound. */
 export function contrastFailures(...sheets: string[]): string[] {
   const failures: string[] = [];
@@ -307,6 +420,30 @@ export function contrastFailures(...sheets: string[]): string[] {
       try { got = worstRatio(tokens, fg, bg); }
       catch (e) { failures.push(`${mode}: ${what} (${fg} on ${bg}) cannot be read: ${(e as Error).message}`); continue; }
       if (got < least) failures.push(`${mode}: ${what} (${fg} ${tokens[fg]} on ${bg} ${tokens[bg]}) is ${got.toFixed(2)}:1 at its worst stop, needs ${least}:1`);
+    }
+    for (const [glowName, what] of GLOW_RINGS) {
+      if (tokens[glowName] === undefined) continue;
+      try {
+        const ring = resolveToken(tokens, '--kb-banner-focus');
+        const stops = glowStops(resolveToken(tokens, glowName), resolveToken(tokens, '--kb-banner-bg'));
+        if (stops.length === 0) continue;
+        const got = Math.min(...stops.map((stop) => ratio(ring, stop)));
+        if (got < 3) failures.push(`${mode}: ${what} (--kb-banner-focus ${tokens['--kb-banner-focus']} on ${glowName}) is ${got.toFixed(2)}:1 at its worst stop, needs 3:1`);
+      } catch (e) { failures.push(`${mode}: ${what} (--kb-banner-focus on ${glowName}) cannot be read: ${(e as Error).message}`); }
+    }
+    if (tokens[DISC_PAIR.bg] !== undefined) {
+      const disc = resolveOrNull(tokens, DISC_PAIR.bg);
+      if (disc === null) failures.push(`${mode}: ${DISC_PAIR.what} (${DISC_PAIR.fg} on ${DISC_PAIR.bg}) cannot be read: ${DISC_PAIR.bg} ${tokens[DISC_PAIR.bg]} does not resolve to a color`);
+      else if (disc.trim().toLowerCase() !== 'transparent') {
+        const inkName = tokens[DISC_PAIR.fg] === undefined || resolveOrNull(tokens, DISC_PAIR.fg)?.trim().toLowerCase() === 'currentcolor' ? '--kb-button-fg' : DISC_PAIR.fg;
+        if (!tokens[inkName]) failures.push(`${mode}: ${DISC_PAIR.what} needs ${inkName}, which no stylesheet sets`);
+        else {
+          try {
+            const got = worstRatio(tokens, inkName, DISC_PAIR.bg);
+            if (got < DISC_PAIR.least) failures.push(`${mode}: ${DISC_PAIR.what} (${inkName} ${tokens[inkName]} on ${DISC_PAIR.bg} ${tokens[DISC_PAIR.bg]}) is ${got.toFixed(2)}:1 at its worst stop, needs ${DISC_PAIR.least}:1`);
+          } catch (e) { failures.push(`${mode}: ${DISC_PAIR.what} (${inkName} on ${DISC_PAIR.bg}) cannot be read: ${(e as Error).message}`); }
+        }
+      }
     }
     const factorName = '--kb-button-pressed-brightness';
     let factor: number;

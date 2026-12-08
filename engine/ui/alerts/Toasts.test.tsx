@@ -1,7 +1,9 @@
-import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, renderHook as renderHookPlain, screen, waitFor, within, type RenderHookOptions } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { DEFAULT_PREFERENCES, type AccountListener, type Alert, type KayfaApi, type Preferences, type ReachListener, type Update } from '../data/api.ts';
+import { seededChance, type Chance } from '../chance.ts';
 import { KayfaProvider, type Kayfa } from '../context.tsx';
 import { RouterProvider } from '../router.tsx';
 import { testGlass } from '../test-world.tsx';
@@ -9,6 +11,13 @@ import { Toasts } from './Toasts.tsx';
 import { TOAST_DEFAULTS, toastsOn } from './toast-kinds.ts';
 import { announceToastChoice } from './toast-choice.ts';
 import { REACH_SPREAD_MS, useAlertFeed } from './useAlertFeed.ts';
+
+/* The feed reads its spread from the context's chance: a fresh seeded one for each test; a test that picks the draw sets this. */
+let chance: Chance = seededChance('toasts-test');
+const fixed = (n: number): Chance => ({ random: () => n, seed: () => 0 });
+beforeEach(() => { chance = seededChance('toasts-test'); });
+const withChance = ({ children }: { children: ReactNode }) => <KayfaProvider value={{ chance } as unknown as Kayfa}>{children}</KayfaProvider>;
+const renderHook = <R, P>(callback: (props: P) => R, options?: RenderHookOptions<P>) => renderHookPlain(callback, { wrapper: withChance, ...options });
 
 const ACCOUNT = 'acc';
 const NOW = '2026-11-02T10:00:00Z';
@@ -48,7 +57,7 @@ function Harness({ api, hand = false, path = '/' }: { readonly api: KayfaApi; re
 
 function mount(b: ReturnType<typeof backend>, props: { hand?: boolean; path?: string; toastDefaults?: readonly Alert['kind'][]; toastMs?: number } = {}) {
   const kayfa = {
-    api: b.api, instance: { cards: [] }, ui: { glass: testGlass, copy: {} }, settings: { postsPerPage: 20, walletCap: 600, ...(props.toastDefaults ? { toastDefaults: props.toastDefaults } : {}), ...(props.toastMs ? { toastMs: props.toastMs } : {}) },
+    api: b.api, instance: { cards: [] }, ui: { glass: testGlass, copy: {} }, chance, settings: { postsPerPage: 20, walletCap: 600, ...(props.toastDefaults ? { toastDefaults: props.toastDefaults } : {}), ...(props.toastMs ? { toastMs: props.toastMs } : {}) },
   } as unknown as Kayfa;
   const tree = (hand: boolean, path: string) => (
     <RouterProvider><KayfaProvider value={kayfa}><Harness api={b.api} hand={hand} path={path} /></KayfaProvider></RouterProvider>
@@ -66,8 +75,8 @@ beforeEach(() => { window.history.replaceState(null, '', '/'); reduceMotion(true
 afterEach(() => { vi.useRealTimers(); document.documentElement.removeAttribute('data-kb-motion'); });
 
 describe('which kinds toast', () => {
-  test('the design\'s defaults: quotes, cards on yours, traps, rulings, settlements, trophies, lost belts and updates on; followed threads, hints and season news off', () => {
-    expect(Object.entries(TOAST_DEFAULTS).filter(([, on]) => on).map(([k]) => k).sort()).toEqual(['beltBack', 'beltLost', 'cardEnded', 'cardOnYours', 'framed', 'quote', 'ruling', 'settlement', 'trapSprang', 'trapStruck', 'trophy', 'update']);
+  test('the design\'s defaults: quotes, mentions, cards on yours, traps, rulings, settlements, trophies, lost belts and updates on; followed threads, hints and season news off', () => {
+    expect(Object.entries(TOAST_DEFAULTS).filter(([, on]) => on).map(([k]) => k).sort()).toEqual(['beltBack', 'beltLost', 'cardEnded', 'cardOnYours', 'conduct', 'framed', 'gift', 'mention', 'quote', 'ruling', 'settlement', 'trapSprang', 'trapStruck', 'trophy', 'update']);
     expect(toastsOn(null, 'quote')).toBe(true);
     expect(toastsOn(null, 'framed')).toBe(true);
     expect(toastsOn(null, 'seasonNews')).toBe(false);
@@ -268,7 +277,7 @@ describe('the column', () => {
 describe('a settlement', () => {
   const moved = (count = 2) => ({ count, at: '2026-11-02T08:00:01Z' });
   const settled = (b: ReturnType<typeof backend>, id: string) => act(async () => { b.heard.reach?.onSettled?.({ id, at: '2026-11-02T08:00:01Z' }); });
-  beforeEach(() => { vi.spyOn(Math, 'random').mockReturnValue(0); });
+  beforeEach(() => { chance = fixed(0); });
   afterEach(() => { vi.restoreAllMocks(); });
 
   test('that moved the player\'s characters toasts when it is announced, in the Alerts row\'s words, from settlementMoved alone, and the count is read again', async () => {
@@ -528,7 +537,7 @@ describe('from the quality review of Task 10', () => {
 
   test('a burst of news and a settlement makes one count read, at a moment of the spread and not at 250ms', async () => {
     vi.useFakeTimers();
-    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    chance = fixed(0.5);
     const b = backend();
     mount(b);
     await ms(0);
@@ -547,6 +556,22 @@ describe('from the quality review of Task 10', () => {
     vi.restoreAllMocks();
   });
 
+  test('the count is read at the moment the context\'s chance draws within the spread: the same seed, the same moment', async () => {
+    vi.useFakeTimers();
+    chance = seededChance('spread');
+    const due = Math.floor(seededChance('spread').random() * REACH_SPREAD_MS);
+    expect(due, 'a draw far enough from both ends to tell').toBeGreaterThan(1000);
+    const b = backend();
+    mount(b);
+    await ms(0);
+    const base = (b.api.alertsUnread as ReturnType<typeof vi.fn>).mock.calls.length;
+    await act(async () => { b.heard.reach?.onSettled?.({ id: '4', at: NOW }); });
+    await ms(due - 100);
+    expect(b.api.alertsUnread).toHaveBeenCalledTimes(base);
+    await ms(200);
+    expect(b.api.alertsUnread).toHaveBeenCalledTimes(base + 1);
+  });
+
   test('an arrival on the account\'s own channel still reads the count at 250ms', async () => {
     vi.useFakeTimers();
     const b = backend();
@@ -562,7 +587,7 @@ describe('from the quality review of Task 10', () => {
 
   test('the news toast shows before the spread read fires', async () => {
     vi.useFakeTimers();
-    vi.spyOn(Math, 'random').mockReturnValue(0.99);
+    chance = fixed(0.99);
     const b = backend({ updates: [{ act: 'u1', name: 'Dev', title: 'Traps bite', at: NOW } as Update] });
     mount(b);
     await ms(0);
@@ -576,7 +601,7 @@ describe('from the quality review of Task 10', () => {
 
   test('a teardown before the spread fires makes no call', async () => {
     vi.useFakeTimers();
-    vi.spyOn(Math, 'random').mockReturnValue(0.99);
+    chance = fixed(0.99);
     const b = backend({ moved: () => ({ count: 1, at: NOW }) });
     const { rerender } = renderHook(({ account }) => useAlertFeed(b.api, account, '/'), { initialProps: { account: 'a' as string | null } });
     await ms(0);
@@ -590,7 +615,7 @@ describe('from the quality review of Task 10', () => {
   });
 
   test('an answer still in flight when the account changes is kept for no one, and the next account hears the same settlement for itself', async () => {
-    vi.spyOn(Math, 'random').mockReturnValue(0);
+    chance = fixed(0);
     let release: (v: { count: number; at: string } | null) => void = () => {};
     const b = backend();
     (b.api.settlementMoved as ReturnType<typeof vi.fn>).mockImplementationOnce(() => new Promise((r) => { release = r; }));

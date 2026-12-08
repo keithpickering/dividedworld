@@ -29,7 +29,7 @@
  * The Draw tile: glass at the body's top right (the effect gives its left and top, the body's right edge and top, in px), a drawn can in the
  * color the reader picked last and the word Draw. A tile of the kit's size and focus.
  */
-/* The doubled class beats the thread's rule for what it lifts over ink (`.kb-act-main [data-kb-over-ink]`: position relative), which left the tile in the flow below the words. */
+/* The doubled class beats the thread's rule for what it lifts over ink (`[data-kb-content-area] [data-kb-over-ink]`: position relative), which left the tile in the flow below the words. */
 .kb-graffiti-draw.kb-graffiti-draw {
   position: absolute;
   z-index: 2;
@@ -46,10 +46,14 @@
   background: var(--kb-glass-field);
   color: var(--kb-glass-text-2);
   font-family: var(--kb-glass-font-body);
-  font-size: var(--kb-glass-size-label);
+  font-size: var(--kb-glass-type-label-size-main);
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
+  /* Absolute at the area's right edge the tile has no room and shrinks to its narrowest; a spun thread's ORIGIN box breaks words anywhere (spin.css), which made
+     that a letter a row. The tile's word is never broken. */
+  white-space: nowrap;
+  overflow-wrap: normal;
   cursor: pointer;
 }
 
@@ -281,7 +285,7 @@
   justify-content: space-between;
   gap: 1rem;
   color: var(--kb-glass-text-2);
-  font-size: var(--kb-glass-size-label);
+  font-size: var(--kb-glass-type-label-size-main);
   font-weight: 800;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -347,7 +351,7 @@
   background: var(--kb-glass-field);
   color: var(--kb-glass-text);
   font-family: inherit;
-  font-size: var(--kb-glass-size-label);
+  font-size: var(--kb-glass-type-label-size-main);
   font-weight: 800;
   letter-spacing: 0.08em;
   line-height: 1;
@@ -393,7 +397,7 @@
 .kb-graffiti-ask > p {
   margin: 0;
   color: var(--kb-glass-text-2);
-  font-size: var(--kb-glass-size-label);
+  font-size: var(--kb-glass-type-label-size-main);
 }
 
 .kb-graffiti-refusal {

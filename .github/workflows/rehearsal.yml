@@ -20,7 +20,8 @@ jobs:
     timeout-minutes: 30
     services:
       postgres:
-        image: postgres:17
+        # Named by digest, the one string sql.yml holds and explains (tools/check-release-workflows.mjs, R8).
+        image: postgres:17.11@sha256:ff87138949ad9a46f32ff23bd6852b52ce024a13dffe9b4087be98292cdd3b4f
         env: { POSTGRES_PASSWORD: pg }
         ports: ['5432:5432']
         options: >-
@@ -33,8 +34,18 @@ jobs:
       - run: ls -d /usr/lib/postgresql/*/bin >/dev/null 2>&1 || (sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends postgresql)
       - run: ls /usr/lib/x86_64-linux-gnu/faketime/libfaketime.so.1 >/dev/null 2>&1 || (sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends faketime)
       - run: ls -d /usr/lib/postgresql/*/bin
+      # pg-safeupdate in the runner's own Postgres, which the rehearsal's cluster runs on, built from its pinned commit: the run's
+      # connection loads it once the migrations are in, as each session a deployed instance's `authenticator` opens does (#1305;
+      # tools/rehearse/setup.ts). The Postgres service serves the database client's test and the release seed, which run no
+      # client's write, so it is not built there.
+      - run: scripts/install-safeupdate.sh
       - run: npm ci --no-audit --no-fund
       - run: npm run test:rehearse
+        env:
+          DATABASE_URL: postgres://postgres:pg@localhost:5432/postgres
+      # The release's seed tool (tools/release/seed-database.ts) against a scratch database built from the migrations: it needs
+      # this job's Postgres service, which build.yml lacks, and it fails, never skips, without one.
+      - run: npm run test:release-db
         env:
           DATABASE_URL: postgres://postgres:pg@localhost:5432/postgres
       - run: npm run rehearse -- small-circle-reign --stub --days 2

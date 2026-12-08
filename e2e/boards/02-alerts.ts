@@ -15,6 +15,7 @@
  * held to their y and height (the board's place plus the shift, 19px down and 6px shorter), not their x or width, and the buttons' type is not compared.
  */
 import type { BoardManifest } from '../board-match.ts';
+import { withMoves, type Moves } from '../board-moves.ts';
 
 const manifest: BoardManifest = {
   board: '02-alerts',
@@ -23,7 +24,8 @@ const manifest: BoardManifest = {
   landmarks: [
     /* The menu bar. The board writes the key cap into the Back link's name; the build hides it and names the link by its words (MenuBar.tsx). */
     { id: 'menu', role: 'navigation', name: 'Menu', type: false },
-    { id: 'menu-back', role: 'link', name: 'ESC BACK TO THE BOARD', buildName: 'Back to the board', within: 'menu' },
+    /* The Back control is 12.3px wider than the board's: the label tracking (0.09em, 1.9px, where the board's 1.5px) and the spacing scale (its key cap's 8px padding and 12px margin, where the board's are 6 and 10) - docs/plans/2026-12-03-glass-language-design.md section 10. */
+    { id: 'menu-back', role: 'link', name: 'ESC BACK TO THE BOARD', buildName: 'Back to the board', within: 'menu', buildShift: { width: 12.3 } },
     /*
      * REVISED by the backfill boards (docs/plans/2026-11-05-backfill-boards-design.md section 8; docs/plans/2026-11-05-backfill-boards-plan.md Task 5): a bar
      * of more than five tabs steps its tabs down to 13px padding, as the backfill boards draw a player's eight (docs/research/2026-11-05-backfill/gen.mjs), so
@@ -71,4 +73,15 @@ const manifest: BoardManifest = {
   ],
 };
 
-export default manifest;
+/**
+ * The glass's scales (docs/plans/2026-12-03-glass-scales-plan.md, Task 11; docs/plans/2026-12-03-glass-language-design.md section 10): each move below is measured from this board's build before and after the
+ * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
+ *  - A row's line is the `lead` role, 24px for the board's 23px (the plan's nearest step), so each line's words are wider (8.6px and 16.8px in the two rows held by width) and held to that size.
+ *  - The dividers' margin is the l and 2xs steps (24px and 4px for 26px and 4px) and a row's padding the m step (16px), 2px less above the second row's line. The rows' boxes and the `Earlier` divider are not compared (box 'none'), so the up to 9.6px they stand higher in all, with the line leading `snug` (1.2 for 1.3), is not recorded here; the New divider's place did not move by 1px.
+ */
+const SCALES: Moves = {
+  'row-heat': { size: 24 },
+  'row-update': { size: 24 },
+};
+
+export default withMoves(manifest, SCALES);

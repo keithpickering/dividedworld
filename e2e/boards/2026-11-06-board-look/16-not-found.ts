@@ -6,18 +6,20 @@
  * (engine/ui/frame/NotFound.board.stories.tsx) draws them.
  */
 import type { BoardManifest } from '../../board-match.ts';
+import { houseInks } from '../../house-masthead.ts';
 
 const manifest: BoardManifest = {
   board: '2026-11-06-board-look/16-not-found',
+  inks: houseInks,
   size: { width: 1440, height: 1000 },
   build: { story: 'boards-16-not-found--not-found' },
   landmarks: [
-    { id: 'info', role: 'table', name: 'Information', type: false },
+    { id: 'info', role: 'table', name: 'Information', type: false, buildShift: { y: 14.56 } },
     { id: 'band', role: 'text', name: 'Information', nth: 1, buildNth: 0, within: 'info', origin: 'info', box: 'position' },
-    { id: 'message', role: 'heading', name: 'The thread you requested does not exist.' },
-    { id: 'hint', role: 'text', name: 'If you followed a link here, it may be mistyped or out of date.' },
-    { id: 'way-out', role: 'link', name: 'Click here to return to the index' },
-    { id: 'address', role: 'text', name: 'Address: /t/00000000-0000-4000-8000-00000000dead' },
+    { id: 'message', role: 'heading', name: 'The thread you requested does not exist.', buildShift: { y: 16.06 } },
+    { id: 'hint', role: 'text', name: 'If you followed a link here, it may be mistyped or out of date.', buildShift: { y: 16.06 } },
+    { id: 'way-out', role: 'link', name: 'Click here to return to the index', buildShift: { y: 16.06 } },
+    { id: 'address', role: 'text', name: 'Address: /t/00000000-0000-4000-8000-00000000dead', buildShift: { y: 16.06 } },
   ],
 };
 

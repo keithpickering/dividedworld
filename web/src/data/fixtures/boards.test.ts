@@ -6,10 +6,11 @@
  */
 import { describe, expect, it } from 'vitest';
 import { rankIndex } from '../../../../engine/rules/ranks.ts';
+import type { Instance } from '../../../../engine/rules/types.ts';
 import { FAKE_BACKEND_MARKER, TEST_CODE, type Fake } from '../../../../engine/ui/data/fake.ts';
 import { instance } from '../../../../instances/divided-world/index.ts';
 import { hudKey } from '../../../../engine/ui/player.tsx';
-import { createBoardsFake, EMAILS, MOMENTS, seedBoards, type MomentName } from './boards.ts';
+import { BOARD_SLOTS, boardMachine, createBoardsFake, EMAILS, MOMENTS, seedBoards, type MomentName } from './boards.ts';
 
 const NAMES = Object.keys(MOMENTS) as MomentName[];
 const iso = (d: number, h: number, m: number) => new Date(Date.UTC(2026, 9, d, h, m)).toISOString();
@@ -165,11 +166,11 @@ describe('Pipewrench through the season', () => {
     expect(await fake.nextSettlementAt()).toBe(iso(30, 8, 17));
   });
 
-  it('is on cooldown after the settlement until the month ends, and the Turn is announced with its old class', async () => {
+  it('is on cooldown for the 21 days after the settlement, and the Turn is announced with its old class', async () => {
     const { fake } = await load('10-roster');
     const me = must((await fake.myCharacters()).find((c) => c.name === 'Pipewrench'));
     expect(me.classSince).toBe(iso(30, 8, 17));
-    expect(me.turnOpensAt).toBe(iso(30, 8, 17).replace('2026-10-30', '2026-11-29'));
+    expect(me.turnOpensAt).toBe(iso(30, 8, 17).replace('2026-10-30', '2026-11-20'));
     const turned = await fake.turnsAnnounced([me.id]);
     expect(turned).toEqual([expect.objectContaining({ character: me.id, was: 'heel', at: iso(30, 8, 17) })]);
   });
@@ -222,7 +223,7 @@ describe('the thread', () => {
     expect(all.map((a) => [a.seq, a.kind])).toEqual(Array.from({ length: 46 }, (_, i) => [i + 1, 'post']));
     /* The plays are Acts of their own with no number, found through their posts, in the order they were played. */
     const posts = all.map((a) => a.id);
-    const plays = await fake.cardsOnMany(posts, 50);
+    const plays = (await fake.postPlays(posts)).plays;
     expect(plays.map((a) => [a.seq, a.kind, a.createdAt, a.targetActId === posts[40] ? 41 : a.targetActId === posts[43] ? 44 : 46])).toEqual([
       [null, 'card', iso(29, 21, 16), 41], [null, 'card', iso(29, 21, 41), 44], [null, 'card', iso(29, 21, 52), 46],
     ]);
@@ -235,15 +236,15 @@ describe('the thread', () => {
   it('puts the cards on the posts the boards show: Whoops! on #41 by Mrs. Hooligan, Stick Around on #44 by Gloomba, and Pipewrench\'s Whoops! on #46 only from 21:52', async () => {
     const { fake, thread } = await load('01-main');
     const [p41, p44, p46] = (await postsOf(fake, thread)).filter((a) => [41, 44, 46].includes(a.seq!));
-    const play = async (post: string) => (await fake.cardsOn(post, 10)).map((a) => ({ card: a.payload.card, message: a.payload.message }));
+    const play = async (post: string) => (await fake.postPlays([post])).plays.map((a) => ({ card: a.payload.card, message: a.payload.message }));
     expect(await play(p41!.id)).toEqual([{ card: 'whoops', message: 'you dropped your ink' }]);
-    expect(await Promise.all((await fake.cardsOn(p41!.id, 10)).map((a) => nameOf(fake, a.character)))).toEqual(['Mrs. Hooligan']);
+    expect(await Promise.all((await fake.postPlays([p41!.id])).plays.map((a) => nameOf(fake, a.character)))).toEqual(['Mrs. Hooligan']);
     expect(await play(p44!.id)).toEqual([{ card: 'stick-around', message: 'required reading' }]);
-    expect(await Promise.all((await fake.cardsOn(p44!.id, 10)).map((a) => nameOf(fake, a.character)))).toEqual(['Gloomba']);
+    expect(await Promise.all((await fake.postPlays([p44!.id])).plays.map((a) => nameOf(fake, a.character)))).toEqual(['Gloomba']);
     expect(await play(p46!.id)).toEqual([]);
     const later = await load('06-turn');
     const on46 = (await postsOf(later.fake, later.thread))[45]!;
-    const plays = await later.fake.cardsOn(on46.id, 10);
+    const plays = (await later.fake.postPlays([on46.id])).plays;
     expect(plays.map((a) => [a.payload.card, a.payload.message, a.createdAt])).toEqual([['whoops', 'you dropped your ink', iso(29, 21, 52)]]);
     expect(await nameOf(later.fake, plays[0]!.character)).toBe('Pipewrench');
   });
@@ -299,7 +300,7 @@ describe('the reader', () => {
   it('has Gloomba\'s Stick Around on #44 to be held by, at 21:41', async () => {
     const { fake, thread } = await load('08-hold');
     const p44 = (await postsOf(fake, thread))[43]!;
-    expect((await fake.cardsOn(p44.id, 10)).map((a) => a.payload.card)).toEqual(['stick-around']);
+    expect((await fake.postPlays([p44.id])).plays.map((a) => a.payload.card)).toEqual(['stick-around']);
   });
 });
 
@@ -354,7 +355,7 @@ describe('card plays in the thread', () => {
     const perPage = (await fake.settings()).postsPerPage;
     const page3 = await fake.acts(thread, 2 * perPage + 1, 3 * perPage);
     expect(page3.map((a) => [a.seq, a.kind])).toEqual([41, 42, 43, 44, 45, 46].map((n) => [n, 'post']));
-    expect((await fake.cardsOnMany(page3.map((a) => a.id), 50)).map((a) => a.payload.card)).toEqual(['whoops', 'stick-around']);
+    expect((await fake.postPlays(page3.map((a) => a.id))).plays.map((a) => a.payload.card)).toEqual(['whoops', 'stick-around']);
   });
 });
 
@@ -371,7 +372,7 @@ describe('the log (the log shares plan, Task 4)', () => {
     const me = must((await fake.myCharacters()).find((c) => c.name === 'Pipewrench'));
     const p43 = await postNumbered(fake, thread, 43);
     const p46 = await postNumbered(fake, thread, 46);
-    const play = must((await fake.cardsOn(p46.id, 5)).find((a) => a.character === me.id));
+    const play = must((await fake.postPlays([p46.id])).plays.find((a) => a.character === me.id));
     const log = await fake.log();
     const [latest, before] = log.settlements;
     expect(latest).toEqual({
@@ -394,7 +395,7 @@ describe('the log (the log shares plan, Task 4)', () => {
   it('at 12-log, the purchase at 20:10 and the play on #46 at 21:52 are in the card ledger and the wallet\'s events, the play at the long post\'s 0.25 alone (#78)', async () => {
     const { fake, thread } = await load('12-log');
     const me = must((await fake.myCharacters()).find((c) => c.name === 'Pipewrench'));
-    const play = must((await fake.cardsOn((await postNumbered(fake, thread, 46)).id, 5)).find((a) => a.character === me.id));
+    const play = must((await fake.postPlays([(await postNumbered(fake, thread, 46)).id])).plays.find((a) => a.character === me.id));
     const log = await fake.log();
     /* The card Mrs. Hooligan plays on #41 was bought on Oct 20, so the ledger never holds a play of a card not bought. */
     expect(log.cards.filter((c) => c.kind === 'bought').length).toBeGreaterThanOrEqual(log.cards.filter((c) => c.kind === 'played').length);
@@ -412,5 +413,44 @@ describe('the log (the log shares plan, Task 4)', () => {
   it('at 07-vending, a minute before the buy, the log holds no purchase that day yet', async () => {
     const { fake } = await load('07-vending');
     expect((await fake.log()).cards.filter((c) => c.kind === 'bought').map((c) => c.at)).toEqual([iso(20, 19, 0)]);
+  });
+});
+
+describe('the machine the boards draw', () => {
+  const keyOf = (slot: Instance['machine'][number]) => ('card' in slot.item ? slot.item.card : `pack:${slot.item.pack}`);
+  const sold = instance.machine.find((s) => 'card' in s.item)!;
+
+  it('holds the Booster first and then exactly BOARD_SLOTS, in order', () => {
+    const slots = boardMachine(instance.machine);
+    expect(keyOf(slots[0]!)).toBe('pack:booster');
+    expect(slots.slice(1).map(keyOf)).toEqual(BOARD_SLOTS);
+  });
+
+  it('does not move when the instance gains a card: one more on sale among the commons and one more hidden', () => {
+    const before = boardMachine(instance.machine).map(keyOf);
+    const at = instance.machine.findIndex((s) => 'card' in s.item);
+    const grown = [...instance.machine];
+    grown.splice(at + 2, 0, { ...sold, item: { card: 'a-new-common' }, availability: 'onSale' });
+    grown.push({ ...sold, item: { card: 'a-new-hidden' }, availability: 'hidden' });
+    expect(boardMachine(grown).map(keyOf)).toEqual(before);
+  });
+
+  it('throws, naming the key, when the machine has no slot for one of BOARD_SLOTS', () => {
+    const lacking = instance.machine.filter((s) => !('card' in s.item && s.item.card === 'whoops'));
+    expect(() => boardMachine(lacking)).toThrow(`the boards' machine names "whoops", and the instance sells no such card`);
+  });
+
+  it('is what the fake of 07-vending sells: the Booster and the nine commons in BOARD_SLOTS order', async () => {
+    const onSale = (await createBoardsFake('07-vending').machine()).filter((s) => s.availability === 'onSale');
+    expect(onSale.map((s) => ('card' in s.item ? s.item.card : `pack:${s.item.pack}`))).toEqual(['pack:booster', ...BOARD_SLOTS.slice(0, 9)]);
+  });
+
+  it('stays the same when the instance has gained a card among the commons: the fake of 07-vending still answers the Booster and the nine commons of BOARD_SLOTS', async () => {
+    const at = instance.machine.findIndex((s) => 'card' in s.item);
+    const machine = [...instance.machine];
+    machine.splice(at + 2, 0, { ...sold, item: { card: 'a-new-common' }, availability: 'onSale' });
+    const grown: Instance = { ...instance, machine };
+    const onSale = (await createBoardsFake('07-vending', grown).machine()).filter((s) => s.availability === 'onSale');
+    expect(onSale.map(keyOf)).toEqual(['pack:booster', ...BOARD_SLOTS.slice(0, 9)]);
   });
 });

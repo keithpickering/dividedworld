@@ -14,8 +14,9 @@ test('the defaults hold every setting the engine reads, in range', () => {
 });
 
 test('the toast defaults are the alerts design\'s section 8: news of your own characters toasts, followed threads, hints and season news do not', () => {
-  // A trophy given, a belt lost and a belt come back are news of the player's own characters (the cosmetics plan, Task 12).
-  assert.deepEqual([...defaults.toastDefaults].sort(), ['beltBack', 'beltLost', 'cardEnded', 'cardOnYours', 'quote', 'ruling', 'settlement', 'trapSprang', 'trapStruck', 'trophy', 'update']);
+  // A trophy given, a belt lost and a belt come back are news of the player's own characters (the cosmetics plan, Task 12), and so is a
+  // post that mentions one (the mentions plan, Task 7).
+  assert.deepEqual([...defaults.toastDefaults].sort(), ['beltBack', 'beltLost', 'cardEnded', 'cardOnYours', 'mention', 'quote', 'ruling', 'settlement', 'trapSprang', 'trapStruck', 'trophy', 'update']);
   assert.deepEqual(playtest.toastDefaults, defaults.toastDefaults);
   assert.deepEqual(settingsProblems({ ...defaults, toastDefaults: ['quote', 'quote'] }).length > 0, true, 'a kind named twice is a problem');
 });
@@ -28,10 +29,19 @@ test('the defaults are the design\'s section 10 table, in hundredths of an orb',
   assert.equal(defaults.walletCap, 600);
   assert.equal(defaults.vote, 10);
   assert.equal(defaults.halving, 0.5);
+  assert.equal(defaults.debateDays, 3);
   assert.equal(defaults.reactionCap, 3);
+  assert.equal(defaults.pollOptionsMax, 10);
+  assert.equal(defaults.pollQuestionMax, 200);
+  assert.equal(defaults.pollOptionMax, 100);
+  assert.deepEqual(defaults.pollLastsMin, { unit: 'hour', count: 1 });
+  assert.deepEqual(defaults.pollLastsMax, { unit: 'day', count: 14 });
+  assert.equal(defaults.crowdPayEach, 2);
+  assert.equal(defaults.crowdFloor, 2);
+  assert.equal(defaults.crowdPayMost, 10);
   assert.equal(defaults.charactersPerPlayer, 6);
   assert.deepEqual(defaults.seasonLength, { unit: 'month', count: 3 });
-  assert.deepEqual(defaults.turnCooldown, { unit: 'day', count: 30 });
+  assert.deepEqual(defaults.turnCooldown, { unit: 'day', count: 21 });
   assert.equal(defaults.registrationMode, 'invite');
   assert.equal(defaults.postMaxLength, 20_000);
   assert.equal(defaults.titleMaxLength, 120);
@@ -43,18 +53,28 @@ test('the defaults are the design\'s section 10 table, in hundredths of an orb',
   assert.match(defaults.settlementCron, /^\d+ \d+ \* \* \*$/, 'daily');
 });
 
+test('the clock is the launch design\'s (section 5): settlement at 10:00 UTC, the meeting an hour later, three-month seasons, a Turn every 21 days', () => {
+  assert.equal(defaults.settlementCron, '0 10 * * *');
+  assert.equal(defaults.meetingCron, '0 11 * * *');
+  assert.deepEqual(defaults.seasonLength, { unit: 'month', count: 3 });
+  assert.deepEqual(defaults.turnCooldown, { unit: 'day', count: 21 });
+});
+
 test('the classes\' and cards\' numbers are the table\'s, as settings', () => {
   assert.deepEqual(defaults.economy, {
     'lurker.earlyPlayers': 3, 'lurker.earlyMatch': 10, 'lurker.crowd': 3, 'lurker.spunThreadRepliers': 3, 'lurker.spunThread': 20,
     'lurker.postsAllowed': 3, 'lurker.overPosting': -10,
-    'heel.saltyOutdraws': 20,
+    'tweener.catalyst': 20, 'tweener.catalystVoices': 3, 'tweener.catalystReturned': 2,
+    'heel.saltyOutdraws': 20, 'heel.heatVotes': 2,
     'face.cardOutdraws': -20,
-    'jabroni.saltyLanded': 20,
+    'jabroni.saltyLanded': 20, 'jabroni.groanVotes': 2,
     'technician.evergreen': 5, 'technician.evergreenDays': 3,
     'whoops.perLength': 25, 'whoops.lengthStep': 500, 'whoops.mostAdded': 200,
-    'autocorrect.perVolume': 25, 'autocorrect.volumeStep': 50, 'autocorrect.mostAdded': 200,
+    'consoleSlog.perLength': 25, 'consoleSlog.lengthStep': 500, 'consoleSlog.mostAdded': 200,
+    'autocorrect.perVolume': 25, 'autocorrect.volumeStep': 50, 'autocorrect.mostAdded': 200, 'autocorrect.holdHours': 24, 'hotBox.holdHours': 24,
     'laughTrack.perPlace': 5, 'laughTrack.freePlaces': 5, 'laughTrack.mostAdded': 100,
-    'youWereSaying.baseTokens': 25, 'youWereSaying.stepTokens': 25, 'youWereSaying.stepPrice': 25, 'youWereSaying.mostTokens': 200,
+    'youWereSaying.baseTokens': 50, 'youWereSaying.stepTokens': 50, 'youWereSaying.stepPrice': 25, 'youWereSaying.mostTokens': 300,
+    'itsCurtains.secondAdd': 100, 'itsCurtains.thirdAdd': 200,
     'jimmyWails.gift1': 10, 'jimmyWails.gift2': 25, 'jimmyWails.gift3': 50, 'jimmyWails.gift4': 100, 'jimmyWails.overhead': 25,
     'machine.pullMost': 2, 'machine.moveDaysMost': 7, 'machine.repriceLeast': 50, 'machine.repriceMost': 200, 'machine.flashHoursLeast': 24, 'machine.flashHoursMost': 48,
   });
@@ -68,7 +88,7 @@ test('every card set face down stays set a week if nothing springs it', () => {
 test('the playtest overrides are separate values, not edits of the defaults', () => {
   assert.deepEqual(playtestOverrides, { seasonLength: { unit: 'week', count: 3 }, turnCooldown: { unit: 'day', count: 7 } });
   assert.deepEqual(defaults.seasonLength, { unit: 'month', count: 3 });
-  assert.deepEqual(defaults.turnCooldown, { unit: 'day', count: 30 });
+  assert.deepEqual(defaults.turnCooldown, { unit: 'day', count: 21 });
   assert.deepEqual(playtest.seasonLength, { unit: 'week', count: 3 });
   assert.deepEqual(playtest.turnCooldown, { unit: 'day', count: 7 });
   assert.notEqual(playtest, defaults);
@@ -89,8 +109,8 @@ test('every reaction key is unique, plain, and has a quadrant', () => {
   }
 });
 
-test('the system settings are the plan\'s numbers, and the System ships switched off', () => {
-  assert.equal(defaults.systemEnabled, false);
+test('the system settings are the plan\'s numbers, and the System is switched on', () => {
+  assert.equal(defaults.systemEnabled, true);
   assert.match(defaults.meetingCron, /^\d+ \d+ \* \* \*$/, 'daily');
   assert.notEqual(defaults.meetingCron, defaults.settlementCron);
   assert.deepEqual(defaults.phases.honeymoon, { days: 14, weeklyMoves: 2, bankCap: 4, moveExpiryMostDays: 7 });
@@ -102,10 +122,14 @@ test('the system settings are the plan\'s numbers, and the System ships switched
   assert.equal(defaults.boardNameMaxLength, 60);
   assert.equal(defaults.demandCheckMinutes, 5);
   assert.equal(defaults.demandChecksPerTick, 40);
-  assert.deepEqual(defaults.modBots, { allowanceMost: 3, ruleDaysMost: 7, visitHours: { least: 2, most: 12 }, patrolsPerDay: 6, patrolSample: 5, reportPrice: 25, reportsPerDay: 3, judgmentsPerDay: 60, filingLinesPerDay: 60, appealPrice: 50, tailHours: 24, cap: { punishments: 3, days: 7 }, filingCron: '*/5 * * * *', filingGraceMinutes: 10 });
+  assert.deepEqual(defaults.modBots, { allowanceMost: 3, ruleDaysMost: 7, visitHours: { least: 2, most: 12 }, patrolsPerDay: 6, patrolSample: 5, patrolPool: 20, reportPrice: 25, reportsPerDay: 3, judgmentsPerDay: 60, filingLinesPerDay: 60, appealPrice: 50, tailHours: 24, cap: { punishments: 3, days: 7 }, filingCron: '*/5 * * * *', filingGraceMinutes: 10, quizQuestionsPerDay: 60, quizWriteMinutes: 15, concessionsPerDay: 60, concessionWriteMinutes: 15 });
   assert.deepEqual(defaults.warnBar, { size: 10, bands: { minor: 2, moderate: 4, severe: 7 }, decay: { unit: 'day', count: 14 }, banDays: [1, 3, 7] });
   assert.deepEqual(defaults.apology, { apologyEveryHours: 24, apologyJudgeBatch: 10, apologyRulingMaxWords: 80 });
-  assert.deepEqual(defaults.modelTiers, { strong: 'claude-opus-5-5', light: 'claude-haiku-5-5' });
+  assert.deepEqual(defaults.staffRequests, { daysMost: 3, meetingMost: 10 });
+  assert.deepEqual(defaults.modelTiers, { strong: 'claude-opus-5-5', steady: 'claude-sonnet-5-5', light: 'claude-haiku-5-5' });
+  assert.equal(defaults.modelTiers.steady, 'claude-sonnet-5-5');
+  assert.deepEqual(defaults.recap, { pivotalSiteFactor: 2, pivotalCrowdFactor: 2, pivotalCrowdLeast: 10, diaryDays: 7, itemsMost: 6, looseEndsMost: 4, changesMost: 3, looseEndDays: 5, threadsMost: 8, postsMost: 6, repliesMost: 8 });
+  assert.ok(Object.isFrozen(defaults.recap));
   assert.ok(Object.isFrozen(defaults.phases) && Object.isFrozen(defaults.phases.reign) && Object.isFrozen(defaults.modelTiers) && Object.isFrozen(defaults.warnBar.banDays) && Object.isFrozen(defaults.apology));
 });
 
@@ -113,7 +137,16 @@ test('the new settings validate, in the defaults and the playtest, and reject wh
   assert.deepEqual(settingsProblems(defaults), []);
   assert.deepEqual(settingsProblems(playtest), []);
   assert.match(settingsProblems({ ...defaults, boardNameMaxLength: 0 }).join(), /boardNameMaxLength/);
-  assert.match(settingsProblems({ ...defaults, modelTiers: { strong: '', light: 'x' } }).join(), /modelTiers/);
+  assert.match(settingsProblems({ ...defaults, modelTiers: { strong: '', steady: 'y', light: 'x' } }).join(), /modelTiers/);
+  assert.match(settingsProblems({ ...defaults, modelTiers: { strong: 'a', steady: '', light: 'x' } }).join(), /modelTiers/);
+});
+
+test('Divided World holds the five old voice window settings', () => {
+  assert.equal(defaults.oldVoiceWindow, 1024);
+  assert.equal(defaults.oldVoiceTokenizer, 'gpt2');
+  assert.equal(defaults.oldVoicePromptFloor, 256);
+  assert.equal(defaults.cardWriteFullShare, 0.9);
+  assert.equal(defaults.cardWriteTopUps, 3);
 });
 
 test('Divided World\'s whole instance has no problems', () => {
@@ -123,7 +156,7 @@ test('Divided World\'s whole instance has no problems', () => {
 
 test('Autocorrect\'s five screen settings are held, and an instance missing one is refused at load', () => {
   const held = defaults.cardSettings;
-  assert.deepEqual([held['autocorrect.pace'], held['autocorrect.pickMs'], held['autocorrect.give'], held['autocorrect.peekStayMs'], held['autocorrect.peekSettle']], [90, 450, 34, 300, 300]);
+  assert.deepEqual([held['autocorrect.pace'], held['autocorrect.pickMs'], held['autocorrect.give'], held['autocorrect.peekStayMs'], held['autocorrect.peekSettle']], [90, 1000, 34, 300, 300]);
   assert.equal('autocorrect.peelMs' in held, false, 'peelMs is gone');
   assert.deepEqual(playtest.cardSettings, held);
   const { 'autocorrect.pace': _gone, ...rest } = held;
@@ -182,8 +215,21 @@ test('a Random Event finds a card rarely: about one in thirty', () => {
   assert.deepEqual(defaults.cosmetics.events.outcomes, { line: 70, gear: 20, card: 3 });
 });
 
-test('Laugh Track\'s band, airtime and hold are set, inside their bounds', () => {
+test('a Random Event\'s rarity is rolled among the rarities that hold its outcome: common 80, uncommon 15, rare 4, legendary 1', () => {
+  assert.deepEqual(defaults.cosmetics.events.eventRarity, { common: 80, uncommon: 15, rare: 4, legendary: 1 });
+});
+
+test('Laugh Track\'s mark is set, the dropped numbers are gone, and every held number is inside its bounds', () => {
   const held = defaults.cardSettings;
-  assert.deepEqual([held['laughTrack.band'], held['laughTrack.airMs'], held['laughTrack.holdMs']], [34, 1200, 18000]);
+  assert.equal(held['laughTrack.markMost'], 100);
+  for (const key of ['laughTrack.dwellMs', 'laughTrack.band', 'laughTrack.airMs', 'laughTrack.holdMs']) assert.equal(key in held, false, key);
   for (const r of laughTrack.screenReads as readonly { key: string; min: number; max: number }[]) assert.ok(held[r.key]! >= r.min && held[r.key]! <= r.max, r.key);
+});
+
+test('the Boss meets at least every third day, and its word outlasts the floor', () => {
+  assert.equal(defaults.meetingFloorDays, 3);
+  assert.equal(defaults.talkingPointsHours, 96);
+  assert.ok(defaults.talkingPointsHours >= defaults.meetingFloorDays * 24 + 6);
+  assert.equal(playtest.meetingFloorDays, defaults.meetingFloorDays);
+  assert.equal(playtest.talkingPointsHours, defaults.talkingPointsHours);
 });

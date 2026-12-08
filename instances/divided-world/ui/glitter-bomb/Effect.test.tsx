@@ -2,7 +2,7 @@
  * Glitter Bomb's effect on the flakes (docs/plans/2026-11-06-shine-plan.md, Task 10; the design's sections 2, 3, 5, 6 and 8): the
  * character's posts glitter while the card is up. Three canvases go around the words: under them the settled flakes unlit, painted
  * only when what they depend on changes, and over that what the light changes; over the words the burst; none takes the pointer; the burst fires once per mount, once its burst point has stayed in the
- * middle of the view for 300 ms, and never under reduced motion or `still`; the flakes are seeded from public ids and this mount's own
+ * middle of the view for 300 ms, and never under reduced motion; the flakes are seeded from public ids and this mount's own
  * draw; a post out of view gives its flakes back and builds them again, the same, landed, when it returns. The flakes themselves are the engine's (their tests are there); here the engine's functions
  * are spies over the real ones, so what the Effect hands them and when is what is read.
  */
@@ -10,10 +10,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { StrictMode } from 'react';
-import { act, cleanup, fireEvent, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render as renderPlain, type RenderOptions } from '@testing-library/react';
+import type { ReactElement, ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Act } from '../../../../engine/ui/data/api.ts';
 import type { CardPlay, EffectProps } from '../../../../engine/ui/cards/types.ts';
+import { seededChance, type Chance } from '../../../../engine/ui/chance.ts';
+import { KayfaProvider, type Kayfa } from '../../../../engine/ui/context.tsx';
 import { light as pageLight } from '../../../../engine/ui/shine/light.ts';
 import { probe, SPAN_MARGIN } from '../../../../engine/ui/shine/loop.ts';
 import { boardStoryIds } from '../../../../e2e/board-stories.ts';
@@ -45,6 +48,7 @@ import { bandFor } from '../../../../engine/ui/shine/band.ts';
 import * as flakesModule from '../../../../engine/ui/shine/flakes.ts';
 import { GLITTER_GLINT, GLITTER_HOLO, GLITTER_INKS, GlitterBombEffect } from './Effect.tsx';
 import { NO_INK } from '../../../../engine/ui/cards/claims.ts';
+import { useGround, type GroundNow } from '../../../../engine/ui/cards/ground.tsx';
 
 const makeFlakes = vi.mocked(flakesModule.makeFlakes);
 const burst = vi.mocked(flakesModule.burst);
@@ -53,16 +57,25 @@ const release = vi.mocked(flakesModule.release);
 const landAll = vi.mocked(flakesModule.landAll);
 const dropLoose = vi.mocked(flakesModule.dropLoose);
 
+/* The effect reads its draws from the context's chance: a fresh seeded one for each test, so a test that wants a different seed sets this. */
+let chance: Chance = seededChance('glitter-test');
+const withChance = ({ children }: { children: ReactNode }) => <KayfaProvider value={{ chance } as unknown as Kayfa}>{children}</KayfaProvider>;
+const render = (ui: ReactElement, options?: RenderOptions) => renderPlain(ui, { wrapper: withChance, ...options });
+
 const here = path.dirname(fileURLToPath(import.meta.url));
 const read = (p: string) => fs.readFileSync(path.resolve(here, p), 'utf8');
 
 const post: Act = { id: 'p1', character: 'c1', kind: 'post', thread: 't1', targetActId: null, seq: 1, createdAt: '2026-11-01T12:00:00Z', payload: { body: 'hi' }, currentPayload: { body: 'hi' }, editedAt: null, shownEditedAt: null };
 const play: CardPlay = { id: 'g1', card: 'glitter-bomb', layer: 1, caster: 'c2', message: '', config: {}, playedAt: '2026-11-01T12:00:00Z', post: 'p1', reach: 'character', on: 'c1', ends: '2099-01-01T00:00:00Z' };
-const props = (still = false): EffectProps => ({
-  post, plays: [play], states: {}, released: new Set(), written: new Map(), reader: { author: false, caster: false }, place: 'thread', reach: 'character', still,
-  show: () => {}, met: () => {}, ink: NO_INK, holdScreen: () => {}, marks: null, save: async () => ({ ok: false, error: 'no' }), release: async () => ({ ok: false, error: 'no' }), nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
+const props = (kept = false): EffectProps => ({
+  covered: false,
+  post, plays: [play], states: {}, released: new Set(), written: new Map(), tally: null, reader: { author: false, caster: false }, place: 'thread', reach: 'character', still: false, moment: null, ...(kept ? { kept: true as const } : {}),
+  show: () => {}, settling: () => {}, obscure: () => {}, met: () => {}, ink: NO_INK, holdScreen: () => {}, marks: null, save: async () => ({ ok: false, error: 'no' }), release: async () => ({ ok: false, error: 'no' }), nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
   children: <p data-kb-words>Hello there.</p>,
 });
+/* A play's moment, as the engine hands it: its own clock, and spies on everything that would save, release or count a view. */
+const moment = () => ({ save: vi.fn(async () => ({ ok: false as const, error: 'no' })), release: vi.fn(async () => ({ ok: false as const, error: 'no' })), met: vi.fn() });
+const inMoment = (spy = moment()): EffectProps => ({ ...props(), moment: { at: Date.parse('2026-11-01T12:30:00Z') }, ...spy });
 const box = () => document.querySelector('[data-kb-glitter]') as HTMLElement;
 const under = () => box().querySelector('canvas.dw-glitter-under') as HTMLCanvasElement;
 const flash = () => box().querySelector('canvas.dw-glitter-flash') as HTMLCanvasElement;
@@ -122,6 +135,7 @@ beforeEach(() => {
   document.documentElement.removeAttribute('data-kb-effects');
   vi.mocked(bandFor).mockReset();
   vi.mocked(bandFor).mockImplementation(() => ({ lo: 0.59, hi: 1, board: 'light', bright: false }));
+  chance = seededChance('glitter-test');
   for (const f of [makeFlakes, burst, drawBurst, release, landAll, dropLoose, flakesModule.stepBurst as ReturnType<typeof vi.fn>]) f.mockClear();
   Object.values(spies).forEach((s) => s.mockClear());
   flakesModule.burstProbe.reset();
@@ -186,15 +200,22 @@ describe('Glitter Bomb', () => {
     see(1); frames(2, 100);
     expect(makeFlakes.mock.calls[1]![0].seed).not.toBe(opts.seed);
     expect(lastFlakes().origin).not.toEqual(first);
-    /* A play's moment is the public seed alone, the same on every device. */
+    /* A play's moment draws a seed of its own per mount, like a live post. */
     cleanup();
-    render(<GlitterBombEffect {...props(true)} />);
-    expect(makeFlakes.mock.calls.at(-1)![0].seed).toBe('g1:p1');
+    render(<GlitterBombEffect {...inMoment()} />);
+    expect(makeFlakes.mock.calls.at(-1)![0].seed).toMatch(/^g1:p1:[0-9a-z]+$/u);
     expect(opts.inks).toEqual(GLITTER_INKS);
     expect(opts.holo).toBe(GLITTER_HOLO);
     expect(opts.glint).toBe(GLITTER_GLINT);
-    expect(JSON.stringify(opts.seed)).not.toMatch(/c1|c2/u);
     expect(read('Effect.tsx')).not.toMatch(/\.character|\.caster|owner|\.on\b/u);
+    /* The seed carries no character id: with the draw pinned, it is the public ids and the draw, and nothing else. The draw itself is
+       base 36 and may spell "c1" or "c2" by chance (issue #1460), so it is pinned here, to a value that does, rather than matched against. */
+    cleanup();
+    const draw = parseInt('c1c2', 36);
+    chance = seededChance('glitter-test', [draw]);
+    render(<GlitterBombEffect {...props()} />);
+    see(1); frames(2);
+    expect(makeFlakes.mock.calls.at(-1)![0].seed).toBe('g1:p1:c1c2');
   });
 
   test('the flakes sit settled until the burst point has stayed in the middle of the view for 300 ms; then it fires, once per mount', () => {
@@ -228,6 +249,36 @@ describe('Glitter Bomb', () => {
     expect(burst.mock.calls.filter(([f]) => f !== first && f.flying > 0)).toHaveLength(0);
   });
 
+  test('a covered post in view bursts nothing, under reduced motion too; uncovered, it arms and bursts once as if it had just scrolled in', () => {
+    const view = render(<GlitterBombEffect {...props()} covered />);
+    see(1); aim(true); frames(30);
+    expect(burst.mock.calls.length, 'no burst while covered').toBe(0);
+    document.documentElement.setAttribute('data-kb-motion', 'reduced');
+    frames(30, 600);
+    expect(burst.mock.calls.length, 'reduced motion places the flakes at once, but not under a curtain').toBe(0);
+    document.documentElement.setAttribute('data-kb-motion', 'full');
+    view.rerender(<GlitterBombEffect {...props()} covered={false} />);
+    frames(10, 1000);
+    expect(burst.mock.calls.length, 'the 300 ms wait starts at the opening, not before').toBe(0);
+    frames(30, 1200);
+    expect(burst.mock.calls.length).toBe(1);
+  });
+
+  test('a curtain shut while the burst is arming and opened again starts the 300 ms wait afresh: no burst on the opening frame', () => {
+    const view = render(<GlitterBombEffect {...props()} />);
+    see(1); aim(true); frames(10, 1000);
+    expect(burst.mock.calls.length, 'arming, not yet 300 ms').toBe(0);
+    view.rerender(<GlitterBombEffect {...props()} covered />);
+    frames(10, 1200);
+    view.rerender(<GlitterBombEffect {...props()} covered={false} />);
+    frames(1, 1400);
+    expect(burst.mock.calls.length, 'the old arming start is not carried across the curtain').toBe(0);
+    frames(10, 1416);
+    expect(burst.mock.calls.length, 'still inside the fresh 300 ms').toBe(0);
+    frames(30, 1500);
+    expect(burst.mock.calls.length).toBe(1);
+  });
+
   test('the point the burst watches stands on the burst point, and is watched against the middle of the view', () => {
     render(<GlitterBombEffect {...props()} />);
     see(1); frames(2);
@@ -250,20 +301,76 @@ describe('Glitter Bomb', () => {
     expect(flakesModule.burstProbe.inFlight()).toBe(0);
   });
 
-  test('a play\'s moment (still) draws every flake landed at rest, with no burst and no cling, and registers nothing that moves', () => {
+  test('a kept post (written in the play\'s week, loaded after it) is settled at once: no burst point watched, nothing over the words, while cling and the loop run as for any live post', () => {
     render(<GlitterBombEffect {...props(true)} />);
+    see(1);
+    frames(3);
     const f = lastFlakes();
     expect(f.flying).toBe(0);
     expect(f.settled.length).toBe(f.total);
     expect(landAll).toHaveBeenCalledWith(f);
     expect(burst).not.toHaveBeenCalled();
     expect(drawBurst).not.toHaveBeenCalled();
-    expect(spies.clingRegister).not.toHaveBeenCalled();
+    expect(flakesModule.burstProbe.inFlight()).toBe(0);
+    /* No burst point is watched (the loop's own observer is the only one). */
+    expect(observers.some((o) => o.opts?.rootMargin === '-20% 0px -20% 0px')).toBe(false);
+    /* It still catches the cursor, and the loop draws the lit flakes. */
+    expect(spies.clingRegister).toHaveBeenCalled();
+    expect(spies.clingRegister.mock.calls.at(-1)![0]).toBe(box().querySelector('.dw-glitter-surface'));
+    expect(probe.draws(box())).toBeGreaterThan(0);
+    expect(over().width).toBe(0);
+  });
+
+  test('a rerender that sets kept on a mounted post builds nothing again and keeps its seed (the week ended while it was on screen)', () => {
+    const r = render(<GlitterBombEffect {...props()} />);
+    see(1);
+    frames(2);
+    const built = makeFlakes.mock.calls.length;
+    const seed = makeFlakes.mock.calls[0]![0].seed;
+    r.rerender(<GlitterBombEffect {...props(true)} />);
+    frames(2, 100);
+    expect(makeFlakes).toHaveBeenCalledTimes(built);
+    expect(makeFlakes.mock.calls.at(-1)![0].seed).toBe(seed);
+    expect(release).not.toHaveBeenCalled();
+  });
+
+  test('a stale still flag changes nothing: still true with no moment is the live effect, its burst arms at mid-view, cling registers and the seed is the per-mount one', () => {
+    render(<GlitterBombEffect {...{ ...props(), still: true }} />);
+    see(1);
+    frames(3);
+    const f = lastFlakes();
+    expect(makeFlakes.mock.calls.at(-1)![0].seed).toMatch(/^g1:p1:[0-9a-z]+$/u);
+    expect(observers.some((o) => o.opts?.rootMargin === '-20% 0px -20% 0px')).toBe(true);
+    expect(burst).not.toHaveBeenCalled();
+    aim(true);
+    frames(30, 100);
+    expect(burst.mock.calls.filter(([x]) => x === f)).toHaveLength(1);
+    expect(spies.clingRegister).toHaveBeenCalled();
+    expect(probe.draws(box())).toBeGreaterThan(0);
+  });
+
+  test('a play\'s moment is the live effect: its burst arms when the origin is mid-view, the pointer picks glitter up, and save, release and met are never called', () => {
+    const spy = moment();
+    render(<GlitterBombEffect {...inMoment(spy)} />);
+    see(1);
+    frames(3);
+    const f = lastFlakes();
+    expect(observers.some((o) => o.opts?.rootMargin === '-20% 0px -20% 0px')).toBe(true);
+    expect(burst).not.toHaveBeenCalled();
+    aim(true);
+    frames(30, 100);
+    expect(burst.mock.calls.filter(([x]) => x === f)).toHaveLength(1);
+    expect(f.fired).toBe(true);
+    frames(10, 600);
+    expect(drawBurst).toHaveBeenCalled();
+    expect(spies.clingRegister).toHaveBeenCalled();
+    expect(spies.clingRegister.mock.calls.at(-1)![0]).toBe(box().querySelector('.dw-glitter-surface'));
     fireEvent.pointerMove(box(), { clientX: 10, clientY: 10, pointerType: 'mouse' });
-    expect(spies.clingOver).not.toHaveBeenCalled();
-    expect(observers).toHaveLength(0);
-    see(1); frames(3);
-    expect(probe.draws(box())).toBe(0);
+    expect(spies.clingOver).toHaveBeenCalled();
+    expect(probe.draws(box())).toBeGreaterThan(0);
+    expect(spy.save).not.toHaveBeenCalled();
+    expect(spy.release).not.toHaveBeenCalled();
+    expect(spy.met).not.toHaveBeenCalled();
   });
 
   test('the surface is sticky for cling, the host hands the pointer to it, and unmounting unregisters it, leaves the loop and drops the loose flakes', () => {
@@ -299,7 +406,7 @@ describe('Glitter Bomb', () => {
   test('in a thread the pointer is over the surface as the post\'s body, and a takeover that moves the host to another body tells cling', () => {
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('kb-act-main') ? 300 : 0; });
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('kb-act-main') ? 120 : 0; });
-    render(<div><div className="kb-act-main" data-n="1"><GlitterBombEffect {...props()} /></div><div className="kb-act-main" data-n="2" /></div>);
+    render(<div><div className="kb-act-main" data-kb-content-area data-n="1"><GlitterBombEffect {...props()} /></div><div className="kb-act-main" data-kb-content-area data-n="2" /></div>);
     see(1);
     frames(2);
     const face = box().querySelector<HTMLElement>('.dw-glitter-surface')!;
@@ -365,12 +472,85 @@ describe('Glitter Bomb holds its band and frees its canvases', () => {
     expect(b, 'a board change paints the base again').toHaveBeenCalledTimes(bases + 1);
   });
 
+  /* The host's refusal of a pickup, as cling asks it (flakes.ts `onMove`): the layer's own listener asks it of every move, so the host's `refuses` is the one place the check lives. */
+  const refuses = (target: Element | null): boolean => (spies.clingRegister.mock.calls.at(-1)![1] as { refuses: (t: EventTarget | null) => boolean }).refuses(target);
+
+  /* A spun thread's ORIGIN box (docs/plans/2026-11-15-origin-box-effects-design.md, sections 2, 4 and 6): the effect sits in the box's area,
+     inside the opening post's body, which may hold a glitter host of its own. The nearest marked area is this one's. */
+  describe("in the ORIGIN box, inside the opening post's body", () => {
+    const rectOf = (w: number, h: number, left = 0, top = 0) => ({ x: left, y: top, left, top, right: left + w, bottom: top + h, width: w, height: h, toJSON: () => ({}) });
+    const inBox = (lift: 'none' | 'around' = 'none') => {
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        if (this.classList.contains('kb-act-main')) return rectOf(900, 700);
+        if (this.classList.contains('kb-origin-area')) return rectOf(600, 300, 10, 40);
+        return rectOf(300, 120, 20, 60);
+      });
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('kb-act-main') ? 900 : this.classList.contains('kb-origin-area') ? 600 : 0; });
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('kb-act-main') ? 700 : this.classList.contains('kb-origin-area') ? 300 : 0; });
+      const area = (
+        <div className="kb-origin-area" data-kb-content-area>
+          <p className="lifted" data-kb-over-ink>History</p>
+          <GlitterBombEffect {...props()} place="origin" />
+        </div>
+      );
+      render(<div className="kb-act-main" data-kb-content-area>{lift === 'around' ? <div className="kb-origin" data-kb-over-ink>{area}</div> : area}</div>);
+      see(1);
+      frames(2);
+      return document.querySelector('.kb-origin-area') as HTMLElement;
+    };
+
+    test('the surface is placed over the area, not the outer body', () => {
+      inBox();
+      const face = box().querySelector<HTMLElement>('.dw-glitter-surface')!;
+      /* The host is at (20, 60) and the area at (10, 40). */
+      expect([face.style.left, face.style.top, face.style.width, face.style.height], 'the surface is the area box').toEqual(['-10px', '-20px', '600px', '300px']);
+    });
+
+    test('the hit cling is given is the area, and with nested glitter hosts the nearest area is the one that answers', () => {
+      const area = inBox();
+      const options = spies.clingRegister.mock.calls.at(-1)![1] as { hit?: unknown };
+      expect(options.hit, 'the hit is the area').toBe(area);
+      expect(options.hit, 'not the opening post body').not.toBe(document.querySelector('.kb-act-main'));
+    });
+
+    test('a pointermove in a lifted element inside the area is ignored', () => {
+      inBox();
+      expect(refuses(document.querySelector('.lifted')), 'a lifted thing in the body is not glitter').toBe(true);
+      expect(refuses(box()), 'the words in the area are heard').toBe(false);
+    });
+
+    test('a pointermove in a lifted element that contains the area (the box itself) is heard', () => {
+      inBox('around');
+      expect(refuses(box()), 'the box is lifted over the opening post, not over its own glitter').toBe(false);
+    });
+  });
+
+  /* The opening post's glitter, with the ORIGIN box inside its body and no glitter of the box's own (design section 4): the box is lifted
+     whole over the opening post's ink, so the pointermove the box's words bubble to the post's body is ignored there. */
+  test("on the opening post's body, a pointermove in the ORIGIN box's words is ignored and one in its own words is heard", () => {
+    /* A body with a size, so the host has flakes to lend and registers with cling. */
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('kb-act-main') ? 300 : 0; });
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('kb-act-main') ? 120 : 0; });
+    render(
+      <div className="kb-act-main" data-kb-content-area>
+        <GlitterBombEffect {...props()} />
+        <div className="kb-origin" data-kb-over-ink>
+          <div className="kb-origin-area" data-kb-content-area><p className="box-words">Inside the box.</p></div>
+        </div>
+      </div>,
+    );
+    see(1);
+    frames(2);
+    expect(refuses(document.querySelector('.box-words')), "the box's words are the box's, not the opening post's glitter").toBe(true);
+    expect(refuses(document.querySelector('[data-kb-words]')), "the opening post's own words are heard").toBe(false);
+  });
+
   /* Issue #304: a body bigger than the words is redrawn at a share of the rate (engine/ui/cards/body.ts `paintShare`), and the lit
      layer repaints only the flakes on the rows the loop says are on screen. */
   test('in a post body four times its words\' area, the glitter is redrawn at a quarter of the rate', () => {
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('kb-act-main') ? 300 : 0; });
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('kb-act-main') ? 480 : 0; });
-    const r = render(<div className="kb-act-main"><GlitterBombEffect {...props()} /></div>);
+    const r = render(<div className="kb-act-main" data-kb-content-area><GlitterBombEffect {...props()} /></div>);
     expect(probe.share(box())).toBe(0.25);
     r.unmount();
     render(<GlitterBombEffect {...props()} />);
@@ -458,11 +638,35 @@ describe('Glitter Bomb holds its band and frees its canvases', () => {
     expect(makeFlakes).toHaveBeenCalledTimes(1);
   });
 
-  test('a moment (still) redraws when the board changes, with one more read', async () => {
-    render(<GlitterBombEffect {...props(true)} />);
+  test('a moment redraws when the board changes, with one more read, like a live post', async () => {
+    render(<GlitterBombEffect {...inMoment()} />);
+    see(1); frames(2);
     const before = vi.mocked(bandFor).mock.calls.length;
     await boardChange('dark');
     expect(vi.mocked(bandFor).mock.calls.length).toBe(before + 1);
+  });
+
+  test('an unmount mid-burst lets the flakes go, drops the over canvas and the cling registration, and the next mount fires its own burst', () => {
+    const r = render(<GlitterBombEffect {...props()} />);
+    fire(100);
+    const first = lastFlakes();
+    const canvasOver = over();
+    const face = box().querySelector<HTMLElement>('.dw-glitter-surface')!;
+    expect(first.flying).toBeGreaterThan(0);
+    expect(canvasOver.width).toBe(300);
+    r.unmount();
+    expect(release).toHaveBeenCalledWith(first);
+    expect(first.flying).toBe(0);
+    expect(spies.clingUnregister).toHaveBeenCalledWith(face);
+    expect(document.contains(canvasOver)).toBe(false);
+    expect(flakesModule.burstProbe.inFlight()).toBe(0);
+    render(<GlitterBombEffect {...props()} />);
+    fire(2000);
+    const second = lastFlakes();
+    expect(second).not.toBe(first);
+    expect(burst.mock.calls.filter(([f]) => f === second)).toHaveLength(1);
+    expect(second.flying).toBeGreaterThan(0);
+    expect(over().width).toBe(300);
   });
 
   test('the box is measured by getBoundingClientRect, fractions included, and the backing store is round(box x density)', () => {
@@ -477,7 +681,7 @@ describe('Glitter Bomb holds its band and frees its canvases', () => {
     expect(makeFlakes.mock.calls[0]![0].box).toEqual({ w: 300.4, h: 119.6 });
   });
 
-  test('the over canvas is sized only while a burst runs, zeroed when it ends, and never sized for still', () => {
+  test('the over canvas is sized only while a burst runs, zeroed when it ends', () => {
     render(<GlitterBombEffect {...props()} />);
     expect(over().width).toBe(0);
     see(0.2); frames(3);
@@ -490,10 +694,6 @@ describe('Glitter Bomb holds its band and frees its canvases', () => {
     expect(lastFlakes().flying).toBe(0);
     expect(over().width).toBe(0);
     expect(over().height).toBe(0);
-    expect(under().width).toBe(300);
-    cleanup();
-    render(<GlitterBombEffect {...props(true)} />);
-    expect(over().width).toBe(0);
     expect(under().width).toBe(300);
   });
 
@@ -638,7 +838,77 @@ describe('the board stories', () => {
     expect(src).toMatch(/export const Light: Story = \{[^}]*mode: 'light'/u);
     expect(src).toMatch(/export const Dark: Story = \{[^}]*mode: 'dark'/u);
     expect(src).toMatch(/export const Still: Story = \{[^}]*reduced: true/u);
+    expect(src).toMatch(/export const Kept: Story = \{[^}]*kept: true/u);
     expect(src).toMatch(/data-kb-glitter/u);
-    expect(boardStoryIds()).toEqual(expect.arrayContaining(['boards-09-glitter-bomb--light', 'boards-09-glitter-bomb--dark', 'boards-09-glitter-bomb--still']));
+    expect(boardStoryIds()).toEqual(expect.arrayContaining(['boards-09-glitter-bomb--light', 'boards-09-glitter-bomb--dark', 'boards-09-glitter-bomb--still', 'boards-09-glitter-bomb--kept']));
+  });
+});
+
+/* Under Console Slog (`redrawn`) the glitter is the terminal's sparkle: no canvas is drawn, no flake is made, and the card's ground is given. */
+describe('Glitter Bomb under a redrawn post', () => {
+  const seen: GroundNow[] = [];
+  const Probe = () => { seen.push(useGround()); return <p data-kb-words>Hello there.</p>; };
+  const redrawn = (): EffectProps => ({ ...props(), redrawn: true, children: <Probe /> });
+  beforeEach(() => { seen.length = 0; });
+
+  test('it draws no canvas and makes no flakes, and the words are still drawn', () => {
+    render(<GlitterBombEffect {...redrawn()} />);
+    expect(box().querySelector('canvas')).toBeNull();
+    expect(box().querySelector('.dw-glitter-words')).toHaveTextContent('Hello there.');
+    fire();
+    expect(makeFlakes).not.toHaveBeenCalled();
+    expect(spies.clingRegister).not.toHaveBeenCalled();
+  });
+
+  test('it gives one sparkle of its glyphs and density, seeded the same for every render of the play, moving unless motion is reduced', () => {
+    render(<GlitterBombEffect {...redrawn()} />);
+    const first = seen.at(-1)!;
+    expect(first.inks).toBeUndefined();
+    expect(first.sparkles).toHaveLength(1);
+    expect(first.sparkles[0]).toMatchObject({ glyphs: "*+.'", density: 0.025, still: false });
+    expect(Number.isInteger(first.sparkles[0]!.seed)).toBe(true);
+    cleanup(); seen.length = 0;
+    render(<GlitterBombEffect {...redrawn()} />);
+    expect(seen.at(-1)!.sparkles[0]!.seed).toBe(first.sparkles[0]!.seed);
+  });
+
+  test('reduced motion keeps the sparkle still', () => {
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    render(<GlitterBombEffect {...redrawn()} />);
+    expect(seen.at(-1)!.sparkles[0]!.still).toBe(true);
+  });
+
+  test('not redrawn it gives no ground and draws its canvases as before', () => {
+    render(<GlitterBombEffect {...props()} children={<Probe />} />);
+    expect(seen.at(-1)!.sparkles).toEqual([]);
+    expect(under()).not.toBeNull();
+  });
+
+  test('a release (redrawn to not redrawn on one mounted post) wires its canvases and builds its flakes', () => {
+    const view = render(<GlitterBombEffect {...redrawn()} />);
+    expect(makeFlakes).not.toHaveBeenCalled();
+    view.rerender(<GlitterBombEffect {...props()} />);
+    see(1);
+    frames(2);
+    expect(under()).not.toBeNull();
+    expect(makeFlakes).toHaveBeenCalled();
+  });
+});
+
+describe('the draw comes from the context\'s chance', () => {
+  test('two mounts with chances seeded alike are given the same seed; another seed gives another', () => {
+    const seedOf = (name: string): string => {
+      makeFlakes.mockClear();
+      chance = seededChance(name);
+      const view = render(<GlitterBombEffect {...props()} />);
+      see(1); frames(2);
+      const seed = makeFlakes.mock.calls[0]![0].seed as string;
+      view.unmount();
+      return seed;
+    };
+    const a = seedOf('same');
+    expect(a).toMatch(/^g1:p1:[0-9a-z]+$/u);
+    expect(seedOf('same')).toBe(a);
+    expect(seedOf('another')).not.toBe(a);
   });
 });

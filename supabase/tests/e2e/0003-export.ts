@@ -1,8 +1,9 @@
 /**
  * An instance exported and imported into a fresh database is the same instance, table by
  * table ("Portable by construction"; plan Task 15): tools/export-instance.mjs and
- * tools/import-instance.mjs, run as an admin would run them, on the scratch database
- * tools/test-sql.mjs made and on a second one made here from the migrations alone.
+ * tools/import-instance.mjs, run as an admin would run them, on the clone tools/test-sql.mjs made for this file
+ * and on a second database, a clone of the runner's `migrated` snapshot (migratedDatabase in psql-db.ts: the
+ * shim and every migration, no fixtures).
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,17 +12,23 @@ import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { scratchUrl, sql } from './psql-db.ts';
+import { migratedDatabase, psqlDb, scratchSeed, scratchUrl, sql } from './psql-db.ts';
+import { runSettlement } from '../../functions/settle/core.ts';
+import { instance } from '../../functions/_shared/instance.ts';
 
 /** The tables the migrations fill themselves (tools/instance-files.mjs), held below to what a fresh database holds. */
 const files = '../../../tools/instance-files.mjs';
 const { MIGRATION_DATA } = (await import(files)) as { MIGRATION_DATA: readonly string[] };
 
 const root = path.resolve(import.meta.dirname, '../../..');
-const migrations = path.join(root, 'supabase/migrations');
 
 /** The tables that hold a row in the fixture, before the round trip and again after the import (an empty table would round-trip as well, and prove nothing). */
-const HELD = ['staff_offices', 'staff_notes', 'pool_spends', 'pool_run_claims', 'handover_dismissals', 'staff_call_records', 'patrols', 'report_refunds', 'appeal_refunds', 'tails', 'tail_visits', 'staff_quiz_questions', 'season_results', 'apologies', 'card_texts', 'card_writes', 'card_write_refunds', 'scored_as', 'play_reach', 'ledger', 'move_dependencies', 'condition_kinds', 'persona_arcs', 'arc_beat_events', 'handoffs', 'surfaces', 'surface_marks', 'surface_cuts', 'face_down_draws'];
+const HELD = ['staff_offices', 'staff_notes', 'pool_spends', 'pool_run_claims', 'pool_round_claims', 'pool_round_days', 'pool_kept_picks', 'staff_sessions', 'pool_turns', 'pool_answered', 'staff_requests', 'staff_request_rulings', 'staff_requests_open', 'lines_owed', 'lines_owed_open', 'lines_paid', 'pool_attempts', 'pool_attempt_replies', 'staff_points', 'season_handovers', 'handover_facts', 'handover_dismissals', 'staff_call_records', 'patrols', 'report_refunds', 'appeal_refunds', 'tails', 'tail_visits', 'staff_quiz_questions', 'visit_concessions', 'visit_concession_posts', 'outcome_posts', 'concessions_owed', 'concessions_owed_open', 'bans_owed', 'bans_owed_open', 'season_results', 'apologies', 'card_texts', 'card_writes', 'card_write_refunds', 'scored_as', 'crowd_paid', 'paid_votes', 'tallied_lines', 'play_reach', 'play_post', 'post_kinds', 'post_veils', 'post_veil_cards', 'post_veil_cover', 'post_reaction_kinds', 'ledger', 'move_dependencies', 'condition_kinds', 'persona_arcs', 'arc_beat_events', 'arc_announcements', 'staff_pin_events', 'handoffs', 'surfaces', 'surface_marks', 'surface_cuts', 'face_down_draws', 'post_under', 'warn_reliefs', 'ban_lifts', 'packs', 'pack_openings', 'roster_entries', 'roster_seen', 'roster_pending', 'staff_days'];
+
+/** The polls the fixture wrote, as poll_counts reads them ("question:counts:voters:closed"), and the ballots each player reads in my_ballots ("question:character:picks", oldest first). */
+const POLL_COUNTS = 'Exported closed poll?:{0,1,1}:1:true,Exported replaced poll?:{0,0}:0:false,Exported secret poll?:{1,1}:2:false';
+const BOB_BALLOTS = 'Exported closed poll?:Exported B:[0],Exported secret poll?:Exported B:[0],Exported closed poll?:Exported B:[1, 2]';
+const ANN_BALLOTS = 'Exported secret poll?:Exported A:[1]';
 
 const psqlOn = (url: string, text: string) =>
   execFileSync('psql', ['-v', 'ON_ERROR_STOP=1', '-qtAX', url, '-f', '-'], { input: text, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim();
@@ -81,6 +88,10 @@ async function fakeStorage() {
 
 test('an instance exported and imported into a fresh database is the same instance, table by table', async () => {
   const from = scratchUrl();
+  // What the cast below stands on, written here: the instance's seed (its reaction kinds, among them `fire`) and a settlement, a day in the
+  // first season, which the cast's settlement rows (ledger lines, class totals, scored_as, claims) name.
+  await psqlDb().rpc('seed_instance', { payload: scratchSeed(instance) });
+  assert.equal((await runSettlement(psqlDb(), instance, '2000-01-02T00:00:00Z')).status, 'applied', 'a day of the first season settles');
   /** The card an admin ends after the cast's last card (0092): its play's id, fixed here so the assertions below name it. */
   const endedPlay = '7d4e2f9a-1c3b-4e8d-9a6f-0b5c2e8d1f37';
   // A cast with every kind of thing in it: players, characters, Acts, reactions, cards and
@@ -101,16 +112,20 @@ test('an instance exported and imported into a fresh database is the same instan
       insert into wallets (account, balance) values (ann, 0) on conflict (account) do nothing;
       insert into card_ledger (account, card, kind, price) values (ann, 'splat', 'bought', 100);
       -- Gear (0205): a kind, a copy found and a copy granted, and a piece worn, each carried across as it was.
-      insert into gear_kinds (key, rarity) values ('expgear', 'uncommon');
+      insert into gear_kinds (key, rarity, event_only) values ('expgear', 'uncommon', true);  -- event-only (0453): the flag travels
       -- Random Events (0207): a gear event and a card event, each with its found row naming it, the account's last roll and the instance's event lines.
       insert into event_lines (key, outcome, text) values ('exp-line', 'line', 'Carried across.'), ('exp-gear-line', 'gear', 'Found a thing.');
-      insert into random_events (id, account, character, outcome, item, line, line_text) values
-        ('00000000-0000-4000-8000-0000000000e2', ann, a, 'gear', 'expgear', 'exp-gear-line', 'Found a thing.'), ('00000000-0000-4000-8000-0000000000e3', ann, a, 'card', 'splat', 'exp-line', 'Carried across.');
+      -- Event rarity and a named item (0453): a rare line naming the event-only piece.
+      insert into event_lines (key, outcome, text, rarity, item) values ('exp-rare-line', 'gear', 'Found the thing in the attic.', 'rare', 'expgear');
+      insert into random_events (id, account, character, outcome, item, line, line_text, rarity) values
+        ('00000000-0000-4000-8000-0000000000e2', ann, a, 'gear', 'expgear', 'exp-rare-line', 'Found the thing in the attic.', 'rare'), ('00000000-0000-4000-8000-0000000000e3', ann, a, 'card', 'splat', 'exp-line', 'Carried across.', 'common');
       insert into random_event_rolls (account, rolled_at) values (ann, '2000-01-02T03:04:05Z');
+      insert into job_runs (job, first_seen, last_ok_at) values ('kayfabb-settle', '2000-01-02T03:04:05Z', '2000-01-03T03:04:05Z')
+        on conflict (job) do update set first_seen = excluded.first_seen, last_ok_at = excluded.last_ok_at;  -- a seed already began the row (0450)
       insert into gear_ledger (account, gear, kind, event) values (ann, 'expgear', 'found', '00000000-0000-4000-8000-0000000000e2');
       insert into card_ledger (account, card, kind, price, event) values (ann, 'splat', 'found', 0, '00000000-0000-4000-8000-0000000000e3');
       insert into gear_ledger (account, gear, kind) values (ann, 'expgear', 'granted');
-      insert into gear_worn (character, layer, gear, x, y, w, turn) values (a, 2, 'expgear', 0.25, 0.75, 0.5, -30);
+      insert into gear_worn (character, layer, gear, x, y, w, turn, view) values (a, 2, 'expgear', 0.25, 0.75, 0.5, -30, 'three-quarter-right');
       -- Trophies (0206): an instance's kind with a place, a belt, and a kind an admin made with its picture's key; an award each by an admin, the season and the Boss (naming the post as its move Act),
       -- the admin's taken back, and the Boss's shown on a postbit. Each is carried as it was, and the picture is a file the export fetches from the trophies bucket.
       insert into trophy_kinds (key, name, line, belt, season_place) values ('exptrophy', 'Exported Trophy', 'Carried across.', false, null), ('expbelt', 'Exported Belt', null, true, null);
@@ -145,6 +160,26 @@ test('an instance exported and imported into a fresh database is the same instan
       insert into card_ledger (account, card, kind, price) values (ann, 'expcatch', 'bought', 0), (bob, 'blot', 'bought', 0);
       perform set_card(ann, 'expcatch', a, p, '{"card": "blot"}', 0, 'blot');
       perform play_card(bob, 'blot', b, p, '{}', 0, '');
+      -- A present left on a post (0457): the box's play is an Act of the post, and what it wraps is a gift_box row the giver alone reads, carried as it was. A second box on another post is opened by its author, so its open Act and the gift's play are carried too.
+      declare gift_post uuid := tests.post(a, t, 'A post that holds a present.'); open_post uuid := tests.post(b, t, 'A post whose present was opened.'); opened_box uuid;
+      begin
+        insert into card_kinds (key, name, alignment, rarity, play, stack, wraps) values ('expbox', 'Exported Present', 'sweet', 'uncommon', 'cast', 1, true), ('expgift', 'Exported Gift', 'salty', 'common', 'cast', 2, false);
+        insert into card_ledger (account, card, kind, price) values (ann, 'expbox', 'bought', 0), (ann, 'expbox', 'bought', 0), (ann, 'expgift', 'bought', 0), (ann, 'expgift', 'bought', 0);
+        perform play_card(ann, 'expbox', a, gift_post, '{}', 0, '', 'post', null, null, null, null, '{}', null, 'expgift', '{}', 0);
+        opened_box := (play_card(ann, 'expbox', a, open_post, '{}', 0, '', 'post', null, null, null, null, '{}', null, 'expgift', '{}', 0) ->> 'id')::uuid;
+        perform open_gift(bob, opened_box);
+      end;
+      -- A box that gives (0463): a gear box Bob opened, a card box Bob opened, and a gear box left unopened. Each is a gift_box row (how give, a card or a gear), the giver's wrapped gear row, the opener's given rows (a gear and a card, naming the open), and open Acts that name what was inside.
+      declare give_gear_open uuid := tests.post(b, t, 'A post that was given gear.'); give_card_open uuid := tests.post(b, t, 'A post that was given a card.'); give_gear_shut uuid := tests.post(b, t, 'A post whose gear box is still shut.'); box_gear uuid; box_card uuid;
+      begin
+        insert into gear_ledger (account, gear, kind) values (ann, 'expgear', 'granted'), (ann, 'expgear', 'granted');
+        insert into card_ledger (account, card, kind, price) values (ann, 'expbox', 'bought', 0), (ann, 'expbox', 'bought', 0), (ann, 'expbox', 'bought', 0), (ann, 'expgift', 'bought', 0);
+        box_gear := (play_card(ann, 'expbox', a, give_gear_open, '{}', 0, '', 'post', null, null, null, null, '{}', null, null, null, 0, null, 'give', 'expgear') ->> 'id')::uuid;
+        box_card := (play_card(ann, 'expbox', a, give_card_open, '{}', 0, '', 'post', null, null, null, null, '{}', null, 'expgift', '{}', 0, null, 'give', null) ->> 'id')::uuid;
+        perform play_card(ann, 'expbox', a, give_gear_shut, '{}', 0, '', 'post', null, null, null, null, '{}', null, null, null, 0, null, 'give', 'expgear');
+        perform open_gift(bob, box_gear);
+        perform open_gift(bob, box_card);
+      end;
       -- A Move set face down with a phrase (0142, Autocorrect's kind): its back holds the phrase and no catch, set on a post of its own.
       -- A Hall Pass set face down on another post (0142): a Mod Bot's visit to that post springs it, and the visit ends (0105, 0110).
       insert into card_kinds (key, name, alignment, rarity, play, trap, reaches)
@@ -215,17 +250,67 @@ test('an instance exported and imported into a fresh database is the same instan
             'starts', to_char(now() + interval '1 day', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), 'ends', to_char(now() + interval '2 days', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))) returning id into score_play;
         insert into play_reach (play, reach, character, ends_at) values (score_play, 'character', b, now() + interval '2 days');
       end;
+      -- The stand-in (0357) is made as the seed makes it, before a veil can land: one staff character of its own kind, no owner, with a profile and the avatar setting.
+      perform seed_instance(jsonb_build_object('settings', '{}'::jsonb, 'classes', '[]'::jsonb, 'boards', '[]'::jsonb, 'cards', '[]'::jsonb,
+        'anonymous', jsonb_build_object('name', 'Exported Anonymous', 'title', 'Nobody in particular.', 'avatar', 'exp-anon')));
+      -- Part 3's cards (0357, 0359): a card kind with each flag (a veil of the author, a veil of the totals, a reaction), a live veil of each kind played, an ended one of each (a time passed; the Act as place_cast
+      -- writes it, with its veil row), and an Overreaction played with a reaction given of its kind, and the tally of it.
+      insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts, veil, stack, adds_reaction) values
+        ('expveil', 'Exported Whodunnit', 'pepperoni', 'rare', 'cast', '{post}', interval '3 days', 'author', 1, false),
+        ('expblind', 'Exported Blind Study', 'pepperoni', 'uncommon', 'cast', '{post}', interval '3 days', 'totals', 1, false),
+        ('expreact', 'Exported Overreaction', 'pepperoni', 'common', 'cast', '{post}', null, null, 3, true);
+      insert into card_ledger (account, card, kind, price) values (bob, 'expveil', 'bought', 0), (bob, 'expblind', 'bought', 0), (bob, 'expreact', 'bought', 0);
+      declare veil_post uuid; blind_post uuid; over_post uuid; old_veil uuid; old_blind uuid; old_ended uuid;
+      begin
+        veil_post := tests.post(a, t, 'Veiled, and carried across.');
+        perform play_card(bob, 'expveil', b, veil_post, '{}', 0, '');
+        -- The veil's author edits the veiled post while the veil is up (0371): the edit is a row of post_veil_cover beside the post's own, which the export carries and the import writes as a replica.
+        perform tests.act(a, 'edit', t, jsonb_build_object('body', 'Veiled, edited, and carried across.'), veil_post);
+        if not exists (select 1 from post_veil_cover c join acts e on e.id = c.act where e.kind = 'edit' and e.target_act_id = veil_post) then raise exception 'the fixture''s author veil has no cover row for its author''s edit'; end if;
+        blind_post := tests.post(a, t, 'Blind, and carried across.');
+        perform play_card(bob, 'expblind', b, blind_post, '{}', 0, '');
+        over_post := tests.post(a, t, 'Overreacted to, and carried across.');
+        perform play_card(bob, 'expreact', b, over_post, '{"emoji": "💀", "quadrant": "excitedNegative"}', 0, '');
+        insert into reactions (act, reactor_account, reactor_character, kind, slot) values (over_post, bob, b, 'x-1f480', 1);
+        insert into reaction_tallies (act, kind, count) values (over_post, 'x-1f480', 1);
+        old_veil := tests.post(a, t, 'Veiled, and the veil wore off.');
+        old_blind := tests.post(a, t, 'Blind, and the veil wore off.');
+        insert into acts (character, kind, thread, target_act_id, payload) values (b, 'card', t, old_veil, jsonb_build_object('card', 'expveil', 'message', '', 'config', '{}'::jsonb, 'layer', 1, 'ends', to_char(now() - interval '1 day', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))) returning id into old_ended;
+        insert into post_veils (play, post, veil, author, caster_account, ends_at) values (old_ended, old_veil, 'author', a, bob, now() - interval '1 day');
+        -- The card a veiled post's own back laid on a quote (0357's post_veil_cards): the row names the card, the post whose author set the back and that author; the fixture needs one to carry.
+        insert into post_veil_cards (card, post, author) values (old_ended, old_veil, a);
+        insert into acts (character, kind, thread, target_act_id, payload) values (b, 'card', t, old_blind, jsonb_build_object('card', 'expblind', 'message', '', 'config', '{}'::jsonb, 'layer', 1, 'ends', to_char(now() - interval '1 day', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))) returning id into old_ended;
+        insert into post_veils (play, post, veil, author, caster_account, ends_at) values (old_ended, old_blind, 'totals', a, bob, now() - interval '1 day');
+      end;
+
+      -- A spin pressed at a post (0351): a play on Bob's character cast from one post, a layer on another post by him, and Ann's spin from the play naming that post. The spin's at,
+      -- its moment and the layer it holds are carried as written; the import, a replica's write, takes none of its own.
+      insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts) values ('expspinat', 'Exported Spin At', 'pepperoni', 'common', 'cast', '{character}', interval '7 days');
+      insert into card_ledger (account, card, kind, price) values (ann, 'expspinat', 'bought', 0);
+      declare spin_post uuid := tests.post(b, t, 'A post a spin is pressed at.'); spin_play uuid;
+      begin
+        insert into acts (character, kind, thread, target_act_id, payload) values (b, 'card', t, spin_post, '{"card": "sweetie", "config": {}}');
+        spin_play := (play_card(ann, 'expspinat', a, b, '{}', 0, '', 'character', spin_post) ->> 'id')::uuid;
+        perform tests.become(ann);
+        perform spin(origin => spin_play, through => a, title => 'Exported spin at a post', body => 'Carried across.', at_post => spin_post);
+        perform tests.unbecome();
+      end;
+      -- A card that replies (0348): its play writes the reply, a post of its own, and the row that draws it under its parent, which the export carries with the Acts it names.
+      insert into card_kinds (key, name, alignment, rarity, play, reaches, stack, replies) values ('expcut', 'Exported Cut', 'pepperoni', 'rare', 'cast', '{post}', 1, true);
+      insert into card_ledger (account, card, kind, price) values (ann, 'expcut', 'bought', 0);
+      perform play_card(ann, 'expcut', a, tests.post(a, t, 'Cut under, and carried across.'), '{}', 0, '', reply => 'The reply, carried across.');
       -- A surface (0317): a play of a surface card on a post, a draw by Bob's mask and a wash by the post's own character (each an Act, with its cells in the payload), so the row that is derived from them is carried;
       -- and a surface card set face down with its draft, whose private row is carried too.
       insert into card_kinds (key, name, alignment, rarity, play, reaches, stack, surface) values ('expwall', 'Exported Wall', 'pepperoni', 'rare', 'cast', '{post}', 1, true);
       insert into card_ledger (account, card, kind, price) values (ann, 'expwall', 'bought', 0);
-      declare wall_post uuid; wall_play uuid; wall_set uuid;
+      declare wall_post uuid; wall_play uuid; wall_set uuid; wall_draw uuid;
       begin
         wall_post := tests.post(a, t, 'A wall, carried across.');
         insert into acts (character, kind, thread, target_act_id, payload) values (a, 'card', t, wall_post, '{"card": "expwall", "message": "", "config": {}, "layer": 1}') returning id into wall_play;
         perform open_surface(wall_play);
-        perform draw_on_surface(bob, b, wall_play, '{"strokes": [{"width": 0.01, "points": [[0.1, 0.1]]}]}', (repeat('1', 300) || repeat('0', 9700))::bit(10000), 4000);
-        perform wash_surface(ann, a, wall_play, '{"strokes": [{"width": 0.02, "points": [[0.1, 0.1]]}]}', (repeat('1', 100) || repeat('0', 9900))::bit(10000));
+        -- A draw with a place for the post's own words (surface_places is a table an export carries) and a wash that clears 100 of its 300 cells (a take of 40 tenths on a grid of 20).
+        wall_draw := (draw_on_surface(bob, b, wall_play, '{"groups": [{}]}', repeat('k', 300) || repeat('0', 9700), jsonb_build_array(jsonb_build_object('grp', 0, 'version', wall_post, 'place', '{"kind": "text", "version": "x", "at": 0, "len": 1, "dx": 0, "dy": 0}'::jsonb)), 4000) ->> 'id')::uuid;
+        perform wash_surface(ann, a, wall_play, '{"cuts": []}', jsonb_build_array(jsonb_build_object('draw', wall_draw, 'takes', repeat('E', 100) || repeat('0', 9900))));
         wall_set := tests.post(a, t, 'A wall, set face down.');
         -- A surface card is cast face up now (0343) and face_down_never_writes refuses its back, so the rows set_surface_card wrote are written directly with that trigger off for the insert:
         -- they stand for a back set before 0343, whose private draft an export still carries.
@@ -242,8 +327,9 @@ test('an instance exported and imported into a fresh database is the same instan
       -- quotes that post. The quote is written first, since a quote of a post under a live No quote is refused (acts_quote_guard); the import writes it as a replica.
       insert into card_kinds (key, name, alignment, rarity, play, trap, reaches, lasts, gimmick) values
         ('expearn', 'Exported Earn', 'sweet', 'uncommon', 'cast', null, '{character}', interval '36 hours', '{"kind": "earn", "quadrants": ["excitedPositive", "calmPositive"], "by": 0.1, "group": "publicity"}'),
-        ('expnoquote', 'Exported No Quote', 'salty', 'uncommon', 'use', null, '{post}', interval '7 days', '{"kind": "noQuote"}');
-      insert into card_ledger (account, card, kind, price) values (ann, 'expearn', 'bought', 0), (ann, 'expnoquote', 'bought', 0);
+        ('expnoquote', 'Exported No Quote', 'salty', 'uncommon', 'use', null, '{post}', interval '7 days', '{"kind": "noQuote"}'),
+        ('exppost', 'Exported Post Earn', 'sweet', 'uncommon', 'cast', null, '{post}', interval '3 days', '{"kind": "earn", "quadrants": ["excitedPositive", "calmPositive"], "by": 1, "group": "publicity"}');
+      insert into card_ledger (account, card, kind, price) values (ann, 'expearn', 'bought', 0), (ann, 'expnoquote', 'bought', 0), (ann, 'exppost', 'bought', 0);
       declare quiet_post uuid; earn_post uuid;
       begin
         quiet_post := tests.post(a, t, 'Under No quote, and quoted before it.');
@@ -253,6 +339,7 @@ test('an instance exported and imported into a fresh database is the same instan
         perform play_card(ann, 'expnoquote', a, quiet_post, '{}', 0, '');
         earn_post := tests.post(b, t, 'Bob, earned on.');
         perform play_card(ann, 'expearn', a, b, '{}', 0, '', 'character', earn_post);
+        perform play_card(ann, 'exppost', a, earn_post, '{}', 0, '', 'post');
       end;
       -- A pack bought from its slot (0139): the pack's kind, its slot, the packs row with the pulls as they stood, and a pulled row per card.
       insert into card_kinds (key, name, alignment, rarity) values ('exppull', 'Exported Pull', 'sweet', 'common');
@@ -260,6 +347,17 @@ test('an instance exported and imported into a fresh database is the same instan
       insert into machine_slots (position, pack, availability, price) values (9500, 'exppack', 'onSale', 250);
       update wallets set balance = 250 where account = ann;
       perform buy_pack(ann, (select id from machine_slots where pack = 'exppack'), 250);
+      -- A welcome pack still sealed (Ann's) and one opened (Bob's) (0377): a fixed kind's cards stored with each pack, the opening as its own row, and the six-card order the opening wrote to the ledger.
+      insert into pack_kinds (key, pulls, leaves, contents) values ('expwelcome', null, '{}', array['exppull', 'exppull']);
+      -- (An earlier seed in this database may have backfilled each of these two accounts' welcome pack already, as the instance's startingPack says; the unique index keeps one, and the rows below are only what it lacks.)
+      insert into packs (account, pack, price, contents, source) values (ann, 'expwelcome', 0, array['exppull', 'exppull'], 'welcome'), (bob, 'expwelcome', 0, array['exppull', 'exppull'], 'welcome')
+      on conflict (account) where source = 'welcome' do nothing;
+      perform set_config('exp.bobpack', (select id::text from packs where account = bob and source = 'welcome'), true);
+      perform tests.become(bob);
+      perform open_pack(current_setting('exp.bobpack')::uuid);
+      perform tests.unbecome();
+      -- A setting whose value is a JSON null (0377: startingPack, no gift): a jsonb null in a NOT NULL column, which an import must put back rather than read as a SQL null.
+      insert into settings (key, value) values ('startingPack', 'null'::jsonb) on conflict (key) do update set value = excluded.value;
       -- One more card, played as the sweetie above is, for an admin to end after the caught one (0092); its id is fixed in the test.
       insert into acts (id, character, kind, thread, target_act_id, payload) values ('${endedPlay}', a, 'card', t, p, '{"card": "sweetie", "config": {}}');
       -- What the screens keep: a release, reading, the mask read through, view counts, preferences, a profile with an
@@ -293,7 +391,7 @@ test('an instance exported and imported into a fresh database is the same instan
       insert into mail_outbox (account, template, facts, decision) select bob, 'reportRead', '{}', d.id from conduct_decisions d limit 1;
       insert into mail_attempts (outbox, kind, provider_id, error) select o.id, 'sent', 'export-prov-1', null from mail_outbox o limit 1;
       -- A quote of that post (0340): the reference the trigger records, a request for the quoting post's layer and the layer itself, so each of the four tables that conceal quotes has a row to carry across (the answer names the request and the layer).
-      perform tests.post(b, t, format('[quote=%s]Carried.[/quote] across', p), now());
+      perform tests.post(b, t, format('[quote=%s]Carried across[/quote] across', p), now());
       insert into conceal_requests (act) select r.act from quote_refs r where r.quoted = p limit 1;
       insert into quote_layers (act, hidden, body, upto) select r.act, array[p], format('[quote=%s][/quote] across', p), (select max(id) from conceal_requests) from quote_refs r where r.quoted = p limit 1;
       insert into conceal_answers (request, layer) select (select max(id) from conceal_requests), (select max(id) from quote_layers);
@@ -310,16 +408,28 @@ test('an instance exported and imported into a fresh database is the same instan
       perform write_unmask(a, t, 'act', now(), 'Exported, and unmasked.');
       insert into standings (character, season, amount) values (a, (select max(id) from seasons), 10) on conflict (season, character) do update set amount = excluded.amount;
       insert into settlement_class_totals (settlement, class_key, amount) select max(id), 'face', 10 from settlements on conflict do nothing;
-      -- A share of a ledger line in e2e/0001's settlement (0034), on Ann's post.
+      -- A share of a ledger line in the settlement written above (0034), on Ann's post.
+      -- A tally's landing mark (0063: a tally with names writes it) and a search rebuild left running (0117), each a row to carry across.
+      insert into news_landed (act, kind) values (p, 'tally');
+      insert into search_rebuild (only_one, after_act) values (true, null) on conflict (only_one) do nothing;
+      -- A line of the settlement's own, which its share below belongs to (a settlement of a day with no vote writes none).
+      insert into ledger (settlement, account, character, reason, amount) select max(id), ann, a, 'heel.drewHeat', 10 from settlements;
       insert into ledger_shares (ledger, act, quadrant, amount) select max(id), p, 'excitedPositive', 10 from ledger;
       -- What a settlement scored a character as (0151, append-only), and a ledger row that names the card that paid it (0150: params.card).
       insert into scored_as (settlement, character, class_key, play) select (select max(id) from settlements), b, 'heel', id from acts where kind = 'card' and payload ->> 'card' = 'expscore';
+      -- An Act a settlement paid crowd pay for (0384): private, append-only, carried across with the rest.
+      insert into crowd_paid (settlement, account, act, most) select (select max(id) from settlements), ann, p, 10;
+      -- What a settlement paid on one player's vote and the net crowd floor paid with it (0415): private, carried across with the rest, floored included.
+      insert into paid_votes (account, act, weight, shares, floored, settlement)
+        select ann, p, 1, '{"excitedPositive": 0, "excitedNegative": 0, "calmPositive": 1, "boredNegative": 0}', '{"calmPositive": 2}', (select max(id) from settlements)
+        on conflict (account, act) do update set floored = excluded.floored;
+      -- What a settlement tallied on a spark, reason by reason (0398): private, append-only, carried across with the rest.
+      insert into tallied_lines (settlement, act, reason, amount) select (select max(id) from settlements), p, 'tweener.outvoted', 20;
       insert into ledger (settlement, account, character, reason, amount, params) select max(id), ann, a, 'card.skim', 7, jsonb_build_object('card', 'expskim', 'share', 0.1) from settlements;
       -- A share of that card-naming row (0290): its owner's my_ledger_shares reads the card it was paid by.
       insert into ledger_shares (ledger, act, quadrant, amount) select max(id), p, 'excitedPositive', 7 from ledger where reason = 'card.skim' and params ->> 'card' = 'expskim';
-      -- A ledger line with the numbers its words state (0073), and a settle run's claim on a window long settled.
+      -- A ledger line with the numbers its words state (0073).
       insert into ledger (settlement, account, character, reason, amount, params) select max(id), ann, a, 'lurker.postedTooMuch', -10, '{"lurker.postsAllowed": 3}' from settlements;
-      insert into settlement_claims (window_start, window_end, claimed_at) values ('2000-01-01T00:00:00Z', '2000-01-02T00:00:00Z', '2000-01-02T00:00:00Z') on conflict do nothing;
       -- The first settlement made with its shares kept (0037): every one here.
       insert into ledger_shares_kept (from_settlement) values (1);
       -- A model call in the ledger (0042): the instance's own bookkeeping, carried across with the rest.
@@ -332,6 +442,9 @@ test('an instance exported and imported into a fresh database is the same instan
       update seasons set boss = 'exp-boss' where ends_at is null;
       insert into staff_memory (staff, meeting, body) select 'exp-boss', max(id), '{"opinions": [], "grudges": []}' from meetings;
       insert into staff_profiles (staff, meeting, interests, favorites, mood, signature) select 'exp-boss', max(id), '{pie}', array[a], 'smug', 'It is decided.' from meetings;
+      -- The Boss's day (0473): append-only, no client's, carried across with its meeting.
+      insert into staff_days (staff, meeting, since, until, excited_positive, excited_negative, calm_positive, bored_negative, weight, outcome, stance, reason, entry, loose, word_meeting, word_answer, word_reason)
+      select 'exp-boss', max(id), now() - interval '2 days', now() - interval '1 day', 2, 1, 0, 3, 'ordinary', 'written', 'shrug', 'Unmoved.', '{"items": [], "feeling": "Fine."}', '[]', max(id), 'defied', 'Not taking orders.' from meetings;
       insert into move_bank (staff, balance, as_of) values ('exp-boss', 3.5, now());
       -- An arc (0332): a persona's plan (the catalog of conditions is the seed's), and a beat's events (insert-only, guards firing always), carried across with the rows they name.
       insert into persona_arcs (staff, beats, holds_back, phase_days) values ('exp-boss', '[{"key": "split", "mini": false, "repeatable": false, "unlock": [{"kind": "phase", "phase": "reign"}], "due": null}]', '[{"kind": "createBoard", "until": "split"}]', '{"honeymoon": 3}');
@@ -344,10 +457,60 @@ test('an instance exported and imported into a fresh database is the same instan
       -- The day it posted, in the pool's ledger (0089).
       insert into pool_spends (day, staff, trigger, post_act, record) select '2030-01-07', 'exp-boss', 'named', id, '{"trims": []}' from acts where character = (select id from characters where staff = 'exp-boss') and kind = 'post' order by created_at desc limit 1;
       -- A handover's to-do an admin dismissed (0090): the handover is a Boss changing, the season it opened.
-      insert into season_handovers (season, outgoing, boss, how) select (select id from seasons where ends_at is null), 'exp-boss', 'exp-bot', 'rotation' on conflict (season) do nothing;
-      insert into handover_dismissals (season, admin) select season, ann from season_handovers order by season limit 1;
+      insert into season_handovers (season, outgoing, boss, how) select (select id from seasons where ends_at is null), 'exp-boss', 'exp-bot', 'rotation' on conflict (season) where cause = 'rollover' do nothing;
+      -- A departure in the same season (0403): a second handover of it, its own id, dismissed on its own, so the ids and the dismissal's link to its handover are carried across (a restore that numbered the rows again would break the link).
+      insert into season_handovers (season, outgoing, boss, how, cause) select (select id from seasons where ends_at is null), 'exp-bot', 'exp-boss', 'rotation', 'departure';
+      insert into handover_dismissals (season, handover, admin) select season, id, ann from season_handovers order by id;
+      -- The staff-board threads (0437): a staff thread (the flag on a threads row), the departure's handover recording it (season_handovers.thread), and the open season's Staff Meetings thread (seasons.meetings_thread), so the three new columns round-trip.
+      declare staff_thread uuid; meetings uuid;
+      begin
+        staff_thread := open_staff_thread('exp-boss', 'Exported handover thread');
+        meetings := open_staff_thread('exp-boss', 'Exported staff meetings');
+        update season_handovers set thread = staff_thread where cause = 'departure';
+        update seasons set meetings_thread = meetings where ends_at is null;
+        assert (select count(*) from threads where staff_placed and id in (staff_thread, meetings)) = 2, 'the fixture holds its two staff threads';
+      end;
+      -- An announcement (0448): the Split played, its thread opened by the Boss with the post at seq 1, pinned and then unpinned by an admin, and the row naming the play, so the two insert-only tables round-trip with their links to a thread, an Act and a play.
+      declare ann_thread uuid; ann_act uuid; ann_play bigint;
+      begin
+        insert into arc_beat_events (season, staff, beat, event) select id, 'exp-boss', 'split', 'played' from seasons where ends_at is null returning id into ann_play;
+        ann_thread := open_staff_thread('exp-boss', 'Improvement Initiative, carried across');
+        ann_act := (write_staff_act('exp-boss', 'post', ann_thread, null, '{"body": "An announcement carried across."}') ->> 'id')::uuid;
+        insert into staff_pin_events (thread, season, event) select ann_thread, id, 'pinned' from seasons where ends_at is null;
+        insert into staff_pin_events (thread, season, event, by) select ann_thread, id, 'unpinned', ann from seasons where ends_at is null;
+        insert into arc_announcements (season, staff, beat, thread, act, title, pitch, push, play) select id, 'exp-boss', 'split', ann_thread, ann_act, 'Improvement Initiative, carried across', 'A pitch.', 'A push.', ann_play from seasons where ends_at is null;
+      end;
+      -- The Roster Report (0440): a settled window's entry holding the Boss's post, and a character it listed as new, so the two insert-only tables round-trip with their links to a settlement and an Act.
+      declare roster_window timestamptz := now() - interval '40 days'; roster_post uuid;
+      begin
+        insert into settlements (starts_at, ends_at, season) select roster_window - interval '1 day', roster_window, id from seasons where ends_at is null;
+        select id into roster_post from acts where character = (select id from characters where staff = 'exp-boss') and kind = 'post' order by created_at desc limit 1;
+        insert into roster_entries (window_end, season, acts, record) select roster_window, id, array[roster_post], '{"commentary": "Carried across.", "landedCount": 0, "landed": []}' from seasons where ends_at is null;
+        insert into roster_seen (character, window_end, act) select (select id from characters where staff = 'exp-boss'), roster_window, roster_post;
+        insert into roster_pending (character, window_end) select a.character, roster_window from acts a where a.id = roster_post;
+      end;
+      -- A settle run's claim on a window long settled (0073). Written after every settlement of the fixture: writing a settlement deletes the claims that begin before its end (0074), and the roster's window above ends later than this one.
+      insert into settlement_claims (window_start, window_end, claimed_at) values ('2000-01-01T00:00:00Z', '2000-01-02T00:00:00Z', '2000-01-02T00:00:00Z') on conflict do nothing;
       -- A run's claim on a day (0089), which the pool's schedule would have taken.
       insert into pool_run_claims (day) values ('2030-01-07');
+      -- The chattier staff's tables (0415), insert-only and no client's: a round's claim on its slot, the day's kept pick, a session of the Boss's, a turn in it with the reply it answered (the Boss's own post quoting Ann's), and the meeting's talking point.
+      insert into pool_round_claims (slot) values ('2030-01-07T10:15:00Z');
+      insert into pool_round_days (day) values ('2030-01-07');
+      insert into pool_kept_picks (day, staff, pick) values ('2030-01-07', 'exp-boss', '{"trigger": "named"}');
+      insert into staff_sessions (day, staff, starts_at, ends_at) values ('2030-01-07', 'exp-boss', '2030-01-07T10:00:00Z', '2030-01-07T11:00:00Z');
+      insert into pool_turns (day, staff, session, thread, post_act, quoting) select '2030-01-07', 'exp-boss', (select max(id) from staff_sessions), t, id, p from acts where character = (select id from characters where staff = 'exp-boss') and kind = 'post' order by created_at desc limit 1;
+      insert into pool_answered (reply, turn) select p, max(id) from pool_turns;
+      insert into pool_attempts (day, staff, session, thread, outcome, paid) values ('2030-01-07', 'exp-boss', (select max(id) from staff_sessions), t, 'rejected', true);
+      insert into pool_attempt_replies (attempt, reply) select (select max(id) from pool_attempts), quoting from pool_turns limit 1;
+      insert into staff_points (meeting, staff, line) select max(id), 'exp-boss', 'Needle the Mod, defend the pie.' from meetings;
+      -- A staff request (0424), insert-only and no client's: the Boss conferred on the reply its turn answered, and the request lapsed.
+      insert into staff_requests (request_act, thread, asker, staff, turn_act, ruling, office) select quoting, thread, (select character from acts where id = quoting), 'exp-boss', post_act, 'confer', 'boss' from pool_turns limit 1;
+      insert into staff_request_rulings (request, ruling) select max(id), 'lapsed' from staff_requests;
+      -- A request that still waits (0424): a confer joins the queue staff_requests_open, which the export carries as it carries every table (the lapsed one above has left it).
+      insert into staff_requests (request_act, thread, asker, staff, turn_act, ruling, office) select post_act, thread, (select character from acts where id = post_act), 'exp-boss', post_act, 'confer', 'boss' from pool_turns limit 1;
+      -- Owed lines (0445), insert-only and no client's: one the Boss's staff run voiced (a debt and its payment) and one still owed (a debt and its place in the queue), carried by the export as every table is.
+      perform pay_owed_line(owe_line('exp-boss', 'moveMet', t, null, null, null, '{"maker": "exp-boss"}'), 'Carried across.');
+      perform owe_line('exp-boss', 'moveMet', t, null, null, null, '{"maker": "exp-boss"}');
       -- The developer persona (0062): a staff character of its own kind, its avatar key, the updates thread The System's board never lists (updatesThread),
       -- and an update by it, written as post_update writes one.
       perform seed_instance(jsonb_build_object('settings', '{}'::jsonb, 'classes', '[]'::jsonb, 'boards', '[]'::jsonb, 'cards', '[]'::jsonb,
@@ -408,7 +571,7 @@ test('an instance exported and imported into a fresh database is the same instan
       perform start_visit(pass_post, 'exp-bot', jsonb_build_object('rule_number', 1, 'board', (select board from threads where id = t), 'band', 'minor', 'cause', 'patrol',
         'about_act', pass_post, 'predicate', 'noAllCaps', 'rule', 'Rule 1: no all-caps posts'));
       -- The Mod Bots' settings (so the filing run's job exists, 0106) and one judged call's record.
-      insert into settings (key, value) values ('modBots', '{"allowanceMost": 3, "ruleDaysMost": 7, "visitHours": {"least": 2, "most": 12}, "patrolsPerDay": 6, "patrolSample": 5, "reportPrice": 25, "reportsPerDay": 3, "judgmentsPerDay": 60, "filingLinesPerDay": 60, "appealPrice": 50, "tailHours": 24, "cap": {"punishments": 3, "days": 7}, "filingCron": "*/5 * * * *", "filingGraceMinutes": 10}')
+      insert into settings (key, value) values ('modBots', '{"allowanceMost": 3, "ruleDaysMost": 7, "visitHours": {"least": 2, "most": 12}, "patrolsPerDay": 6, "patrolSample": 5, "patrolPool": 20, "reportPrice": 25, "reportsPerDay": 3, "judgmentsPerDay": 60, "filingLinesPerDay": 60, "appealPrice": 50, "tailHours": 24, "cap": {"punishments": 3, "days": 7}, "filingCron": "*/5 * * * *", "filingGraceMinutes": 10, "quizQuestionsPerDay": 60, "quizWriteMinutes": 15, "concessionsPerDay": 60, "concessionWriteMinutes": 15}')
         on conflict (key) do update set value = excluded.value;
       -- A patrol the Mod made (0110): its meeting, the posts it was shown, a finding dropped at the cap and what came of it, and the record of its call (keyed by the patrol,
       -- which has no Act), carried across with the rows that name them.
@@ -437,6 +600,23 @@ test('an instance exported and imported into a fresh database is the same instan
       insert into tails (character, staff, intercept_act, until) select b, 'exp-bot', i.id, now() + interval '1 day' from acts i where i.kind = 'intercept' and i.character = b;
       insert into tail_visits (tail, visit_act) select k.id, v.id from tails k, acts v where k.character = b and v.kind = 'visit' and v.target_act_id = p;
       insert into staff_quiz_questions (staff, idx, question, choices, answer) values ('exp-bot', 0, 'Which carries across?', '["The quiz", "Nothing"]', 'The quiz');
+      insert into visit_quizzes (visit_act, source, question, choices, answer) select v.id, 'model', 'Which carries across?', '["The quiz", "Nothing"]', 'The quiz' from acts v where v.kind = 'visit' and v.target_act_id = p;
+      -- A visit's written concession and the concession post it made (0449): carried across with the Acts they name.
+      insert into visit_concessions (visit_act, source, body) select v.id, 'model', 'Carried across, {who}.' from acts v where v.kind = 'visit' and v.target_act_id = p;
+      insert into visit_concession_posts (visit_act, source, post_act) select v.id, 'model', (write_staff_act('exp-bot', 'post', t, p, jsonb_build_object('body', 'Carried across, Exported B.')) ->> 'id')::uuid
+        from acts v where v.kind = 'visit' and v.target_act_id = p;
+      -- A talk-down's owed concession and the outcome post that settled it (0451), on the visit the Hall Pass's post drew, which ended: carried across with the Acts they name.
+      insert into concessions_owed (visit_act, end_act, interceptor, how) select v.id, e.id, b, 'paid' from acts v join acts e on e.kind = 'visit_end' and e.target_act_id = v.id where v.kind = 'visit' and v.target_act_id = pass_post;
+      insert into outcome_posts (about_act, kind, visit_act, source, post_act) select e.id, 'intercepted', v.id, 'model', (write_staff_act('exp-bot', 'post', t, pass_post, jsonb_build_object('body', 'Carried across, Exported B.')) ->> 'id')::uuid
+        from acts v join acts e on e.kind = 'visit_end' and e.target_act_id = v.id where v.kind = 'visit' and v.target_act_id = pass_post;
+      -- A talk-down still owed (the open set holds it, 0451): a second visit, to a post of its own, ends talked down and nothing has paid its concession. The 3-hour visit above stays open.
+      declare owed_post uuid := tests.post(b, t, 'A post a Mod was talked down from.'); owed_visit uuid;
+      begin
+        owed_visit := (write_staff_act('exp-bot', 'visit', t, owed_post, jsonb_build_object('charges', jsonb_build_array(jsonb_build_object('rule_number', 1, 'board', gen, 'band', 'minor', 'cause', 'rule', 'about_act', owed_post::text)),
+          'ends_at', now() + interval '3 hours', 'challenge', jsonb_build_object('kind', 'distraction'), 'line', 'Looking again.')) ->> 'id')::uuid;
+        perform end_visit(owed_visit, 'intercepted');
+        insert into concessions_owed (visit_act, end_act, interceptor, how) select owed_visit, e.id, b, 'paid' from acts e where e.kind = 'visit_end' and e.target_act_id = owed_visit;
+      end;
       -- An infraction against Ann's mask for her post, her appeal of it, the Mod's ruling, the price paid and returned, and the refund's own table (0109): carried across with the
       -- Acts that name them. (The bar's setting is planted where a database made from the migrations alone has none.)
       insert into settings (key, value) values ('warnBar', '{"size": 10, "bands": {"minor": 2, "moderate": 4, "severe": 7}, "decay": {"unit": "day", "count": 14}, "banDays": [1, 3, 7]}') on conflict (key) do nothing;
@@ -449,8 +629,33 @@ test('an instance exported and imported into a fresh database is the same instan
       insert into wallet_events (account, kind, change, balance_after, ref) select ann, 'appeal', -50, 0, id from acts where kind = 'appeal' and character = a;
       insert into appeal_refunds (appeal_act, amount, why) select id, 50, 'overturned' from acts where kind = 'appeal' and character = a;
       insert into wallet_events (account, kind, change, balance_after, ref) select ann, 'refund', 50, 50, id from acts where kind = 'appeal' and character = a;
-      -- The open season revealed at its end, as the settlement of its last window would.
-      perform reveal_season((select starts_at from seasons where ends_at is null) + span_interval(setting('seasonLength')));
+      -- The discipline cards (0361): Bob's relief on Ann's mask takes points off a second infraction of hers, and Ann's Unban on Bob's mask lifts the ban a full bar laid on it, so a warn_reliefs row and a
+      -- ban_lifts row, each naming its play and the Act it acted on, are carried across with the Acts that name them (and the imported forum's bar and ban read the same).
+      declare relief_post uuid := tests.post(b, t, 'A post to be filed once.'); relief_post2 uuid := tests.post(b, t, 'A post to be filed twice.');
+      begin
+        insert into card_kinds (key, name, alignment, rarity, play, reaches, discipline) values
+          ('exprelief', 'Exported Relief', 'sweet', 'uncommon', 'cast', '{character}', '{"kind": "relief", "points": "all"}'),
+          ('expunban', 'Exported Unban', 'sweet', 'legendary', 'cast', '{character}', '{"kind": "unban"}');
+        insert into card_ledger (account, card, kind, price) values (bob, 'exprelief', 'bought', 0), (ann, 'expunban', 'bought', 0);
+        perform infract(a, 'moderate', p, 'exp-bot');
+        perform play_card(bob, 'exprelief', b, a, '{}', 0, '', 'character', p);
+        perform infract(b, 'severe', relief_post, 'exp-bot');
+        perform infract(b, 'moderate', relief_post2, 'exp-bot');
+        perform play_card(ann, 'expunban', a, b, '{}', 0, '', 'character', relief_post);
+      end;
+      -- The bans those infractions laid owe their entries (infract writes the row, 0451): one entry refused, so an outcome post that holds an error is carried across with the ban it names, and the season's Banlist is a thread of
+      -- the system board that the season names.
+      insert into outcome_posts (about_act, kind, source, error) select x.ban_act, 'banned', 'stock', 'planted: carried across' from bans_owed x order by x.at limit 1;
+      -- A ban whose entry is still owed (the open set holds it): one more ban, laid after the refused one, whose entry nothing has posted.
+      perform infract(a, 'severe', tests.post(a, t, 'A post that fills the bar, its entry still owed.'), 'exp-bot');
+      declare banlist uuid;
+      begin
+        insert into threads (board, title) values (system_board(), 'Season 1: Banlist') returning id into banlist;
+        update seasons set banlist_thread = banlist where ends_at is null;
+      end;
+      -- The open season revealed at its end, as the settlement of its last window would. Its end is after the cast's debuts (this cast debuted now, and the first season
+      -- began in 2000), so that the season's results hold the cast, as they did on a database whose seasons an earlier file had carried to the present.
+      perform reveal_season(greatest((select starts_at from seasons where ends_at is null) + span_interval(setting('seasonLength')), now() + interval '1 minute'));
       -- An earlier season's reveal thread, as the seasons before 0099 wrote them: the season points at its header and the thread is unlisted (0063).
       declare old_thread uuid; old_head uuid;
       begin
@@ -472,7 +677,39 @@ test('an instance exported and imported into a fresh database is the same instan
         perform donate(bob, b, dplay, 25);
         perform donate(ann, a, dplay, 10);
       end;
+      -- Polls (0395): a post whose poll was replaced by a second, a ballot of Bob's mask, the same mask's changed ballot and the author's close; and a secret poll on another post with a ballot from each of Bob's and Ann's masks.
+      -- Each Act is written at a time of its own (a transaction has one now(), and a ballot counts when it is created before the poll's end), as supabase/tests/0395-polls.sql writes them.
+      declare poll_post uuid := tests.post(a, t, 'A post that carries a poll.', now() - interval '6 hours'); secret_post uuid := tests.post(a, t, 'A post that carries a secret poll.', now() - interval '6 hours');
+              replaced uuid; closed uuid; secret uuid;
+      begin
+        replaced := tests.act(a, 'poll', t, '{"question": "Exported replaced poll?", "options": ["One", "Two"], "pick": 1, "secret": false, "closes_at": "2999-01-01T00:00:00Z"}', poll_post, now() - interval '5 hours');
+        closed := tests.act(a, 'poll', t, '{"question": "Exported closed poll?", "options": ["One", "Two", "Three"], "pick": 2, "secret": false, "closes_at": "2999-01-01T00:00:00Z"}', poll_post, now() - interval '4 hours');
+        perform tests.act(b, 'ballot', t, '{"picks": [0]}', closed, now() - interval '3 hours');
+        perform tests.act(b, 'ballot', t, '{"picks": [1, 2]}', closed, now() - interval '2 hours');
+        perform tests.act(a, 'poll_close', t, '{"by": "author"}', closed, now() - interval '1 hour');
+        secret := tests.act(a, 'poll', t, '{"question": "Exported secret poll?", "options": ["One", "Two"], "pick": 1, "secret": true, "closes_at": "2999-01-01T00:00:00Z"}', secret_post, now() - interval '5 hours');
+        perform tests.act(b, 'ballot', t, '{"picks": [0]}', secret, now() - interval '150 minutes');
+        perform tests.act(a, 'ballot', t, '{"picks": [1]}', secret, now() - interval '2 hours');
+      end;
+      -- Card retirement (0404): an out-of-print card, a card renamed to another key and a card withdrawn for a refund, each left as the seed leaves it (card_leaves writes the
+      -- holders' rows, the new key's, and the withdrawal's wallet event), and an out-of-print pack kind. Each is named by its key in e2e's assertions.
+      insert into card_kinds (key, name, alignment, rarity, play, retired_at) values ('expretired', 'Exported Retired', 'sweet', 'common', 'cast', now());
+      insert into card_kinds (key, name, alignment, rarity, play) values ('expold', 'Exported Old Name', 'sweet', 'common', 'cast'), ('expnew', 'Exported New Name', 'sweet', 'common', 'cast'), ('expgone', 'Exported Gone', 'sweet', 'common', 'cast');
+      insert into card_ledger (account, card, kind, price) values (ann, 'expold', 'bought', 0), (bob, 'expgone', 'bought', 0);
+      insert into pack_kinds (key, pulls, leaves, retired_at) values ('expretiredpack', '[{"weights": {"common": 1}}]', '{}', now());
+      -- A doctored quote (Forged quotes, Task 7): Bob's mask quotes Ann's post p with words it never had, so the Act is written with its verdict (forged, the quoted post's id), no
+      -- target (the verdict drops it), and its quote_sources row; the export carries all three and the import writes them as a replica.
+      perform tests.become((select owner from characters where id = b));
+      perform post(t, b, '[quote=' || p || ']Never said in this post.[/quote] Bob, doctored.', p);
+      perform tests.unbecome();
+      -- One more ban, laid last so that no play after it meets the ban: its entry is still owed, so the open set holds it (0451).
+      perform infract(a, 'severe', tests.post(a, t, 'A post that fills the bar, its entry still owed.'), 'exp-bot');
+      perform infract(a, 'severe', tests.post(a, t, 'A second post that fills the bar.'), 'exp-bot');
     end $$;
+    -- Each leaving is its own transaction, as the seed makes it: the deferred trigger card_ledger_gone_card refuses a copy of a card in the transaction that inserted it, so the
+    -- copies above (bought before the card left) must commit first. The renamed card's new key and the withdrawal's refund are written by card_leaves.
+    select card_leaves('expold', 'expnew', null);
+    select card_leaves('expgone', null, 40);
     -- A table holding what the instance's own do not yet: a type whose name has a comma, an
     -- array, an astral character. Made here and in the fresh database alike.
     create table public.export_probe (id integer primary key, amount numeric(10,2), tags text[], said text);
@@ -483,6 +720,8 @@ test('an instance exported and imported into a fresh database is the same instan
     const rows = before.get(`public.${t}`);
     assert.ok(rows !== undefined && rows !== '[]', `${t} holds a row in the fixture (got ${rows === undefined ? 'no such table' : rows})`);
   }
+  // The net crowd floor paid on a vote (0415) is in the fixture's paid_votes, so the comparison below carries it across.
+  assert.match(before.get('public.paid_votes')!, /"floored": \{"calmPositive": 2\}/, 'a paid vote holds the floor paid on it in the fixture');
   // The payout cards' own rows, each asserted by what it holds (the table lists above are satisfied by any row): the ledger row naming the skim card, a scored-as row for the scored-as play,
   // that play's `starts`, and the rode spring's quadrant.
   const payouts = (url: string) => psqlOn(url, `select
@@ -491,7 +730,9 @@ test('an instance exported and imported into a fresh database is the same instan
     (select count(*) from acts where kind = 'card' and payload ->> 'card' = 'expscore' and payload ->> 'starts' is not null) || '|' ||
     (select count(*) from acts where kind = 'spring' and payload ->> 'did' = 'rode' and payload ->> 'quadrant' = 'excitedPositive')`);
   // A surface's row is derived from its Acts: rebuilt from them, it is the stored row (the first number is the fixture's own wall, the second the surfaces in the database that differ, the races' committed ones included).
-  const surfaceRows = (url: string) => psqlOn(url, `select count(*) filter (where k.payload ->> 'card' = 'expwall') || '|' || count(*) filter (where r.cover is distinct from s.cover or r.owners is distinct from s.owners or r.live is distinct from s.live)
+  const surfaceRows = (url: string) => psqlOn(url, `select count(*) filter (where k.payload ->> 'card' = 'expwall') || '|' || count(*) filter (where r.covered is distinct from s.covered or r.washes is distinct from s.washes or r.live is distinct from s.live
+      or exists (select draw, coats, painted from rebuild_surface_coats(s.play) except select draw, coats, painted from surface_coats c where c.play = s.play)
+      or exists (select draw, coats, painted from surface_coats c where c.play = s.play except select draw, coats, painted from rebuild_surface_coats(s.play)))
     from surfaces s join acts k on k.id = s.play cross join lateral rebuild_surface(s.play) r`);
   assert.equal(surfaceRows(from), '1|0', 'the fixture holds a surface, and rebuilding it from its Acts gives the stored row');
   // The log's narrow rows (surface_marks, surface_cuts) are what the Acts say too: recomputed from every surface's Acts they are the stored rows, in both directions (the first number counts the rows the fixture's wall holds; the second the differences).
@@ -503,7 +744,24 @@ test('an instance exported and imported into a fresh database is the same instan
     (select count(*) from (select * from surface_cuts except select c.* from surfaces s cross join lateral surface_cuts_of(s.play) c) x) || '|' ||
     (select count(*) from (select c.* from surfaces s cross join lateral surface_cuts_of(s.play) c except select * from surface_cuts) x)`);
   assert.equal(narrowRows(from), '2|1|0|0|0|0', 'the fixture\'s wall holds a mark for its draw and its wash and a cut for the one draw the wash took from, and the rows equal those the Acts give');
+  // Part 3's rows (0357, 0359), each asserted by what it holds, not by being there: a veil of each kind live and ended (the fixture's own posts, which the clone's template holds), a card kind with each flag, the stand-in, and a post-local reaction with a reaction and a tally of its kind.
+  const part3 = (url: string) => psqlOn(url, `select
+    (select string_agg(v.veil || ':' || (v.ends_at > now())::text, ',' order by v.veil, v.ends_at > now()) from post_veils v join acts a on a.id = v.post and (a.payload ->> 'body' like 'Veiled, %' or a.payload ->> 'body' like 'Blind, %')) || '|' ||
+    (select string_agg(key || ':' || coalesce(veil, '-') || ':' || adds_reaction::text, ',' order by key) from card_kinds where key in ('expveil', 'expblind', 'expreact')) || '|' ||
+    (select count(*) from characters where staff_kind = 'anonymous' and staff = 'anonymous' and owner is null and stand_in() = id) || '|' ||
+    (select string_agg(k.key || ':' || k.emoji || ':' || k.quadrant || ':' || (select count(*) from reactions r where r.act = k.post and r.kind = k.key) || ':' || (select coalesce(sum(t.count), 0) from reaction_tallies t where t.act = k.post and t.kind = k.key), ',') from post_reaction_kinds k join acts a on a.id = k.post and a.payload ->> 'body' like 'Overreacted to, %')`);
+  const part3Held = 'author:false,author:true,totals:false,totals:true|expblind:totals:false,expreact:-:true,expveil:author:false|1|x-1f480:💀:excitedNegative:1:1';
+  assert.equal(part3(from), part3Held, 'the fixture holds a live and an ended veil of each kind, a card kind with each flag, the stand-in, and a post-local reaction with a reaction and a tally of its kind');
   assert.equal(payouts(from), '1|1|1|1', 'the fixture holds the skim ledger row, the scored-as row, the play\'s starts and the rode spring\'s quadrant');
+  // Card retirement (0404), each row named by its key: an out-of-print card (retired_at), a card renamed to another key (gone_at and became, with the holder's renamedOut row and the new key's renamedIn),
+  // a card withdrawn for a refund (gone_at and refund, with the holder's withdrawn row and the withdrawal's wallet event), and an out-of-print pack kind (pack_kinds.retired_at).
+  const retirement = (url: string) => psqlOn(url, `select
+    (select string_agg(key || ':' || (retired_at is not null)::text || ':' || (gone_at is not null)::text || ':' || coalesce(became, '-') || ':' || coalesce(refund::text, '-'), ',' order by key) from card_kinds where key in ('expretired', 'expold', 'expnew', 'expgone')) || '|' ||
+    (select string_agg(key || ':' || (retired_at is not null)::text, ',' order by key) from pack_kinds where key in ('exppack', 'expretiredpack')) || '|' ||
+    (select string_agg(card || ':' || kind || ':' || price::text, ',' order by card, kind) from card_ledger where card in ('expold', 'expnew', 'expgone')) || '|' ||
+    (select string_agg(w.kind || ':' || w.change::text || ':' || w.overflow::text, ',' order by w.kind) from wallet_events w join auth.users u on u.id = w.account and u.email = 'exp-bob@test.invalid' where w.kind = 'withdrawal')`);
+  const retirementHeld = 'expgone:false:true:-:40,expnew:false:false:-:-,expold:false:true:expnew:-,expretired:true:false:-:-|exppack:false,expretiredpack:true|expgone:bought:0,expgone:withdrawn:40,expnew:renamedIn:0,expold:bought:0,expold:renamedOut:0|withdrawal:40:0';
+  assert.equal(retirement(from), retirementHeld, 'the fixture holds an out-of-print card, a renamed pair with its ledger rows, a withdrawn card with its refund and withdrawal, and an out-of-print pack kind');
   // The cast's own set, its spring and the card it caught, by their ids, so the round trip is shown to carry a trap's rows
   // whatever else this database holds (#136 F1).
   const trapIds = sql(`select f.play || '|' || s.id || '|' || k.id from face_down f join auth.users u on u.id = f.account and u.email = 'exp-ann@test.invalid'
@@ -531,6 +789,16 @@ test('an instance exported and imported into a fresh database is the same instan
   assert.equal(sql(`select count(*) from card_ledger l join auth.users u on u.id = l.account and u.email = 'exp-ann@test.invalid' where l.kind = 'returned' and l.card = 'expmatch'`), '1', 'the taken-back Reversal is returned to the setter\'s ledger');
   assert.equal(sql(`select count(*) from acts where kind = 'take_back' and payload ->> 'set' in (select f.play::text from face_down f where f.card = 'expmatch')`), '1', 'the take-back Act names the back it takes back');
   assert.equal(sql(`select ends_at <= now() from face_down where card = 'exptime'`), 't', 'a back whose time passed is held as ended');
+  // The post earn (Task 6): a cast on a post for three days carries its ends in its payload, and the round trip below carries that value as it is.
+  const postEnds = (url: string) => psqlOn(url, `select coalesce(string_agg(payload ->> 'ends', ',' order by payload ->> 'ends'), '-') from acts where kind = 'card' and payload ->> 'card' = 'exppost'`);
+  // A doctored quote (Forged quotes, Task 7): its Act's `forged` is the list of the post it forges, and its quote_sources rows (one per Act, not per version) are read by its Act's id.
+  const doctoredRow = (url: string) => psqlOn(url, `select (a.payload -> 'forged')::text || '|' || (select count(*) from quote_sources s where s.act = a.id) || '|' || coalesce((select string_agg(s.source || '#' || s.digest, ',' order by s.digest) from quote_sources s where s.act = a.id), '-')
+    from acts a where a.payload ->> 'body' like '%Bob, doctored.'`);
+  assert.equal(psqlOn(from, `select (a.payload -> 'forged') = jsonb_build_array(substring(a.payload ->> 'body' from '[[]quote=([0-9a-f-]{36})[]]')::uuid) from acts a where a.payload ->> 'body' like '%Bob, doctored.'`), 't', 'the doctored quote\'s verdict forges the post it quotes');
+  assert.equal(psqlOn(from, `select a.target_act_id is null from acts a where a.payload ->> 'body' like '%Bob, doctored.'`), 't', 'a doctored quote quotes no post: its target is null');
+  assert.match(doctoredRow(from), /^\["[0-9a-f-]{36}"\]\|1\|.+#[0-9a-f]{32}$/, 'the doctored quote holds its verdict and one quote_sources row');
+  assert.match(postEnds(from), /^\d{4}-\d{2}-\d{2}T[\d:.]+[+-]\d{2}:\d{2}$/, 'the post earn\'s play holds the ends its three days give');
+  assert.equal(sql(`select (payload ->> 'ends')::timestamptz - created_at from acts where kind = 'card' and payload ->> 'card' = 'exppost'`), '3 days', 'the post earn ends three days after it was played');
   // The drive and its gifts (0153): the play opened a drive with a drawn key, both gifts are `donation` Acts, and each wallet event names its gift; Ann's full wallet cut off part of what arrived.
   const gifts = `select d.id from acts d join acts o on o.id = d.target_act_id and o.payload ->> 'card' = 'expdrive' where d.kind = 'donation'`;
   assert.match(sql(`select payload ->> 'drawn' from acts where kind = 'card' and payload ->> 'card' = 'expdrive'`), /^exp-[ab]$/, 'the drive\'s play drew a key');
@@ -542,16 +810,15 @@ test('an instance exported and imported into a fresh database is the same instan
   // Every table of ours holds a row to carry across, read from the database rather than listed
   // here, so a table a later change adds is seeded or the round trip goes red ("Two lists that
   // must agree are one list"); the migrations' own data is held to a fresh database below.
-  const empty = [...before].filter(([t, rows]) => rows === '[]' && !MIGRATION_DATA.includes(t)).map(([t]) => t);
+  // live_list_queue (0455) is a queue a transaction drains before it commits, so a committed database never holds a row of it: the export carries the table, empty, and the import makes it again.
+  const DRAINED_AT_COMMIT = ['public.live_list_queue'];
+  const empty = [...before].filter(([t, rows]) => rows === '[]' && !MIGRATION_DATA.includes(t) && !DRAINED_AT_COMMIT.includes(t)).map(([t]) => t);
   assert.deepEqual(empty, [], 'each table should hold something to carry across');
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kayfabb-export-'));
-  const fresh = new URL(from);
-  const name = `${fresh.pathname.slice(1)}_imported`;
-  const server = new URL(from);
-  server.pathname = '/postgres';
-  fresh.pathname = `/${name}`;
-  psqlOn(server.toString(), `create database ${name};`);
+  // The fresh instance: a clone of the runner's snapshot of the shim and every migration, nothing seeded.
+  const home = migratedDatabase('imported');
+  const fresh = new URL(home.url);
   // The old project's Storage holds the avatar's two files; the new project's starts empty.
   const oldStore = await fakeStorage();
   const newStore = await fakeStorage();
@@ -625,9 +892,6 @@ test('an instance exported and imported into a fresh database is the same instan
     for (const [k, v] of Object.entries(files)) assert.deepEqual(fs.readFileSync(path.join(dir, 'files', k)), v, `${k} is carried`);
     assert.ok(oldStore.seen.every((r) => r.startsWith('GET') && r.endsWith(' keyed')), oldStore.seen.join('\n'));
 
-    // The fresh instance: the shim and the migrations, nothing seeded.
-    psqlOn(fresh.toString(), fs.readFileSync(path.join(root, 'supabase/tests/setup/auth-shim.sql'), 'utf8'));
-    for (const m of fs.readdirSync(migrations).filter((f) => f.endsWith('.sql')).sort()) psqlOn(fresh.toString(), fs.readFileSync(path.join(migrations, m), 'utf8'));
     // The tables a fresh, migrated database already holds rows in are the ones the export leaves
     // to the migrations (MIGRATION_DATA): one more, and every import would be refused as not empty.
     const filled = psqlOn(fresh.toString(), `select string_agg(name, ',' order by name) from (select format('%I.%I', schemaname, tablename) as name from pg_tables where schemaname = 'public') t
@@ -655,6 +919,23 @@ test('an instance exported and imported into a fresh database is the same instan
     const orphaned = await run('import-instance.mjs', ['--from', short, '--to', fresh.toString(), '--storage', newStore.url]);
     assert.notEqual(orphaned.status, 0);
     assert.match(orphaned.stderr, /references a row the export does not hold/);
+    // play_post and post_kinds are kept by triggers a replica's write skips, so they are exported and imported as every table is and then held to the Acts (play_post_drift()): a play_post file with one row
+    // removed, its manifest count made to agree, is refused by the drift check and names the play, and the refused import leaves nothing behind.
+    const drifting = fs.mkdtempSync(path.join(os.tmpdir(), 'kayfabb-drift-'));
+    fs.cpSync(dir, drifting, { recursive: true });
+    const playPostLines = fs.readFileSync(path.join(dir, 'public.play_post.jsonl'), 'utf8').split('\n').filter(Boolean);
+    assert.ok(playPostLines.length > 0, 'the fixture holds a play_post row');
+    const removed = (JSON.parse(playPostLines[0]!) as { play: string }).play;
+    fs.writeFileSync(path.join(drifting, 'public.play_post.jsonl'), playPostLines.slice(1).join('\n') + (playPostLines.length > 1 ? '\n' : ''));
+    const driftManifest = JSON.parse(fs.readFileSync(path.join(drifting, 'manifest.json'), 'utf8'));
+    driftManifest.tables.find((t: { name: string }) => t.name === 'public.play_post').rows -= 1;
+    fs.writeFileSync(path.join(drifting, 'manifest.json'), JSON.stringify(driftManifest));
+    const drifted = await run('import-instance.mjs', ['--from', drifting, '--to', fresh.toString(), '--storage', newStore.url]);
+    assert.notEqual(drifted.status, 0, 'an export whose play_post lacks a row is refused');
+    assert.match(drifted.stderr, /play_post or post_kinds differs from the Acts/);
+    assert.ok(drifted.stderr.includes(removed), `the refusal names the play ${removed}: ${drifted.stderr}`);
+    assert.equal(psqlOn(fresh.toString(), 'select count(*) from public.play_post'), '0', 'a drifting import left rows behind');
+    fs.rmSync(drifting, { recursive: true, force: true });
     // A file the manifest names outside the export is refused.
     manifest.tables.find((t: { name: string }) => t.name === 'public.accounts').file = '../elsewhere.jsonl';
     fs.writeFileSync(path.join(short, 'manifest.json'), JSON.stringify(manifest));
@@ -689,6 +970,29 @@ test('an instance exported and imported into a fresh database is the same instan
     assert.match((await run('import-instance.mjs', ['--from', short, '--to', fresh.toString(), '--storage', newStore.url])).stderr, /names no release of the name folds/);
     fs.copyFileSync(path.join(dir, 'manifest.json'), path.join(short, 'manifest.json'));
     fs.writeFileSync(path.join(short, 'public.characters.jsonl'), characters.join('\n') + '\n');
+    // A reaction or a tally of a kind that is neither the instance's nor one a card added to that post (0359 dropped the foreign key that held it) is refused, each of the three ways it can be wrong: a kind that is nowhere,
+    // and a post-local kind carried onto a post that never had it.
+    const kindRows = (file: string) => fs.readFileSync(path.join(dir, file), 'utf8').split('\n').filter(Boolean);
+    const local = (rows: string[]) => rows.findIndex((r) => JSON.parse(r).kind === 'x-1f480');
+    for (const file of ['public.reactions.jsonl', 'public.reaction_tallies.jsonl']) {
+      const rows = kindRows(file);
+      const at = local(rows);
+      assert.ok(at >= 0, `${file} holds the post-local kind's row`);
+      const reacted = new Set(rows.map((r) => JSON.parse(r).act));
+      // A post that holds the kind of its own (a post_reaction_kinds row, as a committed leftover of another file can leave in the
+      // suite's one database) is no poison: the import rightly keeps a reaction there. The export orders acts by their random ids, so
+      // without this the pick lands on such a post now and then.
+      const holders = new Set(kindRows('public.post_reaction_kinds.jsonl').map((r) => JSON.parse(r).post));
+      const elsewhere = kindRows('public.acts.jsonl').map((r) => JSON.parse(r)).find((a) => a.kind === 'post' && !reacted.has(a.id) && !holders.has(a.id))!.id;
+      for (const [why, poison] of [['a kind nowhere', { kind: 'x-dead' }], ['a local kind on another post', { act: elsewhere }]] as const) {
+        const forged = rows.map((r, i) => (i === at ? JSON.stringify({ ...JSON.parse(r), ...poison }) : r));
+        fs.writeFileSync(path.join(short, file), forged.join('\n') + '\n');
+        const refused = await run('import-instance.mjs', ['--from', short, '--to', fresh.toString(), '--storage', newStore.url]);
+        assert.notEqual(refused.status, 0, `${file}, ${why}`);
+        assert.match(refused.stderr, new RegExp(`public\\.${file.split('.')[1]} \\(kind\\) names a reaction kind`), `${file}, ${why}`);
+      }
+      fs.copyFileSync(path.join(dir, file), path.join(short, file));
+    }
     fs.rmSync(short, { recursive: true, force: true });
     assert.equal(psqlOn(fresh.toString(), 'select count(*) from public.accounts'), '0', 'a refused import left rows behind');
 
@@ -717,6 +1021,8 @@ test('an instance exported and imported into a fresh database is the same instan
     const after = contents(fresh.toString());
     assert.deepEqual([...after.keys()], [...before.keys()]);
     for (const [t, rows] of before) assert.equal(after.get(t), rows, `${t} differs after the round trip`);
+    // The doctored quote's Act still holds its verdict, and its quote_sources rows are the same in the imported instance (Forged quotes, Task 7).
+    assert.equal(doctoredRow(fresh.toString()), doctoredRow(from), 'the doctored quote\'s forged list and its quote_sources rows survive the round trip');
     // A custom pronoun set (0124) is carried as it was chosen, not reset to the column's default.
     const xe = '{"plural": false, "object": "xem", "subject": "xe", "reflexive": "xemself", "determiner": "xyr", "possessive": "xyrs"}';
     const setOf = (url: string) => psqlOn(url, `select p.pronouns::text from character_profiles p join characters c on c.id = p.character where c.name = 'Exported A'`).trim();
@@ -724,13 +1030,33 @@ test('an instance exported and imported into a fresh database is the same instan
     for (const t of HELD) { const rows = after.get(`public.${t}`); assert.ok(rows !== undefined && rows !== '[]', `${t} is in the imported instance (got ${rows === undefined ? 'no such table' : rows})`); }
     assert.equal(surfaceRows(fresh.toString()), '1|0', 'an imported surface is the row its Acts rebuild');
     assert.equal(narrowRows(fresh.toString()), '2|1|0|0|0|0', 'the imported marks and cuts are the rows the Acts give');
+    assert.equal(part3(fresh.toString()), part3Held, 'the veils, the flagged card kinds, the stand-in and the post-local reaction are in the imported instance as they were');
     assert.equal(payouts(fresh.toString()), payouts(from), 'the payout cards\' ledger row, scored_as row, starts and rode quadrant are in the imported instance');
+    assert.equal(retirement(fresh.toString()), retirementHeld, 'the out-of-print card and pack kind, the renamed pair with its ledger rows, and the withdrawn card with its refund and withdrawal are in the imported instance as they were');
     // The post that quotes the No quote's post (Task 8) is in the imported instance: the quote was written before the No quote was played, and the import writes it as a replica.
     const quoting = `select count(*) from acts q join acts n on n.kind = 'post' and n.payload ->> 'body' = 'Under No quote, and quoted before it.'
       where q.kind = 'post' and q.payload ->> 'body' like '%Bob, quoting under No quote.%' and q.payload ->> 'body' like '%[quote=' || n.id::text || ']%'`;
     assert.equal(psqlOn(fresh.toString(), quoting), '1', 'the post quoting the No quote is in the imported instance, quoting its post');
+    assert.equal(postEnds(fresh.toString()), postEnds(from), 'the post earn\'s ends are the same in the imported instance');
     // A share of the skim ledger row carries across, and its owner reads the card it was paid by through my_ledger_shares (0290).
     const skimShare = (url: string) => psqlOn(url, `begin; select set_config('request.jwt.claims', jsonb_build_object('sub', (select id from auth.users where email = 'exp-ann@test.invalid'), 'role', 'authenticated')::text, true); set local role authenticated; select string_agg(coalesce(to_jsonb(s) ->> 'card', '-') || ':' || s.amount, ',' order by s.amount) from my_ledger_shares s where s.reason = 'card.skim'; rollback;`).split('\n').pop();
+    // Polls (0395): the polls' counts and each player's own ballots (a secret one's character and picks too) are the same after the round trip as in the fixture, and are what the fixture wrote.
+    const pollCounts = (url: string) => psqlOn(url, `select string_agg(p.payload ->> 'question' || ':' || c.counts::text || ':' || c.voters || ':' || c.closed, ',' order by p.payload ->> 'question') from poll_counts c join acts p on p.id = c.poll where p.payload ->> 'question' like 'Exported %'`);
+    const ballotsOf = (url: string, who: string) => psqlOn(url, `begin; select set_config('request.jwt.claims', jsonb_build_object('sub', (select id from auth.users where email = '${who}@test.invalid'), 'role', 'authenticated')::text, true); set local role authenticated; create temp table mine as select b.poll, b.character, b.picks, b.created_at from my_ballots b; reset role; select coalesce(string_agg(q.payload ->> 'question' || ':' || (select c.name from characters c where c.id = b.character) || ':' || b.picks::text, ',' order by b.created_at), '') from mine b join acts q on q.id = b.poll; rollback;`).split('\n').pop();
+    assert.equal(pollCounts(from), POLL_COUNTS, 'the fixture holds a replaced poll, a closed one with a changed ballot, and a secret one');
+    assert.equal(ballotsOf(from, 'exp-bob'), BOB_BALLOTS, 'Bob reads his three ballots, the changed one and the secret one included');
+    assert.equal(ballotsOf(from, 'exp-ann'), ANN_BALLOTS, 'Ann reads her own secret ballot and not Bob\'s');
+    // Each (poll, character)'s latest ballot is a row of its own (poll_latest_ballots, 0395), derived from the ballot Acts: the export carries the table, and in both databases it is the rows the Acts say (the first number counts the fixture's own
+    // rows, the second the rows that differ from the Acts' in either direction), the same rows after the round trip.
+    const latestRows = (url: string) => psqlOn(url, `select
+      (select count(*) from poll_latest_ballots r join acts p on p.id = r.poll where p.payload ->> 'question' like 'Exported %') || '|' ||
+      (select count(*) from (select * from poll_latest_ballots except select b.target_act_id, b."character", b.id, b.payload -> 'picks', b.created_at from (select distinct on (x.target_act_id, x."character") x.* from acts x where x.kind = 'ballot' order by x.target_act_id, x."character", x.created_at desc, x.id desc) b) d) || '|' ||
+      (select count(*) from (select b.target_act_id, b."character", b.id, b.payload -> 'picks', b.created_at from (select distinct on (x.target_act_id, x."character") x.* from acts x where x.kind = 'ballot' order by x.target_act_id, x."character", x.created_at desc, x.id desc) b except select * from poll_latest_ballots) d)`);
+    assert.equal(latestRows(from), '3|0|0', 'the fixture holds three latest ballots (Bob\'s on the closed poll, Bob\'s and Ann\'s on the secret one), and they are what the ballot Acts say');
+    assert.equal(latestRows(fresh.toString()), latestRows(from), 'the latest ballots are the same rows after the round trip, and are what the ballot Acts say');
+    assert.equal(pollCounts(fresh.toString()), pollCounts(from), 'the polls\' counts are the same after the round trip');
+    assert.equal(ballotsOf(fresh.toString(), 'exp-bob'), ballotsOf(from, 'exp-bob'), 'Bob\'s ballots are the same after the round trip');
+    assert.equal(ballotsOf(fresh.toString(), 'exp-ann'), ballotsOf(from, 'exp-ann'), 'Ann\'s ballots are the same after the round trip');
     assert.equal(skimShare(from), 'expskim:7', 'the skim share reads its card in the fixture');
     assert.equal(skimShare(fresh.toString()), 'expskim:7', 'the skim share reads its card after the round trip');
     // A season's frozen results are carried as they were written, and the import (a replica's write, inserts only) leaves their guard firing always (0099).
@@ -772,9 +1098,14 @@ test('an instance exported and imported into a fresh database is the same instan
     assert.notEqual(endRow(fresh.toString()), '', 'the card_end is in the imported instance');
     assert.equal(endRow(fresh.toString()), endRow(from));
     // The moments were carried as written, and the import, a replica's write, took none of its own (0072's trigger stayed silent).
-    const moments = (url: string) => psqlOn(url, 'select (select count(*) from play_moments) || \'/\' || (select count(*) from play_moment_layers)');
+    const moments = (url: string) => psqlOn(url, 'select (select count(*) from play_moments) || \'/\' || (select count(*) from play_moment_layers) || \'/\' || (select count(*) from spin_moments) || \'/\' || (select count(*) from spin_moment_layers)');
     assert.equal(moments(fresh.toString()), moments(from));
-    assert.notEqual(moments(from), '0/0', 'the export carried a moment and a layer');
+    assert.match(moments(from), /^[1-9]\d*\/[1-9]\d*\/[1-9]\d*\/[1-9]\d*$/, 'the export carried a play\'s moment and a layer, and a spin\'s moment and a layer');
+    // A spin's moment names the same post version and holds the same layers and states in the imported instance (0351).
+    const spinMoment = (url: string) => psqlOn(url, `select coalesce(string_agg(x, ' | ' order by x), '') from (
+      select to_jsonb(m)::text x from spin_moments m union all select to_jsonb(l)::text from spin_moment_layers l
+      union all select a.payload::text from acts a where a.kind = 'spin' and a.payload ? 'at') q`);
+    assert.equal(spinMoment(fresh.toString()), spinMoment(from), 'a spin\'s moment, its layers and its at survive the round trip');
     // And every file its rows name is in the new project's Storage, byte for byte.
     assert.deepEqual(new Map(newStore.objects), new Map(Object.entries(files)));
     assert.ok(!(imported.stdout + imported.stderr).includes(STORAGE_KEY), 'the import printed the Storage key');
@@ -794,6 +1125,18 @@ test('an instance exported and imported into a fresh database is the same instan
     assert.match(gearRows(from), /"kind": "found"/, 'the found copy is in the export');
     assert.match(gearRows(from), /"turn": -30/, 'the worn piece is in the export');
     assert.equal(gearRows(fresh.toString()), gearRows(from), 'gear_kinds, gear_ledger and gear_worn survive the round trip');
+    // The boxes that give (0463): their rows, the gear rows naming Acts, the card rows given, and the open Acts that name what was inside, as they were.
+    assert.match(gearRows(from), /"kind": "wrapped"/, 'the wrapped copy is in the export');
+    assert.match(gearRows(from), /"kind": "given"/, 'the given copy is in the export');
+    const giveRows = (url: string) => psqlOn(url, `select coalesce(string_agg(x, ' | ' order by x), '') from (
+      select to_jsonb(g)::text x from gift_box g union all select to_jsonb(l)::text from card_ledger l where l.kind = 'given'
+      union all select o.payload::text from acts o where o.kind = 'open_gift') q`);
+    assert.match(giveRows(from), /"how": "give"/, 'a box that gives is in the export');
+    assert.match(giveRows(from), /"gear": "expgear"/, 'a gear box is in the export');
+    assert.match(giveRows(from), /"inside": \{"gear": "expgear"\}/, 'a given gear is named by its open Act');
+    assert.match(giveRows(from), /"inside": \{"card": "expgift"\}/, 'a given card is named by its open Act');
+    assert.equal(psqlOn(from, `select count(*) from gift_box where gear is not null and not exists (select 1 from acts o where o.kind = 'open_gift' and o.target_act_id = box)`), '1', 'one gear box is still unopened');
+    assert.equal(giveRows(fresh.toString()), giveRows(from), 'gift_box, the given card rows and the open Acts survive the round trip');
 
     // The trophies' six tables are carried as they were: the kinds (an instance's with its place, a belt, an admin's with its art), the three awards, the taking back, the shown award, a met demand's failure and its giving by hand.
     for (const t of ['trophy_kinds', 'trophy_awards', 'trophy_reversals', 'trophies_shown', 'trophy_award_failures', 'trophy_failure_resolutions']) assert.notEqual(psqlOn(from, `select count(*) from public.${t}`), '0', `the exported instance holds ${t} rows`);
@@ -832,7 +1175,7 @@ test('an instance exported and imported into a fresh database is the same instan
   } finally {
     await oldStore.close();
     await newStore.close();
-    psqlOn(server.toString(), `drop database if exists ${name} with (force);`);
+    home.drop();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

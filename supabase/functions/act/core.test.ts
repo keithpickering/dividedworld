@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { REFUSAL_HINT, SAFE_TO_REPEAT, actDbs, afterTheAnswer, coalesced, forgetHintSettings, handleAction, runAction } from './core.ts';
+import { NOT_THOSE_WORDS, REFUSAL_HINT, SAFE_TO_REPEAT, actDbs, afterTheAnswer, coalesced, forgetHintSettings, handleAction, runAction } from './core.ts';
 import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
 import { instance } from '../_shared/instance.ts';
 import { landsOn } from '../../../engine/rules/cards.ts';
-import { NOT_RUN } from '../../../engine/ui/data/api.ts';
+import { contentOf, mapPlaces } from '../../../engine/rules/anchor.ts';
+import { BROKE, LOST_ANSWER, NOT_RUN } from '../../../engine/ui/data/api.ts';
 
 const id = '11111111-1111-4111-8111-111111111111';
 const recording = (answer: unknown = { id }) => {
@@ -48,14 +49,15 @@ test('a database error that is not a refusal meant for a player is answered with
   for (const [code, status, message] of [['23505', 409, 'duplicate key value violates unique constraint "acts_card_layers"'], ['PGRST202', 404, 'Could not find the function public.post'], ['42501', 403, 'permission denied for table characters']] as const) {
     const db: Db = { rpc: async () => { throw new DatabaseError(`post: ${message}`, code, status, message); } };
     const out = await runAction({ player: db, service: db }, instance, { action: 'post', thread: id, character: id, body: 'Hello.' });
-    assert.deepEqual(out, { status: 500, body: { error: 'the action could not be completed; try again' } }, code);
+    assert.deepEqual(out, { status: 500, body: { error: 'something went wrong. Try again', sent: false } }, code);
   }
 });
 
-test('anything else that fails is a plain 500 that carries nothing from inside', async () => {
+test('anything else that fails before the write is sent is a plain 500 that carries nothing from inside', async () => {
+  // A read that runs before the write (a card's whoami) throws: nothing was sent.
   const db: Db = { rpc: async () => { throw new TypeError('socket hang up at 10.0.0.5'); } };
-  const out = await runAction({ player: db, service: db }, instance, { action: 'post', thread: id, character: id, body: 'Hello.' });
-  assert.deepEqual(out, { status: 500, body: { error: 'the action could not be completed; try again' } });
+  const out = await runAction({ player: db, service: db }, instance, { action: 'buyCard', slot: id, price: 100 });
+  assert.deepEqual(out, { status: 500, body: { error: 'something went wrong. Try again', sent: false } });
 });
 
 const target = '22222222-2222-4222-8222-222222222222';
@@ -144,6 +146,122 @@ test('strokes are checked by the card that was played, and saved by the service'
   assert.equal(stateless.status, 400, 'Stick Around keeps no state');
 });
 
+test('a save says whether it clears the effect, and for which version of the post (0411)', async () => {
+  const saved = (calls: string[]) => JSON.parse(calls.filter((c) => c.startsWith('service:save_effect_state:')).at(-1)!.slice('service:save_effect_state:'.length)) as Record<string, unknown>;
+  const clean = pair({ whoami, card_of_play: 'whoops', save_effect_state: { play: target } });
+  await runAction(clean.dbs, instance, { action: 'saveEffect', play: target, character: id, state: { strokes: [], clean: true } });
+  assert.equal(saved(clean.calls).cleared, true, 'a washed Whoops! is cleared');
+  assert.ok(!('cleared_for' in saved(clean.calls)), 'and for no version in particular');
+  const dirty = pair({ whoami, card_of_play: 'whoops', save_effect_state: { play: target } });
+  await runAction(dirty.dbs, instance, { action: 'saveEffect', play: target, character: id, state: { strokes: [] } });
+  assert.equal(saved(dirty.calls).cleared, false, 'a Whoops! not washed clean is not');
+  const version = '66666666-6666-4666-8666-666666666666';
+  const erased = pair({ whoami, card_of_play: 'you-were-saying', save_effect_state: { play: target } });
+  await runAction(erased.dbs, instance, { action: 'saveEffect', play: target, character: id, state: { cleared: version } });
+  assert.deepEqual([saved(erased.calls).cleared, saved(erased.calls).cleared_for], [true, version], 'a You Were Saying save passes the version it was erased for');
+});
+
+test('an autocorrect save is refused while its play is held, and saves once the hold has passed', async () => {
+  const state = { peeled: [] };
+  const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
+  const held = pair({ whoami, card_of_play: 'autocorrect', play_landed_at: hoursAgo(1), save_effect_state: { play: target } });
+  const out = await runAction(held.dbs, instance, { action: 'saveEffect', play: target, character: id, state });
+  assert.equal(out.status, 400);
+  assert.match(String((out.body as { error: string }).error), /^This tape is stuck on until .+\. It can be peeled after that\.$/);
+  assert.ok(!held.calls.some((c) => c.includes('save_effect_state')), held.calls.join('\n'));
+  const old = pair({ whoami, card_of_play: 'autocorrect', play_landed_at: hoursAgo(25), save_effect_state: { play: target } });
+  assert.equal((await runAction(old.dbs, instance, { action: 'saveEffect', play: target, character: id, state })).status, 200);
+  assert.ok(old.calls.at(-1)!.startsWith('service:save_effect_state:'));
+  const gone = pair({ whoami, card_of_play: 'autocorrect', play_landed_at: null });
+  const none = await runAction(gone.dbs, instance, { action: 'saveEffect', play: target, character: id, state });
+  assert.deepEqual(none.body, { field: 'play', error: 'there is no such card on a post' });
+  const whoops = pair({ whoami, card_of_play: 'whoops', save_effect_state: { play: target } });
+  await runAction(whoops.dbs, instance, { action: 'saveEffect', play: target, character: id, state: { strokes: [] } });
+  assert.ok(!whoops.calls.some((c) => c.includes('play_landed_at')), 'a card with no hold reads no landing time');
+  // A card with a hold and no words of its own is refused in the plain default.
+  const plain = { ...instance, cards: instance.cards.map((c) => (c.key === 'autocorrect' ? { ...c, stateHeldWords: undefined } : c)) };
+  const quiet = pair({ whoami, card_of_play: 'autocorrect', play_landed_at: hoursAgo(1), save_effect_state: { play: target } });
+  const said = await runAction(quiet.dbs, plain, { action: 'saveEffect', play: target, character: id, state });
+  assert.match(String((said.body as { error: string }).error), /^This card's effect can't be changed by its post's author until .+\.$/);
+});
+
+test('a play that wraps a card checks the gift by its own rules, adds its price to the box\'s and sends it apart; an open is the service\'s and is heard as an open and a gift', async () => {
+  const okv = <T,>(value: T) => ({ ok: true as const, value });
+  const present = { key: 'present', name: 'Present', alignment: 'sweet' as const, rarity: 'uncommon' as const, wraps: true as const, stack: 1, playPrice: () => 150, validateConfig: (c: unknown) => okv(c ?? {}), canApply: () => okv(undefined) };
+  const where = { ...instance, cards: [...instance.cards, present] };
+  const { dbs, calls } = pair({ whoami, card_target_reach: { reach: 'post', act: target, kind: 'post', length: 1200, body: 'x'.repeat(1200), effects: [] }, play_card: { id: 'k', kind: 'card' } });
+  const out = await runAction(dbs, where, { action: 'playCard', card: 'present', character: id, target, config: {}, message: '', gift: { kind: 'card', card: 'whoops', config: { color: 'Red', seed: 7 }, how: 'spring' } });
+  assert.equal(out.status, 200, JSON.stringify(out.body));
+  assert.equal(calls.at(-1), `service:play_card:${JSON.stringify({ card: 'present', through: id, target, config: {}, message: '', gift_card: 'whoops', gift_config: { color: 'red' }, gift_how: 'spring', who: whoami, price: 200, gift_price: 50 })}`);
+  const wrapper = await runAction(pair({ whoami, card_target_reach: { reach: 'post', act: target, kind: 'post', length: 1200, body: 'x', effects: [] } }).dbs, where, { action: 'playCard', card: 'present', character: id, target, config: {}, message: '', gift: { kind: 'card', card: 'present', config: {}, how: 'spring' } });
+  assert.deepEqual({ status: wrapper.status, body: wrapper.body }, { status: 400, body: { error: "a present can't hold another present", field: 'gift' } });
+  const thread = '44444444-4444-4444-8444-444444444444';
+  const opened = await runAction(pair({ whoami, open_gift: { box: id, did: 'landed', why: null, open: { id: 'o', thread }, gift: { id: 'g', thread } } }).dbs, where, { action: 'openGift', box: id });
+  assert.equal(opened.status, 200);
+  assert.deepEqual(opened.broadcasts, [{ topic: `thread:${thread}`, event: 'act', payload: { id: 'o', thread } }, { topic: `thread:${thread}`, event: 'act', payload: { id: 'g', thread } }]);
+  const returned = await runAction(pair({ whoami, open_gift: { box: id, did: 'returned', why: 'no', open: { id: 'o', thread }, gift: null } }).dbs, where, { action: 'openGift', box: id });
+  assert.deepEqual(returned.broadcasts, [{ topic: `thread:${thread}`, event: 'act', payload: { id: 'o', thread } }]);
+});
+
+test('a present that gives sends the card with no price, tokens or configuration, and a gear by its key; the database\'s refusal of a gear that is not free names the gear the instance does', async () => {
+  const okv = <T,>(value: T) => ({ ok: true as const, value });
+  const present = { key: 'present', name: 'Present', alignment: 'sweet' as const, rarity: 'uncommon' as const, wraps: true as const, stack: 1, playPrice: () => 150, validateConfig: (c: unknown) => okv(c ?? {}), canApply: () => okv(undefined) };
+  const typist = { key: 'typist', name: 'Typist', alignment: 'salty' as const, rarity: 'common' as const, retired: true as const, stack: 1, playPrice: () => 70, validateConfig: () => ({ ok: false as const, why: 'no config' }), canApply: () => okv(undefined), writes: { sampling: { temperature: 0.9, topP: 0.95 }, tokens: () => 37, frame: () => ({ prompt: 'p', stop: [] as string[] }) } } as never;
+  const where = { ...instance, settings: { ...instance.settings, oldVoice: false }, cards: [...instance.cards, present, typist], gear: [...instance.gear, { key: 'hat', name: 'Top Hat', line: 'A hat.', rarity: 'common' as const }] } as typeof instance;
+  const reach = { reach: 'post', act: target, kind: 'post', length: 10, body: 'x'.repeat(10), effects: [] };
+  const wrap = (gift: object) => ({ action: 'playCard', card: 'present', character: id, target, config: {}, message: '', gift });
+  const sentBy = (c: ReturnType<typeof pair>['calls']) => JSON.parse(c.find((x) => x.startsWith('service:play_card:'))!.slice('service:play_card:'.length)) as Record<string, unknown>;
+  const given = pair({ whoami, card_target_reach: reach, play_card: { id: 'k', kind: 'card' } });
+  const out = await runAction(given.dbs, where, wrap({ kind: 'card', card: 'whoops', config: { color: 'blue', seed: 3 }, how: 'give' }));
+  assert.equal(out.status, 200, JSON.stringify(out.body));
+  assert.deepEqual(sentBy(given.calls), { card: 'present', through: id, target, config: {}, message: '', gift_card: 'whoops', gift_config: {}, gift_how: 'give', who: whoami, price: 150 }, 'no gift price, no tokens, and the box\'s price alone');
+  const old = await runAction(pair({ whoami, card_target_reach: reach }).dbs, where, wrap({ kind: 'card', card: 'typist', config: {}, how: 'give' }));
+  assert.deepEqual({ status: old.status, body: old.body }, { status: 400, body: { error: "Typist is out of print, so it can't be given", field: 'gift' } });
+  const sprung = await runAction(pair({ whoami, card_target_reach: reach }).dbs, where, wrap({ kind: 'card', card: 'typist', config: {}, how: 'spring' }));
+  assert.equal(sprung.status, 400, 'the same card is still checked as a Move to spring');
+  const gear = pair({ whoami, card_target_reach: reach, play_card: { id: 'k', kind: 'card' } });
+  assert.equal((await runAction(gear.dbs, where, wrap({ kind: 'gear', gear: 'hat' }))).status, 200);
+  assert.deepEqual(sentBy(gear.calls), { card: 'present', through: id, target, config: {}, message: '', gift_how: 'give', gift_gear: 'hat', who: whoami, price: 150 });
+  const nothing = await runAction(pair({ whoami, card_target_reach: reach }).dbs, where, wrap({ kind: 'gear', gear: 'crown' }));
+  assert.deepEqual({ status: nothing.status, body: nothing.body }, { status: 400, body: { error: 'there is no gear "crown"', field: 'gift' } });
+  const worn: Db = { rpc: async (fn) => { if (fn === 'play_card') throw new DatabaseError('play_card: no', 'P0001', 400, 'You hold no free hat', REFUSAL_HINT); return (fn === 'whoami' ? whoami : fn === 'card_target_reach' ? reach : fn === 'instance_settings' ? { economy: instance.settings.economy } : null) as never; } };
+  const none = await runAction({ player: worn, service: worn }, where, wrap({ kind: 'gear', gear: 'hat' }));
+  assert.deepEqual(none, { status: 400, body: { error: "You hold no free Top Hat. Gear your masks wear can't be wrapped: take it off on the dress-up page first.", code: 'P0001' } }, 'the instance\'s name for the gear, in the engine\'s words');
+  const unheld = (words: string): Db => ({ rpc: async (fn) => { if (fn === 'play_card') throw new DatabaseError('play_card: no', 'P0001', 400, words, REFUSAL_HINT); return (fn === 'whoami' ? whoami : fn === 'card_target_reach' ? reach : fn === 'instance_settings' ? { economy: instance.settings.economy } : null) as never; } });
+  const cardWrap = wrap({ kind: 'card', card: 'whoops', config: { color: 'blue', seed: 3 }, how: 'give' });
+  const nameless = await runAction({ player: unheld('you hold no "whoops" card to wrap; the Vending Machine sells them'), service: unheld('you hold no "whoops" card to wrap; the Vending Machine sells them') }, where, cardWrap);
+  assert.deepEqual(nameless, { status: 400, body: { error: 'You hold no Whoops! card to wrap; the Vending Machine sells them.', code: 'P0001' } }, 'the card to wrap is named, never its key (#1323)');
+  for (const other of ['you hold no "whoops" card to wrap; the Vending Machine sells them and more', 'you hold no "typist" card to wrap; the Vending Machine sells them']) {
+    const said = await runAction({ player: unheld(other), service: unheld(other) }, where, cardWrap);
+    assert.deepEqual(said, { status: 400, body: { error: other, code: 'P0001' } }, 'only the exact refusal for the card being wrapped is renamed');
+  }
+  for (const other of ['a gear buys no tokens', 'You hold no free hat and something else']) {
+    const refuses: Db = { rpc: async (fn) => { if (fn === 'play_card') throw new DatabaseError('play_card: no', 'P0001', 400, other, REFUSAL_HINT); return (fn === 'whoami' ? whoami : fn === 'card_target_reach' ? reach : fn === 'instance_settings' ? { economy: instance.settings.economy } : null) as never; } };
+    const said = await runAction({ player: refuses, service: refuses }, where, wrap({ kind: 'gear', gear: 'hat' }));
+    assert.deepEqual(said, { status: 400, body: { error: other, code: 'P0001' } }, 'any other refusal of a gear wrap is passed on as the database said it');
+  }
+});
+
+test('a present that holds a card that writes sends the tokens the gift\'s rules decided at the wrap, refuses it where the old voice is off, and kicks the writer for the post an open landed it on (#1274)', async () => {
+  const okv = <T,>(value: T) => ({ ok: true as const, value });
+  const present = { key: 'present', name: 'Present', alignment: 'sweet' as const, rarity: 'uncommon' as const, wraps: true as const, stack: 1, playPrice: () => 150, validateConfig: (c: unknown) => okv(c ?? {}), canApply: () => okv(undefined) };
+  const typist = { key: 'typist', name: 'Typist', alignment: 'salty' as const, rarity: 'common' as const, stack: 1, playPrice: () => 70, validateConfig: (c: unknown) => okv(c ?? {}), canApply: () => okv(undefined), writes: { sampling: { temperature: 0.9, topP: 0.95 }, tokens: () => 37, frame: () => ({ prompt: 'p', stop: [] as string[] }) } };
+  const where = { ...instance, settings: { ...instance.settings, oldVoice: true }, cards: [...instance.cards, present, typist] } as typeof instance;
+  const wrap = { action: 'playCard', card: 'present', character: id, target, config: {}, message: '', gift: { kind: 'card', card: 'typist', config: {}, how: 'spring' } };
+  const reach = { reach: 'post', act: target, kind: 'post', length: 10, body: 'x'.repeat(10), effects: [] };
+  const { dbs, calls } = pair({ whoami, card_target_reach: reach, play_card: { id: 'k', kind: 'card' } });
+  const out = await runAction(dbs, where, wrap);
+  assert.equal(out.status, 200, JSON.stringify(out.body));
+  const sent = JSON.parse(calls.find((c) => c.startsWith('service:play_card:'))!.slice('service:play_card:'.length)) as Record<string, unknown>;
+  assert.deepEqual({ gift_card: sent.gift_card, gift_price: sent.gift_price, gift_tokens: sent.gift_tokens, price: sent.price, tokens: sent.tokens }, { gift_card: 'typist', gift_price: 70, gift_tokens: 37, price: 220, tokens: undefined });
+  const quiet = await runAction(pair({ whoami, card_target_reach: reach }).dbs, { ...where, settings: { ...where.settings, oldVoice: false } } as typeof instance, wrap);
+  assert.deepEqual({ status: quiet.status, body: quiet.body }, { status: 400, body: { error: "The old voice isn't running on this forum, so this card can't be played.", field: 'gift' } });
+  const kicked = await kickedBy({ action: 'openGift', box: id }, { open_gift: { box: id, did: 'landed', why: null, open: { id: 'o', thread: id }, gift: { id: 'g', thread: id, target_act_id: target, payload: { card: 'typist' } } } }, where);
+  assert.deepEqual(kicked.posts, [target]);
+  const returned = await kickedBy({ action: 'openGift', box: id }, { open_gift: { box: id, did: 'returned', why: 'no', open: { id: 'o', thread: id }, gift: null } }, where);
+  assert.deepEqual(returned.posts, [], 'a returned gift wrote nothing to kick for');
+});
+
 test('what an action wrote is broadcast as its public projection, on its thread\'s or board\'s channel; a purchase never is', async () => {
   const thread = '44444444-4444-4444-8444-444444444444';
   const board = '55555555-5555-4555-8555-555555555555';
@@ -152,9 +270,13 @@ test('what an action wrote is broadcast as its public projection, on its thread\
     [{ action: 'react', act: id, character: id, kind: 'fire' }, { react: { act: id, thread, tally: { fire: 1 } } }, [{ topic: `thread:${thread}`, event: 'tally', payload: { act: id, tally: { fire: 1 } } }]],
     [{ action: 'startThread', board: 'general', character: id, title: 't', body: 'b' }, { start_thread: { thread: { id: thread, board }, act: { id: 'a', thread } } },
       [{ topic: `board:${board}`, event: 'thread', payload: { id: thread, board } }, { topic: `thread:${thread}`, event: 'act', payload: { id: 'a', thread } }]],
-    // A Turn waits for the settlement, whose tally the settlement sends (settle/core.ts): nothing now.
-    [{ action: 'turn', character: id, class: 'heel', loudness: 'silent' }, { turn: { pending: true, class: 'heel', loudness: 'silent' } }, []],
-    [{ action: 'turn', character: id, class: 'heel', loudness: 'announced' }, { turn: { pending: true, class: 'heel', loudness: 'announced' } }, []],
+    // A silent Turn waits for the settlement and is posted nowhere: nothing now.
+    [{ action: 'turn', character: id, class: 'heel', loudness: 'silent' }, { turn: { pending: true, class: 'heel', loudness: 'silent', announcement: null } }, []],
+    // An announced Turn writes its announcement Act at once, in its thread, and it is heard there like a reveal.
+    [{ action: 'turn', character: id, class: 'heel', loudness: 'announced', thread }, { turn: { pending: true, class: 'heel', loudness: 'announced', announcement: { id: 'n', thread } } },
+      [{ topic: `thread:${thread}`, event: 'act', payload: { id: 'n', thread } }]],
+    [{ action: 'announceTurn', character: id, thread }, { announce_turn: { pending: true, announcement: { id: 'n', thread } } },
+      [{ topic: `thread:${thread}`, event: 'act', payload: { id: 'n', thread } }]],
     [{ action: 'withdrawTurn', character: id }, { withdraw_turn: { withdrawn: true } }, []],
     [{ action: 'buyCard', slot: id, price: 100 }, { whoami: id, buy_card: { card: 'whoops', balance: 0, held: 1 } }, []],
     [{ action: 'buyPack', slot: id, price: 300 }, { whoami: id, buy_pack: { pack: 'p', contents: ['whoops'], balance: 0 } }, []],
@@ -168,26 +290,25 @@ test('what an action wrote is broadcast as its public projection, on its thread\
       [{ topic: `board:${board}`, event: 'thread', payload: { id: thread, board } }, { topic: `thread:${thread}`, event: 'act', payload: { id: 'p', thread } }]],
     [{ action: 'playCard', card: 'whoops', character: id, target: id, config: { color: 'red' } },
       { whoami: id, card_target_reach: { act: id, kind: 'post', length: 10, body: 'x'.repeat(10), effects: [] }, play_card: { id: 'c', thread } }, [{ topic: `thread:${thread}`, event: 'act', payload: { id: 'c', thread } }]],
+    // A ballot on a secret poll: the answer is the database's, with a null character, and the events are built from it alone, whatever the request named.
+    [{ action: 'castBallot', poll: id, character: id, picks: [1] }, { cast_ballot: { act: { id: 'b', thread, created_at: 't1', character: null, payload: { secret: true } }, poll: id, thread, counts: [0, 3], voters: 3, ends_at: 'e', closed: false } },
+      [{ topic: `thread:${thread}`, event: 'act', payload: { id: 'b', thread, created_at: 't1', character: null, payload: { secret: true } } },
+       { topic: `thread:${thread}`, event: 'poll', payload: { poll: id, counts: [0, 3], voters: 3, ends_at: 'e', closed: false, at: 't1' } }]],
+    [{ action: 'closePoll', poll: id, character: id }, { close_poll: { act: { id: 'c', thread, created_at: 't2' }, poll: id, thread, counts: [1], voters: 1, ends_at: 'e', closed: true } },
+      [{ topic: `thread:${thread}`, event: 'act', payload: { id: 'c', thread, created_at: 't2' } }, { topic: `thread:${thread}`, event: 'poll', payload: { poll: id, counts: [1], voters: 1, ends_at: 'e', closed: true, at: 't2' } }]],
+    [{ action: 'closePollAsAdmin', poll: id }, { close_poll_as_admin: { act: { id: 'c', thread, created_at: 't2' }, poll: id, thread, counts: [1], voters: 1, ends_at: 'e', closed: true } },
+      [{ topic: `thread:${thread}`, event: 'act', payload: { id: 'c', thread, created_at: 't2' } }, { topic: `thread:${thread}`, event: 'poll', payload: { poll: id, counts: [1], voters: 1, ends_at: 'e', closed: true, at: 't2' } }]],
     [{ action: 'react', act: id, character: id, kind: 'fire' }, { react: { act: id, thread: null, tally: {} } }, []],
-    // A drop announced is The System's tally of one, sent now, with the Turns thread it opened; a
-    // waiting or silent character is its player's alone.
-    [{ action: 'createCharacter', name: 'Dropped', class: 'heel', timing: 'now', loudness: 'announced' },
-      { create_character: { id, waiting: false, announcement: { act: { id: 'd', thread }, thread: { id: thread, board } } } },
-      [{ topic: `board:${board}`, event: 'thread', payload: { id: thread, board } }, { topic: `thread:${thread}`, event: 'act', payload: { id: 'd', thread } }]],
-    [{ action: 'createCharacter', name: 'Waiting', class: 'heel' }, { create_character: { id, waiting: true, announcement: null } }, []],
-    [{ action: 'setDebut', character: id, timing: 'now', loudness: 'announced' },
-      { set_debut: { id, waiting: false, announcement: { act: { id: 'd', thread }, thread: null } } }, [{ topic: `thread:${thread}`, event: 'act', payload: { id: 'd', thread } }]],
-    [{ action: 'setDebut', character: id, timing: 'now', loudness: 'silent' }, { set_debut: { id, waiting: false, announcement: null } }, []],
-    // A drop with its class is one announce Act, after the thread when this opened it: no separate reveal is sent, even
-    // where an answer still carried one (0100 writes none).
-    [{ action: 'createCharacter', name: 'Dropped', class: 'heel', timing: 'now', loudness: 'with_class' },
-      { create_character: { id, waiting: false, announcement: { act: { id: 'd', thread }, thread: { id: thread, board }, unmask: { id: 'u', thread } } } },
-      [{ topic: `board:${board}`, event: 'thread', payload: { id: thread, board } }, { topic: `thread:${thread}`, event: 'act', payload: { id: 'd', thread } }]],
+    // A reaction to a blind post: its totals are hidden, so the answer's tally is null and nothing is sent.
+    [{ action: 'react', act: id, character: id, kind: 'fire' }, { react: { act: id, thread, tally: null } }, []],
+    // A new character is active at once and writes no Act: nothing is sent.
+    [{ action: 'createCharacter', name: 'Dropped', class: 'heel' }, { create_character: { id, name: 'Dropped', class: 'heel' } }, []],
     // A reveal is the character's Act in its thread, sent like a post.
     [{ action: 'unmask', character: id, thread }, { unmask: { id: 'u', thread } }, [{ topic: `thread:${thread}`, event: 'act', payload: { id: 'u', thread } }]],
   ];
   for (const [request, answers, broadcasts] of cases) {
-    const { dbs } = pair(answers);
+    // An edit asks whose account it is before it reads its post's walls (as a card's play does).
+    const { dbs } = pair({ whoami: id, ...answers });
     const out = await runAction(dbs, instance, request);
     assert.equal(out.status, 200, JSON.stringify(request));
     assert.deepEqual(out.broadcasts ?? [], broadcasts, JSON.stringify(request));
@@ -197,12 +318,12 @@ test('what an action wrote is broadcast as its public projection, on its thread\
 test('a new character\'s pronouns reach create_character, and none is a null', async () => {
   const id = '11111111-1111-4111-8111-111111111111';
   const she = { subject: 'she', object: 'her', determiner: 'her', possessive: 'hers', reflexive: 'herself', plural: false };
-  const made = pair({ create_character: { id, waiting: true, announcement: null } });
+  const made = pair({ create_character: { id, name: 'x', class: 'heel' } });
   await runAction(made.dbs, instance, { action: 'createCharacter', name: 'Hers', class: 'heel', pronouns: { ...she, subject: 'SHE' } });
   await runAction(made.dbs, instance, { action: 'createCharacter', name: 'Plain', class: 'heel' });
   assert.deepEqual(made.calls, [
-    `player:create_character:${JSON.stringify({ name: 'Hers', class: 'heel', timing: 'now', loudness: 'announced', pronouns: she })}`,
-    `player:create_character:${JSON.stringify({ name: 'Plain', class: 'heel', timing: 'now', loudness: 'announced', pronouns: null })}`,
+    `player:create_character:${JSON.stringify({ name: 'Hers', class: 'heel', pronouns: she })}`,
+    `player:create_character:${JSON.stringify({ name: 'Plain', class: 'heel', pronouns: null })}`,
   ]);
   const bad = pair({});
   const out = await runAction(bad.dbs, instance, { action: 'createCharacter', name: 'Bad', class: 'heel', pronouns: { ...she, subject: '' } });
@@ -239,9 +360,9 @@ test('a refused or failed action sends nothing live', async () => {
 });
 
 test('only the reads and the writes that find their own earlier effect are safe to repeat after a lost answer', () => {
-  for (const fn of ['whoami', 'card_target', 'card_target_reach', 'card_of_play', 'open_account', 'instance_settings']) assert.equal(SAFE_TO_REPEAT(fn), true, fn);
+  for (const fn of ['whoami', 'card_target', 'card_target_reach', 'card_of_play', 'play_landed_at', 'open_account', 'instance_settings']) assert.equal(SAFE_TO_REPEAT(fn), true, fn);
   // A save repeated after a newer one landed would bring back the older strokes.
-  for (const fn of ['save_effect_state', 'post', 'start_thread', 'edit_post', 'spin', 'apologize', 'react', 'turn', 'withdraw_turn', 'buy_card', 'buy_pack', 'play_card', 'create_character', 'set_debut', 'create_invite', 'reissue_invite']) assert.equal(SAFE_TO_REPEAT(fn), false, fn);
+  for (const fn of ['save_effect_state', 'post', 'start_thread', 'edit_post', 'cast_ballot', 'close_poll', 'close_poll_as_admin', 'spin', 'apologize', 'react', 'turn', 'withdraw_turn', 'buy_card', 'buy_pack', 'play_card', 'create_character', 'announce_turn', 'create_invite', 'reissue_invite']) assert.equal(SAFE_TO_REPEAT(fn), false, fn);
 });
 
 test('a write whose answer was lost says plainly it may have gone through', async () => {
@@ -453,6 +574,22 @@ test('a cast under a ward is refused in the ward card\'s name', async () => {
   assert.deepEqual(out.body, { field: 'config', error: 'this post\'s Test Shield turns away cards up to uncommon' });
 });
 
+test('a card that cuts is decided against the Gimmicks card_target_reach sent: a play not among them is refused before play_card', async () => {
+  const buzz = { ...base, key: 'test-cut', name: 'Test Cut', rarity: 'rare' as const, cuts: { upTo: 'rare' as const }, validateConfig: (c: unknown) => (typeof (c as { play?: unknown } | null)?.play === 'string' ? ok({ play: (c as { play: string }).play }) : { ok: false as const, why: 'Test Cut names the Gimmick it ends' }) };
+  const world = { ...tested, cards: [...tested.cards, buzz] };
+  const live = new Date(Date.now() + 1e6).toISOString();
+  const up = { card: 'test-hush', act: 'h', gimmick: { kind: 'noQuote' }, ends: live };
+  const answers = { whoami, card_target_reach: { reach: 'post', act: target, kind: 'post', length: 10, body: 'x'.repeat(10), effects: [up] }, play_card: { id: 'k', kind: 'card' } };
+  const missing = pair(answers);
+  const out = await runAction(missing.dbs, world, { action: 'playCard', card: 'test-cut', character: id, target, config: { play: 'zzz' } });
+  assert.deepEqual(out.body, { field: 'config', error: 'that Gimmick isn\'t up on this post' });
+  assert.equal(missing.calls.some((c) => c.includes(':play_card:')), false, missing.calls.join('\n'));
+  const named = pair(answers);
+  const landed = await runAction(named.dbs, world, { action: 'playCard', card: 'test-cut', character: id, target, config: { play: 'h' } });
+  assert.equal(landed.status, 200, JSON.stringify(landed.body));
+  assert.equal(named.calls.some((c) => c.includes(':play_card:')), true);
+});
+
 test('a spring, and a strike\'s card, go out live as Acts of their own', async () => {
   const thread = '44444444-4444-4444-8444-444444444444';
   const spring = { id: 's', kind: 'spring', thread, payload: { card: 'test-snare' } };
@@ -476,7 +613,7 @@ test('a spring, and a strike\'s card, go out live as Acts of their own', async (
 
 // A card beyond a post (docs/plans/2026-11-01-card-reach-plan.md, Task 3): the engine's test card, beside the instance's.
 const sparkle = { ...instance.cards.find((c) => c.key === 'stick-around')!, key: 'sparkle', name: 'Sparkle', rarity: 'uncommon' as const, play: 'cast' as const,
-  reaches: ['character' as const], lasts: { unit: 'day' as const, count: 7 },
+  reaches: ['character' as const], lasts: { unit: 'day' as const, count: 7 }, drawsEffect: undefined,
   canApply: (t: Parameters<typeof landsOn>[1], e: Parameters<typeof landsOn>[2]) => landsOn({ key: 'sparkle', reaches: ['character'] }, t, e) };
 const reaching = { ...instance, cards: [...instance.cards, sparkle] };
 
@@ -894,7 +1031,7 @@ test('a request that names no account schedules nothing after: a body refused be
 const kicking = {
   ...instance,
   settings: { ...instance.settings, oldVoice: true },
-  cards: instance.cards.map((c) => (c.key === 'whoops' ? { ...c, writes: { tokens: () => 10, frame: () => ({ prompt: 'p', stop: [] }) } } : c)),
+  cards: instance.cards.map((c) => (c.key === 'whoops' ? { ...c, writes: { sampling: { temperature: 0.9, topP: 0.95 }, tokens: () => 10, frame: () => ({ prompt: 'p', stop: [] }) } } : c)),
 } as typeof instance;
 async function kickedBy(body: unknown, answers: Record<string, unknown>, who: typeof instance = kicking) {
   const { dbs } = pair({ whoami, card_target_reach: { reach: 'post', act: target, kind: 'post', length: 10, body: 'x'.repeat(10), effects: [] }, ...answers });
@@ -912,7 +1049,7 @@ test('the kick: a play of a card that writes kicks the writer for its post, afte
 });
 
 test('a play of a card that writes hands play_card the tokens its rules decided, and a play of any other card hands it none', async () => {
-  const writing = { ...kicking, cards: kicking.cards.map((c) => (c.key === 'whoops' ? { ...c, writes: { tokens: () => 37, frame: () => ({ prompt: 'p', stop: [] }) } } : c)) } as typeof instance;
+  const writing = { ...kicking, cards: kicking.cards.map((c) => (c.key === 'whoops' ? { ...c, writes: { sampling: { temperature: 0.9, topP: 0.95 }, tokens: () => 37, frame: () => ({ prompt: 'p', stop: [] }) } } : c)) } as typeof instance;
   const run = async (who: typeof instance) => {
     const { dbs, calls } = pair({ whoami, card_target_reach: { reach: 'post', act: target, kind: 'post', length: 10, body: 'x'.repeat(10), effects: [] }, play_card: { id: 'k', kind: 'card' } });
     await runAction(dbs, who, { action: 'playCard', card: 'whoops', character: id, target, config: { color: 'red', tokens: 5000 } });
@@ -923,7 +1060,7 @@ test('a play of a card that writes hands play_card the tokens its rules decided,
 });
 
 test('a top-level tokens field of the request is ignored: the play records what the server decided, and a card that does not write gets none', async () => {
-  const writing = { ...kicking, cards: kicking.cards.map((c) => (c.key === 'whoops' ? { ...c, writes: { tokens: () => 37, frame: () => ({ prompt: 'p', stop: [] }) } } : c)) } as typeof instance;
+  const writing = { ...kicking, cards: kicking.cards.map((c) => (c.key === 'whoops' ? { ...c, writes: { sampling: { temperature: 0.9, topP: 0.95 }, tokens: () => 37, frame: () => ({ prompt: 'p', stop: [] }) } } : c)) } as typeof instance;
   const run = async (who: typeof instance) => {
     const { dbs, calls } = pair({ whoami, card_target_reach: { reach: 'post', act: target, kind: 'post', length: 10, body: 'x'.repeat(10), effects: [] }, play_card: { id: 'k', kind: 'card' } });
     await runAction(dbs, who, { action: 'playCard', card: 'whoops', character: id, target, config: { color: 'red' }, tokens: 5000 });
@@ -1040,12 +1177,22 @@ test('each refusal of a skim, a ride and a scored-as play comes back as a plain 
 {
   const dab = { strokes: [{ width: 0.012, aspect: 1, points: [[0.505, 0.505]] }] };
   const strokes = (i: unknown) => (typeof i === 'object' && i !== null && Array.isArray((i as { strokes?: unknown }).strokes)
-    ? { ok: true as const, value: { strokes: (i as { strokes: never[] }).strokes, payload: { strokes: (i as { strokes: unknown[] }).strokes } } } : { ok: false as const, why: 'draw some strokes' });
+    ? { ok: true as const, value: { strokes: (i as { strokes: never[] }).strokes, payload: { strokes: (i as { strokes: unknown[] }).strokes, ...((i as { groups?: unknown }).groups === undefined ? {} : { groups: (i as { groups: unknown }).groups }) } } } : { ok: false as const, why: 'draw some strokes' });
+  // A wash names the live draws it cuts, as the card's own validateWash does with the draws it is given.
+  const cuts = (i: unknown, draws: ReadonlyMap<string, unknown>) => {
+    const list = (typeof i === 'object' && i !== null ? (i as { cuts?: unknown }).cuts : undefined) as { draw: string }[] | undefined;
+    if (!Array.isArray(list)) return { ok: false as const, why: 'send the cuts' };
+    const gone = list.find((c) => !draws.has(c.draw));
+    if (gone) return { ok: false as const, why: `draw ${gone.draw} is not one of the draws given` };
+    return { ok: true as const, value: { cuts: list.map((c) => ({ draw: c.draw, presses: [[0.5, 0.5]] as [number, number][], radius: 0.01, aspect: 1 })), payload: { cuts: list } } };
+  };
   const base = instance.cards.find((c) => c.key === 'whoops')!;
-  const wall = { ...base, key: 'wall', name: 'Wall', stack: 1, screenReads: [{ key: 'wall.limit', whole: true, min: 1, max: 100 }], surface: { limitKey: 'wall.limit', mostLive: 7, validateDraw: strokes, validateWash: strokes } };
+  const wall = { ...base, key: 'wall', name: 'Wall', stack: 1, screenReads: [{ key: 'wall.limit', whole: true, min: 1, max: 100 }], surface: { limitKey: 'wall.limit', mostLive: 7, coats: { line: 20, most: 40 }, validateDraw: strokes, validateWash: cuts } };
   const walled = { ...instance, cards: [...instance.cards, wall], settings: { ...instance.settings, cardSettings: { ...instance.settings.cardSettings, 'wall.limit': 40 } } };
   const rows = (limit: number) => ({ economy: instance.settings.economy, cardSettings: { ...instance.settings.cardSettings, 'wall.limit': limit } });
   const thread = '44444444-4444-4444-8444-444444444444';
+  const wallActs = { covered: 3, acts: [{ id: 'd', kind: 'draw', payload: { strokes: dab.strokes } }, { id: 'w', kind: 'wash', payload: { cuts: [] } }], older: 0 };
+  const wipe = { cuts: [{ draw: 'd', group: 0, presses: [[0, 0]] }] };
 
   test('a draw reads its wall\'s card, decides the drawing by that card, and takes the limit from the settings rows, not from the deployed code', async () => {
     for (const [limit, most] of [[10, 1000], [25, 2500]] as const) {
@@ -1056,9 +1203,10 @@ test('each refusal of a skim, a ride and a scored-as play comes back as a plain 
       const args = JSON.parse(sent.slice('service:draw_on_surface:'.length));
       assert.equal(args.most, most, `the rows say ${limit}%, the code 40%`);
       assert.deepEqual({ who: args.who, through: args.through, play: args.play, payload: args.payload }, { who: whoami, through: id, play: target, payload: { strokes: dab.strokes } });
-      assert.equal(args.cells.length, 10000);
-      assert.equal(args.cells.split('1').length - 1, 1);
-      assert.equal('input' in args, false);
+      assert.equal(args.coats.length, 10000);
+      assert.equal(args.coats.replace(/0/g, '').length, 1);
+      assert.deepEqual(args.places, []);
+      assert.equal('cells' in args || 'input' in args, false);
     }
   });
 
@@ -1091,7 +1239,12 @@ test('each refusal of a skim, a ride and a scored-as play comes back as a plain 
     assert.equal(out.status, 200);
     const sent = JSON.parse(calls.find((c) => c.startsWith('service:play_surface_card:'))!.slice('service:play_surface_card:'.length));
     assert.deepEqual({ card: sent.card, first: sent.first, most: sent.most, most_live: sent.most_live, who: sent.who }, { card: 'wall', first: { strokes: dab.strokes }, most: 3000, most_live: 7, who: whoami });
-    assert.equal(sent.first_cells.length, 10000);
+    assert.equal(sent.first_coats.length, 10000);
+    assert.deepEqual(sent.first_places, []);
+    // play_surface_card has no default for `tokens` (a defaulted argument cannot sit before the ones after it), so a card that writes nothing
+    // still sends it, null: left off, PostgREST finds no function of that signature and the play is a 500.
+    assert.equal('tokens' in sent, true);
+    assert.equal(sent.tokens, null);
     assert.ok(!calls.some((c) => c.includes('service:play_card:')));
     // The play is heard as a play, without the drawing in it; the wall's own count follows, and never its strokes.
     assert.deepEqual(out.broadcasts, [
@@ -1104,7 +1257,7 @@ test('each refusal of a skim, a ride and a scored-as play comes back as a plain 
     const { dbs, calls } = pair({ instance_settings: rows(30), whoami, card_target_reach: { reach: 'post', act: target, kind: 'post', length: 10, body: 'hello', effects: [] } });
     const out = await runAction(dbs, walled, { action: 'setCard', card: 'wall', character: id, target, config: { color: 'red' } });
     assert.equal(out.status, 400, JSON.stringify(out.body));
-    assert.match(JSON.stringify(out.body), /is cast face up and never set face down/);
+    assert.match(JSON.stringify(out.body), /is played face up and never set face down/);
     assert.ok(!calls.some((c) => c.startsWith('service:set_card:') || c.startsWith('service:set_surface_card:')), calls.join(','));
   });
 
@@ -1119,8 +1272,8 @@ test('each refusal of a skim, a ride and a scored-as play comes back as a plain 
   test('a draw\'s and a wash\'s broadcast is the wall\'s count on its thread, and holds no strokes', async () => {
     for (const [action, rpc] of [['draw', 'draw_on_surface'], ['wash', 'wash_surface']] as const) {
       const answer = { id: 'd', thread, kind: action, payload: { strokes: dab.strokes }, covered: 12, live: ['d'] };
-      const { dbs } = pair({ instance_settings: rows(30), whoami, card_of_play: 'wall', [rpc]: answer });
-      const out = await runAction(dbs, walled, { action, character: id, play: target, input: dab });
+      const { dbs } = pair({ instance_settings: rows(30), whoami, card_of_play: 'wall', surface_acts: wallActs, [rpc]: answer });
+      const out = await runAction(dbs, walled, { action, character: id, play: target, input: action === 'wash' ? wipe : dab });
       assert.deepEqual(out.broadcasts, [{ topic: `thread:${thread}`, event: 'surface', payload: { play: target, covered: 12 } }], action);
       assert.ok(!JSON.stringify(out.broadcasts).includes('strokes'));
     }
@@ -1130,11 +1283,268 @@ test('each refusal of a skim, a ride and a scored-as play comes back as a plain 
     assert.equal(SAFE_TO_REPEAT('draw_on_surface'), false);
     assert.equal(SAFE_TO_REPEAT('wash_surface'), false);
     for (const action of ['draw', 'wash']) {
-      const db: Db = { rpc: async <T>(fn: string) => { if (fn === 'draw_on_surface' || fn === 'wash_surface') throw new TransportError('gone'); return (fn === 'instance_settings' ? rows(30) : fn === 'card_of_play' ? 'wall' : whoami) as T; } };
-      const out = await runAction({ player: db, service: db }, walled, { action, character: id, play: target, input: dab });
+      const db: Db = { rpc: async <T>(fn: string) => { if (fn === 'draw_on_surface' || fn === 'wash_surface') throw new TransportError('gone'); return (fn === 'instance_settings' ? rows(30) : fn === 'card_of_play' ? 'wall' : fn === 'surface_acts' ? wallActs : whoami) as T; } };
+      const out = await runAction({ player: db, service: db }, walled, { action, character: id, play: target, input: action === 'wash' ? wipe : dab });
       assert.equal(out.status, 503, action);
       assert.match(JSON.stringify(out.body), /may have gone through/);
     }
+  });
+
+  // A group drawn over words or an image is placed for the post's current version (docs/plans/2026-11-27-graffiti-everywhere-plan.md, Task 5).
+  const v1 = '66666666-6666-4666-8666-666666666666', v2 = '77777777-7777-4777-8777-777777777777', post = '88888888-8888-4888-8888-888888888888', d1 = '99999999-9999-4999-8999-999999999999';
+  const textAt = (version: string, at: number, len: number) => ({ kind: 'text' as const, version, at, len, dx: 0, dy: 0 });
+  const WORDS1 = 'Hello world, this is the first version of the words';
+  const WORDS2 = 'Oh. Hello world, this is the second version of the words';
+  const drawOn = (...anchors: unknown[]) => ({ strokes: dab.strokes, groups: anchors.map((anchor) => ({ anchor })) });
+  const argsOf = (calls: string[], rpc: string) => JSON.parse(calls.find((c) => c.startsWith(`service:${rpc}:`))!.slice(`service:${rpc}:`.length));
+  const sentTo = (calls: string[], rpc: string) => JSON.parse(calls.find((c) => c.startsWith(`service:${rpc}:`))!.slice(`service:${rpc}:`.length));
+
+  test('a draw on the current version sends each attached group\'s own attachment as its place', async () => {
+    const here = textAt(v2, 4, 5);
+    const { dbs, calls } = pair({ instance_settings: rows(30), whoami, card_of_play: 'wall', surface_post_of: post,
+      surface_version_pair: { current: { version: v2, body: WORDS2, forged: [] }, drawn: { version: v2, body: WORDS2, forged: [] } }, draw_on_surface: { id: 'd', thread, covered: 1 } });
+    const out = await runAction(dbs, walled, { action: 'draw', character: id, play: target, input: drawOn(here, { kind: 'box' }) });
+    assert.equal(out.status, 200, JSON.stringify(out.body));
+    assert.deepEqual(sentTo(calls, 'draw_on_surface').places, [{ grp: 0, version: v2, place: here }]);
+    assert.deepEqual(argsOf(calls, 'surface_post_of'), { p_play: target });
+    assert.deepEqual(argsOf(calls, 'surface_version_pair'), { p_post: post, p_version: v2 });
+  });
+
+  test('a draw on an older version sends mapped places, and null for a group whose words were touched', async () => {
+    const { dbs, calls } = pair({ instance_settings: rows(30), whoami, card_of_play: 'wall', surface_post_of: post,
+      surface_version_pair: { current: { version: v2, body: WORDS2, forged: [] }, drawn: { version: v1, body: WORDS1, forged: [] } }, draw_on_surface: { id: 'd', thread, covered: 1 } });
+    // `Hello` kept its words around it and moved four characters; `first` was replaced by `second`, and `the` further on moved with the longer words.
+    const out = await runAction(dbs, walled, { action: 'draw', character: id, play: target, input: drawOn(textAt(v1, 0, 5), textAt(v1, 25, 5), { kind: 'box' }, textAt(v1, 42, 3)) });
+    assert.equal(out.status, 200, JSON.stringify(out.body));
+    assert.deepEqual(sentTo(calls, 'draw_on_surface').places, [
+      { grp: 0, version: v2, place: textAt(v1, 4, 5) },
+      { grp: 1, version: v2, place: null },
+      { grp: 3, version: v2, place: textAt(v1, 47, 3) },
+    ]);
+  });
+
+  test('a draw naming a version the post never had is refused in words that say to reload, and nothing is written', async () => {
+    const { dbs, calls } = pair({ instance_settings: rows(30), whoami, card_of_play: 'wall', surface_post_of: post,
+      surface_version_pair: { current: { version: v2, body: WORDS2, forged: [] }, drawn: null }, draw_on_surface: { id: 'd' } });
+    const out = await runAction(dbs, walled, { action: 'draw', character: id, play: target, input: drawOn(textAt(v1, 0, 5)) });
+    assert.deepEqual({ status: out.status, body: out.body }, { status: 400, body: { field: 'input', error: "That post's words aren't the ones you drew on. Reload it and tag again." } });
+    assert.ok(!calls.some((c) => c.includes('draw_on_surface:')), calls.join('\n'));
+  });
+
+  test('a draw is refused in the same words when the post\'s current version is hidden (no current), or the pair is missing, never as a failure', async () => {
+    for (const pairRead of [{ current: null, drawn: { version: v1, body: WORDS1, forged: [] } }, null, {}]) {
+      const { dbs, calls } = pair({ instance_settings: rows(30), whoami, card_of_play: 'wall', surface_post_of: post, surface_version_pair: pairRead, draw_on_surface: { id: 'd' } });
+      const out = await runAction(dbs, walled, { action: 'draw', character: id, play: target, input: drawOn(textAt(v1, 0, 5)) });
+      assert.deepEqual({ status: out.status, body: out.body }, { status: 400, body: { field: 'input', error: NOT_THOSE_WORDS } }, JSON.stringify(pairRead));
+      assert.ok(!calls.some((c) => c.includes('draw_on_surface:')), calls.join('\n'));
+    }
+  });
+
+  test('a group whose version is not a uuid is refused before any read of the wall\'s post', async () => {
+    for (const version of ['not-a-uuid', '', 7, null]) {
+      const { dbs, calls } = pair({ instance_settings: rows(30), whoami, card_of_play: 'wall', surface_post_of: post, draw_on_surface: { id: 'd' } });
+      const out = await runAction(dbs, walled, { action: 'draw', character: id, play: target, input: drawOn({ ...textAt(v1, 0, 5), version }) });
+      assert.deepEqual({ status: out.status, body: out.body }, { status: 400, body: { field: 'input', error: NOT_THOSE_WORDS } }, String(version));
+      assert.ok(!calls.some((c) => c.includes('surface_post_of') || c.includes('surface_version_pair') || c.includes('draw_on_surface:')), calls.join('\n'));
+    }
+  });
+
+  test('a draw on an older version maps an image to where its address now stands, and to null where it is gone', async () => {
+    const img = (version: string, n: number) => ({ kind: 'image' as const, version, n, src: 'https://i.example/a.png', nth: 0, x: 0.5, y: 0.5 });
+    const b1 = 'Look [img]https://i.example/a.png[/img] here', b2 = '[img]https://i.example/b.png[/img] Look [img]https://i.example/a.png[/img] here';
+    const { dbs, calls } = pair({ instance_settings: rows(30), whoami, card_of_play: 'wall', surface_post_of: post,
+      surface_version_pair: { current: { version: v2, body: b2, forged: [] }, drawn: { version: v1, body: b1, forged: [] } }, draw_on_surface: { id: 'd', thread, covered: 1 } });
+    const out = await runAction(dbs, walled, { action: 'draw', character: id, play: target, input: drawOn(img(v1, 0)) });
+    assert.equal(out.status, 200, JSON.stringify(out.body));
+    assert.deepEqual(sentTo(calls, 'draw_on_surface').places, [{ grp: 0, version: v2, place: img(v1, 1) }]);
+    const gone = pair({ instance_settings: rows(30), whoami, card_of_play: 'wall', surface_post_of: post,
+      surface_version_pair: { current: { version: v2, body: 'Look here', forged: [] }, drawn: { version: v1, body: b1, forged: [] } }, draw_on_surface: { id: 'd', thread, covered: 1 } });
+    await runAction(gone.dbs, walled, { action: 'draw', character: id, play: target, input: drawOn(img(v1, 0)) });
+    assert.deepEqual(sentTo(gone.calls, 'draw_on_surface').places, [{ grp: 0, version: v2, place: null }]);
+  });
+
+  // The two reads are retried on a transport failure (SAFE_TO_REPEAT): one failure on each, and the action still goes through.
+  const flaky = (answers: Record<string, unknown>, failing: string) => {
+    const calls: string[] = []; let failed = false;
+    const make = (who: string): Db => ({ rpc: async <T>(fn: string, args: Record<string, unknown>) => {
+      calls.push(`${who}:${fn}:${JSON.stringify(args)}`);
+      if (fn === failing && !failed) { failed = true; throw new TransportError('gone'); }
+      return (fn === 'instance_settings' && !(fn in answers) ? { economy: instance.settings.economy } : answers[fn]) as T;
+    } });
+    // The reads are retried by `postgrest`; this fake stands in for it, so it retries a safe call itself, once.
+    const retrying = (db: Db): Db => ({ rpc: async <T>(fn: string, args: Record<string, unknown>) => { try { return await db.rpc<T>(fn, args); } catch (e) { if (e instanceof TransportError && SAFE_TO_REPEAT(fn)) return db.rpc<T>(fn, args); throw e; } } });
+    return { dbs: { player: retrying(make('player')), service: retrying(make('service')) }, calls };
+  };
+
+  test('one transport failure on surface_version_pair, and one on surface_groups_on, are read again and the action goes through', async () => {
+    const draw = flaky({ instance_settings: rows(30), whoami, card_of_play: 'wall', surface_post_of: post,
+      surface_version_pair: { current: { version: v2, body: WORDS2, forged: [] }, drawn: { version: v1, body: WORDS1, forged: [] } }, draw_on_surface: { id: 'd', thread, covered: 1 } }, 'surface_version_pair');
+    const drawn = await runAction(draw.dbs, walled, { action: 'draw', character: id, play: target, input: drawOn(textAt(v1, 0, 5)) });
+    assert.equal(drawn.status, 200, JSON.stringify(drawn.body));
+    assert.equal(draw.calls.filter((c) => c.includes('surface_version_pair')).length, 2);
+    assert.deepEqual(sentTo(draw.calls, 'draw_on_surface').places, [{ grp: 0, version: v2, place: textAt(v1, 4, 5) }]);
+    const edit = flaky({ whoami, surface_groups_on: { version: v1, body: WORDS1, forged: [], groups: [{ draw: d1, grp: 0, place: textAt(v1, 0, 5) }] }, edit_post: { id: post, kind: 'edit' } }, 'surface_groups_on');
+    const edited = await runAction(edit.dbs, walled, { action: 'edit', post, character: id, body: WORDS2 });
+    assert.equal(edited.status, 200, JSON.stringify(edited.body));
+    assert.equal(edit.calls.filter((c) => c.includes('surface_groups_on')).length, 2);
+    assert.deepEqual(sentTo(edit.calls.map((c) => c.replace(/^player:/, 'service:')), 'edit_post').surface_places, [{ draw: d1, grp: 0, place: textAt(v1, 4, 5) }]);
+  });
+
+  test('an edit sends where each live group of the post\'s walls sits in the new words, and a fallen group is not sent', async () => {
+    const { dbs, calls } = pair({ whoami, surface_groups_on: { version: v1, body: WORDS1, forged: [], groups: [
+      { draw: d1, grp: 0, place: textAt(v1, 0, 5) }, { draw: d1, grp: 1, place: null }, { draw: d1, grp: 2, place: textAt(v1, 13, 4) }, { draw: d1, grp: 3, place: textAt(v1, 25, 5) }] }, edit_post: { id: post, kind: 'edit' } });
+    const out = await runAction(dbs, walled, { action: 'edit', post, character: id, body: WORDS2 });
+    assert.equal(out.status, 200, JSON.stringify(out.body));
+    // A group with no row for the edit's version is at its box spot (0456), the same as a null place: the fallen one is not sent.
+    assert.deepEqual(sentTo(calls.map((c) => c.replace(/^player:/, 'service:')), 'edit_post').surface_places, [
+      { draw: d1, grp: 0, place: textAt(v1, 4, 5) }, { draw: d1, grp: 2, place: textAt(v1, 17, 4) }, { draw: d1, grp: 3, place: null }]);
+    assert.ok(calls.some((c) => c.startsWith('service:surface_groups_on:')), calls.join('\n'));
+  });
+
+  test('an edit maps its places against the words the renderer will draw: the database\'s verdict on the new body, read for it, decides what a quote in it shows', async () => {
+    const act = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const OLD = 'one two three four five six seven eight nine ten eleven twelve thirteen fourteen';
+    const NEW = `[quote=${act}]ten words said before[/quote] one two three four five six seven eight nine ten eleven twelve thirteen fourteen`;
+    const group = textAt(v1, 40, 10);
+    const sent = async (verdict: string[]) => {
+      const { dbs, calls } = pair({ whoami, surface_groups_on: { version: v1, body: OLD, forged: [], groups: [{ draw: d1, grp: 0, place: group }] }, quote_forged: verdict, edit_post: { id: post, kind: 'edit' } });
+      const out = await runAction(dbs, walled, { action: 'edit', post, character: id, body: NEW });
+      assert.equal(out.status, 200, JSON.stringify(out.body));
+      assert.ok(calls.some((c) => c.startsWith('service:quote_forged:')), 'the verdict is read for the new body');
+      assert.deepEqual(Object.keys(argsOf(calls, 'quote_forged')).sort(), ['at', 'body']);
+      return (sentTo(calls.map((c) => c.replace(/^player:/, 'service:')), 'edit_post').surface_places as { place: { at: number } | null }[])[0]!.place;
+    };
+    const expected = (forged?: Set<string>) => mapPlaces(contentOf(OLD), contentOf(NEW, forged), [group])[0] as { at: number } | null;
+    assert.notDeepEqual(expected(new Set([act])), expected(), 'the fixture: the verdict changes where the group sits');
+    assert.deepEqual(await sent([act]), expected(new Set([act])));
+    assert.deepEqual(await sent([]), expected());
+  });
+
+  test('an edit on a post with no walls sends no places, and the reads of a wall are safe to repeat', async () => {
+    const { dbs, calls } = pair({ whoami, surface_groups_on: null, edit_post: { id: post, kind: 'edit' } });
+    await runAction(dbs, walled, { action: 'edit', post, character: id, body: WORDS2 });
+    assert.ok(!calls.find((c) => c.startsWith('player:edit_post:'))!.includes('surface_places'));
+    assert.ok(!calls.some((c) => c.includes('quote_forged')), 'no walls, no verdict read');
+    for (const fn of ['surface_acts', 'surface_post_of', 'surface_version_pair', 'surface_groups_on', 'quote_forged']) assert.equal(SAFE_TO_REPEAT(fn), true, fn);
+  });
+
+  test('a wash sends one takes entry for each draw it cuts, with the draws\' payloads read as the service', async () => {
+    const two = { covered: 3, acts: [{ id: 'd', kind: 'draw', payload: {} }, { id: 'e', kind: 'draw', payload: {} }, { id: 'w', kind: 'wash', payload: { cuts: [] } }], older: 0 };
+    const { dbs, calls } = pair({ instance_settings: rows(30), whoami, card_of_play: 'wall', surface_acts: two, wash_surface: { id: 'w2', thread, covered: 2 } });
+    const input = { cuts: [{ draw: 'd', group: 0, presses: [[0, 0]] }, { draw: 'e', group: 0, presses: [[0, 0]] }, { draw: 'd', group: 1, presses: [[0, 0]] }] };
+    const out = await runAction(dbs, walled, { action: 'wash', character: id, play: target, input });
+    assert.equal(out.status, 200, JSON.stringify(out.body));
+    const sent = sentTo(calls, 'wash_surface');
+    assert.deepEqual(sent.takes.map((t: { draw: string }) => t.draw), ['d', 'e']);
+    assert.ok(sent.takes.every((t: { takes: string }) => t.takes.length === 10000));
+    assert.deepEqual(sent.payload, { cuts: input.cuts });
+    assert.deepEqual({ who: sent.who, through: sent.through, play: sent.play }, { who: whoami, through: id, play: target });
+    assert.ok(calls.some((c) => c === `service:surface_acts:${JSON.stringify({ play: target })}`), calls.join('\n'));
+  });
+
+  test('a wash cutting a draw that is not live is refused before the RPC', async () => {
+    const { dbs, calls } = pair({ instance_settings: rows(30), whoami, card_of_play: 'wall', surface_acts: wallActs, wash_surface: { id: 'w2' } });
+    const out = await runAction(dbs, walled, { action: 'wash', character: id, play: target, input: { cuts: [{ draw: d1, group: 0, presses: [[0, 0]] }] } });
+    assert.deepEqual({ status: out.status, body: out.body }, { status: 400, body: { field: 'input', error: `draw ${d1} is not one of the draws given` } });
+    assert.ok(!calls.some((c) => c.includes('wash_surface:')), calls.join('\n'));
+  });
+
+  // A draw's declared frame is held to its post (issue #1259; engine/rules/frame.ts): a card whose drawer declares the box names it (`frameOf`), and the fixture keeps the box and groups it is sent.
+  const keepsFrame = (i: unknown) => (typeof i === 'object' && i !== null && Array.isArray((i as { strokes?: unknown }).strokes)
+    ? { ok: true as const, value: { strokes: (i as { strokes: never[] }).strokes, payload: { ...(i as Record<string, unknown>) } } } : { ok: false as const, why: 'draw some strokes' });
+  const frameOf = (p: Record<string, unknown>) => {
+    if (p.stencil !== undefined) return null;
+    const box = p.box as { w: number; h: number };
+    return { box, imageEms: ((p.groups ?? []) as { unit?: string; em?: number }[]).flatMap((g) => (g.unit === 'image' ? [g.em!] : [])) };
+  };
+  const framing = { ...wall, key: 'frame-wall', surface: { ...wall.surface, validateDraw: keepsFrame, frameOf } };
+  const framedOn = { ...walled, cards: [...walled.cards, framing] };
+  const frameRows = (limit: number) => ({ economy: instance.settings.economy, cardSettings: { ...rows(limit).cardSettings, 'wall.limit': limit } });
+  // A whole desktop post of words (the long text the frame tests measured: 65.8 by 59.4 ems at 1600px).
+  const LONG = Array.from({ length: 8 }, (_, i) => `Paragraph ${i + 1}. ` + 'The quick brown fox jumps over the lazy dog while everyone on the board argues about whether the sprite sheet is any good at all. '.repeat(3)).join('\n\n');
+  const frameRead = { kind: 'post', versions: [{ body: LONG, forged: [] }], signature: '', poll: null };
+  const boxOnly = (box: { w: number; h: number }, groups: unknown[] = [{ anchor: { kind: 'box' }, unit: 'em' }]) => ({ strokes: dab.strokes, box, groups });
+  /** What a player reads when a draw's frame is bigger than the post it is on (the owner's words on #1237). */
+  const TOO_BIG = 'That tag is drawn bigger than this post. Reload it and tag again.';
+  const POISON = boxOnly({ w: 200, h: 2000 });
+  const HONEST = boxOnly({ w: 65.8, h: 59.4 });
+
+  test('a draw whose box is far taller than its post could lay out is refused before the RPC, in the words that say it is bigger than the post', async () => {
+    const { dbs, calls } = pair({ instance_settings: frameRows(30), whoami, card_of_play: 'frame-wall', surface_post_of: post, surface_frame_of: frameRead, draw_on_surface: { id: 'd', thread, covered: 1 } });
+    const out = await runAction(dbs, framedOn, { action: 'draw', character: id, play: target, input: POISON });
+    assert.deepEqual({ status: out.status, body: out.body }, { status: 400, body: { field: 'input', error: TOO_BIG } });
+    assert.deepEqual(argsOf(calls, 'surface_frame_of'), { p_post: post });
+    assert.ok(!calls.some((c) => c.includes('draw_on_surface:')), calls.join('\n'));
+  });
+
+  test('a box wider than any content area is refused on a short post, in the same words, and the widest honest box lands', async () => {
+    const short = { kind: 'post', versions: [{ body: 'hi', forged: [] }], signature: '', poll: null };
+    for (const [box, status] of [[{ w: 200, h: 23.5 }, 400], [{ w: 65.8, h: 23.53 }, 200]] as const) {
+      const { dbs, calls } = pair({ instance_settings: frameRows(30), whoami, card_of_play: 'frame-wall', surface_post_of: post, surface_frame_of: short, draw_on_surface: { id: 'd', thread, covered: 1 } });
+      const out = await runAction(dbs, framedOn, { action: 'draw', character: id, play: target, input: boxOnly(box) });
+      assert.equal(out.status, status, JSON.stringify(out.body));
+      if (status === 400) {
+        assert.deepEqual(out.body, { field: 'input', error: TOO_BIG });
+        assert.ok(!calls.some((c) => c.includes('draw_on_surface:')), calls.join('\n'));
+      }
+    }
+  });
+
+  test('an honest draw on the same post lands, its box-only frame read and held, and the wall\'s post is read once for its places and its frame', async () => {
+    for (const input of [HONEST, boxOnly({ w: 65.8, h: 59.4 }, [{ anchor: textAt(v2, 4, 5), unit: 'em' }, { anchor: { kind: 'box' }, unit: 'em' }])]) {
+      const { dbs, calls } = pair({ instance_settings: frameRows(30), whoami, card_of_play: 'frame-wall', surface_post_of: post, surface_frame_of: frameRead,
+        surface_version_pair: { current: { version: v2, body: LONG, forged: [] }, drawn: { version: v2, body: LONG, forged: [] } }, draw_on_surface: { id: 'd', thread, covered: 1 } });
+      const out = await runAction(dbs, framedOn, { action: 'draw', character: id, play: target, input });
+      assert.equal(out.status, 200, JSON.stringify(out.body));
+      assert.deepEqual(sentTo(calls, 'draw_on_surface').payload, input);
+      assert.equal(calls.filter((c) => c.includes(':surface_post_of:')).length, 1, calls.join('\n'));
+      assert.equal(calls.filter((c) => c.includes(':surface_frame_of:')).length, 1, calls.join('\n'));
+    }
+  });
+
+  test('an image group wider than its box is refused in the same words; one as wide as its box lands', async () => {
+    const image = { kind: 'image', version: v2, n: 0, src: 'https://i.example/a.png', nth: 0, x: 0.5, y: 0.5 };
+    const read = { ...frameRead, versions: [{ body: `Look [img]${image.src}[/img]`, forged: [] }] };
+    for (const [em, status] of [[80, 400], [65.8, 200]] as const) {
+      const { dbs, calls } = pair({ instance_settings: frameRows(30), whoami, card_of_play: 'frame-wall', surface_post_of: post, surface_frame_of: read,
+        surface_version_pair: { current: { version: v2, body: read.versions[0]!.body, forged: [] }, drawn: { version: v2, body: read.versions[0]!.body, forged: [] } }, draw_on_surface: { id: 'd', thread, covered: 1 } });
+      const out = await runAction(dbs, framedOn, { action: 'draw', character: id, play: target, input: boxOnly({ w: 65.8, h: 40 }, [{ anchor: image, unit: 'image', em }]) });
+      assert.equal(out.status, status, `em ${em}: ${JSON.stringify(out.body)}`);
+      if (status === 400) {
+        assert.deepEqual(out.body, { field: 'input', error: TOO_BIG });
+        assert.ok(!calls.some((c) => c.includes('draw_on_surface:')), calls.join('\n'));
+      }
+    }
+  });
+
+  test('a play\'s first draw is held to the post it is played on: the poison is refused on `first` before play_surface_card, and an honest first draw lands', async () => {
+    for (const [first, status] of [[POISON, 400], [HONEST, 200]] as const) {
+      const { dbs, calls } = pair({ instance_settings: frameRows(30), whoami, card_target_reach: { reach: 'post', act: target, kind: 'post', length: LONG.length, body: LONG, effects: [] }, surface_frame_of: frameRead,
+        play_surface_card: { id: 'k', kind: 'card', thread, draw: { id: 'd', thread, covered: 1, live: ['d'] } } });
+      const out = await runAction(dbs, framedOn, { action: 'playCard', card: 'frame-wall', character: id, target, config: { color: 'red' }, message: '', first });
+      assert.equal(out.status, status, JSON.stringify(out.body));
+      assert.deepEqual(argsOf(calls, 'surface_frame_of'), { p_post: target });
+      if (status === 400) {
+        assert.deepEqual(out.body, { field: 'first', error: TOO_BIG });
+        assert.ok(!calls.some((c) => c.includes('play_surface_card:')), calls.join('\n'));
+      } else assert.deepEqual(sentTo(calls, 'play_surface_card').first, HONEST);
+    }
+  });
+
+  test('a draw whose frame the card sets (a stencil) reads no frame and lands; a spun thread\'s opening Act is not held; a post the read cannot find is refused', async () => {
+    const stencil = { strokes: dab.strokes, stencil: 'x', box: { w: 65.9, h: 46.7 }, groups: [{ anchor: { kind: 'box' }, unit: 'em' }] };
+    const one = pair({ instance_settings: frameRows(30), whoami, card_of_play: 'frame-wall', surface_post_of: post, draw_on_surface: { id: 'd', thread, covered: 1 } });
+    assert.equal((await runAction(one.dbs, framedOn, { action: 'draw', character: id, play: target, input: stencil })).status, 200);
+    assert.ok(!one.calls.some((c) => c.includes('surface_frame_of') || c.includes('surface_post_of')), one.calls.join('\n'));
+    const spin = pair({ instance_settings: frameRows(30), whoami, card_of_play: 'frame-wall', surface_post_of: post, surface_frame_of: { ...frameRead, kind: 'spin' }, draw_on_surface: { id: 'd', thread, covered: 1 } });
+    assert.equal((await runAction(spin.dbs, framedOn, { action: 'draw', character: id, play: target, input: POISON })).status, 200);
+    for (const read of [null, {}]) {
+      const none = pair({ instance_settings: frameRows(30), whoami, card_of_play: 'frame-wall', surface_post_of: post, surface_frame_of: read, draw_on_surface: { id: 'd', thread, covered: 1 } });
+      const out = await runAction(none.dbs, framedOn, { action: 'draw', character: id, play: target, input: HONEST });
+      assert.deepEqual({ status: out.status, body: out.body }, { status: 400, body: { field: 'input', error: NOT_THOSE_WORDS } }, JSON.stringify(read));
+      assert.ok(!none.calls.some((c) => c.includes('draw_on_surface:')));
+    }
+    assert.equal(SAFE_TO_REPEAT('surface_frame_of'), true);
   });
 }
 
@@ -1152,4 +1562,212 @@ test('a Set is refused before SQL on a post whose read holds a live no-quote, in
   assert.equal(out.status, 400);
   assert.match(String((out.body as { error: string }).error), /^this post's Test Hush stops quotes until .+, so no card is set face down here until then$/);
   assert.ok(!calls.some((c) => c.startsWith('service:set_card:')), calls.join('\n'));
+});
+
+/* Card notes, Part 2 (docs/plans/2026-11-11-card-notes-part-2-plan.md, Task 4): a card that replies. */
+test('a play of a card that replies sends its reply and framing to play_card, and is heard as the card Act and then the reply under its post, never as a post at the tail', async () => {
+  const framed = '44444444-4444-4444-8444-444444444444';
+  const reply = { id: 'r', kind: 'post', thread: 't', seq: 46 };
+  const { dbs, calls } = pair({ whoami, card_target_reach: { reach: 'post', act: target, kind: 'post', length: 10, body: 'x'.repeat(10), effects: [] },
+    play_card: { id: 'k', kind: 'card', thread: 't', under: { parent: target, play: 'k', act: reply } } });
+  const out = await runAction(dbs, instance, { action: 'playCard', card: 'line-cutter', character: id, target, config: {}, message: '', body: 'Cutting in.', framing: [framed] });
+  assert.equal(out.status, 200);
+  assert.deepEqual(calls.at(-1), `service:play_card:${JSON.stringify({ card: 'line-cutter', through: id, target, config: {}, message: '', reply: 'Cutting in.', framing: [framed], who: whoami, price: 0 })}`);
+  assert.deepEqual(out.broadcasts, [
+    { topic: 'thread:t', event: 'act', payload: { id: 'k', kind: 'card', thread: 't' } },
+    { topic: 'thread:t', event: 'under', payload: { parent: target, play: 'k', act: reply } },
+  ]);
+});
+
+test('a caught play of a card that replies is heard as a caught play is today: no reply was written, so none is sent', async () => {
+  const spring = { id: 's', kind: 'card_spring', thread: 't' };
+  const { dbs } = pair({ whoami, card_target_reach: { reach: 'post', act: target, kind: 'post', length: 10, body: 'x'.repeat(10), effects: [] },
+    play_card: { id: 'k', kind: 'card', thread: 't', sprung: spring } });
+  const out = await runAction(dbs, instance, { action: 'playCard', card: 'line-cutter', character: id, target, config: {}, message: '', body: 'Cutting in.' });
+  assert.deepEqual(out.broadcasts, [
+    { topic: 'thread:t', event: 'act', payload: { id: 'k', kind: 'card', thread: 't' } },
+    { topic: 'thread:t', event: 'act', payload: spring },
+  ]);
+});
+
+test('a card that replies is refused on a reply drawn under a post, before play_card is asked', async () => {
+  const { dbs, calls } = pair({ whoami, card_target_reach: { reach: 'post', act: target, kind: 'post', length: 10, body: 'x'.repeat(10), effects: [], under: id }, play_card: { id: 'k', kind: 'card' } });
+  const out = await runAction(dbs, instance, { action: 'playCard', card: 'line-cutter', character: id, target, config: {}, message: '', body: 'Cutting in.' });
+  assert.deepEqual({ status: out.status, body: out.body }, { status: 400, body: { error: 'a reply drawn under a post takes no reply under it', field: 'config' } });
+  assert.ok(!calls.some((c) => c.startsWith('service:play_card:')), calls.join('\n'));
+});
+
+test('a play of a card that replies, ridden by a back that lets it land, is heard as the card Act, the reply under its post, then the spring', async () => {
+  const spring = { id: 's', kind: 'card_spring', thread: 't' };
+  const reply = { id: 'r', kind: 'post', thread: 't', seq: 46 };
+  const { dbs } = pair({ whoami, card_target_reach: { reach: 'post', act: target, kind: 'post', length: 10, body: 'x'.repeat(10), effects: [] },
+    play_card: { id: 'k', kind: 'card', thread: 't', sprung: spring, under: { parent: target, play: 'k', act: reply } } });
+  const out = await runAction(dbs, instance, { action: 'playCard', card: 'line-cutter', character: id, target, config: {}, message: '', body: 'Cutting in.' });
+  assert.deepEqual(out.broadcasts, [
+    { topic: 'thread:t', event: 'act', payload: { id: 'k', kind: 'card', thread: 't' } },
+    { topic: 'thread:t', event: 'under', payload: { parent: target, play: 'k', act: reply } },
+    { topic: 'thread:t', event: 'act', payload: spring },
+  ]);
+});
+
+// The discipline cards (card notes, part 5): the engine's refusals, from the public facts card_target_reach carries, before any write.
+const asCharacter = (extra: Record<string, unknown>) => ({ reach: 'character', character: target, effects: [], ...extra });
+const playOn = (card: string, read: Record<string, unknown>) => {
+  const { dbs, calls } = pair({ whoami, card_target_reach: read, play_card: { id: 'k', kind: 'card' } });
+  return { run: () => runAction(dbs, instance, { action: 'playCard', card, character: id, target, reach: 'character', post: target, config: {}, message: '' }), calls };
+};
+const writes = (calls: string[]) => calls.filter((c) => c.startsWith('service:play_card:'));
+
+test('a heart on a character whose warn bar is empty is refused with the engine\'s words, before any write', async () => {
+  for (const card of ['happy-heart', 'super-happy-heart']) {
+    const { run, calls } = playOn(card, asCharacter({ warnPoints: 0, bannedUntil: null }));
+    const out = await run();
+    assert.deepEqual({ status: out.status, body: out.body }, { status: 400, body: { field: 'config', error: "this character's warn bar is empty" } }, card);
+    assert.deepEqual(writes(calls), [], card);
+  }
+});
+
+test('an Ultra Happy Heart on a character that is not banned is refused with the engine\'s words, before any write', async () => {
+  for (const bannedUntil of [null, new Date(Date.now() - 1000).toISOString()]) {
+    const { run, calls } = playOn('ultra-happy-heart', asCharacter({ warnPoints: 3, bannedUntil }));
+    const out = await run();
+    assert.deepEqual({ status: out.status, body: out.body }, { status: 400, body: { field: 'config', error: 'this character is not banned' } });
+    assert.deepEqual(writes(calls), []);
+  }
+});
+
+test('Take the Fall on one\'s own post is refused with the engine\'s words, before any write', async () => {
+  const post = { reach: 'post', act: target, kind: 'post', length: 10, body: 'x'.repeat(10), effects: [], author: id };
+  const { dbs, calls } = pair({ whoami, card_target_reach: post, play_card: { id: 'k', kind: 'card' } });
+  const out = await runAction(dbs, instance, { action: 'playCard', card: 'take-the-fall', character: id, target, config: {}, message: '' });
+  assert.deepEqual({ status: out.status, body: out.body }, { status: 400, body: { field: 'config', error: "Take the Fall is played on another character's post" } });
+  assert.deepEqual(writes(calls), []);
+});
+
+test('each discipline card lands otherwise, and the RPC carries no argument beyond any card\'s', async () => {
+  const sent = async (card: string, read: Record<string, unknown>, reach: 'post' | 'character') => {
+    const { dbs, calls } = pair({ whoami, card_target_reach: read, play_card: { id: 'k', kind: 'card' } });
+    const out = await runAction(dbs, instance, { action: 'playCard', card, character: id, target, ...(reach === 'character' ? { reach, post: target } : {}), config: {}, message: '' });
+    assert.equal(out.status, 200, `${card}: ${JSON.stringify(out.body)}`);
+    const call = writes(calls);
+    assert.equal(call.length, 1, card);
+    return Object.keys(JSON.parse(call[0]!.slice('service:play_card:'.length))).sort();
+  };
+  const ours = [...await sent('happy-heart', asCharacter({ warnPoints: 4, bannedUntil: null }), 'character')];
+  assert.deepEqual(await sent('super-happy-heart', asCharacter({ warnPoints: 1, bannedUntil: null }), 'character'), ours);
+  assert.deepEqual(await sent('ultra-happy-heart', asCharacter({ warnPoints: 0, bannedUntil: new Date(Date.now() + 1e6).toISOString() }), 'character'), ours);
+  const post = { reach: 'post', act: target, kind: 'post', length: 10, body: 'x'.repeat(10), effects: [], author: whoami };
+  // Another character's post: the same arguments as any card cast on a post (Stick Around's), and none of its own.
+  assert.deepEqual(await sent('take-the-fall', post, 'post'), await sent('stick-around', post, 'post'));
+});
+
+test('a play on a phrase inside a quote lands when card_target_reach reports the post forged (a doctored quote is the poster\'s own words), and is refused inside an honest one', async () => {
+  const quoted = '0f8fad5b-d9cb-469f-a165-70867728950e';
+  const body = `[quote=${quoted}]cats[/quote] dogs`;
+  const play = async (forged?: string[]) => {
+    const { dbs } = pair({ whoami, card_target_reach: { reach: 'post', act: target, kind: 'post', length: body.length, body, effects: [], ...(forged ? { forged } : {}) }, play_card: { id: 'k', kind: 'card' } });
+    return runAction(dbs, instance, { action: 'playCard', card: 'autocorrect', character: id, target, config: { phrase: 'cats', replacement: 'dogs' }, message: '' });
+  };
+  assert.equal((await play(undefined)).status, 400, 'an honest quote is another post\'s words');
+  assert.equal((await play([quoted])).status, 200, 'a forged one is the poster\'s own');
+});
+
+test('the catch-all and the lost answer are typed in core.ts and held equal to the screen\'s words', async () => {
+  assert.equal(BROKE, 'something went wrong. Try again');
+  const db: Db = { rpc: async () => { throw new TypeError('x'); } };
+  const out = await runAction({ player: db, service: db }, instance, { action: 'buyCard', slot: id, price: 100 });
+  assert.deepEqual(out.body, { error: BROKE, sent: false });
+  const lost: Db = { rpc: async () => { throw new Error('the connection dropped'); } };
+  const l = await runAction({ player: lost, service: lost }, instance, { action: 'post', thread: id, character: id, body: 'x' });
+  assert.deepEqual({ status: l.status, body: l.body }, { status: 503, body: { error: LOST_ANSWER } });
+});
+
+test('a DatabaseError thrown by the write without the refusal hint is the catch-all, since a refused statement wrote nothing', async () => {
+  const db: Db = { rpc: async () => { throw new DatabaseError('post: boom', '23505', 409, 'duplicate key'); } };
+  const out = await runAction({ player: db, service: db }, instance, { action: 'post', thread: id, character: id, body: 'x' });
+  assert.deepEqual(out, { status: 500, body: { error: BROKE, sent: false } });
+});
+
+test('a write that returned keeps its answer when building the live updates throws: 200, no broadcasts, logged', async () => {
+  // A getter that throws makes the post's broadcast builder throw, with no change to production code.
+  let threw = 0;
+  const answer = { id, get sprung(): unknown { threw++; throw new Error('boom building live'); } };
+  const db: Db = { rpc: async <T>() => answer as T };
+  const logged: unknown[][] = [];
+  const was = console.error;
+  console.error = (...a: unknown[]) => { logged.push(a); };
+  try {
+    const out = await runAction({ player: db, service: db }, instance, { action: 'post', thread: id, character: id, body: 'x' });
+    assert.equal(out.status, 200);
+    assert.equal(out.body, answer);
+    assert.deepEqual(out.broadcasts, []);
+  } finally { console.error = was; }
+  assert.equal(threw, 1, 'the fixture threw from the builder');
+  assert.equal(logged.length, 1);
+  assert.equal(logged[0]![1], 'post');
+});
+
+test('the service path keeps the write\'s answer too when building its live updates throws: 200, no broadcasts, logged with its rpc', async () => {
+  let threw = 0;
+  const answer = { id: 'k', kind: 'card', get sprung(): unknown { threw++; throw new Error('boom building live'); } };
+  const { dbs } = pair({ whoami, card_target_reach: asCharacter({ warnPoints: 4, bannedUntil: null }), play_card: answer });
+  const logged: unknown[][] = [];
+  const was = console.error;
+  console.error = (...a: unknown[]) => { logged.push(a); };
+  try {
+    const out = await runAction(dbs, instance, { action: 'playCard', card: 'happy-heart', character: id, target, reach: 'character', post: target, config: {}, message: '' });
+    assert.equal(out.status, 200);
+    assert.equal(out.body, answer);
+    assert.deepEqual(out.broadcasts, []);
+  } finally { console.error = was; }
+  assert.ok(threw > 0, 'the fixture threw from the builder');
+  assert.equal(logged.length, 1);
+  assert.equal(logged[0]![1], 'play_card');
+});
+
+test('a plain Error while the write was in flight may have landed: the lost answer, 503, no sent false', async () => {
+  const db: Db = { rpc: async () => { throw new Error('the connection dropped'); } };
+  const out = await runAction({ player: db, service: db }, instance, { action: 'post', thread: id, character: id, body: 'x' });
+  assert.deepEqual(out, { status: 503, body: { error: LOST_ANSWER } });
+});
+
+// An answer that is not PostgREST's JSON says nothing about whether the write ran, so a plain resend could duplicate the Act.
+const answering = (answers: Record<string, () => Response>) => {
+  const fetch = (async (url: string) => (answers[url.split('/').pop()!] ?? (() => new Response('1', { status: 200 })))()) as unknown as typeof globalThis.fetch;
+  return actDbs({ url: 'https://p.example', key: 'service', publishable: 'sb_publishable_p', session: 'tok', fetch, sleep: async () => {} });
+};
+const posting = { action: 'post', thread: id, character: id, body: 'x' };
+
+test('a write answered with something that is not PostgREST\'s JSON may have run: the lost-answer words, with no `sent`', async () => {
+  const was = console.error;
+  console.error = () => {};
+  try {
+    for (const [name, answer] of [
+      ['a 200 whose body is not JSON', () => new Response('<html>ok</html>', { status: 200 })],
+      ['a proxy\'s 520 page', () => new Response('<html>Unknown error</html>', { status: 520 })],
+      ['a 500 in plain text', () => new Response('upstream broke', { status: 500 })],
+    ] as const) {
+      const out = await runAction(answering({ post: answer }), instance, posting);
+      assert.deepEqual(out, { status: 503, body: { error: LOST_ANSWER } }, name);
+      assert.equal('sent' in (out.body as object), false, name);
+    }
+  } finally { console.error = was; }
+});
+
+test('a write PostgREST itself refused (its own JSON error) wrote nothing: the broke words, sent false', async () => {
+  const was = console.error;
+  console.error = () => {};
+  try {
+    const out = await runAction(answering({ post: () => new Response(JSON.stringify({ code: '23505', message: 'duplicate key' }), { status: 409 }) }), instance, posting);
+    assert.deepEqual(out, { status: 500, body: { error: BROKE, sent: false } });
+  } finally { console.error = was; }
+});
+
+test('a read before the write answered with something that is not JSON wrote nothing: the broke words, sent false', async () => {
+  const was = console.error;
+  console.error = () => {};
+  try {
+    const out = await runAction(answering({ whoami: () => new Response('<html>ok</html>', { status: 200 }) }), instance, { action: 'buyCard', slot: id, price: 100 });
+    assert.deepEqual(out, { status: 500, body: { error: BROKE, sent: false } });
+  } finally { console.error = was; }
 });

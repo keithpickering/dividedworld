@@ -28,6 +28,7 @@ beforeEach(() => {
   Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get: () => 300 });
 });
 afterEach(() => {
+  document.documentElement.style.removeProperty('--kb-toolbar-height');
   holder.remove();
   for (const [proto, key, descriptor] of originals) { if (descriptor) Object.defineProperty(proto, key, descriptor); else delete (proto as unknown as Record<string, unknown>)[key]; }
   vi.restoreAllMocks();
@@ -67,6 +68,14 @@ describe('where the float stands', () => {
     const low = stage({ anchor: { top: 620, left: 300, right: 330, bottom: 650 } });
     placeFloat(low.wrap, low.box, low.anchor, false);
     expect([low.wrap.style.top, low.box.style.height]).toEqual([`${DOCK_INSET}px`, `${700 - 2 * DOCK_INSET}px`]);
+  });
+
+  test('on a board page the dock starts below the browser toolbar (--kb-toolbar-height), 16px under it', () => {
+    document.documentElement.style.setProperty('--kb-toolbar-height', '30px');
+    const s = stage();
+    placeFloat(s.wrap, s.box, s.anchor, false);
+    expect(s.wrap.style.top).toBe(`${30 + DOCK_INSET}px`);
+    expect(s.box.style.height).toBe(`${700 - (30 + DOCK_INSET) - DOCK_INSET}px`);
   });
 
   test('without a HUD it is docked to the window\'s foot', () => {
@@ -137,6 +146,15 @@ describe('the room it takes from the page', () => {
     view.unmount();
     expect(root.getAttribute('data-kb-float')).toBeNull();
     expect(root.style.getPropertyValue('--kb-float-right')).toBe('');
+  });
+
+  test('a dock scrolls a post that stands under the browser toolbar down to the line 16px below it', () => {
+    document.documentElement.style.setProperty('--kb-toolbar-height', '30px');
+    const scroll = vi.fn();
+    window.scrollBy = scroll as unknown as typeof window.scrollBy;
+    const s = stage({ post: { top: 20, left: 100, right: 400, bottom: 300 } });
+    mount(s, false, undefined, s.post);
+    expect(scroll).toHaveBeenLastCalledWith(0, 20 - 46);
   });
 
   test('a dock that moved the post out of the window scrolls it back in once, and not again for a placement that moves nothing', async () => {
@@ -229,6 +247,43 @@ describe('placing again', () => {
     const s = stage();
     placeFloat(s.wrap, s.box, s.anchor, true);
     expect(s.box.style.maxHeight).toBe(`${700 - 4}px`);
+  });
+
+  test('a low sheet takes the low share of the room, and a dock ignores it (the owner, 2026-11-21: a replay is hard to see under the full sheet)', () => {
+    const real = Element.prototype.getBoundingClientRect;
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return this.hasAttribute(PROBE_ATTRIBUTE) ? new DOMRect(0, 0, 0, 856) : real.call(this);
+    });
+    height = 600;
+    const s = stage();
+    placeFloat(s.wrap, s.box, s.anchor, true, null, true);
+    const low = Math.floor((856 - 100 - 4) * 0.28);
+    expect(s.box.style.maxHeight).toBe(`${low}px`);
+    placeFloat(s.wrap, s.box, s.anchor, true, null, false);
+    expect(s.box.style.maxHeight).toBe(`${Math.floor((856 - 100 - 4) * 0.55)}px`);
+    placeFloat(s.wrap, s.box, s.anchor, false, null, true);
+    expect(s.box.style.height).toBe(`${700 - 2 * DOCK_INSET}px`);
+  });
+
+  test('a sheet held low is placed again, and the page scrolled for its new height', async () => {
+    const scroll = vi.fn();
+    window.scrollBy = scroll as unknown as typeof window.scrollBy;
+    height = 600;
+    const s = stage({ anchor: { top: 620, left: 300, right: 330, bottom: 650 } });
+    const anchor = { current: s.anchor as HTMLElement | null };
+    const shown = (low: boolean) => (
+      <KayfaProvider value={kayfa}>
+        <Float label="Lens" surface="effect" anchor={anchor} sheet low={low} onClose={() => {}}>words</Float>
+      </KayfaProvider>
+    );
+    const view = render(shown(false));
+    const box = document.querySelector<HTMLElement>('.kb-float-box')!;
+    const tall = box.style.maxHeight;
+    expect(scroll).toHaveBeenCalledTimes(1);
+    view.rerender(shown(true));
+    await frame();
+    expect(parseFloat(box.style.maxHeight)).toBeLessThan(parseFloat(tall));
+    expect(scroll).toHaveBeenCalledTimes(2);
   });
 
   test('nothing moved, nothing is placed: a scroll with the anchor and the float where they were leaves the placement alone', async () => {

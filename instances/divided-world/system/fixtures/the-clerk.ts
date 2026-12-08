@@ -9,6 +9,12 @@
 import type { Persona } from '../../../../engine/rules/types.ts';
 import { PRONOUN_PRESETS } from '../../../../engine/rules/pronouns.ts';
 import { persona } from '../persona.ts';
+import { STOCK_LINE_KEYS } from '../../../../engine/system/stock.ts';
+
+/** Placeholder lines, one for every standing order: a fixture is never in the roster, so it says the same plain line everywhere. */
+const PLACEHOLDER_LINES = Object.fromEntries(STOCK_LINE_KEYS.map((k) => [k, ['A line.']])) as unknown as Persona['stockLines'];
+/** Placeholder concessions, for the same reason. */
+const PLACEHOLDER_CONCESSIONS = ['A line, {who}.', 'Another line, {who}.', 'A third line.'];
 
 const name = 'Clerk-O-Tron 3000 (placeholder)';
 const title = 'Placeholder Boss: the petty clerk';
@@ -18,6 +24,8 @@ export const theClerk: Persona = {
   name,
   title,
   signature: 'Per my previous announcement. (Placeholder Boss.)',
+  stockLines: PLACEHOLDER_LINES,
+  concessions: PLACEHOLDER_CONCESSIONS,
   startingHobby: 'stamping things (rubber stamps, official seals, anything with a form number)',
   temperament: 'Petty, bureaucratic and wounded. Treats every feud as a filing error.',
   phases: { honeymoon: { weeklyMoves: 3, bankCap: 6 } },
@@ -29,6 +37,8 @@ export const theClerk: Persona = {
   voice: 'chat',
   pronouns: PRONOUN_PRESETS.it,
   persuadedBy: 'DRAFT: a citation of the thread\'s own numbers or a form filled in correctly; you are unmoved by volume.',
+  takesTheCrowd: 'Every reaction to your own posts is an item to log, in triplicate, and a cold one is a procedural grievance: you were told the paperwork was in order.',
+  takesACard: 'You file the words a card put in a post under the author\'s name and number, and you send the card a courtesy notice that it has been noted.',
   selfPrompt: persona({
     name,
     title,

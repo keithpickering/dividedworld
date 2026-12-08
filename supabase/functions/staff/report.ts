@@ -11,7 +11,8 @@
  *      row) is told the post, the thread, the board's premise, the rules in force, the reporter's public name and reason, and nothing about who owns anything.
  *   3. The answer is repaired (repairReport): a verdict that is none of the three, a charge naming no rule in force (the premise at the minor band), a line cut to
  *      280, the Mod's one move held to its office. The call's record is kept (`record_staff_call`, cause the report), then `close_report` writes the verdict and the
- *      visit, then the Mod's move is queued (`apply_mod_move`, caused by the report; a move the database refuses costs the verdict nothing).
+ *      visit, or, where the visit verdict opens none, the verdict and the price's refund, in one transaction, then the Mod's move is queued (`apply_mod_move`, caused
+ *      by the report; a move the database refuses costs the verdict nothing).
  *   4. **A failed judgment refunds it.** A call that failed or was rejected, a verdict that cannot be repaired, a Mod who is not a Mod now, a database error before the
  *      verdict is written: `refund_report`, which acts once and refuses a report that already has a verdict, so a lost answer to `close_report` is never a double effect.
  *      The report Act stays, with no verdict, and the player can make it again. A report whose function died before it could refund is refunded by the filing run
@@ -30,10 +31,13 @@ import { DUTY_SPECS } from '../../../engine/system/duties.ts';
 import { REPORT_RULE, repairReport, reportPrompt, type RuleLine } from '../../../engine/system/judgment.ts';
 import type { Models } from '../../../engine/system/model.ts';
 import type { Trim } from '../../../engine/system/validate.ts';
+import { seeOf } from '../_shared/diary-reads.ts';
 import { DatabaseError, TransportError, barredAnswer, sessionRefused, type Db } from '../_shared/rpc.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
 import { AnswerRejected } from '../_shared/models/index.ts';
-import { instanceSet, learnMod, postFor, pronounsOfCharacter, readModGroups, said, threadFor, type ThreadRead } from './core.ts';
+import { instanceSet, judgedRead, learnMod, pronounsOfCharacter, said } from './core.ts';
+import { readModGroups } from '../_shared/mod-groups.ts';
+import { readContext } from '../_shared/pool-read.ts';
 import { playerDoor, type DoorAnswer, type DoorDeps } from './door.ts';
 
 export type ReportAnswer = DoorAnswer;
@@ -60,6 +64,8 @@ interface Closed {
   readonly verdict_act?: string;
   readonly visit?: string | null;
   readonly line?: string;
+  /** A visit verdict that opened no visit: the price went back in the same transaction, and why. */
+  readonly refund?: { readonly why: 'veiled' | 'visited'; readonly amount: number };
 }
 
 const answer = (status: number, body: Record<string, unknown>): ReportAnswer => ({ status, body });
@@ -110,26 +116,28 @@ async function refund(db: Db, opened: Opened): Promise<ReportAnswer> {
 async function judge(db: Db, getModels: () => Promise<Models>, instance: Instance, opened: Opened): Promise<ReportAnswer> {
   const tuned = await withDatabaseSettings(instance, db);
   const settings = tuned.settings;
-  const mod = await learnMod(db, tuned.system.roster, settings, opened.staff);
+  const mod = await learnMod(db, tuned.system.roster, settings, opened.staff, seeOf(tuned, Date.now()));
   if (!mod.persona || mod.standing?.office !== 'mod' || !mod.career) throw new Error(`${opened.staff} is not a Mod now`);
   const standing = mod.standing;
 
   const rules = await db.rpc<RuleLine[]>('rules_in_force', { board: opened.board.id });
-  const read = await db.rpc<ThreadRead>('pool_thread', { in_thread: opened.thread, most: settings.pool.chatterThreadPosts, chars: settings.digestExcerptChars, also: opened.post });
+  const heard = await judgedRead(db, settings, opened.thread, opened.staff, opened.post, readContext(tuned, Date.now()));
+  // A post the read does not hold (hidden since the report, or gone) is not ruled on: nothing is judged, and the report is refunded as any report the Mod could not hear is.
+  if (!heard.judged) throw new Error('the reported post cannot be read');
   const fallback = instanceSet(settings);
-  const post = postFor(read, opened.post, fallback, { name: 'a character' });
   const groups = await readModGroups(db, standing);
   const context = {
     allowance: standing.allowance, beat: standing.beat.map((b) => b.id), ruleDaysMost: settings.modBots.ruleDaysMost, expiryLeastHours: settings.moveExpiryLeastHours, rules,
+    threadBoards: new Map([[opened.thread.toLowerCase(), opened.board.id.toLowerCase()]]),
     ...(groups ? { groups: groups.facts } : {}),
   };
   const frame = reportPrompt({
     ...(groups ? { conferred: groups.conferred } : {}),
-    persona: mod.persona, office: 'mod', offices: tuned.system.offices, pronouns: mod.pronouns, order: standing.order, career: mod.career, memory: mod.memory, notes: mod.notes, rules, allowance: standing.allowance, beat: standing.beat,
+    persona: mod.persona, office: 'mod', offices: tuned.system.offices, pronouns: mod.pronouns, order: standing.order, career: mod.career, memory: mod.memory, notes: mod.notes, ...mod.read, rules, allowance: standing.allowance, beat: standing.beat,
     ruleDaysMost: settings.modBots.ruleDaysMost, expiryLeastHours: settings.moveExpiryLeastHours, names: (id) => mod.names[id] ?? 'a character',
-    board: opened.board, thread: threadFor(read, fallback), post,
+    board: opened.board, thread: opened.thread, title: heard.title, read: heard.read,
     reporter: { name: opened.reporter.name, pronouns: await pronounsOfCharacter(db, opened.reporter.id, fallback) }, reason: opened.reason,
-    limits: { threadPosts: settings.pool.chatterThreadPosts, excerptChars: settings.digestExcerptChars, titleMaxLength: settings.titleMaxLength },
+    limits: { titleMaxLength: settings.titleMaxLength },
   });
 
   // The call. A transport failure was retried inside models(); what comes back is an answer, a rejection, or a failure.
@@ -172,6 +180,7 @@ async function judge(db: Db, getModels: () => Promise<Models>, instance: Instanc
   }
   return answer(200, {
     report: opened.report, verdict: closed.verdict ?? verdict, line: closed.line ?? repaired.line, visit: closed.visit ?? null,
+    refund: closed.refund ?? null, answer: closed.verdict_act ?? null,
     ...(move !== undefined ? { move } : {}),
   });
 }

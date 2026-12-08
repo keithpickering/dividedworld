@@ -13,24 +13,27 @@
 import type { CSSProperties } from 'react';
 import { useKayfa } from '../context.tsx';
 import type { PronounSet } from '../../rules/pronouns.ts';
+import { isPost } from '../../rules/types.ts';
 import type { Act } from '../data/api.ts';
 import { usePlayer } from '../player.tsx';
 import { useThread } from '../thread/context.ts';
 import { pageOf, threadHref } from '../thread/pages.ts';
 import { faceOf, withCardEconomy } from './faces.ts';
-import { landing, landingOn } from './land.ts';
+import { landingOn, waysOn } from './land.ts';
 import { playOf, reachesOf, type BeyondPost, type CardRules, type CardTarget, type Play } from '../../rules/cards.ts';
 import { useRest } from '../glass/prepared.ts';
 import { usePlay, type PlayTarget } from './play.tsx';
-import { livePlays, usePlays, type Plays } from './plays.ts';
+import { livePlays, stackPlays, usePlays, type Plays } from './plays.ts';
+import { usePostVersion } from './tails.ts';
+import { usePierce } from './pierce.ts';
 import type { Id } from '../data/api.ts';
 import { lowerFirst } from '../copy-words.ts';
 
 /** The post a play lands on, as the hand and the form name it. */
 function useTarget(act: Act): PlayTarget | null {
-  const { thread, perPage, summary, plays, nameOf, know } = useThread();
-  if (act.kind !== 'post' || act.seq === null) return null;
-  return { post: act, board: summary.board, title: summary.title, author: act.character === null ? lowerFirst(nameOf(null)) : nameOf(act.character), to: threadHref(thread, pageOf(act.seq, perPage), act.seq), plays, know: know ?? (async () => {}) };
+  const { thread, perPage, summary, plays, nameOf, staffOf, know, knowAgain, reread } = useThread();
+  if (!isPost(act.kind) || act.seq === null) return null;
+  return { post: act, board: summary.board, title: summary.title, author: act.character === null ? lowerFirst(nameOf(null)) : nameOf(act.character), ...(staffOf?.(act.character) ? { staff: true } : {}), to: threadHref(thread, pageOf(act.seq, perPage), act.seq), plays, know: know ?? (async () => {}), ...(knowAgain ? { knowAgain } : {}), ...(reread ? { reread } : {}) };
 }
 
 /** What the ghost mark is named by its card's play: "Play Whoops! on post 41", "Set Card Collector face down on post 41", "Use Force Field on post 41". */
@@ -42,13 +45,16 @@ export function ghostName(card: string, play: Play, seq: number): string {
 export function GhostMark({ act }: { readonly act: Act }) {
   const play = usePlay();
   const { hudCharacter, actingCharacters } = usePlayer();
-  const { instance, settings, ui } = useKayfa();
-  const { plays } = useThread();
+  const { api, instance, settings, ui } = useKayfa();
+  const { plays, underOf } = useThread();
   const here = usePlays(plays, act.id);
+  const version = usePostVersion(act.id);
+  /* The acting character's live pierce, read once for the page and shared by every post's mark. */
+  const pierce = usePierce(hudCharacter?.id ?? null, plays, play?.armed != null)?.upTo;
   const target = useTarget(act);
   const rules = play?.armed == null ? undefined : instance.cards.find((c) => c.key === play.armed);
   /* Rest or focus on the mark reads the post early, so the press that follows opens the form at once (glass/prepared.ts). */
-  const rest = useRest(() => { if (play && rules && target) play.readyForm(rules.key, target); });
+  const rest = useRest(() => (play && rules && target ? play.readyForm(rules.key, target) : undefined));
   if (!play || !hudCharacter || !target || act.seq === null || !rules) return null;
   /* While a compose is open on another post, this post offers nothing: the picked post stands alone. `compose` is the signed-in account's own, so an ended one hides nothing. */
   if (play.compose !== null && play.compose.target.post?.id !== act.id) return null;
@@ -56,10 +62,10 @@ export function GhostMark({ act }: { readonly act: Act }) {
   const how = playOf(rules);
   const own = actingCharacters.some((c) => c.id === act.character);
   if ((how === 'set' || how === 'use') && !own) return null;
-  const context = { cards: instance.cards };
-  /* A Move on one's own post may also be set face down (a ward never blocks that): the mark is offered where either lands, and named for the choice the form keeps. */
-  const casts = landing(rules, act, here.plays, context).ok;
-  const sets = how === 'cast' && own && landing(rules, act, here.plays, { ...context, faceDown: true }).ok;
+  /* A reply drawn under a post takes no card that replies: asked of the rules with the post it is under, so no ghost mark is drawn for one. */
+  const under = underOf?.(act.id);
+  /* A Move on one's own post may also be set face down (a ward never blocks that): the mark is offered where either lands, and named for the choice the form keeps. The play form reads the same answer (waysOn). */
+  const { cast: casts, set: sets } = waysOn(rules, act, here.plays, { cards: instance.cards, own, now: api.now(), postEffects: instance.settings.postEffects, states: here.states, version, ...(under === undefined ? {} : { under }), ...(pierce === undefined ? {} : { pierce }) });
   if (!casts && !sets) return null;
   const down = sets && (play.faceDown || !casts);
   const cardUi = ui.cards.find((c) => c.key === rules.key);
@@ -121,6 +127,8 @@ export interface ReachAt {
   readonly to: string;
   readonly plays: Plays;
   readonly know: (characters: readonly (Id | null)[]) => Promise<void>;
+  /** Have the thread read characters again, for a play that changes a postbit as it lands. */
+  readonly knowAgain?: (characters: readonly (Id | null)[]) => Promise<void>;
   /** Where focus goes when the form closes: the post's article, the thread's title, the board's title; the ghost itself may be gone. */
   readonly focusBack: () => HTMLElement | null;
 }
@@ -140,8 +148,9 @@ export function ReachGhost({ at }: { readonly at: ReachAt }) {
   const here = usePlays(at.plays, at.target);
   const onThread = usePlays(at.plays, at.thread ?? '');
   const onBoard = usePlays(at.plays, at.board ?? '');
+  const pierce = usePierce(hudCharacter?.id ?? null, at.plays, play?.armed != null)?.upTo;
   const rules = play?.armed == null ? undefined : instance.cards.find((c) => c.key === play.armed);
-  const rest = useRest(() => { if (play && rules) play.readyForm(rules.key, { post: at.fromPost, reach: { reach: at.reach, target: at.target, name: at.name }, title: at.title, author: at.name, to: at.to, plays: at.plays, know: at.know }); });
+  const rest = useRest(() => (play && rules ? play.readyForm(rules.key, { post: at.fromPost, reach: { reach: at.reach, target: at.target, name: at.name }, title: at.title, author: at.name, to: at.to, plays: at.plays, know: at.know, ...(at.knowAgain ? { knowAgain: at.knowAgain } : {}) }) : undefined));
   if (!play || !hudCharacter || !rules || !reachesOf(rules).includes(at.reach)) return null;
   /* A compose is open on a post, which is never this target: it offers nothing until the compose ends. */
   if (play.compose !== null) return null;
@@ -156,9 +165,10 @@ export function ReachGhost({ at }: { readonly at: ReachAt }) {
     ...(at.board ? { board: livePlays(onBoard.plays, api.now()).filter((p) => p.reach === 'board').map(effect) } : {}),
   };
   const goal = { reach: at.reach, [at.reach]: at.target } as unknown as CardTarget;
-  if (!landingOn(rules, goal, livePlays(here.plays, api.now()), { cards: instance.cards, above }).ok) return null;
+  /* No version is passed: the limit is asked only of a post target (`roomOnPost`), so a play beyond a post never compares one. */
+  if (!landingOn(rules, goal, stackPlays(here.plays, api.now()), { cards: instance.cards, above, now: api.now(), postEffects: instance.settings.postEffects, states: here.states, ...(pierce === undefined ? {} : { pierce }) }).ok) return null;
   const face = faceOf(rules, ui.cards.find((c) => c.key === rules.key), withCardEconomy(instance.settings, settings.cardEconomy), ui.copy.cardKinds);
-  const target: PlayTarget = { post: at.fromPost, reach: { reach: at.reach, target: at.target, name: at.name, ...(at.pronouns ? { pronouns: at.pronouns } : {}), above }, title: at.title, author: at.name, to: at.to, plays: at.plays, know: at.know, focusBack: at.focusBack };
+  const target: PlayTarget = { post: at.fromPost, reach: { reach: at.reach, target: at.target, name: at.name, ...(at.pronouns ? { pronouns: at.pronouns } : {}), above }, title: at.title, author: at.name, to: at.to, plays: at.plays, know: at.know, ...(at.knowAgain ? { knowAgain: at.knowAgain } : {}), focusBack: at.focusBack };
   return (
     <button
       type="button" className="kb-mark kb-meta-tile kb-ghost-mark" aria-label={reachGhostName(rules.name, how, at.name)} data-kb-card={rules.key} data-kb-alignment={rules.alignment} data-kb-reach={at.reach}

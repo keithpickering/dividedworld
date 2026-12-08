@@ -22,7 +22,10 @@ The engine's core loop is built (`docs/plans/2026-10-28-core-loop-engine-plan.md
   keyboard flows in `e2e/`, which need a browser).
 - `npm run build`: the guard chain (`tools/build.mjs`), which CI runs on every ready pull request.
 - `npm run test:sql`: the migrations replayed into a scratch database on a local Postgres, with the assertion files and
-  end-to-end tests in `supabase/tests/` (`tools/test-sql.mjs`; it refuses any database but localhost).
+  end-to-end tests in `supabase/tests/` (`tools/test-sql.mjs`; it refuses any database but localhost). Every file's
+  sessions load pg-safeupdate, as a deployed instance's client sessions do, so the local Postgres needs it:
+  `scripts/install-safeupdate.sh` builds it from its pinned commit for each server under `/usr/lib/postgresql/*`
+  (`scripts/setup-container.sh` runs it, and a web session's start hook runs it when it is missing).
 - `tools/export-instance.mjs` and `tools/import-instance.mjs`: an instance's every table, private ones included, out to
   a directory and back into a fresh instance.
 
@@ -30,8 +33,9 @@ The engine's core loop is built (`docs/plans/2026-10-28-core-loop-engine-plan.md
 
 A rehearsal runs the real schema and the real scheduled jobs on a Postgres of its own, on a fake clock, through a
 scenario's days, with filler players acting as people would (`docs/plans/2026-11-11-system-rehearsal-design.md`). It
-needs Linux, the Postgres binaries under `/usr/lib/postgresql/*` and libfaketime (`apt-get install -y postgresql
-faketime`). It touches no deployed database.
+needs Linux, the Postgres binaries under `/usr/lib/postgresql/*`, libfaketime (`apt-get install -y postgresql
+faketime`) and pg-safeupdate (`scripts/install-safeupdate.sh`), which its connection loads once the migrations are in.
+It touches no deployed database.
 
     npm run rehearse -- small-circle-reign --stub --days 2
 
@@ -44,7 +48,7 @@ faketime`). It touches no deployed database.
   reach it), and any scenario field as `--players 6` or, for a range, `--postsPerDay 1-3`.
 - `--strong <model>`: the strong tier's model for this run, one the Anthropic price table lists
   (`supabase/functions/_shared/models/prices.ts`); left out, the instance's. The report and `log.json` name it.
-- `--light <model>`: the same for the light tier.
+- `--steady <model>` and `--light <model>`: the same for the steady and light tiers.
 - The report (`report.html`, with `log.json`) is written under `rehearsals/`, which git ignores; the command prints its
   path. `npm run test:rehearse` runs the tests that need Postgres and libfaketime.
 - A live run needs an Anthropic key in `ANTHROPIC_API_KEY`, passed from a variable rather than typed out, so the key
@@ -100,6 +104,18 @@ instead (`docs/plans/2026-11-02-api-keys-design.md`).
 4. Stay on the `<ref>.supabase.co` address. A custom Supabase domain would be refused by the site's
    Content-Security-Policy, which allows `https://*.supabase.co` and `wss://*.supabase.co` alone (`netlify.toml`, kept
    equal to `web/headers.ts`); adding one means changing both in a pull request first.
+5. **The Data API's pool.** PostgREST, which answers every read, keeps a pool of database connections, and a page's
+   query plan is kept on the connection that made it. A plan is only used again if the same connection is used
+   again, so the pool is kept small and its connections are kept alive. Each connection holds about 26 MB of kept
+   plans once it has served every kind of page, and a planning needs about 105 MB for a moment. Divided World
+   declares a pool of 2 and an idle time of 60 seconds in `instances/divided-world/data-api.json`, and the release
+   (step 9) sets the project to that every night, writing only when the deployed value differs, so a night with
+   nothing to change does not restart the API's pool. Nothing is set by hand. To choose a pool on a larger compute
+   size, add up the pool times 26 MB, plus 105 MB for each connection that could plan at once, and keep the sum
+   inside the memory Postgres leaves free; with room to spare, declare a bigger `pool`, or `null` for Supabase's
+   automatic pool. A self-hosted Supabase has no management API for this: set PostgREST's `db-pool` and
+   `db-pool-max-idletime` to the same two values instead. `tools/check-data-api.mjs` is the tool the release runs,
+   and `docs/plans/2026-11-15-warm-reads-design.md` has the reasoning.
 
 ### 3. Supabase: the schema
 
@@ -169,7 +185,7 @@ which key to make; `settle`, `meet` and `seed` with no `kayfabb_jobs` key answer
 rest as secrets, under **Edge Functions > Secrets** or with the CLI:
 
 - `ANTHROPIC_API_KEY`: the model provider's key for The System. It is read only while the instance's `systemEnabled`
-  setting is on, which Divided World ships off (issue #73 turns it on); setting the key now does no harm.
+  setting is on, which Divided World ships on (the launch design, `docs/plans/2026-11-13-launch-design.md`, section 5).
 - `KAYFABB_PROFILE`: `playtest` for the playtest's three-week season and seven-day Turn cooldown; leave it unset for
   the full game's numbers. Any other value is refused (`supabase/functions/_shared/instance.ts`).
 - `SYSTEM_COMPLETIONS_URL`: the base address of the old voice's server (below), such as `https://old-voice.example.org`,
@@ -213,6 +229,25 @@ the tail is written in the background, so speed matters little. On Ubuntu 24.04,
 8. Set `SYSTEM_COMPLETIONS_URL` and `SYSTEM_COMPLETIONS_KEY` as above, copying the key from `/etc/llama-server.env`
    straight into the dashboard. A cast of You Were Saying? then shows a call in `model_calls` with the outcome `ok`.
 
+You Were Saying? sends llama.cpp's own sampling fields (`top_k`, `min_p`, `repeat_penalty`, `repeat_last_n`,
+`ignore_eos`, and `logit_bias` by token id), so its server is `llama-server`; another server would need the request
+shaped for it (`docs/plans/2026-11-13-you-were-saying-voice-design.md`, sections 5 and 7).
+
+Five instance settings beside `oldVoice` say what the server's model can take, with Divided World's defaults in
+`instances/divided-world/settings.ts` (`docs/plans/2026-11-12-old-voice-window-design.md`):
+
+- `oldVoiceWindow` (1024): the model's context window in tokens, prompt and output together. Every old-voice prompt
+  is fitted to it, and one that still cannot fit is refused before it is sent.
+- `oldVoiceTokenizer` (`gpt2`): the counter the prompts are measured with (`engine/system/tokens.ts`). `gpt2` is exact
+  for GPT-2, GPT-Neo and GPT-J; `bytes` counts one token for each byte, a safe bound for any other model.
+- `oldVoicePromptFloor` (256): the least prompt a play leaves room for, so the most a card that writes may buy is the
+  window less this floor. A floor at or above the window leaves plays one token long, so keep it below.
+- `cardWriteFullShare` (0.9) and `cardWriteTopUps` (3): a tail shorter than this share of the length it bought is
+  continued from where it stopped, up to this many more calls, and what it wrote is kept.
+
+The window and the tokenizer change with the model: an instance that swaps GPT-2 XL for another model sets both, and
+the server's own context (`-c` above) to match.
+
 Then deploy them all:
 
 ```bash
@@ -243,23 +278,40 @@ a module is not found, stop there and file what it printed.
    ```
 
    It answers with how many settings, classes, reactions, cards and boards the instance holds. Seeding is safe to run
-   again, and every deploy that changes the instance's settings or vocabulary runs it again; it puts back the code's
-   numbers over any an admin tuned by hand.
+   again, and the Release workflow runs it every night (step 9). A settings row an admin has changed by hand is marked
+   as tuned (`settings.tuned_at`), and the seed keeps it: it only adds the keys the row lacks, at any depth, so a new
+   card's numbers still arrive in an economy row whose prices were retuned. A row nobody has tuned gets the code's
+   value (the economy row is merged key by key, with the code's numbers winning, so a card the code no longer sells
+   keeps its numbers). To hand a tuned row back to the code, clear its mark, and the next seed writes the code's value:
+
+   ```sql
+   update settings set tuned_at = null where key = '<key>';
+   ```
+
+   The seed answers 200 only when the settings it wrote make the instance whole. A tuned row holding a value the code
+   no longer accepts is answered 422, with each problem named. Your tuned values are untouched, since a tuned row is
+   only filled, but the rest of that seed has already been written, so the instance stays not whole until you fix
+   the row or hand it back. A seed the database refuses outright is a 422 too, and that one writes nothing.
 2. **Give the jobs their address and key.** The settlement and the meeting are called by `pg_cron` through `pg_net`
    with two secrets from Vault (`0071_jobs_key.sql`); until both exist those jobs send nothing. In **Integrations >
    Vault**, add `kayfabb_functions_url` with the value `https://<ref>.supabase.co` (no trailing slash), and
    `kayfabb_jobs_key` with the `kayfabb_jobs` secret key, which the jobs send in `apikey`. The Vault screen keeps the
    key out of the SQL editor's history. The next scheduled minute after both exist runs.
-3. **Check the schedules.** In the SQL editor:
-
-   ```sql
-   select jobname, schedule, active from cron.job order by jobname;
-   ```
-
-   It should list `kayfabb-meet`, `kayfabb-settle`, `kayfabb-system-tick` and `kayfabb-view-counts`. After the first
-   settlement time has passed (`settlementCron` in `instances/divided-world/settings.ts`),
-   `select * from cron.job_run_details order by start_time desc limit 10;` and the `settle` function's log say whether
-   it ran.
+3. **Check the schedules.** The admin **Jobs** page (`/admin/jobs`, from the strip's Jobs button or the Admin tab) reads
+   all ten jobs, each running or stopped since a time: `kayfabb-chatter`, `kayfabb-conceal`, `kayfabb-mail`,
+   `kayfabb-meet`, `kayfabb-search-rebuild`, `kayfabb-settle`, `kayfabb-staff`, `kayfabb-system-tick`,
+   `kayfabb-view-counts` and `kayfabb-write`. The seed's settings schedule them, so every one should read running within
+   its grace after the seed, and the two Vault entries of step 2 are what let the Edge Function jobs call out. The same
+   read runs every hour in the **Job health** workflow (`.github/workflows/job-health.yml`, in the `production`
+   environment, reading `SUPABASE_DB_URL`): it goes red, and GitHub emails you, when a job has stopped or is missing from
+   `cron.job`. It is apart from the Release workflow on purpose, so a stopped job never holds a release; run it once by
+   hand under **Actions > Job health > Run workflow** to see it green after a deploy. A `workflow_dispatch` run uses the branch it is dispatched from, so set the `production`
+   Environment's deployment-branch rule to allow `main` only (a setting in GitHub that the check cannot see). In the SQL editor,
+   `select * from job_status();` is the same read the page and the workflow make, and
+   `select jobname, schedule, active from cron.job order by jobname;` lists what is scheduled, with the times in
+   `instances/divided-world/settings.ts` (`settlementCron` and the rest).
+   `select * from cron.job_run_details order by start_time desc limit 10;` shows pg_cron's own record of what it
+   started.
 
 ### 7. Netlify: the site
 
@@ -274,7 +326,8 @@ a module is not found, stop there and file what it printed.
 3. Deploy, then under **Domain management** add `dw.gripe`, point its DNS at Netlify as Netlify says (or move the
    domain's DNS to Netlify), and let Netlify issue the certificate. Turn on **Force HTTPS**.
 4. `production` is moved only by the Release workflow (`.github/workflows/release.yml`), once a night: it builds
-   `main`'s head, runs the SQL suite and the e2e flows on it, and only then fast-forwards `production`. `main` is a
+   `main`'s head, runs the SQL suite and the e2e flows on it, deploys the schema, the functions and the seed (step
+   9), and only then fast-forwards `production`. `main` is a
    branch deploy the team can see. Under **Site configuration > Build & deploy > Branches and deploy contexts**, add
    `main` as a branch deploy.
 
@@ -290,11 +343,14 @@ the first account is opened with registration briefly open.
    ```
 
 2. On https://dw.gripe, sign up with your own address and type the code from the email. Your account opens.
-3. Make that account an admin, and close registration back to invites by seeding again (step 6.1), which writes
-   `invite` back:
+3. Make that account an admin, and close registration back to invites. Opening it in step 1 marked the row as tuned,
+   so a seed keeps `open` until you write `invite` back yourself. The row stays tuned after that. To hand it back to
+   the code, clear `tuned_at` in a statement of its own (step 6.1): a statement that changes the value marks the row
+   again.
 
    ```sql
    insert into admins (account) select id from auth.users where email = '<your address>';
+   update settings set value = '"invite"' where key = 'registrationMode';
    ```
 
 4. Sign in again and make invites for the players. An admin holds any number of open invites.
@@ -303,17 +359,110 @@ the first account is opened with registration briefly open.
 
 - Work through issue #130, the checks that could only be made against a real project, and record each one where it
   lives.
-- Every later deploy is the same in a shorter order: `supabase db push` and `supabase migration list` when there are
-  new migrations, `supabase functions deploy --use-api` when the functions, the engine or the instance changed, the
-  seed when the instance's settings or vocabulary changed, and the Release workflow moves the site once a night, or
-  when you dispatch it. Migrations and functions are not in the release yet. They join it when the first instance is
-  deployed (issue #243).
+- Every later deploy is the Release workflow's (`.github/workflows/release.yml`,
+  `docs/plans/2026-11-12-release-backend-design.md`), once a night or when you dispatch it. Once main's head has
+  passed every test, it applies the new migrations (`supabase db push`), sets the Data API's pool to the declared
+  one (step 2, item 5), deploys every Edge Function, runs the seed,
+  and only then moves the site. A red step stops everything after it, the site stays where it is, and the run's
+  summary names the step; the fix goes forward, and every step is safe to run again. It needs three things from you,
+  once, in this order:
+  1. In GitHub, under **Settings > Environments**, create an environment named `production`, limit its deployment
+     branches to `main`, and add four secrets to it: `SUPABASE_ACCESS_TOKEN`, `SUPABASE_PROJECT_REF`,
+     `SUPABASE_DB_URL` (the session pooler's connection string from the dashboard's **Connect** dialog) and
+     `KAYFABB_JOBS_KEY`. Until those four secrets exist the release goes red at `schema` and the site holds: GitHub
+     creates a missing environment empty on its first use, and the release's first check refuses an empty database
+     URL.
+  2. Merge the change that adds the backend jobs to the release.
+  3. Dispatch **Release** once and read its summary.
+- A deploy by hand is still possible, with the same commands as steps 3, 5 and 6.1 (`npx supabase` runs the version
+  `package.json` pins, the one the release runs), and the next release lands on top of it. Before it pushes, the
+  release checks that the database holds no migration the repository lacks, so SQL applied by hand without a
+  migration file turns it red.
+- The release applies the schema before it deploys the functions. `0350_quote_cut.sql` needs the new `conceal`
+  function live first, and its header says so under "Deploy order". It matters only on an instance that already
+  holds a quote of a hidden post nested more than 32 deep, which nothing on a screen shows you, so run
+  `select conceal_request_hidden_quoters();` in the SQL editor once, after the first release that carries it. It is
+  harmless where there is no such quote.
 - Keep an export. `tools/export-instance.mjs` writes every table and every avatar to a directory only you can read,
   and `tools/import-instance.mjs` brings it back into a fresh project. Use the database's session-pooler connection
   string from the dashboard's **Connect** dialog as `--from`, and the `default` secret key in `KAYFABB_STORAGE_KEY`.
   The export holds who plays every character, so keep it as private as the database.
 - The ledger of model calls (`model_calls`) is to be reconciled against Anthropic's bill monthly ("Cost is a column,
   not a report").
+
+### Relaunching on a new project
+
+To move Divided World onto a new Supabase project on invite day, leaving the test project behind, run these in order.
+The release (step 9) pushes the schema, deploys the functions and **seeds** whichever project the `production`
+environment's secrets (`SUPABASE_PROJECT_REF`, `SUPABASE_DB_URL` and `KAYFABB_JOBS_KEY`) name, every night, and the
+seed opens season 1. **Those secrets keep naming the test project until step 4.** If they named the new project
+earlier, the next night's release would seed it and open season 1 before the invitations go out.
+Do steps 2 to 5 in one sitting, between two nightly releases (05:13 UTC): a release that runs after step 2 has paused the
+test project, and before step 4 repoints the secrets, fails against the paused project, and one that runs between step 4
+and step 5 releases the site while it still points at the test project.
+
+1. **Before invite day: build the new project.** Do steps 2 to 5 of the first deploy on a new project: the project and
+   its keys, the schema, Auth and email, the Edge Functions and their secrets, with `KAYFABB_PROFILE` left unset. Do
+   not seed (step 6.1): the seed opens season 1. Leave the `production` environment's secrets as they are.
+2. **On invite day: keep the test project's record.** Export it as "Keep an export" in step 9 says, into a new
+   directory kept as private as the database. Give the tool the test project's session-pooler connection string and
+   its `default` secret key without typing either into a file or the shell's history:
+
+   ```bash
+   read -rs TEST_DB_URL
+   ```
+
+   ```bash
+   read -rs KAYFABB_STORAGE_KEY && export KAYFABB_STORAGE_KEY
+   ```
+
+   ```bash
+   node tools/export-instance.mjs --from "$TEST_DB_URL" --to <new directory> --storage https://<test ref>.supabase.co
+   ```
+
+   Then clear the test project's connection string and key from the shell, so the shell that seeds the new project
+   never holds them:
+
+   ```bash
+   unset TEST_DB_URL KAYFABB_STORAGE_KEY
+   ```
+
+   Then, in the Supabase dashboard, pause the test project. Its scheduled jobs stop with it.
+3. **Try the new project from a branch deploy.** In Netlify, under **Site configuration > Environment variables**, set
+   `VITE_SUPABASE_URL` to `https://<new ref>.supabase.co` and `VITE_SUPABASE_PUBLISHABLE_KEY` to the new project's
+   `default` publishable key, for the **branch deploy** context only, and look the site over on a branch deploy.
+   Nothing is seeded, so it shows an empty forum; a full look waits for step 4.
+4. **On invite day: bring the new project current, then seed.** Main has moved since the project was built.
+   1. In GitHub, under **Settings > Environments > production**, change `SUPABASE_PROJECT_REF`, `SUPABASE_DB_URL` and
+      `KAYFABB_JOBS_KEY` to the new project's, so the nightly release carries on there. (`SUPABASE_ACCESS_TOKEN` is
+      the account's and stays.)
+   2. From the repository's root, link the CLI to the new project and bring its schema and functions up to date:
+
+      ```bash
+      supabase link --project-ref <new ref>
+      ```
+
+      ```bash
+      supabase db push
+      ```
+
+      ```bash
+      supabase functions deploy --use-api
+      ```
+
+   3. Do step 6 of the first deploy against the new project: seed it, add its two Vault secrets, and check the
+      schedules. Season 1 opens at the seed. The Jobs page should list all ten jobs, `kayfabb-meet` at `0 11 * * *` and
+      `kayfabb-settle` at `0 10 * * *` among them. The seed's schedule calls begin each job's row, so the check prints
+      "stopped, since <seed time>" (never "never run") for any job whose due time has passed its grace without a good
+      run. The hourly **Job health** workflow, now reading the new project, goes red then. The three SQL jobs
+      (`system-tick`, `search-rebuild`, `view-counts`) need no Vault entries; the other seven stay red until both exist.
+      Dispatch it once and read it green before counting the relaunch done.
+5. **Point the site at it.** In Netlify, set the **production** context's `VITE_SUPABASE_URL` and
+   `VITE_SUPABASE_PUBLISHABLE_KEY` to the new project's, then redeploy production under **Deploys > Trigger deploy**
+   (the variables are read at build time). Then remove the branch-deploy overrides from step 3.
+6. **The first admin and the invites.** Step 8 of the first deploy, on the new project.
+7. **After launch.** Delete the test project only once you no longer want it running; the export is the record either
+   way. Run the checks in step 9 against the new project.
 
 ### Known problems before the first deploy
 
@@ -323,3 +472,8 @@ the first account is opened with registration briefly open.
   Supabase gives its functions container `SUPABASE_SECRET_KEY` and `SUPABASE_PUBLISHABLE_KEY` under those names.
 - **Auth's own endpoints are reachable with the public key (issue #3).** Whether Supabase Auth answers an address it
   knows measurably differently from one it does not is to be measured on the deployed project before players arrive.
+
+## License
+
+KayfaBB is free software under the AGPL-3.0-or-later. Divided World's own content is offered under the AGPL-3.0-or-later
+or CC BY 4.0, your choice. `LICENSING.md` is the map.

@@ -99,7 +99,7 @@ describe('the reports screen', () => {
     vi.spyOn(fake, 'decideReport').mockResolvedValue({ ok: false, error: 'that report is already decided; use decide to act further' });
     await user.click(within(form).getByRole('checkbox', { name: 'Close with no word to the author' }));
     await user.click(within(form).getByRole('button', { name: 'Decide' }));
-    expect(await within(form).findByRole('alert')).toHaveTextContent('that report is already decided');
+    expect(await within(form).findByRole('alert')).toHaveTextContent('That report is already decided');
   });
 
   test('re-review lists the edit, and approve sends decide with the version', async () => {
@@ -137,6 +137,18 @@ describe('the reports screen', () => {
     expect(failed).toHaveTextContent('will be tried again');
     expect(failed).toHaveTextContent('no such mailbox');
     expect(failed).toHaveTextContent('will not be tried again');
+  });
+
+  test('with the mail job stopped the page says mail is late above its groups; running, it says nothing', async () => {
+    open();
+    await region(/^Mail that failed/u);
+    expect(screen.queryByText(/Mail is late/u)).toBeNull();
+    cleanup();
+    open({ build: (fake) => { fake.seed.job('kayfabb-mail', { lastOkAt: new Date(fake.clock.now() - 3 * 3_600_000).toISOString() }); } });
+    const note = await screen.findByText(/Mail is late/u);
+    expect(note).toHaveTextContent(/^Mail is late: the job that sends it has not run since .+\. Nothing is lost, and it catches up as soon as the job runs again\.$/u);
+    expect(note).toHaveAttribute('role', 'note');
+    expect(note).not.toHaveTextContent('The admins can see this');
   });
 
   test('with no failed mail it says so, and with an address set it says nothing is waiting', async () => {

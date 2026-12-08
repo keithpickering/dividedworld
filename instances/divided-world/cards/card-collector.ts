@@ -9,6 +9,8 @@
  * - **Its staff options** give a persona the card as an enum of the instance's cards cast on a post, which `cards/index.ts` builds once the list exists.
  */
 import { ok, refuse, type CardRules } from '../../../engine/rules/cards.ts';
+import type { Hundredths } from '../../../engine/rules/types.ts';
+import { who } from './seen-words.ts';
 
 export type CardCollectorConfig = { readonly card: string };
 
@@ -17,11 +19,14 @@ export const CARD_KEY = { least: 1, most: 64 } as const;
 export const cardCollector: CardRules<CardCollectorConfig> = {
   key: 'card-collector',
   name: 'Card Collector',
+  // It was Trap Card until 2026-11; the seed moves every copy of the old key to this one.
+  formerly: [{ key: 'trap-card', name: 'Trap Card' }],
   alignment: 'salty',
   rarity: 'uncommon',
   play: 'set',
   trap: { trigger: { on: 'cast' } },
   catches: (config) => config.card,
+  seen: (p) => `${who(p)}'s Card Collector sprang on this post, ${p.ago}: the card played here was caught and swept into the collector's hand.`,
   playPrice: () => 0,
   canApply: () => ok(undefined),
   validateConfig: (config) => {
@@ -31,3 +36,6 @@ export const cardCollector: CardRules<CardCollectorConfig> = {
     return ok({ card });
   },
 };
+
+/** What the Vending Machine sells it for, in hundredths of an orb. */
+export const price: Hundredths = 150;

@@ -56,7 +56,8 @@ describe('the form', () => {
     expect(within(form).getByRole('group', { name: 'Show results as' })).toBeInTheDocument();
     expect(within(form).getByRole('radio', { name: 'posts' })).toBeChecked();
     expect(within(form).getByRole('radio', { name: 'threads' })).not.toBeChecked();
-    expect(within(form).getByRole('button', { name: 'Search' })).toBeInTheDocument();
+    expect(within(form).getByRole('button', { name: 'Search' })).toHaveAttribute('data-kb-accent', 'search');
+    expect(within(form).getByRole('button', { name: 'Search' })).toHaveAttribute('data-kb-primary', '');
     expect(form).toHaveTextContent('Quote a phrase, put - before a word to leave it out, and use or between words to match either.');
     expect(screen.queryByTestId('search-count')).toBeNull();
     expect(posts).not.toHaveBeenCalled();

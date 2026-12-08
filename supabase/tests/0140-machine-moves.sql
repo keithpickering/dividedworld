@@ -223,7 +223,7 @@ begin
   pulled := (select landed_act from queued_moves where kind = 'pullSlot');
   perform pg_temp.expect((pg_temp.seen('A')).availability = 'soldOut', 'pulled before the demand is met');
   perform tests.post(pc, th, 'Hello there.', now() + interval '1 minute');
-  update open_moves set checked_at = null;
+  update open_moves set checked_at = null where true;
   perform system_tick();
   perform pg_temp.expect((select e.payload ->> 'why' from acts e where e.kind = 'move_end' and e.target_act_id = pulled) = 'met', 'the demand ended the move');
   perform pg_temp.expect((pg_temp.seen('A')).availability = 'onSale' and (pg_temp.seen('A')).move is null, 'a slot is back when its demand is met: ' || (pg_temp.seen('A'))::text);

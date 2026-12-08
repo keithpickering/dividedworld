@@ -85,7 +85,7 @@ describe('the presence box', () => {
     const box = await screen.findByRole('region', { name: HEADING });
     const mine = await within(box).findByText('Spritey');
     expect(mine.closest('em')).not.toBeNull();
-    expect(box).toHaveTextContent('Spritey (hidden, only you see this)');
+    expect(box).toHaveTextContent('Spritey (hidden, no other player sees this)');
     /* Nobody else's render of the place holds it: the server never lists a hidden mask. */
     const other = fake.seed.account('other');
     fake.signInAs(other);
@@ -104,6 +104,134 @@ describe('the presence box', () => {
     expect(box).toHaveTextContent('Pipewrench');
     expect(box).not.toHaveTextContent('Pipewrench Test Cores');
     expect(box).not.toHaveTextContent('Spritey Test Cores');
+  });
+
+  describe('a persona in session (the chattier staff design, section 7)', () => {
+    /** The index with two players browsing and the persona Mabel in session since a minute ago; she has posted in no thread. */
+    function inSession() {
+      const w = outOfSession();
+      w.fake.seed.staffSession('mabel', { startsAt: w.fake.clock.now() - 60_000, endsAt: w.fake.clock.now() + 3_600_000 });
+      return w;
+    }
+
+    /** The same index with Mabel out of session: she has no session today. */
+    function outOfSession() {
+      const w = crowd(['Pipewrench', 'Mrs. Hooligan']);
+      const mabel = w.fake.seed.staff('mabel', 'Mabel', 'member');
+      return { ...w, mabel };
+    }
+
+    test('the index\'s box names her with the staff group\'s chip, as a thread\'s box does', async () => {
+      const { show } = inSession();
+      show(<PresenceBox place={{ kind: 'index' }} heading="Who is online" />);
+      const box = await screen.findByRole('region', { name: 'Who is online' });
+      await within(box).findByRole('link', { name: 'Mabel' });
+      expect(box).toHaveTextContent('Mabel, Test Cores');
+    });
+
+    test('the count of others leaves her out, though her name is listed beside the capped players', async () => {
+      const w = crowd(['A1', 'B2', 'C3', 'D4'], { presenceNames: 2 });
+      w.fake.seed.staff('mabel', 'Mabel', 'member');
+      w.fake.seed.staffSession('mabel', { startsAt: w.fake.clock.now() - 60_000, endsAt: w.fake.clock.now() + 3_600_000 });
+      w.show(<PresenceBox place={{ kind: 'index' }} heading="Who is online" />);
+      const box = await screen.findByRole('region', { name: 'Who is online' });
+      await within(box).findByRole('link', { name: 'Mabel' });
+      expect(box).toHaveTextContent('Mabel, Test Cores');
+      /* The cap holds two of the five players (four others and the viewer) and the other three are counted; Mabel is neither among nor in that count. */
+      await vi.waitFor(() => expect(box).toHaveTextContent(/and 3 others$/u));
+    });
+
+    test('a thread lists her once she has posted there in the session, even when the post is older than the window', async () => {
+      const { seeded, fake, mabel, show } = inSession();
+      show(<PresenceBox place={{ kind: 'thread', thread: seeded.thread }} heading={HEADING} />);
+      const box = await screen.findByRole('region', { name: HEADING });
+      await within(box).findByRole('link', { name: 'Pipewrench' });
+      expect(box).not.toHaveTextContent('Mabel');
+      cleanup();
+      /* The session began 30 minutes ago and her post is 20 minutes old: past the 5-minute window, so only the session lists her. */
+      fake.seed.staffSession('mabel', { startsAt: fake.clock.now() - 30 * 60_000, endsAt: fake.clock.now() + 3_600_000 });
+      fake.seed.staffPost(mabel, seeded.thread, 'Hello.', { at: fake.clock.now() - 20 * 60_000 });
+      show(<PresenceBox place={{ kind: 'thread', thread: seeded.thread }} heading={HEADING} />);
+      const again = await screen.findByRole('region', { name: HEADING });
+      await within(again).findByRole('link', { name: 'Mabel' });
+      expect(again).toHaveTextContent('Mabel, Test Cores');
+    });
+
+    /** Mabel posted in the thread before her session began (6 hours ago, or 3 hours before the reply when that is older); a player's reply to that post is `replyAgoMs` old, so always newer than the post it answers (answered: by her turn an hour after it, still before the session; outOfSession: she has no session today). */
+    function replyWaiting(replyAgoMs: number, options: { answered?: boolean; outOfSession?: boolean } = {}) {
+      const w = options.outOfSession ? outOfSession() : inSession();
+      const { fake, seeded } = w;
+      const player = fake.seed.character(fake.seed.account('replier'), 'Replier', 'face');
+      const hers = fake.seed.staffPost(w.mabel, seeded.thread, 'Hello.', { at: fake.clock.now() - Math.max(6 * 3_600_000, replyAgoMs + 3 * 3_600_000) });
+      fake.seed.post(seeded.thread, player, 'Hi Mabel.', { quote: hers, at: fake.clock.now() - replyAgoMs });
+      if (options.answered) fake.seed.staffPost(w.mabel, seeded.thread, 'Thanks.', { at: fake.clock.now() - replyAgoMs + 3_600_000 });
+      return w;
+    }
+
+    test('a thread lists her where a player\'s reply to her post waits, though she has not posted there in the session', async () => {
+      const { seeded, show } = replyWaiting(2 * 3_600_000);
+      show(<PresenceBox place={{ kind: 'thread', thread: seeded.thread }} heading={HEADING} />);
+      const box = await screen.findByRole('region', { name: HEADING });
+      await within(box).findByRole('link', { name: 'Mabel' });
+      expect(box).toHaveTextContent('Mabel, Test Cores');
+    });
+
+    test('a board lists her where a reply waits', async () => {
+      const { seeded, fake } = replyWaiting(2 * 3_600_000);
+      const board = (await fake.thread(seeded.thread))!.board;
+      expect((await fake.presenceBox({ kind: 'board', board })).names.map((n) => n.name)).toContain('Mabel');
+    });
+
+    test('a thread lists her where a reply just inside the wait (47 hours) waits', async () => {
+      const { seeded, show } = replyWaiting(47 * 3_600_000);
+      show(<PresenceBox place={{ kind: 'thread', thread: seeded.thread }} heading={HEADING} />);
+      const box = await screen.findByRole('region', { name: HEADING });
+      await within(box).findByRole('link', { name: 'Mabel' });
+    });
+
+    test('a persona out of session is not listed where a reply waits', async () => {
+      const { seeded, show } = replyWaiting(2 * 3_600_000, { outOfSession: true });
+      show(<PresenceBox place={{ kind: 'thread', thread: seeded.thread }} heading={HEADING} />);
+      const box = await screen.findByRole('region', { name: HEADING });
+      await within(box).findByRole('link', { name: 'Pipewrench' });
+      expect(box).not.toHaveTextContent('Mabel');
+    });
+
+    test('a thread does not list her once the reply is older than the wait (48 hours)', async () => {
+      const { seeded, show } = replyWaiting(49 * 3_600_000);
+      show(<PresenceBox place={{ kind: 'thread', thread: seeded.thread }} heading={HEADING} />);
+      const box = await screen.findByRole('region', { name: HEADING });
+      await within(box).findByRole('link', { name: 'Pipewrench' });
+      expect(box).not.toHaveTextContent('Mabel');
+    });
+
+    test('a thread does not list her once a later turn of hers answered the reply', async () => {
+      const { seeded, show } = replyWaiting(2 * 3_600_000, { answered: true });
+      show(<PresenceBox place={{ kind: 'thread', thread: seeded.thread }} heading={HEADING} />);
+      const box = await screen.findByRole('region', { name: HEADING });
+      await within(box).findByRole('link', { name: 'Pipewrench' });
+      expect(box).not.toHaveTextContent('Mabel');
+    });
+
+    test('a Boss and a Mod in session are listed on the index too', async () => {
+      const { fake, show } = inSession();
+      fake.seed.staff('boss-a', 'Chief', 'boss');
+      fake.seed.staff('mod-a', 'Hall Monitor', 'mod');
+      for (const k of ['boss-a', 'mod-a']) fake.seed.staffSession(k, { startsAt: fake.clock.now() - 60_000, endsAt: fake.clock.now() + 3_600_000 });
+      show(<PresenceBox place={{ kind: 'index' }} heading="Who is online" />);
+      const box = await screen.findByRole('region', { name: 'Who is online' });
+      await within(box).findByRole('link', { name: 'Chief' });
+      expect(box).toHaveTextContent('Hall Monitor');
+    });
+
+    test('one whose office is waiting is not listed on the index', async () => {
+      const { fake, show } = inSession();
+      fake.seed.setOffice('mabel', 'waiting');
+      show(<PresenceBox place={{ kind: 'index' }} heading="Who is online" />);
+      const box = await screen.findByRole('region', { name: 'Who is online' });
+      await within(box).findByRole('link', { name: 'Pipewrench' });
+      expect(box).not.toHaveTextContent('Mabel');
+    });
   });
 
   describe('a Mod on a visit (the Mod Bots design, section 9; docs/research/2026-11-06-mod-bots/04-presence.png)', () => {
@@ -370,7 +498,7 @@ describe('a snapshot from the page\'s document', () => {
     const box = screen.getByRole('region', { name: HEADING });
     expect(within(box).getAllByRole('link').map((a) => a.textContent)).toEqual(['Pipewrench', 'Spritey']);
     expect(box.querySelectorAll('em')).toHaveLength(1);
-    expect(box).toHaveTextContent('Spritey (hidden, only you see this)');
+    expect(box).toHaveTextContent('Spritey (hidden, no other player sees this)');
   });
 
   test('a full box counts the mask among the others, as the first heartbeat would', async () => {

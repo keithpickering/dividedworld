@@ -15,7 +15,7 @@ const row = (o: Partial<Alert> & Pick<Alert, 'kind'>): Alert => ({ sub: null, ac
 function ctx(acts: readonly Act[] = [], o: Partial<WordsContext> = {}): WordsContext {
   return {
     instance: { cards: [{ key: 'whoops', name: 'Whoops!' }, { key: 'trap', name: 'Card Collector' }, { key: 'pass', name: 'Hall Pass' }, { key: 'glitter', name: 'Glitter Bomb' }, { key: 'main', name: 'Main Event' }] } as unknown as WordsContext['instance'],
-    ui: { copy: { siteName: 'T', siteTagline: 't', roleWord: 'The Boss', staffWord: 'The staff', gameWord: 'the game', staffBoardTag: 'Staff post here; you react and spin', shopName: 'S', reducedMotionCard: 'x' } },
+    ui: { copy: { siteName: 'T', siteTagline: 't', roleWord: 'The Boss', staffWord: 'The staff', gameWord: 'the game', staffBoardTag: 'Staff post here; you react and spin', stickyPrefix: 'Sticky:', adminStaffPins: 'Pinned staff threads', adminUnpin: 'Unpin', adminUnpinRefused: 'That thread has no live pin.', shopName: 'S', reducedMotionCard: 'x' } },
     acts: new Map(acts.map((a) => [a.id, a])),
     reading: null,
     startedBy: new Map(),
@@ -38,6 +38,23 @@ describe('a quote', () => {
   test('sets the title in italics, and links the thread when the post could not be read', () => {
     expect(wordsFor(r, ctx([quoting])).detail).toContainEqual({ em: 'who keeps splatting my posts' });
     expect(said(r, ctx()).ways).toEqual([{ text: 'Go to the thread', to: '/t/t1' }]);
+  });
+});
+
+describe('a mention', () => {
+  const quoting = act('q', { seq: 43 });
+  const r = row({ kind: 'mention', act: 'q', character: 'c1', name: 'Pipewrench', title: 'who keeps splatting my posts' });
+  test('says the character was mentioned, plainly, with the thread and the post, and never who wrote it', () => {
+    expect(said(r, ctx([quoting]))).toEqual({
+      line: 'Pipewrench was mentioned', detail: 'In who keeps splatting my posts, post #43.',
+      ways: [{ text: 'Go to the post', to: '/t/t1?page=3#post-43' }], who: 'Pipewrench',
+    });
+  });
+  test('with no title, says the line and no detail', () => {
+    expect(said(row({ kind: 'mention', act: 'q', character: 'c1', name: 'Pipewrench' }), ctx([quoting]))).toMatchObject({ line: 'Pipewrench was mentioned', detail: '' });
+  });
+  test('a post with no number yet names only the thread', () => {
+    expect(said(r, ctx([act('q', { seq: null })]))).toMatchObject({ detail: 'In who keeps splatting my posts.' });
   });
 });
 
@@ -120,6 +137,23 @@ describe('a trap', () => {
       ways: [{ text: 'Go to the post', to: '/t/t1?page=3#post-43' }], who: 'Spritey',
     });
   });
+  describe('passed: a pierce got the cast past a card set face down', () => {
+    const cast = act('s', { kind: 'card', targetActId: 'post43', payload: { card: 'whoops', reach: 'post', pierce: { by: 'pc', card: 'pass' } } });
+    const r = row({ kind: 'trapStruck', sub: 'passed', act: 's', character: 'c1', name: 'Spritey', title: 'Hobbies' });
+    test('the engine\'s words name the pierce and the cast, say nothing of the back, and link the cast\'s post', () => {
+      expect(said(r, ctx([cast, act('post43', { seq: 43 })]))).toEqual({
+        line: 'Your Hall Pass got your Whoops! past a card set face down',
+        detail: 'It stays face down and didn\'t spring, and whoever set it isn\'t told. In Hobbies.',
+        ways: [{ text: 'Go to the post', to: '/t/t1?page=3#post-43' }], who: 'Spritey',
+      });
+    });
+    test('the instance\'s voice is asked first with how: passed, and no setter, span or back card', () => {
+      const seen: unknown[] = [];
+      const ui = { copy: { ...ctx().ui.copy, alerts: { trapStruck: (f: unknown) => { seen.push(f); return { line: 'L', detail: 'D' }; } } } } as unknown as WordsContext['ui'];
+      expect(said(r, ctx([cast, act('post43', { seq: 43 })], { ui }))).toMatchObject({ line: 'L', detail: 'D' });
+      expect(seen).toEqual([{ how: 'passed', setter: null, card: 'Hall Pass', laid: 'Whoops!', span: null, setterStaff: false }]);
+    });
+  });
   test('struck by a quote that met conditions: the matched ones, shortened, and never an Anyone-but list', () => {
     const laid = act('s', { kind: 'card', targetActId: 'post43', payload: { card: 'whoops', spring: 'sp' } });
     const passage = 'the punchline that goes on and on and on past forty characters of a long joke';
@@ -169,7 +203,7 @@ describe('a trap', () => {
     const s = said(row({ kind: 'trapStruck', act: 'k', character: 'c1', name: 'Spritey', title: 'Hobbies' }), ctx([caught, set(), act('post9', { seq: 9, character: 'cPipe' })], { names }));
     expect(s).toEqual({
       line: 'Pipewrench\'s face-down trap caught your Whoops!',
-      detail: 'Pipewrench set it face down two days before you cast it, and it named Whoops! exactly. Your Whoops! is now Pipewrench\'s. In Hobbies.',
+      detail: 'Pipewrench set it face down two days before you cast it, and it was waiting for Whoops!. Your Whoops! is now Pipewrench\'s. In Hobbies.',
       ways: [{ text: 'Go to the post', to: '/t/t1?page=1#post-9' }], who: 'Spritey',
     });
     expect(JSON.stringify(s)).not.toMatch(/account|owner|player/iu);
@@ -178,7 +212,7 @@ describe('a trap', () => {
     const caught = act('k', { kind: 'card', character: 'c1', targetActId: 'post9', seq: null, payload: { card: 'whoops', caught: 'set1' } });
     const c = ctx([caught, set(), act('post9', { seq: 9, character: 'cPipe' })], { names, staff: new Set(['cPipe']) });
     const s = said(row({ kind: 'trapStruck', act: 'k', character: 'c1', name: 'Spritey', title: 'Hobbies' }), c);
-    expect(s.detail).toBe('Pipewrench set it face down two days before you cast it, and it named Whoops! exactly. Your Whoops! is spent. In Hobbies.');
+    expect(s.detail).toBe('Pipewrench set it face down two days before you cast it, and it was waiting for Whoops!. Your Whoops! is spent. In Hobbies.');
     expect(s.detail).not.toMatch(/now Pipewrench/u);
   });
   test('the instance may give either a voice; it is handed the facts and nothing private', () => {
@@ -208,7 +242,7 @@ describe('a trap', () => {
     const r = row({ kind: 'trapSprang', act: 'sp', character: 'c1', name: 'Pipewrench', title: 'Hobbies' });
     const post = act('post9', { seq: 9 });
     expect(said(r, ctx([spring(), post]))).toEqual({ line: 'Your face-down Whoops! sprang', detail: 'A quote set it off, and it landed. In Hobbies.', ways: [{ text: 'Go to the post', to: '/t/t1?page=1#post-9' }], who: 'Pipewrench' });
-    expect(said(r, ctx([spring({ payload: { card: 'trap', trigger: 'cast', did: 'caught', set: 'set1', by: 'k', caught: 'k' } }), post])).detail).toBe('A cast of the card it named set it off, and the card is now in your hand. In Hobbies.');
+    expect(said(r, ctx([spring({ payload: { card: 'trap', trigger: 'cast', did: 'caught', set: 'set1', by: 'k', caught: 'k' } }), post])).detail).toBe('A cast it was waiting for set it off, and the card is now in your hand. In Hobbies.');
     expect(said(r, ctx([spring({ payload: { card: 'pass', trigger: 'visit', did: 'ended', set: 'set1' } }), post])).detail).toBe('A Mod Bot\'s visit set it off, and it ended the visit. In Hobbies.');
   });
   /* A ride back (card notes, Part 6): the cast landed as usual, so the caster is told, and the setter is told its pay. */
@@ -240,6 +274,11 @@ describe('a trap', () => {
         { how: 'rode', setter: 'Pipewrench', card: null, laid: 'Whoops!', span: 'two days', setterStaff: false },
       ]);
     });
+    test('sprang (yours) with no quadrant on the spring says every reaction pays', () => {
+      const r = row({ kind: 'trapSprang', act: 'sp', character: 'c1', name: 'Pipewrench', title: 'Hobbies' });
+      const bare = spring({ payload: { card: 'chess', trigger: 'cast', did: 'rode', set: 'set1', by: 'k' } });
+      expect(said(r, withChess([bare, act('post9', { seq: 9 })])).detail).toBe('A card it was waiting for was cast there and set it off. The cast landed, and every reaction to it pays you at each settlement. In Hobbies.');
+    });
     test('sprang (yours) says the cast landed and its reactions of the kind named pay at each settlement', () => {
       const r = row({ kind: 'trapSprang', act: 'sp', character: 'c1', name: 'Pipewrench', title: 'Hobbies' });
       expect(said(r, withChess([rode, act('post9', { seq: 9 })]))).toEqual({
@@ -247,6 +286,113 @@ describe('a trap', () => {
         detail: 'A cast of the card it named set it off. The cast landed, and its reactions of the kind you named pay you at each settlement. In Hobbies.',
         ways: [{ text: 'Go to the post', to: '/t/t1?page=1#post-9' }], who: 'Pipewrench',
       });
+    });
+  });
+  /* A refund back or sign (the refund outcome): the cast landed and its card went back to its caster; the words branch on the data, never a card's key. */
+  describe('a refund', () => {
+    const cast = act('k', { kind: 'card', character: 'c1', targetActId: 'post9', seq: null, payload: { card: 'whoops', handedBack: { by: 'set1', card: 'gift' }, layer: 1 } });
+    const gift = { key: 'gift', name: 'Gift', play: 'set' };
+    const kick = { key: 'kick', name: 'Kick', play: 'use' };
+    const withRefunds = (acts: readonly Act[], o: Partial<WordsContext> = {}) => ctx(acts, { instance: { cards: [...(ctx([], {}).instance as unknown as { cards: object[] }).cards, gift, kick] } as unknown as WordsContext['instance'], ...o });
+    test('sprang (yours): the cast landed and its card went back to its caster', () => {
+      const r = row({ kind: 'trapSprang', act: 'sp', character: 'c1', name: 'Pipewrench', title: 'Hobbies' });
+      const returned = spring({ payload: { card: 'whoops', trigger: 'cast', did: 'returned', set: 'set1', by: 'k' } });
+      expect(said(r, ctx([returned, act('post9', { seq: 9 })])).detail).toBe('A card it was waiting for was cast there and set it off. The cast landed, and its card went back to its caster. In Hobbies.');
+    });
+    test('a cast a sign alone handed back is never told as a face-down card springing', () => {
+      const signed = act('k', { kind: 'card', character: 'c1', targetActId: 'post9', seq: null, payload: { card: 'whoops', handedBack: { by: 'sign1', card: 'kick' }, layer: 1 } });
+      const sign = act('sign1', { kind: 'card', character: 'cPipe', targetActId: 'post9', seq: null, payload: { card: 'kick' } });
+      const r = row({ kind: 'trapStruck', act: 'k', character: 'c1', name: 'Spritey', title: 'Hobbies' });
+      const s = said(r, withRefunds([signed, sign, act('post9', { seq: 9, character: 'cPipe' })], { names }));
+      expect(s.detail).not.toContain('your card is back in your hand');
+      const seen: { how?: unknown }[] = [];
+      const ui = { copy: { ...ctx().ui.copy, alerts: { trapStruck: (f: { how?: unknown }) => { seen.push(f); return { line: 'L', detail: 'D' }; } } } } as unknown as WordsContext['ui'];
+      said(r, withRefunds([signed, sign, act('post9', { seq: 9, character: 'cPipe' })], { names, ui }));
+      expect(seen.map((f) => f.how)).not.toContain('returned');
+    });
+    test('a cast a ride back let land and a sign then refunded is told the ride back\'s words, naming the ride back\'s setter', () => {
+      const both = act('k', { kind: 'card', character: 'c1', targetActId: 'post9', seq: null, payload: { card: 'whoops', rode: 'set1', handedBack: { by: 'sign1', card: 'kick' }, layer: 1 } });
+      const sign = act('sign1', { kind: 'card', character: 'cOther', targetActId: 'post9', seq: null, payload: { card: 'kick' } });
+      const r = row({ kind: 'trapStruck', act: 'k', character: 'c1', name: 'Spritey', title: 'Hobbies' });
+      const s = said(r, ctx([both, sign, set(), act('post9', { seq: 9, character: 'cPipe' })], { names }));
+      expect(s.line).toBe('Pipewrench\'s face-down card was waiting for your Whoops!');
+      expect(s.detail).toContain('landed as usual');
+    });
+    test('the caster is told its card is back, in the engine\'s words, and the instance voice is handed how: returned', () => {
+      const r = row({ kind: 'trapStruck', act: 'k', character: 'c1', name: 'Spritey', title: 'Hobbies' });
+      const acts = [cast, set(), act('post9', { seq: 9, character: 'cPipe' })];
+      const s = said(r, withRefunds(acts, { names }));
+      expect(s.line).toBe('Pipewrench\'s face-down card was waiting for your Whoops!');
+      expect(s.detail).toBe('A card set face down on that post sprang on your cast. It landed, and your card is back in your hand. In Hobbies.');
+      const seen: unknown[] = [];
+      const ui = { copy: { ...ctx().ui.copy, alerts: { trapStruck: (f: unknown) => { seen.push(f); return { line: 'L', detail: 'D' }; } } } } as unknown as WordsContext['ui'];
+      said(r, withRefunds(acts, { names, ui }));
+      expect(seen).toEqual([{ how: 'returned', setter: 'Pipewrench', card: null, laid: 'Whoops!', span: 'two days', setterStaff: false }]);
+    });
+  });
+  /* A lockout back: the Move landed and its character is locked out of the thread; the words branch on the spring's `did`, never a card's key. */
+  describe('a lockout', () => {
+    const until = '2026-11-03T09:41:00.000Z';
+    const locked = (o: Partial<Act> = {}) => spring({ payload: { card: 'trap', trigger: 'cast', did: 'lockedOut', set: 'set1', by: 'k', locks: 'c1', until }, ...o });
+    const play = act('k', { kind: 'card', character: 'c1', targetActId: 'post9', seq: null, payload: { card: 'whoops', layer: 1, lockedOut: 'sp' } });
+    const lockNames = new Map([['cPipe', 'Pipewrench'], ['c1', 'Spritey']]);
+    const post = act('post9', { seq: 9, character: 'cPipe' });
+    test('sprang (yours): the Move landed and the caster is locked out until a time, as the alerts write times', () => {
+      const r = row({ kind: 'trapSprang', act: 'sp', character: 'cPipe', name: 'Pipewrench', title: 'Hobbies' });
+      const s = said(r, ctx([locked(), play, post], { names: lockNames }));
+      expect(s.line).toBe('Your face-down Card Collector sprang');
+      expect(s.detail).toBe('Card Collector on your post #9 sprang when Spritey played Whoops! on it. Whoops! landed, and Spritey is locked out of the thread until Nov 3 · 09:41 UTC. In Hobbies.');
+    });
+    test('sprang (yours): an admin who ended it early is named plainly, with the time', () => {
+      const r = row({ kind: 'trapSprang', act: 'sp', character: 'cPipe', name: 'Pipewrench', title: 'Hobbies' });
+      const end = act('end', { kind: 'card_end', character: null, targetActId: 'sp', createdAt: '2026-11-02T12:05:00.000Z' });
+      expect(said(r, ctx([locked(), play, post, end], { names: lockNames })).detail)
+        .toContain('Spritey was locked out of the thread until Nov 3 · 09:41 UTC. An admin ended it at Nov 2 · 12:05 UTC. In Hobbies.');
+    });
+    test('struck (the caster): the default words, and the instance voice is handed how: lockedOut with the time', () => {
+      const r = row({ kind: 'trapStruck', act: 'k', character: 'c1', name: 'Spritey', title: 'Hobbies' });
+      const acts = [play, locked(), set(), post];
+      const s = said(r, ctx(acts, { names: lockNames }));
+      expect(s.detail).toBe('The Card Collector on Pipewrench\'s post #9 locked Spritey out of this thread until Nov 3 · 09:41 UTC. In Hobbies.');
+      const seen: unknown[] = [];
+      const ui = { copy: { ...ctx().ui.copy, alerts: { trapStruck: (f: unknown) => { seen.push(f); return { line: 'L', detail: 'D' }; } } } } as unknown as WordsContext['ui'];
+      said(r, ctx(acts, { names: lockNames, ui }));
+      expect(seen).toEqual([{ how: 'lockedOut', setter: 'Pipewrench', card: 'Card Collector', laid: 'Whoops!', span: null, setterStaff: false, until: 'Nov 3 · 09:41 UTC' }]);
+    });
+    test('struck (the caster): an instance voice keeps the engine\'s true sentence that an admin ended it', () => {
+      const r = row({ kind: 'trapStruck', act: 'k', character: 'c1', name: 'Spritey', title: 'Hobbies' });
+      const end = act('end', { kind: 'card_end', character: null, targetActId: 'sp', createdAt: '2026-11-02T12:05:00.000Z' });
+      const ui = { copy: { ...ctx().ui.copy, alerts: { trapStruck: () => ({ line: 'L', detail: 'Ha, locked.' }) } } } as unknown as WordsContext['ui'];
+      expect(said(r, ctx([play, locked(), set(), post, end], { names: lockNames, ui })).detail).toBe('Ha, locked. An admin ended it at Nov 2 · 12:05 UTC.');
+    });
+    test('struck (the caster): an instance voice is handed ended, the time an admin ended the lockout, and not otherwise', () => {
+      const r = row({ kind: 'trapStruck', act: 'k', character: 'c1', name: 'Spritey', title: 'Hobbies' });
+      const end = act('end', { kind: 'card_end', character: null, targetActId: 'sp', createdAt: '2026-11-02T12:05:00.000Z' });
+      const seen: unknown[] = [];
+      const ui = { copy: { ...ctx().ui.copy, alerts: { trapStruck: (f: unknown) => { seen.push(f); return { line: 'L', detail: 'D' }; } } } } as unknown as WordsContext['ui'];
+      said(r, ctx([play, locked(), set(), post, end], { names: lockNames, ui }));
+      expect(seen).toEqual([expect.objectContaining({ how: 'lockedOut', ended: 'Nov 2 · 12:05 UTC', until: 'Nov 3 · 09:41 UTC' })]);
+      seen.length = 0;
+      said(r, ctx([play, locked(), set(), post], { names: lockNames, ui }));
+      expect(seen).toHaveLength(1);
+      expect(seen[0]).not.toHaveProperty('ended');
+    });
+    test('struck (the caster): an admin ending it is named plainly', () => {
+      const r = row({ kind: 'trapStruck', act: 'k', character: 'c1', name: 'Spritey', title: 'Hobbies' });
+      const end = act('end', { kind: 'card_end', character: null, targetActId: 'sp', createdAt: '2026-11-02T12:05:00.000Z' });
+      expect(said(r, ctx([play, locked(), set(), post, end], { names: lockNames })).detail).toContain('until Nov 3 · 09:41 UTC. An admin ended it at Nov 2 · 12:05 UTC.');
+    });
+    test('struck (the caster): the spring is found through the play\'s `lockedOut`, whatever the spring\'s own `by` says', () => {
+      const r = row({ kind: 'trapStruck', act: 'k', character: 'c1', name: 'Spritey', title: 'Hobbies' });
+      const s = said(r, ctx([play, locked({ payload: { card: 'trap', trigger: 'cast', did: 'lockedOut', set: 'set1', by: 'elsewhere', locks: 'c1', until } }), set(), post], { names: lockNames }));
+      expect(s.detail).toBe('The Card Collector on Pipewrench\'s post #9 locked Spritey out of this thread until Nov 3 · 09:41 UTC. In Hobbies.');
+    });
+    test('none of the new words says "cast"', () => {
+      const all = [
+        said(row({ kind: 'trapSprang', act: 'sp', character: 'cPipe', name: 'Pipewrench', title: 'Hobbies' }), ctx([locked(), play, post], { names: lockNames })),
+        said(row({ kind: 'trapStruck', act: 'k', character: 'c1', name: 'Spritey', title: 'Hobbies' }), ctx([play, locked(), set(), post], { names: lockNames })),
+      ];
+      for (const s of all) expect(`${s.line} ${s.detail}`).not.toMatch(/cast/i);
     });
   });
   test('sprang, as it was written before: the old words', () => {
@@ -277,6 +423,14 @@ describe('a card an admin ended', () => {
     expect(said(r, ctx([end, play({ reach: 'thread', thread: 't9', targetName: 'Hobbies' })])).line).toBe('An admin ended your Whoops! on the thread Hobbies.');
     expect(said(r, ctx([end, play({ reach: 'board', board: 'b1', targetName: 'Lobby' })])).line).toBe('An admin ended your Whoops! on the Lobby board.');
   });
+  test('an end of a lockout (the target is a lockedOut spring) says the lockout was ended, never that a card or its cost was lost, and never says "cast"', () => {
+    const lockEnd = act('e', { character: null, kind: 'card_end', seq: null, targetActId: 'sp', payload: { why: 'reversed', by: 'admin' } });
+    const sp = act('sp', { kind: 'spring', character: 'c1', seq: null, targetActId: 'post4', payload: { card: 'trap', trigger: 'cast', did: 'lockedOut', set: 'set1', by: 'k', locks: 'cL', until: '2026-11-03T09:41:00.000Z' } });
+    const s = said(r, ctx([lockEnd, sp, act('post4', { character: 'cG', seq: 4 })], { names: new Map([['cG', 'Gizmo'], ['cL', 'Spritey']]) }));
+    expect(s.line).toBe('An admin ended the lockout your Card Collector on Gizmo\'s post #4 put on Spritey.');
+    expect(s.detail).toBe('In Hobbies.');
+    expect(`${s.line} ${s.detail}`).not.toMatch(/cast|refund|cost/i);
+  });
   test('says it plainly when the play could not be read', () => {
     expect(said(r, ctx([end])).line).toBe('An admin ended your card.');
     expect(said(r, ctx()).line).toBe('An admin ended your card.');
@@ -299,7 +453,7 @@ describe('a hint and a ruling', () => {
   });
   test('the instance is told whether the hint is about a card play, so a card is not called a post', () => {
     const seen: [string, boolean][] = [];
-    const spy: WordsContext = { ...ctx([act('post4', { seq: 4 }), act('play', { kind: 'card', targetActId: 'post4', payload: { card: 'whoops', reach: 'post' } })]), ui: { copy: { siteName: 'T', siteTagline: 't', roleWord: 'The Boss', staffWord: 'The staff', gameWord: 'the game', staffBoardTag: 'Staff post here; you react and spin', shopName: 'S', reducedMotionCard: 'x', alerts: { hint: (p, about) => { seen.push([p, about.card]); return undefined; } } } } };
+    const spy: WordsContext = { ...ctx([act('post4', { seq: 4 }), act('play', { kind: 'card', targetActId: 'post4', payload: { card: 'whoops', reach: 'post' } })]), ui: { copy: { siteName: 'T', siteTagline: 't', roleWord: 'The Boss', staffWord: 'The staff', gameWord: 'the game', staffBoardTag: 'Staff post here; you react and spin', stickyPrefix: 'Sticky:', adminStaffPins: 'Pinned staff threads', adminUnpin: 'Unpin', adminUnpinRefused: 'That thread has no live pin.', shopName: 'S', reducedMotionCard: 'x', alerts: { hint: (p, about) => { seen.push([p, about.card]); return undefined; } } } } };
     wordsFor(r, spy);
     wordsFor({ ...r, act: 'play', sub: 'thunder' }, spy);
     expect(seen).toEqual([['leading:excitedNegative', false], ['thunder', true]]);
@@ -398,5 +552,188 @@ describe('a trophy alert and a belt lost alert (the cosmetics plan, Task 12)', (
     expect(said({ ...trophy, name: null, sub: null }, ctx()).line).toBe('One of your characters was given a trophy');
     expect(said({ ...lost, name: null, sub: null }, ctx()).line).toBe('One of your characters lost a belt');
     expect(said({ ...lost, kind: 'beltBack', name: null, sub: null }, ctx()).line).toBe('One of your characters holds a belt again');
+  });
+});
+
+describe('a ruling, one line per sub (the rulings design, section 7)', () => {
+  const r = (sub: string | null, o: Partial<Alert> = {}) => row({ kind: 'ruling', sub, character: 'c1', name: 'Pipewrench', title: 'Hobbies', ...o });
+  const post = act('post4', { seq: 4, character: 'c1' });
+  /* What alerts_page gives (0423, section 9): the people are characters by id (the taker), and the Mods by their staff key; the infraction's Mod is a key, never a character's id. */
+  const names = new Map([['cTaker', 'Gloomba']]);
+  const staffNames = new Map([['ra-m1', 'Thwomp']]);
+  const c = (extra: readonly Act[] = [], o: Partial<WordsContext> = {}) => ctx([post, ...extra], { names, staffNames, ...o });
+  const postWayOf = [{ text: 'Go to the post', to: '/t/t1?page=1#post-4' }];
+  const logWay = [{ text: 'Open My log', to: '/log' }];
+
+  test('warning: the points, the rule and the Mod from the infraction, when they drop off, the post as the way', () => {
+    const inf = act('inf', { kind: 'infraction', character: null, seq: null, payload: { about_act: 'post4', character: 'c1', points: 3, rule_number: 2, staff: 'ra-m1', expires_at: '2026-11-09T09:00:00.000Z' } });
+    expect(said(r('warning', { act: 'inf' }), c([inf]))).toEqual({
+      line: 'Pipewrench got 3 warn points',
+      detail: 'Thwomp filed rule 2. They drop off Nov 9. You can appeal from the post. In Hobbies.', ways: postWayOf, who: 'Pipewrench',
+    });
+    expect(said(r('warning', { act: 'inf' }), c([act('inf', { kind: 'infraction', character: null, seq: null, payload: { points: 1 } })])).line).toBe('Pipewrench got 1 warn point');
+  });
+  test('warning: a Mod key that was not loaded says "A Mod", never a character\'s name', () => {
+    const inf = act('inf', { kind: 'infraction', character: null, seq: null, payload: { about_act: 'post4', character: 'c1', points: 3, rule_number: 2, staff: 'ra-m1', expires_at: '2026-11-09T09:00:00.000Z' } });
+    expect(said(r('warning', { act: 'inf' }), c([inf], { staffNames: new Map() })).detail).toBe('A Mod filed rule 2. They drop off Nov 9. You can appeal from the post. In Hobbies.');
+  });
+  test('warning: where the post could not be loaded, it offers no appeal from a post it cannot link to', () => {
+    const inf = act('inf', { kind: 'infraction', character: null, seq: null, targetActId: null, payload: { about_act: 'gone', character: 'c1', points: 3, rule_number: 2, staff: 'ra-m1', expires_at: '2026-11-09T09:00:00.000Z' } });
+    expect(said(r('warning', { act: 'inf' }), c([inf])).detail).not.toContain('appeal from the post');
+  });
+  test('warning: the post is the one the infraction names, loaded by its payload id, when the infraction links to none', () => {
+    const inf = act('inf', { kind: 'infraction', character: null, seq: null, targetActId: null, payload: { about_act: 'post4', character: 'c1', points: 3, staff: 'ra-m1', expires_at: '2026-11-09T09:00:00.000Z' } });
+    expect(said(r('warning', { act: 'inf' }), c([inf])).ways).toEqual(postWayOf);
+  });
+  test('warning with no readable Act still says it, without the facts', () => {
+    expect(said(r('warning'), c()).line).toBe('Pipewrench got warn points');
+  });
+  test('ban: until when, and that it ends by itself and can be appealed, the log as the way', () => {
+    const ban = act('ban', { kind: 'ban', character: null, seq: null, payload: { character: 'c1', days: 3, until: '2026-11-12T10:00:00.000Z' } });
+    expect(said(r('ban', { act: 'ban' }), c([ban]))).toEqual({
+      line: 'Pipewrench was banned until Nov 12', detail: 'The warn bar filled. The ban ends by itself; you can appeal it to the Boss.', ways: logWay, who: 'Pipewrench',
+    });
+  });
+  test('fall taken: names the taker from the infraction, and where the points landed', () => {
+    const inf = act('inf', { kind: 'infraction', character: null, seq: null, payload: { about_act: 'post4', character: 'cTaker', points: 2 } });
+    expect(said(r('fallTaken', { act: 'inf' }), c([inf]))).toEqual({
+      line: "Gloomba took the fall for Pipewrench's post", detail: "The 2 warn points landed on Gloomba, not on Pipewrench. In Hobbies.", ways: postWayOf, who: 'Pipewrench',
+    });
+  });
+  test('report judged: each verdict in plain words, a visit only where one was opened', () => {
+    const verdict = (payload: Record<string, unknown>) => act('v', { kind: 'report_verdict', character: null, seq: null, targetActId: null, payload: { report_act: 'rep', line: 'The Mod sighs.', ...payload } });
+    const line = (payload: Record<string, unknown>) => said(r('reportJudged', { act: 'v' }), c([verdict(payload)]));
+    expect(line({ verdict: 'dismissed' })).toMatchObject({ line: "Pipewrench's report was judged: dismissed", ways: [{ text: 'Go to the thread', to: '/t/t1' }] });
+    expect(line({ verdict: 'visit', visit_act: 'vis' }).line).toBe("Pipewrench's report was judged: a Mod opened a visit to the post");
+    expect(line({ verdict: 'visit' }).line).toBe("Pipewrench's report was judged, but no visit was opened");
+    expect(line({ verdict: 'backfire' })).toMatchObject({ line: "Pipewrench's report was judged: it backfired", detail: 'In Hobbies.' });
+    expect(line({ verdict: 'backfire', visit_act: 'vis' }).detail).toBe('A Mod opened a visit to your own latest post. In Hobbies.');
+    expect(said(r('reportJudged'), c()).line).toBe("Pipewrench's report was judged");
+  });
+  test('report refunded', () => {
+    expect(said(r('reportRefunded'), c())).toMatchObject({ line: "Pipewrench's report could not be heard", detail: 'Its cost was refunded. In Hobbies.' });
+  });
+  test('appeal answered and refunded', () => {
+    const v = act('v', { kind: 'appeal_ruling', character: null, seq: null, payload: { verdict: 'reduced' } });
+    expect(said(r('appealAnswered', { act: 'v' }), c([v]))).toMatchObject({ line: "Pipewrench's appeal was reduced", ways: logWay });
+    expect(said(r('appealRefunded'), c())).toMatchObject({ line: "Pipewrench's appeal was not heard", detail: 'Its cost was refunded. You can appeal again.' });
+  });
+  /* A conferGroup move as the SQL writes it (0423, system_tick): {kind, params: {character, group}, body}, with `expires_at` only where the move lasts, which a conferGroup does not. */
+  const confer = (extra: Record<string, unknown> = {}) => act('mv', { kind: 'move', character: null, seq: null, payload: { kind: 'conferGroup', params: { group: 'tardy', character: 'c1' }, body: 'Done.', ...extra } });
+  const groups = (tone: 'punishment' | 'favor') => ({ instance: { cards: [], groups: { ladder: [], conferred: [{ key: 'tardy', name: 'Tardy', tone }] } } as unknown as WordsContext['instance'] });
+  test('grouped: a punishment names the group, points to the log for how it ends and offers the appeal and the apology', () => {
+    expect(said(r('grouped', { act: 'mv' }), c([confer()], groups('punishment')))).toMatchObject({
+      line: 'Pipewrench was put in Tardy', detail: 'The log says how it ends. You can appeal it, or apologize.', ways: logWay,
+    });
+    expect(said(r('grouped', { act: 'mv' }), c([confer()])).line).toBe('Pipewrench was put in a group');
+    expect(said(r('grouped', { act: 'mv' }), c([confer()])).detail).toBe('The log says how it ends.');
+  });
+  test('grouped: a favor offers no appeal or apology, and an end the move holds is said', () => {
+    expect(said(r('grouped', { act: 'mv' }), c([confer()], groups('favor'))).detail).toBe('The log says how it ends.');
+    expect(said(r('grouped', { act: 'mv' }), c([confer({ expires_at: '2026-11-20T00:00:00.000Z' })], groups('favor'))).detail).toBe('It ends Nov 20 by itself.');
+    expect(said(r('grouped', { act: 'mv' }), c([confer({ expires_at: '2026-11-20T00:00:00.000Z' })], groups('punishment'))).detail).toBe('It ends Nov 20 by itself. You can appeal it, or apologize.');
+    expect(said(r('grouped', { act: 'mv' }), c([confer({ demand: { kind: 'apologyAccepted', params: {} } })], groups('punishment'))).detail).toBe('It ends when an apology is accepted. You can appeal it, or apologize.');
+    expect(said(r('grouped', { act: 'mv' }), c([confer({ expires_at: '2026-11-20T00:00:00.000Z', demand: { kind: 'apologyAccepted', params: {} } })], groups('favor'))).detail).toBe('It ends Nov 20 by itself. It ends when an apology is accepted.');
+  });
+  test('thread moved: the thread and the board the move names, from the page; the thread that moved as the way (the row\'s own thread is the move\'s, Announcements)', () => {
+    /* A moveThread move as the SQL writes it: {kind, params: {thread, board}, body}, in the Announcements thread; the thread's title and the board's name come with the page. */
+    const move = act('mv', { kind: 'move', character: null, seq: null, thread: 'tAnn', payload: { kind: 'moveThread', params: { thread: 't1', board: 'b2' }, body: 'Done.' } });
+    const moved = (o: Partial<Alert> = {}) => r('threadMoved', { act: 'mv', thread: 'tAnn', title: 'Announcements', ...o });
+    const s = wordsFor(moved(), c([move], { boards: new Map([['b2', 'Crafts']]), threadTitles: new Map([['t1', 'Hobbies']]) }));
+    expect(s.line).toEqual([{ em: 'Hobbies' }, ' was moved to the Crafts board']);
+    expect(s.ways).toEqual([{ text: 'Go to the thread', to: '/t/t1' }]);
+    /* A page that could not name them says so plainly, and never names the Announcements thread. */
+    const bare = wordsFor(moved(), c([move]));
+    expect(plainText(bare.line)).toBe('Your thread was moved to another board');
+    expect(bare.ways).toEqual([{ text: 'Go to the thread', to: '/t/t1' }]);
+    expect(plainText(wordsFor(moved({ act: null }), c()).line)).toBe('Your thread was moved to another board');
+  });
+  test('trophy reversed, poll closed and gear given send the player to the log', () => {
+    expect(said(r('trophyReversed'), c())).toMatchObject({ line: 'An admin took back a trophy from Pipewrench', detail: 'The log says which.', ways: logWay });
+    expect(said(r('pollClosed'), c()).line).toBe("An admin closed Pipewrench's poll");
+    expect(said(r('gearGiven'), c())).toMatchObject({ line: 'An admin gave Pipewrench gear', detail: 'The log says what.', ways: logWay });
+  });
+  test('an unknown or null sub keeps the generic words', () => {
+    for (const sub of [null, 'whatever']) expect(said(r(sub, { act: 'post4' }), c()).line).toBe('A ruling landed on Pipewrench');
+  });
+});
+
+describe('cards ended and drawn, the new subs', () => {
+  test('cardEnded onYours names the card and the place it was on', () => {
+    const play = act('p', { kind: 'card', character: 'cBo', targetActId: 'post4', payload: { card: 'whoops', reach: 'post' } });
+    const end = act('e', { kind: 'card_end', character: null, targetActId: 'p', seq: null });
+    const s = said(row({ kind: 'cardEnded', sub: 'onYours', act: 'e', character: 'c1', name: 'Pipewrench', title: 'Hobbies' }), ctx([play, end, act('post4', { seq: 4, character: 'c1' })]));
+    expect(s.line).toBe("An admin ended Whoops! on your post");
+  });
+  test('cardEnded refunded', () => {
+    const play = act('p', { kind: 'card', payload: { card: 'whoops', reach: 'post' } });
+    expect(said(row({ kind: 'cardEnded', sub: 'refunded', act: 'p', name: 'Pipewrench' }), ctx([play])).line).toBe('Your Whoops! did not take; it was refunded');
+  });
+  test('cardOnYours drew names the drawer and the post', () => {
+    const wall = act('w', { kind: 'card', targetActId: 'post4', payload: { card: 'whoops', reach: 'post' } });
+    const draw = act('d', { kind: 'draw', character: 'cMod', targetActId: 'w', seq: null });
+    const c = ctx([wall, draw, act('post4', { seq: 4, character: 'c1' })], { names: new Map([['cMod', 'Thwomp']]) });
+    expect(said(row({ kind: 'cardOnYours', sub: 'drew', act: 'd', character: 'c1', name: 'Pipewrench' }), c).line).toBe("Thwomp drew on the wall on Pipewrench's post #4");
+  });
+  test('drawings batch per wall and say how many', () => {
+    const wall = act('w', { kind: 'card', targetActId: 'post4', payload: { card: 'whoops', reach: 'post' } });
+    const d1 = act('d1', { kind: 'draw', character: 'cMod', targetActId: 'w', seq: null });
+    const d2 = act('d2', { kind: 'draw', character: 'cMod', targetActId: 'w', seq: null });
+    const c = ctx([wall, d1, d2, act('post4', { seq: 4, character: 'c1' })]);
+    const rows = [row({ kind: 'cardOnYours', sub: 'drew', act: 'd2', name: 'Pipewrench' }), row({ kind: 'cardOnYours', sub: 'drew', act: 'd1', name: 'Pipewrench' })];
+    expect(targetKey(rows[0]!, c)).toBe('wall:w');
+    expect(plainText(batchWords(rows, c).line)).toBe("2 drawings on the wall on Pipewrench's post #4");
+  });
+});
+
+describe('a gift', () => {
+  /* donation -> the drive's opening play -> the post (three links, 0423 section 9); `amount` and `arrives` are in hundredths. */
+  const post = act('post4', { seq: 4, character: 'c1' });
+  const drive = act('drv', { kind: 'card', targetActId: 'post4', payload: { card: 'whoops', reach: 'post' } });
+  const g = (id: string, amount: number, arrives: number) => act(id, { kind: 'donation', targetActId: 'drv', seq: null, payload: { amount, overhead: amount - arrives, arrives } });
+  const r = (id: string) => row({ kind: 'gift', act: id, character: 'c1', name: 'Pipewrench', title: 'Hobbies' });
+  test('says the amount in dollars and cents, what was sent on, never who gave', () => {
+    expect(said(r('g1'), ctx([post, drive, g('g1', 500, 375)]))).toEqual({
+      line: "A gift of 5.00 was given to the drive on Pipewrench's post #4", detail: "3.75 of it was sent to Pipewrench, after the drive's overhead. In Hobbies.",
+      ways: [{ text: 'Go to the post', to: '/t/t1?page=1#post-4' }], who: 'Pipewrench',
+    });
+    expect(said(r('g1'), ctx()).line).toBe('A gift was given to the drive on a post of Pipewrench\'s');
+  });
+  test('a gift that all went to overhead (the post\'s author is staff) does not say it reached anyone', () => {
+    const s = said(r('g1'), ctx([post, drive, g('g1', 1000, 0)]));
+    expect(s.line).toBe("A gift of 10.00 was given to the drive on Pipewrench's post #4");
+    expect(s.detail).toBe("It all went to the drive's overhead. In Hobbies.");
+    expect(`${s.line} ${s.detail}`).not.toMatch(/reached/);
+  });
+  test('gifts batch per drive and say how many', () => {
+    const c = ctx([post, drive, g('g1', 500, 375), g('g2', 100, 75)]);
+    expect(targetKey(r('g1'), c)).toBe('drive:drv');
+    expect(plainText(batchWords([r('g2'), r('g1')], c).line)).toBe("2 gifts were given to the drive on Pipewrench's post #4");
+  });
+});
+
+describe('conduct, plain', () => {
+  const r = (sub: string | null) => row({ kind: 'conduct', sub, act: 'post4', character: 'c1', name: 'Pipewrench', title: 'Hobbies' });
+  const c = () => ctx([act('post4', { seq: 4 })]);
+  const postWayOf = [{ text: 'Go to the post', to: '/t/t1?page=1#post-4' }];
+  test('each outcome, in the glass\'s own plain voice', () => {
+    expect(said(r('hide'), c())).toMatchObject({ line: "An admin hid Pipewrench's post for the code of conduct", ways: postWayOf });
+    expect(said(r('hideUntilEdited'), c())).toMatchObject({ line: "An admin hid Pipewrench's post until it is edited", detail: 'Edit the post to bring it back. In Hobbies.' });
+    expect(said(r('unhide'), c()).line).toBe("An admin brought back Pipewrench's post");
+    expect(said(r('approve'), c()).line).toBe("An admin approved the edit to Pipewrench's post");
+  });
+  test('an unknown sub is still plain', () => {
+    expect(said(r('whatever'), c()).line).toBe("A code of conduct decision on Pipewrench's post");
+  });
+  test('a decision on an edit points at the post the edit is of, since the version has no number', () => {
+    const edit = act('ver', { kind: 'edit', targetActId: 'post4', seq: null });
+    const on = row({ kind: 'conduct', sub: 'approve', act: 'ver', character: 'c1', name: 'Pipewrench', title: 'Hobbies' });
+    expect(said(on, ctx([edit, act('post4', { seq: 4 })]))).toMatchObject({ line: "An admin approved the edit to Pipewrench's post", ways: postWayOf });
+  });
+});
+
+describe('a settlement that paid only crowd pay', () => {
+  test('says so, in place of "moved 0"', () => {
+    expect(said(row({ kind: 'settlement', sub: '5', count: 0, thread: null }), ctx([], { newestSettlement: '5' })).detail).toBe('Crowd pay came in.');
   });
 });

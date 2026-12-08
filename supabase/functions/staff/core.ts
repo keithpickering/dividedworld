@@ -38,11 +38,13 @@
  * `filingLinesPerDay` calls a day. A Mod's standing, career, memory and notes are read once for all its visits in a run, and a board's rules once.
  */
 import { ENGINE_DEFAULT_PRONOUNS, pronounsOr, taggedName, type PronounSet } from '../../../engine/rules/pronouns.ts';
+import { writeTokensMost } from '../../../engine/rules/cards.ts';
 import type { Instance, Persona } from '../../../engine/rules/types.ts';
+import { tokenCounter } from '../../../engine/system/tokens.ts';
 import type { Career } from '../../../engine/system/career.ts';
 import { DUTY_SPECS } from '../../../engine/system/duties.ts';
 import {
-  FILING_LINE_MOST,
+  outcomePostMost,
   FILING_RULE,
   MOD_MOVE_RULE,
   filingCompletion,
@@ -55,11 +57,15 @@ import {
   type ModMoveContext,
   type RuleLine,
 } from '../../../engine/system/judgment.ts';
-import type { ConferredGroup } from '../../../engine/system/meeting.ts';
 import type { Memory } from '../../../engine/system/memory.ts';
+import type { DiaryRead, SeeOptions } from '../../../engine/system/recap.ts';
+import { diaryCharacters, readDiary, readNotes, seeOf } from '../_shared/diary-reads.ts';
 import type { Models } from '../../../engine/system/model.ts';
+import { READ_WINDOW, type ThreadReadResult } from '../../../engine/system/read.ts';
 import type { Trim } from '../../../engine/system/validate.ts';
 import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
+import { readContext, readOf, type PoolRead, type ReadContext } from '../_shared/pool-read.ts';
+import { readModGroups, type ModGroups, type Standing } from '../_shared/mod-groups.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
 import { AnswerRejected, LedgerWriteFailed } from '../_shared/models/index.ts';
 
@@ -69,6 +75,11 @@ export const FILINGS_PER_RUN = 20;
 /** A report with no verdict this many minutes after it was paid is refunded by the run (the report function refunds its own failures at once; this is for one that died). */
 export const STALE_REPORT_MINUTES = 10;
 export const STALE_REPORTS_PER_RUN = 100;
+
+/** The most tokens an old voice's one line may take (a ban's entry), before the window's own bound (`writeTokensMost`). */
+export const OLD_VOICE_LINE_TOKENS = 160;
+/** The most tokens an old voice's post may take (a filing line and a concession are posts), before the window's own bound: the chatter's post bound. */
+export const OLD_VOICE_POST_TOKENS = 400;
 /** An appeal is paid before it is judged, as a report is: one with no ruling this many minutes after it was paid is refunded by the run. */
 export const STALE_APPEAL_MINUTES = 10;
 export const STALE_APPEALS_PER_RUN = 100;
@@ -88,59 +99,18 @@ interface DueVisit {
   readonly charges: readonly Charge[];
 }
 
-/** What a Mod's call is told about groups (`mod_group_context`): the catalog for the prompt, and the same catalog and the characters no group move may name for the repair. */
-export interface ModGroups {
-  readonly conferred: readonly ConferredGroup[];
-  readonly facts: NonNullable<ModMoveContext['groups']>;
-}
-
-/**
- * The groups a Mod's call may confer, read for a call that has a move to make (an allowance and a beat); none otherwise, so a call with nothing to spend reads nothing.
- * A read the database cannot answer costs the call its group move only: the Mod's setRule still stands.
- */
-export async function readModGroups(db: Db, standing: Pick<Standing, 'allowance' | 'beat'>): Promise<ModGroups | null> {
-  if (!(standing.allowance >= 1) || standing.beat.length === 0) return null;
-  try {
-    const read = await db.rpc<{ conferred: ConferredGroup[]; characters: { id: string; capped: boolean; held: boolean }[] }>('mod_group_context', {});
-    const characters = read.characters ?? [];
-    return {
-      conferred: read.conferred ?? [],
-      facts: {
-        conferred: new Map((read.conferred ?? []).map((g) => [g.key, g.tone])),
-        capped: new Set(characters.filter((c) => c.capped).map((c) => c.id.toLowerCase())),
-        held: new Set(characters.filter((c) => c.held).map((c) => c.id.toLowerCase())),
-      },
-    };
-  } catch (e) {
-    if (stopsTheRun(e) || !(e instanceof DatabaseError)) throw e;
-    return null;
-  }
-}
-
-export interface Standing {
-  readonly office: string | null;
-  allowance: number;
-  readonly order: string | null;
-  readonly beat: readonly { readonly id: string; readonly name: string }[];
-}
-
-/** `pool_thread`'s answer: each post's author carries `pronouns`, null for a character with no profile row. */
-export interface ThreadRead {
-  readonly title: string;
-  readonly posts: readonly { readonly act: string; readonly name: string; readonly pronouns: PronounSet | null; readonly body: string }[];
-}
-
 /** The instance's default set (`Settings.pronouns`), else the engine's it-set: what a character with no profile row is written with. */
 export const instanceSet = (settings: { readonly pronouns?: PronounSet }): PronounSet => pronounsOr(settings.pronouns, ENGINE_DEFAULT_PRONOUNS);
 
-/** The thread as a prompt is given it, each author's set settled. */
-export const threadFor = (read: ThreadRead, fallback: PronounSet) => ({ title: read.title, posts: read.posts.map((p) => ({ name: p.name, pronouns: pronounsOr(p.pronouns, fallback), body: p.body })) });
-
-/** The post named by `act` in the read, its author's set settled; `absent` where the read does not hold it, or where there is none (a group move's appeal is about no post). */
-export const postFor = (read: ThreadRead, act: string | null, fallback: PronounSet, absent: { readonly name: string }) => {
-  const found = read.posts.find((p) => p.act === act);
-  return found ? { name: found.name, pronouns: pronounsOr(found.pronouns, fallback), body: found.body } : { name: absent.name, pronouns: fallback, body: '' };
-};
+/**
+ * What a judge reads of a thread: one `pool_read` for the Mod (`staff`) with the judged post named, then the reader with the judged post as its must tier. `judged` says whether the judged post was
+ * read: a ruling is never made on a post the model did not see, so a caller that needs it (every filing, report and appeal of a post) stops when it is false. `title` is the thread's.
+ */
+export async function judgedRead(db: Db, settings: Instance['settings'], thread: string, staff: string, judged: string, ctx: ReadContext): Promise<{ readonly title: string; readonly read: ThreadReadResult; readonly judged: boolean }> {
+  const pooled = await db.rpc<PoolRead>('pool_read', { in_thread: thread, staff_key: staff, named: [judged], window: READ_WINDOW });
+  const read = readOf(pooled, instanceSet(settings), [judged], settings.pool.readMost, ctx);
+  return { title: pooled.title, read, judged: read.answered.length > 0 };
+}
 
 /** One character's pronouns, from `character_faces` (a report's reporter, an appeal's appellant), else the fallback. */
 export async function pronounsOfCharacter(db: Db, id: string, fallback: PronounSet): Promise<PronounSet> {
@@ -179,14 +149,17 @@ export const said = (e: unknown): string => clip(e instanceof Error ? e.message 
 /** Errors that are facts about the ledger or the transport to the database, not about one visit: thrown, stopping the run. */
 export const stopsTheRun = (e: unknown): boolean => e instanceof LedgerWriteFailed || e instanceof TransportError;
 
-/** What a Mod is read for once in a run: its standing, career, memory, notes and the names its memory mentions. */
+/** What a Mod is read for once in a run: its standing, career, memory, diary, notes and the names its memory and diary mention. */
 export interface Known {
   readonly persona: Persona | undefined;
   readonly standing: Standing | null;
   readonly career: Career | null;
   readonly memory: Memory | null;
+  /** The notes it wrote since its last recap. */
   readonly notes: readonly string[];
-  /** The names its memory mentions, each with its pronouns beside it (`Gloomba (she/her)`). */
+  /** What its prompts read of its diary: the entries, the loose ends, `takesACard` and how the board's Acts are shown (empty for a persona with no row). */
+  readonly read: DiaryRead;
+  /** The names its memory and diary mention, each with its pronouns beside it (`Gloomba (she/her)`). */
   readonly names: Readonly<Record<string, string>>;
   /** The Mod's own pronouns: its persona file's, else `Settings.pronouns`, else the engine's it-set. */
   readonly pronouns: PronounSet;
@@ -194,26 +167,27 @@ export interface Known {
 
 /**
  * Everything a Mod's judgment is told about the Mod, read once: its persona from the roster, its standing (`mod_standing`), and, when it is a Mod now, its career,
- * memory, notes and the names its memory mentions. Public play and the staff character's own record; never an owner. Shared by the filing run, the report and the appeal (which a Boss
- * may hear: it asks for `['mod', 'boss']`).
+ * memory, diary, loose ends, the notes since its last recap and the names its memory and diary mention. Public play and the staff character's own record; never an owner. Shared by the filing run, the report and the appeal (which a Boss
+ * may hear: it asks for `['mod', 'boss']`). `see` says how the board's Acts are shown, and its `now` is when the diary is read as of.
  */
-export async function learnMod(db: Db, roster: readonly Persona[], settings: Pick<Instance['settings'], 'pool'> & { readonly pronouns?: PronounSet }, staff: string, offices: readonly string[] = ['mod']): Promise<Known> {
+export async function learnMod(db: Db, roster: readonly Persona[], settings: Pick<Instance['settings'], 'pool' | 'recap'> & { readonly pronouns?: PronounSet }, staff: string, see: SeeOptions, offices: readonly string[] = ['mod']): Promise<Known> {
   const persona = roster.find((p) => p.key === staff);
   const fallback = instanceSet(settings);
   const own = pronounsOr(persona?.pronouns, fallback);
-  if (!persona) return { persona, standing: null, career: null, memory: null, notes: [], names: {}, pronouns: own };
+  const bare: DiaryRead = { diary: [], looseEnds: [], takesACard: persona?.takesACard ?? '', see };
+  if (!persona) return { persona, standing: null, career: null, memory: null, notes: [], read: bare, names: {}, pronouns: own };
   const standing = await db.rpc<Standing>('mod_standing', { staff });
-  if (standing.office === null || !offices.includes(standing.office)) return { persona, standing, career: null, memory: null, notes: [], names: {}, pronouns: own };
-  const [career, memory, since] = await Promise.all([
+  if (standing.office === null || !offices.includes(standing.office)) return { persona, standing, career: null, memory: null, notes: [], read: bare, names: {}, pronouns: own };
+  const [career, memory, reads] = await Promise.all([
     db.rpc<Career>('staff_career', { of_staff: staff }),
     db.rpc<Memory | null>('staff_memory_latest', { staff }),
-    db.rpc<string | null>('staff_memory_at', { staff }),
+    readDiary(db, settings, staff, see.now),
   ]);
-  const notes = await db.rpc<string[]>('staff_notes_recent', { of_staff: staff, since: since ? new Date(Date.parse(since)).toISOString() : null, most: settings.pool.notesRead });
-  const mentioned = memory ? [...memory.opinions.map((o) => o.character), ...memory.grudges.map((g) => g.character)] : [];
+  const notes = await readNotes(db, settings, staff, reads.since);
+  const mentioned = [...new Set([...(memory ? [...memory.opinions.map((o) => o.character), ...memory.grudges.map((g) => g.character)] : []), ...diaryCharacters(reads.diary)])];
   const faces = mentioned.length ? await db.rpc<Record<string, { name: string; pronouns: PronounSet | null }>>('character_faces', { ids: mentioned }) : {};
   const names = Object.fromEntries(Object.entries(faces).map(([id, f]) => [id, taggedName(f.name.slice(0, 60), pronounsOr(f.pronouns, fallback))]));
-  return { persona, standing, career, memory, notes, names, pronouns: own };
+  return { persona, standing, career, memory, notes, read: { diary: reads.diary, looseEnds: reads.looseEnds, takesACard: persona.takesACard, see }, names, pronouns: own };
 }
 
 export async function runFilings(db: Db, models: Models, instance: Instance, slot: string, clock: () => number = Date.now): Promise<StaffOutcome> {
@@ -254,7 +228,7 @@ export async function runFilings(db: Db, models: Models, instance: Instance, slo
   const learn = async (staff: string): Promise<Known> => {
     const have = known.get(staff);
     if (have) return have;
-    const full = await learnMod(db, roster, settings, staff);
+    const full = await learnMod(db, roster, settings, staff, seeOf(tuned, clock()));
     known.set(staff, full);
     return full;
   };
@@ -292,9 +266,9 @@ export async function runFilings(db: Db, models: Models, instance: Instance, slo
       const standing = mod.standing;
       const rules = rulesOf.get(v.board.id) ?? await db.rpc<RuleLine[]>('rules_in_force', { board: v.board.id });
       rulesOf.set(v.board.id, rules);
-      const read = await db.rpc<ThreadRead>('pool_thread', { in_thread: v.thread, most: settings.pool.chatterThreadPosts, chars: settings.digestExcerptChars, also: v.post });
-      const fallback = instanceSet(settings);
-      const post = postFor(read, v.post, fallback, { name: 'a character' });
+      const heard = await judgedRead(db, settings, v.thread, v.staff, v.post, readContext(tuned, clock()));
+      // A post the read does not hold (hidden since the visit, or gone) is not ruled on: the visit is filed with its stock line, as a failed call is.
+      if (!heard.judged) why = 'the post inspected cannot be read';
       const charges = v.charges.map((c) => ({ rule: c.rule ?? 'a breach of the rules', band: c.band, cause: c.cause }));
       let groups = groupsOf.get(v.staff);
       if (groups === undefined) {
@@ -303,23 +277,26 @@ export async function runFilings(db: Db, models: Models, instance: Instance, slo
       }
       const moveContext = (): ModMoveContext => ({
         allowance: standing.allowance, beat: standing.beat.map((b) => b.id), ruleDaysMost: settings.modBots.ruleDaysMost, expiryLeastHours: settings.moveExpiryLeastHours,
+        threadBoards: new Map([[v.thread.toLowerCase(), v.board.id.toLowerCase()]]),
         ...(groups ? { groups: groups.facts } : {}),
       });
       const input = (): FilingInput => ({
-        persona, office: 'mod', offices: tuned.system.offices, pronouns: mod.pronouns, order: standing.order, career: mod.career!, memory: mod.memory, notes: mod.notes, rules, allowance: standing.allowance, beat: standing.beat,
+        persona, office: 'mod', offices: tuned.system.offices, pronouns: mod.pronouns, order: standing.order, career: mod.career!, memory: mod.memory, notes: mod.notes, ...mod.read, rules, allowance: standing.allowance, beat: standing.beat,
         ruleDaysMost: settings.modBots.ruleDaysMost, expiryLeastHours: settings.moveExpiryLeastHours, names: (id) => mod.names[id] ?? 'a character',
         ...(groups ? { conferred: groups.conferred } : {}),
-        board: v.board, thread: threadFor(read, fallback), post, charges,
-        limits: { threadPosts: settings.pool.chatterThreadPosts, excerptChars: settings.digestExcerptChars, titleMaxLength: settings.titleMaxLength },
+        board: v.board, thread: v.thread, title: heard.title, read: heard.read, charges,
+        limits: { titleMaxLength: settings.titleMaxLength, postMaxLength: settings.postMaxLength },
       });
 
-      // The call. A transport failure was retried inside models(); what comes back is an answer, a rejection, or a failure.
-      try {
+      // The call. A transport failure was retried inside models(); what comes back is an answer, a rejection, or a failure. None is made for a post that was not read.
+      if (!why) try {
         if (persona.voice === 'oldVoice') {
-          const frame = filingCompletion({ name: persona.name, board: v.board.name, thread: input().thread, post: input().post, charges, limits: input().limits });
+          // The window's room for the line, then the prompt fitted to what is left (design section 3); a prompt that still does not fit is refused by `models.complete` as a rejection, and the filing takes its stock line.
+          const maxTokens = Math.min(OLD_VOICE_POST_TOKENS, writeTokensMost(settings));
+          const frame = filingCompletion({ name: persona.name, board: v.board.name, title: heard.title, read: heard.read, charges, limits: input().limits, fit: { budget: settings.oldVoiceWindow - maxTokens, count: tokenCounter(settings.oldVoiceTokenizer) } });
           used++; calls++;
-          const out = await models.complete({ duty: 'filing', staff: v.staff, prompt: frame.prompt, temperature: 0.9, topP: 0.95, stop: frame.stop, maxTokens: 160, maxChars: FILING_LINE_MOST });
-          const repaired = repairFiling({ words: out.value }, moveContext());
+          const out = await models.complete({ duty: 'filing', staff: v.staff, prompt: frame.prompt, temperature: 0.9, topP: 0.95, stop: frame.stop, maxTokens, maxChars: outcomePostMost(settings.postMaxLength) });
+          const repaired = repairFiling({ words: out.value }, moveContext(), settings.postMaxLength);
           line = repaired.line;
           trims.push(...repaired.trims);
           dropped.push(...repaired.dropped);
@@ -330,7 +307,7 @@ export async function runFilings(db: Db, models: Models, instance: Instance, slo
             duty: 'filing', tier: DUTY_SPECS.filing.tier, staff: v.staff, system: frame.system, messages: [{ role: 'user', content: frame.message }],
             schema: frame.schema, rules: FILING_RULE, maxTokens: 1_000,
           });
-          const repaired = repairFiling(out.value, moveContext());
+          const repaired = repairFiling(out.value, moveContext(), settings.postMaxLength);
           line = repaired.line;
           move = repaired.move;
           trims.push(...repaired.trims);

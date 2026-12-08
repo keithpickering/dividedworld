@@ -17,7 +17,14 @@ import { storyNameFromExport, toId } from 'storybook/internal/csf';
  * going unread.
  */
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const ENGINE_UI = path.join(REPO, 'engine', 'ui');
+export const ENGINE_UI = path.join(REPO, 'engine', 'ui');
+/**
+ * The end-to-end build's own test-only stories (e2e/late-room.board.stories.tsx), which the story route globs and Storybook's catalogue never reads. They are not boards, so
+ * `boardStoryIds()` leaves them out by default and its consumers (the picture sheets in story-shots.ts, the effect tiles) never see them. The one consumer that must
+ * see them is the a11y sweep (e2e/a11y.spec.ts), which compares its list with the route's whole list and should find no violation in them either: it passes `[ENGINE_UI, ...instanceUis(), E2E_DIR]`
+ * by name, so the sweep's reading of them is deliberate.
+ */
+export const E2E_DIR = path.join(REPO, 'e2e');
 /** An instance's own board stories live beside its art, in its `ui` folder (the story route globs both). */
 export const instanceUis = (repo = REPO): string[] => {
   const instances = path.join(repo, 'instances');
@@ -40,7 +47,16 @@ export function boardStoryIds(roots: readonly string[] = [ENGINE_UI, ...instance
        apostrophe, Feelin' Fab's, is double-quoted). */
     const title = /\bconst meta\b[^=]*=\s*\{[^}]*?\btitle:\s*(?:'([^']+)'|"([^"]+)")/.exec(text)?.slice(1).find(Boolean);
     if (!title) throw new Error(`${path.relative(root, file)} has no title the story ids can be worked out from`);
-    return [...text.matchAll(/^export const (\w+)\b/gm)].map((m) => toId(title, storyNameFromExport(m[1]!)));
+    /* An export the meta's `excludeStories` names is data, not a story, and the story route composes none of them. */
+    /* Only an array of quoted names is understood (a regex, a spread or a variable is not), and one the file has in any other form throws, as the
+       title lookup does, so data is never listed as a story. The search is of the whole text and not the meta object alone: matching the object's
+       closing brace without a parser would be less robust than this, and a story's own data naming `excludeStories` is not a thing that exists. */
+    const exclusion = /\bexcludeStories\b/.test(text) ? /\bexcludeStories:\s*\[([^\]]*)\]/.exec(text)?.[1] : '';
+    if (exclusion === undefined || exclusion.replace(/['"]\w+['"]/g, '').replace(/[\s,]/g, '') !== '') {
+      throw new Error(`${path.relative(root, file)} has an excludeStories the story ids cannot work out the excluded exports from (write it as an array of quoted names)`);
+    }
+    const excluded = new Set([...exclusion.matchAll(/['"](\w+)['"]/g)].map((m) => m[1]!));
+    return [...text.matchAll(/^export const (\w+)\b/gm)].filter((m) => !excluded.has(m[1]!)).map((m) => toId(title, storyNameFromExport(m[1]!)));
   }).sort();
 }
 

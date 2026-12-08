@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, test } from 'vitest';
 import { seedMoves } from '../board/move-world.ts';
 import { MOVES_LOG_PAGE } from '../data/api.ts';
+import { pageOf, threadHref } from '../thread/pages.ts';
 import { PRONOUN_PRESETS } from '../../rules/pronouns.ts';
 import { buildWorld, renderIn, testInstance } from '../test-world.tsx';
 import { ProfileScreen } from './Profile.tsx';
@@ -291,13 +292,87 @@ describe('a Mod Bot\'s moderation log lists its visits, the reports it judged an
     const text = all.map((r) => r.textContent!.replace(/\s+/gu, ' '));
     expect(text.map((t) => t.replace(/^[A-Z][a-z]{2} \d+/u, ''))).toEqual([
       'Visited post #3 (Rule 2: No double posting, minor)open',
-      'Heard an appeal of warn points from post #2reduced',
-      'Judged a report of post #2dismissed',
+      'Heard an appeal of warn points from post #2reduced Spin thread',
+      'Judged a report of post #2dismissed Spin thread',
       'Visited post #2 (Rule 2: No double posting, minor), on patrolfiled',
     ]);
 
     const link = within(all.find((r) => /Judged a report/u.test(r.textContent!))!).getByRole('link', { name: 'post #2' });
     expect(link).toHaveAttribute('href', expect.stringMatching(/^\/t\/.+\?page=1#post-2$/u));
+  });
+});
+
+describe('a staff member\'s moderation log lists the requests it ruled on (staff requests design, section 5)', () => {
+  test('each says what was done in the glass\'s words, links its thread and post, and a request passed on says how it ended; it has no Spin thread', async () => {
+    open('bot', (fake) => {
+      const { seed } = fake;
+      const poster = seed.character(seed.account('asker'), 'Asker', 'face');
+      const { thread } = seed.thread('general', poster, 'Best Mario game', 'post 1');
+      const day = 86_400_000;
+      const granted = seed.post(thread, poster, 'Move this please', { at: Date.now() - 5 * day });
+      const refused = seed.post(thread, poster, 'Move this too', { at: Date.now() - 4 * day });
+      const waiting = seed.post(thread, poster, 'And this', { at: Date.now() - 3 * day });
+      const ruled = seed.post(thread, poster, 'And that', { at: Date.now() - 2 * day });
+      const lapsed = seed.post(thread, poster, 'And those', { at: Date.now() - day });
+      seed.staffRequest('hall-monitor', granted, { ruling: 'fulfill', at: Date.now() - 5 * day });
+      seed.staffRequest('hall-monitor', refused, { ruling: 'reject', at: Date.now() - 4 * day });
+      seed.staffRequest('hall-monitor', waiting, { ruling: 'confer', at: Date.now() - 3 * day });
+      seed.staffRequest('hall-monitor', ruled, { ruling: 'confer', ruled: 'fulfill', at: Date.now() - 2 * day });
+      seed.staffRequest('hall-monitor', lapsed, { ruling: 'confer', lapsed: true, at: Date.now() - day });
+    });
+    await waitFor(async () => expect((await rows()).length).toBe(5));
+    /* Each row is a date, what was done, and how it ended: the last two cells are compared apart. */
+    const cells = (await rows()).map((r) => within(r).getAllByRole('cell').slice(-2).map((c) => c.textContent!.replace(/\s+/gu, ' ').trim()));
+    expect(cells[0]![0]).toMatch(/^Passed a request in Best Mario game \(post #\d+\) to the Boss$/u);
+    expect(cells[0]![1]).toBe('lapsed');
+    expect(cells[1]![0]).toMatch(/^Passed a request in Best Mario game \(post #\d+\) to the Boss$/u);
+    expect(cells[1]![1]).toBe('ruled: granted');
+    expect(cells[2]![0]).toMatch(/^Passed a request in Best Mario game \(post #\d+\) to the Boss$/u);
+    expect(cells[2]![1]).toMatch(/^waiting, lapses [A-Z][a-z]{2} \d+$/u);
+    expect(cells[3]![0]).toMatch(/^Rejected a request in Best Mario game \(post #\d+\)$/u);
+    expect(cells[3]![1]).toBe('');
+    expect(cells[4]![0]).toMatch(/^Granted a request in Best Mario game \(post #\d+\): moved a thread$/u);
+    expect(cells[4]![1]).toBe('');
+    const first = within((await rows())[4]!);
+    expect(first.getByRole('link', { name: 'Best Mario game' })).toHaveAttribute('href', expect.stringMatching(/^\/t\/.+\?page=1$/u));
+    expect(first.getByRole('link', { name: /^post #\d+$/u })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Spin thread/u })).not.toBeInTheDocument();
+  });
+});
+
+describe('Spin thread in a Mod Bot\'s moderation log', () => {
+  test('a report row and an appeal row have it, labeled by the Mod\'s name; a visit row has none; it opens the spin form from the verdict\'s Act', async () => {
+    open('bot', (fake, world) => {
+      const { seed } = fake;
+      const poster = seed.character(seed.account('poster'), 'Poster', 'face');
+      const { thread } = seed.thread('general', poster, 'A thread', 'post 1');
+      const p = seed.post(thread, poster, 'post 2');
+      const v1 = seed.visit(world.bot, p, { at: Date.now() - 3 * 86_400_000, endsInMs: 3_600_000, charges: [{ cause: 'patrol' }] });
+      seed.visitEnd(v1, { outcome: 'filed', line: 'Filed.', at: Date.now() - 3 * 86_400_000 + 3_600_000 });
+      const inf = seed.infraction(v1, { points: 2, at: Date.now() - 3 * 86_400_000 + 3_600_000 });
+      const reporter = seed.character(seed.account('reporter'), 'Reporter', 'heel');
+      const r = seed.report(reporter, p, 'rude', { at: Date.now() - 2 * 86_400_000 });
+      seed.verdict(r, world.bot, 'dismissed', { line: 'Hmph.', at: Date.now() - 2 * 86_400_000 + 1000 });
+      const a = seed.appeal(poster, inf, 'Please.', { at: Date.now() - 86_400_000 });
+      seed.ruling(a, world.bot, 'reduced', { line: 'Half.', at: Date.now() - 86_400_000 + 1000 });
+    });
+    await waitFor(async () => expect((await rows()).length).toBe(3));
+    const all = await rows();
+    const by = (re: RegExp) => all.find((r) => re.test(r.textContent!))!;
+    const name = (await screen.findByRole('heading', { level: 1 })).textContent!;
+    expect(within(by(/Visited/u)).queryByRole('button', { name: /Spin/u })).toBeNull();
+    const verdict = within(by(/Judged a report/u)).getByRole('button', { name: `Spin thread from ${name}'s verdict` });
+    expect(within(by(/Heard an appeal/u)).getByRole('button', { name: `Spin thread from ${name}'s ruling` })).toHaveTextContent('Spin thread');
+    await userEvent.click(verdict);
+    const form = await screen.findByRole('form', { name: new RegExp(`${name}'s verdict`, 'u') });
+    await userEvent.click(within(form).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(verdict).toHaveFocus());
+    /* An opener that is gone when the form closes: focus goes to the log's table, never the page. */
+    await userEvent.click(verdict);
+    const again = await screen.findByRole('form', { name: new RegExp(`${name}'s verdict`, 'u') });
+    verdict.remove();
+    await userEvent.click(within(again).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(within(document.body).getByRole('table', { name: 'Moderation log' })).toHaveFocus());
   });
 });
 
@@ -310,5 +385,114 @@ describe('a Boss\'s moderation log with a trophy award', () => {
     const table = await log();
     await waitFor(() => expect(table).toHaveTextContent('Log Ann'));
     expect(table).not.toHaveTextContent('a member');
+  });
+});
+
+describe('a staff profile\'s Crowd Response', () => {
+  const DAY = 86_400_000;
+  /** Seven days, newest first by slot: the newest chose Pressing on about a real post, a quiet day and a failed one in the middle. */
+  function week(fake: ReturnType<typeof buildWorld>, w: ReturnType<typeof seedMoves>) {
+    const t = fake.seed.thread(w.general, w.spritey, 'The fangame rule', 'Closed to anything but fangames.');
+    const counts = (n: number) => ({ excitedPositive: n, excitedNegative: 2 * n, calmPositive: 1, boredNegative: 3 });
+    const at = (d: number) => fake.clock.now() - d * DAY;
+    fake.seed.crowdDay('director', { slot: at(0), counts: counts(4), stance: 'doubleDown', about: { act: t.act, thread: t.thread, seq: 1 }, reason: 'You booed the fangame rule. I cannot process why.' });
+    fake.seed.crowdDay('director', { slot: at(1), counts: counts(3), stance: 'listen' });
+    fake.seed.crowdDay('director', { slot: at(2), outcome: 'quiet' });
+    fake.seed.crowdDay('director', { slot: at(3), counts: counts(2), outcome: 'failed' });
+    fake.seed.crowdDay('director', { slot: at(4), counts: counts(2), stance: 'shrug' });
+    fake.seed.crowdDay('director', { slot: at(5), counts: counts(1), stance: 'listen' });
+    fake.seed.crowdDay('director', { slot: at(6), counts: counts(1), stance: 'shrug' });
+    fake.seed.crowdDay('director', { slot: at(9), counts: counts(9), stance: 'shrug' });
+    return t;
+  }
+  const section = () => screen.findByRole('group', { name: 'Crowd Response' });
+
+  test('shows the stance by the instance\'s label, the reason in quotes and a link to the post it was about', async () => {
+    let t!: ReturnType<typeof week>;
+    open('director', (f, w) => { t = week(f, w); });
+    const region = await section();
+    const stance = await within(region).findByRole('group', { name: 'Latest stance' });
+    expect(stance).toHaveTextContent('Pressing on');
+    expect(stance).toHaveTextContent('\u201cYou booed the fangame rule. I cannot process why.\u201d');
+    expect(stance.querySelector('em')).toHaveTextContent('You booed the fangame rule');
+    const about = within(stance).getByRole('link', { name: /post #1/u });
+    expect(about).toHaveAttribute('href', threadHref(t.thread, pageOf(1, 20), 1));
+  });
+
+  test('lists seven days of history, a quiet day as "Quiet day" and a failed one as "No new stance"', async () => {
+    open('director', week);
+    const history = await within(await section()).findByRole('table', { name: 'The last 7 days' });
+    const body = within(history).getAllByRole('row').filter((r) => r.parentElement?.tagName === 'TBODY');
+    expect(body).toHaveLength(7);
+    expect(body[0]).toHaveTextContent('Pressing on');
+    expect(body[1]).toHaveTextContent('Hearing it out');
+    expect(body[2]).toHaveTextContent('Quiet day');
+    expect(body[3]).toHaveTextContent('No new stance');
+    expect(body[4]).toHaveTextContent('Shrugging it off');
+    expect(within(history).getAllByText('Quiet day')).toHaveLength(1);
+  });
+
+  test('names the history by its real length, singular at one, and gives a day with no post named a word for a screen reader', async () => {
+    open('director', (f) => {
+      f.seed.crowdDay('director', { slot: f.clock.now(), counts: { excitedPositive: 1, excitedNegative: 0, calmPositive: 0, boredNegative: 0 }, stance: 'listen' });
+    });
+    const one = await within(await section()).findByRole('table', { name: 'The last day' });
+    expect(within(await section()).getByRole('columnheader', { name: 'Last 1 day' })).toBeInTheDocument();
+    expect(within(one).getByText('None named')).toBeInTheDocument();
+    cleanup();
+    open('director', (f) => {
+      f.seed.crowdDay('director', { slot: f.clock.now(), outcome: 'quiet' });
+      f.seed.crowdDay('director', { slot: f.clock.now() - DAY, outcome: 'quiet' });
+      f.seed.crowdDay('director', { slot: f.clock.now() - 2 * DAY, outcome: 'failed' });
+    });
+    const three = await within(await section()).findByRole('table', { name: 'The last 3 days' });
+    expect(within(await section()).getByRole('columnheader', { name: 'Last 3 days' })).toBeInTheDocument();
+    const dashes = within(three).getAllByText('None');
+    expect(dashes.length).toBeGreaterThan(0);
+    for (const d of dashes) expect(d).toHaveClass('kb-visually-hidden');
+  });
+
+  test('says the ringed dot is the latest written day with reactions', async () => {
+    open('director', week);
+    expect(await within(await section()).findByText(/The ringed dot is the latest written day with reactions\./u)).toBeInTheDocument();
+  });
+
+  test('draws the compass as a named image and the counts as a captioned table, one row per quadrant', async () => {
+    open('director', week);
+    const region = await section();
+    const compass = await within(region).findByRole('img');
+    expect(compass).toHaveAccessibleName(/crowd/iu);
+    expect(compass.getAttribute('aria-label')).toMatch(/negative and excited|positive and excited|mixed and excited/u);
+    const counts = within(region).getByRole('table', { name: /reactions/iu });
+    expect(counts.querySelector('caption')).not.toBeNull();
+    expect(within(counts).getAllByRole('rowheader').map((h) => h.textContent)).toEqual(['Hype', 'Heat', 'Calm', 'Groan']);
+    /* The quiet and the failed day draw no dot: five written days, the latest a ring, four older dots (the path skips none of the written ones). */
+    expect(compass.querySelectorAll('[data-kb-dot]')).toHaveLength(5);
+    expect(compass.querySelectorAll('[data-kb-dot="latest"]')).toHaveLength(1);
+    expect(compass.querySelectorAll('[data-kb-dot] title')).toHaveLength(5);
+  });
+
+  test('says so plainly, and as the record, when there is nothing yet; and notes whose words the quotes are', async () => {
+    const { fake } = open('director');
+    expect(await within(await section()).findByText('No crowd response yet.')).toBeInTheDocument();
+    cleanup();
+    const { w } = open('director', week);
+    void w;
+    expect(await screen.findByText(/The counts and stances are a plain record\. The quoted words are The Director speaking, in character, and may bluff\./u)).toBeInTheDocument();
+    expect(fake).toBeTruthy();
+  });
+
+  test('says plainly that it could not be read, out of character', async () => {
+    const { fake } = open('director', (f) => { f.staffCrowd = () => Promise.reject(new Error('down')); });
+    expect(await screen.findByText('The crowd response could not be loaded. Reload the page to try again.')).toBeInTheDocument();
+    expect(fake).toBeTruthy();
+  });
+
+  test('is on no player\'s profile', async () => {
+    open('spritey', week);
+    await screen.findByRole('heading', { level: 1, name: 'Spritey' });
+    await waitFor(() => expect(screen.getByRole('table', { name: 'About Spritey' })).toHaveTextContent('Threads spun'));
+    expect(screen.queryByRole('group', { name: 'Crowd Response' })).toBeNull();
+    expect(screen.queryByText('Crowd Response')).toBeNull();
   });
 });

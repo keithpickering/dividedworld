@@ -13,9 +13,9 @@
  * live on a post is drawn as its mark is on the post (cards/marks.css), a still tile with its card's name for a screen reader.
  */
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
-import { useBoot } from '../boot.tsx';
+import { useBoards } from '../boards.ts';
 import { useKayfa } from '../context.tsx';
-import { SEARCH_COUNT_CAP, SEARCH_PER_PAGE, type BoardSummary, type PostHit, type SearchCursor, type SearchSort, type ThreadHit } from '../data/api.ts';
+import { SEARCH_COUNT_CAP, SEARCH_PER_PAGE, type PostHit, type SearchCursor, type SearchSort, type ThreadHit } from '../data/api.ts';
 import { FrontDoor } from '../front-door/FrontDoor.tsx';
 import { Mini } from '../mini.tsx';
 import { Link, useNavigate } from '../router.tsx';
@@ -29,6 +29,7 @@ import '../glass/meta-tile.css';
 import '../cards/marks.css';
 import '../board/board.css';
 import './search.css';
+import { BoardButton } from '../button/BoardButton.tsx';
 
 const count = (n: number) => n.toLocaleString('en-US');
 const ORDER: Readonly<Record<SearchSort, string>> = { relevance: 'best first', newest: 'newest first', oldest: 'oldest first' };
@@ -207,19 +208,6 @@ function Results(props: Rows) {
 
 /* ------------------------------------------------------------------------------------------------------ the form */
 
-function useBoards(): readonly BoardSummary[] {
-  const { api } = useKayfa();
-  const boot = useBoot();
-  const [read, setRead] = useState<readonly BoardSummary[]>([]);
-  useEffect(() => {
-    if (boot) return;
-    let live = true;
-    void api.boards().then((b) => { if (live) setRead(b); }, () => {});
-    return () => { live = false; };
-  }, [api, boot]);
-  return boot ? boot.boards : read;
-}
-
 const dayIn = (iso: string | null): string => (iso === null ? '' : dayOf(iso));
 
 function SearchForm({ doc }: { readonly doc: SearchDoc }) {
@@ -317,8 +305,9 @@ function SearchForm({ doc }: { readonly doc: SearchDoc }) {
             <option value="oldest">Oldest</option>
           </select>
         </div>
-        <button type="submit" className="kb-button" data-kb-primary="">Search</button>
+        <BoardButton glyph="search" type="submit" primary accent="search">Search</BoardButton>
       </div>
+      {/* refusal-line: the screen's own sentence, never server text */}
       {needed && <p role="alert" className="kb-notice" data-kb-tone="refusal">Type a word to search for, or choose a board or a character.</p>}
       <p className="kb-small kb-muted kb-search-help">Quote a phrase, put - before a word to leave it out, and use or between words to match either.</p>
     </form>

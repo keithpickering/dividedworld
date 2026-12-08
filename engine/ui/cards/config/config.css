@@ -3,6 +3,7 @@
  * and a quiet action at its far end, and the range. The form's classes (kb-play-label, kb-play-input, kb-play-fine, kb-play-why, kb-play-choice)
  * are drawn by play.css; every color here is a glass token.
  */
+/* world: glass */
 
 .kb-play-config-field {
   display: flex;
@@ -15,7 +16,7 @@
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 4px 12px;
+  gap: var(--kb-glass-space-2xs) var(--kb-glass-space-s);
   min-height: 36px;
 }
 
@@ -35,11 +36,11 @@
 }
 
 .kb-play-config-field .kb-play-input {
-  margin-top: 4px;
+  margin-top: var(--kb-glass-space-2xs);
 }
 
 .kb-play-config-field > .kb-play-fine {
-  margin-top: 6px;
+  margin-top: var(--kb-glass-space-xs);
 }
 
 /* A native range: the browser keeps its keys and its focus, the glass its accent and a target a thumb can hit. */
@@ -47,7 +48,7 @@
   box-sizing: border-box;
   width: 100%;
   min-height: 24px;
-  margin: 8px 0 0;
+  margin: var(--kb-glass-space-xs) 0 0;
   accent-color: var(--kb-glass-neon);
   cursor: pointer;
 }
@@ -62,7 +63,7 @@
 .kb-play-config-group {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--kb-glass-space-m);
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -70,15 +71,15 @@
 }
 
 .kb-play-config-group-tight {
-  gap: 6px;
+  gap: var(--kb-glass-space-xs);
 }
 
 /* One cue of a list: a rule above it, built from the glass's text token, and its lines close together. */
 .kb-play-config-cue {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding-top: 12px;
+  gap: var(--kb-glass-space-xs);
+  padding-top: var(--kb-glass-space-s);
   border-top: 1px solid color-mix(in srgb, var(--kb-glass-text-hi) 22%, transparent);
 }
 
@@ -87,7 +88,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: var(--kb-glass-space-s);
 }
 
 /* A choice in a card's settings wraps at large text or a narrow phone instead of running past its box (the play form's own two-way choice has
@@ -95,7 +96,7 @@
    because a wrapped row would lose the segment's shared edge, every option keeps its own, overlapping its neighbor's by one pixel. */
 .kb-play-config-choice-row {
   flex-wrap: wrap;
-  gap: 8px 0;
+  gap: var(--kb-glass-space-xs) 0;
   padding-inline-end: 1px;
 }
 

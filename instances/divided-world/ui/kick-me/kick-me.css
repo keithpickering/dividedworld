@@ -1,0 +1,79 @@
+/*
+ * Kick Me's sign (Effect.tsx, docs/plans/2026-11-20-refund-outcome-plan.md, task 8): a cardboard sign taped across the top border of the post's
+ * content area. The layer is placed over the area by `placeLayer` (the page allows no inline style sheet) and marked `data-kb-effect-ink`, which
+ * the engine's thread CSS lifts above the words; so this file holds only the static rules. It fills nothing and leaves the area on purpose, so
+ * the layer lets everything through and clips nothing. The sign is at most 40% of the layer's width and at most 160 px (Effect.tsx `signHeight`
+ * says the same), centered a third of the way in from the right, with its middle on the layer's top edge. Colors are literals, as the
+ * instance's CSS is not held to the engine's tokens.
+ */
+.dw-kick {
+  position: relative;
+}
+
+.dw-kick-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+}
+
+/*
+ * The sign at rest (Effect.tsx, docs/plans/2026-12-06-kick-me-renders-design.md, section 5): one frame of the rendered rest strip, drawn by background-position. The frame (art/manifest.json:
+ * 432 x 304 px) is larger than the sign: it holds the tape past its sides, the shadow and the hanging stage. It is scaled so the sign's 320 px stand at the sign's width, W = min(160px, 40%)
+ * of the layer, so the frame is W * 432 / 320 wide (1.35 W) and 304 / 432 as tall; its `border` row (112) sits on the layer's top edge (translateY of 112 / 304 of its own height), and its
+ * `center` column (216) on the sign's middle: the frame's right edge is the old rule's right edge minus 0.175 W, the frame's margin right of the sign ((432 - 216 - 160) / 320). Nothing moves at rest, so reduced motion has nothing to take away. Every stage shares
+ * the frame, so it does not move between stages.
+ */
+.dw-kick-frame {
+  position: absolute;
+  top: 0;
+  right: calc(max(100% / 3 - min(160px, 40%) / 2, 84px) - min(160px, 40%) * 0.175);
+  width: calc(min(160px, 40%) * 1.35);
+  aspect-ratio: 432 / 304;
+  background-repeat: no-repeat;
+  pointer-events: none;
+  transform: translateY(-36.842105%);
+}
+
+/* The old drawing, the stand-in until the strip is painted (and if it will not be): the same rules the sign had, its middle on the layer's top edge. */
+.dw-kick-sign {
+  position: absolute;
+  top: 0;
+  /* A third of the way in from the right, but never nearer the right edge than 84 px: the post's card mark stands there on a phone (about 60 px of it), and the sign's last letter must not sit under it. */
+  right: max(calc(100% / 3 - min(160px, 40%) / 2), 84px);
+  width: min(160px, 40%);
+  aspect-ratio: 20 / 9;
+  overflow: visible;
+  pointer-events: none;
+  transform: translateY(-50%) rotate(-4deg);
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.35));
+}
+
+.dw-kick-sign > svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+/*
+ * The grit a kick throws (Effect.tsx, design section 4): a few small pieces of the print's mud, placed by inline left and top (the impact point, a share of the frame) inside the frame, each flying out
+ * by its own --dx and --dy and fading over 500 ms. They take no pointer, and the effect removes them by 550 ms. Under reduced motion there are none (the effect makes none), so nothing here needs a media query.
+ */
+.dw-kick-grit {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  margin: -2px 0 0 -2px;
+  border-radius: 50%;
+  pointer-events: none;
+  animation: dw-kick-grit 500ms ease-out forwards;
+}
+
+@keyframes dw-kick-grit {
+  from { opacity: 1; transform: translate(0, 0); }
+  to { opacity: 0; transform: translate(var(--dx), var(--dy)); }
+}

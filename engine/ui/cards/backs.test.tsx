@@ -143,7 +143,7 @@ describe('a card back', () => {
     await user.click(back(2)!);
     const lens = await screen.findByRole('dialog', { name: 'Cards on this post' });
     await user.click(within(lens).getByRole('button', { name: /^1 play/u }));
-    await waitFor(() => expect(lens.textContent).toContain('Yours: Snare, which nobody else can see.'));
+    await waitFor(() => expect(lens.textContent).toContain('Yours: Snare, which no other player can see.'));
     expect(back(2)!.innerHTML).toBe(seen);
     expect(post(2).querySelector('[data-kb-face]')).toBeNull();
   });
@@ -175,7 +175,7 @@ describe('a caught play', () => {
     expect(caught.ok && caught.value.payload.caught).toBe(w.set.ok && w.set.value.id);
     await open(w);
     const mark = await within(post(2)).findByRole('button', { name: /^Blot, 1 play/u });
-    expect(mark.getAttribute('data-kb-caught')).toBe('true');
+    expect(mark.getAttribute('data-kb-spent')).toBe('true');
     /* The Lens's heading for a caught kind is a short status; what caught it is the play's note (the same for every card kind). */
     const user = userEvent.setup();
     await user.click(mark);
@@ -184,8 +184,9 @@ describe('a caught play', () => {
     expect(heading).toBe('Caught, did nothing');
     expect(wordsProblems('state', heading)).toEqual([]);
     await user.click(within(lens).getByRole('button', { name: /^1 play/u }));
+    /* The row is ended, so it is folded: its second line says it. */
     /* The spring says it caught, and Spritey is a player: the card went to them (read once the row is drawn). */
-    await waitFor(() => expect(lens.querySelector('.kb-lens-note')).toHaveTextContent('Caught by a Snare. It did nothing, and its card went to Spritey.'));
+    await waitFor(() => expect(lens.querySelector('.kb-lens-compact-line')).toHaveTextContent('Caught by a Snare. It did nothing, and its card went to Spritey.'));
     await user.keyboard('{Escape}');
     expect(within(post(2)).queryByTestId('splash')).toBeNull();
     /* The back sprang: it shows the card it was, in its place. */

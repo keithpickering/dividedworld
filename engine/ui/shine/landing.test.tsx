@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tokensOf } from '../contrast.ts';
 import { POST_INK } from './band.ts';
 import { cling, landAll, loose, makeFlakes, MAX_AIR, MAX_LOOSE, shake, SHAKE_SPEED, type Flakes } from './flakes.ts';
-import { landPage, landPost, probe } from './landing.ts';
+import { landBox, landPage, landPost, probe } from './landing.ts';
 
 const GLINT = '#ffffff';
 const GLITTER = ['#ff3b4a', '#ff9a2e', '#ffd23f', '#3ddc6b', '#2fd6ff', '#4a6bff', '#b65cff', '#dfe4ec', '#dfe4ec', '#dfe4ec'];
@@ -51,8 +51,20 @@ const move = (x: number, y: number) => window.dispatchEvent(pointer('mouse', x, 
 
 /** A sticky host far off the screen that lends flakes, so a drop can be aimed. */
 let source: HTMLElement;
+let lent: Flakes;
+let swept = 0;
+/* A pickup takes real flakes off the source (docs/plans/2026-11-21-glitter-hands-plan.md), so the sweep moves all over it and a source
+   running low is given a fresh, landed field. */
 function lend(): void {
-  for (let i = 0; i < 400; i++) { cling.over(pointer('mouse', 5010 + (i % 2) * 120, 100)); move(5010 + (i % 2) * 120, 100); }
+  if (lent.settled.length < 200) {
+    lent = makeFlakes({ seed: `lend${swept}`, box: { w: 300, h: 300 }, inks: GLITTER, holo: 7, density: 70, glint: GLINT });
+    landAll(lent);
+    cling.register(source, { sticky: true, flakes: lent });
+  }
+  for (let i = 0; i < 400; i++) {
+    const n = swept++, x = 5010 + ((n * 37) % 280), y = 20 + ((n * 53) % 260);
+    cling.over(pointer('mouse', x, y)); move(x, y);
+  }
 }
 /** Picks up 26 and drops them in one move at (x, y): a move this far lets go of all of them. */
 function drop(x: number, y: number): void {
@@ -142,6 +154,7 @@ beforeEach(() => {
   HTMLCanvasElement.prototype.getContext = (function (this: HTMLCanvasElement) { return fakeCtx(this); }) as never;
   const flakes: Flakes = makeFlakes({ seed: 'lend', box: { w: 300, h: 300 }, inks: GLITTER, holo: 7, density: 70, glint: GLINT });
   landAll(flakes);
+  lent = flakes;
   source = box(5000, 0, 300, 300);
   cling.register(source, { sticky: true, flakes });
 });
@@ -152,6 +165,53 @@ afterEach(() => {
   document.body.innerHTML = '';
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+describe('a post with an inner grid', () => {
+  it('registers the grid\'s cells and not the grid itself', () => {
+    const article = box(0, 0, 0, 0, document.body, false);
+    const h = document.createElement('h2');
+    h.className = 'kb-visually-hidden';
+    article.append(h);
+    const grid = box(0, 100, 700, 400, article, false);
+    grid.className = 'kb-act-grid';
+    const meta = box(100, 100, 600, 30, grid), main = box(100, 130, 600, 300, grid);
+    keep(landPost(article));
+    expect(FakeResize.live()).toBe(2);
+    drop(300, 250);
+    settle();
+    expect(cellTiles(main)).toHaveLength(1);
+    expect(loose(main).length).toBeGreaterThan(0);
+    expect(loose(grid)).toHaveLength(0);
+    expect(cellTiles(grid).filter((t) => t.parentElement === grid)).toHaveLength(0);
+    expect(loose(meta)).toHaveLength(0);
+  });
+});
+
+describe('a post with a layer over its row', () => {
+  /*
+   * A fill's layer and a cover (thread/fill.tsx, thread/cover.tsx) are drawn over the row as children of the grid, `position: absolute; inset: 0`. They are
+   * no cells: a landed cell is `position: relative` (thread.css), which put an AdFlock layer back in the grid's flow, under and outside the row, once glitter
+   * flung at a window in it landed there. So they take no glitter: a flake that comes down on a window in one is not the layer's.
+   */
+  it('registers neither a row layer nor a row cover, and glitter dropped on a window in the layer leaves the layer unmarked', () => {
+    const article = box(0, 0, 0, 0, document.body, false);
+    const grid = box(0, 100, 700, 400, article, false);
+    grid.className = 'kb-act-grid';
+    const layer = box(0, 100, 700, 400, grid);
+    layer.className = 'kb-row-layer';
+    const cover = box(0, 100, 700, 400, grid, false);
+    cover.className = 'kb-row-cover';
+    box(100, 100, 600, 30, grid); box(100, 130, 600, 300, grid);
+    keep(landPost(article));
+    expect(FakeResize.live()).toBe(2);
+    drop(300, 250);
+    settle();
+    expect(layer.hasAttribute('data-kb-landed')).toBe(false);
+    expect(cover.hasAttribute('data-kb-landed')).toBe(false);
+    expect(loose(layer)).toHaveLength(0);
+    expect(layer.querySelector('canvas')).toBeNull();
+  });
 });
 
 describe('where a flake lands', () => {
@@ -441,7 +501,52 @@ describe('refit and re-attach', () => {
     for (const l of ours) expect(resizes(rem)).toContain(l);
   });
 
-  it('a zero or NaN rect gives a tile of a pixel, never a NaN size, and never throws', () => {
+  it('a tile whose corner is at or past the page\'s right edge takes no room, so landing by the edge never makes the page scroll sideways', () => {
+    /* jsdom's page is innerWidth wide (1024, two tile columns exactly): a flake within REACH of the edge touches column 2. */
+    keep(landPage());
+    drop(1021, 300);
+    settle();
+    const tiles = pageTiles();
+    for (const t of tiles) FakeObserver.report(t, true);
+    const past = tiles.filter((t) => t.style.left === '1024px');
+    expect(past.length).toBeGreaterThan(0);
+    for (const t of past) expect([t.style.display, t.style.width, t.width]).toEqual(['none', '0px', 0]);
+    for (const t of tiles) if (t.style.display !== 'none') expect(parseFloat(t.style.left) + parseFloat(t.style.width)).toBeLessThanOrEqual(1024);
+  });
+
+  it('a window that narrows past a tile\'s corner hides the tile, and widening shows it and draws it again', () => {
+    keep(landPage());
+    drop(700, 300);
+    settle();
+    const tile = pageTiles().find((t) => t.style.left === '512px')!;
+    FakeObserver.report(tile, true);
+    expect([tile.style.display, tile.style.width]).toEqual(['', '512px']);
+    vi.stubGlobal('innerWidth', 500);
+    window.dispatchEvent(new Event('resize'));
+    expect([tile.style.display, tile.style.width, tile.width]).toEqual(['none', '0px', 0]);
+    const draws = probe.draws();
+    vi.stubGlobal('innerWidth', 1024);
+    window.dispatchEvent(new Event('resize'));
+    expect([tile.style.display, tile.style.width, tile.width]).toEqual(['', '512px', 512]);
+    expect(probe.draws()).toBeGreaterThan(draws);
+  });
+
+  it('the page\'s tiles refit when the page\'s own box narrows with no resize event, as a scrollbar that shows up narrows it', () => {
+    keep(landPage());
+    drop(1000, 300);
+    settle();
+    const tile = pageTiles().find((t) => t.style.left === '512px')!;
+    FakeObserver.report(tile, true);
+    expect(tile.style.width).toBe('512px');
+    const de = document.documentElement;
+    Object.defineProperty(de, 'clientWidth', { configurable: true, get: () => 1009 });
+    try {
+      FakeResize.fire(de);
+      expect([tile.style.width, tile.width]).toEqual(['497px', 497]);
+    } finally { delete (de as { clientWidth?: number }).clientWidth; }
+  });
+
+  it('a zero or NaN rect gives a tile that takes no room, never a NaN size, and never throws', () => {
     const { article, main } = post();
     keep(landPost(article));
     drop(300, 250);
@@ -455,7 +560,7 @@ describe('refit and re-attach', () => {
       expect([tile.style.width, tile.style.height]).toEqual(['400px', '150px']);
       resize(main, w, h);
       expect(() => FakeResize.fire(main)).not.toThrow();
-      expect([tile.style.width, tile.style.height]).toEqual(['1px', '1px']);
+      expect([tile.style.display, tile.style.width, tile.style.height, tile.width]).toEqual(['none', '0px', '0px', 0]);
     }
   });
 
@@ -622,5 +727,52 @@ describe('the 300, and the way out', () => {
     drop(310, 255);
     expect(() => settle(5000)).not.toThrow();
     expect(cellTiles(main)).toHaveLength(1);
+  });
+});
+
+/* docs/plans/2026-11-21-glitter-hands-plan.md, task 3: the Reply box paints its own ground, so it is a landing place of its own. */
+describe('a box of its own (landBox): the Reply box', () => {
+  /** The reply form: its own ground, as `.kb-form` paints one, over the page. */
+  const form = (): HTMLElement => { const el = box(0, 0, 1024, 300); el.style.backgroundColor = '#223344'; return el; };
+
+  it('a flake falling over it lands on it, in its own px, and a tile is drawn in it', () => {
+    keep(landPage());
+    const f = form();
+    keep(landBox(f));
+    drop(500, 30);
+    settle();
+    expect(cling.falling()).toBe(0);
+    expect(loose(f).length).toBeGreaterThan(5);
+    for (const fl of loose(f)) expect(fl.x >= 0 && fl.x < 1024 && fl.y >= 0 && fl.y < 300).toBe(true);
+    expect(probe.landed().page).toBe(0);
+    expect(cellTiles(f).length).toBeGreaterThan(0);
+    expect(f.hasAttribute('data-kb-land-box')).toBe(true);
+    expect(f.hasAttribute('data-kb-landed')).toBe(true);
+  });
+
+  it('its way out drops its glitter and tiles and lets go of it: a flake over it then lands nowhere', () => {
+    keep(landPage());
+    const f = form();
+    const out = landBox(f);
+    drop(500, 30);
+    settle();
+    expect(loose(f).length).toBeGreaterThan(0);
+    out();
+    expect(loose(f)).toHaveLength(0);
+    expect(cellTiles(f)).toHaveLength(0);
+    expect(f.hasAttribute('data-kb-landed')).toBe(false);
+    expect(f.hasAttribute('data-kb-land-box')).toBe(false);
+    drop(500, 30);
+    settle(0, 1500);
+    expect(cling.falling()).toBeGreaterThan(0);
+    expect(loose(f)).toHaveLength(0);
+  });
+
+  it('base.css lays its tiles over its ground and under its content, as a post cell\'s', () => {
+    const css = readFileSync(join(process.cwd(), 'engine/ui/base.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '');
+    const rule = (sel: string): string => { const at = css.indexOf(`${sel} {`); return at < 0 ? '' : css.slice(at, css.indexOf('}', at)); };
+    expect(rule('[data-kb-land-box][data-kb-landed]')).toMatch(/position:\s*relative/u);
+    expect(rule('[data-kb-land-box][data-kb-landed]')).toMatch(/isolation:\s*isolate/u);
+    expect(rule('[data-kb-land-box] > canvas[data-kb-landing]')).toMatch(/z-index:\s*-1/u);
   });
 });

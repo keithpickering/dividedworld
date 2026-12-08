@@ -33,6 +33,7 @@ import { usePlayer } from '../player.tsx';
 import { PersonaMark } from '../updates/Persona.tsx';
 import './welcome.css';
 import { CalmRegion } from '../glass/Calm.tsx';
+import { RefusalLine } from '../glass/RefusalLine.tsx';
 
 export const WELCOME_PATH = '/welcome';
 
@@ -62,9 +63,9 @@ export function Welcome() {
     void api.seeWelcome().catch(() => { /* the next board page decides again from the account */ });
   }, [api]);
 
-  /* The letter's first heading is the post's headline; the rest is its prose. A marker has no place in a letter. */
+  /* The letter's first heading is the post's headline; the rest is its prose. A marker has no place in a letter, nor has a conditional passage: a letter is the same for every state of the switch. */
   const letter = useMemo(() => {
-    const blocks = parse(ui.onboarding.letter).filter((b) => b.t !== 'marker');
+    const blocks = parse(ui.onboarding.letter).filter((b) => b.t !== 'marker' && b.t !== 'when');
     const first = blocks[0];
     const say = (p: string) => settingText(p, settings) ?? DASH;
     return first?.t === 'heading' && first.level === 2
@@ -82,7 +83,7 @@ export function Welcome() {
           <div className="kb-updates-by">
             <PersonaMark name={persona.name} picture={picture} />
             <div>
-              <b className="kb-updates-name">{persona.name}</b>
+              <b className="kb-updates-name kb-glass-display-face">{persona.name}</b>
               {persona.tagline !== '' && <span className="kb-updates-tagline">{persona.tagline}</span>}
             </div>
           </div>
@@ -93,7 +94,7 @@ export function Welcome() {
             <h3 id={setup} className="kb-welcome-setup-title kb-glass-display">Before you start</h3>
             <p className="kb-welcome-setup-lede">How the board and the glass look and move. None of it changes how the game plays.</p>
             {prefs === null ? (
-              <div aria-busy={refusal === null || undefined}>{refusal && <p role="alert" className="kb-acct-refusal">{refusal}</p>}</div>
+              <div aria-busy={refusal === null || undefined}>{refusal && <RefusalLine className="kb-acct-refusal">{refusal}</RefusalLine>}</div>
             ) : (
               <>
                 <ThemeRow level={4} value={prefs} onChange={(theme) => change({ theme })} />
@@ -102,7 +103,7 @@ export function Welcome() {
                 <EffectsRow level={4} value={prefs.effects} onChange={(v) => change({ effects: v })} />
                 <SoundRow level={4} bus="game" value={prefs.gameSound} volume={prefs.gameVolume} onChange={(v) => change({ gameSound: v })} onVolume={(v) => change({ gameVolume: v })} />
                 <SoundRow level={4} bus="interface" value={prefs.interfaceSound} volume={prefs.interfaceVolume} onChange={(v) => change({ interfaceSound: v })} onVolume={(v) => change({ interfaceVolume: v })} />
-                {refusal && <p role="alert" className="kb-acct-refusal">{refusal}</p>}
+                {refusal && <RefusalLine className="kb-acct-refusal">{refusal}</RefusalLine>}
                 <p role="status" className="kb-acct-note">{saved && !refusal ? 'Saved to your account.' : ''}</p>
               </>
             )}

@@ -31,25 +31,27 @@
  */
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { SignedIn } from '../../../engine/ui/data/api.ts';
-import { DEFAULT_PREFERENCES, LOST_ANSWER, NOT_SENT, ReadFailure, REPORT_LIMIT, SPUN_FROM_MAX } from '../../../engine/ui/data/api.ts';
+import { forgedList } from '../../../engine/bbcode/quoted.ts';
+import { DEFAULT_PREFERENCES, LOST_ANSWER, pollHeard, NOT_SENT, PLAY_FROM, ReadFailure, REPORT_LIMIT, REPORT_REFUNDS, SPUN_FROM_MAX } from '../../../engine/ui/data/api.ts';
 import { readLogPage, type LedgerRow, type LogRange, type LogRead, type ShareRow } from '../../../engine/ui/data/log-page.ts';
 import { buildMoveNotice, toDemand, toProgress } from '../../../engine/ui/data/moves.ts';
 import { ADMIN_AWARDS_PAGE, ALERTS_PAGE, ALERTS_UNREAD_BOUND, MOVES_LOG_PAGE, REIGNS_PAGE, SEASON_NEWS_PAGE, TROPHIES_PAGE, TROPHY_FAILURES_PAGE, UPDATES_PAGE } from '../../../engine/ui/data/api.ts';
 import { RECORD_PAGE } from '../../../engine/ui/profile/record.ts';
 import { ENGINE_DEFAULT_PRONOUNS, normalizePronouns, type PronounSet } from '../../../engine/rules/pronouns.ts';
+import type { JobRow } from '../../../engine/rules/jobs.ts';
 import { ALERT_KINDS, type AlertKind } from '../../../engine/rules/alerts.ts';
-import type { Piece } from '../../../engine/rules/cosmetics.ts';
+import { GEAR_VIEWS, type GearView, type Piece } from '../../../engine/rules/cosmetics.ts';
 import { RARITIES } from '../../../engine/rules/cards.ts';
 import type { Career } from '../../../engine/system/career.ts';
 import type { HandoffFacts } from '../../../engine/system/meeting.ts';
 import type {
-  SurfaceAct, SurfaceNow, SurfaceWritten,
-  AdminQueue, Apology, Bar, BoardName, HandoverTodo, MoveEnded, MoveInForce, MoveLogRow, MovesLog, QueuedMove, StaffCardPlay, StaffProfile,
-  Act, ActKind, AdminAward, AdminKind, Answer, AvatarUpload, BeltCursor, BeltPage, BeltReign, RandomEvent, ShownTrophy, TrophyAwardFailure, TrophyItem, WardrobeItem, Board, Bought, Donated, DriveGift, DriveGifts, BoardSummary, CardEnded, ScoredAs, CardEvent, PackEvent, SurfaceLogRow, WrittenOnMine, CaughtPlay, Character, CharacterCounts, Office, ClassReveal, CreatedCharacter, Estimate, EstimateLine, FaceDownEnd,
-  Alert, ContactLink, EffectState, Tail, PostHit, SearchCursor, SearchPage, SearchQuery, Suggestions, ThreadHit, SeasonFinished, SeasonNewsItem, SeasonRecordRow, SeasonResultRow, SeasonShown, TallyName, Update, FollowedThread, Frame, HeldCard, Id, KayfaApi, MyCharacter, MyInvite, MyReaction, PendingTurn, PinnedThread, PlayAbove, Preferences, Refusal, ScreenSettings, Season, Session, Standing,
-  Tally, StandingPlace, ThreadSummary, OriginPlace, PlaceOn, TurnAnnounced, TurnAsked, Wallet, WalletEvent,
-  Boot, BoardPage, BoardRef, BoardStub, IndexPage, Opened, AdminSlot, Slot, SlotMove, Presence, ProfilePage, RecordPage, ThreadPage, ThreadPerson, MyCharactersPage, SeasonPage, AlertsPage, UpdatesPage, QueuePage, ReportsPage, MyHiddenVersion, AdminReport, AdminReview, FailedMail, PastDecision, ConductLogRow, LogPage,
-  AppealResult, AppealVerdict, InterceptResult, MyBan, LogAppeal, LogBan, LogCosmetic, LogGroupMove, GroupMoveEndWhy, LogInfraction, LogReport, ReportResult, ReportVerdict, Visit, VisitBand, VisitChallenge, VisitCharge, VisitEnd, VisitOutcome, VisitStory,
+  SurfaceAct, SurfaceNow, SurfaceWritten, Ballot, Poll, PollCounts, PollEvent, PollVoter, PollWritten,
+  AdminJob, AdminJobs, AdminQueue, Apology, Bar, BoardName, CrowdDay, HandoverTodo, MoveEnded, MoveInForce, MoveLogRow, MovesLog, QueuedMove, StaffCardPlay, StaffProfile,
+  Act, ActKind, AdminAward, AdminKind, Answer, AvatarUpload, BeltCursor, BeltPage, BeltReign, RandomEvent, ShownTrophy, TrophyAwardFailure, TrophyItem, WardrobeItem, Board, Bought, Unsealed, SealedPack, Donated, DriveGift, DriveGifts, BoardSummary, CardEnded, ScoredAs, CardEvent, PackEvent, SurfaceLogRow, WrittenOnMine, CaughtPlay, Character, CharacterCounts, Office, ClassReveal, CreatedCharacter, Estimate, EstimateLine, FaceDownEnd,
+  Alert, ContactLink, EffectState, Tail, KindCount, KindPage, PostHit, SearchCursor, SearchPage, SearchQuery, Suggestions, ThreadHit, SeasonFinished, SeasonNewsItem, SeasonRecordRow, SeasonResultRow, SeasonShown, TallyName, Update, FollowedThread, Frame, HeldCard, Id, KayfaApi, MyCharacter, MyInvite, MyReaction, PendingTurn, PinnedThread, PlayAbove, PageOrigin, PlayMoment, Preferences, Rewind, Refusal, ScreenSettings, Season, Session, Standing,
+  Tally, StandingPlace, ThreadSummary, OriginPlace, PlaceOn, TurnAnnounced, TurnAsked, Wallet, WalletEvent, CrowdPaid,
+  Boot, BoardPage, BoardRef, BoardStub, StaffPin, IndexPage, Opened, AdminSlot, Slot, SlotMove, Presence, ProfilePage, RecordPage, ThreadPage, ThreadPerson, MyCharactersPage, SeasonPage, AlertsPage, UpdatesPage, QueuePage, ReportsPage, MyHiddenVersion, AdminReport, AdminReview, FailedMail, PastDecision, ConductLogRow, LogPage,
+  AppealResult, AppealVerdict, InterceptResult, MyBan, LogAppeal, LogBan, LogCosmetic, LogBallot, LogPollClose, LogThreadMoved, LogGive, LogPlace, LogFall, LogGroupMove, GroupMoveEndWhy, LogInfraction, LogReport, ReportResult, ReportVerdict, Visit, VisitBand, VisitChallenge, VisitCharge, VisitEnd, VisitOutcome, VisitStory, Exchange,
 } from '../../../engine/ui/data/api.ts';
 
 export interface SupabaseApiOptions {
@@ -74,8 +76,6 @@ const BARRED_HINT = 'kayfabb.barred';
 const LOST = LOST_ANSWER;
 const NOT_DONE = 'that could not be done right now; try again';
 const NOT_READ = 'that could not be read right now; try again';
-/** The Acts that are layers on a post, read through it: a card play, a card set face down, and the spring that reveals one (0054). */
-const LAYER_KINDS = ['card', 'set', 'spring'];
 /** PostgREST answers at most this many rows to one request unless told fewer; every list read here asks for fewer, ordered. */
 const ROW_CAP = 1000;
 const rowLimit = (n: number) => Math.max(1, Math.min(Math.floor(n), ROW_CAP));
@@ -83,6 +83,8 @@ const rowLimit = (n: number) => Math.max(1, Math.min(Math.floor(n), ROW_CAP));
 const ID_CHUNK = 100;
 /** The most posts one `post_tails` call takes (0149). */
 const TAILS_CALL = 200;
+/** The most posts one `post_plays` call takes (0410); a longer list is read in calls of this many, run together. */
+const POST_PLAYS_CALL = 200;
 const chunks = <T,>(xs: readonly T[]): T[][] => Array.from({ length: Math.ceil(xs.length / ID_CHUNK) }, (_, i) => xs.slice(i * ID_CHUNK, (i + 1) * ID_CHUNK));
 /**
  * A read by many ids, one request per chunk of them, run together. Every list a read by id takes can grow on a busy
@@ -259,6 +261,12 @@ const searchArgs = (q: SearchQuery, after: SearchCursor | null | undefined) => (
   q: q.q, author: q.author, board: q.board, from_at: q.fromAt, to_at: q.toAt, titles_only: q.titlesOnly, sort: q.sort, after: cursorArg(after), per_page: q.perPage,
 });
 
+/** A moved-thread stub as board_page lists it and as a board's `moved` event sends it (0455): the thread's id and title, the board it is on now and when it moved; none without that board. */
+function toStub(s: Row): BoardStub[] {
+  if (typeof s['moved_to'] !== 'string') return [];
+  return [{ thread: s['id'], title: str(s['title']) ?? '', movedTo: { id: s['moved_to'], slug: str(s['moved_to_slug']) ?? '', name: str(s['moved_to_name']) ?? '' }, movedAt: str(s['moved_at']) ?? '' }];
+}
+
 function toThread(r: Row): ThreadSummary {
   return {
     id: r['id'],
@@ -280,6 +288,25 @@ function toThread(r: Row): ThreadSummary {
 }
 
 const toDriveGifts = (v: unknown): DriveGift[] => (Array.isArray(v) ? (v as Row[]) : []).map((g): DriveGift => ({ id: String(g['id']), character: typeof g['character'] === 'string' ? g['character'] : null, name: typeof g['name'] === 'string' ? g['name'] : null, amount: num(g['amount']), at: String(g['at']) }));
+/** The picked option numbers of a ballot; anything else reads as none. */
+const toPicks = (v: unknown): number[] => (Array.isArray(v) ? v.filter((x): x is number => typeof x === 'number') : []);
+/** A poll's live numbers (`poll_counts`'s columns, as the `poll` event and cast_ballot's answer carry them). */
+const toPollCounts = (r: Row): PollCounts => ({ poll: r['poll'] as Id, counts: toPicks(r['counts']), voters: num(r['voters']), endsAt: String(r['ends_at']), closed: r['closed'] === true });
+/** A `poll` event with no time cannot be ordered against the others, so it is dropped rather than heard as the newest or the oldest. */
+const toPollEvent = (r: Row): PollEvent | null => (typeof r['at'] === 'string' ? { ...toPollCounts(r), at: r['at'] } : null);
+const toPollWritten = (r: Row): PollWritten => ({ act: toAct(r['act'] as Row), counts: toPollCounts(r) });
+/** thread_page's poll parts (0396), for the page and for the origin alike; a document without them reads as none. */
+const toPollParts = (d: Row) => ({
+  polls: rowsOf(d['polls']).map((p): Poll => ({ post: p['post'] as Id, act: toAct(p['act'] as Row), counts: toPicks(p['counts']), voters: num(p['voters']), endsAt: String(p['ends_at']), closed: p['closed'] === true, close: isObject(p['close']) ? toAct(p['close']) : null, balloted: p['balloted'] === true })),
+  voters: rowsOf(d['voters']).map((v): PollVoter => ({ poll: v['poll'] as Id, act: v['act'] as Id, character: v['character'] as Id, picks: toPicks(v['picks']), at: String(v['at']) })),
+  votersMore: (Array.isArray(d['votersMore']) ? d['votersMore'] : []).filter((x): x is Id => typeof x === 'string'),
+  myBallots: rowsOf(d['myBallots']).map((b): Ballot => ({ act: b['act'] as Id, poll: b['poll'] as Id, character: b['character'] as Id, picks: toPicks(b['picks']), at: String(b['at']) })),
+});
+/** What a given box held, from the open Act the answer carries: its payload's `inside`, a card key (and the key it became, when a given card was renamed) or a gear key; anything else is null. */
+const insideOf = (open: unknown): { readonly card: string; readonly became?: string } | { readonly gear: string } | null => {
+  const inside = isObject(open) && isObject(open['payload']) ? open['payload']['inside'] : null;
+  return !isObject(inside) ? null : typeof inside['card'] === 'string' ? { card: inside['card'], ...(typeof inside['became'] === 'string' ? { became: inside['became'] } : {}) } : typeof inside['gear'] === 'string' ? { gear: inside['gear'] } : null;
+};
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isText = (v: unknown): v is string => typeof v === 'string';
 
@@ -303,12 +330,50 @@ function toPlaceOn(raw: unknown): PlaceOn | null {
   }
 }
 
+/** A post place, or null for anything else, missing or malformed. */
+function toPostPlace(raw: unknown): Extract<PlaceOn, { kind: 'post' }> | null {
+  const place = toPlaceOn(raw);
+  return place !== null && place.kind === 'post' ? place : null;
+}
+
+/** An ask or an answer's person: `{id, name}`, both text, else null. */
+function toWho(raw: unknown): { readonly id: Id; readonly name: string } | null {
+  return isObject(raw) && isText(raw['id']) && isText(raw['name']) ? { id: raw['id'], name: raw['name'] } : null;
+}
+
 /** A spun thread's origin_place (thread_open and thread_list, 0079): null for no place, a malformed one or an unknown kind; a play whose `on` is malformed keeps `on: null`. */
 function toPlace(raw: unknown): OriginPlace | null {
+  const place = toPlaceBare(raw);
+  /* The origin's thread's board (0428): a text on every kind but an update, else absent. */
+  return place !== null && place.kind !== 'update' && isObject(raw) && isText(raw['board']) ? { ...place, board: raw['board'] } : place;
+}
+
+/** toPlace's kinds, without the board. */
+function toPlaceBare(raw: unknown): OriginPlace | null {
   if (!isObject(raw)) return null;
   if (raw['kind'] === 'play') {
     if (!(raw['card'] === null || isText(raw['card']))) return null;
-    return { kind: 'play', card: raw['card'], on: toPlaceOn(raw['on']) };
+    /* `from` and `at` (0351) are each a post place, else null: a row from before the migration has neither key. */
+    return { kind: 'play', card: raw['card'], on: toPlaceOn(raw['on']), from: toPostPlace(raw[PLAY_FROM]), at: toPostPlace(raw['at']) };
+  }
+  /* A poll, and a public ballot on one (0396): the question and the poll's post; a ballot also names its character. */
+  if (raw['kind'] === 'poll' || raw['kind'] === 'ballot') {
+    const on = toPostPlace(raw['on']);
+    const who = raw['character'];
+    if (!isText(raw['question']) || on === null) return null;
+    if (raw['kind'] === 'poll') return { kind: 'poll', question: raw['question'], on };
+    return isObject(who) && isText(who['id']) && isText(who['name']) ? { kind: 'ballot', character: { id: who['id'], name: who['name'] }, question: raw['question'], on } : null;
+  }
+  /* An ask or an answer (0422): every key is checked; the post is a post place or null; anything else malformed is no place. */
+  if (raw['kind'] === 'answer') {
+    const asker = toWho(raw['asker']);
+    const staff = raw['staff'] === null ? null : toWho(raw['staff']);
+    const spun = raw['spun'] === 'ask' || raw['spun'] === 'answer' ? raw['spun'] : null;
+    const ask = raw['ask'] === 'report' || raw['ask'] === 'appeal' ? raw['ask'] : null;
+    const punishment = raw['punishment'] === null ? null : raw['punishment'] === 'infraction' || raw['punishment'] === 'ban' || raw['punishment'] === 'move' ? raw['punishment'] : undefined;
+    const group = raw['group'] === null || isText(raw['group']) ? raw['group'] : undefined;
+    if (spun === null || ask === null || asker === null || (staff === null && raw['staff'] !== null) || punishment === undefined || group === undefined) return null;
+    return { kind: 'answer', spun, ask, asker, staff, punishment, group, on: toPostPlace(raw['on']) };
   }
   const place = toPlaceOn(raw);
   return place !== null && (place.kind === 'post' || place.kind === 'update') ? place : null;
@@ -395,11 +460,16 @@ const toAdminSlot = (r: Row): AdminSlot[] => {
     id: r['slot'], position: num(r['position']),
     item: typeof r['card'] === 'string' ? { card: r['card'] } : { pack: String(r['pack'] ?? '') },
     rarity: str(r['rarity']) as Slot['rarity'], availability, price: num(r['price']),
+    retired: r['retired'] === true, became: typeof r['became'] === 'string' ? r['became'] : null, withdrawn: r['withdrawn'] === true,
     move: m && kind && typeof m['act'] === 'string' ? { kind, act: m['act'], ends: orNull(m['ends']), percent: m['percent'] == null ? null : num(m['percent']), hours: m['hours'] == null ? null : num(m['hours']) } : null,
   }];
 };
+/** open_pack's `refunds`: each withdrawn card's index into the contents and its refund in hundredths; anything else is dropped. */
+const toRefunds = (v: unknown): Unsealed['refunds'] => (Array.isArray(v) ? (v as Row[]).filter((x) => isObject(x) && typeof x['index'] === 'number').map((x) => ({ index: num(x['index']), refund: num(x['refund']) })) : []);
 const toHeldCard = (r: Row): HeldCard => ({ card: r['card'], held: num(r['held']) });
 const toMyReaction = (r: Row): MyReaction => ({ act: r['act'], kind: r['kind'], character: r['character'] });
+/** A kind's count of plays on a post (post_plays, thread_page: `counts`); the back kind's card is null. */
+const toCount = (r: Row): KindCount => ({ post: r['post'], card: str(r['card']), all: num(r['all']), took: num(r['took']) });
 const toPlayAbove = (x: Row): PlayAbove => ({ play: x['play'], reach: x['reach'], target: x['target'], endsAt: x['ends_at'], act: toAct(x['act']) });
 const toPinned = (x: Row): PinnedThread => ({ thread: toThread(x['thread']), play: x['play'], endsAt: x['ends_at'], act: toAct(x['act']) });
 /** standing_place's answer; null where it is none. */
@@ -410,13 +480,20 @@ const toUnread = (v: unknown): number => Math.min(ALERTS_UNREAD_BOUND, Math.max(
 /** character_post_counts' row, or none: a character that has done nothing counts zero. */
 const toCounts = (v: unknown): CharacterCounts => ({ posts: num(isObject(v) ? v['posts'] : 0), spins: num(isObject(v) ? v['spins'] : 0), cards: num(isObject(v) ? v['cards'] : 0) });
 const rowsOf = (v: unknown): Row[] => (Array.isArray(v) ? (v as Row[]) : []);
+/** A `job_status` row (snake case) as the engine reads it: `grace` is the `jobGraceMinutes` setting's object, or null. */
+function toJobRow(x: Row): JobRow {
+  const g = x['grace'];
+  const grace = isObject(g) ? Object.fromEntries(Object.entries(g).filter((e): e is [string, number] => typeof e[1] === 'number')) : null;
+  const at = (v: unknown): string | null => (typeof v === 'string' ? v : null);
+  return { job: String(x['job'] ?? ''), schedule: at(x['schedule']), active: x['active'] === true, firstSeen: at(x['first_seen']), lastOkAt: at(x['last_ok_at']), grace };
+}
 
 const BANDS: readonly VisitBand[] = ['minor', 'moderate', 'severe'];
 const CAUSES: readonly VisitCharge['cause'][] = ['rule', 'patrol', 'report', 'tail', 'backfire'];
 const OUTCOMES: readonly VisitOutcome[] = ['filed', 'intercepted', 'trapped', 'reversed', 'dropped'];
 const VERDICTS: readonly ReportVerdict[] = ['visit', 'dismissed', 'backfire'];
 const RULINGS: readonly AppealVerdict[] = ['overturned', 'upheld', 'reduced', 'increased'];
-const OFFICES: readonly Office[] = ['boss', 'mod', 'member', 'benched', 'waiting', 'developer'];
+const OFFICES: readonly Office[] = ['boss', 'mod', 'member', 'benched', 'waiting', 'developer', 'anonymous'];
 const MOVE_END_WHYS: readonly GroupMoveEndWhy[] = ['met', 'expired', 'reversed', 'unmet', 'overturned', 'superseded', 'spent'];
 
 /** A charge as a visit's Act carries it: a band it does not name is the lightest, a cause it does not name the rule's. */
@@ -440,6 +517,7 @@ function toVisitEnd(e: Row, at: unknown, act: unknown): VisitEnd | null {
 
 /** The challenge a visit carries: never an answer. A quiz whose question the page could not read is a distraction, which asks nothing it cannot say. */
 function toChallenge(c: Row): VisitChallenge {
+  if (c['kind'] === 'quiz' && c['pending'] === true) return { kind: 'quiz', pending: true };
   if (c['kind'] === 'quiz' && typeof c['question'] === 'string' && Array.isArray(c['choices'])) return { kind: 'quiz', question: c['question'], choices: (c['choices'] as unknown[]).filter((x): x is string => typeof x === 'string') };
   if (c['kind'] === 'bribe') return { kind: 'bribe', price: num(c['price']) };
   return { kind: 'distraction' };
@@ -450,6 +528,7 @@ function toVisit(v: Row): Visit {
   return {
     id: v['visit'], post: v['post'], mod: v['mod'], at: str(v['at']) ?? '', endsAt: str(v['ends_at']) ?? '', line: str(v['line']) ?? '',
     charges: rowsOf(v['charges']).map(toCharge), challenge: toChallenge(isObject(v['challenge']) ? v['challenge'] : {}), end,
+    answers: (Array.isArray(v['answers']) ? v['answers'] : []).filter((x): x is Id => typeof x === 'string'),
     ...(RULINGS.find((r) => r === v['ruling']) ? { ruling: RULINGS.find((r) => r === v['ruling'])! } : {}),
   };
 }
@@ -516,7 +595,7 @@ function toHandoffFacts(v: unknown): HandoffFacts {
 
 function toTodo(r: Row): HandoverTodo {
   return {
-    season: num(r['season']), boss: String(r['boss'] ?? ''), bossName: String(r['bossName'] ?? r['boss'] ?? ''), bossPronouns: pronounsOrDefault(r['bossPronouns']), bossWas: orNull(r['bossWas']), outgoing: orNull(r['outgoing']),
+    handover: num(r['handover']), cause: r['cause'] === 'departure' ? 'departure' : 'rollover', season: num(r['season']), boss: String(r['boss'] ?? ''), bossName: String(r['bossName'] ?? r['boss'] ?? ''), bossPronouns: pronounsOrDefault(r['bossPronouns']), bossWas: orNull(r['bossWas']), outgoing: orNull(r['outgoing']),
     outgoingName: orNull(r['outgoingName']), outgoingPronouns: pronounsOrDefault(r['outgoingPronouns']), outgoingOffice: orNull(r['outgoingOffice']), how: String(r['how'] ?? ''), landedAt: String(r['landedAt'] ?? ''),
     note: orNull(r['note']), facts: toHandoffFacts(r['facts']),
   };
@@ -547,6 +626,15 @@ function toStaffCard(r: Row): StaffCardPlay {
   };
 }
 
+/** The answer of turn and announce_turn (0435): the Turn as queued, with the announcement Act it wrote at once where it is announced. */
+function toTurnAsked(r: Row): TurnAsked {
+  const told = isObject(r['announcement']) ? r['announcement'] : null;
+  return {
+    class: r['class'], loudness: r['loudness'], showFrom: r['show_from'] === true, showTo: r['show_to'] === true, takesEffectAt: r['takes_effect_at'] ?? null,
+    announced: told && told['id'] && told['thread'] ? { act: told['id'] as Id, thread: told['thread'] as Id } : null,
+  };
+}
+
 function toMyCharacter(r: Row): MyCharacter {
   const pending: PendingTurn | null = r['pending_class']
     ? {
@@ -555,6 +643,9 @@ function toMyCharacter(r: Row): MyCharacter {
         showFrom: r['pending_show_from'] === true,
         showTo: r['pending_show_to'] === true,
         takesEffectAt: r['takes_effect_at'] ?? null,
+        announced: r['pending_announce_act'] && r['pending_announce_thread']
+          ? { act: r['pending_announce_act'], thread: r['pending_announce_thread'], seq: Number(r['pending_announce_seq'] ?? 0), title: String(r['pending_announce_title'] ?? '') }
+          : null,
       }
     : null;
   return {
@@ -567,13 +658,18 @@ function toMyCharacter(r: Row): MyCharacter {
     classDueAt: r['class_due_at'] ?? null,
     turnOpensAt: r['turn_opens_at'] ?? null,
     debutedAt: r['debuted_at'] ?? null,
-    debutLoudness: r['debut_loudness'] ?? null,
     retiredAt: r['retired_at'] ?? null,
     pendingTurn: pending,
     presenceHidden: r['presence_hidden'] === true,
     ...(typeof r['banned_until'] === 'string' && Date.parse(r['banned_until']) > Date.now() ? { bannedUntil: r['banned_until'] } : {}),
     ...(toBars(r['bars']).length > 0 ? { bars: toBars(r['bars']) } : {}),
+    ...(toLockouts(r['lockouts']).length > 0 ? { lockouts: toLockouts(r['lockouts']) } : {}),
   };
+}
+
+/** The lockouts `my_characters.lockouts` carries, `[{ thread, until }]`; a malformed entry, or one whose time has passed, is left out. */
+function toLockouts(v: unknown): { thread: string; until: string }[] {
+  return Array.isArray(v) ? v.filter((x): x is { thread: string; until: string } => isObject(x) && typeof x['thread'] === 'string' && typeof x['until'] === 'string' && Date.parse(x['until']) > Date.now()).map((x) => ({ thread: x.thread, until: x.until })) : [];
 }
 
 /** The bars `my_characters.bars` carries: each board, the move, the group and when it ends; a malformed entry is left out. */
@@ -617,12 +713,14 @@ const toBosses = (v: unknown): { readonly staff: string; readonly name: string; 
 
 /** A draw or a wash on a surface, as the log reads it (`my_draws`, `my_walls_drawn_on`, 0317): public facts and the reader's own character. */
 const surfaceLogRow = (r: Row): SurfaceLogRow => ({ act: r['act'], kind: r['kind'], play: r['play'], post: r['post'], character: r['character'], mine: r['mine'], at: r['at'], cells: num(r['cells']) });
-const COSMETIC_KINDS = ['found', 'granted', 'awarded', 'reversed', 'lost', 'beltBack'] as const;
+/** A poll's post as `log_page` names it ({kind: 'post', thread, title, seq}). */
+const logPlace = (v: Row): LogPlace => ({ thread: String(v['thread']), title: String(v['title'] ?? ''), seq: num(v['seq']) });
+const COSMETIC_KINDS = ['found', 'granted', 'awarded', 'reversed', 'lost', 'beltBack', 'given', 'unwrapped'] as const;
 const COSMETIC_OUTCOMES = ['line', 'gear', 'card'] as const;
 const COSMETIC_BYS = ['season', 'boss', 'demand', 'admin'] as const;
 
 /** The log's rows as `readLogPage` reads them, from the rows of the player's views (`log`) or of `log_page`'s sources: both name their columns the same. */
-function toLogRead(src: Readonly<Record<'ledger' | 'wallet' | 'cards' | 'packs' | 'playsOnMine' | 'writes' | 'draws' | 'wallsDrawn' | 'saves' | 'setEnds' | 'caught' | 'ended' | 'infractions' | 'bans' | 'groupMoves' | 'reports' | 'appeals' | 'cosmetics', Row[]>>, shareRows: Row[], backs: ReadonlyMap<string, Row> = new Map()): LogRead {
+function toLogRead(src: Readonly<Record<'ledger' | 'wallet' | 'cards' | 'packs' | 'playsOnMine' | 'writes' | 'draws' | 'wallsDrawn' | 'saves' | 'setEnds' | 'caught' | 'ended' | 'infractions' | 'bans' | 'falls' | 'groupMoves' | 'reports' | 'appeals' | 'cosmetics', Row[]>> & { readonly crowd?: Row[]; readonly ballots?: Row[]; readonly pollCloses?: Row[]; readonly moved?: Row[] }, shareRows: Row[], backs: ReadonlyMap<string, Row> = new Map()): LogRead {
   const ledger = src['ledger'].map((r): LedgerRow => ({
     settlement: num(r['settlement']), startsAt: r['starts_at'], endsAt: r['ends_at'], sharesKept: r['shares_kept'] !== false,
     character: r['character'], reason: r['reason'], amount: num(r['amount']), ...((p) => (p ? { params: p } : {}))(numbers(r['params'])),
@@ -632,6 +730,7 @@ function toLogRead(src: Readonly<Record<'ledger' | 'wallet' | 'cards' | 'packs' 
   return {
     ledger,
     shares,
+    ...(src.crowd === undefined ? {} : { crowd: src.crowd.map((r): CrowdPaid => ({ settlement: num(r['settlement']), act: r['act'], most: num(r['most']), startsAt: r['starts_at'], endsAt: r['ends_at'] })) }),
     wallet: src['wallet'].map((r): WalletEvent => ({
       settlement: typeof r['settlement'] === 'number' ? r['settlement'] : null, kind: r['kind'], change: num(r['change']), overflow: num(r['overflow']),
       floored: num(r['floored']), balanceAfter: num(r['balance_after']), ref: r['ref'] ?? null, at: r['at'],
@@ -645,14 +744,23 @@ function toLogRead(src: Readonly<Record<'ledger' | 'wallet' | 'cards' | 'packs' 
       ...(typeof backs.get(r['act'])?.['passage'] === 'string' ? { passage: backs.get(r['act'])!['passage'] } : {}),
       ...(Array.isArray(backs.get(r['act'])?.['who']) ? { who: backs.get(r['act'])!['who'], whoExcept: backs.get(r['act'])!['who_except'] === true } : {}),
       ...(typeof r['pack'] === 'string' ? { pack: r['pack'] } : {}),
+      ...(typeof r['pack_kind'] === 'string' ? { packKind: r['pack_kind'], packSource: r['pack_source'] === 'welcome' ? 'welcome' as const : 'bought' as const } : {}),
       ...(r['kind'] === 'bought' && r['repriced'] === true ? { repriced: true } : {}),
     })),
     packs: src['packs'].map((r): PackEvent => ({
       pack: r['id'], kind: r['pack'], price: num(r['price']), repriced: r['repriced'] === true,
+      /* A sealed pack's `contents` is null (0377): its cards are read by no one until it is opened. */
       contents: Array.isArray(r['contents']) ? r['contents'].filter((c): c is string => typeof c === 'string') : [], at: r['bought_at'],
+      source: r['source'] === 'welcome' ? 'welcome' : 'bought', openedAt: typeof r['opened_at'] === 'string' ? r['opened_at'] : null,
     })),
     playsOnMine: src['playsOnMine'].map((r) => ({ play: r['play'], post: r['post'], at: r['at'], reach: r['reach'], targetName: r['target_name'] ?? null, targetCharacter: r['target_character'] ?? null })),
     writes: src['writes'].map((r): WrittenOnMine => ({ play: r['play'], post: r['post'], version: r['version'], failed: r['failed'] === true, opening: r['opening'] === true, over: r['over'] === true, at: r['at'] })),
+    ...(src.ballots === undefined ? {} : { ballots: src.ballots.flatMap((r): LogBallot[] => (isObject(r['place']) ? [{
+      act: r['act'], poll: r['poll'], character: r['character'], picks: Array.isArray(r['picks']) ? r['picks'].filter((n): n is number => typeof n === 'number') : [], at: r['at'], question: String(r['question'] ?? ''),
+      secret: r['secret'] === true, options: Array.isArray(r['options']) ? r['options'].map(String) : [], changed: r['changed'] === true, place: logPlace(r['place']),
+    }] : [])) }),
+    ...(src.pollCloses === undefined ? {} : { pollCloses: src.pollCloses.flatMap((r): LogPollClose[] => (isObject(r['place']) ? [{ act: r['act'], poll: r['poll'], character: r['character'], at: r['at'], question: String(r['question'] ?? ''), place: logPlace(r['place']) }] : [])) }),
+    ...(src.moved === undefined ? {} : { moved: src.moved.map((r): LogThreadMoved => ({ move: r['move'], at: r['at'], thread: r['thread'], character: r['character'], from: r['from_board'], to: str(r['to_board']), title: String(r['title'] ?? ''), fromName: str(r['from_name']), toName: str(r['to_name']) })) }),
     draws: src['draws'].map(surfaceLogRow),
     wallsDrawn: src['wallsDrawn'].map(surfaceLogRow),
     saves: src['saves'].map((r) => ({ play: r['play'], post: r['post'], savedAt: r['saved_at'] })),
@@ -668,9 +776,13 @@ function toLogRead(src: Readonly<Record<'ledger' | 'wallet' | 'cards' | 'packs' 
     infractions: src['infractions'].map((r): LogInfraction => ({
       infraction: r['infraction'], character: r['character'], at: r['at'], band: BANDS.find((b) => b === r['band']) ?? 'minor', points: num(r['points']),
       ruleNumber: typeof r['rule_number'] === 'number' ? r['rule_number'] : null, rule: str(r['rule']), mod: str(r['mod_name']), post: r['post'],
-      postSeq: typeof r['post_seq'] === 'number' ? r['post_seq'] : null, thread: r['thread'], expiresAt: r['expires_at'], relief: num(r['relief']), emptiedAt: str(r['emptied_at']),
+      postSeq: typeof r['post_seq'] === 'number' ? r['post_seq'] : null, thread: r['thread'], expiresAt: r['expires_at'], relief: num(r['relief']), emptiedAt: str(r['emptied_at']), cardRelief: num(r['card_relief']), fallPlay: str(r['fall_play']),
     })),
-    bans: src['bans'].map((r): LogBan => ({ ban: r['ban'], character: r['character'], at: r['at'], days: num(r['days']), until: r['until'], infraction: r['infraction'], rule: str(r['rule']), thread: r['thread'], ruling: RULINGS.find((v) => v === r['ruling']) ?? null, ownUntil: r['own_until'] ?? r['until'] })),
+    bans: src['bans'].map((r): LogBan => ({ ban: r['ban'], character: r['character'], at: r['at'], days: num(r['days']), until: r['until'], infraction: r['infraction'], rule: str(r['rule']), thread: r['thread'], ruling: RULINGS.find((v) => v === r['ruling']) ?? null, ownUntil: r['own_until'] ?? r['until'], liftedAt: str(r['lifted_at']), liftedCard: str(r['lifted_card']) })),
+    falls: src['falls'].map((r): LogFall => ({
+      infraction: r['infraction'], character: r['character'], at: r['at'], post: r['post'], postSeq: typeof r['post_seq'] === 'number' ? r['post_seq'] : null, thread: r['thread'],
+      rule: str(r['rule']), points: num(r['points']), mod: str(r['mod_name']), takerName: str(r['taker_name']),
+    })),
     groupMoves: src['groupMoves'].map((r): LogGroupMove => ({
       move: r['move'], character: r['character'], at: r['at'], thread: r['thread'], seq: typeof r['seq'] === 'number' ? r['seq'] : null, group: String(r['group'] ?? ''),
       board: str(r['board']), boardName: str(r['board_name']), expiresAt: str(r['expires_at']), landedUntil: str(r['landed_until']), checkAt: str(r['check_at']), demand: str(r['demand']),
@@ -680,10 +792,12 @@ function toLogRead(src: Readonly<Record<'ledger' | 'wallet' | 'cards' | 'packs' 
     })),
     reports: src['reports'].map((r): LogReport => ({
       report: r['report'], character: r['character'], at: r['at'], post: r['post'], postSeq: typeof r['post_seq'] === 'number' ? r['post_seq'] : null, thread: r['thread'],
-      verdict: VERDICTS.find((v) => v === r['verdict']) ?? null, verdictAt: str(r['verdict_at']), mod: str(r['mod_name']), refund: r['refund'] === 'failed' || r['refund'] === 'stale' ? r['refund'] : null,
+      verdict: VERDICTS.find((v) => v === r['verdict']) ?? null, verdictAt: str(r['verdict_at']), mod: str(r['mod_name']), refund: REPORT_REFUNDS.find((w) => w === r['refund']) ?? null, answer: str(r['verdict_act']),
     })),
     cosmetics: src['cosmetics'].map((r): LogCosmetic => ({
       kind: COSMETIC_KINDS.find((k) => k === r['kind']) ?? 'found', id: String(r['id']), at: r['at'], character: str(r['character']),
+      /* A gear move's `id` is the Act it names (0463). */
+      act: r['kind'] === 'given' || r['kind'] === 'unwrapped' ? String(r['id']) : null,
       outcome: COSMETIC_OUTCOMES.find((o) => o === r['outcome']) ?? null, item: str(r['item']), text: str(r['text']), copies: typeof r['copies'] === 'number' ? r['copies'] : null,
       trophy: str(r['trophy']), name: str(r['name']), by: COSMETIC_BYS.find((b) => b === r['by']) ?? null, byName: str(r['by_name']),
       season: typeof r['season'] === 'number' ? r['season'] : null, place: typeof r['place'] === 'number' ? r['place'] : null, line: str(r['line']), toName: str(r['to_name']),
@@ -692,7 +806,7 @@ function toLogRead(src: Readonly<Record<'ledger' | 'wallet' | 'cards' | 'packs' 
       appeal: r['appeal'], character: r['character'], at: r['at'], punishment: r['punishment'], punishmentKind: r['punishment_kind'] === 'ban' ? 'ban' : r['punishment_kind'] === 'move' ? 'move' : 'infraction',
       postSeq: typeof r['post_seq'] === 'number' ? r['post_seq'] : null, thread: r['thread'], verdict: RULINGS.find((v) => v === r['verdict']) ?? null, ruledAt: str(r['ruled_at']),
       pointsDelta: typeof r['points_delta'] === 'number' ? r['points_delta'] : null, hearer: str(r['hearer_name']),
-      refund: r['refund'] === 'failed' || r['refund'] === 'stale' || r['refund'] === 'expired' ? r['refund'] : null,
+      refund: r['refund'] === 'failed' || r['refund'] === 'stale' || r['refund'] === 'expired' ? r['refund'] : null, answer: str(r['ruling_act']),
     })),
   };
 }
@@ -707,7 +821,10 @@ function toEstimate(r: Row): Estimate {
     ...(typeof l['at'] === 'number' ? { at: l['at'] } : {}),
   }));
   const entries = (Array.isArray(r['entries']) ? r['entries'] : []).map((e: Row) => ({ character: e['character'], reason: e['reason'], amount: e['amount'] }));
-  return { entries, lines, asOf: r['asOf'] ?? null, freshAfter: r['freshAfter'] ?? null };
+  // An estimate kept before crowd pay has no crowd: it reads as none.
+  const c = r['crowd'];
+  const crowd = isObject(c) && Array.isArray(c['acts']) && typeof c['amount'] === 'number' ? { acts: (c['acts'] as unknown[]).filter((x): x is Id => typeof x === 'string'), amount: c['amount'] } : null;
+  return { entries, lines, crowd, asOf: r['asOf'] ?? null, freshAfter: r['freshAfter'] ?? null };
 }
 
 /* ---------------------------------------------------------------------- the adapter ---- */
@@ -737,19 +854,66 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     }
     return res;
   };
+  /* The last access token this client has seen; undefined until one is known. A keepalive request (a page closing) uses it without
+   * awaiting getSession: a closing page may not live to finish a token refresh, and a token near expiry is still valid. */
+  let knownToken: string | null | undefined = undefined;
   const client: SupabaseClient =
     options.client ??
     createClient(url, publishableKey, {
       auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
       global: { fetch: clientFetch },
     });
+  /* Keeps knownToken current without an await: the callback only copies the token. */
+  try {
+    client.auth.onAuthStateChange((_event, s) => {
+      knownToken = s?.access_token ?? null;
+    });
+  } catch {
+    /* A client without auth events: the token is learned from bearer() alone. */
+  }
   const avatarUrl = (key: string | null): string | null => (key ? `${url}/storage/v1/object/public/avatars/${key}` : null);
   /** An admin's trophy art, in the public `trophies` bucket (an instance's own kinds have none: their art is the instance UI's, by the kind's key). */
   const trophyArtUrl = (key: string | null): string | null => (key ? `${url}/storage/v1/object/public/trophies/${key}` : null);
 
   /* ------------------------------------------------------------- the request layer ---- */
 
-  const transport = (r: Res) => r.error !== null && (r.status === 0 || r.status >= 500);
+  /**
+   * Whether a request failed in transport, so that sending it again may succeed: no answer at all, or a 5xx whose error carries no
+   * Postgres code. A Postgres code (SQLSTATE: five digits and capital letters, as 57014 for a statement timeout) says the database
+   * answered: that is a fact about the request, thrown at once, and a statement that timed out and is sent again only costs the
+   * database the same work twice (CLAUDE.md, "Three unrelated timeouts are not a poison pill";
+   * docs/plans/2026-11-15-warm-reads-design.md §5). PostgREST's own codes begin `PGRST` and are longer; a gateway's error has none.
+   */
+  const transport = (r: Res) => r.error !== null && (r.status === 0 || (r.status >= 500 && !/^[0-9A-Z]{5}$/.test(r.error.code ?? '')));
+
+  /** A moment (play_moment, spin_moment): one read, a refusal in words read as null. */
+  async function momentOf(run: () => PromiseLike<unknown>): Promise<PlayMoment | null> {
+    const r = await read(async () => {
+      const x = (await run()) as Res;
+      return x.error?.hint === 'kayfabb.refusal' ? { data: null, error: null, status: 200 } : x;
+    });
+    return toMoment(r.data);
+  }
+  /** A moment as play_moment and spin_moment answer it, and as a thread's page carries it in `origin.moment`; null for none. */
+  function toMoment(data: unknown): PlayMoment | null {
+    const m = data as Row | null;
+    if (!m) return null;
+    const layers = (m['layers'] as Row[]).map((l) => ({ act: toAct(l['act']), state: l['savedAt'] == null ? null : { state: l['state'], savedAt: l['savedAt'] } }));
+    return {
+      version: toAct(m['version']),
+      layers,
+      above: (m['above'] as Row[]).map(toPlayAbove),
+      recorded: m['recorded'] === true,
+      /* A server from before 0352 answers a play's moment without `at`: a play's moment is at its play's time, the first layer's. */
+      at: isText(m['at']) ? m['at'] : layers[0]?.act.createdAt ?? '',
+    };
+  }
+
+  /** A rewind as rewind_view answers it, and as a thread's page carries it in `rewinds`; null for none. */
+  function toRewind(data: unknown): Rewind | null {
+    if (!isObject(data) || !isObject(data['version']) || typeof data['play'] !== 'string' || typeof data['post'] !== 'string' || typeof data['at'] !== 'string') return null;
+    return { play: data['play'], post: data['post'], at: data['at'], version: toAct(data['version']) };
+  }
 
   /**
    * A read whose arguments the server may refuse (the search reads, through screen_refusal): a refusal carrying the hint is thrown in the
@@ -767,7 +931,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     });
     return r;
   }
-  /** A read, retried once on the request itself when it failed in transport; a second failure throws plain words. */
+  /** A read, retried once on the request itself when it failed in transport (`transport`: never a database error); a second failure throws plain words. */
   async function read(run: () => PromiseLike<unknown>, pastEnd = false): Promise<Res> {
     /* The browser says it has no network: nothing is sent. */
     if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new ReadFailure('offline');
@@ -802,7 +966,9 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
   /** The bearer: the session's access token, or null signed out, when the publishable key in apikey is the whole of the call's credentials. */
   async function bearer(): Promise<string | null> {
     try {
-      return (await client.auth.getSession()).data.session?.access_token ?? null;
+      const token = (await client.auth.getSession()).data.session?.access_token ?? null;
+      knownToken = token;
+      return token;
     } catch {
       return null;
     }
@@ -816,9 +982,10 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
   const offline = (): boolean => typeof navigator !== 'undefined' && navigator.onLine === false;
 
   /** One POST to an edge function. `resend` is true only for a read (the estimate), never for a write. */
-  async function edge(fn: string, body: unknown, lost: string, resend = false): Promise<Answer<Row>> {
+  async function edge(fn: string, body: unknown, lost: string, resend = false, keepalive = false): Promise<Answer<Row>> {
     if (!resend && offline()) return notSent();
-    const token = await bearer();
+    /* A keepalive call with a known token takes no await before fetch, so the request starts within the caller's task. */
+    const token = keepalive && knownToken !== undefined ? knownToken : await bearer();
     const send = async (): Promise<{ status: number; text: string } | null> => {
       try {
         const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
@@ -826,6 +993,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
           method: 'POST',
           headers: { apikey: publishableKey, ...(token ? { authorization: `Bearer ${token}` } : {}), ...(isForm ? {} : { 'content-type': 'application/json' }) },
           body: isForm ? (body as FormData) : JSON.stringify(body),
+          ...(keepalive ? { keepalive: true } : {}),
         });
         return { status: res.status, text: await res.text() };
       } catch {
@@ -936,10 +1104,12 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
   /* ---------------------------------------------------------------- characters ---- */
 
   /** The office characters_public shows a staff character; anything else it might say is no office. */
-  const toOffice = (o: unknown): Office | undefined => (o === 'boss' || o === 'mod' || o === 'member' || o === 'benched' || o === 'waiting' || o === 'developer' ? o : undefined);
+  const toOffice = (o: unknown): Office | undefined => (o === 'boss' || o === 'mod' || o === 'member' || o === 'benched' || o === 'waiting' || o === 'developer' || o === 'anonymous' ? o : undefined);
 
+  /** A view as the database stores it: one of the five names, else null (the item's default). */
+  const toView = (v: unknown): GearView | null => ((GEAR_VIEWS as readonly unknown[]).includes(v) ? (v as GearView) : null);
   /** A piece worn as gear_worn or a profile's `outfit` has it, in layer order. */
-  const toPieces = (v: unknown): Piece[] => rowsOf(v).map((w): Piece => ({ gear: w['gear'], x: num(w['x']), y: num(w['y']), w: num(w['w']), turn: num(w['turn']), layer: num(w['layer']) })).sort((a, b) => a.layer - b.layer);
+  const toPieces = (v: unknown): Piece[] => rowsOf(v).map((w): Piece => ({ gear: w['gear'], x: num(w['x']), y: num(w['y']), w: num(w['w']), turn: num(w['turn']), layer: num(w['layer']), view: toView(w['view']) })).sort((a, b) => a.layer - b.layer);
   /** An award as `trophy_item` has it; `held` is a belt's alone, null otherwise. */
   const toShownTrophy = (t: Row): ShownTrophy => ({ award: t['award'], trophy: t['trophy'], name: t['name'], art: trophyArtUrl(str(t['art'])), belt: t['belt'] === true, held: t['held'] === true });
   const toTrophyItem = (t: Row): TrophyItem => ({ ...toShownTrophy(t), line: str(t['line']), at: t['at'], by: t['by'], season: typeof t['season'] === 'number' ? t['season'] : null,
@@ -968,6 +1138,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       joined: c['joined'] ?? '',
       ...(typeof c['warn_points'] === 'number' && c['warn_points'] > 0 ? { warnPoints: c['warn_points'] } : {}),
       ...(typeof c['banned_until'] === 'string' && Date.parse(c['banned_until']) > Date.now() ? { bannedUntil: c['banned_until'] } : {}),
+      ...(typeof c['locked_until'] === 'string' && Date.parse(c['locked_until']) > Date.now() ? { lockedUntil: c['locked_until'] } : {}),
       ...(typeof c['staff'] === 'string' ? { staff: c['staff'], ...(toOffice(c['office']) ? { office: toOffice(c['office'])! } : {}) } : {}),
       group: typeof c['group'] === 'string' ? c['group'] : '',
     });
@@ -984,7 +1155,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       byChunks(ids, (part) => list(() => client.from('characters_public').select('id,name,joined,staff,office,group').in('id', part))),
       byChunks(ids, (part) => list(() => client.from('character_profiles').select('character,title,signature,avatar_square,avatar_portrait,square_frame,portrait_frame,portrait_tallness,pip_style,pronouns').in('character', part))),
       /* Paged and ordered, since a chunk of masks can wear more than the row cap holds: a page cut short would drop pieces silently. */
-      byChunks(ids, (part) => every((start, end) => client.from('gear_worn').select('character,layer,gear,x,y,w,turn').in('character', part).order('character', { ascending: true }).order('layer', { ascending: true }).range(start, end))),
+      byChunks(ids, (part) => every((start, end) => client.from('gear_worn').select('character,layer,gear,x,y,w,turn,view').in('character', part).order('character', { ascending: true }).order('layer', { ascending: true }).range(start, end))),
     ]);
     const outfits = new Map<string, Row[]>();
     for (const w of worn) outfits.set(w['character'] as string, [...(outfits.get(w['character'] as string) ?? []), w]);
@@ -1088,19 +1259,12 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
   /* -------------------------------------------------------------------- the api ---- */
 
   const idOk = (id: string) => UUID.test(id);
-  /**
-   * The `card_end` Acts of these rows' card plays (an admin's reversal, 0092): each targets its play, so the plays-on-a-post read
-   * cannot find them and they are asked for by the plays' ids, in chunks. At most one per play (a unique index), so a chunk of
-   * plays needs no more rows than it has, and ID_CHUNK bounds each read. Returned beside the plays in the same list; the plays are unchanged.
-   */
-  const endsOf = async (plays: readonly Row[]): Promise<Row[]> => {
-    const ids = plays.filter((r) => r['kind'] === 'card' && typeof r['id'] === 'string' && idOk(r['id'])).map((r) => r['id'] as string);
-    if (ids.length === 0) return [];
-    const rows = await byChunks(ids, (part) => list(() => client.from('acts_public').select('*').eq('kind', 'card_end').in('target_act_id', part).order('created_at', { ascending: true }).limit(ID_CHUNK)));
+  const endsByTarget = async (ids: readonly string[]): Promise<Row[]> => {
+    const rows = await byChunks(ids, (part) => list(() => client.from('acts_public').select('*').in('kind', ['card_end', 'open_gift']).in('target_act_id', part).order('created_at', { ascending: true }).limit(ID_CHUNK)));
     return merged(rows, 'created_at', 'id');
   };
-  const act = async <T,>(body: Row, map: (r: Row) => T | Promise<T>): Promise<Answer<T>> => {
-    const a = await edge('act', body, LOST);
+  const act = async <T,>(body: Row, map: (r: Row) => T | Promise<T>, keepalive = false): Promise<Answer<T>> => {
+    const a = await edge('act', body, LOST, false, keepalive);
     return a.ok ? { ok: true, value: await map(a.value) } : a;
   };
   const withThread = (r: Row) => {
@@ -1120,6 +1284,18 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     } catch { return new Map(); }
   };
 
+  /*
+   * What the caller's own boxes among a page's card rows hold (`my_gives`, 0463: the giver's own gift_box rows, none of anyone else's), by the boxes' Acts the rows name: the older pages' counterpart of `log_page`'s `gives`.
+   * One read for the page's boxes, in chunks of ids. A read that fails leaves the lines to say what they did before the field, never an unread page.
+   */
+  const readGives = async (cards: readonly { readonly act: string | null }[]): Promise<LogGive[]> => {
+    const boxes = [...new Set(cards.flatMap((c) => (c.act === null ? [] : [c.act])))];
+    if (boxes.length === 0) return [];
+    try {
+      return (await byChunks(boxes, (part) => list(() => client.from('my_gives').select('box,how,card,gear').in('box', part)))).map((r): LogGive => ({ box: r['box'], how: r['how'] === 'give' ? 'give' : 'spring', card: str(r['card']), gear: str(r['gear']) }));
+    } catch { return []; }
+  };
+
   /* The views the log is read from, one range of them: what `log` reads, and what `logPage` reads again for a page that would not move. */
   const readLogViews = async (range: LogRange): Promise<LogRead> => {
     /*
@@ -1134,13 +1310,13 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       if (!('at' in range)) return list(() => page((range.before ? from().lte(column, range.before) : from()).order(column, { ascending: false })).limit(range.limit));
       return every((start, end) => whole.reduce((q: Q, c) => q.order(c, { ascending: true }), from().eq(column, range.at)).range(start, end));
     };
-    const [ledgerRows, walletRows, cardRows, packRows, playRows, writeRows, drawRows, wallRows, saveRows, endRows, caughtRows, endedRows, infractionRows, banRows, groupMoveRows, reportRows, appealRows, cosmeticRows] = await Promise.all([
+    const [ledgerRows, walletRows, cardRows, packRows, playRows, writeRows, drawRows, wallRows, saveRows, endRows, caughtRows, endedRows, infractionRows, banRows, fallRows, groupMoveRows, reportRows, appealRows, cosmeticRows] = await Promise.all([
       rows(() => client.from('my_ledger').select('settlement,starts_at,ends_at,character,reason,amount,shares_kept,params'), 'ends_at',
         (q) => q.order('character', { ascending: true }).order('reason', { ascending: true }), ['settlement', 'character', 'reason']),
       rows(() => client.from('my_wallet_events').select('settlement,kind,change,overflow,floored,balance_after,ref,at'), 'at', (q) => q, ['settlement', 'kind', 'ref', 'change', 'overflow', 'floored', 'balance_after']),
-      rows(() => client.from('my_card_ledger').select('card,kind,act,price,at,springs,pack,repriced'), 'at', (q) => q, ['card', 'kind', 'act', 'price', 'pack']),
+      rows(() => client.from('my_card_ledger').select('card,kind,act,price,at,springs,pack,repriced,pack_kind,pack_source'), 'at', (q) => q, ['card', 'kind', 'act', 'price', 'pack']),
       /* The packs the player bought (0139): kind, price, the Boss's markup and the cards in pull order; the pulled rows above name each by `pack`. */
-      rows(() => client.from('my_packs').select('id,pack,price,repriced,contents,bought_at'), 'bought_at', (q) => q, ['id']),
+      rows(() => client.from('my_packs').select('id,pack,price,repriced,contents,bought_at,opened_at,source'), 'bought_at', (q) => q, ['id']),
       rows(() => client.from('my_posts_played_on').select('play,post,at,reach,target_name,target_character'), 'at', (q) => q, ['play']),
       /* The texts and failures of cards that write on the posts the player's characters wrote (0149): the rows are the author's alone, and public facts. */
       rows(() => client.from('my_posts_written_on').select('play,post,version,failed,opening,over,at'), 'at', (q) => q.order('play', { ascending: true }).order('version', { ascending: true }), ['play', 'version']),
@@ -1154,12 +1330,14 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       /* The card plays an admin ended that the player cast or that landed on theirs (0092); a third party's reversal is in no one's view but its own. */
       rows(() => client.from('my_cards_ended').select('card_end,play,card,at,side,reach,target_name,post_author_name,caster_name,character'), 'at', (q) => q, ['card_end']),
       /* The Mod Bots' lines (0111): the warn points, bans, reports and appeals of the player's own characters; each view answers from the caller's own rows alone. */
-      rows(() => client.from('my_infractions').select('infraction,character,at,band,points,rule_number,rule,mod_name,post,post_seq,thread,expires_at,relief,emptied_at'), 'at', (q) => q, ['infraction']),
-      rows(() => client.from('my_bans').select('ban,character,at,days,until,infraction,rule,thread,ruling,own_until'), 'at', (q) => q, ['ban']),
+      rows(() => client.from('my_infractions').select('infraction,character,at,band,points,rule_number,rule,mod_name,post,post_seq,thread,expires_at,relief,emptied_at,card_relief,fall_play'), 'at', (q) => q, ['infraction']),
+      rows(() => client.from('my_bans').select('ban,character,at,days,until,infraction,rule,thread,ruling,own_until,lifted_at,lifted_card'), 'at', (q) => q, ['ban']),
+      /* The filings that landed on a character that took the fall for a post of the player's (0361): the author's own rows, and the taker's public name. */
+      rows(() => client.from('my_falls_taken').select('infraction,character,at,post,post_seq,thread,rule,points,mod_name,taker_name'), 'at', (q) => q, ['infraction']),
       /* The staff moves of the player's characters into groups (0134): each with how it ended and the appeal's ruling on it. */
       rows(() => client.from('my_group_moves').select('move,character,at,thread,seq,group,board,board_name,expires_at,landed_until,check_at,demand,office,ended_why,ended_by,ended_at,ruling,ruled_at,ruled_until,ruled_office'), 'at', (q) => q, ['move']),
-      rows(() => client.from('my_reports').select('report,character,at,post,post_seq,thread,verdict,verdict_at,mod_name,refund'), 'at', (q) => q, ['report']),
-      rows(() => client.from('my_appeals').select('appeal,character,at,punishment,punishment_kind,post_seq,thread,verdict,ruled_at,points_delta,hearer_name,refund'), 'at', (q) => q, ['appeal']),
+      rows(() => client.from('my_reports').select('report,character,at,post,post_seq,thread,verdict,verdict_at,mod_name,refund,verdict_act'), 'at', (q) => q, ['report']),
+      rows(() => client.from('my_appeals').select('appeal,character,at,punishment,punishment_kind,post_seq,thread,verdict,ruled_at,points_delta,hearer_name,refund,ruling_act'), 'at', (q) => q, ['appeal']),
       /* What happened to the player's characters beside Aura (0213): a find, an admin's gear, a trophy given or taken back, a belt lost; the caller's own rows alone. */
       rows(() => client.from('my_cosmetic_log').select('kind,id,at,character,outcome,item,text,copies,trophy,name,by,by_name,season,place,line,to_name'), 'at', (q) => q, ['kind', 'id']),
     ]);
@@ -1172,7 +1350,13 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     const shareRows = ids.length === 0 ? [] : await byChunks(ids, (part) => every((start, end) => client.from('my_ledger_shares').select('settlement,character,reason,card,act,quadrant,amount').in('settlement', part)
       .order('settlement', { ascending: false }).order('character', { ascending: true }).order('reason', { ascending: true }).order('card', { ascending: true }).order('act', { ascending: true }).order('quadrant', { ascending: true })
       .range(start, end)));
-    return toLogRead({ ledger: ledgerRows, wallet: walletRows, cards: cardRows, packs: packRows, playsOnMine: playRows, writes: writeRows, draws: drawRows, wallsDrawn: wallRows, saves: saveRows, setEnds: endRows, caught: caughtRows, ended: endedRows, infractions: infractionRows, bans: banRows, groupMoves: groupMoveRows, reports: reportRows, appeals: appealRows, cosmetics: cosmeticRows }, shareRows, await readBacks(cardRows));
+    /* The Acts crowd pay was paid for, for the settlements the wallet rows read name (0384): the caller's own rows, and each settlement's window (public), which a settlement with no ledger row of the player's gives nowhere else. */
+    const crowdIds = [...new Set(walletRows.filter((r) => r['kind'] === 'crowd' && typeof r['settlement'] === 'number').map((r) => num(r['settlement'])))];
+    const crowdPaid = crowdIds.length === 0 ? [] : await byChunks(crowdIds, (part) => every((start, end) => client.from('my_crowd_paid').select('settlement,act,most').in('settlement', part)
+      .order('settlement', { ascending: false }).order('act', { ascending: true }).range(start, end)));
+    const windows = crowdIds.length === 0 ? [] : await byChunks(crowdIds, (part) => every((start, end) => client.from('settlements').select('id,starts_at,ends_at').in('id', part).order('id', { ascending: true }).range(start, end)));
+    const crowdRows = crowdPaid.flatMap((r) => { const w = windows.find((x) => num(x['id']) === num(r['settlement'])); return w ? [{ settlement: r['settlement'], act: r['act'], most: r['most'], starts_at: w['starts_at'], ends_at: w['ends_at'] }] : []; });
+    return toLogRead({ crowd: crowdRows, ledger: ledgerRows, wallet: walletRows, cards: cardRows, packs: packRows, playsOnMine: playRows, writes: writeRows, draws: drawRows, wallsDrawn: wallRows, saves: saveRows, setEnds: endRows, caught: caughtRows, ended: endedRows, infractions: infractionRows, bans: banRows, falls: fallRows, groupMoves: groupMoveRows, reports: reportRows, appeals: appealRows, cosmetics: cosmeticRows }, shareRows, await readBacks(cardRows));
   };
 
   const api: KayfaApi = {
@@ -1269,6 +1453,10 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       for (const r of counts) tally[r['kind']] = num(r['count']);
       return buildMoveNotice(toAct(a), tally, progress);
     },
+    async quoteCheck(body) {
+      const r = await read(() => client.rpc('quote_check', { body }));
+      return Array.isArray(r.data) ? r.data.filter((x): x is string => typeof x === 'string') : [];
+    },
     async myApologies(character) {
       if (!idOk(character)) return [];
       const rows = await list(() => client.rpc('my_apologies', { in_character: character }));
@@ -1296,7 +1484,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
             ? { why: r['ended_why'], by: String(r['ended_by'] ?? ''), at: String(r['ended_at'] ?? '') }
             : null,
           keptBy: typeof r['kept_by'] === 'string' ? r['kept_by'] : null,
-          ...(r['kind'] === 'visit' || r['kind'] === 'report' || r['kind'] === 'appeal' ? { outcome: typeof r['ended_why'] === 'string' ? r['ended_why'] : null } : {}),
+          ...(r['kind'] === 'visit' || r['kind'] === 'report' || r['kind'] === 'appeal' || r['kind'] === 'request' ? { outcome: typeof r['ended_why'] === 'string' ? r['ended_why'] : null } : {}),
         })),
         older: rows.length > MOVES_LOG_PAGE && last ? { at: last['at'], act: last['id'] } : null,
       };
@@ -1306,6 +1494,25 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       if (!r) return null;
       const texts = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
       return { staff: r['staff'], at: r['at'], interests: texts(r['interests']), favorites: texts(r['favorites']), mood: String(r['mood'] ?? ''), signature: String(r['signature'] ?? '') };
+    },
+    async staffCrowd(staff): Promise<readonly CrowdDay[]> {
+      /* The rows arrive newest first from the read (0479); the screen's `days[0]` is the latest day. */
+      const v = (await read(() => client.rpc('staff_days_crowd', { of_staff: staff }))).data;
+      return (Array.isArray(v) ? (v as Row[]) : []).flatMap((r): CrowdDay[] => {
+        const outcome = r['outcome'];
+        const stance = r['stance'];
+        if (outcome !== 'written' && outcome !== 'quiet' && outcome !== 'failed') return [];
+        if (stance !== null && stance !== undefined && stance !== 'listen' && stance !== 'doubleDown' && stance !== 'shrug') return [];
+        if (typeof r['slot'] !== 'string' || Number.isNaN(Date.parse(r['slot']))) return [];
+        const c = r['counts'] && typeof r['counts'] === 'object' && !Array.isArray(r['counts']) ? (r['counts'] as Row) : {};
+        const a = r['about'] && typeof r['about'] === 'object' && !Array.isArray(r['about']) ? (r['about'] as Row) : null;
+        const about = a && typeof a['act'] === 'string' && typeof a['thread'] === 'string' && typeof a['seq'] === 'number' ? { act: a['act'], thread: a['thread'], seq: a['seq'] } : null;
+        return [{
+          slot: new Date(r['slot']).toISOString(),
+          counts: { excitedPositive: num(c['excitedPositive']), excitedNegative: num(c['excitedNegative']), calmPositive: num(c['calmPositive']), boredNegative: num(c['boredNegative']) },
+          outcome, stance: stance ?? null, about, reason: typeof r['reason'] === 'string' ? r['reason'] : null,
+        }];
+      });
     },
     async staffCareer(staff): Promise<Career> {
       const v = (await read(() => client.rpc('staff_career', { of_staff: staff }))).data;
@@ -1320,9 +1527,9 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     async adminQueue(): Promise<AdminQueue> {
       return toAdminQueue((await read(() => client.rpc('admin_queue'))).data);
     },
-    async dismissHandoverTodo(season) {
-      const a = await rpcWrite(() => client.rpc('dismiss_handover_todo', { season_number: season }));
-      return a.ok ? { ok: true, value: { season: num(a.value['season']) } } : a;
+    async dismissHandoverTodo(handover) {
+      const a = await rpcWrite(() => client.rpc('dismiss_handover_todo', { handover }));
+      return a.ok ? { ok: true, value: { handover: num(a.value['handover']), season: num(a.value['season']) } } : a;
     },
     /* A page of the Updates (`updates`, 0062): public, the same for every reader, newest first. */
     async updates(before) {
@@ -1398,6 +1605,8 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     },
     /* An admin's end of a card goes through the act function, which owns the broadcasts (a layer comes off for everyone reading). */
     reverseCard: (play) => act({ action: 'reverseCard', play }, (r) => ({ act: r['id'], play: r['play'] })),
+    /* The post's author opens a present (open_gift, 0457), through the act function as every write is: the open Act and the gift's own play, if it landed, are heard on the thread; the answer names which. */
+    openGift: (box) => act({ action: 'openGift', box }, (r) => ({ box: String(r['box']), did: r['did'] === 'landed' ? 'landed' as const : r['did'] === 'given' ? 'given' as const : 'returned' as const, gift: isObject(r['gift']) ? toAct(r['gift']) : null, why: typeof r['why'] === 'string' ? r['why'] : null, inside: insideOf(r['open']) })),
     async threads(board, page) {
       /* The page is the list's rows; the total is the board's counter (a trigger keeps it), so a page turn counts nothing. */
       const total = async () => num((await list(() => client.from('board_counts').select('threads').eq('board', board).limit(1)))[0]?.['threads']);
@@ -1426,6 +1635,18 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       if (wanted.length === 0) return [];
       return (await byChunks(wanted, (part) => list(() => client.from('acts_public').select('*').in('id', part)))).map(toAct);
     },
+    /* The ids first (cutting_acts, 0405, which reads acts by its partial index acts_cut_play: a filter on acts_public's payload cannot reach it),
+       then those Acts as anyone reads them. */
+    async actsCutting(plays) {
+      const wanted = [...new Set(plays)].filter(idOk);
+      if (wanted.length === 0) return [];
+      const ids = await byChunks(wanted, async (part) => {
+        const r = await read(() => client.rpc('cutting_acts', { plays: part }));
+        return (Array.isArray(r.data) ? (r.data as unknown[]) : []).filter((id): id is string => typeof id === 'string' && idOk(id));
+      });
+      if (ids.length === 0) return [];
+      return (await byChunks(ids, (part) => list(() => client.from('acts_public').select('*').in('id', part)))).map(toAct);
+    },
     async openingActs(threads) {
       const wanted = [...new Set(threads)].filter(idOk);
       if (wanted.length === 0) return [];
@@ -1447,18 +1668,31 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       const rows = await byChunks(wanted, (part) => list(() => client.from('thread_list').select('*').in('origin_act_id', part).order('created_at', { ascending: true }).limit(rowLimit(limit))));
       return merged(rows, 'created_at', 'id', rowLimit(limit)).map(toThread);
     },
-    async cardsOn(actId, limit) {
-      if (!idOk(actId)) return [];
-      /* A post's plays, its card backs and their springs (0054): each is a layer on the post, read through it. */
-      const rows = await list(() => client.from('acts_public').select('*').in('kind', LAYER_KINDS).eq('target_act_id', actId).order('created_at', { ascending: true }).limit(rowLimit(limit)));
-      return [...rows, ...await endsOf(rows)].map(toAct);
+    async cardEnds(targets) {
+      const wanted = [...new Set(targets)].filter(idOk);
+      return wanted.length === 0 ? [] : (await endsByTarget(wanted)).map(toAct);
     },
-    async cardsOnMany(actIds, limit) {
-      const wanted = [...new Set(actIds)].filter(idOk);
-      if (wanted.length === 0) return [];
-      const rows = await byChunks(wanted, (part) => list(() => client.from('acts_public').select('*').in('kind', LAYER_KINDS).in('target_act_id', part).order('created_at', { ascending: true }).limit(rowLimit(limit))));
-      const plays = merged(rows, 'created_at', 'id', rowLimit(limit));
-      return [...plays, ...await endsOf(plays)].map(toAct);
+    async postPlays(posts) {
+      /* post_plays (0410) holds a call to 200 posts, which a page's posts always are: a longer list is read in calls of that many, run together. The calls hold disjoint posts, and every play and rider belongs to one post, so no play comes twice. Each call's plays arrive as the server orders them, by date and id, so the merge keeps that order; one call's failure fails the whole read. */
+      const wanted = [...new Set(posts)].filter(idOk);
+      if (wanted.length === 0) return { plays: [], counts: [] };
+      const parts = Array.from({ length: Math.ceil(wanted.length / POST_PLAYS_CALL) }, (_, i) => wanted.slice(i * POST_PLAYS_CALL, (i + 1) * POST_PLAYS_CALL));
+      const answers = await Promise.all(parts.map(async (part) => (await read(() => client.rpc('post_plays', { posts: part }))).data as Row | null));
+      const rows = answers.flatMap((d) => (isObject(d) ? rowsOf(d['plays']) : []));
+      return { plays: merged(rows, 'created_at', 'id').map(toAct), counts: answers.flatMap((d) => (isObject(d) ? rowsOf(d['counts']).map(toCount) : [])) };
+    },
+    async kindPlays(post, card, before, size) {
+      const none: KindPage = { plays: [], tallies: {}, mine: [], spun: [], cast: [], next: null };
+      if (!idOk(post) || (before !== null && !idOk(before.id))) return none;
+      const d = (await read(() => client.rpc('kind_plays', { post, card, before_at: before?.at ?? null, before_id: before?.id ?? null, size }))).data as Row | null;
+      if (!isObject(d)) return none;
+      const plays = rowsOf(d['plays']).map(toAct);
+      const next = d['next'];
+      return {
+        plays, tallies: toTallies(plays.map((a) => a.id), rowsOf(d['tallies'])), mine: rowsOf(d['mine']).map(toMyReaction), spun: rowsOf(d['spun']).map(toThread),
+        cast: rowsOf(d['cast']).map((p) => toCharacter(p['character'], isObject(p['profile']) ? p['profile'] : undefined)),
+        next: isObject(next) && typeof next['at'] === 'string' && typeof next['id'] === 'string' ? { at: next['at'], id: next['id'] } : null,
+      };
     },
     async effectsAbove(characters, thread, board) {
       /* One request per chunk of characters, run together (effects_above holds at most 200 a call); the thread and the board are
@@ -1501,18 +1735,21 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     async playMoment(play) {
       /* One read of the moment (play_moment, 0072); an id that is no play on a post is refused in words, which is null here. */
       if (!idOk(play)) return null;
+      return momentOf(() => client.rpc('play_moment', { play }));
+    },
+    async rewindView(play) {
+      /* One read of the rewind's view (rewind_view, 0412); an id that is no rewind play on a post is null, or refused in words, which is null here. */
+      if (!idOk(play)) return null;
       const r = await read(async () => {
-        const x = (await client.rpc('play_moment', { play })) as Res;
+        const x = (await client.rpc('rewind_view', { play })) as Res;
         return x.error?.hint === 'kayfabb.refusal' ? { data: null, error: null, status: 200 } : x;
       });
-      const m = r.data as Row | null;
-      if (!m) return null;
-      return {
-        version: toAct(m['version']),
-        layers: (m['layers'] as Row[]).map((l) => ({ act: toAct(l['act']), state: l['savedAt'] == null ? null : { state: l['state'], savedAt: l['savedAt'] } })),
-        above: (m['above'] as Row[]).map(toPlayAbove),
-        recorded: m['recorded'] === true,
-      };
+      return toRewind(r.data);
+    },
+    async spinMoment(spin) {
+      /* One read of the moment (spin_moment, 0351); a spin that names no post is refused in words, which is null here. */
+      if (!idOk(spin)) return null;
+      return momentOf(() => client.rpc('spin_moment', { spin }));
     },
     async myReleases(plays) {
       const wanted = [...new Set(plays)].filter(idOk);
@@ -1526,6 +1763,13 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     /* A purchase names its slot and the price the screen showed; the database holds the slot and refuses a price that has since changed. */
     buyCard: (slot) => act({ action: 'buyCard', slot: slot.id, price: slot.price }, (r): Bought => ({ card: r['card'], balance: num(r['balance']), held: num(r['held']) })),
     buyPack: (slot) => act({ action: 'buyPack', slot: slot.id, price: slot.price }, (r): Opened => ({ pack: r['pack'], contents: Array.isArray(r['contents']) ? r['contents'].filter((c): c is string => typeof c === 'string') : [], balance: num(r['balance']) })),
+    /* The packs given and not yet opened: the view answers a sealed pack's kind and date and no cards. */
+    sealedPacks: async () => (await list(() => client.from('my_packs').select('id,pack,bought_at').is('opened_at', null).order('bought_at', { ascending: false }))).map((r): SealedPack => ({ pack: r['id'], kind: r['pack'], at: r['bought_at'] })),
+    /* Opening is a direct function of the account's own pack (open_pack), not an act: no Aura moves, and no balance comes back. */
+    openPack: async (pack) => {
+      const a = await rpcWrite(() => client.rpc('open_pack', { pack }));
+      return a.ok ? { ok: true, value: { pack: a.value['pack'], kind: a.value['kind'], contents: Array.isArray(a.value['contents']) ? a.value['contents'].filter((c): c is string => typeof c === 'string') : [], refunds: toRefunds(a.value['refunds']) } satisfies Unsealed } : a;
+    },
     /* A gift: the Edge Function's answer is the gift's projection and the giver's own balance after. */
     donate: (character, drive, amount) => act({ action: 'donate', character, drive, amount }, (r): Donated => ({ act: toAct(r['gift'] as Row), balance: num(r['balance']) })),
     async driveGifts(drives) {
@@ -1541,7 +1785,14 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       const d = isObject(r.data) ? r.data : {};
       return { gifts: toDriveGifts(d['gifts']), more: d['more'] === true };
     },
-    playCard: (card, character, target, config, message, reach, fromPost, first) => act({ action: 'playCard', card, character, target, config, message, ...beyond(reach, fromPost), ...(first === undefined ? {} : { first }) }, toAct),
+    /* A card that replies sends its reply as `body` and `framing`, as a post does; the function names them for the play. */
+    /* The answer of a play that carried a reply names it too (`under`, as the broadcast does): it is handed to the thread's listeners here, as the broadcast would, so the caster's own screen nests it
+       even where the broadcast is slow or lost; a screen that hears both ignores the second. */
+    playCard: (card, character, target, config, message, reach, fromPost, first, reply, boardThread, gift) => act({ action: 'playCard', card, character, target, config, message, ...beyond(reach, fromPost), ...(boardThread === undefined ? {} : { boardThread }), ...(first === undefined ? {} : { first }), ...(reply === undefined ? {} : { body: reply.body, ...framed(reply.framing) }), ...(gift === undefined ? {} : { gift }) }, (row) => {
+      const { under, ...card } = row;
+      if (isObject(under) && typeof card['thread'] === 'string') for (const l of [...(topics.get(`thread:${card['thread']}`)?.listeners ?? [])]) l('under', under);
+      return toAct(card);
+    }),
     setCard: (card, character, target, config, when) => act({ action: 'setCard', card, character, target, config, ...(when ? { when } : {}) }, toAct),
     takeBack: (character, set) => act({ action: 'takeBack', character, set }, toAct),
     useCard: (card, character, target, config, message, reach, fromPost) => act({ action: 'useCard', card, character, target, config, message, ...beyond(reach, fromPost) }, toAct),
@@ -1668,6 +1919,14 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       const v = (await read(() => client.rpc('admin_machine'))).data;
       return (Array.isArray(v) ? (v as Row[]) : []).flatMap(toAdminSlot);
     },
+    async adminStaffPins() {
+      const v = (await read(() => client.rpc('admin_staff_pins'))).data;
+      return (Array.isArray(v) ? (v as Row[]) : []).flatMap((r): StaffPin[] => (isObject(r) && typeof r['thread'] === 'string' ? [{ thread: r['thread'], title: str(r['title']) ?? '', pinnedAt: str(r['pinned_at']) ?? '' }] : []));
+    },
+    async unpinStaffThread(thread) {
+      const a = await rpcWrite(() => client.rpc('unpin_staff_thread', { in_thread: thread }));
+      return a.ok ? { ok: true, value: { thread: a.value['thread'] } } : a;
+    },
     async setSlot(slot, availability, price) {
       const a = await rpcWrite(() => client.rpc('set_slot', { slot, availability, price }));
       return a.ok ? { ok: true, value: { slot: a.value['slot'], ended: num(a.value['ended']) } } : a;
@@ -1759,20 +2018,18 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       const pins = rowsOf(d['pins']).map(toPinned);
       const banner = rowsOf(d['banner']).map(toPlayAbove);
       const threads = rowsOf(d['threads']).map(toThread);
+      const stickies = rowsOf(d['stickies']).map(toThread);
       const marked = [...pins.map((p) => p.act.id), ...banner.map((p) => p.act.id)];
       const reading: Record<Id, number> = {};
       for (const r of rowsOf(d['reading'])) reading[r['thread']] = num(r['furthest_seq']);
       const ref = (v: unknown): BoardRef | null => (isObject(v) && typeof v['id'] === 'string' ? { id: v['id'], slug: str(v['slug']) ?? '', name: str(v['name']) ?? '' } : null);
-      const stubs = rowsOf(d['stubs']).flatMap((s): BoardStub[] => {
-        const to = ref({ id: s['moved_to'], slug: s['moved_to_slug'], name: s['moved_to_name'] });
-        return to ? [{ thread: s['id'], title: str(s['title']) ?? '', movedTo: to, movedAt: str(s['moved_at']) ?? '' }] : [];
-      });
+      const stubs = rowsOf(d['stubs']).flatMap(toStub);
       return {
         board: toBoard(d['board'] as Row), closed: d['closed'] === true ? { mergedInto: ref(d['mergedInto']), fallback: ref(d['fallback']), goesTo: ref(d['goesTo']) } : null, stubs,
-        total: num(d['total']), page: num(d['page'], 1), threads, pins, banner,
+        total: num(d['total']), page: num(d['page'], 1), threads, pins, stickies, banner,
         states: toStates(rowsOf(d['states'])), releases: rowsOf(d['releases']).map((r): Id => r['play']),
         tallies: toTallies(marked, rowsOf(d['tallies'])), mine: rowsOf(d['mine']).map(toMyReaction), reading,
-        views: toViews([...pins.map((p) => p.thread.id), ...threads.map((t) => t.id)], rowsOf(d['views'])),
+        views: toViews([...stickies.map((t) => t.id), ...pins.map((p) => p.thread.id), ...threads.map((t) => t.id)], rowsOf(d['views'])),
         characters: rowsOf(d['characters']).map(faceOf), presence: toPresence(d['presence'] ?? {}), unread: toUnread(d['unread']),
       };
     },
@@ -1784,27 +2041,49 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       const acts = rowsOf(d['acts']).map(toAct);
       const plays = rowsOf(d['plays']).map(toAct);
       const above = rowsOf(d['above']).map(toPlayAbove);
+      /* The replies drawn under the page's posts, the numbers the page leaves empty, and the plays that kept their level past their end; a document without them reads as none. */
+      const under = rowsOf(d['under']).map((u) => ({ parent: u['parent'] as Id, play: u['play'] as Id, act: toAct(u['act']) }));
+      const cut = rowsOf(d['cut']).map((c) => ({ seq: num(c['seq']), parentSeq: num(c['parent_seq']) }));
+      const kept = rowsOf(d['kept']).map(toPlayAbove);
+      /* The board cards written in the thread (0438); a document without the key reads as none. */
+      const boardCards = rowsOf(d['boardCards']).map(toAct);
       const summary = toThread(d['summary'] as Row);
-      /* The ids the page's tallies were asked for: its Acts, then the plays on its posts and above them. */
-      const asked = [...acts.map((a) => a.id), ...plays.map((a) => a.id), ...above.map((x) => x.act.id)];
+      /* The origin of a spun thread, on the page that holds its first Act (0372); a document without the key, or with a null one, has none. */
+      const o = d['origin'];
+      const origin: PageOrigin | null = isObject(o)
+        ? {
+            act: isObject(o['act']) ? toAct(o['act']) : null, plays: rowsOf(o['plays']).map(toAct), counts: rowsOf(o['counts']).map(toCount), moment: toMoment(o['moment']),
+            at: isObject(o['at']) && typeof o['at']['thread'] === 'string' ? { thread: o['at']['thread'], seq: num(o['at']['seq']) } : null,
+            cast: rowsOf(o['cast']).map((p) => toCharacter(p['character'], isObject(p['profile']) ? p['profile'] : undefined)),
+            ...toPollParts(o),
+          }
+        : null;
+      /* The ids the page's tallies were asked for: its Acts, then the plays on its posts and above them, the nested replies and the kept plays, and the origin's Act and plays (the plays' ends are no plays). */
+      const asked = [
+        ...acts.map((a) => a.id), ...plays.map((a) => a.id), ...above.map((x) => x.act.id), ...under.map((u) => u.act.id), ...kept.map((x) => x.act.id), ...boardCards.map((a) => a.id),
+        ...(origin === null ? [] : [...(origin.act === null ? [] : [origin.act.id]), ...origin.plays.filter((a) => a.kind !== 'card_end').map((a) => a.id)]),
+      ];
       const reading: Record<Id, number> = typeof d['reading'] === 'number' ? { [thread]: d['reading'] } : {};
       return {
-        thread: summary, page: num(d['page'], 1), acts,
+        thread: summary, page: num(d['page'], 1), acts, boardCards,
         people: rowsOf(d['people']).map((p): ThreadPerson => ({
           character: toCharacter(p['character'], isObject(p['profile']) ? p['profile'] : undefined), posts: num(p['posts']), standing: num(p['standing']),
           reveals: rowsOf(p['reveals']).map(toClassReveal), turns: rowsOf(p['turns']).map(toTurn),
         })),
         visits: rowsOf(d['visits']).map(toVisit),
-        plays, above, faces: Object.fromEntries(rowsOf(d['faces']).map((f) => [f['play'], f['card']])), states: toStates(rowsOf(d['states'])),
-        surfaces: toSurfaces(d['surfaces']),
+        plays, counts: rowsOf(d['counts']).map(toCount), surfaces: toSurfaces(d['surfaces']), above, under, cut, kept, faces: Object.fromEntries(rowsOf(d['faces']).map((f) => [f['play'], f['card']])),
+        veiled: rowsOf(d['veiled']).map((v) => ({ post: v['post'] as Id, character: v['character'] as Id, play: v['play'] as Id, endsAt: String(v['ends_at']) })), states: toStates(rowsOf(d['states'])),
         releases: (Array.isArray(d['releases']) ? d['releases'] : []).filter((x): x is Id => typeof x === 'string'),
+        /* The Take the Fall plays a filing has spent; a document without them reads as none. */
+        spent: (Array.isArray(d['spent']) ? d['spent'] : []).filter((x): x is Id => typeof x === 'string'),
         tallies: toTallies(asked, rowsOf(d['tallies'])), mine: rowsOf(d['mine']).map(toMyReaction), spun: rowsOf(d['spun']).map(toThread), reading,
         board: isObject(d['board']) ? toBoard(d['board']) : null, following: d['following'] === true,
-        presence: toPresence(d['presence'] ?? {}), unread: toUnread(d['unread']),
+        presence: toPresence(d['presence'] ?? {}), unread: toUnread(d['unread']), origin, rewinds: rowsOf(d['rewinds']).map(toRewind).filter((x): x is Rewind => x !== null),
+        ...toPollParts(d), voterCast: rowsOf(d['voterCast']).map((p) => toCharacter(p['character'], isObject(p['profile']) ? p['profile'] : undefined)),
       };
     },
     async visitStory(thread, visit, _post): Promise<VisitStory> {
-      const none: VisitStory = { report: null, verdict: null, attempts: [], end: null, infraction: null, appeal: null, ruling: null, warnPoints: null };
+      const none: VisitStory = { report: null, verdict: null, attempts: [], end: null, infraction: null, appeal: null, ruling: null, warnPoints: null, outcomePosts: [] };
       if (!idOk(thread) || !idOk(visit)) return none;
       /* Each read is narrowed on the server to this visit (the Act's own payload names it) or to its one Act, so no bound on the thread's reports or attempts can leave the visit's out. */
       const mine = () => client.from('acts_public').select('*').eq('thread', thread);
@@ -1818,10 +2097,22 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       const inf = infractions[0];
       const p = isObject(inf?.['payload']) ? (inf!['payload'] as Row) : null;
       const who = p && typeof p['character'] === 'string' ? p['character'] : null;
-      const [reports, appeals, bar] = await Promise.all([
+      /* Every ended visit may have outcome posts: visit_outcome_posts names them (the posts' ids, what each is about and its kind, never an error or a source), and each is read as any Act is. A failed read is no post, never a failed story. */
+      const outcomes = ended[0]
+        ? (async (): Promise<{ kind: 'filed' | 'intercepted' | 'ruling'; about: Id; post: Row }[]> => {
+          const r = await read(() => client.rpc('visit_outcome_posts', { visit }));
+          const named = (Array.isArray(r.data) ? r.data : []).filter((o): o is Row => isObject(o) && (o['kind'] === 'filed' || o['kind'] === 'intercepted' || o['kind'] === 'ruling') && typeof o['about'] === 'string' && typeof o['post'] === 'string' && idOk(o['post']));
+          if (named.length === 0) return [];
+          /* One read for all of them, as `actsById` makes it. */
+          const acts = new Map((await byChunks([...new Set(named.map((o) => String(o['post'])))], (part) => list(() => client.from('acts_public').select('*').in('id', part)))).map((a) => [String(a['id']), a]));
+          return named.flatMap((o) => { const act = acts.get(String(o['post'])); return act ? [{ kind: o['kind'] as 'filed' | 'intercepted' | 'ruling', about: String(o['about']), post: act }] : []; });
+        })().catch(() => [])
+        : Promise.resolve([]);
+      const [reports, appeals, bar, posted] = await Promise.all([
         verdict && idOk(String(verdict['target_act_id'])) ? list(() => mine().eq('kind', 'report').eq('id', verdict['target_act_id']).limit(1)) : Promise.resolve([] as Row[]),
         inf ? list(() => mine().eq('kind', 'appeal').eq('target_act_id', inf['id']).order('created_at', { ascending: true }).limit(1)) : Promise.resolve([] as Row[]),
         who && idOk(who) ? list(() => client.from('characters_public').select('warn_points').eq('id', who).limit(1)) : Promise.resolve([] as Row[]),
+        outcomes,
       ]);
       const appeal = appeals[0];
       const rulings = appeal ? await list(() => mine().eq('kind', 'appeal_ruling').eq('target_act_id', appeal['id']).limit(1)) : [];
@@ -1833,7 +2124,24 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
           : null,
         appeal: appeal ? toAct(appeal) : null, ruling: rulings[0] ? toAct(rulings[0]) : null,
         warnPoints: inf && typeof bar[0]?.['warn_points'] === 'number' ? bar[0]['warn_points'] : null,
+        outcomePosts: posted.map((o) => ({ kind: o.kind, about: o.about, post: toAct(o.post) })),
       };
+    },
+    async exchange(origin): Promise<Exchange> {
+      if (!idOk(origin)) throw new Error('that exchange could not be found');
+      const one = async (build: () => PromiseLike<unknown>): Promise<Row | undefined> => (await list(build))[0];
+      const here = await one(() => client.from('acts_public').select('*').eq('id', origin).limit(1));
+      const kind = here?.['kind'];
+      if (kind !== 'report' && kind !== 'report_verdict' && kind !== 'appeal' && kind !== 'appeal_ruling') throw new Error('that is not a report or an appeal');
+      const isAsk = kind === 'report' || kind === 'appeal';
+      const answered = kind === 'report' ? 'report_verdict' : 'appeal_ruling';
+      const ask = isAsk ? here : await one(() => client.from('acts_public').select('*').eq('id', String(here!['target_act_id'])).limit(1));
+      if (!ask) throw new Error('that exchange could not be found');
+      const [answer, punishment] = await Promise.all([
+        isAsk ? one(() => client.from('acts_public').select('*').eq('kind', answered).eq('target_act_id', origin).limit(1)) : Promise.resolve(here),
+        ask['kind'] === 'appeal' && typeof ask['target_act_id'] === 'string' ? one(() => client.from('acts_public').select('*').eq('id', ask['target_act_id']).limit(1)) : Promise.resolve(undefined),
+      ]);
+      return { ask: toAct(ask), answer: answer ? toAct(answer) : null, punishment: punishment ? toAct(punishment) : null };
     },
     async intercept(through, visit, answer): Promise<Answer<InterceptResult>> {
       if (!idOk(through) || !idOk(visit)) return refusal('that visit could not be found');
@@ -1846,14 +2154,17 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       const a = await edge('staff', { through, post, reason }, LOST);
       if (!a.ok) return a;
       const verdict = VERDICTS.find((v) => v === a.value['verdict']) ?? null;
-      return { ok: true, value: { report: String(a.value['report'] ?? ''), verdict, line: str(a.value['line']) ?? '', visit: str(a.value['visit']) } };
+      const back = a.value['refund'];
+      const given: Record<string, unknown> = typeof back === 'object' && back !== null ? { ...back } : {};
+      const refund: ReportResult['refund'] = given['why'] === 'veiled' || given['why'] === 'visited' ? { why: given['why'], amount: num(given['amount']) } : null;
+      return { ok: true, value: { report: String(a.value['report'] ?? ''), verdict, line: str(a.value['line']) ?? '', visit: str(a.value['visit']), refund, answer: str(a.value['answer']) } };
     },
     async fileAppeal(through, punishment, plea): Promise<Answer<AppealResult>> {
       if (!idOk(through) || !idOk(punishment)) return refusal('that punishment could not be found');
       const a = await edge('staff/appeal', { through, punishment, plea }, LOST);
       if (!a.ok) return a;
       const verdict = RULINGS.find((v) => v === a.value['verdict']) ?? null;
-      return { ok: true, value: { appeal: String(a.value['appeal'] ?? ''), verdict, line: str(a.value['line']) ?? '', pointsDelta: num(a.value['points_delta']), refunded: num(a.value['refunded']) } };
+      return { ok: true, value: { appeal: String(a.value['appeal'] ?? ''), verdict, line: str(a.value['line']) ?? '', pointsDelta: num(a.value['points_delta']), refunded: num(a.value['refunded']), answer: str(a.value['answer']) } };
     },
     async reportsLeft(character): Promise<number | null> {
       if (!idOk(character)) return null;
@@ -1884,8 +2195,10 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       try {
         const d = (await read(() => client.rpc('my_hidden_version', { act: post }))).data;
         if (!isObject(d) || typeof d['version'] !== 'string') return null;
-        if (d['status'] === 'hiddenUntilEdited' && typeof d['words'] === 'string') return { status: 'hiddenUntilEdited', version: d['version'], words: d['words'] };
-        return d['status'] === 'waiting' && typeof d['words'] === 'string' ? { status: 'waiting', version: d['version'], words: d['words'] } : null;
+        /* The version's own verdict rides with its words (`my_hidden_version`'s `forged`), so they are drawn as the version was judged. */
+        const forged = forgedList(d);
+        if (d['status'] === 'hiddenUntilEdited' && typeof d['words'] === 'string') return { status: 'hiddenUntilEdited', version: d['version'], words: d['words'], ...(forged ? { forged } : {}) };
+        return d['status'] === 'waiting' && typeof d['words'] === 'string' ? { status: 'waiting', version: d['version'], words: d['words'], ...(forged ? { forged } : {}) } : null;
       } catch {
         return null;
       }
@@ -1965,10 +2278,13 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       return {
         alerts: rowsOf(d['alerts']).flatMap(toAlert), seenAt: str(d['seenAt']), openedAt: str(d['openedAt']), acts: rowsOf(d['acts']).map(toAct),
         people: rowsOf(d['people']).map(faceOf), openings: rowsOf(d['openings']).map(toAct), reading,
+        boards: rowsOf(d['boards']).flatMap((b) => (typeof b['id'] === 'string' && typeof b['name'] === 'string' ? [{ id: b['id'], name: b['name'] }] : [])),
+        threads: rowsOf(d['threads']).flatMap((t) => (typeof t['id'] === 'string' && typeof t['title'] === 'string' ? [{ id: t['id'], title: t['title'] }] : [])),
       };
     },
-    async updatesPage(update, before, handoverSeason): Promise<UpdatesPage> {
-      const d = (await read(() => client.rpc('updates_page', { in_update: update !== null && idOk(update) ? update : null, in_before: before, in_handover_season: handoverSeason }))).data as Row | null;
+    /* The RPC's `in_handover_season` only asks for the queue (any non-null); the id names which to-do the page then opens. */
+    async updatesPage(update, before, handover): Promise<UpdatesPage> {
+      const d = (await read(() => client.rpc('updates_page', { in_update: update !== null && idOk(update) ? update : null, in_before: before, in_handover_season: handover }))).data as Row | null;
       if (!isObject(d)) throw new ReadFailure('server');
       const updates = rowsOf(d['updates']).map(toUpdate);
       /* The open Update is the one asked for when it is on the page, else the newest of the page (as Updates.tsx shows it): the tallies were read for it alone. */
@@ -1985,6 +2301,22 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
         queue: toAdminQueue(d['queue']),
         boardNames: rowsOf(d['boardNames']).map((b): BoardName => ({ id: b['id'], slug: b['slug'], name: b['name'], was: b['was'] ?? b['name'] })),
         bosses: toBosses(d['bosses']), contact: toContact(d['contact']),
+      };
+    },
+    async jobStatus(): Promise<readonly JobRow[]> {
+      return rowsOf((await read(() => client.rpc('job_status'))).data).map(toJobRow);
+    },
+    async adminJobs(): Promise<AdminJobs | null> {
+      /* A caller who is not an admin has no page (admin_jobs would refuse them); is_admin is the one way to ask. */
+      if ((await read(() => client.rpc('is_admin'))).data !== true) return null;
+      const rows = rowsOf((await read(() => client.rpc('admin_jobs'))).data);
+      const at = (v: unknown): string | null => (typeof v === 'string' ? v : null);
+      return {
+        jobs: rows.map((x): AdminJob => {
+          const start = at(x['last_start']);
+          return { ...toJobRow(x), lastRun: at(x['last_status']) === null && start === null ? null : { status: String(x['last_status'] ?? ''), message: at(x['last_message']), at: start ?? '' } };
+        }),
+        vault: { functionsUrl: rows[0]?.['url_set'] === true, jobsKey: rows[0]?.['key_set'] === true },
       };
     },
     async reportsPage(): Promise<ReportsPage | null> {
@@ -2113,8 +2445,10 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
      * (engine/ui/data/log-page.ts). A page that would not move the cursor is read again at its one instant, every row there, a
      * page of rows at a time in an order that holds still. Every view answers from the caller's own rows alone.
      */
-    log(before) {
-      return readLogPage(readLogViews, before ?? null);
+    async log(before) {
+      const log = await readLogPage(readLogViews, before ?? null);
+      const gives = await readGives(log.cards);
+      return gives.length === 0 ? log : { ...log, gives };
     },
     /* What admins did to the player's own posts (`my_conduct_log`, 0340): the caller's own rows, newest first; an unknown outcome is no row. */
     async conductLog() {
@@ -2131,9 +2465,10 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       if (!isObject(d)) throw new ReadFailure('server');
       const sources: Row = isObject(d['sources']) ? d['sources'] : {};
       const first = toLogRead({
+        crowd: rowsOf(sources['crowd']), ballots: rowsOf(sources['ballots']), pollCloses: rowsOf(sources['pollCloses']), moved: rowsOf(sources['moved']),
         ledger: rowsOf(sources['ledger']), wallet: rowsOf(sources['wallet']), cards: rowsOf(sources['cards']), packs: rowsOf(sources['packs']), playsOnMine: rowsOf(sources['playsOnMine']), writes: rowsOf(sources['writes']), draws: rowsOf(sources['draws']), wallsDrawn: rowsOf(sources['wallsDrawn']), saves: rowsOf(sources['saves']),
         setEnds: rowsOf(sources['setEnds']), caught: rowsOf(sources['caught']), ended: rowsOf(sources['ended']),
-        infractions: rowsOf(sources['infractions']), bans: rowsOf(sources['bans']), groupMoves: rowsOf(sources['groupMoves']), reports: rowsOf(sources['reports']), appeals: rowsOf(sources['appeals']), cosmetics: rowsOf(sources['cosmetics']),
+        infractions: rowsOf(sources['infractions']), bans: rowsOf(sources['bans']), falls: rowsOf(sources['falls']), groupMoves: rowsOf(sources['groupMoves']), reports: rowsOf(sources['reports']), appeals: rowsOf(sources['appeals']), cosmetics: rowsOf(sources['cosmetics']),
       }, rowsOf(d['shares']), await readBacks(rowsOf(sources['cards'])));
       /* The scored-as rows (`my_scored_as`) ride beside the sources, newest first; the column is `named_class` (a readable view column may not be `class_key`), and an older payload has none. */
       const firstRead: LogRead = Array.isArray(d['scoredAs'])
@@ -2144,6 +2479,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
         log, acts: rowsOf(d['acts']).map(toAct), states: toStates(rowsOf(d['states'])), people: rowsOf(d['people']).map(faceOf),
         threads: rowsOf(d['threads']).map(toThread), boards: rowsOf(d['boards']).map(toBoard), standings: Object.fromEntries(rowsOf(d['standings']).map((r) => [r['character'], num(r['standing'])])),
         turns: rowsOf(d['turns']).map(toTurn), season: isObject(d['season']) ? toSeason(d['season']) : null,
+        ...(Array.isArray(d['gives']) ? { gives: rowsOf(d['gives']).map((r): LogGive => ({ box: r['box'], how: r['how'] === 'give' ? 'give' : 'spring', card: str(r['card']), gear: str(r['gear']) })) } : {}),
       };
     },
     estimate() {
@@ -2173,19 +2509,36 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     createInvite: () => act({ action: 'createInvite' }, (r) => ({ invite: r['invite'], code: r['code'] })),
     reissueInvite: (invite) => act({ action: 'reissueInvite', invite }, (r) => ({ invite: r['invite'], code: r['code'] })),
 
-    startThread: (board, character, title, body, framing) => act({ action: 'startThread', board, character, title, body, ...framed(framing) }, (r) => ({ thread: toNewThread(r['thread'], toAct(r['act'])), act: toAct(r['act']) })),
-    post: (thread, character, body, quote, framing) => act({ action: 'post', thread, character, body, ...(quote ? { quote } : {}), ...framed(framing) }, toAct),
-    edit: (post, character, body) => act({ action: 'edit', post, character, body }, toAct),
-    spin: (origin, character, title, body, framing) => act({ action: 'spin', origin, character, title, body, ...framed(framing) }, withThread),
-    apologize: (move, character, title, body, framing) => act({ action: 'apologize', move, character, title, body, ...framed(framing) }, withThread),
-    react: (target, character, kind) => act({ action: 'react', act: target, character, kind }, (r) => ({ act: r['act'], tally: (r['tally'] ?? {}) as Tally })),
-    turn: (character, to, loudness, showFrom, showTo) =>
-      act({ action: 'turn', character, class: to, loudness, showFrom, showTo }, (r): TurnAsked => ({ class: r['class'], loudness: r['loudness'], showFrom: r['show_from'] === true, showTo: r['show_to'] === true, takesEffectAt: r['takes_effect_at'] ?? null })),
+    startThread: (board, character, title, body, framing, poll) => act({ action: 'startThread', board, character, title, body, ...framed(framing), ...(poll ? { poll } : {}) }, (r) => ({ thread: toNewThread(r['thread'], toAct(r['act'])), act: toAct(r['act']) })),
+    post: (thread, character, body, quote, framing, poll) => act({ action: 'post', thread, character, body, ...(quote ? { quote } : {}), ...framed(framing), ...(poll ? { poll } : {}) }, toAct),
+    edit: (post, character, body, poll) => act({ action: 'edit', post, character, body, ...(poll ? { poll } : {}) }, toAct),
+    /* A ballot or a close answers the Act's projection (a secret poll's names no one) and the poll's counts, the shape the `poll` event carries (0395 cast_ballot). */
+    castBallot: (poll, character, picks) => act({ action: 'castBallot', poll, character, picks: [...picks] }, toPollWritten),
+    closePoll: (poll, character) => act({ action: 'closePoll', poll, character }, toPollWritten),
+    closePollAsAdmin: (poll) => act({ action: 'closePollAsAdmin', poll }, toPollWritten),
+    async pollBallots(poll, after) {
+      const a = await rpcWrite(() => client.rpc('poll_ballots', { poll, before: after?.at ?? null, before_id: after?.act ?? null }));
+      return a.ok ? { ok: true, value: { ballots: rowsOf(a.value['ballots']).map((b) => ({ act: b['act'] as Id, character: toCharacter(isObject(b['character']) ? b['character'] : {}, isObject(b['character']) ? b['character'] : undefined), picks: toPicks(b['picks']), at: String(b['at']) })), more: a.value['more'] === true } } : a;
+    },
+    spin: (origin, character, title, body, framing, at, board) => act({ action: 'spin', origin, character, title, body, ...framed(framing), ...(at ? { at } : {}), ...(board ? { board } : {}) }, withThread),
+    apologize: (move, character, title, body, framing, board) => act({ action: 'apologize', move, character, title, body, ...framed(framing), ...(board ? { board } : {}) }, withThread),
+    async spinPlaces(origin, character) {
+      /* One read (spin_places, 0428): a failed read throws as the others do. */
+      const d = (await read(() => client.rpc('spin_places', { origin, through: character }))).data;
+      const boards = isObject(d) ? rowsOf(d['boards']) : [];
+      return {
+        default: isObject(d) && isText(d['default']) ? d['default'] : null,
+        boards: boards.map((b) => ({ slug: String(b['slug']), name: String(b['name']), barred: b['barred'] === true, until: isText(b['until']) ? b['until'] : null })),
+      };
+    },
+    react: (target, character, kind, opts) => act({ action: 'react', act: target, character, kind }, (r) => ({ act: r['act'], tally: isObject(r['tally']) ? r['tally'] as Tally : null }), opts?.keepalive === true),
+    turn: (character, to, loudness, showFrom, showTo, thread) =>
+      act({ action: 'turn', character, class: to, loudness, showFrom, showTo, ...(thread === undefined ? {} : { thread }) }, toTurnAsked),
+    announceTurn: (character, thread, showFrom, showTo) => act({ action: 'announceTurn', character, thread, showFrom, showTo }, toTurnAsked),
     withdrawTurn: (character) => act({ action: 'withdrawTurn', character }, () => ({ withdrawn: true as const })),
     unmask: (character, thread, message) => act({ action: 'unmask', character, thread, message }, toAct),
-    createCharacter: (name, cls, timing, loudness, pronouns) =>
-      act({ action: 'createCharacter', name, class: cls, timing, loudness, ...(pronouns === undefined ? {} : { pronouns }) }, (r): CreatedCharacter => ({ id: r['id'], name: r['name'], class: r['class'], waiting: r['waiting'] === true, loudness: r['loudness'] })),
-    setDebut: (character, timing, loudness) => act({ action: 'setDebut', character, timing, loudness }, (r) => ({ id: r['id'], waiting: r['waiting'] === true, loudness: r['loudness'] })),
+    createCharacter: (name, cls, pronouns) =>
+      act({ action: 'createCharacter', name, class: cls, ...(pronouns === undefined ? {} : { pronouns }) }, (r): CreatedCharacter => ({ id: r['id'], name: r['name'], class: r['class'] })),
     async setProfile(character, title, signature, pipStyle, pronouns) {
       /* A null set keeps the stored one (set_profile, 0124). A set goes out normalized: the picker and the fake judge it trimmed and lowercased, as the act
          function sends createCharacter's, and set_profile lowers a set but refuses a space, in words that name no form. */
@@ -2234,8 +2587,11 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       const outcome = e['outcome'];
       const rarity = str(e['rarity']);
       if ((outcome !== 'line' && outcome !== 'gear' && outcome !== 'card') || (rarity !== null && !(RARITIES as readonly string[]).includes(rarity)) || (e['item'] != null && typeof e['item'] !== 'string')) return refusal(NOT_READ);
+      /* An answer from an edge function not yet deployed has no event rarity: it reads as common, as every event was before. */
+      const eventRarity = str(e['eventRarity']) ?? 'common';
+      if (!(RARITIES as readonly string[]).includes(eventRarity)) return refusal(NOT_READ);
       const lineKey = str(e['lineKey']);
-      return { ok: true, value: { event: e['event'], outcome, item: str(e['item']), rarity: rarity as RandomEvent['rarity'], line: str(e['line']), ...(lineKey !== null ? { lineKey } : {}), character: e['character'] } };
+      return { ok: true, value: { event: e['event'], outcome, item: str(e['item']), rarity: rarity as RandomEvent['rarity'], eventRarity: eventRarity as RandomEvent['eventRarity'], line: str(e['line']), ...(lineKey !== null ? { lineKey } : {}), character: e['character'] } };
     },
     async grantGear(character, gear, copies) {
       const a = await rpcWrite(() => client.rpc('grant_gear', { of_character: character, gear_key: gear, copies }));
@@ -2292,8 +2648,11 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     },
 
     subscribeThread(thread, l) {
-      return join(`thread:${thread}`, ['act', 'tally', 'effect', 'surface', 'card_text'], (event, p) => {
+      const onPoll = l.onPoll && pollHeard(l.onPoll);
+      return join(`thread:${thread}`, ['act', 'tally', 'effect', 'surface', 'card_text', 'under', 'poll'], (event, p) => {
         if (event === 'act') l.onAct?.(toAct(p));
+        else if (event === 'poll') { const e = toPollEvent(p); if (e) onPoll?.(e); }
+        else if (event === 'under') l.onUnder?.(p['parent'], p['play'], toAct(p['act']));
         else if (event === 'surface') l.onSurface?.(p['play'], num(p['covered']));
         else if (event === 'tally') l.onTally?.(p['act'], (p['tally'] ?? {}) as Tally);
         else if (event === 'effect') l.onEffect?.(p['play'], p['saved_at']);
@@ -2301,9 +2660,16 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       }, l.onJoined);
     },
     subscribeBoard(board, l) {
-      return join(`board:${board}`, ['thread'], (_event, p) => {
-        l.onThread?.({ id: p['id'], board: p['board'], title: p['title'], originActId: p['origin_act_id'] ?? null, createdAt: p['created_at'] });
+      return join(`board:${board}`, ['row', 'moved', 'gone', 'changed'], (event, p) => {
+        if (event === 'moved') { for (const stub of toStub(p)) l.onMoved?.(stub); }
+        else if (event === 'gone') { if (typeof p['id'] === 'string') l.onGone?.(p['id']); }
+        else if (event === 'changed') l.onChanged?.();
+        else l.onRow?.(toThread(p));
       });
+    },
+    /* The index's own topic, `index`: one `board` event per board that changed, shaped as index_page's entry. */
+    subscribeIndex(l) {
+      return join('index', ['board'], (_event, p) => { l.onBoard?.(toBoardSummary(p)); });
     },
     /* The player's own channel, `account:<their id>` (supabase/migrations/0061_account_channel.sql lets only that account hear it). It is
        opened for the account signed in when this is called; a caller that follows sign-in changes subscribes again after one. */
@@ -2314,7 +2680,8 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
         let id: string | undefined;
         try { id = (await client.auth.getSession()).data.session?.user.id; } catch { /* no session: nothing to hear */ }
         if (!id || closed) return;
-        off = join(`account:${id}`, ['alert'], (_event, p) => {
+        off = join(`account:${id}`, ['alert', 'self'], (event, p) => {
+          if (event === 'self') { l.onSelf?.(); return; }
           l.onAlert?.({ id: p['id'], kind: p['kind'], sub: p['sub'] ?? null, act: p['act'] ?? null, character: p['character'] ?? null, at: p['at'] });
         });
       })();

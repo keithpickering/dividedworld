@@ -6,6 +6,7 @@
  * them. The HUD is drawn for place only and is 01-main's.
  *
  * Departures, each a decision:
+ *  - The build's bar is Divided World's own seven boards (instances/divided-world/index.ts, the launch design), so the staff board's link stands after the five boards the drawing never held: 638.05px further right than the board draws it at 305.06px. That is the content the instance holds, not a place the drawing moved.
  *  - The build's nav is named Main (its aria-label), the board's Boards.
  *  - The board's host and tagline are as in 01-index, and are not repeated here.
  *  - The story's backend clock stands at Oct 29, so a thread is hot on replies this week only if it has them within it: the threads are dated a
@@ -24,24 +25,28 @@
  *    since each is a 1.4em target, which spaces them more widely than the board's.
  *  - The story's times are read against the real clock ("9 days ago", then a date), so no time is a landmark here.
  *  - The Views head's name carries its explanation, visually hidden (the build's words).
+ *  - The build sets the tagline under the name (#1012), so the masthead is two lines, centered in a banner the board's height: the name stands 10px
+ *    higher than the board draws it (y 25, the board's 35), and nothing under the banner moves (the owner's word of 2026-11-23).
  */
 import type { BoardManifest } from '../../board-match.ts';
+import { DESK_MAST, houseInks, houseLogo } from '../../house-masthead.ts';
 
 const manifest: BoardManifest = {
   board: '2026-11-06-board-look/02-board',
+  inks: houseInks,
   size: { width: 1440, height: 1000 },
   build: { story: 'boards-02-board--board' },
   landmarks: [
-    { id: 'logo', role: 'text', buildRole: 'link', name: 'DIVIDED WORLD', buildName: 'Divided World' },
-    { id: 'nav', role: 'navigation', name: 'Boards', buildName: 'Main', type: false },
-    { id: 'nav-index', role: 'link', name: 'Index', within: 'nav' },
-    { id: 'nav-general', role: 'link', name: 'General', within: 'nav' },
-    { id: 'nav-system', role: 'link', name: 'Staff Announcements', within: 'nav', box: 'position', type: false },
-    { id: 'crumb-index', role: 'link', name: 'Index', nth: 1, buildNth: 1, buildShift: { y: 8 } },
-    { id: 'title', role: 'heading', name: 'General', box: 'position', buildShift: { y: 44 } },
-    { id: 'about', role: 'text', name: 'Anything and everything. The staff are watching.', box: 'position', buildShift: { y: 47 } },
-    { id: 'start', role: 'button', name: 'Start a thread', box: 'position', buildShift: { y: 44 } },
-    { id: 'threads', role: 'table', name: 'Threads on General, most recently posted first', type: false, buildShift: { y: 43, height: 12 } },
+    { id: 'logo', role: 'text', buildRole: 'link', name: 'DIVIDED WORLD', buildName: 'Divided World', ...houseLogo('desk', -10) },
+    { id: 'nav', role: 'navigation', name: 'Boards', buildName: 'Main', type: false, buildShift: { y: DESK_MAST } },
+    { id: 'nav-index', role: 'link', name: 'Index', within: 'nav', buildShift: { y: DESK_MAST } },
+    { id: 'nav-general', role: 'link', name: 'General', within: 'nav', buildShift: { y: DESK_MAST } },
+    { id: 'nav-system', role: 'link', name: 'Staff Announcements', within: 'nav', box: 'position', type: false, buildShift: { x: 638.05, y: DESK_MAST } },
+    { id: 'crumb-index', role: 'link', name: 'Index', nth: 1, buildNth: 1, buildShift: { y: 22.81 } },
+    { id: 'title', role: 'heading', name: 'General', box: 'position', buildShift: { y: 58.56 } },
+    { id: 'about', role: 'text', name: 'Anything and everything. The staff are watching.', box: 'position', buildShift: { y: 61.56 } },
+    { id: 'start', role: 'button', name: 'Start a thread', box: 'position', buildShift: { y: 58.56 } },
+    { id: 'threads', role: 'table', name: 'Threads on General, most recently posted first', type: false, buildShift: { y: 51.63, height: 12 } },
     { id: 'head-thread', role: 'columnheader', name: 'Thread', within: 'threads', origin: 'threads' },
     { id: 'head-replies', role: 'columnheader', name: 'Replies', within: 'threads', origin: 'threads' },
     { id: 'head-views', role: 'columnheader', name: 'Views', buildName: 'Views . Characters that have read it, counted hourly', within: 'threads', origin: 'threads', type: false },
@@ -53,12 +58,12 @@ const manifest: BoardManifest = {
     { id: 'long-title', role: 'link', name: 'The long one', within: 'threads', origin: 'threads', box: 'position' },
     { id: 'long-pages', role: 'link', name: '9', buildName: 'Page 9 of The long one', within: 'threads', origin: 'threads', box: 'none' },
     { id: 'quiet-title', role: 'link', name: 'Who keeps reacting with a thumbs up?', within: 'threads', origin: 'threads', box: 'position' },
-    { id: 'legend-new', role: 'text', name: 'New posts', box: 'position', buildShift: { y: 53 } },
-    { id: 'legend-old', role: 'text', name: 'No new posts', nth: 1, buildNth: 1, box: 'position', buildShift: { y: 53 } },
-    { id: 'legend-hot', role: 'text', name: 'Hot: 10 replies this week', box: 'position', buildShift: { y: 53 } },
-    { id: 'online', role: 'heading', name: 'Users browsing this board', buildShift: { y: 52 } },
-    { id: 'online-who', role: 'link', name: 'Mrs. Hooligan', nth: 3, buildNth: 3, box: 'position', buildShift: { y: 52 } },
-    { id: 'footer', role: 'contentinfo', name: '', box: 'position', buildShift: { y: 58 }, type: false },
+    { id: 'legend-new', role: 'text', name: 'New posts', box: 'position', buildShift: { y: 61.19 } },
+    { id: 'legend-old', role: 'text', name: 'No new posts', nth: 1, buildNth: 1, box: 'position', buildShift: { y: 61.19 } },
+    { id: 'legend-hot', role: 'text', name: 'Hot: 10 replies this week', box: 'position', buildShift: { y: 61.19 } },
+    { id: 'online', role: 'heading', name: 'Users browsing this board', buildShift: { y: 60.11 } },
+    { id: 'online-who', role: 'link', name: 'Mrs. Hooligan', nth: 3, buildNth: 3, box: 'position', buildShift: { y: 60.61 } },
+    { id: 'footer', role: 'contentinfo', name: '', box: 'position', buildShift: { y: 66.64 }, type: false },
   ],
 };
 

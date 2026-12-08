@@ -17,6 +17,7 @@ import { CAN_VIEWBOX, canShapes } from './can.svg.ts';
 import { overWords, percent, type Meter } from './draft.ts';
 import { STENCILS, STENCIL_KEYS, type StencilKey } from './stencils.ts';
 import { CAN_NAMES, CAP_NAMES, SPOT_NAMES, STENCIL_NAMES } from './words.ts';
+import { RefusalLine } from '../../../../engine/ui/glass/RefusalLine.tsx';
 
 export type ToolbarTab = 'spray' | 'stencils';
 
@@ -260,7 +261,7 @@ export function Toolbar(p: ToolbarProps) {
       </div>
 
       {p.notice !== null && <p className="kb-graffiti-notice" role="status">{p.notice}</p>}
-      {p.refusal !== null && <p className="kb-graffiti-refusal" role="alert">{p.refusal}</p>}
+      {p.refusal !== null && <RefusalLine className="kb-graffiti-refusal">{p.refusal}</RefusalLine>}
 
       {p.asking !== null ? (
         <div className="kb-graffiti-ask" role="group" aria-label="Leave without tagging?">

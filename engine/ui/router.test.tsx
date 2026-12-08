@@ -3,9 +3,10 @@ import userEvent from '@testing-library/user-event';
 import { StrictMode, useEffect, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { KayfaProvider, type Kayfa } from './context.tsx';
-import { addressOf, Link, RouterProvider, searchOf, useLocation, useNavigate, useNavigation, usePendingFrom, usePrefetch, useNavigationGuard, useRouterAccount, useRouterInternals, type Location, type NavigationGuard } from './router.tsx';
+import { addressOf, Link, RouterProvider, searchOf, useLocation, useNavigate, useNavigation, usePendingFrom, usePrefetch, useNavigationGuard, useRouterAccount, useRouterInternals, useStop, type Location, type NavigationGuard } from './router.tsx';
 import { Routes, type Route } from './routes.tsx';
 import { ReadFailure } from './data/api.ts';
+import { resetReadAhead } from './ahead.ts';
 
 function Where() {
   const l = useLocation();
@@ -13,7 +14,7 @@ function Where() {
   return <><span data-testid="path">{l.path}{l.query.toString() ? `?${l.query}` : ''}{l.hash ? `#${l.hash}` : ''}</span><button onClick={() => navigate('/b/general?page=2')}>go</button></>;
 }
 
-beforeEach(() => window.history.replaceState(null, '', '/'));
+beforeEach(() => { window.history.replaceState(null, '', '/'); resetReadAhead(); });
 
 describe('the router', () => {
   test('a link moves without a reload and the location follows', async () => {
@@ -306,6 +307,7 @@ let nav: ReturnType<typeof useNavigate>;
 let prefetch: ReturnType<typeof usePrefetch>;
 let navigation: ReturnType<typeof useNavigation>;
 let retry: ReturnType<typeof useRouterInternals>['retry'];
+let stop: ReturnType<typeof useStop>;
 const log: string[] = [];
 let seenState: unknown;
 
@@ -314,19 +316,20 @@ function Probe() {
   prefetch = usePrefetch();
   navigation = useNavigation();
   retry = useRouterInternals().retry;
+  stop = useStop();
   seenState = useLocation().state;
   return null;
 }
 function Index() { log.push(`index@${useLocation().path}`); return <p>index screen</p>; }
 
-function mount(load: Route['load'], { account = null as string | null, path = '/' } = {}) {
+function mount(load: Route['load'], { account = null as string | null, path = '/', known = true } = {}) {
   const routes: Route[] = [
     { path: '/', render: () => <Index /> },
     { path: '/t/:id', load, key: (p) => p.id!, render: (p, doc) => <p>thread {p.id}: {String(doc)}</p> },
     { path: '/plain/:id', render: (p) => <p>plain {p.id}</p> },
   ];
   window.history.replaceState(null, '', path);
-  function Account({ id }: { id: string | null }) { useRouterAccount(id); return null; }
+  function Account({ id }: { id: string | null }) { useRouterAccount(known ? id : undefined); return null; }
   let setAccount: (id: string | null) => void = () => undefined;
   function Shell() {
     const [id, set] = useState(account);
@@ -369,6 +372,33 @@ describe('the router loads before it moves', () => {
     await answer(calls[1], 'B1');
     expect(screen.getByText('thread b: B1')).toBeInTheDocument();
     expect(window.location.pathname).toBe('/t/b');
+  });
+  test('stop() cancels a pending load as Escape does: the old screen stays and the outcome is cancelled', async () => {
+    const { load, calls } = manualLoader();
+    mount(load);
+    act(() => nav('/t/a'));
+    act(() => stop());
+    expect(calls[0]!.signal.aborted).toBe(true);
+    expect(navigation.pending).toBeNull();
+    expect(navigation.outcome?.kind).toBe('cancelled');
+    await answer(calls[0], 'late');
+    expect(screen.getByText('index screen')).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/');
+  });
+  test('stop() with nothing out, and during a silent retry, changes nothing', async () => {
+    const { load, calls } = manualLoader();
+    mount(load, { path: '/t/a' });
+    await answer(calls[0], 'A1');
+    const before = navigation.outcome;
+    act(() => stop());
+    expect(navigation.outcome).toBe(before);
+    act(() => retry());
+    expect(navigation.pending?.silent).toBe(true);
+    act(() => stop());
+    expect(calls[1]!.signal.aborted).toBe(false);
+    expect(navigation.pending?.silent).toBe(true);
+    await answer(calls[1], 'A2');
+    expect(screen.getByText('thread a: A2')).toBeInTheDocument();
   });
   test('Escape aborts a pending load and the old screen stays', async () => {
     const { load, calls } = manualLoader();
@@ -562,6 +592,22 @@ describe('the router loads before it moves', () => {
     expect(load).toHaveBeenCalledTimes(1);
     expect(await screen.findByText('thread a: P1')).toBeInTheDocument();
   });
+  test('a fresh move reads its page again: an answer read ahead before an action, or one still out, is not what it shows', async () => {
+    const { load, calls } = manualLoader();
+    mount(load);
+    act(() => prefetch('/t/a'));
+    await answer(calls[0], 'before');
+    act(() => nav('/t/a', { fresh: true }));
+    expect(load).toHaveBeenCalledTimes(2);
+    await answer(calls[1], 'after');
+    expect(screen.getByText('thread a: after')).toBeInTheDocument();
+    act(() => prefetch('/t/b'));
+    act(() => nav('/t/b', { fresh: true }));
+    expect(load).toHaveBeenCalledTimes(4);
+    expect(calls[2]!.signal.aborted).toBe(true);
+    await answer(calls[3], 'B2');
+    expect(screen.getByText('thread b: B2')).toBeInTheDocument();
+  });
   test('a click while a prefetch is still out joins it', async () => {
     const { load, calls } = manualLoader();
     mount(load);
@@ -716,6 +762,43 @@ describe('an account change while a page is shown or opening', () => {
     expect(window.location.pathname).toBe('/t/a');
     expect(navigation.pending).toBeNull();
   });
+  describe('sign-out', () => {
+    const keys = ['kb-recent', 'kb-splash-board'];
+    beforeEach(() => { for (const k of keys) localStorage.setItem(k, '1'); localStorage.setItem('kb-keep', '1'); });
+    afterEach(() => { for (const k of [...keys, 'kb-keep']) localStorage.removeItem(k); });
+
+    test('the account going to null clears the recent pages and the board flag, and nothing else', () => {
+      const view = mount(manualLoader().load, { account: 'p1' });
+      expect(localStorage.getItem('kb-recent')).toBe('1');
+      view.setAccount(null);
+      expect(localStorage.getItem('kb-recent')).toBeNull();
+      expect(localStorage.getItem('kb-splash-board')).toBeNull();
+      expect(localStorage.getItem('kb-keep')).toBe('1');
+    });
+    test('the first account and a change between accounts clear nothing', () => {
+      const view = mount(manualLoader().load, { account: 'p1' });
+      view.setAccount('p2');
+      expect(localStorage.getItem('kb-recent')).toBe('1');
+      expect(localStorage.getItem('kb-splash-board')).toBe('1');
+    });
+    test('a session that resolves signed out on load (it expired while the tab was closed) clears the board flag only, and nothing else', () => {
+      mount(manualLoader().load, { account: null });
+      expect(localStorage.getItem('kb-recent')).toBe('1');
+      expect(localStorage.getItem('kb-splash-board')).toBeNull();
+      expect(localStorage.getItem('kb-keep')).toBe('1');
+    });
+    test('while the session is still unknown (the hook is given undefined) nothing is cleared', () => {
+      mount(manualLoader().load, { account: null, known: false });
+      expect(localStorage.getItem('kb-recent')).toBe('1');
+      expect(localStorage.getItem('kb-splash-board')).toBe('1');
+    });
+    test('a storage that throws does not break sign-out', () => {
+      const view = mount(manualLoader().load, { account: 'p1' });
+      const spy = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => { throw new Error('no'); });
+      expect(() => view.setAccount(null)).not.toThrow();
+      spy.mockRestore();
+    });
+  });
   test('the first account the router hears of drops the prefetches made before it was known', () => {
     const { load, calls } = manualLoader();
     const routes: Route[] = [{ path: '/', render: () => <Index /> }, { path: '/t/:id', load, render: (p, doc) => <p>thread {p.id}: {String(doc)}</p> }];
@@ -741,6 +824,34 @@ describe('an account change while a page is shown or opening', () => {
     expect(screen.getByText('thread a: A-p2')).toBeInTheDocument();
     expect(window.history.length).toBe(length);
     expect(window.location.pathname).toBe('/t/a');
+  });
+  test('a second change while the first change\'s re-read is out reads the page again for the newest account, never leaving it blank', async () => {
+    const { load, calls } = manualLoader();
+    const view = mount(load, { account: 'p1' });
+    act(() => nav('/t/a'));
+    await answer(calls[0], 'A-p1');
+    view.setAccount('p2');
+    expect(load).toHaveBeenCalledTimes(2);
+    view.setAccount('p3');
+    expect(calls[1]!.signal.aborted).toBe(true);
+    expect(load).toHaveBeenCalledTimes(3);
+    await answer(calls[2], 'A-p3');
+    expect(screen.getByText('thread a: A-p3')).toBeInTheDocument();
+  });
+  test('a replace move of the page that is out when the account changes again is asked again for the newest account, never leaving it blank', async () => {
+    const { load, calls } = manualLoader();
+    const view = mount(load, { account: 'p1' });
+    act(() => nav('/t/a'));
+    await answer(calls[0], 'A-p1');
+    view.setAccount('p2');
+    act(() => nav('/t/a', { replace: true }));
+    expect(calls[1]!.signal.aborted).toBe(true);
+    expect(load).toHaveBeenCalledTimes(3);
+    view.setAccount('p3');
+    expect(calls[2]!.signal.aborted).toBe(true);
+    expect(load).toHaveBeenCalledTimes(4);
+    await answer(calls[3], 'A-p3');
+    expect(screen.getByText('thread a: A-p3')).toBeInTheDocument();
   });
   test('a shown page with no loader is not loaded again', async () => {
     const { load } = manualLoader();
@@ -884,18 +995,132 @@ describe('from the Task 11 review', () => {
     expect(calls[1]!.signal.aborted).toBe(true);
     expect(calls[0]!.signal.aborted).toBe(false);
   });
-  test('prefetches are capped at twenty, the oldest dropped, and one older than thirty seconds is swept', async () => {
+  test('twenty answers are kept, the oldest dropped past them, and one older than thirty seconds is swept', async () => {
     vi.useFakeTimers();
     const { load, calls } = manualLoader();
     mount(load);
-    for (let i = 0; i < 21; i++) act(() => prefetch(`/t/p${i}`));
+    /* Each read ahead is made at once (`now`), as a press makes it; the gate would hold all but the first. */
+    for (let i = 0; i < 21; i++) act(() => { prefetch(`/t/p${i}`, { now: true }); });
     expect(calls).toHaveLength(21);
     expect(calls[0]!.signal.aborted).toBe(true);
     expect(calls[1]!.signal.aborted).toBe(false);
     await act(async () => { calls[20]!.resolve('x'); });
     await act(async () => { await vi.advanceTimersByTimeAsync(31_000); });
-    act(() => prefetch('/t/p20'));
+    act(() => { prefetch('/t/p20'); });
     expect(calls).toHaveLength(22);
+  });
+  /* Links one to three to /t/a, /t/b and /t/c under one router, over a loader the test answers by hand. */
+  function aheadLinks() {
+    const { load, calls } = manualLoader();
+    window.history.replaceState(null, '', '/');
+    const routes: Route[] = [{ path: '/', render: () => <p>home</p> }, { path: '/t/:id', load, render: () => <p>t</p> }];
+    let setId: (id: string) => void = () => undefined;
+    let setShown: (shown: boolean) => void = () => undefined;
+    function Shell({ names }: { readonly names: readonly string[] }) {
+      const [id, set] = useState('p1');
+      const [on, show] = useState(true);
+      setId = set;
+      setShown = show;
+      useRouterAccount(id);
+      return <>{on && names.map((n, i) => <Link key={n} to={`/t/${'abc'[i]}`}>{n}</Link>)}<Routes routes={routes} /></>;
+    }
+    const names = ['one', 'two', 'three'];
+    const view = render(<KayfaProvider value={kayfa}><RouterProvider><Shell names={names} /></RouterProvider></KayfaProvider>);
+    const link = (name: string) => screen.getByRole('link', { name });
+    const rest = (name: string) => { fireEvent.pointerEnter(link(name)); act(() => { vi.advanceTimersByTime(100); }); };
+    const settle = (i: number) => act(async () => { calls[i]!.resolve('x'); });
+    return { load, calls, link, rest, settle, view, changeAccount: (id: string) => act(() => setId(id)), hideLinks: () => act(() => setShown(false)) };
+  }
+
+  test('the gate holds links to one read ahead: the second link waits for the first, and a link left never reads', async () => {
+    vi.useFakeTimers();
+    const { load, calls, link, rest, settle } = aheadLinks();
+    rest('one');
+    rest('two');
+    expect(load).toHaveBeenCalledTimes(1);
+    await settle(0);
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(calls[1]!.params).toEqual({ id: 'b' });
+    /* The pointer leaves the one waiting before the one in flight answers: it is never read. */
+    rest('three');
+    fireEvent.pointerLeave(link('three'));
+    await settle(1);
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+  test('a pointerdown on a link loads at once while another read ahead is out', () => {
+    vi.useFakeTimers();
+    const { load, calls, link, rest } = aheadLinks();
+    rest('one');
+    expect(load).toHaveBeenCalledTimes(1);
+    fireEvent.pointerDown(link('two'));
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(calls[1]!.params).toEqual({ id: 'b' });
+  });
+  test('a click on a link whose read is waiting loads once on its own, and the waiting read does not start a second', async () => {
+    vi.useFakeTimers();
+    const { load, calls, link, rest, settle } = aheadLinks();
+    rest('one');
+    rest('two');
+    expect(load).toHaveBeenCalledTimes(1);
+    fireEvent.click(link('two'));
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(calls[1]!.params).toEqual({ id: 'b' });
+    await settle(0);
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+  test('a link that the pointer and the focus both rest on keeps its waiting read until both have left', async () => {
+    vi.useFakeTimers();
+    const { load, calls, link, rest, settle } = aheadLinks();
+    rest('one');
+    fireEvent.focus(link('two'));
+    act(() => { vi.advanceTimersByTime(100); });
+    rest('two');
+    fireEvent.pointerLeave(link('two'));
+    await settle(0);
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(calls[1]!.params).toEqual({ id: 'b' });
+  });
+  test('the same with blur: the pointer still rests on the link', async () => {
+    vi.useFakeTimers();
+    const { load, calls, link, rest, settle } = aheadLinks();
+    rest('one');
+    fireEvent.focus(link('two'));
+    act(() => { vi.advanceTimersByTime(100); });
+    rest('two');
+    fireEvent.blur(link('two'));
+    await settle(0);
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(calls[1]!.params).toEqual({ id: 'b' });
+  });
+  test('a link that both have left never reads', async () => {
+    vi.useFakeTimers();
+    const { load, link, rest, settle } = aheadLinks();
+    rest('one');
+    fireEvent.focus(link('two'));
+    act(() => { vi.advanceTimersByTime(100); });
+    rest('two');
+    fireEvent.pointerLeave(link('two'));
+    fireEvent.blur(link('two'));
+    await settle(0);
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+  test('a link unmounted while its read waits never reads', async () => {
+    vi.useFakeTimers();
+    const { load, rest, settle, hideLinks } = aheadLinks();
+    rest('one');
+    rest('two');
+    hideLinks();
+    await settle(0);
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+  test('an account change while a read waits means it never starts', async () => {
+    vi.useFakeTimers();
+    const { load, rest, settle, changeAccount } = aheadLinks();
+    rest('one');
+    rest('two');
+    changeAccount('p2');
+    await settle(0);
+    expect(load).toHaveBeenCalledTimes(1);
   });
   test('a link\'s focus rests before it reads, and blur clears it; only the primary button\'s pointerdown reads', () => {
     vi.useFakeTimers();

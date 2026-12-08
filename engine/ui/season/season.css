@@ -4,29 +4,30 @@
  * column of 180px and, beside it, an item headed in Anton with its words, its quotation set off by a rule, and the results' top three in
  * three chamfered panels. The Rankings tab is Rankings' own (rankings.css). The text stands in calms (calm.css).
  *
- * Sizes are the boards' px or the glass's size tokens, never under the label (20px) on the Main board's layout (engine/ui/glass/board.test.tsx
+ * Sizes are the glass's type roles, never under the label (20px) on the Main board's layout (engine/ui/glass/board.test.tsx
  * reads this file). On the Phone board's layout the time stacks over the item and the podium is a column.
  */
+/* world: glass */
+
 .kb-season {
-  padding-top: 32px;
+  padding-top: var(--kb-glass-space-xl);
 }
 
 .kb-season-panel {
-  margin-top: 8px;
+  margin-top: var(--kb-glass-space-xs);
 }
 
 .kb-season-lede,
 .kb-season-empty {
   max-width: 720px;
-  margin: 20px 0 0;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 600;
-  line-height: 1.5;
+  margin: var(--kb-glass-space-l) 0 0;
+  font-size: var(--kb-glass-type-body-size);
+  line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text);
 }
 
 .kb-season-feed {
-  margin: 17px 0 0;
+  margin: var(--kb-glass-space-m) 0 0;
   padding: 0;
   list-style: none;
 }
@@ -34,36 +35,33 @@
 .kb-season-item {
   display: grid;
   grid-template-columns: 180px minmax(0, 1fr);
-  gap: 28px;
-  padding: 22px 0;
+  gap: var(--kb-glass-space-xl);
+  padding: var(--kb-glass-space-l) 0;
   border-bottom: 1px solid color-mix(in srgb, var(--kb-glass-pale) 20%, transparent);
 }
 
 .kb-season-item time {
-  padding-top: 6px;
-  font-size: var(--kb-glass-size-label);
-  font-weight: 700;
-  letter-spacing: 1px;
+  padding-top: var(--kb-glass-space-xs);
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-open);
   color: var(--kb-glass-text-2);
 }
 
 .kb-season-item h3 {
   margin: 0;
-  font-family: var(--kb-glass-font-display);
-  font-size: var(--kb-glass-size-display-m);
-  font-weight: 400;
-  line-height: 1.05;
-  letter-spacing: 0.5px;
+  font: var(--kb-glass-type-heading);
+  letter-spacing: var(--kb-glass-tracking-hair);
   text-transform: uppercase;
   color: var(--kb-glass-text);
 }
 
 .kb-season-item p {
   max-width: 820px;
-  margin: 8px 0 0;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 500;
-  line-height: 1.5;
+  margin: var(--kb-glass-space-xs) 0 0;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-quiet);
+  line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text-2);
 }
 
@@ -74,38 +72,38 @@
 
 .kb-season-quote {
   max-width: 820px;
-  margin: 12px 0 0;
-  padding: 10px 0 10px 18px;
-  font-size: var(--kb-glass-size-lead);
+  margin: var(--kb-glass-space-s) 0 0;
+  padding: var(--kb-glass-space-s) 0 var(--kb-glass-space-s) var(--kb-glass-space-m);
+  font-size: var(--kb-glass-type-lead-size);
   font-style: italic;
-  font-weight: 700;
-  line-height: 1.4;
+  font-weight: var(--kb-glass-weight-strong);
+  line-height: var(--kb-glass-leading-open);
   border-left: 1px solid var(--kb-glass-pale);
   color: var(--kb-glass-text);
 }
 
 .kb-season-names {
-  margin: 8px 0 0;
+  margin: var(--kb-glass-space-xs) 0 0;
   padding: 0;
   list-style: none;
-  font-size: var(--kb-glass-size-body);
-  line-height: 1.7;
+  font-size: var(--kb-glass-type-body-size);
+  line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text-2);
 }
 
 .kb-season-podium-list {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
+  gap: var(--kb-glass-space-m);
   max-width: 900px;
-  margin: 14px 0 0;
+  margin: var(--kb-glass-space-m) 0 0;
   padding: 0;
   list-style: none;
 }
 
 .kb-glass-cut-dialog.kb-season-podium {
-  padding: 16px 18px;
-  --kb-cut: 14px;
+  padding: var(--kb-glass-space-m);
+  --kb-cut: var(--kb-glass-chamfer-0);
   --kb-border: 1px;
   background: color-mix(in srgb, var(--kb-glass-neon) 55%, var(--kb-glass-ground));
 }
@@ -117,20 +115,18 @@
 
 .kb-season-place {
   display: block;
-  font-size: var(--kb-glass-size-label);
-  font-weight: 800;
-  letter-spacing: 2px;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-label);
   text-transform: uppercase;
   color: var(--kb-glass-neon-text);
 }
 
 .kb-season-name {
   display: block;
-  margin: 4px 0;
-  font-family: var(--kb-glass-font-display);
-  font-size: var(--kb-glass-size-title);
-  font-weight: 400;
-  line-height: 1;
+  margin: var(--kb-glass-space-2xs) 0;
+  font-size: var(--kb-glass-type-title-size);
+  line-height: var(--kb-glass-leading-solid);
   text-transform: uppercase;
 }
 
@@ -141,18 +137,17 @@
 }
 
 .kb-season-standing {
-  font-size: var(--kb-glass-size-body);
-  font-weight: 600;
+  font-size: var(--kb-glass-type-body-size);
   color: var(--kb-glass-text-2);
 }
 
 .kb-season-more {
-  margin-top: 24px;
+  margin-top: var(--kb-glass-space-l);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-season-item {
   grid-template-columns: minmax(0, 1fr);
-  gap: 6px;
+  gap: var(--kb-glass-space-xs);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-season-podium-list {

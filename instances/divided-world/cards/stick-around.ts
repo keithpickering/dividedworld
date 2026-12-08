@@ -9,15 +9,24 @@
  * (the screens' design, sections 6 and 10).
  */
 import { landsOn, ok, refuse, type CardRules } from '../../../engine/rules/cards.ts';
+import type { Hundredths } from '../../../engine/rules/types.ts';
+import { textField, who } from './seen-words.ts';
 
 const DEFAULT_SENTENCE = 'I legally certify that I have read this post in full and thought about it contemplatively';
 const MOST = 200;
 
 export const stickAround: CardRules<{ sentence: string }> = {
   key: 'stick-around',
+  /** Its effect is drawn on the post, so each play counts toward the post's limit of drawn effects (`postEffects`). */
+  drawsEffect: {},
   name: 'Stick Around',
   alignment: 'sweet',
   rarity: 'common',
+  seen: (p) => {
+    const sentence = textField(p.config, 'sentence', 200);
+    const check = sentence === null ? 'check the box under it' : `check a box swearing “${sentence}”`;
+    return `${who(p)} made this post stick to readers, ${p.ago}: it pulls them in and fills their screen, and a reader gets away only by ${check}, by scrolling hard past either end of a draining bar, or by pressing Break free.`;
+  },
   playPrice: () => 0,
   canApply: (target, effects, _config, now) => landsOn(stickAround, target, effects, now),
   staffOptions: {
@@ -34,3 +43,6 @@ export const stickAround: CardRules<{ sentence: string }> = {
     return ok({ sentence });
   },
 };
+
+/** What the Vending Machine sells it for, in hundredths of an orb. */
+export const price: Hundredths = 100;

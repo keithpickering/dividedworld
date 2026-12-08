@@ -12,11 +12,12 @@
  *
  * The Effect decides the mode on each pointer move and calls `over(host, event, mode, ink)`: the layer's ink color is the fourth
  * argument, read for 'pen' and for 'can'. The can is Graffiti's draw mode (graffiti/Compose.tsx): a drawn spray can (graffiti/can.svg.ts) tilted 20
- * degrees in the color of the can held, its nozzle at the pointer, with a puff of spray of that color while pressed (none under reduced motion). The sponge and its drips are the bench's (docs/research/2026-11-06-whoops-bench/01-bench.html);
+ * degrees in the color of the can held, its nozzle at the pointer, with a puff of spray of that color while pressed (none under reduced motion). The sponge is pre-rendered (below); its drips are the bench's (docs/research/2026-11-06-whoops-bench/01-bench.html);
  * the pen is drawn in the sponge's style, with its tip at the pointer.
  */
 import { motionReduced } from '../../../../engine/ui/appearance.ts';
 import { CAN_NOZZLE, CAN_VIEWBOX, canMarkup } from '../graffiti/can.svg.ts';
+import spongeSheet from './sponge-sheet.webp?url';
 
 export type CursorMode = 'sponge' | 'pen' | 'can' | null;
 /** The part of a pointer event the cursor reads, so a test needs no PointerEvent. */
@@ -30,7 +31,7 @@ const DRIPS = 2;
 const GRAVITY = 900;
 const LIFE = 0.9;
 /** The sponge's and the pen's offsets from the pointer to the SVG's own corner: the sponge's middle, the pen's tip. */
-const SPONGE_AT = { x: 30, y: 28 };
+const SPONGE_AT = { x: 30, y: 22.5 };
 const PEN_AT = { x: 6, y: 42 };
 /** The can is drawn at 28 by 70 px of its 24 by 60 box, tilted this many degrees about its nozzle, which is the pointer. */
 const CAN_PX = { w: 28, h: 70 };
@@ -40,25 +41,40 @@ const CAN_AT = { x: CAN_NOZZLE.x * (CAN_PX.w / 24), y: CAN_NOZZLE.y * (CAN_PX.h 
 const PUFFS = 46;
 const PUFF_LIFE = 0.4;
 
+/*
+ * The sponge is pre-rendered in 3D, Super Nintendo style (docs/research/2026-11-30-sponge-renders/, made by its sponge.py): a sheet
+ * of 5 by 5 frames of 64 by 48, row = the pointer's height in the post, column = its width, each the sponge tilted to point at the
+ * post's middle, its foam to the reader and its green pad to the post. The frame shown is the nearest cell to where the pointer is in
+ * the post's visible part, so it snaps between poses as a pre-rendered sprite does. Its hot spot is the sponge's middle.
+ */
+const SHEET_N = 5;
 const SPONGE_SVG = `<svg viewBox="0 0 64 48" aria-hidden="true" data-kb-cursor="sponge" hidden>
-  <defs>
-    <linearGradient id="kb-sp-body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe680"/><stop offset=".6" stop-color="#f5c842"/><stop offset="1" stop-color="#d9a326"/></linearGradient>
-    <linearGradient id="kb-sp-pad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5fbf6a"/><stop offset="1" stop-color="#2c7a39"/></linearGradient>
-    <pattern id="kb-sp-pores" width="7" height="6" patternUnits="userSpaceOnUse"><ellipse cx="2" cy="2" rx="1.25" ry=".95" fill="#b98316" opacity=".6"/><ellipse cx="5.4" cy="4.6" rx=".85" ry=".65" fill="#b98316" opacity=".5"/></pattern>
-    <pattern id="kb-sp-scour" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M0 4 L4 0" stroke="#1f5c2a" stroke-width=".8" opacity=".55"/></pattern>
-  </defs>
-  <g transform="rotate(-12 32 26)"><g class="kb-whoops-squish">
-    <rect x="6" y="9" width="52" height="11" rx="4" fill="url(#kb-sp-pad)"/><rect x="6" y="9" width="52" height="11" rx="4" fill="url(#kb-sp-scour)"/>
-    <rect x="6" y="17" width="52" height="24" rx="6" fill="url(#kb-sp-body)"/><rect x="6" y="17" width="52" height="24" rx="6" fill="url(#kb-sp-pores)"/>
-    <rect x="10" y="19.5" width="30" height="2.6" rx="1.3" fill="#fff" opacity=".45"/>
-    <rect x="6" y="17" width="52" height="24" rx="6" fill="none" stroke="#8a6210" stroke-width=".9" opacity=".7"/>
-    <g fill="#fff" stroke="#6b7c92" stroke-width=".6" stroke-opacity=".5">
-      <circle cx="11" cy="41" r="3"/><circle cx="16.5" cy="42.2" r="2.4"/><circle cx="22" cy="41.4" r="3.3"/><circle cx="28" cy="42.4" r="2.2"/><circle cx="33.5" cy="41.2" r="3.1"/>
-      <circle cx="39.5" cy="42.3" r="2.5"/><circle cx="45" cy="41.3" r="3"/><circle cx="50.5" cy="42" r="2.3"/><circle cx="54.5" cy="40.6" r="2"/>
-    </g>
-    <g fill="#fff" opacity=".9"><circle cx="21" cy="40.2" r=".9"/><circle cx="32.6" cy="40" r=".8"/><circle cx="44.2" cy="40.1" r=".8"/></g>
-  </g></g>
+  <g class="kb-whoops-squish"><svg width="64" height="48" viewBox="0 0 64 48" overflow="hidden">
+    <image data-kb-sponge-sheet href="${spongeSheet}" x="${-2 * 64}" y="${-2 * 48}" width="${64 * SHEET_N}" height="${48 * SHEET_N}" preserveAspectRatio="none"/>
+  </svg></g>
 </svg>`;
+
+/**
+ * The sheet loaded ahead of the first hover, held for the page's life so it stays in the image cache: fetched on first need, the
+ * sponge would show empty for a moment the first time a reader scrubs. Only where the drawn cursor can show (a fine pointer).
+ */
+let warmed: HTMLImageElement | null = null;
+function warm(): void {
+  if (warmed || typeof Image === 'undefined' || !(window.matchMedia?.(FINE).matches ?? false)) return;
+  warmed = new Image();
+  warmed.decoding = 'async';
+  warmed.src = spongeSheet;
+}
+
+/** The sheet's cell for a pointer at (cx, cy) over `el`: its share of the post's width, and of the post's height on screen. */
+export function poseOf(el: HTMLElement, cx: number, cy: number): number {
+  const r = el.getBoundingClientRect();
+  const top = Math.max(r.top, 0), bottom = Math.min(r.bottom, innerHeight);
+  const u = r.width > 0 ? (cx - r.left) / r.width : 0.5;
+  const v = bottom > top ? (cy - top) / (bottom - top) : 0.5;
+  const at = (s: number) => Math.round(Math.min(1, Math.max(0, s)) * (SHEET_N - 1));
+  return at(v) * SHEET_N + at(u);
+}
 
 /** A felt-tip drawn upright with its tip at (6, 42), then tilted about the tip: ink-colored barrel and cap, a pale grip, a blunt nib, the sponge's outline. */
 const PEN_SVG = `<svg viewBox="0 0 48 48" aria-hidden="true" data-kb-cursor="pen" data-kb-tip-x="${PEN_AT.x}" data-kb-tip-y="${PEN_AT.y}" hidden>
@@ -80,6 +96,8 @@ type Drop = { x: number; y: number; vx: number; vy: number; r: number; born: num
 type Puff = { x: number; y: number; vx: number; vy: number; r: number; born: number };
 
 let spongeEl: SVGSVGElement | null = null;
+/** The sheet's cell the sponge shows, so a move inside one cell writes nothing. */
+let spongeCell = -1;
 let penEl: SVGSVGElement | null = null;
 let canEl: SVGSVGElement | null = null;
 let canvas: HTMLCanvasElement | null = null;
@@ -99,8 +117,11 @@ let drops: Drop[] = [];
 let puffs: Puff[] = [];
 let puffColor = '#000';
 let puffAcc = 0;
+/** The generator the effect last handed `over`, which places the drops and puffs a frame sheds: this module draws from nothing else. */
+let draw: () => number = () => 0.5;
 
-const canAct = (e: CursorPointer) => e.pointerType === 'mouse' && (window.matchMedia?.(FINE).matches ?? false);
+/** Whether the drawn cursor would show for this pointer: a mouse on a fine pointer. An Effect asks it too, so its sounds agree with the cursor. */
+export const canShow = (e: CursorPointer) => e.pointerType === 'mouse' && (window.matchMedia?.(FINE).matches ?? false);
 
 function make(svg: string): SVGSVGElement {
   const box = document.createElement('div');
@@ -160,7 +181,7 @@ function ensure(): void {
 
 function dispose(): void {
   spongeEl?.remove(); penEl?.remove(); canEl?.remove(); canvas?.remove();
-  spongeEl = penEl = canEl = null; canvas = null; drawing = null; sprite = null;
+  spongeEl = penEl = canEl = null; canvas = null; drawing = null; sprite = null; spongeCell = -1;
   removeEventListener('resize', sizeCanvas);
   cancelAnimationFrame(frame);
   frame = 0;
@@ -197,15 +218,15 @@ function tick(now: number): void {
     acc += dt * DRIPS * (0.9 + speed / 260 + (pressed ? 1.4 : 0));
     while (acc > 1) {
       acc -= 1;
-      drops.push({ x: x + (Math.random() - 0.5) * 36, y: y + 12 + Math.random() * 4, vx: (Math.random() - 0.5) * 10, vy: 20 + Math.random() * 40, r: 2 + Math.random() * 1.6, born: now });
+      drops.push({ x: x + (draw() - 0.5) * 36, y: y + 12 + draw() * 4, vx: (draw() - 0.5) * 10, vy: 20 + draw() * 40, r: 2 + draw() * 1.6, born: now });
     }
   }
   if (mode === 'can' && pressed && !motionReduced()) {
     puffAcc += dt * PUFFS;
     while (puffAcc > 1) {
       puffAcc -= 1;
-      const a = Math.random() * Math.PI * 2, v = 30 + Math.random() * 70;
-      puffs.push({ x: x + Math.cos(a) * 2, y: y + Math.sin(a) * 2, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: 1 + Math.random() * 1.8, born: now });
+      const a = draw() * Math.PI * 2, v = 30 + draw() * 70;
+      puffs.push({ x: x + Math.cos(a) * 2, y: y + Math.sin(a) * 2, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: 1 + draw() * 1.8, born: now });
     }
   }
   speed *= Math.exp(-dt * 6);
@@ -237,8 +258,8 @@ function tick(now: number): void {
   drawing.globalAlpha = 1;
 }
 
-function over(el: HTMLElement, e: CursorPointer, want: CursorMode, ink?: string): void {
-  if (!want || !canAct(e)) { if (host === el) release(); return; }
+function over(el: HTMLElement, e: CursorPointer, want: CursorMode, ink: string | undefined, random: () => number): void {
+  if (!want || !canShow(e)) { if (host === el) release(); return; }
   ensure();
   if (host !== el) {
     if (host) host.style.cursor = hostCursor;
@@ -251,7 +272,17 @@ function over(el: HTMLElement, e: CursorPointer, want: CursorMode, ink?: string)
   speed = Math.min(2000, speed * 0.7 + (d / dt) * 0.3);
   x = e.clientX; y = e.clientY; lastMove = now;
   mode = want;
+  draw = random;
   const [show, at] = want === 'pen' ? [penEl!, PEN_AT] : want === 'can' ? [canEl!, CAN_AT] : [spongeEl!, SPONGE_AT];
+  if (want === 'sponge') {
+    const cell = poseOf(el, x, y);
+    if (cell !== spongeCell) {
+      spongeCell = cell;
+      const img = spongeEl!.querySelector('[data-kb-sponge-sheet]');
+      img?.setAttribute('x', String(-(cell % SHEET_N) * 64));
+      img?.setAttribute('y', String(-Math.floor(cell / SHEET_N) * 48));
+    }
+  }
   for (const el of [spongeEl!, penEl!, canEl!]) if (el !== show) el.toggleAttribute('hidden', true);
   show.toggleAttribute('hidden', false);
   if (want === 'pen' && ink) penEl!.style.setProperty('--kb-pen-ink', ink);
@@ -275,6 +306,8 @@ export const cursor = {
   press,
   leave,
   tick,
+  /** Loads the sponge's sheet ahead of the first hover; a Whoops! effect calls it when it mounts. Once a page. */
+  warm,
   /** How many drops are falling now. */
   drips: () => drops.length,
   /** How many puffs of spray are in the air now. */
