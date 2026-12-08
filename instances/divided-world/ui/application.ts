@@ -115,7 +115,7 @@ export const application: ApplicationForm = {
       'Waking the fellas at the lab…',
       'Reading your answers. Slowly. Out loud.',
       'Asking my lawyers whether this counts as a personality test…',
-      'Consulting a Personality Core. It said "Mario." Moving on…',
+      'Asking the fellas to look busy while the answers add up…',
       'Placement complete.',
     ],
     /* The three 0 to 5 scales break a tie the questions leave (design, 3.1). */

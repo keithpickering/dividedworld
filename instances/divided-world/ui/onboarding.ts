@@ -49,7 +49,7 @@ export const onboarding: OnboardingUi = Object.freeze({
   opened: {
     lede: 'You\'re in. One letter, three settings, then the board.',
     button: 'Go to the board',
-    next: { title: 'Your main character', line: 'It\'s already made from your application, and it can post.' },
+    next: { title: 'Your main character', line: 'It\'s already made, and waiting for you on the board.' },
   },
   letter: [
     '## Hi. I\'m Gabe.',
