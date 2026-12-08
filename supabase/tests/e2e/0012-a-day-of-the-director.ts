@@ -15,23 +15,27 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { psqlDb, sql, scratchSeed } from './psql-db.ts';
+import { firstMessageOf, partOf, partAnswer } from './meeting-fake.ts';
+import { psqlDb, sql, scratchSeed, openSeasonAhead } from './psql-db.ts';
 import { runMeeting } from '../../functions/meet/core.ts';
 import { runSettlement } from '../../functions/settle/core.ts';
 import { instance } from '../../functions/_shared/instance.ts';
+import { stockLinesOf } from '../../../engine/system/stock.ts';
 import { models } from '../../functions/_shared/models/index.ts';
 import { ledgerWriter } from '../../functions/_shared/models/ledger.ts';
 import type { Instance } from '../../../engine/rules/types.ts';
 
 const quiet: Instance = { ...instance, system: { ...instance.system, feeds: [] } };
 const BOSS = instance.system.firstBoss;
-const tiers = { strong: 'claude-opus-5-5', light: 'claude-haiku-5-5' };
+const tiers = { strong: 'claude-opus-5-5', steady: 'claude-sonnet-5-5', light: 'claude-haiku-5-5' };
 
-test('a rename is queued, lands, is met by three characters and ends, and the next meeting is told who met it', async () => {
+test('a rename is queued, lands, is met by three characters and ends, and the next meeting is told who met it', async (t) => {
   const db = psqlDb();
   await db.rpc('seed_instance', { payload: scratchSeed(instance) });
   sql(`update settings set value = 'true' where key = 'systemEnabled'`);
   sql(`update seasons set boss = '${BOSS}' where ends_at is null`);
+  // A move that would land after the season ends is dropped, so the season is one with its end ahead (an earlier file's seasons started long ago).
+  t.after(openSeasonAhead());
   sql(`insert into move_bank (staff, balance, as_of) values ('${BOSS}', 3, now()) on conflict (staff) do update set balance = 3, as_of = now()`);
   // Moves other files left in force would crowd the digest's capped list; they end here, before this day's move is made.
   sql(`select end_move(move_act, 'expired', 'e2e') from open_moves`);
@@ -78,14 +82,16 @@ test('a rename is queued, lands, is met by three characters and ends, and the ne
   const fake = (async (url: string, init?: RequestInit) => {
     const body = JSON.parse(String(init?.body));
     if (String(url).includes('anthropic')) {
-      if (second) asked = String(body.messages?.[0]?.content ?? '');
-      const reply = second ? { ...answer, moves: [] } : answer;
+      if (second) asked = firstMessageOf(body);
+      const part = partOf(body);
+      assert.ok(part, 'the meeting asks for one of its parts');
+      const reply = partAnswer(second ? { ...answer, moves: [] } : answer, part);
       return new Response(JSON.stringify({ model: tiers.strong, stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(reply) }], usage: { input_tokens: 4000, output_tokens: 700, service_tier: 'standard' } }), { status: 200 });
     }
     return new Response(JSON.stringify({ choices: [{ text: ' a diner on a dock!\nBoard: next' }], usage: { prompt_tokens: 300, completion_tokens: 12 } }), { status: 200 });
   }) as unknown as typeof fetch;
   const env = (name: string) => ({ ANTHROPIC_API_KEY: 'test-key', SYSTEM_COMPLETIONS_URL: 'https://completions.test' } as Record<string, string>)[name];
-  const real = models(env, ledgerWriter(db), { tiers, fetch: fake });
+  const real = models(env, ledgerWriter(db), { tiers, oldVoice: { window: 1024, count: (t: string) => t.length }, fetch: fake });
 
   const firstSlot = new Date(Math.floor(Date.now() / 60_000) * 60_000 - 2 * 3_600_000 + 23_000).toISOString();
   const first = await runMeeting(db, real, quiet, firstSlot, Date.now, fake);
@@ -112,13 +118,14 @@ test('a rename is queued, lands, is met by three characters and ends, and the ne
   assert.ok(moveAct, 'the move landed');
   assert.equal(boardName(), 'Director Day Docks', 'the board is called by the Boss\'s name for it');
   assert.equal(sql(`select c.staff from acts a join characters c on c.id = a.character where a.id = '${moveAct}'`), BOSS, 'the move is signed by the Boss');
-  const lines: string[] = JSON.parse(sql(`select value -> 'moveLanded' from settings where key = 'systemLines'`));
+  // The speaker's own set where its persona has a list for the key, else the instance's (0445).
+  const lines = stockLinesOf(instance.system, BOSS, 'moveLanded');
   const words = sql(`select value ->> 'renameBoard' from settings where key = 'systemMoveWords'`).replace('{name}', 'Director Day Docks');
   const body = sql(`select payload ->> 'body' from acts where id = '${moveAct}'`);
   assert.ok(lines.length > 0 && lines.map((l) => l.replace('{move}', words)).includes(body), `the move's body is a stock line: ${body}`);
 
   // ---- Characters post until the demand is met; the tick checks the demand a few times, paced. ----
-  const recheck = () => sql(`update open_moves set checked_at = null`);
+  const recheck = () => sql(`update open_moves set checked_at = null where true`);
   const ada = say('Dayrun Ada', 'Ada one.');
   say('Dayrun Ada', 'Ada two.');
   say('Dayrun Bea', 'Bea one.');
@@ -138,6 +145,8 @@ test('a rename is queued, lands, is met by three characters and ends, and the ne
   assert.deepEqual([ended.payload.why, ended.payload.by], ['met', 'demand']);
   assert.equal(boardName(), 'Director Day Diner', 'the old name returns');
   assert.equal(sql(`select count(*) from open_moves where move_act = '${moveAct}'`), '0');
+  // The end's line is owed (0445), and paid from stock here as the tick's grace pays it.
+  sql(`select pay_owed_line(owed, null) from lines_owed_open`);
   assert.equal(sql(`select count(*) from acts a join characters c on c.id = a.character where c.staff = '${BOSS}' and a.kind = 'post' and a.created_at >= '${ended.created_at}'`), '1', 'the Boss says it');
 
   // ---- The next meeting's digest shows the move as met, and who met it. ----

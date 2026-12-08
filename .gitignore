@@ -1,4 +1,4 @@
-node_modules/
+node_modules
 dist/
 .runs/
 rehearsals/
@@ -17,3 +17,26 @@ e2e/report/
 
 # Python bytecode from running the card render scenes (docs/research/2026-11-11-card-renders).
 __pycache__/
+# Blender writes this 24 MB noise tile into the working folder when it simulates fire (Heat Magnet's scene).
+waveletNoiseTile.bin
+# The Supabase CLI (a devDependency since the release deploys the backend) writes its scratch files here.
+supabase/.temp/
+
+# a card scene saved to open by hand (instances/divided-world/ui/cards/README.md)
+*.blend
+*.blend1
+# Hot Box's scene is a Blender file, changed by hand past what its script built (the same README)
+!instances/divided-world/ui/cards/hot-box/scene.blend
+!instances/divided-world/ui/gear/*/model.blend
+!docs/research/2026-11-23-gear-renders/*.blend
+# The owner's gift box, as supplied (docs/research/2026-12-05-present-renders/README.md)
+!docs/research/2026-12-05-present-renders/*.blend
+# Present For You's box, as supplied (copied from there), and the art's preview sheet, which is never committed
+!instances/divided-world/ui/present-for-you/model.blend
+instances/divided-world/ui/present-for-you/art/preview.png
+
+# Worktrees a session makes for agents working in parallel; each is a checkout of this repository, never content.
+.claude/worktrees/
+
+# Per-machine Claude Code settings (an installer such as Impeccable writes hooks here); never committed.
+.claude/settings.local.json

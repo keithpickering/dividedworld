@@ -21,15 +21,18 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { demandAsk, demandKind, demandWords } from '../../system/demands.ts';
 import { moveKind } from '../../system/moves.ts';
 import { BbCode } from '../bbcode/render.tsx';
+import { mentionOf } from '../thread/lines.tsx';
 import { dayAndTime } from '../characters/format.ts';
 import { useKayfa } from '../context.tsx';
 import type { BoardName, Character, Id, MoveNotice as Notice, Office } from '../data/api.ts';
 import { Layers } from '../glass/layer.tsx';
 import { Overlay } from '../glass/Overlay.tsx';
 import { shortDate } from '../postbit/dates.ts';
-import { readable } from '../reactions/Reactions.tsx';
+import { emojiOfKey } from '../../rules/emoji.ts';
+import { localName, readable } from '../reactions/Reactions.tsx';
 import { Link } from '../router.tsx';
-import { moveLabel, officeRole, wayOut } from './move-words.ts';
+import { moveBoardNames, moveLabel, officeRole, wayOut } from './move-words.ts';
+import { useMovedThread } from './moved-thread.ts';
 import './move.css';
 
 /**
@@ -63,7 +66,7 @@ function useNotice(act: Id): Loaded | 'failed' | 'none' | null {
     void (async () => {
       const [notice, boards] = await Promise.all([api.moveNotice(act), api.boardNames()]);
       if (!notice) { if (live) setLoaded('none'); return; }
-      const subjectId = notice.kind === 'conferGroup' && typeof notice.params['character'] === 'string' ? notice.params['character'] : null;
+      const subjectId = (notice.kind === 'conferGroup' || notice.kind === 'awardTrophy') && typeof notice.params['character'] === 'string' ? notice.params['character'] : null;
       const [boss, subject] = await Promise.all([
         notice.character ? api.characters([notice.character]).then((r) => r[0] ?? null) : null,
         subjectId ? api.characters([subjectId]).then((r) => r[0]?.name ?? null, () => null) : null,
@@ -85,7 +88,9 @@ export function MoveNotice({ act }: { readonly act: Id }) {
   if (loaded === 'failed') return <p className="kb-notice" data-kb-tone="refusal">The notice about this board could not be loaded. Reload the page to try again.</p>;
   const { notice, boss } = loaded;
   const name = boss?.name ?? ui.copy.roleWord;
-  const emoji = (kind: string) => instance.reactions.find((r) => r.key === kind)?.emoji ?? readable(kind);
+  /* A reaction a card added to the post has no entry in the instance's set: its key is its emoji (the row's lookup). */
+  const emoji = (kind: string) => instance.reactions.find((r) => r.key === kind)?.emoji ?? emojiOfKey(kind) ?? readable(kind);
+  const said = (kind: string) => (instance.reactions.some((r) => r.key === kind) || emojiOfKey(kind) === null ? readable(kind) : localName(emojiOfKey(kind)!, null));
   return (
     <>
       <div className="kb-move-notice">
@@ -107,12 +112,12 @@ export function MoveNotice({ act }: { readonly act: Id }) {
           <tbody role="rowgroup">
             <tr role="row">
               <td role="cell" className="kb-move-words">
-                <BbCode text={notice.body} />
+                <BbCode text={notice.body} mention={mentionOf} />
                 {notice.reactions.length > 0 && (
                   <ul className="kb-chips kb-move-reactions" aria-label="Reactions">
                     {notice.reactions.map((r) => (
                       <li key={r.kind} className="kb-chip" data-kb-reaction={r.kind}>
-                        <span className="kb-visually-hidden">{readable(r.kind)}, {r.count}</span>
+                        <span className="kb-visually-hidden">{said(r.kind)}, {r.count}</span>
                         <span className="kb-move-tile" aria-hidden="true"><span className="kb-move-emoji">{emoji(r.kind)}</span> <b>{r.count}</b></span>
                       </li>
                     ))}
@@ -123,22 +128,25 @@ export function MoveNotice({ act }: { readonly act: Id }) {
           </tbody>
         </table>
       </div>
-      <Layers>{open && <MoveDetail loaded={loaded} onClose={() => setOpen(false)} returnFocusTo={() => way.current} />}</Layers>
+      <Layers>{open && <MoveDetail act={act} loaded={loaded} onClose={() => setOpen(false)} returnFocusTo={() => way.current} />}</Layers>
     </>
   );
 }
 
 /** The overlay: what was done and when, the demand in words, a progress bar, the expiry, and that an admin can reverse it. Plain. */
-function MoveDetail({ loaded, onClose, returnFocusTo }: { readonly loaded: Loaded; readonly onClose: () => void; readonly returnFocusTo: () => HTMLElement | null }) {
-  const { ui, settings } = useKayfa();
+function MoveDetail({ act, loaded, onClose, returnFocusTo }: { readonly act: Id; readonly loaded: Loaded; readonly onClose: () => void; readonly returnFocusTo: () => HTMLElement | null }) {
+  const { ui, settings, instance } = useKayfa();
   const { notice, boards, boss, subject } = loaded;
   const kind = moveKind(notice.kind);
   const role = officeRole(ui.copy, notice.office);
-  /* A group move names its character, group and board; the params hold ids and keys, and the instance's rows give the names. */
+  /* A move names its character, group, trophy and board; the params hold ids and keys, and the instance's rows give the names. */
+  const moved = useMovedThread(notice.kind, notice.params, act, boards);
   const names = {
     ...(subject !== null ? { character: subject } : {}),
     ...(settings.groups.find((g) => g.key === notice.params['group']) ? { group: settings.groups.find((g) => g.key === notice.params['group'])!.name } : {}),
-    ...(boards.find((b) => b.id === notice.params['board']) ? { board: boards.find((b) => b.id === notice.params['board'])!.name } : {}),
+    ...(instance.trophies.kinds.find((t) => t.key === notice.params['trophy']) ? { trophy: instance.trophies.kinds.find((t) => t.key === notice.params['trophy'])!.name } : {}),
+    ...moveBoardNames(notice.kind, notice.params, boards),
+    ...(moved ?? {}),
   };
   const demand = notice.demand;
   const progress = notice.progress;

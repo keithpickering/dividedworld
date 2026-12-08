@@ -1,0 +1,359 @@
+/*
+ * The dress-up page (Wardrobe.tsx; board 02 of docs/research/2026-11-04-cosmetics/). The stage and the square's preview are the containers
+ * the outfit's reach is cut against (`cqw` in gear/outfit.css is the width of the nearest inline-size container), so each sets
+ * `container-type: inline-size` and a definite width. Every color is a glass token.
+ */
+/* world: glass */
+
+.kb-wardrobe {
+  min-width: 0;
+  padding-bottom: var(--kb-glass-space-xl);
+}
+
+.kb-wardrobe-columns {
+  display: grid;
+  grid-template-columns: auto minmax(18em, 24em) minmax(0, 1fr);
+  column-gap: var(--kb-glass-space-xl);
+  row-gap: var(--kb-glass-space-l);
+  align-items: start;
+  margin-top: var(--kb-glass-space-l);
+}
+
+@media (max-width: 1100px) {
+  .kb-wardrobe-columns { grid-template-columns: auto minmax(0, 1fr); }
+  .kb-wardrobe-wardrobe { grid-column: 1 / -1; }
+}
+
+@media (max-width: 700px) {
+  .kb-wardrobe-columns { grid-template-columns: minmax(0, 1fr); }
+}
+
+.kb-wardrobe-stage-col,
+.kb-wardrobe-panels,
+.kb-wardrobe-wardrobe {
+  min-width: 0;
+}
+
+.kb-wardrobe-panels {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kb-glass-space-m);
+}
+
+/*
+ * The room around the stage is the reach, so a piece standing past the portrait is drawn inside the page. Its padding is a share of the stage's
+ * width (the instance's reach times the stage), not a space: no step names it, and the stage's size (a width, `min(16rem, 60vw)`) feeds it, which
+ * the tiers' check would follow and refuse. The owner's answer (2026-12-04): it is COMPUTED (tools/check-ui-tokens.mjs), a declaration the tiers do not read.
+ */
+.kb-wardrobe-room {
+  --kb-wardrobe-stage: min(16rem, 60vw);
+  padding: calc(var(--kb-reach) * var(--kb-wardrobe-stage));
+  width: fit-content;
+  max-width: 100%;
+}
+
+.kb-wardrobe-stage {
+  position: relative;
+  container-type: inline-size;
+  width: var(--kb-wardrobe-stage);
+  aspect-ratio: 1 / var(--kb-tallness);
+  border: 1px solid var(--kb-glass-text-2);
+  background: var(--kb-glass-card);
+  touch-action: none;
+  user-select: none;
+}
+
+.kb-wardrobe-stage > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+}
+
+.kb-wardrobe-reach {
+  position: absolute;
+  inset: calc(var(--kb-reach) * -100cqw);
+  border: 1px dashed var(--kb-glass-text-2);
+  pointer-events: none;
+}
+
+.kb-wardrobe-sel {
+  position: absolute;
+  box-sizing: border-box;
+  outline: 2px dashed var(--kb-glass-ready);
+  outline-offset: 4px;
+  pointer-events: none;
+}
+
+.kb-wardrobe-sel:focus-visible {
+  outline-style: solid;
+}
+
+.kb-wardrobe-handle {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  box-sizing: border-box;
+  background: var(--kb-glass-ready);
+  border: 2px solid var(--kb-glass-ink-ready);
+  pointer-events: auto;
+}
+
+.kb-wardrobe-handle[data-kb-corner='nw'] { left: -14px; top: -14px; cursor: nwse-resize; }
+.kb-wardrobe-handle[data-kb-corner='ne'] { right: -14px; top: -14px; cursor: nesw-resize; }
+.kb-wardrobe-handle[data-kb-corner='sw'] { left: -14px; bottom: -14px; cursor: nesw-resize; }
+.kb-wardrobe-handle[data-kb-corner='se'] { right: -14px; bottom: -14px; cursor: nwse-resize; }
+
+.kb-wardrobe-turn {
+  left: calc(100% + 26px);
+  top: calc(50% - 9px);
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--kb-glass-neon);
+  border-color: var(--kb-glass-ink-neon);
+  cursor: grab;
+}
+
+.kb-wardrobe-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kb-glass-space-s);
+  padding: var(--kb-glass-space-m);
+  border: 1px solid var(--kb-glass-text-2);
+  background: var(--kb-glass-panel);
+}
+
+.kb-wardrobe-label {
+  margin: 0;
+  font: inherit;
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-label);
+  text-transform: uppercase;
+  color: var(--kb-glass-text-hi);
+}
+
+.kb-wardrobe-note,
+.kb-wardrobe-line,
+.kb-wardrobe-say {
+  margin: 0;
+  color: var(--kb-glass-text);
+}
+
+.kb-wardrobe-worn {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kb-glass-space-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kb-wardrobe-worn button,
+.kb-wardrobe-ctl {
+  min-height: 44px;
+  padding: 0 var(--kb-glass-space-xs);
+  border: 1px solid var(--kb-glass-text-2);
+  background: var(--kb-glass-field);
+  color: var(--kb-glass-text-hi);
+  font: inherit;
+  font-weight: var(--kb-glass-weight-strong);
+  cursor: pointer;
+  text-align: start;
+}
+
+.kb-wardrobe-worn button[aria-pressed='true'] {
+  border-color: var(--kb-glass-ready);
+  box-shadow: inset 0 0 0 2px var(--kb-glass-ready);
+}
+
+.kb-wardrobe-layer {
+  color: var(--kb-glass-text-2);
+}
+
+.kb-wardrobe-controls {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--kb-glass-space-xs);
+}
+
+.kb-wardrobe-ctl {
+  text-align: center;
+}
+
+.kb-wardrobe-ctl:disabled,
+.kb-wardrobe-ctl[aria-disabled='true'] {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.kb-wardrobe-wide { grid-column: span 2; }
+
+.kb-wardrobe-square-row {
+  display: flex;
+  gap: var(--kb-glass-space-m);
+  align-items: flex-start;
+}
+
+.kb-wardrobe-square {
+  position: relative;
+  display: block;
+  flex: none;
+  container-type: inline-size;
+  width: 120px;
+  height: 120px;
+  overflow: hidden;
+  border: 1px solid var(--kb-glass-text-2);
+  background: var(--kb-glass-card);
+}
+
+.kb-wardrobe-square > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.kb-wardrobe-wardrobe-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--kb-glass-space-xs) var(--kb-glass-space-m);
+  margin-bottom: var(--kb-glass-space-s);
+}
+
+.kb-wardrobe-title {
+  margin: 0;
+  font-size: var(--kb-glass-type-heading-size);
+  color: var(--kb-glass-text-hi);
+}
+
+.kb-wardrobe-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--kb-glass-space-xs);
+  min-height: 178px;
+  padding: var(--kb-glass-space-s);
+  border: 1px solid var(--kb-glass-text-2);
+  background: var(--kb-glass-panel);
+  cursor: grab;
+}
+
+.kb-wardrobe-card[data-kb-chosen] {
+  border-color: var(--kb-glass-ready);
+  box-shadow: inset 0 0 20px var(--kb-glass-panel-strong);
+}
+
+.kb-wardrobe-card:focus-within {
+  outline: 2px solid var(--kb-glass-neon-text);
+  outline-offset: 2px;
+}
+
+.kb-wardrobe-art img {
+  display: block;
+  width: 96px;
+  height: 64px;
+  object-fit: contain;
+}
+
+.kb-wardrobe-rarity {
+  display: flex;
+  align-items: center;
+  gap: var(--kb-glass-space-s);
+  color: var(--kb-glass-text);
+}
+
+.kb-wardrobe-name {
+  text-align: center;
+  color: var(--kb-glass-text-hi);
+}
+
+.kb-wardrobe-worn-line {
+  text-align: center;
+  color: var(--kb-glass-text);
+}
+
+.kb-wardrobe-trophies {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kb-glass-space-xs);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.kb-wardrobe-trophy {
+  display: flex;
+  align-items: center;
+  gap: var(--kb-glass-space-xs);
+  min-height: 32px;
+}
+
+/* The base notice pads in em, so at a large text size the padding alone squeezed its words into a narrow strip; px padding keeps the column for the words. */
+.kb-glass .kb-wardrobe .kb-notice {
+  padding: var(--kb-glass-space-xs) var(--kb-glass-space-s);
+}
+
+.kb-wardrobe-facing {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kb-glass-space-xs);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+
+.kb-wardrobe-facing-legend {
+  padding: 0;
+  margin-bottom: var(--kb-glass-space-xs);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-label);
+  text-transform: uppercase;
+  color: var(--kb-glass-text-hi);
+}
+
+.kb-wardrobe-facing-now {
+  flex: 1 0 100%;
+  margin: 0;
+  color: var(--kb-glass-text);
+}
+
+.kb-wardrobe-face {
+  flex: 1 1 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: var(--kb-glass-space-2xs);
+  border: 1px solid var(--kb-glass-text-2);
+  background: var(--kb-glass-field);
+  cursor: pointer;
+}
+
+.kb-wardrobe-face[data-kb-chosen] {
+  border-color: var(--kb-glass-ready);
+  box-shadow: inset 0 0 0 2px var(--kb-glass-ready);
+}
+
+.kb-wardrobe-face:focus-within {
+  outline: 2px solid var(--kb-glass-neon-text);
+  outline-offset: 2px;
+}
+
+.kb-wardrobe-facing:disabled .kb-wardrobe-face {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.kb-wardrobe-face-art img {
+  display: block;
+  width: 36px;
+  height: 28px;
+  object-fit: contain;
+}

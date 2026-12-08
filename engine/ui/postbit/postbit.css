@@ -1,10 +1,18 @@
 /*
  * The postbit. Side by side (the default on a wide screen): the name, the title and the rank over
  * a tall avatar slot, 1:2, as the Main board draws it, then the counts. Stacked: a band with a
- * square avatar beside the text, above the post. A phone (40em and under) is always stacked,
- * whatever the reader chose. Percentages and em throughout.
+ * square avatar beside the text, above the post. A phone (40em and under) is always the side markup,
+ * whatever the reader chose: the whole portrait in a 3.6em slot beside the text, which reads name,
+ * rank, title, group. Percentages and em throughout.
+ *
+ * Forced colors: reasoned, not tested. Gear is `<img>` art and keeps its colors; the text runs and the post's cells keep their grounds, which
+ * the system maps to Canvas, so no letters sit on art. A browser test with forced-colors emulation would be the proof.
  */
+/* world: board */
+
 .kb-postbit {
+  /* Its own stacking context: the outfit and the text over it (below) are ordered here and never against the page. */
+  isolation: isolate;
   display: flex;
   flex-direction: column;
   gap: 0.3em;
@@ -30,12 +38,51 @@
   flex-direction: column;
 }
 
+/* The shown trophies, small 2003-style badges in a row under the rank; a belt is wider than a trophy (the cosmetics board 01). */
+.kb-postbit-trophies,
+.kb-postbit-belts {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25em;
+}
+
+.kb-postbit-belts {
+  margin-left: 0.4em;
+  vertical-align: middle;
+}
+
+.kb-postbit .kb-trophy {
+  height: 1.6em;
+  width: auto;
+  max-width: 1.6em;
+  object-fit: contain;
+}
+
+/* A belt is twice a trophy's width (board 01: 40px against 20px), under the rank at the trophy's height; beside the name it is 32 by 16. */
+.kb-postbit .kb-trophy-belt {
+  max-width: 3.2em;
+}
+
+.kb-postbit-belts .kb-trophy-belt {
+  height: 1.3em;
+  max-width: 2.6em;
+}
+
+/* A trophy with no picture is its name in words: no image box, so its height and width limits do not apply. */
+.kb-postbit span.kb-trophy {
+  height: auto;
+  max-width: none;
+  font-size: 0.75em;
+}
+
 /* The rank's name on its line, its pips under it. */
 .kb-postbit-rank {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 0.2em;
+  font-size: var(--kb-size-small);
 }
 
 .kb-pips {
@@ -60,8 +107,12 @@
 
 /* The avatar slot */
 .kb-postbit-avatar {
+  /* The outfit's layer (gear/outfit.css) is placed against this box, under the text's layer (below). */
+  position: relative;
+  z-index: 1;
   display: block;
   border: 1px solid var(--kb-rule);
+  border-radius: var(--kb-avatar-radius);
   overflow: hidden;
   box-sizing: border-box;
 }
@@ -72,6 +123,13 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+  border-radius: var(--kb-avatar-radius);
+}
+
+/* An image fills the slot to its edge, so it draws no frame; a placeholder (the initial, no image) keeps the frame. */
+.kb-postbit-avatar:has(> img),
+.kb-postbit-avatar:has(> picture) {
+  border: 0;
 }
 
 .kb-postbit-none {
@@ -89,7 +147,7 @@
 
 .kb-postbit[data-kb-postbit="side"] .kb-postbit-counts,
 .kb-postbit[data-kb-postbit="side"] .kb-postbit-class {
-  order: 2;
+  order: 4;
 }
 
 .kb-postbit[data-kb-postbit="side"] .kb-postbit-avatar {
@@ -111,36 +169,108 @@
   aspect-ratio: 1;
 }
 
+/* The portrait's slot lets its outfit reach past it (outfit.css cuts the reach); the portrait fills the slot at its own shape, never cropped. */
+.kb-postbit[data-kb-postbit="side"] .kb-postbit-avatar[data-kb-slot="portrait"] {
+  overflow: visible;
+  container-type: inline-size;
+}
+
+.kb-postbit[data-kb-postbit="side"] .kb-postbit-avatar[data-kb-slot="portrait"] > picture > img,
+.kb-postbit[data-kb-postbit="side"] .kb-postbit-avatar[data-kb-slot="portrait"] > picture {
+  object-fit: fill;
+}
+
+/* The picture takes the portrait's own shape (the slot is 1:2 only until it loads), at every width; the shape rules are stated once here. */
+.kb-postbit[data-kb-postbit="side"] .kb-postbit-avatar[data-kb-slot="portrait"] > picture {
+  height: auto;
+}
+
+.kb-postbit[data-kb-postbit="side"] .kb-postbit-avatar[data-kb-slot="portrait"] > picture > img {
+  height: auto;
+  aspect-ratio: auto 1 / 2;
+}
+
+/* A portrait whose tallness is known sets the slot's shape inline (Outfit's slotShape), and the picture fills it. */
+.kb-postbit[data-kb-postbit="side"] .kb-postbit-avatar[data-kb-slot="portrait"][data-kb-shaped] > picture,
+.kb-postbit[data-kb-postbit="side"] .kb-postbit-avatar[data-kb-slot="portrait"][data-kb-shaped] > picture > img {
+  height: 100%;
+  aspect-ratio: auto;
+}
+
 .kb-postbit[data-kb-postbit="side"] .kb-postbit-avatar[data-kb-slot="square"] {
   width: 3.2em;
   aspect-ratio: 1;
 }
 
 /*
+ * Gear may reach past the tall slot (a cap above it), drawn under the text: the name, title, rank, trophies and counts are each on a layer
+ * above the slot, every run on the post's own ground, so no piece is ever behind letters that are read over it (the cosmetics board 01).
+ * The ground is the post cell's token (thread.css sets it per row, even rows differ in several themes), with the board's where a postbit
+ * is shown outside a post. It holds at every width: on a phone the slot is narrow (3.6em) and a piece reaches past each side, under the name.
+ */
+.kb-postbit[data-kb-postbit="side"] .kb-postbit-text > * {
+  position: relative;
+  z-index: 2;
+  align-self: flex-start;
+  max-width: 100%;
+  background: var(--kb-post-bg, var(--kb-bg));
+}
+
+/*
+ * Except the character's marks strip, which is no run of words: it lies over the postbit's top corner out of the flow (cards/marks.css,
+ * `.kb-postbit .kb-postbit-marks`), and the rule above, more specific, would put it back in the flow on a ground of its own with the runs
+ * after it covering its tiles. At auto, its tiles (z-index 3) are over the runs and the gear in the postbit's own stack.
+ */
+.kb-postbit[data-kb-postbit="side"] .kb-postbit-text > .kb-postbit-marks {
+  position: absolute;
+  z-index: auto;
+  max-width: none;
+  background: none;
+}
+
+/*
  * A portrait is any shape from 1:1 to 1:2, whatever the player cropped. The slot is 1:2 only until the
- * picture loads, so nothing jumps far; then the picture's own shape sets the height, and `cover` crops
- * nothing. The phone shows the square instead (the picture's source, below), so it keeps its own rule.
+ * picture loads, so nothing jumps far; then the picture's own shape sets the height, and the picture fills
+ * it, so nothing is cropped. The slot's own shape is set again in the wide and phone blocks, below, where each sets its width.
  */
 @media not all and (max-width: 40em) {
+  /*
+   * Side by side, the rank sits above the avatar (order 0, ahead of it), the group directly under the avatar, and the warn meter, counts
+   * and revealed class follow the group (order 4, above). Wide windows only: a phone keeps its own order (below).
+   */
+  .kb-postbit[data-kb-postbit="side"] .kb-postbit-rank {
+    order: 0;
+  }
+
+  .kb-postbit[data-kb-postbit="side"] .kb-postbit-group {
+    order: 3;
+  }
+
   .kb-postbit[data-kb-postbit="side"] .kb-postbit-avatar[data-kb-slot="portrait"] {
     aspect-ratio: auto;
-  }
-
-  .kb-postbit[data-kb-postbit="side"] .kb-postbit-avatar[data-kb-slot="portrait"] picture {
-    height: auto;
-  }
-
-  .kb-postbit[data-kb-postbit="side"] .kb-postbit-avatar[data-kb-slot="portrait"] img {
-    height: auto;
-    aspect-ratio: auto 1 / 2;
   }
 }
 
 @media (max-width: 40em) {
+  /*
+   * The portrait's slot is the tall slot here too: 3.6em wide (half the right column's height), at the shape the portrait was cut, so at most
+   * 7.2em tall. The picture is the portrait file and fills the slot, and gear reaches past its edges as on a wide screen (the text keeps its
+   * ground, above). A square in a tall slot with no portrait, and the square slot, keep 3.2em (the avatar rule below).
+   */
+  .kb-postbit[data-kb-postbit="side"] .kb-postbit-avatar[data-kb-slot="portrait"] {
+    flex: 0 0 3.6em;
+    width: 3.6em;
+    max-width: none;
+    aspect-ratio: auto;
+  }
+
+  /* The avatar is taller than the text beside it, so the row starts at the top. */
   .kb-postbit[data-kb-postbit="side"] {
     flex-direction: row;
-    align-items: center;
+    align-items: flex-start;
     gap: 0.6em;
+    /* Room for a piece standing above the slot (--kb-overhang, in slot widths, set by Postbit); 3.6em is the slot's width in ems. */
+    padding-top: calc(var(--kb-overhang, 0) * 3.6em);
   }
 
   .kb-postbit[data-kb-postbit="side"] .kb-postbit-text {
@@ -152,6 +282,31 @@
     flex: 0 0 3.2em;
     width: 3.2em;
     aspect-ratio: 1;
+  }
+
+  /* The text reads name, rank, title, group, then the warn meter and the revealed class. The marks strip is out of the flow and takes no order. */
+  .kb-postbit[data-kb-postbit="side"] .kb-postbit-name {
+    order: 0;
+  }
+
+  .kb-postbit[data-kb-postbit="side"] .kb-postbit-rank {
+    order: 1;
+  }
+
+  .kb-postbit[data-kb-postbit="side"] .kb-postbit-title {
+    order: 2;
+  }
+
+  .kb-postbit[data-kb-postbit="side"] .kb-postbit-group {
+    order: 3;
+  }
+
+  .kb-postbit[data-kb-postbit="side"] .kb-postbit-warn {
+    order: 4;
+  }
+
+  .kb-postbit[data-kb-postbit="side"] .kb-postbit-class {
+    order: 5;
   }
 }
 
@@ -271,11 +426,12 @@
 }
 
 .kb-postbit[data-kb-postbit="side"] .kb-postbit-warn {
-  order: 2;
+  order: 4;
 }
 
 /* BANNED on the title line: bold, in the board's own foreground, so it reads whatever the title's muted ink. */
-.kb-postbit-banned {
+.kb-postbit-banned,
+.kb-postbit-locked {
   color: var(--kb-fg);
   letter-spacing: 0.05em;
 }

@@ -3,6 +3,7 @@
  * `test:engine` runs every `.test.ts` under plain node, which has no DOM and so no `document` to draw a sponge into.
  */
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { seededRng } from '../../../../engine/ui/chance.ts';
 import { cursor, IDLE_MS } from './cursor.ts';
 
 const FINE = '(hover: hover) and (pointer: fine)';
@@ -12,9 +13,12 @@ let host: HTMLElement;
 let pending: Map<number, (t: number) => void>;
 let nextId = 1;
 
+/** The cursor's `over`, with the draw a test that places no drop does not care about. */
+const over = (el: HTMLElement, e: Parameters<typeof cursor.over>[1], want: Parameters<typeof cursor.over>[2], ink?: string) => cursor.over(el, e, want, ink, seededRng('cursor-test'));
 const mouse = (x = 100, y = 100, pointerType = 'mouse') => ({ clientX: x, clientY: y, pointerType });
 const sponge = () => document.querySelector<HTMLElement>('[data-kb-cursor="sponge"]');
 const pen = () => document.querySelector<HTMLElement>('[data-kb-cursor="pen"]');
+const can = () => document.querySelector<HTMLElement>('[data-kb-cursor="can"]');
 const shown = (el: Element | null) => el !== null && !el.hasAttribute('hidden');
 
 beforeEach(() => {
@@ -68,7 +72,7 @@ function frames(count: number, from = 1000): number {
 
 describe('the sponge', () => {
   test('a mouse over ink shows the sponge and hides the system cursor on the host', () => {
-    cursor.over(host, mouse(), 'sponge');
+    over(host, mouse(), 'sponge');
     expect(shown(sponge())).toBe(true);
     expect(host.style.cursor).toBe('none');
     expect(sponge()?.getAttribute('aria-hidden')).toBe('true');
@@ -76,22 +80,22 @@ describe('the sponge', () => {
   });
 
   test('over a lifted element, where the mode is null, it shows neither and leaves the cursor alone', () => {
-    cursor.over(host, mouse(), 'sponge');
-    cursor.over(host, mouse(), null);
+    over(host, mouse(), 'sponge');
+    over(host, mouse(), null);
     expect(shown(sponge())).toBe(false);
     expect(shown(pen())).toBe(false);
     expect(host.style.cursor).toBe('');
     const other = document.createElement('div');
     other.style.cursor = 'help';
     document.body.append(other);
-    cursor.over(other, mouse(), null);
+    over(other, mouse(), null);
     expect(other.style.cursor).toBe('help');
     other.remove();
   });
 
   test('a touch or a pen pointer never shows it', () => {
     for (const type of ['touch', 'pen']) {
-      cursor.over(host, mouse(5, 5, type), 'sponge');
+      over(host, mouse(5, 5, type), 'sponge');
       expect(sponge()).toBeNull();
       expect(host.style.cursor).toBe('');
     }
@@ -99,24 +103,87 @@ describe('the sponge', () => {
 
   test('without a fine pointer it never shows', () => {
     fine = false;
-    cursor.over(host, mouse(), 'sponge');
+    over(host, mouse(), 'sponge');
     expect(sponge()).toBeNull();
     expect(host.style.cursor).toBe('');
   });
 
   test('it follows the pointer and squishes while pressed', () => {
-    cursor.over(host, mouse(100, 100), 'sponge');
-    cursor.over(host, mouse(130, 140), 'sponge');
-    expect(sponge()?.style.transform).toBe('translate(100px, 112px)');
+    over(host, mouse(100, 100), 'sponge');
+    over(host, mouse(130, 140), 'sponge');
+    // The hot spot is the rendered sponge's middle, (30, 22.5) of its 60 by 45.
+    expect(sponge()?.style.transform).toBe('translate(100px, 117.5px)');
     cursor.press(true);
     expect(sponge()?.classList.contains('kb-whoops-pressing')).toBe(true);
     cursor.press(false);
     expect(sponge()?.classList.contains('kb-whoops-pressing')).toBe(false);
   });
 
+  describe('its sheet, warmed before the first hover', () => {
+    let asked: string[];
+    beforeEach(() => {
+      asked = [];
+      vi.stubGlobal('Image', class { set src(v: string) { asked.push(v); } decoding = ''; });
+    });
+
+    /* Warming is once a page, so this runs before the test that warms it. */
+    test('on a device with no fine pointer, where the sponge never shows, warm asks for nothing', () => {
+      fine = false;
+      cursor.warm();
+      expect(asked).toEqual([]);
+    });
+
+    test('warm asks for the sponge sheet once, however many effects mount, so the first hover never shows an empty sponge', () => {
+      cursor.warm();
+      cursor.warm();
+      expect(asked).toHaveLength(1);
+      expect(asked[0]).toMatch(/sponge-sheet.*\.webp/u);
+    });
+  });
+
+  describe('its pose', () => {
+    /** The sheet's frame shown, as (column, row) of the 5 by 5, from the image's offset into the sheet. */
+    const pose = () => {
+      const img = sponge()!.querySelector('[data-kb-sponge-sheet]')!;
+      return [Math.abs(Number(img.getAttribute('x'))) / 64, Math.abs(Number(img.getAttribute('y'))) / 48];
+    };
+    const at = (left: number, top: number, width: number, height: number) =>
+      vi.spyOn(host, 'getBoundingClientRect').mockReturnValue({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON() {} } as DOMRect);
+
+    test('follows the pointer across the post: its corners are the sheet\'s corners, its middle the middle', () => {
+      vi.stubGlobal('innerHeight', 1000);
+      at(100, 100, 400, 200);
+      over(host, mouse(100, 100), 'sponge');
+      expect(pose()).toEqual([0, 0]);
+      over(host, mouse(500, 300), 'sponge');
+      expect(pose()).toEqual([4, 4]);
+      over(host, mouse(300, 200), 'sponge');
+      expect(pose()).toEqual([2, 2]);
+      // Three quarters across and one quarter down: column 3, row 1.
+      over(host, mouse(400, 150), 'sponge');
+      expect(pose()).toEqual([3, 1]);
+    });
+
+    test('a post taller than the window is measured by its part on screen, so every row is reachable', () => {
+      vi.stubGlobal('innerHeight', 800);
+      at(0, -1000, 400, 3000);
+      over(host, mouse(200, 0), 'sponge');
+      expect(pose()).toEqual([2, 0]);
+      over(host, mouse(200, 800), 'sponge');
+      expect(pose()).toEqual([2, 4]);
+    });
+
+    test('a pointer past the post\'s edge keeps the edge\'s pose', () => {
+      vi.stubGlobal('innerHeight', 1000);
+      at(100, 100, 400, 200);
+      over(host, mouse(40, 900), 'sponge');
+      expect(pose()).toEqual([0, 4]);
+    });
+  });
+
   test('leaving the host restores the system cursor it had', () => {
     host.style.cursor = 'crosshair';
-    cursor.over(host, mouse(), 'sponge');
+    over(host, mouse(), 'sponge');
     expect(host.style.cursor).toBe('none');
     cursor.leave(host);
     expect(host.style.cursor).toBe('crosshair');
@@ -126,8 +193,8 @@ describe('the sponge', () => {
   test('another host taking the cursor gives the first host its own back', () => {
     const second = document.createElement('div');
     document.body.append(second);
-    cursor.over(host, mouse(), 'sponge');
-    cursor.over(second, mouse(), 'sponge');
+    over(host, mouse(), 'sponge');
+    over(second, mouse(), 'sponge');
     expect(host.style.cursor).toBe('');
     expect(second.style.cursor).toBe('none');
     cursor.leave(host);
@@ -137,21 +204,21 @@ describe('the sponge', () => {
   });
 
   test('the drawn elements are removed once no host has used them for a while', () => {
-    cursor.over(host, mouse(), 'sponge');
+    over(host, mouse(), 'sponge');
     cursor.leave(host);
     expect(sponge()).not.toBeNull();
     vi.advanceTimersByTime(IDLE_MS + 10);
     expect(sponge()).toBeNull();
     expect(document.querySelector('[data-kb-cursor="drips"]')).toBeNull();
-    cursor.over(host, mouse(), 'sponge');
+    over(host, mouse(), 'sponge');
     expect(shown(sponge())).toBe(true);
   });
 });
 
 describe('the pen', () => {
   test('shows in the ink\'s color in place of the sponge', () => {
-    cursor.over(host, mouse(), 'sponge');
-    cursor.over(host, mouse(), 'pen', '#c0392b');
+    over(host, mouse(), 'sponge');
+    over(host, mouse(), 'pen', '#c0392b');
     expect(shown(pen())).toBe(true);
     expect(shown(sponge())).toBe(false);
     expect(pen()?.style.getPropertyValue('--kb-pen-ink')).toBe('#c0392b');
@@ -160,22 +227,115 @@ describe('the pen', () => {
   });
 
   test('its tip is at the pointer', () => {
-    cursor.over(host, mouse(200, 150), 'pen', '#000');
+    over(host, mouse(200, 150), 'pen', '#000');
     const tip = pen()!;
     const dx = Number(tip.dataset.kbTipX), dy = Number(tip.dataset.kbTipY);
     expect(tip.style.transform).toBe(`translate(${200 - dx}px, ${150 - dy}px)`);
   });
 
   test('sheds no drips', () => {
-    cursor.over(host, mouse(), 'pen', '#000');
+    over(host, mouse(), 'pen', '#000');
     frames(300);
     expect(cursor.drips()).toBe(0);
   });
 });
 
+describe('the can', () => {
+  test('shows in the color of the can held, in place of the sponge and the pen, tilted 20 degrees', () => {
+    over(host, mouse(), 'sponge');
+    over(host, mouse(), 'can', '#ff3d9a');
+    expect(shown(can())).toBe(true);
+    expect(shown(sponge())).toBe(false);
+    expect(shown(pen())).toBe(false);
+    expect(can()?.style.getPropertyValue('--kb-can-color')).toBe('#ff3d9a');
+    expect(can()?.getAttribute('aria-hidden')).toBe('true');
+    expect(can()?.style.pointerEvents).toBe('none');
+    expect(can()?.querySelector('g')?.getAttribute('transform')).toMatch(/^rotate\(20 /);
+    expect(host.style.cursor).toBe('none');
+  });
+
+  test('its nozzle is at the pointer', () => {
+    over(host, mouse(200, 150), 'can', '#000');
+    const el = can()!;
+    const dx = Number(el.dataset.kbTipX), dy = Number(el.dataset.kbTipY);
+    expect(Number.isFinite(dx) && Number.isFinite(dy)).toBe(true);
+    expect(el.style.transform).toBe(`translate(${200 - dx}px, ${150 - dy}px)`);
+  });
+
+  test('the next can shown takes the color it is given, and the sponge comes back in its place', () => {
+    over(host, mouse(), 'can', '#ff3d9a');
+    over(host, mouse(), 'can', '#14b8a6');
+    expect(can()?.style.getPropertyValue('--kb-can-color')).toBe('#14b8a6');
+    over(host, mouse(), 'sponge');
+    expect(shown(can())).toBe(false);
+    expect(shown(sponge())).toBe(true);
+  });
+
+  test('a touch or a pen pointer never shows it', () => {
+    over(host, mouse(100, 100, 'touch'), 'can', '#000');
+    over(host, mouse(100, 100, 'pen'), 'can', '#000');
+    expect(can()).toBeNull();
+  });
+
+  test('sheds no drips', () => {
+    over(host, mouse(), 'can', '#000');
+    cursor.press(true);
+    frames(300);
+    expect(cursor.drips()).toBe(0);
+    cursor.press(false);
+  });
+
+  test('puffs spray while pressed and not otherwise, and the puffs thin out once it lets go', () => {
+    over(host, mouse(), 'can', '#ff3d9a');
+    const rest = frames(60);
+    expect(cursor.puffs()).toBe(0);
+    cursor.press(true);
+    const t = frames(40, rest);
+    expect(cursor.puffs()).toBeGreaterThan(0);
+    cursor.press(false);
+    frames(80, t);
+    expect(cursor.puffs()).toBe(0);
+  });
+
+  test('puffs are drawn on the cursor\'s canvas in the can\'s color', () => {
+    const { ctx, fns } = recordingContext();
+    const styles: unknown[] = [];
+    Object.defineProperty(ctx, 'fillStyle', { set: (v: unknown) => { styles.push(v); }, get: () => '' });
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(ctx);
+    over(host, mouse(), 'can', '#ff3d9a');
+    fns.arc!.mockClear();
+    fns.fill!.mockClear();
+    styles.length = 0;
+    cursor.press(true);
+    frames(40);
+    expect(fns.arc!.mock.calls.length).toBeGreaterThan(0);
+    expect(fns.fill!.mock.calls.length).toBeGreaterThan(0);
+    expect(styles).toContain('#ff3d9a');
+    cursor.press(false);
+  });
+
+  test('under reduced motion the can still shows and no puff is made', () => {
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    over(host, mouse(), 'can', '#000');
+    expect(shown(can())).toBe(true);
+    cursor.press(true);
+    frames(120);
+    expect(cursor.puffs()).toBe(0);
+    cursor.press(false);
+  });
+
+  test('the can does not squish the sponge: pressing marks no sponge', () => {
+    over(host, mouse(), 'can', '#000');
+    cursor.press(true);
+    expect(sponge()?.classList.contains('kb-whoops-pressing') ?? false).toBe(false);
+    cursor.press(false);
+  });
+});
+
+
 describe('the drips', () => {
   test('a sponge at rest sheds drops, more while pressed', () => {
-    cursor.over(host, mouse(), 'sponge');
+    over(host, mouse(), 'sponge');
     cursor.tick(1000);
     frames(125); // two seconds of 16ms frames
     const rest = cursor.drips();
@@ -189,7 +349,7 @@ describe('the drips', () => {
 
   test('under reduced motion the sponge shows, squishes not, and no drop is spawned', () => {
     document.documentElement.setAttribute('data-kb-motion', 'reduce');
-    cursor.over(host, mouse(), 'sponge');
+    over(host, mouse(), 'sponge');
     expect(shown(sponge())).toBe(true);
     cursor.press(true);
     expect(sponge()?.classList.contains('kb-whoops-pressing')).toBe(false);
@@ -202,17 +362,17 @@ describe('the drips', () => {
 
 describe('the frame loop', () => {
   test('it stops when nothing is shown and no drop is falling, and starts again when a cursor shows', () => {
-    cursor.over(host, mouse(), 'sponge');
+    over(host, mouse(), 'sponge');
     expect(pending.size).toBe(1);
     cursor.leave(host);
     runFrame(1000);
     expect(pending.size).toBe(0);
-    cursor.over(host, mouse(), 'sponge');
+    over(host, mouse(), 'sponge');
     expect(pending.size).toBe(1);
   });
 
   test('it runs on while drops fall after the cursor is gone, then stops', () => {
-    cursor.over(host, mouse(), 'sponge');
+    over(host, mouse(), 'sponge');
     let t = 1000;
     runFrame(t);
     for (let i = 0; i < 125; i++) runFrame(t += 16);
@@ -227,7 +387,7 @@ describe('the frame loop', () => {
 
   test('a host removed from the page while it holds the cursor releases it', () => {
     host.style.cursor = 'crosshair';
-    cursor.over(host, mouse(), 'sponge');
+    over(host, mouse(), 'sponge');
     host.remove();
     runFrame(1000);
     expect(shown(sponge())).toBe(false);
@@ -239,11 +399,37 @@ describe('the frame loop', () => {
 });
 
 describe('drawing', () => {
+  test('drips and puffs are placed by the generator the effect hands over, and Math.random is never read', () => {
+    const read = vi.spyOn(Math, 'random');
+    const drawnWith = (mode: 'sponge' | 'can') => {
+      const { ctx, fns } = recordingContext();
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as never);
+      /* A generator that always says one half: a drop is put at the pointer (no sideways offset), a puff leaves at half a turn. */
+      cursor.over(host, mouse(100, 100), mode, '#ff3d9a', () => 0.5);
+      cursor.press(true);
+      let t = 1000;
+      runFrame(t);
+      for (let i = 0; i < 60; i++) runFrame(t += 16);
+      const got = mode === 'sponge' ? fns.drawImage!.mock.calls.map((c) => ({ x: c[1] as number, r: (c[3] as number) / 2 })) : fns.arc!.mock.calls.filter((c) => c[2] !== 9).map((c) => ({ x: c[0] as number, y: c[1] as number, r: c[2] as number }));
+      cursor.press(false);
+      cursor.leave(host);
+      vi.runAllTimers();
+      return got;
+    };
+    const drops = drawnWith('sponge');
+    expect(drops.length).toBeGreaterThan(0);
+    for (const d of drops) expect(d.x + d.r, 'a drop starts at the pointer and falls straight').toBeCloseTo(100, 6);
+    const puffs = drawnWith('can');
+    expect(puffs.length).toBeGreaterThan(0);
+    for (const p of puffs) expect(p, 'a puff leaves at half a turn, along the pointer\'s row').toMatchObject({ y: expect.closeTo(100, 6), r: expect.closeTo(1.9, 6) });
+    expect(read).not.toHaveBeenCalled();
+  });
+
   test('drips are drawn, the canvas follows the window and the pixel ratio, and a frame whose draw throws does not stop the loop', () => {
     const { ctx, calls, fns } = recordingContext();
     vi.stubGlobal('devicePixelRatio', 2);
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as never);
-    cursor.over(host, mouse(), 'sponge');
+    over(host, mouse(), 'sponge');
     const drips = document.querySelector<HTMLCanvasElement>('[data-kb-cursor="drips"]')!;
     expect(drips.width).toBe(innerWidth * 2);
     expect(drips.height).toBe(innerHeight * 2);
@@ -271,7 +457,7 @@ describe('drawing', () => {
 describe('without matchMedia', () => {
   test('over() shows nothing and throws nothing', () => {
     vi.stubGlobal('matchMedia', undefined);
-    expect(() => cursor.over(host, mouse(), 'sponge')).not.toThrow();
+    expect(() => over(host, mouse(), 'sponge')).not.toThrow();
     expect(sponge()).toBeNull();
     expect(host.style.cursor).toBe('');
   });
@@ -279,7 +465,7 @@ describe('without matchMedia', () => {
 
 describe('rate and cleanup', () => {
   test('a sponge at rest sheds about 1.8 drops a second', () => {
-    cursor.over(host, mouse(), 'sponge');
+    over(host, mouse(), 'sponge');
     cursor.tick(1000);
     let t = frames(100, 1000); // one second for the pointer's earlier speed and the first drops to settle
     let live = 0;
@@ -291,11 +477,11 @@ describe('rate and cleanup', () => {
   });
 
   test('the idle timer is cleared when a host returns before it fires', () => {
-    cursor.over(host, mouse(), 'sponge');
+    over(host, mouse(), 'sponge');
     cursor.leave(host);
     expect(vi.getTimerCount()).toBe(1);
     vi.advanceTimersByTime(IDLE_MS - 100);
-    cursor.over(host, mouse(), 'sponge');
+    over(host, mouse(), 'sponge');
     expect(vi.getTimerCount()).toBe(0);
     vi.advanceTimersByTime(IDLE_MS * 2);
     expect(shown(sponge())).toBe(true);
@@ -304,7 +490,7 @@ describe('rate and cleanup', () => {
   test('disposing removes the resize listener and the pending frame', () => {
     const add = vi.spyOn(window, 'addEventListener');
     const remove = vi.spyOn(window, 'removeEventListener');
-    cursor.over(host, mouse(), 'sponge');
+    over(host, mouse(), 'sponge');
     const added = add.mock.calls.find((c) => c[0] === 'resize')?.[1];
     expect(added).toBeTypeOf('function');
     cursor.leave(host);

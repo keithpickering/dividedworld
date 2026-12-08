@@ -15,6 +15,7 @@
  * to it alone, so its alert reads the count after a burst as before (`COUNT_AFTER_MS`). The news toast itself shows at once; only the reads wait.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useKayfa } from '../context.tsx';
 import type { AlertKind } from '../../rules/alerts.ts';
 import type { Id, KayfaApi, LiveAlert, LiveNews, LiveSettled } from '../data/api.ts';
 
@@ -59,6 +60,7 @@ export interface UnreadSeed {
 }
 
 export function useAlertFeed(api: KayfaApi, account: Id | null, path: string, seed: UnreadSeed = { boot: null, loader: false, doc: null }): { readonly unread: number | null; readonly arrivals: readonly Arrival[] } {
+  const { chance } = useKayfa();
   const [held, setHeld] = useState<{ readonly account: Id | null; readonly unread: number | null; readonly arrivals: readonly Arrival[] }>({ account, unread: seed.boot, arrivals: [] });
   const bootUnread = useRef(seed.boot);
   bootUnread.current = seed.boot;
@@ -107,7 +109,7 @@ export function useAlertFeed(api: KayfaApi, account: Id | null, path: string, se
             () => { /* it is counted at the next page, and in Alerts */ },
           );
         }
-      }, Math.random() * REACH_SPREAD_MS);
+      }, chance.random() * REACH_SPREAD_MS);
       timers.add(timer);
     };
     /* An arrival is kept once, by its id; true when it is new. */
@@ -140,7 +142,7 @@ export function useAlertFeed(api: KayfaApi, account: Id | null, path: string, se
       if (soon.current !== null) { clearTimeout(soon.current); soon.current = null; }
       offAccount(); offReach();
     };
-  }, [api, account, countSoon]);
+  }, [api, account, countSoon, chance]);
 
   /* A boot read for this account after the feed opened (a sign-in on this page) is its count. */
   useEffect(() => {

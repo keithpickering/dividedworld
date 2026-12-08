@@ -28,8 +28,13 @@
  * Turns are the fixture's, not the board's (the board's Mrs. Hooligan is a Jabroni in her cooldown;
  * the fixture's is a Face who has never Turned), so only Pipewrench's card and Spritey's Turn line
  * are compared.
+ *
+ * The cooldown is the instance's, not the board's: Divided World's launch design sets it to 21 days (instances/divided-world/settings.ts,
+ * `turnCooldown`) where the board draws 30, so the Turn that opened Nov 29 after the Oct 30 settlement opens Nov 20, and the cooldown's line says 21 days;
+ * both are held by their words (`buildName`).
  */
 import type { BoardManifest } from '../board-match.ts';
+import { withMoves, type Moves } from '../board-moves.ts';
 
 const manifest: BoardManifest = {
   board: '10-roster',
@@ -58,11 +63,12 @@ const manifest: BoardManifest = {
      * position; the lead line beside it, its words the screen's too, is pushed right by the heading,
      * and its top and height, two lines at the heading's foot, are compared.
      */
-    { id: 'title', role: 'heading', name: 'My characters', buildName: 'Your characters (3 of 6)', box: 'position' },
+    /* Every page's title is the `display` role, 112px: the roster's was 96px, and it is the page head's one size now - docs/plans/2026-12-03-glass-language-design.md section 10. */
+    { id: 'title', role: 'heading', name: 'My characters', buildName: 'Your characters (3 of 6)', box: 'position', buildSize: 112 },
     {
       id: 'lead', role: 'text',
       name: 'Only you see this page. The classes here are never shown to anyone else unless you announce them.',
-      buildName: 'This page is out of character and only you can see it. Classes are shown here and nowhere else unless you reveal them.',
+      buildName: 'This page is out of character, and no other player can see it. Classes are shown here and nowhere else unless you reveal them.',
       /* Its x and width follow the title's, which carries the count: the lead is held by its words and type. */
       box: 'none',
     },
@@ -72,7 +78,7 @@ const manifest: BoardManifest = {
     { id: 'card-name', role: 'text', name: 'Pipewrench', within: 'roster', origin: 'roster' },
     { id: 'card-class', role: 'text', name: 'Face', within: 'roster', origin: 'roster' },
     { id: 'card-rank', role: 'text', name: 'Midcarder', within: 'roster', origin: 'roster' },
-    { id: 'card-turn', role: 'text', name: 'Next Turn opens Nov 29', within: 'roster', origin: 'roster' },
+    { id: 'card-turn', role: 'text', name: 'Next Turn opens Nov 29', buildName: 'Next Turn opens Nov 20', within: 'roster', origin: 'roster' },
     /*
      * Spritey's Turn, ready: the third card on both sides, in the order they joined. The fixture's
      * Mrs. Hooligan has never Turned, so the build's first "Turn ready" is hers and Spritey's the second.
@@ -89,7 +95,7 @@ const manifest: BoardManifest = {
     { id: 'panel', role: 'region', buildRole: 'tabpanel', name: 'Pipewrench', type: false, box: 'none' },
     { id: 'panel-selected', role: 'text', name: 'Selected', within: 'panel', origin: 'panel', box: 'height' },
     { id: 'panel-name', role: 'heading', name: 'Pipewrench', within: 'panel', origin: 'panel', box: 'height' },
-    /* The class's "only you" tag follows it on the build's line (web Task 9), so the chip stands left of the board's: its size is compared. */
+    /* The class's "no other player" tag (#1163) follows it on the build's line (web Task 9), so the chip stands left of the board's: its size is compared. */
     { id: 'panel-class', role: 'text', name: 'Face', within: 'panel', box: 'size' },
     { id: 'panel-was-label', role: 'text', name: 'Was', within: 'panel', origin: 'panel' },
     { id: 'panel-was', role: 'text', name: 'Heel, announced publicly', within: 'panel', origin: 'panel', box: 'height' },
@@ -100,7 +106,7 @@ const manifest: BoardManifest = {
     { id: 'panel-pip', role: 'combobox', name: 'Pip style', within: 'panel', origin: 'panel', box: 'height' },
     /* The Turn that opens later, in the neon's text on a dashed edge; its name is the screen's own. */
     { id: 'panel-turn', role: 'button', name: 'TURN · OPENS NOV 29', buildName: 'Turn Pipewrench', within: 'panel', box: 'none' },
-    { id: 'panel-cooldown', role: 'text', name: 'A character can Turn once every 30 days. Pipewrench last Turned at the Oct 30 settlement.', within: 'panel', box: 'none' },
+    { id: 'panel-cooldown', role: 'text', name: 'A character can Turn once every 30 days. Pipewrench last Turned at the Oct 30 settlement.', buildName: 'A character can Turn once every 21 days. Pipewrench last Turned at the Oct 30 settlement.', within: 'panel', box: 'none' },
     /* Two GlassButtons (48px; the board's are 56px), compared across. */
     { id: 'panel-avatar', role: 'link', name: 'Change avatar', buildName: 'Edit profile', within: 'panel', box: 'none' },
     { id: 'panel-log', role: 'link', name: 'Pipewrench\'s log', within: 'panel', box: 'none' },
@@ -113,4 +119,19 @@ const manifest: BoardManifest = {
   ],
 };
 
-export default manifest;
+/**
+ * The glass's scales (docs/plans/2026-12-03-glass-scales-plan.md, Task 9; docs/plans/2026-12-03-glass-language-design.md section 10): each move below is measured from this board's build before and after the
+ * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
+ *  - A card's name is the `title` role (34px for the mapping's 32), 9.3px wider; the new-character link's words are `subhead` (26px for 28); the panel's name is `headline` (52px for 58), 6px
+ *    shorter; a ready Turn line's 700 is the `strong` weight (800).
+ *  - The panel's Turn button is held to the `tight` tracking, 0.025em of its 26px (0.65px), where the board draws none.
+ */
+const SCALES: Moves = {
+  'card-name': { width: 9.3, size: 34 },
+  'card-ready': { weight: 800 },
+  new: { size: 26 },
+  'panel-name': { height: -6, size: 52 },
+  'panel-turn': { letterSpacing: 0.65 },
+};
+
+export default withMoves(manifest, SCALES);

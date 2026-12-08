@@ -8,7 +8,7 @@
  * Nothing here writes: a loader runs on a hover as well as a press, and a hover is not a visit.
  */
 import { createElement, lazy, useState, type ComponentProps, type ComponentType } from 'react';
-import type { KayfaApi, Act, AlertsPage, ContactLink, Estimate, Id, LogPage, MyCharactersPage, MyInvite, QueuePage, SeasonPage, UpdatesPage } from './data/api.ts';
+import type { KayfaApi, Act, AlertsPage, ConductLogRow, ContactLink, Estimate, Id, LogPage, MyCharactersPage, MyInvite, QueuePage, ReportsPage, SeasonPage, UpdatesPage } from './data/api.ts';
 import { SIGNED_OUT_DOC, type LoadEnv, type ScreenDoc } from './screen-docs.ts';
 
 /** What a glass loader needs of the app: the api, and whether a player is signed in now. */
@@ -103,11 +103,11 @@ export function loadContact(env: GlassEnv, preload: Preload): Promise<readonly C
   return beside(preload, () => env.api.adminContact());
 }
 
-export type SettingsSection = 'account' | 'accessibility' | 'board' | 'notifications';
+export type SettingsSection = 'account' | 'accessibility' | 'sound' | 'board' | 'notifications';
 
 export const settingsSection = (query: Query): SettingsSection => {
   const asked = query.get('section');
-  return asked === 'account' || asked === 'board' || asked === 'notifications' ? asked : 'accessibility';
+  return asked === 'account' || asked === 'sound' || asked === 'board' || asked === 'notifications' ? asked : 'accessibility';
 };
 
 export const settingsKey = (query: Query): string => settingsSection(query);
@@ -136,27 +136,27 @@ export function loadAlerts(env: GlassEnv, preload: Preload): Promise<ScreenDoc<A
   return beside(preload, async () => ((await env.signedIn()) ? env.api.alertsPage(null) : SIGNED_OUT_DOC));
 }
 
-/** What `/updates`'s address asks: the open update, whether the handover writer is asked for, and its season (only with the writer). */
+/** What `/updates`'s address asks: the open update, whether the handover writer is asked for, and the handover it is for (the `season_handovers` row id, only with the writer). */
 export interface UpdatesAsked {
   readonly update: Id | null;
   readonly write: string | null;
-  readonly season: number | null;
+  readonly handover: number | null;
 }
 
 export function updatesAsked(query: Query): UpdatesAsked {
   const write = query.get('write');
-  const season = Number(query.get('season'));
-  return { update: query.get('update'), write, season: write === 'handover' && Number.isInteger(season) && season > 0 ? season : null };
+  const handover = Number(query.get('handover'));
+  return { update: query.get('update'), write, handover: write === 'handover' && Number.isInteger(handover) && handover > 0 ? handover : null };
 }
 
 export const updatesKey = (query: Query): string => {
   const a = updatesAsked(query);
-  return `${a.update ?? ''}|${a.write ?? ''}|${a.season ?? ''}`;
+  return `${a.update ?? ''}|${a.write ?? ''}|${a.handover ?? ''}`;
 };
 
 export function loadUpdates(env: GlassEnv, query: Query, preload: Preload): Promise<ScreenDoc<UpdatesPage>> {
   const a = updatesAsked(query);
-  return beside(preload, async () => ((await env.signedIn()) ? env.api.updatesPage(a.update, null, a.season) : SIGNED_OUT_DOC));
+  return beside(preload, async () => ((await env.signedIn()) ? env.api.updatesPage(a.update, null, a.handover) : SIGNED_OUT_DOC));
 }
 
 /** What the queue's loader answers a caller who is not an admin: the address exists, so the screen says the queue is for admins (not "can't be found"). */
@@ -179,6 +179,16 @@ export function loadQueue(env: GlassEnv, preload: Preload): Promise<QueuePageDoc
   });
 }
 
+export const reportsKey = (): string => '/admin/reports';
+
+/** Signed out, or signed in and not an admin: the screen draws "The reports screen is for admins." */
+export function loadReports(env: GlassEnv, preload: Preload): Promise<ReportsPage | NotAdminDoc | typeof SIGNED_OUT_DOC> {
+  return beside(preload, async () => {
+    if (!(await env.signedIn())) return SIGNED_OUT_DOC;
+    return (await env.api.reportsPage()) ?? NOT_ADMIN_DOC;
+  });
+}
+
 /** How long the log's estimate is waited for beside its page before the page draws without it (boot's first load waits the same). */
 export const ESTIMATE_WAIT_MS = 600;
 
@@ -188,11 +198,27 @@ export interface LogDoc {
   readonly estimate: Estimate | null;
   /** The Acts the estimate's lines name that the page did not (`log_page` does not know the estimate), read with it. */
   readonly estimateActs?: readonly Act[];
+  /** What admins did to the player's posts (`conductLog`), the versions' Acts and the threads' titles the lines name: the page's log is not asked about them. */
+  readonly conduct?: { readonly rows: readonly ConductLogRow[]; readonly acts: readonly Act[]; readonly titles: ReadonlyMap<Id, string> };
   readonly estimateLater?: Promise<Estimate | null>;
 }
 
 /** The Acts an estimate's lines name beyond those held. */
-export const estimateActIds = (estimate: Estimate, held: ReadonlySet<Id>): Id[] => [...new Set(estimate.lines.flatMap((l) => (l.act && !held.has(l.act) ? [l.act] : [])))];
+export const estimateActIds = (estimate: Estimate, held: ReadonlySet<Id>): Id[] => [...new Set([...estimate.lines.flatMap((l) => (l.act ? [l.act] : [])), ...(estimate.crowd?.acts ?? [])].filter((id) => !held.has(id)))];
+
+/**
+ * The plays whose cutting Acts (`actsCutting`) the log's lines need: the page's own played cards, whose Gimmick rows say when they really
+ * ended, and every play a cut already read names, whose admin-reversed cutter's row says it is back up only where no other cutter holds it.
+ */
+export function playsCutAsked(log: Pick<LogPage['log'], 'cards'>, acts: Iterable<Act>): Id[] {
+  const plays = new Set(log.cards.flatMap((c) => (c.act === null ? [] : [c.act])));
+  for (const a of acts) {
+    const cut = a.kind === 'card' ? a.payload.cut : undefined;
+    const play = typeof cut === 'object' && cut !== null && !Array.isArray(cut) ? (cut as { play?: unknown }).play : undefined;
+    if (typeof play === 'string') plays.add(play);
+  }
+  return [...plays];
+}
 
 /** My log and the settlement summary are one document, so a move between them loads nothing. */
 export const logKey = (): string => '/log';
@@ -203,6 +229,17 @@ export function loadLog(env: GlassEnv, preload: Preload): Promise<ScreenDoc<LogD
     /* The estimate is read beside the page, and only waited for a little: it fills in when it lands. Its Acts (which the page was not asked about)
        are read with it and inside the same bound, so the first frame has their words and a hung read cannot hold the page; a read that fails leaves those lines in plain words. */
     const paged = env.api.logPage(null);
+    /* The admin's hides of the player's own posts (my_conduct_log): read beside the page, and a read that fails leaves those lines out rather than the page unread. */
+    const conductRead = (async (): Promise<LogDoc['conduct']> => {
+      const rows = await env.api.conductLog();
+      if (rows.length === 0) return undefined;
+      const threads = [...new Set(rows.map((r) => r.thread))];
+      const [acts, found] = await Promise.all([
+        env.api.actsById([...new Set(rows.map((r) => r.versionAct))]).catch((): readonly Act[] => []),
+        Promise.all(threads.map((t) => env.api.thread(t).catch(() => null))),
+      ]);
+      return { rows, acts, titles: new Map(found.flatMap((t) => (t ? [[t.id, t.title] as const] : []))) };
+    })().catch(() => undefined);
     const withActs = Promise.resolve(env.api.estimate()).then(
       async (estimate): Promise<{ readonly estimate: Estimate; readonly acts: readonly Act[] } | null> => {
         const want = estimateActIds(estimate, new Set((await paged).acts.map((a) => a.id)));
@@ -210,12 +247,19 @@ export function loadLog(env: GlassEnv, preload: Preload): Promise<ScreenDoc<LogD
       },
       () => null,
     ).catch(() => null);
-    const page = await paged;
+    /* The Acts that cut the page's plays (actsCutting): a Gimmick's row says when it really ended, and the row that names its cut may be on no
+       page read. It decides a fact, not a decoration, so its failure fails the page as the page's own read does. */
+    const read = await paged;
+    const held = new Set(read.acts.map((a) => a.id));
+    const plays = playsCutAsked(read.log, read.acts);
+    const cutting = plays.length === 0 ? [] : (await env.api.actsCutting(plays)).filter((a) => !held.has(a.id));
+    const page = cutting.length === 0 ? read : { ...read, acts: [...read.acts, ...cutting] };
+    const conduct = await conductRead;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const waited = await Promise.race([withActs, new Promise<'late'>((resolve) => { timer = setTimeout(() => resolve('late'), ESTIMATE_WAIT_MS); })]);
     clearTimeout(timer);
-    if (waited === 'late') return { page, estimate: null, estimateLater: withActs.then((r) => r?.estimate ?? null) };
-    if (waited === null) return { page, estimate: null };
-    return { page, estimate: waited.estimate, estimateActs: waited.acts };
+    if (waited === 'late') return { page, estimate: null, ...(conduct ? { conduct } : {}), estimateLater: withActs.then((r) => r?.estimate ?? null) };
+    if (waited === null) return { page, estimate: null, ...(conduct ? { conduct } : {}) };
+    return { page, estimate: waited.estimate, estimateActs: waited.acts, ...(conduct ? { conduct } : {}) };
   });
 }

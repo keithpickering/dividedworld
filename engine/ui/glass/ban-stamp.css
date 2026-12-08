@@ -1,0 +1,95 @@
+/*
+ * The ban stamp (BanStamp.tsx; docs/plans/2026-11-27-ban-stamp-design.md, sections 2 and 3, drawn as docs/research/2026-11-27-ban-stamp/mock2.html):
+ * neon red ink at -16deg, the ink broken up like a rubber stamp's by a repeating radial mask, a hard drop shadow and a soft one under it so it
+ * stands out on any picture. It fills the positioned parent that holds the portrait, border to border, and takes no press. The caller grays
+ * its own portrait with `.kb-banned`.
+ *
+ * The slam is the reactions' thud curve (reactions.css, `kb-stamp-thud`) over the same beat the feel gives that stamp, the impact at 32% of
+ * it: the stamp drops from large and transparent onto the portrait, and the portrait is nudged a few pixels at impact. Scale is its own
+ * property, so the rotation stays. Under Off the component never sets `data-kb-slam`, so the stamp is simply there.
+ */
+/* world: glass */
+
+.kb-ban-stamp {
+  --kb-ban-t: 720ms;
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+:root[data-kb-motion-feel='snappy'] .kb-ban-stamp {
+  --kb-ban-t: 480ms;
+}
+
+.kb-ban-stamp-ink {
+  box-sizing: border-box;
+  transform: rotate(-16deg);
+  border: 5px solid var(--kb-glass-ban);
+  border-radius: 6px;
+  padding: 4px 14px;
+  font-family: var(--kb-glass-font-display);
+  font-weight: 400;
+  font-size: var(--kb-glass-type-headline-size-main);
+  line-height: 1;
+  letter-spacing: 4px;
+  white-space: nowrap;
+  color: var(--kb-glass-ban);
+  text-shadow: 0 0 12px color-mix(in srgb, var(--kb-glass-ban) 50%, transparent);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--kb-glass-ban) 40%, transparent), inset 0 0 14px color-mix(in srgb, var(--kb-glass-ban) 35%, transparent);
+  /* The ink broken up: the mask's alpha only, so its color is any. */
+  -webkit-mask: repeating-radial-gradient(circle at 30% 40%, var(--kb-glass-caption-ground) 0 2px, color-mix(in srgb, var(--kb-glass-caption-ground) 75%, transparent) 3px 4px);
+  mask: repeating-radial-gradient(circle at 30% 40%, var(--kb-glass-caption-ground) 0 2px, color-mix(in srgb, var(--kb-glass-caption-ground) 75%, transparent) 3px 4px);
+  filter: drop-shadow(0 3px 0 color-mix(in srgb, var(--kb-glass-caption-ground) 85%, transparent)) drop-shadow(0 6px 10px color-mix(in srgb, var(--kb-glass-caption-ground) 70%, transparent));
+}
+
+.kb-ban-stamp-ink::before {
+  content: attr(data-word);
+}
+
+.kb-ban-stamp[data-size='small'] .kb-ban-stamp-ink {
+  border-width: 3px;
+  padding: 1px 4px;
+  font-size: var(--kb-glass-type-label-size-main);
+  letter-spacing: 2px;
+}
+
+/* The mark: the frame alone, inset from the portrait's edge, for a portrait too small for letters. */
+.kb-ban-stamp[data-size='mark'] .kb-ban-stamp-ink {
+  width: calc(100% - 14px);
+  height: calc(100% - 14px);
+  border-width: 3px;
+  padding: 0;
+}
+
+/* A portrait under a stamp is grayed and dimmed by its own caller with this class. */
+.kb-banned {
+  filter: grayscale(1) brightness(0.55);
+}
+
+.kb-ban-stamp[data-kb-slam] .kb-ban-stamp-ink {
+  animation: kb-ban-slam var(--kb-ban-t) both;
+}
+
+/* The portrait under it takes the impact: the caller's grayed picture (`.kb-banned`, the stamp's sibling), so the selector is anchored on a class. */
+:has(> .kb-ban-stamp[data-kb-slam]) > .kb-banned {
+  animation: kb-ban-nudge var(--kb-ban-t) both;
+}
+
+@keyframes kb-ban-slam {
+  0% { scale: 2.4; opacity: 0; animation-timing-function: cubic-bezier(0.6, 0, 1, 1); }
+  32% { scale: 0.92; opacity: 1; animation-timing-function: cubic-bezier(0.2, 0.8, 0.4, 1); }
+  48% { scale: 1.04; animation-timing-function: ease-in-out; }
+  66% { scale: 0.99; animation-timing-function: ease-out; }
+  100% { scale: 1; opacity: 1; }
+}
+
+@keyframes kb-ban-nudge {
+  0%, 31% { translate: 0 0; }
+  34% { translate: 3px 4px; }
+  42% { translate: -3px -2px; }
+  56% { translate: 2px 1px; }
+  100% { translate: 0 0; }
+}

@@ -9,7 +9,11 @@
  * marks each with its `data-kb-surface`) that does not hold the text itself. That ancestor is the surface's element: a page's
  * `.kb-glass-page`, an overlay's dialog, the HUD. Text with no smoke under it is the board's, and
  * is not read. Under an open overlay only the overlay's text is read: the page behind it is dimmed
- * and inert (Overlay.tsx), the menu bar with it, and is not what the player is reading.
+ * and inert (Overlay.tsx), the menu bar with it, and is not what the player is reading. The same holds
+ * for the Main board's open hand, a modal (Hud.tsx: the HUD root carries data-kb-hand-open, the hand
+ * drawer is aria-modal): the HUD's other parts (the plate, the aura, Alerts, Menu) are inert and fade
+ * to 40% under it, and their text is passed over; the hand's own text, and any text in the HUD that is
+ * not inert, is still read. Outside an open overlay or modal hand, a page's own inert text is read.
  *
  * Not read: the board's own post a preview shows (BOARD below); text that is not drawn (hidden,
  * fully transparent by an opacity, or clipped to under 2px either way, as a visually hidden label
@@ -320,8 +324,10 @@ function nameOf(text: string, el: Element): string {
  * Every line of glass text in the page now, with where each stands. With `panel` (a selector), the text read is the one overlay panel's
  * and nothing else's: the spotlight's panel (engine/ui/tips/tips.css) stands on a sheet over a scrim and not on smoke, so it has no
  * `.kb-smoke` to find, and its surface is named `tips` (an overlay sheet in the ceilings file, not one of the smoke surfaces).
+ * With `near`, a text node none of whose client rects meets the viewport is passed over before any of its styles are read: every node
+ * a window can hold, wholly or in part, is still returned, and the spec asserts that the windows together reach every node a full read finds.
  */
-export async function gather(panel?: string): Promise<Gathered[]> {
+export async function gather(panel?: string, near = false): Promise<Gathered[]> {
   await document.fonts.ready;
   const panelEl = panel ? document.querySelector(panel) : null;
   if (panel && !panelEl) throw new Error(`There is no ${panel} on the page to read`);
@@ -329,6 +335,8 @@ export async function gather(panel?: string): Promise<Gathered[]> {
   const overlay = panelEl ?? overlays.at(-1) ?? null;
   const view: Box = { x: 0, y: 0, width: innerWidth, height: innerHeight };
   const hudEl = document.querySelector('[aria-label="Game HUD"]');
+  /* An open modal hand: the HUD's inert parts are the page behind it, dimmed (frame.css), and are passed over. */
+  const handModal = !!hudEl && (hudEl.hasAttribute('data-kb-hand-open') || document.querySelector('.kb-hand-drawer[aria-modal="true"]:not([hidden])') !== null);
   const hud = hudEl && getComputedStyle(hudEl).position === 'fixed' ? Object.assign(hudEl.getBoundingClientRect(), { contains: (n: Node) => hudEl.contains(n) }) : null;
   /* Each region's rect in its smoke, found once for the page as it stands (Calm.tsx gives the rect a pointer back to its region). */
   const rects = new Map<Element, Element>();
@@ -338,8 +346,15 @@ export async function gather(panel?: string): Promise<Gathered[]> {
   for (let n = walker.nextNode() as Text | null; n; n = walker.nextNode() as Text | null) {
     if (!/\S/.test(n.data) || PICTURE.test(n.data)) continue;
     const el = n.parentElement;
-    if (!el || isSkipped(el)) continue;
+    if (!el) continue;
+    if (near) {
+      const probe = document.createRange();
+      probe.selectNodeContents(n);
+      if (![...probe.getClientRects()].some((r) => r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth)) continue;
+    }
+    if (isSkipped(el)) continue;
     if (overlay && !overlay.contains(el)) continue;
+    if (handModal) { const dim = el.closest('[inert]'); if (dim && hudEl!.contains(dim) && dim !== hudEl) continue; }
     const s = getComputedStyle(el);
     if (s.visibility !== 'visible') continue;
     const opacity = opacityOf(el);
@@ -364,8 +379,20 @@ export async function gather(panel?: string): Promise<Gathered[]> {
       const full = inkBand(toBox(line), m);
       const box = visiblePart(full, el);
       if (!box || box.width < 2 || box.height < 2) return;
-      /* A line the dialog's own scroll cuts (a dialog capped to the room an anchored popover has) is read where the dialog has scrolled it whole: it is not in view until then. */
-      const cutByDialog = box.height < full.height - 0.5 && el.closest('.kb-glass-dialog') !== null;
+      /*
+       * A line the dialog's own scroll cuts (a dialog capped to the room an anchored popover has) is read where the dialog has scrolled it whole: it is not in view until then.
+       * A dialog that scrolls itself ends its scroll edge in a band while more lies below (engine/ui/glass/shell.css, the body's `::after`, stuck one border up from its
+       * foot, fading what stands under it to the ground): a line reaching into that band is at the edge, under the band and over the bottom left cut, and is read once
+       * scrolled clear of it.
+       */
+      const scroller = el.closest<HTMLElement>('.kb-glass-dialog[data-kb-place]');
+      const bandTop = (() => {
+        if (!scroller || scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 0.5) return Infinity;
+        const band = scroller.querySelector(':scope > .kb-glass-dialog-body');
+        const h = band ? parseFloat(getComputedStyle(band, '::after').height) * zoomOf(scroller) : 0;
+        return scroller.getBoundingClientRect().bottom - (Number.isFinite(h) ? h : 0);
+      })();
+      const cutByDialog = (box.height < full.height - 0.5 && el.closest('.kb-glass-dialog') !== null) || box.y + box.height > bandTop + 0.5;
       /* The HUD is docked over the window's foot: a line of the page lying behind it is read in a later window, where it is clear. An open overlay stands above the HUD, so its lines are not behind it. */
       const seen = hud && hud.top > 0 && hud.top < view.height && !hud.contains(el) && !overlay?.contains(el) ? { ...view, height: hud.top } : view;
       const inView = !cutByDialog && intersect(box, seen)?.width === box.width && intersect(box, seen)?.height === box.height;

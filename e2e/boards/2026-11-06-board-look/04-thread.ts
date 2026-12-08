@@ -21,9 +21,11 @@
  *  - The reactions and the Whoops! mark and its ink are game pieces drawn for place; 01-main.ts and the reaction and Whoops! specs hold them.
  *  - The HUD is drawn for place only and is 01-main's.
  *  - The group bar (docs/plans/2026-11-06-member-groups-design.md, the look the owner approved in docs/research/2026-11-06-member-groups/01-bars.html,
- *    option A) stands under every character's name, which the board, drawn before it, does not: the rank under it stands GROUP_BAR lower.
+ *    option A) stands under every character's name, which the board, drawn before it, does not. Since the owner's word of 2026-11-13 (PR #660) the
+ *    group bar sits under the avatar, not above the rank, so the rank stands where the board puts it.
  */
 import type { BoardManifest, Landmark } from '../../board-match.ts';
+import { houseInks } from '../../house-masthead.ts';
 
 /** The type scale's sizes, in px: the words a board draws at 12px (a post) are 15px here; the pager and the crumb, drawn at 11px, are 13.75px; the title, 18px, 22.5px. */
 const POST_SIZE = 15;
@@ -32,8 +34,6 @@ const TITLE_SIZE = 22.5;
 const LINE_SIZE = 12.5;
 /** A small Chrome button's type: --kb-size-fine (12.5px), the board-look plan's Task 4, where the board draws it at 11.25px. */
 const BUTTON_SIZE = 12.5;
-/** The group bar's room in the postbit at 1440, in px: its 18px bar and the gaps over and under it. */
-const GROUP_BAR = 26.5;
 
 /**
  * A post's parts, each measured from the post's author link (the board's posts are table rows, not articles, so the build's article is
@@ -45,11 +45,11 @@ function post(n: number, index: number, author: string, rank: string): Landmark[
   const at = `Oct 29, 2026, ${n === 41 ? '9:14' : n === 42 ? '9:20' : '9:31'} PM`;
   /* The first button stands from the author by its x alone (the row's y is its post's bottom, held by e2e/thread.spec.ts); the rest stand from it. */
   const button = (name: string, key: string, from?: string): Landmark => ({
-    id: `${id}-${key}`, role: 'button', name, nth: index, buildNth: index, origin: from ?? `${id}-author`, box: from ? 'position' : 'across', buildSize: BUTTON_SIZE, buildShift: { x: from ? 11.1 : -8.7 },
+    id: `${id}-${key}`, role: 'button', name, nth: index, buildNth: index, origin: from ?? `${id}-author`, box: from ? 'position' : 'across', buildSize: BUTTON_SIZE, buildShift: from ? { x: 11.1 + 21.67 } : { x: -8.7, width: 25.02 },
   });
   return [
     { id: `${id}-author`, role: 'link', name: author, box: 'none', buildSize: POST_SIZE },
-    { id: `${id}-rank`, role: 'text', name: rank, origin: `${id}-author`, box: 'position', buildSize: POST_SIZE, buildShift: { y: GROUP_BAR } },
+    { id: `${id}-rank`, role: 'text', name: rank, origin: `${id}-author`, box: 'position', buildSize: SMALL_SIZE, buildShift: { y: 0 } },
     { id: `${id}-when`, role: 'text', name: at, origin: `${id}-author`, box: 'position', buildSize: LINE_SIZE, buildShift: { x: -8.7 } },
     { id: `${id}-permalink`, role: 'link', name: `#${n}`, buildName: `Permalink to post #${n}`, origin: `${id}-author`, box: 'height', buildSize: LINE_SIZE },
     button('Quote', 'quote'),
@@ -60,21 +60,22 @@ function post(n: number, index: number, author: string, rank: string): Landmark[
 
 const manifest: BoardManifest = {
   board: '2026-11-06-board-look/04-thread',
+  inks: houseInks,
   size: { width: 1440, height: 1000 },
   build: { moment: '01-main' },
   landmarks: [
     /* The crumb: Index, the thread's board, the thread. The nav above it holds the first link of each name, so the crumb's are the second. */
-    { id: 'crumb-index', role: 'link', name: 'Index', nth: 1, buildNth: 1, buildSize: SMALL_SIZE, buildShift: { y: 8.1 } },
-    { id: 'crumb-board', role: 'link', name: 'General', nth: 1, buildNth: 1, buildSize: SMALL_SIZE, buildShift: { y: 8.1 } },
-    { id: 'title', role: 'heading', name: 'who keeps splatting my posts', buildSize: TITLE_SIZE, buildShift: { y: 16.9 } },
-    { id: 'pager', role: 'navigation', name: 'Pages, top', type: false, buildShift: { x: -39.2, y: 15, width: 39.2 } },
-    { id: 'pager-where', role: 'text', name: 'Page 3 of 3', within: 'pager', buildShift: { x: -39.2, y: 15.3 } },
-    { id: 'pager-1', role: 'link', name: '1', buildName: 'Page 1', within: 'pager', box: 'position', buildShift: { x: -40.9, y: 14 } },
-    { id: 'pager-2', role: 'link', name: '2', buildName: 'Page 2', within: 'pager', box: 'position', buildShift: { x: -26.7, y: 14 } },
-    { id: 'pager-here', role: 'text', name: '3', within: 'pager', box: 'position', buildShift: { x: -12.4, y: 15 } },
-    { id: 'pager-jump', role: 'link', name: 'Jump to latest', within: 'pager', box: 'position', buildShift: { y: 14 } },
-    { id: 'head-author', role: 'text', name: 'Author', box: 'position', buildShift: { y: 19.9 } },
-    { id: 'head-message', role: 'text', name: 'Message', box: 'position', buildShift: { y: 19.9 } },
+    { id: 'crumb-index', role: 'link', name: 'Index', nth: 1, buildNth: 1, buildSize: SMALL_SIZE, buildShift: { y: 22.81 } },
+    { id: 'crumb-board', role: 'link', name: 'General', nth: 1, buildNth: 1, buildSize: SMALL_SIZE, buildShift: { y: 22.81 } },
+    { id: 'title', role: 'heading', name: 'who keeps splatting my posts', buildSize: TITLE_SIZE, buildShift: { y: 31.56 } },
+    { id: 'pager', role: 'navigation', name: 'Pages, top', type: false, buildShift: { x: -39.2, y: 29.66, width: 39.2 } },
+    { id: 'pager-where', role: 'text', name: 'Page 3 of 3', within: 'pager', buildShift: { x: -39.2, y: 30.03 } },
+    { id: 'pager-1', role: 'link', name: '1', buildName: 'Page 1', within: 'pager', box: 'position', buildShift: { x: -40.9, y: 28.66 } },
+    { id: 'pager-2', role: 'link', name: '2', buildName: 'Page 2', within: 'pager', box: 'position', buildShift: { x: -26.7, y: 28.66 } },
+    { id: 'pager-here', role: 'text', name: '3', within: 'pager', box: 'position', buildShift: { x: -12.4, y: 29.66 } },
+    { id: 'pager-jump', role: 'link', name: 'Jump to latest', within: 'pager', box: 'position', buildShift: { y: 28.66 } },
+    { id: 'head-author', role: 'text', name: 'Author', box: 'position', buildShift: { y: 34.56 } },
+    { id: 'head-message', role: 'text', name: 'Message', box: 'position', buildShift: { y: 34.56 } },
     ...post(41, 0, 'Spritey', 'Main Eventer'),
     ...post(42, 1, 'Mrs. Hooligan', 'Midcarder'),
     ...post(43, 2, 'Pipewrench', 'Enhancement Talent'),

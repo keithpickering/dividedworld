@@ -9,8 +9,12 @@
  * board draws it (`UP`); and the buttons are GlassButtons, 48px tall where the board's are 54 (so what follows a button stands 6px higher still),
  * at the glass's own width, so a button is compared by its y and height and its type, not its width. Back, in a bar that holds it alone, is the
  * glass's own width, so it is compared by its y and height too.
+ *
+ * Register's second check, "I've read and agree to the code of conduct" (the conduct plan, Task 5), is a row the board does not draw under the 18+ check's note:
+ * Send a code stands 74px lower under it, on the desktop (15-register.ts) and on the phone (the Register screen of board 18, below).
  */
 import type { BoardManifest, Landmark } from '../../board-match.ts';
+import { withMoves, type Moves } from '../../board-moves.ts';
 
 /** Under the title, the page head's 36px where the board draws 66. */
 const UP = { y: -40 } as const;
@@ -42,7 +46,25 @@ const manifest: BoardManifest = {
   ],
 };
 
-export default manifest;
+/**
+ * The glass's scales (docs/plans/2026-12-03-glass-scales-plan.md, Task 9; docs/plans/2026-12-03-glass-language-design.md section 10): each move below is measured from this board's build before and after the
+ * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
+ *  - The page's top padding is the l step (24px for 27px): the title stands 3px higher, and the email's label 5px (3px, and its box is taller by the `snug` leading, 1.2 for 1.1).
+ *  - Reach a person's 700 is the `strong` weight (800).
+ *  - The aside's column gap is the `4xl` step (96px for the board's 126px: the nearest step breaks nothing, so no sum of steps keeps the 30px): the aside and all it holds stand 30px nearer the form.
+ */
+const SCALES: Moves = {
+  title: { y: -3 },
+  'email-label': { y: -5 },
+  reach: { x: -30, weight: 800 },
+  aside: { x: -30 },
+  'new-heading': { x: -30 },
+  'new-text': { x: -30 },
+  'stuck-heading': { x: -30 },
+  'stuck-text': { x: -30 },
+};
+
+export default withMoves(manifest, SCALES);
 
 /*
  * Board 18, the door on a phone (docs/research/2026-11-05-backfill/18-door-phone.html): four phone screens at 390 by 844 side by side on one page,
@@ -78,7 +100,16 @@ const at = (id: string, role: string, name: string, shift: { x?: number; y?: num
   id, role, name, origin: 'menu', box: 'position', type: false, buildShift: shift, ...more,
 });
 
-export const phone: BoardManifest = {
+/**
+ * The glass's scales (docs/plans/2026-12-03-glass-scales-plan.md, Task 11; docs/plans/2026-12-03-glass-language-design.md section 10): each move below is measured from this board's build before and after the
+ * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
+ *  - Reach a person's address on the phone is the `lead` role at the `strong` weight (800), its words 3.6px wider.
+ */
+const SCALES_REACH_A_PERSON: Moves = {
+  email: { width: 3.6 },
+};
+
+export const phone: BoardManifest = withMoves({
   board: PHONE,
   size: { width: 390, height: 844 },
   build: { story: 'boards-00-sign-in--sign-in-phone' },
@@ -108,7 +139,7 @@ export const phone: BoardManifest = {
         /* The invite's note is one line on one machine and two on another (its words fill the 358px column), so what follows it is held from where it ends. */
         at('invite-note', 'text', 'Your invite link filled this in.', {}, { buildName: 'Registration is by invite for now. Your invite link filled this in.', box: 'none' }),
         at('ack', 'text', 'I am 18 or older.', { y: 12 }, { origin: 'invite-note', originEdge: 'bottom' }),
-        at('send', 'button', 'SEND A CODE', { y: 51.5 }, { nth: 1, buildNth: 0, origin: 'invite-note', originEdge: 'bottom' }),
+        at('send', 'button', 'SEND A CODE', { y: 125.5 }, { nth: 1, buildNth: 0, origin: 'invite-note', originEdge: 'bottom' }),
       ],
     },
     {
@@ -127,14 +158,14 @@ export const phone: BoardManifest = {
       name: 'The front door',
       build: { story: 'boards-00-front-door--front-door-phone' },
       landmarks: [
-        /* The phone's HUD is the build's own height (173px) where the board draws 237, and the board's screen stands at x = 1250 on its page: only its parts are compared, from its corner. */
+        /* The phone's HUD is the build's own height (171.4px) where the board draws 237, and the board's screen stands at x = 1250 on its page: only its parts are compared, from its corner. It is 1.6px shorter than it was: the pitch's two lines are the `snug` leading, 1.2 where they were 1.25 (docs/plans/2026-12-03-glass-language-design.md section 10). */
         { id: 'hud', role: 'region', name: 'Game HUD', type: false, box: 'none' },
         /* The prompt's words are the owner's (board 17's departures): "Who will you play?". */
         at('prompt', 'heading', 'WHO WILL YOU PLAY AS?', { x: -14 }, { buildName: 'WHO WILL YOU PLAY?', within: 'hud', origin: 'hud' }),
-        at('register', 'link', 'REGISTER WITH AN INVITE', { y: -32 }, { within: 'hud', origin: 'hud' }),
-        at('no-invite', 'text', 'No invite? Ask someone who plays.', { y: -57 }, { within: 'hud', origin: 'hud' }),
-        at('sign-in', 'link', 'SIGN IN', { x: 15, y: -52 }, { within: 'hud', origin: 'hud' }),
+        at('register', 'link', 'REGISTER WITH AN INVITE', { y: -33.6 }, { within: 'hud', origin: 'hud' }),
+        at('no-invite', 'text', 'No invite? Ask someone who plays.', { y: -58.2 }, { within: 'hud', origin: 'hud' }),
+        at('sign-in', 'link', 'SIGN IN', { x: 15, y: -53.6 }, { within: 'hud', origin: 'hud' }),
       ],
     },
   ],
-};
+}, {}, { 'Reach a person': SCALES_REACH_A_PERSON });

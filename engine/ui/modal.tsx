@@ -19,6 +19,7 @@ import { useKayfaIfAny } from './context.tsx';
 import { isLeaving } from './glass/Held.tsx';
 import { focusFell, useLayer } from './glass/layer.tsx';
 import './modal.css';
+import { BoardButton } from './button/BoardButton.tsx';
 
 export interface ModalProps {
   readonly title: ReactNode;
@@ -201,7 +202,7 @@ export function Modal({ title, onClose, children, returnFocusTo }: ModalProps) {
       <motion.div ref={box} className="kb-modal" role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1} {...lifted.box}>
         <div className="kb-modal-bar">
           <h2 id={id} className="kb-modal-head">{title}</h2>
-          <button ref={closeButton} type="button" className="kb-button kb-modal-close" onClick={onClose}>Close</button>
+          <BoardButton glyph="cancel" ref={closeButton} type="button" className="kb-modal-close" onClick={onClose}>Close</BoardButton>
         </div>
         {children}
       </motion.div>

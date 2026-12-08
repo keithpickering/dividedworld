@@ -1,0 +1,144 @@
+/*
+ * The Random Event dialog (RandomEvent.tsx; board 04 of docs/research/2026-11-04-cosmetics/): a notice in the old pet-site manner, the title, then the picture beside
+ * the line, then a foot of the way out and the lock's note. The picture stands bare on the smoke (a card is its own frame, and a gear's art needs none), so the box
+ * holds no second box. Every color is a glass token and every size the glass's type; the window is the board's own 760px, and a line with no picture takes a
+ * narrower one, so its words keep a measure a reader can hold.
+ *
+ * An event rarer than common has a tag at the bar's end (`.kb-event-rarity`, handed to the overlay's `aside`): the rarity's gem (glass/gem.css) and "{Rarity} event" in the
+ * glass's label type, in the rarity's color, subtle by the owner's choice. The bar wraps, so on a phone the tag drops under the title and never squeezes it.
+ */
+/* world: glass */
+
+/* The overlay is the glass's (portaled to the body). */
+.kb-event-overlay {
+  width: min(100%, 760px);
+}
+
+.kb-event-overlay[data-kb-event='words'] {
+  width: min(100%, 600px);
+}
+
+.kb-glass-dialog-bar:has(> .kb-event-rarity) {
+  /* The tag stands beside the title while both fit, and drops under it, whole, when they do not (a phone, a larger text size), so the title is never squeezed. */
+  flex-wrap: wrap;
+  row-gap: var(--kb-glass-space-2xs);
+}
+
+.kb-event-rarity {
+  --kb-event-rarity-color: var(--kb-glass-text-2);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kb-glass-space-s);
+  margin: 0 0 0 auto;
+  font-size: var(--kb-glass-type-label-size);
+  /* The bar sets no tracking of its own, so the tag takes the glass's uppercase label tracking, as the menu's tabs do. */
+  letter-spacing: var(--kb-glass-tracking-label);
+  text-transform: uppercase;
+  color: var(--kb-event-rarity-color);
+}
+
+.kb-event-rarity[data-kb-rarity='uncommon'] { --kb-event-rarity-color: var(--kb-glass-sweet); }
+.kb-event-rarity[data-kb-rarity='rare'] { --kb-event-rarity-color: var(--kb-glass-ready); }
+.kb-event-rarity[data-kb-rarity='legendary'] { --kb-event-rarity-color: var(--kb-glass-salty-text); }
+
+.kb-event-rarity .kb-gem {
+  --kb-gem-color: var(--kb-event-rarity-color);
+  width: 16px;
+  height: 16px;
+  /* gem.css sizes the glyph at 0.8em of the gem's own type, which here would be the tag's 20px label, a 16px glyph in a 16px tile. 0.75em of the label (15px at the default text size) makes it 12px, the proportion (about 0.75) of the 22px tile's ~17px glyph. In em, not px, so it follows the player's text size as every glass font size does. */
+  font-size: 0.75em;
+}
+
+.kb-event {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--kb-glass-space-xl);
+  /* The title's own foot (the bar's 12px) and this make the room under the title; the foot below stands further off than either, as the dialog's other group. */
+  margin-top: var(--kb-glass-space-m);
+}
+
+.kb-event-art {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  width: 120px;
+}
+
+.kb-event-art img {
+  display: block;
+  width: 120px;
+  height: 80px;
+  object-fit: contain;
+}
+
+.kb-event-words {
+  min-width: 0;
+}
+
+.kb-event-words p {
+  margin: 0;
+}
+
+/* The line is the event: the lead's size at the body's weight, so a long one reads as a sentence and not a wall of bold, and the found item's name is what stands out in it, in the color of what is earned. */
+.kb-event-line {
+  font-size: var(--kb-glass-type-lead-size);
+  line-height: var(--kb-glass-leading-open);
+  color: var(--kb-glass-text-hi);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.kb-event-line strong {
+  font-weight: var(--kb-glass-weight-strong);
+  color: var(--kb-glass-ready-text);
+}
+
+.kb-event-words .kb-event-found {
+  margin-top: var(--kb-glass-space-s);
+  color: var(--kb-glass-text-2);
+}
+
+/* The foot: the way out at the left, and the lock's note (the HUD's own, frame.css `.kb-hud-secret`) at the right, on the buttons' middle line. */
+.kb-event-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--kb-glass-space-m) var(--kb-glass-space-l);
+  margin-top: var(--kb-glass-space-xl);
+}
+
+.kb-event-secret {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kb-glass-space-xs);
+  margin: 0;
+  font-size: var(--kb-glass-type-label-size);
+  color: var(--kb-glass-text-2);
+}
+
+.kb-event-secret svg {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.3;
+}
+
+/* On a phone the picture stands over the line, and the line is the body's size: the lead's would give a long one six lines in the window. */
+:where(:root[data-kb-layout='phone']) .kb-event {
+  flex-direction: column;
+  gap: var(--kb-glass-space-m);
+}
+
+:where(:root[data-kb-layout='phone']) .kb-event-line {
+  font-size: inherit;
+}
+
+/*
+ * The phone's dialog keeps its words 12px from its border, and a skewed button reaches past its own box at the foot (a tenth of its height) with its focus ring 6px
+ * past that, so the first button, which holds the focus as the dialog opens, would draw its ring on the border. The row stands in by the ring's reach.
+ */
+:where(:root[data-kb-layout='phone']) .kb-event-foot {
+  margin-top: var(--kb-glass-space-l);
+  padding-left: var(--kb-glass-space-s);
+}

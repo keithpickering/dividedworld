@@ -29,8 +29,9 @@ test('a day on the board settles into wallets and standings, once', async () => 
   const db = psqlDb();
   await db.rpc('seed_instance', { payload: scratchSeed(instance) });
 
-  // The day starts where the history ends (an earlier race file commits a window).
-  const start = sql(`select to_jsonb(coalesce(max(ends_at), now()))#>>'{}' from settlements`);
+  // The day starts where the history ends; on a database with no settlement yet, that is the first season's start, since the settlement's windows run
+  // from there (a day written at now() would sit beyond the windows one run settles, which stop short of it).
+  const start = sql(`select to_jsonb(coalesce(max(ends_at), (select min(starts_at) from seasons)))#>>'{}' from settlements`);
   const at = (hours: number) => new Date(Date.parse(start) + hours * 3_600_000).toISOString();
   const ids = JSON.parse(sql(`
     with u as (insert into auth.users (email) values ('e2e-heel@test.invalid'), ('e2e-face@test.invalid'), ('e2e-lurk@test.invalid') returning id, email),
@@ -57,21 +58,23 @@ test('a day on the board settles into wallets and standings, once', async () => 
 
   const heel = Number(sql(`select balance from wallets where account = '${ids['e2e-heel']}'`));
   const lurk = Number(sql(`select balance from wallets where account = '${ids['e2e-lurk']}'`));
-  assert.equal(heel, 20, 'two whole votes of heat on the Heel\'s post');
-  assert.equal(lurk, 0, 'the Lurker reacted early, but one other player is no crowd: no call is paid yet');
+  assert.equal(heel, 40, 'two whole votes of heat on the Heel\'s post, each paying two votes\' worth (heel.heatVotes)');
+  assert.equal(lurk, 2, 'the Lurker reacted early, but one other player is no crowd: no call is paid yet, and the one Act reacted to pays crowd pay (0384) of 0.02');
+  assert.equal(sql(`select string_agg(kind || ':' || change, ',') from wallet_events where account = '${ids['e2e-lurk']}'`), 'crowd:2', 'the Lurker\'s wallet holds the crowd pay alone');
+  assert.equal(sql(`select count(*) from ledger where account = '${ids['e2e-lurk']}'`), '0', 'crowd pay is no ledger line');
   // In the season the window settled into: a debut also wrote a row at 0 in the season the standings read (0030's roster).
-  assert.equal(Number(sql(`select amount from standings where character = '${characters.Pipewrench}' and season = (select season from settlements order by ends_at desc limit 1)`)), 20);
+  assert.equal(Number(sql(`select amount from standings where character = '${characters.Pipewrench}' and season = (select season from settlements order by ends_at desc limit 1)`)), 40);
   assert.equal(sql(`select string_agg(reason, ',' order by reason) from ledger where character = '${characters.Pipewrench}'`), 'heel.drewHeat');
   // The heat is shared on the post it was drawn by, and the Heel reads the share through their own view.
   const shares = JSON.parse(sql(`begin; do $$ begin perform tests.become('${ids['e2e-heel']}'); end $$;
     select coalesce(jsonb_agg(jsonb_build_object('character', character, 'reason', reason, 'act', act, 'quadrant', quadrant, 'amount', amount)), '[]') from my_ledger_shares; rollback;`));
-  assert.deepEqual(shares, [{ character: characters.Pipewrench, reason: 'heel.drewHeat', act: post, quadrant: 'excitedNegative', amount: 20 }], 'the heat, on the post');
+  assert.deepEqual(shares, [{ character: characters.Pipewrench, reason: 'heel.drewHeat', act: post, quadrant: 'excitedNegative', amount: 40 }], 'the heat, on the post');
   // Every ledger line the settlement wrote with shares is what its shares add up to.
   assert.equal(sql(`select count(*) from ledger l join (select ledger, sum(amount) as total from ledger_shares group by ledger) s on s.ledger = l.id where s.total <> l.amount`), '0', 'each line\'s shares add up to it');
 
   const again = await runSettlement(db, instance, until);
   assert.equal(again.status, 'nothing to settle');
-  assert.equal(Number(sql(`select balance from wallets where account = '${ids['e2e-heel']}'`)), 20, 'a second run changes nothing');
+  assert.equal(Number(sql(`select balance from wallets where account = '${ids['e2e-heel']}'`)), 40, 'a second run changes nothing');
 
   // The next day two more players bring the post its crowd of three others: the Lurker's call is
   // paid in that window, by where the post leans then without the Lurker's own vote.
@@ -85,9 +88,9 @@ test('a day on the board settles into wallets and standings, once', async () => 
     ${crowd.map((c, i) => `('${post}', '${c.character}', '${c.account}', 'tomato', 1, '${at(26 + i)}')`).join(',\n    ')}`);
   const second = await runSettlement(db, instance, at(48));
   assert.equal(second.status, 'applied', JSON.stringify(second));
-  assert.equal(Number(sql(`select balance from wallets where account = '${ids['e2e-lurk']}'`)), 10, 'the third other player arrived: the call is paid');
+  assert.equal(Number(sql(`select balance from wallets where account = '${ids['e2e-lurk']}'`)), 12, 'the third other player arrived: the call is paid (10), beside the crowd pay of the window before (2), which the Act does not pay again');
   assert.equal(sql(`select string_agg(reason, ',') from ledger where character = '${characters.Shadow}'`), 'lurker.calledIt');
-  assert.equal(Number(sql(`select balance from wallets where account = '${ids['e2e-heel']}'`)), 40, 'and the Heel two more votes of heat');
+  assert.equal(Number(sql(`select balance from wallets where account = '${ids['e2e-heel']}'`)), 80, 'and the Heel two more votes of heat, at two votes\' worth each');
 });
 
 test('a spin from The System\'s reveal settles like any other, and the settlement goes on', async () => {
@@ -138,7 +141,7 @@ test('a player reacting on two days is paid one vote in all, through the real mi
   sql(`insert into reactions (act, reactor_character, reactor_account, kind, slot, created_at) values
     ('${post}', '${characters['Twice Fan']}', '${ids['e2e-twice-fan']}', 'vomiting', 2, '${at(26)}')`);
   assert.equal((await runSettlement(db, instance, at(48))).status, 'applied');
-  assert.equal(Number(sql(`select sum(amount) from ledger where character = '${characters['Twice Heel']}' and reason = 'heel.drewHeat'`)), 10, 'one vote of heat over two days, not one and a half');
+  assert.equal(Number(sql(`select sum(amount) from ledger where character = '${characters['Twice Heel']}' and reason = 'heel.drewHeat'`)), 20, 'one vote of heat over two days, not one and a half: two votes\' worth for the one vote');
 });
 
 test('two missed days settle as two windows through the real migrations, the halving over each day alone', async () => {
@@ -166,10 +169,10 @@ test('two missed days settle as two windows through the real migrations, the hal
   }
   const out = await runSettlement(db, instance, at(48));
   assert.equal(out.status === 'applied' && out.windows.length, 2);
-  assert.equal(Number(sql(`select sum(amount) from ledger where character = '${characters['Missed Heel']}' and reason = 'heel.drewHeat'`)), 20, 'a whole vote each day, never halved across the two');
+  assert.equal(Number(sql(`select sum(amount) from ledger where character = '${characters['Missed Heel']}' and reason = 'heel.drewHeat'`)), 40, 'a whole vote each day, never halved across the two');
 });
 
-test('the settlement of a season\'s last window announces its debuts and ends in results, and sends both live', async () => {
+test('the settlement of a season\'s last window announces its old Turns and ends in results, and sends both live', async () => {
   const db = psqlDb();
   const start = sql(`select to_jsonb(max(ends_at))#>>'{}' from settlements`);
   const at = (hours: number) => new Date(Date.parse(start) + hours * 3_600_000).toISOString();
@@ -177,15 +180,16 @@ test('the settlement of a season\'s last window announces its debuts and ends in
     with u as (insert into auth.users (email) values ('e2e-tally@test.invalid') returning id),
     a as (insert into accounts (id) select id from u returning id)
     select json_build_object('account', (select id from u))`));
-  // A character made in the window, which debuts at its end; the season's length runs out there.
-  const made = sql(`insert into characters (owner, name, created_at) values ('${ids.account}', 'Debutante', '${at(2)}') returning id`);
-  sql(`insert into class_history (character, class_key, started_at) values ('${made}', 'face', '${at(2)}')`);
+  // A character with an announced Turn queued before Turns were announced at once (0435), which takes effect at the window's end and is announced then; the season's length runs out there.
+  const made = sql(`insert into characters (owner, name, created_at, debuted_at) values ('${ids.account}', 'Debutante', '${at(-48)}', '${at(-48)}') returning id`);
+  sql(`insert into class_history (character, class_key, started_at) values ('${made}', 'face', '${at(-48)}')`);
+  sql(`insert into pending_turns (character, class_key, loudness, show_from, show_to, asked_at) values ('${made}', 'heel', 'announced', false, false, '${at(2)}')`);
   sql(`update settings set value = jsonb_build_object('unit', 'day', 'count', (select extract(day from ('${at(24)}'::timestamptz - starts_at))::integer from seasons where ends_at is null)) where key = 'seasonLength'`);
   const sent: { topic: string; event: string; payload: { kind?: string; id?: string } }[] = [];
   const out = await runSettlement(db, instance, at(24), { deliver: async (m) => { sent.push(...(m as typeof sent)); return 'sent' as const; } });
   assert.equal(out.status, 'applied', JSON.stringify(out));
-  const tally = sql(`select id from acts where kind = 'announce' and character = '${made}' and payload = '{"what": "debut"}'`);
-  assert.ok(tally, 'the debut is announced as the character\'s own Act');
+  const tally = sql(`select id from acts where kind = 'announce' and character = '${made}' and payload = '{"what": "turn"}'`);
+  assert.ok(tally, 'the Turn is announced as the character\'s own Act');
   assert.ok(sent.some((m) => m.event === 'act' && m.payload.id === tally), 'the announcement is sent live');
   // The season's end writes no Act and opens no thread: its results are rows, and the news of them is sent live.
   assert.equal(sql(`select count(*) from acts where kind = 'reveal' and created_at = '${at(24)}'`), '0', 'a season\'s end writes no reveal Act');
@@ -276,7 +280,7 @@ test('a card reversed after its window settled keeps that window\'s Aura, and mo
   assert.equal(t.aura('Gone'), settled, 'the first window\'s Aura stays and the next moves none');
 });
 
-test('a window in which an Earn Gimmick boosts a card\'s Heel is applied, and the next window settles (#452)', async () => {
+test('a window in which an Earn Gimmick boosts a Heel\'s post is applied, and the next window settles (#452)', async () => {
   const db = psqlDb();
   const t = await reversedPlays(db);
   const gone = t.play('Gone');
@@ -285,9 +289,17 @@ test('a window in which an Earn Gimmick boosts a card\'s Heel is applied, and th
     select '${t.characters.Gone}', 'card', thread, id, jsonb_build_object('card', 'heat-magnet', 'message', '', 'config', '{}'::jsonb, 'reach', 'character', 'character', '${t.characters.Gone}', 'targetName', 'Gone', 'ends', '${t.at(60)}'::timestamptz), '${t.at(1.5)}'
     from acts where id = '${gone.post}' returning id`);
   assert.ok(magnet, 'the Gimmick is played');
+  // A flat earn pays on the character's posts, never on a card Act: the Heel posts after the play, and two fans first react to that post inside it.
+  const own = sql(`insert into acts (character, kind, thread, payload, created_at)
+    select '${t.characters.Gone}', 'post', thread, '{"body": "A take of my own."}', '${t.at(2)}' from acts where id = '${gone.post}' returning id`);
+  for (const [i, fan] of (['Fan1', 'Fan2'] as const).entries()) {
+    sql(`insert into reactions (act, reactor_character, reactor_account, kind, slot, created_at) values
+      ('${own}', '${t.characters[fan]}', '${t.who(fan.toLowerCase())}', 'tomato', 1, '${t.at(5 + i)}')`);
+  }
   const first = await runSettlement(db, instance, t.at(24));
   assert.equal(first.status, 'applied', JSON.stringify(first));
   assert.equal(sql(`select count(*) from ledger where character = '${t.characters.Gone}' and reason = 'card.boost' and params ->> 'card' = 'heat-magnet'`), '1', 'the boost is its own entry, naming its card');
+  assert.equal(sql(`select params ->> 'flat' from ledger where character = '${t.characters.Gone}' and reason = 'card.boost' and params ->> 'card' = 'heat-magnet'`), '0.75', 'and the flat it paid');
   assert.ok(Number(sql(`select count(*) from ledger_shares s join ledger l on l.id = s.ledger where l.reason = 'card.boost' and l.character = '${t.characters.Gone}'`)) > 0, 'and has its shares');
   sql(`insert into reactions (act, reactor_character, reactor_account, kind, slot, created_at) values
     ('${gone.card}', '${t.characters.Author}', '${t.who('author')}', 'tomato', 1, '${t.at(26)}')`);

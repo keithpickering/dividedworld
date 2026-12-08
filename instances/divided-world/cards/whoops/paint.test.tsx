@@ -1,12 +1,15 @@
 /**
- * Whoops!'s painter (refinements plan Task 4). jsdom has no canvas, so a 2D context is stubbed two ways: a
+ * Whoops!'s painter (refinements plan Task 4; ink-field plan Task 4). jsdom has no canvas, so a 2D context is stubbed two ways: a
  * recorder that logs every call and style set (for what `paint` draws, and how), and a small one that keeps
  * ImageData (for the pixels `paintSplat` writes, which the e2e in Task 9 sees in a real browser).
  */
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import { covers, fieldAt, fieldGrid, makeSplat, THRESHOLD, type Box } from './splat.ts';
-import { MAX_CANVAS_PX, paint, paintSplat, type PaintLayer } from './paint.ts';
-import { type Stroke } from './scrub.ts';
+import { covers, fieldAt, fieldGrid, makeSplat, unitPx, DESIGN, THRESHOLD, type Box } from './splat.ts';
+import { MAX_CANVAS_PX, STAND_IN_WASH, THIN_FLOOR, THIN_SPAN, paintSplat, paintStandIn, shadeField, type BandView, type StandIn } from './paint.ts';
+import { denseGrid, makeGrid, splatInto, strokesInto, type Grid, type Rect } from './field.ts';
+import { buildLayer } from './build.ts';
+import fixtureJson from './paint.fixture.json';
+import { brushOf, type Stroke } from './scrub.ts';
 
 const realGetContext = HTMLCanvasElement.prototype.getContext;
 afterEach(() => { HTMLCanvasElement.prototype.getContext = realGetContext; });
@@ -35,109 +38,181 @@ function recording() {
 
 const BOX: Box = { w: 400, h: 200 };
 const splat = makeSplat(7);
-const layer = (strokes: readonly Stroke[] = [], alpha = 1): PaintLayer => ({ painted: document.createElement('canvas'), color: '#ff2bd6', strokes, alpha });
-const geo = { dpr: 1, box: BOX, top: 0, left: 0 };
-const canvasOf = () => { const c = document.createElement('canvas'); c.width = 400; c.height = 200; return c; };
+const standIn = (strokes: readonly Stroke[] = []): StandIn => ({ splat, color: '#ff2bd6', strokes });
+/** The whole box as one band at one point a CSS px, and the lower half of it as a band. */
+const WHOLE: BandView = { box: BOX, q: 1, row0: 0, rows: 200 };
+const canvasOf = (w = 400, h = 200) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+/** A grid's size as the whole lattice, for a shading of the whole of it. */
+const size = (g: Grid) => ({ cols: g.cols, rows: g.rows });
 
-describe('paint', () => {
+describe('paintStandIn', () => {
   beforeEach(() => { (globalThis as { Path2D?: unknown }).Path2D ??= class {}; });
+  const wash: Stroke = { tool: 'wash', width: 0.1, aspect: 2, points: [[0.2, 0.5], [0.4, 0.5]] };
+  const pen: Stroke = { tool: 'ink', color: '#19e3ff', width: 0.02, aspect: 2, points: [[0.2, 0.2], [0.4, 0.2]] };
 
-  test('draws one image per live layer onto the ink canvas, and none for a layer at alpha 0', () => {
+  test('draws each ball of the splat as a flat circle in the layer\'s ink, at the ball\'s own center and radius, and a picture of nothing else', () => {
     const calls = recording();
-    paint(canvasOf(), geo, [layer(), layer([], 0), layer([], 0.5)]);
-    const main = calls.filter((c) => c.who === 'main' && c.op === 'drawImage');
-    expect(main).toHaveLength(2);
-    expect(main.map((c) => c.style.globalAlpha)).toEqual([1, 0.5]);
+    paintStandIn(canvasOf(), standIn(), WHOLE);
+    const unit = unitPx(BOX);
+    const arcs = calls.filter((c) => c.op === 'arc');
+    const reaching = splat.balls.filter((b) => b.y * BOX.h + b.r * unit >= 0 && b.y * BOX.h - b.r * unit <= BOX.h);
+    expect(reaching.length).toBeGreaterThan(0);
+    expect(arcs).toHaveLength(reaching.length);
+    reaching.forEach((b, i) => {
+      expect(arcs[i]!.args.slice(0, 3), `ball ${i}`).toEqual([(b.x / DESIGN.w) * BOX.w, b.y * BOX.h, b.r * unit]);
+      expect(arcs[i]!.style.fillStyle).toBe('#ff2bd6');
+    });
+    expect(calls.filter((c) => c.op === 'fill')).toHaveLength(arcs.length);
+    expect(calls.filter((c) => ['drawImage', 'putImageData', 'createImageData', 'getImageData'].includes(c.op)), 'no picture is made or kept').toHaveLength(0);
+    expect(calls[0]!.op).toBe('setTransform');
+    expect(calls.map((c) => c.op).indexOf('clearRect'), 'the canvas is cleared first').toBeLessThan(calls.map((c) => c.op).indexOf('arc'));
   });
 
-  test('a wash is drawn destination-out, a pen source-over in its own color', () => {
+  test('draws a pen stroke and a wash in order, after the balls: the pen flat in its color, the wash destination-out at STAND_IN_WASH with the blur', () => {
     const calls = recording();
-    const wash: Stroke = { tool: 'wash', width: 0.1, aspect: 2, points: [[0.2, 0.5], [0.4, 0.5]] };
-    const pen: Stroke = { tool: 'ink', color: '#19e3ff', width: 0.02, aspect: 2, points: [[0.2, 0.2], [0.4, 0.2]] };
-    paint(canvasOf(), geo, [layer([wash, pen])]);
+    paintStandIn(canvasOf(), standIn([pen, wash]), WHOLE);
     const strokes = calls.filter((c) => c.op === 'stroke');
-    expect(strokes.map((c) => c.who)).toEqual(['work', 'work']);
-    expect(strokes[0]!.style.globalCompositeOperation).toBe('destination-out');
-    expect(strokes[0]!.style.shadowBlur).toBe(2.5);
-    expect(strokes[1]!.style.globalCompositeOperation).toBe('source-over');
-    expect(strokes[1]!.style.strokeStyle).toBe('#19e3ff');
-    expect(strokes[1]!.style.shadowBlur).toBe(0);
+    expect(strokes).toHaveLength(2);
+    expect(calls.map((c) => c.op).lastIndexOf('arc')).toBeLessThan(calls.map((c) => c.op).indexOf('stroke'));
+    expect(strokes[0]!.style.globalCompositeOperation).toBe('source-over');
+    expect(strokes[0]!.style.strokeStyle).toBe('#19e3ff');
+    expect(strokes[0]!.style.globalAlpha).toBe(1);
+    expect(strokes[0]!.style.shadowBlur).toBe(0);
+    expect(strokes[1]!.style.globalCompositeOperation).toBe('destination-out');
+    expect(strokes[1]!.style.globalAlpha).toBe(STAND_IN_WASH);
+    expect(STAND_IN_WASH).toBe(0.5);
+    expect(strokes[1]!.style.shadowBlur).toBe(2.5);
   });
 
-  test('a stroke from a box of another aspect is drawn under the transform that makes its brush that ellipse', () => {
+  test('a stroke from a box of another aspect is drawn under the transform that makes its brush that ellipse, at the lattice\'s density', () => {
     const calls = recording();
     /* Drawn on a 400x200 box (aspect 2); made on a box of aspect 0.5, so across is 0.1 / 2 * 400 = 20 px and down 0.1 / 2 * 0.5 * 200 = 5 px. */
     const s: Stroke = { tool: 'wash', width: 0.1, aspect: 0.5, points: [[0.5, 0.5], [0.6, 0.5]] };
-    paint(canvasOf(), { dpr: 2, box: BOX, top: 3, left: 5 }, [layer([s])]);
+    paintStandIn(canvasOf(800, 400), standIn([s]), { box: BOX, q: 2, row0: 0, rows: 400 });
     const i = calls.findIndex((c) => c.op === 'stroke');
-    const set = calls.slice(0, i).filter((c) => c.who === 'work' && c.op === 'setTransform').at(-1)!;
+    const set = calls.slice(0, i).filter((c) => c.op === 'setTransform').at(-1)!;
     const [a, b, c, d, e, f] = set.args as number[];
     expect([b, c]).toEqual([0, 0]);
     expect(d! / a!).toBeCloseTo(0.5 * 200 / 400, 10);
-    expect([e, f]).toEqual([10, 6]);
+    expect([e, f], 'a band from the first row has no offset').toEqual([0, 0]);
     const width = calls[i]!.style.lineWidth as number;
     expect(width * a! / 2).toBeCloseTo(20 * 2, 10);
     expect(width * d! / 2).toBeCloseTo(5 * 2, 10);
     const moved = calls.slice(0, i).filter((x) => x.op === 'moveTo')[0]!.args as number[];
-    expect(moved[0]! * a! + e!).toBeCloseTo(0.5 * 400 * 2 + 10, 10);
-    expect(moved[1]! * d! + f!).toBeCloseTo(0.5 * 200 * 2 + 6, 10);
+    expect(moved[0]! * a! + e!).toBeCloseTo(0.5 * 400 * 2, 10);
+    expect(moved[1]! * d! + f!).toBeCloseTo(0.5 * 200 * 2, 10);
   });
 
-  test('draws the painted splat scaled to the box, not the splat\'s own size', () => {
+  test('a band is drawn from its own first row: the canvas is moved up by it, and what does not reach the band is not drawn', () => {
     const calls = recording();
-    paint(canvasOf(), { dpr: 2, box: BOX, top: 3, left: 5 }, [layer()]);
-    const d = calls.find((c) => c.who === 'work' && c.op === 'drawImage')!;
-    expect(d.args.slice(1)).toEqual([10, 6, 800, 400]);
+    const low: Stroke = { tool: 'ink', color: '#19e3ff', width: 0.02, aspect: 2, points: [[0.2, 0.9], [0.4, 0.9]] };
+    const high: Stroke = { tool: 'ink', color: '#19e3ff', width: 0.02, aspect: 2, points: [[0.2, 0.1], [0.4, 0.1]] };
+    /* The lower half of the box: rows 100 to 199 at one point a px. */
+    paintStandIn(canvasOf(400, 100), standIn([high, low]), { box: BOX, q: 1, row0: 100, rows: 100 });
+    expect(calls.filter((c) => c.op === 'stroke'), 'only the stroke that reaches the band').toHaveLength(1);
+    const set = calls.filter((c) => c.op === 'setTransform').at(-2)!.args as number[];
+    expect([set[4], set[5]]).toEqual([0, -100]);
+    const unit = unitPx(BOX);
+    for (const arc of calls.filter((c) => c.op === 'arc')) {
+      const y = arc.args[1] as number, r = arc.args[2] as number;
+      expect(y + r >= 100 && y - r <= 200, 'a ball that reaches the band').toBe(true);
+    }
+    expect(calls.filter((c) => c.op === 'arc').length).toBeLessThan(splat.balls.filter((b) => b.r * unit > 0).length + 1);
+  });
+
+  test('leaves no shadow or alpha set, and the transform is the identity again', () => {
+    const calls = recording();
+    paintStandIn(canvasOf(), standIn([wash]), WHOLE);
+    const last = calls.at(-1)!;
+    expect(last.op).toBe('setTransform');
+    expect(last.args).toEqual([1, 0, 0, 1, 0, 0]);
+    expect(last.style.shadowBlur).toBe(0);
+    expect(last.style.globalAlpha).toBe(1);
+    expect(last.style.globalCompositeOperation).toBe('source-over');
+  });
+
+  test.each([[0, 200], [Number.NaN, 200]])('a box of %s by %s draws nothing but the clear', (w, h) => {
+    const calls = recording();
+    paintStandIn(canvasOf(10, 10), standIn([wash]), { box: { w, h }, q: 1, row0: 0, rows: 10 });
+    expect(calls.filter((c) => c.op === 'arc' || c.op === 'stroke')).toHaveLength(0);
+    expect(calls.filter((c) => c.op === 'clearRect')).toHaveLength(1);
   });
 });
 
-describe('paint, scratch and degenerate boxes', () => {
-  beforeEach(() => { (globalThis as { Path2D?: unknown }).Path2D ??= class {}; });
+describe('shadeField', () => {
+  const fixture = fixtureJson as { box: Box; layers: { color: string; px: number[][] }[] };
+  const pixels = (grid: Grid) => ({ width: grid.cols, height: grid.rows, data: new Uint8ClampedArray(grid.cols * grid.rows * 4) });
+  const whole = (grid: Grid): Rect => ({ x0: 0, y0: 0, x1: grid.cols, y1: grid.rows });
 
-  test('the shared scratch is cleared for each layer, and a wash\'s shadow does not leak into the next layer\'s drawImage', () => {
-    const calls = recording();
-    const wash: Stroke = { tool: 'wash', width: 0.1, aspect: 2, points: [[0.2, 0.5], [0.4, 0.5]] };
-    paint(canvasOf(), geo, [layer([wash]), layer([])]);
-    const work = calls.filter((c) => c.who === 'work');
-    expect(work.filter((c) => c.op === 'clearRect')).toHaveLength(2);
-    const clears = work.map((c, i) => (c.op === 'clearRect' ? i : -1)).filter((i) => i >= 0);
-    const draws = work.map((c, i) => (c.op === 'drawImage' ? i : -1)).filter((i) => i >= 0);
-    expect(clears[0]).toBeLessThan(draws[0]!);
-    expect(clears[1]).toBeGreaterThan(draws[0]!);
-    expect(clears[1]).toBeLessThan(draws[1]!);
-    const second = work[draws[1]!]!;
-    expect(second.style.shadowBlur).toBe(0);
-    expect(second.style.shadowColor).toBe('transparent');
-    expect(second.style.globalCompositeOperation).toBe('source-over');
-    for (const d of calls.filter((c) => c.who === 'main' && c.op === 'drawImage')) expect(d.style.shadowBlur ?? 0).toBe(0);
-  });
+  /*
+   * The fixture is the old paintSplat's real output from Chromium's getImageData (see its "about"). A canvas stores
+   * premultiplied 8-bit, so a low-alpha edge pixel comes back with its color rounded by up to ~23 per channel; no
+   * straight-alpha comparison can hold within 1 there. What a player sees is the pixel over the post's paper, so both
+   * are composited over white and over black and compared within 2 per channel, with alpha within 1.
+   */
+  const over = (rgb: number, a: number, paper: number) => rgb * (a / 255) + paper * (1 - a / 255);
 
-  test('the shared scratch is sized to the canvas being painted, so a tall canvas after a wide one never grows it past MAX_CANVAS_PX', () => {
-    const calls = recording();
-    const sized = (w: number, h: number) => {
-      const c = document.createElement('canvas');
-      c.width = w;
-      c.height = h;
-      return c;
-    };
-    const scratchAfter = (w: number, h: number): [number, number] => {
-      calls.length = 0;
-      paint(sized(w, h), { dpr: 1, box: { w, h }, top: 0, left: 0 }, [layer([])]);
-      const scratch = calls.find((c) => c.op === 'drawImage' && c.args.length === 9)!.args[0] as HTMLCanvasElement;
-      return [scratch.width, scratch.height];
-    };
-    for (const [w, h] of [[780, 600], [279, 14307], [988, 4000]] as const) {
-      const [sw, sh] = scratchAfter(w, h);
-      expect([sw, sh], `the scratch after a ${w} by ${h} canvas`).toEqual([w, h]);
-      expect(sw * sh).toBeLessThanOrEqual(MAX_CANVAS_PX);
+  test('the splat alone looks as the old paintSplat did in Chromium: over paper within 2 per channel, alpha within 1, at a few hundred pixels a color', () => {
+    const grid = denseGrid(fixture.box, 1);
+    splatInto(grid, makeSplat(7), fixture.box);
+    for (const { color, px } of fixture.layers) {
+      const out = pixels(grid);
+      shadeField(grid, grid.washed, color, 1, whole(grid), out, size(grid));
+      expect(px.length).toBeGreaterThan(300);
+      for (const [x, y, r, g, b, a] of px as [number, number, number, number, number, number][]) {
+        const o = (y * grid.cols + x) * 4;
+        const ga = out.data[o + 3]!;
+        expect(Math.abs(ga - a), `${color} pixel ${x},${y} alpha: ${ga} vs ${a}`).toBeLessThanOrEqual(1);
+        [r, g, b].forEach((want, c) => {
+          for (const paper of [0, 255]) {
+            const d = Math.abs(over(out.data[o + c]!, ga, paper) - over(want, a, paper));
+            expect(d, `${color} pixel ${x},${y} channel ${c} over ${paper}: ${out.data[o + c]} a${ga} vs ${want} a${a}`).toBeLessThanOrEqual(2);
+          }
+        });
+      }
     }
   });
 
-  test.each([[0, 200], [400, 0], [Number.NaN, 200], [400, Infinity]])('a box of %s by %s draws nothing', (w, h) => {
-    const calls = recording();
-    const wash: Stroke = { tool: 'wash', width: 0.1, aspect: 2, points: [[0.2, 0.5], [0.4, 0.5]] };
-    expect(() => paint(canvasOf(), { dpr: 1, box: { w, h }, top: 0, left: 0 }, [layer([wash])])).not.toThrow();
-    expect(calls.filter((c) => c.op === 'drawImage' || c.op === 'stroke')).toHaveLength(0);
+  /** A grid of one value along a row, shaded: the pixel at the middle. */
+  const plateau = (v: number, washed: 0 | 1) => {
+    const grid = makeGrid(9, 9, 1);
+    grid.values.fill(v);
+    const w = new Uint8Array(81).fill(washed);
+    const out = pixels(grid);
+    shadeField(grid, w, '#202020', 1, { x0: 0, y0: 0, x1: 9, y1: 9 }, out, size(grid));
+    return out.data[(4 * 9 + 4) * 4 + 3]!;
+  };
+
+  test('thinned ink is see-through: a washed point at T + 0.2 has under half the opacity of an unwashed one', () => {
+    const v = THRESHOLD + 0.2;
+    const plain = plateau(v, 0), thin = plateau(v, 1);
+    expect(plain).toBe(255);
+    expect(thin).toBeGreaterThan(0);
+    expect(thin).toBeLessThan(plain * 0.5);
+    expect(thin / 255).toBeCloseTo(THIN_FLOOR + (1 - THIN_FLOOR) * 0.2 / THIN_SPAN, 1);
+    expect([THIN_FLOOR, THIN_SPAN]).toEqual([0.35, 1.2]);
+  });
+
+  test('a rectangle\'s shading equals the whole\'s, inside the rectangle, and writes nothing past one point beyond it', () => {
+    const grid = denseGrid({ w: 120, h: 80 }, 1);
+    splatInto(grid, splat, { w: 120, h: 80 });
+    /* A wash-like dent and a washed mark, then the whole and a rectangle. */
+    for (let y = 30; y < 50; y++) for (let x = 40; x < 70; x++) { grid.values[y * 120 + x]! *= 0.5; grid.washed[y * 120 + x] = 1; }
+    const all = pixels(grid), part = pixels(grid);
+    shadeField(grid, grid.washed, '#ff2bd6', 1, whole(grid), all, size(grid));
+    const rect: Rect = { x0: 35, y0: 25, x1: 75, y1: 55 };
+    shadeField(grid, grid.washed, '#ff2bd6', 1, rect, part, size(grid));
+    let inside = 0;
+    for (let y = 0; y < 80; y++) for (let x = 0; x < 120; x++) {
+      const o = (y * 120 + x) * 4;
+      const grown = x >= rect.x0 - 1 && x < rect.x1 + 1 && y >= rect.y0 - 1 && y < rect.y1 + 1;
+      for (let c = 0; c < 4; c++) {
+        if (grown) expect(part.data[o + c]).toBe(all.data[o + c]);
+        else expect(part.data[o + c]).toBe(0);
+      }
+      if (grown) inside++;
+    }
+    expect(inside).toBe(42 * 32);
   });
 });
 
@@ -229,5 +304,53 @@ describe('paintSplat', () => {
     for (let i = 0; i < box.w * box.h; i++) if (img.data[i * 4 + 3]! > 0) { brightest = Math.max(brightest, lum(i)); darkest = Math.min(darkest, lum(i)); }
     expect(brightest).toBeGreaterThan(0x20 + 20);
     expect(darkest).toBeLessThan(0x20);
+  });
+});
+
+describe('bands shade as the whole does', () => {
+  const box: Box = { w: 390, h: 1400 };
+  const SEED = 11, COLOR = '#2a6df4';
+  const pen = (points: [number, number][], extra: object = {}): Stroke => ({ tool: 'ink', color: '#101010', ...brushOf(14, box), points, ...extra });
+  const wash = (points: [number, number][]): Stroke => ({ tool: 'wash', ...brushOf(26, box), points });
+  /* Lines that cross each band's edge (512 and 1,024 CSS px, which are shares 0.3657 and 0.7314 of the box), a dab on one, and a wash over the pen. */
+  const strokes: Stroke[] = [
+    pen([[0.2, 0.34], [0.5, 0.39], [0.7, 0.37]], { drops: 2 }),
+    wash([[0.1, 0.36], [0.45, 0.375], [0.8, 0.36]]),
+    pen([[0.3, 0.7], [0.4, 0.76]], { drops: 3 }),
+    wash([[0.35, 0.7314]]),
+    wash([[0.3, 0.72], [0.45, 0.74]]),
+    pen([[0.6, 0.1], [0.6, 0.98]]),
+  ];
+  const wholePicture = () => {
+    const grid = denseGrid(box, 1);
+    const pixels = (g: Grid) => ({ width: g.cols, height: g.rows, data: new Uint8ClampedArray(g.cols * g.rows * 4) });
+    const whole = (g: Grid): Rect => ({ x0: 0, y0: 0, x1: g.cols, y1: g.rows });
+    splatInto(grid, makeSplat(SEED), box);
+    strokesInto(grid, box, strokes);
+    const out = pixels(grid);
+    shadeField(grid, grid.washed, COLOR, 1, whole(grid), out, size(grid));
+    return out.data;
+  };
+
+  test('the image bytes of bands of 512, laid together, equal the whole post\'s picture exactly', () => {
+    const want = wholePicture();
+    const cols = 390, lattice = 1400;
+    const got = new Uint8ClampedArray(want.length);
+    let at = 0;
+    for (let row0 = 0; row0 < lattice; row0 += 512) {
+      const rows = Math.min(512, lattice - row0);
+      const built = buildLayer({ seed: SEED, color: COLOR, box, density: 1, strokes, band: { row0, rows } });
+      expect([built.image.width, built.image.height], `band at ${row0}`).toEqual([cols, rows]);
+      got.set(built.image.data, at);
+      at += built.image.data.length;
+    }
+    expect(at).toBe(want.length);
+    let first = -1;
+    for (let i = 0; i < want.length; i++) if (got[i] !== want[i]) { first = i; break; }
+    const pixel = Math.floor(first / 4);
+    expect(first < 0 ? 'equal' : `first difference at byte ${first} (row ${Math.floor(pixel / cols)}, column ${pixel % cols}, channel ${first % 4}): ${got[first]} vs ${want[first]}`).toBe('equal');
+    let ink = 0;
+    for (let i = 3; i < want.length; i += 4) if (want[i]! > 0) ink++;
+    expect(ink, 'the picture has ink in it').toBeGreaterThan(5000);
   });
 });

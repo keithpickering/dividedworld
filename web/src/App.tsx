@@ -4,14 +4,20 @@
  */
 import { AnimatePresence, useIsPresent } from 'motion/react';
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { failureKind } from '../../engine/ui/data/api.ts';
 import type { AlertsPage, BoardPage, Boot, ContactLink, Estimate, IndexPage, KayfaApi, MyCharactersPage, MyInvite, ProfilePage, QueuePage, RecordPage, ScreenSettings, SeasonPage, Session, ThreadPage, UpdatesPage } from '../../engine/ui/data/api.ts';
 import { fallbackSettings } from './data/settings.ts';
 import { BootProvider } from '../../engine/ui/boot.tsx';
+import { EndSplash } from '../../engine/ui/frame/splash/handoff.ts';
 import { CannotDisplay } from '../../engine/ui/frame/Unavailable.tsx';
 import { applyAppearance } from '../../engine/ui/appearance.ts';
 import { setTiltPreference } from '../../engine/ui/shine/tilt.ts';
+import { setSoundPreference } from '../../engine/ui/audio/sound.ts';
+import { DEFAULT_PREFERENCES } from '../../engine/ui/data/api.ts';
+import { cryptoChance, fromAddress, type Chance } from '../../engine/ui/chance.ts';
 import { KayfaProvider } from '../../engine/ui/context.tsx';
 import { BoardScreen } from '../../engine/ui/board/Board.tsx';
+import { LinkHandProvider } from '../../engine/ui/account/LinkHand.tsx';
 import { AccountGate } from '../../engine/ui/account/OpenAccount.tsx';
 import { ProfileScreen } from '../../engine/ui/profile/Profile.tsx';
 import { RecordScreen } from '../../engine/ui/profile/Record.tsx';
@@ -20,24 +26,26 @@ import { keepBoardPlace } from '../../engine/ui/glass/back.ts';
 import { Leaving, useRest } from '../../engine/ui/glass/Held.tsx';
 import { crossingPinned, useFeel, type PinnedExit } from '../../engine/ui/glass/motion.ts';
 import { hudTabRect } from '../../engine/ui/frame/hud-tab.ts';
-import { applyGlass, installGlassFonts, type GlassSurface } from '../../engine/ui/glass/index.ts';
+import { applyGlass, installGlassFonts } from '../../engine/ui/glass/index.ts';
 import { Page as GlassPage } from '../../engine/ui/glass/Page.tsx';
 import { IndexScreen } from '../../engine/ui/index/Index.tsx';
 import { PlayerProvider, usePlayer, type PlayerInitial } from '../../engine/ui/player.tsx';
 import { seasonAt } from '../../engine/ui/season/Season.tsx';
+import { Captions } from '../../engine/ui/audio/Captions.tsx';
 import { SendToWelcome } from '../../engine/ui/welcome/Welcome.tsx';
 import { SettlementOnLoad } from '../../engine/ui/log/Settlement.tsx';
-import { match, RouterProvider, useLocation, useNavigate, useRouterAccount, useRouterInternals } from '../../engine/ui/router.tsx';
+import { LOAD_LIMIT_MS, match, RouterProvider, useLocation, useNavigate, useRouterAccount, useRouterInternals } from '../../engine/ui/router.tsx';
 import { effectCards } from '../../engine/ui/cards/plays.ts';
 import { boardKey, loadBoard, loadIndex, loadProfile, loadRecord, loadSearch, loadThread, recordKey, searchKey, threadKey, type LoadEnv, type ScreenDoc, type SearchDoc } from '../../engine/ui/screen-docs.ts';
 import { SearchScreen } from '../../engine/ui/search/SearchScreen.tsx';
-import { Routes, type Failures, type Route } from '../../engine/ui/routes.tsx';
+import { Routes, type DisplayFailure, type Failures, type Route } from '../../engine/ui/routes.tsx';
 import { ESTIMATE_WAIT_MS, lazyScreen } from '../../engine/ui/glass-docs.ts';
 import { glassRoutes, type GlassScreens } from '../../engine/ui/glass-routes.tsx';
 import { GlassCannotDisplay, GlassCannotFind } from '../../engine/ui/glass/Unavailable.tsx';
 import { ThreadScreen } from '../../engine/ui/thread/Thread.tsx';
 import { instance } from '../../instances/divided-world/index.ts';
 import { instanceUi } from '../../instances/divided-world/ui/index.ts';
+import { GLASS, isGlass } from './glass-paths.ts';
 
 /*
  * The glass screens, the admin queue and the vending machine load on first use, so the board's first script is the board's
@@ -57,9 +65,15 @@ const screens: GlassScreens = {
   updates: lazyScreen(() => import('../../engine/ui/updates/Updates.tsx').then((m) => ({ default: m.UpdatesScreen }))),
   guide: lazyScreen(() => import('../../engine/ui/guide/Guide.tsx').then((m) => ({ default: m.GuideScreen }))),
   contact: lazyScreen(() => import('../../engine/ui/contact/Contact.tsx').then((m) => ({ default: m.ContactScreen }))),
+  conduct: lazyScreen(() => import('../../engine/ui/conduct/Conduct.tsx').then((m) => ({ default: m.ConductScreen }))),
+  license: lazyScreen(() => import('../../engine/ui/license/License.tsx').then((m) => ({ default: m.LicenseScreen }))),
   welcome: lazyScreen(() => import('../../engine/ui/welcome/Welcome.tsx').then((m) => ({ default: m.WelcomeScreen }))),
   queue: lazyScreen(() => import('../../engine/ui/admin/Queue.tsx').then((m) => ({ default: m.QueueScreen }))),
+  reports: lazyScreen(() => import('../../engine/ui/admin/Reports.tsx').then((m) => ({ default: m.ReportsScreen }))),
   machine: lazyScreen(() => import('../../engine/ui/admin/Machine.tsx').then((m) => ({ default: m.MachineScreen }))),
+  trophies: lazyScreen(() => import('../../engine/ui/admin/Trophies.tsx').then((m) => ({ default: m.TrophiesScreen }))),
+  jobs: lazyScreen(() => import('../../engine/ui/admin/Jobs.tsx').then((m) => ({ default: m.JobsScreen }))),
+  wardrobe: lazyScreen(() => import('../../engine/ui/wardrobe/Wardrobe.tsx').then((m) => ({ default: m.Wardrobe }))),
   log: lazyScreen(() => import('../../engine/ui/log/Log.tsx').then((m) => ({ default: m.LogScreen }))),
   settlement: lazyScreen(() => import('../../engine/ui/log/Settlement.tsx').then((m) => ({ default: m.SettlementScreen }))),
 };
@@ -95,48 +109,12 @@ function routesFor(env: LoadEnv): readonly Route[] {
 
 /** What a glass page shows for a load that failed or an address that is not there: the glass's own plain screens, not the board's. */
 const GLASS_FAILURES: Failures = {
-  display: ({ onRetry }) => <GlassCannotDisplay onRetry={onRetry} />,
+  display: ({ kind, onRetry }) => <GlassCannotDisplay kind={kind} onRetry={onRetry} />,
   find: () => <GlassCannotFind />,
-};
-
-/**
- * The routes that are glass pages (the glass build's Task 1.4), each with the surface whose smoke it
- * stands on, its screen drawn on the glass itself; every other route is a board page, in the frame
- * with its banner and Game HUD.
- */
-const GLASS: Readonly<Record<string, GlassSurface>> = {
-  '/characters': 'characters',
-  '/characters/new': 'characters',
-  '/characters/edit': 'characters',
-  '/invites': 'account',
-  '/settings': 'settings',
-  '/sign-in': 'account',
-  '/register': 'account',
-  '/season': 'rankings',
-  /* The old addresses are glass too, so a move to the season page stays on the glass. */
-  '/rankings': 'rankings',
-  '/standings': 'rankings',
-  '/vending': 'vending',
-  /* Updates stands on the page smoke of Settings, Log and Rankings: no surface of its own, so no instance must name another recipe. */
-  '/updates': 'settings',
-  /* The Strategy Guide stands on the same page smoke, for the same reason. */
-  '/guide': 'settings',
-  /* Reach a person stands on the same page smoke, for the same reason, and is readable signed out. */
-  '/contact': 'settings',
-  /* The welcome stands on the same page smoke, for the same reason. */
-  '/welcome': 'settings',
-  /* Alerts stands on the same page smoke as Updates, for the same reason: no surface of its own. */
-  '/alerts': 'settings',
-  '/admin/queue': 'settings',
-  '/admin/machine': 'settings',
-  '/log': 'log',
-  '/log/settlement': 'settlement',
 };
 
 /** The glass pages drawn with no menu bar: the settlement's summary, a screen of results whose ways out are its own. */
 export const NO_MENU: ReadonlySet<string> = new Set(['/log/settlement']);
-
-const isGlass = (path: string): boolean => Object.hasOwn(GLASS, path);
 
 /** Every move into the glass keeps the board's place for Back, and every move out forgets it (engine/ui/glass/back.ts). */
 const keepPlace = keepBoardPlace(isGlass);
@@ -169,11 +147,12 @@ function Appearance({ api, boot }: { readonly api: KayfaApi; readonly boot: Boot
     /* The device's look first, on every change of account: the last account's never stands for the next. */
     applyAppearance(document, { theme: 'system', motion: 'system' }, instanceUi.themes, instanceUi.glass);
     setTiltPreference('off');
+    setSoundPreference(DEFAULT_PREFERENCES);
     if (!session.account) return;
     /* Boot's preferences are this account's; a session that changed after boot is read again until boot is. */
-    if (boot) { applyAppearance(document, boot.preferences, instanceUi.themes, instanceUi.glass); setTiltPreference(boot.preferences.tilt); return; }
+    if (boot) { applyAppearance(document, boot.preferences, instanceUi.themes, instanceUi.glass); setTiltPreference(boot.preferences.tilt); setSoundPreference(boot.preferences); return; }
     let live = true;
-    void api.preferences().then((p) => { if (live) { applyAppearance(document, p, instanceUi.themes, instanceUi.glass); setTiltPreference(p.tilt); } }, () => { /* keep the device's choice */ });
+    void api.preferences().then((p) => { if (live) { applyAppearance(document, p, instanceUi.themes, instanceUi.glass); setTiltPreference(p.tilt); setSoundPreference(p); } }, () => { /* keep the device's choice */ });
     return () => { live = false; };
   }, [api, session.account, boot]);
   return null;
@@ -208,9 +187,12 @@ function Shell({ routes }: { readonly routes: readonly Route[] }) {
   }
   const content = (
     <AccountGate>
-      <Suspense fallback={<div aria-busy="true" />}>
-        <Routes key={mountedFor.n} routes={routes} {...(surface ? { failures: GLASS_FAILURES } : {})} />
-      </Suspense>
+      {/* The emailed link in hand is the sign-in page's alone, and outlives the screen starting afresh under the account it signed in: the provider sits above the keyed Routes, in each world's own content. */}
+      <LinkHandProvider>
+        <Suspense fallback={<div aria-busy="true" />}>
+          <Routes key={mountedFor.n} routes={routes} {...(surface ? { failures: GLASS_FAILURES } : {})} />
+        </Suspense>
+      </LinkHandProvider>
       {/* A world that is leaving moves nobody: what a board page does on its own (below) stops with its exit, not at its end (the crossing, below). */}
       <WhilePresent>
         {/* The first load of a board page after a settlement the device has not seen opens its summary (engine/ui/log/Settlement.tsx). */}
@@ -251,6 +233,7 @@ function Shell({ routes }: { readonly routes: readonly Route[] }) {
   const { exitRested, onRest } = useRest(world);
   const leave: PinnedExit = { scrollY: window.scrollY, rested: exitRested };
   return (
+    <>
     <AnimatePresence initial={false} custom={leave}>
       {surface
         ? (
@@ -263,6 +246,9 @@ function Shell({ routes }: { readonly routes: readonly Route[] }) {
         )
         : <Leaving key="board" pin holdUntil={feel ? holdBoard : undefined} className="kb-world" data-kb-world="board"><Frame>{content}</Frame></Leaving>}
     </AnimatePresence>
+    {/* The caption bar is the page's, once, outside both worlds: the glass pages play sound too, and it stands above the HUD where there is one (--kb-hud-measured, 0px fallback) and at the screen's bottom where there is none. Sound captions are never behind a sign-in. */}
+    <Captions />
+    </>
   );
 }
 
@@ -277,8 +263,8 @@ function useGlass() {
   }, []);
 }
 
-/** Read once, at load, while the address still names the fixture. At the board match's fixture a screen's chance is fixed (the Vending sign is its first marquee), so a board is compared to the same screen each time. */
-const FIXED_CHANCE: { readonly random?: () => number } = new URLSearchParams(window.location.search).get('fixture') === 'boards' ? { random: () => 0 } : {};
+/* Read once at load. The end-to-end build's chance is seeded from the address (engine/ui/chance.ts); a player's is real. */
+const CHANCE: Chance = import.meta.env.MODE === 'e2e' ? fromAddress(window.location.search) : cryptoChance();
 
 /** How long after boot and the first load the estimate is waited for before the page draws without it. */
 export { ESTIMATE_WAIT_MS };
@@ -301,9 +287,15 @@ interface Known {
   session: Promise<Session> | null;
   live: Session | null;
   settings: ScreenSettings | null;
+  /** The signed-out stand-in a failed session read became (by identity), so that "could not tell" is not read as "signed out". */
+  unread: Session | null;
 }
 
-const sessionOnce = (api: KayfaApi, known: Known): Promise<Session> => (known.session ??= api.session().catch((): Session => ({ signedIn: false, account: null })));
+const sessionOnce = (api: KayfaApi, known: Known): Promise<Session> => (known.session ??= api.session().catch((): Session => {
+  const stand: Session = { signedIn: false, account: null, bar: null, conductAccepted: true };
+  known.unread = stand;
+  return stand;
+}));
 
 /**
  * The first page draws once (the forum-load plan, Tasks 12 and 13, and the design, section 3): boot and the estimate start together once
@@ -329,7 +321,8 @@ function Booted({ api, known, first, children }: { readonly api: KayfaApi; reado
   const [boot, setBoot] = useState<Boot | null>(first);
   /* The loaders ask the session as it is now: set before the router is told of an account that changed, which reads the page again. */
   useLayoutEffect(() => { known.live = session; }, [known, session]);
-  useRouterAccount(session.account);
+  /* A session the read failed on is not known to be signed out (a signed-in player reloading offline), so the router is told nothing yet. */
+  useRouterAccount(session === known.unread ? undefined : session.account);
   useEffect(() => {
     if (!session.signedIn) { if (boot !== null) setBoot(null); return; }
     if (boot !== null && boot.account === session.account) return;
@@ -350,7 +343,7 @@ function Booted({ api, known, first, children }: { readonly api: KayfaApi; reado
 /**
  * The page waits, empty and busy, for the first load (boot) and for the first route's load: both started together, so the page is as slow as
  * the slower of the two, never the two in a row. The routes are handed to the router at once, which starts the first route's load; a route
- * without a loader needs none.
+ * without a loader needs none. What draws in place of the wait ends the first-load splash in the commit it mounts in.
  */
 function Gate({ routes, ready, children }: { readonly routes: readonly Route[]; readonly ready: boolean; readonly children: ReactNode }) {
   const { shown, attach } = useRouterInternals();
@@ -361,7 +354,7 @@ function Gate({ routes, ready, children }: { readonly routes: readonly Route[]; 
   const waiting = loads && !shown.ready && !shown.failure;
   if (!opened && ready && !waiting) setOpened(true);
   if (!ready || (!opened && waiting)) return <main className="kb-page" aria-busy="true" />;
-  return <>{children}</>;
+  return <><EndSplash />{children}</>;
 }
 
 const EFFECTS: readonly string[] = [...effectCards(instanceUi)];
@@ -369,9 +362,9 @@ const EFFECTS: readonly string[] = [...effectCards(instanceUi)];
 export function App({ api }: { readonly api: KayfaApi }) {
   useGlass();
   const [first, setFirst] = useState<FirstLoad | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<DisplayFailure | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const known = useRef<Known>({ session: null, live: null, settings: null });
+  const known = useRef<Known>({ session: null, live: null, settings: null, unread: null });
   const routes = useMemo(() => routesFor({
     api,
     signedIn: () => known.current.live?.signedIn ?? sessionOnce(api, known.current).then((s) => s.signedIn),
@@ -380,25 +373,27 @@ export function App({ api }: { readonly api: KayfaApi }) {
   }), [api]);
   useEffect(() => {
     let live = true;
-    setFailed(false);
-    void firstLoad(api, known.current).then((f) => { if (live) { known.current.settings = f.settings; setFirst(f); } }, () => { if (live) setFailed(true); });
-    return () => { live = false; };
+    setFailed(null);
+    /* The first load has no other limit once the app claims the splash (the router's LOAD_LIMIT_MS bounds only the route's load): one that has not settled by then ends in CannotDisplay with Try again, and an answer after that is ignored (issue #1301). */
+    const limit = setTimeout(() => { if (live) { live = false; setFailed('silent'); } }, LOAD_LIMIT_MS);
+    void firstLoad(api, known.current).then((f) => { clearTimeout(limit); if (live) { known.current.settings = f.settings; setFirst(f); } }, (error: unknown) => { clearTimeout(limit); if (live) setFailed(failureKind(error)); });
+    return () => { live = false; clearTimeout(limit); };
   }, [api, attempt]);
-  const retry = useCallback(() => { known.current.session = null; setFirst(null); setAttempt((n) => n + 1); }, []);
+  const retry = useCallback(() => { known.current.session = null; known.current.unread = null; setFirst(null); setAttempt((n) => n + 1); }, []);
   const initial: PlayerInitial | null = first ? { session: first.session, boot: first.boot, estimate: first.estimate, ...(first.estimateLater ? { estimateLater: first.estimateLater } : {}) } : null;
   return (
     <RouterProvider onMove={keepPlace}>
       {failed
         /* No boot: the bare page, with the instance's own words and the way to try again. */
         ? (
-          <KayfaProvider value={{ api, instance, ui: instanceUi, settings: fallbackSettings, ...FIXED_CHANCE }}>
-            <main className="kb-page"><CannotDisplay address={window.location.pathname + window.location.search} onRetry={retry} /></main>
+          <KayfaProvider value={{ api, instance, ui: instanceUi, settings: fallbackSettings, chance: CHANCE }}>
+            <main className="kb-page"><EndSplash /><CannotDisplay kind={failed} address={window.location.pathname + window.location.search} onRetry={retry} /></main>
           </KayfaProvider>
         )
         : (
           <Gate routes={routes} ready={first !== null}>
             {first && initial && (
-              <KayfaProvider value={{ api, instance, ui: instanceUi, settings: first.settings, ...FIXED_CHANCE }}>
+              <KayfaProvider value={{ api, instance, ui: instanceUi, settings: first.settings, chance: CHANCE }}>
                 <PlayerProvider api={api} initial={initial}>
                   <Booted api={api} known={known.current} first={first.boot}>
                     <Shell routes={routes} />

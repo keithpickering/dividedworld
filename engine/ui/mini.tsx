@@ -10,7 +10,7 @@ import { sameYear } from './postbit/dates.ts';
 import { Link } from './router.tsx';
 import { usePlayer } from './player.tsx';
 import { useBoot } from './boot.tsx';
-import { useKayfa } from './context.tsx';
+import { useKayfa, useKayfaIfAny } from './context.tsx';
 import './mini.css';
 
 /** A character's square avatar, or its initial where it has none. Decoration: the name beside it says who. */
@@ -32,6 +32,22 @@ export function Who({ character, name, children }: { readonly character: Charact
 }
 
 /**
+ * A character's name and avatar as one link to its profile, in a `kb-who` box so the two never part across a line. The avatar is
+ * decoration (`Mini` hides it), so the link's accessible name is the character's name alone. `avatar` false draws the name link alone.
+ * This is the one piece every screen draws a linked character with.
+ */
+export function CharacterLink({ id, character, name, avatar = true }: { readonly id: string; readonly character: Character | undefined; readonly name: string; readonly avatar?: boolean }) {
+  return (
+    <span className="kb-who">
+      <Link to={`/c/${encodeURIComponent(id)}`} className="kb-who-link">
+        {avatar && <Mini character={character} name={name} />}
+        <span className="kb-who-name">{name}</span>
+      </Link>
+    </span>
+  );
+}
+
+/**
  * The head of a post-like row, a media object: the avatar and the name, one `Who` unit. `id` is the character's id,
  * which is given apart from `character` because the character may not be loaded yet while its id is known; it is
  * required, and null is the staff (the instance's `staffWord`). `link` draws the name as the profile link, false as
@@ -45,9 +61,10 @@ export function Byline({ character, name, link, id, avatar = true }: { readonly 
     return avatar ? <Who character={undefined} name="S">{staff}</Who> : staff;
   }
   const shown = name ?? character?.name ?? 'A character';
+  if (link) return <CharacterLink id={id} character={character} name={shown} />;
   return (
     <Who character={character} name={name ?? character?.name ?? 'A'}>
-      {link ? <Link to={`/c/${encodeURIComponent(id)}`}>{shown}</Link> : <span className="kb-byline-name">{shown}</span>}
+      <span className="kb-byline-name">{shown}</span>
     </Who>
   );
 }
@@ -56,7 +73,7 @@ export function Byline({ character, name, link, id, avatar = true }: { readonly 
  * "just now", "2 min ago", "3 hr ago", "yesterday", "5 days ago", then a date. On a phone (`dropYear`) a date in the current year, by
  * `nowMs`, is "Oct 5" and not "Oct 5, 2026": the 2003 board's phone folds its rows to one line, and a date never breaks.
  */
-export function ago(iso: string, nowMs = Date.now(), dropYear = false): string {
+export function ago(iso: string, nowMs: number, dropYear = false): string {
   const diff = Math.max(0, nowMs - Date.parse(iso));
   const minute = 60_000;
   if (diff < minute) return 'just now';
@@ -70,8 +87,11 @@ export function ago(iso: string, nowMs = Date.now(), dropYear = false): string {
 }
 
 export function Ago({ at, now }: { readonly at: string; readonly now?: number }) {
+  const kayfa = useKayfaIfAny();
   const narrow = useNarrow();
-  return <time dateTime={at} title={new Date(at).toLocaleString('en-US')}>{ago(at, now, narrow)}</time>;
+  const clock = now ?? kayfa?.api.now();
+  if (clock === undefined) throw new Error('a time is read against a clock: the page gives one (a KayfaProvider) or the caller does (`now`)');
+  return <time dateTime={at} title={new Date(at).toLocaleString('en-US')}>{ago(at, clock, narrow)}</time>;
 }
 
 /**

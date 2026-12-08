@@ -31,10 +31,10 @@ function world(o: { hooTurns?: boolean } = {}) {
   const { thread } = seed.thread('general', pipe, 'a thread', 'Opening.', { at: at(27) });
   const p2 = seed.post(thread, pipe, 'Pipewrench speaks.', { at: at(28, 10) });
   seed.wallet(me, 290);
-  seed.turn(pipe, 'face', { loudness: 'announced', showFrom: true });
-  if (o.hooTurns) seed.turn(hoo, 'heel', { loudness: 'announced', showFrom: true });
+  seed.turn(pipe, 'face', { loudness: 'silent' });
+  if (o.hooTurns) seed.turn(hoo, 'heel', { loudness: 'silent' });
   seed.settle({
-    at: at(29, 8, 17), debut: false, turns: true,
+    at: at(29, 8, 17), turns: true,
     ledger: [
       { character: pipe, reason: 'heel.drewHeat', amount: 330, shares: [{ act: p2, quadrant: 'excitedNegative', amount: 330 }] },
       { character: pipe, reason: 'heel.shrugged', amount: -5, shares: [{ act: p2, quadrant: 'calmPositive', amount: -5 }] },
@@ -63,6 +63,13 @@ async function openSummary(fake: Fake, me: string, hud: string) {
   return renderIn(fake, <><LoadedLog /><Where /></>, { path: '/log/settlement', ...((await fake.session()).signedIn ? { boot: await fake.boot() } : {}) });
 }
 
+/*
+ * The page's Esc listener is attached in an effect, and a find* resolves on the DOM the render committed, which under load can be before
+ * that effect has run: a key pressed then reaches no listener and is never retried (the one flake in CI's 4320 UI tests). Flush the pending
+ * effects before pressing a key.
+ */
+const settled = () => act(async () => {});
+
 afterEach(() => { vi.restoreAllMocks(); localStorage.clear(); });
 
 describe('the settlement\'s summary', () => {
@@ -90,6 +97,36 @@ describe('the settlement\'s summary', () => {
     expect(screen.getByText('Your wallet holds at most 6.00, so 0.15 of this was not added.')).toBeInTheDocument();
   });
 
+  test('two lines of one reason and two cards render both, with no duplicate-key warning', async () => {
+    const { fake, me, pipe } = world();
+    fake.seed.settle({
+      at: at(30, 8, 17),
+      ledger: [
+        { character: pipe, reason: 'card.ride', amount: 7, params: { card: 'y' } },
+        { character: pipe, reason: 'card.ride', amount: 3, params: { card: 'x' } },
+      ],
+    });
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await openSummary(fake, me, pipe);
+    const list = await screen.findByRole('list', { name: /^Why, in plain words/u });
+    expect(within(list).getAllByRole('listitem').filter((li) => li.querySelector('[data-kb-amount]')!.textContent === '+0.07' || li.querySelector('[data-kb-amount]')!.textContent === '+0.03')).toHaveLength(2);
+    expect(errors.mock.calls.map((c) => String(c[0])).filter((m) => /same key/u.test(m))).toEqual([]);
+  });
+
+  test('gives each line\'s amount to the instance\'s words, so a boost that takes pay back is worded apart from one that pays', async () => {
+    const { fake, me, pipe } = world();
+    fake.seed.settle({
+      at: at(30, 8, 17),
+      ledger: [
+        { character: pipe, reason: 'card.boost', amount: 6, params: { card: 'y' } },
+        { character: pipe, reason: 'card.boost', amount: -4, params: { card: 'x' } },
+      ],
+    });
+    await openSummary(fake, me, pipe);
+    const list = await screen.findByRole('list', { name: /^Why, in plain words/u });
+    expect(within(list).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Boost: paid more+0.06', 'Boost: took pay back−0.04']);
+  });
+
   test('shows the rank change and the Turn that took effect, as the log\'s lines do', async () => {
     const { fake, me, pipe } = world();
     await openSummary(fake, me, pipe);
@@ -101,7 +138,25 @@ describe('the settlement\'s summary', () => {
     const turn = screen.getByRole('region', { name: 'Turn' });
     expect(within(turn).getByText('Heel')).toBeInTheDocument();
     expect(within(turn).getByText('Face')).toBeInTheDocument();
-    expect(turn.textContent).toContain('Pipewrench\'s Turn took effect. From the Oct 29 settlement she scores as a Face. Her own Promo announced it, with the old class, in Season 1: Who Turned.');
+    expect(turn.textContent).toContain('Pipewrench\'s Turn took effect. From the Oct 29 settlement she scores as a Face. It was announced in Season 1: Who Turned, with the old class.');
+  });
+
+  test('a Turn announced ahead, when it was asked, reads its announcement at the landing: the thread and the old class', async () => {
+    const fake = buildWorld();
+    const { seed } = fake;
+    seed.season({ number: 1, startsAt: new Date(at(1, 0)).toISOString() });
+    const me = seed.account('me');
+    const pipe = seed.character(me, 'Pipewrench', 'heel', { at: at(2), pronouns: PRONOUN_PRESETS.she });
+    const { thread } = seed.thread('general', pipe, 'Where the Turn is said', 'Opening.', { at: at(27) });
+    seed.wallet(me, 290);
+    fake.signInAs(me);
+    /* The announcement is written now, ahead of the settlement; nothing writes another when the Turn lands (0435). */
+    expect((await fake.turn(pipe, 'face', 'announced', true, false, thread)).ok).toBe(true);
+    seed.settle({ at: at(29, 8, 17), turns: true, ledger: [{ character: pipe, reason: 'heel.drewHeat', amount: 100 }] });
+    await openSummary(fake, me, pipe);
+    const turn = await screen.findByRole('region', { name: 'Turn' });
+    expect(turn.textContent).toContain('Pipewrench\'s Turn took effect. From the Oct 29 settlement she scores as a Face. It was announced in Where the Turn is said, with the old class.');
+    expect(within(turn).getByRole('link', { name: 'Where the Turn is said' })).toBeInTheDocument();
   });
 
   test('a they/them character\'s Turn line agrees with the plural: "they score as", never "they scores"', async () => {
@@ -170,6 +225,7 @@ describe('the settlement\'s summary', () => {
     window.history.replaceState(null, '', '/');
     await openSummary(fake, me, pipe);
     await screen.findByRole('heading', { level: 1, name: 'While you were away' });
+    await settled();
     fireEvent.keyDown(document, { key: 'Escape' });
     await waitFor(() => expect(where.path).toBe('/'));
   });
@@ -284,8 +340,58 @@ describe('every state of the summary\'s page has Back to the board', () => {
     fake.signInAs(me);
     await openSummary(fake, me, pipe);
     await screen.findByText('Nothing has settled for you yet.');
+    await settled();
     fireEvent.keyDown(document, { key: 'Escape' });
     await waitFor(() => expect(where.path).toBe('/'));
+  });
+});
+
+/**
+ * Crowd pay (docs/plans/2026-11-20-crowd-pay-plan.md, Task 5): the wallet's own line, in the summary's words as the log's, in whichever character's tab is shown; a settlement
+ * whose only line of the player's is crowd pay is one they have a line in, so it opens the summary.
+ */
+describe('crowd pay in the summary', () => {
+  const crowdLog = (log: Awaited<ReturnType<Fake['log']>>, settlement: number, endsAt: string, acts: readonly string[], over: { readonly overflow?: number; readonly stub?: boolean } = {}) => ({
+    ...log,
+    settlements: over.stub === true ? [{ id: settlement, startsAt: new Date(Date.parse(endsAt) - 86_400_000).toISOString(), endsAt, sharesKept: true, lines: [] }, ...log.settlements] : log.settlements,
+    wallet: [{ settlement, kind: 'crowd' as const, change: acts.length * 2, overflow: over.overflow ?? 0, floored: 0, balanceAfter: 600, ref: null, at: endsAt }, ...log.wallet],
+    crowd: [...(log.crowd ?? []), ...acts.map((act) => ({ settlement, act, most: 10, startsAt: new Date(Date.parse(endsAt) - 86_400_000).toISOString(), endsAt }))],
+  });
+
+  test('says the crowd pay line in the log\'s words, linking each Act, in every character\'s tab', async () => {
+    const { fake, me, pipe } = world();
+    const real = fake.logPage.bind(fake);
+    const first = (await fake.log()).settlements[0]!;
+    vi.spyOn(fake, 'logPage').mockImplementation(async (before) => {
+      const page = await real(before);
+      return { ...page, log: crowdLog(page.log, first.id, first.endsAt, [page.log.settlements[0]!.lines[0]!.shares[0]!.act]) };
+    });
+    await openSummary(fake, me, pipe);
+    const line = await screen.findByText(/^You reacted to 1 Act by other players and were paid 0\.02 Aura\./u);
+    const whole = line.closest('[data-kb-crowd]') as HTMLElement;
+    expect(whole.textContent).toMatch(/^You reacted to 1 Act by other players and were paid 0\.02 Aura\. (Pipewrench's post|your post|post) #\d+\.$/u);
+    expect(within(whole).getAllByRole('link')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Mrs. Hooligan' }));
+    expect(await screen.findByText(/^You reacted to 1 Act by other players and were paid 0\.02 Aura\./u)).toBeInTheDocument();
+  });
+
+  test('a settlement with crowd pay alone is one the player has a line in: it opens the summary on the first load', async () => {
+    const { fake } = world();
+    const other = fake.seed.account('other');
+    const glo = fake.seed.character(other, 'Gloomba', 'heel');
+    fake.seed.settle({ at: at(30, 8, 17), turns: false, ledger: [{ character: glo, reason: 'heel.drewHeat', amount: 10 }] });
+    const real = fake.log.bind(fake);
+    const endsAt = new Date(at(30, 8, 17)).toISOString();
+    vi.spyOn(fake, 'log').mockImplementation(async (before) => crowdLog(await real(before), 77, endsAt, ['x'], { stub: true }));
+    /* The first load's own path: boot names the settlement (the database's newestSettlement counts crowd pay), and no log is read to decide. */
+    const page = fake.logPage.bind(fake);
+    vi.spyOn(fake, 'logPage').mockImplementation(async (before) => ({ ...(await page(before)), log: crowdLog((await page(before)).log, 77, endsAt, ['x'], { stub: true }) }));
+    const boot = { ...(await fake.boot()), newestSettlement: endsAt };
+    localStorage.clear();
+    startLoad();
+    renderIn(fake, <><SettlementOnLoad active /><LoadedLog /><Where /></>, { path: '/', boot });
+    await waitFor(() => expect(where.path).toBe('/log/settlement'));
+    expect(await screen.findByText(/^You reacted to 1 Act by other players and were paid 0\.02 Aura\./u)).toBeInTheDocument();
   });
 });
 
@@ -352,7 +458,7 @@ describe('the summary on the first load after a settlement', () => {
     const { fake, me } = world();
     const other = fake.seed.account('other');
     const glo = fake.seed.character(other, 'Gloomba', 'heel');
-    fake.seed.settle({ at: at(30, 8, 17), debut: false, turns: false, ledger: [{ character: glo, reason: 'heel.drewHeat', amount: 10 }] });
+    fake.seed.settle({ at: at(30, 8, 17), turns: false, ledger: [{ character: glo, reason: 'heel.drewHeat', amount: 10 }] });
     localStorage.clear();
     load(fake);
     await waitFor(async () => expect(await seenOf(fake)).toBe(new Date(at(30, 8, 17)).toISOString()));

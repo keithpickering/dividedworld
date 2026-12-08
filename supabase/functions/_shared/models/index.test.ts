@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { AnswerRejected, models as modelsFor } from './index.ts';
+import { AnswerRejected, PromptTooLong, SchemaRefused, models as modelsFor } from './index.ts';
 import type { ModelOptions } from './index.ts';
 import { PRICES } from './prices.ts';
 import { ProviderRefusal, TransportFailure } from './transport.ts';
@@ -28,9 +28,15 @@ const secrets: Record<string, string> = { ANTHROPIC_API_KEY: 'sk-test', SYSTEM_C
 const env = (name: string) => secrets[name];
 const noRecord = async () => {};
 /** The tiers the instance's `modelTiers` setting would hand over. */
-const tiers = { strong: 'claude-opus-5-5', light: 'claude-haiku-5-5' };
-const models = (e: typeof env, record: Parameters<typeof modelsFor>[1], options: Partial<ModelOptions> = {}) => modelsFor(e, record, { tiers, ...options });
-const chat = { duty: 'microEvent', tier: 'light', system: 'You are the Director.', messages: [{ role: 'user', content: 'Go.' }], schema: { type: 'object' }, maxTokens: 300 } as const;
+const tiers = { strong: 'claude-opus-5-5', steady: 'claude-sonnet-5-5', light: 'claude-haiku-5-5' };
+const models = (e: typeof env, record: Parameters<typeof modelsFor>[1], options: Partial<ModelOptions> = {}) => modelsFor(e, record, { tiers, oldVoice: { window: 100_000, count: (text: string) => text.length }, ...options });
+const chat = { duty: 'microEvent', tier: 'light', system: 'You are the Director.', messages: [{ role: 'user', content: 'Go.' }], schema: { type: 'object', additionalProperties: false }, maxTokens: 300 } as const;
+
+test('a steady request goes to the steady model', async () => {
+  const f = fake([message('{"line":"hi"}')]);
+  await models(env, noRecord, { fetch: f.fetch, sleep: async () => {} }).chat({ ...chat, tier: 'steady' });
+  assert.equal(JSON.parse(String(f.calls[0]?.init.body)).model, 'claude-sonnet-5-5');
+});
 
 test('chat asks the Messages API for structured output, with the key in a header and no sampling parameters', async () => {
   const f = fake([message('{"line":"hi"}')]);
@@ -44,7 +50,7 @@ test('chat asks the Messages API for structured output, with the key in a header
   assert.equal(body.max_tokens, 300);
   assert.equal(body.system, 'You are the Director.');
   assert.deepEqual(body.messages, [{ role: 'user', content: 'Go.' }]);
-  assert.deepEqual(body.output_config, { format: { type: 'json_schema', schema: { type: 'object' } } });
+  assert.deepEqual(body.output_config, { format: { type: 'json_schema', schema: { type: 'object', additionalProperties: false } } });
   for (const k of ['temperature', 'top_p', 'top_k', 'thinking']) assert.equal(k in body, false, k);
   assert.deepEqual(r.value, { line: 'hi' });
   assert.equal(r.provider, 'anthropic');
@@ -52,6 +58,17 @@ test('chat asks the Messages API for structured output, with the key in a header
   assert.equal(r.costMicrodollars, 350);
   assert.equal(r.retries, 0);
   assert.deepEqual(r.usage, { inputTokens: 1000, outputTokens: 500, cacheReadTokens: 0, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0, serviceTier: 'standard' });
+});
+
+test('a chat request sends its system prompt and each message as plain strings, with no cache mark', async () => {
+  const f = fake([message('{}')]);
+  const messages = [{ role: 'user', content: 'First.' }, { role: 'assistant', content: '{}' }, { role: 'user', content: 'Next.' }] as const;
+  await models(env, noRecord, { fetch: f.fetch, sleep: async () => {} }).chat({ ...chat, messages });
+  const raw = String(f.calls[0]?.init.body);
+  const body = JSON.parse(raw);
+  assert.equal(body.system, 'You are the Director.');
+  assert.deepEqual(body.messages, messages.map((m) => ({ role: m.role, content: m.content })));
+  assert.equal(raw.includes('cache_control'), false);
 });
 
 test('the strong tier asks for the strong model; a tier\'s model is what the settings\' tiers say', async () => {
@@ -308,4 +325,111 @@ test('the card play a call was made for reaches its ledger row, and a call for n
   await models(env, n.record, { fetch: fake([json({ choices: [{ text: 'a line' }] })]).fetch, sleep: async () => {} })
     .complete({ duty: 'cardText', prompt: 'x', temperature: 1, topP: 1, stop: [], maxTokens: 10 });
   assert.equal(n.rows[0]?.play, null);
+});
+
+test('a schema the provider would refuse is never sent: SchemaRefused, one failed row naming the predicate, no usage and no cost', async () => {
+  const f = fake([message('{}')]);
+  const l = ledger();
+  const m = models(env, l.record, { fetch: f.fetch, sleep: async () => {} });
+  await assert.rejects(m.chat({ ...asked, schema: { type: 'object', properties: { x: {} }, required: ['x'], additionalProperties: false } }), (e: unknown) => e instanceof SchemaRefused && e instanceof AnswerRejected && e.predicate === 'emptySchema' && /the schema is refused: emptySchema at properties\.x/.test(e.message) && e.problems.length === 1);
+  assert.equal(f.calls.length, 0, 'nothing was sent');
+  assert.equal(l.rows.length, 1);
+  assert.equal(l.rows[0]?.outcome, 'failed');
+  assert.equal(l.rows[0]?.predicate, 'emptySchema');
+  assert.equal(l.rows[0]?.costMicrodollars, 0);
+  for (const k of ['inputTokens', 'outputTokens', 'cacheReadTokens', 'cacheWrite5mTokens', 'cacheWrite1hTokens', 'gpuSeconds'] as const) assert.equal(l.rows[0]?.[k], null, `${k}: no usage`);
+  assert.equal(l.rows[0]?.retries, 0);
+  const g = fake([message('{}')]);
+  const n = ledger();
+  await assert.rejects(models({ ...env } as typeof env, n.record, { fetch: g.fetch }).chat({ ...asked, schema: { type: 'object', properties: { xs: { type: 'array', items: { type: 'string' }, maxItems: 2 } }, required: ['xs'], additionalProperties: false } }), (e: unknown) => e instanceof SchemaRefused && e.predicate === 'keyword(maxItems)' && /maxItems at properties\.xs/.test(e.message));
+  assert.equal(g.calls.length, 0);
+  assert.equal(n.rows[0]?.predicate, 'keyword(maxItems)');
+  // The check comes before the key is read: a refused schema is refused with no key set, too.
+  const o = ledger();
+  await assert.rejects(models(() => undefined, o.record, { fetch: g.fetch }).chat({ ...asked, schema: {} }), SchemaRefused);
+  assert.equal(o.rows[0]?.predicate, 'emptySchema');
+  // A clean one is sent as before.
+  const ok = fake([message('{"moves":["a"]}')]);
+  const k = ledger();
+  await models(env, k.record, { fetch: ok.fetch, sleep: async () => {} }).chat(asked);
+  assert.equal(ok.calls.length, 1);
+  assert.equal(k.rows[0]?.outcome, 'ok');
+});
+
+const completion = { duty: 'cardText', temperature: 1, topP: 1, stop: [], maxTokens: 40 } as const;
+const answered = () => json({ choices: [{ text: ' ok' }], usage: { prompt_tokens: 1, completion_tokens: 1 } });
+
+test('a prompt one token over the budget is refused before sending, as a failed row naming promptTooLong; one exactly at it is sent', async () => {
+  const oldVoice = { window: 100, count: (text: string) => text.length };
+  const f = fake([answered()]);
+  const l = ledger();
+  const m = models(env, l.record, { fetch: f.fetch, sleep: async () => {}, oldVoice });
+  await assert.rejects(m.complete({ ...completion, prompt: 'x'.repeat(61) }), (e: unknown) => e instanceof PromptTooLong && e instanceof AnswerRejected && e.predicate === 'promptTooLong');
+  assert.equal(f.calls.length, 0, 'nothing was sent');
+  assert.equal(l.rows.length, 1);
+  assert.equal(l.rows[0]?.outcome, 'failed');
+  assert.equal(l.rows[0]?.predicate, 'promptTooLong');
+  assert.equal(l.rows[0]?.costMicrodollars, 0);
+  for (const k of ['inputTokens', 'outputTokens', 'gpuSeconds'] as const) assert.equal(l.rows[0]?.[k], null, `${k}: no usage`);
+  const g = fake([answered()]);
+  const k = ledger();
+  const r = await models(env, k.record, { fetch: g.fetch, sleep: async () => {}, oldVoice, now: () => 0 }).complete({ ...completion, prompt: 'x'.repeat(60) });
+  assert.equal(g.calls.length, 1);
+  assert.equal(r.value, 'ok');
+  assert.equal(k.rows[0]?.outcome, 'ok');
+});
+
+test('a completion endpoint\'s 400 is a rejection refused:400 after one fetch, not retried; a 503 is still retried', async () => {
+  const f = fake([json({ error: 'too long' }, 400)]);
+  const l = ledger();
+  await assert.rejects(models(env, l.record, { fetch: f.fetch, sleep: async () => {} }).complete({ ...completion, prompt: 'x' }), (e: unknown) => e instanceof AnswerRejected && e.predicate === 'refused:400');
+  assert.equal(f.calls.length, 1);
+  assert.equal(l.rows[0]?.outcome, 'rejected');
+  assert.equal(l.rows[0]?.predicate, 'refused:400');
+  const g = fake([json({}, 503), answered()]);
+  const r = await models(env, noRecord, { fetch: g.fetch, sleep: async () => {}, now: () => 0 }).complete({ ...completion, prompt: 'x' });
+  assert.equal(g.calls.length, 2);
+  assert.equal(r.retries, 1);
+});
+
+test('a completion endpoint\'s 413 and 422 are rejections refused:<status> with rejected rows, after one fetch each', async () => {
+  for (const status of [413, 422]) {
+    const f = fake([json({ error: 'no' }, status)]);
+    const l = ledger();
+    await assert.rejects(models(env, l.record, { fetch: f.fetch, sleep: async () => {} }).complete({ ...completion, prompt: 'x' }), (e: unknown) => e instanceof AnswerRejected && e.predicate === `refused:${status}`);
+    assert.equal(f.calls.length, 1);
+    assert.equal(l.rows[0]?.outcome, 'rejected');
+    assert.equal(l.rows[0]?.predicate, `refused:${status}`);
+  }
+});
+
+test('a completion endpoint\'s 401, 403 and 404 stay a ProviderRefusal (a bad key or a wrong address is the instance\'s configuration), one fetch, a failed row (#583)', async () => {
+  for (const status of [401, 403, 404]) {
+    const f = fake([json({ error: 'no' }, status)]);
+    const l = ledger();
+    await assert.rejects(models(env, l.record, { fetch: f.fetch, sleep: async () => {} }).complete({ ...completion, prompt: 'x' }), (e: unknown) => e instanceof ProviderRefusal && !(e instanceof AnswerRejected) && e.status === status);
+    assert.equal(f.calls.length, 1);
+    assert.equal(l.rows[0]?.outcome, 'failed');
+    assert.equal(l.rows[0]?.predicate, null);
+  }
+});
+
+test('a completion sends the sampling fields it sets, a ban as llama.cpp\'s logit_bias, and cuts at its stop pattern; one that sets none sends today\'s keys', async () => {
+  const sampled = fake([json({ choices: [{ text: 'fine -- Posted by Z: no' }], usage: { prompt_tokens: 1, completion_tokens: 1 } })]);
+  const r = await models(env, noRecord, { fetch: sampled.fetch, sleep: async () => {}, now: () => 0 }).complete({
+    duty: 'cardText', prompt: 'x', temperature: 1, topP: 1, stop: [], maxTokens: 40, lines: 'many',
+    topK: 40, minP: 0.05, repeatPenalty: 1.1, repeatLastN: 256, ignoreEos: true, ban: [6329, 11420], stopPattern: /-{2,}\s*Posted by /,
+  });
+  const body = JSON.parse(String(sampled.calls[0]?.init.body));
+  assert.equal(body.top_k, 40);
+  assert.equal(body.min_p, 0.05);
+  assert.equal(body.repeat_penalty, 1.1);
+  assert.equal(body.repeat_last_n, 256);
+  assert.equal(body.ignore_eos, true);
+  assert.deepEqual(body.logit_bias, [[6329, false], [11420, false]]);
+  assert.equal('stopPattern' in body || 'stop_pattern' in body, false);
+  assert.equal(r.value, 'fine');
+  const plain = fake([json({ choices: [{ text: 'ok' }] })]);
+  await models(env, noRecord, { fetch: plain.fetch, sleep: async () => {}, now: () => 0 }).complete({ duty: 'standingOrderLine', prompt: 'x', temperature: 1, topP: 1, stop: [], maxTokens: 4, ban: [] });
+  assert.deepEqual(Object.keys(JSON.parse(String(plain.calls[0]?.init.body))), ['model', 'prompt', 'temperature', 'top_p', 'stop', 'max_tokens']);
 });

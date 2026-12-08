@@ -1,33 +1,31 @@
 /**
  * Booster packs board 01, the machine (docs/research/2026-11-07-booster-packs/01-machine.html, 1440 by 1080), as the story `Boards/Booster packs`,
  * `Machine` (engine/ui/vending/Packs.board.stories.tsx) draws it with the Booster selected by a press, as a player does: the wallet and the hand, the
- * machine's slots in the admin's order (the Booster in A1, the card slot in A2 pulled by the Boss, E1 marked up, E2 sealed, the hidden Main Event
- * drawing no slot), the selected pack's price, what is in it and Buy beside the slots, and the column to the right: the pack's odds, and the Boss's moves in
+ * machine's slots in the admin's order (the Booster in A1, the machine's ten on-sale slots, the Boss's pull and mark-up on two of them, every uncommon and rarer card hidden and drawing no slot), the selected pack's price, what is in it and Buy beside the slots, and the column to the right: the pack's odds, and the Boss's moves in
  * force in plain words. The plan is docs/plans/2026-11-04-booster-packs-plan.md, Task 5.
  *
  * Departures, by decision, each named where it is set:
  *  - The menu is the glass's, as every glass page holds it (e2e/boards/07-vending.ts): Back is held by its y and height, and its key cap is hidden from its name.
  *  - The type: the head's eyebrow, the wallet's figures and Buy are the glass's sizes (body 21px, display-s 26px, 32px) where the board draws 20, 30 and 40px, and
  *    the moves' heading is the label's 20px where the board draws 19, so each is held by its place and not its type; the odds' caption is the glass's display
- *    size (40px, `--kb-glass-size-display-m`) where the board draws 44px. The glass's type scale is the owner's (the glass polish, design section 7).
+ *    size (40px, `--kb-glass-type-heading-size`) where the board draws 44px. The glass's type scale is the owner's (the glass polish, design section 7).
  *  - The words of a move are the engine's, from the move's kind and its demand's catalog (machine-words.ts), where the board's are drawn by hand: the board
  *    says "once 12 different characters post in Tomato Talk (7 so far)", the build "if its demand is met: 12 different characters to post in <the board>
  *    (7 of 12 so far)". So only the bold clause that opens each is found by its words, and the rest of each is held by its place.
  *  - A sold out slot's chip says "SOLD OUT" alone: with the code beside it ("A2 · SOLD OUT"), the chip and the info control would not fit one shelf at the
  *    glass's type size, and a wrapped shelf makes every row of the machine taller. The slot's own name carries the code's place.
- *  - The kind word is the instance's (Move, Reversal, Gimmick) where the board draws Cast, Set and Use. Hall Pass (face-down moves plan) stocks the slot after Card Collector, so the slots
- *    after it stand one place later than the board draws them. You Were Saying? (its own plan) takes C1, after Autocorrect, so every slot after it stands one place later again.
- *  - Card types added four cards after the board was drawn (a record, not redrawn): Publicity Tour takes Bluff's slot (deleted), which You Were Saying? has moved to C2, and Heat Magnet,
- *    Class Clown and Good Vibes take the slots after Force Field's. So the board's C1 (Bluff) is the build's You Were Saying?, its C2 Publicity Tour, D1 Feelin' Fab, D2 Card Collector, E1
- *    Hall Pass and E2 Force Field, each held by its place, with the board's words (`name`) and the build's (`buildName`). Glitter Bomb, the one marked up (the board's mark on E1), is the
- *    build's G2, two rows under the board's empty E2 in the same column, which it is compared to, so the build is held to the board's place plus (0, 253). The wrapped grid is 253px
- *    taller (seven rows of slots where the board draws five), which nothing else on the board stands under. Below the Fold then took the slot after Glitter Bomb (H1), so no slot above it moves; the grid is one row taller again (eight rows), which nothing stands under either.
+ *  - The kind word is the instance's (Move, Reversal, Gimmick) where the board draws Cast, Set and Use. The machine's slots are the instance's rule (instances/divided-world/machine.ts), not the
+ *    board's drawing: the Booster, then the common cards on sale by play and name (Autocorrect, Below the Fold, Feelin' Fab, Hype-Up, Overreaction, Stick Around, THIS, Whoops!, You Were Saying?),
+ *    and every uncommon, rare and legendary card hidden, which draws no slot. That is ten slots in the board's ten places, so each slot is held by its place with no shift, and what stands in a place is the
+ *    build's (`buildName`) where the board draws other cards: the board's A2 (Whoops!, pulled) is the build's Autocorrect, and the build's Whoops! stands in E1 (pulled, as the story seeds it), Stick Around, the one
+ *    marked up (the board's mark was on E1), in D1, and You Were Saying? in the board's sealed E2. The moves' words are the build's (Whoops! pulled, Stick Around marked up).
  *  - A slot's price is "orbs" and the board's "orb" (the glass's names say "1.00 orb" and "3.00 orbs", as board 07 holds them).
  *  - The wallet's name says "buying Booster", where the board draws "buying the Booster": a card's reads "buying Whoops!" and a pack is named as one.
  *  - The machine's sign is a marquee the instance picks at random, and the machine's drawing is the instance's art (`data-kb-art`): not compared.
  *  - The "1 slot empty" line under the Boss's moves is the machine's own and no board draws it (E2 is the board's sealed slot): not compared.
  */
 import type { BoardManifest, Landmark } from '../../board-match.ts';
+import { withMoves, type Moves } from '../../board-moves.ts';
 import { PRESSES } from './02-reveal.ts';
 
 const PACK = 'Buy Booster, 3.00 orbs, a pack of 5 postcards';
@@ -41,36 +39,42 @@ const manifest: BoardManifest = {
     { id: 'menu', role: 'navigation', name: 'Menu', type: false },
     { id: 'menu-back', role: 'link', name: 'ESC BACK TO THE BOARD', buildName: 'Back to the board', within: 'menu', box: 'height' },
 
-    { id: 'eyebrow', role: 'text', name: 'Spend Aura', type: false },
-    { id: 'title', role: 'heading', name: 'Vending Machine', type: false },
+    /*
+     * The spacing scale moved the machine (docs/plans/2026-12-03-glass-language-design.md section 10), each part by what is measured: the page's top room is the `xl` step, 32px where it was 36, so the head stands 4px
+     * higher; the title takes the `solid` leading, 7.97px taller than 0.95 made it; the wallet's side room is the `l` step (24px where it was 20, 4px further in) and its top room the `m` step (16 where it was 18, 2px),
+     * so the wallet's words stand 5.97px lower below the taller title; the machine's column gap is the `xl` step (32px where it was 36), so the machine and its panel stand 4px left and the right column 8px; the slots' padding
+     * and gap are the `m` step (16px where they were 14), 2px further in each side, and the rows' gap the `xs` step (8px where it was 6), 2px more at each row.
+     */
+    { id: 'eyebrow', role: 'text', name: 'Spend Aura', type: false, buildShift: { y: -4 } },
+    { id: 'title', role: 'heading', name: 'Vending Machine', type: false, buildShift: { y: -4, height: 7.97 } },
     { id: 'wallet', role: 'region', name: 'Your wallet', box: 'across', type: false },
-    { id: 'wallet-orbs', role: 'img', name: 'Wallet: 5.62 of 6.00; buying the Booster leaves 2.62', buildName: 'Wallet: 5.62 of 6.00; buying Booster leaves 2.62', within: 'wallet', box: 'across', type: false },
-    { id: 'wallet-after', role: 'text', name: '2.62', within: 'wallet', box: 'position', type: false },
+    { id: 'wallet-orbs', role: 'img', name: 'Wallet: 5.62 of 6.00; buying the Booster leaves 2.62', buildName: 'Wallet: 5.62 of 6.00; buying Booster leaves 2.62', within: 'wallet', box: 'across', type: false, buildShift: { x: 4 } },
+    { id: 'wallet-after', role: 'text', name: '2.62', within: 'wallet', box: 'position', type: false, buildShift: { x: 4, y: 5.97 } },
     { id: 'hand', role: 'link', name: 'Your hand 2 → 7', box: 'none', type: false },
 
     /* The slots: each by its button, in the admin's order. */
-    { id: 'slot-a1', role: 'button', name: 'Buy Booster, 3.00 orb, a pack of 5 postcards, selected', buildName: `${PACK}, selected`, type: false, box: 'position' },
-    { id: 'slot-a2', role: 'button', name: 'Whoops!, sold out: pulled by the Boss until Nov 9', type: false, box: 'position' },
-    { id: 'slot-b1', role: 'button', name: 'Buy Stick Around, 1.00 orb, common Cast', buildName: 'Buy Stick Around, 1.00 orb, common Move', type: false, box: 'position' },
-    { id: 'slot-b2', role: 'button', name: 'Buy Autocorrect, 1.00 orb, common Cast', buildName: 'Buy Autocorrect, 1.00 orb, common Move', type: false, box: 'position' },
-    { id: 'slot-c1', role: 'button', name: 'Buy Bluff, 0.25 orb, common Set', buildName: 'Buy You Were Saying?, 1.00 orb, common Move', type: false, box: 'position' },
-    { id: 'slot-c2', role: 'button', name: 'Buy Feelin\' Fab, 0.20 orb, common Cast', buildName: 'Buy Publicity Tour, 1.50 orbs, uncommon Gimmick', type: false, box: 'position' },
-    { id: 'slot-d1', role: 'button', name: 'Buy Trap Card, 1.50 orb, uncommon Set', buildName: 'Buy Feelin\' Fab, 0.20 orbs, common Move', type: false, box: 'position' },
-    { id: 'slot-d2', role: 'button', name: 'Buy Force Field, 1.50 orb, uncommon Use', buildName: 'Buy Card Collector, 1.50 orbs, uncommon Reversal', type: false, box: 'position' },
-    { id: 'slot-e1', role: 'button', name: 'Buy Glitter Bomb, 2.25 orb, marked up from 1.50, uncommon Cast', buildName: 'Buy Hall Pass, 1.50 orbs, uncommon Reversal', type: false, box: 'position' },
-    { id: 'slot-e2', role: 'img', name: 'Empty slot E2, waiting for a future postcard', buildRole: 'button', buildName: 'Buy Glitter Bomb, 2.25 orbs, marked up from 1.50, uncommon Move', type: false, box: 'position', buildShift: { x: 0, y: 253 } },
+    { id: 'slot-a1', role: 'button', name: 'Buy Booster, 3.00 orb, a pack of 5 postcards, selected', buildName: `${PACK}, selected`, type: false, box: 'position', buildShift: { x: -2, y: -2 } },
+    { id: 'slot-a2', role: 'button', name: 'Whoops!, sold out: pulled by the Boss until Nov 9', buildName: 'Buy Autocorrect, 1.00 orb, common Move', type: false, box: 'position', buildShift: { x: -3, y: -2 } },
+    { id: 'slot-b1', role: 'button', name: 'Buy Stick Around, 1.00 orb, common Cast', buildName: 'Buy Below the Fold, 1.00 orb, common Move', type: false, box: 'position', buildShift: { x: -2 } },
+    { id: 'slot-b2', role: 'button', name: 'Buy Autocorrect, 1.00 orb, common Cast', buildName: "Buy Feelin' Fab, 0.20 orbs, common Move", type: false, box: 'position', buildShift: { x: -3 } },
+    { id: 'slot-c1', role: 'button', name: 'Buy Bluff, 0.25 orb, common Set', buildName: 'Buy Hype-Up, 1.00 orb, common Move', type: false, box: 'position', buildShift: { x: -2, y: 2 } },
+    { id: 'slot-c2', role: 'button', name: "Buy Feelin' Fab, 0.20 orb, common Cast", buildName: 'Buy Overreaction, 1.00 orb, common Move', type: false, box: 'position', buildShift: { x: -3, y: 2 } },
+    { id: 'slot-d1', role: 'button', name: 'Buy Trap Card, 1.50 orb, uncommon Set', buildName: 'Buy Stick Around, 1.50 orbs, marked up from 1.00, common Move', type: false, box: 'position', buildShift: { x: -2, y: 4 } },
+    { id: 'slot-d2', role: 'button', name: 'Buy Force Field, 1.50 orb, uncommon Use', buildName: 'Buy THIS, 0.20 orbs, common Move', type: false, box: 'position', buildShift: { x: -3, y: 4 } },
+    { id: 'slot-e1', role: 'button', name: 'Buy Glitter Bomb, 2.25 orb, marked up from 1.50, uncommon Cast', buildName: 'Whoops!, sold out: pulled by the Boss until Nov 9', type: false, box: 'position', buildShift: { x: -2, y: 6 } },
+    { id: 'slot-e2', role: 'img', name: 'Empty slot E2, waiting for a future postcard', buildRole: 'button', buildName: 'Buy You Were Saying?, 1.00 orb, common Move', type: false, box: 'position', buildShift: { x: -3, y: 6 } },
 
     /* Beside the slots: the pick, what is in the pack, and Buy. */
-    { id: 'selected', role: 'region', name: 'Selected', buildRole: 'status', buildName: 'Selected: A1, Booster, 3.00', type: false, box: 'across' },
-    { id: 'in-pack', role: 'region', name: 'In this pack', type: false, box: 'across' },
-    { id: 'buy', role: 'button', name: 'Buy Booster · 3.00', box: 'across', type: false },
+    { id: 'selected', role: 'region', name: 'Selected', buildRole: 'status', buildName: 'Selected: A1, Booster, 3.00', type: false, box: 'across', buildShift: { x: -4 } },
+    { id: 'in-pack', role: 'region', name: 'In this pack', type: false, box: 'across', buildShift: { x: -4 } },
+    { id: 'buy', role: 'button', name: 'Buy Booster · 3.00', box: 'across', type: false, buildShift: { x: -4 } },
 
     /* The column to the right: the pack's odds, and the Boss's moves in force. */
-    { id: 'about', role: 'complementary', name: 'About the Booster', box: 'across', type: false },
-    { id: 'odds', role: 'table', name: 'Booster odds', box: 'across', type: false },
-    { id: 'moves-heading', role: 'heading', name: 'The Boss\'s moves', box: 'across', type: false },
-    { id: 'move-pull', role: 'text', name: 'Whoops! is pulled', box: 'across' },
-    { id: 'move-markup', role: 'text', name: 'Glitter Bomb is marked up', box: 'across' },
+    { id: 'about', role: 'complementary', name: 'About the Booster', box: 'across', type: false, buildShift: { x: -8 } },
+    { id: 'odds', role: 'table', name: 'Booster odds', box: 'across', type: false, buildShift: { x: -8 } },
+    { id: 'moves-heading', role: 'heading', name: 'The Boss\'s moves', box: 'across', type: false, buildShift: { x: -8 } },
+    { id: 'move-pull', role: 'text', name: 'Whoops! is pulled', box: 'across', buildShift: { x: -8 } },
+    { id: 'move-markup', role: 'text', name: 'Glitter Bomb is marked up', buildName: 'Stick Around is marked up', box: 'across', buildShift: { x: -8 } },
   ],
 };
 
@@ -101,8 +105,8 @@ export default manifest;
  *  - The admin screen (`The machine, for an admin`; the story is engine/ui/admin/Machine.board.stories.tsx) is held as board 05 holds the 1440 page
  *    (e2e/boards/2026-11-07-booster-packs/05-admin.ts), each part from a part above it, with its departures: the board's phone has no lead under the title (the
  *    1440 board's lead does not appear on it), so the lead is not compared; the board draws "seven more slots, then Save changes" and no Save, so only the first three
- *    slots (Booster, Whoops!, Stick Around) are held. The strip's buttons are the glass's phone control (The machine 12px narrower than the board's), the
- *    first row stands 16px lower under the strip, and the third 37px lower under the second (the Whoops! row's tag line is taller in the build), and the move
+ *    slots (Booster, Whoops!, Stick Around) are held. The strip's buttons are the glass's phone control (The machine 12px narrower than the board's, and standing 103px further right of the board's for the Reports button the reports plan, Task 7, put before it), the
+ *    first row stands 16px lower under the strip, and the third 39px higher under the second (the board's Whoops! row draws a tag line that the build's Autocorrect row does not), and the move
  *    arrows and the price stand 18, 9 and 17px to the left of the board's, 10px lower, for the glass's control measure. Move down is 15px nearer the board's
  *    than Move up because a glass button is at least as wide as the spinner it holds in its label's cell (Button.tsx, parts.css), so the arrow before it is wider. The title stands 17px lower under the bar
  *    and the strip 178px under the title, for the lead the build draws between them. A slot's name in the build reads "Move up" as "<slot>: move up", as board 05 names it. The glass's controls are
@@ -124,7 +128,33 @@ const at = (id: string, role: string, name: string, origin: string, shift: Landm
 /** A reveal screen of the board page: the dialog is the `nth`, and every part is measured from its corner. */
 const reveal = (nth: number): Landmark => ({ id: 'dialog', role: 'dialog', name: 'Opening a Booster', nth, buildNth: 0, type: false, box: 'none' });
 
-export const phone: BoardManifest = {
+/**
+ * The glass's scales (docs/plans/2026-12-03-glass-scales-plan.md, Task 11; docs/plans/2026-12-03-glass-language-design.md section 10): each move below is measured from this board's build before and after the
+ * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
+ *  - On the phone the lead and the note are the `body` role's 17px (21px): the table's first row stands 49px higher where they wrap fewer lines, less 4px for the page strip's xl margin (32px for 28px): the title's move and the
+ *    machine's move are -45.5px. Each row's code is the `body` role at 17px and its arrows, price and availability stand 2.8px to 4.7px higher and 2px to 3.8px narrower in the rows' flex line.
+ */
+const SCALES_THE_MACHINE_FOR_AN_ADMIN: Moves = {
+  moves: { y: -45.5 },
+  machine: { y: -45.5 },
+  'a1-code': { y: -2.8, width: -3.2, height: -5.8 },
+  'a1-up': { y: -2.9 },
+  'a1-down': { y: -2.9 },
+  'a1-availability': { y: -4.7, width: -2 },
+  'a1-price': { y: -4.7 },
+  'a2-code': { width: -3.8, height: -5.8 },
+  'a2-up': { y: -2.9 },
+  'a2-down': { y: -2.9 },
+  'a2-availability': { y: -4.7, width: -2 },
+  'a2-price': { y: -4.7 },
+  'b1-code': { width: -3.1, height: -5.8 },
+  'b1-up': { y: -2.9 },
+  'b1-down': { y: -2.9 },
+  'b1-availability': { y: -4.7, width: -2 },
+  'b1-price': { y: -4.7 },
+};
+
+export const phone: BoardManifest = withMoves({
   board: PHONE,
   size: { width: 390, height: 844 },
   build: { story: 'boards-booster-packs--machine-phone' },
@@ -132,8 +162,9 @@ export const phone: BoardManifest = {
   landmarks: [
     ...bar(0),
     { id: 'selected', role: 'region', name: 'Selected', buildRole: 'status', buildName: 'Selected: A1, Booster, 3.00', type: false, box: 'none' },
-    at('in-pack', 'region', 'In this pack', 'selected', {}, { originEdge: 'bottom' }),
-    at('buy', 'button', 'Buy Booster · 3.00', 'in-pack', {}, { originEdge: 'bottom' }),
+    /* The panel's gap is the spacing scale's `m` step, 16px where it was 18, so each part stands 2px nearer the one above it (docs/plans/2026-12-03-glass-language-design.md section 10). */
+    at('in-pack', 'region', 'In this pack', 'selected', { y: -2 }, { originEdge: 'bottom' }),
+    at('buy', 'button', 'Buy Booster · 3.00', 'in-pack', { y: -2 }, { originEdge: 'bottom' }),
     at('about', 'complementary', 'About the Booster', 'buy', { x: -12, y: 102 }, { originEdge: 'bottom' }),
     at('odds', 'table', 'Booster odds', 'about'),
   ],
@@ -172,15 +203,15 @@ export const phone: BoardManifest = {
         ...bar(1),
         at('title', 'heading', 'THE MACHINE', 'menu', { y: 17 }, { buildName: 'The machine', originEdge: 'bottom' }),
         at('moves', 'link', 'MOVES', 'title', { y: 178 }, { buildName: 'Moves', originEdge: 'bottom' }),
-        at('machine', 'link', 'THE MACHINE', 'title', { x: -12, y: 178 }, { buildName: 'The machine', originEdge: 'bottom' }),
-        ...([['a1', 'A1', 'Booster', 'moves'], ['a2', 'A2', 'Whoops!', 'a1-code'], ['b1', 'B1', 'Stick Around', 'a2-code']] as const).flatMap(([k, code, card, from], i) => [
-          at(`${k}-code`, 'text', code, from, k === 'a1' ? { y: 16 } : k === 'b1' ? { y: 37 } : {}, { originEdge: 'bottom' }),
-          at(`${k}-up`, 'button', 'Move up', `${k}-code`, { x: -18, y: 10 }, { buildName: `${card}: move up`, nth: i, buildNth: 0 }),
-          at(`${k}-down`, 'button', 'Move down', `${k}-code`, { x: -9, y: 10 }, { buildName: `${card}: move down`, nth: i, buildNth: 0 }),
-          at(`${k}-availability`, 'combobox', `${card}: availability`, `${k}-code`),
-          at(`${k}-price`, 'textbox', `${card}: price`, `${k}-code`, { x: -17 }),
+        at('machine', 'link', 'THE MACHINE', 'title', { x: 91, y: 178 }, { buildName: 'The machine', originEdge: 'bottom' }),
+        ...([['a1', 'A1', 'Booster', 'moves', 'Booster'], ['a2', 'A2', 'Whoops!', 'a1-code', 'Autocorrect'], ['b1', 'B1', 'Stick Around', 'a2-code', 'Below the Fold']] as const).flatMap(([k, code, card, from, built], i) => [
+          at(`${k}-code`, 'text', code, from, k === 'a1' ? { y: 16 + 42.3 } : k === 'b1' ? { y: -39 } : {}, { originEdge: 'bottom' }),
+          at(`${k}-up`, 'button', 'Move up', `${k}-code`, { x: -18, y: 10 }, { buildName: `${built}: move up`, nth: i, buildNth: 0 }),
+          at(`${k}-down`, 'button', 'Move down', `${k}-code`, { x: -9, y: 10 }, { buildName: `${built}: move down`, nth: i, buildNth: 0 }),
+          at(`${k}-availability`, 'combobox', `${card}: availability`, `${k}-code`, {}, { buildName: `${built}: availability` }),
+          at(`${k}-price`, 'textbox', `${card}: price`, `${k}-code`, { x: -17 }, { buildName: `${built}: price` }),
         ]),
       ],
     },
   ],
-};
+}, {}, { 'The machine, for an admin': SCALES_THE_MACHINE_FOR_AN_ADMIN });

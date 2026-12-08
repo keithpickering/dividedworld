@@ -7,9 +7,11 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ALLOWED_READS, ALLOWED_RPCS as GUARD_RPCS } from '../../../tools/check-web-reads.mjs';
+import { failureKind, NOT_RUN, NOT_SENT } from '../../../engine/ui/data/api.ts';
 import type { Act, KayfaApi, ScreenSettings, ThreadSummary } from '../../../engine/ui/data/api.ts';
 import { ENGINE_DEFAULT_PRONOUNS, PRONOUN_PRESETS } from '../../../engine/rules/pronouns.ts';
 import { createSupabaseApi } from './supabase.ts';
+import { fallbackSettings } from './settings.ts';
 
 /* Built in pieces on purpose: the web-reads guard refuses a path it cannot read to its end. */
 const REST = ['', 'rest', 'v1'].join('/');
@@ -23,6 +25,9 @@ const FALLBACK: ScreenSettings = {
   hotReplies: 5,
   editGrace: { unit: 'minute', count: 2 },
   reactionCap: 3,
+  crowdPayEach: 2,
+  crowdFloor: 2,
+  crowdPayMost: 10,
   charactersPerPlayer: 6,
   invitesPerPlayer: 3,
   inviteLifetime: { unit: 'day', count: 7 },
@@ -30,8 +35,18 @@ const FALLBACK: ScreenSettings = {
   walletCap: 600,
   postMaxLength: 20000,
   titleMaxLength: 120,
+  pollOptionsMax: 10,
+  pollQuestionMax: 200,
+  pollOptionMax: 100,
+  pollLastsMin: { unit: 'hour', count: 1 },
+  pollLastsMax: { unit: 'day', count: 14 },
   registrationMode: 'invite',
   settlementLength: { unit: 'day', count: 1 },
+  systemEnabled: true,
+  seasonLength: { unit: 'month', count: 3 },
+  setLasts: { unit: 'day', count: 7 },
+  oldVoiceWindow: 1024,
+  oldVoicePromptFloor: 256,
   cardSettings: { 'whoops.clean': 95 },
   presencePollSeconds: 30,
   presenceWindow: { unit: 'minute', count: 5 },
@@ -48,6 +63,7 @@ const SESSION = { access_token: JWT, refresh_token: 'refresh-1', expires_in: 360
 const A = '11111111-1111-4111-8111-111111111111';
 const B = '22222222-2222-4222-8222-222222222222';
 const C = '33333333-3333-4333-8333-333333333333';
+const D = '44444444-4444-4444-8444-444444444444';
 const SET = '55555555-5555-4555-8555-555555555555';
 const PACK = '66666666-6666-4666-8666-666666666666';
 const SPRING = '66666666-6666-4666-8666-666666666666';
@@ -114,13 +130,13 @@ describe('what the adapter may request', () => {
     });
     const api = h.api;
     await Promise.allSettled([
-      api.settings(), api.boards(), api.board('general'), api.board(C), api.threads(C, { offset: 0, limit: 5 }), api.thread(T), api.acts(T, 1, 5), api.act(A), api.actsById([A]), api.history(A), api.spunFrom(A), api.spunFromMany([A], 10), api.cardsOn(A, 10), api.cardsOnMany([A], 10), api.effectStates([A]), api.tails([A]), api.playMoment(A), api.myReleases([A]), api.releaseEffect(A),
+      api.settings(), api.boards(), api.board('general'), api.board(C), api.threads(C, { offset: 0, limit: 5 }), api.thread(T), api.acts(T, 1, 5), api.act(A), api.actsById([A]), api.history(A), api.spunFrom(A), api.spunFromMany([A], 10), api.postPlays([A]), api.kindPlays(A, 'whoops', null, 20), api.effectStates([A]), api.tails([A]), api.playMoment(A), api.rewindView(A), api.spinMoment(A), api.myReleases([A]), api.releaseEffect(A),
       api.characters([B]), api.characterCounts(B), api.characterStats([B]), api.standingAmounts([B]), api.standingPlace(B), api.characterActs(B, ['post'], { offset: 0, limit: 5 }), api.finishedSeasons(), api.resultsPage(1, 2), api.resultPlace(1, B), api.standingsCount(), api.standingsPage(0, 5), api.tallies([A]), api.viewCounts([T]), api.season(),
-      api.boardNames(), api.moveNotice(A), api.movesLog('director'), api.movesLog('director', { at: '2026-10-01T10:00:00+00:00', act: A }), api.staffProfile('director'), api.adminQueue(), api.holdMove(1), api.reverseMove(A), api.updates(), api.updates('2026-10-01T10:00:00+00:00'), api.postUpdate('T', 'B', []),
+      api.boardNames(), api.moveNotice(A), api.movesLog('director'), api.movesLog('director', { at: '2026-10-01T10:00:00+00:00', act: A }), api.staffProfile('director'), api.staffCrowd('director'), api.adminQueue(), api.holdMove(1), api.reverseMove(A), api.updates(), api.updates('2026-10-01T10:00:00+00:00'), api.postUpdate('T', 'B', []),
       api.lastSettledAt(), api.classReveals([B]), api.turnsAnnounced([B]), api.nextSettlementAt(), api.myCharacters(), api.wallet(),
       api.boot(), api.indexPage(), api.boardPage('general', 1, []), api.searchPosts({ q: 'x', author: null, board: null, fromAt: null, toAt: null, titlesOnly: false, sort: null, perPage: null }), api.searchThreads({ q: 'x', author: null, board: null, fromAt: null, toAt: null, titlesOnly: false, sort: null, perPage: null }), api.suggest('ma'), api.threadPage(T, { page: 1 }, 20, []), api.profilePage(B), api.recordPage(B, 'all', 1), api.presenceBox({ kind: 'index' }),
       api.myCharactersPage(), api.seasonPage('news', null, null, null), api.alertsPage(null), api.updatesPage(null, null, null), api.queuePage(), api.logPage(null),
-      api.myReactions([A]), api.myCards(), api.reading([T]), api.preferences(), api.invites(), api.isAdmin(), api.session(), api.estimate(),
+      api.quoteCheck('[quote=x]y[/quote]'), api.myReactions([A]), api.myCards(), api.reading([T]), api.preferences(), api.invites(), api.isAdmin(), api.session(), api.estimate(),
     ]);
     const tables = new Set(h.rest().filter((r) => !r.url.pathname.includes('/rpc/')).map((r) => r.url.pathname.replace(`${REST}/`, '')));
     expect(tables.size).toBeGreaterThan(15);
@@ -159,6 +175,58 @@ describe('what the adapter may request', () => {
     expect(first?.url.toString()).not.toContain(B);
     const refused = harness((r) => (r.url.pathname.endsWith('/rpc/here') ? json({ code: '42501', message: 'you do not play that character', hint: 'kayfabb.refusal' }, 403) : json({}, 404)));
     await expect(refused.api.here({ kind: 'index' }, B)).rejects.toThrow('you do not play that character');
+  });
+
+  it('reads a version\'s hidden flag from acts_public, absent when it is not hidden', async () => {
+    const row = { id: B, character: A, kind: 'post', thread: T, target_act_id: null, seq: 1, created_at: '2026-11-01T00:00:00+00:00', payload: { body: null }, current_payload: { body: null }, edited_at: null, shown_edited_at: null };
+    const h = harness((r) => (r.url.pathname === `${REST}/acts_public` ? rows([{ ...row, hidden: true, any_hidden: true }, { ...row, id: A, payload: { body: 'Shown.' }, current_payload: { body: 'Shown.' } }]) : undefined));
+    const versions = await h.api.history(B);
+    expect(versions.map((a) => a.hidden)).toEqual([true, undefined]);
+    expect(versions.map((a) => a.anyHidden)).toEqual([true, undefined]);
+  });
+
+  it('reads what a version\'s own words are from payload_hidden and payload_concealing, not from its body', async () => {
+    const row = { id: B, character: A, kind: 'post', thread: T, target_act_id: null, seq: 1, created_at: '2026-11-01T00:00:00+00:00', payload: { body: null }, current_payload: { body: 'Shown.' }, edited_at: null, shown_edited_at: null };
+    const h = harness((r) => (r.url.pathname === `${REST}/acts_public` ? rows([{ ...row, payload_concealing: true }, { ...row, id: A, payload_hidden: true }, { ...row, id: T }]) : undefined));
+    const versions = await h.api.history(B);
+    expect(versions.map((a) => a.payloadConcealing)).toEqual([true, undefined, undefined]);
+    expect(versions.map((a) => a.payloadHidden)).toEqual([undefined, true, undefined]);
+  });
+
+  it('reports a version to admins through report_post, the note empty as null, and refuses in the server\'s words', async () => {
+    const h = harness((r) => (r.url.pathname.endsWith('/rpc/report_post')
+      ? (r.body as { section?: string }).section === 'hate' ? json({ code: '53400', message: 'you have 3 reports open, the most an account can; an admin will close one', hint: 'kayfabb.refusal' }, 400) : json(7)
+      : json({}, 404)));
+    expect(await h.api.reportPost(B, 'person', '   ')).toEqual({ ok: true, value: null });
+    expect(h.to('rpc/report_post')[0]?.body).toEqual({ version_act: B, section: 'person', note: null });
+    expect(await h.api.reportPost(B, 'person', 'a note')).toEqual({ ok: true, value: null });
+    expect(h.to('rpc/report_post')[1]?.body).toEqual({ version_act: B, section: 'person', note: 'a note' });
+    expect(await h.api.reportPost(B, 'hate', '')).toEqual({ ok: false, error: 'you have 3 reports open, the most an account can; an admin will close one', field: 'limit' });
+    expect(await h.api.reportPost('not-an-id', 'person', '')).toEqual({ ok: false, error: 'that post could not be found' });
+  });
+
+  it('counts the account\'s own open reports, null where it could not be read', async () => {
+    const h = harness((r) => (r.url.pathname.endsWith('/rpc/my_open_reports') ? json({ open: 3, most: 3 }) : json({}, 404)));
+    expect(await h.api.myOpenReports()).toEqual({ open: 3, most: 3 });
+    const down = harness(() => json({}, 500));
+    expect(await down.api.myOpenReports()).toBeNull();
+  });
+
+  it('reads the author\'s own hidden words and its waiting state, nothing for anything else', async () => {
+    let answer: unknown = { status: 'hiddenUntilEdited', version: B, words: 'My words.' };
+    const h = harness((r) => (r.url.pathname.endsWith('/rpc/my_hidden_version') ? json(answer) : json({}, 404)));
+    expect(await h.api.myHiddenVersion(B)).toEqual({ status: 'hiddenUntilEdited', version: B, words: 'My words.' });
+    expect(h.to('rpc/my_hidden_version')[0]?.body).toEqual({ act: B });
+    answer = { status: 'waiting', version: A, words: 'My edit.' };
+    expect(await h.api.myHiddenVersion(B)).toEqual({ status: 'waiting', version: A, words: 'My edit.' });
+    answer = { status: 'hiddenUntilEdited', version: B, words: 'My words.', forged: [A] };
+    expect(await h.api.myHiddenVersion(B)).toEqual({ status: 'hiddenUntilEdited', version: B, words: 'My words.', forged: [A] });
+    answer = { status: 'waiting', version: A, words: 'My edit.', forged: [] };
+    expect(await h.api.myHiddenVersion(B)).toEqual({ status: 'waiting', version: A, words: 'My edit.' });
+    answer = null;
+    expect(await h.api.myHiddenVersion(B)).toBeNull();
+    answer = { status: 'something', version: A };
+    expect(await h.api.myHiddenVersion(B)).toBeNull();
   });
 
   it('hides a mask from presence through set_presence_hidden, and answers whether it is hidden', async () => {
@@ -220,18 +288,67 @@ describe('reads and their rows', () => {
     const places: [unknown, ThreadSummary['origin']][] = [
       [{ kind: 'post', thread: C, title: 'T', seq: 3 }, { kind: 'post', thread: C, title: 'T', seq: 3 }],
       [{ kind: 'update', act: A, title: 'Traps bite' }, { kind: 'update', act: A, title: 'Traps bite' }],
-      [{ kind: 'play', card: 'whoops', on: { kind: 'post', thread: C, title: 'T', seq: 3 } }, { kind: 'play', card: 'whoops', on: { kind: 'post', thread: C, title: 'T', seq: 3 } }],
-      [{ kind: 'play', card: null, on: { kind: 'update', act: A, title: 'U' } }, { kind: 'play', card: null, on: { kind: 'update', act: A, title: 'U' } }],
-      [{ kind: 'play', card: 'glint', on: { kind: 'character', id: B, name: 'Ana Face' } }, { kind: 'play', card: 'glint', on: { kind: 'character', id: B, name: 'Ana Face' } }],
-      [{ kind: 'play', card: 'glint', on: { kind: 'character', id: B, name: null } }, { kind: 'play', card: 'glint', on: { kind: 'character', id: B, name: null } }],
-      [{ kind: 'play', card: 'glint', on: { kind: 'thread', id: T, title: 'T' } }, { kind: 'play', card: 'glint', on: { kind: 'thread', id: T, title: 'T' } }],
-      [{ kind: 'play', card: 'glint', on: { kind: 'board', slug: 'general', name: 'General' } }, { kind: 'play', card: 'glint', on: { kind: 'board', slug: 'general', name: 'General' } }],
-      [{ kind: 'play', card: 'glint', on: null }, { kind: 'play', card: 'glint', on: null }],
+      [{ kind: 'play', card: 'whoops', on: { kind: 'post', thread: C, title: 'T', seq: 3 } }, { kind: 'play', card: 'whoops', on: { kind: 'post', thread: C, title: 'T', seq: 3 }, from: null, at: null }],
+      [{ kind: 'play', card: null, on: { kind: 'update', act: A, title: 'U' } }, { kind: 'play', card: null, on: { kind: 'update', act: A, title: 'U' }, from: null, at: null }],
+      [{ kind: 'play', card: 'glint', on: { kind: 'character', id: B, name: 'Ana Face' } }, { kind: 'play', card: 'glint', on: { kind: 'character', id: B, name: 'Ana Face' }, from: null, at: null }],
+      [{ kind: 'play', card: 'glint', on: { kind: 'character', id: B, name: null } }, { kind: 'play', card: 'glint', on: { kind: 'character', id: B, name: null }, from: null, at: null }],
+      [{ kind: 'play', card: 'glint', on: { kind: 'thread', id: T, title: 'T' } }, { kind: 'play', card: 'glint', on: { kind: 'thread', id: T, title: 'T' }, from: null, at: null }],
+      [{ kind: 'play', card: 'glint', on: { kind: 'board', slug: 'general', name: 'General' } }, { kind: 'play', card: 'glint', on: { kind: 'board', slug: 'general', name: 'General' }, from: null, at: null }],
+      [{ kind: 'play', card: 'glint', on: null }, { kind: 'play', card: 'glint', on: null, from: null, at: null }],
+      /* The cast-from post and the pressed post (0351), each a post place; a row from before it has neither key. */
+      [{ kind: 'play', card: 'glint', on: { kind: 'character', id: B, name: 'Ana Face' }, from: { kind: 'post', thread: C, title: 'T', seq: 3 }, at: { kind: 'post', thread: T, title: 'U', seq: 5 } },
+        { kind: 'play', card: 'glint', on: { kind: 'character', id: B, name: 'Ana Face' }, from: { kind: 'post', thread: C, title: 'T', seq: 3 }, at: { kind: 'post', thread: T, title: 'U', seq: 5 } }],
+      [{ kind: 'play', card: 'glint', on: { kind: 'character', id: B, name: 'Ana Face' }, from: { kind: 'post', thread: C, title: 'T', seq: 3 }, at: null },
+        { kind: 'play', card: 'glint', on: { kind: 'character', id: B, name: 'Ana Face' }, from: { kind: 'post', thread: C, title: 'T', seq: 3 }, at: null }],
+      [{ kind: 'poll', question: 'Best kart?', on: { kind: 'post', thread: C, title: 'T', seq: 3 } }, { kind: 'poll', question: 'Best kart?', on: { kind: 'post', thread: C, title: 'T', seq: 3 } }],
+      [{ kind: 'ballot', character: { id: B, name: 'Wario' }, question: 'Best kart?', on: { kind: 'post', thread: C, title: 'T', seq: 3 } }, { kind: 'ballot', character: { id: B, name: 'Wario' }, question: 'Best kart?', on: { kind: 'post', thread: C, title: 'T', seq: 3 } }],
+      /* An ask or an answer (0422): a report's place names its post, an appeal of a move its group and, where the move has no line, no post. */
+      [{ kind: 'answer', spun: 'ask', ask: 'report', asker: { id: B, name: 'Ana Face' }, staff: null, punishment: null, group: null, on: { kind: 'post', thread: C, title: 'T', seq: 3 } }, { kind: 'answer', spun: 'ask', ask: 'report', asker: { id: B, name: 'Ana Face' }, staff: null, punishment: null, group: null, on: { kind: 'post', thread: C, title: 'T', seq: 3 } }],
+      [{ kind: 'answer', spun: 'answer', ask: 'appeal', asker: { id: B, name: 'Ana Face' }, staff: { id: A, name: 'The Clerk' }, punishment: 'move', group: 'trialMembers', on: null }, { kind: 'answer', spun: 'answer', ask: 'appeal', asker: { id: B, name: 'Ana Face' }, staff: { id: A, name: 'The Clerk' }, punishment: 'move', group: 'trialMembers', on: null }],
+      [{ kind: 'answer', spun: 'answer', ask: 'appeal', asker: { id: B, name: 'Ana Face' }, staff: { id: A, name: 'The Clerk' }, punishment: 'ban', group: null, on: { kind: 'post', thread: C, title: 'T', seq: 3 } },
+        { kind: 'answer', spun: 'answer', ask: 'appeal', asker: { id: B, name: 'Ana Face' }, staff: { id: A, name: 'The Clerk' }, punishment: 'ban', group: null, on: { kind: 'post', thread: C, title: 'T', seq: 3 } }],
+      /* A post that is malformed leaves the place and its words, which name no post; an answer whose own keys are malformed is no place (below). */
+      [{ kind: 'answer', spun: 'ask', ask: 'report', asker: { id: B, name: 'Ana Face' }, staff: null, punishment: null, group: null, on: { kind: 'update', act: A, title: 'U' } },
+        { kind: 'answer', spun: 'ask', ask: 'report', asker: { id: B, name: 'Ana Face' }, staff: null, punishment: null, group: null, on: null }],
+      /* A poll or a ballot whose parts are malformed is no place. */
+      [{ kind: 'poll', question: 5, on: { kind: 'post', thread: C, title: 'T', seq: 3 } }, null],
+      [{ kind: 'poll', question: 'Q', on: { kind: 'update', act: A, title: 'U' } }, null],
+      [{ kind: 'ballot', character: { id: B }, question: 'Q', on: { kind: 'post', thread: C, title: 'T', seq: 3 } }, null],
       [null, null],
     ];
     for (const [raw, want] of places) {
       const row = await harness(() => rows([{ ...THREAD_ROW, origin_place: raw }])).api.thread(T);
       expect(row?.origin, JSON.stringify(raw)).toEqual(want);
+    }
+  });
+
+  it('reads an answer place with every key checked, and each malformed key as no place', async () => {
+    const read = async (raw: unknown) => (await harness(() => rows([{ ...THREAD_ROW, origin_place: raw }])).api.thread(T))?.origin;
+    const whole = { kind: 'answer', spun: 'answer', ask: 'appeal', asker: { id: B, name: 'Ana Face' }, staff: { id: A, name: 'The Clerk' }, punishment: 'infraction', group: null, on: { kind: 'post', thread: C, title: 'T', seq: 3 } };
+    expect(await read(whole)).toEqual(whole);
+    const odd: Record<string, unknown[]> = {
+      spun: ['both', 5, undefined], ask: ['visit', null, undefined], asker: [null, { id: B }, { name: 'x' }, { id: 5, name: 'x' }, 'Ana', undefined],
+      staff: [{ id: A }, { id: A, name: 5 }, 'The Clerk', undefined], punishment: ['fall', 5, undefined], group: [5, undefined],
+    };
+    for (const [key, bads] of Object.entries(odd)) for (const bad of bads) expect(await read({ ...whole, [key]: bad }), `${key} ${JSON.stringify(bad)}`).toBeNull();
+    /* A report has no punishment, an unanswered ask no staff, and a move's group is text. */
+    expect(await read({ ...whole, spun: 'ask', ask: 'report', staff: null, punishment: null })).toMatchObject({ ask: 'report', staff: null, punishment: null });
+    /* `on` is a post place or null; anything else reads as null with the rest kept. */
+    expect(await read({ ...whole, on: 5 })).toEqual({ ...whole, on: null });
+    expect(await read({ ...whole, on: undefined })).toEqual({ ...whole, on: null });
+  });
+
+  it('reads a play\'s `from` and `at` as post places, and as null when missing or malformed, the rest of the play kept', async () => {
+    const read = async (extra: Record<string, unknown>) => (await harness(() => rows([{ ...THREAD_ROW, origin_place: { kind: 'play', card: 'glint', on: null, ...extra } }])).api.thread(T))?.origin;
+    const good = { kind: 'post', thread: C, title: 'T', seq: 3 };
+    expect(await read({})).toEqual({ kind: 'play', card: 'glint', on: null, from: null, at: null });
+    expect(await read({ from: good, at: good })).toEqual({ kind: 'play', card: 'glint', on: null, from: good, at: good });
+    for (const bad of [
+      { kind: 'update', act: A, title: 'U' }, { kind: 'character', id: B, name: null }, { kind: 'post', thread: C, title: 'T', seq: '3' }, { kind: 'post', title: 'T', seq: 3 }, { kind: 'post', thread: C, seq: 3 },
+      { kind: 'post', thread: C, title: 5, seq: 3 }, { kind: 'post', thread: C, title: 'T', seq: NaN }, 'post', 3, [],
+    ]) {
+      expect(await read({ from: bad, at: good }), JSON.stringify(bad)).toEqual({ kind: 'play', card: 'glint', on: null, from: null, at: good });
+      expect(await read({ from: good, at: bad }), JSON.stringify(bad)).toEqual({ kind: 'play', card: 'glint', on: null, from: good, at: null });
     }
   });
 
@@ -252,7 +369,7 @@ describe('reads and their rows', () => {
       { kind: 'character', name: 'N' }, { kind: 'character', id: 5, name: 'N' }, { kind: 'character', id: B, name: 5 },
       { kind: 'thread', title: 'T' }, { kind: 'thread', id: 5, title: 'T' }, { kind: 'thread', id: T }, { kind: 'thread', id: T, title: 5 },
       { kind: 'board', name: 'N' }, { kind: 'board', slug: 5, name: 'N' }, { kind: 'board', slug: 'g', name: 5 },
-    ]) expect(await read({ kind: 'play', card: 'whoops', on }), JSON.stringify(on)).toEqual({ kind: 'play', card: 'whoops', on: null });
+    ]) expect(await read({ kind: 'play', card: 'whoops', on }), JSON.stringify(on)).toEqual({ kind: 'play', card: 'whoops', on: null, from: null, at: null });
   });
 
   it('reads a page of the season\'s news, newest first, and keeps only what the shape holds', async () => {
@@ -280,6 +397,10 @@ describe('reads and their rows', () => {
     expect(landing[0]?.debuts).toEqual([{ character: A, name: 'Thwompson', class: 'face', was: null }]);
     expect(landing[0]?.turns).toEqual([{ character: B, name: 'Pipewrench', class: 'heel', was: 'face' }]);
     expect(news[2]).toMatchObject({ act: null, thread: null, seq: null, quote: null, name: 'Mister Spreadsheet', top: [], debuts: [], turns: [] });
+    /* The podium is the placed alone (#492): a row with no place, which the server does not send, is no step of it. */
+    const unplaced = await harness(() => rows([{ kind: 'results', act: null, thread: null, seq: null, at: '2026-10-28T12:00:00Z', season: 1, name: null, quote: null, count: 2,
+      detail: { top: [{ character: A, name: 'Spritey', place: 1, standing: 500, shown: [] }, { character: B, name: 'Idle', place: null, standing: 0, shown: [] }] } }])).api.seasonNews();
+    expect(unplaced[0]?.top.map((t) => t.character)).toEqual([A]);
   });
 
   it('counts a character\'s posts, spins and cards from its one counter row, never from its Acts', async () => {
@@ -341,6 +462,8 @@ describe('reads and their rows', () => {
     const refused = harness(() => json({ message: 'no' }, 400));
     await expect(refused.api.standingPlace(B)).rejects.toThrow();
     expect(await harness(() => json({})).api.standingPlace('not-an-id')).toBeNull();
+    /* A standing of 0 or below holds no place (#492): null, never 0. */
+    expect(await harness(() => json({ standing: 0, place: null, of: 40 })).api.standingPlace(B)).toEqual({ standing: 0, place: null, of: 40 });
   });
 
 
@@ -360,6 +483,8 @@ describe('reads and their rows', () => {
     expect(h.rest().map((r) => r.url.pathname.replace(`${REST}/`, ''))).toEqual(['rpc/standings_page']);
     expect(h.to('rpc/standings_page')[0]?.body).toEqual({ page_offset: 1200, page_limit: 50 });
     expect(h.to('season_standings')).toEqual([]);
+    /* A row at 0 or below is unplaced (#492): its place is null, never 0. */
+    expect(await harness(() => json([{ character: B, name: 'Bea', standing: -5, place: null }])).api.standingsPage(0, 50)).toEqual([{ character: B, name: 'Bea', standing: -5, place: null }]);
     /* At most a row cap's worth, whatever is asked; no page asked of no rows; a page past the end is no rows. */
     const capped = harness(() => json([]));
     expect(await capped.api.standingsPage(0, 5000)).toEqual([]);
@@ -399,7 +524,7 @@ describe('reads and their rows', () => {
     const p = req?.url.searchParams;
     expect(p?.get('thread')).toBe(`eq.${T}`);
     expect(p?.getAll('seq')).toEqual(['gte.3', 'lte.9']);
-    expect(p?.get('kind')).toBe('not.in.(edit,card)');
+    expect(p?.get('kind')).toBe('not.in.(edit,card,donation)');
     expect(p?.get('order')).toBe('seq.asc');
     expect(acts).toEqual([ACT]);
   });
@@ -412,48 +537,26 @@ describe('reads and their rows', () => {
     expect(req?.url.searchParams.get('order')).toBe('created_at.asc');
   });
 
-  it('carries `untaken`, the public flag of a play that did not take (acts_public, 0149), onto the Act, and nothing of a play without it', async () => {
-    const h = harness((r) => (r.url.searchParams.get('kind') === 'eq.card_end' ? rows([]) : rows([{ ...ACT_ROW, id: A, kind: 'card', target_act_id: B, untaken: true }, { ...ACT_ROW, id: C, kind: 'card', target_act_id: B, untaken: false }, { ...ACT_ROW, id: B, kind: 'card', target_act_id: B }])));
-    const plays = await h.api.cardsOnMany([B], 10);
-    expect(plays.map((p) => [p.id, p.untaken])).toEqual([[A, true], [B, undefined], [C, undefined]]);
-    expect(plays.slice(1)).toSatisfy((rest: readonly object[]) => rest.every((p) => !('untaken' in p)));
+  it('cardEnds reads the card_end Acts by their targets alone, in one request per chunk, and skips ids that are not ids', async () => {
+    const END = { ...ACT_ROW, id: D, kind: 'card_end', target_act_id: A };
+    const h = harness(() => rows([END]));
+    const ends = await h.api.cardEnds([A, A, 'x),y']);
+    const q = h.to('acts_public');
+    expect(q).toHaveLength(1);
+    /* An open of a present is the box's end too (open_gift, 0457), though no admin's. */
+    expect(q[0]?.url.searchParams.get('kind')).toBe('in.(card_end,open_gift)');
+    expect(q[0]?.url.searchParams.get('target_act_id')).toBe(`in.(${A})`);
+    expect(ends.map((e) => [e.id, e.targetActId])).toEqual([[D, A]]);
+    expect(await h.api.cardEnds([])).toEqual([]);
   });
-
-  it('reads the threads spun from several Acts in one request, and the card plays on one Act', async () => {
-    const h = harness((r) => (r.url.pathname.endsWith('/thread_list') ? rows([{ ...THREAD_ROW, origin_act_id: A }]) : r.url.searchParams.get('kind') === 'eq.card_end' ? rows([]) : rows([{ ...ACT_ROW, kind: 'card', target_act_id: A }])));
+  it('reads the threads spun from several Acts in one request', async () => {
+    const h = harness(() => rows([{ ...THREAD_ROW, origin_act_id: A }]));
     const spun = await h.api.spunFromMany([A, B, A], 50);
     expect(h.to('thread_list')).toHaveLength(1);
     expect(h.to('thread_list')[0]?.url.searchParams.get('origin_act_id')).toBe(`in.(${A},${B})`);
     expect(spun.map((t) => t.originActId)).toEqual([A]);
-    const cards = await h.api.cardsOn(A, 21);
-    const p = h.to('acts_public')[0]?.url.searchParams;
-    expect([p?.get('kind'), p?.get('target_act_id'), p?.get('order')]).toEqual(['in.(card,set,spring)', `eq.${A}`, 'created_at.asc']);
-    expect(cards.map((c) => c.kind)).toEqual(['card']);
-    /* The plays' ends (an admin's reversal, 0092) are read by the plays' ids, in a request of their own. */
-    expect(h.to('acts_public')).toHaveLength(2);
-    expect([h.to('acts_public')[1]?.url.searchParams.get('kind'), h.to('acts_public')[1]?.url.searchParams.get('target_act_id')]).toEqual(['eq.card_end', `in.(${A})`]);
     expect(await h.api.spunFromMany(['x),y'], 5)).toEqual([]);
-    expect(await h.api.cardsOn('x),y', 5)).toEqual([]);
-    expect(h.to('acts_public')).toHaveLength(2);
     expect(h.to('thread_list')).toHaveLength(1);
-  });
-
-  it('reads the card plays on a page of posts in one request, oldest first, bounded, and never filters on a non-id', async () => {
-    const END = { ...ACT_ROW, id: C, character: null, kind: 'card_end', seq: null, target_act_id: A, payload: { why: 'reversed', by: 'admin' } };
-    const h = harness((r) => (r.url.searchParams.get('kind') === 'eq.card_end' ? rows([END]) : rows([{ ...ACT_ROW, kind: 'card', seq: null, target_act_id: A }, { ...ACT_ROW, id: B, kind: 'card', seq: null, target_act_id: C }])));
-    const plays = await h.api.cardsOnMany([A, C, A, 'x),y'], 60);
-    /* The plays, then the ends of those plays in a request of their own, by the plays' ids. */
-    expect(h.to('acts_public')).toHaveLength(2);
-    expect(h.to('acts_public')[1]?.url.searchParams.get('kind')).toBe('eq.card_end');
-    const p = h.to('acts_public')[0]?.url.searchParams;
-    expect([p?.get('kind'), p?.get('target_act_id'), p?.get('order'), p?.get('limit')]).toEqual(['in.(card,set,spring)', `in.(${A},${C})`, 'created_at.asc', '60']);
-    /* A reversed play is marked by its end riding in the same list (kind card_end, naming the play). */
-    expect(plays.map((c) => [c.kind, c.seq, c.targetActId])).toEqual([['card', null, A], ['card', null, C], ['card_end', null, A]]);
-    expect(await h.api.cardsOnMany([], 5)).toEqual([]);
-    expect(await h.api.cardsOnMany(['x),y'], 5)).toEqual([]);
-    expect(h.to('acts_public')).toHaveLength(2);
-    await h.api.cardsOnMany([A], 5000);
-    expect(h.to('acts_public')[2]?.url.searchParams.get('limit')).toBe('1000');
   });
 
   it('reads the saved effect states of plays in one request, and the reader\'s own releases from their own rows', async () => {
@@ -472,15 +575,13 @@ describe('reads and their rows', () => {
     expect(h.to('effect_releases')).toHaveLength(1);
   });
 
-  it('limits every list read of spins and card plays: ordered, and never more than the row cap', async () => {
-    const h = harness((r) => (r.url.pathname.endsWith('/thread_list') ? rows([{ ...THREAD_ROW, origin_act_id: A }]) : r.url.searchParams.get('kind') === 'eq.card_end' ? rows([]) : rows([{ ...ACT_ROW, kind: 'card', target_act_id: A }])));
+  it('limits every list read of spins: ordered, and never more than the row cap', async () => {
+    const h = harness(() => rows([{ ...THREAD_ROW, origin_act_id: A }]));
     await h.api.spunFromMany([A, B], 120);
     await h.api.spunFrom(A);
     await h.api.spunFromMany([A], 5000);
-    await h.api.cardsOn(A, 21);
     const spun = h.to('thread_list').map((r) => [r.url.searchParams.get('order'), r.url.searchParams.get('limit')]);
     expect(spun).toEqual([['created_at.asc', '120'], ['created_at.asc', '200'], ['created_at.asc', '1000']]);
-    expect([h.to('acts_public')[0]?.url.searchParams.get('order'), h.to('acts_public')[0]?.url.searchParams.get('limit')]).toEqual(['created_at.asc', '21']);
   });
 
   it('refuses to put a non-id into a filter', async () => {
@@ -489,19 +590,162 @@ describe('reads and their rows', () => {
     expect(h.rest()).toEqual([]);
   });
 
-  it('joins characters_public with character_profiles in two reads and defaults an absent profile', async () => {
+  it('joins characters_public, character_profiles and gear_worn in three parallel reads, and defaults an absent profile', async () => {
+    const worn = { character: B, layer: 0, gear: 'hat', x: 0.5, y: 0.1, w: 0.4, turn: -10 };
     const h = harness((r) => {
       if (r.url.pathname.endsWith('/characters_public')) return rows([{ id: B, name: 'Bea', joined: '2026-10-01' }, { id: A, name: 'Al', joined: '2026-09-01' }]);
-      return rows([{ character: B, title: 'Champ', signature: '[b]hi[/b]', avatar_square: 'sq.webp', avatar_portrait: 'po.webp', square_frame: { x: 0, y: 0, w: 0.5, h: 0.5 }, portrait_frame: null, pip_style: 'fancy', pronouns: PRONOUN_PRESETS.she }]);
+      if (r.url.pathname.endsWith('/gear_worn')) return rows([{ ...worn, layer: 1, gear: 'mustache' }, worn]);
+      return rows([{ character: B, title: 'Champ', signature: '[b]hi[/b]', avatar_square: 'sq.webp', avatar_portrait: 'po.webp', square_frame: { x: 0, y: 0, w: 0.5, h: 0.5 }, portrait_frame: null, portrait_tallness: 1.5, pip_style: 'fancy', pronouns: PRONOUN_PRESETS.she }]);
     });
     const list = await h.api.characters([B, A]);
     expect(h.to('characters_public')[0]?.url.searchParams.get('id')).toBe(`in.(${B},${A})`);
     expect(h.to('character_profiles')[0]?.url.searchParams.get('character')).toBe(`in.(${B},${A})`);
-    expect(h.to('character_profiles')[0]?.url.searchParams.get('select')?.split(',')).toContain('pronouns');
+    expect(h.to('character_profiles')[0]?.url.searchParams.get('select')?.split(',')).toEqual(expect.arrayContaining(['pronouns', 'portrait_tallness']));
+    expect(h.to('gear_worn')[0]?.url.searchParams.get('character')).toBe(`in.(${B},${A})`);
+    expect(h.to('gear_worn')[0]?.url.searchParams.get('select')).toBe('character,layer,gear,x,y,w,turn,view');
     expect(list).toEqual([
-      { id: B, name: 'Bea', title: 'Champ', signature: '[b]hi[/b]', avatarSquare: `${URL_}/storage/v1/object/public/avatars/sq.webp`, avatarPortrait: `${URL_}/storage/v1/object/public/avatars/po.webp`, squareFrame: { x: 0, y: 0, w: 0.5, h: 0.5 }, portraitFrame: null, pipStyle: 'fancy', pronouns: PRONOUN_PRESETS.she, joined: '2026-10-01', group: '' },
-      { id: A, name: 'Al', title: '', signature: '', avatarSquare: null, avatarPortrait: null, squareFrame: null, portraitFrame: null, pipStyle: 'default', pronouns: ENGINE_DEFAULT_PRONOUNS, joined: '2026-09-01', group: '' },
+      { id: B, name: 'Bea', title: 'Champ', signature: '[b]hi[/b]', avatarSquare: `${URL_}/storage/v1/object/public/avatars/sq.webp`, avatarPortrait: `${URL_}/storage/v1/object/public/avatars/po.webp`, squareFrame: { x: 0, y: 0, w: 0.5, h: 0.5 }, portraitFrame: null, portraitTallness: 1.5, outfit: [{ gear: 'hat', x: 0.5, y: 0.1, w: 0.4, turn: -10, layer: 0, view: null }, { gear: 'mustache', x: 0.5, y: 0.1, w: 0.4, turn: -10, layer: 1, view: null }], trophies: [], pipStyle: 'fancy', pronouns: PRONOUN_PRESETS.she, joined: '2026-10-01', group: '' },
+      { id: A, name: 'Al', title: '', signature: '', avatarSquare: null, avatarPortrait: null, squareFrame: null, portraitFrame: null, portraitTallness: null, outfit: [], trophies: [], pipStyle: 'default', pronouns: ENGINE_DEFAULT_PRONOUNS, joined: '2026-09-01', group: '' },
     ]);
+  });
+
+  it('reads gear_worn a page at a time, ordered, so past the row cap no piece is cut off silently', async () => {
+    const pieces = Array.from({ length: 1500 }, (_, i) => ({ character: B, layer: i, gear: `g${i}`, x: 0.5, y: 0.5, w: 0.4, turn: 0 }));
+    const h = harness((r) => {
+      if (r.url.pathname.endsWith('/gear_worn')) {
+        const offset = Number(r.url.searchParams.get('offset') ?? 0);
+        return rows(pieces.slice(offset, offset + Number(r.url.searchParams.get('limit'))));
+      }
+      if (r.url.pathname.endsWith('/characters_public')) return rows([{ id: B, name: 'Bea', joined: '2026-10-01' }]);
+      return rows([{ character: B, title: '', signature: '', pip_style: 'default' }]);
+    });
+    const [bea] = await h.api.characters([B]);
+    expect(bea!.outfit).toHaveLength(1500);
+    expect(h.to('gear_worn').length).toBeGreaterThan(1);
+    expect(h.to('gear_worn')[0]?.url.searchParams.get('order')).toBe('character.asc,layer.asc');
+  });
+
+  it('reads a piece\'s view: a name it knows as that name, anything else as null', async () => {
+    const worn = { character: B, gear: 'hat', x: 0.5, y: 0.1, w: 0.4, turn: 0 };
+    const h = harness((r) => {
+      if (r.url.pathname.endsWith('/characters_public')) return rows([{ id: B, name: 'Bea', joined: '2026-10-01' }]);
+      if (r.url.pathname.endsWith('/gear_worn')) return rows([{ ...worn, layer: 0, view: 'front' }, { ...worn, layer: 1, view: 'sideways' }, { ...worn, layer: 2, view: null }]);
+      return rows([{ character: B }]);
+    });
+    const [bea] = await h.api.characters([B]);
+    expect(bea!.outfit.map((p) => p.view)).toEqual(['front', null, null]);
+  });
+
+  it('maps a profile projection\'s outfit and trophies (the shelf, with art URLs for an admin\'s kind)', async () => {
+    const h = harness((r) => (r.url.pathname.endsWith('/rpc/set_profile') ? json({
+      character: B, title: 'T', signature: 's', pip_style: 'default', pronouns: PRONOUN_PRESETS.she, portrait_tallness: 2,
+      outfit: [{ gear: 'hat', x: 0.5, y: 0.1, w: 0.4, turn: 0, layer: 0, view: null }],
+      trophies: [
+        { award: A, trophy: 'belt', name: 'The Belt', line: 'x', art: null, belt: true, at: '2026-10-01T00:00:00+00:00', by: 'the Boss', season: null, held: true },
+        { award: T, trophy: 'made-1', name: 'Mine', line: null, art: 'k.webp', belt: false, at: '2026-10-01T00:00:00+00:00', by: 'an admin', season: null, held: null },
+      ],
+    }) : json({ id: B, name: 'Bea', joined: '2026-10-01' })));
+    const set = await h.api.setProfile(B, 'T', 's', 'default');
+    expect(set).toMatchObject({ ok: true, value: {
+      portraitTallness: 2, outfit: [{ gear: 'hat', x: 0.5, y: 0.1, w: 0.4, turn: 0, layer: 0, view: null }],
+      trophies: [{ award: A, trophy: 'belt', name: 'The Belt', art: null, belt: true, held: true }, { award: T, trophy: 'made-1', name: 'Mine', art: `${URL_}/storage/v1/object/public/trophies/k.webp`, belt: false, held: false }],
+    } });
+  });
+
+  it('reads the wardrobe, a page of trophies and a belt\'s lineage through their functions, and keeps the words of a refusal', async () => {
+    const h = harness((r) => {
+      if (r.url.pathname.endsWith('/rpc/my_wardrobe')) return json([{ gear: 'hat', rarity: 'rare', held: 2, worn_by: [B] }]);
+      if (r.url.pathname.endsWith('/rpc/trophies_of')) return json({ awards: [{ award: A, trophy: 'p1', name: 'First', line: null, art: null, belt: false, at: '2026-10-01T00:00:00+00:00', by: 'the season', season: 3, move: null, shown: true, held: null }, { award: T, trophy: 'pet', name: 'Pet', line: null, art: null, belt: false, at: '2026-10-01T00:00:00+00:00', by: 'Bo, the Boss', season: null, move: { act: B, thread: A, seq: 7 }, shown: false, held: null }], more: true });
+      if (r.url.pathname.endsWith('/rpc/belt_lineage')) return r.body && (r.body as { trophy_key: string }).trophy_key === 'pet' ? json({ code: '22023', message: '"pet" is not a belt', details: null, hint: 'kayfabb.refusal' }, 400) : json({ reigns: [{ award: A, character: B, name: 'Bea', began: '2026-10-01T00:00:00+00:00', ended: null, by: 'an admin' }], more: true });
+      return undefined;
+    });
+    expect(await h.api.wardrobe()).toEqual({ ok: true, value: [{ gear: 'hat', rarity: 'rare', held: 2, wornBy: [B] }] });
+    expect(await h.api.trophies(B, { before: '2026-10-02T00:00:00+00:00', beforeId: T })).toEqual({
+      awards: [{ award: A, trophy: 'p1', name: 'First', art: null, belt: false, held: false, line: null, at: '2026-10-01T00:00:00+00:00', by: 'the season', season: 3, move: null, shown: true },
+        { award: T, trophy: 'pet', name: 'Pet', art: null, belt: false, held: false, line: null, at: '2026-10-01T00:00:00+00:00', by: 'Bo, the Boss', season: null, move: { act: B, thread: A, seq: 7 }, shown: false }], more: true,
+    });
+    expect(h.to('rpc/trophies_of')[0]?.body).toEqual({ of_character: B, before: '2026-10-02T00:00:00+00:00', before_id: T, most: 50 });
+    expect(await h.api.beltLineage('belt')).toEqual({ ok: true, value: { reigns: [{ award: A, character: B, name: 'Bea', began: '2026-10-01T00:00:00+00:00', ended: null, by: 'an admin' }], more: true } });
+    expect(h.to('rpc/belt_lineage')[0]?.body).toEqual({ trophy_key: 'belt', before: null, before_id: null, most: 20 });
+    await h.api.beltLineage('belt', { before: '2026-10-02T00:00:00+00:00', beforeId: T });
+    expect(h.to('rpc/belt_lineage')[1]?.body).toEqual({ trophy_key: 'belt', before: '2026-10-02T00:00:00+00:00', before_id: T, most: 20 });
+    expect(await h.api.beltLineage('pet')).toEqual({ ok: false, error: '"pet" is not a belt' });
+  });
+
+  it('saves an outfit, the shown trophies and rolls an event through the wardrobe function, as the player\'s own session; null is a roll that found nothing', async () => {
+    const piece = { gear: 'hat', x: 0.5, y: 0.1, w: 0.4, turn: 0, layer: 0, view: null };
+    const found = { event: A, outcome: 'gear', item: 'hat', rarity: 'common', eventRarity: 'rare', line: 'You find {item}.', lineKey: 'found', character: B };
+    const h = harness((r) => {
+      const body = r.body as { action?: string } | null;
+      if (r.url.pathname !== '/functions/v1/wardrobe') return undefined;
+      if (body?.action === 'setOutfit') return json({ worn: 1 });
+      if (body?.action === 'showTrophies') return json({ error: '3 trophies are shown; at most 2' }, 400);
+      return json({ event: found });
+    });
+    expect(await h.api.setOutfit(B, [piece])).toEqual({ ok: true, value: { worn: 1 } });
+    expect(await h.api.showTrophies(B, [A, T, C])).toEqual({ ok: false, error: '3 trophies are shown; at most 2' });
+    expect(await h.api.randomEvent(B)).toEqual({ ok: true, value: { event: A, outcome: 'gear', item: 'hat', rarity: 'common', eventRarity: 'rare', line: 'You find {item}.', lineKey: 'found', character: B } });
+    expect(h.log.filter((r) => r.url.pathname === '/functions/v1/wardrobe').map((r) => r.body)).toEqual([
+      { action: 'setOutfit', character: B, pieces: [piece] }, { action: 'showTrophies', character: B, awards: [A, T, C] }, { action: 'randomEvent', character: B },
+    ]);
+    const none = harness((r) => (r.url.pathname === '/functions/v1/wardrobe' ? json({ event: null }) : undefined));
+    expect(await none.api.randomEvent(B)).toEqual({ ok: true, value: null });
+    /* An answer that is not an event (an outcome or rarity it does not know) is no event, and nothing is invented from it. */
+    for (const bad of [{ ...found, outcome: 'jackpot' }, { ...found, rarity: 'mythic' }, { ...found, eventRarity: 'mythic' }, { ...found, outcome: 'gear', item: 3 }]) {
+      const odd = harness((r) => (r.url.pathname === '/functions/v1/wardrobe' ? json({ event: bad }) : undefined));
+      expect(await odd.api.randomEvent(B), JSON.stringify(bad)).toMatchObject({ ok: false });
+    }
+    const noKey = harness((r) => (r.url.pathname === '/functions/v1/wardrobe' ? json({ event: { event: A, outcome: 'line', item: null, rarity: null, line: 'Nothing.', character: B } }) : undefined));
+    expect(await noKey.api.randomEvent(B)).toEqual({ ok: true, value: { event: A, outcome: 'line', item: null, rarity: null, eventRarity: 'common', line: 'Nothing.', character: B } });
+    const lost = harness((r) => (r.url.pathname === '/functions/v1/wardrobe' ? new TypeError('network') : undefined));
+    expect(await lost.api.randomEvent(B)).toMatchObject({ ok: false, uncertain: true });
+  });
+
+  it('an admin gives gear and trophies through their functions, and makes a trophy by storing its art first', async () => {
+    const h = harness((r) => {
+      if (r.url.pathname === '/functions/v1/trophy-art') return json({ key: 'art.webp' });
+      if (r.url.pathname.endsWith('/rpc/grant_gear')) return json({ granted: 2 });
+      if (r.url.pathname.endsWith('/rpc/award_trophy')) return json({ award: A });
+      if (r.url.pathname.endsWith('/rpc/reverse_award')) return json({ reversed: A });
+      if (r.url.pathname.endsWith('/rpc/make_trophy')) return json({ trophy: 'made-1' });
+      if (r.url.pathname.endsWith('/rpc/give_failed_award')) return json({ award: A });
+      if (r.url.pathname.endsWith('/rpc/trophy_award_failures')) return json({ failures: [{ id: A, move: T, season: null, at: '2026-10-01T00:00:00+00:00', error: 'x', trophy: 'met', open: true, characters: [{ id: B, name: 'Bea', given: false }, { id: C, name: 'Cy', place: 2, given: true }] }, { id: B, move: null, season: 3, at: '2026-10-01T00:00:00+00:00', error: 'y', trophy: null, open: false, characters: null }], more: true });
+      return undefined;
+    });
+    expect(await h.api.grantGear(B, 'hat', 2)).toEqual({ ok: true, value: { granted: 2 } });
+    expect(await h.api.awardTrophy('pet', B, 'good')).toEqual({ ok: true, value: { award: A } });
+    expect(await h.api.reverseAward(A)).toEqual({ ok: true, value: { reversed: A } });
+    expect(await h.api.makeTrophy('Mine', 'words', new Blob(['x'], { type: 'image/webp' }), true)).toEqual({ ok: true, value: { trophy: 'made-1' } });
+    expect(await h.api.makeTrophy('Plain', null, null, false)).toEqual({ ok: true, value: { trophy: 'made-1' } });
+    expect(h.to('rpc/grant_gear')[0]?.body).toEqual({ of_character: B, gear_key: 'hat', copies: 2 });
+    expect(h.to('rpc/award_trophy')[0]?.body).toEqual({ trophy_key: 'pet', of_character: B, said: 'good' });
+    expect(h.to('rpc/reverse_award')[0]?.body).toEqual({ of_award: A });
+    expect(h.to('rpc/make_trophy').map((r) => r.body)).toEqual([{ trophy_name: 'Mine', said: 'words', art_key: 'art.webp', is_belt: true }, { trophy_name: 'Plain', said: null, art_key: null, is_belt: false }]);
+    expect(h.log.filter((r) => r.url.pathname === '/functions/v1/trophy-art')).toHaveLength(1);
+    /* A stored picture that answers no key is no picture: the kind is not made without it. */
+    const keyless = harness((r) => (r.url.pathname === '/functions/v1/trophy-art' ? json({}) : undefined));
+    expect(await keyless.api.makeTrophy('Mine', null, new Blob(['x'], { type: 'image/webp' }), false)).toMatchObject({ ok: false });
+    expect(keyless.to('rpc/make_trophy')).toHaveLength(0);
+    expect(await h.api.trophyAwardFailures({ before: '2026-10-02T00:00:00+00:00', beforeId: C, beforeOpen: true })).toEqual({ ok: true, value: { more: true, failures: [
+      { id: A, move: T, season: null, at: '2026-10-01T00:00:00+00:00', error: 'x', trophy: 'met', open: true, characters: [{ id: B, name: 'Bea', given: false }, { id: C, name: 'Cy', place: 2, given: true }] },
+      { id: B, move: null, season: 3, at: '2026-10-01T00:00:00+00:00', error: 'y', trophy: null, open: false, characters: null }] } });
+    expect(h.to('rpc/trophy_award_failures')[0]?.body).toEqual({ before: '2026-10-02T00:00:00+00:00', before_id: C, before_open: true, most: 50 });
+    expect(await h.api.giveFailedAward(A, B)).toEqual({ ok: true, value: { award: A } });
+    expect(h.to('rpc/give_failed_award')[0]?.body).toEqual({ failure: A, of_character: B });
+  });
+
+  it('an admin reads the awards given and finds a character by name, through their functions', async () => {
+    const h = harness((r) => {
+      if (r.url.pathname.endsWith('/rpc/admin_awards')) return json({ awards: [{ award: A, trophy: 'pet', name: 'Pet', art: null, belt: false, character: B, to: 'Bea', by: 'an admin', at: '2026-10-01T00:00:00+00:00', line: null, reversed: true }], kinds: [{ key: 'pet', name: 'Pet', belt: false, made: false, art: null }], more: true });
+      if (r.url.pathname.endsWith('/rpc/admin_character_named')) return json(r.body && (r.body as { of_name: string }).of_name === 'Bea' ? { id: B, name: 'Bea' } : null);
+      return undefined;
+    });
+    expect(await h.api.adminAwards({ before: '2026-10-02T00:00:00+00:00', beforeId: A })).toEqual({ ok: true, value: {
+      awards: [{ award: A, trophy: 'pet', name: 'Pet', art: null, belt: false, character: B, to: 'Bea', by: 'an admin', at: '2026-10-01T00:00:00+00:00', line: null, reversed: true }],
+      kinds: [{ key: 'pet', name: 'Pet', belt: false, made: false, art: null }], more: true } });
+    expect(h.to('rpc/admin_awards')[0]?.body).toEqual({ before: '2026-10-02T00:00:00+00:00', before_id: A, most: 20 });
+    expect(await h.api.adminCharacterNamed('Bea')).toEqual({ ok: true, value: { id: B, name: 'Bea' } });
+    expect(await h.api.adminCharacterNamed('Nobody')).toEqual({ ok: true, value: null });
   });
 
   it('marks a set as unread only where a profile row came without one: a row with a set, and a character with no row, carry no marker', async () => {
@@ -532,17 +776,18 @@ describe('reads and their rows', () => {
   });
 
   it('maps my_characters, with a pending Turn only when one is waiting', async () => {
-    const base = { name: 'Bea', class: 'face', class_since: '2026-09-01T00:00:00+00:00', turn_opens_at: null, debuted_at: '2026-09-02T00:00:00+00:00', debut_loudness: 'silent', retired_at: null, pending_class: null, pending_loudness: null, pending_show_from: null, pending_show_to: null, takes_effect_at: null, presence_hidden: false, class_due_at: null };
-    const h = harness(() => rows([{ id: B, ...base, pronouns: PRONOUN_PRESETS.she }, { id: A, ...base, name: 'Al', presence_hidden: true, class_due_at: '2026-10-31T00:00:00+00:00', pending_class: 'heel', pending_loudness: 'announced', pending_show_from: true, pending_show_to: false, takes_effect_at: '2026-11-01T00:00:00+00:00' }]));
+    const base = { name: 'Bea', class: 'face', class_since: '2026-09-01T00:00:00+00:00', turn_opens_at: null, debuted_at: '2026-09-02T00:00:00+00:00', retired_at: null, pending_class: null, pending_loudness: null, pending_show_from: null, pending_show_to: null, takes_effect_at: null, presence_hidden: false, class_due_at: null };
+    const h = harness(() => rows([{ id: B, ...base, pronouns: PRONOUN_PRESETS.she }, { id: A, ...base, name: 'Al', presence_hidden: true, class_due_at: '2026-10-31T00:00:00+00:00', pending_class: 'heel', pending_loudness: 'announced', pending_show_from: true, pending_show_to: false, takes_effect_at: '2026-11-01T00:00:00+00:00', pending_announce_act: A, pending_announce_thread: T, pending_announce_seq: 4, pending_announce_title: 'Where it was said' }]));
     const mine = await h.api.myCharacters();
     expect(h.rest().map((r) => r.url.pathname)).toEqual(['/rest/v1/my_characters']);
-    expect(mine[0]).toEqual({ id: B, name: 'Bea', pronouns: PRONOUN_PRESETS.she, class: 'face', classSince: '2026-09-01T00:00:00+00:00', classShownAt: null, classDueAt: null, turnOpensAt: null, debutedAt: '2026-09-02T00:00:00+00:00', debutLoudness: 'silent', retiredAt: null, pendingTurn: null, presenceHidden: false });
+    expect(mine[0]).toEqual({ id: B, name: 'Bea', pronouns: PRONOUN_PRESETS.she, class: 'face', classSince: '2026-09-01T00:00:00+00:00', classShownAt: null, classDueAt: null, turnOpensAt: null, debutedAt: '2026-09-02T00:00:00+00:00', retiredAt: null, pendingTurn: null, presenceHidden: false });
     expect(mine[1]?.presenceHidden).toBe(true);
     // A character with no profile row has no set to say: the engine's it/its.
     expect(mine[1]?.pronouns).toEqual(ENGINE_DEFAULT_PRONOUNS);
     // When a Turn that waited past a reveal was due (0074): a wiring no other test holds (#179).
     expect(mine[1]?.classDueAt).toBe('2026-10-31T00:00:00+00:00');
-    expect(mine[1]?.pendingTurn).toEqual({ class: 'heel', loudness: 'announced', showFrom: true, showTo: false, takesEffectAt: '2026-11-01T00:00:00+00:00' });
+    expect(mine[1]?.pendingTurn).toEqual({ class: 'heel', loudness: 'announced', showFrom: true, showTo: false, takesEffectAt: '2026-11-01T00:00:00+00:00', announced: { act: A, thread: T, seq: 4, title: 'Where it was said' } });
+    expect(mine[0]?.pendingTurn).toBeNull();
   });
 
   it('reads the wallet from my_wallet and the cap from settings when there is no row', async () => {
@@ -551,26 +796,38 @@ describe('reads and their rows', () => {
     expect(await h.api.wallet()).toEqual({ balance: 0, cap: 700 });
   });
 
+  it('reads the old voice window and floor from screen_settings, and the compiled defaults when it lacks them', async () => {
+    // The compiled defaults the web lays a missing key over are Divided World's own.
+    expect(fallbackSettings).toMatchObject({ oldVoiceWindow: 1024, oldVoicePromptFloor: 256 });
+    const without = harness((r) => (r.url.pathname.endsWith('/screen_settings') ? rows([{ settings: { walletCap: 700 } }]) : rows([])));
+    expect(await without.api.settings()).toMatchObject({ oldVoiceWindow: 1024, oldVoicePromptFloor: 256 });
+    const held = harness((r) => (r.url.pathname.endsWith('/screen_settings') ? rows([{ settings: { oldVoiceWindow: 4096, oldVoicePromptFloor: 512 } }]) : rows([])));
+    expect(await held.api.settings()).toMatchObject({ oldVoiceWindow: 4096, oldVoicePromptFloor: 512 });
+  });
+
   it('maps the tilt both ways, and keeps it off when a row lacks it', async () => {
     const h = harness((r) => {
       if (r.url.pathname.endsWith('/rpc/set_preferences')) return json({ theme: 'system', postbit: 'side', motion: 'system', smoke: 'full', contrast: 'standard', text_size: 100, tilt: 'on', effects: 'bright' });
       return rows([{ theme: 'system', postbit: 'side', motion: 'system', smoke: 'full', contrast: 'standard', text_size: 100, tilt: 'on', effects: 'bright' }]);
     });
     expect(((await h.api.preferences())).tilt).toBe('on');
-    expect(h.to('account_preferences')[0]?.url.searchParams.get('select')).toContain('text_size,tilt,effects,cards_met');
+    expect(h.to('account_preferences')[0]?.url.searchParams.get('select')).toContain('text_size,tilt,effects,game_sound,game_volume,interface_sound,interface_volume,cards_met');
     expect(await h.api.setPreferences({ tilt: 'on' })).toMatchObject({ ok: true, value: { tilt: 'on' } });
     expect(h.to('rpc/set_preferences')[0]?.body).toMatchObject({ tilt: 'on' });
     expect(((await h.api.preferences())).effects).toBe('bright');
     expect(await h.api.setPreferences({ effects: 'bright' })).toMatchObject({ ok: true, value: { effects: 'bright' } });
     expect(h.to('rpc/set_preferences')[1]?.body).toMatchObject({ effects: 'bright' });
     const bare = harness(() => rows([{ theme: 'default' }]));
+    expect(await bare.api.preferences()).toMatchObject({ gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80 });
+    expect(await h.api.setPreferences({ gameSound: 'on', interfaceVolume: 35 })).toMatchObject({ ok: true });
+    expect(h.to('rpc/set_preferences')[2]?.body).toMatchObject({ game_sound: 'on', game_volume: null, interface_sound: null, interface_volume: 35 });
     expect(((await bare.api.preferences())).tilt).toBe('off');
     expect(((await bare.api.preferences())).effects).toBe('standard');
   });
 
   it('answers preferences with the defaults when no row exists', async () => {
     const h = harness(() => rows([]));
-    expect(await h.api.preferences()).toEqual({ theme: 'default', mode: 'system', postbit: 'side', motion: 'system', smoke: 'full', contrast: 'standard', textSize: 100, tilt: 'off', effects: 'standard', cardsMet: [], alertsSeenAt: null, settlementSeen: null, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [] });
+    expect(await h.api.preferences()).toEqual({ theme: 'default', mode: 'system', postbit: 'side', motion: 'system', smoke: 'full', contrast: 'standard', textSize: 100, tilt: 'off', effects: 'standard', gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80, cardsMet: [], alertsSeenAt: null, settlementSeen: null, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [] });
   });
 
   it('reads the glass\'s three preferences from their columns and sends them to set_preferences by its parameter names', async () => {
@@ -578,10 +835,10 @@ describe('reads and their rows', () => {
       if (r.url.pathname.endsWith('/rpc/set_preferences')) return json({ theme: 'dark', postbit: 'side', motion: 'system', smoke: 'off', contrast: 'high', text_size: 200, cards_met: ['whoops'] });
       return rows([{ theme: 'dark', postbit: 'side', motion: 'system', smoke: 'low', contrast: 'high', text_size: 150 }]);
     });
-    expect(await h.api.preferences()).toEqual({ theme: 'dark', mode: 'system', postbit: 'side', motion: 'system', smoke: 'low', contrast: 'high', textSize: 150, tilt: 'off', effects: 'standard', cardsMet: [], alertsSeenAt: null, settlementSeen: null, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [] });
-    expect(h.to('account_preferences')[0]?.url.searchParams.get('select')).toBe('theme,mode,postbit,motion,smoke,contrast,text_size,tilt,effects,cards_met,alerts_seen_at,settlement_seen,toasts,welcomed_at,tips,tips_seen');
-    expect(await h.api.setPreferences({ smoke: 'off', contrast: 'high', textSize: 200 })).toEqual({ ok: true, value: { theme: 'dark', mode: 'system', postbit: 'side', motion: 'system', smoke: 'off', contrast: 'high', textSize: 200, tilt: 'off', effects: 'standard', cardsMet: ['whoops'], alertsSeenAt: null, settlementSeen: null, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [] } });
-    expect(h.to('rpc/set_preferences')[0]?.body).toEqual({ theme: null, mode: null, postbit: null, motion: null, smoke: 'off', contrast: 'high', text_size: 200, tilt: null, effects: null, toasts: null, toasts_default: false });
+    expect(await h.api.preferences()).toEqual({ theme: 'dark', mode: 'system', postbit: 'side', motion: 'system', smoke: 'low', contrast: 'high', textSize: 150, tilt: 'off', effects: 'standard', gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80, cardsMet: [], alertsSeenAt: null, settlementSeen: null, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [] });
+    expect(h.to('account_preferences')[0]?.url.searchParams.get('select')).toBe('theme,mode,postbit,motion,smoke,contrast,text_size,tilt,effects,game_sound,game_volume,interface_sound,interface_volume,cards_met,alerts_seen_at,settlement_seen,toasts,welcomed_at,tips,tips_seen');
+    expect(await h.api.setPreferences({ smoke: 'off', contrast: 'high', textSize: 200 })).toEqual({ ok: true, value: { theme: 'dark', mode: 'system', postbit: 'side', motion: 'system', smoke: 'off', contrast: 'high', textSize: 200, tilt: 'off', effects: 'standard', gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80, cardsMet: ['whoops'], alertsSeenAt: null, settlementSeen: null, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [] } });
+    expect(h.to('rpc/set_preferences')[0]?.body).toEqual({ theme: null, mode: null, postbit: null, motion: null, smoke: 'off', contrast: 'high', text_size: 200, tilt: null, effects: null, game_sound: null, game_volume: null, interface_sound: null, interface_volume: null, toasts: null, toasts_default: false });
   });
 
   it('reads the kinds that toast (null where never chosen, an empty list where chosen so), drops a kind it does not know, and sends a choice or a reset by set_preferences\' parameter names', async () => {
@@ -658,7 +915,7 @@ describe('reads and their rows', () => {
   it('maps the marks an answer carries (set_preferences, meet_card) into the preferences', async () => {
     const marks = { alerts_seen_at: '2026-10-29T08:17:00+00:00', settlement_seen: '2026-10-30T08:17:00+00:00' };
     const h = harness((r) => json({ theme: 'dark', postbit: 'side', motion: 'system', smoke: 'low', contrast: 'high', text_size: 150, cards_met: ['whoops'], ...marks }));
-    const want = { ok: true, value: { theme: 'dark', mode: 'system', postbit: 'side', motion: 'system', smoke: 'low', contrast: 'high', textSize: 150, tilt: 'off', effects: 'standard', cardsMet: ['whoops'], alertsSeenAt: marks.alerts_seen_at, settlementSeen: marks.settlement_seen, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [] } };
+    const want = { ok: true, value: { theme: 'dark', mode: 'system', postbit: 'side', motion: 'system', smoke: 'low', contrast: 'high', textSize: 150, tilt: 'off', effects: 'standard', gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80, cardsMet: ['whoops'], alertsSeenAt: marks.alerts_seen_at, settlementSeen: marks.settlement_seen, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [] } };
     expect(await h.api.setPreferences({ smoke: 'low' })).toEqual(want);
     expect(await h.api.meetCard('whoops')).toEqual(want);
   });
@@ -738,7 +995,7 @@ describe('a visitor\'s calls', () => {
     });
     await h.api.settings();
     await h.api.boards();
-    await h.api.requestCode('a@b.c', null).catch(() => undefined);
+    await h.api.requestCode('a@b.c', null, null).catch(() => undefined);
     expect(h.log.length).toBeGreaterThanOrEqual(3);
     expect(h.log.some((r) => r.url.pathname === '/functions/v1/account')).toBe(true);
     for (const r of h.log) {
@@ -756,8 +1013,8 @@ describe('failures', () => {
 
   it('sends the pronouns with createCharacter and set_profile, and nothing when none is given', async () => {
     const h = harness((r) => (r.url.pathname.endsWith('/rpc/set_profile') ? json({ character: B, title: 'T', signature: 's', pip_style: 'default', pronouns: PRONOUN_PRESETS.she }) : json({ id: B, name: 'Bea', class: 'face', waiting: true, loudness: 'announced', announcement: null })));
-    await h.api.createCharacter('Bea', 'face', 'tally', 'announced', PRONOUN_PRESETS.she);
-    expect(h.log.filter((r) => r.url.pathname === '/functions/v1/act').map((r) => r.body)).toEqual([{ action: 'createCharacter', name: 'Bea', class: 'face', timing: 'tally', loudness: 'announced', pronouns: PRONOUN_PRESETS.she }]);
+    await h.api.createCharacter('Bea', 'face', PRONOUN_PRESETS.she);
+    expect(h.log.filter((r) => r.url.pathname === '/functions/v1/act').map((r) => r.body)).toEqual([{ action: 'createCharacter', name: 'Bea', class: 'face', pronouns: PRONOUN_PRESETS.she }]);
     const set = await h.api.setProfile(B, 'T', 's', 'default', PRONOUN_PRESETS.she);
     await h.api.setProfile(B, 'T', 's', 'default');
     expect(h.to('rpc/set_profile').map((r) => r.body)).toEqual([
@@ -800,6 +1057,59 @@ describe('failures', () => {
     expect(err).not.toContain('down');
   });
 
+  it('a database error on a read is not sent again; a 5xx with no Postgres code is', async () => {
+    const timedOut = harness(() => json({ code: '57014', message: 'canceling statement due to statement timeout', details: null, hint: null }, 500));
+    expect(failureKind(await timedOut.api.act(A).catch((e: unknown) => e))).toBe('server');
+    expect(timedOut.to('acts_public')).toHaveLength(1);
+
+    const noConnection = harness(() => json({ code: 'PGRST003', message: 'Timed out acquiring connection from connection pool.', details: null, hint: null }, 504));
+    expect(failureKind(await noConnection.api.act(A).catch((e: unknown) => e))).toBe('server');
+    expect(noConnection.to('acts_public')).toHaveLength(2);
+  });
+
+  it('a failed read says which kind it was: silent, server, a 4xx that is not a refusal, or offline', async () => {
+    const silent = harness(() => new TypeError('network'));
+    expect(failureKind(await silent.api.act(A).catch((e: unknown) => e))).toBe('silent');
+
+    const server = harness(() => json({ message: 'down' }, 500));
+    expect(failureKind(await server.api.act(A).catch((e: unknown) => e))).toBe('server');
+    expect(server.to('acts_public')).toHaveLength(2);
+
+    const missing = harness(() => json({ code: 'PGRST116', message: 'no such row', hint: null }, 404));
+    const e404 = await missing.api.act(A).catch((e: unknown) => e);
+    expect(failureKind(e404)).toBe('server');
+    expect((e404 as Error).message).toBe('that could not be read right now; try again');
+    expect(missing.to('acts_public')).toHaveLength(1);
+
+    const was = Object.getOwnPropertyDescriptor(Navigator.prototype, 'onLine');
+    Object.defineProperty(Navigator.prototype, 'onLine', { configurable: true, get: () => false });
+    try {
+      const offline = harness(() => rows([ACT_ROW]));
+      expect(failureKind(await offline.api.act(A).catch((e: unknown) => e))).toBe('offline');
+      expect(offline.log).toHaveLength(0);
+    } finally {
+      if (was) Object.defineProperty(Navigator.prototype, 'onLine', was);
+      else delete (Navigator.prototype as { onLine?: boolean }).onLine;
+    }
+  });
+
+  it('reads the cutting Acts of plays through cutting_acts, whose ids it then reads from acts_public, and never asks for a non-id', async () => {
+    const h = harness((r) => (r.url.pathname === `${REST}/rpc/cutting_acts` ? json([A]) : rows([ACT_ROW])));
+    expect(await h.api.actsCutting([A, B])).toEqual([ACT]);
+    expect(h.to('rpc/cutting_acts')[0]?.body).toEqual({ plays: [A, B] });
+    expect(h.to('acts_public')).toHaveLength(1);
+    expect(h.to('acts_public')[0]!.url.searchParams.get('id')).toBe(`in.(${A})`);
+    expect(await h.api.actsCutting(['not an id', "1),(2"])).toEqual([]);
+    expect(await h.api.actsCutting([])).toEqual([]);
+    expect(h.to('rpc/cutting_acts')).toHaveLength(1);
+  });
+
+  it('reads no Acts where cutting_acts finds none', async () => {
+    const h = harness((r) => (r.url.pathname === `${REST}/rpc/cutting_acts` ? json([]) : rows([ACT_ROW])));
+    expect(await h.api.actsCutting([A])).toEqual([]);
+    expect(h.to('acts_public')).toHaveLength(0);
+  });
+
   it('reads Acts by id in one acts_public read', async () => {
     const h = harness(() => rows([ACT_ROW]));
     expect(await h.api.actsById([A, B])).toEqual([ACT]);
@@ -837,6 +1147,26 @@ describe('failures', () => {
     expect(await refused.api.post(T, B, 'hi', null)).toEqual({ ok: false, error: 'you cannot do that' });
     expect(rpcDown.to('rpc/set_preferences')).toHaveLength(1);
   });
+
+  it('a write that was not sent says so: offline sends nothing, and a 503 body with sent: false is notSent, never uncertain', async () => {
+    const was = Object.getOwnPropertyDescriptor(Navigator.prototype, 'onLine');
+    Object.defineProperty(Navigator.prototype, 'onLine', { configurable: true, get: () => false });
+    try {
+      const off = harness(() => json({}));
+      expect(await off.api.post(T, B, 'hi', null)).toEqual({ ok: false, error: NOT_SENT, notSent: true });
+      expect(await off.api.setPreferences({ theme: 'dark' })).toEqual({ ok: false, error: NOT_SENT, notSent: true });
+      expect(await off.api.saveMachine([])).toEqual({ ok: false, error: NOT_SENT, notSent: true });
+      expect(off.log.filter((r) => r.url.pathname === '/functions/v1/act' || r.url.pathname.includes('/rpc/'))).toHaveLength(0);
+    } finally {
+      if (was) Object.defineProperty(Navigator.prototype, 'onLine', was);
+      else delete (Navigator.prototype as { onLine?: boolean }).onLine;
+    }
+    const never = harness(() => json({ error: NOT_RUN, sent: false }, 503));
+    const r = await never.api.post(T, B, 'hi', null);
+    expect(r).toEqual({ ok: false, error: NOT_RUN, notSent: true });
+    expect((r as { uncertain?: true }).uncertain).toBeUndefined();
+    expect(never.log.filter((x) => x.url.pathname === '/functions/v1/act')).toHaveLength(1);
+  });
 });
 
 describe('writes through the act function', () => {
@@ -861,6 +1191,8 @@ describe('writes through the act function', () => {
     expect(started).toEqual({ ok: true, value: { thread: { id: T, board: C, title: 'A title', originActId: null, createdAt: '2026-10-01T09:00:00+00:00', lastAt: ACT.createdAt, lastSeq: 2, firstAct: A, firstCharacter: B, lastAct: A, lastCharacter: B, replies: 0, repliesThisWeek: 0, originThread: null, origin: null }, act: ACT } });
     await h.api.startThread('general', B, 'A title', 'body', [C]);
     await h.api.spin(A, B, 'A title', 'body', [C]);
+    await h.api.spin(A, B, 'A title', 'body', undefined, C);
+    await h.api.spin(A, B, 'A title', 'body', undefined, undefined, 'side');
     expect(act(h).map((r) => r.body)).toEqual([
       { action: 'post', thread: T, character: B, body: 'hi', quote: A },
       { action: 'post', thread: T, character: B, body: 'hi' },
@@ -870,6 +1202,8 @@ describe('writes through the act function', () => {
       { action: 'startThread', board: 'general', character: B, title: 'A title', body: 'body' },
       { action: 'startThread', board: 'general', character: B, title: 'A title', body: 'body', framing: [C] },
       { action: 'spin', origin: A, character: B, title: 'A title', body: 'body', framing: [C] },
+      { action: 'spin', origin: A, character: B, title: 'A title', body: 'body', at: C },
+      { action: 'spin', origin: A, character: B, title: 'A title', body: 'body', board: 'side' },
     ]);
     for (const r of act(h)) {
       expect(r.method).toBe('POST');
@@ -877,6 +1211,66 @@ describe('writes through the act function', () => {
       expect(r.headers.get('authorization')).toBeNull();
       expect(r.url.search).toBe('');
     }
+  });
+
+  it('sends a poll with a post, a thread and an edit, and a ballot and the closes as their own actions, mapping their answers to the Act and the poll\'s counts', async () => {
+    const draft = { question: 'Which?', options: ['A', 'B'], pick: 1, secret: false, lasts: { unit: 'day' as const, count: 1 } };
+    const written = { act: ACT_ROW, poll: A, thread: T, counts: [1, 0], voters: 1, ends_at: '2026-10-02T09:00:00+00:00', closed: false };
+    const h = harness((r) => {
+      const a = (r.body as { action: string }).action;
+      if (a === 'castBallot' || a === 'closePoll' || a === 'closePollAsAdmin') return json(written);
+      if (a === 'startThread') return json({ thread: { id: T, board: C, title: 'A title', origin_act_id: null, created_at: '2026-10-01T09:00:00+00:00' }, act: ACT_ROW });
+      return json(ACT_ROW);
+    });
+    await h.api.post(T, B, 'hi', null, undefined, draft);
+    await h.api.startThread('general', B, 'A title', 'body', undefined, draft);
+    await h.api.edit(A, B, 'new', draft);
+    await h.api.edit(A, B, 'new', { removed: true });
+    const counts = { poll: A, counts: [1, 0], voters: 1, endsAt: '2026-10-02T09:00:00+00:00', closed: false };
+    expect(await h.api.castBallot(A, B, [0])).toEqual({ ok: true, value: { act: ACT, counts } });
+    expect(await h.api.castBallot(A, B, [])).toMatchObject({ ok: true });
+    expect(await h.api.closePoll(A, B)).toEqual({ ok: true, value: { act: ACT, counts } });
+    expect(await h.api.closePollAsAdmin(A)).toEqual({ ok: true, value: { act: ACT, counts } });
+    expect(act(h).map((r) => r.body)).toEqual([
+      { action: 'post', thread: T, character: B, body: 'hi', poll: draft },
+      { action: 'startThread', board: 'general', character: B, title: 'A title', body: 'body', poll: draft },
+      { action: 'edit', post: A, character: B, body: 'new', poll: draft },
+      { action: 'edit', post: A, character: B, body: 'new', poll: { removed: true } },
+      { action: 'castBallot', poll: A, character: B, picks: [0] },
+      { action: 'castBallot', poll: A, character: B, picks: [] },
+      { action: 'closePoll', poll: A, character: B },
+      { action: 'closePollAsAdmin', poll: A },
+    ]);
+  });
+
+  it('reads a public poll\'s ballots through poll_ballots by its keyset, and a refusal comes back in its words', async () => {
+    const h = harness((r) => (r.url.pathname.endsWith('/rpc/poll_ballots')
+      ? json({ ballots: [{ act: A, character: { id: B, name: 'Bea', avatar_square: null, avatar_portrait: null }, picks: [1], at: '2026-10-01T09:00:00+00:00' }], more: true }) : undefined));
+    const page = await h.api.pollBallots(T, { at: '2026-10-01T10:00:00+00:00', act: C });
+    expect(page.ok && page.value).toMatchObject({ more: true, ballots: [{ act: A, character: { id: B, name: 'Bea' }, picks: [1], at: '2026-10-01T09:00:00+00:00' }] });
+    expect(h.to('rpc/poll_ballots').map((r) => r.body)).toEqual([{ poll: T, before: '2026-10-01T10:00:00+00:00', before_id: C }]);
+    await h.api.pollBallots(T);
+    expect(h.to('rpc/poll_ballots')[1]!.body).toEqual({ poll: T, before: null, before_id: null });
+    const secret = harness((r) => (r.url.pathname.endsWith('/rpc/poll_ballots') ? json({ message: 'that poll\'s ballots are secret', hint: 'kayfabb.refusal', code: '55000' }, 400) : undefined));
+    expect(await secret.api.pollBallots(T)).toEqual({ ok: false, error: 'that poll\'s ballots are secret' });
+  });
+
+  it('reads the places a spin can go by spin_places, and a failed read throws', async () => {
+    const h = harness((r) => (r.url.pathname.endsWith('/rpc/spin_places') ? json({ default: 'general', boards: [{ slug: 'general', name: 'General', barred: false, until: null }, { slug: 'side', name: 'Side', barred: true, until: '2026-12-01T00:00:00+00:00' }] }) : undefined));
+    expect(await h.api.spinPlaces(A, B)).toEqual({ default: 'general', boards: [{ slug: 'general', name: 'General', barred: false, until: null }, { slug: 'side', name: 'Side', barred: true, until: '2026-12-01T00:00:00+00:00' }] });
+    expect(h.to('rpc/spin_places')[0]!.body).toEqual({ origin: A, through: B });
+    const down = harness((r) => (r.url.pathname.endsWith('/rpc/spin_places') ? json({ message: 'boom' }, 500) : undefined));
+    await expect(down.api.spinPlaces(A, B)).rejects.toThrow();
+  });
+
+  it('maps the board an origin place carries, and none for an update', async () => {
+    const read = async (raw: unknown) => (await harness(() => rows([{ ...THREAD_ROW, origin_place: raw }])).api.thread(T))?.origin;
+    expect(await read({ kind: 'post', thread: C, title: 'Where', seq: 7, board: B })).toEqual({ kind: 'post', thread: C, title: 'Where', seq: 7, board: B });
+    expect(await read({ kind: 'post', thread: C, title: 'Where', seq: 7 })).toEqual({ kind: 'post', thread: C, title: 'Where', seq: 7 });
+    expect(await read({ kind: 'play', card: 'glint', on: null, board: B })).toMatchObject({ kind: 'play', board: B });
+    expect(await read({ kind: 'poll', question: 'Q', on: { kind: 'post', thread: C, title: 'W', seq: 1 }, board: B })).toMatchObject({ kind: 'poll', board: B });
+    expect(await read({ kind: 'update', act: A, title: 'U', board: B })).toEqual({ kind: 'update', act: A, title: 'U' });
+    expect(await read({ kind: 'post', thread: C, title: 'Where', seq: 7, board: 7 })).toEqual({ kind: 'post', thread: C, title: 'Where', seq: 7 });
   });
 
   it('sends an apology to the act function, never to the apologize rpc, and maps its answer as a spin\'s', async () => {
@@ -888,6 +1282,8 @@ describe('writes through the act function', () => {
       { action: 'apologize', move: A, character: B, title: 'Sorry', body: 'I am sorry' },
       { action: 'apologize', move: A, character: B, title: 'Sorry', body: 'I am sorry', framing: [C] },
     ]);
+    await h.api.apologize(A, B, 'Sorry', 'I am sorry', undefined, 'side');
+    expect(act(h).at(-1)!.body).toEqual({ action: 'apologize', move: A, character: B, title: 'Sorry', body: 'I am sorry', board: 'side' });
     expect(h.to('rpc/apologize')).toHaveLength(0);
     expect(plain).toEqual(await h.api.spin(A, B, 'Sorry', 'I am sorry'));
     expect(plain.ok && plain.value.act).toEqual(ACT);
@@ -904,32 +1300,98 @@ describe('writes through the act function', () => {
   });
 
   it('maps the Turn, character and invite answers', async () => {
+    const told = { id: A, thread: T, kind: 'announce' };
     const h = harness((r) => {
       const a = (r.body as { action: string }).action;
-      if (a === 'turn') return json({ pending: true, class: 'heel', loudness: 'announced', show_from: true, show_to: false, takes_effect_at: null });
-      if (a === 'createCharacter') return json({ id: B, name: 'Bea', class: 'face', waiting: true, loudness: 'announced', announcement: null });
-      if (a === 'setDebut') return json({ id: B, waiting: false, loudness: 'silent', announcement: null });
+      if (a === 'turn') return json({ pending: true, class: 'heel', loudness: 'announced', show_from: true, show_to: false, takes_effect_at: null, announcement: told });
+      if (a === 'announceTurn') return json({ pending: true, class: 'heel', loudness: 'announced', show_from: false, show_to: true, takes_effect_at: '2026-11-01T00:00:00+00:00', announcement: told });
+      if (a === 'createCharacter') return json({ id: B, name: 'Bea', class: 'face' });
       if (a === 'withdrawTurn') return json({ withdrawn: true });
       if (a === 'createInvite' || a === 'reissueInvite') return json({ invite: 7, code: 'abc' });
       if (a === 'openAccount') return json({ account: A, opened: true });
       return json(ACT_ROW);
     });
-    expect(await h.api.turn(B, 'heel', 'announced', true, false)).toEqual({ ok: true, value: { class: 'heel', loudness: 'announced', showFrom: true, showTo: false, takesEffectAt: null } });
-    expect(await h.api.createCharacter('Bea', 'face', 'tally', 'announced')).toEqual({ ok: true, value: { id: B, name: 'Bea', class: 'face', waiting: true, loudness: 'announced' } });
-    expect(await h.api.setDebut(B, 'now', 'silent')).toEqual({ ok: true, value: { id: B, waiting: false, loudness: 'silent' } });
+    expect(await h.api.turn(B, 'heel', 'announced', true, false, T)).toEqual({ ok: true, value: { class: 'heel', loudness: 'announced', showFrom: true, showTo: false, takesEffectAt: null, announced: { act: A, thread: T } } });
+    expect(await h.api.announceTurn(B, T, false, true)).toEqual({ ok: true, value: { class: 'heel', loudness: 'announced', showFrom: false, showTo: true, takesEffectAt: '2026-11-01T00:00:00+00:00', announced: { act: A, thread: T } } });
+    expect(await h.api.createCharacter('Bea', 'face')).toEqual({ ok: true, value: { id: B, name: 'Bea', class: 'face' } });
     expect(await h.api.withdrawTurn(B)).toEqual({ ok: true, value: { withdrawn: true } });
     expect(await h.api.createInvite()).toEqual({ ok: true, value: { invite: 7, code: 'abc' } });
     expect(await h.api.reissueInvite(7)).toEqual({ ok: true, value: { invite: 7, code: 'abc' } });
     expect(await h.api.openAccount('code')).toEqual({ ok: true, value: { opened: true } });
     expect(act(h).map((r) => r.body)).toEqual([
-      { action: 'turn', character: B, class: 'heel', loudness: 'announced', showFrom: true, showTo: false },
-      { action: 'createCharacter', name: 'Bea', class: 'face', timing: 'tally', loudness: 'announced' },
-      { action: 'setDebut', character: B, timing: 'now', loudness: 'silent' },
+      { action: 'turn', character: B, class: 'heel', loudness: 'announced', showFrom: true, showTo: false, thread: T },
+      { action: 'announceTurn', character: B, thread: T, showFrom: false, showTo: true },
+      { action: 'createCharacter', name: 'Bea', class: 'face' },
       { action: 'withdrawTurn', character: B },
       { action: 'createInvite' },
       { action: 'reissueInvite', invite: 7 },
       { action: 'openAccount', invite: 'code' },
     ]);
+  });
+});
+
+describe('a reaction that may outlive the page', () => {
+  it('sends keepalive on the request only when the caller asks for it', async () => {
+    const inits: RequestInit[] = [];
+    const fetchFake = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input instanceof Request ? input.url : input).includes('/functions/v1/act')) inits.push(init ?? {});
+      return json({ act: A, tally: { fire: 1 } });
+    }) as typeof fetch;
+    const api = createSupabaseApi({ url: URL_, publishableKey: PUBLISHABLE, settingsFallback: FALLBACK, fetch: fetchFake });
+    expect(await api.react(A, B, 'fire', { keepalive: true })).toEqual({ ok: true, value: { act: A, tally: { fire: 1 } } });
+    expect(await api.react(A, B, 'fire')).toEqual({ ok: true, value: { act: A, tally: { fire: 1 } } });
+    expect(inits).toHaveLength(2);
+    expect(inits[0]?.keepalive).toBe(true);
+    expect(inits[1]?.keepalive).not.toBe(true);
+  });
+
+  it('a keepalive reaction calls fetch in the same task once the token is known, without waiting on getSession', async () => {
+    let onAuth: ((event: string, session: unknown) => void) | null = null;
+    const calls: RequestInit[] = [];
+    const fetchFake = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push(init ?? {});
+      return json({ act: A, tally: { fire: 1 } });
+    }) as typeof fetch;
+    const client = {
+      /* A getSession that never resolves: the keepalive path must not depend on it once the token is known. */
+      auth: {
+        getSession: () => new Promise(() => undefined),
+        onAuthStateChange: (cb: (event: string, session: unknown) => void) => {
+          onAuth = cb;
+          return { data: { subscription: { unsubscribe() {} } } };
+        },
+      },
+    };
+    const api = createSupabaseApi({ url: URL_, publishableKey: PUBLISHABLE, settingsFallback: FALLBACK, client: client as never, fetch: fetchFake });
+    (onAuth as ((event: string, session: unknown) => void) | null)?.('SIGNED_IN', { access_token: JWT, user: { id: 'u-1' } });
+    const pending = api.react(A, B, 'fire', { keepalive: true });
+    /* No await between the call and this line: a page closing must not be waited on. */
+    expect(calls).toHaveLength(1);
+    expect(new Headers(calls[0]?.headers).get('authorization')).toBe(`Bearer ${JWT}`);
+    expect(calls[0]?.keepalive).toBe(true);
+    void pending;
+  });
+
+  it('an ordinary reaction still waits on getSession before it calls fetch', async () => {
+    let resolveSession: ((v: unknown) => void) | null = null;
+    const calls: RequestInit[] = [];
+    const fetchFake = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push(init ?? {});
+      return json({ act: A, tally: { fire: 1 } });
+    }) as typeof fetch;
+    const client = {
+      auth: {
+        getSession: () => new Promise((resolve) => { resolveSession = resolve; }),
+        onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
+      },
+    };
+    const api = createSupabaseApi({ url: URL_, publishableKey: PUBLISHABLE, settingsFallback: FALLBACK, client: client as never, fetch: fetchFake });
+    const pending = api.react(A, B, 'fire');
+    expect(calls).toHaveLength(0);
+    (resolveSession as unknown as (v: unknown) => void)({ data: { session: { access_token: JWT, user: { id: 'u-1' } } } });
+    expect(await pending).toEqual({ ok: true, value: { act: A, tally: { fire: 1 } } });
+    expect(calls).toHaveLength(1);
+    expect(new Headers(calls[0]?.headers).get('authorization')).toBe(`Bearer ${JWT}`);
   });
 });
 
@@ -997,6 +1459,16 @@ describe('buying and playing a card', () => {
     expect((await h.api.machine()).map((s) => s.id)).toEqual([A]);
   });
 
+  it('maps the retirement marks of an admin slot: retired, the card it became, withdrawn; a pack\'s retired; absent means none', async () => {
+    const h = harness((r) => (r.url.pathname.endsWith('/rpc/admin_machine') ? json([
+      { slot: A, position: 1, card: 'trap-card', pack: null, rarity: 'common', availability: 'onSale', price: 100, move: null, retired: true, became: 'collector', withdrawn: false },
+      { slot: B, position: 2, card: 'bluff', pack: null, rarity: 'common', availability: 'onSale', price: 100, move: null, retired: true, became: null, withdrawn: true },
+      { slot: C, position: 3, card: null, pack: 'old', rarity: null, availability: 'onSale', price: 100, move: null, retired: true },
+      { slot: T, position: 4, card: 'whoops', pack: null, rarity: 'common', availability: 'onSale', price: 100, move: null },
+    ]) : json({}, 404)));
+    expect((await h.api.adminMachine()).map((s) => [s.retired, s.became, s.withdrawn])).toEqual([[true, 'collector', false], [true, null, true], [true, null, false], [false, null, false]]);
+  });
+
   it('reads the machine as an admin (hidden slots too, the admin\'s price, the move in force) and saves and moves a slot through the admin functions', async () => {
     const h = harness((r) => {
       if (r.url.pathname.endsWith('/rpc/admin_machine')) return json([
@@ -1035,6 +1507,23 @@ describe('buying and playing a card', () => {
     expect(lost.log.filter((r) => r.url.pathname === '/functions/v1/act')).toHaveLength(1);
   });
 
+  it('reads the sealed packs through my_packs where unopened, newest first', async () => {
+    const h = harness((r) => (r.url.pathname === `${REST}/my_packs` ? rows([{ id: PACK, pack: 'starter', bought_at: '2026-10-29T16:00:00+00:00' }]) : undefined));
+    expect(await h.api.sealedPacks()).toEqual([{ pack: PACK, kind: 'starter', at: '2026-10-29T16:00:00+00:00' }]);
+    const [req] = h.to('my_packs');
+    expect(req?.url.searchParams.get('opened_at')).toBe('is.null');
+    expect(req?.url.searchParams.get('select')).toBe('id,pack,bought_at');
+    expect(req?.url.searchParams.get('order')).toBe('bought_at.desc');
+  });
+
+  it('opens a pack through the open_pack function, and says the cards it gave and no balance; a refusal is the server\'s words', async () => {
+    const h = harness((r) => (r.url.pathname.endsWith('/rpc/open_pack') ? json({ pack: PACK, kind: 'starter', contents: ['whoops', 'dud'], refunds: [{ index: 1, refund: 100 }, { index: 'x' }] }) : json({}, 404)));
+    expect(await h.api.openPack(PACK)).toEqual({ ok: true, value: { pack: PACK, kind: 'starter', contents: ['whoops', 'dud'], refunds: [{ index: 1, refund: 100 }] } });
+    expect(h.to('rpc/open_pack')[0]?.body).toEqual({ pack: PACK });
+    const refused = harness((r) => (r.url.pathname.endsWith('/rpc/open_pack') ? json({ code: 'P0002', message: 'there is no such pack', hint: 'kayfabb.refusal' }, 400) : json({}, 404)));
+    expect(await refused.api.openPack(PACK)).toMatchObject({ ok: false, error: 'there is no such pack' });
+  });
+
   it('buys a pack through the act function, and reads what it gave in pull order', async () => {
     const h = harness((r) => (r.url.pathname === '/functions/v1/act' ? json({ pack: T, kind: 'booster', contents: ['whoops', 'stick', 'whoops', 'dud', 'trap'], balance: 162 }) : undefined));
     expect(await h.api.buyPack(await slotOf(SLOT_PACK))).toEqual({ ok: true, value: { pack: T, contents: ['whoops', 'stick', 'whoops', 'dud', 'trap'], balance: 162 } });
@@ -1047,8 +1536,47 @@ describe('buying and playing a card', () => {
     expect(h.log.filter((r) => r.url.pathname === '/functions/v1/act').map((r) => r.body)).toEqual([
       { action: 'playCard', card: 'whoops', character: B, target: A, config: { color: 'magenta' }, message: 'you dropped your ink' },
     ]);
+    /* A board card names the thread it is written in (0438). */
+    const board = harness((r) => (r.url.pathname === '/functions/v1/act' ? json(ACT_ROW) : undefined));
+    await board.api.playCard('quake', B, A, {}, '', 'board', undefined, undefined, undefined, C);
+    expect(board.log.filter((r) => r.url.pathname === '/functions/v1/act').map((r) => r.body)).toEqual([{ action: 'playCard', card: 'quake', character: B, target: A, config: {}, message: '', reach: 'board', boardThread: C }]);
     const refused = harness((r) => (r.url.pathname === '/functions/v1/act' ? json({ error: 'you hold no "whoops" card; the Vending Machine sells them' }, 400) : undefined));
     expect(await refused.api.playCard('whoops', B, A, {}, '')).toEqual({ ok: false, error: 'you hold no "whoops" card; the Vending Machine sells them' });
+  });
+
+  it('plays a card that replies with its reply: the words as `body` and the characters framed as `framing`, and neither key where no reply is given', async () => {
+    const h = harness((r) => (r.url.pathname === '/functions/v1/act' ? json(ACT_ROW) : undefined));
+    expect(await h.api.playCard('line-cutter', B, A, {}, '', undefined, undefined, undefined, { body: 'Excuse me.', framing: [C] })).toEqual({ ok: true, value: ACT });
+    expect(await h.api.playCard('line-cutter', B, A, {}, '', undefined, undefined, undefined, { body: 'Excuse me.', framing: [] })).toEqual({ ok: true, value: ACT });
+    expect(await h.api.playCard('line-cutter', B, A, {}, '', undefined, undefined, undefined, { body: 'Excuse me.' })).toEqual({ ok: true, value: ACT });
+    expect(h.log.filter((r) => r.url.pathname === '/functions/v1/act').map((r) => r.body)).toEqual([
+      { action: 'playCard', card: 'line-cutter', character: B, target: A, config: {}, message: '', body: 'Excuse me.', framing: [C] },
+      { action: 'playCard', card: 'line-cutter', character: B, target: A, config: {}, message: '', body: 'Excuse me.' },
+      { action: 'playCard', card: 'line-cutter', character: B, target: A, config: {}, message: '', body: 'Excuse me.' },
+    ]);
+  });
+
+  it('wraps a card in a present apart from the box\'s configuration, and opens one through the act function, answering what landed or why not', async () => {
+    const h = harness((r) => (r.url.pathname === '/functions/v1/act' ? json(r.body && (r.body as { action?: string }).action === 'openGift' ? { box: A, did: 'returned', why: 'this post\'s Shield turns away cards up to uncommon', open: ACT_ROW, gift: null } : ACT_ROW) : undefined));
+    expect(await h.api.playCard('present', B, A, {}, '', undefined, undefined, undefined, undefined, undefined, { kind: 'card', card: 'blot', config: { size: 2 }, how: 'spring' })).toEqual({ ok: true, value: ACT });
+    expect(await h.api.openGift(A)).toEqual({ ok: true, value: { box: A, did: 'returned', gift: null, why: 'this post\'s Shield turns away cards up to uncommon', inside: null } });
+    expect(h.log.filter((r) => r.url.pathname === '/functions/v1/act').map((r) => r.body)).toEqual([
+      { action: 'playCard', card: 'present', character: B, target: A, config: {}, message: '', gift: { kind: 'card', card: 'blot', config: { size: 2 }, how: 'spring' } },
+      { action: 'openGift', box: A },
+    ]);
+    const landed = harness((r) => (r.url.pathname === '/functions/v1/act' ? json({ box: A, did: 'landed', why: null, open: ACT_ROW, gift: ACT_ROW }) : undefined));
+    expect(await landed.api.openGift(A)).toEqual({ ok: true, value: { box: A, did: 'landed', gift: ACT, why: null, inside: null } });
+    const given = harness((r) => (r.url.pathname === '/functions/v1/act' ? json({ box: A, did: 'given', why: null, open: { ...ACT_ROW, payload: { box: A, did: 'given', inside: { gear: 'hat' } } }, gift: null }) : undefined));
+    expect(await given.api.openGift(A)).toEqual({ ok: true, value: { box: A, did: 'given', gift: null, why: null, inside: { gear: 'hat' } } });
+    const card = harness((r) => (r.url.pathname === '/functions/v1/act' ? json({ box: A, did: 'given', why: null, open: { ...ACT_ROW, payload: { inside: { card: 'blot' } } }, gift: null }) : undefined));
+    expect(await card.api.openGift(A)).toEqual({ ok: true, value: { box: A, did: 'given', gift: null, why: null, inside: { card: 'blot' } } });
+    const renamed = harness((r) => (r.url.pathname === '/functions/v1/act' ? json({ box: A, did: 'given', why: null, open: { ...ACT_ROW, payload: { inside: { card: 'blot', became: 'smudge' } } }, gift: null }) : undefined));
+    expect(await renamed.api.openGift(A)).toEqual({ ok: true, value: { box: A, did: 'given', gift: null, why: null, inside: { card: 'blot', became: 'smudge' } } });
+    const odd = harness((r) => (r.url.pathname === '/functions/v1/act' ? json({ box: A, did: 'given', why: null, open: { ...ACT_ROW, payload: { inside: { card: 3, gear: ['x'] } } }, gift: null }) : undefined));
+    expect(await odd.api.openGift(A)).toEqual({ ok: true, value: { box: A, did: 'given', gift: null, why: null, inside: null } });
+    const gear = harness((r) => (r.url.pathname === '/functions/v1/act' ? json(ACT_ROW) : undefined));
+    await gear.api.playCard('present', B, A, {}, '', undefined, undefined, undefined, undefined, undefined, { kind: 'gear', gear: 'hat' });
+    expect(gear.log.filter((r) => r.url.pathname === '/functions/v1/act').map((r) => (r.body as { gift?: unknown }).gift)).toEqual([{ kind: 'gear', gear: 'hat' }]);
   });
 
   it('takes a face-down card back through the act function, naming the character and the set, and reads the take-back\'s Act', async () => {
@@ -1068,17 +1596,28 @@ describe('signing in goes through the account function', () => {
       }
       if (r.url.pathname === '/auth/v1/user') return json(SESSION.user);
       if (r.url.pathname === '/rest/v1/rpc/whoami') return json(A);
+      if (r.url.pathname.endsWith('/rpc/conduct_accepted')) return json(true);
       return undefined;
     });
-    expect(await h.api.requestCode(' a@b.c ', 'inv')).toEqual({ ok: true, value: { message: 'If this address can sign in...', invite: 'that invite opens nothing, so no new login is made with it' } });
+    expect(await h.api.requestCode(' a@b.c ', 'inv', '/board/general?page=2', 4)).toEqual({ ok: true, value: { message: 'If this address can sign in...', invite: 'that invite opens nothing, so no new login is made with it' } });
     expect(await h.api.verifyCode('a@b.c', '123456')).toEqual({ ok: true, value: { account: true } });
     expect(h.log.filter((r) => r.url.pathname === '/functions/v1/account').map((r) => r.body)).toEqual([
-      { action: 'requestCode', email: ' a@b.c ', invite: 'inv' },
+      { action: 'requestCode', email: ' a@b.c ', invite: 'inv', next: '/board/general?page=2', conduct: 4 },
       { action: 'verifyCode', email: 'a@b.c', code: '123456' },
     ]);
-    expect(await h.api.session()).toEqual({ signedIn: true, account: A });
+    expect(await h.api.session()).toEqual({ signedIn: true, account: A, bar: null, conductAccepted: true });
     expect(h.to('rpc/whoami')[0]?.headers.get('authorization')).toBe(`Bearer ${JWT}`);
     expect(h.log.some((r) => /\/auth\/v1\/(otp|verify|recover|signup|magiclink)/.test(r.url.pathname))).toBe(false);
+  });
+
+  it('answers a sign-in Auth refused as barred with the barred answer, signed out, never "try again"', async () => {
+    const barred = harness(() => json({ error: 'this account is locked, so it cannot sign in; reach an admin through Contact to appeal', hint: 'kayfabb.barred' }, 403));
+    expect(await barred.api.verifyCode('a@b.c', '123456')).toEqual({ ok: true, value: { account: false, barred: { until: undefined } } });
+  });
+
+  it('answers a link Auth refused as barred with the barred answer too, signed out, never the link\'s own refusal', async () => {
+    const barred = harness(() => json({ error: 'this account is locked, so it cannot sign in; reach an admin through Contact to appeal', hint: 'kayfabb.barred' }, 403));
+    expect(await barred.api.verifyLink('pkce_0123456789abcdef-hash')).toEqual({ ok: true, value: { account: false, barred: { until: undefined } } });
   });
 
   it('passes a wrong code through with its field and says why an account stayed closed', async () => {
@@ -1088,9 +1627,38 @@ describe('signing in goes through the account function', () => {
     expect(await closed.api.verifyCode('a@b.c', '123456')).toEqual({ ok: true, value: { account: false, why: 'registration is closed; when an admin opens it again, your next sign-in opens your account' } });
   });
 
+  it('verifies a link hash there, installs the session it carries, and says why an account stayed closed', async () => {
+    const hash = 'abcDEF123_-abcDEF123_-abcDEF123_-';
+    const h = harness((r) => {
+      if (r.url.pathname === '/functions/v1/account') return json({ session: SESSION, account: true });
+      if (r.url.pathname === '/auth/v1/user') return json(SESSION.user);
+      if (r.url.pathname === '/rest/v1/rpc/whoami') return json(A);
+      if (r.url.pathname.endsWith('/rpc/conduct_accepted')) return json(true);
+      return undefined;
+    });
+    expect(await h.api.verifyLink(hash)).toEqual({ ok: true, value: { account: true } });
+    expect(h.log.filter((r) => r.url.pathname === '/functions/v1/account').map((r) => r.body)).toEqual([{ action: 'verifyLink', tokenHash: hash }]);
+    expect(await h.api.session()).toEqual({ signedIn: true, account: A, bar: null, conductAccepted: true });
+    expect(h.log.some((r) => /\/auth\/v1\/(otp|verify|recover|signup|magiclink)/.test(r.url.pathname))).toBe(false);
+    const closed = harness((r) => (r.url.pathname === '/auth/v1/user' ? json(SESSION.user) : json({ session: SESSION, account: false, why: 'registration is closed; when an admin opens it again, your next sign-in opens your account' })));
+    expect(await closed.api.verifyLink(hash)).toEqual({ ok: true, value: { account: false, why: 'registration is closed; when an admin opens it again, your next sign-in opens your account' } });
+  });
+
+  it('passes a refused link through with its field and sets no session, and a body with no session is not done', async () => {
+    const hash = 'abcDEF123_-abcDEF123_-abcDEF123_-';
+    const sentence = 'that link does not work, or it has expired: ask for a new code';
+    const wrong = harness(() => json({ field: 'link', error: sentence }, 400));
+    expect(await wrong.api.verifyLink(hash)).toEqual({ ok: false, error: sentence, field: 'link' });
+    expect(await wrong.api.session()).toEqual({ signedIn: false, account: null, bar: null, conductAccepted: true });
+    const bare = harness(() => json({ account: true }));
+    const answer = await bare.api.verifyLink(hash);
+    expect(answer.ok).toBe(false);
+    expect(await bare.api.session()).toEqual({ signedIn: false, account: null, bar: null, conductAccepted: true });
+  });
+
   it('is signed out with no account call when there is no session', async () => {
     const h = harness(() => undefined);
-    expect(await h.api.session()).toEqual({ signedIn: false, account: null });
+    expect(await h.api.session()).toEqual({ signedIn: false, account: null, bar: null, conductAccepted: true });
     expect(h.log).toEqual([]);
   });
 
@@ -1109,10 +1677,24 @@ describe('signing in goes through the account function', () => {
 });
 
 describe('the estimate', () => {
+  it('reads an estimate kept before crowd pay, which has no crowd key, as no crowd', async () => {
+    const kept = { entries: [{ character: B, reason: 'face.cheered', amount: 30 }], lines: [], asOf: '2026-10-29T12:00:00Z', freshAfter: '2026-10-29T12:00:30Z' };
+    const h = harness((r) => (r.url.pathname === '/functions/v1/estimate' ? json(kept) : undefined));
+    expect((await h.api.estimate()).crowd).toBeNull();
+  });
+  it('reads a malformed crowd as none, and keeps only the string Acts of a well-formed one', async () => {
+    const base = { entries: [], lines: [], asOf: '2026-10-29T12:00:00Z', freshAfter: '2026-10-29T12:00:30Z' };
+    for (const crowd of [{ acts: 'x', amount: 2 }, { acts: [A], amount: '2' }, null]) {
+      const h = harness((r) => (r.url.pathname === '/functions/v1/estimate' ? json({ ...base, crowd }) : undefined));
+      expect((await h.api.estimate()).crowd).toBeNull();
+    }
+    const h = harness((r) => (r.url.pathname === '/functions/v1/estimate' ? json({ ...base, crowd: { acts: [A, 1, null], amount: 2 } }) : undefined));
+    expect((await h.api.estimate()).crowd).toEqual({ acts: [A], amount: 2 });
+  });
   it('asks with the bearer, and answers an ask before freshAfter from the last answer without a request', async () => {
     let now = Date.parse('2026-10-29T12:00:00Z');
     vi.spyOn(Date, 'now').mockImplementation(() => now);
-    const answer = { entries: [{ character: B, reason: 'face.cheered', amount: 30 }], lines: [{ character: B, reason: 'face.cheered', amount: 30, act: A, quadrant: 'excitedPositive', at: 1788000000000 }], asOf: '2026-10-29T12:00:00Z', freshAfter: '2026-10-29T12:00:30Z' };
+    const answer = { entries: [{ character: B, reason: 'face.cheered', amount: 30 }], lines: [{ character: B, reason: 'face.cheered', amount: 30, act: A, quadrant: 'excitedPositive', at: 1788000000000 }], crowd: { acts: [A], amount: 2 }, asOf: '2026-10-29T12:00:00Z', freshAfter: '2026-10-29T12:00:30Z' };
     const h = harness((r) => (r.url.pathname === '/functions/v1/estimate' ? json(answer) : undefined));
     try {
       expect(await h.api.estimate()).toEqual(answer);
@@ -1223,14 +1805,14 @@ describe('the estimate across sessions', () => {
     w.become('A', 'TOKEN_REFRESHED');
     w.become('A', 'SIGNED_IN');
     await w.tick();
-    expect(w.whoami).toHaveBeenCalledTimes(1);
+    expect(w.whoami.mock.calls.filter((c) => (c as unknown[])[0] === 'whoami')).toHaveLength(1);
     expect(heard).toHaveBeenCalledTimes(1);
     w.become('B');
     await w.tick();
-    expect(w.whoami).toHaveBeenCalledTimes(2);
+    expect(w.whoami.mock.calls.filter((c) => (c as unknown[])[0] === 'whoami')).toHaveLength(2);
     w.become(null, 'SIGNED_OUT');
     await w.tick();
-    expect(heard).toHaveBeenLastCalledWith({ signedIn: false, account: null });
+    expect(heard).toHaveBeenLastCalledWith({ signedIn: false, account: null, bar: null, conductAccepted: true });
   });
 });
 
@@ -1264,26 +1846,26 @@ describe('the avatar', () => {
 });
 
 describe('live', () => {
-  function stub() {
-    const channels: { topic: string; opts: unknown; handlers: Map<string, (m: { payload: unknown }) => void>; subscribed: boolean }[] = [];
+  function stub(fetch?: typeof globalThis.fetch) {
+    const channels: { topic: string; opts: unknown; handlers: Map<string, (m: { payload: unknown }) => void>; subscribed: boolean; status?: ((s: string) => void) | undefined }[] = [];
     const removed: string[] = [];
     const order: string[] = [];
     const client = {
       auth: { getSession: async () => ({ data: { session: { access_token: JWT, user: { id: A } } } }), onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }) },
       realtime: { setAuth: vi.fn(async (t: string) => { order.push(`auth:${t === JWT}`); }) },
       channel(topic: string, opts: unknown) {
-        const ch = { topic, opts, handlers: new Map<string, (m: { payload: unknown }) => void>(), subscribed: false };
+        const ch: (typeof channels)[number] = { topic, opts, handlers: new Map<string, (m: { payload: unknown }) => void>(), subscribed: false };
         channels.push(ch);
         order.push(`channel:${topic}`);
         const self = {
           on(_type: string, filter: { event: string }, cb: (m: { payload: unknown }) => void) { ch.handlers.set(filter.event, cb); return self; },
-          subscribe() { ch.subscribed = true; order.push(`subscribe:${topic}`); return self; },
+          subscribe(status?: (s: string) => void) { ch.subscribed = true; ch.status = status; order.push(`subscribe:${topic}`); return self; },
         };
         return self;
       },
       removeChannel: vi.fn(async (c: unknown) => { removed.push(String((c as { topic?: string }).topic ?? 'x')); return 'ok'; }),
     };
-    const api = createSupabaseApi({ url: URL_, publishableKey: PUBLISHABLE, settingsFallback: FALLBACK, client: client as never });
+    const api = createSupabaseApi({ url: URL_, publishableKey: PUBLISHABLE, settingsFallback: FALLBACK, client: client as never, ...(fetch ? { fetch } : {}) });
     return { api, channels, client, order, removed };
   }
   const settle = () => new Promise((r) => setTimeout(r, 0));
@@ -1310,6 +1892,81 @@ describe('live', () => {
     expect(onText).toHaveBeenCalledWith(A, B);
   });
 
+  it('hears a poll\'s numbers as `poll`: the poll and its counts, never who', async () => {
+    const s = stub();
+    const onPoll = vi.fn();
+    s.api.subscribeThread(T, { onPoll });
+    await settle();
+    s.channels[0]?.handlers.get('poll')?.({ payload: { poll: A, counts: [2, 0], voters: 2, ends_at: '2026-10-02T09:00:00+00:00', closed: true, at: '2026-10-01T09:00:02+00:00' } });
+    expect(onPoll).toHaveBeenCalledWith({ poll: A, counts: [2, 0], voters: 2, endsAt: '2026-10-02T09:00:00+00:00', closed: true, at: '2026-10-01T09:00:02+00:00' });
+    /* A late older event is dropped, and a closed poll is final. */
+    s.channels[0]?.handlers.get('poll')?.({ payload: { poll: A, counts: [1, 0], voters: 1, ends_at: '2026-10-02T09:00:00+00:00', closed: false, at: '2026-10-01T09:00:01+00:00' } });
+    expect(onPoll).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops a `poll` event with no time, so it cannot freeze the poll\'s later events', async () => {
+    const s = stub();
+    const onPoll = vi.fn();
+    s.api.subscribeThread(T, { onPoll });
+    await settle();
+    s.channels[0]?.handlers.get('poll')?.({ payload: { poll: A, counts: [9, 9], voters: 9, ends_at: '2026-10-02T09:00:00+00:00', closed: false } });
+    expect(onPoll).not.toHaveBeenCalled();
+    s.channels[0]?.handlers.get('poll')?.({ payload: { poll: A, counts: [1, 0], voters: 1, ends_at: '2026-10-02T09:00:00+00:00', closed: false, at: '2026-10-01T09:00:01+00:00' } });
+    expect(onPoll).toHaveBeenCalledTimes(1);
+  });
+
+  it('hears a reply a play drew under a post as `under`: the parent, the play and the reply as an Act, and never as an act', async () => {
+    const s = stub();
+    const onAct = vi.fn();
+    const onUnder = vi.fn();
+    s.api.subscribeThread(T, { onAct, onUnder });
+    await settle();
+    s.channels[0]?.handlers.get('under')?.({ payload: { parent: C, play: SET, act: ACT_ROW } });
+    expect(onUnder).toHaveBeenCalledWith(C, SET, ACT);
+    expect(onAct).not.toHaveBeenCalled();
+    /* A listener that names no `onUnder` hears nothing and fails nothing. */
+    const quiet = stub();
+    quiet.api.subscribeThread(T, { onAct });
+    await settle();
+    expect(() => quiet.channels[0]?.handlers.get('under')?.({ payload: { parent: C, play: SET, act: ACT_ROW } })).not.toThrow();
+  });
+
+  it('hands the reply a play\'s answer carries to that thread\'s listeners itself, so the caster sees it without the broadcast; heard twice, the screen gets it twice and ignores the second', async () => {
+    const UNDER = { parent: C, play: SET, act: ACT_ROW };
+    const answer = async () => new Response(JSON.stringify({ ...ACT_ROW, id: SET, kind: 'card', under: UNDER }), { status: 200, headers: { 'content-type': 'application/json' } });
+    const s = stub(answer as typeof fetch);
+    const onAct = vi.fn();
+    const onUnder = vi.fn();
+    const elsewhere = vi.fn();
+    s.api.subscribeThread(T, { onAct, onUnder });
+    s.api.subscribeThread(C, { onUnder: elsewhere });
+    await settle();
+    const played = await s.api.playCard('line-cutter', B, C, {}, '', undefined, undefined, undefined, { body: 'Excuse me.' });
+    /* The card's Act still comes back, with no `under` in it, and the reply was handed to the thread's listener once, with no broadcast heard. */
+    expect(played.ok && played.value.id).toBe(SET);
+    expect(played.ok && Object.keys(played.value.payload)).not.toContain('under');
+    expect(onUnder).toHaveBeenCalledTimes(1);
+    expect(onUnder).toHaveBeenCalledWith(C, SET, ACT);
+    expect(elsewhere).not.toHaveBeenCalled();
+    expect(onAct).not.toHaveBeenCalled();
+    /* The broadcast arrives too: the listener is told again, as the screen's own idempotence expects. */
+    s.channels[0]?.handlers.get('under')?.({ payload: UNDER });
+    expect(onUnder).toHaveBeenCalledTimes(2);
+  });
+
+  it('hands nothing to the listeners where the play\'s answer carries no reply, or is a refusal', async () => {
+    const plain = stub((async () => new Response(JSON.stringify({ ...ACT_ROW, kind: 'card' }), { status: 200, headers: { 'content-type': 'application/json' } })) as typeof fetch);
+    const onUnder = vi.fn();
+    plain.api.subscribeThread(T, { onUnder });
+    await settle();
+    await plain.api.playCard('whoops', B, C, {}, '');
+    const refused = stub((async () => new Response(JSON.stringify({ error: 'no' }), { status: 400, headers: { 'content-type': 'application/json' } })) as typeof fetch);
+    refused.api.subscribeThread(T, { onUnder });
+    await settle();
+    await refused.api.playCard('whoops', B, C, {}, '');
+    expect(onUnder).not.toHaveBeenCalled();
+  });
+
   it('shares a channel between listeners on one topic and removes it with the last', async () => {
     const s = stub();
     const a = vi.fn();
@@ -1330,18 +1987,85 @@ describe('live', () => {
     expect(s.client.removeChannel).toHaveBeenCalledTimes(1);
   });
 
-  it('maps a board broadcast to a thread and leaves a channel unopened when unsubscribed first', async () => {
+  it('maps a board row broadcast to a thread summary and leaves a channel unopened when unsubscribed first', async () => {
     const s = stub();
-    const onThread = vi.fn();
-    s.api.subscribeBoard(C, { onThread });
+    const onRow = vi.fn();
+    s.api.subscribeBoard(C, { onRow });
     await settle();
     expect(s.channels[0]?.topic).toBe(`board:${C}`);
-    s.channels[0]?.handlers.get('thread')?.({ payload: { id: T, board: C, title: 'A title', origin_act_id: null, created_at: '2026-10-01T09:00:00+00:00' } });
-    expect(onThread).toHaveBeenCalledWith({ id: T, board: C, title: 'A title', originActId: null, createdAt: '2026-10-01T09:00:00+00:00' });
+    expect(s.channels[0]?.handlers.has('row')).toBe(true);
+    expect(s.channels[0]?.handlers.has('thread')).toBe(false);
+    s.channels[0]?.handlers.get('row')?.({ payload: THREAD_ROW });
+    expect(onRow).toHaveBeenCalledWith(expect.objectContaining({ id: T, board: C, title: 'A title', lastSeq: 2, replies: 3, repliesThisWeek: 4, lastAt: '2026-10-01T10:00:00+00:00' }));
     const early = stub();
-    early.api.subscribeBoard(C, { onThread })();
+    early.api.subscribeBoard(C, { onRow })();
     await settle();
     expect(early.channels.filter((c) => c.subscribed)).toEqual([]);
+  });
+
+  it('maps a board `moved` broadcast to the stub the old board lists, and joins the board topic for row, moved, gone and changed', async () => {
+    const s = stub();
+    const onMoved = vi.fn();
+    s.api.subscribeBoard(C, { onMoved });
+    await settle();
+    expect([...(s.channels[0]?.handlers.keys() ?? [])].sort()).toEqual(['changed', 'gone', 'moved', 'row']);
+    s.channels[0]?.handlers.get('moved')?.({ payload: { id: T, title: 'A title', moved_to: 'b-2', moved_to_slug: 'side', moved_to_name: 'Side', moved_at: '2026-10-02T10:00:00+00:00' } });
+    expect(onMoved).toHaveBeenCalledWith({ thread: T, title: 'A title', movedTo: { id: 'b-2', slug: 'side', name: 'Side' }, movedAt: '2026-10-02T10:00:00+00:00' });
+    s.channels[0]?.handlers.get('moved')?.({ payload: { id: T, title: 'A title', moved_at: 'x' } });
+    expect(onMoved).toHaveBeenCalledTimes(1);
+  });
+
+  it('maps a board `gone` broadcast to the thread id and `changed` to a bare call', async () => {
+    const s = stub();
+    const onGone = vi.fn();
+    const onChanged = vi.fn();
+    s.api.subscribeBoard(C, { onGone, onChanged });
+    await settle();
+    s.channels[0]?.handlers.get('gone')?.({ payload: { id: T } });
+    expect(onGone).toHaveBeenCalledWith(T);
+    s.channels[0]?.handlers.get('gone')?.({ payload: {} });
+    expect(onGone).toHaveBeenCalledTimes(1);
+    s.channels[0]?.handlers.get('changed')?.({ payload: {} });
+    expect(onChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens the index topic for board summaries', async () => {
+    const s = stub();
+    const onBoard = vi.fn();
+    s.api.subscribeIndex({ onBoard });
+    await settle();
+    expect(s.channels.map((c) => c.topic)).toEqual(['index']);
+    expect([...(s.channels[0]?.handlers.keys() ?? [])]).toEqual(['board']);
+    s.channels[0]?.handlers.get('board')?.({ payload: { id: C, slug: 'general', name: 'General', description: '', is_system: false, move_act: null, thread_count: 5, last_at: '2026-10-01T10:00:00+00:00', last_character: B, last_thread: T, last_title: 'A title' } });
+    expect(onBoard).toHaveBeenCalledWith({ id: C, slug: 'general', name: 'General', description: '', isSystem: false, moveAct: null, threadCount: 5, lastAt: '2026-10-01T10:00:00+00:00', lastCharacter: B, lastThread: T, lastTitle: 'A title' });
+  });
+
+  it('maps a row with no last character and no origin, and an empty board entry, to nulls without throwing', async () => {
+    const s = stub();
+    const onRow = vi.fn();
+    const onBoard = vi.fn();
+    s.api.subscribeBoard(C, { onRow });
+    s.api.subscribeIndex({ onBoard });
+    await settle();
+    const rowChannel = s.channels.find((c) => c.topic === `board:${C}`)!;
+    const indexChannel = s.channels.find((c) => c.topic === 'index')!;
+    expect(() => rowChannel.handlers.get('row')?.({ payload: { ...THREAD_ROW, first_act: null, first_character: null, last_act: null, last_character: null, origin_act_id: null, origin_thread: null, origin_place: null } })).not.toThrow();
+    expect(onRow).toHaveBeenCalledWith(expect.objectContaining({ id: T, firstAct: null, firstCharacter: null, lastAct: null, lastCharacter: null, originActId: null, originThread: null, origin: null }));
+    expect(() => indexChannel.handlers.get('board')?.({ payload: { id: C, slug: 'general', name: 'General', description: '', is_system: false, move_act: null, thread_count: 0, last_at: null, last_character: null, last_thread: null, last_title: null } })).not.toThrow();
+    expect(onBoard).toHaveBeenCalledWith({ id: C, slug: 'general', name: 'General', description: '', isSystem: false, moveAct: null, threadCount: 0, lastAt: null, lastCharacter: null, lastThread: null, lastTitle: null });
+  });
+
+  it('hears a self poke on the account channel, with no payload to read', async () => {
+    const s = stub();
+    const onSelf = vi.fn();
+    const onAlert = vi.fn();
+    s.api.subscribeAccount({ onSelf, onAlert });
+    await settle();
+    expect(s.channels.map((c) => c.topic)).toEqual([`account:${A}`]);
+    expect([...(s.channels[0]?.handlers.keys() ?? [])]).toEqual(['alert', 'self']);
+    s.channels[0]?.handlers.get('self')?.({ payload: {} });
+    expect(onSelf).toHaveBeenCalledTimes(1);
+    expect(onAlert).not.toHaveBeenCalled();
   });
 
   it('opens the signed-in account\'s own channel for alerts, and maps an alert broadcast', async () => {
@@ -1398,9 +2122,101 @@ describe('live', () => {
     ]);
     expect(onPlay).not.toHaveBeenCalled();
   });
+
+  describe('when a channel is joined', () => {
+    it('tells a thread listener only once the channel reports SUBSCRIBED, and again on each rejoin', async () => {
+      const s = stub();
+      const onJoined = vi.fn();
+      s.api.subscribeThread(T, { onJoined });
+      await settle();
+      expect(s.channels[0]?.subscribed).toBe(true);
+      expect(onJoined).not.toHaveBeenCalled();
+      s.channels[0]?.status?.('SUBSCRIBED');
+      expect(onJoined).toHaveBeenCalledTimes(1);
+      s.channels[0]?.status?.('CHANNEL_ERROR');
+      s.channels[0]?.status?.('TIMED_OUT');
+      expect(onJoined).toHaveBeenCalledTimes(1);
+      s.channels[0]?.status?.('SUBSCRIBED');
+      expect(onJoined).toHaveBeenCalledTimes(2);
+    });
+
+    it('tells a listener added to a topic already joined in a microtask, and not one that left by then', async () => {
+      const s = stub();
+      s.api.subscribeThread(T, { onAct: vi.fn() });
+      await settle();
+      s.channels[0]?.status?.('SUBSCRIBED');
+      const late = vi.fn();
+      const gone = vi.fn();
+      s.api.subscribeThread(T, { onJoined: late });
+      s.api.subscribeThread(T, { onJoined: gone })();
+      expect(late).not.toHaveBeenCalled();
+      await Promise.resolve();
+      expect(late).toHaveBeenCalledTimes(1);
+      expect(gone).not.toHaveBeenCalled();
+      expect(s.channels).toHaveLength(1);
+    });
+
+    it('does not tell a listener added after the channel dropped until it rejoins', async () => {
+      const s = stub();
+      s.api.subscribeThread(T, { onAct: vi.fn() });
+      await settle();
+      s.channels[0]?.status?.('SUBSCRIBED');
+      s.channels[0]?.status?.('CLOSED');
+      const late = vi.fn();
+      s.api.subscribeThread(T, { onJoined: late });
+      await settle();
+      expect(late).not.toHaveBeenCalled();
+      s.channels[0]?.status?.('SUBSCRIBED');
+      expect(late).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not tell a listener that left before the channel was joined', async () => {
+      const s = stub();
+      const keep = vi.fn();
+      const left = vi.fn();
+      s.api.subscribeThread(T, { onJoined: keep });
+      s.api.subscribeThread(T, { onJoined: left })();
+      await settle();
+      s.channels[0]?.status?.('SUBSCRIBED');
+      expect(keep).toHaveBeenCalledTimes(1);
+      expect(left).not.toHaveBeenCalled();
+    });
+
+    it('tells a reach listener the same way', async () => {
+      const s = stub();
+      const onJoined = vi.fn();
+      const left = vi.fn();
+      s.api.subscribeReach({ onJoined });
+      s.api.subscribeReach({ onJoined: left })();
+      await settle();
+      expect(onJoined).not.toHaveBeenCalled();
+      s.channels[0]?.status?.('SUBSCRIBED');
+      expect(onJoined).toHaveBeenCalledTimes(1);
+      s.channels[0]?.status?.('SUBSCRIBED');
+      expect(onJoined).toHaveBeenCalledTimes(2);
+      expect(left).not.toHaveBeenCalled();
+      const late = vi.fn();
+      s.api.subscribeReach({ onJoined: late });
+      await Promise.resolve();
+      expect(late).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves a board and an account listener, which pass no callback, untouched', async () => {
+      const s = stub();
+      const onRow = vi.fn();
+      s.api.subscribeBoard(C, { onRow });
+      await settle();
+      expect(() => s.channels[0]?.status?.('SUBSCRIBED')).not.toThrow();
+      expect(onRow).not.toHaveBeenCalled();
+    });
+  });
 });
 
 export type { KayfaApi };
+
+/* A filing that landed on a character that took the fall for a post of the player's (my_falls_taken, 0361), as the view names its columns and as the log reads it. */
+const FALL_ROW = { infraction: 'f1', character: B, at: '2026-10-29T20:35:00+00:00', post: A, post_seq: 41, thread: T, rule: 'Rule 2: No double posting', points: 2, mod_name: 'The Clerk', taker_name: 'Sock Puppet' };
+const FALL = { infraction: 'f1', character: B, at: '2026-10-29T20:35:00+00:00', post: A, postSeq: 41, thread: T, rule: 'Rule 2: No double posting', points: 2, mod: 'The Clerk', takerName: 'Sock Puppet' };
 
 describe('the log', () => {
   const S1 = '2026-10-30T08:17:00+00:00';
@@ -1411,9 +2227,10 @@ describe('the log', () => {
   const SHARES = [
     { settlement: 9, character: B, reason: 'heel.drewHeat', act: A, quadrant: 'excitedNegative', amount: 20 },
   ];
-  function logHarness(shares: unknown[] = SHARES) {
+  function logHarness(shares: unknown[] = SHARES, gives: unknown[] = []) {
     return harness((r) => {
       const name = r.url.pathname.replace(`${REST}/`, '');
+      if (name === 'my_gives') return rows(gives);
       if (name === 'my_ledger') return rows(LEDGER);
       if (name === 'my_ledger_shares') {
         const offset = Number(r.url.searchParams.get('offset') ?? 0);
@@ -1428,7 +2245,11 @@ describe('the log', () => {
           { card: 'dud', kind: 'pulled', act: null, price: 0, at: '2026-10-29T17:00:00+00:00', springs: null, pack: PACK, repriced: false },
         ]);
       }
-      if (name === 'my_packs') return rows([{ id: PACK, pack: 'booster', price: 450, repriced: true, contents: ['dud', 'whoops'], bought_at: '2026-10-29T17:00:00+00:00' }]);
+      if (name === 'my_packs') {
+        return r.url.searchParams.get('opened_at') === 'is.null'
+          ? rows([{ id: PACK, pack: 'starter', bought_at: '2026-10-29T16:00:00+00:00' }])
+          : rows([{ id: PACK, pack: 'booster', price: 450, repriced: true, contents: ['dud', 'whoops'], bought_at: '2026-10-29T17:00:00+00:00', opened_at: '2026-10-29T17:00:00+00:00', source: 'bought' }, { id: B, pack: 'starter', price: 0, repriced: false, contents: null, bought_at: '2026-10-29T16:00:00+00:00', opened_at: null, source: 'welcome' }]);
+      }
       if (name === 'my_posts_played_on') {
         return r.url.searchParams.get('select') === 'play,post,saved_at'
           ? rows([{ play: C, post: A, saved_at: '2026-10-29T23:00:00+00:00' }])
@@ -1437,22 +2258,40 @@ describe('the log', () => {
       if (name === 'my_posts_written_on') {
         return rows([{ play: C, post: A, version: A, failed: false, opening: true, over: false, at: '2026-10-29T22:30:00+00:00' }, { play: C, post: A, version: SET, failed: true, opening: false, over: false, at: '2026-10-29T22:20:00+00:00' }]);
       }
+      /* A surface in the log (0317): the drawer's own draw and the wash that cut it, and the draws and washes on the player's own post. */
+      if (name === 'my_draws') {
+        return rows([{ act: SET, kind: 'cut', play: C, post: A, character: B, mine: A, at: '2026-10-29T22:40:00+00:00', cells: 300 }, { act: A, kind: 'draw', play: C, post: A, character: A, mine: A, at: '2026-10-29T22:10:00+00:00', cells: 600 }]);
+      }
+      if (name === 'my_walls_drawn_on') return rows([{ act: SPRING, kind: 'wash', play: C, post: A, character: B, mine: B, at: '2026-10-29T22:50:00+00:00', cells: 450 }]);
       if (name === 'my_face_down') {
         /* The setter's own back, asked for by the sets in the ledger (what a Trap Card waits for); the ended views are the other read. */
         if (r.url.searchParams.get('select') === 'play,catches,phrase,passage,who,who_except') return rows([{ play: SET, catches: 'whoops', phrase: null }]);
         return rows([{ play: SET, card: 'dud', post: A, spring: null, ended_at: '2026-10-29T20:00:00+00:00', ended_by: 'taken back' }]);
       }
-      if (name === 'my_caught') return rows([{ play: C, card: 'whoops', post: A, trap: 'snare', spring: SPRING, price: 25, bought_price: 100, at: '2026-10-29T19:00:00+00:00' }]);
+      if (name === 'my_caught') return rows([{ play: C, card: 'whoops', post: A, trap: 'snare', spring: SPRING, price: 25, at: '2026-10-29T19:00:00+00:00' }]);
       if (name === 'my_cards_ended') return rows([{ card_end: 'e1', play: C, card: 'whoops', at: '2026-10-29T22:00:00+00:00', side: 'onMine', reach: 'post', target_name: null, post_author_name: 'Pipewrench', caster_name: 'Spritey', character: B }]);
-      if (name === 'my_infractions') return rows([{ infraction: 'i1', character: B, at: '2026-10-29T20:30:00+00:00', band: 'minor', points: 2, rule_number: 2, rule: 'Rule 2: No double posting', mod_name: 'The Clerk', post: A, post_seq: 41, thread: T, expires_at: '2026-11-12T20:30:00+00:00', relief: 0, emptied_at: null }]);
-      if (name === 'my_bans') return rows([{ ban: 'b1', character: B, at: '2026-10-29T20:31:00+00:00', days: 1, until: '2026-10-30T20:31:00+00:00', infraction: 'i1', rule: 'Rule 2: No double posting', thread: T }]);
-      if (name === 'my_group_moves') return rows([{ move: 'g1', character: B, at: '2026-10-29T20:32:00+00:00', thread: T, seq: 7, group: 'trialMembers', board: A, board_name: 'General', expires_at: '2026-11-05T20:32:00+00:00', landed_until: '2026-11-04T20:32:00+00:00', check_at: null, demand: 'apologyAccepted', office: 'boss', ended_why: 'met', ended_by: 'demand', ended_at: '2026-10-30T10:00:00+00:00', ruling: 'reduced', ruled_at: '2026-10-29T22:00:00+00:00', ruled_until: '2026-11-05T20:32:00+00:00' }]);
-      if (name === 'my_reports') return rows([{ report: 'r1', character: B, at: '2026-10-29T17:00:00+00:00', post: A, post_seq: 41, thread: T, verdict: 'dismissed', verdict_at: '2026-10-29T17:00:03+00:00', mod_name: 'The Clerk', refund: null }]);
-      if (name === 'my_appeals') return rows([{ appeal: 'a1', character: B, at: '2026-10-29T21:00:00+00:00', punishment: 'i1', punishment_kind: 'infraction', post_seq: 41, thread: T, verdict: 'reduced', ruled_at: '2026-10-29T21:00:04+00:00', points_delta: -1, hearer_name: 'The Clerk', refund: null },
-        { appeal: 'a2', character: B, at: '2026-10-29T20:50:00+00:00', punishment: 'g1', punishment_kind: 'move', post_seq: null, thread: T, verdict: null, ruled_at: null, points_delta: null, hearer_name: null, refund: null }]);
+      if (name === 'my_infractions') return rows([{ infraction: 'i1', character: B, at: '2026-10-29T20:30:00+00:00', band: 'minor', points: 2, rule_number: 2, rule: 'Rule 2: No double posting', mod_name: 'The Clerk', post: A, post_seq: 41, thread: T, expires_at: '2026-11-12T20:30:00+00:00', relief: 0, emptied_at: null, card_relief: 1, fall_play: C }]);
+      if (name === 'my_falls_taken') return rows([FALL_ROW]);
+      if (name === 'my_bans') return rows([{ ban: 'b1', character: B, at: '2026-10-29T20:31:00+00:00', days: 1, until: '2026-10-30T20:31:00+00:00', infraction: 'i1', rule: 'Rule 2: No double posting', thread: T, ruling: 'reduced', own_until: '2026-10-31T20:31:00+00:00', lifted_at: '2026-10-30T09:00:00+00:00', lifted_card: 'ultra-happy-heart' }]);
+      if (name === 'my_group_moves') return rows([{ move: 'g1', character: B, at: '2026-10-29T20:32:00+00:00', thread: T, seq: 7, group: 'trialMembers', board: A, board_name: 'General', expires_at: '2026-11-05T20:32:00+00:00', landed_until: '2026-11-04T20:32:00+00:00', check_at: null, demand: 'apologyAccepted', office: 'boss', ended_why: 'met', ended_by: 'demand', ended_at: '2026-10-30T10:00:00+00:00', ruling: 'reduced', ruled_at: '2026-10-29T22:00:00+00:00', ruled_until: '2026-11-05T20:32:00+00:00', ruled_office: 'boss' }]);
+      if (name === 'my_cosmetic_log') return rows([{ kind: 'lost', id: 'l1', at: '2026-10-29T19:30:00+00:00', character: B, outcome: null, item: null, text: null, copies: null, trophy: 'belt', name: 'The Belt', by: 'boss', by_name: 'Sighbot', season: null, place: null, line: null, to_name: 'Sock Puppet' }]);
+      if (name === 'my_reports') return rows([{ report: 'r1', character: B, at: '2026-10-29T17:00:00+00:00', post: A, post_seq: 41, thread: T, verdict: 'dismissed', verdict_at: '2026-10-29T17:00:03+00:00', mod_name: 'The Clerk', refund: null, verdict_act: 'v1' },
+        ...(['veiled', 'visited', 'bored'] as const).map((refund, i) => ({ report: `r${i + 2}`, character: B, at: '2026-10-29T16:00:00+00:00', post: A, post_seq: 41, thread: T, verdict: 'visit', verdict_at: '2026-10-29T16:00:03+00:00', mod_name: 'The Clerk', refund, verdict_act: i === 0 ? 'v2' : null }))]);
+      if (name === 'my_appeals') return rows([{ appeal: 'a1', character: B, at: '2026-10-29T21:00:00+00:00', punishment: 'i1', punishment_kind: 'infraction', post_seq: 41, thread: T, verdict: 'reduced', ruled_at: '2026-10-29T21:00:04+00:00', points_delta: -1, hearer_name: 'The Clerk', refund: null, ruling_act: 'u1' },
+        { appeal: 'a2', character: B, at: '2026-10-29T20:50:00+00:00', punishment: 'g1', punishment_kind: 'move', post_seq: null, thread: T, verdict: null, ruled_at: null, points_delta: null, hearer_name: null, refund: null, ruling_act: null }]);
       return undefined;
     });
   }
+
+  it('reads what the boxes on an older page hold from my_gives, once for the page, keyed by the page\'s boxes', async () => {
+    const h = logHarness(SHARES, [{ box: C, how: 'give', card: null, gear: 'hat' }]);
+    const log = await h.api.log();
+    expect(log.gives).toEqual([{ box: C, how: 'give', card: null, gear: 'hat' }]);
+    const asked = h.to('my_gives');
+    expect(asked).toHaveLength(1);
+    expect(asked[0]!.url.searchParams.get('box')).toContain(C);
+    expect(asked[0]!.url.searchParams.get('select')).toBe('box,how,card,gear');
+  });
 
   it('reads the player\'s own views, each newest first and a page long, and the shares of the settlements it read', async () => {
     const h = logHarness();
@@ -1466,24 +2305,30 @@ describe('the log', () => {
         ],
       }],
       wallet: [{ settlement: 9, kind: 'settlement', change: 15, overflow: 0, floored: 0, balanceAfter: 472, ref: null, at: '2026-10-30T08:17:02.123456+00:00' }],
+      crowd: [],
       /* A card with no trap keeps its `springs` (0075); a row that is not a card set face down carries none. */
       cards: [{ card: 'whoops', kind: 'played', act: C, price: 25, at: '2026-10-29T21:52:00+00:00' }, { card: 'dud', kind: 'played', act: SET, price: 0, at: '2026-10-29T18:00:00+00:00', springs: false, catches: 'whoops' },
         /* A purchase keeps whether the Boss had moved its price (0139); a pulled row keeps its pack (0139), and no other row carries either. */
         { card: 'whoops', kind: 'bought', act: null, price: 150, at: '2026-10-29T17:30:00+00:00', repriced: true },
         { card: 'dud', kind: 'pulled', act: null, price: 0, at: '2026-10-29T17:00:00+00:00', pack: PACK }],
-      packs: [{ pack: PACK, kind: 'booster', price: 450, repriced: true, contents: ['dud', 'whoops'], at: '2026-10-29T17:00:00+00:00' }],
+      packs: [{ pack: PACK, kind: 'booster', price: 450, repriced: true, contents: ['dud', 'whoops'], at: '2026-10-29T17:00:00+00:00', source: 'bought', openedAt: '2026-10-29T17:00:00+00:00' }, { pack: B, kind: 'starter', price: 0, repriced: false, contents: [], at: '2026-10-29T16:00:00+00:00', source: 'welcome', openedAt: null }],
       playsOnMine: [{ play: C, post: A, at: '2026-10-29T21:16:00+00:00', reach: 'post', targetName: null, targetCharacter: B }],
       writes: [{ play: C, post: A, version: A, failed: false, opening: true, over: false, at: '2026-10-29T22:30:00+00:00' }, { play: C, post: A, version: SET, failed: true, opening: false, over: false, at: '2026-10-29T22:20:00+00:00' }],
+      draws: [{ act: SET, kind: 'cut', play: C, post: A, character: B, mine: A, at: '2026-10-29T22:40:00+00:00', cells: 300 }, { act: A, kind: 'draw', play: C, post: A, character: A, mine: A, at: '2026-10-29T22:10:00+00:00', cells: 600 }],
+      wallsDrawn: [{ act: SPRING, kind: 'wash', play: C, post: A, character: B, mine: B, at: '2026-10-29T22:50:00+00:00', cells: 450 }],
       saves: [{ play: C, post: A, savedAt: '2026-10-29T23:00:00+00:00' }],
       setEnds: [{ play: SET, card: 'dud', post: A, spring: null, endedAt: '2026-10-29T20:00:00+00:00', endedBy: 'taken back' }],
-      caught: [{ play: C, card: 'whoops', post: A, trap: 'snare', spring: SPRING, price: 25, boughtPrice: 100, at: '2026-10-29T19:00:00+00:00' }],
+      caught: [{ play: C, card: 'whoops', post: A, trap: 'snare', spring: SPRING, price: 25, at: '2026-10-29T19:00:00+00:00' }],
       ended: [{ cardEnd: 'e1', play: C, card: 'whoops', at: '2026-10-29T22:00:00+00:00', side: 'onMine', reach: 'post', targetName: null, postAuthorName: 'Pipewrench', casterName: 'Spritey', character: B }],
-      infractions: [{ infraction: 'i1', character: B, at: '2026-10-29T20:30:00+00:00', band: 'minor', points: 2, ruleNumber: 2, rule: 'Rule 2: No double posting', mod: 'The Clerk', post: A, postSeq: 41, thread: T, expiresAt: '2026-11-12T20:30:00+00:00', relief: 0, emptiedAt: null }],
-      bans: [{ ban: 'b1', character: B, at: '2026-10-29T20:31:00+00:00', days: 1, until: '2026-10-30T20:31:00+00:00', infraction: 'i1', rule: 'Rule 2: No double posting', thread: T }],
-      groupMoves: [{ move: 'g1', character: B, at: '2026-10-29T20:32:00+00:00', thread: T, seq: 7, group: 'trialMembers', board: A, boardName: 'General', expiresAt: '2026-11-05T20:32:00+00:00', landedUntil: '2026-11-04T20:32:00+00:00', checkAt: null, demand: 'apologyAccepted', office: 'boss', endedWhy: 'met', endedBy: 'demand', endedAt: '2026-10-30T10:00:00+00:00', ruling: 'reduced', ruledAt: '2026-10-29T22:00:00+00:00', ruledUntil: '2026-11-05T20:32:00+00:00' }],
-      reports: [{ report: 'r1', character: B, at: '2026-10-29T17:00:00+00:00', post: A, postSeq: 41, thread: T, verdict: 'dismissed', verdictAt: '2026-10-29T17:00:03+00:00', mod: 'The Clerk', refund: null }],
-      appeals: [{ appeal: 'a1', character: B, at: '2026-10-29T21:00:00+00:00', punishment: 'i1', punishmentKind: 'infraction', postSeq: 41, thread: T, verdict: 'reduced', ruledAt: '2026-10-29T21:00:04+00:00', pointsDelta: -1, hearer: 'The Clerk', refund: null },
-        { appeal: 'a2', character: B, at: '2026-10-29T20:50:00+00:00', punishment: 'g1', punishmentKind: 'move', postSeq: null, thread: T, verdict: null, ruledAt: null, pointsDelta: null, hearer: null, refund: null }],
+      infractions: [{ infraction: 'i1', character: B, at: '2026-10-29T20:30:00+00:00', band: 'minor', points: 2, ruleNumber: 2, rule: 'Rule 2: No double posting', mod: 'The Clerk', post: A, postSeq: 41, thread: T, expiresAt: '2026-11-12T20:30:00+00:00', relief: 0, emptiedAt: null, cardRelief: 1, fallPlay: C }],
+      bans: [{ ban: 'b1', character: B, at: '2026-10-29T20:31:00+00:00', days: 1, until: '2026-10-30T20:31:00+00:00', infraction: 'i1', rule: 'Rule 2: No double posting', thread: T, ruling: 'reduced', ownUntil: '2026-10-31T20:31:00+00:00', liftedAt: '2026-10-30T09:00:00+00:00', liftedCard: 'ultra-happy-heart' }],
+      falls: [FALL],
+      groupMoves: [{ move: 'g1', character: B, at: '2026-10-29T20:32:00+00:00', thread: T, seq: 7, group: 'trialMembers', board: A, boardName: 'General', expiresAt: '2026-11-05T20:32:00+00:00', landedUntil: '2026-11-04T20:32:00+00:00', checkAt: null, demand: 'apologyAccepted', office: 'boss', endedWhy: 'met', endedBy: 'demand', endedAt: '2026-10-30T10:00:00+00:00', ruling: 'reduced', ruledAt: '2026-10-29T22:00:00+00:00', ruledUntil: '2026-11-05T20:32:00+00:00', ruledOffice: 'boss' }],
+      reports: [{ report: 'r1', character: B, at: '2026-10-29T17:00:00+00:00', post: A, postSeq: 41, thread: T, verdict: 'dismissed', verdictAt: '2026-10-29T17:00:03+00:00', mod: 'The Clerk', refund: null, answer: 'v1' },
+        ...(['veiled', 'visited', null] as const).map((refund, i) => ({ report: `r${i + 2}`, character: B, at: '2026-10-29T16:00:00+00:00', post: A, postSeq: 41, thread: T, verdict: 'visit' as const, verdictAt: '2026-10-29T16:00:03+00:00', mod: 'The Clerk', refund, answer: i === 0 ? 'v2' : null }))],
+      appeals: [{ appeal: 'a1', character: B, at: '2026-10-29T21:00:00+00:00', punishment: 'i1', punishmentKind: 'infraction', postSeq: 41, thread: T, verdict: 'reduced', ruledAt: '2026-10-29T21:00:04+00:00', pointsDelta: -1, hearer: 'The Clerk', refund: null, answer: 'u1' },
+        { appeal: 'a2', character: B, at: '2026-10-29T20:50:00+00:00', punishment: 'g1', punishmentKind: 'move', postSeq: null, thread: T, verdict: null, ruledAt: null, pointsDelta: null, hearer: null, refund: null, answer: null }],
+      cosmetics: [{ kind: 'lost', id: 'l1', act: null, at: '2026-10-29T19:30:00+00:00', character: B, outcome: null, item: null, text: null, copies: null, trophy: 'belt', name: 'The Belt', by: 'boss', byName: 'Sighbot', season: null, place: null, line: null, toName: 'Sock Puppet' }],
       before: null,
     });
     const [ledger] = h.to('my_ledger');
@@ -1503,6 +2348,11 @@ describe('the log', () => {
     expect(saves?.url.searchParams.get('saved_at')).toBe('not.is.null');
     const [written] = h.to('my_posts_written_on');
     expect([written?.url.searchParams.get('order'), written?.url.searchParams.get('limit')]).toEqual(['at.desc,play.asc,version.asc', '200']);
+    /* The surface's two views (0317): newest first by when each landed, then in a fixed order, a page long. */
+    for (const name of ['my_draws', 'my_walls_drawn_on']) {
+      const [req] = h.to(name);
+      expect([name, req?.url.searchParams.get('order'), req?.url.searchParams.get('limit'), req?.url.searchParams.get('select')]).toEqual([name, 'at.desc,act.asc,mine.asc', '200', 'act,kind,play,post,character,mine,at,cells']);
+    }
     const [ends] = h.to('my_face_down');
     expect([ends?.url.searchParams.get('order'), ends?.url.searchParams.get('ended_at'), ends?.url.searchParams.get('limit')]).toEqual(['ended_at.desc', 'not.is.null', '200']);
     const [caught] = h.to('my_caught');
@@ -1510,7 +2360,7 @@ describe('the log', () => {
     const [ended] = h.to('my_cards_ended');
     expect([ended?.url.searchParams.get('order'), ended?.url.searchParams.get('limit')]).toEqual(['at.desc', '200']);
     /* The Mod Bots' four views (0111): each newest first and a page long, and every one the caller's own on the server. */
-    for (const name of ['my_infractions', 'my_bans', 'my_group_moves', 'my_reports', 'my_appeals']) {
+    for (const name of ['my_infractions', 'my_bans', 'my_falls_taken', 'my_group_moves', 'my_reports', 'my_appeals', 'my_cosmetic_log']) {
       const [req] = h.to(name);
       expect([name, req?.url.searchParams.get('order'), req?.url.searchParams.get('limit')]).toEqual([name, 'at.desc', '200']);
     }
@@ -1530,9 +2380,10 @@ describe('the log', () => {
     expect(saves?.url.searchParams.getAll('saved_at')).toEqual(['not.is.null', `lte.${before}`]);
     expect(h.to('my_face_down')[0]?.url.searchParams.getAll('ended_at')).toEqual(['not.is.null', `lte.${before}`]);
     expect(h.to('my_posts_written_on')[0]?.url.searchParams.get('at')).toBe(`lte.${before}`);
+    for (const name of ['my_draws', 'my_walls_drawn_on']) expect(h.to(name)[0]?.url.searchParams.get('at')).toBe(`lte.${before}`);
     expect(h.to('my_caught')[0]?.url.searchParams.get('at')).toBe(`lte.${before}`);
     expect(h.to('my_cards_ended')[0]?.url.searchParams.get('at')).toBe(`lte.${before}`);
-    for (const name of ['my_infractions', 'my_bans', 'my_group_moves', 'my_reports', 'my_appeals']) expect(h.to(name)[0]?.url.searchParams.get('at')).toBe(`lte.${before}`);
+    for (const name of ['my_infractions', 'my_bans', 'my_falls_taken', 'my_group_moves', 'my_reports', 'my_appeals', 'my_cosmetic_log']) expect(h.to(name)[0]?.url.searchParams.get('at')).toBe(`lte.${before}`);
   });
 
   /* #89 F2: a settlement made before its shares were kept says so, and the log says it plainly rather than "no post". */
@@ -1625,7 +2476,6 @@ describe('reads by many ids', () => {
     ['effectStates', ['effect_state'], (api) => api.effectStates(ids)],
     ['characters', ['characters_public', 'character_profiles'], (api) => api.characters(ids)],
     ['spunFromMany', ['thread_list'], (api) => api.spunFromMany(ids, 20)],
-    ['cardsOnMany', ['acts_public'], (api) => api.cardsOnMany(ids, 20)],
     ['myReleases', ['effect_releases'], (api) => api.myReleases(ids)],
     ['characterStats', ['character_post_counts'], (api) => api.characterStats(ids)],
     ['tallies', ['reaction_tallies'], (api) => api.tallies(ids)],
@@ -1656,6 +2506,24 @@ describe('reads by many ids', () => {
     const times = above.map((p) => p.act.createdAt);
     expect(times).toEqual([...times].sort());
     expect(await h.api.effectsAbove([], null, null)).toEqual([]);
+  });
+
+  it('gives through the act function and maps the gift and the giver\'s balance, and reads the wall in one call and by a keyset cursor', async () => {
+    const gift = { ...ACT_ROW, kind: 'donation', target_act_id: B, seq: null, payload: { amount: 25, overhead: 5, arrives: 20 }, current_payload: { amount: 25, overhead: 5, arrives: 20 }, edited_at: null };
+    const h = harness((r) => {
+      if (r.url.pathname === '/functions/v1/act') return json({ gift, balance: 475 });
+      if (r.url.pathname === `${REST}/rpc/drive_gifts`) return json([{ drive: B, total: 25, count: 1, gifts: [{ id: A, character: B, name: 'Spritey', amount: 25, at: '2026-10-01T10:00:00+00:00' }, { id: B, character: null, amount: 10, at: '2026-10-01T09:00:00+00:00' }] }]);
+      if (r.url.pathname === `${REST}/rpc/drive_gifts_page`) return json({ gifts: [{ id: A, character: B, name: 'Spritey', amount: 25, at: '2026-10-01T10:00:00+00:00' }], more: false });
+      return undefined;
+    });
+    const given = await h.api.donate(B, B, 25);
+    expect(given).toMatchObject({ ok: true, value: { balance: 475, act: { id: A, kind: 'donation', targetActId: B, seq: null } } });
+    expect(h.log.filter((r) => r.url.pathname === '/functions/v1/act').map((r) => r.body)).toEqual([{ action: 'donate', character: B, drive: B, amount: 25 }]);
+    expect(await h.api.driveGifts([B, B, 'x),y'])).toEqual([{ id: B, total: 25, count: 1, gifts: [{ id: A, character: B, name: 'Spritey', amount: 25, at: '2026-10-01T10:00:00+00:00' }, { id: B, character: null, name: null, amount: 10, at: '2026-10-01T09:00:00+00:00' }] }]);
+    expect(h.to('rpc/drive_gifts')[0]?.body).toEqual({ drives: [B] });
+    expect(await h.api.driveGifts([])).toEqual([]);
+    expect(await h.api.driveGiftsPage(B, { at: '2026-10-01T10:00:00+00:00', id: A })).toEqual({ gifts: [{ id: A, character: B, name: 'Spritey', amount: 25, at: '2026-10-01T10:00:00+00:00' }], more: false });
+    expect(h.to('rpc/drive_gifts_page')[0]?.body).toEqual({ drive: B, before_at: '2026-10-01T10:00:00+00:00', before_id: A });
   });
 
   it('tails asks post_tails for a page of posts in one call, in calls of at most 200, and maps its rows', async () => {
@@ -1696,6 +2564,7 @@ describe('reads by many ids', () => {
         layers: [{ act: { ...ACT_ROW, id: A, kind: 'card' }, state: null, savedAt: null }, { act: { ...ACT_ROW, id: C, kind: 'card' }, state: { washed: 0.4 }, savedAt: '2026-10-01T10:00:00+00:00' }],
         above: [{ play: T, reach: 'thread', target: T, ends_at: '2099-01-01T00:00:00+00:00', act: { ...ACT_ROW, id: T, kind: 'card' } }],
         recorded: true,
+        at: '2026-10-01T09:30:00+00:00',
       });
     });
     const m = await h.api.playMoment(A);
@@ -1705,9 +2574,64 @@ describe('reads by many ids', () => {
     expect(m?.layers.map((l) => [l.act.id, l.state])).toEqual([[A, null], [C, { state: { washed: 0.4 }, savedAt: '2026-10-01T10:00:00+00:00' }]]);
     expect(m?.above).toMatchObject([{ play: T, reach: 'thread', target: T, endsAt: '2099-01-01T00:00:00+00:00', act: { id: T } }]);
     expect(m?.recorded).toBe(true);
+    expect(m?.at).toBe('2026-10-01T09:30:00+00:00');
     expect(await h.api.playMoment(B)).toBeNull();
     expect(await h.api.playMoment('not an id')).toBeNull();
     expect(h.to('rpc/play_moment')).toHaveLength(2);
+  });
+
+  it('rewindView asks rewind_view once, reads the play, post, point and the version shaped as a moment\'s, and reads a refusal or a null as null', async () => {
+    const h = harness((r) => {
+      if (r.url.pathname !== `${REST}/rpc/rewind_view`) return undefined;
+      const play = (r.body as { play: string }).play;
+      if (play === B) return json({ code: 'P0002', message: 'that is no rewind', hint: 'kayfabb.refusal' }, 400);
+      if (play === T) return json(null);
+      return json({ play: A, post: C, at: '2026-10-01T09:02:00+00:00', version: { ...ACT_ROW, id: C, current_payload: { body: 'then' }, edited_at: null, shown_edited_at: null } });
+    });
+    const v = await h.api.rewindView(A);
+    expect(h.to('rpc/rewind_view')).toHaveLength(1);
+    expect(h.to('rpc/rewind_view')[0]!.body).toEqual({ play: A });
+    expect(v).toMatchObject({ play: A, post: C, at: '2026-10-01T09:02:00+00:00', version: { id: C, currentPayload: { body: 'then' }, editedAt: null, shownEditedAt: null } });
+    expect(await h.api.rewindView(B)).toBeNull();
+    expect(await h.api.rewindView(T)).toBeNull();
+    expect(await h.api.rewindView('not an id')).toBeNull();
+    expect(h.to('rpc/rewind_view')).toHaveLength(3);
+  });
+
+  it('spinMoment asks spin_moment once, reads what playMoment reads and its time, and reads a refusal as null', async () => {
+    const h = harness((r) => {
+      if (r.url.pathname !== `${REST}/rpc/spin_moment`) return undefined;
+      if ((r.body as { spin: string }).spin === B) return json({ code: 'P0002', message: 'that spin names no post', hint: 'kayfabb.refusal' }, 400);
+      return json({
+        version: { ...ACT_ROW, current_payload: { body: 'then' } },
+        layers: [{ act: { ...ACT_ROW, id: A, kind: 'card' }, state: null, savedAt: null }],
+        above: [],
+        recorded: true,
+        at: '2026-10-01T09:30:00+00:00',
+      });
+    });
+    const m = await h.api.spinMoment(A);
+    expect(h.to('rpc/spin_moment')).toHaveLength(1);
+    expect(h.to('rpc/spin_moment')[0]!.body).toEqual({ spin: A });
+    expect(m?.version.currentPayload).toEqual({ body: 'then' });
+    expect(m?.layers.map((l) => [l.act.id, l.state])).toEqual([[A, null]]);
+    expect(m?.above).toEqual([]);
+    expect(m?.recorded).toBe(true);
+    expect(m?.at).toBe('2026-10-01T09:30:00+00:00');
+    expect(await h.api.spinMoment(B)).toBeNull();
+    expect(await h.api.spinMoment('not an id')).toBeNull();
+    expect(h.to('rpc/spin_moment')).toHaveLength(2);
+  });
+
+  it('a moment answered without `at` (a server from before 0352) reads `at` as its first layer\'s time; one with `at` reads it as given', async () => {
+    const moment = (extra: Record<string, unknown>) => ({
+      version: { ...ACT_ROW, current_payload: { body: 'then' } },
+      layers: [{ act: { ...ACT_ROW, id: A, kind: 'card', created_at: '2026-10-01T08:00:00+00:00' }, state: null, savedAt: null }],
+      above: [], recorded: true, ...extra,
+    });
+    const h = harness((r) => (r.url.pathname === `${REST}/rpc/play_moment` ? json(moment({})) : r.url.pathname === `${REST}/rpc/spin_moment` ? json(moment({ at: '2026-10-01T09:30:00+00:00' })) : undefined));
+    expect((await h.api.playMoment(A))?.at).toBe('2026-10-01T08:00:00+00:00');
+    expect((await h.api.spinMoment(A))?.at).toBe('2026-10-01T09:30:00+00:00');
   });
 
   it('pinnedThreads asks pinned_threads once for the board, and reads each row\'s thread, play and end', async () => {
@@ -1722,8 +2646,7 @@ describe('reads by many ids', () => {
     const h = byIdHarness();
     await call(h.api);
     for (const name of tables) {
-      /* The ends of the plays read are asked in requests of their own (cardsOnMany); the chunks of ids are the rest. */
-      const reqs = h.to(name).filter((r) => r.url.searchParams.get('kind') !== 'eq.card_end');
+      const reqs = h.to(name);
       expect(reqs.length, name).toBe(5);
       for (const r of reqs) expect(r.url.toString().length, name).toBeLessThan(8000);
       const asked = reqs.flatMap(askedIn);
@@ -1748,6 +2671,22 @@ describe('reads by many ids', () => {
     expect(log.settlements.every((s) => s.lines[0]?.shares.length === 1)).toBe(true);
   });
 
+  it('reads the log\'s shares with their card, ordered by it between reason and act, and files each card\'s shares under its own line', async () => {
+    const ledger = (card: string | null, amount: number) => ({ settlement: 9, starts_at: 'a', ends_at: '2026-10-01T00:00:00Z', character: B, reason: 'card.ride', amount, shares_kept: true, params: card === null ? null : { card } });
+    const share = (card: string | null, amount: number) => ({ settlement: 9, character: B, reason: 'card.ride', card, act: A, quadrant: 'excitedPositive', amount });
+    const h = harness((r) => {
+      const name = r.url.pathname.replace(`${REST}/`, '');
+      if (name === 'my_ledger') return rows([ledger('x', 3), ledger('y', 7)]);
+      if (name === 'my_ledger_shares') return rows([share('x', 3), share('y', 7)]);
+      return rows([]);
+    });
+    const log = await h.api.log();
+    const [req] = h.to('my_ledger_shares');
+    expect(req?.url.searchParams.get('select')).toBe('settlement,character,reason,card,act,quadrant,amount');
+    expect(req?.url.searchParams.get('order')).toBe('settlement.desc,character.asc,reason.asc,card.asc,act.asc,quadrant.asc');
+    expect(log.settlements[0]!.lines.map((l) => [l.params?.['card'], l.shares.map((s) => s.amount)])).toEqual([['x', [3]], ['y', [7]]]);
+  });
+
   /** A table of rows the harness answers as one PostgREST query would: filtered by the request's `in.(…)`, ordered by `order`, cut at `limit`. */
   const asOneQuery = (table: readonly Row[], column: string, order: (a: Row, b: Row) => number) => (r: Rec) => {
     const asked = new Set(askedIn(r));
@@ -1760,16 +2699,7 @@ describe('reads by many ids', () => {
   /** 250 posts' worth of rows, each post's created at a time that does not follow its id, so the earliest are spread across every chunk. */
   const scattered = (n: number) => `2026-10-01T${String(10 + ((n * 37) % 250) / 25 | 0).padStart(2, '0')}:${String((n * 37) % 25).padStart(2, '0')}:00+00:00`;
   const posts = Array.from({ length: 250 }, (_, n) => id(n));
-  const cardRows = posts.map((p, n) => ({ ...ACT_ROW, id: id(1000 + n), kind: 'card', target_act_id: p, created_at: scattered(n) }));
   const threadRows = posts.map((p, n) => ({ ...THREAD_ROW, id: id(2000 + n), origin_act_id: p, created_at: scattered(n) }));
-
-  it.each([0, 1, 7])('cardsOnMany over 250 posts with limit %i answers the earliest rows across every chunk, in order, as one query would', async (limit) => {
-    const h = harness(asOneQuery(cardRows, 'target_act_id', byTimeThenId));
-    const got = await h.api.cardsOnMany(posts, limit);
-    const want = [...cardRows].sort(byTimeThenId).slice(0, Math.max(1, limit)).map((r) => r.id);
-    expect(got.map((a) => a.id)).toEqual(want);
-    expect(h.to('acts_public').filter((r) => r.url.searchParams.get('kind') !== 'eq.card_end').length).toBe(3);
-  });
 
   it.each([0, 1, 7])('spunFromMany over 250 posts with limit %i answers the earliest threads across every chunk, in order, as one query would', async (limit) => {
     const h = harness(asOneQuery(threadRows, 'origin_act_id', byTimeThenId));
@@ -1834,7 +2764,6 @@ describe('reads by many ids', () => {
   it.each([
     ['tallies', 'reaction_tallies', (api: KayfaApi) => api.tallies(ids)],
     ['myReleases', 'effect_releases', (api: KayfaApi) => api.myReleases(ids)],
-    ['cardsOnMany', 'acts_public', (api: KayfaApi) => api.cardsOnMany(ids, 20)],
   ] as const)('%s fails whole when one chunk fails, never answering the other chunks\' rows', async (_name, table, call) => {
     let n = 0;
     const h = harness((r) => {
@@ -1879,6 +2808,14 @@ describe('the moves a board shows, a staff profile and the admin queue', () => {
     expect(await harness(() => rows([])).api.moveNotice(A)).toBeNull();
   });
 
+  it('asks quote_check with the draft and returns the uuids it answers, and rejects when it cannot be read', async () => {
+    const h = harness((r) => (r.url.pathname.endsWith('/rpc/quote_check') ? json([A, 7, B]) : rows([])));
+    expect(await h.api.quoteCheck('[quote=x]y[/quote]')).toEqual([A, B]);
+    expect(h.to('rpc/quote_check')[0]?.body).toEqual({ body: '[quote=x]y[/quote]' });
+    const down = harness((r) => (r.url.pathname.endsWith('/rpc/quote_check') ? json({ message: 'down' }, 400) : rows([])));
+    await expect(down.api.quoteCheck('x')).rejects.toBeDefined();
+  });
+
   it('shows a move without a count when its progress could not be read, and still shows the move', async () => {
     const h = harness((r) => {
       if (r.url.pathname.endsWith('/acts_public')) return rows([MOVE_ROW]);
@@ -1920,12 +2857,37 @@ describe('the moves a board shows, a staff profile and the admin queue', () => {
     expect(await harness(() => rows([])).api.staffProfile('bot')).toBeNull();
   });
 
+  it('reads a staff member\'s crowd days from staff_days_crowd, drops a row it cannot read and keeps the rest in the order sent', async () => {
+    const counts = { excitedPositive: 4, excitedNegative: 2, calmPositive: 1, boredNegative: 3 };
+    const h = harness((r) => (r.url.pathname.endsWith('/rpc/staff_days_crowd') ? json([
+      { slot: '2026-10-30T12:00:00+00:00', counts, outcome: 'written', stance: 'doubleDown', about: { act: A, thread: T, seq: 7 }, reason: 'Boo.' },
+      { slot: '2026-10-29T12:00:00+00:00', counts, outcome: 'sulking', stance: 'listen', about: null, reason: null },
+      { slot: '2026-10-28T12:00:00+00:00', counts, outcome: 'written', stance: 'grumble', about: null, reason: null },
+      { slot: 'not a time', counts, outcome: 'written', stance: 'listen', about: null, reason: null },
+      { slot: '2026-10-27T12:00:00+00:00', counts: { excitedPositive: 2 }, outcome: 'quiet', stance: null, about: null, reason: null },
+      { slot: '2026-10-26T12:00:00+00:00', counts, outcome: 'failed', stance: null, about: { act: A }, reason: null },
+    ]) : json({}, 404)));
+    expect(await h.api.staffCrowd('director')).toEqual([
+      { slot: '2026-10-30T12:00:00.000Z', counts, outcome: 'written', stance: 'doubleDown', about: { act: A, thread: T, seq: 7 }, reason: 'Boo.' },
+      { slot: '2026-10-27T12:00:00.000Z', counts: { excitedPositive: 2, excitedNegative: 0, calmPositive: 0, boredNegative: 0 }, outcome: 'quiet', stance: null, about: null, reason: null },
+      { slot: '2026-10-26T12:00:00.000Z', counts, outcome: 'failed', stance: null, about: null, reason: null },
+    ]);
+    expect(h.to('rpc/staff_days_crowd')[0]?.body).toEqual({ of_staff: 'director' });
+  });
+
   it('marks a character as staff from characters_public, and not otherwise', async () => {
     const h = harness((r) => (r.url.pathname.endsWith('/characters_public') ? rows([{ id: B, name: 'The Director', joined: '2026-10-01', staff: 'director', office: 'boss', group: 'personalityCores' }, { id: C, name: 'Al', joined: '2026-10-01', staff: null, office: null, group: 'members' }]) : rows([])));
     const [boss, al] = await h.api.characters([B, C]);
     expect([boss?.staff, boss?.office, al?.staff, al?.office]).toEqual(['director', 'boss', undefined, undefined]);
     expect([boss?.group, al?.group]).toEqual(['personalityCores', 'members']);
     expect(h.to('characters_public')[0]?.url.searchParams.get('select')).toBe('id,name,joined,staff,office,group');
+  });
+
+  it('maps a to-do with no cause to a roll-over', async () => {
+    const queue = { cap: 100, waiting: [], inForce: [], ended: [], staffCards: [], more: {}, roster: [], todos: [{ handover: 8, season: 3, boss: 'the-clerk', bossName: 'The Clerk', outgoing: null, outgoingName: null, outgoingOffice: null, how: 'rotation', landedAt: '2026-11-01T00:00:00+00:00' }] };
+    const h = harness((r) => (r.url.pathname.endsWith('/rpc/admin_queue') ? json(queue) : json({}, 404)));
+    const q = await h.api.adminQueue();
+    expect(q.todos[0]?.cause).toBe('rollover');
   });
 
   it('reads the admin queue in its three groups, and holds and reverses through the admin functions', async () => {
@@ -1937,16 +2899,25 @@ describe('the moves a board shows, a staff profile and the admin queue', () => {
       staffCards: [{ play: A, card: 'whoops', cardName: 'Whoops!', staff: 'hall-monitor', persona: 'Hall Monitor', targetName: 'Ana Face', thread: B, threadTitle: 'A thread', at: '2026-11-01T10:00:00+00:00' }],
       more: { waiting: false, inForce: false, staffCards: false, ended: true },
       roster: [{ staff: 'the-clerk', name: 'The Clerk', pronouns: PRONOUN_PRESETS.he }, { staff: 7, name: 'bad' }],
-      todos: [{ season: 3, boss: 'the-clerk', bossName: 'The Clerk', bossPronouns: PRONOUN_PRESETS.he, bossWas: 'mod', outgoing: 'director', outgoingName: 'The Director', outgoingPronouns: null, outgoingOffice: 'member', how: 'rotation', landedAt: '2026-11-01T00:00:00+00:00' }],
+      todos: [{ handover: 7, cause: 'departure', season: 3, boss: 'the-clerk', bossName: 'The Clerk', bossPronouns: PRONOUN_PRESETS.he, bossWas: 'mod', outgoing: 'director', outgoingName: 'The Director', outgoingPronouns: null, outgoingOffice: 'member', how: 'rotation', landedAt: '2026-11-01T00:00:00+00:00' }],
     };
+    /* A part of a bundle says its bundle, role and the bundle's name (0329); a move that is none says null for each. */
+    queue.waiting[0] = { ...queue.waiting[0]!, bundle: C, role: 'minus', bundleName: 'The Split', waitsFor: [{ id: 3, role: 'minus', kind: 'createBoard', name: 'World -1' }, 'junk'] } as (typeof queue.waiting)[0];
     const h = harness((r) => {
       if (r.url.pathname.endsWith('/rpc/admin_queue')) return json(queue);
-      if (r.url.pathname.endsWith('/rpc/hold_move')) return json({ id: 4, heldAt: '2026-10-31T15:00:00+00:00' });
-      if (r.url.pathname.endsWith('/rpc/reverse_move')) return json({ act: A, endedBy: B });
+      if (r.url.pathname.endsWith('/rpc/dismiss_handover_todo')) return json({ handover: 7, season: 3 });
+      if (r.url.pathname.endsWith('/rpc/hold_move')) return json({ id: 4, heldAt: '2026-10-31T15:00:00+00:00', heldAlso: [5, 6] });
+      if (r.url.pathname.endsWith('/rpc/reverse_move')) return json({ act: A, endedBy: B, alsoEnded: [C], heldAlso: [7] });
       return json({}, 404);
     });
     const q = await h.api.adminQueue();
+    expect(q.todos[0]).toMatchObject({ handover: 7, cause: 'departure', season: 3 });
+    expect(await h.api.dismissHandoverTodo(7)).toEqual({ ok: true, value: { handover: 7, season: 3 } });
+    expect(h.to('rpc/dismiss_handover_todo')[0]?.body).toEqual({ handover: 7 });
     expect(q.waiting[0]).toMatchObject({ id: 4, boss: 'The Director', boardName: 'General', failure: 'it did not land', failedAt: '2026-10-31T14:11:00+00:00', demand: { kind: 'postsOnBoard' } });
+    expect(q.waiting[0]).toMatchObject({ bundle: C, role: 'minus', bundleName: 'The Split' });
+    expect(q.waiting[0]?.waitsFor).toEqual([{ id: 3, role: 'minus', kind: 'createBoard', name: 'World -1' }]);
+    expect([q.inForce[0], q.ended[0]]).toMatchObject([{ bundle: null, role: null, bundleName: null }, { bundle: null, role: null, bundleName: null }]);
     expect(q.inForce[0]?.progress).toEqual({ done: 2, of: 5, met: false, checkedAt: '2026-11-01T14:05:00+00:00' });
     expect(q.ended.map((e) => e.how)).toEqual(['held', 'met']);
     expect(q.more).toEqual({ waiting: false, inForce: false, staffCards: false, ended: true });
@@ -1957,9 +2928,9 @@ describe('the moves a board shows, a staff profile and the admin queue', () => {
     expect(q.ended[1]?.bossPronouns).toEqual(ENGINE_DEFAULT_PRONOUNS);
     expect(q.todos[0]).toMatchObject({ bossPronouns: PRONOUN_PRESETS.he, outgoingPronouns: ENGINE_DEFAULT_PRONOUNS });
     expect(q.waiting[0]?.replacedAt).toBeNull();
-    expect(await h.api.holdMove(4)).toEqual({ ok: true, value: { id: 4, heldAt: '2026-10-31T15:00:00+00:00' } });
+    expect(await h.api.holdMove(4)).toEqual({ ok: true, value: { id: 4, heldAt: '2026-10-31T15:00:00+00:00', heldAlso: [5, 6] } });
     expect(h.to('rpc/hold_move')[0]?.body).toEqual({ id: 4 });
-    expect(await h.api.reverseMove(A)).toEqual({ ok: true, value: { act: A, endedBy: B } });
+    expect(await h.api.reverseMove(A)).toEqual({ ok: true, value: { act: A, endedBy: B, alsoEnded: [C], heldAlso: [7] } });
     expect(h.to('rpc/reverse_move')[0]?.body).toEqual({ move_act: A });
   });
 
@@ -1987,6 +2958,78 @@ describe('the moves a board shows, a staff profile and the admin queue', () => {
     expect(h.to('rpc/replace_successor')[0]?.body).toEqual({ id: 4, boss: 'hype-man' });
     const refused = harness(() => json({ code: '55000', message: 'that nomination has already landed; reverse it instead', hint: 'kayfabb.refusal' }, 400));
     expect(await refused.api.replaceSuccessor(4, 'hype-man')).toEqual({ ok: false, error: 'that nomination has already landed; reverse it instead' });
+  });
+
+  it('reads the jobs from job_status, and the Jobs page from admin_jobs with each last run and the Vault entries, and gives a player no page', async () => {
+    const row = { job: 'kayfabb-mail', schedule: '* * * * *', active: true, first_seen: '2026-11-01T10:00:00+00:00', last_ok_at: null, grace: { 'kayfabb-mail': 20, odd: 'x' } };
+    const h = harness((r) => {
+      if (r.url.pathname.endsWith('/rpc/is_admin')) return json(true);
+      if (r.url.pathname.endsWith('/rpc/job_status')) return json([row, { job: 'kayfabb-meet', schedule: null, active: false, first_seen: null, last_ok_at: null, grace: null }]);
+      if (r.url.pathname.endsWith('/rpc/admin_jobs')) return json([{ ...row, last_status: 'succeeded', last_message: '1 row', last_start: '2026-11-02T10:00:00+00:00', url_set: true, key_set: false }, { ...row, job: 'kayfabb-meet', last_status: null, last_message: null, last_start: null, url_set: true, key_set: false }]);
+      return json({}, 404);
+    });
+    expect(await h.api.jobStatus()).toEqual([
+      { job: 'kayfabb-mail', schedule: '* * * * *', active: true, firstSeen: '2026-11-01T10:00:00+00:00', lastOkAt: null, grace: { 'kayfabb-mail': 20 } },
+      { job: 'kayfabb-meet', schedule: null, active: false, firstSeen: null, lastOkAt: null, grace: null },
+    ]);
+    const page = await h.api.adminJobs();
+    expect(page?.vault).toEqual({ functionsUrl: true, jobsKey: false });
+    expect(page?.jobs[0]?.lastRun).toEqual({ status: 'succeeded', message: '1 row', at: '2026-11-02T10:00:00+00:00' });
+    expect(page?.jobs[1]?.lastRun).toBeNull();
+    const player = harness((r) => (r.url.pathname.endsWith('/rpc/is_admin') ? json(false) : json({}, 404)));
+    expect(await player.api.adminJobs()).toBeNull();
+    expect(player.to('rpc/admin_jobs')).toHaveLength(0);
+  });
+
+  it('reads the reports screen from admin_reports and admin_failed_mail, sends a decision as decide_report and an approval as decide, and gives a player no page', async () => {
+    const A = '00000000-0000-4000-8000-00000000000a';
+    const B = '00000000-0000-4000-8000-00000000000b';
+    const h = harness((r) => {
+      if (r.url.pathname.endsWith('/rpc/is_admin')) return json(true);
+      if (r.url.pathname.endsWith('/rpc/admin_reports')) {
+        return json({
+          reports: [{ id: 3, versionAct: A, post: A, thread: B, section: 'hate', note: null, at: '2026-11-01T10:00:00+00:00', author: B, words: 'Words.', past: [{ outcome: 'nudge', until: null, at: '2026-10-30T10:00:00+00:00', note: 'Easy.' }] }],
+          reviews: [{ decision: 9, post: A, versionAct: B, thread: B, editedAt: '2026-11-02T10:00:00+00:00', author: null, words: 'Better.' }],
+        });
+      }
+      if (r.url.pathname.endsWith('/rpc/admin_failed_mail')) return json({ failed: [{ id: 5, template: 'nudge', account: B, kind: 'refused', error: 'no mailbox', at: '2026-11-02T11:00:00+00:00' }], waiting: 2, addressSet: false });
+      if (r.url.pathname.endsWith('/rpc/decide_report')) return json([11, 12]);
+      if (r.url.pathname.endsWith('/rpc/decide')) return json(13);
+      return json({}, 404);
+    });
+    const page = await h.api.reportsPage();
+    expect(page?.reports[0]).toEqual({ id: 3, versionAct: A, post: A, thread: B, section: 'hate', note: null, at: '2026-11-01T10:00:00+00:00', author: B, words: 'Words.', past: [{ outcome: 'nudge', until: null, at: '2026-10-30T10:00:00+00:00', note: 'Easy.' }] });
+    expect(page?.reviews[0]).toMatchObject({ decision: 9, versionAct: B, author: null, words: 'Better.' });
+    expect(page?.failed).toEqual([{ id: 5, template: 'nudge', account: B, kind: 'refused', error: 'no mailbox', at: '2026-11-02T11:00:00+00:00' }]);
+    expect([page?.waiting, page?.addressSet]).toEqual([2, false]);
+    expect(await h.api.decideReport(3, [{ outcome: 'suspend', until: '2026-12-01T12:00:00.000Z', note: 'A week.' }])).toEqual({ ok: true, value: { decisions: [11, 12] } });
+    expect(h.to('rpc/decide_report')[0]?.body).toEqual({ report: 3, outcomes: [{ outcome: 'suspend', until: '2026-12-01T12:00:00.000Z', note: 'A week.' }] });
+    expect(await h.api.decide({ version: B }, 'approve')).toEqual({ ok: true, value: null });
+    expect(h.to('rpc/decide')[0]?.body).toEqual({ account: null, version_act: B, outcome: 'approve', until: null, note: '' });
+    const player = harness((r) => (r.url.pathname.endsWith('/rpc/is_admin') ? json(false) : json({}, 404)));
+    expect(await player.api.reportsPage()).toBeNull();
+    expect(player.to('rpc/admin_reports')).toHaveLength(0);
+  });
+
+  it('reads the page\'s cut flags, coerces a mail kind it does not know to failed, and passes decide_report\'s and decide\'s refusals through in the server\'s words', async () => {
+    const B = '00000000-0000-4000-8000-00000000000b';
+    const h = harness((r) => {
+      if (r.url.pathname.endsWith('/rpc/is_admin')) return json(true);
+      if (r.url.pathname.endsWith('/rpc/admin_reports')) return json({ reports: [], moreReports: true, reviews: [], moreReviews: true });
+      if (r.url.pathname.endsWith('/rpc/admin_failed_mail')) {
+        return json({ failed: [{ id: 5, template: 'nudge', account: B, kind: 'bounced', error: 'x', at: '2026-11-02T11:00:00+00:00' }, { id: 6, template: 'nudge', account: B, kind: 'refused', error: 'y', at: '2026-11-02T11:00:00+00:00' }], moreFailed: true, waiting: 0, addressSet: true });
+      }
+      if (r.url.pathname.endsWith('/rpc/decide_report')) return json({ code: '23514', message: 'that report is already decided; use decide to act further', hint: 'kayfabb.refusal' }, 400);
+      if (r.url.pathname.endsWith('/rpc/decide')) return json({ code: '42501', message: 'only an admin decides', hint: 'kayfabb.refusal' }, 403);
+      return json({}, 404);
+    });
+    const page = await h.api.reportsPage();
+    expect([page?.moreReports, page?.moreReviews, page?.moreFailed]).toEqual([true, true, true]);
+    expect(page?.failed.map((m) => m.kind)).toEqual(['failed', 'refused']);
+    expect(await h.api.decideReport(3, [{ outcome: 'none' }])).toEqual({ ok: false, error: 'that report is already decided; use decide to act further' });
+    expect(await h.api.decide({ version: B }, 'approve')).toEqual({ ok: false, error: 'only an admin decides' });
+    const plain = harness((r) => (r.url.pathname.endsWith('/rpc/is_admin') ? json(true) : r.url.pathname.endsWith('/rpc/admin_reports') ? json({ reports: [], reviews: [] }) : json({ failed: [], waiting: 0, addressSet: true })));
+    expect(await plain.api.reportsPage()).toMatchObject({ moreReports: false, moreReviews: false, moreFailed: false });
   });
 
   it('passes an admin function\'s refusal through in the server\'s words, and throws a plain error when the queue cannot be read', async () => {
@@ -2049,13 +3092,26 @@ describe('Updates', () => {
     });
     expect((await h.api.characters([B]))[0]).toMatchObject({ name: 'Gabe', staff: 'developer', office: 'developer' });
   });
+
+  it('knows the anonymous stand-in as an office of its own', async () => {
+    const h = harness((r) => {
+      if (r.url.pathname.endsWith('/characters_public')) return rows([{ id: B, name: 'Anonymous', joined: '2026-10-01', staff: 'anonymous', office: 'anonymous' }], 1);
+      return rows([], 0);
+    });
+    expect((await h.api.characters([B]))[0]).toMatchObject({ name: 'Anonymous', staff: 'anonymous', office: 'anonymous' });
+  });
+
+  it('answers a reaction to a blind post with no tally', async () => {
+    const h = harness((r) => (r.url.pathname === '/functions/v1/act' ? json({ act: A, thread: T, tally: null }) : undefined));
+    expect(await h.api.react(A, B, 'x-1f480')).toEqual({ ok: true, value: { act: A, tally: null } });
+  });
 });
 
 
 describe('a screen in one call', () => {
   const PROFILE = { title: 'Champ', signature: 'sig', avatar_square: 'sq', avatar_portrait: null, square_frame: { x: 1, y: 2, w: 3, h: 4 }, portrait_frame: null, pip_style: 'star', pronouns: PRONOUN_PRESETS.she };
   const CHAR = { id: B, name: 'Bea', joined: '2026-10-01', staff: null, office: null };
-  const BEA = { id: B, name: 'Bea', title: 'Champ', signature: 'sig', avatarSquare: `${URL_}/storage/v1/object/public/avatars/sq`, avatarPortrait: null, squareFrame: { x: 1, y: 2, w: 3, h: 4 }, portraitFrame: null, pipStyle: 'star', pronouns: PRONOUN_PRESETS.she, joined: '2026-10-01', group: '' };
+  const BEA = { id: B, name: 'Bea', title: 'Champ', signature: 'sig', avatarSquare: `${URL_}/storage/v1/object/public/avatars/sq`, avatarPortrait: null, squareFrame: { x: 1, y: 2, w: 3, h: 4 }, portraitFrame: null, portraitTallness: null, outfit: [], trophies: [], pipStyle: 'star', pronouns: PRONOUN_PRESETS.she, joined: '2026-10-01', group: '' };
   const PRESENCE = { names: [{ id: B, name: 'Bea', staff: false }], others: 1 };
   const PLAY_ROW = { ...ACT_ROW, id: SET, kind: 'card', target_act_id: A, payload: { card: 'splat' }, current_payload: { card: 'splat' } };
   const ABOVE_ROW = { play: SPRING, reach: 'thread', target: T, ends_at: '2026-10-02T10:00:00+00:00', act: { ...ACT_ROW, id: SPRING, kind: 'card', payload: { card: 'whoops' } } };
@@ -2132,6 +3188,53 @@ describe('a screen in one call', () => {
     expect(await once('board_page', null).api.boardPage('nowhere', 1, [])).toBeNull();
   });
 
+  it('board_page: maps the stickies as thread rows, and their ids are among the views; a document without them has none', async () => {
+    const rest = { board: BOARD_ROW, total: 1, page: 1, threads: [THREAD_ROW], pins: [], banner: [], states: [], releases: [], tallies: [], mine: [], reading: [], characters: [], presence: PRESENCE, unread: 0 };
+    const sticky = { ...THREAD_ROW, id: C, title: 'Improvement Initiative #1' };
+    const page = await once('board_page', { ...rest, stickies: [sticky], views: [{ thread: C, views: 4 }, { thread: T, views: 9 }] }).api.boardPage('announcements', 1, []);
+    expect(page?.stickies).toHaveLength(1);
+    expect(page?.stickies[0]).toMatchObject({ id: C, title: 'Improvement Initiative #1', lastSeq: 2 });
+    expect(page?.views).toEqual({ [C]: 4, [T]: 9 });
+    expect((await once('board_page', { ...rest, views: [] }).api.boardPage('general', 1, []))?.stickies).toEqual([]);
+  });
+
+  it('admin_staff_pins: maps the live pins; a malformed row is dropped, a missing title or date reads empty, a non-array is none', async () => {
+    const got = await once('admin_staff_pins', [{ thread: T, title: 'Initiative', pinned_at: '2026-11-20T13:00:00+00:00' }, { thread: C }, { title: 'No thread', pinned_at: 'x' }, null]).api.adminStaffPins();
+    expect(got).toEqual([{ thread: T, title: 'Initiative', pinnedAt: '2026-11-20T13:00:00+00:00' }, { thread: C, title: '', pinnedAt: '' }]);
+    expect(await once('admin_staff_pins', { nope: 1 }).api.adminStaffPins()).toEqual([]);
+  });
+
+  it('unpin_staff_thread: sends the thread and returns it; the server\'s refusal comes back in its own words', async () => {
+    const h = once('unpin_staff_thread', { thread: T });
+    expect(await h.api.unpinStaffThread(T)).toEqual({ ok: true, value: { thread: T } });
+    expect(only(h, 'unpin_staff_thread')).toEqual({ in_thread: T });
+    const refused = harness((r) => (r.url.pathname.endsWith('/rpc/unpin_staff_thread') ? json({ code: 'P0002', message: 'That thread has no live pin.', hint: 'kayfabb.refusal' }, 404) : json({}, 404)));
+    expect(await refused.api.unpinStaffThread(T)).toEqual({ ok: false, error: 'That thread has no live pin.' });
+  });
+
+  it('board_page: maps the stubs of moved threads, and a closed board\'s merge or fallback; an open board is not closed', async () => {
+    const rest = { board: BOARD_ROW, total: 0, page: 1, threads: [], pins: [], banner: [], states: [], releases: [], tallies: [], mine: [], reading: [], views: [], characters: [], presence: PRESENCE, unread: 0 };
+    const open = await once('board_page', { ...rest, closed: false, mergedInto: null, fallback: null, stubs: [{ id: T, title: 'Best bread', moved_to: C, moved_to_slug: 'off-topic', moved_to_name: 'Off Topic', moved_at: '2026-10-01T10:00:00+00:00' }] }).api.boardPage('general', 1, []);
+    expect(open?.closed).toBeNull();
+    expect(open?.stubs).toEqual([{ thread: T, title: 'Best bread', movedTo: { id: C, slug: 'off-topic', name: 'Off Topic' }, movedAt: '2026-10-01T10:00:00+00:00' }]);
+    const merged = await once('board_page', { ...rest, closed: true, mergedInto: { id: C, slug: 'general', name: 'General' }, goesTo: { id: B, slug: 'open', name: 'Open' }, fallback: null, stubs: [], presence: null }).api.boardPage('minus', 1, []);
+    expect(merged?.closed).toEqual({ mergedInto: { id: C, slug: 'general', name: 'General' }, fallback: null, goesTo: { id: B, slug: 'open', name: 'Open' } });
+    expect(merged?.threads).toEqual([]);
+    const made = await once('board_page', { ...rest, closed: true, mergedInto: null, fallback: { id: C, slug: 'general', name: 'General' }, stubs: [], presence: null }).api.boardPage('short', 1, []);
+    expect(made?.closed).toEqual({ mergedInto: null, fallback: { id: C, slug: 'general', name: 'General' }, goesTo: null });
+    /* A page from before the stubs (no keys) is an open board with none. */
+    const older = await once('board_page', rest).api.boardPage('general', 1, []);
+    expect(older?.closed).toBeNull();
+    expect(older?.stubs).toEqual([]);
+  });
+
+  it('move_thread_names: sends the thread and move of each item, and maps the titles and the boards left by key; a bad id is not sent', async () => {
+    const h = once('move_thread_names', [{ key: A, title: 'Best bread', left: C }, { key: T, title: 'Waiting', left: null }]);
+    const got = await h.api.moveThreadNames([{ thread: T, act: A }, { thread: T, act: null }, { thread: 'nope', act: null }]);
+    expect(only(h, 'move_thread_names')).toEqual({ items: [{ thread: T, act: A }, { thread: T, act: null }] });
+    expect(got).toEqual({ [A]: { title: 'Best bread', left: C }, [T]: { title: 'Waiting', left: null } });
+  });
+
   it('search_posts and search_threads: send the filters by their column names and the cursor as given, and map the page to camelCase', async () => {
     const hit = { act: A, thread: T, title: 'Mario Kart', board: C, board_slug: 'general', board_name: 'General', seq: 3, page: 2, character: B, name: 'Bea', created_at: '2026-10-01T10:00:00+00:00', snippet: 'a <<banana>> day', cards: ['splat', 7] };
     const query = { q: 'banana', author: B, board: C, fromAt: '2026-10-01T00:00:00Z', toAt: '2026-10-02T00:00:00Z', titlesOnly: true, sort: 'newest', perPage: 10 } as const;
@@ -2184,9 +3287,9 @@ describe('a screen in one call', () => {
 
   it('thread_page: sends the thread, page or seq and per page by name, and maps the document', async () => {
     const answer = {
-      summary: THREAD_ROW, page: 3, acts: [ACT_ROW], plays: [PLAY_ROW], above: [ABOVE_ROW], faces: [{ play: SET, card: 'splat' }],
+      summary: THREAD_ROW, page: 3, acts: [ACT_ROW], plays: [PLAY_ROW], above: [ABOVE_ROW], faces: [{ play: SET, card: 'splat' }], veiled: [{ post: A, character: B, play: SET, ends_at: '2026-10-04T10:00:00+00:00' }],
       states: [{ play: SET, state: { n: 1 }, saved_at: '2026-10-01T11:00:00+00:00' }], releases: [SET], tallies: [{ act: A, kind: 'fire', count: 1 }],
-      mine: [{ act: A, kind: 'fire', character: B }], spun: [{ ...THREAD_ROW, id: C }], reading: 2, board: BOARD_ROW, following: true, presence: PRESENCE, unread: 4,
+      mine: [{ act: A, kind: 'fire', character: B }], spun: [{ ...THREAD_ROW, id: C }], reading: 2, counts: [{ post: A, card: 'splat', all: 2, took: 2 }, { post: A, card: null, all: 1, took: 1 }], board: BOARD_ROW, following: true, presence: PRESENCE, unread: 4,
       people: [{ character: CHAR, profile: PROFILE, posts: 12, standing: 340, reveals: [{ act: A, character: B, class: 'face', at: '2026-10-01T10:00:00+00:00', via: 'act', thread: T }], turns: [{ act: C, character: B, at: '2026-10-02T10:00:00+00:00', was: null }] }],
     };
     const h = once('thread_page', answer);
@@ -2200,15 +3303,27 @@ describe('a screen in one call', () => {
       character: BEA, posts: 12, standing: 340,
       reveals: [{ act: A, character: B, class: 'face', at: '2026-10-01T10:00:00+00:00', via: 'act', thread: T }], turns: [{ act: C, character: B, at: '2026-10-02T10:00:00+00:00', was: null }],
     }]);
+    /* A person's locked_until (0402) is carried while it is ahead and left out once it has passed. */
+    const lockedPeople = async (until: string) => (await once('thread_page', { ...answer, people: [{ ...answer.people[0]!, character: { ...CHAR, locked_until: until } }] }).api.threadPage(T, { page: 1 }, 20, []))?.people[0]?.character;
+    const ahead = new Date(Date.now() + 3_600_000).toISOString();
+    expect((await lockedPeople(ahead))?.lockedUntil).toBe(ahead);
+    expect((await lockedPeople(new Date(Date.now() - 3_600_000).toISOString()))?.lockedUntil).toBeUndefined();
     expect(page?.plays[0]).toMatchObject({ id: SET, targetActId: A });
+    expect(page?.counts).toEqual([{ post: A, card: 'splat', all: 2, took: 2 }, { post: A, card: null, all: 1, took: 1 }]);
     expect(page?.above[0]).toMatchObject({ play: SPRING, target: T });
     expect(page?.faces).toEqual({ [SET]: 'splat' });
+    expect(page?.veiled).toEqual([{ post: A, character: B, play: SET, endsAt: '2026-10-04T10:00:00+00:00' }]);
     expect(page?.states).toEqual({ [SET]: { state: { n: 1 }, savedAt: '2026-10-01T11:00:00+00:00' } });
     expect(page?.releases).toEqual([SET]);
+    /* The falls a filing has spent (0361): a document from before them reads none, and one that names a play reads it. */
+    expect(page?.spent).toEqual([]);
+    expect((await once('thread_page', { ...answer, spent: [SET, 7] }).api.threadPage(T, { page: 1 }, 20, []))?.spent).toEqual([SET]);
     expect(page?.tallies).toEqual({ [A]: { fire: 1 }, [SET]: {}, [SPRING]: {} });
     expect(page?.mine).toEqual([{ act: A, kind: 'fire', character: B }]);
     expect(page?.spun[0]).toMatchObject({ id: C });
     expect(page).toMatchObject({ reading: { [T]: 2 }, board: BOARD, following: true, presence: PRESENCE, unread: 4 });
+    /* A document from before the three keys reads them as none. */
+    expect(page).toMatchObject({ under: [], cut: [], kept: [] });
     const second = once('thread_page', { ...answer, reading: null, board: null });
     await second.api.threadPage(T, { page: 2 }, 20, []);
     expect(only(second, 'thread_page')).toEqual({ in_thread: T, in_page: 2, in_seq: null, per_page: 20, effect_cards: [] });
@@ -2219,6 +3334,168 @@ describe('a screen in one call', () => {
     await third.api.threadPage(T, { page: 1 }, null, []);
     expect(only(third, 'thread_page')).toMatchObject({ per_page: null });
     expect(await once('thread_page', answer).api.threadPage('not-an-id', { page: 1 }, null, [])).toBeNull();
+  });
+
+  it('post_plays: sends the posts by name, maps the plays and the counts, carries a set\'s `ends_at` and a play\'s `untaken` onto the Act, and the end of a play beside it', async () => {
+    const END = '2026-11-20T00:00:00+00:00';
+    const answer = {
+      plays: [{ ...ACT_ROW, id: A, kind: 'set', target_act_id: B, ends_at: END }, { ...ACT_ROW, id: C, kind: 'card', target_act_id: B, ends_at: null, untaken: true }, { ...ACT_ROW, id: D, kind: 'card_end', target_act_id: C, seq: null }],
+      counts: [{ post: B, card: 'whoops', all: 3, took: 2 }, { post: B, card: null, all: 1, took: 1 }],
+    };
+    const h = once('post_plays', answer);
+    const read = await h.api.postPlays([B, B]);
+    expect(only(h, 'post_plays')).toEqual({ posts: [B] });
+    expect(read.plays.map((p) => [p.id, p.kind, p.targetActId, p.endsAt, p.untaken])).toEqual([[A, 'set', B, END, undefined], [C, 'card', B, undefined, true], [D, 'card_end', C, undefined, undefined]]);
+    expect(read.plays.slice(1)).toSatisfy((rest: readonly object[]) => rest.every((p) => !('endsAt' in p)));
+    expect(read.counts).toEqual([{ post: B, card: 'whoops', all: 3, took: 2 }, { post: B, card: null, all: 1, took: 1 }]);
+    /* A document that is no object reads as nothing, and no post, or no id, asks nothing. */
+    expect(await once('post_plays', null).api.postPlays([B])).toEqual({ plays: [], counts: [] });
+    const none = once('post_plays', answer);
+    expect(await none.api.postPlays([])).toEqual({ plays: [], counts: [] });
+    expect(await none.api.postPlays(['x),y'])).toEqual({ plays: [], counts: [] });
+    expect(none.to('rpc/post_plays')).toHaveLength(0);
+  });
+
+  it('post_plays: 450 posts are read in three calls of 200, 200 and 50, run together, and their plays are merged by date and id and their counts joined', async () => {
+    const pid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+    const posts = Array.from({ length: 450 }, (_, n) => pid(n + 1));
+    /* A time that does not follow the post's number, so only a merge across the calls puts the plays in the server's order. */
+    const at = (n: number) => `2026-10-01T10:${String(59 - (n % 60)).padStart(2, '0')}:00+00:00`;
+    const playOf = (p: string) => ({ ...ACT_ROW, id: pid(10_000 + Number(p.slice(-12))), kind: 'card', seq: null, target_act_id: p, created_at: at(Number(p.slice(-12))) });
+    const byDate = (a: { created_at: string; id: string }, b: { created_at: string; id: string }) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id);
+    const h = harness((r) => {
+      if (!r.url.pathname.endsWith('/rpc/post_plays')) return json({}, 404);
+      const asked = (r.body as { posts: string[] }).posts;
+      return json({ plays: asked.map(playOf).sort(byDate), counts: asked.map((p) => ({ post: p, card: 'whoops', all: 1, took: 1 })) });
+    });
+    const read = await h.api.postPlays([...posts, posts[0]!, 'x),y']);
+    const calls = h.to('rpc/post_plays').map((q) => (q.body as { posts: string[] }).posts);
+    expect(calls.map((c) => c.length)).toEqual([200, 200, 50]);
+    expect(calls.flat()).toEqual(posts);
+    expect(read.plays).toHaveLength(450);
+    expect(read.plays.map((a) => a.id)).toEqual(posts.map(playOf).sort(byDate).map((x) => x.id));
+    expect(read.counts.map((c) => c.post)).toEqual(posts);
+    /* One call that fails fails the whole read: the other calls' plays are never answered as all there is. */
+    let n = 0;
+    const failing = harness((r) => (r.url.pathname.endsWith('/rpc/post_plays') && (n += 1) === 2 ? json({ message: 'bad' }, 400) : json({ plays: [], counts: [] })));
+    await expect(failing.api.postPlays(posts)).rejects.toThrow();
+  });
+
+  it('kind_plays: sends the post, card, cursor and size by name, maps its page (tallies as a record), and a null card asks for the backs', async () => {
+    const answer = {
+      plays: [{ ...ACT_ROW, id: A, kind: 'card', target_act_id: B, seq: null }, { ...ACT_ROW, id: D, kind: 'card_end', target_act_id: A, seq: null }],
+      tallies: [{ act: A, kind: 'fire', count: 2 }], mine: [{ act: A, kind: 'fire', character: B }], spun: [{ ...THREAD_ROW, id: C, origin_act_id: A }],
+      cast: [{ character: CHAR, profile: PROFILE }], next: { at: '2026-10-01T09:00:00+00:00', id: A },
+    };
+    const h = once('kind_plays', answer);
+    const page = await h.api.kindPlays(B, 'whoops', { at: '2026-10-01T11:00:00+00:00', id: C }, 20);
+    expect(only(h, 'kind_plays')).toEqual({ post: B, card: 'whoops', before_at: '2026-10-01T11:00:00+00:00', before_id: C, size: 20 });
+    expect(page.plays.map((a) => [a.id, a.kind, a.targetActId])).toEqual([[A, 'card', B], [D, 'card_end', A]]);
+    expect(page.tallies).toEqual({ [A]: { fire: 2 }, [D]: {} });
+    expect(page.mine).toEqual([{ act: A, kind: 'fire', character: B }]);
+    expect(page.spun.map((t) => [t.id, t.originActId])).toEqual([[C, A]]);
+    expect(page.cast).toEqual([BEA]);
+    expect(page.next).toEqual({ at: '2026-10-01T09:00:00+00:00', id: A });
+    const backs = once('kind_plays', { ...answer, next: null });
+    const last = await backs.api.kindPlays(B, null, null, 3);
+    expect(only(backs, 'kind_plays')).toEqual({ post: B, card: null, before_at: null, before_id: null, size: 3 });
+    expect(last.next).toBeNull();
+    expect(await once('kind_plays', null).api.kindPlays(B, 'whoops', null, 20)).toEqual({ plays: [], tallies: {}, mine: [], spun: [], cast: [], next: null });
+    expect(await once('kind_plays', answer).api.kindPlays('x),y', 'whoops', null, 20)).toMatchObject({ plays: [], next: null });
+  });
+
+  it('thread_page: maps the origin a spun thread\'s page carries (its Act, plays, moment, place and cast), asks the tallies of the origin and its plays, and a page without the key has none', async () => {
+    const ORIGIN = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    const PLAY1 = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+    const END1 = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+    const DOC = { summary: THREAD_ROW, page: 1, acts: [ACT_ROW], plays: [], above: [], people: [], tallies: [{ act: ORIGIN, kind: 'fire', count: 2 }, { act: PLAY1, kind: 'tea', count: 1 }] };
+    const origin = {
+      act: { ...ACT_ROW, id: ORIGIN, kind: 'post', thread: C, seq: 5, payload: { body: 'the origin' }, current_payload: { body: 'the origin' } },
+      plays: [{ ...PLAY_ROW, id: PLAY1, target_act_id: ORIGIN }, { ...ACT_ROW, id: END1, kind: 'card_end', target_act_id: PLAY1, seq: null, payload: { why: 'reversed' } }],
+      counts: [{ post: ORIGIN, card: 'whoops', all: 3, took: 2 }, { post: ORIGIN, card: null, all: 1, took: 1 }],
+      moment: {
+        version: { ...ACT_ROW, id: ORIGIN, current_payload: { body: 'then' } },
+        layers: [{ act: { ...ACT_ROW, id: PLAY1, kind: 'card' }, state: { washed: 0.4 }, savedAt: '2026-10-01T10:00:00+00:00' }],
+        above: [ABOVE_ROW], recorded: true, at: '2026-10-01T09:30:00+00:00',
+      },
+      at: { thread: C, seq: 5 },
+      cast: [{ character: CHAR, profile: PROFILE }],
+    };
+    const page = await once('thread_page', { ...DOC, origin }).api.threadPage(T, { page: 1 }, 20, []);
+    expect(page?.origin?.act).toMatchObject({ id: ORIGIN, kind: 'post', thread: C, seq: 5, currentPayload: { body: 'the origin' } });
+    expect(page?.origin?.plays.map((a) => [a.id, a.kind, a.targetActId])).toEqual([[PLAY1, 'card', ORIGIN], [END1, 'card_end', PLAY1]]);
+    expect(page?.origin?.counts).toEqual([{ post: ORIGIN, card: 'whoops', all: 3, took: 2 }, { post: ORIGIN, card: null, all: 1, took: 1 }]);
+    expect(page?.origin).not.toHaveProperty('more');
+    /* The moment is what playMoment reads of the same document. */
+    expect(page?.origin?.moment?.version.currentPayload).toEqual({ body: 'then' });
+    expect(page?.origin?.moment?.layers.map((l) => [l.act.id, l.state])).toEqual([[PLAY1, { state: { washed: 0.4 }, savedAt: '2026-10-01T10:00:00+00:00' }]]);
+    expect(page?.origin?.moment?.above).toMatchObject([{ play: SPRING, reach: 'thread', target: T }]);
+    expect(page?.origin?.moment).toMatchObject({ recorded: true, at: '2026-10-01T09:30:00+00:00' });
+    expect(page?.origin?.at).toEqual({ thread: C, seq: 5 });
+    expect(page?.origin?.cast).toEqual([BEA]);
+    /* The tallies are asked for the origin's Act and its plays (not the ends'). */
+    expect(page?.tallies).toEqual({ [A]: {}, [ORIGIN]: { fire: 2 }, [PLAY1]: { tea: 1 } });
+    /* An origin with no moment and no place, and one the instance no longer holds. */
+    const bare = await once('thread_page', { ...DOC, origin: { act: null, plays: [], moment: null, at: null, cast: [] } }).api.threadPage(T, { page: 1 }, 20, []);
+    expect(bare?.origin).toEqual({ act: null, plays: [], counts: [], moment: null, at: null, cast: [], polls: [], voters: [], votersMore: [], myBallots: [] });
+    /* A moment without `at` reads its first layer's time, as playMoment's does. */
+    const old = await once('thread_page', { ...DOC, origin: { ...origin, moment: { ...origin.moment, at: undefined } } }).api.threadPage(T, { page: 1 }, 20, []);
+    expect(old?.origin?.moment?.at).toBe(ACT.createdAt);
+    /* A document without the key (another page, a thread that was not spun) has no origin. */
+    expect((await once('thread_page', DOC).api.threadPage(T, { page: 2 }, 20, []))?.origin).toBeNull();
+  });
+
+  it('thread_page: maps the poll parts of the page and of the origin, and a page without them has none', async () => {
+    const poll = { post: A, act: { ...ACT_ROW, id: B, kind: 'poll', seq: null, payload: { question: 'Which?' } }, counts: [2, 1], voters: 3, ends_at: '2026-10-02T09:00:00+00:00', closed: false, close: null };
+    const DOC = { summary: THREAD_ROW, page: 1, acts: [ACT_ROW], plays: [], above: [], people: [], tallies: [] };
+    const doc = {
+      ...DOC, polls: [poll], voters: [{ poll: B, act: C, character: B, picks: [0], at: '2026-10-01T09:00:00+00:00' }], votersMore: [B],
+      voterCast: [{ character: { id: B, name: 'Bea', joined: '2026-10-01', staff: null, office: null }, profile: {} }], myBallots: [{ act: C, poll: B, character: B, picks: [], at: '2026-10-01T09:00:00+00:00' }],
+    };
+    const page = await once('thread_page', doc).api.threadPage(T, { page: 1 }, 20, []);
+    expect(page?.polls).toMatchObject([{ post: A, counts: [2, 1], voters: 3, endsAt: '2026-10-02T09:00:00+00:00', closed: false, close: null, act: { id: B, kind: 'poll' } }]);
+    expect(page?.voters).toEqual([{ poll: B, act: C, character: B, picks: [0], at: '2026-10-01T09:00:00+00:00' }]);
+    expect(page?.votersMore).toEqual([B]);
+    expect(page?.voterCast.map((c) => c.id)).toEqual([B]);
+    expect(page?.myBallots).toEqual([{ act: C, poll: B, character: B, picks: [], at: '2026-10-01T09:00:00+00:00' }]);
+    const plain = await once('thread_page', DOC).api.threadPage(T, { page: 1 }, 20, []);
+    expect([plain?.polls, plain?.voters, plain?.votersMore, plain?.voterCast, plain?.myBallots]).toEqual([[], [], [], [], []]);
+    const spun = await once('thread_page', { ...DOC, origin: { act: null, plays: [], more: false, moment: null, at: null, cast: [], polls: [poll], voters: [], votersMore: [], myBallots: [] } }).api.threadPage(T, { page: 1 }, 20, []);
+    expect(spun?.origin?.polls).toHaveLength(1);
+  });
+
+  it('thread_page passes `rewinds` through as rewind_view gave them, empty when the document has none', async () => {
+    const DOC = { summary: THREAD_ROW, page: 1, acts: [ACT_ROW], plays: [], above: [], people: [], tallies: [] };
+    const rewinds = [{ play: B, post: A, at: '2026-10-01T09:02:00+00:00', version: { ...ACT_ROW, id: A, current_payload: { body: 'then' }, edited_at: '2026-10-01T09:05:00+00:00', shown_edited_at: '2026-10-01T09:05:00+00:00' } }];
+    const page = await once('thread_page', { ...DOC, rewinds }).api.threadPage(T, { page: 1 }, 20, []);
+    expect(page?.rewinds).toMatchObject([{ play: B, post: A, at: '2026-10-01T09:02:00+00:00', version: { id: A, currentPayload: { body: 'then' }, editedAt: '2026-10-01T09:05:00+00:00', shownEditedAt: '2026-10-01T09:05:00+00:00' } }]);
+    expect((await once('thread_page', DOC).api.threadPage(T, { page: 1 }, 20, []))?.rewinds).toEqual([]);
+    expect((await once('thread_page', { ...DOC, rewinds: null }).api.threadPage(T, { page: 1 }, 20, []))?.rewinds).toEqual([]);
+  });
+
+  it('thread_page maps `boardCards` to Acts, asks their tallies, and reads none where the document has none (0438)', async () => {
+    const DOC = { summary: THREAD_ROW, page: 1, acts: [ACT_ROW], plays: [], above: [], people: [], tallies: [] };
+    const card = { ...ACT_ROW, id: B, kind: 'card', seq: null, target_act_id: null, payload: { card: 'quake', reach: 'board', board: A, targetName: 'Help' }, current_payload: { card: 'quake', reach: 'board', board: A, targetName: 'Help' } };
+    const page = await once('thread_page', { ...DOC, boardCards: [card] }).api.threadPage(T, { page: 1 }, 20, []);
+    expect(page?.boardCards).toMatchObject([{ id: B, kind: 'card', targetActId: null, payload: { card: 'quake', reach: 'board', targetName: 'Help' } }]);
+    expect((await once('thread_page', DOC).api.threadPage(T, { page: 1 }, 20, []))?.boardCards).toEqual([]);
+  });
+
+  it('thread_page: maps `under`, `cut` and `kept`, and asks the tallies of the nested replies and the kept plays too', async () => {
+    const REPLY = '99999999-9999-4999-8999-999999999999';
+    const KEPT = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const answer = {
+      summary: THREAD_ROW, page: 1, acts: [ACT_ROW], plays: [], above: [], people: [], tallies: [{ act: REPLY, kind: 'fire', count: 2 }, { act: KEPT, kind: 'tea', count: 1 }],
+      under: [{ parent: A, play: SET, act: { ...ACT_ROW, id: REPLY, seq: 46, payload: { body: 'Excuse me.' }, current_payload: { body: 'Excuse me.' } } }],
+      cut: [{ seq: 46, parent_seq: 3 }],
+      kept: [{ ...ABOVE_ROW, play: KEPT, act: { ...ACT_ROW, id: KEPT, kind: 'card', seq: null } }],
+    };
+    const page = await once('thread_page', answer).api.threadPage(T, { page: 1 }, 20, []);
+    expect(page?.under).toEqual([{ parent: A, play: SET, act: { ...ACT, id: REPLY, seq: 46, payload: { body: 'Excuse me.' }, currentPayload: { body: 'Excuse me.' } } }]);
+    expect(page?.cut).toEqual([{ seq: 46, parentSeq: 3 }]);
+    expect(page?.kept).toHaveLength(1);
+    expect(page?.kept[0]).toMatchObject({ play: KEPT, target: T, act: { id: KEPT, kind: 'card' } });
+    expect(page?.tallies).toEqual({ [A]: {}, [REPLY]: { fire: 2 }, [KEPT]: { tea: 1 } });
   });
 
   it('profile_page: sends the character and maps the document; no such character is null', async () => {
@@ -2313,16 +3590,18 @@ describe('a screen in one call', () => {
     const answer = {
       alerts: [{ kind: 'quote', sub: null, act: A, character: B, at: '2026-10-02T10:00:00+00:00', thread: T, name: 'Bea', title: null, count: null }, { kind: 'from-the-future', at: '2026-10-02T09:00:00+00:00' }],
       seenAt: '2026-10-01T00:00:00+00:00', openedAt: '2026-09-01T00:00:00+00:00', acts: [ACT_ROW], people: [{ ...CHAR, profile: PROFILE }], openings: [{ ...ACT_ROW, id: C, seq: 1 }], reading: [{ thread: T, furthest_seq: 2 }],
+      boards: [{ id: A, name: 'Hobbies' }, { id: 7, name: 'bad' }], threads: [{ id: T, title: 'Moved' }, { id: 5, title: 'bad' }],
     };
     const h = once('alerts_page', answer);
     const page = await h.api.alertsPage('2026-10-03T00:00:00+00:00');
     expect(only(h, 'alerts_page')).toEqual({ in_before: '2026-10-03T00:00:00+00:00' });
     expect(page.alerts.map((x) => [x.kind, x.act, x.name])).toEqual([['quote', A, 'Bea']]);
-    expect(page).toMatchObject({ seenAt: '2026-10-01T00:00:00+00:00', openedAt: '2026-09-01T00:00:00+00:00', people: [BEA], reading: { [T]: 2 } });
+    expect(page).toMatchObject({ seenAt: '2026-10-01T00:00:00+00:00', openedAt: '2026-09-01T00:00:00+00:00', people: [BEA], reading: { [T]: 2 }, boards: [{ id: A, name: 'Hobbies' }], threads: [{ id: T, title: 'Moved' }] });
     expect(page.acts).toEqual([ACT]);
     expect(page.openings[0]).toMatchObject({ id: C, seq: 1 });
     const first = once('alerts_page', { ...answer, seenAt: null, openedAt: null });
-    expect(await first.api.alertsPage(null)).toMatchObject({ seenAt: null, openedAt: null });
+    expect(await first.api.alertsPage(null)).toMatchObject({ seenAt: null, openedAt: null, boards: [{ id: A, name: 'Hobbies' }] });
+    expect(await once('alerts_page', { ...answer, boards: undefined, threads: undefined }).api.alertsPage(null)).toMatchObject({ boards: [], threads: [] });
     expect(only(first, 'alerts_page')).toEqual({ in_before: null });
   });
 
@@ -2360,11 +3639,33 @@ describe('a screen in one call', () => {
 
   describe('log_page', () => {
     const SRC = (over: Record<string, unknown[]> = {}) => ({
-      ledger: [], wallet: [], cards: [], playsOnMine: [], saves: [], setEnds: [], caught: [], ended: [], infractions: [], bans: [], groupMoves: [], reports: [], appeals: [], ...over,
+      ledger: [], wallet: [], cards: [], playsOnMine: [], saves: [], setEnds: [], caught: [], ended: [], infractions: [], bans: [], falls: [], groupMoves: [], reports: [], appeals: [], ...over,
     });
     const LEDGER_ROW = { settlement: 9, starts_at: '2026-10-29T08:17:00+00:00', ends_at: '2026-10-30T08:17:00+00:00', character: B, reason: 'heel.drewHeat', amount: 20, shares_kept: true, params: { n: 2 } };
     const doc = (sources: unknown, rest: Record<string, unknown> = {}) => ({
       sources, shares: [], acts: [], states: [], people: [], threads: [], boards: [], standings: [], turns: [], season: null, ...rest,
+    });
+
+    it('maps log_page\'s ballots and pollCloses (options, changed, place, a withdrawal\'s empty picks), and an older payload without them reads as none', async () => {
+      const place = { kind: 'post', thread: T, title: 'Best kart?', seq: 12 };
+      const ballot = { act: A, poll: C, character: B, picks: [1], at: '2026-10-30T09:00:00+00:00', question: 'Best part?', secret: true, options: ['Wheel', 'Pipe Frame'], changed: true, place };
+      const close = { act: SET, poll: C, character: B, at: '2026-10-30T10:00:00+00:00', question: 'Best part?', place };
+      const page = await once('log_page', doc(SRC({ ledger: [LEDGER_ROW], ballots: [ballot, { ...ballot, act: C, picks: [], changed: false, secret: false }], pollCloses: [close] }))).api.logPage(null);
+      expect(page.log.ballots).toEqual([
+        { act: A, poll: C, character: B, picks: [1], at: ballot.at, question: 'Best part?', secret: true, options: ['Wheel', 'Pipe Frame'], changed: true, place: { thread: T, title: 'Best kart?', seq: 12 } },
+        expect.objectContaining({ act: C, picks: [], secret: false, changed: false }),
+      ]);
+      expect(page.log.pollCloses).toEqual([{ act: SET, poll: C, character: B, at: close.at, question: 'Best part?', place: { thread: T, title: 'Best kart?', seq: 12 } }]);
+      const older = await once('log_page', doc(SRC({ ledger: [LEDGER_ROW] }))).api.logPage(null);
+      expect(older.log.ballots ?? []).toEqual([]);
+    });
+
+    it('maps log_page\'s moved threads (from_board and to_board to from and to, with the names), and an older payload without them reads as none', async () => {
+      const moved = { move: A, at: '2026-10-30T11:00:00+00:00', thread: T, character: B, from_board: C, to_board: SET, title: 'Kart talk', from_name: 'General', to_name: 'Karts' };
+      const page = await once('log_page', doc(SRC({ ledger: [LEDGER_ROW], moved: [moved] }))).api.logPage(null);
+      expect(page.log.moved).toEqual([{ move: A, at: moved.at, thread: T, character: B, from: C, to: SET, title: 'Kart talk', fromName: 'General', toName: 'Karts' }]);
+      const older = await once('log_page', doc(SRC({ ledger: [LEDGER_ROW] }))).api.logPage(null);
+      expect(older.log.moved ?? []).toEqual([]);
     });
 
     it('maps the top-level scoredAs rows (named_class to classKey), and an older payload without them reads as none', async () => {
@@ -2375,12 +3676,32 @@ describe('a screen in one call', () => {
       expect(older.log).not.toHaveProperty('scoredAs');
     });
 
+    it('maps the crowd source (0385) to the Acts paid with their window, and a crowd-only settlement is a settlement with no lines', async () => {
+      const wallet = { settlement: 12, kind: 'crowd', change: 4, overflow: 0, floored: 0, balance_after: 500, ref: null, at: '2026-10-31T08:17:02+00:00' };
+      const row = { settlement: 12, act: A, most: 10, starts_at: '2026-10-30T08:17:00+00:00', ends_at: '2026-10-31T08:17:00+00:00' };
+      const page = await once('log_page', doc(SRC({ ledger: [LEDGER_ROW], wallet: [wallet], crowd: [row] }))).api.logPage(null);
+      expect(page.log.crowd).toEqual([{ settlement: 12, act: A, most: 10, startsAt: row.starts_at, endsAt: row.ends_at }]);
+      expect(page.log.settlements.map((s) => [s.id, s.lines.length])).toEqual([[12, 0], [9, 1]]);
+      const older = await once('log_page', doc(SRC({ ledger: [LEDGER_ROW] }))).api.logPage(null);
+      expect(older.log.crowd).toEqual([]);
+    });
+
+    it('files each card\'s shares under its own line, where two lines of one character and reason name two cards', async () => {
+      const ride = (card: string, amount: number) => ({ ...LEDGER_ROW, reason: 'card.ride', amount, params: { card } });
+      const share = (card: string | null, amount: number) => ({ settlement: 9, character: B, reason: 'card.ride', card, act: A, quadrant: 'excitedPositive', amount });
+      const page = await once('log_page', doc(SRC({ ledger: [ride('x', 3), ride('y', 7)] }), { shares: [share('x', 3), share('y', 7)] })).api.logPage(null);
+      expect(page.log.settlements[0]!.lines.map((l) => [l.params?.['card'], l.shares.map((s) => s.amount)])).toEqual([['x', [3]], ['y', [7]]]);
+    });
+
     it('sends the cursor by name and maps the sources through the log\'s own mappers, and what the lines name', async () => {
       const answer = doc(SRC({
         ledger: [LEDGER_ROW], wallet: [{ settlement: 9, kind: 'settlement', change: 15, overflow: 0, floored: 0, balance_after: 472, ref: null, at: '2026-10-30T08:17:02+00:00' }],
         saves: [{ play: C, post: A, saved_at: '2026-10-29T23:00:00+00:00' }],
         writes: [{ play: C, post: A, version: A, failed: true, opening: true, over: true, at: '2026-10-29T22:30:00+00:00' }],
-        groupMoves: [{ move: 'g1', character: B, at: '2026-10-29T20:32:00+00:00', thread: T, seq: 7, group: 'trialMembers', board: A, board_name: 'General', expires_at: '2026-11-05T20:32:00+00:00', landed_until: '2026-11-04T20:32:00+00:00', check_at: null, demand: 'apologyAccepted', office: 'boss', ended_why: 'met', ended_by: 'demand', ended_at: '2026-10-30T10:00:00+00:00', ruling: 'reduced', ruled_at: '2026-10-29T22:00:00+00:00', ruled_until: '2026-11-05T20:32:00+00:00' }],
+        falls: [FALL_ROW],
+        groupMoves: [{ move: 'g1', character: B, at: '2026-10-29T20:32:00+00:00', thread: T, seq: 7, group: 'trialMembers', board: A, board_name: 'General', expires_at: '2026-11-05T20:32:00+00:00', landed_until: '2026-11-04T20:32:00+00:00', check_at: null, demand: 'apologyAccepted', office: 'boss', ended_why: 'met', ended_by: 'demand', ended_at: '2026-10-30T10:00:00+00:00', ruling: 'reduced', ruled_at: '2026-10-29T22:00:00+00:00', ruled_until: '2026-11-05T20:32:00+00:00', ruled_office: 'boss' }],
+        draws: [{ act: SET, kind: 'cut', play: C, post: A, character: B, mine: A, at: '2026-10-29T22:40:00+00:00', cells: 300 }],
+        wallsDrawn: [{ act: SPRING, kind: 'wash', play: C, post: A, character: B, mine: B, at: '2026-10-29T22:50:00+00:00', cells: 450 }],
       }), {
         shares: [{ settlement: 9, character: B, reason: 'heel.drewHeat', act: A, quadrant: 'excitedNegative', amount: 20 }], acts: [ACT_ROW], states: [{ play: C, state: { n: 1 }, saved_at: '2026-10-29T23:00:00+00:00' }],
         people: [{ ...CHAR, profile: PROFILE }], threads: [THREAD_ROW], boards: [BOARD_ROW], standings: [{ character: B, standing: 340 }], turns: [{ ...TURN_ROW, act: A, at: '2026-09-02T10:00:00+00:00', was: 'heel' }, TURN_ROW], season: SEASON_ROW,
@@ -2396,8 +3717,14 @@ describe('a screen in one call', () => {
       expect(page.log.saves).toEqual([{ play: C, post: A, savedAt: '2026-10-29T23:00:00+00:00' }]);
       /* The texts cards wrote on the player's posts (log_page, 0149), mapped as log() maps my_posts_written_on. */
       expect(page.log.writes).toEqual([{ play: C, post: A, version: A, failed: true, opening: true, over: true, at: '2026-10-29T22:30:00+00:00' }]);
+      /* The surface's two sources (log_page, 0317), mapped as log() maps my_draws and my_walls_drawn_on. */
+      expect(page.log.draws).toEqual([{ act: SET, kind: 'cut', play: C, post: A, character: B, mine: A, at: '2026-10-29T22:40:00+00:00', cells: 300 }]);
+      expect(page.log.wallsDrawn).toEqual([{ act: SPRING, kind: 'wash', play: C, post: A, character: B, mine: B, at: '2026-10-29T22:50:00+00:00', cells: 450 }]);
+      /* The falls (log_page, 0361), mapped as log() maps my_falls_taken; a payload without them reads none. */
+      expect(page.log.falls).toEqual([FALL]);
+      expect((await once('log_page', doc(SRC({ ledger: [LEDGER_ROW] }))).api.logPage(null)).log.falls).toEqual([]);
       /* The group moves (log_page, 0134), mapped as log() maps my_group_moves. */
-      expect(page.log.groupMoves).toEqual([{ move: 'g1', character: B, at: '2026-10-29T20:32:00+00:00', thread: T, seq: 7, group: 'trialMembers', board: A, boardName: 'General', expiresAt: '2026-11-05T20:32:00+00:00', landedUntil: '2026-11-04T20:32:00+00:00', checkAt: null, demand: 'apologyAccepted', office: 'boss', endedWhy: 'met', endedBy: 'demand', endedAt: '2026-10-30T10:00:00+00:00', ruling: 'reduced', ruledAt: '2026-10-29T22:00:00+00:00', ruledUntil: '2026-11-05T20:32:00+00:00' }]);
+      expect(page.log.groupMoves).toEqual([{ move: 'g1', character: B, at: '2026-10-29T20:32:00+00:00', thread: T, seq: 7, group: 'trialMembers', board: A, boardName: 'General', expiresAt: '2026-11-05T20:32:00+00:00', landedUntil: '2026-11-04T20:32:00+00:00', checkAt: null, demand: 'apologyAccepted', office: 'boss', endedWhy: 'met', endedBy: 'demand', endedAt: '2026-10-30T10:00:00+00:00', ruling: 'reduced', ruledAt: '2026-10-29T22:00:00+00:00', ruledUntil: '2026-11-05T20:32:00+00:00', ruledOffice: 'boss' }]);
       expect(page.log.before).toBeNull();
       expect(page.acts).toEqual([ACT]);
       expect(page.states).toEqual({ [C]: { state: { n: 1 }, savedAt: '2026-10-29T23:00:00+00:00' } });
@@ -2456,6 +3783,8 @@ describe('a screen in one call', () => {
       { character: B, name: 'Pipewrench', place: 2, standing: 40, shown: [] },
     ]);
     expect(only(page, 'results_page')).toEqual({ in_season: 2, page: 3 });
+    /* An unplaced row (a standing of 0 or below, #492) keeps its null place. */
+    expect(await once('results_page', [{ character: A, name: 'Idle', place: null, standing: 0, shown: [] }]).api.resultsPage(2, 1)).toEqual([{ character: A, name: 'Idle', place: null, standing: 0, shown: [] }]);
     expect(await once('results_page', null).api.resultsPage(2, 1)).toEqual([]);
     const place = once('result_place', 51);
     expect(await place.api.resultPlace(2, B)).toBe(51);
@@ -2529,16 +3858,140 @@ describe('a visit\'s story', () => {
   });
 });
 
+describe('a visit\'s outcome posts', () => {
+  const VISIT = '77777777-7777-4777-8777-777777777777';
+  const POST = '88888888-8888-4888-8888-888888888888';
+  const OUTCOME = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+  const row = (id: string, kind: string, extra: Record<string, unknown> = {}) => ({
+    id, character: B, kind, thread: T, target_act_id: POST, seq: 7, created_at: '2026-10-01T10:00:00+00:00', payload: {}, current_payload: {}, edited_at: null, shown_edited_at: null, ...extra,
+  });
+  const end = (outcome: string) => row('cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'visit_end', { target_act_id: VISIT, payload: { visit_act: VISIT, outcome, line: 'Done.' } });
+  const router = (all: ReturnType<typeof row>[], posts: unknown): Router => (r) => {
+    if (r.url.pathname === `${REST}/rpc/visit_outcome_posts`) return json(posts);
+    if (r.url.pathname.endsWith('/characters_public')) return rows([]);
+    if (!r.url.pathname.endsWith('/acts_public')) return undefined;
+    let out = all;
+    for (const [k, v] of r.url.searchParams) {
+      if (v.startsWith('in.(')) { const ids = v.slice(4, -1).split(',').map((x) => x.replace(/^"|"$/gu, '')); out = out.filter((a) => ids.includes(String((a as unknown as Record<string, unknown>)[k]))); continue; }
+      if (!v.startsWith('eq.')) continue;
+      const want = v.slice(3);
+      out = out.filter((a) => (k.startsWith('payload->>') ? String((a.payload as Record<string, unknown>)[k.slice(10)]) : String((a as unknown as Record<string, unknown>)[k])) === want);
+    }
+    return rows(out);
+  };
+
+  it('a filed visit\'s story carries the posts the RPC names, read as Acts, with what each is about', async () => {
+    const h = harness(router([end('filed'), row(OUTCOME, 'post', { payload: { body: 'Filed.' } })], [{ kind: 'filed', about: VISIT, post: OUTCOME }]));
+    const story = await h.api.visitStory(T, VISIT, POST);
+    expect(story.outcomePosts).toHaveLength(1);
+    expect(story.outcomePosts[0]).toMatchObject({ kind: 'filed', about: VISIT, post: { id: OUTCOME, seq: 7, thread: T } });
+    const call = h.rest().find((r) => r.url.pathname.endsWith('/rpc/visit_outcome_posts'))!;
+    expect(call.body).toEqual({ visit: VISIT });
+  });
+
+  it('reads the outcome posts of a visit in one acts_public read, however many the RPC names', async () => {
+    const OTHER = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
+    const h = harness(router([end('filed'), row(OUTCOME, 'post'), row(OTHER, 'post')], [{ kind: 'filed', about: VISIT, post: OUTCOME }, { kind: 'ruling', about: VISIT, post: OTHER }]));
+    const story = await h.api.visitStory(T, VISIT, POST);
+    expect(story.outcomePosts.map((o) => [o.kind, o.post.id])).toEqual([['filed', OUTCOME], ['ruling', OTHER]]);
+    const byId = h.to('acts_public').filter((r) => (r.url.searchParams.get('id') ?? '').startsWith('in.'));
+    expect(byId).toHaveLength(1);
+    expect(h.to('acts_public').filter((r) => (r.url.searchParams.get('id') ?? '').startsWith('eq.'))).toHaveLength(0);
+  });
+
+  it('is asked for every ended visit, a talked-down one too, and not for one still open', async () => {
+    const down = harness(router([end('intercepted'), row(OUTCOME, 'post')], [{ kind: 'intercepted', about: VISIT, post: OUTCOME }]));
+    expect((await down.api.visitStory(T, VISIT, POST)).outcomePosts.map((o) => o.kind)).toEqual(['intercepted']);
+    const open = harness(router([], [{ kind: 'filed', about: VISIT, post: OUTCOME }]));
+    expect((await open.api.visitStory(T, VISIT, POST)).outcomePosts).toEqual([]);
+    expect(open.rest().some((r) => r.url.pathname.endsWith('/rpc/visit_outcome_posts'))).toBe(false);
+  });
+
+  it('a post that cannot be read after the RPC named it leaves the story whole, with no post', async () => {
+    const good = router([end('filed')], [{ kind: 'filed', about: VISIT, post: OUTCOME }]);
+    const h = harness((r, n) => (r.url.pathname.endsWith('/acts_public') && (r.url.searchParams.get('id') ?? '').includes(OUTCOME) ? json({ message: 'boom' }, 500) : good(r, n)));
+    const story = await h.api.visitStory(T, VISIT, POST);
+    expect(story.outcomePosts).toEqual([]);
+    expect(story.end?.outcome).toBe('filed');
+  });
+
+  it('a failed RPC, or one that answers nothing, is no post', async () => {
+    const failing = harness((r, n) => (r.url.pathname === `${REST}/rpc/visit_outcome_posts` ? json({ message: 'boom' }, 500) : router([end('filed')], [])(r, n)));
+    expect((await failing.api.visitStory(T, VISIT, POST)).outcomePosts).toEqual([]);
+    const none = harness(router([end('filed')], null));
+    expect((await none.api.visitStory(T, VISIT, POST)).outcomePosts).toEqual([]);
+  });
+});
+
+/* The exchange a spun report or appeal draws (Task 2 of the spin-mod-answers plan): the ask, its answer and the punishment, each read from acts_public. */
+describe('an exchange', () => {
+  const ASK = '11111111-1111-4111-8111-111111111111';
+  const ANSWER = '22222222-2222-4222-8222-222222222222';
+  const PUNISHMENT = '33333333-3333-4333-8333-333333333333';
+  const POST = '44444444-4444-4444-8444-444444444444';
+  const row = (id: string, kind: string, extra: Record<string, unknown> = {}) => ({
+    id, character: B, kind, thread: T, target_act_id: null, seq: null, created_at: '2026-10-01T10:00:00+00:00', payload: {}, current_payload: {}, edited_at: null, shown_edited_at: null, ...extra,
+  });
+  /** A table that answers the equality filters the adapter sends, as PostgREST does. */
+  const table = (all: ReturnType<typeof row>[]): Router => (r) => {
+    if (!r.url.pathname.endsWith('/acts_public')) return undefined;
+    let out = all;
+    for (const [k, v] of r.url.searchParams) if (v.startsWith('eq.')) out = out.filter((a) => String((a as unknown as Record<string, unknown>)[k]) === v.slice(3));
+    return rows(out.slice(0, Number(r.url.searchParams.get('limit') ?? out.length)));
+  };
+  const all = [
+    row(POST, 'post', { seq: 1 }), row(ASK, 'report', { target_act_id: POST, payload: { reason: 'Rude.' } }), row(ANSWER, 'report_verdict', { character: A, target_act_id: ASK, payload: { verdict: 'dismissed' } }),
+    row('55555555-5555-4555-8555-555555555555', 'report', { target_act_id: POST }),
+    row(PUNISHMENT, 'infraction', { payload: { about_act: POST } }), row('66666666-6666-4666-8666-666666666666', 'appeal', { target_act_id: PUNISHMENT }),
+    row('77777777-7777-4777-8777-777777777777', 'appeal_ruling', { character: A, target_act_id: '66666666-6666-4666-8666-666666666666' }),
+  ];
+
+  it('reads a report from its ask and from its answer: the same ask, answer and no punishment', async () => {
+    const h = harness(table(all));
+    for (const origin of [ASK, ANSWER]) {
+      const x = await h.api.exchange(origin);
+      expect([x.ask.id, x.answer?.id, x.punishment], origin).toEqual([ASK, ANSWER, null]);
+    }
+  });
+
+  it('reads an ask nobody has answered with no answer, and an appeal with the punishment it is of', async () => {
+    const h = harness(table(all));
+    const open = await h.api.exchange('55555555-5555-4555-8555-555555555555');
+    expect([open.ask.kind, open.answer, open.punishment]).toEqual(['report', null, null]);
+    for (const origin of ['66666666-6666-4666-8666-666666666666', '77777777-7777-4777-8777-777777777777']) {
+      const x = await h.api.exchange(origin);
+      expect([x.ask.kind, x.answer?.kind, x.punishment?.id], origin).toEqual(['appeal', 'appeal_ruling', PUNISHMENT]);
+    }
+  });
+
+  it('refuses an Act that is none of the four kinds, and one that is not there, by throwing', async () => {
+    const h = harness(table(all));
+    await expect(h.api.exchange(POST)).rejects.toThrow();
+    await expect(h.api.exchange('99999999-9999-4999-8999-999999999999')).rejects.toThrow();
+    await expect(h.api.exchange('not an id')).rejects.toThrow();
+    /* An answer whose ask cannot be found. */
+    const orphan = harness(table([row(ANSWER, 'report_verdict', { character: A, target_act_id: ASK })]));
+    await expect(orphan.api.exchange(ANSWER)).rejects.toThrow('could not be found');
+  });
+});
+
 /* The report and appeal doors, the quota read and what the pages say of a ban and a visit (the Mod Bots design, section 9; 0111). */
 describe('reports, appeals and what a page says of a ban', () => {
   const POST = 'aaaaaaaa-0000-4000-8000-000000000001';
   const PUNISHMENT = 'aaaaaaaa-0000-4000-8000-000000000002';
 
   it('reports through the staff function with the player\'s session, once, and maps the verdict and the visit', async () => {
-    const h = harness((r) => (r.url.pathname === '/functions/v1/staff' ? json({ report: 'r1', verdict: 'visit', line: 'Noted.', visit: 'v1' }) : undefined));
+    const h = harness((r) => (r.url.pathname === '/functions/v1/staff' ? json({ report: 'r1', verdict: 'visit', line: 'Noted.', visit: 'v1', answer: 'v9' }) : undefined));
     const a = await h.api.fileReport(B, POST, 'a repeat');
-    expect(a).toEqual({ ok: true, value: { report: 'r1', verdict: 'visit', line: 'Noted.', visit: 'v1' } });
+    expect(a).toEqual({ ok: true, value: { report: 'r1', verdict: 'visit', line: 'Noted.', visit: 'v1', refund: null, answer: 'v9' } });
     expect(h.log.filter((r) => r.url.pathname === '/functions/v1/staff').map((r) => r.body)).toEqual([{ through: B, post: POST, reason: 'a repeat' }]);
+  });
+
+  it('maps the refund a visit verdict that opened no visit carries, and nothing for an unknown reason', async () => {
+    const h = harness((r) => (r.url.pathname === '/functions/v1/staff' ? json({ report: 'r1', verdict: 'visit', line: 'Noted.', visit: null, refund: { why: 'veiled', amount: 25 } }) : undefined));
+    expect(await h.api.fileReport(B, POST, 'x')).toEqual({ ok: true, value: { report: 'r1', verdict: 'visit', line: 'Noted.', visit: null, refund: { why: 'veiled', amount: 25 }, answer: null } });
+    const odd = harness((r) => (r.url.pathname === '/functions/v1/staff' ? json({ report: 'r1', verdict: 'visit', line: 'Noted.', visit: null, refund: { why: 'bored', amount: 25 } }) : undefined));
+    expect(await odd.api.fileReport(B, POST, 'x')).toMatchObject({ ok: true, value: { refund: null } });
   });
 
   it('says the server\'s words for a refusal, and that a lost answer may have gone through, without sending it again', async () => {
@@ -2552,9 +4005,9 @@ describe('reports, appeals and what a page says of a ban', () => {
   });
 
   it('appeals through the appeal path of the same function', async () => {
-    const h = harness((r) => (r.url.pathname === '/functions/v1/staff/appeal' ? json({ appeal: 'a1', verdict: 'reduced', line: 'Half.', points_delta: -1 }) : undefined));
+    const h = harness((r) => (r.url.pathname === '/functions/v1/staff/appeal' ? json({ appeal: 'a1', verdict: 'reduced', line: 'Half.', points_delta: -1, answer: 'u9' }) : undefined));
     const a = await h.api.fileAppeal(B, PUNISHMENT, 'please');
-    expect(a).toEqual({ ok: true, value: { appeal: 'a1', verdict: 'reduced', line: 'Half.', pointsDelta: -1, refunded: 0 } });
+    expect(a).toEqual({ ok: true, value: { appeal: 'a1', verdict: 'reduced', line: 'Half.', pointsDelta: -1, refunded: 0, answer: 'u9' } });
     expect(h.log.filter((r) => r.url.pathname === '/functions/v1/staff/appeal').map((r) => r.body)).toEqual([{ through: B, punishment: PUNISHMENT, plea: 'please' }]);
   });
 
@@ -2601,6 +4054,34 @@ describe('reports, appeals and what a page says of a ban', () => {
     expect((await run(undefined))?.ruling).toBeUndefined();
   });
 
+  it('carries the outcome posts a visit is answered by on the page, and none from a page that has none or sends nonsense', async () => {
+    const doc = (answers: unknown) => ({ summary: THREAD_ROW, page: 1, acts: [], plays: [], above: [], visits: [{ visit: 'v1', post: A, mod: B, at: '2026-10-01T10:00:00+00:00', ends_at: '2026-10-01T12:00:00+00:00', line: 'x', charges: [], challenge: { kind: 'distraction' }, end: null, ...(answers === undefined ? {} : { answers }) }] });
+    const run = async (answers: unknown) => (await harness((r) => (r.url.pathname === `${REST}/rpc/thread_page` ? json(doc(answers)) : undefined)).api.threadPage(T, { page: 1 }, 20, []))?.visits[0]?.answers;
+    expect(await run(['p1', 'p2'])).toEqual(['p1', 'p2']);
+    expect(await run([])).toEqual([]);
+    expect(await run(undefined)).toEqual([]);
+    expect(await run('p1')).toEqual([]);
+    expect(await run(['p1', 4, null])).toEqual(['p1']);
+  });
+
+  it('maps a written quiz and a pending one, and carries no answer from either', async () => {
+    const doc = (challenge: unknown) => ({ summary: THREAD_ROW, page: 1, acts: [], plays: [], above: [], visits: [{ visit: 'v1', post: A, mod: B, at: '2026-10-01T10:00:00+00:00', ends_at: '2026-10-01T12:00:00+00:00', line: 'x', charges: [], challenge, end: null }] });
+    const run = async (challenge: unknown) => (await harness((r) => (r.url.pathname === `${REST}/rpc/thread_page` ? json(doc(challenge)) : undefined)).api.threadPage(T, { page: 1 }, 20, []))?.visits[0]?.challenge;
+    expect(await run({ kind: 'quiz', question_index: 0, question: 'Which?', choices: ['a', 'b'], answer: 'a' })).toEqual({ kind: 'quiz', question: 'Which?', choices: ['a', 'b'] });
+    expect(await run({ kind: 'quiz', question_index: 0, pending: true })).toEqual({ kind: 'quiz', pending: true });
+    expect(await run({ kind: 'quiz', question_index: 0, pending: true, answer: 'a' })).toEqual({ kind: 'quiz', pending: true });
+  });
+
+  it('reads a reversed end with no by_act as dropped, and one with a by_act as reversed', async () => {
+    const doc = (end: unknown) => ({ summary: THREAD_ROW, page: 1, acts: [], plays: [], above: [], visits: [{ visit: 'v1', post: A, mod: B, at: '2026-10-01T10:00:00+00:00', ends_at: '2026-10-01T12:00:00+00:00', line: 'x', charges: [], challenge: { kind: 'distraction' }, end }] });
+    const run = async (end: unknown) => (await harness((r) => (r.url.pathname === `${REST}/rpc/thread_page` ? json(doc(end)) : undefined)).api.threadPage(T, { page: 1 }, 20, []))?.visits[0]?.end;
+    const at = '2026-10-01T13:00:00+00:00';
+    expect((await run({ act: 'e1', at, outcome: 'reversed', by_act: null, line: 'This visit could not be filed and was dropped.' }))?.outcome).toBe('dropped');
+    expect((await run({ act: 'e1', at, outcome: 'reversed', line: 'x' }))?.outcome).toBe('dropped');
+    expect((await run({ act: 'e1', at, outcome: 'reversed', by_act: 'a1', line: 'x' }))?.outcome).toBe('reversed');
+    expect((await run({ act: 'e1', at, outcome: 'dropped', line: 'x' }))?.outcome).toBe('dropped');
+  });
+
   it('says a failed, refunded judgment in the server\'s words, and that it may be made again', async () => {
     const words = 'The Mod could not hear this report. Your Aura has been refunded, and you can make it again.';
     const h = harness((r) => (r.url.pathname === '/functions/v1/staff' ? json({ report: 'r1', error: words }, 502) : undefined));
@@ -2614,10 +4095,11 @@ describe('reports, appeals and what a page says of a ban', () => {
     const h = harness((r) => {
       const name = r.url.pathname.replace(`${REST}/`, '');
       if (name === 'rpc/presence_box') return json({ names: [{ id: B, name: 'The Clerk', staff: true, visit_post: 41 }, { id: C, name: 'Spritey', staff: false }], others: 0 });
-      if (name === 'my_characters') return rows([{ id: B, name: 'Pipewrench', class: 'heel', class_since: past, class_shown_at: past, banned_until: future }, { id: C, name: 'Second', class: 'face', class_since: past, banned_until: past }]);
+      if (name === 'my_characters') return rows([{ id: B, name: 'Pipewrench', class: 'heel', class_since: past, class_shown_at: past, banned_until: future, lockouts: [{ thread: T, until: future }, { thread: C, until: past }, { thread: 7 }] }, { id: C, name: 'Second', class: 'face', class_since: past, banned_until: past }]);
       if (name === 'moves_log') return rows([
         { id: A, kind: 'visit', params: { post: 41, rule: 'Rule 2: No double posting', band: 'minor', cause: 'rule' }, demand: null, expires_at: past, thread: T, at: past, ended_why: 'filed', ended_by: null, ended_at: past, kept_by: null },
         { id: C, kind: 'renameBoard', params: {}, demand: null, expires_at: null, thread: T, at: past, ended_why: null, ended_by: null, ended_at: null, kept_by: null },
+        { id: B, kind: 'request', params: { thread: T, title: 'Req', post: 3, ruling: 'confer', by: 'mod', move_kind: null, ruled: 'lapsed', lapses_at: null }, demand: null, expires_at: null, thread: T, at: past, ended_why: 'lapsed', ended_by: null, ended_at: past, kept_by: null },
       ]);
       return undefined;
     });
@@ -2628,12 +4110,176 @@ describe('reports, appeals and what a page says of a ban', () => {
     expect(mine[0]?.classShownAt).toBe(past);
     expect(mine[1]?.classShownAt).toBeNull();
     expect(mine[1]?.bannedUntil).toBeUndefined();
+    /* A lockout carries only while it holds: the live one is kept, a passed or malformed one is left out, and a character with none has no field. */
+    expect(mine[0]?.lockouts).toEqual([{ thread: T, until: future }]);
+    expect(mine[1]?.lockouts).toBeUndefined();
     /* A page's character carries its warn points and its ban while it holds (characters_public, 0104); a ban that has run out is none. */
     const page = (until: string) => harness((r) => (r.url.pathname === `${REST}/rpc/profile_page` ? json({ character: { id: B, name: 'Pipewrench', joined: '2026-10-01', warn_points: 6, banned_until: until }, profile: null }) : undefined));
     expect((await page(future).api.profilePage(B))?.character).toMatchObject({ warnPoints: 6, bannedUntil: future });
     expect((await page(past).api.profilePage(B))?.character.bannedUntil).toBeUndefined();
+    const locked = (until: string) => harness((r) => (r.url.pathname === `${REST}/rpc/profile_page` ? json({ character: { id: B, name: 'Pipewrench', joined: '2026-10-01', locked_until: until }, profile: null }) : undefined));
+    expect((await locked(future).api.profilePage(B))?.character.lockedUntil).toBe(future);
+    expect((await locked(past).api.profilePage(B))?.character.lockedUntil).toBeUndefined();
     const log = await h.api.movesLog('clerk');
     expect(log.rows[0]).toMatchObject({ kind: 'visit', outcome: 'filed', params: { post: 41 } });
     expect(log.rows[1]?.outcome).toBeUndefined();
+    /* A request row (0424) carries what ended it as its outcome, and its params as the database words them. */
+    expect(log.rows[2]).toMatchObject({ kind: 'request', outcome: 'lapsed', params: { thread: T, title: 'Req', post: 3, ruling: 'confer', by: 'mod', ruled: 'lapsed' } });
+  });
+});
+
+describe('a refresh Auth refuses as banned (a barred player whose stored session is stale)', () => {
+  const EXPIRED = `${B64({ alg: 'HS256', typ: 'JWT' })}.${B64({ sub: 'u-1', aud: 'authenticated', role: 'authenticated', exp: 1000 })}.sig`;
+  const BAR = { signedIn: false, account: null, bar: { until: null, unknown: true }, conductAccepted: true };
+  /** A harness whose sign-in installs an expired token, so Auth is asked to refresh it and answers as banned. */
+  const banned = () => harness((r) => {
+    if (r.url.pathname === '/functions/v1/account') return json({ session: { ...SESSION, access_token: EXPIRED }, account: true });
+    if (r.url.pathname === '/auth/v1/token') return json({ code: 400, error_code: 'user_banned', msg: 'User is banned' }, 400);
+    if (r.url.pathname === '/auth/v1/logout') return new Response(null, { status: 204 });
+    return undefined;
+  });
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+  it('is signed out with a bar of unknown end, read from the refusal, and the listeners are told', async () => {
+    const h = banned();
+    const heard = vi.fn();
+    h.api.onSession(heard);
+    await h.api.verifyCode('a@b.c', '123456');
+    await settle();
+    expect(h.log.some((r) => r.url.pathname === '/auth/v1/token')).toBe(true);
+    expect(await h.api.session()).toEqual(BAR);
+    expect(heard).toHaveBeenCalledWith(BAR);
+  });
+
+  it('a refusal on another auth path, or another answer on the refresh, sets no bar', async () => {
+    const h = harness((r) => {
+      if (r.url.pathname === '/functions/v1/account') return json({ session: { ...SESSION, access_token: EXPIRED }, account: true });
+      if (r.url.pathname === '/auth/v1/token') return json({ code: 400, error_code: 'refresh_token_not_found' }, 400);
+      return undefined;
+    });
+    await h.api.verifyCode('a@b.c', '123456');
+    await settle();
+    expect((await h.api.session()).bar).toBeNull();
+  });
+
+  it('signing out clears the bar, so Use another address leaves the barred screen', async () => {
+    const h = banned();
+    await h.api.verifyCode('a@b.c', '123456');
+    await settle();
+    expect((await h.api.session()).bar).toEqual({ until: null, unknown: true });
+    await h.api.signOut();
+    expect(await h.api.session()).toEqual({ signedIn: false, account: null, bar: null, conductAccepted: true });
+  });
+});
+
+describe('the session carries the bar and the code (the conduct plan, Task 4)', () => {
+  const signedIn = (extra: (r: Rec) => Response | undefined) => harness((r) => {
+    if (r.url.pathname === '/functions/v1/account') return json({ session: SESSION, account: true });
+    if (r.url.pathname === '/auth/v1/user') return json(SESSION.user);
+    if (r.url.pathname === '/rest/v1/rpc/whoami') return json(A);
+    return extra(r);
+  });
+
+  it('reads my_conduct_log for the caller: each outcome a row, an outcome it does not know none, and no admin, note or reporter anywhere', async () => {
+    const h = signedIn((r) => (r.url.pathname.endsWith('/rpc/my_conduct_log') ? json([
+      { decision: 7, outcome: 'hide', version_act: 'v1', post: 'p1', thread: 't1', at: '2026-11-01T00:00:00+00:00' },
+      { decision: 6, outcome: 'nudge', version_act: 'v1', post: 'p1', thread: 't1', at: '2026-11-01T00:00:00+00:00' },
+      { decision: 5, outcome: 'approve', version_act: 'v2', post: 'p2', thread: 't2', at: '2026-10-31T00:00:00+00:00' },
+    ]) : undefined));
+    await h.api.verifyCode('a@b.c', '123456');
+    expect(await h.api.conductLog()).toEqual([
+      { decision: 7, outcome: 'hide', versionAct: 'v1', post: 'p1', thread: 't1', at: '2026-11-01T00:00:00+00:00' },
+      { decision: 5, outcome: 'approve', versionAct: 'v2', post: 'p2', thread: 't2', at: '2026-10-31T00:00:00+00:00' },
+    ]);
+  });
+
+  it('reads my_bar and conduct_accepted for a signed-in account, beside whoami', async () => {
+    const h = signedIn((r) => (r.url.pathname.endsWith('/rpc/my_bar') ? json({ kind: 'suspended', until: '2026-12-01T00:00:00+00:00' }) : r.url.pathname.endsWith('/rpc/conduct_accepted') ? json(false) : undefined));
+    await h.api.verifyCode('a@b.c', '123456');
+    expect(await h.api.session()).toEqual({ signedIn: true, account: A, bar: { until: '2026-12-01T00:00:00+00:00' }, conductAccepted: false });
+    const ban = signedIn((r) => (r.url.pathname.endsWith('/rpc/my_bar') ? json({ kind: 'banned', until: null }) : r.url.pathname.endsWith('/rpc/conduct_accepted') ? json(true) : undefined));
+    await ban.api.verifyCode('a@b.c', '123456');
+    expect(await ban.api.session()).toEqual({ signedIn: true, account: A, bar: { until: null }, conductAccepted: true });
+  });
+
+  it('a failed conduct_accepted read counts as NOT accepted, so the code is shown again (agreeing is harmless)', async () => {
+    const h = signedIn((r) => (r.url.pathname.endsWith('/rpc/my_bar') ? json(null) : r.url.pathname.endsWith('/rpc/conduct_accepted') ? json({ message: 'boom' }, 500) : undefined));
+    await h.api.verifyCode('a@b.c', '123456');
+    expect(await h.api.session()).toEqual({ signedIn: true, account: A, bar: null, conductAccepted: false });
+  });
+
+  it('a failed my_bar read stays no bar: the server refuses a barred account\'s writes and the hint reloads', async () => {
+    const h = signedIn((r) => (r.url.pathname.endsWith('/rpc/my_bar') ? json({ message: 'boom' }, 500) : r.url.pathname.endsWith('/rpc/conduct_accepted') ? json(true) : undefined));
+    await h.api.verifyCode('a@b.c', '123456');
+    expect(await h.api.session()).toEqual({ signedIn: true, account: A, bar: null, conductAccepted: true });
+  });
+
+  it('accepting while a reload is in flight still ends with the code accepted: the read after the accept is a fresh one', async () => {
+    let accepted = false;
+    const h = signedIn((r) => {
+      if (r.url.pathname.endsWith('/rpc/my_bar')) return json(null);
+      if (r.url.pathname.endsWith('/rpc/conduct_accepted')) { const was = accepted; return new Promise<Response>((res) => setTimeout(() => res(json(was)), 60)) as unknown as Response; }
+      if (r.url.pathname.endsWith('/rpc/accept_conduct')) { accepted = true; return json(null); }
+      if (r.url.pathname.endsWith('/rpc/mark_read')) return json({ code: '28000', message: 'this account is banned', hint: 'kayfabb.barred' }, 401);
+      return undefined;
+    });
+    await h.api.verifyCode('a@b.c', '123456');
+    const heard = vi.fn();
+    h.api.onSession(heard);
+    await new Promise((r) => setTimeout(r, 200));
+    heard.mockClear();
+    await h.api.markRead(T, 3, null); // starts a reload that reads accepted = false, slowly
+    await new Promise((r) => setTimeout(r, 10));
+    expect(await h.api.acceptConduct(2)).toEqual({ ok: true, value: {} });
+    await vi.waitFor(() => expect(heard).toHaveBeenLastCalledWith({ signedIn: true, account: A, bar: null, conductAccepted: true }));
+  });
+
+  it('keeps the signed-out path unchanged: no my_bar and no conduct_accepted without a session', async () => {
+    const h = harness(() => undefined);
+    await h.api.session();
+    expect(h.to('rpc/my_bar')).toEqual([]);
+    expect(h.to('rpc/conduct_accepted')).toEqual([]);
+  });
+
+  it('accepts the code through accept_conduct with the version', async () => {
+    const h = signedIn((r) => (r.url.pathname.endsWith('/rpc/accept_conduct') ? json(null) : undefined));
+    await h.api.verifyCode('a@b.c', '123456');
+    expect(await h.api.acceptConduct(2)).toEqual({ ok: true, value: {} });
+    expect(h.to('rpc/accept_conduct')[0]?.body).toEqual({ version: 2 });
+  });
+
+  it('a refusal with the hint kayfabb.barred from any action reloads the session and tells its listeners', async () => {
+    let barred = false;
+    const h = signedIn((r) => {
+      if (r.url.pathname.endsWith('/rpc/my_bar')) return json(barred ? { kind: 'banned', until: null } : null);
+      if (r.url.pathname.endsWith('/rpc/conduct_accepted')) return json(true);
+      if (r.url.pathname.endsWith('/rpc/mark_read')) { barred = true; return json({ code: '28000', message: 'this account is banned', hint: 'kayfabb.barred' }, 401); }
+      return undefined;
+    });
+    await h.api.verifyCode('a@b.c', '123456');
+    const heard = vi.fn();
+    h.api.onSession(heard);
+    await new Promise((r) => setTimeout(r, 30));
+    heard.mockClear();
+    await h.api.markRead(T, 3, null);
+    await vi.waitFor(() => expect(heard).toHaveBeenCalledWith({ signedIn: true, account: A, bar: { until: null }, conductAccepted: true }));
+  });
+
+  it('an edge function answer carrying the hint kayfabb.barred reloads the session the same way', async () => {
+    let barred = false;
+    const h = signedIn((r) => {
+      if (r.url.pathname.endsWith('/rpc/my_bar')) return json(barred ? { kind: 'suspended', until: '2099-01-01T00:00:00+00:00' } : null);
+      if (r.url.pathname.endsWith('/rpc/conduct_accepted')) return json(true);
+      if (r.url.pathname === '/functions/v1/act') { barred = true; return json({ error: 'this account is suspended until 2099-01-01', hint: 'kayfabb.barred' }, 403); }
+      return undefined;
+    });
+    await h.api.verifyCode('a@b.c', '123456');
+    const heard = vi.fn();
+    h.api.onSession(heard);
+    await new Promise((r) => setTimeout(r, 30));
+    heard.mockClear();
+    const out = await h.api.post(T, B, 'hi', null);
+    expect(out.ok).toBe(false);
+    await vi.waitFor(() => expect(heard).toHaveBeenCalledWith({ signedIn: true, account: A, bar: { until: '2099-01-01T00:00:00+00:00' }, conductAccepted: true }));
   });
 });

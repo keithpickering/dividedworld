@@ -20,14 +20,22 @@ import { parse } from '../../bbcode/parse.ts';
 import { useKayfa } from '../context.tsx';
 import type { Act, Id } from '../data/api.ts';
 import { usePlayer } from '../player.tsx';
+import { CharactersFailed } from '../characters/CharactersFailed.tsx';
 import { Link } from '../router.tsx';
+import { landBox } from '../shine/landing.ts';
 import { text as textOf } from '../thread/lines.tsx';
 import { BannedNote } from './BannedNote.tsx';
 import { BarredNote, useBar } from './BarredNote.tsx';
 import { useBannedUntil } from './ban.ts';
+import { LockedOutNote } from './LockedOutNote.tsx';
+import { useLockedOutUntil } from './lockout.ts';
 import { draftKey, readDraft, useWhoPosts, writeDraft } from './draft.ts';
+import { PollEditor, problemOf, samePoll } from '../polls/PollDraft.tsx';
+import type { PollDraft } from '../data/api.ts';
 import { Editor, type EditorHandle } from './Editor.tsx';
 import { framingArgs, quoteText } from './text.ts';
+import { RefusalLine, sentence, useRefusalNames } from '../glass/RefusalLine.tsx';
+import { BoardButton } from '../button/BoardButton.tsx';
 
 export interface ComposerHandle {
   /** Append a quote of an Act to the draft and move focus to the box. `selected`: `body` is a stretch of the post's shown words, kept as typed. */
@@ -64,11 +72,16 @@ export function Composer(props: ComposerProps) {
 
 function ComposerBody({ thread, board, latest, since, onPosted, ref, account }: ComposerProps & { readonly account: Id }) {
   const { api, settings } = useKayfa();
-  const { hudCharacter, characters, refresh } = usePlayer();
+  const names = useRefusalNames();
+  const { hudCharacter, characters, refresh, charactersFailed } = usePlayer();
   const key = draftKey(account, thread);
   /* The kept draft, read before the first frame so the box is drawn with the page, with the character it was being written as. */
   const [kept] = useState(() => readDraft(key));
   const [text, setText] = useState(kept?.text ?? '');
+  /* The poll being written with the reply, and the problem the last Send found in it. */
+  const [poll, setPollNow] = useState<PollDraft | null>(kept?.poll ?? null);
+  const [pollProblem, setPollProblem] = useState<string | null>(null);
+  const setPoll = (next: PollDraft | null) => { setPollNow(next); setPollProblem(null); };
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   /* The last send got no answer and the thread does not hold it: the next press sends anyway. */
@@ -76,14 +89,20 @@ function ComposerBody({ thread, board, latest, since, onPosted, ref, account }: 
   /* The last quote took the draft over the longest post. */
   const [quoted, setQuoted] = useState(false);
   const editor = useRef<EditorHandle>(null);
+  /* The Reply box catches glitter that falls on it (engine/ui/shine/landing.ts `landBox`): it paints its own ground, so it is no part
+     of the page's, and a flake over it would fall on through (docs/plans/2026-11-21-glitter-hands-plan.md). */
+  const landing = useCallback((form: HTMLFormElement | null) => (form ? landBox(form) : undefined), []);
   const hud = hudCharacter?.id ?? null;
   const who = useWhoPosts(hud, text.trim() !== '', kept?.as ?? null);
   const bannedUntil = useBannedUntil(hudCharacter);
+  /* A lockout holds this thread alone; a ban's note says its own first where both hold. */
+  const lockedUntil = useLockedOutUntil(hudCharacter, thread);
+  const lockedOut = lockedUntil !== null;
   const bar = useBar(hudCharacter, board);
 
   const { adopt } = who;
   const as = who.as;
-  useEffect(() => { writeDraft(key, { text, as }); }, [key, text, as]);
+  useEffect(() => { writeDraft(key, { text, as, ...(poll ? { poll } : {}) }); }, [key, text, as, poll]);
 
   /* The same draft in another tab: what it keeps or clears here is kept or cleared. */
   useEffect(() => {
@@ -91,6 +110,7 @@ function ComposerBody({ thread, board, latest, since, onPosted, ref, account }: 
       if (e.key !== key) return;
       const kept = readDraft(key);
       setText(kept?.text ?? '');
+      setPollNow(kept?.poll ?? null);
       if (kept) adopt(kept.as);
       setAgain(false);
     };
@@ -112,6 +132,7 @@ function ComposerBody({ thread, board, latest, since, onPosted, ref, account }: 
   const over = [...text].length > max;
   useEffect(() => { if (!over) setQuoted(false); }, [over]);
 
+  if (!hudCharacter && charactersFailed) return <CharactersFailed className="kb-composer-note kb-notice" />;
   if (!hudCharacter) {
     return (
       <p className="kb-composer-note kb-notice">
@@ -129,40 +150,45 @@ function ComposerBody({ thread, board, latest, since, onPosted, ref, account }: 
     if (again) { setAgain(false); setRefusal(null); }
   };
   /* The reply is in the thread: what was sent leaves the box, and what was typed since stays. */
-  const landed = (act: Act, sent: string) => {
+  const landed = (act: Act, sent: string, sentPoll: PollDraft | null) => {
     setText((now) => (now === sent ? '' : now));
+    /* A poll changed while the send was on its way stays, as the words do. */
+    setPollNow((now) => (samePoll(now, sentPoll) ? null : now));
     setAgain(false);
     setRefusal(null);
     void refresh();
     onPosted(act);
   };
   /* No answer came back: look for the reply before offering to send it again. */
-  const look = async (words: string | null, from: number, sent: string, character: Id) => {
+  const look = async (words: string | null, from: number, sent: string, character: Id, sentPoll: PollDraft | null) => {
     let found: Act | undefined;
     let looked = true;
     try {
       const acts = await api.acts(thread, from + 1, from + LOOK_AHEAD);
       found = acts.find((a) => a.kind === 'post' && a.character === character && textOf(a.payload.body) === sent);
     } catch { looked = false; }
-    if (found) { landed(found, sent); return; }
+    if (found) { landed(found, sent, sentPoll); return; }
     setAgain(true);
-    setRefusal(`${words ?? 'No answer came back.'} ${looked ? 'Your reply is not in the thread yet.' : 'The thread could not be checked for it.'} Press “Send again anyway” to post it again.`);
+    setRefusal(`${words === null ? 'No answer came back.' : sentence(words, names)} ${looked ? 'Your reply is not in the thread yet.' : 'The thread could not be checked for it.'} Press “Send again anyway” to post it again.`);
   };
 
   const submit = async (e?: FormEvent) => {
     e?.preventDefault();
-    if (busy || blank || over || bannedUntil !== null) return;
+    if (busy || blank || over || bannedUntil !== null || lockedOut) return;
     if (who.changed) { who.confirm(); return; }
+    const problem = poll ? problemOf(poll, settings) : null;
+    if (problem !== null) { setPollProblem(problem); return; }
     const sent = text;
+    const sentPoll = poll;
     const character = hudCharacter.id;
     const from = since();
     setBusy(true);
     setRefusal(null);
     try {
       let answer;
-      try { answer = await api.post(thread, character, sent, firstQuote(sent), ...framingArgs(sent)); } catch { await look(null, from, sent, character); return; }
-      if (answer.ok) landed(answer.value, sent);
-      else if (answer.uncertain) await look(answer.error, from, sent, character);
+      try { answer = poll ? await api.post(thread, character, sent, firstQuote(sent), framingArgs(sent)[0] ?? [], poll) : await api.post(thread, character, sent, firstQuote(sent), ...framingArgs(sent)); } catch { await look(null, from, sent, character, sentPoll); return; }
+      if (answer.ok) landed(answer.value, sent, sentPoll);
+      else if (answer.uncertain) await look(answer.error, from, sent, character, sentPoll);
       else setRefusal(answer.error);
     } finally {
       setBusy(false);
@@ -170,10 +196,11 @@ function ComposerBody({ thread, board, latest, since, onPosted, ref, account }: 
   };
 
   return (
-    <form className="kb-composer kb-box kb-form" aria-labelledby={`composer-head-${thread}`} onSubmit={(e) => void submit(e)} noValidate>
+    <form ref={landing} className="kb-composer kb-box kb-form" aria-labelledby={`composer-head-${thread}`} onSubmit={(e) => void submit(e)} noValidate>
       <h2 className="kb-box-head" id={`composer-head-${thread}`}>Reply</h2>
       <p className="kb-composer-as kb-small" id={`composer-as-${thread}`}>Posting as <strong>{hudCharacter.name}</strong></p>
       {bannedUntil !== null && <BannedNote character={hudCharacter} until={bannedUntil} />}
+      {bannedUntil === null && lockedUntil !== null && <LockedOutNote character={hudCharacter} until={lockedUntil} />}
       <div className="kb-composer-now-region" role="status">
         {who.changed && (
           <p className="kb-notice kb-composer-now">
@@ -192,11 +219,12 @@ function ComposerBody({ thread, board, latest, since, onPosted, ref, account }: 
         onQuote={latest ? () => quote(latest.id, latest.body) : undefined}
         onSubmit={() => void submit()}
       >
-        <button type="submit" className="kb-button" data-kb-primary="" disabled={busy || blank || over || bannedUntil !== null}>
+        <BoardButton glyph="send" type="submit" primary disabled={busy || blank || over || bannedUntil !== null || lockedOut}>
           {who.changed ? `Confirm posting as ${hudCharacter.name}` : again ? 'Send again anyway' : 'Send'}
-        </button>
+        </BoardButton>
       </Editor>
-      {refusal && <p role="alert" className="kb-notice" data-kb-tone="refusal">{refusal}</p>}
+      <PollEditor value={poll} onChange={setPoll} settings={settings} problem={pollProblem} />
+      {refusal && <RefusalLine className="kb-notice" data-kb-tone="refusal">{refusal}</RefusalLine>}
     </form>
   );
 }

@@ -20,7 +20,7 @@ const PIECES: readonly Piece[] = [
   { name: 'the Updates post', screen: { name: 'Updates', path: '/?fixture=boards&story=boards-03-updates--newest' }, selector: '.kb-updates-post', cut: '24px' },
   { name: 'the guide article', screen: { name: 'Strategy Guide', path: '/guide' }, selector: '.kb-guide-article', cut: '24px' },
   { name: "Gabe's note on the front door", screen: { name: 'Front door', path: '/', signedOut: true }, selector: '.kb-front-door-note', cut: '24px' },
-  { name: "a season's podium", screen: { name: 'Season news', path: '/?fixture=boards&story=boards-04-season-news--news' }, selector: '.kb-season-podium', cut: '14px' },
+  { name: "a season's podium", screen: { name: 'Season news', path: '/?fixture=boards&story=boards-04-season-news--news' }, selector: '.kb-season-podium', cut: '12px' },
   { name: 'the settled rank card', screen: { name: 'Settlement', path: '/?fixture=boards&moment=09-settlement' }, selector: '.kb-settled-rank', cut: '40px' },
   { name: 'the orbs board state', screen: { name: 'Orbs', path: '/?fixture=boards&story=boards-04-orbs--board' }, selector: '.kb-orbs-board-state', cut: '26px' },
 ];

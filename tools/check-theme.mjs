@@ -26,9 +26,17 @@
  * engine does not name; the engine ignores it.
  *
  * No token's value may name `url(`, `image-set(`, `src(`, `image(`, `cross-fade(` or `element(`: an image a theme fetches
- * can watch who reads a page, so a theme draws with gradients and colors, and any art is the instance's own file (the
- * screens design, section 12). Spelling cannot be matched closed, since CSS decodes `\75rl(` and `u\72l(` into `url(`, so
- * a backslash in a value outside a quoted string is refused outright; a quoted string is let through, as it names no function.
+ * can watch who reads a page, so a theme draws with gradients, colors and SVG written into the theme itself, and any other
+ * art is the instance's own file (the screens design, section 12). Spelling cannot be matched closed, since CSS decodes
+ * `\75rl(` and `u\72l(` into `url(`, so a backslash in a value outside a quoted string is refused outright; a quoted
+ * string is let through, as it names no function.
+ *
+ * The one `url(` let through is an SVG written into the value: `url("data:image/svg+xml,<svg ...>")`, quoted, plain
+ * (never base64, which this cannot read), with no backslash in it (CSS decodes an escape inside a string too). It fetches
+ * nothing, so it watches nobody; its text is percent-decoded and held to what a card's art is held to
+ * (tools/check-card-art.mjs, rule 6 and the hostile cases): nothing in it runs, and every reference stays inside it, as a
+ * second wall behind the browser, which loads nothing from an SVG drawn as a background. engine/ui/contrast.ts reads its
+ * colors, so the text over it is held as it is over a gradient.
  *
  * Also read: each instance's `ui/index.ts`. Every `href` in its `themes` list must be an identifier
  * imported from a `*.css?url` file that sits in that instance's own ui/ folder (or its ui/themes/) and is in the tree, so
@@ -47,6 +55,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import ts from 'typescript';
+import { safetyFaults } from './art-files.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -62,6 +71,19 @@ const FETCHES = /(?<![a-z0-9_])(?:url|image-set|-webkit-image-set|src|image|cros
 /* Browsers decode a backslash escape in a function name (`\75rl(` is `url(`), so no pattern on the spelling can be closed:
    a backslash anywhere in a value outside a quoted string is refused instead, and no token a theme needs has one. */
 const ESCAPE = /\\/;
+/* An SVG written into a value: a quoted, plain data: URI. The quote it opens with closes it, since no backslash may escape one. */
+const INLINE_SVG = /url\(\s*(["'])data:image\/svg\+xml,(.*?)\1\s*\)/gis;
+/** Faults of each inline SVG in a token's value, and the value with them taken out, for the reading that follows. */
+function inlineSvgFaults(name, value) {
+  const faults = [];
+  for (const m of value.matchAll(INLINE_SVG)) {
+    if (m[2].includes('\\')) { faults.push(`${name}: its inline SVG holds a backslash; CSS decodes an escape inside a string, so one can hide what the SVG says`); continue; }
+    let svg;
+    try { svg = decodeURIComponent(m[2]); } catch { faults.push(`${name}: its inline SVG has a percent-escape that does not decode, so it cannot be read`); continue; }
+    faults.push(...safetyFaults(`${name}: its inline SVG`, svg));
+  }
+  return { faults, rest: value.replace(INLINE_SVG, '""') };
+}
 const withoutStrings = (v) => v.replace(/"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/g, '""');
 const SIZE_TOKEN = /^--kb-(size-[a-z0-9-]+|line|board-max)$/;
 
@@ -119,8 +141,95 @@ function closeOf(text, open) {
 
 const squash = (s) => s.replace(/\s+/g, ' ').trim().replace(/'/g, '"');
 
+const DISPLAYS = new Set(['none', 'inline-grid', 'inline-block']);
+const DISPLAY_TOKENS = ['--kb-button-glyph', '--kb-folder-art', '--kb-folder-own'];
+const PX = /^(\d*\.?\d+)px$/;
+const SCENE_LAYER = /^url\(\s*(["'])data:image\/svg\+xml,.*\1\s*\)\s*(.*)$/is;
+const SKEW_LIMIT = 20;
+const FOLDER_DRAWINGS = ['--kb-folder-old', '--kb-folder-new', '--kb-folder-hot', '--kb-folder-new-hot'];
+const FOLDER_SLOT = [...FOLDER_DRAWINGS, '--kb-folder-art', '--kb-folder-own'];
+
+/**
+ * The period tokens' own limits (the period themes design, section 3), read from one block's declarations in order: a display token
+ * holds only a display the engine reads, and the skew is held to a slant a button can still be read in. `lineAt` maps a
+ * declaration's offset in the block to its line. The scene is held per mode, by `sceneFaults`.
+ */
+function periodFaults(decls, lineAt, file, out) {
+  for (const [name, value, at] of decls) {
+    const say = (why) => out.push({ file, line: lineAt(at), why });
+    if (DISPLAY_TOKENS.includes(name) && !DISPLAYS.has(value)) say(`${name}: ${value} is not none, inline-grid or inline-block, the displays its slot is drawn in`);
+    if (name === '--kb-button-skew') {
+      const m = value.match(/^(-?\d*\.?\d+)deg$/);
+      if (!m || Math.abs(parseFloat(m[1])) > SKEW_LIMIT) say(`--kb-button-skew: ${value} is not an angle in degrees between -${SKEW_LIMIT}deg and ${SKEW_LIMIT}deg`);
+    }
+  }
+}
+
+/** A value's tokens split on spaces outside parentheses and quotes. */
+function spaceTokens(text) {
+  const tokens = [];
+  let depth = 0, quote = '', cur = '';
+  for (const c of text) {
+    if (quote) { cur += c; if (c === quote) quote = ''; continue; }
+    if (c === '"' || c === "'") { quote = c; cur += c; continue; }
+    if (c === '(') depth++;
+    if (c === ')') depth--;
+    if (/\s/.test(c) && depth <= 0) { if (cur) tokens.push(cur); cur = ''; } else cur += c;
+  }
+  if (cur) tokens.push(cur);
+  return tokens;
+}
+
+const ZERO = /^0*\.?0+(px|%)?$/;
+/** Whether a background position stands at the banner's foot: `bottom` (with a zero offset if one follows it), or `<x> 100%`. */
+function atFoot(position) {
+  const t = spaceTokens(position.toLowerCase());
+  if (t.length === 0 || t.length > 4 || t.includes('top')) return false;
+  const i = t.indexOf('bottom');
+  if (i === -1) return t.length === 2 && /^\d*\.?\d+%$/.test(t[1]) && parseFloat(t[1]) === 100;
+  const next = t[i + 1];
+  return next === undefined || !/^[-+.\d]/.test(next) || ZERO.test(next) || /^-\d*\.?\d+(px|%)?$/.test(next);
+}
+const REPEATS = new Set(['repeat-x', 'no-repeat', 'repeat no-repeat', 'space no-repeat', 'round no-repeat', 'no-repeat no-repeat']);
+/* A box keyword sets the layer's origin and clip. Only the border and padding boxes keep 100% at the banner's foot: a content-box origin
+ * stands the strip on the content's foot, which the banner's padding (its clear among it) lifts behind the words. */
+const BOX = new Set(['border-box', 'padding-box']);
+
+/**
+ * The scene of one mode, as it applies there (`scene` and `clear` the mode's effective values, a block's own over the root's). A
+ * scene is a strip along the banner's foot: it sets its clear (the tallest the strip stands, a plain pixel length), and every layer
+ * is an inline SVG at the foot, repeating no further than across, with a size whose height is a pixel length within the clear, so
+ * no part of a scene can stand behind the words, where the contrast check cannot hold it.
+ */
+function sceneFaults(scene, clearText, say, name = '--kb-banner-scene') {
+  if (scene === undefined || scene.trim() === 'none') return;
+  const clear = clearText === undefined ? null : clearText.match(PX);
+  if (clearText === undefined) say(`${name} is set without --kb-banner-scene-clear in the same block or the root; the clear says how tall the strip stands, and the words are held clear of it`);
+  else if (!clear) say(`--kb-banner-scene-clear: ${clearText} is not a plain pixel length`);
+  let at = 0;
+  for (let n = 1; at <= scene.length; n++) {
+    const comma = scanTo(scene, at, [',']);
+    const layer = scene.slice(at, comma === -1 ? scene.length : comma).trim();
+    at = comma === -1 ? scene.length + 1 : comma + 1;
+    const m = layer.match(SCENE_LAYER);
+    if (!m) { say(`${name}: layer ${n} is not an inline SVG (url("data:image/svg+xml,...")); a gradient or a color cannot be shown to stay clear of the words`); continue; }
+    const parts = m[2].replace(/\s+/g, ' ').trim().split('/');
+    const size = parts.length === 2 ? spaceTokens(parts[1]) : [];
+    if (parts.length !== 2 || parts[0].trim() === '' || size.length < 2) { say(`${name}: layer ${n} has no position and size ("0 100% / 200px 20px"), so its height is not known to be within the clear`); continue; }
+    const [, height, ...tail] = size;
+    if (!atFoot(parts[0])) say(`${name}: layer ${n}'s position ${parts[0].trim()} is not the banner's foot (bottom, or "<x> 100%"), so it could stand behind the words`);
+    let end = tail.length;
+    while (end > 0 && tail.length - end < 2 && BOX.has(tail[end - 1].toLowerCase())) end--;
+    const repeatTail = tail.slice(0, end).join(' ').toLowerCase();
+    if (!REPEATS.has(repeatTail)) say(`${name}: layer ${n} ends with "${tail.join(' ')}"; after the size it may hold only a repeat keyword along the foot (repeat-x or no-repeat, then border-box or padding-box if wanted), since the default repeat tiles the strip up behind the words`);
+    if (!PX.test(height)) say(`${name}: layer ${n}'s size height ${height} is not a plain pixel length (like 20px), so its height is not known to be within the clear`);
+    else if (clear && parseFloat(height) > parseFloat(clear[1])) say(`${name}: layer ${n} is ${height} tall, taller than the ${clearText} clear, so it could stand behind the words`);
+  }
+}
+
 /** Faults of one rule's declarations. */
 function declarationFaults(body, at, lineOf, file, out) {
+  periodFaults(declarationsOf(body), (i) => lineOf(at + i), file, out);
   let i = 0;
   while (i < body.length) {
     const semi = scanTo(body, i, [';']);
@@ -133,12 +242,15 @@ function declarationFaults(body, at, lineOf, file, out) {
     const colon = decl.indexOf(':');
     const name = colon === -1 ? decl.trim() : decl.slice(0, colon).trim();
     const value = colon === -1 ? '' : decl.slice(colon + 1).replace(/!\s*important\s*$/i, '').trim();
+    const svg = inlineSvgFaults(name, value);
     if (!/^--kb-[a-z0-9-]+$/.test(name)) {
       out.push({ file, line, why: `"${name.slice(0, 40)}" is not a --kb-* custom property; a theme sets tokens and nothing else` });
     } else if (ESCAPE.test(withoutStrings(value))) {
       out.push({ file, line, why: `${name}: has a backslash outside a quoted string; an escape can spell url() and fetch an image, so a theme value has none` });
-    } else if (FETCHES.test(value)) {
-      out.push({ file, line, why: `${name}: names url(), and a theme's art must be the instance's own file, never a fetch; an outside image can watch who reads a page` });
+    } else if (FETCHES.test(svg.rest)) {
+      out.push({ file, line, why: `${name}: names url(), and a theme's art must be an SVG written into it (url("data:image/svg+xml,...")) or the instance's own file, never a fetch; an outside image can watch who reads a page` });
+    } else if (svg.faults.length) {
+      for (const why of svg.faults) out.push({ file, line, why });
     } else if (SIZE_TOKEN.test(name)) {
       const m = value.match(/^(\d*\.?\d+)([a-z%]*)$/i);
       if (!m) out.push({ file, line, why: `${name}: ${value} is not a plain positive number with an optional unit, so it cannot be shown to size text above zero` });
@@ -147,7 +259,7 @@ function declarationFaults(body, at, lineOf, file, out) {
   }
 }
 
-/** A rule body's declarations in order, as `[name, value]`; the value keeps its text, minus a trailing `!important`. */
+/** A rule body's declarations in order, as `[name, value, offset]`; the value keeps its text, minus a trailing `!important`, and the offset is where the declaration starts in the body. */
 function declarationsOf(body) {
   const out = [];
   let i = 0;
@@ -155,10 +267,12 @@ function declarationsOf(body) {
     const semi = scanTo(body, i, [';']);
     const end = semi === -1 ? body.length : semi;
     const decl = body.slice(i, end);
+    const lead = decl.length - decl.trimStart().length;
+    const start = i + lead;
     i = end + 1;
     const colon = decl.indexOf(':');
     if (colon === -1) continue;
-    out.push([decl.slice(0, colon).trim(), decl.slice(colon + 1).replace(/!\s*important\s*$/i, '').trim()]);
+    out.push([decl.slice(0, colon).trim(), decl.slice(colon + 1).replace(/!\s*important\s*$/i, '').trim(), start]);
   }
   return out;
 }
@@ -172,8 +286,14 @@ function declarationsOf(body) {
  * @param {string} raw the stylesheet's text
  */
 export function themeBlocks(raw) {
-  const text = withoutComments(raw);
-  const blocks = { root: new Map(), light: new Map(), dark: new Map() };
+  const at = blocksAt(withoutComments(raw));
+  const plain = (map) => new Map([...map].map(([name, { value }]) => [name, value]));
+  return { root: plain(at.root), light: plain(at.light), dark: plain(at.dark) };
+}
+
+/** `themeBlocks` over comment-free text, each token as `{ value, at }`, `at` its declaration's offset in the text. */
+function blocksAt(text) {
+  const blocks = { root: new Map(), light: new Map(), dark: new Map(), device: new Map(), chosen: new Map() };
   const rules = (from, to, inMedia) => {
     let i = from;
     while (i < to) {
@@ -184,8 +304,10 @@ export function themeBlocks(raw) {
       const sel = squash(text.slice(i, stop)).replace(/\s*([\[\]=])\s*/g, '$1');
       if (!inMedia && sel.startsWith('@')) rules(stop + 1, close, true);
       else {
-        const target = inMedia ? blocks.dark : sel === ':root' ? blocks.root : sel === ':root[data-kb-mode="dark"]' ? blocks.dark : sel === ':root[data-kb-mode="light"]' ? blocks.light : null;
-        if (target) for (const [name, value] of declarationsOf(text.slice(stop + 1, close))) target.set(name, value);
+        const kind = inMedia ? 'device' : sel === ':root' ? 'root' : sel === ':root[data-kb-mode="dark"]' ? 'chosen' : sel === ':root[data-kb-mode="light"]' ? 'light' : null;
+        if (kind) for (const [name, value, at] of declarationsOf(text.slice(stop + 1, close))) {
+          for (const target of kind === 'device' || kind === 'chosen' ? [blocks[kind], blocks.dark] : [blocks[kind]]) target.set(name, { value, at: stop + 1 + at });
+        }
       }
       i = close + 1;
     }
@@ -247,6 +369,48 @@ export function themeFaults(files) {
       }
     };
     rules(0, text.length, false);
+
+    /* The scene is judged as each mode shows it: the root's tokens with that mode's block laid over. */
+    const blocks = blocksAt(text);
+    /* The browser's four cascades: light; device-dark (attribute unset); chosen dark on a light device; chosen dark on a dark device (both, in source order). */
+    const modes = [
+      { where: '', layers: [] },
+      { where: ' (in light mode)', layers: [blocks.light] },
+      { where: ' (in dark mode, as the device gets it)', layers: [blocks.device] },
+      { where: ' (in dark mode, as a player who chose it on a light device gets it)', layers: [blocks.chosen] },
+      { where: ' (in dark mode, as a player who chose it on a dark device gets it)', layers: [blocks.dark] },
+    ];
+    /* The folder slot: a block that sets any of the six sets all six, showing the drawings in place of the engine's folder, and :root sets them whenever any block does. */
+    /** @type {[string, Map<string, { value: string, at: number }>][]} */
+    const folderBlocks = [['in :root', blocks.root], ['in the light block', blocks.light], ['in the device-dark block', blocks.device], ['in the chosen-dark block', blocks.chosen]];
+    const firstFolder = (map) => Math.min(...FOLDER_SLOT.filter((n) => map.has(n)).map((n) => map.get(n).at));
+    const anyFolder = folderBlocks.filter(([, map]) => FOLDER_SLOT.some((n) => map.has(n)));
+    for (const [where, map] of anyFolder) {
+      const say = (why) => out.push({ file, line: lineOf(firstFolder(map)), why: `${why} ${where}` });
+      const missing = FOLDER_SLOT.filter((n) => !map.has(n));
+      if (missing.length) say(`a theme that sets any folder token sets all six (the four drawings, --kb-folder-art and --kb-folder-own); missing ${missing.join(', ')}`);
+      const art = map.get('--kb-folder-art')?.value, own = map.get('--kb-folder-own')?.value;
+      if (art !== undefined && DISPLAYS.has(art) && art !== 'inline-block') say(`--kb-folder-art: ${art} is not inline-block, the display a theme's drawings are shown in`);
+      if (own !== undefined && DISPLAYS.has(own) && own !== 'none') say(`--kb-folder-own: ${own} draws the engine's folder beside the theme's; it is none`);
+    }
+    if (anyFolder.length && !anyFolder.some(([, map]) => map === blocks.root)) {
+      out.push({ file, line: lineOf(firstFolder(anyFolder[0][1])), why: 'a block sets the --kb-folder tokens and :root does not, so the other modes show the engine\'s folder' });
+    }
+
+    const judged = new Set();
+    for (const { where, layers } of modes) {
+      const eff = new Map([...blocks.root, ...layers.flatMap((m) => [...m])]);
+      /* The scene, and the scene drawn while a theme's toy is on (frame.css, .kb-banner[data-kb-toy]): both stand at the foot within the clear. */
+      for (const name of ['--kb-banner-scene', '--kb-banner-scene-under-toy']) {
+        const scene = eff.get(name), clear = eff.get('--kb-banner-scene-clear');
+        if (!scene) continue;
+        const key = `${name}|${scene.at}|${scene.value}|${clear?.value}`;
+        if (judged.has(key)) continue;
+        judged.add(key);
+        const line = lineOf(scene.at);
+        sceneFaults(scene.value, clear?.value, (why) => out.push({ file, line, why: why + where }), name);
+      }
+    }
   }
   return out;
 }

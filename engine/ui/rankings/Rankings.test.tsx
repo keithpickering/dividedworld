@@ -62,7 +62,7 @@ function world() {
   /* A Turn announced before Gloomba's reveal changes nothing it says; one after Spritey's makes it out of date. */
   seed.announceTurn(gloomba, system.thread, { at: at(4) });
   seed.announceTurn(spritey, system.thread, { at: at(20, 8) });
-  seed.settle({ at: at(29, 8), debut: false, standings: { [spritey]: 650, [pipe]: 330, [gloomba]: 180, [quiet]: 40 } });
+  seed.settle({ at: at(29, 8), standings: { [spritey]: 650, [pipe]: 330, [gloomba]: 180, [quiet]: 40 } });
   return { fake, me, other, pipe, spritey, gloomba, quiet };
 }
 
@@ -99,9 +99,10 @@ function finished(count = 120) {
     { kind: 'reveal' as const, act: 'a1', at: new Date(at(3)).toISOString(), class: 'heel', was: null },
     { kind: 'turn' as const, act: 'a2', at: new Date(at(9)).toISOString(), class: null, was: null },
   ];
+  const current = [{ kind: 'reveal' as const, act: 'a3', at: new Date(at(5)).toISOString(), class: 'face', was: null }];
   seed.season({ number: 1, endsAt: new Date(at(30)).toISOString() });
   seed.season({ number: 2, startsAt: new Date(at(30)).toISOString() });
-  seed.seasonResults(1, ids.map((character, i) => ({ character, place: i + 1, standing: 1000 - i, shown: i === 0 ? shown : [] })), { at: at(30, 9) });
+  seed.seasonResults(1, ids.map((character, i) => ({ character, place: i + 1, standing: 1000 - i, shown: i === 0 ? shown : i === 2 ? current : [] })), { at: at(30, 9) });
   fake.signInAs(me);
   return { fake, ids, me };
 }
@@ -117,14 +118,17 @@ describe('a finished season', () => {
     expect(screen.getByText(/Page 1 of 3/u)).toBeInTheDocument();
   });
 
-  test('shows the class its player made public, with the Turn after it, and no class for anyone else', async () => {
+  test('shows the class its player made public unless a Turn was announced after it, and no class for anyone else', async () => {
     const w = finished();
     renderIn(w.fake, <RankingsScreen embedded season={1} />, { path: '/season?tab=rankings&season=1' });
     await waitFor(() => expect(bodyRows()).toHaveLength(50));
     const first = rowOf('Name 000');
-    expect(first).toHaveTextContent('Heel');
-    expect(within(first).getByText('Revealed Oct 3')).toBeInTheDocument();
-    expect(within(first).getByText('Has Turned since Oct 9')).toBeInTheDocument();
+    expect(first).toHaveTextContent('Not revealed');
+    expect(first).not.toHaveTextContent('Heel');
+    expect(first).not.toHaveTextContent('Has Turned since');
+    const third = rowOf('Name 002');
+    expect(third).toHaveTextContent('Face');
+    expect(within(third).getByText('Revealed Oct 5')).toBeInTheDocument();
     expect(rowOf('Name 001')).toHaveTextContent('Not revealed');
   });
 
@@ -256,6 +260,33 @@ describe('a finished season, beyond what the eye sees', () => {
     expect(bodyRows().filter((r) => r.hasAttribute('data-kb-highlight'))).toHaveLength(0);
   });
 
+  test('a mask that finished at 0 or below is listed unplaced, after the placed ones by standing, and the page says why (#492)', async () => {
+    const fake = buildWorld();
+    const { seed } = fake;
+    const me = seed.account('me');
+    const top = seed.character(me, 'Top', 'face', { at: at(1) });
+    const idle = seed.character(me, 'Idle', 'face', { at: at(1) });
+    const idler = seed.character(me, 'Abed', 'face', { at: at(1) });
+    const owes = seed.character(me, 'Owes', 'heel', { at: at(1) });
+    seed.season({ number: 1, endsAt: new Date(at(30)).toISOString() });
+    seed.season({ number: 2, startsAt: new Date(at(30)).toISOString() });
+    seed.seasonResults(1, [
+      { character: owes, place: null, standing: -40 }, { character: idle, place: null, standing: 0 },
+      { character: top, place: 1, standing: 500 }, { character: idler, place: null, standing: 0 },
+    ], { at: at(30, 9) });
+    fake.signInAs(me);
+    renderIn(fake, <RankingsScreen embedded season={1} character={owes} />, { path: `/season?tab=rankings&season=1&character=${owes}` });
+    await waitFor(() => expect(bodyRows()).toHaveLength(4));
+    expect(names()).toEqual(['Top', 'Abed', 'Idle', 'Owes']);
+    const place = (name: string) => rowOf(name).querySelector('.kb-rankings-place')!;
+    expect(place('Top')).toHaveTextContent(/^1$/u);
+    for (const name of ['Abed', 'Idle', 'Owes']) expect(within(place(name) as HTMLElement).getByText('Unplaced')).toHaveClass('kb-visually-hidden');
+    expect(screen.getByText(/A character that finished at 0 Aura or below takes no place\./u)).toBeInTheDocument();
+    /* The linked character has its row, unplaced: that is not "no row". */
+    expect(screen.queryByText(/has no row in Season 1/u)).toBeNull();
+    expect(rowOf('Owes')).toHaveAttribute('data-kb-highlight');
+  });
+
   test('the season choice\'s layout does not depend on the order of the stylesheets', () => {
     const css = readFileSync('engine/ui/rankings/rankings.css', 'utf8');
     expect(css).toMatch(/^\.kb-rankings \.kb-rankings-choice \{/mu);
@@ -264,6 +295,21 @@ describe('a finished season, beyond what the eye sees', () => {
 });
 
 describe('Rankings', () => {
+  test('a character standing at 0 or below holds no place on today\'s standings, as the results will list it (#492)', async () => {
+    const w = world();
+    const idle = w.fake.seed.character(w.other, 'Idle', 'face', { at: at(1) });
+    const owes = w.fake.seed.character(w.other, 'Owes', 'face', { at: at(1) });
+    w.fake.seed.settle({ at: at(29, 9), standings: { [owes]: -20 } });
+    w.fake.signInAs(w.me);
+    renderIn(w.fake, <RankingsScreen />, { path: '/rankings' });
+    await screen.findByRole('table');
+    expect(names().slice(-2)).toEqual(['Idle', 'Owes']);
+    expect(rowOf('Quiet').querySelector('.kb-rankings-place')).toHaveTextContent(/^4$/u);
+    expect(within(rowOf('Idle').querySelector('.kb-rankings-place') as HTMLElement).getByText('Unplaced')).toBeInTheDocument();
+    expect(within(rowOf('Owes').querySelector('.kb-rankings-place') as HTMLElement).getByText('Unplaced')).toBeInTheDocument();
+    expect(screen.getByText(/A character at 0 Aura or below takes no place\./u)).toBeInTheDocument();
+  });
+
   test('a character with no reveal shows no class', async () => {
     const w = world();
     w.fake.signInAs(w.me);
@@ -274,15 +320,16 @@ describe('Rankings', () => {
     expect(row).not.toHaveTextContent(/Face|Heel/u);
   });
 
-  test('a revealed class shows with the reveal\'s date, and a later announced Turn says so', async () => {
+  test('a revealed class shows with the reveal\'s date, and a later announced Turn clears it', async () => {
     const w = world();
     w.fake.signInAs(w.me);
     renderIn(w.fake, <RankingsScreen />, { path: '/rankings' });
     await screen.findByRole('table');
     const spritey = rowOf('Spritey');
-    expect(spritey).toHaveTextContent('Face');
-    expect(within(spritey).getByText('Revealed Oct 3')).toBeInTheDocument();
-    expect(within(spritey).getByText('Has Turned since Oct 20')).toBeInTheDocument();
+    expect(within(spritey).getByText('Not revealed')).toBeInTheDocument();
+    expect(spritey).not.toHaveTextContent('Face');
+    expect(spritey).not.toHaveTextContent('Revealed Oct 3');
+    expect(spritey).not.toHaveTextContent('Has Turned');
     const gloomba = rowOf('Gloomba');
     expect(gloomba).toHaveTextContent('Heel');
     expect(within(gloomba).getByText('Revealed Oct 5')).toBeInTheDocument();
@@ -315,6 +362,8 @@ describe('Rankings', () => {
   test('the page\'s requests are the same for every player apart from the player\'s own rows', async () => {
     const w = world();
     /** Every call the screen makes on the backend, with its arguments, in order. */
+    /* A callback, or a listener object made of them (subscribeAccount's, subscribeReach's), is fresh on each render: recorded as one, not by its identity. */
+    const callback = (a: unknown) => (typeof a === 'function' ? 'a function' : typeof a === 'object' && a !== null && Object.values(a).length > 0 && Object.values(a).every((v) => typeof v === 'function') ? 'listeners' : a);
     const recorded = async (account: string) => {
       w.fake.signInAs(account);
       const calls: { readonly name: string; readonly args: readonly unknown[] }[] = [];
@@ -322,8 +371,7 @@ describe('Rankings', () => {
         get(target, key, receiver) {
           const value = Reflect.get(target, key, receiver) as unknown;
           if (typeof value !== 'function' || typeof key !== 'string') return value;
-          /* A callback (onSession's) is a fresh function each render: it is recorded as one, not by its identity. */
-          return (...args: unknown[]) => { calls.push({ name: key, args: args.map((a) => (typeof a === 'function' ? 'a function' : a)) }); return (value as (...a: unknown[]) => unknown).apply(target, args); };
+          return (...args: unknown[]) => { calls.push({ name: key, args: args.map(callback) }); return (value as (...a: unknown[]) => unknown).apply(target, args); };
         },
       }) as Fake;
       const { unmount } = renderIn(api, <RankingsScreen />, { path: '/rankings' });

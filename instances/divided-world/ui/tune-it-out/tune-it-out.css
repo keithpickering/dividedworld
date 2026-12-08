@@ -1,0 +1,273 @@
+/*
+ * Tune It Out's set (Cover.tsx; docs/plans/2026-11-27-season-two-cards-design.md, section 4). The set is a game piece, so its look is its own and not the theme's: a wood cabinet,
+ * brass dials, a CRT screen with its snow. The cover fills the row the engine draws it over (`.kb-row-cover`, which is positioned), and every level in it stays far under the
+ * row layers' base (100, engine/ui/thread/cover.tsx). Nothing here blends with what is behind it (tools/check-effect-blend.mjs): the vignette and the scan lines are plain alpha.
+ *
+ * The screen is as tall as the row and draws the post at the row's own width (`--dw-tune-w`), so when the frame and the dials leave, the screen grows to the whole row and the
+ * picture is where the post is: it becomes the post without a jump. On a phone the dials sit under the screen instead of beside it.
+ */
+.dw-tune {
+  --dw-tune-panel: 7rem;
+  --dw-tune-panel-h: 6.75rem;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  box-sizing: border-box;
+  background: #23180d;
+  color: #e9d9b8;
+  font: 13px/1.4 Verdana, Geneva, sans-serif;
+}
+
+/* A TV needs a screen and its dials, whatever the post's length. */
+[data-kb-post-row][data-dw-tune-set] { min-height: 14rem; }
+
+.dw-tune-screen {
+  container-type: size;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: var(--dw-tune-panel);
+  bottom: 0;
+  overflow: hidden;
+  background: #000;
+  transition: right 0.6s ease, bottom 0.6s ease;
+}
+
+/* The roll is this box's scroll, set from the frame loop; the picture is two copies of the post, so it wraps. A channel's picture rolls the same way, in its own strip (`.dw-tune-chan-roll`) of two screen-high frames with the same bar between them, scrolled by the same roll (Cover.tsx's BAR is this bar's height). */
+.dw-tune-roll,
+.dw-tune-chan-roll {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.dw-tune-pic {
+  position: relative;
+  width: var(--dw-tune-w, 100%);
+  transform-origin: 50% 0;
+}
+
+.dw-tune-pic > * { width: 100%; box-sizing: border-box; }
+.dw-tune-pic > .dw-tune-blank,
+.dw-tune-chan-pic > .dw-tune-blank { height: 18px; background: #000; }
+
+/* The channel's picture, as high as the screen and leaning by the hold as the post's does; its frames are the screen's height, so the subtitles' `bottom` and `cqh` font stand as they did on the screen. */
+.dw-tune-chan-pic {
+  position: relative;
+  height: 100%;
+  transform-origin: 50% 0;
+}
+.dw-tune-frame {
+  position: relative;
+  height: 100%;
+}
+
+.dw-tune-chan,
+.dw-tune-chan-copy,
+.dw-tune-clip,
+.dw-tune-snow {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.dw-tune-clip { object-fit: cover; background: #000; }
+
+/* A clip's subtitles: on the screen's own layer (not the post's), above the status bubble, under the snow (it comes before the snow canvas). The screen already stops short of the dials, on a phone as on a wide screen, so unlike the cap (which stands in the whole set) this needs no panel offset. */
+.dw-tune-sub {
+  position: absolute;
+  left: 0;
+  right: 0;
+  /* Clears the status bubble (.dw-tune-cap): its 10px offset plus its height, 13px * 1.3 line-height + 2 * 2px padding = 20.9px, and a little air. Fixed, so it does not scale with this box's own clamped font. */
+  bottom: calc(10px + 2.6 * 13px);
+  margin: 0 auto;
+  width: fit-content;
+  max-width: 92%;
+  box-sizing: border-box;
+  padding: 2px 8px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  text-align: center;
+  background: rgb(0 0 0 / 0.6);
+  color: #fff;
+  font: normal 14px/1.3 Verdana, Geneva, sans-serif; /* where container-query units are unknown, the next line is invalid and this one stands */
+  font: normal clamp(12px, 4.2cqh, 20px)/1.3 Verdana, Geneva, sans-serif;
+  pointer-events: none;
+  transition: opacity 0.4s ease;
+}
+.dw-tune-sub:empty,
+.dw-tune-sub[hidden] { display: none; }
+/* The snow's level is the custom property the markup sets (--dw-snow), not an inline opacity: a steady level between 0 and 1 is the static as drawn, and the e2e settle wait reads an inline opacity in between as an entrance still under way. */
+.dw-tune-snow { image-rendering: pixelated; opacity: var(--dw-snow, 0); transition: opacity 0.35s ease; }
+
+/* The tear line, for a reader who has reduced motion: it straightens as the hold comes in, in place of the roll. */
+.dw-tune-tear {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 42%;
+  height: 4px;
+  background: #fff;
+  box-shadow: 0 0 6px 2px rgba(255, 255, 255, 0.6);
+}
+
+.dw-tune-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 60px 20px rgba(0, 0, 0, 0.75);
+  background: repeating-linear-gradient(to bottom, rgba(0, 0, 0, 0) 0 2px, rgba(0, 0, 0, 0.18) 2px 3px);
+  transition: opacity 0.6s ease;
+}
+
+.dw-tune-panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: var(--dw-tune-panel);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 6px 10px;
+  background: linear-gradient(#3a2a1a, #23180d);
+  border-left: 2px solid #120b05;
+  transition: transform 0.6s ease, opacity 0.6s ease;
+}
+
+.dw-tune-dial {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+}
+
+.dw-tune-name {
+  font-size: 10px;
+  font-weight: bold;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  text-align: center;
+}
+
+.dw-tune-knob {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 2px solid #120b05;
+  background: radial-gradient(circle at 35% 30%, #e6d9a8, #a08a4a 55%, #4a3e1a);
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.6);
+  cursor: grab;
+  touch-action: none;
+}
+
+.dw-tune-knob::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 4px;
+  width: 4px;
+  height: 13px;
+  margin-left: -2px;
+  border-radius: 2px;
+  background: #120b05;
+}
+
+.dw-tune-knob:focus-visible { outline: 3px solid #19e3ff; outline-offset: 3px; }
+
+.dw-tune-lamp {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #4a1010;
+  box-shadow: inset 0 0 2px #000;
+}
+
+[data-dw-lamp][data-on='true'] .dw-tune-lamp { background: #ff3b3b; box-shadow: 0 0 8px #ff3b3b; }
+
+/* Said to a screen reader once, and not shown. */
+.dw-tune-how {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.dw-tune-cap {
+  position: absolute;
+  left: 0;
+  right: var(--dw-tune-panel);
+  bottom: 10px;
+  margin: 0 auto;
+  width: fit-content;
+  max-width: 92%;
+  padding: 2px 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: #000;
+  color: #fff;
+  font: bold 13px/1.3 'Courier New', Courier, monospace;
+  text-transform: uppercase;
+  transition: opacity 0.4s ease;
+}
+
+@media (max-width: 600px) {
+  [data-kb-post-row][data-dw-tune-set] { min-height: 22rem; }
+  .dw-tune-screen { right: 0; bottom: var(--dw-tune-panel-h); }
+  .dw-tune-panel { top: auto; left: 0; width: auto; height: var(--dw-tune-panel-h); flex-direction: row; justify-content: space-around; border-left: 0; border-top: 2px solid #120b05; }
+  .dw-tune-knob { width: 48px; height: 48px; }
+  .dw-tune-cap { right: 0; bottom: calc(var(--dw-tune-panel-h) + 10px); }
+}
+
+/* The degauss: a brief color warp, as a set's coil gives when it is switched on. */
+.dw-tune[data-phase='degauss'] .dw-tune-screen { animation: dw-tune-degauss 0.45s ease-in-out; }
+
+@keyframes dw-tune-degauss {
+  0% { filter: none; transform: none; }
+  20% { filter: hue-rotate(60deg) saturate(2.5); transform: skewX(2deg) scale(1.01); }
+  45% { filter: hue-rotate(-50deg) saturate(2); transform: skewX(-1.5deg) scale(1.005); }
+  70% { filter: hue-rotate(25deg) saturate(1.4); transform: skewX(0.6deg); }
+  100% { filter: none; transform: none; }
+}
+
+/* The reveal: the frame and the dials fade and slide away, and the screen grows to the whole row, with the picture where it was. */
+.dw-tune[data-phase='fade'] { background: transparent; transition: background 0.6s ease; }
+.dw-tune[data-phase='fade'] .dw-tune-screen { right: 0; bottom: 0; }
+.dw-tune[data-phase='fade'] .dw-tune-vignette,
+.dw-tune[data-phase='fade'] .dw-tune-cap,
+.dw-tune[data-phase='fade'] .dw-tune-sub { opacity: 0; }
+.dw-tune[data-phase='fade'] .dw-tune-panel { transform: translateX(100%); opacity: 0; }
+@media (max-width: 600px) { .dw-tune[data-phase='fade'] .dw-tune-panel { transform: translateY(100%); } }
+
+/* Reduced motion: a plain crossfade, the set staying where it is. */
+.dw-tune[data-dw-crossfade='true'] { opacity: 0; transition: opacity 0.6s ease; }
+.dw-tune[data-dw-crossfade='true'] .dw-tune-screen { right: var(--dw-tune-panel); bottom: 0; transition: none; }
+.dw-tune[data-dw-crossfade='true'] .dw-tune-panel { transform: none; opacity: 1; transition: none; }
+@media (max-width: 600px) {
+  .dw-tune[data-dw-crossfade='true'] .dw-tune-screen { right: 0; bottom: var(--dw-tune-panel-h); }
+  .dw-tune[data-dw-crossfade='true'] .dw-tune-panel { transform: none; }
+}
+
+/* A device that forces its colors takes away the wood, the brass and the lamp's glow: the knob, its notch, the lamp and the panel are drawn in system colors, so each is still seen. */
+@media (forced-colors: active) {
+  .dw-tune-panel { background: Canvas; border-color: CanvasText; }
+  .dw-tune-knob { background: Canvas; border: 2px solid CanvasText; box-shadow: none; }
+  .dw-tune-knob::after { background: CanvasText; }
+  .dw-tune-knob:focus-visible { outline: 3px solid Highlight; }
+  .dw-tune-lamp { background: Canvas; border: 2px solid CanvasText; box-shadow: none; }
+  [data-dw-lamp][data-on='true'] .dw-tune-lamp { background: Highlight; border-color: Highlight; }
+  .dw-tune-cap,
+  .dw-tune-sub { background: Canvas; color: CanvasText; border: 1px solid CanvasText; }
+}

@@ -116,9 +116,11 @@ const GLASS = {
   smoke: { field: { layers: [{ seed: 1, scale: 3 }, { seed: 2, scale: 5 }] }, recipes: { page: { colors: [{ color: '#808080', opacity: 0.3 }, { color: '#606070', opacity: 0.2 }] } } },
 };
 const SVG = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="30"/></svg>');
+const LINK = '{{ .RedirectTo }}#token_hash={{ .TokenHash }}';
+const page = (href) => `<html><body>Your code is {{ .Token }} <a href="${href}">Press</a></body></html>`;
 const TEMPLATES = [
-  { path: 'supabase/templates/sign-in.html', html: '<html><body>Your code is {{ .Token }}</body></html>' },
-  { path: 'supabase/templates/sign-up.html', html: '<html><body>Confirm at {{ .ConfirmationURL }}</body></html>' },
+  { path: 'supabase/templates/sign-in.html', html: page(LINK) },
+  { path: 'supabase/templates/sign-up.html', html: page(LINK) },
 ];
 
 const ui = 'instances/demo/ui';
@@ -134,11 +136,11 @@ const mail = 'instances/demo/mail';
 function repo(name, poison = () => {}) {
   const theme = { name: 'Demo', colors: { ...THEME_COLORS }, fonts: FONTS.map((f) => ({ url: `https://demo.example/mail/fonts/${f}` })) };
   const glass = JSON.parse(JSON.stringify(GLASS));
-  const fonts = Object.fromEntries(FONTS.map((f) => [f, Buffer.from(`font bytes of ${f}`)]));
+  const fonts = Object.fromEntries([...FONTS, 'OFL.txt'].map((f) => [f, Buffer.from(`font bytes of ${f}`)]));
   const images = { 'smoke.jpg': jpeg(1200, 360, 1000), 'cut-panel.png': png(24, 24), 'cut-button.png': png(24, 24, { seed: 5 }), 'coin.png': png(80, 80, { seed: 9 }) };
   const outputs = Object.fromEntries(Object.entries(images).map(([k, v]) => [k, sha256(v)]));
   const sources = { 'icon/coin.svg': sha256(SVG) };
-  for (const f of FONTS) {
+  for (const f of [...FONTS, 'OFL.txt']) {
     outputs[`fonts/${f}`] = sha256(fonts[f]);
     sources[`fonts/${f}`] = sha256(fonts[f]);
   }
@@ -152,7 +154,7 @@ function repo(name, poison = () => {}) {
     'supabase/functions/_shared/mail/auth.ts': `export function authTemplates() { return ${JSON.stringify(TEMPLATES)}; }\n`,
   };
   for (const [k, v] of Object.entries(images)) files[`${ui}/public/mail/${k}`] = v;
-  for (const f of FONTS) {
+  for (const f of [...FONTS, 'OFL.txt']) {
     files[`${ui}/fonts/${f}`] = fonts[f];
     files[`${ui}/public/mail/fonts/${f}`] = fonts[f];
   }
@@ -199,6 +201,7 @@ try {
 
   /* ---- (1) a file missing ---- */
   await red('a missing coin.png is named', (f) => { f[`${ui}/public/mail/coin.png`] = null; }, /public[\\/]mail[\\/]coin\.png.*missing/);
+  await red('a missing OFL.txt is named (the license goes with every copy of the fonts)', (f) => { f[`${ui}/public/mail/fonts/OFL.txt`] = null; }, /fonts[\\/]OFL\.txt.*missing/);
   await red('a missing font is named', (f) => { f[`${ui}/public/mail/fonts/${FONTS[1]}`] = null; }, new RegExp(`${FONTS[1]}.*missing`));
 
   /* ---- (2) the images ---- */
@@ -233,6 +236,8 @@ try {
     f[`${ui}/public/mail/fonts/${FONTS[0]}`] = b;
   }, new RegExp(`fonts[\\\\/]${FONTS[0]}.*differs from.*ui[\\\\/]fonts`));
 
+  await red('an OFL.txt that differs from the ui\'s', (f) => { f[`${ui}/public/mail/fonts/OFL.txt`] = Buffer.from('another license'); }, /fonts[\\/]OFL\.txt.*differs from.*ui[\\/]fonts/);
+
   /* ---- (4) the record ---- */
   await red('the page recipe\'s opacity changed after the record was written', (f, { glass }) => {
     glass.smoke.recipes.page.colors[0].opacity = 0.31;
@@ -255,6 +260,26 @@ try {
     const args = (await loadRoot(repo('uncommitted'))).map((a) => ({ ...a, templates: a.templates.filter((t) => t.path !== TEMPLATES[1].path) }));
     const faults = args.flatMap((a) => mailFaults(a));
     check('a rendered template absent from the committed list is named', faults.some((x) => /sign-up\.html.*not among the committed/.test(x)), JSON.stringify(faults));
+  }
+
+  /* ---- (6a) the link ---- */
+  {
+    /* The poison is the sign-in template, committed and rendered alike, so only the link fault can name it. */
+    const linked = (name, href, want) =>
+      red(name, (f) => {
+        const t = { path: TEMPLATES[0].path, html: page(href) };
+        f['supabase/functions/_shared/mail/auth.ts'] = `export function authTemplates() { return ${JSON.stringify([t, TEMPLATES[1]])}; }\n`;
+        f[t.path] = t.html;
+      }, want);
+    const link = /sign-in\.html.*button's href.*\{\{ \.RedirectTo \}\}#token_hash=\{\{ \.TokenHash \}\}/;
+    await linked('a template whose button is {{ .ConfirmationURL }}', '{{ .ConfirmationURL }}', /sign-in\.html.*holds \{\{ \.ConfirmationURL \}\}/);
+    await linked('a template whose link has the hash in the query', '{{ .RedirectTo }}?token_hash={{ .TokenHash }}', link);
+    await linked('a template whose link is the site\'s page written out', 'https://dw.test/sign-in#token_hash={{ .TokenHash }}', link);
+    await red('a template that holds {{ .ConfirmationURL }} outside the button', (f) => {
+      const t = { path: TEMPLATES[0].path, html: page(LINK).replace('</body>', '{{ .ConfirmationURL }}</body>') };
+      f['supabase/functions/_shared/mail/auth.ts'] = `export function authTemplates() { return ${JSON.stringify([t, TEMPLATES[1]])}; }\n`;
+      f[t.path] = t.html;
+    }, /sign-in\.html.*\{\{ \.ConfirmationURL \}\}/);
   }
 
   /* ---- (6) Gmail's clip ---- */

@@ -4,15 +4,16 @@
  * and when it was settled, its place, counts of posts, spins and card plays, the month it joined,
  * its signature, and its public record's latest rows with a link to the full view.
  *
- * Its class is shown only as its player made it public, as of its date ("Revealed: Heel (Oct 3)",
- * "Has Turned since (Oct 20)"); a Turn announced with its old class names that class in the record
- * because it was announced. Nothing else about a class is read or drawn here. A character waiting
- * to debut, and one that does not exist, are the same "No such character".
+ * Its class is shown only as its player made it public, as of its date ("Revealed: Heel (Oct 3)"),
+ * and not at all once a Turn is announced after it; a Turn announced with its old class names that
+ * class in the record because it was announced. Nothing else about a class is read or drawn here.
+ * A character waiting to debut, and one that does not exist, are the same "No such character".
  *
  * Out of character and plain.
  */
 import { useId, useMemo, type CSSProperties, type ReactNode } from 'react';
 import { BbCode } from '../bbcode/render.tsx';
+import { mentionOf } from '../thread/lines.tsx';
 import { useKayfa } from '../context.tsx';
 import type { Character, CharacterCounts, ClassReveal, Id, ProfilePage, StandingPlace, TurnAnnounced } from '../data/api.ts';
 import { pronounLabel, words as pronounWords } from '../../rules/pronouns.ts';
@@ -23,6 +24,7 @@ import { FrontDoor } from '../front-door/FrontDoor.tsx';
 import { GroupBar } from '../postbit/GroupBar.tsx';
 import { Pips } from '../postbit/Postbit.tsx';
 import { Avatar } from './Avatar.tsx';
+import { TrophyCase } from './TrophyCase.tsx';
 import { StaffProfile } from './Staff.tsx';
 import { monthYear, shortDate } from '../postbit/dates.ts';
 import { reveals } from '../postbit/reveals.ts';
@@ -31,6 +33,9 @@ import { isSignedOutDoc, type ScreenDoc } from '../screen-docs.ts';
 import { PROFILE_ROWS, actRow, mergeWindow, newest, playLinksFrom, revealRow, seasonRow, turnLinksFrom, turnRow, type RecordRow, type Words } from './record.ts';
 import { recordHref } from './Record.tsx';
 import './profile.css';
+
+/** What the glass says under the stand-in's name (the one voice here that is neither the character's nor The System's). */
+export const STAND_IN_LINE = 'This is a stand-in. It is shown in place of a post\'s author while a card hides them.';
 
 interface Loaded {
   readonly counts: CharacterCounts;
@@ -45,8 +50,8 @@ interface Loaded {
 /** The profile draws its document (the forum-load plan, Task 13): whole on the first frame. A character not shown is the router's "cannot find"; signed out, the marker is the front door. */
 export function ProfileScreen({ id: _id, doc }: { readonly id: Id; readonly doc: ScreenDoc<ProfilePage> }) {
   if (isSignedOutDoc(doc)) return <FrontDoor />;
-  /* A Boss or a Mod Bot is a profile of its own kind: no standing, no class, no season record; its moderation log instead. */
-  return doc.character.staff ? <StaffProfile character={doc.character} /> : <Profile character={doc.character} doc={doc} />;
+  /* A Boss or a Mod Bot is a profile of its own kind: no standing, no class, no season record; its moderation log instead. The stand-in a card's veil shows holds no office and has no log: it is the plain profile, with its line. */
+  return doc.character.staff && doc.character.office !== 'anonymous' ? <StaffProfile character={doc.character} /> : <Profile character={doc.character} doc={doc} />;
 }
 
 interface Fact { readonly key: string; readonly label: string; readonly lead?: boolean; readonly value: ReactNode }
@@ -77,6 +82,8 @@ function Profile({ character: c, doc }: { readonly character: Character; readonl
   const monthJoined = monthYear(c.joined);
   const signed = c.signature.trim() !== '';
   const group = settings.groups.find((g) => g.key === c.group);
+  /* What it wears, each piece's gear named in words in layer order; a bare mask has no row. */
+  const worn = [...c.outfit].sort((a, b) => a.layer - b.layer).map((p) => instance.gear.find((g) => g.key === p.gear)?.name ?? p.gear);
   /* Each fact is a row: its label a row header, its words and links as they were a line of a paragraph. `lead` marks the two that stand beside the avatar on a phone. */
   const facts: readonly Fact[] = [
     ...(c.title ? [{ key: 'title', label: 'Title', lead: true, value: c.title }] : []),
@@ -88,15 +95,18 @@ function Profile({ character: c, doc }: { readonly character: Character; readonl
     ...(data.standing && data.settledAt
       ? [
         { key: 'aura', label: 'Aura this season', value: <><b>{figure(data.standing.standing)}</b> <span className="kb-muted">(settled {dayAndTime(data.settledAt)})</span></> },
-        { key: 'place', label: 'Place', value: <>{data.standing.place}{data.standing.of > 0 && <> of {data.standing.of}</>}{data.season !== null && <> in season {data.season}</>} · <Link to="/season?tab=rankings">season standings</Link></> },
+        { key: 'place', label: 'Place', value: <>{data.standing.place === null
+          ? <>Unplaced <span className="kb-muted">(a place needs Aura above 0)</span></>
+          : <>{data.standing.place}{data.standing.of > 0 && <> of {data.standing.of}</>}</>}{data.season !== null && <> in season {data.season}</>} · <Link to="/season?tab=rankings">season standings</Link></> },
       ]
       : [{ key: 'aura', label: 'Aura this season', value: <span className="kb-muted">Nothing has settled for {pronounWords(c.pronouns).them} yet. <Link to="/season?tab=rankings">Season standings</Link></span> }]),
     { key: 'posts', label: 'Posts', value: data.counts.posts },
     { key: 'spins', label: 'Threads spun', value: data.counts.spins },
     { key: 'cards', label: 'Cards played', value: data.counts.cards },
     ...(monthJoined ? [{ key: 'joined', label: 'Joined', value: monthJoined }] : []),
+    ...(worn.length > 0 ? [{ key: 'wearing', label: 'Wearing', value: worn.join(', ') }] : []),
     ...(stated?.revealed
-      ? [{ key: 'class', label: 'Class', value: <>Revealed: {className(stated.revealed.class)} ({shortDate(stated.revealed.at)}){stated.turnedAt && <> · Has Turned since ({shortDate(stated.turnedAt)})</>}</> }]
+      ? [{ key: 'class', label: 'Class', value: <>Revealed: {className(stated.revealed.class)} ({shortDate(stated.revealed.at)})</> }]
       : []),
   ];
   const lead = facts.filter((f) => f.lead).length;
@@ -105,6 +115,8 @@ function Profile({ character: c, doc }: { readonly character: Character; readonl
     <div className="kb-profile">
       <p className="kb-crumb"><Link to="/">Index</Link> › {c.name}</p>
       <h1 className="kb-heading kb-profile-name">{c.name}</h1>
+      {/* The glass says what the stand-in is, plainly and never in character: the one line it adds. */}
+      {c.office === 'anonymous' && <p className="kb-profile-stand-in">{STAND_IN_LINE}</p>}
       <section className="kb-profile-card">
         <table className="kb-table kb-about" role="table" aria-labelledby={band} data-kb-lead={lead} style={{ '--kb-about-lead': Math.max(1, lead) } as CSSProperties}>
           <thead role="rowgroup"><tr role="row"><th id={band} role="columnheader" scope="col" colSpan={3}>About {c.name}</th></tr></thead>
@@ -116,10 +128,11 @@ function Profile({ character: c, doc }: { readonly character: Character; readonl
                 <td role="cell" className="kb-about-value">{f.value}</td>
               </tr>
             ))}
-            {signed && <tr role="row"><td role="cell" colSpan={2} className="kb-about-sig"><div className="kb-signature kb-small"><BbCode text={c.signature} /></div></td></tr>}
+            {signed && <tr role="row"><td role="cell" colSpan={2} className="kb-about-sig"><div className="kb-signature kb-small"><BbCode text={c.signature} mention={mentionOf} /></div></td></tr>}
           </tbody>
         </table>
       </section>
+      <TrophyCase character={c.id} name={c.name} />
       <section className="kb-profile-record" aria-label="Public record">
         {data.rows.length === 0
           ? <><h2 className="kb-heading">Public record</h2><p>Nothing yet.</p></>

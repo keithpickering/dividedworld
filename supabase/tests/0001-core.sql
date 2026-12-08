@@ -95,6 +95,9 @@ begin
       -- my_posts_written_on (0149) reads the owner to keep each caller to the texts written on posts their own characters wrote;
       -- 0146-card-writes.sql holds that it shows nobody else's and names no owner, caster or account.
       and not (u.view_name = 'my_posts_written_on' and (u.table_name, u.column_name) = ('characters', 'owner'))
+      -- my_draws and my_walls_drawn_on (0317) read the owner to keep each caller to the draws of their own characters and the surfaces on posts their own characters wrote;
+      -- 0166-surface-log.sql holds that they show nobody else's and name no owner, class or account.
+      and not (u.view_name in ('my_draws', 'my_walls_drawn_on') and (u.table_name, u.column_name) = ('characters', 'owner'))
       -- my_scored_as (0151) reads the owner to keep each caller to the classes their own characters were scored as; 0160-settlement-payouts.sql holds that it shows nobody else's and names no owner or account.
       and not (u.view_name = 'my_scored_as' and (u.table_name, u.column_name) = ('characters', 'owner'))
       -- my_followed_threads (0059) reads the owner to find the threads the caller's own characters started and to leave their own
@@ -103,9 +106,18 @@ begin
       -- my_cards_ended (0092) reads the owner to keep each caller to the ended plays cast through, or landed on, their own characters;
       -- 0094-card-end.sql holds that it shows nobody else's and names no owner.
       and not (u.view_name = 'my_cards_ended' and (u.table_name, u.column_name) = ('characters', 'owner'))
+      -- my_veiled_posts (0357) reads the owner to keep each caller to the live author veils on their own characters' posts; 0304-post-veils.sql holds that it shows nobody else's and names no owner or account.
+      and not (u.view_name = 'my_veiled_posts' and (u.table_name, u.column_name) = ('characters', 'owner'))
+      -- my_ballots and my_latest_ballots (0395) read the owner to keep each caller to the ballots cast through their own characters; 0395-polls.sql holds that it shows nobody else's and names no owner or account.
+      and not (u.view_name in ('my_ballots', 'my_latest_ballots') and (u.table_name, u.column_name) = ('characters', 'owner'))
+      -- my_poll_closes (0396) reads the owner to keep each caller to an admin's closes of the polls their own characters wrote; 0396-poll-reads.sql holds that it shows nobody else's and names no owner or account.
+      and not (u.view_name = 'my_poll_closes' and (u.table_name, u.column_name) = ('characters', 'owner'))
       -- my_infractions, my_bans, my_reports and my_appeals (0111), and my_group_moves (0134, the same for the moves into groups), read the owner to keep each caller to the punishments, reports and appeals of their own
       -- characters; 0113-mod-screens.sql holds that each shows nobody else's and names no owner or account.
       and not (u.view_name in ('my_infractions', 'my_bans', 'my_reports', 'my_appeals', 'my_reports_left', 'my_group_moves') and (u.table_name, u.column_name) = ('characters', 'owner'))
+      -- my_falls_taken (0361) reads the owner to keep each caller to the falls taken for the posts of their own characters; 0312-discipline-fall.sql holds that it shows nobody else's and names the character that
+      -- took it by its public name alone, never an owner or account.
+      and not (u.view_name = 'my_falls_taken' and (u.table_name, u.column_name) = ('characters', 'owner'))
   loop
     leaks := leaks || format(' %s reads %s.%s;', r.view_name, r.table_name, r.column_name);
   end loop;

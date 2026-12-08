@@ -1,0 +1,61 @@
+{
+  "frame": {
+    "w": 192,
+    "h": 240
+  },
+  "exposure": 2,
+  "sheets": {
+    "rest": {
+      "frames": 1,
+      "layers": [
+        "paper",
+        "ribbon",
+        "shine"
+      ]
+    },
+    "shake": {
+      "frames": 6,
+      "fps": 24,
+      "layers": [
+        "paper",
+        "ribbon",
+        "shine"
+      ]
+    },
+    "open": {
+      "frames": 5,
+      "fps": 24,
+      "layers": [
+        "paper",
+        "ribbon",
+        "shine",
+        "inside"
+      ]
+    },
+    "lid": {
+      "frames": 12,
+      "fps": 24,
+      "frame": {
+        "w": 218,
+        "h": 218
+      },
+      "layers": [
+        "paper",
+        "ribbon",
+        "shine",
+        "inside"
+      ]
+    }
+  },
+  "lidFrom": {
+    "x": 92.8,
+    "y": 84.1
+  },
+  "mouth": {
+    "x": 96.2,
+    "y": 127.1,
+    "w": 162.4,
+    "h": 72.3
+  },
+  "cardboard": "#b88a5a"
+}

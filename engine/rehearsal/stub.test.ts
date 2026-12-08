@@ -4,10 +4,11 @@ import { leastAnswer } from './stub.ts';
 import { systemSettings, testSystem } from '../rules/test-system.ts';
 import { PRONOUN_PRESETS } from '../rules/pronouns.ts';
 import { phaseAt } from '../system/phases.ts';
-import { MEETING_RULE, repairAnswer, ruleSchema, type RepairContext } from '../system/meeting.ts';
+import { MEETING_RULE, MEETING_PARTS, partRule, partSchema, repairAnswer, ruleSchema, type RepairContext } from '../system/meeting.ts';
 import { CHATTER_RULE, chatterSchema, repairChatter, type OfferedCard } from '../system/chatter.ts';
 import { FILING_RULE, PATROL_RULE, filingPrompt, patrolPrompt, repairFiling, repairPatrol, type FilingInput, type PatrolInput } from '../system/judgment.ts';
 import { APOLOGY_RULE, apologyPrompt, repairApology } from '../system/apology.ts';
+import { readThread } from '../system/read.ts';
 import { repair } from '../system/validate.ts';
 
 const H = 3_600_000;
@@ -44,16 +45,37 @@ test('the first enum, the first of anyOf or oneOf, a const, and a schema with no
 });
 
 test('the meeting\'s schema gives an answer its repair accepts or rejects by name', () => {
-  const schema = ruleSchema(MEETING_RULE);
+  // The whole answer's schema as the provider is asked for it: the parts' together.
+  const parts = MEETING_PARTS.map((p) => partSchema(p.key) as { properties: Record<string, unknown>; required: string[] });
+  const schema = { type: 'object', properties: Object.assign({}, ...parts.map((p) => p.properties)), required: parts.flatMap((p) => p.required), additionalProperties: false };
   const answer = leastAnswer(schema);
   settled(repair(answer, MEETING_RULE));
   const settings = { ...systemSettings, reactionCap: 3 };
   const ctx: RepairContext = {
-    settings, system: testSystem, boss: testSystem.firstBoss, phase: phaseAt({ startsAt: NOW - 30 * 24 * H, endsAt: NOW + 60 * 24 * H }, NOW, settings),
+    settings: { ...settings, titleMaxLength: 120 }, system: testSystem, boss: testSystem.firstBoss, phase: phaseAt({ startsAt: NOW - 30 * 24 * H, endsAt: NOW + 60 * 24 * H }, NOW, settings),
     bank: 5, now: NOW, boards: new Set([GAMES]), threads: new Set(), isPublic: () => false, successorAllowed: false, successors: new Set(), mods: new Set(), rules: [],
     groups: { conferred: new Map(), capped: new Set(), held: new Set() },
   };
   settled(repairAnswer(answer, ctx));
+});
+
+test('each part of the meeting, answered by the stub from its own schema, passes its part rule and repairAnswer', () => {
+  const settings = { ...systemSettings, reactionCap: 3 };
+  const ctx: RepairContext = {
+    settings: { ...settings, titleMaxLength: 120 }, system: testSystem, boss: testSystem.firstBoss, phase: phaseAt({ startsAt: NOW - 30 * 24 * H, endsAt: NOW + 60 * 24 * H }, NOW, settings),
+    bank: 5, now: NOW, boards: new Set([GAMES]), threads: new Set(), isPublic: () => false, successorAllowed: false, successors: new Set(), mods: new Set(), rules: [],
+    groups: { conferred: new Map(), capped: new Set(), held: new Set() },
+  };
+  assert.deepEqual(MEETING_PARTS.map((p) => p.key), ['moves', 'bundle', 'staff', 'self']);
+  const keys = (a: unknown): string[] => Object.keys(a as object);
+  for (const { key } of MEETING_PARTS) {
+    const answer = leastAnswer(partSchema(key));
+    const shaped = repair(answer, partRule(key));
+    assert.ok(shaped.ok, `${key}: ${JSON.stringify(shaped)}`);
+    const r = repairAnswer(answer, ctx);
+    assert.ok(r.ok, `${key}: ${JSON.stringify(r)}`);
+    assert.deepEqual(keys(answer), key === 'moves' ? ['moves', 'inherited'] : []);
+  }
 });
 
 test('chatter\'s schema, asked for a title and offered cards, gives an answer repairChatter accepts or rejects by name', () => {
@@ -72,22 +94,23 @@ const base = {
   persona: { selfPrompt: 'You are Mod One.' }, office: 'mod', offices: testSystem.offices, pronouns: PRONOUN_PRESETS.they, order: 'Watch Games.',
   career: { led: [], offices: [{ office: 'mod', since: '2026-10-01T00:00:00Z', until: null, cause: 'seed' }] },
   memory: { hobby: { name: 'knitting', since: 'today', from: 'a friend' }, opinions: [], grudges: [], wheelhouse: [], realWorld: [], marks: [] },
+  see: { now: 0, seen: () => null }, diary: [], looseEnds: [], takesACard: 'You read a card\'s words as the author\'s own.',
   notes: [], rules: [{ board: GAMES, number: 2, predicate: 'noDoublePost', param: null, band: 'moderate' }],
   allowance: 2, beat: [{ id: GAMES, name: 'Games' }], ruleDaysMost: 7, expiryLeastHours: 24,
 } as const;
-const limits = { threadPosts: 8, excerptChars: 300, titleMaxLength: 100 };
+const limits = { titleMaxLength: 100, postMaxLength: 4000 };
 const mctx = { allowance: 2, beat: [GAMES], ruleDaysMost: 7, expiryLeastHours: 24 };
 
 test('a filing\'s schema, with and without a move on offer and in both modes, gives an answer repairFiling accepts or rejects by name', () => {
   const filing = (over: Partial<FilingInput> = {}): FilingInput => ({
-    ...(base as unknown as FilingInput), board: { name: 'Games', premise: 'Talk about games.' }, thread: null,
-    post: { name: 'Bob', pronouns: she, body: 'Odyssey.' }, charges: [{ rule: 'Rule 2', band: 'moderate', cause: 'rule' }], limits, ...over,
+    ...(base as unknown as FilingInput), board: { name: 'Games', premise: 'Talk about games.' }, title: null, read: readThread([{ act: 'a1', seq: 1, at: '2026-11-01T00:00:00Z', author: 'c1', name: 'Bob', pronouns: she, body: 'Odyssey.', replyTo: null, quotes: [], poll: null, plays: [], reactions: {}, rewoundTo: null }], { self: null, must: ['a1'] }, { readMost: 1000, now: 0, seen: () => null, origin: null }),
+    charges: [{ rule: 'Rule 2', band: 'moderate', cause: 'rule' }], limits, ...over,
   });
   for (const over of [{}, { allowance: 0, beat: [] }, { mode: 'move' as const, said: 'Filed.' }]) {
     const { schema } = filingPrompt(filing(over));
     const answer = leastAnswer(schema);
     settled(repair(answer, FILING_RULE));
-    const out = repairFiling(answer, mctx);
+    const out = repairFiling(answer, mctx, 4000);
     assert.ok(out.dropped.every((d) => d.predicate.length > 0));
   }
 });

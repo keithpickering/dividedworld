@@ -4,12 +4,13 @@
  * plan's section 7 lists what is compared; section 3 says where the build departs from the board
  * by a decision, and each departure is named where it sets a `buildName` or a box mode.
  *
- * The hand is the cards part's (the glass build plan, Part 3): the board draws three postcards fanned
- * through the HUD's seam, so the build is pressed on the hand button before it is read, which opens
- * the hand ("Hand, 3 postcards, open"; the board's button is unopened, the cards standing as the
- * armed card leaves them). The board's second card is the armed one; arming is cards Task 3's, so the
- * build's second Whoops! stands in the hand unarmed and the board's third, the one plain Whoops!,
- * is the build's second.
+ * The hand is the cards part's (the glass build plan, Part 3), and the hand-arc design
+ * (docs/plans/2026-11-12-hand-arc-design.md, section 5) is the departure: the board draws three postcards
+ * fanned through the HUD's seam, the build an arc with one face per kind. So the build is pressed on the
+ * hand button, then on Whoops! (which arms it and closes the arc), then on the hand button again, which
+ * opens the arc with Whoops! armed and lifted ("Hand, 3 postcards, open"; the board's button is
+ * unopened). The board's two Whoops! are the build's one, "2 in hand", and its armed one is compared by
+ * its name only.
  *
  * Left out until the part that builds them (the glass build plan, Part 3, the cards):
  *  - the splat itself on #41, which is pixels (the board's is a drawing in the same ink, the build's a
@@ -38,13 +39,15 @@ import type { BoardManifest } from '../board-match.ts';
  */
 const STICK = 'Stick Around, Sweet, Move. Hold a reader on a post., common postcard';
 const WHOOPS = 'Whoops!, Salty, Move. Splat a post in ink., common postcard';
+/* The hand arc draws one face per kind, so the board's two Whoops! are the build's one, "2 in hand" (the hand-arc design, section 5). */
+const WHOOPS_2 = `${WHOOPS}, 2 in hand`;
 /* The card mechanic (docs/plans/2026-11-01-card-plays-plan.md, Task 7) adds each card's play and rarity to its name: a departure from the board. */
 
 const manifest: BoardManifest = {
   board: '01-main',
   size: { width: 1440, height: 1120 },
   build: { moment: '01-main' },
-  press: [{ role: 'button', name: 'Hand, 3 postcards' }, { role: 'button', name: WHOOPS }],
+  press: [{ role: 'button', name: 'Hand, 3 postcards' }, { role: 'button', name: WHOOPS_2 }, { role: 'button', name: 'Hand, 3 postcards' }],
   landmarks: [
     /*
      * The banner: Index and the instance's boards. The board's Search is not built (section 3). The board draws its rows across
@@ -58,10 +61,11 @@ const manifest: BoardManifest = {
      * docs/research/2026-11-06-board-look/), and it stands 33px lower (the banner's top margin, its 16px padding, the 31px name and the
      * frame, 9.4px more in the bar's own height).
      */
-    { id: 'nav', role: 'navigation', name: 'Main', box: 'height', type: false, buildShift: { y: 33, height: 9.4 } },
-    { id: 'nav-index', role: 'link', name: 'Index', within: 'nav', box: 'height', type: false, buildShift: { y: 36, height: 7 } },
+    { id: 'nav', role: 'navigation', name: 'Main', box: 'height', type: false, buildShift: { y: 47.69, height: 9.4 } },
+    { id: 'nav-index', role: 'link', name: 'Index', within: 'nav', box: 'height', type: false, buildShift: { y: 49.69, height: 7 } },
     { id: 'nav-general', role: 'link', name: 'General', within: 'nav', origin: 'nav-index', box: 'position', type: false, buildShift: { x: 34.4 } },
-    { id: 'nav-system', role: 'link', name: 'The System', buildName: 'Staff Announcements', within: 'nav', origin: 'nav-index', box: 'position', type: false, buildShift: { x: 72.2 } },
+    /* The bar is Divided World's own seven boards (instances/divided-world/index.ts: the launch design), so Staff Announcements, the staff board, stands after the five boards the drawing never held: 715.45px from Index where the board draws the staff board's link at 94.66px, which is the content the instance holds, not a place the drawing moved. */
+    { id: 'nav-system', role: 'link', name: 'The System', buildName: 'Staff Announcements', within: 'nav', origin: 'nav-index', box: 'position', type: false, buildShift: { x: 715.45 } },
 
     /*
      * The thread's own landmarks (the crumb, the title and its pager, and each post's author, rank, post line, permalink and actions) are
@@ -90,34 +94,46 @@ const manifest: BoardManifest = {
      */
     { id: 'hud', role: 'region', name: 'Game HUD', type: false },
     { id: 'hud-name', role: 'text', name: 'Pipewrench', within: 'hud' },
-    { id: 'hud-class', role: 'text', name: 'Heel', within: 'hud' },
-    { id: 'hud-secret', role: 'text', name: 'Only you see this', within: 'hud' },
+    /* Weights: the board's 700 is the `strong` weight, 800, in the glass's text (the weight scale), and the tracking is the `label` step (0.09em, 1.8px at 20px where the board draws 1.5px; within the match's 0.5px): the weight and tracking scales' mapping of the board's literals (docs/plans/2026-12-03-glass-language-design.md section 10). */
+    { id: 'hud-class', role: 'text', name: 'Heel', within: 'hud', buildType: { weight: 800 } },
+    { id: 'hud-secret', role: 'text', name: 'Only you see this', buildName: 'Secret', within: 'hud', buildShift: { width: -93.2 }, buildType: { weight: 800 } }, // #1147: the HUD's class badge says "Secret" (the owner, 2026-11-26), 84.4px where the board's "Only you see this" is 182.4; 4.8px wider than it was by the `strong` weight and the `label` tracking (the weight and tracking scales, docs/plans/2026-12-03-glass-language-design.md section 10)
     { id: 'hud-swap', role: 'combobox', name: 'Swap mask', within: 'hud' },
     /* The wallet's name is web Task 3's (section 3, the fifth departure). */
-    { id: 'hud-orbs', role: 'img', name: 'Aura: 4.62 of 6.00 settled, about 0.30 more estimated', buildName: 'Wallet 4.62 of 6 orbs, 0.30 pending until the next settlement (estimate)', within: 'hud', type: false },
-    { id: 'hud-estimate', role: 'text', name: '+0.30 est.', within: 'hud' },
-    { id: 'hud-clock', role: 'text', name: 'Next settlement', within: 'hud', box: 'position' },
+    /* The orbs stand 7px lower than the board draws them (5px before the spacing scale): the aura's top margin is the `s` step, 12px where the board draws 10px, and the legend's own height, the `label` role's 20px line, is 2px taller than the board's (docs/plans/2026-12-03-glass-language-design.md section 10). */
+    { id: 'hud-orbs', role: 'img', name: 'Aura: 4.62 of 6.00 settled, about 0.30 more estimated', buildName: 'Wallet 4.62 of 6 orbs, 0.30 pending until the next settlement (estimate)', within: 'hud', type: false, buildShift: { y: 7 } },
+    /* The estimate is the `read` role's 22px at the `strong` weight, 800 where the board draws 700: 6.1px wider and, with the orbs' own gap (the `s` step, 12px where the board draws 10px), 6.1px left (docs/plans/2026-12-03-glass-language-design.md section 10). */
+    { id: 'hud-estimate', role: 'text', name: '+0.30 est.', within: 'hud', buildShift: { x: -6.1, width: 6.1 }, buildType: { weight: 800 } },
+    /*
+     * The right side's restyle (PR #951, the owner's): the clock and Alerts over Menu and Hand are one step apart, the pair of rows centered on the
+     * plate and the lower row stood left by the glass's lean, so Hand's edge carries on from Alerts' and Menu's from the clock (engine/ui/frame/frame.css,
+     * `--kb-hud-lean`). Each part that moved is held to where it stands now: the clock 22px right and 9px down, over Menu's leaning edge; Alerts 11px
+     * down; Menu, its word and its key cap 15px up and 1.4px left (the row's width now sets its left); Hand 15px up and 13.4px left by the lean. The corner's gaps are the spacing scale's `l` step, 24px
+     * where the board draws 20px (docs/plans/2026-12-03-glass-language-design.md section 10): the rows stand 4px further apart and the lean runs 0.7px further. The clock's label is "Next settle", the owner's
+     * old-video-game shortening, so it holds one line beside Alerts at 125% text and clears the hand's first card at 100%.
+     */
+    { id: 'hud-clock', role: 'text', name: 'Next settlement', buildName: 'Next settle', within: 'hud', box: 'position', buildShift: { x: 22, y: 9 }, buildType: { weight: 800 } },
     /*
      * Menu's box, then its word and its Esc key cap each by its own type. The build hides the key cap
      * from the accessibility tree and takes the button's name from its word (engine/ui/frame/Hud.tsx),
      * where the board sets aria-label over a visible key cap, which axe's label-in-name rule refuses;
      * so the button's first text differs between the two, and its type is read from each part instead.
      */
-    { id: 'hud-menu', role: 'button', name: 'Menu', within: 'hud', type: false },
-    { id: 'hud-menu-word', role: 'text', name: 'Menu', within: 'hud-menu' },
+    { id: 'hud-menu', role: 'button', name: 'Menu', within: 'hud', type: false, buildShift: { x: -1.4, y: -15 } },
+    { id: 'hud-menu-word', role: 'text', name: 'Menu', within: 'hud-menu', buildShift: { x: 0.2, y: -15 } },
     /* The Menu button's Esc key cap, a <kbd> with no role. The AURA label beside the orbs is not in section 7's list. */
-    { id: 'hud-esc', role: 'text', name: 'ESC', within: 'hud' },
-    { id: 'hud-hand', role: 'button', name: 'Hand, 3 postcards', buildName: 'Hand, 3 postcards, open', within: 'hud' },
+    { id: 'hud-esc', role: 'text', name: 'ESC', within: 'hud', buildShift: { x: -3.8, y: -14.5, width: 4, height: -1 } },
+    { id: 'hud-hand', role: 'button', name: 'Hand, 3 postcards', buildName: 'Hand, 3 postcards, open', within: 'hud', buildShift: { x: -13.4, y: -15 } },
     /* The fanned postcards at -11, -1 and 10 degrees: each a button by its name, compared by the turned card's bounds. */
-    { id: 'card-stick', role: 'button', name: 'Stick Around, Sweet postcard', buildName: STICK, type: false },
-    { id: 'card-whoops-armed', role: 'button', name: 'Whoops!, Salty postcard, armed: pick a post', buildName: `${WHOOPS}, armed: pick a post`, type: false },
+    { id: 'card-stick', role: 'button', name: 'Stick Around, Sweet postcard', buildName: STICK, type: false, buildShift: { x: -13.4, y: -15 } },
     /*
-     * The fan's last card is held inside the window (frame.css `.kb-hand-card`, the glass polish's layout check refusing an overflow), so it stands
-     * 36px further left than the board draws it: compared by its size.
+     * The hand-arc design's section 5 departs from the board here. The board's middle card is armed and raised 48px in the open fan; the build arms
+     * by closing the arc, so the match presses the hand button, Whoops! and the hand button again, and the armed card stands lifted (upright, higher
+     * and larger) where the board draws it in the fan. So the armed card and its tag are found, and their boxes are not compared. The board's third
+     * card, the plain Whoops!, is not drawn: the build has one face per kind, Whoops! with "2 in hand", so no `card-whoops` entry.
      */
-    { id: 'card-whoops', role: 'button', name: 'Whoops!, Salty postcard', buildName: WHOOPS, type: false, box: 'size' },
-    /* The armed card's floating tag. */
-    { id: 'armed-tag', role: 'text', name: 'Armed · pick a post' },
+    { id: 'card-whoops-armed', role: 'button', name: 'Whoops!, Salty postcard, armed: pick a post', buildName: `${WHOOPS_2}, armed: pick a post`, type: false, box: 'none' },
+    /* The armed card's floating tag: the hand-arc design's section 5 departure, by its box. */
+    { id: 'armed-tag', role: 'text', name: 'Armed · pick a post', box: 'none' },
   ],
 };
 

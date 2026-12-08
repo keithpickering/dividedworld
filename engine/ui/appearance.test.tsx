@@ -1,5 +1,6 @@
-import { describe, expect, test } from 'vitest';
-import { applyAppearance, motionReduced, resolveAppearance, smokeLevel, textSize } from './appearance.ts';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { applyAppearance, motionReduced, resolveAppearance, smokeLevel, stageEffects, textSize } from './appearance.ts';
+import { SPLASH_KEY, SPLASH_TOKENS, parseStored } from './frame/splash/stored.ts';
 import type { GlassTheme, ThemeOption } from './types.ts';
 
 const themes: ThemeOption[] = [
@@ -7,9 +8,31 @@ const themes: ThemeOption[] = [
   { key: 'midnight', name: 'Midnight', href: '/midnight.css', modes: 'dark', preview: {} },
 ];
 
+const fire = { moving: '/fire.gif', still: '/fire.png', height: 56, clear: 40, credit: { work: 'Fire', author: 'A. Painter', source: 'https://example.com/fire', license: 'CC BY-SA 3.0', licenseUrl: 'https://example.com/by-sa' } };
+
+describe('a theme\'s banner art', () => {
+  const art: ThemeOption[] = [...themes, { key: 'flames', name: 'Flames', href: '/flames.css', modes: 'dark', preview: {}, banner: fire }];
+  test('resolves with its theme, and a theme without art resolves to none', () => {
+    expect(resolveAppearance({ theme: 'flames', motion: 'system' }, art)).toMatchObject({ key: 'flames', banner: fire });
+    expect(resolveAppearance({ theme: 'midnight', motion: 'system' }, art)).toMatchObject({ key: 'midnight', banner: null });
+  });
+  test('is put on the root as the properties frame.css paints, with the theme\'s key, and taken off with a theme that has none', () => {
+    const root = document.documentElement;
+    applyAppearance(document, { theme: 'flames', motion: 'system' }, art);
+    expect(root.getAttribute('data-kb-theme')).toBe('flames');
+    expect(root.style.getPropertyValue('--kb-banner-art-moving')).toBe('url("/fire.gif")');
+    expect(root.style.getPropertyValue('--kb-banner-art-still')).toBe('url("/fire.png")');
+    expect(root.style.getPropertyValue('--kb-banner-art-height')).toBe('56px');
+    expect(root.style.getPropertyValue('--kb-banner-art-clear')).toBe('40px');
+    applyAppearance(document, { theme: 'midnight', motion: 'system' }, art);
+    expect(root.getAttribute('data-kb-theme')).toBe('midnight');
+    for (const p of ['--kb-banner-art-moving', '--kb-banner-art-still', '--kb-banner-art-height', '--kb-banner-art-clear']) expect(root.style.getPropertyValue(p), p).toBe('');
+  });
+});
+
 describe('the theme a preference resolves to', () => {
   test('"system" is the house theme, following the device', () => {
-    expect(resolveAppearance({ theme: 'default', motion: 'system' }, themes)).toEqual({ href: '/house.css', mode: null, motion: null, feel: 'smooth' });
+    expect(resolveAppearance({ theme: 'default', motion: 'system' }, themes)).toEqual({ key: 'house', href: '/house.css', banner: null, mode: null, motion: null, feel: 'smooth' });
   });
   test('the default theme in a mode the player chose', () => {
     expect(resolveAppearance({ theme: 'default', mode: 'light', motion: 'system' }, themes)).toMatchObject({ href: '/house.css', mode: 'light' });
@@ -17,7 +40,7 @@ describe('the theme a preference resolves to', () => {
     expect(resolveAppearance({ theme: 'default', mode: 'system', motion: 'system' }, themes).mode).toBe(null);
   });
   test('a stored dark theme, once the migration has rewritten it, reads back as the default theme in dark', () => {
-    expect(resolveAppearance({ theme: 'default', mode: 'dark', motion: 'system' }, themes)).toEqual({ href: '/house.css', mode: 'dark', motion: null, feel: 'smooth' });
+    expect(resolveAppearance({ theme: 'default', mode: 'dark', motion: 'system' }, themes)).toEqual({ key: 'house', href: '/house.css', banner: null, mode: 'dark', motion: null, feel: 'smooth' });
   });
   test('the first theme resolves whatever its key is: the engine names no theme', () => {
     const odd: ThemeOption[] = [{ key: 'ink', name: 'Ink', href: '/ink.css', modes: 'both', preview: {} }];
@@ -26,16 +49,16 @@ describe('the theme a preference resolves to', () => {
   });
   test('a one-mode theme fixes the mode whatever mode says, and the stored mode is left alone', () => {
     const pref = { theme: 'midnight', mode: 'light' as const, motion: 'system' as const };
-    expect(resolveAppearance(pref, themes)).toEqual({ href: '/midnight.css', mode: 'dark', motion: null, feel: 'smooth' });
+    expect(resolveAppearance(pref, themes)).toEqual({ key: 'midnight', href: '/midnight.css', banner: null, mode: 'dark', motion: null, feel: 'smooth' });
     expect(pref.mode).toBe('light');
     /* choosing the house theme again returns the player's own mode */
     expect(resolveAppearance({ ...pref, theme: 'default' }, themes)).toMatchObject({ href: '/house.css', mode: 'light' });
   });
   test('an instance theme with one mode is that mode', () => {
-    expect(resolveAppearance({ theme: 'midnight', motion: 'system' }, themes)).toEqual({ href: '/midnight.css', mode: 'dark', motion: null, feel: 'smooth' });
+    expect(resolveAppearance({ theme: 'midnight', motion: 'system' }, themes)).toEqual({ key: 'midnight', href: '/midnight.css', banner: null, mode: 'dark', motion: null, feel: 'smooth' });
   });
   test('a theme the instance no longer offers falls back to the house theme on the device', () => {
-    expect(resolveAppearance({ theme: 'gone', motion: 'system' }, themes)).toEqual({ href: '/house.css', mode: null, motion: null, feel: 'smooth' });
+    expect(resolveAppearance({ theme: 'gone', motion: 'system' }, themes)).toEqual({ key: 'house', href: '/house.css', banner: null, mode: null, motion: null, feel: 'smooth' });
   });
   test('a motion the engine does not know follows the device', () => {
     expect(resolveAppearance({ theme: 'default', motion: 'Reduce' as 'reduce' }, themes).motion).toBe(null);
@@ -52,8 +75,8 @@ describe('the theme a preference resolves to', () => {
     expect(resolveAppearance({ theme: 'default', motion: 'system' }, themes)).toMatchObject({ motion: null, feel: 'smooth' });
   });
   test('a stored Snappy survives a theme and a mode chosen beside it', () => {
-    expect(resolveAppearance({ theme: 'default', mode: 'dark', motion: 'snappy' }, themes)).toEqual({ href: '/house.css', mode: 'dark', motion: 'full', feel: 'snappy' });
-    expect(resolveAppearance({ theme: 'midnight', mode: 'light', motion: 'snappy' }, themes)).toEqual({ href: '/midnight.css', mode: 'dark', motion: 'full', feel: 'snappy' });
+    expect(resolveAppearance({ theme: 'default', mode: 'dark', motion: 'snappy' }, themes)).toEqual({ key: 'house', href: '/house.css', banner: null, mode: 'dark', motion: 'full', feel: 'snappy' });
+    expect(resolveAppearance({ theme: 'midnight', mode: 'light', motion: 'snappy' }, themes)).toEqual({ key: 'midnight', href: '/midnight.css', banner: null, mode: 'dark', motion: 'full', feel: 'snappy' });
   });
 });
 
@@ -121,7 +144,7 @@ describe('the glass\'s three preferences on the page', () => {
       standard: { '--kb-glass-text': { value: '#f1ecff', tags: ['body'] } },
       high: { '--kb-glass-text': { value: '#ffffff', tags: ['body'] } },
     },
-    smoke: { recipes: {}, surfaces: {} }, calm: { opacity: 0.85, feather: 32 }, sizes: {}, fonts: [], classes: {}, orbs: { gradients: [], body: {} },
+    smoke: { recipes: {}, surfaces: {} }, calm: { opacity: 0.85, feather: 32 }, type: {}, weights: {}, leadings: {}, trackings: {}, space: {}, measures: {}, fonts: [], classes: {}, orbs: { gradients: [], body: {} },
   } as unknown as GlassTheme;
   const marks = () => ['data-kb-smoke-level', 'data-kb-contrast', 'data-kb-text-size', 'data-kb-glass-key'].map((a) => root.getAttribute(a));
 
@@ -161,5 +184,117 @@ describe('the glass\'s three preferences on the page', () => {
     expect(marks()).toEqual([null, null, null, 'standard']);
     expect(smokeLevel()).toBe('full');
     expect(textSize()).toBe(100);
+  });
+});
+
+describe('the front door stages the effects mark over the account\'s', () => {
+  const effects = () => document.documentElement.getAttribute('data-kb-effects');
+  const apply = (e?: 'standard' | 'bright') => applyAppearance(document, { theme: 'default', motion: 'system', ...(e ? { effects: e } : {}) }, themes);
+  afterEach(() => { document.documentElement.removeAttribute('data-kb-effects'); });
+
+  test('a stage marks bright, a later standard preference keeps it, and the release puts back what was last asked', () => {
+    apply('standard');
+    const release = stageEffects('bright');
+    expect(effects()).toBe('bright');
+    apply('standard');
+    expect(effects()).toBe('bright');
+    release();
+    expect(effects()).toBeNull();
+    apply('bright');
+    const again = stageEffects('bright');
+    apply('standard');
+    apply('bright');
+    again();
+    expect(effects()).toBe('bright');
+  });
+
+  test('staging standard over a preference of bright removes the mark while held', () => {
+    apply('bright');
+    expect(effects()).toBe('bright');
+    const release = stageEffects('standard');
+    expect(effects()).toBeNull();
+    apply('bright');
+    expect(effects()).toBeNull();
+    release();
+    expect(effects()).toBe('bright');
+  });
+
+  test('a release twice, or after a newer stage, releases only its own', () => {
+    apply('bright');
+    const first = stageEffects('bright');
+    const second = stageEffects('standard');
+    expect(effects()).toBeNull();
+    first();
+    first();
+    expect(effects()).toBeNull();
+    second();
+    expect(effects()).toBe('bright');
+  });
+
+  test('stage, release, stage (a StrictMode double effect): held after the second, back to the preference after its release', () => {
+    apply('standard');
+    stageEffects('bright')();
+    const release = stageEffects('bright');
+    expect(effects()).toBe('bright');
+    release();
+    expect(effects()).toBeNull();
+  });
+});
+
+describe('remembering the splash colors once the theme is on', () => {
+  const root = document.documentElement;
+  const link = () => document.querySelector<HTMLLinkElement>('link#kb-theme');
+  const colors = ['#101010', '#fafafa', '#202020', '#303030', '#404040', '#505050', '#606060', '#707070'];
+  const setup = () => {
+    document.querySelector('link#kb-theme')?.remove();
+    localStorage.clear();
+    SPLASH_TOKENS.forEach((t, i) => root.style.setProperty(t, colors[i]!));
+  };
+  afterEach(() => {
+    SPLASH_TOKENS.forEach((t) => root.style.removeProperty(t));
+    localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  test('a new href writes on the link\'s load and not before', () => {
+    setup();
+    applyAppearance(document, { theme: 'default', motion: 'system' }, themes);
+    expect(localStorage.getItem(SPLASH_KEY)).toBeNull();
+    link()!.dispatchEvent(new Event('load'));
+    expect(parseStored(localStorage.getItem(SPLASH_KEY))).toMatchObject({ mode: 'light', fixed: false, motion: null });
+  });
+
+  test('the same href with its sheet already there writes at once', () => {
+    setup();
+    applyAppearance(document, { theme: 'default', motion: 'system' }, themes);
+    Object.defineProperty(link()!, 'sheet', { value: {}, configurable: true });
+    applyAppearance(document, { theme: 'default', mode: 'dark', motion: 'reduce' }, themes);
+    expect(parseStored(localStorage.getItem(SPLASH_KEY))).toMatchObject({ mode: 'dark', fixed: true, motion: 'reduce' });
+  });
+
+  test('ten applies leave one media listener, and a change writes only while the mode follows the device', () => {
+    setup();
+    let dark = false;
+    const handlers: Array<() => void> = [];
+    const adds = vi.fn((_: string, h: () => void) => { handlers.push(h); });
+    vi.stubGlobal('matchMedia', () => ({ get matches() { return dark; }, addEventListener: adds, removeEventListener: () => {} }));
+    for (let i = 0; i < 10; i++) applyAppearance(document, { theme: 'default', motion: 'system' }, themes);
+    expect(adds).toHaveBeenCalledTimes(1);
+    dark = true;
+    handlers[0]!();
+    expect(parseStored(localStorage.getItem(SPLASH_KEY))).toMatchObject({ mode: 'dark', fixed: false });
+    localStorage.clear();
+    applyAppearance(document, { theme: 'default', mode: 'light', motion: 'system' }, themes);
+    handlers[0]!();
+    expect(localStorage.getItem(SPLASH_KEY)).toBeNull();
+    vi.unstubAllGlobals();
+  });
+
+  test('applies of one href made before the load leave the latest appearance stored, not the first', () => {
+    setup();
+    applyAppearance(document, { theme: 'default', mode: 'dark', motion: 'reduce' }, themes);
+    applyAppearance(document, { theme: 'default', mode: 'light', motion: 'full' }, themes);
+    link()!.dispatchEvent(new Event('load'));
+    expect(parseStored(localStorage.getItem(SPLASH_KEY))).toMatchObject({ mode: 'light', fixed: true, motion: 'full' });
   });
 });

@@ -6,6 +6,15 @@ import { controlsWithoutFocusIndicator, focusedIndicator } from './focus.ts';
 /* These specs inject axe and poison styles into the page; the site's policy (e2e/csp.spec.ts holds it) would block them. */
 test.use({ bypassCSP: true });
 
+/**
+ * How far a post's top is below the toolbar's bottom edge. The browser toolbar (docs/plans/2026-12-06-browser-toolbar-design.md, section 8) is fixed over the
+ * top of the board and the page's scroll-padding-top keeps what is scrolled to clear of it, so "at the top of the view" is measured from where the
+ * toolbar ends, read from the toolbar itself and not a literal. A post still left far down the view fails the bound.
+ */
+async function belowToolbar(post: Locator): Promise<number> {
+  return post.evaluate((el) => Math.round(el.getBoundingClientRect().top - document.querySelector('.kb-tb')!.getBoundingClientRect().bottom));
+}
+
 const PAGES = ['/', '/b/general', '/characters', '/settings'];
 /* A glass page is ready when its menu bar is; a board page when its Game HUD is. */
 const GLASS = new Set(['/characters', '/settings']);
@@ -101,7 +110,7 @@ for (const how of ['Back', 'Esc'] as const) {
     /* Read down to a post past the first screen: it is the one at the top of the view. */
     const post = page.locator('#post-6');
     await post.evaluate((el) => el.scrollIntoView({ block: 'start' }));
-    await expect.poll(() => post.evaluate((el) => Math.round(el.getBoundingClientRect().top))).toBeLessThan(40);
+    await expect.poll(() => belowToolbar(post)).toBeLessThan(40);
     await page.getByRole('region', { name: 'Game HUD' }).getByRole('button', { name: 'Menu' }).click();
     await expect(page.getByRole('navigation', { name: 'Menu' })).toBeVisible();
     expect(new URL(page.url()).pathname).toBe('/characters');
@@ -127,7 +136,7 @@ test('Esc pressed the moment the menu opens, at full motion, returns to the same
   const thread = new URL(page.url()).pathname;
   const post = page.locator('#post-6');
   await post.evaluate((el) => el.scrollIntoView({ block: 'start' }));
-  await expect.poll(() => post.evaluate((el) => Math.round(el.getBoundingClientRect().top))).toBeLessThan(40);
+  await expect.poll(() => belowToolbar(post)).toBeLessThan(40);
   await page.getByRole('region', { name: 'Game HUD' }).getByRole('button', { name: 'Menu' }).click();
   /* The moment the glass is in (the board still held under it): an Esc before that stops the load and leaves the board where it was, which is another test's. */
   await expect(page.locator('[data-kb-world="glass"]')).toBeAttached();
@@ -214,7 +223,7 @@ async function signInWithNoCharacters(page: Page): Promise<void> {
 async function readTo(page: Page, seq: number) {
   const post = page.locator(`#post-${seq}`);
   await post.evaluate((el) => el.scrollIntoView({ block: 'start' }));
-  await expect.poll(() => post.evaluate((el) => Math.round(el.getBoundingClientRect().top))).toBeLessThan(40);
+  await expect.poll(() => belowToolbar(post)).toBeLessThan(40);
   return post;
 }
 
@@ -422,8 +431,9 @@ test('the check sees a focus outline the HUD\'s clip cuts', async ({ page }) => 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/b/general');
   await expect(page.getByRole('region', { name: 'Game HUD' })).toBeVisible();
-  /* The bar's clip drawn 14px short of its foot: Menu's and the hand's outlines reach 6px past their foot, 194px down. */
-  await page.addStyleTag({ content: '.kb-hud-bar { clip-path: inset(0 0 14px 0) !important; }' });
+  /* The bar's clip drawn 31px short of its foot: Menu's and the hand's outlines reach 6px past their foot, 177px down (the lower row's place since the
+     right side's restyle, PR #951; it was 194px, and the clip 14px short). */
+  await page.addStyleTag({ content: '.kb-hud-bar { clip-path: inset(0 0 31px 0) !important; }' });
   expect(await hudOutlinesCut(page)).toEqual(expect.arrayContaining([expect.stringMatching(/Menu: its focus outline is cut by \.kb-hud-bar$/u)]));
 });
 
@@ -461,26 +471,70 @@ test('Stick Around\'s Break free, a chamfered button, shows its focus ring insid
   expect(await ringShows(page, page.getByRole('button', { name: /^Break free/u }))).toBe(true);
 });
 
-/* The hand on a phone holds every card in reach at the narrowest width the brief names (320), with four faces in it. */
+/*
+ * The phone's hand is a swiped row of one card per kind: every card can be brought into the window at the narrowest width the brief names (320), by the ends'
+ * keys, and the middle card is never cut by the window's edge. The moment's hand holds two kinds, which never need the row to scroll, so the check first
+ * widens the hand the way a player does: through the page's own Vending Machine, buying the four kinds the moment's wallet (4.62 orbs) pays for, which makes six.
+ * There is no fixture option for a larger hand; this is the real purchase path on the in-memory backend, and it needs nothing outside the page.
+ */
 for (const width of [320, 390]) {
-  test(`the hand on a phone ${width} wide keeps every card in reach, four faces included`, async ({ page }) => {
+  test(`the hand on a phone ${width} wide, six kinds: every card can be brought into the window, and the middle card is never cut by its edge`, async ({ page }) => {
     await page.setViewportSize({ width, height: 700 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/?fixture=boards&moment=02-phone');
-    const hand = page.getByRole('region', { name: 'Your hand' });
-    if (!(await hand.isVisible())) await page.getByRole('button', { name: /^Hand, \d+ postcards?$/u }).click();
+    const hand = page.getByRole('dialog', { name: 'Your hand' });
+    const button = page.getByRole('button', { name: /^Hand, \d+ postcards?/u });
+    if (!(await hand.isVisible())) await button.click();
+    await page.getByRole('link', { name: 'Vending Machine' }).click();
+    await expect(page).toHaveURL(/vending/u);
+    for (const kind of ['Feelin. Fab', 'Autocorrect', 'You Were Saying.', 'Below the Fold']) {
+      /* The kind's name as a pattern: the apostrophe and question mark of two of them are left to a dot. */
+      await page.getByRole('button', { name: new RegExp(`^Buy ${kind}, `, 'u') }).click();
+      await page.locator('.kb-vending-buy').click();
+      /* The machine says the card is in the hand once the purchase has landed. */
+      await expect(page.getByText(new RegExp(`^${kind} is in your hand`, 'u'))).toBeAttached();
+    }
+    await page.goBack();
+    if (!(await hand.isVisible())) await button.click();
     await expect(hand).toBeVisible();
-    /* A fourth face, as a hand of two kinds, two of each, draws. */
-    await page.locator('.kb-hand-cards > li').first().evaluate((li) => li.parentElement!.append(li.cloneNode(true)));
-    const cut = await page.locator('.kb-hand-cards > li').evaluateAll((items) => items.map((li) => {
-      const r = li.getBoundingClientRect();
-      return r.left < 0 || r.right > window.innerWidth ? `${r.left.toFixed(0)}..${r.right.toFixed(0)}` : null;
-    }).filter(Boolean));
-    expect(cut, 'cards cut off at the screen\'s edge').toEqual([]);
+    const row = page.locator('ul.kb-hand-cards');
+    const cards = page.locator('.kb-hand-cards > li');
+    await expect(cards).toHaveCount(6);
+    const boxes = () => row.evaluate((ul) => {
+      const w = ul.getBoundingClientRect();
+      return {
+        scrollWidth: ul.scrollWidth, clientWidth: ul.clientWidth, scrollLeft: ul.scrollLeft, window: { left: w.left, right: w.right },
+        cards: [...ul.children].map((li) => { const r = li.getBoundingClientRect(); return { left: r.left, right: r.right, middle: li.hasAttribute('data-kb-middle') }; }),
+      };
+    });
+    const insideWindow = (c: { left: number; right: number }, w: { left: number; right: number }) => c.left >= w.left - 0.5 && c.right <= w.right + 0.5;
+    /* The row is wider than its window, so it really scrolls: with fewer cards every check below would pass if scrolling were broken. */
+    const start = await boxes();
+    expect(start.scrollWidth, 'the row is wider than its window').toBeGreaterThan(start.clientWidth);
+    await expect(cards.first().locator('button')).toBeFocused();
+    await page.keyboard.press('End');
+    await expect(cards.last().locator('button')).toBeFocused();
+    await expect.poll(async () => (await boxes()).cards[5]!.middle).toBe(true);
+    await expect.poll(async () => (await boxes()).scrollLeft).toBeGreaterThan(0);
+    let at = await boxes();
+    expect(insideWindow(at.cards[5]!, at.window), `the last card (${JSON.stringify(at.cards[5])}) is inside the window ${JSON.stringify(at.window)}`).toBe(true);
+    await page.keyboard.press('Home');
+    await expect(cards.first().locator('button')).toBeFocused();
+    await expect.poll(async () => (await boxes()).cards[0]!.middle).toBe(true);
+    await expect.poll(async () => (await boxes()).scrollLeft).toBe(0);
+    at = await boxes();
+    expect(insideWindow(at.cards[0]!, at.window), `the first card (${JSON.stringify(at.cards[0])}) is inside the window`).toBe(true);
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    await expect(cards.nth(2).locator('button')).toBeFocused();
+    await expect.poll(async () => (await boxes()).cards[2]!.middle).toBe(true);
+    at = await boxes();
+    expect(insideWindow(at.cards[2]!, at.window), `the middle card (${JSON.stringify(at.cards[2])}) is inside the window`).toBe(true);
   });
 }
 
 /* A change of section within Settings keeps the screen mounted and swaps only its body: the title is never filtered or faded, and focus ends on the section's own link. */
-test('smooth: pressing Settings › The board swaps the body without ever filtering or fading the title, and leaves focus on The board', async ({ page }) => {
+test('smooth: pressing Settings > The board swaps the body without ever filtering or fading the title, and leaves focus on The board', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto('/settings?section=account');
   await page.evaluate(() => { document.documentElement.setAttribute('data-kb-motion', 'full'); document.documentElement.setAttribute('data-kb-motion-feel', 'smooth'); });
@@ -524,4 +578,36 @@ test('smooth: pressing Settings › The board swaps the body without ever filter
   expect(h1.length).toBeGreaterThan(2);
   expect(bad, 'ancestors of the shown title with a filter or a fade').toEqual([]);
   await expect(nav.getByRole('link', { name: 'The board' })).toBeFocused();
+});
+
+test('the emailed link\'s panel: its button is reached and pressed by keyboard, and focus lands on the signed-in sentence', async ({ page }) => {
+  await page.goto('/b/general');
+  await page.getByRole('link', { name: 'Who keeps reacting with a thumbs up?', exact: true }).click();
+  await expect(page.getByRole('textbox', { name: 'Your reply' })).toBeVisible();
+  const thread = new URL(page.url()).pathname;
+  await page.goto('/settings?section=account');
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByRole('region', { name: 'Game HUD' }).getByRole('link', { name: 'Sign in' })).toBeVisible();
+  const goInApp = (to: string) => page.evaluate((p) => { history.pushState(null, '', p); window.dispatchEvent(new PopStateEvent('popstate')); }, to);
+  await goInApp('/sign-in');
+  await page.getByLabel('Email address').fill('demo-player@example.test');
+  await page.keyboard.press('Enter');
+  await expect(page.getByLabel('Code from the email')).toBeVisible();
+  await goInApp('/');
+  await expect(page.getByLabel('Code from the email')).toHaveCount(0);
+  await goInApp(`/sign-in?next=${encodeURIComponent(thread)}#token_hash=test-link-hash-0123456789_ABCDEF`);
+  /* The panel's first sentence has focus as it stands, and the button is the next stop. */
+  const lead = page.getByText('This link signs you in. It works once.');
+  await expect(lead).toBeFocused();
+  const press = page.getByRole('button', { name: 'Sign in', exact: true });
+  await page.keyboard.press('Tab');
+  await expect(press).toBeFocused();
+  await page.keyboard.press('Enter');
+  const signedIn = page.getByText('You are signed in as demo-player@example.test.');
+  await expect(signedIn).toBeFocused();
+  /* Continue is the next stop, and Enter on it lands on the thread. */
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Continue' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL((u) => u.pathname === thread);
 });

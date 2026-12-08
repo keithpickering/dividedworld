@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" aria-hidden="true">
+<g fill="#d24a2c" fill-rule="evenodd">
+<path d="M54 58 C42 36 14 30 14 48 C14 66 38 66 54 58 Z M47 54 C36 46 24 44 24 49 C24 54 36 57 47 54 Z"/>
+<path d="M54 58 C66 36 94 30 94 48 C94 66 70 66 54 58 Z M61 54 C72 46 84 44 84 49 C84 54 72 57 61 54 Z"/>
+<path d="M48 64 L30 98 L42 94 L54 70 Z"/>
+<path d="M60 64 L78 98 L66 94 L54 70 Z"/>
+</g>
+<rect x="46" y="48" width="16" height="20" rx="4" fill="#f2a58f"/>
+</svg>

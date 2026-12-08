@@ -1,19 +1,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyCap, estimateForOwner, settle, shareEntries, type LedgerEntry } from './settle.ts';
-import type { ClassInput, ClassRules, Earning, Instance, InputAct, InputReaction, SettlementInput } from './types.ts';
-import { systemSettings, testSystem, testGroups } from './test-system.ts';
+import { applyCap, entryKey, estimateForOwner, lineKey, settle, shareEntries, type LedgerEntry } from './settle.ts';
+import type { ClassInput, ClassRules, Quadrant, Earning, Instance, InputAct, InputReaction, SettlementInput } from './types.ts';
+import { systemSettings, testCosmeticsContent, testSystem, testGroups } from './test-system.ts';
 
 /* Two fake classes. "fan" earns a vote per whole excited-positive vote and loses one per bored-negative
-   vote, each naming the reaction's time; "quiet" earns a flat 7 per post and records every input it is given. */
+   vote, each naming the reaction's time, kind and votes (so the crowd floor's shield sees it paid); "quiet" earns a flat 7 per post and records every input it is given. */
 const seen: ClassInput[] = [];
 const fan: ClassRules = {
   key: 'fan',
   name: 'Fan',
   earn: (input, settings) =>
     input.received.flatMap((r): Earning[] =>
-      r.quadrant === 'excitedPositive' ? [{ reason: 'fan.love', amount: settings.vote * r.votes, act: r.act, quadrant: r.quadrant, at: r.at }]
-      : r.quadrant === 'boredNegative' ? [{ reason: 'fan.groan', amount: -settings.vote * r.votes, act: r.act, quadrant: r.quadrant, at: r.at }]
+      r.quadrant === 'excitedPositive' ? [{ reason: 'fan.love', amount: settings.vote * r.votes, votes: r.votes, act: r.act, quadrant: r.quadrant, at: r.at, kind: r.kind }]
+      : r.quadrant === 'boredNegative' ? [{ reason: 'fan.groan', amount: -settings.vote * r.votes, votes: r.votes, act: r.act, quadrant: r.quadrant, at: r.at, kind: r.kind }]
       : []),
 };
 const quiet: ClassRules = {
@@ -24,7 +24,7 @@ const quiet: ClassRules = {
 
 const instance: Instance = {
   key: 'test-world',
-  system: testSystem,
+  system: testSystem, withdrawn: [],
   name: 'Test World',
   classes: [fan, quiet],
   cards: [{ key: 'splat', name: 'Splat', alignment: 'salty', rarity: 'common', playPrice: () => 0, canApply: () => ({ ok: true, value: undefined }), validateConfig: (c) => ({ ok: true, value: c }) }],
@@ -36,12 +36,12 @@ const instance: Instance = {
     { key: 'tomato', emoji: '🍅', quadrant: 'excitedNegative' },
   ],
   settings: {
-    walletCap: 600, vote: 10, halving: 0.5, reactionCap: 3, charactersPerPlayer: 6, settlementCron: '17 8 * * *', viewCountCron: '41 * * * *', invitesPerPlayer: 3, inviteLifetime: { unit: 'day', count: 7 }, editGrace: { unit: 'minute', count: 2 }, presenceWindow: { unit: 'minute', count: 5 }, presenceNames: 15, presencePollSeconds: 30, setLasts: { unit: 'day', count: 7 }, reachRarity: { character: 'uncommon', thread: 'rare', board: 'legendary' }, reachLasts: { character: { unit: 'day', count: 7 }, thread: { unit: 'day', count: 1 }, board: { unit: 'day', count: 1 } }, hints: { least: 10, share: 0.6, split: 0.3, window: { unit: 'minute', count: 360 } }, toastDefaults: ['quote'],
-    settlementLength: { unit: 'day', count: 1 }, seasonLength: { unit: 'month', count: 3 }, turnCooldown: { unit: 'day', count: 30 }, registrationMode: 'invite', postMaxLength: 20000, titleMaxLength: 120, postsPerPage: 20, hotReplies: 10, searchLanguage: 'english', searchRankPool: 5000, cardSettings: {}, economy: { 'splat.price': 100 }, ...systemSettings,
+    walletCap: 600, vote: 10, halving: 0.5, revealPerk: 0.2, debateDays: 3, reactionCap: 3, postEffects: 8, crowdPayEach: 2, crowdFloor: 2, crowdPayMost: 10, charactersPerPlayer: 6, settlementCron: '17 8 * * *', viewCountCron: '41 * * * *', invitesPerPlayer: 3, inviteLifetime: { unit: 'day', count: 7 }, editGrace: { unit: 'minute', count: 2 }, presenceWindow: { unit: 'minute', count: 5 }, presenceNames: 15, presencePollSeconds: 30, setLasts: { unit: 'day', count: 7 }, reachRarity: { character: 'uncommon', thread: 'rare', board: 'legendary' }, reachLasts: { character: { unit: 'day', count: 7 }, thread: { unit: 'day', count: 1 }, board: { unit: 'day', count: 1 } },  jobGraceMinutes: {}, hints: { least: 10, share: 0.6, split: 0.3, window: { unit: 'minute', count: 360 } }, toastDefaults: ['quote'],
+    settlementLength: { unit: 'day', count: 1 }, seasonLength: { unit: 'month', count: 3 }, turnCooldown: { unit: 'day', count: 30 }, registrationMode: 'invite', postMaxLength: 20000, pollOptionsMax: 10, pollQuestionMax: 200, pollOptionMax: 100, pollLastsMin: { unit: 'hour', count: 1 }, pollLastsMax: { unit: 'day', count: 14 }, titleMaxLength: 120, postsPerPage: 20, hotReplies: 10, searchLanguage: 'english', searchRankPool: 5000, cardSettings: {}, economy: { 'splat.price': 100 }, ...systemSettings,
   },
   ranks: [{ name: 'Rookie', from: 0 }], groups: testGroups, pipStyles: [{ key: 'default', name: 'Default', full: '●', empty: '○' }], boards: [{ slug: 'general', name: 'General', description: '' }],
-  copy: { announcementsThreadTitle: 'S{season} Promos' },
-  packs: [], machine: [],
+  copy: { rosterThreadTitle: 'S{season} Promos' },
+  packs: [], machine: [], ...testCosmeticsContent,
 };
 
 const H = 3_600_000;
@@ -1132,7 +1132,21 @@ const cardsWorld: Instance = {
     { ...splat, key: 'cheer', alignment: 'sweet', play: 'set', trap: { trigger: { on: 'visit' } } },
     { ...splat, key: 'calmBoost', gimmick: { kind: 'earn', quadrants: ['calmPositive'], by: 0.1 } },
     { ...splat, key: 'fireBoost', gimmick: { kind: 'earn', reactions: ['fire'], by: 0.5 } },
+    { ...splat, key: 'laughBoost', gimmick: { kind: 'earn', reactions: ['laughing'], by: 0.5 } },
     { ...splat, key: 'dustBoost', gimmick: { kind: 'earn', quadrants: ['calmPositive'], by: 1e-8 } },
+    { ...splat, key: 'castBoost', reaches: ['character'] as const, gimmick: { kind: 'earn', quadrants: ['calmPositive'], by: 0.1 } },
+    { ...splat, key: 'calmHalf', gimmick: { kind: 'earn', quadrants: ['calmPositive'], flat: 0.5 } },
+    { ...splat, key: 'calmHalfB', reaches: ['character'] as const, gimmick: { kind: 'earn', quadrants: ['calmPositive'], flat: 0.5 } },
+    { ...splat, key: 'calmWhole', gimmick: { kind: 'earn', quadrants: ['calmPositive'], flat: 1 } },
+    { ...splat, key: 'fireFlat', gimmick: { kind: 'earn', reactions: ['fire'], flat: 0.5 } },
+    { ...splat, key: 'heartFlat', gimmick: { kind: 'earn', reactions: ['heart'], flat: 1 } },
+    { ...splat, key: 'teaFlat', gimmick: { kind: 'earn', reactions: ['tea'], flat: 0.25 } },
+    { ...splat, key: 'tomatoFlat', gimmick: { kind: 'earn', reactions: ['tomato'], flat: 0.5 } },
+    { ...splat, key: 'heatFlat', gimmick: { kind: 'earn', quadrants: ['excitedPositive'], flat: 0.25 } },
+    { ...splat, key: 'heatChillFlat', gimmick: { kind: 'earn', quadrants: ['excitedPositive', 'boredNegative'], flat: 0.5 } },
+    { ...splat, key: 'cardFlat', gimmick: { kind: 'earn', quadrants: ['calmPositive'], flat: 0.5, acts: ['card', 'spring'] } },
+    { ...splat, key: 'dustFlat', gimmick: { kind: 'earn', quadrants: ['calmPositive'], flat: 1e-8 } },
+    { ...splat, key: 'softCushion', gimmick: { kind: 'cushion', share: 0.5 } },
   ],
 };
 function springBoard(castBy: string, extra: InputAct[] = [], unscoredTargets: SettlementInput['unscoredTargets'] = []): SettlementInput {
@@ -1211,6 +1225,87 @@ test('a face-down Move that lands by a quote is one play on the quoter: its spri
   assert.deepEqual(landings.map((c) => c.act), ['laid']);
 });
 
+/* How the room took what a play is scored against (docs/plans/2026-11-18-face-thunder-plan.md, Task 1): "lens" records every card it
+   played. The target is Eve's post `tp`, or a staff post, or the cast a Reversal's spring caught; Ann's two masks are the caster's
+   player, so one's votes never count toward the lean of what the other's card is scored against. */
+const lensPlays: ClassInput['cardsPlayed'][number][] = [];
+const lens: ClassRules = { key: 'lens', name: 'Lens', earn: (input) => { lensPlays.push(...input.cardsPlayed); return []; } };
+const lensWorld: Instance = {
+  ...instance,
+  classes: [...instance.classes, lens],
+  cards: [
+    ...instance.cards,
+    { ...splat, key: 'sugar', alignment: 'sweet' },
+    { ...splat, key: 'plain', alignment: 'pepperoni' },
+    { ...splat, key: 'catch', play: 'set', trap: { trigger: { on: 'cast' } } },
+  ],
+};
+function lensBoard(acts: InputAct[], reactions: InputReaction[], over: Partial<SettlementInput> = {}): SettlementInput {
+  return {
+    window: { id: 'w1', from: FROM, to: TO },
+    characters: [
+      { id: 'ann-lens', player: 'ann', classes: [{ class: 'lens', from: 0 }] },
+      { id: 'ann-quiet', player: 'ann', classes: [{ class: 'quiet', from: 0 }] },
+      ...['bob', 'cat', 'dee', 'eve'].map((p) => ({ id: `${p}-1`, player: p, classes: [{ class: 'quiet', from: 0 }] })),
+    ],
+    acts,
+    reactions,
+    ...over,
+  };
+}
+const playsOf = (input: SettlementInput, options?: Parameters<typeof settle>[2]) => { lensPlays.length = 0; settle(input, lensWorld, options); return [...lensPlays]; };
+const onTp = (): InputAct[] => [post('tp', 'eve-1', FROM + 1 * H), { id: 'k1', character: 'ann-lens', kind: 'card', at: FROM + 2 * H, thread: 't1', target: 'tp', card: 'splat' }];
+
+test('a play is handed how the room took its target: positive shares minus negative, each player one vote', () => {
+  const lean = playsOf(lensBoard(onTp(), [react('tp', 'bob', 'bob-1', 'zzz', FROM + 3 * H), react('tp', 'cat', 'cat-1', 'zzz', FROM + 4 * H), react('tp', 'dee', 'dee-1', 'fire', FROM + 5 * H)]))[0]!.targetLean;
+  assert.equal(lean, -1, 'two players booed it and one cheered');
+});
+test('the caster\'s own player\'s votes, from any mask, are left out of the target\'s lean', () => {
+  const lean = playsOf(lensBoard(onTp(), [react('tp', 'bob', 'bob-1', 'zzz', FROM + 3 * H), react('tp', 'ann', 'ann-quiet', 'zzz', FROM + 4 * H)]))[0]!.targetLean;
+  assert.equal(lean, -1, 'Ann booing from her other mask is not counted');
+});
+test('one player\'s heat and cheer on the target are half a vote each, and cancel', () => {
+  const lean = playsOf(lensBoard(onTp(), [react('tp', 'bob', 'bob-1', 'tomato', FROM + 3 * H), react('tp', 'bob', 'bob-1', 'fire', FROM + 4 * H)]))[0]!.targetLean;
+  assert.equal(lean, 0);
+});
+test('a target\'s lean reads every reaction up to the window\'s end, those before the window included', () => {
+  const acts: InputAct[] = [post('tp', 'eve-1', FROM - 10 * H), onTp()[1]!];
+  const lean = playsOf(lensBoard(acts, [react('tp', 'bob', 'bob-1', 'zzz', FROM - 5 * H), react('tp', 'cat', 'cat-1', 'zzz', FROM - 4 * H)]))[0]!.targetLean;
+  assert.equal(lean, -2, 'no reaction reached it in the window');
+});
+test('a target nobody reacted to has a lean of 0', () => {
+  assert.equal(playsOf(lensBoard(onTp(), []))[0]!.targetLean, 0);
+});
+test('a staff post\'s lean is read from its own reactions', () => {
+  const acts: InputAct[] = [{ id: 'k1', character: 'ann-lens', kind: 'card', at: FROM + 2 * H, thread: 't1', target: 'boss', card: 'splat' }];
+  const staff = { id: 'boss', kind: 'post' as const, at: FROM + 1 * H, thread: 't1', staff: true as const };
+  const lean = playsOf(lensBoard(acts, [react('boss', 'bob', 'bob-1', 'zzz', FROM + 3 * H), react('boss', 'cat', 'cat-1', 'tomato', FROM + 4 * H)], { unscoredTargets: [staff] }))[0]!.targetLean;
+  assert.equal(lean, -2);
+});
+test('with the shared vote off, each reaction is a vote of its own in the lean', () => {
+  const reactions = [react('tp', 'bob', 'bob-1', 'zzz', FROM + 3 * H), react('tp', 'bob', 'bob-1', 'tomato', FROM + 4 * H), react('tp', 'bob', 'bob-1', 'zzz', FROM + 5 * H)];
+  assert.equal(playsOf(lensBoard(onTp(), reactions))[0]!.targetLean, -1, 'settled: one player, one vote');
+  assert.equal(playsOf(lensBoard(onTp(), reactions), { sharedVote: false, halving: false })[0]!.targetLean, -3, 'estimated: three reactions');
+});
+test('a spring that caught a cast is handed how that cast reads this window; a play on a post is handed none', () => {
+  const springOn = (castCard: string, staffCard?: string) => {
+    const acts: InputAct[] = [
+      post('ap', 'ann-lens', FROM + 1 * H),
+      ...(staffCard === undefined ? [{ id: 'cast', character: 'bob-1', kind: 'card' as const, at: FROM + 2 * H, thread: 't1', target: 'ap', card: castCard }] : []),
+      { id: 'sp', character: 'ann-lens', kind: 'spring', at: FROM + 3 * H, thread: 't1', target: 'ap', card: 'catch', by: staffCard === undefined ? 'cast' : 'visit' },
+    ];
+    const unscoredTargets = staffCard === undefined ? [] : [{ id: 'visit', kind: 'post' as const, at: FROM + 1 * H, thread: 't1', staff: true as const, card: staffCard }];
+    return playsOf(lensBoard(acts, staffCard === undefined ? [react('cast', 'cat', 'cat-1', 'tomato', FROM + 4 * H)] : [], { unscoredTargets })).find((c) => c.act === 'sp')!;
+  };
+  assert.equal(springOn('splat').targetReadsAs, 'salty', 'a Salty cast');
+  assert.equal(springOn('sugar').targetReadsAs, 'sweet', 'a Sweet cast');
+  assert.equal(springOn('plain').targetReadsAs, 'salty', 'a Pepperoni cast a third player booed');
+  assert.equal(springOn('x', 'splat').targetReadsAs, 'salty', 'a staff cast keeps its own alignment');
+  assert.equal(springOn('x', 'sugar').targetReadsAs, 'sweet');
+  assert.ok(!('targetReadsAs' in springOn('x', 'plain')), 'a Pepperoni staff cast has no room to read it');
+  assert.ok(!('targetReadsAs' in playsOf(lensBoard(onTp(), []))[0]!), 'a play on a post');
+});
+
 function earnBoard(gimmicks: InputAct[], reactions: InputReaction[]): SettlementInput {
   return {
     window: { id: 'w1', from: FROM, to: TO },
@@ -1231,7 +1326,7 @@ test('an earn gimmick raises positive earnings from its quadrants inside its win
   ]), cardsWorld);
   assert.equal(amountOf(r, 'tom-1', 'kinded.nod'), 30);
   assert.equal(amountOf(r, 'tom-1', 'card.boost'), 1, '10% of the one vote inside [at, ends)');
-  assert.deepEqual(r.entries.find((e) => e.reason === 'card.boost')!.params, { card: 'calmBoost' });
+  assert.deepEqual(r.entries.find((e) => e.reason === 'card.boost')!.params, { card: 'calmBoost', by: 0.1 });
 });
 test('an earn gimmick never raises a negative earning, and one from a quadrant it does not name is left alone', () => {
   const r = settle(earnBoard([onTom('g1', 'calmBoost', FROM + 2 * H)], [
@@ -1249,6 +1344,40 @@ test('an earn gimmick that names a reaction raises that reaction and leaves anot
   assert.equal(amountOf(r, 'tom-1', 'kinded.nod'), 20);
   assert.equal(amountOf(r, 'tom-1', 'card.boost'), 5, 'half of the fire vote only');
 });
+/* A post-local reaction (Overreaction): its kind is not one of the instance's, so the row carries its own quadrant. */
+const local = (act: string, player: string, character: string, kind: string, at: number, quadrant?: Quadrant): InputReaction => ({ ...react(act, player, character, kind, at), ...(quadrant ? { quadrant } : {}) });
+test('a post-local reaction pays a Face as a fire does, and costs a Jabroni as a zzz does, by the quadrant it was sent with', () => {
+  const run = (kind: string, quadrant?: Quadrant) => settle(earnBoard([], [local('tp1', 'bob', 'bob-1', kind, FROM + 5 * H, quadrant)]), cardsWorld);
+  assert.equal(amountOf(run('x-1f480', 'excitedPositive'), 'tom-1', 'kinded.nod'), amountOf(run('fire'), 'tom-1', 'kinded.nod'), 'paid as a fire');
+  assert.equal(amountOf(run('x-1f480', 'excitedPositive'), 'tom-1', 'kinded.nod'), 10);
+  assert.equal(amountOf(run('x-1f480', 'boredNegative'), 'tom-1', 'kinded.groan'), amountOf(run('zzz'), 'tom-1', 'kinded.groan'), 'costs as a zzz');
+  assert.equal(amountOf(run('x-1f480', 'boredNegative'), 'tom-1', 'kinded.groan'), -10);
+});
+test('the instance\'s map wins over a quadrant sent with one of its own kinds', () => {
+  const run = (quadrant?: Quadrant) => settle(earnBoard([], [local('tp1', 'bob', 'bob-1', 'fire', FROM + 5 * H, quadrant)]), cardsWorld);
+  assert.equal(amountOf(run('boredNegative'), 'tom-1', 'kinded.nod'), amountOf(run(), 'tom-1', 'kinded.nod'), 'paid as a fire does');
+  assert.equal(amountOf(run('boredNegative'), 'tom-1', 'kinded.nod'), 10);
+  assert.equal(amountOf(run('boredNegative'), 'tom-1', 'kinded.groan'), 0, 'not costed as a zzz');
+});
+test('the estimate\'s lift counts a post-local reaction by its sent quadrant', () => {
+  const b = base();
+  const input: SettlementInput = {
+    ...b,
+    characters: [...b.characters, { id: 'cat-thief', player: 'cat', classes: [{ class: 'thief', from: 0 }] }],
+    acts: [...b.acts, { id: 'k1', character: 'cat-thief', kind: 'card', at: FROM + 3 * H + 30, thread: 't1', target: 'p1', card: 'splat' }],
+    reactions: [local('p1', 'bob', 'bob-1', 'x-1f480', FROM + 5 * H, 'excitedPositive')],
+  };
+  const thunder = estimateForOwner(input, withClasses(thief), 'cat').lines.filter((l) => l.reason === 'thief.thunder');
+  assert.deepEqual(thunder.map((l) => [l.act, l.at, l.amount]), [['k1', FROM + 5 * H, 10]], 'one line, at the local reaction\'s time');
+});
+test('a post-local reaction sent with no quadrant is an unknown kind, as before', () => {
+  assert.throws(() => settle(earnBoard([], [local('tp1', 'bob', 'bob-1', 'x-1f480', FROM + 5 * H)]), cardsWorld), /reaction kind "x-1f480"/);
+});
+test('an earn gimmick naming a reaction leaves a post-local reaction of the same quadrant alone', () => {
+  const r = settle(earnBoard([onTom('g1', 'laughBoost', FROM + 2 * H)], [local('tp1', 'bob', 'bob-1', 'x-1f480', FROM + 5 * H, 'excitedPositive')]), cardsWorld);
+  assert.equal(amountOf(r, 'tom-1', 'kinded.nod'), 10);
+  assert.equal(amountOf(r, 'tom-1', 'card.boost'), 0);
+});
 test('a gimmick on a post raises that post\'s earnings alone, and two gimmicks each raise on their own', () => {
   const onPost: InputAct = { id: 'g2', character: 'tom-1', kind: 'card', at: FROM + 2 * H, thread: 't1', target: 'tp1', card: 'fireBoost', ends: FROM + 20 * H };
   const r = settle(earnBoard([onPost], [react('tp1', 'bob', 'bob-1', 'fire', FROM + 5 * H), react('tp2', 'cat', 'cat-1', 'fire', FROM + 5 * H)]), cardsWorld);
@@ -1257,7 +1386,7 @@ test('a gimmick on a post raises that post\'s earnings alone, and two gimmicks e
     react('tp1', 'bob', 'bob-1', 'tea', FROM + 5 * H), react('tp1', 'cat', 'cat-1', 'fire', FROM + 5 * H),
   ]), cardsWorld);
   assert.equal(amountOf(both, 'tom-1', 'card.boost'), 1 + 5, 'the calm vote by 10%, the fire vote by 50%');
-  assert.deepEqual(both.entries.filter((e) => e.reason === 'card.boost').map((e) => [e.params, e.amount]), [[{ card: 'calmBoost' }, 1], [{ card: 'fireBoost' }, 5]], 'one entry per card, each naming its own');
+  assert.deepEqual(both.entries.filter((e) => e.reason === 'card.boost').map((e) => [e.params, e.amount]), [[{ card: 'calmBoost', by: 0.1 }, 1], [{ card: 'fireBoost', by: 0.5 }, 5]], 'one entry per card, each naming its own');
   assert.equal(both.details.filter((d) => d.reason === 'card.boost').reduce((s, d) => s + d.amount, 0), 6, 'the log\'s lines add up to the entries');
 });
 test('two Earn cards on different posts split each boost entry over its own card\'s posts alone', () => {
@@ -1285,7 +1414,7 @@ test('a boost that rounds to nothing makes no card.boost entry', () => {
 test('the same card on a character and on one of its posts is one entry, each play boosting', () => {
   const onPost: InputAct = { id: 'g2', character: 'tom-1', kind: 'card', at: FROM + 2 * H, thread: 't1', target: 'tp1', card: 'calmBoost', ends: FROM + 20 * H };
   const r = settle(earnBoard([onTom('g1', 'calmBoost', FROM + 2 * H), onPost], [react('tp1', 'bob', 'bob-1', 'tea', FROM + 5 * H)]), cardsWorld);
-  assert.deepEqual(r.entries.filter((e) => e.reason === 'card.boost').map((e) => [e.params, e.amount]), [[{ card: 'calmBoost' }, 2]]);
+  assert.deepEqual(r.entries.filter((e) => e.reason === 'card.boost').map((e) => [e.params, e.amount]), [[{ card: 'calmBoost', by: 0.1 }, 2]]);
 });
 test('an earn gimmick played before the window, still up in it, boosts the window\'s earnings', () => {
   const r = settle(earnBoard([onTom('g1', 'calmBoost', FROM - 2 * H, FROM + 10 * H)], [react('tp1', 'bob', 'bob-1', 'tea', FROM + 5 * H), react('tp1', 'cat', 'cat-1', 'tea', FROM + 11 * H)]), cardsWorld);
@@ -1468,6 +1597,7 @@ const payWorld: Instance = {
     { ...splat, key: 'toll', gimmick: { kind: 'ride', share: 0.5 } },
     { ...splat, key: 'chess', play: 'set', trap: { trigger: { on: 'cast' }, outcome: { kind: 'ride', share: 1 } }, catches: () => 'splat' },
     { ...splat, key: 'offday', scoresAs: true },
+    { ...splat, key: 'cushion', play: 'set', trap: { trigger: { on: 'cast' }, match: { upTo: 'common' }, outcome: { kind: 'ride', share: 0.25, every: true } } },
   ],
 };
 const WHO = ['tom', 'ann', 'bob', 'cat', 'dee', 'eve', 'fay'];
@@ -1581,6 +1711,25 @@ test('a ride spring pays a whole vote per vote in its quadrant on the cast that 
   assert.equal(ride(later, 'tom-1'), 10, 'a later window pays the votes it holds, with no end');
   assert.equal(ride(settle(payBoard([cast('cast', 'tom-2'), spring()], votes), payWorld), 'tom-1'), 0, 'a cast by the setter\'s own player');
 });
+test('an every ride spring with no quadrant pays a quarter of a vote per other player\'s vote in all four quadrants, and Ann keeps her own pay', () => {
+  const { quadrant: _q, ...noQuadrant } = spring({ card: 'cushion' });
+  const votes = [react('cast', 'bob', 'bob-1', 'fire', FROM + 5 * H), react('cast', 'cat', 'cat-1', 'tea', FROM + 6 * H), react('cast', 'dee', 'dee-1', 'zzz', FROM + 7 * H), react('cast', 'eve', 'eve-1', 'tomato', FROM + 8 * H), react('cast', 'tom', 'tom-2', 'fire', FROM + 9 * H)];
+  const r = settle(payBoard([cast(), noQuadrant], votes), payWorld);
+  assert.equal(ride(r, 'tom-1'), 10, 'four votes by others at a quarter of a vote (2.5) each; Tom\'s own player\'s pays nothing');
+  assert.deepEqual(r.entries.find((e) => e.reason === 'card.ride')!.params, { card: 'cushion' });
+  assert.equal(r.details.filter((d) => d.reason === 'card.ride').length, 4);
+  assert.deepEqual(r.entries.filter((e) => e.character === 'ann-1'), settle(payBoard([cast()], votes), payWorld).entries.filter((e) => e.character === 'ann-1'), 'Ann is paid as without it');
+  const est = estimateForOwner(payBoard([cast(), noQuadrant], votes), payWorld, 'tom').lines.filter((l) => l.reason === 'card.ride');
+  assert.equal(est.length, 4, 'the estimate shows the same lines to Tom\'s player');
+  assert.equal(est.reduce((n, l) => n + l.amount, 0), 10);
+  assert.equal(ride(settle(payBoard([cast(), spring({ card: 'cushion' })], votes), payWorld), 'tom-1'), 10, 'a quadrant on an every ride\'s spring is not read');
+});
+test('a named ride spring pays only its quadrant, and one with no quadrant pays nothing', () => {
+  const votes = [react('cast', 'bob', 'bob-1', 'tea', FROM + 5 * H), react('cast', 'cat', 'cat-1', 'fire', FROM + 6 * H)];
+  assert.equal(ride(settle(payBoard([cast(), spring()], votes), payWorld), 'tom-1'), 10, 'chess pays its calm vote only');
+  const { quadrant: _q, ...noQuadrant } = spring();
+  assert.equal(ride(settle(payBoard([cast(), noQuadrant], votes), payWorld), 'tom-1'), 0, 'a chess spring with no quadrant');
+});
 test('a ride spring pays nothing for a vote by the setter\'s own player, on another mask', () => {
   const r = settle(payBoard([cast(), spring()], [react('cast', 'tom', 'tom-2', 'tea', FROM + 5 * H), react('cast', 'bob', 'bob-1', 'tea', FROM + 6 * H)]), payWorld);
   assert.equal(ride(r, 'tom-1'), 10, 'only Bob\'s calm vote pays');
@@ -1634,8 +1783,1286 @@ test('card payouts are in no class\'s total, the log adds up to the entries, and
   const paid = r.entries.filter((e) => e.reason.startsWith('card.'));
   assert.ok(paid.length >= 3, 'a skim, a ride gimmick and a ride spring were all paid');
   const total = r.entries.reduce((s, e) => s + e.amount, 0);
-  assert.equal(Object.values(r.byClass).reduce((s, x) => s + x, 0), total - paid.reduce((s, e) => s + e.amount, 0), 'no payout in byClass');
+  const floor = r.entries.filter((e) => e.reason === 'crowd.floor');
+  assert.ok(floor.length > 0, 'the quiet class pays neither tea nor fire, so the crowd floor is paid');
+  assert.equal(Object.values(r.byClass).reduce((s, x) => s + x, 0), total - [...paid, ...floor].reduce((s, e) => s + e.amount, 0), 'no payout and no floor in byClass');
   for (const e of r.entries) assert.equal(r.details.filter((d) => d.character === e.character && d.reason === e.reason && d.params?.card === e.params?.card).reduce((s, d) => s + d.amount, 0), e.amount, `${e.character} ${e.reason}`);
   const shuffled: SettlementInput = { ...input, characters: [...input.characters].reverse(), acts: [...input.acts].reverse(), reactions: [...input.reactions].reverse() };
   assert.deepEqual(settle(shuffled, payWorld), r);
+});
+
+/* Earns that do not add, and an earn a cast card carries (docs/plans/2026-11-11-card-notes-part-4-plan.md, Task 1). */
+const castOn = (id: string, character: string, card: string, at: number, on: string, ends: number = FROM + 20 * H): InputAct => ({ id, character, kind: 'card', at, thread: 't1', card, reach: 'character', on, ends });
+test('a cast earn on another player\'s character boosts that character\'s earnings, by the target\'s player, and pays the caster nothing', () => {
+  const r = settle(earnBoard([castOn('g1', 'bob-1', 'castBoost', FROM + 2 * H, 'tom-1', FROM + 10 * H)], [
+    react('tp1', 'cat', 'cat-1', 'tea', FROM + 5 * H),
+    react('tp1', 'dee', 'dee-1', 'tea', FROM + 12 * H),
+  ]), cardsWorld);
+  assert.equal(amountOf(r, 'tom-1', 'card.boost'), 1, 'inside [at, ends) only');
+  const boost = r.entries.find((e) => e.reason === 'card.boost')!;
+  assert.equal(boost.player, 'tom');
+  assert.deepEqual(boost.params, { card: 'castBoost', by: 0.1 });
+  assert.equal(r.entries.filter((e) => e.player === 'bob' && e.reason === 'card.boost').length, 0, 'the caster is paid nothing for it');
+});
+/* The flat Earn (docs/plans/2026-11-16-settlement-engine-plan.md, Task 2): a share of a vote for each vote, to any class, on posts unless the
+   card names `acts`. The test classes: "kinded" gains from every quadrant but a groan and loses from a groan, "quiet" pays nothing for a vote. */
+function flatBoard(gimmicks: InputAct[], reactions: InputReaction[], extra: InputAct[] = [], over: Partial<SettlementInput> = {}): SettlementInput {
+  return {
+    window: { id: 'w1', from: FROM, to: TO },
+    characters: [
+      { id: 'tom-1', player: 'tom', classes: [{ class: 'kinded', from: 0 }] },
+      { id: 'tom-2', player: 'tom', classes: [{ class: 'quiet', from: 0 }] },
+      { id: 'uma-1', player: 'uma', classes: [{ class: 'quiet', from: 0 }] },
+      ...['bob', 'cat', 'dee', 'eve', 'fay'].map((p) => ({ id: `${p}-1`, player: p, classes: [{ class: 'quiet', from: 0 }] })),
+    ],
+    acts: [post('tp1', 'tom-1', FROM + 1 * H), post('tp2', 'tom-1', FROM + 1 * H + 1), post('up1', 'uma-1', FROM + 1 * H), ...extra, ...gimmicks],
+    reactions,
+    ...over,
+  };
+}
+const onUma = (id: string, card: string, at: number, ends = FROM + 20 * H): InputAct => ({ ...onTom(id, card, at, ends), character: 'uma-1', on: 'uma-1' });
+const onPostBy = (id: string, character: string, card: string, target: string, at: number, ends = FROM + 20 * H): InputAct => ({ id, character, kind: 'card', at, thread: 't1', target, card, ends });
+const boostsOf = (r: ReturnType<typeof settle>) => r.entries.filter((e) => e.reason === 'card.boost');
+const boostTo = (r: ReturnType<typeof settle>, character: string) => amountOf(r, character, 'card.boost');
+
+test('a flat earn pays its share of a vote for a vote in its quadrant to a class that gains there, one that loses there and one that ignores it, the same each', () => {
+  const r = settle(flatBoard([onTom('g1', 'heatChillFlat', FROM + 2 * H), onUma('g2', 'heatChillFlat', FROM + 2 * H)], [
+    react('tp1', 'bob', 'bob-1', 'fire', FROM + 5 * H), react('tp1', 'cat', 'cat-1', 'zzz', FROM + 5 * H), react('up1', 'dee', 'dee-1', 'fire', FROM + 5 * H),
+  ]), cardsWorld);
+  assert.equal(amountOf(r, 'tom-1', 'kinded.nod'), 10, 'tom gains from the fire');
+  assert.equal(amountOf(r, 'tom-1', 'kinded.groan'), -10, 'and loses from the groan');
+  assert.deepEqual(r.details.filter((d) => d.character === 'tom-1' && d.reason === 'card.boost').map((d) => d.amount), [5, 5], 'half a vote (5) each, the gain and the loss alike');
+  assert.equal(boostTo(r, 'tom-1'), 10);
+  assert.equal(boostTo(r, 'uma-1'), 5, 'a class that ignores a vote is paid the same');
+});
+test('a flat earn on a second Act of the window from one voter pays half, and the estimate pays whole', () => {
+  const input = flatBoard([onTom('g1', 'calmWhole', FROM + 2 * H)], [react('tp1', 'bob', 'bob-1', 'tea', FROM + 5 * H), react('tp2', 'bob', 'bob-1', 'tea', FROM + 6 * H)]);
+  assert.equal(boostTo(settle(input, cardsWorld), 'tom-1'), 10 + 5, 'a whole vote, then half of one');
+  const estimate = estimateForOwner(input, cardsWorld, 'tom');
+  assert.equal(estimate.entries.filter((e) => e.reason === 'card.boost').reduce((s, e) => s + e.amount, 0), 20, 'each reaction a whole vote');
+  assert.equal(estimate.lines.filter((l) => l.reason === 'card.boost').reduce((s, l) => s + l.amount, 0), 20);
+});
+test('a flat earn that names a reaction kind: one player leaving a heart then a fire is one voter in the settlement (first kind, the heart, pays nothing) and two in the estimate (the fire is its own voter and pays)', () => {
+  const input = flatBoard([onTom('g1', 'fireFlat', FROM + 2 * H)], [react('tp1', 'bob', 'bob-1', 'heart', FROM + 5 * H), react('tp1', 'bob', 'bob-1', 'fire', FROM + 6 * H)]);
+  const lines = estimateForOwner(input, cardsWorld, 'tom').lines.filter((l) => l.reason === 'card.boost');
+  assert.deepEqual(lines.map((l) => [l.at, l.amount]), [[FROM + 6 * H, 5]], 'in the estimate each reaction is a voter of its own: the fire is paid whole at its own time and the heart nothing');
+  assert.equal(boostTo(settle(input, cardsWorld), 'tom-1'), 0, 'the settlement is exact: the voter first kind in the quadrant is the heart, so the fire is not paid');
+});
+test('a flat earn pays nothing outside its time, at its end, in a quadrant it does not name, with no `ends`, or for the character\'s own player', () => {
+  const one = (r: InputReaction, ends: number | null = FROM + 10 * H) => boostTo(settle(flatBoard([onTom('g1', 'calmHalf', FROM + 2 * H, ends)], [r]), cardsWorld), 'tom-1');
+  assert.equal(one(react('tp1', 'bob', 'bob-1', 'tea', FROM + 5 * H)), 5, 'inside it');
+  assert.equal(one(react('tp1', 'bob', 'bob-1', 'tea', FROM + 2 * H - 1)), 0, 'before it');
+  assert.equal(one(react('tp1', 'bob', 'bob-1', 'tea', FROM + 10 * H)), 0, 'at its end');
+  assert.equal(one(react('tp1', 'bob', 'bob-1', 'tea', FROM + 12 * H)), 0, 'after it');
+  assert.equal(one(react('tp1', 'bob', 'bob-1', 'fire', FROM + 5 * H)), 0, 'a quadrant it does not name');
+  assert.equal(one(react('tp1', 'bob', 'bob-1', 'tea', FROM + 5 * H), null), 0, 'a play with no `ends`');
+  assert.equal(one(react('tp1', 'tom', 'tom-2', 'tea', FROM + 5 * H)), 0, 'the character\'s own player');
+});
+test('a flat earn that names a reaction pays it and leaves another of its quadrant and a post-local one alone', () => {
+  const r = settle(flatBoard([onTom('g1', 'fireFlat', FROM + 2 * H)], [
+    react('tp1', 'bob', 'bob-1', 'fire', FROM + 5 * H),
+    react('tp2', 'cat', 'cat-1', 'heart', FROM + 5 * H),
+    local('tp1', 'dee', 'dee-1', 'x-1f480', FROM + 5 * H, 'excitedPositive'),
+  ]), cardsWorld);
+  assert.equal(boostTo(r, 'tom-1'), 5, 'the fire alone');
+});
+test('with no `acts` a flat earn pays on a post and a spin and not on the character\'s card Act; with `acts` it pays on a card Act and a spring Act and not on a post', () => {
+  const extra: InputAct[] = [
+    { id: 'sn', character: 'tom-1', kind: 'spin', at: FROM + 1 * H + 3, thread: 's1' },
+    { id: 'ck', character: 'tom-1', kind: 'card', at: FROM + 1 * H + 4, thread: 't1', target: 'tp1', card: 'splat' },
+    { id: 'sg', character: 'tom-1', kind: 'spring', at: FROM + 1 * H + 5, thread: 't1', target: 'tp1', card: 'splat' },
+  ];
+  const votes = [react('tp1', 'dee', 'dee-1', 'tea', FROM + 5 * H), react('sn', 'eve', 'eve-1', 'tea', FROM + 5 * H), react('ck', 'bob', 'bob-1', 'tea', FROM + 5 * H), react('sg', 'cat', 'cat-1', 'tea', FROM + 5 * H)];
+  const posts = settle(flatBoard([onTom('g1', 'calmWhole', FROM + 2 * H)], votes, extra), cardsWorld);
+  assert.deepEqual(posts.details.filter((d) => d.reason === 'card.boost').map((d) => [d.act, d.amount]).sort(), [['sn', 10], ['tp1', 10]], 'the post and the spin');
+  const cards = settle(flatBoard([onTom('g1', 'cardFlat', FROM + 2 * H)], votes, extra), cardsWorld);
+  assert.deepEqual(cards.details.filter((d) => d.reason === 'card.boost').map((d) => [d.act, d.amount]).sort(), [['ck', 5], ['sg', 5]], 'the card Act and the spring Act');
+});
+test('a voter who first reacted before the play is never paid for, though they add a reaction in its quadrant while it is up', () => {
+  const r = settle(flatBoard([onTom('g1', 'heatChillFlat', FROM + 2 * H)], [
+    react('tp1', 'bob', 'bob-1', 'fire', FROM + 1 * H + 10), react('tp1', 'bob', 'bob-1', 'heart', FROM + 5 * H),
+    react('tp1', 'cat', 'cat-1', 'heart', FROM + 5 * H),
+  ]), cardsWorld);
+  assert.equal(boostTo(r, 'tom-1'), 5, 'Cat alone');
+});
+test('a vote paid in one window that splits to another quadrant in the next, while the play is up, takes back that share\'s pay', () => {
+  const play = onTom('g1', 'calmWhole', FROM + 2 * H, FROM + 100 * H);
+  const first = settle(flatBoard([play], [react('tp1', 'bob', 'bob-1', 'tea', FROM + 5 * H)]), cardsWorld);
+  assert.equal(boostTo(first, 'tom-1'), 10);
+  const second = settle(flatBoard([play], [react('tp1', 'bob', 'bob-1', 'tea', FROM + 5 * H), react('tp1', 'bob', 'bob-1', 'tomato', TO + 3 * H)], [], { window: W2, paid: first.paid }), cardsWorld);
+  assert.equal(boostTo(second, 'tom-1'), -5, 'half the vote left the calm quadrant');
+  assert.ok(boostTo(first, 'tom-1') + boostTo(second, 'tom-1') >= 0, 'the play never costs its holder');
+});
+test('a vote that moves away after the play ended takes back nothing, and one that was there before the play never paid', () => {
+  const ended = onTom('g1', 'calmWhole', FROM + 2 * H, FROM + 10 * H);
+  const first = settle(flatBoard([ended], [react('tp1', 'bob', 'bob-1', 'tea', FROM + 5 * H)]), cardsWorld);
+  const second = settle(flatBoard([ended], [react('tp1', 'bob', 'bob-1', 'tea', FROM + 5 * H), react('tp1', 'bob', 'bob-1', 'tomato', TO + 3 * H)], [], { window: W2, paid: first.paid }), cardsWorld);
+  assert.equal(boostTo(first, 'tom-1'), 10);
+  assert.equal(boostTo(second, 'tom-1'), 0, 'the play had ended');
+  const up = onTom('g1', 'calmWhole', FROM + 2 * H, FROM + 100 * H);
+  const early = settle(flatBoard([up], [react('tp1', 'bob', 'bob-1', 'tea', FROM + 1 * H + 10)]), cardsWorld);
+  const moved = settle(flatBoard([up], [react('tp1', 'bob', 'bob-1', 'tea', FROM + 1 * H + 10), react('tp1', 'bob', 'bob-1', 'tomato', TO + 3 * H)], [], { window: W2, paid: early.paid }), cardsWorld);
+  assert.equal(boostTo(early, 'tom-1') + boostTo(moved, 'tom-1'), 0, 'a vote there before the play was never paid and takes nothing back');
+});
+test('over many seeded sequences of windows, flat earns that name quadrants or reactions never cost the character: all its boost entries sum to zero or more, in the whole and after every window', () => {
+  // A tiny LCG, so every run draws the same few hundred sequences.
+  // Its first outputs of nearby seeds are correlated (seeds 1 to 400 span a narrow band of the first), so each seed's generator discards its first few.
+  const lcg = (seed: number) => { let s = seed >>> 0; const next = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 2 ** 32; }; for (let i = 0; i < 8; i++) next(); return next; };
+  const WINDOWS = 5;
+  const voters = ['bob', 'cat', 'dee', 'eve', 'fay'];
+  // The hot quadrant's two kinds are drawn twice as often, so a voter often leaves two kinds of one quadrant, which is where a kind-named play and a quadrant-named one part.
+  const kinds = ['tea', 'tomato', 'fire', 'heart', 'fire', 'heart', 'tea', 'zzz'];
+  const named = ['calmWhole', 'heatChillFlat', 'heatFlat', 'calmHalf'];
+  const kinded = ['fireFlat', 'heartFlat', 'teaFlat', 'tomatoFlat'];
+  // A vote of 1440 makes every amount a whole number, and the test asserts that, so the bound is exact and no tolerance is allowed: a share of a vote is a fraction with a denominator
+  // that divides 60 (one to six reactions on a post, a fifth and a sixth of a vote), halving weight (a whole, a half) times flat (a quarter, a half, a whole) is a multiple of an eighth, and 60 times 8 divides 1440.
+  // A loss of any size, even one hundredth, fails.
+  const exact: Instance = { ...cardsWorld, settings: { ...cardsWorld.settings, vote: 1440 } };
+  let withTakeBack = 0;
+  let withEarlyFirst = 0;
+  let withManyVoters = 0;
+  let withHot = 0;
+  let wide = 0;
+  let wideTakeBack = 0;
+  let wideKindedCrowd = 0;
+  let wideEarlyFirst = 0;
+  for (let seed = 1; seed <= 400; seed++) {
+    const rand = lcg(seed);
+    const int = (lo: number, hi: number) => lo + Math.floor(rand() * (hi - lo + 1));
+    const pick = <T,>(xs: readonly T[]): T => xs[int(0, xs.length - 1)]!;
+    // Every third seed is hot, so exactly a third of the sequences are: the quarter-vote play of the hot quadrant beside a kind-named play of it, one voter on one post who first reacts early in the hot quadrant and then reacts again,
+    // each time most often a window later, which is where a take-back can be priced by another play than the one that paid. The rest are wide: up to five voters on two posts, plays that start anywhere
+    // and last a few hours or days, and first reactions before, inside and after the plays; any play may name quadrants or reaction kinds.
+    const hot = seed % 3 === 0;
+    if (hot) withHot++; else wide++;
+    const plays: InputAct[] = [];
+    const reactions: InputReaction[] = [];
+    if (hot) {
+      const aAt = FROM + int(0, 8) * H;
+      const mode = int(0, 3);
+      if (mode !== 1) plays.push(onTom('gA', 'heatFlat', aAt, aAt + int(60, 200) * H));
+      if (mode !== 0) {
+        const bAt = FROM + int(0, 8) * H;
+        const bEnds = bAt + int(60, 200) * H;
+        const card = pick(['fireFlat', 'heartFlat']);
+        plays.push(rand() < 0.5 ? onPostBy('gB', 'tom-1', card, pick(['tp1', 'tp2']), bAt, bEnds) : onTom('gB', card, bAt, bEnds));
+      }
+      if (mode === 3) {
+        const cAt = FROM + int(0, 8) * H;
+        plays.push(onTom('gC', pick(kinded), cAt, cAt + int(60, 200) * H));
+      }
+      let at = FROM + int(9, 14) * H + int(0, 59) * 60_000;
+      for (let n = pick([1, 2, 3, 5, 6]); n > 0; n--) {
+        reactions.push(react('tp1', 'bob', 'bob-1', pick(['heart', 'fire', 'tea', 'tomato']), at));
+        at += int(15, 40) * H + int(0, 59) * 60_000;
+      }
+    } else {
+      // One flat earn on the character, and (usually) a second of another size on a post or the character, overlapping in part, each of a quadrant or of a kind.
+      const aAt = FROM + int(0, 70) * H;
+      plays.push(onTom('gA', pick([...named, ...kinded]), aAt, aAt + int(3, 80) * H));
+      if (rand() < 0.8) {
+        const bAt = FROM + int(0, 70) * H;
+        const bEnds = bAt + int(3, 80) * H;
+        const card = pick([...named, ...kinded]);
+        plays.push(rand() < 0.5 ? onPostBy('gB', 'tom-1', card, pick(['tp1', 'tp2']), bAt, bEnds) : onTom('gB', card, bAt, bEnds));
+      }
+      for (const p of voters) {
+        for (const act of ['tp1', 'tp2']) {
+          if (rand() < 0.35) continue;
+          let at = FROM + int(0, WINDOWS * 24 - 30) * H + int(0, 59) * 60_000;
+          for (let n = int(1, 3); n > 0; n--) {
+            reactions.push(react(act, p, `${p}-1`, pick(kinds), at));
+            at += int(1, 40) * H + int(0, 59) * 60_000;
+          }
+        }
+      }
+    }
+    // The guard counts: a voter whose first reaction on an Act is before a play started, and three or more voters.
+    const firstOf = new Map<string, number>();
+    for (const r of reactions) firstOf.set(`${r.act}|${r.player}`, Math.min(firstOf.get(`${r.act}|${r.player}`) ?? Infinity, r.at));
+    const earlyFirst = [...firstOf.values()].some((first) => plays.some((g) => first < g.at));
+    const manyVoters = new Set(reactions.map((r) => r.player)).size >= 3;
+    const hasKinded = plays.some((g) => kinded.includes(g.card ?? ''));
+    if (earlyFirst) withEarlyFirst++;
+    if (manyVoters) withManyVoters++;
+    if (!hot && earlyFirst) wideEarlyFirst++;
+    if (!hot && hasKinded && manyVoters) wideKindedCrowd++;
+    const windows = [...Array(WINDOWS)].map((_, k) => ({ id: `w${k}`, from: FROM + k * 24 * H, to: FROM + (k + 1) * 24 * H }));
+    const paidSoFar = new Map<string, SettlementInput['paid'] extends readonly (infer P)[] | undefined ? P : never>();
+    let all = 0;
+    let sawNegative = false;
+    for (const [k, window] of windows.entries()) {
+      const r = settle(flatBoard(plays, reactions, [], { window, paid: [...paidSoFar.values()] }), exact);
+      for (const p of r.paid) paidSoFar.set(`${p.player}|${p.act}`, p);
+      for (const e of boostsOf(r)) {
+        assert.equal(e.character, 'tom-1');
+        assert.ok(Number.isInteger(e.amount), `seed ${seed}: an amount of ${e.amount} is rounded, so the bound is not exact`);
+        all += e.amount;
+        if (e.amount < 0) sawNegative = true;
+      }
+      assert.ok(all >= 0, `seed ${seed}: after window ${k} the plays have cost the character ${all}`);
+    }
+    assert.ok(all >= 0, `seed ${seed}: the plays cost the character ${all}`);
+    // One play's own lines can sum below zero (the next test), so only the character's boosts as a whole are held to the bound.
+    if (sawNegative) withTakeBack++;
+    if (sawNegative && !hot) wideTakeBack++;
+  }
+  assert.ok(withTakeBack >= 20, `the draws must include take-backs (${withTakeBack}), or the property is not tested`);
+  assert.ok(withEarlyFirst >= 40, `the draws must include a first reaction before a play (${withEarlyFirst}), or the gate is not tested`);
+  assert.ok(withManyVoters >= 80, `the draws must include three or more voters (${withManyVoters}), or crowds are not tested`);
+  assert.ok(withHot >= 80, `the draws must include hot sequences (${withHot})`);
+  assert.ok(wide >= 200, `the draws must include wide sequences (${wide})`);
+  assert.ok(wideTakeBack >= 15, `the wide draws must include take-backs (${wideTakeBack})`);
+  assert.ok(wideKindedCrowd >= 100, `the wide draws must include a kind-named play with three or more voters (${wideKindedCrowd})`);
+  assert.ok(wideEarlyFirst >= 150, `the wide draws must include a first reaction before a play (${wideEarlyFirst})`);
+});
+test('a take-back falls on the largest play still up, so one play\'s lines can sum below zero while the character\'s never do', () => {
+  // A vote of 400, so that no amount rounds. The larger play (heatChillFlat, a half) ends at +10h; the smaller (heatFlat, a quarter) stays up. Bob first reacts while both are up.
+  const bigVote: Instance = { ...cardsWorld, settings: { ...cardsWorld.settings, vote: 400 } };
+  const larger = onTom('big', 'heatChillFlat', FROM + 2 * H, FROM + 10 * H);
+  const smaller = onTom('small', 'heatFlat', FROM + 2 * H, FROM + 100 * H);
+  const first = settle(flatBoard([larger, smaller], [react('tp1', 'bob', 'bob-1', 'fire', FROM + 5 * H)]), bigVote);
+  const second = settle(flatBoard([larger, smaller], [react('tp1', 'bob', 'bob-1', 'fire', FROM + 5 * H), react('tp1', 'bob', 'bob-1', 'tomato', TO + 3 * H)], [], { window: W2, paid: first.paid }), bigVote);
+  const by = (card: string) => [first, second].flatMap((r) => boostsOf(r).filter((e) => (e.params as { card: string }).card === card)).reduce((t, e) => t + e.amount, 0);
+  assert.deepEqual([boostTo(first, 'tom-1'), boostTo(second, 'tom-1')], [200, -50], 'paid under the larger play, taken back under the smaller one that is still up');
+  assert.equal(by('heatChillFlat'), 200);
+  assert.equal(by('heatFlat'), -50);
+  assert.ok(by('heatFlat') < 0 && by('heatChillFlat') > 0, 'one play\'s lines sum below zero');
+  assert.equal(by('heatChillFlat') + by('heatFlat'), 150);
+  assert.ok(boostTo(first, 'tom-1') + boostTo(second, 'tom-1') > 0, 'the character\'s boosts as a whole are above zero');
+});
+/* A play that names a reaction kind applies to a vote line by the kind of the voter's FIRST reaction in the line's quadrant on that Act, which never
+   changes (a reaction cannot be removed). So a line applies the same way when it is paid and when it is taken back, and no play takes back what it
+   did not pay. */
+const bigVote1200: Instance = { ...cardsWorld, settings: { ...cardsWorld.settings, vote: 1200 } };
+const W3 = { id: 'wed', from: TO + 24 * H, to: TO + 48 * H };
+test('a flat earn that names a reaction kind applies by the voter\'s first reaction in the quadrant, so it never takes back what it did not pay', () => {
+  const play = onTom('g1', 'fireFlat', FROM + 2 * H, FROM + 100 * H);
+  const heart = react('tp1', 'bob', 'bob-1', 'heart', FROM + 5 * H);
+  const fire = react('tp1', 'bob', 'bob-1', 'fire', TO + 3 * H);
+  const away = react('tp1', 'bob', 'bob-1', 'tomato', TO + 24 * H + 3 * H);
+  const one = settle(flatBoard([play], [heart]), bigVote1200);
+  const two = settle(flatBoard([play], [heart, fire], [], { window: W2, paid: one.paid }), bigVote1200);
+  const three = settle(flatBoard([play], [heart, fire, away], [], { window: W3, paid: two.paid }), bigVote1200);
+  assert.deepEqual([one, two, three].map((r) => boostTo(r, 'tom-1')), [0, 0, 0], 'the first reaction there was a heart, not the fire the play names: nothing paid, so nothing taken back');
+});
+test('a flat earn that names a reaction kind prices a take-back by the play that paid it: paid on the first kind, then another kind of the quadrant, then another quadrant', () => {
+  const play = onTom('g1', 'fireFlat', FROM + 2 * H, FROM + 100 * H);
+  const fire = react('tp1', 'bob', 'bob-1', 'fire', FROM + 5 * H);
+  const heart = react('tp1', 'bob', 'bob-1', 'heart', TO + 3 * H);
+  const away = react('tp1', 'bob', 'bob-1', 'tomato', TO + 24 * H + 3 * H);
+  const one = settle(flatBoard([play], [fire]), bigVote1200);
+  const two = settle(flatBoard([play], [fire, heart], [], { window: W2, paid: one.paid }), bigVote1200);
+  const three = settle(flatBoard([play], [fire, heart, away], [], { window: W3, paid: two.paid }), bigVote1200);
+  assert.deepEqual([one, two, three].map((r) => boostTo(r, 'tom-1')), [600, 0, -200], 'a half of 1200 paid; the heart is the same quadrant as the fire, so no share moves and the amount is 0; the tomato takes back a third of it');
+  assert.ok(boostTo(one, 'tom-1') + boostTo(two, 'tom-1') + boostTo(three, 'tom-1') >= 0);
+});
+test('a quadrant-named earn and a kind-named earn on one character never leave it below zero (heart, then fire, then six teas)', () => {
+  // A vote of 1440, so that no amount rounds: shares of a half and an eighth, flats of a quarter and a half.
+  const vote: Instance = { ...cardsWorld, settings: { ...cardsWorld.settings, vote: 1440 } };
+  const plays = [onTom('quad', 'heatFlat', FROM + 2 * H, FROM + 100 * H), onTom('kind', 'fireFlat', FROM + 2 * H, FROM + 100 * H)];
+  const heart = react('tp1', 'bob', 'bob-1', 'heart', FROM + 5 * H);
+  const fire = react('tp1', 'bob', 'bob-1', 'fire', TO + 3 * H);
+  const teas = [...Array(6)].map((_, i) => react('tp1', 'bob', 'bob-1', 'tea', TO + 24 * H + (3 + i) * 60_000));
+  const one = settle(flatBoard(plays, [heart]), vote);
+  const two = settle(flatBoard(plays, [heart, fire], [], { window: W2, paid: one.paid }), vote);
+  const three = settle(flatBoard(plays, [heart, fire, ...teas], [], { window: W3, paid: two.paid }), vote);
+  assert.deepEqual([one, two, three].map((r) => boostTo(r, 'tom-1')), [360, 0, -270], 'the quarter-vote play pays a vote (360), the fire changes no share, and the six teas take back 3/4 of a vote at the quarter');
+  assert.ok([one, two, three].reduce((t, r) => t + boostTo(r, 'tom-1'), 0) >= 0, 'the character is not below zero');
+});
+test('inside one window the first reaction of the quadrant decides, not the last: another kind then the named kind pays nothing, the named kind then another pays the play', () => {
+  const play = onTom('g1', 'fireFlat', FROM + 2 * H, FROM + 100 * H);
+  const heart = react('tp1', 'bob', 'bob-1', 'heart', FROM + 5 * H);
+  assert.equal(boostTo(settle(flatBoard([play], [heart, react('tp1', 'bob', 'bob-1', 'fire', FROM + 6 * H)]), cardsWorld), 'tom-1'), 0, 'heart first: the play names the fire, so it pays nothing');
+  assert.equal(boostTo(settle(flatBoard([play], [react('tp1', 'bob', 'bob-1', 'fire', FROM + 4 * H), react('tp1', 'bob', 'bob-1', 'heart', FROM + 6 * H)]), cardsWorld), 'tom-1'), 5, 'fire first: the play pays its half of a vote');
+});
+test('two flat earns on one vote, one on the character and one on the post, are one entry by the larger\'s card; a tie goes to the earlier play, then the smaller id', () => {
+  const vote = [react('tp1', 'cat', 'cat-1', 'tea', FROM + 5 * H)];
+  const larger = settle(flatBoard([onTom('g1', 'calmHalf', FROM + 2 * H), onPostBy('g2', 'tom-1', 'calmWhole', 'tp1', FROM + 2 * H)], vote), cardsWorld);
+  assert.deepEqual(boostsOf(larger).map((e) => [e.params, e.amount]), [[{ card: 'calmWhole', flat: 1 }, 10]], 'one entry, not two');
+  assert.equal(larger.details.filter((d) => d.reason === 'card.boost').length, 1);
+  const earlier = settle(flatBoard([castOn('b', 'bob-1', 'calmHalfB', FROM + 2 * H, 'tom-1'), onTom('a', 'calmHalf', FROM + 3 * H)], vote), cardsWorld);
+  assert.deepEqual(boostsOf(earlier).map((e) => e.params), [{ card: 'calmHalfB', flat: 0.5 }], 'the earlier play');
+  const sameTime = settle(flatBoard([castOn('b', 'bob-1', 'calmHalfB', FROM + 2 * H, 'tom-1'), onTom('a', 'calmHalf', FROM + 2 * H)], vote), cardsWorld);
+  assert.deepEqual(boostsOf(sameTime).map((e) => e.params), [{ card: 'calmHalf', flat: 0.5 }], 'same time and size: the smaller id, a');
+  const overlap = settle(flatBoard([onTom('g1', 'calmHalf', FROM + 2 * H, FROM + 10 * H), onTom('g2', 'calmWhole', FROM + 6 * H, FROM + 20 * H)], [
+    react('tp1', 'bob', 'bob-1', 'tea', FROM + 4 * H), react('tp1', 'cat', 'cat-1', 'tea', FROM + 8 * H), react('tp1', 'dee', 'dee-1', 'tea', FROM + 15 * H),
+  ]), cardsWorld);
+  assert.deepEqual(overlap.details.filter((d) => d.reason === 'card.boost').map((d) => [d.at, d.amount]).sort(), [[FROM + 4 * H, 5], [FROM + 8 * H, 10], [FROM + 15 * H, 10]], 'the smaller alone, the larger where both are up, the larger alone');
+});
+test('a flat earn and a `by` earn on one vote both pay', () => {
+  const r = settle(flatBoard([onTom('g1', 'calmBoost', FROM + 2 * H), onTom('g2', 'calmHalf', FROM + 2 * H)], [react('tp1', 'cat', 'cat-1', 'tea', FROM + 5 * H)]), cardsWorld);
+  assert.deepEqual(boostsOf(r).map((e) => [e.params, e.amount]).sort((x, y) => String((x[0] as { card: string }).card).localeCompare(String((y[0] as { card: string }).card))), [[{ card: 'calmBoost', by: 0.1 }, 1], [{ card: 'calmHalf', flat: 0.5 }, 5]]);
+});
+test('a cast flat earn on another player\'s post pays the post\'s author and the caster nothing', () => {
+  const r = settle(flatBoard([onPostBy('h1', 'bob-1', 'calmHalf', 'tp1', FROM + 2 * H)], [react('tp1', 'cat', 'cat-1', 'tea', FROM + 5 * H), react('tp2', 'dee', 'dee-1', 'tea', FROM + 5 * H)]), cardsWorld);
+  assert.deepEqual(boostsOf(r).map((e) => [e.player, e.character, e.amount]), [['tom', 'tom-1', 5]], 'the post tp1 alone');
+  assert.equal(r.entries.filter((e) => e.player === 'bob' && e.reason === 'card.boost').length, 0);
+});
+test('a flat earn\'s entry carries { card, flat }, its details carry the card and add up to it, and it is in no class\'s total', () => {
+  const input = flatBoard([onTom('g1', 'heatFlat', FROM + 2 * H)], [react('tp1', 'bob', 'bob-1', 'fire', FROM + 5 * H), react('tp1', 'cat', 'cat-1', 'fire', FROM + 6 * H), react('tp2', 'dee', 'dee-1', 'fire', FROM + 7 * H)]);
+  const r = settle(input, cardsWorld);
+  const [entry] = boostsOf(r);
+  assert.deepEqual(entry!.params, { card: 'heatFlat', flat: 0.25 });
+  assert.equal(entry!.amount, 8, '2.5 for each of three votes, 7.5 rounded');
+  const details = r.details.filter((d) => d.reason === 'card.boost');
+  assert.equal(details.length, 3);
+  assert.equal(details.reduce((s, d) => s + d.amount, 0), entry!.amount);
+  assert.ok(details.every((d) => d.params?.card === 'heatFlat' && Object.keys(d.params).length === 1 && d.quadrant === 'excitedPositive' && d.at !== undefined));
+  assert.equal(r.byClass.kinded, amountOf(r, 'tom-1', 'kinded.nod'), 'a flat earn has no class');
+});
+test('a flat earn that rounds to nothing makes no entry, and a cushion play is no earn', () => {
+  const dust = settle(flatBoard([onTom('g1', 'dustFlat', FROM + 2 * H)], [react('tp1', 'bob', 'bob-1', 'tea', FROM + 5 * H)]), cardsWorld);
+  assert.equal(boostsOf(dust).length, 0);
+  assert.equal(dust.details.filter((d) => d.reason === 'card.boost').length, 0);
+  const cushion = settle(flatBoard([onTom('g1', 'softCushion', FROM + 2 * H)], [react('tp1', 'bob', 'bob-1', 'tea', FROM + 5 * H)]), cardsWorld);
+  assert.equal(boostsOf(cushion).length, 0);
+});
+test('a flat earn an admin ended is not in the input, so it pays nothing', () => {
+  assert.equal(boostTo(settle(flatBoard([], [react('tp1', 'bob', 'bob-1', 'tea', FROM + 5 * H)]), cardsWorld), 'tom-1'), 0);
+});
+test('a cast earn on one\'s own other mask boosts like a use', () => {
+  const base = earnBoard([castOn('g1', 'tom-2', 'castBoost', FROM + 2 * H, 'tom-1')], [react('tp1', 'cat', 'cat-1', 'tea', FROM + 5 * H)]);
+  const input: SettlementInput = { ...base, characters: [...base.characters, { id: 'tom-2', player: 'tom', classes: [{ class: 'quiet', from: 0 }] }] };
+  const r = settle(input, cardsWorld);
+  assert.equal(amountOf(r, 'tom-1', 'card.boost'), 1);
+});
+test('entryKey is the player and the line key, and the line key tells two cards, and a card and none, apart', () => {
+  assert.equal(entryKey({ player: 'u', character: 'c', reason: 'card.ride', params: { card: 'x' } }), `u\u0000${lineKey('c', 'card.ride', 'x')}`);
+  assert.equal(entryKey({ player: 'u', character: 'c', reason: 'face.cheered' }), `u\u0000${lineKey('c', 'face.cheered', null)}`);
+  assert.equal(entryKey({ player: 'u', character: 'c', reason: 'card.ride', params: { card: 'x' } }), 'u\u0000c\u0000card.ride\u0000x');
+  /* Any string is a card to the key, as it was to entryKey before lineKey; apply_settlement refuses an empty one (0150). */
+  assert.equal(entryKey({ player: 'u', character: 'c', reason: 'card.ride', params: { card: '' } }), 'u\u0000c\u0000card.ride\u0000');
+  assert.notEqual(lineKey('c', 'card.ride', 'x'), lineKey('c', 'card.ride', 'y'));
+  assert.notEqual(lineKey('c', 'card.ride', 'x'), lineKey('c', 'card.ride', null));
+});
+
+/* The cushion (docs/plans/2026-11-16-settlement-engine-plan.md, Task 3): a share of a loss from a reaction given back. The test classes: "voted" pays
+   a vote's worth for each reaction it receives, positive in the positive quadrants and negative in the others, and sets `votes` to the reaction's
+   signed votes; "costly" charges 10 for each reaction it receives and sets no `votes`, a cost no reaction caused. */
+const voted: ClassRules = {
+  key: 'voted',
+  name: 'Voted',
+  earn: (input, settings) => input.received.map((r): Earning => {
+    const gain = r.quadrant === 'excitedPositive' || r.quadrant === 'calmPositive';
+    return { reason: gain ? 'voted.nod' : 'voted.sting', amount: (gain ? 1 : -1) * settings.vote * r.votes, votes: r.votes, act: r.act, quadrant: r.quadrant, at: r.at };
+  }),
+};
+const costly: ClassRules = {
+  key: 'costly',
+  name: 'Costly',
+  earn: (input) => input.received.map((r): Earning => ({ reason: 'costly.fee', amount: -10, act: r.act, quadrant: r.quadrant, at: r.at })),
+};
+/* "tallied" charges 20 for each post it has in the window, with no reaction to name: a loss the window's reactions caused together, marked `ofWindow`
+   (docs/plans/2026-11-17-thick-skin-outdrawn-plan.md, Task 1). */
+const tallied: ClassRules = {
+  key: 'tallied',
+  name: 'Tallied',
+  earn: (input) => input.posts.map((p): Earning => ({ reason: 'tallied.outdrawn', amount: -20, act: p.act, ofWindow: true })),
+};
+const cushionWorld: Instance = {
+  ...cardsWorld,
+  classes: [...cardsWorld.classes, voted, costly, tallied],
+  cards: [
+    ...cardsWorld.cards,
+    { ...splat, key: 'softCushionB', reaches: ['character'] as const, gimmick: { kind: 'cushion', share: 0.5 } },
+    { ...splat, key: 'wholeCushion', gimmick: { kind: 'cushion', share: 1 } },
+    { ...splat, key: 'quarterCushion', gimmick: { kind: 'cushion', share: 0.25 } },
+  ],
+};
+function cushionBoard(gimmicks: InputAct[], reactions: InputReaction[], extra: InputAct[] = [], over: Partial<SettlementInput> = {}): SettlementInput {
+  return flatBoard(gimmicks, reactions, extra, {
+    characters: [
+      { id: 'tom-1', player: 'tom', classes: [{ class: 'voted', from: 0 }] },
+      { id: 'tom-2', player: 'tom', classes: [{ class: 'quiet', from: 0 }] },
+      { id: 'uma-1', player: 'uma', classes: [{ class: 'costly', from: 0 }] },
+      { id: 'ted-1', player: 'ted', classes: [{ class: 'tallied', from: 0 }] },
+      ...['bob', 'cat', 'dee', 'eve', 'fay'].map((p) => ({ id: `${p}-1`, player: p, classes: [{ class: 'quiet', from: 0 }] })),
+    ],
+    ...over,
+  });
+}
+const cushionsOf = (r: ReturnType<typeof settle>) => r.entries.filter((e) => e.reason === 'card.cushion');
+const cushionTo = (r: ReturnType<typeof settle>, character: string) => amountOf(r, character, 'card.cushion');
+
+test('a loss from a reaction is half given back under a 0.5 cushion; a gain is untouched; a loss outside its time is untouched', () => {
+  const one = (r: InputReaction, ends = FROM + 10 * H) => cushionTo(settle(cushionBoard([onTom('g1', 'softCushion', FROM + 2 * H, ends)], [r]), cushionWorld), 'tom-1');
+  assert.equal(one(react('tp1', 'bob', 'bob-1', 'zzz', FROM + 5 * H)), 5, 'half of a loss of 10');
+  assert.equal(one(react('tp1', 'bob', 'bob-1', 'tomato', FROM + 5 * H)), 5, 'a loss from any negative quadrant');
+  assert.equal(one(react('tp1', 'bob', 'bob-1', 'fire', FROM + 5 * H)), 0, 'a gain');
+  assert.equal(one(react('tp1', 'bob', 'bob-1', 'zzz', FROM + 2 * H - 1)), 0, 'before it');
+  assert.equal(one(react('tp1', 'bob', 'bob-1', 'zzz', FROM + 10 * H)), 0, 'at its end');
+  assert.equal(one(react('tp1', 'bob', 'bob-1', 'zzz', FROM + 12 * H)), 0, 'after it');
+  const r = settle(cushionBoard([onTom('g1', 'softCushion', FROM + 2 * H)], [react('tp1', 'bob', 'bob-1', 'zzz', FROM + 5 * H)]), cushionWorld);
+  assert.equal(amountOf(r, 'tom-1', 'voted.sting'), -10, 'the class\'s own loss is whole');
+});
+test('a cushion with no `ends` gives nothing back', () => {
+  assert.equal(cushionTo(settle(cushionBoard([onTom('g1', 'softCushion', FROM + 2 * H, null)], [react('tp1', 'bob', 'bob-1', 'zzz', FROM + 5 * H)]), cushionWorld), 'tom-1'), 0);
+});
+test('an earning with a negative amount and no `votes`, a cost no reaction caused, is untouched', () => {
+  const r = settle(cushionBoard([onUma('g1', 'softCushion', FROM + 2 * H)], [react('up1', 'dee', 'dee-1', 'zzz', FROM + 5 * H)]), cushionWorld);
+  assert.equal(amountOf(r, 'uma-1', 'costly.fee'), -10);
+  assert.equal(cushionsOf(r).length, 0);
+});
+test('a gain taken back and a loss taken back are untouched', () => {
+  const play = onTom('g1', 'softCushion', FROM + 2 * H, FROM + 100 * H);
+  const taken = (firstKind: string, thenKind: string) => {
+    const first = settle(cushionBoard([play], [react('tp1', 'bob', 'bob-1', firstKind, FROM + 5 * H)]), cushionWorld);
+    return settle(cushionBoard([play], [react('tp1', 'bob', 'bob-1', firstKind, FROM + 5 * H), react('tp1', 'bob', 'bob-1', thenKind, TO + 3 * H)], [], { window: W2, paid: first.paid }), cushionWorld);
+  };
+  const gain = taken('tea', 'fire');
+  assert.ok(gain.details.some((d) => d.reason === 'voted.nod' && d.amount < 0), 'the calm vote was taken back (a negative amount on negative votes)');
+  assert.equal(cushionsOf(gain).length, 0, 'a gain taken back is no loss');
+  const loss = taken('zzz', 'tea');
+  assert.equal(amountOf(loss, 'tom-1', 'voted.sting'), 5, 'a loss taken back pays back');
+  assert.equal(cushionsOf(loss).length, 0, 'a loss taken back (positive amount) is untouched');
+});
+test('two cushions on one loss give back the larger alone; a tie goes to the earlier play, then the smaller id', () => {
+  const loss = [react('tp1', 'cat', 'cat-1', 'zzz', FROM + 5 * H)];
+  const larger = settle(cushionBoard([onTom('g1', 'softCushion', FROM + 2 * H), onPostBy('g2', 'tom-1', 'wholeCushion', 'tp1', FROM + 2 * H)], loss), cushionWorld);
+  assert.deepEqual(cushionsOf(larger).map((e) => [e.params, e.amount]), [[{ card: 'wholeCushion', share: 1 }, 10]], 'one entry, not two');
+  assert.equal(larger.details.filter((d) => d.reason === 'card.cushion').length, 1);
+  const earlier = settle(cushionBoard([castOn('b', 'bob-1', 'softCushionB', FROM + 2 * H, 'tom-1'), onTom('a', 'softCushion', FROM + 3 * H)], loss), cushionWorld);
+  assert.deepEqual(cushionsOf(earlier).map((e) => e.params), [{ card: 'softCushionB', share: 0.5 }], 'the earlier play');
+  const sameTime = settle(cushionBoard([castOn('b', 'bob-1', 'softCushionB', FROM + 2 * H, 'tom-1'), onTom('a', 'softCushion', FROM + 2 * H)], loss), cushionWorld);
+  assert.deepEqual(cushionsOf(sameTime).map((e) => e.params), [{ card: 'softCushion', share: 0.5 }], 'same time and size: the smaller id, a');
+});
+test('a cushion on a post softens that post\'s losses alone', () => {
+  const r = settle(cushionBoard([onPostBy('g1', 'bob-1', 'softCushion', 'tp1', FROM + 2 * H)], [react('tp1', 'cat', 'cat-1', 'zzz', FROM + 5 * H), react('tp2', 'dee', 'dee-1', 'zzz', FROM + 5 * H)]), cushionWorld);
+  assert.deepEqual(cushionsOf(r).map((e) => [e.player, e.character, e.amount]), [['tom', 'tom-1', 5]], 'the post tp1 alone, to its author, never the caster');
+  assert.deepEqual(r.details.filter((d) => d.reason === 'card.cushion').map((d) => d.act), ['tp1']);
+});
+test('a cushion beside a flat earn on the same vote: both entries, each as it would be alone', () => {
+  const loss = [react('tp1', 'cat', 'cat-1', 'zzz', FROM + 5 * H)];
+  const flat = onTom('g1', 'heatChillFlat', FROM + 2 * H);
+  const soft = onTom('g2', 'softCushion', FROM + 2 * H);
+  const both = settle(cushionBoard([flat, soft], loss), cushionWorld);
+  const flatAlone = settle(cushionBoard([flat], loss), cushionWorld);
+  const softAlone = settle(cushionBoard([soft], loss), cushionWorld);
+  assert.deepEqual(boostsOf(both).map((e) => [e.params, e.amount]), boostsOf(flatAlone).map((e) => [e.params, e.amount]));
+  assert.deepEqual(cushionsOf(both).map((e) => [e.params, e.amount]), cushionsOf(softAlone).map((e) => [e.params, e.amount]));
+  assert.deepEqual(boostsOf(both).map((e) => e.amount), [5], 'the flat earn pays half a vote for the groan');
+  assert.deepEqual(cushionsOf(both).map((e) => e.amount), [5], 'and the cushion gives half the loss back');
+});
+test('a cushion reads the class\'s own earnings alone: a `by` boost and a flat earn beside it are never cushioned', () => {
+  const r = settle(cushionBoard([onTom('g1', 'calmBoost', FROM + 2 * H), onTom('g2', 'heatChillFlat', FROM + 2 * H), onTom('g3', 'softCushion', FROM + 2 * H)], [react('tp1', 'cat', 'cat-1', 'zzz', FROM + 5 * H)]), cushionWorld);
+  assert.deepEqual(cushionsOf(r).map((e) => e.amount), [5], 'one cushion line, for the class\'s own loss alone');
+});
+test('a cushion entry carries { card, share }, its details carry the card and add up to it, and it is in no class\'s total', () => {
+  const input = cushionBoard([onTom('g1', 'quarterCushion', FROM + 2 * H)], [react('tp1', 'bob', 'bob-1', 'zzz', FROM + 5 * H), react('tp1', 'cat', 'cat-1', 'zzz', FROM + 6 * H), react('tp2', 'dee', 'dee-1', 'tomato', FROM + 7 * H)]);
+  const r = settle(input, cushionWorld);
+  const [entry] = cushionsOf(r);
+  assert.deepEqual(entry!.params, { card: 'quarterCushion', share: 0.25 });
+  assert.equal(entry!.amount, 8, '2.5 for each of three losses, 7.5 rounded');
+  const details = r.details.filter((d) => d.reason === 'card.cushion');
+  assert.equal(details.length, 3);
+  assert.equal(details.reduce((s, d) => s + d.amount, 0), entry!.amount);
+  assert.ok(details.every((d) => d.params?.card === 'quarterCushion' && Object.keys(d.params).length === 1 && d.quadrant !== undefined && d.at !== undefined));
+  assert.equal(r.byClass.voted, amountOf(r, 'tom-1', 'voted.sting'), 'a cushion has no class');
+});
+test('the estimate shows the cushion\'s line at the reaction\'s time', () => {
+  const input = cushionBoard([onTom('g1', 'softCushion', FROM + 2 * H)], [react('tp1', 'bob', 'bob-1', 'zzz', FROM + 5 * H)]);
+  const estimate = estimateForOwner(input, cushionWorld, 'tom');
+  assert.deepEqual(estimate.entries.filter((e) => e.reason === 'card.cushion').map((e) => [e.params, e.amount]), [[{ card: 'softCushion' }, 5]]);
+  assert.deepEqual(estimate.lines.filter((l) => l.reason === 'card.cushion').map((l) => [l.act, l.quadrant, l.at, l.amount]), [['tp1', 'boredNegative', FROM + 5 * H, 5]]);
+});
+
+/* Review round for Task 3. "stray" pays a loss of 10, with `votes`, for each reaction its character receives, but names the Act "up1", which is not
+   its character's own: a cushion keys on the Act an earning names, so only the owner check keeps it from reaching another character's loss. */
+const stray: ClassRules = {
+  key: 'stray',
+  name: 'Stray',
+  earn: (input) => input.received.map((r): Earning => ({ reason: 'stray.loss', amount: -10, votes: 1, act: 'up1', quadrant: r.quadrant, at: r.at })),
+};
+const strayWorld: Instance = { ...cushionWorld, classes: [...cushionWorld.classes, stray] };
+test('a cushion on an Act reaches a loss that names the Act only when the Act is the earning character\'s own', () => {
+  const input = cushionBoard([onPostBy('g1', 'bob-1', 'softCushion', 'up1', FROM + 2 * H)], [react('tp1', 'cat', 'cat-1', 'zzz', FROM + 5 * H)], [], {
+    characters: [
+      { id: 'tom-1', player: 'tom', classes: [{ class: 'stray', from: 0 }] },
+      { id: 'uma-1', player: 'uma', classes: [{ class: 'quiet', from: 0 }] },
+      ...['bob', 'cat'].map((p) => ({ id: `${p}-1`, player: p, classes: [{ class: 'quiet', from: 0 }] })),
+    ],
+  });
+  const r = settle(input, strayWorld);
+  assert.equal(amountOf(r, 'tom-1', 'stray.loss'), -10, 'the loss is there');
+  assert.equal(cushionsOf(r).length, 0, 'a cushion on uma\'s post never softens a loss of tom\'s');
+});
+test('a tie between a play on the Act and a play on the character goes to the Act\'s play when it is earlier, or at the same time has the smaller id', () => {
+  const loss = [react('tp1', 'cat', 'cat-1', 'zzz', FROM + 5 * H)];
+  const cards = (e: ReturnType<typeof settle>) => cushionsOf(e).map((x) => (x.params as { card: string }).card);
+  const earlier = settle(cushionBoard([onPostBy('z', 'bob-1', 'softCushion', 'tp1', FROM + 2 * H), castOn('a', 'bob-1', 'softCushionB', FROM + 3 * H, 'tom-1')], loss), cushionWorld);
+  assert.deepEqual(cards(earlier), ['softCushion'], 'the Act\'s play is earlier, though its id is larger and the character\'s play is met first');
+  const smaller = settle(cushionBoard([onPostBy('a', 'bob-1', 'softCushion', 'tp1', FROM + 2 * H), castOn('b', 'bob-1', 'softCushionB', FROM + 2 * H, 'tom-1')], loss), cushionWorld);
+  assert.deepEqual(cards(smaller), ['softCushion'], 'at the same time the Act\'s play has the smaller id');
+});
+test('the same cushion play pays with an `ends` and not without one', () => {
+  const loss = [react('tp1', 'bob', 'bob-1', 'zzz', FROM + 5 * H)];
+  assert.equal(cushionTo(settle(cushionBoard([onTom('g1', 'softCushion', FROM + 2 * H, FROM + 10 * H)], loss), cushionWorld), 'tom-1'), 5, 'with an `ends` it pays');
+  /* The `ends !== undefined` guard where the plays are indexed is not what turns the `no ends` test red when it is removed: with no `ends`, the
+     window test `e.at < undefined` is false anyway. The pair shows the play is the same and only the `ends` differs. */
+  assert.equal(cushionTo(settle(cushionBoard([onTom('g1', 'softCushion', FROM + 2 * H, null)], loss), cushionWorld), 'tom-1'), 0, 'without one it pays nothing');
+});
+test('a voter who moves one vote across two loss quadrants draws a quarter of a vote more than a half cushion\'s share of the loss that stands', () => {
+  /* A vote is worth 100 here so that no half of a half rounds: the entries are whole numbers. */
+  const big: Instance = { ...cushionWorld, settings: { ...cushionWorld.settings, vote: 100 } };
+  const play = onTom('g1', 'softCushion', FROM + 2 * H, FROM + 100 * H);
+  const first = settle(cushionBoard([play], [react('tp1', 'bob', 'bob-1', 'zzz', FROM + 5 * H)]), big);
+  const second = settle(cushionBoard([play], [react('tp1', 'bob', 'bob-1', 'zzz', FROM + 5 * H), react('tp1', 'bob', 'bob-1', 'tomato', TO + 3 * H)], [], { window: W2, paid: first.paid }), big);
+  const sum = (rs: ReturnType<typeof settle>[], reason: string) => rs.flatMap((r) => r.details.filter((d) => d.character === 'tom-1' && d.reason === reason)).reduce((t, d) => t + d.amount, 0);
+  const stands = sum([first, second], 'voted.sting');
+  const given = sum([first, second], 'card.cushion');
+  assert.equal(stands, -100, 'one vote stands as a loss of 100');
+  assert.equal(given - -0.5 * stands, 25, 'the cushion gave 75 against the 50 that half of 100 is: a quarter of a vote over');
+});
+test('a voter who moves one vote from a loss quadrant to one that is no loss leaves the same quarter of a vote of cushion behind', () => {
+  const big: Instance = { ...cushionWorld, settings: { ...cushionWorld.settings, vote: 100 } };
+  const play = onTom('g1', 'softCushion', FROM + 2 * H, FROM + 100 * H);
+  const first = settle(cushionBoard([play], [react('tp1', 'bob', 'bob-1', 'zzz', FROM + 5 * H)]), big);
+  const second = settle(cushionBoard([play], [react('tp1', 'bob', 'bob-1', 'zzz', FROM + 5 * H), react('tp1', 'bob', 'bob-1', 'tea', TO + 3 * H)], [], { window: W2, paid: first.paid }), big);
+  const sum = (rs: ReturnType<typeof settle>[], reason: string) => rs.flatMap((r) => r.details.filter((d) => d.character === 'tom-1' && d.reason === reason)).reduce((t, d) => t + d.amount, 0);
+  assert.equal(sum([first, second], 'voted.sting'), -50, 'half a vote of loss stands');
+  assert.equal(sum([first, second], 'card.cushion'), 50, 'the cushion given stays at 50, a quarter of a vote over half of what stands');
+});
+
+/* A window's loss and the cushion's second way (docs/plans/2026-11-17-thick-skin-outdrawn-plan.md, Task 1): an earning a class marks `ofWindow` is a loss
+   the window's reactions caused together, charged as the window settles, so a cushion up at the window's end (`from <= window.to < ends`) gives its share
+   back. Ted's one post, ep1, is charged 20 by "tallied". */
+const tedPost = [post('ep1', 'ted-1', FROM + 1 * H)];
+const tedBoard = (gimmicks: InputAct[], reactions: InputReaction[] = [], over: Partial<SettlementInput> = {}) => cushionBoard(gimmicks, reactions, tedPost, over);
+const onTed = (id: string, card: string, at: number, ends: number | null = TO + 5 * H): InputAct => ({ ...onTom(id, card, at, ends), character: 'ted-1', on: 'ted-1' });
+const tallyWith = (change: (e: Earning) => Earning): Instance => ({ ...cushionWorld, classes: cushionWorld.classes.map((k) => (k.key === 'tallied' ? { ...k, earn: (i, s) => k.earn(i, s).map(change) } : k)) });
+const backToTed = (r: ReturnType<typeof settle>) => cushionTo(r, 'ted-1');
+
+test('a cushion up at the window\'s end gives back its share of a window\'s loss, in a line with the Act and no time or quadrant', () => {
+  const r = settle(tedBoard([onTed('g1', 'softCushion', FROM + 2 * H)]), cushionWorld);
+  assert.equal(amountOf(r, 'ted-1', 'tallied.outdrawn'), -20, 'the class\'s own loss is whole');
+  assert.deepEqual(cushionsOf(r).map((e) => [e.character, e.params, e.amount]), [['ted-1', { card: 'softCushion', share: 0.5 }, 10]]);
+  const lines = r.details.filter((d) => d.reason === 'card.cushion');
+  assert.equal(lines.length, 1);
+  assert.equal(lines[0]!.act, 'ep1');
+  assert.equal(lines[0]!.amount, 10);
+  assert.ok(!('at' in lines[0]!) && !('quadrant' in lines[0]!), 'no time and no quadrant: no reaction is named');
+});
+test('a cushion that ends before the window\'s end, or exactly at it, gives back nothing of a window\'s loss; one played in its last hour does', () => {
+  const back = (play: InputAct) => backToTed(settle(tedBoard([play]), cushionWorld));
+  assert.equal(back(onTed('g1', 'softCushion', FROM + 2 * H, FROM + 10 * H)), 0, 'ended before the window\'s end');
+  assert.equal(back(onTed('g1', 'softCushion', FROM + 2 * H, TO)), 0, 'ends exactly at the window\'s end');
+  assert.equal(back(onTed('g1', 'softCushion', FROM + 2 * H, TO + 1)), 10, 'up one moment past it');
+  assert.equal(back(onTed('g1', 'softCushion', TO - H, TO + 2 * H)), 10, 'played in the last hour, after everything else');
+});
+test('a cushion on the Act, and not on the character, softens a window\'s loss on that Act', () => {
+  const r = settle(tedBoard([onPostBy('g1', 'bob-1', 'softCushion', 'ep1', FROM + 2 * H, TO + 5 * H)]), cushionWorld);
+  assert.deepEqual(cushionsOf(r).map((e) => [e.character, e.amount]), [['ted-1', 10]]);
+  assert.deepEqual(r.details.filter((d) => d.reason === 'card.cushion').map((d) => d.act), ['ep1']);
+});
+test('two cushions up at the window\'s end on a window\'s loss give back the larger alone, in one entry', () => {
+  const r = settle(tedBoard([onTed('g1', 'softCushion', FROM + 2 * H), onPostBy('g2', 'bob-1', 'wholeCushion', 'ep1', FROM + 3 * H, TO + 5 * H)]), cushionWorld);
+  assert.deepEqual(cushionsOf(r).map((e) => [e.params, e.amount]), [[{ card: 'wholeCushion', share: 1 }, 20]]);
+  assert.equal(r.details.filter((d) => d.reason === 'card.cushion').length, 1);
+});
+test('a window\'s loss is softened only where it is a loss, marked, and on the character\'s own Act', () => {
+  const play = onTed('g1', 'softCushion', FROM + 2 * H);
+  const gain = settle(tedBoard([play]), tallyWith((e) => ({ ...e, amount: 20 })));
+  assert.equal(amountOf(gain, 'ted-1', 'tallied.outdrawn'), 20);
+  assert.equal(cushionsOf(gain).length, 0, 'a positive amount is read by nothing');
+  const unmarked = settle(tedBoard([play, onUma('g2', 'softCushion', FROM + 2 * H, TO + 5 * H)], [react('up1', 'dee', 'dee-1', 'zzz', FROM + 5 * H)]), tallyWith(({ ofWindow: _, ...e }) => e));
+  assert.equal(amountOf(unmarked, 'ted-1', 'tallied.outdrawn'), -20, 'the loss is there');
+  assert.equal(cushionsOf(unmarked).length, 0, 'without the mark it is no window\'s loss, and `costly`\'s cost with no votes gets none either');
+  assert.equal(amountOf(unmarked, 'uma-1', 'costly.fee'), -10);
+  const elsewhere = settle(tedBoard([play, onTom('g3', 'softCushion', FROM + 2 * H, TO + 5 * H)]), tallyWith((e) => ({ ...e, act: 'tp1' })));
+  assert.equal(amountOf(elsewhere, 'ted-1', 'tallied.outdrawn'), -20);
+  assert.equal(cushionsOf(elsewhere).length, 0, 'naming another character\'s Act, even one under a cushion');
+});
+test('a loss from a reaction is still softened by its own time, marked or not, while a window\'s loss is read at the window\'s end', () => {
+  const plays = [onTom('g1', 'softCushion', FROM + 2 * H, FROM + 10 * H), onTed('g2', 'softCushion', FROM + 2 * H, FROM + 10 * H)];
+  const r = settle(tedBoard(plays, [react('tp1', 'bob', 'bob-1', 'zzz', FROM + 5 * H)]), cushionWorld);
+  assert.equal(cushionTo(r, 'tom-1'), 5, 'the reaction\'s way is unchanged: half of 10, inside the cushion');
+  assert.equal(backToTed(r), 0, 'and the cushion that ended before the window\'s end gives back none of the window\'s loss');
+  const marked: Instance = { ...cushionWorld, classes: cushionWorld.classes.map((k) => (k.key === 'voted' ? { ...k, earn: (i, s) => k.earn(i, s).map((e) => ({ ...e, ofWindow: true as const })) } : k)) };
+  const markedVotes = settle(tedBoard([onTom('g1', 'softCushion', FROM + 2 * H, FROM + 10 * H)], [react('tp1', 'bob', 'bob-1', 'zzz', FROM + 5 * H)]), marked);
+  assert.equal(cushionTo(markedVotes, 'tom-1'), 5, 'an earning with votes and an `at` is read by its `at` though it is marked');
+});
+test('the same input with its rows reversed settles to the same entries and details', () => {
+  const input = tedBoard([onTed('g1', 'softCushion', FROM + 2 * H), onTom('g2', 'softCushion', FROM + 2 * H, TO + 5 * H)], [react('tp1', 'bob', 'bob-1', 'zzz', FROM + 5 * H), react('tp2', 'cat', 'cat-1', 'tomato', FROM + 6 * H)]);
+  const flipped: SettlementInput = { ...input, acts: [...input.acts].reverse(), reactions: [...input.reactions].reverse(), characters: [...input.characters].reverse() };
+  const a = settle(input, cushionWorld);
+  const b = settle(flipped, cushionWorld);
+  assert.ok(cushionsOf(a).length >= 2);
+  assert.deepEqual(b.entries, a.entries);
+  assert.deepEqual(b.details, a.details);
+});
+test('the next window, with the cushion still up and the post now before the window, has no cushion line for it', () => {
+  const r = settle(tedBoard([onTed('g1', 'softCushion', FROM + 2 * H, TO + 30 * H)], [], { window: W2 }), cushionWorld);
+  assert.equal(amountOf(r, 'ted-1', 'tallied.outdrawn'), 0);
+  assert.equal(cushionsOf(r).length, 0);
+});
+test('with the vote unshared and unhalved and the window ending mid-day, the cushion line is there with the loss line, and with the post removed neither is', () => {
+  const options = { sharedVote: false, halving: false };
+  const window = { id: 'half', from: FROM, to: FROM + 12 * H };
+  const play = onTed('g1', 'softCushion', FROM + 2 * H, FROM + 20 * H);
+  const r = settle(tedBoard([play], [], { window }), cushionWorld, options);
+  assert.equal(amountOf(r, 'ted-1', 'tallied.outdrawn'), -20);
+  assert.equal(backToTed(r), 10);
+  const none = settle(cushionBoard([play], [], [], { window }), cushionWorld, options);
+  assert.equal(amountOf(none, 'ted-1', 'tallied.outdrawn'), 0);
+  assert.equal(cushionsOf(none).length, 0);
+});
+
+/* ---- a post's debate (the Tweener catalyst plan, Task 1) ---- */
+
+const DAY = 24 * H;
+const debateCast = [['ann', 2], ['bob', 2], ['cat', 1], ['dee', 1], ['eve', 1]] as const;
+/** Ann plays ann-1 and ann-2, Bob plays bob-1 and bob-2, and Cat, Dee and Eve one each; every character holds the recording class. */
+const debateBoard = (acts: InputAct[], quotes: { act: string; quoted: string }[], reactions: InputReaction[] = [], over: Partial<SettlementInput> = {}): SettlementInput => ({
+  window: { id: 'w1', from: FROM, to: TO },
+  characters: debateCast.flatMap(([p, n]) => Array.from({ length: n }, (_, i) => ({ id: `${p}-${i + 1}`, player: p, classes: [{ class: 'quiet', from: 0 }] }))),
+  acts, reactions, quotes, ...over,
+});
+const debateWorld = (rules: ClassRules): Instance => ({ ...withClasses(rules), cards: [...instance.cards, sugar, { ...sugar, key: 'half', gimmick: { kind: 'cushion' as const, share: 0.5 } }] });
+const debatesOf = (inputs: readonly ClassInput[], act?: string) => inputs.flatMap((i) => i.debates).filter((d) => act === undefined || d.act === act);
+const voicesOf = (d: { posts: readonly { voice: number }[] } | undefined) => d?.posts.map((p) => p.voice);
+const quote = (act: string, quoted: string) => ({ act, quoted });
+const spin = (id: string, character: string, at: number, thread: string, target: string): InputAct => ({ id, character, kind: 'spin', at, thread, target });
+
+test('a debate is every post that quotes the spark, transitively, and the spin and posts of a thread another player spun from it, each by a numbered voice', () => {
+  const { rules, inputs } = spy();
+  settle(debateBoard(
+    [post('p1', 'ann-1', FROM + 1 * H), post('a', 'bob-1', FROM + 2 * H), post('b', 'cat-1', FROM + 3 * H), spin('s', 'cat-1', FROM + 4 * H, 'sp', 'p1'), post('c', 'dee-1', FROM + 5 * H, 'sp'), post('x', 'eve-1', FROM + 6 * H, 'unrelated')],
+    [quote('a', 'p1'), quote('b', 'a')],
+  ), debateWorld(rules));
+  const d = debatesOf(inputs, 'p1');
+  assert.equal(d.length, 1);
+  assert.deepEqual(d[0]!.posts, [{ at: FROM + 2 * H, voice: 1 }, { at: FROM + 3 * H, voice: 2 }, { at: FROM + 4 * H, voice: 2 }, { at: FROM + 5 * H, voice: 3 }]);
+  assert.equal(d[0]!.at, FROM + 1 * H, 'the post\'s own time');
+  assert.equal(d[0]!.inOwnDebate, false);
+  assert.equal(JSON.stringify(d).includes('bob'), false, 'a voice names no one');
+});
+
+test('two masks of one player are one voice with the shared vote on, and two voices with it off', () => {
+  const b = debateBoard([post('p1', 'ann-1', FROM + 1 * H), post('a', 'bob-1', FROM + 2 * H), post('b', 'bob-2', FROM + 3 * H), post('c', 'cat-1', FROM + 4 * H)], [quote('a', 'p1'), quote('b', 'p1'), quote('c', 'p1')]);
+  const on = spy();
+  settle(b, debateWorld(on.rules));
+  assert.deepEqual(voicesOf(debatesOf(on.inputs, 'p1')[0]), [1, 1, 2]);
+  const off = spy();
+  settle(b, debateWorld(off.rules), { sharedVote: false });
+  assert.deepEqual(voicesOf(debatesOf(off.inputs, 'p1')[0]), [1, 2, 3]);
+});
+
+test('the author\'s other mask quoting the spark is voice 0, with the shared vote off as on', () => {
+  const b = debateBoard([post('p1', 'ann-1', FROM + 1 * H), post('a', 'ann-2', FROM + 2 * H), post('b', 'bob-1', FROM + 3 * H)], [quote('a', 'p1'), quote('b', 'p1')]);
+  for (const options of [{}, { sharedVote: false }]) {
+    const { rules, inputs } = spy();
+    settle(b, debateWorld(rules), options);
+    assert.deepEqual(voicesOf(debatesOf(inputs, 'p1')[0]), [0, 1]);
+  }
+});
+
+test('a thread the author\'s own player spun from the spark adds nothing, its posts included', () => {
+  const { rules, inputs } = spy();
+  settle(debateBoard(
+    [post('p1', 'ann-1', FROM + 1 * H), post('a', 'bob-1', FROM + 2 * H), spin('s', 'ann-2', FROM + 3 * H, 'sp', 'p1'), post('c', 'dee-1', FROM + 4 * H, 'sp')],
+    [quote('a', 'p1')],
+  ), debateWorld(rules));
+  assert.deepEqual(voicesOf(debatesOf(inputs, 'p1')[0]), [1]);
+});
+
+test('a post that quotes the spark at or after the window\'s end is no member', () => {
+  const { rules, inputs } = spy();
+  settle(debateBoard(
+    [post('p1', 'ann-1', FROM + 1 * H), post('a', 'bob-1', TO - 1), post('b', 'cat-1', TO), post('c', 'dee-1', TO + H)],
+    [quote('a', 'p1'), quote('b', 'p1'), quote('c', 'a')],
+  ), debateWorld(rules));
+  assert.deepEqual(debatesOf(inputs, 'p1')[0]?.posts, [{ at: TO - 1, voice: 1 }]);
+});
+
+test('a quote that does not name an earlier post in the input is read as none: a cycle, a self-quote, a later post, an unknown Act and a tie by id', () => {
+  const { rules, inputs } = spy();
+  settle(debateBoard(
+    [post('p1', 'ann-1', FROM + 1 * H), post('a', 'bob-1', FROM + 2 * H), post('b', 'cat-1', FROM + 3 * H), post('m1', 'dee-1', FROM + 5 * H), post('m2', 'eve-1', FROM + 5 * H)],
+    [quote('a', 'p1'), quote('b', 'a'), quote('a', 'b'), quote('b', 'b'), quote('p1', 'b'), quote('a', 'ghost'), quote('m1', 'm2')],
+  ), debateWorld(rules));
+  assert.deepEqual(debatesOf(inputs).map((d) => d.act).sort(), ['a', 'p1'], 'no post is a spark of a quote from an earlier or equal one');
+  assert.deepEqual(debatesOf(inputs, 'p1')[0]?.posts, [{ at: FROM + 2 * H, voice: 1 }, { at: FROM + 3 * H, voice: 2 }]);
+  assert.deepEqual(debatesOf(inputs, 'a')[0]?.posts, [{ at: FROM + 3 * H, voice: 1 }]);
+});
+
+test('a spark with no member in the window is not handed over, and neither is one older than debateDays before it', () => {
+  const { rules, inputs } = spy();
+  settle(debateBoard(
+    [post('old', 'ann-1', FROM - 2 * DAY), post('earlier', 'bob-1', FROM - 2 * DAY + H), post('stale', 'ann-1', FROM - 4 * DAY), post('quoted', 'bob-1', FROM + H), post('edge', 'ann-1', FROM - 3 * DAY), post('quotedEdge', 'bob-1', FROM + 2 * H)],
+    [quote('earlier', 'old'), quote('quoted', 'stale'), quote('quotedEdge', 'edge')],
+  ), debateWorld(rules));
+  assert.deepEqual(debatesOf(inputs).map((d) => d.act), ['edge'], 'only the one made exactly debateDays before the window\'s start, with a member inside it');
+});
+
+test('the author\'s second post, quoting a reply to the first, is in its own debate; a first post quoting another player\'s post is not', () => {
+  const { rules, inputs } = spy();
+  settle(debateBoard(
+    [post('a1', 'ann-1', FROM + 1 * H), post('b1', 'bob-1', FROM + 2 * H), post('a2', 'ann-2', FROM + 3 * H), post('c1', 'cat-1', FROM + 4 * H)],
+    [quote('b1', 'a1'), quote('a2', 'b1'), quote('c1', 'a2')],
+  ), debateWorld(rules));
+  assert.equal(debatesOf(inputs, 'a1')[0]?.inOwnDebate, false);
+  assert.equal(debatesOf(inputs, 'b1')[0]?.inOwnDebate, false, 'Bob\'s first post quotes Ann\'s');
+  assert.equal(debatesOf(inputs, 'a2')[0]?.inOwnDebate, true);
+});
+
+test('a post inside a thread spun from an earlier post by the same player is in its own debate', () => {
+  const { rules, inputs } = spy();
+  settle(debateBoard(
+    [post('p1', 'ann-1', FROM + 1 * H), spin('s', 'bob-1', FROM + 2 * H, 'sp', 'p1'), post('a2', 'ann-2', FROM + 3 * H, 'sp'), post('c1', 'cat-1', FROM + 4 * H)],
+    [quote('c1', 'a2')],
+  ), debateWorld(rules));
+  assert.equal(debatesOf(inputs, 'a2')[0]?.inOwnDebate, true);
+  assert.deepEqual(voicesOf(debatesOf(inputs, 'p1')[0]), [1, 0], 'the author took part in the thread');
+});
+
+test('an Act that is not in the input (a staff post, one of The System\'s) is no member', () => {
+  const { rules, inputs } = spy();
+  settle(debateBoard(
+    [post('p1', 'ann-1', FROM + 1 * H), post('a', 'bob-1', FROM + 2 * H)],
+    [quote('a', 'p1'), quote('staff1', 'p1'), quote('a', 'sys1')],
+    [], { systemActs: ['sys1'] },
+  ), debateWorld(rules));
+  assert.deepEqual(debatesOf(inputs, 'p1')[0]?.posts, [{ at: FROM + 2 * H, voice: 1 }]);
+});
+
+test('a card or a reaction is no member: only posts and spins are', () => {
+  const { rules, inputs } = spy();
+  settle(debateBoard(
+    [post('p1', 'ann-1', FROM + 1 * H), post('a', 'bob-1', FROM + 2 * H), { id: 'k', character: 'cat-1', kind: 'card', at: FROM + 3 * H, thread: 't1', target: 'p1', card: 'sugar' }],
+    [quote('a', 'p1'), quote('k', 'p1')],
+  ), debateWorld(rules));
+  assert.deepEqual(voicesOf(debatesOf(inputs, 'p1')[0]), [1]);
+});
+
+test('a spark with two calm votes from an earlier window and none in this one has them before and now; one a fire joined has calm before and half calm, half hype now', () => {
+  const { rules, inputs } = spy();
+  const calm = { ...noVote, calmPositive: 1 };
+  settle(debateBoard(
+    [post('p1', 'ann-1', FROM - 5 * H), post('q1', 'bob-1', FROM + 1 * H), post('p2', 'ann-1', FROM - 4 * H), post('q2', 'bob-1', FROM + 2 * H)],
+    [quote('q1', 'p1'), quote('q2', 'p2')],
+    [react('p1', 'cat', 'cat-1', 'tea', FROM - 3 * H), react('p1', 'dee', 'dee-1', 'tea', FROM - 2 * H), react('p2', 'cat', 'cat-1', 'tea', FROM - 3 * H), react('p2', 'cat', 'cat-1', 'fire', FROM + 3 * H)],
+    { paid: [{ player: 'cat', act: 'p1', weight: 1, shares: { ...noVote, calmPositive: 1 } }, { player: 'dee', act: 'p1', weight: 1, shares: { ...noVote, calmPositive: 1 } }, { player: 'cat', act: 'p2', weight: 1, shares: { ...noVote, calmPositive: 1 } }] },
+  ), debateWorld(rules));
+  assert.deepEqual(debatesOf(inputs, 'p1')[0]?.standing, { before: [calm, calm], now: [calm, calm] });
+  assert.deepEqual(debatesOf(inputs, 'p2')[0]?.standing, { before: [calm], now: [{ ...noVote, calmPositive: 0.5, excitedPositive: 0.5 }] }, 'a fire beside the calm splits the one vote');
+});
+
+test('the estimate\'s standing is each earlier reaction as a voter of its own, for a spark no vote moved on', () => {
+  const { rules, inputs } = spy();
+  settle(debateBoard(
+    [post('p1', 'ann-1', FROM - 5 * H), post('q1', 'bob-1', FROM + 1 * H)],
+    [quote('q1', 'p1')],
+    [react('p1', 'cat', 'cat-1', 'tea', FROM - 3 * H), react('p1', 'cat', 'cat-1', 'fire', FROM - 2 * H)],
+  ), debateWorld(rules), { sharedVote: false, halving: false });
+  assert.deepEqual(bySize(debatesOf(inputs, 'p1')[0]!.standing.now), bySize([{ ...noVote, calmPositive: 1 }, { ...noVote, excitedPositive: 1 }]));
+});
+
+test('a spark with a debate and a vote in the window but no member in it is handed over, placed by the vote; one with no member at all is not', () => {
+  const { rules, inputs } = spy();
+  settle(debateBoard(
+    [post('p1', 'ann-1', FROM - 3 * H), post('a', 'bob-1', FROM - 2 * H), post('p2', 'ann-1', FROM - 3 * H)],
+    [quote('a', 'p1')],
+    [react('p1', 'cat', 'cat-1', 'fire', FROM + 2 * H), react('p2', 'cat', 'cat-1', 'fire', FROM + 2 * H)],
+  ), debateWorld(rules));
+  assert.deepEqual(debatesOf(inputs).map((d) => d.act), ['p1']);
+  assert.deepEqual(debatesOf(inputs, 'p1')[0]?.posts, [{ at: FROM - 2 * H, voice: 1 }]);
+});
+
+const turned = (b: SettlementInput, at: number): SettlementInput => ({ ...b, characters: b.characters.map((c) => (c.id === 'ann-1' ? { ...c, classes: [{ class: 'quiet', from: 0 }, { class: 'quiet', from: at }] } : c)) });
+
+test('a character that Turns inside the window is handed the debate in both stretches, placed only in the stretch of the latest member', () => {
+  const { rules, inputs } = spy();
+  const b = debateBoard([post('p1', 'ann-1', FROM + 1 * H), post('a', 'bob-1', FROM + 2 * H), post('b', 'cat-1', FROM + 9 * H)], [quote('a', 'p1'), quote('b', 'p1')]);
+  settle(turned(b, FROM + 5 * H), debateWorld(rules));
+  const mine = inputs.filter((i) => i.character === 'ann-1').sort((x, y) => x.from - y.from);
+  assert.deepEqual(mine.map((i) => i.debates.map((d) => [d.act, d.placed])), [[['p1', false]], [['p1', true]]], 'placed by Cat\'s post at +9H, in the later stretch');
+  assert.deepEqual(mine.map((i) => i.debates[0]!.paid), [{}, {}], 'no sums, no paid');
+});
+
+test('a tallied earning comes back in `tallied`, summed by Act and reason across the stretches of a Turn, whole, with 0s left out', () => {
+  const tally: ClassRules = { key: 'quiet', name: 'Quiet', earn: (i) => (i.character !== 'ann-1' ? [] : [
+    { reason: 'quiet.fuse', amount: 7.4, act: 'p1', tally: true },
+    { reason: 'quiet.back', amount: -3, act: 'p1', tally: true },
+    { reason: 'quiet.fuse', amount: 0.2, act: 'a', tally: true },
+    { reason: 'quiet.plain', amount: 5, act: 'p1' },
+  ]) };
+  const b = debateBoard([post('p1', 'ann-1', FROM + 1 * H), post('a', 'bob-1', FROM + 2 * H)], [quote('a', 'p1')]);
+  const r = settle(turned(b, FROM + 5 * H), debateWorld(tally));
+  assert.deepEqual(r.tallied, [{ act: 'p1', reason: 'quiet.back', amount: -6 }, { act: 'p1', reason: 'quiet.fuse', amount: 15 }]);
+  assert.deepEqual(settle(debateBoard([post('p1', 'ann-1', FROM + 1 * H)], []), debateWorld(spy().rules)).tallied, []);
+});
+
+test('a tally is summed before it is rounded, and is the same whatever order the Acts arrive in', () => {
+  const thirds: ClassRules = { key: 'quiet', name: 'Quiet', earn: (i) => (i.character !== 'ann-1' ? [] : [0, 1, 2].map(() => ({ reason: 'quiet.fuse', amount: 0.4, act: 'p1', tally: true as const }))) };
+  const acts = [post('p1', 'ann-1', FROM + 1 * H), post('a', 'bob-1', FROM + 2 * H)];
+  const r = settle(debateBoard(acts, [quote('a', 'p1')]), debateWorld(thirds));
+  assert.deepEqual(r.tallied, [{ act: 'p1', reason: 'quiet.fuse', amount: 1 }]);
+  assert.deepEqual(settle(debateBoard([...acts].reverse(), [quote('a', 'p1')]), debateWorld(thirds)).tallied, r.tallied);
+});
+
+test('a tallied earning with no act is refused, since a tally is kept by Act', () => {
+  const bare: ClassRules = { key: 'quiet', name: 'Quiet', earn: (i) => (i.character !== 'ann-1' ? [] : [{ reason: 'quiet.fuse', amount: 5, tally: true }]) };
+  const b = debateBoard([post('p1', 'ann-1', FROM + 1 * H), post('a', 'bob-1', FROM + 2 * H)], [quote('a', 'p1')]);
+  assert.throws(() => settle(b, debateWorld(bare)), /tallied quiet\.fuse with no act/);
+});
+
+test('a spark older than debateDays with a nonzero tallied sum and a vote moved on it in the window is handed with its paid; without the sum it is not', () => {
+  const run = (tallied?: SettlementInput['tallied']) => {
+    const { rules, inputs } = spy();
+    settle(debateBoard(
+      [post('old', 'ann-1', FROM - 6 * DAY), post('e', 'bob-1', FROM - 5 * DAY)],
+      [quote('e', 'old')],
+      [react('old', 'cat', 'cat-1', 'fire', FROM + 2 * H)],
+      tallied ? { tallied } : {},
+    ), debateWorld(rules));
+    return debatesOf(inputs, 'old');
+  };
+  const d = run([{ act: 'old', reason: 'quiet.fuse', amount: 20 }, { act: 'old', reason: 'quiet.back', amount: -5 }]);
+  assert.equal(d.length, 1);
+  assert.deepEqual(d[0]!.paid, { 'quiet.fuse': 20, 'quiet.back': -5 });
+  assert.equal(d[0]!.placed, true, 'the vote placed it');
+  assert.deepEqual(run(), []);
+  assert.deepEqual(run([{ act: 'old', reason: 'quiet.fuse', amount: 0 }]), [], 'a zero sum is no sum');
+  const still = spy();
+  settle(debateBoard([post('old', 'ann-1', FROM - 6 * DAY), post('e', 'bob-1', FROM - 5 * DAY)], [quote('e', 'old')], [], { tallied: [{ act: 'old', reason: 'quiet.fuse', amount: 20 }] }), debateWorld(still.rules));
+  assert.deepEqual(debatesOf(still.inputs), [], 'no vote moved on it in the window');
+});
+
+test('a half cushion on the spark\'s character that ended before the window but after the spark is 0.5; one that ended before the spark is 0; two plays give the larger', () => {
+  const play = (id: string, card: string, at: number, ends: number, target: string): InputAct => ({ id, character: 'cat-1', kind: 'card', at, thread: 't1', target, card, ends });
+  const run = (plays: InputAct[]) => {
+    const { rules, inputs } = spy();
+    settle(debateBoard([post('p1', 'ann-1', FROM - 10 * H), post('q1', 'bob-1', FROM + 1 * H), ...plays], [quote('q1', 'p1')]), debateWorld(rules));
+    return debatesOf(inputs, 'p1')[0]?.cushioned;
+  };
+  assert.equal(run([]), 0);
+  assert.equal(run([play('g1', 'half', FROM - 12 * H, FROM - 5 * H, 'p1')]), 0.5, 'on the post, ended before the window, after the spark');
+  assert.equal(run([play('g1', 'half', FROM - 20 * H, FROM - 11 * H, 'p1')]), 0, 'ended before the spark');
+  const quarter = { ...sugar, key: 'quarterC', gimmick: { kind: 'cushion' as const, share: 0.25 } };
+  const { rules, inputs } = spy();
+  const world = { ...debateWorld(rules), cards: [...debateWorld(rules).cards, quarter] };
+  settle(debateBoard([post('p1', 'ann-1', FROM - 10 * H), post('q1', 'bob-1', FROM + 1 * H), play('g1', 'quarterC', FROM - 12 * H, FROM - 5 * H, 'p1'), { ...play('g2', 'half', FROM - 9 * H, FROM - 4 * H, 'ann-1'), reach: 'character' as const, on: 'ann-1', target: undefined } as InputAct], [quote('q1', 'p1')]), world);
+  assert.equal(debatesOf(inputs, 'p1')[0]?.cushioned, 0.5, 'two plays: the larger');
+});
+
+test('a class is given no debates for a window post that quotes nothing and sits in no spun thread', () => {
+  const { rules, inputs } = spy();
+  settle(debateBoard([post('p1', 'ann-1', FROM + 1 * H), post('p2', 'bob-1', FROM + 2 * H)], []), debateWorld(rules));
+  assert.deepEqual(debatesOf(inputs), []);
+});
+
+/* ---- crowd pay (docs/plans/2026-11-20-crowd-pay-design.md): a flat sum for each Act of another player a player first reacts to in the window ---- */
+const crowdOf = (input: SettlementInput, settings: Partial<Instance['settings']> = {}) =>
+  settle(input, { ...instance, settings: { ...instance.settings, ...settings } }).crowd;
+const crowdBoard = (reactions: InputReaction[], acts: InputAct[] = [post('c1', 'bob-1', FROM + 1 * H), post('c2', 'bob-1', FROM + 2 * H), post('c3', 'bob-1', FROM + 3 * H)]): SettlementInput =>
+  ({ ...base(), acts, reactions });
+
+test('crowd pay: one Act pays one each, whether the player reacted once or three times with two masks', () => {
+  assert.deepEqual(crowdOf(crowdBoard([react('c1', 'ann', 'ann-fan', 'fire', FROM + 5 * H)])), [{ player: 'ann', acts: ['c1'], amount: 2 }]);
+  const three = crowdBoard([
+    react('c1', 'ann', 'ann-fan', 'fire', FROM + 5 * H),
+    react('c1', 'ann', 'ann-quiet', 'tea', FROM + 6 * H),
+    react('c1', 'ann', 'ann-fan', 'zzz', FROM + 7 * H),
+  ]);
+  assert.deepEqual(crowdOf(three), [{ player: 'ann', acts: ['c1'], amount: 2 }]);
+});
+
+test('crowd pay is blind to the quadrant: a hype and a heat reaction each pay the same', () => {
+  const r = crowdBoard([react('c1', 'ann', 'ann-fan', 'fire', FROM + 5 * H), react('c2', 'ann', 'ann-fan', 'tomato', FROM + 6 * H)]);
+  assert.deepEqual(crowdOf(r), [{ player: 'ann', acts: ['c1', 'c2'], amount: 4 }]);
+});
+
+test('crowd pay: an Act first reacted to before the window pays nothing when reacted to again inside it', () => {
+  const r = crowdBoard([
+    react('c1', 'ann', 'ann-fan', 'fire', FROM - 5 * H),
+    react('c1', 'ann', 'ann-fan', 'tea', FROM + 5 * H),
+    react('c2', 'ann', 'ann-fan', 'fire', FROM + 6 * H),
+  ], [post('c1', 'bob-1', FROM - 9 * H), post('c2', 'bob-1', FROM + 2 * H)]);
+  assert.deepEqual(crowdOf(r), [{ player: 'ann', acts: ['c2'], amount: 2 }]);
+});
+
+test('crowd pay: a reaction on a System Act or an unscored staff post pays nothing', () => {
+  const r: SettlementInput = {
+    ...crowdBoard([
+      react('sys-1', 'ann', 'ann-fan', 'fire', FROM + 5 * H),
+      react('boss-post', 'ann', 'ann-fan', 'fire', FROM + 6 * H),
+    ]),
+    systemActs: ['sys-1'],
+    unscoredTargets: [{ id: 'boss-post', kind: 'post', at: FROM + 1 * H, thread: 't1', staff: true }],
+  };
+  assert.deepEqual(crowdOf(r), []);
+});
+
+test('crowd pay: a reaction on an Act of the player\'s own character pays nothing', () => {
+  const r = crowdBoard([react('own', 'ann', 'ann-quiet', 'fire', FROM + 5 * H), react('c1', 'ann', 'ann-quiet', 'fire', FROM + 6 * H)], [post('own', 'ann-fan', FROM + 1 * H), post('c1', 'bob-1', FROM + 2 * H)]);
+  assert.deepEqual(crowdOf(r), [{ player: 'ann', acts: ['c1'], amount: 2 }]);
+});
+
+test('crowd pay: past the cap the earliest first reactions are paid, a tie in time going to the smaller Act id', () => {
+  const r = crowdBoard([
+    react('c3', 'ann', 'ann-fan', 'fire', FROM + 5 * H),
+    react('c2', 'ann', 'ann-fan', 'fire', FROM + 7 * H),
+    react('c1', 'ann', 'ann-fan', 'fire', FROM + 7 * H),
+  ]);
+  assert.deepEqual(crowdOf(r, { crowdPayMost: 2 }), [{ player: 'ann', acts: ['c3', 'c1'], amount: 4 }]);
+  assert.deepEqual(crowdOf(r, { crowdPayMost: 10 }), [{ player: 'ann', acts: ['c3', 'c1', 'c2'], amount: 6 }]);
+});
+
+test('crowd pay: crowdPayEach 0 gives no rows', () => {
+  assert.deepEqual(crowdOf(crowdBoard([react('c1', 'ann', 'ann-fan', 'fire', FROM + 5 * H)]), { crowdPayEach: 0 }), []);
+});
+
+test('crowd pay is the same in whatever order the rows arrive, and rows are sorted by player', () => {
+  const r = crowdBoard([
+    react('c1', 'dee', 'dee-1', 'fire', FROM + 5 * H),
+    react('c2', 'ann', 'ann-fan', 'fire', FROM + 6 * H),
+    react('c1', 'ann', 'ann-fan', 'zzz', FROM + 6 * H),
+    react('c3', 'cat', 'cat-1', 'tea', FROM + 8 * H),
+  ]);
+  const want = crowdOf(r);
+  assert.deepEqual(want.map((w) => w.player), ['ann', 'cat', 'dee']);
+  assert.deepEqual(want[0], { player: 'ann', acts: ['c1', 'c2'], amount: 4 });
+  assert.deepEqual(crowdOf({ ...r, reactions: [...r.reactions].reverse(), acts: [...r.acts].reverse(), characters: [...r.characters].reverse() }), want);
+});
+
+test('crowd pay is a wallet\'s alone: entries, standings and byClass are the same at 2 and at 0', () => {
+  const r = base();
+  const on = settle(r, instance);
+  const off = settle(r, { ...instance, settings: { ...instance.settings, crowdPayEach: 0 } });
+  assert.ok(on.crowd.length > 0 && off.crowd.length === 0);
+  assert.deepEqual(on.entries, off.entries);
+  assert.deepEqual(on.standings, off.standings);
+  assert.deepEqual(on.byClass, off.byClass);
+});
+
+test('the estimate\'s crowd is the caller\'s row of crowd pay, never another player\'s', () => {
+  // Ann and Dee each reacted to two of Bob's Acts; each is asked, and each is told only of their own.
+  const r = crowdBoard([
+    react('c1', 'ann', 'ann-fan', 'fire', FROM + 5 * H), react('c2', 'ann', 'ann-fan', 'fire', FROM + 6 * H),
+    react('c1', 'dee', 'dee-1', 'fire', FROM + 7 * H), react('c3', 'dee', 'dee-1', 'fire', FROM + 8 * H),
+  ]);
+  assert.deepEqual(estimateForOwner(r, instance, 'ann').crowd, { acts: ['c1', 'c2'], amount: 4 });
+  assert.deepEqual(estimateForOwner(r, instance, 'dee').crowd, { acts: ['c1', 'c3'], amount: 4 });
+  assert.equal(estimateForOwner(r, instance, 'cat').crowd, null, 'a player with no crowd Acts has none');
+  assert.ok(!JSON.stringify(estimateForOwner(r, instance, 'ann').crowd).includes('c3'), 'Dee\'s Act is not in Ann\'s answer');
+});
+
+/* ---- The reveal perk (class balance design, section 2): what a class marks `fromReactions` earns `revealPerk` more while the reveal is current ---- */
+/** "flagged" marks the earnings a reaction caused: fire is a flagged gain, zzz a flagged loss; tea is a gain it does not mark. */
+const flagged: ClassRules = {
+  key: 'flagged',
+  name: 'Flagged',
+  earn: (input, settings) => input.received.map((r): Earning => {
+    if (r.quadrant === 'excitedPositive') return { reason: 'flagged.cheer', amount: settings.vote * r.votes, votes: r.votes, fromReactions: true, act: r.act, quadrant: r.quadrant, at: r.at };
+    if (r.quadrant === 'calmPositive') return { reason: 'flagged.calm', amount: settings.vote * r.votes, votes: r.votes, act: r.act, quadrant: r.quadrant, at: r.at };
+    return { reason: 'flagged.sting', amount: -settings.vote * r.votes, votes: r.votes, fromReactions: true, act: r.act, quadrant: r.quadrant, at: r.at };
+  }),
+};
+const perkWorld: Instance = { ...cushionWorld, classes: [...cushionWorld.classes, flagged], settings: { ...cushionWorld.settings, revealPerk: 0.2 } };
+const perkBoard = (classes: { class: string; from: number }[], reveals: number[], reactions: InputReaction[], gimmicks: InputAct[] = []): SettlementInput =>
+  flatBoard(gimmicks, reactions, [], {
+    characters: [
+      { id: 'tom-1', player: 'tom', classes, reveals },
+      { id: 'tom-2', player: 'tom', classes: [{ class: 'quiet', from: 0 }] },
+      { id: 'uma-1', player: 'uma', classes: [{ class: 'quiet', from: 0 }] },
+      ...['bob', 'cat', 'dee', 'eve', 'fay'].map((p) => ({ id: `${p}-1`, player: p, classes: [{ class: 'quiet', from: 0 }] })),
+    ],
+  });
+const perksOf = (r: ReturnType<typeof settle>) => r.entries.filter((e) => e.reason === 'reveal.perk');
+const FLAG = [{ class: 'flagged', from: 0 }];
+
+test('a revealed character earns a fifth more on a flagged gain, and nothing on an unflagged gain or a loss', () => {
+  const r = settle(perkBoard(FLAG, [FROM - H], [
+    react('tp1', 'bob', 'bob-1', 'fire', FROM + 5 * H),
+    react('tp1', 'cat', 'cat-1', 'tea', FROM + 6 * H),
+    react('tp1', 'dee', 'dee-1', 'zzz', FROM + 7 * H),
+  ]), perkWorld);
+  assert.deepEqual(perksOf(r).map((e) => [e.character, e.amount, e.params]), [['tom-1', 2, { share: 0.2 }]]);
+  assert.equal(amountOf(r, 'tom-1', 'flagged.cheer'), 10, 'the class\'s own earning is whole');
+  assert.deepEqual(r.details.filter((d) => d.reason === 'reveal.perk').map((d) => [d.act, d.quadrant, d.at, d.amount]), [['tp1', 'excitedPositive', FROM + 5 * H, 2]]);
+});
+
+test('a character never revealed earns no perk', () => {
+  assert.equal(perksOf(settle(perkBoard(FLAG, [], [react('tp1', 'bob', 'bob-1', 'fire', FROM + 5 * H)]), perkWorld)).length, 0);
+});
+
+test('a silent Turn ends the perk from the Turn\'s time, inside the window', () => {
+  const turned = [{ class: 'flagged', from: 0 }, { class: 'flagged', from: FROM + 8 * H }];
+  const r = settle(perkBoard(turned, [FROM - H], [
+    react('tp1', 'bob', 'bob-1', 'fire', FROM + 5 * H),
+    react('tp1', 'cat', 'cat-1', 'fire', FROM + 9 * H),
+  ]), perkWorld);
+  assert.deepEqual(r.details.filter((d) => d.reason === 'reveal.perk').map((d) => d.at), [FROM + 5 * H], 'the vote before the Turn is perked, the one after is not');
+});
+
+test('a new reveal after the Turn starts the perk again', () => {
+  const turned = [{ class: 'flagged', from: 0 }, { class: 'flagged', from: FROM + 8 * H }];
+  const r = settle(perkBoard(turned, [FROM - H, FROM + 10 * H], [
+    react('tp1', 'bob', 'bob-1', 'fire', FROM + 5 * H),
+    react('tp1', 'cat', 'cat-1', 'fire', FROM + 9 * H),
+    react('tp1', 'dee', 'dee-1', 'fire', FROM + 11 * H),
+  ]), perkWorld);
+  assert.deepEqual(r.details.filter((d) => d.reason === 'reveal.perk').map((d) => d.at), [FROM + 5 * H, FROM + 11 * H]);
+});
+
+test('a reveal made at a Turn\'s moment is current', () => {
+  const turned = [{ class: 'flagged', from: 0 }, { class: 'flagged', from: FROM + 8 * H }];
+  const r = settle(perkBoard(turned, [FROM + 8 * H], [
+    react('tp1', 'bob', 'bob-1', 'fire', FROM + 5 * H),
+    react('tp1', 'cat', 'cat-1', 'fire', FROM + 9 * H),
+  ]), perkWorld);
+  assert.deepEqual(r.details.filter((d) => d.reason === 'reveal.perk').map((d) => d.at), [FROM + 9 * H], 'the later vote is perked; the one before the reveal is not');
+});
+
+test('revealPerk 0 pushes nothing', () => {
+  const r = settle(perkBoard(FLAG, [FROM - H], [react('tp1', 'bob', 'bob-1', 'fire', FROM + 5 * H)]), { ...perkWorld, settings: { ...perkWorld.settings, revealPerk: 0 } });
+  assert.equal(perksOf(r).length, 0);
+});
+
+test('a Thick Skin up cushions the loss and gives nothing back on the perk entry', () => {
+  const r = settle(perkBoard(FLAG, [FROM - H], [
+    react('tp1', 'bob', 'bob-1', 'fire', FROM + 6 * H),
+    react('tp1', 'cat', 'cat-1', 'zzz', FROM + 5 * H),
+  ], [onTom('g1', 'softCushion', FROM + 2 * H)]), perkWorld);
+  assert.deepEqual(cushionsOf(r).map((e) => e.amount), [5], 'only the class\'s own loss is cushioned');
+  assert.deepEqual(perksOf(r).map((e) => e.amount), [2]);
+});
+
+/* ---- The crowd floor (docs/plans/2026-11-23-crowd-floor-design.md, sections 2 and 3) ----
+   A vote a class neither pays nor charges earns the character `crowdFloor` of a vote, as `crowd.floor` with no class. "crowdy" pays
+   excited-positive and charges bored-negative per vote, each earning carrying the vote's act, quadrant, time, kind and votes (the keys the
+   floor's shield matches on), so calm-positive and excited-negative are its neutral quadrants. */
+const perVote = (reason: string, amount: number, r: { act: string; quadrant: Quadrant; at: number; kind: string; votes: number }): Earning =>
+  ({ reason, amount, votes: r.votes, act: r.act, quadrant: r.quadrant, at: r.at, kind: r.kind });
+const crowdy: ClassRules = {
+  key: 'crowdy',
+  name: 'Crowdy',
+  earn: (input, settings) => input.received.flatMap((r): Earning[] =>
+    r.quadrant === 'excitedPositive' ? [{ ...perVote('crowdy.cheer', settings.vote * r.votes, r), fromReactions: true as const }]
+    : r.quadrant === 'boredNegative' ? [perVote('crowdy.sting', -settings.vote * r.votes, r)]
+    : []),
+};
+/* "roomy" pays on a room's shape: an earning for the reaction's Act and quadrant that names no votes, so it shields nothing. */
+const roomy: ClassRules = {
+  key: 'roomy',
+  name: 'Roomy',
+  earn: (input, settings) => input.received.flatMap((r): Earning[] =>
+    r.quadrant === 'excitedPositive' ? [{ reason: 'roomy.shape', amount: settings.vote * r.votes, act: r.act, quadrant: r.quadrant, at: r.at, kind: r.kind }] : []),
+};
+/* "bonused" pays two earnings for the one vote (a rate and a bonus), as a class with a bonus on top does: one key, no floor. */
+const bonused: ClassRules = {
+  key: 'bonused',
+  name: 'Bonused',
+  earn: (input, settings) => input.received.flatMap((r): Earning[] =>
+    r.quadrant === 'excitedPositive' ? [perVote('bonused.cheer', settings.vote * r.votes, r), perVote('bonused.bonus', settings.vote * r.votes, r)] : []),
+};
+/* "cardsOnly" asks for the floor on its cards' votes alone. */
+const cardsOnly: ClassRules = { ...crowdy, key: 'cardsonly', name: 'Cards only', floorOn: (r) => r.actKind === 'card' };
+const floorWorld: Instance = { ...perkWorld, classes: [...perkWorld.classes, crowdy, roomy, bonused, cardsOnly] };
+const CROWDY = [{ class: 'crowdy', from: 0 }];
+const floorBoard = (reactions: InputReaction[], classes = CROWDY, gimmicks: InputAct[] = [], reveals: number[] = []) => perkBoard(classes, reveals, reactions, gimmicks);
+const floorsOf = (r: ReturnType<typeof settle>) => r.entries.filter((e) => e.reason === 'crowd.floor');
+const withFloor = (crowdFloor: number): Instance => ({ ...floorWorld, settings: { ...floorWorld.settings, crowdFloor } });
+
+test('crowd floor: a whole vote in each quadrant; the one the class pays and the one it charges get none, the two others get 2 each', () => {
+  const r = settle(floorBoard([
+    react('tp1', 'bob', 'bob-1', 'fire', FROM + 5 * H),
+    react('tp1', 'cat', 'cat-1', 'zzz', FROM + 6 * H),
+    react('tp1', 'dee', 'dee-1', 'tea', FROM + 7 * H),
+    react('tp1', 'eve', 'eve-1', 'tomato', FROM + 8 * H),
+  ]), floorWorld);
+  assert.deepEqual(floorsOf(r).map((e) => [e.player, e.character, e.amount]), [['tom', 'tom-1', 4]]);
+  assert.deepEqual(r.details.filter((d) => d.reason === 'crowd.floor').map((d) => [d.act, d.quadrant, d.at, d.amount]), [
+    ['tp1', 'calmPositive', FROM + 7 * H, 2],
+    ['tp1', 'excitedNegative', FROM + 8 * H, 2],
+  ]);
+  assert.equal(amountOf(r, 'tom-1', 'crowdy.cheer'), 10);
+  assert.equal(amountOf(r, 'tom-1', 'crowdy.sting'), -10);
+  assert.equal(r.byClass.crowdy, 0, 'the floor is in no class\'s total: only the cheer and the sting are');
+  assert.equal(r.standings.find((s) => s.character === 'tom-1')!.amount, 4, 'the floor is in the standing');
+});
+
+test('crowd floor: three reactions from one player on one Act share the one vote, so a neutral third pays a third of the floor', () => {
+  const r = settle(floorBoard([
+    react('tp1', 'bob', 'bob-1', 'tea', FROM + 5 * H),
+    react('tp1', 'bob', 'bob-1', 'fire', FROM + 5 * H + 1),
+    react('tp1', 'bob', 'bob-1', 'zzz', FROM + 5 * H + 2),
+  ]), withFloor(30));
+  assert.equal(amountOf(r, 'tom-1', 'crowd.floor'), 10, 'tidy(30 / 3), never the whole 30');
+});
+
+test('crowd floor: it follows the halving, so a character\'s second Act from the same player pays half', () => {
+  const r = settle(floorBoard([
+    react('tp1', 'bob', 'bob-1', 'tea', FROM + 5 * H),
+    react('tp2', 'bob', 'bob-1', 'tea', FROM + 6 * H),
+  ]), floorWorld);
+  assert.deepEqual(r.details.filter((d) => d.reason === 'crowd.floor').map((d) => [d.act, d.amount]), [['tp1', 2], ['tp2', 1]]);
+});
+
+test('crowd floor: a vote that moves into a quadrant the class pays takes back half the floor, as it pays half the class\'s rate', () => {
+  const first = settle(floorBoard([react('tp1', 'bob', 'bob-1', 'tea', FROM + 5 * H)]), floorWorld);
+  assert.equal(amountOf(first, 'tom-1', 'crowd.floor'), 2);
+  const second = settle({ ...floorBoard([react('tp1', 'bob', 'bob-1', 'tea', FROM + 5 * H), react('tp1', 'bob', 'bob-1', 'fire', TO + 3 * H)]), window: W2, paid: first.paid }, floorWorld);
+  assert.equal(amountOf(second, 'tom-1', 'crowd.floor'), -1, 'the neutral half moved away');
+  assert.equal(amountOf(second, 'tom-1', 'crowdy.cheer'), 5, 'and the paid quadrant gains its half');
+  assert.equal(second.details.find((d) => d.reason === 'crowd.floor')!.quadrant, 'calmPositive');
+  assert.deepEqual(flooredOf(second), { calmPositive: 1 }, 'the floor still on the half of the vote that stayed');
+});
+
+/* A floor is taken back only as paid (#1014, option 2): `paid.floored` is the net floor paid on each quadrant of a player's vote, and a share lost takes back that times
+   the share lost over the share held, whatever crowdFloor is now. Three windows of bob's vote on tom-1's tp1. */
+const ROOMY = [{ class: 'roomy', from: 0 }];
+const W3F = { id: 'wed', from: TO + 24 * H, to: TO + 48 * H };
+const bobOn = (kinds: string[], at: number) => kinds.map((k, i) => react('tp1', 'bob', 'bob-1', k, at + i));
+const floorBy = (r: ReturnType<typeof settle>) => r.details.filter((d) => d.reason === 'crowd.floor').map((d) => [d.quadrant, d.amount]);
+const flooredOf = (r: ReturnType<typeof settle>) => r.paid.find((p) => p.player === 'bob' && p.act === 'tp1')!.floored ?? {};
+
+test('crowd floor: a vote paid before the floor existed never takes back a floor that was not paid, and the quadrant that gained one takes back only that', () => {
+  const w1 = settle(floorBoard(bobOn(['tea', 'tomato'], FROM + 5 * H), ROOMY), withFloor(0));
+  assert.deepEqual(floorBy(w1), []);
+  const w2 = settle({ ...floorBoard([...bobOn(['tea', 'tomato'], FROM + 5 * H), ...bobOn(['fire'], TO + 3 * H)], ROOMY), window: W2, paid: w1.paid }, withFloor(3));
+  assert.deepEqual(floorBy(w2), [['excitedPositive', 1]], 'calm and excited-negative lost a sixth each, with no floor paid on them: nothing taken back; the new third pays 3 x 1/3');
+  assert.deepEqual(flooredOf(w2), { excitedPositive: 1 });
+  const w3 = settle({ ...floorBoard([...bobOn(['tomato'], FROM + 6 * H), ...bobOn(['fire'], W3F.from + 3 * H)], ROOMY), window: W3F, paid: w2.paid }, withFloor(3));
+  assert.ok(floorBy(w3).every(([, a]) => (a as number) > 0), `the dropped quadrant had no floor, so no negative line: ${JSON.stringify(floorBy(w3))}`);
+  assert.deepEqual(flooredOf(w3), { excitedPositive: 1.5, excitedNegative: 0.5 });
+});
+
+test('crowd floor: a retune takes back exactly what was paid, never the new rate', () => {
+  const w1 = settle(floorBoard(bobOn(['tea'], FROM + 5 * H)), withFloor(2));
+  assert.equal(amountOf(w1, 'tom-1', 'crowd.floor'), 2);
+  assert.deepEqual(flooredOf(w1), { calmPositive: 2 });
+  const w2 = settle({ ...floorBoard(bobOn(['fire'], TO + 3 * H)), window: W2, paid: w1.paid }, withFloor(3));
+  assert.equal(amountOf(w2, 'tom-1', 'crowd.floor'), -2, 'what was paid at 2, not 3');
+  assert.deepEqual(flooredOf(w2), {}, 'nothing is left to take back');
+});
+
+test('crowd floor: switched off and on, the vote taken half away takes back half of what was paid', () => {
+  const w1 = settle(floorBoard(bobOn(['tea'], FROM + 5 * H)), withFloor(2));
+  const w2 = settle({ ...floorBoard(bobOn(['tea'], FROM + 5 * H).concat(bobOn(['tea'], TO + 3 * H))), window: W2, paid: w1.paid }, withFloor(0));
+  assert.deepEqual(floorBy(w2), [], 'the vote did not move, and the floor is off');
+  assert.deepEqual(flooredOf(w2), { calmPositive: 2 }, 'what was paid is still on the vote');
+  const w3 = settle({ ...floorBoard([...bobOn(['tea'], FROM + 5 * H), ...bobOn(['fire'], W3F.from + 3 * H)]), window: W3F, paid: w2.paid }, withFloor(2));
+  assert.equal(amountOf(w3, 'tom-1', 'crowd.floor'), -1);
+  assert.deepEqual(flooredOf(w3), { calmPositive: 1 });
+});
+
+test('crowd floor: a vote that moves while the floor is off still takes back what was paid on the share it left', () => {
+  const w1 = settle(floorBoard(bobOn(['tea'], FROM + 5 * H)), withFloor(2));
+  const w2 = settle({ ...floorBoard([...bobOn(['tea'], FROM + 5 * H), ...bobOn(['fire'], TO + 3 * H)]), window: W2, paid: w1.paid }, withFloor(0));
+  assert.equal(amountOf(w2, 'tom-1', 'crowd.floor'), -1);
+  assert.deepEqual(flooredOf(w2), { calmPositive: 1 });
+});
+
+test('crowd floor: floorOn false for posts leaves a post\'s votes with no floor, and a card\'s with it', () => {
+  const play: InputAct = { id: 'k1', character: 'tom-1', kind: 'card', at: FROM + 3 * H, thread: 't1', target: 'up1', card: 'splat' };
+  const r = settle({ ...floorBoard([
+    react('tp1', 'bob', 'bob-1', 'tea', FROM + 5 * H),
+    react('k1', 'cat', 'cat-1', 'tea', FROM + 6 * H),
+  ], [{ class: 'cardsonly', from: 0 }]), acts: [...floorBoard([]).acts, play] }, floorWorld);
+  assert.deepEqual(r.details.filter((d) => d.reason === 'crowd.floor').map((d) => [d.act, d.amount]), [['k1', 2]]);
+});
+
+test('crowd floor: a rule paid on a room\'s shape (an earning with no votes) does not shield the vote it read', () => {
+  const r = settle(floorBoard([react('tp1', 'bob', 'bob-1', 'fire', FROM + 5 * H)], [{ class: 'roomy', from: 0 }]), floorWorld);
+  assert.equal(amountOf(r, 'tom-1', 'roomy.shape'), 10);
+  assert.equal(amountOf(r, 'tom-1', 'crowd.floor'), 2);
+});
+
+test('crowd floor: a class with two per-vote earnings on one vote shields it once, and the floor is not paid on it', () => {
+  const r = settle(floorBoard([react('tp1', 'bob', 'bob-1', 'fire', FROM + 5 * H)], [{ class: 'bonused', from: 0 }]), floorWorld);
+  assert.equal(amountOf(r, 'tom-1', 'bonused.cheer') + amountOf(r, 'tom-1', 'bonused.bonus'), 20);
+  assert.equal(floorsOf(r).length, 0);
+});
+
+test('crowd floor: crowdFloor 0 pays no crowd.floor line anywhere', () => {
+  const r = settle(floorBoard([react('tp1', 'bob', 'bob-1', 'tea', FROM + 5 * H), react('tp1', 'cat', 'cat-1', 'tomato', FROM + 6 * H)]), withFloor(0));
+  assert.equal(floorsOf(r).length, 0);
+  assert.ok(!r.details.some((d) => d.reason === 'crowd.floor'));
+});
+
+test('crowd floor: an earn boost, the reveal perk and a cushion neither add to the floor nor read it; a flat earn on a neutral quadrant pays on top', () => {
+  const reactions = [
+    react('tp1', 'bob', 'bob-1', 'tea', FROM + 5 * H),
+    react('tp1', 'cat', 'cat-1', 'fire', FROM + 6 * H),
+    react('tp1', 'dee', 'dee-1', 'zzz', FROM + 7 * H),
+  ];
+  const up = [onTom('g1', 'calmBoost', FROM + 2 * H), onTom('g2', 'softCushion', FROM + 2 * H)];
+  const r = settle(floorBoard(reactions, CROWDY, up, [FROM - H]), withFloor(50));
+  assert.equal(amountOf(r, 'tom-1', 'crowd.floor'), 50, 'the floor on the calm vote');
+  assert.equal(boostTo(r, 'tom-1'), 0, 'the earn boost on the calm quadrant has no class earning to boost: the floor is not one');
+  assert.equal(cushionTo(r, 'tom-1'), 5, 'the cushion gives back half of the sting only');
+  assert.deepEqual(perksOf(r).map((e) => e.amount), [2], 'a fifth of the cheer alone: the floor, with no mark, is not perked');
+  const flat = settle(floorBoard(reactions, CROWDY, [onTom('g1', 'calmWhole', FROM + 2 * H)], [FROM - H]), withFloor(50));
+  assert.equal(boostTo(flat, 'tom-1'), 10, 'a whole flat vote on the calm quadrant');
+  assert.equal(amountOf(flat, 'tom-1', 'crowd.floor'), 50, 'on top of the floor, which it does not change');
+});
+
+test('crowd floor: a weakness vote the class charges gets no floor and is cushioned; a moved vote\'s negative floor line is never cushioned', () => {
+  // The cushion half holds by construction (the cushion reads only a loss from a reaction, `votes > 0`, and a positive floor line is never a
+  // weakness charge); it is kept as a pin. The moved vote's negative line is `crowd.floor` with no class, held apart from `own`, so no cushion reads it.
+  const sting = settle(floorBoard([react('tp1', 'bob', 'bob-1', 'zzz', FROM + 5 * H)], CROWDY, [onTom('g1', 'softCushion', FROM + 2 * H)]), floorWorld);
+  assert.equal(floorsOf(sting).length, 0);
+  assert.equal(cushionTo(sting, 'tom-1'), 5);
+  const play = onTom('g1', 'softCushion', FROM + 2 * H, FROM + 100 * H);
+  const first = settle(floorBoard([react('tp1', 'bob', 'bob-1', 'tea', FROM + 5 * H)], CROWDY, [play]), floorWorld);
+  const moved = settle({ ...floorBoard([react('tp1', 'bob', 'bob-1', 'tea', FROM + 5 * H), react('tp1', 'bob', 'bob-1', 'fire', TO + 3 * H)], CROWDY, [play]), window: W2, paid: first.paid }, floorWorld);
+  assert.equal(amountOf(moved, 'tom-1', 'crowd.floor'), -1);
+  assert.equal(cushionsOf(moved).length, 0);
+});
+
+test('crowd floor: a boost on the floor\'s own quadrant never boosts a floor line, including the first one', () => {
+  // The real guard against pushing floor lines into `own` before the boost pass: a calmBoost on the calm quadrant would boost a positive floor line.
+  const r = settle(floorBoard([react('tp1', 'bob', 'bob-1', 'tea', FROM + 5 * H)], CROWDY, [onTom('g1', 'calmBoost', FROM + 2 * H)]), withFloor(50));
+  assert.equal(amountOf(r, 'tom-1', 'crowd.floor'), 50);
+  assert.equal(boostTo(r, 'tom-1'), 0);
+});
+
+test('crowd floor: a reaction on a staff post, or on one of The System\'s own Acts, pays no floor', () => {
+  const b = floorBoard([react('boss-post', 'bob', 'bob-1', 'tea', FROM + 5 * H), react('sys-1', 'cat', 'cat-1', 'tea', FROM + 6 * H)]);
+  // sys-1 is a real Act of tom-1's, listed as The System's: only the systemActs filter keeps its reaction from the floor.
+  const sysAct: InputAct = { id: 'sys-1', character: 'tom-1', kind: 'post', at: FROM + 1 * H + 2, thread: 't1' };
+  const r = settle({ ...b, acts: [...b.acts, sysAct], systemActs: ['sys-1'], unscoredTargets: [{ id: 'boss-post', kind: 'post', at: FROM + 1 * H, thread: 't1', staff: true }] }, floorWorld);
+  assert.equal(floorsOf(r).length, 0);
+  const control = settle({ ...b, acts: [...b.acts, sysAct], unscoredTargets: [{ id: 'boss-post', kind: 'post', at: FROM + 1 * H, thread: 't1', staff: true }] }, floorWorld);
+  assert.deepEqual(floorsOf(control).map((e) => e.amount), [2], 'with sys-1 an ordinary Act, its reaction does pay the floor (only the staff post stays out)');
+});
+
+/* "firesOnly" pays one kind alone ('fire'), so another kind in the same quadrant ('heart') is not paid and is not shielded by it. */
+const firesOnly: ClassRules = {
+  key: 'firesonly',
+  name: 'Fires only',
+  earn: (input, settings) => input.received.filter((r) => r.kind === 'fire').map((r) => perVote('firesonly.cheer', settings.vote * r.votes, r)),
+};
+/* "early" pays a vote only before FROM + 6h, so the same kind at a later time is not paid. */
+const early: ClassRules = {
+  key: 'early',
+  name: 'Early',
+  earn: (input, settings) => input.received.filter((r) => r.at < FROM + 6 * H).map((r) => perVote('early.cheer', settings.vote * r.votes, r)),
+};
+const keyWorld: Instance = { ...floorWorld, classes: [...floorWorld.classes, firesOnly, early] };
+
+test('crowd floor: a kind the class does not pay earns the floor beside a paid kind of the same quadrant, Act and time', () => {
+  const r = settle(floorBoard([
+    react('tp1', 'bob', 'bob-1', 'fire', FROM + 5 * H),
+    react('tp1', 'cat', 'cat-1', 'heart', FROM + 5 * H),
+  ], [{ class: 'firesonly', from: 0 }]), keyWorld);
+  assert.equal(amountOf(r, 'tom-1', 'firesonly.cheer'), 10);
+  assert.deepEqual(r.details.filter((d) => d.reason === 'crowd.floor').map((d) => [d.act, d.quadrant, d.at, d.amount]), [['tp1', 'excitedPositive', FROM + 5 * H, 2]]);
+  assert.equal(amountOf(r, 'tom-1', 'crowd.floor'), 2);
+});
+
+test('crowd floor: the same kind at a time the class does not pay earns the floor beside one it does, on one Act', () => {
+  const r = settle(floorBoard([
+    react('tp1', 'bob', 'bob-1', 'fire', FROM + 5 * H),
+    react('tp1', 'cat', 'cat-1', 'fire', FROM + 7 * H),
+  ], [{ class: 'early', from: 0 }]), keyWorld);
+  assert.equal(amountOf(r, 'tom-1', 'early.cheer'), 10);
+  assert.deepEqual(r.details.filter((d) => d.reason === 'crowd.floor').map((d) => [d.act, d.quadrant, d.at, d.amount]), [['tp1', 'excitedPositive', FROM + 7 * H, 2]]);
+});
+
+test('crowd floor: the estimate shows the owner\'s floor for the open window, as the settlement will pay it', () => {
+  const e = estimateForOwner(floorBoard([react('tp1', 'bob', 'bob-1', 'tea', FROM + 5 * H)]), floorWorld, 'tom');
+  assert.deepEqual(e.lines.filter((l) => l.reason === 'crowd.floor').map((l) => [l.act, l.quadrant, l.at, l.amount]), [['tp1', 'calmPositive', FROM + 5 * H, 2]]);
 });

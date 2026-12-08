@@ -1,17 +1,22 @@
 /**
- * The writing box the quick reply and an edit share: the toolbar, the text box, its count against
+ * The writing box the quick reply, a new thread's first post and an edit share: the toolbar, the text box, its count against
  * the longest post, and an in-place preview drawn by the same renderer the thread draws a post
  * with (so the preview is the post), with the same quote links.
  */
-import { useEffect, useId, useLayoutEffect, useImperativeHandle, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react';
+import { useEffect, useId, useLayoutEffect, useImperativeHandle, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { BbCode } from '../bbcode/render.tsx';
-import { quoteHead } from '../thread/lines.tsx';
+import { useKayfaIfAny } from '../context.tsx';
+import { quotedActs } from '../../bbcode/visible.ts';
+import { mentionOf, quoteHead } from '../thread/lines.tsx';
 import { Toolbar } from './Toolbar.tsx';
 import { videoOf } from '../../bbcode/video.ts';
-import { safeImageSrc } from '../../bbcode/parse.ts';
+import { parse, safeImageSrc } from '../../bbcode/parse.ts';
 import { QuoteSomeone } from './QuoteSomeone.tsx';
-import { applyTool, diffRange, quoteSomeone, type Tool } from './text.ts';
+import { MentionList } from './MentionList.tsx';
+import { useMention } from './useMention.ts';
+import { applyTool, diffRange, hasCut, quoteSomeone, type Tool } from './text.ts';
 import './composer.css';
+import { BoardButton } from '../button/BoardButton.tsx';
 
 export interface EditorHandle {
   /** Focus the box with the cursor at `at` (the end by default). */
@@ -65,6 +70,52 @@ const onMac = () => {
     return /mac|iphone|ipad/iu.test(nav.userAgentData?.platform ?? navigator.platform ?? '');
   } catch { return false; }
 };
+
+/** How long a draft sits unchanged before its real quotes are checked. */
+const CHECK_AFTER_MS = 600;
+const NONE: readonly string[] = [];
+
+/**
+ * The posts a draft's real quotes falsely name, asked of `quote_check` once the draft has sat still for CHECK_AFTER_MS and only while it holds a real quote. One call is in flight at a time: a draft that
+ * changed meanwhile has its answer dropped and is asked again when the call ends. A failed call answers nothing, and nothing here ever refuses a post.
+ */
+function useQuoteCheck(value: string, check: ((body: string) => Promise<readonly string[]>) | undefined): readonly string[] {
+  const [forged, setForged] = useState<readonly string[]>(NONE);
+  const real = useMemo(() => check !== undefined && quotedActs(parse(value)).length > 0, [value, check]);
+  const latest = useRef(value);
+  const inFlight = useRef(false);
+  const due = useRef(false);
+  const alive = useRef(true);
+  /** The 600 ms timer of the latest change is still waiting: it will ask for the latest draft itself. */
+  const waiting = useRef(false);
+  const asker = useRef(check);
+  useEffect(() => { latest.current = value; asker.current = check; });
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  const ask = useRef((body: string) => {
+    const call = asker.current;
+    if (!call) return;
+    inFlight.current = true;
+    due.current = false;
+    const done = (answer: readonly string[]) => {
+      inFlight.current = false;
+      if (!alive.current) return;
+      if (latest.current === body) setForged(answer.length === 0 ? NONE : answer);
+      /* A retry is owed only when no newer change is waiting out its own 600 ms; that change's timer asks. */
+      if (due.current && !waiting.current) ask.current(latest.current);
+      due.current = false;
+    };
+    let called: Promise<readonly string[]>;
+    try { called = Promise.resolve(call(body)); } catch { called = Promise.reject(new Error('quote check')); }
+    called.then(done, () => done(NONE));
+  });
+  useEffect(() => {
+    if (!real) { due.current = false; setForged(NONE); return; }
+    waiting.current = true;
+    const timer = setTimeout(() => { waiting.current = false; if (inFlight.current) due.current = true; else ask.current(value); }, CHECK_AFTER_MS);
+    return () => { clearTimeout(timer); waiting.current = false; };
+  }, [value, real]);
+  return real ? forged : NONE;
+}
 
 const SHORTCUTS: Record<string, Tool> = { b: 'bold', i: 'italic', u: 'underline', k: 'link' };
 
@@ -188,6 +239,8 @@ export function Editor({ label, value, onChange, max, onQuote, onSubmit, describ
   };
   const keep = () => { setOffer(null); box.current?.focus(); };
 
+  /* The `@` list: the box's text at its caret, and a choice goes in through `set` as an insertion the browser can undo. */
+  const mention = useMention(box, value, (next, at) => put(next, { start: at, end: at }));
   const keys = (e: KeyboardEvent) => {
     if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     const mod = onMac() ? e.metaKey : e.ctrlKey || e.metaKey;
@@ -196,29 +249,38 @@ export function Editor({ label, value, onChange, max, onQuote, onSubmit, describ
     if (onSubmit && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); onSubmit(); }
   };
 
+  /* One parse per change of the text; every place a post's draft is written shows the notice, and saving is never refused for it. */
+  const cut = useMemo(() => hasCut(parse(value)), [value]);
+  const api = useKayfaIfAny()?.api;
+  const check = useMemo(() => (api ? (body: string) => api.quoteCheck(body) : undefined), [api]);
+  const forged = useQuoteCheck(value, check);
   const n = count(value);
   const over = n - max;
   return (
     <div className="kb-editor">
       <Toolbar onTool={tool} onQuote={onQuote} onSomeone={openSomeone} />
-      <textarea
-        ref={box}
-        className="kb-textarea kb-editor-box"
-        id={id}
-        aria-label={id ? undefined : label}
-        aria-describedby={[describedBy, onSubmit ? hintId : undefined].filter(Boolean).join(' ') || undefined}
-        rows={5}
-        value={value}
-        onChange={(e) => { if (pasting.current) pasting.current = false; else setOffer(null); onChange(e.target.value); }}
-        onKeyDown={keys}
-        onPaste={paste}
-      />
+      <div className="kb-editor-field">
+        <textarea
+          ref={box}
+          className="kb-textarea kb-editor-box"
+          id={id}
+          aria-label={id ? undefined : label}
+          aria-describedby={[describedBy, onSubmit ? hintId : undefined].filter(Boolean).join(' ') || undefined}
+          rows={5}
+          value={value}
+          onChange={(e) => { if (pasting.current) pasting.current = false; else setOffer(null); onChange(e.target.value); }}
+          onKeyDown={(e) => { if (!mention.onKeyDown(e)) keys(e); }}
+          onPaste={paste}
+          {...mention.boxProps}
+        />
+        {mention.open && <MentionList box={box} value={value} list={mention.list} />}
+      </div>
       <div className="kb-editor-offer kb-small" role="status">
         {offer && (
           <>
             <span>{offer.kind === 'video' ? 'Embed this video?' : 'Show this image?'}</span>
-            <button type="button" className="kb-button" onClick={embed}>Embed</button>
-            <button type="button" className="kb-button" onClick={keep}>Keep as link</button>
+            <BoardButton glyph="embed" type="button" onClick={embed}>Embed</BoardButton>
+            <BoardButton glyph="go" type="button" onClick={keep}>Keep as link</BoardButton>
           </>
         )}
       </div>
@@ -226,14 +288,20 @@ export function Editor({ label, value, onChange, max, onQuote, onSubmit, describ
         <span className={`kb-editor-count kb-small kb-num${over > 0 ? ' kb-editor-over' : ''}`}>{over > 0 ? `${n} of ${max} — ${over} over` : `${n} of ${max}`}</span>
         {onSubmit && <span id={hintId} className="kb-editor-hint kb-small kb-muted">Ctrl+Enter or Command+Enter {submitVerb}</span>}
         <span className="kb-editor-note kb-small" role="status">{note}</span>
-        <button type="button" className="kb-button" data-kb-size="small" aria-pressed={preview} aria-controls={previewId} onClick={() => setPreview(!preview)}>Preview</button>
+        <BoardButton glyph="preview" type="button" size="small" aria-pressed={preview} aria-controls={previewId} onClick={() => setPreview(!preview)}>Preview</BoardButton>
         {children}
       </div>
+      <div role="status">
+        {cut && <p className="kb-notice">Some quotes in this post are nested too deep to show. A note will take their place.</p>}
+        {forged.length > 0 && <p className="kb-notice">A quote here isn't in the post it names, so it will show as a counterfeit.</p>}
+      </div>
+      {/* How many characters the `@` list holds, said politely as it changes. A status is polite already; the region is always there so a change is heard. */}
+      <div className="kb-visually-hidden" role="status" aria-live="polite">{mention.liveText}</div>
       {someone && <QuoteSomeone onChoose={closeSomeone} onClose={() => closeSomeone(null)} returnFocusTo={() => box.current} />}
       <div id={previewId}>
         {preview && (
           <section className="kb-editor-preview" aria-label="Preview">
-            {value.trim() === '' ? <p className="kb-muted">Nothing to preview yet.</p> : <BbCode text={value} quoteHead={quoteHead} />}
+            {value.trim() === '' ? <p className="kb-muted">Nothing to preview yet.</p> : <BbCode text={value} quoteHead={quoteHead} mention={mentionOf} forged={forged} />}
           </section>
         )}
       </div>

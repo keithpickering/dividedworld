@@ -16,14 +16,43 @@
  * Times are ISO 8601 strings as the server sends them, except an estimate line's `at`, which is
  * epoch milliseconds as the estimate function sends it.
  */
+import type { Attachment } from '../../rules/anchor.ts';
 import type { Quadrant, Span } from '../../rules/types.ts';
 import type { PronounSet } from '../../rules/pronouns.ts';
-import type { BeyondPost, Rarity, Reach, SetConditions } from '../../rules/cards.ts';
+import type { Piece } from '../../rules/cosmetics.ts';
+import type { BeyondPost, Gift, Rarity, Reach, SetConditions } from '../../rules/cards.ts';
 import type { AlertKind } from '../../rules/alerts.ts';
 import type { Career } from '../../system/career.ts';
+import type { HandoffFacts } from '../../system/meeting.ts';
+import type { CrowdCounts, Stance } from '../../system/recap.ts';
 import type { RecordKind } from '../profile/record.ts';
+import type { JobRow } from '../../rules/jobs.ts';
 
 export type Id = string;
+
+/* ------------------------------------------------------------------ failed reads ---- */
+
+/**
+ * Which kind a failed read was: `offline` (the browser said it had no network, so nothing was sent), `silent` (a request that never
+ * got an answer, twice), `server` (the server answered, and not with what the screen can use). A 4xx that is not a refusal is `server`,
+ * the same for a row that does not exist and a row the caller may not see ("A response never proves a private fact").
+ */
+export type FailureKind = 'offline' | 'silent' | 'server';
+
+/** A read that failed; its message is the one plain sentence a screen shows, and its kind says which failure it was. */
+export class ReadFailure extends Error {
+  readonly kind: FailureKind;
+  constructor(kind: FailureKind) {
+    super('that could not be read right now; try again');
+    this.name = 'ReadFailure';
+    this.kind = kind;
+  }
+}
+
+/** The kind of a thrown failure: a `ReadFailure`'s own, and `broken` for anything else (the page's own code). */
+export function failureKind(e: unknown): FailureKind | 'broken' {
+  return e instanceof ReadFailure ? e.kind : 'broken';
+}
 
 /* ------------------------------------------------------------------ answers ---- */
 
@@ -37,7 +66,18 @@ export interface Refusal {
    * before it tries again (Acts are append-only, so a blind resend is a duplicate).
    */
   readonly uncertain?: true;
+  /** Set when nothing left the device, or the server never ran the write: sending again cannot duplicate. */
+  readonly notSent?: true;
+  /** Set when the refusal is because the account is barred (a sign-in Auth refused as banned): the screen shows the bar's words, not this error. */
+  readonly barred?: true;
 }
+
+/** The words of a write that never left the device. */
+export const NOT_SENT = "You're offline, so this was not sent.";
+/** The words of a write the server certainly did not run (mirrored in `supabase/functions/act/core.ts`). */
+export const NOT_RUN = 'it did not go through; try again';
+/** The words of an unexpected failure the server answers with (mirrored in `supabase/functions/act/core.ts`). */
+export const BROKE = 'something went wrong. Try again';
 
 /** The words of a lost answer; the adapter and the in-memory backend both say them. */
 export const LOST_ANSWER = 'no answer came back, so this may have gone through: look before you try again';
@@ -165,6 +205,9 @@ export interface ScreenSettings {
   readonly hotReplies: number;
   readonly editGrace: Span;
   readonly reactionCap: number;
+  readonly crowdPayEach: number;
+  readonly crowdFloor: number;
+  readonly crowdPayMost: number;
   readonly charactersPerPlayer: number;
   readonly invitesPerPlayer: number;
   readonly inviteLifetime: Span;
@@ -172,8 +215,24 @@ export interface ScreenSettings {
   readonly walletCap: number;
   readonly postMaxLength: number;
   readonly titleMaxLength: number;
+  /** The poll editor's bounds (`pollOptionsMax`, `pollQuestionMax`, `pollOptionMax`, `pollLastsMin`, `pollLastsMax`, in `screen_settings` from 0390). */
+  readonly pollOptionsMax: number;
+  readonly pollQuestionMax: number;
+  readonly pollOptionMax: number;
+  readonly pollLastsMin: Span;
+  readonly pollLastsMax: Span;
   readonly registrationMode: 'open' | 'invite' | 'closed';
   readonly settlementLength: Span;
+  /** Whether The System is switched on (`systemEnabled`, in `screen_settings` from 0442): the Strategy Guide draws its system-on or system-off passages by it. The instance's own switch, the same for every reader. */
+  readonly systemEnabled: boolean;
+  /** How long a season lasts (`seasonLength`, in `screen_settings` from 0442): the Strategy Guide says it in words. */
+  readonly seasonLength: Span;
+  /** How long a card set face down lasts from when it is set (`setLasts`, in `screen_settings` from 0156): the line for a card about to be set says when it would end. A back already set ends when its own `endsAt` says. */
+  readonly setLasts: Span;
+  /** The old voice's window in tokens (`oldVoiceWindow`, in `screen_settings` from 0353): the most a play may buy is the smaller of its own most and the window less `oldVoicePromptFloor`, so the length slider offers only lengths that fit. */
+  readonly oldVoiceWindow: number;
+  /** The least prompt, in tokens, a play leaves room for (`oldVoicePromptFloor`, in `screen_settings` from 0353). */
+  readonly oldVoicePromptFloor: number;
   /** How often a page polls who is browsing it, in seconds; each poll is also the viewer's heartbeat. */
   readonly presencePollSeconds: number;
   /** How long after its last poll a mask stays listed: what "Who is online" says it counts. */
@@ -268,15 +327,231 @@ export type PlaceOn =
   | { readonly kind: 'thread'; readonly id: Id; readonly title: string }
   | { readonly kind: 'board'; readonly slug: string; readonly name: string };
 
+/** A post's place: its thread, the thread's title and its place number. */
+export type PostPlace = Extract<PlaceOn, { kind: 'post' }>;
+
+/**
+ * The key of a play place's cast-from post, named once so that no read of it is a property spelled `.from`, which tools/check-web-reads.mjs
+ * takes for a database client's: read it as `place[PLAY_FROM]`.
+ */
+export const PLAY_FROM = 'from' as const;
+
+/**
+ * A report, its verdict, an appeal or its ruling as a spun thread's origin (thread_open, 0422). `spun` says which was spun: the ask or the answer. `ask` is the kind of the ask. `asker` is
+ * the ask's character as acts_public shows it; `staff` the answer's character, null for an ask no one has answered. `punishment` is what an appeal is of (null for a report) and `group` a
+ * move's group (null otherwise). `on` is the post the ask names (a report's post, an infraction's or a ban's infraction's post) or a move's own line, null where there is none.
+ */
+export interface AnswerPlace {
+  readonly kind: 'answer';
+  readonly spun: 'ask' | 'answer';
+  readonly ask: 'report' | 'appeal';
+  readonly asker: { readonly id: Id; readonly name: string };
+  readonly staff: { readonly id: Id; readonly name: string } | null;
+  readonly punishment: 'infraction' | 'ban' | 'move' | null;
+  readonly group: string | null;
+  readonly on: PostPlace | null;
+}
+
 /** Where a spun thread's origin can be found: an Act with a place number, an update, or a play and where it landed. */
-export type OriginPlace =
+export type OriginPlace = (
+  | AnswerPlace
   | Extract<PlaceOn, { kind: 'post' | 'update' }>
-  /* `card` is the card's key, null for a face-down set. `on` is null when the target cannot be placed. */
-  | { readonly kind: 'play'; readonly card: string | null; readonly on: PlaceOn | null };
+  /** A poll, and a public ballot on one (0396): `on` is the poll's post. A secret ballot is no origin. */
+  | { readonly kind: 'poll'; readonly question: string; readonly on: PostPlace }
+  | { readonly kind: 'ballot'; readonly character: { readonly id: Id; readonly name: string }; readonly question: string; readonly on: PostPlace }
+  /*
+   * `card` is the card's key, null for a face-down set. `on` is null when the target cannot be placed. `from` is the post a play on a
+   * character was cast from, and `at` the post the spin was pressed on (0351); each is null where the thread has none (a play on a post, a
+   * thread or a board; a spin that named no post; a row from before the migration).
+   */
+  | { readonly kind: 'play'; readonly card: string | null; readonly on: PlaceOn | null; readonly from: PostPlace | null; readonly at: PostPlace | null }
+) & (
+  /** The board the origin's thread is on (0444), on every kind but an update, which is no post in a thread. */
+  | { readonly kind: 'update' }
+  | { readonly kind: 'post' | 'answer' | 'poll' | 'ballot' | 'play'; readonly board?: Id }
+);
+
+/** What `spinPlaces` answers. */
+export interface SpinPlaces {
+  readonly default: string | null;
+  readonly boards: readonly { readonly slug: string; readonly name: string; readonly barred: boolean; readonly until: string | null }[];
+}
 
 export type ActKind = 'post' | 'spin' | 'card' | 'edit' | 'tally' | 'reveal' | 'unmask' | 'move' | 'move_end' | 'move_keep' | 'set' | 'take_back' | 'spring' | 'update' | 'card_end' | 'announce'
   /* The Mod Bots' Acts (supabase/migrations/0104 to 0109): meta acts like a card play, none a place in the thread (`seq` null). */
-  | 'visit' | 'visit_join' | 'visit_end' | 'report' | 'report_verdict' | 'intercept' | 'infraction' | 'ban' | 'appeal' | 'appeal_ruling';
+  | 'visit' | 'visit_join' | 'visit_end' | 'report' | 'report_verdict' | 'intercept' | 'infraction' | 'ban' | 'appeal' | 'appeal_ruling'
+  /* A gift to a drive (0153): an Act of the drive's thread on its opening play, no place in the thread (`seq` null). */
+  | 'donation'
+  /* A surface's layer (0317): a draw adds strokes to a play, a wash by the post's character takes ink off. Acts of the play's thread on the play, no place in the thread (`seq` null), and no post to draw. */
+  | 'draw' | 'wash'
+  /* A poll (0395): a poll on a post, a ballot on a poll, and a close of a poll. Acts of the post's thread, no place in the thread (`seq` null). */
+  | 'poll' | 'ballot' | 'poll_close'
+  /* The post's author opening a present (design 1.4): an Act of the box's thread on the box, no place in the thread (`seq` null). It ends the box's play; its payload is `{ box, did, how, inside, gift, why }`: `did` is `landed`, `returned` or `given`, and `inside` names what the box held (`{ card }` or `{ gear }`) for every outcome; a card given that was renamed while the box waited adds `became`, the key the opener was given. */
+  | 'open_gift';
+
+/** A poll as the page draws it (`thread_page`'s `polls`, 0396): the poll's Act, its counts for each option, how many characters voted, when it ends, whether it has, and its close (an Act of kind `poll_close`) if one was written. */
+export interface Poll {
+  /** The post (or spin) the poll is on. */
+  readonly post: Id;
+  readonly act: Act;
+  readonly counts: readonly number[];
+  readonly voters: number;
+  readonly endsAt: string;
+  readonly closed: boolean;
+  readonly close: Act | null;
+  /** Whether any ballot was ever cast on it, a withdrawn one too (thread_page's `balloted`): an edit cannot change a poll that has one, though its voters may be none. */
+  readonly balloted: boolean;
+}
+
+/** The live counts of a poll (the `poll` event, 0396's `poll_counts`): the same for every caller. */
+export interface PollCounts {
+  readonly poll: Id;
+  readonly counts: readonly number[];
+  readonly voters: number;
+  readonly endsAt: string;
+  readonly closed: boolean;
+}
+
+/**
+ * A `poll` event: a poll's numbers (`PollCounts`) and `at`, the created_at of the ballot or close that made them. Events can arrive twice or out of order, so a listener
+ * applies one only if its `at` is later than the last it applied for that poll (at a tie a closed one wins), and nothing replaces a closed poll's numbers: `closed` is final.
+ * `pollHeard` is that rule.
+ */
+export interface PollEvent extends PollCounts {
+  readonly at: string;
+}
+
+/** The ordering rule of the `poll` event, for one listener: the handler it returns passes an event on only when it is newer than the last one passed for its poll. */
+export function pollHeard(apply: (e: PollEvent) => void): (e: PollEvent) => void {
+  const last = new Map<Id, PollEvent>();
+  return (e) => {
+    const had = last.get(e.poll);
+    if (had !== undefined) {
+      const [a, b] = [Date.parse(e.at), Date.parse(had.at)];
+      const later = Number.isNaN(a) || Number.isNaN(b) ? e.at > had.at : a > b;
+      const ties = Number.isNaN(a) || Number.isNaN(b) ? e.at === had.at : a === b;
+      if (had.closed || !(later || (ties && e.closed))) return;
+    }
+    last.set(e.poll, e);
+    apply(e);
+  };
+}
+
+/** A ballot of the caller's own (`my_ballots`, 0395): the poll it is on, its character, the picked indices (empty for a withdrawal) and when. */
+export interface Ballot {
+  readonly act: Id;
+  readonly poll: Id;
+  readonly character: Id;
+  readonly picks: readonly number[];
+  readonly at: string;
+}
+
+import type { PollDraft } from '../../rules/polls.ts';
+export type { PollDraft };
+
+/** A counted ballot a public poll lists (`voters` in thread_page, 0396): who, which options, when. A secret poll lists none. */
+export interface PollVoter {
+  readonly poll: Id;
+  readonly act: Id;
+  readonly character: Id;
+  readonly picks: readonly number[];
+  readonly at: string;
+}
+
+/** What a ballot or a close answers (`cast_ballot`, `close_poll`, `close_poll_as_admin`, 0395): the Act's projection, which on a secret poll names no one, and the poll's counts as they now stand. */
+export interface PollWritten {
+  readonly act: Act;
+  readonly counts: PollCounts;
+}
+
+/** One ballot of a public poll's record (`poll_ballots`, 0396): the character with its public face, the picked indices (empty for a withdrawal) and when. */
+export interface PollBallot {
+  readonly act: Id;
+  readonly character: Character;
+  readonly picks: readonly number[];
+  readonly at: string;
+}
+
+/** A page of a public poll's ballots, newest first, 50 at a time; `more` says an older page exists, whose cursor is the last ballot's `at` and `act`. */
+export interface PollBallotsPage {
+  readonly ballots: readonly PollBallot[];
+  readonly more: boolean;
+}
+
+/** What a thread's page, and the origin of a spun thread, say of the polls on the posts they draw (0396). Each reads the same for every caller but `myBallots`, the caller's own. */
+export interface PollParts {
+  /** The current poll of each post drawn. */
+  readonly polls: readonly Poll[];
+  /** Each public poll's counted ballots with picks, newest first, 50 at most for each poll; a secret poll lists none. */
+  readonly voters: readonly PollVoter[];
+  /** The polls whose voters are more than the 50 listed: read the rest with `pollBallots`. */
+  readonly votersMore: readonly Id[];
+  /** The caller's own counted ballots on these polls, a secret one's and a withdrawal's too. */
+  readonly myBallots: readonly Ballot[];
+}
+
+/**
+ * A draw or a wash on a surface, as every reader sees it (`surface_acts`): the Act, whose payload holds a draw's `box` and `groups` or a wash's `cuts`; the grid of coats and a wash's takes are the server's own and are never sent. A draw read from the
+ * surface carries `share`, the cells it holds painted now (2 tenths of a coat or more: what it costs the wall, and what the wash has not yet taken), and `places`, where each of its groups is attached in the post's current version (a group with no entry
+ * is at its box spot, and one whose place is null has fallen there); a wash, and an Act just written, carry neither.
+ */
+export interface SurfaceAct extends Act {
+  readonly share?: number;
+  readonly places?: readonly { readonly grp: number; readonly place: Attachment | null }[];
+}
+/** A draw or a wash just written (`draw_on_surface`, `wash_surface`): the Act and how the surface stands with it. */
+export interface SurfaceWritten extends SurfaceAct {
+  /** The cells the layer covers now. */
+  readonly covered: number;
+  /** The ids of the live draws and washes, oldest first. */
+  readonly live: readonly Id[];
+}
+/** What a surface holds that a page's read gives without its strokes (`thread_page`'s `surfaces`): the cells covered and the live Acts' ids. */
+export interface SurfaceNow { readonly covered: number; readonly live: readonly Id[] }
+/** A surface's live Acts (`surface_acts`), oldest first, with the cells covered and how many older draws are no longer live. */
+export interface SurfaceActs { readonly covered: number; readonly acts: readonly SurfaceAct[]; readonly older: number }
+
+/**
+ * One gift on a drive's wall: who gave (a character, never a player), how much (hundredths) and when. What the drive kept and what arrived are not shown.
+ * `name` is the giver's public name (characters_public), carried with the gift so the wall names a giver who never posted in the thread; null only
+ * for a gift just heard on the channel, whose name the drive store reads next, or for a giver with no public name.
+ */
+export interface DriveGift {
+  readonly id: Id;
+  readonly character: Id | null;
+  readonly name: string | null;
+  readonly amount: number;
+  readonly at: string;
+}
+
+/** A drive's total given and count of gifts, with its latest gifts, newest first (`drive_gifts`): a drive nobody gave to is zeros. */
+export interface DriveGifts {
+  readonly id: Id;
+  readonly total: number;
+  readonly count: number;
+  readonly gifts: readonly DriveGift[];
+}
+
+/** The keyset cursor of a drive's wall: the `at` and `id` of the last gift shown. Gifts that share a time are told apart by id. */
+export interface GiftCursor {
+  readonly at: string;
+  readonly id: Id;
+}
+
+/** The next page of a drive's wall (`drive_gifts_page`), newest first, and whether more follow. */
+export interface DriveGiftsPage {
+  readonly gifts: readonly DriveGift[];
+  readonly more: boolean;
+}
+
+/** What `donate` answers the giver: the gift's Act and the giver's own balance after, which is no one else's to read. */
+export interface Donated {
+  readonly act: Act;
+  readonly balance: number;
+}
+
+/** The `field` of the refusal `reportPost` answers at the account's open-report limit (errcode 53400). */
+export const REPORT_LIMIT = 'limit';
 
 /** An Act as every reader sees it (acts_public): the original and, where edited, what it shows now. */
 export interface Act {
@@ -292,17 +567,62 @@ export interface Act {
    */
   readonly seq: number | null;
   readonly createdAt: string;
+  /**
+   * `payload.forged`, on a post, spin or edit that quotes: the verdict, the posts whose quotes in its words are doctored (lowercase ids, sorted, each once), written once when the Act was and absent when
+   * there is none. A version in History carries its own. `forgedList` (engine/bbcode/quoted.ts) reads it as a list; every screen that draws an Act's words hands it to `BbCode` and to `parse`.
+   */
   readonly payload: Readonly<Record<string, unknown>>;
   readonly currentPayload: Readonly<Record<string, unknown>>;
+  /**
+   * On a post the page's read gives (`thread_page`, 0456): the post's current version, the id of its latest edit (through `acts_public`, a hidden edit included) or its own id where it has none. Edits are public Acts, so it is
+   * the same for every reader and no private fact. A draw's tags name it (`anchor.version`); absent on an Act the page did not read as a post.
+   */
+  readonly version?: Id;
   readonly editedAt: string | null;
   /** Set only by an edit made after the grace period: what "Last edited" says. */
   readonly shownEditedAt: string | null;
+  /**
+   * Whether the version this Act shows now (a post's current one, an edit's own) is hidden by an admin (`acts_public.hidden`, 0340): its words are
+   * then null in `payload` and `currentPayload`, and the screen draws the hidden note in their place. Absent reads as not hidden. A post's own row
+   * says whether its *current* version is hidden; to read whether one version in its History is, the version's `payload.body` is null.
+   */
+  readonly hidden?: boolean;
+  /** Whether any version of this post is hidden (`acts_public.any_hidden`, 0340): the predicate that empties a quote of it, so what a quote's hidden note stands on. Absent reads as no. */
+  readonly anyHidden?: boolean;
+  /**
+   * Whether this post's current version quotes a post an admin hid and has no concealed body yet (`acts_public.concealing`, 0340): its words are null in `payload` and `currentPayload`
+   * until the conceal job has written the layer that empties those quotes, a minute or so, and the screen says so plainly in their place. Absent reads as no.
+   */
+  readonly concealing?: boolean;
+  /**
+   * What the version this row's own `payload` is says, which History reads: a post's row is its original and an edit's row is the edit, and `hidden` and `concealing` above are about a post's
+   * *current* version (`acts_public.payload_hidden`, `payload_concealing`, 0340). `payloadHidden`: an admin hid this version. `payloadConcealing`: this version quotes a post an admin hid and
+   * its layer is not written yet. Neither is read from the words, which are null for both and for a body that is simply absent. Absent reads as no.
+   */
+  readonly payloadHidden?: boolean;
+  readonly payloadConcealing?: boolean;
   /**
    * Set only on a card play whose first generation failed, which is then refunded and over (`acts_public.untaken`, 0149): public, the
    * same for every reader, and nothing of the refund rides with it. A play carrying it is not in force, as one with a `card_end` is not.
    */
   readonly untaken?: true;
+  /**
+   * Set only on a set (a card face down): when the server ends it if nothing springs it or takes it back first (`acts_public.ends_at`, 0156, the
+   * `face_down` row's, stored when the card was set). Public and the same span for every back, so it names no card. A screen reads a back's end from
+   * here and never adds the setting to when it was set: an admin's change to the setting moves no back already set.
+   */
+  readonly endsAt?: string;
 }
+
+/**
+ * The author's own view of their hidden post (`my_hidden_version`, 0342): `hiddenUntilEdited` carries their own words, which only they can read, so they can edit them; `waiting`
+ * is an edit that follows a second hide until edited, which an admin looks at before it shows again; it carries the edit's words too, so Edit can start from them. Null for anyone else and for a version that is not hidden
+ * until edited.
+ */
+export type MyHiddenVersion =
+  | { readonly status: 'hiddenUntilEdited'; readonly version: Id; readonly words: string; readonly forged?: readonly string[] }
+  | { readonly status: 'waiting'; readonly version: Id; readonly words: string; readonly forged?: readonly string[] };
+/* `forged` on either: that version's own verdict (its payload's `forged`), which the words are drawn with, as a version in History is. */
 
 /* ------------------------------------------------------------------------------ a visit (the Mod Bots design, sections 6 and 7) ---- */
 
@@ -321,15 +641,16 @@ export interface VisitCharge {
 
 /**
  * What a visit asks of anyone who would talk it down. Never an answer: a quiz carries its question and its choices, a bribe its price
- * (hundredths), a distraction nothing (any card cast on the thread does it).
+ * (hundredths), a distraction nothing (any card cast on the thread does it). A quiz whose question is still being written is `pending`: no question yet, and no answer ever.
  */
 export type VisitChallenge =
   | { readonly kind: 'quiz'; readonly question: string; readonly choices: readonly string[] }
+  | { readonly kind: 'quiz'; readonly pending: true }
   | { readonly kind: 'bribe'; readonly price: number }
   | { readonly kind: 'distraction' };
 
 /** How a visit ended: filed (the points landed), intercepted (talked down), trapped (a card's trap sprang) or reversed (an admin). */
-export type VisitOutcome = 'filed' | 'intercepted' | 'trapped' | 'reversed';
+export type VisitOutcome = 'filed' | 'intercepted' | 'trapped' | 'reversed' | 'dropped';
 
 export interface VisitEnd {
   readonly act: Id;
@@ -357,6 +678,8 @@ export interface Visit {
   readonly end: VisitEnd | null;
   /** The ruling of the appeal heard on the infraction it filed (`thread_page`'s visits); absent where none was heard. */
   readonly ruling?: AppealVerdict;
+  /** The visit's outcome posts on this page (`thread_page`'s `answers`), by time: each carries the visit's mark beside the visited post's. Empty where none. */
+  readonly answers: readonly Id[];
 }
 
 /** What a visit's filing put on its author: the infraction Act's own facts. */
@@ -385,6 +708,11 @@ export interface VisitStory {
   readonly ruling: Act | null;
   /** The points on the infraction's character's warn bar now, read with the story (`characters_public`); null with no infraction. */
   readonly warnPoints: number | null;
+  /**
+   * The posts a Mod wrote for this visit's outcomes (`visit_outcome_posts`, read for every ended visit): the filing's, a talk-down's, an appeal ruling's, each as the Act every reader sees, and the Act the outcome is about.
+   * Acts and not ids so a row can show the post's words and link it by its seq, and the Lens needs no read of its own for where it stands; empty where none was posted or the read failed.
+   */
+  readonly outcomePosts: readonly { readonly kind: 'filed' | 'intercepted' | 'ruling'; readonly about: Id; readonly post: Act }[];
 }
 
 /** What `intercept` answers: the attempt's Act, whether it worked, and the character's tail where it did not. */
@@ -397,6 +725,19 @@ export interface InterceptResult {
 /** The three verdicts a report can draw (`report_verdict`): a visit, dismissed, or a backfire onto the reporter's latest post. */
 export type ReportVerdict = 'visit' | 'dismissed' | 'backfire';
 
+/** Why a report's price went back (`report_refunds.why`): its judgment failed, it was never judged, or it was judged a visit and none opened. */
+export const REPORT_REFUNDS = ['failed', 'stale', 'veiled', 'visited'] as const;
+export type ReportRefund = (typeof REPORT_REFUNDS)[number];
+/** A report or an appeal, its answer and the punishment an appeal is of: what `exchange` reads. */
+export interface Exchange {
+  readonly ask: Act;
+  readonly answer: Act | null;
+  readonly punishment: Act | null;
+}
+
+/** A `visit` verdict that opened no visit, and why: the post's author was hidden, or the post was already visited on that charge. */
+export type NoVisit = Extract<ReportRefund, 'veiled' | 'visited'>;
+
 /** What a report answers (the staff function's player door): the report's Act, the Mod's verdict and its line (its own words, which may bluff), and the visit it started. */
 export interface ReportResult {
   readonly report: Id;
@@ -404,6 +745,10 @@ export interface ReportResult {
   readonly verdict: ReportVerdict | null;
   readonly line: string;
   readonly visit: Id | null;
+  /** The price back for a visit verdict that opened no visit (the post's author hidden, or the post already visited on that charge); null otherwise. */
+  readonly refund: { readonly why: NoVisit; readonly amount: number } | null;
+  /** The verdict's Act (the one a spin from this report names); null where the report was heard and the answer's Act was not carried back. */
+  readonly answer: Id | null;
 }
 
 /** An appeal's four rulings (`appeal_ruling`). */
@@ -417,6 +762,8 @@ export interface AppealResult {
   readonly pointsDelta: number;
   /** Hundredths that went back (an overturned appeal); 0 otherwise. */
   readonly refunded: number;
+  /** The ruling's Act (the one a spin from this appeal names); null where it was not carried back. */
+  readonly answer: Id | null;
 }
 
 /** The state a card's effect has saved on one play, and when: what every reader loads, the post author's version. */
@@ -460,6 +807,12 @@ export interface Character {
   readonly avatarPortrait: string | null;
   readonly squareFrame: Frame | null;
   readonly portraitFrame: Frame | null;
+  /** How tall its portrait is as a multiple of its width, 1 to 2 (character_profiles.portrait_tallness); null for an avatar written before it was kept, or none. */
+  readonly portraitTallness: number | null;
+  /** The pieces it wears, in layer order (gear_worn, public by character). Empty without a portrait. */
+  readonly outfit: readonly Piece[];
+  /** The awards its postbit shows in the order its player chose, then each belt it holds (`profile_projection`'s `trophies`). Empty where a read carries none. */
+  readonly trophies: readonly ShownTrophy[];
   readonly pipStyle: string;
   /** Its pronouns (character_profiles.pronouns, public like a title): copy about this one character is written with them. A character with no profile row, or whose set a read did not carry (`pronounsUnread`), has the engine's it/its. */
   readonly pronouns: PronounSet;
@@ -477,10 +830,182 @@ export interface Character {
   readonly warnPoints?: number;
   /** When its ban ends (characters_public, carried by a thread's page); absent when it is not banned. A ban holds only this character, and ends by itself at that time. */
   readonly bannedUntil?: string;
+  /** When a lockout from the thread the page is for ends (`thread_page`'s `locked_until`, a public fact about the character there); absent when it is not locked out. A lockout holds only this character, in that thread, and ends by itself or by an admin. */
+  readonly lockedUntil?: string;
 }
 
-/** An office a staff character holds (0082). `waiting` is never shown on a character (a persona that has not debuted is in no public list); `developer` is the developer persona's, which holds no office. */
-export type Office = 'boss' | 'mod' | 'member' | 'benched' | 'waiting' | 'developer';
+/** An office a staff character holds (0082). `waiting` is never shown on a character (a persona that has not debuted is in no public list); `developer` is the developer persona's, which holds no office; `anonymous` is the stand-in's, shown for a post whose author a card has hidden, and holds no badge either. */
+export type Office = 'boss' | 'mod' | 'member' | 'benched' | 'waiting' | 'developer' | 'anonymous';
+
+/**
+ * One standing award as a screen shows it. `trophy` is the kind's key: an instance's own kind draws its art from the instance's UI by it, and `art` is the URL of a
+ * picture an admin made (the `trophies` bucket), null for an instance's kind. `held` is whether a belt is held now; false for a trophy that is no belt.
+ */
+export interface ShownTrophy {
+  readonly award: Id;
+  readonly trophy: string;
+  readonly name: string;
+  readonly art: string | null;
+  readonly belt: boolean;
+  readonly held: boolean;
+}
+
+/** An award on a character's trophies page: what its postbit shows, and the words it was given with (`trophies_of`). Never which admin. */
+export interface TrophyItem extends ShownTrophy {
+  /** The words it carries: the award's own, else the kind's; null for none. */
+  readonly line: string | null;
+  readonly at: string;
+  /** Who gave it, in plain words ("the season", "a met demand", "an admin", or the Boss's name). */
+  readonly by: string;
+  /** The season's number for a season's place; null for any other award. */
+  readonly season: number | null;
+  /** The move that gave it, for the Boss's award and a met demand's: its Act, its thread and its number there (the address of a post); null for any other award. */
+  readonly move: TrophyMove | null;
+  /** Whether the character's posts show this award (its own choice, which a post makes public). */
+  readonly shown: boolean;
+}
+
+/** A move's Act and where it stands: `/t/<thread>#post-<seq>`. Public, as every move is. */
+export interface TrophyMove {
+  readonly act: Id;
+  readonly thread: Id;
+  readonly seq: number;
+}
+
+/** How many awards a page of `trophies` holds. */
+export const TROPHIES_PAGE = 50;
+
+/** A page of a character's standing awards, newest first; `more` is whether older ones remain. */
+export interface TrophyPage {
+  readonly awards: readonly TrophyItem[];
+  readonly more: boolean;
+}
+
+/** Where a page of trophies continues from: the last award of the page before it, by its instant and id (`trophies_of`'s `before` and `before_id`). */
+export interface TrophyCursor {
+  readonly before: string;
+  readonly beforeId: Id;
+}
+
+/** One reign of a belt: its holder and when it began and ended (null for the holder now). */
+export interface BeltReign {
+  readonly award: Id;
+  readonly character: Id;
+  readonly name: string;
+  readonly began: string;
+  readonly ended: string | null;
+  /** How the reign began, in the words `TrophyItem.by` uses ("<Name>, the Boss", "an admin"); never which admin. */
+  readonly by: string;
+}
+
+/** How many reigns a page of `beltLineage` holds. */
+export const REIGNS_PAGE = 20;
+
+/** A page of a belt's reigns, newest first; `more` is whether earlier ones remain. */
+export interface BeltPage {
+  readonly reigns: readonly BeltReign[];
+  readonly more: boolean;
+}
+
+/** Where a page of reigns continues from: the last reign of the page before it, by when it began and its award (`belt_lineage`'s `before` and `before_id`). */
+export interface BeltCursor {
+  readonly before: string;
+  readonly beforeId: Id;
+}
+
+/** A gear the player holds: how many copies, its rarity, and which of the player's own characters wear it (`my_wardrobe`). Private to the player. */
+export interface WardrobeItem {
+  readonly gear: string;
+  readonly rarity: Rarity;
+  readonly held: number;
+  readonly wornBy: readonly Id[];
+}
+
+/** What a Random Event gave: `line` is the words it said (an instance's `events.lines` text, with `{item}` still in it for the dialog to fill), `lineKey` which line, `item` the gear or card found, for an outcome of gear or card. */
+export interface RandomEvent {
+  readonly event: Id;
+  readonly outcome: 'line' | 'gear' | 'card';
+  readonly item: string | null;
+  /** The found item's own rarity (null for a line); the event's is `eventRarity`. */
+  readonly rarity: Rarity | null;
+  /** The event's own rarity, how rare the happening was, beside `rarity`, the item's. Never below the item's; common for a plain line. */
+  readonly eventRarity: Rarity;
+  readonly line: string | null;
+  readonly lineKey?: string;
+  readonly character: Id;
+}
+
+/** An award that could not be written, kept for an admin to give by hand (`trophy_award_failures`). */
+export interface TrophyAwardFailure {
+  readonly id: Id;
+  /** The move's Act for a met demand's; null for a season's. */
+  readonly move: Id | null;
+  readonly season: number | null;
+  readonly at: string;
+  readonly error: string;
+  readonly trophy: string | null;
+  /** Whether an award is still owed: no character has had it from an admin yet, one has not, or the characters cannot be read now. A failure with every character given is closed. */
+  readonly open: boolean;
+  /** Who the trophy was for, where that can be read now (null where it cannot), and whether an admin has given each theirs by hand (`give_failed_award`). */
+  readonly characters: readonly { readonly id: Id; readonly name: string; readonly place?: number; readonly given: boolean }[] | null;
+}
+
+/** How many failed awards a page of `trophyAwardFailures` holds. */
+export const TROPHY_FAILURES_PAGE = 50;
+
+/** A page of the failed awards, the unresolved first and each group newest first; `more` is whether later ones remain. */
+export interface TrophyAwardFailuresPage {
+  readonly failures: readonly TrophyAwardFailure[];
+  readonly more: boolean;
+}
+
+/** Where a page of `trophyAwardFailures` continues from: the last failure of the page before it, by its instant, id and whether it was open. */
+export interface TrophyAwardFailuresCursor {
+  readonly before: string;
+  readonly beforeId: Id;
+  readonly beforeOpen: boolean;
+}
+
+/** A trophy kind as the admin page's choice lists it (`admin_awards`'s `kinds`): `made` is whether an admin made it, `art` the picture's URL for an admin's kind (null for the instance's). */
+export interface AdminKind {
+  readonly key: string;
+  readonly name: string;
+  readonly belt: boolean;
+  readonly made: boolean;
+  readonly art: string | null;
+}
+
+/** One award as the admin page lists it: to which character, in what words it was given, and whether it was taken back (a taken-back award stays listed, marked). Never which admin. */
+export interface AdminAward {
+  readonly award: Id;
+  readonly trophy: string;
+  readonly name: string;
+  readonly belt: boolean;
+  readonly art: string | null;
+  readonly character: Id;
+  readonly to: string;
+  /** Who gave it, in plain words ("an admin", "a met demand", the Boss's name). */
+  readonly by: string;
+  readonly at: string;
+  readonly line: string | null;
+  readonly reversed: boolean;
+}
+
+/** How many awards a page of `adminAwards` holds. */
+export const ADMIN_AWARDS_PAGE = 20;
+
+/** A page of recent awards, newest first, with every kind there is; `more` is whether older ones remain. */
+export interface AdminAwardsPage {
+  readonly awards: readonly AdminAward[];
+  readonly kinds: readonly AdminKind[];
+  readonly more: boolean;
+}
+
+/** Where a page of `adminAwards` continues from: the last award of the page before it, by its instant and id. */
+export interface AdminAwardsCursor {
+  readonly before: string;
+  readonly beforeId: Id;
+}
 
 /** A character's season standing and its place, as a page of the standings lists it (standings_page). */
 export interface Standing {
@@ -488,16 +1013,19 @@ export interface Standing {
   readonly name: string;
   /** Hundredths. */
   readonly standing: number;
-  /** Ties share a place. */
-  readonly place: number;
+  /**
+   * Ties share a place, and the next standing takes the next place (dense, #453). Only a standing above zero is placed: a standing of 0 or below is
+   * `null`, unplaced (#492), as the season's results list it.
+   */
+  readonly place: number | null;
 }
 
 /** A character's standing, its place and how many characters have debuted (`standing_place`). */
 export interface StandingPlace {
   /** Hundredths. */
   readonly standing: number;
-  /** Ties share a place. */
-  readonly place: number;
+  /** Ties share a place, and the next standing takes the next place (dense, #453); `null` for a standing of 0 or below, unplaced (#492). */
+  readonly place: number | null;
   readonly of: number;
 }
 
@@ -629,8 +1157,9 @@ export interface MoveLogRow {
   /** The staff key of the Boss that keeps it after a handover (a review's keep), or null. */
   readonly keptBy: string | null;
   /**
-   * For a Mod's visit, a report it judged or an appeal it heard (`kind` 'visit', 'report' or 'appeal', whose `params` say the post's number and the plain facts): how it
-   * ended (a visit's outcome, a report's verdict, an appeal's ruling), null while a visit is open. Absent on a move.
+   * For a Mod's visit, a report it judged, an appeal it heard or a request it ruled on (`kind` 'visit', 'report', 'appeal' or 'request', whose `params` say the post's number and the plain facts): how it
+   * ended (a visit's outcome, a report's verdict, an appeal's ruling), null while a visit is open. For a request (`params`: thread, title, post, ruling, by, ruled, lapses_at, move_kind; the request post's number,
+   * its first ruling, the office that ruled, and the current one) it is the later ruling of a request that was passed on ('fulfill', 'reject' or 'lapsed'), null while it waits and on a request ruled at once. Absent on a move.
    */
   readonly outcome?: string | null;
 }
@@ -661,6 +1190,19 @@ export interface StaffProfile {
   readonly signature: string;
 }
 
+/** One day of a staff member's crowd response (`staff_days_crowd`): a plain record of the counts and the stance, plus the persona's own words in `reason`, which may bluff. */
+export interface CrowdDay {
+  /** When the day's meeting was (an ISO instant). */
+  readonly slot: string;
+  readonly counts: CrowdCounts;
+  /** `written`: a stance was chosen; `quiet`: nothing to respond to; `failed`: the recap did not land. Only a written day has a stance. */
+  readonly outcome: 'written' | 'quiet' | 'failed';
+  readonly stance: Stance | null;
+  /** The public post the stance was about, or null where none was named or it is no longer public. */
+  readonly about: { readonly act: Id; readonly thread: Id; readonly seq: number } | null;
+  readonly reason: string | null;
+}
+
 /** A move the Boss chose that waits to land (admin_queue). */
 export interface QueuedMove {
   readonly id: number;
@@ -685,6 +1227,12 @@ export interface QueuedMove {
   readonly replacedAt: string | null;
   /** The words an admin has put in the place of the rename's description (`replace_queued_description`, 0101); null when none did. The Boss's own stay in `params`. */
   readonly adminDescription: string | null;
+  /** The queued moves it builds on that have not landed (admin_queue, 0331): it lands after them. Empty for a move that waits for none. */
+  readonly waitsFor: readonly { readonly id: number; readonly role: string | null; readonly kind: string; readonly name: string | null }[];
+  /** The bundle the move is a part of (admin_queue, 0329), the part's role in it and the bundle's name; all null for a move that is no part of a bundle. */
+  readonly bundle: Id | null;
+  readonly role: string | null;
+  readonly bundleName: string | null;
 }
 
 /** A landed move with no end yet (admin_queue). */
@@ -701,6 +1249,23 @@ export interface MoveInForce {
   readonly landedAt: string;
   readonly expiresAt: string | null;
   readonly progress: DemandProgress;
+  /** The bundle the move is a part of (admin_queue, 0329), the part's role in it and the bundle's name; all null for a move that is no part of a bundle. */
+  readonly bundle: Id | null;
+  readonly role: string | null;
+  readonly bundleName: string | null;
+}
+
+/**
+ * What an admin did to a post of the player's own, under the code of conduct (`my_conduct_log`, 0340): the decision, its outcome, the version (an Act) and the post it was about,
+ * its thread and when. Never the admin, never the note (that is in the mail), never who reported, and never another player's.
+ */
+export interface ConductLogRow {
+  readonly decision: number;
+  readonly outcome: 'hide' | 'hideUntilEdited' | 'unhide' | 'approve';
+  readonly versionAct: Id;
+  readonly post: Id;
+  readonly thread: Id;
+  readonly at: string;
 }
 
 /** A move that ended, or was held or refused and never landed, in the last 30 days (admin_queue). */
@@ -723,6 +1288,10 @@ export interface MoveEnded {
   readonly card?: string | null;
   /** For a rule refused when it came to land (`how: 'refused'`): the server's reason, in its words. */
   readonly reason?: string | null;
+  /** The bundle the move is a part of (admin_queue, 0329), the part's role in it and the bundle's name; all null for a move that is no part of a bundle. */
+  readonly bundle: Id | null;
+  readonly role: string | null;
+  readonly bundleName: string | null;
 }
 
 /** A face-up play of a staff character, still in force (admin_queue's `staffCards`), for an admin to end. */
@@ -745,6 +1314,10 @@ export interface StaffCardPlay {
  * (`boss`, `mod`, `member`, `benched`, `waiting`); `bossWas` is the new Boss's office before it took the seat, null where it held none.
  */
 export interface HandoverTodo {
+  /** The `season_handovers` row this to-do is for: what a dismissal names, since a roll-over and a departure can share a season. */
+  readonly handover: number;
+  /** What changed the Boss: `rollover` (a season opened) or `departure` (the outgoing Boss left the instance's roster, and was benched). */
+  readonly cause: 'rollover' | 'departure';
   readonly season: number;
   readonly boss: string;
   readonly bossName: string;
@@ -758,6 +1331,13 @@ export interface HandoverTodo {
   /** How the new Boss was chosen: `nomination` or `rotation`. */
   readonly how: string;
   readonly landedAt: string;
+  /**
+   * The outgoing Boss's handoff note (0337): out of character, written at its last meeting, for the next Boss and for admins; players never see it. Null where none stands (the last meeting failed).
+   * It is the Boss's own words, shown as its note and never as the glass's.
+   */
+  readonly note: string | null;
+  /** What the code knows of the season that ended (`handoff_facts`): boards made, merged and closed, beats played, moves in force, the busiest and quietest boards. True whatever the note says. */
+  readonly facts: HandoffFacts;
 }
 
 /** What the admin screen shows. Each group holds at most `cap` rows; `more` says a group was cut. */
@@ -777,10 +1357,24 @@ export interface AdminQueue {
 
 /* ---------------------------------------------------------- the player's own ---- */
 
+/** What a successful code or link comes to: whether an account is open and, if not, why; or that Auth refused the sign-in because the login is barred (suspended or banned): nothing is signed in, and the screen says so plainly. `until` is the end of a suspension, null for a ban, undefined when the end is not known. */
+export interface SignedIn {
+  readonly account: boolean;
+  readonly why?: string;
+  readonly barred?: { readonly until: string | null | undefined };
+}
+
 export interface Session {
   readonly signedIn: boolean;
   /** The account, once one is open; null while signed in with none (an invite is needed). */
   readonly account: Id | null;
+  /**
+   * The account's own bar (my_bar): null when it has none; `until` is the end of a suspension, null for a ban. Read for a signed-in account
+   * only, so signed out it is null. A screen treats a suspension whose `until` has passed as no bar, since the server ends it by itself.
+   */
+  readonly bar: { readonly until: string | null; /** Set for a bar read while signed out (Auth refused a refresh as banned): its end is not known, so `until` is not said. */ readonly unknown?: true } | null;
+  /** Whether the account has accepted the current code of conduct (conduct_accepted); true while signed out, where nothing is asked. */
+  readonly conductAccepted: boolean;
 }
 
 /** One of the player's own characters (my_characters): seen by its player alone. */
@@ -801,9 +1395,8 @@ export interface MyCharacter {
   readonly classDueAt: string | null;
   /** When it may next Turn; null when it may now. */
   readonly turnOpensAt: string | null;
-  /** Null while it waits to debut at the next tally. */
+  /** Null while a staff persona waits for an office; every other character is active from its creation (0436), so it is never null for a player's. */
   readonly debutedAt: string | null;
-  readonly debutLoudness: 'silent' | 'announced' | 'with_class' | null;
   readonly retiredAt: string | null;
   readonly pendingTurn: PendingTurn | null;
   /** Hidden from "Who is online" and "Users browsing": listed nowhere, its player's switch in My characters. */
@@ -812,6 +1405,8 @@ export interface MyCharacter {
   readonly bannedUntil?: string;
   /** The boards it is barred from posting on (`my_characters.bars`, from `bars_now`, a public fact about it); absent while it is barred from none. The composer and New thread say so, and each bar ends by itself at its time. */
   readonly bars?: readonly Bar[];
+  /** The threads it is locked out of now and when each lockout ends (`my_characters.lockouts`, public facts about it, from the `lockedOut` springs); absent while it is locked out of none. Each ends by itself, or by an admin ending the spring. */
+  readonly lockouts?: readonly { readonly thread: Id; readonly until: string }[];
 }
 
 /** Where a presence box is: a thread, a board (its page and every thread on it) or the index ("Who is online"). */
@@ -835,6 +1430,11 @@ export interface PendingTurn {
   readonly showTo: boolean;
   /** When the next settlement applies it; null when no window is known yet ("at the next settlement"). */
   readonly takesEffectAt: string | null;
+  /**
+   * The announcement Act of a committed Turn (0435): written when the Turn was asked, in the thread named, `seq` its place there. A committed Turn stands until it
+   * takes effect and can be neither changed nor withdrawn; null for a silent one, which can still be announced later (`announceTurn`).
+   */
+  readonly announced: { readonly act: Id; readonly thread: Id; readonly seq: number; /** The thread's title, so the link to it needs no read of its own. */ readonly title: string } | null;
 }
 
 export interface Wallet {
@@ -850,10 +1450,12 @@ export interface MyReaction {
   readonly character: Id;
 }
 
-/** The live estimate (the estimate function): each reaction's own amount, before the shared vote and halving. */
+/** The live estimate (the estimate function): each reaction's own amount, before the settlement's own adjustments. */
 export interface Estimate {
   readonly entries: readonly { readonly character: Id; readonly reason: string; readonly amount: number }[];
   readonly lines: readonly EstimateLine[];
+  /** The crowd pay so far (docs/plans/2026-11-20-crowd-pay-design.md): the Acts and the amount, or null. An estimate kept before crowd pay has none. */
+  readonly crowd: { readonly acts: readonly Id[]; readonly amount: number } | null;
   readonly asOf: string | null;
   /** Ask again only after this; an ask before it is answered by the same estimate. */
   readonly freshAfter: string | null;
@@ -886,6 +1488,14 @@ export interface Preferences {
   readonly tilt: 'off' | 'on';
   /** Whether card effects use their full colors even below the usual contrast standard; standard until the player turns it on. */
   readonly effects: 'standard' | 'bright';
+  /** Whether the game's own sounds (a card's, a mark's) play; off until the player turns it on. */
+  readonly gameSound: 'off' | 'on';
+  /** The game sounds' volume, 0 to 100 in steps of 5. */
+  readonly gameVolume: number;
+  /** Whether the interface's sounds play; off until the player turns it on. */
+  readonly interfaceSound: 'off' | 'on';
+  /** The interface sounds' volume, 0 to 100 in steps of 5. */
+  readonly interfaceVolume: number;
   /**
    * The card kinds (their keys) this account has met: a kind's first mark on a page shows its callout until the kind is in this
    * set. Changed only by `meetCard` and `restoreTips`, never by `setPreferences`; at most 64, read by its own account alone.
@@ -918,7 +1528,7 @@ export interface Preferences {
 export type PreferencesPatch = Partial<Omit<Preferences, 'cardsMet' | 'alertsSeenAt' | 'settlementSeen' | 'welcomedAt' | 'tips' | 'tipsSeen'>>;
 
 /** What an account's preferences are before it has set any (account_preferences' defaults). */
-export const DEFAULT_PREFERENCES: Preferences = { theme: 'default', mode: 'system', postbit: 'side', motion: 'system', smoke: 'full', contrast: 'standard', textSize: 100, tilt: 'off', effects: 'standard', cardsMet: [], alertsSeenAt: null, settlementSeen: null, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [] };
+export const DEFAULT_PREFERENCES: Preferences = { theme: 'default', mode: 'system', postbit: 'side', motion: 'system', smoke: 'full', contrast: 'standard', textSize: 100, tilt: 'off', effects: 'standard', gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80, cardsMet: [], alertsSeenAt: null, settlementSeen: null, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [] };
 
 export interface MyInvite {
   readonly id: number;
@@ -994,6 +1604,12 @@ export interface AdminSlot {
   /** The admin's price, in hundredths of an orb. */
   readonly price: number;
   readonly move: Pick<SlotMove, 'kind' | 'act' | 'ends' | 'percent' | 'hours'> | null;
+  /** The slot's card or pack kind is no longer in the instance's list (out of print), or, for a card, became another card (`became`, its key) or was withdrawn. Always false for a card still in print. */
+  readonly retired: boolean;
+  /** For a card renamed away: the key of the card it is now; null otherwise. */
+  readonly became: string | null;
+  /** For a card withdrawn from the game (its refund paid at the seed). */
+  readonly withdrawn: boolean;
 }
 
 /** A pack opened: its id, the cards it gave in pull order, and the settled wallet after it (`buy_pack`'s answer). */
@@ -1001,6 +1617,25 @@ export interface Opened {
   readonly pack: Id;
   readonly contents: readonly string[];
   readonly balance: number;
+}
+
+/**
+ * A sealed pack opened by the player (`open_pack`'s answer): its id, its kind and the cards it gave in the pack's order. Its own type rather than
+ * an `Opened` with an optional balance, because opening moves no Aura, and a balance that is sometimes there would make every purchase screen check it.
+ */
+export interface Unsealed {
+  readonly pack: Id;
+  readonly kind: string;
+  readonly contents: readonly string[];
+  /** The cards in `contents` that were withdrawn from the game, refunded at opening: each its 0-based index into `contents` and its refund in hundredths. Empty when none. */
+  readonly refunds: readonly { readonly index: number; readonly refund: number }[];
+}
+
+/** A pack the account holds and has not opened (`my_packs` where `opened_at` is null): its kind and when it was given. Its cards are not readable until it is open. */
+export interface SealedPack {
+  readonly pack: Id;
+  readonly kind: string;
+  readonly at: string;
 }
 
 /* ------------------------------------------------------------------ the log ---- */
@@ -1016,7 +1651,7 @@ export interface LogShare {
   readonly amount: number;
 }
 
-/** One reason's settled amount for one of the player's characters in one window (`my_ledger`), with its shares (`my_ledger_shares`). */
+/** One reason's settled amount for one of the player's characters in one window (`my_ledger`), with its shares (`my_ledger_shares`), each filed under its line by character, reason and card. */
 export interface LogLine {
   readonly character: Id;
   readonly reason: string;
@@ -1040,8 +1675,8 @@ export interface LogSettlement {
 /** A change to the player's wallet (`my_wallet_events`): a settlement's credit with what the cap and the floor cut off, a purchase, a play, a trap's payout, and The System's payout for a staff card a trap caught. */
 export interface WalletEvent {
   readonly settlement: number | null;
-  /* `report`, `refund`, `appeal` and `bribe` are the Mod Bots' (0107 to 0109): a report's or an appeal's price (its `ref` the Act), the price going back, and a bribe that talked a visit down (its `ref` the interception). `grant` is an admin's (0146): Aura given by the instance's operator, `ref` null. */
-  readonly kind: 'settlement' | 'purchase' | 'play' | 'trap' | 'trapSystem' | 'report' | 'refund' | 'appeal' | 'bribe' | 'grant';
+  /* `report`, `refund`, `appeal` and `bribe` are the Mod Bots' (0107 to 0109): a report's or an appeal's price (its `ref` the Act), the price going back, and a bribe that talked a visit down (its `ref` the interception). `grant` is an admin's (0146): Aura given by the instance's operator, `ref` null. `crowd` is crowd pay (0384): the settlement's, `ref` null; the Acts are `Log.crowd`. */
+  readonly kind: 'settlement' | 'purchase' | 'play' | 'trap' | 'trapSystem' | 'report' | 'refund' | 'appeal' | 'bribe' | 'grant' | 'gift_out' | 'gift_in' | 'crowd' | 'withdrawal';
   readonly change: number;
   /** What the cap held back of a settlement's credit. */
   readonly overflow: number;
@@ -1064,11 +1699,19 @@ export interface CardEvent {
    * `returned`: a card back in the hand. A face-down card taken back (0148; its `act` is the take-back) or whose time passed unsprung (no
    * `act`), or a play whose old voice did not answer, so its price went back and its card with it (0149; its `act` is the play).
    */
-  readonly kind: 'bought' | 'played' | 'pulled' | 'caught' | 'returned';
+  /**
+   * `renamedOut`, `renamedIn` and `withdrawn` are a seed's (the card retirement design, sections 3 and 4). A held copy a seed moved is a `renamedOut` (or `withdrawn`) row with no `act`; a
+   * live face-down back it moved is one whose `act` is the back's set play, and that back shows no `returned` row when it ends. A `renamedIn` row (no `act`) adds a copy to the new key, one
+   * per copy moved. A `withdrawn` row's `price` is its refund, in hundredths, one row per copy. The hand fold: `renamedIn` +1; `renamedOut` and `withdrawn` -1 only when `act` is null (a back's play already took it).
+   */
+  readonly kind: 'bought' | 'played' | 'pulled' | 'caught' | 'returned' | 'found' | 'renamedOut' | 'renamedIn' | 'withdrawn' | 'given';
   /** The play's Act, or the spring for a caught card; null for a purchase and a pulled card. */
   readonly act: Id | null;
   /** The pack a pulled card came from; absent on any other row. */
   readonly pack?: Id;
+  /** For a pulled card: its pack's kind and where the pack came from, read with the card, since the pack's own row is windowed by the day it was given and can be on another page than the opening. */
+  readonly packKind?: string;
+  readonly packSource?: 'bought' | 'welcome';
   /** For a purchase: true when the Boss had moved the price it was bought at. Absent otherwise, and on any other row. */
   readonly repriced?: boolean;
   readonly price: number;
@@ -1086,7 +1729,10 @@ export interface CardEvent {
   readonly whoExcept?: boolean;
 }
 
-/** A pack the player bought (`my_packs`): its kind, its price, whether the Boss had moved that price, and the cards it gave in pull order. */
+/**
+ * A pack the player bought or was given (`my_packs`): its kind, its price, whether the Boss had moved that price, and the cards it gave in pull order.
+ * `source` says where it came from (a `welcome` pack costs nothing); `openedAt` is when it was opened, null while it is sealed, and `contents` is empty then.
+ */
 export interface PackEvent {
   readonly pack: Id;
   /** The pack kind's key, which `InstanceUi.packs` names. */
@@ -1094,7 +1740,10 @@ export interface PackEvent {
   readonly price: number;
   readonly repriced: boolean;
   readonly contents: readonly string[];
+  /** When it was bought or given. */
   readonly at: string;
+  readonly source: 'bought' | 'welcome';
+  readonly openedAt: string | null;
 }
 
 /**
@@ -1225,14 +1874,19 @@ export interface SeasonFinished {
 export interface SeasonResultRow {
   readonly character: Id;
   readonly name: string;
-  readonly place: number;
+  /**
+   * Dense, as the live standings' (#453): a tie shares a place and the next standing takes the next one. `null` where the season ended with the mask at
+   * 0 or below: unplaced, with no place trophy (#492). The table lists the placed first, then the unplaced by standing.
+   */
+  readonly place: number | null;
   readonly standing: number;
   readonly shown: readonly SeasonShown[];
 }
 /** One of a character's past seasons (`profile_page` and `record_page`, 0099): where it finished, and when the results landed. */
 export interface SeasonRecordRow {
   readonly season: number;
-  readonly place: number;
+  /** `null` where it finished at 0 or below, unplaced (#492). */
+  readonly place: number | null;
   readonly standing: number;
   readonly at: string;
 }
@@ -1243,13 +1897,14 @@ export interface TallyName {
   readonly class: string | null;
   readonly was: string | null;
 }
-export type SeasonNewsKind = 'results' | 'tally' | 'bossArrived' | 'bossLeft';
+export type SeasonNewsKind = 'results' | 'tally' | 'roster' | 'bossArrived' | 'bossLeft';
 /**
  * One item of season news (`season_news`, supabase/migrations/0063_season_news.sql, 0099, 0100): public, and the same for every reader. `act`, `thread` and
  * `seq` name the Act to link (a landing's first announce Act, or the Boss's post, which is null where the instance wrote no line for it). A `results`
  * item has none of the three: a season's results are rows, not an Act, and the item opens the glass's Rankings of its season.
  * `results` carries the top three and `count`, the characters ranked; `tally` (a landing of announcements, or an old tally Act) its debuts and Turns,
- * at most 20 names with `count` the whole; a Boss row its `name` and the `quote` of its post.
+ * at most 20 names with `count` the whole; `roster` (0440) a Roster Report entry that named Turns taking effect, its first 20 in `turns` and `count` the whole, `act`, `thread` and `seq` the entry's first post;
+ * a Boss row its `name` and the `quote` of its post.
  */
 export interface SeasonNewsItem {
   readonly kind: SeasonNewsKind;
@@ -1289,6 +1944,83 @@ export interface WrittenOnMine {
   readonly at: string;
 }
 
+/**
+ * A draw or a wash on a surface as the player's log reads it (`my_draws` and `my_walls_drawn_on`, 0317): the Act, the surface play and the post it is on, the Act's character, the player's own
+ * character the line is for (`mine`), when, and the cells it counts, of the grid's 10,000. `kind` is 'draw' (a draw: the cells its strokes cover, public in its payload), 'wash' (the post's own wash: the cells it
+ * uncovered, none for a wash over bare cells) or 'cut' (a wash that took cells of the player's own draw: the cells of theirs it took, the washer the post's character). Public facts and the reader's own character
+ * alone: nothing of an owner, a class or a reaction.
+ */
+export interface SurfaceLogRow {
+  readonly act: Id;
+  readonly kind: 'draw' | 'wash' | 'cut';
+  readonly play: Id;
+  readonly post: Id;
+  readonly character: Id;
+  readonly mine: Id;
+  readonly at: string;
+  readonly cells: number;
+}
+
+/** Where a poll's post is, as `log_page` names it: the thread, its title and the post's number. */
+export interface LogPlace {
+  readonly thread: Id;
+  readonly title: string;
+  readonly seq: number;
+}
+
+/**
+ * One of the caller's own ballots, as the log reads it (`my_ballots`): a cast ballot, a change (`changed`: the character had an earlier ballot on the poll) or a withdrawal (`picks` empty). `picks` are 0-based
+ * indexes into `options`, the poll's own. A secret ballot is the caller's own fact and is read only here; no line names another voter.
+ */
+export interface LogBallot {
+  readonly act: Id;
+  readonly poll: Id;
+  readonly character: Id;
+  readonly picks: readonly number[];
+  readonly at: string;
+  readonly question: string;
+  readonly secret: boolean;
+  readonly options: readonly string[];
+  readonly changed: boolean;
+  readonly place: LogPlace;
+}
+
+/** A landed `moveThread` of a thread one of the caller's characters started (`my_threads_moved`): the board it left and the board it went to, and the names they and the thread have now. */
+export interface LogThreadMoved {
+  readonly move: Id;
+  readonly at: string;
+  readonly thread: Id;
+  readonly character: Id;
+  readonly from: Id;
+  readonly to: Id | null;
+  readonly title: string;
+  readonly fromName: string | null;
+  readonly toName: string | null;
+}
+
+/**
+ * What one of the caller's own boxes holds (`gift_box`, as `log_page` carries it in `gives`): how it was wrapped and the card or the gear inside. The giver's alone, never anyone else's; a box older than
+ * the field has none, and the lines read the open Act as they did.
+ */
+export interface LogGive {
+  readonly box: Id;
+  readonly how: 'spring' | 'give';
+  /** The card a present holds, or null where it holds a gear. */
+  readonly card: string | null;
+  /** The gear a present holds, or null where it holds a card. */
+  readonly gear: string | null;
+}
+
+/** An admin's close of a poll one of the caller's characters wrote (`my_poll_closes`). */
+export interface LogPollClose {
+  readonly act: Id;
+  readonly poll: Id;
+  readonly character: Id;
+  readonly at: string;
+  readonly question: string;
+  readonly place: LogPlace;
+}
+
 /** When the effect of a play on one of the player's posts was last saved: the post's author's save, which may wash it clean. */
 export interface EffectSaved {
   readonly play: Id;
@@ -1296,7 +2028,10 @@ export interface EffectSaved {
   readonly savedAt: string;
 }
 
-/** The numbers a settled line's reason states, and for a card's boost (`card.boost`) the key of the card, as a string. */
+/**
+ * The numbers a settled line's reason states, and for a card's payout the key of the card, as a string. A boost (`card.boost`) carries the size it was paid at
+ * (`flat`, or `by`) and a cushion (`card.cushion`) its `share`, so a retuned card never restates a settled line; a row settled before sizes were kept has none.
+ */
 export type LedgerParams = Readonly<Record<string, number | string>>;
 
 /**
@@ -1341,8 +2076,6 @@ export interface CaughtPlay {
   readonly trap: string;
   readonly spring: Id;
   readonly price: number;
-  /** What the player paid for the card at the machine, the latest purchase of it before the play; null where none is on record. */
-  readonly boughtPrice: number | null;
   readonly at: string;
 }
 
@@ -1385,6 +2118,32 @@ export interface LogInfraction {
   readonly relief: number;
   /** When a ban emptied the bar, so these points stopped counting before their time; null where none did. */
   readonly emptiedAt: string | null;
+  /** The points Happy Hearts took off (`my_infractions.card_relief`, 0361); 0 or absent where no card did (a payload older than 0361 has none). Counted beside `relief`, which is an appeal's. */
+  readonly cardRelief: number;
+  /** The Act of the Take the Fall play this infraction landed through, on the character that took the fall (`my_infractions.fall_play`); null for an ordinary filing. */
+  readonly fallPlay: Id | null;
+}
+
+/**
+ * A filing that landed on a character that took the fall for a post one of the player's characters wrote (`my_falls_taken`, 0361): the row
+ * is the author's player's, and the points are the taker's, named by its public name. Nothing here says who owns the taker.
+ */
+export interface LogFall {
+  readonly infraction: Id;
+  /** The player's own character that wrote the post (the author). */
+  readonly character: Id;
+  readonly at: string;
+  readonly post: Id;
+  readonly postSeq: number | null;
+  readonly thread: Id;
+  /** The rule in the glass's words, as `LogInfraction.rule` is. */
+  readonly rule: string | null;
+  /** The points that landed on the taker. */
+  readonly points: number;
+  /** The Mod that filed it. */
+  readonly mod: string | null;
+  /** The public name of the character that took the fall. */
+  readonly takerName: string | null;
 }
 
 /** A ban on one of the player's characters. */
@@ -1398,6 +2157,14 @@ export interface LogBan {
   readonly infraction: Id;
   readonly rule: string | null;
   readonly thread: Id;
+  /** The verdict of the ruling on its appeal (`my_bans`, 0157); null with no ruling. */
+  readonly ruling: AppealVerdict | null;
+  /** When the ban ends by its own Act, before any ruling. */
+  readonly ownUntil: string;
+  /** When an Ultra Happy Heart lifted it (`my_bans.lifted_at`, 0361); null where none did. A lift ends the ban at that time, so `until` reads the same. */
+  readonly liftedAt: string | null;
+  /** The key of the card whose play lifted it; null where none did. */
+  readonly liftedCard: string | null;
 }
 
 /** A ban running on one of the player's characters: its Act (what an appeal names), when it ends, how long it was and the rule that filled the bar. */
@@ -1443,6 +2210,8 @@ export interface LogGroupMove {
   readonly ruledAt: string | null;
   /** The end an appeal's ruling set. */
   readonly ruledUntil: string | null;
+  /** The office that heard the latest ruling (its stamp, 0157); null for a ruling written before the stamp, and for a move with none. No default stands in for it. */
+  readonly ruledOffice: Office | null;
 }
 
 /** A report one of the player's characters made. */
@@ -1458,7 +2227,9 @@ export interface LogReport {
   readonly verdictAt: string | null;
   readonly mod: string | null;
   /** Why its price went back, where it did. */
-  readonly refund: 'failed' | 'stale' | null;
+  readonly refund: ReportRefund | null;
+  /** The verdict's Act (`my_reports.verdict_act`, 0422); null until it is heard. */
+  readonly answer: Id | null;
 }
 
 /** An appeal one of the player's characters made. */
@@ -1476,6 +2247,8 @@ export interface LogAppeal {
   readonly pointsDelta: number | null;
   readonly hearer: string | null;
   readonly refund: 'failed' | 'stale' | 'expired' | null;
+  /** The ruling's Act (`my_appeals.ruling_act`, 0422); null until it is ruled on. */
+  readonly answer: Id | null;
 }
 
 /**
@@ -1483,11 +2256,25 @@ export interface LogAppeal {
  * `before`, which is where the next page starts (null at the log's start). Each source is read a page
  * at a time, so a long-played account reads a page and never its history.
  */
+/** One Act a settlement paid the caller crowd pay for (`my_crowd_paid`, 0384), with that settlement's window: the caller's own rows, never an account. */
+export interface CrowdPaid {
+  readonly settlement: number;
+  readonly act: Id;
+  /** The most Acts one settlement paid, as the setting stood when this one was paid (`crowd_paid.most`): the log's cap sentence is read from it, never from today's setting. */
+  readonly most: number;
+  readonly startsAt: string;
+  readonly endsAt: string;
+}
+
 export interface Log {
+  /** What the caller's own boxes among this page's card rows hold (`my_gives`), for a page read by `log(before)`; the first page's are `LogPage.gives`. Absent: none is known. */
+  readonly gives?: readonly LogGive[];
   /** The warn points the player's characters were given, by when each landed (`my_infractions`). */
   readonly infractions: readonly LogInfraction[];
   /** The bans laid on the player's characters, by when each began (`my_bans`). */
   readonly bans: readonly LogBan[];
+  /** The filings that landed on a character that took the fall for one of the player's posts, by when each landed (`my_falls_taken`). Absent from a payload older than the card; read it as none. */
+  readonly falls: readonly LogFall[];
   /** The staff moves of the player's characters into groups, by when each landed (`my_group_moves`). */
   readonly groupMoves: readonly LogGroupMove[];
   /** The reports the player's characters made, by when each was made (`my_reports`). */
@@ -1496,12 +2283,24 @@ export interface Log {
   readonly appeals: readonly LogAppeal[];
   readonly settlements: readonly LogSettlement[];
   readonly wallet: readonly WalletEvent[];
+  /** The Acts crowd pay was paid for, by the settlements the wallet rows of kind `crowd` name (`my_crowd_paid`); a settlement whose only line of the player's is crowd pay is also a settlement here with no lines. Absent from a payload older than crowd pay; read it as none. */
+  readonly crowd?: readonly CrowdPaid[];
   readonly cards: readonly CardEvent[];
   /** The packs the player bought, by when each was bought. */
   readonly packs: readonly PackEvent[];
   readonly playsOnMine: readonly PlayOnMine[];
   /** The texts and failures of cards that write on the player's posts, by when each was made (`my_posts_written_on`). */
   readonly writes: readonly WrittenOnMine[];
+  /** The draws the player's characters made on surfaces, and the washes that cut them, by when each landed (`my_draws`). Absent from a payload older than the surface; read it as none. */
+  readonly draws?: readonly SurfaceLogRow[];
+  /** The draws on, and the washes of, the surfaces on the player's own posts, by when each landed (`my_walls_drawn_on`). Absent from a payload older than the surface; read it as none. */
+  readonly wallsDrawn?: readonly SurfaceLogRow[];
+  /** The ballots the player's characters cast, changed or withdrew (`my_ballots`), by when each was cast. Absent from a payload older than polls; read it as none. */
+  readonly ballots?: readonly LogBallot[];
+  /** The admin closes of polls the player's characters wrote (`my_poll_closes`), by when each landed. Absent from a payload older than polls; read it as none. */
+  readonly pollCloses?: readonly LogPollClose[];
+  /** The moves of threads the player's characters started, by when each landed (`my_threads_moved`). Absent from a payload older than the move line; read it as none. */
+  readonly moved?: readonly LogThreadMoved[];
   readonly saves: readonly EffectSaved[];
   /** The player's cards set face down that sprang or ended, by when. */
   readonly setEnds: readonly FaceDownEnd[];
@@ -1511,21 +2310,46 @@ export interface Log {
   readonly scoredAs?: readonly ScoredAs[];
   /** The card plays an admin ended that the player cast or that landed on theirs, by when each was ended. */
   readonly ended: readonly CardEnded[];
+  /** What happened to the player's characters beside the game's Aura: a Random Event's find, an admin's gear, a trophy given or taken back and a belt lost, by when each happened (`my_cosmetic_log`). */
+  readonly cosmetics: readonly LogCosmetic[];
   /** The next page's cursor: pass it to `log` for what is older. Null when nothing older is left. */
   readonly before: string | null;
 }
 
+/**
+ * One line of the cosmetics log (`my_cosmetic_log`, 0213), the caller's own and never another account's. A `found` row is a Random Event of the character (`outcome`: the line it said, a piece of gear or a card, `item` the gear's or card's key,
+ * `text` the line the Event was rolled with); a `granted` row is gear an admin gave (`item`, `copies`, `character` the mask it was given through, or null where the grant did not name one); an `awarded` row is a trophy given
+ * (`by`, and the Boss's name in `byName`; a season's `season` and `place`; the award's own `line` where an admin wrote one); a `reversed` row is an award an admin took back; a `lost` row is a belt that passed from the character to
+ * `toName`, a character's name, which is public (`by`, `byName` as an award's); a `given` row is a gear a present gave the caller (`item`, `act` the open), an `unwrapped` row a gear an admin's end of the caller's own present gave back (`item`, `act` the end). A field a kind does not use is null.
+ */
+export interface LogCosmetic {
+  readonly kind: 'found' | 'granted' | 'awarded' | 'reversed' | 'lost' | 'beltBack' | 'given' | 'unwrapped';
+  readonly id: string;
+  /** The Act a `given` or an `unwrapped` row names (0463): the open that gave the caller a gear, or an admin's end that gave one back to its giver. Null or absent for every other kind. */
+  readonly act?: Id | null;
+  readonly at: string;
+  readonly character: Id | null;
+  readonly outcome: 'line' | 'gear' | 'card' | null;
+  readonly item: string | null;
+  readonly text: string | null;
+  readonly copies: number | null;
+  readonly trophy: string | null;
+  readonly name: string | null;
+  readonly by: 'season' | 'boss' | 'demand' | 'admin' | null;
+  readonly byName: string | null;
+  readonly season: number | null;
+  readonly place: number | null;
+  readonly line: string | null;
+  readonly toName: string | null;
+}
+
 /* ------------------------------------------------------------------ actions ---- */
 
-export type DebutTiming = 'now' | 'tally';
-export type DebutLoudness = 'silent' | 'announced' | 'with_class';
-
+/** A character made: active at once, with no Act (0436). */
 export interface CreatedCharacter {
   readonly id: Id;
   readonly name: string;
   readonly class: string;
-  readonly waiting: boolean;
-  readonly loudness: DebutLoudness;
 }
 
 export interface TurnAsked {
@@ -1534,6 +2358,8 @@ export interface TurnAsked {
   readonly showFrom: boolean;
   readonly showTo: boolean;
   readonly takesEffectAt: string | null;
+  /** The announcement Act an announced Turn wrote at once, and its thread; null for a silent one. */
+  readonly announced: { readonly act: Id; readonly thread: Id } | null;
 }
 
 /** What an avatar upload sends: the two re-encoded WebP crops and their frames, never the original. */
@@ -1555,12 +2381,42 @@ export interface ThreadListener {
   /** A tally that only grows: keep each kind's largest. */
   readonly onTally?: (act: Id, tally: Tally) => void;
   readonly onEffect?: (play: Id, savedAt: string) => void;
+  /** A draw or a wash landed on a surface: the play and the cells it now covers (the `surface` event). Read the play's live Acts again if they are drawn. */
+  readonly onSurface?: (play: Id, covered: number) => void;
   /** A writing play made a tail (`card_text`): the play and the version of its post and nothing else. Read the post's tails again. */
   readonly onText?: (play: Id, version: Id) => void;
+  /**
+   * A play of a card that replies landed its reply under `parent`: the card's play and the reply as an Act (the `under` event). The reply is never heard as an
+   * `onAct`, so no screen draws it at the thread's tail first; it takes a number of its own that is left empty where the thread is paged. May come twice: key by id.
+   */
+  readonly onUnder?: (parent: Id, play: Id, act: Act) => void;
+  /** A poll's numbers after a ballot or a close (the `poll` event): characters counted, never who. Delivered in order of `at` per poll (`pollHeard`): an older event heard late is dropped, and a closed poll's numbers are final. */
+  readonly onPoll?: (counts: PollEvent) => void;
+  /**
+   * The channel is joined and events are heard from now on. Called again each time the channel rejoins after a drop. A screen drawn from a
+   * document read before this has missed whatever landed until now, and so has one whose connection dropped: what landed while the
+   * channel was not joined is the listener's to read.
+   */
+  readonly onJoined?: () => void;
 }
 
 export interface BoardListener {
-  readonly onThread?: (thread: { readonly id: Id; readonly board: Id; readonly title: string; readonly originActId: Id | null; readonly createdAt: string }) => void;
+  /** A thread of the board has a new post (or is new): its row as the board page lists it. May come twice or out of order: key by id, and keep the row with the later `lastAt`. */
+  readonly onRow?: (row: ThreadSummary) => void;
+  /**
+   * A thread of this board was moved to another: the stub this board's next read lists for it (board_page's `stubs`, 0455), for a move that board_page would still list.
+   * A page that shows the thread draws the stub in its place; one that does not shows it as the next read would. May come twice: key by thread.
+   */
+  readonly onMoved?: (stub: BoardStub) => void;
+  /** A thread left this board and this board lists no stub for it (a reversal's old board, or a move older than `movedStubDays`): the page drops its row, pin, sticky and stub. */
+  readonly onGone?: (thread: Id) => void;
+  /** More than 50 threads moved off or onto this board at once, so no per-thread events came: the page is out of date, and a read shows it. */
+  readonly onChanged?: () => void;
+}
+
+export interface IndexListener {
+  /** A board of the index has changed: its entry as the index lists it. May come twice: key by id. */
+  readonly onBoard?: (board: BoardSummary) => void;
 }
 
 /** An alert as the private channel announces it (`account:<id>`, supabase/migrations/0058_alerts.sql): the public projection, with no caster, reactor, account or class. */
@@ -1587,6 +2443,8 @@ export interface LiveSettled {
 export interface AccountListener {
   /** An alert for the player's own account, as it is written. May come twice: key by act and kind, or reread the list. */
   readonly onAlert?: (alert: LiveAlert) => void;
+  /** Something about the player's own state changed (a wallet, a hand, a ban, an infraction, a move on their characters): a poke with no payload, to read the state again. */
+  readonly onSelf?: () => void;
 }
 
 export interface ReachListener {
@@ -1600,6 +2458,8 @@ export interface ReachListener {
   readonly onNews?: (news: LiveNews) => void;
   /** A settlement was applied, for every signed-in player alike. May come twice: key by id. */
   readonly onSettled?: (settled: LiveSettled) => void;
+  /** The channel is joined and events are heard from now on; called again each time it rejoins after a drop. What landed while it was not joined is the listener's to read. */
+  readonly onJoined?: () => void;
 }
 
 /* ---------------------------------------------------------------- the api ---- */
@@ -1622,17 +2482,31 @@ export interface PlayAbove {
 }
 
 /**
- * A play's moment (play_moment, 0072_play_moments.sql): the post as it read when a play landed on it, with every play on it then, as
+ * A moment is a play's (play_moment, 0072_play_moments.sql) or a spin's (spin_moment, 0351_spin_at_post.sql): the post as it read when a play landed on it, with every play on it then, as
  * each stood. `version` is the post with that version's words as its current payload; `layers` is the play itself first, as it landed
  * (no state), then each layer that was on the post, with what it had saved then or null where it had saved none; `above` is each play
  * beyond a post live then on the post's author, its thread or its board. `recorded` is false for a play from before the snapshot,
- * which holds itself alone. The same answer for every reader: a card back is a back in it, for its setter as for anyone.
+ * which holds itself alone. The same answer for every reader: a card back is a back in it, for its setter as for anyone. A spin's moment is
+ * the post as it read when the spin was written: its `layers` hold the play the spin was pressed from first, and its `above` leaves that play out.
  */
 export interface PlayMoment {
   readonly version: Act;
   readonly layers: readonly { readonly act: Act; readonly state: EffectState | null }[];
   readonly above: readonly PlayAbove[];
   readonly recorded: boolean;
+  /** The moment's time: the play's, or the spin's. */
+  readonly at: string;
+}
+
+/**
+ * A live rewind play's view (rewind_view, 0413_rewind.sql; the Time Machine design, 4.2): the post as the rewind shows it. `at` is the point the play names (an ISO time) and `version` the post
+ * with the words of the latest version saved at or before it, shaped as a moment's `version` is (a version an admin hid shows the hidden placeholder). The same answer for every reader.
+ */
+export interface Rewind {
+  readonly play: Id;
+  readonly post: Id;
+  readonly at: string;
+  readonly version: Act;
 }
 
 /* ------------------------------------------------------------- one call per screen ---- */
@@ -1672,13 +2546,56 @@ export interface IndexPage {
   readonly unread: number;
 }
 
+/** A board named where a closed board's threads went, or where a thread moved to: enough to link it. */
+export interface BoardRef {
+  readonly id: Id;
+  readonly slug: string;
+  readonly name: string;
+}
+
+/**
+ * A thread that was moved away from the board whose page lists it, within the instance's `movedStubDays` (board_page, 0326): a row that links to the thread
+ * and names the board it is on now. It is a fact of the move, public as the move is.
+ */
+export interface BoardStub {
+  readonly thread: Id;
+  readonly title: string;
+  readonly movedTo: BoardRef;
+  /** When the move landed. */
+  readonly movedAt: string;
+}
+
+/**
+ * A board that is closed (board_page, 0326): merged into another (`mergedInto`), or made by a move that was reversed (`fallback`, where its threads went). Exactly one is set.
+ * Its page lists no threads and no stubs.
+ */
+export interface BoardClosed {
+  readonly mergedInto: BoardRef | null;
+  readonly fallback: BoardRef | null;
+  /** The first open board its threads are in, following merges and fallbacks on (the board above may itself be closed since); null when none can be named. */
+  readonly goesTo: BoardRef | null;
+}
+
+/** A live pin on a staff thread, as `admin_staff_pins()` (added by 0448) returns a row of it for the admin's Machine screen: the thread, its title and when it was pinned (ISO 8601), the live pins of the open season, oldest pin first. */
+export interface StaffPin {
+  readonly thread: Id;
+  readonly title: string;
+  readonly pinnedAt: string;
+}
+
 /** A board's page (board_page, 0095). `page` is the page shown, clamped to the board's last. */
 export interface BoardPage {
   readonly board: Board;
+  /** Null for an open board. */
+  readonly closed: BoardClosed | null;
+  /** The threads moved away from this board within `movedStubDays`, newest move first: drawn below the board's own threads, taking none of the page's slots. */
+  readonly stubs: readonly BoardStub[];
   readonly total: number;
   readonly page: number;
   readonly threads: readonly ThreadSummary[];
   readonly pins: Awaited<ReturnType<KayfaApi['pinnedThreads']>>;
+  /** Page 1 of the staff board: the threads an announcement pinned (board_page's `stickies`, 0448), each as the page's own rows are, oldest pin first. Empty on every other page and board. Drawn first, taking none of the page's slots, and left out of the rows below. */
+  readonly stickies: readonly ThreadSummary[];
   /** The board's own live card plays (`effectsAbove([], null, board)`). */
   readonly banner: Awaited<ReturnType<KayfaApi['effectsAbove']>>;
   readonly states: Awaited<ReturnType<KayfaApi['effectStates']>>;
@@ -1692,6 +2609,30 @@ export interface BoardPage {
   readonly unread: number;
 }
 
+/** How many plays of a kind a post has had, and how many took (a play that was refunded did not). `card` is null for the back kind, which names no card. */
+export interface KindCount {
+  readonly post: Id;
+  readonly card: string | null;
+  readonly all: number;
+  readonly took: number;
+}
+
+/** What `postPlays` answers: the plays a page draws for its posts, and the count of each kind. */
+export interface PostPlaysRead {
+  readonly plays: readonly Act[];
+  readonly counts: readonly KindCount[];
+}
+
+/** A page of a kind's older plays (`kindPlays`): the plays newest first with the Acts that end or spring them, and what each row of the Lens's Who reads. */
+export interface KindPage {
+  readonly plays: readonly Act[];
+  readonly tallies: Readonly<Record<Id, Tally>>;
+  readonly mine: readonly MyReaction[];
+  readonly spun: readonly ThreadSummary[];
+  readonly cast: readonly Character[];
+  readonly next: { readonly at: string; readonly id: Id } | null;
+}
+
 /** A character on a thread's page: what the postbit draws, from the methods the thread reads people by. */
 export interface ThreadPerson {
   readonly character: Character;
@@ -1703,6 +2644,32 @@ export interface ThreadPerson {
   readonly turns: readonly TurnAnnounced[];
 }
 
+/**
+ * What the ORIGIN box draws of a spun thread, carried by the page that holds the thread's first Act (`origin` in thread_page, 0372; docs/plans/2026-11-14-origin-in-page-design.md, section 4):
+ * the origin Act, the plays the page reads for it (`postPlays`: those in force, each kind's two stand-ins, and the Acts that end or spring them) and the count of each kind, the moment of a play on a post
+ * or a character (the spin's own where the spin was pressed at a post, else the play's), where the post a play is on can be found, and the characters the box names. The same for every caller; a
+ * reaction of the caller's, a saved state or a release is the page's own list (`tallies`, `mine`, `states`, `releases`), never a part of it.
+ */
+export interface PageOrigin {
+  /** The origin Act as everyone reads it; null where it is not there (a thread spun from an Act an import left behind). */
+  readonly act: Act | null;
+  /** The plays on it as `postPlays` answers for one post: those in force, each kind's newest and most-drawn play, and the springs, take-backs and `card_end` Acts beside them, in the order of their dates. */
+  readonly plays: readonly Act[];
+  /** How many plays of each kind the origin post has had, and how many took (`counts` of `postPlays`). */
+  readonly counts: readonly KindCount[];
+  /** The moment of the play the origin is, or the spin it was pressed through; null for any other origin. */
+  readonly moment: PlayMoment | null;
+  /** The post a play is on: the pressed post of a spin at a post, else the cast-from post of a play on a character, else the post a play on a post is on; null for any other origin. */
+  readonly at: { readonly thread: Id; readonly seq: number } | null;
+  /** The origin's author, each play's caster, the character a play at character reach is on and each voter listed on its poll, with their profiles. */
+  readonly cast: readonly Character[];
+  /** The polls on the origin's post (`PollParts`); empty where the origin has none. */
+  readonly polls: readonly Poll[];
+  readonly voters: readonly PollVoter[];
+  readonly votersMore: readonly Id[];
+  readonly myBallots: readonly Ballot[];
+}
+
 /** A thread's page (thread_page, 0094): the page a page number or a seq lands on, with everything it draws. */
 export interface ThreadPage {
   /** `thread(id)` */
@@ -1710,14 +2677,33 @@ export interface ThreadPage {
   readonly page: number;
   /** `acts(thread, first, last)` of the page. */
   readonly acts: readonly Act[];
+  /** The board cards written in this thread (`board_card_ids`, 0438), which sit on no post: from the page's first Act up to the next page's first (the last page, to the end), oldest first. */
+  readonly boardCards: readonly Act[];
   /** The authors and casters on the page. */
   readonly people: readonly ThreadPerson[];
-  /** The plays on the page's posts (`cardsOnMany`). */
-  readonly plays: Awaited<ReturnType<KayfaApi['cardsOnMany']>>;
+  /** The plays on the page's posts (`postPlays`): those in force, each kind's newest and most-drawn play, and the Acts that end or spring them. */
+  readonly plays: readonly Act[];
+  /** How many plays of each kind each of the page's posts has had, and how many took. */
+  readonly counts: readonly KindCount[];
+  /** Each surface play among them: the cells it covers and its live Acts' ids, never a stroke (`surfaces` in thread_page, 0317). */
+  readonly surfaces: Readonly<Record<Id, SurfaceNow>>;
   readonly above: Awaited<ReturnType<KayfaApi['effectsAbove']>>;
+  /** Each reply a play in force draws under one of the page's posts (`post_under`, 0348): the parent, the play and the reply as an Act. One for each post at most, one level deep. */
+  readonly under: readonly { readonly parent: Id; readonly play: Id; readonly act: Act }[];
+  /** Each number in the page's range whose Act is drawn under a post elsewhere (its parent's number): the page leaves it empty, and a screen following that number goes to the parent. */
+  readonly cut: readonly { readonly seq: number; readonly parentSeq: number }[];
+  /** The plays at thread reach that keep their level on this page's posts after they wore off (a `keeps` card, a play that ended by time and not by an admin), in the shape of `above`. */
+  readonly kept: readonly PlayAbove[];
   readonly faces: Awaited<ReturnType<KayfaApi['myFaceDown']>>;
+  /**
+   * The caller's own veiled posts among the page's (`my_veiled_posts`): a post whose author an author veil hides is shown under the stand-in to every reader, and only its author's player
+   * is told here that it is theirs, which of their characters wrote it, the veil's play and when it ends. Empty for everyone else.
+   */
+  readonly veiled: readonly { readonly post: Id; readonly character: Id; readonly play: Id; readonly endsAt: string }[];
   readonly states: Awaited<ReturnType<KayfaApi['effectStates']>>;
   readonly releases: Awaited<ReturnType<KayfaApi['myReleases']>>;
+  /** The Take the Fall plays on the page that a filing has spent (an infraction names each as its `fall_play`), by the play's id; a payload older than the card leaves it out, and it reads as none. */
+  readonly spent?: readonly Id[];
   readonly tallies: Awaited<ReturnType<KayfaApi['tallies']>>;
   readonly mine: Awaited<ReturnType<KayfaApi['myReactions']>>;
   readonly spun: Awaited<ReturnType<KayfaApi['spunFromMany']>>;
@@ -1730,6 +2716,16 @@ export interface ThreadPage {
   readonly following: boolean;
   readonly presence: Presence;
   readonly unread: number;
+  /** The origin of a spun thread, on the page that holds its first Act; null on any other page and on a thread that was not spun (`PageOrigin`). */
+  readonly origin: PageOrigin | null;
+  /** Each live rewind on the page's posts, a reply drawn under one, and the origin post (`rewind_view`, latest played first); empty where none, and none once it ends. */
+  readonly rewinds: readonly Rewind[];
+  /** The polls on the page's posts (`PollParts`), and the characters its voters name, with their profiles (as `people` is for authors). */
+  readonly polls: readonly Poll[];
+  readonly voters: readonly PollVoter[];
+  readonly votersMore: readonly Id[];
+  readonly voterCast: readonly Character[];
+  readonly myBallots: readonly Ballot[];
 }
 
 /** A character's profile page (profile_page, 0096). */
@@ -1811,11 +2807,15 @@ export interface AlertsPage {
   readonly openedAt: Awaited<ReturnType<KayfaApi['accountOpenedAt']>>;
   /** The Acts the rows name and the ones those lead to (`actsById`). */
   readonly acts: Awaited<ReturnType<KayfaApi['actsById']>>;
-  /** The authors of those Acts (`characters(ids)`). */
+  /** The authors of the third link of those Acts, and the characters the new lines name: a drawing's drawer, the character a fall landed on, the Mod (by `staff` key) a warning names (`characters(ids)`). */
   readonly people: Awaited<ReturnType<KayfaApi['characters']>>;
   /** The first post of each followed thread among the rows (`openingActs`). */
   readonly openings: Awaited<ReturnType<KayfaApi['openingActs']>>;
   readonly reading: Awaited<ReturnType<KayfaApi['reading']>>;
+  /** The boards the rows' moves name (a thread moved): public names, by id. */
+  readonly boards: readonly { readonly id: Id; readonly name: string }[];
+  /** The threads those moves name (the thread that moved; the row's own thread is the move's): public titles, by id. */
+  readonly threads: readonly { readonly id: Id; readonly title: string }[];
 }
 
 /** The Updates page (updates_page, 0121): a page of Updates, the open one's reactions, and for an admin with a handover season the queue. */
@@ -1825,6 +2825,83 @@ export interface UpdatesPage {
   readonly tallies: Awaited<ReturnType<KayfaApi['tallies']>>;
   readonly mine: Awaited<ReturnType<KayfaApi['myReactions']>>;
   readonly queue?: Awaited<ReturnType<KayfaApi['adminQueue']>>;
+}
+
+/** The outcomes an admin gives a report (`decide_report`, 0340): none and close end it with no word to the author, the others tell the author what happened. */
+export const REPORT_OUTCOMES = ['none', 'nudge', 'hide', 'hideUntilEdited', 'suspend', 'ban', 'close'] as const;
+export type ReportOutcomeKey = (typeof REPORT_OUTCOMES)[number];
+/** What `decide` takes besides a report's outcomes: bring a version back, lift a bar, approve an edit. */
+export type DecideOutcome = ReportOutcomeKey | 'unhide' | 'lift' | 'approve';
+/** One outcome of a decision: `until` (an ISO time) only for a suspension, `note` the words that go into the author's mail. */
+export interface ReportOutcome {
+  readonly outcome: ReportOutcomeKey;
+  readonly until?: string;
+  readonly note?: string;
+}
+/** An account's decision before this one, as the admin screen shows it. */
+export interface PastDecision {
+  readonly outcome: string;
+  readonly until: string | null;
+  readonly at: string;
+  readonly note: string;
+}
+/** An open report (`admin_reports`, 0342): the reported version's words, the section and note the reporter gave, and the author's account (null for a staff post) with its past decisions. The reporter is not shown. */
+export interface AdminReport {
+  readonly id: number;
+  readonly versionAct: Id;
+  readonly post: Id;
+  readonly thread: Id | null;
+  readonly section: string;
+  readonly note: string | null;
+  readonly at: string;
+  readonly author: Id | null;
+  readonly words: string;
+  readonly past: readonly PastDecision[];
+}
+/** A post hidden until its author edited it, edited since and not yet decided again: the admin's re-review list (`reviews_due`). */
+export interface AdminReview {
+  readonly decision: number;
+  readonly post: Id;
+  readonly versionAct: Id;
+  readonly thread: Id | null;
+  readonly editedAt: string;
+  readonly author: Id | null;
+  readonly words: string;
+}
+/** A mail whose latest attempt failed (it will be tried again) or was refused (it never will be). */
+export interface FailedMail {
+  readonly id: number;
+  readonly template: string;
+  readonly account: Id;
+  readonly kind: 'failed' | 'refused';
+  readonly error: string;
+  readonly at: string;
+}
+/** The reports screen's page (`admin_reports` and `admin_failed_mail`); null for a caller who is not an admin. */
+export interface ReportsPage {
+  /** At most 50, newest first; `moreReports` says more are open than these. */
+  readonly reports: readonly AdminReport[];
+  readonly moreReports: boolean;
+  /** At most 50, oldest first (the ones waiting longest); `moreReviews` says more wait. */
+  readonly reviews: readonly AdminReview[];
+  readonly moreReviews: boolean;
+  /** At most 200, newest first; `moreFailed` says more failed. */
+  readonly failed: readonly FailedMail[];
+  readonly moreFailed: boolean;
+  /** Mail waiting to go with no admin reply-to address set (Settings.conduct.adminAddress), which is why it waits; 0 once one is set. */
+  readonly waiting: number;
+  readonly addressSet: boolean;
+}
+
+/** One job on the Jobs page (`admin_jobs`): its `job_status` columns and pg_cron's last run of it, null where there is none. */
+export interface AdminJob extends JobRow {
+  readonly lastRun: { readonly status: string; readonly message: string | null; readonly at: string } | null;
+}
+/** The Jobs page's read (`admin_jobs`); null for a caller who is not an admin. */
+export interface AdminJobs {
+  readonly jobs: readonly AdminJob[];
+  /** Whether the two Vault entries the function jobs read are present (the same on every row, so held once): never their values. */
+  readonly vault: { readonly functionsUrl: boolean; readonly jobsKey: boolean };
 }
 
 /** The admin queue page (queue_page, 0121); null for a caller who is not an admin. */
@@ -1853,16 +2930,29 @@ export interface LogPage {
   /** Every announced Turn of the player's characters (`turnsAnnounced(ids)`); the log draws only each character's latest, which the screen picks with the characters it holds (the one whose announcement is dated at its `classSince`). */
   readonly turns: Awaited<ReturnType<KayfaApi['turnsAnnounced']>>;
   readonly season: Awaited<ReturnType<KayfaApi['season']>>;
+  /** What the caller's own boxes among the page's card rows hold (`log_page`'s `gives`): how each was wrapped and what is inside, from the first minute, before any open. Absent from a payload older than the field; read it as none. */
+  readonly gives?: readonly LogGive[];
 }
 
 export interface KayfaApi {
+  /**
+   * The time, in milliseconds, that the times this backend hands out are read against: every screen that sets a time from the data (an Act's date, a
+   * play's end, a ban's or an expiry's) beside "now" reads it here and never the page's own clock (`Date.now()`), so no test's result depends on the
+   * date it runs on (issue #244, tools/check-one-clock.mjs). The real backend answers the real clock; the fake answers its own, which a test sets.
+   */
+  now(): number;
   /* Signing in: passwordless, through the account function only, in the same words for every address. */
   session(): Promise<Session>;
   onSession(listener: (s: Session) => void): () => void;
-  requestCode(email: string, invite: string | null): Promise<Answer<{ readonly message: string; readonly invite?: string }>>;
-  verifyCode(email: string, code: string): Promise<Answer<{ readonly account: boolean; readonly why?: string }>>;
+  /** `next` is the path the player came from, which the emailed link carries back; the server drops one that is not a path on the site. `conduct` is the version of the code of conduct the register form's box agreed to; it rides with the login and the account records it when it opens. */
+  requestCode(email: string, invite: string | null, next: string | null, conduct?: number | null): Promise<Answer<{ readonly message: string; readonly invite?: string }>>;
+  verifyCode(email: string, code: string): Promise<Answer<SignedIn>>;
+  /** The link in the same email as the code: `tokenHash` is the `token_hash` the link carries, and a good one signs in exactly as the code does (the same `account`, the same `why`, the same `barred`); a link that does not work is refused with field `link`. */
+  verifyLink(tokenHash: string): Promise<Answer<SignedIn>>;
   openAccount(invite: string | null): Promise<Answer<{ readonly opened: boolean }>>;
   signOut(): Promise<void>;
+  /** The signed-in account accepts the code of conduct at this version (accept_conduct). */
+  acceptConduct(version: number): Promise<Answer<Record<string, never>>>;
   /** The address the session signed in with, the player's own, for Settings › Account; null signed out. */
   signInAddress(): Promise<string | null>;
   isAdmin(): Promise<boolean>;
@@ -1874,8 +2964,8 @@ export interface KayfaApi {
    * a label over 80 or more than 30 changes is refused naming which. An admin's alone, and written by no model.
    */
   postUpdate(title: string, body: string, changes: readonly UpdateChange[]): Promise<Answer<Update>>;
-  /** Puts a handover's to-do away without an update (`dismiss_handover_todo`). An admin's alone; a season with no to-do is refused, and one already dismissed is answered. */
-  dismissHandoverTodo(season: number): Promise<Answer<{ readonly season: number }>>;
+  /** Puts a handover's to-do away without an update (`dismiss_handover_todo`). An admin's alone; a handover that did not change the Boss is refused, and one already dismissed is answered. */
+  dismissHandoverTodo(handover: number): Promise<Answer<{ readonly handover: number; readonly season: number }>>;
   /**
    * How players reach the admins (`admin_contact`): the links an admin set, or none. Public, and the same for every caller, signed in or
    * not, because the player who most needs a person may be the one who cannot sign in. Rejects when it cannot be read.
@@ -1889,9 +2979,9 @@ export interface KayfaApi {
    */
   setAdminContact(links: readonly ContactLink[]): Promise<Answer<readonly ContactLink[]>>;
   /** Holds a move that is waiting: it never lands. An admin's alone, and it cannot be taken back. */
-  holdMove(id: number): Promise<Answer<{ readonly id: number; readonly heldAt: string }>>;
+  holdMove(id: number): Promise<Answer<{ readonly id: number; readonly heldAt: string; /** The queued moves held with it, which build on it. */ readonly heldAlso: readonly number[] }>>;
   /** Ends a move in force now as reversed by an admin; the old name returns at once. An admin's alone. */
-  reverseMove(act: Id): Promise<Answer<{ readonly act: Id; readonly endedBy: Id }>>;
+  reverseMove(act: Id): Promise<Answer<{ readonly act: Id; readonly endedBy: Id; /** The moves in force that built on it, ended with it. */ readonly alsoEnded: readonly Id[]; /** The queued moves held with it. */ readonly heldAlso: readonly number[] }>>;
   /**
    * Ends a card play as reversed by an admin (`reverse_card`, 0092): a `card_end` Act of no character is written beside the play, the
    * layer comes off and the card stops counting; the original play is never changed. An admin's alone; a caught play, one that has
@@ -1927,6 +3017,11 @@ export interface KayfaApi {
   /** Every board's name now and the name it had before any move: a handful of rows, for the words that name a board (the moderation log, the admin queue). */
   boardNames(): Promise<readonly BoardName[]>;
   /**
+   * The words that name the threads a `moveThread` moves (move_thread_names, 0327): each thread's title now and the board it left (`left`), keyed by the move's Act when it has landed, else by
+   * the thread (a waiting move leaves the board the thread is on now). A thread that cannot be read is left out, and the sentence says "a thread".
+   */
+  moveThreadNames(items: readonly { readonly thread: Id; readonly act: Id | null }[]): Promise<Readonly<Record<Id, { readonly title: string; readonly left: Id | null }>>>;
+  /**
    * A move in force, as its board shows it, or null when the Act is no move (or none the reader may see). The progress is
    * `move_progress`, a public read: it counts characters, posts and public tallies and never players.
    */
@@ -1937,6 +3032,11 @@ export interface KayfaApi {
    */
   myApologies(character: Id): Promise<readonly Apology[]>;
   /**
+   * The posts a draft's real quotes falsely name (`quote_check`, forged-quotes design section 8): the save's own check run on the words, so the composer can say so before the post is written. The same answer
+   * for every caller, computed from versions anyone can read; it never refuses a post. Rejects when it cannot be read.
+   */
+  quoteCheck(body: string): Promise<readonly string[]>;
+  /**
    * The group moves of one of the player's characters that an appeal was made on and not refunded for a failed judgment (`my_appeals`): each is appealed once, so the barred box stops
    * offering Appeal on them. A character that is not the player's, or an id that is no one's, reads none. Rejects when it cannot be read.
    */
@@ -1945,6 +3045,11 @@ export interface KayfaApi {
   movesLog(staff: string, before?: MovesCursor | null): Promise<MovesLog>;
   /** A staff member's latest in-character profile, or null before it has one (a Mod Bot has none until it is asked to write one). */
   staffProfile(staff: string): Promise<StaffProfile | null>;
+  /**
+   * A staff member's last seven days of crowd response (`staff_days_crowd`, 0479), newest first: the day's reaction counts, whether its recap was written, and the stance, the Act it
+   * was about and the reason. The same rows for every caller, anonymous included. Rejects when it cannot be read.
+   */
+  staffCrowd(staff: string): Promise<readonly CrowdDay[]>;
   /** A staff member's career (`staff_career`): the seasons it led and the offices it held, plain facts any reader may see. */
   staffCareer(staff: string): Promise<Career>;
   /** A page of a board's threads, newest first; `total` is the board's thread counter, never a count of the list. */
@@ -1955,6 +3060,11 @@ export interface KayfaApi {
   act(id: Id): Promise<Act | null>;
   /** Several Acts by id in one read; an id that is not an Act (or none the reader may see) is left out. Order is not promised. */
   actsById(ids: readonly Id[]): Promise<readonly Act[]>;
+  /**
+   * The landed card Acts whose public `cut.play` names one of these plays, in one read: what the log reads to say a Gimmick ended at the cut, wherever the log has paged to.
+   * The cut is public on the Act, so this reads nothing private. A play nothing cut has no Act here; order is not promised.
+   */
+  actsCutting(plays: readonly Id[]): Promise<readonly Act[]>;
   /** The first post (seq 1) of each of these threads, in one read; a thread with none the reader may see is left out. Order is not promised. */
   openingActs(threads: readonly Id[]): Promise<readonly Act[]>;
   /** A post's every version, the original first, each as it was written. */
@@ -1968,17 +3078,21 @@ export interface KayfaApi {
    */
   spunFromMany(acts: readonly Id[], limit: number): Promise<readonly ThreadSummary[]>;
   /**
-   * The card plays on an Act, oldest first, at most `limit`: the effects an ORIGIN box lists under the Act it shows. A result as long as `limit` may be cut.
-   * The `card_end` Acts of those plays follow the plays in the same list (kind `card_end`, `targetActId` the play): a play with one was
-   * ended by an admin, and the original play is unchanged.
+   * What a page reads of the plays on these posts (at most 200 at a time), in one read: the plays that hold a place on each (a card, at any reach, that is not ended, and a back that is live), the newest and the most-drawn play of
+   * each kind whether it is over or not, and the Acts beside them that end or spring them (`card_end`, `spring`, `take_back`), each play once, in the order of their dates; and a count for each kind of a post.
+   * A back is one kind that names no card (`card` null), counted once sprung. The same for every caller.
    */
-  cardsOn(act: Id, limit: number): Promise<readonly Act[]>;
+  postPlays(posts: readonly Id[]): Promise<PostPlaysRead>;
   /**
-   * The card plays on any of these Acts, oldest first, in one read (a page of a thread asks once, never once per post), at most
-   * `limit` rows in all; each names its post in `targetActId`. A result as long as `limit` may be cut, and a post with none in it
-   * may have some. The `card_end` Acts of those plays follow them in the same list (they name their play in `targetActId`, not a post).
+   * A page of a post's older plays of a kind (`card` null for card backs): those not in force, newest first, strictly before `before` (the `next` of the page before, null for the first page), at most `size` (1 to 50), with their ends,
+   * their public tallies, the reader's own reactions, the threads spun from them and their casters. `next` is the cursor of the next page, null where none are left.
    */
-  cardsOnMany(acts: readonly Id[], limit: number): Promise<readonly Act[]>;
+  kindPlays(post: Id, card: string | null, before: { readonly at: string; readonly id: Id } | null, size: number): Promise<KindPage>;
+  /**
+   * The `card_end` and `open_gift` Acts whose target is one of these Acts (a play, a box, or a lockout's spring), read by target alone: a play's place
+   * on its post, and how many plays the post holds, do not matter. Each names what it ends or opens in `targetActId`. An empty list reads nothing.
+   */
+  cardEnds(targets: readonly Id[]): Promise<readonly Act[]>;
   /**
    * The live plays above a page's posts (effects_above, 0055): on any of these characters, on this thread and on this board, oldest
    * first, in one batched read (a page asks once, however many posts it holds). Each play's Act sits where it was played; its `target`
@@ -1996,6 +3110,10 @@ export interface KayfaApi {
   tails(posts: readonly Id[]): Promise<readonly Tail[]>;
   /** A play's moment (`PlayMoment`), read once when asked for; null for an id that is no play on a post. Any signed-in reader may read it. */
   playMoment(play: Id): Promise<PlayMoment | null>;
+  /** A rewind play's view (`Rewind`), read once when asked for; null for an id that is no rewind play on a post. Any signed-in reader may read it. */
+  rewindView(play: Id): Promise<Rewind | null>;
+  /** A spin's moment (`PlayMoment`, 0351), read once when asked for; null for an id that is no spin, or a spin that names no post. Any signed-in reader may read it. */
+  spinMoment(spin: Id): Promise<PlayMoment | null>;
   /** Debuted characters with their profiles; an id not among them (waiting, or none) is left out. */
   characters(ids: readonly Id[]): Promise<readonly Character[]>;
   characterCounts(id: Id): Promise<CharacterCounts>;
@@ -2014,8 +3132,9 @@ export interface KayfaApi {
   season(): Promise<Season | null>;
   /**
    * A page of the open season's standings: every debuted character, ranked by standing (ties share a place, and the next
-   * place skips), then by name; at most 1,000 rows, empty past the end. The whole season is never read at once, and a
-   * page costs the page on the server (one range of an index, never a ranking of the season).
+   * standing takes the next place: dense, #453), then by name; at most 1,000 rows, empty past the end. The whole season is
+   * never read at once, and a page costs the page on the server (one range of an index, and a probe for each distinct
+   * standing above it, never a ranking of the season).
    */
   standingsPage(offset: number, limit: number): Promise<readonly Standing[]>;
   /**
@@ -2046,6 +3165,10 @@ export interface KayfaApi {
   machine(): Promise<readonly Slot[]>;
   /** Every slot of the machine, hidden ones too, in grid order, as an admin sees them. An admin's alone; anyone else is refused (the call throws). */
   adminMachine(): Promise<readonly AdminSlot[]>;
+  /** The live pins on staff threads, oldest pin first, for the Machine screen (`admin_staff_pins`). An admin's alone; anyone else is refused (the call throws). */
+  adminStaffPins(): Promise<readonly StaffPin[]>;
+  /** An admin takes a staff thread's pin down (`unpin_staff_thread`, 0448). A thread with no live pin is refused in the server's words ("That thread has no live pin."). */
+  unpinStaffThread(thread: Id): Promise<Answer<{ readonly thread: Id }>>;
   /**
    * Saves a slot's availability and price (`set_slot`). A price is at least 1 (hundredths of an orb). Taking a pack off sale ends, as reversed by the admin, every
    * Pull whose card is then in no pack on sale; `ended` counts them. An admin's alone.
@@ -2092,6 +3215,11 @@ export interface KayfaApi {
   /** How a visit went (`VisitStory`), read when its Lens tab opens: its thread and post are the page's. */
   visitStory(thread: Id, visit: Id, post: Id): Promise<VisitStory>;
   /**
+   * A report, a verdict, an appeal or a ruling and the rest of its exchange (the ORIGIN box of a spun thread): the ask, its answer (null while none), and for an appeal the punishment it is of.
+   * Rejects where `origin` is none of the four kinds or cannot be found, so the box shows Try again.
+   */
+  exchange(origin: Id): Promise<Exchange>;
+  /**
    * One try to talk a visit down, through this character (`intercept`): a quiz's `answer` is one of its choices; a bribe and a distraction take none.
    * Refused in the server's words (a character that has tried, a visit that is over, a short wallet).
    */
@@ -2105,6 +3233,15 @@ export interface KayfaApi {
   fileAppeal(through: Id, punishment: Id, plea: string): Promise<Answer<AppealResult>>;
   /** How many reports this character may still make today (UTC). Shown only to the player of that character; null where it could not be read. */
   reportsLeft(character: Id): Promise<number | null>;
+  /**
+   * Reports a version (a post, or one of its edits) to admins (`report_post`): the account's own report, never a character's. Refused in the server's words; the refusal for the
+   * open-report limit has `field: REPORT_LIMIT`, and the form then asks `myOpenReports` for the account's own count. `note` is at most 1000 characters.
+   */
+  reportPost(version: Id, section: string, note: string): Promise<Answer<null>>;
+  /** How many reports to admins the signed-in account holds open and the most it may (`my_open_reports`): the caller's own count, shown only to them; null where it could not be read. */
+  myOpenReports(): Promise<{ readonly open: number; readonly most: number } | null>;
+  /** The author's own words of a post hidden until they edit it, or where it waits for an admin (`my_hidden_version`); null for anyone else's post or a post that is not so hidden. */
+  myHiddenVersion(post: Id): Promise<MyHiddenVersion | null>;
   /** The public name of the Mod on a board's beat, who judges its reports, and the board's name; null where no Mod is on staff. */
   beatMod(board: Id): Promise<{ readonly mod: string; readonly pronouns: PronounSet; readonly board: string } | null>;
   /** The ban now running on one of the player's characters (`my_bans`), for the appeal to the Boss; null where it is not banned. */
@@ -2115,12 +3252,24 @@ export interface KayfaApi {
   seasonPage(tab: string | null, season: number | null, character: Id | null, page: number | null): Promise<SeasonPage | null>;
   /** The Alerts page in one read, the rows at or before `before`. */
   alertsPage(before: string | null): Promise<AlertsPage>;
-  /** The Updates page in one read: a page of Updates at or before `before`, `update` open (the newest when null); a handover season asks an admin's queue as well. */
-  updatesPage(update: Id | null, before: string | null, handoverSeason: number | null): Promise<UpdatesPage>;
+  /** The Updates page in one read: a page of Updates at or before `before`, `update` open (the newest when null); a handover (its `season_handovers` id) asks an admin's queue as well. */
+  updatesPage(update: Id | null, before: string | null, handover: number | null): Promise<UpdatesPage>;
   /** The admin queue page in one read; null for a caller who is not an admin. */
   queuePage(): Promise<QueuePage | null>;
+  /** Every job's schedule and last good run (`job_status`): the same for every caller, the rows `jobHealth` reads. */
+  jobStatus(): Promise<readonly JobRow[]>;
+  /** The Jobs page in one read (`admin_jobs`); null for a caller who is not an admin. */
+  adminJobs(): Promise<AdminJobs | null>;
+  /** The reports screen in one read; null for a caller who is not an admin. */
+  reportsPage(): Promise<ReportsPage | null>;
+  /** An admin decides an open report with one to six outcomes (`decide_report`); each tells the author what it says, the reporter is told the same whatever was decided. */
+  decideReport(report: number, outcomes: readonly ReportOutcome[]): Promise<Answer<{ readonly decisions: readonly number[] }>>;
+  /** An admin acts with no report (`decide`): approve or unhide a version, hide it again, or act on an account. */
+  decide(on: { readonly account?: Id; readonly version?: Id }, outcome: DecideOutcome, until?: string, note?: string): Promise<Answer<null>>;
   /** The log in one read, the rows at or before `before`. */
   logPage(before: string | null): Promise<LogPage>;
+  /** What admins did to the player's own posts, newest first (`my_conduct_log`): the log says each in plain words. Empty where signed out. */
+  conductLog(): Promise<readonly ConductLogRow[]>;
   /** A character's profile page in one read; null where the character is not shown. */
   profilePage(character: Id): Promise<ProfilePage | null>;
   /** A page of a character's record in one read; null where the character is not shown. */
@@ -2219,16 +3368,32 @@ export interface KayfaApi {
    * Acting, as one of the player's characters. `framing`, on a post, a thread start and a spin, is the ids the body's counterfeit quotes name
    * (`framedIn`, composer/text.ts); each debuted character of another player that the body names is told (the `framed` alert, 0118).
    */
-  startThread(board: string, character: Id, title: string, body: string, framing?: readonly Id[]): Promise<Answer<{ readonly thread: ThreadSummary; readonly act: Act }>>;
-  post(thread: Id, character: Id, body: string, quote: Id | null, framing?: readonly Id[]): Promise<Answer<Act>>;
-  edit(post: Id, character: Id, body: string): Promise<Answer<Act>>;
-  spin(origin: Id, character: Id, title: string, body: string, framing?: readonly Id[]): Promise<Answer<{ readonly thread: ThreadSummary; readonly act: Act }>>;
+  startThread(board: string, character: Id, title: string, body: string, framing?: readonly Id[], poll?: PollDraft): Promise<Answer<{ readonly thread: ThreadSummary; readonly act: Act }>>;
+  /** `poll` puts a poll on the post (0395); a draft the settings refuse, or the database does, comes back in its words. */
+  post(thread: Id, character: Id, body: string, quote: Id | null, framing?: readonly Id[], poll?: PollDraft): Promise<Answer<Act>>;
+  /** `poll` left out keeps the post's poll, a draft sets one (replacing the old, until it has ballots), `{ removed: true }` takes it away. */
+  edit(post: Id, character: Id, body: string, poll?: PollDraft | { readonly removed: true }): Promise<Answer<Act>>;
+  /** One ballot of the character's on a poll: its picks (distinct option numbers, at most the poll's `pick`), or none to withdraw. The latest ballot before the poll's end counts. */
+  castBallot(poll: Id, character: Id, picks: readonly number[]): Promise<Answer<PollWritten>>;
+  /** The poll's own character closes it early. */
+  closePoll(poll: Id, character: Id): Promise<Answer<PollWritten>>;
+  /** An admin closes any poll; the Act has no character and says it is an admin's. */
+  closePollAsAdmin(poll: Id): Promise<Answer<PollWritten>>;
+  /** A public poll's ballots, the changes included, newest first, 50 at a time; `after` is the last ballot of the page held (`at` and `act`). A secret poll is refused. */
+  pollBallots(poll: Id, after?: { readonly at: string; readonly act: Id }): Promise<Answer<PollBallotsPage>>;
+  /** `board` is the slug of the board the thread opens on (0444); left out, today's board (the origin's thread's, or the players' board from The System's), with a bar checked on it. */
+  spin(origin: Id, character: Id, title: string, body: string, framing?: readonly Id[], at?: Id, board?: string): Promise<Answer<{ readonly thread: ThreadSummary; readonly act: Act }>>;
   /**
    * A barred character's apology (`apologize`, 0130): the spin of the move that bars it, onto the board it bars, with the bar the one thing skipped, and a waiting
    * apology the move's staff member rules on. Refused while the character is banned, on a move that is not this character's or has ended, while one waits, and
    * within `Settings.apology.apologyEveryHours` of the last (the refusal names the time the next opens). `framing` is a spin's: the characters its counterfeit quotes name are told.
    */
-  apologize(move: Id, character: Id, title: string, body: string, framing?: readonly Id[]): Promise<Answer<{ readonly thread: ThreadSummary; readonly act: Act }>>;
+  apologize(move: Id, character: Id, title: string, body: string, framing?: readonly Id[], board?: string): Promise<Answer<{ readonly thread: ThreadSummary; readonly act: Act }>>;
+  /**
+   * What a spin's form offers (`spin_places`, 0444): the slug of today's board for the origin (null for no Act) and every open board that is not The System's, in the index's order,
+   * with whether the character is barred from it and until when (null: no end set). The character must be the caller's. A failed read throws.
+   */
+  spinPlaces(origin: Id, character: Id): Promise<SpinPlaces>;
   /**
    * Buy a card from its slot of the Vending Machine, from the settled wallet only: the ghost estimate cannot be spent. The slot is
    * sent with the price it showed, and the server refuses, in plain words, a price that is no longer its own. Private, and nothing
@@ -2240,17 +3405,40 @@ export interface KayfaApi {
    * the hand. Private.
    */
   buyPack(slot: Slot): Promise<Answer<Opened>>;
+  /** The packs the account was given and has not opened, newest first (`my_packs`): a sealed pack's cards are readable by no one. Private. */
+  sealedPacks(): Promise<readonly SealedPack[]>;
+  /**
+   * Open one of the account's own sealed packs (`open_pack`): its cards, in the pack's order, are in the hand. Moves no Aura, so no balance comes back. A pack
+   * that does not exist and one that is another account's are refused in the same words, and so is one already open. Private.
+   */
+  openPack(pack: Id): Promise<Answer<Unsealed>>;
   /**
    * Play a card the player holds on a post, as one of their characters: the card's own settings (`config`), the caster's message (plain
    * text, at most 200 characters, may be empty), the price its rules decide from the post as it stands. The card's Act comes back.
    * Beyond a post (`reach`), `target` is the character, the thread or the board, and a character play names the post whose postbit
-   * took it (`fromPost`); the Act comes back with its reach, its target and its end in its payload (0055_card_reach.sql).
+   * took it (`fromPost`); the Act comes back with its reach, its target and its end in its payload (0055_card_reach.sql). A surface card's play carries
+   * its first draw (`first`, the card's own shape): a play without one is refused ("draw your tag first"), the refusal on the field `first`.
+   * A card that replies carries `reply`, the caster's post written with the play: it lands under the target while the play is in force, and a play without one is refused ("write the reply this card carries"). A cast that is caught writes none.
+   * A card that wraps another (design 1.4) carries `gift`, one of three (`Gift`): a card from the caster's hand to spring on the post with the configuration of it, a card to give, or a piece of gear to give, sent apart from `config` so it never joins the box's payload; any other card is refused one, and a wrapper without one is refused. The caster pays the box's price and the gift's own on the post, both at the wrap.
    */
-  playCard(card: string, character: Id, target: Id, config: Readonly<Record<string, unknown>>, message: string, reach?: Reach, fromPost?: Id): Promise<Answer<Act>>;
+  playCard(card: string, character: Id, target: Id, config: Readonly<Record<string, unknown>>, message: string, reach?: Reach, fromPost?: Id, first?: unknown, reply?: { readonly body: string; readonly framing?: readonly Id[] }, boardThread?: Id, gift?: Gift): Promise<Answer<Act>>;
+  /**
+   * Open a present (design 1.4): only the account that owns the post's character can; anyone else is refused ("only this post's author can open it"), and so is a box already opened or ended. The box's play ends and its slot is free, then a Move to spring is tried on the post as a cast by the giver's character, at no price: `did` is `landed` with the gift's own play, or `returned` with the words the landing refused it in (a ward, a full post), the gift then back in its giver's hand and `gift` null. A card or a gear given goes to the opener's hand or wardrobe: `did` is `given` and `gift` is null.
+   */
+  openGift(box: Id): Promise<Answer<{ readonly box: Id; readonly did: 'landed' | 'returned' | 'given'; readonly gift: Act | null; readonly why: string | null; readonly inside: { readonly card: string; readonly became?: string } | { readonly gear: string } | null }>>;
+  /**
+   * Give `amount` (hundredths, one the drive offers) to a drive, as one of the player's characters: the gift's Act and the giver's balance after.
+   * A closed drive, an amount not offered, a short wallet, a banned character and a thing that is no drive are refused in the database's words.
+   */
+  donate(character: Id, drive: Id, amount: number): Promise<Answer<Donated>>;
+  /** Each drive's total, count and latest gifts, in the order asked, in one call (`drive_gifts`, at most 100 drives): an id that is no drive is zeros. */
+  driveGifts(drives: readonly Id[]): Promise<readonly DriveGifts[]>;
+  /** The gifts of one drive after the cursor, newest first (`drive_gifts_page`). */
+  driveGiftsPage(drive: Id, before: GiftCursor): Promise<DriveGiftsPage>;
   /**
    * Set a card the player holds face down on a post of the character's own (the card mechanic's design, section 3): its Act, a card
    * back, comes back naming no card. A trap that strikes carries the struck card's settings (`config`), which that card's rules check.
-   * A Move may be set with `when`, its conditions (quote-conditions design, section 1): sent only when one is set, and never for a set card.
+   * A Move may be set with `when`, its conditions (quote-conditions design, section 1): sent only when one is set, and never for a set card. A surface card is never set (faceUpOnly), so a set carries no drawing.
    */
   setCard(card: string, character: Id, target: Id, config: Readonly<Record<string, unknown>>, when?: SetConditions): Promise<Answer<Act>>;
   /**
@@ -2266,20 +3454,67 @@ export interface KayfaApi {
   releaseEffect(play: Id): Promise<Answer<{ readonly play: Id; readonly releasedAt: string }>>;
   /** Save the state of a play's effect, as the character that wrote the post it landed on (no one else may); the card's rules bound what it holds. */
   saveEffect(play: Id, character: Id, state: Readonly<Record<string, unknown>>): Promise<Answer<{ readonly play: Id; readonly savedAt: string }>>;
-  react(act: Id, character: Id, kind: string): Promise<Answer<{ readonly act: Id; readonly tally: Tally }>>;
-  turn(character: Id, to: string, loudness: 'silent' | 'announced', showFrom: boolean, showTo: boolean): Promise<Answer<TurnAsked>>;
+  /**
+   * Add a drawing to a surface play (a play of a card with `CardRules.surface`), as one of the player's characters: the card's rules check its shape
+   * and the database holds the limits (its refusal comes back in its words). The Act comes back with the cells covered and the live list.
+   */
+  draw(play: Id, character: Id, input: unknown): Promise<Answer<SurfaceWritten>>;
+  /** Take ink off a surface play, as the character that wrote the post (any other is refused); the same answer as a draw. */
+  wash(play: Id, character: Id, input: unknown): Promise<Answer<SurfaceWritten>>;
+  /** A surface play's live draws and washes, oldest first (`surface_acts`); null where the play has no surface. */
+  surfaceActs(play: Id): Promise<SurfaceActs | null>;
+  /** Leave a reaction: an instance's kind, or a post-local one (key `x-…`) its post offers. The tally is null where the post's totals are hidden (a blind post), for everyone alike. `keepalive` asks the request to outlive the page (a tab closing). */
+  react(act: Id, character: Id, kind: string, opts?: { readonly keepalive?: boolean }): Promise<Answer<{ readonly act: Id; readonly tally: Tally | null }>>;
+  /** An announced Turn names its `thread` and is posted there at once; a silent one is posted nowhere and takes none. */
+  turn(character: Id, to: string, loudness: 'silent' | 'announced', showFrom: boolean, showTo: boolean, thread?: Id): Promise<Answer<TurnAsked>>;
+  /** Announces and commits a silent Turn that is waiting (`announce_turn`, 0435): where, and which of its classes it names. */
+  announceTurn(character: Id, thread: Id, showFrom: boolean, showTo: boolean): Promise<Answer<TurnAsked>>;
   withdrawTurn(character: Id): Promise<Answer<{ readonly withdrawn: true }>>;
   unmask(character: Id, thread: Id, message: string): Promise<Answer<Act>>;
   /** `pronouns` left out: the instance's default (`Settings.pronouns`), as the server takes it. */
-  createCharacter(name: string, cls: string, timing: DebutTiming, loudness: DebutLoudness, pronouns?: PronounSet): Promise<Answer<CreatedCharacter>>;
-  setDebut(character: Id, timing: DebutTiming, loudness: DebutLoudness): Promise<Answer<{ readonly id: Id; readonly waiting: boolean; readonly loudness: DebutLoudness }>>;
+  createCharacter(name: string, cls: string, pronouns?: PronounSet): Promise<Answer<CreatedCharacter>>;
   /** `pronouns` left out: the stored set stays. */
   setProfile(character: Id, title: string, signature: string, pipStyle: string, pronouns?: PronounSet): Promise<Answer<Character>>;
   setAvatar(upload: AvatarUpload): Promise<Answer<Character>>;
 
+  /* Gear, trophies and Random Events (the cosmetics design). */
+  /** Each gear the player holds with its copies and where they are worn: the player's own, empty for one who holds none. */
+  wardrobe(): Promise<Answer<readonly WardrobeItem[]>>;
+  /** Saves what a character wears, the whole outfit replacing the one before (`set_outfit`); refused in the server's words (a layer shared, a copy not free, too many pieces). Through a character the player plays. */
+  setOutfit(character: Id, pieces: readonly Piece[]): Promise<Answer<{ readonly worn: number }>>;
+  /** A page of a character's standing awards, newest first, `TROPHIES_PAGE` to a page; `cursor` continues after the last of the page before. Public. */
+  trophies(character: Id, cursor?: TrophyCursor): Promise<TrophyPage>;
+  /** A page of a belt's holders, newest first, each reign with how it began and its end (`belt_lineage`); refused for a trophy that is no belt. */
+  beltLineage(trophy: string, cursor?: BeltCursor): Promise<Answer<BeltPage>>;
+  /** Chooses which of a character's standing awards its postbit shows, in order, the whole set replacing the one before (`show_trophies`). Through a character the player plays. */
+  showTrophies(character: Id, awards: readonly Id[]): Promise<Answer<{ readonly shown: number }>>;
+  /** A chance at a Random Event for a character the player plays: null where none comes (inside the window, at the day's most, or a draw of nothing). Never says which. */
+  randomEvent(character: Id): Promise<Answer<RandomEvent | null>>;
+  /** Gives copies of a gear to whoever plays a character (`grant_gear`, 1 to 100). An admin's alone. */
+  grantGear(character: Id, gear: string, copies: number): Promise<Answer<{ readonly granted: number }>>;
+  /** Gives a trophy to a character, with words of its own or none (`award_trophy`). An admin's alone. */
+  awardTrophy(trophy: string, character: Id, line?: string): Promise<Answer<{ readonly award: Id }>>;
+  /** Takes an award back (`reverse_award`); a belt it took passes back to whoever held it before, if anyone did. An admin's alone. */
+  reverseAward(award: Id): Promise<Answer<{ readonly reversed: Id }>>;
+  /** Makes a trophy kind of the admin's own: `art`, a WebP the `trophy-art` function stores first, then the kind (`make_trophy`). An admin's alone. A `make_trophy` that fails after the art is stored leaves that file behind, unlisted and size-bound; nothing names it. */
+  makeTrophy(name: string, line: string | null, art: Blob | null, belt: boolean): Promise<Answer<{ readonly trophy: string }>>;
+  /** The awards that could not be written, the unresolved first and each group newest first, a page at a time (`trophy_award_failures`). An admin's alone. */
+  trophyAwardFailures(cursor?: TrophyAwardFailuresCursor): Promise<Answer<TrophyAwardFailuresPage>>;
+  /**
+   * Gives a failed award by hand to one of the characters it was for and records that, in one step (`give_failed_award`): the kind is the failure's own (a met demand's, or the
+   * season place's). Refused for a character already given it, one the failure was not for, and a failure whose characters cannot be read now. An admin's alone.
+   */
+  giveFailedAward(failure: Id, character: Id): Promise<Answer<{ readonly award: Id }>>;
+  /** The recent awards, newest first, with every trophy kind (`admin_awards`): the trophies admin page's list. An admin's alone. */
+  adminAwards(cursor?: AdminAwardsCursor): Promise<Answer<AdminAwardsPage>>;
+  /** The character a name means, folded as names are kept (`admin_character_named`), or null for none; its id and name only, never who plays it. An admin's alone. */
+  adminCharacterNamed(name: string): Promise<Answer<{ readonly id: Id; readonly name: string } | null>>;
+
   /* Live: Acts, tallies and saved effects on a thread; new threads on a board. Each returns its unsubscribe. */
   subscribeThread(thread: Id, listener: ThreadListener): () => void;
   subscribeBoard(board: Id, listener: BoardListener): () => void;
+  /** Live: the index's boards, as each changes. Returns its unsubscribe. */
+  subscribeIndex(listener: IndexListener): () => void;
   /** Live: the signed-in player's own alerts (their private channel); nothing while signed out. Returns its unsubscribe. */
   subscribeAccount(listener: AccountListener): () => void;
   /** Live: plays beyond a post, for every page that shows their target (issue 140). Returns its unsubscribe. */

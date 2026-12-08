@@ -16,7 +16,9 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { psqlDb, sql, scratchSeed } from './psql-db.ts';
+import { firstMessageOf, partOf, partAnswer } from './meeting-fake.ts';
+import { MEETING_PARTS } from '../../../engine/system/meeting.ts';
+import { psqlDb, sql, scratchSeed, openSeasonAhead } from './psql-db.ts';
 import { runMeeting } from '../../functions/meet/core.ts';
 import { runFilings } from '../../functions/staff/core.ts';
 import { runPatrols } from '../../functions/staff/patrol.ts';
@@ -33,7 +35,7 @@ import type { Instance } from '../../../engine/rules/types.ts';
 const instance = placeholderWorld(realInstance);
 
 const quiet: Instance = { ...instance, system: { ...instance.system, feeds: [] } };
-const tiers = { strong: 'claude-opus-5-5', light: 'claude-haiku-5-5' };
+const tiers = { strong: 'claude-opus-5-5', steady: 'claude-sonnet-5-5', light: 'claude-haiku-5-5' };
 const roster = instance.system.roster;
 const MONITOR = instance.system.firstStaff[0]!;
 const HYPE = roster.find((p) => p.weakness.kind === 'bribe')!.key;
@@ -44,7 +46,7 @@ const json = <T = Record<string, any>>(text: string): T => JSON.parse(text) as T
 const row = (query: string) => json(sql(query));
 const rows = (query: string) => json<Record<string, any>[]>(sql(`select coalesce(jsonb_agg(to_jsonb(x)), '[]') from (${query}) x`));
 
-test('a meeting orders two Mods; visits are drawn, intercepted, reported and filed; a rule lands; a bar bans; appeals reduce; the allowance returns; a patrol runs once', async () => {
+test('a meeting orders two Mods; visits are drawn, intercepted, reported and filed; a rule lands; a bar bans; appeals reduce; the allowance returns; a patrol runs once', async (t) => {
   const db = psqlDb();
   await db.rpc('seed_instance', { payload: scratchSeed(instance) });
   sql(`update settings set value = 'true' where key = 'systemEnabled'`);
@@ -52,6 +54,8 @@ test('a meeting orders two Mods; visits are drawn, intercepted, reported and fil
 
   // ---- The staff as this day starts: BOSS is the open season's Boss, and MONITOR (a quiz) and HYPE (a bribe) are the Mods. ----
   sql(`update seasons set boss = '${BOSS}' where ends_at is null`);
+  // A move that would land after the season ends is dropped, so the season is one with its end ahead (an earlier file's seasons started long ago).
+  t.after(openSeasonAhead());
   sql(`update characters set debuted_at = coalesce(debuted_at, now() - interval '30 days') where staff in ('${BOSS}', '${MONITOR}', '${HYPE}')`);
   for (const mod of [MONITOR, HYPE]) {
     if (sql(`select office from staff_office_now where staff = '${mod}'`) !== 'mod') sql(`insert into staff_offices (staff, office, cause) values ('${mod}', 'mod', 'seed')`);
@@ -101,15 +105,16 @@ test('a meeting orders two Mods; visits are drawn, intercepted, reported and fil
     const body = JSON.parse(String(init?.body));
     assert.ok(String(url).includes('anthropic'), `a Mod's day asks for no completion: ${url}`);
     const text = JSON.stringify(body);
-    const asked = String(body.messages?.[0]?.content ?? '');
+    const asked = firstMessageOf(body);
+    const part = partOf(body);
     const who = roster.find((p) => text.includes(JSON.stringify(p.selfPrompt).slice(1, -1)))?.key ?? '';
     const last = asked.trim().split('\n').pop()!;
     let duty: string;
     let reply: unknown;
-    if (last === 'Hold your meeting.') {
+    if (part) {
       duty = 'meeting';
-      reply = scene.meeting;
-    } else if (last === 'Write the line you file.') {
+      reply = partAnswer(scene.meeting as Record<string, unknown>, part);
+    } else if (last === 'Write the post you file.') {
       duty = 'filing';
       const movePossible = who === MONITOR && /Rule 1:/.test(asked) && /severe/.test(asked);
       reply = movePossible
@@ -124,12 +129,18 @@ test('a meeting orders two Mods; visits are drawn, intercepted, reported and fil
     } else if (last === 'Give your findings.') {
       duty = 'patrolJudge';
       reply = { findings: [{ post: scene.patrolPost, charge: { rule: 'premise', band: 'minor' } }] };
+    } else if (last === 'Write your concession.') {
+      duty = 'concession';
+      reply = { concession: 'Fine, {who}. This time.' };
+    } else if (last === 'Write your line.') {
+      duty = 'banEntry';
+      reply = { line: 'Mind the rules next time, {banned}.' };
     } else throw new Error(`the fake model does not know this call: ${last}`);
     log.push({ duty, staff: who });
     return new Response(JSON.stringify({ model: body.model, stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(reply) }], usage: { input_tokens: 1500, output_tokens: 80, service_tier: 'standard' } }), { status: 200 });
   }) as unknown as typeof fetch;
   const env = (name: string) => ({ ANTHROPIC_API_KEY: 'test-key' } as Record<string, string>)[name];
-  const real = models(env, ledgerWriter(db), { tiers, fetch: fake });
+  const real = models(env, ledgerWriter(db), { tiers, oldVoice: { window: 1024, count: (t: string) => t.length }, fetch: fake });
 
   // ---- The first meeting: two rules (the Boss's own moves), an order and an allowance for each Mod, a patrol for the quiz Mod. ----
   const memory = { hobby: { name: 'rule books', since: 'today', from: 'a drawer' }, opinions: [], grudges: [], wheelhouse: ['order'], realWorld: [], marks: [] };
@@ -187,6 +198,8 @@ test('a meeting orders two Mods; visits are drawn, intercepted, reported and fil
   assert.equal(visitsOn(deeQuiet).length + visitsOn(eveQuiet).length, 0, 'a post that breaks nothing draws no visit');
 
   // ---- Ann fails the quiz and is tailed; Bo bribes and the visit ends. ----
+  // The quiz visit's question is its own row (0446): the bank's question, as the tick writes it once quizWriteMinutes have passed.
+  sql(`select write_visit_quiz(v, 'bank', b ->> 'question', b -> 'choices', b ->> 'answer') from (select '${annV1.id}'::uuid as v, bank_quiz_for('${annV1.id}') as b) x`);
   const wrong = sql(`select c from staff_quiz_questions q, jsonb_array_elements_text(q.choices) c where q.staff = '${MONITOR}' and q.idx = ${annV1.payload.challenge.question_index} and c <> q.answer order by c limit 1`);
   const failed = await as('Modsday Ann').rpc<{ succeeded: boolean; ended: boolean; tail_until: string }>('intercept', { through: char('Modsday Ann'), visit_act: annV1.id, answer: wrong });
   assert.deepEqual([failed.succeeded, failed.ended], [false, false]);
@@ -284,9 +297,10 @@ test('a meeting orders two Mods; visits are drawn, intercepted, reported and fil
       { mod: MONITOR, boards: [boardA], order: 'Keep them honest.', allowance: 1 },
       { mod: HYPE, boards: [boardB], order: 'Rest.', allowance: 0 },
     ],
-    patrols: [],
+    // The patrol the first meeting scheduled is replaced by the second meeting's (claim_patrol takes only the newest ok meeting's), so this one carries the patrol that runs.
+    patrols: [{ mod: MONITOR, at: new Date().toISOString() }],
   };
-  const later = new Date(Date.parse(slot) + 24 * 3_600_000).toISOString();
+  const later = new Date(Date.parse(slot) + 72 * 3_600_000).toISOString(); // the floor: a day with no cause closes none
   const second = await runMeeting(db, real, quiet, later, Date.now, fake);
   assert.equal(second.status, 'ok', JSON.stringify(second));
   const meeting2 = (second as { meeting: number }).meeting;
@@ -301,23 +315,27 @@ test('a meeting orders two Mods; visits are drawn, intercepted, reported and fil
   assert.equal(again.status, 'already met');
   assert.equal(sql(`select balance from move_bank where staff = '${BOSS}'`), bankNow);
 
+  const patrolFirst = patrol;
+  const patrolSecond = row(`select to_jsonb(p) from patrols p where p.meeting = ${meeting2}`);
+  assert.equal(patrolSecond.staff, MONITOR);
   // ---- The patrol runs once: it judges Eve's post (the only one on the beat under no visit) and starts a visit on it. ----
   scene.patrolPost = eveQuiet;
   const patrolled = await runPatrols(db, real, quiet);
   assert.equal(patrolled.status, 'ok');
-  const mineP = patrolled.status === 'ok' ? patrolled.patrols.filter((p) => p.patrol === patrol.id) : [];
+  const mineP = patrolled.status === 'ok' ? patrolled.patrols.filter((p) => p.patrol === patrolSecond.id) : [];
   assert.equal(mineP.length, 1, JSON.stringify(patrolled));
   assert.deepEqual([mineP[0]!.status, mineP[0]!.findings, mineP[0]!.visits], ['judged', 1, 1], JSON.stringify(mineP[0]));
   const [eveV] = visitsOn(eveQuiet);
   assert.ok(eveV);
   assert.deepEqual([eveV.mod, eveV.payload.charges[0].cause], [MONITOR, 'patrol']);
-  const patrolRow = row(`select to_jsonb(p) from patrols p where p.id = ${patrol.id}`);
+  const patrolRow = row(`select to_jsonb(p) from patrols p where p.id = ${patrolSecond.id}`);
   assert.deepEqual([patrolRow.outcome.findings, patrolRow.outcome.visits, patrolRow.sampled.length], [1, 1, 1], 'the patrol row says what it sampled and started');
-  assert.notEqual(sql(`select ran_at from patrols where id = ${patrol.id}`), '', 'the patrol is claimed');
+  assert.notEqual(sql(`select ran_at from patrols where id = ${patrolSecond.id}`), '', 'the patrol is claimed');
+  assert.equal(sql(`select ran_at from patrols where id = ${patrolFirst.id}`), '', 'the first meeting\'s patrol, replaced by the second meeting\'s, never runs');
   const patrolCalls = log.filter((c) => c.duty === 'patrolJudge').length;
   const reran = await runPatrols(db, real, quiet);
   assert.equal(reran.status, 'ok');
-  assert.equal(reran.status === 'ok' && reran.patrols.filter((p) => p.patrol === patrol.id).length, 0, 'a claimed patrol is not run again');
+  assert.equal(reran.status === 'ok' && reran.patrols.filter((p) => p.patrol === patrolSecond.id).length, 0, 'a claimed patrol is not run again');
   assert.equal(log.filter((c) => c.duty === 'patrolJudge').length, patrolCalls, 'and no model is called for it');
   assert.equal(visitsOn(eveQuiet).length, 1);
 
@@ -327,9 +345,9 @@ test('a meeting orders two Mods; visits are drawn, intercepted, reported and fil
   const key = (x: Record<string, any>) => `${x.duty}:${x.staff}`;
   assert.deepEqual(ledger.map(key).sort(), log.map(key).sort(), 'one ledger row for each call the fake model answered');
   const counts = (duty: string) => ledger.filter((l) => l.duty === duty).length;
-  assert.deepEqual(['meeting', 'filing', 'reportJudge', 'appeal', 'patrolJudge'].map(counts), [2, 4, 1, 2, 1]);
+  assert.deepEqual(['meeting', 'filing', 'reportJudge', 'appeal', 'patrolJudge'].map(counts), [2 * MEETING_PARTS.length, 4, 1, 2, 1]);
   assert.deepEqual(ledger.filter((l) => l.duty === 'appeal').map((l) => l.staff).sort(), [BOSS, HYPE].sort(), 'the Boss heard the ban and the Mod the infraction');
   assert.equal(ledger.find((l) => l.duty === 'meeting')!.model, tiers.strong);
   assert.ok(ledger.filter((l) => l.duty !== 'meeting').every((l) => l.model === tiers.light));
-  assert.equal(sql(`select count(*) from model_calls where meeting = ${meeting1} and duty = 'meeting'`), '1', 'the meeting\'s row names its meeting');
+  assert.equal(sql(`select count(*) from model_calls where meeting = ${meeting1} and duty = 'meeting'`), String(MEETING_PARTS.length), 'the meeting\'s rows, one for each part, name its meeting');
 });

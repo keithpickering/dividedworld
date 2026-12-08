@@ -16,6 +16,18 @@
  *   `spanWords`), and any other number is the number. `settingText` is the one reading, used by the page and by tools/check-guide.mjs,
  *   so a path the check accepts is a path the page can say.
  *
+ * A conditional passage, `<!-- kayfabb:if system-on -->` (or `system-off`) alone on a line, then lines of Markdown, then `<!-- kayfabb:end -->`
+ * alone on a line, is a `when` block holding the blocks between them: the page draws it only while The System is switched on (or off), and a
+ * letter draws none of it (CONDITIONS). The reader is lenient and never throws, so the check can name each fault: an `if` with a condition
+ * it does not know is a marker named `if <condition>`, an `if` inside an `if` a marker named `if-nested`, an `if` never closed one named
+ * `if-unclosed`, and an `end` with no `if` one named `end`. The page draws nothing for those, as for any marker it does not know.
+ *
+ * A hard break is the one CommonMark has: a backslash at the very end of a line, with another line of the same paragraph after it, ends
+ * the line there (`Have fun,\` then `Gabe` is two short lines, no paragraph gap) and is a `br` node. Nothing else breaks a line: an
+ * ordinary newline in a paragraph is still a space. A backslash anywhere else stays text, as does one ending a paragraph's last line (a
+ * break with nothing after it), and a pair of them (`\\`) is an escaped backslash, so the line ends in one literal backslash and no break.
+ * Only a paragraph's own lines take it; a list item's continuation lines are still joined by a space.
+ *
  * Any other `<!-- comment -->`, on one line or many, is the author's note and is dropped; one that never closes is text, so a stray
  * `<!--` cannot swallow the rest of the guide.
  */
@@ -27,7 +39,8 @@ export type Inline =
   | { readonly t: 'strong' | 'em'; readonly children: readonly Inline[] }
   | { readonly t: 'code'; readonly text: string }
   | { readonly t: 'link'; readonly href: string; readonly children: readonly Inline[] }
-  | { readonly t: 'setting'; readonly path: string };
+  | { readonly t: 'setting'; readonly path: string }
+  | { readonly t: 'br' };
 
 export type Block =
   | { readonly t: 'heading'; readonly level: 1 | 2 | 3 | 4; readonly children: readonly Inline[] }
@@ -36,10 +49,13 @@ export type Block =
   | { readonly t: 'quote'; readonly blocks: readonly Block[] }
   | { readonly t: 'table'; readonly head: readonly (readonly Inline[])[]; readonly rows: readonly (readonly (readonly Inline[])[])[] }
   | { readonly t: 'hr' }
-  | { readonly t: 'marker'; readonly name: string };
+  | { readonly t: 'marker'; readonly name: string }
+  | { readonly t: 'when'; readonly system: 'on' | 'off'; readonly blocks: readonly Block[] };
 
 /** The markers the engine fills (tools/check-guide.mjs refuses any other name). */
 export const MARKERS = ['letter', 'reactions', 'classes', 'cards'] as const;
+/** The conditions a passage may be shown under (`<!-- kayfabb:if <condition> -->`). */
+export const CONDITIONS = ['system-on', 'system-off'] as const;
 export type MarkerName = (typeof MARKERS)[number];
 
 /* ------------------------------------------------------------------------ links ---- */
@@ -89,6 +105,8 @@ function inline(src: string): Inline[] {
   let i = 0;
   while (i < src.length) {
     const c = src[i]!;
+    /* A newline reaches here only from `joinLines`, which puts one where a paragraph's line ended in a hard break. */
+    if (c === '\n') { flush(); out.push({ t: 'br' }); i++; continue; }
     if (c === '\\' && i + 1 < src.length && ESCAPABLE.includes(src[i + 1]!)) { buf += src[i + 1]; i += 2; continue; }
     if (c === '`') {
       const end = src.indexOf('`', i + 1);
@@ -136,6 +154,7 @@ export function inlineText(nodes: readonly Inline[], say: (path: string) => stri
   return nodes.map((n) => {
     if (n.t === 'text' || n.t === 'code') return n.text;
     if (n.t === 'setting') return say(n.path);
+    if (n.t === 'br') return ' ';
     return inlineText(n.children, say);
   }).join('');
 }
@@ -174,6 +193,8 @@ export function sectionsOf(blocks: readonly Block[], say: (path: string) => stri
 /* ----------------------------------------------------------------------- blocks ---- */
 
 const MARKER_LINE = /^<!--\s*kayfabb:([A-Za-z][\w-]*)\s*-->$/u;
+const IF_LINE = /^<!--\s*kayfabb:if(?:\s+([^\s>]+(?:\s+[^\s>]+)*?))?\s*-->$/u;
+const END_LINE = /^<!--\s*kayfabb:end\s*-->$/u;
 const HEADING = /^(#{1,4})\s+(.+?)(?:\s+#+)?\s*$/u;
 const RULE = /^(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})$/u;
 const ITEM = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/u;
@@ -194,6 +215,14 @@ function startsBlock(lines: readonly string[], i: number): boolean {
   return t.startsWith('<!--') || HEADING.test(t) || RULE.test(t) || ITEM.test(lines[i]!) || t.startsWith('>') || startsTable(lines, i);
 }
 
+/** Whether a line ends in an odd run of backslashes, whose last one is a hard break (an even run is escaped backslashes). */
+const hardBreaks = (line: string): boolean => (/\\+$/u.exec(line)?.[0].length ?? 0) % 2 === 1;
+
+/** A paragraph's lines as one string for `inline`: a space between lines, a newline (and no backslash) where a line but the last ends in a hard break. */
+function joinLines(para: readonly string[]): string {
+  return para.map((l, k) => (k === para.length - 1 ? l : hardBreaks(l) ? `${l.slice(0, -1)}\n` : `${l} `)).join('');
+}
+
 function blocks(lines: readonly string[]): Block[] {
   const out: Block[] = [];
   let i = 0;
@@ -203,6 +232,30 @@ function blocks(lines: readonly string[]): Block[] {
     if (t === '') { i++; continue; }
 
     if (t.startsWith('<!--')) {
+      const cond = IF_LINE.exec(t);
+      if (cond) {
+        const name = cond[1] ?? '';
+        const known = (CONDITIONS as readonly string[]).includes(name);
+        let j = i + 1;
+        for (let depth = 0; j < lines.length; j++) {
+          const l = lines[j]!.trim();
+          if (IF_LINE.test(l)) depth++;
+          else if (END_LINE.test(l) && depth-- === 0) break;
+        }
+        if (!known) { out.push({ t: 'marker', name: `if ${name}`.trim() }); i++; continue; }
+        if (j >= lines.length) { out.push({ t: 'marker', name: 'if-unclosed' }); i++; continue; }
+        /* An `if` inside the passage is nested: its own line becomes a marker the check refuses, and its `end` is dropped with it. */
+        let depth = 0;
+        const inner = lines.slice(i + 1, j).map((l) => {
+          if (IF_LINE.test(l.trim())) { depth++; return '<!-- kayfabb:if-nested -->'; }
+          if (END_LINE.test(l.trim()) && depth > 0) { depth--; return ''; }
+          return l;
+        });
+        out.push({ t: 'when', system: name === 'system-on' ? 'on' : 'off', blocks: blocks(inner) });
+        i = j + 1;
+        continue;
+      }
+      if (END_LINE.test(t)) { out.push({ t: 'marker', name: 'end' }); i++; continue; }
       const marker = MARKER_LINE.exec(t);
       if (marker) { out.push({ t: 'marker', name: marker[1]! }); i++; continue; }
       let j = i;
@@ -258,7 +311,7 @@ function blocks(lines: readonly string[]): Block[] {
     const para: string[] = [t];
     i++;
     while (i < lines.length && lines[i]!.trim() !== '' && !startsBlock(lines, i)) { para.push(lines[i]!.trim()); i++; }
-    out.push({ t: 'p', children: inline(para.join(' ')) });
+    out.push({ t: 'p', children: inline(joinLines(para)) });
   }
   return out;
 }
@@ -277,9 +330,9 @@ type Kind = 'aura' | 'count' | 'span' | 'map';
  * decide here (null: not a number or a span, not for prose), and a path the guide names can never be one the page cannot say.
  */
 const KINDS: { readonly [K in keyof ScreenSettings]-?: Kind | null } = {
-  postsPerPage: 'count', searchLanguage: null, searchRankPool: 'count', hotReplies: 'count', editGrace: 'span', reactionCap: 'count', charactersPerPlayer: 'count', invitesPerPlayer: 'count',
-  inviteLifetime: 'span', turnCooldown: 'span', walletCap: 'aura', postMaxLength: 'count', titleMaxLength: 'count', registrationMode: null, pronouns: null,
-  settlementLength: 'span', presencePollSeconds: 'count', presenceWindow: 'span', cardSettings: 'map', cardEconomy: 'map', economy: 'map', toastDefaults: null, groups: null, toastMs: 'count',
+  postsPerPage: 'count', searchLanguage: null, searchRankPool: 'count', hotReplies: 'count', editGrace: 'span', reactionCap: 'count', crowdPayEach: 'aura', crowdFloor: 'aura', crowdPayMost: 'count', charactersPerPlayer: 'count', invitesPerPlayer: 'count',
+  inviteLifetime: 'span', turnCooldown: 'span', walletCap: 'aura', postMaxLength: 'count', titleMaxLength: 'count', pollOptionsMax: 'count', pollQuestionMax: 'count', pollOptionMax: 'count', pollLastsMin: 'span', pollLastsMax: 'span', registrationMode: null, pronouns: null,
+  settlementLength: 'span', systemEnabled: null, seasonLength: 'span', setLasts: 'span', oldVoiceWindow: 'count', oldVoicePromptFloor: 'count', presencePollSeconds: 'count', presenceWindow: 'span', cardSettings: 'map', cardEconomy: 'map', economy: 'map', toastDefaults: null, groups: null, toastMs: 'count',
 };
 
 const isSpan = (v: unknown): v is { readonly unit: string; readonly count: number } =>

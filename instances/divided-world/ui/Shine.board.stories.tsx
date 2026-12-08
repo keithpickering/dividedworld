@@ -2,7 +2,7 @@
  * A busy thread for the shine loop (docs/plans/2026-11-06-shine-plan.md, Task 11): seventeen posts of the boards fixture's thread at
  * the Main board's moment, #41 to #57, sixteen of them shiny (four of each Feelin' Fab level, four Glitter Bomb, in turn) and the
  * last one plain. The plan's "12 posts" does not add up with its own list (4 x 3 + 4 + 1); this story builds the list. At 1200 by 900
- * about five are in view, and the rest wait their turn below. `Still` is the same page under reduced motion.
+ * two or three are in view (a post's body is at least 22.5em, engine/ui/thread/thread.css), and the rest wait their turn below. `Still` is the same page under reduced motion.
  *
  * The story page hands e2e/shine.spec.ts the loop's probe as `window.__kbShine`: each shiny post's draws, its place on the page (in
  * document order) and its size in device px, both the box it paints (its first canvas's: the post's whole body, engine/ui/cards/body.ts), the loop's frame count and whether it runs, the size of every canvas each post holds
@@ -24,11 +24,15 @@ import { useLocation } from '../../../engine/ui/router.tsx';
 import { probe } from '../../../engine/ui/shine/loop.ts';
 import { foilProbe, setFoilWorker } from '../../../engine/ui/shine/foilClient.ts';
 import { LoadedThread } from '../../../engine/ui/loaded.tsx';
+import { BEND_LAYER } from '../../../engine/ui/cards/body.ts';
+import { cardOf } from '../../../engine/ui/story.tsx';
 import { countRaster, type Counter, type RasterFrame, type StoryAnswer, type StoryAsk } from './shine-probes.ts';
 
 declare global {
   interface Window {
     __kbPoison?: string;
+    /** Story-only, set by e2e/dent-bend.spec.ts before the page loads (the app rewrites its address): whether the `Dented` story bends the foils, over the story's `bend` arg. */
+    __kbBend?: boolean;
     __kbShine?: {
       /**
        * Every shiny post on the page, top to bottom: the loop's draws of it, the box it paints in the viewport (its width too, in CSS
@@ -59,13 +63,15 @@ const SHINY = '[data-kb-fab], [data-kb-glitter]';
 /** The busy thread's first post: the fixture's #41, a Feelin' Fab, the first shiny post in document order. */
 const FIRST = 41;
 
+/** What a poisoned draw costs, ms: past the 40 ms the shine spec's 16 ms budget scales to at its tripwire (e2e/budget.ts), so the poison misses the budget on every runner the spec judges. */
+const POISON_MS = 60;
 /**
  * Story-only poisons for e2e/shine.spec.ts, which plants each to see its check go red (a guard never red is not known to work).
  * `window.__kbPoison` is set by the spec before the page loads (the app rewrites its address, so a query would not survive). Nothing
  * but this story reads the flag, and without it nothing is patched.
- *  - `'slow'`: the second Glitter Bomb post's first canvas costs 25 ms every time it is drawn on (a busy-wait in `getContext`, which the
+ *  - `'slow'`: every Glitter Bomb post's first canvas costs 60 ms every time it is drawn on (a busy-wait in `getContext`, which the
  *    effect calls on each paint). A Feelin' Fab is no longer drawn on the page, so the page-side cost is planted on a Glitter Bomb.
- *  - `'slow-worker'`: every batch the foil worker draws takes 25 ms more (shine-probe.worker.ts).
+ *  - `'slow-worker'`: every batch the foil worker draws takes 60 ms more (shine-probe.worker.ts).
  *  - `'keep'`: the first shiny post's canvas (#41's, the first the spec's `held` lists) ignores being freed (a width or height of 0), in the
  *    worker where its canvas lives. It is found by its post: the posts' foils do not all mount in one frame, and on a loaded machine #42's
  *    was seen on the page before #41's, so the first foil on the page at a given moment is not always the first post's.
@@ -75,8 +81,8 @@ function plant(poison: string | null): () => void {
     const proto = HTMLCanvasElement.prototype, get = proto.getContext;
     proto.getContext = function (this: HTMLCanvasElement, ...a: Parameters<typeof get>) {
       const host = this.closest('[data-kb-glitter]');
-      if (host !== null && host === document.querySelectorAll('[data-kb-glitter]')[1] && host.querySelector('canvas') === this) {
-        for (const until = performance.now() + 25; performance.now() < until;) { /* busy */ }
+      if (host !== null && host.querySelector('canvas') === this) {
+        for (const until = performance.now() + POISON_MS; performance.now() < until;) { /* busy */ }
       }
       return get.apply(this, a);
     } as typeof get;
@@ -150,10 +156,10 @@ function painted(el: Element): DOMRect {
   return (el.querySelector('canvas') ?? el).getBoundingClientRect();
 }
 
-interface Args { readonly reduced: boolean }
+interface Args { readonly reduced: boolean; readonly chair?: boolean; readonly bend?: boolean }
 
-function Busy({ reduced }: Args) {
-  const { api } = useKayfa();
+function Busy({ reduced, chair = false, bend = true }: Args) {
+  const { api, instance } = useKayfa();
   const [ready, setReady] = useState(false);
   const thread = /^\/t\/([^/]+)/u.exec(useLocation().path)?.[1] ?? null;
   useEffect(() => {
@@ -168,6 +174,16 @@ function Busy({ reduced }: Args) {
     return () => { setFoilWorker(null); };
   }, []);
   useEffect(() => plant(window.__kbPoison ?? null), []);
+  /* The measurement alone (the story, not the effect; docs/research/2026-11-23-dent-bend, e2e/dent-bend.spec.ts): every foil carries the engine's `data-kb-bend` or does not, as each mounts, so the foil is bent by a standing dent or is shaded only. */
+  useEffect(() => {
+    if (!chair) return;
+    const want = window.__kbBend ?? bend;
+    const apply = (): void => { for (const c of document.querySelectorAll('canvas.dw-fab-foil')) c.toggleAttribute(BEND_LAYER, want); };
+    apply();
+    const seen = new MutationObserver(apply);
+    seen.observe(document.body, { childList: true, subtree: true });
+    return () => { seen.disconnect(); for (const c of document.querySelectorAll('canvas.dw-fab-foil')) c.removeAttribute(BEND_LAYER); };
+  }, [chair, bend]);
   useEffect(() => {
     let raster: Counter | null = null;
     const tell = (on: boolean): void => { foilProbe.worker()?.postMessage({ kind: 'story', what: 'raster', on } satisfies StoryAsk); };
@@ -217,6 +233,8 @@ function Busy({ reduced }: Args) {
         /* Played on by a character that is not its author, at levels one to three in turn. */
         const from = post.character === caster.character ? target.character! : caster.character!;
         for (let layer = 1; layer <= (fabbed % 3) + 1; layer += 1) fake.seed.card(from, post.id, 'feelin-fab', { layer, config: {}, message: `Fab ${layer}` });
+        /* `Dented`: a Steel Chair on every post with a foil, thrown by the same character, so a dent stands where a foil is. */
+        if (chair) fake.seed.card(from, post.id, cardOf(instance.cards, 'steel-chair').key, { layer: 1, live: true, config: {}, message: 'Steel Chair' });
         fabbed += 1;
       });
       fake.seed.reach(caster.character, 'character', sparkly, 'glitter-bomb', { post: mine[0]!, ends: Date.now() + 5 * 86_400_000, message: 'Sparkle.' });
@@ -224,7 +242,7 @@ function Busy({ reduced }: Args) {
       if (live) setReady(true);
     })().catch((e: unknown) => { console.error('the busy thread could not be seeded', e); });
     return () => { live = false; };
-  }, [api, thread]);
+  }, [api, thread, chair, instance]);
   return <Frame>{thread && ready ? <LoadedThread thread={thread} /> : <div aria-busy="true" />}</Frame>;
 }
 
@@ -240,3 +258,8 @@ type Story = StoryObj<typeof Busy>;
 
 export const Full: Story = { args: { reduced: false } };
 export const Still: Story = { args: { reduced: true } };
+/**
+ * The Full thread with a Steel Chair on every post that has a Feelin' Fab (the plan's Task 4, docs/plans/2026-11-23-dent-bend-plan.md), and `bend`: whether the foils carry `data-kb-bend`, so the dents bend them
+ * (true) or only shade them (false). The attribute is set by this story for the measurement alone, e2e/dent-bend.spec.ts; the effect does not set it.
+ */
+export const Dented: Story = { args: { reduced: false, chair: true, bend: true } };

@@ -14,10 +14,13 @@
 --    refunded all the same. refund_stale_reports refunds a report whose judgment never came, and no other. Two sessions refunding at once refund once.
 -- 8. The doors: close_report, refund_report and the budget are the service's, open_report the player's, and a client cannot write a report or a verdict.
 
--- The quota and the budget count reports since 00:00 UTC. Section 7b backdates a report past the sweep's age and expects it to still be today's, which is impossible in the
--- first two minutes of a UTC day; so in that window wait it out here (a statement of its own: every later block's now() is taken after it).
-select pg_sleep(greatest(0, extract(epoch from (date_trunc('day', now() at time zone 'utc') + interval '2 minutes 5 seconds') - (clock_timestamp() at time zone 'utc'))))
-  where clock_timestamp() at time zone 'utc' < date_trunc('day', now() at time zone 'utc') + interval '2 minutes';
+-- The quota and the budget count reports since 00:00 UTC, so the whole file must run inside one UTC day: a report made before midnight is not today's after it. Section 7b
+-- also backdates a report past the sweep's age and expects it to still be today's, which is impossible in the first two minutes of a UTC day. The file takes up to about
+-- two minutes, so a start in the last five minutes of a day or the first two of the next waits until two minutes past midnight here (a statement of its own: every later
+-- block's now() is taken after it). A run that started at 23:59 and reached 7b just after midnight backdated its swept report into the day before.
+select pg_sleep(extract(epoch from (date_trunc('day', clock_timestamp() at time zone 'utc' + interval '5 minutes') + interval '2 minutes 5 seconds') - (clock_timestamp() at time zone 'utc')))
+  where clock_timestamp() at time zone 'utc' >= date_trunc('day', clock_timestamp() at time zone 'utc' + interval '5 minutes') - interval '5 minutes'
+    and clock_timestamp() at time zone 'utc' < date_trunc('day', clock_timestamp() at time zone 'utc' + interval '5 minutes') + interval '2 minutes';
 
 create function pg_temp.refusal(stmt text) returns text language plpgsql as $$
 begin
@@ -111,9 +114,9 @@ begin
   seed := jsonb_build_object(
     'settings', jsonb_build_object('systemEnabled', true, 'structuralHoldHours', 24,
       'warnBar', jsonb_build_object('size', 10, 'bands', jsonb_build_object('minor', 2, 'moderate', 4, 'severe', 7), 'decay', jsonb_build_object('unit', 'day', 'count', 14), 'banDays', jsonb_build_array(1, 3, 7)),
-      'modBots', jsonb_build_object('allowanceMost', 3, 'ruleDaysMost', 7, 'visitHours', jsonb_build_object('least', 3, 'most', 5), 'patrolsPerDay', 6, 'patrolSample', 5,
+      'modBots', jsonb_build_object('allowanceMost', 3, 'ruleDaysMost', 7, 'visitHours', jsonb_build_object('least', 3, 'most', 5), 'patrolsPerDay', 6, 'patrolSample', 5, 'patrolPool', 20,
         'reportPrice', 25, 'reportsPerDay', 3, 'judgmentsPerDay', 60, 'filingLinesPerDay', 60, 'appealPrice', 50, 'tailHours', 24,
-        'cap', jsonb_build_object('punishments', 3, 'days', 7), 'filingCron', '*/5 * * * *', 'filingGraceMinutes', 10),
+        'cap', jsonb_build_object('punishments', 3, 'days', 7), 'filingCron', '*/5 * * * *', 'filingGraceMinutes', 10, 'quizQuestionsPerDay', 60, 'quizWriteMinutes', 15, 'concessionsPerDay', 60, 'concessionWriteMinutes', 15),
       'systemLines', jsonb_build_object('moveLanded', jsonb_build_array('It is done: {move}.'), 'ruleSet', jsonb_build_array('On {board}: {rule}.'),
         'visitArrived', jsonb_build_array('{mod} is looking at this post under {rule}.'),
         'visitFiled', jsonb_build_array('{mod} filed this post under {rule}.'),

@@ -1,456 +1,132 @@
 /**
- * How Divided World's cards look and read to the engine's screens (`InstanceUi.cards`): each
- * card's face, and its rules in plain words for the Vending Machine and the hand. A card's rules
- * themselves are `instances/divided-world/cards/`, whose settings these read, so a number said
- * here is the one the instance runs on. Stick Around's hold is drawn (ui/stick-around/Effect.tsx),
- * and Whoops!'s ink: its effect, its ink form, and each play's tag, which takes its own ink for its border and glow.
+ * How Divided World's cards look and read to the engine's screens (`InstanceUi.cards`): each card's face, and its rules in plain words
+ * for the Vending Machine and the hand. An entry lives in `ui/cards/<key>/ui.ts`, beside the card's art; this file lists them. A card's
+ * rules themselves are `instances/divided-world/cards/`, whose settings these read, so a number said here is the one the instance runs
+ * on. The words more than one entry says are `ui/cards/words.ts`.
+ *
+ * The imports and the list below hold one card per line, sorted by key, with nothing between the lines; a new card takes one line in
+ * each, at its place in key order (`cards/index.ts` says how a card is added, and a test holds the order).
  *
  * The faces' colors are the Cards board's: Sweet is the cyan, Salty the pink, each with the dark
  * ink the board sets on it (docs/research/2026-10-29-two-worlds/05-cards.html).
  */
-import { lazy } from 'react';
 import type { CardUi } from '../../../engine/ui/cards/types.ts';
-import type { Settings } from '../../../engine/rules/types.ts';
-import type { GimmickEffect } from '../../../engine/rules/cards.ts';
-import stickAroundCanvas from './cards/stick-around/art.webp?url';
-import stickAroundMark from './cards/stick-around/mark.svg?url';
-import stickAroundArt from './cards/stick-around/art.json';
-import whoopsCanvas from './cards/whoops/art.webp?url';
-import whoopsMark from './cards/whoops/mark.svg?url';
-import whoopsArt from './cards/whoops/art.json';
-import cardCollectorCanvas from './cards/card-collector/art.webp?url';
-import cardCollectorMark from './cards/card-collector/mark.svg?url';
-import cardCollectorArt from './cards/card-collector/art.json';
-import forceFieldCanvas from './cards/force-field/art.webp?url';
-import forceFieldMark from './cards/force-field/mark.svg?url';
-import forceFieldArt from './cards/force-field/art.json';
-import glitterBombCanvas from './cards/glitter-bomb/art.webp?url';
-import glitterBombMark from './cards/glitter-bomb/mark.svg?url';
-import glitterBombArt from './cards/glitter-bomb/art.json';
-import mainEventCanvas from './cards/main-event/art.webp?url';
-import mainEventMark from './cards/main-event/mark.svg?url';
-import mainEventArt from './cards/main-event/art.json';
-import autocorrectCanvas from './cards/autocorrect/art.webp?url';
-import autocorrectMark from './cards/autocorrect/mark.svg?url';
-import autocorrectArt from './cards/autocorrect/art.json';
-import feelinFabCanvas from './cards/feelin-fab/art.webp?url';
-import feelinFabMark from './cards/feelin-fab/mark.svg?url';
-import feelinFabArt from './cards/feelin-fab/art.json';
-import hallPassCanvas from './cards/hall-pass/art.webp?url';
-import hallPassMark from './cards/hall-pass/mark.svg?url';
-import hallPassArt from './cards/hall-pass/art.json';
-import belowTheFoldCanvas from './cards/below-the-fold/art.webp?url';
-import belowTheFoldMark from './cards/below-the-fold/mark.svg?url';
-import belowTheFoldArt from './cards/below-the-fold/art.json';
-import youWereSayingCanvas from './cards/you-were-saying/art.svg?url';
-import youWereSayingMark from './cards/you-were-saying/mark.svg?url';
-import youWereSayingArt from './cards/you-were-saying/art.json';
-import { ConfigForm as YouWereSayingConfigForm } from '../cards/you-were-saying/ConfigForm.tsx';
-import { mostSteps, youWereSaying } from '../cards/you-were-saying.ts';
-import { ConfigForm as AutocorrectConfigForm } from '../cards/autocorrect/ConfigForm.tsx';
-import { glitterBomb } from '../cards/glitter-bomb.ts';
-import { mainEvent } from '../cards/main-event.ts';
-import { forceField } from '../cards/force-field.ts';
-import { feelinFab } from '../cards/feelin-fab.ts';
-import { belowTheFold } from '../cards/below-the-fold.ts';
-import { ConfigForm as CardCollectorConfigForm } from '../cards/card-collector/ConfigForm.tsx';
-import { cardCollector } from '../cards/card-collector.ts';
-import { publicityTour } from '../cards/publicity-tour.ts';
-import { heatMagnet } from '../cards/heat-magnet.ts';
-import { classClown } from '../cards/class-clown.ts';
-import { goodVibes } from '../cards/good-vibes.ts';
-import publicityTourCanvas from './cards/publicity-tour/art.webp?url';
-import publicityTourMark from './cards/publicity-tour/mark.svg?url';
-import publicityTourArt from './cards/publicity-tour/art.json';
-import heatMagnetCanvas from './cards/heat-magnet/art.webp?url';
-import heatMagnetMark from './cards/heat-magnet/mark.svg?url';
-import heatMagnetArt from './cards/heat-magnet/art.json';
-import classClownCanvas from './cards/class-clown/art.webp?url';
-import classClownMark from './cards/class-clown/mark.svg?url';
-import classClownArt from './cards/class-clown/art.json';
-import goodVibesCanvas from './cards/good-vibes/art.webp?url';
-import goodVibesMark from './cards/good-vibes/mark.svg?url';
-import goodVibesArt from './cards/good-vibes/art.json';
-import moochCanvas from './cards/mooch/art.webp?url';
-import moochMark from './cards/mooch/mark.svg?url';
-import moochArt from './cards/mooch/art.json';
-import tollCanvas from './cards/toll/art.webp?url';
-import tollMark from './cards/toll/mark.svg?url';
-import tollArt from './cards/toll/art.json';
-import fourDChessCanvas from './cards/4d-chess/art.webp?url';
-import fourDChessMark from './cards/4d-chess/mark.svg?url';
-import fourDChessArt from './cards/4d-chess/art.json';
-import offDayCanvas from './cards/off-day/art.webp?url';
-import offDayMark from './cards/off-day/mark.svg?url';
-import offDayArt from './cards/off-day/art.json';
-import { ConfigForm as MoochConfigForm } from '../cards/mooch/ConfigForm.tsx';
-import { ConfigForm as FourDChessConfigForm } from '../cards/4d-chess/ConfigForm.tsx';
-import { ConfigForm as OffDayConfigForm } from '../cards/off-day/ConfigForm.tsx';
-import { mooch } from '../cards/mooch.ts';
-import { toll } from '../cards/toll.ts';
-import { fourDChess } from '../cards/4d-chess.ts';
-import { offDay } from '../cards/off-day.ts';
-import { classes } from '../classes/index.ts';
-import { quadrantLabels } from './quadrant-labels.ts';
-import { shareWords } from '../../../engine/ui/copy-words.ts';
-import { utcWhen } from '../../../engine/ui/log/lines.ts';
-import { ConfigForm as WhoopsConfigForm } from '../cards/whoops/ConfigForm.tsx';
-import { rgbOf } from '../cards/whoops/splat.ts';
+import { ui as fourDChessUi } from './cards/4d-chess/ui.ts';
+import { ui as adflockUi } from './cards/adflock/ui.ts';
+import { ui as autocorrectUi } from './cards/autocorrect/ui.ts';
+import { ui as belowTheFoldUi } from './cards/below-the-fold/ui.ts';
+import { ui as blindStudyUi } from './cards/blind-study/ui.ts';
+import { ui as buzzkillUi } from './cards/buzzkill/ui.ts';
+import { ui as cardCollectorUi } from './cards/card-collector/ui.ts';
+import { ui as cheapShotUi } from './cards/cheap-shot/ui.ts';
+import { ui as classClownUi } from './cards/class-clown/ui.ts';
+import { ui as consoleSlogUi } from './cards/console-slog/ui.ts';
+import { ui as feelinFabUi } from './cards/feelin-fab/ui.ts';
+import { ui as feelinGlamUi } from './cards/feelin-glam/ui.ts';
+import { ui as forceFieldUi } from './cards/force-field/ui.ts';
+import { ui as frontRowUi } from './cards/front-row/ui.ts';
+import { ui as glitterBombUi } from './cards/glitter-bomb/ui.ts';
+import { ui as goodVibesUi } from './cards/good-vibes/ui.ts';
+import { ui as graffitiUi } from './cards/graffiti/ui.ts';
+import { ui as hallPassUi } from './cards/hall-pass/ui.ts';
+import { ui as happyHeartUi } from './cards/happy-heart/ui.ts';
+import { ui as headsWillRollUi } from './cards/heads-will-roll/ui.ts';
+import { ui as heatMagnetUi } from './cards/heat-magnet/ui.ts';
+import { ui as hotBoxUi } from './cards/hot-box/ui.ts';
+import { ui as hypeUpUi } from './cards/hype-up/ui.ts';
+import { ui as itsCurtainsUi } from './cards/its-curtains/ui.ts';
+import { ui as jimmyWailsUi } from './cards/jimmy-wails/ui.ts';
+import { ui as kickMeUi } from './cards/kick-me/ui.ts';
+import { ui as lastWordUi } from './cards/last-word/ui.ts';
+import { ui as laughTrackUi } from './cards/laugh-track/ui.ts';
+import { ui as lineCutterUi } from './cards/line-cutter/ui.ts';
+import { ui as mainEventUi } from './cards/main-event/ui.ts';
+import { ui as moochUi } from './cards/mooch/ui.ts';
+import { ui as offDayUi } from './cards/off-day/ui.ts';
+import { ui as overreactionUi } from './cards/overreaction/ui.ts';
+import { ui as payItForwardUi } from './cards/pay-it-forward/ui.ts';
+import { ui as popStealUi } from './cards/pop-steal/ui.ts';
+import { ui as presentForYouUi } from './cards/present-for-you/ui.ts';
+import { ui as publicityTourUi } from './cards/publicity-tour/ui.ts';
+import { ui as requiredReadingUi } from './cards/required-reading/ui.ts';
+import { ui as ropeBreakUi } from './cards/rope-break/ui.ts';
+import { ui as soVeryHappyUi } from './cards/so-very-happy/ui.ts';
+import { ui as steelChairUi } from './cards/steel-chair/ui.ts';
+import { ui as stickAroundUi } from './cards/stick-around/ui.ts';
+import { ui as sugarCoatUi } from './cards/sugar-coat/ui.ts';
+import { ui as superHappyHeartUi } from './cards/super-happy-heart/ui.ts';
+import { ui as sweetHeatUi } from './cards/sweet-heat/ui.ts';
+import { ui as takeTheFallUi } from './cards/take-the-fall/ui.ts';
+import { ui as tattleTaleUi } from './cards/tattle-tale/ui.ts';
+import { ui as thickSkinUi } from './cards/thick-skin/ui.ts';
+import { ui as thisUi } from './cards/this/ui.ts';
+import { ui as timeMachineUi } from './cards/time-machine/ui.ts';
+import { ui as tollUi } from './cards/toll/ui.ts';
+import { ui as tuneItOutUi } from './cards/tune-it-out/ui.ts';
+import { ui as ultraHappyHeartUi } from './cards/ultra-happy-heart/ui.ts';
+import { ui as whodunnitUi } from './cards/whodunnit/ui.ts';
+import { ui as whoopeeCushionUi } from './cards/whoopee-cushion/ui.ts';
+import { ui as whoopsUi } from './cards/whoops/ui.ts';
+import { ui as youWereSayingUi } from './cards/you-were-saying/ui.ts';
 
-/**
- * The sentence a Move's words gain on setting it (the face-down Moves design, section 3): set face down on your own post, it springs on the
- * next quote of that post and lands, at no further cost, on what quoted it, at the card's own reach (the quoting post, its character, its thread).
- */
-const setMoveWords = (lands: string) => `You can also set it face down on one of your own posts: it springs on the next quote of that post and lands on ${lands} at no further cost, using up the card.`;
-
-/** A span in words: "a week", "3 days". */
-export const spanWords = (s: { readonly unit: string; readonly count: number }) => (s.unit === 'day' && s.count === 7 ? 'a week' : s.count === 1 ? `${s.unit === 'hour' ? 'an' : 'a'} ${s.unit}` : `${s.count} ${s.unit}s`);
-
-/** What an Earn Gimmick adds to a reaction's count, and what a Price Gimmick adds to a cast, read from the card's own rules: "10%", "0.25". */
-const earnBy = (c: { readonly gimmick?: GimmickEffect }) => {
-  if (c.gimmick?.kind !== 'earn') throw new Error('card has no earn gimmick');
-  return `${Math.round(c.gimmick.by * 100)}%`;
-};
-const priceAdd = (c: { readonly gimmick?: GimmickEffect }) => {
-  if (c.gimmick?.kind !== 'price') throw new Error('card has no price gimmick');
-  return orbs(c.gimmick.add);
-};
-
-/**
- * What a payout card pays, in words, read from its own rules and never restated: Mooch's skim, Toll's ride Gimmick and 4D Chess's ride
- * outcome ("a tenth of a vote", "half a vote", "a vote"). A card that has not that payout is a mistake in these words, so it throws.
- */
-const skimShare = () => {
-  if (mooch.skim === undefined) throw new Error('Mooch has no skim');
-  return shareWords(mooch.skim.share);
-};
-const tollShare = () => {
-  if (toll.gimmick?.kind !== 'ride') throw new Error('Toll has no ride gimmick');
-  return shareWords(toll.gimmick.share);
-};
-const rideShare = () => {
-  if (fourDChess.trap?.outcome === undefined) throw new Error('4D Chess has no ride outcome');
-  return shareWords(fourDChess.trap.outcome.share);
-};
-
-/** A quadrant a play named, in the instance's own word for it; "reactions" where the play names none the card can read. */
-const quadrantOf = (config: Readonly<Record<string, unknown>> | undefined): string | undefined => {
-  const q = config?.quadrant;
-  return typeof q === 'string' && q in quadrantLabels ? quadrantLabels[q as keyof typeof quadrantLabels] : undefined;
-};
-
-/** The class a play named, with its article ("a Heel", "an Aura Farmer"); undefined where it names none the instance has. */
-const classWords = (config: Readonly<Record<string, unknown>> | undefined): string | undefined => {
-  const name = classes.find((c) => c.key === config?.class)?.name;
-  return name === undefined ? undefined : `${/^[aeiou]/iu.test(name) ? 'an' : 'a'} ${name}`;
-};
-
-/** The days a set card stays face down, as the machine says it. */
-const setLastsWords = (settings: Settings) => `${settings.setLasts.count} ${settings.setLasts.unit}${settings.setLasts.count === 1 ? '' : 's'}`;
-
-/** A price of a whole number of hundredths, as the shop says it: "1.00". */
-const orbs = (hundredths: number) => (hundredths / 100).toFixed(2);
-
-/*
- * Each card's effect loads the first time a post wears it, so the board's first script holds none of them; the engine's effect
- * slot draws one inside a Suspense whose fallback is the post's words (engine/ui/cards/Effects.tsx).
- */
-const StickAroundEffect = lazy(() => import('./stick-around/Effect.tsx').then((m) => ({ default: m.StickAroundEffect })));
-const AutocorrectEffect = lazy(() => import('../cards/autocorrect/Effect.tsx').then((m) => ({ default: m.AutocorrectEffect })));
-const FeelinFabEffect = lazy(() => import('./feelin-fab/Effect.tsx').then((m) => ({ default: m.FeelinFabEffect })));
-const GlitterBombEffect = lazy(() => import('./glitter-bomb/Effect.tsx').then((m) => ({ default: m.GlitterBombEffect })));
-const BelowTheFoldEffect = lazy(() => import('./below-the-fold/Effect.tsx').then((m) => ({ default: m.BelowTheFoldEffect })));
-const YouWereSayingEffect = lazy(() => import('../cards/you-were-saying/Effect.tsx').then((m) => ({ default: m.YouWereSayingEffect })));
-const WhoopsEffect = lazy(() => import('../cards/whoops/Effect.tsx').then((m) => ({ default: m.Effect })));
+export { spanWords } from './cards/words.ts';
 
 export const cardsUi: readonly CardUi[] = Object.freeze([
-  {
-    key: 'stick-around',
-    Effect: StickAroundEffect,
-    takeover: true,
-    art: { color: '#2ee6ff', ink: '#03141a', canvas: stickAroundCanvas, mark: stickAroundMark, credit: stickAroundArt.credit, tagline: 'Hold a reader on a post.' },
-    summary: 'Holds a reader on the post until they check your sentence, or break free.',
-    status: 'Holding you on this post',
-    describe: (settings: Settings) =>
-      `A Sweet card. Once the post settles in view, whoever reads it is pulled to it and the post fills their screen: they read it there, and get out by checking the caster's sentence to certify they read it, or by scrolling hard past either end of it (or pressing Break free, or Esc) to fill a bar that drains whenever they stop, which frees them for that visit. The post's author and the caster are never held. ${setMoveWords('the quoting post')} It costs nothing more to play.`,
-  },
-  {
-    key: 'whoops',
-    art: { color: '#ff3d7f', ink: '#14030a', canvas: whoopsCanvas, mark: whoopsMark, credit: whoopsArt.credit, tagline: 'Splat a post in ink.' },
-    hint: 'Drag across the ink to scrub it off your screen.',
-    status: 'Ink on this post',
-    summary: 'Splats a post in your ink. Readers scrub it; only the author can wash it.',
-    Effect: WhoopsEffect,
-    ConfigForm: WhoopsConfigForm,
-    /* The play form's name for what a long post adds, said from the rules' own numbers. */
-    surcharge: (settings: Settings) => {
-      const e = settings.economy;
-      return `Long post, +${orbs(e['whoops.perLength'] ?? 0)} per ${e['whoops.lengthStep'] ?? 0} characters`;
-    },
-    /*
-     * Each play's tag and chip takes the color it splatted for its border and glow (the plays-on-a-post design, section 5):
-     * the tag on top is the most drawn play, not always the top ink. An ink the card cannot read keeps the alignment's.
-     * A Mod Bot's ink may be a color's name, so the tag is given as the hex the splat draws (the engine reads hex).
-     */
-    tag: (play) => {
-      const ink = play.config.color;
-      if (typeof ink !== 'string') return undefined;
-      try {
-        return `#${rgbOf(ink).map((c) => c.toString(16).padStart(2, '0')).join('')}`;
-      } catch {
-        return undefined;
-      }
-    },
-    describe: (settings: Settings) => {
-      const e = settings.economy;
-      return `A Salty card. It splats a post in the ink you choose, and a reader can scrub the ink away on their own screen; the post's author can wash it away for everyone. Up to three can stack on one post, each in its own ink. ${setMoveWords('the quoting post')} Playing it on a long post costs ${orbs(e['whoops.perLength'] ?? 0)} more for every ${e['whoops.lengthStep'] ?? 0} characters, ${orbs(e['whoops.mostAdded'] ?? 0)} at most.`;
-    },
-    /* The author's save that washes a layer clean (the rules' `clean`, instances/divided-world/cards/whoops.ts) is the one the log names. */
-    logSave: (state: unknown) => (typeof state === 'object' && state !== null && (state as { clean?: unknown }).clean === true
-      ? { what: 'Washed clean', said: 'The layer is washed clean, for every reader.' }
-      : undefined),
-  },
-  /*
-   * Below the Fold (docs/plans/2026-11-11-card-notes-design.md, section 2): Salty's pink. The post is one bar until a reader presses it;
-   * the effect draws the bar (ui/below-the-fold/Effect.tsx), and nothing about the fold is saved or sent.
-   */
-  {
-    key: 'below-the-fold',
-    Effect: BelowTheFoldEffect,
-    art: { color: '#ff3d7f', ink: '#14030a', canvas: belowTheFoldCanvas, mark: belowTheFoldMark, credit: belowTheFoldArt.credit, tagline: 'Fold a post away.' },
-    summary: 'Folds a post behind a bar. Any reader opens it with one press.',
-    status: 'Folded behind a bar',
-    hint: 'Press the bar to read the post.',
-    describe: () =>
-      `A Salty card, ${belowTheFold.rarity}. It folds a post behind a bar, for every reader alike: the post's words are still there, and anyone opens them with one press of the bar, which lasts until they leave the page. One fold fits on a post. ${setMoveWords('the quoting post')} It costs nothing more to play.`,
-  },
-  /*
-   * The card mechanic's first plays (docs/plans/2026-11-01-card-mechanic-design.md, section 6). Pepperoni's color is the
-   * board's --kb-pepperoni, with the dark ink the other faces set on theirs.
-   */
-  {
-    key: 'card-collector',
-    art: { color: '#ff3d7f', ink: '#14030a', canvas: cardCollectorCanvas, mark: cardCollectorMark, credit: cardCollectorArt.credit, tagline: 'Take a named card off your post.' },
-    summary: `Set face down on your post, naming a card up to ${cardCollector.rarity}. Catches that card when it is cast there, and takes it into your hand.`,
-    /* Shown only for a play that names this card; a Set is a card back, whose words are the engine's ("Face down on this post"). */
-    status: 'Set, face down to everyone else',
-    ConfigForm: CardCollectorConfigForm,
-    describe: (settings: Settings) =>
-      `A Salty card, ${cardCollector.rarity}, set face down on one of your own posts. Everyone sees a card back there, the same as any card set face down. You name the one card it catches, from the cards cast on a post, ${cardCollector.rarity} or commoner. When that card is cast on your post, it is caught: it lands as caught and does nothing, and you take it into your hand. Any other card passes over it. It springs once, or ends by itself after ${settings.setLasts.count} ${settings.setLasts.unit}${settings.setLasts.count === 1 ? '' : 's'}. It costs nothing more to set.`,
-  },
-  {
-    key: 'force-field',
-    art: { color: '#2ee6ff', ink: '#03141a', canvas: forceFieldCanvas, mark: forceFieldMark, credit: forceFieldArt.credit, tagline: 'Turn away cards from your post.' },
-    summary: `Used on your post. Turns away cards up to ${forceField.rarity} for ${spanWords(forceField.lasts!)}.`,
-    status: `Turning away cards up to ${forceField.rarity}`,
-    describe: (settings: Settings) =>
-      `A Sweet card, ${forceField.rarity}, used on one of your own posts. For ${spanWords(forceField.lasts!)}, every card cast there that is ${forceField.rarity} or commoner is turned away before it lands, and its caster is told so; a rarer card lands as usual. It never stops a card set face down. It costs nothing more to use.`,
-  },
-  /*
-   * The Gimmicks of the card types design (docs/plans/2026-11-11-card-types-design.md, section 8). Their art is placeholder, in each card's flavor's color.
-   */
-  {
-    key: 'publicity-tour',
-    art: { color: '#2ee6ff', ink: '#03141a', canvas: publicityTourCanvas, mark: publicityTourMark, credit: publicityTourArt.credit, tagline: 'Earn more from positive reactions.' },
-    summary: `Used on your own character. For ${spanWords(publicityTour.lasts!)}, what it earns from positive reactions is ${earnBy(publicityTour)} higher. A loss is never made worse.`,
-    status: 'Earns more from positive reactions',
-    describe: (settings: Settings) =>
-      `A Sweet card, ${publicityTour.rarity}, used on your own character, the one playing it. For ${spanWords(publicityTour.lasts!)}, whatever that character earns from a positive reaction (excited or calm) to its posts is ${earnBy(publicityTour)} higher, and then it stops by itself. It never makes a loss worse. It costs nothing more to use.`,
-    logPlay: () => `What that character earns from positive reactions is ${earnBy(publicityTour)} higher until it ends.`,
-  },
-  {
-    key: 'heat-magnet',
-    art: { color: '#ff3d7f', ink: '#14030a', canvas: heatMagnetCanvas, mark: heatMagnetMark, credit: heatMagnetArt.credit, tagline: 'Earn more from negative reactions.' },
-    summary: `Used on your own character. For ${spanWords(heatMagnet.lasts!)}, what it earns from negative reactions is ${earnBy(heatMagnet)} higher. A loss is never made worse.`,
-    status: 'Earns more from negative reactions',
-    describe: (settings: Settings) =>
-      `A Salty card, ${heatMagnet.rarity}, used on your own character, the one playing it. For ${spanWords(heatMagnet.lasts!)}, whatever that character earns from a negative reaction (excited or bored) to its posts is ${earnBy(heatMagnet)} higher, and then it stops by itself. It never makes a loss worse. It costs nothing more to use.`,
-    logPlay: () => `What that character earns from negative reactions is ${earnBy(heatMagnet)} higher until it ends.`,
-  },
-  {
-    key: 'class-clown',
-    art: { color: '#d24a2c', ink: '#1a0602', canvas: classClownCanvas, mark: classClownMark, credit: classClownArt.credit, tagline: 'Earn more from laughs and eye rolls.' },
-    summary: `Used on your own character. For ${spanWords(classClown.lasts!)}, what it earns from 😂 and 🙄 is ${earnBy(classClown)} higher. A loss is never made worse.`,
-    status: 'Earns more from laughs',
-    describe: (settings: Settings) =>
-      `A Pepperoni card, ${classClown.rarity}, used on your own character, the one playing it. For ${spanWords(classClown.lasts!)}, whatever that character earns from a 😂 or a 🙄 on its posts is ${earnBy(classClown)} higher, and then it stops by itself. It never makes a loss worse. It costs nothing more to use.`,
-    logPlay: () => `What that character earns from 😂 and 🙄 is ${earnBy(classClown)} higher until it ends.`,
-  },
-  {
-    key: 'good-vibes',
-    art: { color: '#2ee6ff', ink: '#03141a', canvas: goodVibesCanvas, mark: goodVibesMark, credit: goodVibesArt.credit, tagline: 'Salty cards cost more here.' },
-    summary: `Used on a thread your own character started. For ${spanWords(goodVibes.lasts!)}, casting a Salty card there costs ${priceAdd(goodVibes)} more.`,
-    status: `Salty cards cost ${priceAdd(goodVibes)} more here`,
-    describe: (settings: Settings) =>
-      `A Sweet card, ${goodVibes.rarity}, used on a thread your own character started. For ${spanWords(goodVibes.lasts!)}, casting a Salty card in that thread, or on a post in it, costs ${priceAdd(goodVibes)} more, for everyone, and then it stops by itself. It costs nothing more to use.`,
-    logPlay: () => `Casting a Salty card in that thread costs ${priceAdd(goodVibes)} more until it ends.`,
-  },
-  /*
-   * Autocorrect (docs/plans/2026-11-03-autocorrect-design.md): Pepperoni's color, as Glitter Bomb is. Its effect is masking
-   * tape, written on in marker.
-   */
-  {
-    key: 'autocorrect',
-    art: { color: '#d24a2c', ink: '#1a0602', canvas: autocorrectCanvas, mark: autocorrectMark, credit: autocorrectArt.credit, tagline: 'Tape over a word, everywhere.' },
-    summary: 'Covers a phrase everywhere it appears in a post with words of your choosing.',
-    hint: 'Lift a strip by one end to read what is under it.',
-    status: 'Words taped over',
-    Effect: AutocorrectEffect,
-    ConfigForm: AutocorrectConfigForm,
-    surcharge: (settings: Settings) => {
-      const e = settings.economy;
-      return `Covers a lot, +${orbs(e['autocorrect.perVolume'] ?? 0)} per ${e['autocorrect.volumeStep'] ?? 0} characters covered`;
-    },
-    describe: (settings: Settings) => {
-      const e = settings.economy;
-      return `A Pepperoni card, common. You type a phrase and the words to cover it with, and every place the phrase appears in the post's own words, as whole words in any case, gets a strip of tape with your words on it. Any reader can lift a strip by one end to read under it, and it lays back down. Only the post's author can peel strips off, slowly, for everyone, and the author's words are always under the tape and in the post's History. Up to three can stack on one post. ${setMoveWords('the quoting post')} A set one lands only when the quote's own words hold its phrase, and it waits for a quote that does. Playing it costs ${orbs(e['autocorrect.perVolume'] ?? 0)} more for every ${e['autocorrect.volumeStep'] ?? 0} characters it covers, ${orbs(e['autocorrect.mostAdded'] ?? 0)} at most.`;
-    },
-    logPlay: (config) => (typeof config.phrase === 'string' && typeof config.replacement === 'string' ? `It covers “${config.phrase}” with “${config.replacement}”.` : undefined),
-    logSave: (state: unknown) => {
-      const { peeled, clean, stuck } = (typeof state === 'object' && state !== null ? state : {}) as { peeled?: unknown; clean?: unknown; stuck?: unknown };
-      if (clean === true) return { what: 'Peeled clean', said: 'You peeled every strip it had then. An edit that brings the phrase back brings a strip with it.' };
-      const n = Array.isArray(peeled) ? peeled.length : 0;
-      const m = typeof stuck === 'object' && stuck !== null && !Array.isArray(stuck) ? Object.keys(stuck).length : 0;
-      if (!m) return n ? { what: 'Strips peeled', said: `You peeled ${n} of its strips.` } : undefined;
-      if (!n) return { what: 'Strips peeled', said: `You started peeling ${m} of its strips.` };
-      return { what: 'Strips peeled', said: `You peeled ${n} of its strips, and started on ${m} more.` };
-    },
-  },
-  /*
-   * You Were Saying? (docs/plans/2026-11-07-you-were-saying-design.md): Pepperoni's color. Its face is a terminal with a blinking cursor, and
-   * its price is a range: the machine's price at the base length, each step on top of it.
-   */
-  {
-    key: 'you-were-saying',
-    art: { color: '#d24a2c', ink: '#1a0602', canvas: youWereSayingCanvas, mark: youWereSayingMark, credit: youWereSayingArt.credit, tagline: 'Let an old chatbot keep going.' },
-    summary: 'Hands a post to a chatbot from 2021, which keeps writing after the author stops.',
-    /* Up to the rules' `stack` chain on a post, each continuing the last. */
-    status: (plays) => `Typing on, ${Math.min(plays.length, youWereSaying.stack!)} of ${youWereSaying.stack} chained`,
-    Effect: YouWereSayingEffect,
-    ConfigForm: YouWereSayingConfigForm,
-    surcharge: (settings: Settings) => {
-      const e = settings.economy;
-      return `Longer costs more: +${orbs(e['youWereSaying.stepPrice'] ?? 0)} per step, ${orbs(mostSteps(settings) * (e['youWereSaying.stepPrice'] ?? 0))} at most`;
-    },
-    describe: (settings: Settings) => {
-      const e = settings.economy;
-      return `A Pepperoni card, ${youWereSaying.rarity}, cast on a post with words of its own. A chatbot from 2021 reads the post and keeps going after the author stops, and its words type themselves in after the post's. You choose how much it writes, from about ${e['youWereSaying.baseTokens'] ?? 0} tokens, a sentence, up to ${e['youWereSaying.mostTokens'] ?? 0}, a rant. The base length costs nothing more to play; each step longer costs ${orbs(e['youWereSaying.stepPrice'] ?? 0)} more. The author can erase it, but all at once, and an edit to the post gets a fresh take. Its words are the chatbot's, never the author's, and the post's own words are always there.`;
-    },
-    /* The caster's play line says the length the play bought, as the play recorded it (the server wrote it with the play), so it is true after any retune. */
-    logPlay: (_config, { tokens }) => (tokens === undefined ? undefined : `It was played for ${tokens} ${tokens === 1 ? 'token' : 'tokens'}.`),
-    /* The author's erase is the state `{ cleared }` (the rules' validateState): said as the author's own act. */
-    logSave: (state: unknown) => (typeof state === 'object' && state !== null && typeof (state as { cleared?: unknown }).cleared === 'string' ? { what: 'Tail erased', verb: 'erased' } : undefined),
-    /* What it did to the author's post: its first text, a new text made for an edit, and a generation that did not come. */
-    logWritten: { continued: 'continued it', again: (card: string) => `made its ${card} again`, failed: "didn't take" },
-  },
-  /*
-   * The first cards beyond a post (docs/plans/2026-11-01-card-mechanic-design.md, section 8). Glitter Bomb is Pepperoni's color; Main Event is Sweet's, as Force Field is.
-   */
-  {
-    key: 'glitter-bomb',
-    Effect: GlitterBombEffect,
-    art: { color: '#d24a2c', ink: '#1a0602', canvas: glitterBombCanvas, mark: glitterBombMark, credit: glitterBombArt.credit, tagline: 'Make a character sparkle.' },
-    summary: `Cast on a character. Every post by that character sparkles for ${spanWords(glitterBomb.lasts!)}.`,
-    status: 'Sparkling every post by that character',
-    describe: (settings: Settings) =>
-      `A Pepperoni card, ${glitterBomb.rarity}, cast from any post by the character it lands on. For ${spanWords(glitterBomb.lasts!)}, every one of that character's posts sparkles, wherever it is, and then it stops by itself. It falls on that mask alone. ${setMoveWords("the quoting post's character")} It costs nothing more to play.`,
-  },
-  {
-    key: 'main-event',
-    art: { color: '#2ee6ff', ink: '#03141a', canvas: mainEventCanvas, mark: mainEventMark, credit: mainEventArt.credit, tagline: 'Pin a thread to the top of its board.' },
-    summary: `Cast on a thread. Pins it to the top of its board for ${spanWords(mainEvent.lasts!)}.`,
-    status: "Pinned to its board's top",
-    describe: (settings: Settings) =>
-      `A Sweet card, ${mainEvent.rarity}, cast on a thread from its title. For ${spanWords(mainEvent.lasts!)}, the thread is pinned above the first page of its board's list, and then it drops back to its place by itself. It takes no other thread's place on the page. ${setMoveWords("the quoting post's thread")} It costs nothing more to play.`,
-  },
-  /*
-   * The onboarding's first card (docs/plans/2026-11-02-onboarding-design.md, section 5), the Face's own: Sweet's cyan, as Force Field is.
-   * Its rainbow grows with each Feelin' Fab on the post, up to three.
-   */
-  {
-    key: 'feelin-fab',
-    Effect: FeelinFabEffect,
-    art: { color: '#2ee6ff', ink: '#03141a', canvas: feelinFabCanvas, mark: feelinFabMark, credit: feelinFabArt.credit, tagline: 'Give a post a rainbow.' },
-    /* Up to the rules' `stack` can be on a post; the status counts the plays there. */
-    status: (plays) => `${Math.min(plays.length, feelinFab.stack!)} of ${feelinFab.stack} stacked`,
-    hint: "A Feelin' Fab: the more of them on a post, the more it glows.",
-    summary: 'Gives a post a rainbow behind its words. Up to three can stack, and each makes it grander.',
-    describe: (settings: Settings) =>
-      `A Sweet card, common. It gives a post a rainbow behind its words, which stay as readable as ever. One makes the whole post's background drift slowly through the rainbow; two make it an animated rainbow band; three make it an animated radial rainbow, with the colors spreading out from the middle. A few twinkles come with it. Up to three can be on one post, and it stays as long as the post does. ${setMoveWords('the quoting post')} It costs nothing more to play.`,
-  },
-  /*
-   * Hall Pass (docs/plans/2026-11-07-face-down-moves-design.md, section 4): Sweet's cyan, as Force Field is. A Gimmick, set face down
-   * like Card Collector; what it springs on is a Mod Bot's visit, so it names no card.
-   */
-  {
-    key: 'hall-pass',
-    art: { color: '#2ee6ff', ink: '#03141a', canvas: hallPassCanvas, mark: hallPassMark, credit: hallPassArt.credit, tagline: "Wave a Mod Bot's visit away." },
-    summary: "Set face down on your post. Ends the next Mod Bot visit to it when the visit starts.",
-    /* As Card Collector's: the same words, so none can be told from another. */
-    status: 'Set, face down to everyone else',
-    describe: (settings: Settings) =>
-      `A Sweet card, uncommon, set face down on one of your own posts. Everyone sees a card back there, the same as any card set face down. The next time a Mod Bot's visit to that post starts, the visit ends there and then, before the Mod Bot does anything to the post; the visit's own posts stay. It springs once, or ends by itself after ${settings.setLasts.count} ${settings.setLasts.unit}${settings.setLasts.count === 1 ? '' : 's'} if no visit comes. It costs nothing more to set.`,
-  },
-  /*
-   * The payout cards (docs/plans/2026-11-11-card-notes-part-6-plan.md, "The cards"): Mooch, 4D Chess and Off Day are Salty's pink; Toll is Pepperoni's color.
-   * Each says what it pays from its own rules (`skimShare`, `tollShare`, `rideShare`), and Off Day names a class and when from the play's own record.
-   */
-  {
-    key: 'mooch',
-    art: { color: '#ff3d7f', ink: '#14030a', canvas: moochCanvas, mark: moochMark, credit: moochArt.credit, tagline: 'Ride a post\'s reactions.' },
-    summary: `Names one kind of reaction on a post. For ${spanWords(mooch.lasts!)}, each new vote the post draws there pays you a little, and costs its author nothing.`,
-    /* A play's configuration is the quadrant it names; the status is checked on plays that name none, so it never assumes one. */
-    status: (plays) => (plays.length === 1 ? `Mooching ${quadrantOf(plays[0]!.config) ?? 'reactions'} off this post` : `${plays.length} Mooches on this post`),
-    hint: 'A Mooch pays its caster when this post draws the reactions it named.',
-    ConfigForm: MoochConfigForm,
-    describe: (settings: Settings) =>
-      `A Salty card, ${mooch.rarity}. You name one of the four kinds of reaction. For ${spanWords(mooch.lasts!)}, each vote the post draws there, from a player who had not reacted to the post before, pays you ${skimShare()}, whatever the author's class. It takes nothing from the author, and it pays nothing on a post of your own. A post holds one Mooch for each kind of reaction. ${setMoveWords('the quoting post')} It costs nothing more to play.`,
-    logPlay: (config) => {
-      const l = quadrantOf(config);
-      return l === undefined ? undefined : `It names ${l}: for ${spanWords(mooch.lasts!)}, each new vote of ${l} this post draws pays its caster ${skimShare()}. The post's author loses nothing.`;
-    },
-  },
-  {
-    key: 'toll',
-    art: { color: '#d24a2c', ink: '#1a0602', canvas: tollCanvas, mark: tollMark, credit: tollArt.credit, tagline: 'Get paid when a Move lands here.' },
-    summary: `Used on your post. For ${spanWords(toll.lasts!)}, every reaction to a Move another player casts there pays you too.`,
-    status: 'Charging a toll on Moves',
-    hint: 'A Toll pays this post\'s author when a Move cast here draws reactions.',
-    describe: (settings: Settings) =>
-      `A Pepperoni card, ${toll.rarity}, used on one of your own posts. For ${spanWords(toll.lasts!)}, each vote on a Move another player casts on that post pays you ${tollShare()}, on top of everything its caster earns: the caster loses nothing. A Move cast by one of your own characters pays you nothing. It costs nothing more to use.`,
-    logPlay: () => `Until it ends, each vote on a Move another player casts on that post pays you ${tollShare()}.`,
-  },
-  {
-    key: '4d-chess',
-    art: { color: '#ff3d7f', ink: '#14030a', canvas: fourDChessCanvas, mark: fourDChessMark, credit: fourDChessArt.credit, tagline: 'Get paid for the Move you saw coming.' },
-    summary: `Set face down on your post, naming a Move up to ${fourDChess.rarity} and one kind of reaction. When that Move is cast there it lands as usual, and its reactions of that kind pay you.`,
-    /* As every Reversal's: the same words, so none can be told from another. */
-    status: 'Set, face down to everyone else',
-    ConfigForm: FourDChessConfigForm,
-    describe: (settings: Settings) =>
-      `A Salty card, ${fourDChess.rarity}, set face down on one of your own posts. Everyone sees a card back there, the same as any card set face down. You name one Move, ${fourDChess.rarity} or commoner, and one of the four kinds of reaction. When that Move is cast on your post, this springs and shows itself; the Move lands as usual and its caster keeps everything it earns, and from then on each vote of your kind on that Move pays you ${rideShare()}. A Move cast by one of your own characters springs it and pays you nothing. It springs once, or comes back to your hand after ${setLastsWords(settings)} if nothing springs it. It costs nothing more to set.`,
-  },
-  {
-    key: 'off-day',
-    art: { color: '#ff3d7f', ink: '#14030a', canvas: offDayCanvas, mark: offDayMark, credit: offDayArt.credit, tagline: 'Give a character somebody else\'s day.' },
-    summary: 'Cast on a character, naming a class. For the one settlement window after the next settlement, that character scores as that class.',
-    /* The window in force now, if one is; else the next one named. A play is checked with no record, so it never assumes a class or a time. */
-    status: (plays) => {
-      const now = Date.now();
-      const open = plays.find((p) => p.starts !== undefined && Date.parse(p.starts) <= now);
-      const named = open ?? plays.find((p) => p.starts !== undefined) ?? plays[0];
-      const as = classWords(named?.config) ?? 'another class';
-      return open !== undefined ? `Scoring as ${as} now` : `Scores as ${as} next window`;
-    },
-    hint: 'An Off Day makes a character score as another class for one settlement window.',
-    ConfigForm: OffDayConfigForm,
-    describe: (settings: Settings) =>
-      `A Salty card, ${offDay.rarity}, cast from any post by the character it lands on. You name a class, and everyone can see which. From the next settlement until the one after it, that character is scored as that class, whatever its own. Its own class does not change, no Turn is used and its Turn cooldown is untouched. You are never told whether it made a difference; the character's player is told exactly what happened. A character takes one Off Day for each window. ${setMoveWords("the quoting post's character")} It costs nothing more to play.`,
-    /* The window is the one the server recorded with the play, in UTC, as the log says its times. */
-    logPlay: (config, { starts, ends }) => {
-      const as = classWords(config);
-      return as === undefined || starts === undefined || ends === undefined ? undefined
-        : `From the settlement of ${utcWhen(starts)} UTC to the settlement of ${utcWhen(ends)} UTC, that character scores as ${as}. Its own class does not change, no Turn is used, and its Turn cooldown is untouched.`;
-    },
-  },
+  fourDChessUi,
+  adflockUi,
+  autocorrectUi,
+  belowTheFoldUi,
+  blindStudyUi,
+  buzzkillUi,
+  cardCollectorUi,
+  cheapShotUi,
+  classClownUi,
+  consoleSlogUi,
+  feelinFabUi,
+  feelinGlamUi,
+  forceFieldUi,
+  frontRowUi,
+  glitterBombUi,
+  goodVibesUi,
+  graffitiUi,
+  hallPassUi,
+  happyHeartUi,
+  headsWillRollUi,
+  heatMagnetUi,
+  hotBoxUi,
+  hypeUpUi,
+  itsCurtainsUi,
+  jimmyWailsUi,
+  kickMeUi,
+  lastWordUi,
+  laughTrackUi,
+  lineCutterUi,
+  mainEventUi,
+  moochUi,
+  offDayUi,
+  overreactionUi,
+  payItForwardUi,
+  popStealUi,
+  presentForYouUi,
+  publicityTourUi,
+  requiredReadingUi,
+  ropeBreakUi,
+  soVeryHappyUi,
+  steelChairUi,
+  stickAroundUi,
+  sugarCoatUi,
+  superHappyHeartUi,
+  sweetHeatUi,
+  takeTheFallUi,
+  tattleTaleUi,
+  thickSkinUi,
+  thisUi,
+  timeMachineUi,
+  tollUi,
+  tuneItOutUi,
+  ultraHappyHeartUi,
+  whodunnitUi,
+  whoopeeCushionUi,
+  whoopsUi,
+  youWereSayingUi,
 ] satisfies CardUi[]);

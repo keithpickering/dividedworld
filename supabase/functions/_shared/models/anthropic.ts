@@ -6,6 +6,8 @@
  * `thinking`. The usage block is read as reported, and `service_tier` in it is what was billed.
  * Model ids, the request form and the usage fields were read from the claude-api skill on
  * 2026-10-31. Parsing and repairing the answer is index.ts's, so a ledger row can say which.
+ * No cache mark is sent, because the meeting's parts differ in schema, the schema is part of the cached prefix, and a
+ * mark only paid the write premium (`docs/plans/2026-11-12-meeting-uncached-design.md`).
  */
 import type { ChatRequest, Usage } from '../../../../engine/system/model.ts';
 import { postJson } from './transport.ts';

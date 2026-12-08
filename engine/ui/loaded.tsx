@@ -19,12 +19,15 @@ import { addressOf, useLocation } from './router.tsx';
 import { boardKey, loadBoard, loadIndex, loadProfile, loadRecord, loadSearch, loadThread, recordKey, searchKey, threadKey, type LoadEnv, type ScreenDoc, type SearchDoc } from './screen-docs.ts';
 import { SearchScreen } from './search/SearchScreen.tsx';
 import { ThreadScreen } from './thread/Thread.tsx';
+import { JobsScreen } from './admin/Jobs.tsx';
 import { Characters } from './characters/Characters.tsx';
 import { NewCharacter } from './characters/NewCharacter.tsx';
 import { ProfileEdit } from './profile-edit/ProfileEdit.tsx';
 import type { PictureIo } from './profile-edit/crops.ts';
 import { SeasonScreen } from './season/Season.tsx';
 import { ContactScreen } from './contact/Contact.tsx';
+import { ConductScreen } from './conduct/Conduct.tsx';
+import { LicenseScreen } from './license/License.tsx';
 import { SettingsScreen } from './account/Settings.tsx';
 import { SignInScreen } from './account/SignIn.tsx';
 import { Vending } from './vending/Vending.tsx';
@@ -33,7 +36,10 @@ import { WelcomeScreen } from './welcome/Welcome.tsx';
 import { AlertsScreen } from './alerts/Alerts.tsx';
 import { UpdatesScreen } from './updates/Updates.tsx';
 import { QueueScreen } from './admin/Queue.tsx';
+import { ReportsScreen } from './admin/Reports.tsx';
 import { MachineScreen } from './admin/Machine.tsx';
+import { TrophiesScreen } from './admin/Trophies.tsx';
+import { Wardrobe } from './wardrobe/Wardrobe.tsx';
 import { LogScreen } from './log/Log.tsx';
 import { SettlementScreen } from './log/Settlement.tsx';
 import type { GlassEnv } from './glass-docs.ts';
@@ -100,7 +106,7 @@ const direct = <P,>(Component: GlassScreen<P>['Component']): GlassScreen<P> => (
 const SCREENS: GlassScreens = {
   signIn: direct(SignInScreen), characters: direct(Characters), newCharacter: direct(NewCharacter), profileEdit: direct(ProfileEdit),
   settings: direct(SettingsScreen), season: direct(SeasonScreen), vending: direct(Vending), alerts: direct(AlertsScreen), updates: direct(UpdatesScreen),
-  guide: direct(GuideScreen), contact: direct(ContactScreen), welcome: direct(WelcomeScreen), queue: direct(QueueScreen), machine: direct(MachineScreen), log: direct(LogScreen),
+  guide: direct(GuideScreen), contact: direct(ContactScreen), conduct: direct(ConductScreen), license: direct(LicenseScreen), welcome: direct(WelcomeScreen), queue: direct(QueueScreen), reports: direct(ReportsScreen), machine: direct(MachineScreen), trophies: direct(TrophiesScreen), jobs: direct(JobsScreen), wardrobe: direct(Wardrobe), log: direct(LogScreen),
   settlement: direct(SettlementScreen),
 };
 
@@ -111,24 +117,31 @@ function Glass({ paths, io, now }: { readonly paths: readonly string[]; readonly
   return <Routes routes={routes} />;
 }
 
-const CHARACTERS = ['/characters', '/characters/edit'];
+const CHARACTERS = ['/characters', '/characters/new', '/characters/edit'];
 const SEASON = ['/season'];
 const CONTACT = ['/contact'];
+const CONDUCT = ['/conduct'];
+const LICENSE = ['/license'];
 const SETTINGS = ['/settings'];
 const ALERTS = ['/alerts'];
 const UPDATES = ['/updates'];
 const QUEUE = ['/admin/queue'];
+const REPORTS = ['/admin/reports'];
 const LOG = ['/log', '/log/settlement'];
 
-/** My characters at `/characters` and Edit profile at `/characters/edit`, one document: the page opens at the address it is given. */
+/** My characters at `/characters` and Edit profile at `/characters/edit`, one document, with New character at `/characters/new` beside them: the page opens at the address it is given. */
 export function LoadedCharacters({ io }: { readonly io?: PictureIo } = {}) { return <Glass paths={CHARACTERS} io={io} />; }
 export function LoadedSeason() { return <Glass paths={SEASON} />; }
 export function LoadedContact() { return <Glass paths={CONTACT} />; }
+export function LoadedConduct() { return <Glass paths={CONDUCT} />; }
+export function LoadedLicense() { return <Glass paths={LICENSE} />; }
 export function LoadedSettings() { return <Glass paths={SETTINGS} />; }
 export function LoadedAlerts() { return <Glass paths={ALERTS} />; }
 export function LoadedUpdates() { return <Glass paths={UPDATES} />; }
 /** The admin queue; `now` fixes the clock the countdowns are read against. */
 export function LoadedQueue({ now }: { readonly now?: number } = {}) { return <Glass paths={QUEUE} now={now} />; }
+/** The reports screen at `/admin/reports`. */
+export function LoadedReports() { return <Glass paths={REPORTS} />; }
 /** My log at `/log` and the settlement summary at `/log/settlement`, one document. */
 export function LoadedLog() { return <Glass paths={LOG} />; }
 

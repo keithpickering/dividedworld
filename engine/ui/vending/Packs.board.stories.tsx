@@ -6,46 +6,56 @@
  * (select the Booster, Buy, turn cards), which the manifests list.
  *
  * What the story chooses, since the fake rolls with its own fixed generator: the answer the machine gives to a pack is set here, four commons and then
- * the first rare, so the hit is a rare as board 03 draws it; the cards are picked by rarity and place in the instance's order, never by name. The
+ * Main Event, so the hit is the rare board 03 draws; each of the five is named by its key. The
  * hand holds what the fake rolled; only the story's answer says what was shown. Nothing here acts: it is a specimen for the board match and the
  * owner's review.
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { facesOf, refundedFace, unknownFace } from '../cards/faces.ts';
+import { useKayfa } from '../context.tsx';
+import { Layers } from '../glass/layer.tsx';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { Page } from '../glass/Page.tsx';
-import type { World } from '../story.tsx';
+import { cardOf, type World } from '../story.tsx';
+import { PackArt } from './PackArt.tsx';
+import { PackOpening } from './PackOpening.tsx';
 import { Vending } from './Vending.tsx';
+import testPicture from './pack-test-art.webp?url';
+import testRelief from './pack-test-relief.webp?url';
+
+/** The two cards in the player's hand, one of each. */
+const HELD = ['4d-chess', 'autocorrect'] as const;
+/** The pack's answer: four cards in this order (to the story, four commons), then the hit. */
+const SHOWN = ['autocorrect', 'below-the-fold', 'feelin-fab', 'hype-up'] as const;
+/** The rare the board's hit draws. */
+const HIT = 'main-event';
 
 /** The world of the boards: the machine as the instance seeds it, a wallet of 5.62, a hand of two, and two of the Boss's moves in force. */
 const world: World = (fake, instance) => {
   const me = fake.seed.account('story-player');
   fake.seed.character(me, 'Pipewrench', instance.classes[0]!.key);
   fake.seed.wallet(me, 562);
-  const [first, second] = instance.cards;
-  if (first && second) fake.seed.cards(me, { [first.key]: 1, [second.key]: 1 });
-  const slot = (place: number) => instance.machine[place]?.item;
-  /* The second place is pulled (board 01's A2), Glitter Bomb marked up from its price to one and a half times it (the board's E1; Hall Pass stocks D2 now, so it stands one place later). */
-  const pulled = slot(1);
+  fake.seed.cards(me, Object.fromEntries(HELD.map((key) => [cardOf(instance.cards, key).key, 1])));
+  /* Slots are found by the card they hold, never by their place, so the story does not follow the instance's order: Whoops! is pulled (the board's A2) and Stick Around is marked up from its price to one and a half times it (the board's E1); both are commons, on sale under the machine's rule. */
+  const slotOf = (card: string) => instance.machine.find((m) => 'card' in m.item && m.item.card === card);
+  const pulled = slotOf('whoops');
   if (pulled) {
-    fake.seed.slot(pulled, {
+    fake.seed.slot(pulled.item, {
       availability: 'soldOut',
-      move: { kind: 'pullSlot', act: 'story-pull', ends: '2026-11-09T12:00:00Z', was: instance.machine[1]!.price, percent: null, hours: null, demand: { kind: 'distinctCharactersOnBoard', params: { board: 'general', count: 12 } }, progress: { done: 7, of: 12, met: false, checkedAt: '2026-11-07T10:00:00Z' } },
+      move: { kind: 'pullSlot', act: 'story-pull', ends: '2026-11-09T12:00:00Z', was: pulled.price, percent: null, hours: null, demand: { kind: 'distinctCharactersOnBoard', params: { board: 'general', count: 12 } }, progress: { done: 7, of: 12, met: false, checkedAt: '2026-11-07T10:00:00Z' } },
     });
   }
-  const bomb = Math.max(0, instance.machine.findIndex((m) => 'card' in m.item && m.item.card === 'glitter-bomb'));
-  const marked = slot(bomb);
+  const marked = slotOf('stick-around');
   if (marked) {
-    const was = instance.machine[bomb]!.price;
-    fake.seed.slot(marked, {
+    const was = marked.price;
+    fake.seed.slot(marked.item, {
       price: Math.round(was * 1.5),
       move: { kind: 'repriceSlot', act: 'story-markup', ends: '2026-11-08T20:00:00Z', was, percent: 150, hours: null, demand: { kind: 'postsOnBoard', params: { board: 'general', count: 20 } }, progress: { done: 4, of: 20, met: false, checkedAt: '2026-11-07T10:00:00Z' } },
     });
   }
-  /* The pack's answer: four commons in the instance's order, then its first rare. */
-  const commons = instance.cards.filter((c) => c.rarity === 'common').map((c) => c.key);
-  const hit = instance.cards.find((c) => c.rarity === 'rare')?.key ?? instance.cards[instance.cards.length - 1]!.key;
-  const shown = [0, 1, 2, 3].map((i) => commons[i % Math.max(1, commons.length)] ?? hit).concat(hit);
+  /* The pack's answer: four commons, then Main Event, the rare the board draws, each found by its key so the story does not follow the instance's order. */
+  const shown = [...SHOWN, HIT].map((key) => cardOf(instance.cards, key).key);
   const real = fake.buyPack.bind(fake);
   fake.buyPack = async (s) => {
     const answer = await real(s);
@@ -61,7 +71,7 @@ function MachinePage() {
 const meta: Meta<typeof MachinePage> = {
   title: 'Boards/Booster packs',
   component: MachinePage,
-  parameters: { world, path: '/vending', layout: 'fullscreen' },
+  parameters: { world, boardsMachine: true, path: '/vending', layout: 'fullscreen' },
 };
 export default meta;
 
@@ -110,3 +120,59 @@ export const RevealAtEachFeel: Story = {
   name: 'Reveal, at each feel',
   render: () => <Feels />,
 };
+
+/** The engine's own test pictures (a 1080 by 1680 transparent-ground picture and its 540 by 840 relief, a plain rounded pack with a dome); they are not an instance's art. */
+const lookPictured = { color: 'var(--kb-glass-ready)', ink: 'var(--kb-glass-ground)', picture: testPicture, relief: testRelief } as const;
+const lookDrawn = { color: 'var(--kb-glass-ready)', ink: 'var(--kb-glass-ground)' } as const;
+
+function PicturedPacks() {
+  const sizes = [86, 180] as const;
+  const parts = ['whole', 'opened', 'top'] as const;
+  const row = { display: 'flex', gap: 'var(--kb-glass-space-l)', alignItems: 'flex-end', marginBlock: 'var(--kb-glass-space-m)' } as const;
+  return (
+    <Page surface="vending">
+      {sizes.map((width) => (
+        <div key={width} style={row}>
+          {parts.map((part) => <PackArt key={part} name="Booster" count={5} art={lookPictured} part={part} width={width} />)}
+          <PackArt name="Booster" count={5} art={lookDrawn} width={width} />
+        </div>
+      ))}
+    </Page>
+  );
+}
+
+/**
+ * A pack with a picture and a relief (specs/card-art.md, "A pack"), lit by the page's shine loop as the pointer moves: at 86px and at 180px, whole, opened
+ * and top, with the drawn pack that has no picture last in each row. The pictures are the engine's test fixtures. For the owner and the render's review; no board draws it.
+ */
+export const Pictured: Story = { name: 'Pictured', render: () => <PicturedPacks /> };
+
+/** Six cards, none the hit (a fixed pack): the cards are the instance's first six, by key. */
+function FixedReveal() {
+  const { instance, ui } = useKayfa();
+  const faces = useMemo(() => facesOf(instance.cards, ui.cards, instance.settings, ui.copy.cardKinds), [instance, ui.cards, ui.copy.cardKinds]);
+  const six = faces.slice(0, 6);
+  return (
+    <Page surface="vending">
+      <Layers><PackOpening hit={false} name="Starter Pack" art={lookDrawn} cards={six} note={null} onClose={() => {}} /></Layers>
+    </Page>
+  );
+}
+
+/** The reveal of a fixed pack: six cards, "6 of 6", and no hit (no gold back, tag, halo or sparks on the last). For the owner's review; no board draws it. */
+export const FixedSixNoHit: Story = { name: 'Reveal, fixed pack of six, no hit', render: () => <FixedReveal /> };
+
+/** A pack with a card the machine no longer has and a withdrawn card refunded at opening: each the instance's card back with plain words, claiming no rarity or alignment. */
+function WithdrawnReveal() {
+  const { instance, ui } = useKayfa();
+  const faces = useMemo(() => facesOf(instance.cards, ui.cards, instance.settings, ui.copy.cardKinds), [instance, ui.cards, ui.copy.cardKinds]);
+  const cards = [faces[0]!, unknownFace('gone', ui.cardBack), faces[1]!, refundedFace('bluff', ui.cardBack, 100), faces[2]!];
+  return (
+    <Page surface="vending">
+      <Layers><PackOpening hit={false} name="Starter Pack" art={lookDrawn} cards={cards} note={null} onClose={() => {}} /></Layers>
+    </Page>
+  );
+}
+
+/** The reveal with an unknown card and a refund slip among real cards. */
+export const WithdrawnAndUnknown: Story = { name: 'Reveal, unknown card and refund slip', render: () => <WithdrawnReveal /> };

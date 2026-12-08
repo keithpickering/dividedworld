@@ -15,6 +15,7 @@
  * so its line wraps once more and the Boss's item under it stands a further 32px lower (47px in all).
  */
 import type { BoardManifest } from '../board-match.ts';
+import { withMoves, type Moves } from '../board-moves.ts';
 
 const manifest: BoardManifest = {
   board: '04-season-news',
@@ -22,7 +23,8 @@ const manifest: BoardManifest = {
   build: { story: 'boards-04-season-news--news' },
   landmarks: [
     { id: 'menu', role: 'navigation', name: 'Menu', type: false },
-    { id: 'menu-back', role: 'link', name: 'ESC BACK TO THE BOARD', buildName: 'Back to the board', within: 'menu' },
+    /* The Back control is 12.3px wider than the board's: the label tracking (0.09em, 1.9px, where the board's 1.5px) and the spacing scale (its key cap's 8px padding and 12px margin, where the board's are 6 and 10) - docs/plans/2026-12-03-glass-language-design.md section 10. */
+    { id: 'menu-back', role: 'link', name: 'ESC BACK TO THE BOARD', buildName: 'Back to the board', within: 'menu', buildShift: { width: 12.3 } },
     /*
      * REVISED by the backfill boards (docs/plans/2026-11-05-backfill-boards-design.md section 8; docs/plans/2026-11-05-backfill-boards-plan.md Task 5): a bar
      * of more than five tabs steps its tabs down to 13px padding, as the backfill boards draw a player's eight (docs/research/2026-11-05-backfill/gen.mjs), so
@@ -65,4 +67,16 @@ const manifest: BoardManifest = {
   ],
 };
 
-export default manifest;
+/**
+ * The glass's scales (docs/plans/2026-12-03-glass-scales-plan.md, Task 11; docs/plans/2026-12-03-glass-language-design.md section 10): each move below is measured from this board's build before and after the
+ * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
+ *  - A news item's grid gap is the xl step (32px for 28px): the item's words stand 4px further right and are 4px narrower; its title is the `heading` role at the `hair` tracking and its paragraph the `open` leading, so
+ *    the item is 2px shorter; the items' padding is the l step (24px for 22px), 1px to 5px lower for the items above.
+ */
+const SCALES: Moves = {
+  'item-debut': { x: 4, y: 1, width: -4, height: -2 },
+  'item-turn': { x: 4, y: 3, width: -4, height: -2 },
+  'item-boss': { x: 4, y: 5, width: -4, height: -2 },
+};
+
+export default withMoves(manifest, SCALES);

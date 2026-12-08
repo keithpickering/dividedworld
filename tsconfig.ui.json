@@ -21,15 +21,21 @@
     "instances/*/ui/**/*.tsx",
     "instances/*/cards/**/*.tsx",
     "instances/*/cards/**/paint.ts",
+    "instances/*/cards/**/spray.ts",
+    "instances/*/cards/sponge/useSponge.ts",
+    "instances/*/cards/**/build*.ts",
+    "instances/*/cards/wiping.ts",
     "instances/*/cards/**/lines.ts",
     "instances/*/cards/**/drop.ts",
     "instances/*/cards/autocorrect/residue.ts",
     "instances/*/cards/autocorrect/residue.test.ts",
+    "instances/*/cards/autocorrect/foldpaint.ts",
     "web/**/*.ts",
     "web/**/*.tsx",
     ".storybook/**/*.ts",
     ".storybook/**/*.tsx",
     "e2e/**/*.ts",
+    "e2e/**/*.tsx",
     "vitest.config.ts"
   ]
 }

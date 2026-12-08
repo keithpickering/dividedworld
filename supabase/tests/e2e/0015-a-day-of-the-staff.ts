@@ -24,7 +24,7 @@ import { ledgerWriter } from '../../functions/_shared/models/ledger.ts';
 /** This file needs a second Boss, which the real roster no longer has: its world is the placeholder fixtures'. */
 const instance = placeholderWorld(realInstance);
 
-const tiers = { strong: 'claude-opus-5-5', light: 'claude-haiku-5-5' };
+const tiers = { strong: 'claude-opus-5-5', steady: 'claude-sonnet-5-5', light: 'claude-haiku-5-5' };
 const roster = instance.system.roster;
 const OLD = instance.system.firstBoss;
 const MOD = instance.system.firstStaff[0]!;
@@ -80,6 +80,8 @@ test('the Boss is named and a mod quoted, the season is handed over, and the poo
   assert.equal(sql(`select count(*) from face_down where post = '${annPost}'`), '1', 'the trap is set face down on Ann\'s post');
 
   // ---- The season is handed over: OLD becomes a member, NEXT debuts as Boss. ----
+  // A player's mask that debuted in the season, so that its end writes results (the season began in 2000; the masks made now debuted after it).
+  sql(`select tests.character(tests.account('season-member'), 'Season Member', 'alpha', '2000-01-02')`);
   const before = sql(`select clock_timestamp()`);
   assert.equal(sql(`select reveal_season(starts_at + span_interval(setting('seasonLength'))) is not null from seasons where ends_at is null`), 't');
   assert.equal(sql(`select count(*) > 0 from season_results where season = (select id from seasons where ends_at is not null order by number desc limit 1)`), 't', 'the season\'s end wrote its results');
@@ -106,13 +108,27 @@ test('the Boss is named and a mod quoted, the season is handed over, and the poo
     return new Response(JSON.stringify({ model: tiers.light, stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(reply) }], usage: { input_tokens: 1200, output_tokens: 60, service_tier: 'standard' } }), { status: 200 });
   }) as unknown as typeof fetch;
   const env = (name: string) => ({ ANTHROPIC_API_KEY: 'test-key', SYSTEM_COMPLETIONS_URL: 'https://completions.test' } as Record<string, string>)[name];
-  const real = models(env, ledgerWriter(db), { tiers, fetch: fake });
+  const real = models(env, ledgerWriter(db), { tiers, oldVoice: { window: 1024, count: (t: string) => t.length }, fetch: fake });
 
   // ---- The pool runs. ----
   const slot = new Date(Math.floor(Date.now() / 60_000) * 60_000 + 36 * 3_600_000).toISOString();
-  const ran = await runChatter(db, real, instance, slot);
-  assert.equal(ran.status, 'ok', JSON.stringify(ran));
-  const day = ran.day;
+  const first = await runChatter(db, real, instance, slot);
+  assert.equal(first.status, 'ok', JSON.stringify(first));
+  const day = first.day;
+  // The day's first round draws the sessions and keeps the picks; a pick is written in its persona's session (or the first round after its last), so a round is run at the start of
+  // each persona's first session that has not posted yet. A persona with no session that day posts in the first round itself.
+  const picks = [...first.picks];
+  assert.ok(first.kept.length > 0 || picks.length > 0, 'the first round kept the day\'s picks');
+  for (const staff of [OLD, MOD]) {
+    if (picks.some((p) => p.staff === staff && p.status === 'posted')) continue;
+    const sessions = JSON.parse(sql(`select sessions_day('${day}')`)) as { staff: string; startsAt: string }[];
+    const mine = sessions.filter((x) => x.staff === staff).sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))[0];
+    assert.ok(mine, `${staff} keeps a session on ${day}`);
+    const round = await runChatter(db, real, instance, new Date(Date.parse(mine.startsAt)).toISOString());
+    assert.equal(round.status, 'ok', JSON.stringify(round));
+    picks.push(...round.picks);
+  }
+  const ran = { picks };
   const picked = (key: string) => ran.picks.find((p) => p.staff === key);
 
   // The ex-Boss replied in the thread that named it, quoting the post that did, and the spend is recorded.
@@ -124,7 +140,7 @@ test('the Boss is named and a mod quoted, the season is handed over, and the poo
   assert.equal(reply.target_act_id, boPost, 'quoting the post that named it');
   assert.equal(reply.payload.body, words[OLD]);
   assert.equal(sql(`select c.staff from acts a join characters c on c.id = a.character where a.id = '${oldPick.post}'`), OLD);
-  assert.match(promptsFor[OLD] ?? '', new RegExp(`You are replying to Staffday Bo \\([a-z]+/[a-z]+\\): "${boPostBody.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`), 'the model was shown the post it quotes');
+  assert.match(promptsFor[OLD] ?? '', new RegExp(`Staffday Bo \\([a-z]+/[a-z]+\\) \\[post #\\d+\\] \\(answering\\)\\n${boPostBody.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`), 'the model was shown the post it quotes, whole, marked as the one it answers');
   const spend = JSON.parse(sql(`select to_jsonb(s) from pool_spends s where s.staff = '${OLD}' and s.day = '${day}'`));
   assert.equal(spend.post_act, oldPick.post);
   assert.equal(spend.trigger, 'named');
@@ -164,8 +180,8 @@ test('the Boss is named and a mod quoted, the season is handed over, and the poo
   assert.equal(Number(sql(`select pool_week('${nextDay}'::date) ->> 'spent'`)), sameWeek ? Number(sql(`select coalesce(sum(1 + (card_act is not null)::int), 0) from pool_spends where day >= date_trunc('week', '${nextDay}'::date) and day < '${nextDay}'::date`)) : 0, 'pool_week spent counts a card as a second slot');
   if (sameWeek) assert.ok(Number(sql(`select pool_week('${nextDay}'::date) ->> 'spent'`)) >= 4, 'pool_week counts both spends with their cards, four slots at least');
 
-  // A second run of the day, while the first's claim is young, is told so and writes nothing; the ex-Boss still posted once.
-  const again = await runChatter(db, real, instance, new Date(Date.parse(slot) + 60_000).toISOString());
+  // A second round of the first's slot, while its claim is young, is told so and writes nothing; the ex-Boss still posted once.
+  const again = await runChatter(db, real, instance, slot);
   assert.equal(again.status, 'busy', JSON.stringify(again));
   assert.equal(sql(`select count(*) from acts a join characters c on c.id = a.character where c.staff = '${OLD}' and a.kind = 'post' and a.created_at >= '${before}' and a.payload ->> 'pool' = '${day}'`), '1', 'the ex-Boss posted once');
 

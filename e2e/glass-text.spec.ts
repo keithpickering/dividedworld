@@ -6,6 +6,7 @@ import { signInUnseasonedOnBoard } from './onboarding.ts';
 import type * as Gatherer from './glass-text-page.ts';
 import { FIXTURE_OVERLAYS, OVERLAYS, PAGES, SETTLEMENT, STORIES, open, type Probe, type Screen } from './glass-screens.ts';
 import { settled } from './settled.ts';
+import { holdScrollDriven } from './scroll-driven.ts';
 
 /**
  * The rendered glass measurement (the web plan's glass amendment to Task 12; the glass build's
@@ -19,7 +20,7 @@ import { settled } from './settled.ts';
  * line on a surface's smoke, then the text is made transparent and the window photographed, and
  * the pixels under each line are read from the photograph. A page taller than the window is read a
  * window at a time, each line where it first lies wholly in view (an open overlay scrolls itself,
- * not the page). The poisons below plant each defect the measurement exists to catch in a real page
+ * not the page; the Main board's open hand, a modal, is read with the HUD's inert faded parts passed over, as the page behind an open overlay is). The poisons below plant each defect the measurement exists to catch in a real page
  * and expect it named; none ships in the page.
  *
  * It needs styles and scripts put into the page, which the site's policy would refuse
@@ -81,15 +82,31 @@ async function measure(page: Page, panel?: string): Promise<string[]> {
   const palette = paletteOf(glass, key);
   const facts = new Map<string, TextFact>();
   const seen = new Map<string, string>();
+  /* Every line a full read of the page finds (the first window's), and every line the windows reached. After the first window each
+     read is `near`, which passes over nodes outside the window, so the two must come out the same set. */
+  const full = new Map<string, string>();
+  const reached = new Set<string>();
+  const width = page.viewportSize()?.width ?? 0;
   /* A dialog that scrolls itself (an anchored popover has only the room above its post) is read a window at a time as well. */
   const readWindow = async () => {
-    const lines = await page.evaluate((only) => (globalThis as Bundled).kbGlassText.gather(only), panel);
-    for (const l of lines) seen.set(l.key, l.name);
+    /* Reads are full until one has found a line, so `seen` lists every line and a line that never lies wholly in a window is still
+       found; after that a window reads only the nodes it shows. */
+    const first = seen.size === 0;
+    const lines = await page.evaluate(([only, near]) => (globalThis as Bundled).kbGlassText.gather(only, near), [panel, !first] as const);
+    for (const l of lines) {
+      seen.set(l.key, l.name);
+      if (first) full.set(l.key, l.name);
+      if (!first || (l.box.y + l.box.height > 0 && l.box.y < height && l.box.x + l.box.width > 0 && l.box.x < width)) reached.add(l.key);
+    }
     const fresh = lines.filter((l) => l.inView && !facts.has(l.key));
     if (fresh.length) {
       const shoot = async (smoke: boolean) => {
         await page.evaluate((s) => (globalThis as Bundled).kbGlassText.hideText(true, s), smoke);
-        return (await page.screenshot({ animations: 'disabled', caret: 'hide' })).toString('base64');
+        /* The capture disables animations, and would draw the phone hand's scroll-driven card poses as though they were not there: they are held as drawn. */
+        const release = await holdScrollDriven(page);
+        try {
+          return (await page.screenshot({ animations: 'disabled', caret: 'hide' })).toString('base64');
+        } finally { await release(); }
       };
       const png = await shoot(true);
       /* Under high contrast, the same window with the smoke taken away: solid ground is ground the smoke changes nothing on. */
@@ -119,8 +136,9 @@ async function measure(page: Page, panel?: string): Promise<string[]> {
   }
   const faults = [...facts.values()].flatMap((f) => judge(f, { ceilings: f.surface === 'tips' ? TIPS_SURFACE : CEILINGS[f.surface], palette, phone, high: key === 'high' }));
   const never = [...seen].filter(([k]) => !facts.has(k)).map(([, name]) => `${name}: never lies wholly in the window, so it is cut off`);
+  const unreached = [...full].filter(([k]) => !reached.has(k)).map(([, name]) => `${name}: no window read it, so the near read missed a line a full read finds`);
   if (facts.size === 0) faults.push('no glass text was found on the page');
-  return [...faults, ...never];
+  return [...faults, ...never, ...unreached];
 }
 
 /** Puts a style into the page: a poison's plant. */
@@ -132,7 +150,10 @@ for (const [label, viewport] of SIZES) {
   test.describe(`at ${label}`, () => {
     test.use({ viewport });
     for (const s of [...PAGES, ...OVERLAYS, ...FIXTURE_OVERLAYS, ...STORIES]) {
-      test(`${s.name}: every line of glass text is legible on its smoke`, async ({ page }) => {
+      test(`${s.name.replace(' › ', ' > ')}: every line of glass text is legible on its smoke`, async ({ page }) => {
+        /* The same read as the text sizes' and high contrast's below, at the default preferences: the Strategy Guide rewritten in Gabe's voice
+           (#1133) takes about 23s alone at 1920×1080, and CI crossed the default 30s on it (PR #1150), so it gets their 90s. 90s still ends a hang. */
+        test.setTimeout(90_000);
         await open(page, s);
         expect(await measure(page)).toEqual([]);
       });
@@ -166,6 +187,34 @@ for (const [label, viewport, blur] of [['1440 wide', { width: 1440, height: 900 
 }
 
 /*
+ * A role's size is the one place a text's size is said: the Main layout's px, and on the phone layout the role's phone px, by the
+ * `--kb-glass-type-<role>-size` swap in tokens.css (the glass language design, section 10). A text that takes the body role's size
+ * computes to glass.json's body `phone` in pixels on the phone layout and its `px` on the Main layout.
+ */
+const bodyRole = (JSON.parse(readFileSync(new URL('../instances/divided-world/ui/glass.json', import.meta.url), 'utf8')) as { type: { body: { px: number; phone: number } } }).type.body;
+for (const [label, viewport, want, layout] of [['the Main layout, 1440 wide', { width: 1440, height: 900 }, bodyRole.px, 'main'], ['the phone layout, 390 wide', { width: 390, height: 844 }, bodyRole.phone, 'phone']] as const) {
+  test(`a text at the body role computes to the role's ${layout === 'phone' ? 'phone' : 'Main'} size on ${label}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await open(page, PAGES.find((p) => p.path === '/season?tab=rankings')!);
+    /* Real elements whose rules take the body role (rankings.css: `.kb-rankings-lead` and a table body's cells read `--kb-glass-type-body-size`), and a probe that takes the role's name alone. */
+    const real = await page.locator('.kb-rankings-lead, .kb-rankings-table tbody > tr > td.kb-rankings-rank').evaluateAll((els) => els.map((el) => getComputedStyle(el).fontSize));
+    expect(real.length, 'a rankings lead and a rank cell').toBeGreaterThanOrEqual(2);
+    for (const size of real) expect(size).toBe(`${want}px`);
+    const got = await page.evaluate(() => {
+      const probe = document.createElement('p');
+      probe.style.cssText = 'font-size: var(--kb-glass-type-body-size)';
+      probe.textContent = 'body';
+      document.body.append(probe);
+      const out = { layout: document.documentElement.dataset.kbLayout ?? 'main', size: getComputedStyle(probe).fontSize };
+      probe.remove();
+      return out;
+    });
+    expect(got.layout === 'phone' ? 'phone' : 'main').toBe(layout);
+    expect(got.size).toBe(`${want}px`);
+  });
+}
+
+/*
  * The HUD's geometry is main's (read at 82599ef, at 1440 and 390): no word moves, the glass keeps its
  * height and no box takes a tap from the controls beside it. A box sized by its words is measured a pixel
  * or two apart by two Chromiums' text metrics (CI's clock is 132px wide where a local one is 134), so
@@ -189,13 +238,15 @@ test.describe('the HUD keeps its geometry', () => {
   test('at 1440', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await open(page, { name: 'HUD', path: '/b/general' });
-    nearly(await read(page), { height: 212, avatar: [59, 72, 84, 84], select: [256, 129, 151, 52], aura: [500, 10, 452, 29], orbs: [500, 47, 452, 113], clock: [980, 59, 134, 34] });
+    /* The clock stands over Menu's leaning edge, 26px right and 13px down of where it stood before the right side's restyle (PR #951; engine/ui/frame/frame.css: `--kb-hud-row-width` sets its left, `--kb-hud-clock-top` its top). */
+    nearly(await read(page), { height: 212, avatar: [59, 72, 84, 84], select: [256, 129, 151, 52], aura: [500, 10, 452, 29], orbs: [500, 47, 452, 113], clock: [1006, 72, 134, 34] });
   });
   test('at 390', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, { name: 'HUD', path: '/b/general' });
     const g = await read(page);
-    nearly({ height: g.height, avatar: g.avatar, select: g.select, orbs: g.orbs }, { height: 124, avatar: [16, 23, 44, 44], select: [70, 32, 96, 48], orbs: [16, 88, 358, 30] });
+    /* The picker is 104px wide where main's was 96: the bar's column gap is the `xs` step (8px) where main's was 10px. The mapping gives `s` for 10 (it covers 10 to 13), but `s` starves the longest mask name in the picker (e2e/onboarding-polish.spec.ts), so the layout takes the next step down, `xs`, as the plan's "fix the layout with a step" allows (docs/plans/2026-12-03-glass-language-design.md section 10). */
+    nearly({ height: g.height, avatar: g.avatar, select: g.select, orbs: g.orbs }, { height: 124, avatar: [16, 23, 44, 44], select: [70, 32, 104, 48], orbs: [16, 88, 358, 30] });
   });
   for (const [label, viewport] of SIZES) {
     test(`no box takes the taps of the Menu control, the Hand or the picker's kinds, at ${label}`, async ({ page }) => {
@@ -305,9 +356,9 @@ for (const [size, widths] of TEXT_SIZES) {
       test.describe(`at ${label}`, () => {
         test.use({ viewport });
         for (const s of [...PAGES, ...OVERLAYS].filter((x) => !x.signedOut).map(onTheAccount)) {
-          test(`${s.name}: every line of glass text is legible on its smoke`, async ({ page }) => {
-            /* Every line's pixels are read, against its smoke and under each preference: the Strategy Guide at 200% takes about 20s
-               alone, and with tests spread fully parallel (playwright.config.ts) several of these share a machine. 90s still ends a hang. */
+          test(`${s.name.replace(' › ', ' > ')}: every line of glass text is legible on its smoke`, async ({ page }) => {
+            /* Every line's pixels are read, against its smoke and under each preference: the Strategy Guide at 200% is read in
+               many windows, and with tests spread fully parallel (playwright.config.ts) several of these share a machine. 90s still ends a hang. */
             test.setTimeout(90_000);
             await chooseTextSize(page, size);
             await open(page, s);
@@ -325,7 +376,10 @@ test.describe('under high contrast', () => {
     test.describe(`at ${label}`, () => {
       test.use({ viewport });
       for (const s of [...PAGES, ...OVERLAYS].filter((x) => !x.signedOut).map(onTheAccount)) {
-        test(`${s.name}: every line of glass text stands on solid ground`, async ({ page }) => {
+        test(`${s.name.replace(' › ', ' > ')}: every line of glass text stands on solid ground`, async ({ page }) => {
+          /* The same read as the text sizes' (every line's pixels, against its smoke): the Strategy Guide grows a sheet with every card the
+             instance adds, so it outgrew the default 30s at 1920×1080 when Buzzkill joined it. 90s still ends a hang, as above. */
+          test.setTimeout(90_000);
           await chooseHighContrast(page);
           await open(page, s);
           await expect(page.locator('html')).toHaveAttribute('data-kb-glass-key', 'high');
@@ -528,6 +582,25 @@ test.describe('the poisons, planted in a real page', () => {
     await page.locator('.kb-rankings-lead').evaluate((el) => el.setAttribute('inert', ''));
     await plant(page, '.kb-rankings-lead { color: rgba(228, 222, 247, 0.8) !important; }');
     expect(await measure(page)).toContainEqual(expect.stringMatching(/ p\.kb-rankings-lead \(surface rankings\): its color rgba\(228, 222, 247, 0\.8\) is translucent/u));
+  });
+
+  test('with the hand open, the HUD\'s inert faded parts are passed over, and a translucent line in a part that is not inert is still read', async ({ page }) => {
+    /* The open hand is a modal: the plate, the aura, Alerts and Menu are inert and fade to 40% (frame.css), the page behind it. The gatherer must not read their dimmed text, nor skip all of the HUD. */
+    await open(page, PAGES.find((p) => p.name === 'The hand, open')!);
+    expect(await measure(page)).toEqual([]);
+    const plantIn = (selector: string, id: string) => page.locator(selector).first().evaluate((host, cls) => {
+      const p = document.createElement('p');
+      p.className = cls;
+      p.style.cssText = 'color: rgba(228, 222, 247, 0.8); margin: 0';
+      p.textContent = 'A translucent line planted here';
+      host.append(p);
+    }, id);
+    /* In the faded, inert plate: passed over (the gatherer would otherwise name it, as it names the faded text it reads in the real HUD). */
+    await plantIn('.kb-hud-plate', 'kb-planted-dim');
+    expect((await measure(page)).filter((m) => m.includes('kb-planted-dim'))).toEqual([]);
+    /* In the hand's own button, which stays live as the way to close it: still read (the wide layout's open hand draws its cards and no text of its own). */
+    await plantIn('.kb-hud-hand', 'kb-planted-live');
+    expect(await measure(page)).toContainEqual(expect.stringMatching(/ p\.kb-planted-live .*its color rgba\(228, 222, 247, 0\.8\) is translucent/u));
   });
 
   test('a class\'s large color under WCAG\'s large size, bare on the react smoke (#54)', async ({ page }) => {

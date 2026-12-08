@@ -2,8 +2,8 @@
 roll-off, which is most of the 1990s look), materials, lights, the card's camera, the small shapes the scenes are built
 from, and the render call.
 
-Each card's folder holds a `scene.py` that builds its picture from nothing with this rig. A card's art is made from its
-own folder with
+Each card's folder holds a `scene.py` that builds its picture from nothing with this rig (Hot Box's holds a Blender
+file instead, changed by hand past what the rig builds; see the README). A card's art is made from its own folder with
 
     python scene.py art.webp
 
@@ -16,7 +16,7 @@ import bpy, os, math
 
 W, H = 540, 840                      # the card canvas (specs/card-art.md)
 SCALE = float(os.environ.get('ART_SCALE', '2'))
-SAMPLES = int(os.environ.get('ART_SAMPLES', '256'))
+SAMPLES = int(os.environ.get('ART_SAMPLES', '200'))    # what the shipped pictures used, but for the two scenes that set their own
 
 def reset():
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -87,17 +87,24 @@ def area(name, loc, size, energy, rgb=(1, 1, 1), look_at=(0, 0, 0), size_y=None,
     o.visible_glossy = glossy          # off: it lights the scene and never shows as a glare in a shiny floor
     return o
 
-def render(path):
+def render(path, alpha=False):
+    """Render the scene to `path`. With `alpha`, the film is transparent and the picture keeps its alpha: a pack's
+    picture, which stands on no ground."""
     sc = bpy.context.scene
+    mode = 'RGBA' if alpha else 'RGB'
+    if alpha:
+        sc.render.film_transparent = True
     if path.lower().endswith('.webp'):                     # a card's art: WebP, at the quality the art README names
-        sc.render.image_settings.file_format = 'WEBP'; sc.render.image_settings.quality = 90; sc.render.image_settings.color_mode = 'RGB'
+        sc.render.image_settings.file_format = 'WEBP'; sc.render.image_settings.quality = 90; sc.render.image_settings.color_mode = mode
     else:
         sc.render.image_settings.file_format = 'PNG'
+        if alpha: sc.render.image_settings.color_mode = mode
     sc.render.filepath = path
-    bpy.ops.render.render(write_still=True)
+    if os.environ.get('ART_RENDER', '1') != '0':           # ART_RENDER=0 builds the scene and renders nothing: with ART_BLEND, a scene to open and change by hand
+        bpy.ops.render.render(write_still=True)
     blend = os.environ.get('ART_BLEND')
     if blend:
-        bpy.ops.wm.save_as_mainfile(filepath=blend)
+        bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(blend))
 
 def tube(name, pts, radius, mat, res=3):
     """A round thread through the points."""

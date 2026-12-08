@@ -50,10 +50,10 @@ function world() {
   const h3 = seed.post(thread, hoo, 'Mrs. Hooligan speaks.', { at: at(28, 11) });
   seed.react(rival, glo, p2, 'tomato');
   seed.wallet(me, 200);
-  seed.settle({ at: at(28, 8, 17), debut: false, sharesKept: false, ledger: [{ character: pipe, reason: 'heel.drewHeat', amount: 50 }, { character: hoo, reason: 'face.cheered', amount: 40 }] });
-  seed.turn(pipe, 'face', { loudness: 'announced', showFrom: true });
+  seed.settle({ at: at(28, 8, 17), sharesKept: false, ledger: [{ character: pipe, reason: 'heel.drewHeat', amount: 50 }, { character: hoo, reason: 'face.cheered', amount: 40 }] });
+  seed.turn(pipe, 'face', { loudness: 'silent' });
   seed.settle({
-    at: at(29, 8, 17), debut: false, turns: true,
+    at: at(29, 8, 17), turns: true,
     ledger: [
       { character: pipe, reason: 'heel.drewHeat', amount: 280, shares: [{ act: p2, quadrant: 'excitedNegative', amount: 280 }] },
       { character: pipe, reason: 'heel.shrugged', amount: -5, shares: [{ act: p2, quadrant: 'calmPositive', amount: -5 }] },
@@ -165,6 +165,22 @@ describe('My log', () => {
     expect(said).toEqual(['Posted too much: a post past three in one day', 'Posted too much: a post past four in one day']);
   });
 
+  test('gives each line\'s amount to the instance\'s words, so a boost that takes pay back is worded apart from one that pays', async () => {
+    const fake = buildWorld();
+    const me = fake.seed.account('me');
+    const pipe = fake.seed.character(me, 'Pipewrench', 'heel', { at: at(2) });
+    fake.seed.settle({ at: at(29, 8, 17), ledger: [{ character: pipe, reason: 'card.boost', amount: 6, params: { card: 'y' } }, { character: pipe, reason: 'card.boost', amount: -4, params: { card: 'x' } }] });
+    fake.signInAs(me);
+    localStorage.clear();
+    localStorage.setItem(hudKey(me), pipe);
+    renderIn(fake, <LoadedLog />, { path: '/log' });
+    await screen.findByRole('table');
+    await userEvent.click(await screen.findByRole('button', { name: 'Show posts' }));
+    const sections = [...document.querySelectorAll('.kb-log-reason')];
+    expect(sections.map((e) => e.querySelector('[data-kb-reason]')!.textContent)).toEqual(['Boost: paid more', 'Boost: took pay back']);
+    expect(sections.map((e) => e.getAttribute('aria-label'))).toEqual(['Boost', 'Boost']);
+  });
+
   test('puts the open window\'s estimate first, labeled as one, with "up to" and no reactor', async () => {
     const { fake, me, hoo } = world();
     await open(fake, me, hoo);
@@ -173,7 +189,7 @@ describe('My log', () => {
     expect(first).toHaveAttribute('data-kb-estimate');
     const [when, what, details, aura, wallet] = cells(first!);
     expect([when, what, aura, wallet]).toEqual(['Oct 29 · 11:05', 'Estimate', 'up to +0.10', '—']);
-    expect(details).toBe('A Hype reaction on your post #3. It counts at the next settlement, before the shared vote and halving. Who reacted is never shown.');
+    expect(details).toBe('A Hype reaction on your post #3. It counts at the next settlement, before the settlement\'s own adjustments. Who reacted is never shown.');
     expect(within(first!).getByRole('link', { name: 'your post #3' })).toHaveAttribute('href', expect.stringMatching(/#post-3$/u));
   });
 
@@ -218,8 +234,9 @@ describe('My log', () => {
   });
 
   /** A player with Pipewrench and Mrs. Hooligan debuted and nothing settled, the next settlement 7 h 42 min off (the empty log's board). */
-  function nothingYet(next: number | null = Date.now() + (7 * 60 + 42) * 60_000) {
+  function nothingYet(from: number | null = (7 * 60 + 42) * 60_000) {
     const fake = buildWorld();
+    const next = from === null ? null : fake.clock.now() + from;
     const me = fake.seed.account('me');
     const pipe = fake.seed.character(me, 'Pipewrench', 'heel', { pronouns: PRONOUN_PRESETS.she });
     const hoo = fake.seed.character(me, 'Mrs. Hooligan', 'face', { pronouns: PRONOUN_PRESETS.they });
@@ -253,7 +270,8 @@ describe('My log', () => {
     await open(fake, me, hoo);
     await screen.findByRole('table');
     const named = () => (into.mock.contexts as HTMLElement[]).map((e) => e.textContent);
-    expect(named()[0], 'the first frame scrolls the tab that is current').toBe('Mrs. Hooligan');
+    /* The scroll is an effect of the frame that drew the table, and an effect can run a moment after its frame is found on a busy machine. */
+    await waitFor(() => expect(named()[0], 'the first frame scrolls the tab that is current').toBe('Mrs. Hooligan'));
     expect(into).toHaveBeenLastCalledWith({ block: 'nearest', inline: 'center' });
     into.mockClear();
     fireEvent.click(tab('All'));
@@ -290,10 +308,12 @@ describe('My log', () => {
   });
 
   test('a settlement that is due names no time either, and one settled leaves no empty row', async () => {
-    const due = nothingYet(Date.now() - 60_000);
+    const due = nothingYet(-60_000);
     await open(due.fake, due.me, due.pipe);
     await screen.findByRole('table');
     expect(cells(bodyRows()[0]!)[2]).toBe('Nothing has settled for Pipewrench yet. A line comes here when a settlement scores her.');
+    /* No time is named, so none is shown in the When cell either: a dash, never the due time. */
+    expect(cells(bodyRows()[0]!)[0]).toBe('—');
     cleanup();
     const { fake, me, pipe } = world();
     await open(fake, me, pipe);
@@ -433,6 +453,30 @@ describe('My log', () => {
     expect(screen.getByText('Nothing on these pages is Spritey\'s yet.')).toBeInTheDocument();
   });
 
+  test('with the player\'s characters unread, an empty log says so with Try again, not that nothing is here yet', async () => {
+    const fake = buildWorld();
+    fake.signInAs(fake.seed.account('me'));
+    vi.spyOn(fake, 'myCharacters').mockRejectedValue(new Error('down'));
+    renderIn(fake, <LoadedLog />, { path: '/log' });
+    expect(await screen.findByText('Your characters couldn\'t be loaded.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect(screen.queryByText(/Nothing here yet|Nothing on these pages/u)).toBeNull();
+  });
+
+  test('with the characters unread and settlements read that show no line, it says so with Try again, not that nothing is here', async () => {
+    const fake = buildWorld();
+    const me = fake.seed.account('me');
+    const pipe = fake.seed.character(me, 'Pipewrench', 'heel', { at: at(2) });
+    fake.seed.settle({ at: at(28, 8, 17), ledger: [{ character: pipe, reason: 'heel.drewHeat', amount: 50 }] });
+    fake.signInAs(me);
+    const page = await fake.logPage(null);
+    vi.spyOn(fake, 'logPage').mockResolvedValue({ ...page, log: { ...page.log, settlements: page.log.settlements.map((x) => ({ ...x, lines: [] })), wallet: [], saves: [] }, turns: [] });
+    vi.spyOn(fake, 'myCharacters').mockRejectedValue(new Error('down'));
+    renderIn(fake, <LoadedLog />, { path: '/log' });
+    expect(await screen.findByText('Your characters couldn\'t be loaded.')).toBeInTheDocument();
+    expect(screen.queryByText(/Nothing on these pages/u)).toBeNull();
+  });
+
   test('signed out, asks the player to sign in and reads nothing', async () => {
     const { fake, me, pipe } = world();
     fake.signInAs(null);
@@ -520,6 +564,22 @@ describe('My log is its document', () => {
     await waitFor(() => expect(cells(bodyRows()[0]!)[2]).toMatch(/^A Hype reaction on your post #3\./u));
   }, 10_000);
 
+  test('the log says plainly when an admin hid a post and when it ended, in order with the other lines, naming no reporter', async () => {
+    const { fake, me, pipe, p2 } = world();
+    fake.seed.conductDecision({ account: me, outcome: 'hide', version: p2, at: at(29, 20) });
+    fake.seed.conductDecision({ account: me, outcome: 'unhide', version: p2, at: at(30, 9) });
+    await open(fake, me, pipe);
+    await waitFor(() => expect(bodyRows().some((r) => /brought back your post/u.test(r.textContent ?? ''))).toBe(true));
+    const said = bodyRows().map((r) => cells(r)[2] ?? '');
+    const hidden = said.findIndex((t) => t.startsWith('An admin hid your post in a thread (code of conduct). An admin may have emailed you the details.'));
+    const back = said.findIndex((t) => t === 'An admin brought back your post in a thread.');
+    expect(hidden).toBeGreaterThan(-1);
+    expect(back).toBeGreaterThan(-1);
+    expect(back).toBeLessThan(hidden);
+    expect(said.filter((t) => /An admin hid your post/u.test(t))).toHaveLength(1);
+    expect(said.join(' ')).not.toMatch(/report(ed|er)/iu);
+  });
+
   test('a hover on the Log tab makes one log_page, and writes nothing: no see_* call, no mark read', async () => {
     const { fake, me, pipe } = world();
     localStorage.setItem(hudKey(me), pipe);
@@ -572,12 +632,12 @@ describe('the log\'s card lines (the cards plan\'s Task 6)', () => {
     void hoo;
   });
 
-  test('a card played: as which character, on whose post, and what the post added past the card, paid for at the machine', async () => {
+  test('a card played: as which character, on whose post, and what the post added past the card', async () => {
     const { fake, me, pipe, g1 } = cardWorld();
     fake.seed.card(pipe, g1, 'whoops', { at: at(28, 13), paid: 25 });
     await show(fake, me, pipe);
     const [row] = await rowsOf();
-    expect(row).toEqual(['Oct 28 · 13:00', 'You played Whoops!', 'As Pipewrench, on Gloomba\'s post #1. The card was paid for at the machine; this post added 0.25.', '−0.25', '2.75']);
+    expect(row).toEqual(['Oct 28 · 13:00', 'You played Whoops!', 'As Pipewrench, on Gloomba\'s post #1. This play cost 0.25 more.', '−0.25', '2.75']);
     expect(within(bodyRows()[0]!).getByRole('link', { name: 'Gloomba\'s post #1' })).toHaveAttribute('href', expect.stringMatching(/#post-1$/u));
   });
 
@@ -585,14 +645,14 @@ describe('the log\'s card lines (the cards plan\'s Task 6)', () => {
     const { fake, me, pipe, g1 } = cardWorld();
     fake.seed.card(pipe, g1, 'whoops', { at: at(28, 13), paid: 0 });
     await show(fake, me, pipe);
-    expect((await rowsOf())[0]!.slice(2)).toEqual(['As Pipewrench, on Gloomba\'s post #1. The card was paid for at the machine; this play cost nothing more.', '0.00', '—']);
+    expect((await rowsOf())[0]!.slice(2)).toEqual(['As Pipewrench, on Gloomba\'s post #1. This play cost nothing more.', '0.00', '—']);
   });
 
-  test('a play on one of the player\'s own characters\' posts says so, and is in both characters\' tabs', async () => {
+  test('a play on one of the player\'s own characters\' posts is in both characters\' tabs', async () => {
     const { fake, me, pipe, hoo, h3 } = cardWorld();
     fake.seed.card(pipe, h3, 'whoops', { at: at(28, 13), paid: 0 });
     await show(fake, me, pipe);
-    expect((await rowsOf())[0]![2]).toBe('As Pipewrench, on Mrs. Hooligan\'s post #3, a post of one of your own characters. The card was paid for at the machine; this play cost nothing more.');
+    expect((await rowsOf())[0]![2]).toBe('As Pipewrench, on Mrs. Hooligan\'s post #3. This play cost nothing more.');
     fireEvent.click(tab('Mrs. Hooligan'));
     expect(bodyRows().map(cells)[0]![1]).toBe('You played Whoops!');
     void hoo;
@@ -650,7 +710,7 @@ describe('the log\'s card lines (the cards plan\'s Task 6)', () => {
     const text = rows.map((r) => r.join(' ')).join(' ');
     expect(text).not.toMatch(/undefined|retired-card|null/u);
     expect(rows.find((r) => r[1] === 'A card on your post')![2]).toBe('Gloomba played a card on your post #2.');
-    expect(rows.find((r) => r[1] === 'You played Whoops!')![2]).toBe('As one of your characters, on a post. The card was paid for at the machine; this play cost nothing more.');
+    expect(rows.find((r) => r[1] === 'You played Whoops!')![2]).toBe('As one of your characters, on a post. This play cost nothing more.');
   });
 
   test('a release from Stick Around is reading, and the log does not track it', async () => {
@@ -680,7 +740,7 @@ describe('the breakdown', () => {
     const p4 = seed.post(w.thread, w.pipe, 'Pipewrench again.', { at: at(29, 14) });
     const p5 = seed.post(w.thread, w.pipe, 'And again.', { at: at(29, 15) });
     seed.settle({
-      at: at(30, 8, 17), debut: false, turns: false,
+      at: at(30, 8, 17), turns: false,
       ledger: [
         { character: w.pipe, reason: 'heel.drewHeat', amount: 287, shares: [
           { act: w.p2, quadrant: 'excitedNegative', amount: 143 }, { act: p4, quadrant: 'excitedNegative', amount: 96 }, { act: p5, quadrant: 'boredNegative', amount: 48 },
@@ -744,7 +804,7 @@ describe('the breakdown', () => {
     const w = world();
     const { seed } = w.fake;
     seed.settle({
-      at: at(30, 8, 17), debut: false, turns: false,
+      at: at(30, 8, 17), turns: false,
       ledger: [
         { character: w.pipe, reason: 'card.skim', amount: 30, params: { card: 'mooch' } },
         { character: w.pipe, reason: 'card.skim', amount: 20, params: { card: 'toll' } },
@@ -827,7 +887,7 @@ describe('My log: the Mod Bots\' lines (the design, section 9)', () => {
     const w = world();
     const clerk = w.fake.seed.staff('clerk', 'The Clerk', 'mod');
     const visit = w.fake.seed.visit(clerk, w.p2, { at: at(30, 9), endsInMs: 3_600_000 });
-    w.fake.seed.visitEnd(visit, { outcome: 'filed', line: 'Filed.', at: at(30, 12) });
+    w.fake.seed.visitEnd(visit, { outcome: 'filed', line: 'Filed.', at: at(30, 12), unposted: true });
     const inf = w.fake.seed.infraction(visit, { points: 2, at: at(30, 12) });
     const gp = w.fake.seed.post(w.thread, w.glo, 'Gloomba again.', { at: at(30, 13) });
     /* Through the door, as a player reports: it is paid from the wallet, and the log reads what was paid from the wallet's event. */
@@ -861,6 +921,21 @@ describe('My log: the Mod Bots\' lines (the design, section 9)', () => {
     expect(text).toMatch(/could not hear it, so your Aura came back \(0\.25\), and you can make it again\./u);
   });
 
+  test('a report whose visit opened none (a repeat after the earlier visit ended) shows its line in the character\'s tab, and nothing of it in another player\'s log', async () => {
+    const { fake, me, pipe, glo, thread, clerk } = modded();
+    const gp = fake.seed.post(thread, glo, 'Gloomba a third time.', { at: at(30, 16) });
+    const earlier = fake.seed.visit(clerk, gp, { at: at(30, 14), charges: [{ cause: 'report' }] });
+    fake.seed.visitEnd(earlier, { outcome: 'filed', line: 'Filed.', at: at(30, 15) });
+    fake.seed.judging({ report: 'visit' });
+    void fake.fileReport(pipe, gp, 'rude again');
+    await open(fake, me, pipe);
+    await screen.findByRole('table');
+    const text = bodyRows().map((r) => cells(r).join(' | ')).join('\n');
+    expect(text).toContain('The Clerk judged it a visit, but no visit opened: the post had already been visited after a report on that charge, and a post is not charged twice for one breach. Your Aura came back (0.25). It still counts as one of Pipewrench\'s reports for that day.');
+    fake.signInAs(fake.seed.account('rival3'));
+    expect((await fake.log()).reports).toEqual([]);
+  });
+
   test('an appeal and its ruling are a line of their own, and the player reads only their own characters\' lines', async () => {
     const { fake, me, pipe, clerk, inf } = modded();
     void fake.fileAppeal(pipe, inf, 'It was a mistake.');
@@ -877,13 +952,90 @@ describe('My log: the Mod Bots\' lines (the design, section 9)', () => {
 });
 
 
+describe('My log: Spin thread on a report\'s and an appeal\'s answer', () => {
+  function answered() {
+    const w = world();
+    const clerk = w.fake.seed.staff('clerk', 'The Clerk', 'mod');
+    const visit = w.fake.seed.visit(clerk, w.p2, { at: at(30, 9), endsInMs: 3_600_000 });
+    w.fake.seed.visitEnd(visit, { outcome: 'filed', line: 'Filed.', at: at(30, 12) });
+    const inf = w.fake.seed.infraction(visit, { points: 2, at: at(30, 12) });
+    const gp = w.fake.seed.post(w.thread, w.glo, 'Gloomba again.', { at: at(30, 13) });
+    return { ...w, clerk, inf, gp };
+  }
+
+  test('a report row with a verdict has "Spin thread", labeled by the Mod\'s name, which opens the spin form from the verdict and returns focus on cancel', async () => {
+    const { fake, me, pipe, gp } = answered();
+    await fake.fileReport(pipe, gp, 'rude');
+    await open(fake, me, pipe);
+    await screen.findByRole('table');
+    const verdict = (await fake.log()).reports[0]!.answer!;
+    const button = await screen.findByRole('button', { name: 'Spin thread from The Clerk\'s verdict' });
+    expect(button).toHaveTextContent('Spin thread');
+    await userEvent.click(button);
+    const form = await screen.findByRole('form', { name: /The Clerk's verdict/u });
+    expect(form).toHaveTextContent('Spinning a thread from The Clerk\'s verdict');
+    expect(form.querySelector('input')!.id).toBe(`spin-title-${verdict}`);
+    await userEvent.type(within(form).getByRole('textbox', { name: 'Thread title' }), 'Draft');
+    await userEvent.click(within(form).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(button).toHaveFocus());
+  });
+
+  test('when the opener is gone as the form closes, focus goes to the log\'s table and not to the page', async () => {
+    const { fake, me, pipe, gp } = answered();
+    await fake.fileReport(pipe, gp, 'rude');
+    await open(fake, me, pipe);
+    const table = await screen.findByRole('table');
+    const button = await screen.findByRole('button', { name: 'Spin thread from The Clerk\'s verdict' });
+    await userEvent.click(button);
+    const form = await screen.findByRole('form', { name: /The Clerk's verdict/u });
+    button.remove();
+    await userEvent.click(within(form).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(table).toHaveFocus());
+  });
+
+  test('moving to another row\'s Spin thread keeps the first one\'s draft for when it is pressed again', async () => {
+    const { fake, me, pipe, inf, gp } = answered();
+    await fake.fileReport(pipe, gp, 'rude');
+    await fake.fileAppeal(pipe, inf, 'It was a mistake.');
+    await open(fake, me, pipe);
+    await screen.findByRole('table');
+    const first = await screen.findByRole('button', { name: 'Spin thread from The Clerk\'s verdict' });
+    const second = await screen.findByRole('button', { name: 'Spin thread from The Clerk\'s ruling' });
+    await userEvent.click(first);
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Thread title' }), 'First draft');
+    await userEvent.click(second);
+    const other = await screen.findByRole('form', { name: /ruling/u });
+    expect(within(other).getByRole('textbox', { name: 'Thread title' })).toHaveValue('');
+    await userEvent.type(within(other).getByRole('textbox', { name: 'Thread title' }), 'Second draft');
+    await userEvent.click(first);
+    expect(await screen.findByRole('textbox', { name: 'Thread title' })).toHaveValue('First draft');
+    await userEvent.click(second);
+    expect(await screen.findByRole('textbox', { name: 'Thread title' })).toHaveValue('Second draft');
+  });
+
+  test('an appeal row with a ruling has it too, labeled as the ruling; a row with no answer has none', async () => {
+    const { fake, me, pipe, inf, gp } = answered();
+    await fake.fileAppeal(pipe, inf, 'It was a mistake.');
+    fake.seed.judging({ report: 'failed' });
+    await fake.fileReport(pipe, gp, 'rude');
+    await open(fake, me, pipe);
+    await screen.findByRole('table');
+    /* The failed report's row is there, and has no answer, so no button of its own. */
+    expect(await screen.findByText(/could not hear it, so your Aura came back/u)).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Spin thread from The Clerk\'s ruling' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /verdict/u })).toBeNull();
+    expect(screen.getAllByRole('button', { name: /^Spin thread from/u })).toHaveLength(1);
+  });
+});
+
+
 describe('My log: the way out of a ban', () => {
   function banned() {
     const w = world();
     const clerk = w.fake.seed.staff('clerk', 'The Clerk', 'mod');
-    const visit = w.fake.seed.visit(clerk, w.p2, { at: Date.now() - 4 * 3_600_000, endsInMs: 3_600_000 });
+    const visit = w.fake.seed.visit(clerk, w.p2, { at: w.fake.clock.now() - 4 * 3_600_000, endsInMs: 3_600_000 });
     const inf = w.fake.seed.infraction(visit, { points: 10, band: 'severe' });
-    const ban = w.fake.seed.ban(w.pipe, Date.now() + 86_400_000, { infraction: inf, days: 1 });
+    const ban = w.fake.seed.ban(w.pipe, w.fake.clock.now() + 86_400_000, { infraction: inf, days: 1 });
     return { ...w, ban };
   }
 
@@ -897,6 +1049,23 @@ describe('My log: the way out of a ban', () => {
     await userEvent.click(within(form).getByRole('button', { name: 'Appeal · 0.50 Aura' }));
     await waitFor(() => expect(within(form).getByRole('status')).toHaveTextContent('The Boss heard it'));
     expect((await fake.log()).appeals[0]).toMatchObject({ punishment: ban, punishmentKind: 'ban' });
+  });
+
+  test('the ban appeal\'s answer spins from the log: the overlay closes, the spin form opens named for the ruling (never "the Boss", who may not be the hearer), and focus is not left on the page', async () => {
+    const { fake, me, pipe } = banned();
+    await open(fake, me, pipe);
+    await screen.findByRole('table');
+    const appeal = await screen.findByRole('button', { name: 'Appeal to the Boss · 0.50 Aura' });
+    await userEvent.click(appeal);
+    const overlay = await screen.findByRole('dialog', { name: 'Appeal the ban' });
+    await userEvent.type(await within(overlay).findByRole('textbox', { name: 'Your plea (public)' }), 'I have learned.');
+    await userEvent.click(within(overlay).getByRole('button', { name: 'Appeal · 0.50 Aura' }));
+    await userEvent.click(await within(overlay).findByRole('button', { name: 'Spin thread from the ruling' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Appeal the ban' })).toBeNull());
+    const form = await screen.findByRole('form', { name: /the ruling/u });
+    await userEvent.click(within(form).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('form', { name: /the ruling/u })).toBeNull());
+    await waitFor(() => expect(document.body).not.toHaveFocus());
   });
 
   test('an appeal whose judgment failed leaves the offer, as its own line says you can appeal again', async () => {

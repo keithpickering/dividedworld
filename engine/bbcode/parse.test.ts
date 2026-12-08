@@ -1,11 +1,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BBCODE_TAGS, MAX_DEPTH, MAX_TAG, MAX_URL_LENGTH, parse, safeHref, safeImageSrc } from './parse.ts';
-import type { BbNode } from './parse.ts';
+import fs from 'node:fs';
+import { BBCODE_TAGS, MAX_DEPTH, MAX_TAG, MAX_URL_LENGTH, mentionIds, parse as parseInput, safeHref, safeImageSrc } from './parse.ts';
+import type { BbNode, QuoteSpan, TextSpan } from './parse.ts';
 import { visibleText } from './visible.ts';
 
 const text = (t: string): BbNode => ({ type: 'text', text: t });
 const ACT = '0f8fad5b-d9cb-469f-a165-70867728950e';
+
+/** Every input this file parses, so the last test can hold each of them to the `texts` out-parameter (the unquoted corpus's bodies are read from its file there). */
+const parsed = new Set<string>();
+const parse: typeof parseInput = (input, ...rest) => {
+  parsed.add(input);
+  return parseInput(input, ...rest);
+};
 
 /** The tree with each autolink put back as the text it was written as, so a test of the other tags does not see links. */
 function unlinked(input: string): BbNode[] {
@@ -32,6 +40,7 @@ function depthOf(nodes: readonly BbNode[]): number {
   for (const n of nodes) {
     let d = 0;
     if ('children' in n) d = 1 + depthOf(n.children);
+    else if (n.type === 'cut') d = 1;
     else if (n.type === 'list') d = 1 + n.items.reduce((m, item) => Math.max(m, depthOf(item)), 0);
     max = Math.max(max, d);
   }
@@ -185,7 +194,7 @@ test('a quote names an Act by id', () => {
 });
 
 const USER = '1b4e28ba-2fa1-11d2-883f-0016d3cca427';
-const fake = (name: string | null, user: string | null, ...children: BbNode[]): BbNode => ({ type: 'counterfeit', name, user, children });
+const fake = (name: string | null, user: string | null, ...children: BbNode[]): BbNode => ({ type: 'counterfeit', name, user, act: null, children });
 
 test('a quote with a name that is not an Act id is a counterfeit', () => {
   assert.deepEqual(parse('[quote=Geno]hi[/quote]'), [fake('Geno', null, text('hi'))]);
@@ -891,4 +900,377 @@ test('tag-shaped scans stay linear', () => {
     const ms = performance.now() - started;
     assert.ok(ms < 3000, `${unit} took ${ms}ms`);
   }
+});
+
+/*
+ * A real quote past the cap is cut, never text ("A quote past the cap is cut, never text", docs/plans/2026-11-13-quote-cut-plan.md, Decisions 1 to 4). Every depth is written from MAX_DEPTH.
+ */
+const ids = (n: number, from = 0): string[] => Array.from({ length: n }, (_, i) => `00000000-0000-4000-8000-${String(from + i).padStart(12, '0')}`);
+const cutOf = (...acts: string[]): BbNode => ({ type: 'cut', acts });
+/** `n` real quotes nested, each of its own id, around `core`, all closed. */
+const pyramidOf = (n: number, core = 'core'): string => ids(n).map((id) => `[quote=${id}]`).join('') + core + '[/quote]'.repeat(n);
+/** The tree's real quotes down the single path from the root, and what stands where the next one would. */
+function spine(nodes: readonly BbNode[]): { quotes: number; end: BbNode[] } {
+  let quotes = 0;
+  let cur: readonly BbNode[] = nodes;
+  for (;;) {
+    const q = cur.find((n) => n.type === 'quote');
+    if (!q || q.type !== 'quote') return { quotes, end: [...cur] };
+    quotes++;
+    cur = q.children;
+  }
+}
+
+test('a pyramid of MAX_DEPTH + 5 real quotes is MAX_DEPTH quotes and one cut holding the other five Acts, outermost first', () => {
+  const all = ids(MAX_DEPTH + 5);
+  const spans: QuoteSpan[] = [];
+  const tree = parse(pyramidOf(MAX_DEPTH + 5), spans);
+  const { quotes, end } = spine(tree);
+  assert.equal(quotes, MAX_DEPTH);
+  assert.deepEqual(end, [cutOf(...all.slice(MAX_DEPTH))]);
+  assert.ok(depthOf(tree) <= MAX_DEPTH + 1);
+  assert.equal(spans.length, MAX_DEPTH + 5, 'every quote is reported, past the cap too');
+  assert.deepEqual(new Set(spans.map((s) => s.act)), new Set(all));
+  // in the order they close: the innermost first
+  assert.deepEqual(spans.map((s) => s.act), [...all].reverse());
+});
+
+test('nothing inside a cut is kept, and what follows it is', () => {
+  const [a, b] = ids(2, 9000) as [string, string];
+  const deep = ids(MAX_DEPTH).map((id) => `[quote=${id}]`).join('');
+  const tree = parse(`${deep}x[quote=${a}]secret [b]bold[/b] [url=https://e.com/]l[/url] [quote=Bob]fake[/quote][quote=${b}]more[/quote][/quote]y${'[/quote]'.repeat(MAX_DEPTH)}z`);
+  const { quotes, end } = spine(tree);
+  assert.equal(quotes, MAX_DEPTH);
+  assert.deepEqual(end, [text('x'), cutOf(a, b), text('y')]);
+  assert.equal(allText(tree).includes('secret'), false);
+  assert.equal(JSON.stringify(tree).includes('fake'), false);
+  assert.deepEqual(tree.at(-1), text('z'));
+});
+
+test('a cut is closed by its closer, by an outer closer, or by the end of the input, as a quote is', () => {
+  const deep = ids(MAX_DEPTH).map((id) => `[quote=${id}]`).join('');
+  const [a, b] = ids(2, 9000) as [string, string];
+  const spans: QuoteSpan[] = [];
+  parse(`${deep}[quote=${a}]x`, spans);
+  const unclosed = spans.find((s) => s.act === a)!;
+  assert.equal(unclosed.to, `${deep}[quote=${a}]x`.length, 'closed by the end of input');
+  const outer: QuoteSpan[] = [];
+  const body = `${deep}[quote=${a}]x[quote=${b}]y[/quote]z${'[/quote]'.repeat(MAX_DEPTH + 1)}`;
+  const tree = parse(body, outer);
+  assert.deepEqual(outer.slice(0, 2).map((s) => s.act), [b, a]);
+  assert.equal(body.slice(outer[0]!.from, outer[0]!.to), 'y');
+  assert.equal(body.slice(outer[1]!.from, outer[1]!.to), `x[quote=${b}]y[/quote]z`);
+  assert.equal(spine(tree).quotes, MAX_DEPTH);
+  // an outer closer closes the cuts inside it too, and the rest of the post is the post's
+  const closed = parse(`${deep}[quote=${a}]x[quote=${b}]y${'[/quote]'.repeat(MAX_DEPTH + 2)}tail`);
+  assert.deepEqual(closed, parse(`${deep}[quote=${a}]x[quote=${b}]y[/quote][/quote]${'[/quote]'.repeat(MAX_DEPTH)}tail`));
+  assert.deepEqual(closed.at(-1), text('tail'));
+});
+
+test('counterfeits past the cap are text, and a real quote inside them is cut', () => {
+  const [a] = ids(1, 9000) as [string];
+  const fakes = '[quote=A]'.repeat(MAX_DEPTH + 3);
+  const tree = parse(`${'[quote=A]'.repeat(MAX_DEPTH)}${fakes}core[quote=${a}]secret[/quote]${'[/quote]'.repeat(MAX_DEPTH + 3)}`);
+  assert.ok(depthOf(tree) <= MAX_DEPTH + 1);
+  const t = allText(tree);
+  assert.ok(t.includes('core'));
+  assert.equal(t.includes('secret'), false);
+  assert.equal(t.split('[quote=A]').length - 1, MAX_DEPTH + 3);
+  assert.ok(JSON.stringify(tree).includes(`"type":"cut","acts":["${a}"]`));
+});
+
+test('other tags past the cap are text beside a cut, and code, noparse and a bad opener behave in a cut as outside it', () => {
+  const [a, b] = ids(2, 9000) as [string, string];
+  const deep = ids(MAX_DEPTH).map((id) => `[quote=${id}]`).join('') + `[quote=${a}]`;
+  const spans: QuoteSpan[] = [];
+  parse(`${deep}[code][quote=${b}]x[/quote][/code][noparse][quote=${b}][/noparse][quote=Bob][quote=${b}]y[/quote][/quote][quote=${b} user=nope]z`, spans);
+  // the quote inside [code] and [noparse] is no quote, a counterfeit is none and so is a bad opener; the one inside the counterfeit is
+  assert.equal(spans.filter((s) => s.act === b).length, 1);
+  const inCode = parse(`${deep}[code]x[/code]${'[/quote]'.repeat(MAX_DEPTH + 1)}`);
+  assert.deepEqual(spine(inCode).end, [cutOf(a)]);
+  // a [b] at the cap, beside the cut, is text in the tree: neither a real bold nor dropped
+  const beside = parse(`${deep}x[/quote][b]hi[/b]${'[/quote]'.repeat(MAX_DEPTH)}`);
+  const end = spine(beside).end;
+  assert.deepEqual(end.map((n) => n.type), ['cut', 'text']);
+  assert.equal(allText(end), '[b]hi[/b]');
+});
+
+test('10,000 nested real quotes parse in time that grows with their length alone, and the tree is no deeper than a pyramid of the cap', () => {
+  const time = (n: number) => {
+    const body = pyramidOf(n);
+    const spans: QuoteSpan[] = [];
+    const t = performance.now();
+    const tree = parse(body, spans);
+    const ms = performance.now() - t;
+    assert.ok(depthOf(tree) <= MAX_DEPTH + 1, `depth ${depthOf(tree)}`);
+    assert.equal(spans.length, n);
+    assert.equal(allText(tree).includes('core'), false);
+    return ms;
+  };
+  time(1000);
+  const small = Math.min(time(2500), time(2500), time(2500));
+  const big = Math.min(time(10_000), time(10_000), time(10_000));
+  assert.ok(big < Math.max(small * 12, 200), `${small} ms at 2,500, ${big} ms at 10,000`);
+  assert.ok(big < 2000, `took ${big}ms`);
+  const unclosed = ids(1, 9000)[0]!;
+  const t = performance.now();
+  const tree = parse(`[quote=${unclosed}]`.repeat(10_000) + 'x');
+  assert.ok(performance.now() - t < 2000);
+  assert.equal(spine(tree).quotes, MAX_DEPTH);
+});
+
+test('quotes nested past the cap inside formatting tags count against the one cap', () => {
+  const [a] = ids(1, 9000) as [string];
+  const tree = parse('[b]'.repeat(MAX_DEPTH) + `[quote=${a}]secret[/quote]` + '[/b]'.repeat(MAX_DEPTH));
+  assert.equal(allText(tree).includes('secret'), false);
+  assert.ok(JSON.stringify(tree).includes(`"type":"cut","acts":["${a}"]`));
+});
+
+test('the megabyte shapes hold with real quotes', () => {
+  const a = ids(1, 9000)[0]!;
+  const shapes: Record<string, string> = {
+    openers: `[quote=${a}]`.repeat(30_000),
+    pyramid: `[quote=${a}]x`.repeat(30_000) + '[/quote]'.repeat(30_000),
+    closers: `[quote=${a}]`.repeat(MAX_DEPTH + 1) + '[/quote]'.repeat(250_000),
+    hostile: `[quote=${a}]` + '[quote=zz][b]'.repeat(40_000),
+  };
+  for (const [name, input] of Object.entries(shapes)) {
+    const started = performance.now();
+    const tree = parse(input, []);
+    const ms = performance.now() - started;
+    assert.ok(ms < 3000, `${name} took ${ms}ms`);
+    assert.ok(depthOf(tree) <= MAX_DEPTH + 1, `${name} too deep`);
+  }
+});
+
+/* Forged quotes (docs/plans/2026-11-20-forged-quotes-design.md, section 1): the third argument of parse is the Acts whose quotes in this body are doctored. */
+test('a real quote of a forged Act is a counterfeit that names the Act, and records no span', () => {
+  const spans: QuoteSpan[] = [];
+  const tree = parse(`[quote=${ACT}]made up[/quote]`, spans, new Set([ACT]));
+  assert.deepEqual(tree, [{ type: 'counterfeit', name: null, user: null, act: ACT, children: [text('made up')] }]);
+  assert.deepEqual(spans, []);
+});
+
+test('a quote of an Act that is not forged is still a real quote, beside a forged one of another Act, and an upper-case id is the same Act', () => {
+  const OTHER = '6ba7b810-9dad-41d1-80b4-00c04fd430c8';
+  const spans: QuoteSpan[] = [];
+  const tree = parse(`[quote=${ACT.toUpperCase()}]a[/quote][quote=${OTHER}]b[/quote]`, spans, new Set([ACT]));
+  assert.deepEqual(tree.map((n) => n.type), ['counterfeit', 'quote']);
+  assert.equal((tree[0] as { act: string | null }).act, ACT);
+  assert.deepEqual(spans.map((s) => s.act), [OTHER]);
+});
+
+test('a counterfeit written by hand has no Act', () => {
+  const tree = parse('[quote=Bob]x[/quote]', undefined, new Set([ACT]));
+  assert.deepEqual(tree.map((n) => (n.type === 'counterfeit' ? n.act : 'other')), [null]);
+});
+
+test('a forged quote inside an authentic one stays inside it, and a forged quote past the cap is text as any counterfeit is', () => {
+  const OTHER = '6ba7b810-9dad-41d1-80b4-00c04fd430c8';
+  const tree = parse(`[quote=${OTHER}][quote=${ACT}]x[/quote][/quote]`, undefined, new Set([ACT]));
+  const outer = tree[0] as { type: string; children: BbNode[] };
+  assert.equal(outer.type, 'quote');
+  assert.deepEqual(outer.children.map((n) => n.type), ['counterfeit']);
+  const deep = '[b]'.repeat(MAX_DEPTH) + `[quote=${ACT}]x[/quote]` + '[/b]'.repeat(MAX_DEPTH);
+  const spans: QuoteSpan[] = [];
+  const t = parse(deep, spans, new Set([ACT]));
+  assert.equal(JSON.stringify(t).includes('counterfeit'), false);
+  assert.equal(JSON.stringify(t).includes('"cut"'), false);
+  assert.deepEqual(spans, []);
+});
+
+test('a forged set holds ids in any letters: the parser compares them with the id it read, lowercase', () => {
+  const tree = parse(`[quote=${ACT}]x[/quote]`, undefined, new Set([ACT.toUpperCase()]));
+  assert.deepEqual(tree.map((n) => n.type), ['counterfeit']);
+});
+
+test('a site-relative [url] with a query and a fragment stays a link, with a name in [noparse] as its words (the Roster Report\'s lines)', () => {
+  const href = '/t/0a1b2c3d-0000-4000-8000-000000000001?page=3#post-45';
+  assert.deepEqual(parse(`[url=${href}]Bob[/url]`), [{ type: 'url', href, children: [text('Bob')] }]);
+  const covered = parse(`[url=${href}][noparse][b]Bob[/b][/noparse][/url]`);
+  assert.equal(covered.length, 1);
+  assert.equal(covered[0]!.type, 'url');
+  assert.deepEqual((covered[0] as unknown as { children: readonly BbNode[] }).children, [{ type: 'noparse', text: '[b]Bob[/b]' }]);
+});
+
+/** The `text` nodes of a tree, in the order they stand. */
+function textNodes(nodes: readonly BbNode[]): BbNode[] {
+  const out: BbNode[] = [];
+  const walk = (list: readonly BbNode[]) => {
+    for (const n of list) {
+      if (n.type === 'text') out.push(n);
+      else if ('children' in n) walk(n.children);
+      else if (n.type === 'list') for (const item of n.items) walk(item);
+    }
+  };
+  walk(nodes);
+  return out;
+}
+
+/** The tree for `input` with `texts`, after checking the tree is the one without it and every recorded slice is its node's words; the spans in tree order, null for a node left out. */
+function spansOf(input: string): { tree: BbNode[]; nodes: BbNode[]; spans: (TextSpan | null)[] } {
+  const texts = new Map<BbNode, TextSpan>();
+  const tree = parseInput(input, undefined, undefined, texts);
+  assert.deepEqual(tree, parseInput(input), `texts changes the tree: ${JSON.stringify(input)}`);
+  const nodes = textNodes(tree);
+  const inTree = new Set(nodes);
+  for (const [node, span] of texts) {
+    assert.ok(inTree.has(node), `a recorded node is not in the tree: ${JSON.stringify(input)}`);
+    assert.equal(input.slice(span.from, span.to), (node as { text: string }).text, `span does not hold its node's words: ${JSON.stringify(input)}`);
+  }
+  return { tree, nodes, spans: nodes.map((n) => texts.get(n) ?? null) };
+}
+
+test('texts: plain text is recorded whole', () => {
+  const { nodes, spans } = spansOf('just some words');
+  assert.equal(nodes.length, 1);
+  assert.deepEqual(spans, [{ from: 0, to: 15 }]);
+});
+
+test('texts: text inside bold, color and a list item is recorded where it stands', () => {
+  assert.deepEqual(spansOf('a [b]bold[/b] z').spans, [{ from: 0, to: 2 }, { from: 5, to: 9 }, { from: 13, to: 15 }]);
+  assert.deepEqual(spansOf('[color=red]hue[/color]').spans, [{ from: 11, to: 14 }]);
+  assert.deepEqual(spansOf('[list][*]one[*]two[/list]').spans, [{ from: 9, to: 12 }, { from: 15, to: 18 }]);
+});
+
+test('texts: text either side of a real quote is recorded, and the quote\'s own words are too', () => {
+  const input = `before [quote=${ACT}]inside[/quote] after`;
+  const { nodes, spans } = spansOf(input);
+  assert.deepEqual(nodes.map((n) => (n as { text: string }).text), ['before ', 'inside', ' after']);
+  assert.ok(spans.every((s) => s !== null));
+});
+
+test('texts: a tag past MAX_DEPTH read as text is recorded, merged with the words around it when they are contiguous', () => {
+  const input = '[b]'.repeat(MAX_DEPTH) + 'x[b]y[/b]z' + '[/b]'.repeat(MAX_DEPTH);
+  const { nodes, spans } = spansOf(input);
+  const inner = nodes.find((n) => (n as { text: string }).text.startsWith('x[b]y'));
+  assert.ok(inner, 'the words and the tag read as text are one node');
+  assert.deepEqual(spans[nodes.indexOf(inner)], { from: 3 * MAX_DEPTH, to: 3 * MAX_DEPTH + 'x[b]y[/b]z'.length });
+});
+
+test('texts: an unclosed tag read as text is recorded with its words', () => {
+  assert.deepEqual(spansOf('a [url]b').spans, [{ from: 0, to: 8 }]);
+  assert.deepEqual(spansOf('a [url=javascript:x]b[/url] c').spans, [{ from: 0, to: 29 }]);
+  assert.deepEqual(spansOf('[color=nope]x').spans, [{ from: 0, to: 13 }]);
+});
+
+test('texts: text either side of a bare address is recorded and the address is not a text node', () => {
+  const input = 'see https://example.com/a now';
+  const { tree, spans } = spansOf(input);
+  assert.deepEqual(tree.map((n) => n.type), ['text', 'autolink', 'text']);
+  assert.deepEqual(spans, [{ from: 0, to: 4 }, { from: 25, to: 29 }]);
+  const inLink = spansOf('[b]x https://example.com/ y[/b]');
+  assert.deepEqual(inLink.spans, [{ from: 3, to: 5 }, { from: 25, to: 27 }]);
+});
+
+test('texts: words that are not one slice of the input are left out', () => {
+  /* An empty noparse leaves nothing between the words, so their joined text is nowhere in the input. */
+  const { nodes, spans } = spansOf('a[noparse][/noparse]b');
+  assert.deepEqual(nodes, [{ type: 'text', text: 'ab' }]);
+  assert.deepEqual(spans, [null]);
+});
+
+test('texts: every text node of plain prose with simple formatting is recorded', () => {
+  const input = 'The [b]quick[/b] brown [i]fox[/i] jumps over [color=#f00]the[/color] lazy dog, [u]twice[/u].\n[list][*]one[*]two[/list] [url=https://e.com/]link[/url] ok [quote=' + ACT + ']q[/quote] and https://e.com/x end';
+  const { nodes, spans } = spansOf(input);
+  assert.ok(nodes.length >= 12);
+  assert.equal(spans.filter((s) => s !== null).length, nodes.length);
+});
+
+test('texts: the existing inputs and the unquoted corpus keep their tree and every recorded slice is its node\'s words', () => {
+  const corpus = JSON.parse(fs.readFileSync(new URL('../../supabase/tests/data/unquoted-corpus.json', import.meta.url), 'utf8')) as { body: string }[];
+  assert.ok(corpus.length >= 600);
+  /* The megabyte shapes are held to the cost below, not here: a deep equality of trees that size is slow for no more proof. */
+  const inputs = new Set([...parsed, ...corpus.map((c) => c.body)].filter((input) => input.length <= 20_000));
+  let total = 0;
+  const unrecorded: string[] = [];
+  for (const input of inputs) {
+    const { nodes, spans } = spansOf(input);
+    total += nodes.length;
+    if (spans.some((s) => s === null)) unrecorded.push(input);
+  }
+  /* The one corner left out is words joined across an empty [noparse][/noparse]; every text node of every other input, the corpus's included, is recorded, so a cover is never left unapplied on one. */
+  assert.ok(total > 3000);
+  assert.deepEqual(unrecorded.filter((input) => !input.includes('[noparse][/noparse]')), []);
+});
+
+test('texts: asking for spans keeps the parse linear', () => {
+  const input = '[b]bold[/b] plain [url=https://example.com]link[/url] [i]x https://example.com/y z'.repeat(20_000);
+  const started = performance.now();
+  const texts = new Map<BbNode, TextSpan>();
+  const tree = parseInput(input, undefined, undefined, texts);
+  const ms = performance.now() - started;
+  assert.ok(ms < 3000, `took ${ms}ms`);
+  assert.equal(texts.size, textNodes(tree).length);
+});
+
+/* Mentions: `@[NAME](UUID)`, the grammar of docs/plans/2026-12-05-mentions-plan.md. */
+const MID = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
+const mentionsMany = (n: number) => Array.from({ length: n }, (_, i) => `@[m${i}](3f2504e0-4f89-41d3-9a0c-0305e82c33${String(i).padStart(2, '0')})`).join(' ');
+const mention = (name: string, id = MID): BbNode => ({ type: 'mention', id, name });
+
+test('a mention is a leaf with the id lowercased and the name as typed', () => {
+  assert.deepEqual(parseInput(`hi @[Pipewrench II](${MID}) there`), [text('hi '), mention('Pipewrench II'), text(' there')]);
+  assert.deepEqual(parseInput(`@[x](${MID})`), [mention('x')]);
+  assert.deepEqual(parseInput(`@[x](${MID.toUpperCase()})`), [mention('x')]);
+});
+
+test('a mention needs an @ at the text start or after a character that is not an ASCII letter or digit', () => {
+  assert.deepEqual(parseInput(`me@[x](${MID})`), [text(`me@[x](${MID})`)]);
+  // The rule is ASCII letters and digits (the SQL twin states the same set without a locale): a non-ASCII letter or digit before the @ is no bar.
+  assert.deepEqual(parseInput(`é@[x](${MID})`), [text('é'), mention('x')]);
+  assert.deepEqual(parseInput(`²@[x](${MID})`), [text('²'), mention('x')]);
+  assert.deepEqual(parseInput(`𝐀@[x](${MID})`), [text('𝐀'), mention('x')]);
+  assert.deepEqual(parseInput(`ſ@[x](${MID})`), [text('ſ'), mention('x')]);
+  assert.deepEqual(parseInput(`7@[x](${MID})`), [text(`7@[x](${MID})`)]);
+  assert.deepEqual(parseInput(`(@[x](${MID})`), [text('('), mention('x')]);
+  assert.deepEqual(parseInput(`[b]@[x](${MID})[/b]`), [{ type: 'bold', children: [mention('x')] }]);
+  assert.deepEqual(parseInput(`@[x](${MID})@[y](${MID})`), [mention('x'), mention('y')]);
+});
+
+test('what fails the grammar stays text as written', () => {
+  const bad = (body: string) => assert.deepEqual(parseInput(body), [text(body)], body);
+  bad(`@[](${MID})`);
+  bad(`@[${'n'.repeat(41)}](${MID})`);
+  bad(`@[a\nb](${MID})`);
+  bad(`@[a\rb](${MID})`);
+  bad('@[x](not-a-uuid)');
+  bad(`@[x](${MID}`);
+  assert.deepEqual(parseInput(`@[${'n'.repeat(40)}](${MID})`), [mention('n'.repeat(40))]);
+  assert.deepEqual(parseInput(`@[${'😀'.repeat(40)}](${MID})`), [mention('😀'.repeat(40))]);
+});
+
+test('a mention is read before a tag: a name that is a tag name is a mention, never bold', () => {
+  assert.deepEqual(parseInput(`@[b](${MID})`), [mention('b')]);
+  assert.deepEqual(parseInput(`@[b](${MID})x[/b]`), [mention('b'), text('x[/b]')]);
+});
+
+test('a mention is not read in the raw tags, a link or an inline spoiler', () => {
+  const body = `@[x](${MID})`;
+  assert.deepEqual(parseInput(`[code]${body}[/code]`), [{ type: 'code', text: body }]);
+  assert.deepEqual(parseInput(`[noparse]${body}[/noparse]`), [{ type: 'noparse', text: body }]);
+  assert.deepEqual(parseInput(`[url=https://a.b]${body}[/url]`), [{ type: 'url', href: 'https://a.b', children: [text(body)] }]);
+  assert.deepEqual(parseInput(`[ispoiler]${body}[/ispoiler]`), [{ type: 'ispoiler', children: [text(body)] }]);
+  assert.deepEqual(parseInput(`[ispoiler]a[/ispoiler]${body}`), [{ type: 'ispoiler', children: [text('a')] }, mention('x')]);
+});
+
+test('mentionIds reads the same grammar as a scan: distinct lowercase ids in order of first appearance', () => {
+  const B = '4f2504e0-4f89-41d3-9a0c-0305e82c3302';
+  assert.deepEqual(mentionIds(`a @[x](${MID}) me@[y](${B}) é@[v](${B}) (@[z z](${B.toUpperCase()}) @[w](bad)`), [MID, B]);
+  assert.deepEqual(mentionIds(`@[a](${B})@[b](${MID})`), [B, MID], 'back-to-back mentions are two');
+  assert.deepEqual(mentionIds(`@[a](${MID}) @[b](${MID.toUpperCase()}) @[c](${MID})`), [MID], 'a repeat counts once');
+  assert.deepEqual(mentionIds(`@[a](bad) @[b](${MID})`), [MID], 'a bad UUID is skipped');
+  assert.deepEqual(mentionIds(mentionsMany(7)).length, 7, 'not capped here');
+  assert.deepEqual(mentionIds('no mentions'), []);
+  assert.deepEqual(mentionIds(`@[a](${MID})`), mentionIds(`@[a](${MID})`), 'no state is carried between calls');
+});
+
+test('100,000 @[ pairs parse in bounded time', () => {
+  const started = performance.now();
+  const tree = parseInput('@['.repeat(100_000));
+  assert.ok(performance.now() - started < 3000);
+  assert.equal(tree.length, 1);
+  const started2 = performance.now();
+  parseInput(`@[${'x'.repeat(40)}](${MID.slice(0, 35)}`.repeat(50_000));
+  assert.ok(performance.now() - started2 < 3000);
 });

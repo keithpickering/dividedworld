@@ -5,9 +5,10 @@
  */
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { viewProblems, wordsProblems, sprungWords, shortQuote, readCaughtFate, STATUS_MAX_WORDS } from './lens-words.ts';
+import { viewProblems, wordsProblems, sprungWords, springConditions, pierceWords, shortQuote, readCaughtFate, hiddenWords, pointWords, PRESENT_BACK, PRESENT_LABEL, PRESENT_TILE, REWIND_LEGEND, REWIND_NOTHING, STATUS_MAX_WORDS } from './lens-words.ts';
+import { dayAndTime } from '../characters/format.ts';
 import type { CardView } from './types.ts';
-import { caughtWords } from './marks.ts';
+import { caughtWords, endsWords, keptEndedWords } from './marks.ts';
 
 const view = (over: Partial<CardView> = {}): CardView => ({ progress: null, state: 'Holding you on this post', yours: false, controls: [], notes: {}, ...over });
 
@@ -65,6 +66,10 @@ describe('sprungWords', () => {
   });
   test('what could not be read is left out, never guessed', () => {
     assert.equal(sprungWords({ setter: null, setAt: null, quoter: null, trigger: 'quote' }, 'UTC'), 'Set face down by someone; sprang when a post quoted it.');
+  });
+  test('a quote spring under Who anyone, which has no conditions to show, still names the quoter', () => {
+    /* An Anyone spring carries no `when`, so its conditions are all null; the quoter is named all the same. */
+    assert.equal(sprungWords({ setter: 'Pipewrench', setAt: at, quoter: 'Spritey', trigger: 'quote', ...springConditions({}) }, 'UTC'), 'Set face down by Pipewrench on November 5; sprang when Spritey quoted it.');
   });
   test('a spring written before the face-down Moves: a reply names its post\'s character, a reaction names no one', () => {
     assert.equal(sprungWords({ setter: 'Pipewrench', setAt: at, quoter: 'Spritey', trigger: 'reply' }, 'UTC'), 'Set face down by Pipewrench on November 5; sprang when Spritey replied to it.');
@@ -126,5 +131,49 @@ describe('readCaughtFate: where a caught play\'s card went, for the Lens', () =>
   });
   test('a spring written before has no did: the card was spent', async () => {
     assert.deepEqual(await readCaughtFate(api(spring({ outcome: { do: 'payout' } }), false), 'sp'), {});
+  });
+});
+
+describe('an end, in both tenses', () => {
+  const ends = '2026-11-08T12:00:00.000Z';
+  const at = Date.parse(ends);
+  test('says "Ends" a minute before its end, and "Ended" at it and after, with the same date', () => {
+    assert.equal(endsWords(ends, at - 60_000), `Ends ${dayAndTime(ends)}`);
+    assert.equal(endsWords(ends, at), `Ended ${dayAndTime(ends)}`);
+    assert.equal(endsWords(ends, at + 60_000), `Ended ${dayAndTime(ends)}`);
+  });
+});
+
+describe('the way out of a card that keeps, once its time is up', () => {
+  const ends = '2026-11-08T12:00:00.000Z';
+  const after = Date.parse(ends) + 60_000;
+  test('says it ended, and that posts written while it was up keep it, with the date as a live end says it', () => {
+    assert.equal(keptEndedWords(ends, after), `${endsWords(ends, Date.parse(ends) - 60_000).replace(/^Ends /u, 'Ended ')}. Posts written while it was up keep it.`);
+    assert.match(keptEndedWords(ends, after), /^Ended .+\. Posts written while it was up keep it\.$/u);
+  });
+  test('passes the Lens word rules as the ends of a view that covers the post, beside a short state', () => {
+    assert.deepEqual(viewProblems(view({ state: 'Lifting every post', ends: keptEndedWords(ends, after) }), { holds: false, covers: true }), []);
+  });
+});
+
+describe('pierceWords: what a play that got past a ward says', () => {
+  test('names the card it was played on, and the Ward it got past where there was one', () => {
+    assert.equal(pierceWords('Cheap Shot'), 'Played on a Cheap Shot');
+    assert.equal(pierceWords('Cheap Shot', 'Force Field'), 'Played on a Cheap Shot, past Force Field');
+  });
+});
+
+describe('a rewind\'s words: the Lens and the point picker', () => {
+  test('the count says one card and many, in the two forms', () => {
+    assert.equal(hiddenWords(1), '1 later card hidden until it ends');
+    assert.equal(hiddenWords(3), '3 later cards hidden until it ends');
+  });
+  test('a point is named for the post as first posted or for its edit, with the date given', () => {
+    assert.equal(pointWords(true, 'Nov 14, 9:02 PM'), 'As first posted, Nov 14, 9:02 PM');
+    assert.equal(pointWords(false, 'Nov 14, 9:02 PM'), 'Edit of Nov 14, 9:02 PM');
+  });
+  test('the tile, the tag, the way back, the legend and the empty line are the plan\'s words, and say "play" where they say it at all', () => {
+    assert.deepEqual([PRESENT_TILE, PRESENT_LABEL, PRESENT_BACK, REWIND_LEGEND, REWIND_NOTHING], ['Return to present', 'The present', 'Back to the rewind', 'Rewind to', 'Nothing to rewind on this post']);
+    for (const w of [PRESENT_TILE, PRESENT_LABEL, PRESENT_BACK, REWIND_LEGEND, REWIND_NOTHING, hiddenWords(2), pointWords(false, 'x')]) assert.doesNotMatch(w, /\bcast/iu);
   });
 });

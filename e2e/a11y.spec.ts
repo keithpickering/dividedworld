@@ -1,10 +1,12 @@
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { expect, test, type Page } from '@playwright/test';
 import type { Fake } from '../engine/ui/data/fake.ts';
 import { boardSwitch, MAIN_BOARD_WIDTH } from '../engine/ui/glass/board.ts';
 import type { Demo } from '../web/src/demo.ts';
-import { boardStoryIds, routeStoryIds } from './board-stories.ts';
+import { violations } from './axe.ts';
+import { armCard } from './focus.ts';
+import { throttle } from './throttle.ts';
+import { boardStoryIds, E2E_DIR, ENGINE_UI, instanceUis, routeStoryIds } from './board-stories.ts';
 import { settled } from './settled.ts';
 
 /**
@@ -20,32 +22,6 @@ import { settled } from './settled.ts';
  * reports it as incomplete, not as a violation: tools/check-glass-contrast.mjs and
  * e2e/glass-text.spec.ts decide it there.
  */
-const axePath = createRequire(import.meta.url).resolve('axe-core/axe.min.js');
-const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
-
-interface Found { readonly id: string; readonly impact: string | null; readonly nodes: readonly { readonly target: unknown; readonly html: string }[] }
-
-export async function pageViolations(page: Page): Promise<string[]> {
-  /* Each smoke layer is a full-rect div with a translucent background color, and its shape is only a mask-image, which axe
-     cannot see: it reads the layer as a solid fill under the text and fails contrast the player never sees (the old SVG smoke
-     was an unknown background to it). Only the layers' container is hidden. Text over the smoke is held by
-     tools/check-glass-contrast.mjs (every recipe's layers at full noise against every text token) and e2e/glass-text.spec.ts
-     (the rendered text, measured). */
-  await page.addStyleTag({ content: '.kb-smoke-layers { display: none !important; }' });
-  await page.addScriptTag({ path: axePath });
-  const found = await page.evaluate(async (tags) => {
-    const axe = (window as unknown as { axe: { run(c: unknown, o: unknown): Promise<{ violations: Found[] }> } }).axe;
-    return (await axe.run(document, { runOnly: { type: 'tag', values: tags } })).violations;
-  }, TAGS);
-  /* The page's own scroll is the viewport's, which every browser scrolls from the keyboard: base.css keeps the body's scrollbar on so screens do not jump,
-     and axe reads that body as a scrollable region with nothing focusable in it on a screen that has no control (a sheet of cards). Only the body or
-     the root itself is let go; a scroller inside the page that no key reaches is still found. */
-  const kept = found.map((v) => v.id === 'scrollable-region-focusable'
-    ? { ...v, nodes: v.nodes.filter((n) => !(Array.isArray(n.target) && n.target.length === 1 && (n.target[0] === 'body' || n.target[0] === 'html'))) }
-    : v).filter((v) => v.nodes.length > 0);
-  return kept.map((v) => `${v.id} (${v.impact}): ${v.nodes.slice(0, 12).map((n) => `${JSON.stringify(n.target)} ${n.html.slice(0, 100)}`).join(' | ')}`);
-}
-
 /* These specs inject axe and poison styles into the page; the site's policy (e2e/csp.spec.ts holds it) would block them. */
 test.use({ bypassCSP: true });
 
@@ -124,13 +100,16 @@ async function visit(page: Page, path: string) {
   await page.evaluate(() => { history.pushState(null, '', '/admin/queue'); window.dispatchEvent(new PopStateEvent('popstate')); });
 }
 
-const STORIES = boardStoryIds();
+/* Every story the route serves, the test-only ones of e2e/ included (e2e/board-stories.ts says who reads them). */
+const STORIES = boardStoryIds([ENGINE_UI, ...instanceUis(), E2E_DIR]);
 
 /** A story is ready once the route has rendered it and its faces have loaded. */
 async function openStory(page: Page, id: string) {
   await page.goto(`/?fixture=boards&story=${id}`);
   await expect(page.locator('#root > *').first()).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
+  /* A story's frame enters as a page's does (the HUD's Aura fades in from 0.4), and contrast read mid-entrance is of text the player sees only for a moment: it is read once the story has settled. */
+  await settled(page, { loops: true });
 }
 
 test('every board story the route serves is one the axe case reads', async ({ page }) => {
@@ -151,7 +130,7 @@ for (const scheme of ['light', 'dark'] as const) {
           /* The menu bar shows before the screen under it has landed and entered (a redirect, as /invites is, or a module still loading), and contrast
              read mid-entrance is of a half-faded title the player sees only for a moment; it is read once the screen has settled, as the sign-in screens are. */
           await settled(page, { loops: true });
-          expect(await pageViolations(page)).toEqual([]);
+          expect(await violations(page)).toEqual([]);
         });
         test(`${label} does not scroll sideways`, async ({ page }) => {
           await visit(page, path);
@@ -169,7 +148,7 @@ for (const scheme of ['light', 'dark'] as const) {
       for (const id of STORIES) {
         test(`the board story ${id} has no axe violation, color contrast included`, async ({ page }) => {
           await openStory(page, id);
-          expect(await pageViolations(page)).toEqual([]);
+          expect(await violations(page)).toEqual([]);
         });
       }
 
@@ -220,7 +199,7 @@ for (const scheme of ['light', 'dark'] as const) {
           expect(way.y).toBeGreaterThanOrEqual(glass.y);
           expect(way.y + way.height).toBeLessThanOrEqual(glass.y + glass.height + 0.5);
         }
-        expect(await pageViolations(page)).toEqual([]);
+        expect(await violations(page)).toEqual([]);
       });
 
       test('a thread, a picker and a spin form have none', async ({ page }) => {
@@ -230,7 +209,7 @@ for (const scheme of ['light', 'dark'] as const) {
         await page.locator('#post-1').getByRole('button', { name: 'Spin thread' }).click();
         await page.locator('#post-3').getByRole('button', { name: 'React' }).click();
         await expect(page.getByRole('dialog', { name: /^React to / })).toBeVisible();
-        expect(await pageViolations(page)).toEqual([]);
+        expect(await violations(page)).toEqual([]);
       });
 
       test('the open hand, its postcards named by what they show, has none', async ({ page }) => {
@@ -239,70 +218,57 @@ for (const scheme of ['light', 'dark'] as const) {
         await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
         await page.getByRole('button', { name: /^Hand, \d+ postcards?$/ }).click();
         await expect(page.locator('.kb-hand-card button').first()).toBeVisible();
-        expect(await pageViolations(page)).toEqual([]);
+        expect(await violations(page)).toEqual([]);
       });
 
       test('the play form, reached through an armed card and its button on a post, has none', async ({ page }) => {
+        await throttle(page);
         await page.goto('/b/general');
         await page.getByRole('link', { name: 'Who keeps reacting with a thumbs up?', exact: true }).click();
         await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
         await page.getByRole('button', { name: /^Hand, \d+ postcards?$/ }).click();
-        await page.getByRole('button', { name: /^Whoops!, Salty\b/ }).first().click();
+        await armCard(page, /^Whoops!, Salty\b/);
         await expect(page.getByRole('button', { name: /^Play Whoops! on post \d+$/u }).first()).toBeVisible();
         await page.getByRole('button', { name: /^Play Whoops! on post \d+$/u }).first().click();
         await expect(page.getByRole('dialog', { name: 'Whoops!' })).toBeVisible();
-        expect(await pageViolations(page)).toEqual([]);
+        expect(await violations(page)).toEqual([]);
       });
 
       test('a profile and its record have none, reached through a character link', async ({ page }) => {
         await page.goto('/season?tab=rankings');
         await page.getByRole('link', { name: 'Pipewrench' }).click();
         await expect(page.getByRole('table', { name: 'About Pipewrench' })).toBeVisible();
-        expect(await pageViolations(page)).toEqual([]);
+        expect(await violations(page)).toEqual([]);
         await page.getByRole('link', { name: 'See the full record' }).click();
         await expect(page.getByRole('table')).toBeVisible();
-        expect(await pageViolations(page)).toEqual([]);
+        expect(await violations(page)).toEqual([]);
       });
 
       test('the new-character page has none', async ({ page }) => {
         await page.goto('/characters/new');
         await expect(page.getByRole('heading', { level: 1, name: 'New character' })).toBeVisible();
-        expect(await pageViolations(page)).toEqual([]);
+        expect(await violations(page)).toEqual([]);
       });
 
-      test('the Turn, Reveal and Debut dialogs have none', async ({ page }) => {
+      test('the Turn and Reveal dialogs have none', async ({ page }) => {
         await page.goto('/characters');
         /* On the glass a character's controls are in its panel, chosen by its card (the Roster board). */
         await page.getByRole('tablist', { name: /^Roster, /u }).getByRole('tab', { name: /^Pipewrench/u }).click();
         await page.getByRole('button', { name: 'Turn Pipewrench' }).click();
         await expect(page.getByRole('dialog', { name: 'Turn Pipewrench' })).toBeVisible();
-        expect(await pageViolations(page)).toEqual([]);
+        expect(await violations(page)).toEqual([]);
         await page.keyboard.press('Escape');
         await page.getByRole('button', { name: "Reveal Pipewrench's class" }).click();
         await expect(page.getByRole('dialog')).toBeVisible();
-        expect(await pageViolations(page)).toEqual([]);
+        expect(await violations(page)).toEqual([]);
         await page.keyboard.press('Escape');
-        /* A new character waits to debut: its two debut dialogs. */
-        await page.goto('/characters/new');
-        await page.getByLabel(/name/iu).first().fill('Waiting Wanda');
-        await page.getByRole('radio').first().check();
-        /* Drop now is the default (the onboarding plan's Task 1), so a character that waits chooses the settlement. */
-        await page.getByRole('radio', { name: 'Debut at the settlement' }).check();
-        await page.getByRole('button', { name: 'Make the character' }).click();
-        await page.getByRole('button', { name: 'Drop Waiting Wanda now' }).click();
-        await expect(page.getByRole('dialog', { name: 'Drop Waiting Wanda now' })).toBeVisible();
-        expect(await pageViolations(page)).toEqual([]);
-        await page.keyboard.press('Escape');
-        await page.getByRole('button', { name: 'Change how Waiting Wanda debuts' }).click();
-        await expect(page.getByRole('dialog', { name: 'How Waiting Wanda debuts' })).toBeVisible();
-        expect(await pageViolations(page)).toEqual([]);
       });
 
       test('the Vending Machine\'s card info has none', async ({ page }) => {
         await page.goto('/vending');
         await page.getByRole('button', { name: 'About Whoops!' }).click();
         await expect(page.getByRole('dialog', { name: 'Whoops!' })).toBeVisible();
-        expect(await pageViolations(page)).toEqual([]);
+        expect(await violations(page)).toEqual([]);
         await page.keyboard.press('Escape');
         await expect(page.getByRole('dialog')).toHaveCount(0);
         await expect(page.getByRole('button', { name: 'About Whoops!' })).toBeFocused();
@@ -318,11 +284,11 @@ for (const scheme of ['light', 'dark'] as const) {
         /* Each move here is made in the app, so its screen is read once it has entered: a screen drawn whole on its first render staggers its head
            in from transparent (engine/ui/glass/enter.ts), and contrast read mid-entrance is of a title the player sees only for a moment. */
         await settled(page, { loops: true });
-        expect(await pageViolations(page)).toEqual([]);
+        expect(await violations(page)).toEqual([]);
         await page.evaluate(() => { history.pushState(null, '', '/register?invite=ab12cd34'); window.dispatchEvent(new PopStateEvent('popstate')); });
         await expect(page.getByRole('heading', { level: 1, name: /register|create|join/iu })).toBeVisible();
         await settled(page, { loops: true });
-        expect(await pageViolations(page)).toEqual([]);
+        expect(await violations(page)).toEqual([]);
       });
     });
   }
@@ -403,7 +369,7 @@ test.describe('between the boards\' widths', () => {
   /*
    * The menu bar is the boards' (06, 07, 10, 11 and 12 draw it alike): 85px tall over the strong
    * panel with a pale rule at its foot, its tabs skewed -10 degrees in uppercase Barlow Condensed
-   * 800 at 21px spaced 1.5px, Back outlined in white with its ESC key cap before its words, the current
+   * 800 at 21px spaced 1.5px (the label tracking, 0.09em, is 1.89px at 21px: the board's spacing taken to the glass's scale, docs/plans/2026-12-03-glass-language-design.md section 10), Back outlined in white with its ESC key cap before its words, the current
    * tab lit with a neon rule along its foot.
    */
   test('at 1440px a glass page\'s menu bar is drawn as the boards draw it', async ({ page }) => {
@@ -446,7 +412,7 @@ test.describe('between the boards\' widths', () => {
         current: { ...words(tab), skewed: getComputedStyle(tab).transform !== 'none', lit: lit(tab) },
       };
     });
-    const type = { family: 'Barlow Condensed', size: '21px', weight: '800', spacing: '1.5px', upper: 'uppercase' };
+    const type = { family: 'Barlow Condensed', size: '21px', weight: '800', spacing: '1.89px', upper: 'uppercase' };
     expect(got).toEqual({
       height: 85, rule: 'solid',
       back: { ...type, border: 'solid', skewed: true, keyFirst: true, key: '"ESC"' },
@@ -462,7 +428,7 @@ test.describe('between the boards\' widths', () => {
    * the app, at the Phone board's width.
    */
   for (const [label, path] of [['Rankings', '/?fixture=boards&story=boards-13-rankings--season'], ['Alerts', '/?fixture=boards&story=boards-02-alerts--open'], ['Updates', '/?fixture=boards&story=boards-03-updates--newest'], ['Season news', '/?fixture=boards&story=boards-04-season-news--news'], ['My characters', '/characters'], ['New character', '/characters/new'], ['Settings', '/settings'], ['Settings › Account', '/settings?section=account']] as const) {
-    test(`on a phone 390 wide, the restyled ${label} page does not scroll sideways`, async ({ page }) => {
+    test(`on a phone 390 wide, the restyled ${label.replace(' › ', ' > ')} page does not scroll sideways`, async ({ page }) => {
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto(path);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
@@ -501,7 +467,7 @@ test('the check sees low-contrast text in the browser', async ({ page }) => {
   await page.goto('/b/general');
   await expect(page.getByRole('region', { name: 'Game HUD' })).toBeVisible();
   await page.addStyleTag({ content: 'body, main, .kb-box, .kb-table { background: #fff !important; } h1, h2, td, th, a, p { color: #ccc !important; }' });
-  const found = await pageViolations(page);
+  const found = await violations(page);
   expect(found.some((f) => f.startsWith('color-contrast'))).toBe(true);
 });
 

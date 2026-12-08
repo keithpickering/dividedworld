@@ -6,6 +6,8 @@
  * card with no length.
  */
 import { useEffect } from 'react';
+import { ConfigHint } from '../../../../engine/ui/cards/config/ConfigHint.tsx';
+import { ConfigRange } from '../../../../engine/ui/cards/config/ConfigRange.tsx';
 import { orbs, withCardEconomy } from '../../../../engine/ui/cards/faces.ts';
 import type { ConfigFormProps } from '../../../../engine/ui/cards/types.ts';
 import { useKayfaIfAny } from '../../../../engine/ui/context.tsx';
@@ -15,13 +17,12 @@ import './you-were-saying.css';
 
 /** The length in words by the tokens a step reaches, the largest threshold the tokens meet: honest under overridden step sizes. */
 const WORDS_BY_TOKENS: readonly (readonly [number, string])[] = [
-  [200, 'a rant'],
-  [175, 'a very long paragraph'],
-  [150, 'a long paragraph'],
-  [125, 'a paragraph and a half'],
+  [300, 'a rant'],
+  [250, 'a very long paragraph'],
+  [200, 'a long paragraph'],
+  [150, 'a paragraph and a half'],
   [100, 'a paragraph'],
-  [75, 'a short paragraph'],
-  [50, 'a couple of sentences'],
+  [50, 'a short paragraph'],
   [0, 'about a sentence'],
 ];
 
@@ -30,7 +31,15 @@ const orbWord = (hundredths: number) => (hundredths === 100 ? 'orb' : 'orbs');
 
 export function ConfigForm({ config, onChange, post, id }: ConfigFormProps) {
   const kayfa = useKayfaIfAny();
-  const settings = kayfa ? withCardEconomy(kayfa.instance.settings, kayfa.settings.cardEconomy) : defaults;
+  // The window and the floor are the server's own (`screen_settings`), laid over the instance's, so the slider offers only lengths that fit the window.
+  const live = kayfa?.settings;
+  const settings = kayfa
+    ? {
+        ...withCardEconomy(kayfa.instance.settings, live?.cardEconomy),
+        ...(Number.isFinite(live?.oldVoiceWindow) ? { oldVoiceWindow: live!.oldVoiceWindow } : {}),
+        ...(Number.isFinite(live?.oldVoicePromptFloor) ? { oldVoicePromptFloor: live!.oldVoicePromptFloor } : {}),
+      }
+    : defaults;
   // validateConfig holds no settings and bounds steps by the instance's defaults (a known engine gap), so a live override that raises the
   // most must not make the form offer a step the server refuses; a live override that lowers it still wins.
   const most = Math.min(mostSteps(settings), mostSteps(defaults));
@@ -40,24 +49,22 @@ export function ConfigForm({ config, onChange, post, id }: ConfigFormProps) {
     if (untouched) onChange({ steps: 0 });
   }, [untouched, onChange]);
   const body = typeof post.currentPayload?.body === 'string' ? post.currentPayload.body : '';
-  const price = youWereSaying.playPrice(settings, { reach: 'post', act: post.id, kind: 'post', length: body.length, text: body }, { steps });
+  const price = youWereSaying.playPrice(settings, { reach: 'post', act: post.id, kind: 'post', length: body.length, text: body, links: [] }, { steps }, []);
   const words = wordsOf(youWereSaying.writes!.tokens({ steps }, settings));
   const priceWords = price === 0 ? 'free to play' : `${orbs(price)} ${orbWord(price)} more`;
   return (
-    <div className="dw-ywsf-form">
-      <label htmlFor={`${id}-steps`} className="dw-ywsf-label">How much it writes</label>
-      <input
-        id={`${id}-steps`} type="range" min={0} max={most} step={1} value={steps}
-        aria-valuetext={`${words}, ${priceWords}`}
-        onChange={(e) => onChange({ steps: Number(e.target.value) })}
+    <div className="kb-play-config-group kb-play-config-group-tight">
+      <ConfigRange
+        id={`${id}-steps`} label="How much it writes" min={0} max={most} step={1} value={steps}
+        valueText={`${words}, ${priceWords}`} onChange={(value) => onChange({ steps: value })}
       />
       <p className="dw-ywsf-length" aria-hidden="true">
         <span className="dw-ywsf-words">{words}</span>
         <span className="dw-ywsf-price kb-num">{price === 0 ? 'Free' : orbs(price)}</span>
       </p>
-      <p className="dw-ywsf-fine">
+      <ConfigHint>
         {price === 0 ? 'Nothing more to play it: its price was paid at the machine.' : `${orbs(price)} on top of the price you paid at the machine.`}
-      </p>
+      </ConfigHint>
     </div>
   );
 }

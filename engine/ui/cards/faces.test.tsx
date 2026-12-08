@@ -4,7 +4,7 @@ import type { CardRules } from '../../rules/cards.ts';
 import type { Settings } from '../../rules/types.ts';
 import { render } from '@testing-library/react';
 import { RARITIES } from '../../rules/cards.ts';
-import { alignmentTag, faceOf, facesOf, gemOf, orbs, priceOf, saleOf, withCardEconomy } from './faces.ts';
+import { alignmentTag, faceOf, facesOf, gemOf, orbs, priceOf, refundedFace, saleOf, unknownFace, withCardEconomy } from './faces.ts';
 import type { Slot } from '../data/api.ts';
 import { cardLabel, Postcard } from './Postcard.tsx';
 import type { CardUi } from './types.ts';
@@ -13,7 +13,7 @@ const ok = { ok: true as const, value: undefined };
 const settings = { economy: { 'a.price': 100, 'b.price': 250 } } as unknown as Settings;
 const plain: CardRules = { key: 'a', name: 'A card', alignment: 'sweet', rarity: 'common', playPrice: () => 0, canApply: () => ok, validateConfig: (c) => ({ ok: true, value: c }) };
 const longer: CardRules = { ...plain, key: 'b', name: 'B card', alignment: 'salty', rarity: 'common', stack: 3, playPrice: (_s, t) => Math.min(200, t.reach === 'post' ? t.length : 0) };
-const writer: CardRules = { ...plain, key: 'w', name: 'W card', rarity: 'rare', writes: { tokens: () => 40, frame: () => ({ prompt: '', stop: [] }) } };
+const writer: CardRules = { ...plain, key: 'w', name: 'W card', rarity: 'rare', writes: { sampling: { temperature: 0.9, topP: 0.95 }, tokens: () => 40, frame: () => ({ prompt: '', stop: [] }) } };
 const ui: CardUi = { key: 'b', art: { color: '#f00', ink: '#000', canvas: '', mark: '', tagline: 'Short.', credit: 'Test' }, summary: 'One sentence.', describe: () => 'In full.' };
 
 describe('what every screen knows of a card', () => {
@@ -102,6 +102,8 @@ describe('a card\'s rarity and play on its face', () => {
     expect(gem.getAttribute('title')).toBe('Rare');
     expect(document.querySelector('.kb-postcard-play')?.textContent).toBe('Cast');
     expect(new Set(RARITIES.map((r) => gemOf(r))).size).toBe(4);
+    // The legendary star is eight-pointed, far from the uncommon diamond, and carries the text selector so no phone draws it as an emoji.
+    expect(gemOf('legendary')).toBe('\u2734\uFE0E');
   });
   test('every word on a face is art to the layout check: aria-hidden and marked data-kb-art, at every size', () => {
     for (const size of ['fan', 'sheet'] as const) {
@@ -132,5 +134,32 @@ describe('a card\'s kind word', () => {
   test('is the capitalized play where the instance gave no words', () => {
     const set = { ...plain, play: 'set' as const };
     expect([faceOf(plain, undefined, settings).kind, faceOf(set, undefined, settings).kind, facesOf([plain], [], settings)[0]?.kind]).toEqual(['Cast', 'Set', 'Cast']);
+  });
+});
+
+describe('a card the machine no longer has', () => {
+  const back = { mark: '/mark.svg', canvas: '/back.webp' };
+  test('is the instance\'s card back with its words: no art borrowed from a real card, no rarity, alignment or play word', () => {
+    const f = unknownFace('ghost', back);
+    expect(f.name).toBe('A card this machine no longer has');
+    expect(f.unknown).toBe(true);
+    expect(f.art.canvas).toBe('/back.webp');
+    expect(f.art.mark).toBe('/mark.svg');
+    expect(f.kind).toBe('');
+    expect(f.tag).toBe('');
+    const { container } = render(<Postcard face={f} size="fan" />);
+    expect(container.querySelector('.kb-postcard-back')).not.toBeNull();
+    expect(container.querySelector('.kb-postcard-art')).toHaveAttribute('src', '/back.webp');
+    expect(container.querySelector('.kb-postcard-gem, .kb-postcard-tag, .kb-postcard-play')).toBeNull();
+  });
+  test('a back with no picture draws the mark as its emblem, and with no back the glass\'s plain one', () => {
+    const { container } = render(<Postcard face={unknownFace('ghost', { mark: '/mark.svg' })} size="fan" />);
+    expect(container.querySelector('.kb-postcard-emblem img')).toHaveAttribute('src', '/mark.svg');
+    expect(unknownFace('ghost', undefined).art).toEqual({ color: 'var(--kb-glass-neon)', ink: 'var(--kb-glass-ink-neon)' });
+  });
+  test('a refunded one says so, in the glass\'s plain voice: one orb is singular, any other amount plural', () => {
+    expect(refundedFace('bluff', back, 100).name).toBe('Withdrawn: refunded 1.00 orb.');
+    expect(refundedFace('bluff', back, 250).name).toBe('Withdrawn: refunded 2.50 orbs.');
+    expect(refundedFace('bluff', back, 50).unknown).toBe(true);
   });
 });

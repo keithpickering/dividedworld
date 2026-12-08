@@ -4,6 +4,7 @@
  * screen never imports an instance or a backend ("KayfaBB never knows which instance it runs").
  */
 import { createContext, useContext, type ReactNode } from 'react';
+import type { Chance } from './chance.ts';
 import type { Instance } from '../rules/types.ts';
 import type { KayfaApi, ScreenSettings } from './data/api.ts';
 import type { InstanceUi } from './types.ts';
@@ -13,8 +14,8 @@ export interface Kayfa {
   readonly instance: Instance;
   readonly ui: InstanceUi;
   readonly settings: ScreenSettings;
-  /** Where a screen draws its chance from (a marquee picked at mount); absent, `Math.random`. A test fixes it. */
-  readonly random?: () => number;
+  /** Where a screen draws its chance from (a marquee picked at mount, a seed a card keeps). The root builds it; a test fixes it. */
+  readonly chance: Chance;
 }
 
 const KayfaContext = createContext<Kayfa | null>(null);

@@ -3,6 +3,7 @@
  * text and the selection after. The box applies the result; nothing here touches the page.
  */
 import { parse, type BbNode } from '../../bbcode/parse.ts';
+import { asTyped } from '../../bbcode/quoted.ts';
 
 export type Tool = 'bold' | 'italic' | 'underline' | 'strike' | 'link' | 'image' | 'code' | 'list' | 'spoiler' | 'video';
 
@@ -94,22 +95,16 @@ export function framedIn(draft: string): string[] {
 export const framingArgs = (draft: string): [readonly string[]] | [] => { const f = framedIn(draft); return f.length > 0 ? [f] : []; };
 
 /**
- * A selection's words as the quote keeps them: as typed. Words that would read as a tag (`[b]`, `[/quote]`, `[url=...]`) go in `[noparse]`, so the quote holds
- * no markup the post did not show. The cover ends at the first `[/noparse]`, so one inside the words is cut in two there (its `]` goes to a cover of its own),
- * which reads back as the same characters and can never end the cover early.
- */
-function asTyped(words: string): string {
-  if (!/\[\/?[a-z*]/iu.test(words)) return words;
-  return `[noparse]${words.replace(/\[\/noparse\]/giu, (closer) => `${closer.slice(0, -1)}[/noparse][noparse]]`)}[/noparse]`;
-}
-
-/**
  * The draft with a quote of an Act appended on a line of its own: the whole post by its Act, whose markup stays live as written,
  * or, with `selected`, a stretch of its shown words, kept as typed.
  */
 export function quoteText(draft: string, act: string, body: string, selected = false): string {
   const lead = draft === '' || draft.endsWith('\n') ? draft : `${draft}\n`;
-  return `${lead}[quote=${act}]${selected ? asTyped(body) : body}[/quote]\n`;
+  /* A whole post's markup stays live, so whatever it leaves open to the end of its words (an inline spoiler reads the wrapper's closer as text) is closed first, innermost out, and the quote holds exactly the post's words. */
+  const unclosed: string[] = [];
+  if (!selected) parse(body, undefined, undefined, undefined, unclosed);
+  const ends = unclosed.map((name) => `[/${name}]`).join('');
+  return `${lead}[quote=${act}]${selected ? asTyped(body) : body}${ends}[/quote]\n`;
 }
 
 /**
@@ -128,4 +123,16 @@ export function diffRange(before: string, after: string): { readonly start: numb
   while (end > start && tail > start && before.charCodeAt(end - 1) === after.charCodeAt(tail - 1)) { end -= 1; tail -= 1; }
   while (tail < after.length && (surrogate(before, end) || surrogate(after, tail))) { end += 1; tail += 1; }
   return { start, end, insert: after.slice(start, tail) };
+}
+
+/** Whether a tree holds a `cut` (a real quote nested past the parser's cap) at any depth. Walks with its own stack, so no tree is deep enough to matter. */
+export function hasCut(tree: readonly BbNode[]): boolean {
+  const stack: BbNode[] = [...tree];
+  while (stack.length > 0) {
+    const n = stack.pop()!;
+    if (n.type === 'cut') return true;
+    if ('children' in n) stack.push(...n.children);
+    else if (n.type === 'list') for (const item of n.items) stack.push(...item);
+  }
+  return false;
 }

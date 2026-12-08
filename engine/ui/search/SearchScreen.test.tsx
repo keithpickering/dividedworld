@@ -7,6 +7,7 @@ import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { axeViolations, describeViolations } from '../a11y.ts';
+import { ReadFailure } from '../data/api.ts';
 import type { PostHit, SearchCursor, SearchPage, ThreadHit } from '../data/api.ts';
 import type { CardUi } from '../cards/types.ts';
 import { LoadedSearch } from '../loaded.tsx';
@@ -55,7 +56,8 @@ describe('the form', () => {
     expect(within(form).getByRole('group', { name: 'Show results as' })).toBeInTheDocument();
     expect(within(form).getByRole('radio', { name: 'posts' })).toBeChecked();
     expect(within(form).getByRole('radio', { name: 'threads' })).not.toBeChecked();
-    expect(within(form).getByRole('button', { name: 'Search' })).toBeInTheDocument();
+    expect(within(form).getByRole('button', { name: 'Search' })).toHaveAttribute('data-kb-accent', 'search');
+    expect(within(form).getByRole('button', { name: 'Search' })).toHaveAttribute('data-kb-primary', '');
     expect(form).toHaveTextContent('Quote a phrase, put - before a word to leave it out, and use or between words to match either.');
     expect(screen.queryByTestId('search-count')).toBeNull();
     expect(posts).not.toHaveBeenCalled();
@@ -258,11 +260,17 @@ describe('a short page is not the end', () => {
 
 describe('review fixes', () => {
   test('Q-2: a search that could not reach the server says so, not that the words were wrong', async () => {
-    open('/search?q=zzz', { posts: new TypeError('Failed to fetch') });
+    open('/search?q=zzz', { posts: new ReadFailure('silent') });
     const note = await screen.findByText('The search could not reach the server. Check your connection and try again.');
     expect(note.closest('.kb-notice')).toHaveAttribute('data-kb-tone', 'refusal');
     expect(screen.queryByText(/Check the dates and the words/)).toBeNull();
     expect(screen.getByRole('search', { name: 'Search the boards' })).toBeInTheDocument();
+  });
+
+  test('a search the server answered with an error is not said to have bad words', async () => {
+    open('/search?q=zzz', { posts: new ReadFailure('server') });
+    expect(await screen.findByText('The search could not reach the server. Check your connection and try again.')).toBeInTheDocument();
+    expect(screen.queryByText(/Check the dates and the words/)).toBeNull();
   });
 
   test('Q-1: a page number is shown only for a page walked in this search, not for one typed into the address', async () => {

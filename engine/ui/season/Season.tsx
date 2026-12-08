@@ -40,6 +40,7 @@ export { seasonAt, type SeasonTab };
 const TABS: readonly { readonly key: SeasonTab; readonly label: string }[] = [{ key: 'rankings', label: 'Rankings' }, { key: 'news', label: 'News' }];
 
 
+/** A place in words, by the place itself (never the row's index): places are dense (#453), so a tie at first is two Firsts and the next row Second. */
 const PLACES = ['First', 'Second', 'Third'];
 const BBCODE = /\[\/?[a-z*]+(?:=[^\]]*)?\]/giu;
 /** A post's first words for a quotation: its markup left out, cut where a long one runs on. */
@@ -72,10 +73,10 @@ function ClassChip({ cls, name }: { readonly cls: string; readonly name: string 
   return <span className="kb-rankings-class kb-glass-skew-tag" data-kb-kind="revealed" style={look}><span className="kb-glass-upright">{name}</span></span>;
 }
 
-/** What a result's player made public of its class that season: the last class it revealed, and whether a Turn was announced after. */
-function stated(r: SeasonResult): { readonly cls: string; readonly turned: boolean } | null {
+/** What a result's player made public of its class that season: the last class it revealed, none where a Turn was announced after it. */
+function stated(r: SeasonResult): { readonly cls: string } | null {
   const f = finalClass(r.shown);
-  return f === null ? null : { cls: f.cls, turned: f.turnedAt !== null };
+  return f === null ? null : { cls: f.cls };
 }
 
 function Results({ item, own, className }: { readonly item: SeasonNewsItem; readonly own: ReadonlySet<Id>; readonly className: (key: string) => string }) {
@@ -83,18 +84,20 @@ function Results({ item, own, className }: { readonly item: SeasonNewsItem; read
     <>
       <h3>Season {item.season} results</h3>
       <p>The final standings, and the class each player made public that season. Never who played them.</p>
+      {/* The podium is the placed masks alone (#492): a season where none finished above 0 gave no place. */}
+      {item.top.length === 0 && <p>No character finished above 0 Aura, so none took a place.</p>}
       {item.top.length > 0 && (
         <ol className="kb-season-podium-list">
-          {item.top.map((r, i) => {
+          {item.top.map((r) => {
             const s = stated(r);
             return (
               <li key={r.character} className="kb-glass-cut-dialog kb-season-podium">
-                <span className="kb-season-place">{PLACES[i] ?? `Place ${r.place}`}</span>
-                <b className="kb-season-name"><GlassLink to={`/c/${encodeURIComponent(r.character)}`}>{r.name}</GlassLink></b>
+                <span className="kb-season-place">{PLACES[r.place - 1] ?? `Place ${r.place}`}</span>
+                <b className="kb-season-name kb-glass-display-face"><GlassLink to={`/c/${encodeURIComponent(r.character)}`}>{r.name}</GlassLink></b>
                 <span className="kb-season-standing">
                   {figure(r.standing)}
                   {' · '}
-                  {s ? <>was a <ClassChip cls={s.cls} name={className(s.cls)} />{s.turned && <> and has Turned since</>}</> : 'class not revealed'}
+                  {s ? <>was a <ClassChip cls={s.cls} name={className(s.cls)} /></> : 'class not revealed'}
                 </span>
                 {own.has(r.character) && <Yours />}
               </li>
@@ -107,8 +110,9 @@ function Results({ item, own, className }: { readonly item: SeasonNewsItem; read
   );
 }
 
-function Names({ names, own, verb, className }: { readonly names: readonly TallyName[]; readonly own: ReadonlySet<Id>; readonly verb: 'debuted' | 'turned'; readonly className: (key: string) => string }) {
-  const one = names.length === 1 ? names[0]! : null;
+/** `total` is how many the item stands for where `names` is only the first of them (a Roster Report entry lists 20 of however many Turns took effect); the rest are said as a count. */
+function Names({ names, own, verb, className, total = names.length }: { readonly names: readonly TallyName[]; readonly own: ReadonlySet<Id>; readonly verb: 'debuted' | 'turned'; readonly className: (key: string) => string; readonly total?: number }) {
+  const one = names.length === 1 && total <= 1 ? names[0]! : null;
   const profile = (n: TallyName) => <GlassLink className="kb-season-link" to={`/c/${encodeURIComponent(n.character)}`}>{n.name}</GlassLink>;
   const turn = (n: TallyName) => (
     <>
@@ -132,12 +136,25 @@ function Names({ names, own, verb, className }: { readonly names: readonly Tally
   }
   return (
     <>
-      <h3>{names.length} characters {verb}</h3>
+      <h3>{Math.max(total, names.length)} characters {verb}</h3>
       <ul className="kb-season-names">
         {names.map((n) => (
           <li key={n.character}>{profile(n)}{verb === 'turned' && turn(n)}{own.has(n.character) && <> <Yours /></>}</li>
         ))}
       </ul>
+      {total > names.length && <p>and {total - names.length} more</p>}
+    </>
+  );
+}
+
+/** A Roster Report entry that named Turns taking effect: the Turns as a tally lists them, and a link to the entry's first post, where the whole report is. */
+function RosterTurns({ item, own, className, perPage }: { readonly item: SeasonNewsItem; readonly own: ReadonlySet<Id>; readonly className: (key: string) => string; readonly perPage: number }) {
+  const entry = item.act !== null && item.thread !== null && item.seq !== null ? threadHref(item.thread, pageOf(item.seq, perPage), item.seq) : null;
+  const total = Math.max(item.count ?? item.turns.length, item.turns.length);
+  return (
+    <>
+      <Names names={item.turns} own={own} verb="turned" className={className} total={total} />
+      {entry !== null && <p><GlassLink className="kb-season-link" to={entry}>{`Read the Roster Report entry of ${dayAndTime(item.at)}, ${total} ${total === 1 ? 'Turn' : 'Turns'}`}</GlassLink></p>}
     </>
   );
 }
@@ -207,6 +224,7 @@ export function News({ items, mine, season, perPage, more, onMore, busy = false,
               const keys = newsKeys(item);
               const row = (key: string, body: React.ReactNode) => <Row key={key} at={item.at} entering={entering?.(key)}>{body}</Row>;
               if (item.kind === 'results') return [row(keys[0]!, <Results item={item} own={own} className={className} />)];
+              if (item.kind === 'roster') return [row(keys[0]!, <RosterTurns item={item} own={own} className={className} perPage={perPage} />)];
               if (item.kind === 'tally') {
                 /* newsKeys lists the debuts' row, where there are debuts, then the Turns' row, where there are Turns. */
                 const [debuts, turns] = item.debuts.length > 0 ? [keys[0]!, keys[1]] : [undefined, keys[0]];

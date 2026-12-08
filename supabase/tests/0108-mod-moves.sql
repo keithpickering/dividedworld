@@ -63,9 +63,9 @@ declare
 begin
   seed := jsonb_build_object(
     'settings', jsonb_build_object('systemEnabled', true, 'structuralHoldHours', 24,
-      'modBots', jsonb_build_object('allowanceMost', 3, 'ruleDaysMost', 7, 'visitHours', jsonb_build_object('least', 2, 'most', 12), 'patrolsPerDay', 6, 'patrolSample', 5,
+      'modBots', jsonb_build_object('allowanceMost', 3, 'ruleDaysMost', 7, 'visitHours', jsonb_build_object('least', 2, 'most', 12), 'patrolsPerDay', 6, 'patrolSample', 5, 'patrolPool', 20,
         'reportPrice', 25, 'reportsPerDay', 3, 'judgmentsPerDay', 60, 'filingLinesPerDay', 60, 'appealPrice', 50, 'tailHours', 24,
-        'cap', jsonb_build_object('punishments', 3, 'days', 7), 'filingCron', '*/5 * * * *', 'filingGraceMinutes', 10),
+        'cap', jsonb_build_object('punishments', 3, 'days', 7), 'filingCron', '*/5 * * * *', 'filingGraceMinutes', 10, 'quizQuestionsPerDay', 60, 'quizWriteMinutes', 15, 'concessionsPerDay', 60, 'concessionWriteMinutes', 15),
       'warnBar', jsonb_build_object('size', 10, 'bands', jsonb_build_object('minor', 2, 'moderate', 4, 'severe', 7), 'decay', jsonb_build_object('unit', 'day', 'count', 14), 'banDays', jsonb_build_array(1, 3, 7)),
       'systemLines', jsonb_build_object('moveLanded', jsonb_build_array('It is done: {move}.'), 'ruleSet', jsonb_build_array('On {board}: {rule}.')),
       'systemMoveWords', jsonb_build_object('renameBoard', 'the renaming of a board to "{name}"', 'setRule', 'a rule')),
@@ -404,7 +404,7 @@ begin
   if sched is distinct from '7,37 * * * *' then raise exception 'the filing run is scheduled at %', sched; end if;
   if cmd !~ '/functions/v1/staff' or cmd !~ 'kayfabb_jobs_key' or cmd ~ 'kayfabb_service_key' then raise exception 'the filing job: %', cmd; end if;
   delete from vault.decrypted_secrets where name in ('kayfabb_functions_url', 'kayfabb_service_key', 'kayfabb_jobs_key');
-  delete from net.http_request_queue;
+  delete from net.http_request_queue where true;
   execute cmd;
   if exists (select 1 from net.http_request_queue) then raise exception 'the filing job sent a request with no secrets'; end if;
   insert into vault.decrypted_secrets values ('kayfabb_functions_url', 'https://project.example');

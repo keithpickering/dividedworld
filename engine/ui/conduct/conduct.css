@@ -1,0 +1,52 @@
+/*
+ * The code of conduct (Conduct.tsx): the account screens' frame (account.css: the heading, the panel, the lead) with each section ruled off
+ * under the lead, its bold sentence a heading and its words below, set like the guide's prose (guide.css). Sizes are the glass's tokens and
+ * rem, and the rule is a hairline like the account rows' (engine/ui/glass/board.test.tsx reads this file for font sizes).
+ */
+/* world: glass */
+
+.kb-conduct-section {
+  padding-block: var(--kb-glass-space-m);
+  border-top: 1px solid color-mix(in srgb, var(--kb-glass-text) 22%, transparent);
+}
+
+.kb-conduct-title {
+  margin: 0 0 var(--kb-glass-space-xs);
+  font-size: var(--kb-glass-type-lead-size);
+  font-weight: var(--kb-glass-weight-strong);
+}
+
+.kb-conduct-text p {
+  margin: 0 0 var(--kb-glass-space-s);
+}
+
+.kb-conduct-text h3,
+.kb-conduct-text h4,
+.kb-conduct-text h5,
+.kb-conduct-text h6 {
+  margin: var(--kb-glass-space-l) 0 var(--kb-glass-space-xs);
+  font-size: var(--kb-glass-type-lead-size);
+  font-weight: var(--kb-glass-weight-strong);
+  color: var(--kb-glass-neon-text);
+}
+
+.kb-conduct-text ul,
+.kb-conduct-text ol {
+  margin: 0 0 var(--kb-glass-space-s);
+  padding-left: var(--kb-glass-space-xl);
+}
+
+.kb-conduct-text li {
+  margin: var(--kb-glass-space-xs) 0;
+}
+
+.kb-conduct-text blockquote {
+  margin: 0 0 var(--kb-glass-space-s);
+  padding-left: var(--kb-glass-space-m);
+  color: var(--kb-glass-text-2);
+  box-shadow: inset 3px 0 0 var(--kb-glass-neon);
+}
+
+.kb-conduct-text blockquote p:first-child {
+  margin-top: 0;
+}

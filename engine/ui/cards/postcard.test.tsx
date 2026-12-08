@@ -212,17 +212,50 @@ describe('the back', () => {
     expect(render(<PostcardBack size="sheet" />).container.querySelector('img')).toBeNull();
   });
 
-  test('a hit sets data-hit, and the caller names it', () => {
-    const { container } = render(<PostcardBack size="fan" hit aria-label="A face-down postcard" />);
-    const back = container.firstElementChild!;
-    expect(back.hasAttribute('data-hit')).toBe(true);
-    expect(back.getAttribute('aria-label')).toBe('A face-down postcard');
+  /* The instance may give the back its picture (docs/plans/2026-11-11-rendered-card-back-design.md): the picture holds the emblem. */
+  test('with a picture it draws that, as a face draws its art, and no separate mark though one is given', () => {
+    const { container } = render(<PostcardBack size="sheet" mark="/coin.svg" canvas="/back.webp" />);
+    const back = container.firstElementChild as HTMLElement;
+    const imgs = back.querySelectorAll('img');
+    expect(imgs.length).toBe(1);
+    expect(imgs[0]!.className).toBe('kb-postcard-art');
+    expect(imgs[0]!.getAttribute('src')).toBe('/back.webp');
+    expect(imgs[0]!.getAttribute('alt')).toBe('');
+    expect(imgs[0]!.getAttribute('aria-hidden')).toBe('true');
+    expect(imgs[0]!.getAttribute('decoding')).toBe('async');
+    expect(imgs[0]!.closest('.kb-postcard-canvas')).not.toBeNull();
+    expect(back.querySelector('.kb-postcard-emblem')).toBeNull();
+    expect(back.hasAttribute('data-kb-pictured')).toBe(true);
+    expect(back.textContent).toBe('');
   });
 
-  test('is drawn in the glass\'s text and field, and gold on a hit', () => {
+  /*
+   * Every back is the same back (the owner, 2026-11-11, on #455: a hit pull's own back shown only while a pack opens "could convince
+   * a user their face-down card will look orange"). So a back takes nothing that could tell one card's from another's.
+   */
+  test('nothing marks a hit pull\'s back: a back has no such attribute, and its props no such field', () => {
+    const { container } = render(<PostcardBack size="sheet" mark="/coin.svg" canvas="/back.webp" />);
+    expect(container.firstElementChild!.hasAttribute('data-hit')).toBe(false);
+    const source = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'Postcard.tsx'), 'utf8');
+    const props = source.slice(source.indexOf('export interface PostcardBackProps'), source.indexOf('export function PostcardBack'));
+    expect(props).not.toMatch(/\bhit\w*\??:/u);
+  });
+
+  test('the stylesheet lays no smoke under a pictured back, so a late picture shows the plain field and not a second back', () => {
+    const rule = css.match(/\.kb-postcard-back\[data-kb-pictured\]\s+\.kb-postcard-canvas\s*\{([^}]*)\}/u);
+    expect(rule, 'a rule for a pictured back\'s canvas').not.toBeNull();
+    expect(rule![1]).toMatch(/background-image:\s*none/u);
+  });
+
+  test('the caller names it', () => {
+    const { container } = render(<PostcardBack size="fan" aria-label="A face-down postcard" />);
+    expect(container.firstElementChild!.getAttribute('aria-label')).toBe('A face-down postcard');
+  });
+
+  test('is drawn in the glass\'s text and field, and the stylesheet has no other back', () => {
     expect(css).toMatch(/\.kb-postcard-back\s*\{[^}]*--kb-card-color:\s*var\(--kb-glass-text-hi\)/u);
     expect(css).toMatch(/\.kb-postcard-back\s+\.kb-postcard-canvas[^{]*\{[^}]*var\(--kb-glass-field\)/u);
-    expect(css).toMatch(/\.kb-postcard-back\[data-hit\][^{]*\{[^}]*var\(--kb-glass-ready\)/u);
+    expect(css).not.toMatch(/\.kb-postcard-back\[data-hit\]/u);
   });
 
   const rule = (selector: string) => new RegExp(`${selector.replace(/[.[\]]/gu, '\\$&')}\\s*\\{([^}]*)\\}`, 'u').exec(css)?.[1] ?? '';
@@ -255,9 +288,6 @@ describe('the back', () => {
     expect(layer).toMatch(/background-size:\s*100% 100%,\s*[\d.]+rem [\d.]+rem,\s*[\d.]+rem [\d.]+rem/u);
   });
 
-  test('glows in the machine\'s gold on a hit', () => {
-    expect(rule('.kb-postcard-back[data-hit]')).toMatch(/--kb-back-glow:\s*var\(--kb-glass-ready\)/u);
-  });
 });
 
 describe('the stylesheet', () => {
@@ -292,12 +322,16 @@ describe('the frame says how a card is played', () => {
     expect(has(played('use'), '.kb-postcard-fold')).toBe(false);
   });
 
-  test('each type\'s frame is drawn, a Set\'s outside ring and a Use\'s dashed one, never under 1.5px', () => {
+  test('each type\'s frame is drawn inside the one outline, a Set\'s second line and a Use\'s dashed one, never under 1.5px', () => {
+    /* The outline is one ring's width at every size, and each type's line is that width or a border no thinner (docs/plans/2026-11-12-card-frame-outline.md). */
+    for (const width of [.../--kb-pc-ring:\s*([\d.]+)px/gu[Symbol.matchAll](css)].map((m) => Number(m[1]))) expect(width).toBeGreaterThanOrEqual(1.5);
+    expect(body('.kb-postcard')).toMatch(/--kb-pc-ring:\s*1\.5px/u);
     /* A shadow keeps 1.5px at a pixel ratio of 1, where a border of that width is floored to 1px. */
-    expect(body(".kb-postcard[data-kb-play='set']::before")).toMatch(/box-shadow:\s*0 0 0 (?:1\.5|[2-9])px var\(--kb-card-color\)/u);
+    expect(body(".kb-postcard[data-kb-play='set']::before")).toMatch(/box-shadow:\s*0 0 0 var\(--kb-pc-ring\) var\(--kb-card-color\)/u);
     expect(/\[data-kb-play='set'\]::before\s*\{([^}]*)\}/u.exec(css.slice(0, css.indexOf('@media (forced-colors')))![1]).not.toMatch(/border:/u);
-    expect(body(".kb-postcard[data-kb-play='use']::before")).toMatch(/border:\s*(?:1\.5|[2-9])px dashed var\(--kb-card-color\)/u);
-    expect(body(".kb-postcard[data-kb-play='set']::before,\n.kb-postcard[data-kb-play='use']::before")).toMatch(/inset:\s*-/u);
+    expect(body(".kb-postcard[data-kb-play='use']::before")).toMatch(/border:\s*(?:1\.5|[2-9])px dashed var\(--kb-pc-line\)/u);
+    /* A Use's box is the outline's own, never a fixed length outside the card (e2e/card-frames.spec.ts measures it, and a Set's inside the card). */
+    expect(body(".kb-postcard[data-kb-play='use']::before")).toMatch(/inset:\s*calc\(-1 \* var\(--kb-pc-ring\)\)/u);
     expect(body(".kb-postcard[data-kb-play='cast']::before")).toBe('');
     expect(body('.kb-postcard-fold')).toMatch(/left:\s*0/u);
     /* Above the canvas (z-index 0), which is later in the markup, and below the words; one flat fill. */
@@ -313,4 +347,23 @@ describe('the frame says how a card is played', () => {
     expect(forced).toMatch(/data-kb-play='use'\]::before[^{]*\{[^}]*CanvasText/u);
     expect(forced).toMatch(/\.kb-postcard-fold[^{]*\{[^}]*CanvasText/u);
   });
+
+  /* A Use's ring is not painted, so a rule that paints a card's ring itself would lay a solid ring under its dashes: every such rule reads the card's own ring. */
+  test('no other stylesheet of the engine paints a card\'s ring in a width or color of its own', () => {
+    expect(ringFaults(path.join(path.dirname(fileURLToPath(import.meta.url)), '..'))).toEqual([]);
+  });
 });
+
+/** Each rule under `root`, outside postcard.css, that paints a ring on a card (a shadow with no offset or blur) in a width or color of its own. */
+function ringFaults(root: string): string[] {
+  const faults: string[] = [];
+  for (const file of fs.readdirSync(root, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.css') && path.basename(f) !== 'postcard.css' && !f.includes('node_modules'))) {
+    for (const m of fs.readFileSync(path.join(root, file), 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '').matchAll(/([^{}]+)\{([^{}]*)\}/gu)) {
+      if (!/\.kb-postcard(?![-\w])/u.test(m[1]!)) continue;
+      for (const shadow of /box-shadow:([^;]*)/u.exec(m[2]!)?.[1]?.split(/,(?![^(]*\))/u) ?? []) {
+        if (/^\s*0 0 0 \S/u.test(shadow) && !shadow.includes('inset') && shadow.trim() !== '0 0 0 var(--kb-pc-ring) var(--kb-pc-ring-color)') faults.push(`${file}: ${m[1]!.trim()} { ${shadow.trim()} }`);
+      }
+    }
+  }
+  return faults;
+}

@@ -8,8 +8,10 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Act, Estimate, EffectState, Id, KayfaApi, Log, MyCharacter } from '../data/api.ts';
-import { estimateActIds, type LogDoc } from '../glass-docs.ts';
+import { estimateActIds, playsCutAsked, type LogDoc } from '../glass-docs.ts';
+import { useKayfa } from '../context.tsx';
 import { useNavigation } from '../router.tsx';
+import { useBoxOpens } from './useBoxOpens.ts';
 import { actsFollowed, actsNamed, type LogData } from './lines.ts';
 
 /** Two pages as one: the older page's rows after the newer's, each settlement once, and the older page's cursor. */
@@ -18,10 +20,14 @@ export function mergeLogs(newer: Log, older: Log): Log {
   return {
     settlements: [...newer.settlements, ...older.settlements.filter((s) => !have.has(s.id))],
     wallet: [...newer.wallet, ...older.wallet],
+    ...(newer.crowd === undefined && older.crowd === undefined ? {} : { crowd: [...(newer.crowd ?? []), ...(older.crowd ?? [])] }),
     cards: [...newer.cards, ...older.cards],
     packs: [...newer.packs, ...older.packs],
     playsOnMine: [...newer.playsOnMine, ...older.playsOnMine],
     writes: [...newer.writes, ...older.writes],
+    ...(newer.ballots === undefined && older.ballots === undefined ? {} : { ballots: [...(newer.ballots ?? []), ...(older.ballots ?? [])] }),
+    ...(newer.pollCloses === undefined && older.pollCloses === undefined ? {} : { pollCloses: [...(newer.pollCloses ?? []), ...(older.pollCloses ?? [])] }),
+    ...(newer.moved === undefined && older.moved === undefined ? {} : { moved: [...(newer.moved ?? []), ...(older.moved ?? [])] }),
     saves: [...newer.saves, ...older.saves],
     setEnds: [...newer.setEnds, ...older.setEnds],
     caught: [...newer.caught, ...older.caught],
@@ -31,6 +37,9 @@ export function mergeLogs(newer: Log, older: Log): Log {
     groupMoves: [...newer.groupMoves, ...older.groupMoves],
     reports: [...newer.reports, ...older.reports],
     appeals: [...newer.appeals, ...older.appeals],
+    cosmetics: [...newer.cosmetics, ...older.cosmetics],
+    ...(newer.gives === undefined && older.gives === undefined ? {} : { gives: [...(newer.gives ?? []), ...(older.gives ?? [])] }),
+    falls: [...newer.falls, ...older.falls],
     before: older.before,
   };
 }
@@ -64,6 +73,10 @@ export async function around(api: KayfaApi, log: Log, own: LogData): Promise<Log
     if (followed.length === 0) break;
     for (const a of await api.actsById(followed)) acts.set(a.id, a);
   }
+  /* What cut a Gimmick the page shows: its Act is named by no row of this page when the row that names it (a play on the player's post) is on another. Only the plays of this page's own cards, and those its cuts name, are asked (`own` holds the pages read before), once. It decides a fact, so its failure fails the page as `actsById`'s does. */
+  const held = new Set(playsCutAsked(own.log, own.acts.values()));
+  const gimmicks = playsCutAsked(log, acts.values()).filter((p) => !held.has(p));
+  if (gimmicks.length > 0) for (const a of await api.actsCutting(gimmicks)) acts.set(a.id, a);
   const names = new Map(own.names);
   const staff = new Set(own.staff ?? []);
   /* A play beyond a post carries its target's name (play_card, 0056); one written without reads it as it stands, so only those are asked
@@ -77,7 +90,9 @@ export async function around(api: KayfaApi, log: Log, own: LogData): Promise<Log
   }
   /* A face-down card's Who names characters its setter's own line says by name (castWaits), though none of them is on the page. */
   const whoNamed = log.cards.flatMap((c) => c.who ?? []);
-  const others = [...new Set([...acts.values()].map((a) => a.character).concat(unnamed.character, whoNamed).filter((c): c is Id => c !== null && !ids.includes(c) && !names.has(c)))];
+  /* A draw's drawer and a wash's washer are named by the lines about them, though none of their Acts is read (a draw's strokes stay out of the page). */
+  const drawn = [...(log.draws ?? []), ...(log.wallsDrawn ?? [])].map((r) => r.character);
+  const others = [...new Set([...acts.values()].map((a) => a.character).concat(unnamed.character, whoNamed, drawn).filter((c): c is Id => c !== null && !ids.includes(c) && !names.has(c)))];
   for (const part of await Promise.all(inChunks(others).map((chunk) => orElse(api.characters(chunk), [])))) for (const c of part) { names.set(c.id, c.name); if (c.staff !== undefined) staff.add(c.id); }
   const titles = new Map(own.titles);
   const threads = [...new Set(own.turns.map((t) => acts.get(t.act)?.thread).concat(unnamed.thread).filter((t): t is Id => t !== undefined && !titles.has(t)))];
@@ -112,7 +127,9 @@ export function logDataOf(doc: LogDoc, mine: readonly MyCharacter[], nextSettlem
   return {
     log: page.log, mine, estimate, standings: page.standings, season: page.season, nextSettlement,
     turns: page.turns.filter((t) => mine.some((c) => c.id === t.character && Date.parse(c.classSince) === Date.parse(t.at))),
-    acts: new Map([...page.acts, ...(doc.estimateActs ?? [])].map((a) => [a.id, a])), names, staff, titles, states,
+    acts: new Map([...page.acts, ...(doc.estimateActs ?? []), ...(doc.conduct?.acts ?? [])].map((a) => [a.id, a])), names, staff, titles: new Map([...titles, ...(doc.conduct?.titles ?? [])]), states,
+    ...(doc.conduct ? { conduct: doc.conduct.rows } : {}),
+    ...(page.gives === undefined ? {} : { gives: new Map(page.gives.map((g) => [g.box, g] as const)) }),
   };
 }
 
@@ -136,12 +153,17 @@ interface Held {
  */
 export function useLog(api: KayfaApi, doc: LogDoc, mine: readonly MyCharacter[], nextSettlement: string | null) {
   const { track } = useNavigation();
+  const { instance } = useKayfa();
   const [held, setHeld] = useState<Held>(() => heldOf(doc, mine, nextSettlement));
   const current = held.doc === doc ? held : heldOf(doc, mine, nextSettlement);
   if (current !== held) setHeld(current);
 
-  const data = useMemo<LogData>(() => ({ ...logDataOf(doc, mine, nextSettlement, current.estimate), log: current.log, acts: current.acts, names: current.names, staff: current.staff, titles: current.titles, states: current.states }),
-    [doc, mine, nextSettlement, current]);
+  /* What the boxes hold: the document's (`log_page`, the first page's) and each older page's own (`Log.gives`, `my_gives`). */
+  const data = useMemo<LogData>(() => {
+    const own = logDataOf(doc, mine, nextSettlement, current.estimate);
+    const gives = current.log.gives === undefined ? own.gives : new Map([...(own.gives ?? []), ...current.log.gives.map((g) => [g.box, g] as const)]);
+    return { ...own, ...(gives === undefined ? {} : { gives }), log: current.log, acts: current.acts, names: current.names, staff: current.staff, titles: current.titles, states: current.states };
+  }, [doc, mine, nextSettlement, current]);
 
   /* The estimate that was not in time fills in when it lands; the Acts its lines name, which the page did not, are read then. */
   useEffect(() => {
@@ -158,6 +180,16 @@ export function useLog(api: KayfaApi, doc: LogDoc, mine: readonly MyCharacter[],
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each document
   }, [api, doc]);
+
+  /* The opens of the boxes the player's lines are about (useBoxOpens): added to the Acts the lines read. The boxes left on the player's posts, and the boxes the player's own characters left (the box's own `played` row says which, whatever it holds: a gear leaves no row of its own), whose open says what was inside and what became of it. One read for the page's boxes, asked once for each box (useBoxOpens). */
+  const wraps = useCallback((key: unknown) => instance.cards.some((c) => c.wraps === true && c.key === key), [instance.cards]);
+  const authored = useMemo(() => new Set(current.log.playsOnMine.filter((p) => p.reach === 'post' && wraps(current.acts.get(p.play)?.payload.card)).map((p) => p.play)), [current.log.playsOnMine, current.acts, wraps]);
+  const boxes = useMemo(() => [...new Set([...authored, ...current.log.cards.flatMap((c) => {
+    const play = c.kind === 'played' && c.act !== null ? current.acts.get(c.act) : undefined;
+    return play?.kind === 'card' && wraps(play.payload.card) ? [play.id] : [];
+  })])], [authored, current.log.cards, current.acts, wraps]);
+  useBoxOpens(api, doc, boxes,
+    (forDoc, opens) => setHeld((now) => (now.doc !== forDoc ? now : { ...now, acts: new Map([...now.acts, ...opens.map((a) => [a.id, a] as const)]) })));
 
   const older = useCallback(() => {
     if (current.older === 'loading' || current.log.before === null) return;

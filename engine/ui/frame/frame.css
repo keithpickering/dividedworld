@@ -7,9 +7,40 @@
  * is the glass's and spans the window. On a phone the links fold behind Boards, a 44px control, as
  * the Phone board draws it.
  */
+/*
+ * The frame clips sideways at the window's edge, as the glass's column does (glass/shell.css), so nothing on a board page widens the
+ * window, however far it runs past it: a game effect that leaves its post (a peek's flap folded back past a strip at the window's
+ * right edge) is cut where the screen ends. Without it, a phone widens its layout viewport to hold the overflow, and the HUD, fixed
+ * to that viewport's sides, widens with it. `clip` makes no scroll container, so the sticky and fixed things inside the frame keep
+ * the window as theirs.
+ */
+/* world: board */
+
+/*
+ * The browser toolbar (Toolbar.tsx) is fixed to the window's top, so the page under it is padded by its height, and anchors and focus scroll
+ * clear of it. Anything sticky on a board page sticks below it (var(--kb-toolbar-height, 0px)). Set on the root only where a toolbar is drawn,
+ * so a page with none (the glass's own shell) keeps its top. It is in rem, so the row grows with the player's text size
+ * (the toolbar's type is rem too) and nothing in it clips at 200%; 1.875rem is 30px at the default size.
+ */
+:root:has(.kb-tb) {
+  --kb-toolbar-height: 1.875rem;
+  scroll-padding-top: calc(var(--kb-toolbar-height) + 8px);
+}
+
 .kb-frame {
   --kb-hud-height: 3.4em;
+  overflow-x: clip;
+  padding-top: var(--kb-toolbar-height, 0px);
 }
+
+/* world: glass */
+
+/* The glass host (glass-host.ts) draws no box of its own: what it holds is fixed glass, laid out as if it were the frame's child. */
+.kb-glass-host {
+  display: contents;
+}
+
+/* world: board */
 
 .kb-banner {
   display: flex;
@@ -17,11 +48,53 @@
   justify-content: space-between;
   align-items: baseline;
   gap: 0.4em 1.2em;
-  /* The banner and the boards' bar are one block (the board-look design): the banner's ground, then the bar's, one frame round both. */
-  background: var(--kb-banner-bg);
+  /*
+   * The banner and the boards' bar are one block (the board-look design): the banner's ground, then the bar's, one frame round both.
+   * A theme's glow (--kb-banner-glow) lies over the ground, under everything else. A theme's art (BannerArt, engine/ui/types.ts: the root's --kb-banner-art-* properties, set by applyAppearance) is tiled across the
+   * banner's foot over that ground, still where motion is reduced, and the foot is lowered by its `clear` so the words stand above it
+   * on the ground contrast.ts holds them on; every rule that sets the banner's padding adds it. A theme's scene (--kb-banner-scene, layers
+   * of inline SVG) lies between the art and the ground, and its own clear lowers the foot the same way: the larger of the two is added. With
+   * no art and no scene the layers are none and the foot is the banner's own.
+   */
+  --kb-banner-art-now: var(--kb-banner-art-moving);
+  /* The glow (tokens.css) at this width: a phone's is its own (the phone block below). */
+  --kb-banner-glow-now: var(--kb-banner-glow);
+  /* The scene, or while a theme's toy is on (Frame.tsx marks the banner) the scene the theme leaves under it, since the toy draws what moves. */
+  --kb-banner-scene-now: var(--kb-banner-scene);
+  position: relative;
+  background: var(--kb-banner-art-now, none) left bottom / auto var(--kb-banner-art-height, 0px) repeat-x, var(--kb-banner-scene-now), var(--kb-banner-glow-now), var(--kb-banner-bg);
   border: 1px solid var(--kb-frame);
-  padding: 16px 18px;
+  padding: calc(var(--kb-banner-pad) + 10px) 18px calc(var(--kb-banner-pad) + 10px + max(var(--kb-banner-art-clear, 0px), var(--kb-banner-scene-clear)));
   margin-top: 18px;
+  /* The banner and the bar under it are one box: the banner takes the top corners, the bar the bottom ones. */
+  border-radius: var(--kb-radius) var(--kb-radius) 0 0;
+}
+
+.kb-banner[data-kb-toy] {
+  --kb-banner-scene-now: var(--kb-banner-scene-under-toy);
+}
+
+/*
+ * A theme's toy (BannerToy.tsx): a layer over the whole banner, clipped to its rounded box, under its words in the tab order's sense
+ * only. The layer takes no press; the toy gives presses back to what it means to be pressed, so the name, the search box and the
+ * Boards button under it are pressed as ever.
+ */
+.kb-banner-toy {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  border-radius: inherit;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-kb-motion="full"]) .kb-banner {
+    --kb-banner-art-now: var(--kb-banner-art-still);
+  }
+}
+
+:root[data-kb-motion="reduce"] .kb-banner {
+  --kb-banner-art-now: var(--kb-banner-art-still);
 }
 
 .kb-banner,
@@ -31,25 +104,19 @@
   margin-inline: auto;
 }
 
+/* The ring round what stands on the banner's own ground, held there (contrast.ts); the search box's suggestions hang below on a ground of their own. */
+.kb-masthead :focus-visible,
+.kb-banner-search .kb-search-input:focus-visible,
+.kb-banner-search > .kb-button:focus-visible,
+.kb-banner > .kb-menu-button:focus-visible {
+  outline-color: var(--kb-banner-focus);
+}
+
 /*
- * The loading meter, beside the host in the banner (Loading.tsx): a 96 by 12 well, sunken, with a fill of
- * blocks 8px wide and 2px apart. Its colors are the game piece's own tokens (engine/ui/tokens.css).
+ * The loading meter is the toolbar's (Toolbar.tsx, toolbar.css), a 96 by 12 well, sunken, with a fill of blocks 8px wide and 2px apart. Its
+ * colors are the game piece's own tokens (engine/ui/tokens.css). The rules stay here, with the meter's motion rules below, because the meter's
+ * markup and the tests that find it are unchanged by the move from the banner.
  */
-.kb-address {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-  min-width: 0;
-  font-size: var(--kb-size-small);
-}
-
-/* The host is never cut short: a long one (or a large text size) folds anywhere, and the meter drops under it where the two do not fit a row. */
-.kb-address-text {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
 .kb-meter {
   box-sizing: border-box;
   flex: none;
@@ -60,6 +127,7 @@
   background: var(--kb-meter-face);
   border: 1px solid;
   border-color: var(--kb-meter-lo) var(--kb-meter-hi) var(--kb-meter-hi) var(--kb-meter-lo);
+  border-radius: var(--kb-radius);
   box-shadow: inset 1px 1px 0 var(--kb-meter-dark);
 }
 
@@ -67,6 +135,8 @@
   display: block;
   height: 100%;
   background: repeating-linear-gradient(90deg, var(--kb-meter-fill) 0 8px, transparent 8px 10px);
+  /* Inside the meter's edge, so the blocks follow its rounded corners (the browser clamps it to the fill's own height). */
+  border-radius: var(--kb-radius-inner);
   transition: width 0.12s steps(3);
 }
 
@@ -85,11 +155,50 @@
 }
 
 /*
- * On a phone the Boards control stays beside the name, as the Phone board draws it, and the host with its meter takes the row under them.
+ * On a phone the Boards control stays beside the name, as the Phone board draws it, and the search box takes the row under them.
  */
 @media (max-width: 40em) {
+  .kb-banner { --kb-banner-glow-now: var(--kb-banner-glow-phone); }
   .kb-banner > .kb-menu-button { order: 1; }
-  .kb-banner > .kb-banner-side { order: 2; flex: 1 0 100%; align-items: flex-start; }
+  .kb-banner > .kb-banner-side { order: 2; flex: 1 0 100%; max-width: none; }
+}
+
+/*
+ * The name, and under it the tagline in small type: the masthead, as a 2003 board set its subtitle. Under the name and not beside it, so
+ * the masthead is only as wide as the name and the right column keeps its place beside it down to a phone's width.
+ */
+.kb-masthead {
+  /* Two columns: a theme's mark (--kb-logo-mark), spanning the name's row and the tagline's, then the name over the tagline. With no
+     mark the first column is empty and takes no width, so the name and the tagline stand where they always have. */
+  display: grid;
+  grid-template-columns: auto minmax(0, auto);
+  justify-items: start;
+  align-items: start;
+  min-width: 0;
+}
+
+.kb-masthead::before {
+  content: "";
+  grid-row: 1 / span 2;
+  align-self: center;
+  width: var(--kb-logo-mark-size);
+  height: var(--kb-logo-mark-size);
+  margin-inline-end: var(--kb-logo-mark-gap);
+  background: var(--kb-logo-mark) center / contain no-repeat;
+}
+
+.kb-masthead > * {
+  grid-column: 2;
+}
+
+.kb-tagline {
+  margin-top: var(--kb-tagline-gap);
+  line-height: 1.2;
+  color: var(--kb-tagline-fg);
+  font-size: var(--kb-tagline-size);
+  font-weight: var(--kb-tagline-weight);
+  text-transform: var(--kb-tagline-case);
+  letter-spacing: var(--kb-tagline-spacing);
 }
 
 .kb-logo {
@@ -100,12 +209,75 @@
    * the window.
    */
   overflow-wrap: anywhere;
-  font: bold var(--kb-size-logo) / var(--kb-logo-leading) var(--kb-font-mono);
+  font: var(--kb-logo-style) var(--kb-logo-weight) var(--kb-size-logo) / var(--kb-logo-leading) var(--kb-font-logo);
   letter-spacing: var(--kb-logo-spacing);
-  text-transform: uppercase;
+  text-transform: var(--kb-logo-case);
   text-decoration: none;
   color: var(--kb-logo-fg);
   text-shadow: var(--kb-logo-shadow);
+  /* An outline under the fill, so the letters keep their full weight (a theme sets the width). */
+  -webkit-text-stroke: var(--kb-logo-edge-width) var(--kb-logo-edge-color);
+  paint-order: stroke fill;
+  border-bottom: var(--kb-logo-rule);
+}
+
+/* Every second word of the name may take a color and weight of its own (Frame.tsx, logoWords). */
+.kb-logo-word:nth-child(even) {
+  color: var(--kb-logo-fg-2);
+  font-weight: var(--kb-logo-weight-2);
+}
+
+/*
+ * A fill a theme may lay over each word (--kb-logo-fill, a gradient), drawn as a copy of the word over it: the word below keeps its
+ * color, its outline and its shadow, and the copy carries the fill and an edge of its own over it, as a masthead lettered in an
+ * image editor stacks its layers. The copy is the word's own text (Frame.tsx, data-kb-text) with an empty alternative, so a reader
+ * hears the name once and a copy of the page holds it once; it takes no press. An inline block, so the copy wraps where the word does.
+ * With no fill (the default) the copy is transparent and draws nothing.
+ *
+ * Under the fill a theme may lay a band (--kb-logo-band-width and -color), a second copy stroked and filled in the band's color, so a
+ * lettered outline runs whole round each letter between the word's own edge (drawn wider, below it) and the fill. With no band (the
+ * default) that copy draws nothing either.
+ */
+.kb-logo-word {
+  position: relative;
+  display: inline-block;
+}
+
+.kb-logo-word::before {
+  content: attr(data-kb-text) / "";
+  position: absolute;
+  inset: 0;
+  color: var(--kb-logo-band-color);
+  -webkit-text-stroke: var(--kb-logo-band-width) var(--kb-logo-band-color);
+  text-shadow: none;
+  pointer-events: none;
+}
+
+.kb-logo-word::after {
+  content: attr(data-kb-text) / "";
+  position: absolute;
+  inset: 0;
+  background: var(--kb-logo-fill);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-stroke: var(--kb-logo-fill-edge-width) var(--kb-logo-fill-edge-color);
+  text-shadow: none;
+  pointer-events: none;
+}
+
+.kb-logo-word:nth-child(even)::after {
+  background: var(--kb-logo-fill-2);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+/* Forced colors repaints the copies in the system's text color, over the word itself; there neither copy is drawn. */
+@media (forced-colors: active) {
+  .kb-logo-word::before,
+  .kb-logo-word::after {
+    content: none;
+  }
 }
 
 .kb-nav {
@@ -113,6 +285,7 @@
   background: var(--kb-nav-bg);
   border: 1px solid var(--kb-frame);
   border-top: 0;
+  border-radius: 0 0 var(--kb-radius) var(--kb-radius);
   margin-bottom: 0.5em;
   font-size: var(--kb-size-small);
 }
@@ -127,6 +300,9 @@
   display: flex;
 }
 
+/* A link is drawn at the board's own height, shorter than WCAG 2.2's 24px target size, so what keeps it a target is the room
+   around it: once a cast's boards wrap the bar onto a second row, the rows' gap puts a link's center 24px or more from the
+   one above, and a reader's finger lands on the right board. A bar on one row has no row gap to show. */
 .kb-nav a {
   display: inline-flex;
   align-items: center;
@@ -145,7 +321,7 @@
 .kb-nav ul {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 18px;
+  gap: 8px 18px;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -156,33 +332,32 @@
   margin-left: auto;
 }
 
-/* The banner's right side: the host line with its meter, and under it the search box on a row of its own. */
+/*
+ * The banner's right side: the search box, the column's width. The column takes the room beside the name, from 16rem to 20rem (rems, so
+ * it grows with the text size), and never the width of what it holds.
+ */
 .kb-banner-side {
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
-  gap: 2px;
+  gap: 4px;
+  box-sizing: border-box;
+  flex: 1 0 min(16rem, 100%);
+  max-width: 20rem;
   min-width: 0;
   margin-left: auto;
 }
 
-.kb-banner-host {
-  line-height: 1.2;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 1.2em;
-  min-width: 0;
-}
-
 /*
- * With the box's row the right column is taller than the name, so the banner's own padding gives that height back: the name keeps its
- * place (centered) and the banner keeps the board's height.
+ * The masthead's two lines, and the column's two rows where the search box is drawn, are taller than the name alone, so the banner's own
+ * padding gives that height back: both stand centered and the banner keeps the board's height, with the search box and without it, signed
+ * in and signed out alike (the owner's word of 2026-11-23; e2e/banner-height.spec.ts).
  */
 @media (min-width: 40.0625em) {
-  .kb-banner:has(.kb-banner-search) {
+  .kb-banner {
     align-items: center;
-    padding-block: 8px;
+    /* The foot lowered by the theme's art or scene, if any (.kb-banner above). The padding above and below the words is --kb-banner-pad as
+     * drawn (6px by default), so a theme's padding is the one it sees at a desk. */
+    padding-block: var(--kb-banner-pad) calc(var(--kb-banner-pad) + max(var(--kb-banner-art-clear, 0px), var(--kb-banner-scene-clear)));
   }
 }
 
@@ -198,10 +373,13 @@
 
 .kb-banner-search .kb-search-combo {
   position: static;
+  flex: 1 1 0;
+  min-width: 0;
 }
 
 /* The row is a 24px target (WCAG 2.5.8) so the stacked column fits the height the name gives the banner. */
 .kb-banner-search .kb-search-input {
+  width: 100%;
   min-height: 1.5rem;
   padding-block: 0.1em;
 }
@@ -230,6 +408,30 @@
   text-align: center;
   font-size: var(--kb-size-fine);
   color: var(--kb-muted);
+}
+
+/* The credit and its two links, Source and License & credits (Frame.tsx): one line, wrapping on a phone. */
+.kb-footer-credit {
+  margin: 0;
+}
+
+.kb-footer-links {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 1em;
+  margin-left: 1em;
+}
+
+.kb-footer-links a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+/* The credit for the theme's art, as its license asks, on its own line above the badges. */
+.kb-art-credit {
+  margin: 0.4em 0 0;
 }
 
 .kb-badges {
@@ -330,6 +532,8 @@ html[data-kb-float='sheet'] .kb-frame {
   display: none;
 }
 
+/* world: glass */
+
 /*
  * The Game HUD: the glass, docked at the bottom (the glass plan, sections 5, 7 and 8). Its ground
  * is the `hud` smoke cut by the shapes' HUD tab (`kb-glass-hud-tab`, engine/ui/glass/base.css,
@@ -414,6 +618,18 @@ html[data-kb-float='sheet'] .kb-frame {
   overflow: clip;
 }
 
+:root {
+  /*
+   * The board's frame round the HUD, in the steps: the bar's page margins are the board's 36px and 34px (its columns, 1370px, fill the 1440px page
+   * between them) and the plate stands 40px down. Each is the nearest step and the one the nearest step is short of (the xl step and the 2xs or 3xs
+   * under it; the xl and the xs), so the board's columns, the cards' fan and the peek that stand from them keep their places, which a single step
+   * (32px for both margins, 48px for the plate) would move by 4px and 8px (docs/plans/2026-12-03-glass-language-design.md section 10).
+   */
+  --kb-hud-pad-left: calc(var(--kb-glass-space-xl) + var(--kb-glass-space-2xs));
+  --kb-hud-pad-right: calc(var(--kb-glass-space-xl) + var(--kb-glass-space-3xs));
+  --kb-hud-plate-top: calc(var(--kb-glass-space-xl) + var(--kb-glass-space-xs));
+}
+
 .kb-hud-bar {
   position: relative;
   display: grid;
@@ -424,7 +640,7 @@ html[data-kb-float='sheet'] .kb-frame {
   max-width: 1440px;
   margin: 0 auto;
   box-sizing: border-box;
-  padding: 0 34px 0 36px;
+  padding: 0 var(--kb-hud-pad-right) 0 var(--kb-hud-pad-left);
   pointer-events: auto;
 }
 
@@ -432,7 +648,7 @@ html[data-kb-float='sheet'] .kb-frame {
 
 .kb-hud-plate {
   grid-column: 1;
-  margin-top: 2.5rem;
+  margin-top: var(--kb-hud-plate-top);
 }
 
 .kb-hud-plate--cast,
@@ -446,19 +662,54 @@ html[data-kb-float='sheet'] .kb-frame {
 }
 
 /*
+ * A new mask takes the plate (Hud.tsx, the recast): its edge flares once, white-hot and lit from within, and cools to its rest over the
+ * feel's screen duration as the avatar, the name and the class line arrive. Only the start is drawn here; the end is the plate's own
+ * border and glow above. Hud.tsx sets the mark and the timing only when a feel is on, so under Off nothing flares.
+ */
+@keyframes kb-hud-recast {
+  from {
+    border-color: var(--kb-glass-text-hi);
+    box-shadow:
+      inset 0 0 30px color-mix(in srgb, var(--kb-glass-neon) 45%, transparent),
+      0 0 22px color-mix(in srgb, var(--kb-glass-neon) 50%, transparent);
+  }
+}
+
+.kb-hud-plate--cast[data-kb-recast] {
+  animation: kb-hud-recast var(--kb-hud-recast-ms, 0ms) var(--kb-hud-recast-ease, ease);
+}
+
+/*
  * The plate's words are in its flow, to the avatar's right, at the board's places at 100% text
  * (the name 10px down, the class line under it, the mask picker under that), so a larger text size
  * grows the plate and stacks them rather than laying one over another.
  */
-:where(:root:not([data-kb-layout='phone'])) .kb-hud-plate--cast > .kb-hud-plate-in {
+:where(:root:not([data-kb-layout='phone'])) .kb-hud-plate--cast:where(:not(.kb-hud-plate--door)) > .kb-hud-plate-in {
   position: relative;
   box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
+  /*
+   * Two columns: the avatar's room (the spacer below, as wide as the avatar and the step it stands in from the plate's edge) and the words, a
+   * step apart, in rows from the top. The avatar is 5.25rem wide so it grows with the text, which a length written as padding could not follow
+   * now that spacing is a step in px; the room beside it is its own width, so the words are never laid over it.
+   */
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: start;
+  column-gap: var(--kb-glass-space-s);
   min-height: 9.375rem;
-  /* Its words start 12px past the avatar, which is 22px in and 5.25rem wide: 118px at 100% text. */
-  padding: 0.625rem 16px 0.625rem calc(22px + 5.25rem + 12px);
+  padding: var(--kb-glass-space-s) var(--kb-glass-space-m) var(--kb-glass-space-s) 0;
   transform: skewX(calc(var(--kb-glass-skew) * -1));
+}
+
+:where(:root:not([data-kb-layout='phone'])) .kb-hud-plate--cast:where(:not(.kb-hud-plate--door)) > .kb-hud-plate-in::before {
+  content: '';
+  grid-column: 1;
+  grid-row: 1;
+  width: calc(var(--kb-glass-space-l) + 5.25rem);
+}
+
+:where(:root:not([data-kb-layout='phone'])) .kb-hud-plate--cast:where(:not(.kb-hud-plate--door)) > .kb-hud-plate-in > :not(.kb-hud-avatar) {
+  grid-column: 2;
 }
 
 :where(:root:not([data-kb-layout='phone'])) .kb-hud-plate--cast .kb-hud-who {
@@ -471,11 +722,13 @@ html[data-kb-float='sheet'] .kb-frame {
 
 .kb-hud-plate--cast .kb-hud-avatar {
   position: absolute;
-  left: 22px;
+  left: var(--kb-glass-space-l);
   top: 1.9375rem;
 }
 
 .kb-hud-avatar {
+  /* The ban stamp (glass/BanStamp.tsx) fills it, border to border. */
+  position: relative;
   display: block;
   /* Square at every text size: both sides grow with the plate, in rem. */
   width: 5.25rem;
@@ -493,16 +746,16 @@ html[data-kb-float='sheet'] .kb-frame {
 }
 
 .kb-hud-avatar .kb-avatar-none {
-  font-size: var(--kb-glass-size-display-s);
+  font-size: var(--kb-glass-type-subhead-size);
 }
 
 .kb-hud-name {
   align-self: flex-start;
   max-width: 100%;
-  font-size: var(--kb-glass-size-title);
-  font-size: min(var(--kb-glass-size-title), calc(205cqw / var(--kb-name-chars, 8)));
-  line-height: 1;
-  letter-spacing: 0.5px;
+  font-size: var(--kb-glass-type-title-size);
+  font-size: min(var(--kb-glass-type-title-size), calc(205cqw / var(--kb-name-chars, 8)));
+  line-height: var(--kb-glass-leading-solid);
+  letter-spacing: var(--kb-glass-tracking-hair);
   color: var(--kb-glass-text);
   text-shadow: 0 0 18px color-mix(in srgb, var(--kb-glass-neon) 55%, transparent);
   overflow: hidden;
@@ -511,44 +764,62 @@ html[data-kb-float='sheet'] .kb-frame {
 }
 
 :where(:root:not([data-kb-layout='phone'])) .kb-hud-class-line {
-  margin: 0.5rem 0 0 2px;
+  margin: var(--kb-glass-space-xs) 0 0 var(--kb-glass-space-3xs);
 }
 
 .kb-hud-class-line {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  font-size: var(--kb-glass-size-label);
-  font-weight: 700;
+  gap: var(--kb-glass-space-xs);
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
   line-height: normal;
-  letter-spacing: 1.5px;
+  letter-spacing: var(--kb-glass-tracking-label);
   text-transform: uppercase;
 }
 
 /* The class tag, skewed as a tag (base.css) with its word, as the board sets it, in its class's own fill and ink. */
 .kb-hud-class {
   display: inline-block;
-  padding: 0 8px;
+  padding: 0 var(--kb-glass-space-xs);
   background: var(--kb-hud-class-fill);
   color: var(--kb-hud-class-ink);
 }
 
+/* As a button (the Turn's opener) it is the same tag: the button's own box is reset, so nothing changes at rest; a hover lifts its fill, as a press would. */
+button.kb-hud-class {
+  border: 0;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+button.kb-hud-class:hover {
+  background: color-mix(in srgb, var(--kb-hud-class-fill) 80%, var(--kb-glass-text-hi));
+}
+
+button.kb-hud-class:focus-visible {
+  outline: 3px solid var(--kb-glass-text-hi);
+  outline-offset: 3px;
+}
+
 .kb-hud-hidden {
   display: inline-block;
-  padding: 0 6px;
+  padding: 0 var(--kb-glass-space-xs);
   border: 1px solid currentColor;
   color: var(--kb-glass-text-2);
-  font-size: var(--kb-glass-size-label);
-  font-weight: 700;
-  letter-spacing: 1.5px;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-label);
   text-transform: uppercase;
 }
 
 .kb-hud-secret {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--kb-glass-space-xs);
   color: var(--kb-glass-text-2);
 }
 
@@ -581,7 +852,7 @@ button.kb-hud-secret:focus-visible {
 
 /* The Reveal's done line, in the plate under the class line; empty, it takes no room. */
 .kb-hud-flash {
-  font-size: var(--kb-glass-size-label);
+  font-size: var(--kb-glass-type-label-size);
   color: var(--kb-glass-text-2);
 }
 
@@ -590,16 +861,16 @@ button.kb-hud-secret:focus-visible {
 }
 
 :where(:root:not([data-kb-layout='phone'])) .kb-hud-swap {
-  margin: 0.75rem 0 0 2px;
+  margin: var(--kb-glass-space-s) 0 0 var(--kb-glass-space-3xs);
   flex-wrap: wrap;
 }
 
 .kb-hud-swap {
   display: flex;
   align-items: center;
-  gap: 10px;
-  font-size: var(--kb-glass-size-label);
-  letter-spacing: 1px;
+  gap: var(--kb-glass-space-s);
+  font-size: var(--kb-glass-type-label-size);
+  letter-spacing: var(--kb-glass-tracking-open);
   text-transform: uppercase;
   color: var(--kb-glass-text-2);
 }
@@ -614,22 +885,22 @@ button.kb-hud-secret:focus-visible {
   min-width: 0;
   max-width: 12em;
   font: inherit;
-  font-size: 1.375rem;
-  font-weight: 700;
-  letter-spacing: 0.5px;
+  font-size: var(--kb-glass-type-read-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-tight);
   text-transform: none;
   color: var(--kb-glass-text);
   background: var(--kb-glass-field);
   border: 1px solid var(--kb-glass-neon);
   border-radius: 0;
-  padding: 0 8px;
+  padding: 0 var(--kb-glass-space-xs);
 }
 
 /* ---- the aura, in the tab ---- */
 
 .kb-hud-aura {
   grid-column: 3;
-  margin-top: 0.625rem;
+  margin-top: var(--kb-glass-space-s);
 }
 
 .kb-hud-aura-legend {
@@ -637,21 +908,21 @@ button.kb-hud-secret:focus-visible {
   justify-content: space-between;
   align-items: baseline;
   margin: 0;
-  font-size: var(--kb-glass-size-label);
-  font-weight: 700;
-  letter-spacing: 3px;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-wide);
   text-transform: uppercase;
   color: var(--kb-glass-text-2);
 }
 
 .kb-hud-aura-ghost {
-  letter-spacing: 1px;
+  letter-spacing: var(--kb-glass-tracking-open);
   color: var(--kb-glass-estimate);
 }
 
 .kb-hud-orbs {
   display: block;
-  margin-top: 8px;
+  margin-top: var(--kb-glass-space-xs);
   color: inherit;
   text-decoration: none;
 }
@@ -671,7 +942,7 @@ button.kb-hud-secret:focus-visible {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 10px;
+  gap: var(--kb-glass-space-s);
 }
 
 .kb-hud-orbs .kb-orbs-row {
@@ -679,32 +950,53 @@ button.kb-hud-secret:focus-visible {
 }
 
 .kb-hud-orbs .kb-orbs-figures {
-  gap: 10px;
+  gap: var(--kb-glass-space-s);
 }
 
 .kb-hud-orbs .kb-orbs-figure {
-  font-size: 2.875rem;
-  line-height: 1;
+  font-size: var(--kb-glass-type-heading-size);
+  line-height: var(--kb-glass-leading-solid);
   text-shadow: 0 0 20px color-mix(in srgb, var(--kb-glass-ready) 50%, transparent);
 }
 
 .kb-hud-orbs .kb-orbs-cap,
 .kb-hud-orbs .kb-orbs-pending,
 .kb-hud-orbs .kb-orbs-over {
-  font-size: 1.375rem;
-  font-weight: 700;
+  font-size: var(--kb-glass-type-read-size);
+  font-weight: var(--kb-glass-weight-strong);
   line-height: normal;
 }
 
 .kb-hud-orbs .kb-orbs-pending,
 .kb-hud-orbs .kb-orbs-over {
   margin-left: auto;
-  padding: 0 8px;
+  padding: 0 var(--kb-glass-space-xs);
   text-transform: uppercase;
   border: 1px dashed color-mix(in srgb, var(--kb-glass-estimate) 70%, transparent);
 }
 
 /* ---- the clock, over Menu and the hand ---- */
+
+/*
+ * The right side stands in two rows, the clock and Alerts over Menu and Hand, set on the glass's own lean: the lower row is moved left by the
+ * skew's run over one row's step, so Hand's slanted edge carries on down from Alerts' and Menu's from the clock, one leaning column rather than
+ * two upright stacks. The two rows are centered on the plate (40px down and 9.375rem tall), so the corner balances the plate across the bar.
+ * They are :root's, since the arc and the peek (below) stand over Hand from boxes of their own and read the same place.
+ */
+:root {
+  /* Between the rows, and between Menu and Hand: one step, so the four read as one group. */
+  --kb-hud-side-gap: var(--kb-glass-space-l);
+  --kb-hud-side-col-gap: var(--kb-glass-space-l);
+  /* Alerts' top: the rows' height (two 3.25rem buttons and the gap) centered in the plate's 9.375rem. */
+  --kb-hud-side-top: calc(var(--kb-hud-plate-top) + (9.375rem - 2 * 3.25rem - var(--kb-hud-side-gap)) / 2);
+  /* The clock stands a step above Alerts, so its time sits level with the bell's word. */
+  --kb-hud-clock-top: calc(var(--kb-hud-side-top) - var(--kb-glass-space-s));
+  --kb-hud-row-top: calc(var(--kb-hud-side-top) + 3.25rem + var(--kb-hud-side-gap));
+  /* How far the lower row stands left of the upper: the skew's run over one row's step (about 13px at 100% text). */
+  --kb-hud-lean: calc(tan(calc(var(--kb-glass-skew) * -1)) * (3.25rem + var(--kb-hud-side-gap)));
+  /* Menu, the gap and Hand: the lower row's width, which also places the clock over Menu's leaning edge. */
+  --kb-hud-row-width: calc(210px + var(--kb-hud-side-col-gap) + 170px);
+}
 
 .kb-hud-side {
   grid-column: 5;
@@ -716,51 +1008,54 @@ button.kb-hud-secret:focus-visible {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  /* Ends before the Alerts button, which stands at the right of the same corner (1229px at the board's 1440): the date and time are never drawn under it. */
-  max-width: 240px;
+  /* Ends 16px before the Alerts button, which stands at the right of the same corner (its left at 256px less its skew's 4.6px): the date and time are never drawn under it. */
+  max-width: calc(var(--kb-hud-row-width) - 170px - 4.6px - 16px);
   /* The clock's calm is its box, so the box is its words' width, and the hand's fan lies on nothing of it. */
   width: fit-content;
-  margin: 1.875rem 0 0;
+  /* Over Menu's leaning edge: Menu's left plus the lean, which is the row's width short of the column's right. It is placed, not spaced (the corner's measures are the buttons' own widths), so it stands off the column's corner and takes no margin. */
+  margin: 0;
+  position: relative;
+  top: var(--kb-hud-clock-top);
+  left: calc(100% - var(--kb-hud-row-width));
 }
 
 .kb-hud-clock-label {
-  font-size: var(--kb-glass-size-label);
-  font-weight: 700;
-  letter-spacing: 3px;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-wide);
   text-transform: uppercase;
   color: var(--kb-glass-text-2);
 }
 
 .kb-hud-clock-time {
   /* The settlement's day and time ("Oct 30, 8:17 AM") in 240px, where the board's countdown is shorter and 44px. */
-  font-size: 2.125rem;
-  font-weight: 800;
-  line-height: 1;
+  font-size: var(--kb-glass-type-title-size);
+  font-weight: var(--kb-glass-weight-strong);
+  line-height: var(--kb-glass-leading-solid);
   color: var(--kb-glass-pale);
   text-shadow: 0 0 16px color-mix(in srgb, var(--kb-glass-neon) 70%, transparent);
 }
 
 .kb-hud-actions {
   position: absolute;
-  top: 8.875rem;
-  left: 10px;
-  right: 0;
+  top: var(--kb-hud-row-top);
+  right: var(--kb-hud-lean);
   display: flex;
-  justify-content: space-between;
+  gap: var(--kb-hud-side-col-gap);
 }
 
 /*
  * Alerts, above Hand and beside the clock (board 01-board-toasts.html): the bell, its word and a gold count of what is new, in a skewed panel with
- * a border in the ready color. Hand and Menu stay where they are below it. Same 170 by 52 as Hand, and over it.
+ * a border in the ready color. Same 170 by 52 as Hand, and over it, its slanted edges carried on by Hand's below.
  */
 .kb-hud-alerts {
   position: absolute;
-  top: 2.5rem;
+  top: var(--kb-hud-side-top);
   right: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: var(--kb-glass-space-s);
   width: 170px;
   height: 3.25rem;
   color: var(--kb-glass-text);
@@ -771,12 +1066,9 @@ button.kb-hud-secret:focus-visible {
 }
 
 .kb-hud-alerts-word {
-  font-family: var(--kb-glass-font-display);
-  font-size: var(--kb-glass-size-lead);
-  /* Anton has the one weight; a link inherits the page's 600, which no face is loaded at. */
-  font-weight: 400;
-  line-height: 1;
-  letter-spacing: 1px;
+  font-size: var(--kb-glass-type-lead-size);
+  line-height: var(--kb-glass-leading-solid);
+  letter-spacing: var(--kb-glass-tracking-open);
   text-transform: uppercase;
 }
 
@@ -785,10 +1077,10 @@ button.kb-hud-secret:focus-visible {
 }
 
 .kb-hud-alerts-count {
-  padding: 2px 8px;
-  font-size: 1.375rem;
-  font-weight: 800;
-  line-height: 1;
+  padding: var(--kb-glass-space-3xs) var(--kb-glass-space-xs);
+  font-size: var(--kb-glass-type-read-size);
+  font-weight: var(--kb-glass-weight-strong);
+  line-height: var(--kb-glass-leading-solid);
   color: var(--kb-glass-ink-ready);
   background: var(--kb-glass-ready);
 }
@@ -811,15 +1103,18 @@ button.kb-hud-secret:focus-visible {
   outline-offset: 3px;
 }
 
-/* The mask's name's widest word set in the picker's face, unseen, so the HUD can size the drawn name to the picker's room (Hud.tsx). */
+/* The mask's name's widest word set in the picker's face, unseen, so the HUD can size the drawn name to the picker's room (Hud.tsx). It has no size here: Hud.tsx draws the probe only when the board is not wide, so its size exists only on the phone, below. */
 .kb-hud-name-probe {
   position: absolute;
   visibility: hidden;
   white-space: nowrap;
   pointer-events: none;
-  font-family: var(--kb-glass-font-display);
-  font-size: var(--kb-glass-size-phone-display);
   text-transform: uppercase;
+}
+
+/* The probe is drawn only where the name is the phone's picker (Hud.tsx), in the picker's size. */
+:where(:root[data-kb-layout='phone']) .kb-hud-name-probe {
+  font-size: var(--kb-glass-type-subhead-size);
 }
 
 .kb-hud-menu-glyph {
@@ -832,7 +1127,7 @@ button.kb-hud-secret:focus-visible {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: var(--kb-glass-space-s);
   height: 3.25rem;
   padding: 0;
   font: inherit;
@@ -841,11 +1136,9 @@ button.kb-hud-secret:focus-visible {
 
 .kb-hud-menu > span,
 .kb-hud-hand > span:first-child {
-  font-family: var(--kb-glass-font-display);
-  font-size: var(--kb-glass-size-lead);
-  font-weight: 400;
-  line-height: 1;
-  letter-spacing: 1px;
+  font-size: var(--kb-glass-type-lead-size);
+  line-height: var(--kb-glass-leading-solid);
+  letter-spacing: var(--kb-glass-tracking-open);
   text-transform: uppercase;
 }
 
@@ -866,12 +1159,12 @@ button.kb-hud-secret:focus-visible {
 
 /* Menu's key cap: the key for the eye; for a screen reader it is the button's aria-keyshortcuts. */
 .kb-hud-key {
-  padding: 0 6px;
+  padding: 0 var(--kb-glass-space-xs);
   font-family: var(--kb-glass-font-body);
-  font-size: var(--kb-glass-size-label);
-  font-weight: 800;
-  line-height: 1.25;
-  letter-spacing: 1px;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  line-height: var(--kb-glass-leading-snug);
+  letter-spacing: var(--kb-glass-tracking-open);
   color: var(--kb-glass-pale);
   border: 1px solid var(--kb-glass-pale);
 }
@@ -890,12 +1183,16 @@ button.kb-hud-secret:focus-visible {
  * fill; at 1.3em it sits inside with room to spare.
  */
 .kb-hud-hand-count {
-  padding: 0 8px;
-  font-size: 1.375rem;
-  font-weight: 800;
-  line-height: 1.3;
+  padding: 0 var(--kb-glass-space-xs);
+  font-size: var(--kb-glass-type-read-size);
+  line-height: var(--kb-glass-leading-snug);
   color: var(--kb-glass-salty-text);
   background: var(--kb-glass-ink-salty);
+}
+
+/* The count is in the body face at its strong weight; on the phone Hud.tsx gives it the display face class, which sets the face and its weight instead. */
+.kb-hud-hand-count:not(.kb-glass-display-face) {
+  font-weight: var(--kb-glass-weight-strong);
 }
 
 .kb-hud-make {
@@ -903,10 +1200,8 @@ button.kb-hud-secret:focus-visible {
   display: inline-flex;
   align-items: center;
   min-height: 52px;
-  padding: 0 20px;
-  font-family: var(--kb-glass-font-display);
-  font-weight: 400;
-  font-size: var(--kb-glass-size-lead);
+  padding: 0 var(--kb-glass-space-l);
+  font-size: var(--kb-glass-type-lead-size);
   text-transform: uppercase;
   text-decoration: none;
   color: var(--kb-glass-text-hi);
@@ -930,17 +1225,19 @@ button.kb-hud-secret:focus-visible {
 :where(:root:not([data-kb-layout='phone'])) .kb-hud-plate--door > .kb-hud-plate-in {
   position: relative;
   box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
   min-height: 9.375rem;
-  padding: 1.25rem 0 0.625rem 0;
+  padding: var(--kb-glass-space-l) 0 var(--kb-glass-space-s) 0;
   transform: skewX(calc(var(--kb-glass-skew) * -1));
 }
 
 .kb-hud-door {
   display: flex;
   align-items: flex-start;
-  gap: 16px;
+  gap: var(--kb-glass-space-m);
   min-width: 0;
-  padding: 0 0 0 22px;
+  padding: 0 0 0 var(--kb-glass-space-l);
 }
 
 .kb-hud-door-mark {
@@ -953,37 +1250,46 @@ button.kb-hud-secret:focus-visible {
   border: 2px solid var(--kb-glass-neon);
   box-shadow: 0 0 16px color-mix(in srgb, var(--kb-glass-neon) 60%, transparent);
   background: var(--kb-glass-field-2);
-  font-family: var(--kb-glass-font-display);
-  font-weight: 400;
-  /* 54px at 100% text, as board 17 draws the mark in its 84px box. */
-  font-size: 3.375rem;
+  /* The headline role (the display face's own weight with it): 52px at 100% text, where board 17 draws the mark at 54 in its 84px box. */
+  font: var(--kb-glass-type-headline);
   color: var(--kb-glass-text);
 }
 
 .kb-hud-door-words {
   min-width: 0;
   /* The plate's slanted edge runs in toward the foot, so a long line (an instance's pitch can be a sentence) clears it by wrapping early rather than touching the neon border. */
-  padding-right: 1.75rem;
+  padding-right: var(--kb-glass-space-xl);
 }
 
 .kb-hud-door-title {
   margin: 0;
   /* 30px at 100% text, as board 17 draws it: one line in the plate's 420px, where the 34px a mask's name has runs to two. */
-  font-size: 1.875rem;
+  font-size: var(--kb-glass-type-subhead-size);
   width: fit-content;
   max-width: 100%;
-  font-weight: 400;
-  line-height: 1;
-  letter-spacing: 0.5px;
+  line-height: var(--kb-glass-leading-solid);
+  letter-spacing: var(--kb-glass-tracking-tight);
   color: var(--kb-glass-text);
   text-shadow: 0 0 18px color-mix(in srgb, var(--kb-glass-neon) 55%, transparent);
   overflow-wrap: anywhere;
 }
 
+/* Where the player's characters could not be read: the plain words and a Try again, in the HUD's own label size. */
+.kb-hud-failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kb-glass-space-xs);
+  margin: 0;
+  font-size: var(--kb-glass-type-label-size);
+  line-height: var(--kb-glass-leading-snug);
+  color: var(--kb-glass-text);
+}
+
 .kb-hud-door-line {
-  margin: 0.5rem 0 0;
-  font-size: var(--kb-glass-size-label);
-  line-height: 1.25;
+  margin: var(--kb-glass-space-xs) 0 0;
+  font-size: var(--kb-glass-type-label-size);
+  line-height: var(--kb-glass-leading-snug);
   color: var(--kb-glass-text-2);
 }
 
@@ -991,8 +1297,8 @@ button.kb-hud-secret:focus-visible {
 .kb-hud-sockets {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.875rem;
-  margin-top: 0.75rem;
+  gap: var(--kb-glass-space-m);
+  margin-top: var(--kb-glass-space-s);
 }
 
 .kb-hud-socket {
@@ -1007,10 +1313,10 @@ button.kb-hud-secret:focus-visible {
 
 .kb-hud-aura-line {
   max-width: 27.5rem;
-  margin: 0.75rem 0 0;
-  font-size: var(--kb-glass-size-label);
-  font-weight: 600;
-  line-height: 1.3;
+  margin: var(--kb-glass-space-s) 0 0;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-regular);
+  line-height: var(--kb-glass-leading-snug);
   color: var(--kb-glass-text-2);
 }
 
@@ -1019,21 +1325,21 @@ button.kb-hud-secret:focus-visible {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 12px;
-  margin-top: 3.25rem;
+  gap: var(--kb-glass-space-s);
+  margin-top: var(--kb-glass-space-2xl);
   min-width: 0;
 }
 
 .kb-hud-door-note {
   margin: 0;
-  font-size: var(--kb-glass-size-label);
+  font-size: var(--kb-glass-type-label-size);
   color: var(--kb-glass-text-2);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hud-door {
   grid-column: 1 / -1;
   grid-row: 1;
-  gap: 12px;
+  gap: var(--kb-glass-space-s);
   padding: 0;
 }
 
@@ -1041,11 +1347,11 @@ button.kb-hud-secret:focus-visible {
   width: 44px;
   height: 44px;
   box-shadow: 0 0 12px color-mix(in srgb, var(--kb-glass-neon) 60%, transparent);
-  font-size: var(--kb-glass-size-phone-display);
+  font-size: var(--kb-glass-type-subhead-size);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hud-door-title {
-  font-size: var(--kb-glass-size-phone-display);
+  font-size: var(--kb-glass-type-subhead-size);
   /*
    * The title's line is one em tall, and the display face's glyph box (Anton: ascent about 1.18em and descent about 0.33em) is about half an
    * em taller, a quarter above and a quarter below, so the box
@@ -1058,8 +1364,8 @@ button.kb-hud-secret:focus-visible {
 
 :where(:root[data-kb-layout='phone']) .kb-hud-door-line,
 :where(:root[data-kb-layout='phone']) .kb-hud-door-note {
-  margin-top: 4px;
-  font-size: var(--kb-glass-size-phone-small);
+  margin-top: var(--kb-glass-space-2xs);
+  font-size: var(--kb-glass-type-label-size);
 }
 
 /* The phone's sheet has no notch: the mark and the prompt, then the way in. */
@@ -1069,8 +1375,8 @@ button.kb-hud-secret:focus-visible {
 
 /* The door and the actions stand one above the other on the phone, a row gap apart; the bar's own row gap. */
 :where(:root[data-kb-layout='phone']) .kb-hud-bar {
-  --kb-hud-row-gap: 8px;
-  --kb-hud-pad-top: 8px;
+  --kb-hud-row-gap: var(--kb-glass-space-xs);
+  --kb-hud-pad-top: var(--kb-glass-space-xs);
 }
 
 /* Register fills the sheet's width; under it the note and Sign in share a line, as the Phone board draws them. */
@@ -1080,7 +1386,7 @@ button.kb-hud-secret:focus-visible {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px 16px;
+  gap: var(--kb-glass-space-xs) var(--kb-glass-space-m);
   margin-top: 0;
 }
 
@@ -1107,8 +1413,9 @@ button.kb-hud-secret:focus-visible {
 /*
  * The hand (engine/ui/cards/Hand.tsx), one region that is two things by the board's layout.
  *
- * On the Main board's layout it is the cards alone, fanned through the HUD's seam over the hand
- * button (the Main board draws them at -11, -1 and 10 degrees, 150 by 225 each): the region is the
+ * On the Main board's layout it is the cards alone, on the arc that rises through the HUD's seam over
+ * the hand button (engine/ui/cards/arc.ts: one to three kinds stand at the board's -11, -1 and 10
+ * degrees, 150 by 225 each, more spread left in rows): the region is the
  * HUD's own box, on the HUD's own grid, so the cards stand over the hand button wherever the
  * button stands, and it takes no click but the cards'. Its sheet parts (the smoke, the heading
  * and Close, the line, the Vending Machine link) are the Phone board's and are not drawn there;
@@ -1136,7 +1443,7 @@ button.kb-hud-secret:focus-visible {
   /* The HUD's own height as the window draws it (Hud.tsx measures it), in the HUD's own px, so the fan is placed from the HUD's top at any text size. */
   height: max(13.25rem, calc(var(--kb-hud-measured, 0px) / var(--kb-board-scale, 1)));
   margin: 0 auto;
-  padding: 0 34px 0 36px;
+  padding: 0 var(--kb-hud-pad-right) 0 var(--kb-hud-pad-left);
   zoom: var(--kb-board-scale, 1);
   background: transparent;
   pointer-events: none;
@@ -1149,9 +1456,13 @@ button.kb-hud-secret:focus-visible {
   display: none;
 }
 
-/* The hand button's box in the bar, which the fan stands over: 170 by 52, at the right end of the HUD's last column. */
+/*
+ * The arc's list spans the drawer's whole grid, since a hand of many kinds reaches left past the HUD's last column;
+ * the cards' left is still measured from the hand button's place, the fifth column's (256px + x, as the board's three
+ * stand), so the board's own three cards stand where they always did, at any window width.
+ */
 :where(:root:not([data-kb-layout='phone'])) .kb-hand-cards {
-  grid-column: 5;
+  grid-column: 1 / -1;
   position: relative;
   align-self: stretch;
   margin: 0;
@@ -1161,27 +1472,130 @@ button.kb-hud-secret:focus-visible {
 
 :where(:root:not([data-kb-layout='phone'])) .kb-hand-card {
   position: absolute;
-  /* The fan's last card stands where its turn leaves it inside the window: 150px wide, and about 18px more a side where it leans. */
-  left: min(calc(256px + var(--kb-fan-x)), calc(100% - 134px));
-  top: calc(8.875rem + var(--kb-fan-y));
+  /* The arc's card stands where its turn leaves it inside the window: 150px wide, and about 18px more a side where it leans. The fifth column is the grid's last 426px at every width (the two gaps before it shrink below a 1440px window), so the card's x is measured from the hand button's left, 170px and the lean short of the list's right edge. */
+  left: min(calc(100% - 170px - var(--kb-hud-lean) + var(--kb-fan-x)), calc(100% - 134px));
+  top: calc(var(--kb-hud-row-top) + var(--kb-fan-y));
   z-index: var(--kb-fan-z);
-  transform: rotate(var(--kb-fan-turn));
+  /* Written as the same three functions the lift's transform has, so the lift interpolates each one (the turn straightens as the card rises and grows). */
+  transform: translateY(0) rotate(var(--kb-fan-turn)) scale(1);
   pointer-events: auto;
 }
 
 /*
  * The cards stand over the HUD's clock, as the board draws them. A larger text size widens the clock
  * under them (its label and time grow with the text and reach the cards' left edge), and a card over
- * a player's words is a card over words they cannot read, so at any size but the board's own the fan
- * stands clear above the HUD: 7rem less 5px higher, which puts its foot at the clock's top.
+ * a player's words is a card over words they cannot read, so at any size but the board's own the arc
+ * stands clear above the HUD, every row of it: its row's top moved to the clock's, less 5px, which puts its foot at the clock's top.
  */
 :where(:root[data-kb-text-size]:not([data-kb-text-size='100'], [data-kb-layout='phone'])) .kb-hand-card {
-  top: calc(8.875rem + var(--kb-fan-y) - 7rem + 5px);
+  top: calc(var(--kb-hud-clock-top) + var(--kb-fan-y) + 5px);
 }
 
-/* The armed card stands 48px higher than the rest, as the Main board draws it. */
+/*
+ * The card under the pointer, the card a keyboard has focused, and the armed card, stand upright, 110px higher and a quarter larger, above
+ * every card (the z indexes run from 1 up, so 100 more is above them all), so a card under its neighbors can be read.
+ * With motion it eases over the feel's enter time (the HUD sets --kb-hand-lift-ms and --kb-hand-lift-ease on the
+ * drawer); under Off the lift is instant, as the sheet's entrance is (base.css .kb-sheet).
+ *
+ * The hand opens calmly (the phone-hand design, section 1). Focus lifts a card only where the browser shows a focus ring, :focus-visible on the card's
+ * button: opening the hand gives the first card focus by script, and after a mouse press that focus must not lift it (:focus-within would). A card that
+ * lands under a still pointer must not lift either, so hover lifts nothing from the opening until the pointer moves (the drawer carries
+ * data-kb-hover-waits, Hud.tsx), and neither hover nor focus lifts while the cards deal or gather (data-kb-dealing), or the lift would play as a second
+ * movement when the deal's own transition is given back. The armed card stands lifted when the hand opens and is never held back.
+ */
+:where(:root:not([data-kb-layout='phone'])) .kb-hand-drawer:not([data-kb-dealing]) .kb-hand-card:has(> button:focus-visible),
+:where(:root:not([data-kb-layout='phone'])) .kb-hand-drawer:not([data-kb-dealing], [data-kb-hover-waits]) .kb-hand-card:hover,
 :where(:root:not([data-kb-layout='phone'])) .kb-hand-card[data-armed] {
-  margin-top: -48px;
+  z-index: calc(var(--kb-fan-z) + 100);
+  transform: translateY(-110px) rotate(0deg) scale(1.25);
+}
+
+/*
+ * A card that rises 110px leaves the pointer that lifted it: a pointer that came in at the card's lower part would be over
+ * nothing, the card would drop, and it would loop. So the lifted card carries a pad beneath it that reaches down over the
+ * box it stood in (the pad is in the card's own scaled coordinates: 110px of them is 137px on the screen, the lift's 110
+ * less the growth of the card's foot, with room to spare). A hover on the pad is a hover on the card.
+ *
+ * The pad stays on the li, so it is the card's and not a layer of its own, and it sits above the neighbors. A press on it, the
+ * space the lifted card left, does nothing; moving off it drops the lift. It stands only where the hover lifts: not while the deal or the wait for the pointer holds the lift back.
+ */
+:where(:root:not([data-kb-layout='phone'])) .kb-hand-drawer:not([data-kb-dealing], [data-kb-hover-waits]) .kb-hand-card:hover::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 110px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :where(:root:not([data-kb-layout='phone'], [data-kb-motion='reduce'])) .kb-hand-card {
+    transition: transform var(--kb-hand-lift-ms, 0ms) var(--kb-hand-lift-ease, ease);
+  }
+}
+
+:where(:root[data-kb-motion='full']:not([data-kb-layout='phone'])) .kb-hand-card {
+  transition: transform var(--kb-hand-lift-ms, 0ms) var(--kb-hand-lift-ease, ease);
+}
+
+/*
+ * The hand is a modal on both boards (Hud.tsx): while it is open (the HUD root carries data-kb-hand-open) the plate, the
+ * aura, Alerts and Menu, which are inert, fade to 40%; the hand button stays at full strength. The fade eases over the feel's
+ * exit (the HUD sets --kb-hand-fade-ms and --kb-hand-fade-ease), and under Off it is at once, as the lift above is.
+ */
+.kb-hud[data-kb-hand-open] :is(.kb-hud-plate, .kb-hud-aura, .kb-hud-menu, .kb-hud-alerts) {
+  opacity: 0.4;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :where(:root:not([data-kb-motion='reduce'])) .kb-hud :is(.kb-hud-plate, .kb-hud-aura, .kb-hud-menu, .kb-hud-alerts) {
+    transition: opacity var(--kb-hand-fade-ms, 0ms) var(--kb-hand-fade-ease, ease);
+  }
+}
+
+:where(:root[data-kb-motion='full']) .kb-hud :is(.kb-hud-plate, .kb-hud-aura, .kb-hud-menu, .kb-hud-alerts) {
+  transition: opacity var(--kb-hand-fade-ms, 0ms) var(--kb-hand-fade-ease, ease);
+}
+
+/*
+ * The backdrop catches a press outside the cards while the hand is open, on both boards: the whole window, transparent, above the board and
+ * under the HUD (30) and the cards or the phone's sheet (31), so the hand button stays live and the page above the sheet is covered.
+ * Hud.tsx closes the hand on its pointerdown.
+ */
+.kb-hand-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 29;
+  background: transparent;
+}
+
+/*
+ * The peek: while a card is armed and the hand is closed, the armed card's postcard stands over the hand button, upright,
+ * its top 90px above the HUD's seam, with the armed tag. It is the drawer's own box (same grid, height and zoom), so the
+ * card is placed over the hand button's column at any width but stands behind the HUD (z-index under the HUD's 30), so only its top 90px
+ * and its tag show above the seam and the HUD's own words stay on top; it takes no press.
+ */
+.kb-hand-peek {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 29;
+  box-sizing: border-box;
+  max-width: 1440px;
+  height: max(13.25rem, calc(var(--kb-hud-measured, 0px) / var(--kb-board-scale, 1)));
+  margin: 0 auto;
+  padding: 0 var(--kb-hud-pad-right) 0 var(--kb-hud-pad-left);
+  zoom: var(--kb-board-scale, 1);
+  pointer-events: none;
+}
+
+.kb-hand-peek-card {
+  position: absolute;
+  /* Over the hand button as a card at x 0 stands: the peek is not a grid and its absolute card is placed from its padding box, so the hand button's left is the bar's right padding, the lean and its 170px short of the right edge. */
+  left: calc(100% - 170px - var(--kb-hud-pad-right) - var(--kb-hud-lean));
+  top: -90px;
+  pointer-events: none;
 }
 
 /*
@@ -1192,16 +1606,17 @@ button.kb-hud-secret:focus-visible {
 .kb-hand-armed {
   position: absolute;
   z-index: 9;
-  left: -56px;
+  /* Anchored to the card's right edge, so the plate stays inside the window where the card stands near it. */
+  right: -40px;
   top: -38px;
-  padding: 2px 12px;
+  padding: var(--kb-glass-space-3xs) var(--kb-glass-space-s);
   background: var(--kb-glass-ground);
   border: 1px solid var(--kb-glass-salty);
   box-shadow: 0 0 14px color-mix(in srgb, var(--kb-glass-salty) 60%, transparent);
-  font-size: var(--kb-glass-size-label);
+  font-size: var(--kb-glass-type-label-size);
   font-style: italic;
-  font-weight: 800;
-  letter-spacing: 1.5px;
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-label);
   line-height: normal;
   text-transform: uppercase;
   white-space: nowrap;
@@ -1211,13 +1626,13 @@ button.kb-hud-secret:focus-visible {
 
 :where(:root:not([data-kb-layout='phone'])) .kb-hand-empty {
   position: absolute;
-  right: 34px;
+  right: var(--kb-hud-pad-right);
   bottom: calc(13.25rem + 12px);
   box-sizing: border-box;
   width: 360px;
   margin: 0;
-  padding: 12px 16px;
-  line-height: 1.5;
+  padding: var(--kb-glass-space-s) var(--kb-glass-space-m);
+  line-height: var(--kb-glass-leading-open);
   pointer-events: auto;
   background: var(--kb-glass-sheet);
   border: 1px solid var(--kb-glass-neon);
@@ -1228,10 +1643,10 @@ button.kb-hud-secret:focus-visible {
   position: absolute;
   top: 8px;
   right: 8px;
-  padding: 0 8px;
-  font-size: 1.375rem;
-  font-weight: 800;
-  line-height: 1.3;
+  padding: 0 var(--kb-glass-space-xs);
+  font-size: var(--kb-glass-type-read-size);
+  font-weight: var(--kb-glass-weight-strong);
+  line-height: var(--kb-glass-leading-snug);
   background: var(--kb-glass-ink-salty);
   color: var(--kb-glass-salty-text);
   pointer-events: none;
@@ -1247,7 +1662,9 @@ button.kb-hud-secret:focus-visible {
   z-index: 31;
   isolation: isolate;
   box-sizing: content-box;
-  height: 364px;
+  /* As tall as its parts, never taller than the room above the HUD (less 48px); past that, as at large text, it scrolls. */
+  height: auto;
+  max-height: calc(100dvh - var(--kb-hud-measured, 124px) - 48px);
   overflow: auto;
   border-top: 1.5px solid var(--kb-glass-pale);
   box-shadow: 0 -2px 18px color-mix(in srgb, var(--kb-glass-neon) 60%, transparent);
@@ -1258,24 +1675,24 @@ button.kb-hud-secret:focus-visible {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 10px 16px 0;
+  padding: var(--kb-glass-space-s) var(--kb-glass-space-m) 0;
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hand-head {
   margin: 0;
-  font-size: 1.75rem;
-  line-height: 1;
-  letter-spacing: 0.5px;
+  font-size: var(--kb-glass-type-heading-size);
+  line-height: var(--kb-glass-leading-solid);
+  letter-spacing: var(--kb-glass-tracking-hair);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hand-head-count {
   /* The count stands in its own calm, a few px wider than its ink, which the heading's box does not reach. */
   display: inline-block;
-  margin: -4px;
-  padding: 4px;
+  margin: calc(-1 * var(--kb-glass-space-2xs));
+  padding: var(--kb-glass-space-2xs);
   font-family: var(--kb-glass-font-body);
-  font-size: var(--kb-glass-size-phone-display);
-  font-weight: 800;
+  font-size: var(--kb-glass-type-lead-size);
+  font-weight: var(--kb-glass-weight-strong);
   color: var(--kb-glass-salty-text);
 }
 
@@ -1304,58 +1721,89 @@ button.kb-hud-secret:focus-visible {
   position: relative;
   /* Above the says line's calm, whose feather lies over the cards. */
   z-index: 1;
+  /* One row, swiped sideways, with the card nearest the middle brought there once a swipe comes to rest (Hand.tsx poses each card and settles the row). No CSS snap: WebKit on iOS decelerates a scroller with snap points at UIKit's fast rate, and a hard flick carried a few cards. */
   display: flex;
-  /* Every card stays in reach: a hand wider than the phone wraps onto another row, never off the screen's edge (impeccable's audit of the cards, P1-2). */
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 12px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  /* A horizontal swipe is the row's; a vertical drag is the sheet's. */
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
   list-style: none;
   margin: 0;
-  padding: 14px 16px 0;
+  /* Half the row's width less half a card (104 / 2: the 2xl and 2xs steps, 52px), so the first and the last card can stand in the middle, as Hand.tsx settles the row on them; the top holds the lifted card: 14px and the 18% growth of 156px (43px, the 2xl step with room to spare). */
+  padding: var(--kb-glass-space-2xl) calc(50% - var(--kb-glass-space-2xl) - var(--kb-glass-space-2xs)) var(--kb-glass-space-3xl);
+  /* The bottom holds the arc: a card drops up to 40px (SWIPE_DROP_MAX) and turns 18deg (SWIPE_TURN_MAX), and a 104 by 156px card turned that far reaches 78 cos 18 + 52 sin 18 = 90.3px below its center, 12.3px past its own edge; 40 + 12.3 is 52.3, rounded up to 56, so overflow-y can stay hidden and no card is cut. */
+}
+
+:where(:root[data-kb-layout='phone']) .kb-hand-cards::-webkit-scrollbar {
+  display: none;
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hand-card {
   position: relative;
+  flex: none;
+  z-index: var(--kb-fan-z);
+  /* The pose Hand.tsx writes on each card where the browser has no view timeline (where it has one, an animation draws the same pose from the scroll), drawn with the individual properties so the deal's `transform` composes with it. */
+  translate: var(--kb-swipe-x, 0px) var(--kb-swipe-y, 40px);
+  rotate: var(--kb-swipe-turn, 0deg);
+  scale: var(--kb-swipe-scale, 1);
 }
 
-/* The armed card stands 10px higher in the row. */
-:where(:root[data-kb-layout='phone']) .kb-hand-card[data-armed] {
-  top: -10px;
+/* The cards stand one step apart (`--kb-hand-step`, Hand.tsx's SWIPE_STEP, which also places the poses and the view timeline) and a group change adds half a step more. That spacing is a measure of the row, not a spacing step of the scale, so the overlap is derived from the step and the card's width (`--kb-hand-card`, the Postcard's phone size) and the two can never disagree. */
+:where(:root[data-kb-layout='phone']) .kb-hand-card + .kb-hand-card {
+  margin-left: calc(var(--kb-hand-step) - var(--kb-hand-card));
+}
+
+:where(:root[data-kb-layout='phone']) .kb-hand-card[data-kb-group-start] {
+  margin-left: calc(var(--kb-hand-step) * 1.5 - var(--kb-hand-card));
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hand-armed {
+  right: auto;
   left: 8px;
   top: -14px;
-  font-size: var(--kb-glass-size-phone-small);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hand-times {
-  font-size: var(--kb-glass-size-phone-small);
+  font-size: var(--kb-glass-type-label-size);
+  /* Under the corner's gem (the Postcard's rarity diamond, drawn over a 104px card's top 20px at its right) and the alignment tags (to 17px at its left), which stand over the art in the card's color: the count's plate is as dark as ink and stands clear of both. */
+  top: 26px;
+  /* A card turns as far as 18deg, and a turned line's box reaches past the plate's top and foot by half its width times sin 18 (3px for a two-digit count): the plate stands that far taller than the line, so the line's box lies on it whole. */
+  padding-block: var(--kb-glass-space-2xs);
+}
+
+/* The next card is above this one's right part (38px of it, the overlap) where this card is left of the middle, and the middle card above its own left part where it is right of it: the count stands on the side that is never covered. */
+:where(:root[data-kb-layout='phone']) .kb-hand-card[data-kb-side='left'] > .kb-hand-times {
+  right: auto;
+  left: 8px;
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hand-empty {
   position: relative;
-  margin: 14px 16px 0;
-  font-size: var(--kb-glass-size-phone-body);
-  line-height: 1.5;
+  margin: var(--kb-glass-space-m) var(--kb-glass-space-m) 0;
+  font-size: var(--kb-glass-type-body-size);
+  line-height: var(--kb-glass-leading-open);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hand-says {
   position: relative;
-  margin: 12px 16px 0;
-  font-size: var(--kb-glass-size-phone-body);
-  font-weight: 600;
-  line-height: 1.5;
+  margin: var(--kb-glass-space-s) var(--kb-glass-space-m) 0;
+  /* Three lines at the line height, so the sheet does not jump as the row moves. */
+  min-height: 4.5em;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-regular);
+  line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text-2);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hand-says b {
-  font-weight: 800;
+  font-weight: var(--kb-glass-weight-strong);
   color: var(--kb-glass-salty-text);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hand-vending {
-  margin: 12px 16px 0;
+  margin: var(--kb-glass-space-s) var(--kb-glass-space-m) 0;
 }
 
 /* ---- below the switch: the Phone board's HUD ---- */
@@ -1389,11 +1837,12 @@ button.kb-hud-secret:focus-visible {
   grid-template-columns: auto minmax(0, 1fr) auto auto auto;
   grid-template-rows: auto auto;
   align-items: center;
-  gap: var(--kb-hud-row-gap) 10px;
+  /* The column gap was 10px, and the mapping puts 10 to 13 at `s`. `s` starves the longest mask name in the picker (e2e/onboarding-polish.spec.ts), so the layout takes the next step down, `xs`, as the plan's "fix the layout with a step" allows. */
+  gap: var(--kb-hud-row-gap) var(--kb-glass-space-xs);
   height: auto;
   min-height: 0;
   /* Room under the last row, so at a larger text size its descenders are not cut at the window's foot. */
-  padding: var(--kb-hud-pad-top) 16px 0.25rem;
+  padding: var(--kb-hud-pad-top) var(--kb-glass-space-m) var(--kb-glass-space-2xs);
 }
 
 /*
@@ -1469,9 +1918,8 @@ button.kb-hud-secret:focus-visible {
   grid-row: 1;
   display: block;
   min-width: 0;
-  font-size: var(--kb-glass-size-phone-small);
-  font-weight: 600;
-  letter-spacing: 1.5px;
+  font-weight: var(--kb-glass-weight-regular);
+  letter-spacing: var(--kb-glass-tracking-label);
 }
 
 /*
@@ -1484,8 +1932,7 @@ button.kb-hud-secret:focus-visible {
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hud-swap .kb-hud-hidden {
-  margin-inline-start: 8px;
-  font-size: var(--kb-glass-size-phone-small);
+  margin-inline-start: var(--kb-glass-space-xs);
   line-height: normal;
 }
 
@@ -1500,10 +1947,7 @@ button.kb-hud-secret:focus-visible {
   max-width: none;
   min-height: 48px;
   padding: 0;
-  font-family: var(--kb-glass-font-display);
-  font-size: var(--kb-glass-size-phone-display);
-  font-weight: 400;
-  line-height: 1;
+  font: var(--kb-glass-type-subhead);
   text-transform: uppercase;
   background: transparent;
   border: 0;
@@ -1524,7 +1968,7 @@ button.kb-hud-secret:focus-visible {
 
 /*
  * The mask's name, whole: it takes the picker's width less the chevron's room, wraps at its spaces, and steps down in size until its widest word
- * fits (--kb-hud-pick-fit, set by Hud.tsx from the room it measures), to the label's phone size and no further; below that a word wraps inside
+ * fits and its lines fit the box (--kb-hud-pick-fit, set by Hud.tsx from the room it measures), to the label's phone size and no further; below that a word wraps inside
  * itself before the name is ever cut (e2e/onboarding-polish.spec.ts reads that it is whole).
  */
 :where(:root[data-kb-layout='phone']) .kb-hud-picked {
@@ -1537,10 +1981,8 @@ button.kb-hud-secret:focus-visible {
   align-items: center;
   overflow: hidden;
   overflow-wrap: anywhere;
-  font-family: var(--kb-glass-font-display);
-  font-size: max(var(--kb-glass-size-phone-small), calc(var(--kb-glass-size-phone-display) * var(--kb-hud-pick-fit, 1)));
-  font-weight: 400;
-  line-height: 1;
+  font-size: max(var(--kb-glass-type-label-size), calc(var(--kb-glass-type-subhead-size) * var(--kb-hud-pick-fit, 1)));
+  line-height: var(--kb-glass-leading-solid);
   letter-spacing: 0;
   text-transform: uppercase;
   color: var(--kb-glass-text);
@@ -1577,7 +2019,6 @@ button.kb-hud-secret:focus-visible {
 :where(:root[data-kb-layout='phone']) .kb-hud-make {
   grid-column: 1 / -1;
   min-height: 48px;
-  font-size: var(--kb-glass-size-phone-display);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hud-menu,
@@ -1586,7 +2027,7 @@ button.kb-hud-secret:focus-visible {
   width: auto;
   min-width: 60px;
   height: 48px;
-  padding: 0 6px;
+  padding: 0 var(--kb-glass-space-xs);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hud-menu {
@@ -1602,8 +2043,8 @@ button.kb-hud-secret:focus-visible {
 
 :where(:root[data-kb-layout='phone']) .kb-hud-menu > span,
 :where(:root[data-kb-layout='phone']) .kb-hud-hand > span:first-child {
-  font-size: 1.125rem;
-  letter-spacing: 0.5px;
+  font-size: var(--kb-glass-type-body-size);
+  letter-spacing: var(--kb-glass-tracking-tight);
 }
 
 /*
@@ -1630,16 +2071,14 @@ button.kb-hud-secret:focus-visible {
   position: absolute;
   top: -6px;
   right: -8px;
-  padding: 0 6px;
-  font-size: var(--kb-glass-size-phone-small);
-  line-height: 1.2;
+  padding: 0 var(--kb-glass-space-xs);
+  font-size: var(--kb-glass-type-label-size);
+  line-height: var(--kb-glass-leading-snug);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hud-hand-count {
   padding: 0;
-  font-family: var(--kb-glass-font-display);
-  font-size: 1.125rem;
-  font-weight: 400;
+  font-size: var(--kb-glass-type-body-size);
   color: inherit;
   background: none;
 }
@@ -1666,7 +2105,7 @@ button.kb-hud-secret:focus-visible {
   flex-wrap: wrap;
   align-items: center;
   /* Tight across, so the orbs, the figure and the estimate keep to one row at 360px and the glass to its 124px. */
-  gap: 4px 2px;
+  gap: var(--kb-glass-space-2xs) var(--kb-glass-space-3xs);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hud-orbs .kb-orbs-row {
@@ -1677,10 +2116,6 @@ button.kb-hud-secret:focus-visible {
   margin-left: auto;
 }
 
-:where(:root[data-kb-layout='phone']) .kb-hud-orbs .kb-orbs-figure {
-  font-size: var(--kb-glass-size-display-s);
-}
-
 :where(:root[data-kb-layout='phone']) .kb-hud-orbs .kb-orbs-cap {
   display: none;
 }
@@ -1688,7 +2123,6 @@ button.kb-hud-secret:focus-visible {
 :where(:root[data-kb-layout='phone']) .kb-hud-orbs .kb-orbs-pending {
   margin-left: 0;
   padding: 0;
-  font-size: var(--kb-glass-size-phone-body);
   white-space: nowrap;
   border: 0;
 }
@@ -1700,9 +2134,9 @@ button.kb-hud-secret:focus-visible {
 :where(:root[data-kb-layout='phone']) .kb-hud-orbs .kb-orbs-note {
   display: block;
   flex-basis: 100%;
-  margin-top: 6px;
-  font-size: var(--kb-glass-size-phone-body);
-  line-height: 1.3;
+  margin-top: var(--kb-glass-space-xs);
+  font-size: var(--kb-glass-type-body-size);
+  line-height: var(--kb-glass-leading-snug);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hud-orbs .kb-orbs-over {
@@ -1717,20 +2151,34 @@ button.kb-hud-secret:focus-visible {
   font-size: inherit;
 }
 
+/* world: board */
+
 @media (max-width: 40em) {
   .kb-banner {
     align-items: center;
-    padding: 6px 16px;
+    padding: var(--kb-banner-pad) 16px calc(var(--kb-banner-pad) + max(var(--kb-banner-art-clear, 0px), var(--kb-banner-scene-clear)));
+    /* The bar under it is hidden until the menu opens: the banner stands alone and takes all four corners. */
+    border-radius: var(--kb-radius);
   }
 
-  /* The name at the phone board's size (the board-look design: 22px in the house theme). */
+  .kb-banner:has(+ .kb-nav[data-kb-open]) {
+    border-radius: var(--kb-radius) var(--kb-radius) 0 0;
+  }
+
+  /* A theme's mark at its phone size, and the name at the phone board's size (the board-look design: 22px in the house theme). */
+  .kb-masthead::before {
+    width: var(--kb-logo-mark-size-phone);
+    height: var(--kb-logo-mark-size-phone);
+  }
+
   .kb-logo {
     font-size: var(--kb-size-logo-phone);
   }
 
   /* Boards is set in the board's words, as the Phone board draws it, not at a control's smaller size. */
   .kb-menu-button {
-    display: inline-block;
+    /* The board button's own flex box, so a theme's glyph keeps its gap from the label. */
+    display: inline-flex;
     min-height: 44px;
     padding: 0 12px;
     font-size: var(--kb-size-body);
@@ -1751,13 +2199,15 @@ button.kb-hud-secret:focus-visible {
 
   .kb-nav ul {
     flex-direction: column;
-    gap: 0.3em;
+    gap: 8px;
   }
 
   .kb-nav li.kb-nav-search {
     margin-left: 0;
   }
 }
+
+/* world: glass */
 
 /* Focus moves to the page on a move between pages; the page itself draws no ring for it. */
 .kb-page:focus {
@@ -1779,10 +2229,10 @@ button.kb-hud-secret:focus-visible {
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hud-hand > span.kb-hud-hand-armed:first-child {
-  font-family: var(--kb-glass-font-display);
-  font-size: var(--kb-glass-size-phone-small);
-  line-height: 1.1;
-  letter-spacing: 0.5px;
+  font-size: var(--kb-glass-type-label-size);
+  /* The mapping gives `snug` for 1.1, and `snug` overflows glass-layout at 200% on the phone, so the lines stay solid. */
+  line-height: var(--kb-glass-leading-solid);
+  letter-spacing: var(--kb-glass-tracking-tight);
   text-transform: uppercase;
   overflow-wrap: anywhere;
 }
@@ -1809,7 +2259,7 @@ button.kb-hud-secret:focus-visible {
 
 .kb-hud-wait > .kb-spinner {
   height: 14px;
-  gap: 2px;
+  gap: var(--kb-glass-space-3xs);
 }
 
 .kb-hud-avatar {
@@ -1826,7 +2276,7 @@ button.kb-hud-secret:focus-visible {
 
 .kb-hud-avatar > .kb-hud-wait > .kb-spinner {
   height: 18px;
-  gap: 3px;
+  gap: var(--kb-glass-space-2xs);
 }
 
 .kb-hud-orbs {
@@ -1853,7 +2303,7 @@ button.kb-hud-secret:focus-visible {
   position: relative;
 }
 
-/* Three classes deep, to win over base.css's `.kb-glass-skew > .kb-glass-upright`, which makes the wrapper inline-block and would leave the spinner at the corner. */
+/* The wait stands over the whole button, out of the flex row the face lays its uprights in (glass/base.css). */
 .kb-hud-menu.kb-glass-skew > .kb-hud-wait {
   position: absolute;
   inset: 0;
@@ -1889,4 +2339,57 @@ button.kb-hud-secret:focus-visible {
 :root[data-kb-motion='reduce'] .kb-hud-menu > :not(.kb-hud-wait),
 :root[data-kb-motion='reduce'] .kb-hud-alerts > :not(.kb-hud-wait) {
   transition: none;
+}
+
+/*
+ * A pack sealed in the hand (the starter pack design, section 6). Its button holds only the pack's art, which stands at a card's size (150px on the arc, 104px
+ * in the phone's row); the button shows no border or fill of its own and takes the focus ring like a card's. The hand button carries a dot while any pack is
+ * sealed: it stands on the button's upper right corner, in the plate's ink and the neon, and says nothing (the button's name does).
+ */
+.kb-hand-pack-button {
+  display: block;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.kb-hand-pack-button:focus-visible {
+  outline: 3px solid var(--kb-glass-neon);
+  outline-offset: 3px;
+}
+
+/* A refusal is the player's to read on either board: the Main board hides the sheet's line, so a refusal stands in its place, over the cards. */
+:where(:root:not([data-kb-layout='phone'])) .kb-hand-says[data-kb-refusal] {
+  display: block;
+  grid-column: 1 / -1;
+  position: relative;
+  z-index: 400;
+  margin: 0 0 var(--kb-glass-space-xs);
+  padding: var(--kb-glass-space-xs) var(--kb-glass-space-s);
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-regular);
+  color: var(--kb-glass-text);
+  background: var(--kb-glass-panel-strong);
+  border: 1px solid var(--kb-glass-salty-text);
+}
+
+.kb-hud-hand {
+  position: relative;
+}
+
+/* A badge on the button's corner, outside the label and the count, so on the phone's narrow button it covers neither. */
+.kb-hud-hand-dot {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  pointer-events: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--kb-glass-neon);
+  box-shadow: 0 0 0 2px var(--kb-glass-ink-neon);
 }

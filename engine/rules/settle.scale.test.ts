@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { settle, shareEntries } from './settle.ts';
 import type { ClassRules, Instance, InputAct, InputReaction, SettlementInput } from './types.ts';
-import { systemSettings, testSystem, testGroups } from './test-system.ts';
+import { systemSettings, testCosmeticsContent, testSystem, testGroups } from './test-system.ts';
 
 const counting: ClassRules = {
   key: 'counting',
@@ -21,22 +21,23 @@ const counting: ClassRules = {
     ...i.cardsPlayed.map((c) => ({ reason: 'busy.card', amount: c.votes - c.targetVotes, act: c.act })),
     ...i.threadsSpun.map((t) => ({ reason: 'busy.spun', amount: t.repliersNow - t.repliersBefore, act: t.act })),
     ...i.standings.map((s) => ({ reason: 'busy.standing', amount: s.before.length + s.now.length, act: s.act })),
+    ...i.debates.map((d) => ({ reason: 'busy.debate', amount: d.posts.length + d.standing.now.length, act: d.act })),
     ...i.cardsPlayed.map((c) => ({ reason: 'busy.drawn', amount: c.drawnAfter?.now.length ?? 0, act: c.act })),
   ],
 };
 const kinds = ['fire', 'tomato', 'tea', 'zzz'] as const;
 const instance: Instance = {
-  key: 'busy', name: 'Busy', system: testSystem, classes: [counting], ranks: [{ name: 'Rookie', from: 0 }], groups: testGroups, pipStyles: [{ key: 'default', name: 'Default', full: '●', empty: '○' }], boards: [{ slug: 'b', name: 'B', description: '' }],
-  copy: { announcementsThreadTitle: 'S{season} Promos' },
-  packs: [], machine: [],
+  key: 'busy', name: 'Busy', system: testSystem, classes: [counting], withdrawn: [], ranks: [{ name: 'Rookie', from: 0 }], groups: testGroups, pipStyles: [{ key: 'default', name: 'Default', full: '●', empty: '○' }], boards: [{ slug: 'b', name: 'B', description: '' }],
+  copy: { rosterThreadTitle: 'S{season} Promos' },
+  packs: [], machine: [], ...testCosmeticsContent,
   cards: [{ key: 'splat', name: 'Splat', alignment: 'salty', rarity: 'common', playPrice: () => 0, canApply: () => ({ ok: true, value: undefined }), validateConfig: (c) => ({ ok: true, value: c }) }],
   reactions: [
     { key: 'fire', emoji: '🔥', quadrant: 'excitedPositive' }, { key: 'tomato', emoji: '🍅', quadrant: 'excitedNegative' },
     { key: 'tea', emoji: '☕', quadrant: 'calmPositive' }, { key: 'zzz', emoji: '💤', quadrant: 'boredNegative' },
   ],
   settings: {
-    walletCap: 600, vote: 10, halving: 0.5, reactionCap: 3, charactersPerPlayer: 6, settlementCron: '17 8 * * *', viewCountCron: '41 * * * *', invitesPerPlayer: 3, inviteLifetime: { unit: 'day', count: 7 }, editGrace: { unit: 'minute', count: 2 }, presenceWindow: { unit: 'minute', count: 5 }, presenceNames: 15, presencePollSeconds: 30, setLasts: { unit: 'day', count: 7 }, reachRarity: { character: 'uncommon', thread: 'rare', board: 'legendary' }, reachLasts: { character: { unit: 'day', count: 7 }, thread: { unit: 'day', count: 1 }, board: { unit: 'day', count: 1 } }, hints: { least: 10, share: 0.6, split: 0.3, window: { unit: 'minute', count: 360 } }, toastDefaults: ['quote'],
-    settlementLength: { unit: 'day', count: 1 }, seasonLength: { unit: 'month', count: 3 }, turnCooldown: { unit: 'day', count: 30 }, registrationMode: 'invite', postMaxLength: 20000, titleMaxLength: 120, postsPerPage: 20, hotReplies: 10, searchLanguage: 'english', searchRankPool: 5000, cardSettings: {}, economy: { 'splat.price': 100 }, ...systemSettings,
+    walletCap: 600, vote: 10, halving: 0.5, revealPerk: 0.2, debateDays: 3, reactionCap: 3, postEffects: 8, crowdPayEach: 2, crowdFloor: 2, crowdPayMost: 10, charactersPerPlayer: 6, settlementCron: '17 8 * * *', viewCountCron: '41 * * * *', invitesPerPlayer: 3, inviteLifetime: { unit: 'day', count: 7 }, editGrace: { unit: 'minute', count: 2 }, presenceWindow: { unit: 'minute', count: 5 }, presenceNames: 15, presencePollSeconds: 30, setLasts: { unit: 'day', count: 7 }, reachRarity: { character: 'uncommon', thread: 'rare', board: 'legendary' }, reachLasts: { character: { unit: 'day', count: 7 }, thread: { unit: 'day', count: 1 }, board: { unit: 'day', count: 1 } },  jobGraceMinutes: {}, hints: { least: 10, share: 0.6, split: 0.3, window: { unit: 'minute', count: 360 } }, toastDefaults: ['quote'],
+    settlementLength: { unit: 'day', count: 1 }, seasonLength: { unit: 'month', count: 3 }, turnCooldown: { unit: 'day', count: 30 }, registrationMode: 'invite', postMaxLength: 20000, pollOptionsMax: 10, pollQuestionMax: 200, pollOptionMax: 100, pollLastsMin: { unit: 'hour', count: 1 }, pollLastsMax: { unit: 'day', count: 14 }, titleMaxLength: 120, postsPerPage: 20, hotReplies: 10, searchLanguage: 'english', searchRankPool: 5000, cardSettings: {}, economy: { 'splat.price': 100 }, ...systemSettings,
   },
 };
 
@@ -75,6 +76,8 @@ test('one window with 500 players, 3,000 characters, 20,000 Acts and 100,000 rea
   for (const e of r.entries.slice(0, 500)) {
     assert.equal(sum(r.details.filter((d) => d.character === e.character && d.reason === e.reason).map((d) => d.amount)), e.amount, 'the log adds up');
   }
+  assert.ok(r.crowd.length > 100, 'crowd pay is paid to many players');
+  assert.ok(r.crowd.every((c) => c.acts.length >= 1 && c.acts.length <= instance.settings.crowdPayMost && c.amount === c.acts.length * instance.settings.crowdPayEach), 'each row is its Acts, flat, under the cap');
   assert.ok(ms < 15_000, `took ${Math.round(ms)} ms`);
 });
 
@@ -134,6 +137,22 @@ test('earn gimmicks on many characters cost their earnings times the gimmicks on
   assert.ok(ms < 15_000, `took ${Math.round(ms)} ms`);
 });
 
+test('flat earns on many characters cost the votes times the plays on each character, not the instance\'s', () => {
+  const input = busyWindow(500, 20_000, 100_000);
+  const next = rng(13);
+  const flatWorld: Instance = { ...instance, cards: [...instance.cards, { ...instance.cards[0]!, key: 'flat', gimmick: { kind: 'earn', quadrants: ['excitedPositive', 'calmPositive'], flat: 0.5 } }] };
+  // Two flat earns on each of 3,000 characters, 6,000 in all, each up for the whole window from before any reaction.
+  const gimmicks: InputAct[] = input.characters.flatMap((c, i): InputAct[] => [0, 1].map((n) => ({
+    id: `f${i}-${n}`, character: c.id, kind: 'card', at: 500 + n, thread: 'g', card: 'flat', reach: 'character', on: c.id, ends: 9_000_000 + Math.floor(next() * 100),
+  })));
+  const start = performance.now();
+  const r = settle({ ...input, acts: [...input.acts, ...gimmicks] }, flatWorld);
+  const ms = performance.now() - start;
+  console.log(`  settled with ${gimmicks.length} flat earns into ${r.entries.length} entries in ${Math.round(ms)} ms`);
+  assert.ok(r.entries.some((e) => e.reason === 'card.boost' && e.params?.flat === 0.5));
+  assert.ok(ms < 15_000, `took ${Math.round(ms)} ms`);
+});
+
 /* Skim and ride (docs/plans/2026-11-11-card-notes-part-6-plan.md, Task 3): their indexes are built once, so a window's cost grows with the
    plays and votes it reads and never with their product. */
 const payWorld: Instance = {
@@ -187,4 +206,22 @@ test('a thousand skim plays on a thousand posts, and one post of five thousand v
   assert.equal(r.entries.filter((e) => e.reason === 'card.skim').length, casters, 'one entry per caster');
   assert.ok(r.entries.find((e) => e.character === 'k0' && e.reason === 'card.skim')!.amount > 0);
   assert.ok(ms < 15_000, `took ${Math.round(ms)} ms`);
+});
+
+test('a 2,000-post quote chain in one window hands each post its debate in seconds', () => {
+  // Every post quotes the one before it, so every post is a spark whose debate is the rest of the chain: each spark costs its own
+  // debate's size (quotes indexed once), never a walk per post from scratch.
+  const posts = 2_000;
+  const players = 40;
+  const characters = Array.from({ length: players }, (_, i) => ({ id: `c${i}`, player: `p${i}`, classes: [{ class: 'counting', from: 0 }] }));
+  const acts: InputAct[] = Array.from({ length: posts }, (_, i) => ({ id: `a${i}`, character: `c${i % players}`, kind: 'post', at: 1_000 + i, thread: 'chain' }));
+  const quotes = Array.from({ length: posts - 1 }, (_, i) => ({ act: `a${i + 1}`, quoted: `a${i}` }));
+  const input: SettlementInput = { window: { id: 'chain', from: 0, to: 10_000_000 }, characters, acts, reactions: [], quotes };
+  const start = performance.now();
+  const r = settle(input, instance);
+  const ms = performance.now() - start;
+  const sparks = r.entries.filter((e) => e.reason === 'busy.debate');
+  console.log(`  handed ${posts - 1} debates of a ${posts}-post quote chain in ${Math.round(ms)} ms`);
+  assert.equal(sparks.reduce((n, e) => n + e.amount, 0), (posts * (posts - 1)) / 2, 'each post but the last has a debate, which is the rest of the chain');
+  assert.ok(ms < 20_000, `took ${Math.round(ms)} ms`);
 });

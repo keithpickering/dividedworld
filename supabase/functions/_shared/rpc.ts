@@ -18,7 +18,14 @@
  * its failure is thrown, and the player decides whether to try again.
  */
 
-export class TransportError extends Error {}
+export class TransportError extends Error {
+  /** `never` only when every attempt was answered 503, so the write certainly did not run; anything else may have followed a commit. */
+  readonly ran: 'never' | 'maybe';
+  constructor(message: string, ran: 'never' | 'maybe' = 'maybe') {
+    super(message);
+    this.ran = ran;
+  }
+}
 
 export class DatabaseError extends Error {
   readonly code: string;
@@ -37,6 +44,13 @@ export class DatabaseError extends Error {
 }
 
 /**
+ * The database may have run the request: its answer could not be read (a 2xx whose body is not JSON, or a proxy's page).
+ * Only PostgREST's own JSON error means a statement was refused and nothing was written; this is still a DatabaseError for
+ * callers that do not care, but a caller deciding whether sending again is safe must tell the two apart.
+ */
+export class UnreadableAnswer extends DatabaseError {}
+
+/**
  * Whether an error is PostgREST's refusal of the session itself (a bearer it cannot verify, or one
  * whose role may not call the function): a 401 with no hint. A refusal a SQL function raises for a
  * player carries its hint, and is not this.
@@ -48,6 +62,14 @@ export function sessionRefused(e: unknown): boolean {
   // the answer's text, which a gateway may fill with what it was sent.
   console.warn('the session was refused:', e.code || 'no code, so the gateway refused the request');
   return true;
+}
+
+/** The hint a SQL function raises with when the account is barred (0236_conduct.sql, refuse_if_barred), so the client reads its session again. */
+export const BARRED_HINT = 'kayfabb.barred';
+
+/** The answer for a barred account's refusal, in its plain words and the hint the client recognizes; null for any other error. */
+export function barredAnswer(e: unknown): { readonly status: 403; readonly body: { readonly error: string; readonly hint: typeof BARRED_HINT } } | null {
+  return e instanceof DatabaseError && e.hint === BARRED_HINT ? { status: 403, body: { error: e.reason, hint: BARRED_HINT } } : null;
 }
 
 export interface Db {
@@ -84,6 +106,7 @@ export function postgrest(options: PostgrestOptions): Db {
   return {
     async rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
       const seen: string[] = [];
+      let maybe = false;
       for (let attempt = 1; attempt <= attempts; attempt++) {
         if (attempt > 1) await sleep(250 * 2 ** (attempt - 2));
         let response: Response;
@@ -96,11 +119,13 @@ export function postgrest(options: PostgrestOptions): Db {
           });
         } catch (e) {
           seen.push(`no answer (${e instanceof Error ? e.message : String(e)})`);
+          maybe = true;
           if (!safeToRepeat(fn)) break;
           continue;
         }
         if (NEVER_RAN.has(response.status) || MAY_HAVE_RUN.has(response.status)) {
           seen.push(`HTTP ${response.status}`);
+          if (!NEVER_RAN.has(response.status)) maybe = true;
           await response.body?.cancel();
           if (MAY_HAVE_RUN.has(response.status) && !safeToRepeat(fn)) break;
           continue;
@@ -109,8 +134,8 @@ export function postgrest(options: PostgrestOptions): Db {
         let body: unknown = null;
         try { body = text ? JSON.parse(text) : null; } catch {
           // Not PostgREST's JSON (a proxy's page): an error with the status, or a reply nothing can read.
-          if (!response.ok) throw new DatabaseError(`${fn}: HTTP ${response.status} ${text.slice(0, 200)}`, '', response.status);
-          throw new DatabaseError(`${fn}: an answer that is not JSON`, '', response.status);
+          if (!response.ok) throw new UnreadableAnswer(`${fn}: HTTP ${response.status} ${text.slice(0, 200)}`, '', response.status);
+          throw new UnreadableAnswer(`${fn}: an answer that is not JSON`, '', response.status);
         }
         if (!response.ok) {
           const b = (body ?? {}) as { code?: string; message?: string; details?: string; hint?: string };
@@ -118,7 +143,7 @@ export function postgrest(options: PostgrestOptions): Db {
         }
         return body as T;
       }
-      throw new TransportError(`${fn}: no answer after ${seen.length} attempt(s): ${seen.join('; ')}`);
+      throw new TransportError(`${fn}: no answer after ${seen.length} attempt(s): ${seen.join('; ')}`, maybe ? 'maybe' : 'never');
     },
   };
 }

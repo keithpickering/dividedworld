@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { packOdds, rollPack, type PackRules } from './packs.ts';
+import { isFixed, packHit, packOdds, rollPack, type FixedPack, type PackRules, type PullPack } from './packs.ts';
 import type { CardRules, Rarity } from './cards.ts';
 
 const card = (key: string, rarity: Rarity) => ({ key, rarity }) as unknown as CardRules;
 const cards = [card('a', 'common'), card('b', 'common'), card('c', 'uncommon'), card('d', 'uncommon'), card('e', 'uncommon'), card('f', 'rare')];
 const on = { oldVoice: true };
-const pack: PackRules = { key: 'p', pulls: [{ weights: { common: 85, uncommon: 15 } }, { weights: { uncommon: 75, rare: 25 } }] };
+const pack: PullPack = { key: 'p', pulls: [{ weights: { common: 85, uncommon: 15 } }, { weights: { uncommon: 75, rare: 25 } }] };
 
 test('packOdds gives each pull its rarities and the eligible cards with their chances', () => {
   const odds = packOdds(pack, cards, on);
@@ -51,7 +51,7 @@ test('rollPack refuses a pull with no card to give', () => {
 });
 
 test('a card that writes is not among the leaves where the instance runs no old voice, in the odds or the roll, and is where it does', () => {
-  const writer = { key: 'w', rarity: 'rare', writes: { tokens: () => 1, frame: () => ({ prompt: '', stop: [] }) } } as unknown as CardRules;
+  const writer = { key: 'w', rarity: 'rare', writes: { sampling: { temperature: 0.9, topP: 0.95 }, tokens: () => 1, frame: () => ({ prompt: '', stop: [] }) } } as unknown as CardRules;
   const all = [...cards, writer];
   const keys = (settings: { oldVoice: boolean }) => packOdds(pack, all, settings).flat().flatMap((r) => r.cards.map((c) => c.card));
   assert.ok(keys({ oldVoice: true }).includes('w'));
@@ -59,4 +59,38 @@ test('a card that writes is not among the leaves where the instance runs no old 
   assert.deepEqual(packOdds(pack, all, { oldVoice: false })[1]![1]!.cards, [{ card: 'f', chance: 0.25 }], 'the rare it shared is the only one left');
   assert.deepEqual(rollPack({ key: 'x', pulls: [{ weights: { rare: 1 } }] }, [writer], { oldVoice: true }, () => 0), ['w'], 'where it runs, a rare-only pack can roll it');
   assert.throws(() => rollPack({ key: 'x', pulls: [{ weights: { rare: 1 } }] }, [writer], { oldVoice: false }, () => 0), /no card to give/u, 'and where it does not, it is never rolled');
+});
+
+test('rollPack on a fixed pack returns its contents as they are and draws nothing', () => {
+  const fixed: PackRules = { key: 'f', contents: ['c', 'a', 'a', 'f'] };
+  let draws = 0;
+  assert.deepEqual(rollPack(fixed, cards, on, () => { draws += 1; return 0; }), ['c', 'a', 'a', 'f']);
+  assert.equal(draws, 0, 'a fixed pack never calls random');
+  assert.equal(isFixed(fixed), true);
+  assert.equal(isFixed(pack), false);
+});
+
+test('packHit says a pull pack has a hit card and a fixed pack has none', () => {
+  const fixed: FixedPack = { key: 'f', contents: ['a'] };
+  assert.equal(packHit(pack), true);
+  assert.equal(packHit(fixed), false);
+});
+
+test('a card that is out of print is never eligible: not in the odds, never rolled, and a rarity of only such cards is not rolled', () => {
+  const kept = [{ ...card('a', 'common'), retired: true }, card('b', 'common'), { ...card('c', 'uncommon'), retired: true }, { ...card('d', 'uncommon'), retired: true }, card('f', 'rare')] as unknown as CardRules[];
+  const odds = packOdds(pack, kept, on);
+  assert.deepEqual(odds[0]!.map((r) => r.rarity), ['common']);
+  assert.deepEqual(odds.flat().flatMap((r) => r.cards.map((c) => c.card)).sort(), ['b', 'f']);
+  let seed = 7;
+  const random = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  for (let i = 0; i < 300; i++) for (const k of rollPack(pack, kept, on, random)) assert.ok(k === 'b' || k === 'f', `rolled ${k}`);
+});
+
+test('an event-only card is never listed in the odds or rolled', () => {
+  const only = { ...card('o', 'common'), eventOnly: true } as unknown as CardRules;
+  const thin: PullPack = { key: 'x', pulls: [{ weights: { common: 1 } }] };
+  const odds = packOdds(thin, [only, card('p', 'common')], on);
+  assert.deepEqual(odds[0]![0]!.cards, [{ card: 'p', chance: 1 }], 'only the plain one, at the whole common chance');
+  for (let i = 0; i < 20; i++) assert.deepEqual(rollPack(thin, [only, card('p', 'common')], on, () => i / 20), ['p']);
+  assert.throws(() => rollPack(thin, [only], on, () => 0), /no card to give/u);
 });

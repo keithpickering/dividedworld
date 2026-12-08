@@ -220,12 +220,12 @@ begin
 
   -- Repaired: space around words, a blank row, a missing label, a null list, and keys that are no part of a change.
   act_id := (post_update('Repairs', 'Body.', '[{"label": "  Spaced  ", "text": "  words.  "}, {"label": "", "text": "  "}, {"text": "no label"}, {"label": "Extra", "text": "kept", "color": "red"}]') ->> 'act')::uuid;
-  select payload -> 'changes' into got from acts where id = act_id;
+  select payload -> 'changes' into got from acts_public where id = act_id;
   if got is distinct from '[{"label": "Spaced", "text": "words."}, {"label": "", "text": "no label"}, {"label": "Extra", "text": "kept"}]'::jsonb then raise exception 'the changes are trimmed, a blank row dropped, a missing label empty and other keys dropped: %', got; end if;
   act_id := (post_update('No list', 'Body.', null) ->> 'act')::uuid;
-  if (select payload -> 'changes' from acts where id = act_id) is distinct from '[]'::jsonb then raise exception 'no changes is an empty list'; end if;
+  if (select payload -> 'changes' from acts_public where id = act_id) is distinct from '[]'::jsonb then raise exception 'no changes is an empty list'; end if;
   act_id := (post_update('Empty list', 'Body.') ->> 'act')::uuid;
-  if (select payload -> 'changes' from acts where id = act_id) is distinct from '[]'::jsonb then raise exception 'changes may be left out'; end if;
+  if (select payload -> 'changes' from acts_public where id = act_id) is distinct from '[]'::jsonb then raise exception 'changes may be left out'; end if;
 
   -- Refused: each names what failed.
   said := pg_temp.refusal($q$select post_update('T', 'B.', '{"label": "x"}')$q$);
@@ -312,7 +312,7 @@ begin
     format('select spin(%L, %L, %L, %L)', mine, dev, 'A spin', 'Body.'),
     format('select start_thread(%L, %L, %L, %L)', 'general', dev, 'A thread', 'Body.'),
     format('select react(%L, %L, %L)', mine, dev, 'up'),
-    format('select turn(%L, %L, %L)', dev, 'beta', 'x')] loop
+    format('select turn(%L, %L, %L, false, false)', dev, 'beta', 'x')] loop
     said := pg_temp.refusal(stmt);
     if said is null or said not like '42501%' then raise exception 'a player acted as the developer (%): %', stmt, coalesce(said, 'no refusal'); end if;
   end loop;
@@ -459,7 +459,7 @@ begin
   begin
     -- Foreign keys and triggers are set aside for the one subtransaction that is rolled back below.
     set local session_replication_role = replica;
-    delete from boards;
+    delete from boards where true;
     if system_board() is not null then raise exception 'the boards are gone but system_board() is not null'; end if;
     delete from characters where staff_kind = 'developer';
     delete from settings where key = 'updatesThread';

@@ -103,7 +103,7 @@ describe('the follow control', () => {
     w.fake.follow = (() => ({ ok: false, error: 'there is no such thread' })) as unknown as typeof w.fake.follow;
     show(w, w.elsewhere);
     await userEvent.click(await screen.findByRole('button', { name: 'Follow this thread' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('there is no such thread');
+    expect(await screen.findByRole('alert')).toHaveTextContent('There is no such thread');
     expect(screen.getByRole('button', { name: 'Follow this thread' })).toBeInTheDocument();
   });
 
@@ -113,7 +113,7 @@ describe('the follow control', () => {
     const boot = await w.fake.boot();
     const doc = (await w.fake.threadPage(w.elsewhere, { page: 1 }, 20, []))!;
     const asked = vi.spyOn(w.fake, 'following');
-    const read = holdReads(w.fake, ['session', 'thread', 'here', 'markRead', 'follow']);
+    const read = holdReads(w.fake, ['session', 'threadPage', 'here', 'markRead', 'follow']);
     renderIn(w.fake, <ThreadScreen thread={w.elsewhere} doc={doc} />, { path: `/t/${w.elsewhere}`, boot });
     /* In the first render, with no wait: the label the document's state gives. */
     expect(screen.getByRole('button', { name: 'Unfollow this thread' })).toBeInTheDocument();

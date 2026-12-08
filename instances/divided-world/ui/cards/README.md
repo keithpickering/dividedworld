@@ -50,7 +50,7 @@ beside the folders, is what the scenes share. To make a card's picture again, fr
 
 ```
 python3 -m venv .venv
-.venv/bin/pip install bpy==5.3.0 scipy
+.venv/bin/pip install bpy==5.3.0 scipy fonttools brotli
 cd instances/divided-world/ui/cards/whoops
 ../../../../../.venv/bin/python scene.py art.webp
 ```
@@ -60,14 +60,72 @@ That is Blender's Python module, with no Blender install and no GPU; the full Bl
 while changing a scene, `ART_SCALE=1 ART_SAMPLES=40` makes a half-size draft in under a minute: give a draft another
 name, such as `draft.png`, since the guard refuses an `art.webp` of any other size, and do not commit it. Each scene's
 other settings (a seed, a camera) are environment variables read at its top. Whoops! is the one scene that needs
-`scipy`. Heat Magnet's fire is a fluid simulation, which fails inside the Python module, so that one scene needs the
-full Blender build.
+`scipy`. Pop Steal's sign and Console Slog's key and characters take their lettering from
+`instances/divided-world/ui/fonts/`, as the pack's scene does, so they need `fonttools brotli`. Heat Magnet's fire is a fluid simulation, which fails inside the Python module, so that one scene needs the
+full Blender build. Blender also writes a 24 MB file, `waveletNoiseTile.bin`, into the folder it is run from when it
+simulates that fire; the repository ignores it, and it can be deleted.
+
+To change a scene by hand, save it as a Blender file and open that: `ART_RENDER=0 ART_BLEND=whoops.blend` builds the
+scene, renders nothing and writes the file, with the camera, lights and render settings the picture shipped at. A
+scene pasted into Blender's Scripting tab does not run, since it finds `rig.py` from its own path and takes the
+picture's name from the command line. The repository ignores `.blend` files, and a change made by hand is not in the
+scene: to keep it, write it back into `scene.py`, or, where the change cannot be written as rig calls, commit the
+Blender file in place of the script.
+
+Hot Box is the one card whose scene is a Blender file. Its picture was changed by hand past what the rig builds (the
+eyes remodeled, the camera moved, the smoke rearranged), so its folder holds `scene.blend`, saved with the settings the
+picture shipped at, and no `scene.py`; the repository's ignore rule makes an exception for that one file. To make its
+picture again, from its folder:
+
+```
+blender -b scene.blend --python-expr "import bpy; bpy.ops.render.render(write_still=True)"
+```
+
+That writes `art.webp` beside the file, the output path saved in it. To change the scene, open `scene.blend`, save it,
+render again and commit both.
+
+Each scene's defaults are the settings its shipped picture was rendered at (the samples, Whoops!'s mesh, Heat Magnet's
+simulation), so a scene run as above makes its picture again as it shipped.
 
 **The art file is what ships; the scene is how to make it again.** Nothing in the build renders a scene or compares it
 with its picture, because a render needs Blender and minutes of CPU, and two renders of one scene are not the same
 bytes. So a change to a scene is finished only when the picture is rendered again and both are committed together.
 
 The scenes began as one day's exploration, recorded with its drafts in `docs/research/2026-11-11-card-renders/`.
+
+## The card back
+
+Every card has the same back, and it is the instance's: `instances/divided-world/ui/card-back/` holds `art.webp` and
+`art.json`. The picture is a canvas like a card's, held to the same rules, and the back has no mark of its own. Here it
+comes from a scene, the coin as a raised medallion in smoke lit in the back's colors. From that folder:
+
+```
+python scene.py art.webp
+```
+
+A pack's hit pull has the same back as every other card.
+
+The small tile of a face-down card on a post is not this picture: it keeps the stylesheet's smoke, in the same colors.
+
+## A pack's picture
+
+A pack has a folder of its own, `instances/divided-world/ui/packs/booster/`, with `art.webp`, `relief.webp`, `mark.svg`,
+`art.json` and the scene both pictures come from. The picture is the whole pack, 1080 by 1680 on a transparent ground,
+lit evenly: its outline is the pack's edge, and the engine prints only the count on it. The relief is the same scene at
+540 by 840, colored by which way each bit of film faces, and the engine draws the pack's moving highlight from it. The
+scene takes the name's face from `instances/divided-world/ui/fonts/` and unpacks it to a TTF Blender can read, which is
+what `fonttools brotli` in the install line are for. From that folder:
+
+```
+python scene.py art.webp
+PASS=relief python scene.py relief.webp
+```
+
+The engine prints the count from 74% to 82% of the picture's height, so the scene keeps that band quiet: no pleat, no
+ray's edge and no lettering there.
+
+**Render the relief again whenever the picture is.** Nothing compares the two files, and a relief from another run of
+the scene puts the highlight where the film is not.
 
 ## The mark and the manifest
 
@@ -85,8 +143,11 @@ The scenes began as one day's exploration, recorded with its drafts in `docs/res
 Then **open a pull request** with the three files in the card's folder. Each card in the game already has a folder, so
 new art for it replaces its picture. The owner approves art in review.
 
-The repository has no license yet. The art here is the project's own, and the owner will give its license when the
-repository has one.
+The cards' own pictures, their marks, the card back, the Booster pack's art and the scenes they came from are under
+CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/): anyone may use them for any purpose, with or
+without credit. Each `art.json` says so, and that stays so. New art offered without other terms comes under the
+instance's dual offer (AGPL-3.0-or-later or CC BY 4.0, see `instances/divided-world/LICENSE.md`), and its `art.json`
+names the terms either way.
 
 ## What the guard refuses
 
@@ -107,4 +168,5 @@ well. Some editors write a `<!DOCTYPE>` line at the top of an export; delete it.
 
 It reads only those files. Anything else in a card's folder, such as a `scene.py`, is yours.
 
-This README and `rig.py` are files, not card folders, so the guard does not read them.
+This README and `rig.py` are files, not card folders, so the guard does not read them. It also passes over a folder
+whose name could not be a card's key, such as a `__pycache__`.

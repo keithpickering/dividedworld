@@ -73,7 +73,8 @@ begin
     raise exception 'the season''s end answers its season and the rows it wrote: %', rolled;
   end if;
   insert into pg_temp.sr values (sprit, pipe, gloom, hooli, in_season, before_threads, ended);
-  if (select count(*) from threads) is distinct from before_threads then raise exception 'a season''s end opens no thread'; end if;
+  -- A season's end opens no thread of its own; the handover it rolls over opens its one staff thread, where the instance has lines to say in it (0437).
+  if (select count(*) from threads) - before_threads is distinct from (select count(*) from season_handovers h where h.landed_at = now() and h.thread is not null) then raise exception 'a season''s end opens no thread of its own: % new', (select count(*) from threads) - before_threads; end if;
   if (select count(*) from acts where kind = 'reveal') is distinct from before_reveals then raise exception 'a season''s end writes no reveal Act'; end if;
   if (select reveal_act from seasons where id = in_season) is not null then raise exception 'the season points at no reveal Act'; end if;
   if (select results_at from seasons where id = in_season) is distinct from now() then raise exception 'the results landed in this transaction: %', (select results_at from seasons where id = in_season); end if;
@@ -222,7 +223,8 @@ begin
   perform tests.unbecome();
 end $$;
 
--- ---- A page costs a page: the order is read from an index on (season, place, ...) ----
+-- ---- A page costs a page: the order is read from an index on (season, standing desc, ...) ----
+-- The table's order is its standings' (#492): the placed by place, then the unplaced (a standing of 0 or below) by standing, each tie by name and id.
 do $$
 declare ln record; plan text := '';
 begin
@@ -232,9 +234,19 @@ begin
   for ln in explain select r.character, r.name, r.place, r.standing, r.shown
     from season_results r
     where r.season = (select f.id from seasons_finished f where f.number = 50)
-    order by r.place, r.name, r.character
+    order by r.standing desc, r.name, r.character
     offset (least(greatest(1, 1), 10000) - 1) * 50 limit 50 loop plan := plan || E'\n' || ln."QUERY PLAN"; end loop;
-  if plan !~ 'season_results_by_place' or plan ~ 'Sort' then raise exception 'a results page is read in order from season_results_by_place:%', plan; end if;
+  if plan !~ 'season_results_by_standing' or plan ~ 'Sort' then raise exception 'a results page is read in order from season_results_by_standing:%', plan; end if;
+  if pg_get_functiondef('results_page(integer,integer)'::regprocedure) !~ 'ORDER BY r\.standing DESC, r\.name, r\."character"' then
+    raise exception 'results_page orders as this plan does: %', pg_get_functiondef('results_page(integer,integer)'::regprocedure);
+  end if;
+  -- A character's index is two ranges of the same index: the rows standing above it, and those at its standing ahead of it by name and id.
+  plan := '';
+  for ln in explain select (select count(*) from season_results r where r.season = 1 and r.standing > 100)
+                         + (select count(*) from season_results r where r.season = 1 and r.standing = 100 and (r.name, r.character) < ('Big', gen_random_uuid())) loop
+    plan := plan || E'\n' || ln."QUERY PLAN";
+  end loop;
+  if plan !~ 'season_results_by_standing' or plan ~ 'Seq Scan' then raise exception 'a character''s index counts ranges of season_results_by_standing:%', plan; end if;
 end $$;
 
 -- ---- The profile and the record read the table ----
@@ -324,18 +336,18 @@ begin
   end;
 end $$;
 
--- ---- The words The System needs: the Promos thread's title ----
+-- ---- The words The System needs: the season thread's title (rosterThreadTitle, 0440) ----
 do $$
 declare why text;
 begin
-  why := pg_temp.refusal($q$update settings set value = value - 'announcementsThreadTitle' where key = 'copy'$q$);
-  if why is null or why not like '%announcementsThreadTitle%' then raise exception 'copy lost its thread title: %', why; end if;
-  why := pg_temp.refusal($q$update settings set value = value || '{"announcementsThreadTitle": " "}' where key = 'copy'$q$);
-  if why is null or why not like '%announcementsThreadTitle%' then raise exception 'copy gave a blank title: %', why; end if;
+  why := pg_temp.refusal($q$update settings set value = value - 'rosterThreadTitle' where key = 'copy'$q$);
+  if why is null or why not like '%rosterThreadTitle%' then raise exception 'copy lost its thread title: %', why; end if;
+  why := pg_temp.refusal($q$update settings set value = value || '{"rosterThreadTitle": " "}' where key = 'copy'$q$);
+  if why is null or why not like '%rosterThreadTitle%' then raise exception 'copy gave a blank title: %', why; end if;
   -- The reveal's words are no longer asked for.
   perform set_config('kayfabb.test_copy', (select value::text from settings where key = 'copy'), true);
-  update settings set value = jsonb_build_object('announcementsThreadTitle', 'Season {season}: Promos') where key = 'copy';
-  if copy_of('announcementsThreadTitle', 4) is distinct from 'Season 4: Promos' then raise exception 'copy_of fills the season'; end if;
+  update settings set value = jsonb_build_object('rosterThreadTitle', 'Season {season}: Promos') where key = 'copy';
+  if copy_of('rosterThreadTitle', 4) is distinct from 'Season 4: Promos' then raise exception 'copy_of fills the season'; end if;
 end $$;
 
 -- ---- The finished seasons' view reads as its caller, so a tighter policy on seasons would hold through it ----

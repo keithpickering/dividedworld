@@ -1,18 +1,30 @@
 import { useLayoutEffect } from 'react';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render as renderPlain, screen, waitFor, type RenderOptions } from '@testing-library/react';
+import type { ReactElement, ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import type { Estimate, KayfaApi, MyCharacter, Session, Slot } from './data/api.ts';
-import { PlayerProvider, usePlayer } from './player.tsx';
+import type { AccountListener, Estimate, KayfaApi, MyCharacter, ReachListener, Session, Slot } from './data/api.ts';
+import { createFake } from './data/fake.ts';
+import { seededChance, type Chance } from './chance.ts';
+import { KayfaProvider, type Kayfa } from './context.tsx';
+import { testInstance } from './test-world.tsx';
+import { REACH_SPREAD_MS } from './alerts/useAlertFeed.ts';
+import { PlayerProvider, hudKey, usePlayer } from './player.tsx';
 import { ENGINE_DEFAULT_PRONOUNS } from '../rules/pronouns.ts';
+
+/* The provider reads its spread from the context's chance: a fresh seeded one for each test, which a test that picks the draw replaces. */
+let chance: Chance = seededChance('player-test');
+const withChance = ({ children }: { children: ReactNode }) => <KayfaProvider value={{ chance } as unknown as Kayfa}>{children}</KayfaProvider>;
+const render = (ui: ReactElement, options?: RenderOptions) => renderPlain(ui, { wrapper: withChance, ...options });
+beforeEach(() => { chance = seededChance('player-test'); });
 
 const char = (id: string, over: Partial<MyCharacter> = {}): MyCharacter => ({
   id, name: id.toUpperCase(), pronouns: ENGINE_DEFAULT_PRONOUNS, class: 'face', classSince: '2026-10-01T00:00:00Z', classShownAt: null, classDueAt: null, turnOpensAt: null, debutedAt: '2026-10-01T00:00:00Z',
-  debutLoudness: 'silent', retiredAt: null, pendingTurn: null, presenceHidden: false, ...over,
+  retiredAt: null, pendingTurn: null, presenceHidden: false, ...over,
 });
 
 function stubApi(over: Partial<KayfaApi> = {}) {
-  const session: Session = { signedIn: true, account: 'acc-1' };
-  const estimate = vi.fn(async (): Promise<Estimate> => ({ entries: [{ character: 'a', reason: 'face.cheered', amount: 30 }], lines: [], asOf: new Date(Date.now()).toISOString(), freshAfter: new Date(Date.now() + 30_000).toISOString() }));
+  const session: Session = { signedIn: true, account: 'acc-1', bar: null, conductAccepted: true };
+  const estimate = vi.fn(async (): Promise<Estimate> => ({ entries: [{ character: 'a', reason: 'face.cheered', amount: 30 }], lines: [], crowd: null, asOf: new Date(Date.now()).toISOString(), freshAfter: new Date(Date.now() + 30_000).toISOString() }));
   const api = {
     session: async () => session,
     onSession: () => () => {},
@@ -21,6 +33,8 @@ function stubApi(over: Partial<KayfaApi> = {}) {
     myCards: async () => [{ card: 'whoops', held: 2 }],
     lastSettledAt: async () => '2026-10-28T08:17:00Z',
     estimate,
+    subscribeAccount: () => () => {},
+    subscribeReach: () => () => {},
     ...over,
   } as unknown as KayfaApi;
   return { api, estimate };
@@ -52,7 +66,7 @@ function Probe() {
 }
 
 beforeEach(() => localStorage.clear());
-afterEach(() => vi.useRealTimers());
+afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
 describe('a purchase from the Vending Machine', () => {
   /* A server whose wallet and hand a purchase changes, as the real one's do. */
@@ -60,7 +74,7 @@ describe('a purchase from the Vending Machine', () => {
     let balance = 562;
     let held = 2;
     const buyCard = vi.fn(async (slot: Slot) => {
-      if (refuse) return { ok: false as const, error: 'that costs 100, and your wallet holds 62' };
+      if (refuse) return { ok: false as const, error: 'that costs 1.00, and your wallet holds 0.62' };
       balance -= 100;
       held += 1;
       return { ok: true as const, value: { card: 'whoops', balance, held } };
@@ -105,7 +119,7 @@ describe('a purchase from the Vending Machine', () => {
     render(<PlayerProvider api={api}><Probe /></PlayerProvider>);
     await waitFor(() => expect(screen.getByTestId('hand').textContent).toBe('whoops×2'));
     act(() => screen.getByText('buy').click());
-    await waitFor(() => expect(bought).toEqual({ ok: false, error: 'that costs 100, and your wallet holds 62' }));
+    await waitFor(() => expect(bought).toEqual({ ok: false, error: 'that costs 1.00, and your wallet holds 0.62' }));
     expect(screen.getByTestId('wallet').textContent).toBe('562');
     expect(screen.getByTestId('hand').textContent).toBe('whoops×2');
   });
@@ -141,6 +155,11 @@ describe('the estimate is asked for on events, never on a timer', () => {
     await waitFor(() => expect(screen.getByTestId('pending').textContent).toBe('30'));
     expect(estimate).toHaveBeenCalledTimes(1);
   });
+  test('the pending figure adds the crowd pay so far to the entries: 10 and 4 is 14', async () => {
+    const { api } = stubApi({ estimate: async (): Promise<Estimate> => ({ entries: [{ character: 'a', reason: 'face.cheered', amount: 10 }], lines: [], crowd: { acts: ['x', 'y'], amount: 4 }, asOf: null, freshAfter: null }) });
+    render(<PlayerProvider api={api}><Probe /></PlayerProvider>);
+    await waitFor(() => expect(screen.getByTestId('pending').textContent).toBe('14'));
+  });
   test('a storm of reactions before freshAfter is one ask at freshAfter', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { api, estimate } = stubApi();
@@ -165,7 +184,7 @@ describe('the estimate is asked for on events, never on a timer', () => {
     await waitFor(() => expect(estimate).toHaveBeenCalledTimes(2));
   });
   test('signed out, nothing is asked', async () => {
-    const { api, estimate } = stubApi({ session: async () => ({ signedIn: false, account: null }) });
+    const { api, estimate } = stubApi({ session: async () => ({ signedIn: false, account: null, bar: null, conductAccepted: true }) });
     render(<PlayerProvider api={api}><Probe /></PlayerProvider>);
     await act(async () => {});
     expect(estimate).not.toHaveBeenCalled();
@@ -179,17 +198,19 @@ describe('from the Task 3 quality review: an account switch, a failed read', () 
     let resolveA: (e: Estimate) => void = () => {};
     const estimate = vi.fn((): Promise<Estimate> => {
       if (estimate.mock.calls.length === 1) return new Promise((r) => { resolveA = r; });
-      return Promise.resolve({ entries: [{ character: 'x', reason: 'face.cheered', amount: 7 }], lines: [], asOf: null, freshAfter: null });
+      return Promise.resolve({ entries: [{ character: 'x', reason: 'face.cheered', amount: 7 }], lines: [], crowd: null, asOf: null, freshAfter: null });
     });
     const api = {
-      session: async () => ({ signedIn: true, account: 'acc-a' }),
+      session: async () => ({ signedIn: true, account: 'acc-a', bar: null, conductAccepted: true }),
       onSession: (l: (s: Session) => void) => { listener = l; return () => {}; },
+      subscribeAccount: () => () => {},
+      subscribeReach: () => () => {},
       myCharacters: async () => [char('a')],
       wallet: async () => ({ balance: 100, cap: 600 }),
       myCards: async () => [],
       estimate,
     } as unknown as KayfaApi;
-    return { api, estimate, switchTo: (account: string | null) => act(() => listener({ signedIn: account !== null, account })), answerA: (amount: number) => resolveA({ entries: [{ character: 'a', reason: 'face.cheered', amount }], lines: [], asOf: null, freshAfter: null }) };
+    return { api, estimate, switchTo: (account: string | null) => act(() => listener({ signedIn: account !== null, account, bar: null, conductAccepted: true })), answerA: (amount: number) => resolveA({ entries: [{ character: 'a', reason: 'face.cheered', amount }], lines: [], crowd: null, asOf: null, freshAfter: null }) };
   }
   test('an estimate that answers after the account changed is dropped, and the new account asks at once', async () => {
     const w = switchable();
@@ -213,6 +234,50 @@ describe('from the Task 3 quality review: an account switch, a failed read', () 
     function Loaded() { const p = usePlayer(); return <span data-testid="loaded">{String(p.loaded)}</span>; }
     render(<PlayerProvider api={api}><Loaded /></PlayerProvider>);
     await waitFor(() => expect(screen.getByTestId('loaded').textContent).toBe('true'));
+  });
+  test('a failed read sets charactersFailed and refresh answers false; the next good read clears it', async () => {
+    let fail = true;
+    const { api } = stubApi({ myCharacters: async () => { if (fail) throw new Error('down'); return [char('a')]; } });
+    let answers: boolean[] = [];
+    function Failed() {
+      const p = usePlayer();
+      return <div><span data-testid="failed">{String(p.charactersFailed)}</span><span data-testid="loaded">{String(p.loaded)}</span><button onClick={() => void p.refresh().then((ok) => { answers = [...answers, ok]; })}>again</button></div>;
+    }
+    render(<PlayerProvider api={api}><Failed /></PlayerProvider>);
+    await waitFor(() => expect(screen.getByTestId('failed').textContent).toBe('true'));
+    expect(screen.getByTestId('loaded').textContent).toBe('true');
+    await act(async () => { screen.getByText('again').click(); });
+    await waitFor(() => expect(answers).toEqual([false]));
+    fail = false;
+    await act(async () => { screen.getByText('again').click(); });
+    await waitFor(() => expect(answers).toEqual([false, true]));
+    expect(screen.getByTestId('failed').textContent).toBe('false');
+  });
+  test('overlapping refreshes: the latest call decides, so an earlier one failing late changes nothing', async () => {
+    let calls = 0;
+    let failFirst!: () => void;
+    const { api } = stubApi({
+      myCharacters: async () => {
+        calls += 1;
+        if (calls === 1) return [char('a')];
+        if (calls === 2) return new Promise<never>((_, reject) => { failFirst = () => reject(new Error('late')); });
+        return [char('z')];
+      },
+    });
+    let answers: boolean[] = [];
+    function Seq() {
+      const p = usePlayer();
+      return <div><span data-testid="ids">{p.characters.map((c) => c.id).join(',')}</span><span data-testid="failed">{String(p.charactersFailed)}</span><button onClick={() => void p.refresh().then((ok) => { answers = [...answers, ok]; })}>go</button></div>;
+    }
+    render(<PlayerProvider api={api}><Seq /></PlayerProvider>);
+    await waitFor(() => expect(screen.getByTestId('ids').textContent).toBe('a'));
+    await act(async () => { screen.getByText('go').click(); });
+    await act(async () => { screen.getByText('go').click(); });
+    await waitFor(() => expect(screen.getByTestId('ids').textContent).toBe('z'));
+    await act(async () => { failFirst(); });
+    await waitFor(() => expect(answers).toContain(false));
+    expect(screen.getByTestId('ids').textContent).toBe('z');
+    expect(screen.getByTestId('failed').textContent).toBe('false');
   });
   test('signing in is not "loaded" until the player\'s rows have come', async () => {
     let release: () => void = () => {};
@@ -257,15 +322,17 @@ describe('from PR #49\'s fifth review: what the provider holds is the account\'s
     const api = {
       session: async () => ({ signedIn: true, account }),
       onSession: (l: (s: Session) => void) => { listener = l; return () => {}; },
+      subscribeAccount: () => () => {},
+      subscribeReach: () => () => {},
       myCharacters: async () => rows[account as keyof typeof rows].chars,
       wallet: async () => rows[account as keyof typeof rows].wallet,
       myCards: async () => [],
       estimate: vi.fn(() => (account === 'acc-a' ? estimates.a() : estimates.b())),
     } as unknown as KayfaApi;
-    const switchTo = (next: string) => act(() => { account = next; listener({ signedIn: true, account: next }); });
+    const switchTo = (next: string) => act(() => { account = next; listener({ signedIn: true, account: next, bar: null, conductAccepted: true }); });
     return { api, switchTo };
   }
-  const answer = (amount: number): Estimate => ({ entries: [{ character: 'x', reason: 'face.cheered', amount }], lines: [], asOf: null, freshAfter: null });
+  const answer = (amount: number): Estimate => ({ entries: [{ character: 'x', reason: 'face.cheered', amount }], lines: [], crowd: null, asOf: null, freshAfter: null });
 
   test('no commit pairs the account signed in now with rows read for the last one', async () => {
     const w = twoAccounts({ a: async () => answer(11), b: async () => answer(77) });
@@ -340,7 +407,7 @@ describe('from the Task 7 re-review: drafts leave the device only with their acc
     render(<PlayerProvider api={w.api}><Probe /></PlayerProvider>);
     await waitFor(() => expect(screen.getByTestId('hud').textContent).toBe('a'));
     localStorage.setItem('kb-draft:acc-1:t1', JSON.stringify({ text: 'unsent', as: 'a' }));
-    w.emit({ signedIn: true, account: null });
+    w.emit({ signedIn: true, account: null, bar: null, conductAccepted: true });
     expect(localStorage.getItem('kb-draft:acc-1:t1')).not.toBeNull();
   });
   test('signing out takes them', async () => {
@@ -348,13 +415,60 @@ describe('from the Task 7 re-review: drafts leave the device only with their acc
     render(<PlayerProvider api={w.api}><Probe /></PlayerProvider>);
     await waitFor(() => expect(screen.getByTestId('hud').textContent).toBe('a'));
     localStorage.setItem('kb-draft:acc-1:t1', JSON.stringify({ text: 'unsent', as: 'a' }));
-    w.emit({ signedIn: false, account: null });
+    w.emit({ signedIn: false, account: null, bar: null, conductAccepted: true });
     expect(localStorage.getItem('kb-draft:acc-1:t1')).toBeNull();
   });
 });
 
+describe('the ban-stamp memory and the HUD\'s mask leave the device with their account (#1293)', () => {
+  function sessions() {
+    let listener: (s: Session) => void = () => {};
+    const { api } = stubApi({ onSession: ((l: (s: Session) => void) => { listener = l; return () => {}; }) as KayfaApi['onSession'] });
+    return { api, emit: (s: Session) => act(() => listener(s)) };
+  }
+  const seed = async (w: ReturnType<typeof sessions>) => {
+    render(<PlayerProvider api={w.api}><Probe /></PlayerProvider>);
+    await waitFor(() => expect(screen.getByTestId('hud').textContent).toBe('a'));
+    localStorage.setItem('kb-ban-stamps', JSON.stringify(['a|2099-01-01T00:00:00Z']));
+    localStorage.setItem(hudKey('acc-1'), 'a');
+  };
+  test('signed in with no account for a moment keeps them', async () => {
+    const w = sessions();
+    await seed(w);
+    w.emit({ signedIn: true, account: null, bar: null, conductAccepted: true });
+    expect(localStorage.getItem('kb-ban-stamps')).not.toBeNull();
+    expect(localStorage.getItem(hudKey('acc-1'))).toBe('a');
+  });
+  test('signing out takes the stamp memory and that account\'s HUD mask', async () => {
+    const w = sessions();
+    await seed(w);
+    localStorage.setItem(hudKey('acc-2'), 'z');
+    w.emit({ signedIn: false, account: null, bar: null, conductAccepted: true });
+    expect(localStorage.getItem('kb-ban-stamps')).toBeNull();
+    expect(localStorage.getItem(hudKey('acc-1'))).toBeNull();
+    expect(localStorage.getItem(hudKey('acc-2'))).toBe('z');
+  });
+  test('switching account takes the previous account\'s, and leaves the new account\'s HUD mask', async () => {
+    const w = sessions();
+    await seed(w);
+    localStorage.setItem(hudKey('acc-2'), 'z');
+    w.emit({ signedIn: true, account: 'acc-2', bar: null, conductAccepted: true });
+    expect(localStorage.getItem('kb-ban-stamps')).toBeNull();
+    expect(localStorage.getItem(hudKey('acc-1'))).toBeNull();
+    expect(localStorage.getItem(hudKey('acc-2'))).toBe('z');
+  });
+  test('a store that throws does not break signing out', async () => {
+    const w = sessions();
+    await seed(w);
+    vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => { throw new Error('denied'); });
+    expect(() => w.emit({ signedIn: false, account: null, bar: null, conductAccepted: true })).not.toThrow();
+    vi.restoreAllMocks();
+    await waitFor(() => expect(screen.getByTestId('hud').textContent).not.toBe('a'));
+  });
+});
+
 describe('a provider that starts from the first load\'s session', () => {
-  const signedOutFirst = { session: { signedIn: false, account: null } as Session, boot: null, estimate: null };
+  const signedOutFirst = { session: { signedIn: false, account: null, bar: null, conductAccepted: true } as Session, boot: null, estimate: null };
 
   test('reads the session once more on mount, so a change between the first load and the subscription is not lost', async () => {
     const { api } = stubApi();
@@ -367,8 +481,315 @@ describe('a provider that starts from the first load\'s session', () => {
     let answer!: (s: Session) => void;
     const { api } = stubApi({ session: () => new Promise<Session>((r) => { answer = r; }), onSession: (l) => { listener = l; return () => {}; } });
     render(<PlayerProvider api={api} initial={signedOutFirst}><Probe /></PlayerProvider>);
-    act(() => { listener({ signedIn: false, account: null }); });
-    await act(async () => { answer({ signedIn: true, account: 'acc-1' }); });
+    act(() => { listener({ signedIn: false, account: null, bar: null, conductAccepted: true }); });
+    await act(async () => { answer({ signedIn: true, account: 'acc-1', bar: null, conductAccepted: true }); });
     expect(screen.getByTestId('acting')).toHaveTextContent('');
+  });
+});
+
+describe('the HUD hears its own state', () => {
+  const SIGNED_OUT_SESSION: Session = { signedIn: false, account: null, bar: null, conductAccepted: true };
+  const fakeTimers = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  /* A stub whose two channels the test drives, and whose reads are counted by myCharacters. */
+  function heard(reading?: () => Promise<MyCharacter[]>) {
+    const account: { l: AccountListener | null } = { l: null };
+    const reach: { l: ReachListener | null } = { l: null };
+    let emit: (s: Session) => void = () => {};
+    const reads = vi.fn(reading ?? (async () => [char('a')]));
+    const { api } = stubApi({
+      myCharacters: reads,
+      onSession: (l) => { emit = l; return () => {}; },
+      subscribeAccount: (l) => { account.l = l; return () => { account.l = null; }; },
+      subscribeReach: (l) => { reach.l = l; return () => { reach.l = null; }; },
+    });
+    return { api, account, reach, reads, emit: (s: Session) => emit(s) };
+  }
+  const settle = async () => { await act(async () => { await vi.advanceTimersByTimeAsync(0); }); };
+  const ms = async (n: number) => { await act(async () => { await vi.advanceTimersByTimeAsync(n); }); };
+
+  test('a wallet move the player did not make moves the HUD with no action by the player', async () => {
+    fakeTimers();
+    const appeal = {
+      key: 'appeal', name: 'Appeal', alignment: 'sweet' as const, rarity: 'uncommon' as const, stack: 3,
+      drive: { lasts: { unit: 'day' as const, count: 7 }, gifts: ['driveGift1'], overhead: 'driveOverhead' },
+      playPrice: () => 0, validateConfig: (c: unknown) => ({ ok: true as const, value: c ?? {} }),
+      canApply: () => ({ ok: true as const, value: undefined }),
+    };
+    const drives = { ...testInstance, cards: [appeal], settings: { ...testInstance.settings, economy: { ...testInstance.settings.economy, driveGift1: 25, driveOverhead: 20 } } };
+    const fake = createFake({ instance: drives });
+    const ana = fake.seed.account('ana');
+    const bo = fake.seed.account('bo');
+    const anaFace = fake.seed.character(ana, 'Ana', 'face');
+    const boFace = fake.seed.character(bo, 'Bo', 'face');
+    const { act: opener } = fake.seed.thread('general', boFace, 'Hello', 'First post');
+    const drive = fake.seed.card(boFace, opener, 'appeal');
+    fake.seed.wallet(ana, 100);
+    fake.seed.wallet(bo, 562);
+    /* The HUD is Bo's: every call the provider makes is answered as Bo, and the session never changes under it. Ana's gift is made beside it, as another player's tab would. */
+    /* signInAs(bo) runs before every call, so a provider read is never answered as Ana. */
+    const asBo = new Proxy(fake, {
+      get: (target, prop, receiver) => {
+        if (prop === 'onSession') return () => () => {};
+        const v = Reflect.get(target, prop, receiver);
+        return typeof v === 'function' ? (...a: unknown[]) => { target.signInAs(bo); return (v as (...x: unknown[]) => unknown).apply(target, a); } : v;
+      },
+    });
+    fake.signInAs(bo);
+    render(<PlayerProvider api={asBo}><Probe /></PlayerProvider>);
+    await settle();
+    expect(screen.getByTestId('wallet').textContent).toBe('562');
+    fake.signInAs(ana);
+    const given = await fake.donate(anaFace, drive, 25);
+    expect(given.ok).toBe(true);
+    fake.signInAs(bo);
+    await settle();
+    await ms(400);
+    expect((await fake.wallet()).balance, 'Bo\'s wallet holds the 25 Ana gave').toBe(582);
+    expect(screen.getByTestId('wallet').textContent).toBe('582');
+  });
+
+  test('three pokes inside the debounce run one read', async () => {
+    fakeTimers();
+    const w = heard();
+    render(<PlayerProvider api={w.api}><Probe /></PlayerProvider>);
+    await settle();
+    const before = w.reads.mock.calls.length;
+    act(() => { w.account.l?.onSelf?.(); });
+    await ms(100);
+    act(() => { w.account.l?.onSelf?.(); });
+    await ms(100);
+    act(() => { w.account.l?.onSelf?.(); });
+    await ms(50);
+    expect(w.reads.mock.calls.length).toBe(before);
+    await ms(400);
+    expect(w.reads.mock.calls.length).toBe(before + 1);
+  });
+
+  test('a poke whose read fails keeps the last good rows and shows no error; the player\'s own action\'s failing read does show it (#1240)', async () => {
+    fakeTimers();
+    let down = false;
+    const w = heard(async () => { if (down) throw new Error('down'); return [char('a')]; });
+    let answers: boolean[] = [];
+    function Rows() {
+      const p = usePlayer();
+      return <div><span data-testid="ids">{p.characters.map((c) => c.id).join(',')}</span><span data-testid="failed">{String(p.charactersFailed)}</span><button onClick={() => void p.refresh().then((ok) => { answers = [...answers, ok]; })}>mine</button></div>;
+    }
+    render(<PlayerProvider api={w.api}><Rows /></PlayerProvider>);
+    await settle();
+    expect(screen.getByTestId('ids').textContent).toBe('a');
+    down = true;
+    const before = w.reads.mock.calls.length;
+    act(() => { w.account.l?.onSelf?.(); });
+    await ms(400);
+    expect(w.reads.mock.calls.length, 'the poke read').toBe(before + 1);
+    expect(screen.getByTestId('ids').textContent, 'the last good rows stay').toBe('a');
+    expect(screen.getByTestId('failed').textContent, 'no error for a read nobody asked for').toBe('false');
+    act(() => { w.reach.l?.onSettled?.({ id: '1', at: '2026-10-28T08:17:00Z' }); });
+    await ms(REACH_SPREAD_MS);
+    expect(screen.getByTestId('failed').textContent).toBe('false');
+    await act(async () => { screen.getByText('mine').click(); });
+    await settle();
+    expect(answers).toEqual([false]);
+    expect(screen.getByTestId('failed').textContent, 'the player\'s own read reports failure as before').toBe('true');
+  });
+
+  function gatedRows() {
+    type Gate = { resolve: (rows: ReturnType<typeof char>[]) => void; reject: () => void };
+    const gates: Gate[] = [];
+    let gating = false;
+    const w = heard(async () => {
+      if (!gating) return [char('a')];
+      return new Promise<ReturnType<typeof char>[]>((resolve, reject) => { gates.push({ resolve, reject: () => reject(new Error('down')) }); });
+    });
+    function Rows() {
+      const p = usePlayer();
+      return <div><span data-testid="ids">{p.characters.map((c) => c.id).join(',')}</span><span data-testid="failed">{String(p.charactersFailed)}</span><button onClick={() => void p.refresh()}>mine</button></div>;
+    }
+    return { w, gates, Rows, gate: () => { gating = true; } };
+  }
+
+  test('a quiet read started during the player\'s own failing read does not hide its failure (#1240)', async () => {
+    fakeTimers();
+    const { w, gates, Rows, gate } = gatedRows();
+    render(<PlayerProvider api={w.api}><Rows /></PlayerProvider>);
+    await settle();
+    gate();
+    await act(async () => { screen.getByText('mine').click(); });
+    await settle();
+    expect(gates.length, 'the own read is out').toBe(1);
+    act(() => { w.account.l?.onSelf?.(); });
+    await ms(400);
+    expect(gates.length, 'the poke read is out beside it').toBe(2);
+    await act(async () => { gates[0]!.reject(); gates[1]!.reject(); });
+    await settle();
+    expect(screen.getByTestId('ids').textContent).toBe('a');
+    expect(screen.getByTestId('failed').textContent, 'the own read\'s failure shows').toBe('true');
+  });
+
+  test('the player\'s own read fails but a later quiet read lands: its rows, no error (#1240)', async () => {
+    fakeTimers();
+    const { w, gates, Rows, gate } = gatedRows();
+    render(<PlayerProvider api={w.api}><Rows /></PlayerProvider>);
+    await settle();
+    gate();
+    await act(async () => { screen.getByText('mine').click(); });
+    await settle();
+    act(() => { w.account.l?.onSelf?.(); });
+    await ms(400);
+    expect(gates.length).toBe(2);
+    await act(async () => { gates[1]!.resolve([char('b')]); });
+    await settle();
+    await act(async () => { gates[0]!.reject(); });
+    await settle();
+    expect(screen.getByTestId('ids').textContent, 'the later read\'s rows').toBe('b');
+    expect(screen.getByTestId('failed').textContent).toBe('false');
+  });
+
+  test('a settled runs one read, at some moment within the spread', async () => {
+    fakeTimers();
+    const w = heard();
+    render(<PlayerProvider api={w.api}><Probe /></PlayerProvider>);
+    await settle();
+    const before = w.reads.mock.calls.length;
+    act(() => { w.reach.l?.onSettled?.({ id: '1', at: '2026-10-28T08:17:00Z' }); w.reach.l?.onSettled?.({ id: '1', at: '2026-10-28T08:17:00Z' }); });
+    await ms(0);
+    expect(w.reads.mock.calls.length).toBe(before);
+    await ms(REACH_SPREAD_MS);
+    expect(w.reads.mock.calls.length).toBe(before + 1);
+  });
+
+  test('the read comes at the moment the context\'s chance draws within the spread: the same seed, the same moment', async () => {
+    fakeTimers();
+    chance = seededChance('spread');
+    const due = Math.floor(seededChance('spread').random() * REACH_SPREAD_MS);
+    expect(due, 'a draw far enough from both ends to tell').toBeGreaterThan(100);
+    const w = heard();
+    render(<PlayerProvider api={w.api}><Probe /></PlayerProvider>);
+    await settle();
+    const before = w.reads.mock.calls.length;
+    act(() => { w.reach.l?.onSettled?.({ id: '1', at: '2026-10-28T08:17:00Z' }); });
+    await ms(due - 50);
+    expect(w.reads.mock.calls.length, 'not before its moment').toBe(before);
+    await ms(100);
+    expect(w.reads.mock.calls.length, 'at its moment').toBe(before + 1);
+  });
+
+  test('a settled pending (about 9 s out) and then a self: one read by the self\'s debounce, and none more by the end of the spread', async () => {
+    fakeTimers();
+    chance = { random: () => 0.9, seed: () => 0 };
+    const w = heard();
+    render(<PlayerProvider api={w.api}><Probe /></PlayerProvider>);
+    await settle();
+    const before = w.reads.mock.calls.length;
+    act(() => { w.reach.l?.onSettled?.({ id: '1', at: '2026-10-28T08:17:00Z' }); });
+    await ms(100);
+    act(() => { w.account.l?.onSelf?.(); });
+    await ms(350);
+    expect(w.reads.mock.calls.length).toBe(before + 1);
+    await ms(REACH_SPREAD_MS);
+    expect(w.reads.mock.calls.length).toBe(before + 1);
+  });
+
+  test('signing out drops the channels and any timer: a poke after it reads nothing', async () => {
+    fakeTimers();
+    const w = heard();
+    render(<PlayerProvider api={w.api}><Probe /></PlayerProvider>);
+    await settle();
+    expect(w.account.l).not.toBeNull();
+    const before = w.reads.mock.calls.length;
+    const account = w.account.l;
+    act(() => { account?.onSelf?.(); w.reach.l?.onSettled?.({ id: '1', at: 'x' }); });
+    act(() => { w.emit(SIGNED_OUT_SESSION); });
+    await settle();
+    expect(w.account.l).toBeNull();
+    expect(w.reach.l).toBeNull();
+    act(() => { account?.onSelf?.(); });
+    await ms(REACH_SPREAD_MS * 2);
+    expect(w.reads.mock.calls.length).toBe(before);
+  });
+
+  test('a poke during a read in flight runs exactly one more after it, never two at once', async () => {
+    fakeTimers();
+    let open = 0;
+    let most = 0;
+    const releases: (() => void)[] = [];
+    const w = heard(() => new Promise<MyCharacter[]>((r) => {
+      open += 1; most = Math.max(most, open);
+      releases.push(() => { open -= 1; r([char('a')]); });
+    }));
+    render(<PlayerProvider api={w.api}><Probe /></PlayerProvider>);
+    await settle();
+    await act(async () => { releases.shift()?.(); });
+    await settle();
+    const base = w.reads.mock.calls.length;
+    act(() => { w.account.l?.onSelf?.(); });
+    await ms(350);
+    expect(w.reads.mock.calls.length).toBe(base + 1);
+    /* two more pokes while that read is out */
+    act(() => { w.account.l?.onSelf?.(); });
+    await ms(350);
+    act(() => { w.account.l?.onSelf?.(); });
+    await ms(350);
+    expect(w.reads.mock.calls.length).toBe(base + 1);
+    await act(async () => { releases.shift()?.(); });
+    await settle();
+    expect(w.reads.mock.calls.length).toBe(base + 2);
+    await act(async () => { releases.shift()?.(); });
+    await settle();
+    await ms(1000);
+    expect(w.reads.mock.calls.length).toBe(base + 2);
+    expect(most).toBe(1);
+  });
+
+  test('a poke whose read is out when the account switches files nothing under the new account, and the new one reads once', async () => {
+    fakeTimers();
+    let account = 'acc-a';
+    let emit: (s: Session) => void = () => {};
+    const listeners: { l: AccountListener | null } = { l: null };
+    const outs: { for: string; release: () => void }[] = [];
+    const reads: string[] = [];
+    const { api } = stubApi({
+      session: async () => ({ signedIn: true, account, bar: null, conductAccepted: true }),
+      onSession: (l) => { emit = l; return () => {}; },
+      subscribeAccount: (l) => { listeners.l = l; return () => { listeners.l = null; }; },
+      myCharacters: () => new Promise<MyCharacter[]>((r) => {
+        const mine = account;
+        reads.push(mine);
+        outs.push({ for: mine, release: () => r([char(mine === 'acc-a' ? 'a' : 'z')]) });
+      }),
+    });
+    const commits: string[] = [];
+    function Record() {
+      const p = usePlayer();
+      useLayoutEffect(() => { commits.push(`${p.session.account}|${p.characters.map((c) => c.id).join(',')}`); });
+      return null;
+    }
+    render(<PlayerProvider api={api}><Record /></PlayerProvider>);
+    await settle();
+    await act(async () => { outs.splice(0).forEach((o) => o.release()); });
+    await settle();
+    /* A's poke starts a read for A, and it is held. */
+    act(() => { listeners.l?.onSelf?.(); });
+    await ms(400);
+    const aRead = outs.find((o) => o.for === 'acc-a');
+    expect(aRead, 'the poke started a read for A').toBeDefined();
+    /* The account switches to B before A's read resolves. */
+    account = 'acc-b';
+    act(() => { emit({ signedIn: true, account: 'acc-b', bar: null, conductAccepted: true }); });
+    await settle();
+    await act(async () => { outs.filter((o) => o.for === 'acc-b').forEach((o) => o.release()); });
+    await settle();
+    await act(async () => { aRead?.release(); });
+    await settle();
+    expect(commits.filter((c) => c.startsWith('acc-b|') && c.split('|')[1]!.split(',').includes('a'))).toEqual([]);
+    expect(commits.at(-1)).toBe('acc-b|z');
+    /* One poke on B runs exactly one read for B. */
+    const before = reads.filter((r) => r === 'acc-b').length;
+    act(() => { listeners.l?.onSelf?.(); });
+    await ms(400);
+    expect(reads.filter((r) => r === 'acc-b').length).toBe(before + 1);
+    await act(async () => { outs.filter((o) => o.for === 'acc-b').forEach((o) => o.release()); });
+    await ms(1000);
+    expect(reads.filter((r) => r === 'acc-b').length).toBe(before + 1);
   });
 });

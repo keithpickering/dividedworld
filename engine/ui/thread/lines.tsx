@@ -4,27 +4,37 @@
  */
 import { useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { BbCode, type QuoteOf } from '../bbcode/render.tsx';
+import { forgedList } from '../../bbcode/quoted.ts';
 import { words, type PronounSet } from '../../rules/pronouns.ts';
 import { useKayfa } from '../context.tsx';
 import type { Act, Id, Tail } from '../data/api.ts';
 import { VersionEffects } from '../cards/Effects.tsx';
-import { PLAYS_PER_POST, createPlays, livePlays, type Plays } from '../cards/plays.ts';
+import { createPlays, livePlays, type Plays } from '../cards/plays.ts';
 import type { CardPlay } from '../cards/types.ts';
 import { resolveWritten } from '../cards/written.ts';
 import { Debuts, RevealPost, TallyPost } from '../reveal/Reveal.tsx';
+import { ConcealingNote, HiddenNote } from '../conduct/Hidden.tsx';
+import { ReportLink } from '../conduct/Report.tsx';
 
 import { sameYear } from '../postbit/dates.ts';
 import { Link } from '../router.tsx';
 import { ThreadCtx, useThread } from './context.ts';
 import { useCharacter, useKnownAct, useLocated } from './locate.tsx';
-import { Byline, Mini } from '../mini.tsx';
+import { mentionOf } from './mention.tsx';
+import { Byline, CharacterLink, Mini } from '../mini.tsx';
 import { pageOf, threadHref } from './pages.ts';
+import { BoardButton } from '../button/BoardButton.tsx';
 
 /** "Oct 29, 2026, 9:14 PM"; on a phone (`dropYear`) a date in the current year, by `nowMs`, is "Oct 29, 9:14 PM". */
-export const when = (iso: string, dropYear = false, nowMs = Date.now()) => {
+export function when(iso: string): string;
+export function when(iso: string, dropYear: boolean, nowMs: number): string;
+export function when(iso: string, dropYear = false, nowMs = 0): string {
   const d = new Date(iso);
   return d.toLocaleString('en-US', { ...(dropYear && sameYear(d, nowMs) ? {} : { year: 'numeric' as const }), month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-};
+}
+
+/** "Oct 29, 2026": the day alone, in the reader's zone, for a line that has no room for the time. */
+export const day = (iso: string): string => new Date(iso).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
 
 export const text = (v: unknown): string => (typeof v === 'string' ? v : '');
 
@@ -44,6 +54,17 @@ function RealHead({ act }: { readonly act: Id }) {
   return <><Byline character={author ?? undefined} link id={read.character} />{' '}{post}</>;
 }
 
+/**
+ * The head of a forged quote (a real quote whose words are not in the post it names): the author of that post as the post shows its author (so the stand-in under a live veil), as a name with no link, and no post
+ * number; "Someone" where there is no such post or its author cannot be found. Nothing is drawn while the post is being found, and a head keyed to another post starts again from nothing (`QuoteHead` keys it by the post), so it never shows "Someone" for a real author mid-load.
+ */
+function ForgedHead({ act }: { readonly act: Id }) {
+  const read = useKnownAct(act);
+  const author = useCharacter(read?.seq != null ? read.character : null);
+  if (read === undefined || author === undefined) return null;
+  return author ? <Byline character={author} link={false} id={author.id} /> : <>Someone</>;
+}
+
 /** The head of a counterfeit: the `user`'s character when it can be found, else the typed name; never a link. */
 function CounterfeitHead({ user, name }: { readonly user: Id | null; readonly name: string | null }) {
   const character = useCharacter(user);
@@ -54,9 +75,21 @@ function CounterfeitHead({ user, name }: { readonly user: Id | null; readonly na
 
 /** The head a quote carries, by the quote's kind. */
 export function QuoteHead({ of }: { readonly of: QuoteOf }) {
-  return of.kind === 'real' ? <RealHead act={of.act} /> : <CounterfeitHead user={of.user} name={of.name} />;
+  if (of.kind === 'real') return <RealHead act={of.act} />;
+  return of.act === null ? <CounterfeitHead user={of.user} name={of.name} /> : <ForgedHead key={of.act} act={of.act} />;
 }
 export const quoteHead = (q: QuoteOf): ReactNode => <QuoteHead of={q} />;
+
+/** A mention's drawing lives in mention.tsx, a module of its own so a signature (postbit) can draw one without importing the thread's lines. */
+export { mentionOf };
+
+/** What names a post to a reader who reports one of its versions: its number and its author's name, as the post's own head says them. */
+export interface PostAbout { readonly seq: number | null; readonly name: string }
+
+/** Whether a History row's version is hidden by an admin: `payloadHidden`, the row's own version (a post's original, an edit's own words), never read from its words, which are null for a version that is only waiting for its layer too. */
+const versionHidden = (v: Act): boolean => v.payloadHidden === true;
+/** Whether a History row's words are withheld for a moment, not hidden: the version quotes a post an admin hid and the conceal job has not written its layer (`payloadConcealing`, of the row's own version). */
+const versionConcealing = (v: Act): boolean => v.payloadConcealing === true && v.payloadHidden !== true;
 
 /**
  * What History needs of a post's writing plays: the live plays of cards that write on it and every row of their tails, read once when History
@@ -71,17 +104,18 @@ function useTailsOf(post: Id, wanted: boolean, known: Plays | null): { readonly 
     if (!wanted) return;
     let live = true;
     const writing = new Set(instance.cards.filter((c) => c.writes !== undefined).map((c) => c.key));
-    const writers = (all: readonly CardPlay[]) => livePlays(all).filter((p) => writing.has(p.card) && !p.caught && !p.reach && !p.faceDown);
+    const writers = (all: readonly CardPlay[]) => livePlays(all, api.now()).filter((p) => writing.has(p.card) && !p.caught && !p.reach && !p.faceDown);
     const fail = () => { /* the versions are shown without their tails */ };
     const tailed = (plays: readonly CardPlay[]) => {
       if (plays.length === 0) return;
       api.tails([post]).then((rows) => { if (live) setRead({ plays, rows }); }, fail);
     };
     if (known) { tailed(writers(known.get(post).plays)); return () => { live = false; }; }
-    api.cardsOn(post, PLAYS_PER_POST).then((acts) => {
+    api.postPlays([post]).then(({ plays: acts, counts }) => {
       if (!live) return;
       const store = createPlays();
       store.add(acts);
+      store.setCounts(counts);
       tailed(writers(store.get(post).plays));
     }, fail);
     return () => { live = false; };
@@ -89,8 +123,8 @@ function useTailsOf(post: Id, wanted: boolean, known: Plays | null): { readonly 
   return read;
 }
 
-/** Every version of a post, the original first, for anyone who asks, each with the tails its writing plays made for it, drawn still (design section 7: a tail shows in full, whatever was cleared). */
-function Versions({ post }: { readonly post: Id }) {
+/** Every version of a post, the original first, for anyone who asks. A hidden version is the one-line note and offers no report; any other offers Report to admins. Each shows with the tails its writing plays made for it, drawn still (design section 7: a tail shows in full, whatever was cleared). */
+function Versions({ post, about }: { readonly post: Id; readonly about: PostAbout | undefined }) {
   const { api, instance, ui } = useKayfa();
   const nameOf = useContext(ThreadCtx)?.nameOf;
   const [versions, setVersions] = useState<readonly Act[] | null | 'failed'>(null);
@@ -105,18 +139,31 @@ function Versions({ post }: { readonly post: Id }) {
   if (versions === 'failed') return <p className="kb-notice" data-kb-tone="refusal">The history could not be loaded. Close it and try again.</p>;
   if (versions === null) return <p className="kb-muted kb-small" aria-busy="true">Loading the history…</p>;
   if (versions.length < 2) return <p className="kb-muted kb-small">This post has not been edited.</p>;
+  const named = about === undefined ? 'This post' : `Post${about.seq === null ? '' : ` #${about.seq}`} by ${about.name}`;
   return (
     <ol className="kb-post-history" data-kb-quotable="hidden" aria-label="Versions of this post, oldest first">
       {versions.map((v, i) => {
-        const words = <BbCode text={text(v.payload.body)} quoteHead={quoteHead} />;
+        const last = i === versions.length - 1;
+        const which = i === 0 ? 'Original' : `Edit ${i}`;
+        const hidden = versionHidden(v);
+        const words = <BbCode text={text(v.payload.body)} quoteHead={quoteHead} mention={mentionOf} forged={forgedList(v.payload)} />;
         /* Only the version's own rows are drawn: a version with none for a play draws none for it. */
         const written = tails ? resolveWritten(tails.rows, ids, v.id, 'version') : null;
         return (
           <li key={v.id}>
-            <span className="kb-small kb-muted">{i === 0 ? 'Original' : `Edit ${i}`}, {when(v.createdAt)}{i === versions.length - 1 ? ' · Current' : ''}</span>
-            {tails && written && written.size > 0
-              ? <VersionEffects post={versions[0]!} version={v.id} plays={tails.plays} written={written} {...(nameOf ? { nameOf } : {})}>{words}</VersionEffects>
-              : words}
+            <span className="kb-small kb-muted">{which}, {when(v.createdAt)}{last ? ' · Current' : ''}</span>
+            {versionConcealing(v)
+              ? <ConcealingNote />
+              : hidden
+              ? <HiddenNote />
+              : (
+                <>
+                  <ReportLink post={post} version={v.id} kicker={`${named}, ${last ? 'current version' : which.toLowerCase()}`} className="kb-report-row-link kb-small" ariaLabel={`Report to admins: ${about?.seq == null ? '' : `post #${about.seq}, `}${which.toLowerCase()}`} />
+                  {tails && written && written.size > 0
+                    ? <VersionEffects post={versions[0]!} version={v.id} {...(typeof v.currentPayload.body === 'string' ? { body: v.currentPayload.body } : {})} plays={tails.plays} written={written} {...(nameOf ? { nameOf } : {})}>{words}</VersionEffects>
+                    : words}
+                </>
+              )}
           </li>
         );
       })}
@@ -124,13 +171,13 @@ function Versions({ post }: { readonly post: Id }) {
   );
 }
 
-/** The History button of a post and the panel it opens; the panel goes where `panel` puts it. */
-export function useHistory(post: Id): { readonly button: ReactNode; readonly panel: ReactNode } {
+/** The History button of a post and the panel it opens; the panel goes where `panel` puts it. `about` names the post for a report made from one of its versions. */
+export function useHistory(post: Id, about?: PostAbout): { readonly button: ReactNode; readonly panel: ReactNode } {
   const [open, setOpen] = useState(false);
   const id = `history-${post}`;
   return {
-    button: <button type="button" className="kb-button" data-kb-size="small" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>History</button>,
-    panel: <div id={id}>{open && <Versions post={post} />}</div>,
+    button: <BoardButton glyph="history" type="button" size="small" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>History</BoardButton>,
+    panel: <div id={id}>{open && <Versions post={post} about={about} />}</div>,
   };
 }
 
@@ -148,24 +195,26 @@ export function UnmaskLine({ act, name }: { readonly act: Act; readonly name: st
 }
 
 /**
- * An announcement (the season-end design, section 4): the character's own Act, saying what its player chose to make public of a debut or a Turn
+ * An announcement (the season-end design, section 4): the character's own Act, saying what its player chose to make public of a Turn (or, in older Acts, a debut)
  * and nothing more. The class names are the instance's own. A class the Act does not name stays unnamed here, as it is everywhere.
  */
-export function announceWords(what: string, was: string, to: string, className: (key: string) => string): string {
+export function announceWords(what: string, was: string, to: string, className: (key: string) => string, ahead = false): string {
   if (what === 'debut') {
     const named = to === '' ? '' : className(to);
     return named === '' ? 'debuts.' : `debuts as ${/^[aeiou]/iu.test(named) ? 'an' : 'a'} ${named}.`;
   }
-  if (was !== '' && to !== '') return `has Turned from ${className(was)} to ${className(to)}.`;
-  if (was !== '') return `has Turned, leaving ${className(was)}.`;
-  if (to !== '') return `has Turned to ${className(to)}.`;
-  return 'has Turned.';
+  const turned = was !== '' && to !== '' ? `has Turned from ${className(was)} to ${className(to)}.`
+    : was !== '' ? `has Turned, leaving ${className(was)}.`
+    : to !== '' ? `has Turned to ${className(to)}.`
+    : 'has Turned.';
+  /* A Turn announced ahead of its settlement (0435) says so; one written at a settlement, an older Act, says only what happened. */
+  return ahead ? `${turned} It takes effect at the next settlement.` : turned;
 }
 
 export function AnnounceLine({ act, name }: { readonly act: Act; readonly name: string }) {
   const { instance } = useKayfa();
   const className = (key: string) => instance.classes.find((c) => c.key === key)?.name ?? key;
-  return <p className="kb-act-line">{name} {announceWords(text(act.payload.what), text(act.payload.was), text(act.payload.class), className)}</p>;
+  return <p className="kb-act-line">{name} {announceWords(text(act.payload.what), text(act.payload.was), text(act.payload.class), className, act.payload.ahead === true)}</p>;
 }
 
 /** The plain record that a move is over, in the engine's words and never the Boss's (the log never lies): how it ended, by whom. */
@@ -188,5 +237,5 @@ export { Debuts };
 
 /** The words of The System's own post: the tally of a settlement, or the season's reveal (engine/ui/reveal/). */
 export function SystemPost({ act }: { readonly act: Act }) {
-  return act.kind === 'reveal' ? <RevealPost act={act} quoteHead={quoteHead} /> : <TallyPost act={act} quoteHead={quoteHead} />;
+  return act.kind === 'reveal' ? <RevealPost act={act} quoteHead={quoteHead} mention={mentionOf} /> : <TallyPost act={act} quoteHead={quoteHead} mention={mentionOf} />;
 }

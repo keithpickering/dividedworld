@@ -5,6 +5,9 @@ import { instanceUiProblems } from './problems.ts';
 import { ACTION_TIPS, TIP_KEYS } from './keys.ts';
 import type { CardUi } from '../cards/types.ts';
 import type { FrontDoorUi, InstanceUi, OnboardingUi } from '../types.ts';
+import { localKey } from '../../rules/emoji.ts';
+import { MESSAGE_MOST } from '../../rules/cards.ts';
+import { coatsOf, paintedCount, type SurfaceStroke } from '../../rules/surface.ts';
 
 const tips = () => Object.fromEntries(TIP_KEYS.map((k) => [k, { title: `T ${k}`, line: `L ${k}`, ...((ACTION_TIPS as readonly string[]).includes(k) ? { action: `A ${k}` } : {}) }])) as unknown as Record<string, { title: string; line: string }>;
 /** The rules the front door is held to: two reactions, three ranks and two classes. */
@@ -23,9 +26,11 @@ const looks = (): Record<string, unknown> => ({
   face: { description: () => 'The crowd favorite. Earns from cheers.', hurtsBy: () => 'Hurt by boos.' },
   heel: { description: () => 'Earns heat.', hurtsBy: () => 'Hurt by the polite shrug.' },
 });
-const copy = { siteName: 'S', siteTagline: 't', roleWord: 'The Boss', staffWord: 'The staff', gameWord: 'the game', staffBoardTag: 'Staff post here; you react and spin', shopName: 'Shop', reducedMotionCard: 'x' };
+const copy = { siteName: 'S', siteTagline: 't', roleWord: 'The Boss', staffWord: 'The staff', gameWord: 'the game', staffBoardTag: 'Staff post here; you react and spin', stickyPrefix: 'Sticky:', adminStaffPins: 'Pinned staff threads', adminUnpin: 'Unpin', adminUnpinRefused: 'That thread has no live pin.', shopName: 'Shop', reducedMotionCard: 'x' };
+const goodConduct = (): InstanceUi['conduct'] => ({ version: 1, sections: [{ key: 'person', title: 'T.', text: 'Words.' }, { key: 'hate', title: 'U.', text: 'More words.' }] });
+const goodLicensing = (): InstanceUi['licensing'] => ({ source: 'https://example.com/source', terms: 'Terms.', credits: [] });
 const ui = (onboarding: unknown, frontDoor: unknown = goodDoor(), marquees?: unknown, badges?: unknown) => ({
-  onboarding: onboarding as OnboardingUi, frontDoor: frontDoor as FrontDoorUi, cards, classLooks: looks() as unknown as InstanceUi['classLooks'],
+  onboarding: onboarding as OnboardingUi, conduct: goodConduct(), licensing: goodLicensing(), frontDoor: frontDoor as FrontDoorUi, cards, classLooks: looks() as unknown as InstanceUi['classLooks'],
   copy: { ...copy, ...(marquees === undefined ? {} : { marquees: marquees as readonly string[] }), ...(badges === undefined ? {} : { badges: badges as InstanceUi['copy']['badges'] }) },
 });
 const good = { tips: tips(), letter: 'Hi.' };
@@ -36,6 +41,51 @@ const door = (change: (d: { -readonly [K in keyof FrontDoorUi]: FrontDoorUi[K] }
 };
 
 describe('instanceUiProblems', () => {
+  test('reports a licensing source that is blank or not https, and blank terms (AGPL section 13 needs a real source)', () => {
+    const withLicensing = (licensing: unknown) => instanceUiProblems({ ...ui(good), licensing: licensing as InstanceUi['licensing'] }, rules);
+    assert.deepEqual(withLicensing(goodLicensing()), []);
+    for (const source of ['', '  ', 'http://example.com/source', 'example.com/source', 'javascript:alert(1)']) assert.deepEqual(withLicensing({ ...goodLicensing(), source }), ['the licensing source is not an https URL']);
+    for (const terms of ['', ' \n ']) assert.deepEqual(withLicensing({ ...goodLicensing(), terms }), ['the licensing has no terms']);
+    assert.deepEqual(withLicensing(undefined), ['the instance UI has no licensing']);
+  });
+  test('reports a conduct section with empty text (the poison the check exists for)', () => {
+    const withConduct = (conduct: unknown) => instanceUiProblems({ ...ui(good), conduct: conduct as InstanceUi['conduct'] }, rules);
+    for (const text of ['', ' \n ']) assert.deepEqual(withConduct({ version: 1, sections: [{ key: 'a', title: 'A.', text }] }), ['the conduct section "a" has no text']);
+  });
+  test('reports a conduct mail override with an unknown template, field or slot', () => {
+    const withMail = (mail: unknown) => instanceUiProblems({ ...ui(good), conduct: { ...goodConduct(), mail: mail as never } }, rules);
+    assert.deepEqual(withMail({ nudge: { subject: 'Hi about {thread}' } }), []);
+    assert.deepEqual(withMail({ nope: { subject: 'x' } }), ['the conduct mail has a template "nope", which is not one of the engine\'s (reportRead, nudge, hidden, hiddenUntilEdited, suspended, banned, lifted)']);
+    assert.deepEqual(withMail({ nudge: { subject: 'Until {until}' } }), ['the conduct mail "nudge" uses the slot {until}, which that template does not have']);
+    assert.deepEqual(withMail({ reportRead: { heading: 'Outcome {outcome}' } }), ['the conduct mail "reportRead" uses the slot {outcome}, which that template does not have']);
+    assert.deepEqual(withMail({ nudge: { colour: 'x' } }), ['the conduct mail "nudge" has a field "colour", which is not subject, preheader, heading, paragraphs or note']);
+  });
+  test('holds a conduct key to the shape of an id, reports a missing key and an entry that is not a section', () => {
+    const withConduct = (conduct: unknown) => instanceUiProblems({ ...ui(good), conduct: conduct as InstanceUi['conduct'] }, rules);
+    const one = (key: unknown) => withConduct({ version: 1, sections: [{ key, title: 'A.', text: 'x' }] });
+    assert.deepEqual(one('two words'), ['the conduct section key "two words" is not an id: a letter, then letters, digits, hyphens or underscores']);
+    assert.deepEqual(one('1st'), ['the conduct section key "1st" is not an id: a letter, then letters, digits, hyphens or underscores']);
+    assert.deepEqual(one('onBoard'), []);
+    assert.deepEqual(one(''), ['a conduct section has no key']);
+    assert.deepEqual(one(undefined), ['a conduct section has no key']);
+    assert.deepEqual(withConduct({ version: 1, sections: [null] }), ['a conduct section is not a section']);
+    assert.deepEqual(withConduct({ version: 1, sections: ['x'] }), ['a conduct section is not a section']);
+  });
+  test('reports a bad conduct and a missing onboarding together', () => {
+    const { onboarding: _o, ...rest } = ui(good);
+    const bad = { ...rest, conduct: { version: 0, sections: [{ key: 'a', title: 'A.', text: 'x' }] } } as never;
+    assert.deepEqual(instanceUiProblems(bad, rules), ['the conduct version is not a positive whole number', 'the instance UI has no onboarding']);
+  });
+  test('holds the code of conduct to a positive whole version, unique keys, and a title and words in every section', () => {
+    const withConduct = (conduct: unknown) => instanceUiProblems({ ...ui(good), conduct: conduct as InstanceUi['conduct'] }, rules);
+    const sec = (key: string, title: string, text: string) => ({ key, title, text });
+    assert.deepEqual(withConduct(goodConduct()), []);
+    for (const version of [0, -1, 1.5, '1', undefined]) assert.deepEqual(withConduct({ ...goodConduct(), version }), ['the conduct version is not a positive whole number']);
+    assert.deepEqual(withConduct({ version: 1, sections: [sec('a', 'A.', 'x'), sec('a', 'B.', 'y')] }), ['the conduct has two sections with the key "a"']);
+    assert.deepEqual(withConduct({ version: 1, sections: [sec('a', '  ', 'x')] }), ['the conduct section "a" has no title']);
+    assert.deepEqual(withConduct({ version: 1, sections: [] }), ['the conduct has no sections']);
+    assert.deepEqual(withConduct(undefined), ['the instance UI has no conduct']);
+  });
   test('holds a theme\'s modes to the keys of its preview', () => {
     const withThemes = (themes: unknown) => instanceUiProblems({ ...ui(good), themes: themes as InstanceUi['themes'] }, rules);
     const t = (modes: string, preview: unknown) => [{ key: 'night', name: 'Night', href: '/n.css', modes, preview }];
@@ -90,6 +140,86 @@ describe('instanceUiProblems', () => {
     const withCards = (list: unknown[]) => ({ ...ui(good), cards: [{ key: 'whoops', status: 'Ink on this post' }, ...list] as unknown as readonly CardUi[] });
     assert.deepEqual(instanceUiProblems(withCards([{ key: 'feelin-fab', summary: 'Gives a post a rainbow. Up to three.' }]), rules), ['the card "feelin-fab" has no status, so its Lens heading would be a sentence']);
   });
+  test('refuses a card that folds the row and has no Effect, or is a takeover (CardUi.foldsRow)', () => {
+    const Effect = () => null;
+    const withCards = (list: unknown[]) => ({ ...ui(good), cards: [{ key: 'whoops', status: 'Ink on this post' }, ...list] as unknown as readonly CardUi[] });
+    const folds = { key: 'below', status: 'Folded', foldsRow: true as const };
+    assert.deepEqual(instanceUiProblems(withCards([{ ...folds, Effect }]), rules), [], 'a well-formed folding card');
+    assert.deepEqual(instanceUiProblems(withCards([folds]), rules), ['the card "below" folds the row and has no Effect to draw the fold where a post has no row']);
+    assert.deepEqual(instanceUiProblems(withCards([{ ...folds, Effect, takeover: true }]), rules), ['the card "below" folds the row and is a takeover, which lifts the post out of the row the fold hides']);
+  });
+  test('refuses a card that redraws the words and also takes over, covers, fills or folds the row, writes, or has no Effect (CardUi.redraws)', () => {
+    const Effect = () => null;
+    const Cover = () => null;
+    const withCards = (list: unknown[], more: unknown[] = []) => instanceUiProblems({ ...ui(good), cards: [{ key: 'whoops', status: 'Ink on this post' }, ...list] as unknown as readonly CardUi[] }, { ...(rules as object), cards: [...(rules as { cards: unknown[] }).cards, ...more] } as never);
+    const redraws = { key: 'typist', status: 'Typed out', redraws: true as const };
+    const only = (list: unknown[], more: unknown[] = []) => withCards(list, more).filter((p) => p.includes('redraws the words'));
+    assert.deepEqual(withCards([{ ...redraws, Effect }]), [], 'a well-formed redrawing card');
+    assert.deepEqual(only([redraws]), ['the card "typist" redraws the words and has no Effect to redraw them']);
+    assert.deepEqual(only([{ ...redraws, Effect, takeover: true }]), ['the card "typist" redraws the words and is a takeover, which holds the whole screen and leaves no words to redraw']);
+    assert.deepEqual(only([{ ...redraws, Effect, Cover, coversRow: true }]), ['the card "typist" redraws the words and covers the row, which hides the words it redraws']);
+    assert.deepEqual(only([{ ...redraws, Effect, fillsRow: true }]), ['the card "typist" redraws the words and fills the row, which draws it in a layer apart from the words']);
+    assert.deepEqual(only([{ ...redraws, Effect, foldsRow: true }]), ['the card "typist" redraws the words and folds the row, which hides the words it redraws']);
+    assert.deepEqual(only([{ ...redraws, Effect }], [{ key: 'typist', writes: {} }]), ['the card "typist" redraws the words and its rules write a tail, which a redrawn post has no place for']);
+  });
+  test('refuses a card that covers the row and has no Cover or no Effect, is a takeover, or also folds (CardUi.coversRow)', () => {
+    const Effect = () => null;
+    const Cover = () => null;
+    const withCards = (list: unknown[]) => ({ ...ui(good), rowOrder: ['above'], cards: [{ key: 'whoops', status: 'Ink on this post' }, ...list] as unknown as readonly CardUi[] });
+    const covers = { key: 'above', status: 'Covered', coversRow: true as const };
+    assert.deepEqual(instanceUiProblems(withCards([{ ...covers, Effect, Cover }]), rules), [], 'a well-formed covering card');
+    assert.deepEqual(instanceUiProblems(withCards([{ ...covers, Effect }]), rules), ['the card "above" covers the row and has no Cover to draw over it']);
+    assert.deepEqual(instanceUiProblems(withCards([{ ...covers, Cover }]), rules), ['the card "above" covers the row and has no Effect to cover the content area where a post has no row']);
+    assert.deepEqual(instanceUiProblems(withCards([{ ...covers, Effect, Cover, takeover: true }]), rules), ['the card "above" covers the row and is a takeover, which lifts the post out of the row the cover hides']);
+    assert.deepEqual(instanceUiProblems(withCards([{ ...covers, Effect, Cover, foldsRow: true }]), rules), ['the card "above" covers the row and also folds it; a card does one or the other']);
+  });
+  test('holds the row layers\' order to the cards that cover or fill the row (InstanceUi.rowOrder)', () => {
+    const Effect = () => null;
+    const Cover = () => null;
+    const cover = { key: 'curtain', status: 'Covered', coversRow: true as const, Effect, Cover };
+    const fill = { key: 'ads', status: 'Filled', fillsRow: true as const, Effect };
+    const run = (list: unknown[], rowOrder?: readonly string[]) => instanceUiProblems({ ...ui(good), ...(rowOrder === undefined ? {} : { rowOrder }), cards: [{ key: 'whoops', status: 'Ink on this post' }, ...list] as unknown as readonly CardUi[] }, rules);
+    assert.deepEqual(run([cover, fill], ['curtain', 'ads']), [], 'a clean order');
+    assert.deepEqual(run([{ key: 'plain', status: 'Plain', Effect }]), [], 'no layers and no order');
+    assert.deepEqual(run([cover, fill], ['ads']), ['the card "curtain" covers or fills the row and is missing from rowOrder']);
+    assert.deepEqual(run([cover, fill], ['curtain']), ['the card "ads" covers or fills the row and is missing from rowOrder']);
+    assert.deepEqual(run([cover], ['curtain', 'ghost']), ['rowOrder lists "ghost", which is no card']);
+    assert.deepEqual(run([cover, { key: 'plain', status: 'Plain', Effect }], ['curtain', 'plain']), ['rowOrder lists "plain", which neither covers nor fills the row']);
+    assert.deepEqual(run([fill, { key: 'lent', status: 'Lent', drawnBy: 'ads' }], ['ads']), ['the card "lent" is drawnBy "ads", which fills the row; its effect is drawn in a layer of its own, and a lent play would not reach it']);
+    assert.deepEqual(run([cover], ['curtain', 'curtain']), ['rowOrder lists "curtain" twice']);
+    assert.deepEqual(run([{ ...cover, fillsRow: true }], ['curtain']), ['the card "curtain" both covers and fills the row; a card does one or the other']);
+  });
+  test('refuses a card drawn by another that names no card with an Effect, has an Effect itself, or names a card that is itself drawn by another (CardUi.drawnBy)', () => {
+    const Effect = () => null;
+    const withCards = (list: unknown[]) => ({ ...ui(good), cards: [{ key: 'whoops', status: 'Ink on this post' }, ...list] as unknown as readonly CardUi[] });
+    const lent = { key: 'glam', status: 'Lifting every post' };
+    assert.deepEqual(instanceUiProblems(withCards([{ key: 'fab', status: 'Rainbowed', Effect }, { ...lent, drawnBy: 'fab' }]), rules), [], 'a well-formed pair');
+    assert.deepEqual(instanceUiProblems(withCards([{ ...lent, drawnBy: 'ghost' }]), rules), ['the card "glam" is drawnBy "ghost", which has no CardUi']);
+    assert.deepEqual(instanceUiProblems(withCards([{ ...lent, drawnBy: 'whoops' }]), rules), ['the card "glam" is drawnBy "whoops", which has no Effect to draw it']);
+    assert.deepEqual(instanceUiProblems(withCards([{ key: 'fab', status: 'Rainbowed', Effect }, { ...lent, drawnBy: 'fab', Effect }]), rules), ['the card "glam" has both drawnBy and an Effect; a card is drawn by another or draws itself, never both']);
+    assert.deepEqual(instanceUiProblems(withCards([{ key: 'fab', status: 'Rainbowed', Effect }, { key: 'mid', status: 'Handing on', drawnBy: 'fab' }, { ...lent, drawnBy: 'mid' }]), rules), ['the card "glam" is drawnBy "mid", which is itself drawn by "fab"; a chain is refused']);
+  });
+  test('holds a card\'s Effect and its drawsEffect declaration to each other, for a card that reaches a post (drawsEffectProblems)', () => {
+    const Effect = () => null;
+    const run = (list: unknown[], ruled: unknown[]) => instanceUiProblems({ ...ui(good), cards: [{ key: 'whoops', status: 'Ink on this post' }, ...list] as unknown as readonly CardUi[] }, { ...(rules as object), cards: ruled } as never);
+    const stat = { status: 'Marked' };
+    assert.deepEqual(run([{ key: 'ink', ...stat, Effect }], [{ key: 'ink', stack: 1, drawsEffect: {} }]), [], 'an Effect and a declaration');
+    assert.deepEqual(run([{ key: 'ink', ...stat, Effect }], [{ key: 'ink', stack: 1 }]), ['the card "ink" draws an effect and its rules do not declare drawsEffect, so the post limit would not count it']);
+    assert.deepEqual(run([{ key: 'ink', ...stat }], [{ key: 'ink', stack: 1, drawsEffect: {} }]), ['the card "ink" declares drawsEffect and draws no effect, so the post limit would count a play that draws nothing']);
+    assert.deepEqual(run([{ key: 'mark', ...stat }], [{ key: 'mark', stack: 1 }]), [], 'a post card with neither');
+    assert.deepEqual(run([{ key: 'fab', ...stat, Effect }, { key: 'glam', ...stat, drawnBy: 'fab' }], [{ key: 'fab', drawsEffect: {} }, { key: 'glam', drawsEffect: {} }]), [], 'a drawnBy card draws');
+    assert.deepEqual(run([{ key: 'fab', ...stat, Effect }, { key: 'glam', ...stat, drawnBy: 'fab' }], [{ key: 'fab', drawsEffect: {} }, { key: 'glam' }]), ['the card "glam" draws an effect and its rules do not declare drawsEffect, so the post limit would not count it']);
+    assert.deepEqual(run([{ key: 'mark', ...stat, Effect }], [{ key: 'mark', reaches: ['character'] }]), [], 'a card that reaches no post is not held to it');
+  });
+  test('refuses a card that names a sound the instance\'s sounds do not have, naming both (CardUi.sounds)', () => {
+    const withSounds = (sounds: readonly string[]) => ({
+      ...ui(good), cards: [{ key: 'whoops', status: 'Ink on this post' }, { key: 'feelin-fab', status: 'Rainbowed', sounds }] as unknown as readonly CardUi[],
+      sounds: { slots: [{ key: 'x.one', src: '/x1.mp3', bus: 'game' as const, caption: 'One' }, { key: 'x.two', src: '/x2.mp3', bus: 'game' as const, caption: 'Two' }] },
+    });
+    assert.deepEqual(instanceUiProblems(withSounds(['x.one', 'x.two']), rules), [], 'every sound it names is one the instance has');
+    assert.deepEqual(instanceUiProblems(withSounds(['x.one', 'x.nope']), rules), ['the card "feelin-fab" names the sound "x.nope", which the instance\'s sounds do not have']);
+    assert.deepEqual(instanceUiProblems({ ...withSounds(['x.one']), sounds: undefined }, rules), ['the card "feelin-fab" names the sound "x.one", which the instance\'s sounds do not have'], 'an instance with no sounds has none');
+  });
   test('refuses a function status that answers with a sentence, naming the card', () => {
     const withCards = (list: unknown[]) => ({ ...ui(good), cards: [{ key: 'whoops', status: 'Ink on this post' }, ...list] as unknown as readonly CardUi[] });
     const problems = instanceUiProblems(withCards([{ key: 'feelin-fab', status: (p: readonly unknown[]) => `Stacked ${p.length}. Grander now.` }]), rules);
@@ -142,6 +272,12 @@ describe('instanceUiProblems', () => {
   test('refuses a reaction key the instance does not have, naming the post', () => {
     assert.deepEqual(door((d) => { d.posts = [{ ...d.posts[0]!, reactions: { nope: 1 } }, d.posts[1]!]; }), ['front door post 0 has a reaction "nope", which the instance does not have']);
   });
+  test('refuses a play id the thread uses twice, naming both places', () => {
+    const problems = door((d) => {
+      d.posts = [{ ...d.posts[0]!, plays: [{ id: 'x', card: 'whoops', by: 'a', config: {} }] }, { ...d.posts[1]!, plays: [{ id: 'x', card: 'whoops', by: 'a', config: {} }] }];
+    });
+    assert.deepEqual(problems.filter((p) => /id "/u.test(p)), ['front door post 1 play 0 has the id "x", which post 0 play 0 already has']);
+  });
   test('refuses a play of a card with no CardUi, naming the post', () => {
     const problems = door((d) => { d.posts = [d.posts[0]!, { ...d.posts[1]!, plays: [{ card: 'mystery', by: 'a', config: {} }] }]; });
     assert.deepEqual(problems, ['front door post 1 plays "mystery", which has no CardUi']);
@@ -188,7 +324,7 @@ describe('instanceUiProblems', () => {
     assert.deepEqual(instanceUiProblems(ui(good, goodDoor(), ['X'.repeat(21)]), rules), [`the marquee "${'X'.repeat(21)}" is 21 characters, over the 20 the sign holds`]);
   });
   test('refuses a copy that names no one who speaks for the board', () => {
-    for (const key of ['roleWord', 'staffWord', 'gameWord', 'staffBoardTag']) {
+    for (const key of ['roleWord', 'staffWord', 'gameWord', 'staffBoardTag', 'stickyPrefix', 'adminStaffPins', 'adminUnpin', 'adminUnpinRefused']) {
       const poisoned = ui(good);
       (poisoned.copy as Record<string, unknown>)[key] = ' ';
       assert.deepEqual(instanceUiProblems(poisoned, rules), [`the copy has no ${key}`]);
@@ -203,7 +339,7 @@ describe('instanceUiProblems', () => {
     }
   });
   test('refuses a copy key that is missing, and one that is not a string', () => {
-    for (const key of ['roleWord', 'staffWord', 'gameWord', 'staffBoardTag']) {
+    for (const key of ['roleWord', 'staffWord', 'gameWord', 'staffBoardTag', 'stickyPrefix', 'adminStaffPins', 'adminUnpin', 'adminUnpinRefused']) {
       const missing = ui(good);
       delete (missing.copy as Record<string, unknown>)[key];
       assert.deepEqual(instanceUiProblems(missing, rules), [`the copy has no ${key}`]);
@@ -213,5 +349,104 @@ describe('instanceUiProblems', () => {
         assert.deepEqual(instanceUiProblems(odd, rules), [`the copy has no ${key}`]);
       }
     }
+  });
+
+  describe('the front door\'s plays held to their cards\' rules', () => {
+    const ok = (value: unknown) => ({ ok: true as const, value });
+    const no = (why: string) => ({ ok: false as const, why });
+    const strokes = (x: number, width = 0.1) => [{ width, aspect: 1, points: [[x, 0.5]] }];
+    const lands = () => ok(undefined);
+    const inkRules = {
+      key: 'ink', name: 'Ink', stack: 1, canApply: lands,
+      validateConfig: (c: unknown) => (typeof (c as { seed?: unknown })?.seed === 'number' ? ok(c) : no('needs a seed')),
+      validateState: (s: unknown) => (typeof (s as { wet?: unknown })?.wet === 'boolean' ? ok(s) : no('wet is yes or no')),
+      surface: {
+        limitKey: 'wallLimit', mostLive: 2, coats: { line: 20, most: 40 },
+        validateDraw: (d: unknown) => (Array.isArray((d as { strokes?: unknown })?.strokes) ? ok({ strokes: (d as { strokes: unknown[] }).strokes, payload: {} }) : no('a draw has strokes')),
+        validateWash: () => no('x'),
+      },
+    };
+    /* Plain lands where its phrase, if it names one, is in the post's visible text, and once on a post: the check hands it both. */
+    const plainRules = {
+      key: 'plain', name: 'Plain', stack: 1, validateConfig: (c: unknown) => ok(c ?? {}),
+      canApply: (t: { text: string }, effects: readonly { card: string | null }[], c?: { phrase?: string }) => {
+        if (c?.phrase !== undefined && !t.text.includes(c.phrase)) return no(`"${c.phrase}" is not in this post`);
+        return effects.some((e) => e.card === 'plain') ? no('this post already wears one') : ok(undefined);
+      },
+    };
+    const reactRules = { key: 'react', name: 'React', stack: 1, reaction: true, validateConfig: () => ok({}), canApply: lands };
+    const withRules = { ...(rules as object), cards: [inkRules, plainRules, reactRules], settings: { cardSettings: { wallLimit: 2 } } } as never;
+    type Play = NonNullable<FrontDoorUi['posts'][number]['plays']>[number];
+    const withPlay = (play: Partial<Play> & { state?: unknown; draws?: unknown }, reactions?: Record<string, number>, card = 'ink') => {
+      const d = goodDoor() as { -readonly [K in keyof FrontDoorUi]: FrontDoorUi[K] };
+      d.posts = [d.posts[0]!, { ...d.posts[1]!, ...(reactions ? { reactions } : {}), plays: [{ card, by: 'a', config: { seed: 1 }, ...play } as Play] }];
+      return instanceUiProblems({ ...ui(good, d), cards: [{ key: 'ink', status: 's' }, { key: 'plain', status: 's' }, { key: 'react', status: 's' }] as unknown as readonly CardUi[] }, withRules);
+    };
+    const draw = (by: string, x: number, width = 0.1) => ({ by, draw: { strokes: strokes(x, width) } });
+    test('a valid play with a state, draws and a local reaction count has no problem', () => {
+      assert.deepEqual(withPlay({ state: { wet: true }, draws: [draw('a', 0.2), draw('b', 0.2)] }), []);
+      assert.deepEqual(withPlay({ config: { emoji: '💀', quadrant: 'excitedNegative' } }, { tea: 2, [localKey('💀')]: 3 }, 'react'), []);
+    });
+    test('names a config the card refuses', () => assert.deepEqual(withPlay({ config: {} }), ['front door post 1 play 0 ("ink") has a config the card refuses: needs a seed']));
+    test('names a play the card refuses where it lands, given the post\'s visible text', () => {
+      assert.deepEqual(withPlay({ config: { phrase: 'Yo' } }, undefined, 'plain'), []);
+      assert.deepEqual(withPlay({ config: { phrase: 'Hey' } }, undefined, 'plain'), ['front door post 1 play 0 ("plain") is refused where it lands: "Hey" is not in this post']);
+    });
+    test('gives the card the plays before it on the post, as a thread would', () => {
+      const d = goodDoor() as { -readonly [K in keyof FrontDoorUi]: FrontDoorUi[K] };
+      d.posts = [d.posts[0]!, { ...d.posts[1]!, plays: [{ card: 'plain', by: 'a', config: {} }, { card: 'plain', by: 'b', config: {} }] }];
+      const problems = instanceUiProblems({ ...ui(good, d), cards: [{ key: 'plain', status: 's' }] as unknown as readonly CardUi[] }, withRules);
+      assert.deepEqual(problems, ['front door post 1 play 1 ("plain") is refused where it lands: this post already wears one']);
+    });
+    test('names a message over the caster\'s bound, as a cast would be refused', () => {
+      assert.deepEqual(withPlay({ message: 'Positive World' }, undefined, 'plain'), []);
+      assert.deepEqual(withPlay({ message: 'x'.repeat(MESSAGE_MOST + 1) }, undefined, 'plain'), [`front door post 1 play 0 ("plain") has a message the card refuses: the message is at most ${MESSAGE_MOST} characters`]);
+    });
+    test('names a state the card refuses', () => assert.deepEqual(withPlay({ state: { wet: 'maybe' } }), ['front door post 1 play 0 ("ink") has a state the card refuses: wet is yes or no']));
+    test('names a state on a card with no validateState', () => assert.deepEqual(withPlay({ state: { a: 1 } }, undefined, 'plain'), ['front door post 1 play 0 ("plain") has a state, and the card keeps none']));
+    test('names draws on a card with no surface', () => assert.deepEqual(withPlay({ draws: [draw('a', 0.2)] }, undefined, 'plain'), ['front door post 1 play 0 ("plain") has draws, and the card has no surface']));
+    test('names a draw by someone outside the cast', () => assert.deepEqual(withPlay({ draws: [draw('ghost', 0.2)] }), ['front door post 1 play 0 draw 0 is by "ghost", who is not in the cast']));
+    test('names a draw the card refuses', () => assert.deepEqual(withPlay({ draws: [{ by: 'a', draw: {} }] }), ['front door post 1 play 0 draw 0 is one the card refuses: a draw has strokes']));
+    test('names one draw more than the card holds live', () => assert.deepEqual(withPlay({ draws: [draw('a', 0.2, 0.05), draw('a', 0.2, 0.05), draw('a', 0.2, 0.05)] }), ['front door post 1 play 0 has 3 draws, over the 2 the card holds live']));
+    test('names draws that cover more than the surface\'s limit, each draw paid for whatever it overlaps', () => {
+      const problems = withPlay({ draws: [draw('a', 0.2, 0.2), draw('b', 0.2, 0.2)] });
+      assert.equal(problems.length, 1);
+      assert.equal(problems[0], `front door post 1 play 0 draws cover ${2 * paintedCount(coatsOf(strokes(0.2, 0.2) as unknown as SurfaceStroke[], { line: 20, most: 40 }))} cells, over the 200 its surface holds`);
+      assert.deepEqual(withPlay({ draws: [draw('a', 0.2), draw('b', 0.2)] }), [], 'two overlapping dabs of 80 cells each fit in 200');
+    });
+    describe('a staged draw\'s marks held to their post (the graffiti-everywhere plan, Task 9)', () => {
+      /* Post 1's body has one picture (a bundled file's root-relative address, which the page makes absolute) and ten characters of visible text. */
+      const body = 'Yo [img]/x/a.png[/img] there';
+      const groups = (...anchors: unknown[]) => ({ by: 'a', draw: { strokes: strokes(0.2), groups: anchors.map((anchor) => ({ anchor })) } });
+      const image = (over: Record<string, unknown> = {}) => ({ kind: 'image', version: 'front-door:1', n: 0, src: '/x/a.png', nth: 0, x: 0.5, y: 0.5, ...over });
+      const text = (over: Record<string, unknown> = {}) => ({ kind: 'text', version: 'front-door:1', at: 0, len: 2, dx: 1, dy: 0, ...over });
+      const rulesOf = (card: typeof inkRules) => ({ ...(rules as object), cards: [card, plainRules, reactRules], settings: { cardSettings: { wallLimit: 2 } } }) as never;
+      /* The fake card keeps a draw's groups in its payload, as Graffiti's keeps its own. */
+      const keeping = { ...inkRules, surface: { ...inkRules.surface, validateDraw: (d: unknown) => ok({ strokes: (d as { strokes: unknown[] }).strokes, payload: { groups: (d as { groups?: unknown[] }).groups ?? [] } }) } };
+      const run = (...anchors: unknown[]) => {
+        const d = goodDoor() as { -readonly [K in keyof FrontDoorUi]: FrontDoorUi[K] };
+        d.posts = [d.posts[0]!, { ...d.posts[1]!, body, plays: [{ card: 'ink', by: 'a', config: { seed: 1 }, draws: [groups(...anchors)] } as Play] }];
+        return instanceUiProblems({ ...ui(good, d), cards: [{ key: 'ink', status: 's' }, { key: 'plain', status: 's' }, { key: 'react', status: 's' }] as unknown as readonly CardUi[] }, rulesOf(keeping as never));
+      };
+      test('a draw whose marks are on its post\'s image, words and box has no problem', () => assert.deepEqual(run(image(), text(), { kind: 'box' }), []));
+      test('names an image attachment on an image the post does not have', () => assert.deepEqual(run(image({ n: 3 })), ['front door post 1 play 0 draw 0 group 0 is on image 3, and the post has 1 image']));
+      test('names an image attachment with another address than the post\'s image', () => assert.deepEqual(run(image({ src: '/x/b.png' })), ['front door post 1 play 0 draw 0 group 0 is on image 0 as "/x/b.png", and the post\'s image 0 is "/x/a.png"']));
+      test('names an image attachment on another copy of the picture than the post\'s', () => assert.deepEqual(run(image({ nth: 1 })), ['front door post 1 play 0 draw 0 group 0 is on image 0 as copy 1 of "/x/a.png", and the post\'s image 0 is copy 0']));
+      test('names a text attachment past the end of the post\'s visible text', () => assert.deepEqual(run(text({ at: 20, len: 5 })), ['front door post 1 play 0 draw 0 group 0 is on the words 20 to 25, past the post\'s 10 characters of visible text']));
+      test('names an attachment of another version than the post\'s', () => assert.deepEqual(run(image({ version: 'front-door:0' }), text({ version: 'elsewhere' })), [
+        'front door post 1 play 0 draw 0 group 0 is on the version "front-door:0", and the post\'s is "front-door:1"',
+        'front door post 1 play 0 draw 0 group 1 is on the version "elsewhere", and the post\'s is "front-door:1"',
+      ]));
+    });
+    test('names a surface limit the settings do not hold, and does not throw', () => {
+      const d = goodDoor() as { -readonly [K in keyof FrontDoorUi]: FrontDoorUi[K] };
+      d.posts = [d.posts[0]!, { ...d.posts[1]!, plays: [{ card: 'ink', by: 'a', config: { seed: 1 }, draws: [draw('a', 0.2)] } as Play] }];
+      const bare = { ...(withRules as object), settings: { cardSettings: {} } } as never;
+      const problems = instanceUiProblems({ ...ui(good, d), cards: [{ key: 'ink', status: 's' }, { key: 'plain', status: 's' }, { key: 'react', status: 's' }] as unknown as readonly CardUi[] }, bare);
+      assert.deepEqual(problems, ['front door post 1 play 0 reads a limit "wallLimit" the settings do not hold']);
+    });
+    test('names a local reaction key no play adds', () => {
+      assert.deepEqual(withPlay({}, { [localKey('💀')]: 1 }, 'plain'), [`front door post 1 has a reaction "${localKey('💀')}", which the instance does not have`]);
+    });
   });
 });

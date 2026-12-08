@@ -9,12 +9,13 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import type { Id, ThreadListener } from '../data/api.ts';
+import type { Act, Id } from '../data/api.ts';
 import type { Fake } from '../data/fake.ts';
-import { buildWorld, renderIn, testInstance } from '../test-world.tsx';
+import { buildWorld, renderIn, tapThread, testInstance } from '../test-world.tsx';
 import { ThreadScreen } from '../thread/Thread.tsx';
 import type { CardUi, CardView, EffectProps } from './types.ts';
 import { LoadedThread } from '../loaded.tsx';
+import { markOf } from './marks.ts';
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
@@ -58,13 +59,6 @@ const article = (seq: number) => screen.findByRole('article', { name: new RegExp
 /** The marks a reader can reach on a post, in the order they are drawn. */
 const marks = (post: HTMLElement) => within(post).queryAllByRole('button', { name: /Opens the cards on this post\.|cards played on this post$/u });
 const names = (post: HTMLElement) => marks(post).map((m) => m.getAttribute('aria-label') ?? m.textContent);
-
-function tap(fake: Fake) {
-  let listener: ThreadListener | undefined;
-  const real = fake.subscribeThread.bind(fake);
-  fake.subscribeThread = (t, l) => { listener = l; return real(t, l); };
-  return () => listener!;
-}
 
 describe('one mark per kind', () => {
   test('three plays of one card are one mark, "×3", named by the card, the count and the card\'s state', async () => {
@@ -144,7 +138,7 @@ describe('order never moves while the page is read', () => {
     width(false);
     const w = world();
     const first = w.play('k1'); w.play('k2'); w.play('k3');
-    const tapped = tap(w.fake);
+    const tapped = tapThread(w.fake);
     open(w);
     const post = await article(2);
     await waitFor(() => expect(marks(post)).toHaveLength(3));
@@ -160,11 +154,77 @@ describe('order never moves while the page is read', () => {
   });
 });
 
+/* Spent last, at page read (docs/plans/2026-11-20-spent-marks-design.md, section 4). */
+describe('spent kinds go last when the page is read', () => {
+  const HOUR = 3_600_000;
+  const order = (post: HTMLElement) => names(post).map((n) => /^Card \d/u.exec(n!)?.[0]);
+
+  test('a live kind that billing alone would put fifth is among the first four', async () => {
+    width(false);
+    const w = world();
+    const past = new Date(w.fake.clock.now() - HOUR).toISOString();
+    w.fake.seed.card(w.spritey, w.second, 'k1', { message: '' });
+    for (const k of ['k2', 'k3', 'k4', 'k5', 'k6']) { w.fake.clock.advance(60_000); w.fake.seed.card(w.spritey, w.second, k, { message: '', ends: past }); }
+    open(w);
+    const post = await article(2);
+    await waitFor(() => expect(marks(post)).toHaveLength(5));
+    expect(order(post).slice(0, 4)).toContain('Card 1');
+    expect(order(post)[0]).toBe('Card 1');
+  });
+
+  test('a kind that goes spent while the page is open does not move', async () => {
+    width(false);
+    const real = globalThis.setTimeout;
+    const woke: (() => void)[] = [];
+    vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: () => void, ms?: number, ...rest: unknown[]) => {
+      if (typeof ms === 'number' && ms > HOUR - 1000 && ms < HOUR + 1000) { woke.push(fn); return 0; }
+      return real(fn, ms, ...rest);
+    }) as unknown as typeof setTimeout);
+    const w = world();
+    w.fake.seed.card(w.spritey, w.second, 'k1', { message: '' });
+    w.fake.clock.advance(60_000);
+    w.fake.seed.card(w.spritey, w.second, 'k2', { message: '', ends: new Date(w.fake.clock.now() + HOUR).toISOString() });
+    open(w);
+    const post = await article(2);
+    await waitFor(() => expect(marks(post)).toHaveLength(2));
+    expect(order(post)).toEqual(['Card 2', 'Card 1']);
+    w.fake.clock.advance(HOUR + 2);
+    act(() => { for (const fn of woke) fn(); });
+    await waitFor(() => expect(marks(post)[0]).toHaveAttribute('data-kb-spent', 'true'));
+    expect(order(post)).toEqual(['Card 2', 'Card 1']);
+  });
+
+  test('a clock never moves a mark on a re-read: a catch-up after a kind timed out leaves the order as it was', async () => {
+    width(false);
+    const w = world();
+    const joined: (() => void)[] = [];
+    const real = w.fake.subscribeThread.bind(w.fake);
+    w.fake.subscribeThread = (t, l) => { if (l.onJoined) joined.push(() => l.onJoined!()); return real(t, l); };
+    const page = vi.spyOn(w.fake, 'threadPage');
+    w.fake.seed.card(w.spritey, w.second, 'k1', { message: '', ends: new Date(w.fake.clock.now() + 24 * HOUR).toISOString() });
+    w.fake.clock.advance(60_000);
+    w.fake.seed.card(w.spritey, w.second, 'k2', { message: '', ends: new Date(w.fake.clock.now() + 3 * HOUR).toISOString() });
+    open(w);
+    const post = await article(2);
+    await waitFor(() => expect(marks(post)).toHaveLength(2));
+    await waitFor(() => expect(page).toHaveBeenCalledTimes(2));
+    await act(async () => { await page.mock.results[1]!.value; });
+    expect(order(post)).toEqual(['Card 2', 'Card 1']);
+    /* Card 2's play times out after the read; a catch-up reads the page again. */
+    w.fake.clock.advance(4 * HOUR);
+    const reads = page.mock.calls.length;
+    act(() => { for (const fn of joined) fn(); });
+    await waitFor(() => expect(page.mock.calls.length).toBeGreaterThan(reads));
+    await act(async () => { await page.mock.results.at(-1)!.value; });
+    expect(order(post)).toEqual(['Card 2', 'Card 1']);
+  });
+});
+
 describe('the corner sign', () => {
   test('appears when a play of the kind has more public reactions than its post, and goes when the post catches up', async () => {
     const w = world();
     const p = w.play('k1');
-    const tapped = tap(w.fake);
+    const tapped = tapThread(w.fake);
     open(w);
     const post = await article(2);
     await waitFor(() => expect(marks(post)).toHaveLength(1));
@@ -183,7 +243,7 @@ describe('the corner sign', () => {
     const w = world();
     w.play('k1');
     const other = w.play('k2');
-    const tapped = tap(w.fake);
+    const tapped = tapThread(w.fake);
     open(w);
     const post = await article(2);
     await waitFor(() => expect(marks(post)).toHaveLength(2));
@@ -237,7 +297,7 @@ describe('what a mark shows of the card\'s view', () => {
   test('the corner sign and the notch both add to the name, in that order', async () => {
     const w = world();
     const p = w.play('k1', w.mineToo);
-    const tapped = tap(w.fake);
+    const tapped = tapThread(w.fake);
     open(w, [cardUi('k1', { Effect: saying((pr) => ({ ...base, yours: pr.reader.author })) }), ...cards.slice(1)]);
     const mine = await article(3);
     await waitFor(() => expect(mine.querySelector('[data-kb-notch]')).not.toBeNull());
@@ -251,7 +311,7 @@ describe('what a reaction redraws', () => {
     const w = world();
     w.play('k1');
     const second = w.play('k2');
-    const tapped = tap(w.fake);
+    const tapped = tapThread(w.fake);
     /* A mark asks its card for the ink on every draw it makes, so the calls count the draws. */
     const draws = { k1: 0, k2: 0 };
     const counting = (key: 'k1' | 'k2') => cardUi(key, { tag: () => { draws[key]++; return undefined; } });
@@ -299,7 +359,7 @@ describe('a strip that compares nothing listens to nothing', () => {
     for (const compare of [false, true]) {
       const tallies = createTallies();
       const plays = createPlays();
-      plays.add([ (await w.fake.cardsOn(on!.id, 5))[0]! ]);
+      plays.add([ (await w.fake.postPlays([on!.id])).plays[0]! ]);
       plays.setBilling(on!.id, [play]);
       const view = renderIn(w.fake, <MarkStrip post={on!.id} plays={plays} tallies={tallies} onOpen={() => {}} compare={compare} />, { instance, cards });
       await waitFor(() => expect(view.container.querySelectorAll('.kb-mark')).toHaveLength(1));
@@ -309,11 +369,11 @@ describe('a strip that compares nothing listens to nothing', () => {
   });
 });
 
-/* An admin's end (supabase/migrations/0092_card_end.sql): a kind whose plays an admin all ended is dimmed as a caught one is, its mark kept to say so. */
+/* An admin's end (supabase/migrations/0092_card_end.sql): a kind whose plays an admin all ended is unlit as a spent one is, its mark kept to say so. */
 describe('a mark whose plays an admin ended', () => {
-  const dimmed = (post: HTMLElement) => marks(post).map((m) => m.getAttribute('data-kb-caught'));
+  const spentOf = (post: HTMLElement) => marks(post).map((m) => m.getAttribute('data-kb-spent'));
 
-  test('is dimmed when every play of its kind was ended, and not while one is still in force', async () => {
+  test('is spent when every play of its kind was ended, and not while one is still in force', async () => {
     const w = world();
     w.fake.seed.admin(w.me);
     const ended = w.play('k1'); const alsoEnded = w.play('k1'); w.play('k2'); const one = w.play('k3'); w.play('k3');
@@ -322,7 +382,104 @@ describe('a mark whose plays an admin ended', () => {
     const post = await article(2);
     await waitFor(() => expect(marks(post)).toHaveLength(3));
     /* Billed newest first: k3 (one of two ended), k2 (untouched), k1 (both ended). */
-    expect(dimmed(post)).toEqual([null, null, 'true']);
+    expect(spentOf(post)).toEqual([null, null, 'true']);
+  });
+});
+
+/*
+ * A spent mark (docs/plans/2026-11-20-spent-marks-design.md, section 2): a kind whose every play is over is unlit, `data-kb-spent`, which
+ * replaces the caught look. It is worked out from the plays the strip holds and the clock the mark reads, so a play's end flips it with no re-read.
+ */
+describe('a spent mark', () => {
+  const HOUR = 3_600_000;
+  const spentInstance = { ...instance, cards: [...instance.cards, { ...instance.cards[0]!, key: 'kp', name: 'Keeper', keeps: true }] };
+  const spentCards: CardUi[] = [...cards, cardUi('kp')];
+  type Made = { readonly id: string; readonly payload?: Record<string, unknown>; readonly ends?: 'past' | 'future'; readonly untaken?: true; readonly card?: string };
+  /** A strip on the post of a world, holding plays as the store holds them: each Act is a play of `card` (k1 unless said), `spent` ones marked spent by a filing, `then` a moment's. */
+  async function strip(made: readonly Made[], o: { readonly spent?: readonly string[]; readonly then?: readonly string[] } = {}) {
+    const { MarkStrip } = await import('./Marks.tsx');
+    const { createTallies } = await import('../thread/tallies.ts');
+    const { createPlays } = await import('./plays.ts');
+    const w = world();
+    const [on] = await w.fake.acts(w.thread, 2, 2);
+    const plays = createPlays();
+    plays.add(made.map((m, i): Act => ({
+      id: m.id, character: w.spritey, kind: 'card', thread: w.thread, targetActId: on!.id, seq: null, createdAt: new Date(w.fake.clock.now() + i).toISOString(),
+      payload: { card: m.card ?? 'k1', layer: i + 1, message: '', config: {}, ...m.payload, ...(m.ends ? { ends: new Date(w.fake.clock.now() + (m.ends === 'past' ? -HOUR : HOUR)).toISOString() } : {}) }, currentPayload: {}, editedAt: null, shownEditedAt: null, ...(m.untaken ? { untaken: true } : {}),
+    })));
+    plays.setBilling(on!.id, made.map((m) => m.id));
+    if (o.spent) plays.setSpent(o.spent);
+    const view = renderIn(w.fake, <MarkStrip post={on!.id} plays={plays} tallies={createTallies()} onOpen={() => {}} {...(o.then ? { then: new Set(o.then) } : {})} />, { instance: spentInstance, cards: spentCards });
+    await waitFor(() => expect(marks(view.container)).not.toHaveLength(0));
+    return { w, view, marks: () => marks(view.container) };
+  }
+
+  test('a kind whose only play timed out is spent, and a kind whose play is still up is not', async () => {
+    const past = await strip([{ id: 'a', ends: 'past' }]);
+    expect(past.marks()[0]).toHaveAttribute('data-kb-spent', 'true');
+    expect(past.marks()[0]).not.toHaveAttribute('data-kb-caught');
+    const up = await strip([{ id: 'a', ends: 'future' }]);
+    expect(up.marks()[0]).not.toHaveAttribute('data-kb-spent');
+  });
+
+  test('flips at the end with no re-read: the clock passes the end, and the mark goes dark by itself', async () => {
+    const real = globalThis.setTimeout;
+    const woke: (() => void)[] = [];
+    vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: () => void, ms?: number, ...rest: unknown[]) => {
+      if (typeof ms === 'number' && ms > HOUR - 1000 && ms < HOUR + 1000) { woke.push(fn); return 0; }
+      return real(fn, ms, ...rest);
+    }) as unknown as typeof setTimeout);
+    const w = world();
+    const ends = new Date(w.fake.clock.now() + HOUR).toISOString();
+    w.fake.seed.card(w.spritey, w.second, 'k1', { ends });
+    open(w);
+    const post = await article(2);
+    await waitFor(() => expect(marks(post)).toHaveLength(1));
+    expect(marks(post)[0]).not.toHaveAttribute('data-kb-spent');
+    expect(woke.length).toBeGreaterThan(0);
+    w.fake.clock.advance(HOUR + 2);
+    act(() => { for (const fn of woke) fn(); });
+    await waitFor(() => expect(marks(post)[0]).toHaveAttribute('data-kb-spent', 'true'));
+  });
+
+  test('is set for every play over: all caught, all reversed, all untaken, instant, and a spent fall', async () => {
+    const caught = await strip([{ id: 'a', payload: { caught: 'set1' } }, { id: 'b', payload: { caught: 'set2' } }]);
+    expect(caught.marks()[0]).toHaveAttribute('data-kb-spent', 'true');
+    const untaken = await strip([{ id: 'a', untaken: true }, { id: 'b', untaken: true }]);
+    expect(untaken.marks()[0]).toHaveAttribute('data-kb-spent', 'true');
+    const instant = await strip([{ id: 'a', payload: { instant: true } }]);
+    expect(instant.marks()[0]).toHaveAttribute('data-kb-spent', 'true');
+    const fall = await strip([{ id: 'a' }], { spent: ['a'] });
+    expect(fall.marks()[0]).toHaveAttribute('data-kb-spent', 'true');
+  });
+
+  test('is set for plays an admin all ended', async () => {
+    const w = world();
+    w.fake.seed.admin(w.me);
+    const one = w.play('k1'); const two = w.play('k1');
+    for (const p of [one, two]) expect((await w.fake.reverseCard(p)).ok).toBe(true);
+    open(w);
+    const post = await article(2);
+    await waitFor(() => expect(marks(post)).toHaveLength(1));
+    expect(marks(post)[0]).toHaveAttribute('data-kb-spent', 'true');
+  });
+
+  test('is not set for one live play beside one caught, for a card that keeps, or for a timed-out play in a moment', async () => {
+    const mixed = await strip([{ id: 'a' }, { id: 'b', payload: { caught: 'set1' } }]);
+    expect(mixed.marks()[0]).not.toHaveAttribute('data-kb-spent');
+    const keeper = await strip([{ id: 'a', card: 'kp', ends: 'past' }]);
+    expect(keeper.marks()[0]).not.toHaveAttribute('data-kb-spent');
+    const then = await strip([{ id: 'a', ends: 'past' }], { then: ['a'] });
+    expect(then.marks()[0]).not.toHaveAttribute('data-kb-spent');
+  });
+
+  test('is unlit: no ink and no edge, and its name ends "Ended"', async () => {
+    const s = await strip([{ id: 'a', ends: 'past' }]);
+    const mark = s.marks()[0]!;
+    expect(mark.style.getPropertyValue('--kb-mark-ink')).toBe('');
+    expect(mark).not.toHaveAttribute('data-kb-edge');
+    expect(mark.querySelector('.kb-mark-edge')).toBeNull();
+    expect(mark).toHaveAccessibleName('Card 1, 1 play, Ended. Opens the cards on this post.');
   });
 });
 
@@ -335,10 +492,10 @@ describe('a visit\'s mark', () => {
   const visited = (endsInMinutes = 161) => {
     const w = world();
     const clerk = w.fake.seed.staff('clerk', 'The Clerk', 'mod', { pronouns: PRONOUN_PRESETS.she });
-    const visit = w.fake.seed.visit(clerk, w.second, { at: Date.now(), endsInMs: endsInMinutes * MINUTE });
+    const visit = w.fake.seed.visit(clerk, w.second, { at: w.fake.clock.now(), endsInMs: endsInMinutes * MINUTE });
     return { ...w, clerk, visit };
   };
-  const visitMark = async (seq = 2) => within(await article(seq)).findByRole('button', { name: /Opens the visit\.$/u });
+  const visitMark = async (seq = 2) => within(await article(seq)).findByRole('button', { name: /to this post.*Opens the visit\.$/u });
 
   test('is a button named for the Mod, the time left and what it opens, showing the time as h:mm', async () => {
     const w = visited();
@@ -387,9 +544,11 @@ describe('a visit\'s mark', () => {
       open(w);
       const mark = await visitMark();
       expect(mark).toHaveTextContent('2:41');
+      w.fake.clock.advance(MINUTE);
       await act(async () => { vi.advanceTimersByTime(MINUTE); });
       expect(mark).toHaveTextContent('2:40');
       expect(mark).toHaveAccessibleName(/2:40 left, 2 hours 40 minutes/u);
+      w.fake.clock.advance(160 * MINUTE);
       await act(async () => { vi.advanceTimersByTime(160 * MINUTE); });
       expect(mark).toHaveTextContent('0:00');
     } finally { vi.useRealTimers(); }
@@ -408,7 +567,7 @@ describe('a visit\'s mark', () => {
     vi.spyOn(globalThis, 'clearInterval').mockImplementation(((id: Parameters<typeof clearInterval>[0]) => { cleared.push(id); realClear(id); }) as typeof clearInterval);
     const w = visited();
     const third = w.fake.seed.post(w.thread, w.spritey, 'post 4');
-    w.fake.seed.visit(w.clerk, third, { at: Date.now(), endsInMs: 90 * MINUTE });
+    w.fake.seed.visit(w.clerk, third, { at: w.fake.clock.now(), endsInMs: 90 * MINUTE });
     const view = open(w);
     await visitMark(2);
     await visitMark(4);
@@ -427,7 +586,7 @@ describe('a visit\'s mark', () => {
     }) as typeof setInterval);
     const w = visited(-5);
     const filed = w.fake.seed.post(w.thread, w.spritey, 'post 4');
-    const v = w.fake.seed.visit(w.clerk, filed, { at: Date.now(), endsInMs: 90 * MINUTE });
+    const v = w.fake.seed.visit(w.clerk, filed, { at: w.fake.clock.now(), endsInMs: 90 * MINUTE });
     w.fake.seed.visitEnd(v, { outcome: 'filed', line: 'Filed.' });
     open(w);
     expect(await visitMark(2)).toHaveTextContent('0:00');
@@ -436,17 +595,36 @@ describe('a visit\'s mark', () => {
   });
 
   test.each([
-    ['filed', 'Filed', 'The Clerk filed her visit to this post. Opens the visit.'],
-    ['intercepted', 'Talked down', 'The Clerk\'s visit to this post was talked down. Opens the visit.'],
-    ['trapped', 'Trapped', 'The Clerk\'s visit to this post was trapped, ended by a trap. Opens the visit.'],
-  ] as const)('a visit that ended %s says so in place of the time', async (outcome, text, label) => {
+    ['filed', 'bang', 'The Clerk filed her visit to this post. Opens the visit.'],
+    ['intercepted', 'slash', 'The Clerk\'s visit to this post was talked down. Opens the visit.'],
+    ['trapped', 'teeth', 'The Clerk\'s visit to this post was trapped, ended by a trap. Opens the visit.'],
+  ] as const)('a visit that ended %s draws its stopwatch in place of the time, and says so in its name', async (outcome, icon, label) => {
     const w = visited();
     w.fake.seed.visitEnd(w.visit, { outcome, line: 'Done.' });
     open(w);
     const mark = await visitMark();
-    expect(mark).toHaveTextContent(text);
-    expect(mark).not.toHaveTextContent(/\d:\d\d/u);
+    expect(mark).toHaveTextContent(/^$/u);
+    expect(mark.querySelector('svg')).toHaveAttribute('data-kb-icon', icon);
     expect(mark).toHaveAccessibleName(label);
+  });
+
+  test.each([
+    ['filed', 'The Clerk filed her visit to the post this answers. Opens the visit.'],
+    ['intercepted', 'The Clerk\'s visit to the post this answers was talked down. Opens the visit.'],
+  ] as const)('the Mod\'s outcome post for a visit that ended %s carries the same mark, named for the post it answers', async (outcome, label) => {
+    const w = visited();
+    w.fake.seed.visitEnd(w.visit, { outcome, line: 'Done.' });
+    if (outcome === 'intercepted') w.fake.seed.outcomePost(w.visit, w.fake.seed.staffPost(w.clerk, w.thread, 'Fine.'), 'intercepted');
+    open(w);
+    const post = await article(4);
+    const mark = await within(post).findByRole('button', { name: /Opens the visit\.$/u });
+    expect(mark).toHaveAccessibleName(label);
+    expect(mark).toHaveAttribute('data-kb-visit', outcome);
+    expect(mark).toHaveClass('kb-meta-tile');
+    expect(mark.querySelector('svg')).toHaveAttribute('data-kb-icon', outcome === 'filed' ? 'bang' : 'slash');
+    expect(within(post).queryByText(/found in violation/u)).toBeNull();
+    await userEvent.click(mark);
+    expect(screen.getByRole('dialog', { name: 'Visit to this post' })).toBeInTheDocument();
   });
 
   test('opens the Lens on the visit\'s tab and the same mark closes it', async () => {
@@ -464,7 +642,7 @@ describe('a visit\'s mark', () => {
 
 /* A play whose first generation failed was refunded and is over (0149): the mark counts the plays that took, and says plainly when none did. */
 describe('a play that did not take', () => {
-  const writing = { ...testInstance.cards[0]!, key: 'kw', name: 'Card W', stack: 3, writes: { tokens: () => 40, frame: () => ({ prompt: '', stop: [] as string[] }) } };
+  const writing = { ...testInstance.cards[0]!, key: 'kw', name: 'Card W', stack: 3, writes: { sampling: { temperature: 0.9, topP: 0.95 }, tokens: () => 40, frame: () => ({ prompt: '', stop: [] as string[] }) } };
   const own = { ...testInstance, cards: [writing] };
   function writingWorld() {
     const fake = buildWorld(undefined, own);
@@ -489,7 +667,7 @@ describe('a play that did not take', () => {
     await waitFor(() => expect(marks(post)).toHaveLength(1));
     expect(marks(post)[0]).toHaveTextContent('×2');
     expect(marks(post)[0]).toHaveAccessibleName(/^Card W, 2 plays/u);
-    expect(marks(post)[0]).not.toHaveAttribute('data-kb-caught');
+    expect(marks(post)[0]).not.toHaveAttribute('data-kb-spent');
   });
 
   test('a post whose only play did not take keeps its mark, dimmed, naming the one play and what became of it', async () => {
@@ -500,7 +678,143 @@ describe('a play that did not take', () => {
     const post = await article(2);
     await waitFor(() => expect(marks(post)).toHaveLength(1));
     expect(marks(post)[0]).not.toHaveTextContent('×');
-    expect(marks(post)[0]).toHaveAttribute('data-kb-caught', 'true');
+    expect(marks(post)[0]).toHaveAttribute('data-kb-spent', 'true');
     expect(marks(post)[0]).toHaveAccessibleName("Card W, 1 play, Didn't take. Opens the cards on this post.");
+  });
+});
+
+/* An effect whose words go inert finds its post's mark by kind, from its own place in the DOM (Marks.tsx writes the mark, markOf reads it). */
+describe('markOf', () => {
+  const mounted: Element[] = [];
+  afterEach(() => { for (const el of mounted.splice(0)) el.remove(); });
+
+  /** A post as Marks.tsx draws it: a date row holding a strip of one mark per kind, and a body the words sit in. */
+  function post(kinds: readonly string[]): { post: HTMLElement; words: HTMLElement } {
+    const article = document.createElement('article');
+    article.className = 'kb-act';
+    const meta = document.createElement('header');
+    meta.className = 'kb-act-meta';
+    const strip = document.createElement('span');
+    strip.className = 'kb-marks';
+    for (const kind of kinds) {
+      const mark = document.createElement('button');
+      mark.type = 'button';
+      mark.className = 'kb-mark';
+      mark.setAttribute('data-kb-card', kind);
+      strip.append(mark);
+    }
+    meta.append(strip);
+    const body = document.createElement('div');
+    body.className = 'kb-act-body';
+    const words = document.createElement('p');
+    body.append(words);
+    article.append(meta, body);
+    document.body.append(article);
+    mounted.push(article);
+    return { post: article, words };
+  }
+
+  test('finds the mark of the kind from a host inside the post\'s body', () => {
+    const { post: el, words } = post(['some-card', 'other-card']);
+    const found = markOf(words, 'some-card');
+    expect(found).not.toBeNull();
+    expect(found).toBe(el.querySelector('button.kb-mark[data-kb-card="some-card"]'));
+  });
+
+  test('is null for a kind the post does not carry a mark of', () => {
+    const { words } = post(['some-card']);
+    expect(markOf(words, 'other-card')).toBeNull();
+  });
+
+  test('is null for a host outside any post, even where a post elsewhere carries the kind', () => {
+    post(['some-card']);
+    const loose = document.createElement('p');
+    document.body.append(loose);
+    mounted.push(loose);
+    expect(markOf(loose, 'some-card')).toBeNull();
+  });
+
+  test('with two posts each holding the kind, finds the mark of the host\'s own post', () => {
+    const first = post(['some-card']);
+    const second = post(['some-card']);
+    const mine = second.post.querySelector('button.kb-mark[data-kb-card="some-card"]');
+    expect(first.post.querySelector('button.kb-mark[data-kb-card="some-card"]')).not.toBe(mine);
+    expect(markOf(second.words, 'some-card')).toBe(mine);
+  });
+
+  /** An ORIGIN box as Origin.tsx writes it: a head holding the strip, then the content area the words sit in, all in `div.kb-origin`; inside `outer` (the opening post) when given. */
+  function origin(kinds: readonly string[], outer?: HTMLElement): { box: HTMLElement; words: HTMLElement } {
+    const box = document.createElement('div');
+    box.className = 'kb-origin';
+    const head = document.createElement('p');
+    head.className = 'kb-origin-head';
+    const strip = document.createElement('span');
+    strip.className = 'kb-marks';
+    for (const kind of kinds) {
+      const mark = document.createElement('button');
+      mark.type = 'button';
+      mark.className = 'kb-mark';
+      mark.setAttribute('data-kb-card', kind);
+      strip.append(mark);
+    }
+    head.append(strip);
+    const area = document.createElement('div');
+    area.className = 'kb-origin-area';
+    const words = document.createElement('p');
+    area.append(words);
+    box.append(head, area);
+    if (outer) outer.querySelector('.kb-act-body')!.append(box);
+    else { document.body.append(box); mounted.push(box); }
+    return { box, words };
+  }
+
+  test('a host in an ORIGIN box inside the opening post finds the own mark of the box, never that of the opening post, of the same kind', () => {
+    const opening = post(['some-card']);
+    const inBox = origin(['some-card'], opening.post);
+    const found = markOf(inBox.words, 'some-card');
+    expect(found).toBe(inBox.box.querySelector('button.kb-mark[data-kb-card="some-card"]'));
+    expect(found).not.toBe(opening.post.querySelector('header button.kb-mark[data-kb-card="some-card"]'));
+  });
+
+  test('an ORIGIN box with no mark of the kind gives null, though the opening post it sits in has one', () => {
+    const opening = post(['some-card']);
+    const inBox = origin(['other-card'], opening.post);
+    expect(markOf(inBox.words, 'some-card')).toBeNull();
+  });
+
+  test('an ORIGIN box outside any post finds its own mark', () => {
+    const inBox = origin(['some-card']);
+    expect(markOf(inBox.words, 'some-card')).toBe(inBox.box.querySelector('button.kb-mark[data-kb-card="some-card"]'));
+  });
+});
+
+/* A face-down back's own end (lockout-in-force design): the strip wakes at the back's `endsAt` by itself, and the back, dropped by `shownPlays`, leaves with no read. */
+describe('a face-down back\'s mark', () => {
+  const HOUR = 3_600_000;
+  test('goes at its endsAt with no read: the clock passes it, and the mark is gone by itself', async () => {
+    const real = globalThis.setTimeout;
+    const woke: (() => void)[] = [];
+    vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: () => void, ms?: number, ...rest: unknown[]) => {
+      if (typeof ms === 'number' && ms > HOUR - 1000 && ms < HOUR + 1000) { woke.push(fn); return 0; }
+      return real(fn, ms, ...rest);
+    }) as unknown as typeof setTimeout);
+    const { MarkStrip } = await import('./Marks.tsx');
+    const { createTallies } = await import('../thread/tallies.ts');
+    const { createPlays } = await import('./plays.ts');
+    const w = world();
+    const [on] = await w.fake.acts(w.thread, 2, 2);
+    const plays = createPlays();
+    const endsAt = new Date(w.fake.clock.now() + HOUR).toISOString();
+    plays.add([{
+      id: 'back1', character: w.spritey, kind: 'set', thread: w.thread, targetActId: on!.id, seq: null, createdAt: new Date(w.fake.clock.now()).toISOString(),
+      payload: { card: 'k1', config: {} }, currentPayload: {}, editedAt: null, shownEditedAt: null, endsAt,
+    } as unknown as Act]);
+    plays.setBilling(on!.id, ['back1']);
+    const view = renderIn(w.fake, <MarkStrip post={on!.id} plays={plays} tallies={createTallies()} onOpen={() => {}} />, { instance, cards });
+    await waitFor(() => expect(view.container.querySelectorAll('.kb-mark')).toHaveLength(1));
+    expect(woke.length).toBeGreaterThan(0);
+    w.fake.clock.advance(HOUR + 2);
+    act(() => { for (const fn of woke) fn(); });
+    await waitFor(() => expect(view.container.querySelectorAll('.kb-mark')).toHaveLength(0));
   });
 });

@@ -19,10 +19,15 @@
  * Brighter effects is not a glass preference but the board's: `data-kb-effects` (bright) tells the
  * shine (engine/ui/shine/band.ts) to leave the readable band, so a card's effects use their full
  * colors (docs/plans/2026-11-08-brighter-effects-design.md).
+ *
+ * `applyAppearance` also remembers the splash's colors (engine/ui/frame/splash/remember.ts) once the theme's stylesheet
+ * is in, and again when the device changes light or dark while the mode follows the device, so the next first load's
+ * splash wears them (docs/plans/2026-11-27-first-load-splash-design.md section 3).
  */
 import { useSyncExternalStore } from 'react';
 import { applyGlass } from './glass/apply.ts';
-import type { GlassTheme, ThemeOption } from './types.ts';
+import { rememberSplash } from './frame/splash/remember.ts';
+import type { BannerArt, GlassTheme, ThemeOption } from './types.ts';
 
 /** The account's preferences, as account_preferences holds them: "system" follows the device. */
 export interface AppearancePreference {
@@ -38,7 +43,10 @@ export interface AppearancePreference {
 }
 
 export interface Appearance {
+  /** The theme shown: its key, its stylesheet, and the art it tiles across the banner, if any. */
+  readonly key: string;
   readonly href: string;
+  readonly banner: BannerArt | null;
   /** Light or dark when the player or the theme fixes it; null follows the device. */
   readonly mode: 'light' | 'dark' | null;
   /** Reduced or full when the player overrides the device; null follows it. */
@@ -58,7 +66,41 @@ export function resolveAppearance(pref: AppearancePreference, themes: readonly T
   const chosen = themes.find((t) => t.key === pref.theme && pref.theme !== 'default') ?? house;
   /* A theme with one mode fixes it; otherwise the player's own mode, which stays stored for a theme that holds both. */
   const own = pref.mode === 'light' || pref.mode === 'dark' ? pref.mode : null;
-  return { href: chosen.href, mode: chosen.modes === 'both' ? own : chosen.modes, motion, feel };
+  return { key: chosen.key, href: chosen.href, banner: chosen.banner ?? null, mode: chosen.modes === 'both' ? own : chosen.modes, motion, feel };
+}
+
+/*
+ * The effects mark has two sources: what the last `applyAppearance` asked for (the account's), and the stages held over it. Each is
+ * kept per root, so a second document has its own.
+ */
+const effectsPref = new WeakMap<HTMLElement, 'bright' | null>();
+const effectsStages = new WeakMap<HTMLElement, { readonly value: 'bright' | null }[]>();
+function markEffects(root: HTMLElement): void {
+  const top = effectsStages.get(root)?.at(-1);
+  mark(root, 'data-kb-effects', top ? top.value : (effectsPref.get(root) ?? null));
+}
+
+/**
+ * The front door's effects, held over the account's: it stages `bright` (the first page's effects use their full colors) and calls the
+ * release it gets when it unmounts. It is a layer, not a write, because a sign-in applies the account's preference while the door is
+ * still mounted, and the door's unmount must not undo it: the release only takes the stage away, and the root goes to what the last
+ * `applyAppearance` asked for, bright or none. The newest stage held wins, a release removes only its own, and a second call of it does
+ * nothing, so a StrictMode double effect leaks and over-releases nothing.
+ */
+export function stageEffects(value: 'standard' | 'bright', doc: Document = document): () => void {
+  const root = doc.documentElement;
+  const held: 'bright' | null = value === 'bright' ? 'bright' : null;
+  const mine = { value: held };
+  let stack = effectsStages.get(root);
+  if (!stack) { stack = []; effectsStages.set(root, stack); }
+  stack.push(mine);
+  markEffects(root);
+  return () => {
+    const i = stack.indexOf(mine);
+    if (i < 0) return;
+    stack.splice(i, 1);
+    markEffects(root);
+  };
 }
 
 /** Puts an appearance on the page: one theme link, swapped in place, and the override attributes. */
@@ -71,8 +113,12 @@ export function applyAppearance(doc: Document, pref: AppearancePreference, theme
     link.rel = 'stylesheet';
     doc.head.append(link);
   }
-  if (link.getAttribute('href') !== a.href) link.setAttribute('href', a.href);
+  const fresh = link.getAttribute('href') !== a.href;
+  if (fresh) link.setAttribute('href', a.href);
   const root = doc.documentElement;
+  /* Which theme is on, for what reads it from the root (the footer's credit for its art, useThemeKey). */
+  root.setAttribute('data-kb-theme', a.key);
+  applyBannerArt(root, a.banner);
   if (a.mode) root.setAttribute('data-kb-mode', a.mode);
   else root.removeAttribute('data-kb-mode');
   if (a.motion) root.setAttribute('data-kb-motion', a.motion);
@@ -86,10 +132,61 @@ export function applyAppearance(doc: Document, pref: AppearancePreference, theme
   const size = pref.textSize === 125 || pref.textSize === 150 || pref.textSize === 200 ? pref.textSize : null;
   mark(root, 'data-kb-smoke-level', smoke);
   mark(root, 'data-kb-contrast', high ? 'high' : null);
-  mark(root, 'data-kb-effects', pref.effects === 'bright' ? 'bright' : null);
+  effectsPref.set(root, pref.effects === 'bright' ? 'bright' : null);
+  markEffects(root);
   mark(root, 'data-kb-text-size', size === null ? null : String(size));
   if (glass) applyGlass(root, glass, high ? 'high' : 'standard');
+  rememberOnceLoaded(doc, link, a, fresh);
   return a;
+}
+
+/*
+ * The splash's colors are remembered (frame/splash/remember.ts) once the theme's stylesheet is in: on the link's load when this
+ * apply set a new href, at once when the href was already there and its sheet is. While the mode follows the device they are read
+ * again when the device changes light or dark. That listener is one per document, and reads the latest appearance, so ten applies
+ * leave one listener and a stale appearance is never written.
+ */
+const remembering = new WeakMap<Document, { latest: Appearance; listening: boolean }>();
+function deviceDark(doc: Document): boolean {
+  return doc.defaultView?.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
+}
+function remember(doc: Document, a: Appearance): void {
+  let storage: Storage | null = null;
+  try { storage = doc.defaultView?.localStorage ?? null; } catch { /* blocked storage */ }
+  rememberSplash(doc, a, storage, deviceDark(doc));
+}
+function rememberOnceLoaded(doc: Document, link: HTMLLinkElement, a: Appearance, fresh: boolean): void {
+  let held = remembering.get(doc);
+  if (!held) { held = { latest: a, listening: false }; remembering.set(doc, held); }
+  held.latest = a;
+  if (!held.listening) {
+    const query = doc.defaultView?.matchMedia?.('(prefers-color-scheme: dark)');
+    if (query?.addEventListener) {
+      const state = held;
+      query.addEventListener('change', () => { if (state.latest.mode === null) remember(doc, state.latest); });
+      held.listening = true;
+    }
+  }
+  if (fresh) link.addEventListener('load', () => remember(doc, remembering.get(doc)?.latest ?? a), { once: true });
+  else if (link.sheet) remember(doc, a);
+}
+
+/**
+ * The theme's banner art, as custom properties on the root that frame.css paints (`.kb-banner`): set through the CSSOM, which the
+ * page's style-src allows, and taken off when the theme has none. The addresses are the instance's own files (BannerArt).
+ */
+const BANNER_PROPS = ['--kb-banner-art-moving', '--kb-banner-art-still', '--kb-banner-art-height', '--kb-banner-art-clear'] as const;
+function applyBannerArt(root: HTMLElement, art: BannerArt | null): void {
+  if (!art) { for (const p of BANNER_PROPS) root.style.removeProperty(p); return; }
+  root.style.setProperty('--kb-banner-art-moving', `url(${JSON.stringify(art.moving)})`);
+  root.style.setProperty('--kb-banner-art-still', `url(${JSON.stringify(art.still)})`);
+  root.style.setProperty('--kb-banner-art-height', `${art.height}px`);
+  root.style.setProperty('--kb-banner-art-clear', `${art.clear}px`);
+}
+
+/** The key of the theme on the page, as the root is marked now, or null before one is applied. */
+export function themeKey(doc: Document = document): string | null {
+  return doc.documentElement.getAttribute('data-kb-theme');
 }
 
 function mark(root: HTMLElement, name: string, value: string | null): void {
@@ -117,13 +214,18 @@ export function textSize(doc: Document = document): 100 | 125 | 150 | 200 {
 function subscribeRoot(onChange: () => void): () => void {
   if (typeof MutationObserver !== 'function') return () => {};
   const watch = new MutationObserver(onChange);
-  watch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-kb-smoke-level', 'data-kb-text-size', 'data-kb-motion', 'data-kb-motion-feel'] });
+  watch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-kb-smoke-level', 'data-kb-text-size', 'data-kb-motion', 'data-kb-motion-feel', 'data-kb-theme'] });
   return () => watch.disconnect();
 }
 
 /** The smoke level on the root, kept current. */
 export function useSmokeLevel(): 'full' | 'low' | 'off' {
   return useSyncExternalStore(subscribeRoot, () => smokeLevel(), () => 'full');
+}
+
+/** The key of the theme on the root, kept current. */
+export function useThemeKey(): string | null {
+  return useSyncExternalStore(subscribeRoot, () => themeKey(), () => null);
 }
 
 /** The text size on the root, kept current. */

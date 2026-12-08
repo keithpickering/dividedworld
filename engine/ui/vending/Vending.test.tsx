@@ -55,7 +55,7 @@ describe('the machine\'s marquee', () => {
   const sign = () => document.querySelector('.kb-vending-sign')!;
   const names = ['FIRST NAME', 'SECOND NAME', 'THIRD NAME'];
   test('draws the entry the random function picks, and the group keeps the shop\'s plain name', async () => {
-    renderIn(seeded(300), <Vending />, { instance: shop, cards: faces, path: '/vending', copy: { shopName: 'Plain Shop', marquees: names }, random: () => 0.5 });
+    renderIn(seeded(300), <Vending />, { instance: shop, cards: faces, path: '/vending', copy: { shopName: 'Plain Shop', marquees: names }, chance: { random: () => 0.5, seed: () => 0 } });
     expect(await screen.findByRole('group', { name: 'Plain Shop' })).toBeInTheDocument();
     expect(sign()).toHaveTextContent('SECOND NAME');
     expect(sign().closest('[aria-hidden="true"]')).not.toBeNull();
@@ -127,8 +127,8 @@ describe('the machine as the Vending board draws it', () => {
   test('on the phone the head\'s box does not reach past the column, which would scroll the page sideways', () => {
     const css = readFileSync('engine/ui/vending/vending.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     const rule = css.match(/:where\(:root\[data-kb-layout='phone'\]\) \.kb-vending-head \{([^}]*)\}/)?.[1] ?? '';
-    expect(rule).toMatch(/margin:\s*-16px 0/);
-    expect(rule).toMatch(/padding:\s*16px 0/);
+    expect(rule).toMatch(/margin:\s*calc\(-1 \* var\(--kb-glass-space-m\)\) 0/);
+    expect(rule).toMatch(/padding:\s*var\(--kb-glass-space-m\) 0/);
   });
 
   test('the wallet panel says solid only, the wallet before and after, and the hand before and after', async () => {
@@ -195,11 +195,12 @@ describe('the info button on each card\'s slot', () => {
     expect(dialog.textContent).not.toContain('1.00+');
   });
 
-  test('the card info\'s title is the large display size (the play form\'s), and the medium one on the phone (the boards draw 60px and 40px)', () => {
+  test('the card info\'s title is the headline role (the play form\'s), and the role\'s own phone size, 40, on the phone (the boards draw 60px and 40px)', () => {
     const css = readFileSync('engine/ui/vending/vending.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     const rule = (selector: string) => css.match(new RegExp(`${selector.replace(/[.[\]()':=-]/g, '\\$&')}\\s*\\{([^}]*)\\}`))?.[1] ?? '';
-    expect(rule('.kb-vending-about-dialog--card .kb-glass-dialog-head')).toMatch(/font-size:\s*var\(--kb-glass-size-display-l\)/);
-    expect(rule(":where(:root[data-kb-layout='phone']) .kb-vending-about-dialog--card .kb-glass-dialog-head")).toMatch(/font-size:\s*var\(--kb-glass-size-display-m\)/);
+    expect(rule('.kb-vending-about-dialog--card .kb-glass-dialog-head')).toMatch(/font-size:\s*var\(--kb-glass-type-headline-size\)/);
+    /* The headline's size is 40 on the phone layout by itself (glass/tokens.css), so the phone has no rule of its own to restate it. */
+    expect(css).not.toMatch(/phone'\]\) \.kb-vending-about-dialog--card \.kb-glass-dialog-head/);
   });
 
   test('a card whose play costs nothing more says its price alone', async () => {
@@ -292,7 +293,7 @@ describe('buying', () => {
     open(fake);
     fireEvent.click(await screen.findByRole('button', { name: 'Buy Whoops!, 1.00 orb, common Cast' }));
     /* The wallet is spent elsewhere between the preview and the press, so the server refuses what the preview allowed. */
-    vi.spyOn(fake, 'buyCard').mockResolvedValue({ ok: false, error: 'that costs 100, and your wallet holds 62' });
+    vi.spyOn(fake, 'buyCard').mockResolvedValue({ ok: false, error: 'that costs 1.00, and your wallet holds 0.62' });
     fireEvent.click(screen.getByRole('button', { name: 'Buy Whoops! · 1.00' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('That costs 1.00, and your wallet holds 0.62.');
   });
@@ -751,6 +752,14 @@ describe('the machine\'s slots, from the machine', () => {
 });
 
 describe('a pack in the machine', () => {
+  test('a pack whose art has a picture draws it in the slot, and not the crimped foil', async () => {
+    const pictured = { booster: { name: 'Booster', art: { color: '#ffd93d', ink: '#1a1403', picture: '/booster.webp', mark: '', credit: 'Test' } } };
+    renderIn(stockedWorld(562), <Vending />, { instance: stocked, cards: stockedFaces, packs: pictured, path: '/vending' });
+    const slot = await screen.findByRole('button', { name: BOOSTER });
+    expect(slot.querySelector('img.kb-pack-picture')).toHaveAttribute('src', '/booster.webp');
+    expect(slot.querySelector('.kb-pack-seal')).toBeNull();
+  });
+
   test('its info lists its odds plainly: each pull\'s table, and each card\'s chance in the hit pull', async () => {
     openStocked(stockedWorld(562));
     fireEvent.click(await screen.findByRole('button', { name: 'About Booster' }));
@@ -770,13 +779,21 @@ describe('a pack in the machine', () => {
     for (const g of document.querySelectorAll('.kb-vending-odds .kb-gem')) expect(g).toHaveAttribute('aria-hidden', 'true');
   });
 
-  test('selected, the pack shows five small backs, the last gold, and what opening does; the odds and what is not sold on its own stand beside the machine', async () => {
+  test('where the instance gives the back its picture, the five small backs draw it, each the same', async () => {
+    renderIn(stockedWorld(562), <Vending />, { instance: stocked, cards: stockedFaces, packs: packsUi, path: '/vending', cardBack: { mark: '/coin.svg', canvas: '/back.webp' } });
+    fireEvent.click(await screen.findByRole('button', { name: BOOSTER }));
+    const inPack = screen.getByRole('region', { name: 'In this pack' });
+    expect([...inPack.querySelectorAll('.kb-postcard-back img')].map((i) => i.getAttribute('src'))).toEqual(['/back.webp', '/back.webp', '/back.webp', '/back.webp', '/back.webp']);
+  });
+
+  test('selected, the pack shows five small backs, every one the same, and what opening does; the odds and what is not sold on its own stand beside the machine', async () => {
     openStocked(stockedWorld(562));
     fireEvent.click(await screen.findByRole('button', { name: BOOSTER }));
     expect(screen.getByRole('button', { name: `${BOOSTER}, selected` })).toHaveAttribute('aria-pressed', 'true');
     const inPack = screen.getByRole('region', { name: 'In this pack' });
     const backs = [...inPack.querySelectorAll('.kb-postcard-back')];
-    expect(backs.map((b) => b.hasAttribute('data-hit'))).toEqual([false, false, false, false, true]);
+    expect(backs).toHaveLength(5);
+    expect(backs.some((b) => b.hasAttribute('data-hit'))).toBe(false);
     expect(inPack).toHaveTextContent('Five cards, the last one at least uncommon. It opens as soon as you buy it.');
     const aside = screen.getByRole('complementary', { name: 'About the Booster' });
     expect(within(aside).getByRole('table', { name: 'Booster odds' })).toBeInTheDocument();
@@ -935,6 +952,26 @@ describe('buying a pack opens the reveal', () => {
     expect(screen.getByRole('dialog')).toHaveTextContent('All five are in your hand');
   });
 
+  test('a card the instance does not know is drawn on the instance\'s card back, with no art borrowed from a real card', async () => {
+    const fake = stockedWorld(562);
+    const real = fake.buyPack.bind(fake);
+    vi.spyOn(fake, 'buyPack').mockImplementation(async (slot) => {
+      const a = await real(slot);
+      return a.ok ? { ok: true, value: { ...a.value, contents: [...a.value.contents.slice(0, 4), 'ghost'] } } : a;
+    });
+    const withArt = stockedFaces.map((f, i) => (i === 0 ? { ...f, art: { ...f.art, canvas: '/first-card.webp' } } : f));
+    renderIn(fake, <Vending />, { instance: stocked, cards: withArt, packs: packsUi, path: '/vending', cardBack: { mark: '/coin.svg', canvas: '/back.webp' } });
+    fireEvent.click(await screen.findByRole('button', { name: BOOSTER }));
+    fireEvent.click(screen.getByRole('button', { name: 'Buy Booster · 3.00' }));
+    await screen.findByRole('dialog', { name: 'Opening a Booster' });
+    for (let i = 0; i < 5; i++) fireEvent.click(screen.getByRole('button', { name: /^Turn the next card$/u }));
+    const ghost = within(screen.getByRole('list', { name: 'The pack, in the order it was pulled' })).getAllByRole('listitem')[4]!;
+    const card = ghost.querySelector('.kb-postcard[data-kb-card="ghost"]')!;
+    expect(card.classList.contains('kb-postcard-back')).toBe(true);
+    expect(card.querySelector('.kb-postcard-art')).toHaveAttribute('src', '/back.webp');
+    expect(ghost.innerHTML).not.toContain('/first-card.webp');
+  });
+
   test('another account signing in while the reveal is open shows nothing of it', async () => {
     const fake = stockedWorld(562);
     const other = fake.seed.account('bo');
@@ -946,5 +983,51 @@ describe('buying a pack opens the reveal', () => {
     await screen.findByRole('dialog', { name: 'Opening a Booster' });
     act(() => fake.signInAs(other));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+});
+
+describe('a fixed pack in the machine', () => {
+  const starter: Instance = {
+    ...stocked,
+    packs: [...stocked.packs, { key: 'starter', contents: ['whoops', 'stick', 'main', 'trap', 'stick', 'whoops'] }],
+    machine: [...stocked.machine, { item: { pack: 'starter' }, availability: 'onSale', price: 200 }],
+  };
+  const open = () => {
+    const fake = buildWorld(undefined, starter);
+    const account = fake.seed.account('ana');
+    fake.seed.character(account, 'Pipewrench', 'heel');
+    fake.seed.wallet(account, 562);
+    fake.signInAs(account);
+    renderIn(fake, <Vending />, { instance: starter, cards: stockedFaces, packs: { ...packsUi, starter: { name: 'Starter Pack', art: packsUi.booster.art } }, path: '/vending' });
+  };
+  const STARTER = 'Buy Starter Pack, 2.00 orbs, a pack of 6 postcards';
+
+  test('shows in the machine like any pack', async () => {
+    open();
+    expect(await screen.findByRole('button', { name: STARTER })).toBeInTheDocument();
+  });
+
+  test('its about panel lists its cards in order by name, with no odds, no percentage and no "equally likely"', async () => {
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'About Starter Pack' }));
+    const dialog = screen.getByRole('dialog', { name: 'Starter Pack' });
+    expect(within(dialog).getByRole('list', { name: 'Starter Pack contents' }).textContent).toBe('Whoops!Stick AroundMain EventCard CollectorStick AroundWhoops!');
+    expect(within(dialog).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Whoops!', 'Stick Around', 'Main Event', 'Card Collector', 'Stick Around', 'Whoops!']);
+    expect(within(dialog).queryByRole('table')).toBeNull();
+    expect(dialog.textContent).not.toMatch(/%|equally likely/u);
+    expect(dialog).toHaveTextContent('Six cards, always the same.');
+  });
+
+  test('selected, it shows six backs and its cards beside the machine, and buying it opens a six-card reveal with no hit', async () => {
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: STARTER }));
+    const aside = screen.getByRole('complementary', { name: 'About the Starter Pack' });
+    expect(within(aside).getAllByRole('listitem')).toHaveLength(6);
+    expect(aside.textContent).not.toMatch(/%|equally likely/u);
+    expect(screen.getByRole('region', { name: 'In this pack' }).querySelectorAll('.kb-postcard-back')).toHaveLength(6);
+    fireEvent.click(screen.getByRole('button', { name: 'Buy Starter Pack · 2.00' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Opening a Starter Pack' });
+    expect(dialog.querySelector('.kb-opening-count')).toHaveTextContent('0 of 6 turned over');
+    expect(dialog.querySelector('[data-kb-hit]')).toBeNull();
   });
 });

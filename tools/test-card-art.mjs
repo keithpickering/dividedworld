@@ -3,7 +3,8 @@
  *
  *   node tools/test-card-art.mjs
  *
- * The guard fails a card-art folder (instances/<name>/ui/cards/<key>/) that lacks a file, has no
+ * The guard fails a card-art folder (instances/<name>/ui/cards/<key>/), or an instance's card back
+ * folder (instances/<name>/ui/card-back/, docs/plans/2026-11-11-rendered-card-back-plan.md, Task 1), that lacks a file, has no
  * canvas or two, the wrong canvas (an SVG off its viewBox; a WebP that is not one, is the wrong size
  * or is animated), a bad manifest, an oversize file, or an SVG that runs or reaches out
  * (docs/plans/2026-11-05-card-template-plan.md, Task 2; docs/plans/2026-11-11-rendered-card-art-plan.md,
@@ -191,6 +192,133 @@ try {
   red('a lossy WebP cut to 27 bytes, inside its size', webp(WEBP_LOSSY.subarray(0, 27)), /art\.webp.*is not a WebP image$/m);
   // A lossy frame's width and height are 14 bits each; the two bits above them are a scale, which is not the size.
   green('a lossy WebP with scale bits set above its width and height', webp(altered(WEBP_LOSSY, (c) => { c.writeUInt16LE(1080 | 0x4000, 26); c.writeUInt16LE(1680 | 0x8000, 28); })));
+
+  // A folder beside the card folders whose name could not be a card's key is not a card: a tool's leavings, such as
+  // Python's __pycache__ when a scene is run, or a dot-folder. A folder named as a key could be is still read.
+  const beside = (name, file) => { const dir = repo(); const d = path.join(dir, 'instances/demo/ui/cards', name); fs.mkdirSync(d, { recursive: true }); if (file) fs.writeFileSync(path.join(d, file), 'x'); return dir; };
+  for (const name of ['__pycache__', '.cache', 'Notes', 'old_art']) {
+    const dir = beside(name, 'rig.cpython-313.pyc');
+    check(`a folder named ${name} beside the card folders is not read as a card`, cardArtFaults(dir).length === 0, JSON.stringify(cardArtFaults(dir)));
+    const c = run(dir);
+    check('  and the command exits 0', c.status === 0, `${c.status} ${c.stderr}`);
+  }
+  {
+    const dir = beside('second-card', null);
+    const faults = cardArtFaults(dir);
+    check('an empty folder named as a card key could be is still read, and fails', faults.some((f) => /second-card.*missing a canvas/.test(f)), JSON.stringify(faults));
+    const c = run(dir);
+    check('  and the command exits 1 naming it', c.status === 1 && /second-card.*missing a canvas/.test(c.stderr), `${c.status} ${c.stderr}`);
+  }
+
+  /* ---- a back folder (docs/plans/2026-11-11-rendered-card-back-design.md section 3) ---- */
+  // A repository with the clean card folder and, beside the cards, `instances/demo/ui/card-back/` holding `files`
+  // (the same shape as repo()'s: a name to its content, or null for no file) after `poison(files)` is applied.
+  /** @param {(files: Record<string, string | Buffer | null>) => void} [poison] */
+  const backRepo = (poison = () => {}) => {
+    /** @type {Record<string, string | Buffer | null>} */
+    const files = { 'art.webp': WEBP_LOSSY, 'art.json': JSON_OK };
+    poison(files);
+    const dir = repo();
+    const back = path.join(dir, 'instances/demo/ui/card-back');
+    fs.mkdirSync(back, { recursive: true });
+    for (const [f, body] of Object.entries(files)) if (body !== null) fs.writeFileSync(path.join(back, f), body);
+    return dir;
+  };
+  const backGreen = (name, poison) => {
+    const dir = backRepo(poison);
+    const faults = cardArtFaults(dir);
+    check(name, faults.length === 0, JSON.stringify(faults));
+    const c = run(dir);
+    check('  and the command exits 0', c.status === 0, `${c.status} ${c.stderr}`);
+  };
+  const backRed = (name, poison, want) => {
+    const dir = backRepo(poison);
+    const faults = cardArtFaults(dir);
+    check(name, faults.some((f) => want.test(f)), JSON.stringify(faults));
+    const c = run(dir);
+    check('  and the command exits 1 naming it', c.status === 1 && want.test(c.stderr), `${c.status} ${c.stderr}`);
+  };
+
+  backGreen('a back with art.webp and art.json', () => {});
+  backGreen('a back with a scene.py beside its pictures', (f) => { f['scene.py'] = 'print(1)'; });
+  backGreen('a back with a hit.webp of 540 by 840 beside its pictures (every card has one back; hit.* is not read)', (f) => { f['hit.webp'] = WEBP_SMALL; });
+  {
+    const dir = backRepo();
+    const c = run(dir);
+    check('the passing line counts the card folder and the back folder', c.status === 0 && /1 card folder\(s\).*1 card back folder\(s\)/.test(c.stdout), c.stdout);
+  }
+
+  backRed('a back folder with no art.*', (f) => { f['art.webp'] = null; }, /card-back.*missing a canvas; a card back's folder holds art\.svg or art\.webp and art\.json/);
+  backRed('a back with art.svg and art.webp', (f) => { f['art.svg'] = ART(); }, /card-back.*holds art\.svg and art\.webp/);
+  backRed('an art.svg in a back holding <script', (f) => { f['art.webp'] = null; f['art.svg'] = ART('<script/>'); }, /card-back.*art\.svg.*<script/i);
+  backRed('a back with no art.json', (f) => { f['art.json'] = null; }, /card-back.*art\.json.*missing/);
+  backRed('a back with an art.json with an empty credit', (f) => { f['art.json'] = JSON.stringify({ credit: '', license: 'x' }); }, /card-back.*art\.json.*credit/);
+
+  /* ---- a pack folder (docs/plans/2026-11-12-booster-pack-render-design.md section 5) ---- */
+  // A WebP header of a given size and no image data, read by the guard as a VP8X file: `flags` is the VP8X flag byte
+  // (2 is the animation flag), and `pad` extra bytes follow so a file can be made as large as a case needs.
+  const webpAt = (w, h, flags = 0, pad = 0) => {
+    const b = Buffer.alloc(30 + pad);
+    b.write('RIFF', 0, 'latin1');
+    b.writeUInt32LE(b.length - 8, 4);
+    b.write('WEBPVP8X', 8, 'latin1');
+    b.writeUInt32LE(10, 16);
+    b[20] = flags;
+    b.writeUIntLE(w - 1, 24, 3);
+    b.writeUIntLE(h - 1, 27, 3);
+    return b;
+  };
+  // A repository with the clean card folder and, beside the cards, `instances/demo/ui/packs/demo-pack/` holding the
+  // files of today's Booster (art.svg, mark.svg, art.json) after `poison(files)` is applied.
+  /** @param {(files: Record<string, string | Buffer | null>) => void} [poison] */
+  const packRepo = (poison = () => {}) => {
+    /** @type {Record<string, string | Buffer | null>} */
+    const files = { 'art.svg': ART(), 'mark.svg': MARK, 'art.json': JSON_OK };
+    poison(files);
+    const dir = repo();
+    const pack = path.join(dir, 'instances/demo/ui/packs/demo-pack');
+    fs.mkdirSync(pack, { recursive: true });
+    for (const [f, body] of Object.entries(files)) if (body !== null) fs.writeFileSync(path.join(pack, f), body);
+    return dir;
+  };
+  const packGreen = (name, poison) => {
+    const dir = packRepo(poison);
+    const faults = cardArtFaults(dir);
+    check(name, faults.length === 0, JSON.stringify(faults));
+    const c = run(dir);
+    check('  and the command exits 0', c.status === 0, `${c.status} ${c.stderr}`);
+  };
+  const packRed = (name, poison, want) => {
+    const dir = packRepo(poison);
+    const faults = cardArtFaults(dir);
+    check(name, faults.some((f) => want.test(f)), JSON.stringify(faults));
+    const c = run(dir);
+    check('  and the command exits 1 naming it', c.status === 1 && want.test(c.stderr), `${c.status} ${c.stderr}`);
+  };
+  const rendered = (f) => { f['art.svg'] = null; f['art.webp'] = WEBP_LOSSY; };
+
+  packGreen('a pack with art.svg, mark.svg and art.json (today\'s Booster)', () => {});
+  packGreen('a pack with art.webp, mark.svg and art.json', rendered);
+  packGreen('a pack with art.webp, relief.webp of 540 by 840, mark.svg and art.json', (f) => { rendered(f); f['relief.webp'] = WEBP_SMALL; });
+  packGreen('a relief.webp built by the header writer at 540 by 840', (f) => { rendered(f); f['relief.webp'] = webpAt(540, 840); });
+  {
+    const dir = packRepo();
+    const c = run(dir);
+    check('the passing line counts the card folder and the pack folder', c.status === 0 && /1 card folder\(s\).*1 pack folder\(s\)/.test(c.stdout), c.stdout);
+  }
+
+  packRed('a pack folder with no art.*', (f) => { f['art.svg'] = null; }, /packs.*missing a canvas; a pack's art folder holds art\.svg or art\.webp, mark\.svg and art\.json, and may hold relief\.webp beside art\.webp/);
+  packRed('a pack with art.svg and art.webp', (f) => { f['art.webp'] = WEBP_LOSSY; }, /packs.*holds art\.svg and art\.webp/);
+  packRed('a pack with no mark.svg', (f) => { f['mark.svg'] = null; }, /packs.*mark\.svg.*missing; a pack's art folder holds/);
+  packRed('a pack with no art.json', (f) => { f['art.json'] = null; }, /packs.*art\.json.*missing; a pack's art folder holds/);
+  packRed('a relief.webp of 1080 by 1680', (f) => { rendered(f); f['relief.webp'] = WEBP_LOSSY; }, /relief\.webp.*is 1080 by 1680; a raster canvas is exactly 540 by 840/);
+  packRed('a relief.webp that is a PNG', (f) => { rendered(f); f['relief.webp'] = PNG; }, /relief\.webp.*is not a WebP image$/m);
+  packRed('an animated relief.webp', (f) => { rendered(f); f['relief.webp'] = webpAt(540, 840, 2); }, /relief\.webp.*is animated/);
+  packRed('a relief.webp padded past 200 KB', (f) => { rendered(f); f['relief.webp'] = webpAt(540, 840, 0, 201 * 1024); }, /relief\.webp.*200 KB/);
+  packRed('a relief.webp beside an art.svg and no art.webp', (f) => { f['relief.webp'] = WEBP_SMALL; }, /relief\.webp is the relief of a rendered pack; this folder has no art\.webp/);
+  packRed('a pack art.svg holding <script', (f) => { f['art.svg'] = ART('<script/>'); }, /packs.*art\.svg.*<script/i);
+  // A card's own messages keep their words, and a card folder is still not a pack: relief.webp there is not read.
+  green('a relief.webp in a card folder is not read', (f) => { f['relief.webp'] = PNG; });
 } finally {
   fs.rmSync(root, { recursive: true, force: true });
 }

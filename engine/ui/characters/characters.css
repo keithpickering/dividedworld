@@ -1,5 +1,5 @@
 /*
- * My characters, New character, the Turn and the debut dialogs, on the glass: the Roster board
+ * My characters, New character and the Turn dialog, on the glass: the Roster board
  * (docs/research/2026-10-29-two-worlds/10-roster.html) and the Turn board (06-turn.html). Colors
  * are the glass's tokens and the instance's class colors (`--kb-glass-class-<key>-*`, set on a card
  * or a chip as `--kb-class-fill`, `-ink`, `-large` by ClassChip.tsx); sizes are the boards' px or
@@ -11,16 +11,17 @@
  * its large color only on the Turn (`data-kb-large`), the one surface here that draws a class's
  * large text (engine/ui/glass/apply.ts); My characters and New character draw a class as a chip.
  *
- * The reveal is drawn once, as a glass overlay beside Debut (RevealOverlay.tsx, `.kb-reveal-dialog`).
+ * The reveal is drawn once, as a glass overlay beside the Turn (RevealOverlay.tsx, `.kb-reveal-dialog`).
  * The `.kb-dialog-actions` rule near the foot of this file is the board's modal's (QuoteSomeone.tsx).
  */
+/* world: glass */
 
 /* ---- the page's head ---- */
 
 .kb-characters,
 .kb-new-character {
   min-width: 0;
-  padding-top: 27px;
+  padding-top: var(--kb-glass-space-l);
 }
 
 .kb-flash:empty {
@@ -29,11 +30,23 @@
 
 .kb-glass .kb-notice {
   max-width: 680px;
-  margin: 16px 0 0;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 600;
-  line-height: 1.5;
+  margin: var(--kb-glass-space-m) 0 0;
+  font-size: var(--kb-glass-type-body-size);
+  line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text);
+}
+
+/* A refusal notice on the glass is the regular weight: base.css's `.kb-notice[data-kb-tone="refusal"]` is bold and loads after this file, so the glass rule is a step more specific. */
+.kb-glass .kb-notice[data-kb-tone='refusal'] {
+  font-weight: var(--kb-glass-weight-regular);
+}
+
+/* The panel's ban note: the notice's box ruled in the ban's red (its rule is the board's black, which the glass's ground swallows), its Appeal beside the words. */
+.kb-glass .kb-roster-panel .kb-notice[role='status'] {
+  max-width: none;
+  margin: 0;
+  padding: var(--kb-glass-space-s) var(--kb-glass-space-m);
+  border-color: var(--kb-glass-ban-text);
 }
 
 .kb-glass .kb-notice[data-kb-tone='refusal'] {
@@ -43,10 +56,10 @@
 .kb-characters-empty,
 .kb-characters-new {
   max-width: 680px;
-  margin: 20px 0 0;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 500;
-  line-height: 1.5;
+  margin: var(--kb-glass-space-l) 0 0;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-quiet);
+  line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text-2);
 }
 
@@ -66,12 +79,12 @@
 }
 
 .kb-roster-layout {
-  margin-top: 28px;
+  margin-top: var(--kb-glass-space-xl);
   position: relative;
 }
 
 .kb-roster-layout > .kb-roster-panel {
-  margin-top: 40px;
+  margin-top: var(--kb-glass-space-2xl);
   /* Under the carousel, a readable measure, about the roster row of three cards; the phone's width is below it, so it fills. (The wide roster sets the panel in its own column.) */
   max-width: 52em;
 }
@@ -103,9 +116,9 @@
   --kb-class-card-width: 246px;
 }
 
-/* The board's 20px between cards (the tablist inherits it). */
+/* The board's 20px between cards (the tablist inherits it): the m step and a 2xs, since the l step (24px) would make three cards of 246px 786px, wider than the 780px side that holds them, and the panel beside them stands 26px from the third card where e2e/characters.spec.ts holds 31 (docs/plans/2026-12-03-glass-language-design.md section 10). */
 .kb-roster-carousel .kb-class-grid {
-  gap: 20px;
+  gap: calc(var(--kb-glass-space-m) + var(--kb-glass-space-2xs));
 }
 
 .kb-roster-carousel :is(.kb-roster-card, .kb-roster-new) {
@@ -118,14 +131,14 @@
 .kb-carousel[data-kb-role='tablist'] .kb-class-rail {
   display: flex;
   flex-direction: column;
-  margin-block: -30px;
+  margin-block: calc(-1 * var(--kb-glass-space-xl));
 }
 
 .kb-carousel[data-kb-role='tablist'] .kb-class-nav {
   position: static;
   order: -1;
   justify-content: flex-end;
-  margin-top: 30px;
+  margin-top: var(--kb-glass-space-xl);
 }
 
 .kb-roster-new {
@@ -150,7 +163,7 @@
     grid-template-columns: 780px minmax(0, 1fr);
     /* The note under a full roster stands under the cards, and a panel taller than both gives its extra to the second row. */
     grid-template-rows: auto 1fr;
-    column-gap: 32px;
+    column-gap: var(--kb-glass-space-xl);
     align-items: start;
   }
 
@@ -202,7 +215,7 @@
   align-items: flex-start;
   box-sizing: border-box;
   min-height: 420px;
-  padding: 10px 14px 16px;
+  padding: var(--kb-glass-space-s) var(--kb-glass-space-m) var(--kb-glass-space-m);
   border: 0;
   text-align: left;
   font: inherit;
@@ -218,17 +231,25 @@
 }
 
 .kb-roster-portrait,
-.kb-turn-portrait-art {
+.kb-turn-portrait-art,
+.kb-portrait-none {
   display: block;
   overflow: hidden;
   background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--kb-glass-text-hi) 7%, transparent) 0 8px, transparent 8px 16px), var(--kb-glass-field-2);
 }
 
 .kb-roster-portrait {
+  position: relative;
   flex: none;
   align-self: stretch;
-  margin: 0 -4px;
+  margin: 0 calc(-1 * var(--kb-glass-space-2xs));
   height: 270px;
+}
+
+/* The bare portrait is the placeholder itself, filling the box, so a ban (`.kb-banned`) grays it and not the stamp beside it. */
+.kb-portrait-none {
+  width: 100%;
+  height: 100%;
 }
 
 .kb-roster-portrait img,
@@ -242,44 +263,57 @@
 
 .kb-roster-name {
   max-width: 100%;
-  margin-top: 14px;
-  font-size: 2rem;
-  line-height: 1;
+  margin-top: var(--kb-glass-space-m);
+  font-size: var(--kb-glass-type-title-size);
+  line-height: var(--kb-glass-leading-solid);
   overflow-wrap: anywhere;
 }
 
 .kb-roster-class {
   align-self: stretch;
-  margin-top: 12px;
+  margin-top: var(--kb-glass-space-s);
   /* At least this much between the class and the Turn line, however the card's words grow. */
-  margin-bottom: 12px;
+  margin-bottom: var(--kb-glass-space-s);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: var(--kb-glass-space-xs);
 }
 
 .kb-roster-rank {
-  font-size: var(--kb-glass-size-body);
-  font-weight: 600;
-  line-height: 1.3;
+  font-size: var(--kb-glass-type-body-size);
+  line-height: var(--kb-glass-leading-snug);
   color: var(--kb-glass-text-2);
 }
 
 .kb-roster-turn {
   max-width: 100%;
   margin-top: auto;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 600;
-  line-height: 1.2;
+  font-size: var(--kb-glass-type-body-size);
+  line-height: var(--kb-glass-leading-snug);
   color: var(--kb-glass-text-2);
 }
 
 .kb-roster-turn[data-kb-state='ready'] {
-  font-weight: 700;
-  letter-spacing: 1px;
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-open);
   text-transform: uppercase;
   color: var(--kb-glass-neon-text);
+}
+
+/* A banned card's line, in the stamp's red lifted to text contrast (--kb-glass-ban-text), above the Turn line, which keeps the card's foot. */
+.kb-roster-ban {
+  max-width: 100%;
+  margin-top: auto;
+  margin-bottom: var(--kb-glass-space-2xs);
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-strong);
+  line-height: var(--kb-glass-leading-snug);
+  color: var(--kb-glass-ban-text);
+}
+
+.kb-roster-ban + .kb-roster-turn {
+  margin-top: 0;
 }
 
 /* New character, a dashed slot in the gold, its line naming the open slots. */
@@ -290,11 +324,11 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: var(--kb-glass-space-s);
   border: 1.5px dashed color-mix(in srgb, var(--kb-glass-ready) 55%, transparent);
   text-decoration: none;
-  font-size: 1.75rem;
-  line-height: 1;
+  font-size: var(--kb-glass-type-subhead-size);
+  line-height: var(--kb-glass-leading-solid);
   color: var(--kb-glass-ready-text);
 }
 
@@ -304,8 +338,7 @@
   right: 0;
   bottom: 16px;
   text-align: center;
-  font-size: var(--kb-glass-size-label);
-  font-weight: 600;
+  font-size: var(--kb-glass-type-label-size);
   color: var(--kb-glass-text-2);
   pointer-events: none;
 }
@@ -316,10 +349,10 @@
   --kb-border: 1px;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: var(--kb-glass-space-l);
   min-width: 0;
   box-sizing: border-box;
-  padding: 28px 30px;
+  padding: var(--kb-glass-space-xl);
 }
 
 .kb-roster-panel::after {
@@ -328,19 +361,19 @@
 
 .kb-roster-selected {
   margin: 0;
-  font-size: var(--kb-glass-size-label);
-  font-weight: 800;
-  line-height: 1.2;
-  letter-spacing: 3px;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  line-height: var(--kb-glass-leading-snug);
+  letter-spacing: var(--kb-glass-tracking-wide);
   text-transform: uppercase;
   color: var(--kb-glass-neon-text);
 }
 
 .kb-roster-panel-name {
-  margin: 2px 0 0;
-  font-size: 3.625rem;
-  line-height: 1;
-  letter-spacing: 0.5px;
+  margin: var(--kb-glass-space-3xs) 0 0;
+  font-size: var(--kb-glass-type-headline-size);
+  line-height: var(--kb-glass-leading-solid);
+  letter-spacing: var(--kb-glass-tracking-hair);
   color: var(--kb-glass-text);
   text-shadow: 0 0 22px color-mix(in srgb, var(--kb-glass-neon) 55%, transparent);
   overflow-wrap: anywhere;
@@ -348,9 +381,9 @@
 
 .kb-roster-line {
   margin: 0;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 500;
-  line-height: 1.5;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-quiet);
+  line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text-2);
 }
 
@@ -358,12 +391,11 @@
 .kb-turn-facts {
   display: grid;
   grid-template-columns: auto 1fr;
-  column-gap: 20px;
-  row-gap: 8px;
+  column-gap: var(--kb-glass-space-l);
+  row-gap: var(--kb-glass-space-xs);
   margin: 0;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 600;
-  line-height: 1.3;
+  font-size: var(--kb-glass-type-body-size);
+  line-height: var(--kb-glass-leading-snug);
 }
 
 .kb-roster-facts dt,
@@ -385,7 +417,17 @@
 }
 :where(:root[data-kb-text-size='150'], :root[data-kb-text-size='200']) :is(.kb-roster-facts, .kb-turn-facts) dd {
   text-align: left;
-  margin-bottom: 8px;
+  margin-bottom: var(--kb-glass-space-xs);
+}
+
+/* The Turn's facts stack from 125% too: "Who can see it" and "No other player" (#1163) do not both fit one line of its 300px column there. */
+:where(:root[data-kb-text-size='125']) .kb-turn-facts {
+  grid-template-columns: 1fr;
+  row-gap: 0;
+}
+:where(:root[data-kb-text-size='125']) .kb-turn-facts dd {
+  text-align: left;
+  margin-bottom: var(--kb-glass-space-xs);
 }
 
 .kb-roster-facts .kb-pips {
@@ -395,7 +437,7 @@
 .kb-roster-actions {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--kb-glass-space-s);
 }
 
 .kb-roster-most {
@@ -404,42 +446,45 @@
 
 .kb-turn-pending {
   margin: 0;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 600;
-  line-height: 1.5;
+  font-size: var(--kb-glass-type-body-size);
+  line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text);
 }
 
-.kb-roster-pending,
-.kb-character-waiting {
+.kb-roster-pending {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--kb-glass-space-xs);
 }
 
-/* "only you": a tag on the class, dashed, in the neon's text. */
-.kb-glass .kb-private {
-  display: inline-block;
-  margin-left: 6px;
-  padding: 0 6px;
-  font-size: var(--kb-glass-size-label);
-  font-weight: 700;
-  line-height: 1.2;
-  letter-spacing: 1px;
-  text-transform: uppercase;
-  border: 1px dashed var(--kb-glass-neon-text);
-  color: var(--kb-glass-neon-text);
+/* The class's privacy, as the HUD's line marks it (frame.css `.kb-hud-secret`): a lock, shut beside "Secret", open beside "Revealed". */
+.kb-roster-secret {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kb-glass-space-xs);
+  margin-left: var(--kb-glass-space-xs);
+  vertical-align: middle;
+  color: var(--kb-glass-text-2);
+}
+
+.kb-roster-secret svg {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.3;
 }
 
 /* ---- the class: a chip, and the class cards ---- */
 
+/* An inline flex box: a plain chip's words lay out as one line would in an inline block, and the upright a skewed chip holds (the Strategy Guide's) is a flex item and stands (glass/base.css). */
 .kb-class-chip {
-  display: inline-block;
-  padding: 0 8px;
-  font-size: var(--kb-glass-size-label);
-  font-weight: 800;
-  line-height: 1.3;
-  letter-spacing: 1.5px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--kb-glass-space-xs);
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  line-height: var(--kb-glass-leading-snug);
+  letter-spacing: var(--kb-glass-tracking-label);
   text-transform: uppercase;
   background: var(--kb-class-fill, var(--kb-glass-neon));
   color: var(--kb-class-ink, var(--kb-glass-ink-neon));
@@ -449,7 +494,7 @@
 .kb-turn-facts .kb-class-chip {
   font-size: inherit;
   line-height: inherit;
-  letter-spacing: 1px;
+  letter-spacing: var(--kb-glass-tracking-open);
 }
 
 /* The pip style, a row of the panel: its label, and the HUD's field at the right. */
@@ -457,8 +502,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 600;
+  font-size: var(--kb-glass-type-body-size);
   color: var(--kb-glass-text-2);
 }
 
@@ -466,12 +510,12 @@
   min-width: 190px;
   /* The character forms' boards draw every field and select 56px tall. */
   min-height: 56px;
-  padding: 4px 10px;
+  padding: var(--kb-glass-space-2xs) var(--kb-glass-space-s);
   border: 1px solid var(--kb-glass-neon);
   background: var(--kb-glass-field);
   font: inherit;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 700;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-strong);
   color: var(--kb-glass-text);
 }
 
@@ -492,9 +536,9 @@
 .kb-glass :is(.kb-class-cards, .kb-choice) > legend {
   padding: 0;
   line-height: normal;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 800;
-  letter-spacing: 3px;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-wide);
   text-transform: uppercase;
   color: var(--kb-glass-text-2);
 }
@@ -516,7 +560,9 @@
    * The room the row keeps for a card's glow at each end, as above and below it: the largest glow a card here draws reaches 30px
    * past it. On a page it is no more than the column's gutter (a phone's is about 17px), so the row never reaches past the window.
    */
-  --kb-class-glow: min(32px, var(--kb-glass-gutter, 32px));
+  --kb-class-glow: min(var(--kb-glass-space-xl), var(--kb-glass-measure-gutter, var(--kb-glass-space-xl)));
+  /* The arrows' box: the board's 44px square at 100% text, which is the press target and never less, grown with the glyph it holds (44/26 of the subhead's size) past it. */
+  --kb-class-arrow: max(44px, calc(var(--kb-glass-type-subhead-size) * 44 / 26));
 }
 
 /*
@@ -551,21 +597,22 @@
 
 /*
  * The row and its count and arrows. The row's padding holds the chosen card's glow, which the scroll would clip
- * (32px, so the padding is no less): above and below, the rail gives that room back, so the cards stand the board's
- * 10px under the legend (the margins are the rail's, not the row's, so none collapses through it); at the two ends the
+ * (32px, so the padding is no less): above and below, the rail gives that room back, so the cards stand 8px under the legend (the board's
+ * 10px, from a rail margin of 22px, which the scale's l step, 24px, replaces: docs/plans/2026-12-03-glass-language-design.md section 10) (the margins are the rail's, not the row's, so none collapses through it); at the two ends the
  * row gives it back itself, drawn out past its column by the room, so its cards stand at the column's edge and its
  * snaps land there (docs/plans/2026-11-07-carousel-edges-design.md, section 1). The rail is no framed panel: it has no
  * clip-path and no ground, and the layout check does not treat it as one.
  */
 .kb-class-rail {
   position: relative;
-  margin-block: -22px -32px;
+  margin-block: calc(-1 * var(--kb-glass-space-l)) calc(-1 * var(--kb-glass-space-xl));
 }
 
 .kb-class-grid {
   display: flex;
-  gap: 14px;
-  padding: 32px var(--kb-class-glow);
+  /* The board's 14px between cards: the m step less a 3xs, since the m step alone (16px) would leave the phone's peeking card 20px of its width to show, where e2e/characters.spec.ts holds more than 20px (docs/plans/2026-12-03-glass-language-design.md section 10). */
+  gap: calc(var(--kb-glass-space-m) - var(--kb-glass-space-3xs));
+  padding: var(--kb-glass-space-xl) var(--kb-class-glow);
   margin-inline: calc(-1 * var(--kb-class-glow));
   overflow-x: auto;
   overscroll-behavior-x: contain;
@@ -616,7 +663,7 @@
  * padding against the room's 32px), and a row reaching the ring would lay a peeking card's words over it.
  */
 .kb-glass-dialog .kb-class-cards {
-  --kb-class-glow: min(32px, var(--kb-dialog-pad-x, 32px) - 2 * var(--kb-border, 0px));
+  --kb-class-glow: min(var(--kb-glass-space-xl), var(--kb-dialog-pad-x, var(--kb-glass-space-xl)) - 2 * var(--kb-border, 0px));
 }
 
 .kb-class-grid > .kb-class-card {
@@ -627,49 +674,53 @@
 
 /*
  * The count and the arrows, on the legend's line at its right, as the Turn board draws them:
- * centered on the legend's line, which ends the rail's 10px above the row and is about 1.2 times
- * the legend's size tall, so they follow the player's text size.
+ * centered on the legend's line, which ends 8px above the cards (the rail's l step of margin under the row's xl step of padding; the board's 10px:
+ * the spacing scale, docs/plans/2026-12-03-glass-language-design.md section 10) and is about 1.2 times
+ * the legend's size tall, so they follow the player's text size. `bottom` is derived and takes no allowance: the rail starts the l step above the legend's end, the line's middle is
+ * 0.6 of the body's size above that, and the arrows' middle (half their box, `--kb-class-arrow`) is held there. Where the arrow's 44px floor makes it taller than the line and the 8px under it, the rail's row (the xl step of padding) is where its bottom stops, so the arrows never hang into the cards:
+ * their middle is then a little above the legend's (1.4px on Main, 3.8px on the phone, at 100% text) and their bottom is on the cards' top.
  */
 .kb-class-nav {
   position: absolute;
   right: 0;
-  bottom: calc(100% - 30px + 10px + var(--kb-glass-size-body) * 0.6 - var(--kb-glass-size-display-s) * 22 / 26);
+  bottom: calc(100% - min(var(--kb-glass-space-xl), var(--kb-glass-space-l) - var(--kb-glass-type-body-size) * 0.6 + var(--kb-class-arrow) / 2));
   display: flex;
-  gap: 10px;
+  gap: var(--kb-glass-space-s);
   align-items: center;
 }
 
 /*
  * Past 100% text the arrows grow past the legend's line and would reach the words above it, so
  * while they are drawn the legend is padded to their height and they stand on its line exactly.
+ * The padding is COMPUTED (tools/check-ui-tokens.mjs; the owner, 2026-12-04): it is worked out from the arrow's and the legend's text sizes, and a space takes a step.
  */
 :where(:root[data-kb-text-size]:not([data-kb-text-size='100'])) .kb-class-cards[data-kb-overflow] > legend {
-  padding-block: max(0px, (var(--kb-glass-size-display-s) * 44 / 26 - var(--kb-glass-size-body) * 1.2) / 2);
+  padding-block: max(0px, (var(--kb-class-arrow) - var(--kb-glass-type-body-size) * 1.2) / 2);
 }
 
 :where(:root[data-kb-text-size]:not([data-kb-text-size='100'])) .kb-class-cards[data-kb-overflow] .kb-class-nav {
-  bottom: calc(100% - 30px + 10px + max(var(--kb-glass-size-body) * 0.6, var(--kb-glass-size-display-s) * 22 / 26) - var(--kb-glass-size-display-s) * 22 / 26);
+  bottom: calc(100% - min(var(--kb-glass-space-xl), var(--kb-glass-space-l) - max(var(--kb-glass-type-body-size) * 0.6, var(--kb-class-arrow) / 2) + var(--kb-class-arrow) / 2));
 }
 
 .kb-class-count {
   white-space: nowrap;
-  font-size: var(--kb-glass-size-label);
-  font-weight: 800;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
   line-height: normal;
-  letter-spacing: 2px;
+  letter-spacing: var(--kb-glass-tracking-label);
   text-transform: uppercase;
   color: var(--kb-glass-pale);
 }
 
 .kb-class-arrow {
-  /* The board's 44px square at 100% text, grown with the glyph it holds. */
-  width: calc(var(--kb-glass-size-display-s) * 44 / 26);
-  height: calc(var(--kb-glass-size-display-s) * 44 / 26);
+  /* The press target: 44px square at the least, on a phone too (the glyph's role is smaller there, the box is not), grown with the glyph it holds at larger text (--kb-class-arrow). */
+  width: var(--kb-class-arrow);
+  height: var(--kb-class-arrow);
   padding: 0;
   font-family: var(--kb-glass-font-body);
-  font-size: var(--kb-glass-size-display-s);
-  font-weight: 800;
-  line-height: 1;
+  font-size: var(--kb-glass-type-subhead-size);
+  font-weight: var(--kb-glass-weight-strong);
+  line-height: var(--kb-glass-leading-solid);
   /* On an opaque ground, a panel of its own: the glass's type stands on solid ground or in a calm (e2e/glass-text.ts). */
   color: var(--kb-glass-pale);
   background: var(--kb-glass-ground);
@@ -700,9 +751,9 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--kb-glass-space-s);
   min-height: 300px;
-  padding: 18px 16px;
+  padding: var(--kb-glass-space-m);
   box-sizing: border-box;
   background: var(--kb-glass-panel-soft);
   border: 1px solid color-mix(in srgb, var(--kb-class-fill) 55%, transparent);
@@ -735,17 +786,17 @@
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 10px;
+  gap: var(--kb-glass-space-s);
 }
 
 /* On the phone the title has its calm's box, which the radio (top right) must not lie under: the box ends before it. */
 :where(:root[data-kb-layout='phone']) .kb-class-title {
-  margin-right: 26px;
+  margin-right: var(--kb-glass-space-l);
 }
 
 /* Past 100% text a class's name grows toward the card's radio, top right: it keeps clear of it, and breaks rather than run past the card. */
 :where(:root[data-kb-text-size]:not([data-kb-text-size='100'])) .kb-class-title {
-  padding-right: 26px;
+  padding-right: var(--kb-glass-space-l);
 }
 
 :where(:root[data-kb-text-size]:not([data-kb-text-size='100'])) .kb-class-name {
@@ -760,18 +811,20 @@
  * ClassCards.tsx) at 0.476em a capital of the display face, rounded down to a whole px: "TECHNICIAN"
  * at the 216px card is the Turn board's 34px, and the shorter names stay 40px. A browser without
  * round() keeps the plain 40px before it.
+ *
+ * The size and the line are COMPUTED (tools/check-ui-tokens.mjs; the owner, 2026-12-04): the size is a clamp of the card's width less a fixed 20px, rounded to a whole px, and the
+ * line is the heading role's size whatever size the name steps down to; neither is a role's size or a leading, and the tiers have no name for either.
  */
 .kb-class-card {
   container-type: inline-size;
 }
 
 .kb-class-name {
-  font-family: var(--kb-glass-font-display);
-  font-size: var(--kb-glass-size-display-m);
-  font-size: clamp(calc(var(--kb-glass-size-display-m) * 0.7), round(down, calc((100cqi - 20px) / (var(--kb-class-name-length, 1) * 0.476)), 1px), var(--kb-glass-size-display-m));
-  font-weight: 400;
+  font: var(--kb-glass-type-heading);
+  font-size: var(--kb-glass-type-heading-size);
+  font-size: clamp(calc(var(--kb-glass-type-heading-size) * 0.7), round(down, calc((100cqi - 20px) / (var(--kb-class-name-length, 1) * 0.476)), 1px), var(--kb-glass-type-heading-size));
   /* The board's 40px line, whatever size the name steps down to. */
-  line-height: var(--kb-glass-size-display-m);
+  line-height: var(--kb-glass-type-heading-size);
   text-transform: uppercase;
   color: var(--kb-glass-text);
 }
@@ -783,11 +836,11 @@
 }
 
 .kb-class-now {
-  padding: 0 6px;
+  padding: 0 var(--kb-glass-space-xs);
   line-height: normal;
-  font-size: var(--kb-glass-size-label);
-  font-weight: 800;
-  letter-spacing: 2px;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-label);
   text-transform: uppercase;
   border: 1px solid var(--kb-class-large);
   color: var(--kb-class-large);
@@ -800,7 +853,7 @@
   z-index: 1;
   display: grid;
   grid-template-columns: repeat(2, 1.75rem);
-  gap: 4px;
+  gap: var(--kb-glass-space-2xs);
 }
 
 .kb-class-mark {
@@ -809,9 +862,9 @@
   place-items: center;
   height: 1.75rem;
   border: 1px solid color-mix(in srgb, var(--kb-glass-text-hi) 30%, transparent);
-  font-size: var(--kb-glass-size-label);
-  font-weight: 800;
-  line-height: 1;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  line-height: var(--kb-glass-leading-solid);
   text-align: center;
 }
 
@@ -862,16 +915,15 @@
 
 .kb-class-description,
 .kb-class-hurt {
-  font-size: var(--kb-glass-size-body);
-  font-weight: 600;
-  line-height: 1.5;
+  font-size: var(--kb-glass-type-body-size);
+  line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text-2);
 }
 
 /* What hurts the class, set apart under how it earns: the hurt color, and its words begin "Hurt by", so it is never told by the color alone. */
 .kb-class-hurt {
   /* The board sets the hurt 12px under how the class earns (the card's flex gap is 10px). */
-  margin-top: 2px;
+  margin-top: var(--kb-glass-space-3xs);
   color: var(--kb-glass-hurt);
 }
 
@@ -879,13 +931,13 @@
 
 .kb-choice {
   display: grid;
-  /* As many options across as keep each one's words at ten times their type, the radio and the padding beside it (90px): the Turn's loud tiles name their three columns (.kb-turn-loud). */
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(240px, calc(10 * var(--kb-glass-size-body) + 90px))), 1fr));
-  gap: 14px;
+  /* As many options across as keep each one's words at ten times their type, the radio, the gap and the padding beside it (94px: the option's padding is the m step, 16px, where it was 14px): the Turn's loud tiles name their three columns (.kb-turn-loud). */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(240px, calc(10 * var(--kb-glass-type-body-size) + 94px))), 1fr));
+  gap: var(--kb-glass-space-m);
 }
 
 .kb-choice > legend {
-  margin-bottom: 10px;
+  margin-bottom: var(--kb-glass-space-s);
 }
 
 /*
@@ -897,7 +949,7 @@
 }
 
 :where(:root[data-kb-text-size]:not([data-kb-text-size='100'])) .kb-choice-loud {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(240px, calc(10 * var(--kb-glass-size-body) + 90px))), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(240px, calc(10 * var(--kb-glass-type-body-size) + 94px))), 1fr));
 }
 
 :where(:root[data-kb-layout='phone']) .kb-choice-loud {
@@ -906,15 +958,15 @@
 
 .kb-choice-option {
   display: flex;
-  gap: 12px;
+  gap: var(--kb-glass-space-s);
   align-items: flex-start;
   min-height: 52px;
   box-sizing: border-box;
-  padding: 12px 14px;
+  padding: var(--kb-glass-space-s) var(--kb-glass-space-m);
   border: 1px solid color-mix(in srgb, var(--kb-glass-text) 35%, transparent);
-  font-size: var(--kb-glass-size-body);
-  font-weight: 500;
-  line-height: 1.35;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-quiet);
+  line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text-2);
   cursor: pointer;
 }
@@ -935,34 +987,45 @@
   flex: none;
   width: 22px;
   height: 22px;
-  margin: 2px 0 0;
+  margin: var(--kb-glass-space-3xs) 0 0;
   accent-color: var(--kb-glass-neon);
 }
 
 .kb-choice-option b {
   display: block;
-  font-weight: 800;
-  letter-spacing: 1px;
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-open);
   text-transform: uppercase;
   color: var(--kb-glass-text);
 }
 
 /* ---- what everyone will see: the board's own post ---- */
 
+/* world: board */
+
 .kb-preview {
   container-type: inline-size;
   font-size: var(--kb-size-body);
 }
 
+/* world: glass */
+
 .kb-preview-head {
-  margin: 0 0 8px;
+  margin: 0 0 var(--kb-glass-space-xs);
   line-height: normal;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 800;
-  letter-spacing: 3px;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-wide);
   text-transform: uppercase;
   color: var(--kb-glass-text-2);
 }
+
+/* The glass's halo around the board's post below. */
+.kb-preview-post {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--kb-glass-pale) 60%, transparent), 0 0 26px color-mix(in srgb, var(--kb-glass-neon) 35%, transparent);
+}
+
+/* world: board */
 
 .kb-preview-post {
   display: flex;
@@ -974,7 +1037,6 @@
   font-size: var(--kb-size-body);
   font-weight: normal;
   line-height: 1.5;
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--kb-glass-pale) 60%, transparent), 0 0 26px color-mix(in srgb, var(--kb-glass-neon) 35%, transparent);
 }
 
 .kb-preview-side {
@@ -1020,17 +1082,18 @@
   overflow-wrap: anywhere;
 }
 
+/* world: glass */
+
 /* ---- the Turn, on the Turn board's grid ---- */
 
 /* The Turn board's modal fills the window under the menu bar, 27px under it, 24px from each side. */
 .kb-glass-overlay:has(> .kb-turn-dialog) {
   align-items: stretch;
-  padding: 27px 24px 28px;
+  padding: var(--kb-glass-space-l) var(--kb-glass-space-l) var(--kb-glass-space-xl);
   background: color-mix(in srgb, var(--kb-glass-ground) 84%, transparent);
 }
 
 .kb-turn-dialog,
-.kb-debut-dialog,
 .kb-reveal-dialog {
   zoom: var(--kb-board-scale, 1);
 }
@@ -1047,19 +1110,17 @@
   flex-direction: column;
 }
 
-.kb-debut-dialog,
 .kb-reveal-dialog {
-  /* The Debut and Reveal boards' dialog: 1100px, the words 40px in. */
+  /* The Reveal board's dialog: 1100px, the words 40px in. */
   width: min(100%, 1100px);
 }
 
 .kb-turn-dialog .kb-glass-dialog-head,
-.kb-debut-dialog .kb-glass-dialog-head,
 .kb-reveal-dialog .kb-glass-dialog-head {
-  margin-top: 2px;
-  font-size: 4.25rem;
-  line-height: 1;
-  letter-spacing: 1px;
+  margin-top: var(--kb-glass-space-3xs);
+  font-size: var(--kb-glass-type-headline-size);
+  line-height: var(--kb-glass-leading-solid);
+  letter-spacing: var(--kb-glass-tracking-hair);
   color: var(--kb-glass-text);
 }
 
@@ -1067,17 +1128,17 @@
   flex: 1;
   display: grid;
   /* The portrait's column is 300px, and never under ten times the line's type, so its lines keep their measure past 100% text. */
-  grid-template-columns: max(300px, calc(10.5 * var(--kb-glass-size-body))) minmax(0, 1fr);
+  grid-template-columns: max(300px, calc(10.5 * var(--kb-glass-type-body-size))) minmax(0, 1fr);
   grid-template-rows: 1fr auto;
-  column-gap: 40px;
-  row-gap: 24px;
-  margin-top: 24px;
+  column-gap: var(--kb-glass-space-2xl);
+  row-gap: var(--kb-glass-space-l);
+  margin-top: var(--kb-glass-space-l);
 }
 
 .kb-turn-who {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--kb-glass-space-m);
 }
 
 .kb-turn-portrait {
@@ -1100,15 +1161,15 @@
   left: -2px;
   right: -2px;
   bottom: -2px;
-  padding: 34px 16px 12px;
+  padding: var(--kb-glass-space-xl) var(--kb-glass-space-m) var(--kb-glass-space-s);
   background: linear-gradient(transparent, var(--kb-glass-sheet));
 }
 
 .kb-turn-portrait-name > span {
   display: block;
-  font-size: 2.75rem;
-  line-height: 1;
-  letter-spacing: 0.5px;
+  font-size: var(--kb-glass-type-heading-size);
+  line-height: var(--kb-glass-leading-solid);
+  letter-spacing: var(--kb-glass-tracking-hair);
   color: var(--kb-glass-text-hi);
   text-shadow: 0 0 18px color-mix(in srgb, var(--kb-glass-neon) 60%, transparent);
   overflow-wrap: anywhere;
@@ -1120,46 +1181,45 @@
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  column-gap: 12px;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 700;
+  /* The gap between the label and its pips is the xs step, 8px, where it was 12px: the label's 700 is the strong weight now, 3px wider, and at 12px the pips wrapped to a line of their own. */
+  column-gap: var(--kb-glass-space-xs);
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-strong);
 }
 
 .kb-turn-facts {
-  column-gap: 14px;
+  column-gap: var(--kb-glass-space-m);
   line-height: normal;
 }
 
 .kb-turn-line {
   margin: 0;
   max-width: 680px;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 600;
-  line-height: 1.5;
+  font-size: var(--kb-glass-type-body-size);
+  line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text-2);
 }
 
 .kb-turn-choice {
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: var(--kb-glass-space-l);
   min-width: 0;
 }
 
 .kb-turn-map {
-  margin: 12px 0 0;
+  margin: var(--kb-glass-space-s) 0 0;
 }
 
 /* On the phone past 100% text the class cards' arrows come into the flow and hang 30px below the cards' frame, over the map under it (their calm is their box): the map starts under them. */
 :where(:root[data-kb-layout='phone'][data-kb-text-size]:not([data-kb-text-size='100'])) .kb-turn-map {
-  margin-top: 36px;
+  margin-top: var(--kb-glass-space-xl);
 }
 
 .kb-turn-map {
   line-height: normal;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 600;
-  letter-spacing: 1px;
+  font-size: var(--kb-glass-type-body-size);
+  letter-spacing: var(--kb-glass-tracking-open);
   color: var(--kb-glass-text-2);
 }
 
@@ -1197,15 +1257,15 @@
 
 .kb-turn-toggle {
   display: flex;
-  /* The skewed square leans 2px into the gap at its top, so the gap is the board's 12px less that. */
-  gap: 10px;
+  /* The board's 12px is the s step. The skewed square leans 2px into the gap at its top, which the board's gap leaves out, so the text stands 2px further from the square than the board draws it (docs/plans/2026-12-03-glass-language-design.md section 10). */
+  gap: var(--kb-glass-space-s);
   align-items: flex-start;
   min-height: 52px;
   box-sizing: border-box;
-  padding: 10px 14px;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 500;
-  line-height: 1.35;
+  padding: var(--kb-glass-space-s) var(--kb-glass-space-m);
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-quiet);
+  line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text-2);
   cursor: pointer;
 }
@@ -1220,8 +1280,8 @@
 
 .kb-turn-toggle b {
   display: block;
-  font-weight: 800;
-  letter-spacing: 1px;
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-open);
   text-transform: uppercase;
   color: var(--kb-glass-text);
 }
@@ -1232,11 +1292,11 @@
   appearance: none;
   width: 22px;
   height: 22px;
-  margin: 2px 0 0;
+  margin: var(--kb-glass-space-3xs) 0 0;
   box-sizing: border-box;
   border: 2px solid var(--kb-glass-neon-text);
   background: transparent;
-  transform: skewX(-10deg);
+  transform: skewX(var(--kb-glass-skew));
   cursor: inherit;
   transition: background-color 0.18s ease-out, box-shadow 0.18s ease-out;
 }
@@ -1283,8 +1343,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 20px 30px;
-  padding-top: 20px;
+  gap: var(--kb-glass-space-l) var(--kb-glass-space-xl);
+  padding-top: var(--kb-glass-space-l);
   border-top: 1px solid color-mix(in srgb, var(--kb-glass-neon-text) 35%, transparent);
 }
 
@@ -1293,22 +1353,20 @@
   margin-right: auto;
 }
 
-.kb-debut,
 .kb-reveal {
   display: flex;
   flex-direction: column;
-  /* Every section the same distance from the next, the form pages' gap. */
-  gap: var(--kb-glass-section-gap);
-  margin-top: 24px;
+  /* Every section the same distance from the next, the form pages' gap (the 2xl step: 48px, the board's 44px, docs/plans/2026-12-03-glass-language-design.md section 10). */
+  gap: var(--kb-glass-space-2xl);
+  margin-top: var(--kb-glass-space-l);
 }
 
 /* The reveal's words on the sheet, and its two pickers side by side where there is room. */
 .kb-reveal-line {
   margin: 0;
   max-width: 680px;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 600;
-  line-height: 1.5;
+  font-size: var(--kb-glass-type-body-size);
+  line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text);
 }
 
@@ -1320,7 +1378,7 @@
   display: grid;
   /* Board and Thread, two equal fields in one row; the phone stacks them. */
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px 24px;
+  gap: var(--kb-glass-space-m) var(--kb-glass-space-l);
 }
 
 .kb-reveal-where .kb-glass-select {
@@ -1345,14 +1403,12 @@
   align-items: center;
   justify-content: center;
   min-height: 60px;
-  padding: 0 40px;
+  padding: 0 var(--kb-glass-space-2xl);
   box-sizing: border-box;
   border: 0;
   background: var(--kb-glass-neon);
-  font-family: var(--kb-glass-font-display);
-  font-size: var(--kb-glass-size-display-s);
-  font-weight: 400;
-  letter-spacing: 0.5px;
+  font-size: var(--kb-glass-type-subhead-size);
+  letter-spacing: var(--kb-glass-tracking-tight);
   text-transform: uppercase;
   text-decoration: none;
   color: var(--kb-glass-ink-neon);
@@ -1374,18 +1430,18 @@
 .kb-new-form {
   display: flex;
   flex-direction: column;
-  /* Every section 44px from the next (the board's), the dialogs' gap too. */
-  gap: var(--kb-glass-section-gap);
+  /* Every section a step from the next: the 2xl step, 48px where the board's are 44px (docs/plans/2026-12-03-glass-language-design.md section 10), the Reveal's gap too. */
+  gap: var(--kb-glass-space-2xl);
 }
 
 /* The class cards and the note under them are one section. */
 .kb-new-classes > .kb-roster-line {
-  margin-top: 14px;
+  margin-top: var(--kb-glass-space-m);
 }
 
 /* On the phone past 100% text the class cards' arrows come into the flow and hang 30px below the cards' frame (the Turn's map starts under them, the same): the note starts under them too. */
 :where(:root[data-kb-layout='phone'][data-kb-text-size]:not([data-kb-text-size='100'])) .kb-new-classes > .kb-roster-line {
-  margin-top: 36px;
+  margin-top: var(--kb-glass-space-xl);
 }
 
 .kb-new-name {
@@ -1395,48 +1451,40 @@
 .kb-glass-field {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--kb-glass-space-s);
   /* The character forms' boards set every field's label at the lead's 24px, 1.5px apart, in the text color (boards 23 to 26). */
-  font-size: var(--kb-glass-size-lead);
-  font-weight: 800;
-  line-height: 1.1;
-  letter-spacing: 1.5px;
+  font-size: var(--kb-glass-type-lead-size);
+  font-weight: var(--kb-glass-weight-strong);
+  line-height: var(--kb-glass-leading-snug);
+  letter-spacing: var(--kb-glass-tracking-open);
   text-transform: uppercase;
   color: var(--kb-glass-text);
-}
-
-:where(:root[data-kb-layout='phone']) .kb-glass-field {
-  font-size: var(--kb-glass-size-phone-display);
 }
 
 .kb-glass-input {
   min-height: 56px;
   box-sizing: border-box;
   width: 100%;
-  padding: 4px 12px;
+  padding: var(--kb-glass-space-2xs) var(--kb-glass-space-s);
   border: 1px solid var(--kb-glass-neon);
   background: var(--kb-glass-field);
   font: inherit;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 700;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-strong);
   letter-spacing: 0;
   text-transform: none;
   color: var(--kb-glass-text);
-}
-
-:where(:root[data-kb-layout='phone']) :is(.kb-glass-input, .kb-glass-select) {
-  font-size: var(--kb-glass-size-phone-body);
 }
 
 /* ---- the Phone board's layout ---- */
 
 :where(:root[data-kb-layout='phone']) .kb-characters,
 :where(:root[data-kb-layout='phone']) .kb-new-character {
-  padding-top: 16px;
+  padding-top: var(--kb-glass-space-m);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-roster-layout {
-  margin-top: 16px;
+  margin-top: var(--kb-glass-space-m);
 }
 
 /* The phone's row: two cards whole and the third peeking under the fade. */
@@ -1448,9 +1496,10 @@
   min-height: 280px;
 }
 
-/* The phone's card, in the same flow: the portrait 6px in, the name 10px under it, the class 10px under the name. */
+/* The phone's card, in the same flow: the portrait the xs step in (8px for 6px), the name the same under it (8px for 10px) and the class the s step under the name (12px for 10px), and the Turn line
+   10px off the foot as the board draws it (the s step less a 3xs): the s step alone would stand it 12px off, where e2e/characters.spec.ts holds the Turn line 10px off the foot of a 280px card (docs/plans/2026-12-03-glass-language-design.md section 10). */
 :where(:root[data-kb-layout='phone']) .kb-roster-card {
-  padding: 6px 10px 10px;
+  padding: var(--kb-glass-space-xs) var(--kb-glass-space-s) calc(var(--kb-glass-space-s) - var(--kb-glass-space-3xs));
 }
 
 :where(:root[data-kb-layout='phone']) .kb-roster-portrait {
@@ -1458,28 +1507,21 @@
 }
 
 :where(:root[data-kb-layout='phone']) .kb-roster-name {
-  margin-top: 10px;
-  font-size: var(--kb-glass-size-phone-display);
+  margin-top: var(--kb-glass-space-xs);
+  /* 20px on the phone, where the name's role (title) is 26: subhead's phone size, the display face's (docs/plans/2026-12-03-glass-language-design.md section 10). */
+  font-size: var(--kb-glass-type-subhead-size);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-roster-class {
-  margin-top: 10px;
+  margin-top: var(--kb-glass-space-s);
   /* The phone's card holds its parts in 280px at 100% text: a smaller least gap above the Turn line keeps it there. */
-  margin-bottom: 4px;
-  gap: 4px 6px;
-}
-
-:where(:root[data-kb-layout='phone']) .kb-roster-new-link {
-  font-size: var(--kb-glass-size-phone-display);
+  margin-bottom: var(--kb-glass-space-2xs);
+  gap: var(--kb-glass-space-2xs) var(--kb-glass-space-xs);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-roster-panel {
-  padding: 20px 16px;
-  gap: 16px;
-}
-
-:where(:root[data-kb-layout='phone']) .kb-roster-panel-name {
-  font-size: var(--kb-glass-size-display-m);
+  padding: var(--kb-glass-space-l) var(--kb-glass-space-m);
+  gap: var(--kb-glass-space-m);
 }
 
 /* The phone's row: one card whole and the next peeking under the fade. */
@@ -1495,7 +1537,7 @@
 :where(:root[data-kb-layout='phone'][data-kb-text-size]:not([data-kb-text-size='100'])) .kb-class-nav {
   position: static;
   justify-content: flex-end;
-  margin-top: 30px;
+  margin-top: var(--kb-glass-space-xl);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-turn-portrait {
@@ -1504,19 +1546,20 @@
 }
 
 :where(:root[data-kb-layout='phone']) .kb-class-name {
-  font-size: var(--kb-glass-size-phone-display);
+  /* 20px, the display face's phone size (subhead's), where the clamp above gives the Main board's. */
+  font-size: var(--kb-glass-type-subhead-size);
   /* Room in its own box for a descender, inside its title's calm (#54). */
-  line-height: 1.15;
+  line-height: var(--kb-glass-leading-snug);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-turn-dialog .kb-glass-dialog-head,
-:where(:root[data-kb-layout='phone']) .kb-debut-dialog .kb-glass-dialog-head,
 :where(:root[data-kb-layout='phone']) .kb-reveal-dialog .kb-glass-dialog-head {
-  font-size: var(--kb-glass-size-phone-display);
+  /* 20px on the phone, where the head's role (headline) is 40: subhead's phone size (docs/plans/2026-12-03-glass-language-design.md section 10). */
+  font-size: var(--kb-glass-type-subhead-size);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-glass-overlay:has(> .kb-turn-dialog) {
-  padding: 8px;
+  padding: var(--kb-glass-space-xs);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-turn,
@@ -1529,47 +1572,12 @@
   height: 220px;
 }
 
-:where(:root[data-kb-layout='phone']) .kb-turn-portrait-name {
-  font-size: var(--kb-glass-size-phone-display);
-}
-
-:where(:root[data-kb-layout='phone']) :is(.kb-characters, .kb-new-character, .kb-turn-dialog, .kb-debut-dialog, .kb-reveal-dialog) :is(.kb-reveal-line, .kb-roster-line, .kb-roster-rank, .kb-roster-turn, .kb-roster-facts, .kb-turn-facts, .kb-turn-line, .kb-turn-map, .kb-class-description, .kb-class-hurt, .kb-choice-option, .kb-turn-toggle, .kb-notice, legend, .kb-preview-head, .kb-turn-rank, .kb-characters-empty, .kb-characters-new) {
-  font-size: var(--kb-glass-size-phone-body);
-}
-
-:where(:root[data-kb-layout='phone']) :is(.kb-class-chip, .kb-private, .kb-roster-selected, .kb-roster-slots, .kb-class-now, .kb-class-mark) {
-  font-size: var(--kb-glass-size-phone-small);
-}
-
 :where(:root[data-kb-layout='phone']) .kb-roster-turn-button {
   min-height: 48px;
-  padding: 0 20px;
-  font-size: var(--kb-glass-size-phone-display);
+  padding: 0 var(--kb-glass-space-l);
 }
 
-/*
- * The Debut dialog on the phone is a sheet (the Phone board's second screen): it stands on the window's foot, the window's width less the
- * overlay's 8px, and its two buttons stand at its foot, Cancel one part wide and the action two where both words fit one line. It is as tall
- * as its words and no taller: a sheet stretched to the window (the board's, from 40px under the top) moved what the calm covers at 200% text,
- * which the contrast measurement (e2e/glass-text.spec.ts) reads, and the buttons are at its foot all the same.
- */
-:where(:root[data-kb-layout='phone']) .kb-debut-dialog {
-  align-self: end;
-  width: 100%;
-}
-
-:where(:root[data-kb-layout='phone']) .kb-debut-dialog .kb-glass-form-foot > .kb-button-row {
-  flex: 1 1 100%;
-}
-
-:where(:root[data-kb-layout='phone']) .kb-debut-dialog .kb-glass-form-foot > .kb-button-row > :first-child {
-  flex: 1 1 auto;
-}
-
-/* The action twice as wide as Cancel where both words fit one line; where its words are longer than that, it takes a line of its own (never a label split across a shared line). */
-:where(:root[data-kb-layout='phone']) .kb-debut-dialog .kb-glass-form-foot > .kb-button-row > :last-child {
-  flex: 2 1 auto;
-}
+/* world: board */
 
 /* ---- the board's modal's action row (QuoteSomeone.tsx, Cropper.tsx) ---- */
 
@@ -1582,6 +1590,8 @@
   padding-top: 0.6em;
   margin-top: 0.8em;
 }
+
+/* world: glass */
 
 /* The rank's pips on the glass: the board's pip images in the glass's gold, the empty ones in its text. */
 .kb-glass :is(.kb-roster-facts, .kb-turn-rank) {
@@ -1668,7 +1678,7 @@
 .kb-pronouns {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--kb-glass-space-m);
 }
 
 /* The five cards share a row and wrap; each is a .kb-choice-option (its panel, lit edge and radio), centered on its radio. */
@@ -1678,7 +1688,7 @@
 
 .kb-pronoun-card {
   align-items: center;
-  font-weight: 700;
+  font-weight: var(--kb-glass-weight-strong);
 }
 
 .kb-pronoun-card input {
@@ -1688,7 +1698,7 @@
 .kb-pronoun-custom {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12em), 1fr));
-  gap: 14px;
+  gap: var(--kb-glass-space-m);
   align-items: start;
 }
 
@@ -1702,7 +1712,7 @@
 }
 
 .kb-pronoun-problem {
-  margin: 6px 0 0;
+  margin: var(--kb-glass-space-xs) 0 0;
   color: var(--kb-glass-hurt);
 }
 

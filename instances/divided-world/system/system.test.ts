@@ -2,11 +2,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { system } from './index.ts';
 import { fangame } from './personas/fangame.ts';
+import { ontopic } from './personas/ontopic.ts';
+import { qualityControl } from './personas/quality-control.ts';
 import { placeholderBosses } from './fixtures/index.ts';
 import { BOSS_PREMISE, MOD_BOT_PREMISE, MEMBER_PREMISE, BOSS_ANSWER_RULES, MOD_BOT_ANSWER_RULES, MEMBER_ANSWER_RULES, persona, offices } from './persona.ts';
 import { personaPrompt } from '../../../engine/system/prompt.ts';
-import { instanceProblems } from '../../../engine/rules/instance.ts';
+import { habitsProblem, instanceProblems, QUIZ_BRIEF_MOST } from '../../../engine/rules/instance.ts';
 import { instance } from '../index.ts';
+import { defaults } from '../settings.ts';
+import type { Beat } from '../../../engine/rules/types.ts';
 import { STAFF_TOKENS, STOCK_LINE_KEYS, STOCK_LINE_TOKENS } from '../../../engine/system/stock.ts';
 import { PRONOUN_FORMS, PRONOUN_PRESETS } from '../../../engine/rules/pronouns.ts';
 
@@ -14,7 +18,19 @@ test('Divided World\'s System content raises no problem', () => {
   assert.deepEqual(instanceProblems(instance).filter((p) => /Boss|bot|Bot|duty|stock|firstStaff|system/.test(p)), []);
 });
 
-const staff = system.roster.filter((p) => system.firstStaff.includes(p.key));
+test('the roster is FanGaME, ONTOPIC 5.0 and QC-1000, in that order', () => {
+  assert.deepEqual(system.roster.map((p) => p.key), ['fangame', 'ontopic', 'quality-control']);
+});
+
+test('the first staff are ONTOPIC 5.0 and QC-1000, and FanGaME is the first Boss', () => {
+  assert.deepEqual(system.firstStaff, ['ontopic', 'quality-control']);
+  assert.equal(system.firstBoss, 'fangame');
+});
+
+test('every beat names a board of the instance', () => {
+  const slugs = instance.boards.map((b) => b.slug);
+  for (const p of system.roster) for (const b of p.beats) assert.ok(slugs.includes(b), `${p.key}: beat ${b}`);
+});
 
 test('the roster\'s only Boss is FanGaME, and he is the first Boss', () => {
   const bosses = system.roster.filter((p) => !system.firstStaff.includes(p.key));
@@ -44,12 +60,8 @@ test('FanGaME\'s pet rules are keys in the predicate catalog', async () => {
   for (const k of fangame.petRules) assert.ok(predicate(k) !== undefined, k);
 });
 
-test('no persona\'s name, key or title says "placeholder" except the first staff, placeholder-monitor', () => {
-  for (const p of system.roster) {
-    const says = [p.name, p.key, p.title].some((t) => /placeholder/i.test(t));
-    assert.equal(says, staff.some((s) => s.key === p.key), p.key);
-  }
-  assert.deepEqual(staff.map((s) => s.key), ['placeholder-monitor']);
+test('no persona on the roster says placeholder', () => {
+  for (const p of system.roster) assert.ok(![p.name, p.key, p.title].some((t) => /placeholder/i.test(t)), p.key);
 });
 
 test('no key in placeholderBosses is in the roster', () => {
@@ -67,9 +79,7 @@ test('FanGaME is built on the premise in the Boss\'s office', () => {
 });
 
 test('the premise holds the design\'s hard facts: it cannot know who is behind a mask, it never takes a side, it reads only the digest', () => {
-  assert.match(BOSS_PREMISE, /robo-McMahon/);
-  assert.match(BOSS_PREMISE, /toybox/);
-  assert.match(BOSS_PREMISE, /action figures/);
+  assert.match(BOSS_PREMISE, /Gabe made the staff out of Personality Cores and gave you the job of running his forum for him/);
   assert.match(BOSS_PREMISE, /do not know, and can never find out, who is behind any mask/);
   assert.match(BOSS_PREMISE, /lands on a mask, never on a person/);
   assert.match(BOSS_PREMISE, /do not take a side/);
@@ -77,15 +87,45 @@ test('the premise holds the design\'s hard facts: it cannot know who is behind a
   assert.match(BOSS_PREMISE, /never acted on/);
 });
 
-test('both premises tell the persona to use the pronouns written beside each character\'s name', () => {
-  for (const premise of [BOSS_PREMISE, MOD_BOT_PREMISE]) assert.ok(premise.includes('Each character\'s pronouns are written beside its name; use them.'));
+const FRAME_LEAK = /\bthe system\b|robo[- ]?mcmahon|toy[- ]?box/i;
+const staffTexts = (): [string, string][] => {
+  const out: [string, string][] = [
+    ['BOSS_PREMISE', BOSS_PREMISE], ['MOD_BOT_PREMISE', MOD_BOT_PREMISE], ['MEMBER_PREMISE', MEMBER_PREMISE],
+    ['BOSS_ANSWER_RULES', BOSS_ANSWER_RULES], ['MOD_BOT_ANSWER_RULES', MOD_BOT_ANSWER_RULES], ['MEMBER_ANSWER_RULES', MEMBER_ANSWER_RULES],
+    ['handoverThreadTitle', system.handoverThreadTitle], ['rosterStockHeading', system.rosterStockHeading],
+  ];
+  for (const p of [...system.roster, ontopic, qualityControl]) for (const o of ['boss', 'mod', 'member'] as const) out.push([`${p.key}:${o}`, personaPrompt(system, p, o)]);
+  for (const [k, lines] of Object.entries(system.stockLines)) lines.forEach((l, i) => out.push([`${k}[${i}]`, l]));
+  return out;
+};
+test('nothing the staff are told or say names the System, robo-McMahon or a toybox', () => {
+  for (const [where, text] of staffTexts()) assert.doesNotMatch(text, FRAME_LEAK, where);
+});
+test('the frame guard is red on a planted leak', () => {
+  assert.match('It is done. The System has spoken.', FRAME_LEAK);
+  assert.match('You are robo-McMahon.', FRAME_LEAK);
+  assert.match('You are robo McMahon.', FRAME_LEAK);
+  assert.match('a toy box', FRAME_LEAK);
 });
 
-test('one placeholder Mod Bot is on staff at the start', () => {
-  const bots = system.roster.filter((p) => system.firstStaff.includes(p.key));
-  assert.equal(bots.length, 1);
-  assert.match(bots[0]!.name, /placeholder/i);
-  assert.deepEqual(system.firstStaff, [bots[0]!.key]);
+/** The tokens that fill in lowercase, by key: `{move}` everywhere ("a rule"), and a visit's `{rule}` ("the premise of Help"). `ruleSet`'s `{rule}` is "Rule 3: ..." and may open one. */
+const LOWER_TOKENS = (key: string): string[] => ['move', ...(key === 'visitArrived' || key === 'visitFiled' ? ['rule'] : [])];
+const opensSentence = (line: string, token: string): boolean => new RegExp(`(^|[.!?…]["'”’)\\]]*\\s+)["'“‘(\\[]*\\{${token}\\}`).test(line);
+test('a token that fills in lowercase never opens a sentence', () => {
+  for (const [k, lines] of Object.entries(system.stockLines)) for (const line of lines) for (const t of LOWER_TOKENS(k)) assert.ok(!opensSentence(line, t), `${k}: ${line}`);
+});
+test('the sentence-start guard is red on planted lines', () => {
+  assert.ok(opensSentence('You did it. {move} is over.', 'move'));
+  assert.ok(opensSentence('{move} has expired.', 'move'));
+  assert.ok(opensSentence('Nobody panic. {mod} is breathing. {rule}.', 'rule'));
+  assert.ok(opensSentence('Done. "{move} is over."', 'move'));
+  assert.ok(opensSentence('Done. ({move} is over.)', 'move'));
+  assert.ok(opensSentence('Done.” {move} ok', 'move'));
+  assert.ok(!opensSentence('It is done: {move}.', 'move'));
+});
+
+test('both premises tell the persona to use the pronouns written beside each character\'s name', () => {
+  for (const premise of [BOSS_PREMISE, MOD_BOT_PREMISE]) assert.ok(premise.includes('Each character\'s pronouns are written beside its name; use them.'));
 });
 
 test('every standing order has a stock line', () => {
@@ -136,6 +176,15 @@ test('the four appeal lines use only the tokens an appeal\'s ruling is given', (
   }
 });
 
+test('the three request lines use only the tokens a request\'s ruling is given', () => {
+  for (const k of ['requestGranted', 'requestRefused', 'requestLapsed'] as const) {
+    assert.ok(STOCK_LINE_KEYS.includes(k), k);
+    assert.deepEqual([...STOCK_LINE_TOKENS[k]], ['boss', 'asker']);
+    assert.ok(system.stockLines[k].length >= 1, k);
+    for (const line of system.stockLines[k]) for (const [, token] of line.matchAll(/\{([^{}]*)\}/g)) assert.ok(['boss', 'asker'].includes(token!), `${k}: {${token}}`);
+  }
+});
+
 // Task 14 (Mod Bots): Divided World's staff content.
 test('every persona\'s pet rules are known predicates, and its visit hours sit inside the settings\' range', async () => {
   const { predicate } = await import('../../../engine/rules/predicates.ts');
@@ -148,21 +197,23 @@ test('every persona\'s pet rules are known predicates, and its visit hours sit i
   assert.ok(bot.petRules.length >= 2, 'the Mod Bot lobbies for something');
 });
 
-test('the Mod Bot\'s quiz has five questions, every answer is one of its choices, and no position holds a third of the answers', () => {
-  const bot = system.roster.find((p) => system.firstStaff.includes(p.key))!;
-  assert.equal(bot.weakness.kind, 'quiz');
-  if (bot.weakness.kind !== 'quiz') return;
-  const qs = bot.weakness.questions;
-  assert.ok(qs.length >= 5);
-  for (const q of qs) {
-    assert.ok(q.choices.includes(q.answer), q.question);
-    assert.ok(q.choices.length >= 2 && q.choices.length <= 8, q.question);
-    assert.equal(new Set(q.choices).size, q.choices.length, q.question);
-    assert.ok(q.choices.every((c) => c === c.trim()), q.question);
+test('every Mod Bot\'s quiz has at least five questions, every answer is one of its choices, and no position holds more than a third of the answers', () => {
+  const bots = [...system.roster.filter((p) => system.firstStaff.includes(p.key)), ontopic, qualityControl];
+  for (const bot of bots) {
+    assert.equal(bot.weakness.kind, 'quiz', bot.key);
+    if (bot.weakness.kind !== 'quiz') continue;
+    const qs = bot.weakness.questions;
+    assert.ok(qs.length >= 5, `${bot.key}: at least five questions`);
+    for (const q of qs) {
+      assert.ok(q.choices.includes(q.answer), `${bot.key}: ${q.question}`);
+      assert.ok(q.choices.length >= 2 && q.choices.length <= 8, `${bot.key}: ${q.question}`);
+      assert.equal(new Set(q.choices).size, q.choices.length, `${bot.key}: ${q.question}`);
+      assert.ok(q.choices.every((c) => c === c.trim()), `${bot.key}: ${q.question}`);
+    }
+    const at = qs.map((q) => q.choices.indexOf(q.answer));
+    const most = Math.max(...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => at.filter((a) => a === i).length));
+    assert.ok(most <= Math.ceil(qs.length / 3), `${bot.key}: no position holds more than a third of the answers (positions ${at.join(',')})`);
   }
-  const at = qs.map((q) => q.choices.indexOf(q.answer));
-  const most = Math.max(...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => at.filter((a) => a === i).length));
-  assert.ok(most <= Math.ceil(qs.length / 3), `no position holds more than a third of the answers (positions ${at.join(',')})`);
 });
 
 test('every persona\'s weakness is a quiz, a bribe or a distraction the engine accepts', () => {
@@ -216,9 +267,222 @@ test('every persona\'s bands are keys of the warn bar\'s bands', async () => {
 });
 
 test('no persona\'s startingHobby, persuadedBy or temperament refers to the persona as it, its or itself, so its pronouns can change without a sweep', () => {
-  for (const p of system.roster) {
+  for (const p of [...system.roster, ontopic, qualityControl]) {
     for (const field of ['startingHobby', 'persuadedBy', 'temperament'] as const) {
       assert.doesNotMatch(p[field], /\b(it|its|itself)\b/i, `${p.key}.${field}`);
     }
   }
+});
+
+test('FanGaME\'s arc has the four beats of the design, in order, with their unlocks, firmness and bundles', () => {
+  const arc = fangame.arc ?? [];
+  assert.deepEqual(arc.map((b) => b.key), ['split', 'picking-apart', 'consolidation', 'everything']);
+  const [split, picking, consolidation, everything] = arc as [Beat, Beat, Beat, Beat];
+  assert.deepEqual(split.unlock, [{ kind: 'phase', phase: 'reign' }]);
+  assert.deepEqual(split.due, { phase: 'reign', daysIntoPhase: 7 });
+  assert.equal(split.bundle?.name, 'The Split');
+  assert.deepEqual(split.bundle?.parts.map((p) => [p.role, p.kind]), [['minus', 'createBoard'], ['fangames', 'createBoard']]);
+  assert.deepEqual(picking.unlock, [{ kind: 'beatLanded', beat: 'split' }]);
+  assert.equal(picking.due, undefined);
+  assert.equal(picking.bundle, undefined);
+  assert.deepEqual(consolidation.unlock, [{ kind: 'phase', phase: 'meltdown' }, { kind: 'beatLanded', beat: 'split' }]);
+  assert.equal(consolidation.due, undefined);
+  assert.equal(consolidation.bundle, undefined);
+  assert.deepEqual(everything.unlock, [{ kind: 'phase', daysBeforeEnd: 7 }, { kind: 'beatLanded', beat: 'split' }]);
+  assert.deepEqual(everything.due, { daysBeforeEnd: 2 });
+  assert.equal(everything.bundle?.name, 'Everything is World -1');
+  assert.deepEqual(everything.bundle?.parts.map((p) => [p.role, p.kind]), [['final', 'mergeBoard']]);
+});
+
+test('FanGaME\'s one mini-arc is victory-lap, and it is not repeatable', () => {
+  assert.deepEqual((fangame.miniArcs ?? []).map((b) => b.key), ['victory-lap']);
+  assert.equal(fangame.miniArcs?.[0]?.repeatable ?? false, false);
+});
+
+test('FanGaME holds back createBoard, moveThread and mergeBoard until their beats', () => {
+  assert.deepEqual(fangame.holdsBack, [
+    { kind: 'createBoard', until: 'split' },
+    { kind: 'moveThread', until: 'picking-apart' },
+    { kind: 'mergeBoard', until: 'consolidation' },
+  ]);
+});
+
+test('no habit names dividing the board; the arc carries it', () => {
+  const prompt = personaPrompt(system, fangame, 'boss');
+  const habit = prompt.split('\n').find((l) => l.includes('Improvement Initiatives'));
+  assert.ok(habit, 'the Improvement Initiatives habit is in the prompt');
+  assert.ok(habit.endsWith('in your reign you enact them.'), habit);
+  assert.doesNotMatch(prompt, /dividing the board|everything else sent somewhere else/);
+});
+
+test('the Boss premise says most moves end and a few stay, and no longer says every move ends', () => {
+  assert.doesNotMatch(BOSS_PREMISE, /Every move you make ends/);
+  assert.ok(BOSS_PREMISE.includes('Most moves you make end: each has a demand the characters can meet and a time it expires, and you say what both are in plain words when you are asked to. A few build things that stay: a board you create, a thread you move, a board you merge into another. Those last until a later move changes them, and whoever is Boss after you inherits them.'));
+});
+
+test('FanGaME\'s split has a lead-in in the honeymoon\'s second week, and an announcement; everything has an announcement', () => {
+  const [split, , , everything] = fangame.arc as [Beat, Beat, Beat, Beat];
+  assert.deepEqual(split.leadIn?.unlock, [{ kind: 'phase', phase: 'honeymoon', daysIntoPhase: 7 }]);
+  assert.ok((split.leadIn?.brief ?? '').length > 0 && (split.leadIn?.mood ?? '').length > 0);
+  assert.ok(split.announce, 'split announces itself');
+  assert.ok(everything.announce, 'everything announces itself');
+});
+
+test('FanGaME\'s aftermath is restore, then unfinished: restore follows everything of the predecessor, and unfinished follows split landed and everything not', () => {
+  const aftermath = fangame.aftermath ?? [];
+  assert.deepEqual(aftermath.map((b) => b.key), ['restore', 'unfinished']);
+  const [restore, unfinished] = aftermath as [Beat, Beat];
+  assert.deepEqual(restore.unlock, [{ kind: 'beatLanded', beat: 'everything', of: 'predecessor' }, { kind: 'phase', phase: 'honeymoon' }]);
+  assert.equal(restore.bundle?.name, 'Restoration');
+  assert.deepEqual(restore.bundle?.parts.map((p) => [p.role, p.kind, Object.keys(p.slots ?? {})]), [['restored', 'createBoard', ['name', 'premise', 'description']]], 'restore opens one board the successor names');
+  assert.ok(restore.announce, 'restore announces itself');
+  assert.deepEqual(unfinished.unlock, [
+    { kind: 'beatLanded', beat: 'split', of: 'predecessor' },
+    { kind: 'beatLanded', beat: 'everything', of: 'predecessor', not: true },
+    { kind: 'phase', phase: 'honeymoon' },
+  ]);
+  assert.equal(unfinished.bundle, undefined);
+  assert.ok(unfinished.announce, 'unfinished announces itself');
+});
+
+test('the instance passes instanceProblems with the arc in', () => {
+  assert.deepEqual(instanceProblems(instance), []);
+});
+
+for (const [label, bot] of [['QC-1000', qualityControl], ['ONTOPIC 5.0', ontopic]] as const) {
+  test(`${label}'s key, title, signature, pet rules, quiz answers and beats fit the engine`, async () => {
+    const { predicate } = await import('../../../engine/rules/predicates.ts');
+    assert.equal(bot.key, label === 'QC-1000' ? 'quality-control' : 'ontopic');
+    assert.ok(bot.title.length <= 40);
+    assert.ok(bot.signature.length <= 500);
+    for (const k of bot.petRules) assert.ok(predicate(k) !== undefined, `${bot.key}: ${k}`);
+    assert.equal(bot.weakness.kind, 'quiz');
+    if (bot.weakness.kind === 'quiz') for (const q of bot.weakness.questions) assert.ok(q.choices.includes(q.answer), q.question);
+    const slugs = instance.boards.map((b) => b.slug);
+    assert.ok(bot.beats.length >= 1, `${bot.key}: a Mod Bot with no beats never patrols`);
+    for (const b of bot.beats) assert.ok(slugs.includes(b), `${bot.key}: beat ${b}`);
+  });
+}
+
+test('ONTOPIC 5.0\'s pronouns are she/her and she has a boss, a mod and a member office line', () => {
+  assert.deepEqual(ontopic.pronouns, PRONOUN_PRESETS.she);
+  for (const o of ['boss', 'mod', 'member'] as const) assert.ok((ontopic.officeLines?.[o] ?? '').length > 0, o);
+});
+
+test('ONTOPIC 5.0 may give five stars', () => {
+  const prompt = personaPrompt(system, ontopic, 'mod');
+  assert.match(prompt, /whole scale/);
+  assert.match(prompt, /five stars/);
+  assert.match(prompt, /never charge a post on the Pointless Post Palace for being pointless/);
+});
+
+test('QC-1000\'s habits are occasional', () => {
+  assert.match(qualityControl.selfPrompt ?? '', /one or two of these habits/);
+  assert.doesNotMatch(qualityControl.selfPrompt ?? '', /You open a visit with/);
+});
+
+test('the staff board\'s titles and the Roster Report\'s words are the owner\'s, as the plan writes them (Task 8)', () => {
+  assert.deepEqual(system.threadTitles, {
+    renameBoard: '{board} is now {name}', nameSuccessor: 'On the matter of succession', setRule: 'New rule in {board}', conferGroup: 'Welcome to {groupName}',
+    pullSlot: 'Machine notice: a card is pulled', repriceSlot: 'Machine notice: new prices', flashSale: 'Flash sale!', createBoard: 'New board: {name}',
+    moveThread: 'A thread moves to {board}', mergeBoard: '{board} is closing', awardTrophy: '{trophyName} goes to {characterName}',
+  });
+  assert.equal(system.handoverThreadTitle, '{boss} takes the chair');
+  assert.deepEqual(system.rosterHeadings, { newcomers: 'New faces', announced: 'Turns announced', landed: 'Turns taking effect', reveals: 'Reveals' });
+  assert.equal(system.rosterStockHeading, 'The roster, as of the last settlement.');
+  assert.equal('announcementsTitle' in system, false, 'no announcements thread is made from the system (0437)');
+});
+
+test('each persona keeps the habits the habits plan gives, in UTC hours, and the roster\'s rule accepts them', () => {
+  const span = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
+  const want = {
+    // FanGaME's late night is 0 to 4 UTC (7pm to midnight Eastern), after a lunch peek at 17 UTC.
+    fangame: { perDay: 4, minutes: { least: 15, most: 40 }, hours: [17, 0, 1, 2, 3, 4] },
+    ontopic: { perDay: 5, minutes: { least: 15, most: 30 }, hours: [...span(14, 23), 1, 2, 3] },
+    'quality-control': { perDay: 2, minutes: { least: 75, most: 150 }, hours: span(13, 20) },
+  };
+  for (const p of system.roster) {
+    assert.deepEqual(p.habits, want[p.key as keyof typeof want], p.key);
+    assert.equal(habitsProblem(p.habits), null, p.key);
+  }
+  assert.deepEqual(instanceProblems(instance).filter((p) => /habits/.test(p)), []);
+});
+
+test('no two personas share a stock line', () => {
+  const seen = new Map<string, string>();
+  for (const p of system.roster) {
+    for (const key of STOCK_LINE_KEYS) {
+      for (const line of p.stockLines[key]) {
+        const where = `${p.key}.${key}`;
+        assert.equal(seen.get(line), undefined, `"${line}" is in ${seen.get(line)} and ${where}`);
+        seen.set(line, where);
+      }
+    }
+  }
+});
+
+test('no persona stock line equals a line of the instance\'s own set', () => {
+  const instanceLines = new Set<string>(STOCK_LINE_KEYS.flatMap((k) => [...system.stockLines[k]]));
+  for (const p of system.roster) {
+    for (const key of STOCK_LINE_KEYS) {
+      for (const line of p.stockLines[key]) assert.ok(!instanceLines.has(line), `${p.key}.${key}: "${line}" is the instance's line`);
+    }
+  }
+});
+
+test('every roster persona with a quiz weakness has a quiz brief within its bound', () => {
+  const quizzed = system.roster.filter((p) => p.weakness.kind === 'quiz');
+  assert.deepEqual(quizzed.map((p) => p.key), ['fangame', 'ontopic', 'quality-control']);
+  for (const p of quizzed) {
+    if (p.weakness.kind !== 'quiz') continue;
+    const brief = p.weakness.quizBrief;
+    assert.ok(typeof brief === 'string' && brief.trim().length > 0, `${p.key}: has a quizBrief`);
+    assert.ok(brief.length <= QUIZ_BRIEF_MOST, `${p.key}: quizBrief is ${brief.length} characters, at most ${QUIZ_BRIEF_MOST}`);
+  }
+});
+
+test('the settings hold the quiz duty\'s two values', () => {
+  assert.equal(defaults.modBots.quizQuestionsPerDay, 60);
+  assert.equal(defaults.modBots.quizWriteMinutes, 15);
+  assert.equal(defaults.modBots.concessionsPerDay, 60);
+  assert.equal(defaults.modBots.concessionWriteMinutes, 15);
+});
+
+test('every roster persona carries five concessions that pass the instance check, and the concession duty is assigned', () => {
+  for (const p of system.roster) {
+    assert.equal(p.concessions.length, 5, `${p.key}: five drafted lines`);
+    assert.deepEqual(instanceProblems(instance).filter((m) => m.includes(`"${p.key}"`) && /concession/.test(m)), [], p.key);
+    assert.ok(p.concessions.filter((c) => c.includes('{who}')).length >= 3, `${p.key}: most of its lines name whoever talked it down`);
+    assert.equal(new Set(p.concessions).size, 5, `${p.key}: no line twice`);
+  }
+  assert.equal(system.duties.concession, 'filer');
+});
+
+test('Divided World\'s copy is exactly the three thread titles, each with its season, and the Banlist entry', () => {
+  assert.deepEqual(Object.keys(instance.copy).sort(), ['banlistEntry', 'banlistThreadTitle', 'meetingsThreadTitle', 'rosterThreadTitle']);
+  assert.equal(instance.copy.rosterThreadTitle, 'Season {season}: Roster Report');
+  assert.equal(instance.copy.meetingsThreadTitle, 'Season {season}: Staff Meetings');
+  assert.equal(instance.copy.banlistThreadTitle, 'Season {season}: Banlist');
+  assert.equal(instance.copy.banlistEntry, 'Banned: {character}, {days} days, {rule}. [url={post}]The post that did it.[/url]');
+});
+
+test('every persona, and the instance, carries banEntry lines of at most 280 characters using only {mod}, its forms and {banned}, and no persona repeats the instance\'s', () => {
+  const sets: Array<[string, readonly string[]]> = [['instance', system.stockLines.banEntry ?? []], ...[ontopic, fangame, qualityControl].map((p): [string, readonly string[]] => [p.key, p.stockLines?.banEntry ?? []])];
+  for (const [who, lines] of sets) {
+    if (who === 'instance') assert.equal(lines.length, 3, 'instance: three lines');
+    else assert.ok(lines.length >= 3 && lines.length <= 6, `${who}: three to six lines`);
+    assert.equal(new Set(lines).size, lines.length, `${who}: no line twice`);
+    for (const line of lines) {
+      assert.ok(line.length <= 280, `${who}: ${line.length} characters`);
+      assert.ok(!/DRAFT placeholder/.test(line), `${who}: written`);
+      for (const [, t] of line.matchAll(/\{([^}]+)\}/g)) {
+        const [name, form] = t!.split('.');
+        const ok = name === 'banned' ? form === undefined : name === 'mod' && (form === undefined || (PRONOUN_FORMS as readonly string[]).includes(form));
+        assert.ok(ok, `${who}: {${t}}`);
+      }
+    }
+  }
+  const own = new Set(sets[0]![1]);
+  for (const [who, lines] of sets.slice(1)) for (const line of lines) assert.ok(!own.has(line), `${who} repeats the instance's line`);
+  assert.deepEqual(instanceProblems(instance), []);
 });

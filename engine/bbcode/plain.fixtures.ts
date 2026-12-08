@@ -1,6 +1,6 @@
 /**
  * The plain-words fixtures: BBCode bodies and the plain words each should give, one list for two
- * languages ("Two lists that must agree are one list"). `plain` is `collapse(visibleText(parse(body)))`,
+ * languages ("Two lists that must agree are one list"). `plain` is `collapse(plainText(parse(body)))` (the card walk's text, except that a mention gives `@` and its typed name),
  * which engine/bbcode/plain.test.ts holds against the engine's walk (engine/bbcode/visible.ts over
  * engine/bbcode/parse.ts). tools/bbcode-plain.mjs makes supabase/tests/0117-bbcode-plain.sql from the
  * same list, which holds the database's `bbcode_plain` (supabase/migrations/0117_search.sql) to the
@@ -16,10 +16,18 @@ export interface PlainFixture {
   readonly name: string;
   readonly body: string;
   readonly plain: string;
-  /** An Act id: the excerpt of the quotes of that Act is held to `excerpt` (`excerptText(parse(body), excerptOf)`, and the database's `bbcode_walk(body, excerptOf)`). */
+  /** An Act id: the excerpt of the quotes of that Act is held to `excerpt` (`excerptText(parse(body), excerptOf)`, and the database's `bbcode_walk(body, excerptOf, forged)`). */
   readonly excerptOf?: string;
   /** The excerpt's words, whitespace collapsed; set with `excerptOf`, and '' for a body none of whose quotes count. */
   readonly excerpt?: string;
+  /** Every real quote's Act in the body, lowercase, in the order they open, each once: `quotedActs(parse(body))`, and the database's list (Task 3 of the Part 4 plan holds it to the same). */
+  readonly quotes?: readonly string[];
+  /** For each Act a real quote in the body names (not a cut's Acts), the pieces of each of its quotes in the order their openers stand: `quoteHeld(parse(body))` (engine/bbcode/quoted.ts), and the database's `bbcode_walk(body, null).held`. */
+  readonly held?: Readonly<Record<string, readonly (readonly string[])[]>>;
+  /** The version source of the body: `quoteSource(parse(body))`, and the database's `bbcode_walk(body, null).source`. */
+  readonly source?: string;
+  /** The posts whose quotes in the body are forged (an Act's verdict): `parse(body, undefined, new Set(forged))`, and the database's `bbcode_walk(body, quoted, forged)` and `bbcode_plain(body, forged)`. Every walk of the fixture reads the body with it; absent is none. */
+  readonly forged?: readonly string[];
 }
 
 /** Each run of whitespace (tab to carriage return, and space) becomes one space, and the ends are trimmed. */
@@ -293,12 +301,12 @@ export const PLAIN_FIXTURES: readonly PlainFixture[] = [
   },
   {
     "name": "a tag past the nesting cap is text",
-    "body": "[b][b][b][b][b][b][b][b][b][b][b][b][b][b][b][b][b][b][b][b][b][b][b][b][b][b][b][b][b][b][b][b][b][b]core[/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b]",
+    "body": "[b][b][b][b][b][b][b][b][b][b][b][b][b][b][b][b][b][b]core[/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b]",
     "plain": "[b][b]core[/b][/b]"
   },
   {
     "name": "a tag past the nesting cap with words between",
-    "body": "[i][i][i][i][i][i][i][i][i][i][i][i][i][i][i][i][i][i][i][i][i][i][i][i][i][i][i][i][i][i][i][i][i]a[b]b[/b]c[/i][/i][/i][/i][/i][/i][/i][/i][/i][/i][/i][/i][/i][/i][/i][/i][/i][/i][/i][/i][/i][/i][/i][/i][/i][/i][/i][/i][/i][/i][/i][/i][/i]",
+    "body": "[i][i][i][i][i][i][i][i][i][i][i][i][i][i][i][i][i]a[b]b[/b]c[/i][/i][/i][/i][/i][/i][/i][/i][/i][/i][/i][/i][/i][/i][/i][/i][/i]",
     "plain": "[i]a[b]b[/b]c[/i]"
   },
   {
@@ -1427,18 +1435,18 @@ export const PLAIN_FIXTURES: readonly PlainFixture[] = [
     "plain": "after"
   },
   {
-    "name": "thirty-three centers: the last opener is text",
-    "body": "[center][center][center][center][center][center][center][center][center][center][center][center][center][center][center][center][center][center][center][center][center][center][center][center][center][center][center][center][center][center][center][center][center]x[/center][/center][/center][/center][/center][/center][/center][/center][/center][/center][/center][/center][/center][/center][/center][/center][/center][/center][/center][/center][/center][/center][/center][/center][/center][/center][/center][/center][/center][/center][/center][/center][/center]",
+    "name": "seventeen centers: the last opener is text",
+    "body": "[center][center][center][center][center][center][center][center][center][center][center][center][center][center][center][center][center]x[/center][/center][/center][/center][/center][/center][/center][/center][/center][/center][/center][/center][/center][/center][/center][/center][/center]",
     "plain": "[center]x[/center]"
   },
   {
-    "name": "thirty-three spoilers: the last opener is text",
-    "body": "[spoiler][spoiler][spoiler][spoiler][spoiler][spoiler][spoiler][spoiler][spoiler][spoiler][spoiler][spoiler][spoiler][spoiler][spoiler][spoiler][spoiler][spoiler][spoiler][spoiler][spoiler][spoiler][spoiler][spoiler][spoiler][spoiler][spoiler][spoiler][spoiler][spoiler][spoiler][spoiler][spoiler]x[/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler]",
+    "name": "seventeen spoilers: the last opener is text",
+    "body": "[spoiler][spoiler][spoiler][spoiler][spoiler][spoiler][spoiler][spoiler][spoiler][spoiler][spoiler][spoiler][spoiler][spoiler][spoiler][spoiler][spoiler]x[/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler][/spoiler]",
     "plain": "[spoiler]x[/spoiler]"
   },
   {
-    "name": "thirty-three counterfeits: the last opener is text",
-    "body": "[quote=a][quote=a][quote=a][quote=a][quote=a][quote=a][quote=a][quote=a][quote=a][quote=a][quote=a][quote=a][quote=a][quote=a][quote=a][quote=a][quote=a][quote=a][quote=a][quote=a][quote=a][quote=a][quote=a][quote=a][quote=a][quote=a][quote=a][quote=a][quote=a][quote=a][quote=a][quote=a][quote=a]x[/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote]",
+    "name": "seventeen counterfeits: the last opener is text",
+    "body": "[quote=a][quote=a][quote=a][quote=a][quote=a][quote=a][quote=a][quote=a][quote=a][quote=a][quote=a][quote=a][quote=a][quote=a][quote=a][quote=a][quote=a]x[/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote]",
     "plain": "[quote=a]x[/quote]"
   },
   {
@@ -1772,5 +1780,416 @@ export const PLAIN_FIXTURES: readonly PlainFixture[] = [
     "plain": "just words",
     "excerptOf": "0f8fad5b-d9cb-469f-a165-70867728950e",
     "excerpt": ""
+  },
+  {
+    "name": "quotes: one real quote",
+    "body": "hi [quote=0f8fad5b-d9cb-469f-a165-70867728950e]said[/quote] there",
+    "plain": "hi there",
+    "quotes": ["0f8fad5b-d9cb-469f-a165-70867728950e"]
+  },
+  {
+    "name": "quotes: two of different Acts",
+    "body": "[quote=0f8fad5b-d9cb-469f-a165-70867728950e]one[/quote] [quote=1a2b3c4d-1111-4222-8333-444455556666]two[/quote]",
+    "plain": "",
+    "quotes": ["0f8fad5b-d9cb-469f-a165-70867728950e", "1a2b3c4d-1111-4222-8333-444455556666"]
+  },
+  {
+    "name": "quotes: the same Act twice is listed once",
+    "body": "[quote=0f8fad5b-d9cb-469f-a165-70867728950e]one[/quote] [quote=0f8fad5b-d9cb-469f-a165-70867728950e]two[/quote]",
+    "plain": "",
+    "quotes": ["0f8fad5b-d9cb-469f-a165-70867728950e"]
+  },
+  {
+    "name": "quotes: a real quote inside a real quote of another Act lists both, outer first",
+    "body": "[quote=0f8fad5b-d9cb-469f-a165-70867728950e]a [quote=1a2b3c4d-1111-4222-8333-444455556666]b[/quote][/quote]",
+    "plain": "",
+    "quotes": ["0f8fad5b-d9cb-469f-a165-70867728950e", "1a2b3c4d-1111-4222-8333-444455556666"]
+  },
+  {
+    "name": "quotes: a real quote inside a counterfeit",
+    "body": "[quote=Superman]said [quote=0f8fad5b-d9cb-469f-a165-70867728950e]real[/quote][/quote]",
+    "plain": "said",
+    "quotes": ["0f8fad5b-d9cb-469f-a165-70867728950e"]
+  },
+  {
+    "name": "quotes: inside code, not listed",
+    "body": "[code][quote=0f8fad5b-d9cb-469f-a165-70867728950e]x[/quote][/code]",
+    "plain": "",
+    "quotes": []
+  },
+  {
+    "name": "quotes: inside noparse, not listed",
+    "body": "[noparse][quote=0f8fad5b-d9cb-469f-a165-70867728950e]x[/quote][/noparse]",
+    "plain": "[quote=0f8fad5b-d9cb-469f-a165-70867728950e]x[/quote]",
+    "quotes": []
+  },
+  {
+    "name": "quotes: inside a link",
+    "body": "[url=https://a.example]l[quote=0f8fad5b-d9cb-469f-a165-70867728950e]q[/quote][/url]",
+    "plain": "",
+    "quotes": ["0f8fad5b-d9cb-469f-a165-70867728950e"]
+  },
+  {
+    "name": "quotes: inside a list item",
+    "body": "[list][*]a[quote=0f8fad5b-d9cb-469f-a165-70867728950e]q[/quote][/list]",
+    "plain": "a",
+    "quotes": ["0f8fad5b-d9cb-469f-a165-70867728950e"]
+  },
+  {
+    "name": "quotes: inside a spoiler",
+    "body": "[spoiler][quote=0f8fad5b-d9cb-469f-a165-70867728950e]q[/quote][/spoiler]",
+    "plain": "",
+    "quotes": ["0f8fad5b-d9cb-469f-a165-70867728950e"]
+  },
+  {
+    "name": "quotes: a head with user= is the Act's",
+    "body": "[quote=0f8fad5b-d9cb-469f-a165-70867728950e user=1a2b3c4d-1111-4222-8333-444455556666]q[/quote]",
+    "plain": "",
+    "quotes": ["0f8fad5b-d9cb-469f-a165-70867728950e"]
+  },
+  {
+    "name": "quotes: a quoted head is the Act's",
+    "body": "[quote=\"1a2b3c4d-1111-4222-8333-444455556666\"]q[/quote]",
+    "plain": "",
+    "quotes": ["1a2b3c4d-1111-4222-8333-444455556666"]
+  },
+  {
+    "name": "quotes: an upper-case id is listed lowercase",
+    "body": "[quote=0F8FAD5B-D9CB-469F-A165-70867728950E]q[/quote]",
+    "plain": "",
+    "quotes": ["0f8fad5b-d9cb-469f-a165-70867728950e"]
+  },
+  {
+    "name": "quotes: an unclosed real quote",
+    "body": "x[quote=0f8fad5b-d9cb-469f-a165-70867728950e]left open",
+    "plain": "x",
+    "quotes": ["0f8fad5b-d9cb-469f-a165-70867728950e"]
+  },
+  {
+    "name": "quotes: a real quote past MAX_DEPTH",
+    "body": "[b][b][b][b][b][b][b][b][b][b][b][b][b][b][b][b][b][b][b][b][quote=0f8fad5b-d9cb-469f-a165-70867728950e]q[/quote][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b]",
+    "plain": "[b][b][b][b] [/b][/b][/b][/b]",
+    "quotes": ["0f8fad5b-d9cb-469f-a165-70867728950e"]
+  },
+  {
+    "name": "quotes: a body with none",
+    "body": "just words",
+    "plain": "just words",
+    "quotes": []
+  },
+  {
+    "name": "quotes: a pyramid of real quotes past MAX_DEPTH",
+    "body": "before [quote=00000000-0000-4000-8000-000000000000][quote=00000000-0000-4000-8000-000000000001][quote=00000000-0000-4000-8000-000000000002][quote=00000000-0000-4000-8000-000000000003][quote=00000000-0000-4000-8000-000000000004][quote=00000000-0000-4000-8000-000000000005][quote=00000000-0000-4000-8000-000000000006][quote=00000000-0000-4000-8000-000000000007][quote=00000000-0000-4000-8000-000000000008][quote=00000000-0000-4000-8000-000000000009][quote=00000000-0000-4000-8000-000000000010][quote=00000000-0000-4000-8000-000000000011][quote=00000000-0000-4000-8000-000000000012][quote=00000000-0000-4000-8000-000000000013][quote=00000000-0000-4000-8000-000000000014][quote=00000000-0000-4000-8000-000000000015][quote=00000000-0000-4000-8000-000000000016][quote=00000000-0000-4000-8000-000000000017][quote=00000000-0000-4000-8000-000000000018]deep words[/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote] after",
+    "plain": "before after",
+    "quotes": ["00000000-0000-4000-8000-000000000000", "00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002", "00000000-0000-4000-8000-000000000003", "00000000-0000-4000-8000-000000000004", "00000000-0000-4000-8000-000000000005", "00000000-0000-4000-8000-000000000006", "00000000-0000-4000-8000-000000000007", "00000000-0000-4000-8000-000000000008", "00000000-0000-4000-8000-000000000009", "00000000-0000-4000-8000-000000000010", "00000000-0000-4000-8000-000000000011", "00000000-0000-4000-8000-000000000012", "00000000-0000-4000-8000-000000000013", "00000000-0000-4000-8000-000000000014", "00000000-0000-4000-8000-000000000015", "00000000-0000-4000-8000-000000000016", "00000000-0000-4000-8000-000000000017", "00000000-0000-4000-8000-000000000018"]
+  },
+  {
+    "name": "quotes: a pyramid of real quotes past MAX_DEPTH inside formatting",
+    "body": "[b][b][b][b][b][b][b][b][b][b][b][b][b][b][b][b][quote=00000000-0000-4000-8000-000000000000][quote=00000000-0000-4000-8000-000000000001][quote=00000000-0000-4000-8000-000000000002][quote=00000000-0000-4000-8000-000000000003]deep words[/quote][/quote][/quote][/quote][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b]",
+    "plain": "",
+    "quotes": ["00000000-0000-4000-8000-000000000000", "00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002", "00000000-0000-4000-8000-000000000003"]
+  },
+  {
+    "name": "quotes: a real quote inside a counterfeit past MAX_DEPTH",
+    "body": "[quote=a][quote=a][quote=a][quote=a][quote=a][quote=a][quote=a][quote=a][quote=a][quote=a][quote=a][quote=a][quote=a][quote=a][quote=a][quote=a][quote=a][quote=0f8fad5b-d9cb-469f-a165-70867728950e]deep words[/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote]",
+    "plain": "[quote=a] [/quote]",
+    "quotes": ["0f8fad5b-d9cb-469f-a165-70867728950e"]
+  },
+  {
+    "name": "quotes: nested real quotes inside a cut",
+    "body": "[b][b][b][b][b][b][b][b][b][b][b][b][b][b][b][b][quote=0f8fad5b-d9cb-469f-a165-70867728950e]one[quote=1a2b3c4d-1111-4222-8333-444455556666]two[quote=0f8fad5b-d9cb-469f-a165-70867728950e]three[/quote][quote=6ba7b810-9dad-41d1-80b4-00c04fd430c8]four[/quote][/quote][/quote][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b]",
+    "plain": "",
+    "quotes": ["0f8fad5b-d9cb-469f-a165-70867728950e", "1a2b3c4d-1111-4222-8333-444455556666", "6ba7b810-9dad-41d1-80b4-00c04fd430c8"]
+  },
+  {
+    "name": "quotes: code and noparse inside a cut hold a quote opener",
+    "body": "[b][b][b][b][b][b][b][b][b][b][b][b][b][b][b][b][quote=0f8fad5b-d9cb-469f-a165-70867728950e][code][quote=1a2b3c4d-1111-4222-8333-444455556666]x[/code][noparse][quote=6ba7b810-9dad-41d1-80b4-00c04fd430c8][/noparse]y[/quote][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b]",
+    "plain": "",
+    "quotes": ["0f8fad5b-d9cb-469f-a165-70867728950e"]
+  },
+  {
+    "name": "quotes: an unclosed cut",
+    "body": "[b][b][b][b][b][b][b][b][b][b][b][b][b][b][b][b][quote=0f8fad5b-d9cb-469f-a165-70867728950e]left open [quote=1a2b3c4d-1111-4222-8333-444455556666]deeper",
+    "plain": "",
+    "quotes": ["0f8fad5b-d9cb-469f-a165-70867728950e", "1a2b3c4d-1111-4222-8333-444455556666"]
+  },
+  {
+    "name": "excerpt: an Act quoted only past MAX_DEPTH has none",
+    "body": "x[b][b][b][b][b][b][b][b][b][b][b][b][b][b][b][b][quote=0f8fad5b-d9cb-469f-a165-70867728950e]deep words[/quote][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b]",
+    "plain": "x",
+    "excerptOf": "0f8fad5b-d9cb-469f-a165-70867728950e",
+    "excerpt": "",
+    "quotes": ["0f8fad5b-d9cb-469f-a165-70867728950e"]
+  },
+  {
+    "name": "excerpt: an Act quoted past MAX_DEPTH and shown has only the shown words",
+    "body": "[b][b][b][b][b][b][b][b][b][b][b][b][b][b][b][b][quote=0f8fad5b-d9cb-469f-a165-70867728950e]deep words[/quote][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][/b][quote=0f8fad5b-d9cb-469f-a165-70867728950e]shown words[/quote]",
+    "plain": "",
+    "excerptOf": "0f8fad5b-d9cb-469f-a165-70867728950e",
+    "excerpt": "shown words",
+    "quotes": ["0f8fad5b-d9cb-469f-a165-70867728950e"]
+  },
+  {
+    "name": "quoted: a plain quote",
+    "body": "before [quote=0f8fad5b-d9cb-469f-a165-70867728950e]I do not like Mario[/quote] after",
+    "plain": "before after",
+    "source": "before I do not like Mario after",
+    "held": {"0f8fad5b-d9cb-469f-a165-70867728950e":[["I do not like Mario"]]},
+    "quotes": ["0f8fad5b-d9cb-469f-a165-70867728950e"]
+  },
+  {
+    "name": "quoted: formatting, a link, code, noparse, a list and a spoiler inside one",
+    "body": "[quote=0f8fad5b-d9cb-469f-a165-70867728950e][b]bold[/b] and [i]it[/i] [url=http://a.example/x]a link[/url] [url]http://b.example/y[/url] [code]x < 1[/code] [noparse][b]raw[/b][/noparse] [list][*]one[*]two[/list] [spoiler=Hint]hidden[/spoiler] http://c.example/z[/quote]",
+    "plain": "",
+    "source": "bold and it a link http://b.example/y x < 1 [b]raw[/b] one two Hint hidden http://c.example/z",
+    "held": {"0f8fad5b-d9cb-469f-a165-70867728950e":[["bold and it a link http://b.example/y x < 1 [b]raw[/b] one two Hint hidden http://c.example/z"]]},
+    "quotes": ["0f8fad5b-d9cb-469f-a165-70867728950e"]
+  },
+  {
+    "name": "quoted: a quote nested in a quote: the outer text holds the inner words",
+    "body": "[quote=0f8fad5b-d9cb-469f-a165-70867728950e]outer one [quote=6ba7b810-9dad-41d1-80b4-00c04fd430c8]inner[/quote] outer two[/quote]",
+    "plain": "",
+    "source": "outer one inner outer two",
+    "held": {"0f8fad5b-d9cb-469f-a165-70867728950e":[["outer one inner outer two"]],"6ba7b810-9dad-41d1-80b4-00c04fd430c8":[["inner"]]},
+    "quotes": ["0f8fad5b-d9cb-469f-a165-70867728950e","6ba7b810-9dad-41d1-80b4-00c04fd430c8"]
+  },
+  {
+    "name": "quoted: two quotes of one Act",
+    "body": "[quote=0f8fad5b-d9cb-469f-a165-70867728950e]first[/quote] mid [quote=0f8fad5b-d9cb-469f-a165-70867728950e]second[/quote]",
+    "plain": "mid",
+    "source": "first mid second",
+    "held": {"0f8fad5b-d9cb-469f-a165-70867728950e":[["first"],["second"]]},
+    "quotes": ["0f8fad5b-d9cb-469f-a165-70867728950e"]
+  },
+  {
+    "name": "quoted: an unclosed quote",
+    "body": "[quote=0f8fad5b-d9cb-469f-a165-70867728950e]never closed",
+    "plain": "",
+    "source": "never closed",
+    "held": {"0f8fad5b-d9cb-469f-a165-70867728950e":[["never closed"]]},
+    "quotes": ["0f8fad5b-d9cb-469f-a165-70867728950e"]
+  },
+  {
+    "name": "quoted: a counterfeit is not in held",
+    "body": "[quote=Geno]fake words[/quote] real",
+    "plain": "fake words real",
+    "source": "fake words real",
+    "held": {},
+    "quotes": []
+  },
+  {
+    "name": "quoted: a quote in code is not in held",
+    "body": "[code][quote=0f8fad5b-d9cb-469f-a165-70867728950e]x[/quote][/code]",
+    "plain": "",
+    "source": "[quote=0f8fad5b-d9cb-469f-a165-70867728950e]x[/quote]",
+    "held": {},
+    "quotes": []
+  },
+  {
+    "name": "quoted: a quote holding a cut has two pieces (MAX_DEPTH + 2 deep)",
+    "body": "[quote=0f8fad5b-d9cb-469f-a165-70867728950e][quote=0f8fad5b-d9cb-469f-a165-70867728950e][quote=0f8fad5b-d9cb-469f-a165-70867728950e][quote=0f8fad5b-d9cb-469f-a165-70867728950e][quote=0f8fad5b-d9cb-469f-a165-70867728950e][quote=0f8fad5b-d9cb-469f-a165-70867728950e][quote=0f8fad5b-d9cb-469f-a165-70867728950e][quote=0f8fad5b-d9cb-469f-a165-70867728950e][quote=0f8fad5b-d9cb-469f-a165-70867728950e][quote=0f8fad5b-d9cb-469f-a165-70867728950e][quote=0f8fad5b-d9cb-469f-a165-70867728950e][quote=0f8fad5b-d9cb-469f-a165-70867728950e][quote=0f8fad5b-d9cb-469f-a165-70867728950e][quote=0f8fad5b-d9cb-469f-a165-70867728950e][quote=0f8fad5b-d9cb-469f-a165-70867728950e][quote=0f8fad5b-d9cb-469f-a165-70867728950e]before [quote=6ba7b810-9dad-41d1-80b4-00c04fd430c8][quote=6ba7b810-9dad-41d1-80b4-00c04fd430c8]deep[/quote][/quote] after[/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote]",
+    "plain": "",
+    "source": "before ﷐ after",
+    "held": {"0f8fad5b-d9cb-469f-a165-70867728950e":[["before","after"],["before","after"],["before","after"],["before","after"],["before","after"],["before","after"],["before","after"],["before","after"],["before","after"],["before","after"],["before","after"],["before","after"],["before","after"],["before","after"],["before","after"],["before","after"]]},
+    "quotes": ["0f8fad5b-d9cb-469f-a165-70867728950e","6ba7b810-9dad-41d1-80b4-00c04fd430c8"]
+  },
+  {
+    "name": "quoted: a leading and a trailing ellipsis go and a middle one stays",
+    "body": "[quote=0f8fad5b-d9cb-469f-a165-70867728950e]... and then ... so it goes …[/quote]",
+    "plain": "",
+    "source": "and then ... so it goes",
+    "held": {"0f8fad5b-d9cb-469f-a165-70867728950e":[["and then ... so it goes"]]},
+    "quotes": ["0f8fad5b-d9cb-469f-a165-70867728950e"]
+  },
+  {
+    "name": "quoted: spacing and line breaks are one space",
+    "body": "[quote=0f8fad5b-d9cb-469f-a165-70867728950e]  spaced \n\n  out\t words  [/quote]",
+    "plain": "",
+    "source": "spaced out words",
+    "held": {"0f8fad5b-d9cb-469f-a165-70867728950e":[["spaced out words"]]},
+    "quotes": ["0f8fad5b-d9cb-469f-a165-70867728950e"]
+  },
+  {
+    "name": "quoted: a decomposed letter is composed (NFC)",
+    "body": "[quote=0f8fad5b-d9cb-469f-a165-70867728950e]café[/quote]",
+    "plain": "",
+    "source": "café",
+    "held": {"0f8fad5b-d9cb-469f-a165-70867728950e":[["café"]]},
+    "quotes": ["0f8fad5b-d9cb-469f-a165-70867728950e"]
+  },
+  {
+    "name": "quoted: a run of twelve letters is eight",
+    "body": "[quote=0f8fad5b-d9cb-469f-a165-70867728950e]noooooooooooo![/quote]",
+    "plain": "",
+    "source": "noooooooo!",
+    "held": {"0f8fad5b-d9cb-469f-a165-70867728950e":[["noooooooo!"]]},
+    "quotes": ["0f8fad5b-d9cb-469f-a165-70867728950e"]
+  },
+  {
+    "name": "quoted: whitespace of other scripts is one space",
+    "body": "[quote=0f8fad5b-d9cb-469f-a165-70867728950e]a　b c[/quote]",
+    "plain": "",
+    "source": "a b c",
+    "held": {"0f8fad5b-d9cb-469f-a165-70867728950e":[["a b c"]]},
+    "quotes": ["0f8fad5b-d9cb-469f-a165-70867728950e"]
+  },
+  {
+    "name": "quoted: an empty quote has no pieces",
+    "body": "[quote=0f8fad5b-d9cb-469f-a165-70867728950e][/quote]",
+    "plain": "",
+    "source": "",
+    "held": {"0f8fad5b-d9cb-469f-a165-70867728950e":[[]]},
+    "quotes": ["0f8fad5b-d9cb-469f-a165-70867728950e"]
+  },
+  {
+    "name": "quoted: a spoiler with no title shows the default one, and a link that is no link stays as written",
+    "body": "[quote=0f8fad5b-d9cb-469f-a165-70867728950e][spoiler]x[/spoiler] [url]not a link[/url] [quote=Geno]fake[/quote][/quote]",
+    "plain": "",
+    "source": "Spoiler x [url]not a link[/url] fake",
+    "held": {"0f8fad5b-d9cb-469f-a165-70867728950e":[["Spoiler x [url]not a link[/url] fake"]]},
+    "quotes": ["0f8fad5b-d9cb-469f-a165-70867728950e"]
+  },
+  {
+    "name": "quoted: a real quote after a cut is held and the cut's Act is not",
+    "body": "[quote=0f8fad5b-d9cb-469f-a165-70867728950e][quote=0f8fad5b-d9cb-469f-a165-70867728950e][quote=0f8fad5b-d9cb-469f-a165-70867728950e][quote=0f8fad5b-d9cb-469f-a165-70867728950e][quote=0f8fad5b-d9cb-469f-a165-70867728950e][quote=0f8fad5b-d9cb-469f-a165-70867728950e][quote=0f8fad5b-d9cb-469f-a165-70867728950e][quote=0f8fad5b-d9cb-469f-a165-70867728950e][quote=0f8fad5b-d9cb-469f-a165-70867728950e][quote=0f8fad5b-d9cb-469f-a165-70867728950e][quote=0f8fad5b-d9cb-469f-a165-70867728950e][quote=0f8fad5b-d9cb-469f-a165-70867728950e][quote=0f8fad5b-d9cb-469f-a165-70867728950e][quote=0f8fad5b-d9cb-469f-a165-70867728950e][quote=0f8fad5b-d9cb-469f-a165-70867728950e][quote=0f8fad5b-d9cb-469f-a165-70867728950e][quote=6ba7b810-9dad-41d1-80b4-00c04fd430c8]c[/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][/quote][quote=0f8fad5b-d9cb-469f-a165-70867728950e]late[/quote]",
+    "plain": "",
+    "source": "﷐ late",
+    "held": {"0f8fad5b-d9cb-469f-a165-70867728950e": [["", ""], ["", ""], ["", ""], ["", ""], ["", ""], ["", ""], ["", ""], ["", ""], ["", ""], ["", ""], ["", ""], ["", ""], ["", ""], ["", ""], ["", ""], ["", ""], ["late"]]},
+    "quotes": ["0f8fad5b-d9cb-469f-a165-70867728950e", "6ba7b810-9dad-41d1-80b4-00c04fd430c8"]
+  },
+  {
+    "name": "forged: a forged quote's words are the post's own and not the excerpt's",
+    "body": "before [quote=0f8fad5b-d9cb-469f-a165-70867728950e]made up[/quote] after",
+    "plain": "before made up after",
+    "forged": ["0f8fad5b-d9cb-469f-a165-70867728950e"],
+    "excerptOf": "0f8fad5b-d9cb-469f-a165-70867728950e",
+    "excerpt": "",
+    "source": "before made up after",
+    "held": {},
+    "quotes": []
+  },
+  {
+    "name": "forged: a forged quote beside an authentic one of another post",
+    "body": "[quote=0f8fad5b-d9cb-469f-a165-70867728950e]fake[/quote] [quote=6ba7b810-9dad-41d1-80b4-00c04fd430c8]real[/quote]",
+    "plain": "fake",
+    "forged": ["0f8fad5b-d9cb-469f-a165-70867728950e"],
+    "excerptOf": "6ba7b810-9dad-41d1-80b4-00c04fd430c8",
+    "excerpt": "real",
+    "source": "fake real",
+    "held": {"6ba7b810-9dad-41d1-80b4-00c04fd430c8": [["real"]]},
+    "quotes": ["6ba7b810-9dad-41d1-80b4-00c04fd430c8"]
+  },
+  {
+    "name": "forged: every quote of a forged post in the body is a counterfeit, whatever its letters",
+    "body": "[quote=0f8fad5b-d9cb-469f-a165-70867728950e]one[/quote] [quote=0F8FAD5B-D9CB-469F-A165-70867728950E]two[/quote] [quote=6ba7b810-9dad-41d1-80b4-00c04fd430c8]three[/quote]",
+    "plain": "one two",
+    "forged": ["0f8fad5b-d9cb-469f-a165-70867728950e"],
+    "source": "one two three",
+    "held": {"6ba7b810-9dad-41d1-80b4-00c04fd430c8": [["three"]]},
+    "quotes": ["6ba7b810-9dad-41d1-80b4-00c04fd430c8"]
+  },
+  {
+    "name": "forged: a forged quote inside an authentic one is part of its words",
+    "body": "[quote=6ba7b810-9dad-41d1-80b4-00c04fd430c8]outer [quote=0f8fad5b-d9cb-469f-a165-70867728950e]inner[/quote] end[/quote]",
+    "plain": "",
+    "forged": ["0f8fad5b-d9cb-469f-a165-70867728950e"],
+    "source": "outer inner end",
+    "held": {"6ba7b810-9dad-41d1-80b4-00c04fd430c8": [["outer inner end"]]},
+    "quotes": ["6ba7b810-9dad-41d1-80b4-00c04fd430c8"]
+  },
+  {
+    "name": "mention: a mention reads as @ and its typed name",
+    "body": "hi @[Pipewrench II](3f2504e0-4f89-41d3-9a0c-0305e82c3301) there",
+    "plain": "hi @Pipewrench II there"
+  },
+  {
+    "name": "mention: at the very start of the body",
+    "body": "@[x](3f2504e0-4f89-41d3-9a0c-0305e82c3301)",
+    "plain": "@x"
+  },
+  {
+    "name": "mention: an @ after a letter is text",
+    "body": "me@[x](3f2504e0-4f89-41d3-9a0c-0305e82c3301)",
+    "plain": "me@[x](3f2504e0-4f89-41d3-9a0c-0305e82c3301)"
+  },
+  {
+    "name": "mention: an @ after a non-ASCII letter is a mention (the rule is ASCII letters and digits, stated without a locale)",
+    "body": "é@[x](3f2504e0-4f89-41d3-9a0c-0305e82c3301)",
+    "plain": "é@x"
+  },
+  {
+    "name": "mention: an @ after a non-ASCII digit is a mention",
+    "body": "²@[x](3f2504e0-4f89-41d3-9a0c-0305e82c3301)",
+    "plain": "²@x"
+  },
+  {
+    "name": "mention: an @ after an ASCII digit is text",
+    "body": "7@[x](3f2504e0-4f89-41d3-9a0c-0305e82c3301)",
+    "plain": "7@[x](3f2504e0-4f89-41d3-9a0c-0305e82c3301)"
+  },
+  {
+    "name": "mention: an empty name is text",
+    "body": "@[](3f2504e0-4f89-41d3-9a0c-0305e82c3301)",
+    "plain": "@[](3f2504e0-4f89-41d3-9a0c-0305e82c3301)"
+  },
+  {
+    "name": "mention: a 41-character name is text",
+    "body": "@[nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn](3f2504e0-4f89-41d3-9a0c-0305e82c3301)",
+    "plain": "@[nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn](3f2504e0-4f89-41d3-9a0c-0305e82c3301)"
+  },
+  {
+    "name": "mention: a name with a line break is text",
+    "body": "@[a\nb](3f2504e0-4f89-41d3-9a0c-0305e82c3301)",
+    "plain": "@[a b](3f2504e0-4f89-41d3-9a0c-0305e82c3301)"
+  },
+  {
+    "name": "mention: an id that is not a UUID is text",
+    "body": "@[x](not-a-uuid)",
+    "plain": "@[x](not-a-uuid)"
+  },
+  {
+    "name": "mention: an id in capitals is a mention",
+    "body": "@[x](3F2504E0-4F89-41D3-9A0C-0305E82C3301)",
+    "plain": "@x"
+  },
+  {
+    "name": "mention: a name that is a tag name is a mention",
+    "body": "@[b](3f2504e0-4f89-41d3-9a0c-0305e82c3301)",
+    "plain": "@b"
+  },
+  {
+    "name": "mention: inside code is code, not in plain",
+    "body": "[code]@[x](3f2504e0-4f89-41d3-9a0c-0305e82c3301)[/code]",
+    "plain": ""
+  },
+  {
+    "name": "mention: inside a link is text inside the link, not in plain",
+    "body": "[url=https://a.b]@[x](3f2504e0-4f89-41d3-9a0c-0305e82c3301)[/url]",
+    "plain": ""
+  },
+  {
+    "name": "mention: inside an inline spoiler is text",
+    "body": "[ispoiler]@[x](3f2504e0-4f89-41d3-9a0c-0305e82c3301)[/ispoiler]",
+    "plain": "@[x](3f2504e0-4f89-41d3-9a0c-0305e82c3301)"
+  },
+  {
+    "name": "mention: inside bold is a mention",
+    "body": "[b]@[x](3f2504e0-4f89-41d3-9a0c-0305e82c3301)[/b]",
+    "plain": "@x"
+  },
+  {
+    "name": "mention: a quote holding a mention holds one separator in its place",
+    "body": "x [quote=0f8fad5b-d9cb-469f-a165-70867728950e]one @[a](3f2504e0-4f89-41d3-9a0c-0305e82c3301)two[/quote] y",
+    "plain": "x y",
+    "source": "x one two y",
+    "held": {"0f8fad5b-d9cb-469f-a165-70867728950e":[["one two"]]},
+    "quotes": ["0f8fad5b-d9cb-469f-a165-70867728950e"]
+  },
+  {
+    "name": "mention: the source gives a mention one separator and none of its words",
+    "body": ".@[a](3f2504e0-4f89-41d3-9a0c-0305e82c3301)b",
+    "plain": ".@ab",
+    "source": ". b",
+    "held": {}
   }
 ];

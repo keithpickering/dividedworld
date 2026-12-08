@@ -14,12 +14,14 @@
  * one state and stays there.
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
+import { cardOf } from '../../../../engine/ui/story.tsx';
 import type { Fake } from '../../../../engine/ui/data/fake.ts';
 import { Frame } from '../../../../engine/ui/frame/Frame.tsx';
 import { useLocation } from '../../../../engine/ui/router.tsx';
 import { ThreadScreen } from '../../../../engine/ui/thread/Thread.tsx';
+import { packStroke } from '../../cards/whoops/points.ts';
 import { BRUSH_PX, brushOf } from '../../cards/whoops/scrub.ts';
 import { HoldStage, type HoldStageValue } from '../stick-around/Effect.tsx';
 import { LoadedThread } from '../../../../engine/ui/loaded.tsx';
@@ -29,15 +31,26 @@ const ORANGE = '#ff9f43';
 const YELLOW = '#ffd93d';
 const LONG_NAME = 'Professor Hootenanny McGillicuddy III';
 
+/** The layered card: Whoops!. */
+const WHOOPS = 'whoops';
+/** The takeover card: Stick Around. */
+const STICK_AROUND = 'stick-around';
+/** The other three kinds of the five-kinds scene, in the order they are played: Force Field, Autocorrect, Glitter Bomb. */
+const OTHER_KINDS = ['force-field', 'autocorrect', 'glitter-bomb'];
+
 /** `as-is` keeps the moment's own signed-in player (the Hold board's, a reader who is held). */
 type Viewer = 'reader' | 'author' | 'as-is';
 type Open = 'none' | 'whoops' | 'stick-around';
 
-/* Strokes across the top band of a 988x330 body, in shares with its aspect, a brush apart: enough to wash part of a splat, never all of it. */
+/* Strokes across the top of a 988x330 body, in shares with its aspect, a brush apart, packed as the card saves them: 18 rows, each washed three times. A pass takes `WASH_TAKES` of the field and not all of what it touches (docs/plans/2026-11-12-whoops-ink-field-design.md), so this leaves the top layer 97% washed on the desktop (the headline's 32%) and 32% on the phone, part of a splat and never all of it. */
 const WHERE = brushOf(BRUSH_PX, { w: 988, h: 330 });
-const PARTLY = Array.from({ length: 14 }, (_, i) => {
-  const y = 0.05 + i * (WHERE.width * WHERE.aspect) * 0.7;
-  return { tool: 'wash' as const, ...WHERE, points: [[0, y], [1, y]] as [number, number][] };
+const STEP = 0.7;
+const ROWS = 18;
+const PASSES = 3;
+const PARTLY = Array.from({ length: ROWS * PASSES }, (_, n) => {
+  const i = n % ROWS;
+  const y = 0.05 + i * (WHERE.width * WHERE.aspect) * STEP;
+  return packStroke({ tool: 'wash', ...WHERE, points: [[0, y], [1, y]] });
 });
 
 /**
@@ -47,6 +60,10 @@ const PARTLY = Array.from({ length: 14 }, (_, i) => {
 function useSeeded(thread: string | null, viewer: Viewer, post: number, stickAround: boolean, clean = false, five = false): boolean {
   const { api, instance } = useKayfa();
   const [ready, setReady] = useState(false);
+  /* Looked up in render, so a key the instance lacks fails the story there and is not swallowed by the seeder's catch. */
+  const whoops = cardOf(instance.cards, WHOOPS).key;
+  const hold = cardOf(instance.cards, STICK_AROUND).key;
+  const others = useMemo(() => (five ? OTHER_KINDS.map((k) => cardOf(instance.cards, k)) : []), [instance, five]);
   useEffect(() => {
     if (thread === null) return;
     let live = true;
@@ -59,10 +76,7 @@ function useSeeded(thread: string | null, viewer: Viewer, post: number, stickAro
       const pipewrench = by(43);
       const gloomba = by(45) ?? by(38);
       if (!target || !pipewrench || !gloomba) throw new Error('the boards fixture has no post to play on, or no #43, and no #45 or #38');
-      const whoops = instance.cards.find((c) => c.name === 'Whoops!')?.key;
-      const hold = instance.cards.find((c) => c.name === 'Stick Around')?.key;
-      if (!whoops || !hold) throw new Error('the instance has no Whoops! or Stick Around');
-      const played = (await api.cardsOn(target.id, 8)).filter((a) => a.currentPayload.card === whoops);
+      const played = (await api.postPlays([target.id])).plays.filter((a) => a.currentPayload.card === whoops);
       let bottom = played[0]?.id ?? null;
       const kinds = instance.reactions.map((r) => r.key);
       let fans = 0;
@@ -90,9 +104,7 @@ function useSeeded(thread: string | null, viewer: Viewer, post: number, stickAro
        * most drawn kind first (Whoops!) and then the newest, so these are played oldest first and Stick Around, below, last: the tabs stand in the board's order.
        */
       if (five) {
-        for (const name of ['Force Field', 'Autocorrect', 'Glitter Bomb']) {
-          const key = instance.cards.find((c) => c.name === name)?.key;
-          if (!key) throw new Error(`the instance has no ${name}`);
+        for (const { key, name } of others) {
           fake.clock.advance(MINUTE);
           fake.seed.card(pipewrench, target.id, key, { message: `${name}, as one of five kinds` });
         }
@@ -119,7 +131,7 @@ function useSeeded(thread: string | null, viewer: Viewer, post: number, stickAro
       /* A seed refused leaves the story loading (aria-busy), and says why, rather than drawing a state its name does not. */
     })().catch((e: unknown) => { console.error('the Lens story could not be seeded', e); });
     return () => { live = false; };
-  }, [api, instance, thread, viewer, post, stickAround, clean, five]);
+  }, [api, instance, thread, viewer, post, stickAround, clean, five, whoops, hold, others]);
   return ready;
 }
 
@@ -150,7 +162,7 @@ function Post({ viewer, open, who, landed = false, five = false }: Props) {
   const { instance } = useKayfa();
   const thread = /^\/t\/([^/]+)/u.exec(useLocation().path)?.[1] ?? null;
   const ready = useSeeded(thread, viewer, 41, true, landed, five);
-  const card = open === 'none' ? null : instance.cards.find((c) => c.name === (open === 'whoops' ? 'Whoops!' : 'Stick Around'))?.key ?? null;
+  const card = open === 'none' ? null : cardOf(instance.cards, open === 'whoops' ? WHOOPS : STICK_AROUND).key;
   const stage: HoldStageValue = { mode: 'thread' };
   return (
     <Frame>

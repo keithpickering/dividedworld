@@ -16,8 +16,8 @@
  * lacks (the manifest is wrong), a `buildName` that matches nothing in the build.
  */
 
-/** How a landmark's box is compared: `full` (the default), x and y only, y and height only, width and height only, x and width only (`across`), horizontal center and y (`center`, for a box whose width follows its words), or not at all. */
-export type BoxMode = 'full' | 'position' | 'height' | 'size' | 'across' | 'center' | 'none';
+/** How a landmark's box is compared: `full` (the default), x and y only, y and height only, height only (`tall`, a part whose place stands under rows only the build draws, so only its height is the board's), width and height only, x and width only (`across`), horizontal center and y (`center`, for a box whose width follows its words), or not at all. */
+export type BoxMode = 'full' | 'position' | 'height' | 'tall' | 'size' | 'across' | 'center' | 'none';
 
 export interface Landmark {
   /** Names the landmark in a snapshot and a report; unique in its manifest. */
@@ -28,7 +28,7 @@ export interface Landmark {
   readonly name: string;
   /** The build's accessible name where a decision makes it differ from the board's. */
   readonly buildName?: string;
-  /** The build's role where a decision makes it differ from the board's (the board draws a link where the build has a button). */
+  /** The build's role where a decision makes it differ from the board's (the board draws a link where the build has a button, or bare text where the build has a group: `text` on one side only is allowed). */
   readonly buildRole?: string;
   /** Another landmark's id: the search is made inside that one. */
   readonly within?: string;
@@ -63,6 +63,17 @@ export interface Landmark {
    * held to it, and the rest of its type to the board's.
    */
   readonly buildSize?: number;
+  /**
+   * The build's weight, letter-spacing (px), color and font family where a decision moves them off the board's (the glass type scale, a theme's lettering): where it
+   * gives a field the build is held to that value (spacing within `SPACING_TOLERANCE`, family by its first name without case) and the board's is not compared; the fields it
+   * leaves out are held to the board's. A value that is the board's own is a departure that is none, and fails.
+   */
+  readonly buildType?: { readonly weight?: number; readonly letterSpacing?: number; readonly color?: string; readonly family?: string };
+  /**
+   * A CSS selector for the build's element whose whole text is this landmark's words, for a text the build wraps in an inner span (a Chrome button's label, a
+   * skewed button's upright label): `getByText` lands on the innermost element, the label, where the board's box is the button. Only with role `text`.
+   */
+  readonly buildSelector?: string;
 }
 
 export interface BoardManifest {
@@ -83,6 +94,13 @@ export interface BoardManifest {
    * has one build for each. A side has its own build, presses and landmarks; its ids stand alone.
    */
   readonly also?: readonly BoardSide[];
+  /**
+   * A theme's recoloring of the board's inks, as pairs of a board ink and the build ink that replaced it: a landmark whose board color is
+   * a pair's first may stand in the build in that pair's second, and a board ink may pair with more than one (House's black is now its
+   * text and its links). A landmark's `buildType.color` is still the one color it is held to. Each pair is a decision of a design, and
+   * the manifest that gives them says which.
+   */
+  readonly inks?: readonly (readonly [board: string, build: string])[];
 }
 
 /**
@@ -143,7 +161,8 @@ const mismatch = (landmark: string, field: string, board: string, build: string,
 });
 
 /** `rgb(r, g, b)`, `rgba(r, g, b, a)`, `rgb(r g b / a)` (channels may be percents), a hex color or `transparent`, as channels 0-255 and alpha 0-1; null when unreadable. */
-function parseColor(value: string): { r: number; g: number; b: number; a: number } | null {
+type Rgba = { r: number; g: number; b: number; a: number };
+function parseColor(value: string): Rgba | null {
   const text = value.trim().toLowerCase();
   if (text === 'transparent') return { r: 0, g: 0, b: 0, a: 0 };
   const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/.exec(text);
@@ -170,7 +189,7 @@ function compareBox(id: string, mode: BoxMode, board: Box, build: Box, origin?: 
   if (mode === 'across') fields.push({ name: 'x', tolerance: POSITION_TOLERANCE }, { name: 'width', tolerance: SIZE_TOLERANCE });
   if (mode === 'height') fields.push({ name: 'y', tolerance: POSITION_TOLERANCE });
   if (mode === 'full' || mode === 'size') fields.push({ name: 'width', tolerance: SIZE_TOLERANCE }, { name: 'height', tolerance: SIZE_TOLERANCE });
-  if (mode === 'height') fields.push({ name: 'height', tolerance: SIZE_TOLERANCE });
+  if (mode === 'height' || mode === 'tall') fields.push({ name: 'height', tolerance: SIZE_TOLERANCE });
   const measured = origin === undefined ? '' : `, measured from ${origin}`;
   if (mode === 'center') {
     const centers: { name: string; board: number; build: number; tolerance: number }[] = [
@@ -187,19 +206,50 @@ function compareBox(id: string, mode: BoxMode, board: Box, build: Box, origin?: 
 /** A box's place as an offset from another's top-left. */
 const offsetFrom = (box: Box, origin: Box, edge: 'top' | 'bottom' = 'top'): Box => ({ ...box, x: box.x - origin.x, y: box.y - origin.y - (edge === 'bottom' ? origin.height : 0) });
 
-function compareType(id: string, board: TypeRead, build: TypeRead, decidedSize?: number): Mismatch[] {
+function compareType(id: string, board: TypeRead, build: TypeRead, decidedSize?: number, decided?: Landmark['buildType'], inks?: BoardManifest['inks']): Mismatch[] {
   const out: Mismatch[] = [];
-  if (firstFamily(board.family) !== firstFamily(build.family)) out.push(mismatch(id, 'font-family', board.family, build.family));
+  if (decided?.family !== undefined) {
+    if (firstFamily(decided.family) === firstFamily(board.family)) out.push({ ...mismatch(id, 'font-family', board.family, board.family, `a departure that is none: the manifest's buildType names the board's own font-family ${board.family}`) });
+    else if (firstFamily(decided.family) !== firstFamily(build.family)) out.push({ ...mismatch(id, 'font-family', decided.family, build.family), message: `${id}: font-family is ${build.family} in the build, ${decided.family} by decision` });
+  } else if (firstFamily(board.family) !== firstFamily(build.family)) out.push(mismatch(id, 'font-family', board.family, build.family));
   if (decidedSize !== undefined) {
     if (build.size !== decidedSize) out.push({ ...mismatch(id, 'font-size', String(decidedSize), String(build.size)), message: `${id}: font-size is ${build.size} in the build, ${decidedSize} by decision` });
   } else if (board.size !== build.size) out.push(mismatch(id, 'font-size', String(board.size), String(build.size)));
-  if (board.weight !== build.weight) out.push(mismatch(id, 'font-weight', String(board.weight), String(build.weight)));
-  const a = parseColor(board.color);
-  const b = parseColor(build.color);
-  if (!a || !b) out.push(mismatch(id, 'color', board.color, build.color, 'a color that cannot be read'));
-  else if (a.a !== 1 || b.a !== 1) out.push(mismatch(id, 'color', board.color, build.color, 'a translucent color is not an opaque match'));
-  else if (a.r !== b.r || a.g !== b.g || a.b !== b.b) out.push(mismatch(id, 'color', board.color, build.color));
-  if (Math.abs(board.letterSpacing - build.letterSpacing) > SPACING_TOLERANCE) {
+  const none = (field: string, value: string) => mismatch(id, field, value, value, `a departure that is none: the manifest's buildType names the board's own ${field} ${value}`);
+  const by = (field: string, want: string, got: string): Mismatch => ({ ...mismatch(id, field, want, got), message: `${id}: ${field} is ${got} in the build, ${want} by decision` });
+  if (decided?.weight !== undefined) {
+    if (decided.weight === board.weight) out.push(none('font-weight', String(board.weight)));
+    else if (build.weight !== decided.weight) out.push(by('font-weight', String(decided.weight), String(build.weight)));
+  } else if (board.weight !== build.weight) out.push(mismatch(id, 'font-weight', String(board.weight), String(build.weight)));
+  if (decided?.color !== undefined) {
+    const want = parseColor(decided.color);
+    const a = parseColor(board.color);
+    const b = parseColor(build.color);
+    if (!want || !a || !b) out.push(mismatch(id, 'color', decided.color, build.color, 'a color that cannot be read'));
+    else if (a.a === 1 && a.r === want.r && a.g === want.g && a.b === want.b) out.push(none('color', board.color));
+    else if (b.a !== 1 || want.a !== 1) out.push(mismatch(id, 'color', decided.color, build.color, 'a translucent color is not an opaque match'));
+    else if (b.r !== want.r || b.g !== want.g || b.b !== want.b) out.push(by('color', decided.color, build.color));
+  } else {
+    const a = parseColor(board.color);
+    const b = parseColor(build.color);
+    const same = (x: Rgba, y: Rgba) => x.r === y.r && x.g === y.g && x.b === y.b && x.a === y.a;
+    const pairs = (inks ?? []).map(([from, to]) => ({ from: parseColor(from), to: parseColor(to), text: `${from} to ${to}` }));
+    const unread = pairs.find((p) => !p.from || !p.to);
+    const paired = a ? pairs.filter((p) => p.from && same(p.from, a)).map((p) => p.to!) : [];
+    if (!a || !b) out.push(mismatch(id, 'color', board.color, build.color, 'a color that cannot be read'));
+    else if (unread) out.push(mismatch(id, 'color', board.color, build.color, `a color that cannot be read in the manifest's inks: ${unread.text}`));
+    else if (a.a !== 1 || b.a !== 1) out.push(mismatch(id, 'color', board.color, build.color, 'a translucent color is not an opaque match'));
+    else if (!same(a, b) && !paired.some((p) => same(p, b))) {
+      const named = paired.map((p) => `rgb(${p.r}, ${p.g}, ${p.b})`).join(' or ');
+      out.push(mismatch(id, 'color', board.color, build.color, named ? `nor ${named}, the ink the manifest pairs with it` : ''));
+    }
+  }
+  if (decided?.letterSpacing !== undefined) {
+    if (Math.abs(decided.letterSpacing - board.letterSpacing) <= SPACING_TOLERANCE) out.push(none('letter-spacing', String(board.letterSpacing)));
+    else if (Math.abs(decided.letterSpacing - build.letterSpacing) > SPACING_TOLERANCE) {
+      out.push({ ...mismatch(id, 'letter-spacing', String(decided.letterSpacing), String(build.letterSpacing)), message: `${id}: letter-spacing is ${build.letterSpacing} in the build, ${decided.letterSpacing} by decision (more than ${SPACING_TOLERANCE}px apart)` });
+    }
+  } else if (Math.abs(board.letterSpacing - build.letterSpacing) > SPACING_TOLERANCE) {
     out.push(mismatch(id, 'letter-spacing', String(board.letterSpacing), String(build.letterSpacing), `more than ${SPACING_TOLERANCE}px apart`));
   }
   return out;
@@ -234,7 +284,7 @@ export function compareBoard(board: Snapshot, build: Snapshot, manifest: BoardMa
       } else if (b.box && u.box) out.push(...compareBox(l.id, l.box ?? 'full', offsetFrom(b.box, ob.box, l.originEdge), shifted(offsetFrom(u.box, ou.box, l.originEdge)), l.originEdge === 'bottom' ? `the bottom of ${l.origin}` : l.origin));
     } else if (b.box && u.box) out.push(...compareBox(l.id, l.box ?? 'full', b.box, shifted(u.box)));
     if (l.type !== false) {
-      if (b.type && u.type) out.push(...compareType(l.id, b.type, u.type, l.buildSize));
+      if (b.type && u.type) out.push(...compareType(l.id, b.type, u.type, l.buildSize, l.buildType, manifest.inks));
       else if (b.type || u.type) out.push(mismatch(l.id, 'font', b.type ? 'text' : 'no text', u.type ? 'text' : 'no text', 'one side has no text to read'));
     }
   }

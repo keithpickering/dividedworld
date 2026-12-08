@@ -2,12 +2,19 @@ import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { parse } from '../../bbcode/parse.ts';
+import { PLAIN_FIXTURES } from '../../bbcode/plain.fixtures.ts';
+import { holds, quoteHeld, quoteSource, quoteWords } from '../../bbcode/quoted.ts';
 import { openThread, replyBox, threadWorld } from '../composer/support.tsx';
 import { quoteText } from '../composer/text.ts';
 import { readRange } from './SelectionQuote.tsx';
 import { render } from '@testing-library/react';
 import { BbCode } from '../bbcode/render.tsx';
 import { RouterProvider } from '../router.tsx';
+import { SelectionQuote } from './SelectionQuote.tsx';
+import { createCovers, registerCovers } from '../cards/obscure.ts';
+import type { Act } from '../data/api.ts';
+import { KayfaProvider, type Kayfa } from '../context.tsx';
+import { codewordHash } from '../../rules/emoji.ts';
 
 beforeEach(() => {
   vi.stubGlobal('IntersectionObserver', class { observe() {} unobserve() {} disconnect() {} takeRecords() { return []; } });
@@ -33,6 +40,12 @@ describe('what a selection reads as (readRange)', () => {
     const [one] = page('hello brave world');
     const t = one!.firstChild!;
     expect(readRange(range(t, 6, t, 11))).toMatchObject({ seq: 1, text: 'brave', body: one });
+  });
+
+  test('a selection inside a reply drawn under a post is that reply\'s words, by the number it carries as its own', () => {
+    document.body.innerHTML = '<article class="kb-act" data-kb-seq="3"><div class="kb-bb">parent words</div></article><article class="kb-act" data-kb-under="" data-kb-cut-seq="46"><div class="kb-bb">excuse me please</div></article>';
+    const t = document.querySelectorAll('.kb-bb')[1]!.firstChild!;
+    expect(readRange(range(t, 0, t, 6))).toMatchObject({ seq: 46, text: 'excuse' });
   });
 
   test('a selection across two posts, or outside a body, reads as nothing', () => {
@@ -145,6 +158,27 @@ describe('chrome and layers are not quoted (data-kb-quotable)', () => {
     expect(readRange(range(moment!.firstChild!, 0, moment!.firstChild!, 5))).toBeNull();
     expect(readRange(range(history!.firstChild!, 0, history!.firstChild!, 5))).toBeNull();
     expect(readRange(range(now!.firstChild!, 0, now!.firstChild!, 3))?.text).toBe('now');
+  });
+});
+
+describe('a gap that holds a hidden line (a note drawn under a phrase) is not the words of the post', () => {
+  /* The shape of an instance's gap: a plain inline element with the marks, its line of text inside. */
+  const GAP = '<span data-kb-quotable="hidden">the note line</span>';
+
+  test('a selection across it quotes the words of the post without the hidden line', () => {
+    const [one] = page(`before the phrase${GAP} and after`);
+    expect(readRange(range(one!, 0, one!, one!.childNodes.length))?.text).toBe('before the phrase and after');
+    const gapText = one!.querySelector('[data-kb-quotable="hidden"]')!.firstChild!;
+    expect(readRange(range(one!.firstChild!, 3, one!.lastChild!, 4))?.text).toBe('ore the phrase and');
+    expect(gapText.textContent).toBe('the note line');
+  });
+
+  test('a selection that starts or ends inside it is no selection of the post', () => {
+    const [one] = page(`before the phrase${GAP} and after`);
+    const gapText = one!.querySelector('[data-kb-quotable="hidden"]')!.firstChild!;
+    expect(readRange(range(gapText, 2, one!.lastChild!, 4))).toBeNull();
+    expect(readRange(range(one!.firstChild!, 3, gapText, 5))).toBeNull();
+    expect(readRange(range(gapText, 0, gapText, 3))).toBeNull();
   });
 });
 
@@ -277,5 +311,247 @@ describe('the Quote button on the thread', () => {
     expect(value).toContain(`[quote=${id}]`);
     expect(value).not.toContain('butler');
     expect(value).toContain('all along');
+  });
+});
+
+
+/* The Quote button never makes a forged quote (docs/plans/2026-11-20-forged-quotes-design.md, section 4): whatever words of a post it quotes, those words are in the post. Random posts are built from the
+   fixtures' bodies (the plain-words fixtures, one list for both languages), with a seeded generator so a failure reproduces. A highlight is drawn with every spoiler opened (a shut spoiler's body is not read, and is not what this asks), and a Lens layer is not drawn at all. A fixture that nests eight tags or more is left out: wrapping such a post in one more quote can push a counterfeit past the parser's cap, where it reads as text (reported with this task). */
+describe('the Quote button\'s text is never forged (a property)', () => {
+  const POST = '2a8fad5b-d9cb-469f-a165-70867728950e';
+  const pool = PLAIN_FIXTURES.filter((f) => f.forged === undefined && !/(\[[a-z]+[^\]]*\]){8}/iu.test(f.body)).map((f) => f.body);
+  /** mulberry32: a small seeded generator, so the same seed builds the same posts. */
+  const generator = (seed: number) => () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const posts = (seed: number, count: number) => {
+    const rand = generator(seed);
+    const pick = (n: number) => Math.floor(rand() * n);
+    return Array.from({ length: count }, () => Array.from({ length: 1 + pick(3) }, () => pool[pick(pool.length)]!).join(pick(2) === 0 ? ' ' : '\n'));
+  };
+  /** Whether the quote `quoteText` made, read back as the server reads it, stands in the post's source. */
+  const forged = (body: string, made: string): boolean => {
+    const held = quoteHeld(parse(made)).get(POST) ?? [];
+    const source = quoteSource(parse(body));
+    return held.some((pieces) => !holds(source, pieces));
+  };
+
+  /** The offsets a person can select between: a pointer lands between grapheme clusters, never inside a letter and its accent. */
+  const edges = (text: string): number[] => [0, ...[...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)].map((g) => g.index + g.segment.length)];
+  const at = (rand: () => number, list: readonly number[]): number => list[Math.floor(rand() * list.length)]!;
+
+  test('the pool is not empty', () => expect(pool.length).toBeGreaterThan(20));
+
+  test('quoting a whole post, or any run of its shown words, is never forged', () => {
+    const rand = generator(7);
+    let runs = 0;
+    for (const body of posts(11, 150)) {
+      expect(forged(body, quoteText('', POST, body)), `whole: ${JSON.stringify(body)}`).toBe(false);
+      const shown = quoteWords(parse(body));
+      const stops = edges(shown);
+      for (let i = 0; i < 4; i++) {
+        const a = at(rand, stops);
+        const b = at(rand, stops);
+        const run = shown.slice(Math.min(a, b), Math.max(a, b));
+        runs += 1;
+        expect(forged(body, quoteText('', POST, run, true)), `run ${JSON.stringify(run)} of ${JSON.stringify(body)}`).toBe(false);
+      }
+    }
+    expect(runs).toBeGreaterThan(500);
+  });
+
+  test('a highlight of any run of a post\'s shown words, drawn by the real renderer, is never forged', () => {
+    const rand = generator(23);
+    let read = 0;
+    for (const body of posts(31, 60)) {
+      const view = render(<RouterProvider><article className="kb-act" data-kb-seq="1"><BbCode text={body} /></article></RouterProvider>);
+      const box = view.container.querySelector('.kb-bb')!;
+      for (const d of box.querySelectorAll('details')) d.open = true;
+      act(() => { for (const b of box.querySelectorAll<HTMLButtonElement>('button.kb-bb-ispoiler')) b.click(); });
+      const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+      const texts: Text[] = [];
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) if (!(n.parentElement?.closest('[data-kb-quotable="hidden"], .kb-quote-from, [hidden], [aria-hidden="true"]')) && (n.textContent ?? '') !== '') texts.push(n as Text);
+      for (let i = 0; i < 4 && texts.length > 0; i++) {
+        const x = Math.floor(rand() * texts.length);
+        const y = x + Math.floor(rand() * (texts.length - x));
+        const from = texts[x]!;
+        const to = texts[y]!;
+        const a = at(rand, edges(from.data));
+        const b = at(rand, edges(to.data));
+        const r = document.createRange();
+        r.setStart(from, x === y ? Math.min(a, b) : a);
+        r.setEnd(to, x === y ? Math.max(a, b) : b);
+        const got = readRange(r);
+        if (!got) continue;
+        read += 1;
+        expect(forged(body, quoteText('', POST, got.text, true)), `highlight ${JSON.stringify(got.text)} of ${JSON.stringify(body)}`).toBe(false);
+      }
+      view.unmount();
+    }
+    expect(read).toBeGreaterThan(50);
+  });
+});
+
+describe('a picture between two words is a gap in what a selection quotes', () => {
+  const POST = '2a8fad5b-d9cb-469f-a165-70867728950e';
+  test('words either side of an image, even inside a link, are quoted with a space between, as the post\'s own words read', () => {
+    for (const body of ['a[img]https://a.example/c.png[/img]b', 'x [url=https://a.example]a[img]https://a.example/c.png[/img][/url]b [ispoiler]c[video]https://youtu.be/dQw4w9WgXcQ[/video]d[/ispoiler]']) {
+      const view = render(<RouterProvider><article className="kb-act" data-kb-seq="1"><BbCode text={body} /></article></RouterProvider>);
+      const box = view.container.querySelector('.kb-bb')!;
+      act(() => { for (const b of box.querySelectorAll<HTMLButtonElement>('button.kb-bb-ispoiler')) b.click(); });
+      const r = document.createRange();
+      r.selectNodeContents(box);
+      const got = readRange(r);
+      expect(got, body).not.toBeNull();
+      const made = quoteText('', POST, got!.text, true);
+      const held = quoteHeld(parse(made)).get(POST) ?? [];
+      expect(held.some((pieces) => !holds(quoteSource(parse(body)), pieces)), `${JSON.stringify(got!.text)} of ${JSON.stringify(body)}`).toBe(false);
+      view.unmount();
+    }
+  });
+});
+
+describe('a mention is a gap in what a selection quotes, whatever name it is drawn with', () => {
+  const POST = '2a8fad5b-d9cb-469f-a165-70867728950e';
+  const ID = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
+  /** The post as typed (`@[Typed](id)`) with the character since renamed: the screen draws the current name, which the words the post was written with cannot know. */
+  const draw = ({ id }: { id: string }) => <strong className="kb-mention" data-id={id}>@Renamed</strong>;
+  const forgedBy = (body: string, text: string) => (quoteHeld(parse(quoteText('', POST, text, true))).get(POST) ?? []).some((pieces) => !holds(quoteSource(parse(body)), pieces));
+  test('a highlight of the drawn name, of its @, and of a run across it is never forged', () => {
+    const body = `before @[Typed](${ID}) after`;
+    const view = render(<RouterProvider><article className="kb-act" data-kb-seq="1"><BbCode text={body} mention={draw} /></article></RouterProvider>);
+    const box = view.container.querySelector('.kb-bb')!;
+    const mention = box.querySelector('.kb-mention')!.firstChild as Text;
+    expect(mention.data).toBe('@Renamed');
+    const before = box.firstChild as Text;
+    const after = box.lastChild as Text;
+    const read = (a: Node, i: number, b: Node, j: number) => {
+      const r = document.createRange();
+      r.setStart(a, i);
+      r.setEnd(b, j);
+      return readRange(r)?.text ?? null;
+    };
+    /* A selection inside the mention alone holds no words of the post, so none is offered; one that runs into or out of it, or across it, quotes the words beside it with one gap for the mention. */
+    for (const [from, to] of [[0, 8], [0, 1], [1, 8]] as const) expect(read(mention, from, mention, to)).toBeNull();
+    for (const [text, got, want] of [['into', read(before, 3, mention, 1), 'ore'], ['out of', read(mention, 0, after, 3), ' af'], ['across', read(before, 3, after, 3), 'ore af']] as const) {
+      expect(got, text).toBe(want);
+      expect(forgedBy(body, got!), text).toBe(false);
+    }
+    view.unmount();
+  });
+});
+
+describe('the offer is judged once, when the selection has settled', () => {
+  const WIDTH = 100;
+  /* jsdom has no layout: a word's box is 100px wide at its place in the text, as copy.test.tsx stubs it. A range of several words has its own place at its start offset. */
+  function stubRects(words: string[]) {
+    Object.defineProperty(Range.prototype, 'getClientRects', {
+      configurable: true,
+      value(this: Range) {
+        const at = words.indexOf(this.toString());
+        const left = at >= 0 ? at * WIDTH : this.startOffset * 10;
+        return [{ left, right: left + WIDTH, top: 0, bottom: 10, width: WIDTH, height: 10, x: left, y: 0 }];
+      },
+    });
+  }
+  const middle = (x: number) => x >= 100 && x < 200;
+  const quoted: string[] = [];
+  const ACT = { id: 'act-1' } as unknown as Act;
+  let un: (() => void) | null = null;
+
+  /** One post as the thread draws it, with `SelectionQuote` mounted beside it and `cover` registered on its words box. */
+  function mount(html: string, cover?: (x: number, y: number) => boolean) {
+    document.body.innerHTML = `<article class="kb-act" data-kb-seq="1"><div data-kb-words-box><div class="kb-bb">${html}</div></div></article>`;
+    const covers = createCovers();
+    if (cover) covers.set('card', { at: cover, version: 0 });
+    un = registerCovers(document.querySelector<HTMLElement>('[data-kb-words-box]')!, covers);
+    const host = document.createElement('div');
+    document.body.append(host);
+    render(<SelectionQuote actOf={() => ACT} quote={(_, words) => { quoted.push(words); }} />, { container: host });
+    return document.querySelector<HTMLElement>('.kb-bb')!;
+  }
+  const choose = (a: Node, from: number, b: Node, to: number) => {
+    act(() => {
+      window.getSelection()!.setBaseAndExtent(a, from, b, to);
+      document.dispatchEvent(new Event('selectionchange'));
+    });
+  };
+  const wait = (ms: number) => { act(() => { vi.advanceTimersByTime(ms); }); };
+  const button = () => screen.queryByRole('button', { name: 'Quote the selected text' });
+
+  beforeEach(() => { vi.useFakeTimers(); quoted.length = 0; });
+  afterEach(() => {
+    un?.();
+    un = null;
+    vi.useRealTimers();
+    delete (Range.prototype as { getClientRects?: unknown }).getClientRects;
+    document.body.innerHTML = '';
+  });
+
+  test('nothing is read until the selection has rested, and the press quotes the words the reader saw, covered ones left out', () => {
+    stubRects(['one', 'two', 'three']);
+    const body = mount('one two three', middle);
+    const t = body.firstChild!;
+    choose(t, 0, t, 13);
+    wait(100);
+    choose(t, 0, t, 13);
+    wait(100);
+    expect(button()).toBeNull();
+    wait(60);
+    expect(button()).not.toBeNull();
+    /* The cover moves after the offer (Hot Box follows the mouse to the button): the press still quotes what was offered. */
+    act(() => { document.querySelector('.kb-selection-quote')!.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+    expect(quoted).toEqual(['one three']);
+    expect(button()).toBeNull();
+  });
+
+  test('a press quotes the offer as offered even when the range has gone stale', () => {
+    stubRects(['one', 'two', 'three']);
+    const body = mount('one two three', middle);
+    const t = body.firstChild!;
+    choose(t, 0, t, 13);
+    wait(150);
+    body.textContent = 'rewritten';
+    act(() => { document.querySelector('.kb-selection-quote')!.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+    expect(quoted).toEqual(['one three']);
+  });
+
+  test('a selection of covered words only offers nothing', () => {
+    stubRects(['one', 'two', 'three']);
+    const body = mount('one two three', () => true);
+    const t = body.firstChild!;
+    choose(t, 0, t, 13);
+    wait(150);
+    expect(button()).toBeNull();
+  });
+
+  test('the same words selected at a second place are a new offer', () => {
+    stubRects([]);
+    const body = mount('aaa bbb aaa');
+    const t = body.firstChild!;
+    choose(t, 0, t, 3);
+    wait(150);
+    const first = document.querySelector<HTMLElement>('.kb-selection-quote')!.style.left;
+    choose(t, 8, t, 11);
+    wait(150);
+    const second = document.querySelector<HTMLElement>('.kb-selection-quote')!.style.left;
+    expect(second).not.toBe(first);
+    act(() => { document.querySelector('.kb-selection-quote')!.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+    expect(quoted).toEqual(['aaa']);
+  });
+});
+
+describe('a secret emoji in a quote', () => {
+  test('a selection over a post holding one reads its codeword exactly once', () => {
+    const entry = { hash: codewordHash(':example:'), name: 'a grinning face', art: 'data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%2F%3E' };
+    const { container } = render(<RouterProvider><KayfaProvider value={{ ui: { secretEmoji: [entry] } } as unknown as Kayfa}><article className="kb-act" data-kb-seq="1"><div className="kb-act-main"><BbCode text="hi :example: there" /></div></article></KayfaProvider></RouterProvider>);
+    const body = container.querySelector<HTMLElement>('.kb-bb')!;
+    expect(body.querySelector('img')).not.toBeNull();
+    const read = readRange(range(body, 0, body, body.childNodes.length));
+    expect(read?.text.split(':example:').length).toBe(2);
+    expect(read?.text.replace(/\s+/gu, ' ')).toBe('hi :example: there');
   });
 });

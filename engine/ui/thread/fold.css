@@ -1,0 +1,280 @@
+/* The bar a folded post's row hides behind: a table header's look (base.css `.kb-table th`) across the post, creased over the row that swings under it. */
+/* world: board */
+
+.kb-fold-bar {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 0.75em;
+  min-width: 0;
+  padding: 0.35em 1% 0.35em 0.5em;
+  background: var(--kb-head-bg);
+  color: var(--kb-head-fg);
+  text-shadow: var(--kb-head-shadow);
+  font: bold var(--kb-size-small) / 1.3 var(--kb-font-heading);
+  box-shadow: var(--kb-fold-bar-shadow);
+}
+
+/*
+ * A folded post's bar is a cell of its own, so at an end of the thread's frame it takes the frame's corner (thread.css, "The frame's
+ * corners"; --kb-acts-corner). At the top the bar stands over the post's grid, so the grid and its cells give their top corners up; at the
+ * bottom the bar is the visible row only while the post is folded (its grid is hidden then).
+ */
+.kb-acts > .kb-act[data-kb-fold]:first-child > .kb-fold-bar {
+  border-top-left-radius: var(--kb-acts-corner-left);
+  border-top-right-radius: var(--kb-acts-corner);
+}
+
+/* .kb-act twice: the grid's own corner rules (thread.css) are as specific as one of these, and this must win whatever order the sheets load in. */
+.kb-acts > .kb-act.kb-act[data-kb-fold]:first-child > .kb-fold-bar ~ .kb-act-grid,
+.kb-acts > .kb-act.kb-act[data-kb-fold]:first-child > .kb-fold-bar ~ .kb-act-grid > * {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+/* A phone: the hidden column head is still the frame's first child, so the first post is the one after it. */
+@media (max-width: 40em) {
+  .kb-acts > .kb-acts-head + .kb-act[data-kb-fold] > .kb-fold-bar {
+    border-top-left-radius: var(--kb-acts-corner-left);
+    border-top-right-radius: var(--kb-acts-corner);
+  }
+
+  .kb-acts > .kb-acts-head + .kb-act.kb-act[data-kb-fold] > .kb-fold-bar ~ .kb-act-grid,
+  .kb-acts > .kb-acts-head + .kb-act.kb-act[data-kb-fold] > .kb-fold-bar ~ .kb-act-grid > * {
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+  }
+}
+
+.kb-acts > .kb-act[data-kb-fold="folded"]:last-child > .kb-fold-bar {
+  border-bottom-left-radius: var(--kb-acts-corner-left);
+  border-bottom-right-radius: var(--kb-acts-corner);
+}
+
+@media (pointer: coarse) {
+  .kb-fold-bar {
+    min-height: 44px;
+  }
+}
+
+.kb-fold-avatar {
+  display: inline-flex;
+  flex: none;
+  overflow: hidden;
+  outline: 1px solid var(--kb-rule);
+}
+
+.kb-fold-avatar > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.kb-fold-avatar .kb-postbit-none {
+  font-size: var(--kb-size-small);
+}
+
+.kb-fold-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kb-fold-seq,
+.kb-fold-words {
+  flex: none;
+  font-weight: normal;
+  opacity: 0.8;
+}
+
+.kb-fold-gap {
+  flex: 1 1 0;
+}
+
+.kb-fold-marks {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+}
+
+.kb-fold-toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-shadow: inherit;
+  cursor: pointer;
+}
+
+/* A press anywhere on the bar but a mark is the toggle's. */
+.kb-fold-toggle::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.kb-fold-bar:has(.kb-fold-toggle:focus-visible) {
+  outline: 2px solid var(--kb-head-focus);
+  outline-offset: -3px;
+}
+
+.kb-fold-toggle:focus-visible {
+  outline: none;
+}
+
+.kb-fold-chevron {
+  flex: none;
+}
+
+.kb-fold-chevron[data-kb-open] {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-kb-motion="reduce"]) .kb-fold-chevron {
+    transition: transform 0.2s ease;
+  }
+}
+
+@media (forced-colors: active) {
+  .kb-fold-bar {
+    background: ButtonFace;
+    color: ButtonText;
+    border: 1px solid ButtonText;
+  }
+
+  .kb-fold-chevron {
+    color: ButtonText;
+  }
+}
+
+/* On a phone the name gives way before the toggle's words do. */
+@media (max-width: 40em) {
+  .kb-fold-name {
+    flex: 0 1 auto;
+  }
+
+  .kb-fold-toggle,
+  .kb-fold-words {
+    flex: none;
+  }
+}
+
+/* `.kb-act-grid` sets its own display, which would win over the attribute: a folded row is gone from the layout, the tab order and the accessibility tree. */
+.kb-act-grid[hidden],
+[data-kb-post-row][hidden] {
+  display: none;
+}
+
+/* The newspaper unfold (fold.tsx `useFoldMotion`): everything here is on only while a motion runs (`data-kb-fold-perspective` on the article), and at rest nothing is left, since a perspective or a transform would trap a fixed Lens inside the row.
+ * The thread's selectors keep their weight; the `[data-kb-post-row]` ones carry the same unfold to every other place a post has a row (the ORIGIN box, whose article is the box). */
+.kb-act-grid,
+[data-kb-post-row] {
+  transform-origin: top center;
+}
+
+.kb-act[data-kb-fold-perspective],
+[data-kb-fold-perspective]:has(> [data-kb-post-row]) {
+  perspective: 900px;
+}
+
+.kb-act[data-kb-fold-perspective] > .kb-act-grid,
+[data-kb-fold-perspective] > [data-kb-post-row] {
+  position: relative;
+  overflow: hidden;
+}
+
+.kb-act[data-kb-fold-perspective] > .kb-act-grid::after,
+[data-kb-fold-perspective] > [data-kb-post-row]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  background: var(--kb-fold-shade-bg);
+  opacity: var(--kb-fold-shade, 0);
+  pointer-events: none;
+}
+
+/* A post's cover (cover.tsx): the host the engine draws first in the grid, over the whole row, the postbit included. The card's `Cover` fills it; the row under it is `inert`. */
+[data-kb-post-row]:has(> .kb-row-cover) {
+  position: relative;
+}
+
+[data-kb-post-row] > .kb-row-cover {
+  /* `.kb-act-grid > *` gives every cell the post's row color; the cover is drawn over the post and must not hide it while its curtain parts. A cover's own pieces hide the post while shut. */
+  background: none;
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+}
+
+/* What the cover's host draws while its card's Cover loads (cover.tsx): the row's own color over the whole row, so the post stays hidden until the Cover lands. */
+[data-kb-post-row] > .kb-row-cover > .kb-row-cover-wait {
+  position: absolute;
+  inset: 0;
+  background: var(--kb-post-bg);
+}
+
+/* A fill's layer (fill.tsx): the card's effect drawn over the whole row, postbit included, stacked by its rank among the row's layers (`rowZ`, set inline, so a cover ranked outside it is over it). It makes nothing inert. The layer takes no presses of its own, so the row under it stays pressable; what the effect draws that a reader presses gets `pointer-events: auto` from the rule below. */
+[data-kb-post-row]:has(> .kb-row-layer) {
+  position: relative;
+}
+
+[data-kb-post-row] > .kb-row-layer {
+  background: none;
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.kb-row-layer :is(button, a, input, select, textarea, [role='button'], [role='slider'], [role='dialog'], [tabindex]) {
+  pointer-events: auto;
+}
+
+/*
+ * An over-ink box stands over the row's fill layers (issue #1275). The body (`.kb-act-main`) is a stacking context, which keeps its effects' levels inside it (an effect's ground at -1, its ink at 1); the
+ * layers are siblings of the body in the grid, so a box inside the body could never rise over one. While a layer is up the body stops being a context (isolation and z-index auto: it is already positioned
+ * here, so it is still painted over the cells before it), its ground is drawn by its own first pseudo-element at -1 where an effect's -1 stays over it, and the ORIGIN box takes the level the grid names
+ * (`--kb-over-z`, cover.tsx `overInkZ`): over the layers, under a shut cover. Only the ORIGIN box is lifted; the rest of the body's contents stay under the layers as before. Without a layer, none of this applies.
+ */
+.kb-act-grid:has(> .kb-row-layer) > .kb-act-main {
+  position: relative;
+  isolation: auto;
+  z-index: auto;
+  background: none;
+}
+
+.kb-act-grid:has(> .kb-row-layer) > .kb-act-main::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--kb-post-bg);
+}
+
+.kb-act-grid:has(> .kb-row-layer) .kb-origin[data-kb-over-ink] {
+  z-index: var(--kb-over-z);
+}
+
+/* The marks strip (marks.css, 3) and its callout (4) hang over the words' first line, where the ORIGIN box's top edge can be: a card's mark is the way into the Lens, so it stands over the box, and the callout over it, still under a shut cover. A landed meta cell is a context of its own and lifts them whole. */
+.kb-act-grid:has(> .kb-row-layer) .kb-marks {
+  z-index: calc(var(--kb-over-z) + 1);
+}
+
+.kb-act-grid:has(> .kb-row-layer) .kb-marks .kb-callout {
+  z-index: calc(var(--kb-over-z) + 2);
+}
+
+.kb-act-grid:has(> .kb-row-layer) > .kb-act-meta[data-kb-landed] {
+  z-index: calc(var(--kb-over-z) + 1);
+}

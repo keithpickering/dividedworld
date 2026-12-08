@@ -111,8 +111,8 @@ begin
   perform set_config('kayfabb.staff_writer', 'on', true);
   staff_post := tests.post(staff, t_staff, 'The bot speaks.');
   perform set_config('kayfabb.staff_writer', '', true);
-  delete from broadcasts_due;
-  delete from alerts;
+  delete from broadcasts_due where true;
+  delete from alerts where true;
 
   first_time := fire_hint(p, 'leading:excitedNegative');
   again := fire_hint(p, 'leading:excitedNegative');
@@ -148,8 +148,8 @@ begin
   perform tests.unbecome();
 
   -- A staff Act's author is no player: no row, no alert, no broadcast, and it is not recorded as fired.
-  delete from broadcasts_due;
-  delete from alerts;
+  delete from broadcasts_due where true;
+  delete from alerts where true;
   if fire_hint(staff_post, 'divisive') is distinct from false then raise exception 'a staff Act''s hint says it did not fire'; end if;
   if exists (select 1 from alerts) or exists (select 1 from broadcasts_due) or exists (select 1 from hints_fired where act = staff_post) then
     raise exception 'a hint about a staff Act wrote an alert, a broadcast or a record';

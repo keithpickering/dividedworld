@@ -43,3 +43,34 @@ begin
     raise exception 'a dblink session''s bounds (%, %) are not this connection''s (%, %)', remote.lock_timeout, remote.statement_timeout, current_setting('lock_timeout'), current_setting('statement_timeout');
   end if;
 end $$;
+
+-- Every session on a file's clone loads pg-safeupdate, as every session the deployed `authenticator` opens does
+-- (`session_preload_libraries = supautils, safeupdate`): a DELETE or UPDATE with no WHERE is refused, SQLSTATE 21000, in this
+-- file's connection and in a dblink session's alike, so a client write that a deployed instance would refuse fails here too
+-- (#1305; tools/test-sql.mjs, PRELOAD). The migrations replay into the template without it, as a deployed instance's
+-- migrations run as postgres without it.
+create temporary table harness_safeupdate (n integer);
+do $$
+declare
+  remote text;
+begin
+  begin
+    delete from harness_safeupdate;
+    raise exception 'this file''s connection ran a DELETE with no WHERE: pg-safeupdate is not loaded, so the suite does not run client writes as a deployed instance does';
+  exception when cardinality_violation then
+    null;
+  end;
+  begin
+    update harness_safeupdate set n = 1;
+    raise exception 'this file''s connection ran an UPDATE with no WHERE: pg-safeupdate is not loaded';
+  exception when cardinality_violation then
+    null;
+  end;
+  delete from harness_safeupdate where true;
+  select x.state into remote from extensions.dblink(current_setting('kayfabb.scratch_url'), $sql$
+    select coalesce((select 'loaded' from pg_settings where name = 'safeupdate.enabled' and setting = 'on'), 'not loaded')
+  $sql$) as x(state text);
+  if remote is distinct from 'loaded' then
+    raise exception 'a dblink session has pg-safeupdate %, so a racer''s or tests.commit''s writes do not run as a deployed instance''s do', remote;
+  end if;
+end $$;

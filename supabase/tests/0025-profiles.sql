@@ -4,6 +4,9 @@
 -- has; and the avatar's two crops, written by the service for the character's player, one first
 -- avatar after another. The screens' engine plan, Task 7; the clues plan, Task 4.
 
+-- A race below debuts from two sessions: the shards of debuted_count are committed first, as tests.commit_debuted_shards says.
+select tests.commit_debuted_shards();
+
 create function pg_temp.refusal(stmt text) returns text language plpgsql as $$
 begin
   execute stmt;
@@ -26,11 +29,11 @@ begin
   -- Preferences: the account's own.
   perform tests.become(ann);
   said := set_preferences('dark', 'stacked', 'reduce');
-  if said is distinct from '{"theme": "dark", "mode": "system", "motion": "reduce", "postbit": "stacked", "smoke": "full", "contrast": "standard", "text_size": 100, "tilt": "off", "effects": "standard", "cards_met": [], "alerts_seen_at": null, "settlement_seen": null, "toasts": null, "welcomed_at": null, "tips": "on", "tips_seen": []}'::jsonb then raise exception 'preferences are saved: %', said; end if;
+  if said is distinct from '{"theme": "dark", "mode": "system", "motion": "reduce", "postbit": "stacked", "smoke": "full", "contrast": "standard", "text_size": 100, "tilt": "off", "effects": "standard", "game_sound": "off", "game_volume": 80, "interface_sound": "off", "interface_volume": 80, "cards_met": [], "alerts_seen_at": null, "settlement_seen": null, "toasts": null, "welcomed_at": null, "tips": "on", "tips_seen": []}'::jsonb then raise exception 'preferences are saved: %', said; end if;
   if (select (theme, postbit, motion) from account_preferences) is distinct from ('dark'::text, 'stacked'::text, 'reduce'::text) then raise exception 'its own account reads its preferences'; end if;
   -- One left out keeps what it was.
   said := set_preferences(null, 'side', null);
-  if said is distinct from '{"theme": "dark", "mode": "system", "motion": "reduce", "postbit": "side", "smoke": "full", "contrast": "standard", "text_size": 100, "tilt": "off", "effects": "standard", "cards_met": [], "alerts_seen_at": null, "settlement_seen": null, "toasts": null, "welcomed_at": null, "tips": "on", "tips_seen": []}'::jsonb then raise exception 'a preference left out is kept: %', said; end if;
+  if said is distinct from '{"theme": "dark", "mode": "system", "motion": "reduce", "postbit": "side", "smoke": "full", "contrast": "standard", "text_size": 100, "tilt": "off", "effects": "standard", "game_sound": "off", "game_volume": 80, "interface_sound": "off", "interface_volume": 80, "cards_met": [], "alerts_seen_at": null, "settlement_seen": null, "toasts": null, "welcomed_at": null, "tips": "on", "tips_seen": []}'::jsonb then raise exception 'a preference left out is kept: %', said; end if;
   if pg_temp.refusal($q$select set_preferences(null, 'sideways', null)$q$) is distinct from 'the postbit is side or stacked' then raise exception 'a postbit that is neither'; end if;
   if pg_temp.refusal($q$select set_preferences(null, null, 'fast')$q$) is distinct from 'motion follows the system, or is off, smooth or snappy' then raise exception 'a motion that is none of them'; end if;
   if pg_temp.refusal($q$select set_preferences('Not A Theme!', null, null)$q$) is distinct from 'a theme is named in lowercase words joined by hyphens' then raise exception 'a theme name that is not one'; end if;
@@ -50,6 +53,11 @@ begin
   perform auth.assert_impersonating();
   if (select title from character_profiles where character = a) is distinct from 'The Profiled One' then raise exception 'a profile is read by every signed-in player'; end if;
   if pg_temp.refusal('select updated_at from character_profiles') is null then raise exception 'when a profile was set was read'; end if;
+  -- The columns the client's own read names (web/src/data/supabase.ts, `characters`), each granted one by one: a column added to a profile and to that read,
+  -- and never granted, refuses the whole read (0205 added portrait_tallness so; 0347 grants it).
+  if pg_temp.refusal('select character, title, signature, avatar_square, avatar_portrait, square_frame, portrait_frame, portrait_tallness, pip_style, pronouns from character_profiles') is not null then
+    raise exception 'the client''s read of a profile is refused: %', pg_temp.refusal('select character, title, signature, avatar_square, avatar_portrait, square_frame, portrait_frame, portrait_tallness, pip_style, pronouns from character_profiles');
+  end if;
   if exists (select 1 from account_preferences) then raise exception 'another account read preferences'; end if;
   if (select count(*) from pip_styles) < 2 then raise exception 'the pip styles are read by every player'; end if;
   perform tests.unbecome();

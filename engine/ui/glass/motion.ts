@@ -26,6 +26,14 @@
  * owner of the `AnimatePresence` knows which (`useRest`, Held.tsx: set when the resting definition completes, cleared when a new child starts to
  * enter) and passes it as `custom` with the scroll offset: `{ scrollY, rested }`. A filter needs none of this: Motion takes `none` -> `blur(8px)`
  * from `blur(0px)`.
+ *
+ * A whole surface keeps its layer (docs/plans/2026-11-20-kept-layers-design.md). While an entrance runs, the element it moves has a compositor
+ * layer of its own; when it ends and Motion cancels it, Chromium destroys that layer and regroups what it held (the smoke's layers, the words
+ * over them) into new ones, and Chrome on Android draws a frame or two before their tiles are drawn: the Lens showed its ground with nothing on
+ * it. So `overlay`, `modal`, `screen` and `swap` mark the surface they move (`data-kb-layer="kept"`), and base.css keeps its layer for its life
+ * with `will-change: transform`, the one property that stopped the regrouping. A stagger's entrant is not marked (a log would keep a layer per
+ * row), nor a card's motion, nor the dim. Nor the crossing: its world holds the page's fixed smoke and the HUD, which a kept transform would
+ * take as their containing block, and its blur rebuilds the smoke's layer when it lands whatever is kept (#835).
  */
 import { useMemo, useSyncExternalStore } from 'react';
 import type { TargetAndTransition, Transition, Variants } from 'motion/react';
@@ -44,7 +52,12 @@ export interface MotionProps {
   readonly transition?: Transition;
   /** A shared layout (`lift`): the element is moved between places by the layout system, on `transition`. */
   readonly layout?: boolean;
+  /** A whole surface that keeps its compositor layer for its life (`KEPT`, see the header): base.css gives it `will-change: transform`. */
+  readonly 'data-kb-layer'?: 'kept';
 }
+
+/** The mark of a surface that keeps its layer (see the header): spread with the motion of `overlay`, `modal`, `screen` and `swap`. */
+const KEPT = { 'data-kb-layer': 'kept' } as const;
 
 /** The feel in force: the resolved feel's tokens (with the instance's overrides), or `null` under Off. */
 export type ActiveFeel = (FeelTokens & { readonly name: Feel }) | null;
@@ -203,7 +216,7 @@ export function screen(feel: ActiveFeel): MotionProps {
         center: { x: 0, opacity: 1, scale: 1, filter: BLUR(0), transition: landing(feel, feel.screen), transitionEnd: { filter: 'none' } },
         exit: (d: Dir) => ({ x: -d * feel.distance, opacity: 0, scale: feel.scale, filter: BLUR(feel.blur), transition: eased(feel, feel.screen) }),
       };
-  return { variants, initial: 'enter', animate: 'center', exit: 'exit' };
+  return { variants, initial: 'enter', animate: 'center', exit: 'exit', ...KEPT };
 }
 
 type Dir = 1 | -1;
@@ -217,12 +230,14 @@ export function overlay(feel: ActiveFeel, anchor?: { readonly x: number; readonl
       initial: { ...masked(MASK_HIDDEN), y: feel.distance / 2, transformOrigin },
       animate: { ...masked(MASK_SHOWN), y: 0, transformOrigin, transition: landing(feel, feel.enter), transitionEnd: MASK_REST },
       exit: { ...masked([MASK_SHOWN, MASK_HIDDEN]), opacity: 0, transformOrigin, transition: eased(feel) },
+      ...KEPT,
     };
   }
   return {
     initial: { opacity: 0, scale: feel.scale, filter: BLUR(feel.blur), transformOrigin },
     animate: { opacity: 1, scale: 1, filter: BLUR(0), transformOrigin, transition: landing(feel, feel.enter), transitionEnd: { filter: 'none' } },
     exit: { opacity: 0, scale: feel.scale, filter: BLUR(feel.blur), transformOrigin, transition: eased(feel) },
+    ...KEPT,
   };
 }
 
@@ -234,12 +249,14 @@ export function modal(feel: ActiveFeel): MotionProps {
       initial: { ...masked(MASK_HIDDEN), y: feel.distance },
       animate: { ...masked(MASK_SHOWN), y: 0, transition: landing(feel, feel.enter), transitionEnd: MASK_REST },
       exit: { ...masked([MASK_SHOWN, MASK_HIDDEN]), opacity: 0, y: feel.distance / 2, transition: eased(feel) },
+      ...KEPT,
     };
   }
   return {
     initial: { opacity: 0, y: feel.distance, scale: feel.scale, filter: BLUR(feel.blur) },
     animate: { opacity: 1, y: 0, scale: 1, filter: BLUR(0), transition: landing(feel, feel.enter), transitionEnd: { filter: 'none' } },
     exit: { opacity: 0, y: feel.distance / 2, scale: feel.scale, filter: BLUR(feel.blur), transition: eased(feel) },
+    ...KEPT,
   };
 }
 
@@ -289,7 +306,31 @@ export function swap(feel: ActiveFeel): MotionProps {
         center: { y: 0, opacity: 1, scale: 1, filter: BLUR(0), transition: landing(feel, feel.enter), transitionEnd: { filter: 'none' } },
         exit: (d: Dir) => ({ y: -d * feel.distance / 2, opacity: 0, filter: BLUR(feel.blur), transition: eased(feel) }),
       };
-  return { variants, initial: 'enter', animate: 'center', exit: 'exit' };
+  return { variants, initial: 'enter', animate: 'center', exit: 'exit', ...KEPT };
+}
+
+/**
+ * The HUD's plate taking another mask (Hud.tsx; the owner's choice of 2026-11-20, "Recast in place"): one part of the plate (the
+ * avatar, the name, the class line; on the phone the avatar and the drawn name) arriving at `index` of a `stagger`. Enter only: the old
+ * mask is gone the moment the picker changes and no copy of it is drawn, so nothing is read twice and the picker, which stays, keeps the
+ * keyboard. +1 when the mask chosen lies after the one left in the picker's order: the part rises from below, as the next option sits
+ * below in the list (-1 the other way). Half the feel's distance, since the plate is a HUD's, not a screen's. Smooth comes out of the
+ * feel's blur and a fade; Snappy wipes in along the skew. Not a kept layer: the parts are small, and the plate is not a surface.
+ */
+export function recast(feel: ActiveFeel, dir: Dir, delays: readonly number[], index: number): MotionProps {
+  if (!feel) return {};
+  const y = dir * feel.distance / 2;
+  const transition = landing(feel, feel.enter, delays[index] ?? 0);
+  if (feel.mask === 'skew') {
+    return {
+      initial: { y, clipPath: WIPE_HIDDEN },
+      animate: { y: 0, clipPath: WIPE_SHOWN, transition, transitionEnd: { clipPath: 'none' } },
+    };
+  }
+  return {
+    initial: { y, opacity: 0, filter: BLUR(feel.blur) },
+    animate: { y: 0, opacity: 1, filter: BLUR(0), transition, transitionEnd: { filter: 'none' } },
+  };
 }
 
 /*
@@ -368,7 +409,25 @@ export function deal(feel: ActiveFeel, index: number, delays: readonly number[],
   return { animate: { x: to.x, y: to.y, rotate: 0, scale: to.scale, transition: landing(feel, feel.enter, (delays[index] ?? 0) * 3) } };
 }
 
-/** The hit's beat: its gold back pulses once, scale 1, 1.05, 1, over `screen`, eased. */
+/**
+ * The Main board's hand arc dealing out of the hand button and gathering back into it (the hand-arc design, section 2). `from` is the offset from the card's
+ * slot to the hand button's center, measured when the open starts. The card enters from `from` at rotate 0 and scale 0.6 and lands in its slot (x 0, y 0, its own
+ * `turn`, scale 1) over `enter` after `delays[index]`; it leaves by the same way back, to `from` at scale 0.6 and opacity 0, eased over `exit`, after
+ * `delays[count - 1 - index]`, so the cards gather in the reverse of the order they were dealt. `delays` is `stagger(feel, count)`, which holds the last card's
+ * start within `screen`. The card's turn is a CSS transform at rest, and an animated transform replaces it while it runs, so the entrance ends on the turn
+ * the stylesheet will draw (the caller removes the inline transform when it ends and nothing jumps), and the exit starts from it.
+ */
+export function fanDeal(feel: ActiveFeel, index: number, delays: readonly number[], from: { readonly x: number; readonly y: number }, turn = 0): MotionProps {
+  if (!feel) return {};
+  const last = delays.length - 1;
+  return {
+    initial: { x: from.x, y: from.y, rotate: 0, scale: 0.6 },
+    animate: { x: 0, y: 0, rotate: turn, scale: 1, transition: landing(feel, feel.enter, delays[index] ?? 0) },
+    exit: { x: [0, from.x], y: [0, from.y], rotate: [turn, 0], scale: [1, 0.6], opacity: [1, 0], transition: eased(feel, feel.exit, delays[last - index] ?? 0) },
+  };
+}
+
+/** The hit's beat: its back pulses once before it turns, scale 1, 1.05, 1, over `screen`, eased. */
 export function beat(feel: ActiveFeel): MotionProps {
   if (!feel) return {};
   return { animate: { scale: [1, 1.05, 1], transition: { ...eased(feel, feel.screen), times: [0, 0.45, 1] } } };

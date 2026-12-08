@@ -1,5 +1,5 @@
 -- log_page(before) (supabase/migrations/0123_log_page.sql; the glass-load design, section 7; its plan, Task 9): /log and /log/settlement in one read.
--- `sources` holds the sixteen reads (the group moves' since 0134, the packs' since 0139, the texts written on the caller's posts since 0149) the adapter's log() makes, each its view's rows newest first at or before `before`, at most LOG_ROWS (200), with the
+-- `sources` holds the twenty-four reads (the moves of the caller's threads since 0423) (the caller's polls' ballots and closes since 0396, the caller's crowd pay since 0385, tested in 0385-crowd-log.sql) (the falls taken for the caller's posts since 0361, the cosmetics log's since 0213, the group moves' since 0134, the packs' since 0139, the texts written on the caller's posts since 0149, the draws and the washes on surfaces since 0317) the adapter's log() makes, each its view's rows newest first at or before `before`, at most LOG_ROWS (200), with the
 -- same columns and filters; `shares` the shares of the settlements read, whole; and the pieces useLog's `around` reads for them, computed over every row
 -- read: the Acts the lines name and the two rounds those follow, the saved states of the plays, the characters, threads and boards named, the caller's
 -- characters' standings and announced Turns, and the season. Another player's rows are absent; a visitor is refused.
@@ -121,7 +121,7 @@ begin
   perform tests.become(ann);
   doc := log_page(null);
 
-  -- ---- The sixteen sources: each its view's rows, newest first, at most 200, the same columns ----
+  -- ---- The twenty-four sources: each its view's rows, newest first, at most 200, the same columns ----
   if doc -> 'sources' -> 'ledger' is distinct from pg_temp.arr((select jsonb_agg(to_jsonb(r)) from (
        select settlement, starts_at, ends_at, character, reason, amount, shares_kept, params from my_ledger order by ends_at desc, settlement, character, reason limit 200) r))
      or jsonb_array_length(doc -> 'sources' -> 'ledger') is distinct from 2 then raise exception 'ledger: %', doc -> 'sources' -> 'ledger'; end if;
@@ -129,7 +129,7 @@ begin
        select settlement, kind, change, overflow, floored, balance_after, ref, at from my_wallet_events order by at desc, settlement, kind, ref, change, overflow, floored, balance_after limit 200) r))
      or jsonb_array_length(doc -> 'sources' -> 'wallet') is distinct from 200 then raise exception 'wallet: % rows', jsonb_array_length(doc -> 'sources' -> 'wallet'); end if;
   if doc -> 'sources' -> 'cards' is distinct from pg_temp.arr((select jsonb_agg(to_jsonb(r)) from (
-       select card, kind, act, price, at, springs, pack, repriced from my_card_ledger order by at desc, card, kind, act, price, pack limit 200) r))
+       select card, kind, act, price, at, springs, pack, repriced, pack_kind, pack_source from my_card_ledger order by at desc, card, kind, act, price, pack limit 200) r))
      or jsonb_array_length(doc -> 'sources' -> 'cards') is distinct from 6 then raise exception 'cards: %', doc -> 'sources' -> 'cards'; end if;
   if doc -> 'sources' -> 'playsOnMine' is distinct from pg_temp.arr((select jsonb_agg(to_jsonb(r)) from (
        select play, post, at, reach, target_name, target_character from my_posts_played_on order by at desc, play limit 200) r))
@@ -142,32 +142,39 @@ begin
   if doc -> 'sources' -> 'setPasses' is distinct from pg_temp.arr((select jsonb_agg(to_jsonb(r)) from (
        select play, card, post, ends_at, passed_at from my_face_down where passed_at is not null and spring is null order by passed_at desc, play limit 200) r)) then raise exception 'setPasses: %', doc -> 'sources' -> 'setPasses'; end if;
   if doc -> 'sources' -> 'caught' is distinct from pg_temp.arr((select jsonb_agg(to_jsonb(r)) from (
-       select play, card, post, trap, spring, price, bought_price, at from my_caught order by at desc, play limit 200) r)) then raise exception 'caught: %', doc -> 'sources' -> 'caught'; end if;
+       select play, card, post, trap, spring, price, at from my_caught order by at desc, play limit 200) r)) then raise exception 'caught: %', doc -> 'sources' -> 'caught'; end if;
   if doc -> 'sources' -> 'ended' is distinct from pg_temp.arr((select jsonb_agg(to_jsonb(r)) from (
        select card_end, play, card, at, side, reach, target_name, post_author_name, caster_name, character from my_cards_ended order by at desc, card_end limit 200) r)) then raise exception 'ended: %', doc -> 'sources' -> 'ended'; end if;
   if doc -> 'sources' -> 'infractions' is distinct from pg_temp.arr((select jsonb_agg(to_jsonb(r)) from (
-       select infraction, character, at, band, points, rule_number, rule, mod_name, post, post_seq, thread, expires_at, relief, emptied_at from my_infractions order by at desc, infraction limit 200) r))
+       select infraction, character, at, band, points, rule_number, rule, mod_name, post, post_seq, thread, expires_at, relief, emptied_at, card_relief, fall_play from my_infractions order by at desc, infraction limit 200) r))
      or jsonb_array_length(doc -> 'sources' -> 'infractions') is distinct from 1 then raise exception 'infractions: %', doc -> 'sources' -> 'infractions'; end if;
   if doc -> 'sources' -> 'bans' is distinct from pg_temp.arr((select jsonb_agg(to_jsonb(r)) from (
-       select ban, character, at, days, until, infraction, rule, thread from my_bans order by at desc, ban limit 200) r))
+       select ban, character, at, days, until, infraction, rule, thread, ruling, own_until, lifted_at, lifted_card from my_bans order by at desc, ban limit 200) r))
      or jsonb_array_length(doc -> 'sources' -> 'bans') is distinct from 1 then raise exception 'bans: %', doc -> 'sources' -> 'bans'; end if;
+  if doc -> 'sources' -> 'falls' is distinct from pg_temp.arr((select jsonb_agg(to_jsonb(r)) from (
+       select infraction, character, at, post, post_seq, thread, rule, points, mod_name, taker_name from my_falls_taken order by at desc, infraction limit 200) r)) then raise exception 'falls: %', doc -> 'sources' -> 'falls'; end if;
   if doc -> 'sources' -> 'reports' is distinct from pg_temp.arr((select jsonb_agg(to_jsonb(r)) from (
        select report, character, at, post, post_seq, thread, verdict, verdict_at, mod_name, refund from my_reports order by at desc, report limit 200) r)) then raise exception 'reports: %', doc -> 'sources' -> 'reports'; end if;
   if doc -> 'sources' -> 'appeals' is distinct from pg_temp.arr((select jsonb_agg(to_jsonb(r)) from (
        select appeal, character, at, punishment, punishment_kind, post_seq, thread, verdict, ruled_at, points_delta, hearer_name, refund from my_appeals order by at desc, appeal limit 200) r)) then raise exception 'appeals: %', doc -> 'sources' -> 'appeals'; end if;
   if doc -> 'sources' -> 'groupMoves' is distinct from pg_temp.arr((select jsonb_agg(to_jsonb(r)) from (
-       select move, character, at, thread, seq, "group", board, board_name, expires_at, landed_until, check_at, demand, office, ended_why, ended_by, ended_at, ruling, ruled_at, ruled_until
+       select move, character, at, thread, seq, "group", board, board_name, expires_at, landed_until, check_at, demand, office, ended_why, ended_by, ended_at, ruling, ruled_at, ruled_until, ruled_office
        from my_group_moves order by at desc, move limit 200) r)) then raise exception 'groupMoves: %', doc -> 'sources' -> 'groupMoves'; end if;
   -- The packs (0139): this caller bought none here, so the source is the view's empty read; 0139-machine.sql holds a bought pack's row.
   if doc -> 'sources' -> 'packs' is distinct from pg_temp.arr((select jsonb_agg(to_jsonb(r)) from (
-       select id, pack, price, repriced, contents, bought_at from my_packs order by bought_at desc, id limit 200) r)) then raise exception 'packs: %', doc -> 'sources' -> 'packs'; end if;
-  if (select count(*) from jsonb_object_keys(doc -> 'sources')) is distinct from 16 then raise exception 'sixteen sources, not %', (select count(*) from jsonb_object_keys(doc -> 'sources')); end if;
+       select id, pack, price, repriced, contents, bought_at, source from my_packs order by bought_at desc, id limit 200) r)) then raise exception 'packs: %', doc -> 'sources' -> 'packs'; end if;
+  -- The moves of the caller's threads (0423, design section 2 of docs/plans/2026-11-23-rulings-and-missing-alerts-design.md): the view's read; 0423-rulings-alerts.sql holds a moved thread's row.
+  if doc -> 'sources' -> 'moved' is distinct from pg_temp.arr((select jsonb_agg(to_jsonb(r)) from (
+       select move, at, thread, character, from_board, to_board, title, from_name, to_name from my_threads_moved order by at desc, move limit 200) r)) then raise exception 'moved: %', doc -> 'sources' -> 'moved'; end if;
+  if (select count(*) from jsonb_object_keys(doc -> 'sources')) is distinct from 24 then raise exception 'twenty-four sources, not %', (select count(*) from jsonb_object_keys(doc -> 'sources')); end if;
+  -- The polls' two sources (0396) are this caller's own and empty here (0396-poll-reads.sql holds their rows).
+  if doc -> 'sources' -> 'ballots' is distinct from '[]'::jsonb or doc -> 'sources' -> 'pollCloses' is distinct from '[]'::jsonb then raise exception 'ballots and pollCloses: %, %', doc -> 'sources' -> 'ballots', doc -> 'sources' -> 'pollCloses'; end if;
   if doc::text like '%' || b1::text || '"%' and exists (select 1 from jsonb_array_elements(doc -> 'sources' -> 'ledger') x where x ->> 'character' = b1::text) then raise exception 'another player''s ledger line is in the page'; end if;
   if exists (select 1 from jsonb_array_elements(doc -> 'sources' -> 'wallet') x where (x ->> 'change')::integer = 9) then raise exception 'another player''s wallet event is in the page'; end if;
 
   -- ---- The shares of the settlements read, whole ----
   if doc -> 'shares' is distinct from pg_temp.arr((select jsonb_agg(to_jsonb(r)) from (
-       select settlement, character, reason, act, quadrant, amount from my_ledger_shares where settlement in (s1, s2) order by settlement desc, character, reason, act, quadrant) r))
+       select settlement, character, reason, act, quadrant, amount, card from my_ledger_shares where settlement in (s1, s2) order by settlement desc, character, reason, card, act, quadrant) r))
      or jsonb_array_length(doc -> 'shares') is distinct from 4 then raise exception 'shares: %', doc -> 'shares'; end if;
 
   -- ---- What `around` reads for them ----
@@ -191,7 +198,7 @@ begin
   -- adapter's characters() reads and no others (not warn_points or banned_until), as the faces carry them; none of her own.
   if doc -> 'people' is distinct from (
       select jsonb_agg(to_jsonb(cp) || jsonb_build_object('profile', (
-        select to_jsonb(p) from (
+        select to_jsonb(p) || profile_cosmetics(p.character) from (
           select r.character, r.title, r.signature, r.avatar_square, r.avatar_portrait, r.square_frame, r.portrait_frame, r.pip_style, r.pronouns
           from character_profiles r where r.character = cp.id) p)) order by cp.name, cp.id)
       from (select c.id, c.name, c.joined, c.staff, c.office, c."group" from characters_public c where c.id in (b1, cc, modc)) cp) or jsonb_array_length(doc -> 'people') is distinct from 3 then raise exception 'people: %', doc -> 'people'; end if;
@@ -215,7 +222,7 @@ begin
     raise exception 'ledger before the cursor: %', later -> 'sources' -> 'ledger';
   end if;
   if later -> 'shares' is distinct from pg_temp.arr((select jsonb_agg(to_jsonb(r)) from (
-       select settlement, character, reason, act, quadrant, amount from my_ledger_shares where settlement = s1 order by settlement desc, character, reason, act, quadrant) r)) then raise exception 'shares before the cursor: %', later -> 'shares'; end if;
+       select settlement, character, reason, act, quadrant, amount, card from my_ledger_shares where settlement = s1 order by settlement desc, character, reason, card, act, quadrant) r)) then raise exception 'shares before the cursor: %', later -> 'shares'; end if;
   if jsonb_array_length(later -> 'sources' -> 'wallet') is distinct from 0 or jsonb_array_length(later -> 'sources' -> 'cards') is distinct from 0 then raise exception 'nothing else is that old'; end if;
   perform tests.unbecome();
 
@@ -230,7 +237,7 @@ begin
   -- A signed-in caller with nothing: empty sources, no error.
   perform tests.become(nobody);
   doc := log_page(null);
-  if (select count(*) from jsonb_object_keys(doc -> 'sources')) is distinct from 16 or exists (select 1 from jsonb_each(doc -> 'sources') e where e.value is distinct from '[]'::jsonb) then raise exception 'a caller with nothing reads sixteen empty sources: %', doc -> 'sources'; end if;
+  if (select count(*) from jsonb_object_keys(doc -> 'sources')) is distinct from 24 or exists (select 1 from jsonb_each(doc -> 'sources') e where e.value is distinct from '[]'::jsonb) then raise exception 'a caller with nothing reads twenty-four empty sources: %', doc -> 'sources'; end if;
   perform tests.unbecome();
 
   -- A visitor is refused.

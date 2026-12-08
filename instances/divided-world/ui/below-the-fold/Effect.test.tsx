@@ -1,15 +1,31 @@
 /**
  * Below the Fold's effect (docs/plans/2026-11-11-below-the-fold-plan.md, Task 3): a post that wears it is one bar until a reader
  * presses it. Read here: folded at mount, a press opens and a second folds, the keyboard presses the same button, the Lens is
- * told each state in the plan's words, a play's moment draws it folded and untouchable, and the effect clears its view when it goes.
+ * told each state in the plan's words, a play's moment draws it as the thread does, and the effect clears its view when it goes.
  */
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Act } from '../../../../engine/ui/data/api.ts';
 import type { CardPlay, CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
 import { viewProblems } from '../../../../engine/ui/cards/lens-words.ts';
 import { BelowTheFoldEffect } from './Effect.tsx';
+import { NO_INK } from '../../../../engine/ui/cards/claims.ts';
+import { jolt } from '../../../../engine/ui/frame/jolt.ts';
+import { threadWorld } from '../../../../engine/ui/composer/support.tsx';
+import { LoadedThread } from '../../../../engine/ui/loaded.tsx';
+import { renderIn, testInstance } from '../../../../engine/ui/test-world.tsx';
+import { landsOn, type CardRules } from '../../../../engine/rules/cards.ts';
+import type { Instance } from '../../../../engine/rules/types.ts';
+import type { CardUi } from '../../../../engine/ui/cards/types.ts';
+
+/* `useSound` is faked and records each `play(key, opts)`; `jolt` is mocked, so a test sees what plays and shakes (docs/plans/2026-11-29-below-the-fold-sounds-design.md). */
+const played = vi.hoisted(() => [] as Array<[string, unknown]>);
+vi.mock('../../../../engine/ui/audio/sound.ts', async (original) => {
+  const actual = await original<typeof import('../../../../engine/ui/audio/sound.ts')>();
+  return { ...actual, useSound: () => ({ play: async (key: string, opts: unknown) => { played.push([key, opts]); return null; }, loop: () => ({ setGain() {}, stop() {} }), caption() {} }) };
+});
+vi.mock('../../../../engine/ui/frame/jolt.ts', () => ({ jolt: vi.fn() }));
 
 const post: Act = { id: 'p1', character: 'c1', kind: 'post', thread: 't1', targetActId: null, seq: 1, createdAt: '2026-11-11T12:00:00Z', payload: { body: 'hi' }, currentPayload: { body: 'hi' }, editedAt: null } as unknown as Act;
 const play: CardPlay = { id: 'f1', card: 'below-the-fold', layer: 1, caster: 'c2', message: '', config: {}, playedAt: '2026-11-11T12:00:00Z', post: 'p1' };
@@ -19,131 +35,181 @@ function setup(over: Partial<EffectProps> = {}) {
   const show = vi.fn<(view: CardView | null) => void>();
   const met = vi.fn();
   const props: EffectProps = {
-    post, plays: [play], states: {}, released: new Set(), written: new Map(), reader: { author: false, caster: false }, place: 'thread', reach: 'post', still: false,
-    show, met, holdScreen: () => {}, marks: null, save: async () => ({ ok: false, error: 'no' }), release: async () => ({ ok: false, error: 'no' }), nameOf: () => 'Spritey',
+    covered: false, settling: () => {}, obscure: () => {},
+    post, plays: [play], states: {}, released: new Set(), written: new Map(), tally: null, reader: { author: false, caster: false }, place: 'thread', reach: 'post', still: false, moment: null,
+    show, met, ink: NO_INK, holdScreen: () => {}, marks: null, save: async () => ({ ok: false, error: 'no' }), release: async () => ({ ok: false, error: 'no' }), nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
     children: <p>The words of the post.</p>, ...over,
   };
   const rendered = render(<BelowTheFoldEffect {...props} />);
   return { show, met, props, ...rendered };
 }
-const bar = () => screen.getByRole('button', { name: /Show post|Hide post/u });
 const last = (show: ReturnType<typeof setup>['show']): CardView => show.mock.calls.filter((c) => c[0] !== null).at(-1)![0]!;
 
-afterEach(cleanup);
+beforeEach(() => { played.length = 0; vi.mocked(jolt).mockClear(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); });
+
+/** The row's fold, as the engine gives it: closed or open, with a toggle the test holds. */
+const folded = (open = false, moves = false) => ({ fold: { open, toggle: vi.fn(), moves } });
 
 describe('Below the Fold', () => {
-  test('is folded at mount: the bar says Show post, and the post\'s words are not visible', () => {
-    setup();
-    expect(bar()).toHaveTextContent('Show post');
-    expect(bar()).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.getByText('The words of the post.')).not.toBeVisible();
-  });
-
-  test('a press opens it and a second press folds it', async () => {
-    const user = userEvent.setup();
-    setup();
-    await user.click(bar());
-    expect(bar()).toHaveAttribute('aria-expanded', 'true');
-    expect(bar()).toHaveTextContent('Hide post');
+  test('given the row\'s fold it draws `children` alone: no bar, no wrapper, and the words are not hidden by this effect', () => {
+    const { container } = setup(folded());
+    expect(container.innerHTML).toBe('<p>The words of the post.</p>');
     expect(screen.getByText('The words of the post.')).toBeVisible();
-    await user.click(bar());
-    expect(bar()).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.getByText('The words of the post.')).not.toBeVisible();
   });
 
-  test('the bar names the region it controls, and the arrow is hidden from a screen reader', () => {
-    const { container } = setup();
-    const id = bar().getAttribute('aria-controls')!;
-    expect(id).not.toBe('');
-    expect(container.querySelector(`#${CSS.escape(id)}`)).toContainElement(screen.getByText('The words of the post.', { selector: 'p' }));
-    expect(bar().querySelector('[aria-hidden="true"]')).not.toBeNull();
-  });
-
-  test('the keyboard opens it: Enter and Space on the focused button', async () => {
-    const user = userEvent.setup();
-    setup();
-    await user.tab();
-    expect(bar()).toHaveFocus();
-    await user.keyboard('{Enter}');
-    expect(bar()).toHaveAttribute('aria-expanded', 'true');
-    await user.keyboard(' ');
-    expect(bar()).toHaveAttribute('aria-expanded', 'false');
-    await user.keyboard(' ');
-    expect(bar()).toHaveAttribute('aria-expanded', 'true');
-  });
-
-  test('says the folded view at mount and the open view after a press, and the view\'s control toggles it too', async () => {
-    const user = userEvent.setup();
-    const { show } = setup();
-    const folded = last(show);
-    expect(folded).toMatchObject({ progress: null, state: 'Folded for you', ends: 'Ends when you press Show post.', yours: true, notes: {} });
-    expect(folded.controls).toHaveLength(1);
-    expect(folded.controls[0]).toMatchObject({ kind: 'press', label: 'Show post' });
-    await user.click(bar());
-    const open = last(show);
-    expect(open).toMatchObject({ progress: null, state: 'Open for you', ends: 'Ends when you press Show post.', yours: false, notes: {} });
-    expect(open.controls[0]).toMatchObject({ kind: 'press', label: 'Hide post' });
-    expect(viewProblems(folded, { holds: false, covers: true })).toEqual([]);
-    expect(viewProblems(open, { holds: false, covers: false })).toEqual([]);
-    /* The Lens's own control folds it again, and opens it again. */
-    act(() => { (last(show).controls[0] as { run: () => void }).run(); });
-    expect(bar()).toHaveAttribute('aria-expanded', 'false');
-    act(() => { (last(show).controls[0] as { run: () => void }).run(); });
-    expect(bar()).toHaveAttribute('aria-expanded', 'true');
-  });
-
-  test('meets the card once, when the bar is first drawn, and not again on a press', async () => {
-    const user = userEvent.setup();
-    const { met } = setup();
-    expect(met).toHaveBeenCalledTimes(1);
-    await user.click(bar());
-    await user.click(bar());
-    expect(met).toHaveBeenCalledTimes(1);
-  });
-
-  test('in a play\'s moment it is drawn folded with the bar disabled: a click changes nothing, no controls are said, nothing is met', async () => {
-    const user = userEvent.setup();
-    const { show, met } = setup({ still: true });
-    expect(bar()).toBeDisabled();
-    await user.click(bar());
-    expect(bar()).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.getByText('The words of the post.')).not.toBeVisible();
-    const view = last(show);
-    expect(view.state).toBe('Folded for you');
-    expect(view.controls).toEqual([]);
+  test('without a fold (a place that has no row) it draws `children` alone and says nothing to the Lens', () => {
+    const { container, show, met } = setup();
+    expect(container.innerHTML).toBe('<p>The words of the post.</p>');
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(show.mock.calls.filter((c) => c[0] !== null)).toEqual([]);
     expect(met).not.toHaveBeenCalled();
   });
 
-  test('in the ORIGIN box it behaves as in the thread', async () => {
-    const user = userEvent.setup();
-    setup({ place: 'origin' });
-    expect(bar()).toHaveAttribute('aria-expanded', 'false');
-    await user.click(bar());
-    expect(screen.getByText('The words of the post.')).toBeVisible();
+  test('tells the Lens the row\'s state with the row\'s press as its one control, and says the reader has met the card once', () => {
+    const toggle = vi.fn();
+    const { show, met, rerender, props } = setup({ fold: { open: false, toggle, moves: false } });
+    const closed = last(show);
+    expect(closed).toMatchObject({ progress: null, state: 'Folded for you', ends: 'Ends when you press Show post.', yours: true, notes: {} });
+    expect(closed.controls).toHaveLength(1);
+    expect(closed.controls[0]).toMatchObject({ kind: 'press', label: 'Show post', run: toggle });
+    expect(met).toHaveBeenCalledTimes(1);
+    rerender(<BelowTheFoldEffect {...props} fold={{ open: true, toggle, moves: false }} />);
+    const open = last(show);
+    expect(open).toMatchObject({ state: 'Open for you', yours: false });
+    expect(open.controls[0]).toMatchObject({ kind: 'press', label: 'Hide post', run: toggle });
+    expect(met).toHaveBeenCalledTimes(1);
+    expect(viewProblems(closed, { holds: false, covers: true })).toEqual([]);
+    expect(viewProblems(open, { holds: false, covers: false })).toEqual([]);
   });
 
-  test('it is folded for everyone alike: the author and the caster see the same bar', () => {
-    for (const reader of [{ author: true, caster: false }, { author: false, caster: true }]) {
-      const { unmount } = setup({ reader });
-      expect(bar()).toHaveAttribute('aria-expanded', 'false');
-      expect(bar()).not.toBeDisabled();
-      unmount();
-    }
-  });
-
-  test('the bar is one of the pieces a post keeps over its ink (`data-kb-over-ink`), so Whoops! starts no scrub from a press on it, and the press still reaches everything above', () => {
-    const { container } = setup();
-    expect(bar().closest('[data-kb-over-ink]')).toBe(bar());
-    const reached = vi.fn();
-    for (const type of ['pointerdown', 'touchstart']) container.addEventListener(type, reached);
-    fireEvent.pointerDown(bar());
-    fireEvent.touchStart(bar());
-    expect(reached).toHaveBeenCalledTimes(2);
+  test('in a moment nothing is met, whatever the row does', () => {
+    const toggle = vi.fn();
+    const { met, rerender, props } = setup({ moment: { at: 1 }, fold: { open: false, toggle, moves: false } });
+    rerender(<BelowTheFoldEffect {...props} fold={{ open: true, toggle, moves: false }} />);
+    expect(met).not.toHaveBeenCalled();
   });
 
   test('clears its view when it goes', () => {
-    const { show, unmount } = setup();
+    const { show, unmount } = setup(folded());
     unmount();
     expect(show).toHaveBeenLastCalledWith(null);
+  });
+
+  describe('sounds and the jolt', () => {
+    const OPTS = { group: 'below-the-fold', voices: 1 };
+    const keys = () => played.map((p) => p[0]);
+    const row = (open: boolean, moves: boolean) => ({ fold: { open, toggle: () => {}, moves } });
+
+    test('mount, folded or open, plays nothing and jolts nothing', () => {
+      vi.useFakeTimers();
+      setup(row(false, false));
+      setup(row(false, true));
+      setup(row(true, true));
+      act(() => { vi.advanceTimersByTime(1000); });
+      expect(played).toEqual([]);
+      expect(jolt).not.toHaveBeenCalled();
+    });
+
+    test("the Lens's press control is the row's press: it plays nothing itself, so a press sounds once, from the row's change", () => {
+      vi.useFakeTimers();
+      const toggle = vi.fn();
+      const { show } = setup({ fold: { open: false, toggle, moves: false } });
+      act(() => { (last(show).controls[0] as { run: () => void }).run(); });
+      expect(toggle).toHaveBeenCalledTimes(1);
+      expect(played).toEqual([]);
+    });
+
+    test('a row that moves: opening plays the open; closing plays the close and jolts once, at 410 ms', () => {
+      vi.useFakeTimers();
+      const { rerender, props } = setup(row(false, true));
+      rerender(<BelowTheFoldEffect {...props} {...row(true, true)} />);
+      expect(played).toEqual([['below-the-fold.open', OPTS]]);
+      rerender(<BelowTheFoldEffect {...props} {...row(false, true)} />);
+      expect(keys()).toEqual(['below-the-fold.open', 'below-the-fold.close']);
+      expect(played[1]![1]).toEqual(OPTS);
+      act(() => { vi.advanceTimersByTime(409); });
+      expect(jolt).not.toHaveBeenCalled();
+      act(() => { vi.advanceTimersByTime(1); });
+      expect(jolt).toHaveBeenCalledTimes(1);
+      act(() => { vi.advanceTimersByTime(2000); });
+      expect(jolt).toHaveBeenCalledTimes(1);
+    });
+
+    test('a row that moves: closing, then reopening at 200 ms, plays the open and never jolts', () => {
+      vi.useFakeTimers();
+      const { rerender, props } = setup(row(true, true));
+      rerender(<BelowTheFoldEffect {...props} {...row(false, true)} />);
+      act(() => { vi.advanceTimersByTime(200); });
+      rerender(<BelowTheFoldEffect {...props} {...row(true, true)} />);
+      expect(keys()).toEqual(['below-the-fold.close', 'below-the-fold.open']);
+      act(() => { vi.advanceTimersByTime(2000); });
+      expect(jolt).not.toHaveBeenCalled();
+    });
+
+    test('a row that does not move: a close plays the slam and jolts at once', () => {
+      vi.useFakeTimers();
+      const { rerender, props } = setup(row(true, false));
+      rerender(<BelowTheFoldEffect {...props} {...row(false, false)} />);
+      expect(played).toEqual([['below-the-fold.slam', OPTS]]);
+      expect(jolt).toHaveBeenCalledTimes(1);
+    });
+
+    test('unmounting with a slam pending jolts nothing afterwards', () => {
+      vi.useFakeTimers();
+      const { rerender, props, unmount } = setup(row(true, true));
+      rerender(<BelowTheFoldEffect {...props} {...row(false, true)} />);
+      unmount();
+      act(() => { vi.advanceTimersByTime(2000); });
+      expect(jolt).not.toHaveBeenCalled();
+    });
+  });
+});
+
+/*
+ * One sound per press, everywhere (docs/plans/2026-11-29-origin-row-plan.md, Task 5): the ORIGIN box and a moment draw the post's row, whose bar is the engine's, so a press there
+ * sounds as it does in a thread, once, from this effect's own hanging on the row's `open`.
+ */
+describe('Below the Fold in the ORIGIN box and in a moment: the row\'s bar, one sound per press', () => {
+  const art = { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' };
+  const rules = (key: string): CardRules => ({ ...testInstance.cards[0]!, key, name: key, stack: 3, reaches: ['post'], lasts: { unit: 'day', count: 7 }, canApply: (t, e, _c, now) => landsOn({ key, reaches: ['post'], stack: 3 }, t, e, now) });
+  const world: Instance = { ...testInstance, cards: [...testInstance.cards, rules('below-the-fold'), rules('hold')] };
+  const cards: CardUi[] = [
+    { key: 'below-the-fold', art, describe: () => 'x', Effect: BelowTheFoldEffect, foldsRow: true },
+    { key: 'hold', art, describe: () => 'x', Effect: ({ children }: EffectProps) => <>{children}</>, takeover: true },
+  ];
+  const open = async (w: ReturnType<typeof threadWorld>, origin: string) => {
+    const made = await w.fake.spin(origin, w.zed, 'Spun off', 'Taking this elsewhere.');
+    if (!made.ok) throw new Error(made.error);
+    renderIn(w.fake, <LoadedThread thread={made.value.thread.id} />, { path: `/t/${made.value.thread.id}`, instance: world, cards });
+    return screen.findByRole('group', { name: 'Origin' });
+  };
+  const press = async (box: HTMLElement, name: RegExp) => {
+    const bar = await waitFor(() => { const b = box.querySelector<HTMLElement>('.kb-fold-bar'); expect(b).not.toBeNull(); return b!; });
+    await userEvent.click(within(bar).getByRole('button', { name }));
+  };
+
+  test('a live fold in the ORIGIN box: a press plays the open once, the second plays the slam once and jolts once', async () => {
+    const w = threadWorld(3);
+    w.fake.seed.card(w.spritey, w.ids[1]!, 'below-the-fold', { message: 'fold' });
+    const box = await open(w, w.ids[1]!);
+    await press(box, /^Show post/u);
+    await waitFor(() => expect(played.map((p) => p[0])).toEqual(['below-the-fold.open']));
+    await press(box, /^Hide post/u);
+    await waitFor(() => expect(played.map((p) => p[0])).toEqual(['below-the-fold.open', 'below-the-fold.slam']));
+    expect(jolt).toHaveBeenCalledTimes(1);
+  });
+
+  test('a fold in a moment (a box spun from a play whose moment held it) sounds the same, once per press', async () => {
+    const w = threadWorld(3);
+    w.fake.seed.card(w.spritey, w.ids[1]!, 'below-the-fold', { message: 'fold' });
+    w.fake.clock.advance(60_000);
+    const hold = w.fake.seed.card(w.spritey, w.ids[1]!, 'hold', { message: 'read it' });
+    const box = await open(w, hold);
+    expect(box.querySelector('.kb-origin-row')).toHaveAttribute('hidden');
+    await press(box, /^Show post/u);
+    await waitFor(() => expect(played.map((p) => p[0])).toEqual(['below-the-fold.open']));
+    await press(box, /^Hide post/u);
+    await waitFor(() => expect(played.map((p) => p[0])).toEqual(['below-the-fold.open', 'below-the-fold.slam']));
   });
 });

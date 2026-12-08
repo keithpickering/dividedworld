@@ -22,6 +22,8 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboard
 import { words as pronounWords, type PronounSet } from '../../rules/pronouns.ts';
 import { useKayfa } from '../context.tsx';
 import { BanAppeal } from '../cards/Forms.tsx';
+import { SpinForm, useSpinDrafts } from '../spin/SpinForm.tsx';
+import type { SpinOrigin } from '../thread/Post.tsx';
 import type { Id, LogSettlement } from '../data/api.ts';
 import { CONTACT_PATH } from '../contact/Contact.tsx';
 import { SignInPrompt } from '../mini.tsx';
@@ -31,6 +33,7 @@ import { isSignedOutDoc, type ScreenDoc } from '../screen-docs.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
 import { usePlayer } from '../player.tsx';
+import { CharactersFailed } from '../characters/CharactersFailed.tsx';
 import { useLocation } from '../router.tsx';
 import { GlassLink } from '../glass/Link.tsx';
 import { actLink, inOrder, logRows, NO_SHARES, plain, reasonName, SHARES_ARE, signed, utcWhen, type LogData, type LogRow, type Segment, type Words } from './lines.ts';
@@ -78,11 +81,11 @@ function Breakdown({ settlement, data, words, tab, id, open, onClose }: { readon
       <td colSpan={5}>
         <div className="kb-log-breakdown-body">
           {lines.map((l) => (
-            <section key={`${l.character}:${l.reason}:${l.params?.['card'] ?? ''}`} className="kb-log-reason" aria-label={`${tab === null ? `${nameOf(l.character)}, ` : ''}${reasonName(words.ui.reasonWords(l.reason, paramsOf(l, words.economy)))}`}>
+            <section key={`${l.character}:${l.reason}:${l.params?.['card'] ?? ''}`} className="kb-log-reason" aria-label={`${tab === null ? `${nameOf(l.character)}, ` : ''}${reasonName(words.ui.reasonWords(l.reason, paramsOf(l, words.economy), l.amount))}`}>
               <h2 className="kb-log-reason-head">
                 <span>
                   {tab === null && <span className="kb-log-reason-who">{nameOf(l.character)} · </span>}
-                  <span data-kb-reason="">{words.ui.reasonWords(l.reason, paramsOf(l, words.economy))}</span>
+                  <span data-kb-reason="">{words.ui.reasonWords(l.reason, paramsOf(l, words.economy), l.amount)}</span>
                 </span>
                 <span className="kb-log-num" data-kb-column="aura" data-kb-amount="" data-kb-sign={Math.sign(l.amount)}>{signed(l.amount)}</span>
                 <span className="kb-log-wallet" data-kb-column="wallet" aria-hidden="true" />
@@ -113,7 +116,7 @@ function Breakdown({ settlement, data, words, tab, id, open, onClose }: { readon
   );
 }
 
-function Row({ row, data, words, tab, open, onToggle, entering }: { readonly entering?: true; readonly row: LogRow; readonly data: LogData; readonly words: Words; readonly tab: Id | null; readonly open: boolean; readonly onToggle: (id: number, to?: boolean) => void }) {
+function Row({ row, data, words, tab, open, onToggle, entering, onSpin }: { readonly onSpin: (o: SpinOrigin) => void; readonly entering?: true; readonly row: LogRow; readonly data: LogData; readonly words: Words; readonly tab: Id | null; readonly open: boolean; readonly onToggle: (id: number, to?: boolean) => void }) {
   const base = useId();
   const breakdown = `${base}-posts`;
   const button = useRef<HTMLButtonElement>(null);
@@ -126,7 +129,12 @@ function Row({ row, data, words, tab, open, onToggle, entering }: { readonly ent
         <td className="kb-log-what" data-kb-label="What">{row.what}</td>
         <td className="kb-log-details" data-kb-label="Details">
           <Said parts={row.details} />
-          {row.appealBan && <p className="kb-log-ban-appeal"><BanAppeal character={row.appealBan.character} ban={row.appealBan} /></p>}
+          {row.appealBan && <p className="kb-log-ban-appeal"><BanAppeal glass character={row.appealBan.character} ban={row.appealBan} onSpin={(id, label, opener) => onSpin({ id, label, opener })} /></p>}
+          {row.spinAnswer && (
+            <p className="kb-log-spin-answer">
+              <button type="button" className="kb-link-button" aria-label={`Spin thread from ${row.spinAnswer.label}`} onClick={(e) => onSpin({ id: row.spinAnswer!.id, label: row.spinAnswer!.label, opener: e.currentTarget })}>Spin thread</button>
+            </p>
+          )}
           {s?.sharesKept && (
             <div className="kb-log-posts-row">
               <GlassButton
@@ -157,20 +165,20 @@ function Row({ row, data, words, tab, open, onToggle, entering }: { readonly ent
  * a line when a settlement scores it, never that the next one writes it; the next settlement's time is said where it is known and still ahead. `name` is the
  * open tab's character; All says "you" and "one of your characters".
  */
-export function nothingSettled(name: string | null, next: string | null, pronouns: PronounSet | null = null): string {
-  const until = next === null ? null : untilWords(next);
+export function nothingSettled(name: string | null, next: string | null, now: number, pronouns: PronounSet | null = null): string {
+  const until = next === null ? null : untilWords(next, now);
   const head = name === null ? 'Nothing has settled for you yet.' : `Nothing has settled for ${name} yet.`;
   const scored = name === null || pronouns === null ? 'one of your characters' : pronounWords(pronouns).them;
   return until === null ? `${head} A line comes here when a settlement scores ${scored}.` : `${head} A line comes here when a settlement scores ${scored}; the next is ${until}.`;
 }
 
 /** The one row of a log with nothing in it (board 30): the table keeps its shape, and the row says when the next settlement is and what a line here will be. */
-function NothingYet({ name, next, pronouns }: { readonly name: string | null; readonly next: string | null; readonly pronouns: PronounSet | null }) {
+function NothingYet({ name, next, now, pronouns }: { readonly name: string | null; readonly next: string | null; readonly now: number; readonly pronouns: PronounSet | null }) {
   return (
     <tr data-kb-kind="nothing">
-      <td className="kb-log-when" data-kb-label="When (UTC)">{next !== null ? utcWhen(next) : '—'}</td>
+      <td className="kb-log-when" data-kb-label="When (UTC)">{next !== null && untilWords(next, now) !== null ? utcWhen(next) : '—'}</td>
       <td className="kb-log-what" data-kb-label="What">Nothing yet</td>
-      <td className="kb-log-details" data-kb-label="Details">{nothingSettled(name, next, pronouns)}</td>
+      <td className="kb-log-details" data-kb-label="Details">{nothingSettled(name, next, now, pronouns)}</td>
       <td className="kb-log-num" data-kb-label="Aura" />
       <td className="kb-log-num" data-kb-label="Wallet">—</td>
     </tr>
@@ -192,8 +200,12 @@ export interface LogProps {
 }
 
 export function Log({ data, tab, onTab, open, onToggle, onOlder, older = 'idle' }: LogProps) {
-  const { instance, ui, settings } = useKayfa();
-  const words: Words = { instance, ui, postsPerPage: settings.postsPerPage, economy: economyNow(instance.settings, settings.economy) };
+  const { api, instance, ui, settings } = useKayfa();
+  /* Some rows are made from the player's characters (rank changes, Turns), so with them unread an empty log is not known to be empty. */
+  const { charactersFailed } = usePlayer();
+  const words: Words = { instance, ui, postsPerPage: settings.postsPerPage, economy: economyNow(instance.settings, settings.economy), now: api.now() };
+  const [spinOrigin, setSpinOrigin] = useState<SpinOrigin | null>(null);
+  const drafts = useSpinDrafts();
   const tabs = tabsOf(data);
   const current = tabs.find((c) => c.id === tab) ?? null;
   const rows = logRows(data, words, settings.walletCap, current?.id ?? null);
@@ -234,6 +246,13 @@ export function Log({ data, tab, onTab, open, onToggle, onOlder, older = 'idle' 
         Everything on this page is true. Each line names the Act that did it, what it changed and how much Aura moved. It never says who reacted, or
         any character's class but your own.
       </CalmRegion>
+      {spinOrigin && (
+        <SpinForm
+          key={spinOrigin.id} origin={spinOrigin.id} label={spinOrigin.label}
+          draft={drafts.get(spinOrigin.id)} onDraft={(d) => drafts.set(spinOrigin.id, d)}
+          onClose={() => { const back = spinOrigin.opener; setSpinOrigin(null); (back?.isConnected ? back : table.current)?.focus(); }}
+        />
+      )}
       <CalmRegion className="kb-log-board">
         <table ref={table} className="kb-log-table" tabIndex={-1}>
           <caption className="kb-visually-hidden">{current ? `${current.name}'s log` : 'Your log'}, newest first</caption>
@@ -247,12 +266,14 @@ export function Log({ data, tab, onTab, open, onToggle, onOlder, older = 'idle' 
             </tr>
           </thead>
           <tbody>
-            {!settled && rows.length === 0 && <NothingYet name={current?.name ?? null} pronouns={current?.pronouns ?? null} next={data.nextSettlement} />}
-            {rows.map((r) => <Row key={r.key} entering={added.entering(r.key)} row={r} data={data} words={words} tab={current?.id ?? null} open={r.settlement !== undefined && open.has(r.settlement.id)} onToggle={onToggle} />)}
+            {!settled && rows.length === 0 && charactersFailed && <tr><td colSpan={5}><CharactersFailed className="kb-log-empty" /></td></tr>}
+            {!settled && rows.length === 0 && !charactersFailed && <NothingYet name={current?.name ?? null} pronouns={current?.pronouns ?? null} next={data.nextSettlement} now={words.now} />}
+            {rows.map((r) => <Row key={r.key} entering={added.entering(r.key)} row={r} data={data} words={words} tab={current?.id ?? null} open={r.settlement !== undefined && open.has(r.settlement.id)} onToggle={onToggle} onSpin={setSpinOrigin} />)}
           </tbody>
         </table>
-        {!settled && rows.length > 0 && <p className="kb-log-empty">{nothingSettled(current?.name ?? null, data.nextSettlement, current?.pronouns ?? null)}</p>}
-        {settled && rows.length === 0 && <p className="kb-log-empty">Nothing on these pages is {current?.name ?? 'yours'}'s yet.</p>}
+        {!settled && rows.length > 0 && <p className="kb-log-empty">{nothingSettled(current?.name ?? null, data.nextSettlement, words.now, current?.pronouns ?? null)}</p>}
+        {settled && rows.length === 0 && charactersFailed && <CharactersFailed className="kb-log-empty" />}
+        {settled && rows.length === 0 && !charactersFailed && <p className="kb-log-empty">Nothing on these pages is {current?.name ?? 'yours'}'s yet.</p>}
         {onOlder && data.log.before !== null && (
           <p className="kb-log-older">
             <GlassButton size="s" busy={older === 'loading'} onClick={() => { reading.current = true; added.arm(rows.map((r) => r.key)); onOlder(); }}>Show older lines</GlassButton>

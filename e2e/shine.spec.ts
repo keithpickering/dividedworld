@@ -1,9 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
+import { REFERENCE_NOMINAL_MS, TRIPWIRE_SLOWDOWN, budgetFrom, reference } from './budget.ts';
+import { REDRAWN_SHARE, SCROLL_SPEED, onScreen, percentile, redrawn, scrollMs, scrollRun, settle, mouse, fireBursts, type Box1, type Run, type Sample } from './shine-share.ts';
 
 /**
  * The shine loop on a busy page, as Chromium runs it (docs/plans/2026-11-06-shine-plan.md, Task 11; the design's section 6): a thread of
- * seventeen posts, sixteen of them shiny (instances/divided-world/ui/Shine.board.stories.tsx), about five in view at 1200 x 900.
- * Scrolled top to bottom over three seconds with a moving mouse, the page keeps its frames (the 95th percentile of the gap between
+ * seventeen posts, sixteen of them shiny (instances/divided-world/ui/Shine.board.stories.tsx), two or three in view at 1200 x 900 (a post's body is at least 22.5em, engine/ui/thread/thread.css; before that
+ * floor held, about five were).
+ * Scrolled top to bottom at `SCROLL_SPEED` (about five and a half seconds) with a moving mouse, the page keeps its frames (the 95th percentile of the gap between
  * animation frames is under 20 ms) and no shiny post fully out of view is drawn. At rest with shimmer a post whose painted body is no
  * bigger than its words is drawn on every second frame, about thirty a second, and a bigger one at its share of that (engine/ui/cards/
  * body.ts `paintShare`, issue #304); with every shiny post scrolled away the loop stops within three of its own frames (the observer's
@@ -30,19 +33,28 @@ import { expect, test, type Page } from '@playwright/test';
  * Shine.board.stories.tsx): the loop's own time is the page's, and the worker's own time per batch (`WORK_BUDGET` too: the worker keeps
  * the display's rate only if a frame's foils fit in a frame) is read from the worker; a Fab canvas's size is read from the worker (a
  * transferred canvas's own attributes say nothing); a frame's rastered pixels are the page's plus the worker's batch with the same `t`.
- * The poison `slow` (25 ms in a Glitter Bomb post's draw on the page), `slow-worker` (25 ms in every batch of the worker) and `keep` (one
+ * The poison `slow` (60 ms in a Glitter Bomb post's draw on the page), `slow-worker` (60 ms in every batch of the worker) and `keep` (one
  * Fab's canvas, in the worker, ignores being freed) make those checks red.
  *
- * And the screen the shine changes is counted (`redrawn`): a post paints its whole body, which is bigger than its words, and on a
- * software-composited page (CI's headless Chromium) a frame costs the screen area its draws change. Over the scroll, the on-screen area
- * of every post's draws, summed, stays within `REDRAWN_SHARE` of what its words' boxes would change were each drawn on every frame (the
- * rate a moving light draws a post with no body to paint). With the whole body redrawn on every frame (9e513e4, the head before issue
- * #304), it was about twice that, and the frame gap missed its bound on CI. `redrawn` is checked on planted samples below.
+ * And the screen the shine changes is counted (`redrawn`): a post paints its content area, the whole body, which is bigger than its
+ * words, and on a software-composited page (CI's headless Chromium) a frame costs the screen area its draws change. Over the scroll,
+ * the on-screen area of every post's draws, summed, stays within `REDRAWN_SHARE` of what the posts are allowed: for each post in view,
+ * each frame, the larger of its words' box (the rate a moving light draws a post with no body to paint) and `BODY_FLOOR` of its
+ * content area (the least rate a body is drawn at, so a line of words in a tall body still shimmers: engine/ui/cards/body.ts
+ * `paintShare`). With the whole body redrawn on every frame (9e513e4, the head before issue #304), it was about twice the words', and
+ * the frame gap missed its bound on CI. The allowance was the words' box alone until a post's body was given its 22.5em floor
+ * (engine/ui/thread/thread.css): a one-line post's body is then some sixteen times its words, the quarter rate it is drawn at changes
+ * four times what its words would, and the words' box alone reads the designed floor as a fault (1.6 to 1.7 over this page, where the
+ * allowance reads 0.99 to 1.06, measured on a session's machine; each run logs both). What a frame costs is the screen it changes, and a quarter of the content areas
+ * in view is never more than a quarter of the window, where a window of long posts changes all of it. `redrawn` is checked on planted
+ * samples below, and the run logs the share of the window the draws changed.
  *
  * And every timed run logs what it worked against, as one `shine-data` line of JSON, so a slow run can be told apart from a slow shine
  * and the shine's cost can be followed as posts grow taller and effects stack (issue #304): the scroll's distance and speed, the
  * shiny posts and canvases on screen and the share of the viewport those canvases cover (what a software compositor draws every frame
- * of a scroll, redrawn or not), the screen the draws changed, a fixed piece of work timed on the page's thread just before (how loaded
+ * of a scroll, redrawn or not), the screen the draws changed (`redrawn` over the words' boxes alone, as every run before the floor
+ * recorded it; `redrawnAllowed` over what was allowed, the figure that is asserted; `changedCover` as a share of the window a frame),
+ * a fixed piece of work timed on the page's thread just before (how loaded
  * the machine was), and a control: the same scroll of the same page with every shine canvas hidden, so the loop draws nothing and
  * nothing of the shine is composited. A control that drops frames as the run did says the machine or the layout cost them, not the
  * shine. Nothing here is asserted; it is read from CI's log.
@@ -54,11 +66,16 @@ const SHINY = 16;
 const LAG = 2;
 /**
  * The 95th percentile of the loop's own time in a frame while the page scrolls, in ms. Measured here (software-drawn headless Chromium,
- * all sixteen posts, five in view) at 11.6 to 12.5 ms over eight timed runs while the foil's render did every cell's math each frame, and
+ * all sixteen posts, five in view as it was before a body had its floor) at 11.6 to 12.5 ms over eight timed runs while the foil's render did every cell's math each frame, and
  * at 3.9 to 4.4 ms once it precomputed what the light does not move (engine/ui/shine/foil.ts): most of the loop was that render. The
- * budget is under one 16.7 ms frame: a loop that costs more than a frame cannot keep its frames, and the 25 ms poisoned draw below is far
+ * budget is under one 16.7 ms frame: a loop that costs more than a frame cannot keep its frames, and the 60 ms poisoned draw below is far
  * past it. The same budget is the foil worker's per batch: its work is a frame's draws, which must fit a frame for the foil to keep
  * the display's rate.
+ *
+ * `WORK_BUDGET` is nominal (e2e/budget.ts, #1310): a test times the reference between its runs and judges against `WORK_BUDGET * max(1, median reference / REFERENCE_NOMINAL_MS)`, where
+ * REFERENCE_NOMINAL_MS is the reference's time on the machine the budget was set (84 ms, 2026-12-06, headless Chromium on an Intel Xeon at 2.30 GHz, 4 vCPUs). A runner more than 2.5 times
+ * slower stops with a TRIPWIRE, which is not a miss of the budget. A poison is judged against the scaled budget like the real check, and must also miss the budget at the tripwire
+ * (`WORK_BUDGET` times 2.5), so it is red on every runner the test judges at all: the poisons busy-wait 60 ms, over the 40 ms the budget scales to at the cap.
  */
 const WORK_BUDGET = 16;
 /**
@@ -80,13 +97,9 @@ const THROTTLE = Number(process.env.KB_CPU_THROTTLE ?? 1);
  * else).
  */
 const RASTER_SHARE = 1.5;
-/** The on-screen area a scroll's draws change, over what the posts' words would change drawn on every frame: at most this. */
-const REDRAWN_SHARE = 1.25;
 /** Out of view "beyond a margin": a post this many px past the viewport's edge has freed its canvases. */
 const FREED_MARGIN = 300;
 
-interface Box1 { top: number; bottom: number; width: number }
-interface Sample { t: number; draws: number[]; top: number[]; bottom: number[]; height: number; painted?: Box1[]; own?: Box1[]; layers?: number[]; scrollY?: number }
 interface Held { top: number; bottom: number; area?: number; own?: number; sizes: { w: number; h: number }[]; shine?: { w: number; h: number }[] }
 
 /** The shiny posts that hold canvas buffers while fully out of view by more than `margin`, and how many posts hold any at all. */
@@ -112,43 +125,6 @@ export function outOfViewDraws(samples: readonly Sample[], lag = LAG): { frame: 
   return bad;
 }
 
-/** A box's area inside the viewport's rows, in CSS px squared. */
-const onScreen = (b: Box1, height: number): number => Math.max(0, Math.min(b.bottom, height) - Math.max(b.top, 0)) * b.width;
-
-/**
- * The screen the shine changed over a run: for each sample after the first, the on-screen area of each post drawn since the one before
- * (its painted box), summed; and what the words would have changed, every post in view drawn on every frame (its words' box). A host
- * drawn more than once between two samples counts each draw.
- */
-export function redrawn(samples: readonly Sample[]): { changed: number; words: number } {
-  let changed = 0, words = 0;
-  samples.forEach((s, k) => {
-    if (k === 0) return;
-    s.draws.forEach((d, h) => {
-      const drew = d - samples[k - 1]!.draws[h]!;
-      if (drew > 0) changed += drew * onScreen(s.painted![h]!, s.height);
-      words += onScreen(s.own![h]!, s.height);
-    });
-  });
-  return { changed, words };
-}
-
-const percentile = (xs: readonly number[], p: number): number => {
-  const s = [...xs].sort((a, b) => a - b);
-  return s[Math.min(s.length - 1, Math.ceil(p * s.length) - 1)]!;
-};
-
-/** Waits for the fonts and for the thread's first shiny post to stop changing size, so a late layout adds no draw to a count. */
-async function settle(page: Page): Promise<void> {
-  await page.evaluate(() => document.fonts.ready.then(() => undefined));
-  await page.evaluate(() => new Promise<void>((done) => {
-    const read = () => `${document.querySelectorAll('[data-kb-fab], [data-kb-glitter]').length}:${document.documentElement.scrollHeight}`;
-    let prev = read(), same = 0;
-    const tick = () => { const now = read(); same = now === prev ? same + 1 : 0; prev = now; if (same >= 20) done(); else requestAnimationFrame(tick); };
-    requestAnimationFrame(tick);
-  }));
-}
-
 async function open(page: Page, name: string, poison = ''): Promise<void> {
   await page.setViewportSize({ width: 1200, height: 900 });
   if (THROTTLE > 1) await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: THROTTLE });
@@ -168,48 +144,8 @@ const frames = (page: Page, n: number): Promise<void> =>
 /** What the page reports of every shiny post's canvases: its box and the size of each canvas inside it (a worker's canvases read from the worker). */
 const held = (page: Page): Promise<Held[]> => page.evaluate(() => window.__kbShine!.held());
 
-interface Run { samples: Sample[]; work: number[]; workerWork: number[] }
-
-/** Scrolls the page from the top to the bottom over three seconds under a moving mouse, sampling every frame, the loop's own time in the frames it ran and the foil worker's in the batches it drew. */
-async function scrollRun(page: Page): Promise<Run> {
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await page.waitForTimeout(500);
-  const run = page.evaluate(async (ms) => {
-    const kb = window.__kbShine!;
-    const batches0 = (await kb.workerWork(0)).batches;
-    return new Promise<Run>((done) => {
-      const out: Sample[] = [], max = document.documentElement.scrollHeight - window.innerHeight, f0 = kb.frames();
-      let t0 = 0;
-      const tick = (t: number) => {
-        t0 ||= t;
-        const hs = kb.hosts();
-        out.push({
-          t, draws: hs.map((h) => h.draws), top: hs.map((h) => h.top), bottom: hs.map((h) => h.bottom), height: window.innerHeight,
-          painted: hs.map((h) => ({ top: h.top, bottom: h.bottom, width: h.width })), own: hs.map((h) => h.own),
-          layers: hs.map((h) => h.layers), scrollY: window.scrollY,
-        });
-        const p = Math.min(1, (t - t0) / ms);
-        window.scrollTo(0, p * max);
-        if (p < 1) { requestAnimationFrame(tick); return; }
-        const work = kb.work(kb.frames() - f0);
-        void kb.workerWork(600).then((w) => { const n = Math.min(600, w.batches - batches0); done({ samples: out, work, workerWork: w.work.slice(w.work.length - n) }); });
-      };
-      requestAnimationFrame(tick);
-    });
-  }, 3000);
-  /* A moving mouse, over the page's width and height, while it scrolls. */
-  for (let i = 0; i < 60; i += 1) { await page.mouse.move(100 + (i * 17) % 1000, 100 + (i * 41) % 700); await page.waitForTimeout(45); }
-  return run;
-}
-
-/** A fixed piece of work on the page's thread, in ms: how loaded the machine is just now (the same page, the same work, every run). */
-const calibrate = (page: Page): Promise<number> => page.evaluate(() => {
-  const t0 = performance.now();
-  let x = 0;
-  for (let i = 0; i < 3e6; i++) x += Math.sqrt(i) * Math.sin(i);
-  (window as { __kbSink?: number }).__kbSink = x;
-  return performance.now() - t0;
-});
+/** A fixed piece of work on the page's thread, in ms: how loaded the machine is just now (the same page, the same work, every run). It is e2e/budget.ts's reference, which the budgets are scaled by. */
+const calibrate = (page: Page): Promise<number> => reference(page);
 
 /**
  * The control: the same scroll with every shine canvas hidden (`display: none`, so none is composited and the loop, told they left
@@ -218,6 +154,7 @@ const calibrate = (page: Page): Promise<number> => page.evaluate(() => {
 async function controlRun(page: Page): Promise<{ gap: number; median: number; frames: number }> {
   await page.evaluate(() => { window.scrollTo(0, 0); for (const c of document.querySelectorAll<HTMLElement>('[data-kb-fab] canvas, [data-kb-glitter] canvas')) c.style.display = 'none'; });
   await page.waitForTimeout(500);
+  const ms = await scrollMs(page);
   const run = page.evaluate((ms) => new Promise<number[]>((done) => {
     const ts: number[] = [], max = document.documentElement.scrollHeight - window.innerHeight;
     let t0 = 0;
@@ -229,8 +166,8 @@ async function controlRun(page: Page): Promise<{ gap: number; median: number; fr
       if (p < 1) requestAnimationFrame(tick); else done(ts);
     };
     requestAnimationFrame(tick);
-  }), 3000);
-  for (let i = 0; i < 60; i += 1) { await page.mouse.move(100 + (i * 17) % 1000, 100 + (i * 41) % 700); await page.waitForTimeout(45); }
+  }), ms);
+  await mouse(page, ms);
   const ts = await run;
   await page.evaluate(() => { for (const c of document.querySelectorAll<HTMLElement>('[data-kb-fab] canvas, [data-kb-glitter] canvas')) c.style.display = ''; });
   const gaps = ts.slice(1).map((t, k) => t - ts[k]!);
@@ -251,17 +188,18 @@ function conditions(r: Run): Record<string, number> {
     });
   }
   const scrolled = (s[n - 1]!.scrollY ?? 0) - (s[0]!.scrollY ?? 0);
-  const red = redrawn(s);
+  const red = redrawn(s, vw);
   return {
     scrollPx: Math.round(scrolled), pxPerFrame: +(scrolled / Math.max(1, n - 1)).toFixed(1),
     postsInView: +(posts / n).toFixed(2), layersInView: +(layers / n).toFixed(2), layerCover: +(cover / n / (vw * vh)).toFixed(3),
-    redrawn: +(red.changed / Math.max(1, red.words)).toFixed(3),
+    redrawn: +(red.changed / Math.max(1, red.words)).toFixed(3), redrawnAllowed: +(red.changed / Math.max(1, red.allowed)).toFixed(3), changedCover: +(red.changed / Math.max(1, red.view)).toFixed(3),
   };
 }
 
 /** A timed run's three measures: the 95th percentile of the gap between animation frames, of the loop's own time in a frame, and of the foil worker's own time in a batch. */
 const measure = (r: Run) => {
   /* A worker that drew nothing would read as a cheap one: the run is refused, not passed. */
+  if (r.samples.length > 600) throw new Error(`the scroll ran ${r.samples.length} frames: the loop keeps its own time for the last 600, so its 95th percentile would be of the scroll's end alone`);
   if (r.workerWork.length < 60) throw new Error(`the foil worker drew ${r.workerWork.length} batches in the run: its time was not measured`);
   const gaps = r.samples.slice(1).map((s, k) => s.t - r.samples[k]!.t);
   return {
@@ -272,10 +210,10 @@ const measure = (r: Run) => {
 /** The frame gap a timed run is logged against, in ms: not asserted (the header, #318). */
 const GAP_BOUND = 20;
 /** A timed run holds the loop when its own time does, and the worker when its own time per batch does; its gaps are logged against GAP_BOUND. */
-const holds = (m: { gap: number; work: number; worker: number }) => ({ gap: m.gap < GAP_BOUND, work: m.work < WORK_BUDGET, worker: m.worker < WORK_BUDGET });
-const holdsAll = (m: { gap: number; work: number; worker: number }) => { const h = holds(m); return h.gap && h.work && h.worker; };
+const holds = (m: { gap: number; work: number; worker: number }, budget = WORK_BUDGET) => ({ gap: m.gap < GAP_BOUND, work: m.work < budget, worker: m.worker < budget });
+const holdsAll = (m: { gap: number; work: number; worker: number }, budget = WORK_BUDGET) => { const h = holds(m, budget); return h.gap && h.work && h.worker; };
 /** What a run is gated on: the loop's and the worker's budgets. */
-const holdsBudgets = (m: { gap: number; work: number; worker: number }) => { const h = holds(m); return h.work && h.worker; };
+const holdsBudgets = (m: { gap: number; work: number; worker: number }, budget = WORK_BUDGET) => { const h = holds(m, budget); return h.work && h.worker; };
 
 /**
  * A scroll like `scrollRun`'s with the canvas count on: each frame's rastered pixels (the page's plus the worker's batch with the same `t`)
@@ -285,6 +223,7 @@ const holdsBudgets = (m: { gap: number; work: number; worker: number }) => { con
 async function rasterRun(page: Page): Promise<{ frames: { share: number; high: number }[]; matched: number; workerPx: number }> {
   await page.evaluate(() => { window.scrollTo(0, 0); window.__kbShine!.raster.start(); });
   await page.waitForTimeout(500);
+  const ms = await scrollMs(page);
   const run = page.evaluate((ms) => new Promise<{ frames: { share: number; high: number }[]; matched: number; workerPx: number }>((done) => {
     const kb = window.__kbShine!, seen: { t: number; px: number; high: number; area: number }[] = [], max = document.documentElement.scrollHeight - window.innerHeight;
     let t0 = 0;
@@ -310,8 +249,8 @@ async function rasterRun(page: Page): Promise<{ frames: { share: number; high: n
       });
     };
     requestAnimationFrame(tick);
-  }), 3000);
-  for (let i = 0; i < 60; i += 1) { await page.mouse.move(100 + (i * 17) % 1000, 100 + (i * 41) % 700); await page.waitForTimeout(45); }
+  }), ms);
+  await mouse(page, ms);
   return run;
 }
 
@@ -336,21 +275,32 @@ test.describe('the planted samples, red where they should be', () => {
     expect(heldOutOfView([post(2000, 300), post(2000, 0), post(100, 300), post(1100, 300), post(-500, 300, 0)], 900))
       .toEqual({ held: [0, 4], holding: 3, inView: 1 });
   });
+  const box = (top: number, h: number): Box1 => ({ top, bottom: top + h, width: 100 });
+  /** Forty frames of one post, its body `body` px tall and its words `words`, drawn on every `every`th frame. */
+  const seq = (every: number, body: number, words: number): Sample[] => Array.from({ length: 41 }, (_, k) => ({
+    t: k * 16, draws: [Math.floor(k / every)], top: [100], bottom: [100 + body], height: 900, painted: [box(100, body)], own: [box(100, words)],
+  }));
   test('a post whose body is twice its words, drawn on every frame, changes twice the screen they would: over the bound', () => {
-    const box = (top: number, h: number): Box1 => ({ top, bottom: top + h, width: 100 });
-    const seq = (every: number): Sample[] => Array.from({ length: 41 }, (_, k) => ({
-      t: k * 16, draws: [Math.floor(k / every)], top: [100], bottom: [300], height: 900, painted: [box(100, 200)], own: [box(100, 100)],
-    }));
-    const full = redrawn(seq(1)), half = redrawn(seq(2));
-    expect(full.changed / full.words).toBeCloseTo(2, 5);
-    expect(full.changed / full.words).toBeGreaterThan(REDRAWN_SHARE);
-    expect(half.changed / half.words).toBeCloseTo(1, 5);
-    expect(half.changed / half.words).toBeLessThan(REDRAWN_SHARE);
+    const full = redrawn(seq(1, 200, 100)), half = redrawn(seq(2, 200, 100));
+    expect(full.changed / full.allowed).toBeCloseTo(2, 5);
+    expect(full.changed / full.allowed).toBeGreaterThan(REDRAWN_SHARE);
+    expect(half.changed / half.allowed).toBeCloseTo(1, 5);
+    expect(half.changed / half.allowed).toBeLessThan(REDRAWN_SHARE);
+  });
+  test('a line of words in a tall body is allowed a quarter of the body: drawn on every fourth frame it is within the bound, on every frame or every second far over it', () => {
+    /* A 22 px line in a 360 px body: the words' box alone would allow a sixteenth of the body, under the rate the floor draws it at. */
+    const floor = redrawn(seq(4, 360, 22)), full = redrawn(seq(1, 360, 22)), half = redrawn(seq(2, 360, 22));
+    expect(floor.changed / floor.allowed).toBeCloseTo(1, 5);
+    expect(floor.changed / floor.allowed).toBeLessThan(REDRAWN_SHARE);
+    expect(full.changed / full.allowed).toBeCloseTo(4, 5);
+    expect(full.changed / full.allowed).toBeGreaterThan(REDRAWN_SHARE);
+    expect(half.changed / half.allowed).toBeCloseTo(2, 5);
+    expect(half.changed / half.allowed).toBeGreaterThan(REDRAWN_SHARE);
   });
   test('only the part of a post on screen counts, and a post out of view counts for neither', () => {
     const s = (draws: number, top: number): Sample => ({ t: 0, draws: [draws], top: [top], bottom: [top + 400], height: 900, painted: [{ top, bottom: top + 400, width: 10 }], own: [{ top, bottom: top + 400, width: 10 }] });
-    expect(redrawn([s(0, 700), s(1, 700)])).toEqual({ changed: 2000, words: 2000 });
-    expect(redrawn([s(0, 2000), s(0, 2000)])).toEqual({ changed: 0, words: 0 });
+    expect(redrawn([s(0, 700), s(1, 700)], 1200)).toEqual({ changed: 2000, allowed: 2000, words: 2000, view: 1200 * 900 });
+    expect(redrawn([s(0, 2000), s(0, 2000)])).toEqual({ changed: 0, allowed: 0, words: 0, view: 0 });
   });
   test('the frames of the loop\'s lag, and a post in view, are not named', () => {
     const seq = [frame([1], [800]), frame([2], [950]), frame([3], [960]), frame([3], [970]), frame([3], [980]), frame([4], [100])];
@@ -368,7 +318,7 @@ test('a shiny post\'s canvases hold no more pixels than its words\' box did at t
   const d = await page.evaluate(() => Math.min(2, window.devicePixelRatio || 1));
   /* The posts in view, which have drawn (one out of view may keep a canvas's 300 by 150 default until it is first drawn). */
   const posts = (await held(page)).filter((p) => inView(p) && p.shine!.some((c) => c.w > 0));
-  expect(posts.length, 'posts in view hold their buffers').toBeGreaterThan(2);
+  expect(posts.length, 'posts in view hold their buffers').toBeGreaterThanOrEqual(2);
   const over = posts.flatMap((p, i) => p.shine!.filter((c) => c.w * c.h > Math.max(p.own! * d * d, p.area! * (d / 2) ** 2) * 1.05 + 4 * (c.w + c.h))
     .map((c) => `post ${i}: a ${c.w}x${c.h} canvas, its words ${Math.round(p.own!)} px squared, its body ${Math.round(p.area!)}`));
   expect(over).toEqual([]);
@@ -385,9 +335,11 @@ test.describe('a busy thread', () => {
     await open(page, 'full');
     const first = await hosts(page);
     const visible = first.filter((h) => inView(h)).length;
-    expect(visible, 'about five shiny posts in view').toBeGreaterThanOrEqual(3);
+    expect(visible, 'two or three shiny posts in view').toBeGreaterThanOrEqual(2);
     expect(visible).toBeLessThanOrEqual(8);
     expect(heldOutOfView(await held(page), 900).holding, 'at the top the posts in view hold their buffers (the buffer check can see one)').toBeGreaterThanOrEqual(visible);
+    /* Every Glitter Bomb's burst is fired before any run, so the timed runs measure posts that are settled (`SCROLL_SPEED`). */
+    await fireBursts(page);
     /* The first run down the page is a warm-up (the script compiled, each post's buffers and flakes made for the first time) and is not timed.
        A software-drawn headless Chromium drops a frame now and then, and a gap is a whole frame or two (16.7 or 33.3 ms), so one drop too many
        moves the 95th percentile from 16.8 to 33.3: up to three timed runs are made until one meets the gap's bound too, so a slow runner's
@@ -396,14 +348,18 @@ test.describe('a busy thread', () => {
        batch (which the loop cannot see) in the same run. A loop that costs more than a frame meets neither budget in any run. */
     const runs: ReturnType<typeof measure>[] = [];
     const data: Record<string, unknown>[] = [];
-    for (let attempt = 0; attempt < 4 && !runs.slice(1).some(holdsAll); attempt += 1) {
+    /* The reference is timed before each run and once after the last, between the measured runs; the budget is the nominal one scaled by their median, or a TRIPWIRE (e2e/budget.ts). */
+    const refs: number[] = [];
+    const live = () => budgetFrom(WORK_BUDGET, REFERENCE_NOMINAL_MS, refs);
+    for (let attempt = 0; attempt < 4 && !(refs.length > 0 && runs.slice(1).some((m) => holdsAll(m, live()))); attempt += 1) {
       const cpu = await calibrate(page);
+      refs.push(cpu);
       const run = await scrollRun(page), samples = run.samples;
       const m = measure(run);
       runs.push(m);
       if (attempt > 0) data.push({ run: attempt, cpuMs: +cpu.toFixed(1), gap: +m.gap.toFixed(1), median: +m.median.toFixed(1), frames: m.frames, loop: +m.work.toFixed(2), worker: +m.worker.toFixed(2), ...conditions(run) });
       console.log(`scroll ${attempt === 0 ? 'warm-up' : attempt}: ${m.frames} frames, gap p95 ${m.gap.toFixed(1)} ms, median ${m.median.toFixed(1)} ms, max ${m.max.toFixed(1)} ms; loop ${m.loopFrames} frames, own time p95 ${m.work.toFixed(2)} ms; worker ${m.batches} batches, own time p95 ${m.worker.toFixed(2)} ms`);
-      expect(samples.length, 'the scroll was sampled across three seconds').toBeGreaterThan(60);
+      expect(samples.length, 'the scroll was sampled all the way down').toBeGreaterThan(60);
       const last = samples[samples.length - 1]!, firstS = samples[0]!;
       if (attempt === 0) {
         expect(last.draws.reduce((a, b) => a + b, 0), 'the loop drew while the page scrolled').toBeGreaterThan(firstS.draws.reduce((a, b) => a + b, 0) + 50);
@@ -412,32 +368,36 @@ test.describe('a busy thread', () => {
       }
       expect(outOfViewDraws(samples)).toEqual([]);
       if (attempt > 0) {
-        const r = redrawn(samples);
-        console.log(`redrawn: the screen the shine changed, over what the words would change drawn every frame: ${(r.changed / r.words).toFixed(2)} (bound ${REDRAWN_SHARE})`);
-        expect(r.changed / r.words, 'the screen area the scroll\'s draws change, over the words\' at every frame').toBeLessThan(REDRAWN_SHARE);
+        const r = redrawn(samples, 1200);
+        console.log(`redrawn: the screen the shine changed, over what the posts in view are allowed (their words, or a quarter of their content area) every frame: ${(r.changed / r.allowed).toFixed(2)} (bound ${REDRAWN_SHARE}); words alone ${(r.changed / r.words).toFixed(2)}; of the window, a frame: ${(r.changed / r.view).toFixed(3)}`);
+        expect(r.changed / r.allowed, 'the screen area the scroll\'s draws change, over what the posts in view are allowed at every frame').toBeLessThan(REDRAWN_SHARE);
       }
     }
     const timed = runs.slice(1);
     /* The control, before anything is asserted, so a run that fails is logged with it. */
-    const cpu = await calibrate(page), control = await controlRun(page);
+    const cpu = await calibrate(page);
+    refs.push(cpu);
+    const budget = live();
+    const control = await controlRun(page);
     for (const d of data) console.log(`shine-data ${JSON.stringify({ ...d, throttle: THROTTLE, controlGap: +control.gap.toFixed(1), controlMedian: +control.median.toFixed(1), controlFrames: control.frames, controlCpuMs: +cpu.toFixed(1) })}`);
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    const passed = timed.findIndex(holdsBudgets);
-    const gapMet = timed.some(holdsAll);
+    const passed = timed.findIndex((m) => holdsBudgets(m, budget));
+    const gapMet = timed.some((m) => holdsAll(m, budget));
+    console.log(`budget: ${WORK_BUDGET} ms nominal, ${budget.toFixed(2)} ms on this runner (references ${refs.map((r) => r.toFixed(0)).join(', ')} ms against a nominal ${REFERENCE_NOMINAL_MS}, throttle ${THROTTLE})`);
     console.log(`frame gap (logged, not asserted, #318): ${gapMet ? 'a timed run met' : 'no timed run met'} ${GAP_BOUND} ms; p95s ${timed.map((m) => m.gap.toFixed(1)).join(', ')}; control ${control.gap.toFixed(1)}`);
     if (passed >= 0) {
       console.log(`passed in timed run ${passed + 1} of ${timed.length}: gap p95 ${timed[passed]!.gap.toFixed(1)} ms (bound ${GAP_BOUND}), loop own time p95 ${timed[passed]!.work.toFixed(2)} ms (budget ${WORK_BUDGET}), worker own time p95 ${timed[passed]!.worker.toFixed(2)} ms (budget ${WORK_BUDGET})`);
     } else {
       /* No run met both budgets: name each, with what it missed. */
       const missed = timed.map((m, k) => {
-        const h = holds(m);
+        const h = holds(m, budget);
         const what = [!h.work && 'loop time', !h.worker && 'worker time'].filter(Boolean).join(' and ');
         return `run ${k + 1} missed ${what}: gap p95 ${m.gap.toFixed(1)} ms (bound ${GAP_BOUND}), loop own time p95 ${m.work.toFixed(2)} ms, worker own time p95 ${m.worker.toFixed(2)} ms (budget ${WORK_BUDGET})`;
       });
       console.log(`no timed run of ${timed.length} met both budgets; ${missed.join('; ')}`);
     }
-    expect(Math.min(...timed.map((m) => m.work)), `the loop's own time, 95th percentile, under ${WORK_BUDGET} ms`).toBeLessThan(WORK_BUDGET);
-    expect(Math.min(...timed.map((m) => m.worker)), `the foil worker's own time per batch, 95th percentile, under ${WORK_BUDGET} ms`).toBeLessThan(WORK_BUDGET);
+    expect(Math.min(...timed.map((m) => m.work)), `the loop's own time, 95th percentile, under ${budget.toFixed(2)} ms (${WORK_BUDGET} ms scaled to this runner)`).toBeLessThan(budget);
+    expect(Math.min(...timed.map((m) => m.worker)), `the foil worker's own time per batch, 95th percentile, under ${budget.toFixed(2)} ms (${WORK_BUDGET} ms scaled to this runner)`).toBeLessThan(budget);
     expect(passed, 'one timed run met both budgets').toBeGreaterThanOrEqual(0);
 
     /* At the bottom, the posts far out of view have let their buffers go, and few posts hold any. */
@@ -452,13 +412,15 @@ test.describe('a busy thread', () => {
   test('scrolled with a moving mouse, the page rasters only what the light changes: a small share of the shiny posts in view a frame', async ({ page }) => {
     test.setTimeout(60_000);
     await open(page, 'full');
+    /* Settled posts here too: a Glitter Bomb arming is drawn whole on every frame (`SCROLL_SPEED`). */
+    await fireBursts(page);
     await scrollRun(page);
     const counted = await rasterRun(page);
     const frames = counted.frames;
     const shares = frames.map((f) => f.share), high = frames.reduce((a, f) => a + f.high, 0);
     const p95 = percentile(shares, 0.95);
     console.log(`raster: ${frames.length} frames, share of the posts in view rastered a frame: median ${percentile(shares, 0.5).toFixed(2)}, p95 ${p95.toFixed(2)}, max ${Math.max(...shares).toFixed(2)} (bound ${RASTER_SHARE}); scaled at 'high': ${high} px in ${frames.filter((f) => f.high > 0).length} frames; the worker's batches matched ${counted.matched} of them (${counted.workerPx.toFixed(0)} px)`);
-    expect(frames.length, 'the scroll was sampled across three seconds').toBeGreaterThan(60);
+    expect(frames.length, 'the scroll was sampled all the way down').toBeGreaterThan(60);
     expect(counted.matched, 'the worker\'s raster count reached the page\'s frames').toBeGreaterThan(60);
     expect(counted.workerPx, 'the worker rastered something').toBeGreaterThan(0);
     expect(percentile(shares, 0.5), 'the shine drew while the page scrolled').toBeGreaterThan(0);
@@ -466,26 +428,37 @@ test.describe('a busy thread', () => {
     expect(p95, 'canvas pixels rastered a frame, over the shiny posts in view (95th percentile)').toBeLessThan(RASTER_SHARE);
   });
 
-  test('poisoned: a Glitter Bomb draw that takes 25 ms on the page turns the loop-time check red', async ({ page }) => {
+  test('poisoned: a Glitter Bomb draw that takes 60 ms on the page turns the loop-time check red', async ({ page }) => {
     test.setTimeout(120_000);
     await open(page, 'full', 'slow');
+    const refs = [await calibrate(page)];
     await scrollRun(page);
+    refs.push(await calibrate(page));
     const m = measure(await scrollRun(page));
-    console.log(`poisoned scroll: gap p95 ${m.gap.toFixed(1)} ms (bound ${GAP_BOUND}), loop own time p95 ${m.work.toFixed(2)} ms, worker own time p95 ${m.worker.toFixed(2)} ms (budget ${WORK_BUDGET})`);
-    expect(holds(m).work, 'the loop-time check is red').toBe(false);
-    expect(holdsBudgets(m), 'and so a run is refused').toBe(false);
+    refs.push(await calibrate(page));
+    const budget = budgetFrom(WORK_BUDGET, REFERENCE_NOMINAL_MS, refs);
+    console.log(`poisoned scroll: gap p95 ${m.gap.toFixed(1)} ms (bound ${GAP_BOUND}), loop own time p95 ${m.work.toFixed(2)} ms, worker own time p95 ${m.worker.toFixed(2)} ms (budget ${budget.toFixed(2)}, nominal ${WORK_BUDGET}, at the cap ${WORK_BUDGET * TRIPWIRE_SLOWDOWN})`);
+    expect(holds(m, budget).work, 'the loop-time check is red').toBe(false);
+    expect(holdsBudgets(m, budget), 'and so a run is refused').toBe(false);
+    expect(m.work, 'the poison misses even the budget at the tripwire').toBeGreaterThanOrEqual(WORK_BUDGET * TRIPWIRE_SLOWDOWN);
   });
 
-  test('poisoned: a foil worker that takes 25 ms a batch turns the worker-time check red', async ({ page }) => {
+  test('poisoned: a foil worker that takes 60 ms a batch turns the worker-time check red', async ({ page }) => {
     test.setTimeout(120_000);
     await open(page, 'full', 'slow-worker');
+    const refs = [await calibrate(page)];
     await scrollRun(page);
+    refs.push(await calibrate(page));
     const m = measure(await scrollRun(page));
-    console.log(`poisoned worker scroll: gap p95 ${m.gap.toFixed(1)} ms (bound ${GAP_BOUND}), loop own time p95 ${m.work.toFixed(2)} ms, worker own time p95 ${m.worker.toFixed(2)} ms (budget ${WORK_BUDGET})`);
-    expect(holds(m).worker, 'the worker-time check is red').toBe(false);
+    refs.push(await calibrate(page));
+    const budget = budgetFrom(WORK_BUDGET, REFERENCE_NOMINAL_MS, refs);
+    console.log(`poisoned worker scroll: gap p95 ${m.gap.toFixed(1)} ms (bound ${GAP_BOUND}), loop own time p95 ${m.work.toFixed(2)} ms, worker own time p95 ${m.worker.toFixed(2)} ms (budget ${budget.toFixed(2)}, nominal ${WORK_BUDGET}, at the cap ${WORK_BUDGET * TRIPWIRE_SLOWDOWN})`);
+    expect(holds(m, budget).worker, 'the worker-time check is red').toBe(false);
+    expect(m.worker, 'the poison misses even the budget at the tripwire').toBeGreaterThanOrEqual(WORK_BUDGET * TRIPWIRE_SLOWDOWN);
   });
 
   test('poisoned: a post that ignores being freed is named by the buffer check', async ({ page }) => {
+    test.setTimeout(60_000);
     await open(page, 'full', 'keep');
     await scrollRun(page);
     await frames(page, 10);
@@ -507,7 +480,7 @@ test.describe('a busy thread', () => {
     const rates = b.map((h, i) => ({ view: inView(h), share: h.share, rate: (h.draws - a[i]!.draws) / secs, per: (h.draws - a[i]!.draws) / loopFrames }));
     const shown = rates.filter((r) => r.view);
     console.log(`rest: ${shown.length} in view, ${loopFrames} frames in ${secs.toFixed(2)} s, draws a second (share) ${shown.map((r) => `${r.rate.toFixed(1)} (${r.share.toFixed(2)})`).join(' ')}`);
-    expect(shown.length).toBeGreaterThanOrEqual(3);
+    expect(shown.length, 'two or three shiny posts in view').toBeGreaterThanOrEqual(2);
     expect(shown.some((r) => r.share < 1), 'a post in view paints a body bigger than its words').toBe(true);
     for (const r of shown) {
       /* A post's idle draws are its share of one on every second frame: give or take one draw in the two seconds. */

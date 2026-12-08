@@ -15,15 +15,17 @@ export interface QuadrantPickProps {
   readonly id: string;
   /** The quadrant chosen now, or undefined before the player has chosen. */
   readonly value: Quadrant | undefined;
+  /** Show only these quadrants, in the picker's order; omitted, all four. */
+  readonly only?: readonly Quadrant[];
   readonly onChange: (picked: { readonly quadrant: Quadrant }) => void;
 }
 
-export function QuadrantPick({ legend, id, value, onChange }: QuadrantPickProps) {
+export function QuadrantPick({ legend, id, value, only, onChange }: QuadrantPickProps) {
   const { ui } = useKayfa();
   return (
     <ChoicePick
       legend={legend} name={`${id}-quadrant`} value={value}
-      options={QUADRANTS.map((q) => ({ value: q, label: ui.quadrantLabels[q] }))}
+      options={QUADRANTS.filter((q) => only === undefined || only.includes(q)).map((q) => ({ value: q, label: ui.quadrantLabels[q] }))}
       onChoose={(q) => onChange({ quadrant: q as Quadrant })}
     />
   );

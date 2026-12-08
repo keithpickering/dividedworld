@@ -29,6 +29,7 @@ import { rowKey, useAlerts, type AlertsRead } from './useAlerts.ts';
 import { batchWords, targetKey, wordsFor, type Part, type Said, type WordsContext } from './words.ts';
 import './alerts.css';
 import { CalmRegion } from '../glass/Calm.tsx';
+import { RefusalLine } from '../glass/RefusalLine.tsx';
 
 /** One line of the list: a single alert, or the cards played on one target among the new. */
 interface Item { readonly key: string; readonly rows: readonly Alert[] }
@@ -83,7 +84,7 @@ function Row({ item, said, fresh, character, note, onUnfollow, entering }: RowPr
             <span>{said.ways.length > 0 || said.detail.length > 0 ? ' · ' : ''}<button type="button" className="kb-alerts-unfollow" aria-label={row.title ? `Unfollow \u2018${row.title}\u2019` : 'Unfollow this thread'} onClick={() => onUnfollow(row.thread!)}>Unfollow</button></span>
           )}
         </p>
-        {note !== undefined && <p className="kb-alerts-note" role="alert">{note}</p>}
+        {note !== undefined && <RefusalLine className="kb-alerts-note">{note}</RefusalLine>}
       </div>
       <span className="kb-alerts-who" data-kb-all={character === null ? '' : undefined}>{said.who}</span>
       <time dateTime={row.at}>{utcWhen(row.at)} UTC</time>
@@ -113,7 +114,7 @@ export function Alerts({ data, older, onOlder, onUnfollow, notes }: AlertsProps)
   const startedBy = new Map([...data.started].flatMap(([thread, c]) => { const name = data.mine.find((m) => m.id === c)?.name; return name === undefined ? [] : [[thread, name] as const]; }));
   const characterOf = (r: Alert): Id | null => r.character ?? (r.kind === 'followed' && r.thread !== null ? data.started.get(r.thread) ?? null : null);
   const ctx: WordsContext = {
-    instance, ui, acts: data.acts, names: data.names, staff: data.staff, reading: data.reading, startedBy, perPage: settings.postsPerPage,
+    instance, ui, acts: data.acts, names: data.names, staff: data.staff, staffNames: data.staffNames, boards: data.boards, threadTitles: data.threadTitles, reading: data.reading, startedBy, perPage: settings.postsPerPage,
     newestSettlement: data.rows.find((r) => r.kind === 'settlement')?.sub ?? null,
   };
   const shown = current === null ? data.rows : data.rows.filter((r) => characterOf(r) === current.id);
@@ -210,6 +211,7 @@ export function Alerts({ data, older, onOlder, onUnfollow, notes }: AlertsProps)
         {data.more && (
           <p className="kb-alerts-older">
             <GlassButton size="s" busy={older === 'loading'} onClick={() => { known.current = new Set(items.map((i) => i.key)); added.arm(known.current); onOlder(); }}>Older</GlassButton>
+            {/* refusal-line: the screen's own sentence, never server text */}
             {older === 'failed' && <span className="kb-alerts-older-failed" role="alert"> The older alerts could not be read. Try again.</span>}
           </p>
         )}

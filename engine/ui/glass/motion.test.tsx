@@ -5,7 +5,7 @@
  */
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { beat, deal, lift, toHand, turn, wipe, wipeMask, backdrop, crossing, crossingPinned, currentFeel, feelTokens, modal, overlay, screen, stagger, staggerItem, swap, useFeel, type ActiveFeel } from './motion.ts';
+import { beat, deal, lift, pulse, recast, toHand, turn, wipe, wipeMask, backdrop, crossing, crossingPinned, currentFeel, fanDeal, feelTokens, modal, overlay, screen, stagger, staggerItem, swap, useFeel, type ActiveFeel } from './motion.ts';
 
 const rect = { x: 10, y: 20, width: 100, height: 40 };
 const within = { width: 1000, height: 700 };
@@ -17,7 +17,7 @@ function presets(f: ActiveFeel) {
   return {
     crossing: crossing(f, { tab: rect, within }), screen: screen(f),
     overlay: overlay(f, { x: 4, y: 8 }), overlayCentered: overlay(f), modal: modal(f), backdrop: backdrop(f),
-    item: staggerItem(f, delays, 2), swap: swap(f),
+    item: staggerItem(f, delays, 2), swap: swap(f), recast: recast(f, 1, delays, 2),
   };
 }
 
@@ -181,6 +181,44 @@ describe('the rest state is Motion\'s own', () => {
     expect(end(overlay(smooth).animate)).toEqual({ filter: 'none' });
     expect(end(modal(smooth).animate)).toEqual({ filter: 'none' });
     expect(end(staggerItem(smooth, [0], 0).animate)).toEqual({ filter: 'none' });
+    expect(end(recast(smooth, 1, [0], 0).animate)).toEqual({ filter: 'none' });
+    expect(end(recast(snappy, 1, [0], 0).animate)).toEqual({ clipPath: 'none' });
+  });
+});
+
+describe('recast: the HUD\'s plate taking another mask', () => {
+  const at = (p: { initial?: unknown }) => p.initial as Record<string, number | string>;
+  const to = (p: { animate?: unknown }) => p.animate as Record<string, unknown> & { transition: { delay?: number } };
+
+  it('is enter only, in place: no exit, and nothing kept, since the plate stays', () => {
+    for (const f of [smooth, snappy]) {
+      const p = recast(f, 1, [0], 0);
+      expect(p).not.toHaveProperty('exit');
+      expect(p).not.toHaveProperty('data-kb-layer');
+    }
+  });
+
+  it('arrives from below when the mask chosen is after the one left, from above when before, half the feel\'s distance away, and lands at rest', () => {
+    for (const f of [smooth, snappy]) {
+      expect(at(recast(f, 1, [0], 0)).y).toBe(f!.distance / 2);
+      expect(at(recast(f, -1, [0], 0)).y).toBe(-f!.distance / 2);
+      expect(to(recast(f, 1, [0], 0)).y).toBe(0);
+    }
+  });
+
+  it('Smooth fades in out of the feel\'s blur; Snappy wipes in along the skew with its spring', () => {
+    expect(at(recast(smooth, 1, [0], 0))).toMatchObject({ opacity: 0, filter: `blur(${smooth!.blur}px)` });
+    expect(to(recast(smooth, 1, [0], 0))).toMatchObject({ opacity: 1, filter: 'blur(0px)' });
+    expect(at(recast(snappy, 1, [0], 0)).clipPath).toBe(wipe(-25));
+    expect(to(recast(snappy, 1, [0], 0)).clipPath).toBe(wipe(150));
+    expect(to(recast(snappy, 1, [0], 0)).transition).toMatchObject({ type: 'spring' });
+  });
+
+  it('starts each part at its place in the stagger', () => {
+    const delays = stagger(smooth, 3);
+    expect(to(recast(smooth, 1, delays, 0)).transition.delay).toBe(0);
+    expect(to(recast(smooth, 1, delays, 2)).transition.delay).toBe(delays[2]);
+    expect(delays[2]).toBeGreaterThan(0);
   });
 });
 
@@ -335,6 +373,45 @@ describe('the machine\'s presets', () => {
     }
   });
 
+  describe('fanDeal', () => {
+    const from = { x: 310, y: 220 };
+    type Pose = Record<string, number | number[]> & { transition: { delay: number; duration: number } };
+    it('is empty under Off', () => { expect(fanDeal(null, 0, [], from)).toEqual({}); });
+    it('enters from the hand button at rotate 0 and scale 0.6 and lands at x 0, y 0, its own turn and scale 1, after its place in the stagger', () => {
+      for (const f of [smooth, snappy]) {
+        const delays = stagger(f, 5);
+        const p = fanDeal(f, 3, delays, from, 12);
+        expect(p.initial).toEqual({ x: 310, y: 220, rotate: 0, scale: 0.6 });
+        expect(p.animate).toMatchObject({ x: 0, y: 0, rotate: 12, scale: 1 });
+        expect((p.animate as Pose).transition.delay).toBeCloseTo(delays[3]!);
+      }
+    });
+    it('exits back to the hand button at scale 0.6 and opacity 0, starting from its pose, eased over the feel\'s exit', () => {
+      const e = fanDeal(smooth, 0, stagger(smooth, 5), from, 12).exit as Pose;
+      expect(e).toMatchObject({ x: [0, 310], y: [0, 220], scale: [1, 0.6], opacity: [1, 0], rotate: [12, 0] });
+      expect(e.transition.duration).toBe(smooth!.exit / 1000);
+    });
+    it('gathers in the reverse order: the exit of index 0 starts last', () => {
+      for (const f of [smooth, snappy]) {
+        const delays = stagger(f, 5);
+        const starts = [0, 1, 2, 3, 4].map((i) => (fanDeal(f, i, delays, from).exit as Pose).transition.delay);
+        expect(starts[0]).toBe(Math.max(...starts));
+        expect(starts[0]).toBeGreaterThan(starts[1]!);
+        expect(starts[4]).toBe(0);
+      }
+    });
+    it('holds the last of 60 cards\' delays within the feel\'s screen, entrance and exit alike', () => {
+      for (const f of [smooth, snappy]) {
+        const delays = stagger(f, 60);
+        for (let i = 0; i < 60; i++) {
+          const p = fanDeal(f, i, delays, from);
+          expect((p.animate as Pose).transition.delay * 1000).toBeLessThanOrEqual(f!.screen + 1e-6);
+          expect((p.exit as Pose).transition.delay * 1000).toBeLessThanOrEqual(f!.screen + 1e-6);
+        }
+      }
+    });
+  });
+
   it('turn is rotateY from 0 to 180, landing: Snappy by its spring, Smooth by its ease over enter x 1.2', () => {
     expect(turn(snappy).animate).toMatchObject({ rotateY: 180, transition: { type: 'spring', stiffness: 520, damping: 32 } });
     expect(turn(smooth).animate).toMatchObject({ rotateY: 180, transition: { duration: (380 * 1.2) / 1000, ease: [0.22, 1, 0.36, 1] } });
@@ -346,5 +423,35 @@ describe('the machine\'s presets', () => {
     expect(lift(snappy)).toMatchObject({ layout: true, transition: { type: 'spring' } });
     expect((beat(smooth).animate as { scale: number[] }).scale).toEqual([1, 1.05, 1]);
     expect((beat(smooth).animate as { transition: unknown }).transition).toMatchObject({ duration: 0.42, ease: [0.22, 1, 0.36, 1] });
+  });
+});
+
+/*
+ * The kept layer (docs/plans/2026-11-20-kept-layers-design.md): a whole surface keeps its compositor layer for its life, so Chromium does not rebuild
+ * what it holds when its entrance ends (the blank frames on Android). The presets that enter a surface say so; the crossing, the dim, a stagger's
+ * entrant and a card's motion do not.
+ */
+describe('the kept layer', () => {
+  const KEPT = { 'data-kb-layer': 'kept' };
+
+  it('marks an overlay, a modal, a screen and a swap under both feels', () => {
+    for (const f of [smooth, snappy]) {
+      for (const p of [overlay(f), overlay(f, { x: 4, y: 8 }), modal(f), screen(f), swap(f)]) expect(p).toMatchObject(KEPT);
+    }
+  });
+
+  it('marks neither the crossing, the dim, a stagger\'s entrant nor a card\'s motion', () => {
+    for (const f of [smooth, snappy]) {
+      const delays = stagger(f, 5);
+      const unmarked = [
+        crossing(f, { tab: rect, within }), crossingPinned(f, { tab: rect, within }), backdrop(f), staggerItem(f, delays, 2),
+        lift(f), toHand(f, rect, rect, 0), deal(f, 1, delays), fanDeal(f, 1, delays, { x: 0, y: 0 }), turn(f), beat(f), pulse(f),
+      ];
+      for (const p of unmarked) expect(p).not.toHaveProperty('data-kb-layer');
+    }
+  });
+
+  it('marks nothing under Off', () => {
+    for (const p of [overlay(null), modal(null), screen(null), swap(null)]) expect(p).toEqual({});
   });
 });

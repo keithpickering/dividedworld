@@ -51,15 +51,22 @@ const manifest: BoardManifest = {
     { id: 'menu-settings', role: 'link', name: 'Settings', within: 'menu', box: 'height' },
 
     /* The head: drawn in outline on the board and solid in the build (the glass measures no translucent type), so its box is compared. */
-    { id: 'eyebrow', role: 'text', name: 'Spend Aura' },
+    /*
+     * The spacing scale and the type roles moved the page (docs/plans/2026-12-03-glass-language-design.md section 10), each part by what is measured: the page's top room is the `xl` step, 32px where
+     * the board draws 36, so everything stands 4px higher; the eyebrow is tracked at the `wide` step, 0.15em (3.15px at 21px) where the board draws 4px; the title takes the `solid` leading (78.08px a
+     * line where 0.95 made 74.1), so it is 7.97px taller; the wallet's side room is the `l` step, 24px where the board draws 20, so what stands in it is 4px further in; the machine's column gap is
+     * the `xl` step, 32px where the board draws 36, so the machine and what stands in its column are 4px left of where they were; the sign's size is the `headline` role's 52px cap where the
+     * board draws 48 (2px more to its line's top, centered in the marquee) and the Buy word the `title` role's 34px where the board draws 32.
+     */
+    { id: 'eyebrow', role: 'text', name: 'Spend Aura', buildShift: { y: -4 }, buildType: { letterSpacing: 3.15 } },
     /* Outline on the board (a translucent color), solid in the build, so only its type is left out (as the head's comment above says). */
-    { id: 'title', role: 'heading', name: 'Vending Machine', type: false },
+    { id: 'title', role: 'heading', name: 'Vending Machine', type: false, buildShift: { y: -4, height: 7.97 } },
 
     /* The wallet panel, chamfer step 3. */
     { id: 'wallet', role: 'region', name: 'Your wallet', box: 'across' },
     { id: 'wallet-label', role: 'text', name: 'Wallet · solid only', within: 'wallet', box: 'none' },
-    { id: 'wallet-orbs', role: 'img', name: 'Wallet: 4.62 of 6.00; buying Whoops! leaves 3.62', buildName: 'Wallet: 5.62 of 6.00; buying Whoops! leaves 4.62', within: 'wallet', box: 'across' },
-    { id: 'wallet-after', role: 'text', name: '3.62', buildName: '4.62', within: 'wallet', box: 'across' },
+    { id: 'wallet-orbs', role: 'img', name: 'Wallet: 4.62 of 6.00; buying Whoops! leaves 3.62', buildName: 'Wallet: 5.62 of 6.00; buying Whoops! leaves 4.62', within: 'wallet', box: 'across', buildShift: { x: 4 } },
+    { id: 'wallet-after', role: 'text', name: '3.62', buildName: '4.62', within: 'wallet', box: 'across', buildShift: { x: 4 } },
     /*
      * "Your hand" is drawn as the HUD's Hand button is, a game piece of the salty fill (the owner's correction of 2026-11-04, "matching the HUD's Hand
      * button"), where the board draws a wider piece with its own spacing: its box and type are the HUD's, so they are not compared here (the HUD's is
@@ -69,7 +76,7 @@ const manifest: BoardManifest = {
 
     /* The machine's sign carries one of the instance's marquees, the first in the fixture; its drawing is the instance's art, and its type is fitted to its name.
        Its width follows the marquee's name, so its center is compared (`center`), not its x and width. */
-    { id: 'sign', role: 'text', name: '[Machine name]', buildName: 'FRESH BEEF', type: false, box: 'center' },
+    { id: 'sign', role: 'text', name: '[Machine name]', buildName: 'FRESH BEEF', type: false, box: 'center', buildShift: { x: -3.99, y: -6 } },
 
     /* The slots: the two cards, A2 picked, and the four sealed. Their box is compared; their type is not, because a slot's
        visible words are the machine's printing, the instance's art (the postcard's face and a code the stylesheet writes out),
@@ -81,15 +88,17 @@ const manifest: BoardManifest = {
        its name and role still are, and they say which card stocks it. */
     { id: 'slot-a1', role: 'button', name: 'Buy Stick Around, 1.00 orb', buildName: 'Buy Stick Around, 1.00 orb, common Move', type: false, box: 'none' },
     { id: 'slot-a2', role: 'button', name: 'Buy Whoops!, 1.00 orb, selected', buildName: 'Buy Whoops!, 1.00 orb, common Move, selected', type: false, box: 'none' },
-    { id: 'slot-b1', role: 'img', name: 'Empty slot B1, waiting for a future postcard', buildRole: 'button', buildName: 'Buy Card Collector, 1.50 orbs, uncommon Reversal', type: false, box: 'none' },
-    { id: 'slot-b2', role: 'img', name: 'Empty slot B2, waiting for a future postcard', buildRole: 'button', buildName: 'Buy Force Field, 1.50 orbs, uncommon Gimmick', type: false, box: 'none' },
-    { id: 'slot-c1', role: 'img', name: 'Empty slot C1, waiting for a future postcard', buildRole: 'button', buildName: 'Buy Publicity Tour, 1.50 orbs, uncommon Gimmick', type: false, box: 'none' },
-    { id: 'slot-c2', role: 'img', name: 'Empty slot C2, waiting for a future postcard', buildRole: 'button', buildName: 'Buy Glitter Bomb, 1.50 orbs, uncommon Move', type: false, box: 'none' },
+    /* The machine is now computed by rule (docs/plans/2026-11-14-base-set-design.md, section 4.3): the Booster, then the commons by name, and every uncommon and rarer card hidden, which draws no slot.
+       So the build's slots after Stick Around and Whoops! are the commons Autocorrect, Below the Fold, Feelin' Fab and Hype-Up, held by name, and Whoops! stands at E1 where the board draws A2. */
+    { id: 'slot-b1', role: 'img', name: 'Empty slot B1, waiting for a future postcard', buildRole: 'button', buildName: 'Buy Autocorrect, 1.00 orb, common Move', type: false, box: 'none' },
+    { id: 'slot-b2', role: 'img', name: 'Empty slot B2, waiting for a future postcard', buildRole: 'button', buildName: 'Buy Below the Fold, 1.00 orb, common Move', type: false, box: 'none' },
+    { id: 'slot-c1', role: 'img', name: 'Empty slot C1, waiting for a future postcard', buildRole: 'button', buildName: "Buy Feelin' Fab, 0.20 orbs, common Move", type: false, box: 'none' },
+    { id: 'slot-c2', role: 'img', name: 'Empty slot C2, waiting for a future postcard', buildRole: 'button', buildName: 'Buy Hype-Up, 1.00 orb, common Move', type: false, box: 'none' },
 
     /* The control panel: the price display, the buy button and the note under it. The display's lit words are the machine's
        printing (`data-kb-art`) and the text a reader gets is visually hidden, so its box is compared and its type is not. */
-    { id: 'price', role: 'status', name: 'Selected: A2, Whoops!, 1.00', type: false, box: 'across' },
-    { id: 'buy', role: 'button', name: 'Buy Whoops! · 1.00', box: 'across' },
+    { id: 'price', role: 'status', name: 'Selected: A2, Whoops!, 1.00', buildName: 'Selected: E1, Whoops!, 1.00', type: false, box: 'across', buildShift: { x: -4 } },
+    { id: 'buy', role: 'button', name: 'Buy Whoops! · 1.00', box: 'across', buildShift: { x: -4 }, buildSize: 34 },
     { id: 'price-note', role: 'text', name: 'Playing it on a long post costs up to 2.00 more, never more than 3.00 in all.', box: 'none' },
 
     /* The board's line about the empty slots ("4 slots empty", "More postcards arrive in later seasons.") is not compared. The instance

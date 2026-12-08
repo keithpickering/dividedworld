@@ -2,13 +2,13 @@
  * Booster packs board 02, the reveal (docs/research/2026-11-07-booster-packs/02-reveal.html, 1440 by 1080): the story `Boards/Booster packs`, `Machine`, with
  * the Booster bought and three of its five cards turned, reached by the presses a player makes (select the Booster, Buy, turn the next card three times).
  * The emptied pack is parked at the top with its foot in view, "3 OF 5 TURNED OVER" under its name, the card last turned at the sheet's size in the middle,
- * the five in pull order beneath it at the fan's size (the next card's back a button, the hit's back gold), and Turn the next card, Turn all and Close.
+ * the five in pull order beneath it at the fan's size (the next card's back a button; the hit's back is like the others, by the owner's decision of 2026-11-11, where the board drew it gold), and Turn the next card, Turn all and Close.
  * The plan is docs/plans/2026-11-04-booster-packs-plan.md, Task 5.
  *
  * Departures, by decision:
  *  - The cards shown are what the story's answer gave (four commons and the first rare, in the instance's order), not the board's drawn names; so no card is found by
  *    name: the row is held as a list, and the spotlight's card by nothing but the row's place (its art is the instance's).
- *  - The type: the pack's name is the glass's display size (52px, `--kb-glass-size-display-l`) where the board draws 56px; the counter and the line are the glass's body
+ *  - The type: the pack's name is the glass's display size (52px, `--kb-glass-type-headline-size`) where the board draws 56px; the counter and the line are the glass's body
  *    size (21px) where the board draws 22px and 20px; and a button is the glass's own (48px tall, its own width). The board's title, counter and line are
  *    blocks the window's width with the words centered, and the build's are the words' own width, so each of the three is held by its y and height, and
  *    so is each button. The board's Close is "ESC CLOSE": its key cap is drawn and not read, so the build's name is "Close".

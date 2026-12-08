@@ -1,16 +1,26 @@
 /**
  * What an instance's UI must fill exactly, checked beside `instanceProblems` (engine/rules/instance.ts), which checks its
  * rules: `onboarding.tips` has every tip key the engine knows and none it does not, each with a title and a line, and the
- * welcome letter is text; `copy.marquees`, when given, is a non-empty list of names of 1 to 20 characters; `copy.badges`, when given, is a non-empty list of pairs of two words of 12 characters between them; the front door names only cast
- * members, reactions and ranks the instance has, and cards with a `CardUi`. Pure, so the self-test can plant each defect; the build runs it
+ * welcome letter is text; the licensing names an https source and has terms; the code of conduct has a positive whole version and sections with unique keys, each with a title and text; `copy.marquees`, when given, is a non-empty list of names of 1 to 20 characters; `copy.badges`, when given, is a non-empty list of pairs of two words of 12 characters between them; the front door names only cast
+ * members, reactions and ranks the instance has, and cards with a `CardUi`, each play landing where it sits by its card's own `canApply`; and a card's `sounds`, when it names any, are keys of the instance's `sounds.slots`. Pure, so the self-test can plant each defect; the build runs it
  * against the real instance (instances/divided-world/ui/index.test.tsx).
  */
 import type { Instance } from '../../rules/types.ts';
-import { MAP, type ClassMarks, type InstanceUi } from '../types.ts';
+import type { CardEffect, CardRules, CardTarget } from '../../rules/cards.ts';
+import { parse } from '../../bbcode/parse.ts';
+import { visibleWalk } from '../../bbcode/visible.ts';
+import { MAP, type ClassMarks, type FrontDoorPost, type InstanceUi } from '../types.ts';
 import type { CardPlay, CardUi } from '../cards/types.ts';
 import { QUADRANTS, type Quadrant } from '../../rules/types.ts';
 import { ACTION_TIPS, TIP_KEYS } from './keys.ts';
 import { wordsProblems } from '../cards/lens-words.ts';
+import { casterMessage, surfaceMost } from '../../rules/cards.ts';
+import { coatsOf, paintedCount } from '../../rules/surface.ts';
+import { localKey, singleEmoji } from '../../rules/emoji.ts';
+import { CONDUCT_TEMPLATES, TEMPLATES } from '../../mail/conduct.ts';
+import { contentOf, type Attachment } from '../../rules/anchor.ts';
+import { frontDoorId } from '../front-door/ids.ts';
+import { absolutePictures, absoluteSrc, CHECK_ORIGIN, writtenSrc } from '../front-door/pictures.ts';
 
 /** The longest a marquee name may be: the sign's width at 390px. */
 export const MARQUEE_MAX = 20;
@@ -19,7 +29,7 @@ export const BADGE_MAX = 12;
 /** The most badges the footer shows: a row of them wraps (engine/ui/frame/frame.css), but a footer of a dozen is a wall. */
 export const BADGES_MAX = 6;
 
-export function instanceUiProblems(ui: Pick<InstanceUi, 'onboarding' | 'copy' | 'frontDoor' | 'cards' | 'classLooks'> & Partial<Pick<InstanceUi, 'themes'>>, instance: Pick<Instance, 'reactions' | 'ranks' | 'classes' | 'cards' | 'settings'>): string[] {
+export function instanceUiProblems(ui: Pick<InstanceUi, 'onboarding' | 'copy' | 'frontDoor' | 'cards' | 'classLooks' | 'conduct' | 'licensing'> & Partial<Pick<InstanceUi, 'themes' | 'sounds' | 'rowOrder'>>, instance: Pick<Instance, 'reactions' | 'ranks' | 'classes' | 'cards' | 'settings'>): string[] {
   const out: string[] = [];
   /* A theme's `modes` and its preview's keys are one list (tools/theme-preview.mjs reads the keys from the theme's file). */
   for (const t of ui.themes ?? []) {
@@ -27,7 +37,7 @@ export function instanceUiProblems(ui: Pick<InstanceUi, 'onboarding' | 'copy' | 
     const want = t.modes === 'both' ? ['light', 'dark'] : [t.modes];
     if (held.join() !== want.join()) out.push(`the theme "${t.key}" says it holds ${want.join(' and ')}, and its file holds ${held.join(' and ') || 'no mode'}`);
   }
-  for (const key of ['roleWord', 'staffWord', 'gameWord', 'staffBoardTag'] as const) {
+  for (const key of ['roleWord', 'staffWord', 'gameWord', 'staffBoardTag', 'stickyPrefix', 'adminStaffPins', 'adminUnpin', 'adminUnpinRefused'] as const) {
     const word: unknown = ui.copy?.[key];
     if (typeof word !== 'string' || word.trim() === '') out.push(`the copy has no ${key}`);
   }
@@ -63,8 +73,10 @@ export function instanceUiProblems(ui: Pick<InstanceUi, 'onboarding' | 'copy' | 
       });
     }
   }
+  out.push(...conductProblems(ui.conduct));
+  out.push(...licensingProblems(ui.licensing));
   const on = ui.onboarding;
-  if (typeof on !== 'object' || on === null) return ['the instance UI has no onboarding'];
+  if (typeof on !== 'object' || on === null) return [...out, 'the instance UI has no onboarding'];
   const tips: Record<string, { title?: unknown; line?: unknown; action?: unknown } | undefined> = on.tips ?? {};
   for (const key of TIP_KEYS) {
     const tip = tips[key];
@@ -79,10 +91,198 @@ export function instanceUiProblems(ui: Pick<InstanceUi, 'onboarding' | 'copy' | 
   if (typeof on.letter !== 'string' || on.letter.trim() === '') out.push('the onboarding has no letter');
   out.push(...frontDoorProblems(ui, instance));
   out.push(...classLookProblems(ui.classLooks, instance));
+  /* A card's `sounds` are keys of the instance's own sound slots, so a typo fails the build and not a play (docs/plans/2026-11-17-sound-preload-design.md). */
+  const slotKeys = new Set((ui.sounds?.slots ?? []).map((s) => s.key));
   /* The Lens's heading for a card with no live view: a short status, never a sentence (cards/lens-words.ts). */
   for (const card of ui.cards ?? []) {
+    for (const sound of card.sounds ?? []) if (!slotKeys.has(sound)) out.push(`the card "${card.key}" names the sound "${sound}", which the instance's sounds do not have`);
+    out.push(...drawnByProblems(card, ui.cards ?? []), ...foldsRowProblems(card), ...coversRowProblems(card), ...redrawsProblems(card, instance.cards?.find((c) => c.key === card.key)), ...drawsEffectProblems(card, instance.cards?.find((c) => c.key === card.key)));
     if (card.status === undefined) out.push(`the card "${card.key}" has no status, so its Lens heading would be a sentence`);
     else for (const words of statusWords(card.status, instance.cards?.find((c) => c.key === card.key)?.stack ?? 1)) out.push(...wordsProblems('status', words).map((p) => `the card "${card.key}": ${p}`));
+  }
+  out.push(...rowOrderProblems(ui));
+  return out;
+}
+
+/**
+ * A card that is drawn by another (`CardUi.drawnBy`) hands its plays to that card's `Effect`, so it names a card that has one, draws none of its own, and the
+ * card it names is not itself drawn by a third: three faults, each naming the card.
+ */
+function drawnByProblems(card: CardUi, cards: readonly CardUi[]): string[] {
+  if (card.drawnBy === undefined) return [];
+  const out: string[] = [];
+  const who = `the card "${card.key}"`;
+  if (card.Effect !== undefined) out.push(`${who} has both drawnBy and an Effect; a card is drawn by another or draws itself, never both`);
+  const named = cards.find((c) => c.key === card.drawnBy);
+  if (named === undefined) out.push(`${who} is drawnBy "${card.drawnBy}", which has no CardUi`);
+  else if (named.drawnBy !== undefined) out.push(`${who} is drawnBy "${card.drawnBy}", which is itself drawn by "${named.drawnBy}"; a chain is refused`);
+  else if (named.fillsRow !== undefined) out.push(`${who} is drawnBy "${card.drawnBy}", which fills the row; its effect is drawn in a layer of its own, and a lent play would not reach it`);
+  else if (named.Effect === undefined) out.push(`${who} is drawnBy "${card.drawnBy}", which has no Effect to draw it`);
+  return out;
+}
+
+/**
+ * A card that reaches a post counts toward the post's limit of drawn effects exactly when its rules declare `drawsEffect`, and it draws exactly when it has an `Effect` or is
+ * `drawnBy` a card that has one, so the rules and the screens are one list: a card that draws and does not declare is never counted; one that declares and draws nothing fills
+ * a slot with nothing. A card with no rules entry, or one that reaches no post, is not held to it.
+ */
+function drawsEffectProblems(card: CardUi, rules: Pick<CardRules, 'drawsEffect' | 'reaches'> | undefined): string[] {
+  if (rules === undefined || !(rules.reaches === undefined || rules.reaches.includes('post'))) return [];
+  const draws = card.Effect !== undefined || card.drawnBy !== undefined;
+  const declares = rules.drawsEffect !== undefined;
+  const who = `the card "${card.key}"`;
+  if (draws && !declares) return [`${who} draws an effect and its rules do not declare drawsEffect, so the post limit would not count it`];
+  if (declares && !draws) return [`${who} declares drawsEffect and draws no effect, so the post limit would count a play that draws nothing`];
+  return [];
+}
+
+/**
+ * A card that redraws the post's words (`CardUi.redraws`) is mounted innermost around them, so it has an `Effect` to do it, and it is no takeover, covers, fills or folds no row (each hides
+ * or sets apart the words it redraws), and its rules write no tail (`CardRules.writes`), which has no place in a redrawn post.
+ */
+function redrawsProblems(card: CardUi, rules: Pick<CardRules, 'writes'> | undefined): string[] {
+  if (card.redraws === undefined) return [];
+  const out: string[] = [];
+  const who = `the card "${card.key}" redraws the words and`;
+  if (card.Effect === undefined) out.push(`${who} has no Effect to redraw them`);
+  if (card.takeover) out.push(`${who} is a takeover, which holds the whole screen and leaves no words to redraw`);
+  if (card.coversRow !== undefined) out.push(`${who} covers the row, which hides the words it redraws`);
+  if (card.fillsRow !== undefined) out.push(`${who} fills the row, which draws it in a layer apart from the words`);
+  if (card.foldsRow !== undefined) out.push(`${who} folds the row, which hides the words it redraws`);
+  if (rules?.writes !== undefined) out.push(`${who} its rules write a tail, which a redrawn post has no place for`);
+  return out;
+}
+
+/** A card that folds the row (`CardUi.foldsRow`) draws the fold where a post has no row, so it has an `Effect`, and is no takeover, which lifts the post out of the row the fold hides. */
+function foldsRowProblems(card: CardUi): string[] {
+  if (card.foldsRow === undefined) return [];
+  const out: string[] = [];
+  const who = `the card "${card.key}"`;
+  if (card.Effect === undefined) out.push(`${who} folds the row and has no Effect to draw the fold where a post has no row`);
+  if (card.takeover) out.push(`${who} folds the row and is a takeover, which lifts the post out of the row the fold hides`);
+  return out;
+}
+
+/**
+ * A card that covers the row (`CardUi.coversRow`) has the `Cover` the engine mounts over the row and an `Effect` that covers the content area where a post has no row, is no
+ * takeover (which lifts the post out of the row the cover hides), and does not also fold: a post's row is hidden one way or the other.
+ */
+function coversRowProblems(card: CardUi): string[] {
+  if (card.coversRow === undefined) return [];
+  const out: string[] = [];
+  const who = `the card "${card.key}"`;
+  if (card.Cover === undefined) out.push(`${who} covers the row and has no Cover to draw over it`);
+  if (card.Effect === undefined) out.push(`${who} covers the row and has no Effect to cover the content area where a post has no row`);
+  if (card.takeover) out.push(`${who} covers the row and is a takeover, which lifts the post out of the row the cover hides`);
+  if (card.foldsRow !== undefined) out.push(`${who} covers the row and also folds it; a card does one or the other`);
+  return out;
+}
+
+/**
+ * The row's layers nest in the order `InstanceUi.rowOrder` lists, so it names every card that covers or fills the row and nothing else, each once, and no card does both: a
+ * covering or filling card left out, a key that is no card, a key of a card that neither covers nor fills, a key listed twice, and a card with both flags.
+ */
+export function rowOrderProblems(ui: Pick<InstanceUi, 'cards'> & Partial<Pick<InstanceUi, 'rowOrder'>>): string[] {
+  const out: string[] = [];
+  const cards = ui.cards ?? [];
+  const order = ui.rowOrder ?? [];
+  for (const card of cards) {
+    const who = `the card "${card.key}"`;
+    if (card.coversRow !== undefined && card.fillsRow !== undefined) out.push(`${who} both covers and fills the row; a card does one or the other`);
+    if ((card.coversRow !== undefined || card.fillsRow !== undefined) && !order.includes(card.key)) out.push(`${who} covers or fills the row and is missing from rowOrder`);
+  }
+  const seen = new Set<string>();
+  for (const key of order) {
+    const card = cards.find((c) => c.key === key);
+    if (seen.has(key)) { out.push(`rowOrder lists "${key}" twice`); continue; }
+    seen.add(key);
+    if (card === undefined) out.push(`rowOrder lists "${key}", which is no card`);
+    else if (card.coversRow === undefined && card.fillsRow === undefined) out.push(`rowOrder lists "${key}", which neither covers nor fills the row`);
+  }
+  return out;
+}
+
+/** The conduct mail override: known templates only, each with words that fill only that template's slots. */
+function conductMailProblems(mail: unknown): string[] {
+  if (typeof mail !== 'object' || mail === null || Array.isArray(mail)) return ['the conduct mail is not an object of templates'];
+  const out: string[] = [];
+  for (const [key, words] of Object.entries(mail)) {
+    if (!(CONDUCT_TEMPLATES as readonly string[]).includes(key)) { out.push(`the conduct mail has a template "${key}", which is not one of the engine's (${CONDUCT_TEMPLATES.join(', ')})`); continue; }
+    if (typeof words !== 'object' || words === null) { out.push(`the conduct mail "${key}" is not an object of words`); continue; }
+    const w = words as Record<string, unknown>;
+    for (const field of Object.keys(w)) if (!['subject', 'preheader', 'heading', 'paragraphs', 'note'].includes(field)) out.push(`the conduct mail "${key}" has a field "${field}", which is not subject, preheader, heading, paragraphs or note`);
+    const texts: string[] = [];
+    for (const field of ['subject', 'preheader', 'heading', 'note']) {
+      if (w[field] === undefined) continue;
+      if (typeof w[field] !== 'string') out.push(`the conduct mail "${key}" ${field} is not text`); else texts.push(w[field] as string);
+    }
+    if (w.paragraphs !== undefined) {
+      if (!Array.isArray(w.paragraphs) || w.paragraphs.some((p) => typeof p !== 'string')) out.push(`the conduct mail "${key}" paragraphs are not a list of text`); else texts.push(...(w.paragraphs as string[]));
+    }
+    const slots = TEMPLATES[key as keyof typeof TEMPLATES].slots;
+    for (const text of texts) for (const m of text.matchAll(/\{(\w+)\}/g)) if (!slots.includes(m[1] ?? '')) out.push(`the conduct mail "${key}" uses the slot {${m[1]}}, which that template does not have`);
+  }
+  return out;
+}
+
+/** AGPL section 13 needs a source a user can reach, so a fork must name its own: an https URL, and the instance's terms in words. */
+function licensingProblems(licensing: unknown): string[] {
+  if (typeof licensing !== 'object' || licensing === null) return ['the instance UI has no licensing'];
+  const { source, terms } = licensing as { source?: unknown; terms?: unknown };
+  const out: string[] = [];
+  let https = false;
+  if (typeof source === 'string') {
+    try { https = new URL(source.trim()).protocol === 'https:'; } catch { https = false; }
+  }
+  if (!https) out.push('the licensing source is not an https URL');
+  if (typeof terms !== 'string' || terms.trim() === '') out.push('the licensing has no terms');
+  return out;
+}
+
+/**
+ * A staged draw's groups held to their post (the graffiti-everywhere plan, Task 9): each group's attachment is on the post's version, an image attachment names an image the post has
+ * at the address it was drawn over, and a text attachment lies inside the post's visible text. The post is read as the page draws it (a bundled picture made absolute, `./pictures.ts`);
+ * a stored draw's payload keeps `groups`, each with its `anchor`, and a payload with none has nothing to hold.
+ */
+function attachmentProblems(who: string, payload: Record<string, unknown>, post: { readonly version: string; readonly body: string }): string[] {
+  const groups: unknown = payload.groups;
+  if (!Array.isArray(groups)) return [];
+  const { text, images } = contentOf(absolutePictures(post.body, CHECK_ORIGIN));
+  const out: string[] = [];
+  groups.forEach((g: { anchor?: Attachment } | null, n) => {
+    const a = g?.anchor;
+    if (a === undefined) return;
+    const at = `${who} group ${n}`;
+    if (a.kind === 'box') return;
+    if (a.version !== post.version) out.push(`${at} is on the version "${a.version}", and the post's is "${post.version}"`);
+    if (a.kind === 'image') {
+      const own = images[a.n];
+      if (own === undefined) out.push(`${at} is on image ${a.n}, and the post has ${images.length} image${images.length === 1 ? '' : 's'}`);
+      else if (own.src !== absoluteSrc(a.src, CHECK_ORIGIN)) out.push(`${at} is on image ${a.n} as "${a.src}", and the post's image ${a.n} is "${writtenSrc(own.src)}"`);
+      else if (own.nth !== a.nth) out.push(`${at} is on image ${a.n} as copy ${a.nth} of "${a.src}", and the post's image ${a.n} is copy ${own.nth}`);
+    } else if (a.at + a.len > text.length) out.push(`${at} is on the words ${a.at} to ${a.at + a.len}, past the post's ${text.length} characters of visible text`);
+  });
+  return out;
+}
+
+/** The code of conduct: a positive whole version, sections with unique keys, and a title and words in each. */
+function conductProblems(conduct: unknown): string[] {
+  if (typeof conduct !== 'object' || conduct === null) return ['the instance UI has no conduct'];
+  const { version, sections, mail } = conduct as { version?: unknown; sections?: unknown; mail?: unknown };
+  const out: string[] = [];
+  if (mail !== undefined) out.push(...conductMailProblems(mail));
+  if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) out.push('the conduct version is not a positive whole number');
+  if (!Array.isArray(sections) || sections.length === 0) return [...out, 'the conduct has no sections'];
+  const seen = new Set<string>();
+  for (const sec of sections as readonly ({ key?: unknown; title?: unknown; text?: unknown } | null)[]) {
+    if (typeof sec !== 'object' || sec === null) { out.push('a conduct section is not a section'); continue; }
+    const key = typeof sec.key === 'string' ? sec.key : '';
+    if (key.trim() === '') out.push('a conduct section has no key');
+    else if (!/^[A-Za-z][\w-]*$/u.test(key)) out.push(`the conduct section key "${key}" is not an id: a letter, then letters, digits, hyphens or underscores`);
+    else if (seen.has(key)) out.push(`the conduct has two sections with the key "${key}"`);
+    seen.add(key);
+    if (typeof sec.title !== 'string' || sec.title.trim() === '') out.push(`the conduct section "${key}" has no title`);
+    if (typeof sec.text !== 'string' || sec.text.trim() === '') out.push(`the conduct section "${key}" has no text`);
   }
   return out;
 }
@@ -129,8 +329,8 @@ function statusWords(status: NonNullable<CardUi['status']>, stack: number): stri
   return Array.from({ length: stack }, (_, i) => status(Array.from({ length: i + 1 }, () => ({}) as CardPlay)));
 }
 
-/** The front door held to the instance: each problem names the post by its index. */
-function frontDoorProblems(ui: Pick<InstanceUi, 'frontDoor' | 'cards'>, instance: Pick<Instance, 'reactions' | 'ranks' | 'classes'>): string[] {
+/** The front door held to the instance: each problem names the post by its index, and a play by its index in the post. */
+function frontDoorProblems(ui: Pick<InstanceUi, 'frontDoor' | 'cards'>, instance: Pick<Instance, 'reactions' | 'ranks' | 'classes' | 'cards' | 'settings'>): string[] {
   const door = ui.frontDoor;
   if (typeof door !== 'object' || door === null) return ['the instance UI has no front door'];
   const out: string[] = [];
@@ -147,13 +347,79 @@ function frontDoorProblems(ui: Pick<InstanceUi, 'frontDoor' | 'cards'>, instance
   const reactions = new Set(instance.reactions.map((r) => r.key));
   const cards = new Set(ui.cards.map((c) => c.key));
   if (!door.posts?.length) out.push('the front door has no posts');
+  /* A named play's id is its Act's: two of one name would be one play to the thread's stores (front-door/ids.ts). */
+  const named = new Map<string, string>();
+  (door.posts ?? []).forEach((post, i) => (post.plays ?? []).forEach((play, j) => {
+    if (play.id === undefined) return;
+    const first = named.get(play.id);
+    if (first !== undefined) out.push(`front door post ${i} play ${j} has the id "${play.id}", which ${first} already has`);
+    else named.set(play.id, `post ${i} play ${j}`);
+  }));
   (door.posts ?? []).forEach((post, i) => {
     if (!keys.has(post.by)) out.push(`front door post ${i} is by "${post.by}", who is not in the cast`);
-    for (const key of Object.keys(post.reactions ?? {})) if (!reactions.has(key)) out.push(`front door post ${i} has a reaction "${key}", which the instance does not have`);
+    /* A reaction a `reaction` card's play adds is counted under its `localKey` (Reactions.tsx reads the tally by `localKindsOf`'s key). */
+    const local = new Set<string>();
     for (const play of post.plays ?? []) {
+      if (!(instance.cards ?? []).some((c) => c.key === play.card && c.reaction === true)) continue;
+      const emoji = singleEmoji(play.config.emoji);
+      if (emoji !== null && QUADRANTS.includes(play.config.quadrant as Quadrant)) local.add(localKey(emoji));
+    }
+    for (const key of Object.keys(post.reactions ?? {})) if (!reactions.has(key) && !local.has(key)) out.push(`front door post ${i} has a reaction "${key}", which the instance does not have`);
+    /* Where a play lands is judged as a thread would judge it: on the post's visible text, with the plays before it on the post as its effects. */
+    const seen = visibleWalk(parse(post.body));
+    const target: CardTarget = { reach: 'post', act: frontDoorId(String(i)), kind: 'post', length: post.body.length, text: seen.text, links: seen.links };
+    (post.plays ?? []).forEach((play, j) => {
       if (!keys.has(play.by)) out.push(`front door post ${i} has a play by "${play.by}", who is not in the cast`);
       if (!cards.has(play.card)) out.push(`front door post ${i} plays "${play.card}", which has no CardUi`);
-    }
+      const rules = (instance.cards ?? []).find((c) => c.key === play.card);
+      if (rules === undefined) return;
+      const who = `front door post ${i} play ${j} ("${play.card}")`;
+      out.push(...playRulesProblems(who, `front door post ${i} play ${j}`, play, rules, keys, instance.settings, { version: frontDoorId(String(i)), body: post.body }));
+      const config = rules.validateConfig(play.config);
+      if (!config.ok) return;
+      const before: CardEffect[] = (post.plays ?? []).slice(0, j).map((p, k) => ({ card: p.card, act: frontDoorId(`${i}:${k}`), ...(QUADRANTS.includes(p.config.quadrant as Quadrant) ? { quadrant: p.config.quadrant as Quadrant } : {}) }));
+      const lands = rules.canApply(target, before, config.value);
+      if (!lands.ok) out.push(`${who} is refused where it lands: ${lands.why}`);
+    });
   });
+  return out;
+}
+
+/** A play held to its card's rules: its config, its message, its state, and the draws on its surface, each as the card itself would take them. */
+function playRulesProblems(who: string, at: string, play: NonNullable<FrontDoorPost['plays']>[number], rules: CardRules, cast: ReadonlySet<string>, settings: Instance['settings'], post: { readonly version: string; readonly body: string }): string[] {
+  const out: string[] = [];
+  const config = rules.validateConfig(play.config);
+  if (!config.ok) out.push(`${who} has a config the card refuses: ${config.why}`);
+  const said = casterMessage(play.message);
+  if (!said.ok) out.push(`${who} has a message the card refuses: ${said.why}`);
+  if (play.state !== undefined) {
+    if (rules.validateState === undefined) out.push(`${who} has a state, and the card keeps none`);
+    else {
+      const state = rules.validateState(play.state);
+      if (!state.ok) out.push(`${who} has a state the card refuses: ${state.why}`);
+    }
+  }
+  const draws = play.draws ?? [];
+  if (draws.length === 0) return out;
+  if (rules.surface === undefined) return [...out, `${who} has draws, and the card has no surface`];
+  /* A wall's draws are each their own coats, and its covered is the sum of their painted cells (ink over ink is paid for again): the sum is what the limit is held against. */
+  let covered: number | null = null;
+  for (const [k, d] of draws.entries()) {
+    if (!cast.has(d.by)) out.push(`${at} draw ${k} is by "${d.by}", who is not in the cast`);
+    const checked = rules.surface.validateDraw(d.draw);
+    if (!checked.ok) out.push(`${at} draw ${k} is one the card refuses: ${checked.why}`);
+    else {
+      covered = (covered ?? 0) + paintedCount(coatsOf(checked.value.strokes, rules.surface.coats));
+      out.push(...attachmentProblems(`${at} draw ${k}`, checked.value.payload, post));
+    }
+  }
+  if (draws.length > rules.surface.mostLive) out.push(`${at} has ${draws.length} draws, over the ${rules.surface.mostLive} the card holds live`);
+  const { limitKey } = rules.surface;
+  const limit = settings.cardSettings[limitKey];
+  if (typeof limit !== 'number' || !Number.isFinite(limit)) out.push(`${at} reads a limit "${limitKey}" the settings do not hold`);
+  else if (covered !== null) {
+    const most = surfaceMost(rules.key, limitKey, settings);
+    if (covered > most) out.push(`${at} draws cover ${covered} cells, over the ${most} its surface holds`);
+  }
   return out;
 }

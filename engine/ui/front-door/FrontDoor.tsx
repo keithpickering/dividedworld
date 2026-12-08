@@ -12,17 +12,28 @@
  * open a mark's Lens and scrub a splat there with its keyboard path, as in play ("An accessible path costs what the obstacle costs"),
  * and nothing is sent anywhere: a reload brings back the thread as the instance wrote it. The postbits are not links, and there is no
  * Quote, Spin, Edit, Report, permalink, Go to post or As it landed: a sample thread has nowhere for them to go.
+ * The door's post has the whole row (`usePostRow`, thread/row.tsx), as a thread's has: a card that folds the row (`CardUi.foldsRow`) draws a bar with the marks in it and the row behind,
+ * for the visitor's own press to open; a card that covers it (`coversRow`) draws its `Cover` over it, and one that fills it (`fillsRow`) its effect in the row's layer. Its plays are live at the staged instant, since no clock is read.
+ *
+ * The door is also the first page's impact (docs/plans/2026-11-27-front-door-impact-design.md, section 1): for a visitor it stages bright effects
+ * (`stageEffects`, unless the device asks for more contrast or forced colors) and, when a staged play's card has sounds, the game bus
+ * (`stageSound`), both released when the door unmounts. The "Sound: on" toggle is the visitor's mute; its press is also the gesture that unlocks audio.
  */
-import { useCallback, useId, useMemo } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import type { Attachment } from '../../rules/anchor.ts';
 import { DEFAULT_DEVELOPER } from '../../rules/instance.ts';
 import { rankFloor } from '../../rules/ranks.ts';
+import { coatsOf, paintedCount } from '../../rules/surface.ts';
 import { BbCode } from '../bbcode/render.tsx';
-import { PostEffects } from '../cards/Effects.tsx';
+import { stageEffects } from '../appearance.ts';
+import { stageSound } from '../audio/sound.ts';
+import type { EffectProps } from '../cards/types.ts';
+import { PostEffects, WriteLateNote } from '../cards/Effects.tsx';
 import { LensProvider } from '../cards/Lens.tsx';
 import { PostMarks } from '../cards/Marks.tsx';
 import { createPlays, type Plays } from '../cards/plays.ts';
 import { useKayfa } from '../context.tsx';
-import type { Act, Character, Id } from '../data/api.ts';
+import type { Act, Character, Id, SurfaceAct } from '../data/api.ts';
 import { Blocks, DASH, type Fill } from '../guide/render.tsx';
 import { parse, settingText } from '../guide/markdown.ts';
 import { Postbit, type PostbitPerson } from '../postbit/Postbit.tsx';
@@ -30,21 +41,48 @@ import { createMine, type Mine } from '../reactions/mine.ts';
 import { Reactions } from '../reactions/Reactions.tsx';
 import { useLocation } from '../router.tsx';
 import { StagedCtx } from '../staged.ts';
+import { FoldedRow } from '../thread/fold.tsx';
+import { usePostRow } from '../thread/row.tsx';
 import { createTallies, type Tallies } from '../thread/tallies.ts';
 import type { FrontDoorCharacter } from '../types.ts';
 import { PersonaMark } from '../updates/Persona.tsx';
 import './front-door.css';
+import { frontDoorId, frontDoorPlayId } from './ids.ts';
+import { absolutePictures, absoluteSrc } from './pictures.ts';
 import { ENGINE_DEFAULT_PRONOUNS } from '../../rules/pronouns.ts';
+import { forgedList } from '../../bbcode/quoted.ts';
+import { BoardButton } from '../button/BoardButton.tsx';
 
 /** The instant every staged Act and play carries: a made-up thread has no real time. */
 const STAGED_AT = '2026-01-01T00:00:00.000Z';
 
-const idOf = (key: string): Id => `front-door:${key}`;
+const idOf = frontDoorId;
+
+/** A staged draw's marks on a picture name it by the address the page draws it from (`./pictures.ts`), as the post's own words are filled, so a mark finds its picture. */
+function markedOnPictures(payload: Record<string, unknown>): Record<string, unknown> {
+  const groups: unknown = payload.groups;
+  if (!Array.isArray(groups)) return payload;
+  return { ...payload, groups: groups.map((g: { anchor?: { kind?: string; src?: string } } | null) => g?.anchor?.kind === 'image' && typeof g.anchor.src === 'string' ? { ...g, anchor: { ...g.anchor, src: absoluteSrc(g.anchor.src, window.location.origin) } } : g) };
+}
+
+/**
+ * Where a staged draw's groups are, as `surface_acts` gives them for the post's current version: each group attached to the words or picture of a version is
+ * placed where it was drawn when that is the post's version (a made-up post has just the one), and has fallen (null) when it names another. A group on the box has no entry, and
+ * a draw with no groups (the old shape) has none. An empty list for a draw with attachments would drop every group to its spot in the box, whatever the screen shows.
+ */
+function placesOf(payload: Record<string, unknown>, version: string): { grp: number; place: Attachment | null }[] {
+  const groups: unknown = payload.groups;
+  if (!Array.isArray(groups)) return [];
+  return groups.flatMap((g: { anchor?: Attachment } | null, grp: number) => {
+    const at = g?.anchor;
+    return at === undefined || at.kind === 'box' ? [] : [{ grp, place: 'version' in at && at.version === version ? at : null }];
+  });
+}
 
 /** A made-up character is in the ladder's first rung, the one every new character starts in. */
 const stage = (c: FrontDoorCharacter, group: string): Character => ({
   id: idOf(c.key), name: c.name, title: c.title ?? '', signature: '', avatarSquare: c.avatarSquare ?? null, avatarPortrait: c.avatarPortrait ?? null, squareFrame: null,
-  portraitFrame: null, pipStyle: 'default', pronouns: ENGINE_DEFAULT_PRONOUNS, joined: '', group,
+  portraitFrame: null, portraitTallness: null, outfit: [], trophies: [], pipStyle: 'default', pronouns: ENGINE_DEFAULT_PRONOUNS, joined: '', group,
 });
 
 interface Staged { readonly act: Act; readonly person: PostbitPerson | undefined }
@@ -53,25 +91,53 @@ interface Staged { readonly act: Act; readonly person: PostbitPerson | undefined
 interface Stores { readonly plays: Plays; readonly tallies: Tallies; readonly mine: Mine }
 
 const noSpin = () => {};
+const stagedRelease: EffectProps['release'] = async () => ({ ok: false, error: 'nothing on the front door is saved' });
 
-function Post({ staged, stores, nameOf }: { readonly staged: Staged; readonly stores: Stores; readonly nameOf: (c: Id | null) => string }) {
+function Post({ staged, stores, nameOf, faceOf }: { readonly staged: Staged; readonly stores: Stores; readonly nameOf: (c: Id | null) => string; readonly faceOf: (c: Id | null) => string | null }) {
   const { act, person } = staged;
   const seq = act.seq!;
   const name = person?.character.name ?? 'A character';
-  /* The sample cast has no pictures. */
-  const marks = <PostMarks post={act.id} plays={stores.plays} to={null} moments={false} nameOf={nameOf} faceOf={() => null} tallies={stores.tallies} mine={stores.mine} onSpin={noSpin} />;
+  const marks = <PostMarks post={act.id} plays={stores.plays} to={null} moments={false} nameOf={nameOf} faceOf={faceOf} tallies={stores.tallies} mine={stores.mine} onSpin={noSpin} />;
   const body = typeof act.currentPayload.body === 'string' ? act.currentPayload.body : '';
+  /* A post wearing a card that folds the row is drawn as the thread draws it (thread/fold.tsx): a bar with the marks in it, and the row behind. A staged post's plays are live at the staged instant. */
+  const { ui } = useKayfa();
+  const ref = useRef<HTMLElement>(null);
+  /* Staged stores send nothing, so a Cover's release is refused: nothing the visitor does here is saved. */
+  const { fold, cover, fill } = usePostRow({ plays: stores.plays, actId: act.id, eligible: true, now: Date.parse(STAGED_AT), cards: ui.cards, order: ui.rowOrder, article: ref, release: stagedRelease });
   return (
-    <article id={`front-door-post-${seq}`} className="kb-act" aria-labelledby={`front-door-post-${seq}-title`} data-kb-seq={seq} data-kb-kind="post" data-kb-postbit="side">
+    <article
+      ref={ref} id={`front-door-post-${seq}`} className="kb-act" aria-labelledby={`front-door-post-${seq}-title`} data-kb-seq={seq} data-kb-kind="post" data-kb-postbit="side"
+      data-kb-fold={fold.folding ? (fold.folded ? 'open' : 'folded') : undefined}
+    >
       <h2 id={`front-door-post-${seq}-title`} className="kb-visually-hidden">Post {seq} by {name}</h2>
-      {person && <Postbit person={person} layout="side" link={false} />}
-      <header className="kb-act-meta">{marks}<span className="kb-act-number">#{seq}</span></header>
-      <div className="kb-act-main">
-        <PostEffects plays={stores.plays} post={act} place="thread" marks={marks} nameOf={nameOf}><BbCode text={body} /></PostEffects>
-        <Reactions act={act.id} author={act.character} authorName={name} tallies={stores.tallies} mine={stores.mine} />
-      </div>
+      <FoldedRow fold={fold} cover={cover} fill={fill} id={`front-door-post-${seq}-row`} bar={{ person, name, spoken: name, seq, marks }}>
+        {person && <Postbit person={person} layout="side" link={false} />}
+        <header className="kb-act-meta">{!fold.folding && marks}<span className="kb-act-number">#{seq}</span></header>
+        <div className="kb-act-main" data-kb-content-area>
+          <PostEffects plays={stores.plays} post={act} place="thread" marks={marks} nameOf={nameOf}><BbCode text={body} forged={forgedList(act.currentPayload)} /></PostEffects>
+          <Reactions act={act.id} author={act.character} authorName={name} tallies={stores.tallies} mine={stores.mine} />
+        </div>
+        <WriteLateNote plays={stores.plays} post={act} />
+      </FoldedRow>
     </article>
   );
+}
+
+const CONTRAST_QUERIES = ['(prefers-contrast: more)', '(forced-colors: active)'] as const;
+const mediaOf = (): MediaQueryList[] => (typeof window === 'undefined' ? [] : CONTRAST_QUERIES.flatMap((q) => window.matchMedia?.(q) ?? []));
+function subscribeContrast(onChange: () => void): () => void {
+  const queries = mediaOf();
+  for (const q of queries) q.addEventListener?.('change', onChange);
+  return () => { for (const q of queries) q.removeEventListener?.('change', onChange); };
+}
+/** Whether the device asks for more contrast or forced colors, kept current; without `matchMedia` it does not. */
+function useHighContrast(): boolean {
+  return useSyncExternalStore(subscribeContrast, () => mediaOf().some((q) => q.matches), () => false);
+}
+
+/** The visitor's own mute for the door's game sound; its press is the gesture that unlocks audio, so it needs no other code. */
+function SoundToggle({ on, set }: { readonly on: boolean; readonly set: (on: boolean) => void }) {
+  return <BoardButton glyph="sound" type="button" aria-pressed={on} onClick={() => set(!on)}>Sound: {on ? 'on' : 'off'}</BoardButton>;
 }
 
 export function FrontDoor() {
@@ -82,16 +148,22 @@ export function FrontDoor() {
   const noteTitle = useId();
   const persona = instance.developer ?? DEFAULT_DEVELOPER;
   const picture = persona.avatar === undefined ? undefined : ui.avatars?.[persona.avatar];
-  const fill = useCallback((text: string) => text.replace(/\{\{setting:([^}]+)\}\}/gu, (_m, p: string) => settingText(p.trim(), settings) ?? DASH), [settings]);
+  /* A post's picture must be an http(s) address (`safeImageSrc`), and a bundled file's address is root-relative, so a staged
+     picture that starts with a single `/` is made absolute against the page's own origin. These words are the instance's
+     committed content, never a player's; a protocol-relative or absolute address is left to the parser as anywhere. */
+  const fill = useCallback((text: string) => absolutePictures(text
+    .replace(/\{\{setting:([^}]+)\}\}/gu, (_m, p: string) => settingText(p.trim(), settings) ?? DASH), window.location.origin), [settings]);
 
   const cast = useMemo(() => new Map(door.cast.map((c) => {
     const rank = Math.min(Math.max(c.rank, 0), Math.max(instance.ranks.length - 1, 0));
     /* The rank's floor is a standing the postbit's rankIndex lands on that rank. */
     const standing = rankFloor(instance.ranks, rank);
-    const person: PostbitPerson = { character: stage(c, settings.groups[0]?.key ?? ''), posts: c.posts, standing, revealed: c.revealed ?? null, turnedAt: null };
+    const person: PostbitPerson = { character: stage(c, settings.groups[0]?.key ?? ''), posts: c.posts, standing, revealed: c.revealed ?? null };
     return [c.key, person] as const;
   })), [door.cast, instance.ranks]);
   const nameOf = useCallback((id: Id | null) => door.cast.find((c) => idOf(c.key) === id)?.name ?? 'A character', [door.cast]);
+  /* A caster's face in the Lens is the square picture its postbit draws from; a cast member with none shows the initial, as a character with no avatar does. */
+  const faceOf = useCallback((id: Id | null) => door.cast.find((c) => idOf(c.key) === id)?.avatarSquare ?? null, [door.cast]);
 
   const staged = useMemo<readonly Staged[]>(() => door.posts.map((post, i) => {
     const person = cast.get(post.by);
@@ -110,17 +182,44 @@ export function FrontDoor() {
     door.posts.forEach((post, i) => {
       tallies.merge(idOf(String(i)), post.reactions);
       (post.plays ?? []).forEach((p, j) => {
-        const id = idOf(`${i}:${j}`);
+        const id = frontDoorPlayId(i, j, p);
         acts.push({
           id, character: idOf(p.by), kind: 'card', thread: idOf('thread'), targetActId: idOf(String(i)), seq: null, createdAt: STAGED_AT,
-          payload: { card: p.card, layer: p.layer ?? 1, config: p.config }, currentPayload: {}, editedAt: null, shownEditedAt: null,
+          payload: { card: p.card, layer: p.layer ?? 1, config: p.config, ...(p.message === undefined ? {} : { message: p.message }) }, currentPayload: {}, editedAt: null, shownEditedAt: null,
         });
         if (p.reactions) tallies.merge(id, p.reactions);
       });
     });
     plays.add(acts);
+    /* A play's saved state, and a surface play's draws as its wall's live Acts (what `readSurface` would have read), both with no read. */
+    door.posts.forEach((post, i) => {
+      (post.plays ?? []).forEach((p, j) => {
+        const id = frontDoorPlayId(i, j, p);
+        if (p.state !== undefined) plays.setStates({ [id]: { state: p.state, savedAt: STAGED_AT } });
+        const rules = instance.cards.find((c) => c.key === p.card);
+        if (p.draws === undefined || !rules?.surface) return;
+        /* A wall's draws are each its own coats (the surface's `coats` rules): a draw owns the cells it paints, ink over another's ink is paid for again, and the wall covers the sum. A draw that paints nothing is no live Act, as a thread's would not be. */
+        const kept: { readonly by: string; readonly payload: Record<string, unknown>; readonly painted: number }[] = [];
+        for (const d of p.draws) {
+          const verdict = rules.surface.validateDraw(d.draw);
+          if (verdict.ok) kept.push({ by: d.by, payload: markedOnPictures(verdict.value.payload), painted: paintedCount(coatsOf(verdict.value.strokes, rules.surface.coats)) });
+        }
+        const wall: SurfaceAct[] = kept.flatMap((k, n) => k.painted === 0 ? [] : [{
+          id: idOf(`draw:${i}:${j}:${n}`), character: idOf(k.by), kind: 'draw', thread: idOf('thread'), targetActId: id, seq: null, createdAt: STAGED_AT,
+          payload: k.payload, currentPayload: {}, editedAt: null, shownEditedAt: null, share: k.painted, places: placesOf(k.payload, idOf(String(i))),
+        }]);
+        plays.setSurfaceActs(id, kept.reduce((n, k) => n + k.painted, 0), wall);
+      });
+    });
     return { plays, tallies, mine: createMine() };
-  }, [door.posts]);
+  }, [door.posts, instance.cards]);
+
+  /* Whether a staged play's card has sounds: only then is there game sound to stage or to mute. */
+  const noisy = useMemo(() => door.posts.some((post) => (post.plays ?? []).some((p) => (ui.cards.find((c) => c.key === p.card)?.sounds?.length ?? 0) > 0)), [door.posts, ui.cards]);
+  const [soundOn, setSoundOn] = useState(true);
+  useEffect(() => (noisy ? stageSound({ gameSound: soundOn ? 'on' : 'off' }) : undefined), [noisy, soundOn]);
+  const highContrast = useHighContrast();
+  useLayoutEffect(() => stageEffects(highContrast ? 'standard' : 'bright'), [highContrast]);
 
   const note = useMemo(() => parse(door.note).filter((b) => b.t !== 'marker'), [door.note]);
   const noteFill: Fill = { settings, path, marker: () => null };
@@ -131,13 +230,14 @@ export function FrontDoor() {
         <div className="kb-front-door-top">
           <p className="kb-crumb">{ui.copy.siteName} » {door.title}</p>
           <span id={label} className="kb-front-door-label">{door.label}</span>
+          {noisy && <SoundToggle on={soundOn} set={setSoundOn} />}
         </div>
         <h1 className="kb-heading kb-thread-title">{door.title}</h1>
         <StagedCtx.Provider value={true}>
           <LensProvider>
             <div className="kb-acts">
               <div className="kb-acts-head" aria-hidden="true"><span>Author</span><span>Message</span></div>
-              {staged.map((s) => <Post key={s.act.id} staged={s} stores={stores} nameOf={nameOf} />)}
+              {staged.map((s) => <Post key={s.act.id} staged={s} stores={stores} nameOf={nameOf} faceOf={faceOf} />)}
             </div>
           </LensProvider>
         </StagedCtx.Provider>
@@ -147,7 +247,7 @@ export function FrontDoor() {
           <div className="kb-updates-by">
             <PersonaMark name={persona.name} picture={picture} />
             <div>
-              <b className="kb-updates-name">{persona.name}</b>
+              <b className="kb-updates-name kb-glass-display-face">{persona.name}</b>
               {persona.tagline !== '' && <span className="kb-updates-tagline">{persona.tagline}</span>}
             </div>
           </div>

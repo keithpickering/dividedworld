@@ -3,22 +3,65 @@
  * specificity and win by coming later. The ink is the instance's token (`--kb-visit-ink`, engine/ui/tokens.css names it with a plain default);
  * every other color is a glass token. The mark and the tab are glass, drawn on the glass's dark field in either world, so one ink serves both.
  */
-.kb-mark.kb-visit-mark {
-  --kb-mark-ink: var(--kb-visit-ink);
-  padding-inline: 0.55rem;
+/* world: glass */
+
+/* Only the open tile is wide, to hold its time; an ended one is a stopwatch alone, so it keeps the meta tile's own padding and width, a card mark's size. */
+.kb-mark.kb-visit-mark[data-kb-visit="open"] {
+  padding-inline: var(--kb-glass-space-xs);
 }
 
 .kb-visit-mark .kb-meta-tile-in {
-  gap: 0.3rem;
+  gap: var(--kb-glass-space-2xs);
 }
 
+/* The stopwatch sits in a card icon's box (marks.css, `.kb-mark-icon`), so an ended tile is exactly a card mark's width. */
 .kb-visit-watch {
   flex: none;
+  width: 1.45rem;
+  height: 1.45rem;
   fill: none;
-  stroke: var(--kb-visit-ink);
   stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+.kb-visit-dot {
+  stroke: none;
+}
+
+/* world: board */
+
+/* The visit's ink is a board name (engine/ui/tokens.css): what reads it is here, the rest of each rule is above and below. */
+.kb-mark.kb-visit-mark {
+  --kb-mark-ink: var(--kb-visit-ink);
+}
+
+.kb-visit-watch {
+  stroke: var(--kb-visit-ink);
+}
+
+/* The "!" stopwatch's dot, filled in the visit's ink like the hand above it. */
+.kb-visit-dot {
+  fill: var(--kb-visit-ink);
+}
+
+/* world: glass */
+
+/* What marks an ended visit over its stopwatch (the slash, the teeth), in the glass's bright text so it reads against the ink. */
+.kb-visit-over {
+  stroke: var(--kb-glass-text-hi);
+  stroke-width: 2;
+}
+
+/* The talked-down slash is a little heavier, the longest stroke on the face. */
+.kb-visit-slash {
+  stroke-width: 2.4;
+}
+
+/* The stopped stopwatch's square, solid in the glass's bright text. */
+.kb-visit-stop {
+  fill: var(--kb-glass-text-hi);
+  stroke: none;
 }
 
 .kb-visit-time {
@@ -28,23 +71,30 @@
   white-space: nowrap;
 }
 
-/* The tab: the visit's ink under it and around the Lens, its yellow words in the glass's ready text. */
+/* world: board */
+
+/* The tab: the visit's ink under it and around the Lens (the ink is a board name, engine/ui/tokens.css), its yellow words in the glass's ready text (below). */
 .kb-glass-dialog.kb-lens[data-kb-card="visit"],
 .kb-glass-dialog.kb-lens[data-kb-card="report"],
 .kb-glass-dialog.kb-lens[data-kb-card="appeal"] {
   --kb-lens-ink: var(--kb-visit-ink);
+}
+
+/* world: glass */
+
+.kb-glass-dialog.kb-lens[data-kb-card="visit"],
+.kb-glass-dialog.kb-lens[data-kb-card="report"],
+.kb-glass-dialog.kb-lens[data-kb-card="appeal"] {
   --kb-lens-ink-text: var(--kb-glass-ready-text);
 }
 
 /* Both headings, "On a visit" and "Talk it down", sit the same distance from what is above them and from their words. */
 .kb-visit-heading {
-  margin: 0 0 0.4rem;
+  margin: 0 0 var(--kb-glass-space-xs);
   color: var(--kb-glass-text-hi);
-  font-family: var(--kb-glass-font-display);
-  font-size: var(--kb-glass-size-display-xs);
-  font-weight: 400;
+  font-size: var(--kb-glass-type-label-size);
   letter-spacing: var(--kb-glass-control-spacing);
-  line-height: 1.15;
+  line-height: var(--kb-glass-leading-snug);
   text-transform: uppercase;
 }
 
@@ -55,7 +105,7 @@
 .kb-visit-facts,
 .kb-visit-terms,
 .kb-visit-ask {
-  margin: 0 0 0.45rem;
+  margin: 0 0 var(--kb-glass-space-xs);
   color: var(--kb-glass-text);
 }
 
@@ -64,14 +114,14 @@
 }
 
 .kb-visit-said {
-  font-weight: 700;
+  font-weight: var(--kb-glass-weight-strong);
 }
 
 /* The quiz's answers, and a bribe's price: one to a row, the width of the Lens, their words centered. */
 .kb-visit-choices {
   display: grid;
-  gap: 0.4rem;
-  margin: 0 0 0.45rem;
+  gap: var(--kb-glass-space-xs);
+  margin: 0 0 var(--kb-glass-space-xs);
 }
 
 .kb-kit-tile.kb-visit-choice {
@@ -90,25 +140,39 @@
   opacity: 0.7;
 }
 
+/* world: board */
+
 .kb-visit-choice[aria-pressed="true"] {
   --kb-tile: var(--kb-visit-ink);
+}
+
+/* world: glass */
+
+.kb-visit-choice[aria-pressed="true"] {
   opacity: 1;
 }
 
 /* The result is a live region that stays in the page (never display: none) so it exists before it speaks; empty, it takes no room. */
 .kb-visit-result {
-  margin: 0 0 0.3rem;
+  margin: 0 0 var(--kb-glass-space-2xs);
   color: var(--kb-glass-text-hi);
-  font-weight: 700;
+  font-weight: var(--kb-glass-weight-strong);
 }
 
 .kb-visit-result:empty {
   margin: 0;
 }
 
+/* world: board */
+
 .kb-visit-appeal {
   --kb-tile: var(--kb-visit-ink);
-  margin-bottom: 0.5rem;
+}
+
+/* world: glass */
+
+.kb-visit-appeal {
+  margin-bottom: var(--kb-glass-space-xs);
   color: var(--kb-glass-text-hi);
 }
 
@@ -116,11 +180,21 @@
   .kb-visit-watch {
     stroke: ButtonText;
   }
+
+  /* Every stroke and fill of the face is ButtonText, so each icon still tells its outcome apart by shape alone. */
+  .kb-visit-over {
+    stroke: ButtonText;
+  }
+
+  .kb-visit-dot,
+  .kb-visit-stop {
+    fill: ButtonText;
+  }
 }
 
 /* "Talk it down" stands a line below the state's words, as the mock sets it. */
 .kb-visit-talk {
-  margin-top: 0.9rem;
+  margin-top: var(--kb-glass-space-m);
 }
 
 /* The tab's body, its state and its Appeal: plain blocks that stack as the Lens's sections do. */
@@ -133,5 +207,5 @@
 }
 
 .kb-visit-appeal-section {
-  margin-top: 0.7rem;
+  margin-top: var(--kb-glass-space-s);
 }

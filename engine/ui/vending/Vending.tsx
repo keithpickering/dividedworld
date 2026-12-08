@@ -43,14 +43,15 @@
  */
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { animate, motion } from 'motion/react';
-import type { PackRules } from '../../rules/packs.ts';
+import { isFixed, packHit, type PackRules } from '../../rules/packs.ts';
 import { motionReduced } from '../appearance.ts';
 import { Postcard, PostcardBack, cardLabel } from '../cards/Postcard.tsx';
-import { facesOf, orbs, plainRefusal, withCardEconomy, type CardFace } from '../cards/faces.ts';
+import { facesOf, orbs, unknownFace, withCardEconomy, type CardFace } from '../cards/faces.ts';
 import { useMachine } from '../cards/machine.ts';
-import type { CardArt } from '../cards/types.ts';
+import type { PackArtLook } from '../cards/types.ts';
 import { signInHref } from '../account/next.ts';
 import { useKayfa } from '../context.tsx';
+import type { InstanceUi } from '../types.ts';
 import type { BoardName, Id, Slot, SlotMove } from '../data/api.ts';
 import { backHref, boardPlace } from '../glass/back.ts';
 import { GlassButton } from '../glass/Button.tsx';
@@ -62,15 +63,13 @@ import { searchOf, useLocation } from '../router.tsx';
 import { GlassLink } from '../glass/Link.tsx';
 import './vending.css';
 import { CalmRegion } from '../glass/Calm.tsx';
+import { sentence, useRefusalNames } from '../glass/RefusalLine.tsx';
 import { Layers } from '../glass/layer.tsx';
 import { deliveryMs, landing, pulse, toHand, useFeel, type ActiveFeel, type Rect } from '../glass/motion.ts';
 import { PackArt } from './PackArt.tsx';
-import { PackOdds } from './PackOdds.tsx';
+import { PackContents, PackOdds } from './PackOdds.tsx';
 import { PackOpening } from './PackOpening.tsx';
-import { oddsGroups, packCards, packLine, moveWords, priceNote, soldWhy, unsoldOnTheirOwn } from './machine-words.ts';
-
-/* The refusal's words are the cards' (the play form says them too); the Vending Machine's tests and callers still reach them here. */
-export { plainRefusal };
+import { fixedNames, oddsGroups, packCards, packLine, packSize, moveWords, priceNote, soldWhy, unsoldOnTheirOwn } from './machine-words.ts';
 
 /** The slots the machine has: three rows of two, more when the machine holds more than that. */
 const MIN_SLOTS = 6;
@@ -85,7 +84,7 @@ const codeOf = (i: number) => `${String.fromCharCode(65 + Math.floor(i / 2))}${(
 const orbWord = (hundredths: number) => (hundredths === 100 ? 'orb' : 'orbs');
 
 /** What the instance gives a pack to draw itself with (`InstanceUi.packs`). */
-interface PackLook { readonly name: string; readonly art?: CardArt }
+interface PackLook { readonly name: string; readonly art?: PackArtLook }
 
 /** One slot of the machine as the screen draws it: a card or a pack, on sale or sold out, with the price it shows now. */
 interface Item {
@@ -105,7 +104,7 @@ interface Item {
 }
 
 /** What a button says of what the slot sells, after its price: "common Cast", "a pack of 5 postcards". */
-const whatOf = (it: Item) => (it.pack ? `a pack of ${it.pack.pulls.length} postcards` : `${it.face!.rarity} ${it.face!.kind}`);
+const whatOf = (it: Item) => (it.pack ? `a pack of ${packSize(it.pack)} postcards` : `${it.face!.rarity} ${it.face!.kind}`);
 
 /** What a sold out slot's info says in place of a price to buy: the slot's own words (`soldWhy`), as a sentence ("Sold out", "Pulled by the Boss until Nov 9"). */
 const soldSaid = (move: SlotMove | null): string => { const why = soldWhy(move); return `${why.charAt(0).toUpperCase()}${why.slice(1)}`; };
@@ -123,12 +122,6 @@ interface Outcome {
   readonly tone: 'refusal' | 'done';
   readonly text: string;
 }
-
-/** A card the pack gave that this instance does not know (the log says "a card" too): shown plainly, on the plain face (no gem, tag or play word: it claims no rarity or alignment, and is said as its name alone), and counted. */
-const unknownFace = (key: string, like: CardFace | undefined): CardFace => ({
-  key, name: 'A card this machine no longer has', alignment: 'sweet', tag: '', extra: 0, stack: 1, tagline: '', summary: '', describe: '',
-  art: like?.art ?? { color: 'var(--kb-glass-neon)', ink: 'var(--kb-glass-ink-neon)' }, rarity: 'common', play: like?.play ?? 'set', kind: '', unknown: true,
-});
 
 /** A card bought on its own, on its way to the hand: its place in the order bought and its card. */
 interface Fly {
@@ -194,9 +187,11 @@ function Flying({ face, feel, hand, onLanded }: { readonly face: CardFace; reado
 interface Opening {
   readonly slot: Id;
   readonly name: string;
-  readonly art: CardArt | undefined;
+  readonly art: PackArtLook | undefined;
   readonly cards: readonly string[];
   readonly note: string | null;
+  /** Whether the pack's last card is a hit (`packHit`). */
+  readonly hit: boolean;
 }
 
 /** What the screen holds, with the account it was held for. */
@@ -223,16 +218,16 @@ export function pick(list: readonly string[] | undefined, fallback: string, rand
 /** The art of a slot's item: a card's face at the slot's size, or the pack's foil. */
 function SlotArt({ it }: { readonly it: Item }) {
   if (it.face) return <Postcard face={it.face} size="slot" />;
-  return <PackArt name={it.name} count={it.pack!.pulls.length} {...(it.look?.art ? { art: it.look.art } : {})} />;
+  return <PackArt name={it.name} count={packSize(it.pack!)} {...(it.look?.art ? { art: it.look.art } : {})} />;
 }
 
-/** "In this pack": five small backs, the last one the hit's gold, and what opening does. */
-function InPack({ pack, count, line, mark }: { readonly pack: PackRules; readonly count: number; readonly line: string; readonly mark: string | undefined }) {
+/** "In this pack": the pack's small backs, all the same, and what opening does. */
+function InPack({ pack, count, line, back }: { readonly pack: PackRules; readonly count: number; readonly line: string; readonly back: InstanceUi['cardBack'] }) {
   return (
     <section className="kb-vending-inpack" aria-label="In this pack">
       <p className="kb-vending-inpack-head" aria-hidden="true" data-kb-art />
       <div className="kb-vending-backs" aria-hidden="true" data-kb-key={pack.key}>
-        {Array.from({ length: count }, (_, i) => <PostcardBack key={i} size="slot" hit={i === count - 1} {...(mark ? { mark } : {})} />)}
+        {Array.from({ length: count }, (_, i) => <PostcardBack key={i} size="slot" {...(back ?? {})} />)}
       </div>
       <p className="kb-vending-inpack-line">{line}</p>
     </section>
@@ -340,7 +335,7 @@ function Machine({ items, status, picked, onPick, onAbout, onBuy, busy, drop, fe
         </div>
         {inPack ?? <div className="kb-vending-aura-in" aria-hidden="true" data-kb-art><span className="kb-vending-aura-slot" /><span className="kb-vending-aura-label" /></div>}
         <GlassButton kind="primary" className="kb-vending-buy" busy={busy} disabled={!picked} onClick={onBuy}>
-          <span className="kb-vending-buy-word">Buy</span>{' '}
+          <span className="kb-vending-buy-word kb-glass-display-face">Buy</span>{' '}
           {picked && <span className="kb-vending-buy-card">{picked.name} · {orbs(picked.price)}</span>}
         </GlassButton>
       </div>
@@ -359,7 +354,8 @@ function Machine({ items, status, picked, onPick, onAbout, onBuy, busy, drop, fe
 }
 
 export function Vending() {
-  const { api, instance, settings, ui, random } = useKayfa();
+  const { api, instance, settings, ui, chance } = useKayfa();
+  const names = useRefusalNames();
   const player = usePlayer();
   const location = useLocation();
   /*
@@ -439,7 +435,7 @@ export function Vending() {
   const shortWords = picked ? `${picked.name} costs ${orbs(picked.price)} and your wallet holds ${orbs(balance)}. Only solid Aura can be spent; the ghost estimate cannot.` : '';
   const after = picked && !short ? balance - picked.price : null;
   /* How many cards buying the picked slot puts in the hand. */
-  const arrives = picked?.pack ? picked.pack.pulls.length : 1;
+  const arrives = picked?.pack ? packSize(picked.pack) : 1;
 
   /* The drain, once played, is forgotten, so a later change of the wallet starts from where it stands. */
   useEffect(() => {
@@ -468,14 +464,15 @@ export function Vending() {
     pressed.current.delete(account);
     /* The answer is the account's that pressed: for anyone signed in now it is not shown. */
     if (!bought.ok) {
-      change(account, () => ({ busy: false, outcome: { tone: 'refusal', text: plainRefusal(bought.error) } }));
+      change(account, () => ({ busy: false, outcome: { tone: 'refusal', text: bought.error } }));
       /* A price that moved, or a slot that sold out, is read again, so the machine shows what it is now. */
       void look();
       return;
     }
     /* A purchase that landed is read again too: another slot may have changed while this one was bought. */
     void look();
-    if (picked.pack && 'contents' in bought.value) {
+    const bou = picked.pack;
+    if (bou && 'contents' in bought.value) {
       const { contents, balance: left } = bought.value;
       const text = `${picked.name} opened: its ${contents.length} cards are in your hand. ${orbs(left)} is left, solid.`;
       /* The reveal returns focus to the slot it was bought from, so the slot has it as the reveal opens. */
@@ -483,10 +480,10 @@ export function Vending() {
       /* A card the pack gave that the machine does not sell on its own: said once the hit is turned, plainly. */
       const hitKey = contents[contents.length - 1];
       const alone = (key: string) => slots?.some((s) => 'card' in s.item && s.item.card === key && s.availability === 'onSale') ?? false;
-      const hit = hitKey === undefined ? undefined : cardFaces.find((f) => f.key === hitKey);
+      const hit = hitKey === undefined || !packHit(bou) ? undefined : cardFaces.find((f) => f.key === hitKey);
       const note = hit && !alone(hit.key) ? `${hit.name} isn't sold on its own; this is one of the ways to get it.` : null;
       change(account, () => ({
-        busy: false, outcome: { tone: 'done', text }, opening: { slot: picked.slot.id, name: picked.name, art: picked.look?.art, cards: contents, note },
+        busy: false, outcome: { tone: 'done', text }, opening: { slot: picked.slot.id, name: picked.name, art: picked.look?.art, cards: contents, note, hit: packHit(bou) },
         ...(motionReduced() ? {} : { drainFrom: before }),
       }));
       return;
@@ -518,17 +515,17 @@ export function Vending() {
 
   /* The pack picked: its odds beside the machine, and what is in it by the price. */
   const pack = picked?.pack ?? null;
-  const packOf = (it: Item | null) => (it?.pack ? { odds: oddsGroups(it.pack, instance.cards, instance.settings), line: packLine(it.pack, instance.cards, instance.settings) } : null);
+  const packOf = (it: Item | null) => (it?.pack ? { odds: isFixed(it.pack) ? [] : oddsGroups(it.pack, instance.cards, instance.settings), line: packLine(it.pack, instance.cards, instance.settings) } : null);
   const picks = packOf(picked);
   /* The cards a pack can give that the machine is not selling now: "Main Event isn't sold on its own." */
-  const unsold = (p: PackRules) => unsoldOnTheirOwn(packCards(p, instance.cards, instance.settings).filter((k) => !slots?.some((s) => 'card' in s.item && s.item.card === k)).map((k) => cardFaces.find((f) => f.key === k)?.name ?? k));
+  const unsold = (p: PackRules) => isFixed(p) ? null : unsoldOnTheirOwn(packCards(p, instance.cards, instance.settings).filter((k) => !slots?.some((s) => 'card' in s.item && s.item.card === k)).map((k) => cardFaces.find((f) => f.key === k)?.name ?? k));
   /* Every Boss move in force, in plain words, in the machine's order. */
   const moves = items.flatMap((it) => {
     const move = it.slot.move;
     if (!move) return [];
     const board = move.demand && typeof move.demand.params['board'] === 'string' ? boards.find((b) => b.id === move.demand!.params['board'])?.name ?? null : null;
     const key = it.face?.key;
-    const carrier = key ? items.find((o) => o.pack && !o.sold && packCards(o.pack, instance.cards, instance.settings).includes(key)) : undefined;
+    const carrier = key ? items.find((o) => o.pack && !isFixed(o.pack) && !o.sold && packCards(o.pack, instance.cards, instance.settings).includes(key)) : undefined;
     return [{ id: it.slot.id, ...moveWords(move, { name: it.name, price: it.price, board, inPacks: move.kind === 'pullSlot' && carrier !== undefined, packsWord: `${carrier?.name ?? 'packs'}s` }) }];
   });
   const emptied = status === 'ready' ? slotsFor(items.length) - items.length : 0;
@@ -561,33 +558,38 @@ export function Vending() {
               * purchase made politely, a refusal at once.
               */}
             <p className="kb-vending-fine kb-vending-outcome" role="status" aria-live="polite" data-kb-tone="done">{outcome?.tone === 'refusal' ? '' : outcome?.text ?? ''}</p>
-            <p className="kb-vending-fine kb-vending-outcome" role="alert" data-kb-tone="refusal">{outcome?.tone === 'refusal' ? outcome.text : ''}</p>
-            <p className="kb-vending-fine">The ghost estimate can't be spent. What you buy is private: nobody else sees it until you play it.</p>
+            {/* refusal-line: shows sentence() itself */}
+            <p className="kb-vending-fine kb-vending-outcome" role="alert" data-kb-tone="refusal">{outcome?.tone === 'refusal' ? sentence(outcome.text, names) : ''}</p>
+            <p className="kb-vending-fine">The ghost estimate can't be spent. What you buy is private: no other player sees it until you play it.</p>
           </CalmRegion>
         </section>
         <GlassLink ref={handLinkEl} to={handLink} className="kb-vending-hand kb-glass-skew">
-          <span className="kb-vending-hand-word kb-glass-upright">Your hand</span>{' '}
+          <span className="kb-vending-hand-word kb-glass-display-face kb-glass-upright">Your hand</span>{' '}
           <span className="kb-vending-hand-count kb-glass-upright kb-num">{picked && !short ? `${held} → ${held + arrives}` : held}</span>
         </GlassLink>
       </aside>
 
       <Machine
-        items={items} status={status} picked={picked} busy={busy} drop={drop} shopName={ui.copy.shopName} marquees={ui.copy.marquees} random={random ?? Math.random}
+        items={items} status={status} picked={picked} busy={busy} drop={drop} shopName={ui.copy.shopName} marquees={ui.copy.marquees} random={chance.random}
         onPick={(id) => change(account, () => ({ pickedId: id, outcome: null }))}
         onAbout={(id, button) => { aboutButton.current = button; setAbout(id); }}
         onBuy={() => void buy()}
         feel={feel} hand={() => handLinkEl.current} cards={cardFaces}
         onLanded={(id) => { change(account, (m) => ({ drop: m.drop && m.drop.flying.length > 1 ? { ...m.drop, flying: m.drop.flying.filter((f) => f.id !== id) } : null })); if (feel && handLinkEl.current) animate(handLinkEl.current, pulse(feel).animate as never); }}
         retry={() => void look()} slotRef={slotRef}
-        inPack={pack && picks ? <InPack pack={pack} count={pack.pulls.length} line={picks.line} mark={ui.cardBack?.mark} /> : null}
+        inPack={pack && picks ? <InPack pack={pack} count={packSize(pack)} line={picks.line} back={ui.cardBack} /> : null}
       />
 
       {/* The column's words stand in one calm, as an aside's do (the smoke is taken away under them). */}
       <CalmRegion className="kb-vending-right">
         {pack && picked && picks && (
           <aside className="kb-vending-about-pack" aria-label={`About the ${picked.name}`}>
-            <PackOdds name={picked.name} groups={picks.odds} />
-            <p className="kb-vending-note">{unsold(pack) ? `${unsold(pack)} ` : ''}Within a rarity, every card is equally likely.</p>
+            {isFixed(pack) ? <PackContents name={picked.name} cards={fixedNames(pack, instance.cards)} /> : (
+              <>
+                <PackOdds name={picked.name} groups={picks.odds} />
+                <p className="kb-vending-note">{unsold(pack) ? `${unsold(pack)} ` : ''}Within a rarity, every card is equally likely.</p>
+              </>
+            )}
           </aside>
         )}
         {moves.length > 0 && (
@@ -627,8 +629,12 @@ export function Vending() {
             <div className="kb-vending-about-body">
               <p className="kb-vending-about-price kb-num">{orbs(aboutItem.price)}</p>
               <p className="kb-vending-about-says">{packLine(aboutItem.pack, instance.cards, instance.settings)}</p>
-              <PackOdds name={aboutItem.name} groups={oddsGroups(aboutItem.pack, instance.cards, instance.settings)} />
-              <p className="kb-vending-about-says">{unsold(aboutItem.pack) ? `${unsold(aboutItem.pack)} ` : ''}Within a rarity, every card is equally likely.</p>
+              {isFixed(aboutItem.pack) ? <PackContents name={aboutItem.name} cards={fixedNames(aboutItem.pack, instance.cards)} /> : (
+                <>
+                  <PackOdds name={aboutItem.name} groups={oddsGroups(aboutItem.pack, instance.cards, instance.settings)} />
+                  <p className="kb-vending-about-says">{unsold(aboutItem.pack) ? `${unsold(aboutItem.pack)} ` : ''}Within a rarity, every card is equally likely.</p>
+                </>
+              )}
             </div>
           ) : null}
         </Overlay>
@@ -636,8 +642,8 @@ export function Vending() {
       {opening && (
         <PackOpening
           handLink={() => handLinkEl.current}
-          name={opening.name} {...(opening.art ? { art: opening.art } : {})} note={opening.note}
-          cards={opening.cards.map((k) => cardFaces.find((f) => f.key === k) ?? unknownFace(k, cardFaces[0]))}
+          hit={opening.hit} name={opening.name} {...(opening.art ? { art: opening.art } : {})} note={opening.note}
+          cards={opening.cards.map((k) => cardFaces.find((f) => f.key === k) ?? unknownFace(k, ui.cardBack))}
           onClose={() => change(account, () => ({ opening: null }))}
           returnFocusTo={() => slotButtons.current.get(opening.slot) ?? null}
         />

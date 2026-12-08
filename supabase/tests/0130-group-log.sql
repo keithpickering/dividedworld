@@ -68,9 +68,9 @@ declare
 begin
   seed := jsonb_build_object(
     'settings', jsonb_build_object('systemEnabled', true,
-      'modBots', jsonb_build_object('allowanceMost', 3, 'ruleDaysMost', 7, 'visitHours', jsonb_build_object('least', 3, 'most', 5), 'patrolsPerDay', 6, 'patrolSample', 5,
+      'modBots', jsonb_build_object('allowanceMost', 3, 'ruleDaysMost', 7, 'visitHours', jsonb_build_object('least', 3, 'most', 5), 'patrolsPerDay', 6, 'patrolSample', 5, 'patrolPool', 20,
         'reportPrice', 25, 'reportsPerDay', 3, 'judgmentsPerDay', 60, 'filingLinesPerDay', 60, 'appealPrice', 50, 'tailHours', 24,
-        'cap', jsonb_build_object('punishments', 3, 'days', 7), 'filingCron', '*/5 * * * *', 'filingGraceMinutes', 10),
+        'cap', jsonb_build_object('punishments', 3, 'days', 7), 'filingCron', '*/5 * * * *', 'filingGraceMinutes', 10, 'quizQuestionsPerDay', 60, 'quizWriteMinutes', 15, 'concessionsPerDay', 60, 'concessionWriteMinutes', 15),
       'systemMoveWords', jsonb_build_object('conferGroup', 'moving a member into "{groupName}"')),
     'groups', jsonb_build_array(
       jsonb_build_object('key', 'members', 'name', 'Members', 'color', '#7a7a7a', 'source', 'ladder', 'rung', 0, 'condition', 'default'),
@@ -146,14 +146,14 @@ begin
   if (select count(*) from my_group_moves where character = mask) is distinct from 4::bigint then raise exception 'the other mask''s moves are not all here'; end if;
   -- The one-read Log (log_page, 0125 as 0134 redefines it) carries the same rows as its `groupMoves` source, newest first.
   if log_page(null) #> '{sources,groupMoves}' is distinct from (select jsonb_agg(to_jsonb(g) order by g.at desc, g.move) from (
-       select v.move, v.character, v.at, v.thread, v.seq, v."group", v.board, v.board_name, v.expires_at, v.landed_until, v.check_at, v.demand, v.office, v.ended_why, v.ended_by, v.ended_at, v.ruling, v.ruled_at, v.ruled_until
+       select v.move, v.character, v.at, v.thread, v.seq, v."group", v.board, v.board_name, v.expires_at, v.landed_until, v.check_at, v.demand, v.office, v.ended_why, v.ended_by, v.ended_at, v.ruling, v.ruled_at, v.ruled_until, v.ruled_office
        from my_group_moves v) g) or jsonb_array_length(log_page(null) #> '{sources,groupMoves}') is distinct from 10 then
     raise exception 'log_page''s groupMoves is not the player''s group moves: %', log_page(null) #> '{sources,groupMoves}';
   end if;
   -- A page cut at a move's own instant holds that move: the cursor is `at <= before`, as every other source's is, so the row the cut names is not lost between pages.
   cut := (select v.at from my_group_moves v order by v.at, v.move offset 4 limit 1);
   if log_page(cut) #> '{sources,groupMoves}' is distinct from (select jsonb_agg(to_jsonb(g) order by g.at desc, g.move) from (
-       select v.move, v.character, v.at, v.thread, v.seq, v."group", v.board, v.board_name, v.expires_at, v.landed_until, v.check_at, v.demand, v.office, v.ended_why, v.ended_by, v.ended_at, v.ruling, v.ruled_at, v.ruled_until
+       select v.move, v.character, v.at, v.thread, v.seq, v."group", v.board, v.board_name, v.expires_at, v.landed_until, v.check_at, v.demand, v.office, v.ended_why, v.ended_by, v.ended_at, v.ruling, v.ruled_at, v.ruled_until, v.ruled_office
        from my_group_moves v where v.at <= cut) g)
      or not exists (select 1 from jsonb_array_elements(log_page(cut) #> '{sources,groupMoves}') x where (x ->> 'at')::timestamptz = cut) then
     raise exception 'log_page(cut)''s groupMoves is not the moves at or before the cut %: %', cut, log_page(cut) #> '{sources,groupMoves}';

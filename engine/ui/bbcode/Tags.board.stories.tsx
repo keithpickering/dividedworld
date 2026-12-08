@@ -7,33 +7,41 @@
  * with the Quote someone… dialog up, and with a pasted address offered as a video. Their states are reached by the play function (the
  * route renders no play, so the board's a11y run reads the thread, and `docs/research/2026-11-07-bbcode/` holds the shots of all of them).
  * The video is a file at an example address with `preload="none"`, and a YouTube thumbnail is the one fetch a shut box makes.
+ * `SecretCodeword` is a thread of its own, with the codeword :example: among its words and a fixture pool that draws it.
  */
-import type { Meta, StoryObj } from '@storybook/react-vite';
+import type { Decorator, Meta, StoryObj } from '@storybook/react-vite';
 import { useEffect, useState } from 'react';
 import { userEvent, within } from 'storybook/test';
-import { useKayfa } from '../context.tsx';
+import { KayfaProvider, useKayfa } from '../context.tsx';
+import { codewordHash } from '../../rules/emoji.ts';
 import { LoadedThread } from '../loaded.tsx';
 import type { World } from '../story.tsx';
 import { Wobble } from './Wobble.tsx';
 
 const TITLE = 'Every tag, one thread';
+const CODEWORD_TITLE = 'A codeword among words';
+const MENTION_TITLE = 'Named among words';
+const NOBODY = '33333333-3333-4333-8333-333333333333';
 const T0 = Date.UTC(2026, 10, 7, 9, 0);
 const MIN = 60_000;
 const YOUTUBE = 'dQw4w9WgXcQ';
+/* A made-up codeword and a plain circle for its picture: no real picture is used. */
+const ART = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="#fc0"/></svg>')}`;
+const POOL = [{ hash: codewordHash(':example:'), name: 'a grinning face', art: ART }];
 
-function TagsThread() {
+function TagsThread({ title = TITLE }: { readonly title?: string }) {
   const { api } = useKayfa();
   const [id, setId] = useState<string | null | 'missing'>(null);
   useEffect(() => {
     void (async () => {
       for (const board of await api.boards()) {
-        const found = (await api.threads(board.id, { offset: 0, limit: 50 })).threads.find((t) => t.title === TITLE);
+        const found = (await api.threads(board.id, { offset: 0, limit: 50 })).threads.find((t) => t.title === title);
         if (found) { setId(found.id); return; }
       }
       setId('missing');
     })();
-  }, [api]);
-  if (id === 'missing') return <p role="alert">The story's world has no thread titled "{TITLE}".</p>;
+  }, [api, title]);
+  if (id === 'missing') return <p role="alert">The story's world has no thread titled "{title}".</p>;
   /* The app frame mounts the wobble filter once (Frame.tsx); a story has no frame, so it mounts its own. */
   return id ? <div><LoadedThread thread={id} /><Wobble /></div> : <div aria-busy="true" />;
 }
@@ -66,6 +74,36 @@ const world: World = (fake, instance) => {
   fake.signInAs(player);
 };
 
+/* Its own thread, so the shots of the thread above stay as they are: a post with the codeword :example: among its words. */
+const codewordWorld: World = (fake, instance) => {
+  const player = fake.seed.account('player');
+  const rival = fake.seed.account('rival');
+  const geno = fake.seed.character(rival, 'Geno', (instance.classes[1] ?? instance.classes[0]!).key, { at: T0 - 60 * MIN });
+  const board = (instance.boards.find((b) => !b.system) ?? instance.boards[0]!).slug;
+  fake.seed.thread(board, geno, CODEWORD_TITLE, 'Say it with :example: among the words, and the picture stands where the codeword lies whole.', { at: T0 });
+  fake.signInAs(player);
+};
+
+/* Its own thread too: a character named mid-sentence, again where the line wraps at it, and an id nobody holds, which is drawn as the typed name. */
+const mentionWorld: World = (fake, instance) => {
+  const player = fake.seed.account('player');
+  const rival = fake.seed.account('rival');
+  const cls = (i: number) => (instance.classes[i] ?? instance.classes[0]!).key;
+  const geno = fake.seed.character(rival, 'Geno', cls(1), { at: T0 - 60 * MIN });
+  const boshi = fake.seed.character(rival, 'Boshi', cls(2), { at: T0 - 60 * MIN });
+  const board = (instance.boards.find((b) => !b.system) ?? instance.boards[0]!).slug;
+  const opening = fake.seed.thread(board, geno, MENTION_TITLE, `Ask @[whoever I typed](${boshi}) about the Star Road, since he was there.`, { at: T0 });
+  fake.seed.post(opening.thread, boshi, `The Star Road is closed on Tuesdays, and the sign by the gate says so, as @[Geno](${geno}) will tell you if you ask him nicely about it all day long and then some more @[Geno](${geno})`, { at: T0 + MIN });
+  fake.seed.post(opening.thread, geno, `Nobody by the name of @[Nobody](${NOBODY}) has ever been seen there.`, { at: T0 + 2 * MIN });
+  fake.signInAs(player);
+};
+
+/* The pool the instance would give; the story's decorator puts it in the context the preview fixed. */
+const withPool: Decorator = (Story) => {
+  const kayfa = useKayfa();
+  return <KayfaProvider value={{ ...kayfa, ui: { ...kayfa.ui, secretEmoji: POOL } }}><Story /></KayfaProvider>;
+};
+
 const meta: Meta<typeof TagsThread> = {
   title: 'Boards/16 BBCode tags',
   component: TagsThread,
@@ -90,6 +128,23 @@ export const Opened: Story = {
     await userEvent.click(await c.findByRole('button', { name: 'Play File video' }));
     await userEvent.click(await c.findByRole('button', { name: 'Pause' }));
   },
+};
+/** A post holding the codeword :example: among words: the codeword is drawn as the pool's picture, and the words around it are as written. */
+export const SecretCodeword: Story = {
+  args: { title: CODEWORD_TITLE },
+  parameters: { world: codewordWorld },
+  decorators: [withPool],
+};
+/** Mentions: a character named mid-sentence is its avatar and current name as a link, a wrapped one keeps both together, and an id nobody holds is the typed name in bold. */
+export const Mentions: Story = {
+  args: { title: MENTION_TITLE },
+  parameters: { world: mentionWorld },
+};
+/** The same thread in a column 260px wide, whatever the viewport: the long line breaks before a mention rather than inside it, since the avatar and the name are one unit. */
+export const MentionsNarrow: Story = {
+  args: { title: MENTION_TITLE },
+  parameters: { world: mentionWorld },
+  decorators: [(Story) => <div style={{ width: 260, overflow: 'hidden' }}><Story /></div>],
 };
 /** The quick reply's toolbar with the Quote someone… dialog up. */
 export const QuoteSomeoneDialog: Story = {
