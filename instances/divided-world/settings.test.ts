@@ -14,8 +14,9 @@ test('the defaults hold every setting the engine reads, in range', () => {
 });
 
 test('the toast defaults are the alerts design\'s section 8: news of your own characters toasts, followed threads, hints and season news do not', () => {
-  // A trophy given, a belt lost and a belt come back are news of the player's own characters (the cosmetics plan, Task 12).
-  assert.deepEqual([...defaults.toastDefaults].sort(), ['beltBack', 'beltLost', 'cardEnded', 'cardOnYours', 'quote', 'ruling', 'settlement', 'trapSprang', 'trapStruck', 'trophy', 'update']);
+  // A trophy given, a belt lost and a belt come back are news of the player's own characters (the cosmetics plan, Task 12), and so is a
+  // post that mentions one (the mentions plan, Task 7).
+  assert.deepEqual([...defaults.toastDefaults].sort(), ['beltBack', 'beltLost', 'cardEnded', 'cardOnYours', 'mention', 'quote', 'ruling', 'settlement', 'trapSprang', 'trapStruck', 'trophy', 'update']);
   assert.deepEqual(playtest.toastDefaults, defaults.toastDefaults);
   assert.deepEqual(settingsProblems({ ...defaults, toastDefaults: ['quote', 'quote'] }).length > 0, true, 'a kind named twice is a problem');
 });
@@ -69,9 +70,11 @@ test('the classes\' and cards\' numbers are the table\'s, as settings', () => {
     'jabroni.saltyLanded': 20, 'jabroni.groanVotes': 2,
     'technician.evergreen': 5, 'technician.evergreenDays': 3,
     'whoops.perLength': 25, 'whoops.lengthStep': 500, 'whoops.mostAdded': 200,
-    'autocorrect.perVolume': 25, 'autocorrect.volumeStep': 50, 'autocorrect.mostAdded': 200, 'autocorrect.holdHours': 24,
+    'consoleSlog.perLength': 25, 'consoleSlog.lengthStep': 500, 'consoleSlog.mostAdded': 200,
+    'autocorrect.perVolume': 25, 'autocorrect.volumeStep': 50, 'autocorrect.mostAdded': 200, 'autocorrect.holdHours': 24, 'hotBox.holdHours': 24,
     'laughTrack.perPlace': 5, 'laughTrack.freePlaces': 5, 'laughTrack.mostAdded': 100,
     'youWereSaying.baseTokens': 50, 'youWereSaying.stepTokens': 50, 'youWereSaying.stepPrice': 25, 'youWereSaying.mostTokens': 300,
+    'itsCurtains.secondAdd': 100, 'itsCurtains.thirdAdd': 200,
     'jimmyWails.gift1': 10, 'jimmyWails.gift2': 25, 'jimmyWails.gift3': 50, 'jimmyWails.gift4': 100, 'jimmyWails.overhead': 25,
     'machine.pullMost': 2, 'machine.moveDaysMost': 7, 'machine.repriceLeast': 50, 'machine.repriceMost': 200, 'machine.flashHoursLeast': 24, 'machine.flashHoursMost': 48,
   });
@@ -119,10 +122,14 @@ test('the system settings are the plan\'s numbers, and the System is switched on
   assert.equal(defaults.boardNameMaxLength, 60);
   assert.equal(defaults.demandCheckMinutes, 5);
   assert.equal(defaults.demandChecksPerTick, 40);
-  assert.deepEqual(defaults.modBots, { allowanceMost: 3, ruleDaysMost: 7, visitHours: { least: 2, most: 12 }, patrolsPerDay: 6, patrolSample: 5, patrolPool: 20, reportPrice: 25, reportsPerDay: 3, judgmentsPerDay: 60, filingLinesPerDay: 60, appealPrice: 50, tailHours: 24, cap: { punishments: 3, days: 7 }, filingCron: '*/5 * * * *', filingGraceMinutes: 10 });
+  assert.deepEqual(defaults.modBots, { allowanceMost: 3, ruleDaysMost: 7, visitHours: { least: 2, most: 12 }, patrolsPerDay: 6, patrolSample: 5, patrolPool: 20, reportPrice: 25, reportsPerDay: 3, judgmentsPerDay: 60, filingLinesPerDay: 60, appealPrice: 50, tailHours: 24, cap: { punishments: 3, days: 7 }, filingCron: '*/5 * * * *', filingGraceMinutes: 10, quizQuestionsPerDay: 60, quizWriteMinutes: 15, concessionsPerDay: 60, concessionWriteMinutes: 15 });
   assert.deepEqual(defaults.warnBar, { size: 10, bands: { minor: 2, moderate: 4, severe: 7 }, decay: { unit: 'day', count: 14 }, banDays: [1, 3, 7] });
   assert.deepEqual(defaults.apology, { apologyEveryHours: 24, apologyJudgeBatch: 10, apologyRulingMaxWords: 80 });
-  assert.deepEqual(defaults.modelTiers, { strong: 'claude-opus-5-5', light: 'claude-haiku-5-5' });
+  assert.deepEqual(defaults.staffRequests, { daysMost: 3, meetingMost: 10 });
+  assert.deepEqual(defaults.modelTiers, { strong: 'claude-opus-5-5', steady: 'claude-sonnet-5-5', light: 'claude-haiku-5-5' });
+  assert.equal(defaults.modelTiers.steady, 'claude-sonnet-5-5');
+  assert.deepEqual(defaults.recap, { pivotalSiteFactor: 2, pivotalCrowdFactor: 2, pivotalCrowdLeast: 10, diaryDays: 7, itemsMost: 6, looseEndsMost: 4, changesMost: 3, looseEndDays: 5, threadsMost: 8, postsMost: 6, repliesMost: 8 });
+  assert.ok(Object.isFrozen(defaults.recap));
   assert.ok(Object.isFrozen(defaults.phases) && Object.isFrozen(defaults.phases.reign) && Object.isFrozen(defaults.modelTiers) && Object.isFrozen(defaults.warnBar.banDays) && Object.isFrozen(defaults.apology));
 });
 
@@ -130,7 +137,8 @@ test('the new settings validate, in the defaults and the playtest, and reject wh
   assert.deepEqual(settingsProblems(defaults), []);
   assert.deepEqual(settingsProblems(playtest), []);
   assert.match(settingsProblems({ ...defaults, boardNameMaxLength: 0 }).join(), /boardNameMaxLength/);
-  assert.match(settingsProblems({ ...defaults, modelTiers: { strong: '', light: 'x' } }).join(), /modelTiers/);
+  assert.match(settingsProblems({ ...defaults, modelTiers: { strong: '', steady: 'y', light: 'x' } }).join(), /modelTiers/);
+  assert.match(settingsProblems({ ...defaults, modelTiers: { strong: 'a', steady: '', light: 'x' } }).join(), /modelTiers/);
 });
 
 test('Divided World holds the five old voice window settings', () => {
@@ -207,9 +215,21 @@ test('a Random Event finds a card rarely: about one in thirty', () => {
   assert.deepEqual(defaults.cosmetics.events.outcomes, { line: 70, gear: 20, card: 3 });
 });
 
+test('a Random Event\'s rarity is rolled among the rarities that hold its outcome: common 80, uncommon 15, rare 4, legendary 1', () => {
+  assert.deepEqual(defaults.cosmetics.events.eventRarity, { common: 80, uncommon: 15, rare: 4, legendary: 1 });
+});
+
 test('Laugh Track\'s mark is set, the dropped numbers are gone, and every held number is inside its bounds', () => {
   const held = defaults.cardSettings;
   assert.equal(held['laughTrack.markMost'], 100);
   for (const key of ['laughTrack.dwellMs', 'laughTrack.band', 'laughTrack.airMs', 'laughTrack.holdMs']) assert.equal(key in held, false, key);
   for (const r of laughTrack.screenReads as readonly { key: string; min: number; max: number }[]) assert.ok(held[r.key]! >= r.min && held[r.key]! <= r.max, r.key);
+});
+
+test('the Boss meets at least every third day, and its word outlasts the floor', () => {
+  assert.equal(defaults.meetingFloorDays, 3);
+  assert.equal(defaults.talkingPointsHours, 96);
+  assert.ok(defaults.talkingPointsHours >= defaults.meetingFloorDays * 24 + 6);
+  assert.equal(playtest.meetingFloorDays, defaults.meetingFloorDays);
+  assert.equal(playtest.talkingPointsHours, defaults.talkingPointsHours);
 });

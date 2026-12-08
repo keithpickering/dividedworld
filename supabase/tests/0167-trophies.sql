@@ -554,7 +554,7 @@ begin
   end if;
 
   -- The tick: the move is met and ended; each character that made it has the trophy, once, naming the move.
-  update open_moves set checked_at = null;
+  update open_moves set checked_at = null where true;
   ran := system_tick();
   if not exists (select 1 from acts e where e.kind = 'move_end' and e.target_act_id = mv_quad and e.payload ->> 'why' = 'met') then raise exception 'the quadrant demand did not end met: %', ran; end if;
   if (select string_agg(c2.name, ',' order by c2.name) from trophy_awards a join characters c2 on c2.id = a.character where a.act = mv_quad and a.trophy = 'tt-met' and a.by = 'demand')
@@ -578,7 +578,7 @@ begin
   mv := pg_temp.landed(board, jsonb_build_object('kind', 'postsOnBoard', 'params', jsonb_build_object('board', board, 'count', 1)));
   perform tests.post(a, th, 'After the second landing.', later + interval '20 minutes');
   alter table trophy_awards add constraint tt_poison check (false) not valid;
-  update open_moves set checked_at = null;
+  update open_moves set checked_at = null where true;
   ran := system_tick();
   if not exists (select 1 from acts e where e.kind = 'move_end' and e.target_act_id = mv and e.payload ->> 'why' = 'met') then raise exception 'a move whose trophies failed was not ended: %', ran; end if;
   if (ran ->> 'awardsFailed')::integer is distinct from 1 or (ran ->> 'met')::integer is distinct from 1 then raise exception 'the failure is counted in the tick''s answer: %', ran; end if;
@@ -616,10 +616,10 @@ declare
 begin
   insert into boards (slug, name, description) values ('tn-board', 'Tn Board', 'x') returning id into board;
   insert into threads (board, title) values (board, 'Tn thread') returning id into th;
-  update trophy_kinds set demand_met = false;
+  update trophy_kinds set demand_met = false where true;
   mv := pg_temp.landed(board, jsonb_build_object('kind', 'postsOnBoard', 'params', jsonb_build_object('board', board, 'count', 1)));
   perform tests.post(a, th, 'Hi.', now() + interval '5 minutes');
-  update open_moves set checked_at = null;
+  update open_moves set checked_at = null where true;
   if (system_tick() ->> 'awardsFailed')::integer is distinct from 0 then raise exception 'no kind is no failure'; end if;
   if not exists (select 1 from acts e where e.kind = 'move_end' and e.target_act_id = mv and e.payload ->> 'why' = 'met') then raise exception 'the move did not end'; end if;
   if exists (select 1 from trophy_awards where act = mv) then raise exception 'a trophy was given with no kind for it'; end if;
@@ -640,21 +640,21 @@ begin
   award := (award_trophy('tt-pet', f) ->> 'award')::uuid;
   perform reverse_award(award);
   perform tests.unbecome();
-  said := pg_temp.error('update trophy_awards set line = ''x''');
+  said := pg_temp.error('update trophy_awards set line = ''x'' where true');
   if said is null or said not like 'a ledger row is never edited or removed%' then raise exception 'an update of an award: %', said; end if;
-  said := pg_temp.error('delete from trophy_awards');
+  said := pg_temp.error('delete from trophy_awards where true');
   if said is null or said not like 'a ledger row is never edited or removed%' then raise exception 'a delete of an award: %', said; end if;
   said := pg_temp.error('truncate trophy_awards cascade');
   if said is null or said not like 'a ledger row is never edited or removed%' then raise exception 'a truncate of the awards: %', said; end if;
-  said := pg_temp.error('update trophy_reversals set at = now()');
+  said := pg_temp.error('update trophy_reversals set at = now() where true');
   if said is null or said not like 'a ledger row is never edited or removed%' then raise exception 'an update of a reversal: %', said; end if;
-  said := pg_temp.error('delete from trophy_reversals');
+  said := pg_temp.error('delete from trophy_reversals where true');
   if said is null or said not like 'a ledger row is never edited or removed%' then raise exception 'a delete of a reversal: %', said; end if;
   said := pg_temp.error('truncate trophy_reversals');
   if said is null or said not like 'a ledger row is never edited or removed%' then raise exception 'a truncate of the reversals: %', said; end if;
   -- Not even in replica mode, as a restore runs.
   perform set_config('session_replication_role', 'replica', true);
-  said := pg_temp.error('update trophy_awards set line = ''x''');
+  said := pg_temp.error('update trophy_awards set line = ''x'' where true');
   perform set_config('session_replication_role', 'origin', true);
   if said is null then raise exception 'an award was edited in replica mode'; end if;
   -- A player: refused, in the words of the others, and nothing is written.

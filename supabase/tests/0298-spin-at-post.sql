@@ -1,3 +1,5 @@
+-- kayfabb-sql: alone
+-- This file holds wall-clock budgets, so it runs with nothing beside it (#1099).
 -- A spin from a card on a character names the post it was pressed on (supabase/migrations/0351_spin_at_post.sql;
 -- docs/plans/2026-11-12-spin-at-post-plan.md, Task 2; docs/plans/2026-11-12-spin-at-post-design.md). The cards are the engine's test set,
 -- never an instance's: Glint reaches a character, Marquee a thread, Blot a post.
@@ -294,24 +296,24 @@ begin
   k := (play_card(ann, 'glint', a, b, '{}', 0, '', 'character', from_post) ->> 'id')::uuid;
   s_at := pg_temp.spun_at(cat, c, k, at_post);
   s_from := pg_temp.spun_at(cat, c, k, null);
-  if pg_temp.place(s_at) is distinct from jsonb_build_object('kind', 'play', 'card', 'glint', 'on', on_b, 'from', from_place, 'at', at_place) then
+  if pg_temp.place(s_at) is distinct from (jsonb_build_object('kind', 'play', 'card', 'glint', 'on', on_b, 'from', from_place, 'at', at_place) || jsonb_build_object('board', general)) then
     raise exception 'a spin at a post: %', pg_temp.place(s_at);
   end if;
-  if pg_temp.place(s_from) is distinct from jsonb_build_object('kind', 'play', 'card', 'glint', 'on', on_b, 'from', from_place, 'at', null) then
+  if pg_temp.place(s_from) is distinct from (jsonb_build_object('kind', 'play', 'card', 'glint', 'on', on_b, 'from', from_place, 'at', null) || jsonb_build_object('board', general)) then
     raise exception 'a spin with no post has the cast-from post alone: %', pg_temp.place(s_from);
   end if;
   -- A play on a post, a thread's play and a board's play: neither key, and the rest as before.
   blot := (play_card(ann, 'blot', a, at_post, '{}', 0, '') ->> 'id')::uuid;
   marquee := (play_card(ann, 'marquee', a, t_at, '{}', 0, '', 'thread') ->> 'id')::uuid;
-  quake := (play_card(ann, 'quake', a, general, '{}', 0, '', 'board') ->> 'id')::uuid;
+  quake := (play_card(ann, 'quake', a, general, '{}', 0, '', 'board', null, null, null, null, '{}', t_at) ->> 'id')::uuid;
   s_post := pg_temp.spun_at(cat, c, blot, null);
   s_thread := pg_temp.spun_at(cat, c, marquee, null);
   s_board := pg_temp.spun_at(cat, c, quake, null);
-  if pg_temp.place(s_post) is distinct from jsonb_build_object('kind', 'play', 'card', 'blot', 'on', at_place, 'from', null, 'at', null) then raise exception 'a spin from a play on a post: %', pg_temp.place(s_post); end if;
-  if pg_temp.place(s_thread) is distinct from jsonb_build_object('kind', 'play', 'card', 'marquee', 'on', jsonb_build_object('kind', 'thread', 'id', t_at, 'title', 'Place pressed'), 'from', null, 'at', null) then
+  if pg_temp.place(s_post) is distinct from (jsonb_build_object('kind', 'play', 'card', 'blot', 'on', at_place, 'from', null, 'at', null) || jsonb_build_object('board', general)) then raise exception 'a spin from a play on a post: %', pg_temp.place(s_post); end if;
+  if pg_temp.place(s_thread) is distinct from (jsonb_build_object('kind', 'play', 'card', 'marquee', 'on', jsonb_build_object('kind', 'thread', 'id', t_at, 'title', 'Place pressed'), 'from', null, 'at', null) || jsonb_build_object('board', general)) then
     raise exception 'a spin from a thread''s play: %', pg_temp.place(s_thread);
   end if;
-  if pg_temp.place(s_board) is distinct from jsonb_build_object('kind', 'play', 'card', 'quake', 'on', jsonb_build_object('kind', 'board', 'slug', 'general', 'name', 'General'), 'from', null, 'at', null) then
+  if pg_temp.place(s_board) is distinct from (jsonb_build_object('kind', 'play', 'card', 'quake', 'on', jsonb_build_object('kind', 'board', 'slug', 'general', 'name', 'General'), 'from', null, 'at', null) || jsonb_build_object('board', general)) then
     raise exception 'a spin from a board''s play: %', pg_temp.place(s_board);
   end if;
 end $$;

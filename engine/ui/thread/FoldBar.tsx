@@ -15,7 +15,8 @@ export function FoldBar({ person, name, spoken, seq, open, toggle, marks, contro
   readonly seq: number;
   readonly open: boolean;
   readonly toggle: () => void;
-  readonly marks: ReactNode;
+  /** The post's marks, drawn here for as long as the post wears a fold; null where the bar has none to draw (the ORIGIN box's), and no marks anchor is drawn then. */
+  readonly marks: ReactNode | null;
   /** The id of the row this bar shows and hides. */
   readonly controls: string;
 }) {
@@ -32,7 +33,7 @@ export function FoldBar({ person, name, spoken, seq, open, toggle, marks, contro
       <span className="kb-fold-name">{name}</span>
       <span className="kb-fold-seq">#{seq}</span>
       <span className="kb-fold-gap" />
-      {marks && <span className="kb-fold-marks">{marks}</span>}
+      {marks != null && <span className="kb-fold-marks">{marks}</span>}
       <button ref={button} type="button" className="kb-fold-toggle" aria-expanded={open} aria-controls={controls} aria-label={`${open ? 'Hide' : 'Show'} post #${seq} by ${spoken}`} onClick={toggle}>
         <span className="kb-fold-words">{open ? 'Hide post' : 'Show post'}</span>
         <svg className="kb-fold-chevron" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" focusable="false" data-kb-open={open ? '' : undefined}>

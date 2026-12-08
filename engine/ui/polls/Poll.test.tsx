@@ -155,7 +155,7 @@ describe('voting', () => {
     const user = userEvent.setup();
     await user.click(within(poll).getByRole('radio', { name: 'Badwagon' }));
     await user.click(within(poll).getByRole('button', { name: 'Vote as Pipewrench' }));
-    expect(await within(poll).findByRole('alert')).toHaveTextContent('that poll has closed');
+    expect(await within(poll).findByRole('alert')).toHaveTextContent('That poll has closed');
     expect(within(poll).getByRole('radio', { name: 'Badwagon' })).toBeChecked();
     expect(within(poll).getByRole('button', { name: 'Vote as Pipewrench' })).toHaveAttribute('aria-disabled', 'false');
     expect(within(poll).getByRole('status')).toBeEmptyDOMElement();
@@ -173,7 +173,7 @@ describe('a poll that lets more than one be picked', () => {
     const user = userEvent.setup();
     for (const n of ['One', 'Two', 'Three']) await user.click(within(poll).getByRole('checkbox', { name: n }));
     await user.click(within(poll).getByRole('button', { name: 'Vote as Pipewrench' }));
-    expect(await within(poll).findByRole('alert')).toHaveTextContent('pick up to 2 options');
+    expect(await within(poll).findByRole('alert')).toHaveTextContent('Pick up to 2 options');
     expect(cast).not.toHaveBeenCalled();
     await user.click(within(poll).getByRole('checkbox', { name: 'Three' }));
     await user.click(within(poll).getByRole('button', { name: 'Vote as Pipewrench' }));
@@ -230,7 +230,7 @@ describe('who can vote', () => {
     const poll = await group();
     expect(within(poll).queryAllByRole('radio')).toHaveLength(0);
     const note = within(poll).getByText(/is banned until/u).closest('p')!;
-    expect(note).toHaveTextContent(/^Pipewrench is banned until .+\. The ban ends by itself then, and it holds only this character: switch to another in the HUD to post as her\. Appeal to the Boss/u);
+    expect(note).toHaveTextContent(/^Pipewrench is banned until .+\. The ban ends by itself then, and it holds only this character: switch to another in the HUD to post as usual\. Appeal to the Boss/u);
     expect(within(note).getByRole('button', { name: /^Appeal to the Boss/u })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Switch to Zed' }));
     await waitFor(() => expect(within(poll).getAllByRole('radio')).toHaveLength(3));
@@ -304,16 +304,20 @@ describe('many voters on one option', () => {
 describe('live', () => {
   /* Times on the fake's own clock, which the poll's end is dated on. */
   let at = (ms: number) => new Date(ms).toISOString();
-  const heardOn = (w: ReturnType<typeof world>) => {
+  /* An event is heard only once the screen's channels have joined, as Realtime delivers nothing sooner, so the catch-up
+     read their joins ask is asked before it and cannot land over it (issue #1156). tapThread would hand an event to a
+     listener not yet joined; reach joins after the thread channel, so its count says both have. */
+  const heardOn = async (w: ReturnType<typeof world>) => {
     const tap = tapThread(w.fake);
     at = (ms) => new Date(w.fake.clock.now() + ms).toISOString();
     openThread(w);
+    await waitFor(() => expect(w.fake.broadcast.reachListeners()).toBe(1));
     return tap;
   };
 
   test('a `poll` event replaces the counts, and an older one heard late changes nothing', async () => {
     const w = world();
-    const tap = heardOn(w);
+    const tap = await heardOn(w);
     const poll = await group();
     const base = { poll: w.poll, voters: 6, endsAt: at(DAY), closed: false };
     act(() => tap().onPoll?.({ ...base, counts: [1, 5, 0], at: at(2_000) }));
@@ -325,7 +329,7 @@ describe('live', () => {
 
   test('a ballot heard live on a public poll moves the character\'s name, reading a stranger once', async () => {
     const w = world();
-    const tap = heardOn(w);
+    const tap = await heardOn(w);
     const poll = await group();
     const stranger = w.fake.seed.character(w.fake.seed.account('late'), 'Latecomer', 'face');
     const read = vi.spyOn(w.fake, 'characters');
@@ -340,7 +344,7 @@ describe('live', () => {
 
   test('a poll Act heard live (an edit\'s) replaces the post\'s poll, and a removal takes it away', async () => {
     const w = world();
-    const tap = heardOn(w);
+    const tap = await heardOn(w);
     await group();
     const act2 = (payload: Record<string, unknown>, ms: number) => ({ id: `p-${ms}`, character: w.spritey, kind: 'poll' as const, thread: w.thread, targetActId: w.ids[0]!, seq: null, createdAt: at(ms), payload, currentPayload: payload, editedAt: null, shownEditedAt: null });
     act(() => tap().onAct?.(act2({ question: 'Best course?', options: ['Rainbow Road', 'Mute City'], pick: 1, secret: false, closes_at: at(DAY) }, 5_000)));
@@ -370,6 +374,16 @@ describe('what is drawn beside the poll', () => {
     const poll = await group();
     const spun = await within(poll).findByText(/Spun into:/u);
     expect(within(spun.closest('p')!).getByRole('link', { name: 'Karts, settled' })).toBeInTheDocument();
+  });
+
+  test('its SpunInto names the board of a thread spun onto another board', async () => {
+    const w = world();
+    const made = await w.fake.spin(w.poll, w.pipe, 'Karts, elsewhere', 'Over there.', undefined, undefined, 'off-topic');
+    expect(made.ok).toBe(true);
+    openThread(w);
+    const poll = await group();
+    const spun = await within(poll).findByText(/Spun into:/u);
+    await waitFor(() => expect(spun.closest('p')).toHaveTextContent('↳ Spun into: Karts, elsewhere (on Off Topic, 0 replies)'));
   });
 
   test('a hidden post draws no poll', async () => {

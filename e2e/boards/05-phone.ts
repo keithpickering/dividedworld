@@ -14,6 +14,7 @@
  * and their phone layouts by the phone stories (engine/ui/alerts, updates and season board stories) in the a11y and glass-text suites.
  */
 import type { BoardManifest } from '../board-match.ts';
+import { withMoves, type Moves } from '../board-moves.ts';
 
 const manifest: BoardManifest = {
   board: '05-phone',
@@ -36,4 +37,15 @@ const manifest: BoardManifest = {
   ],
 };
 
-export default manifest;
+/**
+ * The glass's scales (docs/plans/2026-12-03-glass-scales-plan.md, Task 11; docs/plans/2026-12-03-glass-language-design.md section 10): each move below is measured from this board's build before and after the
+ * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
+ *  - The toasts' column stands on the HUD (measured) and the phone's toast is the s step of padding with its line the `read` role's 17px (22px before) and its detail the `label` role's 16px: each toast
+ *    is shorter, so the first dismiss stands 19px and the second 11.1px higher.
+ */
+const SCALES: Moves = {
+  'dismiss-1': { y: -19 },
+  'dismiss-2': { y: -11.1 },
+};
+
+export default withMoves(manifest, SCALES);

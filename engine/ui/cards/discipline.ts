@@ -4,7 +4,7 @@
  * (`CardUi.status`) stands above them. Plain and true for every reader, in the glass's voice, never in character: each names only public characters, by their public names,
  * and says nothing of an owner, a class or who reacted. Pure: the Lens gives the names and the play.
  */
-import type { DisciplineEffect } from '../../rules/cards.ts';
+import type { CardRules, DisciplineEffect } from '../../rules/cards.ts';
 import { dayAndTime } from '../characters/format.ts';
 import type { CardPlay } from './types.ts';
 
@@ -17,6 +17,9 @@ export interface DisciplineNames {
   readonly caster: string;
   readonly author: string;
 }
+
+/** Whether a card's play changes its target's postbit as it lands: a heart takes warn points off the bar, an Unban ends the ban. A fall and a watch change nothing until a filing. */
+export const barMoves = (rules: Pick<CardRules, 'discipline'> | undefined): boolean => rules?.discipline?.kind === 'relief' || rules?.discipline?.kind === 'unban';
 
 /** "1 warn point", "2 warn points". */
 export const warnPoints = (n: number): string => `${n} warn point${n === 1 ? '' : 's'}`;

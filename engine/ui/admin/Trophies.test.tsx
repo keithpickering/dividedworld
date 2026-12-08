@@ -119,7 +119,7 @@ describe('the trophies admin page', () => {
     const form = await section('Award a trophy');
     await userEvent.type(within(form).getByRole('textbox', { name: 'To the character' }), 'Pipewrench');
     await userEvent.click(within(form).getByRole('button', { name: 'Award' }));
-    expect(await within(form).findByRole('alert')).toHaveTextContent('a staff character is never given a trophy');
+    expect(await within(form).findByRole('alert')).toHaveTextContent('A staff character is never given a trophy');
   });
 
   test('granting gear gives copies to whoever plays the character, and never says who that is', async () => {
@@ -267,7 +267,7 @@ describe('the trophies admin page', () => {
     vi.spyOn(w.fake, 'reverseAward').mockResolvedValue({ ok: false, error: 'that trophy was already taken back' });
     open(w);
     await userEvent.click(within((await rows())[0]!).getByRole('button', { name: /^Reverse/u }));
-    expect(await within(await section('Recent awards')).findByRole('alert')).toHaveTextContent('that trophy was already taken back');
+    expect(await within(await section('Recent awards')).findByRole('alert')).toHaveTextContent('That trophy was already taken back');
     expect(within((await rows())[0]!).getByRole('button', { name: /^Reverse/u })).toBeInTheDocument();
   });
 
@@ -342,7 +342,7 @@ describe('the trophies admin page', () => {
     open(w);
     const list = await section('Awards that could not be given');
     await userEvent.click(within(list).getByRole('button', { name: 'Give Met to Pipewrench' }));
-    expect(await within(list).findByRole('alert')).toHaveTextContent('that award was already given to that character');
+    expect(await within(list).findByRole('alert')).toHaveTextContent('That award was already given to that character');
   });
 
   test('with no failures it says so', async () => {

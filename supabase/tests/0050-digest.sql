@@ -43,6 +43,10 @@ begin
   if bad is distinct from 'arrival_act, boss, cause, how, landed_at, outgoing, season' then
     raise exception 'the digest role reads these columns of season_handovers: %', bad;
   end if;
+  -- What the Acts quote (0421): the role reads the two columns of quote_refs that pool_read joins, and no more.
+  select string_agg(attname, ', ' order by attname) into bad from pg_attribute
+  where attrelid = 'quote_refs'::regclass and attnum > 0 and not attisdropped and has_column_privilege('kayfabb_digest', 'quote_refs', attname, 'select');
+  if bad is distinct from 'act, quoted' then raise exception 'the digest role reads these columns of quote_refs: %', bad; end if;
   if has_column_privilege('kayfabb_digest', 'queued_moves', 'held_by', 'select') then raise exception 'the digest role reads queued_moves.held_by'; end if;
   -- No my_* view: they read auth.uid(), and the role is nobody.
   select string_agg(relname, ', ') into bad from pg_class
@@ -58,7 +62,7 @@ begin
   where relnamespace = 'public'::regnamespace and relkind in ('v', 'r') and has_table_privilege('kayfabb_digest', oid, 'insert,update,delete,truncate,references,trigger');
   if bad is not null then raise exception 'the digest role writes %', bad; end if;
   -- The role's reach, whole: it cannot create in the schema (the owner change takes the grant and gives it back), no client
-  -- role can become it, and the functions it may execute are exactly the twenty-three reviewed here: a new grant fails this.
+  -- role can become it, and the functions it may execute are exactly the reviewed ones listed here: a new grant fails this.
   if has_schema_privilege('kayfabb_digest', 'public', 'create') then raise exception 'the digest role can create in public'; end if;
   foreach t in array array['anon', 'authenticated', 'service_role'] loop
     if pg_has_role(t, 'kayfabb_digest', 'member') then raise exception '% is a member of the digest role', t; end if;
@@ -77,17 +81,39 @@ begin
       'pool_signals(timestamp with time zone,timestamp with time zone)', 'pool_named(timestamp with time zone,timestamp with time zone)', 'name_skeleton(text)',
       -- The pool's thread read (0089) and the faces read that replaced its names read (0127): the two functions it owns.
       'pool_thread(uuid,integer,integer,uuid)', 'pool_thread(uuid,integer,integer,uuid,uuid[])', 'character_faces(jsonb)',
+      -- A persona's whole-post read of a thread (0421), reading acts_public, characters_public, character_profiles, thread_list and the quotes quote_refs holds: the function it owns.
+      'pool_read(uuid,text,uuid[],integer)',
+      -- The two helpers it picks the newest ids with (0421), owned by the migration's role because the digest role reads no column of acts: they return Act ids and nothing else.
+      'pool_own_post_ids(uuid,uuid,integer)', 'pool_reply_ids(uuid,uuid,integer)',
+      -- pool_read as 0425 rebuilt it: three more functions it owns (a post by its id, the posts a post quotes, the rows of the read), reading acts_public, quote_refs, characters_public, character_profiles and thread_list, and the helper the migration's role owns that
+      -- returns the Act ids of numbers in a thread, as the two above do.
+      'pool_probe(uuid)', 'pool_quoted(uuid,uuid)', 'pool_read_rows(uuid,text,uuid[],integer)', 'pool_seq_ids(uuid,integer,integer)',
       -- A patrol's sample of the beat's recent posts (0110): the one function it owns, reading acts_public, characters_public and thread_list.
       'patrol_sample(uuid[],integer,integer,bigint)',
       -- Pure predicates a CHECK calls, granted to PUBLIC by 0080 so a direct writer is not refused; each reads no table.
       'tip_keys_ok(text[])', 'update_payload_problem(jsonb)', 'reaches_hold(text[])', 'pronouns_hold(jsonb)',
       -- The same kind for a pack's pulls (0139): pure, reading no table.
       'pack_pulls_problem(jsonb)',
+      -- A surface Act's payload check (0456), called by acts_surface_payload (a CHECK, so executable by PUBLIC): pure, reading no table.
+      'surface_coat_string_ok(text)', 'surface_takes_ok(jsonb)',
       -- What acts_public calls as its reader (0340): whether a version is hidden, what its quoting body's layer comes to and what a payload shows of it, so a digest never reads a hidden version's words.
       'version_hidden(uuid,uuid)', 'quote_hidden(uuid)', 'conceal_layer(uuid)', 'shown_payload(jsonb,boolean,boolean,boolean,text)',
       -- And whether a ballot's poll is secret (0395): acts_public withholds a secret ballot's character and picks, and the digest reads it through the view.
-      'ballot_secret(uuid)']) x) then
-    raise exception 'the functions the digest role may execute are not the reviewed twenty-three: %', fns;
+      'ballot_secret(uuid)',
+      -- And whether a live author veil covers an Act, and whether a veil play is one (0434): acts_public's veil checks, read by key, which the digest runs as the view's reader.
+      'author_veil_covers(uuid)', 'author_veil_live(uuid)',
+      -- The waiting staff requests the meeting reads and their count (0424), owned by the role: they read the queue and the public columns of staff_requests, and the days a request waits, which is the one function the role is granted beside it.
+      -- staff_request_shown is the one request both read by key (its request, its public post and its asker's public name), owned by the role too.
+      'requests_waiting(integer)', 'requests_waiting_total()', 'staff_request_days()', 'staff_request_shown(bigint)',
+      -- What the staff read sees of the board (0426): the two helpers the migration's role owns (ids, times and saved states of polls, plays and moments: the digest role reads none of play_post, effect_state, card_texts, surfaces or the moment tables), the place of a thread spun from an ask or an answer that thread_list calls, and the two functions the digest role owns.
+      'extras_ids(uuid[])', 'extras_layers(text,uuid)', 'spin_answer_place(uuid)', 'post_extras(uuid[])', 'post_extras_rows(uuid[],uuid[])', 'pool_read_origin(uuid,jsonb)',
+      -- What the digest sees of the board (0433): the five helpers the migration's role owns (the standouts' counts by character, the polls open in the window, the spun threads and the plays played in it: ids, times, public names and counts, from Acts the digest role reads no column of).
+      'digest_standouts(timestamp with time zone,timestamp with time zone)', 'digest_polls(timestamp with time zone,timestamp with time zone)', 'digest_origin(uuid)', 'digest_spins(timestamp with time zone,timestamp with time zone,integer)', 'digest_plays(timestamp with time zone,timestamp with time zone,integer)',
+      -- The digest as parts (0464): the thirteen lists of system_digest, each its own function, and the names of the characters they name; owned by the role as system_digest is, reading what it reads.
+      'digest_threads(timestamp with time zone,timestamp with time zone)', 'digest_boards(timestamp with time zone,timestamp with time zone)', 'digest_standings(timestamp with time zone,timestamp with time zone)', 'digest_moves(timestamp with time zone,timestamp with time zone)', 'digest_quotes(timestamp with time zone,timestamp with time zone)', 'digest_boss_reactions(timestamp with time zone,timestamp with time zone)', 'digest_excerpts(timestamp with time zone,timestamp with time zone)', 'digest_conversations(timestamp with time zone,timestamp with time zone)', 'digest_polls_list(timestamp with time zone,timestamp with time zone)', 'digest_spins_list(timestamp with time zone,timestamp with time zone)', 'digest_plays_list(timestamp with time zone,timestamp with time zone)', 'digest_standouts_list(timestamp with time zone,timestamp with time zone)', 'digest_requests(timestamp with time zone,timestamp with time zone)', 'digest_characters(uuid[])',
+      -- The patrol's weighted draw (0433), owned by the role like patrol_sample, which is the draw plus each post's extras: it reads the public posts and the weights of watched_characters, and only the role may run it.
+      'patrol_draw(uuid[],integer,integer,bigint)']) x) then
+    raise exception 'the functions the digest role may execute are not the reviewed ones: %', fns;
   end if;
   if (select r.rolcanlogin or r.rolsuper or r.rolbypassrls from pg_roles r where r.rolname = 'kayfabb_digest') then raise exception 'the digest role logs in, is a superuser or bypasses row-level security'; end if;
 
@@ -146,7 +172,15 @@ begin
       -- Who a met demand credits (0206), reading the same public Acts and their public tallies; never `reactions`.
       'demand_contributors(uuid)',
     'pool_signals(timestamp with time zone,timestamp with time zone)', 'pool_named(timestamp with time zone,timestamp with time zone)',
-    'pool_thread(uuid,integer,integer,uuid)', 'pool_thread(uuid,integer,integer,uuid,uuid[])', 'character_faces(jsonb)', 'patrol_sample(uuid[],integer,integer,bigint)']);
+    'pool_thread(uuid,integer,integer,uuid)', 'pool_thread(uuid,integer,integer,uuid,uuid[])', 'pool_read(uuid,text,uuid[],integer)', 'pool_probe(uuid)', 'pool_quoted(uuid,uuid)', 'pool_read_rows(uuid,text,uuid[],integer)', 'character_faces(jsonb)', 'patrol_sample(uuid[],integer,integer,bigint)',
+    -- The waiting staff requests (0424): the queue's read and the one request it reads by key, owned by the role like pool_read.
+    'requests_waiting(integer)', 'requests_waiting_total()', 'staff_request_shown(bigint)',
+    -- What the staff read sees of the board (0426), owned by the role like pool_read.
+    'post_extras(uuid[])', 'post_extras_rows(uuid[],uuid[])', 'pool_read_origin(uuid,jsonb)',
+    -- The digest as parts (0464), owned by the role like system_digest.
+    'digest_threads(timestamp with time zone,timestamp with time zone)', 'digest_boards(timestamp with time zone,timestamp with time zone)', 'digest_standings(timestamp with time zone,timestamp with time zone)', 'digest_moves(timestamp with time zone,timestamp with time zone)', 'digest_quotes(timestamp with time zone,timestamp with time zone)', 'digest_boss_reactions(timestamp with time zone,timestamp with time zone)', 'digest_excerpts(timestamp with time zone,timestamp with time zone)', 'digest_conversations(timestamp with time zone,timestamp with time zone)', 'digest_polls_list(timestamp with time zone,timestamp with time zone)', 'digest_spins_list(timestamp with time zone,timestamp with time zone)', 'digest_plays_list(timestamp with time zone,timestamp with time zone)', 'digest_standouts_list(timestamp with time zone,timestamp with time zone)', 'digest_requests(timestamp with time zone,timestamp with time zone)', 'digest_characters(uuid[])',
+    -- The patrol's weighted draw (0433), owned by the role like patrol_sample.
+    'patrol_draw(uuid[],integer,integer,bigint)']);
   if bad is not null then raise exception 'functions owned by the digest role that this file has not reviewed: %', bad; end if;
   if exists (select 1 from pg_class where relowner = 'kayfabb_digest'::regrole) or exists (select 1 from pg_type where typowner = 'kayfabb_digest'::regrole and typtype <> 'c') then
     raise exception 'the digest role owns an object that is not a function';

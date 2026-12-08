@@ -48,9 +48,9 @@ begin
   if said is null or said !~ '^23502' then raise exception 'a note with no act was written: %', said; end if;
   said := pg_temp.refused(format('insert into staff_notes (staff, act, body) values (''nobody-at-all'', %L, ''Not staff.'')', a));
   if said is null or said !~ '^23503' then raise exception 'a note named a staff member who is not one: %', said; end if;
-  said := pg_temp.refused('update staff_notes set body = ''edited''');
+  said := pg_temp.refused('update staff_notes set body = ''edited'' where true');
   if said is null then raise exception 'a note was updated'; end if;
-  said := pg_temp.refused('delete from staff_notes');
+  said := pg_temp.refused('delete from staff_notes where true');
   if said is null then raise exception 'a note was deleted'; end if;
   said := pg_temp.refused('truncate staff_notes');
   if said is null then raise exception 'the notes were truncated'; end if;

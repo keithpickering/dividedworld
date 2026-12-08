@@ -44,6 +44,7 @@ vi.mock('../../../../engine/ui/shine/band.ts', async (importOriginal) => {
 });
 import { FAB_BRIGHT, FAB_GLINT, FAB_STOPS, FeelinFabEffect } from './Effect.tsx';
 import { NO_INK } from '../../../../engine/ui/cards/claims.ts';
+import { useGround, type GroundNow } from '../../../../engine/ui/cards/ground.tsx';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const read = (p: string) => fs.readFileSync(path.resolve(here, p), 'utf8');
@@ -51,8 +52,9 @@ const read = (p: string) => fs.readFileSync(path.resolve(here, p), 'utf8');
 const post: Act = { id: 'p1', character: 'c1', kind: 'post', thread: 't1', targetActId: null, seq: 1, createdAt: '2026-11-02T12:00:00Z', payload: { body: 'hi' }, currentPayload: { body: 'hi' }, editedAt: null, shownEditedAt: null };
 const playOf = (n: number): CardPlay => ({ id: `f${n}`, card: 'feelin-fab', layer: n, caster: 'c2', message: '', config: {}, playedAt: '2026-11-02T12:00:00Z', post: 'p1' });
 const props = (level: number): EffectProps => ({
-  post, plays: Array.from({ length: level }, (_, i) => playOf(i + 1)), states: {}, released: new Set(), written: new Map(), reader: { author: false, caster: false }, place: 'thread', reach: 'post', still: false, moment: null,
-  show: () => {}, met: () => {}, ink: NO_INK, holdScreen: () => {}, marks: null, save: async () => ({ ok: false, error: 'no' }), release: async () => ({ ok: false, error: 'no' }), nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
+  covered: false,
+  post, plays: Array.from({ length: level }, (_, i) => playOf(i + 1)), states: {}, released: new Set(), written: new Map(), tally: null, reader: { author: false, caster: false }, place: 'thread', reach: 'post', still: false, moment: null,
+  show: () => {}, settling: () => {}, obscure: () => {}, met: () => {}, ink: NO_INK, holdScreen: () => {}, marks: null, save: async () => ({ ok: false, error: 'no' }), release: async () => ({ ok: false, error: 'no' }), nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
   children: <p data-kb-words>Hello there.</p>,
 });
 /* A play's moment, as the engine hands it: its own clock, and spies on everything that would save, release or count a view. */
@@ -992,5 +994,70 @@ describe("Feelin' Fab drawing in a worker", () => {
     expect(src).toMatch(/worker/iu);
     expect(src).toMatch(/OffscreenCanvas|offscreen/iu);
     expect(src).toMatch(/key=/u);
+  });
+});
+
+/* Under Console Slog (`redrawn`) the post's words are redrawn in the terminal: the foil is not drawn, and the card's ground is given instead. */
+describe("Feelin' Fab under a redrawn post", () => {
+  const seen: GroundNow[] = [];
+  const Probe = () => { seen.push(useGround()); return <p data-kb-words>Hello there.</p>; };
+  const redrawn = (level: number): EffectProps => ({ ...props(level), redrawn: true, children: <Probe /> });
+  beforeEach(() => { seen.length = 0; });
+
+  test('it draws no canvas and registers no foil, and the words are still drawn', () => {
+    render(<FeelinFabEffect {...redrawn(2)} />);
+    expect(box().querySelector('canvas')).toBeNull();
+    expect(box().querySelector('.dw-fab-words')).toHaveTextContent('Hello there.');
+    frames(3);
+    expect(foils()).toHaveLength(0);
+  });
+
+  test('it gives its level\'s light palette as the inks (the board\'s own, the dark one on the dark board)', () => {
+    render(<FeelinFabEffect {...redrawn(1)} />);
+    expect(seen.at(-1)!.inks).toEqual(FAB_STOPS.light);
+    cleanup(); seen.length = 0;
+    document.documentElement.setAttribute('data-kb-mode', 'dark');
+    render(<FeelinFabEffect {...redrawn(3)} />);
+    expect(seen.at(-1)!.inks).toEqual(FAB_STOPS.dark);
+    expect(seen.at(-1)!.sparkles).toEqual([]);
+  });
+
+  test('under Brighter effects the inks are the bright rainbow, and a change of the setting changes them', async () => {
+    document.documentElement.setAttribute('data-kb-effects', 'bright');
+    render(<FeelinFabEffect {...redrawn(2)} />);
+    expect(seen.at(-1)!.inks).toEqual(FAB_BRIGHT);
+    await act(async () => { document.documentElement.removeAttribute('data-kb-effects'); await Promise.resolve(); });
+    expect(seen.at(-1)!.inks).toEqual(FAB_STOPS.light);
+  });
+
+  test('not redrawn it gives no ground and draws its foil as before', () => {
+    render(<FeelinFabEffect {...props(2)} children={<Probe />} />);
+    expect(seen.at(-1)!.inks).toBeUndefined();
+    expect(canvas()).not.toBeNull();
+  });
+
+  test('the inks are the palette the foil paints for the same board, bright or not', () => {
+    for (const [mode, effects] of [['light', null], ['dark', null], ['dark', 'bright']] as const) {
+      document.documentElement.setAttribute('data-kb-mode', mode);
+      if (effects) document.documentElement.setAttribute('data-kb-effects', effects); else document.documentElement.removeAttribute('data-kb-effects');
+      made.length = 0; seen.length = 0;
+      const drawn = render(<FeelinFabEffect {...props(2)} />);
+      void see(canvas(), true);
+      frames(2);
+      const painted = made[0]!.opts.palette;
+      drawn.unmount();
+      render(<FeelinFabEffect {...redrawn(2)} />);
+      expect(seen.at(-1)!.inks).toEqual(painted);
+      cleanup();
+    }
+  });
+
+  test('a release (redrawn to not redrawn on one mounted post) brings the foil back', () => {
+    const view = render(<FeelinFabEffect {...redrawn(2)} />);
+    expect(foils()).toHaveLength(0);
+    view.rerender(<FeelinFabEffect {...props(2)} />);
+    void see(canvas(), true);
+    frames(2);
+    expect(foils()).toHaveLength(1);
   });
 });

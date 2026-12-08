@@ -8,17 +8,34 @@
  * that breaks it; the first case asserts the clean set passes, and the last that a correct one of
  * each refusal's subject is not refused.
  *
- * The five poisons are the five refusals: a squeezed block (the phone My characters head as found,
+ * The six poisons are the six refusals: a squeezed block (the phone My characters head as found,
  * a lead of 0px by 547px), an overflow (a panel 20px past the right edge, and the same inside a
  * scrolling track, which passes), a mismatched row (Cancel 44px and 18px beside Reveal 48px and
  * 21px), a cut control (a button whose top-right corner lies in its panel's 24px chamfer), and the
  * calm's: a text node on the glass of a calmAll surface outside every calm region's box (a
  * paragraph placed beside its page's column region, not inside it). A calm that is a rect in the
  * smoke can be neither cut by a column's clip nor painted over content, so those two refusals the
- * text-element calm needed are gone with it.
+ * text-element calm needed are gone with it. The sixth is a leaning or sunken upright, in four poisons: the counter-skew dropped
+ * (a lean of -0.176, tan of -10 degrees), an upright 6px higher than centered in its face, one poking past its face's content box,
+ * and its parts disagreeing (the Lens tab as found: the icon's middle at 80.5 and the name's at 87); two parts on different lines
+ * are not compared.
  */
 import { describe, expect, test } from 'vitest';
-import { judgeLayout, type LayoutFacts } from './glass-layout.ts';
+import { judgeLayout, lineCount, type LayoutFacts, type UprightFact } from './glass-layout.ts';
+
+const TAB = 'main:nth-child(1) > nav:nth-child(5) > button.kb-lens-tab:nth-child(1)';
+
+/** A Lens-like tab whose upright stands upright and centered: the face's content box runs y 60..104, the upright is 24px tall in the middle, and its icon and name share one middle. */
+const upright: UprightFact = {
+  path: `${TAB} > span.kb-glass-upright:nth-child(1)`, face: TAB,
+  content: { x: 20, y: 60, width: 120, height: 44 },
+  rect: { x: 30, y: 70, width: 100, height: 24 },
+  lean: 0,
+  parts: [
+    { path: `${TAB} > span.kb-glass-upright:nth-child(1) > img.kb-lens-tab-icon:nth-child(1)`, rect: { x: 30, y: 70, width: 24, height: 24 } },
+    { path: `${TAB} > span.kb-glass-upright:nth-child(1) > span.kb-lens-tab-name:nth-child(2)`, rect: { x: 62, y: 72, width: 68, height: 20 } },
+  ],
+};
 
 const SCREEN = 'My characters, on a phone';
 
@@ -49,6 +66,7 @@ const clean: LayoutFacts = {
   ],
   regions: [{ path: 'main:nth-child(1) > div.kb-col:nth-child(2)', rect: { x: 16, y: 20, width: 358, height: 500 } }],
   calmAll: ['characters'],
+  uprights: [upright],
 };
 
 const refusals = (change: Partial<LayoutFacts>) => judgeLayout({ ...clean, ...change });
@@ -297,5 +315,66 @@ describe('the layout judgment', () => {
     const beside = { ...paragraph, path: 'main:nth-child(1) > aside:nth-child(3) > p:nth-child(1)', rect: { x: 16, y: 560, width: 358, height: 60 } };
     expect(refusals({ blocks: [...clean.blocks, beside] })).toHaveLength(1);
     expect(refusals({ blocks: [...clean.blocks, beside], regions: [...clean.regions, aside] })).toEqual([]);
+  });
+
+  /* The upright: a face's inner element that stands upright and centered, its parts on one line's middle. */
+  test('refuses an upright whose counter-skew is dropped: it leans at tan(-10 degrees)', () => {
+    const out = refusals({ uprights: [{ ...upright, lean: -0.176 }] });
+    expect(out).toHaveLength(1);
+    expect(out[0]).toContain('leaning upright');
+    expect(out[0]).toContain('kb-glass-upright');
+    expect(out[0]).toContain('net skew of -10 degrees');
+    expect(out[0]).toContain(SCREEN);
+  });
+
+  test('refuses an upright 6px higher than centered in its face, with both gaps', () => {
+    const out = refusals({ uprights: [{ ...upright, rect: { ...upright.rect, y: 64 } }] });
+    expect(out).toHaveLength(1);
+    expect(out[0]).toContain('sunken upright');
+    expect(out[0]).toContain('4px');
+    expect(out[0]).toContain('16px');
+  });
+
+  test('refuses an upright poking past the top of its face\'s content box', () => {
+    const out = refusals({ uprights: [{ ...upright, rect: { ...upright.rect, y: 56 } }] });
+    expect(out).toHaveLength(1);
+    expect(out[0]).toContain('sunken upright');
+    expect(out[0]).toContain('padding');
+  });
+
+  test('refuses an upright whose parts sit on one line with middles 6.5px apart: the Lens tab as found', () => {
+    const [icon, name] = upright.parts;
+    const out = refusals({ uprights: [{ ...upright, rect: { ...upright.rect, y: 69, height: 26 }, parts: [{ ...icon!, rect: { x: 30, y: 69, width: 24, height: 23 } }, { ...name!, rect: { x: 62, y: 79, width: 68, height: 16 } }] }] });
+    expect(out).toHaveLength(1);
+    expect(out[0]).toContain('sunken upright');
+    expect(out[0]).toContain('kb-lens-tab-icon');
+    expect(out[0]).toContain('kb-lens-tab-name');
+    expect(out[0]).toContain('6.5px');
+  });
+
+  test('two parts on different lines (a wrapped label) are not compared, and a pixel of difference or a lean under 0.01 is not refused', () => {
+    const [icon, name] = upright.parts;
+    const wrapped: UprightFact = {
+      ...upright, content: { x: 20, y: 60, width: 120, height: 80 }, rect: { x: 30, y: 70, width: 100, height: 60 },
+      parts: [{ ...icon!, rect: { x: 30, y: 70, width: 24, height: 24 } }, { ...name!, rect: { x: 30, y: 100, width: 68, height: 30 } }],
+    };
+    expect(refusals({ uprights: [wrapped] })).toEqual([]);
+    expect(refusals({ uprights: [{ ...upright, parts: [icon!, { ...name!, rect: { x: 62, y: 72.8, width: 68, height: 20 } }] }] })).toEqual([]);
+    /* Half the lean the check allows: an upright a rounding off true stands. */
+    expect(refusals({ uprights: [{ ...upright, lean: 0.005 }] })).toEqual([]);
+  });
+});
+
+describe('lineCount: a block\'s lines are judged by vertical overlap, not by rounded tops', () => {
+  /* The armed hand's count at 32px type: the multiplication sign and the digit come from different fonts, their tops 1.37px apart across a rounding boundary of 16px buckets. */
+  test('two glyph rects of one line, tops 263.3 and 264.7, are one line', () => {
+    expect(lineCount([{ top: 263.3, bottom: 301.3 }, { top: 264.7, bottom: 302.7 }])).toBe(1);
+  });
+  test('rects on two real lines are two lines', () => {
+    expect(lineCount([{ top: 263.3, bottom: 301.3 }, { top: 301.7, bottom: 339.7 }])).toBe(2);
+  });
+  test('a rect that only touches the next line is a second line, and none is zero', () => {
+    expect(lineCount([{ top: 0, bottom: 38 }, { top: 36, bottom: 74 }])).toBe(2);
+    expect(lineCount([])).toBe(0);
   });
 });

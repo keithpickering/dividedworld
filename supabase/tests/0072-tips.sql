@@ -85,8 +85,8 @@ begin
   if pg_temp.refusal($q$update account_preferences set tips_seen = tips_seen || 'x' where account = $q$ || quote_literal(ann) || $q$::uuid$q$) is null then
     raise exception 'the column let a 65th key in';
   end if;
-  if pg_temp.refusal($q$update account_preferences set tips_seen = '{Bad Key}'$q$) is null then raise exception 'the column let a malformed key in'; end if;
-  if pg_temp.refusal($q$update account_preferences set tips = 'maybe'$q$) is null then raise exception 'the column let a third tips value in'; end if;
+  if pg_temp.refusal($q$update account_preferences set tips_seen = '{Bad Key}' where true$q$) is null then raise exception 'the column let a malformed key in'; end if;
+  if pg_temp.refusal($q$update account_preferences set tips = 'maybe' where true$q$) is null then raise exception 'the column let a third tips value in'; end if;
 
   -- Another account reads nothing of ann's and its own calls never touch hers.
   perform tests.become(bob);

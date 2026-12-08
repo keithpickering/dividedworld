@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Act, EffectState } from '../../../../engine/ui/data/api.ts';
 import type { CardPlay, EffectProps, Written } from '../../../../engine/ui/cards/types.ts';
 import { ratio } from '../../../../engine/ui/contrast.ts';
+import { plainOf, useTextLayers, type TextRun } from '../../../../engine/ui/bbcode/layers.tsx';
 import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
 import { YouWereSayingEffect } from './Effect.tsx';
 import { NO_INK } from '../../../../engine/ui/cards/claims.ts';
@@ -44,23 +45,28 @@ const tick = (ms: number) => act(async () => { vi.advanceTimersByTime(ms); });
 
 interface Options {
   readonly plays?: CardPlay[]; readonly written?: Record<string, Written>; readonly states?: Record<string, EffectState>;
-  readonly version?: string | null; readonly author?: boolean; readonly still?: boolean; readonly moment?: boolean; readonly save?: EffectProps['save'];
+  readonly version?: string | null; readonly author?: boolean; readonly still?: boolean; readonly moment?: boolean; readonly covered?: boolean; readonly redrawn?: boolean; readonly save?: EffectProps['save'];
 }
-interface Live { written: Record<string, Written>; states: Record<string, EffectState>; version: string | null }
+interface Live { written: Record<string, Written>; states: Record<string, EffectState>; version: string | null; covered: boolean; redrawn: boolean }
+/** The runs a TextLayer above the words holds, as the words see them. */
+let laid: readonly TextRun[] = [];
+function Probe() { laid = useTextLayers(); return null; }
 function mount(o: Options = {}) {
+  laid = [];
   const save = vi.fn(o.save ?? (ok as unknown as EffectProps['save']));
   const plays = o.plays ?? [playOf(1)];
   let set: (next: Partial<Live>) => void = () => {};
   function Host() {
-    const [live, setLive] = useState<Live>({ written: o.written ?? { y1: text(SIXTY) }, states: o.states ?? {}, version: o.version === undefined ? 'v1' : o.version });
+    const [live, setLive] = useState<Live>({ written: o.written ?? { y1: text(SIXTY) }, states: o.states ?? {}, version: o.version === undefined ? 'v1' : o.version, covered: o.covered ?? false, redrawn: o.redrawn ?? false });
     set = (next) => setLive((was) => ({ ...was, ...next }));
     return (
       <YouWereSayingEffect
+        covered={live.covered} settling={() => {}}
         post={post} plays={plays} states={live.states} released={new Set()} written={new Map(Object.entries(live.written))} {...(live.version === null ? {} : { version: live.version })}
-        reader={{ author: o.author ?? false, caster: false }} place="thread" reach="post" still={o.still ?? false} moment={o.moment ? { at: Date.parse('2026-11-07T10:30:00Z') } : null} save={save}
-        release={async (play) => ({ ok: true, value: { play, releasedAt: '' } })} show={() => {}} met={() => {}} ink={NO_INK} holdScreen={() => {}} marks={null} nameOf={() => 'Spritey'} give={async () => ({ ok: false, error: 'no' })} moreGifts={async () => {}} wallet={null}
+        tally={null} reader={{ author: o.author ?? false, caster: false }} place="thread" reach="post" still={o.still ?? false} {...(live.redrawn ? { redrawn: true as const } : {})} moment={o.moment ? { at: Date.parse('2026-11-07T10:30:00Z') } : null} save={save}
+        release={async (play) => ({ ok: true, value: { play, releasedAt: '' } })} show={() => {}} obscure={() => {}} met={() => {}} ink={NO_INK} holdScreen={() => {}} marks={null} nameOf={() => 'Spritey'} give={async () => ({ ok: false, error: 'no' })} moreGifts={async () => {}} wallet={null}
       >
-        <p data-words>The old voice</p>
+        <p data-words>The old voice</p><Probe />
       </YouWereSayingEffect>
     );
   }
@@ -279,6 +285,25 @@ describe('the tail', () => {
     expect(block()!.getAttribute('aria-label')).toBe(name);
     await tick(3000);
     expect(block()!.getAttribute('aria-label')).toBe(name);
+  });
+});
+
+describe('a shut curtain', () => {
+  test('a covered post types nothing in view, and types in once, from the start, when the curtain opens', async () => {
+    const { change } = mount({ covered: true });
+    await see(true);
+    /* Unseen is at rest, whole, with no timer: nothing typed behind the curtain for the reveal to find finished. */
+    expect(vi.getTimerCount()).toBe(0);
+    expect(shownText()).toBe(SIXTY);
+    await change({ covered: false });
+    expect(vi.getTimerCount()).toBe(1);
+    expect(shownText()).toBe('');
+    await tick(250);
+    expect(shownText()).toBe(SIXTY.slice(0, 10));
+    await tick(2000);
+    expect(shownText()).toBe(SIXTY);
+    await tick(3000);
+    expect(shownText()).toBe(SIXTY);
   });
 });
 
@@ -965,5 +990,63 @@ describe('focus and the waiting state', () => {
     m.redraw({ y1: text(SIXTY) });
     await tick(3000);
     expect(status()).toBe('');
+  });
+});
+
+describe('redrawn: the appendix', () => {
+  const appendices = () => laid.filter((r) => r.mode === 'mark' && r.plain?.appendix).map((r) => r.plain!.appendix!);
+  test('draws no tail and lays one mark at the end of the text, its appendix the chained texts', () => {
+    mount({ redrawn: true, plays: [playOf(1), playOf(2)], written: { y1: text('first. '), y2: text('second.') } });
+    expect(block()).toBeNull();
+    expect(laid).toHaveLength(1);
+    expect(laid[0]!.mode).toBe('mark');
+    expect(laid[0]!.start).toBe(laid[0]!.end);
+    expect(laid[0]!.start).toBeGreaterThanOrEqual('The old voice'.length);
+    expect(appendices()).toEqual([{ name: 'continued.txt', text: 'first. second.' }]);
+  });
+  test('through plainOf the mark is one appendix piece at the end of the post, and the DOM holds no extra text', () => {
+    mount({ redrawn: true, written: { y1: text('tail.') } });
+    const pieces = plainOf('The old voice', laid).filter((p) => p.kind === 'appendix');
+    expect(pieces).toHaveLength(1);
+    expect(pieces[0]).toMatchObject({ start: 13, end: 13, name: 'continued.txt', text: 'tail.' });
+    expect(document.body.textContent).toBe('The old voice');
+  });
+  test('after a release the tail types in again, and again after a second redraw and release', async () => {
+    const world = mount({ redrawn: true, written: { y1: text(SIXTY) } });
+    expect(block()).toBeNull();
+    world.change({ redrawn: false });
+    await see(true);
+    expect(shownText().length).toBeLessThan(SIXTY.length);
+    await tick(3000);
+    expect(shownText()).toBe(SIXTY);
+    world.change({ redrawn: true });
+    expect(block()).toBeNull();
+    world.change({ redrawn: false });
+    await see(true);
+    expect(shownText().length).toBeLessThan(SIXTY.length);
+    await tick(3000);
+    expect(shownText()).toBe(SIXTY);
+  });
+  test('a waiting play adds nothing and a post with only waiting plays gives no mark', () => {
+    mount({ redrawn: true, plays: [playOf(1), playOf(2)], written: { y1: text('there.'), y2: { waiting: true } as Written } });
+    expect(appendices()).toEqual([{ name: 'continued.txt', text: 'there.' }]);
+    cleanup();
+    /* Waiting alone is drawn when not redrawn (the status says so), yet redrawn it gives no mark and says nothing: the mark rests on the words, not on what is drawn. */
+    mount({ written: { y1: { waiting: true } as Written } });
+    expect(status()).toBe('You Were Saying? is still writing.');
+    expect(laid).toHaveLength(0);
+    cleanup();
+    mount({ redrawn: true, written: { y1: { waiting: true } as Written } });
+    expect(laid).toHaveLength(0);
+    expect(status()).toBe('');
+  });
+  test('a tail cleared for this version gives no mark', () => {
+    mount({ redrawn: true, states: { y1: { state: { cleared: 'v1' } } as unknown as EffectState } });
+    expect(laid).toHaveLength(0);
+  });
+  test('not redrawn, the tail draws as before and no mark is laid', () => {
+    mount();
+    expect(block()).not.toBeNull();
+    expect(laid).toHaveLength(0);
   });
 });

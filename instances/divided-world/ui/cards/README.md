@@ -60,8 +60,8 @@ That is Blender's Python module, with no Blender install and no GPU; the full Bl
 while changing a scene, `ART_SCALE=1 ART_SAMPLES=40` makes a half-size draft in under a minute: give a draft another
 name, such as `draft.png`, since the guard refuses an `art.webp` of any other size, and do not commit it. Each scene's
 other settings (a seed, a camera) are environment variables read at its top. Whoops! is the one scene that needs
-`scipy`. Pop Steal's sign takes its lettering from `instances/divided-world/ui/fonts/`, as the pack's scene does, so it
-needs `fonttools brotli`. Heat Magnet's fire is a fluid simulation, which fails inside the Python module, so that one scene needs the
+`scipy`. Pop Steal's sign and Console Slog's key and characters take their lettering from
+`instances/divided-world/ui/fonts/`, as the pack's scene does, so they need `fonttools brotli`. Heat Magnet's fire is a fluid simulation, which fails inside the Python module, so that one scene needs the
 full Blender build. Blender also writes a 24 MB file, `waveletNoiseTile.bin`, into the folder it is run from when it
 simulates that fire; the repository ignores it, and it can be deleted.
 
@@ -145,8 +145,9 @@ new art for it replaces its picture. The owner approves art in review.
 
 The cards' own pictures, their marks, the card back, the Booster pack's art and the scenes they came from are under
 CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/): anyone may use them for any purpose, with or
-without credit. Each `art.json` says so. That is the art's license alone; the repository's code has none yet. Art you
-offer may name other terms in its own `art.json`.
+without credit. Each `art.json` says so, and that stays so. New art offered without other terms comes under the
+instance's dual offer (AGPL-3.0-or-later or CC BY 4.0, see `instances/divided-world/LICENSE.md`), and its `art.json`
+names the terms either way.
 
 ## What the guard refuses
 

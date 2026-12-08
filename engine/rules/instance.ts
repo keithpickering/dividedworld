@@ -6,11 +6,15 @@ import { ACT_KINDS, ALIGNMENTS, QUADRANTS } from './types.ts';
 import { LOCAL_PREFIX } from './emoji.ts';
 import { groupsProblems } from './groups.ts';
 import { ALERT_KINDS } from './alerts.ts';
-import type { AnonymousPoster, DeveloperPersona, EconomyRead, Instance, Persona, Settings, QuizQuestion, Span, SystemContent } from './types.ts';
+import { JOBS } from './jobs.ts';
+import type { AnonymousPoster, Beat, DeveloperPersona, EconomyRead, Instance, Persona, Settings, QuizQuestion, Span, StockLines, SystemContent } from './types.ts';
 import { DIGEST_MOST } from '../system/digest.ts';
+import { CATCH_UP_DAYS } from '../system/meeting.ts';
 import { BEAT_KEY, conditionProblem, dueProblem } from '../system/conditions.ts';
+import { ANNOUNCE_MOST, LEAD_IN_BRIEF_MOST, MOOD_MOST, PITCH_MOST, PUSH_MOST } from '../system/beats.ts';
 import { MOVE_KINDS } from '../system/moves.ts';
 import { DUTIES } from '../system/duties.ts';
+import { CONCESSION_MOST } from '../system/quiz.ts';
 import { PHASES, PHASE_CAPS, PHASE_KEYS } from '../system/phases.ts';
 import { POSTING_OFFICES, TRIGGERS as POOL_TRIGGERS } from '../system/pool.ts';
 import { PRONOUN_FORMS, STAFF_TOKENS, STOCK_LINE_KEYS, STOCK_LINE_TOKENS } from '../system/stock.ts';
@@ -18,7 +22,7 @@ import { pronounProblems } from './pronouns.ts';
 import { BEYOND_POST, DISCIPLINE_KINDS, GIMMICK_KINDS, INT4_MAX, PLAYS, RARITIES, REACHES, TRIGGERS, atOrBelow, inPrint, instant, spanMs, withheld } from './cards.ts';
 import type { CardRules, Rarity } from './cards.ts';
 import { isFixed, type Pull, type SlotSeed } from './packs.ts';
-import type { EventLine } from './cosmetics.ts';
+import { eventRarity, type EventLine } from './cosmetics.ts';
 
 /**
  * What a Mod Bot's bribe may cost, in hundredths of an orb, for every bot in every instance: dear enough to be a
@@ -96,20 +100,29 @@ function phasesRule(v: unknown): string | null {
     const phase = given[p];
     if (typeof phase !== 'object' || phase === null || Array.isArray(phase)) return `${shape}; "${p}" is missing`;
     for (const key of PHASE_KEYS[p]) if (!isWhole(phase[key], 1)) return `${shape}; "${p}.${key}" is not`;
-    const extra = Object.keys(phase).filter((k) => !(PHASE_KEYS[p] as readonly string[]).includes(k));
-    if (extra.length) return `${shape}; "${p}.${extra[0]}" is not a number a phase holds`;
+    const extra = strayAt(phase, `phases.${p}`);
+    if (extra !== undefined) return `${shape}; "${p}.${extra}" is not a number a phase holds`;
   }
+  return null;
+}
+/** The recap settings (the staff recap design, sections 1, 4 and 7): each factor a number above 1, every other field a whole number, the ceilings below. SQL's settings_held holds the same, in the same words. */
+const RECAP_FACTORS = ['pivotalSiteFactor', 'pivotalCrowdFactor'] as const;
+const RECAP_WHOLE: { readonly [k: string]: number | undefined } = { pivotalCrowdLeast: undefined, diaryDays: 30, itemsMost: 12, looseEndsMost: 8, changesMost: 10, looseEndDays: 30, threadsMost: undefined, postsMost: undefined, repliesMost: undefined };
+function recapRule(v: unknown): string | null {
+  const shape = 'an object of pivotalSiteFactor and pivotalCrowdFactor, each a number above 1, and of pivotalCrowdLeast, diaryDays, itemsMost, looseEndsMost, changesMost, looseEndDays, threadsMost, postsMost and repliesMost, each a whole number, at least 1 (diaryDays and looseEndDays at most 30, itemsMost at most 12, looseEndsMost at most 8, changesMost at most 10)';
+  if (!isPlain(v)) return shape;
+  for (const k of RECAP_FACTORS) if (typeof v[k] !== 'number' || !(v[k] > 1)) return `${shape}; "${k}" is not`;
+  for (const [k, most] of Object.entries(RECAP_WHOLE)) if (!isWhole(v[k], 1) || (most !== undefined && v[k] > most)) return `${shape}; "${k}" is not`;
   return null;
 }
 const whole = (min: number, what: string, most?: number) => (v: unknown): string | null => (isWhole(v, min) && (most === undefined || v <= most) ? null : `a whole number of ${what}, at least ${min}${most === undefined ? '' : ` and at most ${most}`}`);
 
 /** A setting that gives each reach beyond a post (character, thread, board) one value, and nothing else. */
-function perReach(holds: (v: unknown) => boolean, shape: string) {
+function perReach(path: 'reachRarity' | 'reachLasts', holds: (v: unknown) => boolean, shape: string) {
   return (v: unknown): string | null => {
     if (typeof v !== 'object' || v === null || Array.isArray(v)) return shape;
     const given = v as Record<string, unknown>;
-    const keys = Object.keys(given);
-    return keys.length === BEYOND_POST.length && BEYOND_POST.every((r) => r in given && holds(given[r])) ? null : shape;
+    return strayAt(given, path) === undefined && BEYOND_POST.every((r) => r in given && holds(given[r])) ? null : shape;
   };
 }
 
@@ -118,7 +131,7 @@ function perReach(holds: (v: unknown) => boolean, shape: string) {
  * supabase/migrations/0077_settings_held.sql, and supabase/tests/0079-settings-held.sql lists its poisons and goods.
  */
 const POOL_WHOLE = { weekly: 1, threadsWeekly: 0, priorityDays: 1, notesRead: 1, chatterThreadPosts: 1 } as const;
-const POOL_KEYS = [...Object.keys(POOL_WHOLE), 'holdback', 'cardRarityMost', 'strengths', 'sessions', 'turns', 'chatterCron'].sort();
+const POOL_KEYS = [...Object.keys(POOL_WHOLE), 'holdback', 'cardRarityMost', 'strengths', 'sessions', 'turns', 'charsPerDay', 'readMost', 'chatterCron'].sort();
 /** A whole number from `least` to `most`. */
 const inRange = (n: unknown, least: number, most: number): n is number => isWhole(n, least) && n <= most;
 /** The bounds of a persona's visits (`pool.sessions`, and a persona's `habits`): visits a day, minutes a visit, and the hours of the day. */
@@ -128,30 +141,32 @@ const minutesHeld = (m: unknown): boolean => {
   if (typeof m !== 'object' || m === null || Array.isArray(m)) return false;
   const o = m as Record<string, unknown>;
   const { least, most } = SESSION_BOUNDS.minutes;
-  return Object.keys(o).length === 2 && inRange(o.least, least, most) && inRange(o.most, least, most) && (o.least as number) <= (o.most as number);
+  return strayAt(o, 'pool.sessions.minutes') === undefined && inRange(o.least, least, most) && inRange(o.most, least, most) && (o.least as number) <= (o.most as number);
 };
 /** What `pool.turns` holds, as the migration's `setting_pool` does. */
 const turnsHeld = (t: unknown): boolean => {
   if (typeof t !== 'object' || t === null || Array.isArray(t)) return false;
   const o = t as Record<string, unknown>;
-  return Object.keys(o).length === 4 && inRange(o.waitHours, 1, 168) && inRange(o.perThread, 1, 6) && inRange(o.perSession, isWhole(o.perThread, 1) ? o.perThread : 1, 12) && inRange(o.perDay, 0, 500);
+  return strayAt(o, 'pool.turns') === undefined && inRange(o.waitHours, 1, 168) && inRange(o.perThread, 1, 6) && inRange(o.perSession, isWhole(o.perThread, 1) ? o.perThread : 1, 12);
 };
 /** What `pool.sessions` holds, as the migration's `setting_pool` does. */
 const sessionsHeld = (x: unknown): boolean => {
   if (typeof x !== 'object' || x === null || Array.isArray(x)) return false;
   const o = x as Record<string, unknown>;
   const w = o.waking;
-  if (Object.keys(o).length !== 3 || !inRange(o.perDay, SESSION_BOUNDS.perDay.least, SESSION_BOUNDS.perDay.most) || !minutesHeld(o.minutes)) return false;
-  if (typeof w !== 'object' || w === null || Array.isArray(w) || Object.keys(w).length !== 2) return false;
+  if (strayAt(o, 'pool.sessions') !== undefined || !inRange(o.perDay, SESSION_BOUNDS.perDay.least, SESSION_BOUNDS.perDay.most) || !minutesHeld(o.minutes)) return false;
+  if (typeof w !== 'object' || w === null || Array.isArray(w) || strayAt(w as Record<string, unknown>, 'pool.sessions.waking') !== undefined) return false;
   const { from, to } = w as Record<string, unknown>;
   return inRange(from, SESSION_BOUNDS.hour.least, SESSION_BOUNDS.hour.most) && inRange(to, SESSION_BOUNDS.hour.least, SESSION_BOUNDS.hour.most);
 };
+/** The fields a persona's `habits` knows: a persona's, not the settings', so not in SETTING_FIELDS. */
+export const HABIT_FIELDS: readonly string[] = ['perDay', 'minutes', 'hours'];
 /** A persona's habits, or the words of what is wrong: the pool's bounds, with `hours` a non-empty list of whole hours, none twice. */
 export function habitsProblem(h: unknown): string | null {
   if (typeof h !== 'object' || h === null || Array.isArray(h)) return 'habits are not an object';
   const o = h as Record<string, unknown>;
-  const stray = Object.keys(o).find((k) => !['perDay', 'minutes', 'hours'].includes(k));
-  if (stray !== undefined) return `"${stray}" is not one of the habits (perDay, minutes, hours)`;
+  const stray = Object.keys(o).find((k) => !HABIT_FIELDS.includes(k));
+  if (stray !== undefined) return `"${stray}" is not one of the habits (${HABIT_FIELDS.join(', ')})`;
   if (o.perDay !== undefined && !inRange(o.perDay, SESSION_BOUNDS.perDay.least, SESSION_BOUNDS.perDay.most)) return `perDay is not a whole number from ${SESSION_BOUNDS.perDay.least} to ${SESSION_BOUNDS.perDay.most}`;
   if (o.minutes !== undefined && !minutesHeld(o.minutes)) return `minutes is not a least and a most, whole, from ${SESSION_BOUNDS.minutes.least} to ${SESSION_BOUNDS.minutes.most}, the least not above the most`;
   if (o.hours !== undefined) {
@@ -162,10 +177,10 @@ export function habitsProblem(h: unknown): string | null {
   return null;
 }
 function poolRule(v: unknown): string | null {
-  const shape = 'an object giving weekly, priorityDays, notesRead and chatterThreadPosts (whole numbers, at least 1), threadsWeekly (a whole number, at least 0), holdback (from 0 to 0.5), cardRarityMost (common, uncommon, rare or legendary), strengths (a whole number, at least 1, for each of ' + POOL_TRIGGERS.join(', ') + ') sessions (perDay, a whole number from 0 to 8; minutes, least and most, whole, from 10 to 180, the least not above the most; waking, from and to, whole UTC hours from 0 to 23), turns (waitHours, a whole number from 1 to 168; perThread, from 1 to 6; perSession, from perThread to 12; perDay, from 0 to 500) and chatterCron (a five-field cron expression, each field inside its range)';
+  const shape = 'an object giving weekly, priorityDays, notesRead and chatterThreadPosts (whole numbers, at least 1), threadsWeekly (a whole number, at least 0), holdback (from 0 to 0.5), cardRarityMost (common, uncommon, rare or legendary), strengths (a whole number, at least 1, for each of ' + POOL_TRIGGERS.join(', ') + ') sessions (perDay, a whole number from 0 to 8; minutes, least and most, whole, from 10 to 180, the least not above the most; waking, from and to, whole UTC hours from 0 to 23), turns (waitHours, a whole number from 1 to 168; perThread, from 1 to 6; perSession, from perThread to 12), charsPerDay (a whole number from 0 to 20,000,000), readMost (a whole number from 1,000 to 200,000) and chatterCron (a five-field cron expression, each field inside its range)';
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return shape;
   const given = v as Record<string, unknown>;
-  const extra = Object.keys(given).find((k) => !POOL_KEYS.includes(k));
+  const extra = strayAt(given, 'pool');
   if (extra !== undefined) return `${shape}; "${extra}" is not one of its fields`;
   for (const [k, least] of Object.entries(POOL_WHOLE)) if (!isWhole(given[k], least)) return `${shape}; "${k}" is not`;
   if (!(typeof given.holdback === 'number' && given.holdback >= 0 && given.holdback <= 0.5)) return `${shape}; "holdback" is not`;
@@ -173,10 +188,12 @@ function poolRule(v: unknown): string | null {
   if (!isCron(given.chatterCron)) return `${shape}; "chatterCron" is not`;
   if (!sessionsHeld(given.sessions)) return `${shape}; "sessions" is not`;
   if (!turnsHeld(given.turns)) return `${shape}; "turns" is not`;
+  if (!inRange(given.charsPerDay, 0, 20_000_000)) return `${shape}; "charsPerDay" is not`;
+  if (!inRange(given.readMost, 1_000, 200_000)) return `${shape}; "readMost" is not`;
   const strengths = given.strengths;
   if (typeof strengths !== 'object' || strengths === null || Array.isArray(strengths)) return `${shape}; "strengths" is not`;
   const s = strengths as Record<string, unknown>;
-  const stray = Object.keys(s).find((k) => !(POOL_TRIGGERS as readonly string[]).includes(k));
+  const stray = strayAt(s, 'pool.strengths');
   if (stray !== undefined) return `${shape}; "strengths.${stray}" is not a trigger`;
   for (const t of POOL_TRIGGERS) if (!isWhole(s[t], 1)) return `${shape}; "strengths.${t}" is not`;
   return null;
@@ -186,24 +203,29 @@ function poolRule(v: unknown): string | null {
  * The Mod Bots' settings (`Settings.modBots`): exactly the fields of ModBotSettings, each held as its own words say. Mirrors `setting_modbots`
  * in supabase/migrations/0103_orders.sql (as 0362_patrol_weights.sql wrote it again, with `patrolPool`), and supabase/tests/0079-settings-held.sql lists its poisons and goods.
  */
-const MOD_BOTS_WHOLE = { allowanceMost: 1, ruleDaysMost: 1, patrolsPerDay: 0, reportPrice: 0, reportsPerDay: 1, judgmentsPerDay: 1, filingLinesPerDay: 1, appealPrice: 0, tailHours: 1, filingGraceMinutes: 1 } as const;
+const MOD_BOTS_WHOLE = { allowanceMost: 1, ruleDaysMost: 1, patrolsPerDay: 0, reportPrice: 0, reportsPerDay: 1, judgmentsPerDay: 1, filingLinesPerDay: 1, appealPrice: 0, tailHours: 1, filingGraceMinutes: 1, quizQuestionsPerDay: 0, quizWriteMinutes: 1, concessionsPerDay: 0, concessionWriteMinutes: 1 } as const;
+/** The most characters a quiz persona's `quizBrief` may be. */
+export const QUIZ_BRIEF_MOST = 300;
+/** The fewest and most stock concessions a persona carries. */
+const CONCESSIONS_LEAST = 3;
+const CONCESSIONS_MOST = 8;
 /** The most a patrol's judgment reads: a bounded read. */
 export const PATROL_SAMPLE_MOST = 25;
 /** The most posts a patrol draws its sample from: a bounded read. */
 export const PATROL_POOL_MOST = 100;
 const MOD_BOTS_KEYS = [...Object.keys(MOD_BOTS_WHOLE), 'patrolSample', 'patrolPool', 'visitHours', 'cap', 'filingCron'].sort();
 function modBotsRule(v: unknown): string | null {
-  const shape = `an object giving allowanceMost, ruleDaysMost, reportsPerDay, judgmentsPerDay, filingLinesPerDay, tailHours and filingGraceMinutes (whole numbers, at least 1), patrolsPerDay, reportPrice and appealPrice (whole numbers, at least 0), patrolSample (a whole number from 1 to ${PATROL_SAMPLE_MOST}), patrolPool (a whole number from patrolSample to ${PATROL_POOL_MOST}), visitHours (least and most, whole hours, at least 1, most not below least), cap (punishments and days, whole numbers, at least 1) and filingCron (a five-field cron expression, each field inside its range)`;
+  const shape = `an object giving allowanceMost, ruleDaysMost, reportsPerDay, judgmentsPerDay, filingLinesPerDay, tailHours, filingGraceMinutes, quizWriteMinutes and concessionWriteMinutes (whole numbers, at least 1), patrolsPerDay, reportPrice, appealPrice, quizQuestionsPerDay and concessionsPerDay (whole numbers, at least 0), patrolSample (a whole number from 1 to ${PATROL_SAMPLE_MOST}), patrolPool (a whole number from patrolSample to ${PATROL_POOL_MOST}), visitHours (least and most, whole hours, at least 1, most not below least), cap (punishments and days, whole numbers, at least 1) and filingCron (a five-field cron expression, each field inside its range)`;
   const object = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
   if (!object(v)) return shape;
-  const extra = Object.keys(v).find((k) => !MOD_BOTS_KEYS.includes(k));
+  const extra = strayAt(v, 'modBots');
   if (extra !== undefined) return `${shape}; "${extra}" is not one of its fields`;
   for (const [k, least] of Object.entries(MOD_BOTS_WHOLE)) if (!isWhole(v[k], least)) return `${shape}; "${k}" is not`;
   if (!isWhole(v.patrolSample, 1) || (v.patrolSample as number) > PATROL_SAMPLE_MOST) return `${shape}; "patrolSample" is not`;
   if (!isWhole(v.patrolPool, v.patrolSample as number) || (v.patrolPool as number) > PATROL_POOL_MOST) return `${shape}; "patrolPool" is not`;
   const pair = (name: 'visitHours' | 'cap', a: string, b: string): string | null => {
     const o = v[name];
-    if (!object(o) || Object.keys(o).length !== 2 || !isWhole(o[a], 1) || !isWhole(o[b], 1)) return `${shape}; "${name}" is not`;
+    if (!object(o) || strayAt(o, `modBots.${name}`) !== undefined || !isWhole(o[a], 1) || !isWhole(o[b], 1)) return `${shape}; "${name}" is not`;
     return null;
   };
   const hours = pair('visitHours', 'least', 'most');
@@ -226,11 +248,11 @@ function warnBarRule(v: unknown): string | null {
   const shape = 'an object giving size (a whole number, at least 1), bands (minor, moderate and severe, whole numbers from 1 to size), decay (a span: a unit of minute, day, week or month and a whole count from 1 to 1000) and banDays (a list of one or more whole numbers of days, each at least 1)';
   const object = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
   if (!object(v)) return shape;
-  const extra = Object.keys(v).find((k) => !['size', 'bands', 'decay', 'banDays'].includes(k));
+  const extra = strayAt(v, 'warnBar');
   if (extra !== undefined) return `${shape}; "${extra}" is not one of its fields`;
   if (!isWhole(v.size, 1)) return `${shape}; "size" is not`;
   const bands = v.bands;
-  if (!object(bands) || Object.keys(bands).length !== WARN_BAR_BANDS.length) return `${shape}; "bands" is not`;
+  if (!object(bands) || strayAt(bands, 'warnBar.bands') !== undefined) return `${shape}; "bands" is not`;
   for (const b of WARN_BAR_BANDS) if (!isWhole(bands[b], 1) || (bands[b] as number) > v.size) return `${shape}; "bands.${b}" is not`;
   if (!isSpan(v.decay, GRACE_UNITS)) return `${shape}; "decay" is not`;
   if (!Array.isArray(v.banDays) || v.banDays.length < 1 || !v.banDays.every((d) => isWhole(d, 1))) return `${shape}; "banDays" is not`;
@@ -245,9 +267,37 @@ const APOLOGY_KEYS = ['apologyEveryHours', 'apologyJudgeBatch', 'apologyRulingMa
 function apologyRule(v: unknown): string | null {
   const shape = 'an object giving apologyEveryHours (the hours between a character\'s apologies to one move), apologyJudgeBatch (the most apologies one run of the judge hears) and apologyRulingMaxWords (the most words of a ruling), each a whole number, at least 1';
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return shape;
-  const extra = Object.keys(v).find((k) => !(APOLOGY_KEYS as readonly string[]).includes(k));
+  const extra = strayAt(v as Record<string, unknown>, 'apology');
   if (extra !== undefined) return `${shape}; "${extra}" is not one of its fields`;
   for (const k of APOLOGY_KEYS) if (!isWhole((v as Record<string, unknown>)[k], 1)) return `${shape}; "${k}" is not`;
+  return null;
+}
+
+/** The owed lines' settings (`Settings.owedLines`): graceMinutes 1 to 1440, perDay 0 to 10000, perRun 1 to 200, each a whole number. Mirrors the `owedLines` branch of `settings_held`. */
+const OWED_LINES_BOUNDS = { graceMinutes: [1, 1440], perDay: [0, 10000], perRun: [1, 200] } as const;
+function owedLinesRule(v: unknown): string | null {
+  const shape = 'an object giving graceMinutes (the minutes an owed line waits for the staff run, 1 to 1440), perDay (the most voiced owed lines a day, 0 to 10000) and perRun (the most owed lines one run takes, 1 to 200), each a whole number';
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return shape;
+  const extra = strayAt(v as Record<string, unknown>, 'owedLines');
+  if (extra !== undefined) return `${shape}; "${extra}" is not one of its fields`;
+  for (const [k, [least, most]] of Object.entries(OWED_LINES_BOUNDS)) {
+    const n = (v as Record<string, unknown>)[k];
+    if (!isWhole(n, least) || n > most) return `${shape}; "${k}" is not`;
+  }
+  return null;
+}
+
+/**
+ * The staff requests' settings (`Settings.staffRequests`): exactly daysMost and meetingMost, each a whole number of at least 1. Mirrors
+ * `setting_staffrequests` in supabase/migrations/0424_staff_requests.sql, and supabase/tests/0079-settings-held.sql lists its poisons and goods.
+ */
+const STAFF_REQUESTS_KEYS = ['daysMost', 'meetingMost'] as const;
+function staffRequestsRule(v: unknown): string | null {
+  const shape = 'an object giving daysMost (the most days a request waits for a ruling) and meetingMost (the most waiting requests one meeting rules on), each a whole number, at least 1';
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return shape;
+  const extra = strayAt(v as Record<string, unknown>, 'staffRequests');
+  if (extra !== undefined) return `${shape}; "${extra}" is not one of its fields`;
+  for (const k of STAFF_REQUESTS_KEYS) if (!isWhole((v as Record<string, unknown>)[k], 1)) return `${shape}; "${k}" is not`;
   return null;
 }
 
@@ -256,7 +306,7 @@ const CONDUCT_KEYS = ['openReportsMost', 'adminAddress'] as const;
 function conductRule(v: unknown): string | null {
   const shape = 'an object giving openReportsMost (the most reports to admins one account holds open, a whole number, at least 1) and adminAddress (null, or an email address containing "@")';
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return shape;
-  const extra = Object.keys(v).find((k) => !(CONDUCT_KEYS as readonly string[]).includes(k));
+  const extra = strayAt(v as Record<string, unknown>, 'conduct');
   if (extra !== undefined) return `${shape}; "${extra}" is not one of its fields`;
   const o = v as Record<string, unknown>;
   if (!isWhole(o['openReportsMost'], 1)) return `${shape}; "openReportsMost" is not`;
@@ -271,43 +321,114 @@ function conductRule(v: unknown): string | null {
  */
 const COSMETICS_OUTCOMES = ['line', 'gear', 'card'] as const;
 function cosmeticsRule(v: unknown): string | null {
-  const shape = 'an object giving gear (wornMost, a whole number, at least 1; reach, a fraction of the portrait\'s width from 0 to 2), trophies (shownMost, a whole number, at least 1) and events (windowMinutes, a whole number from 1 to 1440; dayMost, a whole number, at least 1; outcomes, a positive whole weight for line, gear and card and an optional whole weight, at least 0, for none; gearRarity and cardRarity, each a positive whole weight for one or more of ' + RARITIES.join(', ') + ')';
+  const shape = 'an object giving gear (wornMost, a whole number, at least 1; reach, a fraction of the portrait\'s width from 0 to 2), trophies (shownMost, a whole number, at least 1) and events (windowMinutes, a whole number from 1 to 1440; dayMost, a whole number, at least 1; outcomes, a positive whole weight for line, gear and card and an optional whole weight, at least 0, for none; gearRarity, cardRarity and eventRarity, each a positive whole weight for one or more of ' + RARITIES.join(', ') + ')';
   const object = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
-  const exactly = (x: unknown, keys: readonly string[], name: string): string | null => {
+  const exactly = (x: unknown, path: string, name: string): string | null => {
+    const keys = SETTING_FIELDS[path]!;
     if (!object(x)) return name === 'cosmetics' ? shape : `"${name}" must be an object giving ${keys.join(', ')}`;
-    const extra = Object.keys(x).find((k) => !keys.includes(k));
+    const extra = strayAt(x, path);
     return extra === undefined ? null : `"${name}.${extra}" is not one of ${name}'s fields (${keys.join(', ')})`;
   };
-  const weights = (x: unknown, keys: readonly string[], name: string, zeroOk: readonly string[] = []): string | null => {
-    const bad = exactly(x, keys, name);
+  const weights = (x: unknown, path: string, name: string, zeroOk: readonly string[] = []): string | null => {
+    const bad = exactly(x, path, name);
     if (bad) return bad;
     const o = x as Record<string, unknown>;
     if (!Object.keys(o).length) return `"${name}" must give at least one weight`;
     for (const [k, w] of Object.entries(o)) if (!isWhole(w, zeroOk.includes(k) ? 0 : 1)) return `"${name}.${k}" has a weight of ${JSON.stringify(w)}, and a weight is a positive whole number`;
     return null;
   };
-  const top = exactly(v, ['gear', 'trophies', 'events'], 'cosmetics');
+  const top = exactly(v, 'cosmetics', 'cosmetics');
   if (top) return top;
   const c = v as Record<string, unknown>;
-  const gear = exactly(c.gear, ['wornMost', 'reach'], 'gear');
+  const gear = exactly(c.gear, 'cosmetics.gear', 'gear');
   if (gear) return gear;
   const g = c.gear as Record<string, unknown>;
   if (!isWhole(g.wornMost, 1)) return `"gear.wornMost" must be a whole number, at least 1`;
   if (!(typeof g.reach === 'number' && g.reach >= 0 && g.reach <= 2)) return `"gear.reach" must be a number from 0 to 2`;
-  const trophies = exactly(c.trophies, ['shownMost'], 'trophies');
+  const trophies = exactly(c.trophies, 'cosmetics.trophies', 'trophies');
   if (trophies) return trophies;
   if (!isWhole((c.trophies as Record<string, unknown>).shownMost, 1)) return `"trophies.shownMost" must be a whole number, at least 1`;
-  const events = exactly(c.events, ['windowMinutes', 'dayMost', 'outcomes', 'gearRarity', 'cardRarity'], 'events');
+  const events = exactly(c.events, 'cosmetics.events', 'events');
   if (events) return events;
   const e = c.events as Record<string, unknown>;
   if (!isWhole(e.windowMinutes, 1) || e.windowMinutes > 1440) return `"events.windowMinutes" must be a whole number from 1 to 1440`;
   if (!isWhole(e.dayMost, 1)) return `"events.dayMost" must be a whole number, at least 1`;
-  const outcomes = weights(e.outcomes, [...COSMETICS_OUTCOMES, 'none'], 'events.outcomes', ['none']);
+  const outcomes = weights(e.outcomes, 'cosmetics.events.outcomes', 'events.outcomes', ['none']);
   if (outcomes) return outcomes;
   const o = e.outcomes as Record<string, unknown>;
   for (const k of COSMETICS_OUTCOMES) if (!(k in o)) return `"events.outcomes.${k}" is missing; it must be a positive whole weight`;
-  return weights(e.gearRarity, RARITIES, 'events.gearRarity') ?? weights(e.cardRarity, RARITIES, 'events.cardRarity');
+  return weights(e.gearRarity, 'cosmetics.events.gearRarity', 'events.gearRarity') ?? weights(e.cardRarity, 'cosmetics.events.cardRarity', 'events.cardRarity') ?? weights(e.eventRarity, 'cosmetics.events.eventRarity', 'events.eventRarity');
 }
+
+/** The `jobGraceMinutes` setting: some of the scheduled jobs (engine/rules/jobs.ts), each a grace of whole minutes from 1 to 1440; a job left out keeps its default. */
+function jobGraceRule(v: unknown): string | null {
+  const shape = 'an object giving some of the jobs (the names engine/rules/jobs.ts lists), each a grace of a whole number of minutes from 1 to 1440';
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return shape;
+  for (const [key, minutes] of Object.entries(v)) {
+    if (!SETTING_FIELDS.jobGraceMinutes!.includes(key)) return `${shape}; "${key}" is not a job`;
+    if (!isWhole(minutes, 1) || (minutes as number) > 1440) return `${shape}; "${key}" is not a whole number of minutes from 1 to 1440`;
+  }
+  return null;
+}
+
+/**
+ * The fields each strict setting knows, by dotted path from the settings: the one table the rules below read their known fields from
+ * and `dropUnknownFields` drops against, so the rule that refuses a field and the drop that removes it cannot disagree
+ * (docs/plans/2026-11-27-release-order-design.md, D4). A setting whose rule does not refuse an unknown field (the economy, a card's
+ * settings, `hints`, `modelTiers`) has no entry. Every entry is a path of the settings (a persona's `habits` is HABIT_FIELDS).
+ */
+export const SETTING_FIELDS: { readonly [path: string]: readonly string[] } = {
+  'phases.honeymoon': PHASE_KEYS.honeymoon,
+  'phases.reign': PHASE_KEYS.reign,
+  'phases.meltdown': PHASE_KEYS.meltdown,
+  pool: POOL_KEYS,
+  'pool.strengths': POOL_TRIGGERS,
+  'pool.sessions': ['perDay', 'minutes', 'waking'],
+  'pool.sessions.minutes': ['least', 'most'],
+  'pool.sessions.waking': ['from', 'to'],
+  'pool.turns': ['waitHours', 'perThread', 'perSession'],
+  modBots: MOD_BOTS_KEYS,
+  'modBots.visitHours': ['least', 'most'],
+  'modBots.cap': ['punishments', 'days'],
+  warnBar: ['size', 'bands', 'decay', 'banDays'],
+  'warnBar.bands': WARN_BAR_BANDS,
+  apology: APOLOGY_KEYS,
+  owedLines: Object.keys(OWED_LINES_BOUNDS),
+  staffRequests: STAFF_REQUESTS_KEYS,
+  conduct: CONDUCT_KEYS,
+  cosmetics: ['gear', 'trophies', 'events'],
+  'cosmetics.gear': ['wornMost', 'reach'],
+  'cosmetics.trophies': ['shownMost'],
+  'cosmetics.events': ['windowMinutes', 'dayMost', 'outcomes', 'gearRarity', 'cardRarity', 'eventRarity'],
+  'cosmetics.events.outcomes': [...COSMETICS_OUTCOMES, 'none'],
+  'cosmetics.events.gearRarity': RARITIES,
+  'cosmetics.events.cardRarity': RARITIES,
+  'cosmetics.events.eventRarity': RARITIES,
+  jobGraceMinutes: JOBS.map((j) => j.name),
+  reachRarity: BEYOND_POST,
+  reachLasts: BEYOND_POST,
+};
+
+/** Settings without the fields the code does not know, at each path the table names, and each dropped path (`modBots.quizWriteMinutes`). Pure: the input is not changed, and a missing field is not filled. */
+export function dropUnknownFields(settings: Settings): { settings: Settings; dropped: string[] } {
+  const copy = structuredClone(settings) as Settings;
+  const dropped: string[] = [];
+  for (const [path, known] of Object.entries(SETTING_FIELDS)) {
+    const o = fieldsAt(copy, path);
+    if (o === undefined) continue;
+    for (const key of Object.keys(o)) if (!known.includes(key)) { delete o[key]; dropped.push(`${path}.${key}`); }
+  }
+  return { settings: copy, dropped };
+}
+/** The object at a dotted path, or undefined where the path leads to no object. */
+function fieldsAt(root: unknown, path: string): Record<string, unknown> | undefined {
+  let o: unknown = root;
+  for (const k of path.split('.')) o = isPlain(o) ? o[k] : undefined;
+  return isPlain(o) ? o : undefined;
+}
+const isPlain = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
+/** The first key of an object that the table does not list for its path, or undefined. */
+const strayAt = (o: Record<string, unknown>, path: string): string | undefined => Object.keys(o).find((k) => !SETTING_FIELDS[path]!.includes(k));
 
 /** Every setting the engine reads, each with what it must be. */
 const SETTINGS: { readonly [K in keyof Settings]-?: (v: unknown) => string | null } = {
@@ -349,8 +470,9 @@ const SETTINGS: { readonly [K in keyof Settings]-?: (v: unknown) => string | nul
   // At least 10, so no instance is polled into load; at most 300, so the window still means something.
   presencePollSeconds: (v) => (isWhole(v, 10) && (v as number) <= 300 ? null : 'a whole number of seconds from 10 to 300'),
   setLasts: (v) => (isSpan(v) ? null : 'a span: a unit of day, week or month and a whole count from 1 to 1000'),
-  reachRarity: perReach((r) => RARITIES.includes(r as never), 'an object giving character, thread and board each a rarity (common, uncommon, rare or legendary)'),
-  reachLasts: perReach((r) => isSpan(r), 'an object giving character, thread and board each a span: a unit of day, week or month and a whole count from 1 to 1000'),
+  reachRarity: perReach('reachRarity', (r) => RARITIES.includes(r as never), 'an object giving character, thread and board each a rarity (common, uncommon, rare or legendary)'),
+  reachLasts: perReach('reachLasts', (r) => isSpan(r), 'an object giving character, thread and board each a span: a unit of day, week or month and a whole count from 1 to 1000'),
+  jobGraceMinutes: jobGraceRule,
   economy: namedNumbers,
   cardSettings: namedNumbers,
   systemEnabled: (v) => (typeof v === 'boolean' ? null : 'true or false'),
@@ -372,6 +494,7 @@ const SETTINGS: { readonly [K in keyof Settings]-?: (v: unknown) => string | nul
   rosterRecentExcluded: whole(0, 'Bosses'),
   structuralHoldHours: whole(1, 'hours'),
   microEventDailyCalls: whole(0, 'calls'),
+  /** How many threads the digest holds, per day of the meeting's window (a list holds the setting times the window's days, rounded up, at least one, within its ceiling). */
   digestThreads: whole(1, 'threads', DIGEST_MOST.threads),
   digestBoards: whole(1, 'boards', DIGEST_MOST.boards),
   digestBoardDays: whole(1, 'days', DIGEST_MOST.boardDays),
@@ -379,11 +502,25 @@ const SETTINGS: { readonly [K in keyof Settings]-?: (v: unknown) => string | nul
   movedStubDays: whole(1, 'days', 365),
   /** A month at most (720 hours): the window before a season's end in which the Boss writes its farewell and its handoff. SQL's settings_held holds the same. */
   farewellWindowHours: whole(1, 'hours', 720),
+  /** A week at most: how long a meeting's talking point is read by a persona's posts, counted from the meeting's slot. SQL's settings_held holds the same. */
+  talkingPointsHours: whole(1, 'hours', 168),
+  /** A meeting at least every CATCH_UP_DAYS days, the days a meeting's window reaches back (SQL's settings_held holds the same, 7). */
+  meetingFloorDays: whole(1, 'days', CATCH_UP_DAYS),
   /** A bundle holds one to sixteen parts, as SQL's settings_held holds: a composed bundle is bounded by a setting, never by what a model proposes. */
   bundleMostParts: whole(1, 'parts', 16),
   bundleAuthoredMostParts: whole(1, 'parts', 16),
+  /** How many top posts the digest quotes, per day of the meeting's window (a list holds the setting times the window's days, rounded up, at least one, within its ceiling). The same setting also caps, unscaled, the lists that are no window's flow: the standings, the moves, the quotes and the Boss's reactions. SQL's settings_held holds the same. */
   digestExcerpts: whole(1, 'posts', DIGEST_MOST.excerpts),
+  /** How many conversations with waiting replies the digest shows, per day of the meeting's window (a list holds the setting times the window's days, rounded up, at least one, within its ceiling); zero shows none. SQL's settings_held holds the same. */
   digestConversations: whole(0, 'conversations', DIGEST_MOST.conversations),
+  /** How many polls the digest shows, per day of the meeting's window (a list holds the setting times the window's days, rounded up, at least one, within its ceiling). SQL's settings_held holds the same. */
+  digestPolls: whole(1, 'polls', DIGEST_MOST.polls),
+  /** How many spun threads the digest shows, per day of the meeting's window (a list holds the setting times the window's days, rounded up, at least one, within its ceiling). SQL's settings_held holds the same. */
+  digestSpins: whole(1, 'spun threads', DIGEST_MOST.spins),
+  /** How many plays the digest shows, per day of the meeting's window (a list holds the setting times the window's days, rounded up, at least one, within its ceiling). SQL's settings_held holds the same. */
+  digestPlays: whole(1, 'plays', DIGEST_MOST.plays),
+  /** The span in days the digest's standouts count over, whatever the meeting's window (a whole number from 1 to the ceiling). SQL's settings_held holds the same. */
+  digestStandoutDays: whole(1, 'days', DIGEST_MOST.standoutDays),
   digestExcerptChars: whole(1, 'characters', DIGEST_MOST.excerptChars),
   memoryOpinions: whole(1, 'opinions'),
   memoryGrudges: whole(1, 'grudges'),
@@ -393,18 +530,21 @@ const SETTINGS: { readonly [K in keyof Settings]-?: (v: unknown) => string | nul
   modBots: modBotsRule,
   warnBar: warnBarRule,
   apology: apologyRule,
+  owedLines: owedLinesRule,
   conduct: conductRule,
+  staffRequests: staffRequestsRule,
   boardNameMaxLength: whole(1, 'characters'),
   moveExpiryMostDays: whole(1, 'days'),
   moveExpiryLeastHours: whole(1, 'hours'),
   demandCheckMinutes: whole(1, 'minutes', 1440),
   demandChecksPerTick: whole(1, 'moves', 1000),
   modelTiers: (v) => {
-    const shape = 'an object naming a model id for "strong" and for "light"';
+    const shape = 'an object naming a model id for "strong", for "steady" and for "light"';
     if (typeof v !== 'object' || v === null || Array.isArray(v)) return shape;
     const t = v as Record<string, unknown>;
-    return ['strong', 'light'].every((k) => typeof t[k] === 'string' && (t[k] as string).trim() !== '') ? null : shape;
+    return ['strong', 'steady', 'light'].every((k) => typeof t[k] === 'string' && (t[k] as string).trim() !== '') ? null : shape;
   },
+  recap: recapRule,
   cosmetics: cosmeticsRule,
 };
 
@@ -437,6 +577,11 @@ export function settingsProblems(settings: Settings): string[] {
   // A character never Turns twice within one settlement window (#931): the cooldown covers the window, as SQL's settings_held holds it (0399).
   if (isSpan(settings.turnCooldown) && isSpan(settings.settlementLength) && !cooldownCoversWindow(settings.turnCooldown, settings.settlementLength)) {
     out.push(`setting "turnCooldown" is ${JSON.stringify(settings.turnCooldown)}; it must be a span no shorter than settlementLength (${spanWords(settings.settlementLength)}), a month counting 28 days in the cooldown and 31 in the window`);
+  }
+  // The Boss's word must not lapse between two meetings held on time: the floor's days and six hours of margin (SQL holds each row alone; this is the pair).
+  if (isWhole(settings.meetingFloorDays, 1) && settings.meetingFloorDays <= CATCH_UP_DAYS && isWhole(settings.talkingPointsHours, 1)) {
+    const least = settings.meetingFloorDays * 24 + 6;
+    if (settings.talkingPointsHours < least) out.push(`setting "talkingPointsHours" is ${settings.talkingPointsHours}; it must be at least ${least} hours (meetingFloorDays * 24 + 6)`);
   }
   // No sentence relates the window to the floor: SQL's settings_held checks each row alone, and writeTokensMost computes the most from the pair, never
   // below 1, so no pair of valid rows stops the instance (design section 4; the owner's answer on #582).
@@ -510,6 +655,7 @@ function packProblems(instance: Instance): string[] {
         if (!card) out.push(`pack "${pack.key}" holds "${k}", and the instance has no such card`);
         else if (!inPrint(card)) out.push(`pack "${pack.key}" holds "${k}", which is out of print; no pack gives out a card that is out of print`);
         else if (withheld(card, instance.settings)) out.push(`pack "${pack.key}" holds "${k}", which this instance withholds`);
+        else if (card.eventOnly) out.push(`pack "${pack.key}" holds "${k}", which is event-only; an event-only card is found only through its events`);
       }
       if ('leaves' in pack) out.push(`pack "${pack.key}" is fixed and has a leaves list; a fixed pack leaves nothing out`);
       continue;
@@ -526,7 +672,7 @@ function packProblems(instance: Instance): string[] {
       if (!weights.length) out.push(`${where} has no weights`);
       for (const [rarity, w] of weights) {
         if (!isWhole(w, 1)) out.push(`${where} has a weight of ${JSON.stringify(w)} for ${rarity}; a weight is a positive whole number`);
-        const eligible = instance.cards.some((c) => inPrint(c) && c.rarity === rarity && !(pack.leaves ?? []).includes(c.key));
+        const eligible = instance.cards.some((c) => inPrint(c) && !c.eventOnly && c.rarity === rarity && !(pack.leaves ?? []).includes(c.key));
         if (!eligible) out.push(`${where} names ${rarity}, and the pack has no eligible card of that rarity`);
       }
     });
@@ -544,6 +690,7 @@ function packProblems(instance: Instance): string[] {
       const card = instance.cards.find((c) => c.key === (slot.item as { card: string }).card);
       if (!card) out.push(`${who} names a card, and the instance has no such card`);
       else if (!inPrint(card)) out.push(`${who} names a card that is out of print; the machine sells no card that is out of print`);
+      else if (card.eventOnly) out.push(`${who} names an event-only card; an event-only card is found only through its events`);
     }
     else if (!packs.some((p) => p.key === (slot.item as { pack: string }).pack)) out.push(`${who} names a pack, and the instance has no such pack`);
     if (!isWhole(slot.price, 1) || slot.price > INT4_MAX) out.push(`${who} has a price of ${JSON.stringify(slot.price)}; a price is a whole number of hundredths from 1 to ${INT4_MAX}`);
@@ -589,12 +736,44 @@ function cosmeticsProblems(instance: Instance): string[] {
     else if ((l.outcome === 'gear' || l.outcome === 'card') && !l.text.includes('{item}')) out.push(`event line "${l.key}" is a ${l.outcome} line and does not say {item}, the found item's name`);
     if (!(COSMETICS_OUTCOMES as readonly string[]).includes(l.outcome)) out.push(`event line "${l.key}" has the outcome ${JSON.stringify(l.outcome)}; an outcome is line, gear or card`);
   }
+  // A line's rarity and the item it gives; an event is at least as rare as its item (RARITIES' order is the order of rarity).
+  const cards = Array.isArray(instance.cards) ? instance.cards : [];
+  for (const l of lines) {
+    if (l.rarity !== undefined && !RARITIES.includes(l.rarity)) out.push(`event line "${l.key}" has the rarity ${JSON.stringify(l.rarity)}; a rarity is ${RARITIES.slice(0, -1).join(', ')} or ${RARITIES.at(-1)}`);
+  }
+  for (const l of lines) {
+    if (l.item === undefined) continue;
+    if (l.outcome === 'line') { out.push(`event line "${l.key}" is a line event and names the item "${l.item}"; only a gear or card event gives an item`); continue; }
+    if (l.outcome !== 'gear' && l.outcome !== 'card') continue;
+    const found = l.outcome === 'gear' ? gear.find((g) => g.key === l.item) : cards.find((c) => c.key === l.item);
+    if (!found) out.push(`event line "${l.key}" names the ${l.outcome} "${l.item}", and the instance has no such ${l.outcome}`);
+    else if (RARITIES.includes(eventRarity(l)) && RARITIES.indexOf(eventRarity(l)) < RARITIES.indexOf(found.rarity)) out.push(`event line "${l.key}" is ${eventRarity(l)} and names the ${found.rarity} ${l.outcome} "${l.item}"; an event is at least as rare as the item it gives`);
+  }
+  // An event-only item is found only through an event line; with the odds readable, that line must sit at a rarity eventRarity weighs.
+  const weighed = cosmeticsRule(instance.settings?.cosmetics) === null ? instance.settings?.cosmetics?.events?.eventRarity : undefined;
+  const findable = (l: EventLine) => !weighed || (weighed[eventRarity(l)] ?? 0) > 0;
+  for (const g of gear) {
+    if (!g.eventOnly) continue;
+    const named = lines.filter((l) => l.outcome === 'gear' && l.item === g.key);
+    if (!named.length) out.push(`gear "${g.key}" is event-only and no event line names it, so it could never be found`);
+    else if (!named.some(findable)) out.push(`gear "${g.key}" is event-only and no event line at a rarity events.eventRarity weighs names it, so it could never be found`);
+  }
+  for (const c of cards) {
+    if (!c.eventOnly || c.retired) continue;
+    const named = lines.filter((l) => l.outcome === 'card' && l.item === c.key);
+    if (!named.length) out.push(`card "${c.key}" is event-only and no event line names it, so it could never be found`);
+    else if (!named.some(findable)) out.push(`card "${c.key}" is event-only and no event line at a rarity events.eventRarity weighs names it, so it could never be found`);
+  }
   // Settings are checked on their own; the odds read here only once they hold.
   const events = instance.settings?.cosmetics?.events;
   if (cosmeticsRule(instance.settings?.cosmetics) === null && events) {
     for (const o of COSMETICS_OUTCOMES) if (!lines.some((l) => l.outcome === o)) out.push(`the events' outcome "${o}" has no event line, and a Random Event that picks it would have nothing to say`);
-    for (const rarity of Object.keys(events.gearRarity)) if (!gear.some((g) => g.rarity === rarity)) out.push(`events.gearRarity names ${rarity}, and the instance has no gear of that rarity`);
-    for (const rarity of Object.keys(events.cardRarity)) if (!instance.cards.some((c) => c.rarity === rarity)) out.push(`events.cardRarity names ${rarity}, and the instance has no card of that rarity`);
+    for (const o of COSMETICS_OUTCOMES) {
+      const mine = lines.filter((l) => l.outcome === o);
+      if (mine.length && !mine.some((l) => (events.eventRarity[eventRarity(l)] ?? 0) > 0)) out.push(`the events' outcome "${o}" has no event line at a rarity events.eventRarity weighs, and a Random Event that picks it would have nothing to say`);
+    }
+    for (const rarity of Object.keys(events.gearRarity)) if (!gear.some((g) => g.rarity === rarity && !g.eventOnly)) out.push(`events.gearRarity names ${rarity}, and the instance has no gear of that rarity that can be drawn`);
+    for (const rarity of Object.keys(events.cardRarity)) if (!instance.cards.some((c) => c.rarity === rarity && !c.eventOnly)) out.push(`events.cardRarity names ${rarity}, and the instance has no card of that rarity that can be drawn`);
   }
   return out;
 }
@@ -616,7 +795,7 @@ export function instanceProblems(instance: Instance): string[] {
   for (const c of instance.cards) {
     if (c.stack !== undefined && !isWhole(c.stack, 1)) out.push(`card "${c.key}" stacks ${JSON.stringify(c.stack)}; a stack is a whole number, at least 1`);
     out.push(...surfaceProblems(c));
-    out.push(...playProblems(c, new Set(instance.reactions.map((r) => r.key))), ...reachProblems(c, instance.settings), ...drawProblems(c), ...driveProblems(c, instance.settings), ...needsMessageProblems(c));
+    out.push(...playProblems(c, new Set(instance.reactions.map((r) => r.key))), ...reachProblems(c, instance.settings), ...drawProblems(c), ...driveProblems(c, instance.settings), ...needsMessageProblems(c), ...wrapsProblems(c));
   }
   if (!instance.boards.length) out.push('the instance has no board');
   for (const s of duplicates(instance.boards, (b) => b.slug)) out.push(`board slug "${s}" is used twice`);
@@ -639,9 +818,7 @@ export function instanceProblems(instance: Instance): string[] {
     if (typeof p.key !== 'string' || !/^[a-z][a-z0-9-]*$/.test(p.key)) out.push(`pip style key "${p.key}" is not lowercase words joined by hyphens`);
     for (const part of ['name', 'full', 'empty'] as const) if (typeof p[part] !== 'string' || p[part].trim() === '') out.push(`pip style "${p.key}" has no ${part}`);
   }
-  const title = instance.copy?.announcementsThreadTitle;
-  if (typeof title !== 'string' || title.trim() === '') out.push('the instance has no copy for announcementsThreadTitle');
-  else if (!title.includes('{season}')) out.push('the copy for announcementsThreadTitle does not say which season ({season})');
+  out.push(...copyProblems(instance.copy));
   const settingsSay = settingsProblems(instance.settings);
   out.push(...settingsSay);
   // Every economy number a class or card reads is one the settings hold.
@@ -737,6 +914,7 @@ function playProblems(c: CardRules, reactionKeys: ReadonlySet<string> = new Set(
   if (c.trap !== undefined && play !== 'set') out.push(`${who} has a trap, and only a set card has one`);
   if (play === 'set' && c.trap === undefined) out.push(`${who} is a set card with no trap`);
   if (c.drawsEffect !== undefined && !(c.reaches === undefined || (Array.isArray(c.reaches) && c.reaches.includes('post')))) out.push(`${who} draws an effect and reaches no post; an effect is drawn on a post`);
+  if (c.drawsEffect?.final === true && c.drawsEffect.cleared === undefined) out.push(`${who} says its clear is final and gives no cleared; a clear is read from cleared`);
   if (c.drawsEffect !== undefined && play === 'set') out.push(`${who} draws an effect and is a set card; a set card counts as a back and declares nothing`);
   const beyond = Array.isArray(c.reaches) && c.reaches.some((r) => r !== 'post');
   const postAlone = !beyond;
@@ -1092,6 +1270,20 @@ function drawProblems(c: CardRules): string[] {
   return out;
 }
 
+/** A card that wraps another (design 1.4): one box to a post, on a post alone, since the gift it holds is cast on one. */
+function wrapsProblems(c: CardRules): string[] {
+  if (c.wraps === undefined) return [];
+  const who = `card "${c.key}" wraps a card`;
+  const out: string[] = [];
+  if (c.wraps !== true) out.push(`card "${c.key}" wraps ${JSON.stringify(c.wraps)}; wraps is true or left out`);
+  if (c.play !== undefined && c.play !== 'cast') out.push(`${who}, and a present is a cast card`);
+  if (c.stack !== undefined && c.stack !== 1) out.push(`${who}, and a present stacks at most 1`);
+  if (c.lasts !== undefined) out.push(`${who}, and a present has no time up: nothing returns the gift from a box that wears off`);
+  const reaches = Array.isArray(c.reaches) ? c.reaches : ['post'];
+  if (reaches.length !== 1 || reaches[0] !== 'post') out.push(`${who}, and a card that wraps reaches a post alone`);
+  return out;
+}
+
 /** The longest the words a blank message is refused with may be: the same bound as a caster's own message (MESSAGE_MOST). */
 const NEEDS_MESSAGE_MOST = 200;
 
@@ -1149,60 +1341,109 @@ export const ARC_BEATS_MOST = 24;
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 /**
- * Problems with a persona's arc, mini-arcs and held-back kinds (fangame split design, sections 1 to 3), each naming the predicate that failed in parentheses. The beats are in one
- * order, the arc's and then the mini-arcs': a `beatLanded` names a beat before it (so no two wait on each other), and a role from another beat names a beat before it whose bundle makes it.
- * `authoredMostParts` is `bundleAuthoredMostParts`, null where the settings are not whole enough to say.
+ * Problems with a persona's arc, mini-arcs, aftermath and held-back kinds (fangame split design, sections 1 to 3; arc announcements design, sections 2, 3, 6, 7 and 8b), each naming the
+ * predicate that failed in parentheses. The beats are in one order, the arc's and then the mini-arcs': a `beatLanded` names a beat before it (so no two wait on each other), and a role from
+ * another beat names a beat before it whose bundle makes it. The aftermath is a list of its own, in its own order, played by a successor: its conditions reach this persona's own beats through
+ * `of: 'predecessor'`, which no other beat may use. `authoredMostParts` is `bundleAuthoredMostParts` and `titleMost` is `titleMaxLength`, each null where the settings are not whole enough to say.
  */
-function arcProblems(who: string, p: Persona, authoredMostParts: number | null): string[] {
+function arcProblems(who: string, p: Persona, authoredMostParts: number | null, titleMost: number | null): string[] {
   const out: string[] = [];
-  const lists: [string, unknown][] = [['arc', p.arc], ['miniArcs', p.miniArcs], ['holdsBack', p.holdsBack]];
+  const lists: [string, unknown][] = [['arc', p.arc], ['miniArcs', p.miniArcs], ['aftermath', p.aftermath], ['holdsBack', p.holdsBack]];
   for (const [name, list] of lists) if (list !== undefined && !Array.isArray(list)) out.push(`${who} has ${name} that is no list (isArray)`);
   const arc = Array.isArray(p.arc) ? p.arc : [];
   const minis = Array.isArray(p.miniArcs) ? p.miniArcs : [];
-  const beats = [...arc.map((b) => ({ b, mini: false })), ...minis.map((b) => ({ b, mini: true }))];
-  if (beats.length > ARC_BEATS_MOST) out.push(`${who} has ${beats.length} beats between its arc and mini-arcs, more than the ${ARC_BEATS_MOST} the tick reads for one persona (atMost(${ARC_BEATS_MOST}))`);
-  const at = new Map<string, number>();
-  beats.forEach(({ b }, i) => { if (isObj(b) && typeof b.key === 'string' && !at.has(b.key)) at.set(b.key, i); });
-  for (const k of duplicates(beats.filter(({ b }) => isObj(b)), ({ b }) => String(b.key))) out.push(`${who}: beat "${k}" is used twice (isUnique)`);
-  const bundleOf = (key: string) => beats[at.get(key) ?? -1]?.b.bundle;
-  /** A role of a template's part, from another beat: `{role, beat}`; the beat is the persona's, its bundle makes the role, and (for a part) it comes before the beat that names it. */
-  const ref = (pre: string, r: Record<string, unknown>, from: number, mustPrecede: boolean): string | null => {
+  const after = Array.isArray(p.aftermath) ? p.aftermath : [];
+  // Each beat has a place: its list (the arc and mini-arcs are one order, the aftermath another) and its index in it.
+  const own = [...arc.map((b) => ({ b, mini: false, after: false })), ...minis.map((b) => ({ b, mini: true, after: false }))];
+  const beats = [...own, ...after.map((b) => ({ b, mini: false, after: true }))];
+  if (beats.length > ARC_BEATS_MOST) out.push(`${who} has ${beats.length} beats between its arc, mini-arcs and aftermath, more than the ${ARC_BEATS_MOST} the tick reads for one persona (atMost(${ARC_BEATS_MOST}))`);
+  const indexOf = (list: { b: Beat }[]) => {
+    const m = new Map<string, number>();
+    list.forEach(({ b }, i) => { if (isObj(b) && typeof b.key === 'string' && !m.has(b.key)) m.set(b.key, i); });
+    return m;
+  };
+  // Arc and aftermath keys are separate namespaces: an aftermath beat's events are recorded as `after:<predecessor key>:<key>`, so a key may repeat across the two.
+  const at = indexOf(own);
+  const atAfter = indexOf(beats.filter((x) => x.after));
+  for (const list of [own, beats.filter((x) => x.after)]) for (const k of duplicates(list.filter(({ b }) => isObj(b)), ({ b }) => String(b.key))) out.push(`${who}: beat "${k}" is used twice (isUnique)`);
+  const bundleIn = (list: { b: Beat }[], i: number) => list[i]?.b.bundle;
+  const afterList = beats.filter((x) => x.after);
+  /** A role of a beat's bundle, `{role, beat}` or `{role, beat, of: 'predecessor'}`; the beat is in the beat's own list (for `of`, the persona's arc and mini-arcs), its bundle makes the role, and (for a part) it comes before. */
+  const ref = (pre: string, r: Record<string, unknown>, from: number, mustPrecede: boolean, inAfter: boolean): string | null => {
     const beat = String(r['beat']);
     const role = String(r['role']);
-    const i = at.get(beat);
+    if (r['of'] !== undefined && r['of'] !== 'predecessor') return `${pre} names role "${role}" of beat "${beat}" with an of that is not the predecessor (oneOf(predecessor))`;
+    const theirs = r['of'] === 'predecessor';
+    if (theirs && !inAfter) return `${pre} names role "${role}" of beat "${beat}" of the predecessor, which only an aftermath beat may (aftermathOnly)`;
+    const i = (theirs || !inAfter ? at : atAfter).get(beat);
     if (i === undefined) return `${pre} names role "${role}" of beat "${beat}", which is no beat of the persona (beatOfPersona)`;
-    const parts = beats[i]!.b.bundle?.parts;
-    if (!Array.isArray(parts) || !parts.some((x) => x.role === role && x.kind === 'createBoard')) return `${pre} names role "${role}" of beat "${beat}", which that beat's bundle never makes (roleMade)`;
-    if (mustPrecede && i >= from) return `${pre} names role "${role}" of beat "${beat}", which is not before it (earlierBeat)`;
+    const parts = bundleIn(theirs || !inAfter ? own : afterList, i)?.parts;
+    if (!Array.isArray(parts) || !parts.some((x) => x.role === role && x.kind === 'createBoard')) return `${pre} names role "${role}" of beat "${beat}", which that beat's bundle never makes (${theirs ? 'roleOfBeat' : 'roleMade'})`;
+    if (mustPrecede && !theirs && i >= from) return `${pre} names role "${role}" of beat "${beat}", which is not before it (earlierBeat)`;
     return null;
   };
+  /** One condition of a beat's unlock or a lead-in's: the catalog's check, then what the persona's own beats make of it. */
+  const condition = (pre: string, c: unknown, i: number, from: number, inAfter: boolean) => {
+    const bad = conditionProblem(c);
+    if (bad) { out.push(`${pre} ${i + 1}: ${bad.said} (${bad.predicate})`); return; }
+    const cond = c as Record<string, unknown>;
+    if (cond['kind'] === 'beatLanded') {
+      const theirs = cond['of'] === 'predecessor';
+      if (theirs && !inAfter) { out.push(`${pre} ${i + 1} waits on "${String(cond['beat'])}" of the predecessor, which only an aftermath beat may (aftermathOnly)`); return; }
+      const to = (theirs || !inAfter ? at : atAfter).get(String(cond['beat']));
+      if (to === undefined) out.push(`${pre} ${i + 1} waits on "${String(cond['beat'])}", which is no beat of the persona (beatOfPersona)`);
+      else if (!theirs && to >= from) out.push(`${pre} ${i + 1} waits on "${String(cond['beat'])}", which is not before it (earlierBeat)`);
+    } else if (cond['kind'] === 'boardActivity') {
+      for (const side of ['board', 'above', 'below']) {
+        const r = cond[side];
+        if (isObj(r)) { const why = ref(`${pre} ${i + 1}`, r, from, false, inAfter); if (why) out.push(why); }
+      }
+    }
+  };
+  /** Every condition a negated `beatLanded` holds from the season's first day: "not yet" is true until the beat lands. */
+  const negated = (pre: string, conds: unknown[]) => {
+    if (conds.length > 0 && conds.every((c) => isObj(c) && c['kind'] === 'beatLanded' && c['not'] !== undefined)) out.push(`${pre} has only conditions that a beat has not landed, which hold from the season's first day (notAllNegated)`);
+  };
+  const text = (pre: string, what: string, v: unknown, most: number | null): void => {
+    if (typeof v !== 'string' || v.trim() === '') out.push(`${pre} has no ${what} (required)`);
+    else if (most !== null && v.length > most) out.push(`${pre} has a ${what} of ${v.length} characters, more than ${most} (atMost(${most}))`);
+  };
   const kinds = MOVE_KINDS.map((k) => k.key);
-  beats.forEach(({ b, mini }, from) => {
+  beats.forEach(({ b, mini, after: inAfter }, k) => {
+    const from = inAfter ? k - own.length : k;
     if (!isObj(b)) { out.push(`${who} has a beat that is no object (isObject)`); return; }
     const pre = `${who} beat "${String(b.key)}"`;
     if (typeof b.key !== 'string' || !BEAT_KEY.test(b.key)) out.push(`${pre} is not a key: lowercase letters, digits, hyphens and underscores, from a letter, at most 40 (isKey)`);
     if (typeof b.brief !== 'string' || b.brief.trim() === '') out.push(`${pre} has no brief: it is the Boss's private intent, shown once the beat unlocks (required)`);
     if (!Array.isArray(b.unlock) || b.unlock.length < 1) out.push(`${pre} has no unlock condition: it needs at least one (atLeast(1))`);
-    else b.unlock.forEach((c: unknown, i: number) => {
-      const bad = conditionProblem(c);
-      if (bad) { out.push(`${pre} unlock ${i + 1}: ${bad.said} (${bad.predicate})`); return; }
-      const cond = c as Record<string, unknown>;
-      if (cond['kind'] === 'beatLanded') {
-        const to = at.get(String(cond['beat']));
-        if (to === undefined) out.push(`${pre} unlock ${i + 1} waits on "${String(cond['beat'])}", which is no beat of the persona (beatOfPersona)`);
-        else if (to >= from) out.push(`${pre} unlock ${i + 1} waits on "${String(cond['beat'])}", which is not before it (earlierBeat)`);
-      } else if (cond['kind'] === 'boardActivity') {
-        for (const side of ['board', 'above', 'below']) {
-          const r = cond[side];
-          if (isObj(r)) { const why = ref(`${pre} unlock ${i + 1}`, r, from, false); if (why) out.push(why); }
-        }
-      }
-    });
+    else { b.unlock.forEach((c: unknown, i: number) => condition(`${pre} unlock`, c, i, from, inAfter)); negated(`${pre} unlock`, b.unlock); }
     if (b.due !== undefined) {
-      if (mini) out.push(`${pre} is a mini-arc and has a due point, which a mini-arc never has (noDueOnMiniArc)`);
+      if (inAfter) out.push(`${pre} is an aftermath beat and has a due point, which an aftermath beat never has (noDueOnAftermath)`);
+      else if (mini) out.push(`${pre} is a mini-arc and has a due point, which a mini-arc never has (noDueOnMiniArc)`);
       else { const bad = dueProblem(b.due); if (bad) out.push(`${pre} due: ${bad.said} (${bad.predicate})`); }
     }
     if (b.repeatable !== undefined && b.repeatable !== false && !mini) out.push(`${pre} is repeatable, which only a mini-arc may be (miniArcOnly)`);
+    if (b.announce !== undefined) {
+      const a = b.announce;
+      if (!isObj(a)) out.push(`${pre} has an announce that is no object (isObject)`);
+      else {
+        text(`${pre} announce`, 'titleHint', a.titleHint, null);
+        text(`${pre} announce`, 'defaultTitle', a.defaultTitle, titleMost);
+        text(`${pre} announce`, 'defaultBody', a.defaultBody, ANNOUNCE_MOST);
+        text(`${pre} announce`, 'defaultPitch', a.defaultPitch, PITCH_MOST);
+        text(`${pre} announce`, 'push', a.push, PUSH_MOST);
+      }
+    }
+    if (b.leadIn !== undefined) {
+      const l = b.leadIn;
+      if (!isObj(l)) out.push(`${pre} has a leadIn that is no object (isObject)`);
+      else {
+        if (!Array.isArray(l.unlock) || l.unlock.length < 1) out.push(`${pre} leadIn has no condition: it needs at least one (nonEmpty)`);
+        else { l.unlock.forEach((c: unknown, i: number) => condition(`${pre} leadIn unlock`, c, i, from, inAfter)); negated(`${pre} leadIn unlock`, l.unlock); }
+        text(`${pre} leadIn`, 'brief', l.brief, LEAD_IN_BRIEF_MOST);
+        text(`${pre} leadIn`, 'mood', l.mood, MOOD_MOST);
+      }
+    }
     const t = b.bundle;
     if (t === undefined) return;
     if (!isObj(t) || !Array.isArray(t.parts)) { out.push(`${pre} has a bundle that is no template with parts (isObject)`); return; }
@@ -1226,8 +1467,8 @@ function arcProblems(who: string, p: Persona, authoredMostParts: number | null):
         if (!isObj(v) || typeof v['role'] !== 'string') continue;
         if (Object.keys(v).length === 1) {
           if (!made.has(v['role'])) out.push(`${at2} names role "${v['role']}", which no earlier part of its bundle makes (roleMade)`);
-        } else if (Object.keys(v).length === 2 && typeof v['beat'] === 'string') {
-          const why = ref(at2, v, from, true);
+        } else if (typeof v['beat'] === 'string' && (Object.keys(v).length === 2 || Object.keys(v).length === 3 && v['of'] !== undefined)) {
+          const why = ref(at2, v, from, true, inAfter);
           if (why) out.push(why);
         }
       }
@@ -1241,6 +1482,120 @@ function arcProblems(who: string, p: Persona, authoredMostParts: number | null):
     if (typeof h.until !== 'string' || !at.has(h.until)) out.push(`${who} holdsBack "${String(h.kind)}" until "${String(h.until)}", which is no beat of the persona (beatOfPersona)`);
   }
   for (const k of duplicates(hb.filter(isObj), (h) => String(h.kind))) out.push(`${who} holdsBack "${k}" is named twice (isUnique)`);
+  return out;
+}
+
+/**
+ * The copy's season titles (0439, 0440; the meetings title is optional) and the Banlist's pair (the outcome posts design, section 8; optional, but both or neither): each title has its words and names
+ * its season, and fills no other token, since copy_of fills `{season}` alone. The ban entry's code line has its words, fills only the four tokens the ban gives it, and links the post it answers
+ * (`{post}` once, inside a `[url=…]`).
+ */
+function copyProblems(copy: Instance['copy']): string[] {
+  const out: string[] = [];
+  const at = copy as unknown as Partial<Record<string, unknown>> | undefined;
+  const absent = (v: unknown): boolean => v === undefined || v === null;
+  if (absent(at?.['banlistThreadTitle']) !== absent(at?.['banlistEntry'])) out.push('the copy for banlistThreadTitle and banlistEntry come as a pair: the Banlist needs both, or neither');
+  for (const key of ['rosterThreadTitle', 'meetingsThreadTitle', 'banlistThreadTitle'] as const) {
+    const title = at?.[key];
+    // The meetings title is optional (Copy.meetingsThreadTitle?; 0439 posts no minutes without it): absent is whole, present is held to the same words. The Banlist's is held in the pair above.
+    if (key !== 'rosterThreadTitle' && absent(title)) continue;
+    if (typeof title !== 'string' || title.trim() === '') { out.push(`the instance has no copy for ${key}`); continue; }
+    if (!title.includes('{season}')) out.push(`the copy for ${key} does not say which season ({season})`);
+    for (const [, token] of title.matchAll(/\{([^{}]*)\}/g)) if (token !== 'season') out.push(`the copy for ${key} uses {${token}}, which that title is never given (it may use {season})`);
+  }
+  const entry = at?.['banlistEntry'];
+  if (!absent(entry)) {
+    if (typeof entry !== 'string' || entry.trim() === '') out.push('the instance has no copy for banlistEntry');
+    else {
+      for (const [, token] of entry.matchAll(/\{([^{}]*)\}/g)) if (!['character', 'days', 'rule', 'post'].includes(token!)) out.push(`the copy for banlistEntry uses {${token}}, which that entry is never given (it may use {character}, {days}, {rule} and {post})`);
+      const linked = [...entry.matchAll(/\[url=([^\]]*)\]/gi)].filter((m) => m[1]!.includes('{post}')).length;
+      if ((entry.match(/\{post\}/g) ?? []).length !== 1 || linked !== 1) out.push('the copy for banlistEntry does not link the post ({post} once, inside a [url=…])');
+    }
+  }
+  return out;
+}
+
+/**
+ * What a move's thread title may fill, exactly what system_line_fill (0437) fills: the Boss and the move's plain words, the Boss's pronoun forms, the rule move's `{rule}`, a board's name
+ * (`{board}`, where the move always has one: it is its required board, or `every board` for a rule), the kind's derived names, and its required params that are not a uuid (a number is
+ * written as its digits). A uuid param is a raw id, and an optional one may be absent: neither is words, and a token for one would stay as written.
+ */
+function threadTitleTokens(kind: { key: string; params: unknown; uuids?: readonly string[]; derived?: readonly string[] }): { fills: Set<string>; raw: Map<string, string>; optional: Set<string> } {
+  const fields = (kind.params as { fields?: Record<string, { optional?: boolean }> }).fields ?? {};
+  const uuids = new Set(kind.uuids ?? []);
+  const fills = new Set<string>(['boss', 'move', ...(kind.derived ?? [])]);
+  const raw = new Map<string, string>();
+  const optional = new Set<string>();
+  for (const [name, rule] of Object.entries(fields)) {
+    if (name === 'board') { if (rule.optional && kind.key !== 'setRule') optional.add(name); else fills.add(name); continue; }
+    if (rule.optional) optional.add(name);
+    else if (uuids.has(name)) raw.set(name, name === 'character' && (kind.derived ?? []).includes('characterName') ? ' (use {characterName})' : '');
+    else fills.add(name);
+  }
+  if (kind.key === 'setRule') { fills.add('board'); fills.add('rule'); }
+  return { fills, raw, optional };
+}
+
+/**
+ * The words the staff board is titled with (0437, Task 8): each move kind's title names only a kind the engine has, is not blank, and fills only the tokens that kind is given; the
+ * handover's title fills `{boss}` and `{season}` alone; each heading and the stock heading are said.
+ */
+function threadWordProblems(sys: SystemContent): string[] {
+  const out: string[] = [];
+  const titles: unknown = sys.threadTitles ?? {};
+  if (typeof titles !== 'object' || titles === null || Array.isArray(titles)) out.push('system.threadTitles is not an object of move kinds to titles');
+  else for (const [kind, title] of Object.entries(titles as Record<string, unknown>)) {
+    const move = MOVE_KINDS.find((m) => m.key === kind);
+    if (!move) { out.push(`system.threadTitles names "${kind}", which is not a move kind`); continue; }
+    if (typeof title !== 'string' || title.trim() === '') { out.push(`the thread title for "${kind}" is blank`); continue; }
+    const { fills, raw, optional } = threadTitleTokens(move);
+    for (const [, token] of title.matchAll(/\{([^{}]*)\}/g)) {
+      const t = token!;
+      if (fills.has(t)) continue;
+      const form = t.startsWith('boss.') ? t.slice('boss.'.length) : undefined;
+      if (form !== undefined && (PRONOUN_FORMS as readonly string[]).includes(form)) continue;
+      if (raw.has(t)) out.push(`the thread title for "${kind}" uses {${t}}, which is a raw id that reads as nothing${raw.get(t)}`);
+      else if (optional.has(t)) out.push(`the thread title for "${kind}" uses {${t}}, which that move may not carry, so the token would stay as written`);
+      else out.push(`the thread title for "${kind}" uses {${t}}, which that move's title is never given (it may use ${[...fills].map((x) => `{${x}}`).join(', ')}, and {boss.they} and the Boss's other pronoun forms)`);
+    }
+  }
+  if (typeof sys.handoverThreadTitle !== 'string' || sys.handoverThreadTitle.trim() === '') out.push('system.handoverThreadTitle is empty; a handover opens its thread with it');
+  else for (const [, token] of sys.handoverThreadTitle.matchAll(/\{([^{}]*)\}/g)) {
+    if (token !== 'boss' && token !== 'season') out.push(`system.handoverThreadTitle uses {${token}}, which a handover is never given (it may use {boss} and {season})`);
+  }
+  for (const list of ['newcomers', 'announced', 'landed', 'reveals'] as const) {
+    const heading = (sys.rosterHeadings as unknown as Partial<Record<string, unknown>> | undefined)?.[list];
+    if (typeof heading !== 'string' || heading.trim() === '') out.push(`system.rosterHeadings has no heading for "${list}"`);
+  }
+  if (typeof sys.rosterStockHeading !== 'string' || sys.rosterStockHeading.trim() === '') out.push('system.rosterStockHeading is empty; an entry whose commentary fails opens under it');
+  return out;
+}
+
+/**
+ * One set of stock lines held to the engine's rules: every standing order has a non-empty list of non-blank lines, no key is for no standing
+ * order, and a line carries only the tokens its key is given. `who` is the persona's key, or null for the instance's own set, which words each problem
+ * (`stock line "moveMet"` or `bot-a's stock line "moveMet"`).
+ */
+function checkStockLines(set: StockLines | undefined, who: string | null): string[] {
+  const out: string[] = [];
+  const name = (key: string) => (who === null ? `stock line "${key}"` : `${who}'s stock line "${key}"`);
+  for (const key of STOCK_LINE_KEYS) {
+    const lines = set?.[key];
+    if (!Array.isArray(lines) || !lines.length || lines.some((l) => typeof l !== 'string' || l.trim() === '')) { out.push(`${name(key)} is missing; every standing order needs at least one line`); continue; }
+    for (const line of lines) {
+      for (const [, token] of line.matchAll(/\{([^{}]*)\}/g)) {
+        const [tokenName, form, ...extra] = token!.split('.');
+        const given = STOCK_LINE_TOKENS[key];
+        if (form !== undefined && given.includes(tokenName!) && (STAFF_TOKENS as readonly string[]).includes(tokenName!)) {
+          if (extra.length || !(PRONOUN_FORMS as readonly string[]).includes(form)) out.push(`${name(key)} uses {${token}}, which is not a pronoun form ({${tokenName}} may take one of: ${PRONOUN_FORMS.join(', ')})`);
+        } else if (!given.includes(token!)) {
+          const staff = form !== undefined && (STAFF_TOKENS as readonly string[]).includes(tokenName!) ? '' : form !== undefined ? ` ({${tokenName}} is a name only; only ${STAFF_TOKENS.map((t) => `{${t}}`).join(' and ')} take a pronoun form)` : '';
+          out.push(`${name(key)} uses {${token}}, which that line is never given (it may use ${given.map((t) => `{${t}}`).join(', ')})${staff}`);
+        }
+      }
+    }
+  }
+  for (const key of Object.keys(set ?? {})) if (!(STOCK_LINE_KEYS as readonly string[]).includes(key)) out.push(`${name(key)} is for no standing order`);
   return out;
 }
 
@@ -1265,7 +1620,7 @@ function systemProblems(instance: Instance): string[] {
   const text = (v: unknown) => typeof v === 'string' && v.trim() !== '';
   for (const p of roster) {
     const who = `persona "${p.key}"`;
-    for (const part of ['name', 'title', 'signature', 'selfPrompt', 'startingHobby', 'temperament', 'persuadedBy'] as const) if (!text(p[part])) out.push(`${who} has no ${part}`);
+    for (const part of ['name', 'title', 'signature', 'selfPrompt', 'startingHobby', 'temperament', 'persuadedBy', 'takesTheCrowd', 'takesACard'] as const) if (!text(p[part])) out.push(`${who} has no ${part}`);
     if (typeof p.title === 'string' && p.title.length > STAFF_TITLE_MAX) out.push(`${who} has a title of ${p.title.length} characters; the seed keeps at most ${STAFF_TITLE_MAX} and cuts the rest in silence`);
     if (typeof p.signature === 'string' && p.signature.length > STAFF_SIGNATURE_MAX) out.push(`${who} has a signature of ${p.signature.length} characters; the seed keeps at most ${STAFF_SIGNATURE_MAX} and cuts the rest in silence`);
     for (const list of ['beats', 'petRules'] as const) if (!Array.isArray(p[list])) out.push(`${who} has no ${list}`);
@@ -1278,7 +1633,8 @@ function systemProblems(instance: Instance): string[] {
     if (p.habits !== undefined) { const why = habitsProblem(p.habits); if (why) out.push(`${who} has habits that fail: ${why}`); }
     if (p.pronouns !== undefined) for (const why of pronounProblems(p.pronouns)) out.push(`${who} has pronouns that fail: ${why}`);
     const authoredMost = instance.settings?.bundleAuthoredMostParts;
-    out.push(...arcProblems(who, p, typeof authoredMost === 'number' && Number.isInteger(authoredMost) ? authoredMost : null));
+    const titleMost = instance.settings?.titleMaxLength;
+    out.push(...arcProblems(who, p, typeof authoredMost === 'number' && Number.isInteger(authoredMost) ? authoredMost : null, typeof titleMost === 'number' && Number.isInteger(titleMost) ? titleMost : null));
     if (p.strictness === undefined || p.strictness === null) out.push(`${who} has no strictness`);
     if (p.inheritsMemoryOf !== undefined && (p.inheritsMemoryOf === p.key || !rosterKeys.has(p.inheritsMemoryOf))) out.push(`${who} inherits the memory of "${p.inheritsMemoryOf}", who is not another persona in the roster`);
     for (const ph of PHASES) {
@@ -1292,6 +1648,7 @@ function systemProblems(instance: Instance): string[] {
     }
     const w = p.weakness;
     if (w?.kind === 'quiz') {
+      if (w.quizBrief !== undefined && (typeof w.quizBrief !== 'string' || w.quizBrief.length > QUIZ_BRIEF_MOST)) out.push(`${who} has a quizBrief that is not text of at most ${QUIZ_BRIEF_MOST} characters`);
       if (!Array.isArray(w.questions) || !w.questions.length) out.push(`${who} has a quiz with no question; a quiz needs at least one question`);
       else w.questions.forEach((q: QuizQuestion, i: number) => {
         const at = `${who}'s quiz question ${i + 1}`;
@@ -1307,6 +1664,18 @@ function systemProblems(instance: Instance): string[] {
       if (!isWhole(w.price, BRIBE_BOUNDS.least) || w.price > BRIBE_BOUNDS.most) out.push(`${who} has a bribe with a price of ${JSON.stringify(w.price)}; a price is a whole number of hundredths from ${BRIBE_BOUNDS.least} to ${BRIBE_BOUNDS.most}`);
       else if (typeof instance.settings?.walletCap === 'number' && w.price > instance.settings.walletCap) out.push(`${who} has a bribe priced at ${w.price}, more than a wallet holds (walletCap ${instance.settings.walletCap}); no one could pay it`);
     } else if (w?.kind !== 'distraction') out.push(`${who} has no weakness: a quiz, a bribe or a distraction`);
+    if (!Array.isArray(p.concessions)) out.push(`${who} has no concessions; every persona carries its own lines for when it is talked down`);
+    else {
+      if (p.concessions.length < CONCESSIONS_LEAST || p.concessions.length > CONCESSIONS_MOST) out.push(`${who} has ${p.concessions.length} concessions; it needs ${CONCESSIONS_LEAST} to ${CONCESSIONS_MOST}`);
+      p.concessions.forEach((c: unknown, i: number) => {
+        const at = `${who}'s concession ${i + 1}`;
+        if (typeof c !== 'string') return void out.push(`${at} is not text; a concession is text`);
+        if (!c.trim()) return void out.push(`${at} is blank; a concession is text`);
+        if (c.length > CONCESSION_MOST) out.push(`${at} is ${c.length} characters; at most ${CONCESSION_MOST}`);
+        const token = /\{[^{}]*\}/g;
+        for (const t of c.match(token) ?? []) if (t !== '{who}') out.push(`${at} uses ${t}; the only token is {who}`);
+      });
+    }
     if (p.voice === undefined) out.push(`${who} has no voice`);
     else if (p.voice !== 'chat' && p.voice !== 'oldVoice') out.push(`${who} has the voice ${JSON.stringify(p.voice)}; a voice is "chat" or "oldVoice"`);
     const v = p.strictness?.visitHours;
@@ -1325,26 +1694,15 @@ function systemProblems(instance: Instance): string[] {
     else if (who !== 'boss' && who !== 'beat' && who !== 'filer' && !rosterKeys.has(who)) out.push(`duty "${d}" is assigned to "${who}", who is not "boss", "beat", "filer" or a staff member in the roster`);
   }
   for (const key of Object.keys(duties)) if (!(DUTIES as readonly string[]).includes(key)) out.push(`the duties name "${key}", which is not a duty`);
-  for (const key of STOCK_LINE_KEYS) {
-    const lines = sys.stockLines?.[key];
-    if (!Array.isArray(lines) || !lines.length || lines.some((l) => typeof l !== 'string' || l.trim() === '')) { out.push(`stock line "${key}" is missing; every standing order needs at least one line`); continue; }
-    for (const line of lines) {
-      for (const [, token] of line.matchAll(/\{([^{}]*)\}/g)) {
-        const [name, form, ...extra] = token!.split('.');
-        const given = STOCK_LINE_TOKENS[key];
-        if (form !== undefined && given.includes(name!) && (STAFF_TOKENS as readonly string[]).includes(name!)) {
-          if (extra.length || !(PRONOUN_FORMS as readonly string[]).includes(form)) out.push(`stock line "${key}" uses {${token}}, which is not a pronoun form ({${name}} may take one of: ${PRONOUN_FORMS.join(', ')})`);
-        } else if (!given.includes(token!)) {
-          const staff = form !== undefined && (STAFF_TOKENS as readonly string[]).includes(name!) ? '' : form !== undefined ? ` ({${name}} is a name only; only ${STAFF_TOKENS.map((t) => `{${t}}`).join(' and ')} take a pronoun form)` : '';
-          out.push(`stock line "${key}" uses {${token}}, which that line is never given (it may use ${given.map((t) => `{${t}}`).join(', ')})${staff}`);
-        }
-      }
-    }
+  out.push(...checkStockLines(sys.stockLines, null));
+  for (const p of roster) {
+    // One plain problem for a persona with no set at all, where checkStockLines would list every key as missing (or fail on a non-object).
+    if (p.stockLines === undefined || p.stockLines === null || typeof p.stockLines !== 'object') out.push(`${p.key} has no stock lines; every persona speaks its own line at every standing order`);
+    else out.push(...checkStockLines(p.stockLines, p.key));
   }
-  for (const key of Object.keys(sys.stockLines ?? {})) if (!(STOCK_LINE_KEYS as readonly string[]).includes(key)) out.push(`stock line "${key}" is for no standing order`);
   if (typeof sys.nameStyle !== 'function') out.push('system.nameStyle is not a function');
   if (typeof sys.nameStyleBrief !== 'string' || sys.nameStyleBrief.trim() === '') out.push('system.nameStyleBrief is empty; the meeting\'s prompt needs the name style in words');
-  if (typeof sys.announcementsTitle !== 'string' || sys.announcementsTitle.trim() === '') out.push('system.announcementsTitle is empty; the seed makes The System\'s announcements thread from it, and with none no move can land');
+  out.push(...threadWordProblems(sys));
   for (const key of ['feeds', 'realWorld', 'scrubWords', 'wheelhouse'] as const) if (!Array.isArray(sys[key])) out.push(`the instance has no system.${key} list`);
   if (Array.isArray(sys.scrubWords)) {
     for (const w of sys.scrubWords) {

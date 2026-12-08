@@ -1,3 +1,5 @@
+-- kayfabb-sql: alone
+-- This file holds wall-clock budgets, so it runs with nothing beside it (#1099).
 -- A merge rebuilds its threads in one statement, and the counts follow per statement (supabase/migrations/0312_thread_places_at_scale.sql; final review of PR #450, finding F1).
 --
 -- Landing a mergeBoard rebuilt every thread of the merged board one thread_place() call at a time, the board count and the search copy each following per row, all inside the tick's one
@@ -100,28 +102,37 @@ declare
   calls bigint;
   -- Generous for a cold CI runner (a fresh database ran it in 4.4 s, a warm one in 0.5 s); the per-thread path took 16.9 s here. The call count below is the exact guard.
   bound constant interval := interval '10 seconds';
+  -- The bound is nominal, scaled to the runner by tests.test_budget (docs/plans/2026-12-06-deterministic-e2e-design.md, section 4): `nominal * max(1, reference / REF_NOMINAL)`, the reference timed just before the
+  -- call it judges, and a TRIPWIRE past 2.5 times REF_NOMINAL. REF_NOMINAL is tests.test_budget's own reading on the machine the bound was set: 19.6 ms, the median of five readings on 2026-12-06, an Intel Xeon
+  -- at 2.30 GHz, 4 vCPUs, Postgres 16.15.
+  REF_NOMINAL constant interval := interval '19.6 milliseconds';
+  live interval;
   mv uuid;
 begin
   perform set_config('track_functions', 'all', true);
   perform pg_stat_clear_snapshot();
   q := pg_temp.queue('mergeBoard', jsonb_build_object('board', src, 'into', dst));
+  live := tests.test_budget(bound, REF_NOMINAL);
   t0 := clock_timestamp();
   mv := pg_temp.land(q);
+  set constraints all immediate; set constraints all deferred; -- the commit flush (0455) is part of what a landing costs
   took := clock_timestamp() - t0;
   perform pg_stat_clear_snapshot();
   calls := coalesce((select pg_stat_get_xact_function_calls(fn)), 0);
   raise notice 'landing a mergeBoard over 5000 threads took %; thread_place was called % times', took, calls;
   perform pg_temp.expect(calls < 100, format('thread_place was called %s times for a board of 5,000 threads; the rebuild must be one statement', calls));
-  perform pg_temp.expect(took < bound, format('landing the merge took %s, over the bound of %s', took, bound));
+  perform pg_temp.expect(took < live, format('landing the merge took %s, over the bound of %s (nominal %s)', took, live, bound));
   perform pg_temp.expect((select count(*) from threads where board = dst) = 5000 and not exists (select 1 from threads where board = src), 'the threads did not all join the other board');
   perform pg_temp.expect(not exists (select 1 from post_search p join threads t on t.id = p.thread where p.board <> t.board), 'a post''s search copy is on a board its thread left');
   perform pg_temp.settled('the merge');
 
+  live := tests.test_budget(bound, REF_NOMINAL);
   t0 := clock_timestamp();
   perform pg_temp.reverse(mv);
+  set constraints all immediate; set constraints all deferred; -- the commit flush (0455) is part of what a reversal costs
   took := clock_timestamp() - t0;
   raise notice 'reversing it took %', took;
-  perform pg_temp.expect(took < bound, format('reversing the merge took %s, over the bound of %s', took, bound));
+  perform pg_temp.expect(took < live, format('reversing the merge took %s, over the bound of %s (nominal %s)', took, live, bound));
   perform pg_temp.expect((select count(*) from threads where board = src) = 5000, 'the reversal did not return the threads');
   perform pg_temp.expect(not exists (select 1 from post_search p join threads t on t.id = p.thread where p.board <> t.board), 'a post''s search copy did not come back with its thread');
   perform pg_temp.settled('the reversal');

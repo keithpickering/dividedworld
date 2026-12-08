@@ -39,6 +39,8 @@ const wordsOf = (play: CardPlay): string => (typeof play.config['words'] === 'st
 const phraseOf = (play: CardPlay): string => play.config['phrase'] as string;
 /** The note as a screen reader reads it, in the gap. */
 const heard = (words: string): string => `Note on these words: THIS${words ? ` ${words}` : ''}.`;
+/** The note as a terminal prints it. */
+const labelOf = (words: string): string => (words ? `THIS: ${words}` : 'THIS');
 /** A play in force: not face down, caught, ended by an admin or untaken (the engine hands over only these; this holds it for a card that is handed more). */
 const inForce = (p: CardPlay): boolean => !p.faceDown && !p.caught && !p.reversed && !p.untaken;
 
@@ -48,7 +50,20 @@ function lineHeightOf(el: HTMLElement): number {
   return Number.parseFloat(style.lineHeight) || 1.25 * (Number.parseFloat(style.fontSize) || 16);
 }
 
-export function ThisEffect({ post, plays, show, children }: EffectProps) {
+/**
+ * THIS's arrow as a terminal prints it (the design, section 3), under the line the phrase ends on, climbing from its last letter at
+ * `column` of a line `columns` wide: `^` and `|`, then `|___ label` to the right where it fits, else `label ___|` to the left ending
+ * in the arrow's column, else the arrow stands once more and the label has a line of its own. Every line is padded with leading spaces to its column.
+ */
+export function artOf(column: number, columns: number, label: string): string[] {
+  const at = ' '.repeat(column);
+  const top = [`${at}^`, `${at}|`];
+  if (column + 5 + label.length <= columns) return [...top, `${at}|___ ${label}`];
+  if (column >= label.length + 4) return [...top, `${' '.repeat(column - label.length - 4)}${label} ___|`];
+  return [...top, `${at}|`, label];
+}
+
+export function ThisEffect({ post, plays, show, redrawn, children }: EffectProps) {
   const body = typeof post.currentPayload.body === 'string' ? post.currentPayload.body : '';
   /* A forged quote (the Act's verdict) is a counterfeit, so its words are the poster's own and count (forged-quotes design, section 1). */
   const forged = forgedList(post.currentPayload);
@@ -64,16 +79,35 @@ export function ThisEffect({ post, plays, show, children }: EffectProps) {
 
   const runs = useMemo<TextRun[]>(() => wedges.map(({ play, at }): TextRun => {
     const line = heard(wordsOf(play));
+    /* The plain form: the phrase bright, and the note under its line. It reads the plays' own words and nothing of who cast it. */
+    const plain = { ink: 'bright' as const, below: { label: labelOf(wordsOf(play)), art: artOf } };
     return {
-      start: at.start, end: at.end, key: `this:${play.id}`, z: Z, mode: 'wrap', stands: true,
-      render: ({ text: words, key }) => <span key={key} className="dw-this-hl" data-dw-this-piece={play.id}>{words}</span>,
-      trail: (key) => (
-        <span key={key} ref={gapRef} className="dw-this-gap" data-dw-this-gap={play.id} data-kb-quotable="hidden" data-dw-aside="">
-          <span className="kb-visually-hidden">{line}</span>
-        </span>
-      ),
+      start: at.start, end: at.end, key: `this:${play.id}`, z: Z, mode: 'wrap', plain,
+      render: ({ text: words, drawn, key }) => <span key={key} className="dw-this-hl" data-dw-this-piece={play.id}>{drawn ?? words}</span>,
+      /* A card that redraws the words as plain text opens no gap: the note is its `plain.below`. */
+      ...(redrawn ? null : {
+        stands: true as const,
+        trail: (key: string) => (
+          <span key={key} ref={gapRef} className="dw-this-gap" data-dw-this-gap={play.id} data-kb-quotable="hidden" data-dw-aside="">
+            <span className="kb-visually-hidden">{line}</span>
+          </span>
+        ),
+      }),
     };
-  }), [wedges, gapRef]);
+  }), [wedges, gapRef, redrawn]);
+  /* A receipt, redrawn: a mark at the words' end whose form is a file after the post. */
+  const receiptRuns = useMemo<TextRun[]>(() => {
+    const lost = places.filter((p) => p.at === null);
+    if (!redrawn || lost.length === 0) return [];
+    /* One file, a line for each receipt in play order: two marks would name two files alike. */
+    const lines = lost.map(({ play }) => `${labelOf(wordsOf(play))} ("${phraseOf(play)}")`).join('\n');
+    return [{
+      start: text.length, end: text.length, key: 'this-receipts', z: Z, mode: 'mark',
+      render: ({ key }) => <span key={key} aria-hidden="true" />,
+      plain: { appendix: { name: 'this.txt', text: lines } },
+    }];
+  }, [redrawn, places, text]);
+  const allRuns = useMemo(() => [...runs, ...receiptRuns], [runs, receiptRuns]);
 
   /* What the Lens says: the count, and a line for each play, which names no caster. */
   const view = useMemo<CardView | null>(() => (places.length === 0 ? null : {
@@ -91,7 +125,7 @@ export function ThisEffect({ post, plays, show, children }: EffectProps) {
   const host = useRef<HTMLDivElement>(null);
   const measure = () => {
     const el = host.current;
-    if (!el || wedges.length === 0) return;
+    if (!el || wedges.length === 0 || redrawn) return;
     const box = el.getBoundingClientRect();
     /* Not laid out (folded, or hidden): nothing to read. The observer looks again when the wrapper has a size. */
     if (box.width <= 0) return;
@@ -144,7 +178,7 @@ export function ThisEffect({ post, plays, show, children }: EffectProps) {
     }
   };
   measureNow.current = measure;
-  const layoutKey = JSON.stringify(wedges.map(({ play, at }) => [play.id, at.start, at.end, wordsOf(play)]));
+  const layoutKey = JSON.stringify([redrawn === true, ...wedges.map(({ play, at }) => [play.id, at.start, at.end, wordsOf(play)])]);
   useLayoutEffect(() => { measureNow.current(); }, [layoutKey]);
   useEffect(() => {
     let live = true;
@@ -169,8 +203,8 @@ export function ThisEffect({ post, plays, show, children }: EffectProps) {
   const receipts = places.filter((p) => p.at === null);
   return (
     <div ref={host} className="dw-this">
-      <TextLayer runs={runs}>{children}</TextLayer>
-      {wedges.map(({ play }) => {
+      <TextLayer runs={allRuns}>{children}</TextLayer>
+      {redrawn ? null : wedges.map(({ play }) => {
         const words = wordsOf(play);
         return (
           <div key={play.id} className="dw-this-note" data-dw-this-note={play.id} data-dw-aside="" aria-hidden="true">
@@ -180,7 +214,7 @@ export function ThisEffect({ post, plays, show, children }: EffectProps) {
           </div>
         );
       })}
-      {receipts.map(({ play }) => (
+      {redrawn ? null : receipts.map(({ play }) => (
         <aside key={play.id} className="dw-this-receipt" role="note" data-dw-aside="" data-dw-this-receipt={play.id}>
           {`THIS “${phraseOf(play)}” (edited out)${wordsOf(play) ? ` ${wordsOf(play)}` : ''}`}
         </aside>

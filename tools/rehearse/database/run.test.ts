@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
-import { matches } from "../cron.ts";
+import { matches } from "../../../engine/rules/cron.ts";
 import { rehearse, readWorld, type RunContext } from "../run.ts";
 import type { Scenario } from "../../../engine/rehearsal/types.ts";
 import { DAY_MS, MINUTE } from "../../../engine/rehearsal/generate.ts";
@@ -38,6 +38,11 @@ test("a one-day stub run: a meeting, every job at its minutes, nothing undispatc
       const { conn, timeline } = ctx;
       const day1 = timeline.day1;
       const end = day1 + tiny.days * DAY_MS;
+
+      // The run's connection loads pg-safeupdate once the migrations are in, as each session a deployed instance's `authenticator` opens does
+      // (#1305): a DELETE with no WHERE is refused. On a temporary table, so a run without it loses nothing it reads below.
+      await conn.sql("create temporary table safeupdate_probe (n integer)");
+      await assert.rejects(() => conn.sql("delete from safeupdate_probe"), (e: { code?: string }) => e.code === "21000", "the rehearsal's connection ran a DELETE with no WHERE: pg-safeupdate is not loaded");
 
       // At least one meeting row for day 1.
       const meetings = await conn.sql("select count(*)::int as n from meetings where started_at >= to_timestamp($1 / 1000.0) and started_at < to_timestamp($2 / 1000.0)", [day1, end]);
@@ -133,7 +138,7 @@ test("a filler action that makes runAction answer 500 stops the run with its err
   await assert.rejects(
     rehearse({
       scenario: tiny, mode: "stub", cassetteDir: join(out, "cassette"), runsDir: out,
-      act: async () => ({ status: 500, body: { error: "the action could not be completed; try again" } }),
+      act: async () => ({ status: 500, body: { error: "something went wrong. Try again" } }),
     }),
     /filler.*500/,
   );

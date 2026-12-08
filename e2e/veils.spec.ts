@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { pageViolations } from './axe.ts';
+import { violations } from './axe.ts';
 import { settled } from './settled.ts';
 
 /**
@@ -66,10 +66,10 @@ test('a blind post\'s row, for a third reader, shows no count and none of the ki
 
 test('the author\'s player and the caster each see the totals, and the line says who else does', async ({ page }) => {
   await open(page, VEILS('veiled-and-blind'), 42);
-  await expect(page.locator('#post-42')).toContainText(/Only you and the caster can see these until \w+ \d+, \d+:\d\d\s[AP]M\./u);
+  await expect(page.locator('#post-42')).toContainText(/No other player but the caster can see these until \w+ \d+, \d+:\d\d\s[AP]M\./u);
   await expect(row(page, 42)).toContainText('💀');
   await open(page, VEILS('caster'), 42);
-  await expect(page.locator('#post-42')).toContainText(/Only you and the author can see these until \w+ \d+, \d+:\d\d\s[AP]M\./u);
+  await expect(page.locator('#post-42')).toContainText(/No other player but the author can see these until \w+ \d+, \d+:\d\d\s[AP]M\./u);
   await expect(row(page, 42)).toContainText('💀');
 });
 
@@ -86,6 +86,42 @@ test('the picker on a post offers the kind a card added, under the quadrant it s
   await page.keyboard.press('ArrowDown');
   await expect(hype.getByRole('button', { name: '💀, Hype, added by a card' })).toBeFocused();
 });
+
+/*
+ * A kind a card added makes its quadrant hold another row; the picker's quadrants stay one size, so the cross still runs between them and through
+ * none. On the phone's sheet Hype's fifth kind is a third row, which once made the top row taller than the bottom and laid the cross over Hype's kinds.
+ */
+for (const [board, viewport] of [...BOARDS, ['phone sheet at 412px', { width: 412, height: 915 }]] as const) {
+  test(`with a kind a card added, the picker's quadrants are one size and the cross runs between them, on the ${board}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await open(page, VEILS('reader'), 42);
+    await page.locator('#post-42').getByRole('button', { name: 'React', exact: true }).click();
+    const picker = page.getByRole('dialog', { name: /^React to / });
+    await expect(picker.getByRole('button', { name: '💀, Hype, added by a card' })).toBeVisible();
+    await settled(page, { loops: true });
+    const geometry = await picker.evaluate((el) => {
+      const box = (q: Element) => q.getBoundingClientRect();
+      const quads = [...el.querySelectorAll('.kb-picker-quad')].map(box);
+      const across = box(el.querySelector('[data-kb-cross="across"]')!);
+      const down = box(el.querySelector('[data-kb-cross="down"]')!);
+      const kinds = [...el.querySelectorAll('.kb-picker-kind')].map(box);
+      return { quads, across: across.top + across.height / 2, down: down.left + down.width / 2, kinds: kinds.map((k) => ({ top: k.top, bottom: k.bottom, left: k.left, right: k.right })) };
+    });
+    const [tl, tr, bl, br] = geometry.quads;
+    /* One size: every quadrant as tall as the others. */
+    for (const q of [tr!, bl!, br!]) expect(Math.abs(q.height - tl!.height)).toBeLessThanOrEqual(1);
+    /* The cross across lies in the gap between the rows of quadrants, and the cross down in the gap between the columns. */
+    expect(geometry.across).toBeGreaterThanOrEqual(Math.max(tl!.bottom, tr!.bottom) - 0.5);
+    expect(geometry.across).toBeLessThanOrEqual(Math.min(bl!.top, br!.top) + 0.5);
+    expect(geometry.down).toBeGreaterThanOrEqual(Math.max(tl!.right, bl!.right) - 0.5);
+    expect(geometry.down).toBeLessThanOrEqual(Math.min(tr!.left, br!.left) + 0.5);
+    /* No kind sits on either line. */
+    for (const k of geometry.kinds) {
+      expect(geometry.across < k.top || geometry.across > k.bottom).toBe(true);
+      expect(geometry.down < k.left || geometry.down > k.right).toBe(true);
+    }
+  });
+}
 
 for (const mode of ['light', 'dark'] as const) {
   test(`once Whodunnit? has worn off, the post is under its author's name with the one line, on the ${mode} board`, async ({ page }) => {
@@ -115,7 +151,7 @@ for (const [board, size] of BOARDS) {
     ] as const) {
       test(`${what}: none`, async ({ page }) => {
         await open(page, VEILS(name), post);
-        expect(await pageViolations(page)).toEqual([]);
+        expect(await violations(page)).toEqual([]);
       });
     }
 
@@ -124,27 +160,27 @@ for (const [board, size] of BOARDS) {
       await page.locator('#post-41 .kb-mark[data-kb-card="whodunnit"]').click();
       await expect(page.locator('.kb-lens').first()).toBeVisible();
       await settled(page, { loops: true });
-      expect(await pageViolations(page)).toEqual([]);
+      expect(await violations(page)).toEqual([]);
       await page.keyboard.press('Escape');
       await open(page, VEILS('reader'), 42);
       await page.locator('#post-42').getByRole('button', { name: 'React', exact: true }).click();
       await expect(page.getByRole('dialog', { name: /^React to / })).toBeVisible();
       await settled(page, { loops: true });
-      expect(await pageViolations(page)).toEqual([]);
+      expect(await violations(page)).toEqual([]);
     });
 
     test('the stand-in\'s profile: none', async ({ page }) => {
       await page.goto(VEILS('stand-in-profile'));
       await expect(page.getByRole('heading', { level: 1, name: 'Anonymous' })).toBeVisible({ timeout: 15_000 });
       await settled(page, { loops: true });
-      expect(await pageViolations(page)).toEqual([]);
+      expect(await violations(page)).toEqual([]);
     });
 
     for (const mode of ['light', 'dark'] as const) {
       test(`the worn-off line, on the ${mode} board: none`, async ({ page }) => {
         await open(page, STORY(`boards-22-whodunnit--wore-off-${mode}`), 43);
         await expect(page.locator('#post-43 .dw-whodunnit-wore')).toBeVisible();
-        expect(await pageViolations(page)).toEqual([]);
+        expect(await violations(page)).toEqual([]);
       });
     }
   });

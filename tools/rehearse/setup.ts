@@ -84,12 +84,11 @@ export interface Setup {
   readonly notes: readonly string[];
 }
 
-/** The files a database is built from, in order: the same list the SQL suite reads (tools/test-sql.mjs). */
-async function sqlFiles(): Promise<string[]> {
+/** The SQL suite's runner (tools/test-sql.mjs), which holds the list of files a database is built from and the library its client sessions load. */
+async function suite(): Promise<{ migrationFiles(): string[]; PRELOAD: string }> {
   // A variable specifier: TypeScript does not resolve it, so the .mjs needs no declaration file.
   const where = new URL("../test-sql.mjs", import.meta.url).href;
-  const mod = (await import(where)) as { migrationFiles(): string[] };
-  return mod.migrationFiles();
+  return (await import(where)) as { migrationFiles(): string[]; PRELOAD: string };
 }
 
 const hex = (n: number): string => randomBytes(n).toString("hex");
@@ -124,7 +123,16 @@ async function build(cluster: Cluster, admin: Connection, instance: Instance, co
   const conn = await connect(cluster.dir, cluster.port, DATABASE);
   opened(conn);
   const service = conn.db("service");
-  for (const file of await sqlFiles()) await conn.sql(readFileSync(file, "utf8"));
+  const runner = await suite();
+  for (const file of runner.migrationFiles()) await conn.sql(readFileSync(file, "utf8"));
+  /*
+   * From here the connection runs what a deployed instance's clients run (the seed through the service role, every player's call, every
+   * job's), so it loads what each session a deployed `authenticator` opens preloads: pg-safeupdate, which refuses a DELETE or UPDATE with
+   * no WHERE (#1305; PRELOAD in tools/test-sql.mjs, built by scripts/install-safeupdate.sh). Loaded after the migrations, which a
+   * deployed instance runs as postgres without it. `load` lasts for the session, `discard all` included; a cluster without the library
+   * fails setup here, naming it.
+   */
+  await conn.sql(`load '${runner.PRELOAD}'`);
   hold();
 
   await service.rpc("seed_instance", { payload: instanceSeed(instance, conduct) });
@@ -268,14 +276,14 @@ async function writeBossMemory(conn: Connection, instance: Instance, memory: Mem
  * merged over what the seed put there so a tier not named keeps the instance's model. The handlers read the setting from the database
  * each job (`withDatabaseSettings`), so this is before the first job. With no tier named nothing is written.
  */
-export async function writeModelTiers(conn: Connection, tiers: { readonly strong?: string; readonly light?: string }): Promise<void> {
-  const named = { ...(tiers.strong === undefined ? {} : { strong: tiers.strong }), ...(tiers.light === undefined ? {} : { light: tiers.light }) };
+export async function writeModelTiers(conn: Connection, tiers: { readonly strong?: string; readonly steady?: string; readonly light?: string }): Promise<void> {
+  const named = { ...(tiers.strong === undefined ? {} : { strong: tiers.strong }), ...(tiers.steady === undefined ? {} : { steady: tiers.steady }), ...(tiers.light === undefined ? {} : { light: tiers.light }) };
   if (Object.keys(named).length === 0) return;
-  // The settings check (supabase/migrations/0149_card_writes.sql) wants both tiers in the row; with no row to merge over, a lone tier would be refused in its words, so say it in ours.
-  const row = (await conn.sql("select value from settings where key = 'modelTiers'"))[0]?.value as { strong?: unknown; light?: unknown } | undefined;
-  for (const tier of ["strong", "light"] as const) {
+  // The settings check (settings_held, as supabase/migrations/0472_staff_recap_settings.sql left it) wants all three tiers in the row; with no row to merge over, a lone tier would be refused in its words, so say it in ours.
+  const row = (await conn.sql("select value from settings where key = 'modelTiers'"))[0]?.value as { strong?: unknown; steady?: unknown; light?: unknown } | undefined;
+  for (const tier of ["strong", "steady", "light"] as const) {
     if (named[tier as keyof typeof named] === undefined && (typeof row?.[tier] !== "string" || row[tier] === "")) {
-      throw new Error(`The database has no modelTiers setting holding a "${tier}" model, so naming only the other tier would leave "${tier}" missing. Name both --strong and --light.`);
+      throw new Error(`The database has no modelTiers setting holding a "${tier}" model, so naming only the other tiers would leave "${tier}" missing. Name all three: --strong, --steady and --light.`);
     }
   }
   // One statement, so a tier not named keeps the instance's model whatever else the row held. The row inserted is already the merge:

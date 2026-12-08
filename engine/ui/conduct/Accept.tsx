@@ -12,6 +12,7 @@ import { CalmRegion } from '../glass/Calm.tsx';
 import '../account/account.css';
 import './conduct.css';
 import { ConductSections } from './Conduct.tsx';
+import { RefusalLine } from '../glass/RefusalLine.tsx';
 
 export function Accept() {
   const { api, ui } = useKayfa();
@@ -47,7 +48,7 @@ export function Accept() {
           <h1 id="kb-accept-title" ref={heading} tabIndex={-1} className="kb-acct-section-title kb-glass-display">Code of conduct</h1>
           <p className="kb-acct-lead">Before you play on, read the code everyone here plays by and agree to it.</p>
           <ConductSections />
-          {refusal && <p role="alert" className="kb-acct-refusal">{refusal}</p>}
+          {refusal && <RefusalLine className="kb-acct-refusal">{refusal}</RefusalLine>}
           <ButtonRow>
             <GlassButton type="button" kind="primary" busy={busy} onClick={() => void agree()}>I agree</GlassButton>
             <GlassButton busy={busy} onClick={() => void leave()}>Sign out</GlassButton>

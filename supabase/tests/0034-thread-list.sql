@@ -88,7 +88,7 @@ begin
   spun := tests.thread('Spun');
   update threads set origin_act_id = op where id = spun;
   select * into r from thread_list where id = spun;
-  if (r.origin_thread, r.origin_place) is distinct from (older, jsonb_build_object('kind', 'post', 'thread', older, 'title', 'Older', 'seq', (select seq from acts where id = op))) then raise exception 'a spun thread names its origin: %', to_jsonb(r); end if;
+  if (r.origin_thread, r.origin_place) is distinct from (older, jsonb_build_object('kind', 'post', 'thread', older, 'title', 'Older', 'seq', (select seq from acts where id = op), 'board', (select board from threads where id = older))) then raise exception 'a spun thread names its origin: %', to_jsonb(r); end if;
   select * into r from thread_list where id = older;
   if r.origin_thread is not null or r.origin_place is not null then raise exception 'a thread that was not spun has no origin: %', to_jsonb(r); end if;
 
@@ -191,7 +191,7 @@ begin
     raise exception 'character_post_counts shows more than a character and its counters';
   end if;
   -- The backfill is the migration's own statement, kept in a function: counters lost are counted again from the Acts.
-  delete from character_post_counts_base;
+  delete from character_post_counts_base where true;
   perform backfill_character_post_counts();
   if (select posts from character_post_counts where character = a) is distinct from 2 or (select posts from character_post_counts where character = b) is distinct from 1
      or (select spins from character_post_counts where character = a) is distinct from 1 or (select cards from character_post_counts where character = b) is distinct from 1 then
@@ -205,9 +205,9 @@ begin
   if (select posts from character_post_counts where character = a) is distinct from 2 then raise exception 'a player reads the counts'; end if;
   if exists (select 1 from character_post_counts where character = waiting) then raise exception 'a player read the count of a character that has not debuted'; end if;
   -- (The view cannot be written at all, and the stored table is granted to no player.)
-  begin update character_post_counts set posts = 99; raise exception 'a player wrote a count';
+  begin update character_post_counts set posts = 99 where true; raise exception 'a player wrote a count';
   exception when insufficient_privilege or object_not_in_prerequisite_state then null; end;
-  begin update character_post_counts_base set posts = 99; raise exception 'a player wrote a stored count';
+  begin update character_post_counts_base set posts = 99 where true; raise exception 'a player wrote a stored count';
   exception when insufficient_privilege then null; end;
   perform tests.unbecome();
   perform tests.become_anon();

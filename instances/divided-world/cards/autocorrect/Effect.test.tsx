@@ -14,7 +14,7 @@ import { autocorrect } from '../autocorrect.ts';
 import type { Act, EffectState } from '../../../../engine/ui/data/api.ts';
 import type { CardPlay, CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
 import { BbCode } from '../../../../engine/ui/bbcode/render.tsx';
-import { TextLayer, type TextRun } from '../../../../engine/ui/bbcode/layers.tsx';
+import { TextLayer, useTextLayers, type TextRun } from '../../../../engine/ui/bbcode/layers.tsx';
 import * as loop from '../../../../engine/ui/shine/loop.ts';
 import { probe } from '../../../../engine/ui/shine/loop.ts';
 import css from './autocorrect.css?raw';
@@ -24,6 +24,22 @@ import { AutocorrectEffect, LENS } from './Effect.tsx';
 import { GLOSS_ALPHA, GLOSS_RADIUS, glossAt, RESIDUE_TINT, residueInk } from './residue.ts';
 import { readRange } from '../../../../engine/ui/thread/SelectionQuote.tsx';
 import { NO_INK } from '../../../../engine/ui/cards/claims.ts';
+
+/* The sound stack: one-shots and loops are spies, every loop's handle kept by its key and id. */
+const sounds = vi.hoisted(() => {
+  const handles: { key: string; id: string; group: string | undefined; setGain: ReturnType<typeof import('vitest').vi.fn>; stop: ReturnType<typeof import('vitest').vi.fn> }[] = [];
+  const fresh = () => ({
+    play: vi.fn(async (_key: string, _opts?: unknown) => null),
+    loop: vi.fn((key: string, o: { id: string; group?: string }) => {
+      const h = { key, id: o.id, group: o.group, setGain: vi.fn(), stop: vi.fn() };
+      handles.push(h);
+      return h;
+    }),
+    caption: vi.fn(),
+  });
+  return { handles, fresh, now: fresh() };
+});
+vi.mock('../../../../engine/ui/audio/sound.ts', async (original) => ({ ...(await original<typeof import('../../../../engine/ui/audio/sound.ts')>()), useSound: () => sounds.now }));
 
 /* The board's tokens are not in jsdom: the residue's band is a light board's. */
 const boardOf = vi.hoisted(() => ({ now: 'light' as 'light' | 'dark' }));
@@ -53,7 +69,13 @@ const playOf = (n: number, phrase: string, replacement: string): CardPlay => ({ 
 const ok = async (play: string) => ({ ok: true as const, value: { play, savedAt: '2026-11-03T11:00:00.000Z' } });
 const savedOf = (state: unknown): EffectState => ({ state, savedAt: '2026-11-03T10:30:00.000Z', savedBy: 'author' }) as unknown as EffectState;
 
-interface Options { readonly body?: string; readonly plays?: CardPlay[]; readonly states?: Record<string, EffectState>; readonly author?: boolean; readonly save?: EffectProps['save']; readonly moment?: { readonly at: number }; readonly around?: readonly TextRun[]; readonly forged?: readonly string[] }
+interface Options { readonly body?: string; readonly plays?: CardPlay[]; readonly states?: Record<string, EffectState>; readonly author?: boolean; readonly save?: EffectProps['save']; readonly moment?: { readonly at: number }; readonly around?: readonly TextRun[]; readonly forged?: readonly string[]; readonly redrawn?: true; readonly runs?: { now: readonly TextRun[] }; readonly settling?: EffectProps['settling'] }
+
+/** Records the runs laid over the words at this point, for a test that reads what a redrawing card would be given. */
+function Spy({ into }: { readonly into: { now: readonly TextRun[] } }) {
+  into.now = useTextLayers();
+  return null;
+}
 
 function mount(o: Options = {}) {
   const save = vi.fn(o.save ?? (ok as unknown as EffectProps['save']));
@@ -61,8 +83,11 @@ function mount(o: Options = {}) {
   let setBody: (b: string) => void = () => {};
   let setStates: (s: Record<string, EffectState>) => void = () => {};
   let bump: () => void = () => {};
+  let setRedrawn: (b: boolean) => void = () => {};
   function Host() {
     const [body, set] = useState(o.body ?? 'Mario and mario, MARIO! ' + QUOTE);
+    const [redrawn, setR] = useState(o.redrawn === true);
+    setRedrawn = setR;
     const [held, setHeld] = useState(o.states ?? {});
     const [, setN] = useState(0);
     setBody = set;
@@ -70,17 +95,19 @@ function mount(o: Options = {}) {
     bump = () => setN((n) => n + 1);
     const effect = (
       <AutocorrectEffect
-        post={postOf(body, o.forged)} plays={o.plays ?? [playOf(1, 'mario', 'Luigi')]} states={held} released={new Set()} written={new Map()} reader={{ author: o.author ?? false, caster: false }}
-        place="thread" reach="post" still={false} moment={o.moment ?? null} save={save} release={async (play) => ({ ok: true, value: { play, releasedAt: '' } })} show={(v) => { views.push(v); }} met={() => {}}
+        covered={false} obscure={() => {}} settling={o.settling ?? (() => {})}
+        post={postOf(body, o.forged)} plays={o.plays ?? [playOf(1, 'mario', 'Luigi')]} states={held} released={new Set()} written={new Map()} tally={null} reader={{ author: o.author ?? false, caster: false }}
+        place="thread" reach="post" still={false} moment={o.moment ?? null} {...(redrawn ? { redrawn: true as const } : null)} save={save} release={async (play) => ({ ok: true, value: { play, releasedAt: '' } })} show={(v) => { views.push(v); }} met={() => {}}
         ink={NO_INK} holdScreen={() => {}} marks={null} nameOf={() => 'Spritey'} give={async () => ({ ok: false, error: 'no' })} moreGifts={async () => {}} wallet={null}
       >
+        {o.runs ? <Spy into={o.runs} /> : null}
         <BbCode text={body} forged={o.forged} />
       </AutocorrectEffect>
     );
     return o.around ? <TextLayer runs={o.around}>{effect}</TextLayer> : effect;
   }
   const world = renderInWorld(<Host />, { settings: { economy: { 'whoops.price': 100, 'autocorrect.holdHours': 24 } } as never });
-  return { ...world, save, views, edit: (b: string) => act(() => setBody(b)), setStates: (st: Record<string, EffectState>) => act(() => setStates(st)), rerender: () => act(() => bump()) };
+  return { ...world, save, views, edit: (b: string) => act(() => setBody(b)), setStates: (st: Record<string, EffectState>) => act(() => setStates(st)), rerender: () => act(() => bump()), redraw: (on: boolean) => act(() => setRedrawn(on)) };
 }
 const anchors = () => [...document.querySelectorAll<HTMLElement>('[data-kb-ac-anchor]')];
 const buttons = () => anchors().filter((a) => a.tagName === 'BUTTON');
@@ -118,6 +145,8 @@ const sizeOf = (el: Element) => { for (let e: Element | null = el; e; e = e.pare
 let phone: number | null = null;
 /* How much wider every segment is than its text says: a resize that changes a piece's width without changing the line. */
 let grow = 1;
+/* How much narrower a segment's rects read while it wraps (a wrapped run loses the collapsed space at its break) than laid unbroken. */
+let wrapLoss = 0;
 let measures: ReturnType<typeof vi.spyOn>;
 let laid: number[] = [];
 let resizes: { cb: () => void; watching: Set<Element> }[] = [];
@@ -135,11 +164,14 @@ const radials: { args: number[]; stops: [number, string][] }[] = [];
 const resize = () => act(() => { for (const r of resizes) r.cb(); });
 
 beforeEach(() => {
+  sounds.handles.length = 0;
+  sounds.now = sounds.fresh();
   pieceWork.mockClear();
   registrations.register.mockClear();
   registrations.unregister.mockClear();
   phone = null;
   grow = 1;
+  wrapLoss = 0;
   laid = [];
   radials.length = 0;
   paintFails = false;
@@ -160,7 +192,12 @@ beforeEach(() => {
   };
   const canvas = new Proxy(ctx, { get: (t, k) => (k in t ? t[k] : () => {}), set: (t, k, v) => { t[k] = v; return true; } });
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => canvas) as never);
-  measures = vi.spyOn(Element.prototype, 'getClientRects').mockImplementation(function (this: Element) { return (this.hasAttribute('data-kb-ac-seg') ? [rectOf(this)] : []) as unknown as DOMRectList; });
+  measures = vi.spyOn(Element.prototype, 'getClientRects').mockImplementation(function (this: HTMLElement) {
+    if (!this.hasAttribute('data-kb-ac-seg')) return [] as unknown as DOMRectList;
+    const r = rectOf(this);
+    const unbroken = this.style.whiteSpace === 'pre' || this.hasAttribute('data-kb-ac-whole');
+    return [unbroken || !wrapLoss ? r : { ...r, right: r.right - wrapLoss, width: r.width - wrapLoss }] as unknown as DOMRectList;
+  });
   (Range.prototype as unknown as { getClientRects: () => unknown[] }).getClientRects = function (this: Range) {
     return [...document.querySelectorAll('[data-kb-ac-seg], .dw-ac-room')].filter((e) => this.intersectsNode(e)).map((e) => {
       const r = rectOf(e);
@@ -519,6 +556,85 @@ describe('Autocorrect: the room', () => {
   });
 });
 
+describe('Autocorrect: a whole stack', () => {
+  /* Design docs/plans/2026-11-27-autocorrect-whole-strip-design.md: a stack whose footprint fits its line is laid as one unbreakable unit. */
+  const parts = () => [...document.querySelectorAll<HTMLElement>('[data-kb-ac-seg], .dw-ac-room')];
+  const strips = () => parts().filter((e) => e.classList.contains('dw-ac-room') || e.getAttribute('data-kb-ac-seg') === '0-5' || e.getAttribute('data-kb-ac-seg') === '10-15');
+
+  test('a stack whose footprint fits the line has every segment and room whole', () => {
+    /* "Mario" is 50px and its room two 8px spaces: 66px of a 300px line. */
+    mount({ body: 'Mario and mario', plays: [playOf(1, 'mario', 'Luigi')] });
+    expect(rooms()).toHaveLength(2);
+    expect(strips()).toHaveLength(4);
+    for (const e of strips()) expect(e).toHaveAttribute('data-kb-ac-whole');
+    for (const e of parts().filter((x) => !strips().includes(x))) expect(e).not.toHaveAttribute('data-kb-ac-whole');
+  });
+
+  test('a stack wider than its line is not whole', () => {
+    /* Forty letters is 400px of a 300px line. */
+    const phrase = 'abcdefghij abcdefghij abcdefghij abcdefg';
+    mount({ body: `see ${phrase} now`, plays: [playOf(1, phrase, 'Luigi')] });
+    expect(document.querySelectorAll('[data-kb-ac-seg]').length).toBeGreaterThan(0);
+    expect(document.querySelectorAll('[data-kb-ac-whole]')).toHaveLength(0);
+  });
+
+  test('a stack whose words span a newline is not whole, though its footprint fits the line', () => {
+    /* "Mario\nMario" is 100px of a 300px line, but a newline breaks the line, so it cannot lie on one. */
+    mount({ body: 'see Mario\nMario now', plays: [playOf(1, 'Mario\nMario', 'Luigi')] });
+    expect(document.querySelectorAll('[data-kb-ac-seg]').length).toBeGreaterThan(0);
+    expect(document.querySelectorAll('[data-kb-ac-whole]')).toHaveLength(0);
+  });
+
+  test('a stack whose only strip was peeled before this load is not whole', () => {
+    mount({ body: 'Mario', states: { k1: savedOf({ peeled: [0] }) } });
+    expect(document.querySelectorAll('[data-kb-ac-seg]').length).toBeGreaterThan(0);
+    expect(document.querySelectorAll('[data-kb-ac-whole]')).toHaveLength(0);
+  });
+
+  test('a whole stack takes no extra: the room after a resize that fits is the one roomOf sets', () => {
+    const bounds = vi.spyOn(Element.prototype, 'getBoundingClientRect');
+    const lineOf = (w: number) => bounds.mockImplementation(() => ({ x: 0, y: 0, left: 0, top: 0, right: w, bottom: 60, width: w, height: 60, toJSON: () => ({}) }));
+    /* A 55px line: the 66px footprint is wider, and with the room on a second line the last piece lacks, so the room grows. */
+    lineOf(55);
+    phone = 40;
+    mount({ body: 'Mario', plays: [playOf(1, 'mario', 'a Luigi')] });
+    expect(rooms()[0]!.textContent!.length).toBeGreaterThan(5);
+    expect(document.querySelectorAll('[data-kb-ac-whole]')).toHaveLength(0);
+    lineOf(300);
+    resize();
+    expect(document.querySelectorAll('[data-kb-ac-whole]').length).toBeGreaterThan(0);
+    expect(rooms()[0]!.textContent).toBe(' '.repeat(5));
+  });
+});
+
+describe('Autocorrect: a stack at its line\'s threshold', () => {
+  test('a stack that is wider unbroken than its line settles not whole, and stays so, whatever its wrapped read says', () => {
+    /* "Mario" is 50px laid unbroken and 49px while it wraps (the break's collapsed space is lost), with a room of two 8px spaces either way:
+       65px wrapped, 66px unbroken, on a 65px line. */
+    const bounds = vi.spyOn(Element.prototype, 'getBoundingClientRect');
+    bounds.mockImplementation(() => ({ x: 0, y: 0, left: 0, top: 0, right: 65, bottom: 60, width: 65, height: 60, toJSON: () => ({}) }));
+    wrapLoss = 1;
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mount({ body: 'Mario', plays: [playOf(1, 'mario', 'Luigi')] });
+    /* Each layout pass reads the one segment once: the stack settles in at most two passes, and a re-layout adds one and changes nothing. */
+    const passes = () => measures.mock.calls.length;
+    expect(passes()).toBeLessThanOrEqual(2);
+    expect(document.querySelectorAll('[data-kb-ac-whole]')).toHaveLength(0);
+    const shown = document.body.innerHTML;
+    const before = passes();
+    resize();
+    expect(passes() - before).toBe(1);
+    resize();
+    expect(document.querySelectorAll('[data-kb-ac-whole]')).toHaveLength(0);
+    expect(document.body.innerHTML).toBe(shown);
+    expect(errors.mock.calls.flat().join(' ')).not.toMatch(/Maximum update depth/u);
+    /* The same stack on a line that holds the unbroken width is whole. */
+    bounds.mockImplementation(() => ({ x: 0, y: 0, left: 0, top: 0, right: 80, bottom: 60, width: 80, height: 60, toJSON: () => ({}) }));
+    resize();
+    expect(document.querySelectorAll('[data-kb-ac-whole]').length).toBeGreaterThan(0);
+  });
+});
+
 describe('Autocorrect: the author\'s hold', () => {
   const NOW = new Date('2026-11-16T12:00:00.000Z');
   const hourAgo = (): CardPlay => ({ ...playOf(1, 'mario', 'Luigi'), playedAt: new Date(NOW.getTime() - 3_600_000).toISOString() });
@@ -613,6 +729,85 @@ describe('Autocorrect: the layout at a busy post\'s scale', () => {
   }, 60_000);
 });
 
+describe('Autocorrect: it says when it has settled', () => {
+  /* An IntersectionObserver the test drives: nothing is reported until `see` says so. */
+  const watching = () => {
+    const watched: { cb: IntersectionObserverCallback; seen: Set<Element> }[] = [];
+    vi.stubGlobal('IntersectionObserver', class {
+      readonly e = { cb: undefined as unknown as IntersectionObserverCallback, seen: new Set<Element>() };
+      constructor(cb: IntersectionObserverCallback) { this.e.cb = cb; watched.push(this.e); }
+      observe(el: Element) { this.e.seen.add(el); }
+      unobserve(el: Element) { this.e.seen.delete(el); }
+      disconnect() { this.e.seen.clear(); }
+      takeRecords() { return []; }
+    });
+    return (el: Element, isIntersecting: boolean) => act(() => { for (const o of watched) if (o.seen.has(el)) o.cb([{ target: el, isIntersecting } as IntersectionObserverEntry], o as unknown as IntersectionObserver); });
+  };
+  const last = (say: ReturnType<typeof vi.fn>) => say.mock.calls.at(-1)?.[0];
+
+  test('is busy until the first piece has drawn, and not busy once it has', () => {
+    const see = watching();
+    const say = vi.fn();
+    mount({ body: 'Mario', settling: say });
+    expect(last(say)).toBe(true);
+    expect(pieces()[0]).not.toHaveAttribute('data-dw-ac-drawn');
+    see(pieces()[0]!.querySelector('canvas')!, true);
+    expect(pieces()[0]).toHaveAttribute('data-dw-ac-drawn');
+    expect(last(say)).toBe(false);
+  });
+
+  test('a piece far from the view has nothing to draw yet, and is not waited on', () => {
+    const see = watching();
+    const say = vi.fn();
+    mount({ body: 'Mario', settling: say });
+    see(pieces()[0]!.querySelector('canvas')!, false);
+    expect(pieces()[0]).not.toHaveAttribute('data-dw-ac-drawn');
+    expect(last(say)).toBe(false);
+  });
+
+  test('says it is done when the canvas cannot be drawn on', () => {
+    const say = vi.fn();
+    const get = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    try { mount({ body: 'Mario', settling: say }); } finally { get.mockRestore(); }
+    expect(last(say)).toBe(false);
+  });
+
+  test('says it is done when the piece goes while it waits', () => {
+    watching();
+    const say = vi.fn();
+    const m = mount({ body: 'Mario', settling: say });
+    expect(last(say)).toBe(true);
+    m.unmount();
+    expect(last(say)).toBe(false);
+  });
+
+  test('the measuring is a busy time of its own: a resize that changes nothing and an edit that moves the tape both end not busy', async () => {
+    const say = vi.fn();
+    const m = mount({ body: 'Mario', settling: say });
+    expect(say.mock.calls.some(([b]) => b === true)).toBe(true);
+    expect(last(say)).toBe(false);
+    say.mockClear();
+    resize();
+    expect(say.mock.calls.map(([b]) => b)).toEqual([true, false]);
+    say.mockClear();
+    m.edit('Mario and Mario and Mario');
+    expect(say.mock.calls.some(([b]) => b === true)).toBe(true);
+    expect(last(say)).toBe(false);
+  });
+
+  test('waits for every piece, and a moment says the same', () => {
+    const see = watching();
+    const say = vi.fn();
+    mount({ body: 'Mario and Mario', moment: MOMENT, settling: say });
+    const cvs = pieces().map((p) => p.querySelector('canvas')!);
+    expect(cvs.length).toBeGreaterThan(1);
+    see(cvs[0]!, true);
+    expect(last(say)).toBe(true);
+    for (const cv of cvs.slice(1)) see(cv, true);
+    expect(last(say)).toBe(false);
+  });
+});
+
 describe('Autocorrect: the tape', () => {
   test('each live strip is drawn as a piece over the post, with its paper drawn and the writing on it', () => {
     mount({ body: 'Mario', plays: [playOf(1, 'mario', 'Luigi')] });
@@ -621,7 +816,7 @@ describe('Autocorrect: the tape', () => {
     expect(piece.closest('.dw-ac-tape')).toHaveAttribute('aria-hidden', 'true');
     expect(piece.querySelector('canvas')).not.toBeNull();
     expect(piece.querySelector('.dw-ac-ink')).toHaveTextContent('Luigi');
-    expect(piece).toHaveAttribute('data-kb-ac-drawn');
+    expect(piece).toHaveAttribute('data-dw-ac-drawn');
     expect(Number(piece.style.zIndex)).toBe(1);
   });
 
@@ -1606,5 +1801,300 @@ describe('Autocorrect: the glue and the buzz', () => {
     const before = Number.parseFloat(stuckOnPage()[0]!.split('-')[0]!);
     for (let i = 0; i < 20; i++) { move(piece, Math.min(wide(piece) - 3, Number.parseFloat(stuckOnPage()[0]!.split('-')[0]!) + 12)); await pass(16); }
     expect(Number.parseFloat(stuckOnPage()[0]!.split('-')[0]!)).toBeGreaterThan(before);
+  });
+});
+
+describe('Autocorrect: the plain form', () => {
+  const ran = (o: Options) => { const runs = { now: [] as readonly TextRun[] }; mount({ body: 'mario and mario', ...o, runs }); return runs.now; };
+  const formed = (rs: readonly TextRun[]) => rs.filter((r) => r.plain);
+
+  test('each run of a strip still stuck prints the replacement in brackets, in reverse video', () => {
+    const rs = formed(ran({}));
+    expect(rs.map((r) => [r.start, r.end, r.plain])).toEqual([[0, 5, { text: '[Luigi]', ink: 'inverse' }], [10, 15, { text: '[Luigi]', ink: 'inverse' }]]);
+  });
+  test('a strip the author peeled whole carries none, and the strip still stuck keeps its own', () => {
+    const rs = formed(ran({ states: { k1: savedOf({ peeled: [0] }) } }));
+    expect(rs.map((r) => r.start)).toEqual([10]);
+  });
+  test('a strip peeled half still prints its replacement', () => {
+    const rs = formed(ran({ states: { k1: savedOf({ peeled: [], stuck: { 0: [[0.25, 0.75, 0]] } }) } }));
+    expect(rs.map((r) => r.start)).toEqual([0, 10]);
+  });
+  test('every strip peeled: no run carries a form', () => {
+    expect(formed(ran({ states: { k1: savedOf({ peeled: [0, 1] }) } }))).toEqual([]);
+  });
+  test('a strip cut by another prints its replacement once, in its first run', () => {
+    const rs = ran({ body: 'big mario cat', plays: [playOf(1, 'big mario cat', 'Wario'), playOf(2, 'mario', 'Luigi')] });
+    expect(formed(rs).map((r) => r.plain!.text)).toEqual(['[Wario]', '[Luigi]', '']);
+  });
+  test('a lower strip that starts under a higher one still prints its replacement once, where it first shows', () => {
+    const rs = ran({ body: 'big mario cat', plays: [playOf(1, 'mario cat', 'Wario'), playOf(2, 'big mario', 'Luigi')] });
+    expect(formed(rs).map((r) => r.plain!.text)).toEqual(['[Luigi]', '', '[Wario]']);
+  });
+  test('redrawn: no tape, no pieces, no residue, no room and no anchors are drawn, and the runs still carry their forms', () => {
+    const runs = { now: [] as readonly TextRun[] };
+    mount({ body: 'mario and mario', redrawn: true, runs, states: { k1: savedOf({ peeled: [0] }) } });
+    expect(document.querySelector('.dw-ac-tape')).toBeNull();
+    expect(pieces()).toEqual([]);
+    expect(anchors()).toEqual([]);
+    expect(rooms()).toEqual([]);
+    expect(document.querySelector('canvas')).toBeNull();
+    expect(formed(runs.now).map((r) => r.start)).toEqual([10]);
+    expect(document.querySelector('[data-kb-ac-seg]')).not.toBeNull();
+  });
+  test('redrawn: nothing is measured', () => {
+    mount({ body: 'mario and mario', redrawn: true });
+    expect(measures).not.toHaveBeenCalled();
+  });
+  test('released from a redrawing card, the tape is measured and drawn again, with no resize', () => {
+    const m = mount({ body: 'mario and mario', redrawn: true });
+    expect(pieces()).toEqual([]);
+    m.redraw(false);
+    expect(pieces().length).toBeGreaterThan(0);
+    expect(anchors().length).toBeGreaterThan(0);
+  });
+  test('not redrawn, the tape draws as before', () => {
+    mount({ body: 'mario and mario' });
+    expect(document.querySelector('.dw-ac-tape')).not.toBeNull();
+    expect(anchors().length).toBeGreaterThan(0);
+  });
+});
+
+describe('Autocorrect: the sounds', () => {
+  const down = (el: Element, x: number, id = 1) => fireEvent.pointerDown(el, { clientX: x, clientY: 5, pointerId: id, pointerType: 'mouse', button: 0, isPrimary: true });
+  const move = (el: Element, x: number, id = 1) => fireEvent.pointerMove(el, { clientX: x, clientY: 5, pointerId: id, pointerType: 'mouse' });
+  const up = (el: Element, id = 1) => fireEvent.pointerUp(el, { pointerId: id, pointerType: 'mouse' });
+  const played = (key: string) => sounds.now.play.mock.calls.filter((c) => c[0] === key);
+  const loopsOf = (key: string) => sounds.handles.filter((h) => h.key === key);
+  /* A reader's hand pulls the strip steadily out for `frames` frames. */
+  const pull = async (piece: HTMLElement, frames: number, step: number) => {
+    down(piece, 2);
+    for (let i = 1; i <= frames; i++) { move(piece, 2 + i * step); await pass(16); }
+  };
+
+  test('a press with no move plays the pick-up at once, not on the let-go', async () => {
+    vi.useFakeTimers();
+    mount({ body: 'Mario' });
+    const piece = pieces()[0]!;
+    down(piece, 2);
+    await pass(16);
+    expect(played('autocorrect.peek-start')).toHaveLength(1);
+    up(piece);
+    await pass(1000);
+    expect(played('autocorrect.peek-start')).toHaveLength(1);
+    expect(['autocorrect.peek-fast-1', 'autocorrect.peek-fast-2'].flatMap((k) => played(k))).toHaveLength(0);
+  });
+
+  test('a reader\'s slow drag plays the pick-up once, and starts the peek loop and holds it', async () => {
+    vi.useFakeTimers();
+    mount({ body: 'Mario' });
+    const piece = pieces()[0]!;
+    await pull(piece, 24, 1.2);
+    const starts = ['autocorrect.peek-fast-1', 'autocorrect.peek-fast-2'].flatMap((k) => played(k));
+    expect(starts).toHaveLength(0);
+    expect(played('autocorrect.peek-start')).toHaveLength(1);
+    expect(played('autocorrect.peek-start')[0]![1]).toEqual({ group: 'autocorrect', voices: 2 });
+    const peeks = loopsOf('autocorrect.peek');
+    expect(peeks).toHaveLength(1);
+    expect(peeks[0]!.id).toMatch(/^autocorrect:.+:peek$/u);
+    expect(peeks[0]!.group).toBeUndefined();
+    expect(peeks[0]!.setGain.mock.calls.at(-1)![0]).toBeGreaterThan(0);
+    up(piece);
+  });
+
+  test('pointer moves 50 ms apart are read at their own pace: a slow drag plays no start sound', async () => {
+    vi.useFakeTimers();
+    mount({ body: 'Mario' });
+    const piece = pieces()[0]!;
+    down(piece, 2);
+    for (let i = 1; i <= 8; i++) { move(piece, 2 + i * 8); await pass(50); }
+    expect(played('autocorrect.peek-fast-1')).toHaveLength(0);
+    expect(played('autocorrect.peek-fast-2')).toHaveLength(0);
+    up(piece);
+  });
+
+  test('pointer moves 150 ms apart are still read as a slow drag', async () => {
+    vi.useFakeTimers();
+    mount({ body: 'Mario' });
+    const piece = pieces()[0]!;
+    down(piece, 2);
+    await pass(16);
+    for (let i = 1; i <= 6; i++) { move(piece, 2 + i * 8); await pass(150); }
+    expect(played('autocorrect.peek-fast-1')).toHaveLength(0);
+    expect(played('autocorrect.peek-fast-2')).toHaveLength(0);
+    up(piece);
+  });
+
+  test('a pause of a second mid-drag, then a slow move, does not jump the peek loop to full gain', async () => {
+    vi.useFakeTimers();
+    mount({ body: 'Mario' });
+    const piece = pieces()[0]!;
+    await pull(piece, 24, 1.2);
+    const h = loopsOf('autocorrect.peek')[0]!;
+    await pass(1000);
+    expect(h.setGain.mock.calls.at(-1)![0]).toBe(0);
+    move(piece, 2 + 24 * 1.2 + 2);
+    await pass(20);
+    const gain = h.setGain.mock.calls.at(-1)![0] as number;
+    /* 2 px read over at most one moving frame (MOVE_MS, 33 ms) is about 60 px/s, a fifth of full: well under the full gain a quick pull reaches. */
+    expect(gain).toBeGreaterThan(0);
+    expect(gain).toBeLessThan(0.3);
+    expect(['autocorrect.peek-fast-1', 'autocorrect.peek-fast-2'].flatMap((k) => played(k))).toHaveLength(0);
+    up(piece);
+  });
+
+  test('a press held still before a quick drag plays a fast take: the rest is not read as the drag\'s time', async () => {
+    vi.useFakeTimers();
+    mount({ body: 'Mario' });
+    const piece = pieces()[0]!;
+    down(piece, 2);
+    await pass(300);
+    for (let i = 1; i <= 3; i++) { move(piece, 2 + i * 15); await pass(16); }
+    expect(['autocorrect.peek-fast-1', 'autocorrect.peek-fast-2'].flatMap((k) => played(k))).toHaveLength(1);
+    expect(played('autocorrect.peek-start')).toHaveLength(1);
+    up(piece);
+  });
+
+  test('a slow drag that turns quick plays a fast take as it speeds up, after the pick-up', async () => {
+    vi.useFakeTimers();
+    mount({ body: 'Mario' });
+    const piece = pieces()[0]!;
+    await pull(piece, 24, 1.2);
+    expect(played('autocorrect.peek-start')).toHaveLength(1);
+    for (let i = 1; i <= 6; i++) { move(piece, 2 + 24 * 1.2 + i * 12); await pass(16); }
+    expect(['autocorrect.peek-fast-1', 'autocorrect.peek-fast-2'].flatMap((k) => played(k))).toHaveLength(1);
+    up(piece);
+  });
+
+  test('a second fast peek, long after the first, plays a fast take again', async () => {
+    vi.useFakeTimers();
+    mount({ body: 'Mario' });
+    const piece = pieces()[0]!;
+    const fast = () => ['autocorrect.peek-fast-1', 'autocorrect.peek-fast-2'].flatMap((k) => played(k));
+    await pull(piece, 3, 30);
+    up(piece);
+    await pass(2000);
+    expect(fast()).toHaveLength(1);
+    await pull(piece, 3, 30);
+    expect(fast()).toHaveLength(2);
+    up(piece);
+  });
+
+  test('the author\'s pointer pick plays the pick sound once', async () => {
+    vi.useFakeTimers();
+    mount({ author: true, body: 'Mario' });
+    const piece = pieces()[0]!;
+    down(piece, 3);
+    await pass(PICK + 200);
+    expect(played('autocorrect.pick')).toHaveLength(1);
+    expect(played('autocorrect.pick')[0]![1]).toEqual({ group: 'autocorrect', voices: 2 });
+    up(piece);
+  });
+
+  test('a pull past what the tape gives tears it and plays the tear', async () => {
+    vi.useFakeTimers();
+    mount({ author: true, body: 'Mario', plays: [playOf(1, 'mario', 'Mr. Mario Mario')] });
+    const piece = pieces()[0]!;
+    down(piece, 3);
+    await pass(PICK + 20);
+    expect(played('autocorrect.tear')).toHaveLength(0);
+    move(piece, wide(piece) - 4);
+    await pass(3000);
+    expect(played('autocorrect.tear')).toHaveLength(1);
+    expect(played('autocorrect.tear')[0]![1]).toEqual({ group: 'autocorrect', voices: 2 });
+    expect(played('autocorrect.pop'), 'a torn roll falls with the tear\'s sound, not the pop').toHaveLength(0);
+    up(piece);
+  });
+
+  test('the author\'s hold at an end sounds the corner loop while the corner lifts, and lets it go once the pick is up', async () => {
+    vi.useFakeTimers();
+    mount({ author: true, body: 'Mario' });
+    const piece = pieces()[0]!;
+    down(piece, 3);
+    await pass(100);
+    expect(loopsOf('autocorrect.corner'), 'nothing before the corner shows').toHaveLength(0);
+    await pass(400);
+    const corner = loopsOf('autocorrect.corner');
+    expect(corner).toHaveLength(1);
+    expect(corner[0]!.id).toMatch(/^autocorrect:.+:corner$/u);
+    expect(corner[0]!.setGain.mock.calls.at(-1)![0]).toBeGreaterThan(0.5);
+    await pass(PICK + 1500);
+    expect(played('autocorrect.pick')).toHaveLength(1);
+    expect(corner[0]!.setGain.mock.calls.at(-1)![0]).toBe(0);
+    up(piece);
+  });
+
+  test('a strip peeled to its end plays the pop once, as its roll falls off', async () => {
+    vi.useFakeTimers();
+    mount({ author: true, body: 'Mario' });
+    await hold(buttons()[0]!, through(wide(pieces()[0]!)));
+    expect(played('autocorrect.pop')).toHaveLength(1);
+    expect(played('autocorrect.pop')[0]![1]).toEqual({ group: 'autocorrect', voices: 2 });
+    expect(played('autocorrect.tear')).toHaveLength(0);
+    letGo(buttons()[0]!);
+  });
+
+  test('a key pick plays the pick sound and still says so', async () => {
+    vi.useFakeTimers();
+    mount({ author: true, body: 'Mario' });
+    await hold(buttons()[0]!, PICK + 100);
+    expect(played('autocorrect.pick')).toHaveLength(1);
+    expect(document.querySelector('[data-kb-report]')!.textContent).toBe('Picked. Keep holding to peel.');
+    letGo(buttons()[0]!);
+  });
+
+  test('a post nobody touches starts no loop and plays nothing', async () => {
+    vi.useFakeTimers();
+    mount({ body: 'Mario' });
+    await pass(3000);
+    expect(sounds.now.loop).not.toHaveBeenCalled();
+    expect(sounds.now.play).not.toHaveBeenCalled();
+  });
+
+  test('a held hand goes silent at once, and the loop is stopped once IDLE_MS has passed with it', async () => {
+    vi.useFakeTimers();
+    mount({ body: 'Mario' });
+    const piece = pieces()[0]!;
+    await pull(piece, 24, 1.2);
+    const h = loopsOf('autocorrect.peek')[0]!;
+    expect(h.stop).not.toHaveBeenCalled();
+    /* A hand held still on the strip goes silent at once, and its loop is kept for a while. */
+    await pass(200);
+    expect(h.setGain.mock.calls.at(-1)![0]).toBe(0);
+    expect(h.stop).not.toHaveBeenCalled();
+    /* The hand lets go; the peek stays up, then lays itself down, and the loops fall silent. */
+    up(piece);
+    await pass(5000);
+    expect(h.setGain.mock.calls.at(-1)![0]).toBe(0);
+    expect(h.stop).toHaveBeenCalledWith(120);
+    expect(h.stop).toHaveBeenCalledTimes(1);
+  });
+
+  test('a loop held at zero is stopped only after a full second, and a new move starts a fresh one', async () => {
+    vi.useFakeTimers();
+    mount({ body: 'Mario' });
+    const piece = pieces()[0]!;
+    await pull(piece, 24, 1.2);
+    up(piece);
+    await pass(2400);
+    const first = loopsOf('autocorrect.peek')[0]!;
+    await pass(3000);
+    expect(first.stop).toHaveBeenCalledTimes(1);
+    await pull(piece, 24, 1.2);
+    expect(loopsOf('autocorrect.peek').length).toBeGreaterThan(1);
+    up(piece);
+  });
+
+  test('unmounting stops every loop the post started, at once', async () => {
+    vi.useFakeTimers();
+    const m = mount({ body: 'Mario' });
+    const piece = pieces()[0]!;
+    await pull(piece, 24, 1.2);
+    expect(sounds.handles.length).toBeGreaterThan(0);
+    m.unmount();
+    for (const h of sounds.handles) expect(h.stop).toHaveBeenCalledWith(0);
+    const calls = sounds.handles.map((h) => h.stop.mock.calls.length);
+    await pass(5000);
+    expect(sounds.handles.map((h) => h.stop.mock.calls.length)).toEqual(calls);
   });
 });

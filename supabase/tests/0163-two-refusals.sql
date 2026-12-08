@@ -3,8 +3,8 @@
 
 create function pg_temp.first_window() returns void language plpgsql as $$
 begin
-  update settlements set starts_at = starts_at - interval '100 years', ends_at = ends_at - interval '100 years';
-  delete from settlement_claims;
+  update settlements set starts_at = starts_at - interval '100 years', ends_at = ends_at - interval '100 years' where true;
+  delete from settlement_claims where true;
   if next_settlement_at(now()) is not null then raise exception 'the setup is a season''s first window, with no known end'; end if;
 end $$;
 

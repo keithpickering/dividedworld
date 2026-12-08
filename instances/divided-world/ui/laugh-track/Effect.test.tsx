@@ -12,7 +12,7 @@ import type { Act } from '../../../../engine/ui/data/api.ts';
 import type { CardPlay, CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
 import { viewProblems } from '../../../../engine/ui/cards/lens-words.ts';
 import { BbCode } from '../../../../engine/ui/bbcode/render.tsx';
-import { TextLayer, type TextRun } from '../../../../engine/ui/bbcode/layers.tsx';
+import { TextLayer, useTextLayers, type TextRun } from '../../../../engine/ui/bbcode/layers.tsx';
 import { captions } from '../../../../engine/ui/audio/captions.ts';
 import { fakeSound } from '../../../../engine/ui/audio/test-sound.ts';
 import { resetSound } from '../../../../engine/ui/audio/sound.ts';
@@ -20,11 +20,11 @@ import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
 import { AutocorrectEffect } from '../../cards/autocorrect/Effect.tsx';
 import { sounds } from '../sounds.ts';
 import { seeded } from '../seeded.ts';
-import { DEFAULTS, LaughTrackEffect, __resetPointer } from './Effect.tsx';
+import { DEFAULTS, LaughTrackEffect, __resetMurmur, __resetPointer } from './Effect.tsx';
 import { defaults as instanceDefaults } from '../../settings.ts';
 import type { PlaceSpec } from './watch.ts';
 
-type Off = { (): void; refresh: () => void; pin: (on: boolean) => void };
+type Off = { (): void; refresh: () => void; pin: (on: boolean) => void; cover: (on: boolean) => void };
 const hub = vi.hoisted(() => ({
   mode: 'fake' as 'fake' | 'real',
   specs: [] as unknown[],
@@ -46,7 +46,7 @@ vi.mock('./watch.ts', async (original) => {
     register: (spec: PlaceSpec) => {
       if (hub.mode === 'real') return actual.register(spec);
       hub.specs.push(spec);
-      const off = Object.assign(vi.fn(() => { hub.gone.add(spec); }), { refresh: vi.fn(), pin: vi.fn() });
+      const off = Object.assign(vi.fn(() => { hub.gone.add(spec); }), { refresh: vi.fn(), pin: vi.fn(), cover: vi.fn() });
       hub.offs.push(off);
       return off;
     },
@@ -66,22 +66,34 @@ const postOf = (body: string) => ({ id: 'post-1', character: 'author', kind: 'po
 const CUES = [{ phrase: 'Luigi', sound: 'boo' }, { phrase: 'great', sound: 'cheer' }, { phrase: 'Mario is', sound: 'laugh' }];
 const playOf = (cues: unknown = CUES, seed = 7, id = 'lt1'): CardPlay => ({ id, card: 'laugh-track', layer: 1, caster: 'c1', message: '', config: { cues, seed }, playedAt: '2026-11-11T10:01:00.000Z', post: 'post-1' }) as CardPlay;
 
-interface Options { readonly body?: string; readonly plays?: CardPlay[]; readonly still?: boolean; readonly moment?: { readonly at: number } | null; readonly wrap?: 'none' | 'autocorrect-inside' | 'autocorrect-outside'; readonly posts?: number; readonly place?: 'thread' | 'origin'; readonly sounds?: boolean; readonly cardSettings?: Record<string, number> }
+interface Options { readonly body?: string; readonly plays?: CardPlay[]; readonly still?: boolean; readonly moment?: { readonly at: number } | null; readonly wrap?: 'none' | 'autocorrect-inside' | 'autocorrect-outside'; readonly posts?: number; readonly place?: 'thread' | 'origin'; readonly sounds?: boolean; readonly cardSettings?: Record<string, number>; readonly covered?: boolean; readonly redrawn?: boolean }
 
 const base = (o: Options, views: (CardView | null)[], met: () => void, body: string) => ({
   post: postOf(body), plays: o.plays ?? [playOf()], states: {}, released: new Set<string>(), written: new Map(), reader: { author: false, caster: false },
   place: o.place ?? 'thread', reach: 'post' as const, still: o.still ?? false, moment: o.moment ?? null, save: async () => ({ ok: false as const, error: 'no' }), release: async (play: string) => ({ ok: true as const, value: { play, releasedAt: '' } }),
-  show: (v: CardView | null) => { views.push(v); }, met, holdScreen: () => {}, marks: null, nameOf: () => 'Spritey', give: async () => ({ ok: false as const, error: 'no' }), moreGifts: async () => {}, wallet: null,
+  show: (v: CardView | null) => { views.push(v); }, met, holdScreen: () => {}, settling: () => {}, marks: null, nameOf: () => 'Spritey', give: async () => ({ ok: false as const, error: 'no' }), moreGifts: async () => {}, wallet: null,
 }) as unknown as EffectProps;
+
+/** The runs the effect lays over the post, read from inside its TextLayer: what a redrawer reads `plain` from. */
+let seen: readonly TextRun[] = [];
+const Probe = () => { seen = useTextLayers(); return null; };
+const runs = () => seen.filter((r) => r.key.startsWith('lt:'));
+const plain = (i: number) => runs()[i]!.plain!;
 
 function mount(o: Options = {}) {
   const views: (CardView | null)[] = [];
   const met = vi.fn();
   let setBody: (b: string) => void = () => {};
+  let setCover: (c: boolean) => void = () => {};
+  let setRedrawn: (r: boolean) => void = () => {};
   function Host() {
     const [body, set] = useState(o.body ?? BODY);
     setBody = set;
-    const props = base(o, views, met, body);
+    const [covered, shut] = useState(o.covered ?? false);
+    setCover = shut;
+    const [redrawn, redraw] = useState(o.redrawn ?? false);
+    setRedrawn = redraw;
+    const props = { ...base(o, views, met, body), covered, ...(redrawn ? { redrawn: true as const } : {}) };
     const taped = { ...props, plays: [{ id: 'ac1', card: 'autocorrect', layer: 1, caster: 'c2', message: '', config: { phrase: 'Luigi', replacement: 'Wario' }, playedAt: '2026-11-11T10:02:00.000Z', post: 'post-1' } as CardPlay] };
     const text = <BbCode text={body} />;
     const lt = (children: React.ReactNode) => <LaughTrackEffect {...props}>{children}</LaughTrackEffect>;
@@ -91,14 +103,14 @@ function mount(o: Options = {}) {
           <div key={i} data-post={i}>
             {o.wrap === 'autocorrect-inside' ? lt(<AutocorrectEffect {...taped}>{text}</AutocorrectEffect>)
               : o.wrap === 'autocorrect-outside' ? <AutocorrectEffect {...taped}>{lt(text)}</AutocorrectEffect>
-                : lt(text)}
+                : lt(<>{text}<Probe /></>)}
           </div>
         ))}
       </>
     );
   }
   const world = renderInWorld(<Host />, { ...(o.sounds ? { sounds } : {}), ...(o.cardSettings ? { settings: { cardSettings: o.cardSettings } } : {}) });
-  return { ...world, views, met, edit: (b: string) => act(() => setBody(b)) };
+  return { ...world, views, met, edit: (b: string) => act(() => setBody(b)), cover: (c: boolean) => act(() => setCover(c)), redraw: (r: boolean) => act(() => setRedrawn(r)) };
 }
 const pieces = () => [...document.querySelectorAll<HTMLElement>('.dw-lt-cue')];
 /** The first piece of each place: the buttons, in the page's order. */
@@ -122,6 +134,7 @@ let heard: ReturnType<typeof fakeSoundHub>;
 
 beforeEach(() => {
   __resetPointer();
+  __resetMurmur();
   hub.mode = 'fake'; hub.specs = []; hub.offs = []; hub.gone = new Set(); hub.forgets = 0; hub.gameOn = false; hub.quiets = [];
   heard = fakeSoundHub();
   hub.sound = heard as unknown as typeof hub.sound;
@@ -671,6 +684,129 @@ describe('Laugh Track: the Lens', () => {
   });
 });
 
+describe('Laugh Track: under Console Slog (the chip crowd)', () => {
+  test('every place\'s run carries `plain.near` and `plain.typed`, and no ink until it is heard', () => {
+    mount();
+    expect(runs()).toHaveLength(5);
+    for (const r of runs()) { expect(typeof r.plain?.near).toBe('function'); expect(typeof r.plain?.typed).toBe('function'); expect(r.plain?.ink).toBeUndefined(); }
+  });
+
+  test('typed plays the chip slot of the cue\'s sound once, marks the place heard and prints it bright from then on', () => {
+    const m = mount();
+    act(() => { plain(1).typed!(); });
+    expect(heard.play).toHaveBeenCalledTimes(1);
+    expect(heard.play).toHaveBeenCalledWith('laugh-track.chip-cheer', PLAYED);
+    expect(pieces()[1]).toHaveClass('dw-lt-fired');
+    expect(pieces()[0]).not.toHaveClass('dw-lt-fired');
+    expect(plain(1).ink).toBe('bright');
+    expect(plain(0).ink).toBeUndefined();
+    expect(m.met).toHaveBeenCalledTimes(1);
+    act(() => { plain(0).typed!(); plain(3).typed!(); });
+    expect(heard.play.mock.calls.map((c) => (c as unknown[])[0])).toEqual(['laugh-track.chip-cheer', 'laugh-track.chip-boo', 'laugh-track.chip-laugh']);
+  });
+
+  test('near moves one shared murmur loop: it starts at the first share above 0, follows the nearest, and stops at 0 everywhere', () => {
+    mount();
+    act(() => { plain(0).near!(0); });
+    expect(heard.loop).not.toHaveBeenCalled();
+    act(() => { plain(0).near!(0.5); });
+    expect(heard.loop).toHaveBeenCalledTimes(1);
+    expect(heard.loop).toHaveBeenCalledWith('laugh-track.chip-murmur', { group: 'audience-build', id: 'laugh-track:chip-murmur' });
+    expect(heard.handle.setGain).toHaveBeenLastCalledWith(0.5 * DEFAULTS.murmurMost / 100);
+    act(() => { plain(2).near!(1); });
+    expect(heard.loop).toHaveBeenCalledTimes(1);
+    expect(heard.handle.setGain).toHaveBeenLastCalledWith(DEFAULTS.murmurMost / 100);
+    act(() => { plain(2).near!(0); });
+    expect(heard.handle.setGain).toHaveBeenLastCalledWith(0.5 * DEFAULTS.murmurMost / 100);
+    expect(heard.handle.stop).not.toHaveBeenCalled();
+    act(() => { plain(0).near!(0); });
+    expect(heard.handle.stop).toHaveBeenCalledTimes(1);
+    act(() => { plain(1).near!(0.2); });
+    expect(heard.loop).toHaveBeenCalledTimes(2);
+  });
+
+  test('the murmur stops when the post goes, and when its place is typed', () => {
+    const m = mount();
+    act(() => { plain(0).near!(0.8); });
+    act(() => { plain(0).typed!(); });
+    expect(heard.handle.stop).toHaveBeenCalledTimes(1);
+    act(() => { plain(1).near!(0.8); });
+    m.unmount();
+    expect(heard.handle.stop).toHaveBeenCalledTimes(2);
+  });
+
+  test('under `redrawn` no place is registered with the watcher, and when it is let go the places register', () => {
+    const m = mount({ redrawn: true });
+    expect(pieces()).toHaveLength(5);
+    expect(hub.specs).toHaveLength(0);
+    expect(runs()).toHaveLength(5);
+    m.redraw(false);
+    expect(live()).toHaveLength(5);
+    m.redraw(true);
+    expect(live()).toHaveLength(0);
+  });
+
+  test('two redrawn posts share one murmur: it ends only when every share on the page is 0', () => {
+    const one = mount({ redrawn: true });
+    const first = runs().map((r) => r.plain!);
+    const two = mount({ redrawn: true });
+    const second = runs().map((r) => r.plain!);
+    act(() => { first[0]!.near!(0.5); second[0]!.near!(0.8); });
+    expect(heard.loop).toHaveBeenCalledTimes(1);
+    act(() => { first[0]!.near!(0); });
+    expect(heard.handle.stop).not.toHaveBeenCalled();
+    expect(heard.handle.setGain).toHaveBeenLastCalledWith(0.8 * DEFAULTS.murmurMost / 100);
+    two.unmount();
+    expect(heard.handle.stop).toHaveBeenCalledTimes(1);
+    one.unmount();
+  });
+
+  test('Game sounds toggled while near stops the loop once and starts a new one at the next share', () => {
+    const m = mount({ redrawn: true });
+    act(() => { plain(0).near!(0.5); });
+    expect(heard.loop).toHaveBeenCalledTimes(1);
+    hub.gameOn = true;
+    m.cover(true);
+    expect(heard.handle.stop).toHaveBeenCalledTimes(1);
+    expect(heard.loop).toHaveBeenCalledTimes(2);
+  });
+
+  test('Game sounds toggled with two posts mounted restarts the one loop once', () => {
+    const one = mount({ redrawn: true });
+    const first = runs().map((r) => r.plain!);
+    const two = mount({ redrawn: true });
+    act(() => { first[0]!.near!(0.5); });
+    expect(heard.loop).toHaveBeenCalledTimes(1);
+    hub.gameOn = true;
+    one.cover(true);
+    two.cover(true);
+    expect(heard.handle.stop).toHaveBeenCalledTimes(1);
+    expect(heard.loop).toHaveBeenCalledTimes(2);
+  });
+
+  test('near after typed on the same place adds nothing', () => {
+    mount({ redrawn: true });
+    act(() => { plain(0).typed!(); plain(0).near!(0.9); });
+    expect(heard.loop).not.toHaveBeenCalled();
+  });
+
+  test('letting the redrawer go puts the murmur out', () => {
+    const m = mount({ redrawn: true });
+    act(() => { plain(0).near!(0.8); });
+    m.redraw(false);
+    expect(heard.handle.stop).toHaveBeenCalledTimes(1);
+  });
+
+  test('nothing here reads the reader\'s authorship or cast', () => {
+    const props = base({}, [], () => {}, BODY);
+    const spy = vi.fn(() => false);
+    const reader = Object.defineProperties({}, { author: { get: spy, enumerable: true }, caster: { get: spy, enumerable: true } });
+    renderInWorld(<LaughTrackEffect {...props} redrawn reader={reader as never}><BbCode text={BODY} /><Probe /></LaughTrackEffect>);
+    act(() => { plain(0).near!(0.5); plain(0).typed!(); plain(1).near!(0); });
+    expect(spy).not.toHaveBeenCalled();
+  });
+});
+
 describe('Laugh Track: a play\'s moment', () => {
   test('in a moment its places register, are buttons, and a press on one asks the mixer for the cue', () => {
     const m = mount({ moment: { at: 1 } });
@@ -887,5 +1023,20 @@ describe('Laugh Track: on a real page', () => {
     await step(1000);
     expect(heard.loop).not.toHaveBeenCalled();
     expect(heard.play).not.toHaveBeenCalled();
+  });
+});
+
+describe('Laugh Track: under a curtain', () => {
+  test('every place registered while the post is covered is told it is covered; opening tells each it is not, as a post that just scrolled in', () => {
+    const m = mount({ covered: true });
+    expect(hub.offs.length).toBeGreaterThan(0);
+    for (const o of hub.offs as Off[]) {
+      expect(o.cover, 'covered at registration').toHaveBeenLastCalledWith(true);
+      expect(o.cover).not.toHaveBeenCalledWith(false);
+    }
+    m.cover(false);
+    for (const o of hub.offs as Off[]) expect(o.cover).toHaveBeenLastCalledWith(false);
+    m.cover(true);
+    for (const o of hub.offs as Off[]) expect(o.cover).toHaveBeenLastCalledWith(true);
   });
 });

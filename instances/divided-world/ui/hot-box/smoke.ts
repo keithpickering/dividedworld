@@ -76,7 +76,11 @@ export function holeRadius(boxWidth: number): number {
 }
 
 /** A clearing in the box's px. `leftAt` is null while the pointer is there; `hold` is how long it stays open after it left. */
-export interface Clearing { readonly x: number; readonly y: number; readonly openedAt: number; readonly leftAt: number | null; readonly hold: number }
+export interface Clearing {
+  readonly x: number; readonly y: number; readonly openedAt: number; readonly leftAt: number | null; readonly hold: number;
+  /** The `timeStamp` of the press that opened it, when a press did: that press itself does not get through the clearing it opened (`coveredForPress`). */
+  readonly by?: number;
+}
 
 /** How open a clearing is: 1 while the pointer is there and for `hold` after, then down to 0 over `roll`. Under reduced motion, 1 until it would begin to close, then 0. */
 export function openness(clearing: Clearing, now: number, reduced: boolean): number {
@@ -89,7 +93,11 @@ export function openness(clearing: Clearing, now: number, reduced: boolean): num
 }
 
 /** A point the pointer passed, in the box's px, and when it left it. */
-export interface TrailPoint { readonly x: number; readonly y: number; readonly leftAt: number }
+export interface TrailPoint {
+  readonly x: number; readonly y: number; readonly leftAt: number;
+  /** The `timeStamp` of the press that left it, when a press did. */
+  readonly by?: number;
+}
 
 /** The most points a trail holds: a frame's worth (16 ms) for one wake, and one over. */
 const TRAIL_MAX = Math.ceil(SMOKE.wake / 16) + 1;
@@ -132,6 +140,17 @@ export function covered(x: number, y: number, clearings: readonly Clearing[], ra
 }
 
 /**
+ * Whether a press at a point is on fog ("An obstacle blocks only what it sits on"): `covered` is over `SMOKE.trailHard`, the share forced colors shows its hard discs by, and under forced colors it is
+ * where `hardOpen` finds no disc, so the four ways the smoke is drawn cost a reader the same. A press judges the smoke as it stood just before it: what `press` itself opened (the clearings and trail points whose `by` is its
+ * `timeStamp`) is left out, so a first tap on smoke clears and does not get through.
+ */
+export function coveredForPress(x: number, y: number, clearings: readonly Clearing[], trail: readonly TrailPoint[], radius: number, now: number, reduced: boolean, forced: boolean, press?: number): boolean {
+  const cs = press === undefined ? clearings : clearings.filter((c) => c.by !== press);
+  const ts = press === undefined ? trail : trail.filter((p) => p.by !== press);
+  return forced ? !hardOpen(x, y, cs, ts, radius, now) : covered(x, y, cs, radius, now, reduced, ts) > SMOKE.trailHard;
+}
+
+/**
  * The hard discs forced colors shows the words through, each a full radius: every clearing at least `trailHard` open, and every trail point in the first
  * `trailHard` of its wake. A disc is there or it is not, under reduced motion too: nothing about it fades.
  */
@@ -166,4 +185,21 @@ export function sweepAt(lines: readonly SweepLine[], elapsedMs: number, boxWidth
     return { x: boxWidth, y: last ? (last.top + last.bottom) / 2 : 0, finished: lines.length - 1, done: true };
   }
   return { x: ((t - index * per) / per) * boxWidth, y: (line.top + line.bottom) / 2, finished: index - 1, done: false };
+}
+
+/** Whether a saved state says the post is aired out for good (`{ clean: true }`). */
+export function airedOut(state: unknown): boolean {
+  return typeof state === 'object' && state !== null && !Array.isArray(state) && (state as { clean?: unknown }).clean === true;
+}
+
+/**
+ * How tall the band the author has aired out is, in px of a box `boxHeight` tall (the row, or the content area where there is no row), measured from its top border: the saved share (`{ aired }`,
+ * more than 0 and less than 1) of the height, the whole box for a play aired out clean, and 0 for none or for a state the card would not keep. The band is
+ * the area's full width, and no smoke is drawn, cleared into, or masked over in it.
+ */
+export function airedTop(state: unknown, boxHeight: number): number {
+  if (!(Number.isFinite(boxHeight) && boxHeight > 0)) return 0;
+  if (airedOut(state)) return boxHeight;
+  const aired = typeof state === 'object' && state !== null ? (state as { aired?: unknown }).aired : undefined;
+  return typeof aired === 'number' && aired > 0 && aired < 1 ? aired * boxHeight : 0;
 }

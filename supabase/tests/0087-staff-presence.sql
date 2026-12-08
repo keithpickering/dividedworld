@@ -94,7 +94,7 @@ begin
 
   -- Not a private fact: the persona's listing is the same whether or not a player character is polling there.
   box := pg_temp.look('thread', t1, ann);
-  delete from presence;
+  delete from presence where true;
   if pg_temp.names(pg_temp.look('thread', t1, ann)) is distinct from array[boss] or pg_temp.look('thread', t1, ann) -> 'names' -> 0 ->> 'staff' is distinct from 'true' then
     raise exception 'a persona''s listing depends on a player: %', pg_temp.look('thread', t1, ann);
   end if;

@@ -12,6 +12,7 @@ import { fractionWords, shareWords } from '../../../engine/ui/copy-words.ts';
 import glassData from './glass.json';
 import { cardsUi } from './cards.ts';
 import { quadrantLabels } from './quadrant-labels.ts';
+import { stanceLabels } from './stance-labels.ts';
 import { cards as instanceCards } from '../cards/index.ts';
 import { packsUi } from './packs.ts';
 import { sounds } from './sounds.ts';
@@ -22,6 +23,8 @@ import blueSteel from './themes/blue-steel.css?url';
 import blueSteelPreview from './themes/blue-steel.css?preview';
 import midnight from './themes/midnight.css?url';
 import midnightPreview from './themes/midnight.css?preview';
+import minimalGreen from './themes/minimal-green.css?url';
+import minimalGreenPreview from './themes/minimal-green.css?preview';
 import hotRod from './themes/hot-rod.css?url';
 import hotRodPreview from './themes/hot-rod.css?preview';
 import hotDebateFire from './themes/hot-debate/fire.gif?url';
@@ -30,11 +33,16 @@ import fanSite from './themes/fan-site.css?url';
 import fanSitePreview from './themes/fan-site.css?preview';
 import coinUrl from './icon/coin.svg?url';
 import cardBackCanvas from './card-back/art.webp?url';
+import throbberStrip from './throbber/flip.webp?url';
 import pipFull from './pips/default-full.svg?url';
 import pipEmpty from './pips/default-empty.svg?url';
 import gabe from './avatars/gabe.png?url';
 import fangameSquare from './avatars/fangame-square.webp?url';
 import fangamePortrait from './avatars/fangame-portrait.webp?url';
+import ontopicSquare from './avatars/ontopic-square.webp?url';
+import ontopicPortrait from './avatars/ontopic-portrait.webp?url';
+import qualityControlSquare from './avatars/quality-control-square.webp?url';
+import qualityControlPortrait from './avatars/quality-control-portrait.webp?url';
 import { hintWords } from './hint-words.ts';
 import { trapStruckWords } from './trap-words.ts';
 import { onboarding } from './onboarding.ts';
@@ -43,9 +51,26 @@ import strategyGuide from '../guide/strategy-guide.md?raw';
 import { hints } from '../guide/hints.ts';
 import { conduct } from './conduct.ts';
 import { defaults } from '../settings.ts';
+import { credits } from './credits.ts';
+import { secretEmojiUi } from './secret-emoji/index.ts';
+import { HOT_DEBATE_CREDIT } from './hot-debate-credit.ts';
+
+/* Restates instances/divided-world/LICENSE.md in the glass's plain words, in the guide's Markdown (engine/ui/guide/markdown.ts). */
+const licenseTerms = `Everything Divided World made for this site (its code, its words, its pictures, its prompts and its personas) is offered under either of these, whichever you pick:
+
+- the [GNU Affero General Public License](https://www.gnu.org/licenses/agpl-3.0.html), version 3 or any later version, or
+- [Creative Commons Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/).
+
+The credit Creative Commons asks for is "Divided World (https://dw.gripe)". That is the preferred line.
+
+Files made by others are under their own terms, listed below with their makers.
+
+The Snuckles image's license covers that image only and grants no rights in the Snuckles character, created by Keith Pickering, Elliot Wallis and Jacob Stacy. Nintendo's characters and marks that appear in the fan art are Nintendo's and are not licensed here.
+
+The sounds were made with ElevenLabs and are used here under ElevenLabs' terms; they are not offered for reuse.`;
 
 /** The font files, as URLs the bundler gives them, by their path under this folder. */
-const FONT_URLS = import.meta.glob<string>('./fonts/*.woff2', { query: '?url', import: 'default', eager: true });
+const FONT_URLS = import.meta.glob<string>('./fonts/*.{woff2,woff,ttf,otf}', { query: '?url', import: 'default', eager: true });
 
 /**
  * The glass, from glass.json (the contrast guard reads the same file): each font's `file`, a path
@@ -183,7 +208,7 @@ export const settingsRead: Readonly<Record<string, readonly NumberSetting[]>> = 
 });
 
 export const instanceUi: InstanceUi = Object.freeze({
-  /* The house theme, then four tributes (themes/): each a stylesheet of tokens, the picker's miniature read from the same file. */
+  /* The house theme, then five tributes (themes/): each a stylesheet of tokens, the picker's miniature read from the same file. */
   themes: Object.freeze([
     { key: 'house', name: 'House', href: theme, modes: 'both' as const, preview: themePreview },
     { key: 'blue-steel', name: 'Blue Steel', href: blueSteel, modes: 'light' as const, preview: blueSteelPreview },
@@ -194,18 +219,13 @@ export const instanceUi: InstanceUi = Object.freeze({
       still: hotDebateFireStill,
       height: 56,
       clear: 40,
-      credit: Object.freeze({
-        work: 'Animated fire',
-        author: 'Nevit Dilmen',
-        source: 'https://commons.wikimedia.org/wiki/File:Animated_fire_by_nevit.gif',
-        license: 'CC BY-SA 3.0',
-        licenseUrl: 'https://creativecommons.org/licenses/by-sa/3.0/',
-      }),
+      credit: HOT_DEBATE_CREDIT,
     }) },
-    // Fan Site's name is open (the board look design, Open); it ships as "Fan Site" until the owner names it.
-    { key: 'fan-site', name: 'Fan Site', href: fanSite, modes: 'dark' as const, preview: fanSitePreview },
+    { key: 'fan-site', name: 'Fan Site', href: fanSite, modes: 'dark' as const, preview: fanSitePreview, toy: () => import('./fan-site-toy/Toy.tsx') },
+    { key: 'minimal-green', name: 'Minimal Green', href: minimalGreen, modes: 'dark' as const, preview: minimalGreenPreview },
   ]),
   quadrantLabels,
+  stanceLabels,
   // The React board's quadrants, each in a class's glass colors.
   quadrantClasses: Object.freeze({
     excitedNegative: 'heel',
@@ -229,12 +249,17 @@ export const instanceUi: InstanceUi = Object.freeze({
   },
   copy: Object.freeze({
     siteName: 'Divided World',
-    siteTagline: 'dw.gripe',
+    siteTagline: 'dw.gripe · message board',
     // Who speaks for the board: the glass names no one but these (the board look design, section 7).
     roleWord: 'The Boss',
     staffWord: 'The staff',
     gameWord: 'the game',
     staffBoardTag: 'Staff post here; you react and spin',
+    // A staff pin on the board, and the admin's unpin on the Machine screen (the arc announcements design, section 4): plain words.
+    stickyPrefix: 'Sticky:',
+    adminStaffPins: 'Pinned staff threads',
+    adminUnpin: 'Unpin',
+    adminUnpinRefused: 'That thread has no live pin.',
     // The footer's 80 by 15 badges: pairs of short words, decoration in the footer's pixel face (Silkscreen, fonts/).
     badges: Object.freeze([Object.freeze(['Game', 'On'] as const), Object.freeze(['Masks', 'On'] as const), Object.freeze(['Kilter', 'Off'] as const)]),
     // A card's kind tag: a Move is cast (or set face down), a Reversal is only set face down, a Gimmick is used face up on your own post, character or thread.
@@ -242,7 +267,47 @@ export const instanceUi: InstanceUi = Object.freeze({
     // What the log and the machine's group label call the shop, in plain words; the sign draws one of `marquees`.
     shopName: 'Vending Machine',
     // The sign's names, one picked each time the Vending screen opens (decoration; none claims anything untrue; at most 20 characters each).
-    marquees: Object.freeze(['FRESH BEEF', 'HAVE U SEEN LUIGI?', 'FAT WARIOS PLZ', 'HAHA, GACHA!', 'FORK IT OVER', 'RIZZY DRINKS', 'YOU EARNED IT', 'GO OFF, JOKER', 'NO SCALPING', 'JUST THIS ONCE', "LET 'EM HAVE IT", 'TCG-WHIZ', 'I CHOOSE YOU!', 'DO NOT SHAKE', 'LOST THE GAME', 'HAPPY TO HELP', 'JUST GLAD 2B HERE', 'WATCHIN U EAT', 'ORB FREAK', '<3 OF THE CARDS', 'YOUR BEST VEND', '[404 NOT FOUND]']),
+    marquees: Object.freeze([
+      'FRESH BEEF',
+      'HAVE YOU SEEN LUIGI?',
+      'FAT WARIOS PLZ',
+      'HAHA, GACHA!',
+      'FORK IT OVER',
+      'RIZZY DRINKS',
+      'YOU EARNED IT',
+      'GO OFF, JOKER',
+      'NO SCALPING',
+      'JUST THIS ONCE',
+      "LET 'EM HAVE IT",
+      'TCG WHIZ',
+      'I CHOOSE YOU!',
+      'DO NOT SHAKE',
+      'LOST THE GAME',
+      'HAPPY TO HELP',
+      'JUST GLAD 2B HERE',
+      'WATCHIN U EAT',
+      'ORB FREAK',
+      'HEART OF THE CARDS',
+      'YOUR BEST VEND',
+      '[404: NOT FOUND]',
+      "I'M DIFFERENT",
+      'ARE YOU STILL THERE?',
+      "HEY, GOOD LOOKIN'",
+      'LET YOURSELF COOK',
+      'MAKE ME FEEL ALIVE',
+      'BRIBES ACCEPTED',
+      'DO YOU LIKE IT HERE?',
+      'SO COLD.....',
+      "IT'S DARK IN HERE",
+      'EXPENSIVE CARDBOARD',
+      'NO REFUNDS',
+      'SALTY OR SWEET?',
+      'SOMETHING SWEET?',
+      'CRAVING SALT?',
+      "THEY'LL ALL SEE...",
+      "NICE DAY, ISN'T IT?",
+      "SO UH, HOW'S LIFE?",
+    ]),
     // The Settings board's words for Motion (docs/research/2026-10-29-two-worlds/11-settings.html).
     reducedMotionCard: 'Stick Around still snaps you back, only instantly.',
     /* What the glass calls a Mod Bot where the Lens names its role (the Mod Bots design, section 9). */
@@ -253,11 +318,19 @@ export const instanceUi: InstanceUi = Object.freeze({
   pips: Object.freeze({ default: { full: pipFull, empty: pipEmpty } }),
   /* The developer persona's picture, by the key the instance's rules name (index.ts, `developer`). */
   avatars: Object.freeze({ gabe }),
-  /* The staff personas' pictures, by roster key (FanGaME, the first Boss). */
-  staffAvatars: Object.freeze({ fangame: Object.freeze({ square: fangameSquare, portrait: fangamePortrait }) }),
+  /* The staff personas' pictures, by roster key: FanGaME, the first Boss, then ONTOPIC 5.0 and QC-1000, the first staff. */
+  staffAvatars: Object.freeze({
+    fangame: Object.freeze({ square: fangameSquare, portrait: fangamePortrait }),
+    ontopic: Object.freeze({ square: ontopicSquare, portrait: ontopicPortrait }),
+    'quality-control': Object.freeze({ square: qualityControlSquare, portrait: qualityControlPortrait }),
+  }),
   glass,
   cards: cardsUi,
+  /* The row's layers, outermost first (the fold is outside all of them): each task that adds a card that covers or fills the row adds its key here. */
+  rowOrder: Object.freeze(['tune-it-out', 'its-curtains', 'hot-box', 'adflock']),
   packs: packsUi,
+  /* The secret emoji pool's pictures (ui/secret-emoji/); empty until the owner adds one with `npm run secret-emoji`. */
+  secretEmoji: secretEmojiUi,
   /* The laugh track: the audience's sounds, each with its caption (sounds.ts). */
   sounds,
   gear: gearUi,
@@ -265,10 +338,13 @@ export const instanceUi: InstanceUi = Object.freeze({
   /* The back of a card wears the favicon's coin (the owner's word, 2026-11-07). */
   /* The back's picture holds the coin, raised and glowing; the mark is still given, for a back drawn without it. */
   cardBack: { mark: coinUrl, canvas: cardBackCanvas },
+  throbber: { strip: throbberStrip, frames: 10 },
   onboarding,
   frontDoor,
   /* The Strategy Guide's Markdown and Gabe's hint for each class (guide/); tools/check-guide.mjs holds both to the instance. */
   guide: Object.freeze({ markdown: strategyGuide, hints }),
   /* The code of conduct (conduct.ts), version 1: the words are the instance's, the page at /conduct the glass's. */
   conduct,
+  /* Where the source can be had (AGPL section 13), the site's terms (restating LICENSE.md) and its credits, which /license lists. */
+  licensing: Object.freeze({ source: 'https://github.com/keithpickering/dividedworld', terms: licenseTerms, credits }),
 });

@@ -23,6 +23,9 @@ export const ui: CardUi = {
   summary: 'Splats a post in your ink. Readers scrub it; only the author can wash it.',
   Effect: WhoopsEffect,
   ConfigForm: WhoopsConfigForm,
+  sounds: [
+    'sponge.drag', 'sponge.pops', 'sponge.drips', 'whoops.goop', 'whoops.splat',
+  ],
   /* The play form's name for what a long post adds, said from the rules' own numbers. */
   surcharge: (settings: Settings) => {
     const e = settings.economy;

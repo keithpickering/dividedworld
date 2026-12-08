@@ -29,7 +29,6 @@ import chadPortrait from '../avatars/robochad_portrait.jpg?url';
 import chadSquare from '../avatars/robochad_square.jpg?url';
 import deerPortrait from '../avatars/deer_portrait.jpg?url';
 import deerSquare from '../avatars/deer_square.jpg?url';
-import joshPicture from '../avatars/human.jpg?url';
 import dguyPortrait from '../avatars/dguy_portrait.jpg?url';
 import dguySquare from '../avatars/dguy_square.jpg?url';
 import LINES from './staff-lines.json';
@@ -40,12 +39,13 @@ const HOUR = 3_600_000;
 /** When the film's cast revealed their classes: a fixed day, so the postbit's dated line reads the same for every visitor. */
 const REVEALED_AT = '2026-10-03T12:00:00Z';
 
-/** The film's cast: the five made-up characters the thread is written by, each with its name, rank, post count, revealed class and avatars. */
+/** The film's cast: the five made-up characters the thread is written by, each with its name, rank, post count, revealed class and avatars. Human Josh has none, so he is drawn as his initial
+ * (the engine's draw for a persona with no picture); the picture he had could not be licensed (docs/plans/2026-11-25-licensing-design.md, section 3). */
 export const FILM_CAST: readonly FrontDoorCharacter[] = Object.freeze([
   Object.freeze({ key: 'snuckles', name: 'Snuckles', rank: 0, posts: 2817, revealed: Object.freeze({ class: 'jabroni', at: REVEALED_AT }), avatarPortrait: snucklesPortrait, avatarSquare: snucklesSquare }),
   Object.freeze({ key: 'wholesome', name: 'Chadluminum', rank: 3, posts: 1204, revealed: Object.freeze({ class: 'face', at: REVEALED_AT }), avatarPortrait: chadPortrait, avatarSquare: chadSquare }),
   Object.freeze({ key: 'accountant', name: 'Serious Deer', rank: 2, posts: 388, revealed: Object.freeze({ class: 'technician', at: REVEALED_AT }), avatarPortrait: deerPortrait, avatarSquare: deerSquare }),
-  Object.freeze({ key: 'roboto', name: 'Human Josh', rank: 1, posts: 212, revealed: Object.freeze({ class: 'heel', at: REVEALED_AT }), avatarPortrait: joshPicture, avatarSquare: joshPicture }),
+  Object.freeze({ key: 'roboto', name: 'Human Josh', rank: 1, posts: 212, revealed: Object.freeze({ class: 'heel', at: REVEALED_AT }) }),
   Object.freeze({ key: 'tweener', name: 'D-Guy', rank: 4, posts: 1224, revealed: Object.freeze({ class: 'tweener', at: REVEALED_AT }), avatarPortrait: dguyPortrait, avatarSquare: dguySquare }),
 ]);
 
@@ -103,6 +103,11 @@ function wave(y: number, x0: number, x1: number, amp: number, n = 24): [number, 
     return [Math.round((x0 + (x1 - x0) * t) * 1e4) / 1e4, Math.round((y + amp * Math.sin(t * Math.PI * 2)) * 1e4) / 1e4] as [number, number];
   });
 }
+
+/** The box a stage wall is drawn in, in ems: a post body three times as wide as it is tall, at the board's 15px. */
+const WALL_BOX = { w: 60, h: 20 } as const;
+/** Shares of that box (0 to 1, across and down) as ems from the box's center, a group's own units. */
+const ems = (points: [number, number][]): [number, number][] => points.map(([x, y]) => [Math.round((x - 0.5) * WALL_BOX.w * 100) / 100, Math.round((y - 0.5) * WALL_BOX.h * 100) / 100]);
 
 /** Seeds the world on `fake`, for `instance`. */
 export function buildStage(fake: Fake, instance: Instance, options: StageOptions): Made {
@@ -166,9 +171,9 @@ export function buildStage(fake: Fake, instance: Instance, options: StageOptions
   fake.seed.visitEnd(visit, { outcome: 'filed', line: 'Two stars. Filed.', at: day + 1.2 * HOUR });
   fake.seed.infraction(visit, { points: 6, at: day + 1.2 * HOUR });
   /* A post whose one use is off camera: the title cards' strip of tape is a real Autocorrect, landed on this post's "friends" and copied from it (tools/hype/shot-cards.mjs). */
-  fake.seed.post(thread, who('Chadluminum'), 'We are all friends here.', { at: day + 1.4 * HOUR });
-  const scenes = { kind: 7, recount: 8, review: 9, joke: 10, appeal: 11, filed: 12, friends: 13 };
-  void [kind, recount, review];
+  /* Named by the Act each is, never by a number: the Mod's outcome post under `filed` is a post of the thread too, and takes its place. */
+  const friends = fake.seed.post(thread, who('Chadluminum'), 'We are all friends here.', { at: day + 1.4 * HOUR });
+  const scenes = { kind: fake.seed.seqOf(kind), recount: fake.seed.seqOf(recount), review: fake.seed.seqOf(review), joke: fake.seed.seqOf(joke), appeal: fake.seed.seqOf(appeal), filed: fake.seed.seqOf(filed), friends: fake.seed.seqOf(friends) };
 
   /*
    * The commentary's posts, after the montage's, so no number of round 1 moves. D-Guy's review is the one the class node is filmed on; the
@@ -302,11 +307,11 @@ export function buildStage(fake: Fake, instance: Instance, options: StageOptions
     await setOf('fourDChess', second, '4d-chess', who('D-Guy'), dguy, { card: 'whoops', quadrant: 'excitedNegative' });
     await setOf('steelChair', second, 'steel-chair', who('Chadluminum'), kindWords, {}, { says: 'to be fair' });
     for (const wall of walls) {
-      const drawn = await as(owner[wall.by]!, () => fake.draw(wall.play, who(wall.by), { strokes: [
-        { can: 'pink', cap: 'fat', aspect: 3, points: wave(0.3, 0.04, 0.9, 0.08) },
-        { can: 'lime', cap: 'fat', aspect: 3, points: wave(0.6, 0.1, 0.95, 0.12) },
-        { can: 'orange', cap: 'stock', aspect: 3, points: wave(0.82, 0.05, 0.7, 0.06) },
-      ] }));
+      const drawn = await as(owner[wall.by]!, () => fake.draw(wall.play, who(wall.by), { box: WALL_BOX, groups: [{ at: [0.5, 0.5], anchor: { kind: 'box' }, unit: 'em', strokes: [
+        { can: 'pink', cap: 'fat', points: ems(wave(0.3, 0.04, 0.9, 0.08)) },
+        { can: 'lime', cap: 'fat', points: ems(wave(0.6, 0.1, 0.95, 0.12)) },
+        { can: 'orange', cap: 'stock', points: ems(wave(0.82, 0.05, 0.7, 0.06)) },
+      ] }] }));
       if (!drawn.ok) throw new Error(`the stage's wall was refused: ${drawn.error}`);
     }
   })();
@@ -314,7 +319,7 @@ export function buildStage(fake: Fake, instance: Instance, options: StageOptions
     thread, target: { act: target, seq: 4, character: who('Snuckles') }, cast, me, scenes,
     threads: { main: thread, argued: argued.thread, goodbye: goodbye.thread }, staff: { fangame, qc, ontopic: mod },
     owners: { ...owner }, viewer, played,
-    posts: { first: 1, kind: 2, review: 14, hotBox: 15, glitter: 16, fab: 17, graffiti: 18, autocorrect: 19 },
+    posts: { first: 1, kind: fake.seed.seqOf(kindWords), review: fake.seed.seqOf(dguy), hotBox: fake.seed.seqOf(dressedActs[0]!), glitter: fake.seed.seqOf(dressedActs[1]!), fab: fake.seed.seqOf(dressedActs[2]!), graffiti: fake.seed.seqOf(dressedActs[3]!), autocorrect: fake.seed.seqOf(dressedActs[4]!) },
     acts: { first, kind: kindWords, review: dguy, hotBox: dressedActs[0]!, glitter: dressedActs[1]!, fab: dressedActs[2]!, graffiti: dressedActs[3]!, autocorrect: dressedActs[4]! },
     sets, crowd: CROWD, boards, ready,
   };

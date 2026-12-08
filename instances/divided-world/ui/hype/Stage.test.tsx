@@ -5,15 +5,17 @@
  */
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { createFake, type Fake } from '../../../../engine/ui/data/fake.ts';
 import { instance } from '../../index.ts';
 import { Camera, levelBoard, turnBoard } from './Camera.tsx';
 import { Nodes, nodes } from './Nodes.tsx';
 import { pendingOf } from './forecast.ts';
-import { FILM_ORDER, PILE, playbook } from './stage-play.ts';
+import { chairId, FILM_ORDER, PILE, playbook } from './stage-play.ts';
 import { postTarget, type CardEffect, type CardTarget } from '../../../../engine/rules/cards.ts';
 import { buildStage } from './stage-world.ts';
+import { objectOf } from '../steel-chair/objects.ts';
+import { Mini } from '../../../../engine/ui/mini.tsx';
 
 /** The stage, seeded and ready, with the film's player signed in as `as` (Snuckles's player when none). */
 async function stage(as: string | null = null) {
@@ -59,6 +61,18 @@ describe('the seats', () => {
     expect(plain.made.played).toBe('Snuckles');
   });
 
+  test('Human Josh has no picture (his source could not be licensed), and the stage draws his initial where a face would be, the others keeping theirs', async () => {
+    const { fake, made } = await stage();
+    const ids = Object.values(made.cast);
+    const faces = Object.fromEntries((await fake.characters(ids)).map((c) => [c.name, c]));
+    expect(faces['Human Josh']!.avatarSquare).toBeNull();
+    expect(faces['Human Josh']!.avatarPortrait).toBeNull();
+    for (const name of ['Snuckles', 'Chadluminum', 'Serious Deer', 'D-Guy']) expect(faces[name]!.avatarSquare, name).not.toBeNull();
+    const { container } = render(<Mini character={faces['Human Josh']} name="Human Josh" />);
+    expect(container.querySelector('img')).toBeNull();
+    expect(container.querySelector('.kb-mini-none')).toHaveTextContent('H');
+  });
+
   test('a name the cast has not is refused, naming the cast', async () => {
     const fake = createFake({ instance });
     expect(() => buildStage(fake, instance, { skin: 'default', as: 'Nobody', view: 'thread', sheet: false })).toThrow(/no character named "Nobody"[\s\S]*D-Guy/);
@@ -77,7 +91,9 @@ describe('the thread', () => {
     expect(authors.get(made.posts['review']!)).toBe(made.cast['D-Guy']);
     expect(authors.get(made.posts['kind']!)).toBe(made.cast['Chadluminum']);
     /* Round 1's posts are where its shots left them. */
-    expect(made.scenes).toEqual({ kind: 7, recount: 8, review: 9, joke: 10, appeal: 11, filed: 12, friends: 13 });
+    expect(made.scenes).toEqual({ kind: 7, recount: 8, review: 9, joke: 10, appeal: 11, filed: 12, friends: 14 });
+    /* The Mod's outcome post answers the filing, at 13: the posts after it moved down by that one, and are found by the Act they are. */
+    expect(authors.get(13)).toBe(made.staff['ontopic']);
     for (const key of ['hotBox', 'glitter', 'fab', 'graffiti', 'autocorrect']) expect(made.posts[key]).toBeGreaterThan(made.posts['review']!);
   });
 
@@ -206,6 +222,29 @@ describe('a spring on a post written another way', () => {
     const sprang = await play.springsOn(made.posts['kind']!, wrote.value.id);
     expect((await fake.postPlays([wrote.value.id])).plays.filter((a) => a.kind === 'card').map((a) => (a.payload as { card: string }).card)).toEqual(['steel-chair']);
     expect((await fake.postPlays([made.acts['kind']!])).plays.find((a) => a.id === sprang.spring)?.payload).toMatchObject({ card: 'steel-chair', trigger: 'quote', did: 'landed' });
+  });
+
+  test('chairId passes over ids that roll something else: a ladder\'s and a trash can\'s are drawn and skipped, a chair\'s is kept', () => {
+    const drawn = ['play-2', 'play-6', 'play-0'];
+    const spy = vi.spyOn(crypto, 'randomUUID').mockImplementation(() => drawn.shift() as `${string}-${string}-${string}-${string}-${string}`);
+    try {
+      expect(chairId()).toBe('play-0');
+      expect(drawn).toEqual([]);
+    } finally { spy.mockRestore(); }
+  });
+
+  test('every Steel Chair the stage seeds rolls a chair: the pile\'s three on Snuckles\'s first post, and the one a quote springs', async () => {
+    const { fake, made, play } = await stage();
+    for (const what of FILM_ORDER.n11.chairs) await play.pile(PILE.findIndex((p) => p.what === what));
+    const chairsOnFirst = (await fake.postPlays([made.acts['first']!])).plays.filter((a) => a.kind === 'card' && (a.payload as { card: string }).card === 'steel-chair');
+    expect(chairsOnFirst).toHaveLength(3);
+    expect(chairsOnFirst.map((a) => objectOf(a.id))).toEqual(['chair', 'chair', 'chair']);
+    fake.signInAs(made.viewer);
+    const quoted = (await fake.acts(made.thread, made.posts['kind']!, made.posts['kind']!))[0]!;
+    const wrote = await fake.post(made.thread, made.cast['Human Josh']!, 'to be fair, it is a good walk cycle.', quoted.id);
+    if (!wrote.ok) throw new Error(wrote.error);
+    const sprang = await play.springsOn(made.posts['kind']!, wrote.value.id);
+    expect(objectOf(sprang.play)).toBe('chair');
   });
 });
 

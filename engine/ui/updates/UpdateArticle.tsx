@@ -33,7 +33,7 @@ export function UpdateArticle({ update, children, level = 2 }: { readonly update
       <div className="kb-updates-by">
         <PersonaMark name={update.name} picture={picture} />
         <div>
-          <b className="kb-updates-name">{update.name}</b>
+          <b className="kb-updates-name kb-glass-display-face">{update.name}</b>
           {update.tagline !== '' && <span className="kb-updates-tagline">{update.tagline}</span>}
         </div>
       </div>

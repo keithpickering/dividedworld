@@ -15,12 +15,14 @@ import { ENGINE_DEFAULT_PRONOUNS } from '../../rules/pronouns.ts';
 
 const mine = (id: string, name: string): MyCharacter => ({
   id, name, pronouns: ENGINE_DEFAULT_PRONOUNS, class: 'heel', classSince: '2026-10-01T00:00:00Z', classShownAt: null, classDueAt: null, turnOpensAt: null, debutedAt: '2026-10-01T00:00:00Z',
-  debutLoudness: 'silent', retiredAt: null, pendingTurn: null, presenceHidden: false,
+  retiredAt: null, pendingTurn: null, presenceHidden: false,
 });
 
 function setup(sealedPacks: () => Promise<unknown[]> = async () => []) {
   const page = <p>page</p>;
   const api = {
+    now: () => Date.now(),
+    jobStatus: async () => [],
     session: async () => ({ signedIn: true, account: 'acc' }),
     onSession: () => () => {},
     myCharacters: async () => [mine('a', 'Pipewrench')],
@@ -49,7 +51,7 @@ function setup(sealedPacks: () => Promise<unknown[]> = async () => []) {
       settings: { economy: { 'whoops.price': 100, 'stick.price': 100 } },
       classes: [{ key: 'face', name: 'Face' }, { key: 'heel', name: 'Heel' }],
     },
-    ui: { glass: testGlass, copy: { siteName: 'Divided World', siteTagline: 'dw.gripe', shopName: 'The Vending Machine', badges: [] }, cards: [], frontDoor: { prompt: { title: 'Who will you play as?', line: 'A test game.' } } },
+    ui: { glass: testGlass, licensing: { source: 'https://example.com/source', terms: 'T', credits: [] }, copy: { siteName: 'Divided World', siteTagline: 'dw.gripe', shopName: 'The Vending Machine', badges: [] }, cards: [], frontDoor: { prompt: { title: 'Who will you play as?', line: 'A test game.' } } },
     settings: { walletCap: 600, registrationMode: 'invite' },
   } as unknown as Kayfa;
   render(
@@ -96,7 +98,7 @@ describe('the dot follows the rows', () => {
     fake.signInAs(fake.seed.account('ana'));
     function Make() {
       const { refresh } = usePlayer();
-      return <button type="button" onClick={async () => { await fake.createCharacter('Ana Face', 'face', 'now', 'silent'); await refresh(); }}>make</button>;
+      return <button type="button" onClick={async () => { await fake.createCharacter('Ana Face', 'face'); await refresh(); }}>make</button>;
     }
     renderIn(fake, <Frame><Make /></Frame>, { instance });
     const make = await screen.findByRole('button', { name: 'make' });

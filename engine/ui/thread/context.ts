@@ -36,6 +36,10 @@ export interface ThreadContext {
   readonly underOf?: (act: Id) => Id | undefined;
   /** Each post's latest visit, by the post's id, as the pages read carried it. */
   readonly visits?: ReadonlyMap<Id, Visit>;
+  /** Each outcome post's visit, by the outcome post's id (a visit's `answers`): the post carries the visit's mark though the visited post may be on another page. */
+  readonly answered?: ReadonlyMap<Id, Visit>;
+  /** The author of the post each outcome post answers, by the outcome post's id: read with the page, whether or not the visited post is on it. */
+  readonly authorOf?: ReadonlyMap<Id, Id | null>;
   /**
    * The reader's own veiled posts on the pages shown, by the post's id. A veiled post is drawn under the stand-in for everyone, its author's player included,
    * so only this says it is theirs: read it through `ownerOf`, never by comparing `act.character`. Absent where a post is drawn outside the thread screen (a story's lone post).
@@ -45,6 +49,8 @@ export interface ThreadContext {
   readonly nameOf: (character: Id | null) => string;
   /** Whether a character is the stand-in a card's veil shows for a withheld author (office `anonymous`), as the thread knows it: false for none or one it could not read. An instance's effect reads it to tell a post still drawn under the stand-in from one that has its true character back. */
   readonly standIn?: (character: Id | null) => boolean;
+  /** Whether a character is staff as the thread knows it (a public fact, the postbit's own): true for none (an Act with no character) and for a staff character, false for one it could not read. A present is refused on such a post before it is configured. */
+  readonly staffOf?: (character: Id | null) => boolean;
   /** A character's square picture URL as the thread knows it (read with the same people as `nameOf`), null for none or an unknown character. */
   readonly faceOf: (character: Id | null) => string | null;
   /** A character's pronouns as the thread knows them (its profile, read with the page): copy about a visit's Mod takes the set of the character holding the office now. The engine's it/its where the character could not be read. */
@@ -55,6 +61,8 @@ export interface ThreadContext {
    * without it (a story) knows its names already.
    */
   readonly know?: (characters: readonly (Id | null)[]) => Promise<void>;
+  /** Read these characters again, for what a play changed on their postbits as it landed (a heart's warn points, an unban's ban); a character the thread does not hold is left alone. */
+  readonly knowAgain?: (characters: readonly (Id | null)[]) => Promise<void>;
   /** Read the page that holds this post again and take what it says (the replies a play drew under its posts too): what a play form asks after a play it found landed on a lost answer, so a reply the answer should have carried is drawn. */
   readonly reread?: (post: Id) => Promise<void>;
   /** Read the thread's pages again and take what they say (a rewind's view that could not be read comes with its page's `rewinds`): the ORIGIN box asks it when its own read gave up. */

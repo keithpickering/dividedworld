@@ -47,6 +47,7 @@
  *    Boss's rows say the same of their move.
  */
 import type { BoardManifest, Landmark } from '../../board-match.ts';
+import { withMoves, type Moves } from '../../board-moves.ts';
 
 /** A part held by its place from the part named (the title's corner unless `origin` says another). */
 const at = (id: string, role: string, name: string, more: Partial<Landmark> = {}): Landmark => ({ id, role, name, origin: 'title', box: 'position', type: false, ...more });
@@ -80,4 +81,24 @@ const manifest: BoardManifest = {
     at('save-note', 'text', 'Players see a saved price at once. A Boss move in force reads the new price.', { buildName: 'A price is between 0.01 and 1,000,000.00. Players see a saved price at once.', origin: 'head-slot', originEdge: 'bottom', buildShift: { x: -12, y: 1485 } }),
   ],
 };
-export default manifest;
+/**
+ * The glass's scales (docs/plans/2026-12-03-glass-scales-plan.md, Task 11; docs/plans/2026-12-03-glass-language-design.md section 10): each move below is measured from this board's build before and after the
+ * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
+ *  - The page's strip is the xl step (32px for 28px) under the lead, so the moves and the machine stand 4px lower; the table's heads are tracked at the `wide` step (0.15em, 3px for 2.5px) and stand 2px higher (the s step of
+ *    padding under them, 12px). The Boss's tags are the `label` role tracked at the `label` step (0.09em, 1.8px for 1.5px) and padded the s step (12px for 10px): 8.7px and 9.6px wider, and Booster's availability 5px wider.
+ */
+const SCALES: Moves = {
+  moves: { y: 4 },
+  machine: { y: 4 },
+  'head-slot': { y: -2 },
+  'head-order': { y: -2 },
+  'head-item': { y: -2 },
+  'head-availability': { y: -2 },
+  'head-price': { y: -2 },
+  'head-boss': { y: -2 },
+  'availability-booster': { width: 5 },
+  'tag-pull': { x: 2, width: 8.7 },
+  'tag-markup': { x: 2, width: 9.6 },
+};
+
+export default withMoves(manifest, SCALES);

@@ -1,6 +1,7 @@
 {
   "name": "dividedworld",
   "private": true,
+  "license": "AGPL-3.0-or-later",
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -9,8 +10,11 @@
     "build": "node tools/build.mjs --check",
     "build:ci": "node tools/build.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.tools.json && tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.ui.json",
-    "test:engine": "node --experimental-strip-types --no-warnings=ExperimentalWarning --test \"engine/**/*.test.ts\" \"instances/**/*.test.ts\" \"supabase/functions/**/*.test.ts\" \"tools/rehearse/*.test.ts\"",
+    "shots": "node --experimental-strip-types --no-warnings=ExperimentalWarning e2e/story-shots.ts",
+    "test:engine": "node --experimental-strip-types --no-warnings=ExperimentalWarning --test \"engine/**/*.test.ts\" \"instances/**/*.test.ts\" \"supabase/functions/**/*.test.ts\" \"tools/rehearse/*.test.ts\" \"tools/release/*.test.ts\" \"tools/clips/*.test.ts\"",
+    "secret-emoji": "node tools/secret-emoji.mjs",
     "rehearse": "node --experimental-strip-types --no-warnings=ExperimentalWarning tools/rehearse/cli.ts",
+    "test:release-db": "node --experimental-strip-types --no-warnings=ExperimentalWarning --test \"tools/release/database/*.test.ts\"",
     "test:rehearse": "node --experimental-strip-types --no-warnings=ExperimentalWarning --test \"tools/rehearse/database/*.test.ts\"",
     "test:sql": "node tools/test-sql.mjs",
     "dev:web": "vite web",
@@ -34,6 +38,7 @@
     "axe-core": "^4.14.0",
     "esbuild": "0.28.2",
     "jsdom": "^30.1.3",
+    "libpg-query": "18.2.4",
     "pg": "8.23.1",
     "storybook": "^10.6.5",
     "supabase": "2.122.0",

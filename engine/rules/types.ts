@@ -36,6 +36,9 @@ export interface ReactionKind {
   readonly quadrant: Quadrant;
 }
 
+/** One secret emoji as the rules see it: the codeword's hash (never the codeword), its name, and the quadrant it scores in. */
+export interface SecretEmoji { readonly hash: string; readonly name: string; readonly quadrant: Quadrant }
+
 /** A card's alignment: Sweet enhances, Salty defuses, Pepperoni depends on context. */
 export type Alignment = 'sweet' | 'salty' | 'pepperoni';
 
@@ -81,9 +84,19 @@ export interface PoolSettings {
   };
   /**
    * What a round answers (the chattier staff design): replies wait `waitHours` (1 to 168) for a turn; a persona takes at most `perThread` turns
-   * (1 to 6) in one thread and `perSession` (`perThread` to 12) in one session, and the pool at most `perDay` turns a day (0 to 500).
+   * (1 to 6) in one thread and `perSession` (`perThread` to 12) in one session, and a day's spend is `charsPerDay`, not a count of turns.
    */
-  readonly turns: { readonly waitHours: number; readonly perThread: number; readonly perSession: number; readonly perDay: number };
+  readonly turns: { readonly waitHours: number; readonly perThread: number; readonly perSession: number };
+  /**
+   * The characters the pool may spend in a UTC day, across every persona (whole posts design, section 5): a whole number from 0 to 20,000,000. A post is
+   * charged by the characters it holds, whatever the number of turns; a round's share of it is `roundShare`'s.
+   */
+  readonly charsPerDay: number;
+  /**
+   * The most characters of a thread a persona is shown when it writes in it (`ThreadReadResult`, whole posts design, section 5): a whole number from
+   * 1,000 to 200,000. The read keeps whole posts, never a cut body.
+   */
+  readonly readMost: number;
   /** When a round runs, as a five-field cron expression in UTC. */
   readonly chatterCron: string;
 }
@@ -123,6 +136,14 @@ export interface ModBotSettings {
   readonly filingCron: string;
   /** How long past its due time a visit may wait before the filing run files it as it stands, in minutes. */
   readonly filingGraceMinutes: number;
+  /** The most quiz questions the instance pays a model to write in a day; 0 means every quiz visit asks from its persona's bank. Counted from the ledger. */
+  readonly quizQuestionsPerDay: number;
+  /** How long a quiz visit may wait for its written question before the bank's question is used, in minutes. */
+  readonly quizWriteMinutes: number;
+  /** The most concession posts the instance pays a model to write in a day; 0 means every talk-down posts the persona's stock. Counted from the ledger. */
+  readonly concessionsPerDay: number;
+  /** How long a visit may wait for its written concession before the stock is used, in minutes. */
+  readonly concessionWriteMinutes: number;
 }
 
 /**
@@ -154,6 +175,19 @@ export interface ApologySettings {
 }
 
 /**
+ * The owed lines' numbers (`Settings.owedLines`; the persona-lines design, section 1.4). A line owed for an act that has happened is voiced by the staff run, or paid from the
+ * speaker's stock once it has waited too long; these bound how long, how many a day and how many a run.
+ */
+export interface OwedLineSettings {
+  /** The minutes an owed line waits for the staff run before the tick pays it from stock. A whole number, 1 to 1440. */
+  readonly graceMinutes: number;
+  /** The most voiced owed lines the instance pays for in a day, counted from the ledger; past it a line is paid from stock. A whole number, 0 to 10000. */
+  readonly perDay: number;
+  /** The most owed lines one run of the staff run takes. A whole number, 1 to 200. */
+  readonly perRun: number;
+}
+
+/**
  * The code of conduct's numbers (`Settings.conduct`; the conduct design, sections 5 and 7). Not the code itself, which is the instance's UI content
  * (`InstanceUi.conduct`); the seed carries its version and section keys beside these (`conductVersion`, `conductSections`).
  */
@@ -162,6 +196,17 @@ export interface ConductSettings {
   readonly openReportsMost: number;
   /** The address replies to a moderation email go to, so an appeal reaches a person; null until the owner sets it at deploy. A string with an "@". */
   readonly adminAddress: string | null;
+}
+
+/**
+ * The staff requests' numbers (`Settings.staffRequests`; the staff requests design). `daysMost` is how long a request waits for a ruling before it
+ * lapses by itself; `meetingMost` is how many of the waiting requests one meeting rules on. Mirrors `setting_staffrequests` in SQL.
+ */
+export interface StaffRequestSettings {
+  /** The most days a request waits for a ruling before the tick lapses it, a whole number, at least 1. */
+  readonly daysMost: number;
+  /** The most waiting requests one meeting rules on, a whole number, at least 1. */
+  readonly meetingMost: number;
 }
 
 /** The settings the engine itself reads. A class's own numbers live with the class. */
@@ -266,6 +311,11 @@ export interface Settings {
   /** The longest a play beyond a post lasts, per reach: a card's own `lasts` is at most this, and every such effect ends on its timer. */
   readonly reachLasts: Readonly<Record<BeyondPost, Span>>;
   /**
+   * How many minutes late a scheduled job may be before it reads as stopped, keyed by job name (`JOBS` in
+   * engine/rules/jobs.ts); a job left out keeps its default there. See docs/plans/2026-11-20-job-health-design.md, section 2.
+   */
+  readonly jobGraceMinutes: Readonly<Record<string, number>>;
+  /**
    * The numbers a card gives the screens, each named by the instance ("whoops.clean"): a card's effect
    * decides something on the client (how much of a layer counts as washed clean), so the number is one the
    * screens read (`screen_settings`). The screens read the economy there too, but only for words that state its
@@ -338,7 +388,7 @@ export interface Settings {
   readonly structuralHoldHours: number;
   /** The most model calls a day that fill in small in-character lines; past it, stock lines stand in, so cost never grows with activity. A starting point. */
   readonly microEventDailyCalls: number;
-  /** How many threads the Boss's digest of public play holds. A starting point. */
+  /** How many threads the Boss's digest of public play holds per day of its window (the meeting's window, in days rounded up, at least one, times this, within `DIGEST_MOST.threads`). A starting point. */
   readonly digestThreads: number;
   /** How many boards the Boss's digest lines: when there are more open boards, the busiest half and the quietest half. A starting point. */
   readonly digestBoards: number;
@@ -348,14 +398,26 @@ export interface Settings {
   readonly movedStubDays: number;
   /** How many hours before a season's end a Boss's meeting is told to write its farewell (in character) and its handoff note (out of character); a meeting outside the window is not. The bound is held in SQL's settings_held too. */
   readonly farewellWindowHours: number;
+  /** How many hours a meeting's talking point is read by a persona's posts after the meeting's slot, from 1 to 168 (a week); past it the persona has none until the next meeting. The bound is held in SQL's settings_held too. */
+  readonly talkingPointsHours: number;
+  /** The most days between two meetings (the staff recap design, section 8): a run holds a meeting when this many days have passed since the last one that closed ok, whatever else is true. A whole number from 1 to CATCH_UP_DAYS (7); 1 is a meeting every day, as before this. The bound is held in SQL's settings_held too. */
+  readonly meetingFloorDays: number;
   /** The most parts a bundle the Boss composes in a meeting holds (the design's section 5; 4 by default). The bound is held in SQL's settings_held too. */
   readonly bundleMostParts: number;
   /** The most parts a bundle a persona's file authors (an arc beat's template) holds. An authored bundle costs nothing from the bank, so it is bounded by what a writer may write (8 by default). */
   readonly bundleAuthoredMostParts: number;
-  /** How many top posts the digest quotes. A starting point. */
+  /** How many top posts the digest quotes per day of its window (within `DIGEST_MOST.excerpts`); also the cap, unscaled, of the lists that are no window's flow (standings, moves, quotes, the Boss's reactions). A starting point. */
   readonly digestExcerpts: number;
-  /** How many conversations (a persona's thread with waiting replies) the digest shows a pool persona, a whole number from 0 to `DIGEST_MOST.conversations`. */
+  /** How many conversations (a persona's thread with waiting replies) the digest shows a pool persona per day of its window, a whole number from 0 to `DIGEST_MOST.conversations`, which also holds the scaled count. */
   readonly digestConversations: number;
+  /** How many polls the digest shows per day of its window, a whole number from 1 to `DIGEST_MOST.polls`. */
+  readonly digestPolls: number;
+  /** How many threads with an origin (spun threads) the digest shows per day of its window, a whole number from 1 to `DIGEST_MOST.spins`. */
+  readonly digestSpins: number;
+  /** How many plays the digest shows per day of its window, a whole number from 1 to `DIGEST_MOST.plays`. */
+  readonly digestPlays: number;
+  /** The span in days the digest's standouts count over, whatever the window; a whole number from 1 to `DIGEST_MOST.standoutDays`. */
+  readonly digestStandoutDays: number;
   /** How many characters of a post the digest quotes. A starting point. */
   readonly digestExcerptChars: number;
   /** The most opinions of characters a Boss's memory keeps; the Boss orders them most important first and the rest are cut. A starting point. */
@@ -377,8 +439,12 @@ export interface Settings {
   readonly warnBar: WarnBarSettings;
   /** The apology's numbers: how often a barred character may apologize, how many the judge hears at once, how long a ruling runs. */
   readonly apology: ApologySettings;
+  /** The owed lines' numbers: how long a line waits for the staff run, how many are voiced a day, and how many a run takes. */
+  readonly owedLines: OwedLineSettings;
   /** The code of conduct's numbers: how many reports to admins an account holds open, and where replies to a moderation email go. */
   readonly conduct: ConductSettings;
+  /** The staff requests' numbers: how long a request waits for a ruling, and how many one meeting rules on. A starting point each. */
+  readonly staffRequests: StaffRequestSettings;
   /** The longest a board's name may be, in characters, whether The System or a player proposes it. */
   readonly boardNameMaxLength: number;
   /** The most days any move may last, whatever its phase allows. A starting point. */
@@ -407,8 +473,18 @@ export interface Settings {
    * toast still counts and still has its row in Alerts, and a player's own choice replaces this list whole.
    */
   readonly toastDefaults: readonly AlertKind[];
-  /** The model each tier of a call uses (the meeting runs on `strong`, small lines on `light`), as the provider names it. */
-  readonly modelTiers: { readonly strong: string; readonly light: string };
+  /** The model each tier of a call uses (the meeting runs on `strong`, a persona's ordinary recap on `steady`, small lines on `light`), as the provider names it. */
+  readonly modelTiers: { readonly strong: string; readonly steady: string; readonly light: string };
+  /**
+   * A persona's daily recap (the staff recap design, sections 1, 4 and 7). `pivotal*`: when a day runs on the strong tier. `diaryDays`: how many of its
+   * entries a later prompt reads. `itemsMost`, `looseEndsMost`, `changesMost`: the most an entry holds and the most opinions and grudges a day may change.
+   * `looseEndDays`: how long a loose end stands with no answer. `threadsMost`, `postsMost`, `repliesMost`: the caps of the day's record.
+   */
+  readonly recap: {
+    readonly pivotalSiteFactor: number; readonly pivotalCrowdFactor: number; readonly pivotalCrowdLeast: number;
+    readonly diaryDays: number; readonly itemsMost: number; readonly looseEndsMost: number; readonly changesMost: number; readonly looseEndDays: number;
+    readonly threadsMost: number; readonly postsMost: number; readonly repliesMost: number;
+  };
   /**
    * The cosmetics' numbers (the cosmetics design): how much gear a character wears and how far past the portrait it reaches, how many
    * trophies a postbit shows, and how often and how oddly a Random Event strikes. Each is a starting point the season review replaces.
@@ -439,6 +515,8 @@ export interface CosmeticsSettings {
     readonly gearRarity: Readonly<Partial<Record<Rarity, number>>>;
     /** The weight of each rarity of a found card. */
     readonly cardRarity: Readonly<Partial<Record<Rarity, number>>>;
+    /** The weight of each rarity of an event, rolled among the rarities that hold an event of the rolled outcome. */
+    readonly eventRarity: Readonly<Partial<Record<Rarity, number>>>;
   };
 }
 
@@ -834,8 +912,17 @@ export interface ClassRules {
  * number goes. In character, so they may bluff ("The fiction may lie; the log never does").
  */
 export interface Copy {
-  /** The thread a season's announced debuts and Turns are posted in. */
-  readonly announcementsThreadTitle: string;
+  /** The title of a season's Roster Report thread, with `{season}` where the season's number goes (the season's thread, `seasons.turns_thread`). */
+  readonly rosterThreadTitle: string;
+  /** The title of a season's Staff Meetings thread, with `{season}` (`seasons.meetings_thread`). Where it is left out, the minutes are not posted (0439). */
+  readonly meetingsThreadTitle?: string;
+  /** The title of a season's Banlist thread in the staff announcements, with `{season}`; the season's first ban entry opens it. Comes with `banlistEntry`, or neither. */
+  readonly banlistThreadTitle?: string;
+  /**
+   * The code line of a ban's entry in the Banlist, which states the ban and links the post that tipped the bar: `{character}` (the banned character's name), `{days}`, `{rule}` (the rule in plain words) and
+   * `{post}` (the post's link target, once, inside a `[url=…]`). A persona's own line goes under it. Comes with `banlistThreadTitle`, or neither.
+   */
+  readonly banlistEntry?: string;
 }
 
 /**
@@ -886,7 +973,12 @@ export interface QuizQuestion {
 
 /** How a Mod Bot's visit can be intercepted: a quiz, a bribe (in hundredths of an orb), or a distraction. */
 export type Weakness =
-  | { readonly kind: 'quiz'; readonly questions: readonly QuizQuestion[] }
+  | {
+    readonly kind: 'quiz';
+    readonly questions: readonly QuizQuestion[];
+    /** The instance's own steer for the question the Mod writes about a post (at most 300 characters); left out, its tastes steer. */
+    readonly quizBrief?: string;
+  }
   | { readonly kind: 'bribe'; readonly price: Hundredths }
   | { readonly kind: 'distraction' };
 
@@ -920,6 +1012,27 @@ export interface Beat {
   readonly due?: Due & { readonly phase?: PhaseName };
   readonly bundle?: BundleTemplate;
   readonly repeatable?: boolean;
+  /**
+   * The beat announces itself (the arc announcements design, sections 2 and 3): the meeting that plays it opens a staff thread and writes a post in the Boss's voice. The hint guides the
+   * title, and the defaults and `push` are authored words, bounded by `ANNOUNCE_MOST`, `PITCH_MOST` and `PUSH_MOST` (engine/system/beats.ts). The default title is held to `titleMaxLength`.
+   * `push` is the line the Boss is given to push the initiative in its pool calls. A beat with no block changes nothing.
+   */
+  readonly announce?: {
+    readonly titleHint: string;
+    readonly defaultTitle: string;
+    readonly defaultBody: string;
+    readonly defaultPitch: string;
+    readonly push: string;
+  };
+  /**
+   * A worry shown before the beat unlocks (section 6): while every `unlock` condition holds and the beat has no event, the `brief` is at the Boss's meetings and the `mood` in its pool
+   * calls. It names the worry, never the idea.
+   */
+  readonly leadIn?: {
+    readonly unlock: readonly Condition[];
+    readonly brief: string;
+    readonly mood: string;
+  };
 }
 
 /**
@@ -951,6 +1064,11 @@ export interface Persona extends StaffSeed {
   readonly arc?: readonly Beat[];
   /** Beats outside the arc's order, unlocked by their own conditions. */
   readonly miniArcs?: readonly Beat[];
+  /**
+   * Beats a successor plays (the arc announcements design, section 7): written so any persona plays them in its own voice, and unlocked by what this persona's own beats did
+   * (`beatLanded` with `of: 'predecessor'`). Never `due`, never `repeatable`; each lapses at the season's end.
+   */
+  readonly aftermath?: readonly Beat[];
   /** Move kinds it does not use until the named beat unlocks; until then the kind is not shown at its meetings and an answer naming it is dropped and recorded. */
   readonly holdsBack?: readonly { readonly kind: string; readonly until: string }[];
   /** The predicate keys it lobbies for. */
@@ -962,6 +1080,17 @@ export interface Persona extends StaffSeed {
   readonly voice: 'chat' | 'oldVoice';
   /** What persuades it on appeal, a line for its appeal prompt. */
   readonly persuadedBy: string;
+  /** How it takes the crowd's reactions to its own Acts, in its own voice (the staff recap design, section 6): read by its recap. */
+  readonly takesTheCrowd: string;
+  /** How it takes words a card put in a post, in its own voice (section 3): read by its posts, its judgments and its recap. The engine computes nothing from it. */
+  readonly takesACard: string;
+  /** What it says at each standing order when a model call is out of budget or fails, in its own voice; the instance's `stockLines` stand in only for a speaker the roster does not hold. */
+  readonly stockLines: StockLines;
+  /**
+   * What it posts in the thread when it is talked down, if no concession was written for the visit (the concession post design, section 3): three to eight lines, each at most 280 characters, each
+   * quoting the visited post as the post does and each free to use `{who}`, which is filled with the interceptor's character's name.
+   */
+  readonly concessions: readonly string[];
 }
 
 /** Who does a duty: the season's Boss, the bot on the board's beat, the bot that filed, or a staff member by key. */
@@ -991,8 +1120,17 @@ export interface SystemContent {
   readonly firstBoss: string;
   /** What each office that posts is: set around a persona's own words by the engine (`personaPrompt`). */
   readonly offices: Readonly<Record<PostingOffice, OfficeFrame>>;
-  /** The title of the one thread on The System's board where landed moves and their ends are written; the seed makes it once. */
-  readonly announcementsTitle: string;
+  /**
+   * The title of the staff thread a landed move opens, by move kind (0437), with the tokens that kind fills: its parameters, its derived names, `{boss}` and `{move}`. A kind
+   * with none is titled by its plain words. The seed carries these as the setting `systemThreadTitles`.
+   */
+  readonly threadTitles: Partial<Record<string, string>>;
+  /** The title of a handover's thread, with `{boss}` (the arriving Boss's name) and `{season}` (the new season's number). The seed carries it in `copy`. */
+  readonly handoverThreadTitle: string;
+  /** The Roster Report's heading for each of its four lists (engine/system/roster.ts). */
+  readonly rosterHeadings: { readonly newcomers: string; readonly announced: string; readonly landed: string; readonly reveals: string };
+  /** The heading an entry opens under when its commentary could not be written. */
+  readonly rosterStockHeading: string;
   /** The roster keys on staff when the instance is seeded (never the first Boss). */
   readonly firstStaff: readonly string[];
   readonly duties: Readonly<Record<Duty, DutyAssignee>>;

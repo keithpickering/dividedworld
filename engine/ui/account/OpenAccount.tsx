@@ -15,6 +15,7 @@ import './account.css';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { Accept } from '../conduct/Accept.tsx';
 import { Barred, barHolds } from './Barred.tsx';
+import { RefusalLine } from '../glass/RefusalLine.tsx';
 
 export function OpenAccount() {
   const { api, settings } = useKayfa();
@@ -68,7 +69,7 @@ export function OpenAccount() {
           <ButtonRow><GlassButton type="submit" kind="primary" busy={busy}>Open the account</GlassButton></ButtonRow>
         </>
       )}
-      {refusal && <p role="alert" className="kb-acct-refusal">{refusal}</p>}
+      {refusal && <RefusalLine className="kb-acct-refusal">{refusal}</RefusalLine>}
       <ButtonRow>
         <GlassButton busy={busy} onClick={() => void leave()}>Sign out</GlassButton>
         <GlassButton busy={busy} onClick={() => void leave('/sign-in')}>Use another address</GlassButton>

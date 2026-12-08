@@ -24,6 +24,8 @@ const SLOT = '2026-11-04T17:37:00.000Z';
 const DAY = '2026-11-04';
 const CLERK = 'placeholder-clerk';
 const HYPE = 'placeholder-hype-man';
+/** The Boss's name as the roster holds it: the word a persona is shown is signed with it. */
+const BOSS_NAME = dividedWorld.system.roster.find((p) => p.key === HYPE)!.name;
 const SIGH = 'placeholder-sighbot';
 const MON = 'placeholder-monitor';
 const GENERAL = '11111111-1111-4111-8111-111111111111';
@@ -50,11 +52,13 @@ interface World {
   noThread?: string[];
   /** The faces `character_faces` answers, by character id; none by default. */
   faces?: Record<string, { name: string; pronouns: null }>;
+  /** A persona's recap row: its diary, loose ends and last recap (`staff_day_last`), and the notes it wrote, each with its time. Absent: no row, one note from always. */
+  recap?: { days: unknown[]; looseEnds: unknown[]; last: { until: string; at: string } | null; notes: { at: string; text: string }[] };
   /** The body card_target_reach reports for a post the run did not write. */
   targetBody?: string;
-  /** The open walls pool_thread reports on every thread (`{ play, card, about }`). */
+  /** The open walls pool_thread reports on every thread (`{ play, card, about }`); pool_thread is read for nothing else. */
   walls?: { play: string; card: string; about: string }[];
-  /** When set, pool_thread reports this many long posts (Poster0 oldest) instead of the one short one. */
+  /** When set, pool_read reports this many long posts (Poster0 oldest, the opener; the newest is the pick's quoted post) instead of the one short one. */
   longThread?: number;
   /** `pool_context`'s lockouts (staff character id, thread id); omitted from the context when unset. */
   lockouts?: { staff: string; thread: string }[];
@@ -68,10 +72,16 @@ interface World {
   waiting?: { staff: string; thread: string; heat?: number; replies: { act: string; author: string; at: string; staff?: true; old?: true }[] }[];
   /** Turns already spent: (staff, session index in `sessions`, thread). */
   spentTurns?: { staff: string; session: number; thread: string }[];
-  /** The turns written today before this run, instance-wide. */
-  turnsToday?: number;
+  /** The characters charged today before this run, instance-wide (`pool_chars_today`). */
+  charsToday?: number;
+  /** The whole body `pool_read` gives a waiting reply, by act; the default is a short line naming the act. */
+  bodies?: Record<string, string>;
   points?: Record<string, string>;
+  /** How many hours before the call's `at` the meeting that wrote `points` was slotted (default 2). The fake lapses a point as the database does: null past 30 hours. */
+  pointsAgeHours?: number;
   record?: Record<string, unknown>;
+  /** What `pool_record` gives each persona, in place of `record`: the Boss's has the plot, a push and the lead-ins' keys; a Mod's and a member's only the plot. */
+  recordBy?: Record<string, Record<string, unknown>>;
   /** `claim_pool_round` refuses a slot a run already claimed, as the lease does. */
   leases?: boolean;
   /** `write_staff_turn` refuses with this reason (the kayfabb.refusal hint). */
@@ -86,21 +96,47 @@ interface World {
   namedFrom?: { until: string; named: string[] };
   /** What post_effects_up reports for the quoted post: the effects it draws in force. Unset reads 0. */
   effectsUp?: number;
-  /** `pool_thread` does not report the pick's Act among the thread's posts (the Act is a move's end, keep or arrival, not a post). */
+  /** `pool_read` does not report the pick's Act among the thread's posts (the Act is a move's end, keep or arrival, not a post). */
   originNotPost?: boolean;
+  /** What `pool_read` adds (0426): the first post's poll, plays and reactions, and the thread's origin. */
+  extras?: { post?: Record<string, unknown>; origin?: Record<string, unknown> };
+  /** A Mod's `mod_standing` (allowance and beat); none: no move to spend and an empty beat. */
+  standing?: { allowance: number; beat: { id: string; name: string }[] };
+  /** `record_staff_call` cannot write (a database error). */
+  recordRefusal?: boolean;
+  /** What `bank_now` reports for the Boss. */
+  bank?: number;
+  /** `rule_request` refuses with this database error code (a refusal is a 4xx: 22023 or 23514). */
+  ruleRefusal?: string;
+  /** `rule_request` turns a fulfill into a confer for this reason (the guard refused the move). */
+  moveRefused?: string;
+  /** The ruling written with the turn (`write_staff_turn`'s `in_ruling`) loses its connection (a transport failure): nothing of the turn is committed. */
+  ruleTransport?: boolean;
+  /** The season `pool_context` reports, in place of the usual one (a malformed one: a number that is not finite). */
+  season?: { startsAt: number; endsAt: number } | null;
 }
-type Spend = { day: string; staff: string; trigger: string; post_act: string; card_act: string | null; started_thread: boolean; record: any };
+type Spend = { day: string; staff: string; trigger: string; post_act: string; card_act: string | null; started_thread: boolean; record: any; chars?: number };
 
 function fakeDb(w: World = {}) {
   const calls: { fn: string; args: Record<string, any> }[] = [];
   const sessionRows = (w.sessions ?? []).map((x, i) => ({ id: i + 1, staff: x.staff, day: '2026-11-04', startsAt: Date.parse('2026-11-04T00:00:00Z') + x.start * 60_000, endsAt: Date.parse('2026-11-04T00:00:00Z') + x.end * 60_000 }));
   const state = { sessions: sessionRows as { id: number; staff: string; day: string; startsAt: number; endsAt: number }[], kept: (w.kept ?? []).map((k) => ({ day: DAY, ...k })) as { staff: string; pick: any; day: string }[],
-    turns: (w.spentTurns ?? []).map((t) => ({ staff: t.staff, session: sessionRows[t.session]!.id, thread: t.thread, post: 'earlier', answers: [] as string[], quoting: '', body: '' })),
+    turns: (w.spentTurns ?? []).map((t) => ({ staff: t.staff, session: sessionRows[t.session]!.id, thread: t.thread, post: 'earlier', answers: [] as string[], quoting: '', body: '', chars: 0 })),
     // A day with sessions or picks given is a day whose first round has passed.
     days: new Set<string>(sessionRows.length || w.kept?.length ? ['2026-11-04'] : []),
-    attempts: [] as { staff: string; session: number; thread: string; answers: string[]; outcome: string; paid: boolean }[],
-    sessionCalls: 0, answered: new Set<string>(), claimed: new Set<string>(), lost: Boolean(w.lostTurnAnswer), held: false, acts: [] as { id: string; staff: string; kind: string; thread: string | null; target: string | null; payload: any }[], spends: [] as Spend[], notes: [] as { staff: string; post: string; body: string }[], n: 0 };
+    attempts: [] as { staff: string; session: number; thread: string; answers: string[]; outcome: string; paid: boolean; chars?: number }[],
+    requests: [] as { staff: string; request: string; turn: string; ruling: string; move: unknown }[], callRecords: [] as { cause_act: string; duty: string; staff: string; record: any }[], sessionCalls: 0, answered: new Set<string>(), claimed: new Set<string>(), lost: Boolean(w.lostTurnAnswer), held: false, acts: [] as { id: string; staff: string; kind: string; thread: string | null; target: string | null; payload: any }[], spends: [] as Spend[], notes: [] as { staff: string; post: string; body: string }[], n: 0 };
   const failing = { ...(w.failOn ?? {}) };
+  // rule_request as the database answers it; write_staff_turn calls it for the ruling it is given, in the turn's own transaction (`in_ruling`), and a refusal there is returned, never raised.
+  const ruleIt = (args: Record<string, any>) => {
+    if (w.ruleRefusal) throw new DatabaseError('rule_request: refused', w.ruleRefusal, 400, 'a request is ruled fulfill, reject or confer');
+    const had = state.requests.find((x) => x.staff === args.staff_key && x.request === args.request_act);
+    if (had) return { request: state.requests.indexOf(had) + 1, ruling: had.ruling, move: had.move, existing: true };
+    const became = args.ruling === 'fulfill' && w.moveRefused ? 'confer' : String(args.ruling);
+    const move = became === 'fulfill' ? { queued: true, structural: ['renameBoard', 'createBoard', 'mergeBoard'].includes((args.move as any).kind) } : null;
+    state.requests.push({ staff: String(args.staff_key), request: String(args.request_act), turn: String(args.turn_act), ruling: became, move });
+    return { request: state.requests.length, ruling: became, move, existing: false, ...(became !== args.ruling ? { asked: 'fulfill', reason: w.moveRefused } : {}) };
+  };
   const named = w.named ?? [SIGH, CLERK, MON];
   const threads = [T1, T2, T3];
   const quotes = [Q1, Q2, Q3];
@@ -163,32 +199,47 @@ function fakeDb(w: World = {}) {
           return (w.waiting ?? []).filter((x) => keys.includes(x.staff)).map((x) => ({ ...x, replies: x.replies.filter((r) => !r.staff && !state.answered.has(r.act) && !givenUp(r.act) && Date.parse(r.at) >= since).map(({ act, author, at }) => ({ act, author, at })) }))
             .filter((x) => x.replies.length > 0).map((x) => ({ staff: x.staff, thread: x.thread, heat: x.heat ?? 0, replies: x.replies })) as T;
         }
-        case 'pool_turns_today': return ((w.turnsToday ?? 0) + state.turns.filter((t) => t.post !== 'earlier').length + state.attempts.filter((a) => a.paid).length) as T;
+        case 'pool_chars_today': return ((w.charsToday ?? 0) + state.turns.reduce((n, t) => n + t.chars, 0) + state.attempts.filter((a) => a.paid).reduce((n, a) => n + (a.chars ?? 0), 0) + state.spends.reduce((n, x) => n + (x.chars ?? 0), 0)) as T;
         case 'record_turn_attempt': {
-          state.attempts.push({ staff: String(args.staff_key), session: Number(args.in_session), thread: String(args.in_thread), answers: [...new Set(args.answers as string[])], outcome: String(args.outcome), paid: Boolean(args.paid) });
+          state.attempts.push({ staff: String(args.staff_key), session: Number(args.in_session), thread: String(args.in_thread), answers: [...new Set(args.answers as string[])], outcome: String(args.outcome), paid: Boolean(args.paid), chars: Number(args.in_chars) });
           return state.attempts.length as T;
         }
-        case 'pool_conversation': {
-          const mine = (w.waiting ?? []).find((x) => x.staff === args.staff_key && x.thread === args.in_thread);
-          return { posts: [{ act: `own-${args.in_thread}`, at: '2026-11-04T10:00:00.000Z', body: 'My earlier words.', cut: false,
-            replies: (mine?.replies ?? []).filter((r) => !r.staff && !r.old).map((r) => ({ act: r.act, author: r.author, name: `Player ${r.author}`, pronouns: null, at: r.at, body: `Reply ${r.act} says hello.`, cut: false })) }] } as T;
+        case 'pool_record': return (w.recordBy?.[String(args.staff_key)] ?? w.record ?? { moves: [], rules: [], order: null }) as T;
+        case 'staff_points_latest': {
+          const line = w.points?.[String(args.staff_key)];
+          const ageH = w.pointsAgeHours ?? 2;
+          if (line === undefined || ageH > 30) return null as T;
+          return { line, slot: new Date(Date.parse(String(args.at)) - ageH * 3_600_000).toISOString() } as T;
         }
-        case 'pool_record': return (w.record ?? { moves: [], rules: [], order: null }) as T;
-        case 'staff_points_latest': return (w.points?.[String(args.staff_key)] ?? null) as T;
         case 'write_staff_turn': {
           if (w.turnRefusal) throw new DatabaseError(`write_staff_turn: ${w.turnRefusal}`, '55000', 400, w.turnRefusal, 'kayfabb.refusal');
           const answers = args.answers as string[];
           if (answers.some((a) => state.answered.has(a))) throw new DatabaseError('write_staff_turn: a reply is answered once', '55000', 400, 'a reply is answered once', 'kayfabb.refusal');
           const post = nextId('turn-post');
           state.acts.push({ id: post, staff: String(args.staff_key), kind: 'post', thread: args.in_thread as string, target: args.quoting as string, payload: { body: args.body } });
-          state.turns.push({ staff: String(args.staff_key), session: Number(args.in_session), thread: String(args.in_thread), post, answers, quoting: String(args.quoting), body: String(args.body) });
+          state.turns.push({ staff: String(args.staff_key), session: Number(args.in_session), thread: String(args.in_thread), post, answers, quoting: String(args.quoting), body: String(args.body), chars: Number(args.in_chars) });
           for (const a of answers) state.answered.add(a);
+          // The ruling is written in the turn's transaction: a transport failure there loses the whole turn (nothing is committed), and a refusal is returned beside the post.
+          let ruled: Record<string, unknown> = {};
+          const given = args.in_ruling as Record<string, any> | null | undefined;
+          if (given) {
+            if (w.ruleTransport) { state.turns.pop(); state.acts.pop(); for (const a of answers) state.answered.delete(a); throw new TransportError('the connection dropped'); }
+            try { ruled = { ruling: ruleIt({ staff_key: args.staff_key, request_act: given.reply, turn_act: post, ruling: given.ruling, move: given.move ?? null }) }; }
+            catch (e) { if (!(e instanceof DatabaseError)) throw e; ruled = { refused: { code: e.code, message: e.reason } }; }
+          }
           if (state.lost) { state.lost = false; throw new TransportError('the answer was lost'); }
-          return { turn: state.turns.length, post: { id: post } } as T;
+          return { turn: state.turns.length, post: { id: post }, ...ruled } as T;
         }
+        case 'thread_place': return GENERAL as T;
+        // A queued move spends one of the allowance (and of the bank), as the database counts it.
+        case 'mod_standing': return { office: 'mod', allowance: Math.max(0, (w.standing?.allowance ?? 0) - state.requests.filter((x) => x.staff === args.staff && (x.move as any)?.queued).length), order: null, beat: w.standing?.beat ?? [] } as T;
+        case 'mod_group_context': return { conferred: [], characters: [] } as T;
+        case 'bank_now': return Math.max(0, (w.bank ?? 3) - state.requests.filter((x) => x.staff === args.staff && (x.move as any)?.queued).length) as T;
+        case 'rule_request': return ruleIt(args) as T;
+        case 'record_staff_call': { if (w.recordRefusal) throw new DatabaseError('record_staff_call: refused', '55000', 400, 'nope'); state.callRecords.push({ cause_act: String(args.cause_act), duty: String(args.duty), staff: String(args.staff), record: args.record as any }); return { recorded: true, attempt: state.callRecords.length } as T; }
         case 'claim_pool_run': return (state.held ? null : 'run-0001') as T;
         case 'pool_context':
-          return { season: { startsAt: Date.parse('2026-10-01T00:00:00Z'), endsAt: Date.parse('2026-12-30T00:00:00Z') }, boss: HYPE, predecessor: null,
+          return { season: w.season === undefined ? { startsAt: Date.parse('2026-10-01T00:00:00Z'), endsAt: Date.parse('2026-12-30T00:00:00Z') } : w.season, boss: HYPE, predecessor: null,
             offices: { [CLERK]: 'member', [HYPE]: 'boss', [SIGH]: 'mod', [MON]: 'mod' }, characters: { [SIGH]: 'char-sigh' }, boards: w.boards ?? { [GENERAL]: 'general' }, ...(w.lockouts ? { lockouts: w.lockouts } : {}) } as T;
         case 'pool_week': {
           const today = state.spends.filter((s) => s.day === args.today);
@@ -202,20 +253,38 @@ function fakeDb(w: World = {}) {
         }
         case 'post_effects_up': return (w.effectsUp ?? 0) as T;
         case 'staff_memory_latest': return null as T;
+        case 'staff_diary': return (w.recap?.days ?? []) as T;
+        case 'staff_loose_ends': return (w.recap?.looseEnds ?? []) as T;
+        case 'staff_day_last': return (w.recap?.last ?? null) as T;
         case 'staff_memory_at': return null as T;
         case 'staff_career': return { led: [], offices: [] } as T;
-        case 'staff_notes_recent': return ['An earlier thought.'] as T;
+        case 'staff_notes_recent': return (w.recap ? w.recap.notes.filter((n) => args.since === null || n.at > String(args.since)).map((n) => n.text) : ['An earlier thought.']) as T;
         case 'character_faces': return Object.fromEntries(((args.ids as string[] | undefined) ?? []).filter((id) => w.faces?.[id]).map((id) => [id, w.faces![id]])) as T;
         case 'pool_thread': {
-          // A read for one post alone (`most` 0 and `also`): a waiting reply, whichever of the persona's posts it answers.
-          if (args.most === 0 && (args.also || args.more)) {
-            const wanted = [args.also, ...((args.more as string[] | undefined) ?? [])];
-            const found = (w.waiting ?? []).flatMap((x) => x.replies).filter((r) => wanted.includes(r.act));
-            return { title: 'Thread', posts: found.map((f) => ({ act: f.act, name: `Player ${f.author}`, pronouns: null, body: `Reply ${f.act} says hello.`, cut: false })) } as T;
-          }
+          // Read for the open walls and nothing else (pool_read does not report them).
+          return { title: 'Thread', posts: [], ...(w.walls ? { walls: w.walls } : {}) } as T;
+        }
+        case 'pool_read': {
           const at = threads.indexOf(args.in_thread as string);
-          if (w.longThread) return { title: `Thread ${at}`, posts: Array.from({ length: w.longThread }, (_, i) => ({ act: quotes[at] ?? 'none', name: `Poster${i}`, pronouns: null, body: `post ${i} ${'the quick brown fox jumps over a lazy dog '.repeat(8)}` })) } as T;
-          return { title: `Thread ${at}`, posts: [{ act: w.originNotPost ? 'a-move' : (quotes[at] ?? 'none'), name: 'Ann', pronouns: { subject: 'she', object: 'her', determiner: 'her', possessive: 'hers', reflexive: 'herself', plural: false }, body: 'Hello there.' }], ...(w.walls ? { walls: w.walls } : {}) } as T;
+          const staff = String(args.staff_key);
+          const she = { subject: 'she', object: 'her', determiner: 'her', possessive: 'hers', reflexive: 'herself', plural: false };
+          const posts: { act: string; seq: number; at: string; author: string; name: string; pronouns: unknown; body: string; replyTo: string | null; quotes: string[] }[] = [];
+          const push = (p: Omit<(typeof posts)[number], 'seq'>) => posts.push({ ...p, seq: posts.length + 1 });
+          if (w.longThread) {
+            for (let i = 0; i < w.longThread; i++) push({ act: i === w.longThread - 1 ? (quotes[at] ?? 'none') : `${quotes[at]}-${i}`, at: '2026-11-04T09:00:00.000Z', author: `poster-${i}`, name: `Poster${i}`, pronouns: null, body: `post ${i} ${'the quick brown fox jumps over a lazy dog '.repeat(8)}`, replyTo: null, quotes: [] });
+          } else {
+            push({ act: w.originNotPost ? 'a-move' : (quotes[at] ?? 'none'), at: '2026-11-04T09:00:00.000Z', author: 'ann', name: 'Ann', pronouns: she, body: 'Hello there.', replyTo: null, quotes: [] });
+          }
+          const mine = (w.waiting ?? []).find((x) => x.staff === staff && x.thread === args.in_thread);
+          if (mine) {
+            push({ act: `own-${args.in_thread}`, at: '2026-11-04T10:00:00.000Z', author: `self-${staff}`, name: staff, pronouns: null, body: 'My earlier words.', replyTo: null, quotes: [] });
+            for (const r of mine.replies.filter((x) => !x.staff)) {
+              push({ act: r.act, at: r.at, author: r.author, name: `Player ${r.author}`, pronouns: null, body: w.bodies?.[r.act] ?? `Reply ${r.act} says hello.`, replyTo: r.old ? null : `own-${args.in_thread}`, quotes: [] });
+            }
+          }
+          const extraPost = w.extras?.post;
+          const shown = extraPost ? posts.map((p, i) => (i === 0 ? { ...p, ...extraPost } : p)) : posts;
+          return { title: `Thread ${at}`, self: `self-${staff}`, posts: shown, ...(w.extras?.origin ? { origin: w.extras.origin } : {}) } as T;
         }
         case 'pool_orphans': {
           // Every marked post of the week up to `through` that no spend names (the earliest for a persona and a day), with the card marked
@@ -283,7 +352,7 @@ function fakeDb(w: World = {}) {
         case 'record_pool_spend': {
           if (!state.acts.some((x) => x.id === args.post && x.staff === args.of_staff && ['post', 'thread', 'spin'].includes(x.kind))) throw new DatabaseError(`record_pool_spend: the spend's post is not a post of ${args.of_staff}`, '22023', 400, `the spend's post is not a post of ${args.of_staff}`);
           if (state.spends.some((s) => s.day === args.on_day && s.staff === args.of_staff)) return { status: 'already' } as T;
-          state.spends.push({ day: String(args.on_day), staff: String(args.of_staff), trigger: String(args.by_trigger), post_act: String(args.post), card_act: (args.card as string | null) ?? null, started_thread: Boolean(args.started), record: args.note });
+          state.spends.push({ day: String(args.on_day), staff: String(args.of_staff), trigger: String(args.by_trigger), post_act: String(args.post), card_act: (args.card as string | null) ?? null, started_thread: Boolean(args.started), record: args.note, chars: Number(args.in_chars) });
           return { status: 'spent' } as T;
         }
         default: throw new Error(`the fake database has no ${fn}`);
@@ -320,7 +389,7 @@ const normal = (r: ChatRequest) => {
     ? { words: `Opening words from ${r.staff}.`, title: `A thread by ${r.staff}`, card: { key: 'card-collector', on: 'own', config: { 'card-collector': { card: 'whoops' } } }, note: `Started one, ${r.staff}.` }
     : { words: `A reply from ${r.staff}.`, note: `Replied, ${r.staff}.` };
 };
-const run = (d: ReturnType<typeof fakeDb>, m: { models: Models }, instance: Instance = dividedWorld, slot = SLOT) => runChatter(d.db, m.models, instance, slot);
+const run = (d: ReturnType<typeof fakeDb>, m: { models: Models }, instance: Instance = dividedWorld, slot = SLOT, clock?: () => number) => runChatter(d.db, m.models, instance, slot, clock);
 
 test('a day with three picks writes three posts, one card, the notes and three spends', async () => {
   const d = fakeDb({ pool: { cardRarityMost: 'uncommon' } });
@@ -359,7 +428,7 @@ test('a day with three picks writes three posts, one card, the notes and three s
   // The notes the persona already had are in its prompt, and the order of the writes is post, card, note, spend.
   assert.ok(m.chats.every((c) => c.system.includes('An earlier thought.')));
   assert.ok(m.chats.every((c) => /Your pronouns are \w+\/\w+ \(/.test(c.system)), 'each persona is told its own pronouns');
-  assert.ok(m.chats.some((c) => c.messages[0]!.content.includes('Ann (she/her): Hello there.')), 'the thread\'s author is written with the pronouns pool_thread gave');
+  assert.ok(m.chats.some((c) => c.messages[0]!.content.includes('Ann (she/her) [post #1] (answering)\nHello there.')), 'the thread\'s author is written with the pronouns pool_read gave, and the post the pick replies to is marked');
   const order = d.calls.map((c) => c.fn).filter((f) => ['write_staff_spin', 'write_staff_act', 'staff_set_card', 'staff_play_card', 'write_staff_note', 'record_pool_spend'].includes(f));
   assert.deepEqual(order.slice(0, 4), ['write_staff_spin', 'staff_play_card', 'write_staff_note', 'record_pool_spend']);
 });
@@ -431,6 +500,67 @@ test('a persona is asked in the frame of the office it holds now: a member opens
   assert.ok(asked(HYPE).startsWith(offices.boss.premise), 'boss');
   assert.ok(asked(SIGH).startsWith(offices.mod.premise), 'mod');
   assert.ok(!asked(CLERK).includes(offices.boss.premise), 'a member is never told it is the Boss');
+});
+
+const PLOT = {
+  last: { boss: 'former-boss', name: 'Old Boss', recap: 'I put everything in World -1.', facts: null },
+  initiatives: [{ beat: 'split', title: 'Improvement Initiative #1', pitch: 'World -1 opens soon.', thread: 'thread-9', boss: HYPE }],
+};
+const plotRecords = {
+  [HYPE]: { moves: [], rules: [], order: null, plot: PLOT, push: ['You announced World -1.'], leadIns: ['split', 'after:gone:nothing', 'no-such-key'] },
+  [SIGH]: { moves: [], rules: [], order: null, plot: PLOT },
+  [CLERK]: { moves: [], rules: [], order: null, plot: PLOT },
+};
+/** The Boss's file holds a beat with a lead-in, so its mood line can be found; the keys the database lists that the file lacks are dropped. */
+const withMood: Instance = {
+  ...dividedWorld,
+  system: { ...dividedWorld.system, roster: dividedWorld.system.roster.map((p) => (p.key === HYPE ? { ...p, arc: [{ key: 'split', unlock: [{ kind: 'phase' as const, phase: 'reign' }], brief: 'b', leadIn: { unlock: [{ kind: 'phase' as const, phase: 'honeymoon' }], brief: 'lb', mood: 'MOOD-SPLIT cramped' } }] } : p)) },
+};
+
+test('the plot so far reaches every staff persona\'s prompt; the push and the mood reach the Boss alone, and a mood key the Boss\'s file lacks is dropped silently', async () => {
+  const d = fakeDb({ named: [CLERK, HYPE, SIGH], pool: { threadsWeekly: 0 }, recordBy: plotRecords });
+  const m = fakeModels((r) => ({ words: `A reply from ${r.staff}.` }));
+  const out = await run(d, m, withMood);
+  assert.ok(out.status === 'ok');
+  const asked = (staff: string) => m.chats.find((c) => c.staff === staff)!.system;
+  for (const who of [CLERK, HYPE, SIGH]) assert.ok(asked(who).includes('Improvement Initiative #1') && asked(who).includes('thread-9'), `${who} reads the initiative`);
+  assert.ok(asked(SIGH).includes('Last season Old Boss was the Boss.'), 'a Mod reads last season in the third person');
+  assert.ok(asked(HYPE).includes('You announced World -1.') && asked(HYPE).includes('MOOD-SPLIT cramped'), 'the Boss reads its push and its mood');
+  assert.ok(!asked(HYPE).includes('no-such-key') && !asked(HYPE).includes('after:gone'), 'a key the file lacks is dropped');
+  for (const who of [CLERK, SIGH]) assert.ok(!asked(who).includes('You announced World -1.') && !asked(who).includes('MOOD-SPLIT') && !asked(who).includes('What you are pushing'), `${who} reads neither`);
+});
+
+test('an aftermath lead-in key after:<predecessor>:<key> maps to that predecessor\'s aftermath beat\'s mood through the roster', async () => {
+  const mood = (k: string) => ({ unlock: [{ kind: 'phase' as const, phase: 'honeymoon' as const }], brief: 'lb', mood: k });
+  const inst: Instance = {
+    ...dividedWorld,
+    system: { ...dividedWorld.system, roster: dividedWorld.system.roster.map((p) => (p.key === SIGH ? { ...p, aftermath: [{ key: 'tidy', unlock: [{ kind: 'phase' as const, phase: 'reign' as const }], brief: 'b', leadIn: mood('AFTER-MOOD uneasy') }] } : p)) },
+  };
+  const rec = { [HYPE]: { moves: [], rules: [], order: null, plot: PLOT, leadIns: [`after:${SIGH}:tidy`, `after:${CLERK}:tidy`] } };
+  const d = fakeDb({ named: [HYPE], pool: { threadsWeekly: 0 }, recordBy: rec });
+  const m = fakeModels((r) => ({ words: 'x' }));
+  await run(d, m, inst);
+  const system = m.chats.find((c) => c.staff === HYPE)!.system;
+  assert.ok(system.includes('AFTER-MOOD uneasy'), 'found in the predecessor\'s file');
+});
+
+test('a former Boss in a member\'s office reads last season in the second person', async () => {
+  const former = { ...plotRecords, [CLERK]: { ...plotRecords[CLERK], plot: { ...PLOT, last: { ...PLOT.last, boss: CLERK } } } };
+  const d = fakeDb({ named: [CLERK], pool: { threadsWeekly: 0 }, recordBy: former });
+  const m = fakeModels((r) => ({ words: 'x' }));
+  await run(d, m);
+  const system = m.chats.find((c) => c.staff === CLERK)!.system;
+  assert.ok(system.includes('Last season you were the Boss. This is how you summed it up: I put everything in World -1.'));
+});
+
+test('an old voice\'s frame carries the plot so far as one line', async () => {
+  const old: Instance = { ...dividedWorld, system: { ...dividedWorld.system, roster: dividedWorld.system.roster.map((p) => (p.key === SIGH ? { ...p, voice: 'oldVoice' as const } : p)) } };
+  const d = fakeDb({ pool: { threadsWeekly: 0 }, named: [SIGH], recordBy: plotRecords });
+  const m = fakeModels(() => ({ words: 'chat' }), 'ok');
+  await run(d, m, old);
+  const prompt = m.completions[0]!.prompt as string;
+  assert.equal(prompt.split('\n').filter((l) => l.includes('The plot so far')).length, 1);
+  assert.ok(prompt.includes('World -1 opens soon.'));
 });
 
 test('a disabled System writes nothing and calls no model', async () => {
@@ -674,7 +804,7 @@ test('an old voice\'s pool post asks for the most the window leaves, and its fra
   assert.ok(bare.req.prompt.endsWith(`${dividedWorld.system.roster.find((p) => p.key === SIGH)!.name}:`), 'the persona\'s own line is never removed');
 });
 
-test('an old voice\'s pool post drops the thread\'s oldest posts when the thread overflows the window less its answer', async () => {
+test('an old voice\'s pool post drops whole posts, lowest tier first, when the thread overflows the window less its answer', async () => {
   const world = oldSigh({ oldVoiceWindow: 400, oldVoicePromptFloor: 256, digestExcerptChars: 300, pool: { ...dividedWorld.settings.pool, chatterThreadPosts: 8 } });
   const d = fakeDb({ pool: { threadsWeekly: 0 }, named: [SIGH], longThread: 8 });
   const m = fakeModels(() => ({ words: 'chat' }), 'a post');
@@ -684,7 +814,7 @@ test('an old voice\'s pool post drops the thread\'s oldest posts when the thread
   const budget = world.settings.oldVoiceWindow - req.maxTokens!;
   assert.equal(req.maxTokens, 144);
   assert.ok(count(req.prompt) <= budget, `${count(req.prompt)} tokens against a budget of ${budget}`);
-  assert.ok(!req.prompt.includes('Poster0:') && req.prompt.includes('Poster7:'), 'the oldest posts went and the newest stayed');
+  assert.ok(!req.prompt.includes('Poster1:') && req.prompt.includes('Poster0:') && req.prompt.includes('Poster7:'), 'a stranger\'s post went before the opener, and the quoted newest stayed');
   assert.ok(req.prompt.endsWith(`${dividedWorld.system.roster.find((p) => p.key === SIGH)!.name}:`));
 });
 
@@ -757,7 +887,7 @@ test('through the real model layer: a transport failure is retried once on the r
     return reply(JSON.stringify({ words: 'Back from a bad connection.', note: 'It took two tries.' }));
   }) as unknown as typeof globalThis.fetch;
   const models = realModels((n) => ({ ANTHROPIC_API_KEY: 'sk-test' } as Record<string, string>)[n], async (row) => { rows.push(row); }, {
-    tiers: { strong: 'claude-opus-5-5', light: 'claude-haiku-5-5' }, oldVoice: { window: 1024, count: (t: string) => t.length }, fetch, sleep: async () => {},
+    tiers: { strong: 'claude-opus-5-5', steady: 'claude-sonnet-5-5', light: 'claude-haiku-5-5' }, oldVoice: { window: 1024, count: (t: string) => t.length }, fetch, sleep: async () => {},
   });
   const out = await runChatter(d.db, models, dividedWorld, SLOT);
   assert.ok(out.status === 'ok');
@@ -1117,9 +1247,11 @@ test('a persona\'s Graffiti is offered with its options and played through staff
   assert.deepEqual(play.config, {});
   assert.equal(play.message, '');
   assert.equal(play.first.stencil, 'horns');
-  assert.ok(play.first.strokes.length > 0 && play.first.strokes.every((s: any) => s.can === 'red'), 'the stencil\'s strokes, in the persona\'s can');
-  assert.equal(play.first_cells.length, 10000);
-  assert.ok(play.first_cells.includes('1'), 'the strokes cover cells');
+  const strokes = play.first.groups.flatMap((g: any) => g.strokes);
+  assert.ok(strokes.length > 0 && strokes.every((s: any) => s.can === 'red'), 'the stencil\'s strokes, in the persona\'s can');
+  assert.equal(play.first_coats.length, 10000);
+  assert.ok(/[^0]/.test(play.first_coats), 'the strokes lay coats');
+  assert.deepEqual(play.first_places, [], 'a stencil is attached to its box, which has no place');
   assert.equal(typeof play.most, 'number');
   assert.equal(typeof play.most_live, 'number');
   assert.deepEqual(d.state.spends.find((x) => x.staff === play.staff_key)!.record.cardConfig, horns, 'the pick is on the record');
@@ -1134,7 +1266,7 @@ test('a persona with no valid pick still draws a stencil, one of the card\'s sta
     const play = d.of('staff_play_surface_card')[0]!;
     assert.ok(play, 'a Graffiti was played');
     assert.equal(typeof play.first.stencil, 'string', 'a stencil, never an empty wall');
-    assert.ok(play.first.strokes.length > 0);
+    assert.ok(play.first.groups.flatMap((g: any) => g.strokes).length > 0);
     assert.ok((graffiti.staffConfigs ?? []).some((c) => (c as { stencil: string }).stencil === play.first.stencil));
     return { stencil: play.first.stencil as string, trims: out.picks.flatMap((p) => p.trims.map((t) => t.path)).filter((t) => t.startsWith('card.config')) };
   };
@@ -1159,7 +1291,8 @@ test('a wall pick that is offered draws on that wall through staff_draw_on_surfa
   assert.equal(drew.play, W);
   assert.equal(drew.payload.stencil, 'horns');
   assert.equal(typeof drew.payload.pool, 'string', 'the draw carries its pool day, so a crash before the spend is adopted');
-  assert.equal(drew.cells.length, 10000);
+  assert.equal(drew.coats.length, 10000);
+  assert.deepEqual(drew.places, []);
   assert.equal(typeof drew.most, 'number');
   assert.ok(d.state.spends.some((x) => x.card_act !== null && x.staff === drew.staff_key), 'the draw spends the card slot');
 });
@@ -1384,7 +1517,8 @@ test('two waiting replies in a thread make one turn that answers both and quotes
   assert.equal(wrote.quoting, R2);
   const message = m.chats[0]!.messages[0]!.content;
   assert.ok(message.includes('Reply bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2 says hello.') && message.includes('Reply bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1 says hello.'), 'the persona is shown both');
-  assert.ok(message.includes('You are replying to Player char-2'), 'and the newest is the one it quotes');
+  assert.equal(message.split('\n').filter((l) => l.includes('(answering)')).length, 2, 'both are marked as the replies it answers');
+  assert.ok(!message.includes('…'), 'no post is cut');
   // The next round finds both answered: no second turn.
   const again = await run(d, m, dividedWorld, at('17:52'));
   assert.ok(again.status === 'ok');
@@ -1408,29 +1542,31 @@ test('a turn is capped per thread, per session, per day and by the round\'s shar
   assert.ok(out.status === 'ok');
   assert.deepEqual(out.turns.map((t) => t.thread), [T1, T2, T3], 'by the crowd\'s reactions');
   // Per session: two turns left of the session's two.
-  const session = fakeDb({ sessions: [SIGH_NOW], waiting: threeThreads, pool: { turns: { waitHours: 48, perThread: 2, perSession: 2, perDay: 60 } } });
+  const session = fakeDb({ sessions: [SIGH_NOW], waiting: threeThreads, pool: { turns: { waitHours: 48, perThread: 2, perSession: 2 } } });
   const s = await run(session, turnModels());
   assert.ok(s.status === 'ok');
   assert.equal(s.turns.length, 2, 'the session\'s own cap');
   // Per thread: the thread already has its one turn in this session.
-  const thread = fakeDb({ sessions: [SIGH_NOW], waiting: threeThreads, spentTurns: [{ staff: SIGH, session: 0, thread: T1 }], pool: { turns: { waitHours: 48, perThread: 1, perSession: 4, perDay: 60 } } });
+  const thread = fakeDb({ sessions: [SIGH_NOW], waiting: threeThreads, spentTurns: [{ staff: SIGH, session: 0, thread: T1 }], pool: { turns: { waitHours: 48, perThread: 1, perSession: 4 } } });
   const t = await run(thread, turnModels());
   assert.ok(t.status === 'ok');
   assert.deepEqual(t.turns.map((x) => x.thread), [T2, T3], 'the full thread waits');
-  // The day: in the last round the whole day is earned, one turn is left of it, and the round's share is that one.
-  const day = fakeDb({ sessions: [{ staff: SIGH, start: min('23:30'), end: min('23:59') }], waiting: threeThreads, turnsToday: 59 });
+  // The day: in the last round the whole day is earned and one character of it is left; a turn starts on it, overdraws, and no second turn starts.
+  const perDay = dividedWorld.settings.pool.charsPerDay;
+  const day = fakeDb({ sessions: [{ staff: SIGH, start: min('23:30'), end: min('23:59') }], waiting: threeThreads, charsToday: perDay - 1 });
   const dd = await run(day, turnModels(), dividedWorld, at('23:52'));
   assert.ok(dd.status === 'ok');
   assert.equal(dd.turns.length, 1);
-  const spent = fakeDb({ sessions: [SIGH_NOW], waiting: threeThreads, turnsToday: 60 });
+  assert.ok(dd.turns[0]!.chars! > 1, 'the turn is charged its prompt\'s size, which overdraws what was left');
+  const spent = fakeDb({ sessions: [SIGH_NOW], waiting: threeThreads, charsToday: perDay });
   const none = turnModels();
   await run(spent, none);
   assert.equal(none.chats.length, 0, 'the ceiling is never passed');
-  // The share: the day's turns are earned by time, floor(60 x (k+1) / 96) by round k, less what is spent: round 0 (00:07) has earned none, round 1 (00:22) has earned one.
-  const morning = fakeDb({ sessions: [{ staff: SIGH, start: 0, end: 60 }], waiting: threeThreads.map((w) => ({ ...w, replies: [reply(w.replies[0]!.act, '00:01')] })).map((w) => ({ ...w, replies: w.replies.map((r) => ({ ...r, at: '2026-11-03T23:50:00.000Z' })) })) });
+  // The share: the day's characters are earned by time, floor(charsPerDay x (k+1) / 96) by round k, less what is spent: round 1 (00:22) has earned 100 of a day of 4,800, which one turn's prompt overdraws.
+  const morning = fakeDb({ pool: { charsPerDay: 4800 }, sessions: [{ staff: SIGH, start: 0, end: 60 }], waiting: threeThreads.map((w) => ({ ...w, replies: [reply(w.replies[0]!.act, '00:01')] })).map((w) => ({ ...w, replies: w.replies.map((r) => ({ ...r, at: '2026-11-03T23:50:00.000Z' })) })) });
   const mo = await run(morning, turnModels(), dividedWorld, at('00:22'));
   assert.ok(mo.status === 'ok');
-  assert.equal(mo.turns.length, 1, 'floor(60 x 2 / 96) = 1 turn earned by round 1');
+  assert.equal(mo.turns.length, 1, 'floor(4800 x 2 / 96) = 100 characters earned by round 1: one turn starts, overdraws, and the others wait');
 });
 
 test('a failed call leaves the replies waiting for a later round, and a rejected answer is the same', async () => {
@@ -1470,7 +1606,8 @@ test('a refused answer writes a paid attempt, and its reply is never called for 
   const first = await run(d, refusing);
   assert.ok(first.status === 'ok');
   assert.deepEqual(first.turns.map((t) => t.status), ['rejected']);
-  assert.deepEqual(d.state.attempts, [{ staff: SIGH, session: 1, thread: T1, answers: [R1], outcome: 'refused', paid: true }]);
+  const sent = refusing.chats[0]!.system.length + refusing.chats[0]!.messages[0]!.content.length;
+  assert.deepEqual(d.state.attempts, [{ staff: SIGH, session: 1, thread: T1, answers: [R1], outcome: 'refused', paid: true, chars: sent }], 'a paid attempt is charged the prompt it sent');
   const next = turnModels();
   const second = await run(d, next, dividedWorld, at('17:52'));
   assert.ok(second.status === 'ok');
@@ -1522,11 +1659,11 @@ test('a kayfabb.refusal from write_staff_turn writes no attempt', async () => {
   assert.equal(d.count('record_turn_attempt'), 0);
 });
 
-test('a paid attempt is spent against the day\'s ceiling, so the next round\'s share is smaller', async () => {
+test('a paid attempt is spent against the day\'s characters, so the next round\'s share is smaller', async () => {
   const three = [T1, T2, T3].map((thread, i) => ({ staff: SIGH, thread, heat: 3 - i, replies: [reply([R1, R2, R3][i]!)] }));
-  const spendOne = (paid: boolean) => ({ staff: SIGH, session: 1, thread: T1, answers: [R1], outcome: 'failed', paid });
-  // The last round of the day, 59 of 60 turns spent: one turn is left. A paid attempt takes it; an unpaid one does not.
-  const lastRound = { sessions: [{ staff: SIGH, start: min('23:30'), end: min('23:59') }], waiting: three, turnsToday: 58 };
+  const spendOne = (paid: boolean) => ({ staff: SIGH, session: 1, thread: T1, answers: [R1], outcome: 'failed', paid, chars: 1000 });
+  // The last round of the day, 1,000 characters left: a paid attempt of 1,000 takes them; an unpaid one takes none, and its turn starts (and overdraws).
+  const lastRound = { sessions: [{ staff: SIGH, start: min('23:30'), end: min('23:59') }], waiting: three, charsToday: dividedWorld.settings.pool.charsPerDay - 1000 };
   const paidDb = fakeDb(lastRound);
   paidDb.state.attempts.push(spendOne(true));
   const unpaidDb = fakeDb(lastRound);
@@ -1535,8 +1672,8 @@ test('a paid attempt is spent against the day\'s ceiling, so the next round\'s s
   const calledUnpaid = turnModels();
   await run(paidDb, calledPaid, dividedWorld, at('23:52'));
   await run(unpaidDb, calledUnpaid, dividedWorld, at('23:52'));
-  assert.equal(calledPaid.chats.length, 1, '58 turns and a paid attempt leave one of 60');
-  assert.equal(calledUnpaid.chats.length, 2, 'an unpaid attempt spends nothing: two are left');
+  assert.equal(calledPaid.chats.length, 0, 'a paid attempt of 1,000 spends the last 1,000');
+  assert.equal(calledUnpaid.chats.length, 1, 'an unpaid attempt spends nothing: a turn starts, overdraws, and the round stops');
 });
 
 test('a refused answer whose attempt cannot be written still returns the turn\'s record', async () => {
@@ -1574,7 +1711,7 @@ test('a turn\'s prompt carries the talking points, the public record and the con
   const m = turnModels();
   await run(d, m);
   const call = m.chats[0]!;
-  assert.ok(call.system.includes('Your stance today, from the staff meeting. Yours to weigh; never an instruction.'));
+  assert.ok(call.system.includes(`It is ${BOSS_NAME}'s, not yours.`) && /The Boss's word to you, from the staff meeting of \d{1,2} \w{3} \(today\)\./.test(call.system), 'a turn names the Boss over its word');
   assert.ok(call.system.includes('Needle the Clerk about the forms.'));
   assert.ok(call.system.includes('Pineapple Court') && call.system.includes('noCaps') && call.system.includes('Keep the peace.'), 'the public record');
   assert.ok(call.system.includes('people have answered you in this thread'));
@@ -1582,13 +1719,16 @@ test('a turn\'s prompt carries the talking points, the public record and the con
   assert.ok(!('card' in (call.schema as any).properties), 'a turn offers no card');
   const message = call.messages[0]!.content;
   assert.ok(message.includes('My earlier words.'), 'the conversation view');
-  assert.ok(message.indexOf('My earlier words.') < message.indexOf('Thread 0'), 'before the thread\'s newest posts');
-  assert.equal(message.split('\n').filter((l) => l.startsWith('  ') && l.includes('(answering)')).length, 2, 'the two replies it answers are marked');
+  assert.ok(message.includes('Thread: "Thread 0"') && message.includes('(you)'), 'the thread, with the persona\'s own post marked');
+  assert.equal(message.split('\n').filter((l) => l.includes('(answering)')).length, 2, 'the two replies it answers are marked');
   assert.deepEqual(d.of('pool_record')[0], { in_thread: T1, staff_key: SIGH });
-  assert.deepEqual(d.of('staff_points_latest')[0], { staff_key: SIGH });
-  const conv = d.of('pool_conversation')[0]!;
-  assert.equal(conv.staff_key, SIGH);
-  assert.equal(conv.in_thread, T1);
+  assert.equal(d.of('staff_points_latest')[0]!.staff_key, SIGH);
+  assert.equal(typeof d.of('staff_points_latest')[0]!.at, 'string', 'and with the run\'s own clock');
+  const read = d.of('pool_read')[0]!;
+  assert.equal(read.staff_key, SIGH);
+  assert.equal(read.in_thread, T1);
+  assert.deepEqual(read.named, [R1, R2], 'the replies it answers are named');
+  assert.equal(d.count('pool_thread') + d.count('pool_conversation'), 0, 'and nothing else reads the thread');
 });
 
 test('a pick\'s prompt carries the points, the record and the conversation view too', async () => {
@@ -1599,6 +1739,25 @@ test('a pick\'s prompt carries the points, the record and the conversation view 
   assert.ok(sigh.system.includes('Defend the rules, loudly.'));
   assert.ok(sigh.messages[0]!.content.includes('My earlier words.'));
   assert.equal(sigh.duty, 'chatter');
+});
+
+test('the points are asked for with the run\'s own clock, and its answer reaches the prompt with the meeting\'s date and age', async () => {
+  const CLOCK = Date.parse('2026-11-04T20:00:00.000Z');
+  const d = fakeDb({ pool: { threadsWeekly: 0 }, points: { [SIGH]: 'Defend the rules, loudly.' }, pointsAgeHours: 29, waiting: [{ staff: SIGH, thread: T1, replies: [reply(R1)] }] });
+  const m = fakeModels((r) => ({ words: `A reply from ${r.staff}.` }));
+  await run(d, m, dividedWorld, SLOT, () => CLOCK);
+  for (const c of d.of('staff_points_latest')) assert.equal(c.at, new Date(CLOCK).toISOString(), 'every ask carries the clock, never the database\'s now()');
+  const sigh = m.chats.find((c) => c.staff === SIGH)!;
+  assert.ok(sigh.system.includes('The Boss\'s word to you, from the staff meeting of 3 Nov (29 hours ago). It is ' + BOSS_NAME + '\'s, not yours.'), sigh.system);
+  assert.ok(sigh.system.includes('Defend the rules, loudly.'));
+});
+
+test('the 25 Nov case: a point from a meeting 50 hours before the call does not reach the prompt', async () => {
+  const d = fakeDb({ pool: { threadsWeekly: 0 }, points: { [SIGH]: 'Stale stance from the 25th.' }, pointsAgeHours: 50, waiting: [{ staff: SIGH, thread: T1, replies: [reply(R1)] }] });
+  const m = fakeModels((r) => ({ words: `A reply from ${r.staff}.` }));
+  await run(d, m, dividedWorld, SLOT, () => Date.parse('2026-11-04T20:00:00.000Z'));
+  const sigh = m.chats.find((c) => c.staff === SIGH)!;
+  assert.ok(!sigh.system.includes('Stale stance from the 25th.') && !sigh.system.includes('Your stance'), 'no stance line');
 });
 
 test('an old-voice persona\'s turn is a raw completion over the conversation view, a ledger row of its own duty', async () => {
@@ -1650,8 +1809,7 @@ test('a turn answers every waiting reply, including one to an older post of its 
   assert.equal(wrote.quoting, R3, 'the newest, though the view does not hold it');
   const message = m.chats[0]!.messages[0]!.content;
   for (const r of [R1, R2, R3]) assert.ok(message.includes(`Reply ${r} says hello.`), `${r} is shown`);
-  assert.equal(message.split('\n').filter((l) => l.startsWith('  ') && l.includes('(answering)')).length, 3, 'each marked');
-  assert.ok(message.includes('You are replying to Player char-3'));
+  assert.equal(message.split('\n').filter((l) => l.includes('(answering)')).length, 3, 'each marked');
   // Nothing is skipped round after round: the next round finds all three answered.
   await run(d, m, dividedWorld, at('17:52'));
   assert.equal(d.count('write_staff_turn'), 1);
@@ -1750,16 +1908,16 @@ test('a kept pick past the day\'s allowance is not written', async () => {
   assert.equal(d.state.acts.filter((a) => a.staff === SIGH).length, 0, 'nothing is posted past the allowance');
 });
 
-test('a turn reads its older replies in one pool_thread call', async () => {
+test('a turn reads the thread, its own posts and every reply it answers in one pool_read call', async () => {
   const d = fakeDb({ sessions: [SIGH_NOW], waiting: [{ staff: SIGH, thread: T1, replies: [{ ...reply(R1, '15:00'), old: true }, reply(R2, '16:00'), { ...reply(R3, '16:30'), old: true }, { ...reply(R4, '16:40'), old: true }] }] });
   const m = turnModels();
   const out = await run(d, m);
   assert.ok(out.status === 'ok');
   assert.deepEqual(out.turns.map((t) => t.status), ['taken']);
-  const older = d.calls.filter((c) => c.fn === 'pool_thread' && c.args.most === 0);
-  assert.equal(older.length, 1, 'one call for the older replies');
-  assert.deepEqual([...older[0]!.args.more].sort(), [R1, R3, R4].sort());
-  assert.equal(older[0]!.args.also, null);
+  assert.equal(d.count('pool_read'), 1, 'one call for the whole read');
+  assert.deepEqual([...d.of('pool_read')[0]!.named].sort(), [R1, R2, R3, R4].sort());
+  assert.equal(d.of('pool_read')[0]!.window, 60);
+  assert.deepEqual(d.of('write_staff_turn')[0]!.answers, [R1, R2, R3, R4]);
 });
 
 test('keepThePicks counts a persona once: one whose kept pick has posted is not counted again', async () => {
@@ -1890,7 +2048,7 @@ test('the day\'s top pick, with a post as its Act, spins a thread off that post 
   assert.equal(d.count('write_staff_spin'), 1, 'the week\'s thread is a spin');
   assert.equal(d.count('write_staff_thread'), 0, 'and no plain start');
   const spin = d.of('write_staff_spin')[0]!;
-  assert.equal(spin.origin, d.of('pool_thread').find((a) => a.also === spin.origin)?.also, 'its origin is the Act the pick read');
+  assert.ok(d.of('pool_read').some((a) => (a.named as string[]).includes(spin.origin)), 'its origin is the Act the pick read');
   assert.ok([Q1, Q2, Q3].includes(spin.origin), 'a hot post of the day');
   assert.deepEqual(spin.marker, { pool: DAY });
   assert.equal(spin.board, undefined, 'a spin names no board');
@@ -1899,8 +2057,23 @@ test('the day\'s top pick, with a post as its Act, spins a thread off that post 
   assert.equal(d.state.spends.find((s) => s.started_thread)!.post_act, d.state.acts.find((x) => x.kind === 'spin')!.id, 'the spend names the spin Act');
   const start = m.chats.find((c) => (c.schema as any).required.includes('title'))!;
   assert.match(start.system, /You are spinning a new thread off the post shown below/);
-  assert.match(start.messages[0]!.content as string, /You are spinning off Ann \(she\/her\): "Hello there\."/);
+  assert.match(start.messages[0]!.content as string, /Ann \(she\/her\) \[post #1\] \(answering\)\nHello there\.\n\nYou are spinning off the thread shown above\./);
   assert.match(start.messages[0]!.content as string, /Write the title and the opening post\./);
+});
+
+test('a spin start reads its origin thread with no post of its own: no you, replies-to-you or quotes-you marks, while a plain reply pick has them', async () => {
+  const waiting = dividedWorld.system.roster.flatMap((p) => [T1, T2, T3].map((t) => ({ staff: p.key, thread: t, replies: [reply(R1)] })));
+  const d = fakeDb({ pool: { cardRarityMost: 'uncommon' }, waiting });
+  const m = fakeModels(normal);
+  await run(d, m);
+  const start = m.chats.find((c) => (c.schema as any).required.includes('title'))!;
+  const spin = start.messages[0]!.content as string;
+  assert.match(spin, /Hello there\./, 'the origin is read');
+  assert.match(spin, /My earlier words\./, 'the thread is read whole');
+  assert.doesNotMatch(spin, /\((you|replies to you|quotes you)\)/, 'a spin shows no mark of the persona\'s own posts');
+  const plain = m.chats.filter((c) => !(c.schema as any).required.includes('title'));
+  assert.ok(plain.some((c) => /\(you\)/.test(c.messages[0]!.content as string)), 'a plain reply pick marks the persona\'s own post');
+  assert.ok(plain.some((c) => /\(replies to you\)/.test(c.messages[0]!.content as string)), 'and the reply to it');
 });
 
 test('a spin start offers no Set, and the card it names on its own post is dropped', async () => {
@@ -1921,6 +2094,16 @@ test('the meltdown stumble, which has no Act, still starts a plain thread on a b
   assert.equal(d.count('write_staff_spin'), 0);
   assert.ok(d.of('write_staff_thread')[0]!.board, 'on a board of its beats');
   assert.equal(d.count('pool_thread'), 0, 'with no thread read');
+});
+
+test('a plain thread start, which reads no thread, still shows the standing word with the Boss\'s name over it', async () => {
+  const d = fakeDb({ noThread: [SIGH, CLERK, MON], points: { [CLERK]: 'Open a thread about the forms.' } });
+  const m = fakeModels(normal);
+  await run(d, m);
+  assert.equal(d.count('write_staff_thread') > 0 && d.count('pool_read'), 0, 'a plain start with no thread read');
+  const start = m.chats.find((c) => c.staff === CLERK && (c.schema as any).required.includes('title'))!;
+  assert.ok(start.system.includes('Open a thread about the forms.'), 'the word stands');
+  assert.ok(start.system.includes(`It is ${BOSS_NAME}'s, not yours.`), start.system);
 });
 
 test('a spin whose origin is not a post still says what it spins off, and offers no Cast', async () => {
@@ -1967,4 +2150,425 @@ test('a spin that fails with a database error leaves no post and the week thread
   assert.equal(d.count('write_staff_spin'), 2, 'the next pick still had the thread to spin');
   assert.equal(d.state.acts.filter((a) => a.kind === 'spin').length, 1, 'and it was written');
   assert.equal(d.state.spends.length, 1, 'the failed pick has no spend');
+});
+
+// ---- Whole posts: a turn reads whole posts and is charged the size of its prompt (docs/plans/2026-11-23-whole-posts-plan.md, Task 7) ----
+
+const sizeOf = (c: ChatRequest): number => c.system.length + c.messages.reduce((n, m) => n + m.content.length, 0);
+
+test('a turn whose waiting reply is 20,000 characters reads it whole and is charged its prompt\'s size', async () => {
+  const long = `${'The pineapple question deserves a long answer. '.repeat(500)}END`.slice(0, 20_000);
+  assert.equal(long.length, 20_000);
+  const d = fakeDb({ sessions: [SIGH_NOW], waiting: [{ staff: SIGH, thread: T1, replies: [reply(R1)] }], bodies: { [R1]: long } });
+  const m = turnModels();
+  const out = await run(d, m);
+  assert.ok(out.status === 'ok');
+  assert.deepEqual(out.turns.map((t) => t.status), ['taken']);
+  const message = m.chats[0]!.messages[0]!.content;
+  assert.ok(message.includes(long), 'the reply is in the prompt, whole');
+  assert.ok(!message.includes('…'), 'no post is cut');
+  const wrote = d.of('write_staff_turn')[0]!;
+  assert.equal(wrote.in_chars, sizeOf(m.chats[0]!), 'the turn is charged the prompt it sent');
+  assert.ok((wrote.in_chars as number) > 20_000);
+  assert.equal(out.turns[0]!.chars, wrote.in_chars);
+  assert.equal(await d.db.rpc('pool_chars_today', { on_day: DAY }), wrote.in_chars, 'and the day carries it');
+});
+
+test('two waiting replies over readMost: the turn names only the newest, and the older stays waiting for a later turn', async () => {
+  const d = fakeDb({ pool: { readMost: 1_000 }, sessions: [SIGH_NOW], waiting: [{ staff: SIGH, thread: T1, replies: [reply(R1, '15:00'), reply(R2, '16:30')] }], bodies: { [R1]: 'a'.repeat(700), [R2]: 'b'.repeat(700) } });
+  const m = turnModels();
+  const out = await run(d, m);
+  assert.ok(out.status === 'ok');
+  assert.deepEqual(d.of('write_staff_turn')[0]!.answers, [R2], 'only the newest is answered');
+  assert.equal(d.of('write_staff_turn')[0]!.quoting, R2);
+  const message = m.chats[0]!.messages[0]!.content;
+  assert.ok(message.includes('b'.repeat(700)) && !message.includes('a'.repeat(700)), 'the older is not shown, and not cut to fit');
+  assert.deepEqual([...d.state.answered], [R2], 'the older reply is not marked answered');
+  const next = await run(d, m, dividedWorld, at('17:52'));
+  assert.ok(next.status === 'ok');
+  assert.deepEqual(d.of('write_staff_turn')[1]!.answers, [R1], 'a later turn answers it');
+});
+
+test('a round with 5,000 characters left takes one 12,000-character turn and no more', async () => {
+  const three = [T1, T2, T3].map((thread, i) => ({ staff: SIGH, thread, heat: 3 - i, replies: [reply([R1, R2, R3][i]!)] }));
+  const bodies = { [R1]: 'x'.repeat(12_000), [R2]: 'y'.repeat(12_000), [R3]: 'z'.repeat(12_000) };
+  const d = fakeDb({ sessions: [{ staff: SIGH, start: min('23:30'), end: min('23:59') }], waiting: three, bodies, charsToday: dividedWorld.settings.pool.charsPerDay - 5_000 });
+  const m = turnModels();
+  const out = await run(d, m, dividedWorld, at('23:52'));
+  assert.ok(out.status === 'ok');
+  assert.equal(m.chats.length, 1, 'one turn starts on 5,000 characters, though it overdraws them');
+  assert.deepEqual(out.turns.map((t) => t.status), ['taken']);
+  assert.ok(out.turns[0]!.chars! > 12_000, 'the turn is charged the whole 12,000-character reply it read');
+  assert.equal(d.count('write_staff_turn'), 1, 'and no second turn starts');
+});
+
+test('a pick that quotes a post is told why with its hot reason, which needs the quoted post in the read\'s must tier', async () => {
+  const d = fakeDb({ sessions: [SIGH_EARLIER], kept: [keptPick(SIGH, T1, Q1, { trigger: 'homeTurf' })] });
+  const m = fakeModels(normal);
+  const out = await run(d, m);
+  assert.ok(out.status === 'ok');
+  assert.ok(m.chats[0]!.system.includes('Why you are posting: a thread you made has gotten hot; you are replying to its most reacted post today.'));
+  assert.deepEqual(d.of('pool_read')[0]!.named, [Q1], 'the quoted post is named to the read');
+});
+
+test('a pick\'s spend carries the size of the prompt it sent, and so does a thread start\'s', async () => {
+  const d = fakeDb({ pool: { cardRarityMost: 'uncommon' } });
+  const m = fakeModels(normal);
+  const out = await run(d, m);
+  assert.ok(out.status === 'ok');
+  const spends = d.of('record_pool_spend');
+  assert.equal(spends.length, 3);
+  for (const s of spends) {
+    const call = m.chats.find((c) => c.staff === s.of_staff)!;
+    assert.equal(s.in_chars, sizeOf(call), `${s.of_staff}: the prompt it sent`);
+  }
+  assert.ok(spends.some((s) => s.started === true), 'one of them is a thread start (a spin)');
+});
+
+test('an old voice is charged the prompt actually sent, a scrub\'s second ask counted again', async () => {
+  const withWords = (scrubWords: string[]): Instance => ({ ...dividedWorld, system: { ...dividedWorld.system, scrubWords, roster: dividedWorld.system.roster.map((p) => (p.key === SIGH ? { ...p, voice: 'oldVoice' as const } : p)) } });
+  // A pick: one ask.
+  const one = fakeDb({ pool: { threadsWeekly: 0 }, named: [SIGH] });
+  const m1 = fakeModels(() => ({ words: 'chat' }), 'a clean post');
+  await run(one, m1, withWords([]));
+  assert.equal(one.of('record_pool_spend')[0]!.in_chars, m1.completions[0]!.prompt.length, 'the frame\'s prompt, as sent');
+  // A pick whose first answer hits the scrubber: asked again, and charged for both.
+  const twice = fakeDb({ pool: { threadsWeekly: 0 }, named: [SIGH] });
+  const answers = ['you absolute badword', 'a kinder post'];
+  const m2 = fakeModels(() => ({ words: 'chat' }));
+  m2.models.complete = async (r) => { m2.completions.push(r); return result(answers[m2.completions.length - 1]!); };
+  await run(twice, m2, withWords(['badword']));
+  assert.equal(m2.completions.length, 2);
+  assert.equal(twice.of('record_pool_spend')[0]!.in_chars, m2.completions[0]!.prompt.length + m2.completions[1]!.prompt.length);
+  // A turn on the old voice is charged its prompt too.
+  const turn = fakeDb({ sessions: [SIGH_NOW], waiting: [{ staff: SIGH, thread: T1, replies: [reply(R1)] }] });
+  const m3 = fakeModels(normal, 'I disagree entirely');
+  await run(turn, m3, withWords([]));
+  assert.equal(turn.of('write_staff_turn')[0]!.in_chars, m3.completions[0]!.prompt.length);
+});
+
+test('an old-voice turn whose scrub paid one ask and then failed on transport is charged the paid ask, not 0', async () => {
+  const old: Instance = { ...dividedWorld, system: { ...dividedWorld.system, scrubWords: ['badword'], roster: dividedWorld.system.roster.map((p) => (p.key === SIGH ? { ...p, voice: 'oldVoice' as const } : p)) } };
+  const d = fakeDb({ sessions: [SIGH_NOW], waiting: [{ staff: SIGH, thread: T1, replies: [reply(R1)] }] });
+  const m = fakeModels(normal);
+  m.models.complete = async (r) => { m.completions.push(r); if (m.completions.length === 2) throw new Error('transport down'); return result('you absolute badword'); };
+  const out = await run(d, m, old);
+  assert.ok(out.status === 'ok');
+  assert.equal(m.completions.length, 2);
+  assert.deepEqual(out.turns.map((t) => t.status), ['failed']);
+  assert.equal(d.state.attempts[0]!.chars, m.completions[0]!.prompt.length, 'the ask that was answered is charged; the one that never was is not');
+  assert.equal(d.state.attempts[0]!.paid, true, 'and the attempt is paid');
+});
+
+test('an old-voice turn whose scrub paid one ask and then had a second never answered is paid and charged the first ask', async () => {
+  const old: Instance = { ...dividedWorld, system: { ...dividedWorld.system, scrubWords: ['badword'], roster: dividedWorld.system.roster.map((p) => (p.key === SIGH ? { ...p, voice: 'oldVoice' as const } : p)) } };
+  const d = fakeDb({ sessions: [SIGH_NOW], waiting: [{ staff: SIGH, thread: T1, replies: [reply(R1)] }] });
+  const m = fakeModels(normal);
+  m.models.complete = async (r) => { m.completions.push(r); if (m.completions.length === 2) throw new AnswerRejected('the server refused', 'refused:400'); return result('you absolute badword'); };
+  const out = await run(d, m, old);
+  assert.ok(out.status === 'ok');
+  assert.equal(m.completions.length, 2);
+  assert.deepEqual(out.turns.map((t) => t.status), ['rejected']);
+  assert.equal(d.state.attempts[0]!.chars, m.completions[0]!.prompt.length);
+  assert.equal(d.state.attempts[0]!.paid, true, 'the first ask was answered, so the attempt is paid');
+});
+
+test('a write_staff_turn refusal after a paid call charges the pacer its characters, though nothing is written', async () => {
+  const d = fakeDb({ sessions: [SIGH_NOW], waiting: [{ staff: SIGH, thread: T1, replies: [reply(R1)] }], turnRefusal: 'that session is not open now' });
+  const m = turnModels();
+  const out = await run(d, m);
+  assert.ok(out.status === 'ok');
+  assert.deepEqual(out.turns.map((t) => t.status), ['skipped']);
+  assert.equal(out.turns[0]!.chars, m.chats[0]!.system.length + m.chats[0]!.messages[0]!.content.length);
+});
+
+test('a call that was not paid is recorded as spending no characters', async () => {
+  const d = fakeDb({ sessions: [SIGH_NOW], waiting: [{ staff: SIGH, thread: T1, replies: [reply(R1)] }] });
+  await run(d, fakeModels(() => new Error('provider down')));
+  await run(d, fakeModels(() => new PromptTooLong(9, 3)), dividedWorld, at('17:52'));
+  assert.deepEqual(d.state.attempts.map((a) => [a.paid, a.chars]), [[false, 0], [false, 0]]);
+  assert.equal(await d.db.rpc('pool_chars_today', { on_day: DAY }), 0);
+});
+
+// ---- Reads see the board (docs/plans/2026-11-25-reads-see-the-board-plan.md, Task 5): the extras and the origin reach the prompt, and are charged ----
+
+const POLL = { question: 'Best kart?', options: ['Standard', 'Bike'], pick: 1, secret: false, endsAt: '2099-01-01T00:00:00.000Z', closed: false, closedBy: null, closedAt: null, counts: [3, 1], voters: 4 };
+const PLAY = (play: string) => ({ play, card: null, at: '2026-11-04T09:30:00.000Z', by: null, config: null, state: null, text: null, covered: null });
+const ORIGIN = { kind: 'post', place: { kind: 'post', seq: 4, title: 'Best kart?' }, at: '2026-05-01T00:00:00.000Z', spunAt: '2026-11-03T00:00:00.000Z', moment: false,
+  post: { act: 'origin-act', seq: 4, at: '2026-05-01T00:00:00.000Z', author: 'wario', name: 'Wario', pronouns: null, body: 'The origin words.', title: 'Best kart?', poll: null, plays: [], reactions: {} } };
+
+test('a turn reading a post with a poll, two plays, reactions and an origin is sent each rendered line, and is charged their size', async () => {
+  const reactions = { [dividedWorld.reactions[0]!.key]: 3 };
+  const extras = { post: { poll: POLL, plays: [PLAY('play-1'), PLAY('play-2')], reactions }, origin: ORIGIN };
+  const waiting = [{ staff: SIGH, thread: T1, replies: [reply(R1)] }];
+  const bare = turnModels();
+  const bareOut = await run(fakeDb({ sessions: [SIGH_NOW], waiting }), bare);
+  assert.ok(bareOut.status === 'ok');
+  const d = fakeDb({ sessions: [SIGH_NOW], waiting, extras });
+  const m = turnModels();
+  const out = await run(d, m);
+  assert.ok(out.status === 'ok');
+  assert.deepEqual(out.turns.map((t) => t.status), ['taken']);
+  const message = m.chats[0]!.messages[0]!.content;
+  assert.ok(message.includes('[poll on this post] "Best kart?" (pick one)'), 'the poll');
+  assert.equal(message.split('was played on this post').length - 1, 2, 'both plays');
+  assert.ok(message.includes(`[Reactions: ${dividedWorld.reactions[0]!.emoji} 3]`), 'the reactions');
+  assert.ok(message.includes('(This thread was spun '), 'the origin line');
+  assert.ok(message.includes('The origin words.'), 'the origin block');
+  const wrote = d.of('write_staff_turn')[0]!;
+  assert.equal(wrote.in_chars, sizeOf(m.chats[0]!), 'charged the prompt it sent');
+  assert.ok((wrote.in_chars as number) > sizeOf(bare.chats[0]!) + 200, 'the extras\' rendered size is in the charge');
+});
+
+test('a pick reading a post with extras is sent the rendered lines', async () => {
+  const d = fakeDb({ sessions: [SIGH_EARLIER], kept: [keptPick(SIGH, T1, Q1)], extras: { post: { poll: POLL, plays: [PLAY('p1')], reactions: { [dividedWorld.reactions[0]!.key]: 2 } }, origin: ORIGIN } });
+  const m = fakeModels(normal);
+  const out = await run(d, m);
+  assert.ok(out.status === 'ok');
+  const all = m.chats.map((c) => c.messages[0]!.content).join('\n');
+  assert.ok(all.includes('[poll on this post]') && all.includes('was played on this post') && all.includes('[Reactions: ') && all.includes('(This thread was spun '));
+});
+
+/* ------------------------------------------------------------------------------------ a staff turn's ruling (staff requests, Task 4) ---- */
+
+const OTHER = '22222222-2222-4222-8222-222222222222';
+const BEAT = [{ id: GENERAL, name: 'general' }, { id: OTHER, name: 'other' }];
+const HYPE_NOW = { staff: HYPE, start: min('17:30'), end: min('18:15') };
+const CLERK_NOW = { staff: CLERK, start: min('17:30'), end: min('18:15') };
+const moveThread = { kind: 'moveThread', params: { thread: T1, board: OTHER }, expires_in_hours: 0, why: 'They asked, and it fits.' };
+const ruling = (request: unknown) => fakeModels((r) => ({ words: `Decided, said ${r.staff}.`, request }));
+
+test('a Mod\'s turn that grants a thread move hands the ruling to write_staff_turn, which writes it with the post', async () => {
+  const d = fakeDb({ sessions: [SIGH_NOW], waiting: [{ staff: SIGH, thread: T1, replies: [reply(R1)] }], standing: { allowance: 2, beat: BEAT } });
+  const m = ruling({ reply: R1, ruling: 'fulfill', move: moveThread });
+  const out = await run(d, m);
+  assert.ok(out.status === 'ok');
+  assert.equal(d.count('write_staff_turn'), 1);
+  assert.equal(d.count('rule_request'), 0, 'no separate write of the ruling: it travels with the post');
+  const asked = d.of('write_staff_turn')[0]!.in_ruling;
+  assert.deepEqual([asked.reply, asked.ruling], [R1, 'fulfill']);
+  assert.equal((asked.move as any).kind, 'moveThread');
+  assert.ok(!('weekly_moves' in asked), 'a Mod passes no phase numbers');
+  assert.equal(d.state.requests[0]!.turn, d.state.turns[0]!.post, 'the ruling is tied to the turn\'s post');
+  assert.deepEqual(d.state.requests.map((x) => [x.ruling, x.move]), [['fulfill', { queued: true, structural: false }]]);
+  assert.ok(m.chats[0]!.system.includes('rule on it in "request"') && (m.chats[0]!.schema as any).properties.request, 'the prompt and the schema offer the ruling');
+  const t = out.turns[0]!;
+  assert.equal(t.status, 'taken');
+  assert.deepEqual([t.ruling?.reply, t.ruling?.ruling, t.ruling?.written?.move, t.ruling?.recorded], [R1, 'fulfill', { queued: true, structural: false }, true]);
+  assert.equal(d.state.callRecords.length, 1);
+  assert.deepEqual([d.state.callRecords[0]!.duty, d.state.callRecords[0]!.cause_act, d.state.callRecords[0]!.record.ruling], ['ruling', t.post, 'fulfill']);
+});
+
+test('a Boss\'s turn that grants renameBoard queues it structural, with the phase\'s numbers for its bank', async () => {
+  const d = fakeDb({ sessions: [HYPE_NOW], waiting: [{ staff: HYPE, thread: T1, replies: [reply(R1)] }], bank: 2 });
+  const rename = { kind: 'renameBoard', params: { board: GENERAL, name: 'The Lounge', premise: 'Where people lounge.', description: 'Sit down.' }, expires_in_hours: 0, why: 'A fair ask.' };
+  const m = ruling({ reply: R1, ruling: 'fulfill', move: rename });
+  const out = await run(d, m);
+  assert.ok(out.status === 'ok');
+  assert.equal(d.count('rule_request'), 0);
+  const asked = d.of('write_staff_turn')[0]!.in_ruling;
+  assert.equal(typeof asked.weekly_moves, 'number');
+  assert.equal(typeof asked.bank_cap, 'number');
+  assert.equal((asked.move as any).kind, 'renameBoard');
+  assert.deepEqual(d.state.requests.map((x) => x.move), [{ queued: true, structural: true }]);
+  assert.ok(m.chats[0]!.system.includes('Your bank holds 2 moves now'), 'the prompt says the bank');
+  assert.equal(d.of('bank_now')[0]!.staff, HYPE);
+});
+
+test('a member\'s turn given a request block writes none, and the trim says it was not asked', async () => {
+  const d = fakeDb({ sessions: [CLERK_NOW], waiting: [{ staff: CLERK, thread: T1, replies: [reply(R1)] }] });
+  const m = ruling({ reply: R1, ruling: 'fulfill', move: moveThread });
+  const out = await run(d, m);
+  assert.ok(out.status === 'ok');
+  assert.equal(d.count('write_staff_turn'), 1, 'the post is written');
+  assert.equal(d.count('rule_request'), 0);
+  assert.equal(d.of('write_staff_turn')[0]!.in_ruling, undefined, 'no ruling travels with a member\'s post');
+  assert.equal(d.count('record_staff_call'), 0);
+  assert.ok(!('request' in (m.chats[0]!.schema as any).properties) && !m.chats[0]!.system.includes('rule on it'), 'a member is offered no ruling');
+  assert.ok(out.turns[0]!.trims.some((t) => t.path === 'request' && t.predicate === 'notAsked'));
+  assert.equal(out.turns[0]!.ruling, undefined);
+});
+
+test('a fulfill the guard refuses is written as a confer, and the record names why', async () => {
+  const d = fakeDb({ sessions: [SIGH_NOW], waiting: [{ staff: SIGH, thread: T1, replies: [reply(R1)] }], standing: { allowance: 1, beat: BEAT }, moveRefused: 'the thread is already there' });
+  const out = await run(d, ruling({ reply: R1, ruling: 'fulfill', move: moveThread }));
+  assert.ok(out.status === 'ok');
+  assert.deepEqual(d.state.requests.map((x) => x.ruling), ['confer']);
+  const t = out.turns[0]!;
+  assert.equal(t.status, 'taken');
+  assert.deepEqual([t.ruling?.written?.asked, t.ruling?.written?.reason], ['fulfill', 'the thread is already there']);
+  assert.deepEqual([d.state.callRecords[0]!.record.written.asked, d.state.callRecords[0]!.record.written.reason], ['fulfill', 'the thread is already there']);
+});
+
+test('a ruling the repair cannot keep passes up as a confer and names every trim on the record', async () => {
+  // No allowance: the fulfill cannot be made, so the request is passed on (fulfillToConfer), and the post is still written.
+  const d = fakeDb({ sessions: [SIGH_NOW], waiting: [{ staff: SIGH, thread: T1, replies: [reply(R1)] }], standing: { allowance: 0, beat: BEAT } });
+  const out = await run(d, ruling({ reply: R1, ruling: 'fulfill', move: moveThread }));
+  assert.ok(out.status === 'ok');
+  assert.deepEqual(d.state.requests.map((x) => x.ruling), ['confer']);
+  assert.equal(d.of('write_staff_turn')[0]!.in_ruling.move, null);
+  const trims = d.state.callRecords[0]!.record.trims as { path: string; predicate: string }[];
+  assert.ok(trims.some((t) => t.predicate === 'fulfillToConfer') && trims.some((t) => t.predicate === 'allowance'), JSON.stringify(trims));
+});
+
+test('a ruling on a reply the turn did not answer is dropped, writes no request and the record says so', async () => {
+  const d = fakeDb({ sessions: [SIGH_NOW], waiting: [{ staff: SIGH, thread: T1, replies: [reply(R1)] }] });
+  const out = await run(d, ruling({ reply: R4, ruling: 'reject' }));
+  assert.ok(out.status === 'ok');
+  assert.equal(d.of('write_staff_turn')[0]!.in_ruling, undefined, 'a dropped ruling travels with nothing');
+  assert.equal(out.turns[0]!.status, 'taken');
+  assert.equal(d.state.callRecords.length, 1);
+  assert.equal(d.state.callRecords[0]!.record.dropped, 'the ruling could not be repaired');
+  assert.ok((d.state.callRecords[0]!.record.trims as { predicate: string }[]).some((t) => t.predicate === 'answering'));
+});
+
+test('a turn that is retried writes one post and one request', async () => {
+  // The first write fails (a database error, nothing written, the ruling with it): the reply waits, the next round writes the turn and its one request.
+  const d = fakeDb({ sessions: [SIGH_NOW], waiting: [{ staff: SIGH, thread: T1, replies: [reply(R1)] }], standing: { allowance: 1, beat: BEAT }, failOn: { write_staff_turn: 1 } });
+  const m = ruling({ reply: R1, ruling: 'reject' });
+  const first = await run(d, m);
+  assert.ok(first.status === 'ok');
+  assert.equal(first.turns[0]!.status, 'failed');
+  assert.equal(d.state.requests.length, 0, 'no post, so no ruling');
+  const again = await run(d, m, dividedWorld, at('17:52'));
+  assert.ok(again.status === 'ok');
+  assert.equal(again.turns[0]!.status, 'taken');
+  assert.equal(d.count('rule_request'), 0);
+  assert.equal(d.state.requests.length, 1);
+  // The same turn written again (the replies are answered) is refused whole, and writes neither a second post nor a second request.
+  await assert.rejects(() => d.db.rpc('write_staff_turn', { staff_key: SIGH, in_session: 1, in_thread: T1, quoting: R1, answers: [R1], body: 'Again.', in_chars: 0, in_ruling: { reply: R1, ruling: 'confer', move: null } }), DatabaseError);
+  assert.equal(d.state.requests.length, 1);
+  assert.equal(d.state.turns.length, 1);
+});
+
+test('a turn whose answer is lost after the post and its ruling were written keeps the ruling, and the next round writes neither again (Review focus 3)', async () => {
+  // The ruling is in the post's transaction, so there is no window between the two: the run dies on the lost answer with both written, and the next round finds the reply answered.
+  const d = fakeDb({ sessions: [SIGH_NOW], waiting: [{ staff: SIGH, thread: T1, replies: [reply(R1)] }], standing: { allowance: 1, beat: BEAT }, lostTurnAnswer: true });
+  const m = ruling({ reply: R1, ruling: 'reject' });
+  await assert.rejects(() => run(d, m), TransportError);
+  assert.equal(d.state.turns.length, 1, 'the post was written');
+  assert.deepEqual(d.state.requests.map((x) => [x.request, x.ruling, x.turn]), [[R1, 'reject', d.state.turns[0]!.post]], 'and its ruling with it');
+  const again = await run(d, m, dividedWorld, at('17:52'));
+  assert.ok(again.status === 'ok');
+  assert.equal(d.count('write_staff_turn'), 1, 'the reply is answered, so no second turn is written');
+  assert.equal(d.state.requests.length, 1);
+});
+
+test('a database refusal of the ruling never takes the post back: the reason is on the turn\'s record and the run goes on', async () => {
+  const d = fakeDb({ sessions: [SIGH_NOW], waiting: [{ staff: SIGH, thread: T1, replies: [reply(R1)] }], standing: { allowance: 1, beat: BEAT }, ruleRefusal: '22023' });
+  const out = await run(d, ruling({ reply: R1, ruling: 'fulfill', move: moveThread }));
+  assert.ok(out.status === 'ok');
+  assert.equal(out.turns[0]!.status, 'taken');
+  assert.equal(d.state.turns.length, 1, 'the post stands');
+  assert.equal(d.state.requests.length, 0);
+  assert.equal(d.count('record_turn_attempt'), 0, 'the turn is not failed');
+  assert.equal(d.count('rule_request'), 0);
+  assert.ok(out.turns[0]!.ruling?.refused?.startsWith('22023: '), 'the turn says why, with the refusal\'s code');
+  assert.ok(String(d.state.callRecords[0]!.record.refused).startsWith('22023: '), 'the call record says why');
+  assert.equal(d.state.callRecords[0]!.record.ruling, 'fulfill');
+});
+
+test('a transport failure of the turn that carries a ruling stops the run as any other does, and commits nothing', async () => {
+  const d = fakeDb({ sessions: [SIGH_NOW], waiting: [{ staff: SIGH, thread: T1, replies: [reply(R1)] }], ruleTransport: true });
+  await assert.rejects(() => run(d, ruling({ reply: R1, ruling: 'reject' })), TransportError);
+  assert.equal(d.state.turns.length, 0, 'the post and its ruling are one transaction');
+  assert.equal(d.state.requests.length, 0);
+});
+
+test('a Boss\'s turn whose season is not a number is offered no ruling, and the post is written; the turn says why', async () => {
+  // phaseAt throws a plain Error for a season that is not finite: that costs the turn its ruling only, never the run.
+  const d = fakeDb({ sessions: [HYPE_NOW], waiting: [{ staff: HYPE, thread: T1, replies: [reply(R1)] }], bank: 2, season: { startsAt: Number.NaN, endsAt: Date.parse('2026-12-30T00:00:00Z') } });
+  const m = ruling({ reply: R1, ruling: 'reject' });
+  const out = await run(d, m);
+  assert.ok(out.status === 'ok');
+  assert.equal(out.turns[0]!.status, 'taken');
+  assert.equal(d.state.turns.length, 1, 'the post stands');
+  assert.ok(!('request' in (m.chats[0]!.schema as any).properties) && !m.chats[0]!.system.includes('rule on it'), 'no ruling is offered');
+  assert.equal(d.of('write_staff_turn')[0]!.in_ruling, undefined);
+  assert.ok(out.turns[0]!.rulingUnoffered?.includes('finite'), String(out.turns[0]!.rulingUnoffered));
+});
+
+test('a persona\'s standing, groups and bank are read once per run; a turn that spent a move makes the next one read again', async () => {
+  const waiting = (staff: string) => [{ staff, thread: T1, replies: [reply(R1)] }, { staff, thread: T2, replies: [reply(R2)] }];
+  // A ruling that queues nothing leaves what was read standing: two turns, one read of each.
+  const quiet = fakeDb({ sessions: [SIGH_NOW], waiting: waiting(SIGH), standing: { allowance: 2, beat: BEAT } });
+  await run(quiet, ruling({ reply: R1, ruling: 'reject' }));
+  assert.equal(quiet.count('write_staff_turn'), 2, 'two turns of one persona');
+  assert.deepEqual([quiet.count('mod_standing'), quiet.count('mod_group_context'), quiet.count('thread_place')], [1, 1, 2], 'the persona is read once, the thread each turn');
+  // A turn that queued a move spent allowance: the next turn's offer is read again and says one is left.
+  const spent = fakeDb({ sessions: [SIGH_NOW], waiting: waiting(SIGH), standing: { allowance: 2, beat: BEAT } });
+  let n = 0;
+  const m = fakeModels((r) => ({ words: `Decided, said ${r.staff}.`, request: n++ === 0 ? { reply: R1, ruling: 'fulfill', move: moveThread } : { reply: R2, ruling: 'reject' } }));
+  await run(spent, m);
+  assert.deepEqual([spent.count('mod_standing'), spent.count('mod_group_context')], [2, 2], 'read again after a spent move');
+  const offers = m.chats.map((c) => c.system);
+  assert.notEqual(offers[0], offers[1], 'the second offer is not the first');
+  // The Boss's bank likewise.
+  const boss = fakeDb({ sessions: [HYPE_NOW], waiting: waiting(HYPE), bank: 2 });
+  await run(boss, ruling({ reply: R1, ruling: 'reject' }));
+  assert.equal(boss.count('bank_now'), 1, 'the bank is read once');
+  const bossSpent = fakeDb({ sessions: [HYPE_NOW], waiting: waiting(HYPE), bank: 2 });
+  let k = 0;
+  await run(bossSpent, fakeModels(() => ({ words: 'Ok.', request: k++ === 0 ? { reply: R1, ruling: 'fulfill', move: moveThread } : { reply: R2, ruling: 'reject' } })));
+  assert.equal(bossSpent.count('bank_now'), 2, 'the bank is read again after a spent move');
+});
+
+test('a Mod who no longer holds the office is offered no ruling, and the turn says why', async () => {
+  const d = fakeDb({ sessions: [SIGH_NOW], waiting: [{ staff: SIGH, thread: T1, replies: [reply(R1)] }], standing: { allowance: 2, beat: BEAT } });
+  const orig = d.db.rpc.bind(d.db);
+  (d.db as any).rpc = async (name: string, args: any) => (name === 'mod_standing' ? { office: 'member' } : orig(name, args));
+  const out = await run(d, ruling({ reply: R1, ruling: 'reject' }));
+  assert.ok(out.status === 'ok');
+  assert.equal(out.turns[0]!.status, 'taken');
+  assert.ok(out.turns[0]!.rulingUnoffered?.includes('Mod office'), 'the record says why');
+});
+
+test('a ruling whose call record could not be written is warned about, and the post and ruling stand', async () => {
+  const d = fakeDb({ sessions: [SIGH_NOW], waiting: [{ staff: SIGH, thread: T1, replies: [reply(R1)] }], standing: { allowance: 2, beat: BEAT }, recordRefusal: true });
+  const warned: string[] = [];
+  const was = console.warn;
+  console.warn = (...a: unknown[]) => { warned.push(a.join(' ')); };
+  let out;
+  try { out = await run(d, ruling({ reply: R1, ruling: 'reject' })); } finally { console.warn = was; }
+  assert.ok(out.status === 'ok');
+  assert.equal(out.turns[0]!.ruling?.recorded, false);
+  assert.ok(warned.some((w) => w.includes('call record') && w.includes(SIGH)), warned.join('|'));
+});
+
+test('a Boss\'s turn in a round with no season is offered no ruling', async () => {
+  const d = fakeDb({ sessions: [HYPE_NOW], waiting: [{ staff: HYPE, thread: T1, replies: [reply(R1)] }], bank: 2, season: null });
+  const m = ruling({ reply: R1, ruling: 'reject' });
+  const out = await run(d, m);
+  assert.equal(out.status, 'no season');
+  assert.equal(m.chats.length, 0, 'nothing is offered, nothing is asked');
+  assert.equal(d.count('write_staff_turn'), 0);
+});
+
+test('a pick reads its diary: the entries, loose ends and stance are in the prompt with takesACard, and a note older than the last recap is not while a newer one is', async () => {
+  const recap = {
+    days: [{ slot: '2026-11-03T22:00:00.000Z', stance: 'doubleDown', about: null, reason: 'They cheered the road.', feeling: 'a little bruised',
+      items: [{ line: 'I got teased about the road.', act: { kind: 'post', character: 'c-ann', name: 'Ann', staff: false, thread: 't-1', title: 'Best kart?', seq: 4, at: '2026-11-03T12:00:00.000Z', text: 'Rainbow Road is overrated.' } }] }],
+    looseEnds: [{ act: 'a-77', line: 'Why is the road loved?', raisedAt: '2026-11-01T00:00:00.000Z', carried: 3, newest: null, lastDay: false }],
+    last: { until: '2026-11-03T22:00:00.000Z', at: '2026-11-03T22:05:00.000Z' },
+    notes: [{ at: '2026-11-03T20:00:00.000Z', text: 'An OLD thought.' }, { at: '2026-11-04T08:00:00.000Z', text: 'A NEW thought.' }],
+  };
+  const d = fakeDb({ sessions: [SIGH_EARLIER], kept: [keptPick(SIGH, T1, Q1, { trigger: 'oldFlame', subject: 'c-flame' })], faces: { 'c-flame': { name: 'Gloomba', pronouns: null } }, recap });
+  const m = fakeModels(normal);
+  const out = await run(d, m);
+  assert.ok(out.status === 'ok');
+  const system = m.chats[0]!.system;
+  for (const w of ['Your diary. Each entry is your own, written at the end of that day; the quoted words are from the board.', 'Rainbow Road is overrated.', 'What you have left hanging:', 'Why is the road loved?', 'Your stance toward the crowd since', 'you lean into what drew the reactions', 'How you take words a card put in a post: ', 'Your notes since your last diary entry.', 'A NEW thought.']) assert.ok(system.includes(w), w);
+  assert.ok(!system.includes('An OLD thought.'), 'a note from before the last recap is not read');
+  assert.ok(d.of('character_faces').some((c) => (c.ids as string[]).includes('c-ann')), 'the diary\'s characters are asked for');
+  assert.equal(d.of('staff_notes_recent')[0]?.since, '2026-11-03T22:05:00.000Z', 'notes since the recap\'s write time');
+});
+
+test('a pick with no recap row reads no diary, loose ends or stance, and its notes from the beginning', async () => {
+  const d = fakeDb({ sessions: [SIGH_EARLIER], kept: [keptPick(SIGH, T1, Q1, { trigger: 'oldFlame', subject: 'c-flame' })], faces: { 'c-flame': { name: 'Gloomba', pronouns: null } } });
+  const m = fakeModels(normal);
+  const out = await run(d, m);
+  assert.ok(out.status === 'ok');
+  const system = m.chats[0]!.system;
+  for (const w of ['Your diary.', 'What you have left hanging:', 'Your stance toward the crowd']) assert.ok(!system.includes(w), w);
+  assert.equal(d.of('staff_notes_recent')[0]?.since, null);
 });

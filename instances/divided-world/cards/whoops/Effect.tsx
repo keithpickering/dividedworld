@@ -26,7 +26,7 @@
  * under ink are answered without reading a pixel, each screen's own. A wash takes some of the field each pass (`WASH_TAKES`), so a
  * thin arm clears in a pass and a core takes several; a pen adds to the field and melts into it, with a bulb at its end and
  * drops from a quick lift. The author's pen strokes (written back in a layer's ink) are that layer's ink like the splat: a reader's
- * stroke scrubs them on their screen, a line under one is hidden from a screen reader, and the layers above them cover them. A
+ * stroke scrubs them on their screen, a line under one is covered, and the layers above them cover them. A
  * stroke's points are packed when saved (points.ts). The canvases only show the model, and only for the bands of a post near the
  * viewport (docs/plans/2026-11-12-whoops-followups-design.md, section 1): a page can hold many splatted posts, one post can be
  * 20,000px tall, and a canvas is megabytes, so nothing is sized to the post, and a tall post is drawn at the density a short one is.
@@ -47,9 +47,12 @@
  * replaces the saved state, so sending it twice is the same as once); a refusal is shown and not retried. A layer washed to the instance's share (`cardSettings['whoops.clean']`) is
  * clean: the author's save says so for everyone, and a reader who gets there sees it fade on their own.
  *
- * Screen readers. A line of text under ink is hidden from them as from the eye (the body is `inert`
- * while any line is covered) and the lines clear of it are read out from a hidden copy, each once it is
- * uncovered. A post with no ink left is plain again.
+ * What the ink covers ("An obstacle blocks only what it sits on"). The words are never `inert` as a whole: the card says where its
+ * live ink covers them (`EffectProps.obscure`: `LayerInk.covers` at a viewport point, or everywhere while the ink is not built, as
+ * nothing is read before the model says what is) and the engine holds the gate. A line clear of the ink is pressed, tabbed to, read
+ * out, selected, copied and quoted as on any post, and a line under it is not. A cover is a new object whenever what it says may
+ * have changed (a stroke ends, a saved state is built, the box is measured again, a layer is washed clean), never during a move.
+ * The lines a scrub has just uncovered are said as news in a polite region. A post with no ink left covers nothing.
  *
  * In a play's moment (`moment`, docs/plans/2026-11-16-playable-moments-design.md, sections 2, 3 and 6) it is the live effect for a reader who
  * is nobody: each layer starts as its saved state says and a scrub washes more on this screen, with the reader's controls and a fade for a layer
@@ -63,7 +66,9 @@ import { LOST_ANSWER, type Answer } from '../../../../engine/ui/data/api.ts';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
 import type { CardPlay, CardView, EffectProps, KitControl } from '../../../../engine/ui/cards/types.ts';
 import { HOLD_MS, MAX_SAVE_RETRIES, RETRY_AFTER_MS, SLOP_PX, SUPPRESS_MS, overInk, swipeKind } from '../wiping.ts';
-import { cursor, type CursorMode } from './cursor.ts';
+import { useSound } from '../../../../engine/ui/audio/sound.ts';
+import { useSponge } from '../sponge/useSponge.ts';
+import { canShow, cursor, type CursorMode } from './cursor.ts';
 import { readLines } from './lines.ts';
 import { MAX_CANVAS_PX, MAX_DPR, paintStandIn, shadeField, type PixelsOut } from './paint.ts';
 import { DROPS_MOST, beginLine, strokesInto, unionRect, type Grid, type Line, type Rect } from './field.ts';
@@ -73,7 +78,8 @@ import {
   BRUSH_PX, LayerInk, type LiveLine, PEN_PX, ROW_PX, SWEEP_BRUSH_ROWS, SWEEP_PX_S, bandsOf, brushOf, coveredLines, fits, fitStroke, minStepOf, sweepStep, topLayer,
   type Drops, type Pt, type Stroke, type Sweep, type TextLine,
 } from './scrub.ts';
-import { decodePoints, packStroke } from './points.ts';
+import { packStroke } from './points.ts';
+import { savedOf } from './saved.ts';
 import { luminance, makeSplat, type Box, type Splat } from './splat.ts';
 import * as suds from './suds.ts';
 import './whoops.css';
@@ -88,7 +94,7 @@ const DEFAULT_CLEAN = 95;
 const FADE_MS = 700;
 /** How often the model's published numbers and covered lines are recomputed while a sweep runs. */
 const REFRESH_MS = 150;
-export { HOLD_MS, SLOP_PX };
+export { HOLD_MS, SLOP_PX, savedOf };
 /** The ink of a play whose config carries none we can draw (the server keeps one, so this is a safeguard). */
 const FALLBACK_INK = '#ff2bd6';
 /** A band of a post's pictures is this many CSS px tall (`round(BAND_PX * q)` points of its lattice), and is held while it lies within `BAND_NEAR` of the viewport (an IntersectionObserver `rootMargin`: half a screen above and below). */
@@ -125,37 +131,16 @@ function seedOf(play: CardPlay): number {
   return h;
 }
 
-/**
- * A play's saved state, read defensively: the server checked it, but a state is data from outside. Points are packed (points.ts). A stroke saved before strokes kept
- * their proportions (no `aspect`), in the old array shape, or with a point that does not decode, is dropped, as a malformed one is.
- */
-export function savedOf(saved: unknown): { strokes: Stroke[]; clean: boolean } {
-  const state = typeof saved === 'object' && saved !== null ? (saved as Record<string, unknown>) : undefined;
-  const raw = state?.strokes;
-  const strokes: Stroke[] = [];
-  if (Array.isArray(raw)) {
-    for (const s of raw as Record<string, unknown>[]) {
-      if (typeof s !== 'object' || s === null || typeof s.width !== 'number' || !(s.width > 0) || typeof s.aspect !== 'number' || !(s.aspect > 0) || !Number.isFinite(s.aspect)) continue;
-      const points = typeof s.points === 'string' ? decodePoints(s.points) : null;
-      if (!points) continue;
-      const before = strokes[strokes.length - 1];
-      const start = points[0]!;
-      /* A piece is joined to the one kept before it only where that one is the line it continues (a dropped stroke between them leaves it a line of its own). */
-      const joins = s.continues === true && before !== undefined && before.tool === s.tool && before.width === s.width && before.aspect === s.aspect
-        && (s.tool !== 'ink' || (before.tool === 'ink' && before.color === s.color))
-        && before.points[before.points.length - 1]![0] === start[0] && before.points[before.points.length - 1]![1] === start[1]
-        /* Only a line's last piece throws drops (the card refuses a piece that goes on after them), so a piece after drops starts a line of its own. */
-        && !(before.tool === 'ink' && before.drops !== undefined);
-      const more = joins ? { continues: true as const } : null;
-      if (s.tool === 'wash') strokes.push({ tool: 'wash', width: s.width, aspect: s.aspect, points, ...more });
-      else if (s.tool === 'ink' && typeof s.color === 'string') strokes.push({ tool: 'ink', color: s.color, width: s.width, aspect: s.aspect, points, ...more, ...(s.drops === 0 || s.drops === 1 || s.drops === 2 || s.drops === 3 ? { drops: s.drops } : null) });
-    }
-  }
-  return { strokes, clean: state?.clean === true };
-}
-
 /** A saved state as one string, whatever order the server's copy lists its keys in, to tell a copy of what was just sent from a different state. */
 const canonical = (state: unknown): string => JSON.stringify(savedOf(state));
+/** Whether a saved state says its layer is clean, kept by the state object: a state is the server's data and never changed in place, so one read of it holds. */
+const CLEAN = new WeakMap<object, boolean>();
+const cleanState = (state: unknown): boolean => {
+  if (typeof state !== 'object' || state === null) return savedOf(state).clean;
+  let clean = CLEAN.get(state);
+  if (clean === undefined) { clean = savedOf(state).clean; CLEAN.set(state, clean); }
+  return clean;
+};
 
 /** A stroke being made: its brush as the card keeps it (a share of the box's width, and the box's proportions), and its points in shares of the box. */
 interface Live {
@@ -323,10 +308,15 @@ interface View {
   readonly fading: boolean;
 }
 
-export function Effect({ post, plays, states, reader: given, save, place, show, met, moment, ink: registry, children }: EffectProps) {
+export function Effect({ post, plays, states, reader: given, save, place, show, obscure, met, moment, ink: registry, children }: EffectProps) {
   /* A moment's reader is nobody by the engine's word, and the effect does not rest on that alone: in a moment no one is the author, so nothing is saved and no tool is chosen. */
   const reader = useMemo(() => (moment === null || !given.author ? given : { ...given, author: false }), [moment, given]);
-  const { settings } = useKayfa();
+  const { settings, chance } = useKayfa();
+  const sound = useSound();
+  /* The sound object is new whenever the instance's sounds change; the stroke's end reads the current one. */
+  const soundRef = useRef(sound);
+  soundRef.current = sound;
+  const sponge = useSponge({ goop: true });
   const layers = useMemo<readonly Layer[]>(() => plays.map((play) => ({ play, color: inkOf(play), seed: seedOf(play) })), [plays]);
   /** The body's box on this screen, and the frame's offset in it (px): the ink canvas reaches out of the frame to the box's corner. */
   const [size, setSize] = useState<{ box: Box; left: number; top: number }>({ box: { w: 0, h: 0 }, left: 0, top: 0 });
@@ -353,6 +343,9 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
    * the same words said again are a change a screen reader hears (a trailing no-break space on every other one).
    */
   const [uncovered, setUncovered] = useState({ words: '', n: 0 });
+  /** Bumped when what the ink covers may have changed beyond what the cover's own dependencies watch (a stroke ends, a saved state is built); each bump says a new cover. */
+  const [coverTick, setCoverTick] = useState(0);
+  const bumpCover = useCallback(() => setCoverTick((t) => t + 1), []);
   const readBefore = useRef<ReadonlySet<string> | null>(null);
   const [view, setView] = useState<View | null>(null);
   /** How many layers' models (`LayerInk`) are held: none for a post that has left the viewport. */
@@ -433,6 +426,8 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
   const fadeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   /* A fade still running when the post leaves the page is let go with it: nothing redraws a post that is gone. */
   useEffect(() => () => { if (fadeTimer.current) clearTimeout(fadeTimer.current); }, []);
+  /* The sponge's sheet is loaded now, not on the first hover, so the sponge is never drawn empty while it arrives. */
+  useEffect(() => { cursor.warm(); }, []);
 
   const { box } = size;
   const fixed = box.w > 0 && box.h > 0;
@@ -518,15 +513,18 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
    * save answered after the post has gone is heard by nobody here, and the strokes made since are saved on top of it, not of the
    * version before it (#86).
    */
-  const savedFor = useCallback((id: string) => {
+  /** The state a layer's saved strokes are read from: the server's, or this screen's own save where the server has not caught up with it. */
+  const stateFor = useCallback((id: string): unknown => {
     const held = now.current.states[id];
     const own = acked.current.get(id);
-    return savedOf(own && (!held || Date.parse(own.savedAt) > Date.parse(held.savedAt)) ? own.state : held?.state);
+    return own && (!held || Date.parse(own.savedAt) > Date.parse(held.savedAt)) ? own.state : held?.state;
   }, []);
+  const savedFor = useCallback((id: string) => savedOf(stateFor(id)), [stateFor]);
+  /* Whether a layer is clean is asked at every point the engine judges the words at (the cover, below), so it is read from the state once per state, not decoded at each point. */
   const cleanOf = useCallback((i: number) => {
     const id = now.current.layers[i]!.play.id;
-    return savedFor(id).clean || localClean.current.has(id);
-  }, [savedFor]);
+    return cleanState(stateFor(id)) || localClean.current.has(id);
+  }, [stateFor]);
   const liveInks = useCallback((): (LayerInk | null)[] => inks.current.map((ink, i) => (cleanOf(i) ? null : ink)), [cleanOf]);
 
   /* ------------------------------------------------------------- the pictures ---- */
@@ -706,6 +704,8 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
     const before = wasClean.current;
     clean.forEach((c, i) => { if (c && !(before?.[i] ?? true)) cleanedAt.current.set(all[i]!.play.id, performance.now()); });
     wasClean.current = clean;
+    /* A layer washed clean (or live again) changes what is covered. */
+    if (before && clean.some((c, i) => c !== before[i])) bumpCover();
     const lines = textLines.current;
     const fading = !motionReduced() && [...cleanedAt.current.values()].some((t) => performance.now() - t < FADE_MS);
     if (fading) {
@@ -716,7 +716,7 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
       clean, washed: inks.current.map((ink) => ink.washed), lines,
       covered: coveredLines(lines, inks.current.map((ink, i) => (clean[i] ? null : ink))), fading,
     });
-  }, [cleanOf]);
+  }, [cleanOf, bumpCover]);
 
   /* Rebuild every layer's ink when the splats change (the plays), the box changes (the body's size, or where the frame lies in it) or a saved state arrives, and let it go when the post is far from the viewport. */
   const splats = useMemo<readonly Splat[] | null>(() => (built ? layers.map((l) => makeSplat(l.seed)) : null), [built, layers]);
@@ -738,6 +738,7 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
       && layers.every((l) => fromStates.get(l.play.id) === was.states.get(l.play.id) || fromStates.get(l.play.id) === lastSent.current.get(l.play.id));
     builtFrom.current = { seeds, w: box.w, h: box.h, top: size.top, payload: post.currentPayload, states: fromStates };
     if (echo) {
+      bumpCover();
       refresh();
       schedulePaint();
       return;
@@ -759,6 +760,7 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
       const off = size.top / box.h;
       textLines.current = read.length > 0 ? read.map((l) => ({ ...l, top: l.top + off, bottom: l.bottom + off })) : [{ top: 0, bottom: 1, text: body.textContent ?? '' }];
     }
+    bumpCover();
     refresh();
     schedulePaint();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -892,10 +894,14 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
 
   /** What a move of the brush from `a` to `b` (shares of the box) throws up, in px of the box. */
   const throwSuds = useCallback((a: Pt, b: Pt, overInk: boolean) => {
-    if (motionReduced()) return;
     const { box: bx } = now.current.size;
-    suds.wash(sudsHost.current, { x: a[0] * bx.w, y: a[1] * bx.h }, { x: b[0] * bx.w, y: b[1] * bx.h }, overInk);
-  }, []);
+    const from = { x: a[0] * bx.w, y: a[1] * bx.h };
+    const to = { x: b[0] * bx.w, y: b[1] * bx.h };
+    /* Every wash is heard, motion reduced or not (the sounds are no motion). */
+    sponge.move(from, to, overInk);
+    if (motionReduced()) return;
+    suds.wash(sudsHost.current, from, to, overInk, chance.random);
+  }, [sponge, chance]);
 
   /* ------------------------------------------------------------------- saving ---- */
 
@@ -1005,8 +1011,10 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
    * picture is still being built, the stroke is queued on it as the model has it, to be applied once to the grid that arrives.
    */
   const conclude = useCallback((s: Live, lifted?: number) => {
+    bumpCover();
     const drops: Drops | undefined = s.tool === 'ink' ? (lifted === undefined ? 0 : dropsOf(s.trail, lifted)) : undefined;
     lineEnd(s, drops);
+    if (drops) void soundRef.current.play('whoops.splat');
     const id = now.current.layers[s.layer]?.play.id;
     if (!id || s.points.length === 0) return;
     const stroke: Stroke = s.tool === 'wash'
@@ -1018,8 +1026,8 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
     const kept = fitStroke(stroke, minStepOf(now.current.size.box));
     mine.current.set(id, [...(mine.current.get(id) ?? []), ...kept]);
     if (now.current.reader.author) queueSave(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the line helpers are plain functions over refs
-  }, [queueSave]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the line helpers are plain functions over refs, and the sound is read through its ref
+  }, [queueSave, bumpCover]);
 
   /* ------------------------------------------------------------------ a stroke ---- */
 
@@ -1060,12 +1068,13 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
   const finish = useCallback((lifted?: number) => {
     const s = live.current;
     live.current = null;
+    sponge.end();
     if (!s) return;
     conclude(s, lifted);
     checkClean();
     refresh();
     schedulePaint();
-  }, [checkClean, conclude, refresh, schedulePaint]);
+  }, [checkClean, conclude, refresh, schedulePaint, sponge]);
 
   const suppress = useRef(false);
   const suppressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1126,6 +1135,8 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
       if (checkClean()) refresh();
     } else {
       lineTo(s, p);
+      const { box: pb } = now.current.size;
+      sponge.pen(Math.hypot((p[0] - last[0]) * pb.w, (p[1] - last[1]) * pb.h));
     }
     schedulePaint();
   };
@@ -1146,7 +1157,8 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
     const el = now.current.surface;
     if (!el) return;
     shown.current = cursorAt(e);
-    cursor.over(el, e, shown.current.mode, shown.current.ink);
+    cursor.over(el, e, shown.current.mode, shown.current.ink, chance.random);
+    sponge.hover(shown.current.mode === 'sponge' && canShow(e));
   };
 
   /**
@@ -1170,7 +1182,7 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
     (e.currentTarget as Element | null)?.setPointerCapture?.(e.pointerId);
     shown.current = { mode: writing() ? 'pen' : 'sponge', ink: writing() ? live.current!.color : undefined };
     cursor.press(true);
-    if (now.current.surface) cursor.over(now.current.surface, e, shown.current.mode, shown.current.ink);
+    if (now.current.surface) cursor.over(now.current.surface, e, shown.current.mode, shown.current.ink, chance.random);
   };
 
   const onPointerMove = (e: PointerEvent) => {
@@ -1194,23 +1206,26 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
     if (was) {
       cursor.press(false);
       if (e.type === 'pointerup') showCursor(e);
-      else if (now.current.surface) cursor.leave(now.current.surface);
-    }
+      else if (now.current.surface) { cursor.leave(now.current.surface); sponge.hover(false); }
+    } else if (e.type === 'pointercancel') sponge.hover(false);
   };
 
   /** The stroke's pointer was taken from it (capture lost), or the window lost focus or went hidden: no pointerup may come, so a mouse or pen stroke ends here, kept as at any end. */
   const onStrokeLost = (e?: PointerEvent) => {
     const s = live.current;
-    if (!s || s.touch) return;
+    /* A hovering sponge with no stroke live still ends: blur and hidden leave no pointerleave to come. */
+    if (!s || s.touch) { if (!e) sponge.hover(false); return; }
     if (e && s.pointer !== null && e.pointerId !== s.pointer) return;
     finish();
     cursor.press(false);
     if (now.current.surface) cursor.leave(now.current.surface);
+    sponge.hover(false);
   };
 
   const onPointerLeave = (e: PointerEvent) => {
     if (e.pointerType === 'touch' || live.current) return;
     if (now.current.surface) cursor.leave(now.current.surface);
+    sponge.hover(false);
   };
 
   /* ---------------------------------------------------------------------- a finger ---- */
@@ -1239,7 +1254,7 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
       begin(shareAt(g.x0, g.y0), g.id, true);
       const { box: b } = now.current.size;
       const [hx, hy] = shareAt(g.cx, g.cy);
-      if (!motionReduced()) suds.puff(sudsHost.current, { x: hx * b.w, y: hy * b.h });
+      if (!motionReduced()) suds.puff(sudsHost.current, { x: hx * b.w, y: hy * b.h }, chance.random);
       try { navigator.vibrate?.(8); } catch { /* not offered here */ }
     }, HOLD_MS);
   };
@@ -1349,6 +1364,7 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
         el.removeEventListener('click', click, true);
         el.style.touchAction = wasTouch.get(el)!;
         cursor.leave(el);
+        sponge.hover(false);
       };
     });
     /* A window that loses focus or is hidden may never send the pointerup (an alt-tab or a dialog mid-stroke). */
@@ -1376,8 +1392,9 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
   const closeSweepStroke = useCallback(() => {
     const s = sweepStroke.current;
     sweepStroke.current = null;
+    sponge.end();
     if (s) conclude(s);
-  }, [conclude]);
+  }, [conclude, sponge]);
 
   const stopSweep = useCallback(() => {
     const run = sweeping.current;
@@ -1385,11 +1402,12 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
     cancelAnimationFrame(run.raf);
     sweepFrom.current = run.sweep.row;
     sweeping.current = null;
+    sponge.end();
     closeSweepStroke();
     checkClean();
     refresh();
     schedulePaint();
-  }, [checkClean, closeSweepStroke, refresh, schedulePaint]);
+  }, [checkClean, closeSweepStroke, refresh, schedulePaint, sponge]);
 
   const startSweep = useCallback(() => {
     if (sweeping.current || !built || inks.current.length !== now.current.layers.length) return;
@@ -1466,11 +1484,30 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
   /* ------------------------------------------------------------------ rendering ---- */
 
   const anyLive = view ? view.clean.some((c) => !c) : true;
-  const covers = view ? view.covered.some(Boolean) : true;
-  /* Until the ink is built the post is treated as covered: nothing is read before the model says what is. */
-  const hidden = anyLive && covers;
-  const read = view && hidden ? view.lines.filter((_, i) => !view.covered[i]) : null;
   /*
+   * What the ink covers, said to the engine (`EffectProps.obscure`) while any layer is live. `at` maps a viewport point into the box's shares by the
+   * surface's rect, as a press is (`shareAt`), and is true where a live layer's ink covers it, or anywhere while the ink is not built yet: nothing is
+   * read before the model says what is. A new cover is said when the effect runs again, which is when the box is measured again or a bump says what is
+   * covered may have changed; a move changes only the model the same cover reads, so it says nothing.
+   */
+  const coverVersion = useRef(0);
+  useEffect(() => {
+    if (!anyLive) { obscure(null); return; }
+    /* `exact` is a press's, a copy's and a quote's (`LayerInk.covers`, the point's own field). The reading is the engine's judging of every word, 51 points each: `coversReading` takes the cells' word where they all lie well inside the ink or well clear of it and asks `covers` only near an edge, so a judgment works out a fraction of its points. */
+    const coveredAt = (exact: boolean) => (x: number, y: number) => {
+      const { layers: all, built: ready, surface: el, size: sz } = now.current;
+      const live = all.map((_, i) => !cleanOf(i));
+      if (!live.some(Boolean)) return false;
+      if (!ready || inks.current.length !== all.length || !el || sz.box.w <= 0 || sz.box.h <= 0) return true;
+      const rect = el.getBoundingClientRect();
+      const px = (x - rect.left - el.clientLeft) / sz.box.w, py = (y - rect.top - el.clientTop) / sz.box.h;
+      return inks.current.some((ink, i) => live[i] && (exact ? ink.covers(px, py) : ink.coversReading(px, py)));
+    };
+    obscure({ version: ++coverVersion.current, at: coveredAt(true), reading: coveredAt(false) });
+  }, [anyLive, coverTick, held, size.box.w, size.box.h, size.left, size.top, surface, near, built, cleanOf, obscure]);
+  useEffect(() => () => obscure(null), [obscure]);
+  /*
+   * What the lines are, as the view has them, and which are covered: only for the news of what a scrub uncovers.
    * What each change of the view uncovered: a line covered before and readable now, known by its words (and which of the same words
    * it is), so a relayout that renumbers the lines says nothing. The first view only sets what was readable, and a post washed clean
    * says nothing: its own words are read then, once.
@@ -1515,7 +1552,11 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
    * `stopSweep` are the hold, and the author's choice is the effect's own `tool` state ("Your tools, as the author"): the author's stroke is the
    * wash saved for everyone, so there is no third option.
    */
-  const chooseTool = useCallback((value: string) => setTool(value === 'ink' ? 'ink' : 'wash'), []);
+  const chooseTool = useCallback((value: string) => {
+    /* The pen is not the sponge: a pointer resting over ink stops dripping now, and the next move over ink starts it again under the sponge. */
+    if (value === 'ink') sponge.hover(false);
+    setTool(value === 'ink' ? 'ink' : 'wash');
+  }, [sponge]);
   const controls = useMemo<readonly KitControl[]>(() => {
     if (!anyLive) return [];
     const hold: KitControl = { kind: 'hold', label: 'Hold to scrub', describe: HOLD_HELP, start: startSweep, stop: stopSweep };
@@ -1567,7 +1608,7 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
       data-kb-splat={splats?.map((sp) => `${sp.placement.cx},${sp.placement.cy}`).join(' ')}
     >
       <div ref={frameRef} className="kb-whoops-frame" style={cellEl ? { overflow: 'visible' } : undefined}>
-        <div ref={layoutRef} data-kb-whoops-layout="" inert={hidden}>
+        <div ref={layoutRef} data-kb-whoops-layout="">
           {children}
         </div>
         {near && fixed && built && (
@@ -1592,15 +1633,9 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
           </>
         )}
       </div>
-      {read && read.length > 0 && (
-        <div className="kb-visually-hidden" data-kb-readout>
-          {read.map((line, i) => <span key={i}>{line.text} </span>)}
-        </div>
-      )}
       {/*
         * What a screen reader is told, in regions on the page from the start and empty until they speak (WCAG 4.1.3; #89 P2-1): the
-        * lines a scrub has just uncovered, and the save's report. The readout above is for reading, never said as news. The
-        * report's visible copy is the Lens's (`CardView.report`).
+        * lines a scrub has just uncovered, and the save's report. The report's visible copy is the Lens's (`CardView.report`).
         */}
       <p className="kb-visually-hidden" aria-live="polite" data-kb-uncovered>{uncovered.words}{uncovered.words && uncovered.n % 2 === 0 ? '\u00a0' : ''}</p>
       <p className="kb-visually-hidden" role="status" data-kb-report>{report}</p>

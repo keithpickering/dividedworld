@@ -4,6 +4,8 @@
  * column the post's full height and the post's line (when, and its permalink) over the words. Stacked
  * or on a phone (40em and under), the postbit heads the post and there is no column head.
  */
+/* world: board */
+
 .kb-thread {
   min-width: 0;
 }
@@ -39,7 +41,16 @@
   --kb-postbit-column: minmax(8em, min(18%, 14em));
   background: var(--kb-grid);
   border: 1px solid var(--kb-frame);
+  border-radius: var(--kb-radius);
+  /* What a cell that paints its own ground at the frame's corner takes: one pixel inside the 1px edge. */
+  --kb-acts-corner: var(--kb-radius-inner);
+  --kb-acts-corner-left: var(--kb-acts-corner);
   margin: 0 0 0.6em;
+}
+
+/* A reply drawn under a post is indented past the frame's left edge, so no corner of the frame is at its left. */
+.kb-acts .kb-act[data-kb-under] {
+  --kb-acts-corner-left: 0px;
 }
 
 .kb-acts-head {
@@ -47,11 +58,15 @@
   grid-template-columns: var(--kb-postbit-column) minmax(0, 1fr);
   background: var(--kb-grid);
   border-bottom: 1px solid var(--kb-grid);
+  /* The row's own ground (the grid line between its two cells) is square unless it takes the frame's corners too: square, it paints over
+     the inside of the frame's rounded edge, a dark wedge between the edge and the cells' curve. */
+  border-top-left-radius: var(--kb-acts-corner);
+  border-top-right-radius: var(--kb-acts-corner);
 }
 
 /* The type is on the cells, so the column's em is the posts' and the rules line up. */
 .kb-acts-head > span {
-  font: bold var(--kb-size-small) / 1.3 var(--kb-font-mono);
+  font: bold var(--kb-size-small) / 1.3 var(--kb-font-heading);
   /* The cells' own horizontal padding below (the postbit's 6%, the words' 1%), so the head's text sits over theirs. */
   padding: 0.45em 6%;
   background: var(--kb-head-bg);
@@ -64,9 +79,110 @@
   margin-left: 1px;
 }
 
+/* The head's two cells paint their own ground at the frame's top corners, one pixel inside its edge. */
+.kb-acts-head > span:first-child {
+  border-top-left-radius: var(--kb-acts-corner);
+}
+
+.kb-acts-head > span:last-child {
+  border-top-right-radius: var(--kb-acts-corner);
+}
+
 .kb-act {
   --kb-post-bg: var(--kb-row-1);
   scroll-margin-top: 0.5em;
+}
+
+/*
+ * The frame's corners. The post at an end of the frame has cells that paint their own ground there, and nothing clips, so each takes the corner
+ * one pixel inside the frame's 1px edge (--kb-acts-corner; a nested reply's left is indented past the frame's, so it keeps its own square).
+ * The post's grid shows the frame's own color at its corners, so it takes them too. Which cell meets a corner depends on the layout.
+ * The first post's top is the frame's only where no column head stands over it, and a folded post's bar is a cell of its own (fold.css).
+ */
+
+/* Every layout: the post's own grid. */
+
+.kb-acts > .kb-act:first-child > .kb-act-grid {
+  border-top-left-radius: var(--kb-acts-corner-left);
+  border-top-right-radius: var(--kb-acts-corner);
+}
+
+.kb-acts > .kb-act:last-child > .kb-act-grid {
+  border-bottom-left-radius: var(--kb-acts-corner-left);
+  border-bottom-right-radius: var(--kb-acts-corner);
+}
+
+/* Side by side: the postbit on the left, the line and the actions on the right. */
+
+.kb-acts > .kb-act:first-child > .kb-act-grid > .kb-postbit,
+.kb-acts > .kb-act:first-child > .kb-act-grid > .kb-postbit-system {
+  border-top-left-radius: var(--kb-acts-corner-left);
+}
+
+.kb-acts > .kb-act:first-child > .kb-act-grid > .kb-act-meta {
+  border-top-right-radius: var(--kb-acts-corner);
+}
+
+.kb-acts > .kb-act:last-child > .kb-act-grid > .kb-postbit,
+.kb-acts > .kb-act:last-child > .kb-act-grid > .kb-postbit-system {
+  border-bottom-left-radius: var(--kb-acts-corner-left);
+}
+
+.kb-acts > .kb-act:last-child > .kb-act-grid > .kb-act-foot,
+.kb-acts > .kb-act:last-child > .kb-act-grid > .kb-act-panels:has(> :not(:empty)) {
+  border-bottom-right-radius: var(--kb-acts-corner);
+}
+
+/* Panels open under the actions: the panels are the bottom, so the actions give up their corners. */
+
+.kb-acts > .kb-act:last-child > .kb-act-grid:has(> .kb-act-panels > :not(:empty)) > .kb-act-foot {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+/* One column at every width (stacked, and an unmask line with no postbit): a full-width cell at each end. */
+
+.kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"]):first-child > .kb-act-grid > .kb-postbit,
+.kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"]):first-child > .kb-act-grid > .kb-postbit-system {
+  border-top-left-radius: var(--kb-acts-corner-left);
+  border-top-right-radius: var(--kb-acts-corner);
+}
+
+.kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"]):first-child > .kb-act-grid > .kb-act-meta {
+  border-top-right-radius: 0;
+}
+
+.kb-acts > .kb-act[data-kb-kind="unmask"]:first-child > .kb-act-grid > .kb-act-meta {
+  border-top-left-radius: var(--kb-acts-corner-left);
+  border-top-right-radius: var(--kb-acts-corner);
+}
+
+.kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"]):last-child > .kb-act-grid > .kb-postbit,
+.kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"]):last-child > .kb-act-grid > .kb-postbit-system {
+  border-bottom-left-radius: 0;
+}
+
+.kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"]):last-child > .kb-act-grid > .kb-act-foot,
+.kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"]):last-child > .kb-act-grid > .kb-act-panels:has(> :not(:empty)) {
+  border-bottom-left-radius: var(--kb-acts-corner-left);
+  border-bottom-right-radius: var(--kb-acts-corner);
+}
+
+.kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"]):last-child > .kb-act-grid:has(> .kb-act-panels > :not(:empty)) > .kb-act-foot {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+/* A card line between two posts, at an end of the frame: it is the row there. */
+
+.kb-acts > .kb-act-boardcard:first-child {
+  border-top-left-radius: var(--kb-acts-corner);
+  border-top-right-radius: var(--kb-acts-corner);
+}
+
+.kb-acts > .kb-act-boardcard:last-child {
+  border-bottom-left-radius: var(--kb-acts-corner);
+  border-bottom-right-radius: var(--kb-acts-corner);
 }
 
 /* The post's cells, in one grid: the row moves as one sheet. The article holds the hidden heading, the cut line and this grid. */
@@ -384,6 +500,42 @@
     margin-bottom: 1px;
   }
 
+  /*
+   * One column on a phone, whatever the layout chose. The column head is hidden but still the frame's first child, so the first post is the one
+   * after it. These repeat the one-column rules above for side-by-side posts and override the side rules (a postbit that is no longer at the
+   * bottom left, actions that now span the bottom); the panels-open reset needs no repeat, the side one already clears both corners.
+   */
+  :is(.kb-acts > .kb-act:first-child, .kb-acts > .kb-acts-head + .kb-act) > .kb-act-grid {
+    border-top-left-radius: var(--kb-acts-corner-left);
+    border-top-right-radius: var(--kb-acts-corner);
+  }
+
+  :is(.kb-acts > .kb-act:first-child, .kb-acts > .kb-acts-head + .kb-act) > .kb-act-grid > .kb-postbit,
+  :is(.kb-acts > .kb-act:first-child, .kb-acts > .kb-acts-head + .kb-act) > .kb-act-grid > .kb-postbit-system {
+    border-top-left-radius: var(--kb-acts-corner-left);
+    border-top-right-radius: var(--kb-acts-corner);
+  }
+
+  :is(.kb-acts > .kb-act:first-child, .kb-acts > .kb-acts-head + .kb-act) > .kb-act-grid > .kb-act-meta {
+    border-top-right-radius: 0;
+  }
+
+  :is(.kb-acts > .kb-act[data-kb-kind="unmask"]:first-child, .kb-acts > .kb-acts-head + .kb-act[data-kb-kind="unmask"]) > .kb-act-grid > .kb-act-meta {
+    border-top-left-radius: var(--kb-acts-corner-left);
+    border-top-right-radius: var(--kb-acts-corner);
+  }
+
+  .kb-acts > .kb-act:last-child > .kb-act-grid > .kb-postbit,
+  .kb-acts > .kb-act:last-child > .kb-act-grid > .kb-postbit-system {
+    border-bottom-left-radius: 0;
+  }
+
+  .kb-acts > .kb-act:last-child > .kb-act-grid > .kb-act-foot,
+  .kb-acts > .kb-act:last-child > .kb-act-grid > .kb-act-panels:has(> :not(:empty)) {
+    border-bottom-left-radius: var(--kb-acts-corner-left);
+    border-bottom-right-radius: var(--kb-acts-corner);
+  }
+
   .kb-act[data-kb-kind="unmask"] > .kb-act-grid {
     grid-template-areas:
       "meta"
@@ -535,6 +687,11 @@
   box-sizing: border-box;
 }
 
+/* A refusal beside the button is a line of its own (RefusalLine draws a p), sitting in the strip without a paragraph's margins. */
+.kb-thread-controls > p {
+  margin: 0;
+}
+
 .kb-thread-follow[aria-disabled] {
   cursor: progress;
 }
@@ -564,6 +721,15 @@
 .kb-act[data-kb-under] {
   margin-inline-start: 1.5rem;
   border-inline-start: 0.3rem solid var(--kb-rail, var(--kb-muted));
+}
+
+/* A board card played in this thread: one line between two posts (Post.tsx, BoardCardLine), a band of the post's color with its reactions and its Spin under it. It sits on no post and fills none. */
+.kb-act-boardcard {
+  margin: 0 0 1px;
+  padding: 0.35em 1%;
+  background: var(--kb-post-bg);
+  color: var(--kb-muted);
+  overflow-wrap: anywhere;
 }
 
 /* The one plain line above the date row: what it is, for a reader who is not following the indent. A band of the post's color, ruled from the next as the others are. */

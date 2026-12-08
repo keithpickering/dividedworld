@@ -40,7 +40,7 @@ const instance: Instance = {
 const Counter = ({ fold, children }: EffectProps) => {
   const [n, setN] = useState(0);
   return (
-    <div data-testid="fx-folder">
+    <div data-testid="fx-folder" data-moves={fold ? String(fold.moves) : 'none'}>
       <button type="button" onClick={() => setN(n + 1)}>count {n}</button>
       <button type="button" onClick={fold?.toggle}>fold from inside</button>
       {children}
@@ -65,6 +65,7 @@ const open = (w: { fake: ReturnType<typeof buildWorld>; thread: string }) =>
 const post = (seq: number) => document.getElementById(`post-${seq}`)!;
 const toggleOf = (article: HTMLElement) => within(article).getByRole('button', { name: /^(Show|Hide) post #/u });
 const grid = (article: HTMLElement) => article.querySelector<HTMLElement>('.kb-act-grid')!;
+const area = (article: HTMLElement) => article.querySelector<HTMLElement>('[data-kb-content-area]')!;
 
 /* Where the feel is on and the browser can animate, a press runs the motion; jsdom has neither, so the tests give it both. */
 const canAnimate = () => {
@@ -79,7 +80,8 @@ const rest = (article: HTMLElement) => {
   expect(g.style.perspective).toBe('');
   expect(article.style.transform).toBe('');
   expect(article.style.perspective).toBe('');
-  expect(article).not.toHaveAttribute('data-kb-fold-moving');
+  expect(article).not.toHaveAttribute('data-kb-fold-perspective');
+  expect(area(article)).not.toHaveAttribute('data-kb-settling');
 };
 
 beforeEach(() => {
@@ -219,6 +221,28 @@ describe('a post that wears a card that folds the row', () => {
   });
 });
 
+describe('whether the row moves', () => {
+  const moves = async () => {
+    const w = world();
+    w.fake.seed.card(w.spritey, w.ids[1]!, 'folder');
+    open(w);
+    const second = await screen.findByRole('article', { name: /^Post 2 by Pipewrench$/u });
+    return within(second).getByTestId('fx-folder').getAttribute('data-moves');
+  };
+  test('tells the effect false in jsdom, which has no Web Animations', async () => {
+    expect(await moves()).toBe('false');
+  });
+  test('tells the effect false where the feel is Off, though the browser can animate', async () => {
+    canAnimate();
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    expect(await moves()).toBe('false');
+  });
+  test('tells the effect true where the feel is on and the browser can animate', async () => {
+    canAnimate();
+    expect(await moves()).toBe('true');
+  });
+});
+
 describe('the newspaper unfold', () => {
   test('shows and hides the row at the press under reduced motion, and runs no animation', async () => {
     canAnimate();
@@ -230,7 +254,8 @@ describe('the newspaper unfold', () => {
     await userEvent.click(toggleOf(second));
     expect(grid(second)).not.toHaveAttribute('hidden');
     expect(grid(second).style.transform).toBe('');
-    expect(second).not.toHaveAttribute('data-kb-fold-moving');
+    expect(second).not.toHaveAttribute('data-kb-fold-perspective');
+    expect(area(second)).not.toHaveAttribute('data-kb-settling');
     await userEvent.click(toggleOf(second));
     expect(grid(second)).toHaveAttribute('hidden');
     expect(motion.calls).toHaveLength(0);
@@ -248,7 +273,8 @@ describe('the newspaper unfold', () => {
     /* The state is the press's at once; the motion is still running. */
     expect(toggleOf(second)).toHaveAttribute('aria-expanded', 'true');
     expect(grid(second)).not.toHaveAttribute('hidden');
-    expect(second).toHaveAttribute('data-kb-fold-moving');
+    expect(second).toHaveAttribute('data-kb-fold-perspective');
+    expect(area(second)).toHaveAttribute('data-kb-settling');
     expect(grid(second).style.transform).toBe('rotateX(-88deg)');
     expect(motion.calls.map((c) => c.to)).toEqual(expect.arrayContaining([0]));
     expect(motion.calls.some((c) => c.transition.type === 'spring' && c.transition.stiffness === 170 && c.transition.damping === 18)).toBe(true);
@@ -287,10 +313,30 @@ describe('the newspaper unfold', () => {
     expect(grid(second)).not.toHaveAttribute('hidden');
     /* The first press's animations settling late change nothing. */
     await act(async () => { first.forEach((f) => f()); });
-    expect(second).toHaveAttribute('data-kb-fold-moving');
+    expect(second).toHaveAttribute('data-kb-fold-perspective');
+    expect(area(second)).toHaveAttribute('data-kb-settling');
     await act(async () => { motion.pending.splice(0).forEach((f) => f()); });
     await waitFor(() => rest(second));
     expect(grid(second)).toHaveAttribute('hidden');
+  });
+
+  test('says it is settling on the content area while the motion runs, not at rest, and clears it when the post goes mid-motion', async () => {
+    canAnimate();
+    motion.hold = true;
+    const w = world();
+    w.fake.seed.card(w.spritey, w.ids[1]!, 'folder');
+    const view = open(w);
+    const second = await screen.findByRole('article', { name: /^Post 2 by Pipewrench$/u });
+    const content = area(second);
+    expect(content).not.toHaveAttribute('data-kb-settling');
+    await userEvent.click(toggleOf(second));
+    expect(content).toHaveAttribute('data-kb-settling');
+    await act(async () => { motion.pending.splice(0).forEach((f) => f()); });
+    await waitFor(() => expect(content).not.toHaveAttribute('data-kb-settling'));
+    await userEvent.click(toggleOf(second));
+    expect(content).toHaveAttribute('data-kb-settling');
+    view.unmount();
+    expect(content).not.toHaveAttribute('data-kb-settling');
   });
 
   test('keeps the grid the same node before a fold lands, while folded, through a motion and after the play is reversed', async () => {

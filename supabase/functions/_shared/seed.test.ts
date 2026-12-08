@@ -14,14 +14,16 @@ import { PHASE_CAPS } from '../../../engine/system/phases.ts';
 
 test('the seed carries every setting, class, reaction, card and board of the instance, in the shape seed_instance() reads', () => {
   const seed = instanceSeed(instance, conduct);
-  assert.deepEqual(Object.keys(seed.settings).sort(), [...Object.keys(instance.settings), 'copy', 'systemLines', 'systemMoveWords', 'conductVersion', 'conductSections'].sort());
+  assert.deepEqual(Object.keys(seed.settings).sort(), [...Object.keys(instance.settings), 'copy', 'systemLines', 'personaLines', 'systemMoveWords', 'systemThreadTitles', 'conductVersion', 'conductSections'].sort());
   assert.equal(seed.settings.conductVersion, conduct.version, 'the version an account must have accepted (0340)');
   assert.deepEqual(seed.settings.conductSections, conduct.sections.map((c) => c.key), 'the sections a report may name, by key (0340)');
   assert.deepEqual(seed.settings.conduct, instance.settings.conduct, 'the open-report limit and the admin address ride with the instance\'s settings');
   assert.deepEqual(seed.settings.systemLines, instance.system.stockLines, 'the tick (0048) fills these lines in SQL');
+  assert.deepEqual(seed.settings.personaLines, Object.fromEntries(instance.system.roster.map((p) => [p.key, p.stockLines])), 'each roster persona\'s own set, by key, where the SQL speaks a staff line');
   assert.deepEqual(seed.settings.systemMoveWords, Object.fromEntries(MOVE_KINDS.map((m) => [m.key, m.plain])), '{move}, in plain words, by kind');
-  assert.equal(seed.system.announcementsTitle, instance.system.announcementsTitle, 'the thread where moves land is made from the seed');
-  assert.deepEqual(seed.settings.copy, instance.copy);
+  assert.equal('announcementsTitle' in seed.system, false, 'no announcements thread is made from the seed: a move lands in its own staff thread (0437)');
+  assert.deepEqual(seed.settings.systemThreadTitles, instance.system.threadTitles, 'the titles of a move\'s thread, by kind, where move_thread_title reads them (0437)');
+  assert.deepEqual(seed.settings.copy, { ...instance.copy, handoverThreadTitle: instance.system.handoverThreadTitle }, 'the handover\'s title is read from copy (0437, hand_over)');
   assert.deepEqual(seed.settings.seasonLength, instance.settings.seasonLength);
   assert.deepEqual(seed.classes, instance.classes.map((c) => ({ key: c.key, name: c.name })));
   assert.deepEqual(seed.reactions, instance.reactions.map((r) => ({ key: r.key, emoji: r.emoji, quadrant: r.quadrant })));
@@ -29,15 +31,22 @@ test('the seed carries every setting, class, reaction, card and board of the ins
   assert.deepEqual(seed.cards, instance.cards.map((c) => ({
     key: c.key, name: c.name, alignment: c.alignment, stack: c.stack ?? 1, seeded: c.seeded === true, reads: readKeys(c),
     rarity: c.rarity, play: c.play ?? 'cast', trap: c.trap, gimmick: c.gimmick, refunds: c.refunds, cuts: c.cuts, discipline: c.discipline, lasts: c.lasts, skim: c.skim, scoresAs: c.scoresAs, reaches: c.reaches ?? ['post'], pins: c.pins === true, writes: c.writes !== undefined, replies: c.replies === true, keeps: c.keeps === true,
-    draws: c.draws, drive: c.drive, needsMessage: c.needsMessage, veil: c.veil, rewind: c.rewind, addsReaction: c.reaction === true, surface: c.surface !== undefined, drawsEffect: c.drawsEffect !== undefined, retired: c.retired === true,
+    draws: c.draws, drive: c.drive, needsMessage: c.needsMessage, veil: c.veil, rewind: c.rewind, addsReaction: c.reaction === true, surface: c.surface !== undefined, drawsEffect: c.drawsEffect !== undefined, clearsForGood: c.drawsEffect?.final === true, wraps: c.wraps === true, retired: c.retired === true, eventOnly: c.eventOnly === true,
   })));
   assert.deepEqual(seed.cards.filter((c) => c.surface).map((c) => c.key), instance.cards.filter((c) => c.surface !== undefined).map((c) => c.key), 'the SQL knows which cards hold a wall by this flag alone');
   assert.ok(seed.cards.some((c) => c.surface), 'a surface card is flagged');
   assert.deepEqual(seed.cards.filter((c) => c.drawsEffect).map((c) => c.key), instance.cards.filter((c) => c.drawsEffect !== undefined).map((c) => c.key), 'the SQL knows which cards draw an effect by this flag alone (0411)');
   assert.ok(seed.cards.some((c) => c.drawsEffect) && seed.cards.some((c) => !c.drawsEffect), 'a card that draws is flagged, and a card that does not is not');
+  const finalCard = instanceSeed({ ...instance, cards: [...instance.cards, { ...instance.cards[0]!, key: 'test-final', drawsEffect: { cleared: () => true, final: true } }] }, conduct).cards;
+  assert.deepEqual(finalCard.filter((c) => c.clearsForGood).map((c) => c.key), [...instance.cards.filter((c) => c.drawsEffect?.final === true).map((c) => c.key), 'test-final'], 'a card whose drawsEffect is final carries clearsForGood, and no other does (0454)');
+  assert.deepEqual(finalCard.filter((c) => c.drawsEffect).map((c) => c.key).slice(-1), ['test-final'], 'a final card draws an effect');
+  // A card that wraps another carries the flag (0457): the SQL knows only this flag, never which card.
+  const wrapping = instanceSeed({ ...instance, cards: [...instance.cards, { ...instance.cards[0]!, key: 'wrapping', wraps: true }] }, conduct).cards;
+  assert.deepEqual(wrapping.filter((c) => c.wraps).map((c) => c.key), [...instance.cards.filter((c) => c.wraps === true).map((c) => c.key), 'wrapping'], 'a card that wraps another carries wraps, and no other does');
+  assert.deepEqual(seed.cards.filter((c) => c.wraps).map((c) => c.key), instance.cards.filter((c) => c.wraps === true).map((c) => c.key), 'the SQL knows which cards wrap by this flag alone');
   assert.deepEqual(seed.cards.find((c) => c.key === 'whoops'), {
     key: 'whoops', name: 'Whoops!', alignment: 'salty', stack: 3, seeded: true, reads: ['whoops.perLength', 'whoops.lengthStep', 'whoops.mostAdded'],
-    rarity: 'common', play: 'cast', trap: undefined, gimmick: undefined, refunds: undefined, cuts: undefined, discipline: undefined, lasts: undefined, skim: undefined, scoresAs: undefined, reaches: ['post'], pins: false, writes: false, replies: false, keeps: false, draws: undefined, drive: undefined, needsMessage: undefined, veil: undefined, rewind: undefined, addsReaction: false, surface: false, drawsEffect: true, retired: false,
+    rarity: 'common', play: 'cast', trap: undefined, gimmick: undefined, refunds: undefined, cuts: undefined, discipline: undefined, lasts: undefined, skim: undefined, scoresAs: undefined, reaches: ['post'], pins: false, writes: false, replies: false, keeps: false, draws: undefined, drive: undefined, needsMessage: undefined, veil: undefined, rewind: undefined, addsReaction: false, surface: false, drawsEffect: true, clearsForGood: false, wraps: false, retired: false, eventOnly: false,
   }, 'the stack, the seed, the economy numbers its rules read, its rarity and its play reach the SQL (0039, screen_settings\'s cardEconomy; 0054)');
   // A card that replies and a card that keeps (0348): the SQL knows only these two flags, never which card. A card of each the instance may not hold is seeded here too.
   assert.deepEqual(seed.cards.filter((c) => c.replies).map((c) => c.key), instance.cards.filter((c) => c.replies === true).map((c) => c.key), 'the SQL knows which cards carry a reply by this flag alone');
@@ -93,9 +102,10 @@ test('the seed carries the roster as staff characters, one kind of persona, the 
   assert.equal(seed.system.firstBoss, instance.system.firstBoss, 'the first season\'s Boss');
   for (const s of seed.system.staff) {
     const p = roster.find((r) => r.key === s.key)!;
-    assert.deepEqual(Object.keys(s).sort(), (p.weakness.kind === 'quiz' ? ['arc', 'beats', 'challenge', 'holdsBack', 'key', 'name', 'phaseDays', 'pronouns', 'quiz', 'signature', 'title', 'visitHours'] : ['arc', 'beats', 'challenge', 'holdsBack', 'key', 'name', 'phaseDays', 'pronouns', 'signature', 'title', 'visitHours']));
+    assert.deepEqual(Object.keys(s).sort(), (p.weakness.kind === 'quiz' ? ['aftermath', 'arc', 'beats', 'challenge', 'concessions', 'holdsBack', 'key', 'name', 'phaseDays', 'pronouns', 'quiz', 'signature', 'title', 'visitHours'] : ['aftermath', 'arc', 'beats', 'challenge', 'concessions', 'holdsBack', 'key', 'name', 'phaseDays', 'pronouns', 'signature', 'title', 'visitHours']));
     assert.deepEqual((s as { pronouns?: unknown }).pronouns, p.pronouns, 'a persona\'s pronouns travel on its roster entry');
     assert.deepEqual(s.beats, [...p.beats], 'the beat preferences travel, for beat_of (0103)');
+    assert.deepEqual((s as { concessions?: unknown }).concessions, [...p.concessions], 'a persona\'s own concessions travel, for seed_instance to keep where no client can read them (the concession post, Task 1)');
     // A quiz persona's questions travel as a list of their own, beside the challenge (never in it), for seed_instance to keep where no client can read them (0108).
     if (p.weakness.kind === 'quiz') assert.deepEqual((s as { quiz?: unknown }).quiz, p.weakness.questions.map((q) => ({ question: q.question, choices: [...q.choices], answer: q.answer })), 'a quiz persona\'s questions and answers travel');
     assert.deepEqual(s.visitHours, p.strictness.visitHours, 'the persona\'s visit hours travel, for start_visit (0105)');
@@ -134,7 +144,7 @@ test('the seed carries the engine\'s catalogs of moves (with whether each is str
     { key: 'flashSale', structural: false, shapesBoard: false, lasting: false, offices: ['boss'], derived: [] },
     { key: 'awardTrophy', structural: false, shapesBoard: false, lasting: false, offices: ['boss'], derived: ['trophyName', 'characterName'] },
     { key: 'createBoard', structural: true, shapesBoard: true, lasting: true, offices: ['boss'], derived: [] },
-    { key: 'moveThread', structural: false, shapesBoard: false, lasting: true, offices: ['boss'], derived: [] },
+    { key: 'moveThread', structural: false, shapesBoard: false, lasting: true, offices: ['boss', 'mod'], derived: [] },
     { key: 'mergeBoard', structural: true, shapesBoard: true, lasting: true, offices: ['boss'], derived: [] },
   ]);
   assert.deepEqual(demands.map((d) => d.key), DEMAND_KINDS.map((d) => d.key));
@@ -238,6 +248,30 @@ test('the seed carries the conditions and each persona\'s arc as SQL checks it: 
   assert.equal(seed.system.staff[0]!.beats.length, first.beats.length, 'the patrol beats are as they were');
 });
 
+test('the seed carries a lead-in\'s unlock and the aftermath beats as SQL checks them, never a brief, a mood or an announcement (0447)', () => {
+  const first = instance.system.roster[0]!;
+  const announce = { titleHint: 'A hint.', defaultTitle: 'A title', defaultBody: 'A body.', defaultPitch: 'A pitch.', push: 'A push.' };
+  const arced: Persona = {
+    ...first,
+    arc: [{ key: 'one', unlock: [{ kind: 'phase', phase: 'reign' }], brief: 'A secret.', announce,
+      leadIn: { unlock: [{ kind: 'phase', phase: 'honeymoon', daysIntoPhase: 7 }], brief: 'A worry.', mood: 'A mood.' } }],
+    miniArcs: [{ key: 'two', unlock: [{ kind: 'moveReversed' }], brief: 'Another.' }],
+    aftermath: [{ key: 'after', unlock: [{ kind: 'beatLanded', beat: 'one', of: 'predecessor' }], brief: 'A cleanup.', announce,
+      leadIn: { unlock: [{ kind: 'phase', phase: 'honeymoon' }], brief: 'A later worry.', mood: 'A later mood.' } }],
+  };
+  const seed = instanceSeed({ ...instance, system: { ...instance.system, roster: [arced, ...instance.system.roster.slice(1)] } }, conduct);
+  const p = seed.system.staff[0]!;
+  assert.deepEqual(p.arc, [
+    { key: 'one', mini: false, repeatable: false, unlock: [{ kind: 'phase', phase: 'reign' }], due: null, leadIn: { unlock: [{ kind: 'phase', phase: 'honeymoon', daysIntoPhase: 7 }] } },
+    { key: 'two', mini: true, repeatable: false, unlock: [{ kind: 'moveReversed' }], due: null },
+  ]);
+  assert.deepEqual(p.aftermath, [
+    { key: 'after', mini: true, repeatable: false, unlock: [{ kind: 'beatLanded', beat: 'one', of: 'predecessor' }], leadIn: { unlock: [{ kind: 'phase', phase: 'honeymoon' }] } },
+  ]);
+  for (const words of ['secret', 'worry', 'mood', 'cleanup', 'A hint', 'A body', 'A pitch', 'A push']) assert.ok(!JSON.stringify(p).includes(words), `${words} travelled in the seed`);
+  assert.deepEqual(seed.system.staff[1]!.aftermath, [], 'a persona with no aftermath has none');
+});
+
 test('a persona\'s phase days are seeded as phaseAt reads them: whole, from 1 to the engine\'s cap (0333)', () => {
   const first = instance.system.roster[0]!;
   const days = (h: number, m: number) => instanceSeed({ ...instance, system: { ...instance.system, roster: [{ ...first, phases: { honeymoon: { days: h }, meltdown: { days: m } } }, ...instance.system.roster.slice(1)] } }, conduct).system.staff[0]!.phaseDays;
@@ -263,6 +297,11 @@ test('the seed carries the instance\'s Random Event lines, each with its key, ou
   const { eventLines } = instanceSeed(instance, conduct);
   assert.ok(eventLines.length > 0, 'the instance has event lines');
   assert.deepEqual(eventLines.map((l) => [l.key, l.outcome, l.text]), instance.events.lines.map((l) => [l.key, l.outcome, l.text]));
+  // Event rarity and a named item (0453): the rarity is always written (common when the line says none), the item only when the line names one.
+  assert.deepEqual(eventLines.map((l) => [l.key, l.rarity, l.item]), instance.events.lines.map((l) => [l.key, l.rarity ?? 'common', l.item]));
+  assert.ok(eventLines.every((l) => 'item' in l === (instance.events.lines.find((x) => x.key === l.key)!.item !== undefined)), 'a line that names no item carries no item key');
+  const { gear } = instanceSeed(instance, conduct);
+  assert.deepEqual(gear.map((g) => [g.key, g.eventOnly]), instance.gear.map((g) => [g.key, g.eventOnly === true]), 'the SQL knows which gear is event-only by this flag alone');
   assert.ok(['line', 'gear', 'card'].every((o) => eventLines.some((l) => l.outcome === o)), 'every outcome has a line to say');
 });
 

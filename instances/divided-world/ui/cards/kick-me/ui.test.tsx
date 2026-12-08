@@ -1,7 +1,7 @@
 /**
- * Kick Me's sign (ui/kick-me/Effect.tsx, docs/plans/2026-11-20-refund-outcome-plan.md, task 8): three boot prints along its bottom edge, one scuffed out
- * for each card handed back; its label says how many are left; and while it is up the content area's top padding grows by half its height, so no word sits
- * under it, and it is gone when the play ends. jsdom has no layout, so the content area's width is stubbed.
+ * Kick Me's sign (ui/kick-me/Effect.tsx, docs/plans/2026-11-20-refund-outcome-plan.md, task 8): its label says how many cards are left to hand back (its stage and its
+ * painting are ui/kick-me/Effect.test.tsx's); while it is up the content area's top padding grows by what the lowest stage reaches below the border, so no word sits
+ * under it, and it is gone when the play ends. jsdom has no layout, so the content area's width is stubbed, and the painter is mocked.
  */
 import { act, cleanup } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
@@ -24,6 +24,8 @@ import { kickMe } from '../../../cards/kick-me.ts';
 import { KickMeEffect, LETTERS, LETTER_SCALE, LETTER_Y, MARKER, SIGN_H, SIGN_W, STROKES } from '../../kick-me/Effect.tsx';
 import { ui } from './ui.ts';
 
+vi.mock('../../kick-me/sheets.ts', () => ({ signFrames: vi.fn(async () => null), releaseFrames: vi.fn(), impactPoint: vi.fn(async () => null) }));
+
 const post = { id: 'p1', character: 'c1', kind: 'post', thread: 't1', targetActId: null, seq: 1, createdAt: '2026-10-29T12:00:00Z', payload: { body: 'hi' }, currentPayload: { body: 'hi' }, editedAt: null } as unknown as Act;
 const FAR = '2099-01-01T00:00:00Z';
 const PAST = '2000-01-01T00:00:00Z';
@@ -39,8 +41,9 @@ function Host({ o }: { o: Options }) {
   const [plays, set] = useState(o.plays ?? [play()]);
   setPlays = set;
   const props: EffectProps = {
-    post, plays, states: {}, released: new Set(), written: new Map(), reader: { author: false, caster: false }, place: o.place ?? 'thread', reach: 'post', still: false, moment: null,
-    show: () => {}, met: () => {}, ink: NO_INK, holdScreen: () => {}, marks: null, save: vi.fn(), release: vi.fn(), nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
+    covered: false,
+    post, plays, states: {}, released: new Set(), written: new Map(), tally: null, reader: { author: false, caster: false }, place: o.place ?? 'thread', reach: 'post', still: false, moment: null,
+    show: () => {}, settling: () => {}, obscure: () => {}, met: () => {}, ink: NO_INK, holdScreen: () => {}, marks: null, save: vi.fn(), release: vi.fn(), nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
     children: <p data-kb-words>The words of the post.</p>,
   };
   const inner = <KickMeEffect {...props} />;
@@ -49,9 +52,7 @@ function Host({ o }: { o: Options }) {
   return <div className="kb-act-main" data-kb-content-area>{inner}</div>;
 }
 const mount = (o: Options = {}) => renderInWorld(<Host o={o} />);
-const sign = () => document.querySelector<SVGElement>('[role="img"]');
-const prints = () => [...document.querySelectorAll('[data-kick-print]')];
-const scuffed = () => [...document.querySelectorAll('[data-kick-print][data-scuffed]')];
+const sign = () => document.querySelector<HTMLElement>('[role="img"]');
 const area = () => document.querySelector<HTMLElement>('.kb-act-main')!;
 
 beforeEach(() => {
@@ -61,49 +62,38 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe('Kick Me\'s sign', () => {
-  test('a fresh sign shows three boot prints, none scuffed, and says all three are left', () => {
+  test('a fresh sign says all three are left, and each card handed back counts one off', () => {
     mount();
-    expect(prints()).toHaveLength(kickMe.refunds!.count);
-    expect(prints()).toHaveLength(3);
-    expect(scuffed()).toHaveLength(0);
     expect(sign()!.getAttribute('aria-label')).toBe('Kick Me sign: 3 of 3 Salty Moves still go back to their players');
-  });
-
-  test('each card handed back scuffs one print out, and the label counts what is left', () => {
+    cleanup();
     mount({ plays: [play({ handedOut: 2 })] });
-    expect(prints()).toHaveLength(3);
-    expect(scuffed()).toHaveLength(2);
     expect(sign()!.getAttribute('aria-label')).toBe('Kick Me sign: 1 of 3 Salty Moves still go back to their players');
     cleanup();
     mount({ plays: [play({ handedOut: 3 })] });
-    expect(scuffed()).toHaveLength(3);
     expect(sign()!.getAttribute('aria-label')).toBe('Kick Me sign: 0 of 3 Salty Moves still go back to their players');
   });
 
-  test('the number of prints and the label follow the rules, not a number of its own', () => {
+  test('the label follows the rules, not a number of its own', () => {
     const held = kickMe.refunds;
     (kickMe as { refunds?: unknown }).refunds = { flavors: ['salty'], count: 5 };
     try {
       mount({ plays: [play({ handedOut: 1 })] });
-      expect(prints()).toHaveLength(5);
       expect(sign()!.getAttribute('aria-label')).toBe('Kick Me sign: 4 of 5 Salty Moves still go back to their players');
     } finally { (kickMe as { refunds?: unknown }).refunds = held; }
   });
 
-  test('the content area\'s top padding grows by half the sign\'s height while it is up, and goes back when the play ends', () => {
+  test('the content area\'s top padding grows by what the lowest stage reaches below the border while it is up, and goes back when the play ends', () => {
     mount();
-    /* 300 wide: the sign is 40% of that, 120 px, and 9 : 20 tall (54 px), so half is 27 px (jsdom reports no padding of its own). */
-    expect(area().style.paddingTop).toBe('27px');
+    /* 300 wide: the sign is 40% of that, 120 px wide, and the lowest stage reaches 0.45 of its width below the border: 54 px (jsdom reports no padding of its own). */
+    expect(area().style.paddingTop).toBe('54px');
     act(() => setPlays([play({ ends: PAST })]));
     expect(sign()).toBeNull();
     expect(area().style.paddingTop).toBe('');
   });
 
-  test('a sign that stays mounted scuffs a print as each card is handed back, live', () => {
+  test('a sign that stays mounted counts a card off the label as each is handed back, live', () => {
     mount();
-    expect(scuffed()).toHaveLength(0);
     act(() => setPlays([play({ handedOut: 2 })]));
-    expect(scuffed()).toHaveLength(2);
     expect(sign()!.getAttribute('aria-label')).toBe('Kick Me sign: 1 of 3 Salty Moves still go back to their players');
   });
 
@@ -112,24 +102,24 @@ describe('Kick Me\'s sign', () => {
     const a = area();
     a.style.paddingTop = '5px';
     act(() => setPlays([play()]));
-    expect(a.style.paddingTop).toBe('32px');
+    expect(a.style.paddingTop).toBe('59px');
     act(() => setPlays([play({ ends: PAST })]));
     expect(a.style.paddingTop).toBe('5px');
     act(() => setPlays([play()]));
-    expect(a.style.paddingTop).toBe('32px');
+    expect(a.style.paddingTop).toBe('59px');
     unmount();
     expect(a.style.paddingTop).toBe('5px');
   });
 
-  test('a wide area caps the sign at 160 px, so its half-height is 36 px', () => {
+  test('a wide area caps the sign at 160 px, so it reaches 72 px', () => {
     widths.set('thread', 1000);
     mount();
-    expect(area().style.paddingTop).toBe('36px');
+    expect(area().style.paddingTop).toBe('72px');
   });
 
   test('in the ORIGIN box the box\'s own area grows, and the opening post\'s body around it does not', () => {
     mount({ wrapped: 'area', place: 'origin' });
-    expect(document.querySelector<HTMLElement>('.kb-origin-area')!.style.paddingTop).toBe('23.4px');
+    expect(document.querySelector<HTMLElement>('.kb-origin-area')!.style.paddingTop).toBe('46.8px');
     expect(area().style.paddingTop).toBe('');
   });
 
@@ -210,7 +200,7 @@ describe('Kick Me hands the first three Salty cards back, end to end on the fake
     const { fake, bo, anaFace, boFace, opener } = setup();
     const sign = must(await fake.useCard('kick-me', anaFace, opener, {}, ''));
     fake.signInAs(bo);
-    const price = whoops.playPrice(instance.settings, { reach: 'post', length: 'Point at these words here. '.repeat(20).length } as never, ink);
+    const price = whoops.playPrice(instance.settings, { reach: 'post', length: 'Point at these words here. '.repeat(20).length } as never, ink, []);
     expect(price).toBeGreaterThan(0);
     const handed: unknown[] = [];
     for (let i = 0; i < 3; i++) {

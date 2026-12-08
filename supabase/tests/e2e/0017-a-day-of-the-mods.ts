@@ -35,7 +35,7 @@ import type { Instance } from '../../../engine/rules/types.ts';
 const instance = placeholderWorld(realInstance);
 
 const quiet: Instance = { ...instance, system: { ...instance.system, feeds: [] } };
-const tiers = { strong: 'claude-opus-5-5', light: 'claude-haiku-5-5' };
+const tiers = { strong: 'claude-opus-5-5', steady: 'claude-sonnet-5-5', light: 'claude-haiku-5-5' };
 const roster = instance.system.roster;
 const MONITOR = instance.system.firstStaff[0]!;
 const HYPE = roster.find((p) => p.weakness.kind === 'bribe')!.key;
@@ -114,7 +114,7 @@ test('a meeting orders two Mods; visits are drawn, intercepted, reported and fil
     if (part) {
       duty = 'meeting';
       reply = partAnswer(scene.meeting as Record<string, unknown>, part);
-    } else if (last === 'Write the line you file.') {
+    } else if (last === 'Write the post you file.') {
       duty = 'filing';
       const movePossible = who === MONITOR && /Rule 1:/.test(asked) && /severe/.test(asked);
       reply = movePossible
@@ -129,6 +129,12 @@ test('a meeting orders two Mods; visits are drawn, intercepted, reported and fil
     } else if (last === 'Give your findings.') {
       duty = 'patrolJudge';
       reply = { findings: [{ post: scene.patrolPost, charge: { rule: 'premise', band: 'minor' } }] };
+    } else if (last === 'Write your concession.') {
+      duty = 'concession';
+      reply = { concession: 'Fine, {who}. This time.' };
+    } else if (last === 'Write your line.') {
+      duty = 'banEntry';
+      reply = { line: 'Mind the rules next time, {banned}.' };
     } else throw new Error(`the fake model does not know this call: ${last}`);
     log.push({ duty, staff: who });
     return new Response(JSON.stringify({ model: body.model, stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(reply) }], usage: { input_tokens: 1500, output_tokens: 80, service_tier: 'standard' } }), { status: 200 });
@@ -192,6 +198,8 @@ test('a meeting orders two Mods; visits are drawn, intercepted, reported and fil
   assert.equal(visitsOn(deeQuiet).length + visitsOn(eveQuiet).length, 0, 'a post that breaks nothing draws no visit');
 
   // ---- Ann fails the quiz and is tailed; Bo bribes and the visit ends. ----
+  // The quiz visit's question is its own row (0446): the bank's question, as the tick writes it once quizWriteMinutes have passed.
+  sql(`select write_visit_quiz(v, 'bank', b ->> 'question', b -> 'choices', b ->> 'answer') from (select '${annV1.id}'::uuid as v, bank_quiz_for('${annV1.id}') as b) x`);
   const wrong = sql(`select c from staff_quiz_questions q, jsonb_array_elements_text(q.choices) c where q.staff = '${MONITOR}' and q.idx = ${annV1.payload.challenge.question_index} and c <> q.answer order by c limit 1`);
   const failed = await as('Modsday Ann').rpc<{ succeeded: boolean; ended: boolean; tail_until: string }>('intercept', { through: char('Modsday Ann'), visit_act: annV1.id, answer: wrong });
   assert.deepEqual([failed.succeeded, failed.ended], [false, false]);
@@ -289,9 +297,10 @@ test('a meeting orders two Mods; visits are drawn, intercepted, reported and fil
       { mod: MONITOR, boards: [boardA], order: 'Keep them honest.', allowance: 1 },
       { mod: HYPE, boards: [boardB], order: 'Rest.', allowance: 0 },
     ],
-    patrols: [],
+    // The patrol the first meeting scheduled is replaced by the second meeting's (claim_patrol takes only the newest ok meeting's), so this one carries the patrol that runs.
+    patrols: [{ mod: MONITOR, at: new Date().toISOString() }],
   };
-  const later = new Date(Date.parse(slot) + 24 * 3_600_000).toISOString();
+  const later = new Date(Date.parse(slot) + 72 * 3_600_000).toISOString(); // the floor: a day with no cause closes none
   const second = await runMeeting(db, real, quiet, later, Date.now, fake);
   assert.equal(second.status, 'ok', JSON.stringify(second));
   const meeting2 = (second as { meeting: number }).meeting;
@@ -306,23 +315,27 @@ test('a meeting orders two Mods; visits are drawn, intercepted, reported and fil
   assert.equal(again.status, 'already met');
   assert.equal(sql(`select balance from move_bank where staff = '${BOSS}'`), bankNow);
 
+  const patrolFirst = patrol;
+  const patrolSecond = row(`select to_jsonb(p) from patrols p where p.meeting = ${meeting2}`);
+  assert.equal(patrolSecond.staff, MONITOR);
   // ---- The patrol runs once: it judges Eve's post (the only one on the beat under no visit) and starts a visit on it. ----
   scene.patrolPost = eveQuiet;
   const patrolled = await runPatrols(db, real, quiet);
   assert.equal(patrolled.status, 'ok');
-  const mineP = patrolled.status === 'ok' ? patrolled.patrols.filter((p) => p.patrol === patrol.id) : [];
+  const mineP = patrolled.status === 'ok' ? patrolled.patrols.filter((p) => p.patrol === patrolSecond.id) : [];
   assert.equal(mineP.length, 1, JSON.stringify(patrolled));
   assert.deepEqual([mineP[0]!.status, mineP[0]!.findings, mineP[0]!.visits], ['judged', 1, 1], JSON.stringify(mineP[0]));
   const [eveV] = visitsOn(eveQuiet);
   assert.ok(eveV);
   assert.deepEqual([eveV.mod, eveV.payload.charges[0].cause], [MONITOR, 'patrol']);
-  const patrolRow = row(`select to_jsonb(p) from patrols p where p.id = ${patrol.id}`);
+  const patrolRow = row(`select to_jsonb(p) from patrols p where p.id = ${patrolSecond.id}`);
   assert.deepEqual([patrolRow.outcome.findings, patrolRow.outcome.visits, patrolRow.sampled.length], [1, 1, 1], 'the patrol row says what it sampled and started');
-  assert.notEqual(sql(`select ran_at from patrols where id = ${patrol.id}`), '', 'the patrol is claimed');
+  assert.notEqual(sql(`select ran_at from patrols where id = ${patrolSecond.id}`), '', 'the patrol is claimed');
+  assert.equal(sql(`select ran_at from patrols where id = ${patrolFirst.id}`), '', 'the first meeting\'s patrol, replaced by the second meeting\'s, never runs');
   const patrolCalls = log.filter((c) => c.duty === 'patrolJudge').length;
   const reran = await runPatrols(db, real, quiet);
   assert.equal(reran.status, 'ok');
-  assert.equal(reran.status === 'ok' && reran.patrols.filter((p) => p.patrol === patrol.id).length, 0, 'a claimed patrol is not run again');
+  assert.equal(reran.status === 'ok' && reran.patrols.filter((p) => p.patrol === patrolSecond.id).length, 0, 'a claimed patrol is not run again');
   assert.equal(log.filter((c) => c.duty === 'patrolJudge').length, patrolCalls, 'and no model is called for it');
   assert.equal(visitsOn(eveQuiet).length, 1);
 

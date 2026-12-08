@@ -26,7 +26,7 @@
  * mount, and is no dependency of the effect: a post on screen when the week ends gets `kept` from the engine mid-life and must not be
  * built again (its glitter would jump to a new load's seed), so it keeps what it shows and the next load draws it settled.
  *
- * The seed is `${play.id}:${post.id}`, both public, then a draw made for this mount (`loadSeed`), so each load's burst goes off
+ * The seed is `${play.id}:${post.id}`, both public, then a draw made for this mount (`chance.seed()`), so each load's burst goes off
  * from its own spot and leaves its own glitter, and two posts of one character differ; the mount keeps it, so a post that
  * leaves view and returns shows the same glitter.
  * Nothing here reads who owns a post, who played on it, or any class. The page's one loop (loop.ts) draws the post only while
@@ -62,9 +62,12 @@
  * a post out of view zeroes all three. Reduced motion turned on mid-burst lands what is in the air at rest. The 40% watcher
  * stops once the burst has fired.
  */
-import { useEffect, useRef } from 'react';
-import { motionReduced } from '../../../../engine/ui/appearance.ts';
+import { useEffect, useMemo, useRef } from 'react';
+import { motionReduced, useMotionReduced } from '../../../../engine/ui/appearance.ts';
+import { useKayfa } from '../../../../engine/ui/context.tsx';
+import { GroundLayer, type Sparkle } from '../../../../engine/ui/cards/ground.tsx';
 import type { EffectProps } from '../../../../engine/ui/cards/types.ts';
+import { seeded } from '../seeded.ts';
 import { bodyBox, bodyOf, liftedOver, paintScale, paintShare, placeLayer, sameBox, type BodyBox } from '../../../../engine/ui/cards/body.ts';
 import { bandFor, type Band } from '../../../../engine/ui/shine/band.ts';
 import { burst, cling, dropLoose, drawBurst, drawLoose, landAll, loose, makeFlakes, release, stepBurst, type Flakes } from '../../../../engine/ui/shine/flakes.ts';
@@ -86,14 +89,8 @@ const ORIGIN_ZONE = '-20% 0px -20% 0px';
 /** How long, by the loop's clock, the burst point must stay there first. */
 const ARM_MS = 300;
 
-/** This mount's own draw: nothing about a reader, only what makes one load's glitter differ from the next. */
-const loadSeed = (): string => {
-  const c = globalThis.crypto;
-  if (c?.getRandomValues) return c.getRandomValues(new Uint32Array(1))[0]!.toString(36);
-  return Math.floor(Math.random() * 2 ** 32).toString(36);
-};
-
-export function GlitterBombEffect({ post, plays, kept, children }: EffectProps) {
+export function GlitterBombEffect({ post, plays, kept, covered, redrawn, children }: EffectProps) {
+  const { chance } = useKayfa();
   const host = useRef<HTMLDivElement>(null);
   const surface = useRef<HTMLDivElement>(null);
   const under = useRef<HTMLCanvasElement>(null);
@@ -102,16 +99,26 @@ export function GlitterBombEffect({ post, plays, kept, children }: EffectProps) 
   const mark = useRef<HTMLDivElement>(null);
   const play = plays[0]!;
   const seed = `${play.id}:${post.id}`;
+  /* A redrawn post (Console Slog) is sparkled in its terminal instead: the same seed (public ids), still under reduced motion. */
+  const reduced = useMotionReduced();
+  const sparkle = useMemo<Sparkle>(() => ({ glyphs: "*+.'", density: 0.025, seed: Math.floor(seeded(seed)() * 2147483647), still: reduced }), [seed, reduced]);
   /* `kept` is read at mount through a ref and is never a dependency: it flips from absent to true while a post is on screen when its
      play's week ends, and that post keeps the glitter it has (the effect is not built again, so its seed does not change); the next load
      draws it settled. */
   const keptAtMount = useRef(kept === true);
+  /* A post under a curtain is out of view: no burst arms or fires, reduced motion included. The effect below reads this at each draw and
+     is told when it opens (`opened`), so the 300 ms wait starts then, as for a post that had just scrolled in. */
+  const coveredNow = useRef(covered);
+  coveredNow.current = covered;
+  const opened = useRef<() => void>(() => {});
+  useEffect(() => { if (!covered) opened.current(); }, [covered]);
 
   useEffect(() => {
     const el = host.current, face = surface.current, below = under.current, lit = flash.current, above = over.current, spot = mark.current;
     if (!el || !face || !below || !lit || !above || !spot) return;
-    /* This mount's glitter: its own burst point and resting places, kept until it unmounts. */
-    const drawn = `${seed}:${loadSeed()}`;
+    /* This mount's glitter: its own burst point and resting places, kept until it unmounts. Its draw reads nothing about a reader, only
+       what makes one load's glitter differ from the next. */
+    const drawn = `${seed}:${chance.seed().toString(36)}`;
     /* The flakes a pointer took off this post during the mount (engine/ui/shine/flakes.ts `take`): a build from the seed leaves them out,
        so a post that leaves view and returns shows the gaps a sweep left (docs/plans/2026-11-21-glitter-hands-plan.md). */
     const taken = new Set<string>();
@@ -189,11 +196,12 @@ export function GlitterBombEffect({ post, plays, kept, children }: EffectProps) 
       }
       /* Reduced motion has no burst: the flakes are placed at once. Otherwise it waits for the burst point to stay in view. */
       let arming = false;
-      if (!fired && aimed && !motionReduced()) {
+      const held = coveredNow.current;
+      if (!fired && !held && aimed && !motionReduced()) {
         aimedAt ??= now;
         arming = now - aimedAt < ARM_MS;
       }
-      if (!fired && (motionReduced() || (aimed && !arming))) { fired = true; stopWatching(); burst(f, now); }
+      if (!fired && !held && (motionReduced() || (aimed && !arming))) { fired = true; stopWatching(); burst(f, now); }
       /* Reduced motion turned on mid-burst: what is in the air lands where it was headed (release), and the over canvas goes. */
       if (f.flying > 0 && motionReduced()) release(f);
       const busy = fired ? stepBurst(f, now) : false;
@@ -283,6 +291,7 @@ export function GlitterBombEffect({ post, plays, kept, children }: EffectProps) 
     }) : null;
     resize?.observe(el);
     setup();
+    opened.current = () => { aimedAt = null; wake(el); };
     if (!fired) {
       stopWatch = watchInView(spot, (showing) => {
         aimed = showing;
@@ -299,6 +308,7 @@ export function GlitterBombEffect({ post, plays, kept, children }: EffectProps) 
     scheme?.addEventListener?.('change', boardChanged);
 
     return () => {
+      opened.current = () => {};
       scheme?.removeEventListener?.('change', boardChanged);
       mode?.disconnect();
       resize?.disconnect();
@@ -309,17 +319,19 @@ export function GlitterBombEffect({ post, plays, kept, children }: EffectProps) 
       hear(null);
       el.removeAttribute('data-kb-bleed');
     };
-  }, [seed]);
+  }, [seed, !!redrawn]); // eslint-disable-line react-hooks/exhaustive-deps -- a release builds the canvases again
 
   return (
     <div ref={host} className="dw-glitter" data-kb-glitter="">
-      <div ref={surface} className="dw-glitter-surface">
-        <canvas ref={under} className="dw-glitter-under" aria-hidden="true" />
-        <canvas ref={flash} className="dw-glitter-flash" aria-hidden="true" />
-        <canvas ref={over} className="dw-glitter-over" aria-hidden="true" />
-        <div ref={mark} className="dw-glitter-origin" aria-hidden="true" />
-      </div>
-      <div className="dw-glitter-words">{children}</div>
+      {redrawn ? null : (
+        <div ref={surface} className="dw-glitter-surface">
+          <canvas ref={under} className="dw-glitter-under" aria-hidden="true" />
+          <canvas ref={flash} className="dw-glitter-flash" aria-hidden="true" />
+          <canvas ref={over} className="dw-glitter-over" aria-hidden="true" />
+          <div ref={mark} className="dw-glitter-origin" aria-hidden="true" />
+        </div>
+      )}
+      <div className="dw-glitter-words">{redrawn ? <GroundLayer sparkle={sparkle}>{children}</GroundLayer> : children}</div>
     </div>
   );
 }

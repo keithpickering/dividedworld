@@ -127,7 +127,7 @@ describe('the full public record', () => {
     await waitFor(() => expect(dataRows()).toHaveLength(1));
     expect(dataRows()[0]).toHaveTextContent('Played Whoops!');
     expect(screen.getByRole('link', { name: 'Posts' })).not.toHaveAttribute('aria-current');
-    expect(screen.getByText('Cards', { selector: '[aria-current="page"]' })).toBeInTheDocument();
+    expect(screen.getByText('Cards').closest('[aria-current="page"]')).toBeInTheDocument();
   });
 
   test('the kinds are small Chrome buttons, and the current one alone is pressed (aria-current)', async () => {

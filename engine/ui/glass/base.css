@@ -7,10 +7,12 @@
  * Motion is the smoke's drift only here, stopped under reduced motion with the end state shown;
  * the player's override (`data-kb-motion` on <html>, engine/ui/appearance.ts) outranks the device.
  */
+/* world: glass */
+
 .kb-glass {
   font-family: var(--kb-glass-font-body);
-  font-size: var(--kb-glass-size-body);
-  font-weight: 600;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-regular);
   color: var(--kb-glass-text);
   /* The board's link tokens are the board theme's, for the board's ground; on the glass's own ground a link takes the glass's ink (links.test.tsx). */
   --kb-link: var(--kb-glass-pale);
@@ -25,9 +27,14 @@
   background: var(--kb-glass-ground);
 }
 
-.kb-glass-display {
+/* The display face and its weight: the one place, with the type roles, that sets either (tools/check-ui-tokens.mjs). `.kb-glass-display-face` is the face alone, for text that keeps its own case and wrap; `.kb-glass-display` adds the capitals and the wrap of a heading. */
+.kb-glass-display,
+.kb-glass-display-face {
   font-family: var(--kb-glass-font-display);
-  font-weight: 400;
+  font-weight: var(--kb-glass-weight-display);
+}
+
+.kb-glass-display {
   text-transform: uppercase;
   /* A display heading wraps inside its box, even a word of it, and is never squeezed or run past the column at large text. */
   overflow-wrap: anywhere;
@@ -111,7 +118,8 @@
   /* Skew: buttons, tabs and plates; and the steeper one for tags. */
   --kb-glass-skew: -10deg;
   --kb-glass-skew-tag: -12deg;
-  /* The five chamfer steps. A component picks one with --kb-cut: style={{ '--kb-cut': 'var(--kb-glass-chamfer-4)' }}. */
+  /* The six chamfer steps: 0 is the smallest cut, 12px. A component picks one with --kb-cut: style={{ '--kb-cut': 'var(--kb-glass-chamfer-4)' }}. */
+  --kb-glass-chamfer-0: 12px;
   --kb-glass-chamfer-1: 16px;
   --kb-glass-chamfer-2: 20px;
   --kb-glass-chamfer-3: 24px;
@@ -122,11 +130,19 @@
 /*
  * Skewed shapes. Text inside is set upright by the opposite skew on an inner element
  * (`<span class="kb-glass-upright">`), as the boards do with the <b> in a tab.
+ *
+ * The face lays its upright out, never the upright itself: a face that holds one is an inline flex box that centers it on the cross axis
+ * (where it stands along the row is the face's own: a face that left-aligns its words keeps them there), so the upright is a flex item, blockified, and its transform applies (a transform on a plain inline box does nothing). The default is at no specificity, so a
+ * face that sets its own flex or grid keeps it; a face that sets `block` or `inline-block` would leave its upright inline and leaning, which
+ * the layout check refuses (e2e/glass-layout.ts, a leaning upright). The upright's own display is left to the component: base.css once set
+ * `inline-block` on it at two classes, which tied with a component's own rule for its upright (the Lens tab's `inline-flex`) and won or lost
+ * by which stylesheet the browser read last, and an inline-block sits on its line's baseline, with the line's strut under it.
  */
 .kb-glass-skew { transform: skewX(var(--kb-glass-skew)); }
 .kb-glass-skew-tag { transform: skewX(var(--kb-glass-skew-tag)); }
-.kb-glass-skew > .kb-glass-upright { display: inline-block; transform: skewX(calc(var(--kb-glass-skew) * -1)); }
-.kb-glass-skew-tag > .kb-glass-upright { display: inline-block; transform: skewX(calc(var(--kb-glass-skew-tag) * -1)); }
+:where(.kb-glass-skew:has(> .kb-glass-upright), .kb-glass-skew-tag:has(> .kb-glass-upright)) { display: inline-flex; align-items: center; }
+.kb-glass-skew > .kb-glass-upright { transform: skewX(calc(var(--kb-glass-skew) * -1)); }
+.kb-glass-skew-tag > .kb-glass-upright { transform: skewX(calc(var(--kb-glass-skew-tag) * -1)); }
 
 /*
  * Chamfers, cut with clip-path, in three placements: panel (top right), dialog (top right and

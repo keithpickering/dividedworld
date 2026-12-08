@@ -1,0 +1,18 @@
+[
+  {
+    "key": "test-pattern",
+    "caption": "[color bars: a steady tone]",
+    "source": "generated for the tests: ffmpeg smptebars at 640x360 and a 330 Hz sine, 6 s",
+    "start": "0",
+    "end": "5",
+    "duration": 5.01,
+    "webm": {
+      "bytes": 40709,
+      "sha256": "f8309f877ca76d8161de66bfa89ad9d7e30dc0dbb8c312b78e0138a9e56ca3f0"
+    },
+    "mp4": {
+      "bytes": 44824,
+      "sha256": "b56f48ba352fad0c5ba9348dc6787aded72a2dd617d7c2142852ed3fc3773f80"
+    }
+  }
+]

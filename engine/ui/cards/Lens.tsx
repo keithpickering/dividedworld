@@ -46,10 +46,10 @@ import { spunCount, useSpunInto } from '../spin/spun.ts';
 import { day, when } from '../thread/lines.tsx';
 import type { Tallies } from '../thread/tallies.ts';
 import { inkOf, momentParts, useOnInk, useSheet, useUntil } from './Effects.tsx';
-import { plainRefusal, withCardEconomy } from './faces.ts';
+import { withCardEconomy } from './faces.ts';
 import { Kit } from './Kit.tsx';
 import { CUT_STATE, PRESENT_TILE, cutByWords, cutWords, hiddenWords, olderWords, pierceWords, surfaceShare, surfaceWords } from './lens-words.ts';
-import { backWords, CAUGHT_STATE, caughtWords, ENDED_STATE, endedWords, endsWords, gimmickWords, kindsOf, OVER_STATE, playsPhrase, sumOf, UNTAKEN_STATE, untakenWords } from './marks.ts';
+import { backWords, CAUGHT_STATE, caughtWords, ENDED_STATE, endedWords, endsWords, gimmickWords, kindsOf, openedWords, OVER_STATE, playsPhrase, sumOf, UNTAKEN_STATE, untakenWords } from './marks.ts';
 import { disciplineNote, FALL_ENDS } from './discipline.ts';
 import { CARD_BACK, asThen, backOver, defaultView, inForce, inPlayOrder, isBack, keepingKeys, kindSpent, markedPlays, playOver, playsFallingOn, shownPlays, useCardView, usePlays, useRewound, type Plays } from './plays.ts';
 import type { CardPlay, CardUi, CardView } from './types.ts';
@@ -66,6 +66,8 @@ import './lens.css';
 import './visit.css';
 import { Layers } from '../glass/layer.tsx';
 import { useStaged } from '../staged.ts';
+import { RefusalLine } from '../glass/RefusalLine.tsx';
+import { cardNameOf } from '../../rules/card-names.ts';
 
 /** A play's name, as its row is named and the spin form says it: "Mrs. Hooligan's Whoops!". */
 export const playName = (caster: string, card: string): string => `${caster}'s ${card}`;
@@ -259,12 +261,12 @@ export function useResolvedView(store: Plays, post: Id, kind: string, nameOf?: (
     const marked = new Set(markedPlays(shownPlays(h.billed, now), now, keeping, postAt).map((p) => p.id));
     const dropped = new Set(shownPlays(h.billed, now).filter((p) => !marked.has(p.id)).map((p) => p.id));
     return JSON.stringify(h.plays.filter((p) => p.card === kind && !dropped.has(p.id)).map((p) => [p.id, p.caster, p.playedAt, p.caught ?? null, p.ends ?? null, p.revealed ?? null, h.faces[p.id] ?? null,
-      p.caught ? h.plays.find((b) => b.id === p.caught)?.revealed?.card ?? null : null, p.reversed ?? null, p.untaken ?? null, p.takenBack ?? null, p.config, p.starts ?? null, p.endsAt ?? null, p.spent ?? null, p.instant ?? null, p.cut ?? null]));
+      p.caught ? h.plays.find((b) => b.id === p.caught)?.revealed?.card ?? null : null, p.reversed ?? null, p.opened ?? null, p.untaken ?? null, p.takenBack ?? null, p.config, p.starts ?? null, p.endsAt ?? null, p.spent ?? null, p.instant ?? null, p.cut ?? null, p.opening ?? null]));
   });
   const here = useMemo(() => {
-    const rows = JSON.parse(signature) as [Id, Id | null, string, Id | null, string | null, CardPlay['revealed'] | null, string | null, string | null, true | null, true | null, CardPlay['takenBack'] | null, CardPlay['config'], string | null, string | null, true | null, true | null, CardPlay['cut'] | null][];
+    const rows = JSON.parse(signature) as [Id, Id | null, string, Id | null, string | null, CardPlay['revealed'] | null, string | null, string | null, true | null, true | null, true | null, CardPlay['takenBack'] | null, CardPlay['config'], string | null, string | null, true | null, true | null, CardPlay['cut'] | null, CardPlay['opening'] | null][];
     return {
-      plays: rows.map(([id, caster, playedAt, caught, ends, revealed, , , reversed, untaken, takenBack, config, starts, endsAt, spent, instant, cut]): CardPlay => ({ id, card: kind, layer: 1, caster, message: '', config, playedAt, post, ...(starts ? { starts } : {}), ...(isBack(kind) ? { faceDown: true as const } : {}), ...(caught ? { caught } : {}), ...(ends ? { ends } : {}), ...(revealed ? { revealed } : {}), ...(reversed ? { reversed: true as const } : {}), ...(untaken ? { untaken: true as const } : {}), ...(takenBack ? { takenBack } : {}), ...(endsAt ? { endsAt } : {}), ...(spent ? { spent: true as const } : {}), ...(instant ? { instant: true as const } : {}), ...(cut ? { cut } : {}) })),
+      plays: rows.map(([id, caster, playedAt, caught, ends, revealed, , , reversed, opened, untaken, takenBack, config, starts, endsAt, spent, instant, cut, opening]): CardPlay => ({ id, card: kind, layer: 1, caster, message: '', config, playedAt, post, ...(starts ? { starts } : {}), ...(isBack(kind) ? { faceDown: true as const } : {}), ...(caught ? { caught } : {}), ...(ends ? { ends } : {}), ...(revealed ? { revealed } : {}), ...(reversed ? { reversed: true as const } : {}), ...(opened ? { opened: true as const } : {}), ...(opening ? { opening } : {}), ...(untaken ? { untaken: true as const } : {}), ...(takenBack ? { takenBack } : {}), ...(endsAt ? { endsAt } : {}), ...(spent ? { spent: true as const } : {}), ...(instant ? { instant: true as const } : {}), ...(cut ? { cut } : {}) })),
       faces: Object.fromEntries(rows.filter((r) => r[6] !== null).map((r) => [r[0], r[6]!])) as Record<Id, string>,
       traps: Object.fromEntries(rows.filter((r) => r[7] !== null).map((r) => [r[0], r[7]!])) as Record<Id, string>,
     };
@@ -279,17 +281,17 @@ export function useResolvedView(store: Plays, post: Id, kind: string, nameOf?: (
     const clockOf = (p: CardPlay) => (then?.has(p.id) ? BEFORE_EVERY_END : now);
     if (isBack(kind) && ofKind.length > 0) {
       const say = (p: CardPlay) => backWords(p, nameOf?.(p.caster) ?? 'someone', cardName, clockOf(p));
-      const yours = (p: CardPlay) => (here.faces[p.id] ? `Yours: ${cardName(here.faces[p.id]!)}, which nobody else can see.` : '');
+      const yours = (p: CardPlay) => (here.faces[p.id] ? `Yours: ${cardName(here.faces[p.id]!)}, which no other player can see.` : '');
       const first = say(ofKind[0]!);
       return { progress: null, state: first.state, ends: first.ends, yours: false, controls: [], notes: Object.fromEntries(ofKind.map((p) => [p.id, [say(p).note, yours(p)].filter((w) => w !== '').join(' ')])) };
     }
     const rules = instance.cards.find((c) => c.key === kind);
     const byEnd = (a: CardPlay, b: CardPlay) => Date.parse(b.ends!) - Date.parse(a.ends!);
     /* Any play with `ends` (a play beyond a post, a skim, a cast earn) ends on its timer: the view's way out says when, the latest of the kind's (each is drawn until its own), in the tense of the play it came from. */
-    const latestPlay = ofKind.filter((p) => !p.caught && !p.reversed && !p.cut && !p.untaken && p.ends !== undefined).sort(byEnd)[0];
+    const latestPlay = ofKind.filter((p) => !p.caught && !p.reversed && !p.opened && !p.cut && !p.untaken && p.ends !== undefined).sort(byEnd)[0];
     /* The plays the card's status is given are the live ones that no filing has spent: a status that is a function of them (a fall's) reads "waiting" from a live play and "took it" from none, and a play an admin ended
        never reaches it (it is simply ended, below), so "took it" is said only of a fall a filing spent (`CardPlay.spent`, from the page). */
-    const waiting = ofKind.filter((p) => !p.caught && !p.reversed && !p.cut && !p.untaken && !p.spent);
+    const waiting = ofKind.filter((p) => !p.caught && !p.reversed && !p.opened && !p.cut && !p.untaken && !p.spent);
     const base = {
       ...defaultView({ name: rules?.name ?? kind, ...(rules?.keeps ? { keeps: true as const } : {}) }, ui.cards.find((c) => c.key === kind), economy, latestPlay?.ends, waiting, latestPlay ? clockOf(latestPlay) : now),
       /* A fall waiting has no time up: its way out is a filing or an admin. */
@@ -301,17 +303,19 @@ export function useResolvedView(store: Plays, post: Id, kind: string, nameOf?: (
     }));
     /* A play an admin ended says so, in plain words; its layer is off for everyone. */
     for (const p of ofKind) if (p.reversed) caught[p.id] = endedWords();
+    /* A box its post's author opened says so in plain words: it is over, and no admin ended it (`openedWords`). */
+    for (const p of ofKind) if (p.opened) caught[p.id] = openedWords(p.opening, p.opening ? { author: nameOf?.(p.opening.by) ?? 'someone', giver: nameOf?.(p.caster) ?? 'someone', card: (key) => cardNameOf(instance, key), gear: (key) => instance.gear.find((g) => g.key === key)?.name } : undefined);
     /* A Gimmick a cutting card ended says what ended it (`cutByWords`); an admin's end of that card brings it back, and this line with it. */
-    for (const p of ofKind) if (p.cut && !p.reversed) caught[p.id] = cutByWords(cardName(p.cut.card));
+    for (const p of ofKind) if (p.cut && !p.reversed && !p.opened) caught[p.id] = cutByWords(cardName(p.cut.card));
     /* A play that did not take says so in plain words: its text never arrived, so it is not in effect (`untakenWords`). */
-    for (const p of ofKind) if (p.untaken && !p.reversed && !p.cut) caught[p.id] = untakenWords();
+    for (const p of ofKind) if (p.untaken && !p.reversed && !p.opened && !p.cut) caught[p.id] = untakenWords();
     /* A play whose time ran out (not caught, ended, untaken, instant or spent, not in `then`, and its card does not keep) is over by its timer. */
-    const timedOut = (p: CardPlay) => !p.caught && !p.reversed && !p.cut && !p.untaken && !p.instant && !p.spent && !p.revealed && playOver(p, now, keeping, then);
+    const timedOut = (p: CardPlay) => !p.caught && !p.reversed && !p.opened && !p.cut && !p.untaken && !p.instant && !p.spent && !p.revealed && playOver(p, now, keeping, then);
     const timed = ofKind.filter(timedOut);
     if (spent) {
       /* The heading follows the table of the spent-marks design, section 3; the way out is the latest timed end, past tense, and none where nothing timed out. */
       const all = (test: (p: CardPlay) => boolean) => ofKind.every(test);
-      const state = all(timedOut) ? ENDED_STATE : all((p) => p.reversed === true) ? endedWords() : all((p) => p.cut !== undefined && !p.reversed) ? CUT_STATE : all((p) => p.untaken === true && !p.reversed) ? UNTAKEN_STATE : all((p) => p.caught !== undefined && !p.reversed && !p.untaken) ? CAUGHT_STATE : all((p) => p.instant === true || p.spent === true) ? base.state : OVER_STATE;
+      const state = all(timedOut) ? ENDED_STATE : all((p) => p.reversed === true) ? endedWords() : all((p) => p.opened === true) ? openedWords() : all((p) => p.cut !== undefined && !p.reversed && !p.opened) ? CUT_STATE : all((p) => p.untaken === true && !p.reversed && !p.opened) ? UNTAKEN_STATE : all((p) => p.caught !== undefined && !p.reversed && !p.opened && !p.untaken) ? CAUGHT_STATE : all((p) => p.instant === true || p.spent === true) ? base.state : OVER_STATE;
       const latestTimed = [...timed].sort(byEnd)[0];
       const { ends: _drop, ...rest } = base;
       return { ...rest, progress: null, controls: [], yours: false, state, ...(latestTimed ? { ends: endsWords(latestTimed.ends!, now) } : {}), notes: caught };
@@ -319,7 +323,7 @@ export function useResolvedView(store: Plays, post: Id, kind: string, nameOf?: (
     for (const p of timed) caught[p.id] = `${endsWords(p.ends!, now)}.`;
     if (rules?.gimmick) {
       /* The gimmick is live while a play of it is not over (a timed-out one is ended, and says so in its own row), and its way out is the latest of those. */
-      const live = ofKind.filter((p) => !p.caught && !p.reversed && !p.cut && !p.untaken && !playOver(p, now, keeping, then));
+      const live = ofKind.filter((p) => !p.caught && !p.reversed && !p.opened && !p.cut && !p.untaken && !playOver(p, now, keeping, then));
       if (live.length > 0) {
         const latest = [...live].sort((a, b) => Date.parse(b.ends ?? '') - Date.parse(a.ends ?? ''))[0]!;
         const gimmick = gimmickWords(rules.gimmick, latest.ends, new Date(clockOf(latest)), cardName);
@@ -476,6 +480,7 @@ function AsItLanded({ play }: { readonly play: Id }) {
       <button type="button" className="kb-kit-tile kb-lens-action" aria-pressed={pressed} aria-busy={read.busy ? 'true' : undefined} onClick={press} {...rest}>
         <span className="kb-kit-tile-label">As it landed</span>{read.busy && <Spinner />}
       </button>
+      {/* refusal-line: the screen's own sentence, never server text */}
       {read.failed && <p role="alert" className="kb-lens-note">{PREPARED_FAILED}</p>}
     </>
   );
@@ -517,7 +522,7 @@ export function EndCardDialog({ play, card, caster, onClose, onEnded, returnFocu
     <Overlay title="End this card?" surface="settings" className="kb-lens-end" onClose={onClose} returnFocusTo={returnFocusTo}>
       <div className="kb-lens-end-body">
         <p>End this {card} by {caster}? Its layer comes off for everyone, and nothing is refunded.</p>
-        {refusal && <p role="alert" className="kb-lens-end-refusal">{refusal}</p>}
+        {refusal && <RefusalLine className="kb-lens-end-refusal">{refusal}</RefusalLine>}
         <ButtonRow align="end">
           <GlassButton onClick={onClose}>Cancel</GlassButton>
           <GlassButton kind="primary" busy={busy} onClick={() => void submit()}>End it</GlassButton>
@@ -572,7 +577,7 @@ function TakeBack({ play, store }: { readonly play: CardPlay; readonly store: Pl
     setRefusal(null);
     try {
       const answer = await api.takeBack(play.caster, play.id);
-      if (!answer.ok) { setRefusal(plainRefusal(answer.error)); return; }
+      if (!answer.ok) { setRefusal(answer.error); return; }
       /* The back's mark goes with it, so focus goes to the post it was on (the mark is read before it goes): never to the page's body. */
       const mark = document.querySelector<HTMLElement>('.kb-mark[aria-expanded="true"]');
       const post = mark?.closest<HTMLElement>('article') ?? null;
@@ -592,7 +597,7 @@ function TakeBack({ play, store }: { readonly play: CardPlay; readonly store: Pl
         <span className="kb-kit-tile-label">Take back</span>{busy && <Spinner />}
       </button>
       <p id={said} className="kb-lens-note">Take this card back into your hand. The card back leaves the post.</p>
-      {refusal && <p role="alert" className="kb-lens-note">{refusal}</p>}
+      {refusal && <RefusalLine className="kb-lens-note">{refusal}</RefusalLine>}
     </>
   );
 }
@@ -603,8 +608,8 @@ function TakeBack({ play, store }: { readonly play: CardPlay; readonly store: Pl
  * while that lockout is live: the lockout is what an admin ends, and it is not ended, past or caught.
  */
 export const endable = (play: CardPlay, now: number, keeps: boolean, lockout?: { readonly until: string } | null): boolean => {
-  if (play.faceDown) return lockout != null && play.revealed !== undefined && play.takenBack === undefined && play.caught === undefined && !play.reversed && Date.parse(lockout.until) > now;
-  return play.caught === undefined && !play.reversed && !play.cut && !play.untaken && (keeps || !(play.ends !== undefined && Date.parse(play.ends) <= now));
+  if (play.faceDown) return lockout != null && play.revealed !== undefined && play.takenBack === undefined && play.caught === undefined && !play.reversed && !play.opened && Date.parse(lockout.until) > now;
+  return play.caught === undefined && !play.reversed && !play.opened && !play.cut && !play.untaken && (keeps || !(play.ends !== undefined && Date.parse(play.ends) <= now));
 };
 
 /** The lockout a sprung back made, once its spring is read (a spring never changes, so it is read once for all viewers of it, as the Lens's other spring reads are: once.ts): `{ until }`, or null for a back that is not a lockout, is not read yet, or is shown to a reader who cannot end it (only an admin's Lens asks). */
@@ -662,7 +667,7 @@ function PlayDetail({ play, caster, card, view, tallies, mine, compare, to, mome
   const more = useMoreThanPost(tallies, play.id, play.post, compare);
   const yours = play.caster !== null && characters.some((c) => c.id === play.caster);
   /* The setter's own back, still face down: not sprung, not taken back, not past its time (the same end every Set has). */
-  const backTakeable = yours && play.faceDown === true && !play.revealed && !play.takenBack && !play.caught && !play.reversed && !backOver(play, now);
+  const backTakeable = yours && play.faceDown === true && !play.revealed && !play.takenBack && !play.caught && !play.reversed && !play.opened && !backOver(play, now);
   /* In a Lens a takeover hosts, the page is inert behind it: the spin form opens there, where it cannot be used. */
   const hosted = useLensHost() !== document.body;
   /* A staged page's play is made up: no thread is spun from it, and none can be (staged.ts). */
@@ -672,7 +677,7 @@ function PlayDetail({ play, caster, card, view, tallies, mine, compare, to, mome
       {sprung && <p className="kb-lens-note">{sprung}</p>}
       {note && <p className="kb-lens-note">{note}</p>}
       {head}
-      {play.cuts && !play.reversed && <p className="kb-lens-note">{cutWords(nameOfCard(play.cuts.card))}</p>}
+      {play.cuts && !play.reversed && !play.opened && <p className="kb-lens-note">{cutWords(nameOfCard(play.cuts.card))}</p>}
       {play.pierce && <p className="kb-lens-note">{pierceWords(nameOfCard(play.pierce.card), play.pierce.ward === undefined ? undefined : nameOfCard(play.pierce.ward))}</p>}
       {play.message && <blockquote className="kb-lens-message">“{play.message}”</blockquote>}
       {!past && more && <p className="kb-lens-more">More reactions than the post</p>}
@@ -709,7 +714,7 @@ function PlayRow(props: RowProps) {
 
 /** What an ended play's compact row says on its second line: a play that did not simply run its time says its fate (the row's note), else the caster's words. */
 const becameWords = (card: string): string => `Became ${card}`;
-const fateOf = (play: CardPlay, note: string | undefined): string | undefined => (play.reversed || play.untaken || play.caught || play.cut || play.instant || play.spent ? note : undefined);
+const fateOf = (play: CardPlay, note: string | undefined): string | undefined => (play.reversed || play.opened || play.untaken || play.caught || play.cut || play.instant || play.spent ? note : undefined);
 
 /**
  * An ended play, folded: one disclosure button of one or two lines (the caster and the day, then the play's fate or message with its reaction totals as text), and opened, the full row under it. `Who` opens one at a
@@ -722,7 +727,7 @@ function EndedRow({ open, onToggle, ...props }: RowProps & { readonly open: bool
   const { shown } = useReactionChips(play.id, play.caster, tallies, mine, store);
   const { instance } = useKayfa();
   /* A cutting play (a Buzzkill) is over when it lands; its fate is what it ended, which the full row says above its words. */
-  const cutting = play.cuts && !play.reversed ? cutWords(instance.cards.find((c) => c.key === play.cuts!.card)?.name ?? play.cuts.card) : undefined;
+  const cutting = play.cuts && !play.reversed && !play.opened ? cutWords(instance.cards.find((c) => c.key === play.cuts!.card)?.name ?? play.cuts.card) : undefined;
   /* A back that sprang is named for the card it became (its spring says), beside its fate where it has one. */
   const became = play.revealed ? becameWords(instance.cards.find((c) => c.key === play.revealed!.card)?.name ?? play.revealed.card) : undefined;
   const fate = cutting ?? fateOf(play, note);
@@ -757,8 +762,8 @@ const NAMES_SHOWN = 3;
  * Every kind the Lens holds, in the tabs' order, for a tab row too long to show them all (the All button). Each entry is a button with the kind's name, its count of plays and, where any play of it is
  * up now (`inForce`), a sign that is no more than a sign: its words for a screen reader are "N up now". The visit's tab, where there is one, is first and has no count. The grid is a way to the tabs; the tabs stay.
  */
-function KindsGrid({ kinds, labelOf, billed, counts, now, keeping, onChoose }: {
-  readonly kinds: readonly string[]; readonly labelOf: (kind: string) => string; readonly billed: readonly CardPlay[]; readonly counts: ReadonlyMap<string, { readonly all: number }>; readonly now: number; readonly keeping: ReadonlySet<string>; readonly onChoose: (kind: string) => void;
+function KindsGrid({ kinds, labelOf, artOf, billed, counts, now, keeping, onChoose }: {
+  readonly kinds: readonly string[]; readonly labelOf: (kind: string) => string; readonly artOf: (kind: string) => CardUi['art'] | undefined; readonly billed: readonly CardPlay[]; readonly counts: ReadonlyMap<string, { readonly all: number }>; readonly now: number; readonly keeping: ReadonlySet<string>; readonly onChoose: (kind: string) => void;
 }) {
   return (
     <ul className="kb-lens-kinds" aria-label="Every kind of card">
@@ -770,6 +775,7 @@ function KindsGrid({ kinds, labelOf, billed, counts, now, keeping, onChoose }: {
         return (
           <li key={kind}>
             <button type="button" className="kb-lens-kind" data-kb-card={kind} onClick={() => onChoose(kind)}>
+              <TabIcon art={artOf(kind)} />
               <span className="kb-lens-kind-name">{labelOf(kind)}</span>
               {kind !== VISIT_KIND && <><span className="kb-lens-kind-count" aria-hidden="true">{total}</span><span className="kb-visually-hidden">{playsPhrase(total)}</span></>}
               {up > 0 && <><span className="kb-lens-kind-up" aria-hidden="true" /><span className="kb-visually-hidden">{up} up now</span></>}
@@ -847,13 +853,13 @@ function Who({ plays, nameOf, faceOf, inkOfPlay, card, unfolded, onToggle, post,
           <>
             {up.length > 0 && (
               <li className="kb-lens-group">
-                {showEnded && <h3 className="kb-lens-group-head">Up now</h3>}
+                {showEnded && <h3 className="kb-lens-group-head kb-glass-display-face">Up now</h3>}
                 <ul className="kb-lens-rows">{up.map(rowOf)}</ul>
               </li>
             )}
             {showEnded && (
               <li className="kb-lens-group">
-                <h3 className="kb-lens-group-head">Ended · {ended.length + paged.length + more}</h3>
+                <h3 className="kb-lens-group-head kb-glass-display-face">Ended · {ended.length + paged.length + more}</h3>
                 <ul ref={endedList} className="kb-lens-rows">{[...ended, ...paged].map((p) => <EndedRow key={p.id} {...row} card={card} play={p} ink={inkOfPlay(p)} caster={nameOf(p.caster)} face={faceOf(p.caster)} open={openRow === p.id} onToggle={() => setOpenRow((o) => (o === p.id ? null : p.id))} />)}</ul>
                 {more > 0 && <OlderButton more={more} busy={older.busy} failed={older.failed} onPress={older.press} />}
               </li>
@@ -942,11 +948,13 @@ export interface LensProps {
   readonly modPronouns?: PronounSet | undefined;
   /** A form the panel is open on (Forms.tsx): a post's report or an appeal. It is the panel's one tab while it is open, and the cards' and the visit's are not offered with it. */
   readonly form?: LensForm | undefined;
+  /** Spin a thread from a form's answer (the Mod's verdict or ruling): the Lens has closed. Absent, the form offers none. */
+  readonly onSpinAct?: ((act: Id, name: string, opener: HTMLElement) => void) | undefined;
   /** The post's Report to admins: a plain link at the very foot of the panel, under every tab, for a post whose current version is not hidden (a hidden one offers none). Absent for a character, a thread or a board. */
   readonly reportTo?: ReportTo | undefined;
 }
 
-/** A card's icon on its tab (spent-marks design, section 5): the mark in its own colors, a swatch where the art has no mark, nothing where there is no art. Decoration: the tab's name is its label. */
+/** A card's icon on its tab and on its entry in the kinds grid (spent-marks design, section 5): the mark in its own colors, a swatch where the art has no mark, nothing where there is no art. Decoration: the tab's name is its label. */
 function TabIcon({ art }: { readonly art: CardUi['art'] | undefined }) {
   if (art === undefined) return null;
   if (art.mark) return <img className="kb-lens-tab-icon" src={art.mark} alt="" draggable={false} />;
@@ -968,7 +976,7 @@ const PreparedTab = forwardRef<HTMLButtonElement, {
   );
 });
 
-export function Lens({ open, store, post, plays, tallies, mine, compare, to, nameOf, author = null, faceOf, strip, onSpin, where = 'post', postAt, moments = true, then, visit, modPronouns = ENGINE_DEFAULT_PRONOUNS, form, reportTo }: LensProps) {
+export function Lens({ open, store, post, plays, tallies, mine, compare, to, nameOf, author = null, faceOf, strip, onSpin, where = 'post', postAt, moments = true, then, visit, modPronouns = ENGINE_DEFAULT_PRONOUNS, form, onSpinAct, reportTo }: LensProps) {
   const { api, instance, ui } = useKayfa();
   const here = usePlays(plays, post);
   const narrow = useSheet();
@@ -981,6 +989,8 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
   const cardKinds = kindsOf(billed);
   /* A form is the panel's one tab while it is open; a visit's tab is ahead of the cards'. */
   const onForm = form !== undefined && open.card === form.kind;
+  /* A form's answer spins a thread from the post's host: the Lens closes first, as it does for a card's or a visit's Spin thread. */
+  const spinAnswer = onSpinAct ? { onSpin: (act: Id, label: string) => { store.close(); onSpinAct(act, label, open.opener); } } : {};
   const kinds = useMemo(() => (onForm ? [form.kind] : visit ? [VISIT_KIND, ...cardKinds] : cardKinds), [onForm, form?.kind, visit, cardKinds.join('\u0000')]); // eslint-disable-line react-hooks/exhaustive-deps
   const card = kinds.includes(open.card) ? open.card : null;
   const onVisit = !onForm && card === VISIT_KIND && visit !== undefined;
@@ -1136,13 +1146,13 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
   };
   /* A discipline card's plays say what each did, in the engine's words: a play an admin ended, one that did not take and one a trap caught are said as any is (the view's notes win). */
   const effect = rules?.discipline;
-  const said = effect === undefined ? null : Object.fromEntries(ofKind.filter((p) => !p.caught && !p.reversed && !p.cut && !p.untaken).flatMap((p): [Id, string][] => {
+  const said = effect === undefined ? null : Object.fromEntries(ofKind.filter((p) => !p.caught && !p.reversed && !p.opened && !p.cut && !p.untaken).flatMap((p): [Id, string][] => {
     const note = disciplineNote(effect, p, { target: p.targetName ?? (p.on ? nameOf(p.on) : 'this character'), caster: nameOf(p.caster), author: author === null ? 'the author' : nameOf(author) }, now);
     return note === null ? [] : [[p.id, note]];
   }));
   const shownView = said === null || Object.keys(said).length === 0 ? view : { ...view, notes: { ...said, ...view.notes } };
   /* A fall waiting on the post, for the visit's panel: its caster is who a filing lands on. */
-  const fall = billed.find((p) => instance.cards.find((c) => c.key === p.card)?.discipline?.kind === 'fall' && !p.caught && !p.reversed && !p.cut && !p.untaken && !p.spent && p.caster !== null) ?? null;
+  const fall = billed.find((p) => instance.cards.find((c) => c.key === p.card)?.discipline?.kind === 'fall' && !p.caught && !p.reversed && !p.opened && !p.cut && !p.untaken && !p.spent && p.caster !== null) ?? null;
 
   const move = (e: KeyboardEvent<HTMLDivElement>) => {
     const at = kinds.indexOf(card);
@@ -1201,7 +1211,7 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
               <PreparedTab
                 key={kind} ref={(el) => { if (el) tabs.current.set(kind, el); else tabs.current.delete(kind); }}
                 id={tabId(kind)} kind={kind} selected={selected} controls={selected ? panelId : undefined} read={readOf(kind)} onChoose={() => { void choose(kind); }}
-              ><TabIcon art={tabArtOf(kind)} />{label}</PreparedTab>
+              ><TabIcon art={tabArtOf(kind)} /><span className="kb-lens-tab-name">{label}</span></PreparedTab>
             );
           })}
         </div>
@@ -1218,10 +1228,11 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
         {/* The fade at the body's top: it sticks to the scroll edge under the bar, and shows once the body is scrolled off its top. */}
         <div className="kb-lens-fade-top" aria-hidden="true" />
         {/* The grid is the whole body while it shows: the Report foot link goes with the tab's sections, and is back with them. */}
-        {gridOn ? <KindsGrid kinds={kinds} labelOf={labelOf} billed={billed} counts={here.counts} now={now} keeping={keeping} onChoose={pick} /> : <>
+        {gridOn ? <KindsGrid kinds={kinds} labelOf={labelOf} artOf={tabArtOf} billed={billed} counts={here.counts} now={now} keeping={keeping} onChoose={pick} /> : <>
+        {/* refusal-line: the screen's own sentence, never server text */}
         {(waiting ?? visitP).data === null && (waiting ?? visitP).failed && <p role="alert" className="kb-lens-line">{PREPARED_FAILED}</p>}
-        {onForm && form.kind === REPORT_KIND && reportP.data && <ReportForm post={form.post} seq={form.seq} ready={reportP.data} />}
-        {onForm && form.kind === APPEAL_KIND && appealP.data && <AppealForm infraction={form.infraction} visit={form.visit} nameOf={nameOf} modPronouns={modPronouns} facts={appealP.data} />}
+        {onForm && form.kind === REPORT_KIND && reportP.data && <ReportForm post={form.post} seq={form.seq} ready={reportP.data} {...spinAnswer} />}
+        {onForm && form.kind === APPEAL_KIND && appealP.data && <AppealForm infraction={form.infraction} visit={form.visit} nameOf={nameOf} modPronouns={modPronouns} facts={appealP.data} {...spinAnswer} />}
         {onVisit && visitP.data && (
           <VisitPanel first={visitP.data}
             visit={visit.visit} thread={visit.thread} author={visit.author} nameOf={nameOf} modPronouns={modPronouns} tallies={tallies} mine={mine} onEnded={visit.onEnded} fall={fall === null ? null : { id: fall.id, caster: fall.caster! }} onFallSpent={(id) => { plays.setSpent([id]); }}

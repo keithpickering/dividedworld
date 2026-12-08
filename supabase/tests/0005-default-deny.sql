@@ -14,6 +14,8 @@ declare
                            'card_ledger', 'my_cards', 'effect_state',
                            -- A surface's derived row (0317): the covered cells, the owners and the live list, all of them public facts of public Acts.
                            'surfaces',
+                           -- Where each group of a draw is attached, for each version of the post (0456): public facts of public Acts, written by the draw and the edit alone.
+                           'surface_places',
                            -- Gear (0205): the kinds and what each mask wears are public, the ledger is cut to the caller's own rows by its policy, and the wardrobe and an admin's grant check the caller inside.
                            'gear_kinds', 'gear_ledger', 'gear_worn',
                            -- Random Events (0207): a player reads their own account's events by policy; the roll clock and the lines are no one's to read.
@@ -24,7 +26,7 @@ declare
                            'pip_styles', 'account_preferences', 'character_profiles',
                            'class_reveals', 'turns_announced',
                            'my_characters', 'my_wallet', 'my_ledger', 'my_ledger_shares', 'my_crowd_paid', 'my_scored_as', 'my_wallet_events', 'my_card_ledger', 'my_posts_played_on', 'my_posts_written_on', 'my_draws', 'my_walls_drawn_on', 'screen_settings', 'thread_list', 'character_post_counts', 'season_size', 'board_counts', 'current_standings', 'current_season',
-                           'staff_now', 'staff_office_now', 'staff_profile_now', 'boards_now', 'moves_log', 'bars_now', 'face_down', 'my_face_down', 'my_caught', 'my_cards_ended', 'my_veiled_posts', 'play_reach', 'play_moments', 'play_moment_layers', 'spin_moments', 'spin_moment_layers',
+                           'staff_now', 'staff_office_now', 'staff_profile_now', 'boards_now', 'moves_log', 'bars_now', 'face_down', 'gift_box', 'my_face_down', 'my_caught', 'my_cards_ended', 'my_gives', 'my_veiled_posts', 'play_reach', 'play_moments', 'play_moment_layers', 'spin_moments', 'spin_moment_layers',
                            -- The replies a play in force draws under their parents (0348): every column is a public fact of public Acts, written by play_card alone.
                            'post_under',
                            'alerts', 'thread_follows', 'my_followed_threads', 'thread_open',
@@ -39,9 +41,11 @@ declare
                            -- Polls (0395): every poll's counts, the same for every caller (characters counted, no owner read), and the caller's own ballots, a secret one's character and picks included.
                            'poll_counts', 'my_ballots', 'my_latest_ballots',
                            -- The poll reads (0396): the caller's own ballots' sibling, an admin's closes of the caller's own polls, read by the log alone.
-                           'my_poll_closes'];
+                           'my_poll_closes',
+                           -- My log's moved threads (0423): the moves of threads the caller's own characters started, read by the log alone.
+                           'my_threads_moved'];
   callable text[] := array['react(uuid,uuid,text)', 'start_thread(text,uuid,text,text,uuid[],jsonb)', 'post(uuid,uuid,text,uuid,uuid[],jsonb)',
-                           'edit_post(uuid,uuid,text,jsonb)',
+                           'edit_post(uuid,uuid,text,jsonb,jsonb)',
                            -- A ballot and a poll's two closes (0395): the player's doors, which verify the caller plays the character; an admin's close checks the caller inside. The poll's draft is written inside post, start_thread and edit_post.
                            'cast_ballot(uuid,uuid,integer[])', 'close_poll(uuid,uuid)', 'close_poll_as_admin(uuid)',
                            -- A public poll's ballots, every one and 50 at a time (0396): an invoker over acts_public, the same for every caller; a secret poll is refused whatever the caller.
@@ -49,9 +53,12 @@ declare
                            -- The two readers behind it and behind thread_page's voters (0396): definers that read the ids of a public poll's ballots newest first (nothing for a secret poll), which the invokers then read through acts_public by id.
                            'poll_voter_acts(uuid,timestampwithtimezone,integer)', 'poll_ballot_acts(uuid,timestampwithtimezone,uuid,integer)',
                            -- Whether a poll is secret (0395): a column of acts_public's projection of a ballot, whose reader executes it (a view's functions run as its reader); a public fact of any poll id, naming no one.
-                           'ballot_secret(uuid)', 'spin(uuid,uuid,text,text,uuid[],uuid)', 'whoami()', 'card_target(uuid)', 'card_of_play(uuid)', 'play_landed_at(uuid)', 'turn(uuid,text,text)', 'withdraw_turn(uuid)', 'create_invite()', 'reissue_invite(bigint)', 'open_account(text,integer)', 'create_character(text,text,text,text,jsonb)', 'set_debut(uuid,text,text)',
-                           'next_settlement_at(timestampwithtimezone)', 'release_effect(uuid)', 'origin_moment(uuid)', 'mark_read(uuid,integer,uuid)', 'set_preferences(text,text,text,text,text,integer,text,text,text,integer,text,integer,text,text[],boolean)', 'meet_card(text)', 'see_welcome()', 'see_tip(text)', 'skip_tips()', 'restore_tips()', 'resume_tips()', 'replay_tour()', 'my_account_opened()', 'see_alerts(timestampwithtimezone)', 'see_settlement(timestampwithtimezone)', 'follow_thread(uuid,boolean)', 'following_thread(uuid)', 'my_alerts(timestampwithtimezone,integer)', 'my_alerts_unread()', 'my_settlement_moved(bigint)', 'set_profile(uuid,text,text,text,jsonb)', 'is_admin()', 'retire_character(uuid)', 'restore_character(uuid)', 'span_interval(jsonb)',
-                           'open_pack(uuid)', 'unmask(uuid,uuid,text)', 'turn(uuid,text,text,boolean,boolean)', 'standing_place(uuid)', 'standings_page(integer,integer)', 'standings_season()', 'admin_queue()', 'admin_machine()', 'set_slot(uuid,text,integer)', 'move_slot(uuid,text)', 'save_machine(jsonb)', 'hold_move(bigint)', 'replace_queued_description(bigint,text)', 'describe_board(uuid,text)', 'reverse_move(uuid)', 'reverse_card(uuid)', 'card_ended(uuid)', 'post_tails(uuid[])', 'replace_successor(bigint,text)', 'set_office(text,text)', 'boss_roster_names()', 'dismiss_handover_todo(bigint)', 'move_progress(uuid)',
+                           'ballot_secret(uuid)',
+                           -- Whether a live author veil covers an Act, and whether a veil play is a live author veil (0434): acts_public's checks, read by key, which its reader runs; what acts_public already shows every reader (the stand-in or the author).
+                           'author_veil_covers(uuid)', 'author_veil_live(uuid)',
+                           -- The stand-in's own Acts from the live veils (0434), which profile_page and record_page read for the stand-in: ids acts_public shows under the stand-in to every reader.
+                           'stand_in_acts(uuid,text[],integer,integer)', 'spin(uuid,uuid,text,text,uuid[],uuid,text)', 'whoami()', 'card_target(uuid)', 'card_of_play(uuid)', 'play_landed_at(uuid)', 'withdraw_turn(uuid)', 'create_invite()', 'reissue_invite(bigint)', 'open_account(text,integer)', 'create_character(text,text,jsonb)', 'next_settlement_at(timestampwithtimezone)', 'release_effect(uuid)', 'origin_moment(uuid)', 'mark_read(uuid,integer,uuid)', 'set_preferences(text,text,text,text,text,integer,text,text,text,integer,text,integer,text,text[],boolean)', 'meet_card(text)', 'see_welcome()', 'see_tip(text)', 'skip_tips()', 'restore_tips()', 'resume_tips()', 'replay_tour()', 'my_account_opened()', 'see_alerts(timestampwithtimezone)', 'see_settlement(timestampwithtimezone)', 'follow_thread(uuid,boolean)', 'following_thread(uuid)', 'my_alerts(timestampwithtimezone,integer)', 'my_alerts_unread()', 'my_settlement_moved(bigint)', 'set_profile(uuid,text,text,text,jsonb)', 'is_admin()', 'retire_character(uuid)', 'restore_character(uuid)', 'span_interval(jsonb)',
+                           'open_pack(uuid)', 'unmask(uuid,uuid,text)', 'turn(uuid,text,text,boolean,boolean,uuid)', 'announce_turn(uuid,uuid,boolean,boolean)', 'standing_place(uuid)', 'standings_page(integer,integer)', 'standings_season()', 'admin_queue()', 'admin_machine()', 'set_slot(uuid,text,integer)', 'move_slot(uuid,text)', 'save_machine(jsonb)', 'hold_move(bigint)', 'replace_queued_description(bigint,text)', 'describe_board(uuid,text)', 'reverse_move(uuid)', 'reverse_card(uuid)', 'card_ended(uuid)', 'post_tails(uuid[])', 'replace_successor(bigint,text)', 'set_office(text,text)', 'boss_roster_names()', 'dismiss_handover_todo(bigint)', 'unpin_staff_thread(uuid)', 'admin_staff_pins()', 'move_progress(uuid)',
                            'here(text,uuid,uuid)', 'set_presence_hidden(uuid,boolean)',
                            -- The box here() ends with (0093), readable without marking a mask.
                            'presence_box(text,uuid)',
@@ -91,6 +98,10 @@ declare
                            -- Cards beyond a post (0055): a target's effects for the act function, and a page's plays above its posts and its board's pins.
                            -- A surface's live Acts and each draw's share, for the Lens (0317): a security invoker read of public Acts and the row's counts.
                            'surface_acts(uuid)',
+                           -- Each live draw's painted cells (0456): the one fact of the grids the Lens shows, a count of a public Act.
+                           'surface_shares(uuid)',
+                           -- A post's current version and a draw's places at it (0456): thin definers over post_version, which a player cannot call; each reads public edits and a public draw's own rows, never an owner, a class or a reaction.
+                           'post_current_version(uuid)', 'surface_places_now(uuid,uuid)',
                            'card_target_reach(text,uuid,uuid)', 'effects_above(uuid[],uuid,uuid)', 'pinned_threads(uuid)',
                            -- Updates (0062): an admin's post_update, and the page's read.
                            'post_update(text,text,jsonb)', 'updates(timestampwithtimezone,integer)',
@@ -106,15 +117,19 @@ declare
                            'spin_moment(uuid)',
                            -- A persona's career (0083): public facts about staff.
                            'staff_career(text)',
+                           -- A persona's last seven crowd days (0479): the four quadrant counts, outcome, stance and reason its profile shows every reader, and an `about` that is what acts_public shows; the same for every caller.
+                           'staff_days_crowd(text)',
                            -- How players reach an admin (0081): a visitor and a player read the contact, an admin writes it.
                            'admin_contact()', 'set_admin_contact(jsonb)',
                            -- The bar and the ban (0104): columns of characters_public, whose reader executes the functions that compute them; public facts, the same for any id. The lockout (0402) is the same: thread_page and my_characters read lockout_ends and locked_out_until as their readers.
                            'warn_points(uuid)', 'banned_until(uuid)', 'lockout_ends(uuid)', 'locked_out_until(uuid,uuid)',
                            -- The group (0128): a column of characters_public and my_characters, whose reader executes the function; public facts, the same for any id.
                            'group_now(uuid)', 'move_expires_at(uuid)',
+                           -- A request's days to wait (0461): moves_log's lapses_at, whose reader executes the function; one setting, the same for every caller.
+                           'staff_request_days()',
                            -- The bar and the apology (0130): barred() is a public fact, from bars_now, for any character and board; apologize() is the barred character's door, which verifies the caller
                            -- plays the character and that it is not banned. The ruling and the judge's queue are the service's.
-                           'barred(uuid,uuid)', 'bars_of(uuid)', 'apologize(uuid,uuid,text,text,uuid[])',
+                           'barred(uuid,uuid)', 'bars_of(uuid)', 'apologize(uuid,uuid,text,text,uuid[],text)',
                            -- The barred box's read (0133): the caller's own character's apologies, empty for any other id.
                            'my_apologies(uuid)',
                            -- A report (0107): the player's door, which verifies the caller plays the character and is not banned. Its closing, its refund and its budget are the service's.
@@ -122,6 +137,9 @@ declare
                            -- An interception (0108): the player's door, which verifies the caller plays the character, that it is not banned and its own wallet. And the question a quiz visit asks,
                            -- with its choices and never its answer, which thread_page (invoker) reads for the signed-in player.
                            'intercept(uuid,uuid,text)', 'visit_quiz(uuid)',
+                           -- A visit's outcome posts (0451): the ids of the public posts a Mod wrote for it, with their kinds, never a source or a refusal, the same for every caller; and the page's join from the
+                           -- posts on a page to the visits they answer (thread_page, an invoker, reads it), ids only, over the page's own posts.
+                           'visit_outcome_posts(uuid)', 'outcome_page_rows(uuid[])',
                            -- An appeal (0109): the punished character's door, which verifies the caller plays the character (and does not refuse a banned one: a ban is appealed by the banned).
                            -- Its ruling, its refund, its sweep and its helpers are the service's.
                            'open_appeal(uuid,uuid,text)',
@@ -131,6 +149,8 @@ declare
                            'card_relief(uuid)', 'ban_ends(uuid)', 'fall_spent(uuid)',
                            -- Pure predicates a CHECK calls, granted to PUBLIC by 0080 so a direct writer is not refused (each reads no table).
                            'tip_keys_ok(text[])', 'update_payload_problem(jsonb)', 'reaches_hold(text[])', 'pronouns_hold(jsonb)',
+                           -- A surface Act's payload check (0456), called by acts_surface_payload: pure, reading no table.
+                           'surface_coat_string_ok(text)', 'surface_takes_ok(jsonb)',
                            -- The search index's words (0117): the folded text an index of names and titles is written with, the stemming language and the words of a text, each reading nothing but a
                            -- setting and its arguments; the search reads (security invoker) call them. act_forged (0393) reads an Act's verdict (its payload's `forged`) out of the payload it is given, which the readers pass to bbcode_plain and search_words.
                            'fold_text(text)', 'bbcode_plain(text,uuid[])', 'act_forged(jsonb)', 'quote_check(text)', 'bbcode_plain_u16len(text)', 'bbcode_plain_url_ok(text,text[],boolean)',
@@ -153,6 +173,8 @@ declare
                            'pack_pulls_problem(jsonb)', 'card_held(uuid,text)', 'back_closed(uuid)',
                            -- A board's page reads the stubs of the threads moved away from it and, for a closed board, where its threads went (0326); the page is a signed-in read of public facts.
                            'board_stubs(uuid)', 'board_closed_to(uuid)',
+                           -- The staff threads a board's page lists first, pinned in the open season (0448): board_page runs as its caller and asks. A public fact of the board, the same for every caller.
+                           'staff_stickies(uuid)', 'board_page_ids(uuid,integer,integer)',
                            -- The title of a moved thread and the board it left, for a move's sentence (0327): public facts.
                            'move_thread_names(jsonb)',
                            -- Conduct (0340). The player's doors: the code accepted, a report to admins and the caller's own bar and log. The admin's: deciding and reading a version's words,
@@ -163,6 +185,14 @@ declare
                            'version_hidden(uuid,uuid)', 'quote_hidden(uuid)', 'conceal_layer(uuid)', 'shown_payload(jsonb,boolean,boolean,boolean,text)',
                            -- Whether an Act's kind is a post for a card (0374, granted in 0375): thread_page is a security invoker and asks it as the signed-in player. It reads nothing, takes one text and says nothing about anyone.
                            'post_kind(text)',
+                           -- The place of a thread spun from a report, a verdict, an appeal or a ruling (0422): thread_open is read as its caller and calls it; a definer answering the public names, post and punishment of one public Act.
+                           'spin_answer_place(uuid)',
+                           -- The board a spin of an Act lands on, and what the spin form reads (0444): a board is public and so are the caller's own character's bars; spin_places asks acting() first.
+                           'spin_board(uuid)', 'spin_places(uuid,uuid)',
+                           -- The jobs' health (0450): job_status() is the schedule, the active flag, the first and last good run and the grace of each kayfabb- job, the same for every caller and readable by a visitor; admin_jobs() adds pg_cron's last run and whether two Vault secrets exist (never a value) and refuses anyone who is not an admin.
+                           'job_status()', 'admin_jobs()',
+                           -- What an Alerts page's ruling, gift and drew rows name, merged into the page (0423): alerts_page is read as its caller and calls it; public Acts and public names, from the caller's own page.
+                           'alert_line_refs(jsonb)',
                            -- The ids of the Acts that cut a given list of plays (0405), a definer reading the one expression acts_cut_play holds: ids of card Acts whose `cut` acts_public already shows, never a caller's own.
                            'cutting_acts(uuid[])',
                            -- The plays on a post (0410). The three definers behind the reads read the kept rows (play_post, post_kinds), which no API role does, and answer ids and counts alone, for any list of posts and the same for every caller:
@@ -171,18 +201,32 @@ declare
                            'post_play_ids(uuid[])', 'post_kind_counts(uuid[])', 'play_rider_ids(uuid[])',
                            -- The live rewind plays of a list of posts (0413): the definer behind thread_page's `rewinds`, the ids of face-up plays on public posts from the kept rows, the same for every caller; granted as post_play_ids is.
                            'post_rewind_plays(uuid[])',
+                           -- The board cards written in a thread within a page's span (0438): the definer behind thread_page's `boardCards`, ids alone from the kept Acts, the same for every caller; granted as post_play_ids is, because thread_page is a security invoker.
+                           'board_card_ids(uuid,integer,integer,integer)',
+                           -- The infractions that name a list of visits (0467): the definer behind thread_page's visit step, the ids alone through acts_infractions_by_visit (payload is not granted), for visits that are public facts of the page and the same for every caller; granted as post_play_ids is.
+                           'visit_infractions(uuid[])',
                            -- A page of a kind's plays that are over on a post (0410): the definer behind kind_plays, the ids of the page from the kept rows, newest first from a cursor; a public fact of the post and the kind.
                            'kind_play_ids(uuid,text,timestampwithtimezone,uuid,integer)',
                            -- A post's plays and counts in one read (0410): the plays of up to 200 posts, in force and each kind's stand-ins, with their riders, through acts_public. An invoker for a signed-in player, writing nothing, the same for every caller.
                            'post_plays(uuid[])',
+                           -- Which way a card row moves a copy (0463): pure, reading no table; card_held, a security invoker the signed-in player calls, counts through it.
+                           'card_row_sign(text,uuid,uuid)',
                            -- A kind's older plays on a post, a page at a time (0410): an invoker for a signed-in player, writing nothing; the page is the same for every caller but for the caller's own reactions (`mine`), read through my_reactions.
                            'kind_plays(uuid,text,timestampwithtimezone,uuid,integer)'];
   -- What a visitor (anon) may execute, on purpose; each is also in the list above.
-  visitor_callable text[] := array['move_progress(uuid)', 'staff_career(text)',
+  visitor_callable text[] := array['move_progress(uuid)', 'staff_career(text)', 'staff_days_crowd(text)',
+                           -- A move's end and a request's days to wait (0461): moves_log and bars_now, which a visitor reads, call them, and each answers what those views already show, the same for every caller.
+                           'move_expires_at(uuid)', 'staff_request_days()',
+                           -- A visit's outcome posts (0451): a visitor reads the thread and its Lens, and the answer is public posts' ids, the same for every caller; and the page's join thread_page reads for them.
+                           'visit_outcome_posts(uuid)', 'outcome_page_rows(uuid[])',
                            -- The contact (0081): the player who most needs a person is often one who cannot sign in. One setting, the same for every caller.
                            'admin_contact()',
+                           -- Each kayfabb- job's schedule, whether it is active, its first and last good run and the grace (0450): jobs, the same for every caller, so a visitor's page can say a job is late.
+                           'job_status()',
                            -- The same three CHECK predicates, which PUBLIC (so anon too) may execute by 0080; pure, reading no table.
-                           'tip_keys_ok(text[])', 'update_payload_problem(jsonb)', 'reaches_hold(text[])', 'pronouns_hold(jsonb)', 'pack_pulls_problem(jsonb)'];
+                           'tip_keys_ok(text[])', 'update_payload_problem(jsonb)', 'reaches_hold(text[])', 'pronouns_hold(jsonb)', 'pack_pulls_problem(jsonb)',
+                           -- A surface Act's payload check (0456): a coat string is 10,000 characters of the coat alphabet, and a wash's takes are a list of such; pure, reading no table.
+                           'surface_coat_string_ok(text)', 'surface_takes_ok(jsonb)'];
 begin
   for r in select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
            where n.nspname = 'public' and c.relkind = 'S'
@@ -242,6 +286,17 @@ begin
     where c.relname in ('handoffs', 'handoffs_latest') and c.relnamespace = 'public'::regnamespace and has_table_privilege(a.rolname, c.oid, 'select, insert, update, delete')
   loop bad := bad || format(E'\n  %s can reach %s', r.rolname, r.relname); end loop;
   if bad <> '' then raise exception 'handoffs can be changed or read:%', bad; end if;
+
+  -- The Roster Report's tables (0440) are insert-only and no client's: guards firing always, and no grant to an API role (the service role reaches them through its functions).
+  for r in select t.tgname from pg_trigger t where t.tgrelid in ('public.roster_entries'::regclass, 'public.roster_seen'::regclass, 'public.roster_pending'::regclass) and not t.tgisinternal and t.tgenabled <> 'A'
+  loop bad := bad || format(E'\n  trigger %s does not fire always', r.tgname); end loop;
+  if (select count(*) from pg_trigger t where t.tgrelid in ('public.roster_entries'::regclass, 'public.roster_seen'::regclass, 'public.roster_pending'::regclass) and t.tgname ~ '_no_(update|delete|truncate)$') is distinct from 9 then
+    bad := bad || E'\n  a guard of the roster is missing';
+  end if;
+  for r in select c.relname, a.rolname from pg_class c cross join (values ('anon'), ('authenticated'), ('service_role')) a(rolname)
+    where c.relname in ('roster_entries', 'roster_seen', 'roster_pending') and c.relnamespace = 'public'::regnamespace and has_table_privilege(a.rolname, c.oid, 'select, insert, update, delete')
+  loop bad := bad || format(E'\n  %s can reach %s', r.rolname, r.relname); end loop;
+  if bad <> '' then raise exception 'the roster can be changed or read:%', bad; end if;
 end $$;
 
 -- The kept rows of a post's plays (0408) are no API role's, and the check that holds them to the Acts is the service role's alone: not in `callable`, since no client calls it.

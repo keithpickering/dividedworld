@@ -37,6 +37,15 @@ export function seedDemo(fake: Fake): Demo {
   for (let n = 2; n <= 170; n++) {
     fake.seed.post(long.thread, n % 3 === 0 ? hooligan : n % 2 === 0 ? pipewrench : spritey, `Post ${n} of the long thread. [i]Still going.[/i]`, { at: t0 + 4 * day + n * 60_000 });
   }
+  /* A staff persona with a week of crowd response, for the staff profile's Crowd Response section. */
+  fake.seed.staff('director', 'The Director', 'boss', { title: 'Head of Board Operations', at: t0 });
+  const week = fake.clock.now();
+  [['doubleDown', 4, 19, 2, 11], ['listen', 7, 14, 3, 9], ['listen', 10, 9, 4, 6], [null, 0, 0, 0, 0], ['shrug', 14, 6, 6, 4], ['shrug', 12, 8, 5, 3], ['listen', 14, 8, 3, 1]].forEach(([stance, hype, heat, calm, groan], i) => {
+    const counts = { excitedPositive: hype as number, excitedNegative: heat as number, calmPositive: calm as number, boredNegative: groan as number };
+    fake.seed.crowdDay('director', stance === null
+      ? { slot: week - i * day, outcome: 'quiet' }
+      : { slot: week - i * day, counts, stance: stance as 'listen' | 'doubleDown' | 'shrug', ...(i === 0 ? { about: { act, thread, seq: 1 }, reason: 'You booed the question. I cannot process why.' } : {}) });
+  });
   fake.seed.settle({ at: t0 + 6 * day, wallet: { [me]: 240 }, standings: { [pipewrench]: 140, [hooligan]: 60, [spritey]: 90 } });
   fake.seed.cards(me, { whoops: 2, 'stick-around': 1 });
   fake.seed.estimate(me, { entries: [{ character: pipewrench, reason: 'heel.drewHeat', amount: 85 }] });

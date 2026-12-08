@@ -1,5 +1,6 @@
-import { describe, expect, test } from 'vitest';
-import { applyAppearance, motionReduced, resolveAppearance, smokeLevel, textSize } from './appearance.ts';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { applyAppearance, motionReduced, resolveAppearance, smokeLevel, stageEffects, textSize } from './appearance.ts';
+import { SPLASH_KEY, SPLASH_TOKENS, parseStored } from './frame/splash/stored.ts';
 import type { GlassTheme, ThemeOption } from './types.ts';
 
 const themes: ThemeOption[] = [
@@ -143,7 +144,7 @@ describe('the glass\'s three preferences on the page', () => {
       standard: { '--kb-glass-text': { value: '#f1ecff', tags: ['body'] } },
       high: { '--kb-glass-text': { value: '#ffffff', tags: ['body'] } },
     },
-    smoke: { recipes: {}, surfaces: {} }, calm: { opacity: 0.85, feather: 32 }, sizes: {}, fonts: [], classes: {}, orbs: { gradients: [], body: {} },
+    smoke: { recipes: {}, surfaces: {} }, calm: { opacity: 0.85, feather: 32 }, type: {}, weights: {}, leadings: {}, trackings: {}, space: {}, measures: {}, fonts: [], classes: {}, orbs: { gradients: [], body: {} },
   } as unknown as GlassTheme;
   const marks = () => ['data-kb-smoke-level', 'data-kb-contrast', 'data-kb-text-size', 'data-kb-glass-key'].map((a) => root.getAttribute(a));
 
@@ -183,5 +184,117 @@ describe('the glass\'s three preferences on the page', () => {
     expect(marks()).toEqual([null, null, null, 'standard']);
     expect(smokeLevel()).toBe('full');
     expect(textSize()).toBe(100);
+  });
+});
+
+describe('the front door stages the effects mark over the account\'s', () => {
+  const effects = () => document.documentElement.getAttribute('data-kb-effects');
+  const apply = (e?: 'standard' | 'bright') => applyAppearance(document, { theme: 'default', motion: 'system', ...(e ? { effects: e } : {}) }, themes);
+  afterEach(() => { document.documentElement.removeAttribute('data-kb-effects'); });
+
+  test('a stage marks bright, a later standard preference keeps it, and the release puts back what was last asked', () => {
+    apply('standard');
+    const release = stageEffects('bright');
+    expect(effects()).toBe('bright');
+    apply('standard');
+    expect(effects()).toBe('bright');
+    release();
+    expect(effects()).toBeNull();
+    apply('bright');
+    const again = stageEffects('bright');
+    apply('standard');
+    apply('bright');
+    again();
+    expect(effects()).toBe('bright');
+  });
+
+  test('staging standard over a preference of bright removes the mark while held', () => {
+    apply('bright');
+    expect(effects()).toBe('bright');
+    const release = stageEffects('standard');
+    expect(effects()).toBeNull();
+    apply('bright');
+    expect(effects()).toBeNull();
+    release();
+    expect(effects()).toBe('bright');
+  });
+
+  test('a release twice, or after a newer stage, releases only its own', () => {
+    apply('bright');
+    const first = stageEffects('bright');
+    const second = stageEffects('standard');
+    expect(effects()).toBeNull();
+    first();
+    first();
+    expect(effects()).toBeNull();
+    second();
+    expect(effects()).toBe('bright');
+  });
+
+  test('stage, release, stage (a StrictMode double effect): held after the second, back to the preference after its release', () => {
+    apply('standard');
+    stageEffects('bright')();
+    const release = stageEffects('bright');
+    expect(effects()).toBe('bright');
+    release();
+    expect(effects()).toBeNull();
+  });
+});
+
+describe('remembering the splash colors once the theme is on', () => {
+  const root = document.documentElement;
+  const link = () => document.querySelector<HTMLLinkElement>('link#kb-theme');
+  const colors = ['#101010', '#fafafa', '#202020', '#303030', '#404040', '#505050', '#606060', '#707070'];
+  const setup = () => {
+    document.querySelector('link#kb-theme')?.remove();
+    localStorage.clear();
+    SPLASH_TOKENS.forEach((t, i) => root.style.setProperty(t, colors[i]!));
+  };
+  afterEach(() => {
+    SPLASH_TOKENS.forEach((t) => root.style.removeProperty(t));
+    localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  test('a new href writes on the link\'s load and not before', () => {
+    setup();
+    applyAppearance(document, { theme: 'default', motion: 'system' }, themes);
+    expect(localStorage.getItem(SPLASH_KEY)).toBeNull();
+    link()!.dispatchEvent(new Event('load'));
+    expect(parseStored(localStorage.getItem(SPLASH_KEY))).toMatchObject({ mode: 'light', fixed: false, motion: null });
+  });
+
+  test('the same href with its sheet already there writes at once', () => {
+    setup();
+    applyAppearance(document, { theme: 'default', motion: 'system' }, themes);
+    Object.defineProperty(link()!, 'sheet', { value: {}, configurable: true });
+    applyAppearance(document, { theme: 'default', mode: 'dark', motion: 'reduce' }, themes);
+    expect(parseStored(localStorage.getItem(SPLASH_KEY))).toMatchObject({ mode: 'dark', fixed: true, motion: 'reduce' });
+  });
+
+  test('ten applies leave one media listener, and a change writes only while the mode follows the device', () => {
+    setup();
+    let dark = false;
+    const handlers: Array<() => void> = [];
+    const adds = vi.fn((_: string, h: () => void) => { handlers.push(h); });
+    vi.stubGlobal('matchMedia', () => ({ get matches() { return dark; }, addEventListener: adds, removeEventListener: () => {} }));
+    for (let i = 0; i < 10; i++) applyAppearance(document, { theme: 'default', motion: 'system' }, themes);
+    expect(adds).toHaveBeenCalledTimes(1);
+    dark = true;
+    handlers[0]!();
+    expect(parseStored(localStorage.getItem(SPLASH_KEY))).toMatchObject({ mode: 'dark', fixed: false });
+    localStorage.clear();
+    applyAppearance(document, { theme: 'default', mode: 'light', motion: 'system' }, themes);
+    handlers[0]!();
+    expect(localStorage.getItem(SPLASH_KEY)).toBeNull();
+    vi.unstubAllGlobals();
+  });
+
+  test('applies of one href made before the load leave the latest appearance stored, not the first', () => {
+    setup();
+    applyAppearance(document, { theme: 'default', mode: 'dark', motion: 'reduce' }, themes);
+    applyAppearance(document, { theme: 'default', mode: 'light', motion: 'full' }, themes);
+    link()!.dispatchEvent(new Event('load'));
+    expect(parseStored(localStorage.getItem(SPLASH_KEY))).toMatchObject({ mode: 'light', fixed: true, motion: 'full' });
   });
 });

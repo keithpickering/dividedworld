@@ -21,6 +21,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { demandAsk, demandKind, demandWords } from '../../system/demands.ts';
 import { moveKind } from '../../system/moves.ts';
 import { BbCode } from '../bbcode/render.tsx';
+import { mentionOf } from '../thread/lines.tsx';
 import { dayAndTime } from '../characters/format.ts';
 import { useKayfa } from '../context.tsx';
 import type { BoardName, Character, Id, MoveNotice as Notice, Office } from '../data/api.ts';
@@ -111,7 +112,7 @@ export function MoveNotice({ act }: { readonly act: Id }) {
           <tbody role="rowgroup">
             <tr role="row">
               <td role="cell" className="kb-move-words">
-                <BbCode text={notice.body} />
+                <BbCode text={notice.body} mention={mentionOf} />
                 {notice.reactions.length > 0 && (
                   <ul className="kb-chips kb-move-reactions" aria-label="Reactions">
                     {notice.reactions.map((r) => (

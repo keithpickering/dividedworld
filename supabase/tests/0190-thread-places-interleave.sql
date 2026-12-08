@@ -1,3 +1,5 @@
+-- kayfabb-sql: alone
+-- This file holds wall-clock budgets, so it runs with nothing beside it (#1099).
 -- Place writers wait for each other, and every thread insert meets one guard (supabase/migrations/0339_thread_places_at_scale.sql, with 0320, 0322, 0326, 0329, 0334 and 0338; final review of PR #450, findings F7 and F9;
 -- delta review F11 to F15).
 --
@@ -42,7 +44,7 @@ begin
 end $$;
 
 -- What a connection that has been sent a query is waiting on, as pg_stat_activity says: polled until it shows a lock wait (the kind and the event: `Lock:advisory` for a key, `Lock:transactionid` for a
--- row), bounded at `secs`; null when it never waited, which is what a writer with no key does.
+-- row), bounded at `secs` (10 s by default; a caller that asserts a wait passes 30, the lock_timeout, for a loaded runner; it returns the moment the wait shows); null when it never waited, which is what a writer with no key does.
 create function pg_temp.wait_lock(like_query text, secs numeric default 10) returns text language plpgsql as $$
 declare
   until_at timestamptz := clock_timestamp() + make_interval(secs => secs);
@@ -160,6 +162,12 @@ declare
   outcome text;
   t0 timestamptz;
   quick interval;
+  -- The bound is nominal, scaled to the runner by tests.test_budget (docs/plans/2026-12-06-deterministic-e2e-design.md, section 4): `nominal * max(1, reference / REF_NOMINAL)`, the reference timed just before each
+  -- call it judges, and a TRIPWIRE past 2.5 times REF_NOMINAL, tests.test_budget's own reading on the machine the bound was set: 19.6 ms (median of five, 2026-12-06, an Intel Xeon at 2.30 GHz, 4 vCPUs, Postgres 16.15).
+  -- It is still a bound on a refusal that is made at once: a start that waited for the merge would wait out its lock_timeout (5 s, and 2 s for the unrelated start), over the 2.5 s the bound scales to at the cap.
+  REF_NOMINAL constant interval := interval '19.6 milliseconds';
+  QUICK_NOMINAL constant interval := interval '1 second';
+  live interval;
   quick_other interval;
   went text;
 begin
@@ -174,6 +182,7 @@ begin
   perform pg_temp.player('starter');
   perform extensions.dblink_exec('starter', $q$set local lock_timeout = '5s'$q$);
   outcome := 'no refusal';
+  live := tests.test_budget(QUICK_NOMINAL, REF_NOMINAL);
   t0 := clock_timestamp();
   begin
     perform * from extensions.dblink('starter', $q$select start_thread('il-src-a', '7ace0000-0190-4000-8000-0000000000b1', 'Il late thread', 'Started while the merge lands.')::text$q$) as x(r text);
@@ -184,12 +193,13 @@ begin
   perform extensions.dblink_exec('starter', 'rollback');
   raise notice 'a start on the board being merged was answered in %: %', quick, outcome;
   perform pg_temp.expect(outcome like '%being merged%try again%', 'a start on a board being merged was not refused in plain words: ' || outcome);
-  perform pg_temp.expect(quick < interval '1 second', format('a start on a board being merged waited %s for the merge', quick));
+  perform pg_temp.expect(quick < live, format('a start on a board being merged waited %s for the merge (over %s, nominal %s)', quick, live, QUICK_NOMINAL));
 
   -- (2) A spin from a post on that board, the merge open: the thread it opens would be on the same board.
   perform pg_temp.player('starter');
   perform extensions.dblink_exec('starter', $q$set local lock_timeout = '5s'$q$);
   outcome := 'no refusal';
+  live := tests.test_budget(QUICK_NOMINAL, REF_NOMINAL);
   t0 := clock_timestamp();
   begin
     perform * from extensions.dblink('starter', format($q$select spin(%L, '7ace0000-0190-4000-8000-0000000000b1', 'Il late spin', 'Spun while the merge lands.')::text$q$, origin)) as x(r text);
@@ -200,11 +210,12 @@ begin
   perform extensions.dblink_exec('starter', 'rollback');
   raise notice 'a spin onto the board being merged was answered in %: %', quick, outcome;
   perform pg_temp.expect(outcome like '%being merged%try again%', 'a spin onto a board being merged was not refused in plain words: ' || outcome);
-  perform pg_temp.expect(quick < interval '1 second', format('a spin onto a board being merged waited %s for the merge', quick));
+  perform pg_temp.expect(quick < live, format('a spin onto a board being merged waited %s for the merge (over %s, nominal %s)', quick, live, QUICK_NOMINAL));
 
   -- (3) A persona's thread there, the merge open (the service role's call, as chatter makes it).
   perform extensions.dblink_exec('starter', 'begin');
   outcome := 'no refusal';
+  live := tests.test_budget(QUICK_NOMINAL, REF_NOMINAL);
   t0 := clock_timestamp();
   begin
     perform * from extensions.dblink('starter', $q$select write_staff_thread('il-boss', 'il-src-a', 'Il late staff thread', 'Written while the merge lands.')::text$q$) as x(r text);
@@ -215,16 +226,17 @@ begin
   perform extensions.dblink_exec('starter', 'rollback');
   raise notice 'a persona''s thread onto the board being merged was answered in %: %', quick, outcome;
   perform pg_temp.expect(outcome like '%being merged%try again%', 'a persona''s thread onto a board being merged was not refused in plain words: ' || outcome);
-  perform pg_temp.expect(quick < interval '1 second', format('a persona''s thread onto a board being merged waited %s for the merge', quick));
+  perform pg_temp.expect(quick < live, format('a persona''s thread onto a board being merged waited %s for the merge (over %s, nominal %s)', quick, live, QUICK_NOMINAL));
 
   -- A start on a board the merge does not touch, with the merge still open: it must not wait for it, and is not refused.
   perform pg_temp.player('other');
   perform extensions.dblink_exec('other', $q$set local lock_timeout = '2s'$q$);
+  live := tests.test_budget(QUICK_NOMINAL, REF_NOMINAL);
   t0 := clock_timestamp();
   perform * from extensions.dblink('other', $q$select start_thread('il-else', '7ace0000-0190-4000-8000-0000000000b2', 'Il unrelated thread', 'No merge here.')::text$q$) as x(r text);
   quick_other := clock_timestamp() - t0;
   perform extensions.dblink_exec('other', 'commit');
-  perform pg_temp.expect(quick_other < interval '1 second', format('a start on a board nobody is closing waited %s for a merge of another', quick_other));
+  perform pg_temp.expect(quick_other < live, format('a start on a board nobody is closing waited %s for a merge of another (over %s, nominal %s)', quick_other, live, QUICK_NOMINAL));
 
   -- The merge commits.
   perform extensions.dblink_exec('tick', 'commit');
@@ -280,7 +292,7 @@ begin
   perform pg_temp.expect((select count(*) from extensions.dblink('tick', $q$select 1 from queued_moves where kind = 'mergeBoard' and landed_act is not null$q$) as x(a int)) = 2, 'the tick did not land the second merge');
   perform extensions.dblink_exec('admin', 'begin');
   perform extensions.dblink_send_query('admin', format($q$select end_move(%L, 'reversed', 'admin')::text$q$, move));
-  waited := pg_temp.wait_lock('%end_move%reversed%');
+  waited := pg_temp.wait_lock('%end_move%reversed%', 30);
   raise notice 'the reversal, while the merge was open, was waiting on %', waited;
   perform extensions.dblink_exec('tick', 'commit');
   select string_agg(r, '') into ended from extensions.dblink_get_result('admin') as x(r text);
@@ -307,7 +319,7 @@ begin
   perform extensions.dblink_exec('first', 'begin');
   perform * from extensions.dblink('first', $q$select rebuild_thread_places(array['7ace0000-0190-4000-8000-000000000a01']::uuid[])::text$q$) as x(r text);
   perform extensions.dblink_send_query('second', $q$select rebuild_thread_places(array['7ace0000-0190-4000-8000-000000000b01']::uuid[])::text$q$);
-  waited := pg_temp.wait_lock('%rebuild_thread_places%b01%');
+  waited := pg_temp.wait_lock('%rebuild_thread_places%b01%', 30);
   perform extensions.dblink_exec('first', 'commit');
   perform * from extensions.dblink_get_result('second') as x(r text);
   perform pg_temp.drain('second');
@@ -347,7 +359,7 @@ begin
   $sql$);
   move := (select q.landed_act from queued_moves q where q.kind = 'moveThread' and q.params ->> 'thread' = '7ace0000-0190-4000-8000-000000000d01');
   perform pg_temp.expect(move is not null, 'the second moveThread did not land');
-  perform pg_temp.expect((select a.thread from acts a where a.id = move) = '7ace0000-0190-4000-8000-000000000e02', 'the second moveThread did not land in the second announcements thread');
+  perform pg_temp.expect((select t.staff_placed and t.board = system_board() from acts a join threads t on t.id = a.thread where a.id = move), 'the second moveThread did not land in a staff thread of its own');
   perform pg_temp.expect((select board from threads where title = 'Il thread D1') = '7ace0000-0190-4000-8000-0000000000c3', 'thread D1 did not move');
 
   perform extensions.dblink_connect('gate', url);
@@ -358,11 +370,11 @@ begin
   perform extensions.dblink_exec('tick', 'begin');
   perform extensions.dblink_send_query('tick', 'select system_tick()::text');
   -- The tick has landed the move that is not lasting (its Act holds the thread's row) and waits at the gate.
-  waited_tick := pg_temp.wait_lock('%system_tick()%');
+  waited_tick := pg_temp.wait_lock('%system_tick()%', 30);
   perform pg_temp.expect(waited_tick = 'Lock:advisory', 'the tick did not stop at the gate: ' || coalesce(waited_tick, 'it did not wait'));
   perform extensions.dblink_exec('admin', 'begin');
   perform extensions.dblink_send_query('admin', format($q$select end_move(%L, 'reversed', 'admin')::text$q$, move));
-  waited_admin := pg_temp.wait_lock('%end_move%reversed%');
+  waited_admin := pg_temp.wait_lock('%end_move%reversed%', 30);
   raise notice 'the tick waited on %, the reversal, with the tick holding the thread, on %', waited_tick, waited_admin;
   -- The gate opens. The tick goes on to the merge.
   perform extensions.dblink_exec('gate', 'commit');
@@ -415,7 +427,7 @@ begin
   perform extensions.dblink_exec('replier', $q$insert into acts (character, kind, thread, payload) values ('7ace0000-0190-4000-8000-0000000000b1', 'post', '7ace0000-0190-4000-8000-000000000f01', '{"body": "Il late reply"}')$q$);
   perform extensions.dblink_send_query('merger', $q$select rebuild_thread_places(array['7ace0000-0190-4000-8000-000000000f01', '7ace0000-0190-4000-8000-000000000f02']::uuid[])::text$q$);
   -- The merger waits on the reply's row (the thread's): polled, not slept.
-  perform pg_temp.expect(pg_temp.wait_lock('%rebuild_thread_places%f01%') is not null, 'the rebuild did not wait on the reply that holds its thread');
+  perform pg_temp.expect(pg_temp.wait_lock('%rebuild_thread_places%f01%', 30) is not null, 'the rebuild did not wait on the reply that holds its thread');
   perform extensions.dblink_exec('replier', 'commit');
   perform * from extensions.dblink_get_result('merger') as x(r text);
   perform pg_temp.drain('merger');
@@ -464,6 +476,8 @@ do $$
 begin
   perform tests.commit($sql$
     set local session_replication_role = replica;
+    -- Each move the tick landed for il-boss opened a staff thread of its own (0437), titled by the move and not by this file; they are marked as this file's so the deletes below take them, with the reversals written in them.
+    update threads set title = 'Il ' || title where staff_placed and id in (select a.thread from acts a join characters c on c.id = a.character where c.staff = 'il-boss' and a.kind = 'move') and title not like 'Il %';
     delete from post_search where thread in (select id from threads where title like 'Il %');
     alter table thread_departures disable trigger thread_departures_fixed;
     delete from thread_departures where thread in (select id from threads where title like 'Il %');
@@ -490,6 +504,9 @@ begin
     delete from standings where character in ('7ace0000-0190-4000-8000-0000000000b1', '7ace0000-0190-4000-8000-0000000000b2', '7ace0000-0190-4000-8000-0000000000f1');
     delete from class_history where character in ('7ace0000-0190-4000-8000-0000000000b1', '7ace0000-0190-4000-8000-0000000000b2');
     delete from characters where id in ('7ace0000-0190-4000-8000-0000000000b1', '7ace0000-0190-4000-8000-0000000000b2', '7ace0000-0190-4000-8000-0000000000f1');
+    -- The alerts the landed moveThread wrote to the moved thread's starter (0423, design section 2 of docs/plans/2026-11-23-rulings-and-missing-alerts-design.md): the replica role lets the account go without them,
+    -- and an alert left naming a deleted account is a row an instance's export cannot import (tools/import-instance.mjs checks every foreign key).
+    delete from alerts where account = '7ace0000-0190-4000-8000-0000000000a1';
     delete from accounts where id = '7ace0000-0190-4000-8000-0000000000a1';
     delete from auth.users where id = '7ace0000-0190-4000-8000-0000000000a1';
   $sql$);
@@ -505,9 +522,16 @@ begin
     || ' ' ||
     coalesce((select string_agg(format('update board_thread_counts set threads = %s where board = (select id from boards where is_system) and shard = %s;', p.value ->> 'threads', p.value ->> 'shard'), ' ') from prior p where p.what like 'count shard %'), '')
     -- The count of debuted characters (0030) moved with the two masks' debuts; it goes back to the shards it had.
-    || ' delete from debuted_count; ' ||
+    || ' delete from debuted_count where true; ' ||
     coalesce((select string_agg(format('insert into debuted_count (shard, characters) values (%s, %s);', p.value ->> 'shard', p.value ->> 'characters'), ' ') from prior p where p.what like 'debuted shard %'), '')
     || ' ' || format('update seasons set boss = %L where ends_at is null and boss = ''il-boss'';', (select p.value #>> '{}' from prior p where p.what = 'boss')));
+end $$;
+
+-- Nothing the file committed is left naming the account it took out: a row that did would hold a key the foreign keys, off in the replica role, never checked.
+do $$
+begin
+  perform pg_temp.expect(not exists (select 1 from alerts a where a.account = '7ace0000-0190-4000-8000-0000000000a1' or a.character in ('7ace0000-0190-4000-8000-0000000000b1', '7ace0000-0190-4000-8000-0000000000b2', '7ace0000-0190-4000-8000-0000000000f1')),
+    format('the cleanup left alerts naming the account or characters it took out: %s', (select jsonb_agg(to_jsonb(a)) from alerts a where a.account = '7ace0000-0190-4000-8000-0000000000a1')));
 end $$;
 
 -- The System board's counts are what they were before this file (F15): the announcements threads it made were counted, and taking them out must not leave the board one or two too high.

@@ -8,7 +8,7 @@ import type { Act } from '../data/api.ts';
 import type { ActKind } from '../data/api.ts';
 import { localKey } from '../../rules/emoji.ts';
 import { backoff, REPEAT_TRIES } from './tails.ts';
-import { asThen, blindPlaysOf, CARD_BACK, createPlays, defaultView, effectCards, holdsEffects, hydrate, inForce, kindSpent, readSurface, rereadSurfaces, inPlayOrder, isBack, livePlays, localKindsOf, stackPlays, markedPlays, playOf, playOver, playsFallingOn, nextEnd, lockoutLive, shownPlays, withHandedOut } from './plays.ts';
+import { asThen, blindPlaysOf, totalsWithheld, CARD_BACK, createPlays, defaultView, effectCards, holdsEffects, hydrate, inForce, kindSpent, readSurface, rereadSurfaces, inPlayOrder, isBack, livePlays, localKindsOf, stackPlays, markedPlays, playOf, openingOf, playOver, playsFallingOn, nextEnd, lockoutLive, shownPlays, withHandedOut } from './plays.ts';
 import type { CardPlay, CardView } from './types.ts';
 import { readRewinds, rewoundOf, rewoundPlays } from './plays.ts';
 import type { KayfaApi, Rewind } from '../data/api.ts';
@@ -36,6 +36,12 @@ describe('a play, read from its card Act', () => {
     expect(playOf(card({ payload: { card: 'jimmy-wails', drawn: 'close-up' } }))?.drawn).toBe('close-up');
     expect(playOf(card({ payload: { card: 'jimmy-wails', drawn: 3 } }))).not.toHaveProperty('drawn');
     expect(playOf(card({ payload: { card: 'whoops' } }))).not.toHaveProperty('drawn');
+  });
+  test('carries the post\'s counts when the play landed, only as an object of non-negative integers', () => {
+    expect(playOf(card({ payload: { card: 'kick-me', tally: { boo: 3, up: 0 } } }))?.tallyAt).toEqual({ boo: 3, up: 0 });
+    expect(playOf(card({ payload: { card: 'kick-me', tally: {} } }))?.tallyAt).toEqual({});
+    for (const tally of [[1], 'boo', 4, null, { boo: -1 }, { boo: 1.5 }, { boo: '2' }]) expect(playOf(card({ payload: { card: 'kick-me', tally } }))).not.toHaveProperty('tallyAt');
+    expect(playOf(card({ payload: { card: 'kick-me' } }))).not.toHaveProperty('tallyAt');
   });
   test('is nothing for an Act that is no card, a card with no card in it, or one with no post', () => {
     expect(playOf(card({ kind: 'post' }))).toBeNull();
@@ -159,7 +165,7 @@ test('only the cards the instance draws an effect for have a state to read', () 
 
 describe('the kinds of Act that hold a card\'s effect', () => {
   test('are the ones drawn as words: not a card, an unmask, an announcement, a tally, a reveal, a move, the end of one, a Boss keeping one, a card back, a take-back, a spring or an update', () => {
-    const kinds: Record<ActKind, boolean> = { post: true, spin: true, edit: true, card: false, unmask: false, announce: false, tally: false, reveal: false, move: false, move_end: false, move_keep: false, set: false, take_back: false, spring: false, update: false, card_end: false, visit: false, visit_join: false, visit_end: false, report: false, report_verdict: false, intercept: false, infraction: false, ban: false, appeal: false, appeal_ruling: false, donation: false, draw: false, wash: false, poll: false, ballot: false, poll_close: false };
+    const kinds: Record<ActKind, boolean> = { post: true, spin: true, edit: true, card: false, unmask: false, announce: false, tally: false, reveal: false, move: false, move_end: false, move_keep: false, set: false, take_back: false, spring: false, update: false, card_end: false, visit: false, visit_join: false, visit_end: false, report: false, report_verdict: false, intercept: false, infraction: false, ban: false, appeal: false, appeal_ruling: false, donation: false, draw: false, wash: false, poll: false, ballot: false, poll_close: false, open_gift: false };
     for (const [kind, held] of Object.entries(kinds)) expect(holdsEffects(kind as ActKind), kind).toBe(held);
   });
 });
@@ -470,6 +476,66 @@ describe('a play an admin ended', () => {
     expect(got.billed.map((p) => [p.id, p.reversed])).toEqual([['k2', undefined], ['k1', true]]);
     expect(heard).toHaveBeenCalledTimes(1);
     expect(livePlays(got.plays, Date.now()).map((p) => p.id)).toEqual(['k2']);
+  });
+
+  test('an open_gift ends its box as a card_end does, but as an open and never as an admin\'s end (#1269): the box is not live, is `opened` and not `reversed`, and one that comes first is held', () => {
+    const open = (box: string) => act(`open-${box}`, 'open_gift', { box, did: 'landed', gift: 'g1', why: null }, box);
+    const plays = createPlays();
+    plays.add([act('k1', 'card', { card: 'present' })]);
+    expect(plays.add([open('k1')])).toBe(true);
+    expect(plays.get('p1').plays.map((p) => [p.reversed, p.opened])).toEqual([[undefined, true]]);
+    expect(livePlays(plays.get('p1').plays, Date.now())).toEqual([]);
+    expect(playOver(plays.get('p1').plays[0]!, Date.now(), new Set())).toBe(true);
+    const early = createPlays();
+    early.add([open('k2')]);
+    early.add([act('k2', 'card', { card: 'present' })]);
+    expect(early.get('p1').plays.map((p) => [p.reversed, p.opened])).toEqual([[undefined, true]]);
+    /* A page that lost the box from its list marks it as an admin's end would; the open, once read, takes that back, and a box an open already ended is never marked again. */
+    const lost = createPlays();
+    lost.add([act('k3', 'card', { card: 'present' })]);
+    expect(lost.setEnded(['k3'])).toBe(true);
+    expect(lost.get('p1').plays.map((p) => [p.reversed, p.opened])).toEqual([[true, undefined]]);
+    expect(lost.setOpened(['k3'])).toBe(true);
+    expect(lost.get('p1').plays.map((p) => [p.reversed, p.opened])).toEqual([[undefined, true]]);
+    expect(plays.setEnded(['k1'])).toBe(false);
+    expect(plays.get('p1').plays.map((p) => [p.reversed, p.opened])).toEqual([[undefined, true]]);
+  });
+
+  test('openingOf reads nothing from a malformed open payload', () => {
+    const open = (payload: Record<string, unknown>, character: string | null = 'c1') => ({ ...act('o', 'open_gift', payload, 'k1'), character });
+    const good = { box: 'k1', did: 'landed', inside: { card: 'present' }, why: null };
+    expect(openingOf(open(good))).toMatchObject({ did: 'landed', by: 'c1', inside: { card: 'present' } });
+    expect(openingOf(open({ ...good, did: 'given', inside: { card: 'present', became: 'gift' } }))).toMatchObject({ did: 'given', inside: { card: 'present', became: 'gift' } });
+    expect(openingOf(open({ ...good, did: 'given', inside: { card: 'present', became: 3 } }))?.inside).toEqual({ card: 'present' });
+    expect(openingOf(open({ ...good, inside: null }))).toBeUndefined();
+    expect(openingOf(open({ ...good, inside: 'present' }))).toBeUndefined();
+    expect(openingOf(open({ ...good, inside: ['present'] }))).toBeUndefined();
+    expect(openingOf(open({ ...good, inside: {} }))).toBeUndefined();
+    expect(openingOf(open({ ...good, did: 'vanished' }))).toBeUndefined();
+    expect(openingOf(open(good, null))).toBeUndefined();
+    expect(openingOf(act('x', 'card_end', good))).toBeUndefined();
+  });
+
+  test('setOpened backfills an opening in either order: a play held first, then the opening; an open Act before its box', () => {
+    const opening = { at: '2026-10-30T10:00:00.000Z', by: 'c2', did: 'given' as const, inside: { gear: 'hat' }, why: null };
+    const late = createPlays();
+    late.add([act('k1', 'card', { card: 'present' })]);
+    expect(late.setOpened(['k1'])).toBe(true);
+    expect(late.get('p1').plays[0]!.opening).toBeUndefined();
+    expect(late.setOpened(['k1'], { k1: opening })).toBe(true);
+    expect(late.get('p1').plays[0]).toMatchObject({ opened: true, opening });
+    expect(late.setOpened(['k1'], { k1: opening })).toBe(false);
+    const first = createPlays();
+    first.add([act('open-k2', 'open_gift', { box: 'k2', did: 'given', inside: { gear: 'hat' }, why: null }, 'k2')]);
+    first.add([act('k2', 'card', { card: 'present' })]);
+    expect(first.get('p1').plays[0]).toMatchObject({ opened: true, opening: { did: 'given', inside: { gear: 'hat' } } });
+  });
+
+  test('a box\'s open is no admin\'s end to any reader of the store: a kind\'s sign counts it as ended, and an admin\'s end of another play is still `reversed`', () => {
+    const plays = createPlays();
+    plays.add([act('k1', 'card', { card: 'present' }), act('k2', 'card', { card: 'whoops' }), act('open-k1', 'open_gift', { box: 'k1', did: 'landed', gift: 'g1', why: null }, 'k1'), end('k2')]);
+    expect(plays.get('p1').plays.map((p) => [p.id, p.reversed === true, p.opened === true])).toEqual([['k1', false, true], ['k2', true, false]]);
+    expect(livePlays(plays.get('p1').plays, Date.now())).toEqual([]);
   });
 
   test('a card_end that arrives before its play is held, and the play arrives reversed', () => {
@@ -1371,5 +1437,18 @@ describe('a rewind in the store', () => {
     await readRewinds(api, plays, [r, r, card()], new Set(['time-machine']));
     expect(rewindView).toHaveBeenCalledTimes(1);
     expect(plays.get(POST).rewinds).toHaveLength(1);
+  });
+});
+
+describe('whether a post\'s totals are withheld from a reader (totalsWithheld)', () => {
+  const blind = [{ play: 'p', caster: 'c', ends: '2099-01-01T00:00:00.000Z' }];
+  test.each([
+    ['no blind play: shown to anyone', [], false, false, false],
+    ['blind, the reader is the author: shown', blind, true, false, false],
+    ['blind, the reader cast it: shown', blind, false, true, false],
+    ['blind, the author who cast it: shown', blind, true, true, false],
+    ['blind, a stranger: withheld', blind, false, false, true],
+  ] as const)('%s', (_name, plays, isAuthor, isCaster, want) => {
+    expect(totalsWithheld(plays, isAuthor, isCaster)).toBe(want);
   });
 });

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { expect, test, type Page } from '@playwright/test';
 import { settled } from './settled.ts';
+import { throttle } from './throttle.ts';
 
 /**
  * Below the Fold as a browser draws it (docs/plans/2026-11-11-below-the-fold-plan.md, Task 4; the row's bar is docs/plans/2026-11-13-fold-the-row-plan.md, Task 6): the folded post is the bar and none of
@@ -11,6 +12,7 @@ import { settled } from './settled.ts';
  * bar itself.
  */
 test.use({ bypassCSP: true });
+test.beforeEach(({ page }) => throttle(page));
 
 const STORY = (name: string) => `/?fixture=boards&story=boards-20-below-the-fold--${name}`;
 const axeSource = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
@@ -112,7 +114,7 @@ test.describe('with reduced motion', () => {
       toggle.click();
       await new Promise((done) => requestAnimationFrame(done));
       const grid = toggle.closest('article')!.querySelector<HTMLElement>('.kb-act-grid')!;
-      return { hidden: grid.hidden, transform: grid.style.transform, height: grid.style.height, moving: toggle.closest('article')!.hasAttribute('data-kb-fold-moving') };
+      return { hidden: grid.hidden, transform: grid.style.transform, height: grid.style.height, moving: toggle.closest('article')!.querySelector('[data-kb-content-area]')!.hasAttribute('data-kb-settling') };
     });
     expect(after).toEqual({ hidden: false, transform: '', height: '', moving: false });
     await settled(page, { loops: true });
@@ -125,7 +127,7 @@ test('without reduced motion the open settles with the grid at rest', async ({ p
   await bar(page).click();
   await expect(body(page)).toBeVisible();
   await settled(page, { loops: true });
-  const rest = await body(page).evaluate((el) => ({ transform: (el as HTMLElement).style.transform, height: (el as HTMLElement).style.height, moving: el.closest('article')!.hasAttribute('data-kb-fold-moving') }));
+  const rest = await body(page).evaluate((el) => ({ transform: (el as HTMLElement).style.transform, height: (el as HTMLElement).style.height, moving: el.closest('article')!.querySelector('[data-kb-content-area]')!.hasAttribute('data-kb-settling') }));
   expect(rest).toEqual({ transform: '', height: '', moving: false });
 });
 
@@ -152,4 +154,123 @@ test.describe('at a phone\'s width', () => {
     expect(lines.overflow).toBe('ellipsis');
     expect(lines.height).toBeLessThanOrEqual(lines.line + 1);
   });
+});
+
+/**
+ * The jolt on a close (docs/plans/2026-11-29-below-the-fold-sounds-design.md, items 5, 8 and 9, Task 6): the close of a row that moves shakes the
+ * board's four parts and never the glass, no fixed element sits inside a part while it runs (a transform makes a part the containing block of any),
+ * and nothing is left on a part afterward. Under reduced motion no part is animated.
+ */
+const PARTS = ['.kb-banner', '.kb-nav', 'main.kb-page', '.kb-footer'];
+
+test('a close jolts the banner, the nav, the page and the footer, and never the HUD, with no fixed element inside a part', async ({ page }) => {
+  await open(page, 'folded-light');
+  await page.evaluate(() => document.documentElement.setAttribute('data-kb-motion', 'full'));
+  await bar(page).click();
+  await expect(body(page)).toBeVisible();
+  await settled(page, { loops: true });
+  const seen = await page.evaluate(async (parts) => {
+    /* A script's animation, not a CSS one: the jolt is Web Animations (frame/jolt.ts), and a part or the HUD may hold CSS animations of its own. */
+    const isScript = (a: Animation) => !(a instanceof CSSAnimation) && !(a instanceof CSSTransition);
+    const toggle = [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) => /^Hide post #\d+ by /u.test(b.getAttribute('aria-label') ?? ''))!;
+    const t0 = performance.now();
+    toggle.click();
+    const counts = (): number[] => parts.map((p) => document.getAnimations().filter((a) => isScript(a) && (a.effect as KeyframeEffect | null)?.target === document.querySelector(p)).length);
+    /* The HUD's smoke drifts by CSS, always; only a script's animation is the jolt's. */
+    const inHud = (): number => document.getAnimations().filter((a) => { const t = (a.effect as KeyframeEffect | null)?.target; return isScript(a) && t instanceof Element && t.closest('.kb-hud') !== null; }).length;
+    let firstAt = -1;
+    let counted: number[] = [];
+    let hud = 0;
+    let fixed: string[] = [];
+    let marked = 0;
+    /* A window past the jolt's end (410 + 260 ms), so a slow runner's stalled frames still see it. */
+    while (performance.now() - t0 < 900) {
+      await new Promise((done) => requestAnimationFrame(done));
+      const c = counts();
+      hud += inHud();
+      if (firstAt < 0 && c.every((n) => n > 0)) {
+        firstAt = performance.now() - t0;
+        counted = c;
+        /* The walk, once, while the jolt runs: every descendant of every marked part (four of them, so the walk is never of nothing). */
+        marked = document.querySelectorAll('[data-kb-jolt]').length;
+        for (const part of document.querySelectorAll('[data-kb-jolt]')) {
+          for (const el of part.querySelectorAll('*')) if (getComputedStyle(el).position === 'fixed') fixed.push(`${el.tagName.toLowerCase()}.${(el as HTMLElement).className} in ${part.tagName.toLowerCase()}.${(part as HTMLElement).className}`);
+        }
+      }
+    }
+    return { firstAt, counted, hud, fixed, marked };
+  }, PARTS);
+  expect(seen.firstAt, 'the parts held an animation after the close press').toBeGreaterThan(0);
+  expect(seen.firstAt).toBeLessThanOrEqual(600);
+  expect(seen.counted).toEqual([1, 1, 1, 1]);
+  expect(seen.hud).toBe(0);
+  expect(seen.marked).toBe(4);
+  expect(seen.fixed).toEqual([]);
+  /* After a second, nothing is left on any part. */
+  await page.waitForTimeout(1000);
+  const left = await page.evaluate(() => [...document.querySelectorAll('[data-kb-jolt]')].map((el) => getComputedStyle(el).transform));
+  expect(left).toHaveLength(4);
+  expect(left.filter((t) => t !== 'none')).toEqual([]);
+});
+
+test.describe('with reduced motion on the root', () => {
+  test('a close starts no animation on any part', async ({ page }) => {
+    await open(page, 'folded-light');
+    await page.evaluate(() => document.documentElement.setAttribute('data-kb-motion', 'reduce'));
+    await bar(page).click();
+    await expect(body(page)).toBeVisible();
+    await settled(page, { loops: true });
+    const ran = await page.evaluate(async (parts) => {
+      const isScript = (a: Animation) => !(a instanceof CSSAnimation) && !(a instanceof CSSTransition);
+      [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) => /^Hide post #\d+ by /u.test(b.getAttribute('aria-label') ?? ''))!.click();
+      let most = 0;
+      const t0 = performance.now();
+      while (performance.now() - t0 < 900) {
+        await new Promise((done) => requestAnimationFrame(done));
+        most = Math.max(most, document.getAnimations().filter((a) => { const t = (a.effect as KeyframeEffect | null)?.target; return isScript(a) && t instanceof Element && parts.some((p) => t.matches(p)); }).length);
+      }
+      return { most, marked: document.querySelectorAll('[data-kb-jolt]').length };
+    }, PARTS);
+    expect(ran.marked).toBe(4);
+    expect(ran.most).toBe(0);
+  });
+});
+
+/**
+ * A moment's row (docs/plans/2026-11-29-origin-row-design.md, decision 3; plan Task 8): the play that folded the post, opened to As it landed after the reader pressed Show post, folds the post again at row level, the bar
+ * the post's own and not a part of the moment's words; Show post on it opens the moment; and Back to now returns the live row, open as the reader left it, its cells the ones from before.
+ * Poison: a moment that drew a bar inside its words (the stand-in), or a Back to now that left the post folded.
+ */
+test('As it landed for the play that folded the post folds it again at row level, and Back to now returns the live row', async ({ page }) => {
+  await open(page, 'folded-light');
+  await bar(page).click();
+  await expect(body(page)).toBeVisible();
+  await settled(page, { loops: true });
+  await article(page).evaluate((el) => { el.querySelector('.kb-act-grid')!.setAttribute('data-test-live', ''); el.querySelector('.kb-postbit')!.setAttribute('data-test-live', ''); });
+  await article(page).locator('.kb-mark').first().click();
+  const lens = page.getByRole('dialog');
+  const landed = lens.getByRole('button', { name: 'As it landed' });
+  if (!(await landed.isVisible())) await lens.getByText(/\d+ plays?/u).first().click();
+  await landed.click();
+  /* Folded again, by the moment's own row: the bar is the post's, over its whole width, and none of the moment is in the words. */
+  await expect(article(page)).toHaveAttribute('data-kb-fold', 'folded');
+  await expect(bar(page)).toHaveText(/Show post/u);
+  await expect(body(page)).toBeHidden();
+  if (process.env.KB_POISON === 'origin-row') await article(page).evaluate((el) => el.querySelector('.kb-act-main')!.append(el.querySelector('.kb-fold-bar')!.cloneNode(true)));
+  await expect(article(page).locator('.kb-act-main .kb-fold-bar, .kb-moment .kb-fold-bar')).toHaveCount(0);
+  expect(await article(page).locator('.kb-moment').count(), 'the moment is drawn, in the folded row').toBe(1);
+  const mine = (await barRow(page).boundingBox())!;
+  const list = await article(page).evaluate((el) => { const l = el.parentElement!; const r = l.getBoundingClientRect(); return { x: r.x + l.clientLeft, width: l.clientWidth }; });
+  expect(Math.abs(mine.width - list.width), "the bar spans the thread's width").toBeLessThanOrEqual(1);
+  /* Show post opens the moment, and Back to now is in its tag. */
+  await bar(page).click();
+  await expect(body(page)).toBeVisible();
+  const back = article(page).getByRole('button', { name: 'Back to now', exact: true });
+  await expect(back).toBeVisible();
+  await back.click();
+  await expect(article(page).locator('.kb-moment')).toHaveCount(0);
+  await expect(article(page)).toHaveAttribute('data-kb-fold', 'open');
+  await expect(body(page)).toBeVisible();
+  if (process.env.KB_POISON === 'origin-row') await article(page).evaluate((el) => el.querySelector('.kb-postbit')!.removeAttribute('data-test-live'));
+  await expect(article(page).locator('.kb-act-grid[data-test-live] > .kb-postbit[data-test-live]'), "the live row's cells are the ones from before").toHaveCount(1);
 });

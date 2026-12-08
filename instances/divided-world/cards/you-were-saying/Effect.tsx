@@ -1,6 +1,6 @@
 /**
  * You Were Saying?'s effect on a post (docs/plans/2026-11-07-you-were-saying-design.md, sections 5, 6, 8 and 14; plan Task 8): the old voice's
- * words as terminal output bleeding in after the author's, in Courier on a green ground (tail.css), typed in with a block cursor each time
+ * words as terminal output bleeding in after the author's, in Verdana on a green ground (tail.css), typed in with a block cursor each time
  * the post comes into view, and erased by a hold.
  *
  * The post keeps its height while the tail types or erases. The whole text is laid out from the first frame: the characters showing, the
@@ -32,12 +32,17 @@
  * whole text and never from what has typed so far. A polite status after it says the start of an erase and its end, and nothing between;
  * when a held key clears the tail, focus moves to that status so the reader is not dropped.
  *
+ * Redrawn (`EffectProps.redrawn`: a card that redraws the post's words holds the reader): no tail is drawn and no clock runs. One mark of a
+ * `TextLayer`, at the text's end, carries the chained texts as an appendix named continued.txt (`TextRun.plain`), joined with nothing between
+ * them as the block draws them; a cleared play is not in it and a play still being written has no text yet, and none is laid when nothing would show.
+ *
  * In a version of the post (`still`: History's version rows) the text is drawn whole from `written`, minus each play whose snapshot says this
  * version was cleared, with no typing, no input, no focus and a cursor that does not blink. In a play's moment (`moment` not null, `still`
  * false) it is the live effect for a reader who is nobody: it types in on view, the erase works and is the screen's own (nothing is saved),
  * and a tail still being written is not drawn.
  */
-import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
+import { TextLayer, type TextRun } from '../../../../engine/ui/bbcode/layers.tsx';
 import { useMotionReduced } from '../../../../engine/ui/appearance.ts';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
 import type { EffectProps } from '../../../../engine/ui/cards/types.ts';
@@ -67,7 +72,7 @@ type Holder = 'pointer' | 'key' | 'toggle';
 const clearedFor = (state: unknown, version: string | undefined): boolean =>
   version !== undefined && typeof state === 'object' && state !== null && (state as { cleared?: unknown }).cleared === version;
 
-export function YouWereSayingEffect({ plays, states, written, version, reader, still, moment, save, children }: EffectProps) {
+export function YouWereSayingEffect({ plays, states, written, version, reader, still, moment, save, covered, redrawn, children }: EffectProps) {
   const { settings } = useKayfa();
   const reduced = useMotionReduced();
   const cfg: EraseSettings = {
@@ -88,8 +93,14 @@ export function YouWereSayingEffect({ plays, states, written, version, reader, s
   /* A tail still being written is not drawn in a moment: the moment's clock does not advance, so it would wait forever. */
   const drawn = texts.length > 0 || (!still && moment === null && waiting);
 
-  const latest = useRef({ cfg, total, live, written, version, reader, save, still, moment });
-  latest.current = { cfg, total, live, written, version, reader, save, still, moment };
+  /* Redrawn: the chain as one appendix, at the end of the visible text (offsets clamp to it). */
+  const runs = useMemo<readonly TextRun[]>(() => (redrawn && whole !== '' ? [{
+    start: Number.MAX_SAFE_INTEGER, end: Number.MAX_SAFE_INTEGER, key: 'kbywst', z: 0, mode: 'mark',
+    render: ({ key }) => <span key={key} aria-hidden="true" />, plain: { appendix: { name: 'continued.txt', text: whole } },
+  }] : []), [redrawn, whole]);
+
+  const latest = useRef({ cfg, total, live, written, version, reader, save, still, moment, covered });
+  latest.current = { cfg, total, live, written, version, reader, save, still, moment, covered };
 
   /* The clock, kept outside the render and read by it: a snapshot, and the holds on it. Until the post is seen it has typed nothing. */
   const clock = useRef<Erase | null>(null);
@@ -204,20 +215,26 @@ export function YouWereSayingEffect({ plays, states, written, version, reader, s
     return () => { document.removeEventListener('visibilitychange', hidden); window.removeEventListener('blur', dropAll); };
   }, [control, dropAll]);
 
-  /* Seen: types in from the start, each time it comes into view. Not seen: at rest, whole, with no timer and no hold. */
+  /* Seen: types in from the start, each time it comes into view. Not seen: at rest, whole, with no timer and no hold. A post under a shut curtain is not seen whatever the observer says: nothing types unseen, and the curtain's opening is a coming into view. */
+  const watched = useRef(false);
+  const see = useCallback((showing: boolean) => {
+    inView.current = showing;
+    holds.current.clear();
+    const { cfg: c } = latest.current;
+    if (!look(c, latest.current.total, clock.current!, Date.now()).cleared) clock.current = showing ? typeIn(c, 0, Date.now()) : FULL;
+    stop();
+    if (showing) kick(); else redraw();
+  }, [stop, kick]);
   useEffect(() => {
     const el = box.current;
     if (still || !el) return;
     const stopWatching = watchInView(el, (showing) => {
-      inView.current = showing;
-      holds.current.clear();
-      const { cfg: c } = latest.current;
-      if (!look(c, latest.current.total, clock.current!, Date.now()).cleared) clock.current = showing ? typeIn(c, 0, Date.now()) : FULL;
-      stop();
-      if (showing) kick(); else redraw();
+      watched.current = showing;
+      see(showing && !latest.current.covered);
     });
-    return () => { stopWatching(); inView.current = false; stop(); };
-  }, [showing, still, stop, kick]);
+    return () => { stopWatching(); watched.current = false; inView.current = false; stop(); };
+  }, [showing, still, redrawn, stop, see]);
+  useEffect(() => { if (watched.current && inView.current === covered) see(!covered); }, [covered, see]);
 
   /* Words that arrive while the post is in view type in after the ones before; a new version (an edit) types in whole, and is not the old one's clear. */
   const before = useRef({ total, version });
@@ -287,6 +304,7 @@ export function YouWereSayingEffect({ plays, states, written, version, reader, s
     onContextMenu: (e: { preventDefault: () => void }) => { if (holds.current.size > 0) e.preventDefault(); },
     onKeyDown, onKeyUp: (e: KeyboardEvent<HTMLSpanElement>) => { if (e.key === 'Backspace') drop('key'); }, onBlur: dropAll,
   } : still ? { role: 'group', 'aria-label': 'Continued by You Were Saying?' } : { 'aria-hidden': true };
+  if (redrawn) return <TextLayer runs={runs}>{children}</TextLayer>;
   return (
     <>
       {children}

@@ -46,7 +46,7 @@ import { animate, motion } from 'motion/react';
 import { isFixed, packHit, type PackRules } from '../../rules/packs.ts';
 import { motionReduced } from '../appearance.ts';
 import { Postcard, PostcardBack, cardLabel } from '../cards/Postcard.tsx';
-import { facesOf, orbs, plainRefusal, unknownFace, withCardEconomy, type CardFace } from '../cards/faces.ts';
+import { facesOf, orbs, unknownFace, withCardEconomy, type CardFace } from '../cards/faces.ts';
 import { useMachine } from '../cards/machine.ts';
 import type { PackArtLook } from '../cards/types.ts';
 import { signInHref } from '../account/next.ts';
@@ -63,15 +63,13 @@ import { searchOf, useLocation } from '../router.tsx';
 import { GlassLink } from '../glass/Link.tsx';
 import './vending.css';
 import { CalmRegion } from '../glass/Calm.tsx';
+import { sentence, useRefusalNames } from '../glass/RefusalLine.tsx';
 import { Layers } from '../glass/layer.tsx';
 import { deliveryMs, landing, pulse, toHand, useFeel, type ActiveFeel, type Rect } from '../glass/motion.ts';
 import { PackArt } from './PackArt.tsx';
 import { PackContents, PackOdds } from './PackOdds.tsx';
 import { PackOpening } from './PackOpening.tsx';
 import { fixedNames, oddsGroups, packCards, packLine, packSize, moveWords, priceNote, soldWhy, unsoldOnTheirOwn } from './machine-words.ts';
-
-/* The refusal's words are the cards' (the play form says them too); the Vending Machine's tests and callers still reach them here. */
-export { plainRefusal };
 
 /** The slots the machine has: three rows of two, more when the machine holds more than that. */
 const MIN_SLOTS = 6;
@@ -337,7 +335,7 @@ function Machine({ items, status, picked, onPick, onAbout, onBuy, busy, drop, fe
         </div>
         {inPack ?? <div className="kb-vending-aura-in" aria-hidden="true" data-kb-art><span className="kb-vending-aura-slot" /><span className="kb-vending-aura-label" /></div>}
         <GlassButton kind="primary" className="kb-vending-buy" busy={busy} disabled={!picked} onClick={onBuy}>
-          <span className="kb-vending-buy-word">Buy</span>{' '}
+          <span className="kb-vending-buy-word kb-glass-display-face">Buy</span>{' '}
           {picked && <span className="kb-vending-buy-card">{picked.name} · {orbs(picked.price)}</span>}
         </GlassButton>
       </div>
@@ -356,7 +354,8 @@ function Machine({ items, status, picked, onPick, onAbout, onBuy, busy, drop, fe
 }
 
 export function Vending() {
-  const { api, instance, settings, ui, random } = useKayfa();
+  const { api, instance, settings, ui, chance } = useKayfa();
+  const names = useRefusalNames();
   const player = usePlayer();
   const location = useLocation();
   /*
@@ -465,7 +464,7 @@ export function Vending() {
     pressed.current.delete(account);
     /* The answer is the account's that pressed: for anyone signed in now it is not shown. */
     if (!bought.ok) {
-      change(account, () => ({ busy: false, outcome: { tone: 'refusal', text: plainRefusal(bought.error) } }));
+      change(account, () => ({ busy: false, outcome: { tone: 'refusal', text: bought.error } }));
       /* A price that moved, or a slot that sold out, is read again, so the machine shows what it is now. */
       void look();
       return;
@@ -559,18 +558,19 @@ export function Vending() {
               * purchase made politely, a refusal at once.
               */}
             <p className="kb-vending-fine kb-vending-outcome" role="status" aria-live="polite" data-kb-tone="done">{outcome?.tone === 'refusal' ? '' : outcome?.text ?? ''}</p>
-            <p className="kb-vending-fine kb-vending-outcome" role="alert" data-kb-tone="refusal">{outcome?.tone === 'refusal' ? outcome.text : ''}</p>
-            <p className="kb-vending-fine">The ghost estimate can't be spent. What you buy is private: nobody else sees it until you play it.</p>
+            {/* refusal-line: shows sentence() itself */}
+            <p className="kb-vending-fine kb-vending-outcome" role="alert" data-kb-tone="refusal">{outcome?.tone === 'refusal' ? sentence(outcome.text, names) : ''}</p>
+            <p className="kb-vending-fine">The ghost estimate can't be spent. What you buy is private: no other player sees it until you play it.</p>
           </CalmRegion>
         </section>
         <GlassLink ref={handLinkEl} to={handLink} className="kb-vending-hand kb-glass-skew">
-          <span className="kb-vending-hand-word kb-glass-upright">Your hand</span>{' '}
+          <span className="kb-vending-hand-word kb-glass-display-face kb-glass-upright">Your hand</span>{' '}
           <span className="kb-vending-hand-count kb-glass-upright kb-num">{picked && !short ? `${held} → ${held + arrives}` : held}</span>
         </GlassLink>
       </aside>
 
       <Machine
-        items={items} status={status} picked={picked} busy={busy} drop={drop} shopName={ui.copy.shopName} marquees={ui.copy.marquees} random={random ?? Math.random}
+        items={items} status={status} picked={picked} busy={busy} drop={drop} shopName={ui.copy.shopName} marquees={ui.copy.marquees} random={chance.random}
         onPick={(id) => change(account, () => ({ pickedId: id, outcome: null }))}
         onAbout={(id, button) => { aboutButton.current = button; setAbout(id); }}
         onBuy={() => void buy()}

@@ -24,7 +24,7 @@ import { ledgerWriter } from '../../functions/_shared/models/ledger.ts';
 /** This file needs a second Boss, which the real roster no longer has: its world is the placeholder fixtures'. */
 const instance = placeholderWorld(realInstance);
 
-const tiers = { strong: 'claude-opus-5-5', light: 'claude-haiku-5-5' };
+const tiers = { strong: 'claude-opus-5-5', steady: 'claude-sonnet-5-5', light: 'claude-haiku-5-5' };
 const roster = instance.system.roster;
 const OLD = instance.system.firstBoss;
 const MOD = instance.system.firstStaff[0]!;
@@ -80,6 +80,8 @@ test('the Boss is named and a mod quoted, the season is handed over, and the poo
   assert.equal(sql(`select count(*) from face_down where post = '${annPost}'`), '1', 'the trap is set face down on Ann\'s post');
 
   // ---- The season is handed over: OLD becomes a member, NEXT debuts as Boss. ----
+  // A player's mask that debuted in the season, so that its end writes results (the season began in 2000; the masks made now debuted after it).
+  sql(`select tests.character(tests.account('season-member'), 'Season Member', 'alpha', '2000-01-02')`);
   const before = sql(`select clock_timestamp()`);
   assert.equal(sql(`select reveal_season(starts_at + span_interval(setting('seasonLength'))) is not null from seasons where ends_at is null`), 't');
   assert.equal(sql(`select count(*) > 0 from season_results where season = (select id from seasons where ends_at is not null order by number desc limit 1)`), 't', 'the season\'s end wrote its results');
@@ -138,7 +140,7 @@ test('the Boss is named and a mod quoted, the season is handed over, and the poo
   assert.equal(reply.target_act_id, boPost, 'quoting the post that named it');
   assert.equal(reply.payload.body, words[OLD]);
   assert.equal(sql(`select c.staff from acts a join characters c on c.id = a.character where a.id = '${oldPick.post}'`), OLD);
-  assert.match(promptsFor[OLD] ?? '', new RegExp(`You are replying to Staffday Bo \\([a-z]+/[a-z]+\\): "${boPostBody.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`), 'the model was shown the post it quotes');
+  assert.match(promptsFor[OLD] ?? '', new RegExp(`Staffday Bo \\([a-z]+/[a-z]+\\) \\[post #\\d+\\] \\(answering\\)\\n${boPostBody.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`), 'the model was shown the post it quotes, whole, marked as the one it answers');
   const spend = JSON.parse(sql(`select to_jsonb(s) from pool_spends s where s.staff = '${OLD}' and s.day = '${day}'`));
   assert.equal(spend.post_act, oldPick.post);
   assert.equal(spend.trigger, 'named');

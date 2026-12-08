@@ -29,7 +29,9 @@ import { BannedNote } from '../composer/BannedNote.tsx';
 import { ThreadCtx } from '../thread/context.ts';
 import { usePoll, type PollView, type Polls } from './store.ts';
 import { ballotLine, closing } from './words.ts';
+import { RefusalLine } from '../glass/RefusalLine.tsx';
 import './poll.css';
+import { BoardButton } from '../button/BoardButton.tsx';
 
 /** The first names an option lists before "and N more". */
 export const NAMES_SHOWN = 8;
@@ -39,7 +41,7 @@ const MOST_MS = 2 ** 31 - 1;
 
 /**
  * `board` is the board whose bars bind a vote on this poll: left out, the thread screen's own board; the ORIGIN box passes null (the poll's board is not the spun thread's, and the
- * server refuses a barred ballot in its own words, shown in the foot).
+ * server refuses a barred ballot in its own words, shown in the foot). It is not the board being read: the foot's Spun into reads against the thread screen's board, in the box too.
  */
 export function Poll({ post, polls, board }: { readonly post: Id; readonly polls?: Polls | undefined; readonly board?: Id | null }) {
   const thread = useContext(ThreadCtx);
@@ -248,12 +250,12 @@ function PollBody({ view, store, board }: { readonly view: PollView; readonly st
         <div className="kb-poll-foot">
           {form && (
             <>
-              <button
-                type="button" className="kb-button" data-kb-size="small" data-kb-primary=""
+              <BoardButton
+                glyph="vote" type="button" size="small" primary
                 aria-disabled={busy || sel.length === 0 || (mine !== undefined && same(sel, mine.picks))}
                 onClick={(e) => { if (e.currentTarget.getAttribute('aria-disabled') !== 'true') void send(sel); }}
-              >{mine === undefined ? 'Vote' : 'Change ballot'} as {hud!.name}</button>
-              {mine !== undefined && <button type="button" className="kb-button" data-kb-size="small" aria-disabled={busy} onClick={() => void send([])}>Withdraw</button>}
+              >{mine === undefined ? 'Vote' : 'Change ballot'} as {hud!.name}</BoardButton>
+              {mine !== undefined && <BoardButton glyph="cancel" type="button" size="small" aria-disabled={busy} onClick={() => void send([])}>Withdraw</BoardButton>}
             </>
           )}
           {closed || hud === null || bannedUntil === null ? null : <BannedNote character={hud} until={bannedUntil} />}
@@ -264,9 +266,9 @@ function PollBody({ view, store, board }: { readonly view: PollView; readonly st
             <button type="button" className="kb-link-button" aria-expanded={spinning} onClick={() => setSpinning((s) => !s)}>Spin</button>
             {canClose && <button type="button" className="kb-link-button" aria-disabled={busy} onClick={() => void close()}>Close poll</button>}
           </span>
-          <SpunInto act={id} />
+          <SpunInto act={id} here={thread?.summary.board ?? null} />
           <span className="kb-visually-hidden" role="status" aria-live="polite">{said || (reading ? 'Reading the rest of the voters' : listed === 'reading' ? 'Reading the ballots' : '')}</span>
-          {refusal !== null && <p className="kb-poll-refusal" role="alert">{refusal}</p>}
+          {refusal !== null && <RefusalLine className="kb-poll-refusal">{refusal}</RefusalLine>}
         </div>
         {listing && (
           <div className="kb-poll-record">
@@ -286,8 +288,9 @@ function PollBody({ view, store, board }: { readonly view: PollView; readonly st
             )}
             {history?.ballots.length === 0 && <p className="kb-small">No ballots have been cast.</p>}
             {listed === 'reading' && <p className="kb-small">Reading the ballots…</p>}
+            {/* refusal-line: the screen's own sentence, never server text */}
             {listed === 'failed' && <p className="kb-small" role="alert">The ballots could not be read. Press Ballots to try again.</p>}
-            {history?.more === true && listed !== 'reading' && <button type="button" className="kb-button" data-kb-size="small" onClick={() => void readBallots(true)}>Show older ballots</button>}
+            {history?.more === true && listed !== 'reading' && <BoardButton glyph="down" type="button" size="small" onClick={() => void readBallots(true)}>Show older ballots</BoardButton>}
           </div>
         )}
       </fieldset>

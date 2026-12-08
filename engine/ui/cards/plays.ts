@@ -16,7 +16,7 @@ import { useKayfa } from '../context.tsx';
 import { BEYOND_POST, fallsOn, type BeyondPost, type CardRules } from '../../rules/cards.ts';
 import { localKey, singleEmoji } from '../../rules/emoji.ts';
 import { QUADRANTS, type Quadrant, type Settings, type Span } from '../../rules/types.ts';
-import type { CardPlay, CardUi, CardView, KitControl } from './types.ts';
+import type { CardPlay, CardUi, CardView, KitControl, LocalKind, Opening } from './types.ts';
 import { endsWords, keptEndedWords } from './marks.ts';
 import { backoff, REPEAT_TRIES } from './tails.ts';
 
@@ -37,7 +37,7 @@ export const backOver = (back: CardPlay, now: number): boolean => back.endsAt !=
 
 /** Whether a sprung back's lockout is still live: its spring locked someone out (`revealed.until`), that end is ahead, and no admin ended it (`reversed`). The one rule `inForce` and `playOver` read. */
 export const lockoutLive = (play: CardPlay, now: number): boolean =>
-  play.revealed?.until !== undefined && Date.parse(play.revealed.until) > now && !play.reversed;
+  play.revealed?.until !== undefined && Date.parse(play.revealed.until) > now && !play.reversed && !play.opened;
 
 /**
  * The plays a post shows: all but a card back whose time has passed with nothing springing it, or that its setter took back, which is gone, as the server drops it
@@ -53,10 +53,10 @@ export function shownPlays(plays: readonly CardPlay[], now: number): readonly Ca
  * that can come after a moment (an admin's end, a cutting card's cut). `untaken` is no such state (a play that never took never did, then or now), so it is kept. The same array where nothing changes.
  */
 export function asThen(plays: readonly CardPlay[], then: ReadonlySet<Id> | undefined): readonly CardPlay[] {
-  if (then === undefined || !plays.some((p) => (p.reversed || p.cut) && then.has(p.id))) return plays;
+  if (then === undefined || !plays.some((p) => (p.reversed || p.opened || p.cut) && then.has(p.id))) return plays;
   return plays.map((p) => {
-    if (!(p.reversed || p.cut) || !then.has(p.id)) return p;
-    const { reversed: _reversed, cut: _cut, ...kept } = p;
+    if (!(p.reversed || p.opened || p.cut) || !then.has(p.id)) return p;
+    const { reversed: _reversed, opened: _opened, cut: _cut, ...kept } = p;
     return kept;
   });
 }
@@ -96,6 +96,13 @@ export function withHandedOut(plays: readonly CardPlay[]): readonly CardPlay[] {
   return plays.map((p) => (counts.has(p.id) ? { ...p, handedOut: counts.get(p.id)! } : p));
 }
 
+/** A payload's `tally` as the counts a play was made on: an object whose values are all non-negative integers, else nothing. */
+function tallyAtOf(raw: unknown): { readonly tallyAt?: Readonly<Record<string, number>> } {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return {};
+  const counts = Object.entries(raw);
+  return counts.every(([, n]) => typeof n === 'number' && Number.isInteger(n) && n >= 0) ? { tallyAt: Object.fromEntries(counts) as Record<string, number> } : {};
+}
+
 /**
  * A card play, from its card Act or its set Act (a card back); null for any other Act, or a card Act with no card in it. A spring
  * is no play of its own: `Plays.add` reveals the back it names.
@@ -132,6 +139,7 @@ export function playOf(act: Act): CardPlay | null {
     ...(act.untaken === true ? { untaken: true as const } : {}),
     ...(typeof act.payload.drive === 'string' ? { drive: act.payload.drive } : {}),
     ...(typeof act.payload.drawn === 'string' ? { drawn: act.payload.drawn } : {}),
+    ...(tallyAtOf(act.payload.tally)),
     ...(typeof act.payload.targetName === 'string' ? { targetName: act.payload.targetName } : {}),
     ...(handedBackOf(act.payload.handedBack)),
     ...(pierceOf(act.payload.pierce)),
@@ -151,13 +159,16 @@ export function playOf(act: Act): CardPlay | null {
  */
 export const homeOf = (play: Pick<CardPlay, 'post' | 'on'>): Id => play.on ?? play.post;
 
+/** Whether a play is up on its post's own reach: not a reach beyond the post, caught, ended, cut, untaken or face down. What `PostEffects` draws, and what `useRowFilling` lays a layer for. */
+export const actsOnPost = (p: CardPlay): boolean => !p.caught && !p.reversed && !p.opened && !p.cut && !p.untaken && !p.faceDown && !p.reach;
+
 /**
  * The plays in force: all but a play an admin ended (`reversed`: its layer is off), a play that did not take (`untaken`: its text never
  * arrived, and it was refunded), a play that is over when it lands (`instant`: a heart, an Unban), a fall a filing has spent (`spent`) and a play beyond a post whose end has passed (it ends on its timer, its way out). A Use's end on a post is the Lens's to say ("has ended"), so it is kept. What counts layers, offers
  * a card or pins a thread reads this; the marks and the Lens read `markedPlays`, which keeps an ended play on a post to say so.
  */
 export function livePlays(plays: readonly CardPlay[], now: number): readonly CardPlay[] {
-  const live = plays.filter((p) => !p.reversed && !p.cut && !p.untaken && !p.instant && !p.spent && !(p.reach && p.ends !== undefined && Date.parse(p.ends) <= now));
+  const live = plays.filter((p) => !p.reversed && !p.opened && !p.cut && !p.untaken && !p.instant && !p.spent && !(p.reach && p.ends !== undefined && Date.parse(p.ends) <= now));
   return live.length === plays.length ? plays : live;
 }
 
@@ -169,7 +180,7 @@ export function livePlays(plays: readonly CardPlay[], now: number): readonly Car
  * It agrees with `endable` (`engine/ui/cards/Lens.tsx`) on every face-up play that is neither `instant` nor `spent`, which `endable` does not read.
  */
 export function inForce(play: CardPlay, now: number, keeps: boolean): boolean {
-  if (play.reversed || play.caught !== undefined) return false;
+  if (play.reversed || play.opened || play.caught !== undefined) return false;
   /* A sprung back is over, unless its spring locked someone out and that lockout is still live (the owner, #984: Set, then Up now, then Ended). */
   if (play.faceDown && play.revealed) return lockoutLive(play, now);
   if (play.faceDown) return play.takenBack === undefined && !backOver(play, now);
@@ -184,7 +195,7 @@ export function inForce(play: CardPlay, now: number, keeps: boolean): boolean {
  * In a moment, a play named there is judged as it stood: its timed end does not count.
  */
 export function playOver(p: CardPlay, now: number, keeps: ReadonlySet<string>, then?: ReadonlySet<Id>): boolean {
-  if (p.caught || p.reversed || p.cut || p.untaken || p.instant || p.spent) return true;
+  if (p.caught || p.reversed || p.opened || p.cut || p.untaken || p.instant || p.spent) return true;
   if (p.revealed && !((then?.has(p.id) && p.revealed.until !== undefined) || lockoutLive(p, now))) return true;
   if (then?.has(p.id)) return false;
   return p.ends !== undefined && Date.parse(p.ends) <= now && !keeps.has(p.card);
@@ -235,7 +246,7 @@ export const kindSpent = (plays: readonly CardPlay[], now: number, keeps: Readon
  * `livePlays` is what draws.
  */
 export function stackPlays(plays: readonly CardPlay[], now: number): readonly CardPlay[] {
-  const held = plays.filter((p) => !p.reversed && !p.cut && !p.untaken && !p.instant && !(p.reach && p.ends !== undefined && Date.parse(p.ends) <= now));
+  const held = plays.filter((p) => !p.reversed && !p.opened && !p.cut && !p.untaken && !p.instant && !(p.reach && p.ends !== undefined && Date.parse(p.ends) <= now));
   return held.length === plays.length ? plays : held;
 }
 
@@ -247,7 +258,7 @@ export function stackPlays(plays: readonly CardPlay[], now: number): readonly Ca
  * is drawn on every postbit of the character, so a strip on a post's own postbit gives that post's date (`postAt`) and an ended one is kept only where the post was written while it was up (`fallsOn`).
  */
 export function markedPlays(plays: readonly CardPlay[], now: number, keeps: ReadonlySet<string> = NO_KEYS, postAt?: string): readonly CardPlay[] {
-  const marked = plays.filter((p) => !(p.reach && (p.reversed || p.cut || (p.ends !== undefined && Date.parse(p.ends) <= now && (!keeps.has(p.card) || (p.reach === 'character' && postAt !== undefined && !fallsOn({ at: p.playedAt, ends: p.ends }, { at: postAt }, true, new Date(now))))))));
+  const marked = plays.filter((p) => !(p.reach && (p.reversed || p.opened || p.cut || (p.ends !== undefined && Date.parse(p.ends) <= now && (!keeps.has(p.card) || (p.reach === 'character' && postAt !== undefined && !fallsOn({ at: p.playedAt, ends: p.ends }, { at: postAt }, true, new Date(now))))))));
   return marked.length === plays.length ? plays : marked;
 }
 
@@ -263,7 +274,7 @@ export const keepingKeys = (cards: readonly Pick<CardRules, 'key' | 'keeps'>[]):
  */
 export function playsFallingOn(plays: readonly CardPlay[], post: { readonly createdAt: string }, keeps: ReadonlySet<string>, now: number): readonly CardPlay[] {
   const at = new Date(now);
-  const falling = plays.filter((p) => !p.reversed && !p.cut && !p.untaken && fallsOn({ at: p.playedAt, ...(p.ends !== undefined ? { ends: p.ends } : {}) }, { at: post.createdAt }, keeps.has(p.card), at));
+  const falling = plays.filter((p) => !p.reversed && !p.opened && !p.cut && !p.untaken && fallsOn({ at: p.playedAt, ...(p.ends !== undefined ? { ends: p.ends } : {}) }, { at: post.createdAt }, keeps.has(p.card), at));
   return falling.length === plays.length ? plays : falling;
 }
 
@@ -290,16 +301,7 @@ export function useAt(ends: readonly number[]): number {
 /** The plays a card of the rules reaches nothing beyond a post with, still in force on their post: not caught, not a card back, not reversed by an admin, not one that did not take. */
 const standing = (p: CardPlay): boolean => !p.caught && !p.faceDown && !p.untaken && !p.reach;
 
-/** A reaction a card added to one post (a `reaction` card's play, card notes Part 3): the key it is tallied under, its emoji and the quadrant it scores in. */
-export interface LocalKind {
-  /** `x-` and the emoji's code points (`localKey`): what a tally and `react` carry. */
-  readonly key: string;
-  readonly emoji: string;
-  readonly quadrant: Quadrant;
-  readonly play: Id;
-  /** An admin ended its play: the kind is no longer offered, and what it earned stays counted. */
-  readonly ended: boolean;
-}
+export type { LocalKind };
 
 /**
  * The post-local reaction kinds a post's plays of a `reaction` card add, in play order, each once: a play that was caught, did not take or holds a
@@ -314,7 +316,7 @@ export function localKindsOf(plays: readonly CardPlay[], cards: readonly Pick<Ca
     if (emoji === null || quadrant === undefined) continue;
     const key = localKey(emoji);
     if (out.some((k) => k.key === key)) continue;
-    out.push({ key, emoji, quadrant, play: p.id, ended: p.reversed === true || p.cut !== undefined });
+    out.push({ key, emoji, quadrant, play: p.id, ended: p.reversed === true || p.opened === true || p.cut !== undefined });
   }
   return out;
 }
@@ -325,8 +327,16 @@ export interface BlindPlay { readonly play: Id; readonly caster: Id | null; read
 /** The plays on a post that hide its reaction totals now: a `totals` veil, in force, whose end is still ahead. */
 export function blindPlaysOf(plays: readonly CardPlay[], cards: readonly Pick<CardRules, 'key' | 'veil'>[], now: number): readonly BlindPlay[] {
   return plays
-    .filter((p) => standing(p) && !p.reversed && !p.cut && p.ends !== undefined && Date.parse(p.ends) > now && cards.some((c) => c.key === p.card && c.veil === 'totals'))
+    .filter((p) => standing(p) && !p.reversed && !p.opened && !p.cut && p.ends !== undefined && Date.parse(p.ends) > now && cards.some((c) => c.key === p.card && c.veil === 'totals'))
     .map((p) => ({ play: p.id, caster: p.caster, ends: p.ends! }));
+}
+
+/**
+ * Whether a post's reaction totals are withheld from a reader: a blind play stands on the post and the reader is neither its author's player nor a caster of one. The one place it is
+ * stated: the reactions row (`useReactionChips`) hides the totals by it, and an effect is given `tally: null` by it, so the two cannot drift.
+ */
+export function totalsWithheld(blind: readonly BlindPlay[], isAuthor: boolean, isCaster: boolean): boolean {
+  return blind.length > 0 && !(isAuthor || isCaster);
 }
 
 /**
@@ -356,8 +366,28 @@ function springOf(act: Act): { readonly set: Id; readonly card: string; readonly
 const takeBackOf = (act: Act): { readonly set: Id; readonly at: string } | null =>
   act.kind === 'take_back' && typeof act.payload.set === 'string' ? { set: act.payload.set, at: act.createdAt } : null;
 
-/** The play a `card_end` Act ends, or null for any other Act. */
-const endOf = (act: Act): Id | null => (act.kind === 'card_end' && typeof act.targetActId === 'string' ? act.targetActId : null);
+/** The play a `card_end` Act (or the `open_gift` that opens a box) ends, or null for any other Act. */
+const endOf = (act: Act): Id | null => ((act.kind === 'card_end' || act.kind === 'open_gift') && typeof act.targetActId === 'string' ? act.targetActId : null);
+/** How an end ended its play: an admin's `card_end` marks it `reversed`; the post's author's `open_gift` marks the box `opened`, which no reader calls an admin's end (#1269). */
+const endMark = (act: Act): { readonly reversed: true } | { readonly opened: true; readonly opening?: Opening } => {
+  if (act.kind !== 'open_gift') return { reversed: true as const };
+  const opening = openingOf(act);
+  return { opened: true as const, ...(opening ? { opening } : {}) };
+};
+/**
+ * What an open Act says about the box it opened (gear in the giftbox design, section 4): when, by whom, how it came out and what was inside, all public. An open Act from before the payload named `inside`
+ * says nothing of it, so it sets no opening and the Lens keeps its plain words.
+ */
+export function openingOf(act: Act): Opening | undefined {
+  if (act.kind !== 'open_gift') return undefined;
+  const p = act.payload as { did?: unknown; inside?: unknown; why?: unknown };
+  const inside = p.inside as { card?: unknown; gear?: unknown; became?: unknown } | null | undefined;
+  if (typeof inside !== 'object' || inside === null || act.character === null) return undefined;
+  if (p.did !== 'landed' && p.did !== 'returned' && p.did !== 'given') return undefined;
+  const held = typeof inside.card === 'string' ? { card: inside.card, ...(typeof inside.became === 'string' ? { became: inside.became } : {}) } : typeof inside.gear === 'string' ? { gear: inside.gear } : undefined;
+  if (!held) return undefined;
+  return { at: act.createdAt, by: act.character, did: p.did, inside: held, why: typeof p.why === 'string' && p.why !== '' ? p.why : null };
+}
 
 /** Layer first, then when it was played, then its id: the order plays are laid over a post, the first innermost. */
 export const inPlayOrder = (a: CardPlay, b: CardPlay): number =>
@@ -450,6 +480,8 @@ export interface Plays {
   setStates(states: Readonly<Record<Id, EffectState>>): boolean;
   /** Mark each of these plays reversed in place, as its `card_end` would (one not held yet is remembered, as an early `card_end` is); true when a play was marked or newly remembered. */
   setEnded(plays: readonly Id[]): boolean;
+  /** These boxes were opened by their post's author (a page that lost them from its list cannot say whether an admin ended them or an open did; `cardEnds` can): each is marked opened in place, replacing the admin's end `setEnded` assumed; true when any changed. */
+  setOpened(plays: readonly Id[], openings?: Readonly<Record<Id, Opening>>): boolean;
   /** A filing spent these Take the Fall plays (the thread page's `spent`): each is marked spent in place, stays a mark and is no longer live. One for a play not here is kept for when it is; true when any was new. */
   setSpent(plays: readonly Id[]): boolean;
   /** The reader released themselves from these plays. */
@@ -524,6 +556,10 @@ export function createPlays(): Plays {
   const takenBacks = new Map<Id, string>();
   /* The plays an admin ended: a `card_end` that arrived before its play is kept here for when the play does. */
   const ended = new Set<Id>();
+  /* The boxes the post's author opened (an `open_gift` that arrived before its box is kept here too): over, though no admin ended them, and never in `ended`, which names an admin's ends. */
+  const opened = new Set<Id>();
+  /* What each open Act said of its box (`openingOf`), kept beside `opened` for a box that arrives after its open. */
+  const openings = new Map<Id, Opening>();
   /* Every cutting play of a Gimmick, by the Gimmick play's id, in the order they arrived (one that came before its Gimmick is kept for when it does): the first one an admin has not ended is what cut it. */
   const cutters = new Map<Id, { readonly by: Id; readonly card: string }[]>();
   /* Each cutting play's Gimmick, by the cutting play's id. */
@@ -630,14 +666,16 @@ export function createPlays(): Plays {
         /* A card_end marks its play reversed in place, keeping its place in the billing; one that comes first is held. */
         const target = endOf(act);
         if (target !== null) {
-          ended.add(target);
+          (act.kind === 'open_gift' ? opened : ended).add(target);
+          const opening = openingOf(act);
+          if (opening) openings.set(target, opening);
           /* The end of a spring (a lockout) ends the back it sprang from. */
           const marked = setOfSpring.get(target) ?? target;
           const home = postOf.get(marked);
           const own = home === undefined ? undefined : byPost.get(home);
           const was = own?.get(marked);
-          if (own && was && !was.reversed) {
-            own.set(marked, { ...was, reversed: true });
+          if (own && was && !was.reversed && !was.opened) {
+            own.set(marked, { ...was, ...endMark(act) });
             touched.add(home!);
           }
           clearCut(target, touched);
@@ -670,7 +708,7 @@ export function createPlays(): Plays {
             if (mine && was && was.cut?.by !== mark.by) { mine.set(was.id, { ...was, cut: mark }); touched.add(at!); }
           }
         }
-        const withEnd = ended.has(found.id) || (early !== undefined && ended.has(early.spring)) ? { ...withTaken, reversed: true as const } : withTaken;
+        const withEnd = ended.has(found.id) || (early !== undefined && ended.has(early.spring)) ? { ...withTaken, reversed: true as const } : opened.has(found.id) ? { ...withTaken, opened: true as const, ...(openings.has(found.id) ? { opening: openings.get(found.id)! } : {}) } : withTaken;
         const withSpent = spentPlays.has(found.id) ? { ...withEnd, spent: true as const } : withEnd;
         const cutNow = cutOf(found.id);
         const play = cutNow ? { ...withSpent, cut: cutNow } : withSpent;
@@ -708,15 +746,35 @@ export function createPlays(): Plays {
       const touched = new Set<Id>();
       let remembered = false;
       for (const target of next) {
-        if (!ended.has(target)) { ended.add(target); remembered = true; }
+        if (!ended.has(target) && !opened.has(target)) { ended.add(target); remembered = true; }
         const home = postOf.get(target);
         const own = home === undefined ? undefined : byPost.get(home);
         const was = own?.get(target);
-        if (own && was && !was.reversed) {
+        if (own && was && !was.reversed && !was.opened) {
           own.set(target, { ...was, reversed: true });
           touched.add(home!);
         }
         clearCut(target, touched);
+      }
+      changed(touched);
+      return remembered || touched.size > 0;
+    },
+    setOpened(next, said) {
+      const touched = new Set<Id>();
+      let remembered = false;
+      for (const target of next) {
+        if (!opened.has(target)) { opened.add(target); remembered = true; }
+        const opening = said?.[target];
+        if (opening && !openings.has(target)) { openings.set(target, opening); remembered = true; }
+        ended.delete(target);
+        const home = postOf.get(target);
+        const own = home === undefined ? undefined : byPost.get(home);
+        const was = own?.get(target);
+        if (own && was && (!was.opened || (was.opening === undefined && opening !== undefined))) {
+          const { reversed: _reversed, ...rest } = was;
+          own.set(target, { ...rest, opened: true, ...(opening ? { opening } : {}) });
+          touched.add(home!);
+        }
       }
       changed(touched);
       return remembered || touched.size > 0;
@@ -869,6 +927,11 @@ export function useRewound(plays: Plays, post: Id): Rewound | null {
   return useMemo(() => rewoundOf(here, Math.max(now, api.now()), keeps), [here, now, api, keeps]);
 }
 
+/** The plays a live rewind does not let show on its post, or the rewind's own while "The present" is shown: not ended, only not drawn (`PostEffects`, and the row's fill layers). */
+export function hiddenByRewind(rewound: Rewound | null, presenting: boolean): ReadonlySet<Id> {
+  return new Set(presenting && rewound ? [rewound.rewind.play] : rewound?.hidden.map((p) => p.id));
+}
+
 /** A card's view on a post (`Plays.view`): what reads it is drawn again when it changes, and nothing else is. */
 export function useCardView(plays: Plays, post: Id, card: string): CardView | null {
   return useSyncExternalStore((l) => plays.subscribe(post, l), () => plays.view(post, card));
@@ -900,7 +963,7 @@ export async function readPlays(api: KayfaApi, plays: Plays, posts: readonly Id[
   plays.setCounts(read.counts);
   await readEffects(api, plays, acts, cards);
   /* The plays' ends ride in the read for the store; they are no plays, so no tally, reaction or caster is read for one. */
-  return acts.filter((a) => a.kind !== 'card_end');
+  return acts.filter((a) => a.kind !== 'card_end' && a.kind !== 'open_gift');
 }
 
 /**
@@ -989,5 +1052,5 @@ export async function readAbove(api: KayfaApi, plays: Plays, characters: readonl
  * default case draws the words in `PostEffects`) and the ORIGIN box both ask `holdsEffects`, so the kinds that wear an
  * effect, and so carry marks, are one list.
  */
-const WITHOUT_EFFECTS: ReadonlySet<ActKind> = new Set<ActKind>(['card', 'unmask', 'announce', 'tally', 'reveal', 'move', 'move_end', 'move_keep', 'set', 'take_back', 'spring', 'update', 'card_end', 'visit', 'visit_join', 'visit_end', 'report', 'report_verdict', 'intercept', 'infraction', 'ban', 'appeal', 'appeal_ruling', 'donation', 'draw', 'wash', 'poll', 'ballot', 'poll_close']);
+const WITHOUT_EFFECTS: ReadonlySet<ActKind> = new Set<ActKind>(['card', 'unmask', 'announce', 'tally', 'reveal', 'move', 'move_end', 'move_keep', 'set', 'take_back', 'spring', 'update', 'card_end', 'visit', 'visit_join', 'visit_end', 'report', 'report_verdict', 'intercept', 'infraction', 'ban', 'appeal', 'appeal_ruling', 'donation', 'draw', 'wash', 'poll', 'ballot', 'poll_close', 'open_gift']);
 export const holdsEffects = (kind: ActKind): boolean => !WITHOUT_EFFECTS.has(kind);

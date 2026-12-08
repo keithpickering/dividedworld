@@ -66,7 +66,8 @@ export async function controlsWithoutFocusIndicator(page: Page, limit = 400): Pr
  * Arms the card whose button's name matches `name`, in the hand's dialog, which is already open, the way a player does on either layout
  * (docs/plans/2026-11-13-phone-hand-design.md, section 3). On the Main board a click arms it. On the phone a pointer click on a card that is
  * not the middle one only brings it to the middle, so the card is tapped, its row item is waited on for `data-kb-middle`, and it is tapped
- * once more: a click on the middle card arms it and closes the hand.
+ * once more: a click on the middle card arms it and closes the hand. It waits on what the hand says while it moves (`data-kb-dealing`, `data-kb-aiming`)
+ * before a press, and on what it says after one (the card's `aria-pressed`, or the hand put away); it never presses a second time to make up for a first.
  */
 export async function armCard(page: Page, name: RegExp): Promise<void> {
   const hand = page.getByRole('dialog', { name: 'Your hand' });
@@ -74,9 +75,23 @@ export async function armCard(page: Page, name: RegExp): Promise<void> {
   await expect(hand).not.toHaveAttribute('data-kb-dealing', '', { timeout: 10_000 });
   const card = hand.getByRole('button', { name }).first();
   const item = card.locator('xpath=ancestor::li[1]');
+  const row = item.locator('xpath=ancestor::ul[1]');
+  /* A row on its way to a card says so (`data-kb-aiming`), and no card is pressed while it is. */
+  await expect(row).not.toHaveAttribute('data-kb-aiming', '', { timeout: 15_000 });
   if (await page.locator('html').getAttribute('data-kb-layout') === 'phone' && (await item.getAttribute('data-kb-middle')) === null) {
     await card.click();
     await expect(item).toHaveAttribute('data-kb-middle', '');
+    /* The row eases to the card, and names it the middle halfway there. The second press waits for the row to say it has landed
+       (`data-kb-aiming` leaves it, Hand.tsx): Playwright scrolls a target into view before it presses, and that scroll, landing mid-ease,
+       stops the row where it began, so the press met the card the row had left and only brought this one back to the middle, arming nothing. */
+    await expect(row).not.toHaveAttribute('data-kb-aiming', '', { timeout: 15_000 });
+    await expect(item).toHaveAttribute('data-kb-middle', '');
   }
   await card.click();
+  /* The press is judged by what the hand then says, never by a second press: the card reports itself armed (`aria-pressed`), or the hand is put away,
+     which is what arming does (Hud.tsx `pick`), and the post then offers its Play button. A hand left open with the card unarmed fails here, saying so. */
+  await expect(async () => {
+    const armed = await hand.getByRole('button', { name, pressed: true }).count();
+    expect(armed > 0 || !(await hand.isVisible()), 'the card was pressed and the hand shows it neither armed nor put away').toBe(true);
+  }).toPass({ timeout: 10_000 });
 }

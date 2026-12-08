@@ -1,14 +1,14 @@
 /**
  * Whoops!'s drawing (cards plan Task 5; design section 11), as a reader and the post's author meet it.
  * jsdom has no layout and no canvas, so the body's box is stubbed (the cell's client size; its rects sit at 0, 0) and the model the component
- * keeps (which layers are live, how much of each is washed, which lines are read) is read from the
+ * keeps (which layers are live, how much of each is washed, what its cover answers) is read from the
  * attributes it publishes; the pure rules behind them are scrub.test.ts's, and the pixels are the board
  * match's and e2e/whoops.spec.ts's.
  */
 import { act, createEvent, fireEvent, screen, within } from '@testing-library/react';
 import { useState, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import type { CardPlay, CardView, EffectProps, KitControl } from '../../../../engine/ui/cards/types.ts';
+import type { CardPlay, CardView, EffectProps, KitControl, Obscured } from '../../../../engine/ui/cards/types.ts';
 import type { Act, EffectState } from '../../../../engine/ui/data/api.ts';
 import { sameView } from '../../../../engine/ui/cards/plays.ts';
 import { Kit } from '../../../../engine/ui/cards/Kit.tsx';
@@ -23,6 +23,7 @@ import { cursor } from './cursor.ts';
 import { MAX_CANVAS_PX, paintSplat } from './paint.ts';
 import { decodePoints, packStroke } from './points.ts';
 import { BRUSH_PX, LayerInk, PEN_PX, ROW_PX, brushOf, coveredLines, fits, fitStroke, minStepOf, type Pt, type Stroke } from './scrub.ts';
+import { IDLE_MS } from '../sponge/useSponge.ts';
 import { DESIGN, THRESHOLD, makeSplat, unitPx, type Box } from './splat.ts';
 import { bandGrid, strokesInto } from './field.ts';
 import * as suds from './suds.ts';
@@ -30,7 +31,18 @@ import { createClaims } from '../../../../engine/ui/cards/claims.ts';
 
 /* The suds and the drawn cursor are their own modules' (suds.test.ts, cursor.test.tsx): here the effect is seen to call them. */
 vi.mock('./suds.ts', () => ({ register: vi.fn(), unregister: vi.fn(), wash: vi.fn(), puff: vi.fn() }));
-vi.mock('./cursor.ts', () => ({ cursor: { over: vi.fn(), press: vi.fn(), leave: vi.fn() } }));
+vi.mock('./cursor.ts', () => ({ cursor: { over: vi.fn(), press: vi.fn(), leave: vi.fn(), warm: vi.fn() }, canShow: () => true }));
+/* The sounds are the sponge hook's and the sound stack's (useSponge.test.tsx): the world these tests mount has no instance sounds, so here the effect is seen to ask for them. */
+const sounds = vi.hoisted(() => ({
+  now: {
+    play: vi.fn(async (_key: string, _opts?: unknown) => null),
+    loop: vi.fn((_key: string, _o: unknown) => ({ setGain: vi.fn(), setRate: vi.fn(), setTone: vi.fn(), stop: vi.fn() })),
+    caption: vi.fn(),
+    holdCaption: vi.fn(),
+    releaseCaption: vi.fn(),
+  },
+}));
+vi.mock('../../../../engine/ui/audio/sound.ts', async (original) => ({ ...(await original<typeof import('../../../../engine/ui/audio/sound.ts')>()), useSound: () => sounds.now, useWarmSounds: () => undefined }));
 /* The splat's painter is the config form's preview now: nothing in a post's drawing calls it, and a test says so. */
 vi.mock('./paint.ts', async (importOriginal) => {
   const real = await importOriginal<typeof import('./paint.ts')>();
@@ -90,6 +102,8 @@ beforeEach(() => {
   frameBox = null;
   vi.clearAllMocks();
   seam.client = null;
+  /* The default client is made for each test: its one-frame-at-a-time queue holds a flag for a frame it asked for, and a test that ends before that frame runs (a real-timer test's real frame, or a fake one the clock let go) would leave the flag set and every later test's builds waiting for it. Its pace, learned from the clocks of earlier tests, goes too. */
+  seam.real = null;
   /* The body's box (the cell in the thread, the frame in the ORIGIN box); jsdom lays nothing out, so every rect is at 0, 0 and the frame sits at the cell's corner. */
   Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get(this: HTMLElement) { return this.classList?.contains('kb-whoops-frame') && frameBox ? frameBox.w : isBox(this) ? boxNow().w : 0; } });
   Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get(this: HTMLElement) { return this.classList?.contains('kb-whoops-frame') && frameBox ? frameBox.h : isBox(this) ? boxNow().h : 0; } });
@@ -149,14 +163,20 @@ interface Options {
   readonly nested?: boolean;
 }
 
+/** The covers each mounted effect has said, by its root: what a test asks where the old hidden copy of the lines was read. */
+const coversOf = new WeakMap<HTMLElement, (Obscured | null)[]>();
+
 function mount(o: Options = {}) {
   const save = o.save ?? vi.fn(ok as unknown as EffectProps['save']);
   /* The engine draws the card's controls from the view the effect publishes (Kit.tsx); this host does the same beside the effect, so a test presses what a player would. */
   const shown: (CardView | null)[] = [];
+  /* Every cover the effect says to the engine (`EffectProps.obscure`), in order; the last is the one in force. */
+  const covers: (Obscured | null)[] = [];
   let say: (view: CardView | null) => void = () => {};
   const show: EffectProps['show'] = (view) => { shown.push(view); say(view); };
   const props: EffectProps = {
-    post: POST, plays: plays(o.layers ?? 1), states: o.states ?? {}, released: new Set(), written: new Map(), reader: { author: o.author ?? false, caster: false },
+    covered: false, settling: () => {}, obscure: (cover) => { covers.push(cover); },
+    post: POST, plays: plays(o.layers ?? 1), states: o.states ?? {}, released: new Set(), written: new Map(), tally: null, reader: { author: o.author ?? false, caster: false },
     place: o.place ?? 'thread', reach: 'post', still: o.still ?? false, moment: o.moment ?? null, save, release: async (play) => ({ ok: true, value: { play, releasedAt: '' } }), show, met: o.met ?? (() => {}), ink: createClaims().at('post:whoops', 0), holdScreen: () => {}, marks: null, nameOf: o.nameOf ?? ((c) => CASTERS[c ?? ''] ?? 'A character'), give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null, children: <p>{textOf(layoutLines)}</p>,
   };
   /* The saved states arrive from outside, as another device's save is heard: the host holds them and lets a test push a new set. */
@@ -188,7 +208,8 @@ function mount(o: Options = {}) {
   }
   const world = renderInWorld(<Host />, { settings: { cardSettings: o.clean === null ? {} : { 'whoops.clean': o.clean ?? 95 } } });
   const root = world.container.querySelector('.kb-whoops') as HTMLElement;
-  return { ...world, shown, save: save as ReturnType<typeof vi.fn>, root, frame: world.container.querySelector('.kb-whoops-frame') as HTMLElement, cell: world.container.querySelector('.kb-act-main') as HTMLElement, area: world.container.querySelector('.kb-origin-area') as HTMLElement, hear: (next: Record<string, EffectState>) => act(() => push(next)), replay: () => act(() => replay()), edit: () => act(() => edit()) };
+  coversOf.set(root, covers);
+  return { ...world, shown, covers, save: save as ReturnType<typeof vi.fn>, root, frame: world.container.querySelector('.kb-whoops-frame') as HTMLElement, cell: world.container.querySelector('.kb-act-main') as HTMLElement, area: world.container.querySelector('.kb-origin-area') as HTMLElement, hear: (next: Record<string, EffectState>) => act(() => push(next)), replay: () => act(() => replay()), edit: () => act(() => edit()) };
 }
 
 /**
@@ -226,7 +247,20 @@ function sight(start: { post?: boolean; bands?: (band: number) => boolean } = {}
 /** The washed share of each layer, as the component publishes it. */
 const washed = (root: HTMLElement) => root.dataset.kbWashed!.split(' ').map(Number);
 const states = (root: HTMLElement) => root.dataset.kbLayers!.split(' ');
-const readout = (root: HTMLElement) => root.querySelector('[data-kb-readout]')?.textContent ?? '';
+/** The cover in force on a mounted effect: the last one said, or null when it covers nothing. */
+const coverOf = (root: HTMLElement): Obscured | null => coversOf.get(root)!.at(-1) ?? null;
+/** Whether a line of the post is under the cover in force, judged as the ink is judged for the lines (half of its length or more): where a screen reader's hidden copy used to say so. */
+function lineCovered(root: HTMLElement, line: number, lineHeight = LINE_PX): boolean {
+  const cover = coverOf(root);
+  if (!cover) return false;
+  let under = 0;
+  const ACROSS = 51;
+  for (let k = 0; k < ACROSS; k++) {
+    const [x, y] = px(k / (ACROSS - 1), ((line + 0.5) * lineHeight) / boxNow().h);
+    if (cover.at(x, y)) under++;
+  }
+  return under / ACROSS >= 0.5;
+}
 
 /** The brush a reader's 30px drag makes on this screen's box, as the model keeps it. */
 const brush = () => brushOf(BRUSH_PX, boxNow());
@@ -823,33 +857,103 @@ describe('the keyboard path', () => {
   }, 60_000);
 });
 
-describe('what a screen reader is given', () => {
-  test('a line under ink is hidden from a screen reader as it is from the eye, and the lines clear of it are read', () => {
+describe('what the ink covers, and what a screen reader is given', () => {
+  test('the words are never inert: the card says what its ink covers, a line under it is covered and the lines clear of it are not', () => {
     layoutLines = TEXT_LINES;
     const { root } = mount();
     const layout = root.querySelector('[data-kb-whoops-layout]') as HTMLElement;
-    expect(layout).toHaveAttribute('inert');
-    const covered = coveredLine(inkOf(0)).line;
-    const text = readout(root);
-    expect(text).not.toContain(nameOfLine(covered));
-    /* The splat covers the whole body, so some lines are clear and some are not. */
-    expect(text).toContain('alpha beta gamma');
-    expect(text.length).toBeLessThan(textOf(TEXT_LINES).length);
+    expect(layout).not.toHaveAttribute('inert');
+    expect(root.querySelector('[data-kb-readout]'), 'there is no hidden copy of the lines').toBeNull();
+    expect(layout).toHaveTextContent(nameOfLine(0));
+    const lines = Array.from({ length: TEXT_LINES }, (_, k) => lineCovered(root, k));
+    /* The splat covers part of the body, so some lines are clear and some are not. */
+    expect(lines).toContain(true);
+    expect(lines).toContain(false);
+    expect(lineCovered(root, coveredLine(inkOf(0)).line)).toBe(true);
+  });
+
+  test('with ink on every line the layout is still never inert', () => {
+    layoutLines = 4;
+    boxHeight = 4 * LINE_PX;
+    const { root } = mount({ layers: 3 });
+    const layout = root.querySelector('[data-kb-whoops-layout]') as HTMLElement;
+    expect(Array.from({ length: 4 }, (_, k) => lineCovered(root, k)).every(Boolean), 'every line is under ink').toBe(true);
+    expect(layout).not.toHaveAttribute('inert');
+  });
+
+  test('obscure is given a cover while ink is live, and null once every layer is clean', () => {
+    const live = mount();
+    expect(coverOf(live.root)).not.toBeNull();
+    live.unmount();
+    const cleaned = mount({ states: { 'play-1': { state: { strokes: [], clean: true }, savedAt: '2026-10-29T22:00:00.000Z' } } });
+    expect(coverOf(cleaned.root)).toBeNull();
+    cleaned.unmount();
+    const { frame, root, covers } = mount();
+    expect(coverOf(root)).not.toBeNull();
+    const ink = inkOf(0);
+    scrubTo(frame, root, 0, ink, 0.97);
+    expect(states(root)).toEqual(['clean']);
+    expect(covers.at(-1), 'a layer washed clean says it covers nothing').toBeNull();
+  });
+
+  test('at is true over a splat\'s center and false over a point a stroke washed', () => {
+    const { frame, root } = mount();
+    const ink = inkOf(0);
+    const [cx, cy] = coreSpot(ink);
+    expect(coverOf(root)!.at(...px(cx, cy))).toBe(true);
+    const { y } = coveredLine(ink);
+    const row = rowAcross(ink, y);
+    const before = coverOf(root);
+    drag(frame, row);
+    washOn(ink, row, brush());
+    const clear = row.find(([x, yy]) => !ink.covers(x, yy));
+    expect(clear, 'the stroke washed some point of the row').toBeDefined();
+    const after = coverOf(root)!;
+    expect(after.at(...px(clear![0], clear![1]))).toBe(false);
+    expect(before!.at(...px(clear![0], clear![1])), 'the cover is the same model, kept up with the strokes').toBe(false);
+    expect(after.at(...px(cx, cy)), 'the center, which one pass leaves, is still covered').toBe(true);
+  });
+
+  test('the cover\'s version changes after a stroke ends and not during a move', () => {
+    const { frame, root, covers } = mount();
+    const ink = inkOf(0);
+    const [x, y] = inkSpot(ink);
+    const [sx, sy] = px(x, y);
+    act(() => { fireEvent.pointerDown(frame, { clientX: sx, clientY: sy, pointerId: 1, button: 0, pointerType: 'mouse' }); });
+    const started = coverOf(root)!;
+    const said = covers.length;
+    for (const dx of [4, 8, 12, 16]) act(() => { fireEvent.pointerMove(frame, { buttons: 1, clientX: sx + dx, clientY: sy, pointerId: 1, pointerType: 'mouse' }); });
+    expect(covers.length, 'nothing is said during a move').toBe(said);
+    expect(coverOf(root)!.version).toBe(started.version);
+    act(() => { fireEvent.pointerUp(frame, { clientX: sx + 16, clientY: sy, pointerId: 1, pointerType: 'mouse' }); });
+    expect(covers.length).toBeGreaterThan(said);
+    expect(coverOf(root)!.version).not.toBe(started.version);
+    expect(coverOf(root)).not.toBe(started);
+  });
+
+  test('a press on ink still starts a scrub', () => {
+    const { frame, root } = mount();
+    const ink = inkOf(0);
+    const [x, y] = inkSpot(ink);
+    const before = washed(root)[0]!;
+    drag(frame, [[x, y], [x + 0.05, y]]);
+    expect(washed(root)[0]!).toBeGreaterThan(before);
   });
 
   test('a line is read out once it is uncovered', () => {
     const { frame, root } = mount();
     const ink = inkOf(0);
     const { line, y } = coveredLine(ink);
-    expect(readout(root)).not.toContain(nameOfLine(line));
+    expect(lineCovered(root, line)).toBe(true);
     drag(frame, rowAcross(ink, y));
-    expect(readout(root)).toContain(nameOfLine(line));
+    expect(lineCovered(root, line)).toBe(false);
   });
 
-  test('with no ink left, the post is plain: nothing hidden, nothing read twice', () => {
+  test('with no ink left, the post is plain: nothing covered, nothing read twice', () => {
     const { root } = mount({ states: { 'play-1': { state: { strokes: [], clean: true }, savedAt: '2026-10-29T22:00:00.000Z' } } });
     expect(root.querySelector('[data-kb-whoops-layout]')).not.toHaveAttribute('inert');
     expect(root.querySelector('[data-kb-readout]')).toBeNull();
+    expect(coverOf(root)).toBeNull();
   });
 });
 
@@ -901,6 +1005,129 @@ describe('motion', () => {
     scrubTo(instant.frame, instant.root, 0, inkOf(0), 0.5);
     expect(states(instant.root)).toEqual(['clean']);
     expect(instant.root).not.toHaveAttribute('data-kb-fading');
+  });
+});
+
+describe('the sponge, heard', () => {
+  type Held = { setGain: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn> };
+  /** The loops asked for under a key so far, with the handles the mock gave them. */
+  const loops = (key: string) => sounds.now.loop.mock.calls.flatMap(([k], i) => (k === key ? [sounds.now.loop.mock.results[i]!.value as Held] : []));
+  const frames = (ms: number) => { for (let t = 0; t < ms; t += 16) act(() => { vi.advanceTimersByTime(16); }); };
+  const hoverAt = (frame: HTMLElement, type: 'pointerMove' | 'pointerLeave' | 'pointerCancel') => {
+    const [x, y] = px(...inkSpot(inkOf(0)));
+    act(() => { fireEvent[type](frame, { clientX: x, clientY: y, pointerId: 1, pointerType: 'mouse' }); });
+  };
+  const timed = (points: readonly (readonly [number, number])[]) => {
+    const [first, ...rest] = points.map(([x, y]) => px(x, y));
+    return { first: first!, rest };
+  };
+  /** A drag of a held pointer that frames the clock between its moves, so the sponge's loops follow it. */
+  const held = (frame: HTMLElement, points: readonly (readonly [number, number])[]) => {
+    const { first, rest } = timed(points);
+    act(() => { fireEvent.pointerDown(frame, { clientX: first[0], clientY: first[1], pointerId: 1, button: 0, pointerType: 'mouse' }); });
+    for (const [x, y] of rest) {
+      act(() => { fireEvent.pointerMove(frame, { buttons: 1, clientX: x, clientY: y, pointerId: 1, pointerType: 'mouse' }); });
+      frames(32);
+    }
+    const [lx, ly] = rest.at(-1) ?? first;
+    act(() => { fireEvent.pointerUp(frame, { clientX: lx, clientY: ly, pointerId: 1, pointerType: 'mouse' }); });
+  };
+  /** Left and right across the width of the box at a row, `n` times: a hand fast enough for the goop. */
+  const zigzag = (y: number, n: number): [number, number][] => Array.from({ length: n }, (_, i): [number, number] => [i % 2 === 0 ? 0.1 : 0.4, y]);
+
+  test("the author's pen drag starts the goop loop, from the pen's px", () => {
+    vi.useFakeTimers();
+    const { frame } = mount({ author: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Write in ink' }));
+    held(frame, zigzag(0.985, 8));
+    expect(loops('whoops.goop'), 'the pen goops').toHaveLength(1);
+    expect(Math.max(...loops('whoops.goop')[0]!.setGain.mock.calls.map(([g]) => g as number))).toBeGreaterThan(0);
+  });
+
+  test("a reader's drag over bare post drives the sponge's drag loop and starts no goop loop", () => {
+    vi.useFakeTimers();
+    const { frame } = mount();
+    const [x, y] = inkSpot(inkOf(0));
+    held(frame, [[x, y], ...zigzag(0.985, 8)]);
+    expect(loops('sponge.drag').length, 'the sponge is heard').toBeGreaterThan(0);
+    expect(loops('whoops.goop'), 'bare post is no ink to goop').toHaveLength(0);
+  });
+
+  test('a scrub across the ink starts the sponge.drag loop, and plays no one-shot', () => {
+    vi.useFakeTimers();
+    const { frame } = mount();
+    const [x, y] = inkSpot(inkOf(0));
+    held(frame, [[x, y], ...zigzag(0.985, 8)]);
+    expect(loops('sponge.drag').length, 'the drag is heard').toBeGreaterThan(0);
+    expect(sounds.now.play.mock.calls.filter(([k]) => k.startsWith('sponge.')), 'the sponge plays no take').toHaveLength(0);
+  });
+
+  test('under reduced motion a scrub still reaches the sponge, and starts the drag loop', () => {
+    vi.useFakeTimers();
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    const { frame } = mount();
+    const [x, y] = inkSpot(inkOf(0));
+    held(frame, [[x, y], ...zigzag(0.985, 8)]);
+    expect(vi.mocked(suds.wash)).not.toHaveBeenCalled();
+    expect(loops('sponge.drag').length).toBeGreaterThan(0);
+  });
+
+  test('the sponge hovering over ink starts the drips loop; pointerleave, pointercancel and a lost capture each end the hover', () => {
+    for (const how of ['pointerLeave', 'pointerCancel', 'lostpointercapture'] as const) {
+      vi.useFakeTimers();
+      sounds.now.loop.mockClear();
+      const { frame, unmount } = mount();
+      hoverAt(frame, 'pointerMove');
+      frames(200);
+      expect(loops('sponge.drips'), `${how}: hovering over ink drips`).toHaveLength(1);
+      expect(loops('sponge.drips')[0]!.stop).not.toHaveBeenCalled();
+      /* A capture is lost only from a stroke, and the release after a lift must not end the hover it just made, so this one is a live stroke's. */
+      if (how === 'lostpointercapture') {
+        const [x, y] = px(...inkSpot(inkOf(0)));
+        act(() => { fireEvent.pointerDown(frame, { clientX: x, clientY: y, pointerId: 1, button: 0, pointerType: 'mouse' }); });
+        act(() => { fireEvent(frame, new PointerEvent('lostpointercapture', { pointerId: 1, pointerType: 'mouse' })); });
+      } else hoverAt(frame, how);
+      frames(IDLE_MS + 2000);
+      expect(loops('sponge.drips')[0]!.stop, `${how} ends the hover`).toHaveBeenCalled();
+      unmount();
+      vi.useRealTimers();
+    }
+  });
+
+  test('the capture the browser drops after an ordinary pointerup leaves the cursor shown and the drips going', () => {
+    vi.useFakeTimers();
+    const { frame } = mount({ layers: 2 });
+    const [x, y] = inkSpot(inkOf(0));
+    held(frame, [[x, y], [x + 0.005, y], [x, y]]);
+    frames(200);
+    expect(loops('sponge.drips'), 'the pointer rests over the ink').toHaveLength(1);
+    vi.mocked(cursor.leave).mockClear();
+    act(() => { fireEvent(frame, new PointerEvent('lostpointercapture', { pointerId: 1, pointerType: 'mouse' })); });
+    frames(IDLE_MS + 2000);
+    expect(vi.mocked(cursor.leave), 'the cursor is not taken away after the up').not.toHaveBeenCalled();
+    expect(loops('sponge.drips')[0]!.stop, 'the hover goes on while the pointer rests').not.toHaveBeenCalled();
+  });
+
+  test('with only a hover live, the window losing focus ends it', () => {
+    vi.useFakeTimers();
+    const { frame } = mount();
+    hoverAt(frame, 'pointerMove');
+    frames(200);
+    expect(loops('sponge.drips')).toHaveLength(1);
+    act(() => { fireEvent.blur(window); });
+    frames(IDLE_MS + 2000);
+    expect(loops('sponge.drips')[0]!.stop, 'blur ends a hover with no stroke').toHaveBeenCalled();
+  });
+
+  test("switching to the author's pen while the pointer rests over ink ends the hover", () => {
+    vi.useFakeTimers();
+    const { frame } = mount({ author: true });
+    hoverAt(frame, 'pointerMove');
+    frames(200);
+    expect(loops('sponge.drips')).toHaveLength(1);
+    act(() => { fireEvent.click(screen.getByRole('button', { name: 'Write in ink' })); });
+    frames(IDLE_MS + 2000);
+    expect(loops('sponge.drips')[0]!.stop, 'the pen is no sponge').toHaveBeenCalled();
   });
 });
 
@@ -957,21 +1184,21 @@ describe('the author\'s pen strokes belong to their layer', () => {
   const saved = (id: string, strokes: Stroke[]): Record<string, EffectState> => ({ [id]: { state: { strokes: strokes.map(packStroke) }, savedAt: '2026-10-29T22:00:00.000Z' } });
   const name = nameOfLine;
 
-  test('a line under a pen stroke is hidden from a screen reader as from the eye, and one clear of it is read', () => {
+  test('a line under a pen stroke is covered for a screen reader as for the eye, and one clear of it is open', () => {
     const plain = mount();
-    expect(readout(plain.root)).toContain(name(penLine));
+    expect(lineCovered(plain.root, penLine)).toBe(false);
     plain.unmount();
     const { root } = mount({ states: saved('play-1', [penAt(penLine)]) });
-    expect(readout(root)).not.toContain(name(penLine));
-    expect(readout(root)).toContain(name(penLine + 3));
+    expect(lineCovered(root, penLine)).toBe(true);
+    expect(lineCovered(root, penLine + 3)).toBe(false);
   });
 
   test('a reader\'s stroke over a pen stroke removes it on their screen, and the line is read', () => {
     const { frame, root, save } = mount({ states: saved('play-1', [penAt(penLine)]) });
-    expect(readout(root)).not.toContain(name(penLine));
+    expect(lineCovered(root, penLine)).toBe(true);
     /* A pass takes 1.5 of a field that is 1 under a pen line, so one clears the pen, but a splat's core on the same line takes several: the whole width, a few times over. */
     for (let pass = 0; pass < 6; pass++) drag(frame, [0, 0.1, 0.3, 0.5, 0.7, 0.9, 1].map((x): [number, number] => [x, lineY(penLine)]));
-    expect(readout(root)).toContain(name(penLine));
+    expect(lineCovered(root, penLine)).toBe(false);
     expect(save).not.toHaveBeenCalled();
   });
 
@@ -990,15 +1217,15 @@ describe('the author\'s pen strokes belong to their layer', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
     /* Washed to the whole, so the layer is not clean while any ink, the pen's included, is left. */
     const { root } = mount({ clean: 100, states: saved('play-1', [penAt(penLine)]) });
-    expect(readout(root)).not.toContain(name(penLine));
+    expect(lineCovered(root, penLine)).toBe(true);
     const button = screen.getByRole('button', { name: 'Hold to scrub' });
     act(() => { fireEvent.keyDown(button, { key: ' ' }); });
     act(() => { vi.advanceTimersByTime(120_000); });
     act(() => { fireEvent.keyUp(button, { key: ' ' }); });
-    /* Nothing is under ink: the words are plain on the page for a screen reader, with no hidden copy. */
+    /* Nothing is under ink: the words are plain on the page for a screen reader (the layer, washed to the whole, is not flagged clean, so its cover stands and covers no line). */
     expect(root.querySelector('[data-kb-whoops-layout]')).not.toHaveAttribute('inert');
     expect(root.querySelector('[data-kb-whoops-layout]')).toHaveTextContent(name(penLine));
-    expect(readout(root)).toBe('');
+    expect(lineCovered(root, penLine)).toBe(false);
   }, 60_000);
 
   test('a reader\'s scrub of the author\'s pen is not saved, and the author\'s own is', async () => {
@@ -1358,7 +1585,7 @@ describe('the body\'s box', () => {
       expect(modes().at(-1)).toBe('sponge');
       act(() => (shown.at(-1)!.controls[1] as Extract<KitControl, { kind: 'choose' }>).choose('ink'));
       move(cell, [0.001, 0.001]);
-      expect(over.mock.calls.at(-1)!.slice(2)).toEqual(['pen', COLORS[1]]);
+      expect(over.mock.calls.at(-1)!.slice(2, 4)).toEqual(['pen', COLORS[1]]);
     });
 
     test('is kept while a stroke is under way, and pressed and released with the pointer', () => {
@@ -1370,6 +1597,13 @@ describe('the body\'s box', () => {
       expect(modes().at(-1), 'a stroke carried off the ink keeps the sponge').toBe('sponge');
       act(() => { fireEvent.pointerUp(cell, { clientX: 0, clientY: 0, pointerId: 1, pointerType: 'mouse' }); });
       expect(vi.mocked(cursor.press)).toHaveBeenLastCalledWith(false);
+    });
+
+    test('has its sponge sheet warmed when the effect mounts, before any pointer comes near', () => {
+      vi.mocked(cursor.warm).mockClear();
+      mount();
+      expect(vi.mocked(cursor.warm)).toHaveBeenCalled();
+      expect(vi.mocked(cursor.over)).not.toHaveBeenCalled();
     });
 
     test('is given back when the pointer leaves, and when the effect goes', () => {
@@ -2029,7 +2263,7 @@ describe('what the effect says to a screen reader', () => {
     expect(region).not.toBeNull();
     expect(region).toHaveAttribute('aria-live', 'polite');
     expect(region).toBeEmptyDOMElement();
-    expect(root.querySelector('[data-kb-readout][aria-live]')).toBeNull();
+    expect(root.querySelector('[data-kb-readout]')).toBeNull();
     const ink = inkOf(0);
     const { line, y } = coveredLine(ink);
     const name = nameOfLine(line);
@@ -2083,11 +2317,12 @@ describe('in a moment', () => {
     expect(save, 'a stroke left dirty is not sent as the post leaves').not.toHaveBeenCalled();
   });
 
-  test('the words are inert while a line is covered, the controls hold Hold to scrub, and holding it sweeps and reads each uncovered line, as live', () => {
+  test('the words are not inert while a line is covered, the controls hold Hold to scrub, and holding it sweeps and says each uncovered line, as live', () => {
     clock();
     layoutLines = TEXT_LINES;
     const { root, shown } = mount({ moment: MOMENT });
-    expect(root.querySelector('[data-kb-whoops-layout]')).toHaveAttribute('inert');
+    expect(root.querySelector('[data-kb-whoops-layout]')).not.toHaveAttribute('inert');
+    expect(coverOf(root)).not.toBeNull();
     expect(lastView(shown).controls.map((c) => c.label)).toEqual(['Hold to scrub']);
     const region = root.querySelector<HTMLElement>('[data-kb-uncovered]')!;
     expect(region).toBeEmptyDOMElement();
@@ -2150,10 +2385,11 @@ describe('in a moment', () => {
       expect(washed(root)[0]!).toBeGreaterThan(start + 0.05);
     });
 
-    test('the words are inert while a line is covered, and the controls hold Hold to scrub', () => {
+    test('the words are not inert while a line is covered, a cover is said, and the controls hold Hold to scrub', () => {
       layoutLines = TEXT_LINES;
       const { root, shown } = mount({ still: true });
-      expect(root.querySelector('[data-kb-whoops-layout]')).toHaveAttribute('inert');
+      expect(root.querySelector('[data-kb-whoops-layout]')).not.toHaveAttribute('inert');
+      expect(coverOf(root)).not.toBeNull();
       expect(lastView(shown).controls.map((c) => c.label)).toEqual(['Hold to scrub']);
     });
 
@@ -2503,6 +2739,20 @@ describe('the ink field: the picture a layer is drawn from', () => {
     expect((slow.save.mock.calls.at(-1)![1] as { strokes: { drops?: number }[] }).strokes.at(-1)!.drops).toBe(0);
   });
 
+  test('a fast pen lift with drops plays the splat, and a slow one does not', () => {
+    authorClock();
+    const fast = mount({ author: true });
+    writeInk();
+    dragTimed(fast.frame, BARE, 5);
+    expect(sounds.now.play.mock.calls.filter(([k]) => k === 'whoops.splat')).toHaveLength(1);
+    fast.unmount();
+    sounds.now.play.mockClear();
+    const slow = mount({ author: true });
+    writeInk();
+    dragTimed(slow.frame, BARE, 100);
+    expect(sounds.now.play.mock.calls.filter(([k]) => k === 'whoops.splat')).toHaveLength(0);
+  });
+
   test('what is saved is encoded, simplified and within fits, and what is kept is the same', async () => {
     authorClock();
     const { frame, save } = mount({ author: true });
@@ -2616,10 +2866,10 @@ describe('the ink field: the picture a layer is drawn from', () => {
     expect(apart(got, referenceOf([...asked.strokes, ...asked.strokes, open])), 'the finished one is in once').toBeGreaterThan(5 * boxNow().w);
     expect(apart(got, referenceOf([...asked.strokes, open, open])), 'and so is the open one').toBeGreaterThan(5 * boxNow().w);
     expect(apart(got, referenceOf(asked.strokes)), 'the open one is in').toBeGreaterThan(5 * boxNow().w);
-    /* The model has both: the line under each is hidden from a screen reader. */
-    expect(readout(root)).not.toContain(nameOfLine(k1));
-    expect(readout(root)).not.toContain(nameOfLine(k1 + 3));
-    expect(readout(root), 'a line clear of both is still read').toContain(nameOfLine(k1 + 6));
+    /* The model has both: the line under each is covered. */
+    expect(lineCovered(root, k1)).toBe(true);
+    expect(lineCovered(root, k1 + 3)).toBe(true);
+    expect(lineCovered(root, k1 + 6), 'a line clear of both is still read').toBe(false);
   });
 
   test('a reader\'s unsaved strokes survive the post leaving and returning, in the model and in the picture', () => {

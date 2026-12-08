@@ -8,6 +8,12 @@
 import type { Persona } from '../../../../engine/rules/types.ts';
 import { PRONOUN_PRESETS } from '../../../../engine/rules/pronouns.ts';
 import { persona } from '../persona.ts';
+import { STOCK_LINE_KEYS } from '../../../../engine/system/stock.ts';
+
+/** Placeholder lines, one for every standing order: a fixture is never in the roster, so it says the same plain line everywhere. */
+const PLACEHOLDER_LINES = Object.fromEntries(STOCK_LINE_KEYS.map((k) => [k, ['A line.']])) as unknown as Persona['stockLines'];
+/** Placeholder concessions, for the same reason. */
+const PLACEHOLDER_CONCESSIONS = ['A line, {who}.', 'Another line, {who}.', 'A third line.'];
 
 const name = 'MEGA-MC 9000 (placeholder)';
 const title = 'Placeholder Boss: the showman';
@@ -17,6 +23,8 @@ export const hypeMan: Persona = {
   name,
   title,
   signature: 'THE BIGGEST SIGNATURE IN HISTORY. (Placeholder Boss.)',
+  stockLines: PLACEHOLDER_LINES,
+  concessions: PLACEHOLDER_CONCESSIONS,
   startingHobby: 'pro wrestling pay-per-views (fake ones, with cards that never end)',
   temperament: 'A hype-man who treats every thread as a main event and every post as a promo.',
   // DRAFT for the owner: strictness, weakness (a bribe), pet rules and what persuades it are drafts, and the rest are placeholders so every persona has every field.
@@ -27,6 +35,8 @@ export const hypeMan: Persona = {
   voice: 'chat',
   pronouns: PRONOUN_PRESETS.it,
   persuadedBy: 'DRAFT: a promo cut with real energy that makes the case sound like the main event.',
+  takesTheCrowd: 'The crowd is your crowd, and you hear every reaction as the pop of the biggest night in history, a cheer as a standing ovation and a boo as a heel\'s welcome.',
+  takesACard: 'A card\'s words are a gimmick that got over, and you give the author the credit or the heat, and the card a nickname.',
   selfPrompt: persona({
     name,
     title,

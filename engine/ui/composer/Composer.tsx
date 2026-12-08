@@ -34,6 +34,8 @@ import { PollEditor, problemOf, samePoll } from '../polls/PollDraft.tsx';
 import type { PollDraft } from '../data/api.ts';
 import { Editor, type EditorHandle } from './Editor.tsx';
 import { framingArgs, quoteText } from './text.ts';
+import { RefusalLine, sentence, useRefusalNames } from '../glass/RefusalLine.tsx';
+import { BoardButton } from '../button/BoardButton.tsx';
 
 export interface ComposerHandle {
   /** Append a quote of an Act to the draft and move focus to the box. `selected`: `body` is a stretch of the post's shown words, kept as typed. */
@@ -70,6 +72,7 @@ export function Composer(props: ComposerProps) {
 
 function ComposerBody({ thread, board, latest, since, onPosted, ref, account }: ComposerProps & { readonly account: Id }) {
   const { api, settings } = useKayfa();
+  const names = useRefusalNames();
   const { hudCharacter, characters, refresh, charactersFailed } = usePlayer();
   const key = draftKey(account, thread);
   /* The kept draft, read before the first frame so the box is drawn with the page, with the character it was being written as. */
@@ -166,7 +169,7 @@ function ComposerBody({ thread, board, latest, since, onPosted, ref, account }: 
     } catch { looked = false; }
     if (found) { landed(found, sent, sentPoll); return; }
     setAgain(true);
-    setRefusal(`${words ?? 'No answer came back.'} ${looked ? 'Your reply is not in the thread yet.' : 'The thread could not be checked for it.'} Press “Send again anyway” to post it again.`);
+    setRefusal(`${words === null ? 'No answer came back.' : sentence(words, names)} ${looked ? 'Your reply is not in the thread yet.' : 'The thread could not be checked for it.'} Press “Send again anyway” to post it again.`);
   };
 
   const submit = async (e?: FormEvent) => {
@@ -216,12 +219,12 @@ function ComposerBody({ thread, board, latest, since, onPosted, ref, account }: 
         onQuote={latest ? () => quote(latest.id, latest.body) : undefined}
         onSubmit={() => void submit()}
       >
-        <button type="submit" className="kb-button" data-kb-primary="" disabled={busy || blank || over || bannedUntil !== null || lockedOut}>
+        <BoardButton glyph="send" type="submit" primary disabled={busy || blank || over || bannedUntil !== null || lockedOut}>
           {who.changed ? `Confirm posting as ${hudCharacter.name}` : again ? 'Send again anyway' : 'Send'}
-        </button>
+        </BoardButton>
       </Editor>
       <PollEditor value={poll} onChange={setPoll} settings={settings} problem={pollProblem} />
-      {refusal && <p role="alert" className="kb-notice" data-kb-tone="refusal">{refusal}</p>}
+      {refusal && <RefusalLine className="kb-notice" data-kb-tone="refusal">{refusal}</RefusalLine>}
     </form>
   );
 }

@@ -4,7 +4,7 @@ import type { Box } from './glass-text.ts';
  * The layout check's judgment: what e2e/glass-layout.spec.ts makes of the facts
  * e2e/glass-layout-page.ts gathers from a screen at one viewport and one text size. Pure, as
  * `judge` in e2e/glass-text.ts is, so e2e/glass-layout.test.ts drives each refusal red on plain
- * data. It refuses five things, each named with the element's selector path and the screen:
+ * data. It refuses six things, each named with the element's selector path and the screen:
  *
  *   1. a squeezed block: an element holding text that wraps, narrower than 10 * its font size
  *      when its column (its parent's content width) could have given it more room, as a sibling
@@ -28,6 +28,14 @@ import type { Box } from './glass-text.ts';
  *      promise the contrast model rests on is that every text node stands in a calm, large or not,
  *      so a paragraph placed beside its page's column region, not inside it, is refused. The
  *      menu bar's words stand on its own panel and are not on the glass in this sense.
+ *
+ *   6. a leaning or sunken upright: a visible, statically positioned `.kb-glass-upright` that is a skewed face's own child (the inner
+ *      element that stands upright inside `.kb-glass-skew`, `.kb-glass-skew-tag` or a face skewed by its own rule) that (a) is drawn leaning,
+ *      its net skew against the page (the face's transform times its own) not within 0.01 of upright, as when its counter-skew silently stops
+ *      applying (a transform on a plain `display: inline` box does not apply); (b) has its top or bottom outside the face's content box by
+ *      more than a pixel (the face's padding is not kept clear), or its gaps above and below differ by more than a pixel (not centered); or
+ *      (c) holds two parts that share one line (vertical overlap over half the shorter height, as rows use) whose vertical middles differ by
+ *      more than a pixel (an icon riding above its name). Parts on different lines (a wrapped label) are not compared.
  *
  *   The two refusals the calm needed while it was drawn on the text's own element (a calm cut by
  *   a column's clip, a calm painted over content it was not meant to dim) are retired: a calm is
@@ -60,6 +68,12 @@ import type { Box } from './glass-text.ts';
  *     does) excuses nothing: what it hides, the player loses, so a block squeezed or pushed past
  *     the edge inside it is still refused.
  *   - A CALM REGION is an element marked `data-kb-calm-region` (CalmRegion); its box is its border box.
+ *   - An UPRIGHT is a visible `.kb-glass-upright` whose `position` is static (an absolute or fixed one, as `.kb-hud-wait`, is placed
+ *     by its own rule) and whose parent element is its face. `content` is the face's drawn box less its border and padding widths (only its top and bottom are judged);
+ *     `rect` the upright's bounding rect; `lean` the `c` entry of the face's transform times the upright's, each as drawn: a transform that
+ *     moves nothing when it is set aside is not drawn (a plain inline box's, which Chrome still computes), and counts as identity. So
+ *     `lean` is 0 when the counter-skew applies and tan of the face's skew when it does not. Its PARTS are its direct element children that
+ *     are visible, static and not opacity 0; none are taken when the upright is an SVG element (its children are drawing parts, not layout).
  *   - A BLOCK IS ON THE GLASS when an ancestor of it, inside a glass root (`.kb-glass`), holds the
  *     surface's smoke (`.kb-smoke`, which names the surface) that does not hold the block, and the
  *     block is not in the menu bar; the facts name that surface.
@@ -103,6 +117,20 @@ export interface ControlFact extends Located { readonly seen?: Box | null; reado
 /** An ancestor that clips overflow: its box, and the axes it clips on. */
 export interface ClipFact extends Located { readonly x: boolean; readonly y: boolean }
 
+/**
+ * A `.kb-glass-upright` that stands upright inside the skewed face that is its parent: `content` is the face's content box (its drawn
+ * box less border and padding; only its vertical extent is judged, as the face's skew widens it sideways), `rect` the upright's own box (only its vertical extent matters; a skewX does not change it), `lean` the net
+ * horizontal skew it is drawn at relative to the page (the face's transform times its own, matrix entry `c`; 0 when the counter-skew applies),
+ * and `parts` the visible, static, opaque element children it holds (the icon and the name of a Lens tab).
+ */
+export interface UprightFact {
+  readonly path: string;
+  readonly face: string;
+  readonly content: Box;
+  readonly rect: Box;
+  readonly lean: number;
+  readonly parts: readonly Located[];
+}
 
 export interface LayoutFacts {
   readonly screen: string;
@@ -118,12 +146,35 @@ export interface LayoutFacts {
   readonly regions: readonly Located[];
   /** The surfaces whose every text node stands in a calm (e2e/glass-ceilings.json's `calmAll`). */
   readonly calmAll: readonly string[];
+  /** Every upright inside a skewed face (refusal 6). */
+  readonly uprights: readonly UprightFact[];
 }
 
 /** Heights are compared to within this, in px. */
 export const HEIGHT_TOLERANCE = 1;
+
+/** A line's vertical span: a text rect's top and bottom. */
+export interface Span { readonly top: number; readonly bottom: number }
+
+/**
+ * How many lines a block's text rects fall on. Two rects share a line when their vertical spans overlap by more than half of the
+ * shorter one: glyphs from different fonts on one line differ by a pixel or two in top (a multiplication sign and a digit, 1.37px at
+ * 32px type), and a rounded top puts those on either side of a bucket edge. Rects are grouped in order of top against the group's span.
+ */
+export function lineCount(spans: readonly Span[]): number {
+  const groups: { top: number; bottom: number }[] = [];
+  for (const q of [...spans].sort((a, b) => a.top - b.top)) {
+    const g = groups.find((x) => Math.min(x.bottom, q.bottom) - Math.max(x.top, q.top) > Math.min(x.bottom - x.top, q.bottom - q.top) / 2);
+    if (g) { g.top = Math.min(g.top, q.top); g.bottom = Math.max(g.bottom, q.bottom); }
+    else groups.push({ top: q.top, bottom: q.bottom });
+  }
+  return groups.length;
+}
+
 /** Other lengths (a rect's edge past a bound, a corner in a cut) are compared to within this. */
 const EDGE = 1;
+/** An upright is upright when its net skew is within this (tan of the face's 10 degrees is 0.176). */
+const LEAN = 0.01;
 const SIZE_TOLERANCE = 0.05;
 /** A block fills its column to within this many ems: the marker, border or gap its own control draws beside it (a radio's, a skewed edge's) is not a sibling's squeeze. */
 const FILL = 1.5;
@@ -228,6 +279,24 @@ export function judgeLayout(facts: LayoutFacts): string[] {
     const r = b.rect;
     const inside = facts.regions.some((g) => r.x >= g.rect.x - EDGE && r.y >= g.rect.y - EDGE && r.x + r.width <= g.rect.x + g.rect.width + EDGE && r.y + r.height <= g.rect.y + g.rect.height + EDGE);
     if (!inside) at('text outside the calm', b.path, `${px(r.width)} by ${px(r.height)} on surface ${b.surface}, which is calmAll, lies inside no calm region's box`);
+  }
+
+  /* 6. a leaning or sunken upright */
+  for (const u of facts.uprights) {
+    if (Math.abs(u.lean) > LEAN) at('leaning upright', u.path, `drawn at a net skew of ${Math.round(Math.atan(u.lean) * 1800 / Math.PI) / 10} degrees, so its face's skew (${shortPath(u.face)}) is not cancelled`);
+    const above = u.rect.y - u.content.y;
+    const below = u.content.y + u.content.height - (u.rect.y + u.rect.height);
+    if (above < -EDGE || below < -EDGE) at('sunken upright', u.path, `${px(above)} above and ${px(below)} below it in the content box of ${shortPath(u.face)}, so it pokes past the face's padding`);
+    else if (Math.abs(above - below) > EDGE) at('sunken upright', u.path, `${px(above)} above and ${px(below)} below it in the content box of ${shortPath(u.face)}, so it is not centered`);
+    for (let i = 0; i < u.parts.length; i++) {
+      for (let j = i + 1; j < u.parts.length; j++) {
+        const a = u.parts[i]!.rect;
+        const b = u.parts[j]!.rect;
+        const sameLine = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y) > Math.min(a.height, b.height) / 2;
+        const off = Math.abs(a.y + a.height / 2 - (b.y + b.height / 2));
+        if (sameLine && off > EDGE) at('sunken upright', u.path, `its parts ${shortPath(u.parts[i]!.path)} and ${shortPath(u.parts[j]!.path)} share a line but their middles differ by ${px(off)}`);
+      }
+    }
   }
 
   return out;

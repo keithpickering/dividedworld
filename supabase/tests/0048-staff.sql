@@ -196,7 +196,7 @@ begin
     format('select start_thread(%L, %L, %L, %L)', 'general', boss, 'A thread', 'Body.'),
     format('select react(%L, %L, %L)', mine, boss, 'up'),
     format('select unmask(%L, %L)', boss, t),
-    format('select turn(%L, %L, %L)', boss, 'beta', 'x')] loop
+    format('select turn(%L, %L, %L, false, false)', boss, 'beta', 'x')] loop
     said := null;
     begin execute stmt; exception when others then said := sqlstate; end;
     if said is distinct from '42501' then raise exception 'a player acted as a staff character (%): %', stmt, coalesce(said, 'no refusal'); end if;
@@ -243,7 +243,7 @@ begin
   perform react(decree, b, 'up');
   perform react(own, b, 'up');
   perform tests.unbecome();
-  update reactions set created_at = s + interval '2 hours';
+  update reactions set created_at = s + interval '2 hours' where true;
   card := tests.act(b, 'card', t, '{"card": "sweetie"}', decree, s + interval '3 hours');
   insert into threads (board, title, origin_act_id) select board, 'Spun from the decree', decree from threads where id = t returning id into spun;
   spin := tests.act(a, 'spin', spun, '{"title": "Spun from the decree"}', decree, s + interval '4 hours');

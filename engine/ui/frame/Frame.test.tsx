@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { useEffect, useRef } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -5,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { AccountListener, Character, KayfaApi, MyCharacter } from '../data/api.ts';
 import { ALERTS_UNREAD_BOUND } from '../data/api.ts';
 import { KayfaProvider, type Kayfa } from '../context.tsx';
+import { seededChance } from '../chance.ts';
 import { PlayerProvider, hudKey, usePlayer } from '../player.tsx';
 import { RouterProvider, useRouterInternals } from '../router.tsx';
 import { Routes } from '../routes.tsx';
@@ -13,13 +16,15 @@ import { boardPlace, forgetBoard, keepBoardPlace } from '../glass/back.ts';
 import { boardSwitch } from '../glass/board.ts';
 import { Link, useLocation } from '../router.tsx';
 import { axeViolations, describeViolations } from '../a11y.ts';
+import { tokensOf } from '../contrast.ts';
 import { Frame } from './Frame.tsx';
 import { LoadedThread } from '../loaded.tsx';
 import { ENGINE_DEFAULT_PRONOUNS } from '../../rules/pronouns.ts';
+import type { JobRow } from '../../rules/jobs.ts';
 
 const mine = (id: string, name: string, cls = 'heel'): MyCharacter => ({
   id, name, pronouns: ENGINE_DEFAULT_PRONOUNS, class: cls, classSince: '2026-10-01T00:00:00Z', classShownAt: null, classDueAt: null, turnOpensAt: null, debutedAt: '2026-10-01T00:00:00Z',
-  debutLoudness: 'silent', retiredAt: null, pendingTurn: null, presenceHidden: false,
+  retiredAt: null, pendingTurn: null, presenceHidden: false,
 });
 const pub = (id: string, name: string): Character => ({
   id, name, title: '', signature: '', avatarSquare: `data:image/webp;base64,${id}`, avatarPortrait: null, squareFrame: null, portraitFrame: null, portraitTallness: null, outfit: [], trophies: [], pipStyle: 'default', pronouns: ENGINE_DEFAULT_PRONOUNS, joined: '2026-10-01', group: 'members',
@@ -31,6 +36,15 @@ const isGlass = (path: string) => GLASS.has(path);
 
 /* What the backend says of the player's alerts: the count, and the channel the player's account hears (the test sends on it). */
 const alerts: { unread: number; account: AccountListener | null; subscribed: number; reads: number } = { unread: 0, account: null, subscribed: 0, reads: 0 };
+
+/** What `job_status` reads in these tests: every job's run just now (running) unless a test sets `settleLastOk` to an old time (stopped). */
+let settleLastOk: string | null = null;
+const jobRows = (): JobRow[] => {
+  const now = new Date().toISOString();
+  return [{ job: 'kayfabb-settle', schedule: '* * * * *', active: true, firstSeen: now, lastOkAt: settleLastOk ?? now, grace: null }];
+};
+
+const accountListeners = new Set<AccountListener>();
 
 function setup(signedIn = true, characters: readonly MyCharacter[] | 'fails' = [mine('a', 'Pipewrench'), mine('b', 'Mrs. Hooligan', 'face')], page = <p>page</p>, registrationMode: 'invite' | 'open' | 'closed' = 'invite', balance = 240, face: (id: string) => Character = (id) => pub(id, id)) {
   const api = {
@@ -47,10 +61,18 @@ function setup(signedIn = true, characters: readonly MyCharacter[] | 'fails' = [
       return [{ id: 'g', slug: 'general', name: 'General' }, { id: 's', slug: 'announcements', name: 'The System' }];
     },
     nextSettlementAt: async () => '2026-10-31T08:17:00Z',
+    jobStatus: async () => jobRows(),
     /* The frame holds the page's tips (engine/ui/tips/Tips.tsx), which read the account's state; these have them off. */
     preferences: async () => ({ tips: 'off', tipsSeen: [] }),
     alertsUnread: async () => { alerts.reads += 1; return alerts.unread; },
-    subscribeAccount: (l: AccountListener) => { alerts.account = l; alerts.subscribed += 1; return () => { alerts.account = null; }; },
+    /* The real client shares one channel per topic (web/src/data/supabase.ts's join), so the HUD's alerts and the player's own `self` listener hear
+       one `account:<id>` channel: a channel is counted when its first listener joins, and `alerts.account` calls every listener. */
+    subscribeAccount: (l: AccountListener) => {
+      accountListeners.add(l);
+      if (accountListeners.size === 1) alerts.subscribed += 1;
+      alerts.account = { onAlert: (a) => accountListeners.forEach((x) => x.onAlert?.(a)), onSelf: () => accountListeners.forEach((x) => x.onSelf?.()) };
+      return () => { accountListeners.delete(l); if (accountListeners.size === 0) alerts.account = null; };
+    },
     subscribeReach: () => () => {},
     actsById: async () => [],
     thread: async () => null,
@@ -71,7 +93,7 @@ function setup(signedIn = true, characters: readonly MyCharacter[] | 'fails' = [
       settings: { economy: { 'whoops.price': 100, 'stick.price': 100 } },
       classes: [{ key: 'face', name: 'Face' }, { key: 'heel', name: 'Heel' }],
     },
-    ui: { glass: testGlass, copy: { siteName: 'Divided World', siteTagline: 'dw.gripe', shopName: 'The Vending Machine', badges: [['Game', 'On'], ['Masks', 'On'], ['Kilter', 'Off']] }, cards: [], frontDoor: { prompt: { title: 'Who will you play as?', line: 'A test game, played in masks.' } } },
+    ui: { glass: testGlass, licensing: { source: 'https://example.com/source', terms: 'T', credits: [] }, copy: { siteName: 'Divided World', siteTagline: 'dw.gripe', shopName: 'The Vending Machine', badges: [['Game', 'On'], ['Masks', 'On'], ['Kilter', 'Off']] }, cards: [], frontDoor: { prompt: { title: 'Who will you play as?', line: 'A test game, played in masks.' } } },
     settings: { walletCap: 600, registrationMode },
   } as unknown as Kayfa;
   const view = render(
@@ -101,7 +123,7 @@ function width(px: number) {
 }
 
 /* These tests look at the page the moment the hand drawer closes (it stays mounted and plays its exit imperatively, glass/play.ts), as under Off; its exit at full motion is the one test that sets it. */
-beforeEach(() => { document.documentElement.setAttribute('data-kb-motion', 'reduce'); alerts.unread = 0; alerts.account = null; alerts.subscribed = 0; alerts.reads = 0; localStorage.clear(); sessionStorage.clear(); forgetBoard(); window.history.replaceState(null, '', '/'); });
+beforeEach(() => { accountListeners.clear(); settleLastOk = null; document.documentElement.setAttribute('data-kb-motion', 'reduce'); alerts.unread = 0; alerts.account = null; alerts.subscribed = 0; alerts.reads = 0; localStorage.clear(); sessionStorage.clear(); forgetBoard(); window.history.replaceState(null, '', '/'); });
 afterEach(() => { document.documentElement.removeAttribute('data-kb-motion'); vi.unstubAllGlobals(); vi.restoreAllMocks(); delete (document.documentElement as { clientWidth?: number }).clientWidth; });
 
 describe('the counterfeit quote\'s filter', () => {
@@ -112,6 +134,146 @@ describe('the counterfeit quote\'s filter', () => {
     expect(filters[0]!.closest('svg')).toHaveAttribute('aria-hidden', 'true');
     expect(filters[0]!.querySelector('feTurbulence')).not.toBeNull();
     expect(filters[0]!.querySelector('feDisplacementMap')).not.toBeNull();
+  });
+});
+
+describe('the toolbar: the frame wears it', () => {
+  test('is drawn once, as the Browser toolbar, and the banner holds no meter', () => {
+    setup();
+    expect(screen.getByRole('toolbar', { name: 'Browser' })).toBeInTheDocument();
+    expect(screen.getByRole('toolbar', { name: 'Browser' }).closest('.kb-tb')).toBe(document.querySelector('.kb-frame')!.firstElementChild);
+    expect(within(screen.getByRole('banner')).queryByRole('progressbar')).toBeNull();
+    expect(screen.getAllByRole('progressbar')).toHaveLength(1);
+    expect(document.querySelector('.kb-banner .kb-address')).toBeNull();
+  });
+
+  test('its progressbar runs while a click\'s load is out', async () => {
+    window.history.replaceState(null, '', '/b/general');
+    const routes = [
+      { path: '/b/general', render: () => <p>the board</p> },
+      { path: '/alerts', load: () => new Promise<unknown>(() => undefined), render: () => <p>the alerts</p> },
+    ];
+    setup(true, undefined, <Routes routes={routes} />);
+    const bar = screen.getByRole('progressbar', { name: 'Loading the page' });
+    expect(bar).toHaveAttribute('aria-valuenow', '0');
+    await userEvent.click(await within(await hud()).findByRole('link', { name: /Alerts/u }));
+    await waitFor(() => expect(Number(bar.getAttribute('aria-valuenow'))).toBeGreaterThan(0));
+    expect(within(screen.getByRole('banner')).queryByRole('progressbar')).toBeNull();
+  });
+});
+
+describe('the toolbar\'s stacking, read from the stylesheets', () => {
+  const css = (f: string) => readFileSync(join(process.cwd(), f), 'utf8');
+  /**
+   * The z-index of the BASE rule for a selector: the first top-level rule whose selector list has exactly this selector. Comments are
+   * dropped first, and every at-rule block (`@media`, `@supports`, `@keyframes`) is skipped whole, so a z-index a media query sets for one
+   * width is never mistaken for the one the rule has everywhere. It fails the test naming the selector when there is none.
+   */
+  const zOf = (sheet: string, selector: string): number => {
+    const text = sheet.replace(/\/\*[\s\S]*?\*\//gu, '');
+    let depth = 0;
+    let start = 0;
+    let open = 0;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (c === '{') { if (depth === 0) open = i; depth++; }
+      else if (c === '}') {
+        depth--;
+        if (depth === 0) {
+          const prelude = text.slice(start, open).trim();
+          start = i + 1;
+          if (prelude.startsWith('@')) continue;
+          const list = prelude.split(/,(?![^(]*\))/u).map((x) => x.trim());
+          if (!list.includes(selector)) continue;
+          const z = /(?:^|[;{\s])z-index:\s*(-?\d+)/u.exec(text.slice(open, i));
+          if (z) return Number(z[1]);
+        }
+      } else if (c === ';' && depth === 0) start = i + 1;
+    }
+    throw new Error(`no base rule with a z-index on ${selector}`);
+  };
+  const toolbar = css('engine/ui/frame/toolbar.css');
+  const frame = css('engine/ui/frame/frame.css');
+  const tb = () => zOf(toolbar, '.kb-tb');
+
+  test('the toolbar (.kb-tb) is over the vignette (.kb-vignette) and under the HUD (.kb-hud) and the toasts (.kb-toasts)', () => {
+    expect(tb()).toBeGreaterThan(zOf(frame, '.kb-vignette'));
+    expect(tb()).toBeLessThan(zOf(frame, '.kb-hud'));
+    expect(tb()).toBeLessThan(zOf(css('engine/ui/alerts/toasts.css'), '.kb-toasts'));
+  });
+
+  test('the toolbar is under the hand\'s layers: the backdrop, the peek and the drawer on both boards', () => {
+    for (const selector of ['.kb-hand-backdrop', '.kb-hand-peek', ':where(:root:not([data-kb-layout=\'phone\'])) .kb-hand-drawer', ':where(:root[data-kb-layout=\'phone\']) .kb-hand-drawer']) {
+      expect(tb(), selector).toBeLessThan(zOf(frame, selector));
+    }
+  });
+
+  test('the toolbar is over the board\'s effects drawn in the page: the graffiti dock (.kb-graffiti-dock)', () => {
+    expect(tb()).toBeGreaterThan(zOf(css('instances/divided-world/cards/graffiti/graffiti.css'), '.kb-graffiti-dock.kb-graffiti-dock'));
+  });
+
+  /*
+   * The design's Layering exceptions (docs/plans/2026-12-06-browser-toolbar-design.md, section 8), by the owner's word of 2026-12-06: the
+   * effects that already draw above the HUD fall over the toolbar too. They are named here and no others, so a later effect above the HUD
+   * is added to this list on purpose, with the owner's say.
+   */
+  const aboveTheHud: readonly (readonly [string, string])[] = [
+    ['instances/divided-world/cards/whoops/whoops.css', '.kb-whoops-cursor'],
+    ['instances/divided-world/cards/whoops/whoops.css', '.kb-whoops-drips'],
+  ];
+  /* The confetti's canvas places itself with an inline style, not a stylesheet (confetti.ts, `throwConfetti`; its own test holds that the style is applied), so its z-index is read from that style. */
+  const confettiZ = (): number => {
+    const z = /'dw-confetti'[\s\S]*?zIndex:\s*'(-?\d+)'/u.exec(css('instances/divided-world/ui/its-curtains/confetti.ts'));
+    if (!z) throw new Error('no inline z-index on the confetti canvas in confetti.ts');
+    return Number(z[1]);
+  };
+  test('the effects that fall over the toolbar are the Layering exceptions: Its Curtains\' confetti and Whoops!\'s cursor and drips, each above the HUD', () => {
+    expect(confettiZ(), '.dw-confetti').toBeGreaterThan(zOf(frame, '.kb-hud'));
+    for (const [file, selector] of aboveTheHud) expect(zOf(css(file), selector), selector).toBeGreaterThan(zOf(frame, '.kb-hud'));
+  });
+  test('the toolbar is under the glass that shows over the board: the modal overlay (.kb-overlay), the sheet (.kb-sheet) and the float (.kb-float)', () => {
+    expect(tb()).toBeLessThan(zOf(css('engine/ui/base.css'), '.kb-overlay'));
+    expect(tb()).toBeLessThan(zOf(css('engine/ui/base.css'), '.kb-sheet'));
+    expect(tb()).toBeLessThan(zOf(css('engine/ui/glass/shell.css'), '.kb-float'));
+  });
+
+  test('the toolbar is over the page\'s own layers: the armed card\'s tag (.kb-hand-armed)', () => {
+    expect(tb()).toBeGreaterThan(zOf(frame, '.kb-hand-armed'));
+  });
+
+  test('the frame pads the page by the toolbar\'s height and sets it on the root', () => {
+    expect(frame).toMatch(/:root:has\(\.kb-tb\)\s*\{[^}]*--kb-toolbar-height:\s*1\.875rem/u);
+    expect(frame).toMatch(/:root:has\(\.kb-tb\)\s*\{[^}]*scroll-padding-top:\s*calc\(var\(--kb-toolbar-height\) \+ 8px\)/u);
+    expect(frame).toMatch(/\.kb-frame\s*\{[^}]*padding-top:\s*var\(--kb-toolbar-height, 0px\)/u);
+  });
+});
+
+describe('the toolbar keeps Windows Classic\'s gray in every theme, read from the stylesheets', () => {
+  /* The owner's word of 2026-12-06 (docs/plans/2026-12-06-browser-toolbar-design.md, section 2): the face, bevels and navy fill are the same in light and
+     dark, with a white Address well and black words, and the page under the toolbar keeps its theme. jsdom has no cascade for a media query, so the
+     tokens are resolved per mode from the source and the toolbar's own sheets are read for any use of the page's colors. */
+  const css = (f: string) => readFileSync(join(process.cwd(), f), 'utf8');
+  const CLASSIC = { '--kb-meter-face': '#d4d0c8', '--kb-meter-lo': '#808080', '--kb-meter-hi': '#fff', '--kb-meter-dark': '#404040', '--kb-meter-fill': '#0a246a', '--kb-tb-white': '#fff', '--kb-tb-black': '#000' };
+  const modes = Object.entries(tokensOf(css('engine/ui/tokens.css')));
+
+  test.each(modes)('%s: the face, bevels, fill, white and black resolve to the classic values', (_mode, t) => {
+    expect(Object.fromEntries(Object.keys(CLASSIC).map((k) => [k, t[k]]))).toEqual(CLASSIC);
+  });
+
+  test('the page\'s own tokens still change with the theme', () => {
+    const t = Object.fromEntries(modes);
+    expect(t['light']!['--kb-bg']).not.toBe(t['dark']!['--kb-bg']);
+  });
+
+  test.each(['engine/ui/frame/toolbar.css', 'engine/ui/frame/throbber.css'])('%s draws from no themed color: not --kb-bg, --kb-fg or a link or rule token', (file) => {
+    const sheet = css(file).replace(/\/\*[\s\S]*?\*\//gu, '');
+    expect(sheet.match(/var\(--kb-(?:bg|fg|page-bg|rule|link|muted|focus)\b[^)]*\)/gu) ?? []).toEqual([]);
+  });
+
+  test('the splash\'s toolbar layout draws from no saved page color either', () => {
+    const sheet = css('engine/ui/frame/splash/splash.css').replace(/\/\*[\s\S]*?\*\//gu, '');
+    const layout = sheet.slice(sheet.indexOf('.kb-splash-tb {'));
+    expect(layout.match(/var\(--kb-splash-(?:bg|fg|page-bg)\)/gu) ?? []).toEqual([]);
   });
 });
 
@@ -126,6 +288,19 @@ describe('the vignette', () => {
   });
 });
 
+describe('the jolt\'s parts', () => {
+  test('are the banner, the nav, the page and the footer, and nothing of the HUD or the vignette', async () => {
+    setup();
+    const marked = [...document.querySelectorAll('[data-kb-jolt]')].map((e) => e.tagName);
+    expect(marked).toEqual(['HEADER', 'NAV', 'MAIN', 'FOOTER']);
+    expect(document.querySelector('.kb-frame')).not.toHaveAttribute('data-kb-jolt');
+    expect(document.querySelector('.kb-vignette')).not.toHaveAttribute('data-kb-jolt');
+    const h = await hud();
+    expect(h.closest('[data-kb-jolt]')).toBeNull();
+    expect(h.querySelector('[data-kb-jolt]')).toBeNull();
+  });
+});
+
 describe('the banner: the board\'s own', () => {
   test('holds the instance\'s name, then Index and the boards, and nothing of the glass', async () => {
     setup();
@@ -135,6 +310,15 @@ describe('the banner: the board\'s own', () => {
     expect(within(nav).getByRole('link', { name: 'General' })).toHaveAttribute('href', '/b/general');
     expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
     expect(screen.getByRole('main')).toHaveTextContent('page');
+  });
+  test('the logo\'s accessible name is the site name, and each word of it is its own element (a theme may color every second word)', () => {
+    setup();
+    const logo = within(screen.getByRole('banner')).getByRole('link', { name: 'Divided World' });
+    expect(logo).toHaveClass('kb-logo');
+    expect([...logo.children].map((c) => c.textContent)).toEqual(['Divided', 'World']);
+    /* Each word carries its own text for the fill a theme lays over it (frame.css, .kb-logo-word::after). */
+    expect([...logo.children].map((c) => c.getAttribute('data-kb-text'))).toEqual(['Divided', 'World']);
+    expect(logo.textContent).toBe('Divided World');
   });
   test('each nav link carries its aria-hidden icon and keeps its name', async () => {
     setup();
@@ -153,7 +337,7 @@ describe('the banner: the board\'s own', () => {
     const nav = screen.getByRole('navigation', { name: 'Main' });
     expect(banner).not.toContainElement(nav);
     expect(banner.compareDocumentPosition(nav) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(banner).toContainElement(screen.getByText('Boards', { selector: 'button' }));
+    expect(banner).toContainElement(screen.getByText('Boards', { selector: '.kb-menu-button .kb-button-label' }).closest('button')!);
   });
   test('signed out, it holds Index and Sign in, and no Sign out', async () => {
     setup(false);
@@ -165,7 +349,7 @@ describe('the banner: the board\'s own', () => {
   test('its phone button reads Boards and discloses the links, and its name is not the HUD\'s Menu', async () => {
     /* A phone shows it; jsdom lays out the desktop, where it is display: none, so it is read hidden here. */
     setup();
-    const boards = screen.getByText('Boards', { selector: 'button' });
+    const boards = screen.getByText('Boards', { selector: '.kb-menu-button .kb-button-label' }).closest('button')!;
     expect(boards).toHaveAttribute('aria-expanded', 'false');
     await userEvent.click(boards);
     expect(boards).toHaveAttribute('aria-expanded', 'true');
@@ -173,12 +357,96 @@ describe('the banner: the board\'s own', () => {
   });
 });
 
+describe('a theme\'s banner toy (docs/plans/2026-12-07-fan-site-banner-plan.md, Task 1)', () => {
+  const copy = { siteName: 'X', siteTagline: 'x', shopName: 'S' };
+  type Props = { width: number; height: number; random: () => number; clear: readonly { x: number; y: number; width: number; height: number }[] };
+  const seen: Props[] = [];
+  const Toy = (p: Props) => { seen.push(p); return <button type="button">Toy</button>; };
+  const show = (toy?: () => Promise<{ default: typeof Toy }>) => {
+    const themes = [
+      { key: 'house', name: 'House', href: '/house.css', modes: 'both', preview: {} },
+      { key: 'play', name: 'Play', href: '/play.css', modes: 'dark', preview: {}, toy },
+    ];
+    return render(
+      <RouterProvider><KayfaProvider value={{ api: {}, chance: seededChance('frame-test'), instance: { classes: [], cards: [], settings: {} }, ui: { glass: testGlass, copy, licensing: { source: 'https://example.com/source', terms: 'T', credits: [] }, cards: [], themes, frontDoor: { prompt: { title: 'Who?', line: 'A game.' } } }, settings: {} } as unknown as Kayfa}><PlayerProvider api={{ session: async () => ({ signedIn: false, account: null, bar: null, conductAccepted: true }), onSession: () => () => {} } as unknown as KayfaApi}><Frame><p>x</p></Frame></PlayerProvider></KayfaProvider></RouterProvider>,
+    );
+  };
+  const banner = () => document.querySelector('.kb-banner')!;
+  beforeEach(() => { seen.length = 0; document.documentElement.setAttribute('data-kb-theme', 'play'); document.documentElement.setAttribute('data-kb-motion', 'full'); });
+  afterEach(() => { document.documentElement.removeAttribute('data-kb-theme'); document.documentElement.removeAttribute('data-kb-motion'); });
+
+  test('a theme with a toy mounts it once over the banner, with its size and a source of chance, and marks the banner', async () => {
+    show(async () => ({ default: Toy }));
+    await waitFor(() => expect(banner()).toHaveAttribute('data-kb-toy'));
+    const layer = banner().querySelector('.kb-banner-toy')!;
+    expect(layer).toContainElement(screen.getByRole('button', { name: 'Toy' }));
+    expect(screen.getAllByRole('button', { name: 'Toy' })).toHaveLength(1);
+    const last = seen.at(-1)!;
+    expect(typeof last.width).toBe('number');
+    expect(typeof last.height).toBe('number');
+    const draws = Array.from({ length: 50 }, () => last.random());
+    expect(draws.every((n) => n >= 0 && n < 1)).toBe(true);
+    expect(new Set(draws).size).toBeGreaterThan(40);
+  });
+  test('the toy is handed the box of each of the banner\'s own children that has a size, in the layer\'s pixels, and none for its own layer (design, section 11)', async () => {
+    const boxes: Record<string, [number, number, number, number]> = {
+      'kb-banner-toy': [10, 20, 1000, 140], 'kb-masthead': [40, 30, 300, 50], 'kb-banner-side': [700, 50, 300, 30], 'kb-menu-button': [0, 0, 0, 0],
+    };
+    const real = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function (this: Element) {
+      const b = Object.entries(boxes).find(([k]) => this.classList.contains(k))?.[1] ?? [0, 0, 0, 0];
+      return { x: b[0], y: b[1], left: b[0], top: b[1], width: b[2], height: b[3], right: b[0] + b[2], bottom: b[1] + b[3], toJSON: () => ({}) } as DOMRect;
+    };
+    try {
+      show(async () => ({ default: Toy }));
+      await waitFor(() => expect(banner()).toHaveAttribute('data-kb-toy'));
+      expect(seen.at(-1)!.clear).toEqual([{ x: 30, y: 10, width: 300, height: 50 }, { x: 690, y: 30, width: 300, height: 30 }]);
+    } finally { Element.prototype.getBoundingClientRect = real; }
+  });
+  test('a theme with no toy mounts none and leaves the banner unmarked', () => {
+    show();
+    expect(banner().querySelector('.kb-banner-toy')).toBeNull();
+    expect(banner()).not.toHaveAttribute('data-kb-toy');
+  });
+  test('a toy that fails to load leaves the banner unmarked, drawing its scene', async () => {
+    let failed = false;
+    show(async () => { failed = true; throw new Error('offline'); });
+    await waitFor(() => expect(failed).toBe(true));
+    await act(async () => { await Promise.resolve(); });
+    expect(banner()).not.toHaveAttribute('data-kb-toy');
+    expect(screen.queryByRole('button', { name: 'Toy' })).toBeNull();
+  });
+  test('a module with no toy in it leaves the banner unmarked, drawing its scene', async () => {
+    let loaded = false;
+    show((async () => { loaded = true; return {}; }) as unknown as () => Promise<{ default: typeof Toy }>);
+    await waitFor(() => expect(loaded).toBe(true));
+    await act(async () => { await Promise.resolve(); });
+    expect(banner()).not.toHaveAttribute('data-kb-toy');
+  });
+  test('where motion is reduced the toy is not mounted, so the theme\'s still scene stays', async () => {
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    let loaded = false;
+    show(async () => { loaded = true; return { default: Toy }; });
+    await act(async () => { await Promise.resolve(); });
+    expect(loaded).toBe(false);
+    expect(banner()).not.toHaveAttribute('data-kb-toy');
+  });
+  test('switching to a theme without the toy takes it away', async () => {
+    show(async () => ({ default: Toy }));
+    await waitFor(() => expect(banner()).toHaveAttribute('data-kb-toy'));
+    act(() => { document.documentElement.setAttribute('data-kb-theme', 'house'); });
+    await waitFor(() => expect(banner()).not.toHaveAttribute('data-kb-toy'));
+    expect(screen.queryByRole('button', { name: 'Toy' })).toBeNull();
+  });
+});
+
 describe('the footer ends every board page', () => {
-  test('says "Powered by KayfaBB", then the instance\'s badges in its own words, hidden from assistive tech, and links nothing', () => {
+  test('says "Powered by KayfaBB", then the instance\'s badges in its own words, hidden from assistive tech, and links exactly the source and the license page', () => {
     setup();
     const foot = screen.getByRole('contentinfo');
     expect(foot).toHaveTextContent('Powered by KayfaBB');
-    expect(foot.querySelectorAll('a')).toHaveLength(0);
+    const links = [...foot.querySelectorAll('a')];
+    expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Source', 'https://example.com/source'], ['License & credits', '/license']]);
     const badges = foot.querySelector('.kb-badges')!;
     expect(badges).toHaveAttribute('aria-hidden', 'true');
     expect([...badges.querySelectorAll('.kb-badge')].map((b) => [...b.children].map((c) => c.textContent))).toEqual([['Game', 'On'], ['Masks', 'On'], ['Kilter', 'Off']]);
@@ -193,14 +461,14 @@ describe('the footer ends every board page', () => {
     ];
     const copy = { siteName: 'X', siteTagline: 'x', shopName: 'S' };
     const show = () => render(
-      <RouterProvider><KayfaProvider value={{ api: {}, instance: { classes: [], cards: [], settings: {} }, ui: { glass: testGlass, copy, cards: [], themes, frontDoor: { prompt: { title: 'Who?', line: 'A game.' } } }, settings: {} } as unknown as Kayfa}><PlayerProvider api={{ session: async () => ({ signedIn: false, account: null, bar: null, conductAccepted: true }), onSession: () => () => {} } as unknown as KayfaApi}><Frame><p>x</p></Frame></PlayerProvider></KayfaProvider></RouterProvider>,
+      <RouterProvider><KayfaProvider value={{ api: {}, chance: seededChance('frame-test'), instance: { classes: [], cards: [], settings: {} }, ui: { glass: testGlass, copy, licensing: { source: 'https://example.com/source', terms: 'T', credits: [] }, cards: [], themes, frontDoor: { prompt: { title: 'Who?', line: 'A game.' } } }, settings: {} } as unknown as Kayfa}><PlayerProvider api={{ session: async () => ({ signedIn: false, account: null, bar: null, conductAccepted: true }), onSession: () => () => {} } as unknown as KayfaApi}><Frame><p>x</p></Frame></PlayerProvider></KayfaProvider></RouterProvider>,
     );
     document.documentElement.setAttribute('data-kb-theme', 'flames');
     try {
       show();
       const foot = screen.getByRole('contentinfo');
       expect(foot.querySelector('.kb-art-credit')).toHaveTextContent('Banner art: Animated fire by A. Painter, CC BY-SA 3.0');
-      expect([...foot.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Animated fire', credit.source], ['CC BY-SA 3.0', credit.licenseUrl]]);
+      expect([...foot.querySelectorAll('.kb-art-credit a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Animated fire', credit.source], ['CC BY-SA 3.0', credit.licenseUrl]]);
       cleanup();
       document.documentElement.setAttribute('data-kb-theme', 'house');
       show();
@@ -214,7 +482,7 @@ describe('the footer ends every board page', () => {
     cleanup();
     const copy = { siteName: 'X', siteTagline: 'x', shopName: 'S' };
     render(
-      <RouterProvider><KayfaProvider value={{ api: {}, instance: { classes: [], cards: [], settings: {} }, ui: { glass: testGlass, copy, cards: [], frontDoor: { prompt: { title: 'Who?', line: 'A game.' } } }, settings: {} } as unknown as Kayfa}><PlayerProvider api={{ session: async () => ({ signedIn: false, account: null, bar: null, conductAccepted: true }), onSession: () => () => {} } as unknown as KayfaApi}><Frame><p>x</p></Frame></PlayerProvider></KayfaProvider></RouterProvider>,
+      <RouterProvider><KayfaProvider value={{ api: {}, chance: seededChance('frame-test'), instance: { classes: [], cards: [], settings: {} }, ui: { glass: testGlass, copy, licensing: { source: 'https://example.com/source', terms: 'T', credits: [] }, cards: [], frontDoor: { prompt: { title: 'Who?', line: 'A game.' } } }, settings: {} } as unknown as Kayfa}><PlayerProvider api={{ session: async () => ({ signedIn: false, account: null, bar: null, conductAccepted: true }), onSession: () => () => {} } as unknown as KayfaApi}><Frame><p>x</p></Frame></PlayerProvider></KayfaProvider></RouterProvider>,
     );
     expect(screen.getByRole('contentinfo')).toHaveTextContent('Powered by KayfaBB');
     expect(document.querySelector('.kb-badges')).toBeNull();
@@ -232,7 +500,7 @@ describe('the HUD: the glass, docked at the bottom', () => {
     const h = await hud();
     await waitFor(() => expect(within(h).getByText('Pipewrench', { selector: '.kb-hud-name' })).toBeInTheDocument());
     expect(within(h).getByText('Heel')).toBeInTheDocument();
-    expect(within(h).getByText('Only you see this')).toBeInTheDocument();
+    expect(within(h).getByText('Secret')).toBeInTheDocument();
   });
   test('a character with no avatar shows its letter inside the link named "My characters"', async () => {
     setup(true, [mine('a', 'Pipewrench')], <p>page</p>, 'invite', 240, (id) => ({ ...pub(id, id), avatarSquare: null }));
@@ -289,6 +557,17 @@ describe('the HUD: the glass, docked at the bottom', () => {
   test('the clock says when the next settlement is', async () => {
     setup();
     expect(await within(await hud()).findByText('Next settle')).toBeInTheDocument();
+  });
+  test('with the settle job stopped the clock says settlement is late, with when it was due; running, it says nothing', async () => {
+    setup();
+    const running = await hud();
+    await within(running).findByText('Next settle');
+    expect(within(running).queryByRole('note')).toBeNull();
+    cleanup();
+    settleLastOk = new Date(Date.now() - 3 * 3_600_000).toISOString();
+    setup();
+    const note = await within(await hud()).findByRole('note');
+    expect(note).toHaveTextContent(/^Settlement is late: it was due at .+ and has not run\. Nothing is lost: every missed window settles when it runs\. The admins can see this\.$/u);
   });
   test('Menu, with Esc as its key, opens the glass at My characters and keeps the board\'s place; it navigates, so it claims no popup', async () => {
     window.history.replaceState(null, '', '/b/general?page=2');
@@ -762,20 +1041,20 @@ describe('from the Task 1.4 reviews', () => {
 describe('the HUD\'s hidden mark', () => {
   test('shows for a hidden HUD mask, in words a screen reader reads, and not for a shown one', async () => {
     setup(true, [{ ...mine('a', 'Pipewrench'), presenceHidden: true }]);
-    const tag = await screen.findByText('Hidden');
+    const tag = await screen.findByText('Hidden', { selector: '.kb-hud-hidden [aria-hidden]' });
     expect(tag.closest('.kb-hud-class-line')).not.toBeNull();
     expect(tag).toHaveAttribute('aria-hidden', 'true');
     expect(screen.getByText('hidden from online lists')).toBeInTheDocument();
     cleanup();
     setup(true, [mine('a', 'Pipewrench')]);
     await screen.findByText('Pipewrench', { selector: '.kb-hud-name' });
-    expect(screen.queryByText('Hidden')).toBeNull();
+    expect(screen.queryByText('Hidden', { selector: '.kb-hud-hidden [aria-hidden]' })).toBeNull();
   });
   test('on the phone, whose HUD has no name line, the mark stands beside the mask it names', async () => {
     width(boardSwitch(testGlass) - 1);
     setup(true, [{ ...mine('a', 'Pipewrench'), presenceHidden: true }]);
     const select = await within(await hud()).findByRole('combobox', { name: 'Posting as' });
-    const tag = await screen.findByText('Hidden');
+    const tag = await screen.findByText('Hidden', { selector: '.kb-hud-hidden [aria-hidden]' });
     expect(tag.closest('.kb-hud-swap')).toBe(select.closest('.kb-hud-swap'));
     expect(screen.getAllByText('hidden from online lists')).toHaveLength(1);
   });
@@ -978,6 +1257,7 @@ describe('search in the banner (the search plan, Task 6)', () => {
     expect(link).toHaveAttribute('href', '/search');
     expect(link.parentElement).toBe(within(nav).getAllByRole('listitem').at(-1));
     expect(link.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    expect(within(banner()).getByRole('button', { name: 'Search' })).toHaveAttribute('data-kb-accent', 'search');
   });
   test('on /search the box is gone (the page has its own keyword field) and the host line shows', async () => {
     window.history.replaceState(null, '', '/search');
@@ -1047,7 +1327,7 @@ describe('search in the banner (the search plan, Task 6)', () => {
   });
 });
 
-/* The HUD's "Only you see this" opens the one Reveal (the HUD reveal plan, Task 4), on the thread the player is reading. */
+/* The HUD's "Secret" opens the one Reveal (the HUD reveal plan, Task 4), on the thread the player is reading. */
 describe('the HUD opens the Reveal, and says when a class is public', () => {
   class Observer { observe() {} unobserve() {} disconnect() {} takeRecords() { return []; } }
   const RevealWorld = () => {
@@ -1071,7 +1351,7 @@ describe('the HUD opens the Reveal, and says when a class is public', () => {
     renderIn(w.fake, <Frame><Refresh /><p>page</p></Frame>, { path: '/' });
     await screen.findByText('Pipewrench', { selector: '.kb-hud-name' });
   };
-  const lineButton = () => screen.findByRole('button', { name: 'Only you see this: reveal Pipewrench\'s class' });
+  const lineButton = () => screen.findByRole('button', { name: 'Secret: no other player sees this. Reveal Pipewrench\'s class' });
   const generalId = async (w: RW) => (await w.fake.boards()).find((b) => b.slug === 'general')!.id;
 
   beforeEach(() => { vi.stubGlobal('IntersectionObserver', Observer); Element.prototype.scrollIntoView = vi.fn(); });
@@ -1080,7 +1360,7 @@ describe('the HUD opens the Reveal, and says when a class is public', () => {
     const w = RevealWorld();
     await onThread(w);
     const button = await lineButton();
-    expect(button).toHaveTextContent('Only you see this');
+    expect(button).toHaveTextContent('Secret');
     await userEvent.click(button);
     const dialog = await screen.findByRole('dialog', { name: 'Reveal Pipewrench\'s class' });
     expect(within(dialog).getByText('Reveal')).toBeInTheDocument();
@@ -1092,6 +1372,38 @@ describe('the HUD opens the Reveal, and says when a class is public', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(await screen.findByText(/Pipewrench revealed as Face in The tea thread\./u)).toBeInTheDocument();
   });
+
+  test('on a thread, the HUD\'s class tag opens the Turn dialog on that thread: the picker starts on it, and focus lands on the HUD\'s mask picker, which stays, when the opener is gone', async () => {
+    const w = RevealWorld();
+    await onThread(w);
+    /* The class tag is the Turn's opener: its name starts with the class it shows, and no separate Turn button stands in the HUD. */
+    const opener = await screen.findByRole('button', { name: 'Face: Turn Pipewrench' });
+    expect(opener).toHaveClass('kb-hud-class');
+    expect(opener).toHaveTextContent(/^Face$/u);
+    expect(screen.queryByRole('button', { name: 'Turn Pipewrench' })).toBeNull();
+    await userEvent.click(opener);
+    const dialog = await screen.findByRole('dialog', { name: 'Turn Pipewrench' });
+    expect(within(dialog).getByRole('combobox', { name: 'Thread' })).toHaveValue('The tea thread');
+    const turn = vi.spyOn(w.fake, 'turn');
+    await userEvent.click(within(dialog).getByRole('radio', { name: /^Heel/u }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Confirm Turn' }));
+    await waitFor(() => expect(turn).toHaveBeenCalledWith(w.pipe, 'heel', 'announced', false, false, w.thread));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await screen.findByText(/Pipewrench's Turn is announced in The tea thread\./u)).toBeInTheDocument();
+    /* A Turn waiting, announced or not, is My characters' to show: the opener is gone from the HUD. */
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Face: Turn Pipewrench' })).toBeNull());
+    /* The tag stays, as a plain tag. */
+    expect(screen.getByText('Face', { selector: 'span.kb-hud-class' })).toBeInTheDocument();
+    /* The opener unmounted with the Turn: focus is on the HUD's mask picker, a persistent control, not on the body and not on the status line (a live region that empties). */
+    const picker = await screen.findByRole('combobox', { name: 'Swap mask' });
+    await waitFor(() => expect(document.activeElement).toBe(picker));
+    expect(document.activeElement).not.toHaveClass('kb-hud-flash');
+    /* The done line empties after 8s; focus must still be on an element in the document. */
+    await act(async () => { await new Promise((r) => setTimeout(r, 8_500)); });
+    expect(screen.queryByText(/Pipewrench's Turn is announced/u)).toBeNull();
+    expect(document.activeElement).toBe(picker);
+    expect(document.body).toContainElement(picker);
+  }, 20_000);
 
   test('off a thread, the Board and Thread start empty', async () => {
     const w = RevealWorld();
@@ -1109,9 +1421,9 @@ describe('the HUD opens the Reveal, and says when a class is public', () => {
     await off(w);
     const h = await hud();
     await waitFor(() => expect(within(h).getByText('Revealed')).toBeInTheDocument());
-    expect(within(h).queryByRole('button', { name: /Only you see this/u })).toBeNull();
+    expect(within(h).queryByRole('button', { name: /Secret: no other player sees this/u })).toBeNull();
     expect(within(h).queryByRole('button', { name: /Revealed/u })).toBeNull();
-    expect(within(h).queryByText('Only you see this')).toBeNull();
+    expect(within(h).queryByText('Secret')).toBeNull();
     expect(within(h).getByText('Revealed').closest('.kb-hud-secret')?.querySelector('path')?.getAttribute('d')).toContain('M3 5 V3.4 a2.5 2.5 0 0 1 5 0');
   });
 
@@ -1156,7 +1468,7 @@ describe('the HUD opens the Reveal, and says when a class is public', () => {
   test('Menu on a thread carries it to My characters, and Back to the thread does not open the overlay', async () => {
     const w = RevealWorld();
     await onThread(w);
-    await screen.findByRole('button', { name: 'Only you see this: reveal Pipewrench\'s class' });
+    await screen.findByRole('button', { name: 'Secret: no other player sees this. Reveal Pipewrench\'s class' });
     await userEvent.click(screen.getByRole('button', { name: 'Menu' }));
     await waitFor(() => expect(window.location.pathname).toBe('/characters'));
     expect((window.history.state as { state: unknown }).state).toEqual({ thread: { id: w.thread, title: 'The tea thread', board: await generalId(w) } });

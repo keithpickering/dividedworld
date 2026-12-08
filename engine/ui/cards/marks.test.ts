@@ -1,7 +1,7 @@
 /** `kindsOf`: the card kinds of a post's plays, in the order each first appears in billing (marks-and-the-lens design, section 1). */
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { backWords, CAUGHT_STATE, caughtWords, endedWords, endsWords, kindsOf, MARKS_NARROW, MARKS_WIDE, utcDate, gimmickWords } from './marks.ts';
+import { backWords, CAUGHT_STATE, caughtWords, endedWords, openedWords, endsWords, kindsOf, MARKS_NARROW, MARKS_WIDE, utcDate, gimmickWords } from './marks.ts';
 import { dayAndTime } from '../characters/format.ts';
 /* The reader's zone, as the words say a date: pinned, so 02:00 UTC on Oct 30 is still Oct 29 here. */
 process.env.TZ = 'America/Los_Angeles';
@@ -128,6 +128,39 @@ describe('a card back, a ward and a caught play, in words', () => {
     assert.equal(caughtWords(null), 'Caught by a trap. It did nothing.');
     assert.deepEqual(wordsProblems('state', CAUGHT_STATE), []);
     assert.equal(CAUGHT_STATE, 'Caught, did nothing');
+  });
+});
+
+describe('openedWords', () => {
+  test('says the post\'s author opened it, names no card, and is not an admin\'s end', () => {
+    assert.equal(openedWords(), 'Opened by the post\'s author');
+    assert.notEqual(openedWords(), endedWords());
+  });
+  const names = { author: 'Gloomba', giver: 'Spritey', card: (k: string) => k.toUpperCase(), gear: (k: string) => k };
+  const at = '2026-10-01T00:00:00Z';
+  test('a returned gift with no reason invents none, and one with a reason loses its closing period', () => {
+    const returned = { at, by: 'c', did: 'returned' as const, inside: { card: 'k1' }, why: null };
+    assert.equal(openedWords(returned, names), `Opened by Gloomba, ${dayAndTime(at)}: it held K1, which could not land. It went back to Spritey.`);
+    assert.equal(openedWords({ ...returned, why: 'the post is warded.' }, names), `Opened by Gloomba, ${dayAndTime(at)}: it held K1, which could not land: the post is warded. It went back to Spritey.`);
+  });
+});
+
+describe('openedWords for a card given that was renamed', () => {
+  const names = { author: 'Gloomba', giver: 'Spritey', card: (k: string) => ({ k1: 'K1', k2: 'K2' } as Record<string, string>)[k], gear: (k: string) => k };
+  const at = '2026-10-01T00:00:00Z';
+  test('says it held the old card, given as the new one', () => {
+    assert.equal(openedWords({ at, by: 'c', did: 'given', inside: { card: 'k1', became: 'k2' }, why: null }, names), `Opened by Gloomba, ${dayAndTime(at)}: it held K1, given to Gloomba as K2.`);
+  });
+  test('a new card the instance cannot name says only that it was given', () => {
+    assert.equal(openedWords({ at, by: 'c', did: 'given', inside: { card: 'k1', became: 'k9' }, why: null }, names), `Opened by Gloomba, ${dayAndTime(at)}: it held K1, given to Gloomba.`);
+  });
+});
+
+describe('openedWords for a card that had left the game', () => {
+  test('says it held the card, which had left the game, and does not say it went back', () => {
+    const names = { author: 'Gloomba', giver: 'Spritey', card: (k: string) => k.toUpperCase(), gear: (k: string) => k };
+    const at = '2026-10-01T00:00:00Z';
+    assert.equal(openedWords({ at, by: 'c', did: 'returned', inside: { card: 'k1' }, why: 'that card has left the game' }, names), `Opened by Gloomba, ${dayAndTime(at)}: it held K1, which had left the game.`);
   });
 });
 

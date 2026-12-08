@@ -7,8 +7,11 @@
  * Everything here a player reads out of character is plain and true ("The fiction may lie; the
  * log never does"). The System's in-character words are the rules' `Copy`.
  */
+import type { ComponentType } from 'react';
 import type { ConductMailOverride } from '../mail/conduct.ts';
+import type { GearView, GearViewShape } from '../rules/cosmetics.ts';
 import type { Quadrant, Span } from '../rules/types.ts';
+import type { Stance } from '../system/recap.ts';
 import type { CardArt, CardUi, PackArtLook } from './cards/types.ts';
 import type { Alert } from './data/api.ts';
 import type { SoundsUi } from './audio/types.ts';
@@ -31,7 +34,35 @@ export interface ThemeOption {
   readonly preview: { readonly light?: ThemePreview; readonly dark?: ThemePreview };
   /** A picture tiled along the foot of the banner while this theme is on, or none (the theme's `--kb-banner-bg` alone). */
   readonly banner?: BannerArt;
+  /** A toy drawn over the banner while this theme is on and motion is not reduced, or none (BannerToyProps). */
+  readonly toy?: BannerToyLoader;
 }
+
+/**
+ * What the engine hands a theme's banner toy (docs/plans/2026-12-07-fan-site-banner-design.md, section 6). The toy is drawn in a
+ * layer over the whole banner (frame.css, `.kb-banner-toy`), clipped to it, which takes no press itself: the toy gives
+ * `pointer-events` back only to what it means to be pressed. While it is mounted the banner draws `--kb-banner-scene-under-toy`
+ * in place of its scene, so the toy draws what it moves. It is not mounted where motion is reduced, so the theme's still scene stays.
+ * It names no instance; the engine names no game.
+ */
+export interface BannerToyProps {
+  /** The layer's size, in CSS pixels, as it is now. */
+  readonly width: number;
+  readonly height: number;
+  /** A source of chance, 0 up to and not including 1: seeded in the end-to-end build, so a test sees the same toy each time. */
+  readonly random: () => number;
+  /**
+   * The boxes of the banner's own content (its name, its search, its Boards button: each child of the banner but the toy's layer that
+   * has a size), in the layer's pixels from its top left, as they are now. A toy keeps out of them what it means to be pressed or read
+   * (docs/plans/2026-12-07-fan-site-banner-design.md, section 11), so it never catches a press meant for them.
+   */
+  readonly clear: readonly BannerToyRect[];
+}
+/** A box in a banner toy's layer, in CSS pixels from the layer's top left. */
+export interface BannerToyRect { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
+
+/** A theme's banner toy, imported only while the theme is on, so other themes pay nothing for it. */
+export type BannerToyLoader = () => Promise<{ readonly default: ComponentType<BannerToyProps> }>;
 
 /**
  * Art a theme tiles across the banner's foot (engine/ui/frame/frame.css, `.kb-banner`). A theme's stylesheet may fetch nothing
@@ -136,6 +167,16 @@ export interface UiCopy {
   readonly staffWord: string;
   readonly gameWord: string;
   readonly staffBoardTag: string;
+  /**
+   * The staff board's stickies and the admin's unpin, in plain words (the arc announcements design, section 4): `stickyPrefix` goes
+   * before a staff pin's title on the board ("Sticky:"); the Machine screen lists the live staff pins under `adminStaffPins`, each with
+   * an `adminUnpin` button, and says `adminUnpinRefused` when the pin is already gone. Each is non-empty text; `instanceUiProblems`
+   * refuses one that is not.
+   */
+  readonly stickyPrefix: string;
+  readonly adminStaffPins: string;
+  readonly adminUnpin: string;
+  readonly adminUnpinRefused: string;
   /**
    * How a card's kind is said on its face and in its spoken name, in the instance's words, for each way a card is played: cast on a
    * target (`cast`), set face down (`set`) and used on the player's own post (`use`). Absent, a face says the play capitalized
@@ -307,19 +348,28 @@ export interface GlassToken {
 /** A key: every `--kb-glass-*` token the glass reads, name to value. */
 export type GlassKey = Readonly<Record<string, GlassToken>>;
 
-/** A size step: `--kb-glass-size-<name>`, in px, in the face (family and weight) it is set in. */
-export interface GlassSize {
-  readonly px: number;
-  readonly family: string;
+/** The ten type roles, a closed list the engine names and an instance gives values to (the glass language design, section 10). */
+export type GlassRole = 'display' | 'headline' | 'heading' | 'subhead' | 'title' | 'lead' | 'read' | 'body' | 'label' | 'eyebrow';
+
+/** A type role: its face (`--kb-glass-font-<face>`), weight, size on the Main layout and on the phone layout in px, and the leading (a key of `GlassTheme.leadings`). */
+export interface GlassType {
+  readonly face: 'display' | 'body';
   readonly weight: number;
-  /** A phone's step: held to 16px of computed size, not to ink. */
-  readonly phone?: boolean;
+  readonly px: number;
+  readonly phone: number;
+  readonly leading: string;
+}
+
+/** A measure: a length the layout names, in px, and its phone layout's where a stylesheet does not state it. */
+export interface GlassMeasure {
+  readonly px: number;
+  readonly phone?: number;
 }
 
 /** One font file: the family it joins, its weight and style, and its ink ratio (see tools/check-glass-contrast.mjs). */
 export interface GlassFont {
   readonly family: string;
-  /** In glass.json a path under the instance's ui/ folder; in `InstanceUi.glass` the URL the instance resolved it to. */
+  /** In glass.json a path under the instance's ui/ folder; in `InstanceUi.glass` the URL the instance resolved it to. A `.woff2`, `.woff`, `.ttf` or `.otf` file, declared in that format. */
   readonly file: string;
   readonly weight: number;
   readonly style: 'normal' | 'italic';
@@ -341,29 +391,35 @@ export interface GlassOrbStops {
   readonly shade: string;
 }
 
-/** One control size's height and horizontal padding in px, and its type size by the size step's name (`body`, `phone-small`). */
+/** One control size's height in px, its horizontal padding by the spacing step's name (`l`), and its type by the role's name (`body`). */
 export interface GlassControlSize {
   readonly height: number;
-  readonly pad: number;
-  readonly size: string;
+  readonly pad: string;
+  readonly size: GlassRole;
 }
 
-/** The skewed controls (GlassButton): sizes m and s on the Main layout and on the phone's, the letter spacing and the gap in a row, in px. */
+/** A control size on the phone layout: its height and padding only, since a role's size changes there by itself. */
+export interface GlassPhoneControlSize {
+  readonly height: number;
+  readonly pad: string;
+}
+
+/** The skewed controls (GlassButton): sizes m and s on the Main layout and on the phone's, the letter spacing by a tracking's name and the gap in a row by a spacing step's. */
 export interface GlassControls {
   readonly m: GlassControlSize;
   readonly s: GlassControlSize;
-  readonly phone: { readonly m: GlassControlSize; readonly s: GlassControlSize };
-  readonly spacing: number;
-  readonly gap: number;
+  readonly phone: { readonly m: GlassPhoneControlSize; readonly s: GlassPhoneControlSize };
+  readonly spacing: string;
+  readonly gap: string;
 }
 
 /** What a theme may give of the controls' measure: any field it leaves out is the engine's default (`glassVars` merges field by field). */
 export interface GlassControlsInput {
   readonly m?: Partial<GlassControlSize>;
   readonly s?: Partial<GlassControlSize>;
-  readonly phone?: { readonly m?: Partial<GlassControlSize>; readonly s?: Partial<GlassControlSize> };
-  readonly spacing?: number;
-  readonly gap?: number;
+  readonly phone?: { readonly m?: Partial<GlassPhoneControlSize>; readonly s?: Partial<GlassPhoneControlSize> };
+  readonly spacing?: string;
+  readonly gap?: string;
 }
 
 /** A feel of the glass's motion: Smooth or Snappy (docs/plans/2026-11-04-glass-polish-design.md, section 9). */
@@ -415,7 +471,18 @@ export interface GlassTheme {
   readonly controls?: GlassControlsInput;
   /** Either feel's tokens, over the engine's defaults (engine/ui/glass/motion-tokens.ts). */
   readonly motion?: GlassMotion;
-  readonly sizes: Readonly<Record<string, GlassSize>>;
+  /** The ten type roles (`--kb-glass-type-<role>*`). */
+  readonly type: Readonly<Record<GlassRole, GlassType>>;
+  /** Weights by name (`--kb-glass-weight-<name>`). */
+  readonly weights: Readonly<Record<string, number>>;
+  /** Leadings by name, unitless (`--kb-glass-leading-<name>`). */
+  readonly leadings: Readonly<Record<string, number>>;
+  /** Letter spacings by name, in em (`--kb-glass-tracking-<name>`). */
+  readonly trackings: Readonly<Record<string, number>>;
+  /** Spacing steps by name, in px, whole and rising (`--kb-glass-space-<name>`). */
+  readonly space: Readonly<Record<string, number>>;
+  /** Named lengths of the layout (`--kb-glass-measure-<name>`). */
+  readonly measures: Readonly<Record<string, GlassMeasure>>;
   readonly fonts: readonly GlassFont[];
   /** Each class's glass colors, by the class's key. */
   readonly classes: Readonly<Record<string, GlassClassColor>>;
@@ -431,6 +498,27 @@ export interface ConductUi {
   readonly mail?: ConductMailOverride;
 }
 
+/** Where this deployment's source can be had (AGPL section 13), its content terms, and its credits (the licensing design, section 5). */
+export interface Licensing {
+  /** An https URL where the source this deployment runs can be had. */
+  readonly source: string;
+  /** The instance's own terms, Markdown, drawn on /license through the guide's renderer. */
+  readonly terms: string;
+  /** The credits /license lists (Task 5 fills it; [] until then). */
+  readonly credits: readonly LicenseCredit[];
+}
+export interface LicenseCredit {
+  readonly work: string;
+  readonly maker: string;
+  readonly terms: string;
+  readonly termsUrl?: string;
+  readonly source?: string;
+  readonly note?: string;
+}
+
+/** One view of a piece of gear: its picture's URL (a file the bundler resolved), and its size and pivot in the picture's own pixels. */
+export interface GearViewArt extends GearViewShape { readonly art: string }
+
 export interface InstanceUi {
   /** The themes a player may pick; the first is the house theme, used when the account says "system". */
   readonly themes: readonly ThemeOption[];
@@ -438,12 +526,24 @@ export interface InstanceUi {
   readonly sounds?: SoundsUi;
   /** The four quadrants' labels on the reaction picker. */
   readonly quadrantLabels: Readonly<Record<Quadrant, string>>;
+  /** What this instance calls each stance a staff character takes toward the crowd, on a staff profile's Crowd Response section. */
+  readonly stanceLabels: Readonly<Record<Stance, string>>;
   /**
    * The class whose glass colors (`GlassTheme.classes`) each quadrant wears on the reaction picker,
    * by the class's key: its tint and its label in the class's large text, as the React board draws
    * them. A quadrant the instance gives no class is drawn in the glass's own text.
    */
   readonly quadrantClasses?: Readonly<Partial<Record<Quadrant, string>>>;
+  /**
+   * The keys of every card that covers the row (`CardUi.coversRow`) or fills it (`CardUi.fillsRow`), outermost first: the one order the row's layers nest in, whatever the
+   * order they were played in (a stack of one card is latest outermost). The fold (`foldsRow`) is outside all of them and is not listed. `rowOrderProblems` holds it to the cards.
+   */
+  readonly rowOrder?: readonly string[];
+  /**
+   * The instance's secret emoji pool (docs/plans/2026-11-29-secret-emoji-design.md, section 3): each entry's `hash` is `codewordHash` of its codeword (the codeword is never written here),
+   * its spoken `name`, and its picture's address (`art`). A codeword in a post's plain words, and a reaction's chip or picker button for one, is drawn as its picture. Absent means none.
+   */
+  readonly secretEmoji?: readonly { readonly hash: string; readonly name: string; readonly art: string }[];
   /** Each class's look, by the class's key. */
   readonly classLooks: Readonly<Record<string, ClassLook>>;
   /**
@@ -476,8 +576,12 @@ export interface InstanceUi {
   readonly cards: readonly CardUi[];
   /** How each pack the instance sells draws itself, by the rules' `PackRules.key`: its name and its face art, placed as a card's face art is (engine/ui/cards/types.ts, `CardArt`). */
   readonly packs: Readonly<Record<string, { readonly name: string; readonly art: PackArtLook }>>;
-  /** Each piece of gear's art, by the rules' `GearRules.key`: a URL the bundler resolved, and the art's height over its width. */
-  readonly gear: Readonly<Record<string, { readonly art: string; readonly aspect: number }>>;
+  /**
+   * Each piece of gear's art, by the rules' `GearRules.key`: `default`, the view drawn when a piece names none (or one the item does not ship),
+   * and `views`, one `GearViewArt` for each view the item ships. A rendered item's numbers (each view's size and pivot) come from the `views.json`
+   * beside its pictures, so the picture and its geometry are written once.
+   */
+  readonly gear: Readonly<Record<string, { readonly default: GearView; readonly views: Readonly<Partial<Record<GearView, GearViewArt>>> }>>;
   /** Each trophy kind's badge art, by the rules' `TrophyRules.key`, as a URL the bundler resolved. */
   readonly trophies: Readonly<Record<string, { readonly art: string }>>;
   /**
@@ -487,6 +591,12 @@ export interface InstanceUi {
    * every card has the same back, so a back still says nothing about the card it is.
    */
   readonly cardBack?: { readonly mark: string; readonly canvas?: string };
+  /**
+   * The instance's throbber, the picture in the toolbar's corner box (engine/ui/frame/Throbber.tsx): a URL the bundler resolved for one
+   * image of `frames` square frames side by side, frame 0 the one shown at rest. While a page opens the frames step round in one second.
+   * Without it the engine draws its own globe and ring.
+   */
+  readonly throbber?: { readonly strip: string; readonly frames: number };
   /** The instance's onboarding words, in its developer persona's voice (docs/plans/2026-11-02-onboarding-plan.md, Task 4). */
   readonly onboarding: OnboardingUi;
   /** The instance's Strategy Guide: its prose, and Gabe's hint for each class (docs/plans/2026-11-02-onboarding-plan.md, Task 8). */
@@ -496,6 +606,8 @@ export interface InstanceUi {
    * version. Each section's `key` is its anchor on /conduct, its `title` the bold sentence, its `text` plain Markdown.
    */
   readonly conduct: ConductUi;
+  /** Where this deployment's source can be had, its content terms and its credits: the footer's Source link and the /license page (docs/plans/2026-11-25-licensing-design.md, section 5). */
+  readonly licensing: Licensing;
   /** What a signed-out visitor meets: a made-up sample thread, the developer persona's note and the HUD's prompt (docs/plans/2026-11-05-front-door-design.md, section 4). */
   readonly frontDoor: FrontDoorUi;
 }
@@ -530,11 +642,15 @@ export interface FrontDoorPost {
   readonly reactions: Readonly<Record<string, number>>;
   /**
    * Cards played on the post, each shown by its card's mark and drawn by its `CardUi.Effect`: its key, who cast it (a cast key), its
-   * config (a seeded card's seed included), its layer where the card stacks (1 when none is given), and the counts its play starts with.
+   * config (a seeded card's seed included), its layer where the card stacks (1 when none is given), the caster's message on it (none when
+   * not given), and the counts its play starts with.
+   * `id` names the play, unique in the thread, where its card rolls something from the play's id and the instance wants a particular roll
+   * (front-door/ids.ts); none gives it its place in the thread.
    */
   readonly plays?: readonly {
+    readonly id?: string;
     readonly card: string; readonly by: string; readonly config: Readonly<Record<string, unknown>>;
-    readonly layer?: number; readonly reactions?: Readonly<Record<string, number>>;
+    readonly layer?: number; readonly message?: string; readonly reactions?: Readonly<Record<string, number>>;
     readonly state?: Readonly<Record<string, unknown>>;
     readonly draws?: readonly { readonly by: string; readonly draw: unknown }[];
   }[];

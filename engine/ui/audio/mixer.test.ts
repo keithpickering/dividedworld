@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it, mock } from 'node:test';
-import { createMixer, EDGE_MS } from './mixer.ts';
+import { createMixer, EDGE_MS, plateImpulse, plateModes } from './mixer.ts';
 import * as mixerModule from './mixer.ts';
 import type { SoundSlot } from './types.ts';
 
@@ -66,6 +66,27 @@ class FakeGain {
   disconnected = false;
   /** The node this gain was connected to: a bus gain's is the output. */
   to: unknown;
+  /** Every node it was connected to, in order. */
+  tos: unknown[] = [];
+  /** The nodes a targeted disconnect dropped (a bare one sets `disconnected`). */
+  droppedTos: unknown[] = [];
+  connect(to?: unknown) { this.to = to; this.tos.push(to); }
+  disconnect(to?: unknown) { if (to === undefined) this.disconnected = true; else this.droppedTos.push(to); }
+}
+class FakeFilter {
+  type = 'lowpass';
+  frequency = new FakeParam();
+  Q = new FakeParam();
+  to: unknown;
+  disconnected = false;
+  connect(to?: unknown) { this.to = to; }
+  disconnect() { this.disconnected = true; }
+}
+class FakeConvolver {
+  buffer: unknown = null;
+  normalize = false; // not the browser's default, so a test sees the mixer set it
+  to: unknown;
+  disconnected = false;
   connect(to?: unknown) { this.to = to; }
   disconnect() { this.disconnected = true; }
 }
@@ -87,12 +108,26 @@ class FakeSource {
   stops = 0;
   disconnects = 0;
   onended: (() => void) | null = null;
+  /** A test deletes it to make a context that cannot change a source's rate. */
+  playbackRate?: FakeParam = new FakeParam();
   /** The node this source was connected to: its voice's gain. */
   to: unknown;
   connect(to?: unknown) { this.to = to; }
   disconnect() { this.disconnects += 1; }
   start() { this.started = true; }
   stop(when?: number) { this.stops += 1; this.stoppedAt = when ?? 0; }
+}
+class FakeMediaSource {
+  el: unknown;
+  /** Every node it feeds; a targeted disconnect drops one, a bare one drops all, as the real node's does. */
+  targets = new Set<unknown>();
+  /** The node it was last connected to. */
+  get to(): unknown { return [...this.targets].at(-1); }
+  /** Whether the element was unmuted by the time this source was connected on: it must not be before. */
+  mutedAtConnect: boolean | undefined;
+  constructor(el: unknown) { this.el = el; }
+  connect(to?: unknown) { this.targets.add(to); this.mutedAtConnect = (this.el as { muted: boolean }).muted; }
+  disconnect(to?: unknown) { if (to === undefined) this.targets.clear(); else this.targets.delete(to); }
 }
 class FakeContext {
   now = 10;
@@ -125,6 +160,27 @@ class FakeContext {
     return g;
   }
   createBufferSource() { const s = new FakeSource(); this.sources.push(s); return s; }
+  sampleRate = 48000;
+  filters: FakeFilter[] = [];
+  convolvers: FakeConvolver[] = [];
+  /** Every buffer made: its channel count, length and rate, and the channels. A test deletes the three `create` methods for a context with none. */
+  madeBuffers: Array<{ channels: number; length: number; rate: number; data: Float32Array[]; getChannelData(i: number): Float32Array }> = [];
+  createBiquadFilter?: () => FakeFilter = () => { const f = new FakeFilter(); this.filters.push(f); return f; };
+  createConvolver?: () => FakeConvolver = () => { const c = new FakeConvolver(); this.convolvers.push(c); return c; };
+  createBuffer?: (channels: number, length: number, rate: number) => unknown = (channels, length, rate) => {
+    const data = Array.from({ length: channels }, () => new Float32Array(length));
+    const b = { channels, length, rate, data, getChannelData: (i: number) => data[i]! };
+    this.madeBuffers.push(b);
+    return b;
+  };
+  mediaSources: FakeMediaSource[] = [];
+  /** Set by a test to make the call throw; a test deletes the method itself for a context with none. */
+  throwMedia = false;
+  createMediaElementSource?: (el: unknown) => FakeMediaSource = (el) => {
+    if (this.throwMedia) throw new Error('InvalidStateError');
+    if (this.mediaSources.some((s) => s.el === el)) throw new Error('InvalidStateError: already connected');
+    const s = new FakeMediaSource(el); this.mediaSources.push(s); return s;
+  };
   /** Like the real one, it detaches the bytes it is given: handed the same ArrayBuffer twice, it rejects. */
   consumed = new WeakSet<ArrayBuffer>();
   async decodeAudioData(b: ArrayBuffer) {
@@ -153,11 +209,10 @@ function make() {
   return createMixer({ makeContext, fetchBytes, now: () => clock } as never);
 }
 describe('mixer', () => {
-  it('1. before unlock, play and loop return null and make no context', async () => {
+  it('1. before unlock, play returns null and makes no context', async () => {
     const m = make();
     m.setBus('game', { on: true, volume: 100 });
     assert.equal(await m.play(boo), null);
-    assert.equal(await m.loop(boo), null);
     assert.equal(makeContext.mock.callCount(), 0);
     assert.equal(fetchBytes.mock.callCount(), 0);
     await m.unlock();
@@ -165,6 +220,68 @@ describe('mixer', () => {
     await m.unlock();
     assert.equal(makeContext.mock.callCount(), 1);
     assert.ok(ctx.resume.mock.callCount() > 0);
+  });
+
+  it('1b. a loop asked before the unlock makes no context and no source, and starts at the unlock', async () => {
+    const m = make();
+    m.setBus('game', { on: true, volume: 100 });
+    const pending = m.loop(slot('build', { loop: true }));
+    for (let i = 0; i < 8; i++) await Promise.resolve();
+    assert.equal(makeContext.mock.callCount(), 0);
+    assert.equal(fetchBytes.mock.callCount(), 0);
+    await m.unlock();
+    const h = await pending;
+    assert.notEqual(h, null);
+    assert.equal(ctx.sources.length, 1);
+    assert.equal(ctx.sources[0]!.loop, true);
+    assert.equal(ctx.sources[0]!.started, true);
+  });
+
+  it('1c. a loop asked before the unlock whose cancelled() turns true makes no source at the unlock', async () => {
+    const m = make();
+    m.setBus('game', { on: true, volume: 100 });
+    let cancelled = false;
+    const pending = m.loop(slot('build', { loop: true }), { cancelled: () => cancelled });
+    cancelled = true;
+    await m.unlock();
+    assert.equal(await pending, null);
+    assert.equal(ctx.sources.length, 0);
+  });
+
+  it('1d. a loop asked before the unlock on a bus that is off answers null at once', async () => {
+    const m = make();
+    assert.equal(await m.loop(slot('build', { loop: true })), null);
+    assert.equal(makeContext.mock.callCount(), 0);
+    await m.unlock();
+    assert.equal(ctx.sources.length, 0);
+  });
+
+  it('1e. a loop asked before the unlock, on a bus turned off before the unlock, answers null at the unlock', async () => {
+    const m = make();
+    m.setBus('game', { on: true, volume: 100 });
+    const pending = m.loop(slot('build', { loop: true }));
+    m.setBus('game', { on: false, volume: 100 });
+    await m.unlock();
+    assert.equal(await pending, null);
+    assert.equal(ctx.sources.length, 0);
+  });
+
+  it('1f. waiters whose cancelled() is true are dropped at the next request', async () => {
+    const m = make();
+    m.setBus('game', { on: true, volume: 100 });
+    const flags = Array.from({ length: 10 }, () => ({ cancelled: false, asked: 0 }));
+    const pending = flags.map((f, i) => m.loop(slot(`b${i}`, { loop: true }), { cancelled: () => { f.asked += 1; return f.cancelled; } }));
+    for (const f of flags.slice(1)) f.cancelled = true;
+    for (const f of flags) f.asked = 0;
+    const last = m.loop(slot('last', { loop: true }));
+    /* The request that came in asked every waiter once (counted from here), and dropped the nine that were cancelled. */
+    assert.deepEqual(flags.map((f) => f.asked), [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]);
+    await m.unlock();
+    const handles = await Promise.all([...pending, last]);
+    assert.equal(ctx.sources.length, 2);
+    assert.deepEqual(handles.map((h) => h !== null), [true, false, false, false, false, false, false, false, false, false, true]);
+    /* The dropped nine were not asked again at the unlock: only the live waiter was. */
+    assert.deepEqual(flags.map((f) => f.asked), [2, 1, 1, 1, 1, 1, 1, 1, 1, 1]);
   });
 
   it('2. an off bus returns null and fetches nothing; turned on later it fetches on first play', async () => {
@@ -311,16 +428,53 @@ describe('mixer', () => {
     assert.deepEqual(log.slice(-3), ['cancel 10', 'set 0 10', 'target 0.5 10']);
   });
 
+  it('10c. a context running at once is unlocked though its resume() later rejects, with no unhandled rejection; a resume() returning nothing does not throw', async () => {
+    const seen: unknown[] = [];
+    const on = (e: unknown) => { seen.push(e); };
+    process.on('unhandledRejection', on);
+    try {
+      const m = make();
+      (ctx as { state?: string }).state = 'running';
+      ctx.resume = mock.fn(() => Promise.reject(new Error('late refusal')));
+      assert.equal(await m.unlock(), true);
+      for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+      assert.deepEqual(seen, [], 'the rejected resume is handled');
+      const legacy = make();
+      (ctx as { state?: string }).state = 'running';
+      ctx.resume = mock.fn(() => undefined as unknown as Promise<void>);
+      assert.equal(await legacy.unlock(), true);
+    } finally { process.off('unhandledRejection', on); }
+  });
+
+  it('10b. two unlock() calls make one context and resume twice, and the first resolves true once the second resume resolves', async () => {
+    const m = make();
+    const resolvers: Array<() => void> = [];
+    ctx.resume = mock.fn(() => new Promise<void>((r) => { resolvers.push(r); }));
+    let first: boolean | undefined;
+    const a = m.unlock().then((v) => { first = v; });
+    const b = m.unlock();
+    await Promise.resolve();
+    assert.equal(makeContext.mock.callCount(), 1, 'one context');
+    assert.equal(ctx.resume.mock.callCount(), 2, 'resume asked for each time');
+    assert.equal(first, undefined, 'still waiting');
+    resolvers[1]!();
+    assert.equal(await b, true);
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    assert.equal(first, true, 'the first is settled by the second resume');
+  });
+
   it('10. a rejected resume leaves the mixer locked, and a later unlock can unlock it', async () => {
     const m = make();
     ctx.resume = mock.fn(async () => { throw new Error('blocked'); });
     m.setBus('game', { on: true, volume: 100 });
     assert.equal(await m.unlock(), false, 'a refused resume says it is still locked');
     assert.equal(await m.play(boo), null);
-    assert.equal(await m.loop(boo), null);
+    /* A loop waits through the refused resume (it is no unlock), and starts at the one that works. */
+    const waiting = m.loop(boo);
     assert.equal(fetchBytes.mock.callCount(), 0);
     ctx.resume = mock.fn(async () => {});
     assert.equal(await m.unlock(), true, 'a resume that resolves says it is unlocked');
+    assert.notEqual(await waiting, null);
     assert.equal(makeContext.mock.callCount(), 1);
     assert.deepEqual(await m.play(boo), { lengthMs: 1500 });
   });
@@ -450,6 +604,33 @@ describe('mixer', () => {
     assert.ok(near(marks(v, 'set').at(-1)![1], rampIn[1]) && marks(v, 'set').at(-1)![0] === 1, 'the tail starts at the ramp-in end');
     assert.deepEqual(marks(v, 'set').filter(([lv, t]) => lv !== 0 && t < rampIn[1] - 1e-9), []);
     assert.ok(near(marks(v, 'ramp').at(-1)![1], 10.3) && marks(v, 'ramp').at(-1)![0] === 0);
+  });
+
+  it('16d. a play at a rate sets the source\'s rate, and its ramps, its tail and its answered length are of the file as heard at that rate', async () => {
+    const m = make();
+    await m.unlock();
+    m.setBus('game', { on: true, volume: 100 });
+    longer(2);
+    const r = await m.play(boo, { rate: 1.25, tailMs: 250 });
+    assert.deepEqual(r, { lengthMs: 1600 });
+    assert.equal(ctx.sources[0]!.playbackRate!.value, 1.25);
+    const v = ctx.gains[1]!;
+    assert.deepEqual(marks(v, 'ramp').at(-1), [0, 11.6]);
+    assert.ok(near(marks(v, 'set').at(-1)![1], 11.35), 'the tail is the same 250 ms of real time');
+  });
+
+  it('16e. a rate that is not a finite number above 0 plays at 1, and a context whose sources have no rate plays at 1', async () => {
+    const m = make();
+    await m.unlock();
+    m.setBus('game', { on: true, volume: 100 });
+    longer(2);
+    for (const rate of [0, -1, NaN, Infinity]) {
+      assert.deepEqual(await m.play(boo, { rate }), { lengthMs: 2000 }, `rate ${rate}`);
+      assert.equal(ctx.sources.at(-1)!.playbackRate!.value, 1, `rate ${rate} leaves the source at 1`);
+    }
+    const make1 = ctx.createBufferSource.bind(ctx);
+    ctx.createBufferSource = () => { const s = make1(); delete s.playbackRate; return s; };
+    assert.deepEqual(await m.play(boo, { rate: 1.25 }), { lengthMs: 2000 });
   });
 
   it('17. a voice replaced during its tail has the tail\'s ramp cancelled before its fade-out', async () => {
@@ -1016,5 +1197,616 @@ describe('mixer', () => {
         assert.equal(ctx.compressors.length, 0);
       });
     }
+  });
+
+  describe('a sound the instance generates (`SoundSlot.bytes`)', () => {
+    const noise = (key: string, made: () => ArrayBuffer, extra: Partial<SoundSlot> = {}): SoundSlot => ({ key, src: `generated:${key}`, bus: 'game', caption: key, loop: true, bytes: made, ...extra });
+
+    it('57. a loop is made from the slot\'s own bytes, nothing is fetched, and the bytes are made once for as many loops and plays as ask', async () => {
+      const m = make();
+      await m.unlock();
+      m.setBus('game', { on: true, volume: 100 });
+      const made = mock.fn(() => new ArrayBuffer(16));
+      const hiss = noise('hiss', made);
+      const h = await m.loop(hiss);
+      assert.notEqual(h, null);
+      assert.equal(ctx.sources.at(-1)?.loop, true);
+      assert.equal(fetchBytes.mock.callCount(), 0, 'a generated sound is never fetched');
+      assert.equal(made.mock.callCount(), 1);
+      assert.notEqual(await m.loop(hiss), null);
+      assert.deepEqual(await m.play(hiss), { lengthMs: 1500 });
+      assert.equal(made.mock.callCount(), 1, 'decoded once a page, as a file is');
+      assert.equal(ctx.decoded, 1);
+    });
+
+    it('58. warmed, the bytes are made at once and nothing is fetched; a bus that is off makes nothing', async () => {
+      const m = make();
+      const made = mock.fn(() => new ArrayBuffer(16));
+      const hiss = noise('hiss', made);
+      m.warm([hiss]);
+      assert.equal(made.mock.callCount(), 0, 'a bus that is off makes nothing');
+      m.setBus('game', { on: true, volume: 100 });
+      await Promise.resolve();
+      assert.equal(made.mock.callCount(), 1);
+      assert.equal(fetchBytes.mock.callCount(), 0);
+    });
+
+    it('59. a generator that throws is a sound that fails: null for that play, tried again on the next, and the mixer never throws', async () => {
+      const m = make();
+      await m.unlock();
+      m.setBus('game', { on: true, volume: 100 });
+      let broken = true;
+      const sick = noise('sick', () => { if (broken) throw new Error('no noise today'); return new ArrayBuffer(16); });
+      assert.equal(await m.loop(sick), null);
+      broken = false;
+      assert.notEqual(await m.loop(sick), null);
+    });
+  });
+  describe('a media element (`Mixer.element`)', () => {
+    const video = () => ({ muted: true });
+    const lastRamp = (g: FakeGain) => g.gain.ramps.at(-1);
+
+    it('60. before the unlock it stays muted and makes no source; at the unlock it gets one, is unmuted after connecting, and ramps from 0 to the last setGain', async () => {
+      const m = make();
+      const el = video();
+      const h = m.element(el, 'game', { gain: 0.5 });
+      h.setGain(0.4);
+      h.setGain(0.8);
+      assert.equal(el.muted, true);
+      await m.unlock();
+      assert.equal(ctx.mediaSources.length, 1);
+      assert.equal(ctx.mediaSources[0]!.mutedAtConnect, true, 'unmuted only after it was connected');
+      assert.equal(el.muted, false);
+      const voice = ctx.gains.find((g) => g === ctx.mediaSources[0]!.to)!;
+      assert.ok(voice, 'the source goes through a gain of its own');
+      assert.ok(voice.gain.log[0]!.startsWith('set 0 '), `starts at 0, got ${voice.gain.log[0]}`);
+      const [v, t] = lastRamp(voice)!;
+      assert.ok(Math.abs(v - 0.4) < 1e-9, `ramps to the last setGain times the slot gain, got ${v}`);
+      assert.ok(t - ctx.now >= EDGE_MS / 1000 - 1e-9, 'over at least EDGE_MS');
+      assert.equal(voice.to, ctx.gains.find((g) => g !== voice && g.to === ctx.compressors[0]), 'into the bus node');
+    });
+
+    it('61. an element given before the unlock makes no source until then', async () => {
+      const m = make();
+      m.element(video(), 'game');
+      assert.equal(makeContext.mock.callCount(), 0);
+      await m.unlock();
+      assert.equal(ctx.mediaSources.length, 1);
+    });
+
+    it('62. a second element() of the same element makes no second source; stopping the first, even with its timer still to fire, leaves the second sounding', async (t) => {
+      t.mock.timers.enable({ apis: ['setTimeout'] });
+      const m = make();
+      await m.unlock();
+      const el = video();
+      const a = m.element(el, 'game');
+      a.setGain(1);
+      assert.equal(ctx.mediaSources.length, 1);
+      a.stop(100);
+      const b = m.element(el, 'game');
+      b.setGain(1);
+      assert.equal(ctx.mediaSources.length, 1);
+      t.mock.timers.tick(Math.max(100, EDGE_MS) + 1);
+      assert.equal(el.muted, false, 'the first handle`s late mute is not the second`s');
+      assert.notEqual(ctx.mediaSources[0]!.to, undefined);
+    });
+
+    it('62b. a stopped element with no successor is muted once the timer fires', async (t) => {
+      t.mock.timers.enable({ apis: ['setTimeout'] });
+      const m = make();
+      await m.unlock();
+      const el = video();
+      m.element(el, 'game').stop(50);
+      assert.equal(el.muted, false);
+      t.mock.timers.tick(50);
+      assert.equal(el.muted, true);
+    });
+
+    it('62c. a stopped voice is disconnected from its bus once its fade is down, and not before', async (t) => {
+      t.mock.timers.enable({ apis: ['setTimeout'] });
+      const m = make();
+      await m.unlock();
+      m.element(video(), 'game').stop(100);
+      const voice = ctx.gains.find((g) => g === ctx.mediaSources[0]!.to)!;
+      t.mock.timers.tick(99);
+      assert.equal(voice.disconnected, false, 'still fading');
+      t.mock.timers.tick(1);
+      assert.equal(voice.disconnected, true);
+      assert.equal(ctx.mediaSources[0]!.targets.has(voice), false, 'the source no longer feeds it');
+    });
+
+    it('62d. a second element() fades the superseded voice out over EDGE_MS and then disconnects it; the source feeds only the new one, and the cut is never abrupt', async (t) => {
+      t.mock.timers.enable({ apis: ['setTimeout'] });
+      const m = make();
+      await m.unlock();
+      const el = video();
+      m.element(el, 'game').setGain(1);
+      const old = ctx.gains.find((g) => g === ctx.mediaSources[0]!.to)!;
+      m.element(el, 'game').setGain(1);
+      const live = ctx.gains.find((g) => g === ctx.mediaSources[0]!.to)!;
+      assert.notEqual(live, old);
+      assert.equal(old.disconnected, false, 'not cut at once');
+      const [v, at] = lastRamp(old)!;
+      assert.equal(v, 0);
+      assert.ok(Math.abs(at - (ctx.now + EDGE_MS / 1000)) < 1e-9, 'faded over EDGE_MS');
+      t.mock.timers.tick(EDGE_MS);
+      assert.equal(old.disconnected, true);
+      assert.deepEqual([...ctx.mediaSources[0]!.targets], [live]);
+      assert.equal(live.disconnected, false);
+    });
+
+    it('62e. N elements and N re-elements leave only the live voices connected', async (t) => {
+      t.mock.timers.enable({ apis: ['setTimeout'] });
+      const m = make();
+      await m.unlock();
+      const els = [video(), video(), video()];
+      for (const el of els) { m.element(el, 'game').stop(0); m.element(el, 'game').setGain(1); m.element(el, 'game').setGain(1); }
+      t.mock.timers.tick(1000);
+      const live = new Set(ctx.mediaSources.map((s) => s.to));
+      assert.equal(live.size, 3);
+      const voices = ctx.gains.filter((g) => g.to !== ctx.compressors[0]);
+      assert.equal(voices.length, 9);
+      for (const g of voices) assert.equal(g.disconnected, !live.has(g), 'only a live voice stays connected');
+    });
+
+    it('62f. a superseded handle`s setGain is ignored: inside the supersede window the old voice keeps ramping to 0', async (t) => {
+      t.mock.timers.enable({ apis: ['setTimeout'] });
+      const m = make();
+      await m.unlock();
+      const el = video();
+      const h1 = m.element(el, 'game');
+      h1.setGain(1);
+      const old = ctx.gains.find((g) => g === ctx.mediaSources[0]!.to)!;
+      const h2 = m.element(el, 'game');
+      h2.setGain(1);
+      const before = [...old.gain.log];
+      const targets = old.gain.targets.length;
+      h1.setGain(1);
+      assert.deepEqual(old.gain.log, before, 'the old voice`s gain was not touched');
+      assert.equal(old.gain.targets.length, targets, 'no new target set on the old voice');
+      assert.equal(lastRamp(old)![0], 0);
+      t.mock.timers.tick(EDGE_MS);
+      assert.equal(old.disconnected, true);
+    });
+
+    it('62g. a superseded handle`s stop does not re-ramp the old voice over its own fadeMs, and does not mute the element the new handle owns', async (t) => {
+      t.mock.timers.enable({ apis: ['setTimeout'] });
+      const m = make();
+      await m.unlock();
+      const el = video();
+      const h1 = m.element(el, 'game');
+      h1.setGain(1);
+      const old = ctx.gains.find((g) => g === ctx.mediaSources[0]!.to)!;
+      const h2 = m.element(el, 'game');
+      h2.setGain(1);
+      const before = [...old.gain.log];
+      h1.stop(EDGE_MS * 10);
+      assert.deepEqual(old.gain.log, before, 'the old voice is already fading and is not re-ramped');
+      t.mock.timers.tick(EDGE_MS * 10 + 1);
+      assert.equal(old.disconnected, true);
+      assert.equal(el.muted, false, 'the new handle owns the element');
+      const live = ctx.gains.find((g) => g === ctx.mediaSources[0]!.to)!;
+      assert.equal(live.disconnected, false);
+    });
+
+    it('63. a bus turned off takes the bus level to 0, keeps the element unmuted and attached, and fires no stop', async () => {
+      const m = make();
+      await m.unlock();
+      m.setBus('game', { on: true, volume: 100 });
+      const el = video();
+      const h = m.element(el, 'game');
+      h.setGain(1);
+      const bus = ctx.gains.find((g) => g.to === ctx.compressors[0])!;
+      assert.equal(bus.gain.value, 1);
+      m.setBus('game', { on: false, volume: 100 });
+      assert.equal(bus.gain.targets.at(-1)![0], 0);
+      assert.equal(el.muted, false);
+      assert.notEqual(ctx.mediaSources[0]!.to, undefined);
+      const voice = ctx.gains.find((g) => g === ctx.mediaSources[0]!.to)!;
+      assert.equal(voice.disconnected, false);
+      assert.ok(!voice.gain.ramps.some(([v]) => v === 0 && voice.gain.ramps.length > 1), 'its own gain is not ramped down');
+    });
+
+    it('64. stop ramps its gain to 0 over at least EDGE_MS and mutes the element once the ramp is done', async (t) => {
+      t.mock.timers.enable({ apis: ['setTimeout'] });
+      const m = make();
+      await m.unlock();
+      const el = video();
+      const h = m.element(el, 'game');
+      h.setGain(1);
+      h.stop(100);
+      const voice = ctx.gains.find((g) => g === ctx.mediaSources[0]!.to)!;
+      const [v, at] = lastRamp(voice)!;
+      assert.equal(v, 0);
+      assert.ok(Math.abs(at - (ctx.now + 0.1)) < 1e-9);
+      assert.equal(el.muted, false, 'not muted until the fade is down');
+      t.mock.timers.tick(100);
+      assert.equal(el.muted, true);
+      h.setGain(1);
+      assert.equal(voice.gain.targets.length <= 1, true, 'a stopped handle takes no more gain');
+    });
+
+    it('65. a stop of 0 still ramps over EDGE_MS', async (t) => {
+      t.mock.timers.enable({ apis: ['setTimeout'] });
+      const m = make();
+      await m.unlock();
+      const h = m.element(video(), 'game');
+      h.stop(0);
+      const voice = ctx.gains.find((g) => g === ctx.mediaSources[0]!.to)!;
+      const [, at] = lastRamp(voice)!;
+      assert.ok(Math.abs(at - (ctx.now + EDGE_MS / 1000)) < 1e-9);
+    });
+
+    it('66. a stop before the unlock means it never attaches', async (t) => {
+      t.mock.timers.enable({ apis: ['setTimeout'] });
+      const m = make();
+      const el = video();
+      m.element(el, 'game').stop(0);
+      await m.unlock();
+      t.mock.timers.tick(1000);
+      assert.equal(ctx.mediaSources.length, 0);
+      assert.equal(el.muted, true);
+    });
+
+    it('67. a context with no createMediaElementSource leaves the element muted, and never throws into the caller', async () => {
+      const m = make();
+      await m.unlock();
+      delete ctx.createMediaElementSource;
+      const el = video();
+      const h = m.element(el, 'game');
+      assert.doesNotThrow(() => { h.setGain(1); h.stop(0); });
+      assert.equal(el.muted, true);
+    });
+
+    it('68. a context whose createMediaElementSource throws leaves the element muted, inert and never throws', async () => {
+      const m = make();
+      await m.unlock();
+      ctx.throwMedia = true;
+      const el = video();
+      const h = m.element(el, 'game');
+      assert.doesNotThrow(() => { h.setGain(1); h.stop(0); });
+      assert.equal(el.muted, true);
+      const before = m.element(video(), 'game');
+      assert.doesNotThrow(() => before.setGain(1));
+    });
+
+    it('69. an element given before the unlock on such a context is left muted too', async () => {
+      const m = make();
+      const el = video();
+      const h = m.element(el, 'game');
+      h.setGain(1);
+      makeContext.mock.mockImplementationOnce(() => { const c = new FakeContext(); delete c.createMediaElementSource; ctx = c; return c; });
+      await m.unlock();
+      assert.equal(el.muted, true);
+    });
+
+    it('70. a NaN or infinite setGain is read as 0, and a slot gain that is not a finite number above 0 is 1', async () => {
+      const m = make();
+      await m.unlock();
+      const h = m.element(video(), 'game', { gain: -3 });
+      const voice = ctx.gains.find((g) => g === ctx.mediaSources[0]!.to)!;
+      assert.doesNotThrow(() => h.setGain(Number.NaN));
+      assert.equal(voice.gain.targets.at(-1)![0], 0);
+      h.setGain(0.5);
+      assert.equal(voice.gain.targets.at(-1)![0], 0.5);
+      assert.doesNotThrow(() => h.setGain(Number.POSITIVE_INFINITY));
+      assert.equal(voice.gain.targets.at(-1)![0], 0, 'Infinity is not finite, so it reads 0');
+      const h2 = m.element(video(), 'game', { gain: Number.POSITIVE_INFINITY });
+      const voice2 = ctx.gains.find((g) => g === ctx.mediaSources[1]!.to)!;
+      h2.setGain(1);
+      assert.equal(voice2.gain.targets.at(-1)![0], 1, 'an Infinity slot gain reads 1');
+    });
+  });
+
+  describe('a loop\'s controls and resonance', () => {
+    const RES = { baseHz: 260, decayS: 0.9, damping: 0.6, aspect: 0.62, wet: 0.3 } as const;
+    const tone = (extra: Partial<SoundSlot> = {}) => slot('tone', { loop: true, tone: true, ...extra });
+    const ring = (extra: Partial<SoundSlot> = {}) => slot('ring', { loop: true, resonance: RES, ...extra });
+    async function ready() {
+      const m = make();
+      await m.unlock();
+      m.setBus('game', { on: true, volume: 100 });
+      return m;
+    }
+
+    it('71. a tone loop runs source, filter, voice, and setTone targets the filter\'s frequency; a loop without tone makes no filter', async () => {
+      const m = await ready();
+      const h = (await m.loop(tone()))!;
+      const f = ctx.filters[0]!;
+      assert.equal(ctx.filters.length, 1);
+      assert.equal(ctx.sources[0]!.to, f, 'the source feeds the filter');
+      assert.equal(f.to, ctx.gains[1], 'the filter feeds the voice');
+      assert.equal(f.type, 'lowpass');
+      assert.equal(f.frequency.value, 20000);
+      assert.equal(f.Q.value, 0);
+      h.setTone(2000);
+      assert.deepEqual(f.frequency.targets.at(-1), [2000, 10, 0.05]);
+      await m.loop(slot('plain', { loop: true }));
+      assert.equal(ctx.filters.length, 1, 'a loop with no tone makes no filter');
+    });
+
+    it('72. setTone clamps to 20..20000 and ignores NaN, 0, a negative and a call after stop', async () => {
+      const m = await ready();
+      const h = (await m.loop(tone()))!;
+      const f = ctx.filters[0]!;
+      h.setTone(50000);
+      assert.equal(f.frequency.targets.at(-1)![0], 20000);
+      h.setTone(5);
+      assert.equal(f.frequency.targets.at(-1)![0], 20);
+      const n = f.frequency.targets.length;
+      for (const hz of [Number.NaN, 0, -5]) h.setTone(hz);
+      assert.equal(f.frequency.targets.length, n, 'NaN, 0 and -5 change nothing');
+      h.stop(0);
+      h.setTone(1000);
+      assert.equal(f.frequency.targets.length, n, 'a stopped loop changes nothing');
+      const plain = (await m.loop(slot('plain', { loop: true })))!;
+      assert.doesNotThrow(() => plain.setTone(1000));
+      assert.equal(ctx.filters.length, 1);
+    });
+
+    it('73. setRate targets playbackRate with a 30 ms constant, and ignores NaN, 0, Infinity, a stopped loop and a source with no rate', async () => {
+      const m = await ready();
+      const h = (await m.loop(slot('r', { loop: true })))!;
+      const rate = ctx.sources[0]!.playbackRate!;
+      h.setRate(1.2);
+      assert.deepEqual(rate.targets.at(-1), [1.2, 10, 0.03]);
+      const n = rate.targets.length;
+      for (const r of [Number.NaN, 0, -1, Number.POSITIVE_INFINITY]) h.setRate(r);
+      assert.equal(rate.targets.length, n, 'NaN, 0, -1 and Infinity change nothing');
+      h.stop(0);
+      h.setRate(2);
+      assert.equal(rate.targets.length, n, 'a stopped loop changes nothing');
+      const make1 = ctx.createBufferSource.bind(ctx);
+      ctx.createBufferSource = () => { const s = make1(); delete s.playbackRate; return s; };
+      const bare = (await m.loop(slot('r2', { loop: true })))!;
+      assert.doesNotThrow(() => bare.setRate(1.5));
+    });
+
+    it('74. glideMs sets the time constant of setGain (20 gives 0.02), and the default stays 0.05', async () => {
+      const m = await ready();
+      const quick = (await m.loop(slot('q', { loop: true, glideMs: 20 })))!;
+      quick.setGain(0.5);
+      assert.equal(ctx.gains[1]!.gain.targets.at(-1)![2], 0.02);
+      const normal = (await m.loop(slot('n', { loop: true })))!;
+      normal.setGain(0.5);
+      assert.equal(ctx.gains[2]!.gain.targets.at(-1)![2], 0.05);
+      const toned = (await m.loop(tone({ glideMs: 20 })))!;
+      toned.setTone(1000);
+      assert.equal(ctx.filters[0]!.frequency.targets.at(-1)![2], 0.02, 'the tone glides by the same constant');
+    });
+
+    it('75. a resonance loop sends its voice through one convolver and a wet gain into the bus; the convolver holds round(rate x decayS x 1.5) frames; two loops share one impulse', async () => {
+      const m = await ready();
+      await m.loop(ring());
+      const bus = ctx.gains[0]!;
+      const voice = ctx.gains[1]!;
+      const wet = ctx.gains[2]!;
+      const conv = ctx.convolvers[0]!;
+      assert.equal(ctx.convolvers.length, 1);
+      assert.ok(voice.tos.includes(bus), 'the voice stays dry into the bus');
+      assert.ok(voice.tos.includes(conv), 'the voice feeds the convolver');
+      assert.equal(conv.to, wet, 'the convolver feeds the wet gain');
+      assert.equal(wet.to, bus, 'the wet gain feeds the bus');
+      assert.equal(wet.gain.value, 0.3);
+      assert.equal(conv.normalize, true, 'normalized, as the owner heard it at wet 0.3');
+      const b = conv.buffer as { channels: number; length: number; rate: number };
+      assert.equal(b.length, Math.round(48000 * 0.9 * 1.5));
+      assert.equal(b.channels, 2);
+      assert.equal(b.rate, 48000);
+      await m.loop(ring());
+      assert.equal(ctx.madeBuffers.length, 1, 'one impulse for the slot');
+      assert.equal(ctx.convolvers[1]!.buffer, b, 'both convolvers hold it');
+    });
+
+    it('76. warming a resonance slot with a context builds the impulse before any loop; with no context it builds nothing', async () => {
+      const m = make();
+      m.setBus('game', { on: true, volume: 100 });
+      m.warm([ring()]);
+      assert.equal(ctx.madeBuffers.length, 0, 'no context yet, nothing built');
+      await m.unlock();
+      assert.equal(ctx.madeBuffers.length, 1, 'the unlock pass builds it');
+      const m2 = await ready();
+      m2.warm([ring({ key: 'ring2', src: '/ring2.mp3' })]);
+      assert.equal(ctx.madeBuffers.length, 1, 'a slot warmed with a context builds it at once');
+      await m2.loop(ring({ key: 'ring2', src: '/ring2.mp3' }));
+      assert.equal(ctx.madeBuffers.length, 1, 'the loop uses the warmed one');
+    });
+
+    it('77. after stop(120) the convolver and wet gain stay connected until 120 + decayS x 1500 ms, then are disconnected', async () => {
+      mock.timers.enable({ apis: ['setTimeout'] });
+      try {
+        const m = await ready();
+        const h = (await m.loop(ring()))!;
+        const wet = ctx.gains[2]!;
+        const conv = ctx.convolvers[0]!;
+        h.stop(120);
+        const at = 120 + 0.9 * 1500;
+        mock.timers.tick(at - 1);
+        assert.equal(conv.disconnected, false);
+        assert.equal(wet.disconnected, false);
+        mock.timers.tick(1);
+        assert.equal(conv.disconnected, true);
+        assert.equal(wet.disconnected, true);
+      } finally { mock.timers.reset(); }
+    });
+
+    it('78. the source ending cuts the source and the dry path but leaves the voice feeding the convolver until the tail is over', async () => {
+      const m = await ready();
+      await m.loop(ring());
+      const bus = ctx.gains[0]!;
+      const voice = ctx.gains[1]!;
+      ctx.sources[0]!.onended!();
+      assert.equal(ctx.sources[0]!.disconnects, 1);
+      assert.deepEqual(voice.droppedTos, [bus], 'the voice leaves the bus alone');
+      assert.equal(voice.disconnected, false, 'and still feeds the convolver');
+    });
+
+    it('79. a context with no createConvolver, createBiquadFilter or createBuffer plays tone and resonance slots as a plain loop, and its setTone changes nothing', async () => {
+      mock.timers.enable({ apis: ['setTimeout'] });
+      try {
+      for (const gone of ['createConvolver', 'createBiquadFilter', 'createBuffer'] as const) {
+        const m = make();
+        makeContext.mock.mockImplementationOnce(() => { const c = new FakeContext(); delete c[gone]; ctx = c; return c; });
+        await m.unlock();
+        m.setBus('game', { on: true, volume: 100 });
+        const h = await m.loop(slot('both', { loop: true, tone: true, resonance: RES }));
+        assert.notEqual(h, null, gone);
+        assert.doesNotThrow(() => { h!.setTone(1000); h!.setGain(1); h!.stop(0); }, gone);
+        if (gone === 'createBiquadFilter') {
+          assert.equal(ctx.sources[0]!.to, ctx.gains[1], 'the source feeds the voice');
+          assert.equal(ctx.convolvers.length, 1, 'the ring still sounds');
+        } else {
+          assert.equal(ctx.filters.length, 1, 'the filter still sounds');
+          assert.equal(ctx.convolvers.length, 0, `${gone}: no ring`);
+        }
+      }
+      } finally { mock.timers.reset(); }
+    });
+
+    it('83. a ring whose wet gain cannot connect leaves the loop dry and nothing connected to the convolver', async () => {
+      const m = await ready();
+      const make1 = ctx.createGain.bind(ctx);
+      let made = 0;
+      ctx.createGain = () => {
+        const g = make1();
+        if (++made === 3) g.connect = () => { throw new Error('InvalidAccessError'); };
+        return g;
+      };
+      const h = await m.loop(ring());
+      assert.notEqual(h, null, 'the loop still plays');
+      const conv = ctx.convolvers[0]!;
+      const voice = ctx.gains[1]!;
+      const wet = ctx.gains[2]!;
+      assert.equal(conv.disconnected, true, 'the convolver is cut');
+      assert.equal(wet.disconnected, true, 'the wet gain is cut');
+      assert.ok(voice.droppedTos.includes(conv), 'the voice no longer feeds the convolver');
+      assert.ok(voice.tos.includes(ctx.gains[0]!), 'the voice stays dry into the bus');
+    });
+
+    it('84. stop(0) on a ring disconnects it after EDGE_MS + decayS x 1500 ms, not before', async () => {
+      mock.timers.enable({ apis: ['setTimeout'] });
+      try {
+        const m = await ready();
+        const h = (await m.loop(ring()))!;
+        h.stop(0);
+        const at = EDGE_MS + 0.9 * 1500;
+        mock.timers.tick(at - 1);
+        assert.equal(ctx.convolvers[0]!.disconnected, false);
+        mock.timers.tick(1);
+        assert.equal(ctx.convolvers[0]!.disconnected, true);
+        assert.equal(ctx.gains[2]!.disconnected, true);
+      } finally { mock.timers.reset(); }
+    });
+
+    it('85. a ring loop replaced in its group still rings out, and its ring disconnects after the tail', async () => {
+      mock.timers.enable({ apis: ['setTimeout'] });
+      try {
+        const m = await ready();
+        await m.loop(ring(), { group: 'g' } as never);
+        await m.loop(ring({ key: 'ring-b', src: '/ring-b.mp3' }), { group: 'g' } as never);
+        const old = ctx.convolvers[0]!;
+        assert.equal(old.disconnected, false, 'not cut at once');
+        mock.timers.tick(EDGE_MS + 0.9 * 1500 - 1);
+        assert.equal(old.disconnected, false);
+        mock.timers.tick(1);
+        assert.equal(old.disconnected, true);
+        assert.equal(ctx.convolvers[1]!.disconnected, false, 'the new loop\'s ring is untouched');
+      } finally { mock.timers.reset(); }
+    });
+
+    it('86. two resonances on one src build two impulses; a different wet alone shares one', async () => {
+      const m = await ready();
+      await m.loop(ring());
+      await m.loop(ring({ resonance: { ...RES, wet: 0.5 } }));
+      assert.equal(ctx.madeBuffers.length, 1, 'wet does not shape the impulse');
+      await m.loop(ring({ resonance: { ...RES, decayS: 0.5 } }));
+      assert.equal(ctx.madeBuffers.length, 2);
+      assert.equal(ctx.convolvers[1]!.buffer, ctx.convolvers[0]!.buffer);
+      assert.notEqual(ctx.convolvers[2]!.buffer, ctx.convolvers[0]!.buffer);
+    });
+
+    it('87. a context whose createBuffer throws is asked once, however many warms and loops follow', async () => {
+      const m = await ready();
+      let asked = 0;
+      ctx.createBuffer = () => { asked += 1; throw new Error('NotSupportedError'); };
+      m.warm([ring()]);
+      m.warm([ring()]);
+      assert.notEqual(await m.loop(ring()), null);
+      assert.notEqual(await m.loop(ring()), null);
+      assert.equal(asked, 1);
+      assert.equal(ctx.convolvers.length, 0, 'played dry');
+    });
+
+    describe('plateImpulse', () => {
+      const rms = (a: Float32Array, from: number, to: number) => { let t = 0; for (let i = from; i < to; i++) t += a[i]! * a[i]!; return Math.sqrt(t / (to - from)); };
+      const modes = (sr: number): number[] => {
+        const out: number[] = [];
+        for (let m = 1; m <= 5; m++) for (let n = 1; n <= 5; n++) out.push(RES.baseHz * (m * m + (n / RES.aspect) ** 2) / (1 + 1 / RES.aspect ** 2));
+        return out.filter((f) => f < sr / 2 / 1.1);
+      };
+
+      it('80. it is the same on two calls, its channels differ, and it is finite throughout', () => {
+        const a = plateImpulse(48000, RES);
+        const b = plateImpulse(48000, RES);
+        assert.equal(a.length, 2);
+        assert.equal(a[0]!.length, Math.round(48000 * 0.9 * 1.5));
+        for (let c = 0; c < 2; c++) assert.deepEqual(a[c], b[c]);
+        assert.notDeepEqual(a[0], a[1]);
+        for (const ch of a) for (const v of ch) assert.ok(Number.isFinite(v));
+      });
+
+      it('88. it uses exactly 16 modes, the lowest, in order and under the Nyquist limit over 1.1', () => {
+        const ms = plateModes(48000, RES);
+        assert.equal(ms.length, 16);
+        assert.deepEqual(ms.map((x) => x.f), [...ms.map((x) => x.f)].sort((a, b) => a - b));
+        const all = modes(48000).sort((a, b) => a - b);
+        assert.ok(all.length > 16, 'there are more candidates than 16');
+        ms.forEach((x, i) => assert.ok(Math.abs(x.f - all[i]!) < 1e-9));
+        const low = plateModes(1000, RES);
+        assert.ok(low.length < 16 && low.every((x) => x.f < 1000 / 2.2), 'a low rate drops the modes above the limit');
+      });
+
+      it('89. channel 0 matches a direct sum of the 16 modes at several indices, within 1e-4', () => {
+        const sr = 48000;
+        const ch = plateImpulse(sr, RES)[0]!;
+        const direct: Array<{ f: number; amp: number }> = [];
+        for (let m = 1; m <= 5; m++) for (let n = 1; n <= 5; n++) direct.push({ f: RES.baseHz * (m * m + (n / RES.aspect) ** 2) / (1 + 1 / RES.aspect ** 2), amp: 1 / Math.sqrt(m * n) });
+        const use = direct.filter((x) => x.f < sr / 2.2).sort((a, b) => a.f - b.f).slice(0, 16);
+        for (const i of [0, 1, 2, 100, 1000, 5000, 20000, 60000]) {
+          let sum = 0;
+          use.forEach(({ f, amp }, k) => {
+            const t60 = RES.decayS / (1 + (RES.damping * f) / 1000);
+            const r = Math.exp(-Math.log(1000) / (t60 * sr));
+            const phase = (k * 2.399963229728653) % (2 * Math.PI);
+            sum += amp * r ** i * Math.sin((2 * Math.PI * f * i) / sr + phase);
+          });
+          assert.ok(Math.abs(ch[i]! - sum) < 1e-4, `index ${i}: ${ch[i]} vs ${sum}`);
+        }
+      });
+
+      it('81. its last tenth is below 1/100 of its first tenth in RMS', () => {
+        const both = plateImpulse(48000, RES);
+        assert.equal(both.length, 2);
+        for (const ch of both) {
+          const n = ch.length;
+          assert.ok(rms(ch, n - Math.floor(n / 10), n) < rms(ch, 0, Math.floor(n / 10)) / 100);
+        }
+      });
+
+      it('82. its strongest frequency, by a plain DFT of the first 4096 frames, is within 2% of a mode', () => {
+        const ch = plateImpulse(48000, RES)[0]!;
+        let best = 0;
+        let bestMag = -1;
+        for (let k = 1; k < 400; k++) {
+          let re = 0;
+          let im = 0;
+          for (let i = 0; i < 4096; i++) { const w = (2 * Math.PI * k * i) / 4096; re += ch[i]! * Math.cos(w); im -= ch[i]! * Math.sin(w); }
+          const mag = re * re + im * im;
+          if (mag > bestMag) { bestMag = mag; best = k; }
+        }
+        const hz = (best * 48000) / 4096;
+        assert.ok(modes(48000).some((f) => Math.abs(hz - f) / f < 0.02), `${hz} Hz is near a mode`);
+      });
+    });
   });
 });

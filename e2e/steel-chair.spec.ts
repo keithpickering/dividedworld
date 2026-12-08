@@ -1,14 +1,23 @@
 import { expect, test, type Page } from '@playwright/test';
 import { DEPTH, HALF } from '../instances/divided-world/ui/steel-chair/body.ts';
-import { GIVE, INSET, K, ROOM_HEIGHT, Z_FRONT } from '../instances/divided-world/ui/steel-chair/chair.ts';
+import { FLOOR_DEPTH, GIVE, INSET, K, roomHeightOf, Z_FRONT } from '../instances/divided-world/ui/steel-chair/chair.ts';
 import { DENT_SCALE, dentHeight, dentShade, dentShape } from '../instances/divided-world/ui/steel-chair/dent.ts';
-import { pageViolations } from './axe.ts';
+import { violations } from './axe.ts';
+import { settledPost } from './settled.ts';
+import { throttle } from './throttle.ts';
+import { watchPuff } from './puff-watch.ts';
+import { withSeeds } from './seeds.ts';
+import { LID_SECONDS, NO_LID_BY_S, VIRTUAL_FRAMES } from './lid-watch.ts';
+
+
+/** The room a post of chairs keeps: the stories' plays have ids that roll chairs. */
+const ROOM_HEIGHT = roomHeightOf([]);
 
 /**
  * Steel Chair as a browser draws it (docs/plans/2026-11-15-steel-chair-plan.md, Task 7, as amended: the chair's world is the post's content
  * area, `.kb-act-main`, the bordered box that holds the words; its borders are the walls and its floor). The stories are
  * instances/divided-world/ui/steel-chair/Chair.board.stories.tsx. A throw is drawn when the post's middle has been in view for 300 ms, lands,
- * tips and sleeps; each test waits for the chairs to be asleep (`data-rest`) and then measures what the browser laid out: where the chair's
+ * tips and sleeps; each test waits for the chairs to be asleep (the content area's `data-kb-settling`, which the effect clears when every body sleeps) and then measures what the browser laid out: where the chair's
  * drawn box lies against the content area's borders, where the floor's room is, that no word is under a chair, that the frame loop has
  * stopped, and that the Lens and a scroll away and back run it again somewhere else.
  *
@@ -19,10 +28,10 @@ import { pageViolations } from './axe.ts';
  * leaning is nudged and falls over. So every chair at rest, whole box included, is drawn no higher than ROOM_HEIGHT above the bottom border
  * (the room the content area keeps, derived in chair.ts), covers no line of words and does not reach the reactions row.
  *
- * Why most seeds are pinned. Each run draws its throws from a generator seeded by `crypto.getRandomValues` (Effect.tsx `freshSeed`), and the
+ * Why most seeds are pinned. Each run draws its throws from a generator seeded by the page's chance source (`chance.seed()`; Effect.tsx), and the
  * geometry is checked on the rests one run happened to make, and the nudge of a body that goes quiet high (body.ts) is drawn from a seeded
- * generator, so a CI run would test a different set of rests each time. So every test replaces that call with a counter over a short list of
- * seeds, the nth run of a page getting the nth seed. The seeds were chosen by trying 20 candidates for each page layout and keeping ones whose
+ * generator, so a CI run would test a different set of rests each time. So every test names the seeds in the story's address (`?seeds=`, e2e/seeds.ts `withSeeds`: the list repeated, so a test that
+ * makes more runs than it named seeds cycles through them), the nth run of a page getting the nth seed. The seeds were chosen by trying 20 candidates for each page layout and keeping ones whose
  * rests are ordinary: every chair under the room, none overlapping another. Two runs in one test still get different seeds, so "the dent's
  * place changes" still means something.
  *
@@ -33,15 +42,14 @@ import { pageViolations } from './axe.ts';
  * until the pose is there, and fail if none of the first SCAN_SEEDS has it. The pose of the second is a chair that took a nudge, which the
  * effect writes on the chair as `data-nudges`; a rest alone does not show it.
  *
- * `KB_POISON` (environment, default none) plants one defect back by hand so that a run shows a test red: `clip` (the foil test, with-fab only):
+ * `KB_POISON` (environment, default none) plants one defect back by hand so that a run shows a test red: `lidclip` (the can's lid tests: the content area gets `overflow: hidden`), `clip` (the foil test, with-fab only):
  * the chair's host gets the old filter, its region grown back to the words box, which clips the foil to it; `trap` (the signature test, with-fab
  * only): the element that holds Fab's host gets the area's filter, which holds the foil in a stacking context over the signature; `inherit` (the
  * nested-area test): the nested content area takes the post's bend properties again.
  */
 test.use({ bypassCSP: true });
+test.beforeEach(({ page }) => throttle(page));
 
-/** What a scan puts at the start of `window.name` to give the next load its seed. */
-const SEED_NAME = 'kb-seeds:';
 const STORY = (name: string) => `/?fixture=boards&story=boards-25-steel-chair--${name}`;
 
 /** A pixel's rounding, and the half pixel the plan allows at a border. */
@@ -68,12 +76,19 @@ const SEEDS = {
   phone: [113],
   'with-fab': [101],
   'fab-after': [101],
+  'ladder-in-flight': [101],
+  'can-in-flight': [104],
+  'extinguisher-in-flight': [104],
+  'mixed-three-at-rest': [101],
+  'mixed-three': [14],
 } as const;
 /** The short-three layout's second pinned seed: the spread case. */
 const SPREAD_SEED = 158;
-type Story = 'one-light' | 'one-dark' | 'reduced' | 'short-post' | 'short-three' | 'three' | 'with-fab' | 'fab-after';
+type Story = 'one-light' | 'one-dark' | 'reduced' | 'short-post' | 'short-three' | 'three' | 'with-fab' | 'fab-after' | 'ladder-in-flight' | 'can-in-flight' | 'extinguisher-in-flight' | 'mixed-three-at-rest' | 'mixed-three';
 
 /** The post that wears the card: its content area (the world) and its parts. */
+/** How long the card's lazy chunk may take to load and draw its first chair: the engine marks the post's area busy meanwhile (engine/ui/cards/Loading.tsx), and a throttled, loaded runner took more than the 5 s default (4 of ~30 runs). */
+const CARD_LOADS_MS = 30_000;
 const area = (page: Page) => page.locator('.kb-act-main:has(.dw-chair)').first();
 const chairs = (page: Page) => area(page).locator('.dw-chair-group');
 const dents = (page: Page) => area(page).locator('.dw-chair-dents .dw-chair-dent');
@@ -81,33 +96,27 @@ const dents = (page: Page) => area(page).locator('.dw-chair-dents .dw-chair-dent
 /** Opens a story with its pinned seeds, the post in view, and starts counting the frames the page asks for. */
 async function open(page: Page, name: Story, size = { width: 1280, height: 760 }, seeds: readonly number[] = SEEDS[name]) {
   await page.setViewportSize(size);
-  await page.addInitScript(({ given, tag }: { given: readonly number[]; tag: string }) => {
-    /* A scan (`findSeed`) re-seeds the page by naming the window, which survives a reload; otherwise the test's own list is used. */
-    const list: readonly number[] = window.name.startsWith(tag) ? JSON.parse(window.name.slice(tag.length)) : given;
-    const w = window as unknown as { __frames: number; __seed: number };
+  await page.addInitScript(() => {
+    const w = window as unknown as { __frames: number };
     w.__frames = 0;
     const raf = window.requestAnimationFrame.bind(window);
     window.requestAnimationFrame = (cb: FrameRequestCallback) => { w.__frames++; return raf(cb); };
-    /* A run's seed is the one value read as `getRandomValues(new Uint32Array(1))`; any other read is the page's own and is left alone. */
-    const real = crypto.getRandomValues.bind(crypto);
-    let runs = 0;
-    crypto.getRandomValues = ((a: ArrayBufferView) => {
-      if (a instanceof Uint32Array && a.length === 1) { a[0] = list[runs++ % list.length]!; w.__seed = a[0]; return a; }
-      return real(a as Uint8Array);
-    }) as typeof crypto.getRandomValues;
-  }, { given: seeds, tag: SEED_NAME });
-  await page.goto(STORY(name));
-  await expect(page.locator('.dw-chair').first()).toBeAttached();
+  });
+  await page.goto(withSeeds(STORY(name), seeds));
+  await expect(page.locator('.dw-chair').first(), `the card's chunk loaded and drew its first chair within ${CARD_LOADS_MS / 1000} s`).toBeAttached({ timeout: CARD_LOADS_MS });
   await page.evaluate(() => document.fonts.ready);
   await area(page).scrollIntoViewIfNeeded();
 }
 
-/** Waits until `n` chairs are drawn and every one is asleep. */
+/**
+ * Waits until `n` chairs are drawn and every one is asleep: the chairs are counted once the throws have entered, and the effect says it is settling (`EffectProps.settling`, on the content
+ * area) until the last body sleeps. The count is read again after, since a chair that left or came meanwhile is not the rest this wanted.
+ */
 async function atRest(page: Page, n: number, timeout = REST_MS) {
-  await expect.poll(() => page.evaluate((count) => {
-    const groups = [...document.querySelectorAll('.kb-act-main .dw-chair-group')];
-    return groups.length === count && groups.every((g) => g.hasAttribute('data-rest'));
-  }, n), { timeout, message: `${n} chair(s) drawn and asleep` }).toBe(true);
+  const groups = page.locator('.kb-act-main .dw-chair-group');
+  await expect.poll(() => groups.count(), { timeout, message: `${n} chair(s) drawn` }).toBe(n);
+  await settledPost(page, page.locator('.dw-chair').first(), { timeout });
+  expect(await groups.count(), `${n} chair(s) drawn and asleep`).toBe(n);
 }
 
 interface Box { left: number; top: number; right: number; bottom: number }
@@ -544,11 +553,10 @@ async function addSpacer(page: Page) {
 /** The layout the scan measured, kept by `findSeed` for the animated load that follows to be compared against. */
 const scanLayouts = new WeakMap<Page, Layout>();
 
-/** Gives the next load of the page its seed, the way `open`'s init script reads it, and loads the story again with the post in view. */
+/** Loads the story again with the seed in its address (`open`'s way) and the post in view. */
 async function loadWith(page: Page, name: Story, seed: number) {
-  await page.evaluate(([tag, s]) => { window.name = `${tag}${JSON.stringify([s])}`; }, [SEED_NAME, seed] as const);
   /* The story's address, not a reload: the page rewrites its own address once it has loaded the fixture. */
-  await page.goto(STORY(name));
+  await page.goto(withSeeds(STORY(name), [seed]));
   await expect(page.locator('.dw-chair').first()).toBeAttached();
   await page.evaluate(() => document.fonts.ready);
   await area(page).scrollIntoViewIfNeeded();
@@ -571,8 +579,6 @@ async function findSeed(
 ): Promise<number> {
   const deadline = Date.now() + budgetMs;
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  /* A name left by `loadWith` would give every run the one seed it holds. */
-  await page.evaluate(() => { window.name = ''; });
   const queue = Array.from({ length: SCAN_SEEDS - after }, (_, i) => after + 1 + i);
   if (!scanLayouts.has(page)) await addSpacer(page);
   await open(page, name, size, queue);
@@ -580,7 +586,8 @@ async function findSeed(
   for (;;) {
     await atRest(page, n, 2000);
     const nudges = await chairs(page).evaluateAll((gs) => gs.map((g) => Number(g.getAttribute('data-nudges'))));
-    const seed = await page.evaluate(() => (window as unknown as { __seed: number }).__seed);
+    /* The nth run of the page was given the nth seed of the queue, and each pass of this loop is one run. */
+    const seed = queue[tried]!;
     tried++;
     if (pose(await measure(page), nudges)) { scanLayouts.set(page, await layoutOf(page)); return seed; }
     if (seed >= SCAN_SEEDS) throw new Error(`no seed from ${after + 1} to ${SCAN_SEEDS} makes the pose "${name}" asks for on this layout`);
@@ -629,7 +636,7 @@ async function watchStanding(page: Page) {
         const r = box.getBoundingClientRect();
         const bottom = r.top + box.clientTop + box.clientHeight;
         const top = bottom - Math.min(...[...g.querySelectorAll('.dw-chair-piece')].map((p) => p.getBoundingClientRect().top));
-        if (!g.hasAttribute('data-rest') && Math.abs(top - last) < 0.5 && top > flat) w.__stand.best = Math.max(w.__stand.best, ++run); else run = 0;
+        if (box.hasAttribute('data-kb-settling') && Math.abs(top - last) < 0.5 && top > flat) w.__stand.best = Math.max(w.__stand.best, ++run); else run = 0;
         last = top;
       }
       requestAnimationFrame(tick);
@@ -1136,7 +1143,7 @@ for (const name of ['one-light', 'one-dark', 'reduced', 'with-fab'] as const) {
   test(`axe finds nothing on ${name}`, async ({ page }) => {
     await open(page, name);
     await atRest(page, 1);
-    expect(await pageViolations(page)).toEqual([]);
+    expect(await violations(page)).toEqual([]);
   });
 }
 
@@ -1146,7 +1153,9 @@ for (const name of ['one-light', 'one-dark', 'reduced', 'with-fab'] as const) {
  * that are plain post color (no glyph) in the bare picture, sorted by how much the dent changed them. Measured locally: the mean of the
  * lightest tenth is about +55 to +59 levels of 255 and the mean of the darkest tenth about -10.4, against a floor of about -19 (a shade at its
  * darkest leaves about half of the post's #262626, 38 of 255). The bounds below, 30 and -10, sit under those means; the darkest tenth's is the
- * closer.
+ * closer. A multiplied shade darkens a post by a share of its own level, so the darkest tenth's bound is that share, 0.26 of the post's
+ * level (-10 on #262626): House's slate rows (about 28 of 255 as measured here) are darker than the gray it was measured on, and the same shade lowers
+ * them by about -9.9 (docs/plans/2026-12-05-house-sky-design.md).
  */
 test('one-dark: the dent shows on the dark theme: the lightest tenth of its box is lighter than the post color, and the darkest tenth darker', async ({ page }) => {
   await open(page, 'one-dark');
@@ -1164,16 +1173,18 @@ test('one-dark: the dent shows on the dark theme: the lightest tenth of its box 
   /* Only the pixels that are the post's own background in the bare picture, as the darkness checks above do. */
   const bg = plain(bare.px);
   const diffs: number[] = [];
-  for (let i = 0; i < bare.px.length; i += 4) if (bg[i / 4]) diffs.push(luma(shaded.px, i) - luma(bare.px, i));
+  const levels: number[] = [];
+  for (let i = 0; i < bare.px.length; i += 4) if (bg[i / 4]) { diffs.push(luma(shaded.px, i) - luma(bare.px, i)); levels.push(luma(bare.px, i)); }
   expect(diffs.length, 'plain post-colored pixels in the dent box').toBeGreaterThan(100);
   diffs.sort((x, y) => x - y);
   const tenth = Math.max(1, Math.floor(diffs.length / 10));
   const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
   const lowered = mean(diffs.slice(0, tenth));
   const lifted = mean(diffs.slice(-tenth));
-  test.info().annotations.push({ type: 'dark', description: `lightest tenth ${lifted.toFixed(2)}, darkest tenth ${lowered.toFixed(2)} levels of 255` });
+  test.info().annotations.push({ type: 'dark', description: `lightest tenth ${lifted.toFixed(2)}, darkest tenth ${lowered.toFixed(2)} levels of 255, on a post at ${mean(levels).toFixed(1)}` });
   expect(lifted, 'the lightest tenth of the dent box is lighter than the post, levels of 255').toBeGreaterThanOrEqual(30);
-  expect(lowered, 'the darkest tenth of the dent box is darker than the post, levels of 255').toBeLessThanOrEqual(-10);
+  const post = mean(levels);
+  expect(lowered, `the darkest tenth of the dent box is darker than the post (${post.toFixed(1)} of 255) by 0.26 of its level`).toBeLessThanOrEqual(-0.26 * post);
 });
 
 test.describe('at a phone\'s width', () => {
@@ -1187,4 +1198,279 @@ test.describe('at a phone\'s width', () => {
     const wide = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }));
     expect(wide.scroll, 'the page\'s width').toBeLessThanOrEqual(wide.client);
   });
+});
+
+/**
+ * The can's lid (docs/plans/2026-11-23-steel-chair-objects-design.md, section 3, Task 6). At the can's hit the lid leaves the can's group for one of
+ * its own on the chairs' layer and flies out of the content area, which is the joke, so nothing between the layer and the page may clip it: the
+ * layer is `overflow: visible`, and the ancestors in a thread post and in an ORIGIN box were walked (header of Effect.tsx). This is the test that
+ * the browser draws what that walk found: at some frame the lid's box is wholly outside the content area's and still seen, which is to say that it
+ * is not cut away by any ancestor that clips (`overflow` other than visible, `contain: paint`, `clip-path`, `clip`) and has opacity. The page's frames
+ * are watched from inside it (`requestAnimationFrame`), since a lid is gone in 1.2 s. `KB_POISON=lidclip` plants the defect by hand (the content area gets
+ * `overflow: hidden`) and the test is red; the ancestors found clipping are printed on every run (none, in a thread post and in an ORIGIN box alike).
+ */
+const CAN_STORIES = [
+  { name: 'in a thread post', url: STORY('can-in-flight'), area: '.kb-act-main:has(.dw-chair)' },
+  { name: 'in an ORIGIN box', url: '/?fixture=boards&story=boards-26-origin-effects--can', area: '.kb-origin-area:has(.dw-chair)' },
+] as const;
+
+for (const { name, url, area: areaSelector } of CAN_STORIES) {
+  test(`can ${name}: the lid leaves the content area and is seen outside it, clipped by nothing`, async ({ page }) => {
+    /* The watcher runs on virtual frames of 1/60 s (lid-watch.ts), so a slow machine takes longer in wall time and samples the arc as densely: this only ends a hang. */
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.addInitScript(VIRTUAL_FRAMES);
+    await page.goto(withSeeds(url, [101]));
+    if (POISON === 'lidclip') await page.addStyleTag({ content: '.kb-act-main, .kb-origin-area { overflow: hidden; }' });
+    await expect(page.locator('.dw-chair').first(), `the card's chunk loaded within ${CARD_LOADS_MS / 1000} s`).toBeAttached({ timeout: CARD_LOADS_MS });
+    await page.evaluate(() => document.fonts.ready);
+    /* Centered, so that the lid has room above the post: at the top of the window it flies under the frame's header, which covers it. */
+    await page.locator(areaSelector).first().evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    const seen = await page.evaluate(([selector, lidSeconds, noLidBy]) => new Promise<{
+      lids: number; frames: number; outside: number; visible: number; painted: number; clippers: string[]; gone: boolean; canPieces: number;
+    }>((resolve) => {
+      const area = document.querySelector<HTMLElement>(selector)!;
+      const out = { lids: 0, frames: 0, outside: 0, visible: 0, painted: 0, clippers: [] as string[], gone: false, canPieces: -1 };
+      /* The effect's own clock (Effect.tsx), read from the same virtual frames (lid-watch.ts): a frame is 1/60 s whatever the machine, so this samples the arc every 1/60 s. */
+      let last = 0, clock = 0, lidFrom = -1;
+      const clips = (el: Element): boolean => {
+        const s = getComputedStyle(el);
+        return s.overflowX !== 'visible' || s.overflowY !== 'visible' || /paint|strict|content/.test(s.contain) || s.clipPath !== 'none' || (s.clip !== 'auto' && s.clip !== '');
+      };
+      const tick = (t: number): void => {
+        clock += last ? (t - last) / 1000 : 0;
+        last = t;
+        const lid = area.querySelector<HTMLElement>('.dw-chair-lid');
+        if (lid && lidFrom < 0) lidFrom = clock;
+        if (lid) {
+          out.lids++;
+          const rects = [...lid.querySelectorAll('.dw-chair-piece')].map((p) => p.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0);
+          if (rects.length) {
+            const lidBox = { left: Math.min(...rects.map((r) => r.left)), top: Math.min(...rects.map((r) => r.top)), right: Math.max(...rects.map((r) => r.right)), bottom: Math.max(...rects.map((r) => r.bottom)) };
+            const a = area.getBoundingClientRect();
+            const areaBox = { left: a.left + area.clientLeft, top: a.top + area.clientTop, right: a.left + area.clientLeft + area.clientWidth, bottom: a.top + area.clientTop + area.clientHeight };
+            const wholly = lidBox.right <= areaBox.left || lidBox.left >= areaBox.right || lidBox.bottom <= areaBox.top || lidBox.top >= areaBox.bottom;
+            if (wholly) {
+              out.outside++;
+              /* What is left of the lid's box after every clipping ancestor's padding box: positive area and opacity, or it is not seen. */
+              let box = { ...lidBox };
+              for (let el = lid.parentElement; el && el !== document.documentElement; el = el.parentElement) {
+                if (!clips(el)) continue;
+                const r = el.getBoundingClientRect();
+                const inner = { left: r.left + el.clientLeft, top: r.top + el.clientTop, right: r.left + el.clientLeft + el.clientWidth, bottom: r.top + el.clientTop + el.clientHeight };
+                box = { left: Math.max(box.left, inner.left), top: Math.max(box.top, inner.top), right: Math.min(box.right, inner.right), bottom: Math.min(box.bottom, inner.bottom) };
+                const tag = `${el.tagName.toLowerCase()}.${[...el.classList].join('.')}`;
+                if (!out.clippers.includes(tag)) out.clippers.push(tag);
+              }
+              if (box.right - box.left > 1 && box.bottom - box.top > 1 && Number(lid.style.opacity || '1') > 0.2) {
+                out.visible++;
+                /* Painted: the topmost thing at some point of a piece, inside the visible part of the box, is that piece (pieces take no pointer, so they
+                   are let through for the probe), and not a post, a stacking context or a layer drawn over it. */
+                const nodes = [...lid.querySelectorAll<HTMLElement>('.dw-chair-piece')];
+                const saved = nodes.map((n) => n.style.pointerEvents);
+                nodes.forEach((n) => { n.style.pointerEvents = 'auto'; });
+                let hit = false;
+                for (let gx = 0; gx < 5 && !hit; gx++) for (let gy = 0; gy < 5 && !hit; gy++) {
+                  const x = box.left + (box.right - box.left) * (gx + 0.5) / 5, y = box.top + (box.bottom - box.top) * (gy + 0.5) / 5;
+                  if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;
+                  const top = document.elementFromPoint(x, y);
+                  if (top && lid.contains(top)) hit = true;
+                }
+                nodes.forEach((n, i) => { n.style.pointerEvents = saved[i]!; });
+                if (hit) out.painted++;
+              }
+            }
+          }
+        } else if (out.lids > 0) {
+          out.gone = true;
+          out.canPieces = area.querySelector('.dw-chair-group')?.querySelectorAll('.dw-chair-piece').length ?? -1;
+          resolve(out);
+          return;
+        }
+        out.frames++;
+        /* Stop once the lid has had its whole arc and some frames over, or when none has appeared by `noLidBy` of the effect's time. */
+        if (lidFrom < 0 ? clock > noLidBy : clock - lidFrom > lidSeconds + 0.5) { resolve(out); return; }
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+      (window as unknown as { __releaseFrames: () => void }).__releaseFrames();
+    }), [areaSelector, LID_SECONDS, NO_LID_BY_S] as const);
+    console.log(`${name}: ${seen.lids} frames with a lid, ${seen.outside} wholly outside the area, ${seen.visible} of them seen; clipping ancestors: ${seen.clippers.join(', ') || 'none'}`);
+    expect(seen.lids, 'a lid group was drawn').toBeGreaterThan(0);
+    expect(seen.outside, `the lid was wholly outside the content area at some frame (clipping ancestors on the way up: ${seen.clippers.join(', ') || 'none'})`).toBeGreaterThan(0);
+    expect(seen.visible, `and seen there (not cut away by ${seen.clippers.join(', ') || 'any ancestor'})`).toBeGreaterThan(0);
+    expect(seen.painted, 'and painted there: the topmost element at a point of the lid is the lid, nothing covers it').toBeGreaterThan(0);
+    expect(seen.gone, 'the lid group is removed when its arc is done').toBe(true);
+    expect(seen.canPieces, 'the can is left with its own pieces, no lid').toBeGreaterThan(0);
+    /* The can goes on to rest, and the loop with it. */
+    await settledPost(page, page.locator('.dw-chair').first(), { timeout: OBJECT_REST_MS });
+  });
+}
+
+/**
+ * The objects (docs/plans/2026-11-23-steel-chair-objects-design.md, Task 12). Each one thrown alone comes to rest inside the content area, on its floor, under
+ * its own room, and covers no words; a chair, a can and a fire extinguisher on one post make the room of the tallest of them (`--dw-chair-room` is
+ * `roomHeightOf` of the plays' objects) and the Lens names all three. The stories' ids roll the objects (Chair.board.stories.tsx `ID`).
+ */
+/** A can or an extinguisher rolls before it sleeps: on a slow runner it takes about 13 s of the page's time, so the wait is longer than a chair's. The mixed post is read at rest, motion reduced (drawn where it settles at once): three bodies rolling on each other take over 25 s of a slow runner's time, and the room and the Lens are what it is for. */
+const OBJECT_REST_MS = 30_000;
+const OBJECT_STORIES = [
+  { story: 'ladder-in-flight', objects: ['ladder'], n: 1 },
+  { story: 'can-in-flight', objects: ['can'], n: 1 },
+  { story: 'extinguisher-in-flight', objects: ['extinguisher'], n: 1 },
+  { story: 'mixed-three-at-rest', objects: ['chair', 'can', 'extinguisher'], n: 3 },
+] as const;
+for (const { story, objects, n } of OBJECT_STORIES) {
+  test(`${story}: every object rests inside the content area on its floor, under the room of ${objects.join(', ')}, and covers no words`, async ({ page }) => {
+    test.setTimeout(60_000);
+    await open(page, story);
+    /* Poisons: `room` puts the chair's room back for every object (the ::after is a fixed 77 px); `float` lifts the objects' layer over the words. */
+    if (POISON === 'room') await page.addStyleTag({ content: '[data-dw-chair-room]::after { height: 77px !important; }' });
+    if (POISON === 'float') await page.addStyleTag({ content: '.dw-chair-layer { transform: translateY(-260px) !important; }' });
+    await atRest(page, n, OBJECT_REST_MS);
+    const m = await measure(page);
+    inside(m);
+    /* The room is this post's objects' (chair.ts `roomHeightOf`), not the chair's, and no object's top is above it. */
+    const room = roomHeightOf([...objects]);
+    expect(m.chairs.length).toBe(n);
+    expect(m.room.display).toBe('block');
+    expect(m.room.height, `the room is roomHeightOf(${objects.join(', ')})`).toBeCloseTo(room, 0);
+    expect(m.room.gap, 'room left between the last box and the bottom of the content').toBeGreaterThanOrEqual(room - ROUND);
+    for (const [i, c] of m.chairs.entries()) {
+      expect(m.area.bottom - c.bottom, `object ${i}: lowest point above the bottom border`).toBeGreaterThanOrEqual(-EDGE);
+      expect(m.area.bottom - c.top, `object ${i}: top above the bottom border, the room being ${room}`).toBeLessThanOrEqual(room + ROUND);
+    }
+    noWordsUnderChairs(m);
+  });
+}
+
+/**
+ * The live mixed post (`MixedThree`): a chair, a can and a fire extinguisher thrown on the reader's own screen roll on and against each other, so they take
+ * longest to sleep of any story, and the wait for all three is its own. Seed 14 is one that sleeps in about 20 s on a loaded runner; the checks are the
+ * single objects' (inside the area, on its floor, covering no words, under `roomHeightOf` of the three).
+ */
+const MIXED_REST_MS = 60_000;
+test('mixed-three: the live chair, can and extinguisher all rest inside the content area on its floor, under the room of the tallest, and cover no words', async ({ page }) => {
+  test.setTimeout(MIXED_REST_MS + 30_000);
+  await open(page, 'mixed-three');
+  if (POISON === 'room') await page.addStyleTag({ content: '[data-dw-chair-room]::after { height: 77px !important; }' });
+  await atRest(page, 3, MIXED_REST_MS);
+  const m = await measure(page);
+  inside(m);
+  const room = roomHeightOf(['chair', 'can', 'extinguisher']);
+  expect(m.chairs.length).toBe(3);
+  expect(m.room.height, 'the room is roomHeightOf(chair, can, extinguisher)').toBeCloseTo(room, 0);
+  expect(m.room.gap, 'room left between the last box and the bottom of the content').toBeGreaterThanOrEqual(room - ROUND);
+  for (const [i, c] of m.chairs.entries()) {
+    expect(m.area.bottom - c.bottom, `object ${i}: lowest point above the bottom border`).toBeGreaterThanOrEqual(-EDGE);
+    expect(m.area.bottom - c.top, `object ${i}: top above the bottom border, the room being ${room}`).toBeLessThanOrEqual(room + ROUND);
+  }
+  noWordsUnderChairs(m);
+});
+
+test('mixed-three-at-rest: the Lens says Dented by a chair, a trash can and a fire extinguisher', async ({ page }) => {
+  /* Poison `lens`: the Lens names the can as a can, so the words that name the kinds are wrong. */
+  if (POISON === 'lens') await page.addInitScript(() => { new MutationObserver(() => { for (const el of document.querySelectorAll('[role="dialog"] *')) if (el.children.length === 0 && el.textContent?.includes('a trash can')) el.textContent = el.textContent.replace('a trash can', 'a can'); }).observe(document, { childList: true, subtree: true, characterData: true }); });
+  await open(page, 'mixed-three-at-rest');
+  await atRest(page, 3);
+  await page.getByRole('button', { name: /Steel Chair/u }).first().click();
+  const lens = page.getByRole('dialog');
+  await expect(lens).toBeVisible();
+  await expect(lens.getByText('Dented by a chair, a trash can and a fire extinguisher')).toBeVisible();
+});
+
+/**
+ * The extinguisher's puff (Task 11, Puff.tsx; puff.ts says when). It starts at the first floor contact, so it is not there while the extinguisher is
+ * in the air; fills the content area border to border (its tile canvases' union is the area's box); and is gone within `billowMs + holdMs + fadeMs`
+ * and 500 ms. A pointer across it clears what it passes over sooner than the fade alone would: the canvas's own pixels along the path are read, as
+ * e2e/hot-box.spec.ts reads Hot Box's. `KB_POISON=nopuff` plants a puff that paints nothing (a drawImage onto a puff tile is dropped, so its canvases stay empty); `KB_POISON=noclear` plants a pointer that clears nothing (the content area's pointer events are stopped before the puff hears them).
+ */
+const PUFF_MS = 600 + 400 + 4000;
+/** The puff's tiles: their union against the content area's padding box, in the window, and how many there are. */
+const puffBox = (page: Page) => page.evaluate(() => {
+  const a = document.querySelector<HTMLElement>('.kb-act-main:has(.dw-chair)')!;
+  const r = a.getBoundingClientRect();
+  const cs = [...a.querySelectorAll<HTMLCanvasElement>('canvas.dw-chair-puff')].map((c) => c.getBoundingClientRect()).filter((b) => b.width > 0 && b.height > 0);
+  return {
+    tiles: cs.length,
+    area: { left: r.left + a.clientLeft, top: r.top + a.clientTop, right: r.left + a.clientLeft + a.clientWidth, bottom: r.top + a.clientTop + a.clientHeight },
+    puff: cs.length ? { left: Math.min(...cs.map((b) => b.left)), top: Math.min(...cs.map((b) => b.top)), right: Math.max(...cs.map((b) => b.right)), bottom: Math.max(...cs.map((b) => b.bottom)) } : null,
+  };
+});
+/**
+ * The puff's alpha (0 to 255) at each of `xs` on the row `y`: the mean of a 5 px square of the tile's canvas there. All the points are read in one
+ * moment, so they see the same puff; `null` where any point has no tile over it (the puff has ended, or never covered it), so a caller never compares
+ * a reading of the puff with a reading of nothing.
+ */
+const puffAlphasAt = (page: Page, y: number, xs: readonly number[]) => page.evaluate(([py, ...qs]) => {
+  const read = qs.map((qx) => {
+    const c = [...document.querySelectorAll<HTMLCanvasElement>('canvas.dw-chair-puff')].find((q) => { const r = q.getBoundingClientRect(); return q.width > 0 && qx! >= r.left && qx! < r.right && py! >= r.top && py! < r.bottom; });
+    if (!c) return null;
+    const r = c.getBoundingClientRect(), k = c.width / r.width;
+    const cx = Math.round((qx! - r.left) * k), cy = Math.round((py! - r.top) * k), x1 = Math.max(0, cx - 2), y1 = Math.max(0, cy - 2);
+    const d = c.getContext('2d')!.getImageData(x1, y1, Math.min(c.width - x1, 5), Math.min(c.height - y1, 5)).data;
+    let sum = 0;
+    for (let i = 3; i < d.length; i += 4) sum += d[i]!;
+    return sum / (d.length / 4);
+  });
+  return read.every((a) => a !== null) ? (read as number[]) : null;
+}, [y, ...xs] as const);
+
+/** Opens the extinguisher alone with no chair-asleep wait (the puff is the subject), the page's clock running. */
+async function openPuff(page: Page) {
+  if (POISON === 'nopuff') await page.addInitScript(() => { const draw = CanvasRenderingContext2D.prototype.drawImage; CanvasRenderingContext2D.prototype.drawImage = function (this: CanvasRenderingContext2D, ...a: Parameters<typeof draw>) { if (!this.canvas.classList.contains('dw-chair-puff')) draw.apply(this, a); } as typeof draw; });
+  await open(page, 'extinguisher-in-flight');
+}
+
+/** The most the puff tests wait: the throw to its first floor contact (`OBJECT_REST_MS`), the puff's life and 500 ms, and a margin for opening the page. */
+const PUFF_TEST_MS = OBJECT_REST_MS + PUFF_MS + 500 + 20_000;
+
+test('extinguisher: no puff tile or fog in the air; the first one is drawn with the extinguisher on the floor, fills the content area, and is gone within its life and 500 ms', async ({ page }) => {
+  test.setTimeout(PUFF_TEST_MS);
+  /* Poison `earlypuff`: a puff tile is made when the throw is drawn, as if it started there and not at the floor. */
+  if (POISON === 'earlypuff') await page.addInitScript(() => {
+    new MutationObserver(() => {
+      const a = document.querySelector<HTMLElement>('.kb-act-main:has(.dw-chair-group)');
+      if (a && !a.querySelector('canvas.dw-chair-puff')) { const c = document.createElement('canvas'); c.className = 'dw-chair-puff'; c.width = 40; c.height = 40; c.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:200px;pointer-events:none'; a.appendChild(c); }
+    }).observe(document, { childList: true, subtree: true });
+  });
+  await openPuff(page);
+  const w = await watchPuff(page, '.kb-act-main:has(.dw-chair)', OBJECT_REST_MS, PUFF_MS + 1500);
+  console.log(`puff: ${w.framesBefore} frames in the air with no tile, lowest point ${w.liftAtStart.toFixed(0)} px above the floor border at its start, filled ${w.filledAfter.toFixed(0)} ms in, gone ${w.goneAfter.toFixed(0)} ms in`);
+  expect(w.started, 'a puff was drawn').toBe(true);
+  /* Before the first tile the extinguisher was drawn and there was no tile, and so no fog: the page held none. */
+  expect(w.framesBefore, 'the extinguisher was drawn in the air with no puff tile anywhere').toBeGreaterThan(0);
+  /* The first tile is the floor contact's: the extinguisher's lowest point is no more than the floor's depth and a little more above the bottom border (chair.ts FLOOR_DEPTH), not in the air. */
+  expect(w.liftAtStart, 'the extinguisher is on the floor when the puff starts').toBeLessThanOrEqual(FLOOR_DEPTH + 30);
+  expect(w.filledAfter, 'its tiles fill the content area border to border, with fog').toBeGreaterThanOrEqual(0);
+  expect(w.tilesOutside, 'no tile outside the content area').toBe(0);
+  expect(w.goneAfter, 'the puff is gone within billow, hold and fade, and 500 ms of its first tile').toBeGreaterThan(0);
+  expect(w.goneAfter).toBeLessThanOrEqual(PUFF_MS + 500);
+  await atRest(page, 1, OBJECT_REST_MS);
+});
+
+test('extinguisher: a pointer swept across the puff leaves the words under its path readable sooner than the fade alone', async ({ page }) => {
+  test.setTimeout(PUFF_TEST_MS);
+  /* Poison `noclear`: the pointer's events are stopped in the capture phase, before the content area (and so the puff) hears them. */
+  if (POISON === 'noclear') await page.addInitScript(() => { for (const t of ['pointermove', 'pointerdown', 'mousemove', 'touchmove']) window.addEventListener(t, (e) => e.stopImmediatePropagation(), true); });
+  await openPuff(page);
+  await expect.poll(async () => (await puffBox(page)).tiles, { timeout: OBJECT_REST_MS, intervals: [20] }).toBeGreaterThan(0);
+  const b = await puffBox(page);
+  const row = (await measure(page)).lines[0]!;
+  const y = (row.top + row.bottom) / 2, x0 = b.area.left + 60, pathX = x0 + 300;
+  /* The control: a point on the same row the pointer never passes, far enough past where it stops that its clearing does not reach it. The fade does to
+     it what it does to the swept point, so the two read in one moment differ only by what the pointer did (#1361). */
+  const controlX = Math.min(b.area.right - 30, pathX + 220);
+  expect(controlX - pathX, 'the content area is wide enough for an unswept control point').toBeGreaterThan(150);
+  await expect.poll(async () => Math.min(...((await puffAlphasAt(page, y, [pathX, controlX])) ?? [0])), { timeout: 8_000, intervals: [20], message: 'the puff is whole at both points' }).toBeGreaterThan(100);
+  await page.mouse.move(x0, y);
+  /* Few, long moves: a page busy painting the puff takes a frame to hear each one, so each costs the fade time. */
+  for (let i = 1; i <= 6; i++) await page.mouse.move(x0 + i * 50, y);
+  const read = await puffAlphasAt(page, y, [pathX, controlX]);
+  /* A puff that ended during the sweep, or faded too far at the control, cannot judge it either way: that is said, and never counted as a pass. */
+  if (read === null) throw new Error('the puff ended before the sweep could be judged: rerun under less load');
+  const [swept, control] = read as [number, number];
+  if (control < 40) throw new Error(`the puff had faded to ${control.toFixed(0)} of 255 at the control before the sweep could be judged: rerun under less load`);
+  console.log(`puff sweep: the swept point ${swept.toFixed(0)}, the unswept control ${control.toFixed(0)}, of 255, read in one moment`);
+  expect(swept, 'the point the pointer swept is under half the unswept control').toBeLessThan(control * 0.5);
 });

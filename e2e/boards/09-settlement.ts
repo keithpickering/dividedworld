@@ -32,6 +32,7 @@
  *    bare smoke, as every page's does (the settlement recipe's cyan layer is 0.30 for it, the board's 0.40).
  */
 import type { BoardManifest } from '../board-match.ts';
+import { withMoves, type Moves } from '../board-moves.ts';
 
 const manifest: BoardManifest = {
   board: '09-settlement',
@@ -82,8 +83,8 @@ const manifest: BoardManifest = {
     {
       id: 'turn-words', role: 'text', within: 'turn', box: 'position', buildShift: { y: 58 },
       name: 'Pipewrench\'s Turn took effect. From today it scores as a Face. The System announced it, with the old class, in Season 1: Who Turned.',
-      /* The summary opens on a later load too, and by its address, where "today" would be false: the settlement's own day is always true. */
-      buildName: 'Pipewrench\'s Turn took effect. From the Oct 30 settlement it scores as a Face. Its own Promo announced it, with the old class, in Season 1: Who Turned.',
+      /* The summary opens on a later load too, and by its address, where "today" would be false: the settlement's own day is always true. A Turn is announced in a thread it names (the staff board threads plan, Task 3), so the sentence says where, as a link to it, and no longer says whose Promo it was. */
+      buildName: 'Pipewrench\'s Turn took effect. From the Oct 30 settlement it scores as a Face. It was announced in Season 1: Who Turned, with the old class.',
     },
 
     /*
@@ -98,4 +99,37 @@ const manifest: BoardManifest = {
   ],
 };
 
-export default manifest;
+/**
+ * The glass's scales (docs/plans/2026-12-03-glass-scales-plan.md, Task 11; docs/plans/2026-12-03-glass-language-design.md section 10): each move below is measured from this board's build before and after the
+ * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
+ *  - The new figure is the `display` role, 112px for the board's 96px (the plan's step: the display role absorbs 96 and 112), so its box is 27.4px wider and 24px taller; the change beside it stands 12.6px further right and
+ *    15px lower on the same baseline, and what is under it (the reasons, the lines) 24px and 26px lower. The old figure is the `subhead` role, 26px for 30px, so it is 10.8px narrower, and it stands 19px lower
+ *    (the baseline of the taller figure).
+ *  - The page's top padding is the xl step (32px for 36px): the title and everything over the figure stands 4px higher, the wallet and the orbs 5px, held with the l step of margin under the figure (24px for 20px).
+ *  - The rank card's name is the `headline` role, 52px for 80px, so it is 28px shorter and the pips and the words under it stand 31px and 33px higher; its label is tracked at the `wide` step (0.15em, 3px for 4px).
+ *  - The Turn's old class is the `heading` role, 40px for 44px (6.9px narrower, 4px shorter) and its padding the l and xl steps (24px and 32px for 20px and 28px, +8px over the top and bottom) with the margin above its words the s step (12px for 10px, +2px): its box is 10px taller (the new class's own 52px line is the tallest in it and does not change).
+ */
+const SCALES: Moves = {
+  title: { y: -4 },
+  wallet: { y: -5, height: 12 },
+  orbs: { y: -5 },
+  was: { y: 19, width: -10.8, height: -5.8, size: 26 },
+  now: { x: -12.8, y: -4, width: 27.4, height: 24, size: 112 },
+  change: { x: 12.6, y: 15 },
+  why: { y: 24 },
+  'line-heat': { y: 26 },
+  rank: { y: -5 },
+  'rank-label': { y: -7, letterSpacing: 3 },
+  'rank-was': { y: -5 },
+  'rank-now': { y: -5, height: -28 },
+  'rank-pips': { y: -31 },
+  'rank-words': { y: -33 },
+  turn: { y: -3, height: 10 },
+  'turn-was': { x: 4, y: 3, width: -6.9, height: -4, size: 40 },
+  'turn-now': { x: -2.9, y: 1 },
+  'turn-words': { x: 4, y: 3, width: -8 },
+  log: { y: 1 },
+  back: { y: 1 },
+};
+
+export default withMoves(manifest, SCALES);

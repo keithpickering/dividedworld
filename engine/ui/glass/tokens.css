@@ -39,6 +39,10 @@
   --kb-glass-loss: #fff;
   --kb-glass-over: #fff;
   --kb-glass-hurt: #fff;
+  /* The ban stamp's neon red (glass/BanStamp.tsx): ink and frame. */
+  --kb-glass-ban: #fff;
+  /* The same red as text (the roster's "Banned until" line), lifted to meet body contrast as the salty text is; the stamp's ink stays the neon. */
+  --kb-glass-ban-text: #fff;
 
   /* The ink set on a bright fill. */
   --kb-glass-ink-neon: #000;
@@ -48,40 +52,110 @@
   --kb-glass-font-display: sans-serif;
   --kb-glass-font-body: sans-serif;
 
-  /* The size steps, in px, as the boards set them. */
-  --kb-glass-size-label: 20px;
-  --kb-glass-size-body: 21px;
-  --kb-glass-size-lead: 24px;
-  --kb-glass-size-title: 34px;
-  --kb-glass-size-display-xs: 20px;
-  --kb-glass-size-display-s: 26px;
-  --kb-glass-size-display-m: 40px;
-  --kb-glass-size-display-l: 52px;
-  --kb-glass-size-display-xl: 96px;
-  --kb-glass-size-phone-small: 16px;
-  --kb-glass-size-phone-body: 17px;
-  --kb-glass-size-phone-display: 20px;
+  /* The type roles (the glass language design, section 10): each role's two sizes in rem, its bare size (swapped for the phone layout below; glassVars never writes it) and its font shorthand. */
+  --kb-glass-type-display-size-main: 7rem;
+  --kb-glass-type-display-size-phone: 4rem;
+  --kb-glass-type-display-size: var(--kb-glass-type-display-size-main);
+  --kb-glass-type-display: 400 var(--kb-glass-type-display-size)/var(--kb-glass-leading-solid) var(--kb-glass-font-display);
+  --kb-glass-type-headline-size-main: 3.25rem;
+  --kb-glass-type-headline-size-phone: 2.5rem;
+  --kb-glass-type-headline-size: var(--kb-glass-type-headline-size-main);
+  --kb-glass-type-headline: 400 var(--kb-glass-type-headline-size)/var(--kb-glass-leading-solid) var(--kb-glass-font-display);
+  --kb-glass-type-heading-size-main: 2.5rem;
+  --kb-glass-type-heading-size-phone: 1.625rem;
+  --kb-glass-type-heading-size: var(--kb-glass-type-heading-size-main);
+  --kb-glass-type-heading: 400 var(--kb-glass-type-heading-size)/var(--kb-glass-leading-solid) var(--kb-glass-font-display);
+  --kb-glass-type-subhead-size-main: 1.625rem;
+  --kb-glass-type-subhead-size-phone: 1.25rem;
+  --kb-glass-type-subhead-size: var(--kb-glass-type-subhead-size-main);
+  --kb-glass-type-subhead: 400 var(--kb-glass-type-subhead-size)/var(--kb-glass-leading-solid) var(--kb-glass-font-display);
+  --kb-glass-type-title-size-main: 2.125rem;
+  --kb-glass-type-title-size-phone: 1.625rem;
+  --kb-glass-type-title-size: var(--kb-glass-type-title-size-main);
+  --kb-glass-type-title: 800 var(--kb-glass-type-title-size)/var(--kb-glass-leading-solid) var(--kb-glass-font-body);
+  --kb-glass-type-lead-size-main: 1.5rem;
+  --kb-glass-type-lead-size-phone: 1.25rem;
+  --kb-glass-type-lead-size: var(--kb-glass-type-lead-size-main);
+  --kb-glass-type-lead: 800 var(--kb-glass-type-lead-size)/var(--kb-glass-leading-snug) var(--kb-glass-font-body);
+  --kb-glass-type-read-size-main: 1.375rem;
+  --kb-glass-type-read-size-phone: 1.0625rem;
+  --kb-glass-type-read-size: var(--kb-glass-type-read-size-main);
+  --kb-glass-type-read: 600 var(--kb-glass-type-read-size)/var(--kb-glass-leading-open) var(--kb-glass-font-body);
+  --kb-glass-type-body-size-main: 1.3125rem;
+  --kb-glass-type-body-size-phone: 1.0625rem;
+  --kb-glass-type-body-size: var(--kb-glass-type-body-size-main);
+  --kb-glass-type-body: 600 var(--kb-glass-type-body-size)/var(--kb-glass-leading-open) var(--kb-glass-font-body);
+  --kb-glass-type-label-size-main: 1.25rem;
+  --kb-glass-type-label-size-phone: 1rem;
+  --kb-glass-type-label-size: var(--kb-glass-type-label-size-main);
+  --kb-glass-type-label: 800 var(--kb-glass-type-label-size)/var(--kb-glass-leading-solid) var(--kb-glass-font-body);
+  --kb-glass-type-eyebrow-size-main: 1.25rem;
+  --kb-glass-type-eyebrow-size-phone: 1rem;
+  --kb-glass-type-eyebrow-size: var(--kb-glass-type-eyebrow-size-main);
+  --kb-glass-type-eyebrow: 800 var(--kb-glass-type-eyebrow-size)/var(--kb-glass-leading-solid) var(--kb-glass-font-body);
+  --kb-glass-type-eyebrow-tracking: var(--kb-glass-tracking-wide);
+  --kb-glass-type-label-tracking: var(--kb-glass-tracking-label);
+
+  /* Weights, leadings and trackings. */
+  --kb-glass-weight-quiet: 500;
+  --kb-glass-weight-regular: 600;
+  --kb-glass-weight-strong: 800;
+  /* The display role's weight, for a rule in the display face that takes no role whole (the glass's weights above would draw it in a faux bold). glassVars writes it from the glass's display role; this is the plain default where a glass gives none. */
+  --kb-glass-weight-display: 400;
+  --kb-glass-leading-display: 0.95;
+  --kb-glass-leading-solid: 1;
+  --kb-glass-leading-snug: 1.2;
+  --kb-glass-leading-open: 1.5;
+  --kb-glass-tracking-none: 0;
+  --kb-glass-tracking-hair: 0.01em;
+  --kb-glass-tracking-tight: 0.025em;
+  --kb-glass-tracking-open: 0.05em;
+  --kb-glass-tracking-label: 0.09em;
+  --kb-glass-tracking-wide: 0.15em;
+
+  /* The spacing steps. */
+  --kb-glass-space-3xs: 2px;
+  --kb-glass-space-2xs: 4px;
+  --kb-glass-space-xs: 8px;
+  --kb-glass-space-s: 12px;
+  --kb-glass-space-m: 16px;
+  --kb-glass-space-l: 24px;
+  --kb-glass-space-xl: 32px;
+  --kb-glass-space-2xl: 48px;
+  --kb-glass-space-3xl: 64px;
+  --kb-glass-space-4xl: 96px;
+
+  /* The measures: the Main value of each, and for the ones with a phone value, the name a stylesheet swaps to under the phone layout (glassVars writes the -main and -phone names; the bare name is declared here so it can swap). The gutter's phone value is shell.css's clamp. */
+  --kb-glass-measure-gutter-main: 64px;
+  --kb-glass-measure-gutter: var(--kb-glass-measure-gutter-main);
+  --kb-glass-measure-content-main: 1312px;
+  --kb-glass-measure-content: var(--kb-glass-measure-content-main);
+  --kb-glass-measure-bar-main: 85px;
+  --kb-glass-measure-bar: var(--kb-glass-measure-bar-main);
+  --kb-glass-measure-title-gap-main: 12px;
+  --kb-glass-measure-title-gap-phone: 8px;
+  --kb-glass-measure-title-gap: var(--kb-glass-measure-title-gap-main);
+  --kb-glass-measure-pane-pad-main: 16px;
+  --kb-glass-measure-pane-pad: var(--kb-glass-measure-pane-pad-main);
 
   /* The calm: how much of the ground a region lays over the smoke, and the blur of its edge (the boards' Gaussian). */
   --kb-glass-calm-opacity: 0.85;
   --kb-glass-calm-feather: 60px;
 
-  /* The skewed controls (Button.tsx): m and s, the Main layout's measure and then the phone layout's (parts.css swaps them on the element). */
+  /* The skewed controls (Button.tsx): m and s, the Main layout's measure and then the phone's (parts.css swaps them on the element). A pad and the gap name a spacing step, the spacing a tracking, the size a role. */
   --kb-glass-control-m-height: 48px;
-  --kb-glass-control-m-pad: 22px;
-  --kb-glass-control-m-size: var(--kb-glass-size-body);
+  --kb-glass-control-m-pad: var(--kb-glass-space-l);
+  --kb-glass-control-m-size: var(--kb-glass-type-body-size);
   --kb-glass-control-s-height: 36px;
-  --kb-glass-control-s-pad: 16px;
-  --kb-glass-control-s-size: var(--kb-glass-size-label);
+  --kb-glass-control-s-pad: var(--kb-glass-space-m);
+  --kb-glass-control-s-size: var(--kb-glass-type-label-size);
   --kb-glass-control-m-height-phone: 40px;
-  --kb-glass-control-m-pad-phone: 16px;
-  --kb-glass-control-m-size-phone: var(--kb-glass-size-phone-body);
+  --kb-glass-control-m-pad-phone: var(--kb-glass-space-m);
   --kb-glass-control-s-height-phone: 32px;
-  --kb-glass-control-s-pad-phone: 12px;
-  --kb-glass-control-s-size-phone: var(--kb-glass-size-phone-small);
-  --kb-glass-control-spacing: 2px;
+  --kb-glass-control-s-pad-phone: var(--kb-glass-space-s);
+  --kb-glass-control-spacing: var(--kb-glass-tracking-label);
   /* The gap between controls in a row. */
-  --kb-glass-control-gap: 10px;
+  --kb-glass-control-gap: var(--kb-glass-space-s);
 
   /* Each motion feel's durations and easing (engine/ui/glass/motion-tokens.ts holds the defaults; apply.ts writes them
      under an instance's glass.json motion overrides), for the stylesheet's own transitions. */
@@ -95,4 +169,19 @@
   --kb-motion-snappy-screen: 220ms;
   --kb-motion-snappy-stagger: 24ms;
   --kb-motion-snappy-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* The phone layout: each role's size is its phone size, so a rule that takes a role restates nothing. The title gap takes its phone value; the gutter's is shell.css's clamp. */
+:root[data-kb-layout='phone'] {
+  --kb-glass-type-display-size: var(--kb-glass-type-display-size-phone);
+  --kb-glass-type-headline-size: var(--kb-glass-type-headline-size-phone);
+  --kb-glass-type-heading-size: var(--kb-glass-type-heading-size-phone);
+  --kb-glass-type-subhead-size: var(--kb-glass-type-subhead-size-phone);
+  --kb-glass-type-title-size: var(--kb-glass-type-title-size-phone);
+  --kb-glass-type-lead-size: var(--kb-glass-type-lead-size-phone);
+  --kb-glass-type-read-size: var(--kb-glass-type-read-size-phone);
+  --kb-glass-type-body-size: var(--kb-glass-type-body-size-phone);
+  --kb-glass-type-label-size: var(--kb-glass-type-label-size-phone);
+  --kb-glass-type-eyebrow-size: var(--kb-glass-type-eyebrow-size-phone);
+  --kb-glass-measure-title-gap: var(--kb-glass-measure-title-gap-phone);
 }

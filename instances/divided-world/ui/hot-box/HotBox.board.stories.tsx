@@ -6,7 +6,7 @@
  *
  * `FreshLight` and `FreshDark` are the smoke as it lands, at full strength, on the light board and on the dark. `Thinning` is the same post two and a
  * half days in, with half a day left, so the fog has thinned most of the way to its least. `LongPost` gives the post twelve paragraphs with a link in the
- * ninth, which the smoke makes inert until a sweep is held to its end. `Reduced` is the fresh smoke with motion reduced (`data-kb-motion="reduce"`), where
+ * ninth, which the smoke covers until a sweep is held to its end or a clearing opens it. `Reduced` is the fresh smoke with motion reduced (`data-kb-motion="reduce"`), where
  * nothing drifts and a clearing opens and closes with no steps between. Open them at 1440 by 1120.
  *
  * `Parted` is the fog with a mouse parked on the post's second line and a trail behind it. The story route renders no play function, so the story drives the
@@ -67,7 +67,7 @@ const RUN_STEP_MS = 40;
 const RUN_EVERY_MS = 1000;
 
 /**
- * Drives a mouse along the post's second line, from 60 px in to 260 px in, and parks it there, again every second. Dispatched on the content area, where the
+ * Drives a mouse along the post's second line, from 60 px in to 260 px in, and parks it there, again every second. Dispatched on the content area (in a thread's row the pointer is read on the row, which holds it), where the
  * smoke reads the pointer; it waits for the post's words and for the smoke's canvas, so that the first run is not lost to a post still being drawn.
  */
 function useParted(on: boolean, thread: string | null, ready: boolean) {
@@ -78,7 +78,7 @@ function useParted(on: boolean, thread: string | null, ready: boolean) {
     const timers = new Set<ReturnType<typeof setTimeout>>();
     let every: ReturnType<typeof setInterval> | undefined;
     const secondLine = () => {
-      const words = document.querySelector('#post-43 .dw-hotbox-words');
+      const words = document.querySelector('#post-43 .kb-act-grid > [data-kb-content-area] [data-kb-words-box]');
       if (!words) return null;
       const tops = new Map<number, { left: number; top: number; height: number }>();
       const walk = document.createTreeWalker(words, NodeFilter.SHOW_TEXT);

@@ -10,14 +10,19 @@
  * Answers carry the public projection the SQL function returned, the decision's refusal with
  * its field, or a refusal of the SQL function's own (raised with the `kayfabb.refusal` hint) in
  * its own words. Any other failure is a plain answer carrying nothing from inside: not
- * PostgREST's detail, which can quote a row, nor a constraint's or a table's name.
+ * PostgREST's detail, which can quote a row, nor a constraint's or a table's name. A throw before
+ * the write, or PostgREST's own error answer to it (a refused statement), is the BROKE words (500, `sent: false`); any other throw while the
+ * write is in flight is the lost-answer words (503, it may have landed); a throw building the
+ * broadcasts after the write returned keeps the write's own answer with no broadcasts, logged.
  */
 import { decide } from '../../../engine/rules/actions.ts';
 import { hintFor, windowStart, type HintSettings, type QuadrantCounts } from '../../../engine/rules/hints.ts';
-import { casterMessage, refusalTime, decideDraw, decidePlay, decideSet, decideUse, decideWash, effectsOnTarget, postTarget, type CardEffect, type SetConditions, type CardTarget, type EffectsAbove, type PostTarget, type Reach } from '../../../engine/rules/cards.ts';
-import { forgedList } from '../../../engine/bbcode/quoted.ts';
+import { casterMessage, gearNotFreeWords, giftNotHeldKey, giftNotHeldWords, giftProblem, refusalTime, decideDraw, decidePlay, decideSet, decideUse, decideWash, effectsOnTarget, postTarget, type CardEffect, type CardRules, type SetConditions, type CardTarget, type EffectsAbove, type PostTarget, type Reach } from '../../../engine/rules/cards.ts';
+import { forgedList, forgedSet } from '../../../engine/bbcode/quoted.ts';
+import { contentOf, mapPlaces, type Attachment } from '../../../engine/rules/anchor.ts';
+import { frameProblem } from '../../../engine/rules/frame.ts';
 import type { Instance } from '../../../engine/rules/types.ts';
-import { DatabaseError, TransportError, barredAnswer, postgrest, sessionRefused, type Db } from '../_shared/rpc.ts';
+import { DatabaseError, TransportError, UnreadableAnswer, barredAnswer, postgrest, sessionRefused, type Db } from '../_shared/rpc.ts';
 import type { Broadcast } from '../_shared/broadcast.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
 
@@ -64,12 +69,6 @@ const onReach = (a: Row): Broadcast[] => {
 const without = (a: Row, key: string): Row => { const { [key]: _gone, ...rest } = a; return rest; };
 const thread = (t: unknown): Broadcast[] => (t && typeof t === 'object' && (t as Row).board ? [{ topic: `board:${(t as Row).board}`, event: 'thread', payload: t }] : []);
 
-const announcement = (a: Row): Broadcast[] => {
-  const told = a.announcement as Row | null | undefined;
-  // A drop announced is one announce Act, after the Promos thread when this opened it (supabase/migrations/0100_announce.sql).
-  return told ? [...thread(told.thread), ...act(told.act)] : [];
-};
-
 /** A reply a play carried, on the play's thread: `{ parent, play, act }`, two ids and the reply's public projection. */
 const under = (card: Row, u: unknown): Broadcast[] =>
   u && typeof u === 'object' && card.thread ? [{ topic: `thread:${card.thread}`, event: 'under', payload: u }] : [];
@@ -107,6 +106,8 @@ const BROADCASTS: Record<string, (answer: Row, args: Row) => Broadcast[]> = {
   play_card: (a) => { const card = without(without(a, 'sprung'), 'under'); return withSprung(a, [...act(card), ...onReach(card), ...under(card, a.under)]); },
   // An admin's end of a card: the card_end is an Act of the play's thread. For a play beyond a post the answer also names its `reach`
   // (reverse_card), and the end is heard on `reach` too, as the play was; neither the `play` nor the `reach` is sent on.
+  // A present opened: the open Act is the post's author's, and the gift landed (or none) is the giver's play; both are Acts of the box's thread, heard as any are. The answer's `why` and `did` ride in the open Act's own payload.
+  open_gift: (a) => [...act(a.open), ...act(a.gift)],
   reverse_card: (a) => {
     const end = without(without(a, 'play'), 'reach');
     return [...act(end), ...(a.reach === 'character' || a.reach === 'thread' || a.reach === 'board' ? [{ topic: 'reach', event: 'effect', payload: end }] : [])];
@@ -128,8 +129,9 @@ const BROADCASTS: Record<string, (answer: Row, args: Row) => Broadcast[]> = {
   // An apology is the spin of a move's Act (0130), and is heard as one.
   apologize: (a) => [...thread(a.thread), ...act(a.act)],
   unmask: (a) => act(a),
-  // A Turn waits for the settlement, whose tally is sent from there (settle/core.ts).
-  turn: () => [],
+  // A silent Turn waits for the settlement and is posted nowhere; an announced one writes its announcement Act at once (0435), heard in its thread as a reveal is.
+  turn: (a) => act(a.announcement),
+  announce_turn: (a) => act(a.announcement),
   withdraw_turn: () => [],
   // A null tally is a post whose totals are hidden (a blind study): there is none to send.
   react: (a) => withSprung(a, a.thread && a.tally !== null ? [{ topic: `thread:${a.thread}`, event: 'tally', payload: { act: a.act, tally: a.tally } }] : []),
@@ -141,17 +143,22 @@ const BROADCASTS: Record<string, (answer: Row, args: Row) => Broadcast[]> = {
   donate: (a) => act(a.gift),
   buy_card: () => [],
   buy_pack: () => [],
-  // A player's own: a character appears on the next load of who is here, and an invite or an
-  // account is nobody else's to hear of. A drop announced is the character's announce Act, sent now
-  // with the Promos thread it opened (0100_announce.sql).
-  create_character: (a) => announcement(a),
-  set_debut: (a) => announcement(a),
+  // A player's own: a character is active at once and writes no Act (0436), so it appears on the next
+  // load of who is here, and an invite or an account is nobody else's to hear of.
+  create_character: () => [],
   create_invite: () => [],
   reissue_invite: () => [],
   open_account: () => [],
 };
 const live = (rpc: string, answer: unknown, args: Row = {}): Broadcast[] =>
   answer && typeof answer === 'object' ? (BROADCASTS[rpc]?.(answer as Row, args) ?? []) : [];
+/**
+ * The write has returned, so it landed: a throw while building what it sends live must not turn its answer into a failure (a resend would
+ * duplicate an Act). It is logged and nothing is sent; other viewers' pages catch up on their next read.
+ */
+const liveAfterWrite = (rpc: string, answer: unknown, args: Row = {}): Broadcast[] => {
+  try { return live(rpc, answer, args); } catch (e) { console.error('act broadcasts failed', rpc, e); return []; }
+};
 
 /**
  * The calls that may be sent again after a failure that may have followed their commit
@@ -161,7 +168,13 @@ const live = (rpc: string, answer: unknown, args: Row = {}): Broadcast[] =>
  */
 const REPEATABLE = new Set(['whoami', 'card_target', 'card_target_reach', 'card_of_play', 'play_landed_at', 'open_account', 'instance_settings',
   // The hints' calls (0065): a read, and a write that finds its own earlier effect (a pattern already fired for an Act fires nothing).
-  'act_window_counts', 'fire_hint']);
+  'act_window_counts', 'fire_hint',
+  // A wall's reads (0456): the live draws, the post a wall is on, and a post's versions and groups. Each reads Acts and the post's words, never an owner.
+  'surface_acts', 'surface_post_of', 'surface_version_pair', 'surface_groups_on',
+  // What a post shows in its content area (0456), which a draw's frame is held to: a read of the post's versions, its signature and its poll, never an owner.
+  'surface_frame_of',
+  // The forged-quote verdict of a body (0393): a read of the posts' versions as they stand, which an edit's new words are mapped against.
+  'quote_forged']);
 export const SAFE_TO_REPEAT = (fn: string): boolean => REPEATABLE.has(fn);
 
 /** The act function's two connections: as the player, and as the service; each sends a write once. */
@@ -174,8 +187,97 @@ export function actDbs(o: { url: string; key: string; publishable: string; sessi
 export const REFUSAL_HINT = 'kayfabb.refusal';
 /** The SQLSTATE a SQL function raises, with REFUSAL_HINT, when the session names no account. */
 const NO_ACCOUNT = '28000';
+// Typed here (an edge function does not import engine/ui); core.test.ts holds them equal to NOT_RUN, LOST_ANSWER and BROKE.
+const NOT_RUN_WORDS = 'it did not go through; try again';
+const LOST_ANSWER_WORDS = 'no answer came back, so this may have gone through: look before you try again';
+const BROKE_WORDS = 'something went wrong. Try again';
 
 const refused = (field: string, why: string): ActionAnswer => ({ status: 400, body: { field, error: why } });
+
+
+/** What a draw says when the version it was drawn on is not one of the post's. */
+export const NOT_THOSE_WORDS = "That post's words aren't the ones you drew on. Reload it and tag again.";
+/** What a draw says when its declared frame is bigger than its post could be (frameHeld; the owner's words on #1237). */
+export const TOO_BIG_A_FRAME = 'That tag is drawn bigger than this post. Reload it and tag again.';
+
+/** A post's version as the wall reads it: its id, its words and its forged verdict (the list, as `forgedList` reads a payload's). */
+interface Version { readonly version: string; readonly body: string; readonly forged?: unknown }
+const contentAt = (v: Version) => contentOf(v.body, forgedSet(forgedList({ forged: v.forged })));
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const isAttachment = (a: unknown): a is Attachment => typeof a === 'object' && a !== null && ['text', 'image', 'box'].includes((a as Row).kind as string);
+
+/**
+ * Where each group of a draw sits in the post's current version: `[{ grp, version, place }]`, for the groups attached to the post's words or an image (a box group is at its box spot and
+ * has no row). A group drawn on the current version is placed where it was drawn; one drawn on an older version is mapped through the words' diff, null where its words were touched.
+ * A version the post never had is a refusal. One read for each distinct version the groups name, which is one in practice. Reads are retried on a transport failure (SAFE_TO_REPEAT).
+ */
+async function placesOfDraw(service: Db, postOf: () => Promise<string | null>, payload: Record<string, unknown>): Promise<{ ok: true; places: Row[] } | { ok: false; why: string }> {
+  const groups = Array.isArray(payload.groups) ? payload.groups as unknown[] : [];
+  const anchored: { grp: number; at: Attachment & { version: string } }[] = [];
+  groups.forEach((g, grp) => {
+    const at = typeof g === 'object' && g !== null ? (g as Row).anchor : undefined;
+    if (isAttachment(at) && at.kind !== 'box') anchored.push({ grp, at });
+  });
+  if (anchored.length === 0) return { ok: true, places: [] };
+  // A version that is no uuid is none of the post's: refused before any read, never as the database's cast error.
+  if (anchored.some((a) => typeof a.at.version !== 'string' || !UUID.test(a.at.version))) return { ok: false, why: NOT_THOSE_WORDS };
+  const post = await postOf();
+  if (!post) return { ok: false, why: NOT_THOSE_WORDS };
+  const places: Row[] = [];
+  for (const version of new Set(anchored.map((a) => a.at.version))) {
+    const read = await service.rpc<{ current: Version | null; drawn: Version | null } | null>('surface_version_pair', { p_post: post, p_version: version });
+    // surface_version_pair reads acts_public, where a hidden version keeps its row with an empty body, so `current` and `drawn` are not null for one: it is mapped against no words and a group moved onto or off it has a null place, never a refusal.
+    // `drawn` is null when the draw's version is none of the post's, and `current` for a post that is none (the guard below is for a read that gives nothing).
+    if (!read || !read.current || !read.drawn) return { ok: false, why: NOT_THOSE_WORDS };
+    const { current, drawn } = read;
+    const own = anchored.filter((a) => a.at.version === version);
+    const placed = drawn.version === current.version ? own.map((a) => a.at as Attachment | null)
+      : mapPlaces(contentAt(drawn), contentAt(current), own.map((a) => a.at));
+    own.forEach((a, i) => places.push({ grp: a.grp, version: current.version, place: placed[i] ?? null }));
+  }
+  return { ok: true, places: places.sort((a, b) => (a.grp as number) - (b.grp as number)) };
+}
+
+/**
+ * A draw's declared frame held to the post it is drawn on (issue #1259; engine/rules/frame.ts): refused, in TOO_BIG_A_FRAME, when its box is taller than the post's words, images, signature, poll and
+ * reactions could lay out at its width, or an image group is wider than its box. A box that does not fit its post is, for an honest screen, a layout read before the post changed, so the words say to
+ * reload. A post the read cannot find is refused in NOT_THOSE_WORDS, as a version that is none of the post's is. A card that names no frame for the draw (a stencil's box is the card's own) is not held. The post is read once (surface_frame_of, 0456), retried on a transport failure.
+ *
+ * A spun thread's opening Act is not held: its content area also holds the ORIGIN box, another Act drawn live or as it was, which this read does not lay out.
+ * A wall in an ORIGIN box is on the post that box shows (kind post, or a spin that was itself spun from), not on the opening Act: a post is laid out as in its own thread, and the box is no wider or taller than its content area there.
+ */
+async function frameHeld(service: Db, rules: CardRules, instance: Instance, postOf: () => Promise<string | null>, payload: Record<string, unknown>): Promise<{ ok: true } | { ok: false; why: string }> {
+  const frame = rules.surface?.frameOf?.(payload) ?? null;
+  if (frame === null) return { ok: true };
+  const post = await postOf();
+  if (!post) return { ok: false, why: NOT_THOSE_WORDS };
+  const read = await service.rpc<{ kind: string; versions: { body: string; forged?: unknown }[]; signature?: string; poll?: { question: string; options: string[] } | null } | null>('surface_frame_of', { p_post: post });
+  if (!read || !Array.isArray(read.versions)) return { ok: false, why: NOT_THOSE_WORDS };
+  if (read.kind === 'spin') return { ok: true };
+  const problem = frameProblem({
+    versions: read.versions.map((v) => ({ body: typeof v.body === 'string' ? v.body : '', forged: forgedSet(forgedList({ forged: v.forged })) })),
+    signature: typeof read.signature === 'string' ? read.signature : '',
+    poll: read.poll && Array.isArray(read.poll.options) ? { question: String(read.poll.question ?? ''), options: read.poll.options.map(String) } : null,
+    reactions: instance.reactions.length,
+  }, frame);
+  return problem === null ? { ok: true } : { ok: false, why: TOO_BIG_A_FRAME };
+}
+
+/** One read for each caller: the first call's promise, kept. */
+const once = <T>(read: () => Promise<T>): (() => Promise<T>) => { let p: Promise<T> | undefined; return () => (p ??= read()); };
+
+/** Where each live group of the walls on a post sits in an edit's new words: `[{ draw, grp, place }]`. A group already fallen (null) is not sent: with no row for the edit's version it stays at its box spot. */
+async function placesOfEdit(service: Db, post: string, body: string): Promise<Row[]> {
+  const read = await service.rpc<{ version: string; body: string; forged?: unknown; groups: { draw: string; grp: number; place: Attachment | null }[] } | null>('surface_groups_on', { p_post: post });
+  if (!read || !Array.isArray(read.groups) || read.groups.length === 0) return [];
+  const alive = read.groups.filter((g) => g.place !== null);
+  if (alive.length === 0) return [];
+  // The new words' verdict is the one the database writes with the edit (acts_forged_quotes, 0393): quote_forged of the body at this instant, read only now that there are groups to place. A body with no quote has none.
+  const verdict = /\[quote=/i.test(body) ? await service.rpc<string[] | null>('quote_forged', { body, at: new Date().toISOString() }) : [];
+  const moved = mapPlaces(contentAt(read), contentOf(body, forgedSet(forgedList({ forged: verdict ?? [] }))), alive.map((g) => g.place!));
+  const by = new Map(alive.map((g, i) => [g, moved[i] ?? null]));
+  return alive.map((g) => ({ draw: g.draw, grp: g.grp, place: by.get(g) ?? null }));
+}
 
 export async function runAction(dbs: { player: Db; service: Db }, instance: Instance, request: unknown): Promise<ActionAnswer> {
   const decision = decide(request, instance);
@@ -185,10 +287,18 @@ export async function runAction(dbs: { player: Db; service: Db }, instance: Inst
   try {
     if (!decision.asService) {
       // The player's own call: the database verifies the session on the call itself.
+      let args = decision.args;
+      if (decision.rpc === 'edit_post') {
+        // An edit moves the walls on its post with its words (0456): where each live group sits in the new words, read as the service for a caller the database has an account for.
+        const who = await dbs.player.rpc<string | null>('whoami', {}).catch((e) => { if (sessionRefused(e)) return SIGN_IN; throw e; });
+        if (who === SIGN_IN || !who) return SIGN_IN;
+        const surface_places = await placesOfEdit(dbs.service, args.target as string, args.body as string);
+        if (surface_places.length > 0) args = { ...args, surface_places };
+      }
       writing = true;
-      const body = await dbs.player.rpc<unknown>(decision.rpc, decision.args).catch((e) => { if (sessionRefused(e)) return SIGN_IN; throw e; });
+      const body = await dbs.player.rpc<unknown>(decision.rpc, args).catch((e) => { if (sessionRefused(e)) return SIGN_IN; throw e; });
       if (body === SIGN_IN) return SIGN_IN;
-      return { status: 200, body, broadcasts: live(decision.rpc, body) };
+      return { status: 200, body, broadcasts: liveAfterWrite(decision.rpc, body) };
     }
 
     const who = await dbs.player.rpc<string | null>('whoami', {}).catch((e) => { if (sessionRefused(e)) return SIGN_IN; throw e; });
@@ -235,13 +345,43 @@ export async function runAction(dbs: { player: Db; service: Db }, instance: Inst
         // A card that needs a caster message refuses a blank one on the message field, as the screens show it there.
         if (!play.ok) return refused(play.why === rules.needsMessage ? 'message' : 'config', play.why);
         args = { ...args, config: play.value.config, message: play.value.message, price: play.value.price };
+        // A card that wraps another (design 1.4): the gift is one a present may hold and its configuration is its own card's to check; its price on this post is added to the box's, both charged at the wrap, and sent apart (`gift_price`) so the database writes each card's own ledger row.
+        // A card that does not wrap is sent no gift, and the database refuses one in plain words; so is a wrapper sent none.
+        if (decision.play === 'cast' && rules.wraps === true && decision.args.gift_gear !== undefined) {
+          // A gear to give has no price, no configuration and no rules problem here; the database says whether a free copy is held (and the catch below names the gear for it).
+          if (!instance.gear.some((g) => g.key === decision.args.gift_gear)) return refused('gift', `there is no gear ${JSON.stringify(decision.args.gift_gear)}`);
+        }
+        if (decision.play === 'cast' && rules.wraps === true && decision.args.gift_card !== undefined) {
+          const giftRules = instance.cards.find((c) => c.key === decision.args.gift_card);
+          if (!giftRules) return refused('gift', `there is no card ${JSON.stringify(decision.args.gift_card)}`);
+          const how = decision.args.gift_how === 'give' ? 'give' : 'spring';
+          const problem = giftProblem(rules, giftRules, decision.args.gift_config, tuned.settings, how);
+          if (problem !== null) return refused('gift', problem);
+          if (how === 'give') {
+            // A card that is given is no play of it: no configuration, no gift price and no tokens, so the box costs its own price alone.
+            args = { ...args, gift_config: {} };
+          } else {
+            const checked = giftRules.validateConfig(decision.args.gift_config);
+            if (!checked.ok) return refused('gift', checked.why);
+            const extra = Math.max(0, giftRules.playPrice(tuned.settings, target, checked.value, effects));
+            /* A gift that writes buys its tokens now, from the settings as the rows hold them at the wrap, and pays its price with the box's (#1274): the open lands the write with these, never refunded for a box left unopened. */
+            const tokens = giftRules.writes?.tokens(checked.value, tuned.settings);
+            args = { ...args, gift_config: checked.value, gift_price: extra, price: play.value.price + extra, ...(tokens === undefined ? {} : { gift_tokens: tokens }) };
+          }
+        }
         // A card that writes buys its tokens at this decision, from the settings as the rows hold them now; the database writes them with the play and the worker and the log read them there.
         if (play.value.tokens !== undefined) args = { ...args, tokens: play.value.tokens };
         // A surface card's first draw goes with the play, in one transaction (play_surface_card): its payload, its cells, the wall's limit from the settings rows and the card's most live draws.
         if (play.value.draw) {
           rpc = 'play_surface_card';
           // `tokens` has no default in play_surface_card, so it is always sent: a card that writes nothing sends null (PostgREST finds no function otherwise).
-          args = { ...args, tokens: play.value.tokens ?? null, first: play.value.draw.payload, first_cells: play.value.draw.cells, most: play.value.draw.most, most_live: rules.surface!.mostLive };
+          // Its groups' places are those of the post's current version, which the play was just decided against.
+          const placed = await placesOfDraw(dbs.service, async () => decision.args.target as string, play.value.draw.payload);
+          if (!placed.ok) return refused('first', placed.why);
+          // Its frame is held to the post, as a later draw's is.
+          const held = await frameHeld(dbs.service, rules, instance, async () => decision.args.target as string, play.value.draw.payload);
+          if (!held.ok) return refused('first', held.why);
+          args = { ...args, tokens: play.value.tokens ?? null, first: play.value.draw.payload, first_coats: play.value.draw.coats, first_places: placed.places, most: play.value.draw.most, most_live: rules.surface!.mostLive };
         }
         // The version the play was decided against goes back with it; play_card refuses it once the post has another (0070).
         if (target.reach === 'post' && target.version) args = { ...args, reach: 'post', from_post: null, version: target.version };
@@ -279,33 +419,51 @@ export async function runAction(dbs: { player: Db; service: Db }, instance: Inst
       if (decision.rpc === 'draw_on_surface') {
         const drawn = decideDraw(rules, tuned.settings, decision.args.input);
         if (!drawn.ok) return refused('input', drawn.why);
-        args = { ...rest, payload: drawn.value.payload, cells: drawn.value.cells, most: drawn.value.most };
+        // Where its groups sit in the post's current version; the post is the one the wall is on, read once, for a drawing with a group attached to its words or an image or with a frame to hold.
+        const postOf = once(() => dbs.service.rpc<string | null>('surface_post_of', { p_play: decision.args.play }));
+        const placed = await placesOfDraw(dbs.service, postOf, drawn.value.payload);
+        if (!placed.ok) return refused('input', placed.why);
+        // And its frame is held to that post, for every draw whose frame its drawer declared (a box-only draw too), before anything is written.
+        const held = await frameHeld(dbs.service, rules, instance, postOf, drawn.value.payload);
+        if (!held.ok) return refused('input', held.why);
+        args = { ...rest, payload: drawn.value.payload, coats: drawn.value.coats, places: placed.places, most: drawn.value.most };
       } else {
-        const washed = decideWash(rules, tuned.settings, decision.args.input);
+        // The live draws' payloads, which a cut names its draw and group in (the card's own validateWash reads them); a draw not live is not among them.
+        const wall = await dbs.service.rpc<{ acts: { id: string; kind: string; payload: unknown }[] } | null>('surface_acts', { play: decision.args.play });
+        if (!wall) return refused('play', 'there is no wall on that post');
+        const draws = new Map(wall.acts.filter((a) => a.kind === 'draw').map((a) => [a.id, a.payload] as const));
+        const washed = decideWash(rules, tuned.settings, decision.args.input, draws);
         if (!washed.ok) return refused('input', washed.why);
-        args = { ...rest, payload: washed.value.payload, cells: washed.value.cells };
+        args = { ...rest, payload: washed.value.payload, takes: washed.value.takes };
       }
     }
     writing = true;
     const body = await dbs.service.rpc<unknown>(rpc, args);
-    return { status: 200, body, broadcasts: live(rpc, body, decision.args) };
+    return { status: 200, body, broadcasts: liveAfterWrite(rpc, body, decision.args) };
   } catch (e) {
     const barred = barredAnswer(e);
     if (barred) return barred;
     if (e instanceof DatabaseError && e.hint === REFUSAL_HINT) {
-      const answer: ActionAnswer = { status: e.status >= 400 && e.status < 500 ? e.status : 400, body: { error: e.reason, code: e.code } };
+      // The database holds no gear names, so it refuses a wrap of a gear that is not free by the gear's key; the instance's name for it is said in the engine's words.
+      const gear = typeof decision.args.gift_gear === 'string' ? instance.gear.find((g) => g.key === decision.args.gift_gear) : undefined;
+      const wrapped = typeof decision.args.gift_card === 'string' ? instance.cards.find((c) => c.key === decision.args.gift_card) : undefined;
+      const reason = gear !== undefined && e.reason === `You hold no free ${gear.key}` ? gearNotFreeWords(gear.name)
+        : wrapped !== undefined && e.reason === giftNotHeldKey(wrapped.key) ? giftNotHeldWords(wrapped.name) : e.reason;
+      const answer: ActionAnswer = { status: e.status >= 400 && e.status < 500 ? e.status : 400, body: { error: reason, code: e.code } };
       // 28000: the SQL function found no account behind the session (0002, 0005, 0009 raise it so).
       return e.code === NO_ACCOUNT ? { ...answer, nobodyNamed: true } : answer;
     }
     // The answer was lost, and the write may have committed: said so, never "it failed".
     if (e instanceof TransportError) {
       // Certainly not made: a read before the write failed, or every attempt at the write was a 503. Sending again cannot duplicate.
-      // The words are typed here (an edge function does not import engine/ui); core.test.ts holds them equal to NOT_RUN.
-      if (!writing || e.ran === 'never') return { status: 503, body: { error: 'it did not go through; try again', sent: false } };
-      return { status: 503, body: { error: 'no answer came back, so this may have gone through: look before you try again' } };
+      if (!writing || e.ran === 'never') return { status: 503, body: { error: NOT_RUN_WORDS, sent: false } };
+      return { status: 503, body: { error: LOST_ANSWER_WORDS } };
     }
     console.error('act failed', decision.rpc, e);
-    return { status: 500, body: { error: 'the action could not be completed; try again' } };
+    // PostgREST's own error answer is a refused statement, which rolled back; any other throw with the write in flight, an answer that could not be read included, may have landed.
+    if (writing && (!(e instanceof DatabaseError) || e instanceof UnreadableAnswer)) return { status: 503, body: { error: LOST_ANSWER_WORDS } };
+    // Nothing was written, so it says so: the screen keeps what the player typed and "Try again" is true (#1313).
+    return { status: 500, body: { error: BROKE_WORDS, sent: false } };
   }
 }
 
@@ -406,7 +564,7 @@ export async function handleAction(o: {
   // A reaction that was written may have earned its Act's player a hint; read from the answer's own Act, after the answer.
   const decision = decide(o.body, o.instance);
   const reacted = out.status === 200 && decision.ok && decision.rpc === 'react' && typeof (out.body as Row | null)?.act === 'string' ? (out.body as Row).act as string : null;
-  const kicked = out.status === 200 && decision.ok ? postThatMayWrite(decision, o.instance) : null;
+  const kicked = out.status === 200 && decision.ok ? postThatMayWrite(decision, o.instance, out.body) : null;
   o.after(async () => {
     if (out.broadcasts?.length) await o.send(out.broadcasts).catch((e) => console.error('broadcast threw', e));
     // The reaction's own alerts and broadcasts first, never held by the hint's reads; then the hint, and one more drain for the alert it
@@ -423,7 +581,12 @@ export async function handleAction(o: {
  * The post a successful action may have queued card texts on, from the request alone (public: the card's rules and the post named): a play
  * on a post of a card that writes, or an edit, which any post may have a tail waiting for. Null for everything else, which then makes no claim.
  */
-function postThatMayWrite(decision: { readonly rpc: string; readonly args: Record<string, unknown> }, instance: Instance): string | null {
+function postThatMayWrite(decision: { readonly rpc: string; readonly args: Record<string, unknown> }, instance: Instance, answer?: unknown): string | null {
+  /* An open that landed a gift that writes queued its write on the box's post (#1274): the gift's Act, which the answer carries, names the post and the card. */
+  if (decision.rpc === 'open_gift') {
+    const gift = (answer as { readonly gift?: { readonly target_act_id?: unknown; readonly payload?: { readonly card?: unknown } } | null } | null)?.gift;
+    return typeof gift?.target_act_id === 'string' && instance.cards.find((c) => c.key === gift.payload?.card)?.writes ? gift.target_act_id : null;
+  }
   const post = decision.args.target;
   if (typeof post !== 'string') return null;
   if (decision.rpc === 'edit_post') return post;

@@ -162,7 +162,7 @@ export function Spotlight({ tipKey, title, line, step, target, persona, action, 
         <Fragment key={tipKey}>
           <div className="kb-tips-who">
             <span className="kb-tips-ava" aria-hidden="true">
-              {persona.picture !== undefined ? <img src={persona.picture} alt="" /> : <span className="kb-tips-ava-none">{persona.name.slice(0, 1)}</span>}
+              {persona.picture !== undefined ? <img src={persona.picture} alt="" /> : <span className="kb-tips-ava-none kb-glass-display-face">{persona.name.slice(0, 1)}</span>}
             </span>
             <div>
               <h2 id={heading} className="kb-tips-title kb-glass-display">{title}</h2>

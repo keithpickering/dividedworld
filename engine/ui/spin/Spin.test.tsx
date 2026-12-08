@@ -2,7 +2,7 @@ import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode, useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { CARD_NOT_ON_POST } from './SpinForm.tsx';
+import { CARD_NOT_ON_POST, SpinForm } from './SpinForm.tsx';
 import { Swapper, openThread, threadWorld } from '../composer/support.tsx';
 import { landsOn, ok, type CardRules } from '../../rules/cards.ts';
 import type { Instance } from '../../rules/types.ts';
@@ -15,6 +15,7 @@ import type { CardUi, EffectProps } from '../cards/types.ts';
 import { ThreadScreen } from '../thread/Thread.tsx';
 import { LoadedThread } from '../loaded.tsx';
 import { bodyOf, liftedOver } from '../cards/body.ts';
+import { testGroups } from '../../rules/test-system.ts';
 
 beforeEach(() => {
   localStorage.clear();
@@ -82,7 +83,7 @@ describe('the Spin thread link', () => {
     const form = within(article).getByRole('form', { name: 'Spin a thread from post 2' });
     await userEvent.type(within(form).getByLabelText('Thread title'), 'About post two');
     await userEvent.click(within(form).getByRole('button', { name: 'Spin thread' }));
-    await waitFor(() => expect(spun).toHaveBeenCalledWith(w.ids[1], w.pipe, 'About post two', ''));
+    await waitFor(() => expect(spun).toHaveBeenCalledWith(w.ids[1], w.pipe, 'About post two', '', undefined, undefined, 'general'));
     const made = await waitFor(async () => {
       const found = (await w.fake.spunFrom(w.ids[1]!))[0];
       expect(found).toBeDefined();
@@ -103,7 +104,7 @@ describe('the Spin thread link', () => {
     await userEvent.click(within(form).getByLabelText('Your opening post (optional)'));
     await userEvent.paste(`[quote=Spritey user=${w.spritey}]Nope.[/quote]`);
     await userEvent.click(within(form).getByRole('button', { name: 'Spin thread' }));
-    await waitFor(() => expect(spun).toHaveBeenCalledWith(w.ids[1], w.pipe, 'Framed spin', expect.stringContaining('Nope.'), [w.spritey]));
+    await waitFor(() => expect(spun).toHaveBeenCalledWith(w.ids[1], w.pipe, 'Framed spin', expect.stringContaining('Nope.'), [w.spritey], undefined, 'general'));
   });
 
   test('a swap of the HUD\'s character mid-form needs the press again, like the reply box', async () => {
@@ -119,7 +120,7 @@ describe('the Spin thread link', () => {
     await userEvent.click(within(form).getByRole('button', { name: /Confirm posting as Zed/u }));
     expect(spun).not.toHaveBeenCalled();
     await userEvent.click(within(form).getByRole('button', { name: 'Spin thread' }));
-    await waitFor(() => expect(spun).toHaveBeenCalledWith(w.ids[1], w.zed, 'Mask check', ''));
+    await waitFor(() => expect(spun).toHaveBeenCalledWith(w.ids[1], w.zed, 'Mask check', '', undefined, undefined, 'general'));
   });
 
   test('a refusal is shown in the server\'s words and the form keeps what was written', async () => {
@@ -131,7 +132,7 @@ describe('the Spin thread link', () => {
     const form = within(article).getByRole('form', { name: 'Spin a thread from post 2' });
     await userEvent.type(within(form).getByLabelText('Thread title'), 'Keep me');
     await userEvent.click(within(form).getByRole('button', { name: 'Spin thread' }));
-    expect(await within(form).findByRole('alert')).toHaveTextContent('a title is at most 40 characters');
+    expect(await within(form).findByRole('alert')).toHaveTextContent('A title is at most 40 characters');
     expect(within(form).getByLabelText('Thread title')).toHaveValue('Keep me');
     expect(window.location.pathname).toBe(`/t/${w.thread}`);
   });
@@ -165,9 +166,9 @@ describe('the spin form words a refusal that names a field', () => {
     vi.spyOn(w.fake, 'spin').mockResolvedValueOnce({ ok: false, error: 'sign in to act' }).mockResolvedValueOnce({ ok: false, error: 'is not an id', field: 'origin' });
     const form = await open(w);
     await userEvent.click(within(form).getByRole('button', { name: 'Spin thread' }));
-    await waitFor(() => expect(within(form).getByRole('alert').textContent).toBe('sign in to act'));
+    await waitFor(() => expect(within(form).getByRole('alert').textContent).toBe('Sign in to act.'));
     await userEvent.click(within(form).getByRole('button', { name: 'Spin thread' }));
-    await waitFor(() => expect(within(form).getByRole('alert').textContent).toBe('is not an id'));
+    await waitFor(() => expect(within(form).getByRole('alert').textContent).toBe('Is not an id.'));
   });
 
   test('a field named like something every object has reads as the server said it too', async () => {
@@ -175,7 +176,7 @@ describe('the spin form words a refusal that names a field', () => {
     vi.spyOn(w.fake, 'spin').mockResolvedValueOnce({ ok: false, error: 'is not a field', field: 'constructor' });
     const form = await open(w);
     await userEvent.click(within(form).getByRole('button', { name: 'Spin thread' }));
-    await waitFor(() => expect(within(form).getByRole('alert').textContent).toBe('is not a field'));
+    await waitFor(() => expect(within(form).getByRole('alert').textContent).toBe('Is not a field.'));
   });
 });
 
@@ -190,6 +191,12 @@ const openSpun = (w: ReturnType<typeof threadWorld>, thread: string) =>
 const marks = (box: HTMLElement) => [...box.querySelectorAll('.kb-mark[data-kb-card]')].map((el) => `${el.getAttribute('data-kb-card')}:${el.getAttribute('data-kb-plays')}`);
 const origin = () => screen.findByRole('group', { name: 'Origin' });
 
+/** The boards have been read and taken in: a spy on `boot` or `boards` was called, its answer came, and the screen drew what it set. */
+async function namesLoaded(spy: { readonly mock: { readonly results: ReadonlyArray<{ readonly value: unknown }> } }) {
+  await waitFor(() => expect(spy.mock.results.length).toBeGreaterThan(0));
+  await spy.mock.results[0]!.value;
+  await act(async () => {});
+}
 describe('the ORIGIN box', () => {
   test('shows the origin Act, links back to it, and says what it came from', async () => {
     const w = threadWorld(3);
@@ -223,6 +230,55 @@ describe('the ORIGIN box', () => {
     const head = box.querySelector('.kb-origin-head-text') as HTMLElement;
     await waitFor(() => expect(head).toHaveTextContent(/Spun from the update “Traps bite”$/u));
     expect(within(head).getByRole('link', { name: 'the update “Traps bite”' })).toHaveAttribute('href', `/updates?update=${encodeURIComponent(update)}`);
+  });
+
+  test('the head names the board of an origin on another board, in the same sentence; on the same board it names none', async () => {
+    const w = threadWorld(3);
+    const over = await w.fake.spin(w.ids[1]!, w.zed, 'Over there', 'x', undefined, undefined, 'off-topic');
+    if (!over.ok) throw new Error(over.error);
+    openSpun(w, over.value.thread.id);
+    const head = (await origin()).querySelector('.kb-origin-head-text') as HTMLElement;
+    await waitFor(() => expect(head).toHaveTextContent(/^ORIGIN · Spun from #2 in A short thread on General$/u));
+    expect(within(head).getByRole('link', { name: '#2 in A short thread' })).toBeInTheDocument();
+    cleanup();
+    const same = await spinFrom(w, w.ids[1]!);
+    const read = vi.spyOn(w.fake, 'boot');
+    openSpun(w, same);
+    const sameHead = (await origin()).querySelector('.kb-origin-head-text') as HTMLElement;
+    await namesLoaded(read);
+    await waitFor(() => expect(sameHead).toHaveTextContent(/^ORIGIN · Spun from #2 in A short thread$/u));
+  });
+
+  test('the head of a thread spun from a post on The System\'s board names that board', async () => {
+    const w = threadWorld(3);
+    const said = w.fake.seed.thread('announcements', null, 'The tally', 'Settled.');
+    const spun = await spinFrom(w, said.act);
+    openSpun(w, spun);
+    const head = (await origin()).querySelector('.kb-origin-head-text') as HTMLElement;
+    await waitFor(() => expect(head).toHaveTextContent(/^ORIGIN · Spun from #1 in The tally on Staff Announcements$/u));
+  });
+
+  test('the head of an update-spun box names no board', async () => {
+    const w = threadWorld(3);
+    const update = w.fake.seed.update({ title: 'Traps bite', body: 'Hi.' });
+    const read = vi.spyOn(w.fake, 'boot');
+    openSpun(w, await spinFrom(w, update, 'About the update'));
+    const head = (await origin()).querySelector('.kb-origin-head-text') as HTMLElement;
+    await namesLoaded(read);
+    await waitFor(() => expect(head).toHaveTextContent(/^ORIGIN · Spun from the update “Traps bite”/u));
+    expect(head).not.toHaveTextContent(/ on (General|Off Topic|Staff Announcements)/u);
+  });
+
+  test('an origin\'s board the boards list does not hold reads as it does now', async () => {
+    const w = threadWorld(3);
+    const over = await w.fake.spin(w.ids[1]!, w.zed, 'Over there', 'x', undefined, undefined, 'off-topic');
+    if (!over.ok) throw new Error(over.error);
+    const realBoot = w.fake.boot.bind(w.fake);
+    const boards = vi.spyOn(w.fake, 'boot').mockImplementation(async () => ({ ...(await realBoot()), boards: [] }));
+    openSpun(w, over.value.thread.id);
+    const head = (await origin()).querySelector('.kb-origin-head-text') as HTMLElement;
+    await namesLoaded(boards);
+    expect(head).toHaveTextContent(/^ORIGIN · Spun from #2 in A short thread$/u);
   });
 
   test('with no place, the head reads "an Act" and the box says nothing about the rest of the cards', async () => {
@@ -344,6 +400,22 @@ describe('the ORIGIN box', () => {
     expect(wrapped.dataset.plays).toBe(played);
     /* The reader's own character wrote post 2, and the box says it is drawn as an origin. */
     expect([wrapped.dataset.author, wrapped.dataset.place]).toEqual(['true', 'origin']);
+  });
+
+  test('hands the origin\'s effect the origin post\'s counts (EffectProps.tally)', async () => {
+    const w = threadWorld(3);
+    w.fake.seed.card(w.spritey, w.ids[1]!, 'whoops', { message: 'oops' });
+    w.fake.seed.tally(w.ids[1]!, { fire: 2, tea: 1 });
+    const spun = await spinFrom(w, w.ids[1]!);
+    renderIn(w.fake, <LoadedThread thread={spun} />, {
+      path: `/t/${spun}`,
+      cards: [{
+        key: 'whoops', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, describe: () => 'x', readsTally: true,
+        Effect: ({ tally, children }) => <div data-testid="fx" data-tally={tally === null ? 'null' : JSON.stringify(tally)}>{children}</div>,
+      }],
+    });
+    const fx = await within(await origin()).findByTestId('fx');
+    await waitFor(() => expect(JSON.parse(fx.dataset.tally!)).toEqual({ fire: 2, tea: 1 }));
   });
 
   test('draws no slot for an effect, beside the ORIGIN box or on the spin\'s own post: an effect says its state with `show`', async () => {
@@ -531,7 +603,7 @@ describe('the ORIGIN box', () => {
     const form = screen.getByRole('form', { name: 'Spin a thread from Spritey\'s Whoops!' });
     await userEvent.type(within(form).getByLabelText('Thread title'), 'About the oops');
     await userEvent.click(within(form).getByRole('button', { name: 'Spin thread' }));
-    await waitFor(() => expect(spin).toHaveBeenCalledWith(play, w.pipe, 'About the oops', ''));
+    await waitFor(() => expect(spin).toHaveBeenCalledWith(play, w.pipe, 'About the oops', '', undefined, undefined, 'general'));
   });
 
   test('a spin of a card Act draws the play as the box\'s one mark, whose Lens goes to the post the play landed on', async () => {
@@ -594,7 +666,8 @@ describe('the ORIGIN box\'s content area', () => {
     openSpun(w, spun);
     const box = await origin();
     await waitFor(() => expect(box).toHaveTextContent('post 2'));
-    expect([...box.children].map((c) => c.className)).toEqual(['kb-origin-head', 'kb-origin-byline', 'kb-origin-area']);
+    expect([...box.children].map((c) => c.className)).toEqual(['kb-origin-head', 'kb-origin-row']);
+    expect([...box.querySelector('.kb-origin-row')!.children].map((c) => c.className)).toEqual(['kb-origin-byline', 'kb-origin-area']);
     const inside = area(box)!;
     expect(inside, 'the box draws a .kb-origin-area[data-kb-content-area]').not.toBeNull();
     expect(box.querySelectorAll('[data-kb-content-area]')).toHaveLength(1);
@@ -639,6 +712,31 @@ describe('the ORIGIN box\'s content area', () => {
     expect(fx.dataset.place).toBe('origin');
     expect(bodyOf(fx), 'the effect\'s body is the box\'s area').toBe(area(box));
     expect(bodyOf(fx)).not.toBe(outer);
+  });
+
+  test('a busy effect in the box marks the box\'s area, .kb-origin-area, and neither the box nor the opening post\'s body', async () => {
+    const w = threadWorld(3);
+    w.fake.seed.card(w.spritey, w.ids[1]!, 'whoops', { message: 'oops' });
+    const spun = await spinFrom(w, w.ids[1]!);
+    let say!: (busy: boolean) => void;
+    renderIn(w.fake, <LoadedThread thread={spun} />, {
+      path: `/t/${spun}`,
+      cards: [{
+        key: 'whoops', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, describe: () => 'x',
+        Effect: ({ settling, children }) => { say = settling; return <div data-testid="fx">{children}</div>; },
+      }],
+    });
+    const box = await origin();
+    await within(box).findByTestId('fx');
+    const outer = outerBody(box);
+    expect(area(box)).not.toHaveAttribute('data-kb-settling');
+    act(() => say(true));
+    expect(area(box)).toHaveAttribute('data-kb-settling');
+    expect(box).not.toHaveAttribute('data-kb-settling');
+    expect(outer).not.toHaveAttribute('data-kb-settling');
+    expect(box.querySelector('[data-kb-words-box]')).not.toHaveAttribute('data-kb-settling');
+    act(() => say(false));
+    expect(area(box)).not.toHaveAttribute('data-kb-settling');
   });
 
   test('a play-spun box and a character-spun box hold their moment in the area', async () => {
@@ -794,7 +892,8 @@ describe('the ORIGIN box of a play-spun thread', () => {
     expect(box.querySelector('.kb-origin-area')!.contains(list), 'the list is not inside the content area').toBe(false);
     expect(list.closest('.kb-origin-foot'), 'the list stands in the box\'s foot').not.toBeNull();
     expect(list.closest('.kb-origin')).toBe(box);
-    expect([...box.children].map((c) => c.className)).toEqual(['kb-origin-head', 'kb-origin-area', 'kb-origin-foot']);
+    expect([...box.children].map((c) => c.className)).toEqual(['kb-origin-head', 'kb-origin-row']);
+    expect([...box.querySelector('.kb-origin-row')!.children].map((c) => c.className)).toEqual(['kb-origin-area', 'kb-origin-foot']);
   });
 
   test('a box spun from a post has no Reset, and neither has a box with no moment to show', async () => {
@@ -1244,6 +1343,30 @@ describe('Spun into', () => {
     expect(within(await screen.findByRole('article', { name: /^Post 3 /u })).queryByText(/Spun into/u)).toBeNull();
   });
 
+  test('a thread on another board names it: "(on Off Topic, 0 replies)"; one on this board reads as before', async () => {
+    const w = threadWorld(3);
+    const made = await w.fake.spin(w.ids[1]!, w.zed, 'Over there', 'x', undefined, undefined, 'off-topic');
+    expect(made.ok).toBe(true);
+    await spinFrom(w, w.ids[1]!, 'Right here');
+    openThread(w);
+    const article = await screen.findByRole('article', { name: /^Post 2 /u });
+    const line = await within(article).findByText(/Spun into:/u);
+    await waitFor(() => expect(line.closest('p')).toHaveTextContent('↳ Spun into: Over there (on Off Topic, 0 replies) · Right here (0 replies)'));
+    expect(within(article).getByRole('link', { name: 'Over there' })).toBeInTheDocument();
+  });
+
+  test('a thread whose board the boards list does not hold reads as before', async () => {
+    const w = threadWorld(3);
+    await w.fake.spin(w.ids[1]!, w.zed, 'Over there', 'x', undefined, undefined, 'off-topic');
+    const realBoot = w.fake.boot.bind(w.fake);
+    const boards = vi.spyOn(w.fake, 'boot').mockImplementation(async () => ({ ...(await realBoot()), boards: [] }));
+    openThread(w);
+    const article = await screen.findByRole('article', { name: /^Post 2 /u });
+    const line = await within(article).findByText(/Spun into:/u);
+    await namesLoaded(boards);
+    expect(line.closest('p')).toHaveTextContent('↳ Spun into: Over there (0 replies)');
+  });
+
   test('lists the first five and says "and N more"; the button reads that Act\'s whole list', async () => {
     const w = threadWorld(3);
     for (let i = 1; i <= 7; i++) await spinFrom(w, w.ids[1]!, `Spin number ${i}`);
@@ -1321,7 +1444,7 @@ describe('a thread spun from a card on a character', () => {
     const form = screen.getByRole('form', { name: 'Spin a thread from Spritey\'s Glint' });
     await userEvent.type(within(form).getByLabelText('Thread title'), 'About the shine');
     await userEvent.click(within(form).getByRole('button', { name: 'Spin thread' }));
-    await waitFor(() => expect(send).toHaveBeenCalledWith(w.play, w.pipe, 'About the shine', '', undefined, w.pressed));
+    await waitFor(() => expect(send).toHaveBeenCalledWith(w.play, w.pipe, 'About the shine', '', undefined, w.pressed, 'general'));
   });
 
   test('the box shows the pressed post as it was spun: its words, the glitter still, the two head links and the Cast from line', async () => {
@@ -1422,7 +1545,7 @@ describe('a thread spun from a card on a character', () => {
     expect(within(form).getByLabelText('Your opening post (optional)')).toHaveValue('Some words.');
     await userEvent.click(within(form).getByRole('button', { name: 'Spin thread' }));
     await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
-    expect(send).toHaveBeenLastCalledWith(w.play, w.pipe, 'About the shine', 'Some words.');
+    expect(send).toHaveBeenLastCalledWith(w.play, w.pipe, 'About the shine', 'Some words.', undefined, undefined, 'general');
     await waitFor(() => expect(window.location.pathname).not.toBe(`/t/${w.shiny.thread}`));
     const made = await w.fake.spunFrom(w.play);
     expect(made.map((t) => t.title)).toEqual(['About the shine']);
@@ -1445,7 +1568,7 @@ describe('a thread spun from a card on a character', () => {
     const form = screen.getByRole('form', { name: 'Spin a thread from Spritey\'s Glint' });
     await userEvent.type(within(form).getByLabelText('Thread title'), 'x');
     await userEvent.click(within(form).getByRole('button', { name: 'Spin thread' }));
-    expect(await within(form).findByRole('alert')).toHaveTextContent('a title is at most 40 characters');
+    expect(await within(form).findByRole('alert')).toHaveTextContent('A title is at most 40 characters');
     await userEvent.click(within(form).getByRole('button', { name: 'Spin thread' }));
     await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
     expect(send.mock.calls[1]![5]).toBe(w.pressed);
@@ -1624,7 +1747,534 @@ describe('the opening post\'s strip and the ORIGIN band\'s marks are separate', 
     w.fake.seed.visitEnd(visit, { outcome: 'filed', line: 'Filed.' });
     openSpun(w, spun);
     const opening = await screen.findByRole('article', { name: /^Post 1 /u });
-    const mark = await within(opening).findByRole('button', { name: /Opens the visit\.$/u });
+    const mark = await within(opening).findByRole('button', { name: /to this post.*Opens the visit\.$/u });
     expect(mark.closest('.kb-act-meta')).not.toBeNull();
+  });
+});
+
+/* A thread spun from a report, a Mod's verdict, an appeal or a ruling draws the exchange (spin-mod-answers plan, Task 5). */
+describe('the ORIGIN box of a thread spun from an ask or an answer', () => {
+  const DAY = 86_400_000;
+  function desk() {
+    const w = threadWorld(3);
+    const mod = w.fake.seed.staff('s-mod', 'Mod Staff', 'mod');
+    const post = w.ids[1]!;
+    const visit = () => w.fake.seed.visit(mod, post, {});
+    return { ...w, mod, post, visit };
+  }
+  type Desk = ReturnType<typeof desk>;
+  /** Each case: the ask and its answer on the desk, the words the box must show. */
+  const cases: readonly { readonly name: string; readonly make: (d: Desk) => { ask: string; answer: string }; readonly said: string; readonly line: string; readonly plain: RegExp }[] = [
+    {
+      name: 'a dismissed report', said: 'This was rude.', line: 'Nothing to see here.', plain: /Mod Staff dismissed it\. No visit opened\./u,
+      make: (d) => { const ask = d.fake.seed.report(d.pipe, d.post, 'This was rude.'); return { ask, answer: d.fake.seed.verdict(ask, d.mod, 'dismissed', { line: 'Nothing to see here.' }) }; },
+    },
+    {
+      name: 'a report heard as a visit', said: 'This was rude.', line: 'I will take a look.', plain: /Mod Staff sent a visit to the post\./u,
+      make: (d) => { const ask = d.fake.seed.report(d.pipe, d.post, 'This was rude.'); return { ask, answer: d.fake.seed.verdict(ask, d.mod, 'visit', { line: 'I will take a look.', visit: d.visit() }) }; },
+    },
+    {
+      name: 'a backfire', said: 'This was rude.', line: 'You, however, were.', plain: /Mod Staff judged it a backfire, but no visit opened\./u,
+      make: (d) => { const ask = d.fake.seed.report(d.pipe, d.post, 'This was rude.'); return { ask, answer: d.fake.seed.verdict(ask, d.mod, 'backfire', { line: 'You, however, were.' }) }; },
+    },
+    {
+      name: 'an appeal of an infraction', said: 'It was a joke.', line: 'It stays.', plain: /Mod Staff upheld it\. Nothing changed\./u,
+      make: (d) => { const ask = d.fake.seed.appeal(d.pipe, d.fake.seed.infraction(d.visit()), 'It was a joke.'); return { ask, answer: d.fake.seed.ruling(ask, d.mod, 'upheld', { line: 'It stays.' }) }; },
+    },
+    {
+      name: 'an appeal of a ban', said: 'It was a joke.', line: 'Shorter, then.', plain: /Mod Staff reduced it: it ends /u,
+      make: (d) => {
+        const ban = d.fake.seed.ban(d.pipe, d.fake.clock.now() + 5 * DAY, { infraction: d.fake.seed.infraction(d.visit()) });
+        const ask = d.fake.seed.appeal(d.pipe, ban, 'It was a joke.');
+        return { ask, answer: d.fake.seed.ruling(ask, d.mod, 'reduced', { line: 'Shorter, then.', until: d.fake.clock.now() + DAY }) };
+      },
+    },
+    {
+      name: 'an appeal of a move', said: 'It was a joke.', line: 'Undone.', plain: /Mod Staff overturned it: it ended /u,
+      make: (d) => {
+        const move = d.fake.seed.groupMove('s-mod', { character: d.pipe, group: testGroups.conferred[0]!.key });
+        const ask = d.fake.seed.appeal(d.pipe, move, 'It was a joke.');
+        return { ask, answer: d.fake.seed.ruling(ask, d.mod, 'overturned', { line: 'Undone.', until: d.fake.clock.now() + DAY }) };
+      },
+    },
+  ];
+
+  for (const c of cases) {
+    for (const from of ['ask', 'answer'] as const) {
+      test(`${c.name}, spun from its ${from}, shows the asker's words, the staff's, the plain line and the post link`, async () => {
+        const d = desk();
+        const made = c.make(d);
+        const spun = await spinFrom(d, made[from]);
+        openSpun(d, spun);
+        const box = await origin();
+        await waitFor(() => expect(box).toHaveTextContent(c.said));
+        expect(box).toHaveTextContent(c.line);
+        expect(within(box.querySelector('.kb-origin-area') as HTMLElement).getByText(c.plain)).toBeInTheDocument();
+        for (const [name, id] of [['Pipewrench', d.pipe], ['Mod Staff', d.mod]] as const) {
+          const links = within(box.querySelector('.kb-origin-area') as HTMLElement).getAllByRole('link', { name });
+          for (const l of links) expect(l).toHaveAttribute('href', `/c/${encodeURIComponent(id)}`);
+        }
+        /* A verdict is a Mod's; the seeded ruling carries no office stamp, so it names no role. */
+        if (c.name.includes('report') || c.name === 'a backfire') expect(box).toHaveTextContent('A Mod'); else expect(box).not.toHaveTextContent('A Mod');
+        expect(box).not.toHaveTextContent('Not answered yet.');
+        /* The exchange carries its own two bylines: the box draws none over the area. */
+        expect(box.querySelector('.kb-origin-byline')).toBeNull();
+        const link = within(box.querySelector('.kb-origin-area') as HTMLElement).getByRole('link', { name: /^Go to post #\d+$/u });
+        expect(link.getAttribute('href')).toMatch(/^\/t\//u);
+      });
+    }
+  }
+
+  test('a spin of an unanswered report shows "Not answered yet." in place of the answer and the plain line', async () => {
+    const d = desk();
+    const ask = d.fake.seed.report(d.pipe, d.post, 'Still waiting.');
+    openSpun(d, await spinFrom(d, ask));
+    const box = await origin();
+    await waitFor(() => expect(box).toHaveTextContent('Still waiting.'));
+    expect(box).toHaveTextContent('Not answered yet.');
+    expect(box).not.toHaveTextContent('Mod Staff');
+    expect(within(box).getByRole('link', { name: 'Go to post #2' })).toBeInTheDocument();
+  });
+
+  test('a failed read shows Try again, and pressing it reads again', async () => {
+    const d = desk();
+    const ask = d.fake.seed.report(d.pipe, d.post, 'Try me.');
+    const spun = await spinFrom(d, ask);
+    const read = vi.spyOn(d.fake, 'exchange').mockRejectedValueOnce(new Error('offline'));
+    openSpun(d, spun);
+    const box = await origin();
+    const retry = await within(box).findByRole('button', { name: 'Try again' });
+    expect(box).toHaveTextContent('The exchange did not load.');
+    expect(read).toHaveBeenCalledTimes(1);
+    await userEvent.click(retry);
+    await waitFor(() => expect(box).toHaveTextContent('Try me.'));
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(within(box).queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+
+  test('focus stays on the exchange\'s box after Try again is pressed and after the read settles', async () => {
+    const d = desk();
+    const spun = await spinFrom(d, d.fake.seed.report(d.pipe, d.post, 'Focus me.'));
+    vi.spyOn(d.fake, 'exchange').mockRejectedValueOnce(new Error('offline'));
+    openSpun(d, spun);
+    const box = await origin();
+    await userEvent.click(await within(box).findByRole('button', { name: 'Try again' }));
+    const frame = box.querySelector('.kb-exchange') as HTMLElement;
+    expect(frame).toHaveFocus();
+    await waitFor(() => expect(box).toHaveTextContent('Focus me.'));
+    expect(box.querySelector('.kb-exchange')).toBe(frame);
+    expect(frame).toHaveFocus();
+  });
+
+  test('a Boss\'s ruling names the Boss\'s role, a Mod\'s a Mod, and one with no office stamp names none', async () => {
+    const d = desk();
+    const ask = d.fake.seed.appeal(d.pipe, d.fake.seed.infraction(d.visit()), 'Please.');
+    const ruling = d.fake.seed.ruling(ask, d.mod, 'upheld', { line: 'No.' });
+    let stamp: 'boss' | 'mod' | undefined;
+    const real = d.fake.exchange.bind(d.fake);
+    vi.spyOn(d.fake, 'exchange').mockImplementation(async (id) => {
+      const got = await real(id);
+      const { office: _drop, ...rest } = got.answer!.payload;
+      return { ...got, answer: { ...got.answer!, payload: stamp === undefined ? rest : { ...rest, office: stamp } } };
+    });
+    const role = async (office: 'boss' | 'mod' | undefined) => {
+      stamp = office;
+      cleanup();
+      openSpun(d, await spinFrom(d, ruling, `Spun ${String(office)}`));
+      const box = await origin();
+      await waitFor(() => expect(box).toHaveTextContent('No.'));
+      return (box.querySelectorAll('.kb-exchange-by')[1] as HTMLElement).textContent;
+    };
+    expect(await role('boss')).toContain('The Boss');
+    expect(await role('mod')).toContain('A Mod');
+    const bare = await role(undefined);
+    expect(bare).not.toContain('A Mod');
+    expect(bare).not.toContain('The Boss');
+  });
+});
+
+describe('the spin form\'s Board field', () => {
+  const DAY = 86_400_000;
+  /** Pipewrench is barred by a staff member; `bar(board, expiresAt)` seeds one conferred-group move on that board. */
+  function boardsWorld() {
+    const w = threadWorld(3);
+    w.fake.seed.staff('s-boss', 'The Boss', 'boss');
+    const bar = (board: string, expiresAt: number | null) =>
+      w.fake.seed.groupMove('s-boss', { character: w.pipe, group: testGroups.conferred[0]!.key, board, at: w.fake.clock.now() - 3_600_000, expiresAt });
+    return { ...w, bar };
+  }
+  const boardIdOf = async (fake: ReturnType<typeof createFake>, slug: string) => (await fake.boards()).find((b) => b.slug === slug)!.id;
+  const openForm = async () => {
+    const article = await screen.findByRole('article', { name: /^Post 2 /u });
+    await userEvent.click(spinLink(article));
+    return within(article).getByRole('form', { name: 'Spin a thread from post 2' });
+  };
+  /** The Board select, once it has finished reading. */
+  const boardSelect = async (form: HTMLElement) => {
+    const select = (await within(form).findByLabelText('Board')) as HTMLSelectElement;
+    await waitFor(() => expect(select).toBeEnabled());
+    return select;
+  };
+  const optionTexts = (select: HTMLElement) => within(select).getAllByRole('option').map((o) => o.textContent);
+
+  test('is a labeled native select, first in the form above the title, holding "Loading boards…" while it reads, and keyboard-reachable', async () => {
+    const w = boardsWorld();
+    let release!: () => void;
+    const real = w.fake.spinPlaces.bind(w.fake);
+    vi.spyOn(w.fake, 'spinPlaces').mockImplementation(async (o, c) => { await new Promise<void>((r) => { release = r; }); return real(o, c); });
+    openThread(w);
+    const form = await openForm();
+    const select = within(form).getByLabelText('Board');
+    expect(select.tagName).toBe('SELECT');
+    expect(select).toBeDisabled();
+    expect(optionTexts(select)).toEqual(['Loading boards…']);
+    expect(select.compareDocumentPosition(within(form).getByLabelText('Thread title')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    release();
+    await waitFor(() => expect(select).toBeEnabled());
+    await userEvent.tab({ shift: true });
+    expect(select).toHaveFocus();
+  });
+
+  test('starts on the origin\'s board, the options in the list\'s order', async () => {
+    const w = boardsWorld();
+    openThread(w);
+    const select = await boardSelect(await openForm());
+    expect(select).toHaveDisplayValue('General');
+    expect(optionTexts(select)).toEqual(['General', 'Off Topic']);
+  });
+
+  test('from an Act on The System\'s board it starts on the first open board', async () => {
+    const w = boardsWorld();
+    const said = w.fake.seed.thread('announcements', null, 'The tally', 'Settled.');
+    openThread({ ...w, thread: said.thread });
+    const article = await screen.findByRole('article', { name: /^Post 1 by the staff/u });
+    await userEvent.click(spinLink(article));
+    const select = await boardSelect(within(article).getByRole('form'));
+    expect(select).toHaveDisplayValue('General');
+    expect(optionTexts(select)).toEqual(['General', 'Off Topic']);
+  });
+
+  test('picking another board sends its slug, lands the thread there, and takes the player to it', async () => {
+    const w = boardsWorld();
+    const spun = vi.spyOn(w.fake, 'spin');
+    openThread(w);
+    const form = await openForm();
+    await userEvent.selectOptions(await boardSelect(form), 'Off Topic');
+    await userEvent.type(within(form).getByLabelText('Thread title'), 'Over there');
+    await userEvent.click(within(form).getByRole('button', { name: 'Spin thread' }));
+    await waitFor(() => expect(spun).toHaveBeenCalledWith(w.ids[1], w.pipe, 'Over there', '', undefined, undefined, 'off-topic'));
+    const made = await waitFor(async () => { const t = (await w.fake.spunFrom(w.ids[1]!))[0]; expect(t).toBeDefined(); return t!; });
+    expect(made.board).toBe(await boardIdOf(w.fake, 'off-topic'));
+    await waitFor(() => expect(window.location.pathname).toBe(`/t/${made.id}`));
+  });
+
+  test('a kept default is still sent by its slug', async () => {
+    const w = boardsWorld();
+    const spun = vi.spyOn(w.fake, 'spin');
+    openThread(w);
+    const form = await openForm();
+    await boardSelect(form);
+    await userEvent.type(within(form).getByLabelText('Thread title'), 'Here');
+    await userEvent.click(within(form).getByRole('button', { name: 'Spin thread' }));
+    await waitFor(() => expect(spun).toHaveBeenCalledWith(w.ids[1], w.pipe, 'Here', '', undefined, undefined, 'general'));
+  });
+
+  test('a barred board is a disabled option with the end rounded up to the minute, or "a time not yet set"', async () => {
+    const w = boardsWorld();
+    const ends = Math.floor((w.fake.clock.now() + DAY) / 60_000) * 60_000 + 30_000;
+    w.bar('off-topic', ends);
+    openThread(w);
+    const select = await boardSelect(await openForm());
+    const stamp = new Date(ends + 30_000).toISOString().slice(0, 16).replace('T', ' ');
+    expect(optionTexts(select)).toEqual(['General', `Off Topic (barred until ${stamp} UTC)`]);
+    expect(within(select).getByRole('option', { name: /^Off Topic/u })).toBeDisabled();
+    expect(select).toHaveDisplayValue('General');
+    w.bar('off-topic', null);
+    document.body.innerHTML = '';
+    openThread(w);
+    const again = await boardSelect(await openForm());
+    expect(optionTexts(again)[1]).toBe(`Off Topic (barred until ${stamp} UTC)`);
+  });
+
+  test('a bar with no end reads "a time not yet set"', async () => {
+    const w = boardsWorld();
+    w.bar('off-topic', null);
+    openThread(w);
+    const select = await boardSelect(await openForm());
+    expect(optionTexts(select)).toEqual(['General', 'Off Topic (barred until a time not yet set)']);
+  });
+
+  test('a barred default starts on "Pick a board" with its note, and the button waits for a pick', async () => {
+    const w = boardsWorld();
+    const ends = Math.floor((w.fake.clock.now() + DAY) / 60_000) * 60_000;
+    w.bar('general', ends);
+    const spun = vi.spyOn(w.fake, 'spin');
+    openThread(w);
+    const form = await openForm();
+    const select = await boardSelect(form);
+    expect(optionTexts(select)).toEqual(['Pick a board', `General (barred until ${new Date(ends).toISOString().slice(0, 16).replace('T', ' ')} UTC)`, 'Off Topic']);
+    expect(select).toHaveDisplayValue('Pick a board');
+    const note = within(form).getByText(`Pipewrench is barred from posting on General until ${new Date(ends).toISOString().slice(0, 16).replace('T', ' ')} UTC. Pick another board.`);
+    expect(select).toHaveAccessibleDescription(note.textContent!);
+    await userEvent.type(within(form).getByLabelText('Thread title'), 'Away');
+    expect(within(form).getByRole('button', { name: 'Spin thread' })).toBeDisabled();
+    await userEvent.selectOptions(select, 'Off Topic');
+    expect(within(form).queryByText(/Pick another board/u)).toBeNull();
+    await userEvent.click(within(form).getByRole('button', { name: 'Spin thread' }));
+    await waitFor(() => expect(spun).toHaveBeenCalledWith(w.ids[1], w.pipe, 'Away', '', undefined, undefined, 'off-topic'));
+  });
+
+  test('every board barred: the note says so and the button stays disabled', async () => {
+    const w = boardsWorld();
+    w.bar('general', null);
+    w.bar('off-topic', null);
+    openThread(w);
+    const form = await openForm();
+    const select = await boardSelect(form);
+    const note = within(form).getByText('Pipewrench is barred from posting on every board right now.');
+    expect(select).toHaveAccessibleDescription(note.textContent!);
+    await userEvent.type(within(form).getByLabelText('Thread title'), 'Nowhere');
+    expect(within(form).getByRole('button', { name: 'Spin thread' })).toBeDisabled();
+  });
+
+  test('the bars are the character\'s: a swap re-reads, and a read that lands late for the old character is dropped', async () => {
+    const w = boardsWorld();
+    w.bar('general', null);
+    const real = w.fake.spinPlaces.bind(w.fake);
+    let late!: () => void;
+    vi.spyOn(w.fake, 'spinPlaces').mockImplementation(async (o, c) => {
+      const answer = await real(o, c);
+      if (c === w.pipe && late === undefined) { await new Promise<void>((r) => { late = r; }); }
+      return answer;
+    });
+    openThread(w);
+    const form = await openForm();
+    await waitFor(() => expect(late).toBeDefined());
+    await userEvent.click(screen.getByRole('button', { name: 'Switch to Zed' }));
+    const select = await boardSelect(form);
+    expect(select).toHaveDisplayValue('General');
+    late();
+    await act(async () => { await Promise.resolve(); });
+    expect(select).toHaveDisplayValue('General');
+    expect(within(form).getByRole('option', { name: 'General' })).toBeEnabled();
+  });
+
+  test('in an apology the barred board is choosable, worded by its name alone, and the apology lands on it', async () => {
+    const w = boardsWorld();
+    const move = w.bar('general', w.fake.clock.now() + DAY);
+    const apologize = vi.spyOn(w.fake, 'apologize');
+    renderIn(w.fake, <SpinForm origin={move} label={null} onClose={() => undefined} apology={{ to: 'the Boss' }} />);
+    const form = await screen.findByRole('form', { name: 'Write an apology' });
+    const select = await boardSelect(form);
+    expect(optionTexts(select)).toEqual(['General', 'Off Topic']);
+    expect(select).toHaveDisplayValue('General');
+    expect(within(form).queryByText(/barred from posting/u)).toBeNull();
+    await userEvent.type(within(form).getByLabelText('Thread title'), 'Sorry');
+    await userEvent.type(within(form).getByLabelText('Your apology'), 'I was wrong.');
+    await userEvent.click(within(form).getByRole('button', { name: 'Send apology' }));
+    await waitFor(() => expect(apologize).toHaveBeenCalledWith(move, w.pipe, 'Sorry', 'I was wrong.', undefined, 'general'));
+    const made = await waitFor(async () => { const t = (await w.fake.spunFrom(move))[0]; expect(t).toBeDefined(); return t!; });
+    expect(made.board).toBe(await boardIdOf(w.fake, 'general'));
+  });
+
+  test('a failed read replaces the select with a plain line and the spin is sent with no board', async () => {
+    const w = boardsWorld();
+    vi.spyOn(w.fake, 'spinPlaces').mockRejectedValue(new Error('offline'));
+    const spun = vi.spyOn(w.fake, 'spin');
+    openThread(w);
+    const form = await openForm();
+    expect(await within(form).findByText('The boards could not be read. The thread will open where spins open by default.')).toBeInTheDocument();
+    expect(within(form).queryByLabelText('Board')).toBeNull();
+    await userEvent.type(within(form).getByLabelText('Thread title'), 'Anyway');
+    await userEvent.click(within(form).getByRole('button', { name: 'Spin thread' }));
+    await waitFor(() => expect(spun).toHaveBeenCalledWith(w.ids[1], w.pipe, 'Anyway', ''));
+    const made = await waitFor(async () => { const t = (await w.fake.spunFrom(w.ids[1]!))[0]; expect(t).toBeDefined(); return t!; });
+    expect(made.board).toBe(await boardIdOf(w.fake, 'general'));
+  });
+
+  test('an apology whose boards could not be read sends no board', async () => {
+    const w = boardsWorld();
+    const move = w.bar('general', w.fake.clock.now() + DAY);
+    vi.spyOn(w.fake, 'spinPlaces').mockRejectedValue(new Error('offline'));
+    const apologize = vi.spyOn(w.fake, 'apologize');
+    renderIn(w.fake, <SpinForm origin={move} label={null} onClose={() => undefined} apology={{ to: 'the Boss' }} />);
+    const form = await screen.findByRole('form', { name: 'Write an apology' });
+    expect(await within(form).findByText('The boards could not be read. The thread will open where spins open by default.')).toBeInTheDocument();
+    await userEvent.type(within(form).getByLabelText('Thread title'), 'Sorry');
+    await userEvent.type(within(form).getByLabelText('Your apology'), 'I was wrong.');
+    await userEvent.click(within(form).getByRole('button', { name: 'Send apology' }));
+    await waitFor(() => expect(apologize).toHaveBeenCalledWith(move, w.pipe, 'Sorry', 'I was wrong.'));
+  });
+
+  test('a pick carried across a swap to a character barred on it falls back to today\'s board, and sends that', async () => {
+    const w = boardsWorld();
+    w.fake.seed.groupMove('s-boss', { character: w.zed, group: testGroups.conferred[0]!.key, board: 'off-topic', at: w.fake.clock.now() - 3_600_000, expiresAt: null });
+    const spun = vi.spyOn(w.fake, 'spin');
+    openThread(w);
+    const form = await openForm();
+    await userEvent.selectOptions(await boardSelect(form), 'Off Topic');
+    await userEvent.type(within(form).getByLabelText('Thread title'), 'Carried');
+    await userEvent.click(screen.getByRole('button', { name: 'Switch to Zed' }));
+    await within(form).findByText(/now posting as/u);
+    const select = await boardSelect(form);
+    expect(select).toHaveDisplayValue('General');
+    expect(within(select).getByRole('option', { name: /^Off Topic/u })).toBeDisabled();
+    await userEvent.click(within(form).getByRole('button', { name: /Confirm posting as Zed/u }));
+    expect(spun).not.toHaveBeenCalled();
+    await userEvent.click(within(form).getByRole('button', { name: 'Spin thread' }));
+    await waitFor(() => expect(spun).toHaveBeenCalledWith(w.ids[1], w.zed, 'Carried', '', undefined, undefined, 'general'));
+  });
+
+  test('a refusal naming the board shows in the server\'s words', async () => {
+    const w = boardsWorld();
+    vi.spyOn(w.fake, 'spin').mockResolvedValue({ ok: false, error: 'this board was closed, and its threads are in General; start your thread there instead' });
+    openThread(w);
+    const form = await openForm();
+    await boardSelect(form);
+    await userEvent.type(within(form).getByLabelText('Thread title'), 'Late');
+    await userEvent.click(within(form).getByRole('button', { name: 'Spin thread' }));
+    expect(await within(form).findByRole('alert')).toHaveTextContent('This board was closed, and its threads are in General; start your thread there instead');
+  });
+
+  test('the choice survives the form closing and opening again, as the title does', async () => {
+    const w = boardsWorld();
+    openThread(w);
+    const article = await screen.findByRole('article', { name: /^Post 2 /u });
+    const link = () => within(article).getAllByRole('button', { name: 'Spin thread' }).find((b) => b.hasAttribute('aria-expanded'))!;
+    await userEvent.click(link());
+    const form = within(article).getByRole('form', { name: 'Spin a thread from post 2' });
+    await userEvent.selectOptions(await boardSelect(form), 'Off Topic');
+    await userEvent.click(link());
+    expect(within(article).queryByRole('form')).toBeNull();
+    await userEvent.click(link());
+    const again = await boardSelect(within(article).getByRole('form', { name: 'Spin a thread from post 2' }));
+    expect(again).toHaveDisplayValue('Off Topic');
+  });
+});
+
+/* The ORIGIN box draws the post's row (docs/plans/2026-11-29-origin-row-design.md, decisions 2 and 3): everything under the band stands in `.kb-origin-row`, and the row's covers, folds and fills are the thread's own. */
+describe('the ORIGIN box draws the post\'s row', () => {
+  const art = { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' };
+  const rowRules = (key: string): CardRules => ({
+    ...testInstance.cards[0]!, key, name: key, stack: 3, reaches: ['post'], lasts: { unit: 'day', count: 7 },
+    canApply: (t, e, _c, now) => landsOn({ key, reaches: ['post'], stack: 3 }, t, e, now),
+  });
+  const rowInstance: Instance = { ...testInstance, cards: [...testInstance.cards, rowRules('curtain'), rowRules('folder'), rowRules('inker'), rowRules('hold')] };
+  const rowCards: CardUi[] = [
+    { key: 'curtain', art, describe: () => 'x', Effect: ({ children }: EffectProps) => <>{children}</>, coversRow: true, Cover: ({ cover }) => <div data-testid="cover"><button type="button" onClick={cover.open}>open the curtain</button></div> },
+    { key: 'folder', art, describe: () => 'x', Effect: ({ children }: EffectProps) => <>{children}</>, foldsRow: true },
+    { key: 'inker', art, describe: () => 'x', Effect: ({ children }: EffectProps) => <div data-testid="ink">{children}</div>, fillsRow: true },
+    { key: 'hold', art, describe: () => 'x', Effect: ({ children }: EffectProps) => <>{children}</>, takeover: true },
+  ];
+  const openRow = (w: ReturnType<typeof threadWorld>, thread: string) =>
+    renderIn(w.fake, <LoadedThread thread={thread} />, { path: `/t/${thread}`, instance: rowInstance, cards: rowCards });
+  const row = (box: HTMLElement) => box.querySelector<HTMLElement>('.kb-origin-row');
+
+  test('a live Cover is drawn inside the row, the band stays outside it, and the byline, link and marks stay live', async () => {
+    const w = threadWorld(3);
+    w.fake.seed.card(w.spritey, w.ids[1]!, 'curtain', { message: 'shut' });
+    const spun = await spinFrom(w, w.ids[1]!);
+    openRow(w, spun);
+    const box = await origin();
+    const inside = await waitFor(() => { const r = row(box); expect(r).not.toBeNull(); return r!; });
+    const cover = await within(inside).findByTestId('cover');
+    expect(inside).toContainElement(cover);
+    const head = box.querySelector<HTMLElement>('.kb-origin-head')!;
+    expect(inside.contains(head), 'the band is outside the row').toBe(false);
+    const link = within(head).getByRole('link', { name: /#2 in A short thread/u });
+    expect(link.closest('[inert]'), 'the band\'s link is not inert').toBeNull();
+    expect(head.querySelector('.kb-mark')!.closest('[inert]'), 'the band\'s marks are not inert').toBeNull();
+    expect(head.querySelector('.kb-mark')!.getAttribute('tabindex')).not.toBe('-1');
+    await userEvent.click(within(inside).getByRole('button', { name: 'open the curtain' }));
+    expect(within(inside).queryByTestId('cover')).toBeNull();
+  });
+
+  test('a card that folds the row draws the bar in the box and hides the byline and area until it is pressed', async () => {
+    const w = threadWorld(3);
+    w.fake.seed.card(w.spritey, w.ids[1]!, 'folder', { message: 'fold' });
+    const spun = await spinFrom(w, w.ids[1]!);
+    openRow(w, spun);
+    const box = await origin();
+    const bar = await waitFor(() => { const b = box.querySelector<HTMLElement>('.kb-fold-bar'); expect(b).not.toBeNull(); return b!; });
+    expect(box.querySelector('.kb-fold-marks'), 'the ORIGIN bar has no marks anchor').toBeNull();
+    expect(row(box)).toHaveAttribute('hidden');
+    expect(row(box)).toContainElement(box.querySelector('.kb-origin-byline'));
+    expect(row(box)).toContainElement(box.querySelector('.kb-origin-area'));
+    expect(row(box)!.contains(box.querySelector('.kb-origin-head'))).toBe(false);
+    await userEvent.click(within(bar).getByRole('button', { name: /^Show post #2 by Pipewrench/u }));
+    expect(row(box)).not.toHaveAttribute('hidden');
+  });
+
+  test('a card that fills the row mounts its effect in the box\'s row layer', async () => {
+    const w = threadWorld(3);
+    w.fake.seed.card(w.spritey, w.ids[1]!, 'inker', { message: 'ink' });
+    const spun = await spinFrom(w, w.ids[1]!);
+    openRow(w, spun);
+    const box = await origin();
+    const layer = await waitFor(() => { const l = row(box)?.querySelector<HTMLElement>('.kb-row-layer[data-kb-card="inker"]'); expect(l).toBeTruthy(); return l!; });
+    await waitFor(() => expect(layer.querySelector('[data-testid="ink"]')).not.toBeNull());
+  });
+
+  test('a box spun from a play whose moment held a fold draws the fold from the moment', async () => {
+    const w = threadWorld(3);
+    w.fake.seed.card(w.spritey, w.ids[1]!, 'folder', { message: 'fold' });
+    w.fake.clock.advance(60_000);
+    const hold = w.fake.seed.card(w.spritey, w.ids[1]!, 'hold', { message: 'read it' });
+    const spun = await spinFrom(w, hold, 'About that hold');
+    openRow(w, spun);
+    const box = await origin();
+    await waitFor(() => expect(box.querySelector('.kb-fold-bar')).not.toBeNull());
+    expect(row(box)).toHaveAttribute('hidden');
+  });
+  /* A live box opened to As it landed from its marks: the moment's plays make the box's row (Post.tsx does the same in a thread). */
+  const landedLive = async (w: ReturnType<typeof threadWorld>, first: string) => {
+    const played = w.fake.seed.card(w.spritey, w.ids[1]!, first, { message: 'first' });
+    w.fake.clock.advance(60_000);
+    w.fake.seed.card(w.spritey, w.ids[1]!, 'hold', { message: 'read it' });
+    w.fake.clock.advance(60_000);
+    w.fake.seed.cardEnd(played);
+    w.fake.clock.advance(60_000);
+    const spun = await spinFrom(w, w.ids[1]!, 'About the post');
+    openRow(w, spun);
+    const box = await origin();
+    await waitFor(() => expect(row(box)).not.toBeNull());
+    await userEvent.click(await within(box).findByRole('button', { name: /^hold, 1 play/u }));
+    const lens = screen.getByRole('dialog', { name: 'Cards on this post' });
+    await userEvent.click(within(lens).getByRole('button', { name: /^1 play · Spritey/u }));
+    await userEvent.click(within(lens).getByRole('button', { name: 'As it landed' }));
+    await within(box).findByRole('group', { name: /^As it landed/u, hidden: true });
+    return { box, lens };
+  };
+
+  test('a live box opened to As it landed draws the moment\'s curtain over its row, and Back to now returns the live row', async () => {
+    const w = threadWorld(3);
+    const { box } = await landedLive(w, 'curtain');
+    await waitFor(() => expect(within(box).queryByTestId('cover'), 'the moment\'s curtain is drawn').not.toBeNull());
+    expect(row(box)).toContainElement(within(box).getByTestId('cover'));
+    await userEvent.click(within(box).getByRole('button', { name: 'Back to now' }));
+    await waitFor(() => expect(within(box).queryByTestId('cover'), 'the curtain ended live').toBeNull());
+    expect(within(box).queryByRole('group', { name: /^As it landed/u })).toBeNull();
+  });
+
+  test('Esc returns the live row with no cover', async () => {
+    const w = threadWorld(3);
+    const { box } = await landedLive(w, 'curtain');
+    await waitFor(() => expect(within(box).queryByTestId('cover')).not.toBeNull());
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(within(box).queryByTestId('cover')).toBeNull());
+  });
+
+  test('the Lens\'s close returns the live row with no cover', async () => {
+    const w = threadWorld(3);
+    const { box, lens } = await landedLive(w, 'curtain');
+    await waitFor(() => expect(within(box).queryByTestId('cover')).not.toBeNull());
+    await userEvent.click(within(lens).getByRole('button', { name: /^close/iu }));
+    await waitFor(() => expect(within(box).queryByTestId('cover')).toBeNull());
+  });
+
+  test('a live box opened to As it landed with a Below the Fold moment draws the fold\'s bar in the box', async () => {
+    const w = threadWorld(3);
+    const { box } = await landedLive(w, 'folder');
+    await waitFor(() => expect(box.querySelector('.kb-fold-bar')).not.toBeNull());
   });
 });

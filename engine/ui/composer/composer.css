@@ -5,6 +5,8 @@
  * (.kb-box, .kb-notice, .kb-button) on one element would lose to it. Each rule that must beat one of those is written one class
  * heavier than it, so the cascade never depends on which sheet comes last.
  */
+/* world: board */
+
 .kb-composer,
 .kb-box.kb-composer {
   margin: 1em 0;
@@ -34,6 +36,67 @@
 .kb-editor-box {
   display: block;
   min-height: 7em;
+}
+
+/* The box and the `@` list placed against it: the list is absolute inside this, at the caret's line (MentionList.tsx). */
+.kb-editor-field {
+  position: relative;
+}
+
+/* The `@` list: a small board table at the caret, the active row ringed (an outline, never color alone), as the search list is. */
+.kb-mention-list {
+  position: absolute;
+  z-index: 5;
+  width: min(20em, 90vw);
+  box-sizing: border-box;
+  max-height: 14em;
+  overflow-y: auto;
+  background: var(--kb-bg);
+  color: var(--kb-fg);
+  border: 1px solid var(--kb-rule);
+  font-size: var(--kb-size-small);
+}
+
+.kb-mention-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  padding: 0.3em 0.6em;
+  cursor: pointer;
+}
+
+.kb-mention-row[aria-selected='true'] {
+  outline: 2px solid var(--kb-focus);
+  outline-offset: -2px;
+  font-weight: bold;
+}
+
+.kb-mention-avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  box-sizing: border-box;
+  width: 1.6em;
+  height: 1.6em;
+  overflow: hidden;
+  border: 1px solid var(--kb-rule);
+  background: var(--kb-bar-bg);
+  color: var(--kb-bar-fg);
+  font-size: var(--kb-size-fine);
+  font-weight: bold;
+}
+
+.kb-mention-avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.kb-mention-empty {
+  color: var(--kb-muted);
+  font-size: var(--kb-size-fine);
+  padding: 0.35em 0.6em;
 }
 
 .kb-editor-foot {
@@ -93,7 +156,7 @@
   background: var(--kb-bar-bg);
   color: var(--kb-bar-fg);
   text-shadow: var(--kb-bar-shadow);
-  font: bold var(--kb-size-body) / 1.3 var(--kb-font-mono);
+  font: bold var(--kb-size-body) / 1.3 var(--kb-font-heading);
 }
 
 .kb-form .kb-editor-box,

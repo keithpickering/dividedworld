@@ -2,6 +2,21 @@
  * The strip of the admin's pages (AdminPages.tsx): two small buttons under the page's lead, as boards 05 and 37's phone draw them. Sizes are the glass's
  * tokens, never px (engine/ui/glass/board.test.tsx reads this file).
  */
+/* world: glass */
+
 .kb-admin-pages {
-  margin: 28px 0 0;
+  margin: var(--kb-glass-space-xl) 0 0;
+}
+
+/* The line over the strip while a job is stopped (AdminPages.tsx): plain words, its lead a link to Jobs. */
+.kb-admin-pages-stopped {
+  margin: var(--kb-glass-space-l) 0 0;
+  font-size: var(--kb-glass-type-body-size);
+  line-height: var(--kb-glass-leading-open);
+  color: var(--kb-glass-text);
+}
+
+.kb-admin-pages-stopped a {
+  color: var(--kb-glass-neon-text);
+  text-decoration: underline;
 }

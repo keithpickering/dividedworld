@@ -31,9 +31,9 @@ import { lowerFirst } from '../copy-words.ts';
 
 /** The post a play lands on, as the hand and the form name it. */
 function useTarget(act: Act): PlayTarget | null {
-  const { thread, perPage, summary, plays, nameOf, know, reread } = useThread();
+  const { thread, perPage, summary, plays, nameOf, staffOf, know, knowAgain, reread } = useThread();
   if (!isPost(act.kind) || act.seq === null) return null;
-  return { post: act, board: summary.board, title: summary.title, author: act.character === null ? lowerFirst(nameOf(null)) : nameOf(act.character), to: threadHref(thread, pageOf(act.seq, perPage), act.seq), plays, know: know ?? (async () => {}), ...(reread ? { reread } : {}) };
+  return { post: act, board: summary.board, title: summary.title, author: act.character === null ? lowerFirst(nameOf(null)) : nameOf(act.character), ...(staffOf?.(act.character) ? { staff: true } : {}), to: threadHref(thread, pageOf(act.seq, perPage), act.seq), plays, know: know ?? (async () => {}), ...(knowAgain ? { knowAgain } : {}), ...(reread ? { reread } : {}) };
 }
 
 /** What the ghost mark is named by its card's play: "Play Whoops! on post 41", "Set Card Collector face down on post 41", "Use Force Field on post 41". */
@@ -127,6 +127,8 @@ export interface ReachAt {
   readonly to: string;
   readonly plays: Plays;
   readonly know: (characters: readonly (Id | null)[]) => Promise<void>;
+  /** Have the thread read characters again, for a play that changes a postbit as it lands. */
+  readonly knowAgain?: (characters: readonly (Id | null)[]) => Promise<void>;
   /** Where focus goes when the form closes: the post's article, the thread's title, the board's title; the ghost itself may be gone. */
   readonly focusBack: () => HTMLElement | null;
 }
@@ -148,7 +150,7 @@ export function ReachGhost({ at }: { readonly at: ReachAt }) {
   const onBoard = usePlays(at.plays, at.board ?? '');
   const pierce = usePierce(hudCharacter?.id ?? null, at.plays, play?.armed != null)?.upTo;
   const rules = play?.armed == null ? undefined : instance.cards.find((c) => c.key === play.armed);
-  const rest = useRest(() => (play && rules ? play.readyForm(rules.key, { post: at.fromPost, reach: { reach: at.reach, target: at.target, name: at.name }, title: at.title, author: at.name, to: at.to, plays: at.plays, know: at.know }) : undefined));
+  const rest = useRest(() => (play && rules ? play.readyForm(rules.key, { post: at.fromPost, reach: { reach: at.reach, target: at.target, name: at.name }, title: at.title, author: at.name, to: at.to, plays: at.plays, know: at.know, ...(at.knowAgain ? { knowAgain: at.knowAgain } : {}) }) : undefined));
   if (!play || !hudCharacter || !rules || !reachesOf(rules).includes(at.reach)) return null;
   /* A compose is open on a post, which is never this target: it offers nothing until the compose ends. */
   if (play.compose !== null) return null;
@@ -166,7 +168,7 @@ export function ReachGhost({ at }: { readonly at: ReachAt }) {
   /* No version is passed: the limit is asked only of a post target (`roomOnPost`), so a play beyond a post never compares one. */
   if (!landingOn(rules, goal, stackPlays(here.plays, api.now()), { cards: instance.cards, above, now: api.now(), postEffects: instance.settings.postEffects, states: here.states, ...(pierce === undefined ? {} : { pierce }) }).ok) return null;
   const face = faceOf(rules, ui.cards.find((c) => c.key === rules.key), withCardEconomy(instance.settings, settings.cardEconomy), ui.copy.cardKinds);
-  const target: PlayTarget = { post: at.fromPost, reach: { reach: at.reach, target: at.target, name: at.name, ...(at.pronouns ? { pronouns: at.pronouns } : {}), above }, title: at.title, author: at.name, to: at.to, plays: at.plays, know: at.know, focusBack: at.focusBack };
+  const target: PlayTarget = { post: at.fromPost, reach: { reach: at.reach, target: at.target, name: at.name, ...(at.pronouns ? { pronouns: at.pronouns } : {}), above }, title: at.title, author: at.name, to: at.to, plays: at.plays, know: at.know, ...(at.knowAgain ? { knowAgain: at.knowAgain } : {}), focusBack: at.focusBack };
   return (
     <button
       type="button" className="kb-mark kb-meta-tile kb-ghost-mark" aria-label={reachGhostName(rules.name, how, at.name)} data-kb-card={rules.key} data-kb-alignment={rules.alignment} data-kb-reach={at.reach}

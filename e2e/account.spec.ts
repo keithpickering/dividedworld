@@ -120,6 +120,6 @@ test('the emailed link: the page shows the panel, the press signs in, and Contin
 test('a refused link ends on the form with the sentence', async ({ page }) => {
   await openLinkFromThread(page, 'not-the-link-0123456789_ABCDEF');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByRole('alert')).toHaveText(/that link does not work, or it has expired: ask for a new code/u);
+  await expect(page.getByRole('alert')).toHaveText('That link does not work, or it has expired: ask for a new code.');
   await expect(page.getByLabel('Email address')).toBeVisible();
 });

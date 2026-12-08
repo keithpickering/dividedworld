@@ -5,7 +5,10 @@
  * shown as it is, since only the failure is known. The page's stylesheet (engine/ui/base.css) is
  * loaded by main.tsx before this renders.
  */
+import { useEndSplash } from '../../engine/ui/frame/splash/handoff.ts';
+
 export function StartError({ error }: { readonly error: unknown }) {
+  useEndSplash();
   return (
     <main className="kb-page">
       <h1>This site could not start</h1>

@@ -265,7 +265,7 @@ begin
   perform set_config('kayfabb.staff_writer', '', true);
   insert into play_reach (play, reach, character, ends_at)
     select k.id, 'character', staff, now() + interval '3 days' from acts k where k.character = staff and k.kind = 'card' and k.payload ->> 'card' = 'pcpierce';
-  insert into settings (key, value) values ('pool', '{"weekly": 20, "holdback": 0.2, "threadsWeekly": 1, "cardRarityMost": "uncommon", "priorityDays": 28, "notesRead": 12, "chatterThreadPosts": 8, "strengths": {"named": 5, "quoted": 5, "legacy": 5, "successorStumbles": 5, "oldFlame": 5, "homeTurf": 2, "seasonTurn": 2, "hotOnBeat": 2}, "sessions": {"perDay": 3, "minutes": {"least": 20, "most": 60}, "waking": {"from": 13, "to": 5}}, "turns": {"waitHours": 48, "perThread": 2, "perSession": 4, "perDay": 60}, "chatterCron": "37 17 * * *"}') on conflict (key) do update set value = excluded.value;
+  insert into settings (key, value) values ('pool', '{"weekly": 20, "holdback": 0.2, "threadsWeekly": 1, "cardRarityMost": "uncommon", "priorityDays": 28, "notesRead": 12, "chatterThreadPosts": 8, "strengths": {"named": 5, "quoted": 5, "legacy": 5, "successorStumbles": 5, "oldFlame": 5, "homeTurf": 2, "seasonTurn": 2, "hotOnBeat": 2}, "sessions": {"perDay": 3, "minutes": {"least": 20, "most": 60}, "waking": {"from": 13, "to": 5}}, "turns": {"waitHours": 48, "perThread": 2, "perSession": 4}, "charsPerDay": 780000, "readMost": 40000, "chatterCron": "37 17 * * *"}') on conflict (key) do update set value = excluded.value;
   perform tests.become_service();
   why := pg_temp.coded(format('select staff_play_card(%L, %L, %L)', 'pc-r-staff', 'pcmove', two));
   if why is null or why not like '42501%turns away%' then raise exception 'a staff cast read a pierce and got past a ward: %', why; end if;
@@ -301,6 +301,10 @@ begin
   if exists (select 1 from acts k where k.kind = 'card' and k.thread = t and k.payload ? 'pierce') then raise exception 'a Use or a landed Move carries a pierce'; end if;
 
   -- The probe of a spent pierce is one lookup of acts_pierce_by (a partial expression index), not a scan of the Acts.
+  -- It is judged on the Acts of a board that has been played on, analyzed here: a fresh instance's `acts` holds a handful of
+  -- rows with no statistics, on which the planner prefers another partial index (acts_origin_plays) for the same kinds.
+  insert into acts (character, kind, thread, payload) select a, 'post', t, jsonb_build_object('body', 'Filler ' || g) from generate_series(1, 3000) g;
+  analyze acts;
   perform set_config('enable_seqscan', 'off', true);
   for plan_line in execute format($q$explain select 1 from acts c where c.kind = 'card' and c.payload ? 'pierce' and (c.payload #>> '{pierce,by}') = %L$q$, pierce::text) loop
     plan_text := plan_text || plan_line || E'\n';

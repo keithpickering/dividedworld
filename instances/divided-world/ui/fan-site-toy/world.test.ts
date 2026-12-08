@@ -1,0 +1,400 @@
+/**
+ * The banner toy's world (docs/plans/2026-12-07-fan-site-banner-design.md, section 11; the plan's Task 8): a lit `?` block bumped from below
+ * goes spent and a mushroom rises from it; mushrooms turn at each other; a risen one lost to a pit relights its block; a coin waits a beat after
+ * the first walk, sits where a mushroom can reach and the banner's content is not, and moves on when collected.
+ */
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { seededRng } from '../../../../engine/ui/shine/seeded.ts';
+import { type Body } from './body.ts';
+import { makeLevel, solid, type Level, type Tile } from './level.ts';
+import { BODY_H, BODY_W, BOUNCE, CLEAR_PAD, COIN_REACH, EASY_COINS, FLOAT_ROW, RISE_MS, ROWS, SQUASH_MS, STEP, TILE, WALK } from './numbers.ts';
+import { COIN_FRAMES } from './art.ts';
+import { begin, coinBox, coinCells, drawBox, keepCoinClear, press, pressable, squashOf, step, type Cell, type Events, type Mushroom, type Rect, type Room, type World } from './world.ts';
+
+/** A hand-made level: `cols` of ground, with pits, floating blocks and `?` blocks where asked. */
+function level(cols: number, x: number, { pits = [] as number[], floats = [] as number[], questions = [] as number[] } = {}): Level {
+  const tiles: Tile[][] = Array.from({ length: ROWS }, (_, r) => Array<Tile>(cols).fill(r === 0 ? 'ground' : 'empty'));
+  for (const c of pits) tiles[0]![c] = 'empty';
+  for (const c of floats) tiles[FLOAT_ROW]![c] = 'block';
+  for (const c of questions) tiles[FLOAT_ROW]![c] = 'question';
+  return { cols, offset: 0, tiles, start: { x } };
+}
+const room = (l: Level, more: Partial<Room> = {}): Room => ({ level: l, height: 144, clear: [], random: seededRng('world'), ...more });
+const walker = (id: number, x: number, vx: number, origin: Cell | null = null): Mushroom =>
+  ({ id, origin, body: { x, y: 1, vx, vy: 0, mode: vx === 0 ? 'standing' : 'walking', goneMs: 0, acc: 0 } });
+/** Steps a world for `seconds` in frames of 1/60 s, gathering every event. */
+function run(w: World, r: Room, seconds: number, each?: (w: World) => void): { world: World; events: Events } {
+  const all: Events = { bumped: [], spawned: [], removed: [], relit: [], collected: [], bounced: [], over: [] };
+  for (let t = 0; t < seconds - 1e-9; t += 1 / 60) {
+    const s = step(w, r, 1 / 60);
+    w = s.world;
+    for (const k of Object.keys(all) as (keyof Events)[]) (all[k] as unknown[]).push(...s.events[k]);
+    each?.(w);
+  }
+  return { world: w, events: all };
+}
+const overlap = (a: Rect, b: Rect) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+test('a lit ? bumped from below goes spent, and a mushroom rises out of its top and walks away from the bumper', () => {
+  const l = level(40, 21.5 - BODY_W / 2, { floats: [20, 22], questions: [21] });
+  const r = room(l);
+  let w = press(begin(l), 0, l);
+  assert.equal(w.mushrooms[0]!.body.vx, -WALK, 'the first walks left, away from the nearer edge');
+  w = press(w, 0, l);
+  const { world, events } = run(w, r, 0.3);
+  assert.deepEqual(events.bumped, [{ col: 21, row: FLOAT_ROW }]);
+  assert.deepEqual(events.spawned, [1]);
+  assert.deepEqual(world.spent, [{ col: 21, row: FLOAT_ROW }]);
+  const risen = world.mushrooms.find((m) => m.id === 1)!;
+  assert.deepEqual(risen.origin, { col: 21, row: FLOAT_ROW });
+  assert.equal(risen.body.mode, 'rising');
+  assert.ok(risen.body.y < FLOAT_ROW + 1, 'still in the block');
+  assert.equal(pressable(risen, r), false, 'rising, it takes no press');
+  const later = run(world, r, RISE_MS / 1000).world.mushrooms.find((m) => m.id === 1)!.body;
+  assert.equal(later.mode, 'walking');
+  assert.equal(later.y, FLOAT_ROW + 1, 'on the block\'s top');
+  assert.equal(later.vx, WALK, 'the bumper came from the left of the block\'s middle, so it walks right');
+});
+
+test('a spent block bumped again only nudges: nothing rises', () => {
+  const l = level(40, 21.5 - BODY_W / 2, { floats: [20, 22], questions: [21] });
+  const w0: World = { ...begin(l), spent: [{ col: 21, row: FLOAT_ROW }] };
+  const { world, events } = run(press(press(w0, 0, l), 0, l), room(l), 1.5);
+  assert.deepEqual(events.bumped, [{ col: 21, row: FLOAT_ROW }]);
+  assert.deepEqual(events.spawned, []);
+  assert.equal(world.mushrooms.length, 1);
+});
+
+test('two mushrooms walking into each other both turn; one walking into a standing one turns alone', () => {
+  const l = level(40, 2);
+  const both = run({ ...begin(l), mushrooms: [walker(0, 10, WALK), walker(1, 13, -WALK)], next: 2 }, room(l), 1).world;
+  assert.ok(both.mushrooms[0]!.body.vx < 0 && both.mushrooms[1]!.body.vx > 0, 'both turned');
+  const one = run({ ...begin(l), mushrooms: [walker(0, 13, 0), walker(1, 10, WALK)], next: 2 }, room(l), 1).world;
+  assert.equal(one.mushrooms[0]!.body.x, 13, 'the standing one stays');
+  assert.ok(one.mushrooms[1]!.body.vx < 0, 'the walker turned');
+});
+
+test('two mushrooms that already overlap and are moving apart are left to part, so none turns in place', () => {
+  const l = level(40, 2);
+  let gap = 0.5;
+  const { world } = run({ ...begin(l), mushrooms: [walker(0, 10, -WALK), walker(1, 10.5, WALK)], next: 2 }, room(l), 0.5, (w) => {
+    const now = w.mushrooms[1]!.body.x - w.mushrooms[0]!.body.x;
+    assert.ok(now > gap, `they part: ${now} after ${gap}`);
+    gap = now;
+  });
+  assert.ok(world.mushrooms[1]!.body.x - world.mushrooms[0]!.body.x > BODY_W, 'apart');
+});
+
+test('no coin sits in the two tiles over a ? block, where a mushroom rises, even where a top lies under them', () => {
+  const l = level(40, 30);
+  (l.tiles[1] as Tile[])[12] = 'question';
+  const cells = coinCells(begin(l), room(l));
+  assert.ok(cells.some((c) => c.col === 11 && c.row === 2), 'beside it, a coin may sit');
+  assert.ok(!cells.some((c) => c.col === 12 && (c.row === 2 || c.row === 3)), 'over it, none');
+  assert.ok(cells.some((c) => c.col === 12 && c.row === 4), 'above the rise, one may');
+});
+
+test('a risen mushroom lost to a pit is gone, and the block it rose from lights again; the first comes back where it started', () => {
+  const l = level(40, 30, { pits: [5, 6], questions: [21] });
+  const w0: World = { ...begin(l), mushrooms: [walker(0, 14, -WALK), walker(1, 8, -WALK, { col: 21, row: FLOAT_ROW })], spent: [{ col: 21, row: FLOAT_ROW }], next: 2 };
+  const { world, events } = run(w0, room(l), 2);
+  assert.deepEqual(events.removed, [1]);
+  assert.deepEqual(events.relit, [{ col: 21, row: FLOAT_ROW }]);
+  assert.deepEqual(world.spent, []);
+  assert.deepEqual(world.mushrooms.map((m) => m.id), [0], 'the first is kept');
+  const first = run(world, room(l), 3).world.mushrooms[0]!.body;
+  assert.equal(first.mode, 'standing');
+  assert.equal(first.x, 30, 'back at its start');
+});
+
+test('a world begun in a room has its first coin already, on an easy tile, before any mushroom moves (design, section 16)', () => {
+  const l = level(40, 30);
+  const r = room(l);
+  const w = begin(l, r);
+  assert.ok(w.coin, 'a coin from the start');
+  assert.ok(coinCells({ ...w, coin: null }, r).some((c) => c.col === w.coin!.col && c.row === w.coin!.row), 'on a tile a first coin may take');
+  assert.equal(w.mushrooms[0]!.body.mode, 'standing', 'the mushroom still waits for a press');
+  assert.equal(begin(l).coin, null, 'begun without a room, it has none to place one in');
+});
+
+test('with no coin, because no tile was open, one is placed the first step a tile is', () => {
+  const l = level(40, 30);
+  const w = press(begin(l), 0, l);
+  assert.ok(step(w, room(l), STEP).world.coin, 'placed at once, with no beat to wait');
+  const all = room(l, { clear: [{ x: 0, y: 0, width: 40 * TILE, height: 144 }] });
+  assert.equal(step(w, all, STEP).world.coin, null, 'none where no tile is open');
+});
+
+test('over 300 seeded levels, every coin tile is empty, within reach of a top a walker reaches, never over a ? block, and inside the banner', () => {
+  for (let i = 0; i < 300; i++) {
+    const width = [360, 768, 1200, 1440][i % 4]!;
+    const l = makeLevel(width, seededRng(`coin-${i}`));
+    const r = room(l, { height: 144 });
+    const cells = coinCells(begin(l), r);
+    assert.ok(cells.length > 0, `seed ${i}: somewhere to put a coin`);
+    const qs: Cell[] = [];
+    for (let c = 0; c < l.cols; c++) for (let row = 0; row < ROWS; row++) if (l.tiles[row]![c] === 'question') qs.push({ col: c, row });
+    for (const { col, row } of cells) {
+      assert.equal(solid(l, col, row), false, `seed ${i}: (${col}, ${row}) is empty`);
+      let s = row;
+      while (s > 0 && !solid(l, col, s - 1)) s--;
+      assert.ok(s > 0 && s - 1 < FLOAT_ROW, `seed ${i}: (${col}, ${row}) has a top under it a walker reaches`);
+      assert.ok(row - s <= COIN_REACH, `seed ${i}: (${col}, ${row}) is within ${COIN_REACH} of the top at ${s}`);
+      assert.ok(!qs.some((q) => q.col === col && row > q.row && row <= q.row + 2), `seed ${i}: (${col}, ${row}) is over a ? block`);
+      assert.ok(144 - (row + 1) * TILE >= 0, `seed ${i}: (${col}, ${row}) is inside the banner`);
+    }
+  }
+});
+
+test('no coin tile overlaps the banner\'s content, with room to spare', () => {
+  const l = makeLevel(1200, seededRng('clear'));
+  const words: Rect = { x: 0, y: 0, width: 600, height: 100 };
+  const cells = coinCells(begin(l), room(l, { clear: [words] }));
+  assert.ok(cells.length > 0);
+  const padded = { x: words.x - CLEAR_PAD, y: words.y - CLEAR_PAD, width: words.width + 2 * CLEAR_PAD, height: words.height + 2 * CLEAR_PAD };
+  for (const c of cells) assert.ok(!overlap({ x: l.offset + c.col * TILE, y: 144 - (c.row + 1) * TILE, width: TILE, height: TILE }, padded), `(${c.col}, ${c.row})`);
+  assert.ok(coinCells(begin(l), room(l)).some((c) => c.col * TILE + l.offset < 600 && 144 - (c.row + 1) * TILE < 100), 'without the box, coins go there');
+});
+
+test('a moving mushroom that touches the coin collects it, and a new coin appears on another tile', () => {
+  const l = level(40, 30);
+  const w0: World = { ...begin(l), mushrooms: [walker(0, 12, -WALK)], coin: { col: 8, row: 1 } };
+  const { world, events } = run(w0, room(l), 2);
+  assert.deepEqual(events.collected, [{ col: 8, row: 1 }]);
+  assert.ok(world.coin && !(world.coin.col === 8 && world.coin.row === 1), 'moved on');
+});
+
+test('a standing mushroom does not collect a coin it stands on', () => {
+  const l = level(40, 30);
+  const w0: World = { ...begin(l), mushrooms: [walker(0, 8, 0)], coin: { col: 8, row: 1 } };
+  assert.deepEqual(run(w0, room(l), 1).events.collected, []);
+});
+
+test('a mushroom takes presses only standing or walking, and never while its drawing overlaps the banner\'s content', () => {
+  const l = level(40, 30);
+  const m = walker(0, 10, WALK);
+  const r = room(l);
+  assert.equal(pressable(m, r), true);
+  const box = drawBox(m.body, r);
+  assert.equal(pressable(m, room(l, { clear: [{ x: box.x + box.width - 1, y: box.y, width: 40, height: 10 }] })), false, 'over the content');
+  const up: Body = { ...m.body, mode: 'jumping', vy: 3, y: 2 };
+  assert.equal(pressable({ ...m, body: up }, r), false, 'in the air');
+});
+
+test('over 200 seeded levels with presses at random, every spent block has its mushroom out, mushrooms never outnumber the ? blocks and the first, none is ever inside a tile, and no two stay in each other', () => {
+  for (let i = 0; i < 200; i++) {
+    const l = makeLevel(i % 2 ? 1200 : 390, seededRng(`fuzz-${i}`));
+    const r = room(l);
+    const chance = seededRng(`presses-${i}`);
+    let questions = 0;
+    for (const row of l.tiles) for (const t of row) if (t === 'question') questions++;
+    let w = press(begin(l), 0, l);
+    /* How long each pair has been in each other: a moment as they part or land is allowed, staying is not. */
+    const tangled = new Map<string, number>();
+    for (let t = 0; t < 30; t += 1 / 60) {
+      if (chance() < 0.05) { const m = w.mushrooms[Math.floor(chance() * w.mushrooms.length)]!; w = press(w, m.id, l); }
+      w = step(w, r, 1 / 60).world;
+      assert.ok(w.mushrooms.length <= questions + 1, `seed ${i}: ${w.mushrooms.length} mushrooms`);
+      const out = w.mushrooms.filter((m) => m.origin).map((m) => `${m.origin!.col},${m.origin!.row}`).sort();
+      assert.deepEqual(w.spent.map((c) => `${c.col},${c.row}`).sort(), out, `seed ${i}: spent blocks and their mushrooms`);
+      const solidOnes = w.mushrooms.filter((m) => m.body.mode !== 'gone' && m.body.mode !== 'rising' && m.body.y >= 0);
+      const now = new Set<string>();
+      for (const a of solidOnes) for (const b of solidOnes) {
+        if (a.id >= b.id) continue;
+        const across = Math.min(a.body.x, b.body.x) + BODY_W - Math.max(a.body.x, b.body.x);
+        const up = Math.min(a.body.y, b.body.y) + BODY_H - Math.max(a.body.y, b.body.y);
+        if (!(across > 0.2 && up > 0.2)) continue;
+        const pair = `${a.id},${b.id}`;
+        now.add(pair);
+        tangled.set(pair, (tangled.get(pair) ?? 0) + 1 / 60);
+        assert.ok(tangled.get(pair)! <= 0.3, `seed ${i}: mushrooms ${a.id} and ${b.id} stay in each other (${across.toFixed(2)} across, ${up.toFixed(2)} up)`);
+      }
+      for (const k of [...tangled.keys()]) if (!now.has(k)) tangled.delete(k);
+      for (const m of w.mushrooms) {
+        const b = m.body;
+        if (b.mode === 'gone' || b.mode === 'rising' || b.y < 0) continue;
+        for (let c = Math.floor(b.x + 1e-6); c <= Math.floor(b.x + BODY_W - 1e-6); c++)
+          for (let row = Math.floor(b.y + 1e-6); row <= Math.floor(b.y + BODY_H - 1e-6); row++)
+            assert.ok(!solid(l, c, row), `seed ${i}: mushroom ${m.id} inside (${c}, ${row}) at ${b.x}, ${b.y}`);
+      }
+    }
+  }
+});
+
+test('when the banner\'s content moves over the coin (a width or a font changes), the coin moves to a tile clear of it; a clear coin stays', () => {
+  const l = level(40, 30);
+  const w: World = { ...begin(l), coin: { col: 8, row: 2 } };
+  assert.equal(keepCoinClear(w, room(l)), w, 'clear, it stays');
+  const r = room(l, { clear: [{ x: 8 * TILE, y: 144 - 3 * TILE, width: TILE, height: TILE }] });
+  const moved = keepCoinClear(w, r);
+  assert.ok(moved.coin && coinCells({ ...moved, coin: null }, r).some((c) => c.col === moved.coin!.col && c.row === moved.coin!.row));
+});
+
+test('while the first mushroom is gone, no coin is put where it comes back', () => {
+  const l = level(40, 30);
+  const w: World = { ...begin(l), mushrooms: [{ ...walker(0, 6, 0), body: { ...walker(0, 6, 0).body, mode: 'gone', y: -3 } }] };
+  const cells = coinCells(w, room(l));
+  assert.ok(!cells.some((c) => c.row === 1 && (c.col === 30 || c.col === 31)), 'not on its start');
+  assert.ok(cells.some((c) => c.row === 1 && c.col === 6), 'where it fell, a coin may sit');
+});
+
+const faller = (id: number, x: number, y: number, vx = 0): Mushroom => ({ id, origin: null, body: { x, y, vx, vy: 0, mode: 'falling', goneMs: 0, acc: 0 } });
+
+test('a mushroom falling onto another perches on its top while the one under it squashes and springs back, then bounces up at a jump\'s speed', () => {
+  const l = level(40, 30);
+  let w: World = { ...begin(l), mushrooms: [walker(0, 10, 0), faller(1, 10.3, 4)], next: 2 };
+  const r = room(l);
+  let perchedAt = -1, deepest = 0;
+  let launch = null as Body | null;
+  const all = run(w, r, 1, (x) => {
+    const top = x.mushrooms[1]!.body;
+    if (top.mode === 'perched' && perchedAt < 0) perchedAt = 1;
+    deepest = Math.max(deepest, squashOf(x, 0));
+    if (top.mode === 'perched') assert.equal(top.y, 1 + BODY_H, 'on the other\'s top, not in it');
+    if (!launch && perchedAt > 0 && top.mode === 'jumping') launch = top;
+    if (!launch) assert.ok(top.y >= 1 + BODY_H - 1e-6, `never into the one under it: ${top.y}`);
+  });
+  w = all.world;
+  assert.ok(perchedAt > 0, 'it perched');
+  assert.ok(deepest > 0.1, `the one under it squashed (${deepest})`);
+  assert.deepEqual(all.events.bounced.slice(0, 1), [1]);
+  assert.ok(launch, 'it bounced');
+  assert.ok(Math.abs(launch!.vy - BOUNCE) < 0.2, `at a jump's speed: ${launch!.vy}`);
+  assert.equal(w.mushrooms[0]!.body.x, 10, 'the one under it stays where it stood');
+});
+
+test('a bounce off a mushroom that is rising itself takes its speed too, so two mushrooms together reach higher than a jump', () => {
+  const l = level(40, 30);
+  const under: Mushroom = { id: 0, origin: null, body: { x: 10, y: 2, vx: 0, vy: 6, mode: 'jumping', goneMs: 0, acc: 0 } };
+  const top: Mushroom = { id: 1, origin: null, body: { x: 10, y: 2 + BODY_H, vx: 0, vy: 0, mode: 'perched', goneMs: 0, acc: 0 }, perch: { on: 0, ms: STEP * 1000 } };
+  const s = step({ ...begin(l), mushrooms: [under, top], next: 2 }, room(l), STEP);
+  const after = s.world.mushrooms[1]!.body;
+  assert.equal(after.mode, 'jumping');
+  assert.ok(after.vy > BOUNCE + 5, `${after.vy}`);
+});
+
+test('a mushroom jumping up into the foot of one above it puts that one on its top, which bounces off it', () => {
+  const l = level(40, 30, { floats: [9, 10, 11] });
+  const above: Mushroom = { id: 1, origin: null, body: { x: 11.2, y: FLOAT_ROW + 1, vx: WALK, vy: 0, mode: 'walking', goneMs: 0, acc: 0 } };
+  const under: Mushroom = { id: 0, origin: null, body: { x: 12.4, y: 1, vx: 0, vy: 9, mode: 'jumping', goneMs: 0, acc: 0 } };
+  const { events } = run({ ...begin(l), mushrooms: [under, above], next: 2 }, room(l), 0.6);
+  assert.ok(events.bounced.includes(1), 'the one above bounced');
+});
+
+test('perched, a mushroom takes no press, and the squash ends as it bounces', () => {
+  const l = level(40, 30);
+  const w: World = { ...begin(l), mushrooms: [walker(0, 10, 0), faller(1, 10, 1 + BODY_H + 0.01)], next: 2 };
+  const r = room(l);
+  const perched = run(w, r, 0.05).world;
+  assert.equal(perched.mushrooms[1]!.body.mode, 'perched');
+  assert.equal(pressable(perched.mushrooms[1]!, r), false);
+  assert.ok(squashOf(perched, 0) > 0);
+  const after = run(perched, r, SQUASH_MS / 1000 + 0.05).world;
+  assert.equal(squashOf(after, 0), 0);
+});
+
+/* Section 14: the coin count, higher coins and the game over. */
+
+const sameCell = (a: Cell) => (b: Cell) => a.col === b.col && a.row === b.row;
+
+test('a coin collected is counted', () => {
+  const l = level(40, 30);
+  const w0: World = { ...begin(l), mushrooms: [walker(0, 12, -WALK)], coin: { col: 8, row: 1 } };
+  assert.equal(w0.coins, 0, 'a game starts at 0');
+  assert.equal(run(w0, room(l), 2).world.coins, 1);
+});
+
+test('over 300 seeded levels, once EASY_COINS are collected a coin may be on any open-sky tile over a solid top, the easy ones among them, up to the banner\'s top', () => {
+  let higher = 0;
+  for (let i = 0; i < 300; i++) {
+    const width = [360, 768, 1200, 1440][i % 4]!;
+    const l = makeLevel(width, seededRng(`high-${i}`));
+    const r = room(l, { height: 144 });
+    const easy = coinCells(begin(l), r);
+    const hard = coinCells({ ...begin(l), coins: EASY_COINS }, r);
+    assert.deepEqual(coinCells({ ...begin(l), coins: EASY_COINS - 1 }, r), easy, `seed ${i}: the coin before the last easy one is easy`);
+    for (const c of easy) assert.ok(hard.some(sameCell(c)), `seed ${i}: easy (${c.col}, ${c.row}) is among the hard`);
+    const qs: Cell[] = [];
+    for (let c = 0; c < l.cols; c++) for (let row = 0; row < ROWS; row++) if (l.tiles[row]![c] === 'question') qs.push({ col: c, row });
+    for (const { col, row } of hard) {
+      assert.equal(solid(l, col, row), false, `seed ${i}: (${col}, ${row}) is empty`);
+      let below = false;
+      for (let b = row - 1; b >= 0; b--) if (solid(l, col, b)) below = true;
+      assert.ok(below, `seed ${i}: (${col}, ${row}) is over a solid top, not a pit`);
+      assert.ok(!qs.some((q) => q.col === col && row > q.row && row <= q.row + 2), `seed ${i}: (${col}, ${row}) is over a ? block`);
+      assert.ok(144 - (row + 1) * TILE >= 0, `seed ${i}: (${col}, ${row}) is inside the banner`);
+    }
+    if (hard.some((c) => c.row === 144 / TILE - 1)) higher++;
+  }
+  assert.ok(higher > 250, `the banner's top row is open on most levels (${higher} of 300)`);
+});
+
+test('the coin placed after the last easy one is collected may be high; the ones before are easy', () => {
+  const l = level(40, 30);
+  const r = room(l);
+  const after = (coins: number) => {
+    const w0: World = { ...begin(l), mushrooms: [walker(0, 12, -WALK)], coin: { col: 8, row: 1 }, coins };
+    const { world } = run(w0, r, 1.5);
+    assert.equal(world.coins, coins + 1);
+    return { world, coin: world.coin! };
+  };
+  const easyRows = new Set<number>();
+  const hardRows = new Set<number>();
+  for (let i = 0; i < 40; i++) {
+    const r2 = room(l, { random: seededRng(`after-${i}`) });
+    const one = run({ ...begin(l), mushrooms: [walker(0, 12, -WALK)], coin: { col: 8, row: 1 }, coins: EASY_COINS - 2 }, r2, 1.5).world;
+    assert.ok(coinCells({ ...one, coin: null }, r2).length > 0);
+    easyRows.add(one.coin!.row);
+    const three = run({ ...begin(l), mushrooms: [walker(0, 12, -WALK)], coin: { col: 8, row: 1 }, coins: EASY_COINS - 1 }, r2, 1.5).world;
+    hardRows.add(three.coin!.row);
+  }
+  assert.ok(Math.max(...easyRows) <= 1 + COIN_REACH, `before the last easy coin, within a jump (rows ${[...easyRows]})`);
+  assert.ok(Math.max(...hardRows) > 1 + COIN_REACH, `after it, higher (rows ${[...hardRows]})`);
+  after(0);
+});
+
+test('the first mushroom, back from a pit while another is out, comes back walking away from the nearer edge, and the game goes on', () => {
+  const l = level(40, 30, { pits: [5, 6] });
+  const w0: World = { ...begin(l), mushrooms: [walker(0, 9, -WALK), walker(1, 20, 0, { col: 21, row: FLOAT_ROW })], spent: [{ col: 21, row: FLOAT_ROW }], next: 2, coins: 4 };
+  const { world, events } = run(w0, room(l), 3);
+  const first = world.mushrooms[0]!.body;
+  assert.equal(first.mode, 'walking', 'it needs looking after, like the rest');
+  assert.equal(first.vx, -WALK, 'from x 30 of 40, the right edge is nearer, so it walks left');
+  assert.deepEqual(events.over, []);
+  assert.equal(world.coins, 4);
+});
+
+test('the last mushroom lost ends the game once: the count goes to 0, a high coin moves to an easy tile, and the first comes back standing', () => {
+  const l = level(40, 30, { pits: [5, 6], questions: [21] });
+  const high = { col: 20, row: 7 };
+  const w0: World = { ...begin(l), mushrooms: [walker(0, 14, -WALK), walker(1, 8, -WALK, { col: 21, row: FLOAT_ROW })], spent: [{ col: 21, row: FLOAT_ROW }], next: 2, coins: 6, coin: high };
+  const r = room(l);
+  assert.ok(coinCells({ ...w0, coin: null }, r).some(sameCell(high)), 'the high coin was a fair place for a sixth');
+  const { world, events } = run(w0, r, 5);
+  assert.deepEqual(events.over, [6], 'once, with the count it ended on');
+  assert.equal(world.coins, 0);
+  assert.ok(world.coin && coinCells({ ...world, coin: null }, r).some(sameCell(world.coin)), 'the coin is on an easy tile');
+  assert.ok(world.coin!.row <= 1 + COIN_REACH);
+  assert.deepEqual(world.spent, [], 'every block lit');
+  const first = world.mushrooms[0]!.body;
+  assert.equal(first.mode, 'standing', 'a new game waits for a press');
+  assert.equal(first.x, 30);
+});
+
+test('a game over leaves an easy coin where it is', () => {
+  const l = level(40, 30, { pits: [5, 6] });
+  const w0: World = { ...begin(l), mushrooms: [walker(0, 9, -WALK)], coins: 2, coin: { col: 20, row: 2 } };
+  const { world, events } = run(w0, room(l), 2.5);
+  assert.deepEqual(events.over, [2]);
+  assert.deepEqual(world.coin, { col: 20, row: 2 });
+});
+
+test('the coin\'s box is as wide as its drawing is on average as it turns, centered in its tile, and as tall as its fill', () => {
+  const widths = COIN_FRAMES.map((f) => Math.max(...f.map((row) => row.replaceAll('.', '').length)));
+  const box = coinBox({ col: 8, row: 1 });
+  assert.equal(box.width, widths.reduce((a, b) => a + b, 0) / 4 / 16);
+  assert.equal(box.x - 8, (1 - box.width) / 2, 'centered');
+  assert.equal(box.height, 14 / 16, 'inside the outline\'s top and bottom rows');
+  assert.equal(box.y - 1, 1 / 16);
+});

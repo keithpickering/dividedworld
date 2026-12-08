@@ -19,7 +19,7 @@ import { ThreadScreen } from '../thread/Thread.tsx';
 import { axeViolations, describeViolations } from '../a11y.ts';
 import { asThen, createPlays } from './plays.ts';
 import { PostMarks } from './Marks.tsx';
-import { endedWords, endsWords, UNTAKEN_STATE } from './marks.ts';
+import { endedWords, endsWords, openedWords, UNTAKEN_STATE } from './marks.ts';
 import { createTallies } from '../thread/tallies.ts';
 import { createMine } from '../reactions/mine.ts';
 import { fadeOf, Lens, LensProvider, moreBelow, scrolledPast, useLensFor, useLensStore } from './Lens.tsx';
@@ -780,7 +780,7 @@ describe('spinning from a play', () => {
     expect(within(form).getByLabelText('Thread title')).toHaveFocus();
     await userEvent.type(within(form).getByLabelText('Thread title'), 'About the ink');
     await userEvent.click(within(form).getByRole('button', { name: 'Spin thread' }));
-    await waitFor(() => expect(spin).toHaveBeenCalledWith(play, w.pipe, 'About the ink', ''));
+    await waitFor(() => expect(spin).toHaveBeenCalledWith(play, w.pipe, 'About the ink', '', undefined, undefined, 'general'));
   });
 
   test('a draft typed for the post survives a switch to a play and back, and each origin keeps its own', async () => {
@@ -1554,7 +1554,7 @@ describe('End this card', () => {
     expect(reverse).not.toHaveBeenCalled();
     await userEvent.click(endButton()!);
     await userEvent.click(screen.getByRole('button', { name: 'End it' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('an admin has already ended that card');
+    expect(await screen.findByRole('alert')).toHaveTextContent('An admin has already ended that card');
     expect(screen.getByRole('dialog', { name: 'End this card?' })).toBeInTheDocument();
   });
 });
@@ -1576,9 +1576,9 @@ describe('a visit\'s tab', () => {
     const visit = w.fake.seed.visit(clerk, post, { at: w.fake.clock.now(), endsInMs: o.endsInMs ?? 161 * 60_000, line: 'Routine inspection.', ...(o.challenge ? { challenge: o.challenge } : {}) });
     return { ...w, clerk, post, visit, seq: o.mine ? 4 : 2 };
   }
-  const openVisit = (w: ReturnType<typeof visited>) =>
-    renderIn(w.fake, <LoadedThread thread={w.thread} />, { path: `/t/${w.thread}`, instance, cards, copy: { modRole: 'A Moderator' } });
-  const visitMark = async (seq: number) => within(await article(seq)).findByRole('button', { name: /Opens the visit\.$/u });
+  const openVisit = (w: ReturnType<typeof visited>, settings?: { readonly postsPerPage: number }) =>
+    renderIn(w.fake, <LoadedThread thread={w.thread} />, { path: `/t/${w.thread}`, instance, cards, copy: { modRole: 'A Moderator' }, ...(settings ? { settings } : {}) });
+  const visitMark = async (seq: number) => within(await article(seq)).findByRole('button', { name: /to this post.*Opens the visit\.$/u });
   const visitLens = () => screen.getByRole('dialog', { name: /^Visit/u });
   /** Tab until the control has the focus, as a keyboard reader reaches it (the Lens's tab, its close cross, then its controls). */
   const tabTo = async (el: HTMLElement) => { for (let i = 0; i < 8 && document.activeElement !== el; i++) await userEvent.tab(); expect(el).toHaveFocus(); };
@@ -1732,6 +1732,26 @@ describe('a visit\'s tab', () => {
       expect(l).toHaveTextContent(/The time is up, so it files at the next check unless it is talked down first\./u);
     });
 
+    test('with the staff job stopped it adds that filing is late; running, or before the time is up, it adds nothing', async () => {
+      width(false);
+      const w = visited({ challenge: QUIZ, endsInMs: -60_000 });
+      openVisit(w);
+      const l = await press(w);
+      expect(within(l).queryByRole('note')).toBeNull();
+      cleanup();
+      const stopped = visited({ challenge: QUIZ, endsInMs: -60_000 });
+      stopped.fake.seed.job('kayfabb-staff', { lastOkAt: new Date(stopped.fake.clock.now() - 3 * 3_600_000).toISOString() });
+      openVisit(stopped);
+      const late = await press(stopped);
+      await waitFor(() => expect(within(late).getByRole('note')).toHaveTextContent(/^Filing is late: the check that files it has not run since .+\. Nothing is lost, and it catches up as soon as the job runs again\. The admins can see this\.$/u));
+      cleanup();
+      const open = visited({ challenge: QUIZ });
+      open.fake.seed.job('kayfabb-staff', { lastOkAt: new Date(open.fake.clock.now() - 3 * 3_600_000).toISOString() });
+      openVisit(open);
+      const before = await press(open);
+      expect(within(before).queryByRole('note')).toBeNull();
+    });
+
     test('a quiz is the Mod\'s question, quoted, and its answers as full-width block buttons, one to a row', async () => {
       width(false);
       const w = visited({ challenge: QUIZ });
@@ -1747,6 +1767,22 @@ describe('a visit\'s tab', () => {
       expect(within(l).getByRole('status')).toBeEmptyDOMElement();
     });
 
+    test('a pending quiz is one line in the Mod\'s words and no answers to press', async () => {
+      width(false);
+      const w = visited({ challenge: { kind: 'quiz', pending: true } });
+      openVisit(w);
+      const l = await press(w);
+      expect(l).toHaveTextContent('The Clerk is writing a question. Check back in a few minutes.');
+      expect(within(l).queryByRole('group', { name: /Answers to/u })).toBeNull();
+      expect(within(l).queryByRole('button', { name: /^Form/u })).toBeNull();
+      expect(l).not.toHaveTextContent('asks:');
+    });
+
+    test('the fake refuses a try on a pending quiz in the same words the server will', async () => {
+      const w = visited({ challenge: { kind: 'quiz', pending: true } });
+      expect(await w.fake.intercept(w.pipe, w.visit, 'Form 0')).toEqual({ ok: false, error: 'the question is still being written; try again in a few minutes' });
+    });
+
     test('a right answer reached and pressed by keyboard talks it down: the result is said in the status region, and the tab and the mark follow', async () => {
       width(false);
       const w = visited({ challenge: QUIZ });
@@ -1756,7 +1792,9 @@ describe('a visit\'s tab', () => {
       await userEvent.keyboard('{Enter}');
       await waitFor(() => expect(within(l).getByRole('status')).toHaveTextContent('Pipewrench got past The Clerk. The visit is over, and nothing landed on Spritey.'));
       expect(within(visitLens()).getByRole('tab', { name: 'Talked down' })).toBeInTheDocument();
-      expect(within(await article(2)).getByRole('button', { name: /^The Clerk's visit to this post was talked down/u })).toHaveTextContent('Talked down');
+      const talked = within(await article(2)).getByRole('button', { name: /^The Clerk's visit to this post was talked down/u });
+      expect(talked).toHaveTextContent(/^$/u);
+      expect(talked.querySelector('svg')).toHaveAttribute('data-kb-icon', 'slash');
       /* The try ended the visit and took the challenge with the button that was pressed: focus is on the open tab, not lost to the page. */
       expect(within(visitLens()).getByRole('tab', { name: 'Talked down' })).toHaveFocus();
     });
@@ -1879,13 +1917,23 @@ describe('a visit\'s tab', () => {
   });
 
   describe('once filed', () => {
-    test('says what landed on whom and when it drops off, and "Filed" names the tab and the mark', async () => {
+    test('an open visit\'s mark shows the time left beside a plain stopwatch', async () => {
+      width(false);
+      const w = visited({ challenge: QUIZ });
+      openVisit(w);
+      const mark = await visitMark(w.seq);
+      expect(mark).toHaveTextContent('2:41');
+      expect(mark.querySelector('svg')).toHaveAttribute('data-kb-icon', 'watch');
+    });
+
+    test('says what landed on whom and when it drops off, and "Filed" names the tab and the mark is the "!" stopwatch', async () => {
       width(false);
       const w = visited({ challenge: QUIZ });
       file(w);
       openVisit(w);
       const mark = await visitMark(w.seq);
-      expect(mark).toHaveTextContent('Filed');
+      expect(mark).toHaveTextContent(/^$/u);
+      expect(mark.querySelector('svg')).toHaveAttribute('data-kb-icon', 'bang');
       await userEvent.click(mark);
       const l = visitLens();
       expect(within(l).getByRole('tab', { name: 'Filed' })).toHaveAttribute('aria-selected', 'true');
@@ -1932,6 +1980,18 @@ describe('a visit\'s tab', () => {
       expect(l).toHaveTextContent('The visit filed.');
       expect(l).not.toHaveTextContent(/\d+ (warn )?points?/u);
       expect(l).not.toHaveTextContent(/of 10/u);
+    });
+
+    test('an outcome row shows the Mod\'s words, not the quote the post opens with', async () => {
+      width(false);
+      const w = visited({ challenge: QUIZ, mine: true });
+      w.fake.seed.visitEnd(w.visit, { outcome: 'filed', line: 'Stamped, initialed, and filed under D.' });
+      openVisit(w);
+      const l = await press(w);
+      await userEvent.click(await within(l).findByRole('button', { name: /^How it went/u }));
+      const filed = [...l.querySelectorAll('.kb-lens-message')].map((b) => b.textContent);
+      expect(filed).toContain('\u201cStamped, initialed, and filed under D.\u201d');
+      expect(filed.some((t) => t?.includes('post 4'))).toBe(false);
     });
 
     test('Appeal, with its price and terms, is the author\'s current mask\'s alone, and opens the form', async () => {
@@ -2004,6 +2064,20 @@ describe('a visit\'s tab', () => {
   });
 
   describe('when it ended another way', () => {
+    test('a trapped, ended or dropped visit\'s mark is its icon alone', async () => {
+      for (const [outcome, icon, how] of [['trapped', 'teeth', 'was trapped, ended by a trap'], ['reversed', 'stop', 'was ended by an admin'], ['dropped', 'dashed', 'could not be filed and was dropped']] as const) {
+        width(false);
+        const w = visited({ challenge: QUIZ });
+        w.fake.seed.visitEnd(w.visit, { outcome, line: 'Ended.' });
+        const { unmount } = openVisit(w);
+        const mark = await visitMark(w.seq);
+        expect(mark).toHaveTextContent(/^$/u);
+        expect(mark).toHaveAccessibleName(`The Clerk's visit to this post ${how}. Opens the visit.`);
+        expect(mark.querySelector('svg')).toHaveAttribute('data-kb-icon', icon);
+        unmount();
+      }
+    });
+
     test('talked down, it says who and that nothing landed', async () => {
       width(false);
       const w = visited({ challenge: QUIZ });
@@ -2015,6 +2089,86 @@ describe('a visit\'s tab', () => {
       expect(within(l).getByRole('heading', { name: 'The Clerk was talked down' })).toBeInTheDocument();
       expect(l).toHaveTextContent(/Nothing landed on Spritey\./u);
       expect(within(l).queryByRole('heading', { name: 'Talk it down' })).toBeNull();
+    });
+
+    test('talked down with a reply, the row is the Mod\'s post: its words, Go to post, and no "posted a reply" link', async () => {
+      width(false);
+      const w = visited({ challenge: QUIZ });
+      const attempt = w.fake.seed.report(w.gloomba, w.second, 'unused');
+      w.fake.seed.visitEnd(w.visit, { outcome: 'intercepted', by: attempt, line: 'Gloomba got past The Clerk\'s quiz.' });
+      const reply = w.fake.seed.staffPost(w.clerk, w.thread, 'Fine, [b]Gloomba[/b]. Go.');
+      w.fake.seed.outcomePost(w.visit, reply, 'intercepted');
+      openVisit(w, { postsPerPage: 2 });
+      const l = await press(w);
+      await userEvent.click(await within(l).findByRole('button', { name: /^How it went/u }));
+      const row = [...l.querySelectorAll<HTMLElement>('.kb-lens-row')].find((r) => r.textContent!.includes('talked down'))!;
+      expect(row).toHaveTextContent('“Fine, Gloomba. Go.”');
+      expect(row).toHaveAttribute('data-kb-act', reply);
+      expect(within(l).queryByRole('link', { name: /posted a reply/u })).toBeNull();
+      /* The thread holds posts 1 to 3 and the reply is post 4: with two to a page, page 2. */
+      expect(within(row).getByRole('link', { name: 'Go to post' }).getAttribute('href')).toBe(`/t/${w.thread}?page=2#post-4`);
+    });
+
+    test('a post with no place in the thread has no Go to post, and a talk-down with no post shows its line, acts on its own Act and has no link', async () => {
+      width(false);
+      const w = visited({ challenge: QUIZ });
+      const attempt = w.fake.seed.report(w.gloomba, w.second, 'unused');
+      const end = w.fake.seed.visitEnd(w.visit, { outcome: 'intercepted', by: attempt, line: 'Gloomba got past The Clerk\'s quiz.' });
+      openVisit(w);
+      const l = await press(w);
+      await userEvent.click(await within(l).findByRole('button', { name: /^How it went/u }));
+      const row = [...l.querySelectorAll<HTMLElement>('.kb-lens-row')].find((r) => r.textContent!.includes('talked down'))!;
+      expect(within(l).queryByRole('link', { name: /Go to post/u })).toBeNull();
+      expect(row).toHaveAttribute('data-kb-act', end);
+    });
+
+    test('filed, its row is the Mod\'s post: React reacts to the post, and Go to post leads to it', async () => {
+      width(false);
+      const w = visited({ mine: true });
+      const end = w.fake.seed.visitEnd(w.visit, { outcome: 'filed', line: 'Stamped, initialed, and filed under D.' });
+      const posted = (await w.fake.visitStory(w.thread, w.visit, w.post)).outcomePosts[0]!;
+      expect(posted).toMatchObject({ kind: 'filed', about: end });
+      openVisit(w);
+      const l = await press(w);
+      await userEvent.click(await within(l).findByRole('button', { name: /^How it went/u }));
+      const row = [...l.querySelectorAll<HTMLElement>('.kb-lens-row')].find((r) => r.textContent!.includes('filed'))!;
+      expect(row).toHaveAttribute('data-kb-act', posted.post.id);
+      expect(row).toHaveTextContent('“Stamped, initialed, and filed under D.”');
+      expect(within(row).getByRole('link', { name: 'Go to post' }).getAttribute('href')).toMatch(new RegExp(`^/t/${w.thread}\\?page=\\d+#post-${posted.post.seq}$`, 'u'));
+      const react = vi.spyOn(w.fake, 'react');
+      await userEvent.click(within(row).getByRole('button', { name: 'React' }));
+      await userEvent.click(within(screen.getByRole('dialog', { name: /^React to/u })).getByRole('button', { name: 'Tea, Calm' }));
+      await waitFor(() => expect(react).toHaveBeenCalledWith(posted.post.id, w.pipe, 'tea'));
+    });
+
+    test('filed with its post refused, the row shows the line and acts on the ending itself', async () => {
+      width(false);
+      const w = visited({ mine: true });
+      const end = w.fake.seed.visitEnd(w.visit, { outcome: 'filed' });
+      expect((await w.fake.visitStory(w.thread, w.visit, w.post)).outcomePosts).toEqual([]);
+      openVisit(w);
+      const l = await press(w);
+      await userEvent.click(await within(l).findByRole('button', { name: /^How it went/u }));
+      const row = [...l.querySelectorAll<HTMLElement>('.kb-lens-row')].find((r) => r.textContent!.includes('filed'))!;
+      expect(row).toHaveAttribute('data-kb-act', end);
+      expect(within(row).queryByRole('link', { name: 'Go to post' })).toBeNull();
+    });
+
+    test('an appeal ruling\'s row is its post too', async () => {
+      width(false);
+      const w = visited({ mine: true });
+      w.fake.seed.visitEnd(w.visit, { outcome: 'filed', line: 'Filed.' });
+      const inf = w.fake.seed.infraction(w.visit, { points: 2 });
+      const appeal = w.fake.seed.appeal(w.pipe, inf, 'Please.');
+      const ruling = w.fake.seed.ruling(appeal, w.clerk, 'upheld', { line: 'It stands.' });
+      const post = w.fake.seed.staffPost(w.clerk, w.thread, 'It stands.');
+      w.fake.seed.outcomePost(w.visit, post, 'ruling', ruling);
+      openVisit(w);
+      const l = await press(w);
+      await userEvent.click(await within(l).findByRole('button', { name: /^How it went/u }));
+      const row = [...l.querySelectorAll<HTMLElement>('.kb-lens-row')].find((r) => r.textContent!.includes('ruled on the appeal'))!;
+      expect(row).toHaveAttribute('data-kb-act', post);
+      expect(within(row).getByRole('link', { name: 'Go to post' })).toBeInTheDocument();
     });
 
     test('dropped, it says it could not be filed and that nothing landed', async () => {
@@ -2094,9 +2248,9 @@ describe('a visit\'s tab', () => {
   });
 
   describe('accessibility', () => {
-    test.each(['open quiz', 'open bribe', 'open distraction', 'filed'] as const)('axe passes on the Lens with the %s tab open', async (which) => {
+    test.each(['open quiz', 'pending quiz', 'open bribe', 'open distraction', 'filed'] as const)('axe passes on the Lens with the %s tab open', async (which) => {
       width(false);
-      const w = visited({ mine: which === 'filed', challenge: which === 'open bribe' ? { kind: 'bribe', price: 50 } : which === 'open distraction' ? { kind: 'distraction' } : QUIZ });
+      const w = visited({ mine: which === 'filed', challenge: which === 'open bribe' ? { kind: 'bribe', price: 50 } : which === 'open distraction' ? { kind: 'distraction' } : which === 'pending quiz' ? { kind: 'quiz', pending: true } : QUIZ });
       if (which === 'filed') file(w);
       openVisit(w);
       const l = await press(w);
@@ -2496,8 +2650,16 @@ describe('taking a back back', () => {
 describe('a surface play\'s tab', () => {
   const stroke = (y: number, width: number) => ({ width, aspect: 1, points: [[0, y], [1, y]] as [number, number][] });
   const check = (input: unknown) => (typeof input === 'object' && input !== null && Array.isArray((input as { strokes?: unknown }).strokes)
-    ? ok({ strokes: (input as { strokes: never[] }).strokes, payload: { strokes: (input as { strokes: unknown[] }).strokes, colors: (input as { colors?: unknown }).colors } }) : refuse('strokes'));
-  const slab = { ...testInstance.cards[0]!, key: 'slab', name: 'Slab', stack: 1, reaches: ['post' as const], surface: { limitKey: 'slab.limit', mostLive: 48, validateDraw: check, validateWash: check } } as unknown as CardRules;
+    ? ok({ strokes: (input as { strokes: never[] }).strokes, payload: { box: { w: 60, h: 40 }, groups: [], strokes: (input as { strokes: unknown[] }).strokes, colors: (input as { colors?: unknown }).colors } }) : refuse('strokes'));
+  /** A wash names the draws it cuts and the presses for each, as Graffiti's does; a draw not live is refused. */
+  const checkWash = (input: unknown, draws: ReadonlyMap<string, unknown>) => {
+    const cuts = (input as { cuts?: { draw: string; presses: [number, number][]; radius: number }[] } | null)?.cuts;
+    if (!Array.isArray(cuts) || cuts.some((c) => !draws.has(c.draw))) return refuse('cuts');
+    return ok({ cuts: cuts.map((c) => ({ ...c, aspect: 1 })), payload: { cuts } });
+  };
+  /** One straight pass of the sponge along the wall's middle: it takes a coat (10 tenths) of a line drawn there, whatever its width. */
+  const pass = (draw: string, y = 0.5) => ({ cuts: [{ draw, presses: Array.from({ length: 13 }, (_, k): [number, number] => [-0.5 + k / 6, y]), radius: 0.5 }] });
+  const slab = { ...testInstance.cards[0]!, key: 'slab', name: 'Slab', stack: 1, reaches: ['post' as const], surface: { limitKey: 'slab.limit', mostLive: 48, coats: { line: 20, most: 40 }, validateDraw: check, validateWash: checkWash } } as unknown as CardRules;
   const surfaced = { ...testInstance, cards: [slab], settings: { ...testInstance.settings, cardSettings: { 'slab.limit': 40 } } };
   const slabUi = (extra: Partial<CardUi> = {}) => [cardUi('slab', { describeDraw: (p) => (typeof p.colors === 'string' ? p.colors : ''), logDraw: { verb: 'tagged', noun: 'tag', nouns: 'tags', surface: 'the wall' }, ...extra })];
 
@@ -2513,11 +2675,18 @@ describe('a surface play\'s tab', () => {
     fake.clock.advance(60_000);
     const play = fake.seed.card(gloomba, post, 'slab', { message: 'a wall' });
     const as = async (account: Id, run: () => Promise<unknown>) => { fake.signInAs(account); fake.clock.advance(60_000); const a = await run() as { ok: boolean }; expect(a.ok).toBe(true); };
-    /* Old tags, painted over wholly by the next one at the same cells. */
-    for (let i = 0; i < oldOnes; i++) await as(third, () => fake.draw(play, gloomba, { strokes: [stroke(0.8, 0.02)], colors: 'black' }));
-    await as(other, () => fake.draw(play, spritey, { strokes: [stroke(0.8, 0.06)], colors: 'white' }));
+    /* Old tags, washed off wholly (two passes each) before the next ones are drawn. */
+    for (let i = 0; i < oldOnes; i++) {
+      let old = '';
+      await as(third, async () => { const r = await fake.draw(play, gloomba, { strokes: [stroke(0.5, 0.02)], colors: 'black' }); old = (r as { value: { id: Id } }).value.id; return r; });
+      await as(other, () => fake.wash(play, spritey, pass(old, 0.5)));
+      await as(other, () => fake.wash(play, spritey, pass(old, 0.5)));
+    }
+    let white = '';
+    await as(other, async () => { const r = await fake.draw(play, spritey, { strokes: [stroke(0.8, 0.06)], colors: 'white' }); white = (r as { value: { id: Id } }).value.id; return r; });
     await as(third, () => fake.draw(play, gloomba, { strokes: [stroke(0.2, 0.06)], colors: 'pink and lime' }));
-    await as(other, () => fake.wash(play, spritey, { strokes: [stroke(0.8, 0.02)] }));
+    /* One pass along the white tag's row: it is thinned, not cleared, so it keeps all its cells. */
+    await as(other, () => fake.wash(play, spritey, pass(white, 0.8)));
     fake.signInAs(me);
     return { fake, thread, play };
   }
@@ -2534,8 +2703,8 @@ describe('a surface play\'s tab', () => {
     const box = await openSlab(await wall());
     await waitFor(() => expect(draws(box)).toHaveLength(3));
     const [white, pink, washed] = draws(box).map(said);
-    /* Spritey's white tag covered 600 cells and the wash took 200 back: 400 are still its own. Gloomba's pink tag owns its 600. */
-    expect(white).toMatch(/^Spritey · .+ · white · 4% of the wall$/u);
+    /* Spritey's white tag covered 600 cells and one pass thinned it without clearing a cell: all 600 are still its own, as Gloomba's pink tag's 600 are. */
+    expect(white).toMatch(/^Spritey · .+ · white · 6% of the wall$/u);
     expect(pink).toMatch(/^Gloomba · .+ · pink and lime · 6% of the wall$/u);
     expect(washed).toMatch(/^Spritey · .+ · washed$/u);
     expect(draws(box).map((r) => r.getAttribute('data-kb-surface-act'))).toHaveLength(3);
@@ -2555,12 +2724,12 @@ describe('a surface play\'s tab', () => {
   test('says how many older draws are no longer live, in the card\'s words', async () => {
     const box = await openSlab(await wall(2));
     await waitFor(() => expect(draws(box)).toHaveLength(3));
-    expect(within(box).getByText('and 2 older tags, washed or painted over')).toBeInTheDocument();
+    expect(within(box).getByText('and 2 older tags, washed off')).toBeInTheDocument();
   });
   test('says one older draw in the singular, and nothing where none left the list', async () => {
     const one = await openSlab(await wall(1));
     await waitFor(() => expect(draws(one)).toHaveLength(3));
-    expect(within(one).getByText('and 1 older tag, washed or painted over')).toBeInTheDocument();
+    expect(within(one).getByText('and 1 older tag, washed off')).toBeInTheDocument();
   });
   test('adds no older line where every draw is live', async () => {
     const box = await openSlab(await wall(0));
@@ -2570,8 +2739,8 @@ describe('a surface play\'s tab', () => {
   test('the engine\'s own words stand where the card gives none, and name no card\'s', async () => {
     const box = await openSlab(await wall(2), [cardUi('slab')]);
     await waitFor(() => expect(draws(box)).toHaveLength(3));
-    expect(draws(box).map(said).map((t) => t.replace(/^(\w+) · .+? · /u, '$1 · '))).toEqual(['Spritey · 4% of the surface', 'Gloomba · 6% of the surface', 'Spritey · washed']);
-    expect(within(box).getByText('and 2 older drawings, washed or painted over')).toBeInTheDocument();
+    expect(draws(box).map(said).map((t) => t.replace(/^(\w+) · .+? · /u, '$1 · '))).toEqual(['Spritey · 6% of the surface', 'Gloomba · 6% of the surface', 'Spritey · washed']);
+    expect(within(box).getByText('and 2 older drawings, washed off')).toBeInTheDocument();
   });
   test('a tab of a card with no surface has no such rows', async () => {
     width(false);
@@ -2943,7 +3112,7 @@ describe('a spent kind', () => {
   const rowOf = (id: Id) => lens().querySelector<HTMLElement>(`[data-kb-play="${id}"]`)!;
   /** The view a kind's effect last gave, as the page holds it: it keeps saying so after its plays end. */
   const smoking = { progress: null, state: 'Smoke over the words', ends: 'Ends in the smoke.', yours: false, controls: [], notes: {} };
-  type Spec = { readonly id: string; readonly ends?: 'past' | 'older' | 'ahead'; readonly reversed?: true; readonly untaken?: true };
+  type Spec = { readonly id: string; readonly ends?: 'past' | 'older' | 'ahead'; readonly reversed?: true; readonly opened?: true | { readonly did: 'landed' | 'returned' | 'given'; readonly inside: { readonly card: string } | { readonly gear: string }; readonly why?: string }; readonly untaken?: true };
   const gimmicked = { ...instance, cards: instance.cards.map((c) => (c.key === 'k2' ? { ...c, play: 'use' as const, gimmick: { kind: 'noQuote' as const }, lasts: { unit: 'day' as const, count: 7 } } : c)) };
   const keeper = { ...instance, cards: instance.cards.map((c) => (c.key === 'k2' ? { ...c, keeps: true as const } : c)) };
   /** The kind's plays drawn by the marks, from Acts as the page would write them, each end 'past' (an hour ago), 'older' (two hours ago) or 'ahead'; the stub view set on the kind when asked. */
@@ -2958,10 +3127,16 @@ describe('a spent kind', () => {
       return { ...base, id: p.id, kind: 'card' as const, payload, currentPayload: payload, ...(p.untaken ? { untaken: true } : {}) };
     }));
     store.add(specs.filter((p) => p.reversed).map((p) => ({ ...base, id: `${p.id}-end`, kind: 'card_end' as const, targetActId: p.id, payload: { why: 'reversed', by: 'admin' }, currentPayload: {} })));
+    /* The author's own open: the post's author is Gloomba here, and the box's giver is Spritey. An older open names nothing of what was inside. */
+    store.add(specs.filter((p) => p.opened).map((p) => {
+      const o = p.opened;
+      const payload = o === true || o === undefined ? { box: p.id, did: 'landed', gift: 'gift', why: null } : { box: p.id, did: o.did, how: o.did === 'landed' ? 'spring' : 'give', inside: o.inside, gift: null, why: o.why ?? null };
+      return { ...base, character: w.gloomba, id: `${p.id}-open`, kind: 'open_gift' as const, targetActId: p.id, payload, currentPayload: {} };
+    }));
     store.setBilling(w.second, specs.map((p) => p.id));
     if (opts.view) store.setView(w.second, 'k2', smoking);
     const inst = opts.instance ?? instance;
-    renderIn(w.fake, <LensProvider><PostMarks post={w.second} plays={store} to="/post" nameOf={() => 'Spritey'} faceOf={() => null} tallies={createTallies()} mine={createMine()} compare={false} moments={false} onSpin={() => {}} {...(opts.then ? { then: opts.then } : {})} /></LensProvider>, { path: '/', instance: inst, cards });
+    renderIn(w.fake, <LensProvider><PostMarks post={w.second} plays={store} to="/post" nameOf={(c) => (c === w.gloomba ? 'Gloomba' : 'Spritey')} faceOf={() => null} tallies={createTallies()} mine={createMine()} compare={false} moments={false} onSpin={() => {}} {...(opts.then ? { then: opts.then } : {})} /></LensProvider>, { path: '/', instance: inst, cards });
     return { w, at };
   }
   const openMark = async () => { await userEvent.click(await screen.findByRole('button', { name: /^Card 2, \d plays?/u })); };
@@ -3023,6 +3198,83 @@ describe('a spent kind', () => {
     expect(heading()).toBe(endedWords());
     expect(endsLine()).toBeNull();
     expect(problems()).toEqual([]);
+  });
+
+  test('a kind whose plays were all opened by their post\'s author says so in plain words, never as an admin\'s end (#1269)', async () => {
+    width(false);
+    strip([{ id: 'o', opened: true }]);
+    await openMark();
+    expect(heading()).toBe(openedWords());
+    expect(heading()).not.toBe(endedWords());
+    await userEvent.click(whoButton());
+    await unfold('o');
+    expect(lens().textContent).not.toContain(endedWords());
+    expect(rowOf('o').textContent).toContain(openedWords());
+    expect(endsLine()).toBeNull();
+    expect(problems()).toEqual([]);
+  });
+
+  /** The instance's own gear, which the engine names by key alone. */
+  const geared = { ...instance, gear: [{ key: 'top-hat', name: 'Top Hat', line: 'Tall.', rarity: 'common' as const }] };
+  const when = dayAndTime('2026-10-01T00:00:00Z');
+  const said = async (opened: Spec['opened']) => {
+    width(false);
+    strip([{ id: 'o', opened }], { instance: geared });
+    await openMark();
+    await userEvent.click(whoButton());
+    await unfold('o');
+    return rowOf('o').textContent;
+  };
+
+  test('an opened box says what it held and how it came out, in each of four lines (gear in the giftbox, section 4)', async () => {
+    expect(await said({ did: 'landed', inside: { card: 'k1' } })).toContain(`Opened by Gloomba, ${when}: it held Card 1, played on this post.`);
+    cleanup();
+    expect(await said({ did: 'returned', inside: { card: 'k1' }, why: 'the post is warded' })).toContain(`Opened by Gloomba, ${when}: it held Card 1, which could not land: the post is warded. It went back to Spritey.`);
+    cleanup();
+    expect(await said({ did: 'returned', inside: { card: 'k1' }, why: 'the post is warded.' })).toContain(`which could not land: the post is warded. It went back to Spritey.`);
+    cleanup();
+    expect(await said({ did: 'returned', inside: { card: 'k1' } })).toContain(`Opened by Gloomba, ${when}: it held Card 1, which could not land. It went back to Spritey.`);
+    cleanup();
+    expect(await said({ did: 'given', inside: { card: 'k1' } })).toContain(`Opened by Gloomba, ${when}: it held Card 1, given to Gloomba.`);
+    cleanup();
+    expect(await said({ did: 'given', inside: { gear: 'top-hat' } })).toContain(`Opened by Gloomba, ${when}: it held Top Hat, given to Gloomba.`);
+  });
+
+  test('a card or a gear the instance no longer has is not named by its raw key', async () => {
+    const card = await said({ did: 'landed', inside: { card: 'gone-card' } });
+    expect(card).toContain('it held a card no longer in the game, played on this post.');
+    expect(card).not.toContain('gone-card');
+    cleanup();
+    const gear = await said({ did: 'given', inside: { gear: 'gone-gear' } });
+    expect(gear).toContain('it held a piece of gear no longer in the game, given to Gloomba.');
+    expect(gear).not.toContain('gone-gear');
+  });
+
+  test('an opened gear box keeps its mark, and its row can be reacted to', async () => {
+    width(false);
+    strip([{ id: 'o', opened: { did: 'given', inside: { gear: 'top-hat' } } }], { instance: geared });
+    await openMark();
+    await userEvent.click(whoButton());
+    await unfold('o');
+    expect(within(rowOf('o')).getByRole('button', { name: 'React' })).toBeInTheDocument();
+    expect(problems()).toEqual([]);
+  });
+
+  test('an open from before the Act named what was inside says only who opened it', async () => {
+    expect(await said(true)).toContain(openedWords());
+  });
+
+  test('a kind of an opened box and one an admin ended is over, and each play says its own end', async () => {
+    width(false);
+    strip([{ id: 'o', opened: true }, { id: 'r', reversed: true }]);
+    await openMark();
+    expect(heading()).toBe('Over');
+    await userEvent.click(whoButton());
+    await unfold('o');
+    await unfold('r');
+    expect(rowOf('o').textContent).toContain(openedWords());
+    expect(rowOf('o').textContent).not.toContain(endedWords());
+    expect(rowOf('r').textContent).toContain(endedWords());
   });
 
   test('a kind whose plays all did not take says so in its heading, with no way out', async () => {
@@ -3538,6 +3790,21 @@ describe('the kinds grid', () => {
     expect(within(row).getAllByRole('tab').filter((t) => t.getAttribute('aria-selected') === 'true')).toHaveLength(1);
     expect(lens().querySelector('[role="tabpanel"]')).toHaveAttribute('aria-labelledby', within(lens()).getByRole('button', { name: 'All 12' }).id);
     expect(within(lens()).queryByRole('button', { name: /plays? · / })).toBeNull();
+  });
+
+  /* The grid is the tab row laid out: each entry carries the icon its tab carries, as decoration beside its name. */
+  test('each entry shows its card\'s icon, as its tab does, and its name stays its label', async () => {
+    const row = await opened();
+    overflow(row, true);
+    const iconOfTab = new Map(within(row).getAllByRole('tab').map((t) => [t.textContent!, t.querySelector('.kb-lens-tab-icon')?.getAttribute('src')]));
+    await userEvent.click(await within(lens()).findByRole('button', { name: 'All 12' }));
+    for (const li of entries()) {
+      const name = li.querySelector('.kb-lens-kind-name')!.textContent!;
+      const icon = li.querySelector<HTMLElement>('img.kb-lens-tab-icon');
+      expect(icon).not.toBeNull();
+      expect(icon).toHaveAttribute('alt', '');
+      expect(icon!.getAttribute('src')).toBe(iconOfTab.get(name));
+    }
   });
 
   test('choosing an entry opens its tab, hides the grid and puts focus on the tab', async () => {

@@ -58,10 +58,11 @@ with the task it touched, so that gaps can be counted.
 ## Review, inside this session
 
 1. Per task: a spec reviewer (does the code do what the plan's task says, no less and no more?) and a quality reviewer
-   (is it correct, tested, and written like the code around it?). Each is a subagent, never the task's implementer,
-   with a prompt you write for that task: the task's text, the diff, and what to report. The spec review passes
-   before the quality review starts; each finding is fixed and that reviewer reads again until it reports none, for
-   at most 3 re-reads; after the third, tell the owner what is still open.
+   (is it correct, tested, and written like the code around it, and does every string a player reads that it adds or
+   changes pass `specs/player-copy.md`?). Each is a subagent, never the task's implementer, with a prompt you write for
+   that task: the task's text, the diff, and what to report. The spec review passes before the quality review starts;
+   each finding is fixed and that reviewer reads again until it reports none, for at most 3 re-reads; after the third,
+   tell the owner what is still open.
 2. Poisons: for each check, apply the defect it exists to catch, record the red run in the PR, then make it pass.
 3. One final review of the whole branch by a fresh subagent on Opus, never the builder. It starts once the PR is ready
    and CI is green on the head it will read, so a CI fix never buys a second review. Its brief is the PR number, the
@@ -120,7 +121,7 @@ order:
    | a validator on a model's output | it trims a bound overshot and rejects only what cannot be repaired ("A validator tighter than the schema") | |
    | an effect drawn on a post | it fills the content area the post is shown in border to border (the post's body in a thread, the ORIGIN box under its band), or leaves it on purpose; the words' box alone is never its container ("An effect fills the post, border to border") | |
    | a card or game effect meant to be tough to get through | its accessible path costs about what the effect costs; the forum around it meets the usual standards ("An accessible path costs what the obstacle costs") | |
-   | words a player reads | in character they may bluff; in the player's own log and out of character they are true and plain ("The fiction may lie; the log never does") | |
+   | words a player reads | in character they may bluff; in the player's own log and out of character they are true and plain ("The fiction may lie; the log never does"); words the developer persona speaks follow instances/divided-world/voice/gabe.md | |
 4. **Across tasks.** Where one task's code calls or relies on another's, each holds to what the other assumes; each
    per-task reviewer read one task.
 5. **The plan's `Review focus`.** Each line of it, where the plan has one.

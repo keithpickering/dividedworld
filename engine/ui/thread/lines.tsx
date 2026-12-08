@@ -20,8 +20,10 @@ import { sameYear } from '../postbit/dates.ts';
 import { Link } from '../router.tsx';
 import { ThreadCtx, useThread } from './context.ts';
 import { useCharacter, useKnownAct, useLocated } from './locate.tsx';
-import { Byline, Mini } from '../mini.tsx';
+import { mentionOf } from './mention.tsx';
+import { Byline, CharacterLink, Mini } from '../mini.tsx';
 import { pageOf, threadHref } from './pages.ts';
+import { BoardButton } from '../button/BoardButton.tsx';
 
 /** "Oct 29, 2026, 9:14 PM"; on a phone (`dropYear`) a date in the current year, by `nowMs`, is "Oct 29, 9:14 PM". */
 export function when(iso: string): string;
@@ -77,6 +79,9 @@ export function QuoteHead({ of }: { readonly of: QuoteOf }) {
   return of.act === null ? <CounterfeitHead user={of.user} name={of.name} /> : <ForgedHead key={of.act} act={of.act} />;
 }
 export const quoteHead = (q: QuoteOf): ReactNode => <QuoteHead of={q} />;
+
+/** A mention's drawing lives in mention.tsx, a module of its own so a signature (postbit) can draw one without importing the thread's lines. */
+export { mentionOf };
 
 /** What names a post to a reader who reports one of its versions: its number and its author's name, as the post's own head says them. */
 export interface PostAbout { readonly seq: number | null; readonly name: string }
@@ -141,7 +146,7 @@ function Versions({ post, about }: { readonly post: Id; readonly about: PostAbou
         const last = i === versions.length - 1;
         const which = i === 0 ? 'Original' : `Edit ${i}`;
         const hidden = versionHidden(v);
-        const words = <BbCode text={text(v.payload.body)} quoteHead={quoteHead} forged={forgedList(v.payload)} />;
+        const words = <BbCode text={text(v.payload.body)} quoteHead={quoteHead} mention={mentionOf} forged={forgedList(v.payload)} />;
         /* Only the version's own rows are drawn: a version with none for a play draws none for it. */
         const written = tails ? resolveWritten(tails.rows, ids, v.id, 'version') : null;
         return (
@@ -155,7 +160,7 @@ function Versions({ post, about }: { readonly post: Id; readonly about: PostAbou
                 <>
                   <ReportLink post={post} version={v.id} kicker={`${named}, ${last ? 'current version' : which.toLowerCase()}`} className="kb-report-row-link kb-small" ariaLabel={`Report to admins: ${about?.seq == null ? '' : `post #${about.seq}, `}${which.toLowerCase()}`} />
                   {tails && written && written.size > 0
-                    ? <VersionEffects post={versions[0]!} version={v.id} plays={tails.plays} written={written} {...(nameOf ? { nameOf } : {})}>{words}</VersionEffects>
+                    ? <VersionEffects post={versions[0]!} version={v.id} {...(typeof v.currentPayload.body === 'string' ? { body: v.currentPayload.body } : {})} plays={tails.plays} written={written} {...(nameOf ? { nameOf } : {})}>{words}</VersionEffects>
                     : words}
                 </>
               )}
@@ -171,7 +176,7 @@ export function useHistory(post: Id, about?: PostAbout): { readonly button: Reac
   const [open, setOpen] = useState(false);
   const id = `history-${post}`;
   return {
-    button: <button type="button" className="kb-button" data-kb-size="small" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>History</button>,
+    button: <BoardButton glyph="history" type="button" size="small" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>History</BoardButton>,
     panel: <div id={id}>{open && <Versions post={post} about={about} />}</div>,
   };
 }
@@ -190,24 +195,26 @@ export function UnmaskLine({ act, name }: { readonly act: Act; readonly name: st
 }
 
 /**
- * An announcement (the season-end design, section 4): the character's own Act, saying what its player chose to make public of a debut or a Turn
+ * An announcement (the season-end design, section 4): the character's own Act, saying what its player chose to make public of a Turn (or, in older Acts, a debut)
  * and nothing more. The class names are the instance's own. A class the Act does not name stays unnamed here, as it is everywhere.
  */
-export function announceWords(what: string, was: string, to: string, className: (key: string) => string): string {
+export function announceWords(what: string, was: string, to: string, className: (key: string) => string, ahead = false): string {
   if (what === 'debut') {
     const named = to === '' ? '' : className(to);
     return named === '' ? 'debuts.' : `debuts as ${/^[aeiou]/iu.test(named) ? 'an' : 'a'} ${named}.`;
   }
-  if (was !== '' && to !== '') return `has Turned from ${className(was)} to ${className(to)}.`;
-  if (was !== '') return `has Turned, leaving ${className(was)}.`;
-  if (to !== '') return `has Turned to ${className(to)}.`;
-  return 'has Turned.';
+  const turned = was !== '' && to !== '' ? `has Turned from ${className(was)} to ${className(to)}.`
+    : was !== '' ? `has Turned, leaving ${className(was)}.`
+    : to !== '' ? `has Turned to ${className(to)}.`
+    : 'has Turned.';
+  /* A Turn announced ahead of its settlement (0435) says so; one written at a settlement, an older Act, says only what happened. */
+  return ahead ? `${turned} It takes effect at the next settlement.` : turned;
 }
 
 export function AnnounceLine({ act, name }: { readonly act: Act; readonly name: string }) {
   const { instance } = useKayfa();
   const className = (key: string) => instance.classes.find((c) => c.key === key)?.name ?? key;
-  return <p className="kb-act-line">{name} {announceWords(text(act.payload.what), text(act.payload.was), text(act.payload.class), className)}</p>;
+  return <p className="kb-act-line">{name} {announceWords(text(act.payload.what), text(act.payload.was), text(act.payload.class), className, act.payload.ahead === true)}</p>;
 }
 
 /** The plain record that a move is over, in the engine's words and never the Boss's (the log never lies): how it ended, by whom. */
@@ -230,5 +237,5 @@ export { Debuts };
 
 /** The words of The System's own post: the tally of a settlement, or the season's reveal (engine/ui/reveal/). */
 export function SystemPost({ act }: { readonly act: Act }) {
-  return act.kind === 'reveal' ? <RevealPost act={act} quoteHead={quoteHead} /> : <TallyPost act={act} quoteHead={quoteHead} />;
+  return act.kind === 'reveal' ? <RevealPost act={act} quoteHead={quoteHead} mention={mentionOf} /> : <TallyPost act={act} quoteHead={quoteHead} mention={mentionOf} />;
 }

@@ -7,6 +7,7 @@ import { DEFAULT_PREFERENCES, type Answer, type Preferences, type PreferencesPat
 import { Smoke } from '../glass/Smoke.tsx';
 import { Page } from '../glass/Page.tsx';
 import { applyAppearance } from '../appearance.ts';
+import { ALERT_KINDS } from '../../rules/alerts.ts';
 import { buildWorld, holdReads, renderIn, testGlass } from '../test-world.tsx';
 import { SIGNED_OUT_DOC } from '../screen-docs.ts';
 import { SettingsScreen } from './Settings.tsx';
@@ -98,6 +99,13 @@ describe('Settings, as board 11 draws it', () => {
     expect(offered('Smoke')).toEqual(['Full', 'Low', 'Off']);
     expect(offered('Contrast')).toEqual(['Standard', 'High']);
     expect(offered('Text size')).toEqual(['100%', '125%', '150%', '200%']);
+    /* The sentences under the choices, in the words the copy pass settled. */
+    expect(screen.getByText('How much cloud sits behind the glass. Text is readable at every setting.')).toBeInTheDocument();
+    expect(screen.queryByText(/Off leaves plain black/u)).toBeNull();
+    expect(screen.getByText('High puts solid black behind every line of text on the glass and lifts it all to at least 7:1.')).toBeInTheDocument();
+    expect(screen.queryByText(/The smoke stays at the edges/u)).toBeNull();
+    expect(screen.getByText('Applies to the board and the glass together, and nothing is cut off at any size.')).toBeInTheDocument();
+    expect(screen.queryByText(/Past 150% the glass folds/u)).toBeNull();
     expect(offered('Brighter effects')).toEqual(['Off', 'On']);
     expect(screen.getByText('Let card effects on posts use their full colors, even below the usual contrast standard. Some posts may be harder to read.')).toBeInTheDocument();
     /* The board's look is its own section now (Settings › The board), not a row here. */
@@ -174,7 +182,7 @@ describe('Settings, as board 11 draws it', () => {
     open(w.fake);
     await screen.findByRole('radiogroup', { name: 'Posts' });
     await userEvent.click(radio('Posts', 'Stacked'));
-    expect(await screen.findByRole('alert')).toHaveTextContent('the postbit is side or stacked');
+    expect(await screen.findByRole('alert')).toHaveTextContent('The postbit is side or stacked');
     expect(radio('Posts', 'Side by side')).toBeChecked();
   });
 
@@ -202,7 +210,7 @@ describe('Settings, as board 11 draws it', () => {
     await waitFor(() => expect(calls).toHaveLength(2));
     expect(calls[1]!.patch).toEqual({ motion: 'reduce' });
     calls[1]!.settle({ ok: true, value: { ...DEFAULT_PREFERENCES, motion: 'reduce' } });
-    expect(await screen.findByRole('alert')).toHaveTextContent('the smoke is full, low or off');
+    expect(await screen.findByRole('alert')).toHaveTextContent('The smoke is full, low or off');
     expect(radio('Smoke', 'Full')).toBeChecked();
     expect(radio('Motion', 'Off')).toBeChecked();
     expect(document.documentElement.getAttribute('data-kb-motion')).toBe('reduce');
@@ -222,7 +230,7 @@ describe('Settings, as board 11 draws it', () => {
     expect(says).toMatch(/Off hides every tip and card note\./u);
     expect(says).toMatch(/On shows the ones you have not read yet\./u);
     expect(says).toMatch(/Show tips again also brings back the ones you have read/u);
-    expect(says).toMatch(/Replay the HUD tour shows the three steps of the tour again/u);
+    expect(says).toMatch(/Replay the HUD tour shows the tour again and turns tips on/u);
   });
 
   test('the switch off skips the tips, on resumes them without forgetting, and the screen says it saved', async () => {
@@ -263,11 +271,11 @@ describe('Settings, as board 11 draws it', () => {
     open(w.fake);
     const tips = await screen.findByRole('switch', { name: 'Tips' });
     await userEvent.click(tips);
-    expect(await screen.findByRole('alert')).toHaveTextContent('try again later');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Try again later');
     expect(tips).toBeChecked();
     w.fake.restoreTips = async () => ({ ok: false, error: 'not now' });
     await userEvent.click(screen.getByRole('button', { name: 'Show tips again' }));
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('not now'));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Not now'));
   });
 
   test('the switch clicked off and on again with the first save held: the switch shows each click at once and the account ends on', async () => {
@@ -496,6 +504,7 @@ describe('Settings › Notifications', () => {
   const WORDS: readonly (readonly [string, string])[] = [
     ['Quotes', 'A post quotes one of your characters.'],
     ['Words put in your mouth', "A post quotes one of your characters with words that aren't in the post it points to."],
+    ['Mentions', 'A post names one of your characters.'],
     ['Cards on yours', 'A card is played on one of your posts.'],
     ['Cards an admin ended', 'An admin ended a card one of your characters played.'],
     ['Traps that hit', 'A face-down card struck one of your posts, or a trap caught a card you cast.'],
@@ -503,7 +512,9 @@ describe('Settings › Notifications', () => {
     ['Trophies', 'One of your characters is given a trophy.'],
     ['Belts lost', 'One of your characters loses a belt to another.'],
     ['Belts back', 'One of your characters holds a belt again after an admin took a taker\'s award back.'],
-    ['Rulings', 'A ruling lands on one of your characters.'],
+    ['Rulings', 'A Mod Bot, the Boss or an admin rules on one of your characters.'],
+    ['Gifts', 'A gift is given to a drive on one of your characters\' posts.'],
+    ['Code of conduct', 'An admin hides or brings back one of your posts.'],
     ['Settlements', 'A settlement is in and moved your characters.'],
     ['Updates', 'The developer posts an update.'],
     ['Followed threads', 'A thread you follow has new posts.'],
@@ -519,6 +530,8 @@ describe('Settings › Notifications', () => {
     renderIn(fake, <LoadedSettings />, { path: at, settings: { toastDefaults: ['quote', 'hint'] } });
     expect(await screen.findByRole('heading', { level: 2, name: 'Notifications' })).toBeInTheDocument();
     expect(screen.getAllByRole('switch').map((el) => el.getAttribute('aria-label') ?? el.closest('.kb-acct-row')?.querySelector('h3')?.textContent)).toEqual(WORDS.map(([n]) => n));
+    /* One switch for every kind of alert the engine has, so a kind added later cannot go without one. */
+    expect(screen.getAllByRole('switch')).toHaveLength(ALERT_KINDS.length);
     for (const [name, sentence] of WORDS) {
       expect(kindSwitch(name)).toHaveAccessibleDescription(expect.stringContaining(sentence));
       const on = name === 'Quotes' || name === 'Hints';
@@ -579,7 +592,7 @@ describe('Settings › Notifications', () => {
     renderIn(w.fake, <LoadedSettings />, { path: at, settings: { toastDefaults: ['quote'] } });
     await screen.findByRole('switch', { name: 'Hints' });
     await userEvent.click(kindSwitch('Hints'));
-    expect(await screen.findByRole('alert')).toHaveTextContent('not a kind of alert: hint');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Not a kind of alert: hint');
     expect(kindSwitch('Hints')).not.toBeChecked();
   });
 
@@ -732,7 +745,7 @@ describe('Settings › Accessibility › Tilt', () => {
     device(ask);
     localStorage.setItem('kb-tilt-device', 'denied');
     const { sw } = await opened('on');
-    expect(says(sw)).toBe('Your browser said no, so shiny cards follow your scrolling instead. To change that, allow motion and orientation access for this site in your browser\'s settings, then turn this on again.');
+    expect(says(sw)).toBe('Your browser said no. To change that, allow motion and orientation access for this site in your browser\'s settings, then turn this on again.');
     expect(ask).not.toHaveBeenCalled();
     /* Turning it off and on again is two taps, and the second asks. */
     await userEvent.click(sw);
@@ -746,15 +759,21 @@ describe('Settings › Accessibility › Tilt', () => {
     try {
       const { sw } = await opened('on');
       await act(async () => { await vi.advanceTimersByTimeAsync(1100); });
-      expect(says(sw)).toBe('This device doesn\'t report tilt, so shiny cards follow your scrolling and your pointer instead.');
+      expect(says(sw)).toBe('This device doesn\'t report tilt.');
     } finally { vi.useRealTimers(); }
+  });
+
+  test('off: the switch says so in one word', async () => {
+    device();
+    const { sw } = await opened('off');
+    expect(says(sw)).toBe('Off.');
   });
 
   test('held while motion is reduced', async () => {
     device();
     root.setAttribute('data-kb-motion', 'reduce');
     const { sw } = await opened('on');
-    expect(says(sw)).toBe('Off while motion is reduced. Shiny cards hold their light still.');
+    expect(says(sw)).toBe('Off while motion is reduced.');
     expect(tiltState('on')).toBe('held');
   });
 
@@ -908,7 +927,7 @@ describe('Settings › Sound', () => {
       expect(within(group(g)).getAllByRole('radio').map((r) => r.closest('label')?.textContent)).toEqual(['Off', 'On']);
       expect(radio(g, 'Off')).toBeChecked();
     }
-    expect(screen.getByText('Sounds that cards and other game effects make on the board. Every one is also shown as a caption at the bottom of the screen.')).toBeInTheDocument();
+    expect(screen.getByText('Sounds that cards and other game effects make on the board. Every one is also shown as a caption. An iPhone set to silent keeps them silent.')).toBeInTheDocument();
     expect(screen.getByText('Sounds the board itself makes, apart from the game.')).toBeInTheDocument();
     expect(screen.queryByText(/This forum has none yet/u)).toBeNull();
     expect(screen.queryByRole('slider')).toBeNull();

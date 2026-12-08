@@ -16,6 +16,7 @@ import type { Instance } from './types.ts';
 import { normalizePronouns, pronounProblems, type PronounSet } from './pronouns.ts';
 import { emojiOfKey } from './emoji.ts';
 import { pollDraftProblems, type PollSettings } from './polls.ts';
+import { NAME_MAX_LENGTH } from './name-limit.ts';
 import { OLD_VOICE_OFF, REACHES, casterMessage, listed, reachesOf, withheld, type Play, type Reach, type SetConditions } from './cards.ts';
 
 /**
@@ -46,8 +47,8 @@ const length = (s: string) => [...s].length;
 /** Blank: JavaScript's whitespace and line terminators, and the zero-width characters; the SQL's own set is the same (supabase/migrations/0005_actions.sql). */
 const BLANK = /^[\s\u200b-\u200d\u2060]*$/u;
 
-/** The longest a character's name may be, as the characters table holds it (supabase/migrations/0001_core.sql). */
-export const NAME_MAX_LENGTH = 40;
+/** The longest a character's name may be: name-limit.ts holds it, a leaf module so the parser can read it without a cycle. */
+export { NAME_MAX_LENGTH };
 /**
  * What a name may not hold, so that no character's name can be made to look like another's:
  * control, invisible, filler and direction characters, and any space but U+0020. The same set as
@@ -122,7 +123,9 @@ const reached = (r: Fields, instance: Instance, key: string, play: Exclude<Play,
   const lands = reachesOf(instance.cards.find((c) => c.key === key)!);
   if (!lands.includes(reach)) throw new Refused('reach', `this card lands on ${listed(lands)}`);
   if (reach === 'post') return {};
-  return { reach, ...(reach === 'character' ? { from_post: id(r, 'post') } : {}) };
+  /* A board card is written in a thread on its board: the one named, if any (SQL says what to do when none is: it has the board's name). */
+  const thread = reach === 'board' && play === 'cast' && r.boardThread !== undefined && r.boardThread !== null ? { in_board_thread: id(r, 'boardThread') } : {};
+  return { reach, ...(reach === 'character' ? { from_post: id(r, 'post') } : {}), ...thread };
 };
 
 /** The words a play of a card that replies is refused in when it carries no reply; play_card says the same of a reply with no letter or digit. */
@@ -143,7 +146,26 @@ const played = (r: Fields, instance: Instance, play: 'cast' | 'use'): Fields => 
   // A card that replies carries a post of the caster's, bounded as the post action bounds one; a Use and any other card carry none.
   const replies = play === 'cast' && instance.cards.find((c) => c.key === key)?.replies === true;
   const reply = replies ? { reply: replyText(r, instance.settings.postMaxLength), ...framing(r) } : {};
-  return { card: key, through, target, config: r.config ?? {}, message: r.message ?? '', ...reached(r, instance, key, play), ...firstDraw(r, instance, key), ...reply };
+  return { card: key, through, target, config: r.config ?? {}, message: r.message ?? '', ...reached(r, instance, key, play), ...firstDraw(r, instance, key), ...reply, ...(play === 'cast' ? wrapped(r) : {}) };
+};
+
+/**
+ * What a play wraps (design 1.4; gear in the giftbox), sent apart from the box's own `config` so it never joins the box's payload. It is one of three shapes (`Gift`, engine/rules/cards.ts): a card from the caster's hand to
+ * spring on the post with the caster's configuration of it, a card to give, or a piece of gear to give. Which card may be wrapped, its configuration and its price are the card's rules' to say (the act function, with
+ * `giftProblem`), and whether the caster holds it, or holds a free copy of the gear, is the database's.
+ */
+const wrapped = (r: Fields): { gift_card?: string; gift_config?: object; gift_how?: string; gift_gear?: string } => {
+  const g = r.gift;
+  if (g === undefined || g === null) return {};
+  const wrong = new Refused('gift', 'is a card to play or give, or a gear');
+  if (typeof g !== 'object' || Array.isArray(g)) throw wrong;
+  const { kind, card: key, config, how, gear } = g as Fields;
+  if (kind === 'gear') {
+    if (typeof gear !== 'string') throw wrong;
+    return { gift_how: 'give', gift_gear: gear };
+  }
+  if (kind !== 'card' || typeof key !== 'string' || typeof config !== 'object' || config === null || Array.isArray(config) || (how !== 'spring' && how !== 'give')) throw wrong;
+  return { gift_card: key, gift_config: config, gift_how: how };
 };
 
 /**
@@ -200,19 +222,6 @@ const pronouns = (r: Fields): PronounSet | null => {
   return normalizePronouns(lowered as unknown as PronounSet);
 };
 
-/**
- * A character's debut (supabase/migrations/0024_debuts.sql, 0028_loud_classes.sql): dropped `now`
- * or at the `tally`, `silent`, `announced`, or announced `with_class`; what a request leaves out is
- * the default given, where there is one.
- */
-const debut = (r: Fields, defaults?: { timing: string; loudness: string }): { timing: string; loudness: string } => {
-  const timing = r.timing ?? defaults?.timing;
-  if (timing !== 'now' && timing !== 'tally') throw new Refused('timing', 'a character drops now or debuts at the tally');
-  const loudness = r.loudness ?? defaults?.loudness;
-  if (loudness !== 'silent' && loudness !== 'announced' && loudness !== 'with_class') throw new Refused('loudness', 'a debut is silent, announced, or announced with its class');
-  return { timing, loudness };
-};
-
 /** A flag a request may leave out, which is then false. */
 const flag = (r: Fields, field: string): boolean => {
   const v = r[field] ?? false;
@@ -246,13 +255,22 @@ const drawing = (r: Fields): unknown => {
   return r.input;
 };
 
+/** A board named by its slug: a thread's start must name one. */
+const slug = (r: Fields): string => {
+  const board = r.board;
+  if (typeof board !== 'string' || !SLUG.test(board)) throw new Refused('board', 'is not a board');
+  return board;
+};
+
+/** A spin's or an apology's board, which may be left out (null too), so the server's default holds. */
+const boardSlug = (r: Fields): { board_slug?: string } => (r.board === undefined || r.board === null ? {} : { board_slug: slug(r) });
+
 /** Each action: the SQL function that writes it, and its arguments from the request. */
 const ACTIONS: Record<string, (r: Fields, instance: Instance) => Decided> = {
-  startThread: (r, { settings }) => {
-    const board = r.board;
-    if (typeof board !== 'string' || !SLUG.test(board)) throw new Refused('board', 'is not a board');
-    return { rpc: 'start_thread', args: { board_slug: board, through: id(r, 'character'), title: text(r, 'title', settings.titleMaxLength), body: text(r, 'body', settings.postMaxLength), ...framing(r), ...pollDraft(r, settings) } };
-  },
+  startThread: (r, { settings }) => ({
+    rpc: 'start_thread',
+    args: { board_slug: slug(r), through: id(r, 'character'), title: text(r, 'title', settings.titleMaxLength), body: text(r, 'body', settings.postMaxLength), ...framing(r), ...pollDraft(r, settings) },
+  }),
   post: (r, { settings }) => ({
     rpc: 'post',
     args: { in_thread: id(r, 'thread'), through: id(r, 'character'), body: text(r, 'body', settings.postMaxLength), quoting: optionalId(r, 'quote'), ...framing(r), ...pollDraft(r, settings) },
@@ -263,12 +281,12 @@ const ACTIONS: Record<string, (r: Fields, instance: Instance) => Decided> = {
   }),
   spin: (r, { settings }) => ({
     rpc: 'spin',
-    args: { origin: id(r, 'origin'), through: id(r, 'character'), title: text(r, 'title', settings.titleMaxLength), body: text(r, 'body', settings.postMaxLength, { mayBeEmpty: true }), at_post: optionalId(r, 'at'), ...framing(r) },
+    args: { origin: id(r, 'origin'), through: id(r, 'character'), title: text(r, 'title', settings.titleMaxLength), body: text(r, 'body', settings.postMaxLength, { mayBeEmpty: true }), at_post: optionalId(r, 'at'), ...framing(r), ...boardSlug(r) },
   }),
   // A barred character's apology (supabase/migrations/0130_bars_apologies.sql): the spin of the move's Act that bars it, with words of its own that the judge reads.
   apologize: (r, { settings }) => ({
     rpc: 'apologize',
-    args: { in_move: id(r, 'move'), through: id(r, 'character'), title: text(r, 'title', settings.titleMaxLength), body: text(r, 'body', settings.postMaxLength), ...framing(r) },
+    args: { in_move: id(r, 'move'), through: id(r, 'character'), title: text(r, 'title', settings.titleMaxLength), body: text(r, 'body', settings.postMaxLength), ...framing(r), ...boardSlug(r) },
   }),
   react: (r, { reactions }) => {
     const kind = r.kind;
@@ -286,14 +304,21 @@ const ACTIONS: Record<string, (r: Fields, instance: Instance) => Decided> = {
     // A Turn names the class it Turns from (`showFrom`), the one it Turns to (`showTo`), both or
     // neither (supabase/migrations/0028_loud_classes.sql); an older client's "revealed" is
     // announced, naming the class it Turns from.
-    if (r.loudness === 'revealed') return { rpc: 'turn', args: { through: id(r, 'character'), to_class: to, loudness: 'announced', show_from: true, show_to: false } };
+    if (r.loudness === 'revealed') return { rpc: 'turn', args: { through: id(r, 'character'), to_class: to, loudness: 'announced', show_from: true, show_to: false, in_thread: id(r, 'thread') } };
     const loudness = r.loudness;
     if (loudness !== 'silent' && loudness !== 'announced') throw new Refused('loudness', 'a Turn is silent or announced');
     const showFrom = flag(r, 'showFrom');
     const showTo = flag(r, 'showTo');
     if (loudness === 'silent' && (showFrom || showTo)) throw new Refused(showFrom ? 'showFrom' : 'showTo', 'a silent Turn names no class');
-    return { rpc: 'turn', args: { through: id(r, 'character'), to_class: to, loudness, show_from: showFrom, show_to: showTo } };
+    // An announced Turn is posted at once (supabase/migrations/0435), so it names its thread; a silent one is posted nowhere.
+    if (loudness === 'silent') {
+      if (r.thread !== undefined && r.thread !== null) throw new Refused('thread', 'a silent Turn is posted nowhere');
+      return { rpc: 'turn', args: { through: id(r, 'character'), to_class: to, loudness, show_from: showFrom, show_to: showTo } };
+    }
+    return { rpc: 'turn', args: { through: id(r, 'character'), to_class: to, loudness, show_from: showFrom, show_to: showTo, in_thread: id(r, 'thread') } };
   },
+  // A silent Turn waiting is announced and committed (0435 announce_turn): where, and which of its classes it names.
+  announceTurn: (r) => ({ rpc: 'announce_turn', args: { through: id(r, 'character'), in_thread: id(r, 'thread'), show_from: flag(r, 'showFrom'), show_to: flag(r, 'showTo') } }),
   withdrawTurn: (r) => ({ rpc: 'withdraw_turn', args: { through: id(r, 'character') } }),
   // A reveal of the character's own class (supabase/migrations/0027_unmask.sql): the class is read
   // where it is written, never taken from the request; the message is a caster's, plain and short.
@@ -343,9 +368,8 @@ const ACTIONS: Record<string, (r: Fields, instance: Instance) => Decided> = {
     if (typeof kind !== 'string' || !instance.classes.some((c) => c.key === kind)) throw new Refused('class', `there is no class ${JSON.stringify(kind)}`);
     const name = text({ name: typeof r.name === 'string' ? r.name.replace(/^ +| +$/g, '') : r.name }, 'name', NAME_MAX_LENGTH);
     if (NAME_HIDDEN.test(name)) throw new Refused('name', 'can hold letters, marks, digits, symbols and single spaces, nothing hidden');
-    return { rpc: 'create_character', args: { name, class: kind, ...debut(r, { timing: 'now', loudness: 'announced' }), pronouns: pronouns(r) } };
+    return { rpc: 'create_character', args: { name, class: kind, pronouns: pronouns(r) } };
   },
-  setDebut: (r) => ({ rpc: 'set_debut', args: { through: id(r, 'character'), ...debut(r) } }),
   createInvite: () => ({ rpc: 'create_invite', args: {} }),
   reissueInvite: (r) => {
     if (typeof r.invite !== 'number' || !Number.isSafeInteger(r.invite) || r.invite < 1) throw new Refused('invite', 'is not an invite');
@@ -358,6 +382,8 @@ const ACTIONS: Record<string, (r: Fields, instance: Instance) => Decided> = {
   },
   // An admin ends a card play (supabase/migrations/0092_card_end.sql): the player's own call, since only_admins reads the caller.
   reverseCard: (r) => ({ rpc: 'reverse_card', args: { play: id(r, 'play') } }),
+  // The post's author opens a present (supabase/migrations/0457_gift_boxes.sql, open_gift): the service's call for the account, as a play is; whose post it is and whether the gift lands are the database's to say.
+  openGift: (r) => ({ rpc: 'open_gift', args: { box: id(r, 'box') }, asService: true }),
   saveEffect: (r) => {
     if (typeof r.state !== 'object' || r.state === null) throw new Refused('state', 'is the effect\'s state, an object');
     return { rpc: 'save_effect_state', args: { through: id(r, 'character'), on_play: id(r, 'play'), state: r.state }, asService: true, needsCardOfPlay: true };

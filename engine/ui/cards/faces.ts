@@ -89,12 +89,6 @@ export const unknownFace = (key: string, back: BackLook | undefined): CardFace =
 export const refundedFace = (key: string, back: BackLook | undefined, refund: number): CardFace =>
   plainFace(key, `Withdrawn: refunded ${orbs(refund)} ${refund === 100 ? 'orb' : 'orbs'}.`, back);
 
-/** The server's words for a refusal, or the screen's own, said plainly: a capital and a stop (the server already names a price as orbs). */
-export function plainRefusal(error: string): string {
-  const said = error.charAt(0).toUpperCase() + error.slice(1);
-  return /[.!?]$/.test(said) ? said : `${said}.`;
-}
-
 /** The alignment as a tag reads it. */
 export const alignmentTag = (alignment: Alignment): string => alignment.charAt(0).toUpperCase() + alignment.slice(1);
 
@@ -126,7 +120,7 @@ const PLAIN: FaceArt = { color: 'var(--kb-glass-neon)', ink: 'var(--kb-glass-ink
 
 function extraOf(rules: CardRules, settings: Settings): number {
   try {
-    return Math.max(0, rules.playPrice(settings, { reach: 'post', act: '', kind: 'post', length: VERY_LONG, text: '', links: [] }, {}));
+    return Math.max(0, rules.playPrice(settings, { reach: 'post', act: '', kind: 'post', length: VERY_LONG, text: '', links: [] }, {}, []));
   } catch {
     return 0;
   }

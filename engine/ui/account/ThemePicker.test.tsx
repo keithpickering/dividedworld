@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { axeViolations, describeViolations } from '../a11y.ts';
 import { buildWorld, renderIn } from '../test-world.tsx';
 import { SettingsScreen } from './Settings.tsx';
+import { tileColumns } from './ThemePicker.tsx';
 
 /* The test world offers House (light and dark) and Sepia (light only), each with a preview whose banner token differs by mode. */
 const MARKS = ['data-kb-mode', 'data-kb-motion', 'data-kb-smoke-level', 'data-kb-contrast', 'data-kb-text-size', 'data-kb-glass-key'];
@@ -91,6 +92,17 @@ describe('Settings › The board', () => {
     expect(within(preview).getByText('Start a thread')).toBeInTheDocument();
   });
 
+  test('the preview carries the chosen theme\'s corners and heading font, for the miniature and the thumbs to draw', async () => {
+    const w = world();
+    open(w.fake);
+    await screen.findByRole('radiogroup', { name: 'Theme' });
+    const preview = banner().closest<HTMLElement>('.kb-tp-big')!;
+    expect(preview.style.getPropertyValue('--tp-radius')).toBe('test--kb-radius');
+    expect(preview.style.getPropertyValue('--tp-font-heading')).toBe('test--kb-font-heading');
+    /* each tile's thumb is drawn from its own theme's tokens too */
+    expect(document.querySelector<HTMLElement>('.kb-tp-thumb')!.style.getPropertyValue('--tp-radius')).toBe('test--kb-radius');
+  });
+
   test('the miniature\'s button wears the theme\'s own letter case, not one case for every theme', async () => {
     const w = world();
     open(w.fake);
@@ -105,13 +117,32 @@ describe('Settings › The board', () => {
     expect(preview.style.getPropertyValue('--tp-button-case')).toBe('none');
   });
 
+  test('the miniature\'s Start a thread wears the theme\'s creating face, as the board\'s opener does', async () => {
+    const w = world();
+    open(w.fake);
+    await screen.findByRole('radiogroup', { name: 'Theme' });
+    const preview = banner().closest<HTMLElement>('.kb-tp-big')!;
+    expect(preview.style.getPropertyValue('--tp-button')).toBe('test--kb-button-create-bg');
+    expect(preview.style.getPropertyValue('--tp-button-edge')).toBe('test--kb-button-create-edge');
+    expect(preview.style.getPropertyValue('--tp-button-fg')).toBe('test--kb-button-create-fg');
+  });
+
+  test('the miniature\'s button label stands upright inside a skewed button, as the board\'s does', async () => {
+    const w = world();
+    open(w.fake);
+    await screen.findByRole('radiogroup', { name: 'Theme' });
+    const preview = banner().closest<HTMLElement>('.kb-tp-big')!;
+    expect(within(preview).getByText('Start a thread').tagName).toBe('SPAN');
+    expect(readFileSync(join(process.cwd(), 'engine/ui/account/account.css'), 'utf8')).toMatch(/\.kb-tp-btn > span \{[^}]*transform: skewX\(calc\(-1 \* var\(--tp-button-skew, 0deg\)\)\)/u);
+  });
+
   test('a refused theme is put back', async () => {
     const w = world();
     w.fake.setPreferences = async () => ({ ok: false, error: 'the theme could not be saved' });
     open(w.fake);
     await screen.findByRole('radiogroup', { name: 'Theme' });
     await userEvent.click(tile(/^Sepia/u));
-    expect(await screen.findByRole('alert')).toHaveTextContent('the theme could not be saved');
+    expect(await screen.findByRole('alert')).toHaveTextContent('The theme could not be saved');
     expect(tile(/^House/u)).toBeChecked();
   });
 
@@ -122,5 +153,38 @@ describe('Settings › The board', () => {
     expect(describeViolations(await axeViolations(document.body))).toBe('');
     await userEvent.click(tile(/^Sepia/u));
     expect(describeViolations(await axeViolations(document.body))).toBe('');
+  });
+});
+
+describe('tileColumns: the tile row\'s column count at a width, at 120px a tile and 12px a gap', () => {
+  test.each([
+    [4, 658, 4], [4, 400, 2], [4, 1000, 4],
+    [5, 658, 5], [5, 400, 3], [5, 300, 2], [5, 780, 5],
+    [6, 780, 6], [6, 658, 3], [6, 585, 3], [6, 355, 2], [6, 820, 6],
+    [7, 820, 5], [7, 658, 5], [7, 1000, 7], [7, 400, 2],
+    [8, 658, 4], [8, 1100, 8], [8, 400, 2],
+  ])('%i tiles in %ipx take %i columns', (n, width, cols) => { expect(tileColumns(n, width)).toBe(cols); });
+
+  test('no row is ever one tile alone, for any count and width where two columns fit', () => {
+    /* Where every column count that fits leaves a lone tile (seven tiles where only two or three fit), the floor of two columns is kept. */
+    for (let n = 3; n <= 14; n++) for (let w = 252; w <= 1400; w += 7) {
+      const possible = Array.from({ length: n - 1 }, (_, i) => i + 2).some((k) => k * 120 + (k - 1) * 12 <= w && n % k !== 1);
+      const c = tileColumns(n, w);
+      expect(c, `${n} tiles in ${w}px`).toBeGreaterThanOrEqual(2);
+      if (possible) expect(n % c, `${n} tiles in ${w}px, ${c} columns`).not.toBe(1);
+    }
+  });
+
+  test('where two columns do not fit, the row is one column: even rows, no tile alone', () => {
+    expect(tileColumns(6, 251)).toBe(1);
+    expect(tileColumns(6, 252)).toBe(2);
+    expect(tileColumns(5, 200)).toBe(1);
+    expect(tileColumns(6, 300, 160, 12)).toBe(1);
+    expect(tileColumns(6, 332, 160, 12)).toBe(2);
+  });
+
+  test('the floor and the gap are the stylesheet\'s: three of 96px tiles with 8px gaps fit 304px', () => {
+    expect(tileColumns(6, 304, 96, 8)).toBe(3);
+    expect(tileColumns(6, 303, 96, 8)).toBe(2);
   });
 });

@@ -4,7 +4,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SMOKE, covered, extendTrail, fogAlpha, hardDiscs, hardOpen, holeRadius, maskAlpha, openness, strength, sweepAt, trailOpenness, type Clearing, type TrailPoint } from './smoke.ts';
+import { SMOKE, airedTop, covered, extendTrail, fogAlpha, hardDiscs, coveredForPress, hardOpen, holeRadius, maskAlpha, openness, strength, sweepAt, trailOpenness, type Clearing, type TrailPoint } from './smoke.ts';
 
 const near = (a: number, b: number, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} is not ${b}`);
 
@@ -253,4 +253,65 @@ test('hardDiscs lists a clearing at least half open and a trail point younger th
     assert.equal(hardOpen(d.x + R - 1, 100, [whole, justOpen, justShut, gone], [young, old], R, now), listed, `inside the rim at ${d.x}`);
     assert.equal(hardOpen(d.x + R, 100, [whole, justOpen, justShut, gone], [young, old], R, now), false, `at the rim at ${d.x}`);
   }
+});
+
+test('airedTop: 0 for no share, the share of the box for a saved one, the whole box for clean, at three box heights', () => {
+  for (const h of [200, 600, 1234]) {
+    assert.equal(airedTop(undefined, h), 0);
+    assert.equal(airedTop({}, h), 0);
+    near(airedTop({ aired: 0.25 }, h), h * 0.25);
+    near(airedTop({ aired: 0.9999 }, h), h * 0.9999);
+    assert.equal(airedTop({ clean: true }, h), h);
+  }
+});
+
+test('airedTop takes only what the card keeps: a share out of 0 to 1, a clean that is not true, a state that is no object and a box that is no size give 0', () => {
+  for (const bad of [{ aired: 0 }, { aired: 1 }, { aired: -0.5 }, { aired: NaN }, { aired: '0.5' }, { clean: false }, { clean: 'yes' }, null, 7, 'clean', []]) assert.equal(airedTop(bad, 600), 0, JSON.stringify(bad));
+  assert.equal(airedTop({ aired: 0.5 }, NaN), 0);
+  assert.equal(airedTop({ aired: 0.5 }, -10), 0);
+  assert.equal(airedTop({ clean: true }, 0), 0);
+});
+
+test('coveredForPress: false inside an open clearing\'s core, true on bare fog, true beyond the edge\'s half', () => {
+  const R = 100, c: Clearing = { x: 200, y: 200, openedAt: 0, leftAt: null, hold: 0 };
+  assert.equal(coveredForPress(200, 200, [c], [], R, 0, false, false), false);
+  assert.equal(coveredForPress(200 + R * (1 - SMOKE.edge) - 1, 200, [c], [], R, 0, false, false), false);
+  assert.equal(coveredForPress(900, 900, [c], [], R, 0, false, false), true);
+  assert.equal(coveredForPress(900, 900, [], [], R, 0, false, false), true);
+  /* The edge fades from open to fog: past its half the share is over trailHard and the point is covered, before it the point is open. */
+  const core = R * (1 - SMOKE.edge), edge = R - core;
+  assert.equal(coveredForPress(200 + core + edge * (1 - SMOKE.trailHard) - 1, 200, [c], [], R, 0, false, false), false);
+  assert.equal(coveredForPress(200 + core + edge * (1 - SMOKE.trailHard) + 1, 200, [c], [], R, 0, false, false), true);
+  assert.equal(coveredForPress(200 + R + 1, 200, [c], [], R, 0, false, false), true);
+});
+
+test('coveredForPress: a trail point opens it as a clearing does, and a closed clearing does not', () => {
+  const R = 100, p: TrailPoint = { x: 300, y: 300, leftAt: 0 };
+  assert.equal(coveredForPress(300, 300, [], [p], R, 100, false, false), false);
+  assert.equal(coveredForPress(300, 300, [], [p], R, SMOKE.wake + 1, false, false), true);
+  const shut: Clearing = { x: 300, y: 300, openedAt: 0, leftAt: 0, hold: 0 };
+  assert.equal(coveredForPress(300, 300, [shut], [], R, SMOKE.roll + 1, false, false), true);
+});
+
+test('coveredForPress under forced colors is hardOpen\'s answer, and under reduced motion the reduced model\'s', () => {
+  const R = 100, c: Clearing = { x: 200, y: 200, openedAt: 0, leftAt: 0, hold: 0 }, p: TrailPoint = { x: 600, y: 200, leftAt: 0 };
+  for (const now of [0, 700, SMOKE.roll / 2 - 1, SMOKE.roll / 2 + 1, SMOKE.roll - 1])
+    for (const x of [200, 200 + R - 1, 200 + R, 600, 600 + R - 1, 900])
+      assert.equal(coveredForPress(x, 200, [c], [p], R, now, false, true), !hardOpen(x, 200, [c], [p], R, now), `forced at ${x}, ${now}`);
+  /* Reduced motion: a clearing is open or shut, and a trail point open for the first trailHard of its wake. */
+  assert.equal(coveredForPress(200, 200, [c], [], R, 0, true, false), false);
+  assert.equal(coveredForPress(200, 200, [c], [], R, 1, true, false), true);
+  assert.equal(coveredForPress(600, 200, [], [p], R, SMOKE.trailHard * SMOKE.wake - 1, true, false), false);
+  assert.equal(coveredForPress(600, 200, [], [p], R, SMOKE.trailHard * SMOKE.wake, true, false), true);
+});
+
+test('coveredForPress leaves out the clearing and the trail points a press opened itself', () => {
+  const R = 100, mine: Clearing = { x: 200, y: 200, openedAt: 5, leftAt: 5, hold: SMOKE.touchHold, by: 42 }, other: Clearing = { ...mine, by: 7 };
+  const trailMine: TrailPoint = { x: 200, y: 200, leftAt: 5, by: 42 };
+  assert.equal(coveredForPress(200, 200, [mine], [], R, 10, false, false), false, 'with no press named, it counts');
+  assert.equal(coveredForPress(200, 200, [mine], [], R, 10, false, false, 42), true);
+  assert.equal(coveredForPress(200, 200, [other], [], R, 10, false, false, 42), false);
+  assert.equal(coveredForPress(200, 200, [], [trailMine], R, 10, false, false, 42), true);
+  assert.equal(coveredForPress(200, 200, [mine, other], [], R, 10, false, true, 42), false, 'another\'s clearing still opens it');
+  assert.equal(coveredForPress(200, 200, [mine], [], R, 10, false, true, 42), true);
 });

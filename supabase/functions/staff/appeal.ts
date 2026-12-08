@@ -27,14 +27,17 @@
  */
 import type { Instance } from '../../../engine/rules/types.ts';
 import { DUTY_SPECS } from '../../../engine/system/duties.ts';
+import { CHATTER_TOKENS } from '../../../engine/system/chatter.ts';
 import { APPEAL_RULE, appealPrompt, repairAppeal, type AppealPunishment, type RuleLine } from '../../../engine/system/judgment.ts';
 import { phaseAt, type SeasonSpan } from '../../../engine/system/phases.ts';
 import type { Models } from '../../../engine/system/model.ts';
 import type { Trim } from '../../../engine/system/validate.ts';
+import { seeOf } from '../_shared/diary-reads.ts';
 import { DatabaseError, TransportError, barredAnswer, sessionRefused, type Db } from '../_shared/rpc.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
 import { AnswerRejected } from '../_shared/models/index.ts';
-import { instanceSet, learnMod, postFor, pronounsOfCharacter, said, threadFor, type ThreadRead } from './core.ts';
+import { instanceSet, judgedRead, learnMod, pronounsOfCharacter, said } from './core.ts';
+import { readContext } from '../_shared/pool-read.ts';
 import { playerDoor, type DoorAnswer, type DoorDeps } from './door.ts';
 
 export type AppealAnswer = DoorAnswer;
@@ -125,15 +128,16 @@ async function judge(db: Db, getModels: () => Promise<Models>, instance: Instanc
   const tuned = await withDatabaseSettings(instance, db);
   const settings = tuned.settings;
   // The hearer is a Mod, or the Boss (a ban's): either is read for its career, memory and notes the same way.
-  const hearer = await learnMod(db, tuned.system.roster, settings, opened.staff, ['mod', 'boss']);
+  const hearer = await learnMod(db, tuned.system.roster, settings, opened.staff, seeOf(tuned, Date.now()), ['mod', 'boss']);
   if (!hearer.persona || hearer.standing === null || !hearer.career || (hearer.standing.office !== 'mod' && hearer.standing.office !== 'boss')) throw new Error(`${opened.staff} is not a Mod or the Boss now`);
   const standing = hearer.standing;
 
   const rules = await db.rpc<RuleLine[]>('rules_in_force', { board: opened.board.id });
   // A group move is announced in the Announcements thread and is about no post: there is nothing there for the hearer to read.
-  const read: ThreadRead = opened.post === null ? { title: '', posts: [] } : await db.rpc<ThreadRead>('pool_thread', { in_thread: opened.thread, most: settings.pool.chatterThreadPosts, chars: settings.digestExcerptChars, also: opened.post });
+  const heard = opened.post === null ? null : await judgedRead(db, settings, opened.thread, opened.staff, opened.post, readContext(tuned, Date.now()));
+  // A punishment of a post (an infraction or a ban) is never ruled on without the post read: nothing is judged, and the appeal is refunded as any appeal no one could hear is. A move is about no post.
+  if (opened.kind !== 'move' && !heard?.judged) throw new Error('the punished post cannot be read');
   const fallback = instanceSet(settings);
-  const post = postFor(read, opened.post, fallback, { name: opened.appellant.name });
   const d = opened.details;
   const punishment: AppealPunishment = {
     kind: opened.kind,
@@ -142,12 +146,12 @@ async function judge(db: Db, getModels: () => Promise<Models>, instance: Instanc
     ...(opened.kind === 'move' ? { group: d.group ?? 'a group', ...(d.bars != null ? { bars: d.bars } : {}), apology: d.apology === true } : {}),
   };
   const frame = appealPrompt({
-    persona: hearer.persona, office: hearer.standing.office, offices: tuned.system.offices, pronouns: hearer.pronouns, persuadedBy: hearer.persona.persuadedBy, order: standing.order, career: hearer.career, memory: hearer.memory, notes: hearer.notes, rules,
+    persona: hearer.persona, office: hearer.standing.office, offices: tuned.system.offices, pronouns: hearer.pronouns, persuadedBy: hearer.persona.persuadedBy, order: standing.order, career: hearer.career, memory: hearer.memory, notes: hearer.notes, ...hearer.read, rules,
     allowance: standing.allowance, beat: standing.beat, ruleDaysMost: settings.modBots.ruleDaysMost, expiryLeastHours: settings.moveExpiryLeastHours,
     names: (id) => hearer.names[id] ?? 'a character',
-    board: opened.board, thread: threadFor(read, fallback), post,
+    board: opened.board, title: heard?.title ?? null, read: heard?.read ?? null,
     appellant: { name: opened.appellant.name, pronouns: await pronounsOfCharacter(db, opened.appellant.id, fallback) }, plea: opened.plea, punishment, filedByHearer: opened.details.filed_by === opened.staff,
-    limits: { threadPosts: settings.pool.chatterThreadPosts, excerptChars: settings.digestExcerptChars, titleMaxLength: settings.titleMaxLength },
+    limits: { titleMaxLength: settings.titleMaxLength, postMaxLength: settings.postMaxLength },
   });
 
   // The call. A transport failure was retried inside models(); what comes back is an answer, a rejection, or a failure.
@@ -157,9 +161,9 @@ async function judge(db: Db, getModels: () => Promise<Models>, instance: Instanc
   try {
     const out = await (await getModels()).chat({
       duty: 'appeal', tier: DUTY_SPECS.appeal.tier, staff: opened.staff, system: frame.system, messages: [{ role: 'user', content: frame.message }],
-      schema: frame.schema, rules: APPEAL_RULE, maxTokens: 600,
+      schema: frame.schema, rules: APPEAL_RULE, maxTokens: CHATTER_TOKENS,
     });
-    repaired = repairAppeal(out.value);
+    repaired = repairAppeal(out.value, settings.postMaxLength);
     trims = repaired.trims;
   } catch (e) {
     failed = (e instanceof AnswerRejected ? 'the answer was rejected: ' : 'the call failed: ') + said(e);
@@ -182,7 +186,7 @@ async function judge(db: Db, getModels: () => Promise<Models>, instance: Instanc
   if (!closed.closed && closed.refunded && closed.expired) return answer(409, { appeal: opened.appeal, expired: true, error: closed.reason ?? 'That punishment had already run out, so nothing was ruled and your Aura is back.' });
   if (!closed.closed && closed.refunded) return answer(409, { appeal: opened.appeal, error: 'This appeal was refunded before it was ruled on. Appeal again if you still want it heard.' });
   return answer(200, {
-    appeal: opened.appeal, verdict: closed.verdict ?? verdict, line: closed.line ?? repaired.line, points_delta: closed.points_delta ?? 0,
+    appeal: opened.appeal, verdict: closed.verdict ?? verdict, line: closed.line ?? repaired.line, points_delta: closed.points_delta ?? 0, answer: closed.ruling_act ?? null,
     ...(closed.refunded_amount ? { refunded: closed.refunded_amount } : {}), ...(closed.until ? { until: closed.until } : {}),
   });
 }

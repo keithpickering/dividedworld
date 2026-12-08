@@ -12,11 +12,12 @@
  */
 import { memo, type CSSProperties, type ReactNode } from 'react';
 import { BbCode } from '../bbcode/render.tsx';
+import { mentionOf } from '../thread/mention.tsx';
 import { useKayfa } from '../context.tsx';
 import { useAhead } from '../composer/until.ts';
 import { useNarrow } from '../media.ts';
 import type { Character } from '../data/api.ts';
-import { outfitOverhang } from '../../rules/cosmetics.ts';
+import { outfitOverhang, pieceShape } from '../../rules/cosmetics.ts';
 import { rankIndex } from '../../rules/ranks.ts';
 import { monthYear, shortDate } from './dates.ts';
 import { Link } from '../router.tsx';
@@ -122,7 +123,7 @@ export const Postbit = memo(function Postbit({ person, layout, marks = null, lin
   const shelf = counts ? postbitTrophies(c.trophies, instance.settings.cosmetics.trophies.shownMost) : [];
   const belts = counts ? [] : heldBelts(c.trophies);
   /* On a phone the postbit's top edge is the post's: a piece standing above the slot would cover the post above, so the root pads by how far (postbit.css). */
-  const overhang = shape === 'side' && c.avatarPortrait ? outfitOverhang(c.outfit, (g) => ui.gear[g]?.aspect, c.portraitTallness, instance.settings.cosmetics.gear.reach) : 0;
+  const overhang = shape === 'side' && c.avatarPortrait ? outfitOverhang(c.outfit, (p) => { const item = ui.gear[p.gear]; return item === undefined ? undefined : pieceShape(p, item); }, c.portraitTallness, instance.settings.cosmetics.gear.reach) : 0;
   const pipImages = ui.pips?.[c.pipStyle] ?? ui.pips?.default;
   return (
     <div className="kb-postbit" role="group" aria-label={`About ${c.name}`} data-kb-postbit={shape} style={overhang > 0 ? ({ '--kb-overhang': overhang } as CSSProperties) : undefined}>
@@ -157,7 +158,6 @@ export const Postbit = memo(function Postbit({ person, layout, marks = null, lin
         {scored && person.revealed && (
           <span className="kb-postbit-class kb-small">
             <span>Revealed: {className(person.revealed.class)} ({shortDate(person.revealed.at)})</span>
-            {person.turnedAt && <span>Has Turned since ({shortDate(person.turnedAt)})</span>}
           </span>
         )}
       </div>
@@ -168,5 +168,5 @@ export const Postbit = memo(function Postbit({ person, layout, marks = null, lin
 /** A character's signature, in BBCode, under its posts. */
 export function Signature({ text }: { readonly text: string }) {
   if (!text.trim()) return null;
-  return <div className="kb-signature kb-small"><BbCode text={text} /></div>;
+  return <div className="kb-signature kb-small"><BbCode text={text} mention={mentionOf} /></div>;
 }

@@ -5,12 +5,13 @@
  * goes, never thrown on).
  */
 import { BbCode } from '../bbcode/render.tsx';
+import { mentionOf } from '../thread/lines.tsx';
 import type { Act, UpdateChange } from '../data/api.ts';
 
 export function Prose({ body }: { readonly body: string }) {
   return (
     <div className="kb-updates-prose">
-      {body.split(/\n\s*\n/u).filter((p) => p.trim() !== '').map((p, i) => <BbCode key={i} text={p} />)}
+      {body.split(/\n\s*\n/u).filter((p) => p.trim() !== '').map((p, i) => <BbCode key={i} text={p} mention={mentionOf} />)}
     </div>
   );
 }

@@ -9,7 +9,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Act, Estimate, EffectState, Id, KayfaApi, Log, MyCharacter } from '../data/api.ts';
 import { estimateActIds, playsCutAsked, type LogDoc } from '../glass-docs.ts';
+import { useKayfa } from '../context.tsx';
 import { useNavigation } from '../router.tsx';
+import { useBoxOpens } from './useBoxOpens.ts';
 import { actsFollowed, actsNamed, type LogData } from './lines.ts';
 
 /** Two pages as one: the older page's rows after the newer's, each settlement once, and the older page's cursor. */
@@ -25,6 +27,7 @@ export function mergeLogs(newer: Log, older: Log): Log {
     writes: [...newer.writes, ...older.writes],
     ...(newer.ballots === undefined && older.ballots === undefined ? {} : { ballots: [...(newer.ballots ?? []), ...(older.ballots ?? [])] }),
     ...(newer.pollCloses === undefined && older.pollCloses === undefined ? {} : { pollCloses: [...(newer.pollCloses ?? []), ...(older.pollCloses ?? [])] }),
+    ...(newer.moved === undefined && older.moved === undefined ? {} : { moved: [...(newer.moved ?? []), ...(older.moved ?? [])] }),
     saves: [...newer.saves, ...older.saves],
     setEnds: [...newer.setEnds, ...older.setEnds],
     caught: [...newer.caught, ...older.caught],
@@ -35,6 +38,7 @@ export function mergeLogs(newer: Log, older: Log): Log {
     reports: [...newer.reports, ...older.reports],
     appeals: [...newer.appeals, ...older.appeals],
     cosmetics: [...newer.cosmetics, ...older.cosmetics],
+    ...(newer.gives === undefined && older.gives === undefined ? {} : { gives: [...(newer.gives ?? []), ...(older.gives ?? [])] }),
     falls: [...newer.falls, ...older.falls],
     before: older.before,
   };
@@ -125,6 +129,7 @@ export function logDataOf(doc: LogDoc, mine: readonly MyCharacter[], nextSettlem
     turns: page.turns.filter((t) => mine.some((c) => c.id === t.character && Date.parse(c.classSince) === Date.parse(t.at))),
     acts: new Map([...page.acts, ...(doc.estimateActs ?? []), ...(doc.conduct?.acts ?? [])].map((a) => [a.id, a])), names, staff, titles: new Map([...titles, ...(doc.conduct?.titles ?? [])]), states,
     ...(doc.conduct ? { conduct: doc.conduct.rows } : {}),
+    ...(page.gives === undefined ? {} : { gives: new Map(page.gives.map((g) => [g.box, g] as const)) }),
   };
 }
 
@@ -148,12 +153,17 @@ interface Held {
  */
 export function useLog(api: KayfaApi, doc: LogDoc, mine: readonly MyCharacter[], nextSettlement: string | null) {
   const { track } = useNavigation();
+  const { instance } = useKayfa();
   const [held, setHeld] = useState<Held>(() => heldOf(doc, mine, nextSettlement));
   const current = held.doc === doc ? held : heldOf(doc, mine, nextSettlement);
   if (current !== held) setHeld(current);
 
-  const data = useMemo<LogData>(() => ({ ...logDataOf(doc, mine, nextSettlement, current.estimate), log: current.log, acts: current.acts, names: current.names, staff: current.staff, titles: current.titles, states: current.states }),
-    [doc, mine, nextSettlement, current]);
+  /* What the boxes hold: the document's (`log_page`, the first page's) and each older page's own (`Log.gives`, `my_gives`). */
+  const data = useMemo<LogData>(() => {
+    const own = logDataOf(doc, mine, nextSettlement, current.estimate);
+    const gives = current.log.gives === undefined ? own.gives : new Map([...(own.gives ?? []), ...current.log.gives.map((g) => [g.box, g] as const)]);
+    return { ...own, ...(gives === undefined ? {} : { gives }), log: current.log, acts: current.acts, names: current.names, staff: current.staff, titles: current.titles, states: current.states };
+  }, [doc, mine, nextSettlement, current]);
 
   /* The estimate that was not in time fills in when it lands; the Acts its lines name, which the page did not, are read then. */
   useEffect(() => {
@@ -170,6 +180,16 @@ export function useLog(api: KayfaApi, doc: LogDoc, mine: readonly MyCharacter[],
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each document
   }, [api, doc]);
+
+  /* The opens of the boxes the player's lines are about (useBoxOpens): added to the Acts the lines read. The boxes left on the player's posts, and the boxes the player's own characters left (the box's own `played` row says which, whatever it holds: a gear leaves no row of its own), whose open says what was inside and what became of it. One read for the page's boxes, asked once for each box (useBoxOpens). */
+  const wraps = useCallback((key: unknown) => instance.cards.some((c) => c.wraps === true && c.key === key), [instance.cards]);
+  const authored = useMemo(() => new Set(current.log.playsOnMine.filter((p) => p.reach === 'post' && wraps(current.acts.get(p.play)?.payload.card)).map((p) => p.play)), [current.log.playsOnMine, current.acts, wraps]);
+  const boxes = useMemo(() => [...new Set([...authored, ...current.log.cards.flatMap((c) => {
+    const play = c.kind === 'played' && c.act !== null ? current.acts.get(c.act) : undefined;
+    return play?.kind === 'card' && wraps(play.payload.card) ? [play.id] : [];
+  })])], [authored, current.log.cards, current.acts, wraps]);
+  useBoxOpens(api, doc, boxes,
+    (forDoc, opens) => setHeld((now) => (now.doc !== forDoc ? now : { ...now, acts: new Map([...now.acts, ...opens.map((a) => [a.id, a] as const)]) })));
 
   const older = useCallback(() => {
     if (current.older === 'loading' || current.log.before === null) return;

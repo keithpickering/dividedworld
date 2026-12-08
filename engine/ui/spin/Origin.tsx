@@ -25,10 +25,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { BbCode } from '../bbcode/render.tsx';
 import { billPost, drawnOf, type BillOver } from '../cards/billing.ts';
-import { PostEffects, momentParts } from '../cards/Effects.tsx';
+import { PostEffects, WriteLateNote, momentParts } from '../cards/Effects.tsx';
+import { ReactionRowScope } from '../reactions/Reactions.tsx';
+import { useLooseReactions } from '../thread/loose.ts';
 import { useLensStore } from '../cards/Lens.tsx';
 import { PostMarks } from '../cards/Marks.tsx';
-import { MomentView } from '../cards/Moment.tsx';
+import { MomentView, useShownMoment } from '../cards/Moment.tsx';
 import { createPlays, effectCards, holdsEffects, homeOf, keepingKeys, markedPlays, playOf, readEffects, readRewinds, rewindCards, shownPlays, usePlays, useRewound, type Plays } from '../cards/plays.ts';
 import type { CardPlay, CardView } from '../cards/types.ts';
 import { useKayfa } from '../context.tsx';
@@ -40,13 +42,16 @@ import { ballotLine } from '../polls/words.ts';
 import { usePlayer } from '../player.tsx';
 import { Link } from '../router.tsx';
 import { newer } from '../thread/feed.ts';
-import { AnnounceLine, LastEdited, SystemPost, UnmaskLine, quoteHead, text, useHistory, when } from '../thread/lines.tsx';
+import { AnnounceLine, LastEdited, SystemPost, UnmaskLine, quoteHead, mentionOf, text, useHistory, when } from '../thread/lines.tsx';
 import { useThread } from '../thread/context.ts';
 import { pageOf, threadHref } from '../thread/pages.ts';
+import { FoldedRow } from '../thread/fold.tsx';
+import { useMomentRow, usePostRow } from '../thread/row.tsx';
 import { ChangedList, Prose, updateOf } from '../updates/UpdateWords.tsx';
 import type { Tallies } from '../thread/tallies.ts';
 import { spunCount, takeOrigin, type Spun } from './spun.ts';
 import type { SpinOrigin } from '../thread/Post.tsx';
+import { Exchange } from './Exchange.tsx';
 import { OriginLink } from './OriginLink.tsx';
 import { placeHref, placeParts } from './place.ts';
 import { SpinForm, useSpinDrafts } from './SpinForm.tsx';
@@ -161,7 +166,7 @@ function CharacterMoment({ play, spin, nameOf, onView, listInto }: {
   return (
     <>
       <MomentView play={play} place="origin" nameOf={nameOf} now={null} onView={onView} listInto={listInto} {...(spin ? { source: { spin } } : {})}
-        bodyOf={(version) => <BbCode text={text(version.currentPayload.body)} quoteHead={quoteHead} forged={forgedList(version.currentPayload)} />} />
+        bodyOf={(version) => <BbCode text={text(version.currentPayload.body)} quoteHead={quoteHead} mention={mentionOf} forged={forgedList(version.currentPayload)} />} />
     </>
   );
 }
@@ -181,13 +186,13 @@ function Byline({ who, at }: { readonly who: ReactNode; readonly at: string | nu
 
 /** Whether the box draws an Act of this kind as a post, its words under a byline: every kind the box's switch leaves to its default. */
 function isPostLike(kind: Act['kind']): boolean {
-  return !['update', 'card', 'draw', 'wash', 'unmask', 'announce', 'tally', 'reveal'].includes(kind);
+  return !['update', 'card', 'draw', 'wash', 'unmask', 'announce', 'tally', 'reveal', 'report', 'report_verdict', 'appeal', 'appeal_ruling'].includes(kind);
 }
 
 /** The post a part of a play's place names, as its words and its address: `at` (the pressed post) or, with `at` left out, `from` (the cast-from post). */
 function postOf(place: Extract<OriginPlace, { kind: 'play' }>, which: 'at' | typeof PLAY_FROM, cardName: (key: string) => string | undefined, perPage: number): { readonly words: string; readonly href: string } | null {
   if (place[which] === null) return null;
-  const part = placeParts(which === 'at' ? place : { ...place, at: null }, cardName, perPage).at(-1);
+  const part = placeParts(which === 'at' ? place : { ...place, at: null }, cardName, () => undefined, perPage).at(-1);
   return part && part.href !== null ? { words: part.words, href: part.href } : null;
 }
 
@@ -229,6 +234,7 @@ export function Origin({ summary }: { readonly summary: ThreadSummary }) {
   const played = usePlays(plays, originId).plays;
   /* The live ORIGIN box rewinds as the post does in its thread (its words and plays are chosen in `PostEffects`); a moment box (a card play's, a spin's) is read once and never does. */
   const rewound = useRewound(plays, originId);
+  const looseReactions = useLooseReactions({ plays, actId: originId, eligible: act !== null && (act.kind === 'post' || act.kind === 'spin'), cards: ui.cards });
   /*
    * A spin from a card play itself shows the play as the box's one mark, kept under the post it landed on (the Act is not a
    * post of this thread, and its post is in another).
@@ -265,11 +271,23 @@ export function Origin({ summary }: { readonly summary: ThreadSummary }) {
   const reset = momentKey !== null && kept !== undefined && kept !== null ? (
     <button type="button" className="kb-origin-reset" onClick={(e) => { e.currentTarget.focus(); lens.reset(momentKey); }}>Reset</button>
   ) : null;
+  /* The Lens store's run of the box's moment (Reset adds one), which keys the moment row's fold and cover state. */
+  const run = useSyncExternalStore(lens.subscribe, () => (momentKey === null ? 0 : lens.run(momentKey)), () => 0);
+  /* A live box also takes the page's shown moment when it is of a play on the box's post (opened from the box's marks, As it landed), as a thread's post does (Post.tsx): its row is then that moment's. */
+  const shownMoment = useShownMoment(lens);
+  const momentHere = momentKey === null && shownMoment !== null && played.some((p) => p.id === shownMoment);
+  const keptHere = useSyncExternalStore(lens.subscribe, () => (momentHere ? lens.kept(shownMoment) : undefined), () => undefined);
+  const runHere = useSyncExternalStore(lens.subscribe, () => (momentHere ? lens.run(shownMoment) : 0), () => 0);
+  /* The box's row (thread/row.tsx): the post's own where the box shows it live, the moment's where it shows a moment (none while that is unread), and no row state for anything else. */
+  const inMoment = useMomentRow(momentKey === null ? keptHere ?? null : kept ?? null, momentKey === null ? runHere : run, momentKey ?? (momentHere ? shownMoment : undefined));
+  const { fold, cover, fill } = usePostRow({
+    plays, actId: originId, eligible: momentKey === null && inMoment === null ? act !== null && isPostLike(act.kind) : inMoment !== null, now: api.now(), cards: ui.cards, order: ui.rowOrder, article: box, ...inMoment,
+  });
+  const postKey = kept === undefined || kept === null ? null : kept.version.id;
   /*
    * What the moment's effects say reaches the strip of the post they are drawn on, under the moment's post: a mark's Lens reads the moment's views as a post's reads its live effects'. Only
    * an effect on the post's own reach says a view (`MomentEffect`), so a card played on a character, drawn around the post as the spun play, says none to the character's strip or to any other.
    */
-  const postKey = kept === undefined || kept === null ? null : kept.version.id;
   const onView = useCallback((card: string, view: CardView | null) => { if (postKey !== null) plays.setView(postKey, card, view); }, [plays, postKey]);
   /*
    * A mark for each card the moment draws on the post (the Acts of its drawn plays join the box's store, kept by id so a box drawn again adds none twice): the Lens lists each of those plays as it
@@ -286,7 +304,7 @@ export function Origin({ summary }: { readonly summary: ThreadSummary }) {
     return { acts, marked, post: kept.version.id, then: new Set(acts.map((a) => a.id).filter((id) => id !== cardPlay.id)) as ReadonlySet<Id> };
   }, [api, cardPlay, kept, instance.cards, ui.cards]);
   useEffect(() => { if (shown) plays.add(shown.acts); }, [plays, shown]);
-  const link = <OriginLink place={summary.origin} perPage={perPage} {...(onCharacter ? { faces: characterOf } : {})} />;
+  const link = <OriginLink place={summary.origin} here={summary.board} perPage={perPage} {...(onCharacter ? { faces: characterOf } : {})} />;
 
   /* A card on a character: the post's own drawn cards have a strip beside the character's, every row of it a `then` row (state, controls, Go to post). */
   const to = cardPlay ? (pressed?.href ?? castFrom?.href ?? (target ? threadHref(target.thread, pageOf(target.seq, perPage), target.seq) : null)) : backHref;
@@ -335,7 +353,7 @@ export function Origin({ summary }: { readonly summary: ThreadSummary }) {
         }
         return cardPlay.reach ? null : (
           <MomentView play={cardPlay} place="origin" nameOf={nameOf} now={null} onView={onView} listInto={foot}
-            bodyOf={(version) => <BbCode text={text(version.currentPayload.body)} quoteHead={quoteHead} forged={forgedList(version.currentPayload)} />} />
+            bodyOf={(version) => <BbCode text={text(version.currentPayload.body)} quoteHead={quoteHead} mention={mentionOf} forged={forgedList(version.currentPayload)} />} />
         );
       case 'poll':
       case 'ballot': return <PollOrigin act={act} post={pollPost} polls={polls} name={name} />;
@@ -345,10 +363,18 @@ export function Origin({ summary }: { readonly summary: ThreadSummary }) {
       case 'announce': return <AnnounceLine act={act} name={name} />;
       case 'tally':
       case 'reveal': return <SystemPost act={act} />;
+      /* A report, a verdict, an appeal or a ruling: the exchange, with its own two bylines (the box draws none over the area). */
+      case 'report':
+      case 'report_verdict':
+      case 'appeal':
+      case 'appeal_ruling': return <Exchange origin={act} place={summary.origin?.kind === 'answer' ? summary.origin : null} perPage={perPage} nameOf={nameOf} />;
       default:
         return (
           <>
-            <PostEffects plays={plays} post={act} place="origin" marks={marks} nameOf={nameOf} bodyOf={(version) => <BbCode text={text(version.currentPayload.body)} quoteHead={quoteHead} forged={forgedList(version.currentPayload)} />}><BbCode text={text(act.currentPayload.body)} quoteHead={quoteHead} forged={forgedList(act.currentPayload)} /></PostEffects>
+            {/* A card that draws the reactions is given the origin post's row logic here too; the box has no row of its own to draw tiles in, so the row's logic runs here only while a card that draws the reactions is live, and draws nothing but that card's picker. */}
+            <ReactionRowScope on={looseReactions} loose={looseReactions} act={act.id} author={act.character} authorName={name} tallies={tallies} mine={mine} plays={plays}>
+              <PostEffects plays={plays} post={act} place="origin" tallies={tallies} marks={marks} nameOf={nameOf} bodyOf={(version) => <BbCode text={text(version.currentPayload.body)} quoteHead={quoteHead} mention={mentionOf} forged={forgedList(version.currentPayload)} />}><BbCode text={text(act.currentPayload.body)} quoteHead={quoteHead} mention={mentionOf} forged={forgedList(act.currentPayload)} /></PostEffects>
+            </ReactionRowScope>
             <LastEdited act={rewound?.rewind.version ?? act} />
             {act.kind === 'post' && <p className="kb-small" data-kb-over-ink>{history.button}</p>}
             {/* Lifted always and empty until History opens: a wrapper with nothing in it draws and covers nothing, and its ground (spin.css) is on what it holds. */}
@@ -374,6 +400,9 @@ export function Origin({ summary }: { readonly summary: ThreadSummary }) {
     if (act.kind === 'update' || isPostLike(act.kind)) return <Byline who={<b>{nameOf(act.character)}</b>} at={act.createdAt} />;
     return null;
   })();
+  /* The fold's bar names the byline's person and the post's number. */
+  const barName = act === null ? 'A character' : act.kind === 'card' && cardPlay?.on ? nameOf(cardPlay.on) : nameOf(act.character);
+  const barSeq = (momentKey !== null ? kept?.version.seq : act?.seq) ?? 0;
   /* The area keeps a post's room where it shows a post's words, live or as a moment, so an effect on a short post has room to play (spin.css). */
   const roomy = act !== null && content !== null && (act.kind === 'card' || isPostLike(act.kind));
   return (
@@ -388,13 +417,22 @@ export function Origin({ summary }: { readonly summary: ThreadSummary }) {
           {/* The strip hangs on the box's head, as it does on a post's date row. A card play's is compared with nothing: the post it landed on is in another thread. */}
           {marks}{postMarks}
         </p>
-        {byline}
-        {content !== null && (
-          <div className="kb-origin-area" data-kb-content-area data-kb-room={roomy ? '' : undefined}>
-            {content}
-          </div>
+        {(content !== null || momentKey !== null) && (
+          <FoldedRow
+            fold={fold} cover={cover} fill={fill} id={`origin-${originId}-row`} className="kb-origin-row"
+            bar={{ person: undefined, name: barName, spoken: barName, seq: barSeq, marks: null }}
+          >
+            {byline}
+            {content !== null && (
+              <div className="kb-origin-area" data-kb-content-area data-kb-room={roomy ? '' : undefined}>
+                {content}
+              </div>
+            )}
+            {/* The write job's late note, under the area and not in it: only where the box shows the post live (a moment is a past version). */}
+            {content !== null && act !== null && momentKey === null && isPostLike(act.kind) && <WriteLateNote plays={plays} post={act} />}
+            {momentKey !== null && <div ref={setFoot} className="kb-origin-foot" data-kb-over-ink />}
+          </FoldedRow>
         )}
-        {momentKey !== null && <div ref={setFoot} className="kb-origin-foot" data-kb-over-ink />}
       </div>
       {spinOrigin && (
         <SpinForm

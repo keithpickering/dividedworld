@@ -28,7 +28,7 @@ export function targetOf(post: Act, under?: string): PostTarget {
 /** What the post carries as its rules see it (card_target, 0054): a play not caught, not ended by an admin and not over because it did not take (`untaken`, 0149), with a use card's gimmick and end; a card back naming no card, ended where it sprang, was taken back or its time passed.
  * `room` is the saved states and the post's version, which say which drawing plays are cleared. Without it every play is uncleared and none is judged by version: a caller that only reads what a play stops (Post.tsx's `quoteStop`) may omit it; every caller that asks whether a card lands passes it. */
 export function effectsOf(plays: readonly CardPlay[], cards: readonly Pick<CardRules, 'key' | 'gimmick' | 'rarity' | 'drawsEffect'>[], room?: { readonly states: Readonly<Record<Id, EffectState>>; readonly version: Id | null }): CardEffect[] {
-  return plays.filter((p) => !p.caught && !p.reversed && !p.cut && !p.untaken).map((p): CardEffect => {
+  return plays.filter((p) => !p.caught && !p.reversed && !p.opened && !p.cut && !p.untaken).map((p): CardEffect => {
     if (p.faceDown) { const ends = p.revealed?.at ?? p.takenBack?.at ?? p.endsAt; return { card: null, act: p.id, faceDown: true, ...(ends ? { ends } : {}) }; }
     const ward = cards.find((c) => c.key === p.card);
     /* What card_target gives: a play of a card that draws counts toward the post's limit unless the card says its saved state clears it (true, or `{ version }` where that is the post's version now). */
@@ -70,7 +70,7 @@ export interface LandingContext {
  * is the caller's to ask. With no context, it is the card's `canApply` alone.
  */
 export function landing(rules: Pick<CardRules, 'canApply'> & Partial<CardRules>, post: Act, plays: readonly CardPlay[], context?: LandingContext): Verdict {
-  if (!context || !rules.key || !rules.rarity) return rules.canApply(targetOf(post, context?.under), plays.filter((p) => !p.caught && !p.reversed && !p.cut && !p.untaken).map((p) => ({ card: p.card, act: p.id })));
+  if (!context || !rules.key || !rules.rarity) return rules.canApply(targetOf(post, context?.under), plays.filter((p) => !p.caught && !p.reversed && !p.opened && !p.cut && !p.untaken).map((p) => ({ card: p.card, act: p.id })));
   return landingOn(rules as CardRules, targetOf(post, context.under), plays, context);
 }
 

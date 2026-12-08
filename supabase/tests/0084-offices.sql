@@ -101,9 +101,9 @@ declare
   said text;
   seen text;
 begin
-  said := pg_temp.refused('update staff_offices set office = ''member''');
+  said := pg_temp.refused('update staff_offices set office = ''member'' where true');
   if said is null then raise exception 'an office row was updated'; end if;
-  said := pg_temp.refused('delete from staff_offices');
+  said := pg_temp.refused('delete from staff_offices where true');
   if said is null then raise exception 'an office row was deleted'; end if;
   said := pg_temp.refused('truncate staff_offices');
   if said is null then raise exception 'the office log was truncated'; end if;

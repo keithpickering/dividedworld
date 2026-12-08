@@ -1,4 +1,6 @@
 /* A post's words. Newlines are the player's own line breaks. */
+/* world: board */
+
 .kb-bb {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -294,4 +296,25 @@
 /* The video's address under its box, so a player that will not load still gives the reader where it lives; a long address breaks anywhere. */
 .kb-bb-video-link {
   overflow-wrap: anywhere;
+}
+
+/* A piece of the post's words that a card covers (cover.tsx; "An obstacle blocks only what it sits on"): left out of a selection, so a drag from a clear line into a covered one takes only the open words. It is not inert: a press through a clearing still reaches what is in it. */
+[data-kb-covered] {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* A mention: the named character's avatar and name, bold, in the board's link color. The avatar is one em and sits in `.kb-who`'s inline flex box, whose baseline is the name's (mini.css), so a line of words stays one height. */
+.kb-mention .kb-who-link > .kb-mini {
+  width: 1em;
+  height: 1em;
+  top: 0;
+}
+
+.kb-mention .kb-who > a {
+  min-height: 0;
+}
+
+.kb-mention .kb-who-link > .kb-who-name {
+  min-height: 0;
 }

@@ -46,7 +46,7 @@ declare
 begin
   perform schedule_settlement();
   select command into cmd from cron.job where jobname = 'kayfabb-settle';
-  delete from net.http_request_queue;
+  delete from net.http_request_queue where true;
   execute cmd;
   if exists (select 1 from net.http_request_queue) then raise exception 'the job sent a request with no secrets'; end if;
   insert into vault.decrypted_secrets values ('kayfabb_functions_url', 'https://project.example');
@@ -67,6 +67,9 @@ begin
 end $$;
 
 -- ---- The next window: from the last settled end, a whole length, in step with the run ----
+-- The settlement it reads is the file's own: a fresh instance has settled nothing, and a season may not end where it
+-- began, so the first window is written here.
+insert into settlements (starts_at, ends_at, season) select starts_at, starts_at + interval '1 day', id from seasons where number = 1;
 do $$
 declare
   settled timestamptz := coalesce((select max(ends_at) from settlements), (select min(starts_at) from seasons));

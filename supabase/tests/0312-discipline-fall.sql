@@ -28,7 +28,7 @@ end $$;
 create function pg_temp.ordered(on_post uuid, first_stmt text, second_stmt text) returns text[] language plpgsql as $$
 declare
   url text := current_setting('kayfabb.scratch_url');
-  out text[] := array[null, null]::text[]; tries integer; conn text; n integer := 0;
+  out text[] := array[null, null]::text[]; tries integer; max_tries constant integer := 1200; conn text; n integer := 0;
 begin
   perform extensions.dblink_connect('df_h', url);
   perform extensions.dblink_connect('df_1', url);
@@ -46,7 +46,8 @@ begin
         perform pg_stat_clear_snapshot();
         exit when exists (select 1 from pg_stat_activity a where a.query like '%/* df_wait_' || n || ' */%' and a.pid <> pg_backend_pid() and a.wait_event_type = 'Lock');
         tries := tries + 1;
-        if tries > 400 then raise exception 'statement % never waited on the post''s row', n; end if;
+        -- Gives up at 30 s, the lock_timeout (tools/test-sql.mjs, SESSION_BOUNDS), 1200 looks of 25 ms: the pool runs several files at once, so a parked session can take seconds to show here on a loaded runner. The loop leaves the moment the wait shows, so the bound is only how long a broken race takes to fail.
+        if tries > max_tries then raise exception 'statement % never waited on the post''s row', n; end if;
         perform pg_sleep(0.025);
       end loop;
     end loop;
@@ -160,7 +161,7 @@ end $$;
 create function pg_temp.ordered_lo(on_post uuid, first_stmt text, second_stmt text) returns text[] language plpgsql as $$
 declare
   url text := current_setting('kayfabb.scratch_url');
-  out text[] := array[null, null]::text[]; tries integer; conn text; n integer := 0;
+  out text[] := array[null, null]::text[]; tries integer; max_tries constant integer := 1200; conn text; n integer := 0;
 begin
   perform extensions.dblink_connect('lo_h', url);
   perform extensions.dblink_connect('lo_1', url);
@@ -178,7 +179,8 @@ begin
         perform pg_stat_clear_snapshot();
         exit when exists (select 1 from pg_stat_activity a where a.query like '%/* lo_wait_' || n || ' */%' and a.pid <> pg_backend_pid() and a.wait_event_type = 'Lock');
         tries := tries + 1;
-        if tries > 400 then raise exception 'statement % never waited on a lock', n; end if;
+        -- Bounded as above.
+        if tries > max_tries then raise exception 'statement % never waited on a lock', n; end if;
         perform pg_sleep(0.025);
       end loop;
     end loop;
@@ -273,7 +275,7 @@ begin
       'warnBar', jsonb_build_object('size', 10, 'bands', jsonb_build_object('minor', 2, 'moderate', 4, 'severe', 7), 'decay', jsonb_build_object('unit', 'day', 'count', 14), 'banDays', jsonb_build_array(1, 3, 7)),
       'modBots', jsonb_build_object('allowanceMost', 3, 'ruleDaysMost', 7, 'visitHours', jsonb_build_object('least', 3, 'most', 5), 'patrolsPerDay', 6, 'patrolSample', 5, 'patrolPool', 20,
         'reportPrice', 25, 'reportsPerDay', 3, 'judgmentsPerDay', 60, 'filingLinesPerDay', 60, 'appealPrice', 50, 'tailHours', 24,
-        'cap', jsonb_build_object('punishments', 50, 'days', 7), 'filingCron', '*/5 * * * *', 'filingGraceMinutes', 10),
+        'cap', jsonb_build_object('punishments', 50, 'days', 7), 'filingCron', '*/5 * * * *', 'filingGraceMinutes', 10, 'quizQuestionsPerDay', 60, 'quizWriteMinutes', 15, 'concessionsPerDay', 60, 'concessionWriteMinutes', 15),
       'systemLines', jsonb_build_object('moveLanded', jsonb_build_array('It is done: {move}.'), 'ruleSet', jsonb_build_array('On {board}: {rule}.'),
         'visitArrived', jsonb_build_array('{mod} is looking at this post under {rule}.'),
         'visitFiled', jsonb_build_array('{mod} filed this post under {rule}.'),

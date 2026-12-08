@@ -20,7 +20,7 @@ end $$;
 
 insert into settings (key, value) values ('searchLanguage', '"english"'), ('searchRankPool', '5000');
 -- Rows another file committed (a race test does) make the first write of the language record a rebuild; this file starts with none under way.
-delete from search_rebuild;
+delete from search_rebuild where true;
 
 create function pg_temp.matches(act_id uuid, q text) returns boolean language sql as $$
   select coalesce((select words @@ websearch_to_tsquery('english', q) from post_search where act = act_id), false)
@@ -81,7 +81,8 @@ begin
   card := tests.act(b, 'card', t1, '{}', first_post);
   perform tests.act(null, 'tally', t1);
   perform tests.act(null, 'reveal', t1);
-  announced := tests.act(a, 'announce', t1, '{"what": "debut"}');
+  -- An old debut announcement, written by the one writer that may (a new one is refused by acts_well_formed, 0435).
+  announced := (tests.old_debut(a, t1) ->> 'id')::uuid;
   if (select count(*) from post_search) is distinct from before_count then raise exception 'a card play, a tally, a reveal or an announce got a search row'; end if;
   if exists (select 1 from post_search where act = card) then raise exception 'a card play got a search row'; end if;
   if exists (select 1 from post_search where act = announced) then raise exception 'an announce got a search row'; end if;
@@ -223,7 +224,7 @@ begin
   begin
     delete from post_search where act = p;
     perform tests.unbecome();
-    raise exception 'a player can delete from the index';
+    raise exception 'a player can delete from the index where true';
   exception when insufficient_privilege then
     perform tests.unbecome();
   end;
@@ -1268,9 +1269,10 @@ begin
   analyze post_search;
   raise notice 'scale: % filtered shapes, the most rows of post_search read by one: %', bounded_shapes, worst;
 
-  -- The suggestions: threads (a prefix, none, a board, the system board left out) and characters, whose body is the definer's own string.
+  -- The suggestions: threads (a prefix, none, a board, the system board left out) and characters, whose body is the definer's own string. Each helper is plpgsql since 0466, so what is
+  -- planned is the statement between its `begin return query` (or `return (`) and its `end`.
   set local plan_cache_mode = force_generic_plan;   -- the suggestions run inside a SQL function, planned without the prefix
-  execute format('prepare s_th(text, uuid, boolean, integer) as %s', (select p.prosrc from pg_proc p where p.proname = 'search_suggest_threads' and p.pronamespace = 'public'::regnamespace));
+  execute format('prepare s_th(text, uuid, boolean, integer) as %s', (select regexp_replace(p.prosrc, '^\s*#variable_conflict[^\n]*\s*begin\s*(?:return query\s*(.*?)|return \(\s*(.*?)\));\s*end\s*$', '\1\2') from pg_proc p where p.proname = 'search_suggest_threads' and p.pronamespace = 'public'::regnamespace));
   foreach s in array array[
     'execute s_th(''scale'', null, false, 5)', 'execute s_th(''mairo'', null, true, 5)', 'execute s_th(''MAR'', null, false, 10)', 'execute s_th('''', null, false, 5)',
     format('execute s_th(''thread 1'', %L, true, 5)', scale_board), format('execute s_th('''', %L, true, 5)', scale_board)
@@ -1282,7 +1284,7 @@ begin
   end loop;
   deallocate s_th;
   -- SPEC-2: what a thread result adds to its match, read in its own plan: how many of the thread's posts match (counted to 100, a probe of post_search by thread) and the card plays on the post (acts by target).
-  execute format('prepare s_tm(uuid, tsquery, uuid, timestamptz, timestamptz, boolean) as %s', (select p.prosrc from pg_proc p where p.proname = 'search_thread_matches' and p.pronamespace = 'public'::regnamespace));
+  execute format('prepare s_tm(uuid, tsquery, uuid, timestamptz, timestamptz, boolean) as %s', (select regexp_replace(p.prosrc, '^\s*#variable_conflict[^\n]*\s*begin\s*(?:return query\s*(.*?)|return \(\s*(.*?)\));\s*end\s*$', '\1\2') from pg_proc p where p.proname = 'search_thread_matches' and p.pronamespace = 'public'::regnamespace));
   foreach s in array array[
     'execute s_tm(''00000000-0000-4000-8000-000000000002'', to_tsquery(''english'', ''common''), null, null, null, false)',
     'execute s_tm(''00000000-0000-4000-8000-000000000002'', null, null, null, null, false)',
@@ -1295,13 +1297,13 @@ begin
     if pg_temp.index_scans(plan, 'post_search') = 0 then raise exception 'the matches of a thread do not read post_search through an index: %', s; end if;
   end loop;
   deallocate s_tm;
-  execute format('prepare s_pc(uuid) as %s', (select p.prosrc from pg_proc p where p.proname = 'search_post_cards' and p.pronamespace = 'public'::regnamespace));
+  execute format('prepare s_pc(uuid) as %s', (select regexp_replace(p.prosrc, '^\s*#variable_conflict[^\n]*\s*begin\s*(?:return query\s*(.*?)|return \(\s*(.*?)\));\s*end\s*$', '\1\2') from pg_proc p where p.proname = 'search_post_cards' and p.pronamespace = 'public'::regnamespace));
   plan := pg_temp.plan_of('execute s_pc(''00000000-0000-4000-a000-000000000001'')');
   seqs := pg_temp.seq_scans(plan);
   if seqs is not null then raise exception 'a sequential scan on % in the plan of the cards of a post', seqs; end if;
   if pg_temp.index_scans(plan, 'acts') = 0 then raise exception 'the cards of a post do not read acts through an index (the check would be vacuous)'; end if;
   deallocate s_pc;
-  execute format('prepare s_ch(text, integer) as %s', (select p.prosrc from pg_proc p where p.proname = 'suggest_characters' and p.pronamespace = 'public'::regnamespace));
+  execute format('prepare s_ch(text, integer) as %s', (select regexp_replace(p.prosrc, '^\s*#variable_conflict[^\n]*\s*begin\s*(?:return query\s*(.*?)|return \(\s*(.*?)\));\s*end\s*$', '\1\2') from pg_proc p where p.proname = 'suggest_characters' and p.pronamespace = 'public'::regnamespace));
   foreach s in array array['execute s_ch(''mario'', 5)', 'execute s_ch(''mairo'', 3)', 'execute s_ch(''sc'', 10)', 'execute s_ch(''Scale char'', 10)'] loop
     plan := pg_temp.plan_of(s);
     seqs := pg_temp.seq_scans(plan);

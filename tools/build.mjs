@@ -4,6 +4,8 @@
  *   npm run build:ci        node tools/build.mjs            what CI runs
  *   npm run build           node tools/build.mjs --check    the same, plus the type check
  *   node tools/build.mjs --list [--check]                   print the steps and stop
+ *   node tools/build.mjs --without-ui                       everything but `npm run test:ui`, which CI's sharded
+ *                                                           `ui` job (.github/workflows/build.yml) runs instead
  *   node tools/build.mjs --jobs 1                           one step at a time (default: the pool, below)
  *   node tools/build.mjs --from doc-references              resume at the first step whose
  *                                                           command contains that text
@@ -18,7 +20,8 @@
  *
  * So the steps are one array here, in the order they run, and the two npm scripts are
  * one-liners that call this file. The difference between them is a flag, and
- * `problems()` below asserts that the flag adds the type check and nothing else. The
+ * `problems()` below asserts that the flag adds the type check and nothing else, and that `--without-ui` removes
+ * the one `npm run test:ui` step and nothing else (issue #1441). The
  * same function refuses to start a build whose list names a tool git does not track, a
  * script package.json does not have, a step twice, or a check without the test that
  * drives it red — before step one, rather than late in the run when the missing file is
@@ -71,16 +74,28 @@ export const STEPS = [
   'node tools/check-doc-references.mjs',
   'node tools/test-release-workflows.mjs',
   'node tools/check-release-workflows.mjs',
+  'node tools/test-e2e-cost.mjs',
+  'node tools/check-e2e-cost.mjs',
   'node tools/test-sql-refusal.mjs',
   'node tools/test-sql-coverage.mjs',
   'node tools/test-deployed-migrations.mjs',
+  'node tools/test-job-health.mjs',
   'node tools/test-data-api.mjs',
   'node tools/test-migration-versions.mjs',
   'node tools/check-migration-versions.mjs',
+  'node tools/test-extension-settings.mjs',
+  'node tools/check-extension-settings.mjs',
+  'node tools/test-qualified-writes.mjs',
+  'node tools/check-qualified-writes.mjs',
+  'node tools/test-migration-order.mjs',
   'node tools/test-edge-functions.mjs',
   'node tools/check-edge-functions.mjs',
   'node tools/test-engine-boundary.mjs',
   'node tools/check-engine-boundary.mjs',
+  'node tools/test-chance.mjs',
+  'node tools/check-chance.mjs',
+  'node tools/test-board-button.mjs',
+  'node tools/check-board-button.mjs',
   'node tools/test-story-picks.mjs',
   'node tools/check-story-picks.mjs',
   'node tools/test-ui-tokens.mjs',
@@ -99,16 +114,28 @@ export const STEPS = [
   'node tools/check-glass-contrast.mjs',
   'node tools/test-mail.mjs',
   'node tools/check-mail.mjs',
+  'node tools/test-licenses.mjs',
+  'node tools/check-licenses.mjs',
   'node tools/test-card-art.mjs',
   'node tools/check-card-art.mjs',
+  'node tools/test-secret-emoji.mjs',
+  'node tools/check-secret-emoji.mjs',
+  'node tools/test-gear-art.mjs',
+  'node tools/check-gear-art.mjs',
   'node tools/test-sounds.mjs',
   'node tools/check-sounds.mjs',
+  'node --experimental-strip-types --no-warnings=ExperimentalWarning tools/test-clips.mjs',
+  'node --experimental-strip-types --no-warnings=ExperimentalWarning tools/check-clips.mjs',
   'node tools/test-theme.mjs',
   'node tools/check-theme.mjs',
   'node tools/test-theme-preview.mjs',
   'node tools/check-theme-preview.mjs',
   'node tools/test-guide.mjs',
   'node tools/check-guide.mjs',
+  'node tools/test-privacy-copy.mjs',
+  'node tools/check-privacy-copy.mjs',
+  'node tools/test-refusal-lines.mjs',
+  'node tools/check-refusal-lines.mjs',
   'node tools/test-web-reads.mjs',
   'node tools/check-web-reads.mjs',
   'node tools/test-id-reads.mjs',
@@ -117,12 +144,15 @@ export const STEPS = [
   'node tools/check-name-folds.mjs',
   'node tools/test-bbcode-plain.mjs',
   'node tools/check-bbcode-plain.mjs',
+  'node tools/test-outcome-quote-fixtures.mjs',
+  'node tools/check-outcome-quote-fixtures.mjs',
   'node tools/test-phrase-sql.mjs',
   'node tools/check-phrase-sql.mjs',
   'node tools/test-visit-outcome-words.mjs',
   'node tools/check-visit-outcome-words.mjs',
   'npm run test:engine',
   'npm run test:ui',
+  'node tools/test-vitest-shards.mjs',
   'npm run build:web',
   'node tools/test-test-hype.mjs',
   'node tools/test-hype.mjs',
@@ -165,6 +195,8 @@ export const OUTSIDE_THE_BUILD = {
   'tools/test-sql.mjs': 'needs Postgres, which the build does not have; it runs in .github/workflows/sql.yml against a Postgres service, and its refusal of any database but localhost is driven red in the build by tools/test-sql-refusal.mjs',
   'tools/test-sql-drift.mjs': 'needs Postgres, which the build does not have; it builds a scratch database as the suite does and drives the suite\'s drift step red on a refund written with its trigger disabled, and it runs in .github/workflows/sql.yml beside tools/test-sql.mjs',
   'tools/check-deployed-migrations.mjs': 'reads supabase_migrations from a live database, named by --db and refused when it is this machine, which the build has not got; it runs in the release workflow around `supabase db push`, and its refusals, its comparison and its retry are driven red in the build by tools/test-deployed-migrations.mjs',
+  'tools/check-migration-order.mjs': 'compares a branch\'s migrations with its base\'s, which only CI knows; it runs in build.yml on a pull request and in migration-order.yml on a push to main, and tools/test-migration-order.mjs drives it red in the build',
+  'tools/check-job-health.mjs': 'reads job_status() from a live database, named by --db and refused when it is this machine, which the build has not got; it runs hourly in .github/workflows/job-health.yml, and its refusals, its comparison and its retry are driven red in the build by tools/test-job-health.mjs',
   'tools/check-data-api.mjs': 'reads and sets a deployed project\'s Data API pool through Supabase\'s management API, which the build has not got; it runs in the release workflow, and its refusals, its comparison and its retry are driven red in the build by tools/test-data-api.mjs',
   'tools/test-e2e.mjs': 'needs a browser, which the build does not have; the web app\'s keyboard flows run in .github/workflows/web.yml under Playwright, against vite preview of the in-memory backend',
 };
@@ -175,13 +207,18 @@ export const SCRIPTS = {
   'build:ci': 'node tools/build.mjs',
 };
 
-const NODE_STEP = /^node (tools\/[\w.-]+\.mjs)$/;
+/* A node step may carry only these node flags: `--experimental-strip-types` (a tool that imports TypeScript) and
+   `--no-warnings=<Name>`; any other flag (`--inspect-brk`, `--require`) is not a step the runner spawns. */
+const NODE_STEP = /^node((?: --(?:experimental-strip-types|no-warnings=\w+))*) (tools\/[\w.-]+\.mjs)$/;
 const NPM_STEP = /^npm run ([\w:.-]+)$/;
 const CHECK_STEP = 'npm run typecheck';
+/** The one step `--without-ui` removes: CI runs the unit tests in shards, in a job of their own. */
+export const UI_STEP = 'npm run test:ui';
 
-/** The steps for one run: STEPS, with the type check first when asked. */
-export function steps({ check = false } = {}) {
-  return check ? [CHECK_STEP, ...STEPS] : [...STEPS];
+/** The steps for one run: STEPS, without the unit tests when asked, with the type check first when asked. */
+export function steps({ check = false, withoutUi = false } = {}) {
+  const list = withoutUi ? STEPS.filter((s) => s !== UI_STEP) : [...STEPS];
+  return check ? [CHECK_STEP, ...list] : list;
 }
 
 /**
@@ -211,13 +248,15 @@ function expand(list, scripts, seen = []) {
  * @param {object} input
  * @param {string[]} input.plain       steps() without --check
  * @param {string[]} input.checked     steps() with --check
+ * @param {string[]} input.noUi        steps() with --without-ui
+ * @param {string[]} input.checkedNoUi steps() with --check --without-ui
  * @param {Set<string>} input.tracked  `git ls-files`
  * @param {Record<string,string>} input.scripts  package.json's scripts
  * @param {Record<string,string>} [input.outside]  OUTSIDE_THE_BUILD
  * @param {Set<string>} [input.serial]  SERIAL
  * @param {Record<string,string>} [input.after]  AFTER
  */
-export function problems({ plain, checked, tracked, scripts, outside = OUTSIDE_THE_BUILD, serial = SERIAL, after = AFTER }) {
+export function problems({ plain, checked, noUi, checkedNoUi, tracked, scripts, outside = OUTSIDE_THE_BUILD, serial = SERIAL, after = AFTER }) {
   const out = [];
 
   /* SERIAL: a subset of STEPS. */
@@ -247,12 +286,21 @@ export function problems({ plain, checked, tracked, scripts, outside = OUTSIDE_T
     out.push('--check must prepend exactly one "npm run typecheck" and change nothing else');
   }
 
+  /* --without-ui: removes the one test:ui step, nothing else, and the rest keep their order. */
+  if (plain.filter((s) => s === UI_STEP).length !== 1) out.push(`"${UI_STEP}" must be in STEPS exactly once, or --without-ui has nothing exact to remove`);
+  if (noUi.join('\n') !== plain.filter((s) => s !== UI_STEP).join('\n') || noUi.length !== plain.length - 1) {
+    out.push(`--without-ui must remove exactly "${UI_STEP}" and change nothing else`);
+  }
+  if (checkedNoUi[0] !== CHECK_STEP || checkedNoUi.slice(1).join('\n') !== noUi.join('\n')) {
+    out.push('--check --without-ui must be the --without-ui list with the type check prepended, and nothing else');
+  }
+
   /* Reach: every npm script exists and bottoms out; every node step names a tracked file. */
   const { flat, problems: reach } = expand(plain, scripts);
   out.push(...reach);
   for (const s of flat) {
     const m = s.match(NODE_STEP);
-    if (m && !tracked.has(m[1])) out.push(`${s} names a file git does not track`);
+    if (m && !tracked.has(m[2])) out.push(`${s} names a file git does not track`);
   }
 
   /* Once: no tool step twice, after expansion. Sub-scripts may share a prep step that is
@@ -265,7 +313,7 @@ export function problems({ plain, checked, tracked, scripts, outside = OUTSIDE_T
   }
 
   /* Coverage: every check/test tool is in the build or excused, and no excuse is stale. */
-  const inBuild = new Set(flat.map((s) => s.match(NODE_STEP)?.[1]).filter(Boolean));
+  const inBuild = new Set(flat.map((s) => s.match(NODE_STEP)?.[2]).filter(Boolean));
   for (const f of tracked) {
     if (!/^tools\/(check|test)-[\w.-]+\.mjs$/.test(f)) continue;
     if (!inBuild.has(f) && !(f in outside)) out.push(`${f} is in neither the build nor OUTSIDE_THE_BUILD`);
@@ -284,9 +332,10 @@ export function problems({ plain, checked, tracked, scripts, outside = OUTSIDE_T
     if (!m) continue;
     const test = `tools/test-${m[1]}.mjs`;
     if (!tracked.has(test)) { out.push(`${f} has no ${test}`); continue; }
-    const at = flat.indexOf(`node ${f}`);
+    const file = (step) => step?.match(NODE_STEP)?.[2];
+    const at = flat.findIndex((step) => file(step) === f);
     if (at === -1) continue; // excused checks are covered above
-    if (flat[at - 1] !== `node ${test}`) out.push(`${test} must run immediately before ${f}`);
+    if (file(flat[at - 1]) !== test) out.push(`${test} must run immediately before ${f}`);
   }
 
   /* package.json: the two scripts call this file and hold no chain of their own. */
@@ -306,7 +355,7 @@ function tracked() {
 /** argv and a spawn shape for one step; the shapes are the two `problems()` admits. */
 function command(step) {
   let m;
-  if ((m = step.match(NODE_STEP))) return { file: process.execPath, args: [m[1]] };
+  if ((m = step.match(NODE_STEP))) return { file: process.execPath, args: [...m[1].split(' ').filter(Boolean), m[2]] };
   if ((m = step.match(NPM_STEP))) {
     /* Under npm, npm_execpath is npm's own entry point — spawn it with this node, which
        is portable and avoids a shell. Run bare, fall back to whatever `npm` resolves to. */
@@ -486,6 +535,7 @@ function realSpawn(step, onData) {
 async function main(argv) {
   const check = argv.includes('--check');
   const list = argv.includes('--list');
+  const withoutUi = argv.includes('--without-ui');
   const fromAt = argv.indexOf('--from');
   const from = fromAt >= 0 ? argv[fromAt + 1] : null;
   if (fromAt >= 0 && !from) {
@@ -505,14 +555,18 @@ async function main(argv) {
   }
 
   const scripts = JSON.parse(fs.readFileSync('package.json', 'utf8')).scripts;
-  const bad = problems({ plain: steps(), checked: steps({ check: true }), tracked: tracked(), scripts });
+  const bad = problems({
+    plain: steps(), checked: steps({ check: true }),
+    noUi: steps({ withoutUi: true }), checkedNoUi: steps({ check: true, withoutUi: true }),
+    tracked: tracked(), scripts,
+  });
   if (bad.length) {
     console.error(`  build: ${bad.length} problem(s) with the step list in tools/build.mjs — nothing was run:`);
     for (const b of bad) console.error(`    - ${b}`);
     return 1;
   }
 
-  const all = steps({ check });
+  const all = steps({ check, withoutUi });
   if (list) {
     for (const s of all) console.log(s);
     return 0;

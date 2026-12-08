@@ -26,7 +26,7 @@ import { useKayfa } from '../context.tsx';
 import { modalOpen, topModalHolds } from '../modal.tsx';
 import type { GlassSurface } from '../types.ts';
 import { pageEscape } from './keys.ts';
-import { hudTopOf } from './place.ts';
+import { hudTopOf, toolbarHeight } from './place.ts';
 import { FRAME } from './Frame.tsx';
 import { FIELD_PLACED } from './field.ts';
 import { largeViewportHeight } from './viewport.ts';
@@ -135,8 +135,10 @@ export function placeFloat(wrap: HTMLElement, box: HTMLElement, anchor: HTMLElem
     return { at: 'sheet', over: (whole ? Math.max(post.bottom, a.bottom) : a.bottom) - (top - GAP), sheetHeight: hudTop - top, room: { right: 0, bottom: Math.max(0, viewport.height - top) } };
   }
   /* The dock is as tall as its room, whatever it holds: what is more scrolls inside it. */
-  const room = Math.max(0, hudTop - 2 * DOCK_INSET);
-  wrap.style.top = `${DOCK_INSET}px`;
+  /* On a board page the browser toolbar is fixed over the window's top: the dock stands the same inset below it. */
+  const top = toolbarHeight() + DOCK_INSET;
+  const room = Math.max(0, hudTop - top - DOCK_INSET);
+  wrap.style.top = `${top}px`;
   wrap.style.right = `${DOCK_INSET}px`;
   wrap.style.width = `${dockWidth(viewport.width)}px`;
   wrap.style.maxWidth = `${Math.max(0, viewport.width - 2 * DOCK_INSET)}px`;
@@ -240,9 +242,10 @@ export function Float({ label, surface, onClose, children, anchor, keep, sheet, 
         const post = latest.current.keep?.()?.getBoundingClientRect();
         const mark = target.getBoundingClientRect();
         const hud = hudTopOf(viewport[1]!) - DOCK_INSET;
-        const r = post !== undefined && post.height > 0 && post.height <= hud - DOCK_INSET ? post : mark;
-        if (r.top < DOCK_INSET) window.scrollBy(0, r.top - DOCK_INSET);
-        else if (r.bottom > hud) window.scrollBy(0, Math.min(r.bottom - hud, r.top - DOCK_INSET));
+        const top = toolbarHeight() + DOCK_INSET;
+        const r = post !== undefined && post.height > 0 && post.height <= hud - top ? post : mark;
+        if (r.top < top) window.scrollBy(0, r.top - top);
+        else if (r.bottom > hud) window.scrollBy(0, Math.min(r.bottom - hud, r.top - top));
       }
       lastRoom = room;
       /* The float's smoke is a window onto the field and reads where the box stands (Smoke.tsx), which was only just decided. */

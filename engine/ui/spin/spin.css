@@ -1,4 +1,5 @@
 /* The ORIGIN box, the spin form, and "Spun into". */
+/* world: board */
 
 /*
  * The ORIGIN box (docs/plans/2026-11-11-origin-band-design.md): a strip of another thread's table set into this post. Its head is the
@@ -44,8 +45,15 @@
 
 /*
  * The byline (Origin.tsx `Byline`): who wrote what the box shows and when, a band of the box's own between the head and the content area, as a post's date bar
- * stands over its body, so it is the frame's and no part of the post an effect fills. The board's fine print on the first row's ground, ruled off from the area.
+ * stands over its body. It is in the box's row (below), so a fold, a cover or a fill takes it with the area as a thread row's takes the author; an effect drawn on the words fills the
+ * area alone. The board's fine print on the first row's ground, ruled off from the area.
  */
+/* The box's row (thread/row.tsx, `FoldedRow`): everything under the band. A cover, a fill or an inert pass reaches the row and never the band; it is the box a row's layers are placed against. */
+.kb-origin-row {
+  position: relative;
+  isolation: isolate;
+}
+
 .kb-origin-byline {
   margin: 0;
   padding: 0.3em var(--kb-origin-inset);
@@ -84,6 +92,11 @@
 
 /* A band of the box, not a chip: the full width of the box, where the engine's rule for what is lifted over ink gives a chip its content's width (thread.css). */
 .kb-origin .kb-origin-foot[data-kb-over-ink] {
+  width: auto;
+}
+
+/* The fold's bar in the box is a band of it too, the full width of the box: the same rule (thread.css) gives a chip, which the bar is not, its content's width. */
+.kb-origin .kb-fold-bar[data-kb-over-ink] {
   width: auto;
 }
 
@@ -180,4 +193,37 @@
 .kb-origin-head-line {
   display: block;
   font-weight: normal;
+}
+
+/*
+ * The exchange an ORIGIN box draws for a report, a verdict, an appeal or a ruling (Exchange.tsx). It stands in the content area as a post's words do: no border, ground or
+ * effect of its own, so the area's frame is the only box. The asker's words and the staff's are quoted by a typographic mark and an indent, never a ruled rectangle.
+ */
+.kb-exchange > p {
+  margin: 0.3em 0;
+}
+
+.kb-exchange-said {
+  padding-inline-start: 1em;
+  overflow-wrap: anywhere;
+}
+
+.kb-exchange-by {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25em;
+}
+
+.kb-exchange-retry {
+  margin: 0;
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  color: var(--kb-link);
+  font: inherit;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
 }

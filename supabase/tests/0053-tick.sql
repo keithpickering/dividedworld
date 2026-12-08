@@ -71,7 +71,7 @@ begin
 end $$;
 -- A player's post lands the demands of one post; a tick otherwise skips a move checked a moment ago, so a test that expects the next
 -- tick to see a new post says its moves are due for a check.
-create function pg_temp.recheck() returns void language sql as $$ update open_moves set checked_at = null $$;
+create function pg_temp.recheck() returns void language sql as $$ update open_moves set checked_at = null where true $$;
 create function pg_temp.queued(new_name text, go_live timestamptz, held boolean default false, boss text default 'tk-boss') returns bigint language plpgsql as $$
 declare
   m bigint;
@@ -101,9 +101,10 @@ begin
   if (ran ->> 'landed')::integer is distinct from 1 or (ran ->> 'failed')::integer is distinct from 0 then raise exception 'the first tick landed % moves: %', ran ->> 'landed', ran; end if;
   act := (select landed_act from queued_moves where id = due);
   if act is null then raise exception 'a due move did not land'; end if;
-  -- It is the Boss's move Act in the announcements thread, its body the stock line with its tokens filled, its params and expiry as queued.
-  if (select a.character::text || '|' || a.kind || '|' || a.thread::text from acts a where a.id = act)
-     is distinct from (select c.id::text || '|move|' || ann::text from characters c where c.staff = 'tk-boss') then raise exception 'the move Act is not the Boss''s move in the announcements thread'; end if;
+  -- It is the Boss's move Act, first in a staff thread of its own on the system board (not the announcements thread, which takes nothing new), its body the stock line with its tokens filled, its params and expiry as queued.
+  if (select a.character::text || '|' || a.kind || '|' || a.seq::text from acts a where a.id = act)
+     is distinct from (select c.id::text || '|move|1' from characters c where c.staff = 'tk-boss') then raise exception 'the move Act is not the Boss''s move, first in its thread'; end if;
+  if not exists (select 1 from acts a join threads t on t.id = a.thread where a.id = act and t.staff_placed and t.board = system_board() and t.id <> ann) then raise exception 'the move Act is not in a staff thread of its own'; end if;
   if (select a.payload ->> 'body' from acts a where a.id = act) is distinct from 'It is done: the renaming of a board to "Toast Palace".' then
     raise exception 'the move''s body is %', (select a.payload ->> 'body' from acts a where a.id = act);
   end if;
@@ -147,6 +148,8 @@ begin
   if (select e.payload ->> 'why' || '/' || (e.payload ->> 'by') from acts e where e.kind = 'move_end' and e.target_act_id = mv_met) is distinct from 'met/demand' then raise exception 'a met demand did not end its move met'; end if;
   if exists (select 1 from acts e where e.kind = 'move_end' and e.target_act_id in (mv_open, mv_never)) then raise exception 'a move whose demand is not met, or that has none, ended'; end if;
   if (ran ->> 'met')::integer is distinct from 1 or (ran ->> 'expired')::integer is distinct from 0 or (ran ->> 'failed')::integer is distinct from 0 then raise exception 'the tick counted %', ran; end if;
+  -- The line is owed (0445) and paid from stock here, as the tick's grace pays it.
+  perform pay_owed_line(o.owed, null) from lines_owed_open o order by o.owed;
   -- The Boss says it in the announcements thread, in the stock line for it, once.
   if (select count(*) from acts a where a.kind = 'post' and a.thread = ann and a.payload ->> 'body' = 'Met: the renaming of a board to "Met Manor".') is distinct from 1::bigint then raise exception 'the Boss did not say the demand was met once'; end if;
   if (select count(*) from acts a where a.kind = 'post' and a.thread = ann and a.payload ->> 'body' = 'Expired: the renaming of a board to "Old Orchard".') is distinct from 1::bigint then raise exception 'the Boss did not say the move expired once'; end if;
@@ -330,21 +333,21 @@ begin
   perform end_move(landed_act, 'reversed', 'test') from queued_moves where id = good;
 end $$;
 
--- ---- No announcements thread: the tick says so, lands nothing, and still ends ----
+-- ---- The System off: the tick lands nothing (a move needs no thread made beforehand, and the switch is the whole gate), and still ends ----
 do $$
 declare
-  was jsonb := (select value from settings where key = 'systemAnnouncements');
+  was jsonb := (select value from settings where key = 'systemEnabled');
   due bigint;
   ran jsonb;
 begin
   due := pg_temp.queued('Nowhere Nook', now() - interval '1 hour');
-  delete from settings where key = 'systemAnnouncements';
+  update settings set value = 'false'::jsonb where key = 'systemEnabled';
   ran := system_tick();
-  insert into settings (key, value) values ('systemAnnouncements', was);
-  if (ran ->> 'noThread')::boolean is not true or (ran ->> 'landed')::integer <> 0 then raise exception 'a tick with no thread said %', ran; end if;
-  if (select landed_act from queued_moves where id = due) is not null then raise exception 'a move landed with nowhere to say it'; end if;
+  update settings set value = was where key = 'systemEnabled';
+  if (ran ->> 'landed')::integer <> 0 or ran ? 'noThread' then raise exception 'a tick with The System off said %', ran; end if;
+  if (select landed_act from queued_moves where id = due) is not null then raise exception 'a move landed while The System was off'; end if;
   ran := system_tick();
-  if (ran ->> 'noThread')::boolean is not false or (select landed_act from queued_moves where id = due) is null then raise exception 'the move did not land once the thread was back: %', ran; end if;
+  if (select landed_act from queued_moves where id = due) is null then raise exception 'the move did not land once The System was on: %', ran; end if;
   perform end_move(landed_act, 'reversed', 'test') from queued_moves where id = due;
 end $$;
 
@@ -352,7 +355,7 @@ end $$;
 do $$
 declare
   src text := regexp_replace((select prosrc from pg_proc where proname = 'system_tick' and pronamespace = 'public'::regnamespace), '\s+', ' ', 'g');
-  due text := 'select q.id, q.staff, q.kind, q.params, q.demand, q.expires_at, q.admin_description, q.bundle, q.depends_on from queued_moves q where q.landed_act is null and q.held_at is null and q.refused_at is null and q.go_live_at <= now() order by q.go_live_at, q.id for update skip locked';
+  due text := 'select q.id, q.staff, q.kind, q.params, q.demand, q.expires_at, q.admin_description, q.bundle, q.depends_on, q.line from queued_moves q where q.landed_act is null and q.held_at is null and q.refused_at is null and q.go_live_at <= now() order by q.go_live_at, q.id for update skip locked';
   open_ text := 'select o.move_act, a.character, a.thread, a.payload from open_moves o join acts a on a.id = o.move_act order by o.landed_at, o.move_act';
   demand_ text := 'select o.move_act, a.thread, a.payload from open_moves o join acts a on a.id = o.move_act where jsonb_typeof(a.payload -> ''demand'') = ''object'' and not (a.payload ->> ''kind'' = ''conferGroup'' and a.payload #> ''{params,checkAt}'' is not null) and (o.checked_at is null or o.checked_at <= now() - check_every) order by o.checked_at nulls first, o.move_act limit cap';
   m bigint;

@@ -3,7 +3,7 @@
  * chair is thrown at the post from any direction, dents it (the words bend into a displacement filter's dent, shaded over them), shakes it
  * once and falls to the floor as a rigid box (body.ts), where it tips, slides and sleeps. Up to three at once, each its own throw 0.35 s
  * of the world's own time after the last (see Frames). Nothing is seeded, saved or sent: each run draws its throws from a generator seeded
- * freshly from the reader's own screen (`crypto.getRandomValues`), so every run and every reader sees a different one, and the effect reads neither who wrote the post nor who
+ * freshly from the context's chance (`useKayfa().chance.seed()`: real chance on a player's screen, a seeded source in tests and the end-to-end build), so every run and every reader sees a different one, and the effect reads neither who wrote the post nor who
  * played the card. A play's moment (`moment`) is the live run: the engine hands it the plays as they stood at the moment's time, and the post
  * is thrown at as a live post's is, but its plays' ends are not judged (a moment draws every play handed).
  *
@@ -16,7 +16,7 @@
  * effect draws no wrapper of its own; the throw aims at the box the text really takes (a Range's client rects: a short post's words box is as wide as
  * the content area), and the words' filter is in the words box's coordinates, not the content area's: `geo` holds the measured offset between the two,
  * and the area's own size. The floor's room is the content area's own
- * last ROOM_HEIGHT px (chair.ts, the height of the tallest rest), so a resting chair reaches neither the reactions row nor the words: the
+ * last `roomHeightOf` px (chair.ts, the height of the tallest rest of the objects the plays rolled, set on the area as `--dw-chair-room`), so a resting chair reaches neither the reactions row nor the words: the
  * effect marks the body it found (`data-dw-chair-room`, the nearest content area, so a chair in a spun thread's ORIGIN box makes room in the
  * box and not in the opening post's body around it) and steel-chair.css draws the room at the foot of whatever is marked; only where there
  * is no content area is it a strip in the host (`.dw-chair-room`, hidden where the host is `data-kb-bleed`). Nothing
@@ -65,16 +65,34 @@
  * content area's measured size; the reduced picture (`placeAll`) steps the same STAGGER_STEPS between their throws, so it is
  * the pile the animated run ends in for the same seed.
  *
- * Sound. Every animated run plays `steel-chair.hit` on each hit and one of the four settle sounds on each chair's first floor contact, in
- * the group `steel-chair`, whether it started from a scroll, from Throw again or from a new play landing; a reduced draw does not
- * sound. Three limits keep a thread from being a wall of clangs: the group's cap of `VOICES` sounds at once across the page (a newer clang
+ * Sound. Every animated run plays a hit on each hit and one settle sound on each body's first floor contact, in the group `steel-chair`, whether it
+ * started from a scroll, from Throw again or from a new play landing; a reduced draw does not sound. The chair, the can and the ladder all hit with
+ * the chair's `steel-chair.hit`; the chair and the can land with one of the chair's four settles, the ladder with one of its own two, and the
+ * extinguisher has its own hit and two settles (and its hiss). The can's own `can-settle` takes are its lid landing out of sight: one of the two is
+ * played LID_LANDS_MS (900 ms) after the lid's launch, at the slot's own normalized gain, and not at all if the run is cleared first; the lid has
+ * no sound of its own beyond that. (The owner's tuning of 2026-11-25: the can-hit and ladder-hit takes were struck.) Three limits keep a thread from being a wall of clangs: the group's cap of `VOICES` sounds at once across the page (a newer clang
  * fades out the oldest past it), the limiter the engine puts on every sound, and the 300 ms a post must be in view before a run starts. A
  * sound that would start later than `LATE_MS` after its hit or settle is skipped.
+ *
+ * The can's lid (lid.ts; docs/plans/2026-11-23-steel-chair-objects-design.md, section 3). A can is drawn with its lid among its pieces (the list's
+ * last) and, at its hit, the lid's nodes leave the can's group for a group of their own (`.dw-chair-lid`) on the chairs' layer, which follows `lidAt`
+ * on the same frame loop (the loop stays up while one flies) from where the lid stood on the can, turned as the can was, and is removed when the arc
+ * is done; the can is the lidless list from the hit on. A can drawn at rest under reduced motion is the lidless list from the start (`BARE`), and
+ * throws no lid. The lid's generator is its own, seeded from the run's seed and the play's id, so that no number any throw draws is moved by it. The
+ * nodes of a spent lid go back into their can's group when the run is cleared, so React's group is whole for the next run.
+ *
+ * What clips the lid on its way out of the content area. The lid leaves the area, which is the joke, so every ancestor between the chairs' layer
+ * (overflow visible) and the page was walked in a thread post (`.kb-act-main`) and in an ORIGIN box (`.kb-origin-area`), looking for `overflow` other
+ * than visible, `contain: paint` and `clip-path` (e2e/steel-chair.spec.ts walks the same ancestors in the browser, on the can's stories, and prints
+ * them). Neither the post's content area, its post, the thread's list, the ORIGIN box nor the box's area clips; the only two that do are the page's
+ * own: `.kb-frame` (`overflow-x: clip`, engine/ui/frame/frame.css, so that a phone does not widen) and `body`, which cut the lid where the screen's
+ * left and right edges are, as they cut everything. So the lid needs no layer of its own placed from the area's rect: it is drawn on the chairs'
+ * layer, and the spec holds that a frame has it wholly outside the area and seen (red with `KB_POISON=lidclip`, an `overflow: hidden` on the area).
  */
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useMotionReduced } from '../../../../engine/ui/appearance.ts';
-import { spanWords } from '../../../../engine/ui/account/words.ts';
 import { useSound } from '../../../../engine/ui/audio/sound.ts';
+import { useKayfa } from '../../../../engine/ui/context.tsx';
 import { useGameSound } from '../../../../engine/ui/audio/useGameSound.ts';
 import { bodyBox, bodyOf, placeLayer, sameBox, setBend, wordsBoxOf, type Bend, type BodyBox } from '../../../../engine/ui/cards/body.ts';
 import { endsWords } from '../../../../engine/ui/cards/marks.ts';
@@ -82,12 +100,16 @@ import { useAt } from '../../../../engine/ui/cards/plays.ts';
 import type { CardPlay, CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
 import { dayAndTime } from '../../../../engine/ui/characters/format.ts';
 import { watchInView } from '../../../../engine/ui/shine/inView.ts';
-import { STEEL_CHAIR_LASTS } from '../../cards/steel-chair.ts';
 import {
-  addThrow, bodies, createWorld, remove, resize, rng, settle, SETTLE_S, STAGGER_STEPS, step, STEP, throwOf, type Box, type Event as BodyEvent, type World,
+  addThrow, bodies, createWorld, remove, resize, rng, settle, SETTLE_S, SHAPES, STAGGER_STEPS, step, STEP, throwOf, type Box, type Event as BodyEvent, type World,
 } from './body.ts';
-import { depthOf, INSET, piecesOf, project, shadeOf, transformOf, type Piece } from './chair.ts';
+import { advance, frameTime } from './clock.ts';
+import { depthOf, INSET, LID_TOP, piecesFor, project, roomHeightOf, shadeOf, transformOf, type Piece } from './chair.ts';
+import { lidArcOf, lidAt, type LidArc } from './lid.ts';
 import { DENT_SCALE, dentImages, dentPrimitives, dentShape, filterTrusted, hitZone, seedOfIds, zoneHeight, type DentShape } from './dent.ts';
+import { objectOf, type ThrownObject } from './objects.ts';
+import { dentedBy } from '../cards/steel-chair/dented.ts';
+import { Puff, type PuffSpout } from './Puff.tsx';
 import './steel-chair.css';
 
 /**
@@ -97,12 +119,13 @@ import './steel-chair.css';
  * plays, which only costs a recomputation.
  */
 const shapes = new Map<string, DentShape>();
-function shapeOf(play: string): DentShape {
-  let shape = shapes.get(play);
+function shapeOf(play: string, object: ThrownObject = objectOf(play)): DentShape {
+  const key = `${play}|${object}`;
+  let shape = shapes.get(key);
   if (!shape) {
     if (shapes.size > 300) shapes.clear();
-    shape = dentShape(play);
-    shapes.set(play, shape);
+    shape = dentShape(play, object);
+    shapes.set(key, shape);
   }
   return shape;
 }
@@ -112,6 +135,8 @@ function shapeOf(play: string): DentShape {
  * area (one host per post-reach card per post; a moment replaces the live effect, never joins it), so the mark is a plain attribute and is not counted.
  */
 const ROOM_MARK = 'data-dw-chair-room';
+/** The custom property that is the room's height, set on the marked content area and on the host (steel-chair.css reads it). */
+const ROOM_VAR = '--dw-chair-room';
 /** The attribute the hit's shake is: on the content area (or the host where there is none), where steel-chair.css runs the 4 px shake. */
 const SHAKE_MARK = 'data-dw-chair-shake';
 /** The most chairs one post draws (the card's stack). */
@@ -125,16 +150,22 @@ const ARM_MS = 300;
 /** How long a dent takes to reach its full depth (wall time). */
 const GROW_MS = 90;
 /**
- * The most steps one frame runs, whatever the clock owes (body.ts: a step costs up to 0.12 ms on a desktop, several times that on a phone).
+ * Each object's sounds: the key of its hit and how many settle sounds it has, `<settle>-1` to `-n`; its first floor contact plays one of them.
+ * The chair's keys are the original `steel-chair.hit` and `steel-chair.settle-1` to `-4`, so they stay as they were; the can has the chair's.
  */
-const MOST_STEPS = 4;
-/**
- * The most time one frame adds to the clock the physics catches up to, in seconds: exactly MOST_STEPS of body.ts's STEP. A slower frame (a
- * background tab coming back) loses the rest.
- */
-const MOST_FRAME_S = MOST_STEPS * STEP;
-/** How many settle sounds there are (`steel-chair.settle-1` to `-4`): a chair's first floor contact plays one of them. */
-const SETTLE_SOUNDS = 4;
+/** The can's lid lands out of sight this long after it leaves (the owner's bench, 2026-11-25), with one of this many takes (`steel-chair.can-settle-1` and `-2`). */
+export const LID_LANDS_MS = 900;
+const LID_LANDS = 'steel-chair.can-settle';
+const LID_TAKES = 2;
+/** The extinguisher's hiss, played with its puff at its first floor contact. */
+const HISS = 'steel-chair.extinguisher-hiss';
+/** An object that borrows another's takes says its own words for them: `hitCaption` and `settleCaption` replace the slot's caption (the slot's ink stays). */
+const SOUNDS: Readonly<Record<ThrownObject, { readonly hit: string; readonly settle: string; readonly settles: number; readonly hitCaption?: string; readonly settleCaption?: string }>> = Object.freeze({
+  chair: { hit: 'steel-chair.hit', settle: 'steel-chair.settle', settles: 4 },
+  can: { hit: 'steel-chair.hit', settle: 'steel-chair.settle', settles: 4, hitCaption: 'Can bangs' },
+  ladder: { hit: 'steel-chair.hit', settle: 'steel-chair.ladder-settle', settles: 2, hitCaption: 'Ladder clangs' },
+  extinguisher: { hit: 'steel-chair.extinguisher-hit', settle: 'steel-chair.extinguisher-settle', settles: 2 },
+});
 /**
  * How late a hit's or a settle's sound may start and still be heard as that hit's, in milliseconds; later, it is skipped and its caption
  * shows (docs/plans/2026-11-17-sound-preload-design.md, 2.3).
@@ -143,13 +174,6 @@ export const LATE_MS = 120;
 /** How many of Steel Chair's sounds may sound at once on the page; a newer one fades out the oldest past this (docs/plans/2026-11-20-sound-stack-design.md, 2.6). */
 export const VOICES = 6;
 const GROUP = 'steel-chair';
-
-/** A fresh seed from the reader's own screen: nothing about who they are, only what makes one run differ from the next. */
-const freshSeed = (): number => {
-  const c = globalThis.crypto;
-  if (c?.getRandomValues) return c.getRandomValues(new Uint32Array(1))[0]!;
-  return Math.floor(Math.random() * 2 ** 32);
-};
 
 /**
  * The one ref callback kept in `cache` for `key`: it stores the node when attached, and drops its entry (and itself) when the node is gone.
@@ -180,8 +204,13 @@ interface Memory { met: boolean }
 interface Control { replay(): void; sync(): void; rebend(): void }
 /** What a chair's group remembers between frames, so a style is written only when it changed. */
 interface Cache {
-  pieces: HTMLElement[]; list: Piece[]; fold: number; transform: string; depth: string; nudges: number; matrices: string[]; applied: string[]; shades: string[];
+  pieces: HTMLElement[]; object: ThrownObject; list: readonly Piece[]; fold: number; transform: string; depth: string; nudges: number; matrices: string[]; applied: string[]; shades: string[];
+  /** Whether the can still has its lid on its group (the lid's pieces are the list's last). */
+  lidOn: boolean;
 }
+
+/** A can's lid in flight (or just spent): its own group on the chairs' layer, the nodes it took from the can's group, and where they go back. */
+interface Lid { group: HTMLElement; nodes: HTMLElement[]; list: readonly Piece[]; home: HTMLElement; arc: LidArc; m0: number[]; age: number; shades: string[]; done: boolean }
 
 /** How far a dent's circle (center in the content area's px, `radius`) reaches past the box's borders, in px: 0 where it lies inside. */
 const overshoot = (d: { x: number; y: number }, radius: number, b: BodyBox): number =>
@@ -234,10 +263,26 @@ const turned = (m: readonly number[], n: readonly [number, number, number]): [nu
 ];
 
 /**
- * The pieces a chair is drawn from: their size and place are fixed (the order is `piecesOf`'s at every fold), their transform and shade are
+ * The pieces each object is drawn from: their size and place are fixed (the order is `piecesFor`'s at every fold), their transform and shade are
  * the frame loop's.
  */
-const PIECES = piecesOf(1);
+const OPEN: Record<ThrownObject, readonly Piece[]> = {
+  chair: piecesFor('chair', 1, true),
+  can: piecesFor('can', 1, true),
+  ladder: piecesFor('ladder', 1, true),
+  extinguisher: piecesFor('extinguisher', 1, true),
+};
+/** The same without the can's lid: what a can drawn at rest is (reduced motion), and what it is after its hit. The other objects have no lid. */
+const BARE: Record<ThrownObject, readonly Piece[]> = { ...OPEN, can: piecesFor('can', 1, false) };
+
+/** The lid's z-index: over every chair, since it leaves the post. */
+const LID_Z = '1000000';
+/** Two 3 by 3 rotations as column-major matrix3d numbers, `a` applied after `b`. */
+function compose(a: readonly number[], b: readonly number[]): number[] {
+  const out = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
+  for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) out[c * 4 + r] = a[r]! * b[c * 4]! + a[4 + r]! * b[c * 4 + 1]! + a[8 + r]! * b[c * 4 + 2]!;
+  return out;
+}
 /**
  * The px the oblique view draws a chair at the hit (z = 0) above its world y: the throw aims this much lower so the drawn chair meets the
  * dent.
@@ -269,7 +314,8 @@ function Bare({ show, children }: { show: EffectProps['show']; children: EffectP
 }
 
 function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory; now: number }) {
-  const { live, show, met, children, memory, now } = props;
+  const { chance } = useKayfa();
+  const { live, show, met, settling, children, memory, now, covered } = props;
   const inMoment = props.moment !== null;
   const reduced = useMotionReduced();
   const sound = useSound();
@@ -277,10 +323,23 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
   const filterId = useId();
   const trusted = useMemo(() => filterTrusted(), []);
   const host = useRef<HTMLDivElement>(null);
+  /*
+   * It says it is settling (`EffectProps.settling`) while it moves the post's layout or its words, for two reasons that may hold together: `room`, from the commit that draws it until the floor's room is
+   * made on the content area, and `run`, from the moment a throw is due (the post is in the middle of the view and the arming wait is running) until every body is asleep and nothing else is due,
+   * growing or in flight. A post that is not in view, is covered, or has no box to throw in moves nothing and says so; every way a run ends (asleep, left the view, a curtain, the post going away) says it.
+   */
+  const why = useRef(new Set<'room' | 'run'>());
+  const say = useCallback((reason: 'room' | 'run', on: boolean): void => {
+    if (on) why.current.add(reason); else why.current.delete(reason);
+    settling(why.current.size > 0);
+  }, [settling]);
   const layer = useRef<HTMLDivElement>(null);
   const shading = useRef<HTMLDivElement>(null);
   const glows = useRef<HTMLDivElement>(null);
   const [chairs, setChairs] = useState<readonly string[]>([]);
+  /* The puff that stands, if one does: each is its own (a new throw of the same play starts a new one in its place, by its key). */
+  const [puff, setPuff] = useState<{ readonly key: number; readonly spout: PuffSpout } | null>(null);
+  const puffs = useRef(0);
   const [dents, setDents] = useState<readonly Dent[]>([]);
   const [geo, setGeo] = useState<Geo | null>(null);
   /* What the frame loop writes to: each chair's group, and each dent's two transfer functions (its depth), by play. */
@@ -305,12 +364,49 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
   const paintNow = useRef<() => void>(() => {});
   const latest = useRef<{ live: readonly CardPlay[]; sound: typeof sound; met: typeof met; bend: Bend | null }>({ live, sound, met, bend: null });
   latest.current = { live, sound, met, bend: latest.current.bend };
+  /* The room's height now, from the live plays' objects. */
+  const roomNow = useCallback((): number => roomHeightOf(latest.current.live.map((p) => objectOf(p.id))), []);
 
   const key = live.map((p) => p.id).join('|');
+  /* The room is the body's, marked on it and on the host (steel-chair.css): the nearest content area the host is in, so a chair in the ORIGIN
+     box makes room in the box and not in the opening post's body around it. It is layout and shows nothing early, so it is made whether or
+     not the post is covered: the post is its full height before a curtain opens, and the room is there from the moment a play is live, so the
+     post does not grow when a run starts. Its height is the tallest rest of the objects the live plays rolled (chair.ts `roomHeightOf`). One
+     effect draws all of a post's chairs, so the mark has one owner, and this cleanup takes both marks off. */
+  useLayoutEffect(() => { say('room', true); return () => say('room', false); }, [key, say]);
+  useEffect(() => {
+    const el = host.current;
+    if (!el) { say('room', false); return; }
+    let area: HTMLElement | null = null;
+    const give = (next: HTMLElement | null): void => {
+      if (area && area !== next) { area.removeAttribute(ROOM_MARK); area.style.removeProperty(ROOM_VAR); }
+      area = next;
+      const px = `${roomNow()}px`;
+      next?.setAttribute(ROOM_MARK, '');
+      next?.style.setProperty(ROOM_VAR, px);
+      el.toggleAttribute('data-kb-bleed', next !== null);
+      el.style.setProperty(ROOM_VAR, px);
+    };
+    give(bodyOf(el));
+    say('room', false);
+    /* A host moved under another content area (covered or not) is noticed here, not by the run: a host removed and put back changes its size and
+       so wakes this observer, whose one `closest` lookup finds the area again. It watches the host alone, never the document. */
+    const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { const next = bodyOf(el); if (next !== area) give(next); }) : null;
+    watch?.observe(el);
+    return () => {
+      watch?.disconnect();
+      give(null);
+      el.removeAttribute('data-kb-bleed');
+      el.style.removeProperty(ROOM_VAR);
+    };
+  }, [key, roomNow, say]);
+
   useEffect(() => {
     const el = host.current, chairLayer = layer.current, dentLayer = shading.current;
     const glowLayer = glows.current;
-    if (!el || !chairLayer || !dentLayer || !glowLayer) return;
+    /* A post under a curtain is out of view: nothing arms or throws, and a run that stood is cleared by this effect's cleanup. Opening the
+       curtain runs the effect again, and the arming observer reports the post as it would one that had just scrolled in. */
+    if (covered || !el || !chairLayer || !dentLayer || !glowLayer) return;
     let world: World | null = null;
     let running = false;
     let loud = false;
@@ -321,9 +417,6 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
     let box: BodyBox = { left: 0, top: 0, w: 0, h: 0 };
     let geoNow: Geo | null = null;
     let body: HTMLElement | null = null;
-    /* The body that carries the room's mark: set only by `giveRoom`, so that a run cleared (which forgets `body`) or an effect moved before
-       its first measure cannot leave a mark that nothing will take off. */
-    let marked: HTMLElement | null = null;
     /* Where the bend is set (the content area, or null for the host's own where there is none), while one is; and the element the shake's attribute is on. */
     let bentOn: { area: HTMLElement | null } | null = null;
     let shaken: HTMLElement | null = null;
@@ -342,18 +435,14 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
     let steps = 0;
     const growing = new Map<string, number | null>();
     const caches = new Map<string, Cache>();
-
-    /* The room is the body's, marked on it and on the host (steel-chair.css): the nearest content area the host is in, so a chair in the ORIGIN
-       box makes room in the box and not in the opening post's body around it. One effect draws all of a post's chairs, so the mark has one
-       owner, and the cleanup below takes both marks off. */
-    const giveRoom = (next: HTMLElement | null): void => {
-      if (marked && marked !== next) marked.removeAttribute(ROOM_MARK);
-      marked = next;
-      next?.setAttribute(ROOM_MARK, '');
-      el.toggleAttribute('data-kb-bleed', next !== null);
-    };
-    /* The room is there from the moment a play is live, as the old `:has(.dw-chair)` rule gave it, so the post does not grow when a run starts. */
-    giveRoom(bodyOf(el));
+    /* The lids in flight, and the ones spent: a spent lid's nodes wait outside the DOM to go back to their can's group when the run is cleared, so
+       that the group React drew is whole for the next run (React's own children are never left out of the group it put them in). */
+    const lids = new Map<string, Lid>();
+    const spent = new Map<string, Lid>();
+    /* The timers of the lids that have not yet landed, by play: each is cleared with its lid, so a cleared run makes no sound. */
+    const landings = new Map<string, ReturnType<typeof setTimeout>>();
+    /* The lid's own generator: from the run's seed and the play's id, so that none of the numbers a throw draws (this can's or any other's) is moved. */
+    let lidSeed = 0;
 
     /* The bend (engine `setBend`) is given up first where the body it stands on is not the one found now, or is no longer wanted. */
     const unbend = (): void => {
@@ -378,7 +467,6 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
         if (body) size?.unobserve(body);
         if (next) size?.observe(next);
         body = next;
-        giveRoom(next);
         rebend();
         /* A shake still running on the old area ends with it (a quarter second at most); the next hit shakes the new one. */
         if (shaken && shaken !== (next ?? el)) { shaken.removeAttribute(SHAKE_MARK); shaken = null; }
@@ -393,7 +481,7 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
          the filter's coordinates are the box's own untransformed px; a rect's size would be scaled by a scaled ancestor. Left and top are rect
          differences and so are in the window's px: a scaled ancestor is not supported for them (as `bodyBox` does not support one). */
       const g: Geo = {
-        left: w.left - h.left - b.left, top: w.top - h.top - b.top, width: wordsEl.offsetWidth, height: wordsEl.offsetHeight, w: b.w, h: b.h, zone: zoneHeight(b.h),
+        left: w.left - h.left - b.left, top: w.top - h.top - b.top, width: wordsEl.offsetWidth, height: wordsEl.offsetHeight, w: b.w, h: b.h, zone: zoneHeight(b.h, roomNow()),
       };
       const moved = !sameBox(b, box) || !sameGeo(geoNow, g);
       box = b;
@@ -413,7 +501,7 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
       const group = groups.current.get(play);
       if (!group) return null;
       c = {
-        pieces: [...group.children] as HTMLElement[], list: PIECES, fold: -1, transform: '', depth: '', nudges: -1, matrices: [], applied: [], shades: [],
+        pieces: [...group.children] as HTMLElement[], object: objectOf(play), list: (reduced ? BARE : OPEN)[objectOf(play)], fold: -1, transform: '', depth: '', nudges: -1, matrices: [], applied: [], shades: [], lidOn: !reduced,
       };
       caches.set(play, c);
       return c;
@@ -440,7 +528,8 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
         const depth = String(depthOf(v.position.z));
         if (depth !== c.depth) { group.style.zIndex = depth; c.depth = depth; }
         if (Math.abs(v.fold - c.fold) > 0.002) {
-          c.list = piecesOf(v.fold);
+          /* Only a hinged object (the chair, the ladder) has a different list at each fold; the others' lists are the ones the cache holds (OPEN, BARE, less a lid thrown). */
+          if (SHAPES[c.object].hinge) c.list = piecesFor(c.object, v.fold, c.lidOn);
           c.fold = v.fold;
           c.matrices = c.list.map((p) => `matrix3d(${p.matrix.map((n) => +n.toFixed(5)).join(', ')})`);
         }
@@ -448,13 +537,12 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
           const node = c.pieces[i];
           if (!node) return;
           if (c.applied[i] !== c.matrices[i]) { c.applied[i] = c.matrices[i]!; node.style.transform = c.matrices[i]!; }
-          const shade = shadeOf(turned(m, p.normal));
+          const shade = shadeOf(turned(m, p.normal), p.color);
           if (c.shades[i] !== shade) {
             c.shades[i] = shade;
             if (p.kind === 'frame') node.style.borderColor = shade; else node.style.background = shade;
           }
         });
-        group.toggleAttribute('data-rest', v.asleep);
         /* How many nudges the body took (body.ts): a rest alone does not show that a chair stood up and was tipped over, and the browser tests find that pose by it. */
         if (c.nudges !== v.nudges) { group.setAttribute('data-nudges', String(v.nudges)); c.nudges = v.nudges; }
       }
@@ -475,13 +563,14 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
       }
     };
 
-    const shake = (): void => {
+    /* The hit's shake: 4 px, and the ladder's 1.5 times that (6 px: steel-chair.css, `heavy`). */
+    const shake = (heavy: boolean): void => {
       if (reduced) return;
       const at = body ?? el;
       if (shaken && shaken !== at) shaken.removeAttribute(SHAKE_MARK);
       at.removeAttribute(SHAKE_MARK);
       void at.offsetWidth;
-      at.setAttribute(SHAKE_MARK, '');
+      at.setAttribute(SHAKE_MARK, heavy ? 'heavy' : '');
       shaken = at;
     };
 
@@ -491,31 +580,104 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
       if (e.kind === 'hit') {
         setDents((d) => (d.some((x) => x.play === play) ? d : [...d, { play, x: e.at.x + INSET, y: e.at.y - HIT_LIFT, full: false }]));
         growing.set(play, null);
-        shake();
-        if (loud) void latest.current.sound.play('steel-chair.hit', { group: GROUP, voices: VOICES, lateMs: LATE_MS });
+        shake(objectOf(play) === 'ladder');
+        if (objectOf(play) === 'can') throwLid(play, e);
+        if (loud) {
+          const sounds = SOUNDS[objectOf(play)];
+          void latest.current.sound.play(sounds.hit, { group: GROUP, voices: VOICES, lateMs: LATE_MS, ...(sounds.hitCaption ? { caption: sounds.hitCaption } : {}) });
+        }
       } else if (e.kind === 'floor' && loud) {
-        void latest.current.sound.play(`steel-chair.settle-${1 + Math.floor(soundRand() * SETTLE_SOUNDS)}`, { group: GROUP, voices: VOICES, lateMs: LATE_MS });
+        const sounds = SOUNDS[objectOf(play)];
+        if (objectOf(play) === 'extinguisher') startPuff(e.id);
+        void latest.current.sound.play(`${sounds.settle}-${1 + Math.floor(soundRand() * sounds.settles)}`, { group: GROUP, voices: VOICES, lateMs: LATE_MS, ...(sounds.settleCaption ? { caption: sounds.settleCaption } : {}) });
+      }
+    };
+
+    /* The extinguisher's first floor contact: its puff starts at its spout, where the oblique view draws it now (the spout's local point turned and placed as the group's transform places the body), and it hisses. */
+    const startPuff = (id: number): void => {
+      const v = world ? bodies(world).find((b) => b.id === id) : undefined, spout = SHAPES.extinguisher.spout;
+      if (!v || !spout) return;
+      const m = rotation(v.quaternion), d = turned(m, spout);
+      const at = project({ x: v.position.x + INSET + d[0] * v.scale, y: v.position.y + d[1] * v.scale, z: v.position.z + d[2] * v.scale });
+      setPuff({ key: ++puffs.current, spout: at });
+      void latest.current.sound.play(HISS, { group: GROUP, voices: VOICES, lateMs: LATE_MS });
+    };
+
+    /* The lid comes off at the can's hit: its pieces (the list's last) leave the can's group for one of their own on the chairs' layer, which
+       follows `lidAt` from where the lid stood on the can, turned as the can was. The can's list is the lidless one from here on. */
+    const throwLid = (play: string, e: Extract<BodyEvent, { kind: 'hit' }>): void => {
+      const home = groups.current.get(play), c = cacheOf(play), v = world ? bodies(world).find((b) => b.id === e.id) : undefined;
+      if (!home || !c || !v || !c.lidOn || lids.has(play)) return;
+      const list = c.list.filter((p) => p.lid);
+      if (list.length === 0) return;
+      const nodes = c.pieces.splice(c.list.length - list.length, list.length);
+      c.list = c.list.filter((p) => !p.lid);
+      c.matrices.length = c.applied.length = c.shades.length = c.list.length;
+      c.lidOn = false; c.fold = -1;
+      list.forEach((p, i) => { nodes[i]!.style.transform = `matrix3d(${p.matrix.map((n) => +n.toFixed(5)).join(', ')})`; });
+      const group = document.createElement('div');
+      group.className = 'dw-chair-lid';
+      group.style.transformOrigin = `0px ${LID_TOP}px`;
+      group.style.zIndex = LID_Z;
+      for (const n of nodes) group.appendChild(n);
+      chairLayer.appendChild(group);
+      const m0 = rotation(v.quaternion);
+      const lidRand = rng(seedOfIds([String(lidSeed), play, 'lid']));
+      /* The lid stands LID_TOP up the can's own y axis, turned as the can is: the arc starts there. */
+      const at = { x: e.at.x + INSET + m0[4]! * LID_TOP, y: e.at.y - HIT_LIFT + m0[5]! * LID_TOP };
+      const arc = lidArcOf(lidRand, at, { width: box.w, height: box.h });
+      lids.set(play, { group, nodes, list, home, arc, m0, age: 0, shades: [], done: false });
+      if (loud) {
+        /* The lid lands where nobody sees it, a beat later: one of the can-settle takes (the pick has a generator of its own, so no other draw moves). */
+        const take = 1 + Math.floor(rng(seedOfIds([String(lidSeed), play, 'lid-lands']))() * LID_TAKES);
+        clearTimeout(landings.get(play));
+        landings.set(play, setTimeout(() => {
+          landings.delete(play);
+          void latest.current.sound.play(`${LID_LANDS}-${take}`, { group: GROUP, voices: VOICES, lateMs: LATE_MS });
+        }, LID_LANDS_MS));
+      }
+    };
+    const putLidsBack = (play?: string): void => {
+      for (const [id, timer] of [...landings]) if (play === undefined || id === play) { clearTimeout(timer); landings.delete(id); }
+      for (const from of [lids, spent]) {
+        for (const [id, l] of [...from]) {
+          if (play !== undefined && id !== play) continue;
+          l.group.remove();
+          if (l.home.isConnected) for (const n of l.nodes) l.home.appendChild(n);
+          from.delete(id);
+        }
+      }
+    };
+    /* One frame of every lid in flight: where `lidAt` has it, its shade turned with it, and gone (its group removed) once the arc is done. */
+    const flyLids = (dt: number): void => {
+      for (const [play, l] of lids) {
+        l.age += dt;
+        const s = lidAt(l.arc, l.age);
+        if (s.done) { l.group.remove(); lids.delete(play); spent.set(play, l); continue; }
+        const m = compose(s.matrix, l.m0);
+        l.group.style.transform = `translate3d(${s.position.x.toFixed(2)}px, ${(s.position.y - LID_TOP).toFixed(2)}px, 0px) matrix3d(${m.map((n) => n.toFixed(5)).join(', ')})`;
+        l.group.style.opacity = s.opacity.toFixed(3);
+        l.list.forEach((p, i) => {
+          const shade = shadeOf(turned(m, p.normal), p.color);
+          if (l.shades[i] === shade) return;
+          l.shades[i] = shade;
+          if (p.kind === 'frame') l.nodes[i]!.style.borderColor = shade; else l.nodes[i]!.style.background = shade;
+        });
       }
     };
 
     const tick = (t: number): void => {
       raf = 0;
       if (!world) return;
-      const dt = lastT ? Math.min(MOST_FRAME_S, Math.max(0, (t - lastT) / 1000)) : STEP;
+      const dt = lastT ? frameTime((t - lastT) / 1000) : STEP;
       lastT = t;
-      acc += dt;
-      let n = 0;
-      while (acc >= STEP && n < MOST_STEPS) {
-        for (const e of step(world, STEP)) onEvent(e);
-        acc -= STEP; n++; steps++;
-        release();
-      }
-      if (n === MOST_STEPS) acc = 0;
+      acc = advance(world, acc, dt, (events) => { for (const e of events) onEvent(e); steps++; release(); });
       grow(t);
+      flyLids(dt);
       const awake = paint();
-      if (awake || growing.size > 0 || due.length > 0) raf = requestAnimationFrame(tick); else lastT = 0;
+      if (awake || growing.size > 0 || due.length > 0 || lids.size > 0) raf = requestAnimationFrame(tick); else { lastT = 0; say('run', false); }
     };
-    const wake = (): void => { if (!raf && world) raf = requestAnimationFrame(tick); };
+    const wake = (): void => { if (!raf && world) { say('run', true); raf = requestAnimationFrame(tick); } };
 
     /*
      * The box a throw aims at (throwOf aims inside it, 15% in from its sides): the text's, where the text is a dent's diameter tall or more;
@@ -527,7 +689,7 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
     const aim = (play: string): Box => {
       /* A dent is sized and aimed in the height it may land in (dent.ts `zoneHeight`: the area less the room where that is at least LEAST_ZONE, else
          the whole area), so its box stays inside the area and, where there is room, above the chairs' floor. */
-      const zone = zoneHeight(box.h);
+      const zone = zoneHeight(box.h, roomNow());
       const dent = dentPrimitives([{ x: 0, y: 0, shape: shapeOf(play) }], { width: geoNow?.width ?? box.w, height: zone })[0]!;
       const aimed = hitZone(target, { width: box.w, height: zone }, dent);
       return { left: aimed.left - INSET, top: aimed.top + HIT_LIFT, width: aimed.width, height: aimed.height };
@@ -536,7 +698,7 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
     /* A chair into the standing world, in flight. */
     const addPlay = (play: CardPlay): void => {
       if (!world || bodyOfPlay.has(play.id)) return;
-      const id = addThrow(world, throwOf(rand, aim(play.id)));
+      const id = addThrow(world, throwOf(rand, aim(play.id), objectOf(play.id)));
       bodyOfPlay.set(play.id, id);
       playOfBody.set(id, play.id);
       setChairs((c) => (c.includes(play.id) ? c : [...c, play.id]));
@@ -553,7 +715,7 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
       for (const p of plays) {
         if (bodyOfPlay.has(p.id)) continue;
         if (added.length > 0) for (let k = 0; k < STAGGER_STEPS; k++) step(world, STEP);
-        const th = throwOf(rand, aim(p.id));
+        const th = throwOf(rand, aim(p.id), objectOf(p.id));
         const id = addThrow(world, th);
         bodyOfPlay.set(p.id, id);
         playOfBody.set(id, p.id);
@@ -587,9 +749,12 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
            would poke out of it. Only the dent goes (it is decoration): its play, its chair and the Lens's count are unchanged. A dent that poked
            out as far before (it landed near a border) stays; only one that pokes out farther than it did is dropped. */
         const now = box;
-        const radius = dentPrimitives([{ x: 0, y: 0 }], { width: geoNow?.width ?? 0, height: geoNow?.zone ?? 0 })[0]!.size / 2;
+        /* The plain dent's radius, or the dent's own where its shape is bigger (the can's and the ladder's may pass the cap). */
+        const area = { width: geoNow?.width ?? 0, height: geoNow?.zone ?? 0 };
+        const plain = dentPrimitives([{ x: 0, y: 0 }], area)[0]!.size / 2;
+        const radiusOf = (play: string): number => Math.max(plain, dentPrimitives([{ x: 0, y: 0, shape: shapeOf(play) }], area)[0]!.size / 2);
         setDents((d) => {
-          const kept = d.filter((x) => overshoot(x, radius, now) <= overshoot(x, radius, was) + 0.01);
+          const kept = d.filter((x) => overshoot(x, radiusOf(x.play), now) <= overshoot(x, radiusOf(x.play), was) + 0.01);
           return kept.length === d.length ? d : kept;
         });
         if (reduced) { settle(world, SETTLE_S); paint(); } else wake();
@@ -606,17 +771,19 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
     const startRun = (): void => {
       if (running) return;
       measure();
-      if (box.w <= 0 || box.h <= 0) { watchSize(); return; }
+      if (box.w <= 0 || box.h <= 0) { say('run', false); watchSize(); return; }
       running = true;
       loud = !reduced;
-      const seed = freshSeed();
+      /* A fresh seed for each run: nothing about who the reader is, only what makes one run differ from the next. */
+      const seed = chance.seed();
+      lidSeed = seed;
       rand = rng(seed);
       soundRand = rng(seedOfIds([String(seed), 'settle']));
       world = createWorld(box.w - 2 * INSET, box.h - INSET, box.h - INSET);
       const plays = latest.current.live;
       meet();
       startWatching();
-      if (reduced) { placeAll(plays); return; }
+      if (reduced) { placeAll(plays); say('run', false); return; }
       steps = 0;
       due = plays.slice(1).map((p, i) => ({ play: p, at: (i + 1) * STAGGER_STEPS }));
       if (plays[0]) addPlay(plays[0]);
@@ -624,12 +791,14 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
     };
 
     const clearRun = (render: boolean): void => {
+      say('run', false);
       stopLeave(); stopLeave = () => {};
       size?.disconnect(); size = null;
       if (raf) cancelAnimationFrame(raf);
       raf = 0; lastT = 0; acc = 0;
       due = []; steps = 0;
       growing.clear();
+      putLidsBack();
       caches.clear();
       bodyOfPlay.clear(); playOfBody.clear();
       world = null;
@@ -650,6 +819,7 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
         const ids = new Set(plays.map((p) => p.id));
         for (const [play, id] of [...bodyOfPlay]) {
           if (ids.has(play)) continue;
+          putLidsBack(play);
           remove(world, id);
           bodyOfPlay.delete(play); playOfBody.delete(id); growing.delete(play); caches.delete(play);
         }
@@ -657,7 +827,7 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
         setChairs((c) => c.filter((id) => ids.has(id)));
         setDents((d) => d.filter((x) => ids.has(x.play)));
         const fresh = plays.filter((p) => !bodyOfPlay.has(p.id) && !due.some((d) => d.play.id === p.id));
-        if (reduced) placeAll(fresh);
+        if (reduced) { placeAll(fresh); say('run', false); }
         else { for (const p of fresh) addPlay(p); wake(); }
       },
     };
@@ -667,31 +837,31 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
       clearTimeout(armTimer);
       armTimer = undefined;
       /* A post that left the view before its box got a size waits for nothing: the arming observer starts it again. */
-      if (!showing && !running) { size?.disconnect(); size = null; }
+      if (!showing && !running) { size?.disconnect(); size = null; say('run', false); }
       if (!showing || running) return;
-      if (reduced) startRun(); else armTimer = setTimeout(startRun, ARM_MS);
+      if (reduced) startRun(); else { say('run', true); armTimer = setTimeout(startRun, ARM_MS); }
     }, { rootMargin: ARM_ZONE });
 
     return () => {
       stopArm();
       clearTimeout(armTimer);
-      giveRoom(null);
-      el.removeAttribute('data-kb-bleed');
       /* The drawn chairs and dents go with the run that drew them: kept through a re-arm (reduced motion or the moment changing), an old
          dent would stand at its old place while the new run's chair is aimed elsewhere, and the reduced path skips a play that has a dent. */
       clearRun(true);
+      /* The puff is a run's too: a curtain that shuts (or a motion or moment change) takes it, so it is never drawn over the post's cover. */
+      setPuff(null);
       control.current = null;
       paintNow.current = () => {};
     };
-  }, [inMoment, reduced, memory]);
+  }, [inMoment, reduced, memory, covered, say]);
 
   /* Plays that came or went, after the run's own effect has run. */
   useEffect(() => { control.current?.sync(); }, [key]);
   /* A chair or a dent that was just rendered is placed at once, never waiting for a frame. */
   useLayoutEffect(() => { paintNow.current(); }, [chairs, dents]);
 
-  /* The Lens: how many chairs, when the first is gone, and the two controls. */
-  const n = live.length;
+  /* The Lens: the chairs' state, when the first dated one is gone (a play whose Act carries no ends stays), and the two controls. */
+  const dated = live.filter((p) => p.ends !== undefined).length;
   const soonest = live.reduce<number | null>(
     (m, p) => (p.ends === undefined ? m : m === null ? Date.parse(p.ends) : Math.min(m, Date.parse(p.ends))),
     null,
@@ -700,20 +870,21 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
   const view = useMemo<CardView>(() => {
     const at = soonest === null ? null : new Date(soonest).toISOString();
     const ends = at === null ? undefined
-      : n === 1 ? endsWords(at, now)
-      : `The first chair is gone ${dayAndTime(at)}; each lasts ${spanWords(STEEL_CHAIR_LASTS)}.`;
+      : dated === 1 && live.length === 1 ? endsWords(at, now)
+      : `The first one is gone ${dayAndTime(at)}.`;
     return {
       progress: null,
-      state: n === 1 ? 'Dented by a chair' : `Dented by ${n} chairs`,
+      state: dentedBy(live),
       ...(ends !== undefined ? { ends } : {}),
       yours: false,
       controls: [
-        { kind: 'press', label: 'Throw again', run: replay },
+        /* Under a curtain there is nothing to throw at, so the control is not offered rather than offered and idle. */
+        ...(covered ? [] : [{ kind: 'press' as const, label: 'Throw again', run: replay }]),
         { kind: 'toggle', label: 'Game sounds', on: gameSound.on, set: gameSound.set },
       ],
       notes: {},
     };
-  }, [n, soonest, now, replay, gameSound.on, gameSound.set]);
+  }, [dated, live, soonest, now, replay, covered, gameSound.on, gameSound.set]);
   useEffect(() => { show(view); }, [show, view]);
   useEffect(() => () => show(null), [show]);
 
@@ -803,13 +974,14 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
       <div ref={glows} className="dw-chair-glows dw-chair-shading" data-kb-effect-ink="" aria-hidden="true">
         {shown.map((d, i) => <div key={d.play} className="dw-chair-glow" data-play={d.play} style={lightStyle(i)} />)}
       </div>
+      {puff && host.current ? <Puff key={puff.key} host={host.current} place={props.place} spout={puff.spout} done={() => setPuff((p) => (p?.key === puff.key ? null : p))} /> : null}
       <div ref={layer} className="dw-chair-layer" data-kb-effect-ink="" aria-hidden="true">
         {chairs.filter((id) => live.some((p) => p.id === id)).map((id) => (
-          <div key={id} className="dw-chair-group" data-play={id} ref={groupRef(id)}>
-            {PIECES.map((p) => (
+          <div key={reduced ? `${id}|bare` : id} className="dw-chair-group" data-play={id} ref={groupRef(id)}>
+            {(reduced ? BARE : OPEN)[objectOf(id)].map((p) => (
               <div
                 key={p.name} className="dw-chair-piece" data-kind={p.kind}
-                style={{ width: p.width, height: p.height, left: p.left, top: p.top }}
+                style={{ width: p.width, height: p.height, left: p.left, top: p.top, ...(p.clip ? { clipPath: p.clip } : {}) }}
               />
             ))}
           </div>

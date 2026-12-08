@@ -35,11 +35,13 @@ vi.mock('motion/react', async (importOriginal) => ({
 
 const mine = (id: string, name: string): MyCharacter => ({
   id, name, pronouns: ENGINE_DEFAULT_PRONOUNS, class: 'heel', classSince: '2026-10-01T00:00:00Z', classShownAt: null, classDueAt: null, turnOpensAt: null, debutedAt: '2026-10-01T00:00:00Z',
-  debutLoudness: 'silent', retiredAt: null, pendingTurn: null, presenceHidden: false,
+  retiredAt: null, pendingTurn: null, presenceHidden: false,
 });
 
 function setup(page = <p>page</p>) {
   const api = {
+    now: () => Date.now(),
+    jobStatus: async () => [],
     session: async () => ({ signedIn: true, account: 'acc' }),
     onSession: () => () => {},
     myCharacters: async () => [mine('a', 'Pipewrench')],
@@ -66,7 +68,7 @@ function setup(page = <p>page</p>) {
       settings: { economy: { 'whoops.price': 100, 'stick.price': 100 } },
       classes: [{ key: 'face', name: 'Face' }, { key: 'heel', name: 'Heel' }],
     },
-    ui: { glass: testGlass, copy: { siteName: 'Divided World', siteTagline: 'dw.gripe', shopName: 'The Vending Machine', badges: [] }, cards: [], frontDoor: { prompt: { title: 'Who will you play as?', line: 'A test game.' } } },
+    ui: { glass: testGlass, licensing: { source: 'https://example.com/source', terms: 'T', credits: [] }, copy: { siteName: 'Divided World', siteTagline: 'dw.gripe', shopName: 'The Vending Machine', badges: [] }, cards: [], frontDoor: { prompt: { title: 'Who will you play as?', line: 'A test game.' } } },
     settings: { walletCap: 600, registrationMode: 'invite' },
   } as unknown as Kayfa;
   render(

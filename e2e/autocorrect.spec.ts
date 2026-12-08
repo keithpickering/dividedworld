@@ -1,11 +1,15 @@
 import { expect, test, type Page } from '@playwright/test';
+import { settledPost } from './settled.ts';
+import { throttle } from './throttle.ts';
 
 /**
  * Autocorrect's masking tape in a real browser, which jsdom cannot lay out (docs/plans/2026-11-11-autocorrect-tape-plan.md, Task 10),
  * on its stories ("Boards/11 Autocorrect", instances/divided-world/ui/autocorrect/Autocorrect.board.stories.tsx):
  *  - a strip peeled by a held key takes at least the pick and the width at the pace, and the post's words do not move by a pixel;
  *  - three short drags of a reader's, on a phone, lift a stack of three off the words under it;
- *  - a strip the author peeled before this load takes its words' own width: no room after them, and its residue stands on the words.
+ *  - a strip the author peeled before this load takes its words' own width: no room after them, and its residue stands on the words;
+ *  - a strip short enough to fit a line stays on one line at every phone width from 320 to 430px (docs/plans/2026-11-27-autocorrect-whole-strip-design.md),
+ *    on the front door's post (`door`) and on `one`: a strip at a line's end moves to the next line whole, never cut in two.
  */
 const STORY = (name: string) => `/?fixture=boards&story=boards-11-autocorrect--${name}`;
 /* The card's settings as the Effect defaults them (Effect.tsx DEFAULTS; autocorrect.pace, pickMs). */
@@ -18,7 +22,8 @@ const open = async (page: Page, name: string, size: { width: number; height: num
   await page.waitForSelector(ready);
   /* The pieces are measured once the fonts are in. */
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
-  await page.waitForTimeout(500);
+  /* The effect says it is settling (EffectProps.settling) until each of its pieces has had its first look at the view, so what is read next is the laid tape. */
+  await settledPost(page, page.locator(ready).first());
 };
 
 /** Every word of the post's own text (not the anchors', the room's or the tape's), with its box, by the Range over it. */
@@ -44,6 +49,8 @@ const wordBoxes = (page: Page) => page.evaluate(() => {
 });
 
 const pieces = (page: Page) => page.locator('[data-kb-ac-piece]').count();
+
+test.beforeEach(({ page }) => throttle(page));
 
 test('a strip peeled by the keyboard (Shift with Enter) takes the pick and its width at the pace, and no word of the post moves', async ({ page }) => {
   await open(page, 'one-author', { width: 1440, height: 1120 });
@@ -221,3 +228,31 @@ test.describe('a peek at the window\'s right edge', () => {
     expect(seen).toEqual({ overflow: 0, inner: 390, hud: 390 });
   });
 });
+
+/*
+ * A strip that fits a line stays whole (docs/plans/2026-11-27-autocorrect-whole-strip-plan.md, Task 1): at every phone width, each strip is
+ * drawn on exactly one line. The line is laid once the pieces' lines stop changing, so the sweep sets a width, waits for that, and reads.
+ */
+for (const story of ['door-phone', 'one-phone']) {
+  test(`a short strip at a line's end moves to the next line whole, at every phone width (${story})`, async ({ page }) => {
+    await open(page, story, { width: 320, height: 844 });
+    const lines = () => page.evaluate(() => {
+      const by: Record<string, string[]> = {};
+      for (const p of document.querySelectorAll<HTMLElement>('[data-kb-ac-piece]')) (by[p.dataset.kbAcPiece!] ??= []).push(p.dataset.kbAcLine!);
+      return JSON.stringify(by);
+    });
+    const broken: string[] = [];
+    for (let width = 320; width <= 430; width += 2) {
+      await page.setViewportSize({ width, height: 844 });
+      /* Two frames, so the resize has reached the effect's observer and the first read is of this width's layout. */
+      await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+      /* Settled: the effect says so once the pieces of this width's layout have each had their first look at the view. */
+      await settledPost(page, page.locator('[data-kb-ac-piece]').first());
+      const last = await lines();
+      const by = JSON.parse(last) as Record<string, string[]>;
+      expect(Object.keys(by).length).toBeGreaterThan(0);
+      for (const [key, ls] of Object.entries(by)) if (new Set(ls).size !== 1) broken.push(`${width}px: strip ${key} on lines ${[...new Set(ls)].join(', ')}`);
+    }
+    expect(broken).toEqual([]);
+  });
+}

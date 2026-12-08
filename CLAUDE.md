@@ -111,7 +111,9 @@ onboarding tips (on whatever page a tip appears), which are committed to the rep
 review. The persona may tell tall tales about himself and about where the game came from, which no player could take
 for the game's rules, and may be cheerfully wrong about how his own decisions will turn out. Whatever he says about how
 the game works, what is switched on, and what was done to a player's characters is always true: the glass's copy may
-joke wherever it describes the game, but never bluffs about it.
+joke wherever it describes the game, but never bluffs about it. An Easter egg may go unmentioned: the glass and the persona may leave a hidden thing out so a player can find it, as long
+as nothing they say is made false by it, and once a player finds it, it works as the log and the glass describe what it
+does.
 
 ## An accessible path costs what the obstacle costs
 
@@ -120,9 +122,28 @@ never a way around it.**
 
 A website aims at no friction; a game balances usability against difficulty, and a standard written for websites,
 followed to the letter, leads a game to no difficulty at all. So reading, posting, navigating, settings and the log
-meet the usual standards: contrast, focus, keyboard and labels. A card or a game effect that is meant to be tough to
+meet the usual standards: contrast, focus, keyboard and labels. The site's name and tagline on the masthead are
+decorative text, held to no contrast ratio: a reader who cannot make them out loses only the name of the site they
+already know they are on, so a theme may letter them as its look asks. Everything else on the masthead (its focus
+ring, its loading status, its search) holds as the rest of the forum does. A card or a game effect that is meant to be tough to
 get through has an accessible path that takes about as long and costs about as much as the one it replaces: Whoops!'s
 wash control is timed like a scrub, and reduced motion makes Stick Around's snap-back instant, but it still snaps back.
+The front door, shown to a visitor who has no settings yet, draws card effects at their full colors unless the device
+asks for more contrast: it demonstrates the game, and a reader who needs contrast gets it from their device's own
+setting.
+
+## An obstacle blocks only what it sits on
+
+**An effect that covers part of a post's words blocks a reader only from the words it covers; what lies clear of it is
+pressed, tabbed to, read out, selected, copied and quoted as on any post.**
+
+A reader may want one part of a long post, so clearing a few lines is enough to use those lines. A cover makes the
+post's words inert as a whole only when it sits on the whole post (a shut curtain, a fold). A press is judged where it
+lands, against the cover as it stood just before the press, so the clearing the press itself opens does not count. Tab,
+a screen reader and a selection are judged word by word: a word is covered when half of it or more is hidden. A copy or a
+quote is judged when it is made and leaves the covered words out. A card says what it covers through the engine's cover
+contract, and the engine holds the gate, so a card supplies only its model. A plan that adds a covering effect says what
+it covers and how each of those paths is judged.
 
 ## An effect fills the post, border to border
 
@@ -305,5 +326,11 @@ one plan, reviews it and owns its PR. The owner merges, except as Merging below 
   dispatches build sessions merges their PRs, its own design and plan PRs, and the owner's PRs the owner asks it to
   merge, once the PR's head is green in CI, it has no merge conflict, its review findings are answered, and no question
   to the owner waits on it. Merging changes no deployed database: applying migrations to an instance stays the owner's
-  go-ahead each time. A PR that changes this file, or that turns on a rule the owner was asked about, still waits on the
-  owner. This bullet is rewritten when the owner says the game has players.
+  go-ahead each time. A PR that changes this file, or whose work waits on a rule that fights the product (one the owner
+  was asked to clarify, whose answer is not yet written into the rule), still waits on the owner. A PR that builds the
+  owner's recorded answer to a question about applying a rule is merged like any other. This bullet is rewritten when
+  the owner says the game has players.
+- **Ticking the license box.** A session that opens a PR ticks the template's license box, "I license this
+  contribution under the terms of the folders it changes", for the owner. It leaves the box unticked, and says why in the
+  PR, when the PR carries new material made by the owner or anyone else that was not meant to be offered under the
+  folder's regular terms, such as art, sound or writing supplied with other terms in mind.

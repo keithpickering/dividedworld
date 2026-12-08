@@ -8,6 +8,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { axeViolations, describeViolations } from '../a11y.ts';
 import { LoadedThread } from '../loaded.tsx';
+import { AppealForm, ReportForm } from './Forms.tsx';
 import { landsOn, ok } from '../../rules/cards.ts';
 import type { Instance } from '../../rules/types.ts';
 import { buildWorld, renderIn, testInstance } from '../test-world.tsx';
@@ -229,7 +230,7 @@ describe('the report form', () => {
     const { panel } = await opened(w);
     await userEvent.type(within(panel).getByRole('textbox'), 'it was rude');
     await userEvent.click(within(panel).getByRole('button', { name: /^Report ·/u }));
-    expect(await within(panel).findByRole('alert')).toHaveTextContent(/this character is banned until/u);
+    expect(await within(panel).findByRole('alert')).toHaveTextContent(/This character is banned until/u);
     expect(within(panel).getByRole('textbox')).toHaveValue('it was rude');
   });
 
@@ -274,7 +275,7 @@ describe('the appeal form', () => {
   }
   async function opened(w: ReturnType<typeof filed> = filed()) {
     open(w);
-    await userEvent.click(await within(await article(3)).findByRole('button', { name: /Opens the visit\.$/u }));
+    await userEvent.click(await within(await article(3)).findByRole('button', { name: /to this post.*Opens the visit\.$/u }));
     const visitPanel = await dialog(/^Visit/u);
     await waitFor(() => expect(visitPanel.querySelector('.kb-visit')).not.toHaveAttribute('aria-busy'));
     await userEvent.click(await within(visitPanel).findByRole('button', { name: 'Appeal · 0.50 Aura' }));
@@ -295,7 +296,7 @@ describe('the appeal form', () => {
   test('the Appeal tab is read before it shows: the punishment is in the first render of the form', async () => {
     const w = filed();
     open(w);
-    await userEvent.click(await within(await article(3)).findByRole('button', { name: /Opens the visit\.$/u }));
+    await userEvent.click(await within(await article(3)).findByRole('button', { name: /to this post.*Opens the visit\.$/u }));
     const visitPanel = await dialog(/^Visit/u);
     await within(visitPanel).findByRole('button', { name: 'Appeal · 0.50 Aura' });
     let release!: () => void;
@@ -348,7 +349,7 @@ describe('the appeal form', () => {
     expect(await w.fake.wallet()).toMatchObject({ balance: 500 });
     await userEvent.type(within(panel).getByRole('textbox'), 'Again.');
     await userEvent.click(within(panel).getByRole('button', { name: 'Appeal · 0.50 Aura' }));
-    expect(await within(panel).findByRole('alert')).toHaveTextContent('this punishment has already been appealed; each punishment is appealed once');
+    expect(await within(panel).findByRole('alert')).toHaveTextContent('This punishment has already been appealed; each punishment is appealed once');
   });
 
   test('a plea past 1000 says so and sends nothing; a blank one sends nothing', async () => {
@@ -443,5 +444,97 @@ describe('the appeal to the Boss of a ban (the design, section 5: "No player is 
     await within(form).findByRole('form', { name: 'Appeal' });
     const bad = await axeViolations(form);
     expect(bad, describeViolations(bad)).toEqual([]);
+  });
+});
+
+describe('Spin thread on a form\'s answer', () => {
+  test('a report form with onSpin shows Spin thread after the Mod\'s words, and calls it with the verdict\'s Act, its label and the button', async () => {
+    const w = world();
+    w.fake.seed.judging({ report: 'dismissed' });
+    const onSpin = vi.fn();
+    renderIn(w.fake, <ReportForm post={w.second} seq={2} ready={{ left: 3, judge: null }} onSpin={onSpin} />, { path: `/t/${w.thread}` });
+    const form = await screen.findByRole('form', { name: 'Report post #2' });
+    expect(within(form).queryByRole('button', { name: /^Spin a thread/u })).toBeNull();
+    await userEvent.type(within(form).getByRole('textbox'), 'rude');
+    await userEvent.click(within(form).getByRole('button', { name: /^Report ·/u }));
+    const spin = await within(form).findByRole('button', { name: 'Spin thread from the verdict' });
+    expect(spin).toHaveTextContent('Spin thread');
+    const verdict = (await w.fake.log()).reports[0]!;
+    await userEvent.click(spin);
+    expect(onSpin).toHaveBeenCalledWith(verdict.answer, 'the verdict', spin);
+  });
+
+  test('without onSpin, a report form shows no Spin thread', async () => {
+    const w = world();
+    w.fake.seed.judging({ report: 'dismissed' });
+    renderIn(w.fake, <ReportForm post={w.second} seq={2} ready={{ left: 3, judge: null }} />, { path: `/t/${w.thread}` });
+    const form = await screen.findByRole('form', { name: 'Report post #2' });
+    await userEvent.type(within(form).getByRole('textbox'), 'rude');
+    await userEvent.click(within(form).getByRole('button', { name: /^Report ·/u }));
+    await waitFor(() => expect(within(form).getByRole('status')).toHaveTextContent('heard and dismissed'));
+    expect(within(form).queryByRole('button', { name: /Spin/u })).toBeNull();
+  });
+
+  test('a report whose judgment failed has no answer, so no Spin thread', async () => {
+    const w = world();
+    w.fake.seed.judging({ report: 'failed' });
+    renderIn(w.fake, <ReportForm post={w.second} seq={2} ready={{ left: 3, judge: null }} onSpin={vi.fn()} />, { path: `/t/${w.thread}` });
+    const form = await screen.findByRole('form', { name: 'Report post #2' });
+    await userEvent.type(within(form).getByRole('textbox'), 'rude');
+    await userEvent.click(within(form).getByRole('button', { name: /^Report ·/u }));
+    await within(form).findByRole('alert');
+    expect(within(form).queryByRole('button', { name: /Spin/u })).toBeNull();
+  });
+
+  test('an appeal form with onSpin shows Spin thread after the ruling, and calls it with the ruling\'s Act', async () => {
+    const w = world();
+    const visit = w.fake.seed.visit(w.clerk, w.mine, { at: Date.now() - 4 * 3_600_000, endsInMs: 3_600_000 });
+    const inf = w.fake.seed.infraction(visit, { points: 2 });
+    w.fake.seed.judging({ appeal: 'upheld' });
+    const onSpin = vi.fn();
+    renderIn(w.fake, <AppealForm infraction={inf} visit={undefined} nameOf={() => 'Pipewrench'} facts={{ character: w.pipe, band: 'minor', points: 2, expiresAt: '', ruleNumber: 2 }} onSpin={onSpin} />, { path: `/t/${w.thread}` });
+    const form = await screen.findByRole('form', { name: 'Appeal' });
+    await userEvent.type(within(form).getByRole('textbox'), 'Please.');
+    await userEvent.click(within(form).getByRole('button', { name: /^Appeal ·/u }));
+    const spin = await within(form).findByRole('button', { name: 'Spin thread from the ruling' });
+    const ruling = (await w.fake.log()).appeals[0]!;
+    await userEvent.click(spin);
+    expect(onSpin).toHaveBeenCalledWith(ruling.answer, 'the ruling', spin);
+  });
+
+  test('through a post: the Lens closes, the post hosts the spin form, cancelling it returns focus to the Report link', async () => {
+    const w = world();
+    w.fake.seed.judging({ report: 'dismissed' });
+    open(w);
+    const report = await within(await article(2)).findByRole('button', { name: 'Report' });
+    await userEvent.click(report);
+    const panel = await dialog('Report this post');
+    await userEvent.type(await within(panel).findByRole('textbox'), 'rude');
+    await userEvent.click(within(panel).getByRole('button', { name: /^Report ·/u }));
+    await userEvent.click(await within(panel).findByRole('button', { name: 'Spin thread from The Clerk\'s verdict' }));
+    const spin = await screen.findByRole('form', { name: /Spin/u });
+    await userEvent.type(within(spin).getByRole('textbox', { name: 'Thread title' }), 'My draft');
+    await userEvent.click(within(spin).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(report).toHaveFocus());
+  });
+
+  test('an appeal through a post (the Lens): Spin thread closes the Lens, the post hosts the spin form named for the hearer, and cancelling returns focus', async () => {
+    const w = world();
+    const visit = w.fake.seed.visit(w.clerk, w.mine, { at: Date.now() - 4 * 3_600_000, endsInMs: 3_600_000 });
+    w.fake.seed.visitEnd(visit, { outcome: 'filed', line: 'Filed.' });
+    w.fake.seed.infraction(visit, { points: 2 });
+    w.fake.seed.judging({ appeal: 'upheld' });
+    open(w);
+    await userEvent.click(await within(await article(3)).findByRole('button', { name: /to this post.*Opens the visit\.$/u }));
+    const visitPanel = await dialog(/^Visit/u);
+    await userEvent.click(await within(visitPanel).findByRole('button', { name: 'Appeal · 0.50 Aura' }));
+    const panel = await dialog('Appeal on this post');
+    await userEvent.type(await within(panel).findByRole('textbox', { name: 'Your plea (public)' }), 'Please.');
+    await userEvent.click(within(panel).getByRole('button', { name: 'Appeal · 0.50 Aura' }));
+    await userEvent.click(await within(panel).findByRole('button', { name: 'Spin thread from The Clerk\'s ruling' }));
+    const spin = await screen.findByRole('form', { name: /The Clerk's ruling/u });
+    await userEvent.click(within(spin).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(document.body).not.toHaveFocus());
+    expect(screen.queryByRole('form', { name: /The Clerk's ruling/u })).toBeNull();
   });
 });

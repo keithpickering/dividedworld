@@ -1,12 +1,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, test } from 'vitest';
+import { cleanup } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { Guide } from '../../../engine/ui/guide/Guide.tsx';
+import { renderInWorld, testInstance } from '../../../engine/ui/test-world.tsx';
 import { ratio } from '../../../engine/ui/contrast.ts';
 import { glassVars } from '../../../engine/ui/glass/apply.ts';
 import { boardSwitch } from '../../../engine/ui/glass/board.ts';
 import { SURFACES } from '../../../tools/check-glass-contrast.mjs';
-import { guideFaults, readInstance } from '../../../tools/check-guide.mjs';
+import { guideFaults, privacyOverclaims, readInstance } from '../../../tools/check-guide.mjs';
+import { parse, sectionsOf } from '../../../engine/ui/guide/markdown.ts';
 import { QUADRANTS } from '../../../engine/rules/types.ts';
 import { economyOf, faceUpOnly, playOf, reachesOf } from '../../../engine/rules/cards.ts';
 import { instanceUiProblems } from '../../../engine/ui/tips/problems.ts';
@@ -22,8 +26,12 @@ import type { ClassInput } from '../../../engine/rules/types.ts';
 import { instanceUi, REASON_KEYS, settingsRead, wordsRead } from './index.ts';
 import { cardsUi, spanWords } from './cards.ts';
 import { webpSize } from '../../../engine/ui/profile-edit/webp.ts';
-import { gearUi } from './cosmetics.ts';
+import { gearOf, gearUi } from './cosmetics.ts';
+import { webpInfo } from '../../../tools/art-files.mjs';
+import { gainOf } from './sounds.ts';
 import { mooch } from '../cards/mooch.ts';
+import { objectOf } from './steel-chair/objects.ts';
+import { frontDoorPlayId } from '../../../engine/ui/front-door/ids.ts';
 import { toll } from '../cards/toll.ts';
 import { lineCutter } from '../cards/line-cutter.ts';
 import { feelinGlam } from '../cards/feelin-glam.ts';
@@ -38,15 +46,15 @@ import { ropeBreak } from '../cards/rope-break.ts';
 import { whoopeeCushion } from '../cards/whoopee-cushion.ts';
 import { payItForward } from '../cards/pay-it-forward.ts';
 import { kickMe } from '../cards/kick-me.ts';
-import { STEEL_CHAIR_LASTS } from '../cards/steel-chair.ts';
 import { CUES, laughTrack } from '../cards/laugh-track.ts';
 import { WORDS as THIS_WORDS, thisCard } from '../cards/this.ts';
-import { HOT_BOX_LASTS, hotBox } from '../cards/hot-box.ts';
+import { HOT_BOX_THINS, hotBox } from '../cards/hot-box.ts';
 import { setMoveWords } from './cards/words.ts';
 import { LOG_DRAW, LOG_WASH, describeDraw } from '../cards/graffiti/words.ts';
 import { wordsProblems } from '../../../engine/ui/cards/lens-words.ts';
 import type { CardPlay } from '../../../engine/ui/cards/types.ts';
 import { ENGINE_DEFAULT_PRONOUNS, PRONOUN_PRESETS } from '../../../engine/rules/pronouns.ts';
+import { sounds } from './sounds.ts';
 
 describe('Divided World\'s developer persona', () => {
   test('is Gabe, with his tagline, and his picture is one the UI has', () => {
@@ -70,7 +78,7 @@ describe('Divided World\'s onboarding words', () => {
     expect(Object.keys(instanceUi.onboarding.tips).sort()).toEqual([...TIP_KEYS].sort());
   });
   test('the front door passes the same check, in its own words', () => {
-    expect(instanceUi.frontDoor.cast.map((c) => c.name)).toEqual(['Snuckles', 'Hotel Bro', 'Chadluminum', 'Serious Deer', 'D-Guy']);
+    expect(instanceUi.frontDoor.cast.map((c) => c.name)).toEqual(['Snuckles', 'Hotel Mario', 'Chadluminum', 'Serious Deer', 'D-Guy']);
     /* One of each class that posts, each through the postbit's real revealed line: the Lurker never posts, so it is absent by design. */
     expect(instanceUi.frontDoor.cast.map((c) => c.revealed?.class)).toEqual(['jabroni', 'heel', 'face', 'technician', 'tweener']);
     expect(instanceUi.frontDoor.posts).toHaveLength(10);
@@ -81,7 +89,49 @@ describe('Divided World\'s onboarding words', () => {
     }
     expect(instanceUiProblems(instanceUi, instance).filter((p) => /front door/u.test(p))).toEqual([]);
   });
-  test('Hotel Bro\'s wash is a couple of hurried streaks: every line of #3 is just legible at a desktop box and a phone\'s, and most of the ink stays', () => {
+  test('the real Graffiti card\'s validateDraw runs through the front door check, which names a mark on another copy of its picture', () => {
+    const posts = instanceUi.frontDoor.posts.map((p) => ({
+      ...p,
+      plays: p.plays?.map((pl) => (pl.card !== 'graffiti' ? pl : {
+        ...pl,
+        draws: pl.draws?.map((d) => {
+          const draw = d.draw as { groups: { anchor: { kind: string; nth?: number } }[] };
+          return { ...d, draw: { ...draw, groups: draw.groups.map((g) => (g.anchor.kind === 'image' ? { ...g, anchor: { ...g.anchor, nth: 1 } } : g)) } };
+        }),
+      })),
+    }));
+    const problems = instanceUiProblems({ ...instanceUi, frontDoor: { ...instanceUi.frontDoor, posts } } as typeof instanceUi, instance).filter((p) => /front door/u.test(p));
+    expect(problems.length).toBeGreaterThan(0);
+    expect(problems.every((p) => /is copy 0$/u.test(p))).toBe(true);
+  });
+  test('Snuckles\'s exit is behind D-Guy\'s red curtain, and hit by the three who argued, united: two folding chairs, then a fire extinguisher', () => {
+    const exit = instanceUi.frontDoor.posts[9]!;
+    expect(exit.by).toBe('snuckles');
+    const [curtain, ...plays] = exit.plays ?? [];
+    expect([curtain?.card, curtain?.by, curtain?.config]).toEqual(['its-curtains', 'dguy', { fabric: 'red' }]);
+    expect(plays.map((p) => [p.card, p.by])).toEqual([['steel-chair', 'hotelmario'], ['steel-chair', 'chadluminum'], ['steel-chair', 'deer']]);
+    /* What each throws is rolled from its play's id (./steel-chair/objects.ts), so the ids are the instance's, picked for these rolls. */
+    expect(plays.map((p, j) => objectOf(frontDoorPlayId(9, j + 1, p)))).toEqual(['chair', 'chair', 'extinguisher']);
+  });
+  test('Snuckles\'s defense of Steamboat Willie gets a laugh track, and D-Guy points at his "fix" to an eye roll and a light bulb', () => {
+    const [laugh] = instanceUi.frontDoor.posts[3]!.plays ?? [];
+    expect([laugh?.card, laugh?.by, laugh?.config]).toEqual(['laugh-track', 'chadluminum', { cues: [{ phrase: 'Steamboat Willie is a classic', sound: 'laugh' }] }]);
+    const [point] = instanceUi.frontDoor.posts[7]!.plays ?? [];
+    expect([point?.card, point?.by, (point?.config as { phrase?: string } | undefined)?.phrase]).toEqual(['this', 'dguy', 'I think I fixed it']);
+    expect(point?.reactions).toEqual({ 'eye-roll': 1, 'light-bulb': 1 });
+  });
+  test('who casts what: D-Guy the Tweener tags the wall, Chadluminum plays twice on one post, and the Fabs carry their casters\' words', () => {
+    const casts = (i: number) => (instanceUi.frontDoor.posts[i]!.plays ?? []).map((p) => [p.card, p.by, p.message ?? null]);
+    expect(casts(0)).toEqual([['graffiti', 'dguy', null]]);
+    expect(casts(1)).toEqual([['feelin-fab', 'chadluminum', 'Positive World']]);
+    expect(casts(2)).toEqual([['whoops', 'chadluminum', 'Try a taste-a my spaghetti sauce 🤌']]);
+    expect(casts(4)).toEqual([['autocorrect', 'dguy', null], ['autocorrect', 'chadluminum', null], ['autocorrect', 'chadluminum', null]]);
+    expect(casts(5)).toEqual([['overreaction', 'dguy', null], ['feelin-fab', 'dguy', null], ['feelin-fab', 'snuckles', 'I get it!'], ['steel-chair', 'hotelmario', null]]);
+    const [skull, ...fabs] = instanceUi.frontDoor.posts[5]!.plays!;
+    expect(skull!.config).toEqual({ emoji: '💀', quadrant: 'excitedPositive' });
+    expect(fabs.slice(0, 2).every((p) => (p.reactions?.heart ?? 0) > 0)).toBe(true);
+  });
+  test('Hotel Mario\'s wash is a couple of hurried streaks: every line of #3 is just legible at a desktop box and a phone\'s, and most of the ink stays', () => {
     const play = instanceUi.frontDoor.posts[2]!.plays![0]!;
     expect(play.card).toBe('whoops');
     const splat = makeSplat(Number(play.config.seed));
@@ -100,16 +150,47 @@ describe('Divided World\'s onboarding words', () => {
     }
   });
   test('the letter opens as Gabe\'s welcome does', () => {
-    expect(instanceUi.onboarding.letter).toMatch(/^## After nine years of development/u);
+    expect(instanceUi.onboarding.letter).toMatch(/^## Hi\. I'm Gabe\./u);
+  });
+  test('the letter\'s first block is a heading, which the welcome page draws as its headline', () => {
+    expect(parse(instanceUi.onboarding.letter)[0]?.t).toBe('heading');
+  });
+  test('the letter holds no conditional and no marker', () => {
+    expect(instanceUi.onboarding.letter).not.toMatch(/<!--|\{\{|kayfabb/u);
+  });
+  test('no tip and no line of the front door\'s note says "The System" or "Administrator"', () => {
+    const lines = [
+      ...Object.values(instanceUi.onboarding.tips).flatMap((t) => [t.title, t.line]),
+      ...instanceUi.frontDoor.note.split('\n'),
+    ];
+    for (const line of lines) expect(line, line).not.toMatch(/The System|Administrator/u);
+  });
+  test('no tip and no line of the front door\'s note claims more privacy than the game gives (#1145): "no other player", never "only you"', () => {
+    const lines = [
+      ...Object.values(instanceUi.onboarding.tips).flatMap((t) => [t.title, t.line]),
+      ...instanceUi.frontDoor.note.split('\n'),
+      instanceUi.onboarding.letter,
+    ];
+    for (const line of lines) expect(privacyOverclaims(line), line).toEqual([]);
   });
 });
 
 describe('Divided World\'s gear and trophy art', () => {
-  test('every gear has art and an aspect, and every trophy kind has a badge, and nothing else does', () => {
+  test('every gear has a default view it ships, and each view a URL, a size and a pivot inside it, and every trophy kind has a badge, and nothing else does', () => {
     expect(Object.keys(instanceUi.gear).sort()).toEqual(instance.gear.map((g) => g.key).sort());
     for (const g of instance.gear) {
-      expect(instanceUi.gear[g.key]?.art, `${g.key}'s art`).toEqual(expect.any(String));
-      expect(instanceUi.gear[g.key]!.aspect, `${g.key}'s aspect`).toBeGreaterThan(0);
+      const item = instanceUi.gear[g.key]!;
+      expect(item.views[item.default], `${g.key} ships its default view ${item.default}`).toBeDefined();
+      for (const [view, v] of Object.entries(item.views)) {
+        const at = `${g.key}'s ${view}`;
+        expect(v.art, `${at} art`).toEqual(expect.any(String));
+        expect(v.width, `${at} width`).toBeGreaterThan(0);
+        expect(v.height, `${at} height`).toBeGreaterThan(0);
+        expect(v.pivot.x, `${at} pivot x`).toBeGreaterThanOrEqual(0);
+        expect(v.pivot.x, `${at} pivot x`).toBeLessThanOrEqual(v.width);
+        expect(v.pivot.y, `${at} pivot y`).toBeGreaterThanOrEqual(0);
+        expect(v.pivot.y, `${at} pivot y`).toBeLessThanOrEqual(v.height);
+      }
     }
     expect(Object.keys(instanceUi.trophies).sort()).toEqual(instance.trophies.kinds.map((k) => k.key).sort());
     for (const k of instance.trophies.kinds) expect(instanceUi.trophies[k.key]?.art, `${k.key}'s badge`).toEqual(expect.any(String));
@@ -117,9 +198,9 @@ describe('Divided World\'s gear and trophy art', () => {
 });
 
 describe('Divided World\'s Vending Machine words', () => {
-  test('the shop is named plainly, and the sign has the design\'s twelve names, in order, each within the check', () => {
+  test('the shop is named plainly, and the sign has the owner\'s names, in order, each within the check', () => {
     expect(instanceUi.copy.shopName).toBe('Vending Machine');
-    expect(instanceUi.copy.marquees).toHaveLength(22);
+    expect(instanceUi.copy.marquees).toHaveLength(39);
     expect(instanceUi.copy.marquees![0]).toBe('FRESH BEEF');
     expect(instanceUiProblems(instanceUi, instance)).toEqual([]);
   });
@@ -131,6 +212,36 @@ describe('Divided World\'s Strategy Guide', () => {
     expect(Object.keys(instanceUi.guide.hints).sort()).toEqual(instance.classes.map((c) => c.key).sort());
     const real = await readInstance('divided-world');
     expect(guideFaults(real)).toEqual([]);
+  });
+  test('Gabe\'s sign-off is two short lines in both the letter and the guide: a hard break, no paragraph gap', () => {
+    for (const [name, md] of [['letter', instanceUi.onboarding.letter], ['guide', instanceUi.guide.markdown]] as const) {
+      const last = parse(md).filter((b) => b.t === 'p').at(-1)!;
+      expect(last, name).toEqual({ t: 'p', children: [{ t: 'text', text: 'Have fun,' }, { t: 'br' }, { t: 'text', text: 'Gabe' }] });
+    }
+  });
+  test('the staff passage says the Mod Bots are under the Boss, and how to tell the Boss and a Mod Bot apart on a post', () => {
+    const md = instanceUi.guide.markdown;
+    expect(md).toContain('Under the Boss are the **Mod Bots**.');
+    expect(md).toContain('ADMINISTRATOR beside the group bar is the Boss, MODERATOR is a Mod Bot');
+    expect(md).not.toContain('The other Cores are **Mod Bots**.');
+  });
+  test('never says "The System" in what a player reads (the comment at its top is not read)', () => {
+    const shown = instanceUi.guide.markdown.replace(/<!--[\s\S]*?-->/gu, '');
+    expect(shown).not.toContain('The System');
+  });
+  test('its sections, read as the page reads them, are in this order', () => {
+    const titles = sectionsOf(parse(instanceUi.guide.markdown), (p) => `{{setting:${p}}}`).map((s) => s.title);
+    expect(titles).toEqual([
+      'Welcome letter', 'The metagame', 'Your first character', 'Reactions', 'Aura', 'Seasons', 'Classes', 'Turns and reveals',
+      'Cards', 'The masks', 'The staff', 'Things that happen to you', 'The actual rules', 'Coming attractions',
+    ]);
+  });
+  test('"The actual rules" is real moderation, so the persona does not speak in it', () => {
+    const md = instanceUi.guide.markdown;
+    const rules = md.slice(md.indexOf('## The actual rules'), md.indexOf('## Coming attractions'));
+    expect(rules).toContain('## The actual rules');
+    /* The plan's "I ", "I'm", "my " and "yacht", read as whole words, so "I'd", "I've" and "I'll" count and "enemy" does not. */
+    for (const word of [/\bI\b/u, /\bmy\b/iu, /yacht/iu]) expect(rules, String(word)).not.toMatch(word);
   });
 });
 
@@ -148,6 +259,11 @@ describe('Divided World\'s cards in the guide, in the glass\'s words about setti
     expect(t.summary).toMatch(/takes it into your hand/u);
     expect(t.describe).toMatch(/the one card it catches, from the cards cast on a post, uncommon or commoner/u);
     for (const text of [t.describe, t.summary]) expect(text).not.toMatch(/pays you|what it cost|wallet|what the caster paid/u);
+  });
+  test('Present For You says a Move that writes is paid for its words at the wrap, and a failed write after it lands is refunded as any is', () => {
+    const t = face('present-for-you');
+    expect(t.describe).toMatch(/A Move that writes is paid for its words when you leave the box/u);
+    expect(t.describe).toMatch(/if those words fail after it lands you get its card and its price back, as with any failed write/u);
   });
   /* Where a set card lands is its reach, said in the instance's own words for it: a post, that post's character, or that post's thread. */
   const LANDS_ON: Readonly<Record<string, string>> = { post: 'the quoting post', character: "the quoting post's character", thread: "the quoting post's thread" };
@@ -184,7 +300,8 @@ describe('Divided World\'s cards in the guide, in the glass\'s words about setti
     expect(lineCutter.replies).toBe(true);
     expect(lineCutter.lasts).toBeUndefined();
     expect(t.describe).toContain('It is only ever cast face up.');
-    expect(t.describe).toContain('One fits under a post, and a reply that cut in takes none under it.');
+    expect(t.describe).toContain('One fits under a post.');
+    expect(t.describe).not.toContain('takes none under it');
   });
   test("Feelin' Glam's words say its rarity, its span and Feelin' Fab's three, from the rules, and it draws through Feelin' Fab", () => {
     const t = face('feelin-glam');
@@ -198,7 +315,8 @@ describe('Divided World\'s cards in the guide, in the glass\'s words about setti
     expect(feelinGlam.keeps).toBe(true);
     expect(feelinFab.stack).toBe(3);
     expect(t.summary).toBe("Cast on a thread. Every post there gets one more level of Feelin' Fab's rainbow for a week, and posts written in that time keep it.");
-    expect(t.describe).toMatch(/^A Sweet card, rare, cast on a thread from its title\. For a week, every post in the thread is drawn with one more level of Feelin' Fab's rainbow, up to Feelin' Fab's three: /u);
+    expect(t.describe).toMatch(/^A Sweet card, rare, cast on a thread from its title\. For a week, every post in the thread is drawn with one more level of Feelin' Fab's rainbow, up to Feelin' Fab's three\. It takes none/u);
+    expect(t.describe).not.toContain('make the full prism');
     expect(t.describe).toContain("It takes none of a post's three Feelin' Fab places. A post written in the thread during that time keeps its extra level after it; every other post loses it when the time is up. If an admin ends the card, every post loses the level. One fits on a thread at a time.");
     expect(ui.hint).toBe("A Feelin' Glam: every post in this thread glows one level more.");
     expect(typeof ui.status === 'function' && [ui.status([{} as never]), ui.status([])]).toEqual(['One more rainbow level here', 'Kept by posts from its week']);
@@ -212,9 +330,9 @@ describe('Divided World\'s cards in the guide, in the glass\'s words about setti
   });
   test('the guide names the three kinds and says every card back looks the same, with no payout from a trap', () => {
     expect(guideMd).toMatch(/- \*\*Move, Reversal, Gimmick\.\*\*/u);
-    expect(guideMd).toMatch(/A Move is cast on a target, or set face down on your own post/u);
-    expect(guideMd).toMatch(/A Reversal is only ever set face down on your own post/u);
-    expect(guideMd).toMatch(/A Gimmick is played face up on your own post, your own character, or a thread your own character started/u);
+    expect(guideMd).toMatch(/A \*\*Move\*\* is cast on a target/u);
+    expect(guideMd).toMatch(/A \*\*Reversal\*\* is only ever set face down on your own post/u);
+    expect(guideMd).toMatch(/A \*\*Gimmick\*\* is played face up on your own post, your own character, or a thread your own character started/u);
     expect(guideMd).toMatch(/every card back looks the same/u);
     expect(guideMd).toMatch(/Sweet is babyface work, Salty is heel work/u);
     expect(guideMd).toMatch(/comes back to your hand/u);
@@ -270,7 +388,7 @@ describe('Required Reading\'s face and sheet', () => {
     expect(entry!.summary).toBe('Used on your post. For a week, each calm positive vote on it pays a vote more.');
     expect(entry!.status).toBe('Paid more for calm positive votes');
     expect(entry!.describe(instance.settings)).toBe(
-      'A Sweet card, common, used on one of your own posts. For a week, each calm positive vote on that post pays its author a vote more, whatever their class makes of it, and then it stops by itself. It counts votes from players who first react to a post while it is up. A post carries one at a time. Where two cards pay on the same vote, only the larger pays. It costs nothing more to use.',
+      'A Sweet card, common, used on one of your own posts. For a week, each calm positive vote on that post pays its author a vote more, whatever their class makes of it, and then it stops by itself. It counts votes from players who first react to a post while it is up. A post carries one at a time. It costs nothing more to use.',
     );
     expect(entry!.logPlay!({}, {})).toBe('Each calm positive vote on that post pays up to a vote more until it ends.');
     expect('Effect' in entry!, 'no Effect').toBe(false);
@@ -482,7 +600,14 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
   });
   test('Steel Chair and Laugh Track name the sounds their effects play', () => {
     const steel = instanceUi.cards.find((c) => c.key === 'steel-chair')!;
-    expect(steel.sounds).toEqual(['steel-chair.hit', 'steel-chair.settle-1', 'steel-chair.settle-2', 'steel-chair.settle-3', 'steel-chair.settle-4']);
+    expect(steel.sounds).toEqual([
+      'steel-chair.hit', 'steel-chair.settle-1', 'steel-chair.settle-2', 'steel-chair.settle-3', 'steel-chair.settle-4',
+      'steel-chair.can-settle-1', 'steel-chair.can-settle-2',
+      'steel-chair.ladder-settle-1', 'steel-chair.ladder-settle-2',
+      'steel-chair.extinguisher-hit', 'steel-chair.extinguisher-settle-1', 'steel-chair.extinguisher-settle-2', 'steel-chair.extinguisher-hiss',
+    ]);
+    /* Every steel-chair slot the instance's sounds hold is one the card names, and it names no other. */
+    expect([...steel.sounds!].sort()).toEqual(sounds.slots.map((s) => s.key).filter((k) => k.startsWith('steel-chair.')).sort());
     const laugh = instanceUi.cards.find((c) => c.key === 'laugh-track')!;
     expect(laugh.sounds).toEqual([
       'laugh-track.laugh-1', 'laugh-track.laugh-2', 'laugh-track.laugh-3',
@@ -490,6 +615,31 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
       'laugh-track.boo-1', 'laugh-track.boo-2', 'laugh-track.boo-3',
       'laugh-track.titter', 'laugh-track.ooh', 'laugh-track.grumble',
     ]);
+  });
+  test('Present For You names every sound its unwrap plays, so each is warm before the box is opened: its own three, the ta-da and the hiss it borrows', () => {
+    const present = instanceUi.cards.find((c) => c.key === 'present-for-you')!;
+    expect(present.sounds).toEqual(['present-for-you.rattle', 'present-for-you.pop', 'present-for-you.fizzle', 'its-curtains.tada', 'steel-chair.extinguisher-hiss']);
+    const keys = new Set(sounds.slots.map((s) => s.key));
+    for (const k of present.sounds!) expect(keys.has(k), k).toBe(true);
+    expect(present.sounds!.filter((k) => k.startsWith('present-for-you.')).sort()).toEqual([...keys].filter((k) => k.startsWith('present-for-you.')).sort());
+  });
+
+  test('Below the Fold names its three sounds, which are the instance\'s slots starting below-the-fold., each captioned and inked', () => {
+    const fold = instanceUi.cards.find((c) => c.key === 'below-the-fold')!;
+    expect(fold.sounds).toEqual(['below-the-fold.open', 'below-the-fold.close', 'below-the-fold.slam']);
+    expect([...fold.sounds!].sort()).toEqual(sounds.slots.map((s) => s.key).filter((k) => k.startsWith('below-the-fold.')).sort());
+    const SLAMS = 'Door slams';
+    const rows: [string, string][] = [
+      ['below-the-fold.open', 'Door creaks open'],
+      ['below-the-fold.close', SLAMS],
+      ['below-the-fold.slam', SLAMS],
+    ];
+    for (const [key, caption] of rows) {
+      const slot = sounds.slots.find((s) => s.key === key)!;
+      expect(slot, `${key} is a slot`).toBeDefined();
+      expect(slot.caption, `${key}'s caption`).toBe(caption);
+      expect(slot.ink, `${key}'s ink`).toBe('var(--kb-salty)');
+    }
   });
   /* postcard.css writes the play tag's words 8% toward white (color-mix in sRGB), which is rounded per channel here. */
   const playTagInk = (hex: string) => `#${[1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.92 + 255 * 0.08).toString(16).padStart(2, '0')).join('')}`;
@@ -529,7 +679,7 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
     expect(surcharge({ ...instance.settings, economy: { ...instance.settings.economy, 'laughTrack.perPlace': 10 } })).toBe('Many places, +0.10 per place past 5');
     expect(surcharge({ ...instance.settings, economy: { ...instance.settings.economy, 'laughTrack.freePlaces': undefined as never } })).toBe('Many places, +0.05 per place past 0');
     const said = ui.describe(instance.settings);
-    expect(said).toBe(`A Pepperoni card, ${laughTrack.rarity}. You choose up to five phrases in a post and give each a sound: the audience laughs, cheers or boos. Wherever a phrase appears in the post's own words, the audience stirs as a reader gets close and the phrase's underline fades in. Pointing at the phrase, tapping it, or pressing Enter on it plays the reaction. Every reaction is also shown as a caption, so it works with sound off. One audience fits on a post. You can also set it face down on one of your own posts: it springs on the next quote of that post and lands on the quoting post at no further cost, using up the card. Set face down, it waits for a quote that says its first phrase. It costs more to play the more places its phrases cover.`);
+    expect(said).toBe(`A Pepperoni card, ${laughTrack.rarity}. You choose up to five phrases in a post and give each a sound: the audience laughs, cheers or boos. Wherever a phrase appears in the post's own words, a reader can set the audience off. Every reaction is also shown as a caption, so it works with sound off. One audience fits on a post. You can also set it face down on one of your own posts: it springs on the next quote of that post and lands on the quoting post at no further cost, using up the card. Set face down, it waits for a quote that says its first phrase. It costs more to play the more places its phrases cover.`);
     // True to the rules, each claim in the words tied to the rule that makes it so.
     const post = (text: string) => ({ reach: 'post', act: 'p1', kind: 'post', length: text.length, text, links: [] } as never);
     const cueOf = (phrase: string, sound: string) => ({ phrase, sound });
@@ -548,7 +698,7 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
     expect(laughTrack.canApply(post('abcd'), [audience], config, new Date())).toEqual({ ok: false, why: 'this post already has an audience' });
     expect(said).toContain('It costs more to play the more places its phrases cover.');
     const free = e['laughTrack.freePlaces']!;
-    const priceAt = (places: number) => laughTrack.playPrice!(instance.settings, post('abcd '.repeat(places)), config);
+    const priceAt = (places: number) => laughTrack.playPrice!(instance.settings, post('abcd '.repeat(places)), config, []);
     expect(priceAt(free)).toBe(0);
     expect(priceAt(free + 1)).toBe(e['laughTrack.perPlace']);
     expect(priceAt(free + 2)).toBeGreaterThan(priceAt(free + 1));
@@ -574,7 +724,7 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
     expect(ui.logPlay!({ phrase: 'the same old', words: 'again' }, {} as never)).toBe('It pointed at “the same old” and wrote “THIS again”.');
     expect(ui.logPlay!({ phrase: 'the same old', words: '' }, {} as never)).toBe('It pointed at “the same old” and wrote “THIS”.');
     const said = ui.describe(instance.settings);
-    expect(said).toBe(`A Pepperoni card, ${thisCard.rarity}. You choose words in a post, and the post gets a note under them: THIS, an arrow, and up to ${THIS_WORDS.most} characters of your own after it, or none. The note names nobody; the Lens says who played it. Up to ${thisCard.stack} fit on a post, and they stay. If the author edits the words out, the note moves to the foot of the post and quotes them. You can also set it face down on one of your own posts: it springs on the next quote of that post and lands on the quoting post at no further cost, using up the card. A set one lands only when the quote's own words hold its phrase. It costs nothing more to play than its price at the machine.`);
+    expect(said).toBe(`A Pepperoni card, ${thisCard.rarity}. You choose words in a post, and the post gets a note under them: THIS, an arrow, and up to ${THIS_WORDS.most} characters of your own after it, or none. The note names nobody; the Lens says who played it. Up to ${thisCard.stack} fit on a post, and they stay. If the author edits the words out, the note moves to the foot of the post and quotes them. You can also set it face down on one of your own posts: it springs on the next quote of that post and lands on the quoting post at no further cost, using up the card. A set one lands only when the quote's own words hold its phrase. It costs nothing more to play.`);
     expect(THIS_WORDS.most).toBe(60);
     expect(thisCard.stack).toBe(3);
   });
@@ -586,11 +736,21 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
     expect(ui.art.tagline).toBe('Smoke out a post.');
     expect(ui.summary).toBe('Fills a post with smoke in your color. Readers wave it away to read, and it rolls back in.');
     expect(ui.status).toBe('Smoke on this post');
-    expect(ui.hint).toBe('Point at the words to part the smoke.');
+    expect(ui.hint).toBe('Point at the smoke to part it.');
     expect(ui.Effect).toBeDefined();
     expect(ui.ConfigForm).toBeDefined();
-    expect(ui.describe(instance.settings)).toBe(`A Salty card, ${hotBox.rarity}. It fills a post with smoke in the color you choose. Under the smoke the words can't be read: a reader points at them to clear a patch, or holds Wave the smoke to clear the post line by line, and the smoke rolls back in. It is the same for every reader, the post's author and you included. It lasts ${spanWords(HOT_BOX_LASTS)}, thinning as it goes, then clears by itself. One fits on a post at a time. ${setMoveWords('the quoting post')} It costs nothing more to play.`);
-    expect(ui.describe(instance.settings)).toContain('It lasts 3 days, thinning');
+    const body = (thins: string, air: string) => `A Salty card, ${hotBox.rarity}. It fills a post with smoke in the color you choose. Under the smoke the post can't be read until a reader waves it away, and the smoke rolls back in. It is the same for every reader, the post's author and you included. Over ${thins} it thins to a haze, and the haze stays. ${air} One fits on a post at a time. ${setMoveWords('the quoting post')} It costs nothing more to play.`;
+    expect(instance.settings.economy['hotBox.holdHours']).toBe(24);
+    expect(ui.describe(instance.settings)).toBe(body(spanWords(HOT_BOX_THINS), "24 hours after it lands, the post's author can hold Air it out to clear it for good, and once it is all aired out the post can be smoked again."));
+    expect(ui.describe(instance.settings)).toContain('Over 3 days it thins to a haze, and the haze stays.');
+    /* With the hold off the sentence opens on the author; one hour reads as an hour. */
+    expect(ui.describe({ ...instance.settings, economy: { ...instance.settings.economy, 'hotBox.holdHours': 0 } })).toBe(body('3 days', "The post's author can hold Air it out to clear it for good, and once it is all aired out the post can be smoked again."));
+    expect(ui.describe({ ...instance.settings, economy: { ...instance.settings.economy, 'hotBox.holdHours': 1 } })).toContain("1 hour after it lands, the post's author can hold Air it out");
+    expect(ui.describe({ ...instance.settings, economy: { ...instance.settings.economy, 'hotBox.holdHours': 48 } })).toContain("48 hours after it lands, the post's author");
+    /* Only a clean save is the author's own act in the log: "Smoke aired out"; a share is no line. */
+    expect(ui.logSave!({ clean: true })).toEqual({ what: 'Smoke aired out', verb: 'aired out' });
+    expect(ui.logSave!({ aired: 0.4 })).toBeUndefined();
+    expect(ui.logSave!(null)).toBeUndefined();
     expect(ui.logPlay!({ color: '#19e3ff' }, {} as never)).toBe('It smoked the post in cyan.');
     expect(ui.logPlay!({ color: 'not a color' }, {} as never)).toBeUndefined();
   });
@@ -656,7 +816,7 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
     expect(ac.hint).toBe('Lift a strip by one end to read what is under it.');
     const said = ac.describe(instance.settings);
     expect(said).toContain('A Pepperoni card');
-    expect(said).toContain("Any reader can lift a strip by one end to read under it, and it lays back down. Only the post's author can peel strips off, slowly, for everyone and press a started peel back down, and the author's words are always under the tape and in the post's History. The author can't peel any of a play's tape for the first 24 hours after it lands.");
+    expect(said).toContain("Any reader can lift a strip to read under it. Only the post's author can peel strips off for everyone, and the author's words are always under the tape and in the post's History. The author can't peel any of a play's tape for the first 24 hours after it lands.");
     expect(said).toContain('0.25 more for every 50 characters it covers');
     expect(ac.describe({ ...instance.settings, economy: { ...instance.settings.economy, 'autocorrect.holdHours': 0 } })).not.toContain("can't peel any");
     expect(ac.describe({ ...instance.settings, economy: { ...instance.settings.economy, 'autocorrect.volumeStep': 40 } })).toContain('every 40 characters');
@@ -664,7 +824,7 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
     expect(ac.logPlay!({ phrase: 'Mario', replacement: 'Luigi' }, {})).toBe('It covers “Mario” with “Luigi”.');
     expect(ac.logPlay!({}, {})).toBeUndefined();
     expect(ac.logSave!({ peeled: [0, 2] })).toEqual({ what: 'Strips peeled', said: 'You peeled 2 of its strips.' });
-    expect(ac.logSave!({ peeled: [0], clean: true })).toEqual({ what: 'Peeled clean', said: 'You peeled every strip it had then. An edit that brings the phrase back brings a strip with it.' });
+    expect(ac.logSave!({ peeled: [0], clean: true })).toEqual({ what: 'Peeled clean', said: 'You peeled every strip it had then.' });
     expect(ac.logSave!({ peeled: [] })).toBeUndefined();
     const one = [[0, 0.5, 0]];
     expect(ac.logSave!({ peeled: [0, 2], stuck: { '1': one, '3': one } })).toEqual({ what: 'Strips peeled', said: 'You peeled 2 of its strips, and started on 2 more.' });
@@ -683,7 +843,7 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
     const log: Log = { infractions: [], bans: [], groupMoves: [], reports: [], appeals: [], settlements: [], wallet: [], cards: [{ card: 'you-were-saying', kind: 'played', act: 'k1', price: 75, at }], packs: [], playsOnMine: [],
       writes: [{ play: 'k1', post: 'post1', version: 'post1', failed: false, opening: true, over: false, at }, { play: 'k1', post: 'post1', version: 'e1', failed: false, opening: false, over: false, at }, { play: 'k1', post: 'post1', version: 'e2', failed: true, opening: false, over: true, at }],
       saves: [{ play: 'k1', post: 'post1', savedAt: at }], setEnds: [], caught: [], ended: [], cosmetics: [], falls: [], before: null };
-    const mine = [{ id: 'me', name: 'Pipewrench', pronouns: ENGINE_DEFAULT_PRONOUNS, class: 'heel', classSince: at, classShownAt: null, classDueAt: null, turnOpensAt: null, debutedAt: at, debutLoudness: 'announced' as const, retiredAt: null, pendingTurn: null, presenceHidden: false }, { ...{ id: 'them', name: 'Spritey' }, pronouns: ENGINE_DEFAULT_PRONOUNS, class: 'heel', classSince: at, classShownAt: null, classDueAt: null, turnOpensAt: null, debutedAt: at, debutLoudness: 'announced' as const, retiredAt: null, pendingTurn: null, presenceHidden: false }];
+    const mine = [{ id: 'me', name: 'Pipewrench', pronouns: ENGINE_DEFAULT_PRONOUNS, class: 'heel', classSince: at, classShownAt: null, classDueAt: null, turnOpensAt: null, debutedAt: at, retiredAt: null, pendingTurn: null, presenceHidden: false }, { ...{ id: 'them', name: 'Spritey' }, pronouns: ENGINE_DEFAULT_PRONOUNS, class: 'heel', classSince: at, classShownAt: null, classDueAt: null, turnOpensAt: null, debutedAt: at, retiredAt: null, pendingTurn: null, presenceHidden: false }];
     const rows = logRows({
       log, mine, estimate: null, standings: {}, season: null, turns: [], nextSettlement: null, acts: new Map([post, play].map((a) => [a.id, a])),
       names: new Map(), titles: new Map(), states: new Map([['k1', { cleared: 'post1' }]]),
@@ -703,7 +863,7 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
     const play = act('k1', 'card', 'them', { targetActId: 'post1', payload: { card: 'autocorrect', config: { phrase: 'Mario', replacement: 'Luigi' } } });
     const edit = act('e1', 'edit', 'me', { targetActId: 'post1', createdAt: '2026-10-31T10:00:00.000Z', payload: { body: 'Mario wins again.' } });
     const log: Log = { infractions: [], bans: [], groupMoves: [], reports: [], appeals: [], settlements: [], wallet: [], cards: [], packs: [], playsOnMine: [], writes: [], saves: [{ play: 'k1', post: 'post1', savedAt: at }], setEnds: [], caught: [], ended: [], cosmetics: [], falls: [], before: null };
-    const mine = [{ id: 'me', name: 'Pipewrench', pronouns: ENGINE_DEFAULT_PRONOUNS, class: 'heel', classSince: at, classShownAt: null, classDueAt: null, turnOpensAt: null, debutedAt: at, debutLoudness: 'announced' as const, retiredAt: null, pendingTurn: null, presenceHidden: false }];
+    const mine = [{ id: 'me', name: 'Pipewrench', pronouns: ENGINE_DEFAULT_PRONOUNS, class: 'heel', classSince: at, classShownAt: null, classDueAt: null, turnOpensAt: null, debutedAt: at, retiredAt: null, pendingTurn: null, presenceHidden: false }];
     const rows = logRows({
       log, mine, estimate: null, standings: {}, season: null, turns: [], nextSettlement: null, acts: new Map([post, play, edit].map((a) => [a.id, a])),
       names: new Map([['them', 'Spritey']]), titles: new Map(), states: new Map([['k1', { peeled: [0], clean: true }]]),
@@ -711,7 +871,8 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
     const saved = rows.find((r) => r.kind === 'saved')!;
     const said = saved.details.map((d) => (typeof d === 'string' ? d : (d as { text: string }).text)).join('');
     expect(said).not.toMatch(/nothing now/u);
-    expect(said).toContain('An edit that brings the phrase back brings a strip with it.');
+    expect(said).toContain('You peeled every strip it had then.');
+    expect(said).not.toContain('An edit that brings the phrase back');
   });
   test('the Lurker counts its posts per settlement window and says the span in force (#179)', () => {
     const lurker = instanceUi.classLooks.lurker!;
@@ -773,18 +934,27 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
       expect(fs.existsSync(path.join(dir, f.file)), f.file).toBe(true);
       const resolved = instanceUi.glass.fonts[i]!.file;
       expect(resolved, f.file).not.toBe(f.file);
-      expect(resolved, f.file).toMatch(/\.woff2(\?.*)?$/);
+      /* The bundler's URL keeps the file's own extension, which installGlassFonts reads its format from. */
+      expect(resolved, f.file).toMatch(new RegExp(`\\.${f.file.split('.').pop()!}(\\?.*)?$`, 'u'));
     });
   });
   test('no font file sits in ui/fonts/ that glass.json does not name', () => {
     const dir = path.dirname(fileURLToPath(import.meta.url));
     const named = new Set((JSON.parse(fs.readFileSync(path.join(dir, 'glass.json'), 'utf8')).fonts as { file: string }[]).map((f) => f.file));
-    const shipped = fs.readdirSync(path.join(dir, 'fonts')).filter((f) => f.endsWith('.woff2')).map((f) => `fonts/${f}`);
+    const shipped = fs.readdirSync(path.join(dir, 'fonts')).filter((f) => /\.(woff2|woff|ttf|otf)$/u.test(f)).map((f) => `fonts/${f}`);
     expect(shipped.filter((f) => !named.has(f)), 'shipped but unnamed').toEqual([]);
   });
   test('the names tokens.css declares are the names the glass writes: two lists that must agree are one list', () => {
     const css = fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../engine/ui/glass/tokens.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-    const declared = [...css.matchAll(/(--kb-(?:glass|motion)-[\w-]+)\s*:/g)].map((m) => m[1]!).sort();
+    /* A role's bare size and a measure's bare name are tokens.css's swap between a Main and a phone value; glassVars writes only the two values, since an inline property would beat the phone layout's rule. */
+    const swapped = new Set([
+      ...Object.keys(instanceUi.glass.type).map((r) => `--kb-glass-type-${r}-size`),
+      ...Object.keys(instanceUi.glass.measures).map((m) => `--kb-glass-measure-${m}`),
+    ]);
+    const swap = (n: string) => swapped.has(n);
+    const declaredAll = [...css.matchAll(/(--kb-(?:glass|motion)-[\w-]+)\s*:/g)].map((m) => m[1]!).sort();
+    const declared = declaredAll.filter((n) => !swap(n));
+    expect([...new Set(declaredAll.filter(swap))].sort(), 'the swapped names tokens.css declares').toEqual([...swapped].sort());
     /* The orbs' and the classes' properties are named by the instance's own orbs and class keys, so
        tokens.css cannot declare them; they are held to the instance's lists instead. */
     const keyed = /^--kb-glass-(orb|class)-/;
@@ -1021,6 +1191,10 @@ describe('Divided World\'s staff pictures', () => {
     expect(instanceUi.staffAvatars?.['fangame']?.square).toMatch(/fangame-square.*\.webp|^data:image\/webp/u);
     expect(instanceUi.staffAvatars?.['fangame']?.portrait).toMatch(/fangame-portrait.*\.webp|^data:image\/webp/u);
   });
+  test('every persona in the roster has both pictures', () => {
+    const missing = roster.filter((key) => instanceUi.staffAvatars?.[key]?.square === undefined || instanceUi.staffAvatars?.[key]?.portrait === undefined);
+    expect(missing).toEqual([]);
+  });
 });
 
 describe('Sugar Coat, Hype-Up and Last Word in plain words (card notes Part 4, Task 7)', () => {
@@ -1110,17 +1284,18 @@ describe('the Happy Hearts, Take the Fall and Tattle-Tale in plain words (card n
 
   test('each rules\' words are the plan\'s, true at Divided World\'s settings, and read their numbers from the rules and the settings', () => {
     const say = (k: string, s = instance.settings) => ui(k)!.describe(s);
-    expect(say('happy-heart')).toBe(`A Sweet card, ${rules('happy-heart').rarity}, cast from any post by the character it lands on. It takes the oldest 2 warn points off that character's warn bar at once, as many as the lightest breach lands, or as many as are left. The filings stay on the record; the card is a new entry beside them. If the bar is empty the play is refused and you keep the card. Any character can play it on any player's character, one of your own included. It is always cast face up. It costs nothing more to play.`);
-    expect(say('super-happy-heart')).toBe(`A Sweet card, ${rules('super-happy-heart').rarity}, cast from any post by the character it lands on. It takes every point off that character's warn bar at once. The filings stay on the record; the card is a new entry beside them. If the bar is empty the play is refused and you keep the card. Any character can play it on any player's character, one of your own included. It is always cast face up. It costs nothing more to play.`);
-    expect(say('ultra-happy-heart')).toBe(`A Sweet card, ${rules('ultra-happy-heart').rarity}, cast from any post by a banned character. It ends that character's ban at once: the character can post, react and play cards again from that moment. The ban stays on the record and still counts toward how long that character's next ban is this season, and the warn bar is not touched. If the character is not banned the play is refused and you keep the card. A banned character cannot play cards, so another character plays it: anyone's, one of your own included. It is always cast face up. It costs nothing more to play.`);
+    expect(say('happy-heart')).toBe(`A Sweet card, ${rules('happy-heart').rarity}, cast from any post by the character it lands on. It takes the oldest 2 warn points off that character's warn bar at once, as many as the lightest breach lands, or as many as are left. If the bar is empty the play is refused and you keep the card. Any character can play it on any player's character, one of your own included. It is always cast face up. It costs nothing more to play.`);
+    expect(say('super-happy-heart')).toBe(`A Sweet card, ${rules('super-happy-heart').rarity}, cast from any post by the character it lands on. It takes every point off that character's warn bar at once. If the bar is empty the play is refused and you keep the card. Any character can play it on any player's character, one of your own included. It is always cast face up. It costs nothing more to play.`);
+    expect(say('ultra-happy-heart')).toBe(`A Sweet card, ${rules('ultra-happy-heart').rarity}, cast from any post by a banned character. It ends that character's ban at once. The ban stays on the record and still counts toward how long that character's next ban is this season, and the warn bar is not touched. If the character is not banned the play is refused and you keep the card. Any character that isn't banned can play it, one of your own included. It is always cast face up. It costs nothing more to play.`);
     expect(say('take-the-fall')).toBe(`A Sweet card, ${rules('take-the-fall').rarity}, cast face up on a post by another character. The next time a Mod Bot's visit to that post files, its warn points land on the character that played this card instead of the post's author, and a ban they bring is that character's too. Only the points and the ban move: the post keeps its notice. One fits on a post. It waits until a visit files, the first filing uses it up, and it can be played while a visit is open. The character that took the fall can appeal the filing. It costs nothing more to play.`);
-    expect(say('tattle-tale')).toBe(`A Salty card, ${tattleTale.rarity}, cast from any post by the character it lands on. For a week, when a Mod Bot's patrol picks which recent posts to look at, that character's posts count double in the draw, so they are more likely to be picked. It makes a look likelier, never a ruling: the Mod Bot still judges each post against the rules, and a patrol still drops a finding against a character staff has already punished 3 times in the last 7 days. One fits on a character at a time, and it ends by itself. It is always cast face up. It costs nothing more to play.`);
+    expect(say('tattle-tale')).toBe(`A Salty card, ${tattleTale.rarity}, cast from any post by the character it lands on. For a week, when a Mod Bot's patrol picks which recent posts to look at, that character's posts count double in the draw, so they are more likely to be picked. It makes a look likelier, never a ruling: the Mod Bot still judges each post against the rules. One fits on a character at a time, and it ends by itself. It is always cast face up. It costs nothing more to play.`);
     // The lightest band is the least of the three, in whatever order the settings hold them; one point is "1 warn point".
     expect(say('happy-heart', bands(5, 3, 9))).toContain('the oldest 3 warn points off');
     expect(say('happy-heart', bands(1, 3, 9))).toContain('the oldest 1 warn point off');
     expect(say('super-happy-heart', bands(5, 3, 9))).not.toMatch(/\d warn point/u);
-    // The targeting cap is the settings'.
-    expect(say('tattle-tale', cap(2, 14))).toContain('already punished 2 times in the last 14 days');
+    // The targeting cap is the settings' but is not said: the card says only what a patrol weighs.
+    expect(say('tattle-tale', cap(2, 14))).not.toMatch(/punished|14 days/u);
+    expect(say('tattle-tale', cap(2, 14))).toContain('the Mod Bot still judges each post against the rules.');
     retuned(tattleTale, 'lasts', { unit: 'day', count: 3 }, () => expect(say('tattle-tale')).toContain('For 3 days, when a Mod Bot'));
     for (const k of KEYS) {
       expect(say(k), k).not.toMatch(/set it face down|You can also set/u);
@@ -1137,16 +1312,44 @@ describe('the Happy Hearts, Take the Fall and Tattle-Tale in plain words (card n
 
 describe('the cosmetics art files', () => {
   const dir = path.dirname(fileURLToPath(import.meta.url));
-  const files = (kind: 'gear' | 'trophies') => fs.readdirSync(path.join(dir, kind)).filter((f) => f.endsWith('.svg')).map((f) => [`${kind}/${f}`, fs.readFileSync(path.join(dir, kind, f), 'utf8')] as const);
+  /* Every .svg of an item's folder (gear/<key>/<view>.svg), or of the trophies folder, by its path under ui/. */
+  const files = (kind: 'gear' | 'trophies') => (kind === 'trophies'
+    ? fs.readdirSync(path.join(dir, kind)).filter((f) => f.endsWith('.svg')).map((f) => [`${kind}/${f}`, fs.readFileSync(path.join(dir, kind, f), 'utf8')] as const)
+    : fs.readdirSync(path.join(dir, kind), { withFileTypes: true }).filter((e) => e.isDirectory()).flatMap((e) => fs.readdirSync(path.join(dir, kind, e.name)).filter((f) => f.endsWith('.svg')).map((f) => [`${kind}/${e.name}/${f}`, fs.readFileSync(path.join(dir, kind, e.name, f), 'utf8')] as const)));
 
-  test('each gear piece\'s aspect is its viewBox height over width', () => {
-    for (const [key, ui] of Object.entries(gearUi)) {
-      const svg = fs.readFileSync(path.join(dir, 'gear', `${key}.svg`), 'utf8');
-      const box = /viewBox="\s*[\d.-]+[\s,]+[\d.-]+[\s,]+([\d.]+)[\s,]+([\d.]+)\s*"/u.exec(svg);
-      expect(box, key).not.toBeNull();
-      expect(ui.aspect, key).toBeCloseTo(Number(box![2]) / Number(box![1]), 10);
+  test('gearOf throws at build time when views.json and the imported pictures disagree', () => {
+    const shape = { width: 10, height: 10, pivot: { x: 5, y: 5 } };
+    expect(gearOf({ default: 'front', views: { front: shape } }, { front: 'a.svg' }).views.front?.art).toBe('a.svg');
+    expect(() => gearOf({ default: 'front', views: { front: shape } }, {})).toThrow(/no picture/u);
+    expect(() => gearOf({ default: 'back', views: { front: shape } }, { front: 'a.svg' })).toThrow(/default/u);
+    expect(() => gearOf({ default: 'front', views: { front: shape } }, { front: 'a.svg', back: 'b.svg' })).toThrow(/back/u);
+  });
+
+  test('each view\'s views.json size is its picture\'s own size: a WebP\'s header, an SVG\'s viewBox', () => {
+    let webps = 0;
+    let svgs = 0;
+    for (const key of Object.keys(gearUi)) {
+      const shipped = JSON.parse(fs.readFileSync(path.join(dir, 'gear', key, 'views.json'), 'utf8')) as { views: Record<string, { width: number; height: number }> };
+      for (const [view, size] of Object.entries(shipped.views)) {
+        const webp = path.join(dir, 'gear', key, `${view}.webp`);
+        const svg = path.join(dir, 'gear', key, `${view}.svg`);
+        expect(fs.existsSync(webp) || fs.existsSync(svg), `${key}/${view} has no picture`).toBe(true);
+        if (fs.existsSync(webp)) {
+          const info = webpInfo(fs.readFileSync(webp));
+          expect('fault' in info ? info.fault : null, `${key}/${view}.webp`).toBeNull();
+          expect([size.width, size.height], `${key}/${view}.webp`).toEqual('fault' in info ? [] : [info.width, info.height]);
+          webps++;
+        } else {
+          const box = /viewBox="\s*[\d.-]+[\s,]+[\d.-]+[\s,]+([\d.]+)[\s,]+([\d.]+)\s*"/u.exec(fs.readFileSync(svg, 'utf8'));
+          expect(box, `${key}/${view}`).not.toBeNull();
+          expect([size.width, size.height], `${key}/${view}`).toEqual([Number(box![1]), Number(box![2])]);
+          svgs++;
+        }
+      }
     }
-    expect(fs.readdirSync(path.join(dir, 'gear')).filter((f) => f.endsWith('.svg')).length).toBe(Object.keys(gearUi).length);
+    expect(webps, 'the ten caps and the Nostalgic Hat ship five WebP views each').toBe(55);
+    expect(svgs, 'the three placeholders ship one SVG each').toBe(3);
+    expect(fs.readdirSync(path.join(dir, 'gear')).filter((f) => f.endsWith('.svg')), 'no flat file of the old layout is left').toEqual([]);
   });
 
   test('each art file is a bare SVG: no script, no link, no event attribute', () => {
@@ -1334,7 +1537,7 @@ describe('Mooch, Toll, 4D Chess, Off Day and Rope Break in plain words (card not
     expect(status([open, before])).toBe('Scoring as a Heel now');
     expect(status([play({ class: 'face' }, { starts: soon, ends: later })])).toBe('Scores as a Face next window');
     expect(ui('off-day').hint).toBe('An Off Day makes a character score as another class for one settlement window.');
-    expect(ui('off-day').describe(instance.settings)).toBe('A Salty card, legendary, cast from any post by the character it lands on. You name a class, and everyone can see which. From the next settlement until the one after it, that character is scored as that class, whatever its own. Its own class does not change, no Turn is used and its Turn cooldown is untouched. You are never told whether it made a difference; the character\'s player is told exactly what happened. A character takes one Off Day for each window. You can also set it face down on one of your own posts: it springs on the next quote of that post and lands on the quoting post\'s character at no further cost, using up the card. It costs nothing more to play.');
+    expect(ui('off-day').describe(instance.settings)).toBe('A Salty card, legendary, cast from any post by the character it lands on. You name a class, and everyone can see which. From the next settlement until the one after it, that character is scored as that class, whatever its own. Its own class does not change and no Turn is used. You are never told whether it made a difference; the character\'s player is told exactly what happened. A character takes one Off Day for each window. You can also set it face down on one of your own posts: it springs on the next quote of that post and lands on the quoting post\'s character at no further cost, using up the card. It costs nothing more to play.');
     expect(ui('off-day').logPlay!({ class: 'tweener' }, { starts: '2026-11-12T08:17:00.000Z', ends: '2026-11-13T08:17:00.000Z' }))
       .toBe('From the settlement of Nov 12 \u00b7 08:17 UTC to the settlement of Nov 13 \u00b7 08:17 UTC, that character scores as a Tweener. Its own class does not change, no Turn is used, and its Turn cooldown is untouched.');
     expect(ui('off-day').logPlay!({ class: 'tweener' }, {})).toBeUndefined();
@@ -1394,10 +1597,10 @@ describe('Mooch, Toll, 4D Chess, Off Day and Rope Break in plain words (card not
 
 describe('Divided World\'s sounds', () => {
   const soundsDir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'sounds');
-  const manifest = JSON.parse(fs.readFileSync(path.join(soundsDir, 'sounds.json'), 'utf8')) as { file: string }[];
+  const manifest = JSON.parse(fs.readFileSync(path.join(soundsDir, 'sounds.json'), 'utf8')) as { file: string; lufs: number; peak: number }[];
   const manifestFiles = manifest.map((m) => m.file);
   /* The table the design gives, one row per slot, in order. */
-  const TABLE = [
+  const TABLE: readonly { key: string; file: string; caption: string; ink: string; loop?: true; level?: number }[] = [
     { key: 'laugh-track.laugh-1', file: 'laugh-1.mp3', caption: 'The audience laughs', ink: 'var(--kb-pepperoni)' },
     { key: 'laugh-track.laugh-2', file: 'laugh-2.mp3', caption: 'The audience laughs', ink: 'var(--kb-pepperoni)' },
     { key: 'laugh-track.laugh-3', file: 'laugh-3.mp3', caption: 'The audience laughs', ink: 'var(--kb-pepperoni)' },
@@ -1410,15 +1613,81 @@ describe('Divided World\'s sounds', () => {
     { key: 'laugh-track.titter', file: 'titter.mp3', caption: 'The audience titters', ink: 'var(--kb-pepperoni)', loop: true },
     { key: 'laugh-track.ooh', file: 'ooh.mp3', caption: 'The audience goes “ooh”', ink: 'var(--kb-sweet)', loop: true },
     { key: 'laugh-track.grumble', file: 'grumble.mp3', caption: 'A grumble rises', ink: 'var(--kb-salty)', loop: true },
-    { key: 'steel-chair.hit', file: 'steel-chair-hit.mp3', caption: 'A steel chair clangs', ink: 'var(--kb-salty)' },
-    { key: 'steel-chair.settle-1', file: 'steel-chair-settle-1.mp3', caption: 'A chair clatters to the floor', ink: 'var(--kb-salty)' },
-    { key: 'steel-chair.settle-2', file: 'steel-chair-settle-2.mp3', caption: 'A chair clatters to the floor', ink: 'var(--kb-salty)' },
-    { key: 'steel-chair.settle-3', file: 'steel-chair-settle-3.mp3', caption: 'A chair clatters to the floor', ink: 'var(--kb-salty)' },
-    { key: 'steel-chair.settle-4', file: 'steel-chair-settle-4.mp3', caption: 'A chair clatters to the floor', ink: 'var(--kb-salty)' },
+    /* The chip crowd Laugh Track plays under Console Slog's terminal (docs/plans/2026-11-28-slog-forms-plan.md, Task 5), written by sounds/chip/make.mjs. */
+    { key: 'laugh-track.chip-murmur', file: 'chip/chip-murmur.wav', caption: 'The audience murmurs', ink: 'var(--kb-salty)', loop: true, level: 0.6 },
+    { key: 'laugh-track.chip-laugh', file: 'chip/chip-laugh.wav', caption: 'The audience laughs', ink: 'var(--kb-pepperoni)' },
+    { key: 'laugh-track.chip-cheer', file: 'chip/chip-cheer.wav', caption: 'The audience cheers', ink: 'var(--kb-sweet)', level: 0.8 },
+    { key: 'laugh-track.chip-boo', file: 'chip/chip-boo.wav', caption: 'The audience boos', ink: 'var(--kb-salty)', level: 0.8 },
+    { key: 'steel-chair.hit', file: 'steel-chair-hit.mp3', caption: 'Chair clangs', ink: 'var(--kb-salty)' },
+    { key: 'steel-chair.settle-1', file: 'steel-chair-settle-1.mp3', caption: 'Clatter', ink: 'var(--kb-salty)' },
+    { key: 'steel-chair.settle-2', file: 'steel-chair-settle-2.mp3', caption: 'Clatter', ink: 'var(--kb-salty)' },
+    { key: 'steel-chair.settle-3', file: 'steel-chair-settle-3.mp3', caption: 'Clatter', ink: 'var(--kb-salty)' },
+    { key: 'steel-chair.settle-4', file: 'steel-chair-settle-4.mp3', caption: 'Clatter', ink: 'var(--kb-salty)' },
+    { key: 'steel-chair.can-settle-1', file: 'steel-chair-can-settle-1.mp3', caption: 'Clatter', ink: 'var(--kb-salty)' },
+    { key: 'steel-chair.can-settle-2', file: 'steel-chair-can-settle-2.mp3', caption: 'Clatter', ink: 'var(--kb-salty)' },
+    { key: 'steel-chair.ladder-settle-1', file: 'steel-chair-ladder-settle-1.mp3', caption: 'Clatter', ink: 'var(--kb-salty)' },
+    { key: 'steel-chair.ladder-settle-2', file: 'steel-chair-ladder-settle-2.mp3', caption: 'Clatter', ink: 'var(--kb-salty)' },
+    { key: 'steel-chair.extinguisher-hit', file: 'steel-chair-extinguisher-hit.mp3', caption: 'Extinguisher thunks', ink: 'var(--kb-salty)' },
+    { key: 'steel-chair.extinguisher-settle-1', file: 'steel-chair-extinguisher-settle-1.mp3', caption: 'Clunk', ink: 'var(--kb-salty)' },
+    { key: 'steel-chair.extinguisher-settle-2', file: 'steel-chair-extinguisher-settle-2.mp3', caption: 'Clunk', ink: 'var(--kb-salty)' },
+    { key: 'steel-chair.extinguisher-hiss', file: 'steel-chair-extinguisher-hiss.mp3', caption: 'Extinguisher hisses', ink: 'var(--kb-salty)' },
+    { key: 'its-curtains.drumroll', file: 'its-curtains-drumroll.mp3', caption: 'Drumroll', ink: 'var(--kb-pepperoni)', loop: true, level: 0.8 },
+    { key: 'its-curtains.crash', file: 'its-curtains-crash.mp3', caption: 'Cymbal crash', ink: 'var(--kb-pepperoni)' },
+    { key: 'its-curtains.whoosh', file: 'its-curtains-whoosh.mp3', caption: 'Curtain whooshes', ink: 'var(--kb-pepperoni)', level: 0.9 },
+    { key: 'its-curtains.tada', file: 'its-curtains-tada.mp3', caption: 'Ta-da!', ink: 'var(--kb-pepperoni)', level: 0.9 },
+    /* Present For You's (docs/plans/2026-12-05-present-renders-plan.md, Task 9): its own three, beside the ta-da and the hiss it reuses. */
+    { key: 'present-for-you.rattle', file: 'present-rattle-loop.mp3', caption: 'Box rattling', ink: 'var(--kb-pepperoni)', loop: true },
+    { key: 'present-for-you.pop', file: 'present-pop.mp3', caption: 'Box pops open', ink: 'var(--kb-pepperoni)' },
+    { key: 'present-for-you.fizzle', file: 'present-fizzle.mp3', caption: 'Box fizzles', ink: 'var(--kb-pepperoni)' },
+    /* Kick Me's (docs/plans/2026-12-06-kick-me-renders-plan.md, Task 8): the sign's thud and the tape's rip. */
+    { key: 'kick-me.thud', file: 'kick-me-thud.mp3', caption: 'Sign kicked', ink: 'var(--kb-pepperoni)' },
+    { key: 'kick-me.rip', file: 'kick-me-rip.mp3', caption: 'Tape tears', ink: 'var(--kb-pepperoni)' },
+    { key: 'below-the-fold.open', file: 'below-the-fold-open.mp3', caption: 'Door creaks open', ink: 'var(--kb-salty)' },
+    { key: 'below-the-fold.close', file: 'below-the-fold-close.mp3', caption: 'Door slams', ink: 'var(--kb-salty)' },
+    { key: 'below-the-fold.slam', file: 'below-the-fold-slam.mp3', caption: 'Door slams', ink: 'var(--kb-salty)' },
+    /* Autocorrect's (docs/plans/2026-11-30-autocorrect-sounds-design.md, section 2.1): the slow loop carries three slots and the roll loop two. */
+    { key: 'autocorrect.peek-start', file: 'autocorrect-peek-start.mp3', caption: 'Tape lifts', ink: 'var(--kb-pepperoni)', level: 0.5 },
+    { key: 'autocorrect.peek-fast-1', file: 'autocorrect-peek-fast-1.mp3', caption: 'Tape lifts', ink: 'var(--kb-pepperoni)' },
+    { key: 'autocorrect.peek-fast-2', file: 'autocorrect-peek-fast-2.mp3', caption: 'Tape lifts', ink: 'var(--kb-pepperoni)' },
+    { key: 'autocorrect.peek', file: 'autocorrect-peek-slow-loop.mp3', caption: 'Tape lifts', ink: 'var(--kb-pepperoni)', loop: true, level: 0.9 },
+    { key: 'autocorrect.settle', file: 'autocorrect-peek-slow-loop.mp3', caption: 'Tape sticks back down', ink: 'var(--kb-pepperoni)', loop: true, level: 0.35 },
+    { key: 'autocorrect.corner', file: 'autocorrect-peek-slow-loop.mp3', caption: 'Corner lifts', ink: 'var(--kb-pepperoni)', loop: true, level: 0.5 },
+    { key: 'autocorrect.pick', file: 'autocorrect-pick.mp3', caption: 'Corner lifts', ink: 'var(--kb-pepperoni)' },
+    { key: 'autocorrect.peel', file: 'autocorrect-roll-loop.mp3', caption: 'Tape peels away', ink: 'var(--kb-pepperoni)', loop: true },
+    { key: 'autocorrect.unroll', file: 'autocorrect-roll-loop.mp3', caption: 'Tape presses back down', ink: 'var(--kb-pepperoni)', loop: true, level: 0.6 },
+    { key: 'autocorrect.tear', file: 'autocorrect-pop.mp3', caption: 'Tape tears', ink: 'var(--kb-pepperoni)' },
+    { key: 'autocorrect.pop', file: 'autocorrect-pop.mp3', caption: 'Tape pops off', ink: 'var(--kb-pepperoni)' },
+    /* The sponge's, shared by Whoops! and Graffiti (docs/plans/2026-11-30-whoops-graffiti-sounds-design.md, section 2.1). */
+    { key: 'sponge.drag', file: 'sponge-drag-loop.mp3', caption: 'Sponge scrubs', ink: 'var(--kb-salty)', loop: true, level: 0.5 },
+    { key: 'sponge.pops', file: 'sponge-pops-loop.mp3', caption: 'Sponge scrubs', ink: 'var(--kb-salty)', loop: true, level: 0.25 },
+    { key: 'sponge.drips', file: 'sponge-drips-loop.mp3', caption: 'Sponge scrubs', ink: 'var(--kb-salty)', loop: true, level: 0.28 },
+    { key: 'whoops.goop', file: 'whoops-goop-loop.mp3', caption: 'Ink squelches', ink: 'var(--kb-salty)', loop: true, level: 0.4 },
+    { key: 'whoops.splat', file: 'whoops-splat.mp3', caption: 'Ink splats', ink: 'var(--kb-salty)', level: 0.6 },
+    { key: 'banner-toy.jump', file: 'banner-toy-jump.mp3', caption: 'Mushroom jumps', ink: 'var(--kb-sweet)' },
+    { key: 'banner-toy.bump', file: 'banner-toy-bump.mp3', caption: 'Block bumps', ink: 'var(--kb-sweet)', level: 0.669 },
+    { key: 'banner-toy.rise', file: 'banner-toy-rise.mp3', caption: 'Mushroom rises', ink: 'var(--kb-sweet)' },
+    { key: 'banner-toy.coin', file: 'banner-toy-coin.mp3', caption: 'Coin chimes', ink: 'var(--kb-sweet)', level: 0.324 },
+    { key: 'banner-toy.bounce', file: 'banner-toy-bounce.mp3', caption: 'Mushroom bounces', ink: 'var(--kb-sweet)' },
+    { key: 'banner-toy.over', file: 'chip/chip-boo.wav', caption: 'Game over: the crowd boos', ink: 'var(--kb-salty)', level: 0.8 },
   ];
-  const slots = instanceUi.sounds?.slots ?? [];
+  /* Tune It Out's four slots are made in the page and are tested below; the rest are files. */
+  const allSlots = instanceUi.sounds?.slots ?? [];
+  const slots = allSlots.filter((s) => s.bytes === undefined);
 
-  test('there are exactly the seventeen slots of the design, in order, with their keys, captions, inks and loops', () => {
+  test('Autocorrect warms every one of its slots, so none is fetched only when the tape first moves', () => {
+    const ac = instanceUi.cards.find((c) => c.key === 'autocorrect')!;
+    expect([...(ac.sounds ?? [])].sort()).toEqual(TABLE.filter((t) => t.key.startsWith('autocorrect.')).map((t) => t.key).sort());
+  });
+
+  test("Whoops! and Graffiti warm the sponge's slots, and Whoops! its ink's too, so none is fetched only when the sponge first moves", () => {
+    const keysOf = (card: string) => [...(instanceUi.cards.find((c) => c.key === card)!.sounds ?? [])].sort();
+    const sponge = TABLE.filter((t) => t.key.startsWith('sponge.')).map((t) => t.key);
+    const ink = TABLE.filter((t) => t.key.startsWith('whoops.')).map((t) => t.key);
+    expect(keysOf('whoops')).toEqual([...sponge, ...ink].sort());
+    expect(keysOf('graffiti')).toEqual([...sponge].sort());
+  });
+
+  test('there are exactly the sixty-three slots of the designs, in order, with their keys, captions, inks and loops', () => {
     expect(slots.map((s) => s.key)).toEqual(TABLE.map((t) => t.key));
     for (const row of TABLE) {
       const slot = slots.find((s) => s.key === row.key);
@@ -1427,25 +1696,63 @@ describe('Divided World\'s sounds', () => {
       expect(slot!.ink, `${row.key}'s ink`).toBe(row.ink);
       expect(slot!.loop, `${row.key}'s loop`).toEqual(row.loop ? true : undefined);
     }
-    expect(slots).toHaveLength(17);
+    expect(slots).toHaveLength(63);
   });
-  test('every slot plays on the game bus', () => {
-    for (const slot of slots) expect(slot.bus, `${slot.key}'s bus`).toBe('game');
+  test("the sponge's drag loop is one voice: its pitch glides over 20 ms and a plate rings under it", () => {
+    const drag = slots.find((s) => s.key === 'sponge.drag')!;
+    expect(drag.tone).toBe(true);
+    expect(drag.glideMs).toBe(20);
+    expect(drag.resonance).toEqual({ baseHz: 260, decayS: 0.9, damping: 0.6, aspect: 0.62, wet: 0.3 });
+    for (const s of slots.filter((x) => x.key !== 'sponge.drag')) expect(s.resonance, `${s.key} has no resonance`).toBeUndefined();
+  });
+  /* The caption stack counts repeats of one caption on one line, so every landing (the chair's settles, the can's lid, the ladder's) shares one caption and ink. */
+  test('every landing slot (the chair\'s settles, the can\'s lid, the ladder\'s) shares one caption and one ink, so the stack counts them on one line', () => {
+    const landings = sounds.slots.filter((s) => /^steel-chair\.(settle-|can-settle-|ladder-settle-)\d$/u.test(s.key));
+    expect(landings).toHaveLength(8);
+    expect([...new Set(landings.map((s) => s.caption))]).toEqual(['Clatter']);
+    expect(new Set(landings.map((s) => s.ink)).size).toBe(1);
+  });
+  /* The owner's mix for It's Curtains (2026-11-25): a level is a multiplier on the loudness the manifest brings a sound to. */
+  test('every slot\'s gain is its manifest loudness times the level the design gives it', () => {
+    for (const row of TABLE) {
+      const slot = slots.find((s) => s.key === row.key)!;
+      const m = manifest.find((e) => e.file === row.file)!;
+      expect(slot.gain, `${row.key}'s gain`).toBeCloseTo(gainOf(m) * (row.level ?? 1), 10);
+    }
+  });
+  test('every slot plays on the game bus but Fan Site\'s banner toy\'s, which are the board\'s own sounds, on the interface bus (the owner, 2026-12-07)', () => {
+    for (const slot of slots) expect(slot.bus, `${slot.key}'s bus`).toBe(slot.key.startsWith('banner-toy.') ? 'interface' : 'game');
   });
   test('every slot\'s file is in the folder\'s manifest, and is the file the design names', () => {
     for (const row of TABLE) {
       const slot = slots.find((s) => s.key === row.key)!;
       expect(manifestFiles, `${row.file} is in sounds.json`).toContain(row.file);
-      expect(path.posix.basename(slot.src.split(/[?#]/u)[0]!), `${row.key}'s file`).toBe(row.file);
+      /* A file's name under sounds/, its generated folder kept (chip/chip-boo.wav), as sounds.json names it. */
+      expect(slot.src.split(/[?#]/u)[0]!.replace(/^.*\/sounds\//u, ''), `${row.key}'s file`).toBe(row.file);
     }
   });
   test('every caption is non-empty and every key is unique', () => {
     for (const slot of slots) expect(slot.caption.trim(), `${slot.key}'s caption`).not.toBe('');
     expect(new Set(slots.map((s) => s.key)).size).toBe(slots.length);
   });
-  test('the preview names a slot, the game bus\'s', () => {
+  test('Tune It Out\'s four sounds are made in the page: loops on the game bus, captioned in brackets, with bytes of their own and no file', () => {
+    const made = allSlots.filter((s) => s.bytes !== undefined);
+    expect(made.map((s) => [s.key, s.caption, s.loop])).toEqual([
+      ['tuneItOut.hiss', '[static hiss]', true],
+      ['tuneItOut.bars', '[color bars: a steady tone]', true],
+      ['tuneItOut.card', '[test card: a beep every second]', true],
+      ['tuneItOut.weather', '[weather map: lounge music]', true],
+    ]);
+    for (const s of made) {
+      expect(s.bus, `${s.key}'s bus`).toBe('game');
+      expect(s.gain, `${s.key}'s gain`).toBeGreaterThan(0);
+      expect(s.bytes!().byteLength, `${s.key}'s bytes`).toBeGreaterThan(44);
+    }
+  });
+  test('each bus\'s preview names a slot on that bus', () => {
     expect(instanceUi.sounds?.preview?.game).toBe('laugh-track.laugh-1');
-    expect(slots.map((s) => s.key)).toContain(instanceUi.sounds?.preview?.game);
+    expect(instanceUi.sounds?.preview?.interface).toBe('banner-toy.coin');
+    for (const bus of ['game', 'interface'] as const) expect(slots.find((s) => s.key === instanceUi.sounds?.preview?.[bus])?.bus).toBe(bus);
   });
 });
 
@@ -1485,7 +1792,8 @@ describe('where each card lands, as the screens ask it', () => {
 
 describe('Steel Chair in plain words (the Steel Chair plan, Task 6)', () => {
   const chair = instanceUi.cards.find((c) => c.key === 'steel-chair')!;
-  const play = (n: number): CardPlay[] => Array.from({ length: n }, (_, i) => ({ id: `k${i}`, card: 'steel-chair', layer: 1, caster: null, message: '', config: {}, playedAt: '2026-11-15T00:00:00.000Z', post: 'p' }));
+  /* Known play ids and the objects they roll (ui/steel-chair/objects.ts): play-0 a chair, play-6 a can, play-2 a ladder, play-93 an extinguisher. */
+  const playAs = (...ids: string[]): CardPlay[] => ids.map((id) => ({ id, card: 'steel-chair', layer: 1, caster: null, message: '', config: {}, playedAt: '2026-11-15T00:00:00.000Z', post: 'p' }));
 
   test('it wears the Salty pink and ink, and says what it does in a tagline, a summary and a hint', () => {
     expect(chair.art.color).toBe('#ff3d7f');
@@ -1495,16 +1803,31 @@ describe('Steel Chair in plain words (the Steel Chair plan, Task 6)', () => {
     expect(chair.hint).toBe('Someone took a chair to this post. The Lens says who.');
   });
 
-  test('its status counts the chairs from two on', () => {
+  test('its status names each play\'s object, counting repeats, one kind after another', () => {
     const status = chair.status as (p: readonly CardPlay[]) => string;
-    expect(status(play(1))).toBe('Dented by a chair');
-    expect(status(play(2))).toBe('Dented by 2 chairs');
-    expect(status(play(3))).toBe('Dented by 3 chairs');
+    expect(status(playAs('play-0'))).toBe('Dented by a chair');
+    expect(status(playAs('play-0', 'play-1'))).toBe('Dented by 2 chairs');
+    expect(status(playAs('play-6'))).toBe('Dented by a trash can');
+    expect(status(playAs('play-6', 'play-10'))).toBe('Dented by 2 trash cans');
+    expect(status(playAs('play-2'))).toBe('Dented by a ladder');
+    expect(status(playAs('play-2', 'play-27'))).toBe('Dented by 2 ladders');
+    expect(status(playAs('play-93'))).toBe('Dented by a fire extinguisher');
+    expect(status(playAs('play-93', 'play-102'))).toBe('Dented by 2 fire extinguishers');
   });
 
-  test('its words read the stack and the span from its rules', () => {
-    expect(spanWords(STEEL_CHAIR_LASTS)).toBe('3 days');
-    expect(chair.describe(instance.settings)).toBe('A Salty card, common. A folding chair is thrown at a post and dents it: the words bend into the dent, and the chair drops to the floor under them. It covers none of the words and holds nobody. It plays again each time the post scrolls into view, somewhere else each time, and with Game sounds on it clangs each time, unless motion is reduced. Up to 3 can stack on one post, each with its own dent, and each is gone 3 days after it lands. You can also set it face down on one of your own posts: it springs on the next quote of that post and lands on the quoting post at no further cost, using up the card. It costs nothing more to play.');
+  test('two kinds join with "and", three with commas and no serial comma, each kind named once in the order its first play appears', () => {
+    const status = chair.status as (p: readonly CardPlay[]) => string;
+    expect(status(playAs('play-0', 'play-2'))).toBe('Dented by a chair and a ladder');
+    expect(status(playAs('play-0', 'play-1', 'play-6'))).toBe('Dented by 2 chairs and a trash can');
+    expect(status(playAs('play-2', 'play-0', 'play-6'))).toBe('Dented by a ladder, a chair and a trash can');
+    expect(status(playAs('play-0', 'play-2', 'play-6', 'play-93'))).toBe('Dented by a chair, a ladder, a trash can and a fire extinguisher');
+    expect(status(playAs('play-6', 'play-0', 'play-1', 'play-93', 'play-6'))).toBe('Dented by 2 trash cans, 2 chairs and a fire extinguisher');
+    expect(status(playAs('play-0', 'play-6', 'play-10'))).toBe('Dented by a chair and 2 trash cans');
+    expect(status([])).toBe('Dented by a chair');
+  });
+
+  test('its words read the stack from its rules', () => {
+    expect(chair.describe(instance.settings)).toBe('A Salty card, common. Something is thrown at a post and dents it, and the words bend into the dent. Once it lands it covers none of the words, and it holds nobody. Up to 3 can stack on one post, each with its own dent, and they stay. You can also set it face down on one of your own posts: it springs on the next quote of that post and lands on the quoting post at no further cost, using up the card. It costs nothing more to play.');
   });
 
   test('it has an effect and no form', () => {
@@ -1515,7 +1838,7 @@ describe('Steel Chair in plain words (the Steel Chair plan, Task 6)', () => {
 
 describe('the flat earn cards say their sizes in votes, from their rules', () => {
   const ui = (key: string) => instanceUi.cards.find((c) => c.key === key)!;
-  const tail = (key: string) => `whatever its class makes of that ${key === 'class-clown' ? 'reaction' : 'vote'}, and then it stops by itself. It counts votes from players who first react to a post while it is up.${key === 'class-clown' ? " A 😂 counts where it is the first excited, positive reaction its player leaves on that post, and a 🙄 where it is the first bored, negative one. If another excited, positive reaction came first, a later 😂 pays nothing, and the same goes for a 🙄 after another bored, negative one." : ''} Where two cards pay on the same vote, only the larger pays. It costs nothing more to use.`;
+  const tail = (key: string) => `whatever its class makes of that ${key === 'class-clown' ? 'reaction' : 'vote'}, and then it stops by itself. It counts votes from players who first react to a post while it is up.${key === 'class-clown' ? " A 😂 counts where it is the first excited, positive reaction its player leaves on that post, and a 🙄 where it is the first bored, negative one. If another excited, positive reaction came first, a later 😂 pays nothing, and the same goes for a 🙄 after another bored, negative one." : ''} It costs nothing more to use.`;
   test('Heat Magnet, Publicity Tour and Class Clown', () => {
     const cases: ReadonlyArray<readonly [string, string, string, string, string, string, string]> = [
       ['heat-magnet', 'each negative vote on its posts pays three quarters of a vote more', 'Each negative vote on that character\'s posts pays up to three quarters of a vote more until it ends.', 'A Salty card, uncommon', 'each negative vote (excited or bored) on its posts pays three quarters of a vote more', 'Earn more from negative votes.', 'Earns more from negative votes'],
@@ -1566,7 +1889,7 @@ describe('the flat earn cards say their sizes in votes, from their rules', () =>
     for (const c of instance.classes) expect(words, c.name).not.toContain(c.name.toLowerCase());
   });
   test('Hype-Up', () => {
-    expect(ui('hype-up').describe!(instance.settings)).toBe(`A Sweet card, common, cast on any post, yours or another's. For 3 days, each positive vote (excited or calm) on that post pays its author a vote more, whatever their class makes of it, and then it stops by itself. It counts votes from players who first react to a post while it is up. A post carries one at a time. It takes nothing from you. Where two cards pay on the same vote, only the larger pays. A Mod Bot earns nothing, so its posts gain nothing from one. You can also set it face down on one of your own posts: it springs on the next quote of that post and lands on the quoting post at no further cost, using up the card. It costs nothing more to play.`);
+    expect(ui('hype-up').describe!(instance.settings)).toBe(`A Sweet card, common, cast on any post, yours or another's. For 3 days, each positive vote (excited or calm) on that post pays its author a vote more, whatever their class makes of it, and then it stops by itself. It counts votes from players who first react to a post while it is up. A post carries one at a time. It takes nothing from you. A Mod Bot earns nothing, so its posts gain nothing from one. You can also set it face down on one of your own posts: it springs on the next quote of that post and lands on the quoting post at no further cost, using up the card. It costs nothing more to play.`);
   });
 });
 
@@ -1590,7 +1913,7 @@ describe('Sweet Heat, the fifth flat earn card, says its size in votes from its 
     expect(sweet.art.tagline).toBe('Earn more from excited votes.');
     expect(sweet.summary).toBe('Used on your own character. For 3 days, each excited vote on its posts, positive or negative, pays half a vote more.');
     expect(sweet.status).toBe('Paid more for excited votes');
-    expect(sweet.describe!(instance.settings)).toBe('A Pepperoni card, uncommon, used on your own character, the one playing it. For 3 days, each excited vote on its posts, positive or negative, pays half a vote more, whatever its class makes of that vote, and then it stops by itself. It counts votes from players who first react to a post while it is up. Where two cards pay on the same vote, only the larger pays. It costs nothing more to use.');
+    expect(sweet.describe!(instance.settings)).toBe('A Pepperoni card, uncommon, used on your own character, the one playing it. For 3 days, each excited vote on its posts, positive or negative, pays half a vote more, whatever its class makes of that vote, and then it stops by itself. It counts votes from players who first react to a post while it is up. It costs nothing more to use.');
     expect(sweet.logPlay!({}, {})).toBe("Each excited vote on that character's posts, positive or negative, pays up to half a vote more until it ends.");
     expect(sweet.Effect).toBeUndefined();
     expect(sweet.ConfigForm).toBeUndefined();
@@ -1633,7 +1956,7 @@ describe('Thick Skin in plain words (the Thick Skin plan, Task 3)', () => {
   });
 
   test('its words are the ones the rules give', () => {
-    expect(skin!.describe(instance.settings)).toBe('A Sweet card, uncommon, used on your own character, the one playing it. For 3 days, whenever a reaction to something that character did costs it Aura, half of that loss is given back, and then it stops by itself. A loss counted from a whole settlement window\'s reactions, and not from one reaction, is halved where this card is still up when that window ends. It changes nothing the character earns, and nothing it loses for any other reason. A card that pays more for the same reaction still pays. It costs nothing more to use.');
+    expect(skin!.describe(instance.settings)).toBe('A Sweet card, uncommon, used on your own character, the one playing it. For 3 days, whenever a reaction to something that character did costs it Aura, half of that loss is given back, and then it stops by itself. A loss counted from a whole settlement window\'s reactions, and not from one reaction, is halved where this card is still up when that window ends. It changes nothing the character earns, and nothing it loses for any other reason. It costs nothing more to use.');
     expect(skin!.logPlay!({}, {})).toBe('What that character loses from reactions is halved until it ends.');
   });
 
@@ -1682,7 +2005,7 @@ describe('Cheap Shot in plain words (the Cheap Shot plan, Task 7)', () => {
   });
 
   test('its words are the ones the rules give', () => {
-    expect(shot!.describe(instance.settings)).toBe("A Salty card, uncommon, used on your own character. Its next Move within 3 days gets past any card that would turn it away or catch it, up to uncommon. A card set face down that it gets past stays face down, and only you are told. A card that lets a Move land and pays or gives it back still springs. It does nothing for a Move that lands from a quote. That Move uses it up, whatever was in the way. It costs nothing more to use.");
+    expect(shot!.describe(instance.settings)).toBe("A Salty card, uncommon, used on your own character. Its next Move within 3 days gets past any card that would turn it away or catch it, up to uncommon. A card set face down that it gets past stays face down, and only you are told. It does nothing for a Move that lands from a quote. That Move uses it up, whatever was in the way. It costs nothing more to use.");
     expect(shot!.logPlay!({}, {})).toBe("That character's next Move can't be turned away or caught by a card up to uncommon.");
   });
 
@@ -1707,5 +2030,113 @@ describe('Cheap Shot in plain words (the Cheap Shot plan, Task 7)', () => {
     const keys = cardsUi.map((c) => c.key);
     expect(keys).toContain('cheap-shot');
     expect(keys).toEqual([...keys].sort());
+  });
+});
+
+describe('the copy pass: the card descriptions say what their rules say, and no cut words', () => {
+  const card = (key: string) => {
+    const c = instanceUi.cards.find((x) => x.key === key);
+    if (!c) throw new Error(`no card ${key}`);
+    return c;
+  };
+  const CASES: readonly (readonly [string, readonly string[], readonly string[]])[] = [
+    ['autocorrect', ['lift a strip by one end', 'press a started peel back down'], ['Any reader can lift a strip to read under it.']],
+    ['blind-study', ['and sees their own reactions'], ['Everyone can still react.']],
+    ['buzzkill', ['If an admin ends it'], []],
+    ['cheap-shot', ['A card that lets a Move land'], ['It does nothing for a Move that lands from a quote.']],
+    ['class-clown', ['only the larger pays'], []],
+    ['heat-magnet', ['only the larger pays'], []],
+    ['hype-up', ['only the larger pays'], ['A Mod Bot earns nothing, so its posts gain nothing from one.']],
+    ['publicity-tour', ['only the larger pays'], []],
+    ['required-reading', ['only the larger pays'], []],
+    ['sweet-heat', ['only the larger pays'], []],
+    ['feelin-fab', ['drift slowly', 'A few twinkles'], ['and each one more on the post makes it grander. Up to three']],
+    ['feelin-glam', ['make the full prism'], ["up to Feelin' Fab's three.", 'If an admin ends the card, every post loses the level.']],
+    ['happy-heart', ['The filings stay on the record'], []],
+    ['super-happy-heart', ['The filings stay on the record'], []],
+    ['hot-box', ['points at them to clear a patch'], ['until a reader waves it away, and the smoke rolls back in.']],
+    ['its-curtains', ['A drumroll plays while a reader points at it', 'ta-da'], ['Each reader opens it for themselves with one press']],
+    ['jimmy-wails', ['rounded up', 'a gift on a post by staff is all overhead'], ['loses what does not fit.']],
+    ['last-word', ['Quotes made before it was played'], []],
+    ['laugh-track', ["the phrase's underline fades in", 'Pointing at the phrase'], ['a reader can set the audience off.']],
+    ['line-cutter', ['keeps its own number', 'takes none under it'], ['If an admin ends the card, the reply drops back to its own place in the thread.']],
+    ['main-event', ["takes no other thread's place"], []],
+    ['off-day', ['Turn cooldown is untouched'], ['Its own class does not change and no Turn is used.']],
+    ['steel-chair', ['clangs each time', 'unless motion is reduced'], ['and the words bend into the dent. Once it lands']],
+    ['tattle-tale', ['still drops a finding'], ['the Mod Bot still judges each post against the rules.']],
+    ['thick-skin', ['pays more for the same reaction'], ['where this card is still up when that window ends']],
+    ['this', ['its price at the machine'], ['It costs nothing more to play.']],
+    ['ultra-happy-heart', ['the character can post, react and play cards again from that moment', 'A banned character cannot play cards'], ["Any character that isn't banned can play it, one of your own included."]],
+    ['you-were-saying', ['an edit to the post gets a fresh take'], ['The author can erase it, but all at once.']],
+  ];
+  test.each(CASES)('%s: the cut words are gone and the new ones are said', (key, gone, says) => {
+    const said = card(key).describe(instance.settings);
+    for (const g of gone) expect(said, `${key} still says "${g}"`).not.toContain(g);
+    for (const s of says) expect(said, `${key} does not say "${s}"`).toContain(s);
+  });
+  test('Time Machine\'s summary follows its lasts and its rarity cap when they are retuned, as its describe does', async () => {
+    /* The summary is written when the card loads, so the card is loaded again with its lasts changed. */
+    vi.resetModules();
+    vi.doMock('../cards/time-machine.ts', async (importOriginal) => {
+      const real = await importOriginal<typeof import('../cards/time-machine.ts')>();
+      return { ...real, timeMachine: { ...real.timeMachine, lasts: { unit: 'day', count: 5 }, rewind: { ...real.timeMachine.rewind, upTo: 'uncommon' } } };
+    });
+    try {
+      const { ui: retunedUi } = await import('./cards/time-machine/ui.ts');
+      expect(retunedUi.describe(instance.settings)).toContain('For 5 days');
+      expect(retunedUi.summary).toContain('For 5 days');
+      expect(retunedUi.describe(instance.settings)).toContain('no card up to uncommon');
+      expect(retunedUi.summary).toContain('no card up to uncommon');
+    } finally {
+      vi.doUnmock('../cards/time-machine.ts');
+      vi.resetModules();
+    }
+  });
+});
+
+afterEach(() => { cleanup(); });
+
+describe('the Strategy Guide as Divided World writes it: the cut words are gone', () => {
+  const rendered = () => document.body.textContent ?? '';
+  beforeEach(() => {
+    renderInWorld(<Guide />, { path: '/guide', instance: testInstance, guide: { markdown: instanceUi.guide!.markdown, hints: instanceUi.guide!.hints } });
+  });
+  test('the real guide is drawn, so the absences below mean something', () => {
+    expect(rendered()).toContain('Pepperoni could go either way');
+  });
+  test('the cuts keep their paragraphs apart', () => {
+    const paragraphs = [...document.querySelectorAll('p')].map((p) => p.textContent ?? '');
+    expect(paragraphs.some((t) => t.startsWith('The forecast always says up to'))).toBe(true);
+    expect(paragraphs.some((t) => t.startsWith('A Reversal takes no conditions.'))).toBe(true);
+  });
+  test('the reaction wait no longer says the tile shows it', () => {
+    expect(rendered()).not.toContain('and the tile shows the wait');
+  });
+  test('the first summary after a settlement is not promised', () => {
+    expect(rendered()).not.toContain('a summary opens by itself');
+  });
+  test('the forecast no longer names the shared vote and the halving', () => {
+    expect(rendered()).not.toContain('the shared vote and the halving');
+  });
+  test('the play no longer says every landing place lights up', () => {
+    expect(rendered()).not.toContain('every place it can land lights up');
+  });
+  test('the card frames are no longer described in the Move, Reversal, Gimmick line', () => {
+    expect(rendered()).not.toContain('a Move\'s is solid');
+  });
+  test('a retired character is no longer said to be unable to match', () => {
+    expect(rendered()).not.toContain('can\'t match while it\'s retired');
+  });
+  test('the phrase-length sentence is gone', () => {
+    expect(rendered()).not.toContain('the form tells you how short');
+  });
+  test('the trailing-punctuation rule is gone', () => {
+    expect(rendered()).not.toContain('Punctuation at the very ends of your phrase');
+  });
+  test('the phrase never-match list no longer names code, links or images', () => {
+    expect(rendered()).not.toContain('through code, a link or an image');
+  });
+  test('the Lens line no longer says who quoted only if Only these was used', () => {
+    expect(rendered()).not.toContain('if you used Only these');
   });
 });

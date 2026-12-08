@@ -17,6 +17,21 @@
   touch-action: pan-y pinch-zoom;
 }
 
+/*
+ * In a thread's post the engine draws the effect in the row's layer (`div.kb-row-layer`, engine/ui/thread/fold.css): the host fills the layer, which is the row, postbit included, so the smoke's box
+ * is the row's. The layer and what is in it take no presses (the tiles and stand-ins inherit that), so a postbit's control under the smoke is pressed as ever; the pointer is read on the row's grid
+ * instead (Effect.tsx). The grid's touch action is the host's, since the host is never what a finger lands on.
+ */
+.kb-row-layer > .dw-hotbox {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+[data-kb-post-row]:has(> .kb-row-layer > .dw-hotbox) {
+  touch-action: pan-y pinch-zoom;
+}
+
 /* A flow root, so the words' own margins stay inside the box the smoke's tiles are fitted to. */
 .dw-hotbox-words {
   display: flow-root;
@@ -24,13 +39,13 @@
 }
 
 /*
- * While the words are inert nothing inside them is lifted above the fog (design section 4.4): a fold's bar under smoke is under it like the words, since it
- * can be neither pressed nor focused then and must not look as if it could. The engine lifts it with `[data-kb-content-area] [data-kb-over-ink]`
+ * While the smoke stands (the words carry `data-dw-smoked`, never `inert`) nothing inside them is lifted above the fog (design section 4.4): a fold's bar under smoke is under it like the words, since it
+ * is pressed only where a clearing is open, and must not look as if it could be pressed anywhere. The engine lifts it with `[data-kb-content-area] [data-kb-over-ink]`
  * (engine/ui/thread/thread.css, z-index 2, over the tiles' 1); this selector is more specific (three attributes and classes against two), so it wins in
  * any order, and it takes back only the lift: the engine's `position`, `width` and `max-width` stand, so nothing moves. After a finished wave the words
- * are not inert and the bar is lifted again for the read window. What the engine lifts outside the words (the reactions row, History) is untouched.
+ * carry no mark and the bar is lifted again for the read window. What the engine lifts outside the words (the reactions row, History) is untouched.
  */
-.dw-hotbox-words[inert] [data-kb-over-ink] {
+.dw-hotbox-words[data-dw-smoked] [data-kb-over-ink] {
   z-index: 0;
 }
 

@@ -2,6 +2,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { axeViolations, describeViolations } from '../a11y.ts';
+import { useState } from 'react';
+import { renderIn } from '../test-world.tsx';
 import { Editor } from './Editor.tsx';
 import { openThread, replyBox, threadWorld } from './support.tsx';
 import { MAX_DEPTH } from '../../bbcode/parse.ts';
@@ -165,7 +167,7 @@ describe('the quick reply', () => {
     openThread(w);
     const box = await say('Too much.');
     await userEvent.click(send());
-    expect(await screen.findByRole('alert')).toHaveTextContent('you are posting too fast');
+    expect(await screen.findByRole('alert')).toHaveTextContent('You are posting too fast');
     expect(box).toHaveValue('Too much.');
     expect(JSON.parse(localStorage.getItem(draftKey(w))!).text).toBe('Too much.');
   });
@@ -395,7 +397,7 @@ describe('editing', () => {
     const box = within(mine).getByRole('textbox', { name: 'Your edit' });
     await userEvent.type(box, ' more');
     await userEvent.click(within(mine).getByRole('button', { name: 'Save' }));
-    expect(await within(mine).findByRole('alert')).toHaveTextContent('that is not a post of this character\'s');
+    expect(await within(mine).findByRole('alert')).toHaveTextContent('That is not a post of this character\'s');
     expect(box).toHaveValue('post 2 more');
     await userEvent.click(within(mine).getByRole('button', { name: 'Cancel' }));
     expect(mine.querySelector('form')).toBeNull();
@@ -744,13 +746,17 @@ describe('the line about a quote that is not in the post it names', () => {
   const WAIT = 600;
   afterEach(() => { vi.useRealTimers(); });
 
-  const open = async (w: ReturnType<typeof threadWorld>) => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+  /* A clock that also follows wall time (shouldAdvanceTime) lets findBy and waitFor poll, but it adds whatever time a
+     loaded runner spends between two lines, so a test that measures a boundary to the millisecond opens with `exact`:
+     the thread on real timers, then a clock only `wait` moves (issue #1161). */
+  const open = async (w: ReturnType<typeof threadWorld>, { exact = false } = {}) => {
+    if (!exact) vi.useFakeTimers({ shouldAdvanceTime: true });
     openThread(w);
     const box = await replyBox();
     const type = (v: string) => { fireEvent.change(box, { target: { value: v } }); };
     const wait = async (ms: number) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); };
     fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    if (exact) vi.useFakeTimers();
     return { type, wait };
   };
   const shaky = () => document.querySelector('.kb-editor-preview blockquote[data-kb-counterfeit]');
@@ -833,7 +839,7 @@ describe('the line about a quote that is not in the post it names', () => {
     const answers: ((v: readonly string[]) => void)[] = [];
     const asked: string[] = [];
     vi.spyOn(w.fake, 'quoteCheck').mockImplementation((body: string) => { asked.push(body); return new Promise<readonly string[]>((resolve) => { answers.push(resolve); }) as never; });
-    const { type, wait } = await open(w);
+    const { type, wait } = await open(w, { exact: true });
     const draft = (n: string) => `[quote=${w.ids[0]}]${n}[/quote]`;
     type(draft('one'));
     await wait(WAIT);
@@ -887,5 +893,271 @@ describe('the line about a quote that is not in the post it names', () => {
     expect(screen.queryByText(LINE)).toBeNull();
     fireEvent.click(send());
     await waitFor(() => expect(posted).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe('the @ list at the caret', () => {
+  /** The browser's own insertion, as Safety.test.tsx stands it in: it replaces the selection and fires the input event React hears. */
+  const insertion = () => {
+    const exec = vi.fn((_command: string, _ui?: boolean, value?: string) => {
+      const el = document.activeElement as HTMLTextAreaElement;
+      el.setRangeText(value ?? '', el.selectionStart, el.selectionEnd, 'end');
+      el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: value ?? '' }));
+      return true;
+    });
+    Object.defineProperty(document, 'execCommand', { value: exec, configurable: true });
+    return exec;
+  };
+  afterEach(() => { Reflect.deleteProperty(document, 'execCommand'); });
+
+  /** The thread world with one more debuted character, newest, whose name begins with the same letters as Pipewrench's. */
+  const world = () => {
+    const w = threadWorld();
+    const second = w.fake.seed.character(w.other, 'Pipewrench II', 'face');
+    return { ...w, second };
+  };
+  const type = async (text: string) => {
+    const box = (await replyBox()) as HTMLTextAreaElement;
+    await userEvent.click(box);
+    await userEvent.paste(text);
+    return box;
+  };
+  const list = () => screen.queryByRole('listbox');
+  const opened = () => screen.findByRole('listbox');
+  /** The polite line the list's count is said in: the status region after the box's own, before the dialogs. */
+  const liveLine = () => screen.getAllByRole('status').find((el) => /character/u.test(el.textContent ?? ''))!;
+
+  test('typing hi @pi opens the list under the box\'s caret and announces how many characters match', async () => {
+    const w = world();
+    openThread(w);
+    const box = await type('hi @pi');
+    const found = await opened();
+    expect(within(found).getAllByRole('option').length).toBeGreaterThanOrEqual(2);
+    await waitFor(() => expect(liveLine()).toBeDefined());
+    expect(liveLine()).toHaveTextContent(/^\d+ characters$/u);
+    expect(liveLine()).toHaveAttribute('role', 'status');
+    expect(box).toHaveAttribute('role', 'combobox');
+    expect(box).toHaveAttribute('aria-autocomplete', 'list');
+    expect(box).toHaveAttribute('aria-expanded', 'true');
+    expect(box).toHaveAttribute('aria-controls', found.id);
+  });
+
+  test('the textarea is a combobox with aria-expanded true while the list is open, and a plain text box otherwise', async () => {
+    openThread(world());
+    const box = await replyBox();
+    expect(box).not.toHaveAttribute('role');
+    expect(box).not.toHaveAttribute('aria-expanded');
+    await userEvent.click(box);
+    await userEvent.paste('hi @pi');
+    await opened();
+    expect(box).toHaveAttribute('role', 'combobox');
+    expect(box).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  test('ArrowDown then Enter writes the mention with the caret after its space, in one insertion a single Undo takes back', async () => {
+    const w = world();
+    const exec = insertion();
+    openThread(w);
+    const box = await type('hi @pi');
+    await opened();
+    exec.mockClear();
+    /* Pipewrench (the player's own mask) is listed first, Pipewrench II second. */
+    await userEvent.keyboard('{ArrowDown}');
+    expect(box).toHaveAttribute('aria-activedescendant');
+    await userEvent.keyboard('{ArrowDown}');
+    expect(document.getElementById(box.getAttribute('aria-activedescendant')!)).toHaveTextContent('Pipewrench II');
+    await userEvent.keyboard('{Enter}');
+    expect(box).toHaveValue(`hi @[Pipewrench II](${w.second}) `);
+    expect(box.selectionStart).toBe(box.value.length);
+    expect(box.selectionEnd).toBe(box.value.length);
+    /* One insertion of what changed, over the typed `pi`: the browser's Undo for it restores `hi @pi`. */
+    expect(exec).toHaveBeenCalledTimes(1);
+    expect(exec).toHaveBeenCalledWith('insertText', false, `[Pipewrench II](${w.second}) `);
+    expect(list()).toBeNull();
+    expect(box).not.toHaveAttribute('aria-expanded');
+  });
+
+  test('Enter with the list shut makes a new line', async () => {
+    openThread(world());
+    const box = await type('hello');
+    await userEvent.keyboard('{Enter}');
+    expect(box).toHaveValue('hello\n');
+    expect(list()).toBeNull();
+  });
+
+  test('Escape keeps the typed text, and typing on leaves the list shut until a new @', async () => {
+    openThread(world());
+    const box = await type('hi @pi');
+    await opened();
+    await userEvent.keyboard('{Escape}');
+    expect(box).toHaveValue('hi @pi');
+    expect(list()).toBeNull();
+    await userEvent.keyboard('pe');
+    await new Promise((r) => { setTimeout(r, 400); });
+    expect(box).toHaveValue('hi @pipe');
+    expect(list()).toBeNull();
+    /* Enter is the box's own again: a new line, not a choice. */
+    await userEvent.keyboard('{Enter}');
+    expect(box).toHaveValue('hi @pipe\n');
+    await userEvent.keyboard('@pi');
+    await opened();
+  });
+
+  test('a reply that lands after the list was shut does not open it again, and Enter still makes a new line', async () => {
+    const w = world();
+    const real = w.fake.suggest.bind(w.fake);
+    let answer: (() => void) | undefined;
+    vi.spyOn(w.fake, 'suggest').mockImplementation((prefix, o) => new Promise((resolve) => { answer = () => resolve(real(prefix, o)); }));
+    openThread(w);
+    const box = await type('hi @pi');
+    await waitFor(() => expect(answer).toBeDefined());
+    await userEvent.keyboard('{Escape}');
+    await act(async () => { answer?.(); await Promise.resolve(); });
+    expect(list()).toBeNull();
+    await userEvent.keyboard('{Enter}');
+    expect(box).toHaveValue('hi @pi\n');
+  });
+
+  test('a press on a row chooses it', async () => {
+    const w = world();
+    openThread(w);
+    const box = await type('hi @pi');
+    const found = await opened();
+    await userEvent.click(within(found).getByRole('option', { name: /Pipewrench II/u }));
+    expect(box).toHaveValue(`hi @[Pipewrench II](${w.second}) `);
+    expect(list()).toBeNull();
+  });
+
+  test('blur shuts the list', async () => {
+    openThread(world());
+    const box = await type('hi @pi');
+    await opened();
+    await act(async () => { box.blur(); });
+    expect(list()).toBeNull();
+    expect(box).not.toHaveAttribute('aria-expanded');
+  });
+
+  test('me@pi never opens it', async () => {
+    const w = world();
+    const asked = vi.spyOn(w.fake, 'suggest');
+    openThread(w);
+    await type('me@pi');
+    await new Promise((r) => { setTimeout(r, 400); });
+    expect(list()).toBeNull();
+    expect(asked).not.toHaveBeenCalled();
+  });
+
+  test('moving the caret out of the run shuts it', async () => {
+    openThread(world());
+    const box = await type('hi @pi');
+    await opened();
+    await userEvent.keyboard('{ArrowLeft}{ArrowLeft}{ArrowLeft}{ArrowLeft}');
+    expect(box.selectionStart).toBe(2);
+    expect(list()).toBeNull();
+  });
+
+  test('a query that ends in a space and matches nothing shuts it', async () => {
+    openThread(world());
+    await type('hi @zzqx');
+    await waitFor(() => expect(document.querySelector('.kb-mention-empty')).not.toBeNull());
+    await userEvent.keyboard(' ');
+    await waitFor(() => expect(document.querySelector('.kb-mention-empty')).toBeNull());
+    expect(list()).toBeNull();
+  });
+
+  test('the live line says how many characters match, in the singular and when none does', async () => {
+    const w = threadWorld();
+    openThread(w);
+    await type('hi @pipe');
+    await opened();
+    await waitFor(() => expect(liveLine()).toHaveTextContent(/^1 character$/u));
+    await userEvent.keyboard('zzqx');
+    await waitFor(() => expect(liveLine()).toHaveTextContent(/^No character matches\.$/u));
+    expect(document.querySelector('.kb-mention-empty')).toHaveTextContent('No character matches.');
+  });
+
+  test('with no character to list the box is a collapsed combobox: aria-controls never points at a list with no options', async () => {
+    openThread(world());
+    const box = await type('hi @zzqx');
+    await waitFor(() => expect(document.querySelector('.kb-mention-empty')).not.toBeNull());
+    expect(box).toHaveAttribute('role', 'combobox');
+    expect(box).toHaveAttribute('aria-expanded', 'false');
+    expect(box).not.toHaveAttribute('aria-controls');
+    expect(list()).toBeNull();
+  });
+
+  test('a box that mounts focused with text ending in @pi stays shut: only an input or a caret move opens the list', async () => {
+    const w = world();
+    const asked = vi.spyOn(w.fake, 'suggest');
+    renderIn(w.fake, <Editor label="Edit" value="hi @pi" onChange={() => {}} max={100} autoFocus />);
+    const box = screen.getByRole('textbox', { name: 'Edit' });
+    expect(box).toHaveFocus();
+    await new Promise((r) => { setTimeout(r, 400); });
+    expect(list()).toBeNull();
+    expect(box).not.toHaveAttribute('role');
+    expect(asked).not.toHaveBeenCalled();
+    /* A caret move is the writer's: it opens. */
+    (box as HTMLTextAreaElement).setSelectionRange(6, 6);
+    await userEvent.keyboard('{ArrowLeft}{ArrowRight}');
+    await opened();
+  });
+
+  test('Enter while the IME is composing, by isComposing or by keyCode 229, stays the IME\'s and chooses nothing', async () => {
+    openThread(world());
+    const box = await type('hi @pi');
+    await opened();
+    expect(fireEvent.keyDown(box, { key: 'Enter', isComposing: true })).toBe(true);
+    expect(fireEvent.keyDown(box, { key: 'Enter', keyCode: 229 })).toBe(true);
+    expect(fireEvent.keyDown(box, { key: 'Tab', isComposing: true })).toBe(true);
+    expect(box).toHaveValue('hi @pi');
+    expect(list()).not.toBeNull();
+  });
+
+  test('Ctrl+Enter with the list open is the box\'s submit, not a choice', async () => {
+    const w = world();
+    openThread(w);
+    const box = await type('hi @pi');
+    await opened();
+    await userEvent.keyboard('{Control>}{Enter}{/Control}');
+    await waitFor(() => expect(box).toHaveValue(''));
+    expect(list()).toBeNull();
+    expect(post(3)).toHaveTextContent('hi @pi');
+    expect(post(3)).not.toHaveTextContent('Pipewrench II');
+  });
+
+  test('two composers on one page give their options unique ids, and each box controls its own list', async () => {
+    const w = world();
+    const Two = () => {
+      const [a, setA] = useState('');
+      const [b, setB] = useState('');
+      return <><Editor label="First" value={a} onChange={setA} max={100} /><Editor label="Second" value={b} onChange={setB} max={100} /></>;
+    };
+    renderIn(w.fake, <Two />);
+    const first = screen.getByRole('textbox', { name: 'First' });
+    const second = screen.getByRole('textbox', { name: 'Second' });
+    await userEvent.click(first);
+    await userEvent.paste('@pi');
+    const one = await opened();
+    const ids = within(one).getAllByRole('option').map((o) => o.id);
+    expect(first).toHaveAttribute('aria-controls', one.id);
+    /* Both lists open at once: the second box's focus shuts the first's on blur, so hold the first's ids and open the second. */
+    await userEvent.click(second);
+    await userEvent.paste('@pi');
+    const two = await opened();
+    expect(two.id).not.toBe(one.id);
+    expect(second).toHaveAttribute('aria-controls', two.id);
+    const others = within(two).getAllByRole('option').map((o) => o.id);
+    expect(others.filter((id) => ids.includes(id))).toEqual([]);
+    expect(new Set([...ids, ...others]).size).toBe(ids.length + others.length);
+  });
+
+  test('is axe clean with the list open', async () => {
+    const w = world();
+    const view = openThread(w);
+    await type('hi @pi');
+    await opened();
+    await userEvent.keyboard('{ArrowDown}');
+    const found = await axeViolations(view.container);
+    expect(found, describeViolations(found)).toEqual([]);
   });
 });

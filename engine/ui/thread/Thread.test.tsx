@@ -17,6 +17,7 @@ import { ACT_CACHE_SIZE, actLoader } from './locate.tsx';
 import { returnState } from '../glass/back.ts';
 import { useNavigation } from '../router.tsx';
 import { LoadedThread } from '../loaded.tsx';
+import { Frame } from '../frame/Frame.tsx';
 import { spunLoader } from '../spin/spun.ts';
 import { SIGNED_OUT_DOC } from '../screen-docs.ts';
 import { tokensOf } from '../contrast.ts';
@@ -332,6 +333,15 @@ describe('the thread\'s crumb, post cells and bottom row (the board look, Task 6
     expect(words).toHaveTextContent('post 2');
     expect(within(actions!).getByRole('button', { name: 'Quote' })).toBeInTheDocument();
     expect(second.querySelector('.kb-postbit')!.parentElement).toBe(second.querySelector('.kb-act-grid'));
+  });
+
+  test('no button in a post\'s actions submits a form it may sit in', async () => {
+    const w = world(3);
+    open(w);
+    const second = await screen.findByRole('article', { name: /^Post 2 /u });
+    const buttons = [...second.querySelectorAll('[data-kb-cell="actions"] button')];
+    expect(buttons.length).toBeGreaterThan(0);
+    for (const b of buttons) expect(b.getAttribute('type'), b.textContent ?? '').toBe('button');
   });
 
   test('a post\'s row color follows its seq, not its place on the page: an odd page opened at 41 starts on odd', async () => {
@@ -730,6 +740,61 @@ describe('quote heads', () => {
   });
 });
 
+describe('mentions', () => {
+  const GHOST = '33333333-3333-4333-8333-333333333333';
+
+  test('a debuted character is drawn as its current name, linked, whatever name was typed', async () => {
+    const w = world(2);
+    w.fake.seed.post(w.thread, w.pipe, `hello @[Typed](${w.spritey}) friend`);
+    open(w);
+    const reply = await screen.findByRole('article', { name: /^Post 3 /u });
+    const link = await within(reply).findByRole('link', { name: '@Spritey' });
+    expect(link).toHaveAttribute('href', `/c/${w.spritey}`);
+    expect(link.closest('strong.kb-mention')).not.toBeNull();
+    expect(reply).not.toHaveTextContent('Typed');
+  });
+
+  test('while the character is still loading, the typed name is drawn bold with no avatar and no link', async () => {
+    const w = world(2);
+    w.fake.seed.post(w.thread, w.pipe, `hi @[Typed](${w.spritey}) there`);
+    vi.spyOn(w.fake, 'characters').mockImplementation((ids) => (ids.includes(w.spritey) ? new Promise(() => {}) : Promise.resolve([])));
+    open(w);
+    const reply = await screen.findByRole('article', { name: /^Post 3 /u });
+    const m = reply.querySelector('strong.kb-mention')!;
+    expect(m).toHaveTextContent('@Typed');
+    expect(m.querySelector('a')).toBeNull();
+    expect(m.querySelector('.kb-mini')).toBeNull();
+  });
+
+  test('a page of mentions of ten characters asks for them once', async () => {
+    const w = world(2);
+    const others = Array.from({ length: 10 }, (_, i) => w.fake.seed.character(w.other, `Named ${i}`, 'face'));
+    for (const c of others) w.fake.seed.post(w.thread, w.pipe, `@[x](${c}) is here`);
+    const read = vi.spyOn(w.fake, 'characters');
+    open(w);
+    await screen.findByRole('article', { name: /^Post 12 /u });
+    await waitFor(() => expect(screen.getAllByRole('link', { name: /^@Named \d$/u })).toHaveLength(10));
+    expect(read.mock.calls.filter(([ids]) => ids.some((id) => others.includes(id)))).toHaveLength(1);
+  });
+
+  test('an unknown id and an undebuted one draw the same markup: the typed name, bold, no link', async () => {
+    const w = world(2);
+    const shy = w.fake.seed.character(w.other, 'Shy', 'face', { debuted: false });
+    w.fake.seed.post(w.thread, w.pipe, `@[Same](${GHOST}) and @[Same](${shy})`);
+    const read = vi.spyOn(w.fake, 'characters');
+    open(w);
+    const reply = await screen.findByRole('article', { name: /^Post 3 /u });
+    await waitFor(() => expect(read).toHaveBeenCalled());
+    await waitFor(() => expect(reply.querySelectorAll('strong.kb-mention')).toHaveLength(2));
+    await act(async () => { await Promise.resolve(); });
+    const [a, b] = [...reply.querySelectorAll('strong.kb-mention')];
+    expect(a!.outerHTML).toBe(b!.outerHTML);
+    expect(a).toHaveTextContent('@Same');
+    expect(reply.querySelector('strong.kb-mention a')).toBeNull();
+    expect(reply).not.toHaveTextContent('Shy');
+  });
+});
+
 /* Forged quotes (docs/plans/2026-11-20-forged-quotes-design.md, sections 1, 7 and 9): a real quote whose words are not in the post it names is drawn as a counterfeit of that post's author. */
 describe('forged quotes', () => {
   const MIN = 60_000;
@@ -944,6 +1009,56 @@ describe('live updates', () => {
     await screen.findByRole('article', { name: /^Post 8 /u });
     expect(screen.queryByRole('button', { name: /new posts?$/u })).toBeNull();
     expect((Element.prototype.scrollIntoView as ReturnType<typeof vi.fn>).mock.contexts.at(-1)).toBe(post(6));
+  });
+
+  describe('the new-posts bar and the frame', () => {
+    const arrive = async (w: ReturnType<typeof world>) => {
+      const tapped = tapThread(w.fake);
+      renderIn(w.fake, <Frame><LoadedThread thread={w.thread} /></Frame>, { path: `/t/${w.thread}` });
+      await screen.findByRole('article', { name: /^Post 5 /u });
+      see(sentinel(), false);
+      deliver(() => { tapped().onAct?.(live(w.thread, 6, w.spritey)); tapped().onAct?.(live(w.thread, 7, w.pipe)); });
+    };
+
+    test('in a frame, the bar is drawn in the frame\'s glass host, outside the page, so no jolted part holds it, and keeps its tab order; its button still shows the held posts', async () => {
+      const w = world(5);
+      await arrive(w);
+      const bar = await screen.findByRole('button', { name: '2 new posts' });
+      const box = bar.closest('.kb-new-bar')!;
+      expect(box.parentElement).toBe(document.querySelector('.kb-frame > .kb-glass-host'));
+      expect(document.querySelector('main.kb-page')!.contains(box)).toBe(false);
+      expect(box.closest('[data-kb-jolt]')).toBeNull();
+      /* It keeps its place in the tab order: after the page's posts, before the footer and the HUD. */
+      const after = (a: Element, b: Element) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+      expect(after(document.querySelector('main.kb-page')!, box)).toBe(true);
+      expect(after(box, document.querySelector('footer.kb-footer')!)).toBe(true);
+      expect(after(box, document.querySelector('.kb-hud')!)).toBe(true);
+      await userEvent.click(bar);
+      await screen.findByRole('article', { name: /^Post 7 /u });
+      expect(screen.queryByRole('button', { name: /new posts?$/u })).toBeNull();
+    });
+
+    test('in a frame, the link bar still goes to its page', async () => {
+      const w = world(45);
+      const tapped = tapThread(w.fake);
+      renderIn(w.fake, <Frame><LoadedThread thread={w.thread} /></Frame>, { path: `/t/${w.thread}?page=1` });
+      await screen.findByRole('article', { name: /^Post 20 /u });
+      deliver(() => tapped().onAct?.(live(w.thread, 46, w.spritey)));
+      const bar = await screen.findByRole('link', { name: '1 new post on page 3' });
+      expect(bar).toHaveAttribute('href', `/t/${w.thread}?page=3#post-46`);
+      expect(bar.closest('.kb-new-bar')!.parentElement).toBe(document.querySelector('.kb-frame > .kb-glass-host'));
+    });
+
+    test('with no frame, the bar is drawn in the thread as before', async () => {
+      const w = world(5);
+      const tapped = tapThread(w.fake);
+      open(w);
+      await screen.findByRole('article', { name: /^Post 5 /u });
+      see(sentinel(), false);
+      deliver(() => tapped().onAct?.(live(w.thread, 6, w.spritey)));
+      const bar = await screen.findByRole('button', { name: '1 new post' });
+      expect(bar.closest('.kb-new-bar')!.parentElement).toBe(document.querySelector('.kb-thread'));
+    });
   });
 
   test('one new post says "1 new post"', async () => {
@@ -1245,6 +1360,25 @@ describe('a card\'s effect on a post', () => {
     expect([third.dataset.author, third.dataset.caster]).toEqual(['false', 'true']);
     /* A post no card was played on is the post as it is. */
     expect(within(post(1)).queryByTestId('fx-whoops')).toBeNull();
+  });
+
+  test('a busy effect marks the post\'s bordered body, .kb-act-main, and nothing inside it', async () => {
+    const w = world(3);
+    w.fake.seed.card(w.spritey, w.ids[1]!, 'whoops', { message: 'oops' });
+    let say!: (busy: boolean) => void;
+    const busy: CardUi = { ...fx('whoops'), Effect: ({ settling, children }) => { say = settling; return <div data-testid="fx-whoops">{children}</div>; } };
+    openWith(w, [busy]);
+    const second = await screen.findByRole('article', { name: /^Post 2 /u });
+    const body = second.querySelector<HTMLElement>('.kb-act-main')!;
+    await within(second).findByTestId('fx-whoops');
+    expect(body).not.toHaveAttribute('data-kb-settling');
+    act(() => say(true));
+    expect(body).toHaveAttribute('data-kb-settling');
+    expect(second.querySelectorAll('[data-kb-settling]')).toHaveLength(1);
+    expect(within(second).getByTestId('fx-whoops')).not.toHaveAttribute('data-kb-settling');
+    expect(second.querySelector('[data-kb-words-box]')).not.toHaveAttribute('data-kb-settling');
+    act(() => say(false));
+    expect(body).not.toHaveAttribute('data-kb-settling');
   });
 
   test('each played card\'s effect wraps the one played before it, in play order, the latest outermost', async () => {
@@ -2049,7 +2183,9 @@ describe('a thread drawn from its document (the forum-load plan, Task 13)', () =
       const reach = w.fake.subscribeReach.bind(w.fake);
       /* The reach channel never reports joined until released. */
       let release: (() => void) | undefined;
+      /* Only the listener that asks to hear the join (the thread's) is gated: the player's own reach listener (onSettled) asks nothing of it. */
       w.fake.subscribeReach = (l) => {
+        if (!l.onJoined) return reach(l);
         const gated = { ...l, onJoined: () => { release = () => l.onJoined?.(); } };
         return reach(gated);
       };
@@ -2477,7 +2613,7 @@ describe('a surface on a post', () => {
   const slab: CardRules<unknown> = {
     key: 'slab', name: 'Slab', alignment: 'salty', rarity: 'common', stack: 1, reaches: ['post'], playPrice: () => 0,
     canApply: (target, effects, _config, now) => landsOn({ key: 'slab', reaches: ['post'] }, target, effects, now),
-    validateConfig: (c) => ok(c), surface: { limitKey: 'slab.limit', mostLive: 48, validateDraw: strokes, validateWash: strokes },
+    validateConfig: (c) => ok(c), surface: { limitKey: 'slab.limit', mostLive: 48, coats: { line: 20, most: 40 }, validateDraw: strokes, validateWash: (input) => (typeof input === 'object' && input !== null && Array.isArray((input as { cuts?: unknown }).cuts) ? ok({ cuts: [], payload: { cuts: [] } }) : refuse('a wash holds its cuts as a list')) },
   };
   const surfaced: Instance = { ...testInstance, cards: [...testInstance.cards, slab as unknown as CardRules], settings: { ...testInstance.settings, cardSettings: { ...testInstance.settings.cardSettings, 'slab.limit': 40 } } };
   const near = new Set<Id>();
@@ -3155,5 +3291,74 @@ describe('a reply cut in under its post', () => {
     const found = await axeViolations(reply);
     expect(describeViolations(found)).toBe('');
     expect(await axeViolations(post(3).parentElement!)).toEqual([]);
+  });
+});
+
+/* A board card played in a thread (0438) is no post: its Act sits in the thread on no number, and the page carries it (`boardCards`) from its first Act to the next page's first, so a line in the log's words is drawn under the newest post before it. */
+describe('a board card played in this thread', () => {
+  const HOUR = 3_600_000;
+  const quake: CardRules = { key: 'bcquake', name: 'Bc Quake', alignment: 'salty', rarity: 'legendary', reaches: ['board'], lasts: { unit: 'day', count: 1 }, playPrice: () => 0, validateConfig: (c) => ok(c ?? {}), canApply: (t, e, _c, now) => landsOn(quake, t, e, now) };
+  const instance: Instance = { ...testInstance, cards: [...testInstance.cards, quake] };
+  /** Six posts an hour apart (3 to a page); cards after post 2 and post 4, and one after the last post. */
+  async function cardWorld() {
+    const fake = buildWorld(undefined, instance);
+    const me = fake.seed.account('me');
+    const other = fake.seed.account('other');
+    const pipe = fake.seed.character(me, 'Pipewrench', 'heel');
+    const spritey = fake.seed.character(other, 'Spritey', 'face');
+    const base = fake.clock.now() - 12 * HOUR;
+    const { thread } = fake.seed.thread('general', spritey, 'A board card thread', 'post 1', { at: base + HOUR });
+    for (let i = 2; i <= 6; i++) fake.seed.post(thread, i % 2 ? spritey : pipe, `post ${i}`, { at: base + (i + 1) * HOUR });
+    const general = (await fake.boards()).find((b) => b.slug === 'general')!;
+    const card = (hours: number) => fake.seed.reach(pipe, 'board', general.id, 'bcquake', { thread, at: base + hours * HOUR, ends: base + (hours + 1) * HOUR });
+    const cards = [card(3.5), card(5.5), card(9.5)];
+    fake.signInAs(me);
+    return { fake, thread, cards, general };
+  }
+  const line = (card: Id) => document.querySelector(`[data-kb-boardcard="${card}"]`) as HTMLElement | null;
+
+  test('the page of the posts a card was played among carries it, and the other pages do not', async () => {
+    const w = await cardWorld();
+    const one = await w.fake.threadPage(w.thread, { page: 1 }, 3, []);
+    const two = await w.fake.threadPage(w.thread, { page: 2 }, 3, []);
+    expect(one!.boardCards.map((c) => c.id)).toEqual([w.cards[0]]);
+    expect(two!.boardCards.map((c) => c.id)).toEqual([w.cards[1], w.cards[2]]);
+  });
+
+  test('a line in the log\'s words stands right under the newest post before it, on the right page', async () => {
+    const w = await cardWorld();
+    renderIn(w.fake, <LoadedThread thread={w.thread} />, { path: `/t/${w.thread}`, instance, settings: { postsPerPage: 3 } });
+    const one = await screen.findByRole('article', { name: /^Post 2 /u });
+    const card = line(w.cards[0]!);
+    expect(card).not.toBeNull();
+    expect(card).toHaveTextContent('Pipewrench played Bc Quake on General.');
+    expect(one.nextElementSibling).toBe(card);
+    expect(line(w.cards[1]!)).toBeNull();
+    cleanup();
+    renderIn(w.fake, <LoadedThread thread={w.thread} />, { path: `/t/${w.thread}?page=2`, instance, settings: { postsPerPage: 3 } });
+    const four = await screen.findByRole('article', { name: /^Post 4 /u });
+    expect(four.nextElementSibling).toBe(line(w.cards[1]!));
+    const last = await screen.findByRole('article', { name: /^Post 6 /u });
+    expect(last.nextElementSibling).toBe(line(w.cards[2]!));
+    expect(line(w.cards[0]!)).toBeNull();
+    /* Its reactions and a Spin come with the line. */
+    expect(within(line(w.cards[1]!)!).getByRole('button', { name: 'Spin thread from Bc Quake on General' })).toBeInTheDocument();
+  });
+
+  test('paging to another page in one mount leaves the old page\'s lines behind, and paging back brings them back', async () => {
+    const w = await cardWorld();
+    renderIn(w.fake, <LoadedThread thread={w.thread} />, { path: `/t/${w.thread}`, instance, settings: { postsPerPage: 3 } });
+    await screen.findByRole('article', { name: /^Post 2 /u });
+    expect(line(w.cards[0]!)).not.toBeNull();
+    await userEvent.click(screen.getAllByRole('link', { name: 'Page 2' })[0]!);
+    const four = await screen.findByRole('article', { name: /^Post 4 /u });
+    expect(four.nextElementSibling).toBe(line(w.cards[1]!));
+    /* Card 0 was played before every post this page shows: it is on page 1, and drawn under no post here. */
+    expect(line(w.cards[0]!)).toBeNull();
+    expect(document.querySelectorAll('[data-kb-boardcard]')).toHaveLength(2);
+    await userEvent.click(screen.getAllByRole('link', { name: 'Page 1' })[0]!);
+    const two = await screen.findByRole('article', { name: /^Post 2 /u });
+    await waitFor(() => expect(two.nextElementSibling).toBe(line(w.cards[0]!)));
+    expect(line(w.cards[1]!)).toBeNull();
   });
 });

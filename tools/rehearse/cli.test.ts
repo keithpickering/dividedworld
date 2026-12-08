@@ -70,10 +70,13 @@ test("an unknown flag, a missing value and a bad number are refused with the usa
   }
 });
 
-test("--strong and --light name a model each, and a tier left out stays out", () => {
-  const both = parseArgs(["tiny", "--strong", opus, "--light", haiku], known);
+test("--strong, --steady and --light name a model each, and a tier left out stays out", () => {
+  const both = parseArgs(["tiny", "--strong", opus, "--steady", sonnet, "--light", haiku], known);
   assert.ok(both.ok);
-  assert.deepEqual(both.tiers, { strong: opus, light: haiku });
+  assert.deepEqual(both.tiers, { strong: opus, steady: sonnet, light: haiku });
+  const steady = parseArgs(["tiny", "--steady", haiku], known);
+  assert.ok(steady.ok);
+  assert.deepEqual(steady.tiers, { steady: haiku });
   const one = parseArgs(["tiny", "--light", sonnet], known);
   assert.ok(one.ok);
   assert.deepEqual(one.tiers, { light: sonnet });
@@ -83,7 +86,7 @@ test("--strong and --light name a model each, and a tier left out stays out", ()
 });
 
 test("a model the price table does not list, or a missing value, is refused with its own message", () => {
-  for (const [argv, flag, value] of [[["tiny", "--strong", "gpt-9"], "--strong", "gpt-9"], [["tiny", "--light", "claude-opus-4"], "--light", "claude-opus-4"]] as const) {
+  for (const [argv, flag, value] of [[["tiny", "--strong", "gpt-9"], "--strong", "gpt-9"], [["tiny", "--steady", "gpt-9"], "--steady", "gpt-9"], [["tiny", "--light", "claude-opus-4"], "--light", "claude-opus-4"]] as const) {
     const r = parseArgs(argv, known);
     assert.ok(!r.ok, argv.join(" "));
     assert.match(r.error, new RegExp(`^${flag} needs a model the price table lists, not "${value}"\\. Listed: `));

@@ -81,12 +81,17 @@ function standInLayout(): void {
 const drawn = instanceUi.cards.filter((c) => c.Effect && (c.key === 'glitter-bomb' || playsInMoment(instance.cards.find((r) => r.key === c.key), c)));
 
 test('the cards a moment draws are these, Stick Around, Graffiti and Jimmy Wails are not among them, and Glitter Bomb is held to the same contract', () => {
-  expect(drawn.map((c) => c.key).sort()).toEqual(['autocorrect', 'below-the-fold', 'blind-study', 'feelin-fab', 'glitter-bomb', 'hot-box', 'kick-me', 'laugh-track', 'steel-chair', 'this', 'time-machine', 'whodunnit', 'whoops', 'you-were-saying']);
+  expect(drawn.map((c) => c.key).sort()).toEqual(['adflock', 'autocorrect', 'below-the-fold', 'blind-study', 'console-slog', 'feelin-fab', 'glitter-bomb', 'heads-will-roll', 'hot-box', 'its-curtains', 'kick-me', 'laugh-track', 'present-for-you', 'steel-chair', 'this', 'time-machine', 'tune-it-out', 'whodunnit', 'whoops', 'you-were-saying']);
   for (const key of ['stick-around', 'graffiti', 'jimmy-wails']) expect(drawn.map((c) => c.key)).not.toContain(key);
 });
 
-/** Cards that draw nothing but the words in jsdom (no canvas context, no layout, no motion), listed by name so that a card drawing nothing never passes by accident. The two veils change nothing on the post's words in a moment (they only say their state to the Lens), so the contract test holds them to having said a view instead. */
-const BARE: readonly string[] = ['whodunnit', 'blind-study'];
+/** Cards that draw nothing but the words in jsdom (no canvas context, no layout, no motion), listed by name so that a card drawing nothing never passes by accident. The two veils change nothing on the post's words in a moment (they only say their state to the Lens), so the contract test holds them to having said a view instead. Below the Fold, It's Curtains and Tune It Out draw the words alone and let the engine's row do the rest (a moment has the row too, `usePostRow`), so each is given the row's `fold` or `cover` here, and holds to having said a view. */
+const BARE: readonly string[] = ['whodunnit', 'blind-study', 'tune-it-out', 'below-the-fold', 'its-curtains'];
+/** What the engine gives a card that folds or covers the row, as a stand-in: nothing here is pressed through it but the Lens's own control. */
+const rowProps = (card: { readonly foldsRow?: boolean; readonly coversRow?: boolean }): Partial<EffectProps> => ({
+  ...(card.foldsRow ? { fold: { open: false, toggle: () => {}, moves: false } } : {}),
+  ...(card.coversRow ? { cover: { shut: 1, total: 1, open: () => {}, encore: () => {} } } : {}),
+});
 const WORDS = '<p>hi</p>';
 
 test.each(drawn.map((c) => [c.key, c] as const))('%s, drawn in a moment, saves, releases, gives, meets and holds nothing, whatever is pressed, held, keyed, touched or chosen in its Lens', async (key, card) => {
@@ -101,11 +106,13 @@ test.each(drawn.map((c) => [c.key, c] as const))('%s, drawn in a moment, saves, 
   const Effect = card.Effect!;
   /* The engine hands a moment's effect `{ author: false, caster: false }`; this holds the effect to the contract even when told otherwise. */
   const props: EffectProps = {
-    post: POST, plays, states: {}, released: new Set(), written: new Map(), reader: { author: true, caster: true }, place: 'thread', reach: 'post', still: false, moment: { at: AT },
+    covered: false, settling: () => {}, obscure: () => {},
+    post: POST, plays, states: {}, released: new Set(), written: new Map(), tally: null, reader: { author: true, caster: true }, place: 'thread', reach: 'post', still: false, moment: { at: AT },
     show: (v) => { view = v; }, met, holdScreen, ink: NO_INK, marks: null, save, release, nameOf: () => 'Spritey', give, moreGifts: async () => {}, wallet: null, children: key === 'autocorrect' ? <BbCode text="hi" /> : <p>hi</p>,
+    ...rowProps(card),
   };
   if (key === 'autocorrect') standInLayout();
-  const { container, unmount } = renderInWorld(<Effect {...props} />, { settings: { cardSettings: { 'whoops.clean': 95 }, economy: { 'autocorrect.holdHours': 24 } } as never });
+  const { container, unmount } = renderInWorld(<Effect {...props} />, { sounds: instanceUi.sounds!, settings: { cardSettings: { 'whoops.clean': 95 }, economy: { 'autocorrect.holdHours': 24 } } as never });
   const later = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
   /* A card's effect loads on first use (`lazy`): it is awaited, or what is pressed below is the words alone. */
   await act(async () => { await vi.dynamicImportSettled(); await vi.advanceTimersByTimeAsync(100); });
@@ -171,7 +178,7 @@ const unreactive = instanceUi.cards.filter((c) => c.Effect && !WRITING.includes(
 
 test('the writing cards are the one left out of the still comparison, with the two that wait for issue #774', () => {
   expect(instance.cards.filter((r) => r.writes !== undefined).map((r) => r.key)).toEqual(WRITING);
-  expect(unreactive.map((c) => c.key)).toEqual(expect.arrayContaining(['whoops', 'autocorrect', 'feelin-fab', 'this', 'hot-box', 'steel-chair', 'whodunnit', 'blind-study', 'below-the-fold', 'laugh-track', 'glitter-bomb', 'stick-around']));
+  expect(unreactive.map((c) => c.key)).toEqual(expect.arrayContaining(['whoops', 'autocorrect', 'feelin-fab', 'this', 'hot-box', 'steel-chair', 'whodunnit', 'blind-study', 'below-the-fold', 'laugh-track', 'glitter-bomb', 'stick-around', 'its-curtains']));
 });
 
 test.each(unreactive.map((c) => [c.key, c] as const))('%s draws the same markup with still true and with still false', async (key, card) => {
@@ -179,8 +186,9 @@ test.each(unreactive.map((c) => [c.key, c] as const))('%s draws the same markup 
   const Effect = card.Effect!;
   const draw = async (still: boolean) => {
     const props: EffectProps = {
-      post: POST, plays, states: {}, released: new Set(), written: new Map(), reader: { author: false, caster: false }, place: 'thread', reach: 'post', still, moment: null,
-      show: () => {}, met: () => {}, holdScreen: () => {}, ink: NO_INK, marks: null, save: async () => ({ ok: false, error: 'no' }), release: async () => ({ ok: false, error: 'no' }), nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null, children: <p>hi</p>,
+      covered: false,
+      post: POST, plays, states: {}, released: new Set(), written: new Map(), tally: null, reader: { author: false, caster: false }, place: 'thread', reach: 'post', still, moment: null,
+      show: () => {}, settling: () => {}, obscure: () => {}, met: () => {}, holdScreen: () => {}, ink: NO_INK, marks: null, save: async () => ({ ok: false, error: 'no' }), release: async () => ({ ok: false, error: 'no' }), nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null, children: <p>hi</p>, ...rowProps(card),
     };
     const { container, unmount } = renderInWorld(<Effect {...props} />);
     await act(async () => { await vi.dynamicImportSettled(); await vi.advanceTimersByTimeAsync(5_000); });
@@ -200,7 +208,8 @@ test.each(['whodunnit', 'blind-study'])('%s, in a moment with an end behind the 
   const Effect = card.Effect!;
   const shown: string[] = [];
   const props: EffectProps = {
-    post: POST, plays: [{ id: `${key}-1`, card: key, layer: 1, caster: 'c2', message: '', config: {}, playedAt: '2026-11-03T12:00:00.000Z', post: POST.id, ends: '2026-11-06T12:00:00.000Z' }], states: {}, released: new Set(), written: new Map(), reader: { author: false, caster: false }, place: 'thread', reach: 'post', still: false, moment: { at: AT },
+    covered: false, settling: () => {}, obscure: () => {},
+    post: POST, plays: [{ id: `${key}-1`, card: key, layer: 1, caster: 'c2', message: '', config: {}, playedAt: '2026-11-03T12:00:00.000Z', post: POST.id, ends: '2026-11-06T12:00:00.000Z' }], states: {}, released: new Set(), written: new Map(), tally: null, reader: { author: false, caster: false }, place: 'thread', reach: 'post', still: false, moment: { at: AT },
     show: (view) => { if (view) shown.push(view.state); }, met: () => {}, ink: NO_INK, holdScreen: () => {}, marks: null, save: async () => ({ ok: false, error: 'no' }), release: async () => ({ ok: false, error: 'no' }), nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null, children: <p>hi</p>,
   };
   vi.setSystemTime(Date.parse('2026-11-12T12:00:00.000Z'));

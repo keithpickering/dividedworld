@@ -24,8 +24,10 @@ import type { Quadrant } from '../../rules/types.ts';
 import { Overlay, type Placed } from '../glass/Overlay.tsx';
 import { useTip } from '../tips/Tips.tsx';
 import { CANT_TAKE_BACK, localName, readable } from './Reactions.tsx';
+import { EmojiText, useSecrets } from '../emoji/SecretEmoji.tsx';
 import { Tooltip } from '../glass/index.ts';
 import type { LocalKind } from '../cards/plays.ts';
+import { RefusalLine } from '../glass/RefusalLine.tsx';
 
 /** Top-left, top-right, bottom-left, bottom-right. */
 const GRID: readonly Quadrant[] = ['excitedNegative', 'excitedPositive', 'boredNegative', 'calmPositive'];
@@ -79,6 +81,10 @@ interface Props {
   readonly undo: (kind: string) => void;
   /** The reactions cards added to this post: the live ones are listed in their quadrant's group, after the instance's (an ended one is not offered). */
   readonly local?: readonly LocalKind[];
+  /** Offer only the kinds not yet on the post (a card that draws the reactions opens it so, `CardUi.drawsReactions`): the kinds in `onPost` and every kind a card added to the post are left out. */
+  readonly onlyNew?: true;
+  /** The kinds on the post now, as its chips show them: what `onlyNew` leaves out. */
+  readonly onPost?: readonly string[];
   /** A refusal already given (a tile pressed in the row was refused): shown as the picker opens, in the alert. */
   readonly refusal?: string | null;
   /** The post's reactions row, which the picker opens by. */
@@ -86,8 +92,9 @@ interface Props {
   readonly onClose: (refocus: boolean) => void;
 }
 
-export function Picker({ subject, as, own, pending, local = [], press, undo, refusal: given = null, anchor, onClose }: Props) {
+export function Picker({ subject, as, own, pending, local = [], onlyNew, onPost = [], press, undo, refusal: given = null, anchor, onClose }: Props) {
   const { instance, ui, settings } = useKayfa();
+  const secrets = useSecrets();
   const [placed, setPlaced] = useState<Placed | null>(null);
   const grid = useRef<HTMLDivElement>(null);
   const [refusal, setRefusal] = useState<string | null>(given);
@@ -139,9 +146,10 @@ export function Picker({ subject, as, own, pending, local = [], press, undo, ref
 
   let first = true;
   /* A quadrant's kinds: the instance's, then the ones cards added to this post that are still live. */
+  const taken = onlyNew ? new Set(onPost) : null;
   const kindsOf = (q: Quadrant) => [
-    ...instance.reactions.filter((r) => r.quadrant === q).map((r) => ({ key: r.key, emoji: r.emoji, name: `${readable(r.key)}, ${ui.quadrantLabels[q]}` })),
-    ...local.filter((k) => k.quadrant === q && !k.ended).map((k) => ({ key: k.key, emoji: k.emoji, name: localName(k.emoji, ui.quadrantLabels[q]) })),
+    ...instance.reactions.filter((r) => r.quadrant === q && !taken?.has(r.key)).map((r) => ({ key: r.key, emoji: r.emoji, name: `${readable(r.key)}, ${ui.quadrantLabels[q]}` })),
+    ...local.filter((k) => k.quadrant === q && !k.ended && !onlyNew).map((k) => ({ key: k.key, emoji: k.emoji, name: localName(k.emoji, ui.quadrantLabels[q], secrets) })),
   ];
   const at = cells(GRID.map((q) => kindsOf(q).length), columns);
   return (
@@ -181,7 +189,7 @@ export function Picker({ subject, as, own, pending, local = [], press, undo, ref
                             aria-label={`${r.name}${waits ? ', your reaction, sending. Press again to undo' : yours ? ', your reaction' : ''}`}
                             onClick={(e) => choose(r.key, e.currentTarget)}
                           >
-                            <span aria-hidden="true">{r.emoji}</span>
+                            <span aria-hidden="true"><EmojiText text={r.emoji} /></span>
                           </button>
                         );
                       })}
@@ -195,7 +203,7 @@ export function Picker({ subject, as, own, pending, local = [], press, undo, ref
             <span className="kb-picker-cross" data-kb-cross="down" aria-hidden="true" />
           </div>
         )}
-        {refusal && <p className="kb-notice kb-picker-refusal" data-kb-tone="refusal" role="alert">{refusal}</p>}
+        {refusal && <RefusalLine className="kb-notice kb-picker-refusal" data-kb-tone="refusal">{refusal}</RefusalLine>}
         {left > 0 && <p className="kb-picker-hint">Arrow keys move, Enter reacts. Outlined: yours.</p>}
       </div>
       {/* Mounted from the first press on, so its exit plays when it closes, and keyed by the last kind pressed (see Reactions.tsx). */}

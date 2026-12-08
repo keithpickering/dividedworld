@@ -12,6 +12,8 @@
 import { useState } from 'react';
 import { useKayfa } from '../context.tsx';
 import type { Id } from '../data/api.ts';
+import { RefusalLine } from '../glass/RefusalLine.tsx';
+import { BoardButton } from '../button/BoardButton.tsx';
 
 export function FollowControl({ thread, following: held }: { readonly thread: Id; readonly following: boolean }) {
   const { api } = useKayfa();
@@ -32,10 +34,10 @@ export function FollowControl({ thread, following: held }: { readonly thread: Id
   };
   return (
     <div className="kb-thread-controls" role="group" aria-label="Thread controls">
-      <button type="button" className="kb-button kb-thread-follow" data-kb-size="small" aria-disabled={busy || undefined} onClick={() => void toggle()}>
+      <BoardButton glyph={following ? 'unfollow' : 'follow'} type="button" className="kb-thread-follow" size="small" aria-disabled={busy || undefined} onClick={() => void toggle()}>
         {following ? 'Unfollow this thread' : 'Follow this thread'}
-      </button>
-      {refused && <span className="kb-small" role="alert">{refused}</span>}
+      </BoardButton>
+      {refused && <RefusalLine className="kb-small">{refused}</RefusalLine>}
     </div>
   );
 }

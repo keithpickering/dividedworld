@@ -122,10 +122,13 @@ for (const { label, width, height, place } of VIEWPORTS) {
       const read = await page.evaluate(() => {
         const panel = document.querySelector<HTMLElement>('.kb-lens')!.getBoundingClientRect();
         const hud = document.querySelector('.kb-hud')!.getBoundingClientRect();
-        return { top: panel.top, bottom: panel.bottom, left: panel.left, right: panel.right, width: panel.width, hudTop: hud.top, window: document.documentElement.clientWidth };
+        /* The toolbar's measured box: the dock stands 16px below it (design 2026-12-06-browser-toolbar-design, section 8; toolbarHeight() in glass/place.ts). */
+        const toolbar = document.querySelector('.kb-tb')!.getBoundingClientRect().bottom;
+        return { toolbar, top: panel.top, bottom: panel.bottom, left: panel.left, right: panel.right, width: panel.width, hudTop: hud.top, window: document.documentElement.clientWidth };
       });
       if (place === 'dock') {
-        expect(read.top).toBeCloseTo(16, 0);
+        expect(read.toolbar, 'the toolbar is drawn on this board page').toBeGreaterThan(0);
+        expect(read.top).toBeCloseTo(read.toolbar + 16, 0);
         expect(read.bottom).toBeCloseTo(read.hudTop - 16, 0);
         expect(read.right).toBeCloseTo(read.window - 16, 0);
         expect(read.width).toBeGreaterThanOrEqual(360);
@@ -169,6 +172,36 @@ for (const { label, width, height, place } of VIEWPORTS) {
       const near = p!.y <= b!.y + b!.height + 300 && p!.y + p!.height >= b!.y - 300;
       expect(near, `the picker (${Math.round(p!.y)}) is by the button (${Math.round(b!.y)})`).toBe(true);
     });
+
+    /*
+     * Who's chevron stands on its words' first line (lens.css `.kb-lens-fold-sign`). The first line is the glass's `snug` leading at the label step (24px on Main,
+     * 19.2px on the phone), so a margin written for one line height is off on the other; the margin takes its offset from the line. The sign is a box turned about
+     * its middle, so what is drawn of it is read from the box's turned bounds (its square, turned 45 degrees, is a diamond as tall as the box's diagonal):
+     * folded, a right-pointing chevron whose points span the diamond, so its middle is the diamond's; open, a V whose corner is the diamond's foot and whose ends
+     * are its middle line, so the V spans the diamond's lower half, and its middle is a quarter of the diamond below the diamond's middle. Each is read once
+     * the turn (a 0.15s transition) has stopped, and held to half a pixel.
+     */
+    for (const state of ['folded', 'open'] as const) {
+      test(`the chevron beside Who is centered on its first line while ${state}, within half a pixel`, async ({ page }) => {
+        const lens = await openLens(page);
+        const fold = lens.getByRole('button', { name: /^3 plays · / });
+        if (state === 'folded') await fold.click();
+        await expect(fold).toHaveAttribute('aria-expanded', state === 'folded' ? 'false' : 'true');
+        /* A poll would pass at any instant the turn crosses the line; the turn is waited out, then read once. */
+        const off = await page.evaluate(async (open) => {
+          const fold = document.querySelector<HTMLElement>('.kb-lens-fold')!;
+          const sign = fold.querySelector<HTMLElement>('.kb-lens-fold-sign')!;
+          await Promise.all(sign.getAnimations().map((a) => a.finished));
+          await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+          const line = parseFloat(getComputedStyle(fold).lineHeight);
+          const f = fold.getBoundingClientRect();
+          const c = sign.getBoundingClientRect();
+          const drawn = open ? c.top + c.height * 0.75 : c.top + c.height / 2;
+          return Math.abs(drawn - (f.top + line / 2));
+        }, state === 'open');
+        expect(off, `the ${state} chevron's middle against the first line's middle`).toBeLessThanOrEqual(0.5);
+      });
+    }
 
     test('the fade at its foot is there while more lies below, and gone when the end is reached', async ({ page }) => {
       const lens = await openLens(page);

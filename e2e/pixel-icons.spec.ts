@@ -22,7 +22,6 @@ async function check(page: Page) {
   for (const box of folders) expect(box).toEqual([24, 20]);
   for (const box of await sizes(page, '.kb-thread-legend svg')) expect(box).toEqual([24, 20]);
   for (const box of await sizes(page, '.kb-nav svg')) expect(box).toEqual([16, 14]);
-  for (const box of await sizes(page, '.kb-new-thread-toggle svg')) expect(box).toEqual([14, 14]);
   for (const box of await sizes(page, '.kb-presence-icon svg')) expect(box).toEqual([24, 20]);
 }
 

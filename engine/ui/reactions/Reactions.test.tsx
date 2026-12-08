@@ -4,18 +4,18 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Act, Id } from '../data/api.ts';
 import { createPlays } from '../cards/plays.ts';
 import { dayAndTime } from '../characters/format.ts';
-import { localKey } from '../../rules/emoji.ts';
+import { codewordHash, localKey } from '../../rules/emoji.ts';
 import type { Instance, Quadrant } from '../../rules/types.ts';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Page } from '../glass/Page.tsx';
-import { POPOVER_ROOM, POPOVER_WIDTH } from './Picker.tsx';
+import { Picker, POPOVER_ROOM, POPOVER_WIDTH } from './Picker.tsx';
 import { buildWorld, renderIn, testInstance } from '../test-world.tsx';
 import { usePlayer } from '../player.tsx';
 import { createTallies } from '../thread/tallies.ts';
 import { createMine, REACTION_GRACE_MS } from './mine.ts';
-import { CANT_TAKE_BACK, Reactions, readable, useReactionChips } from './Reactions.tsx';
+import { CANT_TAKE_BACK, Reactions, readable, useReactionChips, useReactionRow } from './Reactions.tsx';
 import { LoadedThread } from '../loaded.tsx';
 import { StagedCtx } from '../staged.ts';
 
@@ -175,7 +175,7 @@ describe('the chips', () => {
       await userEvent.click(await screen.findByRole('button', { name: 'Fire, 2. React as Mrs. Hooligan' }));
       await afterGrace();
       const alert = await screen.findByRole('alert');
-      expect(alert).toHaveTextContent('you have left 3 reactions here, the most there are');
+      expect(alert).toHaveTextContent('You have left 3 reactions here, the most there are');
       expect(v.container.querySelector('.kb-reactions')).toContainElement(alert);
       expect(screen.queryByRole('dialog')).toBeNull();
     });
@@ -195,7 +195,7 @@ describe('the chips', () => {
       release();
       await new Promise((r) => setTimeout(r, 50));
       /* The pressed reaction is still the first mask's and is still refused; the words are plain, and nothing opens or stamps. */
-      expect(await screen.findByRole('alert')).toHaveTextContent('too late to matter');
+      expect(await screen.findByRole('alert')).toHaveTextContent('Too late to matter');
       expect(screen.queryByRole('dialog')).toBeNull();
       expect(document.querySelector('[data-kb-landed]')).toBeNull();
     });
@@ -660,7 +660,7 @@ describe('reacting', () => {
     await userEvent.click(p.getByRole('button', { name: 'Tea, Calm' }));
     await afterGrace();
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('you have left 3 reactions here, the most there are');
+    expect(alert).toHaveTextContent('You have left 3 reactions here, the most there are');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(alert).toHaveClass('kb-reactions-refusal');
     expect(landed).not.toHaveBeenCalled();
@@ -738,7 +738,7 @@ describe('from the Task 6 quality review', () => {
     expect(p0.getByText('3 of 3 left')).toBeInTheDocument();
     await userEvent.click(p0.getByRole('button', { name: 'Tea, Calm' }));
     await afterGrace();
-    expect(await screen.findByRole('alert')).toHaveTextContent('you have already left that reaction here');
+    expect(await screen.findByRole('alert')).toHaveTextContent('You have already left that reaction here');
     /* The picker went at the choice; opened again it shows what the re-read found. */
     const p = await open();
     await waitFor(() => expect(p.getByText('2 of 3 left')).toBeInTheDocument());
@@ -1178,7 +1178,7 @@ describe('the grace', () => {
     await press(await screen.findByRole('button', { name: 'Fire, 1. React as Mrs. Hooligan' }));
     await wait(REACTION_GRACE_MS);
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('you have left 3 reactions here, the most there are');
+    expect(alert).toHaveTextContent('You have left 3 reactions here, the most there are');
     expect(alert).toHaveClass('kb-notice', 'kb-reactions-refusal');
     expect(alert).toHaveAttribute('data-kb-tone', 'refusal');
     expect(alert.closest('.kb-reactions')).not.toBeNull();
@@ -1343,6 +1343,23 @@ describe('a post-local reaction and a blind post', () => {
     return { tallies, mine, plays, ...view };
   }
 
+  describe('the deck\'s chips', () => {
+    test('each says whether its kind is one a card added to the post (local) or the instance\'s own', async () => {
+      const w = world();
+      const tallies = createTallies();
+      const Probe = () => {
+        const r = useReactionRow({ act: w.theirs, author: w.spritey, tallies, mine: createMine(), plays });
+        return <ul>{r.chips.map((c) => <li key={c.key} data-testid={`deck-${c.key}`} data-local={String(c.local)} />)}</ul>;
+      };
+      const plays = createPlays();
+      plays.add([skull(w.theirs, w.pipe)]);
+      renderIn(w.fake, <Probe />, { instance: veiling });
+      act(() => { tallies.merge(w.theirs, { fire: 1, [skullKey]: 2 }); });
+      expect(await screen.findByTestId('deck-fire')).toHaveAttribute('data-local', 'false');
+      expect(screen.getByTestId(`deck-${skullKey}`)).toHaveAttribute('data-local', 'true');
+    });
+  });
+
   describe('the row', () => {
     test('draws a chip for a local key from the key alone, named by the emoji and "added by a card", with its count', async () => {
       const w = world();
@@ -1452,7 +1469,7 @@ describe('a post-local reaction and a blind post', () => {
       expect(chips[0]).toHaveTextContent(/^E$/u);
       expect(chips[0]!.querySelector('[data-kb-own]')).not.toBeNull();
       expect(screen.getByText(`Reaction totals are hidden on this post until ${until}.`)).toBeInTheDocument();
-      expect(screen.queryByText(/Only you and/u)).toBeNull();
+      expect(screen.queryByText(/No other player/u)).toBeNull();
       expect(screen.queryByRole('button', { name: /^Fire/u })).toBeNull();
       expect(await screen.findByRole('button', { name: 'React' })).toBeInTheDocument();
     });
@@ -1504,7 +1521,7 @@ describe('a post-local reaction and a blind post', () => {
       const list = await screen.findByRole('list', { name: 'Reactions' });
       expect(within(list).getByText('Fire, 2')).toBeInTheDocument();
       expect(within(list).getByText('Tea, 1')).toBeInTheDocument();
-      expect(screen.getByText(`Only you and the caster can see these until ${until}.`)).toBeInTheDocument();
+      expect(screen.getByText(`No other player but the caster can see these until ${until}.`)).toBeInTheDocument();
       expect(screen.queryByText(/Reaction totals are hidden/u)).toBeNull();
     });
 
@@ -1513,13 +1530,13 @@ describe('a post-local reaction and a blind post', () => {
       const v = row(w, w.theirs, w.spritey, [blind(w.theirs, w.pipe)]);
       act(() => { v.tallies.merge(w.theirs, { fire: 2 }); });
       expect(await screen.findByRole('button', { name: 'Fire, 2. React as Mrs. Hooligan' })).toBeInTheDocument();
-      expect(screen.getByText(`Only you and the author can see these until ${until}.`)).toBeInTheDocument();
+      expect(screen.getByText(`No other player but the author can see these until ${until}.`)).toBeInTheDocument();
     });
 
-    test('for one who is both, the line says only you', async () => {
+    test('for one who is both, the line says no other player can see them', async () => {
       const w = world();
       row(w, w.sibling, w.hooligan, [blind(w.sibling, w.pipe)]);
-      expect(await screen.findByText(`Only you can see these until ${until}.`)).toBeInTheDocument();
+      expect(await screen.findByText(`No other player can see these until ${until}.`)).toBeInTheDocument();
     });
 
     test('with no play of the card, or its play ended by an admin, the row is as ever', async () => {
@@ -1528,7 +1545,7 @@ describe('a post-local reaction and a blind post', () => {
       const v = row(w, w.theirs, w.spritey, [ended]);
       act(() => { v.plays.setEnded([ended.id]); v.tallies.merge(w.theirs, { fire: 2 }); });
       expect(await screen.findByRole('button', { name: 'Fire, 2. React as Mrs. Hooligan' })).toBeInTheDocument();
-      expect(screen.queryByText(/Reaction totals are hidden|Only you/u)).toBeNull();
+      expect(screen.queryByText(/Reaction totals are hidden|No other player/u)).toBeNull();
     });
 
     test('the line goes when its time passes, with nothing read', async () => {
@@ -1739,5 +1756,65 @@ describe('the can\'t-be-taken-back tooltip', () => {
       await wait(REACTION_GRACE_MS * 2);
       expect(react).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('a picker that offers only new kinds (onlyNew)', () => {
+  const SKULL = '\u{1F480}';
+  const local = [{ key: localKey(SKULL), emoji: SKULL, quadrant: 'excitedNegative' as Quadrant, play: 'p1', ended: false }];
+  const draw = (w: ReturnType<typeof world>, extra: { readonly onlyNew?: true; readonly onPost?: readonly string[] }) => renderIn(
+    w.fake,
+    <Picker subject="Spritey's post" as={null} own={[]} pending={[]} local={local} press={() => 'held'} undo={() => {}} anchor={{ current: document.body }} onClose={() => {}} {...extra} />,
+  );
+
+  test('leaves out the kinds on the post: the chips\' kinds and the post\'s local kinds', async () => {
+    const w = world();
+    draw(w, { onlyNew: true, onPost: ['fire', 'tea'] });
+    const p = within(await screen.findByRole('dialog', { name: /^React to / }));
+    expect(p.queryByRole('button', { name: 'Fire, Hype' })).toBeNull();
+    expect(p.queryByRole('button', { name: 'Tea, Calm' })).toBeNull();
+    expect(p.queryByRole('button', { name: new RegExp(`${SKULL}.*added by a card`, 'u') })).toBeNull();
+    expect(p.getByRole('button', { name: 'Tomato, Heat' })).toBeInTheDocument();
+    expect(p.getByRole('button', { name: 'Zzz, Groan' })).toBeInTheDocument();
+  });
+
+  test('without onlyNew the picker lists every kind, the post\'s own included', async () => {
+    const w = world();
+    draw(w, { onPost: ['fire', 'tea'] });
+    const p = within(await screen.findByRole('dialog', { name: /^React to / }));
+    expect(p.getByRole('button', { name: 'Fire, Hype' })).toBeInTheDocument();
+    expect(p.getByRole('button', { name: new RegExp(`${SKULL}.*added by a card`, 'u') })).toBeInTheDocument();
+  });
+});
+
+describe('a secret emoji as a reaction', () => {
+  const ART = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>')}`;
+  const pool = [{ hash: codewordHash(':example:'), name: 'a grinning face', art: ART }];
+  const key = localKey(':example:');
+  const otherKey = localKey(':other_1:');
+
+  test('a chip for a codeword in the pool draws its picture and is named with its codeword', async () => {
+    const w = world();
+    const tallies = createTallies();
+    renderIn(w.fake, <Reactions act={w.theirs} author={w.spritey} authorName="Spritey" tallies={tallies} mine={createMine()} />, { secretEmoji: pool });
+    act(() => { tallies.merge(w.theirs, { [key]: 2 }); });
+    const chip = await screen.findByRole('button', { name: /^a grinning face, :example:, added by a card, 2\./u });
+    expect(chip.querySelector('img')).toHaveAttribute('src', ART);
+  });
+  test('a chip for a codeword not in the pool draws its text, with its count', async () => {
+    const w = world();
+    const tallies = createTallies();
+    renderIn(w.fake, <Reactions act={w.theirs} author={w.spritey} authorName="Spritey" tallies={tallies} mine={createMine()} />, { secretEmoji: pool });
+    act(() => { tallies.merge(w.theirs, { [otherKey]: 3 }); });
+    const chip = await screen.findByRole('button', { name: /^:other_1:, added by a card, 3\./u });
+    expect(chip.querySelector('img')).toBeNull();
+    expect(chip).toHaveTextContent(':other_1: 3');
+  });
+  test('a picker button for a codeword in the pool draws its picture', async () => {
+    const local = [{ key, emoji: ':example:', quadrant: 'excitedPositive' as Quadrant, play: 'p1', ended: false }];
+    const w = world();
+    renderIn(w.fake, <Picker subject="Spritey's post" as={null} own={[]} pending={[]} local={local} press={() => 'held'} undo={() => {}} anchor={{ current: document.body }} onClose={() => {}} />, { secretEmoji: pool });
+    const button = await screen.findByRole('button', { name: /^a grinning face, :example:, Hype, added by a card/u });
+    expect(button.querySelector('img')).toHaveAttribute('src', ART);
   });
 });

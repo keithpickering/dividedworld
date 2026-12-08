@@ -2,24 +2,26 @@
  * The settlement's summary on the glass (Settlement.tsx), as the Settlement board draws it
  * (docs/research/2026-10-29-two-worlds/09-settlement.html): no menu bar; the settled time in the
  * estimate's amber and the tabs, the heading under them (a PageHead); the wallet's column on
- * the left (the orbs, the figure the wallet went from, the new one at 96px in the gold, the change),
+ * the left (the orbs, the figure the wallet went from, the new one at the display role in the gold, the change),
  * then the reasons as a ruled list; the rank's card in the gold, chamfered, and the Turn's card in the
  * new class's color on the right; Open my log and Back to the board, two glass buttons, at the foot.
  *
  * The surface's recipe is dim enough that the title stands on the bare smoke (a large token holds 3:1 on its
- * brightest pixel); the rest, the large figures too, stands in a calm (calm.css) or on a card's panel. Sizes are the board's px
- * or the glass's size tokens, never under the label (20px) on the Main board's layout
+ * brightest pixel); the rest, the large figures too, stands in a calm (calm.css) or on a card's panel. Sizes are the glass's type roles,
+ * never under the label (20px) on the Main board's layout
  * (engine/ui/glass/board.test.tsx reads this file). On the Phone board's layout the two columns stack
- * and the type takes the phone's sizes.
+ * and the type takes the roles' phone sizes.
  */
+/* world: glass */
+
 .kb-settled {
   display: flex;
   flex-direction: column;
   /* A screen of results, its ways out at the window's foot as the board draws them (44px up), over the column's own 64px below. */
   min-height: calc(100vh - 44px);
-  margin-bottom: -20px;
+  margin-bottom: calc(-1 * var(--kb-glass-space-l));
   box-sizing: border-box;
-  padding-top: 36px;
+  padding-top: var(--kb-glass-space-xl);
 }
 
 .kb-settled a:focus-visible {
@@ -36,8 +38,8 @@
   display: grid;
   grid-template-columns: minmax(0, 640px) minmax(0, 616px);
   justify-content: space-between;
-  gap: 40px;
-  margin-top: 17px;
+  gap: var(--kb-glass-space-2xl);
+  margin-top: var(--kb-glass-space-m);
 }
 
 /* ---- the wallet and the reasons ---- */
@@ -51,34 +53,33 @@
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 18px;
-  /* The board's 18px, less the half of the new figure's taller line (below) that falls above it. */
-  margin: 11px 0 0;
+  gap: var(--kb-glass-space-m);
+  /* The board's 18px, less the half of the new figure's taller line (below) that falls above it: the s step, 12px, where it was 11px (1px more). */
+  margin: var(--kb-glass-space-s) 0 0;
 }
 
 .kb-settled-was {
-  font-size: 1.875rem;
-  font-weight: 600;
+  font-size: var(--kb-glass-type-subhead-size);
   color: var(--kb-glass-text-2);
 }
 
 .kb-settled-now {
-  font-size: var(--kb-glass-size-display-xl);
-  line-height: 1.15;
+  font-size: var(--kb-glass-type-display-size);
+  line-height: var(--kb-glass-leading-snug);
   color: var(--kb-glass-ready);
   text-shadow: 0 0 34px color-mix(in srgb, var(--kb-glass-ready) 55%, transparent);
 }
 
 .kb-settled-change {
-  font-size: var(--kb-glass-size-title);
-  font-weight: 800;
+  font-size: var(--kb-glass-type-title-size);
+  font-weight: var(--kb-glass-weight-strong);
   color: var(--kb-glass-neon-text);
 }
 
 .kb-settled-across {
-  font-size: var(--kb-glass-size-label);
-  font-weight: 700;
-  letter-spacing: 1px;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-open);
   text-transform: uppercase;
   color: var(--kb-glass-text-2);
 }
@@ -88,21 +89,20 @@
 }
 
 .kb-settled-why {
-  /* The board's 34px, less what the new figure's taller line (above) adds under it. */
-  margin: 20px 0 0;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 600;
-  line-height: 1.5;
+  /* The board's 34px, less what the new figure's taller line (above) adds under it: the l step, 24px, where it was 20px (4px more). */
+  margin: var(--kb-glass-space-l) 0 0;
+  font-size: var(--kb-glass-type-body-size);
+  line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text);
 }
 
 .kb-settled-why-head {
-  margin: 0 0 10px;
+  margin: 0 0 var(--kb-glass-space-s);
   font-family: var(--kb-glass-font-body);
-  font-size: var(--kb-glass-size-label);
-  font-weight: 800;
-  line-height: 1.2;
-  letter-spacing: 3px;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  line-height: var(--kb-glass-leading-snug);
+  letter-spacing: var(--kb-glass-tracking-wide);
   text-transform: uppercase;
   color: var(--kb-glass-text-2);
 }
@@ -116,9 +116,9 @@
 
 .kb-settled-line {
   display: flex;
-  gap: 16px;
+  gap: var(--kb-glass-space-m);
   align-items: baseline;
-  padding: 12px 0;
+  padding: var(--kb-glass-space-s) 0;
   border-bottom: 1px solid color-mix(in srgb, var(--kb-glass-text) 30%, transparent);
 }
 
@@ -128,8 +128,8 @@
 }
 
 .kb-settled-amount {
-  font-size: 1.5rem;
-  font-weight: 800;
+  font-size: var(--kb-glass-type-lead-size);
+  font-weight: var(--kb-glass-weight-strong);
   font-variant-numeric: tabular-nums;
   color: var(--kb-glass-neon-text);
 }
@@ -140,7 +140,7 @@
 
 .kb-settled-held,
 .kb-settled-crowd {
-  margin: 12px 0 0;
+  margin: var(--kb-glass-space-s) 0 0;
   color: var(--kb-glass-text-2);
 }
 
@@ -149,14 +149,14 @@
 .kb-settled-cards {
   display: flex;
   flex-direction: column;
-  gap: 30px;
-  margin-top: -4px;
+  gap: var(--kb-glass-space-xl);
+  margin-top: calc(-1 * var(--kb-glass-space-2xs));
 }
 
 .kb-glass-cut-dialog.kb-settled-rank {
   box-sizing: border-box;
   min-height: 330px;
-  padding: 26px 32px;
+  padding: var(--kb-glass-space-l) var(--kb-glass-space-xl);
   --kb-cut: var(--kb-glass-chamfer-5);
   --kb-border: 1px;
   background: var(--kb-glass-ready);
@@ -171,28 +171,27 @@
 }
 
 .kb-settled-card-label {
-  font-size: var(--kb-glass-size-label);
-  font-weight: 800;
-  line-height: 1.2;
-  letter-spacing: 4px;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  line-height: var(--kb-glass-leading-snug);
+  letter-spacing: var(--kb-glass-tracking-wide);
   text-transform: uppercase;
   color: var(--kb-glass-ready-text);
 }
 
 .kb-settled-rank-was {
-  margin-top: 6px;
+  margin-top: var(--kb-glass-space-xs);
   line-height: normal;
-  font-size: var(--kb-glass-size-display-s);
-  font-weight: 600;
+  font-size: var(--kb-glass-type-subhead-size);
   text-decoration: line-through;
   text-transform: uppercase;
   color: var(--kb-glass-text-2);
 }
 
 .kb-settled-rank-now {
-  font-size: 5rem;
-  line-height: 1;
-  letter-spacing: 1px;
+  font-size: var(--kb-glass-type-headline-size);
+  line-height: var(--kb-glass-leading-solid);
+  letter-spacing: var(--kb-glass-tracking-tight);
   text-transform: uppercase;
   color: var(--kb-glass-ready-text);
   text-shadow: 0 0 10px var(--kb-glass-ready), 0 0 34px color-mix(in srgb, var(--kb-glass-ready) 70%, transparent);
@@ -200,8 +199,8 @@
 
 .kb-settled-pips {
   display: flex;
-  gap: 14px;
-  margin-top: 22px;
+  gap: var(--kb-glass-space-m);
+  margin-top: var(--kb-glass-space-l);
 }
 
 .kb-settled-pip {
@@ -226,34 +225,33 @@
 
 .kb-settled-card-words {
   max-width: 680px;
-  margin: 18px 0 0;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 600;
-  line-height: 1.5;
+  margin: var(--kb-glass-space-m) 0 0;
+  font-size: var(--kb-glass-type-body-size);
+  line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text-2);
 }
 
 .kb-settled-turn {
-  padding: 20px 28px;
+  padding: var(--kb-glass-space-l) var(--kb-glass-space-xl);
   background: var(--kb-glass-panel-strong);
   border: 1px solid var(--kb-settled-class);
   box-shadow: 0 0 34px color-mix(in srgb, var(--kb-settled-class) 35%, transparent);
 }
 
 .kb-settled-turn .kb-settled-card-words {
-  margin-top: 10px;
+  margin-top: var(--kb-glass-space-s);
 }
 
 .kb-settled-turn-classes {
   display: flex;
-  gap: 16px;
+  gap: var(--kb-glass-space-m);
   align-items: center;
   text-transform: uppercase;
 }
 
 .kb-settled-turn-was {
-  font-size: 2.75rem;
-  line-height: 1;
+  font-size: var(--kb-glass-type-heading-size);
+  line-height: var(--kb-glass-leading-solid);
   text-decoration: line-through;
   color: var(--kb-glass-text-2);
 }
@@ -280,8 +278,8 @@
 }
 
 .kb-settled-turn-now {
-  font-size: var(--kb-glass-size-display-l);
-  line-height: 1;
+  font-size: var(--kb-glass-type-headline-size);
+  line-height: var(--kb-glass-leading-solid);
   /* The new class in its own large color, in the calm the surface draws it in (apply.ts's classLargeText: settlement, calmed). */
   color: var(--kb-settled-class-large, var(--kb-glass-text-hi));
   text-shadow: 0 0 22px var(--kb-settled-class);
@@ -291,20 +289,19 @@
 
 .kb-settled-ways {
   margin-top: auto;
-  padding-top: 40px;
+  padding-top: var(--kb-glass-space-2xl);
 }
 
 .kb-settled-ways > .kb-button-row {
   justify-content: flex-end;
 }
 
-
 /* ---- the Phone board's layout ---- */
 
 :where(:root[data-kb-layout='phone']) .kb-settled {
   min-height: 0;
   margin-bottom: 0;
-  padding-top: 16px;
+  padding-top: var(--kb-glass-space-m);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-settled-orbs {
@@ -314,39 +311,15 @@
 
 :where(:root[data-kb-layout='phone']) .kb-settled-body {
   grid-template-columns: minmax(0, 1fr);
-  gap: 24px;
+  gap: var(--kb-glass-space-l);
 }
 
-:where(:root[data-kb-layout='phone']) .kb-settled-why-head,
-:where(:root[data-kb-layout='phone']) .kb-settled-card-label {
-  font-size: var(--kb-glass-size-phone-small);
-  letter-spacing: 2px;
+/* The change stands at the lead role's phone size, not the title's. */
+:where(:root[data-kb-layout='phone']) .kb-settled-change {
+  font-size: var(--kb-glass-type-lead-size);
 }
 
-:where(:root[data-kb-layout='phone']) .kb-settled-why,
-:where(:root[data-kb-layout='phone']) .kb-settled-card-words {
-  font-size: var(--kb-glass-size-phone-body);
-}
-
-:where(:root[data-kb-layout='phone']) .kb-settled-now {
-  font-size: var(--kb-glass-size-display-l);
-}
-
-:where(:root[data-kb-layout='phone']) .kb-settled-was,
-:where(:root[data-kb-layout='phone']) .kb-settled-change,
-:where(:root[data-kb-layout='phone']) .kb-settled-amount {
-  font-size: var(--kb-glass-size-phone-display);
-}
-
-:where(:root[data-kb-layout='phone']) .kb-settled-rank-now {
-  font-size: var(--kb-glass-size-display-m);
-}
-
-:where(:root[data-kb-layout='phone']) .kb-settled-turn-now,
+/* The Turn's old class stands at the headline role's phone size, 40px, where its base is the heading role (26px on the phone). */
 :where(:root[data-kb-layout='phone']) .kb-settled-turn-was {
-  font-size: var(--kb-glass-size-display-m);
-}
-
-:where(:root[data-kb-layout='phone']) .kb-settled-rank-was {
-  font-size: var(--kb-glass-size-phone-display);
+  font-size: var(--kb-glass-type-headline-size);
 }

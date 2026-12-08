@@ -15,17 +15,27 @@ const HELD = '4d-chess';
 const seeded = (fake: Parameters<World>[0], instance: Parameters<World>[1]) => {
   const [a, b] = instance.classes;
   const me = fake.seed.account('story-player', { seasoned: true });
-  fake.seed.character(me, 'Mrs. Hooligan', (b ?? a)!.key);
+  const hoolie = fake.seed.character(me, 'Mrs. Hooligan', (b ?? a)!.key);
   const pipewrench = fake.seed.character(me, 'Pipewrench', a!.key);
   fake.seed.settle({ wallet: { [me]: instance.settings.walletCap } });
   fake.seed.cards(me, { [cardOf(instance.cards, HELD).key]: 3 });
   fake.seed.estimate(me, { entries: [{ character: 'x', reason: `${a!.key}.story`, amount: 85 }] });
   fake.signInAs(me);
-  return { me, pipewrench };
+  return { me, hoolie, pipewrench };
 };
 const full: World = (fake, instance) => { seeded(fake, instance); };
 
-/** The same player with Pipewrench's class public: the HUD line reads Revealed beside an open lock, where the hidden one reads "Only you see this". */
+/** The HUD's own mask (the first acting character, Mrs. Hooligan) banned until a fixed far date (the page clock is the real one, so a ban seeded from the fake's start would have ended): the stamp over her avatar and the picked name's (banned). */
+const banned: World = (fake, instance) => {
+  const { hoolie } = seeded(fake, instance);
+  const clerk = fake.seed.staff('clerk', 'The Clerk', 'mod');
+  const post = fake.seed.thread('general', hoolie, 'A thread', 'Hello').act;
+  const visit = fake.seed.visit(clerk, post, { at: fake.clock.now() - 3_600_000, endsInMs: 60_000 });
+  const infraction = fake.seed.infraction(visit, { points: 10, band: 'severe' });
+  fake.seed.ban(hoolie, Date.parse('2099-01-15T00:00:00Z'), { days: 3, infraction });
+};
+
+/** The same player with Pipewrench's class public: the HUD line reads Revealed beside an open lock, where the hidden one reads "Hidden". */
 const revealed: World = (fake, instance) => {
   const { me, pipewrench } = seeded(fake, instance);
   const { thread } = fake.seed.thread('general', pipewrench, 'Who keeps reacting?', 'Somebody is.');
@@ -51,6 +61,15 @@ export const PastTheCap: Story = {};
 /** The same HUD on the Phone board's layout, at 390 by 844. */
 export const PastTheCapPhone: Story = {
   name: 'Past the cap, phone 390 × 844',
+  globals: { viewport: { value: 'glassPhone390', isRotated: false } },
+};
+
+/** The HUD on the banned mask, on the Main board's layout, at 1440 wide. */
+export const Banned: Story = { parameters: { world: banned } };
+/** The same on the Phone board's layout, at 390 by 844. */
+export const BannedPhone: Story = {
+  name: 'Banned, phone 390 × 844',
+  parameters: { world: banned },
   globals: { viewport: { value: 'glassPhone390', isRotated: false } },
 };
 

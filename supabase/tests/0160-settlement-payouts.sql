@@ -183,8 +183,8 @@ begin
   if applied ->> 'reason' is distinct from 'already settled' then raise exception 'a retry did not answer already settled: %', applied; end if;
   if (select count(*) from scored_as where settlement = (select id from settlements where ends_at = w1)) is distinct from 3::bigint then raise exception 'a retried window wrote scored_as again'; end if;
   -- Append-only, and no API role's.
-  if pg_temp.coded($q$update scored_as set class_key = 'alpha'$q$) not like 'P0001%' then raise exception 'scored_as was edited'; end if;
-  if pg_temp.coded($q$delete from scored_as$q$) not like 'P0001%' then raise exception 'scored_as was removed from'; end if;
+  if pg_temp.coded($q$update scored_as set class_key = 'alpha' where true$q$) not like 'P0001%' then raise exception 'scored_as was edited'; end if;
+  if pg_temp.coded($q$delete from scored_as where true$q$) not like 'P0001%' then raise exception 'scored_as was removed from'; end if;
   perform tests.become(bob);
   why := pg_temp.coded($q$select count(*) from scored_as$q$);
   if why is null or why not like '42501%' then raise exception 'an API role read scored_as: %', why; end if;

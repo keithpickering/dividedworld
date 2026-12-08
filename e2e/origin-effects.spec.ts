@@ -1,10 +1,20 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { fogAlpha } from '../instances/divided-world/ui/hot-box/smoke.ts';
-import { ROOM_HEIGHT } from '../instances/divided-world/ui/steel-chair/chair.ts';
+import { FLOOR_DEPTH, roomHeightOf } from '../instances/divided-world/ui/steel-chair/chair.ts';
 import { inflateSync } from 'node:zlib';
-import { pageViolations } from './axe.ts';
-import { settled } from './settled.ts';
+import { violations } from './axe.ts';
+import { watchPuff } from './puff-watch.ts';
+import { withSeeds } from './seeds.ts';
+import { borderBox, centerOf, padBox, SIDES, sampleHeads, slogTyped, type Rect } from './boxes.ts';
+import { settled, settledPost } from './settled.ts';
+import { throttle } from './throttle.ts';
+import { lockTheSet } from './tune-dial.ts';
 import { BODY_FLOOR, REDRAWN_SHARE, redrawn, type Sample } from './shine-share.ts';
+import { LID_SECONDS, NO_LID_BY_S, VIRTUAL_FRAMES } from './lid-watch.ts';
+
+
+/** The room a post of chairs keeps: the stories' plays have ids that roll chairs. */
+const ROOM_HEIGHT = roomHeightOf([]);
 
 /**
  * Card effects in a spun thread's ORIGIN box, as a browser lays them out (docs/plans/2026-11-15-origin-box-effects-plan.md, Task 3; design, sections 2 to 7).
@@ -32,29 +42,15 @@ import { BODY_FLOOR, REDRAWN_SHARE, redrawn, type Sample } from './shine-share.t
  * engine/ui/spin/Spin.test.tsx's case 4 holds it.
  */
 test.use({ bypassCSP: true, viewport: { width: 1440, height: 1120 } });
+test.beforeEach(({ page }) => throttle(page));
 
 const STORY = (name: string) => `/?fixture=boards&story=boards-26-origin-effects--${name}`;
 const box = (page: Page) => page.getByRole('group', { name: 'Origin', exact: true });
 const area = (page: Page) => box(page).locator('.kb-origin-area');
 const band = (page: Page) => box(page).locator('.kb-origin-head');
 /** The byline: a band of the box's own between the band and the area (the owner, 2026-11-21: it is "not part of the post itself"). */
-const byline = (page: Page) => box(page).locator(':scope > .kb-origin-byline');
+const byline = (page: Page) => box(page).locator(':scope > .kb-origin-row > .kb-origin-byline');
 const history = (page: Page) => box(page).getByRole('button', { name: 'History', exact: true });
-
-interface Rect { readonly left: number; readonly top: number; readonly right: number; readonly bottom: number }
-const SIDES = ['left', 'top', 'right', 'bottom'] as const;
-
-/** An element's padding box in the viewport: its border box inside its borders. */
-const padBox = (el: Locator): Promise<Rect> => el.evaluate((e) => {
-  const r = e.getBoundingClientRect();
-  return { left: r.left + e.clientLeft, top: r.top + e.clientTop, right: r.left + e.clientLeft + e.clientWidth, bottom: r.top + e.clientTop + e.clientHeight };
-});
-/** An element's border box in the viewport. */
-const borderBox = (el: Locator): Promise<Rect> => el.evaluate((e) => {
-  const r = e.getBoundingClientRect();
-  return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
-});
-const centerOf = async (el: Locator) => { const r = await borderBox(el); return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 }; };
 
 /** Opens a story, waits for its box and the fonts, and lets the entrances settle. */
 async function open(page: Page, name: string, o: { readonly frozen?: boolean; readonly ready?: () => Promise<void> } = {}) {
@@ -315,12 +311,13 @@ test('5. under Brighter effects the box\'s words and quote wear the bright ink; 
 
 /* ------------------------------------------------------------------------------------------ 6. Hot Box ---- */
 
-test('6. Hot Box fills the area and not the byline, History stands over it, and a clearing opens on the words and not on History', async ({ page }) => {
+test('6. Hot Box fills the box\'s row, the byline included, History stands over it, and a clearing opens on the words and not on History', async ({ page }) => {
   /* Poison: the History `<p>` loses its `data-kb-over-ink` mark (the smoke is then over the button, and a pointer on it opens a clearing). */
-  /* The smoke's canvas is sized (its picture made on a frame the paused clock would not give) before the clock stops. */
-  await open(page, 'hot-box', { frozen: true, ready: () => expect.poll(() => page.evaluate(() => (document.querySelector<HTMLCanvasElement>('.kb-origin canvas.dw-hotbox-smoke')?.width ?? 0) > 0), { message: 'the smoke is sized', timeout: 15_000 }).toBe(true) });
+  /* The smoke's canvas is sized (its picture made on a frame the paused clock would not give) before the clock stops: the effect says it is settling on the box's area until its canvas has its first size (and the chunk's load is said by the engine too). */
+  await open(page, 'hot-box', { frozen: true, ready: async () => { await expect(page.locator('.kb-origin .dw-hotbox').first()).toBeAttached(); await settledPost(page, page.locator('.kb-origin .dw-hotbox').first()); } });
   const smoke = box(page).locator('canvas.dw-hotbox-smoke');
-  await fills(smoke, area(page), 'the smoke');
+  /* The smoke is the box's row's (Task 8 of docs/plans/2026-11-29-origin-row-plan.md): the byline under the band and the words, not the area alone. */
+  await fills(smoke, rowEl(page), 'the smoke');
   const fogAt = (x: number, y: number) => page.evaluate(([px, py]) => {
     const cv = document.querySelector<HTMLCanvasElement>('.kb-origin canvas.dw-hotbox-smoke');
     if (!cv || cv.width === 0) return Number.NaN;
@@ -389,32 +386,28 @@ const REST_MS = 10_000;
 /** The first seed is the one e2e/steel-chair.spec.ts pins for its own throw; the others are two of its other pins. Where a chair lands depends on the area's measured size and the words' rects, so each run's geometry is measured on the layout it ran on, and none is a number found on one machine. */
 const CHAIR_SEEDS = [101, 104, 113];
 
-async function openChair(page: Page, name: string, seed: number) {
-  /* A run's seed is the one value read as `getRandomValues(new Uint32Array(1))`, as e2e/steel-chair.spec.ts replaces it; any other read is the page's own. */
-  await page.addInitScript((given: number) => {
-    const w = window as unknown as { __seed: number };
-    const real = crypto.getRandomValues.bind(crypto);
-    crypto.getRandomValues = ((a: ArrayBufferView) => {
-      if (a instanceof Uint32Array && a.length === 1) { a[0] = given; w.__seed = given; return a; }
-      return real(a as Uint8Array);
-    }) as typeof crypto.getRandomValues;
-  }, seed);
-  await page.goto(STORY(name));
+async function openChair(page: Page, name: string, seed: number, timeout = REST_MS) {
+  /* The run's seed is named in the address (e2e/seeds.ts), as e2e/steel-chair.spec.ts names it. */
+  await page.goto(withSeeds(STORY(name), [seed]));
   await expect(box(page)).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('.dw-chair').first()).toBeAttached();
   await page.evaluate(() => document.fonts.ready);
   await area(page).scrollIntoViewIfNeeded();
-  await expect.poll(() => page.evaluate(() => {
-    const groups = [...document.querySelectorAll('.kb-origin .dw-chair-group')];
-    return groups.length === 1 && groups.every((g) => g.hasAttribute('data-rest'));
-  }), { timeout: REST_MS, message: 'one chair drawn and asleep' }).toBe(true);
+  /* The throw has entered, and then the effect says it is settling on the box's content area until every body sleeps. */
+  await expect.poll(() => page.locator('.kb-origin .dw-chair-group').count(), { timeout, message: 'one chair drawn' }).toBe(1);
+  await settledPost(page, page.locator('.kb-origin .dw-chair').first(), { timeout });
 }
 
-for (const name of ['chair', 'chair-short', 'chair-landed'] as const) {
-  for (const seed of CHAIR_SEEDS) {
+/* The ladder (Task 12) rests with the others' checks and its own room; a ladder takes longer to sleep than a chair, so its wait is the longer one. */
+for (const name of ['chair', 'chair-short', 'chair-landed', 'ladder'] as const) {
+  for (const seed of name === 'ladder' ? [101] : CHAIR_SEEDS) {
     test(`7. Steel Chair's floor and walls are the box's, and its room is the area's (${name}, seed ${seed})`, async ({ page }) => {
       /* Poison: the room put back as `[data-kb-content-area]:has(.dw-chair)::after` (it is then drawn on the opening post's body, which holds the chair by descent, and not on the box's area). */
-      await openChair(page, name, seed);
+      test.setTimeout(name === 'ladder' ? 60_000 : 30_000);
+      await openChair(page, name, seed, name === 'ladder' ? 30_000 : REST_MS);
+      const ROOM = name === 'ladder' ? roomHeightOf(['ladder']) : ROOM_HEIGHT;
+      /* Poison `room` (the ladder's): the room is the chair's again. */
+      if (POISON === 'room') await page.addStyleTag({ content: '[data-dw-chair-room]::after { height: 77px !important; }' });
       const m = await page.evaluate(() => {
         const b = document.querySelector<HTMLElement>('.kb-origin-area')!;
         const r = b.getBoundingClientRect();
@@ -450,15 +443,15 @@ for (const name of ['chair', 'chair-short', 'chair-landed'] as const) {
         expect(c.top, `chair ${i} top`).toBeGreaterThanOrEqual(m.area.top - 0.5);
         expect(c.bottom, `chair ${i} bottom: no lower than the area's bottom`).toBeLessThanOrEqual(m.area.bottom + 0.5);
         /* On the floor: no higher than the room above the bottom border. */
-        expect(m.area.bottom - c.top, `chair ${i}: top above the area's bottom, the room being ${ROOM_HEIGHT}`).toBeLessThanOrEqual(ROOM_HEIGHT + 1);
+        expect(m.area.bottom - c.top, `chair ${i}: top above the area's bottom, the room being ${ROOM}`).toBeLessThanOrEqual(ROOM + 1);
         /* Overlap by more than a pixel: a line's rect and a piece's meet at an edge by a rounding, and a font's own leading differs. */
         const covered = m.lines.filter((l) => l.left < c.right - 1 && l.right > c.left + 1 && l.top < c.bottom - 1 && l.bottom > c.top + 1);
         expect(covered, `no word is under the chair's box ${JSON.stringify(c)}`).toEqual([]);
       }
       expect.soft(m.room.display, 'the area\'s ::after is the room (a block)').toBe('block');
-      expect.soft(m.room.height, 'the room is ROOM_HEIGHT tall').toBeCloseTo(ROOM_HEIGHT, 0);
+      expect.soft(m.room.height, 'the room is the object\'s tall').toBeCloseTo(ROOM, 0);
       /* And last: at least the room's height is left between the area's last box and the end of its content (e2e/steel-chair.spec.ts `roomIsLast`). */
-      expect.soft(m.room.gap, 'room left between the last box and the end of the area\'s content').toBeGreaterThanOrEqual(ROOM_HEIGHT - 1);
+      expect.soft(m.room.gap, 'room left between the last box and the end of the area\'s content').toBeGreaterThanOrEqual(ROOM - 1);
       expect.soft(m.opening.content, `the opening post's .kb-act-main has no ::after of its own (${m.opening.height}px tall)`).toMatch(/^(none|normal)$/u);
     });
   }
@@ -987,6 +980,508 @@ test('18. after the box changes from 1440 to 390 wide, the layers fill the area 
 for (const name of ['chair-landed', 'chair-landed-phone'] as const) {
   test(`19. axe finds nothing on ${name}`, async ({ page }) => {
     await openChairAt(page, name, name === 'chair-landed' ? { width: 1440, height: 1120 } : { width: 390, height: 844 });
-    expect(await pageViolations(page)).toEqual([]);
+    expect(await violations(page)).toEqual([]);
   });
 }
+
+/* ------------------------------------------------------------------------------------------ 20. the objects ---- */
+
+/**
+ * Case 20 to 22 are Task 12 of docs/plans/2026-11-23-steel-chair-objects-design.md: a fire extinguisher's puff (Puff.tsx) fills the ORIGIN box's area, border to border,
+ * and is gone in `billowMs + holdMs + fadeMs` and 500 ms (20); a can's lid leaves the area and is seen outside it (21, the walk of e2e/steel-chair.spec.ts's lid
+ * tests, here on the stories `Can` and `Extinguisher`); and a chair, a can and an extinguisher on the box's post make the room of the tallest (22). The seed is
+ * a single pinned value, as `openChair`'s. Poisons (`KB_POISON` in the environment): `nopuff` (20: a drawImage onto a puff tile is dropped, so its canvases stay
+ * empty), `lidclip` (21: the area gets `overflow: hidden`), `room` (22: the room is the chair's again).
+ */
+const POISON = process.env.KB_POISON ?? '';
+const PUFF_MS = 600 + 400 + 4000;
+const OBJECT_SEED = 104;
+
+async function openObject(page: Page, name: string, seed = OBJECT_SEED) {
+  await page.goto(withSeeds(STORY(name), [seed]));
+  await expect(box(page)).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('.dw-chair').first()).toBeAttached();
+  await page.evaluate(() => document.fonts.ready);
+  await area(page).scrollIntoViewIfNeeded();
+}
+
+test('20. the extinguisher\'s puff is drawn in the box\'s area from its floor contact, fills it border to border, and is gone within its life and 500 ms', async ({ page }) => {
+  test.setTimeout(30_000 + PUFF_MS + 500 + 20_000);
+  if (POISON === 'nopuff') await page.addInitScript(() => { const draw = CanvasRenderingContext2D.prototype.drawImage; CanvasRenderingContext2D.prototype.drawImage = function (this: CanvasRenderingContext2D, ...a: Parameters<typeof draw>) { if (!this.canvas.classList.contains('dw-chair-puff')) draw.apply(this, a); } as typeof draw; });
+  await openObject(page, 'extinguisher');
+  const w = await watchPuff(page, '.kb-origin-area:has(.dw-chair)', 30_000, PUFF_MS + 1500);
+  console.log(`origin puff: lowest point ${w.liftAtStart.toFixed(0)} px above the area's floor border at its start, filled ${w.filledAfter.toFixed(0)} ms in, gone ${w.goneAfter.toFixed(0)} ms in`);
+  expect(w.started, 'a puff was drawn').toBe(true);
+  expect(w.liftAtStart, 'the extinguisher is on the floor when the puff starts').toBeLessThanOrEqual(FLOOR_DEPTH + 30);
+  expect(w.filledAfter, 'the puff\'s tiles fill the box\'s area border to border, with fog').toBeGreaterThanOrEqual(0);
+  expect(w.tilesOutside, 'no puff tile outside the box\'s area').toBe(0);
+  expect(w.goneAfter, 'gone, within billow, hold and fade, and 500 ms of its first tile').toBeGreaterThan(0);
+  expect(w.goneAfter).toBeLessThanOrEqual(PUFF_MS + 500);
+});
+
+test('21. the can\'s lid leaves the box\'s area and is seen outside it', async ({ page }) => {
+  /* The watcher runs on virtual frames of 1/60 s (lid-watch.ts), so a slow machine takes longer in wall time and samples the arc as densely: this only ends a hang. */
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.addInitScript(VIRTUAL_FRAMES);
+  await page.goto(withSeeds(STORY('can'), [101]));
+  if (POISON === 'lidclip') await page.addStyleTag({ content: '.kb-origin-area { overflow: hidden; }' });
+  await expect(page.locator('.dw-chair').first(), 'the card\'s chunk loaded within 30 s').toBeAttached({ timeout: 30_000 });
+  await page.evaluate(() => document.fonts.ready);
+  await area(page).scrollIntoViewIfNeeded();
+  const seen = await page.evaluate(([lidSeconds, noLidBy]) => new Promise<{ lids: number; outside: number; seen: number; gone: boolean }>((resolve) => {
+    const a = document.querySelector<HTMLElement>('.kb-origin-area:has(.dw-chair)')!;
+    const out = { lids: 0, outside: 0, seen: 0, gone: false };
+    /* The effect's own clock (Effect.tsx), read from the same virtual frames (lid-watch.ts): a frame is 1/60 s whatever the machine, so this samples the arc every 1/60 s. */
+    let last = 0, clock = 0, lidFrom = -1;
+    const clips = (el: Element): boolean => { const s = getComputedStyle(el); return s.overflowX !== 'visible' || s.overflowY !== 'visible' || /paint|strict|content/.test(s.contain) || s.clipPath !== 'none'; };
+    const tick = (t: number): void => {
+      clock += last ? (t - last) / 1000 : 0;
+      last = t;
+      const lid = a.querySelector<HTMLElement>('.dw-chair-lid');
+      if (lid && lidFrom < 0) lidFrom = clock;
+      if (lid) {
+        out.lids++;
+        const rects = [...lid.querySelectorAll('.dw-chair-piece')].map((p) => p.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0);
+        if (rects.length) {
+          const lb = { left: Math.min(...rects.map((r) => r.left)), top: Math.min(...rects.map((r) => r.top)), right: Math.max(...rects.map((r) => r.right)), bottom: Math.max(...rects.map((r) => r.bottom)) };
+          const r = a.getBoundingClientRect();
+          const ab = { left: r.left + a.clientLeft, top: r.top + a.clientTop, right: r.left + a.clientLeft + a.clientWidth, bottom: r.top + a.clientTop + a.clientHeight };
+          if (lb.right <= ab.left || lb.left >= ab.right || lb.bottom <= ab.top || lb.top >= ab.bottom) {
+            out.outside++;
+            /* Seen: what is left of its box after every clipping ancestor's padding box still has area. */
+            let kept = { ...lb };
+            for (let el = lid.parentElement; el && el !== document.documentElement; el = el.parentElement) {
+              if (!clips(el)) continue;
+              const q = el.getBoundingClientRect();
+              kept = { left: Math.max(kept.left, q.left + el.clientLeft), top: Math.max(kept.top, q.top + el.clientTop), right: Math.min(kept.right, q.left + el.clientLeft + el.clientWidth), bottom: Math.min(kept.bottom, q.top + el.clientTop + el.clientHeight) };
+            }
+            if (kept.right - kept.left > 1 && kept.bottom - kept.top > 1) out.seen++;
+          }
+        }
+      } else if (out.lids > 0) { out.gone = true; resolve(out); return; }
+      /* Stop once the lid has had its whole arc and some frames over, or when none has appeared by `noLidBy` of the effect's time. */
+      if (lidFrom < 0 ? clock > noLidBy : clock - lidFrom > lidSeconds + 0.5) { resolve(out); return; }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    (window as unknown as { __releaseFrames: () => void }).__releaseFrames();
+  }), [LID_SECONDS, NO_LID_BY_S] as const);
+  console.log(`origin can: ${seen.lids} frames with a lid, ${seen.outside} wholly outside the area, ${seen.seen} of them seen`);
+  expect(seen.lids, 'a lid was drawn').toBeGreaterThan(0);
+  expect(seen.outside, 'the lid was wholly outside the box\'s area at some frame').toBeGreaterThan(0);
+  expect(seen.seen, 'and seen there, cut away by no ancestor').toBeGreaterThan(0);
+  expect(seen.gone, 'and gone when its arc is done').toBe(true);
+});
+
+test('22. a chair, a can and an extinguisher on the box\'s post: the area\'s room is the tallest\'s', async ({ page }) => {
+  await openObject(page, 'mixed-three', 101);
+  await expect.poll(() => page.evaluate(() => document.querySelectorAll('.kb-origin-area .dw-chair-group').length), { timeout: 20_000, message: 'the three objects are drawn' }).toBe(3);
+  if (POISON === 'room') await page.addStyleTag({ content: '[data-dw-chair-room]::after { height: 77px !important; }' });
+  const room = await page.evaluate(() => {
+    const a = document.querySelector<HTMLElement>('.kb-origin-area:has(.dw-chair)')!;
+    return { marked: a.hasAttribute('data-dw-chair-room'), height: parseFloat(getComputedStyle(a, '::after').height), groups: a.querySelectorAll('.dw-chair-group').length };
+  });
+  expect(room.marked, 'the box\'s area carries the room').toBe(true);
+  expect(room.groups, 'three objects are drawn').toBe(3);
+  expect(room.height, 'the room is roomHeightOf(chair, can, extinguisher)').toBeCloseTo(roomHeightOf(['chair', 'can', 'extinguisher']), 0);
+});
+
+/**
+ * 23. It's Curtains in the ORIGIN box (docs/plans/2026-11-23-its-curtains-plan.md, Task 8; story `InTheOriginBox`, instances/divided-world/ui/its-curtains/): the curtain over the post the box shows is the box's row's cover
+ * (docs/plans/2026-11-29-origin-row-design.md, decision 2), so it fills everything under the band, border to border (the band stays uncovered), the words under it cannot be pressed or tabbed to, and a press opens it.
+ * Poison: the curtain sized to the words' unbordered box, or drawn over the whole box (the band included).
+ */
+test("23. It's Curtains: the curtain fills the box's row under its band, and a press opens it", async ({ page }) => {
+  await page.goto('/?fixture=boards&story=boards-28-it-s-curtains--in-the-origin-box');
+  await expect(box(page)).toBeVisible({ timeout: 20_000 });
+  await page.evaluate(() => document.fonts.ready);
+  const button = rowEl(page).locator('.dw-curtain-button');
+  await expect(button).toBeVisible();
+  /* Fills the row: its padding box, within a pixel on each side, and the band is clear of it. */
+  await fills(rowEl(page).locator('.dw-curtain'), rowEl(page), 'the curtain');
+  expect((await borderBox(button)).top, "the curtain starts under the band's bottom").toBeGreaterThanOrEqual((await borderBox(band(page))).bottom - 1);
+  /* Shut: what is under it is inert, and the curtain is what a pointer finds over the row's middle. */
+  const middle = await centerOf(rowEl(page));
+  expect(await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest('.dw-curtain-button') !== null, [middle.x, middle.y] as const), "the curtain is on top at the row's middle").toBe(true);
+  await expect(rowEl(page).locator('[inert]').first()).toBeAttached();
+  /* A press opens it: the curtain goes, and the words are there to press. */
+  await page.mouse.click(middle.x, middle.y);
+  await expect(rowEl(page).locator('.dw-curtain')).toHaveCount(0, { timeout: 5000 });
+  await expect(rowEl(page).locator('[inert]')).toHaveCount(0);
+  await expect(area(page).getByText('I would like to formally announce').first()).toBeVisible();
+});
+
+/**
+ * Cases 24 to 28 (26b with them) are Task 14 of docs/plans/2026-11-27-season-two-cards-plan.md: Season Two's cards on the post the box shows live (stories `HeadsWillRoll`, `ConsoleSlog`, `TuneItOut`, `AdFlock` and `PresentForYou` of
+ * instances/divided-world/ui/OriginEffects.board.stories.tsx). The post in the box has no row and no reaction row, so each card's effect fills the box's content area, `div.kb-origin-area`, as it fills a post's body in a thread.
+ */
+const SEASON_TWO = (name: string) => `/?fixture=boards&story=boards-26-origin-effects--${name}`;
+const openSeasonTwo = async (page: Page, name: string) => {
+  await page.goto(SEASON_TWO(name));
+  await expect(box(page)).toBeVisible({ timeout: 20_000 });
+  await expect(area(page)).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+};
+/** A story's box, with no wait for its area: a shut fold's row is hidden, and the area with it. */
+const openBox = async (page: Page, name: string) => {
+  await page.goto(SEASON_TWO(name));
+  await expect(box(page)).toBeVisible({ timeout: 20_000 });
+  await page.evaluate(() => document.fonts.ready);
+};
+
+/** The row, and the poison that moves it. */
+const rowEl = (page: Page) => box(page).locator(':scope > .kb-origin-row');
+/**
+ * The row's cover, once its card's Cover has landed. A card's Cover is lazy, and until it loads the cover host draws a plain stand-in
+ * (`.kb-row-cover-wait`, engine/ui/thread/cover.tsx) that is a `.kb-row-cover` too: a count of covers passes on it, a press on it opens nothing, and the
+ * card's Cover, when it lands, sets the row's height (Tune It Out's by 6.4 px, the chair's floor room by 57). So a case that measures or presses the cover
+ * waits for the stand-in to go (issues #1421 and #1425: on a loaded runner the chunk landed in the middle of the measurement).
+ */
+async function coverLanded(page: Page, kind = '.kb-row-cover') {
+  const cover = rowEl(page).locator(`:scope > ${kind}`);
+  await expect(cover).toHaveCount(1);
+  await expect(cover.locator(':scope > .kb-row-cover-wait'), "the card's Cover has landed").toHaveCount(0, { timeout: 10_000 });
+  return cover;
+}
+const PLAY = (n: string) => `00000000-0000-4000-8000-0000000002${n}`;
+
+/**
+ * 24. Heads Will Roll: the starfield fills the box's area border to border, the words stand over it, and the heads the box's post carries (the box's post has a deck, since a reader can react to it there) orbit inside the area and
+ * never past its borders, over a run of frames, and do move.
+ * Poison: the ground sized to the words' own box, or a head that leaves the area.
+ */
+test("24. Heads Will Roll: the space fills the box's area, the words are over it, and the heads stay inside it", async ({ page }) => {
+  await openSeasonTwo(page, 'heads-will-roll');
+  /* The defect (KB_POISON=season-two): the ground drawn at half the area's width. Fails at "the starfield's ground fills the area". */
+  if (POISON === 'season-two') { await area(page).locator('.dw-hwr-ground').waitFor({ state: 'attached' }); await page.evaluate(() => { document.querySelector<HTMLElement>('.kb-origin-area .dw-hwr-ground')!.style.width = '50%'; }); }
+  await fills(area(page).locator('.dw-hwr-ground'), area(page), "the starfield's ground");
+  await fills(area(page).locator('.dw-hwr-heads'), area(page), "the heads' layer");
+  await expect(area(page).locator('.dw-hwr-head')).toHaveCount(3);
+  const words = area(page).getByText('The physics in the original engine').first();
+  await expect(words).toBeVisible();
+  expect(await words.evaluate((el) => { const g = el.closest('.dw-hwr')!.querySelector('.dw-hwr-ground')!; return Boolean(g.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING); }), 'the words come after the ground, so they are over it').toBe(true);
+  /* Sampled each frame for two seconds, in the page: every head's box is inside the area's padding box, and the heads were somewhere else by the end. */
+  /* The defect (KB_POISON=season-two-head): one head held past the area's left border each frame. Fails at "no head crosses the area's borders". */
+  if (POISON === 'season-two-head') { await area(page).locator('.dw-hwr-head').first().waitFor(); await page.evaluate(() => { const head = document.querySelector<HTMLElement>('.kb-origin-area .dw-hwr-head')!; const hold = () => { head.style.transform = 'translate(-60px, -10px)'; requestAnimationFrame(hold); }; requestAnimationFrame(hold); }); }
+  const run = await sampleHeads(page, '.kb-origin-area', 2000);
+  expect(run.worst, 'no head crosses the area\'s borders (px past, worst frame)').toBeLessThanOrEqual(1);
+  expect(run.moved, 'the heads move').toBeGreaterThan(2);
+});
+
+/**
+ * 25. Console Slog: the terminal's ground and its scanlines fill the box's area, the post is not printed until it is typed, and a press on the terminal types it a character at a time.
+ * Poison: the ground sized to the words' own box, or the words in the box showing untyped.
+ */
+test("25. Console Slog: the terminal fills the box's area, and a press on it types a character", async ({ page }) => {
+  await openSeasonTwo(page, 'console-slog');
+  /* The defect (KB_POISON=season-two): the ground drawn short of the area's bottom. Fails at "the terminal's ground fills the area". */
+  if (POISON === 'season-two') { await area(page).locator('.dw-slog-ground').waitFor({ state: 'attached' }); await page.evaluate(() => { document.querySelector<HTMLElement>('.kb-origin-area .dw-slog-ground')!.style.height = '40px'; }); }
+  await fills(area(page).locator('.dw-slog-ground'), area(page), "the terminal's ground");
+  await fills(area(page).locator('.dw-slog-scan'), area(page), "the terminal's scanlines");
+  const out = area(page).locator('[data-kb-slog-out]');
+  const typed = () => slogTyped(out);
+  expect(await typed(), 'nothing is typed before a press').toBe(0);
+  await area(page).locator('.dw-slog-bar').click();
+  await expect.poll(typed, { message: 'a press types a character' }).toBe(1);
+});
+
+/**
+ * 26. Tune It Out: the set is the box's row's cover (docs/plans/2026-11-29-origin-row-design.md, decision 2), so it stands over everything under the band, border to border, and nothing of it past a border. A set needs a screen and its dials,
+ * so while it is up the host gives the area room (`data-dw-tune-room`, 14rem, 22rem on a phone) and takes it back when the set opens; a short post's set no longer stands out past the row's bottom border.
+ * Poison (KB_POISON=season-two): the overlay held 600 px tall, past the row. */
+test("26. Tune It Out: the set fills the box's row, border to border, and nothing of it stands past a border", async ({ page }) => {
+  await openBox(page, 'tune-it-out');
+  await expect(rowEl(page).locator('.dw-tune')).toBeVisible();
+  /* The defect (KB_POISON=season-two): the set stands 60 px past the area's bottom, as it did with a short post. Fails at "the set fills the area". */
+  if (POISON === 'season-two') await page.evaluate(() => { document.querySelector<HTMLElement>('.kb-origin-row .dw-tune')!.style.minHeight = '600px'; });
+  await fills(rowEl(page).locator('.dw-tune'), rowEl(page), 'the set');
+  /* The set is its screen and its panel, side by side: together they are the row's three borders (top, bottom and the screen's left, the panel's right) with nothing between them. */
+  const a = await padBox(rowEl(page));
+  const screen = await borderBox(rowEl(page).locator('.dw-tune-screen'));
+  const panel = await borderBox(rowEl(page).locator('.dw-tune-panel'));
+  expect(Math.abs(screen.left - a.left) <= 1 && Math.abs(panel.right - a.right) <= 1, "the screen and the panel reach the row's left and right borders").toBe(true);
+  expect(Math.abs(screen.top - a.top) <= 1 && Math.abs(panel.top - a.top) <= 1 && Math.abs(screen.bottom - a.bottom) <= 1 && Math.abs(panel.bottom - a.bottom) <= 1, "the screen and the panel are the row's height").toBe(true);
+  expect(Math.abs(screen.right - panel.left), 'and meet each other').toBeLessThanOrEqual(1);
+  /* Everything of the set, the dials and the lamp among it, is inside the row's borders. */
+  for (const part of await rowEl(page).locator('.dw-tune-knob, .dw-tune-lamp, .dw-tune-screen').all()) {
+    const r = await borderBox(part);
+    expect(r.left >= a.left - 1 && r.top >= a.top - 1 && r.right <= a.right + 1 && r.bottom <= a.bottom + 1, `a part of the set (${await part.getAttribute('class')}) is inside the row`).toBe(true);
+  }
+});
+
+/**
+ * 26b. Tune It Out: the area under the set is inert and the set is what a pointer finds over the whole row, the box has no reaction row and so the screen's picture holds none, and turning both dials onto the reader's station opens the post.
+ * Poison: a picture that holds a reaction row, or a lock that leaves the set standing.
+ */
+test('26b. Tune It Out: the words under the set are inert, the picture is the words alone, and locking the set opens the post', async ({ page }) => {
+  await openBox(page, 'tune-it-out');
+  const set = rowEl(page).locator('.dw-tune');
+  await expect(set).toBeVisible();
+  const middle = await centerOf(rowEl(page));
+  expect(await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest('.dw-tune') !== null, [middle.x, middle.y] as const), "the set is on top at the row's middle").toBe(true);
+  const words = rowEl(page).locator(':scope > .kb-origin-area');
+  expect(await words.getAttribute('inert'), 'the words under the set are inert').not.toBeNull();
+  /* The band is not: the pass stops at the row. */
+  expect(await band(page).evaluate((el) => el.closest('[inert]') !== null), 'the band is not').toBe(false);
+  if (POISON === 'season-two') await page.evaluate(() => document.querySelector('.kb-origin-row .dw-tune-pic')!.insertAdjacentHTML('beforeend', '<div class="kb-reactions"></div>'));
+  expect(await box(page).locator('.kb-reactions, .kb-postbit').count(), 'the box has no reaction row').toBe(0);
+  expect(await rowEl(page).locator('[data-dw-pic] .kb-reactions, [data-dw-pic] .kb-postbit').count(), "the screen's picture holds no row").toBe(0);
+  expect(await rowEl(page).locator('[data-dw-pic]').first().evaluate((el) => el.textContent ?? ''), "the screen's picture is the post's words").toContain('The physics in the original engine');
+  await lockTheSet(page, set, PLAY('03'));
+  await expect(rowEl(page).locator('.dw-tune'), 'locking opens the set').toHaveCount(0, { timeout: 10_000 });
+  await expect(words).not.toHaveAttribute('inert');
+  await expect(words.getByText('The physics in the original engine').first()).toBeVisible();
+});
+
+/**
+ * 27. AdFlock: the row's layer (`div.kb-row-layer`, case 29) holds the flock's own layer, which is the row plus the card's overhang (14 px, `adFlock.overhang`) on each side and clips there; the windows are dealt inside it and none past it.
+ * The overhang is the card's own in a row (instances/divided-world/ui/adflock/Effect.tsx). The box's row sits under its band, which stays in view (design, decision 2), so the layer starts at the row's top edge, never over the band; on the other three sides it hangs out
+ * 0 to 15 px, bounded by the opening post the box is inside.
+ * Poison: an overhang of 40 px, which the card never has.
+ */
+test("27. AdFlock: the flock's layer is the box's row plus the card's overhang, with its windows inside it", async ({ page }) => {
+  await openBox(page, 'ad-flock');
+  const layer = rowEl(page).getByRole('group', { name: 'Pop-up ads' });
+  const windows = rowEl(page).getByRole('dialog');
+  if (POISON === 'season-two') { await layer.waitFor({ state: 'attached' }); await page.evaluate(() => { const el = document.querySelector<HTMLElement>('.kb-origin-row .dw-adflock-layer')!; el.style.inset = '-40px'; el.style.width = 'auto'; el.style.height = 'auto'; }); }
+  await expect.poll(() => windows.count(), { message: 'a flock is dealt' }).toBeGreaterThan(0);
+  expect(await layer.evaluate((el) => getComputedStyle(el).overflow), 'the layer clips its windows at its frame').toBe('hidden');
+  const r = await borderBox(rowEl(page));
+  const l = await borderBox(layer);
+  const head = await borderBox(band(page));
+  expect(l.top, `the flock's layer starts at or below the band's bottom edge (layer ${l.top.toFixed(1)}, band ${head.bottom.toFixed(1)})`).toBeGreaterThanOrEqual(head.bottom - 1);
+  expect(Math.abs(l.top - r.top), "the layer's top is the row's: no overhang above").toBeLessThanOrEqual(1);
+  const out: Record<'left' | 'right' | 'bottom', number> = { left: r.left - l.left, right: l.right - r.right, bottom: l.bottom - r.bottom };
+  for (const k of ['left', 'right', 'bottom'] as const) {
+    expect(out[k], `the flock's layer's ${k} hangs outward of the row's, never inset`).toBeGreaterThanOrEqual(-0.5);
+    expect(out[k], `the flock's layer's ${k} hangs at most the overhang (14 px) past the row's`).toBeLessThanOrEqual(15);
+  }
+  for (const win of await windows.all()) {
+    const w = await borderBox(win);
+    expect(w.left >= l.left - 1 && w.top >= l.top - 1 && w.right <= l.right + 1 && w.bottom <= l.bottom + 1, "every window lies inside the flock's layer").toBe(true);
+  }
+});
+
+/**
+ * 28. Present For You: the box is a small block inside the area after the words, whole within its borders, "A present for" the author with no Open for a reader who is not the author.
+ * Poison: the box drawn outside the area, or an Open button for a reader who did not write the post.
+ */
+test("28. Present For You: the box stands inside the box's area after the words, and a reader who is not the author sees no Open", async ({ page }) => {
+  await openSeasonTwo(page, 'present-for-you');
+  const present = area(page).getByLabel('A present for Kooper Trooper');
+  await expect(present).toBeVisible();
+  const a = await padBox(area(page));
+  const p = await borderBox(present);
+  for (const k of ['left', 'top'] as const) expect(p[k], `the present's ${k} is inside the area`).toBeGreaterThanOrEqual(a[k] - 1);
+  for (const k of ['right', 'bottom'] as const) expect(p[k], `the present's ${k} is inside the area`).toBeLessThanOrEqual(a[k] + 1);
+    /* The defect (KB_POISON=season-two): an Open shown to a reader who did not write the post. Fails at the count of Open buttons. */
+  if (POISON === 'season-two') await page.evaluate(() => { const b = document.createElement('button'); b.textContent = 'Open'; document.querySelector('.kb-origin-area .dw-present-words')!.append(b); });
+  await expect(present.getByRole('button', { name: 'Open' })).toHaveCount(0);
+  const words = await borderBox(area(page).getByText('Anyway the new level editor is fine').first());
+  expect(p.top, 'the present is under the words').toBeGreaterThanOrEqual(words.bottom - 1);
+});
+
+/**
+ * Cases 29 to 33 are Task 8 of docs/plans/2026-11-29-origin-row-plan.md: the ORIGIN box's row (decision 2 of docs/plans/2026-11-29-origin-row-design.md), `div.kb-origin-row`, everything under the band. A cover (It's Curtains,
+ * Tune It Out), a layer (AdFlock) or a fold's bar is the row's, starting at the band's bottom edge and filling the box's other three borders; the band is never covered, so its link is pressable while the row is shut. Stories `Curtains`,
+ * `CurtainsPhone`, `TuneItOut`, `AdFlock`, `Fold`, `FoldPhone`, `CurtainsOverChair` and `FoldLanded`. The poison, `KB_POISON=origin-row`, is the row drawn 20 px off the box's left border (the stand-in's footprint, which was the content area's), and the
+ * folds' red run needs none: the bar drawn at its words' width, as a rule written for a bar in a post's body drew it in the box, is a defect these cases found.
+ */
+const ROW_STORIES = [
+  ['curtains', { width: 1440, height: 1120 }, '.kb-row-cover'],
+  ['curtains-phone', { width: 390, height: 844 }, '.kb-row-cover'],
+  ['tune-it-out', { width: 1440, height: 1120 }, '.kb-row-cover'],
+  ['ad-flock', { width: 1440, height: 1120 }, '.kb-row-layer'],
+] as const;
+
+/** The box's own borders: its padding box, inside the 1 px frame. */
+const boxInside = (page: Page) => padBox(box(page));
+const poisonRow = (page: Page) => POISON === 'origin-row' ? page.addStyleTag({ content: '.kb-origin-row { margin-left: 20px !important; }' }) : Promise.resolve();
+
+/**
+ * 29. The row is under the band and out to the box's other three borders, and the cover (or layer) is the row's rect, within 1 px.
+ * Poison: the row off the left border, or a cover sized to the content area (as the stand-in was), which is shorter than the row by the byline.
+ */
+for (const [name, size, kind] of ROW_STORIES) {
+  test(`29. ${name}: the cover is the row's, from the band's bottom edge to the box's other three borders`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await openBox(page, name);
+    await poisonRow(page);
+    const cover = await coverLanded(page, kind);
+    /* The cover has landed; the box's content area says it is settling until the set has taken its place in the row (CoverProps.settling), and the row is read after that, not after a guess (#1425). */
+    await settledPost(page, area(page).first());
+    const r = await borderBox(rowEl(page));
+    const c = await borderBox(cover);
+    const inside = await boxInside(page);
+    const head = await borderBox(band(page));
+    expect(Math.abs(r.top - head.bottom), "the row starts at the band's bottom edge").toBeLessThanOrEqual(1);
+    for (const k of ['left', 'right', 'bottom'] as const) expect(Math.abs(r[k] - inside[k]), `the row's ${k} is the box's`).toBeLessThanOrEqual(1);
+    for (const k of SIDES) expect(Math.abs(c[k] - r[k]), `the cover's ${k} is the row's (cover ${c[k].toFixed(1)}, row ${r[k].toFixed(1)})`).toBeLessThanOrEqual(1);
+    /* The cover is the whole of what is under the band: the area and the byline are inside it. */
+    const a = await borderBox(area(page).first());
+    expect(a.bottom, "the area ends inside the cover's bottom").toBeLessThanOrEqual(c.bottom + 1);
+  });
+}
+
+/**
+ * 30. The band is never covered: its link is not inert and a press at its middle lands on it, while the row is shut.
+ * Poison (KB_POISON=origin-row): the band made inert; a cover that took the band would fail here by an inert band or another element on top.
+ */
+for (const [name, size] of ROW_STORIES) {
+  test(`30. ${name}: the band's link is pressable while the row is shut`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await openBox(page, name);
+    /* Poison (KB_POISON=origin-row): the band made inert, as a cover that took it would. Fails at "the band is not inert". */
+    if (POISON === 'origin-row') await page.evaluate(() => document.querySelector('.kb-origin-head')!.setAttribute('inert', ''));
+    const link = band(page).getByRole('link').first();
+    await expect(link).toBeVisible();
+    expect(await link.evaluate((el) => el.closest('[inert]') !== null), 'the band is not inert').toBe(false);
+    expect(await link.evaluate((a) => { const r = a.getClientRects()[0]!; const el = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2); return el !== null && el.closest('a') === a; }), "a press at the middle of the link's first line lands on the link").toBe(true);
+  });
+}
+
+const FOLD_STORIES = [['fold', { width: 1440, height: 1120 }], ['fold-phone', { width: 390, height: 844 }]] as const;
+const foldBar = (page: Page) => box(page).locator('.kb-fold-bar');
+const foldToggle = (page: Page) => box(page).locator('.kb-fold-toggle');
+
+/**
+ * 31. A shut fold's row is hidden, and the bar is the box's: it starts at the band's bottom edge and spans the box's sides.
+ * Poison: none needed. The bar drawn at its words' width fails here, which the rule for a bar in a post's body (thread.css) did to the box's.
+ */
+for (const [name, size] of FOLD_STORIES) {
+  test(`31. ${name}: the shut row is hidden, and the bar spans the box from the band's bottom edge`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await openBox(page, name);
+    await expect(foldBar(page)).toBeVisible();
+    await expect(rowEl(page)).toBeHidden();
+    const r = await borderBox(rowEl(page));
+    expect(r.right - r.left, 'the shut row has no width').toBe(0);
+    expect(r.bottom - r.top, 'and no height').toBe(0);
+    const b = await borderBox(foldBar(page));
+    const inside = await boxInside(page);
+    const head = await borderBox(band(page));
+    expect(Math.abs(b.top - head.bottom), "the bar starts at the band's bottom edge").toBeLessThanOrEqual(1);
+    expect(Math.abs(b.left - inside.left), "the bar's left is the box's").toBeLessThanOrEqual(1);
+    expect(Math.abs(b.right - inside.right), `the bar's right is the box's (bar ${b.right.toFixed(1)}, box ${inside.right.toFixed(1)})`).toBeLessThanOrEqual(1);
+    expect(Math.abs(b.bottom - inside.bottom), "and the bar is the box's last thing, to its bottom border").toBeLessThanOrEqual(1);
+    const link = band(page).getByRole('link').first();
+    expect(await link.evaluate((el) => el.closest('[inert]') !== null), 'the band is not inert').toBe(false);
+    expect(await link.evaluate((a) => { const r = a.getClientRects()[0]!; return document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2)?.closest('a') === a; }), "the band's link is pressable under the shut fold").toBe(true);
+    expect((await foldBar(page).locator('.kb-mark').count()), "the box's bar draws no marks: the band carries them").toBe(0);
+  });
+}
+
+/**
+ * 32. A press on the bar opens the row; under full motion the box's content area carries `data-kb-settling` during the unfold, and under Motion Off it is never set and the row is there at once.
+ * Poison: a box whose unfold never marks its root (no motion), or Motion Off that still marks it.
+ */
+for (const [motion, moves] of [['full', true], ['reduce', false]] as const) {
+  test(`32. fold: a press to open ${moves ? 'marks the box content area while it unfolds' : 'never marks the box content area, and the row is open at once'} (motion ${motion})`, async ({ page }) => {
+    await openBox(page, 'fold');
+    /* The fold's own mark is what is watched, so nothing else may hold the area's mark at the press: the fold card's lazy chunk says busy on the area while it loads (engine/ui/cards/Loading.tsx), and a mark already on is no change for the watcher below. */
+    await settledPost(page, area(page).first());
+    /* Poison (KB_POISON=origin-row): Motion Off asked for in the full case (no unfold is marked), and a mark set by hand in the Off case (a box marked with nothing moving). */
+    await page.evaluate((m) => document.documentElement.setAttribute('data-kb-motion', m), POISON === 'origin-row' && moves ? 'reduce' : motion);
+    await page.evaluate(() => {
+      const w = window as unknown as { __moving: string[] };
+      w.__moving = [];
+      new MutationObserver((records) => { for (const r of records) if ((r.target as Element).hasAttribute('data-kb-settling')) w.__moving.push((r.target as Element).className); }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['data-kb-settling'] });
+    });
+    const before = (await borderBox(box(page))).bottom;
+    if (POISON === 'origin-row' && !moves) await page.evaluate(() => document.querySelector('.kb-origin-area')!.setAttribute('data-kb-settling', ''));
+    await foldToggle(page).click();
+    await expect(rowEl(page)).toBeVisible();
+    if (!moves) expect(await rowEl(page).evaluate((el) => el.getBoundingClientRect().height), 'the row is open by the next frame').toBeGreaterThan(20);
+    await expect.poll(() => page.evaluate(() => document.querySelector('[data-kb-settling]') !== null), { message: 'the unfold ends', timeout: 10_000 }).toBe(false);
+    const seen = await page.evaluate(() => ({ marks: (window as unknown as { __moving: string[] }).__moving, left: document.querySelector('[data-kb-settling]') !== null }));
+    if (moves) expect(seen.marks.some((c) => c.includes('kb-origin-area')), `the box's content area carried data-kb-settling during the unfold (saw ${JSON.stringify(seen.marks)})`).toBe(true);
+    else expect(seen.marks, 'nothing carried data-kb-settling').toEqual([]);
+    expect(seen.left, 'and nothing is left on it at rest').toBe(false);
+    expect((await borderBox(box(page))).bottom, 'the box grew by the row').toBeGreaterThan(before + 40);
+  });
+}
+
+/**
+ * 33. Steel Chair under a curtain: the box is as tall after the curtain opens as before (decision 7: the floor's room is made while covered).
+ * Poison: the room made only once the curtain is open, which grows the box by what the floor needs.
+ */
+test('33. curtains-over-chair: the box is as tall a second after the curtain opens as it was shut', async ({ page }) => {
+  await openBox(page, 'curtains-over-chair');
+  const cover = await coverLanded(page);
+  await settled(page, { loops: true });
+  /* The chair's effect is attached under the curtain, and says it is settling on the box's content area until the floor's room is made (decision 7); the shut box is read after that (#1421). */
+  await expect(page.locator('.kb-origin .dw-chair').first()).toBeAttached();
+  await settledPost(page, area(page).first());
+  const h0 = await borderBox(box(page)).then((b) => b.bottom - b.top);
+  const m = await centerOf(area(page));
+  await page.mouse.click(m.x, m.y);
+  await expect(cover).toHaveCount(0, { timeout: 5000 });
+  if (POISON === 'origin-row') await page.evaluate(() => { document.querySelector<HTMLElement>('.kb-origin')!.style.paddingBottom = '40px'; });
+  await page.waitForTimeout(1000);
+  const after = await borderBox(box(page));
+  expect(Math.abs(after.bottom - after.top - h0), `the box's height, shut ${h0.toFixed(1)}, a second after the open ${(after.bottom - after.top).toFixed(1)}`).toBeLessThanOrEqual(1);
+});
+
+/**
+ * 33b. A fold a moment shows: the box's band says "as it landed", and the bar is drawn from the moment, under the band, over the box's width, with the row shut.
+ * Poison (KB_POISON=origin-row): the moment's bar hidden, as a moment that drew the stand-in (no bar of the row's) has none. Fails at the bar being visible.
+ */
+test("33b. fold-landed: the band says it is the moment, and the bar is drawn from the moment's play", async ({ page }) => {
+  await openBox(page, 'fold-landed');
+  if (POISON === 'origin-row') await page.addStyleTag({ content: '.kb-origin .kb-fold-bar { display: none !important; }' });
+  await expect(band(page)).toContainText(/as it landed/iu);
+  await expect(foldBar(page)).toBeVisible();
+  await expect(rowEl(page)).toBeHidden();
+  const b = await borderBox(foldBar(page));
+  const inside = await boxInside(page);
+  const head = await borderBox(band(page));
+  expect(Math.abs(b.top - head.bottom), "the bar starts at the band's bottom edge").toBeLessThanOrEqual(1);
+  expect(Math.abs(b.left - inside.left) <= 1 && Math.abs(b.right - inside.right) <= 1, `the bar spans the box (bar ${b.left.toFixed(1)} to ${b.right.toFixed(1)}, box ${inside.left.toFixed(1)} to ${inside.right.toFixed(1)})`).toBe(true);
+  await expect(foldToggle(page)).toHaveAttribute('aria-expanded', 'false');
+  await foldToggle(page).click();
+  await expect(rowEl(page)).toBeVisible();
+  await expect(band(page)).toContainText(/as it landed/iu);
+});
+
+/**
+ * 33c. A live box opened to As it landed (issue #1391): the box shows its post live, with the curtain that ended not drawn; As it landed from its marks draws the moment's curtain over the row, and Esc takes it away.
+ * Poison (KB_POISON=origin-row): the moment's cover removed, as a box that gave the moment's effects the live row's context (which has none) draws no cover. Fails at the cover over the row.
+ */
+test("33c. curtains-landed: As it landed from the marks draws the moment's curtain over the live box's row", async ({ page }) => {
+  await openBox(page, 'curtains-landed');
+  await expect(rowEl(page).locator(':scope > .kb-row-cover'), 'the curtain ended live').toHaveCount(0);
+  await box(page).getByRole('button', { name: /, 1 play/u }).first().click();
+  const lens = page.getByRole('dialog', { name: 'Cards on this post' });
+  await lens.getByRole('button', { name: /^1 play · Spritey/u }).click();
+  await lens.getByRole('button', { name: 'As it landed' }).click();
+  if (POISON === 'origin-row') await page.addStyleTag({ content: '.kb-origin .kb-row-cover { display: none !important; }' });
+  const cover = rowEl(page).locator(':scope > .kb-row-cover');
+  await expect(cover).toHaveCount(1);
+  await expect(cover).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(rowEl(page).locator(':scope > .kb-row-cover')).toHaveCount(0);
+});
+
+/**
+ * 33d. The tag of a moment shown in a live box stands over the moment's own ring. Opened to As it landed from the box's marks, the box's area is no post's body, so no date bar lends the tag a hang:
+ * it stands in the moment's flow, unhung, and thread.css lifts what carries `data-kb-over-ink` inside a content area to z-index 2, under the ring's 3, which then paints its edge and glow over the tag
+ * (and its Reset and Back to now). The tag's own rule (moment.css) holds it at the ring's level, hung or not.
+ * Poison: the tag's rule that lifts it in a content area taken away (it then reads thread.css's 2).
+ */
+test("33d. curtains-landed: the unhung tag of the moment stands at or over its ring", async ({ page }) => {
+  await openBox(page, 'curtains-landed');
+  await box(page).getByRole('button', { name: /, 1 play/u }).first().click();
+  const lens = page.getByRole('dialog', { name: 'Cards on this post' });
+  await lens.getByRole('button', { name: /^1 play · Spritey/u }).click();
+  await lens.getByRole('button', { name: 'As it landed' }).click();
+  const tag = box(page).locator('.kb-moment-tag');
+  await expect(tag).toHaveCount(1);
+  await expect(tag, 'no date bar hangs it in a box').not.toHaveAttribute('data-kb-hung', /.*/u);
+  const z = await box(page).evaluate((el) => {
+    const level = (q: string) => { const n = parseInt(getComputedStyle(el.querySelector(q)!).zIndex, 10); return Number.isNaN(n) ? 0 : n; };
+    return { tag: level('.kb-moment-tag'), ring: level('.kb-moment-ring') };
+  });
+  expect(z.ring, 'the ring is lifted').toBeGreaterThan(0);
+  expect(z.tag, `the tag's z-index (${z.tag}) is at least the ring's (${z.ring})`).toBeGreaterThanOrEqual(z.ring);
+});

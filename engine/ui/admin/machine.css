@@ -4,30 +4,31 @@
  * (engine/ui/glass/board.test.tsx reads this file); every color is a glass token. On the Phone board's layout each row is a plate: the slot, its name and
  * its arrows on one line, the availability and the price under it, the Boss's move under those.
  */
+/* world: glass */
+
 .kb-machine-admin {
-  padding-top: 32px;
-  padding-bottom: 40px;
+  padding-top: var(--kb-glass-space-xl);
+  padding-bottom: var(--kb-glass-space-2xl);
 }
 
 .kb-machine-lead {
   max-width: 900px;
-  margin: 8px 0 0;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 600;
-  line-height: 1.5;
+  margin: var(--kb-glass-space-xs) 0 0;
+  font-size: var(--kb-glass-type-body-size);
+  line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text-2);
 }
 
 .kb-machine-note {
   margin: 0;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 500;
-  line-height: 1.5;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-quiet);
+  line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text-2);
 }
 
 .kb-machine-calm {
-  margin-top: 34px;
+  margin-top: var(--kb-glass-space-xl);
 }
 
 .kb-machine-table {
@@ -38,11 +39,11 @@
 }
 
 .kb-machine-table thead th {
-  padding-bottom: 12px;
+  padding-bottom: var(--kb-glass-space-s);
   text-align: left;
-  font-size: var(--kb-glass-size-label);
-  font-weight: 800;
-  letter-spacing: 2.5px;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-wide);
   text-transform: uppercase;
   color: var(--kb-glass-neon-text);
 }
@@ -53,7 +54,7 @@
 
 .kb-machine-table td,
 .kb-machine-table tbody th {
-  padding: 1px 12px 1px 0;
+  padding: 1px var(--kb-glass-space-s) 1px 0;
   text-align: left;
   vertical-align: middle;
 }
@@ -65,9 +66,9 @@
 .kb-machine-table thead th:nth-child(5) { width: 170px; }
 
 .kb-machine-table td.kb-machine-code {
-  padding-block: 8px;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 800;
+  padding-block: var(--kb-glass-space-xs);
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-strong);
   color: var(--kb-glass-ready-text);
 }
 
@@ -76,43 +77,43 @@
 }
 
 .kb-machine-order > * + * {
-  margin-left: 8px;
+  margin-left: var(--kb-glass-space-xs);
 }
 
 .kb-machine-item {
-  font-size: var(--kb-glass-size-body);
-  font-weight: 700;
-  line-height: 1.15;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-strong);
+  line-height: var(--kb-glass-leading-snug);
 }
 
 .kb-machine-kind {
   display: block;
-  font-size: var(--kb-glass-size-label);
-  font-weight: 500;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-quiet);
   color: var(--kb-glass-text-2);
 }
 
 .kb-machine-retired {
   display: inline-block;
-  margin-top: 2px;
-  padding: 0 6px;
+  margin-top: var(--kb-glass-space-3xs);
+  padding: 0 var(--kb-glass-space-xs);
   border: 1px solid var(--kb-glass-text-2);
   border-radius: 4px;
-  font-size: var(--kb-glass-size-label);
-  font-weight: 600;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-regular);
   color: var(--kb-glass-text-2);
 }
 
 .kb-machine-field {
   box-sizing: border-box;
   min-height: 52px;
-  padding: 0 14px;
+  padding: 0 var(--kb-glass-space-m);
   border: 1px solid var(--kb-glass-neon);
   background: var(--kb-glass-field);
   color: var(--kb-glass-text-hi);
   font-family: var(--kb-glass-font-body);
-  font-size: var(--kb-glass-size-body);
-  font-weight: 700;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-strong);
 }
 
 .kb-machine-field:focus-visible {
@@ -131,27 +132,29 @@
 
 /* The note beside Save changes is the label's size, as the board sets it. */
 .kb-machine-save-note {
-  font-size: var(--kb-glass-size-label);
+  font-size: var(--kb-glass-type-label-size);
 }
 
 /* The Boss's move on a slot: a skewed tag with its words upright, and the link to reverse it in the queue. */
 .kb-machine-tag {
-  display: inline-block;
-  padding: 2px 10px;
+  /* An inline flex box, so its upright is a flex item and stands (glass/base.css). */
+  display: inline-flex;
+  align-items: center;
+  padding: var(--kb-glass-space-3xs) var(--kb-glass-space-s);
   border: 1px solid var(--kb-glass-salty-text);
-  font-size: var(--kb-glass-size-label);
+  font-size: var(--kb-glass-type-label-size);
   font-style: italic;
-  font-weight: 800;
-  letter-spacing: 1.5px;
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-label);
   text-transform: uppercase;
   white-space: nowrap;
   color: var(--kb-glass-salty-text);
 }
 
 .kb-machine-reverse {
-  margin-left: 10px;
-  font-size: var(--kb-glass-size-label);
-  font-weight: 700;
+  margin-left: var(--kb-glass-space-s);
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
   white-space: nowrap;
   color: var(--kb-glass-neon-text);
   text-decoration: underline;
@@ -166,21 +169,21 @@
 
 .kb-machine-form > .kb-button-row {
   align-items: center;
-  margin-top: 26px;
-  padding-top: 22px;
+  margin-top: var(--kb-glass-space-l);
+  padding-top: var(--kb-glass-space-l);
   border-top: 1px solid color-mix(in srgb, var(--kb-glass-text) 22%, transparent);
 }
 
 .kb-machine-status:not(:empty),
 .kb-machine-problem {
-  margin: 14px 0 0;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 600;
+  margin: var(--kb-glass-space-m) 0 0;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-regular);
   color: var(--kb-glass-text);
 }
 
 .kb-machine-problem {
-  padding-left: 14px;
+  padding-left: var(--kb-glass-space-m);
   border-left: 3px solid var(--kb-glass-loss);
 }
 
@@ -214,9 +217,9 @@
 :where(:root[data-kb-layout='phone']) .kb-machine-table tbody tr {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px 10px;
+  gap: var(--kb-glass-space-s);
   align-items: center;
-  padding: 12px 0;
+  padding: var(--kb-glass-space-s) 0;
 }
 
 :where(:root[data-kb-layout='phone']) .kb-machine-table td,
@@ -240,3 +243,29 @@
 :where(:root[data-kb-layout='phone']) .kb-machine-field { min-height: 44px; }
 
 :where(:root[data-kb-layout='phone']) .kb-machine-table td.kb-machine-code { padding: 0; }
+
+/* The live staff pins under the slots (the arc announcements design, section 4): the admin pages' section heading (kb-queue-group-head), then one line per pin, its title, when it was pinned and its Unpin. */
+.kb-machine-pin-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kb-machine-pin {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kb-glass-space-xs);
+  padding: var(--kb-glass-space-xs) 0;
+  border-top: 1px solid color-mix(in srgb, var(--kb-glass-text) 14%, transparent);
+}
+
+.kb-machine-pin-title {
+  font-family: var(--kb-glass-font-body);
+  font-size: var(--kb-glass-type-body-size);
+  color: var(--kb-glass-text);
+}
+
+.kb-machine-pins {
+  max-width: 900px;
+}

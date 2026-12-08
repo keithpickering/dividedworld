@@ -26,6 +26,8 @@ import { Link } from '../router.tsx';
 import { AdminPages } from './AdminPages.tsx';
 import './queue.css';
 import './write-update.css';
+import { LateNote } from '../jobs/LateNote.tsx';
+import { RefusalLine } from '../glass/RefusalLine.tsx';
 import './reports.css';
 
 const LABELS: Readonly<Record<ReportOutcomeKey, string>> = {
@@ -88,6 +90,7 @@ function Reports({ page }: { readonly page: ReportsPage }) {
         Reports from players about a post. Decide each one: the reporter is told it was read, the same whatever you decide, and the author is told what happened to their words.
       </CalmRegion>
       <AdminPages current="reports" />
+      {/* refusal-line: the screen's own sentence, never server text */}
       {failedRead && <CalmRegion as="p" className="kb-queue-note" role="alert">The page could not be read again. Reload it to see where things stand.</CalmRegion>}
       <div role="status" className="kb-write-update-status">{said}</div>
       {!shown.addressSet && (
@@ -97,6 +100,7 @@ function Reports({ page }: { readonly page: ReportsPage }) {
             : 'No admin reply-to address is set (Settings.conduct.adminAddress). Mail will wait until it is.'}
         </CalmRegion>
       )}
+      <LateNote job="kayfabb-mail" lead={({ ran }) => `Mail is late: the job that sends it ${ran}.`} tail="Nothing is lost, and it catches up as soon as the job runs again." />
       <CalmRegion as="section" className="kb-queue-group" aria-labelledby="reports-open">
         <Count id="reports-open" head={openHead} title="Open reports" count={shown.reports.length} more={shown.moreReports} />
         {shown.reports.length === 0 && <p className="kb-queue-note">No open reports.</p>}
@@ -224,7 +228,7 @@ function ReportItem({ report, section, onDecided }: { readonly report: AdminRepo
         </div>
         <p>A hidden post&apos;s words stay with its author and with admins. A suspension ends on its date by itself; a ban and a hide end when an admin lifts them. The note goes into the author&apos;s mail.</p>
         <ButtonRow><GlassButton type="submit" kind="primary" busy={busy}>Decide</GlassButton></ButtonRow>
-        {refusal !== null && <p role="alert" className="kb-write-update-refusal">{refusal}</p>}
+        {refusal !== null && <RefusalLine className="kb-write-update-refusal">{refusal}</RefusalLine>}
       </form>
     </article>
   );
@@ -270,7 +274,7 @@ function ReviewItem({ review, onDecided }: { readonly review: AdminReview; reado
         <GlassButton kind="primary" busy={busy} onClick={() => void decide('approve')}>Approve the edit</GlassButton>
         <GlassButton busy={busy} onClick={() => void decide('hideUntilEdited')}>Hide again until edited</GlassButton>
       </ButtonRow>
-      {refusal !== null && <p role="alert" className="kb-write-update-refusal">{refusal}</p>}
+      {refusal !== null && <RefusalLine className="kb-write-update-refusal">{refusal}</RefusalLine>}
     </article>
   );
 }

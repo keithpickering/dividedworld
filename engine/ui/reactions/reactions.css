@@ -1,5 +1,7 @@
 /* Reactions under a post: meta tiles (glass/meta-tile.css; the chips below are MoveNotice's and the front door's), and the picker, the glass's. */
-/* How far a pending tile's grace ring stands out from the tile (below): the row keeps that much clear around each tile, so the ring never meets a neighbor. */
+/* world: board */
+
+/* How far a pending tile's grace ring stands out from the tile (below): the row keeps that much clear around each tile, so the ring never meets a neighbor. The board's own 6px, which the glass's ring below reads for its inset, so ring and row cannot drift apart; the spacing scale has no 6px step, and the board's rows are not converted. */
 :root {
   --kb-grace-reach: 6px;
 }
@@ -17,6 +19,18 @@
 .kb-reactions-line {
   flex: 1 0 100%;
   margin: 0;
+}
+
+/*
+ * The line a card that draws the reactions leaves in the row ("loose inside it") stands over whatever that card, or another, drew in
+ * the content area: a dark ink or a redrawn ground under the board's own small text would leave it unread. So it brings its own ground,
+ * the chips' (as everything the engine lifts over a post's ink does), and its text is the board's.
+ */
+.kb-reactions[data-kb-loose] .kb-reactions-line {
+  flex: 0 1 auto;
+  background: var(--kb-chip-bg);
+  color: var(--kb-fg);
+  padding: 0 0.5em;
 }
 
 /* The server's words for a reaction refused at its send: a line of its own under the row, until the next press on it. */
@@ -57,6 +71,8 @@
   padding: var(--kb-grace-reach) 0;
 }
 
+/* world: glass */
+
 /* A reaction's tile: the line is a calm, with no glow; the emoji take the system's emoji faces before the body face. */
 .kb-reaction {
   --kb-meta-line: var(--kb-glass-text-2);
@@ -64,13 +80,23 @@
   white-space: nowrap;
 }
 
+/* world: board */
+
+/* The emoji take the board's emoji faces (the tile is the glass's, the face list the board's). */
 .kb-reaction .kb-reaction-emoji {
   font-family: var(--kb-font-emoji);
 }
 
+/* Your own kind: the ring's ink is the post's own, a board token, named here for the glass's ring below. */
+.kb-reaction[data-kb-own] {
+  --kb-reaction-own-ink: var(--kb-fg);
+}
+
+/* world: glass */
+
 /* Your own kind: a ring (the ground's gap, then the ink), on your screen only. */
 .kb-reaction[data-kb-own] {
-  box-shadow: 0 0 0 2px var(--kb-glass-ground), 0 0 0 4px var(--kb-fg);
+  box-shadow: 0 0 0 2px var(--kb-glass-ground), 0 0 0 4px var(--kb-reaction-own-ink);
 }
 
 /* Inside the glass --kb-fg is not the ground's ink: the ring is the glass's own. */
@@ -79,9 +105,16 @@
   box-shadow: 0 0 0 2px var(--kb-glass-ground), 0 0 0 4px var(--kb-glass-text-hi);
 }
 
+/* world: board */
+
 /* Focus on your own kind: the ring stays, and the outline stands beyond it in the post's ink (meta-tile.css's white ring would vanish on a white post, and its ink doubling is the shadow the ring takes). */
 .kb-reaction[data-kb-own]:focus-visible {
   outline-color: var(--kb-fg);
+}
+
+/* world: glass */
+
+.kb-reaction[data-kb-own]:focus-visible {
   outline-offset: 7px;
 }
 
@@ -300,11 +333,12 @@ button.kb-reaction:active:not([aria-disabled='true']) {
 }
 
 .kb-reaction[data-kb-pending]::after {
+  /* The ring stands the board row's reach out from the tile (the row keeps that much clear, above) and is a step thick (4px; the board drew 3, and §10 takes the larger step on a tie): inset is not tiered, so its outer edge reads the row's own var and stays where the row keeps clear, and the thickness takes the scale so no board literal feeds a glass padding. */
   content: '';
   position: absolute;
   inset: calc(-1 * var(--kb-grace-reach));
   box-sizing: border-box;
-  padding: calc(var(--kb-grace-reach) / 2);
+  padding: var(--kb-glass-space-2xs);
   pointer-events: none;
   background: conic-gradient(var(--kb-reaction-hue, var(--kb-glass-ready)) var(--kb-grace-sweep), transparent 0);
   /* A mask reads only alpha: currentColor is any opaque stop, as characters.css's fade does. */
@@ -425,18 +459,17 @@ button.kb-reaction:active:not([aria-disabled='true']) {
 }
 
 .kb-picker .kb-glass-dialog-head {
-  font-size: 1.875rem;
-  line-height: 1;
-  letter-spacing: 0.5px;
+  line-height: var(--kb-glass-leading-solid);
+  letter-spacing: var(--kb-glass-tracking-hair);
   color: var(--kb-glass-text);
 }
 
 .kb-picker-left {
   /* After the title, before Close: the count stands at the bar's right, beside Close. */
   margin-left: auto;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 800;
-  letter-spacing: 2px;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-label);
   text-transform: uppercase;
   color: var(--kb-glass-pale);
 }
@@ -444,18 +477,20 @@ button.kb-reaction:active:not([aria-disabled='true']) {
 /* The field: the two axes' words above and below, the quadrants between, and the cross through them. */
 .kb-picker-field {
   position: relative;
-  margin: 10px 0 0;
+  margin: var(--kb-glass-space-s) 0 0;
+  /* The field is set in the label's size (what its words inherit is theirs to restate, and the axis labels and the quadrants do), so 1.4em is 1.4 labels. */
+  font-size: var(--kb-glass-type-label-size);
   /* The axis labels stand in this padding, above and below the grid: it grows with the label, so at a larger text size the label is never over the grid's tiles and their borders. */
-  padding: max(28px, calc(var(--kb-glass-size-label) * 1.4)) 0;
+  padding: max(var(--kb-glass-space-xl), 1.4em) 0;
 }
 
 .kb-picker-axis {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
-  font-size: var(--kb-glass-size-label);
-  font-weight: 800;
-  letter-spacing: 3px;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-wide);
   text-transform: uppercase;
   white-space: nowrap;
   color: var(--kb-glass-text-2);
@@ -470,14 +505,17 @@ button.kb-reaction:active:not([aria-disabled='true']) {
   pointer-events: none;
 }
 
-.kb-picker-cross[data-kb-cross='down'] { left: 50%; top: 28px; bottom: 28px; width: 1px; }
+.kb-picker-cross[data-kb-cross='down'] { left: 50%; top: var(--kb-glass-space-xl); bottom: var(--kb-glass-space-xl); width: 1px; }
 .kb-picker-cross[data-kb-cross='across'] { top: 50%; left: 0; right: 0; height: 1px; }
 
 .kb-picker-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-auto-rows: minmax(134px, auto); /* the board's quadrant, room for a row of kinds under its label and more */
-  gap: 6px;
+  /* The board's quadrant, room for a row of kinds under its label and more. The rows are one height, the fuller quadrant's (a 1fr row in a grid of no set
+     height is as tall as the tallest row's content): a kind a card added grows every quadrant alike, so the cross at the field's middle stays in the gap
+     between them, and a column of kinds runs straight down into the quadrant below as Picker.tsx's `cells` lays the arrow keys. */
+  grid-auto-rows: minmax(134px, 1fr);
+  gap: var(--kb-glass-space-xs);
 }
 
 .kb-picker-quad {
@@ -487,8 +525,8 @@ button.kb-reaction:active:not([aria-disabled='true']) {
   --kb-picker-ring: 60%;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 10px;
+  gap: var(--kb-glass-space-xs);
+  padding: var(--kb-glass-space-s);
   background: color-mix(in srgb, var(--kb-picker-fill) var(--kb-picker-tint), transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--kb-picker-fill) var(--kb-picker-ring), transparent);
 }
@@ -506,8 +544,8 @@ button.kb-reaction:active:not([aria-disabled='true']) {
   /* Above the axis words' calm, whose feather lies over it. */
   position: relative;
   z-index: 1;
-  font-size: 1.5rem;
-  line-height: 1;
+  font-size: var(--kb-glass-type-lead-size);
+  line-height: var(--kb-glass-leading-solid);
   color: var(--kb-picker-large);
 }
 
@@ -519,7 +557,7 @@ button.kb-reaction:active:not([aria-disabled='true']) {
 .kb-picker-kinds {
   display: grid;
   grid-template-columns: repeat(var(--kb-picker-columns, 4), 52px); /* Picker.tsx's KIND_COLUMNS for the layout */
-  gap: 4px;
+  gap: var(--kb-glass-space-2xs);
 }
 
 .kb-picker-kind {
@@ -532,8 +570,8 @@ button.kb-reaction:active:not([aria-disabled='true']) {
   width: 52px;
   height: 52px;
   padding: 0;
-  font-size: 1.625rem;
-  line-height: 1;
+  font-size: var(--kb-glass-type-subhead-size);
+  line-height: var(--kb-glass-leading-solid);
   color: var(--kb-glass-text-hi);
   background: color-mix(in srgb, var(--kb-glass-text-hi) 4%, transparent);
   border: 1px solid color-mix(in srgb, var(--kb-glass-text-hi) 18%, transparent);
@@ -548,9 +586,8 @@ button.kb-reaction:active:not([aria-disabled='true']) {
 .kb-picker-hint,
 .kb-picker-none,
 .kb-picker-refusal {
-  margin: 8px 0 0;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 600;
+  margin: var(--kb-glass-space-xs) 0 0;
+  font-size: var(--kb-glass-type-body-size);
   color: var(--kb-glass-text-2);
 }
 
@@ -561,7 +598,7 @@ button.kb-reaction:active:not([aria-disabled='true']) {
   padding: 0;
 }
 
-/* In a window without the popover's room (a phone): a sheet above the HUD (Overlay.tsx), the kinds two across, at the phone's sizes. */
+/* In a window without the popover's room (a phone): a sheet above the HUD (Overlay.tsx), the kinds two across. Its text takes the roles' phone sizes by itself. */
 .kb-glass-dialog.kb-picker[data-kb-place='sheet'] {
   width: auto;
   --kb-dialog-pad-x: 16px;
@@ -572,24 +609,12 @@ button.kb-reaction:active:not([aria-disabled='true']) {
 
 .kb-picker[data-kb-place='sheet'] .kb-glass-dialog-head,
 .kb-picker[data-kb-place='sheet'] .kb-picker-label {
-  font-size: var(--kb-glass-size-phone-display);
   /* Room in its own box for its descender, inside its calm's interior. */
-  line-height: 1.15;
-}
-
-.kb-picker[data-kb-place='sheet'] .kb-picker-left,
-.kb-picker[data-kb-place='sheet'] .kb-picker-hint,
-.kb-picker[data-kb-place='sheet'] .kb-picker-none,
-.kb-picker[data-kb-place='sheet'] .kb-picker-refusal {
-  font-size: var(--kb-glass-size-phone-body);
-}
-
-.kb-picker[data-kb-place='sheet'] .kb-picker-axis {
-  font-size: var(--kb-glass-size-phone-small);
+  line-height: var(--kb-glass-leading-snug);
 }
 
 .kb-picker[data-kb-place='sheet'] .kb-picker-grid {
-  grid-auto-rows: auto;
+  grid-auto-rows: 1fr; /* one height still, with no floor: the sheet's kinds are two across */
 }
 
 .kb-picker[data-kb-place='sheet'] .kb-picker-kinds {

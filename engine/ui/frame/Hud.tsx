@@ -68,6 +68,8 @@ import { usePlayer } from '../player.tsx';
 import { registerHref, signInHref } from '../account/next.ts';
 import { isLeaving } from '../glass/Held.tsx';
 import { Avatar } from '../glass/Avatar.tsx';
+import { BanStamp } from '../glass/BanStamp.tsx';
+import { useAhead } from '../composer/until.ts';
 import { publishHudTab } from './hud-tab.ts';
 import { dayAndTime } from '../characters/format.ts';
 import { useBoot } from '../boot.tsx';
@@ -95,7 +97,9 @@ import { useTip, useTipsStore } from '../tips/Tips.tsx';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { RevealOverlay } from '../characters/RevealOverlay.tsx';
+import { TurnDialog } from '../characters/TurnDialog.tsx';
 import { useOpenThread } from '../thread/open.tsx';
+import { LateNote } from '../jobs/LateNote.tsx';
 
 /** The tab's slopes: 28px across, 24px tall, its top 20px wider than the aura each side, as the Main board draws them. */
 const SLOPE = 28;
@@ -103,6 +107,8 @@ const TAB = 24;
 const TAB_OUT = 20;
 /** The room the picker's own chevron takes at the name's right, in the phone's px (the name is drawn by the HUD, and stops short of it). */
 const PICKER_CHEVRON = 16;
+/** How many tenths the picked name may step down to fit its lines in its box (0.9^20 is under a fifth, far below frame.css's floor). */
+const FIT_STEPS = 20;
 
 /** Everything the sheet's `overlay` preset (glass/motion.ts) can write inline on the drawer, fade, scale, blur or the Skew feel's mask and clip, and its origin: a stopped run leaves them where they stood. */
 const SHEET_INLINE = ['opacity', 'transform', 'transform-origin', 'filter', 'clip-path', 'mask-image', '-webkit-mask-image'] as const;
@@ -110,6 +116,12 @@ const unposeSheet = (el: HTMLElement) => { for (const p of SHEET_INLINE) el.styl
 
 /** The count as the HUD says it: nothing at none, the number to 9, "9+" at the bound. */
 export const unreadText = (n: number | null): string | null => (n === null || n <= 0 ? null : n >= ALERTS_UNREAD_BOUND ? `${ALERTS_UNREAD_BOUND - 1}+` : String(n));
+
+/** One mask's option in the picker: "(banned)" drops at the ban's end by itself (`useAhead`), with no read, for a mask that is not the HUD's own. */
+function HudOption({ id, name, bannedUntil }: { readonly id: string; readonly name: string; readonly bannedUntil: string | null | undefined }) {
+  const banned = useAhead(bannedUntil);
+  return <option value={id}>{name}{banned ? ' (banned)' : ''}</option>;
+}
 
 export function Hud() {
   const { api, instance, settings, ui } = useKayfa();
@@ -138,6 +150,7 @@ export function Hud() {
   const plate = useRef<HTMLDivElement>(null);
   const picker = useRef<HTMLSelectElement>(null);
   const wordProbe = useRef<HTMLSpanElement>(null);
+  const picked = useRef<HTMLSpanElement>(null);
   /* How much of the phone's name size the picker's name keeps so its widest word fits its room, from 0 to 1 (frame.css floors the size, then wraps inside a word). */
   const [fit, setFit] = useState(1);
   /* On the Phone board Menu is always its glyph, with the word kept for a screen reader: a Menu that measured the row and chose between its word and its glyph flipped between them from one visit to the next. */
@@ -154,10 +167,13 @@ export function Hud() {
   const openThread = useOpenThread();
   const toCharacters = useMemo(() => (openThread ? { state: { thread: openThread } } : {}), [openThread]);
   const [revealing, setRevealing] = useState(false);
+  const [turning, setTurning] = useState(false);
+  const turnButton = useRef<HTMLButtonElement>(null);
   const [done, setDone] = useState('');
   const secret = useRef<HTMLButtonElement>(null);
   /* A reveal replaces the button with the Revealed line before the overlay closes, so focus returns to the line. */
   const revealedLine = useRef<HTMLSpanElement>(null);
+  /* A Turn written takes the Turn button away (it is My characters' to show from then): focus returns to the Swap mask picker, which stays (the status line that says it was done empties). */
   /* The Reveal's done line, in a status region of the HUD's own. It puts itself away, where My characters' flash stays until the player's next action: the HUD has no next action on its own surface to clear it. */
   useEffect(() => {
     if (!done) return undefined;
@@ -306,26 +322,49 @@ export function Hud() {
   }), []);
 
   /*
-   * The mask's name is drawn over the picker (frame.css) and wraps at its spaces, so what must fit is its widest word: the size it keeps is what the
-   * picker's room allows. It is judged again whenever the bar, the name or the picker changes size, and when the text size does.
+   * The mask's name is drawn over the picker (frame.css) and wraps at its spaces, so what must fit is its widest word and its lines: the size it keeps
+   * is what the picker's room allows for the word, then stepped down until the wrapped name's height fits the box (a name of three words, as a banned
+   * one is, would otherwise be three lines in a box for two, clipped top and bottom). It is judged again whenever the bar, the name or the picker changes size, and when the text size does.
    */
   const hudName = hud?.name ?? null;
+  /* The mask is banned while its end is ahead: it ends by itself at that time, so the stamp, the link's name and "(banned)" go with no read. */
+  const hudBanned = useAhead(hud?.bannedUntil);
+  const shownName = hud && hudBanned ? `${hud.name} (banned)` : hudName;
   const size = useTextSize();
   useEffect(() => {
     const bar = section.current;
     const choose = picker.current;
     const widest = wordProbe.current;
-    if (wide || !bar || !choose || !widest || typeof ResizeObserver === 'undefined') { setFit(1); return undefined; }
+    const drawn = picked.current;
+    if (wide || !bar || !choose || !widest || !drawn || typeof ResizeObserver === 'undefined') { setFit(1); return undefined; }
     const judge = () => {
       const wordWidth = widest.getBoundingClientRect().width;
       const roomNow = choose.getBoundingClientRect().width - PICKER_CHEVRON;
-      setFit(wordWidth > 0 && roomNow > 0 ? Math.min(1, roomNow / wordWidth) : 1);
+      let kept = wordWidth > 0 && roomNow > 0 ? Math.min(1, roomNow / wordWidth) : 1;
+      /*
+       * The name's own lines, counted as drawn at each size (a range's rects, one or more per line): a step down is a tenth less, and frame.css floors the
+       * size (at the floor three lines of 16px are 48 in a 47px box: the half pixel each side is spare leading, no glyph is cut).
+       */
+      const lines = document.createRange();
+      lines.selectNodeContents(drawn);
+      const count = () => new Set([...lines.getClientRects()].map((r) => Math.round(r.top))).size;
+      /* Past frame.css's floor a step changes nothing drawn, so the loop stops when the computed size does not move between steps. */
+      let before = NaN;
+      for (let step = 0; step <= FIT_STEPS; step++) {
+        drawn.style.setProperty('--kb-hud-pick-fit', String(kept));
+        if (drawn.clientHeight <= 0) break;
+        const drawnSize = parseFloat(getComputedStyle(drawn).fontSize);
+        if (count() * drawnSize <= drawn.clientHeight + 0.5 || drawnSize === before) break;
+        before = drawnSize;
+        if (step < FIT_STEPS) kept *= 0.9;
+      }
+      setFit(kept);
     };
     judge();
     const watch = new ResizeObserver(judge);
-    for (const el of [bar, choose, widest]) watch.observe(el);
+    for (const el of [bar, choose, widest, drawn]) watch.observe(el);
     return () => watch.disconnect();
-  }, [wide, hudName, board, scale, size]);
+  }, [wide, shownName, board, scale, size]);
 
   /* The opened hand takes focus, so the keyboard is in it at once (a focus after a mouse press does not lift the card: the lift follows :focus-visible, frame.css): the armed card's button, else the first card's; with no card, the sheet. On the phone the card's focus brings it to the middle (Hand), and the page is not scrolled for it. */
   useEffect(() => {
@@ -587,6 +626,7 @@ export function Hud() {
   const armedName = !wide && armed !== null ? instance.cards.find((c) => c.key === armed)?.name ?? armed : null;
   const handName = armedName !== null ? `${playing ? 'Playing' : 'Armed'} · ${armedName}, press to put it back` : `Hand, ${held} ${held === 1 ? 'postcard' : 'postcards'}${sealedWord}${handOpen ? ', open' : ''}`;
   const className = hud ? instance.classes.find((c) => c.key === hud.class)?.name ?? hud.class : null;
+  const classTagStyle = hud ? { '--kb-hud-class-fill': `var(--kb-glass-class-${hud.class}-fill)`, '--kb-hud-class-ink': `var(--kb-glass-class-${hud.class}-ink)` } as CSSProperties : undefined;
   const tabVars = tab ? { '--tab-a': `${tab[0]}px`, '--tab-b': `${tab[1]}px`, '--tab-c': `${tab[2]}px`, '--tab-d': `${tab[3]}px` } as CSSProperties : undefined;
   const seam = tab ? `0,${TAB + 6} ${tab[0]},${TAB + 6} ${tab[1]},6 ${tab[2]},6 ${tab[3]},${TAB + 6} 10000,${TAB + 6}` : `0,${TAB + 6} 10000,${TAB + 6}`;
 
@@ -644,7 +684,7 @@ export function Hud() {
                       Your characters couldn't be loaded. <GlassButton onClick={() => void player.refresh()}>Try again</GlassButton>
                     </CalmRegion>
                   ) : !hud ? (
-                    <Link to="/characters/new" className="kb-hud-make kb-glass-cut-button">Make a character</Link>
+                    <Link to="/characters/new" className="kb-hud-make kb-glass-display-face kb-glass-cut-button">Make a character</Link>
                   ) : (
                     <>
                       <Link
@@ -653,41 +693,50 @@ export function Hud() {
                         source={avatarWait.source}
                         data-kb-pending={avatarWait.pending ? '' : undefined}
                         className="kb-hud-avatar"
-                        aria-label="My characters"
+                        aria-label={hudBanned && hud.bannedUntil ? `My characters. ${hud.name} is banned until ${dayAndTime(hud.bannedUntil)}.` : 'My characters'}
                       >
-                        <Avatar src={face?.avatarSquare ?? null} name={hud.name} />
+                        <Avatar src={face?.avatarSquare ?? null} name={hud.name} className={hudBanned ? 'kb-banned' : undefined} />
+                        <BanStamp character={hud.id} until={hud.bannedUntil ?? null} size={wide ? 'small' : 'mark'} />
                         {avatarWait.pending && <span className="kb-hud-wait"><Spinner /></span>}
                       </Link>
                       <span className="kb-hud-who">
                         <span className="kb-hud-name kb-glass-display" style={{ '--kb-name-chars': hud.name.length } as CSSProperties}>{hud.name}</span>
                         <span className="kb-hud-class-line">
-                          <span className="kb-hud-class kb-glass-skew-tag" style={{ '--kb-hud-class-fill': `var(--kb-glass-class-${hud.class}-fill)`, '--kb-hud-class-ink': `var(--kb-glass-class-${hud.class}-ink)` } as CSSProperties}>
-                            {className}
-                          </span>
+                          {/* The class tag opens the Turn (a change of class) where the character may Turn now and has no Turn waiting (My characters changes, withdraws or announces a waiting one); otherwise it is a plain tag. A Turn from here is posted in the thread being read (`at`), or in one the player picks. Its name starts with the class it shows, so a voice command that reads the tag finds it. */}
+                          {hud.retiredAt === null && hud.debutedAt !== null && hud.pendingTurn === null && hud.turnOpensAt === null ? (
+                            <button ref={turnButton} type="button" className="kb-hud-class kb-glass-skew-tag" style={classTagStyle} aria-label={`${className}: Turn ${hud.name}`} onClick={() => setTurning(true)}>
+                              {className}
+                            </button>
+                          ) : (
+                            <span className="kb-hud-class kb-glass-skew-tag" style={classTagStyle}>
+                              {className}
+                            </span>
+                          )}
                           {hud.classShownAt !== null ? (
                             <span ref={revealedLine} tabIndex={-1} className="kb-hud-secret"><SecretLock open />Revealed</span>
                           ) : hud.debutedAt !== null && hud.retiredAt === null ? (
-                            <button ref={secret} type="button" className="kb-hud-secret" aria-label={`Only you see this: reveal ${hud.name}'s class`} onClick={() => setRevealing(true)}><SecretLock />Only you see this</button>
+                            <button ref={secret} type="button" className="kb-hud-secret" aria-label={`Secret: no other player sees this. Reveal ${hud.name}'s class`} onClick={() => setRevealing(true)}><SecretLock />Secret</button>
                           ) : (
                             /* Defensive: the HUD's mask is always a live one (player.tsx canAct), so this is never drawn today. */
-                            <span className="kb-hud-secret"><SecretLock />Only you see this</span>
+                            <span className="kb-hud-secret"><SecretLock />Secret<span className="kb-visually-hidden">: no other player sees this</span></span>
                           )}
                           {wide && hiddenMark}
                         </span>
                         <span role="status" className="kb-hud-flash">{done}</span>
                       </span>
+                      {turning && <TurnDialog kicker="Turn" character={hud} face={face ?? undefined} nextSettlement={null} at={openThread} onClose={() => setTurning(false)} onDone={(m) => { setDone(m); setTurning(false); }} returnFocusTo={() => turnButton.current ?? picker.current} />}
                       {revealing && <RevealOverlay kicker="Reveal" character={hud} at={openThread} onClose={() => setRevealing(false)} onDone={setDone} returnFocusTo={() => secret.current ?? revealedLine.current} />}
                       <CalmRegion as="span" calm={!wide} className="kb-hud-swap">
                         <label htmlFor={selectId} className="kb-hud-swap-label">{wide ? 'Swap mask' : 'Posting as'}</label>
                         {/* The phone's HUD has no name line: the mark stands by the mask it names. */}
                         {!wide && hiddenMark}
-                        {!wide && <span ref={wordProbe} className="kb-hud-name-probe kb-hud-name-probe--word" aria-hidden="true">{hud.name}</span>}
+                        {!wide && <span ref={wordProbe} className="kb-hud-name-probe kb-hud-name-probe--word kb-glass-display-face" aria-hidden="true">{shownName}</span>}
                         <span className="kb-hud-pick" style={{ '--kb-hud-chevron': `${PICKER_CHEVRON}px` } as CSSProperties}>
                           <select ref={picker} id={selectId} className="kb-hud-select" value={hud.id} onChange={(e) => player.setHudCharacter(e.target.value)}>
-                            {player.actingCharacters.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                            {player.actingCharacters.map((c) => <HudOption key={c.id} id={c.id} name={c.name} bannedUntil={c.bannedUntil} />)}
                           </select>
                           {/* The phone's picker shows the name here, over its own text (which is clear): a native picker clips the name to its box, this wraps it and sizes it to fit. */}
-                          {!wide && <span className="kb-hud-picked" aria-hidden="true" style={{ '--kb-hud-pick-fit': fit } as CSSProperties}>{hud.name}</span>}
+                          {!wide && <span ref={picked} className="kb-hud-picked kb-glass-display-face" aria-hidden="true" style={{ '--kb-hud-pick-fit': fit } as CSSProperties}>{shownName}</span>}
                           {!wide && <svg className="kb-hud-chevron" aria-hidden="true" focusable="false" width="14" height="10" viewBox="0 0 14 10"><path d="M1 2l6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2" /></svg>}
                         </span>
                       </CalmRegion>
@@ -747,6 +796,7 @@ export function Hud() {
                     <span className="kb-hud-clock-label">Next settle</span>
                     {next ? <time className="kb-hud-clock-time kb-num" dateTime={next}>{dayAndTime(next)}</time> : <span className="kb-hud-clock-time">not yet set</span>}
                   </CalmRegion>
+                  <LateNote job="kayfabb-settle" lead={({ missed }) => (missed === '' ? 'Settlement is late: it has not run.' : `Settlement is late: it was due at ${missed} and has not run.`)} tail="Nothing is lost: every missed window settles when it runs. The admins can see this." />
                   <Link
                     to={GLASS_NAV.alerts}
                     source={alertsWait.source}
@@ -761,7 +811,7 @@ export function Hud() {
                       <path d="M11 2.5c-3.6 0-6.2 2.8-6.2 6.4v4.6L2.5 17.6h17l-2.3-4.1V8.9c0-3.6-2.6-6.4-6.2-6.4z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
                       <path d="M8.2 20.2a2.9 2.9 0 0 0 5.6 0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
                     </svg>
-                    <span className="kb-hud-alerts-word kb-glass-upright">Alerts</span>
+                    <span className="kb-hud-alerts-word kb-glass-display-face kb-glass-upright">Alerts</span>
                     {' '}
                     {unread !== null && <span className="kb-hud-alerts-count kb-glass-upright kb-num" aria-hidden="true">{unread}</span>}
                     {alertsWait.pending && <span className="kb-hud-wait kb-glass-upright"><Spinner /></span>}
@@ -777,7 +827,7 @@ export function Hud() {
                       onClick={() => navigate(GLASS_NAV.characters, { source: menuSource, ...toCharacters })}
                     >
                       <kbd className="kb-hud-key kb-glass-upright" aria-hidden="true">ESC</kbd>
-                      <span className={compact ? 'kb-visually-hidden' : 'kb-glass-upright'}>Menu</span>
+                      <span className={compact ? 'kb-visually-hidden kb-glass-display-face' : 'kb-glass-display-face kb-glass-upright'}>Menu</span>
                       {compact && (
                         <svg className="kb-hud-menu-glyph kb-glass-upright" aria-hidden="true" focusable="false" width="22" height="18" viewBox="0 0 22 18">
                           <path d="M2 3h18M2 9h18M2 15h18" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
@@ -797,8 +847,8 @@ export function Hud() {
                       onClick={() => { if (armedName !== null) { pressedAt.current = null; play.arm(null); } else setHandOpen(!handOpen); }}
                     >
                       {armedName !== null
-                        ? <span className="kb-hud-hand-armed kb-glass-upright">{playing ? 'Playing' : 'Armed'} · {armedName}</span>
-                        : <><span className="kb-glass-upright">Hand</span> <span className="kb-hud-hand-count kb-glass-upright kb-num">{held}</span>{sealedCount > 0 && <span className="kb-hud-hand-dot" aria-hidden="true" data-kb-art />}</>}
+                        ? <span className="kb-hud-hand-armed kb-glass-display-face kb-glass-upright">{playing ? 'Playing' : 'Armed'} · {armedName}</span>
+                        : <><span className="kb-glass-display-face kb-glass-upright">Hand</span> <span className={`kb-hud-hand-count ${wide ? '' : 'kb-glass-display-face '}kb-glass-upright kb-num`}>{held}</span>{sealedCount > 0 && <span className="kb-hud-hand-dot" aria-hidden="true" data-kb-art />}</>}
                     </button>
                   </div>
                 </div>
