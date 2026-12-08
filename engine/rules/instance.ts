@@ -459,6 +459,8 @@ const SETTINGS: { readonly [K in keyof Settings]-?: (v: unknown) => string | nul
     for (const [i, f] of v.entries()) {
       const at = `field ${i + 1}`;
       if (typeof f !== 'object' || f === null || Array.isArray(f)) return `a list of fields; ${at} is not an object`;
+      const extra = Object.keys(f).find((k) => !['key', 'label', 'max', 'modelReads'].includes(k));
+      if (extra !== undefined) return `a list of fields; ${at} has "${extra}", which a field does not hold`;
       const { key, label, max, modelReads } = f as Record<string, unknown>;
       if (typeof key !== 'string' || !/^[a-z][a-z0-9]*$/.test(key)) return `a list of fields; ${at}'s key must be lowercase letters and digits, starting with a letter`;
       if (seen.has(key)) return `a list of fields; the key "${key}" must be declared once`;

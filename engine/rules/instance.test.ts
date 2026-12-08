@@ -340,6 +340,7 @@ test('the profile fields an instance declares are named, bounded and unique, and
   assert.match(bad([{ ...field, modelReads: 'yes' }]), /profileFields.*modelReads/);
   assert.match(bad([{ key: 'bio', label: 'Bio', max: 500 }]), /profileFields.*modelReads/);
   assert.match(bad([null]), /profileFields/);
+  assert.match(bad([{ ...field, hint: 'x' }]), /profileFields.*hint/);
   assert.match(settingsProblems({ ...settings, applicationLifetime: { unit: 'day', count: 0 } }).join('\n'), /applicationLifetime/);
   assert.match(settingsProblems({ ...settings, applicationLifetime: { unit: 'hour', count: 3 } } as unknown as Settings).join('\n'), /applicationLifetime/);
   assert.deepEqual(settingsProblems({ ...settings, applicationLifetime: { unit: 'week', count: 2 } }), []);

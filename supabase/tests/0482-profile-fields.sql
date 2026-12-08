@@ -35,14 +35,14 @@ begin
     perform set_profile_fields(a, '{"bio": "Mine now."}');
     raise exception 'a player set another player''s character''s bio';
   exception when others then
-    if sqlerrm = 'a player set another player''s character''s bio' then raise; end if;
+    if sqlerrm is distinct from 'you do not play that character' or sqlstate is distinct from '42501' then raise exception 'another player''s character: % (%)', sqlerrm, sqlstate; end if;
   end;
   perform tests.become_anon();
   begin
     perform set_profile_fields(a, '{"bio": "Hi."}');
     raise exception 'a visitor set a bio';
   exception when others then
-    if sqlerrm = 'a visitor set a bio' then raise; end if;
+    if sqlstate is distinct from '42501' then raise exception 'a visitor: % (%)', sqlerrm, sqlstate; end if;
   end;
   begin
     perform 1 from character_profile_fields;
@@ -57,7 +57,7 @@ begin
     raise exception 'an undeclared key was accepted';
   exception when others then
     if sqlerrm = 'an undeclared key was accepted' then raise; end if;
-    if sqlerrm not like '%"pet"%' then raise exception 'the refusal does not name the key: %', sqlerrm; end if;
+    if sqlerrm is distinct from 'there is no profile field "pet"' or sqlstate is distinct from '22023' then raise exception 'the refusal does not name the key: %', sqlerrm; end if;
   end;
   if (select f.value from character_profile_fields f where f."character" = a and f.field = 'bio') is distinct from 'Raised by wolves.' then
     raise exception 'a refused call changed the bio';
@@ -77,16 +77,16 @@ begin
     perform set_profile_fields(a, '{"bio": 7}');
     raise exception 'a number was accepted as a bio';
   exception when others then
-    if sqlerrm = 'a number was accepted as a bio' then raise; end if;
+    if sqlerrm is distinct from 'the bio is text' or sqlstate is distinct from '22023' then raise exception 'a number: % (%)', sqlerrm, sqlstate; end if;
   end;
   begin
     perform set_profile_fields(a, '["bio"]');
     raise exception 'a list was accepted as the fields';
   exception when others then
-    if sqlerrm = 'a list was accepted as the fields' then raise; end if;
+    if sqlerrm is distinct from 'the fields are an object of each field''s key and its text' or sqlstate is distinct from '22023' then raise exception 'a list: % (%)', sqlerrm, sqlstate; end if;
   end;
 
-  -- 5. An undebuted character's fields are not in the public read; its owner sets them (an application opens into one) and reads them.
+  -- 5. (the waiting character's debut is 6b) An undebuted character's fields are not in the public read; its owner sets them (an application opens into one) and reads them.
   perform set_profile_fields(w, '{"bio": "Not yet."}');
   perform tests.become(bob);
   n := (select count(*) from character_profile_fields f where f."character" = w);
@@ -102,6 +102,23 @@ begin
   if (select count(*) from character_profile_fields f where f."character" = a and f.field = 'bio') is distinct from 1 then raise exception 'a call that left the bio out removed it'; end if;
   perform set_profile_fields(a, '{"bio": "   "}');
   if (select count(*) from character_profile_fields f where f."character" = a and f.field = 'bio') is distinct from 0 then raise exception 'a blank value was kept'; end if;
+
+  -- 6b. A waiting character's fields are hidden from others, and shown once it debuts.
+  perform tests.unbecome();
+  update characters set debuted_at = now() where id = w;
+  perform tests.become(bob);
+  if (select count(*) from character_profile_fields f where f."character" = w) is distinct from 1 then raise exception 'a debuted character''s fields are not public'; end if;
+
+  -- 6c. A stored key the setting stops declaring is kept, not drawn by the setting, and not refused on a later save of other fields.
+  perform tests.unbecome();
+  update settings set value = '[{"key": "bio", "label": "Bio", "max": 500, "modelReads": true}]' where key = 'profileFields';
+  perform tests.become(ann);
+  perform set_profile_fields(a, '{"bio": "Still here."}');
+  perform tests.unbecome();
+  insert into character_profile_fields ("character", field, value) values (a, 'home', 'Kept though undeclared');
+  perform tests.become(ann);
+  perform set_profile_fields(a, '{"bio": "Saved again."}');
+  if (select f.value from character_profile_fields f where f."character" = a and f.field = 'home') is distinct from 'Kept though undeclared' then raise exception 'an undeclared stored key was lost'; end if;
 
   -- 7. No Act, and no time on the row.
   perform tests.unbecome();
