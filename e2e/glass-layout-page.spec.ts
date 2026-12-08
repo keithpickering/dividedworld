@@ -7,7 +7,7 @@ import type * as Gatherer from './glass-layout-page.ts';
  * The layout gatherer's self-test (e2e/glass-layout-page.ts), in a real Chromium on a small
  * fixture page: the judgment's own test (e2e/glass-layout.test.ts) runs on plain data and cannot
  * say whether the gatherer ever sees the defect. The fixture is the glass content's shape, a
- * column that clips sideways (`overflow-x: clip`, as `.kb-glass-content` does), holding the three
+ * column that clips sideways (`overflow-x: clip`, as `.kb-glass-page` does), holding the three
  * defects the gatherer must hand to the judgment from inside a clip, and the one it must not
  * refuse: an overflow inside a track that scrolls on purpose.
  */

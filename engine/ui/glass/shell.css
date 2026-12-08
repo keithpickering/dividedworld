@@ -18,6 +18,8 @@
   isolation: isolate;
   min-height: 100vh;
   box-sizing: border-box;
+  /* The net: no glass page scrolls sideways however wide a child runs. It is the window's, not the column's, so that the title's lockup can run off the window's left edge past the column (parts.css, #1497). `clip` makes no scroll container, so the menu bar still sticks. */
+  overflow-x: clip;
 }
 
 .kb-glass-page > .kb-smoke {
@@ -358,12 +360,10 @@
 }
 
 /*
- * The column clips sideways at its own edge, which is the window's on a phone and past the gutters
- * everywhere else, so no glass page scrolls sideways however wide a child runs. `clip` makes no
- * scroll container, so nothing else about the column changes.
+ * The column does not clip: the page does, at the window's edge (`.kb-glass-page`, above), so the title's lockup can run off the window's left edge past the
+ * column on a window wider than it (#1497).
  */
 .kb-glass-content {
-  overflow-x: clip;
   position: relative;
 }
 

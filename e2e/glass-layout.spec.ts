@@ -102,10 +102,10 @@ test.describe('on a phone at 200% text', () => {
 
 /*
  * The title's slab hangs from the menu bar (the glass look plan, Task 8; the glass language design, section 3): its top is the bar's foot, with no gap
- * between them, on every page that has a menu bar and a title, and the slab bleeds off the column's left edge by the gutter and its box stays inside the window.
- * The window's own left edge is the column's up to 1440px wide (the column's measure is 1312px and the gutter 64px); on a wider window the column stays centered, the
- * lockup bleeds off the column's edge and not the window's (the column clips sideways at it, shell.css), and its end stands where the column does: this holds that,
- * at 1920 and 2560.
+ * between them, on every page that has a menu bar and a title, and the slab bleeds off the window's left edge (the owner's answer of 2026-12-08, #1497) and its box
+ * stays inside the window on the right. The window's own left edge is the column's up to 1440px wide (the column's measure is 1312px and the gutter 64px); on a wider
+ * window the column stays centered, and the lockup, the slab and the fact strip, reach the window's edge past it while the title's words stay on the column's text edge:
+ * this holds that, at 1920 and 2560, with no sideways scroll.
  *
  * The slab holds the title's ink and no more room than the reference board gives it: the glyph band the glass-text guard reads (its INK_SAMPLE, in the loaded face), at every layout,
  * with at most the board's room of air above and below it together (20px above the line, and below it the descenders' depth and 4px of air, at least the board's 10px, to a whole pixel: the owner's note of 2026-12-06,
@@ -128,12 +128,22 @@ for (const [label, viewport] of SLAB_WINDOWS) {
             if (!slab || !bar) return null;
             const box = slab.getBoundingClientRect();
             const column = document.querySelector('.kb-glass-content')!.getBoundingClientRect();
-            return { gap: box.top - bar.getBoundingClientRect().bottom, left: box.left, right: box.right, column: column.left, width: window.innerWidth, title: await (globalThis as Bundled).kbGlassLayout.titleInk() };
+            /* Where the words' own box begins: the pane's left edge and its padding (the title's lean skews the words' own rect, so that one cannot say). */
+            const wordsAt = (pane: Element | null) => (pane ? pane.getBoundingClientRect().left + parseFloat(getComputedStyle(pane).paddingLeft) : null);
+            const strip = document.querySelector('.kb-page-head-strip')?.getBoundingClientRect() ?? null;
+            const gutter = parseFloat(getComputedStyle(document.querySelector('.kb-glass-content')!).paddingLeft);
+            return { gap: box.top - bar.getBoundingClientRect().bottom, left: box.left, right: box.right, column: column.left, gutter, textLeft: wordsAt(slab), stripLeft: strip?.left ?? null, stripText: wordsAt(document.querySelector('.kb-page-head-strip')), scrolls: document.documentElement.scrollWidth - document.documentElement.clientWidth, width: window.innerWidth, title: await (globalThis as Bundled).kbGlassLayout.titleInk() };
           });
           test.skip(found === null, 'this page has no title slab or no menu bar');
           expect(found!.gap).toBeCloseTo(0, 0);
-          expect(found!.left).toBeCloseTo(found!.column, 0);
-          if (viewport.width <= 1440) expect(found!.left).toBeCloseTo(0, 0);
+          /* The slab bleeds off the window's left edge, wider than the column or not (#1497); the title's words stay on the column's text edge, and the fact strip bleeds the same way. */
+          expect(found!.left, 'the slab starts at the window\'s left edge').toBeCloseTo(0, 0);
+          expect(found!.textLeft, 'the title\'s words stand on the column\'s text edge').toBeCloseTo(found!.column + found!.gutter, 0);
+          if (found!.stripLeft !== null) {
+            expect(found!.stripLeft, 'the fact strip starts at the window\'s left edge').toBeCloseTo(0, 0);
+            expect(found!.stripText, 'the strip\'s words stand on the column\'s text edge').toBeCloseTo(found!.column + found!.gutter, 0);
+          }
+          expect(found!.scrolls, 'the page does not scroll sideways').toBeLessThanOrEqual(0);
           expect(found!.right).toBeLessThanOrEqual(found!.width + 1);
           const { slab, ink, fontSize } = found!.title!;
           expect(ink.length).toBeGreaterThan(0);

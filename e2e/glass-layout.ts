@@ -64,7 +64,7 @@ import type { Box } from './glass-text.ts';
  *   - Anything inside `aria-hidden="true"` is not refused for overflow (it is not what a player reads).
  *   - HIDDEN is not looked at: `display: none`, `visibility: hidden`, a box with no size, a
  *     visually hidden clip (up to 2px, `clip`, `clip-path: inset(50%)`), and anything inside
- *     `[hidden]` or `[inert]`. An ancestor that clips (`overflow-x: clip`, as the glass content
+ *     `[hidden]` or `[inert]`. An ancestor that clips (`overflow-x: clip`, as the glass page
  *     does) excuses nothing: what it hides, the player loses, so a block squeezed or pushed past
  *     the edge inside it is still refused.
  *   - A CALM REGION is an element marked `data-kb-calm-region` (CalmRegion); its box is its border box.

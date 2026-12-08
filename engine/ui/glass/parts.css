@@ -23,12 +23,16 @@
 
 /*
  * The head that stands at the top of the page's own column (a page's wrapper is the screen's child and its head is the wrapper's first child, or the head is
- * the screen's own child) runs off the column's left edge by the gutter, with the title where the column's words are. The scope is the screen's children and
+ * the screen's own child) runs off the window's left edge (the owner's answer of 2026-12-08, #1497), with the title where the column's words are: the bleed is the
+ * column's gutter and, on a window wider than the column (its measure and its two gutters, 1440px at the Main layout, centered), the room the column leaves at
+ * its left, `--kb-head-reach`. The window's width is `100vw`, which a scrollbar that takes room makes larger than the layout's by the scrollbar: the head then
+ * starts that much past the window's left edge, where nothing scrolls to and nothing is seen. The scope is the screen's children and
  * their first children, never a descendant at any depth, so a head in a panel is the ordinary one above and the selector is anchored on a handful of boxes.
  */
 .kb-glass-screen > .kb-page-head:not([data-kb-inset]),
 .kb-glass-screen > * > .kb-page-head:first-child:not([data-kb-inset]) {
-  --kb-head-bleed: var(--kb-glass-measure-gutter);
+  --kb-head-reach: max(0px, calc((100vw - var(--kb-glass-measure-content) - 2 * var(--kb-glass-measure-gutter)) / 2));
+  --kb-head-bleed: calc(var(--kb-glass-measure-gutter) + var(--kb-head-reach));
   --kb-head-pad: 0px;
 }
 
@@ -36,7 +40,7 @@
  * The lockup of the glass language design, section 3 (the glass look plan, Task 8): the title leaning on a thin slab of glass that hangs from the menu
  * bar's seam, and under it a fact strip. The lockup is a column: the slab, then the strip flush under it, no gap between them or above the slab (the
  * content column has no top padding, so the slab's top is the bar's foot and the seam lies above it, over the bar's own pane). At the top of the column both
- * bleed off the left edge by the gutter: their boxes start at the column's outer edge, so no box a player reads leaves the window (the layout check's second refusal).
+ * bleed off the window's left edge: their boxes start there, so no box a player reads leaves the window (the layout check's second refusal).
  */
 /*
  * A page's own wrapper pads its top (the roster's, the account's, the updates'), which let the title stand clear of the menu bar. The slab hangs from the
@@ -64,7 +68,7 @@
 
 /*
  * The slab: a `slab` pane (Pane.tsx) with no cut, running from the left edge to a little past the title's end. It is the pane's face and edge that lean
- * (the glass's skew, from the foot's left corner, reaching past the box on the left to fill the corner the lean opens at the top; the column clips them),
+ * (the glass's skew, from the foot's left corner, reaching past the box on the left to fill the corner the lean opens at the top; the page clips them at the window's edge),
  * and the title inside leans with them: the boxes a player reads stay square, and the leaning is paint. Its fill is the thin one, top to foot, and the
  * spill is a soft radial gradient behind it (the slab's own background; the face blurs the air under it). Its edge is on its sides and its foot only, one
  * pixel in the high edge color: the top has none, because the slab hangs from the bar. The light brightens it through the Pane's own receiver
