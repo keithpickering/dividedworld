@@ -23,7 +23,7 @@ declare
   c uuid := tests.character(oc, 'Pm Bare', 'alpha', base - interval '10 days');
   th uuid := tests.thread('Pm thread');
   d jsonb;
-  fa jsonb; fc jsonb;
+  fa jsonb; fc jsonb; w uuid;
 begin
   perform tests.post(a, th, 'In the window.', base + interval '1 hour');
   perform tests.post(c, th, 'Also in the window.', base + interval '2 hours');
@@ -43,6 +43,18 @@ begin
   -- 6. The parts' digest_characters (0464) answers the same fields for the ids it is given, and the id of a character that is no one's changes nothing.
   if (select e -> 'fields' from jsonb_array_elements(digest_characters(array[a, c, gen_random_uuid()])) e where (e ->> 'id')::uuid = a) is distinct from '{"bio": "Raised by wolves."}'::jsonb then
     raise exception '6. digest_characters does not carry the bio'; end if;
+  -- 7. An undebuted character with a bio is absent from both; a value is cut to 400 characters; at most six fields, the first six declared.
+  w := tests.waiting(oa, 'Pm Waiting');
+  insert into character_profile_fields ("character", field, value) values (w, 'bio', 'Unseen.');
+  if exists (select 1 from jsonb_array_elements(digest_characters(array[w])) e) or exists (select 1 from jsonb_array_elements(system_digest(base, base + interval '1 day') -> 'characters') e where (e ->> 'id')::uuid = w) then
+    raise exception '7. an undebuted character is in the digest'; end if;
+  update settings set value = '[{"key": "k1", "label": "A", "max": 2000, "modelReads": true}, {"key": "k2", "label": "A", "max": 2000, "modelReads": true}, {"key": "k3", "label": "A", "max": 2000, "modelReads": true}, {"key": "k4", "label": "A", "max": 2000, "modelReads": true}, {"key": "k5", "label": "A", "max": 2000, "modelReads": true}, {"key": "k6", "label": "A", "max": 2000, "modelReads": true}, {"key": "k7", "label": "A", "max": 2000, "modelReads": true}]' where key = 'profileFields';
+  insert into character_profile_fields ("character", field, value) select a, 'k' || i, repeat('x', 1000) from generate_series(1, 7) i;
+  fa := (select e -> 'fields' from jsonb_array_elements(system_digest(base, base + interval '1 day') -> 'characters') e where (e ->> 'id')::uuid = a);
+  if (select count(*) from jsonb_object_keys(fa)) is distinct from 6 or fa ? 'k7' or fa ? 'bio' then raise exception '7. the six-field cap or the declared order: %', fa; end if;
+  if (select max(char_length(v)) from jsonb_each_text(fa) x(k, v)) is distinct from 400 then raise exception '7. a value is not cut to 400'; end if;
+  fa := (select e -> 'fields' from jsonb_array_elements(digest_characters(array[a])) e);
+  if (select count(*) from jsonb_object_keys(fa)) is distinct from 6 or fa ? 'k7' or (select max(char_length(v)) from jsonb_each_text(fa) x(k, v)) is distinct from 400 then raise exception '7. digest_characters: %', fa; end if;
   update settings set value = '[{"key": "bio", "label": "Bio", "max": 500, "modelReads": false}, {"key": "home", "label": "Home", "max": 40, "modelReads": false}]' where key = 'profileFields';
   d := system_digest(base, base + interval '1 day');
   fa := (select e -> 'fields' from jsonb_array_elements(d -> 'characters') e where (e ->> 'id')::uuid = a);

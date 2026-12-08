@@ -598,3 +598,21 @@ test('the profile section grows with the characters in the window and not with t
   const most = (DIGEST_MOST.characterProfiles);
   assert.equal(lenOf(most + 7, 'y'.repeat(50)), lenOf(most, 'y'.repeat(50)), 'characters past the ceiling add nothing');
 });
+
+test('profile lines: characters without a field use no slot, the most relevant keep theirs, fields read in the declared order and stop at their cap', () => {
+  const N = DIGEST_MOST.characterProfiles;
+  const bare = Array.from({ length: N + 5 }, (_, i) => ({ id: id(3000 + i), name: `Bare${i}`, staff: false, pronouns: she, fields: {} }));
+  const rich = (i: number, fields: Record<string, string>) => ({ id: id(4000 + i), name: `Rich${i}`, staff: false, pronouns: she, fields });
+  // The ids sort bare first; the relevant ones (standings rank, then top posts) come last by id.
+  const chars = [...bare, ...Array.from({ length: N + 3 }, (_, i) => rich(i, { bio: `bio${i}` }))];
+  const d: Digest = { ...small, characters: chars, standings: [{ rank: 1, character: id(4000 + N + 2), amount: 5 }], excerpts: [{ act: id(8), thread: id(1), character: id(4000 + N + 1), reactions: 1, text: 'hi' }] };
+  const text = renderDigest(d, null, [], undefined, { fieldLabels: { bio: 'Bio' } });
+  const shown = text.split('## Who they are')[1]!.split('\n\n')[0]!;
+  assert.equal((shown.match(/^Bio:/gm) ?? []).length, N, 'bare characters take no slot');
+  assert.ok(shown.includes(`Rich${N + 2} `) && shown.includes(`Rich${N + 1} `), 'the standings leader and the top post author are kept');
+  assert.ok(shown.indexOf(`Rich${N + 2} `) < shown.indexOf(`Rich${N + 1} `) && shown.indexOf(`Rich${N + 1} `) < shown.indexOf('Rich0 '), 'standings, then top posts, then the rest');
+  const many = Object.fromEntries(['zeta', 'alpha', 'mid', 'f4', 'f5', 'f6', 'f7'].map((k) => [k, `v-${k}`]));
+  const t2 = renderDigest({ ...small, characters: [rich(0, many)] }, null, [], undefined, { fieldLabels: { zeta: 'Zeta', alpha: 'Alpha', mid: 'Mid', f4: 'F4', f5: 'F5', f6: 'F6', f7: 'F7' } });
+  const lines = t2.split('## Who they are')[1]!.split('\n\n')[0]!.split('\n').filter((l) => /^\S+: "/.test(l));
+  assert.deepEqual(lines.map((l) => l.split(':')[0]), ['Zeta', 'Alpha', 'Mid', 'F4', 'F5', 'F6'], 'declared order, six at most');
+});

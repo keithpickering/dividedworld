@@ -37,7 +37,7 @@ declare
 begin
   -- The declared fields the Mod Bots read; an instance that declares none (no setting) reads none.
   begin
-    model_fields := coalesce((select array_agg(e ->> 'key') from jsonb_array_elements(setting('profileFields')) e where e ->> 'modelReads' = 'true'), '{}');
+    model_fields := coalesce((select (array_agg(x.k order by x.n))[1:6] from (select e ->> 'key' as k, n from jsonb_array_elements(setting('profileFields')) with ordinality as t(e, n) where e ->> 'modelReads' = 'true') x), '{}');
   exception when sqlstate 'P0002' then model_fields := '{}';
   end;
   if since is null or until is null or until <= since then
@@ -479,7 +479,7 @@ begin
     'requestsWaiting', requests_waiting_total(),
     'characters', coalesce((select jsonb_agg(jsonb_build_object('id', cp.id, 'name', cp.name, 'staff', cp.staff is not null and cp.office is distinct from 'anonymous',
                                                                 'pronouns', (select p.pronouns from character_profiles p where p.character = cp.id),
-                                                                'fields', coalesce((select jsonb_object_agg(f.field, f.value) from character_profile_fields f where f."character" = cp.id and f.field = any (model_fields)), '{}'::jsonb)) order by cp.id)
+                                                                'fields', coalesce((select jsonb_object_agg(f.field, left(f.value, 400)) from character_profile_fields f where f."character" = cp.id and f.field = any (model_fields)), '{}'::jsonb)) order by cp.id)
                             from characters_public cp where cp.id in (select id from named)), '[]'::jsonb)
   ) into result;
   return result;
@@ -498,12 +498,12 @@ declare
   model_fields text[] := '{}';
 begin
   begin
-    model_fields := coalesce((select array_agg(e ->> 'key') from jsonb_array_elements(setting('profileFields')) e where e ->> 'modelReads' = 'true'), '{}');
+    model_fields := coalesce((select (array_agg(x.k order by x.n))[1:6] from (select e ->> 'key' as k, n from jsonb_array_elements(setting('profileFields')) with ordinality as t(e, n) where e ->> 'modelReads' = 'true') x), '{}');
   exception when sqlstate 'P0002' then model_fields := '{}';
   end;
   return coalesce((select jsonb_agg(jsonb_build_object('id', cp.id, 'name', cp.name, 'staff', cp.staff is not null and cp.office is distinct from 'anonymous',
                                                        'pronouns', (select p.pronouns from character_profiles p where p.character = cp.id),
-                                                       'fields', coalesce((select jsonb_object_agg(f.field, f.value) from character_profile_fields f where f."character" = cp.id and f.field = any (model_fields)), '{}'::jsonb)) order by cp.id)
+                                                       'fields', coalesce((select jsonb_object_agg(f.field, left(f.value, 400)) from character_profile_fields f where f."character" = cp.id and f.field = any (model_fields)), '{}'::jsonb)) order by cp.id)
                    from characters_public cp where cp.id = any (digest_characters.ids)), '[]'::jsonb);
 end $$;
 alter function digest_characters(uuid[]) owner to kayfabb_digest;
