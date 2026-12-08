@@ -88,12 +88,36 @@ test('an override\'s letter renders with the engine\'s plain block unchanged', (
 });
 
 test('no override renders today\'s words', () => {
-  assert.deepEqual(signUp(theme, parts, undefined), signUp(theme, parts));
-  assert.equal(signUp(theme, parts).subject, 'Your Fixture Forum sign-up code');
+  const m = signUp(theme, parts);
+  assert.equal(m.subject, 'Your Fixture Forum sign-up code');
+  assert.equal(m.preheader, 'Your code is {{ .Token }}.');
+  assert.deepEqual(m.blocks, [
+    { type: 'heading', text: 'Finish signing up for Fixture Forum' },
+    { type: 'paragraph', text: 'Type this code where you asked for it, or use the button: it opens Fixture Forum, where one more press finishes signing you up.' },
+    { type: 'code', label: 'Your code', code: '{{ .Token }}' },
+    { type: 'button', label: 'Finish signing up', href: LINK },
+    { type: 'note', text: 'If you did not ask to sign up, you can ignore this email: nothing is made without the code or the link.' },
+  ]);
 });
 
 test('the sign-in email ignores the override', () => {
-  assert.deepEqual((signIn as (t: MailTheme, p: typeof parts, o?: unknown) => unknown)(theme, parts, letter), signIn(theme, parts));
+  const m = (signIn as (t: MailTheme, p: typeof parts, o?: unknown) => ReturnType<typeof signIn>)(theme, parts, letter);
+  assert.equal(m.subject, 'Your Fixture Forum sign-in code');
+  assert.deepEqual(m.blocks, [
+    { type: 'heading', text: 'Sign in to Fixture Forum' },
+    { type: 'paragraph', text: 'Type this code where you asked for it, or use the button: it opens Fixture Forum, where one more press signs you in.' },
+    { type: 'code', label: 'Your code', code: '{{ .Token }}' },
+    { type: 'button', label: 'Sign in', href: LINK },
+    { type: 'note', text: 'If you did not ask to sign in, you can ignore this email: nobody can sign in without the code or the link.' },
+  ]);
+});
+
+test('hostile override text is escaped, and a stray {{ .Token }} in the letter is refused', () => {
+  const html = renderHtml(theme, signUp(theme, parts, { ...letter, paragraphs: ['<b>bold</b> & more'], signOff: 'a "quote" <i>x</i>' }), { slots });
+  assert.ok(html.includes('&lt;b&gt;bold&lt;/b&gt; &amp; more'));
+  assert.equal(html.includes('<b>bold'), false);
+  assert.equal(html.includes('<i>x'), false);
+  assert.throws(() => renderHtml(theme, signUp(theme, parts, { ...letter, paragraphs: ['Your code is {{ .Token }} here'] }), { slots: [] }), /\{\{/);
 });
 
 test('an override\'s letter keeps the code through rendering', () => {

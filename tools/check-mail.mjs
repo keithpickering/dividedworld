@@ -79,8 +79,10 @@ export function jpegSize(b) {
  *   assets.json (or null if missing).
  * - `templates`: `[{ path, text }]`, each committed template (text null where the file is missing).
  * - `rendered`: `[{ path, html }]`, what `authTemplates()` writes.
+ * - `otpExpiry`: Auth's `otp_expiry` in seconds from supabase/config.toml (null where it cannot be read); the sign-up
+ *   email states how long the code lasts, and that statement must be true (step 10).
  */
-export function mailFaults({ ui, mailDir, templates, rendered }) {
+export function mailFaults({ ui, mailDir, templates, rendered, otpExpiry }) {
   const out = [];
   const at = (rel) => path.join(ui.path, 'public', 'mail', rel);
   const theme = mailDir.theme;
@@ -174,6 +176,19 @@ export function mailFaults({ ui, mailDir, templates, rendered }) {
     }
   }
 
+  /* 10: the sign-up email says how long the code lasts; it must be what config.toml sets. */
+  const LIFETIMES = { 3600: 'One hour.' };
+  if (typeof otpExpiry !== 'number') {
+    out.push('supabase/config.toml: has no otp_expiry, so the code lifetime the sign-up email states cannot be checked');
+  } else if (LIFETIMES[otpExpiry] === undefined) {
+    out.push(`supabase/config.toml: otp_expiry is ${otpExpiry} seconds, and the sign-up email has no words for it; change engine/mail/auth.ts and LIFETIMES in tools/check-mail.mjs together`);
+  } else {
+    const want = LIFETIMES[otpExpiry];
+    for (const [where, list] of [['committed', templates.map((t) => ({ path: t.path, html: t.text }))], ['rendered', rendered]]) {
+      for (const t of list) if (/sign-up\.html$/.test(t.path) && typeof t.html === 'string' && !t.html.includes(want)) out.push(`${t.path}: the ${where} template does not say "${want}", but supabase/config.toml's otp_expiry is ${otpExpiry} seconds`);
+    }
+  }
+
   const committed = new Set(templates.map((t) => t.path));
   for (const r of rendered) if (!committed.has(r.path)) out.push(`${r.path}: authTemplates() writes it, but it is not among the committed templates; run  node tools/check-mail.mjs --write  and commit it`);
 
@@ -228,7 +243,7 @@ const importTs = async (file) => import(pathToFileURL(file).href);
  * Reads a repository root into `mailFaults`'s arguments, one per instance with a `mail/` folder. The
  * templates are the composition root's, so they come with each. With `write`, the rendered templates are
  * written first.
- * @returns {Promise<{ ui: any, mailDir: any, templates: any[], rendered: any[] }[]>}
+ * @returns {Promise<{ ui: any, mailDir: any, templates: any[], rendered: any[], otpExpiry: number }[]>}
  */
 export async function loadRoot(root, { write = false } = {}) {
   const instances = path.join(root, 'instances');
@@ -252,6 +267,8 @@ export async function loadRoot(root, { write = false } = {}) {
   if (fs.existsSync(dir)) for (const f of fs.readdirSync(dir)) if (f.endsWith('.html')) files.add(`supabase/templates/${f}`);
   const templates = [...files].sort().map((p) => ({ path: p, text: fs.existsSync(path.join(root, p)) ? fs.readFileSync(path.join(root, p), 'utf8') : null }));
   const rel = (p) => path.relative(root, p) || p;
+  const otpText = /^\s*otp_expiry\s*=\s*(\d+)/m.exec(readIf(path.join(root, 'supabase', 'config.toml'))?.toString('utf8') ?? '')?.[1];
+  const otpExpiry = otpText === undefined ? null : Number(otpText);
   const out = [];
   for (const name of names) {
     const uiDir = path.join(instances, name, 'ui');
@@ -273,6 +290,7 @@ export async function loadRoot(root, { write = false } = {}) {
       },
       templates,
       rendered,
+      otpExpiry,
     });
   }
   return out;
