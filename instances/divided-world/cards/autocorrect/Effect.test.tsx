@@ -69,7 +69,7 @@ const playOf = (n: number, phrase: string, replacement: string): CardPlay => ({ 
 const ok = async (play: string) => ({ ok: true as const, value: { play, savedAt: '2026-11-03T11:00:00.000Z' } });
 const savedOf = (state: unknown): EffectState => ({ state, savedAt: '2026-11-03T10:30:00.000Z', savedBy: 'author' }) as unknown as EffectState;
 
-interface Options { readonly body?: string; readonly plays?: CardPlay[]; readonly states?: Record<string, EffectState>; readonly author?: boolean; readonly save?: EffectProps['save']; readonly moment?: { readonly at: number }; readonly around?: readonly TextRun[]; readonly forged?: readonly string[]; readonly redrawn?: true; readonly runs?: { now: readonly TextRun[] } }
+interface Options { readonly body?: string; readonly plays?: CardPlay[]; readonly states?: Record<string, EffectState>; readonly author?: boolean; readonly save?: EffectProps['save']; readonly moment?: { readonly at: number }; readonly around?: readonly TextRun[]; readonly forged?: readonly string[]; readonly redrawn?: true; readonly runs?: { now: readonly TextRun[] }; readonly settling?: EffectProps['settling'] }
 
 /** Records the runs laid over the words at this point, for a test that reads what a redrawing card would be given. */
 function Spy({ into }: { readonly into: { now: readonly TextRun[] } }) {
@@ -95,7 +95,7 @@ function mount(o: Options = {}) {
     bump = () => setN((n) => n + 1);
     const effect = (
       <AutocorrectEffect
-        covered={false} obscure={() => {}}
+        covered={false} obscure={() => {}} settling={o.settling ?? (() => {})}
         post={postOf(body, o.forged)} plays={o.plays ?? [playOf(1, 'mario', 'Luigi')]} states={held} released={new Set()} written={new Map()} tally={null} reader={{ author: o.author ?? false, caster: false }}
         place="thread" reach="post" still={false} moment={o.moment ?? null} {...(redrawn ? { redrawn: true as const } : null)} save={save} release={async (play) => ({ ok: true, value: { play, releasedAt: '' } })} show={(v) => { views.push(v); }} met={() => {}}
         ink={NO_INK} holdScreen={() => {}} marks={null} nameOf={() => 'Spritey'} give={async () => ({ ok: false, error: 'no' })} moreGifts={async () => {}} wallet={null}
@@ -729,6 +729,85 @@ describe('Autocorrect: the layout at a busy post\'s scale', () => {
   }, 60_000);
 });
 
+describe('Autocorrect: it says when it has settled', () => {
+  /* An IntersectionObserver the test drives: nothing is reported until `see` says so. */
+  const watching = () => {
+    const watched: { cb: IntersectionObserverCallback; seen: Set<Element> }[] = [];
+    vi.stubGlobal('IntersectionObserver', class {
+      readonly e = { cb: undefined as unknown as IntersectionObserverCallback, seen: new Set<Element>() };
+      constructor(cb: IntersectionObserverCallback) { this.e.cb = cb; watched.push(this.e); }
+      observe(el: Element) { this.e.seen.add(el); }
+      unobserve(el: Element) { this.e.seen.delete(el); }
+      disconnect() { this.e.seen.clear(); }
+      takeRecords() { return []; }
+    });
+    return (el: Element, isIntersecting: boolean) => act(() => { for (const o of watched) if (o.seen.has(el)) o.cb([{ target: el, isIntersecting } as IntersectionObserverEntry], o as unknown as IntersectionObserver); });
+  };
+  const last = (say: ReturnType<typeof vi.fn>) => say.mock.calls.at(-1)?.[0];
+
+  test('is busy until the first piece has drawn, and not busy once it has', () => {
+    const see = watching();
+    const say = vi.fn();
+    mount({ body: 'Mario', settling: say });
+    expect(last(say)).toBe(true);
+    expect(pieces()[0]).not.toHaveAttribute('data-dw-ac-drawn');
+    see(pieces()[0]!.querySelector('canvas')!, true);
+    expect(pieces()[0]).toHaveAttribute('data-dw-ac-drawn');
+    expect(last(say)).toBe(false);
+  });
+
+  test('a piece far from the view has nothing to draw yet, and is not waited on', () => {
+    const see = watching();
+    const say = vi.fn();
+    mount({ body: 'Mario', settling: say });
+    see(pieces()[0]!.querySelector('canvas')!, false);
+    expect(pieces()[0]).not.toHaveAttribute('data-dw-ac-drawn');
+    expect(last(say)).toBe(false);
+  });
+
+  test('says it is done when the canvas cannot be drawn on', () => {
+    const say = vi.fn();
+    const get = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    try { mount({ body: 'Mario', settling: say }); } finally { get.mockRestore(); }
+    expect(last(say)).toBe(false);
+  });
+
+  test('says it is done when the piece goes while it waits', () => {
+    watching();
+    const say = vi.fn();
+    const m = mount({ body: 'Mario', settling: say });
+    expect(last(say)).toBe(true);
+    m.unmount();
+    expect(last(say)).toBe(false);
+  });
+
+  test('the measuring is a busy time of its own: a resize that changes nothing and an edit that moves the tape both end not busy', async () => {
+    const say = vi.fn();
+    const m = mount({ body: 'Mario', settling: say });
+    expect(say.mock.calls.some(([b]) => b === true)).toBe(true);
+    expect(last(say)).toBe(false);
+    say.mockClear();
+    resize();
+    expect(say.mock.calls.map(([b]) => b)).toEqual([true, false]);
+    say.mockClear();
+    m.edit('Mario and Mario and Mario');
+    expect(say.mock.calls.some(([b]) => b === true)).toBe(true);
+    expect(last(say)).toBe(false);
+  });
+
+  test('waits for every piece, and a moment says the same', () => {
+    const see = watching();
+    const say = vi.fn();
+    mount({ body: 'Mario and Mario', moment: MOMENT, settling: say });
+    const cvs = pieces().map((p) => p.querySelector('canvas')!);
+    expect(cvs.length).toBeGreaterThan(1);
+    see(cvs[0]!, true);
+    expect(last(say)).toBe(true);
+    for (const cv of cvs.slice(1)) see(cv, true);
+    expect(last(say)).toBe(false);
+  });
+});
+
 describe('Autocorrect: the tape', () => {
   test('each live strip is drawn as a piece over the post, with its paper drawn and the writing on it', () => {
     mount({ body: 'Mario', plays: [playOf(1, 'mario', 'Luigi')] });
@@ -737,7 +816,7 @@ describe('Autocorrect: the tape', () => {
     expect(piece.closest('.dw-ac-tape')).toHaveAttribute('aria-hidden', 'true');
     expect(piece.querySelector('canvas')).not.toBeNull();
     expect(piece.querySelector('.dw-ac-ink')).toHaveTextContent('Luigi');
-    expect(piece).toHaveAttribute('data-kb-ac-drawn');
+    expect(piece).toHaveAttribute('data-dw-ac-drawn');
     expect(Number(piece.style.zIndex)).toBe(1);
   });
 

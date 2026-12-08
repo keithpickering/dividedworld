@@ -234,6 +234,9 @@ check('an instance with no themes list is clean (the engine has its own house th
   check('a scene layer that is a gradient fires', blocked(scene('linear-gradient(#000, #fff) 0 100% / 200px 20px'), /inline SVG/));
   check('a scene layer that is a flat color fires', blocked(scene('#123456'), /inline SVG/));
   check('a scene of none is clean without a clear', fires(':root { --kb-banner-scene: none; }').length === 0);
+  /* The scene drawn while a theme's toy is on (docs/plans/2026-12-07-fan-site-banner-design.md, section 6) is held as the scene is. */
+  check('an under-toy scene layer taller than the clear fires, naming its token', blocked(`:root { --kb-banner-scene-under-toy: ${svg()} 0 100% / 200px 40px repeat-x; --kb-banner-scene-clear: 24px; }`, /--kb-banner-scene-under-toy: layer 1 is 40px tall/));
+  check('an under-toy scene within the clear is clean', fires(`:root { --kb-banner-scene-under-toy: ${svg()} 0 100% / 200px 20px repeat-x; --kb-banner-scene-clear: 24px; }`).length === 0);
   const dark = (decls) => `:root[data-kb-mode="dark"] { ${decls} }`;
   const L = `${svg()} 0 100% / 200px 20px repeat-x`;
   check('a dark block that sets a scene with no clear anywhere fires', blocked(dark(`--kb-banner-scene: ${L};`), /--kb-banner-scene-clear/));

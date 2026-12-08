@@ -1,0 +1,132 @@
+/*
+ * Fan Site's banner toy (Toy.tsx): the level along the banner's foot, the floating blocks over it, each mushroom (a button with nothing
+ * of a button's look but its focus ring), the coin, and a sparkle where one was collected. Only a mushroom takes a press;
+ * Toy.tsx gives it presses only while it stands or walks clear of the banner's own content.
+ */
+.kb-toy {
+  position: absolute;
+  inset: 0;
+}
+
+.kb-toy-level,
+.kb-toy-float,
+.kb-toy-coin,
+.kb-toy-sparkle,
+.kb-toy-mushroom {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+}
+
+.kb-toy-level,
+.kb-toy-float,
+.kb-toy-coin,
+.kb-toy-sparkle {
+  display: block;
+  pointer-events: none;
+}
+
+.kb-toy-mushroom {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  /* Above the floating blocks, so it is drawn in front of one it bumps. */
+  z-index: 1;
+}
+
+.kb-toy-mushroom > img {
+  display: block;
+  pointer-events: none;
+  /* A rising mushroom's drawing grows from its foot (Toy.tsx). */
+  transform-origin: 50% 100%;
+}
+
+.kb-toy-mushroom:focus-visible {
+  outline: 2px solid var(--kb-banner-focus);
+  outline-offset: 2px;
+}
+
+/* The coin turns as a sprite does in the games (design, section 15): its image is Toy.tsx's strip of four frames, 64px wide, and the
+   tile shows one frame at a time, stepping on with no motion between, 200ms each. The toy is not mounted where motion is reduced. */
+.kb-toy-coin {
+  object-fit: none;
+  object-position: 0 0;
+  image-rendering: pixelated;
+  animation: kb-toy-coin-turn 0.8s steps(4) infinite;
+}
+
+@keyframes kb-toy-coin-turn {
+  to {
+    object-position: -64px 0;
+  }
+}
+
+/* Where a coin was collected: a few small twinkles, each flashing up and fizzling out in turn, as a coin's sparkle does in the classic
+   games, in all within Toy.tsx's SPARKLE_MS. */
+.kb-toy-sparkle {
+  width: 16px;
+  height: 16px;
+  z-index: 2;
+}
+
+.kb-toy-twinkle {
+  position: absolute;
+  display: block;
+  opacity: 0;
+  animation: kb-toy-twinkle 180ms steps(3, jump-none) forwards;
+}
+
+.kb-toy-twinkle:nth-child(2) {
+  animation-delay: 80ms;
+}
+
+.kb-toy-twinkle:nth-child(3) {
+  animation-delay: 160ms;
+}
+
+.kb-toy-twinkle:nth-child(4) {
+  animation-delay: 240ms;
+}
+
+@keyframes kb-toy-twinkle {
+  0% {
+    opacity: 1;
+    transform: scale(0.5);
+  }
+
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  100% {
+    opacity: 0;
+    transform: scale(0.25);
+  }
+}
+
+/* The coin count (design, section 14), in the top-right corner at world.ts's counterBox: white on the banner's dark sky, which, unlike the
+   name and tagline, it holds to a reading contrast. */
+.kb-toy-count {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  width: 64px;
+  height: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  color: #fff;
+  font: 700 12px / 16px var(--kb-font-chrome);
+  letter-spacing: 0.08em;
+  text-shadow: 1px 1px 0 #05082a;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.kb-toy-count > img {
+  display: block;
+}

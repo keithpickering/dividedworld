@@ -64,13 +64,15 @@ const SHINY = '[data-kb-fab], [data-kb-glitter]';
 /** The busy thread's first post: the fixture's #41, a Feelin' Fab, the first shiny post in document order. */
 const FIRST = 41;
 
+/** What a poisoned draw costs, ms: past the 40 ms the shine spec's 16 ms budget scales to at its tripwire (e2e/budget.ts), so the poison misses the budget on every runner the spec judges. */
+const POISON_MS = 60;
 /**
  * Story-only poisons for e2e/shine.spec.ts, which plants each to see its check go red (a guard never red is not known to work).
  * `window.__kbPoison` is set by the spec before the page loads (the app rewrites its address, so a query would not survive). Nothing
  * but this story reads the flag, and without it nothing is patched.
- *  - `'slow'`: the second Glitter Bomb post's first canvas costs 25 ms every time it is drawn on (a busy-wait in `getContext`, which the
+ *  - `'slow'`: every Glitter Bomb post's first canvas costs 60 ms every time it is drawn on (a busy-wait in `getContext`, which the
  *    effect calls on each paint). A Feelin' Fab is no longer drawn on the page, so the page-side cost is planted on a Glitter Bomb.
- *  - `'slow-worker'`: every batch the foil worker draws takes 25 ms more (shine-probe.worker.ts).
+ *  - `'slow-worker'`: every batch the foil worker draws takes 60 ms more (shine-probe.worker.ts).
  *  - `'keep'`: the first shiny post's canvas (#41's, the first the spec's `held` lists) ignores being freed (a width or height of 0), in the
  *    worker where its canvas lives. It is found by its post: the posts' foils do not all mount in one frame, and on a loaded machine #42's
  *    was seen on the page before #41's, so the first foil on the page at a given moment is not always the first post's.
@@ -80,8 +82,8 @@ function plant(poison: string | null): () => void {
     const proto = HTMLCanvasElement.prototype, get = proto.getContext;
     proto.getContext = function (this: HTMLCanvasElement, ...a: Parameters<typeof get>) {
       const host = this.closest('[data-kb-glitter]');
-      if (host !== null && host === document.querySelectorAll('[data-kb-glitter]')[1] && host.querySelector('canvas') === this) {
-        for (const until = performance.now() + 25; performance.now() < until;) { /* busy */ }
+      if (host !== null && host.querySelector('canvas') === this) {
+        for (const until = performance.now() + POISON_MS; performance.now() < until;) { /* busy */ }
       }
       return get.apply(this, a);
     } as typeof get;

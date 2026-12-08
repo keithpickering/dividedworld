@@ -3,9 +3,10 @@ import { expect, test, type Page } from '@playwright/test';
 import type { Fake } from '../engine/ui/data/fake.ts';
 import { boardSwitch, MAIN_BOARD_WIDTH } from '../engine/ui/glass/board.ts';
 import type { Demo } from '../web/src/demo.ts';
-import { pageViolations } from './axe.ts';
+import { violations } from './axe.ts';
 import { armCard } from './focus.ts';
-import { boardStoryIds, routeStoryIds } from './board-stories.ts';
+import { throttle } from './throttle.ts';
+import { boardStoryIds, E2E_DIR, ENGINE_UI, instanceUis, routeStoryIds } from './board-stories.ts';
 import { settled } from './settled.ts';
 
 /**
@@ -99,7 +100,8 @@ async function visit(page: Page, path: string) {
   await page.evaluate(() => { history.pushState(null, '', '/admin/queue'); window.dispatchEvent(new PopStateEvent('popstate')); });
 }
 
-const STORIES = boardStoryIds();
+/* Every story the route serves, the test-only ones of e2e/ included (e2e/board-stories.ts says who reads them). */
+const STORIES = boardStoryIds([ENGINE_UI, ...instanceUis(), E2E_DIR]);
 
 /** A story is ready once the route has rendered it, its faces have loaded, and its scripted moves have run (`settled` waits for them first: engine/ui/story-moves.ts). */
 async function openStory(page: Page, id: string) {
@@ -129,7 +131,7 @@ for (const scheme of ['light', 'dark'] as const) {
           /* The menu bar shows before the screen under it has landed and entered (a redirect, as /invites is, or a module still loading), and contrast
              read mid-entrance is of a half-faded title the player sees only for a moment; it is read once the screen has settled, as the sign-in screens are. */
           await settled(page, { loops: true });
-          expect(await pageViolations(page)).toEqual([]);
+          expect(await violations(page)).toEqual([]);
         });
         test(`${label} does not scroll sideways`, async ({ page }) => {
           await visit(page, path);
@@ -147,7 +149,7 @@ for (const scheme of ['light', 'dark'] as const) {
       for (const id of STORIES) {
         test(`the board story ${id} has no axe violation, color contrast included`, async ({ page }) => {
           await openStory(page, id);
-          expect(await pageViolations(page)).toEqual([]);
+          expect(await violations(page)).toEqual([]);
         });
       }
 
@@ -198,7 +200,7 @@ for (const scheme of ['light', 'dark'] as const) {
           expect(way.y).toBeGreaterThanOrEqual(glass.y);
           expect(way.y + way.height).toBeLessThanOrEqual(glass.y + glass.height + 0.5);
         }
-        expect(await pageViolations(page)).toEqual([]);
+        expect(await violations(page)).toEqual([]);
       });
 
       /* A dialog, a drawer or a screen opened in the app enters by a fade (an overlay by its mask, glass/Frame.tsx's pane by its opacity), and
@@ -212,7 +214,7 @@ for (const scheme of ['light', 'dark'] as const) {
         await page.locator('#post-3').getByRole('button', { name: 'React' }).click();
         await expect(page.getByRole('dialog', { name: /^React to / })).toBeVisible();
         await settled(page, { loops: true });
-        expect(await pageViolations(page)).toEqual([]);
+        expect(await violations(page)).toEqual([]);
       });
 
       test('the open hand, its postcards named by what they show, has none', async ({ page }) => {
@@ -222,10 +224,11 @@ for (const scheme of ['light', 'dark'] as const) {
         await page.getByRole('button', { name: /^Hand, \d+ postcards?$/ }).click();
         await expect(page.locator('.kb-hand-card button').first()).toBeVisible();
         await settled(page, { loops: true });
-        expect(await pageViolations(page)).toEqual([]);
+        expect(await violations(page)).toEqual([]);
       });
 
       test('the play form, reached through an armed card and its button on a post, has none', async ({ page }) => {
+        await throttle(page);
         await page.goto('/b/general');
         await page.getByRole('link', { name: 'Who keeps reacting with a thumbs up?', exact: true }).click();
         await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
@@ -235,7 +238,7 @@ for (const scheme of ['light', 'dark'] as const) {
         await page.getByRole('button', { name: /^Play Whoops! on post \d+$/u }).first().click();
         await expect(page.getByRole('dialog', { name: 'Whoops!' })).toBeVisible();
         await settled(page, { loops: true });
-        expect(await pageViolations(page)).toEqual([]);
+        expect(await violations(page)).toEqual([]);
       });
 
       test('a profile and its record have none, reached through a character link', async ({ page }) => {
@@ -243,18 +246,18 @@ for (const scheme of ['light', 'dark'] as const) {
         await page.getByRole('link', { name: 'Pipewrench' }).click();
         await expect(page.getByRole('table', { name: 'About Pipewrench' })).toBeVisible();
         await settled(page, { loops: true });
-        expect(await pageViolations(page)).toEqual([]);
+        expect(await violations(page)).toEqual([]);
         await page.getByRole('link', { name: 'See the full record' }).click();
         await expect(page.getByRole('table')).toBeVisible();
         await settled(page, { loops: true });
-        expect(await pageViolations(page)).toEqual([]);
+        expect(await violations(page)).toEqual([]);
       });
 
       test('the new-character page has none', async ({ page }) => {
         await page.goto('/characters/new');
         await expect(page.getByRole('heading', { level: 1, name: 'New character' })).toBeVisible();
         await settled(page, { loops: true });
-        expect(await pageViolations(page)).toEqual([]);
+        expect(await violations(page)).toEqual([]);
       });
 
       test('the Turn and Reveal dialogs have none', async ({ page }) => {
@@ -264,12 +267,12 @@ for (const scheme of ['light', 'dark'] as const) {
         await page.getByRole('button', { name: 'Turn Pipewrench' }).click();
         await expect(page.getByRole('dialog', { name: 'Turn Pipewrench' })).toBeVisible();
         await settled(page, { loops: true });
-        expect(await pageViolations(page)).toEqual([]);
+        expect(await violations(page)).toEqual([]);
         await page.keyboard.press('Escape');
         await page.getByRole('button', { name: "Reveal Pipewrench's class" }).click();
         await expect(page.getByRole('dialog')).toBeVisible();
         await settled(page, { loops: true });
-        expect(await pageViolations(page)).toEqual([]);
+        expect(await violations(page)).toEqual([]);
         await page.keyboard.press('Escape');
       });
 
@@ -278,7 +281,7 @@ for (const scheme of ['light', 'dark'] as const) {
         await page.getByRole('button', { name: 'About Whoops!' }).click();
         await expect(page.getByRole('dialog', { name: 'Whoops!' })).toBeVisible();
         await settled(page, { loops: true });
-        expect(await pageViolations(page)).toEqual([]);
+        expect(await violations(page)).toEqual([]);
         await page.keyboard.press('Escape');
         await expect(page.getByRole('dialog')).toHaveCount(0);
         await expect(page.getByRole('button', { name: 'About Whoops!' })).toBeFocused();
@@ -294,11 +297,11 @@ for (const scheme of ['light', 'dark'] as const) {
         /* Each move here is made in the app, so its screen is read once it has entered: a screen drawn whole on its first render staggers its head
            in from transparent (engine/ui/glass/enter.ts), and contrast read mid-entrance is of a title the player sees only for a moment. */
         await settled(page, { loops: true });
-        expect(await pageViolations(page)).toEqual([]);
+        expect(await violations(page)).toEqual([]);
         await page.evaluate(() => { history.pushState(null, '', '/register?invite=ab12cd34'); window.dispatchEvent(new PopStateEvent('popstate')); });
         await expect(page.getByRole('heading', { level: 1, name: /register|create|join/iu })).toBeVisible();
         await settled(page, { loops: true });
-        expect(await pageViolations(page)).toEqual([]);
+        expect(await violations(page)).toEqual([]);
       });
     });
   }
@@ -479,7 +482,7 @@ test('the check sees low-contrast text in the browser', async ({ page }) => {
   await page.goto('/b/general');
   await expect(page.getByRole('region', { name: 'Game HUD' })).toBeVisible();
   await page.addStyleTag({ content: 'body, main, .kb-box, .kb-table { background: #fff !important; } h1, h2, td, th, a, p { color: #ccc !important; }' });
-  const found = await pageViolations(page);
+  const found = await violations(page);
   expect(found.some((f) => f.startsWith('color-contrast'))).toBe(true);
 });
 

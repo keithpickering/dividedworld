@@ -201,10 +201,10 @@ const BOX = new Set(['border-box', 'padding-box']);
  * is an inline SVG at the foot, repeating no further than across, with a size whose height is a pixel length within the clear, so
  * no part of a scene can stand behind the words, where the contrast check cannot hold it.
  */
-function sceneFaults(scene, clearText, say) {
+function sceneFaults(scene, clearText, say, name = '--kb-banner-scene') {
   if (scene === undefined || scene.trim() === 'none') return;
   const clear = clearText === undefined ? null : clearText.match(PX);
-  if (clearText === undefined) say('--kb-banner-scene is set without --kb-banner-scene-clear in the same block or the root; the clear says how tall the strip stands, and the words are held clear of it');
+  if (clearText === undefined) say(`${name} is set without --kb-banner-scene-clear in the same block or the root; the clear says how tall the strip stands, and the words are held clear of it`);
   else if (!clear) say(`--kb-banner-scene-clear: ${clearText} is not a plain pixel length`);
   let at = 0;
   for (let n = 1; at <= scene.length; n++) {
@@ -212,18 +212,18 @@ function sceneFaults(scene, clearText, say) {
     const layer = scene.slice(at, comma === -1 ? scene.length : comma).trim();
     at = comma === -1 ? scene.length + 1 : comma + 1;
     const m = layer.match(SCENE_LAYER);
-    if (!m) { say(`--kb-banner-scene: layer ${n} is not an inline SVG (url("data:image/svg+xml,...")); a gradient or a color cannot be shown to stay clear of the words`); continue; }
+    if (!m) { say(`${name}: layer ${n} is not an inline SVG (url("data:image/svg+xml,...")); a gradient or a color cannot be shown to stay clear of the words`); continue; }
     const parts = m[2].replace(/\s+/g, ' ').trim().split('/');
     const size = parts.length === 2 ? spaceTokens(parts[1]) : [];
-    if (parts.length !== 2 || parts[0].trim() === '' || size.length < 2) { say(`--kb-banner-scene: layer ${n} has no position and size ("0 100% / 200px 20px"), so its height is not known to be within the clear`); continue; }
+    if (parts.length !== 2 || parts[0].trim() === '' || size.length < 2) { say(`${name}: layer ${n} has no position and size ("0 100% / 200px 20px"), so its height is not known to be within the clear`); continue; }
     const [, height, ...tail] = size;
-    if (!atFoot(parts[0])) say(`--kb-banner-scene: layer ${n}'s position ${parts[0].trim()} is not the banner's foot (bottom, or "<x> 100%"), so it could stand behind the words`);
+    if (!atFoot(parts[0])) say(`${name}: layer ${n}'s position ${parts[0].trim()} is not the banner's foot (bottom, or "<x> 100%"), so it could stand behind the words`);
     let end = tail.length;
     while (end > 0 && tail.length - end < 2 && BOX.has(tail[end - 1].toLowerCase())) end--;
     const repeatTail = tail.slice(0, end).join(' ').toLowerCase();
-    if (!REPEATS.has(repeatTail)) say(`--kb-banner-scene: layer ${n} ends with "${tail.join(' ')}"; after the size it may hold only a repeat keyword along the foot (repeat-x or no-repeat, then border-box or padding-box if wanted), since the default repeat tiles the strip up behind the words`);
-    if (!PX.test(height)) say(`--kb-banner-scene: layer ${n}'s size height ${height} is not a plain pixel length (like 20px), so its height is not known to be within the clear`);
-    else if (clear && parseFloat(height) > parseFloat(clear[1])) say(`--kb-banner-scene: layer ${n} is ${height} tall, taller than the ${clearText} clear, so it could stand behind the words`);
+    if (!REPEATS.has(repeatTail)) say(`${name}: layer ${n} ends with "${tail.join(' ')}"; after the size it may hold only a repeat keyword along the foot (repeat-x or no-repeat, then border-box or padding-box if wanted), since the default repeat tiles the strip up behind the words`);
+    if (!PX.test(height)) say(`${name}: layer ${n}'s size height ${height} is not a plain pixel length (like 20px), so its height is not known to be within the clear`);
+    else if (clear && parseFloat(height) > parseFloat(clear[1])) say(`${name}: layer ${n} is ${height} tall, taller than the ${clearText} clear, so it could stand behind the words`);
   }
 }
 
@@ -400,13 +400,16 @@ export function themeFaults(files) {
     const judged = new Set();
     for (const { where, layers } of modes) {
       const eff = new Map([...blocks.root, ...layers.flatMap((m) => [...m])]);
-      const scene = eff.get('--kb-banner-scene'), clear = eff.get('--kb-banner-scene-clear');
-      if (!scene) continue;
-      const key = `${scene.at}|${scene.value}|${clear?.value}`;
-      if (judged.has(key)) continue;
-      judged.add(key);
-      const line = lineOf(scene.at);
-      sceneFaults(scene.value, clear?.value, (why) => out.push({ file, line, why: why + where }));
+      /* The scene, and the scene drawn while a theme's toy is on (frame.css, .kb-banner[data-kb-toy]): both stand at the foot within the clear. */
+      for (const name of ['--kb-banner-scene', '--kb-banner-scene-under-toy']) {
+        const scene = eff.get(name), clear = eff.get('--kb-banner-scene-clear');
+        if (!scene) continue;
+        const key = `${name}|${scene.at}|${scene.value}|${clear?.value}`;
+        if (judged.has(key)) continue;
+        judged.add(key);
+        const line = lineOf(scene.at);
+        sceneFaults(scene.value, clear?.value, (why) => out.push({ file, line, why: why + where }), name);
+      }
     }
   }
   return out;

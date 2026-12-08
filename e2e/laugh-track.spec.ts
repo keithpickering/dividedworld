@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { pageViolations } from './axe.ts';
+import { violations } from './axe.ts';
 import type { E2eWindow } from './glass-screens.ts';
 
 /**
@@ -54,7 +54,7 @@ test('axe finds nothing on a board with a cue near and on one with a cue heard',
     if (id.startsWith('heard')) await page.locator('.dw-lt-cue').first().evaluate((e) => (e as HTMLElement).click());
     if (id.startsWith('heard')) expect(await page.locator('.dw-lt-fired').count(), `${id}: a cue is heard`).toBeGreaterThan(0);
     else expect(await page.locator('.dw-lt-fired').count(), `${id}: nothing is heard`).toBe(0);
-    expect(await pageViolations(page), id).toEqual([]);
+    expect(await violations(page), id).toEqual([]);
   }
 });
 

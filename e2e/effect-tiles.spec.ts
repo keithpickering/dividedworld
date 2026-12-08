@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { storyNameFromExport, toId } from 'storybook/internal/csf';
 import { boardStoryIds, instanceUis } from './board-stories.ts';
+import { REFERENCE_NOMINAL_MS, TRIPWIRE_SLOWDOWN, budgetFrom, reference } from './budget.ts';
 import { MAX_TILE_DENSITY, MAX_TILE_PIXELS, TILE_NEAR_PX, TILE_PX, mostTiles } from '../engine/ui/cards/tiles.ts';
 
 /**
@@ -45,8 +46,14 @@ import { MAX_TILE_DENSITY, MAX_TILE_PIXELS, TILE_NEAR_PX, TILE_PX, mostTiles } f
  * functions of the page's raw samples, and are tried on planted samples as well.
  */
 
-/** The 95th percentile of the tile loop's own time in a frame, in ms: half of a 60 Hz frame. The figure is the design's (sections 6 and 9); the PR records what the runs measured. */
+/**
+ * The 95th percentile of the tile loop's own time in a frame, in ms: half of a 60 Hz frame. The figure is the design's (sections 6 and 9); the PR records what the runs measured.
+ * The budget is nominal: a test times `referenceInPage` (e2e/budget.ts) between its runs and judges against `OWN_BUDGET * max(1, median reference / REFERENCE_NOMINAL_MS)`, and a runner
+ * more than 2.5 times slower than that stops with a TRIPWIRE, which is not a miss of it (#1310). REFERENCE_NOMINAL_MS (84 ms, 2026-12-06) is where the budget was set.
+ */
 const OWN_BUDGET = 8;
+/** CPU throttling for a run that stands in for a slower machine (`KB_CPU_THROTTLE=2`, as e2e/shine.spec.ts does it): the reference is slowed with the page, so the budget is scaled by it. Unset, none. */
+const THROTTLE = Number(process.env.KB_CPU_THROTTLE ?? 1);
 /** The screens: the desktop's, as e2e/shine.spec.ts runs it but at a device scale factor of 2, and a dense touch phone's (CSS px for the window; `dpr` is the device scale factor). */
 const SIZES = {
   desktop: { width: 1200, height: 900, dpr: 2, touch: false },
@@ -215,6 +222,7 @@ const STORY = (id: string) => `/?fixture=boards&story=${id}`;
 
 /** The screen (size, density, touch) is the describe's `test.use`. */
 async function open(page: Page, id: string): Promise<void> {
+  if (THROTTLE > 1) await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: THROTTLE });
   await page.addInitScript(`window.__kbSample = ${readFrame.toString()};`);
   await page.goto(STORY(id));
   await expect.poll(() => page.evaluate(() => Boolean(window.__kbTiles) && Boolean(document.querySelector('#post-43 .kb-act-main')))).toBe(true);
@@ -322,7 +330,7 @@ function measure(r: Run) {
   };
 }
 /** A run that gave the loop too few frames to measure, or whose own time is at or over the budget: for the slow poison, either is a miss of the budget (the loop was that slow). */
-export const missed = (m: ReturnType<typeof measure>): boolean => m.loopFrames < MIN_LOOP_FRAMES || m.own >= OWN_BUDGET;
+export const missed = (m: ReturnType<typeof measure>, budget = OWN_BUDGET): boolean => m.loopFrames < MIN_LOOP_FRAMES || m.own >= budget;
 const figures = (m: ReturnType<typeof measure>) => `${m.frames} frames, loop ${m.loopFrames} frames, own time p95 ${m.own.toFixed(2)} ms (max ${m.ownMax.toFixed(2)}), gap p95 ${m.gap.toFixed(1)} ms, median ${m.median.toFixed(1)} ms`;
 
 test.describe('the planted samples, red where they should be', () => {
@@ -435,8 +443,12 @@ test.describe('the tile layer\'s frames and pixels', () => {
           const sheets = declaredSheets(TAGS.get(id)!) ?? 1;
           await open(page, id);
           const runs: ReturnType<typeof measure>[] = [];
-          for (let attempt = 0; attempt < 4 && !runs.slice(1).some((m) => m.own < OWN_BUDGET); attempt += 1) {
+          /* The reference is timed before the warm-up and after every run, between the measured runs; the budget is the nominal one scaled by their median (e2e/budget.ts), or a TRIPWIRE. */
+          const refs: number[] = [await reference(page)];
+          const live = () => budgetFrom(OWN_BUDGET, REFERENCE_NOMINAL_MS, refs);
+          for (let attempt = 0; attempt < 4 && !runs.slice(1).some((m) => m.own < live()); attempt += 1) {
             const run = await scrollRun(page);
+            refs.push(await reference(page));
             const m = measure(run);
             runs.push(m);
             console.log(`${id} ${size} ${attempt === 0 ? 'warm-up' : `timed run ${attempt}`}: ${figures(m)}`);
@@ -459,9 +471,10 @@ test.describe('the tile layer\'s frames and pixels', () => {
             }
           }
           const timed = runs.slice(1);
-          const met = timed.findIndex((m) => m.own < OWN_BUDGET);
-          console.log(`${id} ${size}: own time p95 of the timed runs ${timed.map((m) => m.own.toFixed(2)).join(', ')} ms (budget ${OWN_BUDGET}); gap p95 ${timed.map((m) => m.gap.toFixed(1)).join(', ')} ms (logged, not asserted, #318); ${met >= 0 ? `timed run ${met + 1} met the budget` : 'no timed run met the budget'}`);
-          expect(Math.min(...timed.map((m) => m.own)), `the tile loop's own time in a frame, 95th percentile, under ${OWN_BUDGET} ms`).toBeLessThan(OWN_BUDGET);
+          const budget = live();
+          const met = timed.findIndex((m) => m.own < budget);
+          console.log(`${id} ${size}: own time p95 of the timed runs ${timed.map((m) => m.own.toFixed(2)).join(', ')} ms (budget ${budget.toFixed(2)}, nominal ${OWN_BUDGET}, references ${refs.map((r) => r.toFixed(0)).join(', ')} ms against a nominal ${REFERENCE_NOMINAL_MS}); gap p95 ${timed.map((m) => m.gap.toFixed(1)).join(', ')} ms (logged, not asserted, #318); ${met >= 0 ? `timed run ${met + 1} met the budget` : 'no timed run met the budget'}`);
+          expect(Math.min(...timed.map((m) => m.own)), `the tile loop's own time in a frame, 95th percentile, under ${budget.toFixed(2)} ms (${OWN_BUDGET} ms scaled to this runner)`).toBeLessThan(budget);
 
           const end = await atTheBottom(page);
           expect(releasedProblems(end), 'the tiles of the post\'s top are released at the bottom').toEqual([]);
@@ -479,14 +492,20 @@ test.describe('the tile layer\'s frames and pixels', () => {
         test.setTimeout(120_000);
         await open(page, SLOW_POISON);
         const timed: ReturnType<typeof measure>[] = [];
+        const refs: number[] = [await reference(page)];
         await scrollRun(page);
+        refs.push(await reference(page));
         for (let attempt = 0; attempt < 3; attempt += 1) {
           const m = measure(await scrollRun(page));
+          refs.push(await reference(page));
           timed.push(m);
-          console.log(`poisoned slow ${size} timed run ${attempt + 1}: ${figures(m)} (budget ${OWN_BUDGET})`);
+          console.log(`poisoned slow ${size} timed run ${attempt + 1}: ${figures(m)} (budget ${budgetFrom(OWN_BUDGET, REFERENCE_NOMINAL_MS, refs).toFixed(2)}, nominal ${OWN_BUDGET})`);
         }
-        /* A run that gave the loop too few frames to measure is as slow a loop as there is: a miss. */
-        for (const [k, m] of timed.entries()) expect(missed(m), `timed run ${k + 1} misses the budget (own time p95 ${m.own.toFixed(2)} ms over ${m.loopFrames} loop frames)`).toBe(true);
+        /* The poison is judged against the scaled budget, which is under the poison's 25 ms at the tripwire (8 ms times 2.5 is 20). A run that gave the loop too few frames to measure is as slow a loop as there is: a miss. */
+        const live = budgetFrom(OWN_BUDGET, REFERENCE_NOMINAL_MS, refs);
+        for (const [k, m] of timed.entries()) expect(missed(m, live), `timed run ${k + 1} misses the budget of ${live.toFixed(2)} ms (own time p95 ${m.own.toFixed(2)} ms over ${m.loopFrames} loop frames)`).toBe(true);
+        /* And it misses the budget at the tripwire (8 ms times 2.5), so it is red on every runner this test judges at all. */
+        for (const [k, m] of timed.entries()) expect(missed(m, OWN_BUDGET * TRIPWIRE_SLOWDOWN), `timed run ${k + 1} misses the budget at the tripwire of ${OWN_BUDGET * TRIPWIRE_SLOWDOWN} ms (own time p95 ${m.own.toFixed(2)} ms over ${m.loopFrames} loop frames)`).toBe(true);
       });
 
       test('poisoned: one canvas the size of the post turns the pixel check red, and names its size', async ({ page }) => {

@@ -202,10 +202,10 @@ test.describe('axe over the toolbar', () => {
     /* The toolbar rendered, and axe is run on it alone: every rule stays on, and nothing outside it can be read as its. */
     await expect(toolbar(page)).toBeVisible();
     expect((await toolbar(page).locator('button').count()), 'the toolbar has its buttons').toBeGreaterThan(3);
-    expect(await pageViolations(page, undefined, '.kb-tb'), 'at rest').toEqual([]);
+    expect(await pageViolations(page, '.kb-tb'), 'at rest').toEqual([]);
     await page.getByRole('button', { name: 'Recent pages' }).click();
     await expect(page.getByRole('listbox', { name: 'Recent pages' })).toBeVisible();
-    expect(await pageViolations(page, undefined, '.kb-tb'), 'the list open').toEqual([]);
+    expect(await pageViolations(page, '.kb-tb'), 'the list open').toEqual([]);
   });
 });
 

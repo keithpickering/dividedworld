@@ -1,4 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
+import { settledPost } from './settled.ts';
+import { throttle } from './throttle.ts';
 
 /**
  * Autocorrect's masking tape in a real browser, which jsdom cannot lay out (docs/plans/2026-11-11-autocorrect-tape-plan.md, Task 10),
@@ -20,7 +22,8 @@ const open = async (page: Page, name: string, size: { width: number; height: num
   await page.waitForSelector(ready);
   /* The pieces are measured once the fonts are in. */
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
-  await page.waitForTimeout(500);
+  /* The effect says it is settling (EffectProps.settling) until each of its pieces has had its first look at the view, so what is read next is the laid tape. */
+  await settledPost(page, page.locator(ready).first());
 };
 
 /** Every word of the post's own text (not the anchors', the room's or the tape's), with its box, by the Range over it. */
@@ -46,6 +49,8 @@ const wordBoxes = (page: Page) => page.evaluate(() => {
 });
 
 const pieces = (page: Page) => page.locator('[data-kb-ac-piece]').count();
+
+test.beforeEach(({ page }) => throttle(page));
 
 test('a strip peeled by the keyboard (Shift with Enter) takes the pick and its width at the pace, and no word of the post moves', async ({ page }) => {
   await open(page, 'one-author', { width: 1440, height: 1120 });
@@ -241,15 +246,9 @@ for (const story of ['door-phone', 'one-phone']) {
       await page.setViewportSize({ width, height: 844 });
       /* Two frames, so the resize has reached the effect's observer and the first read is of this width's layout. */
       await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
-      /* Settled: the same lines on three reads in a row, 60 ms apart. */
-      let last = '', same = 0;
-      for (let i = 0; i < 100 && same < 3; i++) {
-        await page.waitForTimeout(60);
-        const now = await lines();
-        same = now === last ? same + 1 : 0;
-        last = now;
-      }
-      if (same < 3) broken.push(`${width}px: the lines never settled`);
+      /* Settled: the effect says so once the pieces of this width's layout have each had their first look at the view. */
+      await settledPost(page, page.locator('[data-kb-ac-piece]').first());
+      const last = await lines();
       const by = JSON.parse(last) as Record<string, string[]>;
       expect(Object.keys(by).length).toBeGreaterThan(0);
       for (const [key, ls] of Object.entries(by)) if (new Set(ls).size !== 1) broken.push(`${width}px: strip ${key} on lines ${[...new Set(ls)].join(', ')}`);

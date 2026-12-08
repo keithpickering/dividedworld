@@ -12,6 +12,7 @@ import type { Act } from '../../../../engine/ui/data/api.ts';
 import type { CardRules, Gift } from '../../../../engine/rules/cards.ts';
 import type { ConfigFormProps } from '../../../../engine/ui/cards/types.ts';
 import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
+import { seededChance, type Chance } from '../../../../engine/ui/chance.ts';
 import { instance } from '../../index.ts';
 import { cardsUi } from '../cards.ts';
 import { PAPERS, RIBBONS } from '../../cards/present-wrapping.ts';
@@ -59,6 +60,18 @@ describe('Present For You\'s wrapping row', () => {
     expect(within(group('Paper')).getAllByRole('radio').map((r) => r.getAttribute('aria-label'))).toEqual(PAPERS.map((p) => p.name));
     expect(within(group('Ribbon')).getAllByRole('radio').map((r) => r.getAttribute('aria-label'))).toEqual(RIBBONS.map((r) => r.name));
     expect(container.querySelector('.dw-present-wrap-preview')).not.toBeNull();
+  });
+
+  test('with no random given, the pair is drawn from the context\'s chance: a chance that draws 0 picks the first of each, one near 1 the last, and one seed picks the same twice', () => {
+    const pairOf = (chance: Chance) => {
+      const onChange = vi.fn();
+      renderInWorld(<Wrapped onChange={onChange} />, { instance, cards: cardsUi, chance });
+      cleanup();
+      return onChange.mock.calls[0]![0];
+    };
+    expect(pairOf({ random: () => 0, seed: () => 0 })).toEqual({ paper: 'cherry', ribbon: 'gold' });
+    expect(pairOf({ random: () => 0.999, seed: () => 0 })).toEqual({ paper: 'snow', ribbon: 'black' });
+    expect(pairOf(seededChance('same'))).toEqual(pairOf(seededChance('same')));
   });
 
   test('with no config the form sends a paper and a ribbon from the palette once on mount, chosen by the injected random', () => {

@@ -581,7 +581,7 @@ describe('the cursor', () => {
   test('a mouse over the post shows the drawn can in the can\'s color, pressed while it draws, and gone when the pointer leaves', () => {
     const { surface } = mountDraw();
     act(() => { fireEvent.pointerMove(surface, { clientX: 100, clientY: 100, pointerId: 1, pointerType: 'mouse' }); });
-    expect(cursor.over).toHaveBeenLastCalledWith(surface, expect.objectContaining({ pointerType: 'mouse' }), 'can', CANS.cyan);
+    expect(cursor.over).toHaveBeenLastCalledWith(surface, expect.objectContaining({ pointerType: 'mouse' }), 'can', CANS.cyan, expect.any(Function));
     act(() => { fireEvent.pointerDown(surface, { clientX: 100, clientY: 100, pointerId: 1, button: 0, pointerType: 'mouse' }); });
     expect(cursor.press).toHaveBeenLastCalledWith(true);
     act(() => { fireEvent.pointerUp(surface, { clientX: 100, clientY: 100, pointerId: 1, pointerType: 'mouse' }); });
@@ -595,7 +595,7 @@ describe('the cursor', () => {
     const { surface } = mountDraw();
     await user.click(screen.getByRole('radio', { name: 'Pink' }));
     act(() => { fireEvent.pointerMove(surface, { clientX: 100, clientY: 100, pointerId: 1, pointerType: 'mouse' }); });
-    expect(cursor.over).toHaveBeenLastCalledWith(surface, expect.anything(), 'can', CANS.pink);
+    expect(cursor.over).toHaveBeenLastCalledWith(surface, expect.anything(), 'can', CANS.pink, expect.any(Function));
   });
 });
 

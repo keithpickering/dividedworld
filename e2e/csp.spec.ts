@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 
 /**
@@ -48,4 +51,15 @@ test('the main flows run under the policy with no violation', async ({ page }) =
   await expect(page.locator('html')).toHaveAttribute('data-kb-mode', 'dark');
   expect(violations).toEqual([]);
   expect(loaded).toEqual(expect.arrayContaining(['Anton', 'Barlow Condensed']));
+});
+
+/*
+ * A sound is fetched by the mixer (engine/ui/audio/sound.ts), and connect-src allows no `data:` URL, so a sound the bundler inlined (any asset under its
+ * inlining limit, as a 4 KB bump was) would be refused and never heard. The build ships every sound as a file of its own (web/vite.config.ts).
+ */
+test('no sound is inlined into the build as a data: URL, which connect-src refuses: each ships as a file the mixer fetches', () => {
+  const assets = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web', 'dist', 'assets');
+  const inlined = fs.readdirSync(assets).filter((f) => /\.(js|css)$/u.test(f))
+    .filter((f) => /data:audio\//u.test(fs.readFileSync(path.join(assets, f), 'utf8')));
+  expect(inlined).toEqual([]);
 });
