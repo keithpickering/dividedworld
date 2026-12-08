@@ -57,3 +57,47 @@ test('a code of {{ .Token }} survives rendering unchanged', () => {
     assert.ok(renderText(m).includes('{{ .Token }}'));
   }
 });
+
+const letter = {
+  subject: 'Your application to Fixture Forum',
+  preheader: 'It was reviewed.',
+  heading: 'You are in',
+  paragraphs: ['First line of the letter.', 'Second line of the letter.'],
+  signOff: 'Signed, the persona',
+};
+
+test('an override\'s letter renders with the engine\'s plain block unchanged', () => {
+  const m = signUp(theme, parts, letter);
+  assert.equal(m.subject, 'Your application to Fixture Forum');
+  assert.equal(m.preheader, 'It was reviewed.');
+  assert.deepEqual(m.blocks, [
+    { type: 'heading', text: 'You are in' },
+    { type: 'paragraph', text: 'First line of the letter.' },
+    { type: 'paragraph', text: 'Second line of the letter.' },
+    { type: 'paragraph', text: 'Signed, the persona' },
+    { type: 'facts', rows: [
+      ['What it is', 'The code that finishes signing you up. Type it where you asked for it, or use the button.'],
+      ['Lasts', 'One hour.'],
+    ] },
+    { type: 'code', label: 'Your code', code: '{{ .Token }}' },
+    { type: 'button', label: 'Finish signing up', href: LINK },
+    { type: 'note', text: "If you didn't apply, you can ignore this email: nothing is made without the code or the link." },
+  ]);
+  const other = signUp(theme, parts, { ...letter, paragraphs: ['Different.'], signOff: 'Other' });
+  assert.deepEqual(other.blocks.slice(-4), m.blocks.slice(-4));
+});
+
+test('no override renders today\'s words', () => {
+  assert.deepEqual(signUp(theme, parts, undefined), signUp(theme, parts));
+  assert.equal(signUp(theme, parts).subject, 'Your Fixture Forum sign-up code');
+});
+
+test('the sign-in email ignores the override', () => {
+  assert.deepEqual((signIn as (t: MailTheme, p: typeof parts, o?: unknown) => unknown)(theme, parts, letter), signIn(theme, parts));
+});
+
+test('an override\'s letter keeps the code through rendering', () => {
+  const html = renderHtml(theme, signUp(theme, parts, letter), { slots });
+  assert.ok(html.includes('{{ .Token }}') && html.includes(`href="${LINK}"`));
+  assert.ok(renderText(signUp(theme, parts, letter)).includes('Signed, the persona'));
+});

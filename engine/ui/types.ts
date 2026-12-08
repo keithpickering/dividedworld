@@ -8,6 +8,7 @@
  * log never does"). The System's in-character words are the rules' `Copy`.
  */
 import type { ComponentType } from 'react';
+import type { SignUpMailOverride } from '../mail/auth.ts';
 import type { ConductMailOverride } from '../mail/conduct.ts';
 import type { ApplicationForm } from '../rules/application.ts';
 import type { GearView, GearViewShape } from '../rules/cosmetics.ts';
@@ -609,6 +610,8 @@ export interface InstanceUi {
    * version. Each section's `key` is its anchor on /conduct, its `title` the bold sentence, its `text` plain Markdown.
    */
   readonly conduct: ConductUi;
+  /** The sign-up email's letter in place of the engine's words (engine/mail/auth.ts); the code, button, lifetime and ignore note stay the engine's. Without it the engine's plain sign-up email is sent. */
+  readonly signUpMail?: SignUpMailOverride;
   /** Where this deployment's source can be had, its content terms and its credits: the footer's Source link and the /license page (docs/plans/2026-11-25-licensing-design.md, section 5). */
   readonly licensing: Licensing;
   /** What a signed-out visitor meets: a made-up sample thread, the developer persona's note and the HUD's prompt (docs/plans/2026-11-05-front-door-design.md, section 4). */

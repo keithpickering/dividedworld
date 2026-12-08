@@ -51,6 +51,7 @@ import { frontDoor } from './front-door.ts';
 import strategyGuide from '../guide/strategy-guide.md?raw';
 import { hints } from '../guide/hints.ts';
 import { conduct } from './conduct.ts';
+import { signUpMail } from './sign-up-mail.ts';
 import { defaults } from '../settings.ts';
 import { credits } from './credits.ts';
 import { secretEmojiUi } from './secret-emoji/index.ts';
@@ -348,6 +349,8 @@ export const instanceUi: InstanceUi = Object.freeze({
   guide: Object.freeze({ markdown: strategyGuide, hints }),
   /* The code of conduct (conduct.ts), version 1: the words are the instance's, the page at /conduct the glass's. */
   conduct,
+  /* The sign-up email's letter (sign-up-mail.ts); the engine keeps the code, button, lifetime and ignore note. */
+  signUpMail,
   /* Where the source can be had (AGPL section 13), the site's terms (restating LICENSE.md) and its credits, which /license lists. */
   licensing: Object.freeze({ source: 'https://github.com/keithpickering/dividedworld', terms: licenseTerms, credits }),
 });

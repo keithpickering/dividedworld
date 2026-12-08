@@ -6,7 +6,7 @@
  */
 import { signIn, signUp } from '../../../../engine/mail/auth.ts';
 import { renderHtml } from '../../../../engine/mail/render.ts';
-import { mailTheme } from '../instance.ts';
+import { mailTheme, signUpMail } from '../instance.ts';
 
 const CODE = '{{ .Token }}';
 const REDIRECT = '{{ .RedirectTo }}';
@@ -18,6 +18,6 @@ export function authTemplates(): { path: string; html: string }[] {
   const options = { slots: [CODE, REDIRECT, HASH] };
   return [
     { path: 'supabase/templates/sign-in.html', html: renderHtml(mailTheme, signIn(mailTheme, parts), options) },
-    { path: 'supabase/templates/sign-up.html', html: renderHtml(mailTheme, signUp(mailTheme, parts), options) },
+    { path: 'supabase/templates/sign-up.html', html: renderHtml(mailTheme, signUp(mailTheme, parts, signUpMail), options) },
   ];
 }
