@@ -287,3 +287,21 @@ describe('the welcome page', () => {
     expect(await screen.findByText('Saved to your account.')).toBeInTheDocument();
   });
 });
+
+describe('the welcome page for an account that already has a character', () => {
+  const withCharacter = (fake: ReturnType<typeof buildWorld>) => { const me = fake.seed.account('me'); fake.seed.character(me, 'Opened', 'face'); fake.signInAs(me); };
+  test('offers "Go to the board" to the board and not "Make your first character"; the next list does not ask for a first character', async () => {
+    renderInWorld(<WelcomeScreen />, { path: '/welcome', instance, avatars: { gabe: 'gabe.png' }, seed: withCharacter });
+    expect(await screen.findByRole('link', { name: 'Go to the board' })).toHaveAttribute('href', '/');
+    expect(screen.queryByRole('link', { name: 'Make your first character' })).toBeNull();
+    const next = screen.getByRole('complementary', { name: 'What happens next' });
+    expect(within(next).queryByText(/Your first character/u)).toBeNull();
+  });
+  test('uses the instance\'s words for the button and the line where it gives them', async () => {
+    const copy = { opened: { lede: 'In the ring already.', button: 'Step into the ring', next: { title: 'Your main character', line: 'Already made.' } } };
+    renderInWorld(<WelcomeScreen />, { path: '/welcome', instance, seed: withCharacter, onboarding: copy });
+    expect(await screen.findByRole('link', { name: 'Step into the ring' })).toBeInTheDocument();
+    expect(screen.getByText('In the ring already.')).toBeInTheDocument();
+    expect(within(screen.getByRole('complementary', { name: 'What happens next' })).getByText('Your main character')).toBeInTheDocument();
+  });
+});

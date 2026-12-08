@@ -44,11 +44,22 @@ const NEXT: readonly { readonly title: string; readonly line: string }[] = [
   { title: 'Change anything later', line: 'These settings live in Settings › Accessibility, and this letter is the first section of the Strategy Guide.' },
 ];
 
+/** The engine's words for an account that already has a character when it opens; an instance's `onboarding.opened` replaces them. Plain and true: nothing here says how the character was made. */
+export const OPENED_WORDS = {
+  button: 'Go to the board',
+  next: { title: 'Your character', line: 'You already have a character, and it can post.' },
+  lede: 'You\'re in. One letter, three settings, then the board.',
+} as const;
+
 export function Welcome() {
   const { api, instance, ui, settings } = useKayfa();
-  const { session } = usePlayer();
+  const { session, characters } = usePlayer();
   const { path } = useLocation();
   const boot = useBoot();
+  /* An account that opened with its character (made from its application) is not asked to make a first one. */
+  const hasCharacter = (boot ? boot.characters : characters).length > 0;
+  const opened = ui.onboarding.opened;
+  const next = hasCharacter ? NEXT.map((n, i) => (i === 0 ? (opened?.next ?? OPENED_WORDS.next) : n)) : NEXT;
   /* The preferences are boot's (the page's start); none is read for them while boot has them. */
   const { prefs, refusal, saved, change } = usePreferenceSaves(session.account, boot ? boot.preferences : undefined);
   const setup = useId();
@@ -111,15 +122,17 @@ export function Welcome() {
 
           <div className="kb-welcome-go">
             <ButtonRow>
-              <GlassButton to="/characters/new" kind="primary">Make your first character</GlassButton>
+              {hasCharacter
+                ? <GlassButton to="/" kind="primary">{opened?.button ?? OPENED_WORDS.button}</GlassButton>
+                : <GlassButton to="/characters/new" kind="primary">Make your first character</GlassButton>}
               <GlassButton to="/guide">Read the Strategy Guide first</GlassButton>
             </ButtonRow>
           </div>
         </article>
         <aside className="kb-welcome-side" aria-label="What happens next">
-          <CalmRegion as="p" className="kb-welcome-lede">You&apos;re in. One letter, three settings, then your first character.</CalmRegion>
+          <CalmRegion as="p" className="kb-welcome-lede">{hasCharacter ? (opened?.lede ?? OPENED_WORDS.lede) : 'You\'re in. One letter, three settings, then your first character.'}</CalmRegion>
           <CalmRegion as="ul" className="kb-welcome-next">
-            {NEXT.map((n) => <li key={n.title}><b>{n.title}</b>{n.line}</li>)}
+            {next.map((n) => <li key={n.title}><b>{n.title}</b>{n.line}</li>)}
           </CalmRegion>
         </aside>
       </div>

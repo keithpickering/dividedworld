@@ -10,6 +10,7 @@ import { system } from '../../../instances/divided-world/system/index.ts';
 import { groups } from '../../../instances/divided-world/groups.ts';
 
 export const fallbackSettings: ScreenSettings = Object.freeze({
+  profileFields: defaults.profileFields,
   postsPerPage: defaults.postsPerPage,
   searchLanguage: defaults.searchLanguage,
   searchRankPool: defaults.searchRankPool,
@@ -22,6 +23,7 @@ export const fallbackSettings: ScreenSettings = Object.freeze({
   charactersPerPlayer: defaults.charactersPerPlayer,
   invitesPerPlayer: defaults.invitesPerPlayer,
   inviteLifetime: defaults.inviteLifetime,
+  applicationLifetime: defaults.applicationLifetime,
   turnCooldown: defaults.turnCooldown,
   walletCap: defaults.walletCap,
   postMaxLength: defaults.postMaxLength,

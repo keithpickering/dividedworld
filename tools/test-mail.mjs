@@ -117,7 +117,7 @@ const GLASS = {
 };
 const SVG = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="30"/></svg>');
 const LINK = '{{ .RedirectTo }}#token_hash={{ .TokenHash }}';
-const page = (href) => `<html><body>Your code is {{ .Token }} <a href="${href}">Press</a></body></html>`;
+const page = (href) => `<html><body>Lasts: One hour. Your code is {{ .Token }} <a href="${href}">Press</a></body></html>`;
 const TEMPLATES = [
   { path: 'supabase/templates/sign-in.html', html: page(LINK) },
   { path: 'supabase/templates/sign-up.html', html: page(LINK) },
@@ -151,6 +151,7 @@ function repo(name, poison = () => {}) {
     [`${ui}/icon/coin.svg`]: SVG,
     [`${mail}/index.ts`]: `export const mailTheme = ${JSON.stringify(theme)};\n`,
     [`${mail}/assets.json`]: JSON.stringify(record, null, 2) + '\n',
+    'supabase/config.toml': '[auth.email]\notp_length = 6\notp_expiry = 3600\n',
     'supabase/functions/_shared/mail/auth.ts': `export function authTemplates() { return ${JSON.stringify(TEMPLATES)}; }\n`,
   };
   for (const [k, v] of Object.entries(images)) files[`${ui}/public/mail/${k}`] = v;
@@ -261,6 +262,11 @@ try {
     const faults = args.flatMap((a) => mailFaults(a));
     check('a rendered template absent from the committed list is named', faults.some((x) => /sign-up\.html.*not among the committed/.test(x)), JSON.stringify(faults));
   }
+
+  /* ---- (10) the code lifetime the sign-up email states ---- */
+  await red('config.toml says 7200 seconds while the email says one hour', (f) => { f['supabase/config.toml'] = '[auth.email]\notp_expiry = 7200\n'; }, /otp_expiry is 7200.*no words/);
+  await red('a sign-up template that does not state the lifetime', (f) => { f[TEMPLATES[1].path] = TEMPLATES[1].html.replace('One hour.', 'Soon.'); }, /sign-up\.html.*does not say "One hour\."/);
+  await red('a config.toml with no otp_expiry', (f) => { f['supabase/config.toml'] = '[auth.email]\notp_length = 6\n'; }, /has no otp_expiry/);
 
   /* ---- (6a) the link ---- */
   {

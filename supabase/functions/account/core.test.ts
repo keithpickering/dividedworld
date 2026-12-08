@@ -15,11 +15,17 @@ const LINK_NO_MATCH = { field: 'link', error: 'that link does not work, or it ha
 const session: Session = { access_token: 'tok', refresh_token: 'ref', expires_in: 3600, user: { id: 'u1', user_metadata: { invite: INVITE } } };
 const noAuth: Auth = { requestCode: async () => {}, verifyCode: async () => ({ refused: 'code' }), verifyLink: async () => ({ refused: 'link' }) };
 
+const RULES = { classes: ['alpha', 'beta'], fields: [{ key: 'bio', max: 20 }] };
+const KEY = 'service-key-for-tests';
+const FORM = { name: 'Fighter One', class: 'alpha', pronouns: { subject: 'xe', object: 'xem', determiner: 'xyr', possessive: 'xyrs', reflexive: 'xemself', plural: false }, fields: { bio: 'Raised by wolves.' }, trap: '', shownFor: 60_000 };
+const apply = (email: string, application: Record<string, unknown> = {}, more: Record<string, unknown> = {}) => ({ action: 'requestCode', email, invite: INVITE, application: { ...FORM, ...application }, ...more });
+const TOO_MANY = 'too many applications from here; try again in an hour';
+
 /**
  * A virtual clock, and a Supabase Auth whose work takes longer for an address it knows, as
  * finding a login and sending it a code takes longer than finding none: the answer must not show it.
  */
-function world(options: { mode?: 'open' | 'invite' | 'closed' } = {}) {
+function world(options: { mode?: 'open' | 'invite' | 'closed'; taken?: string[]; ip?: string | null; secret?: string } = {}) {
   let now = 0;
   const clock = { now: () => now, sleep: async (ms: number) => { now += ms; } };
   const calls: string[] = [];
@@ -31,14 +37,29 @@ function world(options: { mode?: 'open' | 'invite' | 'closed' } = {}) {
     verifyLink: async (hash) => { now += 90; calls.push('verifyLink'); return hash === LINK ? { session: { ...session, user: { ...session.user, ...override } } } : { refused: 'link' }; },
   };
   const mode = options.mode ?? 'invite';
-  const service: Db = { rpc: async <T>(fn: string, args: Record<string, unknown>) => { calls.push(`service:${fn}:${JSON.stringify(args)}`); return (fn === 'invite_open' ? (mode === 'closed' ? 'closed' : mode === 'open' || args.code === INVITE ? 'opens' : 'nothing') : null) as T; } };
+  // The tables the submission path counts in and writes, as the database would: register_attempt's limits are its defaults (10 for an IP, 3 for an address) and it records nothing on a refusal.
+  const attempts: string[] = [];
+  const saved: Record<string, unknown>[] = [];
+  const service: Db = { rpc: async <T>(fn: string, args: Record<string, unknown>) => {
+    calls.push(`service:${fn}:${JSON.stringify(args)}`);
+    if (fn === 'name_open') return !(options.taken ?? []).includes(String(args.name)) as T;
+    if (fn === 'save_application') { saved.push(args.payload as Record<string, unknown>); return null as T; }
+    if (fn === 'register_attempt') {
+      const count = (k: unknown) => attempts.filter((a) => a === k).length;
+      if ((args.ip_key !== null && count(args.ip_key) >= 10) || count(args.address_key) >= 3) return false as T;
+      if (args.ip_key !== null) attempts.push(String(args.ip_key));
+      attempts.push(String(args.address_key));
+      return true as T;
+    }
+    return (fn === 'invite_open' ? (mode === 'closed' ? 'closed' : mode === 'open' || args.code === INVITE ? 'opens' : 'nothing') : null) as T;
+  } };
   const player = (token: string): Db => ({ rpc: async <T>(fn: string, args: Record<string, unknown>) => { calls.push(`player(${token}):${fn}:${JSON.stringify(args)}`); return { account: 'u1', opened: true } as T; } });
   const answer = async (request: unknown) => {
     const start = now;
-    const out = await runAccount({ auth, service, player, clock, site: SITE }, request);
+    const out = await runAccount({ auth, service, player, clock, site: SITE, rules: async () => { calls.push('rules'); return RULES; }, ip: options.ip === undefined ? '203.0.113.7' : options.ip, secret: options.secret ?? KEY }, request);
     return { ...out, took: now - start };
   };
-  return { answer, calls, clock, answerWith: (user: Partial<Session['user']>) => { override = user; } };
+  return { answer, calls, clock, saved, attempts, answerWith: (user: Partial<Session['user']>) => { override = user; } };
 }
 
 test('asking for a code answers the same, in the same time, for an address with an account and one without, and asks Auth only after', async () => {
@@ -369,4 +390,152 @@ test('next is never logged', async () => {
     await (await w.answer({ action: 'requestCode', email: UNKNOWN, next: '//evil.example/secret-thread' })).later?.();
   } finally { console.error = real; }
   assert.ok(!JSON.stringify(seen).includes('secret-thread'));
+});
+
+test('an application is answered the same, in the same time, for an address with a login and one without, saved for both, and Auth is asked only after', async () => {
+  const w = world();
+  const known = await w.answer(apply(KNOWN));
+  const unknown = await w.answer(apply(UNKNOWN));
+  assert.equal(known.status, 202);
+  assert.deepEqual([known.status, known.body, known.took], [unknown.status, unknown.body, unknown.took]);
+  assert.equal(known.took, ANSWER_FLOOR_MS);
+  assert.deepEqual((await w.answer({ action: 'requestCode', email: UNKNOWN, invite: INVITE })).body, unknown.body, 'a sign-in answers the same words');
+  assert.deepEqual(w.saved.map((p) => p.address), [KNOWN, UNKNOWN]);
+  assert.ok(!w.calls.some((c) => c.startsWith('requestCode')), 'Auth was asked before the answer');
+  await known.later?.();
+  await unknown.later?.();
+  assert.deepEqual(w.calls.filter((c) => c.startsWith('requestCode')), [KNOWN, UNKNOWN].map((e) => `requestCode:${e}:${JSON.stringify({ create: true, invite: INVITE, redirect: `${SITE}/register` })}`));
+  assert.deepEqual(w.saved[0], { address: KNOWN, name: 'Fighter One', class: 'alpha', pronouns: FORM.pronouns, fields: FORM.fields, invite: INVITE, conduct: null, theme: null });
+});
+
+test('the trap filled, a submit under five seconds after the page was shown, and a missing or unreal time each get the rate limit\'s words, and save nothing', async () => {
+  for (const bad of [{ trap: 'http://spam' }, { shownFor: 4_999 }, { shownFor: -1 }, { shownFor: undefined }, { shownFor: 'now' }, { shownFor: Infinity }, { shownFor: null }]) {
+    const w = world();
+    const out = await w.answer(apply(UNKNOWN, bad));
+    assert.deepEqual([out.status, out.body], [429, { error: TOO_MANY }], JSON.stringify(bad));
+    assert.equal(out.took, ANSWER_FLOOR_MS);
+    assert.deepEqual(w.saved, []);
+    assert.deepEqual(w.attempts, []);
+    assert.ok(!w.calls.includes('rules'), 'the settings were read for a refused bot');
+  }
+  const edge = await world().answer(apply(UNKNOWN, { shownFor: 5_000 }));
+  assert.equal(edge.status, 202);
+});
+
+test('the fourth submission for one address in an hour is refused, alike for an address with a login, and nothing is saved by it', async () => {
+  for (const email of [KNOWN, UNKNOWN]) {
+    const w = world();
+    for (let i = 0; i < 3; i++) assert.equal((await w.answer(apply(email))).status, 202);
+    const fourth = await w.answer(apply(email));
+    assert.deepEqual([fourth.status, fourth.body, fourth.took], [429, { error: TOO_MANY }, ANSWER_FLOOR_MS]);
+    assert.equal(w.saved.length, 3);
+    assert.ok(!fourth.later);
+  }
+});
+
+test('the eleventh submission from one IP address in an hour is refused, whatever the addresses; another IP is not', async () => {
+  const w = world();
+  for (let i = 0; i < 10; i++) assert.equal((await w.answer(apply(`p${i}@test.invalid`))).status, 202, String(i));
+  assert.deepEqual((await w.answer(apply('p11@test.invalid'))).body, { error: TOO_MANY });
+  assert.equal((await world({ ip: '203.0.113.8' }).answer(apply('p11@test.invalid'))).status, 202);
+});
+
+test('the counts are kept by a hash of the IP address and of the address submitted, never either as written', async () => {
+  const w = world();
+  await w.answer(apply('Casey@Test.Invalid'));
+  assert.equal(w.attempts.length, 2);
+  for (const key of w.attempts) {
+    assert.match(key, /^(ip|address):[0-9a-f]{64}$/);
+    assert.ok(!key.includes('203.0.113.7') && !/casey/i.test(key));
+  }
+  await w.answer(apply('casey@test.invalid'));
+  assert.equal(w.attempts[1], w.attempts[3], 'the address is counted in one case');
+  // The same address in another case and with spaces around it is the one key; a different secret makes different keys (an HMAC, so a dump cannot be brute-forced without the key).
+  const spaced = world();
+  await spaced.answer(apply('  CASEY@test.invalid '));
+  assert.equal(spaced.attempts[1], w.attempts[1]);
+  const other = world({ secret: 'another-key' });
+  await other.answer(apply('casey@test.invalid'));
+  assert.notEqual(other.attempts[1], w.attempts[1]);
+  assert.notEqual(other.attempts[0], w.attempts[0]);
+});
+
+test('with no IP address at all the IP limit is skipped and the address limit still holds', async () => {
+  const w = world({ ip: null });
+  for (let i = 0; i < 12; i++) assert.equal((await w.answer(apply(`n${i}@test.invalid`))).status, 202, String(i));
+  assert.ok(w.attempts.every((k) => k.startsWith('address:')));
+  for (let i = 0; i < 3; i++) await w.answer(apply('same@test.invalid'));
+  assert.deepEqual((await w.answer(apply('same@test.invalid'))).body, { error: TOO_MANY });
+});
+
+test('a refusal after the count still spends a place, and the settings are read only after the count', async () => {
+  const w = world();
+  for (let i = 0; i < 3; i++) assert.equal((await w.answer(apply(UNKNOWN, { class: 'gamma' }))).status, 400);
+  assert.equal(w.attempts.length, 6);
+  assert.deepEqual((await w.answer(apply(UNKNOWN))).body, { error: TOO_MANY });
+});
+
+test('settings that cannot be read are a plain retry-later in the floor, never a thrown error', async () => {
+  let now = 0;
+  const clock = { now: () => now, sleep: async (ms: number) => { now += ms; } };
+  const service: Db = { rpc: async <T>(fn: string) => (fn === 'register_attempt' ? true : fn === 'name_open' ? true : 'opens') as T };
+  const out = await runAccount({ auth: noAuth, service, player: () => service, clock, site: SITE, secret: KEY, ip: '1.1.1.1', rules: async () => { throw new Error('settings down'); } }, apply(UNKNOWN));
+  assert.equal(out.status, 503);
+  assert.equal(now, ANSWER_FLOOR_MS);
+});
+
+test('a taken name is refused before anything is saved', async () => {
+  const w = world({ taken: ['Fighter One'] });
+  const out = await w.answer(apply(UNKNOWN));
+  assert.deepEqual([out.status, out.body], [400, { field: 'name', error: 'that name is taken' }]);
+  assert.deepEqual(w.saved, []);
+  const bare = await world().answer(apply(UNKNOWN, { name: '  ' }));
+  assert.equal((bare.body as { field: string }).field, 'name');
+});
+
+test('a class that is not the instance\'s, pronouns that are not a set, and a field the instance does not hold are each refused with the predicate named', async () => {
+  const w = world();
+  const cls = await w.answer(apply(`c1@test.invalid`, { class: 'gamma' }));
+  assert.deepEqual([cls.status, cls.body], [400, { field: 'class', error: 'is not a class here' }]);
+  const pro = await w.answer(apply(`c2@test.invalid`, { pronouns: { subject: 'xe' } }));
+  assert.equal((pro.body as { field: string }).field, 'pronouns');
+  assert.match((pro.body as { error: string }).error, /the pronouns have no object/);
+  const undeclared = await w.answer(apply(`c3@test.invalid`, { fields: { pets: 'dog' } }));
+  assert.deepEqual(undeclared.body, { field: 'fields', error: 'has "pets", which this instance has no field for' });
+  const long = await w.answer(apply(`c4@test.invalid`, { fields: { bio: 'x'.repeat(21) } }));
+  assert.deepEqual(long.body, { field: 'fields', error: 'has a bio of 21 characters; at most 20' });
+  const notText = await w.answer(apply(`c5@test.invalid`, { fields: { bio: 7 } }));
+  assert.equal((notText.body as { field: string }).field, 'fields');
+  assert.deepEqual(w.saved, []);
+});
+
+test('closed registration refuses an application plainly, before anything is counted or saved', async () => {
+  const w = world({ mode: 'closed' });
+  const out = await w.answer(apply(UNKNOWN));
+  assert.deepEqual([out.status, out.body], [400, { field: 'registration', error: 'registration is closed, so no applications are taken' }]);
+  assert.deepEqual([w.saved, w.attempts], [[], []]);
+});
+
+test('the theme the form chose is saved with the row; a theme that is not a key is refused', async () => {
+  const w = world();
+  assert.equal((await w.answer(apply(UNKNOWN, { theme: 'fan-site' }))).status, 202);
+  assert.equal(w.saved[0]!.theme, 'fan-site');
+  for (const theme of ['Fan Site', '1x', '', 'x'.repeat(41), 7]) {
+    const bad = await world().answer(apply(UNKNOWN, { theme }));
+    assert.deepEqual([bad.status, bad.body], [400, { field: 'theme', error: 'is a lowercase key of letters, digits and hyphens' }], String(theme));
+  }
+});
+
+test('the conduct version the form agreed to is saved with the row, and Auth is still given the invite and conduct as before', async () => {
+  const w = world();
+  const out = await w.answer(apply(UNKNOWN, {}, { conduct: 2 }));
+  await out.later?.();
+  assert.equal(w.saved[0]!.conduct, 2);
+  assert.deepEqual(w.calls.filter((c) => c.startsWith('requestCode')), [`requestCode:${UNKNOWN}:${JSON.stringify({ create: true, invite: INVITE, redirect: `${SITE}/register`, conduct: 2 })}`]);
+});
+
+test('a request with no application is a sign-in: nothing is counted or saved', async () => {
+  const w = world();
+  for (let i = 0; i < 5; i++) assert.equal((await w.answer({ action: 'requestCode', email: KNOWN, invite: INVITE })).status, 202);
+  assert.deepEqual([w.saved, w.attempts], [[], []]);
 });

@@ -15,7 +15,8 @@ import type { Boot, ScreenSettings, ThreadListener } from './data/api.ts';
 import { BootProvider } from './boot.tsx';
 import { PlayerProvider } from './player.tsx';
 import { ACTION_TIPS, TIP_KEYS } from './tips/keys.ts';
-import type { ConductUi, GuideUi, InstanceUi, Licensing } from './types.ts';
+import type { ApplicationForm } from '../rules/application.ts';
+import type { ConductUi, GuideUi, InstanceUi, Licensing, OnboardingUi } from './types.ts';
 import { RouterProvider } from './router.tsx';
 import { systemSettings, testCosmeticsContent, testSystem, testGroups } from '../rules/test-system.ts';
 
@@ -23,7 +24,7 @@ const settings: Settings = {
   walletCap: 600, vote: 10, halving: 0.5, revealPerk: 0.2, debateDays: 3, reactionCap: 3, postEffects: 8, crowdPayEach: 2, crowdFloor: 2, crowdPayMost: 10, charactersPerPlayer: 3,
   settlementCron: '17 8 * * *', viewCountCron: '41 * * * *', settlementLength: { unit: 'day', count: 1 },
   seasonLength: { unit: 'month', count: 3 }, turnCooldown: { unit: 'day', count: 30 }, registrationMode: 'invite',
-  invitesPerPlayer: 2, inviteLifetime: { unit: 'day', count: 7 }, editGrace: { unit: 'minute', count: 2 }, presenceWindow: { unit: 'minute', count: 5 }, presenceNames: 15, presencePollSeconds: 30, setLasts: { unit: 'day', count: 7 }, reachRarity: { character: 'uncommon', thread: 'rare', board: 'legendary' }, reachLasts: { character: { unit: 'day', count: 7 }, thread: { unit: 'day', count: 1 }, board: { unit: 'day', count: 1 } }, jobGraceMinutes: {},
+  invitesPerPlayer: 2, inviteLifetime: { unit: 'day', count: 7 }, applicationLifetime: { unit: 'day', count: 7 }, profileFields: [], editGrace: { unit: 'minute', count: 2 }, presenceWindow: { unit: 'minute', count: 5 }, presenceNames: 15, presencePollSeconds: 30, setLasts: { unit: 'day', count: 7 }, reachRarity: { character: 'uncommon', thread: 'rare', board: 'legendary' }, reachLasts: { character: { unit: 'day', count: 7 }, thread: { unit: 'day', count: 1 }, board: { unit: 'day', count: 1 } }, jobGraceMinutes: {},
   hints: { least: 10, share: 0.6, split: 0.3, window: { unit: 'minute', count: 360 } }, toastDefaults: ['quote'],
   postMaxLength: 200, pollOptionsMax: 10, pollQuestionMax: 200, pollOptionMax: 100, pollLastsMin: { unit: 'hour', count: 1 }, pollLastsMax: { unit: 'day', count: 14 }, titleMaxLength: 40, postsPerPage: 20, hotReplies: 3, searchLanguage: 'english', searchRankPool: 5000, cardSettings: {}, economy: { 'whoops.price': 100 }, ...systemSettings,
 };
@@ -161,6 +162,8 @@ export interface WorldOptions {
   readonly guide?: GuideUi;
   /** A different welcome letter's Markdown than the test world's one line. */
   readonly letter?: string;
+  /** Overrides of the instance's onboarding words (the welcome page's words for an account opened with a character). */
+  readonly onboarding?: Partial<OnboardingUi>;
   /** A different code of conduct than the test world's small one. */
   readonly conduct?: ConductUi;
   /** Different licensing (source, terms, credits) than the test world's small one. */
@@ -171,6 +174,8 @@ export interface WorldOptions {
   readonly chance?: Chance;
   /** The instance's sounds (`InstanceUi.sounds`); none by default. */
   readonly sounds?: Kayfa['ui']['sounds'];
+  /** The instance's fighter application form (`InstanceUi.application`); none by default, so Register is the plain page. */
+  readonly application?: ApplicationForm;
   /** The first load's boot (`fake.boot()`): the player's provider starts from it as the app's does, and the screen takes the frame's rows from it. */
   readonly boot?: Boot;
 }
@@ -225,7 +230,7 @@ export function tapThread(fake: Fake): () => ThreadListener {
 
 export function renderIn(fake: Fake, element: ReactElement, options: WorldOptions = {}) {
   window.history.replaceState(options.state ?? null, '', options.path ?? '/');
-  const kayfa: Kayfa = { api: fake, instance: options.instance ?? testInstance, ui: options.glass || options.cards || options.packs || options.classLooks || options.avatars || options.guide || options.letter || options.conduct || options.licensing || options.copy || options.cardBack || options.sounds || options.rowOrder || options.secretEmoji ? { ...ui, ...(options.copy ? { copy: { ...ui.copy, ...options.copy } } : {}), ...(options.glass ? { glass: options.glass } : {}), ...(options.cards ? { cards: options.cards } : {}), ...(options.packs ? { packs: options.packs } : {}), ...(options.classLooks ? { classLooks: options.classLooks } : {}), ...(options.avatars ? { avatars: options.avatars } : {}), ...(options.guide ? { guide: options.guide } : {}), ...(options.letter ? { onboarding: { ...ui.onboarding, letter: options.letter } } : {}), ...(options.conduct ? { conduct: options.conduct } : {}), ...(options.licensing ? { licensing: options.licensing } : {}), ...(options.cardBack ? { cardBack: options.cardBack } : {}), ...(options.sounds ? { sounds: options.sounds } : {}), ...(options.rowOrder ? { rowOrder: options.rowOrder } : {}), ...(options.secretEmoji ? { secretEmoji: options.secretEmoji } : {}) } : ui, settings: { ...settings, groups: screenGroups, ...options.settings } as unknown as ScreenSettings, chance: options.chance ?? seededChance('test-world') };
+  const kayfa: Kayfa = { api: fake, instance: options.instance ?? testInstance, ui: options.glass || options.cards || options.packs || options.classLooks || options.avatars || options.guide || options.letter || options.onboarding || options.conduct || options.licensing || options.copy || options.cardBack || options.sounds || options.rowOrder || options.secretEmoji || options.application ? { ...ui, ...(options.copy ? { copy: { ...ui.copy, ...options.copy } } : {}), ...(options.glass ? { glass: options.glass } : {}), ...(options.cards ? { cards: options.cards } : {}), ...(options.packs ? { packs: options.packs } : {}), ...(options.classLooks ? { classLooks: options.classLooks } : {}), ...(options.avatars ? { avatars: options.avatars } : {}), ...(options.guide ? { guide: options.guide } : {}), ...(options.letter || options.onboarding ? { onboarding: { ...ui.onboarding, ...options.onboarding, ...(options.letter ? { letter: options.letter } : {}) } } : {}), ...(options.conduct ? { conduct: options.conduct } : {}), ...(options.licensing ? { licensing: options.licensing } : {}), ...(options.cardBack ? { cardBack: options.cardBack } : {}), ...(options.sounds ? { sounds: options.sounds } : {}), ...(options.rowOrder ? { rowOrder: options.rowOrder } : {}), ...(options.secretEmoji ? { secretEmoji: options.secretEmoji } : {}), ...(options.application ? { application: options.application } : {}) } : ui, settings: { ...settings, groups: screenGroups, ...options.settings } as unknown as ScreenSettings, chance: options.chance ?? seededChance('test-world') };
   return {
     fake,
     ...render(

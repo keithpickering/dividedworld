@@ -30,6 +30,7 @@ import { ConductScreen } from './conduct/Conduct.tsx';
 import { LicenseScreen } from './license/License.tsx';
 import { SettingsScreen } from './account/Settings.tsx';
 import { SignInScreen } from './account/SignIn.tsx';
+import { Application } from './account/Application.tsx';
 import { Vending } from './vending/Vending.tsx';
 import { GuideScreen } from './guide/Guide.tsx';
 import { WelcomeScreen } from './welcome/Welcome.tsx';
@@ -104,7 +105,7 @@ function useGlassEnv(): GlassEnv {
 const direct = <P,>(Component: GlassScreen<P>['Component']): GlassScreen<P> => ({ Component, preload: () => Promise.resolve() });
 
 const SCREENS: GlassScreens = {
-  signIn: direct(SignInScreen), characters: direct(Characters), newCharacter: direct(NewCharacter), profileEdit: direct(ProfileEdit),
+  signIn: direct(SignInScreen), application: direct(Application), characters: direct(Characters), newCharacter: direct(NewCharacter), profileEdit: direct(ProfileEdit),
   settings: direct(SettingsScreen), season: direct(SeasonScreen), vending: direct(Vending), alerts: direct(AlertsScreen), updates: direct(UpdatesScreen),
   guide: direct(GuideScreen), contact: direct(ContactScreen), conduct: direct(ConductScreen), license: direct(LicenseScreen), welcome: direct(WelcomeScreen), queue: direct(QueueScreen), reports: direct(ReportsScreen), machine: direct(MachineScreen), trophies: direct(TrophiesScreen), jobs: direct(JobsScreen), wardrobe: direct(Wardrobe), log: direct(LogScreen),
   settlement: direct(SettlementScreen),

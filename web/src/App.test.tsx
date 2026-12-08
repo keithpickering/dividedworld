@@ -1006,7 +1006,8 @@ describe('The emailed link, through the app', () => {
     await screen.findByText('This link signs you in. It works once.');
     await userEvent.click(within(screen.getByRole('complementary', { name: 'Other ways in' })).getByRole('link', { name: 'Register' }));
     await waitFor(() => expect(window.location.pathname).toBe('/register'));
-    expect(await screen.findByLabelText('Email address')).toBeInTheDocument();
+    /* Register is the instance's application form, whose first question is the address. */
+    expect(await screen.findByLabelText('Desired Login Email')).toBeInTheDocument();
     /* The screen that is leaving is held for its exit: the page settles on the one world's form alone. */
     await waitFor(() => expect(screen.queryByText(/This link/u)).toBeNull(), { timeout: 5000 });
     expect(screen.queryByText('This link signs you in, and finishes signing you up if you are new. It works once.')).toBeNull();

@@ -303,3 +303,32 @@ describe('profile edit', () => {
     expect(screen.getByText('No picture yet.')).toBeInTheDocument();
   });
 });
+
+describe('profile edit: the declared fields', () => {
+  const FIELDS = [{ key: 'bio', label: 'Bio', max: 20, modelReads: true }];
+  test('a textarea per declared field, with its count and the hint "Shown on this character\'s profile.", saved with the title and signature', async () => {
+    const fake = buildWorld({ profileFields: FIELDS });
+    const me = fake.seed.account('me');
+    const pipe = fake.seed.character(me, 'Pipewrench', 'face');
+    fake.signInAs(me);
+    renderIn(fake, <LoadedCharacters />, { path: '/characters/edit', settings: { profileFields: FIELDS } });
+    const bio = await screen.findByLabelText('Bio');
+    expect(bio.tagName).toBe('TEXTAREA');
+    expect(screen.getByText('Shown on this character\'s profile.')).toBeInTheDocument();
+    await userEvent.type(bio, 'Hello');
+    expect(screen.getByText('5 of 20')).toBeInTheDocument();
+    expect(bio).toHaveAttribute('aria-describedby', 'pe-field-bio-count');
+    expect(document.getElementById('pe-field-bio-count')).toHaveTextContent('Shown on this character\'s profile. 5 of 20');
+    await userEvent.type(screen.getByLabelText('Title'), 'The Title');
+    await userEvent.click(screen.getByRole('button', { name: 'Save the profile' }));
+    expect(await screen.findByText('Profile saved.')).toBeInTheDocument();
+    const [face] = await fake.characters([pipe]);
+    expect(face).toMatchObject({ title: 'The Title', fields: { bio: 'Hello' } });
+  });
+  test('an instance that declares none shows no such textarea', async () => {
+    const w = world();
+    await open(w);
+    await screen.findByLabelText('Title');
+    expect(screen.queryByLabelText('Bio')).toBeNull();
+  });
+});

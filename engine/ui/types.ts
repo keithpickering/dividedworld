@@ -8,7 +8,9 @@
  * log never does"). The System's in-character words are the rules' `Copy`.
  */
 import type { ComponentType } from 'react';
+import type { SignUpMailOverride } from '../mail/auth.ts';
 import type { ConductMailOverride } from '../mail/conduct.ts';
+import type { ApplicationForm } from '../rules/application.ts';
 import type { GearView, GearViewShape } from '../rules/cosmetics.ts';
 import type { Quadrant, Span } from '../rules/types.ts';
 import type { Stance } from '../system/recap.ts';
@@ -520,6 +522,8 @@ export interface LicenseCredit {
 export interface GearViewArt extends GearViewShape { readonly art: string }
 
 export interface InstanceUi {
+  /** The fighter application's form (docs/plans/2026-12-05-fighter-application-design.md); none means the instance takes no applications. */
+  readonly application?: ApplicationForm;
   /** The themes a player may pick; the first is the house theme, used when the account says "system". */
   readonly themes: readonly ThemeOption[];
   /** The sounds the instance supplies, each with its bus and caption (docs/plans/2026-11-11-laugh-track-plan.md); none means a silent instance. */
@@ -606,6 +610,8 @@ export interface InstanceUi {
    * version. Each section's `key` is its anchor on /conduct, its `title` the bold sentence, its `text` plain Markdown.
    */
   readonly conduct: ConductUi;
+  /** The sign-up email's letter in place of the engine's words (engine/mail/auth.ts); the code, button, lifetime and ignore note stay the engine's. Without it the engine's plain sign-up email is sent. */
+  readonly signUpMail?: SignUpMailOverride;
   /** Where this deployment's source can be had, its content terms and its credits: the footer's Source link and the /license page (docs/plans/2026-11-25-licensing-design.md, section 5). */
   readonly licensing: Licensing;
   /** What a signed-out visitor meets: a made-up sample thread, the developer persona's note and the HUD's prompt (docs/plans/2026-11-05-front-door-design.md, section 4). */
@@ -692,4 +698,10 @@ export interface GuideUi {
 export interface OnboardingUi {
   readonly tips: Readonly<Record<TipKey, { readonly title: string; readonly line: string; /** The label of the button the engine gives this tip (`ACTION_TIPS`, engine/ui/tips/keys.ts). */ readonly action?: string }>>;
   readonly letter: string;
+  /**
+   * The welcome page's words for an account that already has a character when it opens (one made from its application): the lede, the button that
+   * takes it to the board, and the line that stands in the next list for "Your first character". Optional, with a plain engine default
+   * (`OPENED_WORDS`, engine/ui/welcome/Welcome.tsx); an instance's persona may say it in its voice, true of the game as it stands.
+   */
+  readonly opened?: { readonly lede: string; readonly button: string; readonly next: { readonly title: string; readonly line: string } };
 }

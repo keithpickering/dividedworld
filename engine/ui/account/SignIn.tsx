@@ -16,7 +16,6 @@
  */
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useKayfa } from '../context.tsx';
-import { LOST_ANSWER } from '../data/api.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
 import { ReachAPerson } from '../contact/Contact.tsx';
@@ -27,13 +26,13 @@ import { tokenHashOf } from './link.ts';
 import { safeNext } from './next.ts';
 import { Barred } from './Barred.tsx';
 import { OpenAccount } from './OpenAccount.tsx';
-import { setWhy, useSession } from './session.ts';
+import { CodeStep, type Sent } from './CodeStep.tsx';
+import { useSession } from './session.ts';
 import './account.css';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
 
-type Sent = { readonly message: string; readonly invite?: string };
-type Field = 'email' | 'invite' | 'ack' | 'conduct' | 'code';
+type Field = 'email' | 'invite' | 'ack' | 'conduct';
 type Refusal = { readonly text: string; readonly field: Field | null };
 
 const NO_ANSWER = 'No answer came back; ask again in a moment.';
@@ -62,14 +61,11 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
   const [invite, setInvite] = useState(query.get('invite') ?? '');
   const [ack, setAck] = useState(false);
   const [agreed, setAgreed] = useState(false);
-  const [code, setCode] = useState('');
-  const [busy, setBusy] = useState<'sending' | 'checking' | null>(null);
+  const [busy, setBusy] = useState<'sending' | null>(null);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [sent, setSent] = useState<Sent | null>(null);
-  const [asked, setAsked] = useState(0);
   /* Set when Auth refused the sign-in because the login is barred: shown plainly, the bar's own screen, while signed out. */
   const [barred, setBarred] = useState<{ readonly until: string | null | undefined } | null>(null);
-  const codeField = useRef<HTMLInputElement>(null);
   /* The emailed link's token, held in memory only: the address loses its fragment as the screen stands (the query stays, `next` with it), so no history entry holds it. A provider above (link hand, LinkHand.tsx) keeps it, and whether this page's press signed in, across the screen starting afresh under the account the press signed in; with none the screen's own state holds it. */
   const hand = useLinkHand();
   const [start] = useState(() => hand ? hand.read(location.hash, location.path) : { tokenHash: tokenHashOf(location.hash), pressed: false });
@@ -90,16 +86,23 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
 
   /* While a link is held the screen stays: the link's panel says who is signed in, and its Continue is what moves on. */
   useEffect(() => { if (session?.account && link === null && !held) navigate(next, { replace: true }); }, [session?.account, link, held, navigate, next]);
-  useEffect(() => { if (step === 'code') codeField.current?.focus(); }, [step]);
 
   const title = <PageHead title={registering ? 'Register' : 'Sign in'} />;
   if (session === null) return <div className="kb-acct" aria-busy="true" />;
   if (link === null && session.signedIn && !session.account) return <div className="kb-acct">{title}<CalmRegion className="kb-acct-panel"><OpenAccount /></CalmRegion></div>;
 
-  const leaveBar = () => { setBarred(null); setStep('email'); setCode(''); setSent(null); };
+  const leaveBar = () => { setBarred(null); setStep('email'); setSent(null); };
   if (barred) return <Barred until={barred.until} signedIn={false} onLeave={leaveBar} />;
 
-  const ask = async (e?: FormEvent, again = false) => {
+  /* Asks for a code; the same call serves the first ask and "Send a new code". */
+  const request = async () => {
+    const who = registering && invite.trim() !== '' ? invite.trim() : null;
+    const kept = next === '/' ? null : next;
+    return registering ? api.requestCode(email.trim(), who, kept, ui.conduct.version) : api.requestCode(email.trim(), who, kept);
+  };
+  const refusalOf = (r: { readonly error: string; readonly field?: string | null }): Refusal => ({ text: `${r.field === 'email' ? 'The address ' : ''}${r.error}`, field: r.field === 'email' || r.field === 'invite' ? r.field : null });
+
+  const ask = async (e?: FormEvent) => {
     e?.preventDefault();
     if (busy) return;
     if (registering && !ack) { setRefusal({ text: 'Check the box to say you are 18 or older; then ask for a code.', field: 'ack' }); return; }
@@ -107,13 +110,9 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
     setBusy('sending');
     setRefusal(null);
     try {
-      const who = registering && invite.trim() !== '' ? invite.trim() : null;
-      const kept = next === '/' ? null : next;
-      const r = await (registering ? api.requestCode(email.trim(), who, kept, ui.conduct.version) : api.requestCode(email.trim(), who, kept));
-      if (!r.ok) { setRefusal({ text: `${r.field === 'email' ? 'The address ' : ''}${r.error}`, field: r.field === 'email' || r.field === 'invite' ? r.field : null }); return; }
+      const r = await request();
+      if (!r.ok) { setRefusal(refusalOf(r)); return; }
       setSent(r.value);
-      setCode('');
-      if (again) setAsked((n) => n + 1);
       setStep('code');
     } catch {
       setRefusal({ text: NO_ANSWER, field: null });
@@ -122,28 +121,15 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
     }
   };
 
-  const verify = async (e: FormEvent) => {
-    e.preventDefault();
-    if (busy) return;
-    setBusy('checking');
-    setRefusal(null);
+  /* "Send a new code" from the code step: the same ask, its refusal said there. */
+  const askAgain = async () => {
     try {
-      const r = await api.verifyCode(email.trim(), code);
-      if (!r.ok) {
-        setRefusal({ text: r.error, field: 'code' });
-        /* The wrong digits are selected, so the next try replaces them. */
-        codeField.current?.focus();
-        codeField.current?.select();
-        return;
-      }
-      if (r.value.barred) { setBarred(r.value.barred); return; }
-      /* An open account moves this screen on through the session; one that is not open shows the way on, with its reason. */
-      if (!r.value.account) setWhy(r.value.why ?? null);
-      setHeld(false);
+      const r = await request();
+      if (!r.ok) return { ok: false as const, text: refusalOf(r).text };
+      setSent(r.value);
+      return { ok: true as const, sent: r.value };
     } catch {
-      setRefusal({ text: LOST_ANSWER, field: null });
-    } finally {
-      setBusy(null);
+      return { ok: false as const, text: NO_ANSWER };
     }
   };
 
@@ -225,24 +211,7 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
             <ButtonRow><GlassButton type="submit" kind="primary" busy={busy !== null}>Send a code</GlassButton>{stay}</ButtonRow>
           </form>
         ) : (
-          <form aria-label="Enter the code" aria-busy={busy !== null} onSubmit={(e) => void verify(e)} noValidate>
-            <p className="kb-acct-notice">{sent?.message}</p>
-            {sent?.invite && <p className="kb-acct-notice">{sent.invite}</p>}
-            <label className="kb-acct-row kb-acct-field">
-              <span className="kb-acct-row-label">Code from the email</span>
-              <input ref={codeField} className="kb-acct-input kb-acct-code" name="code" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} {...tie('code')} />
-            </label>
-            {alert}
-            <ButtonRow>
-              <GlassButton type="submit" kind="primary" busy={busy !== null}>Sign in</GlassButton>
-              <GlassButton busy={busy !== null} onClick={() => void ask(undefined, true)}>Send a new code</GlassButton>
-              <GlassButton onClick={() => { setStep('email'); setRefusal(null); }}>Use another address</GlassButton>
-              {stay}
-            </ButtonRow>
-            <p role="status" className="kb-acct-note">
-              {asked > 0 ? <span key={asked}>Another code was asked for.</span> : ''}
-            </p>
-          </form>
+          <CodeStep email={email} sent={sent} onResend={askAgain} onBack={() => { setStep('email'); setRefusal(null); }} onBarred={setBarred} onSignedIn={() => setHeld(false)} stay={stay} />
         )}
         </CalmRegion>
         {aside}

@@ -43,6 +43,7 @@ import ontopicSquare from './avatars/ontopic-square.webp?url';
 import ontopicPortrait from './avatars/ontopic-portrait.webp?url';
 import qualityControlSquare from './avatars/quality-control-square.webp?url';
 import qualityControlPortrait from './avatars/quality-control-portrait.webp?url';
+import { application } from './application.ts';
 import { hintWords } from './hint-words.ts';
 import { trapStruckWords } from './trap-words.ts';
 import { onboarding } from './onboarding.ts';
@@ -50,6 +51,7 @@ import { frontDoor } from './front-door.ts';
 import strategyGuide from '../guide/strategy-guide.md?raw';
 import { hints } from '../guide/hints.ts';
 import { conduct } from './conduct.ts';
+import { signUpMail } from './sign-up-mail.ts';
 import { defaults } from '../settings.ts';
 import { credits } from './credits.ts';
 import { secretEmojiUi } from './secret-emoji/index.ts';
@@ -341,10 +343,14 @@ export const instanceUi: InstanceUi = Object.freeze({
   throbber: { strip: throbberStrip, frames: 10 },
   onboarding,
   frontDoor,
+  /* The fighter application's form (application.ts): its sections, weights and the scorer's tie points. */
+  application,
   /* The Strategy Guide's Markdown and Gabe's hint for each class (guide/); tools/check-guide.mjs holds both to the instance. */
   guide: Object.freeze({ markdown: strategyGuide, hints }),
   /* The code of conduct (conduct.ts), version 1: the words are the instance's, the page at /conduct the glass's. */
   conduct,
+  /* The sign-up email's letter (sign-up-mail.ts); the engine keeps the code, button, lifetime and ignore note. */
+  signUpMail,
   /* Where the source can be had (AGPL section 13), the site's terms (restating LICENSE.md) and its credits, which /license lists. */
   licensing: Object.freeze({ source: 'https://github.com/keithpickering/dividedworld', terms: licenseTerms, credits }),
 });

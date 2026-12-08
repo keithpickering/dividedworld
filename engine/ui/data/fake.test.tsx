@@ -15,7 +15,7 @@ import { JOBS, jobHealth } from '../../rules/jobs.ts';
 import { momentParts } from '../cards/Effects.tsx';
 import type { CardUi } from '../cards/types.ts';
 import { failureKind, NOT_SENT, ReadFailure } from './api.ts';
-import type { Act, Refusal, Slot, Tally } from './api.ts';
+import type { Act, ApplicationSubmission, Refusal, Slot, Tally } from './api.ts';
 import { TIP_KEYS } from '../tips/keys.ts';
 import { createFake, FAKE_BACKEND_MARKER, START, TEST_CODE, TEST_LINK } from './fake.ts';
 import { cutLog, LOG_ROWS, micros } from './log-page.ts';
@@ -30,7 +30,7 @@ const settings: Settings = {
   walletCap: 600, vote: 10, halving: 0.5, revealPerk: 0.2, debateDays: 3, reactionCap: 3, postEffects: 8, crowdPayEach: 2, crowdFloor: 2, crowdPayMost: 10, charactersPerPlayer: 3,
   settlementCron: '17 8 * * *', viewCountCron: '41 * * * *', settlementLength: { unit: 'day', count: 1 },
   seasonLength: { unit: 'month', count: 3 }, turnCooldown: { unit: 'day', count: 30 }, registrationMode: 'invite',
-  invitesPerPlayer: 2, inviteLifetime: { unit: 'day', count: 7 }, editGrace: { unit: 'minute', count: 2 }, presenceWindow: { unit: 'minute', count: 5 }, presenceNames: 15, presencePollSeconds: 30, setLasts: { unit: 'day', count: 7 }, reachRarity: { character: 'uncommon', thread: 'rare', board: 'legendary' }, reachLasts: { character: { unit: 'day', count: 7 }, thread: { unit: 'day', count: 1 }, board: { unit: 'day', count: 1 } }, jobGraceMinutes: {},
+  invitesPerPlayer: 2, inviteLifetime: { unit: 'day', count: 7 }, applicationLifetime: { unit: 'day', count: 7 }, profileFields: [], editGrace: { unit: 'minute', count: 2 }, presenceWindow: { unit: 'minute', count: 5 }, presenceNames: 15, presencePollSeconds: 30, setLasts: { unit: 'day', count: 7 }, reachRarity: { character: 'uncommon', thread: 'rare', board: 'legendary' }, reachLasts: { character: { unit: 'day', count: 7 }, thread: { unit: 'day', count: 1 }, board: { unit: 'day', count: 1 } }, jobGraceMinutes: {},
   hints: { least: 10, share: 0.6, split: 0.3, window: { unit: 'minute', count: 360 } }, toastDefaults: ['quote'],
   postMaxLength: 50, pollOptionsMax: 10, pollQuestionMax: 200, pollOptionMax: 100, pollLastsMin: { unit: 'hour', count: 1 }, pollLastsMax: { unit: 'day', count: 14 }, titleMaxLength: 20, postsPerPage: 2, hotReplies: 10, searchLanguage: 'english', searchRankPool: 5000, cardSettings: {}, economy: {}, ...systemSettings,
 };
@@ -80,6 +80,108 @@ function world(overrides: Partial<Settings> = {}) {
   fake.signInAs(ana);
   return { fake, ana, bo, anaFace, anaHeel, boFace, thread, opener };
 }
+
+describe('a front-door application is held per address and opens an account at its first sign-in (0484_applications.sql)', () => {
+  const BIO = [{ key: 'bio', label: 'Bio', max: 20, modelReads: false }];
+  const submission = (over: Partial<ApplicationSubmission> = {}): ApplicationSubmission => ({
+    name: 'Newcomer', class: 'heel', pronouns: PRONOUN_PRESETS.they, fields: { bio: 'Hello there' }, theme: 'fan-site', trap: '', shownFor: 6000, ...over,
+  });
+  const signInNew = async (fake: ReturnType<typeof world>['fake'], address: string) => {
+    fake.signInAs(null);
+    expect(await fake.verifyCode(address, TEST_CODE)).toEqual({ ok: true, value: { account: true } });
+  };
+
+  test('the character opens at the first sign-in, debuted now, with its class, pronouns and fields, and the theme is the account\'s first preference', async () => {
+    const { fake } = world({ registrationMode: 'open', profileFields: BIO });
+    fake.signInAs(null);
+    expect(await fake.requestCode('new@example.test', null, null, null, submission())).toMatchObject({ ok: true });
+    await signInNew(fake, 'new@example.test');
+    const mine = await fake.myCharacters();
+    expect(mine).toHaveLength(1);
+    expect(mine[0]).toMatchObject({ name: 'Newcomer', class: 'heel', pronouns: PRONOUN_PRESETS.they });
+    expect((await fake.characters([mine[0]!.id]))[0]).toMatchObject({ name: 'Newcomer', fields: { bio: 'Hello there' } });
+    expect((await fake.preferences()).theme).toBe('fan-site');
+    expect(must(await fake.myApplication())).toBeNull();
+  });
+  test('a name taken by the time the account opens makes no character, opens the account with the theme, and leaves the application until it is dismissed', async () => {
+    const { fake } = world({ registrationMode: 'open', profileFields: BIO });
+    fake.signInAs(null);
+    must(await fake.requestCode('late@example.test', null, null, null, submission({ name: 'Racer' })));
+    fake.seed.character(fake.seed.account('rival'), 'Racer', 'face');
+    await signInNew(fake, 'late@example.test');
+    expect(await fake.myCharacters()).toEqual([]);
+    expect((await fake.preferences()).theme).toBe('fan-site');
+    expect(must(await fake.myApplication())).toEqual({ name: 'Racer', class: 'heel', pronouns: PRONOUN_PRESETS.they, fields: { bio: 'Hello there' } });
+    expect(await fake.dismissApplication()).toEqual({ ok: true, value: {} });
+    expect(must(await fake.myApplication())).toBeNull();
+  });
+  test('an application for an address that already has an account makes nothing and holds nothing', async () => {
+    const { fake, ana } = world({ registrationMode: 'open', profileFields: BIO });
+    fake.signInAs(null);
+    must(await fake.requestCode(fake.emailOf(ana), null, null, null, submission()));
+    await signInNew(fake, fake.emailOf(ana));
+    expect((await fake.myCharacters()).map((c) => c.name).sort()).toEqual(['Ana Face', 'Ana Heel']);
+    expect((await fake.preferences()).theme).not.toBe('fan-site');
+    expect(must(await fake.myApplication())).toBeNull();
+  });
+  test('an application is refused in the account function\'s words: a taken name by field, a bot by the rate limit, closed registration', async () => {
+    const { fake } = world({ registrationMode: 'open', profileFields: BIO });
+    fake.signInAs(null);
+    expect(await fake.requestCode('a@example.test', null, null, null, submission({ name: 'Ana Face' }))).toEqual(refused('that name is taken', 'name'));
+    expect(await fake.requestCode('a@example.test', null, null, null, submission({ trap: 'x' }))).toEqual(refused('too many applications from here; try again in an hour'));
+    expect(await fake.requestCode('a@example.test', null, null, null, submission({ shownFor: 4999 }))).toEqual(refused('too many applications from here; try again in an hour'));
+    expect(await fake.requestCode('a@example.test', null, null, null, submission({ class: 'nope' }))).toMatchObject({ ok: false, field: 'class' });
+    expect(await fake.requestCode('a@example.test', null, null, null, submission({ fields: { nope: 'x' } }))).toMatchObject({ ok: false, field: 'fields' });
+    const closed = world({ registrationMode: 'closed' }).fake;
+    closed.signInAs(null);
+    expect(await closed.requestCode('a@example.test', null, null, null, submission())).toMatchObject({ ok: false, field: 'registration' });
+  });
+  test('an application waits only as long as applicationLifetime', async () => {
+    const { fake } = world({ registrationMode: 'open', profileFields: BIO });
+    fake.signInAs(null);
+    must(await fake.requestCode('slow@example.test', null, null, null, submission()));
+    fake.clock.advance(8 * DAY);
+    await signInNew(fake, 'slow@example.test');
+    expect(await fake.myCharacters()).toEqual([]);
+    expect(must(await fake.myApplication())).toBeNull();
+  });
+  test('an invite-mode application opens with its own invite, even where a later request carries another', async () => {
+    const { fake } = world({ registrationMode: 'invite', profileFields: BIO });
+    const code = must(await fake.createInvite()).code;
+    fake.signInAs(null);
+    must(await fake.requestCode('inv@example.test', null, null, null, submission({ invite: code })));
+    must(await fake.requestCode('inv@example.test', 'wrong', null));
+    await signInNew(fake, 'inv@example.test');
+    expect((await fake.myCharacters()).map((c) => c.name)).toEqual(['Newcomer']);
+  });
+  test('a second submission replaces the first', async () => {
+    const { fake } = world({ registrationMode: 'open', profileFields: BIO });
+    fake.signInAs(null);
+    must(await fake.requestCode('twice@example.test', null, null, null, submission({ name: 'First' })));
+    must(await fake.requestCode('twice@example.test', null, null, null, submission({ name: 'Second', theme: null })));
+    await signInNew(fake, 'twice@example.test');
+    expect((await fake.myCharacters()).map((c) => c.name)).toEqual(['Second']);
+    expect((await fake.preferences()).theme).not.toBe('fan-site');
+  });
+  test('an application is refused in core.ts\'s words for a theme, fields (untrimmed length) and pronouns', async () => {
+    const { fake } = world({ registrationMode: 'open', profileFields: BIO });
+    fake.signInAs(null);
+    expect(await fake.requestCode('a@example.test', null, null, null, submission({ theme: 'Bad Theme' }))).toEqual(refused('is a lowercase key of letters, digits and hyphens', 'theme'));
+    expect(await fake.requestCode('a@example.test', null, null, null, submission({ fields: { bio: ' '.repeat(21) } }))).toEqual(refused('has a bio of 21 characters; at most 20', 'fields'));
+    expect(await fake.requestCode('a@example.test', null, null, null, submission({ fields: { nope: 'x' } }))).toEqual(refused('has "nope", which this instance has no field for', 'fields'));
+    expect(await fake.requestCode('a@example.test', null, null, null, submission({ pronouns: { ...PRONOUN_PRESETS.they, object: '' } }))).toMatchObject({ ok: false, field: 'pronouns' });
+  });
+  test('set_profile_fields: fields round-trip through setProfile and the profile read, an empty one removes it, a key left out stays, and a bad one stores nothing', async () => {
+    const { fake, anaFace } = world({ profileFields: [...BIO, { key: 'motto', label: 'Motto', max: 10, modelReads: true }] });
+    expect(must(await fake.setProfile(anaFace, 'T', 's', 'default', undefined, { bio: '  Hi  ', motto: 'Go' })).fields).toEqual({ bio: 'Hi', motto: 'Go' });
+    expect((await fake.characters([anaFace]))[0]!.fields).toEqual({ bio: 'Hi', motto: 'Go' });
+    expect(must(await fake.setProfile(anaFace, 'T', 's', 'default', undefined, { motto: '' })).fields).toEqual({ bio: 'Hi' });
+    expect(must(await fake.setProfile(anaFace, 'T', 's', 'default')).fields).toEqual({ bio: 'Hi' });
+    expect(await fake.setProfile(anaFace, 'T', 's', 'default', undefined, { bio: 'x'.repeat(21) })).toEqual(refused('the bio has 21 characters; at most 20'));
+    expect(await fake.setProfile(anaFace, 'T', 's', 'default', undefined, { nope: 'x' })).toEqual(refused('there is no profile field "nope"'));
+    expect((await fake.characters([anaFace]))[0]!.fields).toEqual({ bio: 'Hi' });
+  });
+});
 
 describe('the fake carries a marker the production bundle is checked for', () => {
   test('the object createFake returns holds KAYFA_FAKE_BACKEND as a value, which a bundler cannot drop with an unused export', () => {

@@ -16,3 +16,11 @@ type Story = StoryObj<typeof Picker>;
 export const Preset: Story = { args: { start: PRONOUN_PRESETS.she, name: 'Gloomba' } };
 export const Custom: Story = { args: { start: { subject: 'xe', object: 'xem', determiner: 'xyr', possessive: 'xyrs', reflexive: 'xemself', plural: false }, name: 'Gloomba' } };
 export const CustomWithProblem: Story = { args: { start: { subject: 'abcdefghijklm', object: 'xem', determiner: 'xyr', possessive: 'xyrs', reflexive: 'xemself', plural: true }, name: '' } };
+
+/* The board's look: plain radios and the board's inputs, as the application's sheet draws it. */
+function BoardPicker({ start, name }: { readonly start: PronounSet; readonly name: string }) {
+  const [value, setValue] = useState(start);
+  return <PronounPicker look="board" name={name} value={value} onChange={setValue} />;
+}
+export const BoardPreset: StoryObj<typeof BoardPicker> = { render: (args) => <BoardPicker {...args} />, args: { start: PRONOUN_PRESETS.she, name: 'Gloomba' } };
+export const BoardCustomWithProblem: StoryObj<typeof BoardPicker> = { render: (args) => <BoardPicker {...args} />, args: { start: { subject: 'abcdefghijklm', object: 'xem', determiner: 'xyr', possessive: 'xyrs', reflexive: 'xemself', plural: true }, name: '' } };

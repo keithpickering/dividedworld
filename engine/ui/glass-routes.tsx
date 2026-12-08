@@ -16,6 +16,8 @@ import {
 } from './glass-docs.ts';
 import type { Route } from './routes.tsx';
 import type { SignInScreen } from './account/SignIn.tsx';
+import type { Application } from './account/Application.tsx';
+import { useKayfa } from './context.tsx';
 import type { SettingsScreen } from './account/Settings.tsx';
 import type { Characters } from './characters/Characters.tsx';
 import type { NewCharacter } from './characters/NewCharacter.tsx';
@@ -50,6 +52,7 @@ type Props<C extends JSXElementConstructor<any>> = ComponentProps<C>;
 /** Every screen the glass routes draw. */
 export interface GlassScreens {
   readonly signIn: GlassScreen<Props<typeof SignInScreen>>;
+  readonly application: GlassScreen<Props<typeof Application>>;
   readonly characters: GlassScreen<Props<typeof Characters>>;
   readonly newCharacter: GlassScreen<Props<typeof NewCharacter>>;
   readonly profileEdit: GlassScreen<Props<typeof ProfileEdit>>;
@@ -79,6 +82,11 @@ export interface GlassExtras {
   readonly now?: number;
 }
 
+/** Register: the instance's application form where it declares one, else the plain page; the instance's declaration decides, never a name. */
+function Register({ signIn: SignInC, application: ApplicationC }: { readonly signIn: GlassScreen<Props<typeof SignInScreen>>['Component']; readonly application: GlassScreen<Props<typeof Application>>['Component'] }) {
+  return useKayfa().ui.application === undefined ? <SignInC mode="register" /> : <ApplicationC />;
+}
+
 /** The paths of the glass routes, in the table's order. */
 export function glassRoutes(env: GlassEnv, s: GlassScreens, extras: GlassExtras = {}): readonly Route[] {
   const both = (...screens: readonly { readonly preload: Preload }[]) => () => Promise.all(screens.map((x) => x.preload()));
@@ -105,6 +113,7 @@ export function glassRoutes(env: GlassEnv, s: GlassScreens, extras: GlassExtras 
   const SettlementC = s.settlement.Component;
   const SettingsC = s.settings.Component;
   const SignInC = s.signIn.Component;
+  const ApplicationC = s.application.Component;
   const NewCharacterC = s.newCharacter.Component;
   const VendingC = s.vending.Component;
   const GuideC = s.guide.Component;
@@ -137,7 +146,7 @@ export function glassRoutes(env: GlassEnv, s: GlassScreens, extras: GlassExtras 
     { path: '/log', load: loadLogDoc, key: logKey, render: (_, doc) => <LogC doc={doc as Props<typeof LogScreen>['doc']} /> },
     { path: '/log/settlement', load: loadLogDoc, key: logKey, render: (_, doc) => <SettlementC doc={doc as Props<typeof SettlementScreen>['doc']} /> },
     { path: '/sign-in', ...chunk(s.signIn), render: () => <SignInC mode="sign-in" /> },
-    { path: '/register', ...chunk(s.signIn), render: () => <SignInC mode="register" /> },
+    { path: '/register', ...chunk({ preload: both(s.signIn, s.application) }), render: () => <Register signIn={SignInC} application={ApplicationC} /> },
     {
       path: '/settings', load: ({ query }) => loadSettings(env, query, s.settings.preload), key: (_, query) => settingsKey(query),
       render: (_, doc) => <SettingsC doc={doc as Props<typeof SettingsScreen>['doc']} />,

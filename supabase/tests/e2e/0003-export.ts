@@ -19,6 +19,7 @@ import { instance } from '../../functions/_shared/instance.ts';
 /** The tables the migrations fill themselves (tools/instance-files.mjs), held below to what a fresh database holds. */
 const files = '../../../tools/instance-files.mjs';
 const { MIGRATION_DATA } = (await import(files)) as { MIGRATION_DATA: readonly string[] };
+const { NOT_CARRIED } = (await import(files)) as { NOT_CARRIED: readonly string[] };
 
 const root = path.resolve(import.meta.dirname, '../../..');
 
@@ -380,6 +381,10 @@ test('an instance exported and imported into a fresh database is the same instan
       insert into character_profiles (character, title, signature, avatar_square, avatar_portrait, square_frame, portrait_frame, pronouns)
       values (a, 'Exported', '[b]sig[/b]', 'exp-sq.webp', 'exp-pt.webp', '{"x": 0, "y": 0, "w": 1, "h": 0.5}', '{"x": 0, "y": 0, "w": 0.5, "h": 1}',
         '{"subject": "xe", "object": "xem", "determiner": "xyr", "possessive": "xyrs", "reflexive": "xemself", "plural": false}');
+      -- Profile fields (0482): a bio and a second field for Ann's mask, so the table has rows to carry across.
+      insert into character_profile_fields (character, field, value) values (a, 'bio', 'Exported, and back again.'), (a, 'home', 'A fresh database');
+      -- A pending application (0484), no client's: the row an address's code has not yet opened, with every column set so the round trip has to carry each.
+      insert into applications (address, name, class, pronouns, fields, invite_hash, conduct, theme, status, expires_at) values ('exp-applicant@test.invalid', 'Exported Applicant', 'alpha', '{"subject": "xe", "object": "xem", "determiner": "xyr", "possessive": "xyrs", "reflexive": "xemself", "plural": false}', '{"bio": "Applied."}', 'exp-invite', 1, 'fan-site', 'received', '2031-01-01T00:00:00Z');
       -- An original 0025 handed to the sweep: a row the export carries, naming a file it does not.
       insert into avatar_orphans (key) values ('exp-src.webp');
       insert into admins (account) values (ann);
@@ -812,7 +817,7 @@ test('an instance exported and imported into a fresh database is the same instan
   // must agree are one list"); the migrations' own data is held to a fresh database below.
   // live_list_queue (0455) is a queue a transaction drains before it commits, so a committed database never holds a row of it: the export carries the table, empty, and the import makes it again.
   const DRAINED_AT_COMMIT = ['public.live_list_queue'];
-  const empty = [...before].filter(([t, rows]) => rows === '[]' && !MIGRATION_DATA.includes(t) && !DRAINED_AT_COMMIT.includes(t)).map(([t]) => t);
+  const empty = [...before].filter(([t, rows]) => rows === '[]' && !MIGRATION_DATA.includes(t) && !NOT_CARRIED.includes(t) && !DRAINED_AT_COMMIT.includes(t)).map(([t]) => t);
   assert.deepEqual(empty, [], 'each table should hold something to carry across');
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kayfabb-export-'));
@@ -946,6 +951,7 @@ test('an instance exported and imported into a fresh database is the same instan
     manifest.tables.find((t: { name: string }) => t.name === 'public.accounts').file = 'public.accounts.jsonl';
     assert.ok(manifest.nameFolds?.confusables, 'the export names its release of the name folds');
     assert.ok(!manifest.tables.some((t: { name: string }) => t.name === 'public.name_maps' || t.name === 'public.unicode_data'), 'the name folds are not exported');
+    assert.ok(!manifest.tables.some((t: { name: string }) => t.name === 'public.register_attempts'), 'the rate-limit counter is not exported');
     const folds = manifest.nameFolds;
     manifest.nameFolds = { ...folds, confusables: { ...folds.confusables, version: '1.0.0' } };
     fs.writeFileSync(path.join(short, 'manifest.json'), JSON.stringify(manifest));

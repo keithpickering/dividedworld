@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { useState } from 'react';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -8,9 +11,9 @@ import { PronounPicker, pronounFieldProblems } from './PronounPicker.tsx';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
-function Harness({ start = PRONOUN_PRESETS.it, name = 'Gloomba', seen }: { readonly start?: PronounSet; readonly name?: string; readonly seen?: (s: PronounSet) => void }) {
+function Harness({ start = PRONOUN_PRESETS.it, name = 'Gloomba', seen, look }: { readonly start?: PronounSet; readonly name?: string; readonly seen?: (s: PronounSet) => void; readonly look?: 'glass' | 'board' }) {
   const [v, setV] = useState(start);
-  return <PronounPicker name={name} value={v} onChange={(s) => { setV(s); seen?.(s); }} />;
+  return <PronounPicker name={name} value={v} look={look} onChange={(s) => { setV(s); seen?.(s); }} />;
 }
 const group = () => screen.getByRole('group', { name: 'Pronouns' });
 
@@ -132,5 +135,49 @@ describe('the pronoun picker', () => {
     expect(await axeViolations(container)).toEqual([]);
     const found = await axeViolations(container);
     expect(describeViolations(found)).toBe('');
+  });
+});
+
+describe('the pronoun picker, board look', () => {
+  const choices = () => within(group()).getAllByRole('radio').map((r) => r.closest('label')?.textContent?.replace(/\s+/gu, ' ').trim());
+
+  test('offers the same choices under the same names as the glass look, in the board\'s classes', async () => {
+    const { unmount } = render(<Harness />);
+    const glass = choices();
+    unmount();
+    const board = render(<Harness look="board" />);
+    expect(choices()).toEqual(glass);
+    expect(board.container.querySelector('.kb-pronouns')).toHaveClass('kb-pronouns-board');
+    expect(screen.getByText(/posted\./u)).not.toHaveClass('kb-roster-line');
+    expect(board.container.querySelector('.kb-glass-field, .kb-glass-input, .kb-choice')).toBeNull();
+    await userEvent.click(within(group()).getByRole('radio', { name: /^Custom/u }));
+    for (const label of ['Subject', 'Object', 'Possessive adjective', 'Possessive', 'Reflexive']) {
+      expect(screen.getByLabelText(label)).toHaveClass('kb-input');
+    }
+    expect(screen.getByRole('radio', { name: 'Verbs like they are' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Verbs like it is' })).toBeChecked();
+  });
+
+  test('reports the same problems under the same fields, and announces choices as before', async () => {
+    const start = { ...PRONOUN_PRESETS.he, determiner: 'abcdefghijklm' };
+    render(<Harness look="board" start={start} />);
+    const field = screen.getByLabelText('Possessive adjective');
+    expect(field).toHaveAttribute('aria-invalid', 'true');
+    expect(field).toHaveAccessibleDescription('the possessive adjective has 13 characters; at most 12');
+    expect(screen.getByLabelText('Subject')).not.toHaveAttribute('aria-invalid');
+    await userEvent.click(within(group()).getByRole('radio', { name: /^she\/her/u }));
+    expect(screen.getByRole('status')).toHaveTextContent('Pronouns she/her. She is a Face.');
+    expect(screen.getByText(/posted\./u)).toHaveTextContent('Gloomba posted. She is a Face.');
+  });
+
+  test('its stylesheet names no glass token', () => {
+    const css = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'pronoun-board.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(css).not.toContain('--kb-glass-');
+  });
+
+  test('passes the axe check', async () => {
+    const { container } = render(<Harness look="board" start={PRONOUN_PRESETS.they} />);
+    await userEvent.click(within(group()).getByRole('radio', { name: /^Custom/u }));
+    expect(describeViolations(await axeViolations(container))).toBe('');
   });
 });

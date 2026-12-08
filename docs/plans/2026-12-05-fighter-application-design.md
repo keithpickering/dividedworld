@@ -272,3 +272,25 @@ acceptance rather than at submission, and the code step unchanged.
   "Your first character" line changes. The persona's words, approved by the owner.
 - **The phone layout** of the sheet: the two-column table folds to one column, checked on a real phone.
 - **The persona's voice pass** over the sheet, the analysis lines, the dialog, the lede and the email.
+
+## Amendment, 2026-12-08: the Fan Site theme for MFGG applicants
+
+**Decided** (the owner, at the build): an applicant who checks Mario Fan Games Galaxy among the forums they Split from
+starts on the Fan Site theme. The owner: "Do we already offer the theme during the first step after sign up (when
+selecting accessibility settings etc)? If so I think preselecting it there might be good enough." The welcome page's
+Before you start already draws the theme tiles (`engine/ui/welcome/Welcome.tsx`), so the preselection lands there: the
+new account's theme preference is Fan Site when the welcome page first shows, and the player keeps it or picks another
+there, as any theme is changed.
+
+- **The engine knows no forum.** A `checks` option may name a theme key; the form's theme is the first checked option's
+  that names one, in the options' order. Divided World's Mario Fan Games Galaxy option names `fan-site`.
+- **What leaves the browser** is the theme key only, never which forums were checked. It rides in the application, is
+  held in the service-only `applications` row and becomes the account's own `account_preferences.theme` when the
+  account opens, a preference only that account reads. It is sent alike for every address, as the rest of the
+  application is (section 5).
+- **The fine print says so,** plainly: checking that forum starts the board on Fan Site, and the welcome page changes
+  it.
+- **No new state:** a theme is a preference the player changes on the welcome page or in Settings at any time.
+
+Weighed: a theme row on the form itself (another decision on a long sheet, when the welcome page already asks); setting
+it silently without the fine print (the glass says what it keeps).

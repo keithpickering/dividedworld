@@ -141,7 +141,7 @@ const PHONE_SCALES_EDIT_PROFILE: Moves = {
   'title-count': { y: 10 },
   'signature-label': { y: 12 },
   'signature-count': { y: 16 },
-  save: { y: -103 },
+  save: { y: -103 + 221.5 }, /* plus the Bio field (profile fields) above the save, which the board predates: its label, textarea, hint and count (measured: 221.5px) */
 };
 
 export const phone: BoardManifest = withMoves({

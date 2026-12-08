@@ -451,6 +451,26 @@ const SETTINGS: { readonly [K in keyof Settings]-?: (v: unknown) => string | nul
   registrationMode: (v) => (v === 'open' || v === 'invite' || v === 'closed' ? null : '"open", "invite" or "closed"'),
   invitesPerPlayer: (v) => (isWhole(v, 1) ? null : 'a whole number, at least 1'),
   inviteLifetime: (v) => (isSpan(v) ? null : 'a span: a unit of day, week or month and a whole count from 1 to 1000'),
+  applicationLifetime: (v) => (isSpan(v) ? null : 'a span: a unit of day, week or month and a whole count from 1 to 1000'),
+  // As SQL's settings_held holds it (0482): each field a key, a label, a limit and whether the Mod Bots read it, each key once.
+  profileFields: (v) => {
+    if (!Array.isArray(v)) return 'a list of fields, each with a key, a label, a max and modelReads';
+    const seen = new Set<string>();
+    for (const [i, f] of v.entries()) {
+      const at = `field ${i + 1}`;
+      if (typeof f !== 'object' || f === null || Array.isArray(f)) return `a list of fields; ${at} is not an object`;
+      const extra = Object.keys(f).find((k) => !['key', 'label', 'max', 'modelReads'].includes(k));
+      if (extra !== undefined) return `a list of fields; ${at} has "${extra}", which a field does not hold`;
+      const { key, label, max, modelReads } = f as Record<string, unknown>;
+      if (typeof key !== 'string' || !/^[a-z][a-z0-9]*$/.test(key)) return `a list of fields; ${at}'s key must be lowercase letters and digits, starting with a letter`;
+      if (seen.has(key)) return `a list of fields; the key "${key}" must be declared once`;
+      seen.add(key);
+      if (typeof label !== 'string' || label.length < 1 || label.length > 40) return `a list of fields; "${key}" needs a label of 1 to 40 characters`;
+      if (!isWhole(max, 1) || max > 2000) return `a list of fields; "${key}" needs a max that is a whole number from 1 to 2000`;
+      if (typeof modelReads !== 'boolean') return `a list of fields; "${key}" needs modelReads, true or false`;
+    }
+    return null;
+  },
   editGrace: (v) => (isSpan(v, GRACE_UNITS) ? null : 'a span: a unit of minute, day, week or month and a whole count from 1 to 1000'),
   postMaxLength: (v) => (isWhole(v, 1) ? null : 'a whole number of characters, at least 1'),
   // As SQL's settings_held holds them (0395): a poll has at least two options, and a span here may count hours.

@@ -55,6 +55,7 @@ import { GLASS, isGlass } from './glass-paths.ts';
  */
 const screens: GlassScreens = {
   signIn: lazyScreen(() => import('../../engine/ui/account/SignIn.tsx').then((m) => ({ default: m.SignInScreen }))),
+  application: lazyScreen(() => import('../../engine/ui/account/Application.tsx').then((m) => ({ default: m.Application }))),
   characters: lazyScreen(() => import('../../engine/ui/characters/Characters.tsx').then((m) => ({ default: m.Characters }))),
   newCharacter: lazyScreen(() => import('../../engine/ui/characters/NewCharacter.tsx').then((m) => ({ default: m.NewCharacter }))),
   profileEdit: lazyScreen(() => import('../../engine/ui/profile-edit/ProfileEdit.tsx').then((m) => ({ default: m.ProfileEdit }))),

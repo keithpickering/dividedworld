@@ -315,3 +315,25 @@ Review focus.
 - The export and import round trip with `applications`, `register_attempts` and `character_profile_fields` rows.
 - The bio prompt and Edit profile hint: nothing invites describing other characters.
 - The analysis lines and the letter: nothing bluffs about how the game works.
+
+## Amendment, 2026-12-08: the Fan Site theme (design, the amendment of 2026-12-08)
+
+Built inside the tasks it touches, each with its own test first:
+
+- **Task 1:** a `checks` option may be `{ text, theme? }` as well as a string; `formTheme(form, checked)` returns the
+  first checked option's theme in the options' order, or null. `applicationProblems` refuses a theme key that is not
+  `^[a-z][a-z0-9-]{0,39}$` (set_preferences' own pattern). Tests: none checked is null; two themed options checked give
+  the first in order; a bad key is named.
+- **Task 2:** Divided World's Mario Fan Games Galaxy option names `fan-site`; its test asserts the key is one of
+  `ui.themes`.
+- **Task 5:** `applications.theme text` (null for none). `open_account`, when it makes the account from an application
+  with a theme, writes `account_preferences` for the new account with that theme (the new account has no row; an
+  existing account's row is never touched). Test: an application with `fan-site` opens an account whose preferences
+  read `fan-site`; one with none leaves the default; an address with an account already open keeps its theme.
+- **Task 6:** `application.theme` checked against the same pattern, refused plainly; saved with the row for every
+  address.
+- **Task 8:** the application type carries `theme?`; the fake writes it into the new account's preferences.
+- **Task 10:** the page sends `formTheme` as `theme` and never the checked forums; the fine print gains a plain line,
+  shown only while a themed option is checked: "Your board will start on the Fan Site theme. You can change it on the
+  welcome page." (the theme's name from `ui.themes`). Test: MFGG checked sends `theme: 'fan-site'` and no forum; the
+  line shows and hides with the box.

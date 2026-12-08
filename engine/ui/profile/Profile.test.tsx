@@ -599,3 +599,27 @@ describe('the Wearing row and the trophy case', () => {
     expect(bad, describeViolations(bad)).toEqual([]);
   });
 });
+
+describe('the bio rows', () => {
+  const FIELDS = [{ key: 'bio', label: 'Bio', max: 500, modelReads: true }, { key: 'home', label: 'Hometown', max: 40, modelReads: false }];
+  test('a declared field with a value is a row under its setting label; a field with none has no row, and a key the instance no longer declares is not drawn', async () => {
+    const fake = buildWorld({ profileFields: FIELDS });
+    const me = fake.seed.account('me');
+    const mask = fake.seed.character(me, 'Masked', 'face');
+    fake.signInAs(me);
+    expect((await fake.setProfile(mask, '', '', 'default', undefined, { bio: 'A wrestler from nowhere.' })).ok).toBe(true);
+    renderIn(fake, <LoadedProfile id={mask} />, { path: `/c/${mask}`, settings: { profileFields: FIELDS } });
+    const about = await screen.findByRole('table', { name: /About Masked/u });
+    expect(within(about).getByRole('rowheader', { name: 'Bio' }).closest('tr')).toHaveTextContent('A wrestler from nowhere.');
+    expect(within(about).queryByRole('rowheader', { name: 'Hometown' })).toBeNull();
+  });
+  test('a character with no bio has no Bio row at all', async () => {
+    const fake = buildWorld({ profileFields: FIELDS });
+    const me = fake.seed.account('me');
+    const mask = fake.seed.character(me, 'Quiet', 'face');
+    fake.signInAs(me);
+    renderIn(fake, <LoadedProfile id={mask} />, { path: `/c/${mask}`, settings: { profileFields: FIELDS } });
+    const about = await screen.findByRole('table', { name: /About Quiet/u });
+    expect(within(about).queryByRole('rowheader', { name: 'Bio' })).toBeNull();
+  });
+});

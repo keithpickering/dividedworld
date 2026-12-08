@@ -27,6 +27,8 @@ const settings: Settings = {
   viewCountCron: '41 * * * *',
   invitesPerPlayer: 3,
   inviteLifetime: { unit: 'day', count: 7 },
+  applicationLifetime: { unit: 'day', count: 7 },
+  profileFields: [{ key: 'bio', label: 'Bio', max: 500, modelReads: true }],
   editGrace: { unit: 'minute', count: 2 },
   seasonLength: { unit: 'month', count: 3 },
   turnCooldown: { unit: 'day', count: 30 },
@@ -317,6 +319,31 @@ test('a player holds a whole number of open invites, each open for a span', () =
   assert.match(settingsProblems({ ...settings, invitesPerPlayer: 2.5 }).join('\n'), /invitesPerPlayer/);
   assert.match(settingsProblems({ ...settings, inviteLifetime: { unit: 'day', count: 0 } }).join('\n'), /inviteLifetime/);
   assert.deepEqual(settingsProblems({ ...settings, invitesPerPlayer: 1, inviteLifetime: { unit: 'week', count: 2 } }), []);
+});
+
+test('the profile fields an instance declares are named, bounded and unique, and an application waits a span', () => {
+  const field = { key: 'bio', label: 'Bio', max: 500, modelReads: true };
+  const bad = (fields: unknown) => settingsProblems({ ...settings, profileFields: fields as Settings['profileFields'] }).join('\n');
+  assert.deepEqual(settingsProblems({ ...settings, profileFields: [] }), [], 'an instance may declare none');
+  assert.deepEqual(settingsProblems({ ...settings, profileFields: [field, { key: 'home2', label: 'Home', max: 2000, modelReads: false }] }), []);
+  assert.match(bad('bio'), /profileFields.*a list/);
+  assert.match(bad([{ ...field, key: 'Bio' }]), /profileFields.*key/);
+  assert.match(bad([{ ...field, key: '2bio' }]), /profileFields.*key/);
+  assert.match(bad([{ ...field, key: 'my_bio' }]), /profileFields.*key/);
+  assert.match(bad([field, { ...field, label: 'Other' }]), /profileFields.*"bio".*once/);
+  assert.match(bad([{ ...field, label: '' }]), /profileFields.*label/);
+  assert.match(bad([{ ...field, label: 'L'.repeat(41) }]), /profileFields.*label/);
+  assert.match(bad([{ ...field, max: 0 }]), /profileFields.*max/);
+  assert.match(bad([{ ...field, max: 2001 }]), /profileFields.*max/);
+  assert.match(bad([{ ...field, max: 12.5 }]), /profileFields.*max/);
+  assert.match(bad([{ ...field, max: '500' }]), /profileFields.*max/);
+  assert.match(bad([{ ...field, modelReads: 'yes' }]), /profileFields.*modelReads/);
+  assert.match(bad([{ key: 'bio', label: 'Bio', max: 500 }]), /profileFields.*modelReads/);
+  assert.match(bad([null]), /profileFields/);
+  assert.match(bad([{ ...field, hint: 'x' }]), /profileFields.*hint/);
+  assert.match(settingsProblems({ ...settings, applicationLifetime: { unit: 'day', count: 0 } }).join('\n'), /applicationLifetime/);
+  assert.match(settingsProblems({ ...settings, applicationLifetime: { unit: 'hour', count: 3 } } as unknown as Settings).join('\n'), /applicationLifetime/);
+  assert.deepEqual(settingsProblems({ ...settings, applicationLifetime: { unit: 'week', count: 2 } }), []);
 });
 
 test('an edit\'s grace is a span that may count minutes; the windows, seasons and cooldowns never do', () => {

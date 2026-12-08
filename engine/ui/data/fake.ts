@@ -36,6 +36,7 @@ import { earnedGroup } from '../../rules/groups.ts';
 import { ALERT_KINDS, isWritten, type WrittenKind } from '../../rules/alerts.ts';
 import { ANONYMOUS_STAFF_KEY, DEFAULT_ANONYMOUS, DEFAULT_DEVELOPER } from '../../rules/instance.ts';
 import { emojiBase, emojiOfKey, localKey, localReaction, singleEmoji } from '../../rules/emoji.ts';
+import { THEME_KEY } from '../../rules/application.ts';
 import { normalizePronouns, pronounProblems, type PronounSet } from '../../rules/pronouns.ts';
 import type { Career } from '../../system/career.ts';
 import type { HandoffFacts } from '../../system/meeting.ts';
@@ -58,7 +59,7 @@ import type {
   SurfaceLogRow,
   AdminReport, AdminReview, ConductLogRow, DecideOutcome, FailedMail, PastDecision, ReportOutcome, ReportsPage,
   AdminJob, AdminJobs, AdminQueue, BoardName, Demand, HandoverTodo, MoveEnded, MoveInForce, MoveLogRow, MovesCursor, MovesLog, QueuedMove, StaffCardPlay, StaffProfile,
-  Act, Apology, Bar, AccountListener, PlayAbove, Tail, ActKind, Alert, ContactLink, SeasonFinished, SeasonNewsItem, SeasonRecordRow, SeasonResult, SeasonResultRow, TallyName, SeasonShown, Update, UpdateChange, Answer, AvatarUpload, Bought, Unsealed, SealedPack, Board, BoardListener, IndexListener, BoardSummary, CardEvent, PackEvent, Character, CharacterCounts, Office, ClassReveal, CreatedCharacter, EffectState, PlayMoment, Rewind, PageOrigin,
+  Act, ApplicationSubmission, Apology, Bar, AccountListener, PlayAbove, Tail, ActKind, Alert, ContactLink, SeasonFinished, SeasonNewsItem, SeasonRecordRow, SeasonResult, SeasonResultRow, TallyName, SeasonShown, Update, UpdateChange, Answer, AvatarUpload, Bought, Unsealed, SealedPack, Board, BoardListener, IndexListener, BoardSummary, CardEvent, PackEvent, Character, CharacterCounts, Office, ClassReveal, CreatedCharacter, EffectState, PlayMoment, Rewind, PageOrigin,
   Estimate, EstimateLine, FollowedThread, Frame, HeldCard, Id, KayfaApi, LogShare, MyCharacter, MyInvite, MyReaction, PendingTurn, Preferences, PreferencesPatch, Refusal,
   Boot, BoardPage, BoardRef, StaffPin, BoardStub, IndexPage, Opened, AdminSlot, Slot, SlotMove, ProfilePage, RecordPage, ThreadPage, ThreadPerson, MyCharactersPage, SeasonPage, AlertsPage, UpdatesPage, QueuePage, LogPage,
   SurfaceActs, SurfaceNow, SurfaceWritten, SurfaceAct, Ballot, Poll, PollBallotsPage, PollCounts, PollEvent, PollVoter, PollWritten,
@@ -512,6 +513,8 @@ interface CharRec {
   signature: string;
   pipStyle: string;
   pronouns: PronounSet;
+  /** character_profile_fields: each declared field's key to its text; an empty value is no row. */
+  fields: Record<string, string>;
   square: string | null;
   portrait: string | null;
   squareFrame: Frame | null;
@@ -584,7 +587,7 @@ const UNPLACED: ReadonlySet<ActKind> = new Set<ActKind>(['edit', 'card', 'set', 
  */
 type WriteName = { [K in keyof KayfaApi]: KayfaApi[K] extends (...a: never[]) => Promise<infer R> ? (R extends Answer<unknown> ? K : never) : never }[keyof KayfaApi] | 'markRead' | 'signOut';
 const WRITES: ReadonlySet<string> = new Set(Object.keys({
-  requestCode: true, verifyCode: true, verifyLink: true, openAccount: true, signOut: true, postUpdate: true, dismissHandoverTodo: true, setAdminContact: true,
+  requestCode: true, dismissApplication: true, myApplication: true, verifyCode: true, verifyLink: true, openAccount: true, signOut: true, postUpdate: true, dismissHandoverTodo: true, setAdminContact: true,
   holdMove: true, reverseMove: true, reverseCard: true, openGift: true, replaceSuccessor: true, replaceQueuedDescription: true, describeBoard: true, setSlot: true,
   moveSlot: true, saveMachine: true, unpinStaffThread: true, intercept: true, fileReport: true, fileAppeal: true, markRead: true, setPresenceHidden: true,
   setPreferences: true, meetCard: true, seeWelcome: true, seeTip: true, skipTips: true, resumeTips: true, restoreTips: true, replayTour: true,
@@ -611,9 +614,10 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   const settings: Settings = { ...options.instance.settings, ...options.settings, economy: { ...options.instance.settings.economy, ...options.settings?.economy } };
   const instance: Instance = { ...options.instance, settings };
   const screen: ScreenSettings = {
+    profileFields: settings.profileFields,
     pronouns: settings.pronouns,
     postsPerPage: settings.postsPerPage, searchLanguage: settings.searchLanguage, searchRankPool: settings.searchRankPool, hotReplies: settings.hotReplies, editGrace: settings.editGrace, reactionCap: settings.reactionCap, crowdPayEach: settings.crowdPayEach, crowdFloor: settings.crowdFloor, crowdPayMost: settings.crowdPayMost,
-    charactersPerPlayer: settings.charactersPerPlayer, invitesPerPlayer: settings.invitesPerPlayer, inviteLifetime: settings.inviteLifetime,
+    charactersPerPlayer: settings.charactersPerPlayer, invitesPerPlayer: settings.invitesPerPlayer, inviteLifetime: settings.inviteLifetime, applicationLifetime: settings.applicationLifetime,
     turnCooldown: settings.turnCooldown, walletCap: settings.walletCap, postMaxLength: settings.postMaxLength, titleMaxLength: settings.titleMaxLength,
     pollOptionsMax: settings.pollOptionsMax, pollQuestionMax: settings.pollQuestionMax, pollOptionMax: settings.pollOptionMax, pollLastsMin: settings.pollLastsMin, pollLastsMax: settings.pollLastsMax, registrationMode: settings.registrationMode, settlementLength: settings.settlementLength, systemEnabled: settings.systemEnabled, seasonLength: settings.seasonLength, setLasts: settings.setLasts, oldVoiceWindow: settings.oldVoiceWindow, oldVoicePromptFloor: settings.oldVoicePromptFloor, cardSettings: settings.cardSettings,
     presencePollSeconds: settings.presencePollSeconds, presenceWindow: settings.presenceWindow, toastDefaults: settings.toastDefaults,
@@ -669,6 +673,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   const postKindKey = (post: Id, key: string) => `${post} ${key}`;
   const invites: InviteRec[] = [];
   const pendingInvite = new Map<string, string | null>();
+  /** `applications` (0484): a held front-door application per lowercased address, until its login opens an account, it expires, or it is dismissed. */
+  const applications = new Map<string, { app: ApplicationSubmission; theme: string | null; expiresAt: number; opened: boolean }>();
   /** The address the last code was asked for, which `TEST_LINK` signs in. */
   let lastAsked: string | null = null;
   let lastNextAsked: string | null = null;
@@ -956,7 +962,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const persona = options.instance.anonymous ?? DEFAULT_ANONYMOUS;
     const at = now();
     standInRec = {
-      id: uuid(), owner: '', name: persona.name, createdAt: at, debutedAt: at, retiredAt: null, history: [{ cls: '', at }], pending: null, presenceHidden: false,
+      id: uuid(), owner: '', name: persona.name, createdAt: at, debutedAt: at, retiredAt: null, history: [{ cls: '', at }], pending: null, presenceHidden: false, fields: {},
       title: (persona.tagline ?? '').slice(0, 40), signature: '', pipStyle: options.instance.pipStyles[0]?.key ?? 'default',
       pronouns: persona.pronouns ?? settings.pronouns,
       square: null, portrait: null, squareFrame: null, portraitFrame: null, portraitTallness: null, outfit: [], shown: [], staff: { key: ANONYMOUS_STAFF_KEY, office: 'anonymous' },
@@ -1279,7 +1285,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   function publicCharacter(c: CharRec): Character {
     return (options.face ?? ((x: Character) => x))({
       id: c.id, name: c.name, title: c.title, signature: c.signature, avatarSquare: c.square, avatarPortrait: c.portrait, squareFrame: c.squareFrame,
-      portraitFrame: c.portraitFrame, portraitTallness: c.portraitTallness, outfit: c.outfit.map((o) => ({ ...o })), trophies: shelf(c.id), pipStyle: c.pipStyle, pronouns: c.pronouns,
+      portraitFrame: c.portraitFrame, portraitTallness: c.portraitTallness, outfit: c.outfit.map((o) => ({ ...o })), trophies: shelf(c.id), pipStyle: c.pipStyle, pronouns: c.pronouns, fields: { ...c.fields },
       joined: `${iso(c.debutedAt!).slice(0, 7)}-01`,
       ...(warnOf(c.id) > 0 ? { warnPoints: warnOf(c.id) } : {}),
       ...(bannedUntilOf(c.id) !== null ? { bannedUntil: iso(bannedUntilOf(c.id)!) } : {}),
@@ -1415,7 +1421,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const persona = options.instance.developer ?? DEFAULT_DEVELOPER;
     const at = now();
     const c: CharRec = {
-      id: uuid(), owner: '', name: persona.name, createdAt: at, debutedAt: at, retiredAt: null, history: [{ cls: '', at }], pending: null, presenceHidden: false,
+      id: uuid(), owner: '', name: persona.name, createdAt: at, debutedAt: at, retiredAt: null, history: [{ cls: '', at }], pending: null, presenceHidden: false, fields: {},
       title: persona.tagline.slice(0, 40), signature: '', pipStyle: options.instance.pipStyles[0]?.key ?? 'default',
       pronouns: persona.pronouns ?? settings.pronouns,
       square: null, portrait: null, squareFrame: null, portraitFrame: null, portraitTallness: null, outfit: [], shown: [], staff: { key: 'developer', office: 'developer' },
@@ -3827,7 +3833,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const c: CharRec = {
       id: uuid(), owner, name, createdAt: at, debutedAt: o.debuted ? at : null, retiredAt: o.retired ? at : null,
       history: [{ cls, at }], pending: null, presenceHidden: false, title: '', signature: '', pipStyle: options.instance.pipStyles[0]?.key ?? 'default',
-      pronouns: o.pronouns ?? settings.pronouns,
+      pronouns: o.pronouns ?? settings.pronouns, fields: {},
       square: null, portrait: null, squareFrame: null, portraitFrame: null, portraitTallness: null, outfit: [], shown: [],
     };
     characters.set(c.id, c);
@@ -4507,15 +4513,56 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     return prefix.length >= 4 && words.some((w) => w.length >= prefix.length && oneOff(w.slice(0, prefix.length), prefix)) ? 1 : 0;
   }
 
+  /**
+   * open_account's application step (0484): the theme becomes the new account's first preference; where the name is open the character is made as createCharacter makes
+   * it (active at once, the welcome pack) with its fields, and the application is marked opened; where the name is taken, or the class, pronouns or fields no longer hold,
+   * nothing is made and the application stays for New character (my_application).
+   */
+  function openFromApplication(address: string, held: { app: ApplicationSubmission; theme: string | null; opened: boolean }): void {
+    const account = accounts.get(byEmail.get(address)!)!;
+    if (held.theme !== null) account.prefs = { ...account.prefs, theme: held.theme };
+    const { app } = held;
+    if ([...characters.values()].some((c) => sameName(c.name, app.name)) || !options.instance.classes.some((k) => k.key === app.class) || !pronounsHold(app.pronouns) || profileFieldsRefusal(app.fields) !== null) return;
+    const c = addCharacter(account.id, app.name, app.class, { debuted: true, pronouns: normalizePronouns(app.pronouns) });
+    grantWelcomePack(account);
+    storeFields(c, app.fields);
+    held.opened = true;
+  }
+
+  /** The words set_profile_fields (0482) refuses a set of fields in, or null where each key is declared and its text fits; the same for every character. */
+  function profileFieldsRefusal(fields: Readonly<Record<string, string>>): string | null {
+    for (const [k, v] of Object.entries(fields)) {
+      const def = settings.profileFields.find((f) => f.key === k);
+      if (!def) return `there is no profile field "${k}"`;
+      if (typeof v !== 'string') return `the ${def.label.toLowerCase()} is text`;
+      const n = [...v.trim()].length;
+      if (n > def.max) return `the ${def.label.toLowerCase()} has ${n} characters; at most ${def.max}`;
+    }
+    return null;
+  }
+  /** Stores checked fields as set_profile_fields does: trimmed, an empty one removes the row, a key left out is left alone. */
+  function storeFields(c: CharRec, fields: Readonly<Record<string, string>>): void {
+    for (const [k, v] of Object.entries(fields)) {
+      const t = v.trim();
+      if (t === '') delete c.fields[k]; else c.fields[k] = t;
+    }
+  }
+
   /** Signs an address in once its code or link is good: a known account, an account its invite opens, or no account and the reason. */
   function signInVerified(address: string): Answer<SignedIn> {
     const known = byEmail.get(address);
     /* Auth refuses a barred login after a correct code or link (mail/core.ts sets its ban), and nothing is signed in. */
     const held = known ? bars.get(known) : undefined;
     if (known && held && (held.until === null || held.until > now())) return ok({ account: false, barred: { until: held.until === null ? null : iso(held.until) } });
-    if (known) { setSession({ email: address, account: known }); return ok({ account: true }); }
-    const opened = tryOpen(address, pendingInvite.get(address) ?? null);
-    if ('account' in opened) { setSession({ email: address, account: opened.account }); return ok({ account: true }); }
+    /* open_account (0484): an address that already has its account drops its held application and makes nothing from it. */
+    if (known) { applications.delete(address); setSession({ email: address, account: known }); return ok({ account: true }); }
+    const pending = applications.get(address);
+    const opened = tryOpen(address, pending?.app.invite ?? pendingInvite.get(address) ?? null);
+    if ('account' in opened) {
+      setSession({ email: address, account: opened.account });
+      if (pending && !pending.opened && now() < pending.expiresAt) openFromApplication(address, pending);
+      return ok({ account: true });
+    }
     setSession({ email: address, account: null });
     return ok({ account: false, why: `${opened.why}; ${opened.way}` });
   }
@@ -4524,9 +4571,30 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     now: () => now(),
     session: () => sessionNow(),
     onSession(listener) { sessionListeners.add(listener); return () => { sessionListeners.delete(listener); }; },
-    requestCode(email, invite, next, _conduct) {
+    requestCode(email, invite, next, _conduct, application) {
       const address = email.trim().toLowerCase();
       if (address.length < 3 || address.length > 254 || !/^[^\s@]+@[^\s@]+$/.test(address)) return refuse('is not an email address', 'email');
+      /* The account function's judgment of a submission, in its words and order (supabase/functions/account/core.ts): refused before anything is saved or any code is asked for. */
+      if (application !== undefined) {
+        if (settings.registrationMode === 'closed') return refuse('registration is closed, so no applications are taken', 'registration');
+        if (application.trap !== '' || !(application.shownFor >= 5000)) return refuse('too many applications from here; try again in an hour');
+        const name = application.name.trim();
+        if ([...name].length < 1 || [...name].length > 40) return refuse('is 1 to 40 characters', 'name');
+        if ([...characters.values()].some((c) => sameName(c.name, name))) return refuse('that name is taken', 'name');
+        if (!options.instance.classes.some((k) => k.key === application.class)) return refuse('is not a class here', 'class');
+        const problems = pronounProblems(application.pronouns);
+        if (problems.length > 0) return refuse(problems.join('; '), 'pronouns');
+        for (const [key, value] of Object.entries(application.fields)) {
+          const def = settings.profileFields.find((f) => f.key === key);
+          if (def === undefined) return refuse(`has "${key}", which this instance has no field for`, 'fields');
+          if (typeof value !== 'string') return refuse(`has a ${key} that is not text`, 'fields');
+          const length = [...value].length;
+          if (length > def.max) return refuse(`has a ${key} of ${length} characters; at most ${def.max}`, 'fields');
+        }
+        if (application.theme != null && !THEME_KEY.test(application.theme)) return refuse('is a lowercase key of letters, digits and hyphens', 'theme');
+        applications.set(address, { app: { ...application, name, invite: invite ?? application.invite ?? null }, theme: application.theme ?? null, expiresAt: now() + span(settings.applicationLifetime), opened: false });
+        invite = invite ?? application.invite ?? null;
+      }
       pendingInvite.set(address, invite);
       lastAsked = address;
       lastNextAsked = next;
@@ -4537,6 +4605,17 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         message: CODE_MESSAGE,
         invite: settings.registrationMode === 'closed' ? 'registration is closed, so no new login is made' : 'that invite opens nothing, so no new login is made with it',
       });
+    },
+    myApplication() {
+      if (session.email === null) return refuse('sign in first');
+      const held = applications.get(session.email);
+      if (!held || held.opened || now() >= held.expiresAt) return ok(null);
+      return ok({ name: held.app.name, class: held.app.class, pronouns: held.app.pronouns, fields: { ...held.app.fields } });
+    },
+    dismissApplication() {
+      if (session.email === null) return refuse('sign in first');
+      applications.delete(session.email);
+      return ok({});
     },
     verifyCode(email, code) {
       const digits = code.replace(/\s/g, '');
@@ -6114,14 +6193,17 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     createInvite, reissueInvite,
 
     startThread, post: lossy(post), edit: lossy(edit), castBallot: lossy(castBallot), closePoll: lossy(closePoll), closePollAsAdmin: lossy(closePollAsAdmin), pollBallots, spin: lossy(spin), react, turn, announceTurn, withdrawTurn, unmask, createCharacter,
-    setProfile(character, title, signature, pipStyle, pronouns) {
+    setProfile(character, title, signature, pipStyle, pronouns, fields) {
       const c = acting(character);
       if (isRefusal(c)) return c;
       if ([...title].length > 40) return refuse('a title is at most 40 characters');
       if ([...signature].length > 500) return refuse('a signature is at most 500 characters');
       if (!options.instance.pipStyles.some((p) => p.key === pipStyle)) return refuse(`there is no pip style "${pipStyle}"`);
       if (pronouns !== undefined && !pronounsHold(pronouns)) return refuse(PRONOUNS_REFUSAL);
+      const wrong = fields === undefined ? null : profileFieldsRefusal(fields);
+      if (wrong !== null) return refuse(wrong);
       if (pronouns !== undefined) c.pronouns = normalizePronouns(pronouns);
+      if (fields !== undefined) storeFields(c, fields);
       c.title = title;
       c.signature = signature;
       c.pipStyle = pipStyle;
@@ -6715,7 +6797,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       if ([...characters.values()].some((c) => c.staff?.key === key)) throw new Error(`staff member ${key} exists`);
       const at = o?.at ?? now();
       const c: CharRec = {
-        id: uuid(), owner: '', name, createdAt: at, debutedAt: o?.debuted === false ? null : at, retiredAt: null, history: [{ cls: '', at }], pending: null, presenceHidden: false,
+        id: uuid(), owner: '', name, createdAt: at, debutedAt: o?.debuted === false ? null : at, retiredAt: null, history: [{ cls: '', at }], pending: null, presenceHidden: false, fields: {},
         title: o?.title ?? '', signature: o?.signature ?? '', pipStyle: options.instance.pipStyles[0]?.key ?? 'default',
         pronouns: o?.pronouns ?? options.instance.system.roster.find((r) => r.key === key)?.pronouns ?? settings.pronouns,
         square: null, portrait: null, squareFrame: null, portraitFrame: null, portraitTallness: null, outfit: [], shown: [], staff: { key, office },
