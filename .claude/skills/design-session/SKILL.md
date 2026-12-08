@@ -34,8 +34,9 @@ sessions ahead, and a session that takes up one of those areas starts from them.
 - **Screens.** A plan that adds a screen or a flow first says which world it is in
   (`docs/plans/2026-10-29-two-worlds-design.md`): the board, the arena, in the house style (a 2003 BBCode message
   board: Verdana and Courier, the House theme's sky blue and slate, the game's own pieces in their own colors), or the
-  glass, the game's own interface (the smoky neon look of the boards in `docs/research/2026-10-29-two-worlds/`, plain
-  and never in character, with text by the game rules of that design's section 4). It designs the screen with the owner in that
+  glass, the game's own interface (its look is the reference board of `docs/research/2026-12-03-glass-language/`,
+  `glass-look.html`; the boards in `docs/research/2026-10-29-two-worlds/` stay the reference for what each screen
+  holds; plain and never in character, with text by the game rules of that design's section 4). It designs the screen with the owner in that
   world's look. Once impeccable is installed, its `shape` step runs with the owner, briefed on that look, and the
   confirmed brief goes into the plan.
 - **Copy.** Words a plan writes for a player pass `specs/player-copy.md`: they prepare the player, and leave what
