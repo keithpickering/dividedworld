@@ -19,6 +19,7 @@ import { coatsOf, paintedCount } from '../../rules/surface.ts';
 import { localKey, singleEmoji } from '../../rules/emoji.ts';
 import { CONDUCT_TEMPLATES, TEMPLATES } from '../../mail/conduct.ts';
 import { contentOf, type Attachment } from '../../rules/anchor.ts';
+import { applicationProblems } from '../../rules/application.ts';
 import { frontDoorId } from '../front-door/ids.ts';
 import { absolutePictures, absoluteSrc, CHECK_ORIGIN, writtenSrc } from '../front-door/pictures.ts';
 
@@ -29,7 +30,7 @@ export const BADGE_MAX = 12;
 /** The most badges the footer shows: a row of them wraps (engine/ui/frame/frame.css), but a footer of a dozen is a wall. */
 export const BADGES_MAX = 6;
 
-export function instanceUiProblems(ui: Pick<InstanceUi, 'onboarding' | 'copy' | 'frontDoor' | 'cards' | 'classLooks' | 'conduct' | 'licensing'> & Partial<Pick<InstanceUi, 'themes' | 'sounds' | 'rowOrder'>>, instance: Pick<Instance, 'reactions' | 'ranks' | 'classes' | 'cards' | 'settings'>): string[] {
+export function instanceUiProblems(ui: Pick<InstanceUi, 'onboarding' | 'copy' | 'frontDoor' | 'cards' | 'classLooks' | 'conduct' | 'licensing'> & Partial<Pick<InstanceUi, 'themes' | 'sounds' | 'rowOrder' | 'application'>>, instance: Pick<Instance, 'reactions' | 'ranks' | 'classes' | 'cards' | 'settings'>): string[] {
   const out: string[] = [];
   /* A theme's `modes` and its preview's keys are one list (tools/theme-preview.mjs reads the keys from the theme's file). */
   for (const t of ui.themes ?? []) {
@@ -72,6 +73,11 @@ export function instanceUiProblems(ui: Pick<InstanceUi, 'onboarding' | 'copy' | 
         if (pair !== null && !seen.has(`${pair[0]} ${pair[1]}`)) seen.set(`${pair[0]} ${pair[1]}`, i + 1);
       });
     }
+  }
+  /* The fighter application's form against the instance's classes and declared profile fields (engine/rules/application.ts). `profileFields` may not be on `Settings` in every build, so it is read defensively. */
+  if (ui.application !== undefined) {
+    const declared = (instance.settings as { readonly profileFields?: readonly { readonly key: string }[] }).profileFields ?? [];
+    out.push(...applicationProblems(ui.application, instance.classes.map((c) => c.key), declared.map((f) => f.key)));
   }
   out.push(...conductProblems(ui.conduct));
   out.push(...licensingProblems(ui.licensing));

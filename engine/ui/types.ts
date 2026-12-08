@@ -9,6 +9,7 @@
  */
 import type { ComponentType } from 'react';
 import type { ConductMailOverride } from '../mail/conduct.ts';
+import type { ApplicationForm } from '../rules/application.ts';
 import type { GearView, GearViewShape } from '../rules/cosmetics.ts';
 import type { Quadrant, Span } from '../rules/types.ts';
 import type { Stance } from '../system/recap.ts';
@@ -520,6 +521,8 @@ export interface LicenseCredit {
 export interface GearViewArt extends GearViewShape { readonly art: string }
 
 export interface InstanceUi {
+  /** The fighter application's form (docs/plans/2026-12-05-fighter-application-design.md); none means the instance takes no applications. */
+  readonly application?: ApplicationForm;
   /** The themes a player may pick; the first is the house theme, used when the account says "system". */
   readonly themes: readonly ThemeOption[];
   /** The sounds the instance supplies, each with its bus and caption (docs/plans/2026-11-11-laugh-track-plan.md); none means a silent instance. */
