@@ -210,6 +210,18 @@ export interface StaffRequestSettings {
 }
 
 /** The settings the engine itself reads. A class's own numbers live with the class. */
+/** One free-text field of a character's public profile (a bio, a location). */
+export interface ProfileField {
+  /** Lowercase letters and digits, starting with a letter; the row's key in character_profile_fields. */
+  readonly key: string;
+  /** What the profile and Edit profile call it: 1 to 40 characters. */
+  readonly label: string;
+  /** The most characters a value holds, a whole number from 1 to 2000. */
+  readonly max: number;
+  /** Whether the Mod Bots read it (the digest carries it for each character in its window). */
+  readonly modelReads: boolean;
+}
+
 export interface Settings {
   /** The most a wallet holds; Aura past it leaves the wallet and stays in the standing. */
   readonly walletCap: Hundredths;
@@ -255,6 +267,10 @@ export interface Settings {
   readonly invitesPerPlayer: number;
   /** How long an invite opens an account for, from when it was made or last reissued. */
   readonly inviteLifetime: Span;
+  /** How long a submitted application waits for its address to open the account, from when it was saved or last replaced. */
+  readonly applicationLifetime: Span;
+  /** The free-text profile fields the instance declares (character_profile_fields), in the order a profile draws them; none is allowed. A key the instance later stops declaring is kept and not drawn. */
+  readonly profileFields: readonly ProfileField[];
   /**
    * How long after a post is made an edit records a version without setting "Last edited", so a
    * typo fixed at once is not a confession. Every edit is still a public Act in the post's history.
