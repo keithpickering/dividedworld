@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { act, createEvent, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { useState } from 'react';
@@ -671,6 +671,71 @@ describe('the hand on the Phone board', () => {
       fireEvent.touchEnd(ul());
       fireEvent(ul(), new Event('scrollend'));
       expect(scrollTo).toHaveBeenLastCalledWith({ left: 0, behavior: 'smooth' });
+    });
+
+    /* A finger on the row at a time (ms) and a place, and the row where that leaves it: the touch's own time, as a browser stamps it. */
+    const touch = (kind: 'touchStart' | 'touchMove' | 'touchEnd', t: number, x: number, left: number) => {
+      ul().scrollLeft = left;
+      const point = [{ clientX: x, clientY: 400 }];
+      const e = createEvent[kind](ul(), kind === 'touchEnd' ? { touches: [], changedTouches: point } : { touches: point, changedTouches: point });
+      Object.defineProperty(e, 'timeStamp', { value: t });
+      fireEvent(ul(), e);
+      if (kind !== 'touchStart') fireEvent.scroll(ul());
+    };
+
+    test('a quick flick the row is carried less than half a step by goes on to the next card the way it went, not back', () => {
+      hand(three, { faces });
+      scrollTo.mockClear();
+      touch('touchStart', 1000, 300, 0);
+      touch('touchMove', 1016, 280, 20);
+      touch('touchEnd', 1024, 275, 25);
+      fireEvent(ul(), new Event('scrollend'));
+      expect(scrollTo).toHaveBeenLastCalledWith({ left: 66, behavior: 'smooth' });
+    });
+
+    test('a quick flick back toward the start goes back a card, however near the card it left', () => {
+      hand(three, { faces });
+      act(() => { touch('touchStart', 0, 0, 66); touch('touchEnd', 1, 0, 66); });
+      fireEvent(ul(), new Event('scrollend'));
+      scrollTo.mockClear();
+      touch('touchStart', 1000, 200, 66);
+      touch('touchMove', 1010, 215, 51);
+      touch('touchEnd', 1020, 230, 46);
+      fireEvent(ul(), new Event('scrollend'));
+      expect(scrollTo).toHaveBeenLastCalledWith({ left: 0, behavior: 'smooth' });
+    });
+
+    test('a slow drag let go short of half a step goes back to the card it left', () => {
+      hand(three, { faces });
+      scrollTo.mockClear();
+      touch('touchStart', 1000, 300, 0);
+      touch('touchMove', 1200, 290, 10);
+      touch('touchEnd', 1400, 275, 25);
+      fireEvent(ul(), new Event('scrollend'));
+      expect(scrollTo).toHaveBeenLastCalledWith({ left: 0, behavior: 'smooth' });
+    });
+
+    test('a flick the row did not follow (a drag the sheet took) moves no card', () => {
+      hand(three, { faces });
+      scrollTo.mockClear();
+      touch('touchStart', 1000, 300, 0);
+      touch('touchMove', 1016, 280, 0);
+      touch('touchEnd', 1024, 270, 0);
+      fireEvent(ul(), new Event('scrollend'));
+      expect(scrollTo).not.toHaveBeenCalled();
+    });
+
+    test('a flick is spent on the rest it chose: a later scroll with no finger settles on the nearest card', () => {
+      hand(three, { faces });
+      touch('touchStart', 1000, 300, 0);
+      touch('touchEnd', 1010, 270, 20);
+      fireEvent(ul(), new Event('scrollend'));
+      ul().scrollLeft = 66;
+      fireEvent(ul(), new Event('scrollend'));
+      scrollTo.mockClear();
+      ul().scrollLeft = 80;
+      fireEvent(ul(), new Event('scrollend'));
+      expect(scrollTo).toHaveBeenLastCalledWith({ left: 66, behavior: 'smooth' });
     });
   });
 

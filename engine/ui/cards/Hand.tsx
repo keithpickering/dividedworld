@@ -24,7 +24,7 @@
  * (`swipePose`). A card left of the middle says so (`data-kb-side="left"`, and "right" on the other side), because the
  * next card covers its right edge: its count stands at its left there, and at the right on every other card (frame.css).
  * The row brings the nearest card to the middle once a swipe comes to rest (`settle`), and every card can come to it, the first and the
- * last included. The pose follows the scroll continuously: where the browser has view timelines, each card's pose is an animation
+ * last included; after a flick (`swipeFlick`) it brings the next card the flick went toward (`swipeRest`), so it never turns back against one. The pose follows the scroll continuously: where the browser has view timelines, each card's pose is an animation
  * on one, drawn from the scroll on the frame the scroll is drawn (`animatePoses`); elsewhere it is written as custom properties on
  * the cards within the row's width and two steps beyond it, at most once a frame (`Hand`'s `pose`), and a card that leaves that
  * range gets the edge pose once, so the cost of a scroll does not grow with the hand. A pointer press on a card that is not in the middle
@@ -50,7 +50,7 @@
  * Press it to play Whoops! there". With neither, pressing a card shows its rules
  * in the sheet's line.
  */
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type TouchEvent } from 'react';
 import type { HeldCard, SealedPack, Unsealed } from '../data/api.ts';
 import { useKayfa } from '../context.tsx';
 import { packHit } from '../../rules/packs.ts';
@@ -66,7 +66,7 @@ import { useSealedPacks } from './sealed.ts';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { sentence, useRefusalNames } from '../glass/RefusalLine.tsx';
 import { SIZES } from './template.ts';
-import { SWIPE_REACH, SWIPE_STEP, arcSlots, handOrder, placesOf, swipeKeyframes, swipeMiddle, swipePose } from './arc.ts';
+import { SWIPE_REACH, SWIPE_STEP, arcSlots, handOrder, placesOf, swipeFlick, swipeKeyframes, swipeMiddle, swipePose, swipeRest } from './arc.ts';
 
 /** An armed card's tag, and the end of its name: while it is being played they say where. */
 const tagOf = (playing: { readonly seq: number } | null): string => (playing ? `Playing · post #${playing.seq}` : 'Armed · pick a post');
@@ -214,6 +214,11 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
   const touching = useRef(false);
   const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const aim = useRef<number | null>(null);
+  /* The finger's places on the row since it touched, and the row's scrollLeft then, for the flick it gives as it lifts; and that flick, the way the
+     next settle rests the row (`swipeRest`), until it is spent on that settle or a finger, a wheel or a card brought to the middle takes the row. */
+  const trail = useRef<{ t: number; x: number }[]>([]);
+  const touchedAt = useRef(0);
+  const flick = useRef<-1 | 0 | 1>(0);
   /* The cards' elements, listed with the centers (`measure`), so a scroll frame does not query or build a list of the whole hand. */
   const items = useRef<readonly HTMLLIElement[]>([]);
   const cardsOf = () => [...(list.current?.querySelectorAll<HTMLLIElement>('li.kb-hand-card') ?? [])];
@@ -284,6 +289,7 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
     const ul = list.current;
     const li = cardsOf().find((c) => c.dataset.kbCard === key);
     if (!ul || !li || typeof ul.scrollTo !== 'function') return;
+    flick.current = 0;
     const left = reachable(ul, li.offsetLeft + li.offsetWidth / 2 - ul.clientWidth / 2);
     const at = now || instant;
     /* An eased scroll is on its way there until it lands; an instant one is there already. */
@@ -294,7 +300,9 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
    * Bring the card nearest the middle there once a scroll has come to rest, eased (at once under Off), and nothing while a finger is on
    * the row. The row has no CSS snap: WebKit on iOS slows the swipe of any scroller with snap points to UIKit's fast deceleration, so
    * a hard flick carried a few cards, and the browsers' own snap is not needed for a row whose stops the Hand knows. A row on its way
-   * to a card (`aim`) keeps to it: a scroll that ends short of it goes on there, and is not turned back to a nearer card.
+   * to a card (`aim`) keeps to it: a scroll that ends short of it goes on there, and is not turned back to a nearer card. A flick the finger gave
+   * as it lifted (`flick`) rests the row on the next card that way and is spent: while the nearest card was the rule, a quick flick whose
+   * momentum ended short of half a step went back to the card it left, against the flick, and the cards swung one way and then the other.
    */
   const settle = () => {
     if (settleTimer.current) clearTimeout(settleTimer.current);
@@ -303,7 +311,8 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
     const xs = centers.current;
     if (touching.current || !ul || xs.length === 0 || typeof ul.scrollTo !== 'function') return;
     const mid = ul.scrollLeft + ul.clientWidth / 2;
-    const left = reachable(ul, aim.current ?? xs[swipeMiddle(xs, mid)]! - ul.clientWidth / 2);
+    const left = reachable(ul, aim.current ?? xs[swipeRest(xs, mid, flick.current)]! - ul.clientWidth / 2);
+    flick.current = 0;
     if (Math.abs(ul.scrollLeft - left) < 1) { aimAt(null); return; }
     aimAt(instant ? null : left);
     ul.scrollTo({ left, behavior: instant ? 'instant' : 'smooth' });
@@ -314,10 +323,33 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
     if (settleTimer.current) clearTimeout(settleTimer.current);
     settleTimer.current = touching.current ? null : setTimeout(settle, SETTLE_AFTER);
   };
-  /* A finger on the row, or a wheel, takes it from wherever it was going; lifting the finger lets it settle. */
-  const free = () => { aimAt(null); };
-  const onTouchStart = () => { touching.current = true; free(); if (settleTimer.current) clearTimeout(settleTimer.current); settleTimer.current = null; };
-  const onTouchEnd = () => { touching.current = false; if (settleTimer.current) clearTimeout(settleTimer.current); settleTimer.current = setTimeout(settle, SETTLE_AFTER); };
+  /* A finger on the row, or a wheel, takes it from wherever it was going and spends any flick; lifting the finger lets it settle. */
+  const free = () => { aimAt(null); flick.current = 0; };
+  const onTouchStart = (e: TouchEvent<HTMLUListElement>) => {
+    touching.current = true;
+    free();
+    if (settleTimer.current) clearTimeout(settleTimer.current);
+    settleTimer.current = null;
+    const x = e.touches[0]?.clientX;
+    trail.current = x === undefined ? [] : [{ t: e.timeStamp, x }];
+    touchedAt.current = list.current?.scrollLeft ?? 0;
+  };
+  const onTouchMove = (e: TouchEvent<HTMLUListElement>) => {
+    const x = e.touches[0]?.clientX;
+    if (x !== undefined) trail.current.push({ t: e.timeStamp, x });
+  };
+  /* The flick counts only where the row went the way it says since the finger touched: a drag the sheet took, or one along the row's end, moves no card. */
+  const onTouchEnd = (e: TouchEvent<HTMLUListElement>) => {
+    touching.current = false;
+    const x = e.changedTouches[0]?.clientX;
+    if (x !== undefined) trail.current.push({ t: e.timeStamp, x });
+    const way = swipeFlick(trail.current);
+    const moved = (list.current?.scrollLeft ?? 0) - touchedAt.current;
+    flick.current = way !== 0 && Math.sign(moved) === way ? way : 0;
+    trail.current = [];
+    if (settleTimer.current) clearTimeout(settleTimer.current);
+    settleTimer.current = setTimeout(settle, SETTLE_AFTER);
+  };
   /* The handlers the row's listeners call, the latest render's (they read `instant`). */
   const settleNow = useRef(settle);
   settleNow.current = settle;
@@ -460,6 +492,7 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
           style={main ? undefined : ({ '--kb-hand-step': `${SWIPE_STEP}px`, '--kb-hand-card': `${SIZES.phone}px` } as CSSProperties)}
           onScroll={main ? undefined : onScroll}
           onTouchStart={main ? undefined : onTouchStart}
+          onTouchMove={main ? undefined : onTouchMove}
           onTouchEnd={main ? undefined : onTouchEnd}
           onTouchCancel={main ? undefined : onTouchEnd}
         >
