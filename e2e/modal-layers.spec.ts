@@ -19,6 +19,8 @@ const blurred = (page: import('@playwright/test').Page) => page.evaluate(() => [
 test('the haze is held while the Turn modal is open', async ({ page }) => {
   await open(page, turn);
   await expect(page.locator('html')).toHaveAttribute('data-kb-smoke-held', '');
+  /* The haze is drawn once the page has been quiet for a moment (field.ts, HAZE_QUIET_MS), so the layers may come after the modal. */
+  await expect(page.locator('.kb-smoke-layer').first()).toBeAttached({ timeout: 10_000 });
   const states = await page.evaluate(() => [...document.querySelectorAll('.kb-smoke-layer')].map((el) => getComputedStyle(el).animationPlayState));
   expect(states.length).toBeGreaterThan(0);
   expect(states.filter((s) => s !== 'paused'), 'layers still drifting').toEqual([]);
