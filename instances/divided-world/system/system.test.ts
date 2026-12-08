@@ -390,6 +390,24 @@ test('BEEF COACH\'s pronouns are they/them, they have every office line, and the
   for (const q of beefCoach.weakness.kind === 'quiz' ? beefCoach.weakness.questions : []) assert.doesNotMatch(q.question, /actually hurt|real\b/i, q.question);
 });
 
+test('BEEF COACH, off the roster, would pass the roster\'s checks: stock lines, concessions, quiz brief, and no line borrowed', () => {
+  assert.ok(!system.roster.some((p) => p.key === beefCoach.key), 'still a draft, off the roster');
+  const trial = { ...instance, system: { ...instance.system, roster: [...instance.system.roster, beefCoach] } };
+  assert.deepEqual(instanceProblems(trial).filter((m) => m.includes('beef-coach')), []);
+  if (beefCoach.weakness.kind === 'quiz') assert.ok((beefCoach.weakness.quizBrief ?? '').length > 0 && (beefCoach.weakness.quizBrief ?? '').length <= QUIZ_BRIEF_MOST);
+  assert.equal(beefCoach.concessions.length, 5);
+  assert.ok(beefCoach.concessions.filter((c) => c.includes('{who}')).length >= 3);
+  const banEntry = beefCoach.stockLines.banEntry;
+  assert.ok(banEntry.length >= 3 && banEntry.length <= 6 && banEntry.every((l) => l.length <= 280));
+  const others = new Set<string>(STOCK_LINE_KEYS.flatMap((k) => [...system.stockLines[k], ...system.roster.flatMap((p) => p.stockLines[k])]));
+  for (const k of STOCK_LINE_KEYS) for (const line of beefCoach.stockLines[k]) assert.ok(!others.has(line), `${k}: ${line}`);
+  // No line opens a sentence with a token that fills in lowercase.
+  for (const k of STOCK_LINE_KEYS) for (const line of beefCoach.stockLines[k]) for (const t of LOWER_TOKENS(k)) assert.ok(!opensSentence(line, t), `${k}: ${line}`);
+  for (const text of [beefCoach.takesTheCrowd, beefCoach.takesACard, ...beefCoach.concessions]) assert.doesNotMatch(text, /injury|blow the whistle|real fight/i, text);
+  for (const o of ['boss', 'mod', 'member'] as const) assert.doesNotMatch(personaPrompt(system, beefCoach, o), FRAME_LEAK, o);
+  for (const k of STOCK_LINE_KEYS) for (const line of beefCoach.stockLines[k]) assert.doesNotMatch(line, FRAME_LEAK, line);
+});
+
 test('QC-1000\'s habits are occasional', () => {
   assert.match(qualityControl.selfPrompt ?? '', /one or two of these habits/);
   assert.doesNotMatch(qualityControl.selfPrompt ?? '', /You open a visit with/);
