@@ -1,0 +1,271 @@
+/*
+ * The application page (Application.tsx; docs/plans/2026-12-05-fighter-application-design.md, section 7; the screen brief
+ * docs/research/2026-12-05-fighter-application/mock.src.html, board C): the glass around the sheet, then the sheet in the board's look. The
+ * glass frames it with the page's title, its lede, the invite, and under the sheet the plain fine print and Submit; the sheet is one page of
+ * paper set in the glass with the seam's edge, and the placement dialog is the glass's (the Turn's frame, ClassCards).
+ */
+/* world: glass */
+
+.kb-app {
+  min-width: 0;
+}
+
+/* The glass's rows in a single column, as wide as the sheet: the door's own grid is for a form beside an aside. */
+.kb-app-door {
+  grid-template-columns: minmax(0, 680px);
+}
+
+.kb-app-invite {
+  padding-bottom: var(--kb-glass-space-l);
+}
+
+.kb-app-fine {
+  padding-top: var(--kb-glass-space-xl);
+}
+
+.kb-app-fine-title {
+  margin: 0;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-label);
+  text-transform: uppercase;
+  color: var(--kb-glass-neon-text);
+}
+
+.kb-app-door .kb-acct-refusal {
+  margin-top: var(--kb-glass-space-l);
+}
+
+/* The sheet is set in the glass on its own page: the seam's pale edge and a little glow, and it never grows past the column it stands in. */
+.kb-app-paper {
+  box-sizing: border-box;
+  max-width: 980px;
+  margin-top: var(--kb-glass-space-xl);
+  padding: 0;
+  border: 1px solid var(--kb-glass-pale);
+  box-shadow: 0 0 0 1px var(--kb-glass-neon), 0 0 18px var(--kb-glass-neon);
+}
+
+/* The dialog is the Turn's frame at the width of a placement: its words, the cards, and its foot. */
+.kb-app-dialog {
+  width: min(100%, 980px);
+}
+
+.kb-app-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kb-glass-space-l);
+  margin-top: var(--kb-glass-space-l);
+}
+
+/* world: board */
+
+/* The sheet: the board's paper. Its grid, head bars and rows are the board's table (.kb-table); only the question and answer cells are drawn here. */
+.kb-app-sheet {
+  box-sizing: border-box;
+  padding: 1.2em 1.8em 1.6em;
+  background: var(--kb-bg);
+  color: var(--kb-fg);
+  font: var(--kb-size-body) / var(--kb-line) var(--kb-font-body);
+}
+
+.kb-app-banner {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4em 1em;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.9em 1.1em;
+  background: var(--kb-banner-bg);
+  border: 1px solid var(--kb-frame);
+}
+
+.kb-app-logo {
+  margin: 0;
+  font: bold var(--kb-size-logo) / var(--kb-logo-leading) var(--kb-font-mono);
+  letter-spacing: var(--kb-logo-spacing);
+  color: var(--kb-logo-fg);
+}
+
+.kb-app-logo-sub {
+  font: bold var(--kb-size-small) var(--kb-font-mono);
+  color: var(--kb-muted);
+}
+
+.kb-app-table {
+  margin-top: 0.8em;
+}
+
+.kb-app-section {
+  margin: 0;
+  font: inherit;
+  letter-spacing: 0.08em;
+}
+
+.kb-app-q {
+  width: 38%;
+  font-weight: bold;
+  font-size: var(--kb-size-small);
+}
+
+.kb-app-q label {
+  font-weight: bold;
+}
+
+.kb-app-hint {
+  display: block;
+  margin-top: 0.2em;
+  font-weight: normal;
+  color: var(--kb-muted);
+}
+
+.kb-app-a {
+  font-size: var(--kb-size-small);
+}
+
+.kb-app-text {
+  box-sizing: border-box;
+  width: min(100%, 19em);
+}
+
+.kb-app-area {
+  min-height: 5em;
+}
+
+.kb-app-count {
+  display: block;
+  margin-top: 0.2em;
+  color: var(--kb-muted);
+  font-size: var(--kb-size-fine);
+}
+
+.kb-app-count[data-kb-over] {
+  font-weight: bold;
+}
+
+.kb-app-group,
+.kb-app-analysis {
+  min-width: 0;
+}
+
+.kb-app-sheet fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.kb-app-options label {
+  display: block;
+  margin: 0.15em 0;
+}
+
+.kb-app-other {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3em 0.6em;
+  margin: 0.15em 0;
+}
+
+.kb-app-scale {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3em 0.8em;
+}
+
+.kb-app-end {
+  color: var(--kb-muted);
+}
+
+.kb-app-waiver {
+  font-size: var(--kb-size-fine);
+  line-height: 1.5;
+}
+
+.kb-app-waiver label {
+  display: block;
+}
+
+.kb-app-sheet :is(input, textarea)[aria-invalid='true'] {
+  outline: 2px solid var(--kb-fg);
+  outline-offset: 1px;
+}
+
+.kb-app-sheet :focus-visible {
+  outline: 2px solid var(--kb-focus);
+  outline-offset: 2px;
+}
+
+/* The placement row: the analysis's line in the mono face, under it the 2003 progress bar, then the summary and its buttons. */
+.kb-app-line {
+  min-height: 1.4em;
+  margin: 0;
+  font: bold var(--kb-size-small) var(--kb-font-mono);
+}
+
+.kb-app-sealed {
+  margin: 0;
+  color: var(--kb-muted);
+}
+
+.kb-app-bar {
+  box-sizing: border-box;
+  width: min(100%, 21em);
+  height: 0.9em;
+  margin: 0.4em 0;
+  padding: 1px;
+  border: 1px solid var(--kb-rule);
+  background: var(--kb-bg);
+}
+
+.kb-app-bar > i {
+  display: block;
+  height: 100%;
+  background: repeating-linear-gradient(90deg, var(--kb-meter-fill) 0 0.5em, var(--kb-bg) 0.5em 0.625em);
+  transition: width 0.5s steps(6);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* The lines and the wait stay; the bar still shows how far along it is, and no longer animates there. */
+  .kb-app-bar > i {
+    transition: none;
+  }
+}
+
+.kb-app-summary {
+  margin: 0.4em 0 0;
+}
+
+.kb-app-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4em;
+  margin-top: 0.5em;
+}
+
+/* The honeypot: out of the page's flow and out of sight, never display:none (a program that skips hidden fields would pass it). */
+.kb-app-trap {
+  position: absolute;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+/* The sheet's table folds to one column where the window is narrow. */
+@media (max-width: 640px) {
+  .kb-app-sheet {
+    padding: 0.8em 0.8em 1.2em;
+  }
+
+  .kb-app-table :is(tbody, tr, td, th) {
+    display: block;
+    width: auto;
+  }
+
+  .kb-app-q {
+    width: auto;
+  }
+}

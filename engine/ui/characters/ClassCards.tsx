@@ -36,6 +36,8 @@ export interface ClassCardsProps {
   readonly onChange: (key: string) => void;
   /** The class the character holds now (a Turn's): drawn, marked Now, and not offered. */
   readonly current?: string;
+  /** The class an analysis placed (the fighter application's): drawn, as Now is, with a Placed mark; it stays a choice, and the mark is read after its name. */
+  readonly placed?: string;
   /** Names drawn in the class's large color, on a surface that draws class large text. */
   readonly large?: boolean;
 }
@@ -68,7 +70,7 @@ export function Marks({ marks, id }: { readonly marks: ClassMarks; readonly id: 
   );
 }
 
-export function ClassCards({ legend, value, onChange, current, large = false }: ClassCardsProps) {
+export function ClassCards({ legend, value, onChange, current, placed, large = false }: ClassCardsProps) {
   const { instance, ui, settings } = useKayfa();
   /* A class's words state the numbers in force (economyNow). */
   const economy = economyNow(instance.settings, settings.economy);
@@ -79,15 +81,16 @@ export function ClassCards({ legend, value, onChange, current, large = false }: 
       role="radiogroup" label={legend} items={instance.classes} value={value} onChange={onChange}
       renderItem={(c, { props, follow }) => {
         const look = ui.classLooks?.[c.key];
-        const ids = { name: `${group}-${c.key}-name`, words: `${group}-${c.key}-words`, hurts: `${group}-${c.key}-hurts`, marks: `${group}-${c.key}-marks` };
+        const ids = { name: `${group}-${c.key}-name`, words: `${group}-${c.key}-words`, hurts: `${group}-${c.key}-hurts`, placed: `${group}-${c.key}-placed`, marks: `${group}-${c.key}-marks` };
         /* How the class earns, and under it what hurts it: a class with nothing that hurts it has no second paragraph. */
         const hurts = look?.hurtsBy(economy, settings.settlementLength) ?? '';
-        const described = [look?.description && ids.words, hurts && ids.hurts, look?.marks && ids.marks].filter(Boolean).join(' ') || undefined;
+        const described = [c.key === placed && ids.placed, look?.description && ids.words, hurts && ids.hurts, look?.marks && ids.marks].filter(Boolean).join(' ') || undefined;
         const inside = (
           <>
             <span className="kb-class-title">
               <b id={ids.name} className="kb-class-name" data-kb-large={large || undefined} style={{ '--kb-class-name-length': c.name.length } as CSSProperties}>{c.name}</b>
               {c.key === current && <span className="kb-class-now">Now</span>}
+              {c.key === placed && <span id={ids.placed} className="kb-class-now">Placed</span>}
             </span>
             {look?.marks && <Marks marks={look.marks} id={ids.marks} />}
             {look?.description && <span id={ids.words} className="kb-class-description">{look.description(economy, settings.settlementLength)}</span>}
