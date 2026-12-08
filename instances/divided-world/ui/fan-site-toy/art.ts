@@ -24,7 +24,7 @@ export interface MushroomColors { readonly cap: string; readonly spot: string; r
 /** The thread icons' dim mushroom (an old thread). */
 export const DIM: MushroomColors = { cap: '#2a3ea8', spot: '#4458c8', stem: '#5a6ec0', ink: '#0a1250', hi: '#4458c8', spotHi: '#4458c8' };
 /** The thread icons' lit mushroom (a new post). */
-export const LIT: MushroomColors = { cap: '#ffd21a', spot: '#ff3a2a', stem: '#c4d8ff', ink: '#05082a', hi: '#fff6a0', spotHi: '#fff6a0' };
+export const LIT: MushroomColors = { cap: '#ffd21a', spot: '#ff3a2a', stem: '#c4d8ff', ink: '#05082a', hi: '#fff6a0', spotHi: '#ffc4bc' };
 /** The banner's mushroom, the toy's too. */
 export const BANNER: MushroomColors = { cap: '#3456e0', spot: '#22d4ff', stem: '#c4d8ff', ink: '#05082a', hi: '#8aa0f0', spotHi: '#c4d8ff' };
 
