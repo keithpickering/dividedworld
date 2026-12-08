@@ -12,6 +12,7 @@ import { fractionWords, shareWords } from '../../../engine/ui/copy-words.ts';
 import glassData from './glass.json';
 import { cardsUi } from './cards.ts';
 import { quadrantLabels } from './quadrant-labels.ts';
+import { stanceLabels } from './stance-labels.ts';
 import { cards as instanceCards } from '../cards/index.ts';
 import { packsUi } from './packs.ts';
 import { sounds } from './sounds.ts';
@@ -32,11 +33,16 @@ import fanSite from './themes/fan-site.css?url';
 import fanSitePreview from './themes/fan-site.css?preview';
 import coinUrl from './icon/coin.svg?url';
 import cardBackCanvas from './card-back/art.webp?url';
+import throbberStrip from './throbber/flip.webp?url';
 import pipFull from './pips/default-full.svg?url';
 import pipEmpty from './pips/default-empty.svg?url';
 import gabe from './avatars/gabe.png?url';
 import fangameSquare from './avatars/fangame-square.webp?url';
 import fangamePortrait from './avatars/fangame-portrait.webp?url';
+import ontopicSquare from './avatars/ontopic-square.webp?url';
+import ontopicPortrait from './avatars/ontopic-portrait.webp?url';
+import qualityControlSquare from './avatars/quality-control-square.webp?url';
+import qualityControlPortrait from './avatars/quality-control-portrait.webp?url';
 import { hintWords } from './hint-words.ts';
 import { trapStruckWords } from './trap-words.ts';
 import { onboarding } from './onboarding.ts';
@@ -64,7 +70,7 @@ The Snuckles image's license covers that image only and grants no rights in the 
 The sounds were made with ElevenLabs and are used here under ElevenLabs' terms; they are not offered for reuse.`;
 
 /** The font files, as URLs the bundler gives them, by their path under this folder. */
-const FONT_URLS = import.meta.glob<string>('./fonts/*.woff2', { query: '?url', import: 'default', eager: true });
+const FONT_URLS = import.meta.glob<string>('./fonts/*.{woff2,woff,ttf,otf}', { query: '?url', import: 'default', eager: true });
 
 /**
  * The glass, from glass.json (the contrast guard reads the same file): each font's `file`, a path
@@ -215,10 +221,11 @@ export const instanceUi: InstanceUi = Object.freeze({
       clear: 40,
       credit: HOT_DEBATE_CREDIT,
     }) },
-    { key: 'fan-site', name: 'Fan Site', href: fanSite, modes: 'dark' as const, preview: fanSitePreview },
+    { key: 'fan-site', name: 'Fan Site', href: fanSite, modes: 'dark' as const, preview: fanSitePreview, toy: () => import('./fan-site-toy/Toy.tsx') },
     { key: 'minimal-green', name: 'Minimal Green', href: minimalGreen, modes: 'dark' as const, preview: minimalGreenPreview },
   ]),
   quadrantLabels,
+  stanceLabels,
   // The React board's quadrants, each in a class's glass colors.
   quadrantClasses: Object.freeze({
     excitedNegative: 'heel',
@@ -242,7 +249,7 @@ export const instanceUi: InstanceUi = Object.freeze({
   },
   copy: Object.freeze({
     siteName: 'Divided World',
-    siteTagline: 'dw.gripe',
+    siteTagline: 'dw.gripe · message board',
     // Who speaks for the board: the glass names no one but these (the board look design, section 7).
     roleWord: 'The Boss',
     staffWord: 'The staff',
@@ -311,8 +318,12 @@ export const instanceUi: InstanceUi = Object.freeze({
   pips: Object.freeze({ default: { full: pipFull, empty: pipEmpty } }),
   /* The developer persona's picture, by the key the instance's rules name (index.ts, `developer`). */
   avatars: Object.freeze({ gabe }),
-  /* The staff personas' pictures, by roster key (FanGaME, the first Boss). */
-  staffAvatars: Object.freeze({ fangame: Object.freeze({ square: fangameSquare, portrait: fangamePortrait }) }),
+  /* The staff personas' pictures, by roster key: FanGaME, the first Boss, then ONTOPIC 5.0 and QC-1000, the first staff. */
+  staffAvatars: Object.freeze({
+    fangame: Object.freeze({ square: fangameSquare, portrait: fangamePortrait }),
+    ontopic: Object.freeze({ square: ontopicSquare, portrait: ontopicPortrait }),
+    'quality-control': Object.freeze({ square: qualityControlSquare, portrait: qualityControlPortrait }),
+  }),
   glass,
   cards: cardsUi,
   /* The row's layers, outermost first (the fold is outside all of them): each task that adds a card that covers or fills the row adds its key here. */
@@ -327,6 +338,7 @@ export const instanceUi: InstanceUi = Object.freeze({
   /* The back of a card wears the favicon's coin (the owner's word, 2026-11-07). */
   /* The back's picture holds the coin, raised and glowing; the mark is still given, for a back drawn without it. */
   cardBack: { mark: coinUrl, canvas: cardBackCanvas },
+  throbber: { strip: throbberStrip, frames: 10 },
   onboarding,
   frontDoor,
   /* The Strategy Guide's Markdown and Gabe's hint for each class (guide/); tools/check-guide.mjs holds both to the instance. */

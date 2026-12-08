@@ -66,7 +66,7 @@ function mount(o: Options = {}) {
   const release = vi.fn(async (id: string) => (o.releaseWith ? o.releaseWith() : { ok: true as const, value: { play: id, releasedAt: '2026-11-28T12:00:00.000Z' } }));
   const show = vi.fn<(view: CardView | null) => void>();
   const props = (body: string, released: boolean, rewound: string | null): EffectProps => ({
-    covered: false, obscure: () => {}, post: postOf(body), plays: [play], states: {}, released: released ? new Set([play.id]) : new Set(), written: new Map(), reader: o.reader ?? { author: false, caster: false }, place: 'thread', reach: 'post',
+    covered: false, settling: () => {}, obscure: () => {}, post: postOf(body), plays: [play], states: {}, released: released ? new Set([play.id]) : new Set(), written: new Map(), tally: null, reader: o.reader ?? { author: false, caster: false }, place: 'thread', reach: 'post',
     still: o.still ?? false, moment: null, show, met: () => {}, ink: NO_INK, holdScreen: () => {}, marks: null, save: async () => ({ ok: false, error: 'no' }), release: release as unknown as EffectProps['release'],
     nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null, ...(rewound !== null ? { body: rewound } : {}), children: <p data-words>{rewound ?? 'As the author wrote it.'}</p>,
   });

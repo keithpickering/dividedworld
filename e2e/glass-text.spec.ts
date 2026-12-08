@@ -187,6 +187,34 @@ for (const [label, viewport, blur] of [['1440 wide', { width: 1440, height: 900 
 }
 
 /*
+ * A role's size is the one place a text's size is said: the Main layout's px, and on the phone layout the role's phone px, by the
+ * `--kb-glass-type-<role>-size` swap in tokens.css (the glass language design, section 10). A text that takes the body role's size
+ * computes to glass.json's body `phone` in pixels on the phone layout and its `px` on the Main layout.
+ */
+const bodyRole = (JSON.parse(readFileSync(new URL('../instances/divided-world/ui/glass.json', import.meta.url), 'utf8')) as { type: { body: { px: number; phone: number } } }).type.body;
+for (const [label, viewport, want, layout] of [['the Main layout, 1440 wide', { width: 1440, height: 900 }, bodyRole.px, 'main'], ['the phone layout, 390 wide', { width: 390, height: 844 }, bodyRole.phone, 'phone']] as const) {
+  test(`a text at the body role computes to the role's ${layout === 'phone' ? 'phone' : 'Main'} size on ${label}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await open(page, PAGES.find((p) => p.path === '/season?tab=rankings')!);
+    /* Real elements whose rules take the body role (rankings.css: `.kb-rankings-lead` and a table body's cells read `--kb-glass-type-body-size`), and a probe that takes the role's name alone. */
+    const real = await page.locator('.kb-rankings-lead, .kb-rankings-table tbody > tr > td.kb-rankings-rank').evaluateAll((els) => els.map((el) => getComputedStyle(el).fontSize));
+    expect(real.length, 'a rankings lead and a rank cell').toBeGreaterThanOrEqual(2);
+    for (const size of real) expect(size).toBe(`${want}px`);
+    const got = await page.evaluate(() => {
+      const probe = document.createElement('p');
+      probe.style.cssText = 'font-size: var(--kb-glass-type-body-size)';
+      probe.textContent = 'body';
+      document.body.append(probe);
+      const out = { layout: document.documentElement.dataset.kbLayout ?? 'main', size: getComputedStyle(probe).fontSize };
+      probe.remove();
+      return out;
+    });
+    expect(got.layout === 'phone' ? 'phone' : 'main').toBe(layout);
+    expect(got.size).toBe(`${want}px`);
+  });
+}
+
+/*
  * The HUD's geometry is main's (read at 82599ef, at 1440 and 390): no word moves, the glass keeps its
  * height and no box takes a tap from the controls beside it. A box sized by its words is measured a pixel
  * or two apart by two Chromiums' text metrics (CI's clock is 132px wide where a local one is 134), so
@@ -217,7 +245,8 @@ test.describe('the HUD keeps its geometry', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, { name: 'HUD', path: '/b/general' });
     const g = await read(page);
-    nearly({ height: g.height, avatar: g.avatar, select: g.select, orbs: g.orbs }, { height: 124, avatar: [16, 23, 44, 44], select: [70, 32, 96, 48], orbs: [16, 88, 358, 30] });
+    /* The picker is 104px wide where main's was 96: the bar's column gap is the `xs` step (8px) where main's was 10px. The mapping gives `s` for 10 (it covers 10 to 13), but `s` starves the longest mask name in the picker (e2e/onboarding-polish.spec.ts), so the layout takes the next step down, `xs`, as the plan's "fix the layout with a step" allows (docs/plans/2026-12-03-glass-language-design.md section 10). */
+    nearly({ height: g.height, avatar: g.avatar, select: g.select, orbs: g.orbs }, { height: 124, avatar: [16, 23, 44, 44], select: [70, 32, 104, 48], orbs: [16, 88, 358, 30] });
   });
   for (const [label, viewport] of SIZES) {
     test(`no box takes the taps of the Menu control, the Hand or the picker's kinds, at ${label}`, async ({ page }) => {

@@ -187,28 +187,37 @@
   },
   "calm": { "opacity": 0.85, "feather": 60 },
   "controls": {
-    "m": { "height": 48, "pad": 22, "size": "body" },
-    "s": { "height": 36, "pad": 16, "size": "label" },
+    "m": { "height": 48, "pad": "l", "size": "body" },
+    "s": { "height": 36, "pad": "m", "size": "label" },
     "phone": {
-      "m": { "height": 40, "pad": 16, "size": "phone-body" },
-      "s": { "height": 32, "pad": 12, "size": "phone-small" }
+      "m": { "height": 40, "pad": "m" },
+      "s": { "height": 32, "pad": "s" }
     },
-    "spacing": 2,
-    "gap": 10
+    "spacing": "label",
+    "gap": "s"
   },
-  "sizes": {
-    "label": { "px": 20, "family": "Barlow Condensed", "weight": 800 },
-    "body": { "px": 21, "family": "Barlow Condensed", "weight": 600 },
-    "lead": { "px": 24, "family": "Barlow Condensed", "weight": 800 },
-    "title": { "px": 34, "family": "Barlow Condensed", "weight": 800 },
-    "display-xs": { "px": 20, "family": "Anton", "weight": 400 },
-    "display-s": { "px": 26, "family": "Anton", "weight": 400 },
-    "display-m": { "px": 40, "family": "Anton", "weight": 400 },
-    "display-l": { "px": 52, "family": "Anton", "weight": 400 },
-    "display-xl": { "px": 96, "family": "Anton", "weight": 400 },
-    "phone-small": { "px": 16, "family": "Barlow Condensed", "weight": 600, "phone": true },
-    "phone-body": { "px": 17, "family": "Barlow Condensed", "weight": 600, "phone": true },
-    "phone-display": { "px": 20, "family": "Anton", "weight": 400, "phone": true }
+  "type": {
+    "display": { "face": "display", "weight": 400, "px": 112, "phone": 64, "leading": "solid" },
+    "headline": { "face": "display", "weight": 400, "px": 52, "phone": 40, "leading": "solid" },
+    "heading": { "face": "display", "weight": 400, "px": 40, "phone": 26, "leading": "solid" },
+    "subhead": { "face": "display", "weight": 400, "px": 26, "phone": 20, "leading": "solid" },
+    "title": { "face": "body", "weight": 800, "px": 34, "phone": 26, "leading": "solid" },
+    "lead": { "face": "body", "weight": 800, "px": 24, "phone": 20, "leading": "snug" },
+    "read": { "face": "body", "weight": 600, "px": 22, "phone": 17, "leading": "open" },
+    "body": { "face": "body", "weight": 600, "px": 21, "phone": 17, "leading": "open" },
+    "label": { "face": "body", "weight": 800, "px": 20, "phone": 16, "leading": "solid" },
+    "eyebrow": { "face": "body", "weight": 800, "px": 20, "phone": 16, "leading": "solid" }
+  },
+  "weights": { "quiet": 500, "regular": 600, "strong": 800 },
+  "leadings": { "display": 0.95, "solid": 1, "snug": 1.2, "open": 1.5 },
+  "trackings": { "none": 0, "hair": 0.01, "tight": 0.025, "open": 0.05, "label": 0.09, "wide": 0.15 },
+  "space": { "3xs": 2, "2xs": 4, "xs": 8, "s": 12, "m": 16, "l": 24, "xl": 32, "2xl": 48, "3xl": 64, "4xl": 96 },
+  "measures": {
+    "gutter": { "px": 64 },
+    "content": { "px": 1312 },
+    "bar": { "px": 85 },
+    "title-gap": { "px": 12, "phone": 8 },
+    "pane-pad": { "px": 16 }
   },
   "fonts": [
     { "family": "Anton", "file": "fonts/Anton-Regular.woff2", "weight": 400, "style": "normal", "ink": 0.99 },
@@ -218,7 +227,13 @@
     { "family": "Barlow Condensed", "file": "fonts/BarlowCondensed-ExtraBold.woff2", "weight": 800, "style": "normal", "ink": 0.91 },
     { "family": "Barlow Condensed", "file": "fonts/BarlowCondensed-BoldItalic.woff2", "weight": 700, "style": "italic", "ink": 0.9 },
     { "family": "Barlow Condensed", "file": "fonts/BarlowCondensed-ExtraBoldItalic.woff2", "weight": 800, "style": "italic", "ink": 0.91 },
-    { "family": "Silkscreen", "file": "fonts/Silkscreen-Regular.woff2", "weight": 400, "style": "normal", "ink": 0.62 }
+    { "family": "Silkscreen", "file": "fonts/Silkscreen-Regular.woff2", "weight": 400, "style": "normal", "ink": 0.62 },
+    { "family": "Saira Stencil One", "file": "fonts/SairaStencilOne-Regular.woff2", "weight": 400, "style": "normal", "ink": 0.89 },
+    { "family": "Fredoka", "file": "fonts/Fredoka-Bold.woff2", "weight": 700, "style": "normal", "ink": 0.91 },
+    { "family": "Bungee", "file": "fonts/Bungee-Regular.woff2", "weight": 400, "style": "normal", "ink": 0.72 },
+    { "family": "Mayro Kart Retro", "file": "fonts/MayroKartRetro-Regular.woff2", "weight": 400, "style": "normal", "ink": 0.87 },
+    { "family": "PT Sans", "file": "fonts/PT_Sans-Web-Bold.ttf", "weight": 700, "style": "normal", "ink": 0.91 },
+    { "family": "PT Sans", "file": "fonts/PT_Sans-Web-Regular.ttf", "weight": 400, "style": "normal", "ink": 0.91 }
   ],
   "classes": {
     "face": { "fill": "#3db8ff", "ink": "#03141a", "large": "#8fd6ff" },

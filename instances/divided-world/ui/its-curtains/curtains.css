@@ -193,15 +193,6 @@
   box-shadow: inset 0 0 0 4px #0b57d0, inset 0 0 0 8px #fff;
 }
 
-/* The confetti's one canvas (confetti.ts): the window's size, over the page, pressing nothing. */
-.dw-confetti {
-  position: fixed;
-  top: 0;
-  left: 0;
-  z-index: 70;
-  pointer-events: none;
-}
-
 /* Forced colors: a solid CanvasText panel with "Open the curtain" in Canvas, so the post stays hidden and the press is the same. */
 @media (forced-colors: active) {
   .dw-curtain-face {

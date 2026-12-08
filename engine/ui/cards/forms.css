@@ -2,8 +2,10 @@
  * The report and appeal forms in the Lens (Forms.tsx; the Mod Bots design, section 9). Loaded after visit.css, whose headings, terms and result line they share.
  * The field is the glass's: the field color and the neon edge, its words in the glass's text.
  */
+/* world: glass */
+
 .kb-mod-field {
-  margin-top: 0.8rem;
+  margin-top: var(--kb-glass-space-s);
 }
 
 .kb-mod-textarea {
@@ -11,12 +13,12 @@
   display: block;
   width: 100%;
   min-height: 4.5rem;
-  padding: 0.4rem 0.6rem;
+  padding: var(--kb-glass-space-xs);
   border: 1px solid var(--kb-glass-neon);
   background: var(--kb-glass-field);
   color: var(--kb-glass-text);
   font: inherit;
-  font-size: var(--kb-glass-size-body);
+  font-size: var(--kb-glass-type-body-size);
   resize: vertical;
 }
 

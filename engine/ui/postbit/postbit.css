@@ -8,6 +8,8 @@
  * Forced colors: reasoned, not tested. Gear is `<img>` art and keeps its colors; the text runs and the post's cells keep their grounds, which
  * the system maps to Canvas, so no letters sit on art. A browser test with forced-colors emulation would be the proof.
  */
+/* world: board */
+
 .kb-postbit {
   /* Its own stacking context: the outfit and the text over it (below) are ordered here and never against the page. */
   isolation: isolate;

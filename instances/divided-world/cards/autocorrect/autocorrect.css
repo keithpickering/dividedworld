@@ -63,7 +63,7 @@
   -webkit-mask-repeat: no-repeat;
 }
 /* Once the paper is drawn its torn ends are the outline; the plain fill goes. */
-.dw-ac-piece[data-kb-ac-drawn] .dw-ac-body {
+.dw-ac-piece[data-dw-ac-drawn] .dw-ac-body {
   background: none;
 }
 /* Strain: the paper whitens toward the peel line as the hand gets ahead of it. */

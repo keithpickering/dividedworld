@@ -4,64 +4,47 @@
  * values are swapped in on the element, through a `:where` rule, because the root's tokens the
  * instance's theme writes inline cannot be outranked by any stylesheet rule but an element's own.
  */
+/* world: glass */
 
 /* ---- the page head ---- */
 
-/* The gap between a page's title and the lede or tabs under it, stated once; the phone sets its blocks closer. */
-:root {
-  --kb-glass-title-gap: 12px;
-  /* The room between the sections of a form or a dialog, stated once (the character forms' boards draw 44px between every one: New character and the Reveal dialog). */
-  --kb-glass-section-gap: 44px;
-}
-
-:root[data-kb-layout='phone'] {
-  --kb-glass-title-gap: 8px;
-}
-
+/* The gap between a page's title and the lede or tabs under it is the title-gap measure (tokens.css), which the phone layout swaps for its closer one. */
 .kb-page-head {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  column-gap: 28px;
-  row-gap: var(--kb-glass-title-gap);
-  margin-bottom: 36px;
+  column-gap: var(--kb-glass-space-xl);
+  row-gap: var(--kb-glass-measure-title-gap);
+  margin-bottom: var(--kb-glass-space-xl);
 }
 
 .kb-page-head-eyebrow {
   flex: 0 0 100%;
   margin: 0;
-  font-size: var(--kb-glass-size-label);
-  font-weight: 800;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
   letter-spacing: var(--kb-glass-control-spacing);
   text-transform: uppercase;
   color: var(--kb-glass-neon-text);
 }
 
 /*
- * The title is the game's oversized display heading, as every page has it (7rem, the roster's pages
- * 96px), with no calm behind it: only the Anton headings stand on the full smoke. It never shrinks
+ * The title is the game's oversized display heading, as every page has it (the display role), with no calm behind it: only the Anton headings stand on the full smoke. It never shrinks
  * for a lead; the lead takes the rest of the line and goes under the title when that is under 18em.
  */
 .kb-page-head-title {
   flex: 0 0 auto;
   max-width: 100%;
   margin: 0;
-  font-family: var(--kb-glass-font-display);
-  font-size: 7rem;
-  font-weight: 400;
-  line-height: 1;
-  letter-spacing: 1px;
+  font: var(--kb-glass-type-display);
+  letter-spacing: var(--kb-glass-tracking-hair);
   color: var(--kb-glass-text);
   text-shadow: 0 0 30px color-mix(in srgb, var(--kb-glass-neon) 35%, transparent);
 }
 
-.kb-page-head[data-kb-size='roster'] .kb-page-head-title {
-  font-size: var(--kb-glass-size-display-xl);
-}
-
 /* The count is the heading's, read with it, and drawn smaller beside it. */
 .kb-page-head-count {
-  font-size: var(--kb-glass-size-display-m);
+  font-size: var(--kb-glass-type-heading-size);
   /* It stands on the full smoke with the title, so it is the title's color. */
   color: var(--kb-glass-text-hi);
 }
@@ -69,7 +52,7 @@
 .kb-page-head-lead {
   flex: 1 1 18em;
   margin: 0;
-  font-size: var(--kb-glass-size-body);
+  font-size: var(--kb-glass-type-body-size);
   color: var(--kb-glass-text-2);
 }
 
@@ -89,7 +72,7 @@
 
 .kb-page-head > .kb-button-row {
   flex: 0 0 100%;
-  margin-top: 8px;
+  margin-top: var(--kb-glass-space-xs);
 }
 
 /*
@@ -97,10 +80,9 @@
  * every text size: Anton's capitals run about 4.5em for ten letters, and a title that breaks inside a word is not read as its word
  * (e2e/glass-layout.spec.ts holds it at 390px and 200%). `overflow-wrap: anywhere` stays for a title that is longer than that.
  */
-:where(:root[data-kb-layout='phone']) .kb-page-head-title { font-size: min(4rem, 17vw); }
-:where(:root[data-kb-layout='phone']) .kb-page-head[data-kb-size='roster'] .kb-page-head-title { font-size: min(var(--kb-glass-size-display-m), 17vw); }
-:where(:root[data-kb-layout='phone']) .kb-page-head-count { font-size: var(--kb-glass-size-display-s); }
-:where(:root[data-kb-layout='phone']) :is(.kb-page-head-lead, .kb-page-head-eyebrow) { font-size: var(--kb-glass-size-phone-body); }
+:where(:root[data-kb-layout='phone']) .kb-page-head-title { font-size: min(var(--kb-glass-type-display-size), 17vw); }
+/* The label's eyebrow keeps the 17px it had here, the body role's phone size; the lead's is the body role's own. */
+:where(:root[data-kb-layout='phone']) .kb-page-head-eyebrow { font-size: var(--kb-glass-type-body-size); }
 
 /* The count is the heading's own, but on the phone it stands on a line of its own under the title and is never broken ("(3 of" / "6)"). */
 :where(:root[data-kb-layout='phone']) .kb-page-head-count {
@@ -122,19 +104,22 @@
 /* ---- the button ---- */
 
 .kb-glass-button {
-  --kb-button-height: var(--kb-glass-control-m-height);
-  --kb-button-pad: var(--kb-glass-control-m-pad);
-  --kb-button-size: var(--kb-glass-control-m-size);
+  --kb-control-height: var(--kb-glass-control-m-height);
+  --kb-control-pad: var(--kb-glass-control-m-pad);
+  --kb-control-size: var(--kb-glass-control-m-size);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  min-height: var(--kb-button-height);
+  min-height: var(--kb-control-height);
   /* A fifth of the type over and under the label, so at 200% text the line's box (taller than the type) stays inside the border and does not touch it. */
-  padding: 0.2em var(--kb-button-pad);
+  padding: 0.2em var(--kb-control-pad);
   border: 1px solid transparent;
   background: transparent;
-  font: 800 var(--kb-button-size) / 1 var(--kb-glass-font-body);
+  font-family: var(--kb-glass-font-body);
+  font-size: var(--kb-control-size);
+  font-weight: var(--kb-glass-weight-strong);
+  line-height: var(--kb-glass-leading-solid);
   letter-spacing: var(--kb-glass-control-spacing);
   text-transform: uppercase;
   text-decoration: none;
@@ -145,21 +130,19 @@
 }
 
 .kb-glass-button[data-kb-size='s'] {
-  --kb-button-height: var(--kb-glass-control-s-height);
-  --kb-button-pad: var(--kb-glass-control-s-pad);
-  --kb-button-size: var(--kb-glass-control-s-size);
+  --kb-control-height: var(--kb-glass-control-s-height);
+  --kb-control-pad: var(--kb-glass-control-s-pad);
+  --kb-control-size: var(--kb-glass-control-s-size);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-glass-button {
-  --kb-button-height: var(--kb-glass-control-m-height-phone);
-  --kb-button-pad: var(--kb-glass-control-m-pad-phone);
-  --kb-button-size: var(--kb-glass-control-m-size-phone);
+  --kb-control-height: var(--kb-glass-control-m-height-phone);
+  --kb-control-pad: var(--kb-glass-control-m-pad-phone);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-glass-button[data-kb-size='s'] {
-  --kb-button-height: var(--kb-glass-control-s-height-phone);
-  --kb-button-pad: var(--kb-glass-control-s-pad-phone);
-  --kb-button-size: var(--kb-glass-control-s-size-phone);
+  --kb-control-height: var(--kb-glass-control-s-height-phone);
+  --kb-control-pad: var(--kb-glass-control-s-pad-phone);
 }
 
 /*
@@ -262,10 +245,10 @@
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: baseline;
-  gap: 8px 24px;
-  margin: 8px 0 0;
-  font-size: var(--kb-glass-size-label);
-  font-weight: 500;
+  gap: var(--kb-glass-space-xs) var(--kb-glass-space-l);
+  margin: var(--kb-glass-space-xs) 0 0;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-quiet);
   letter-spacing: 0;
   text-transform: none;
   color: var(--kb-glass-text-2);
@@ -284,12 +267,8 @@
 
 /* Past the most the count is told by its words ("41 of 40") and by its weight, not by a color alone. */
 .kb-glass-field-tally[data-kb-over] {
-  font-weight: 800;
+  font-weight: var(--kb-glass-weight-strong);
   color: var(--kb-glass-over);
-}
-
-:where(:root[data-kb-layout='phone']) .kb-glass-field-count {
-  font-size: var(--kb-glass-size-phone-small);
 }
 
 /*
@@ -301,8 +280,8 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 20px 40px;
-  padding-top: 26px;
+  gap: var(--kb-glass-space-l) var(--kb-glass-space-2xl);
+  padding-top: var(--kb-glass-space-l);
   border-top: 1px solid color-mix(in srgb, var(--kb-glass-neon-text) 35%, transparent);
 }
 
@@ -310,9 +289,9 @@
   flex: 1 1 18em;
   max-width: 620px;
   margin: 0;
-  font-size: var(--kb-glass-size-body);
-  font-weight: 500;
-  line-height: 1.5;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-quiet);
+  line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text-2);
 }
 
@@ -320,8 +299,4 @@
   /* The buttons keep their own width, and wrap onto lines of their own where the foot is narrower than they are. */
   flex: 0 1 auto;
   max-width: 100%;
-}
-
-:where(:root[data-kb-layout='phone']) .kb-glass-form-foot-line {
-  font-size: var(--kb-glass-size-phone-body);
 }

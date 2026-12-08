@@ -4,7 +4,7 @@
  * the stored shape are shared. Every environment it touches is passed in, so a test can control it.
  */
 import { shortenPath } from '../address.ts';
-import { SPLASH_KEY, SPLASH_TOKENS, parseStored } from './stored.ts';
+import { SPLASH_BOARD_KEY, SPLASH_KEY, SPLASH_TOKENS, parseStored } from './stored.ts';
 
 export type SplashEnv = {
   doc: Document;
@@ -15,6 +15,8 @@ export type SplashEnv = {
   now: () => number;
   setTimeout: (fn: () => void, ms: number) => unknown;
   limitMs: number;
+  /** The paths that are glass pages, from the composition root's one map (written into the script at build). */
+  glassPaths: readonly string[];
 };
 
 export function bootSplash(env: SplashEnv): void {
@@ -26,11 +28,25 @@ export function bootSplash(env: SplashEnv): void {
   root.classList.add('kb-splash-js');
   try {
     const stored = parseStored(env.storage ? env.storage.getItem(SPLASH_KEY) : null);
-    if (stored && (stored.fixed || (stored.mode === 'dark') === env.dark)) {
-      for (const token of SPLASH_TOKENS) root.style.setProperty(`--kb-splash-${token.slice('--kb-'.length)}`, stored.tokens[token]);
+    if (stored) {
+      /* The player's text size and motion setting have nothing to do with light or dark, so they apply whichever mode the colors were read in.
+       * The text size is not on the root yet (the app applies it after boot): a custom property, so the toolbar row is its real height. */
+      root.style.setProperty('--kb-splash-rem', `${stored.rem}px`);
       if (stored.motion !== null) root.setAttribute('data-kb-motion', stored.motion);
+      if (stored.fixed || (stored.mode === 'dark') === env.dark) {
+        for (const token of SPLASH_TOKENS) root.style.setProperty(`--kb-splash-${token.slice('--kb-'.length)}`, stored.tokens[token]);
+      }
     }
   } catch { /* blocked storage: the stylesheet's fallback holds */ }
+
+  // 1b. The layout. The toolbar's is drawn when this device last drew the board signed in (the flag the toolbar sets and sign-out clears)
+  // and the address is not a glass page; otherwise the centered meter stays. `/` without the flag is the front door or a first visit.
+  try {
+    const flag = env.storage ? env.storage.getItem(SPLASH_BOARD_KEY) : null;
+    if (flag === '1' && !env.glassPaths.includes(where().pathname)) root.classList.add('kb-splash-board');
+  } catch { /* blocked storage: the centered meter */ }
+  // The toolbar's Full Screen button is there only where the browser can (the real toolbar draws it on the same test).
+  if (doc.fullscreenEnabled) root.classList.add('kb-splash-fs');
 
   // The address, as the banner words it: host, shortened path, one ellipsis.
   const address = (): string => `${where().host}${shortenPath(where().pathname)}`;
@@ -39,6 +55,12 @@ export function bootSplash(env: SplashEnv): void {
   const fill = (): void => {
     const text = doc.getElementById('kb-splash-text');
     if (text) text.textContent = `Opening ${address()}`.replace(/…?$/u, '…');
+    /* The toolbar layout's Address well shows the page's address whole, as the real field does. */
+    const well = doc.getElementById('kb-splash-tb-addr');
+    if (well) well.textContent = where().href;
+    /* The zone pane says what the real toolbar's does: Working Offline while the browser is offline, Internet otherwise. */
+    const zone = doc.getElementById('kb-splash-tb-zone-text');
+    if (zone && doc.defaultView?.navigator.onLine === false) zone.textContent = 'Working Offline';
     root.setAttribute('aria-busy', 'true');
   };
   if (doc.readyState !== 'loading') fill();

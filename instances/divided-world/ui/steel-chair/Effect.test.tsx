@@ -17,7 +17,9 @@ import { viewProblems } from '../../../../engine/ui/cards/lens-words.ts';
 import { NO_INK } from '../../../../engine/ui/cards/claims.ts';
 import type { Act } from '../../../../engine/ui/data/api.ts';
 import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
-import { bodies, cornersOf, DEPTH, HALF } from './body.ts';
+import { seededChance } from '../../../../engine/ui/chance.ts';
+import { bodies, cornersOf, DEPTH, HALF, STEP } from './body.ts';
+import { MOST_FRAME_S } from './clock.ts';
 import { canPiecesOf, depthOf, drawn, FLOOR_DEPTH, GIVE, INSET, K, ladderPiecesOf, piecesFor, project, roomHeightOf, Z_FRONT } from './chair.ts';
 import { objectOf } from './objects.ts';
 import { DENT_SCALE, FULL_DENT } from './dent.ts';
@@ -149,6 +151,11 @@ const arm = () => { aim(true); act(() => { vi.advanceTimersByTime(300); }); };
 const run = () => { see(true); arm(); settled(); };
 
 interface Options { plays?: CardPlay[]; moment?: EffectProps['moment']; still?: boolean; covered?: boolean; place?: 'thread' | 'origin'; reader?: EffectProps['reader']; wrapped?: boolean | 'area' | 'beside' }
+/** What the effect told the engine through `settling`, in order. */
+const says: boolean[] = [];
+/** Stable, as the engine's own is for the pair (EffectProps.settling): the effect lists it in its dependencies. */
+const tellSettling = (busy: boolean): void => { says.push(busy); };
+const busyNow = () => says.at(-1);
 const made = { show: vi.fn<(view: CardView | null) => void>(), met: vi.fn(), save: vi.fn(), release: vi.fn() };
 function Host({ o }: { o: Options }) {
   const [plays, setPlays] = useState(o.plays ?? [play(1)]);
@@ -156,8 +163,8 @@ function Host({ o }: { o: Options }) {
   const [covered, setCovered] = useState(o.covered ?? false);
   hub.setCovered = setCovered;
   const props: EffectProps = {
-    covered, obscure: () => {},
-    post, plays, states: {}, released: new Set(), written: new Map(), reader: o.reader ?? { author: false, caster: false }, place: o.place ?? 'thread', reach: 'post', still: o.still ?? false, moment: o.moment ?? null,
+    covered, settling: tellSettling, obscure: () => {},
+    post, plays, states: {}, released: new Set(), written: new Map(), tally: null, reader: o.reader ?? { author: false, caster: false }, place: o.place ?? 'thread', reach: 'post', still: o.still ?? false, moment: o.moment ?? null,
     show: made.show, met: made.met, ink: NO_INK, holdScreen: () => {}, marks: null, save: made.save, release: made.release, nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
     children: <div data-kb-words-box><p data-kb-words>The words of the post.</p></div>,
   };
@@ -169,7 +176,7 @@ function Host({ o }: { o: Options }) {
   if (o.wrapped === 'area') return <div className="kb-act-main" data-kb-content-area><div className="kb-origin-area" data-kb-content-area>{inner}</div></div>;
   return <div className="kb-act-main" data-kb-content-area>{inner}</div>;
 }
-const mount = (o: Options = {}) => renderInWorld(<Host o={o} />);
+const mount = (o: Options = {}) => renderInWorld(<Host o={o} />, { chance: chair });
 const lastView = (): CardView => made.show.mock.calls.filter((c) => c[0] !== null).at(-1)![0]!;
 const sheet = readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'steel-chair.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '');
 /** The text inside the braces of the first at-rule that starts with `head`, or null (braces matched, so nested rules are inside it), and the sheet with that at-rule taken out. */
@@ -237,7 +244,7 @@ function expectOnFloor(group: HTMLElement, floor: number): void {
 }
 
 /*
- * Every run draws its throws from a generator seeded from `crypto.getRandomValues`. So that the file does not depend on luck, each test has
+ * Every run draws its throws from a generator seeded from the context's `chance.seed()`. So that the file does not depend on luck, each test has
  * the same sequence of seeds (every run a test makes gets the next one, so two runs still differ), and a test that needs one throw pins it.
  */
 /** A seed for which sc1 and sc3 lie on the floor and not on sc2. It was 2 until the dent was sized and aimed in the height it may land in (Task 2) moved every throw: under that aim seed 2 lands sc3 on sc2, so sc3 falls when sc2 goes, and seed 4 is one where both lie on the floor. */
@@ -250,17 +257,15 @@ let seeds = 0;
 /** The seed the nth unpinned run gets. */
 const seedAt = (n: number) => Math.imul(n, 2654435761) >>> 0;
 let pinned: number | null = null;
+/** The context's chance for the mounts below: each run takes the pinned seed or the next in the sequence. */
+const chair = { random: () => 0.5, seed: () => pinned ?? seedAt(++seeds) };
 const pin = (seed: number | null) => { pinned = seed; };
 
 beforeEach(() => {
   hub.puffs = [];
+  says.length = 0;
   vi.useFakeTimers();
   queue = new Map(); nextFrame = 1; requested = 0; clock = 0; watching.length = 0; sized.length = 0; size = { h: 200 }; areaWidth = 300; shaking = false; wordsScale = 1; roomAdds = false; textRects = null; seeds = 0; pinned = null; hub.steps = 0; hub.world = null; hub.sleepAll = false;
-  const realRandom = crypto.getRandomValues.bind(crypto);
-  vi.spyOn(crypto, 'getRandomValues').mockImplementation(((a: ArrayBufferView) => {
-    if (a instanceof Uint32Array && a.length === 1) { a[0] = pinned ?? seedAt(++seeds); return a; }
-    return realRandom(a as Uint8Array);
-  }) as typeof crypto.getRandomValues);
   (Range.prototype as unknown as { getClientRects: (this: Range) => unknown }).getClientRects = function (this: Range) {
     if (textRects === null) return [];
     return this.startContainer.nodeType === Node.TEXT_NODE ? textRects.map((r) => rect(r.left, r.top, r.width, r.height)) : [rect(10, 8, 280, size.h - 16 - ROOM_HEIGHT)];
@@ -484,7 +489,7 @@ describe('which plays, and what is drawn', () => {
     rest(400);
     expect(groups().map((g) => g.dataset.play).sort()).toEqual(['sc1', 'sc3']);
     expect(dents()).toHaveLength(2);
-    expect(groups().every((g) => g.hasAttribute('data-rest'))).toBe(true);
+    expect(busyNow(), 'every chair is asleep').toBe(false);
     for (const [id, was] of heldAt) expect(groups().find((g) => g.dataset.play === id)!.style.transform, `chair ${id}`).toBe(was);
   });
 
@@ -499,7 +504,7 @@ describe('which plays, and what is drawn', () => {
     expect(groups()).toHaveLength(2);
     expect(dents()).toHaveLength(2);
     expect(dentAt()[0]).toEqual(dent[0]);
-    expect(groups()[0]!.hasAttribute('data-rest')).toBe(true);
+    expect(busyNow(), 'the chair is asleep').toBe(false);
     expect(first).toBeTruthy();
   });
 });
@@ -589,7 +594,7 @@ describe('the layers and the world fill the content area', () => {
     run();
     expect(queue.size).toBe(0);
     const [g] = groups();
-    expect(g).toHaveAttribute('data-rest');
+    expect(busyNow(), 'the chair is asleep').toBe(false);
     const cs = corners(g!);
     expectOnFloor(g!, 200);
     for (const c of cs) { expect(c.x).toBeGreaterThan(-SLACK); expect(c.x).toBeLessThan(300 + SLACK); }
@@ -603,7 +608,7 @@ describe('the layers and the world fill the content area', () => {
     run();
     expect(queue.size).toBe(0);
     for (const g of groups()) {
-      expect(g).toHaveAttribute('data-rest');
+      expect(busyNow(), 'every chair is asleep').toBe(false);
       expectOnFloor(g, 200);
       for (const c of corners(g)) { expect(c.x).toBeGreaterThan(-SLACK); expect(c.x).toBeLessThan(300 + SLACK); }
     }
@@ -1109,7 +1114,7 @@ describe('when a run starts and ends', () => {
 
   test('under StrictMode (effects run, are cleaned up and run again) there is still one run: one chair, one hit sound, one met', () => {
     pin(PINNED_SEED);
-    renderInWorld(<StrictMode><Host o={{ plays: [play(1), play(2), play(3)] }} /></StrictMode>);
+    renderInWorld(<StrictMode><Host o={{ plays: [play(1), play(2), play(3)] }} /></StrictMode>, { chance: chair });
     run();
     expect(groups()).toHaveLength(3);
     expect(dents()).toHaveLength(3);
@@ -1120,9 +1125,9 @@ describe('when a run starts and ends', () => {
     expect(watched(), 'one arming and one leaving observer, not a pair left by the first effect').toBe(2);
   });
 
-  /* body.ts's step costs from 0.02 ms to 0.12 ms and the caller must cap the steps it runs in a frame: a background tab coming back must
-     not owe hundreds of them (which makes the next frame slower still). */
-  test('a frame two seconds after the last runs at most 4 steps, and drops the rest', () => {
+  /* body.ts's step costs from 0.02 ms to 0.12 ms and the clock caps what one frame owes (clock.ts MOST_FRAME_S, 30 steps): a background tab coming back must
+     not owe hundreds of them (which makes the next frame slower still). A frame shorter than the cap is stepped in full, none of it dropped (#1331). */
+  test('a frame two seconds after the last runs at most 30 steps and drops the rest; a frame of 70 ms runs all its steps', () => {
     mount({ plays: [play(1), play(2), play(3)] });
     see(true); arm();
     for (let i = 0; i < 5; i++) frame();
@@ -1130,11 +1135,11 @@ describe('when a run starts and ends', () => {
     hub.steps = 0;
     act(() => { clock += 2000; drain(); });
     expect(hub.steps).toBeGreaterThan(0);
-    expect(hub.steps).toBeLessThanOrEqual(4);
-    /* A normal frame still runs its steps: two for 16 ms. */
+    expect(hub.steps).toBeLessThanOrEqual(MOST_FRAME_S / STEP);
     hub.steps = 0;
-    frame(); frame(); frame();
-    expect(hub.steps).toBeGreaterThanOrEqual(5);
+    frameOf(70); frameOf(70);
+    expect(hub.steps, 'two frames of 70 ms are 140 ms, 16 or 17 steps').toBeGreaterThanOrEqual(16);
+    expect(hub.steps).toBeLessThanOrEqual(17);
   });
 
   test("throws are 0.35 s of the world's time apart: 42 steps", () => {
@@ -1586,6 +1591,30 @@ describe('each object is drawn as itself, in the room it needs', () => {
       expect(queue.size, 'and the loop comes to rest').toBe(0);
     });
 
+    /* One clock (#1331): the lid ages by the same real time as the bodies, so a can's settle (the loop saying settling(false) waits on the lid) takes the
+       same page time on a slow runner's 250 ms frames as on 16 ms ones (the sleep is seen on a frame's end, and the run says so on the next paint: two frames), and the lid is gone LID_SECONDS after it came off. */
+    test.each([70, 250])('a can thrown at its seed has its lid gone and settles after the same page time on %i ms frames as on 16 ms ones, within two frames', (ms) => {
+      const timed = (frameMs: number) => {
+        cleanup(); says.length = 0; queue.clear();
+        pin(PINNED_SEED);
+        mount({ plays: [{ ...play(1), id: 'play-6' }] });
+        see(true); arm();
+        const from = clock;
+        let lidAt: number | null = null, lidGone: number | null = null, quiet: number | null = null;
+        for (let i = 0; i < 4000 && quiet === null; i++) {
+          frameOf(frameMs);
+          if (lidAt === null && lidsNow().length > 0) lidAt = clock;
+          if (lidAt !== null && lidGone === null && lidsNow().length === 0) lidGone = clock;
+          if (lidAt !== null && says.at(-1) === false) quiet = clock;
+        }
+        return { lidFor: lidAt === null || lidGone === null ? Infinity : lidGone - lidAt, rested: quiet === null ? Infinity : quiet - from };
+      };
+      const base = timed(16), slow = timed(ms);
+      expect(slow.lidFor, `the lid flew ${slow.lidFor} ms of page time on ${ms} ms frames`).toBeLessThanOrEqual(LID_SECONDS * 1000 + ms);
+      expect(Math.abs(slow.lidFor - base.lidFor), `the lid flew ${slow.lidFor} ms of page time on ${ms} ms frames, against ${base.lidFor} on 16 ms frames: neither faster nor slower`).toBeLessThanOrEqual(ms);
+      expect(Math.abs(slow.rested - base.rested), `settled after ${slow.rested} ms of page time, against ${base.rested} on 16 ms frames`).toBeLessThanOrEqual(2 * ms + 16);
+    });
+
     test('Throw again while the lid flies leaves no lid node behind, and draws a whole can again', () => {
       mount({ plays: [{ ...play(1), id: 'play-6' }] });
       see(true); arm();
@@ -1684,7 +1713,7 @@ describe('reduced motion', () => {
     expect(requested).toBe(0);
     expect(groups()).toHaveLength(2);
     expect(dents()).toHaveLength(2);
-    expect(groups().every((g) => g.hasAttribute('data-rest'))).toBe(true);
+    expect(busyNow(), 'every chair is asleep').toBe(false);
     for (const g of groups()) { expectOnFloor(g, 200); for (const c of corners(g)) { expect(c.x).toBeGreaterThan(-SLACK); expect(c.x).toBeLessThan(300 + SLACK); } }
     expect(document.querySelector('[data-dw-chair-shake]')).toBeNull();
     expect(hub.sound.play).not.toHaveBeenCalled();
@@ -1800,7 +1829,7 @@ describe('a moment', () => {
     expect(requested, 'no frame').toBe(0);
     expect(groups()).toHaveLength(2);
     expect(dents()).toHaveLength(2);
-    expect(groups().every((g) => g.hasAttribute('data-rest'))).toBe(true);
+    expect(busyNow(), 'every chair is asleep').toBe(false);
     expect(hub.sound.play).not.toHaveBeenCalled();
     expect(document.querySelector('[data-dw-chair-shake]')).toBeNull();
   });
@@ -2199,5 +2228,123 @@ describe('a curtain over the post (covered)', () => {
     act(() => { hub.setCovered(false); });
     run();
     expect(groups()).toHaveLength(1);
+  });
+});
+
+describe('the draw comes from the context\'s chance', () => {
+  /** The points the bodies of one mount hit at, over a whole run, with a chance seeded by `seed`. */
+  const hitsWith = (seed: string): { id: number; at: { x: number; y: number } }[] => {
+    hub.hits = [];
+    const view = renderInWorld(<Host o={{}} />, { chance: seededChance(seed) });
+    run();
+    const got = hub.hits.map((h) => ({ id: h.id, at: { ...h.at } }));
+    view.unmount();
+    cleanup();
+    return got;
+  };
+
+  test('two mounts with chances seeded alike throw the same, and another seed throws otherwise', () => {
+    const a = hitsWith('same');
+    expect(a.length).toBeGreaterThan(0);
+    expect(hitsWith('same')).toEqual(a);
+    expect(hitsWith('another')).not.toEqual(a);
+  });
+});
+
+describe('it says when it has settled', () => {
+  test('busy from mount until the floor\'s room is made, and then not busy while nothing has been thrown', () => {
+    mount();
+    expect(says[0]).toBe(true);
+    expect(busyNow()).toBe(false);
+    expect(host()!.style.getPropertyValue('--dw-chair-room')).not.toBe('');
+  });
+
+  test('busy while a throw waits for the arming and while the bodies move, not busy once every one is asleep', () => {
+    mount({ plays: [play(1), play(2)] });
+    see(true); aim(true);
+    expect(busyNow(), 'the throw is due').toBe(true);
+    act(() => { vi.advanceTimersByTime(300); });
+    expect(groups()).toHaveLength(1);
+    expect(busyNow(), 'a body is in flight').toBe(true);
+    frame();
+    expect(busyNow()).toBe(true);
+    settled();
+    expect(groups()).toHaveLength(2);
+    expect(queue.size).toBe(0);
+    expect(busyNow(), 'every body is asleep').toBe(false);
+  });
+
+  test('not busy when the post leaves the view before the throw was due', () => {
+    mount();
+    see(true); aim(true);
+    expect(busyNow()).toBe(true);
+    aim(false);
+    expect(busyNow()).toBe(false);
+  });
+
+  test('not busy when the box has no size to throw in', () => {
+    size = { h: 0 };
+    mount();
+    see(true); aim(true);
+    act(() => { vi.advanceTimersByTime(300); });
+    expect(groups()).toHaveLength(0);
+    expect(busyNow()).toBe(false);
+  });
+
+  test('a curtain that shuts while a body is moving ends the busy', () => {
+    mount();
+    see(true); aim(true);
+    act(() => { vi.advanceTimersByTime(300); });
+    frame();
+    expect(busyNow()).toBe(true);
+    act(() => { hub.setCovered(true); });
+    expect(busyNow()).toBe(false);
+  });
+
+  test('a post that is covered at the start is never left busy, and a curtain that opens runs as a fresh arrival', () => {
+    mount({ covered: true });
+    run();
+    expect(busyNow()).toBe(false);
+    act(() => { hub.setCovered(false); });
+    see(true); aim(true);
+    expect(busyNow()).toBe(true);
+    settled();
+    expect(busyNow()).toBe(false);
+  });
+
+  test('under reduced motion the throws are placed at once and it is not busy', () => {
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    mount({ plays: [play(1), play(2)] });
+    see(true); aim(true);
+    expect(groups()).toHaveLength(2);
+    expect(busyNow()).toBe(false);
+  });
+
+  test('a moment settles as a live run does', () => {
+    mount({ plays: [play(1)], moment: AT });
+    see(true); aim(true);
+    expect(busyNow()).toBe(true);
+    settled();
+    expect(busyNow()).toBe(false);
+  });
+
+  test('a play that arrives while the run stands wakes it, and it is busy until that one sleeps too', () => {
+    mount();
+    run();
+    expect(busyNow()).toBe(false);
+    act(() => { hub.setPlays([play(1), play(2)]); });
+    expect(busyNow()).toBe(true);
+    settled();
+    expect(busyNow()).toBe(false);
+  });
+
+  test('the post going away while a body moves leaves it not busy', () => {
+    const m = mount();
+    see(true); aim(true);
+    act(() => { vi.advanceTimersByTime(300); });
+    frame();
+    expect(busyNow()).toBe(true);
+    m.unmount();
+    expect(busyNow()).toBe(false);
   });
 });

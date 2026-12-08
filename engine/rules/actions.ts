@@ -16,6 +16,7 @@ import type { Instance } from './types.ts';
 import { normalizePronouns, pronounProblems, type PronounSet } from './pronouns.ts';
 import { emojiOfKey } from './emoji.ts';
 import { pollDraftProblems, type PollSettings } from './polls.ts';
+import { NAME_MAX_LENGTH } from './name-limit.ts';
 import { OLD_VOICE_OFF, REACHES, casterMessage, listed, reachesOf, withheld, type Play, type Reach, type SetConditions } from './cards.ts';
 
 /**
@@ -46,8 +47,8 @@ const length = (s: string) => [...s].length;
 /** Blank: JavaScript's whitespace and line terminators, and the zero-width characters; the SQL's own set is the same (supabase/migrations/0005_actions.sql). */
 const BLANK = /^[\s\u200b-\u200d\u2060]*$/u;
 
-/** The longest a character's name may be, as the characters table holds it (supabase/migrations/0001_core.sql). */
-export const NAME_MAX_LENGTH = 40;
+/** The longest a character's name may be: name-limit.ts holds it, a leaf module so the parser can read it without a cycle. */
+export { NAME_MAX_LENGTH };
 /**
  * What a name may not hold, so that no character's name can be made to look like another's:
  * control, invisible, filler and direction characters, and any space but U+0020. The same set as

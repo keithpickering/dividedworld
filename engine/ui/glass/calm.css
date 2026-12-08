@@ -20,6 +20,8 @@
  * and nothing clips it but the smoke's own frame. A browser with no `filter` draws the rect
  * unblurred, a hard-edged patch of the same backing, and the words are as legible.
  */
+/* world: glass */
+
 .kb-smoke-calm {
   /* The blur, as a length: the theme's feather, and on the phone half of it (the boards' 60px and 30px). */
   --kb-calm-blur: var(--kb-glass-calm-feather);

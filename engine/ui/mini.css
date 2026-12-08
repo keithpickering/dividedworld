@@ -1,4 +1,6 @@
 /* The small shared parts of the index and the thread list. */
+/* world: board */
+
 .kb-mini {
   display: inline-block;
   box-sizing: border-box;

@@ -19,6 +19,7 @@
  * is held from the form's bottom edge.
  */
 import type { BoardManifest, Landmark } from '../../board-match.ts';
+import { withMoves, type Moves } from '../../board-moves.ts';
 
 /** A part held by its place from the form's corner. */
 const at = (id: string, role: string, name: string, more: Partial<Landmark> = {}): Landmark => ({ id, role, name, origin: 'form', box: 'position', ...more });
@@ -54,4 +55,31 @@ const manifest: BoardManifest = {
   ],
 };
 
-export default manifest;
+/**
+ * The glass's scales (docs/plans/2026-12-03-glass-scales-plan.md, Task 11; docs/plans/2026-12-03-glass-language-design.md section 10): each move below is measured from this board's build before and after the
+ * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
+ *  - The piece's padding is the xl step (32px for 30px and 34px) and its gap the l step (24px for 22px); a label is the `lead` role at the `snug` leading and tracked at the `open` step (1.5px for 1.5px at 24px, 0.05em), 2.4px
+ *    taller (1.2 for 1.1), a field's gap the s step (12px for 10px), the intro's xs gap: what stands under each label stands lower by the steps above it, 2px at the head to 29.2px at the buttons (title label 4px,
+ *    words 10.4px, the count 16.8px, the changes 18.8px to 21.2px, Add and Post 29.2px).
+ *  - The preview is the 2xl step under the form (48px for 54px): its name, tagline and heading stand 6px higher, its title is the `heading` role at the `hair` tracking and its changed list 10.8px higher still (the `label`
+ *    role's tracking and the preview's xs and m steps of margin).
+ */
+const SCALES: Moves = {
+  head: { x: -2, y: 2, width: 4 },
+  note: { x: -2, y: 2 },
+  'title-label': { x: -2, y: 4, width: 4, height: 2.4 },
+  'words-label': { x: -2, y: 10.4, width: 4, height: 2.4 },
+  count: { x: 2, y: 16.8 },
+  'changed-label': { x: -2, y: 18.8, width: -3.6, height: 2.4 },
+  'changed-hint': { x: -2, y: 21.2 },
+  remove: { x: 2, y: 23.2 },
+  add: { x: -2, y: 29.2 },
+  post: { x: -2, y: 29.2 },
+  'preview-head': { y: -6 },
+  'preview-name': { y: -6 },
+  'preview-tagline': { y: -6 },
+  'preview-title': { x: 2, y: -6, width: -4 },
+  'preview-changed': { x: 2, y: -10.8, width: -4 },
+};
+
+export default withMoves(manifest, SCALES);

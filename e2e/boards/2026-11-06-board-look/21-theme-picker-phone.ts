@@ -17,6 +17,8 @@
  *  - Hot Rod's Mode sentence (the second screen) is the same words in the build, and the one-mode choices stack as the first screen's do.
  */
 import type { BoardManifest, Landmark } from '../../board-match.ts';
+import { withMoves, type Moves } from '../../board-moves.ts';
+import { houseInks } from '../../house-masthead.ts';
 
 const at = (id: string, role: string, name: string, y: number, n: number, more: Partial<Landmark> = {}): Landmark => ({
   id, role, name, origin: 'board', box: 'position', type: false, nth: n, buildNth: 0, buildShift: { y }, ...more,
@@ -27,7 +29,7 @@ const screen = (n: number, note: string, buildNote: string): Landmark[] => [
   { id: 'board', role: 'heading', name: 'THE BOARD', nth: n, buildNth: 0, box: 'none', type: false },
   at('theme-label', 'text', 'THEME', -15, n, { buildName: 'Theme' }),
   at('preview-logo', 'text', 'DIVIDED WORLD', -11.4, n),
-  at('preview-button', 'text', 'start a thread', -11.4, n),
+  at('preview-button', 'text', 'start a thread', -11.4, n, { buildSelector: '.kb-tp-btn' }),
   at('tile-house', 'text', 'HOUSE', -26.7, n),
   at('theme-note', 'text', 'Applies to the board at once, on every device you sign in on.', -24.5, n),
   at('mode-label', 'text', 'MODE', -69, n, { buildName: 'Mode' }),
@@ -43,6 +45,7 @@ const HOT_ROD = 'Hot Rod comes in dark only, so the board stays dark whatever yo
 
 const manifest: BoardManifest = {
   board: '2026-11-06-board-look/21-theme-picker-phone',
+  inks: houseInks,
   size: { width: 390, height: 844 },
   build: { story: 'boards-19-theme-picker--picker-phone' },
   landmarks: screen(0, HOUSE, HOUSE.replace('’', '\'')),
@@ -50,4 +53,28 @@ const manifest: BoardManifest = {
   also: [{ name: 'Hot Rod', build: { story: 'boards-19-theme-picker--one-mode-phone' }, landmarks: screen(1, HOT_ROD, HOT_ROD.replace('Hot Rod', 'Hot Debate')) }],
 };
 
-export default manifest;
+/**
+ * The glass's scales (docs/plans/2026-12-03-glass-scales-plan.md, Task 9; docs/plans/2026-12-03-glass-language-design.md section 10): each move below is measured from this board's build before and after the
+ * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
+ *  - On the phone each of the tiles' two rows is 10.6px taller (a tile's gap and padding are the xs step, 8px for 6px: 4px and more; the second line's `snug` leading, 1.2 for 1.1: 1.6px), so the note under them and the Mode row
+ *    stand 21.2px lower. The stacked choices under the row stand the xs step apart (8px for 10px): the first 2px lower again, the second 21.2px and the third 19.2px at the note.
+ */
+const SCALES: Moves = {
+  'theme-note': { y: 21.2 },
+  'mode-label': { y: 21.2 },
+  'mode-device': { y: 23.2 },
+  'mode-light': { y: 21.2 },
+  'mode-dark': { y: 19.2 },
+  'mode-note': { y: 19.2 },
+};
+
+const SCALES_HOT_ROD: Moves = {
+  'theme-note': { y: 21.2 },
+  'mode-label': { y: 21.2 },
+  'mode-device': { y: 23.2 },
+  'mode-light': { y: 21.2 },
+  'mode-dark': { y: 19.2 },
+  'mode-note': { y: 19.2 },
+};
+
+export default withMoves(manifest, SCALES, { 'Hot Rod': SCALES_HOT_ROD });

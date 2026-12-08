@@ -32,7 +32,11 @@ export const REQUIRED_TOKENS = [
   '--kb-head-bg', '--kb-head-fg', '--kb-row-1', '--kb-row-2', '--kb-row-3',
 ];
 /** Tokens the miniature also draws, which a theme may leave to the engine's default. */
-export const OPTIONAL_TOKENS = ['--kb-page-bg', '--kb-button-bg', '--kb-button-edge', '--kb-button-fg', '--kb-button-case', '--kb-radius', '--kb-font-heading'];
+export const OPTIONAL_TOKENS = ['--kb-page-bg', '--kb-button-create-bg', '--kb-button-create-edge', '--kb-button-create-fg', '--kb-button-case', '--kb-radius', '--kb-font-heading',
+  /* The period look: the logo's face, weights, style, case, second-word color and rule; the table's top corners; the button's corner and slant. */
+  '--kb-font-logo', '--kb-logo-weight', '--kb-logo-weight-2', '--kb-logo-style', '--kb-logo-case', '--kb-logo-fg-2', '--kb-logo-rule',
+  '--kb-table-radius-tl', '--kb-table-radius-tr', '--kb-button-radius', '--kb-button-skew',
+];
 export const PREVIEW_TOKENS = [...REQUIRED_TOKENS, ...OPTIONAL_TOKENS];
 
 /* A fallback may itself hold a var() (`var(--a, var(--b))`): one nesting level is read, and resolve() follows it. */

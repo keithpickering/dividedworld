@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { pageViolations } from './axe.ts';
+import { violations } from './axe.ts';
 import { settled } from './settled.ts';
 
 /**
@@ -65,14 +65,14 @@ for (const [board, size] of [['Main board', { width: 1440, height: 1120 }], ['Ph
   test(`axe finds nothing on the form, empty, refused and filled in, on the ${board}`, async ({ page }) => {
     await page.setViewportSize(size);
     await open(page);
-    expect(await pageViolations(page)).toEqual([]);
+    expect(await violations(page)).toEqual([]);
     const f = form(page);
     await f.getByLabel('Emoji').fill('\u{1F525}');
     await expect(f.getByRole('alert')).toBeVisible();
-    expect(await pageViolations(page)).toEqual([]);
+    expect(await violations(page)).toEqual([]);
     await f.getByLabel('Emoji').fill('\u{1F480}');
     await f.getByRole('radio').first().check();
     await settled(page, { loops: true });
-    expect(await pageViolations(page)).toEqual([]);
+    expect(await violations(page)).toEqual([]);
   });
 }

@@ -1,0 +1,553 @@
+# The glass's screens: plan
+
+Record, written 2026-12-03. Carries out step 2b of `docs/plans/2026-12-03-glass-language-design.md` (its sections are
+cited as §N), task by task: every glass screen but Season moves onto the parts step 2a built, each screen's own glow,
+tab row, chip, stat rows, button and panel goes, and the tiers the look defines (the edge, the glass fills, the bloom,
+color mixed at a strength) join `tools/check-ui-tokens.mjs` with no allowlist. It starts after
+`docs/plans/2026-12-03-glass-look-plan.md` (step 2a) has merged.
+
+It was written the same day as step 2a's plan, at the owner's word ("continue to 2b's plan"), so before the parts
+exist. It names each part as step 2a's plan does. Where 2a's build spelled a prop, a class or a token differently, the
+build's spelling is used and this plan's is read as the same thing. Where a part cannot do what a task here needs,
+Task 1 says what it gains; anything a part would need beyond Task 1 is asked of the owner, not built around.
+
+The look's reference is `docs/research/2026-12-03-glass-language/glass-look.html`, as for step 2a: the design wins on
+what is decided, the board on how it looks. Its second and third screens (My characters, Settings) are the reference
+for Tasks 3 and 4.
+
+Every task is test first: the test named, its red run recorded, then the code, then the green run. All of it is
+drawing. There is no SQL, no migration and no deployed service. No state a player, a character or a post can be put in
+is added. No response, payload, Realtime event or timing changes, so nothing here could be computed from a private
+fact; "Yours" and a player's own class stay shown only to the player they belong to, as today. No stored setting
+changes shape. No word a player reads changes; where a task moves words (a count into a fact strip), it says so.
+
+The layers: every part, every class and every check is engine. Every value (the strengths, the line weights, the
+bloom's tones) is Divided World's, in `instances/divided-world/ui/glass.json`, carried by `GlassTheme`
+(`engine/ui/types.ts`). The instance's own stylesheets are not read by the check (§11); Task 7 names the four of them
+that draw a selection and changes them by hand.
+
+Checks changed, each with its poison: `tools/check-ui-tokens.mjs` (Task 2), `tools/check-glass-contrast.mjs` (Tasks 1
+and 6), `e2e/glass-text.ts` (Task 11). One new spec, `e2e/glass-rest.spec.ts` (Task 2), with its row in
+`e2e/cost.json`.
+
+The order: 1, then 2, then 3 to 10 in any order, then 11. One PR for Tasks 1 and 2, one for each of Tasks 3 to 10,
+one for Task 11; each leaves `npm run build` and the end-to-end suite green, which the two pending lists of Task 2
+make possible. The build session may join PRs where two tasks share a stylesheet.
+
+What every task may assume, from the code as it stood on 2026-12-03 and from steps 1 and 2a as planned:
+
+- **The parts (step 2a).** `Pane` (`kind`, `cut`, `as`; `.kb-glass-pane`, `-face`, `-edge`; `data-kb-pane`), `Tabs`
+  (`as="tablist" | "nav"`, `direction`, `items`, `current`, `onSelect`; a tab is `.kb-glass-tab`), `Tag`
+  (`tone="yours" | "outline" | { class }`), `Stats` and `Stat`, `Seam`, `PageHead` as the title lockup, the lit state
+  (`.kb-glass-button`, `.kb-glass-tab` and `.kb-glass-lit` under the pointer, the keys or a press), the light
+  (`useLight`), and `GlassButton`'s three kinds with their new looks.
+- **The tokens (steps 1 and 2a).** Type roles, weights, leadings, trackings, the spacing scale, the measures, the
+  chamfer steps; the fills `--kb-glass-pane`, `-pane-solid`, `-bar`, `-control`, `-slab-*`; the edge
+  `--kb-glass-edge-hi`, `-edge-lo`, `-edge-warm`; `--kb-glass-bloom`; the lit and seam tokens.
+- **The check (step 1).** `tools/check-ui-tokens.mjs` reads every stylesheet under `engine/ui/` by its world
+  sections, holds a glass section to the landed tiers (`tierFaults`), and skips the drawn objects (`OBJECTS`, nine
+  files, §11). Step 1's `PENDING` list is gone.
+- **The old classes still stand.** `.kb-glass-cut-panel` and `.kb-glass-cut-dialog` (`engine/ui/glass/base.css`), the
+  four translucent tokens `--kb-glass-panel-soft`, `-panel`, `-panel-strong` and `-sheet`, and `ClassChip`
+  (`engine/ui/characters/ClassChip.tsx`) are what the screens of this plan still use when it starts.
+- **The guards.** `e2e/glass-hover.spec.ts` holds every control on every glass screen to a visible change on hover and,
+  from step 2a, holds that moving the pointer from one button to another changes no third. `e2e/glass-text.spec.ts`
+  judges each line against its calm, its pane or a panel as solid as the calm. `e2e/a11y.spec.ts` and
+  `e2e/glass-layout.spec.ts` read every board story. `e2e/boards.spec.ts` holds each screen to its board's landmarks;
+  a decided departure is recorded in the screen's manifest under `e2e/boards/` (`buildShift`, a `box` mode,
+  `buildSize`, `buildType`). `npm run shots` takes and compares the picture sheets.
+- **The Vending Machine's body is the instance's drawing.** `instances/divided-world/ui/vending/vending.css` draws the
+  machine (its body, sign, display, coin slot and tray) on parts the engine marks `data-kb-art`. It is a drawn object
+  and no task here touches it.
+
+## What the owner decided for this step
+
+Asked with a picture of the HUD with and without its glows, and answered "Ambient goes, earned stays":
+
+- **A halo that is only atmosphere goes everywhere**, the HUD and the Vending Machine included. Their layout, their
+  colors and their shapes are untouched.
+- **The one bloom is also drawn on what was just earned.** The Settlement's new rank, its new pip and its Turn keep
+  a gold bloom. The rule is: bloom on the lit control, on a seam's hot spot, and on what was just earned.
+
+The session's readings of that answer, and of the reference board's Settings (Task 4), which the owner confirmed:
+"Agree with your 5 readings" (the design's §2, item 15).
+
+- **A spend stays filled.** The HUD's Hand, the Vending Machine's Buy and Your Hand, and the play form's Play are
+  Salty pink fills at rest today. They stay filled: Salty's fill says the press costs, which is true at rest, where
+  cyan's fill says the pointer is here (§8). Under the pointer or the keys a spend brightens by the light's shine and
+  takes the bloom in Salty.
+- **Gold follows cyan's model.** A control in gold (a New Character slot, the Settlement's actions) is a gold border
+  and gold ink at rest and a gold fill only under the pointer or the keys.
+- **The Vending Machine's title stays its own.** It keeps its place, its gold and its cap, loses its halo, and does
+  not take the title lockup, which would change its shape. This reverses one cell of §9's table.
+- **A light that marks a state becomes paint.** The armed card's plate, a chosen tile and a selected card each lose
+  their glow and keep the border, frame or fill that already says the same thing.
+- **The HUD's recast flare keeps its edge and loses its glow.** When a new mask takes the HUD's plate, the plate's
+  edge still flares white and cools; the blurred shadow around it goes. A recast is not earned.
+
+## The conversion, once
+
+Each of Tasks 3 to 10 applies this table to its files. A task's own table lists what it holds; where it is silent,
+this one decides.
+
+| A screen has today | It becomes |
+|---|---|
+| `.kb-glass-cut-panel`, `.kb-glass-cut-dialog`, or a box of its own with a dark translucent fill and a border | `Pane`, with the same cut. On the air: `kind="pane"`. Over anything that is not air (art, a post, the board, a scrim): `solid` (Task 1) |
+| A row of `GlassButton`s switched between `secondary` and `primary`, or a row of its own tabs | `Tabs` in the form its ARIA has today: `tablist`, `nav`, or `toggles` (Task 1). No ARIA role changes |
+| A row of native radios drawn as faces | `Choice` (Task 1) |
+| A chip of its own (a class, "Yours", a state word) | `Tag` |
+| A list of labels and values | `Stats`; a form row (a label and its control) wears `.kb-glass-stat-row` (Task 1) and keeps its `label` |
+| A `button` or link of its own with words on a skewed face | `GlassButton`, in the kind and tone it means |
+| A control with a shape of its own (a tile, a card, a slot, a row) | It keeps its shape and takes `.kb-glass-lit` on the part that lights: the whole of it, or its name plate where it holds art (§8) |
+| A `:hover`, `:focus-visible` or `:active` rule of its own that changes a color, a shadow or a filter | Deleted: the lit state draws it. A rule that moves or reveals something (a tooltip, an underline on a text link) stays |
+| A selected, chosen or current mark drawn as a fill or a glow | Cyan ink and a bar (a tab) or a cyan frame at `--kb-glass-line-frame` (a card, a tile); never a fill, never a glow |
+| A blurred `box-shadow`, `text-shadow`, `drop-shadow()` or `blur()` | Gone if it is atmosphere or marks a state. `.kb-glass-earned` (Task 1) if it marks what was just earned. `.kb-glass-keyline` (Task 1) if it is a dark outline that keeps an icon legible |
+| A border, an outline or a ring whose color is a `color-mix()` | An edge token whole: `-edge-lo` where the mix was under 25%, `-edge-hi` where it was more, `-edge-warm` at a pane's foot; or the color it meant whole (the neon, Salty, gold, a class's) where it marks a state |
+| A border 1.5px or 2.5px wide | `--kb-glass-line-edge` (1px) or `--kb-glass-line-frame` (2px), the nearer, the wider on a tie |
+| Any other `color-mix()` toward `transparent` or toward another token | The same mix at a strength step (`--kb-glass-strength-*`), the nearest, the stronger on a tie |
+| `var(--kb-glass-panel-soft)` or `var(--kb-glass-panel)` | `--kb-glass-control` on a control's face; a `Pane` where it is a container |
+| `var(--kb-glass-panel-strong)` or `var(--kb-glass-sheet)` | `--kb-glass-pane-solid` |
+| `outline: 3px solid var(--kb-glass-text-hi)` restated on a focus rule | Deleted where `.kb-glass :focus-visible` (`base.css`) already reaches the element; `outline: var(--kb-glass-focus)` where it does not |
+| An `h1` of its own on a glass page | `PageHead`, at the `display` role, but the Vending Machine's |
+
+Every move or restyle of a board's landmark is recorded in that screen's manifest with the reason and the design's
+section, the way step 2a's are. No landmark is dropped.
+
+## The tokens
+
+Named once here. Each is in both keys of `glass.json` where it is a color, with a plain default in
+`engine/ui/glass/tokens.css`.
+
+| Token | Value | What it is |
+|---|---|---|
+| `--kb-glass-strength-faint`, `-soft`, `-mid`, `-strong`, `-dense` | 8%, 14%, 35%, 55%, 80% | The five strengths a color is mixed at (`glass.json` `strengths`) |
+| `--kb-glass-line-edge`, `-line-frame`, `-line-mark`, `-line-side` | 1px, 2px, 3px, 4px | The four line weights: a pane's edge and every hairline; a primary's border and a current frame; a tab's bar and the focus ring; a side tab's bar (`glass.json` `lines`) |
+| `--kb-glass-focus` | `var(--kb-glass-line-mark) solid var(--kb-glass-text-hi)` | The focus ring, as an `outline` shorthand. Composed in `tokens.css`; the instance gives no value |
+| `--kb-glass-bloom-salty`, `--kb-glass-bloom-ready` | Salty and gold at `--kb-glass-bloom`'s strength | The one bloom's two other tones: under a lit spend, and under a lit gold control and what was just earned |
+
+In the high key the two blooms are transparent, as `--kb-glass-bloom` is.
+
+The five strengths are the survey's: of the 56 mixes that are not a border's and not a glow's, the values cluster at
+12 to 18, 50 to 60 and 72 to 84, with a tail under 10 and a few at 35 to 40. The borders' 94 mixes become edge tokens
+and the glows' 68 go, which is what brings eighteen strengths of the neon down to five of anything.
+
+**Retired by Task 11**, when no rule reads them: `--kb-glass-panel-soft`, `--kb-glass-panel`,
+`--kb-glass-panel-strong`, `--kb-glass-sheet`; `.kb-glass-cut-panel` and `.kb-glass-cut-dialog`; `ClassChip`.
+`--kb-glass-field`, `--kb-glass-field-2` and `--kb-glass-card`, the opaque wells an input or an avatar stands in,
+stay.
+
+## Task 1. What the parts gain
+
+Model: sonnet
+
+**Files:** `engine/ui/types.ts`, `engine/ui/glass/apply.ts`, `engine/ui/glass/apply.test.tsx`,
+`engine/ui/glass/tokens.css`, `engine/ui/glass/base.css`, `engine/ui/glass/parts.css`, `engine/ui/glass/tabs.css`,
+`engine/ui/glass/Tabs.tsx`, `engine/ui/glass/Choice.tsx` (new), `engine/ui/glass/Button.tsx`,
+`engine/ui/glass/Pane.tsx`, their tests, `engine/ui/glass/Parts.board.stories.tsx`,
+`instances/divided-world/ui/glass.json`, `tools/check-glass-contrast.mjs`, `tools/test-glass-contrast.mjs`.
+
+**What:**
+- **The tokens** of "The tokens". `GlassTheme` gains `strengths` (the five, each a percentage above 0 and under 100,
+  in rising order) and `lines` (the four, in pixels, in rising order); `glassVars` writes them. The guard's
+  `glassFaults` requires both and refuses a step missing, out of range or out of order. `--kb-glass-ink-salty`'s and
+  `--kb-glass-ink-ready`'s `on` lists gain their lit fills, so the guard holds the dark ink on each.
+- **`Tabs` gains `as="toggles"`**: buttons with `aria-pressed`, each a tab stop, the keys the browser's. It is what
+  the Log's, Alerts' and the Settlement's character filters are today. Current is `aria-pressed="true"`, drawn as
+  every current tab: cyan ink and a bar. And its `nav` form takes `mark="page" | "location"`, the value of
+  `aria-current` on the current link (`page` as step 2a has it; `location` for a link to a section of the page).
+- **`Choice`**: `<Choice label options={[{ value, label, hint? }]} value onChange direction="across" | "down" />`, a
+  `fieldset` of native radios, each drawn as a tab's face (`.kb-glass-tab` on the face beside the input). Chosen is
+  the current tab's drawing. The keys are the radios' own.
+- **`GlassButton` gains `tone`** (`"salty"` or `"ready"`; none is the neon). `ready` is cyan's model in gold: at rest
+  a `primary` is a gold border and gold ink, and lit it is the gold fill with `--kb-glass-ink-ready` and
+  `--kb-glass-bloom-ready`. `salty` is a spend: a `primary` is the Salty fill with `--kb-glass-ink-salty` at rest, and
+  lit it takes the light's shine and `--kb-glass-bloom-salty`. `.kb-glass-lit` reads the same tone from
+  `data-kb-tone` on itself, so a tile or a slot lights in its tone.
+- **`Pane` gains `solid`**: the face is `--kb-glass-pane-solid` with no backdrop filter, for a pane that stands over
+  something that is not air (§5: a pane's backdrop is the air and nothing else). Its edge and its cut are a pane's. A
+  solid pane's text is judged by the guards as text on `solidWorst`, which step 2a's guard already computes.
+- **`.kb-glass-earned`** (`base.css`): one bloom behind the element, a blurred pseudo-element in
+  `--kb-glass-bloom-ready`, the same size and blur as the lit control's. It is drawn at rest. Nothing else may be:
+  the class is for what a player was just given (a rank, a pip, a Turn), and its header comment says so.
+- **`.kb-glass-keyline`** (`base.css`): the dark outline that keeps an icon legible on a face, two
+  `drop-shadow()`s of `--kb-glass-field` at 1.5px, as `.kb-lens-tab-icon` draws today. Off under forced colors.
+- **`.kb-glass-scrim`** (`base.css`): a scrim that blurs what is behind it, `blur(5px) saturate(0.7)`, off where the
+  platform asks for less transparency, as `.kb-tips-dim` does today. The scrim's color stays the caller's rule.
+- **`.kb-glass-stat-row`** (`parts.css`): `Stat`'s layout and hairline for a `label` and its control.
+
+**Tests first, red:** `Tabs.test.tsx` (`toggles`: each button has `aria-pressed`, every one is a tab stop, no arrow key
+moves focus); `Choice.test.tsx` (a `fieldset` with a `legend`, native radios, `onChange` with the value);
+`parts.test.tsx` (a `salty` primary has a fill at rest and a `ready` primary has none; `.kb-glass-earned` reads
+`--kb-glass-bloom-ready` and no color); `Pane.test.tsx` (`solid` sets the mark the styles read); `apply.test.tsx` (the
+eleven properties `glassVars` writes). `e2e/glass-hover.spec.ts` on the `Parts` story: hovering a `ready` primary
+changes its fill.
+
+**Poisons (`tools/test-glass-contrast.mjs`):** no `strengths`; a strength of 0 and one of 120; strengths out of
+order; a `lines` step missing; a lit Salty fill on which `--kb-glass-ink-salty` falls under 4.5:1.
+
+## Task 2. The look's tiers join the check
+
+Model: sonnet
+
+**Files:** `tools/check-ui-tokens.mjs`, `tools/test-ui-tokens.mjs`, `e2e/glass-rest.spec.ts` (new),
+`e2e/glass-rest.ts` and `e2e/glass-rest.test.ts` (new), `e2e/cost.json`, and step 2a's own stylesheets
+(`engine/ui/glass/base.css`, `parts.css`, `tabs.css`, `shell.css`, `calm.css`, `engine/ui/season/season.css`,
+`engine/ui/rankings/rankings.css` where Season draws from it), converted here so the tiers land on something clean.
+
+**What:** `lookFaults(file, text)`, run by `tokenFaults` on every glass section of every stylesheet not in `OBJECTS`.
+Each fault names the file, the line, the value and what to use.
+
+| Tier | In a glass section | Allowed |
+|---|---|---|
+| The bloom | A `box-shadow` or `text-shadow` layer with a blur radius above 0; a `drop-shadow()` or a `blur()` in `filter`; `backdrop-filter` with any value but `none` | Nowhere but the files of `LIGHT` below. A ring (`0 0 0 <width> <color>`, inset or not) is an edge, not a bloom |
+| The edge: its color | `border`, `border-*`, `outline`, `outline-color`, `column-rule`, a ring's color | A `var()` of a `--kb-glass-*` color whole, or of a screen's own property the same file sets from one; `currentColor`; `transparent`; a system color under `forced-colors`. Never a `color-mix()` |
+| The edge: its weight | The widths of the same properties | `var(--kb-glass-line-*)`, `0`, or a `calc()` of them. `outline` may be `var(--kb-glass-focus)` or `none` |
+| A strength | Every `color-mix()` anywhere in a value | `color-mix(in srgb, <token> var(--kb-glass-strength-*), <token or transparent>)`; a literal percentage fails |
+| The fills | `var(--kb-glass-panel-soft)`, `-panel`, `-panel-strong`, `-sheet`; the classes `.kb-glass-cut-panel` and `.kb-glass-cut-dialog` in a selector | Nothing: each fault names the fill or the part of "The conversion, once" |
+
+- A screen's own custom property that feeds one of these is followed one step, as step 1's check follows
+  `--kb-button-pad`.
+- **`LIGHT`**, exported, each with its reason, as `OBJECTS` is: `engine/ui/glass/base.css` (the pane's blur, the lit
+  control's and the earned bloom, the seam's, the keyline, the scrim) and `engine/ui/glass/calm.css` (the calm's
+  feather). These are where the tier is drawn, as `tokens.css` is where a color is written. A path in `LIGHT` that is
+  no tracked file fails. Nothing joins the list without the owner's word.
+- **In a script** (`scriptFaults`): a string given to `boxShadow`, `textShadow`, `filter` or `backdropFilter` of a
+  style object fails unless it is `none`.
+- **`LOOK_PENDING`**, for this plan's life only: the stylesheets not yet converted, by path. `lookFaults` skips them.
+  Each of Tasks 3 to 10 removes its files, and Task 11 removes the list and the code that reads it. A path in
+  `LOOK_PENDING` with no fault left fails, so the list cannot hold a converted file.
+- **The rendered rule, `e2e/glass-rest.spec.ts`.** On every glass screen of `e2e/glass-screens.ts`, at rest (no
+  pointer on the page, nothing focused), at 1440 and at 390:
+  - no element's computed `box-shadow` or `text-shadow` has a blur, and no computed `filter` or `backdrop-filter`
+    blurs, unless the element is a pane's face, a calm, a seam's bloom, `.kb-glass-earned`, `.kb-glass-keyline` or
+    `.kb-glass-scrim`, or stands inside a drawn object (the roots of §11's objects, and `[data-kb-art]`);
+  - no control (a button, a link, a tab, a radio's face, a summary) has a background that is the neon or one of the
+    two lit fills. A spend's Salty fill is not read: it is allowed at rest.
+  `glassRestFaults(facts)` in `e2e/glass-rest.ts` is the pure judge, with `e2e/glass-rest.test.ts`. The spec holds
+  `REST_PENDING`, the screens not yet converted, by name; a screen in it that passes fails. Tasks 3 to 10 each remove
+  their screens, and Task 11 removes the list.
+
+**Tests first, red:** with `LOOK_PENDING` empty the real tree fails with a count for each tier; that run is recorded
+in the PR as the size of the work, then the list is filled. `e2e/glass-rest.spec.ts` with `REST_PENDING` empty fails
+on every screen but Season; that run is recorded too.
+
+**Poisons (`tools/test-ui-tokens.mjs`):** one for each row (`box-shadow: 0 0 18px var(--kb-glass-neon)`;
+`text-shadow: 0 0 30px …`; `filter: drop-shadow(0 0 8px …)`; `filter: blur(4px)`; `backdrop-filter: blur(5px)`;
+`border: 1px solid color-mix(in srgb, var(--kb-glass-text) 22%, transparent)`; `border: 1.5px solid
+var(--kb-glass-neon)`; `outline: 3px solid var(--kb-glass-text-hi)`;
+`background: color-mix(in srgb, var(--kb-glass-neon) 14%, transparent)`; `background: var(--kb-glass-panel-strong)`;
+a selector naming `.kb-glass-cut-panel`), a local property fed a literal mix and then used as a border, a style
+object with `boxShadow: '0 0 12px red'`, a path in `LIGHT` that does not exist, and a `LOOK_PENDING` file with
+nothing left to convert. And, clean: each allowed form, a ring at a line weight in a token's color, a board section
+holding a blurred shadow, an `OBJECTS` file holding anything, and a `LIGHT` file holding a blur.
+**Poisons (`e2e/glass-rest.test.ts`):** a button whose background is the neon at rest; a heading with a blurred
+`text-shadow`; the same heading inside `[data-kb-art]` passing; `.kb-glass-earned` passing; a `REST_PENDING` screen
+with no fault.
+
+## Task 3. Characters, the wardrobe and the profile editor
+
+Model: sonnet
+
+**Files:** `engine/ui/characters/` (`Characters.tsx`, `NewCharacter.tsx`, `ClassCards.tsx`, `TurnDialog.tsx`,
+`CharactersFailed.tsx`, `characters.css`, their tests and stories), `engine/ui/glass/Carousel.tsx`,
+`engine/ui/wardrobe/` (`Wardrobe.tsx`, `wardrobe.css`), `engine/ui/profile-edit/profile-edit.css` (its glass
+sections), `e2e/boards/10-roster.ts`, `e2e/boards/06-turn.ts`, the cosmetics boards' manifests.
+
+**What:** the reference board's second screen.
+
+| Today | Becomes |
+|---|---|
+| `.kb-roster-card[aria-selected='true']`: a 2px neon ring and a 30px glow; its hover | A cyan frame; the card's name plate takes `.kb-glass-lit` (§8: a thing with art lights its name plate) |
+| The roster's `tablist` (`Characters.tsx`, the cards' row) and `Carousel.tsx`'s dots | They keep their roles; their current marks become the frame and a bar |
+| The roster's panel (`.kb-glass-cut-panel`), its stats `dl.kb-roster-facts`, the Turn dialog's `dl.kb-turn-facts` | `Pane`; `Stats` |
+| `.kb-roster-turn-button` (its own skewed button with a 30px glow), `.kb-roster-more`, `CharactersFailed`'s `.kb-button` | `GlassButton` |
+| `.kb-roster-class`, the class chips of `ClassCards` and the Turn dialog | `Tag` with the class's tone |
+| `ClassCards`' `radiogroup`, the choice options (`.kb-choice-option[data-kb-chosen]`), the Turn's toggle | `Choice`; chosen is the cyan frame, no glow |
+| A New Character slot | At rest, the frosted face of a resting control (the `control` pane kind: its fill, blur and saturate) under its dashed gold border, so it is glass and not an outline floating on the haze (the design's §2, item 17). `.kb-glass-lit` with `data-kb-tone="ready"`: it lights gold (§8) |
+| The halos on `.kb-roster-panel-name`, `.kb-class-name[data-kb-large]`, `.kb-turn-portrait`, `.kb-turn-portrait-name`, `.kb-turn-name[data-kb-chosen]`, `.kb-preview-post` and `profile-edit.css`'s preview | Gone: atmosphere |
+| The empty roster's own 68px title (`headline` since step 1) | The lockup, at `display` |
+| The wardrobe's `radiogroup` of gear, its facing toggles (`aria-pressed`), `.kb-wardrobe-ctl`, `.kb-wardrobe-card[data-kb-chosen]`'s glow | `Choice` where it is radios; `Tabs as="toggles"`; `GlassButton`; a cyan frame |
+
+**Tests first, red:** the component tests that name the old classes are changed first and fail
+(`engine/ui/characters/Characters.test.tsx`: the selected card has the lit class on its name plate and not on its art;
+the facts are a `dl` from `Stats`; the Turn button is a `GlassButton`). Then `characters.css`, `wardrobe.css` and
+`profile-edit.css` leave `LOOK_PENDING` and the roster's, the new character's, the Turn's and the wardrobe's screens
+leave `REST_PENDING`, and both runs are recorded red before the stylesheets change.
+
+## Task 4. The account's pages
+
+Model: sonnet
+
+**Files:** `engine/ui/account/` (`Settings.tsx`, `SignIn.tsx`, `OpenAccount.tsx`, `ThemePicker.tsx`,
+`appearanceRows.tsx`, `Invites.tsx`, `Barred.tsx`, `account.css`), `engine/ui/conduct/` (`Accept.tsx`, `Report.tsx`,
+`conduct.css`, `report.css`), `engine/ui/contact/contact.css`, `engine/ui/license/license.css`,
+`e2e/boards/11-settings.ts`.
+
+**What:** the reference board's third screen.
+
+| Today | Becomes |
+|---|---|
+| Settings' five sections, one under another, each under its own `h2` (`#kb-settings-account` and the rest) | The same five sections on the same page, each in a `Pane`, with a column of links to them beside the page: `Tabs as="nav" direction="down" mark="location"`, current the section in view |
+| `.kb-acct-row` (a label and its control) | `.kb-glass-stat-row` |
+| `.kb-acct-seg-option` (radios whose chosen face is a neon fill with an 18px glow, 30px on hover) in `appearanceRows.tsx` | `Choice` |
+| `ThemePicker.tsx`'s `radiogroup` of tiles (`.kb-tp-tile:has(> input:checked)`: a glow) | The tile keeps its miniature; chosen is a cyan frame, its name plate lights |
+| The miniature a tile draws (`.kb-tp-big`, `.kb-tp-btn`, in `--tp-*` colors) | A board theme in small: its rules stand in a board section. `.kb-tp-big`'s neon glow goes; `.kb-tp-btn`'s 2px shadow is the board button's own and stays |
+| `Invites.tsx`'s `.kb-glass-cut-panel` | `Pane` |
+| `Barred.tsx`'s and `Accept.tsx`'s own `h1` (`.kb-acct-section-title`) | `PageHead` |
+| `Report.tsx`'s own buttons and its panel | `GlassButton`; `Pane` |
+
+Settings has no side navigation today, and the reference board draws one. The session's choice, which the owner
+confirmed: the column is links to the five sections' anchors, which exist, and every section stays on the
+page, so a search in the page, a link to a section and the keys work as they do now. The current link follows the
+section in view (an `IntersectionObserver` in `Settings.tsx`, no scroll listener). On the phone layout the column is
+a row that scrolls sideways under the page head. Turning the sections into separate views is not done here: it would
+hide four fifths of the page behind a press.
+
+**Tests first, red:** `Settings.test.tsx`: the page has a navigation of five links, each to a section's id, and all five
+sections are in the document at once; `appearanceRows`' tests for the radios' roles are pointed at `Choice`'s markup
+and fail; `Barred`'s and `Accept`'s headings are found inside a `PageHead`. Then `account.css`, `conduct.css`,
+`report.css`, `contact.css` and `license.css` leave `LOOK_PENDING` and the account's screens leave `REST_PENDING`,
+red first.
+
+## Task 5. The log, the Settlement, alerts and the standings
+
+Model: sonnet
+
+**Files:** `engine/ui/log/` (`Log.tsx`, `Settlement.tsx`, `log.css`, `settlement.css`), `engine/ui/alerts/`
+(`Alerts.tsx`, `Toasts.tsx`, `alerts.css`, `toasts.css`), `engine/ui/rankings/` (`Rankings.tsx`, `rankings.css`),
+`engine/ui/events/events.css`, `e2e/boards/12-log.ts`, `09-settlement.ts`, `02-alerts.ts`, `01-board-toasts.ts`,
+`13-rankings.ts`.
+
+**What:**
+
+| Today | Becomes |
+|---|---|
+| The character filters of `Log.tsx`, `Alerts.tsx` and `Settlement.tsx`: `GlassButton`s switched to `primary`, with `aria-pressed` | `Tabs as="toggles"`; the Log's row still scrolls its current tab into view |
+| `Rankings.tsx`'s own class chip and "Yours" (`.kb-rankings-class`, `.kb-rankings-yours`) | `Tag`; a row lights as Season's does |
+| `.kb-settled-line` (a label, an amount) | `Stats` |
+| The Settlement's `.kb-glass-cut-dialog`, the alerts' and the log's panels | `Pane` |
+| A toast (`toasts.css`, a cut of its own over the board) | `Pane solid`: it stands over the board, not the air |
+| **Earned:** `.kb-settled-rank-now` (the new rank), `.kb-settled-pip[data-kb-pip='new']` (the new pip), `.kb-settled-turn-now` (the Turn's new class) | `.kb-glass-earned`: one gold bloom each. The Turn's name keeps its class's color as ink; its bloom is gold, as the owner's answer says |
+| **Atmosphere:** `.kb-settled-now`'s halo, `.kb-settled-rank::after`'s 50px inset wash, `.kb-settled-pip[data-kb-pip='full']`'s glow, `.kb-settled-turn`'s 34px glow | Gone. A full pip is gold paint; the Turn's box is a `Pane` with its class's color as a frame |
+| `.kb-alerts-row[data-kb-new] .kb-alerts-line::before` (a glowing dot) | The dot, in its ink, without the glow |
+
+**Tests first, red:** the three filters' tests are pointed at `Tabs`' `toggles` and fail; `Settlement.test.tsx`: the
+new rank, a new pip and the Turn's class each carry `.kb-glass-earned`, and a full pip and the old rank do not.
+`e2e/glass-rest.spec.ts` on the Settlement's story is the rendered half: its three earned blooms pass and nothing
+else on the screen blurs. Then the five stylesheets leave `LOOK_PENDING` and the screens `REST_PENDING`, red first.
+
+## Task 6. The pages of words
+
+Model: sonnet
+
+**Files:** `engine/ui/guide/` (`Guide.tsx`, `guide.css`, `markers.tsx`), `engine/ui/updates/` (`Updates.tsx`,
+`UpdateArticle.tsx`, `updates.css`, `persona.css`), `engine/ui/welcome/` (`Welcome.tsx`, `welcome.css`),
+`engine/ui/front-door/` (`FrontDoor.tsx`, `front-door.css`), `engine/ui/tips/` (`Spotlight.tsx`, `Tips.tsx`,
+`tips.css`), `tools/check-glass-contrast.mjs`, `tools/test-glass-contrast.mjs`, `e2e/boards/03-updates.ts`.
+
+**What:**
+
+| Today | Becomes |
+|---|---|
+| The Guide's, Updates' and the welcome page's own titles (64px, `headline` since step 1), each with a halo | `PageHead`, at `display` (§17) |
+| Their articles' `.kb-glass-cut-dialog` | `Pane`, `cut="dialog"` |
+| The Guide's contents: a disclosure (`.kb-guide-menu-button`, `aria-expanded`) over a list of links (`.kb-guide-toc`) | It stays a disclosure. The button is a `GlassButton`; each link takes `.kb-glass-lit`; the section being read is cyan ink and a side bar |
+| `markers.tsx`'s `kb-class-chip` | `Tag` |
+| `.kb-guide-section-title`'s halo, the persona's avatar's glow | Gone |
+| The front door's dialog and its `.kb-button` (Sound, `aria-pressed`) | `Pane`; `GlassButton` |
+| The spotlight's panel (`.kb-tips-panel`: the ground laid inside a violet border, over a scrim over the page) | `Pane solid`: it stands over a scrim over a page that can be white, so it is never see-through |
+| `.kb-tips-dim`'s `backdrop-filter` | `.kb-glass-scrim` on the element; its color stays in `tips.css`, mixed at `--kb-glass-strength-dense` |
+| `.kb-tips-ring`'s 26px glow, `.kb-tips-ava`'s, `.kb-tips-go`'s | The ring is a cyan frame; the avatar's glow goes; `.kb-tips-go` and `.kb-tips-button` are `GlassButton`s |
+
+- **The guard reads the scrim.** `tools/check-glass-contrast.mjs`'s `readScrim` reads the scrim's share as a literal
+  percentage in `tips.css`. It learns to read a strength step's name there and take its value from `glass.json`'s
+  `strengths`; a literal percentage is refused, since the tier's check now refuses it too. `OVERLAY_RULES.tips`'s
+  `panel` and `border` follow the pane (its base is `--kb-glass-pane-solid`, its border the edge's brightest token),
+  and the border's 3:1 against the scrim over white is held as today.
+- No word changes. The pages' words are Gabe's and are committed; this task moves none of them
+  (`.claude/skills/gabes-voice/SKILL.md` is not needed for a change that writes nothing he says).
+
+**Tests first, red:** each page's test finds its `h1` inside a `PageHead`; `e2e/glass-layout.spec.ts` holds the three
+titles on one line at 390px and at 200% text, run red by setting one at `display` before the lockup's cap applies.
+In `tools/test-glass-contrast.mjs`: a scrim at a literal 72% fails; a scrim at a step so thin the border falls under
+3:1 fails. Then the six stylesheets leave `LOOK_PENDING` and the screens `REST_PENDING`, red first.
+
+## Task 7. The floats: the Lens, the kit, the play form and the picker
+
+Model: sonnet
+
+**Files:** `engine/ui/cards/` (`Lens.tsx`, `Kit.tsx`, `Visit.tsx`, `PlayActions.tsx`, `PlayForm.tsx`,
+`SetConditions.tsx`, `RewindPoints.tsx`, `Moment.tsx`, `Callout.tsx`, `Forms.tsx`, `config/PostWords.tsx`,
+`lens.css`, `kit.css`, `visit.css`, `play.css`, `moment.css`, `forms.css`, `config/config.css`),
+`engine/ui/reactions/` (`Picker.tsx`, the glass sections of `reactions.css`), `engine/ui/glass/meta-tile.css`,
+`engine/ui/glass/shell.css` (`.kb-float`), `e2e/boards/03-react.ts`, `05-cards.ts`, `08-hold.ts`; and, by hand, the
+instance's `instances/divided-world/ui/present-for-you/present.css`, `hype/hype.css`, `its-curtains/curtains.css`
+and `hot-box/` under the same folder, with their config forms (`ConfigForm.tsx`, `hype/Nodes.tsx`).
+
+**What:** a float stands over the board on its own window of the field (§5), so its frame is a `Pane` from step 2a
+and what is inside it is flat.
+
+| Today | Becomes |
+|---|---|
+| `.kb-float`'s `drop-shadow()` in `--kb-float-glow` | Gone: the pane's edge is what parts a float from the board |
+| The Lens's `tablist` (`Lens.tsx`, its tabs with an icon and a count) | `Tabs as="tablist"`; an item's label may hold the icon and the count; the icon takes `.kb-glass-keyline` |
+| The Lens's own buttons (`.kb-lens-all`, `.kb-lens-compact`, `.kb-lens-fold`) | Each keeps its shape and takes `.kb-glass-lit` |
+| `.kb-lens-row` and `.kb-lens-kind` (rows with a cut corner), `.kb-play-post-frame` (a frame round a post) | Flat, inside the float's pane: each keeps its cut, its line is an edge token, and a row that is a control takes `.kb-glass-lit`. Material is the container's, never the row's (§3) |
+| `.kb-kit-tile` (the kit's tiles, the Lens's actions, the visit's choices): pressed is a 14px glow in the tile's color | The tile keeps its color; pressed is a frame at `--kb-glass-line-frame` in the tile's color; it takes `.kb-glass-lit` |
+| `.kb-lens-compact-chip`, `.kb-play-chip` (`SetConditions.tsx`), `.kb-moment-tag` | `Tag` (`outline`, or the tone it means) |
+| `RewindPoints.tsx`'s `radiogroup`, the play form's choices (`.kb-play-choice-opt`) | `Choice` |
+| The play form's Play: a `primary` with a 28px Salty glow | `GlassButton kind="primary" tone="salty"`: a spend |
+| `.kb-moment-ring`'s `drop-shadow()`, the moment's own buttons | Gone; `GlassButton` |
+| `SetConditions`', `Callout`'s and `PostWords`' `.kb-glass-cut-panel` | `Pane` (`solid` for `Callout`, a bubble off a mark on a post) |
+| The reaction picker's kinds (`.kb-picker-kind`) and its own hovers | `.kb-glass-lit` on each kind |
+| The instance's `.dw-present-tile[data-kb-chosen]` glow and its four config forms' selected rows | A frame; `Choice` or `Tabs` from the engine. The instance imports the engine, never the other way |
+
+`e2e/light.spec.ts` (step 2a) already holds the light on the Lens and the picker; this task must leave it green.
+
+**Tests first, red:** `engine/ui/cards/lens.test.tsx`'s tablist tests are pointed at `Tabs` and fail; `kit.test.tsx`: a
+pressed tile carries the lit class and `aria-pressed`. Then the eight engine stylesheets leave `LOOK_PENDING` and the
+floats' stories leave `REST_PENDING`, red first. The instance's four stylesheets are changed by hand and looked at in
+their stories; no check reads them (§11).
+
+## Task 8. The HUD and the hand
+
+Model: sonnet
+
+**Files:** `engine/ui/frame/Hud.tsx`, `engine/ui/frame/frame.css` (its glass sections), `engine/ui/cards/Hand.tsx`,
+`engine/ui/audio/captions.css`, `engine/ui/presence/presence.css`, the HUD's tests (`engine/ui/frame/hud-*.test.tsx`,
+`hand-modal.test.tsx`), `engine/ui/frame/Hud.board.stories.tsx` and the other HUD stories, `e2e/boards/01-main.ts`,
+`02-phone.ts`, `05-phone.ts`, `04-orbs.ts`.
+
+**What:** the owner called the HUD successful as it is. Its layout, its colors and its shapes do not move. Nothing in
+its bar blurs or follows the pointer: it is on screen the whole time the board is read (§4, §6).
+
+| Today | Becomes |
+|---|---|
+| **Atmosphere:** the glows on `.kb-hud-avatar`, `.kb-hud-name`, `.kb-hud-orbs .kb-orbs-figure`, `.kb-hud-clock-time`, `.kb-hud-menu`, `.kb-hud-hand`, `.kb-hud-door-mark`, `.kb-hud-door-title`, `.kb-hud-plate--door`'s inset wash, each one's phone rule, and the phone's `.kb-hud-alerts` | Gone. The name, the figure and the clock keep their colors as ink |
+| The phone's `.kb-hud-glass` and `.kb-hand-drawer`: a neon glow along the top edge, where the phone has no seam | A top edge in `--kb-glass-edge-hi` at `--kb-glass-line-edge`. The phone's HUD still has no seam (§7) |
+| **A state:** `.kb-hand-armed` (a plate on the ground with a Salty border and a 14px glow, in `Hud.tsx` and `Hand.tsx`) | The plate and its Salty border, without the glow |
+| `@keyframes kb-hud-recast`: the plate's edge flares white with an inset and an outer glow | The edge flares white and cools; no shadow |
+| `.kb-hud-menu` (a dark face, a neon border), `.kb-hud-alerts` | `.kb-glass-lit`: a cyan fill under the pointer or the keys, with the light's shine at its resting place and the bloom |
+| `.kb-hud-hand` (a Salty fill; its hover is `filter: brightness(1.18)` and a wider glow) | A spend: `.kb-glass-lit` with `data-kb-tone="salty"`, filled at rest |
+| `.kb-hud-avatar:hover` (a white edge and a 28px glow), `.kb-hud-orbs:hover` (a soft plate) | The avatar's frame turns `--kb-glass-text-hi` and its name beside it takes the lit ink; the orbs' link takes `.kb-glass-lit` with `data-kb-tone="ready"` |
+| `.kb-hud-class` and `.kb-hud-hidden` (`.kb-glass-skew-tag`) | `Tag`; the class tag that is a button (Turn) is a `Tag` inside its `button`, which takes the lit state |
+| The plates' and the controls' dark fills (`--kb-glass-panel-soft`, `-panel-strong`) | `--kb-glass-pane-solid`, the nearest fill that stays, with no backdrop filter |
+| The hand's drawer (`.kb-hand-drawer`, a dialog) and its own buttons (`.kb-hand-close`, `.kb-hand-empty`, `.kb-hand-pack-button`) | A `Pane`, live to the light (§6); `GlassButton` |
+| `Hand.tsx`'s armed card (`aria-pressed`) | The card is a drawn object and is not touched; its plate is the state above |
+| `.kb-captions-bar`'s 14px glow | Gone |
+| The 20 board-token rules of `frame.css` | Untouched: the board's world |
+
+The lit state on the HUD's controls is a rule, not the light: a control under the pointer takes the fill with the
+shine where the styles rest it. Nothing registers with `useLight` in the bar, and `e2e/light.spec.ts` gains: with the
+pointer moving over the HUD's bar, no element inside it has `--kb-light-x` written on it.
+
+**Tests first, red:** the HUD's tests (`engine/ui/frame/hud-tab.test.tsx`, `hud-recast.test.tsx` and their
+siblings): the class tag is a `Tag`; the Hand has `data-kb-tone="salty"`; the recast mark is still set with a feel on
+and not under Off. `e2e/glass-hover.spec.ts` must stay green on every HUD story at 1440 and at 390: each of the
+avatar, the orbs, Alerts, Menu and Hand still answers a hover. Then `frame.css`, `captions.css` and `presence.css`
+leave `LOOK_PENDING` and the HUD's stories leave `REST_PENDING`, red first.
+
+## Task 9. The Vending Machine's interface
+
+Model: sonnet
+
+**Files:** `engine/ui/vending/Vending.tsx`, `engine/ui/vending/vending.css`, its tests and stories,
+`e2e/boards/07-vending.ts`, the booster packs' manifests.
+
+**What:** the machine's own drawing is the instance's and is a drawn object; the pack and its opening stage are
+objects too (`OBJECTS`). This task is what a player reads and presses around them.
+
+| Today | Becomes |
+|---|---|
+| `.kb-vending-title`'s 30px gold halo | Gone. The title stays its own: its place, its gold, its cap at its column's width. It does not take the lockup |
+| `.kb-vending-buy.kb-glass-button[data-kb-kind]`: a Salty fill, a 26px glow, a brighter mix and 40px on hover | `GlassButton kind="primary" tone="salty"`, with no rule of its own for its color |
+| `.kb-vending-hand`: the same in a link | The same, as a link |
+| `.kb-vending-slot` (a `button` holding a card or a pack; `aria-pressed`) | The slot keeps its shape; its code and price plate takes `.kb-glass-lit`; pressed is a frame in the card's color. The instance's own pressed glow on the slot is its drawing and stays |
+| The list's `.kb-glass-cut-panel`, the wallet's and the empty line's mixes | `Pane`; strength steps |
+| A spent slot's `grayscale(1) brightness(0.45)` | Stays: it is neither a blur nor a shadow |
+
+**Tests first, red:** `Vending.test.tsx`: Buy is a `GlassButton` with `data-kb-tone="salty"`; a slot's plate carries
+the lit class. `e2e/glass-rest.spec.ts` on the Vending story: nothing outside `[data-kb-art]` and the objects blurs,
+which is red today on the title, Buy and Your Hand. Then `vending.css` leaves `LOOK_PENDING` and the screen
+`REST_PENDING`.
+
+## Task 10. The admin's pages and what is left
+
+Model: sonnet
+
+**Files:** `engine/ui/admin/` (`Jobs`, `Machine`, `Queue`, `Trophies`, `Reports`, `WriteUpdate` and their
+stylesheets, `admin-pages.css`, `admin-contact.css`), `engine/ui/glass/` (`Unavailable.tsx`, `unavailable.css`,
+`glass-search.css`, `tooltip.css`, `avatar.css`, `gem.css`, `Link.css`, `spinner.css`), the glass sections of
+`engine/ui/board/move.css`, `engine/ui/frame/unavailable.css`, and every stylesheet still in `LOOK_PENDING`.
+
+**What:** the same table. The admin's pages hold panels (`WriteUpdate.tsx`'s `.kb-glass-cut-dialog`, the queue's and the
+reports' boxes), rows of filters, their own small buttons and `Machine.tsx`'s move tag (`.kb-machine-tag`, a `Tag`), and
+no glow of their own. An admin's screen is not a second look: it takes the parts as every screen does.
+
+**Tests first, red:** the remaining stylesheets leave `LOOK_PENDING` and the remaining screens `REST_PENDING`; the
+run with both lists empty is recorded red before the last files change, and green after.
+
+## Task 11. The old goes
+
+Model: sonnet
+
+**Files:** `tools/check-ui-tokens.mjs`, `tools/test-ui-tokens.mjs`, `e2e/glass-rest.spec.ts`,
+`engine/ui/glass/base.css`, `engine/ui/glass/tokens.css`, `engine/ui/types.ts`, `engine/ui/glass/apply.ts`,
+`instances/divided-world/ui/glass.json`, `tools/check-glass-contrast.mjs`, `e2e/glass-text.ts`,
+`e2e/glass-text-page.ts`, their tests, `engine/ui/characters/ClassChip.tsx`, `engine/ui/glass/border-contrast.ts`,
+the PR.
+
+**What:**
+- `LOOK_PENDING` and `REST_PENDING` are removed with the code that reads them. From here a literal in any tier fails
+  in any glass section, and a glow at rest fails on any glass screen, with no list to add to.
+- `.kb-glass-cut-panel` and `.kb-glass-cut-dialog` are removed from `base.css`, with their forced-colors and focus
+  rules; the four translucent tokens are removed from `tokens.css`, `GlassTheme`, `glassVars`, `glass.json` and the
+  contrast guard's lists. `ClassChip.tsx` is removed.
+- `e2e/glass-text.ts`: `judge`'s "a panel as solid as the calm" branch read those panels. It now passes a line only
+  in a calm, in a pane (blurred or solid), or bare on a dim recipe; `e2e/glass-text-page.ts`'s `panelsOf` and its
+  reading of the cut classes' ring go with it. An opaque well (`--kb-glass-field`, an input's face) is still a
+  backing a line may stand on.
+- `engine/ui/glass/border-contrast.ts`: every text field's edge and every primary's border, in each tone, is held to
+  3:1 against the worst pixel it stands on, as step 2a left the neon's.
+- **The pictures.** `npm run shots -- take screens` and `compare` against step 2a's last sheet; the PR names every
+  screen and the owner reviews the sheet.
+- **The measure.** Step 2a traced one page with three panes. The roster (a pane, a row of cards) and the Vending
+  Machine's page are traced the same way, at the phone's size with the CPU slowed four times and at 1440 with the
+  pointer circling, beside the same trace of main. The fallbacks are step 2a's, in its order, and which was taken, if
+  any, is reported to the owner.
+
+**Tests first, red:** a planted `.kb-glass-cut-panel` in a stylesheet, a planted `var(--kb-glass-panel)` and a
+planted glow each fail the check with the lists gone; `e2e/glass-text.test.ts`: a line on a translucent box that is
+no pane fails where it passed.
+
+## Review focus
+
+- **Written before the parts existed.** Every prop and class of step 2a named here is from its plan. A build that
+  finds a part unlike its plan follows the part; a reviewer checks that no task worked around a part instead of
+  asking.
+- **The readings the owner confirmed** ("What the owner decided for this step"): a spend filled at rest, gold on
+  cyan's model, the Vending Machine's title left its own, a state's light turned to paint, the recast flare without
+  its glow. Each was agreed in words, before a picture of it existed, and is looked at on the picture sheets.
+- **Earned is a short list.** `.kb-glass-earned` is the one way to draw a glow at rest, and three things carry it.
+  The rendered check passes anything that wears the class, so a fourth use is a review question, not a build
+  failure. A screen that reaches for it to mark a state has brought the old glow back.
+- **A strength as a `var()` inside `color-mix()`.** The percentage is a custom property. Every browser the game
+  supports substitutes it, but a mix whose property is missing is an invalid value and the whole declaration is
+  dropped: the fill or the ink falls back to nothing. The tokens have plain defaults for that reason; a mistyped
+  step's name is caught by the check, which reads the names.
+- **An edge that was a state.** The table sends a mixed border to an edge token unless it marked a state. Which of
+  the 94 were states (a neon border at 55% on a chosen row) is a judgment made rule by rule; a chosen thing that
+  lost its mark shows on the picture sheets and nowhere else.
+- **`Tabs` in three forms and `Choice`.** No ARIA role changes in this step, so the accessibility checks should see
+  the same tree. A row that changed role (a filter turned from pressed buttons into tabs) is a defect here even if
+  it reads well.
+- **The HUD under the pointer.** Its controls light by a rule with the light parked. On the board's lightest theme,
+  whether a cyan-filled Menu beside a Salty Hand reads as two different things is looked at, not measured.
+- **Blur, counted.** The roster and the Vending Machine's page are the screens with the most panes; Task 11 measures
+  them. Solid panes (toasts, the spotlight, the HUD) draw no blur.
+- **The guard's scrim.** `readScrim` now reads a step's name and looks its value up. A scrim written any other way
+  must fail the guard, not pass it unread.
+- **The instance's stylesheets** are changed by hand and no check reads them. Its four config forms and their
+  stories are the ones to open.
+- **Between the PRs.** Each of Tasks 3 to 10 leaves the screens of the others in the old look. The order the owner
+  would rather see them land in follows step 2a's list of which look worst in between.

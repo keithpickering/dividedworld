@@ -17,7 +17,7 @@ import type { Instance } from '../../rules/types.ts';
 import { KayfaProvider, type Kayfa } from '../context.tsx';
 import type { Act, PlayMoment, Rewind } from '../data/api.ts';
 import { PlayerProvider } from '../player.tsx';
-import { buildWorld, testGlass, testInstance } from '../test-world.tsx';
+import { buildWorld, renderIn, testGlass, testInstance } from '../test-world.tsx';
 import { createClaims } from './claims.ts';
 import { useCovers } from './obscure.ts';
 import { MomentEffects, nestOrder, PostEffects, VersionEffects } from './Effects.tsx';
@@ -28,6 +28,7 @@ import { RowFoldCtx } from '../thread/fold.tsx';
 import { RowFillCtx } from '../thread/fill.tsx';
 import { PlayProvider, usePlay, type PlayTarget } from './play.tsx';
 import { createPlays, hydrate, playOf } from './plays.ts';
+import { createTallies, type Tallies } from '../thread/tallies.ts';
 import type { CardUi, EffectProps, Obscured, Written } from './types.ts';
 
 /* Every rank a post's registry hands an effect, as `claims.at(key, rank)` is called: the rank an effect really receives. */
@@ -757,5 +758,291 @@ describe('the engine judges the words a cover hides (useJudgedWords)', () => {
     stub();
     mount();
     expect(measured).toEqual([]);
+  });
+});
+
+describe('an effect is given the post\'s counts (EffectProps.tally)', () => {
+  const FAR = '2099-01-02T15:30:00.000Z';
+  const blinded: Instance = { ...instance, cards: [...instance.cards, rules('blind', { veil: 'totals' }), rules('react', { reaction: true, stack: 3 }), rules('quiet')] };
+  const seen: { tally: EffectProps['tally'] | undefined; kinds: EffectProps['localKinds']; renders: number; quiet: number; quietTally: EffectProps['tally'] | undefined; quietKinds: EffectProps['localKinds'] } = { tally: undefined, kinds: undefined, renders: 0, quiet: 0, quietTally: undefined, quietKinds: undefined };
+  const Spy = ({ children, tally, localKinds }: EffectProps): ReactNode => { seen.tally = tally; seen.kinds = localKinds; seen.renders++; return <>{children}</>; };
+  /* A card that does not read the counts: it is never woken by them and is given none. */
+  const Quiet = ({ children, tally, localKinds }: EffectProps): ReactNode => { seen.quiet++; seen.quietTally = tally; seen.quietKinds = localKinds; return <>{children}</>; };
+  const cards = [ui('one', { Effect: Spy, readsTally: true }), ui('quiet', { Effect: Quiet }), ui('react', { Effect: wrap('react') }), ui('blind', { Effect: wrap('blind') })];
+  const blindPlay = (): Act => ({ ...play('blind', 2), payload: { card: 'blind', message: '', config: {}, layer: 2, ends: FAR } });
+  const mount = (store: ReturnType<typeof createPlays>, tallies?: Tallies, world = buildWorld({}, blinded)) => {
+    const kayfa = { api: world, instance: blinded, ui: { cards, glass: testGlass }, settings: {} } as unknown as Kayfa;
+    return <KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'} {...(tallies ? { tallies } : {})}><span data-kb-words>hi</span></PostEffects></PlayerProvider></KayfaProvider>;
+  };
+  const reset = () => { seen.tally = undefined; seen.kinds = undefined; seen.renders = 0; seen.quiet = 0; seen.quietTally = undefined; seen.quietKinds = undefined; };
+
+  test('equal to the store\'s counts for the post, and a merge re-renders it with the new counts', () => {
+    reset();
+    const store = createPlays(); store.add([play('one', 1)]);
+    const tallies = createTallies(); tallies.merge('p1', { fire: 2 }); tallies.merge('other', { fire: 9 });
+    render(mount(store, tallies));
+    expect(seen.tally).toEqual({ fire: 2 });
+    act(() => { tallies.merge('p1', { fire: 3, tea: 1 }); });
+    expect(seen.tally).toEqual({ fire: 3, tea: 1 });
+  });
+
+  test('a merge for another post does not re-render the effect', () => {
+    reset();
+    const store = createPlays(); store.add([play('one', 1)]);
+    const tallies = createTallies(); tallies.merge('p1', { fire: 2 });
+    render(mount(store, tallies));
+    const before = seen.renders;
+    act(() => { tallies.merge('other', { fire: 9 }); });
+    expect(seen.renders).toBe(before);
+  });
+
+  test('an effect whose card does not read the counts is given none and is not re-rendered by a merge on its own post', () => {
+    reset();
+    const store = createPlays(); store.add([play('quiet', 1), play('one', 2)]);
+    const tallies = createTallies(); tallies.merge('p1', { fire: 2 });
+    render(mount(store, tallies));
+    expect(seen.quietTally).toBeNull();
+    const before = { quiet: seen.quiet, reading: seen.renders };
+    act(() => { tallies.merge('p1', { fire: 5 }); });
+    expect(seen.tally).toEqual({ fire: 5 });
+    expect(seen.renders).toBeGreaterThan(before.reading);
+    expect(seen.quiet).toBe(before.quiet);
+  });
+
+  test('an effect that reads the counts is given the post\'s local kinds, from every card\'s plays; one that does not is given none', () => {
+    reset();
+    const store = createPlays();
+    const skull = { ...play('react', 1), id: 'play-skull', payload: { card: 'react', message: '', config: { emoji: '\u{1F480}', quadrant: 'excitedPositive' }, layer: 1 } };
+    store.add([skull, play('one', 2), play('quiet', 3)]);
+    render(mount(store, createTallies()));
+    expect(seen.kinds).toEqual([expect.objectContaining({ emoji: '\u{1F480}', quadrant: 'excitedPositive', play: 'play-skull' })]);
+    expect(seen.quiet).toBeGreaterThan(0);
+    expect(seen.quietKinds ?? []).toEqual([]);
+  });
+
+  test('null with no store', () => {
+    reset();
+    const store = createPlays(); store.add([play('one', 1)]);
+    render(mount(store));
+    expect(seen.tally).toBeNull();
+  });
+
+  test('null under a live blind play for a stranger, though the store holds counts', () => {
+    reset();
+    const store = createPlays(); store.add([play('one', 1), blindPlay()]);
+    const tallies = createTallies(); tallies.merge('p1', { fire: 2 });
+    render(mount(store, tallies));
+    expect(seen.tally).toBeNull();
+  });
+
+  test('the counts under a live blind play for the post\'s author\'s player', async () => {
+    reset();
+    const world = buildWorld({}, blinded);
+    const me = world.seed.account('me');
+    const mask = world.seed.character(me, 'Mask', 'face');
+    world.signInAs(me);
+    const store = createPlays(); store.add([play('one', 1), blindPlay()]);
+    const tallies = createTallies(); tallies.merge('p1', { fire: 2 });
+    const mine: Act = { ...words, character: mask };
+    renderIn(world, <PostEffects plays={store} post={mine} place="thread" nameOf={() => 'x'} tallies={tallies}><span data-kb-words>hi</span></PostEffects>, { instance: blinded, cards });
+    await waitFor(() => expect(seen.tally).toEqual({ fire: 2 }));
+  });
+
+  test('the counts under a live blind play for the reader who cast it, and null for a stranger beside them', async () => {
+    reset();
+    const world = buildWorld({}, blinded);
+    const me = world.seed.account('me');
+    const mask = world.seed.character(me, 'Caster', 'face');
+    world.signInAs(me);
+    const store = createPlays(); store.add([play('one', 1), { ...blindPlay(), character: mask }]);
+    const tallies = createTallies(); tallies.merge('p1', { fire: 2 });
+    /* The post is by someone else (`c1`), so the reader is the caster and not the author. */
+    const view = renderIn(world, <PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'} tallies={tallies}><span data-kb-words>hi</span></PostEffects>, { instance: blinded, cards });
+    await waitFor(() => expect(seen.tally).toEqual({ fire: 2 }));
+    view.unmount();
+    reset();
+    render(mount(store, tallies));
+    expect(seen.tally).toBeNull();
+  });
+
+  test('a blind play whose end passes while the post is on screen: the effect goes from null to the counts', () => {
+    reset();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const world = buildWorld({}, blinded);
+      const store = createPlays();
+      store.add([play('one', 1), { ...blindPlay(), payload: { card: 'blind', message: '', config: {}, layer: 2, ends: new Date(world.now() + 60_000).toISOString() } }]);
+      const tallies = createTallies(); tallies.merge('p1', { fire: 2 });
+      render(mount(store, tallies, world));
+      expect(seen.tally).toBeNull();
+      act(() => { world.clock.advance(61_000); vi.advanceTimersByTime(61_000); });
+      expect(seen.tally).toEqual({ fire: 2 });
+    } finally { vi.useRealTimers(); }
+  });
+
+  test('a moment and a History version are given null', () => {
+    reset();
+    const kayfa = kayfaOf([ui('one', { Effect: Spy, readsTally: true })]);
+    const moment: PlayMoment = { version: words, layers: [{ act: play('one', 1), state: null }], above: [], recorded: true, at: play('one', 1).createdAt };
+    render(<KayfaProvider value={kayfa}><CalloutProvider met={[]}><MomentEffects moment={moment} place="thread" nameOf={() => 'x'} onView={() => {}}><span data-kb-words>hi</span></MomentEffects></CalloutProvider></KayfaProvider>);
+    expect(seen.renders).toBeGreaterThan(0);
+    expect(seen.tally).toBeNull();
+    reset();
+    const plays = [playOf(play('one', 1))!];
+    render(<KayfaProvider value={kayfa}><VersionEffects post={words} version="v1" plays={plays} written={new Map([[plays[0]!.id, { text: 'x' }]])}><span data-kb-words>hi</span></VersionEffects></KayfaProvider>);
+    expect(seen.renders).toBeGreaterThan(0);
+    expect(seen.tally).toBeNull();
+  });
+});
+
+/*
+ * An effect says when it has settled (EffectProps.settling; settling.ts): while any card on a post is busy its content area carries `data-kb-settling`, set from the store's subscription,
+ * so a busy change re-renders no effect. The cards are the engine's own test cards.
+ */
+describe('settling marks the content area', () => {
+  type Say = (busy: boolean) => void;
+  const said: Record<string, Say> = {};
+  const renders: Record<string, number> = {};
+  const seenSettling: Record<string, Set<unknown>> = {};
+  /* An effect that hands its `settling` to the test, and counts its renders. */
+  const busyCard = (key: string): CardUi => ui(key, {
+    Effect: ({ settling, children }: EffectProps) => {
+      renders[key] = (renders[key] ?? 0) + 1;
+      (seenSettling[key] ??= new Set()).add(settling);
+      said[key] = settling;
+      return <div data-kb-wrap={key}>{children}</div>;
+    },
+  });
+  const reset = () => { for (const o of [said, renders, seenSettling] as Record<string, unknown>[]) for (const k of Object.keys(o)) delete o[k]; };
+  const area = (c: HTMLElement) => c.querySelector<HTMLElement>('[data-kb-content-area]')!;
+  const live = (cards: CardUi[], played: string[]) => {
+    reset();
+    const kayfa = kayfaOf(cards);
+    const store = createPlays();
+    store.add(played.map((c, i) => play(c, i + 1)));
+    const mount = (_list: string[]) => {
+      return <KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><div className="kb-act-main" data-kb-content-area><PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'}><span data-kb-words>hi</span></PostEffects></div></PlayerProvider></KayfaProvider>;
+    };
+    return { view: render(mount(played)), store, kayfa, mount };
+  };
+
+  test('no card busy: no mark', () => {
+    const { view } = live([busyCard('one')], ['one']);
+    expect(area(view.container)).not.toHaveAttribute('data-kb-settling');
+  });
+
+  test('one busy marks the area, on the bordered content area\'s own element and not the words\' box', () => {
+    const { view } = live([busyCard('one')], ['one']);
+    act(() => said['one']!(true));
+    expect(area(view.container)).toHaveAttribute('data-kb-settling');
+    expect(area(view.container).classList.contains('kb-act-main')).toBe(true);
+    expect(view.container.querySelector('[data-kb-words-box]')).not.toHaveAttribute('data-kb-settling');
+    expect(view.container.querySelectorAll('[data-kb-settling]')).toHaveLength(1);
+    act(() => said['one']!(false));
+    expect(area(view.container)).not.toHaveAttribute('data-kb-settling');
+  });
+
+  test('two busy then one done keeps it marked', () => {
+    const { view } = live([busyCard('one'), busyCard('two')], ['one', 'two']);
+    act(() => { said['one']!(true); said['two']!(true); });
+    act(() => said['one']!(false));
+    expect(area(view.container)).toHaveAttribute('data-kb-settling');
+    act(() => said['two']!(false));
+    expect(area(view.container)).not.toHaveAttribute('data-kb-settling');
+  });
+
+  test('an effect that unmounts while busy clears its mark', () => {
+    reset();
+    const kayfa = kayfaOf([busyCard('one')]);
+    const store = createPlays();
+    store.add([play('one', 1)]);
+    const tree = (shown: boolean) => <KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><div data-kb-content-area>{shown && <PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'}><span data-kb-words>hi</span></PostEffects>}</div></PlayerProvider></KayfaProvider>;
+    const view = render(tree(true));
+    act(() => said['one']!(true));
+    expect(area(view.container)).toHaveAttribute('data-kb-settling');
+    view.rerender(tree(false));
+    expect(area(view.container)).not.toHaveAttribute('data-kb-settling');
+  });
+
+  test('a busy card whose play leaves clears its own busy answer while the area stays mounted', () => {
+    reset();
+    const kayfa = kayfaOf([busyCard('one'), busyCard('two')]);
+    const having = (...cards: string[]) => { const st = createPlays(); st.add(cards.map((c, i) => play(c, i + 1))); return st; };
+    const tree = (st: ReturnType<typeof createPlays>) => <KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><div data-kb-content-area><PostEffects plays={st} post={words} place="thread" nameOf={() => 'x'}><span data-kb-words>hi</span></PostEffects></div></PlayerProvider></KayfaProvider>;
+    const view = render(tree(having('one', 'two')));
+    const hold = area(view.container);
+    act(() => { said['one']!(true); said['two']!(true); });
+    expect(hold).toHaveAttribute('data-kb-settling');
+    /* The inner card's play leaves: the outer, still busy, keeps the area marked. */
+    view.rerender(tree(having('two')));
+    expect(area(view.container)).toBe(hold);
+    expect(hold).toHaveAttribute('data-kb-settling');
+    /* The last busy card's play leaves: nothing is busy, and the area (still mounted) is clear. */
+    view.rerender(tree(having()));
+    expect(area(view.container)).toBe(hold);
+    expect(hold).not.toHaveAttribute('data-kb-settling');
+  });
+
+  test('with a compose open the words stand in the compose\'s body, and the area is still marked while a card is busy', async () => {
+    reset();
+    const Open = ({ target }: { readonly target: PlayTarget }) => {
+      const p = usePlay();
+      useEffect(() => { p?.openCompose('comp', target); }, []);
+      return null;
+    };
+    const target: PlayTarget = { post: words, title: 't', author: 'a', to: '/x', plays: createPlays(), know: async () => {} };
+    const comp = ui('comp', { Compose: ({ children }) => <div data-kb-compose-fake>{children}</div> });
+    const kayfa = kayfaOf([busyCard('one'), comp]);
+    const store = createPlays();
+    store.add([play('one', 1)]);
+    const view = render(<KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><PlayProvider><div className="kb-act-main" data-kb-content-area><PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'}><span data-kb-words>hi</span></PostEffects></div><Open target={target} /></PlayProvider></PlayerProvider></KayfaProvider>);
+    await vi.waitFor(() => expect(view.container.querySelector('.kb-compose-body')).not.toBeNull());
+    act(() => said['one']!(true));
+    expect(area(view.container)).toHaveAttribute('data-kb-settling');
+    expect(view.container.querySelectorAll('[data-kb-settling]')).toHaveLength(1);
+    act(() => said['one']!(false));
+    expect(area(view.container)).not.toHaveAttribute('data-kb-settling');
+  });
+
+  test('settling is the same function across renders for the same post and card', () => {
+    const { view, mount } = live([busyCard('one')], ['one']);
+    view.rerender(mount(['one']));
+    view.rerender(mount(['one']));
+    expect(seenSettling['one']!.size).toBe(1);
+  });
+
+  test('a busy change re-renders no effect', () => {
+    const { view } = live([busyCard('one'), busyCard('two')], ['one', 'two']);
+    const before = { ...renders };
+    act(() => { said['one']!(true); said['two']!(true); });
+    act(() => { said['one']!(false); said['two']!(false); });
+    expect(renders).toEqual(before);
+    expect(area(view.container)).not.toHaveAttribute('data-kb-settling');
+  });
+
+  test('in a moment it works as it does live', () => {
+    reset();
+    const kayfa = kayfaOf([busyCard('one')]);
+    const moment: PlayMoment = { version: words, layers: [{ act: play('one', 1), state: null }], above: [], recorded: true, at: play('one', 1).createdAt };
+    const view = render(<KayfaProvider value={kayfa}><CalloutProvider met={[]}><div data-kb-content-area><MomentEffects moment={moment} place="thread" nameOf={() => 'x'} onView={() => {}}><span data-kb-words>hi</span></MomentEffects></div></CalloutProvider></KayfaProvider>);
+    expect(area(view.container)).not.toHaveAttribute('data-kb-settling');
+    act(() => said['one']!(true));
+    expect(area(view.container)).toHaveAttribute('data-kb-settling');
+    const before = renders['one'];
+    act(() => said['one']!(false));
+    expect(area(view.container)).not.toHaveAttribute('data-kb-settling');
+    expect(renders['one']).toBe(before);
+    view.unmount();
+  });
+
+  test('in a History version it works as it does live', () => {
+    reset();
+    const kayfa = kayfaOf([busyCard('one')]);
+    const plays = [playOf(play('one', 1))!];
+    const view = render(<KayfaProvider value={kayfa}><div data-kb-content-area><VersionEffects post={words} version="v1" plays={plays} written={new Map([[plays[0]!.id, { text: 'x' }]])}><span data-kb-words>hi</span></VersionEffects></div></KayfaProvider>);
+    act(() => said['one']!(true));
+    expect(area(view.container)).toHaveAttribute('data-kb-settling');
+    act(() => said['one']!(false));
+    expect(area(view.container)).not.toHaveAttribute('data-kb-settling');
   });
 });

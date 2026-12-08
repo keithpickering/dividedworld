@@ -14,6 +14,11 @@ create function pg_temp.expect(ok boolean, what text) returns void language plpg
 begin
   if ok is not true then raise exception '%', what; end if;
 end $$;
+
+-- An arc_for_meeting answer without each beat's `unlockedAt` (0473), for the comparisons that predate it.
+create function pg_temp.without_times(j jsonb) returns jsonb language sql as $$
+  select jsonb_set(j, '{beats}', coalesce((select jsonb_agg(b - 'unlockedAt' order by n) from jsonb_array_elements(j -> 'beats') with ordinality t(b, n)), '[]'::jsonb))
+$$;
 create function pg_temp.refusal(stmt text) returns text language plpgsql as $$
 begin
   execute stmt;
@@ -559,14 +564,17 @@ begin
   -- The Boss's unlocked, unplayed beats with their due state, and what it holds back: the one read the meeting makes. Day 89: `late` (due two days before the end) is unlocked and past its point;
   -- `never` was unlocked by hand in section 13 and has none.
   perform pg_temp.began(89);
-  perform pg_temp.expect(arc_for_meeting('ar-boss', s) = jsonb_build_object('beats', jsonb_build_array(
+  -- Each beat carries `unlockedAt` (0473): the time of the event that unlocked it, which the staff recap's weight reads. The checks below compare the read without it.
+  perform pg_temp.expect((select bool_and(b ->> 'unlockedAt' is not null and (b ->> 'unlockedAt')::timestamptz = (select e.at from arc_beat_events e where e.season = s and e.staff = 'ar-boss' and e.beat = b ->> 'key' and e.event = 'unlocked' order by e.id desc limit 1))
+    from jsonb_array_elements(arc_for_meeting('ar-boss', s) -> 'beats') b), 'a beat carries the time of its unlock: ' || arc_for_meeting('ar-boss', s)::text);
+  perform pg_temp.expect(pg_temp.without_times(arc_for_meeting('ar-boss', s)) = jsonb_build_object('beats', jsonb_build_array(
       jsonb_build_object('key', 'late', 'mini', false, 'due', true), jsonb_build_object('key', 'never', 'mini', false, 'due', false)),
     'heldBack', '[]'::jsonb, 'leadIns', '[]'::jsonb), 'the meeting''s read is not the unlocked, unplayed beats with their due state: ' || arc_for_meeting('ar-boss', s)::text);
   -- Before the due point the same beat is not due; a played beat is not listed; a persona with no arc reads empty.
   perform pg_temp.began(80);
   perform pg_temp.expect((arc_for_meeting('ar-boss', s) -> 'beats' -> 0 ->> 'due')::boolean is false, 'late is due before its point');
   insert into arc_beat_events (season, staff, beat, event) values (s, 'ar-boss', 'never', 'played');
-  perform pg_temp.expect(arc_for_meeting('ar-boss', s) -> 'beats' = '[{"key": "late", "mini": false, "due": false}]'::jsonb, 'a played beat is still listed: ' || (arc_for_meeting('ar-boss', s) -> 'beats')::text);
+  perform pg_temp.expect(pg_temp.without_times(arc_for_meeting('ar-boss', s)) -> 'beats' = '[{"key": "late", "mini": false, "due": false}]'::jsonb, 'a played beat is still listed: ' || (arc_for_meeting('ar-boss', s) -> 'beats')::text);
   perform pg_temp.expect(arc_for_meeting('ar-plain', s) = '{"beats": [], "heldBack": [], "leadIns": []}'::jsonb and arc_for_meeting('nobody', s) = '{"beats": [], "heldBack": [], "leadIns": []}'::jsonb, 'a persona with no arc has beats');
   -- A lapsed beat is not listed either (`rev` lapsed in section 9): the meeting's read and the pass share one definition of a beat's state.
   perform pg_temp.expect(not (arc_for_meeting('ar-boss', s) -> 'beats')::text like '%"rev"%', 'a lapsed beat is listed');

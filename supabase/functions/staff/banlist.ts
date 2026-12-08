@@ -28,6 +28,7 @@ import type { RuleLine } from '../../../engine/system/judgment.ts';
 import type { Models } from '../../../engine/system/model.ts';
 import { tokenCounter } from '../../../engine/system/tokens.ts';
 import type { Trim } from '../../../engine/system/validate.ts';
+import { seeOf } from '../_shared/diary-reads.ts';
 import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { readContext } from '../_shared/pool-read.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
@@ -114,7 +115,7 @@ export async function runBanEntries(db: Db, models: Models, instance: Instance, 
       return { ban: b.ban_act, staff: b.staff, status, source, ...(reason ? { why: reason } : {}), trims, calls };
     };
     let mod = known.get(b.staff);
-    if (!mod) { mod = await learnMod(db, roster, settings, b.staff); known.set(b.staff, mod); }
+    if (!mod) { mod = await learnMod(db, roster, settings, b.staff, seeOf(tuned, clock())); known.set(b.staff, mod); }
     const persona = mod.persona;
     if (!persona) return posted(null, 'the Mod is not on the roster', [], 0);
     if (mod.standing?.office !== 'mod' || !mod.career) return posted(null, 'the persona is not a Mod now', [], 0);
@@ -150,7 +151,7 @@ export async function runBanEntries(db: Db, models: Models, instance: Instance, 
         ({ line, trims } = repairBanLine(out.value));
       } else {
         const frame = banEntryPrompt({
-          persona, office: 'mod', offices: tuned.system.offices, pronouns: mod.pronouns, order: mod.standing.order, career: mod.career, memory: mod.memory, notes: mod.notes, rules,
+          persona, office: 'mod', offices: tuned.system.offices, pronouns: mod.pronouns, order: mod.standing.order, career: mod.career, memory: mod.memory, notes: mod.notes, ...mod.read, rules,
           allowance: mod.standing.allowance, beat: mod.standing.beat, ruleDaysMost: settings.modBots.ruleDaysMost, expiryLeastHours: settings.moveExpiryLeastHours, names: (id) => mod.names[id] ?? 'a character',
           board: { name: b.board_name, premise: b.board_premise ?? '' }, thread: b.thread, title: heard.title, read: heard.read,
           limits: { titleMaxLength: settings.titleMaxLength, postMaxLength: settings.postMaxLength },

@@ -12,6 +12,18 @@
   },
   {
     "files": [
+      "ui/avatars/ontopic-portrait.webp",
+      "ui/avatars/ontopic-square.webp",
+      "ui/avatars/quality-control-portrait.webp",
+      "ui/avatars/quality-control-square.webp"
+    ],
+    "maker": "Keith Pickering",
+    "terms": "layer",
+    "work": "ONTOPIC 5.0 and QC-1000",
+    "note": "Rendered in Blender in December 2026 from Keith Pickering's core model; the render script is in docs/research/2026-12-04-staff-cores/."
+  },
+  {
+    "files": [
       "ui/avatars/fangame-portrait.webp",
       "ui/avatars/fangame-square.webp"
     ],
@@ -125,6 +137,77 @@
     "source": "https://github.com/googlefonts/silkscreen",
     "licenseFile": "OFL.txt",
     "note": "Copyright 2001 The Silkscreen Project Authors, as ui/fonts/OFL.txt names."
+  },
+  {
+    "files": [
+      "ui/fonts/SairaStencilOne-Regular.woff2"
+    ],
+    "maker": "The Saira Stencil Project Authors",
+    "terms": {
+      "name": "SIL Open Font License 1.1",
+      "url": "https://openfontlicense.org"
+    },
+    "work": "Saira Stencil One",
+    "source": "https://github.com/Omnibus-Type/Saira",
+    "licenseFile": "OFL.txt",
+    "note": "Copyright 2019 The Saira Stencil Project Authors, as ui/fonts/OFL.txt names."
+  },
+  {
+    "files": [
+      "ui/fonts/Fredoka-Bold.woff2"
+    ],
+    "maker": "The Fredoka Project Authors",
+    "terms": {
+      "name": "SIL Open Font License 1.1",
+      "url": "https://openfontlicense.org"
+    },
+    "work": "Fredoka",
+    "source": "https://github.com/hafontia/Fredoka-One",
+    "licenseFile": "OFL.txt",
+    "note": "Copyright 2016 The Fredoka Project Authors, as ui/fonts/OFL.txt names."
+  },
+  {
+    "files": [
+      "ui/fonts/Bungee-Regular.woff2"
+    ],
+    "maker": "The Bungee Project Authors",
+    "terms": {
+      "name": "SIL Open Font License 1.1",
+      "url": "https://openfontlicense.org"
+    },
+    "work": "Bungee",
+    "source": "https://github.com/djrrb/Bungee",
+    "licenseFile": "OFL.txt",
+    "note": "Copyright 2023 The Bungee Project Authors, as ui/fonts/OFL.txt names."
+  },
+  {
+    "files": [
+      "ui/fonts/MayroKartRetro-Regular.woff2"
+    ],
+    "maker": "Numerosity",
+    "terms": {
+      "name": "Free for all, in its author's words",
+      "url": "https://www.dafont.com/mayro-kart-retro.font"
+    },
+    "work": "Mayro Kart Retro",
+    "source": "https://www.dafont.com/mayro-kart-retro.font",
+    "licenseFile": "MayroKartRetro-LICENSE.txt",
+    "note": "Its author: \"Font is free for all, though don't blame me if Nintendo sues you.\" It replicates Nintendo's Mario Kart lettering, and Nintendo's marks are not licensed here."
+  },
+  {
+    "files": [
+      "ui/fonts/PT_Sans-Web-Bold.ttf",
+      "ui/fonts/PT_Sans-Web-Regular.ttf"
+    ],
+    "maker": "ParaType Ltd.",
+    "terms": {
+      "name": "SIL Open Font License 1.1",
+      "url": "https://openfontlicense.org"
+    },
+    "work": "PT Sans",
+    "source": "https://github.com/google/fonts/tree/main/ofl/ptsans",
+    "licenseFile": "OFL.txt",
+    "note": "Copyright (c) 2010, ParaType Ltd., with Reserved Font Names \"PT Sans\" and \"ParaType\", as ui/fonts/OFL.txt names. The files are ParaType's own, unmodified, so they keep the reserved name."
   },
   {
     "files": [
@@ -359,5 +442,14 @@
     "terms": "layer",
     "work": "Whoops! sponge sprite sheet",
     "note": "Rendered in Blender from docs/research/2026-11-30-sponge-renders/sponge.py, built from a model script the owner supplied."
+  },
+  {
+    "files": [
+      "ui/throbber/flip.webp"
+    ],
+    "maker": "Divided World",
+    "terms": "layer",
+    "work": "Throbber strip",
+    "note": "Rendered in Blender from ui/throbber/scene.py, which turns the card back's coin (ui/card-back/coin.py)."
   }
 ]

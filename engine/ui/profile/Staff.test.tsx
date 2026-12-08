@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, test } from 'vitest';
 import { seedMoves } from '../board/move-world.ts';
 import { MOVES_LOG_PAGE } from '../data/api.ts';
+import { pageOf, threadHref } from '../thread/pages.ts';
 import { PRONOUN_PRESETS } from '../../rules/pronouns.ts';
 import { buildWorld, renderIn, testInstance } from '../test-world.tsx';
 import { ProfileScreen } from './Profile.tsx';
@@ -384,5 +385,114 @@ describe('a Boss\'s moderation log with a trophy award', () => {
     const table = await log();
     await waitFor(() => expect(table).toHaveTextContent('Log Ann'));
     expect(table).not.toHaveTextContent('a member');
+  });
+});
+
+describe('a staff profile\'s Crowd Response', () => {
+  const DAY = 86_400_000;
+  /** Seven days, newest first by slot: the newest chose Pressing on about a real post, a quiet day and a failed one in the middle. */
+  function week(fake: ReturnType<typeof buildWorld>, w: ReturnType<typeof seedMoves>) {
+    const t = fake.seed.thread(w.general, w.spritey, 'The fangame rule', 'Closed to anything but fangames.');
+    const counts = (n: number) => ({ excitedPositive: n, excitedNegative: 2 * n, calmPositive: 1, boredNegative: 3 });
+    const at = (d: number) => fake.clock.now() - d * DAY;
+    fake.seed.crowdDay('director', { slot: at(0), counts: counts(4), stance: 'doubleDown', about: { act: t.act, thread: t.thread, seq: 1 }, reason: 'You booed the fangame rule. I cannot process why.' });
+    fake.seed.crowdDay('director', { slot: at(1), counts: counts(3), stance: 'listen' });
+    fake.seed.crowdDay('director', { slot: at(2), outcome: 'quiet' });
+    fake.seed.crowdDay('director', { slot: at(3), counts: counts(2), outcome: 'failed' });
+    fake.seed.crowdDay('director', { slot: at(4), counts: counts(2), stance: 'shrug' });
+    fake.seed.crowdDay('director', { slot: at(5), counts: counts(1), stance: 'listen' });
+    fake.seed.crowdDay('director', { slot: at(6), counts: counts(1), stance: 'shrug' });
+    fake.seed.crowdDay('director', { slot: at(9), counts: counts(9), stance: 'shrug' });
+    return t;
+  }
+  const section = () => screen.findByRole('group', { name: 'Crowd Response' });
+
+  test('shows the stance by the instance\'s label, the reason in quotes and a link to the post it was about', async () => {
+    let t!: ReturnType<typeof week>;
+    open('director', (f, w) => { t = week(f, w); });
+    const region = await section();
+    const stance = await within(region).findByRole('group', { name: 'Latest stance' });
+    expect(stance).toHaveTextContent('Pressing on');
+    expect(stance).toHaveTextContent('\u201cYou booed the fangame rule. I cannot process why.\u201d');
+    expect(stance.querySelector('em')).toHaveTextContent('You booed the fangame rule');
+    const about = within(stance).getByRole('link', { name: /post #1/u });
+    expect(about).toHaveAttribute('href', threadHref(t.thread, pageOf(1, 20), 1));
+  });
+
+  test('lists seven days of history, a quiet day as "Quiet day" and a failed one as "No new stance"', async () => {
+    open('director', week);
+    const history = await within(await section()).findByRole('table', { name: 'The last 7 days' });
+    const body = within(history).getAllByRole('row').filter((r) => r.parentElement?.tagName === 'TBODY');
+    expect(body).toHaveLength(7);
+    expect(body[0]).toHaveTextContent('Pressing on');
+    expect(body[1]).toHaveTextContent('Hearing it out');
+    expect(body[2]).toHaveTextContent('Quiet day');
+    expect(body[3]).toHaveTextContent('No new stance');
+    expect(body[4]).toHaveTextContent('Shrugging it off');
+    expect(within(history).getAllByText('Quiet day')).toHaveLength(1);
+  });
+
+  test('names the history by its real length, singular at one, and gives a day with no post named a word for a screen reader', async () => {
+    open('director', (f) => {
+      f.seed.crowdDay('director', { slot: f.clock.now(), counts: { excitedPositive: 1, excitedNegative: 0, calmPositive: 0, boredNegative: 0 }, stance: 'listen' });
+    });
+    const one = await within(await section()).findByRole('table', { name: 'The last day' });
+    expect(within(await section()).getByRole('columnheader', { name: 'Last 1 day' })).toBeInTheDocument();
+    expect(within(one).getByText('None named')).toBeInTheDocument();
+    cleanup();
+    open('director', (f) => {
+      f.seed.crowdDay('director', { slot: f.clock.now(), outcome: 'quiet' });
+      f.seed.crowdDay('director', { slot: f.clock.now() - DAY, outcome: 'quiet' });
+      f.seed.crowdDay('director', { slot: f.clock.now() - 2 * DAY, outcome: 'failed' });
+    });
+    const three = await within(await section()).findByRole('table', { name: 'The last 3 days' });
+    expect(within(await section()).getByRole('columnheader', { name: 'Last 3 days' })).toBeInTheDocument();
+    const dashes = within(three).getAllByText('None');
+    expect(dashes.length).toBeGreaterThan(0);
+    for (const d of dashes) expect(d).toHaveClass('kb-visually-hidden');
+  });
+
+  test('says the ringed dot is the latest written day with reactions', async () => {
+    open('director', week);
+    expect(await within(await section()).findByText(/The ringed dot is the latest written day with reactions\./u)).toBeInTheDocument();
+  });
+
+  test('draws the compass as a named image and the counts as a captioned table, one row per quadrant', async () => {
+    open('director', week);
+    const region = await section();
+    const compass = await within(region).findByRole('img');
+    expect(compass).toHaveAccessibleName(/crowd/iu);
+    expect(compass.getAttribute('aria-label')).toMatch(/negative and excited|positive and excited|mixed and excited/u);
+    const counts = within(region).getByRole('table', { name: /reactions/iu });
+    expect(counts.querySelector('caption')).not.toBeNull();
+    expect(within(counts).getAllByRole('rowheader').map((h) => h.textContent)).toEqual(['Hype', 'Heat', 'Calm', 'Groan']);
+    /* The quiet and the failed day draw no dot: five written days, the latest a ring, four older dots (the path skips none of the written ones). */
+    expect(compass.querySelectorAll('[data-kb-dot]')).toHaveLength(5);
+    expect(compass.querySelectorAll('[data-kb-dot="latest"]')).toHaveLength(1);
+    expect(compass.querySelectorAll('[data-kb-dot] title')).toHaveLength(5);
+  });
+
+  test('says so plainly, and as the record, when there is nothing yet; and notes whose words the quotes are', async () => {
+    const { fake } = open('director');
+    expect(await within(await section()).findByText('No crowd response yet.')).toBeInTheDocument();
+    cleanup();
+    const { w } = open('director', week);
+    void w;
+    expect(await screen.findByText(/The counts and stances are a plain record\. The quoted words are The Director speaking, in character, and may bluff\./u)).toBeInTheDocument();
+    expect(fake).toBeTruthy();
+  });
+
+  test('says plainly that it could not be read, out of character', async () => {
+    const { fake } = open('director', (f) => { f.staffCrowd = () => Promise.reject(new Error('down')); });
+    expect(await screen.findByText('The crowd response could not be loaded. Reload the page to try again.')).toBeInTheDocument();
+    expect(fake).toBeTruthy();
+  });
+
+  test('is on no player\'s profile', async () => {
+    open('spritey', week);
+    await screen.findByRole('heading', { level: 1, name: 'Spritey' });
+    await waitFor(() => expect(screen.getByRole('table', { name: 'About Spritey' })).toHaveTextContent('Threads spun'));
+    expect(screen.queryByRole('group', { name: 'Crowd Response' })).toBeNull();
+    expect(screen.queryByText('Crowd Response')).toBeNull();
   });
 });

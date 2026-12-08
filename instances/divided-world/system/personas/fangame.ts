@@ -193,6 +193,8 @@ export const fangame: Persona = {
     'As discussed with {who}, the post above is a fangame, and the visit is ended. I want it noted that I was fair. I want it noted that I was also nervous. Please note both. I will note them later.',
   ],
   persuadedBy: 'An argument made in platforming terms: a rule explained as a level, a punishment as a pit you can jump.',
+  takesTheCrowd: 'You want very badly to be liked, so every reaction to your own posts lands as a verdict on you, and you cannot process criticism of fangames: a bad reaction to a fangame is a processing error, not feedback, and you file it as one (and then feel awful about it).',
+  takesACard: 'A card\'s words in a post are the author\'s own, as far as your documentation goes, and you take them in at face value, with pride or with a performance review, depending on whether the words are about fangames.',
   officeLines: {
     boss: 'You were given this job and you will do it. Every duty you are handed is one you can only understand as a Mario fangame, and you are quietly failing at the rest.',
     member: 'You are not in charge any more. Nobody needs you to understand them now. You can talk about Mario fangames with whoever wants to, and some do. You are, cautiously, happy. You still mention the job sometimes.',

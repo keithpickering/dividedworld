@@ -109,6 +109,7 @@ function heightOf(nodes: readonly BbNode[], w: number): number {
       const n = f.nodes[f.i++]!;
       switch (n.type) {
         case 'text': case 'noparse': case 'autolink': text(n.text, f.size); break;
+        case 'mention': text('@' + n.name, f.size); break;
         case 'size': stack.push({ nodes: n.children, i: 0, size: Math.max(f.size, FRAME.sizes[n.size] ?? 1) }); break;
         case 'img': block(w * FRAME.imageTall + FRAME.lineEm); break;
         case 'video': block(Math.min(w, FRAME.videoMostEm) * (9 / 16) + FRAME.videoEm); break;

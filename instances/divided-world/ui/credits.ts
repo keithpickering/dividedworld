@@ -8,6 +8,7 @@ import type { LicenseCredit } from '../../../engine/ui/types.ts';
 import licenses from '../licenses.json' with { type: 'json' };
 import sounds from './sounds/sounds.json' with { type: 'json' };
 import backArt from './card-back/art.json' with { type: 'json' };
+import throbberArt from './throbber/art.json' with { type: 'json' };
 import boosterArt from './packs/booster/art.json' with { type: 'json' };
 import starterArt from './packs/starter/art.json' with { type: 'json' };
 import { HOT_DEBATE_CREDIT } from './hot-debate-credit.ts';
@@ -39,7 +40,7 @@ const fromRows = (rows: readonly Row[]): LicenseCredit[] => {
 
 /** The art.json files that share a maker and terms, as one credit. Only terms that name a URL are credited; art offered without other terms is the instance's own. */
 const ART = import.meta.glob<Art>('./cards/*/art.json', { eager: true, import: 'default' });
-const artFiles: readonly Art[] = [...Object.values(ART), backArt, boosterArt, starterArt];
+const artFiles: readonly Art[] = [...Object.values(ART), backArt, throbberArt, boosterArt, starterArt];
 const fromArt = (): LicenseCredit[] => {
   const groups = new Map<string, LicenseCredit>();
   for (const a of artFiles) {

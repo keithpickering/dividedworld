@@ -8,17 +8,19 @@
  * board's layout is fixed in px (engine/ui/glass/board.test.tsx); 18-phone holds the same.
  */
 import type { BoardManifest } from '../../board-match.ts';
+import { houseInks } from '../../house-masthead.ts';
 
 const manifest: BoardManifest = {
   board: '2026-11-06-board-look/17-cannot-display',
+  inks: houseInks,
   size: { width: 1440, height: 1000 },
   build: { story: 'boards-17-cannot-display--cannot-display-page' },
   landmarks: [
-    { id: 'sheet', role: 'group', name: 'The page cannot be displayed', type: false },
-    { id: 'title', role: 'heading', name: 'The page cannot be displayed', buildSize: 18.7501 },
-    { id: 'try-again', role: 'button', name: 'Try again' },
-    { id: 'index', role: 'link', name: 'back to the index' },
-    { id: 'address', role: 'text', name: 'Cannot load dw.gripe/t/3f2a9c1e' },
+    { id: 'sheet', role: 'group', name: 'The page cannot be displayed', type: false, buildShift: { y: 14.56 } },
+    { id: 'title', role: 'heading', name: 'The page cannot be displayed', buildSize: 18.7501, buildShift: { y: 14.56 } },
+    { id: 'try-again', role: 'button', name: 'Try again', buildShift: { y: 14.25 } },
+    { id: 'index', role: 'link', name: 'back to the index', buildShift: { y: 14.25 } },
+    { id: 'address', role: 'text', name: 'Cannot load dw.gripe/t/3f2a9c1e', buildShift: { y: 14.25 } },
   ],
 };
 

@@ -100,7 +100,11 @@ export const framingArgs = (draft: string): [readonly string[]] | [] => { const 
  */
 export function quoteText(draft: string, act: string, body: string, selected = false): string {
   const lead = draft === '' || draft.endsWith('\n') ? draft : `${draft}\n`;
-  return `${lead}[quote=${act}]${selected ? asTyped(body) : body}[/quote]\n`;
+  /* A whole post's markup stays live, so whatever it leaves open to the end of its words (an inline spoiler reads the wrapper's closer as text) is closed first, innermost out, and the quote holds exactly the post's words. */
+  const unclosed: string[] = [];
+  if (!selected) parse(body, undefined, undefined, undefined, unclosed);
+  const ends = unclosed.map((name) => `[/${name}]`).join('');
+  return `${lead}[quote=${act}]${selected ? asTyped(body) : body}${ends}[/quote]\n`;
 }
 
 /**

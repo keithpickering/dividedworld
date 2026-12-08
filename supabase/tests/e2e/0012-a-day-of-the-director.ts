@@ -27,7 +27,7 @@ import type { Instance } from '../../../engine/rules/types.ts';
 
 const quiet: Instance = { ...instance, system: { ...instance.system, feeds: [] } };
 const BOSS = instance.system.firstBoss;
-const tiers = { strong: 'claude-opus-5-5', light: 'claude-haiku-5-5' };
+const tiers = { strong: 'claude-opus-5-5', steady: 'claude-sonnet-5-5', light: 'claude-haiku-5-5' };
 
 test('a rename is queued, lands, is met by three characters and ends, and the next meeting is told who met it', async (t) => {
   const db = psqlDb();

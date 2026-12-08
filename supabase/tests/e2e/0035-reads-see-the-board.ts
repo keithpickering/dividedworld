@@ -17,7 +17,7 @@ import { instance } from '../../functions/_shared/instance.ts';
 import { models } from '../../functions/_shared/models/index.ts';
 import { ledgerWriter } from '../../functions/_shared/models/ledger.ts';
 
-const tiers = { strong: 'claude-opus-5-5', light: 'claude-haiku-5-5' };
+const tiers = { strong: 'claude-opus-5-5', steady: 'claude-sonnet-5-5', light: 'claude-haiku-5-5' };
 const QC = instance.system.roster.find((p) => p.key === 'quality-control')!;
 const ORIGIN_BODY = 'My Plumber Platformer hack has two world one endings. Which one should ship?';
 const QUESTION = 'Which ending ships?';

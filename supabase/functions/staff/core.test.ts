@@ -6,6 +6,7 @@ import { instance as realInstance } from '../_shared/instance.ts';
 import { placeholderWorld } from '../../../instances/divided-world/system/fixtures/index.ts';
 import type { Instance as WorldInstance } from '../../../engine/rules/types.ts';
 
+import { modPrompt } from '../../../engine/system/judgment.ts';
 const dividedWorld: WorldInstance = placeholderWorld(realInstance);
 import { AnswerRejected, LedgerWriteFailed, PromptTooLong, models as realModels } from '../_shared/models/index.ts';
 import { ProviderRefusal } from '../_shared/models/transport.ts';
@@ -93,7 +94,8 @@ function fakeDb(w: World = {}) {
         case 'rules_in_force': return [{ board: GAMES, number: 2, predicate: 'noDoublePost', param: null, band: 'moderate' }, { board: null, number: 1, predicate: 'noAllCaps', param: null, band: 'minor' }] as T;
         case 'staff_career': return { led: [], offices: [{ office: 'mod', since: '2026-10-01T00:00:00Z', until: null, cause: 'seed' }] } as T;
         case 'staff_memory_latest': return null as T;
-        case 'staff_memory_at': return null as T;
+        case 'staff_diary': case 'staff_loose_ends': return [] as T;
+        case 'staff_day_last': case 'staff_memory_at': return null as T;
         case 'staff_notes_recent': return ['Games gets bumped.'] as T;
         case 'character_faces': return {} as T;
         case 'pool_read': {
@@ -570,7 +572,7 @@ test('through the real model layer: each call is a ledger row naming the filing 
     return reply(JSON.stringify({ words: 'Back from a bad connection.' }));
   }) as unknown as typeof globalThis.fetch;
   const models = realModels((n) => ({ ANTHROPIC_API_KEY: 'sk-test' } as Record<string, string>)[n], async (row) => { rows.push(row); }, {
-    tiers: { strong: 'claude-opus-5-5', light: 'claude-haiku-5-5' }, oldVoice: { window: 1024, count: (t: string) => t.length }, fetch, sleep: async () => {},
+    tiers: { strong: 'claude-opus-5-5', steady: 'claude-sonnet-5-5', light: 'claude-haiku-5-5' }, oldVoice: { window: 1024, count: (t: string) => t.length }, fetch, sleep: async () => {},
   });
   const out = await runFilings(d.db, models, dividedWorld, SLOT, clock);
   assert.ok(out.status === 'ok');
@@ -627,6 +629,8 @@ test('the groups are read once per Mod per run, and again after a move is queued
 
 /* ------------------------------------------------------------------------------- the Mod's own pronouns and the names it is shown ---- */
 
+const SEE = { now: Date.parse('2026-11-27T10:00:00Z'), seen: () => null };
+
 test('learnMod: a persona\'s own pronouns are its file\'s, else settings.pronouns, else it/its; a memory opinion\'s name is tagged from character_faces and cut before the tag', async () => {
   const she = { subject: 'she', object: 'her', determiner: 'her', possessive: 'hers', reflexive: 'herself', plural: false };
   const OPINED = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
@@ -637,7 +641,8 @@ test('learnMod: a persona\'s own pronouns are its file\'s, else settings.pronoun
         case 'mod_standing': return { office: 'mod', allowance: 1, order: null, beat: [] } as T;
         case 'staff_career': return { led: [], offices: [] } as T;
         case 'staff_memory_latest': return { hobby: { name: 'h', since: 's', from: 'f' }, opinions: [{ character: OPINED, score: 1, note: 'n' }], grudges: [], wheelhouse: [], realWorld: [], marks: [] } as T;
-        case 'staff_memory_at': return null as T;
+        case 'staff_diary': case 'staff_loose_ends': return [] as T;
+        case 'staff_day_last': case 'staff_memory_at': return null as T;
         case 'staff_notes_recent': return [] as T;
         case 'character_faces': return { [OPINED]: { name: LONG, pronouns: null } } as T;
         default: throw new Error(`unexpected ${fn}`);
@@ -647,11 +652,11 @@ test('learnMod: a persona\'s own pronouns are its file\'s, else settings.pronoun
   const base = dividedWorld.system.roster[0]!;
   const pool = dividedWorld.settings.pool;
   const withOwn = (own: unknown) => [{ ...base, pronouns: own }] as unknown as typeof dividedWorld.system.roster;
-  assert.deepEqual((await learnMod(db, withOwn(undefined), { pool, pronouns: she }, base.key)).pronouns, she, 'settings.pronouns');
-  const known = await learnMod(db, withOwn(undefined), { pool }, base.key);
+  assert.deepEqual((await learnMod(db, withOwn(undefined), { pool, recap: dividedWorld.settings.recap, pronouns: she }, base.key, SEE)).pronouns, she, 'settings.pronouns');
+  const known = await learnMod(db, withOwn(undefined), { pool, recap: dividedWorld.settings.recap }, base.key, SEE);
   assert.equal(known.pronouns.subject, 'it', 'the engine\'s it-set');
   assert.equal(known.names[OPINED], `${'L'.repeat(60)} (it/its)`, 'cut to 60 before the tag, the missing profile taking the default');
-  const tagged = await learnMod(db, withOwn(undefined), { pool, pronouns: she }, base.key);
+  const tagged = await learnMod(db, withOwn(undefined), { pool, recap: dividedWorld.settings.recap, pronouns: she }, base.key, SEE);
   assert.equal(tagged.names[OPINED], `${'L'.repeat(60)} (she/her)`);
 });
 
@@ -708,4 +713,49 @@ test('a Mod\'s landing line reaches apply_mod_move, trimmed to 280 and recorded 
   const e = fakeDb({ visits: [due(V1, P1)] });
   await run(e, fakeModels(() => ({ words: 'Filed.', move: move() })));
   assert.equal((e.of('apply_mod_move')[0]!.move as { line: unknown }).line, null, 'no line is sent as null: the stock line stands in');
+});
+
+test('learnMod: the diary, loose ends and the last recap are read; the notes since its write time; the diary\'s characters\' faces; and a persona with no row reads none', async () => {
+  const act = { kind: 'post', character: 'c-ann', name: 'Ann', staff: false, thread: 't-1', title: 'Best kart?', seq: 4, at: '2026-11-03T12:00:00.000Z', text: 'Rainbow Road is overrated.' };
+  const row = {
+    days: [{ slot: '2026-11-03T22:00:00.000Z', stance: 'listen', about: null, reason: 'They booed.', feeling: null, items: [{ line: 'Ann teased me.', act }] }],
+    loose: [{ act: 'a-77', line: 'Why is the road loved?', raisedAt: '2026-11-01T00:00:00.000Z', carried: 3, newest: null, lastDay: false }],
+    last: { until: '2026-11-03T22:00:00.000Z', at: '2026-11-03T22:05:00.000Z' },
+  };
+  const calls: { fn: string; args: Record<string, unknown> }[] = [];
+  const dbOf = (has: boolean): Db => ({
+    async rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
+      calls.push({ fn, args });
+      switch (fn) {
+        case 'mod_standing': return { office: 'mod', allowance: 1, order: null, beat: [] } as T;
+        case 'staff_career': return { led: [], offices: [] } as T;
+        case 'staff_memory_latest': return null as T;
+        case 'staff_diary': return (has ? row.days : []) as T;
+        case 'staff_loose_ends': return (has ? row.loose : []) as T;
+        case 'staff_day_last': return (has ? row.last : null) as T;
+        case 'staff_notes_recent': return (has ? [{ at: '2026-11-03T20:00:00.000Z', text: 'OLD' }, { at: '2026-11-04T08:00:00.000Z', text: 'NEW' }].filter((n) => n.at > String(args.since)).map((n) => n.text) : ['EVERYTHING']) as T;
+        case 'character_faces': return { 'c-ann': { name: 'Ann', pronouns: null } } as T;
+        default: throw new Error(`unexpected ${fn}`);
+      }
+    },
+  });
+  const roster = dividedWorld.system.roster;
+  const key = roster[0]!.key;
+  const settings = { pool: dividedWorld.settings.pool, recap: dividedWorld.settings.recap };
+  const see = { now: Date.parse('2026-11-04T10:00:00Z'), seen: () => null };
+  const has = await learnMod(dbOf(true), roster, settings, key, see);
+  assert.deepEqual(has.notes, ['NEW'], 'a note from before the last recap is not read');
+  assert.equal(has.read.diary.length, 1);
+  assert.equal(has.read.looseEnds.length, 1);
+  assert.equal(has.read.takesACard, roster[0]!.takesACard);
+  assert.deepEqual(calls.find((c) => c.fn === 'staff_diary')!.args, { of_staff: key, days: settings.recap.diaryDays, at: '2026-11-04T10:00:00.000Z' });
+  assert.deepEqual(calls.find((c) => c.fn === 'staff_loose_ends')!.args, { of_staff: key, at: '2026-11-04T10:00:00.000Z', days: settings.recap.looseEndDays });
+  assert.deepEqual((calls.find((c) => c.fn === 'character_faces')!.args.ids as string[]), ['c-ann'], 'the diary\'s character');
+  assert.equal(has.names['c-ann'], 'Ann (it/its)');
+  const text = modPrompt({ ...has.read, notes: has.notes, persona: has.persona!, office: 'mod', offices: dividedWorld.system.offices, pronouns: has.pronouns, order: null, memory: null, career: { led: [], offices: [] }, rules: [], allowance: 0, beat: [], ruleDaysMost: 7, expiryLeastHours: 1, names: (id) => has.names[id] ?? 'someone' });
+  for (const w of ['Your diary. Each entry', 'Rainbow Road is overrated.', 'What you have left hanging:', 'Why is the road loved?', 'Your stance toward the crowd since', 'How you take words a card put in a post: ', 'Your notes since your last diary entry.']) assert.ok(text.includes(w), w);
+  const none = await learnMod(dbOf(false), roster, settings, key, see);
+  assert.deepEqual(none.notes, ['EVERYTHING']);
+  assert.deepEqual([none.read.diary, none.read.looseEnds], [[], []]);
+  assert.equal(calls.filter((c) => c.fn === 'staff_notes_recent').at(-1)!.args.since, null);
 });

@@ -15,6 +15,7 @@
  * rule above on that element (the engine never names an instance's classes; an instance marks its own markup):
  *   data-kb-quotable="shown"   words the post shows although they are aria-hidden (a layer that replaces the words under it, such as
  *                              a strip of label tape bearing its replacement): read.
+ *   data-kb-quotable="gap"    words the post draws that are not its own words to quote (a mention's drawn name): skipped, as one gap between the words either side.
  *   data-kb-quotable="hidden"  chrome or words the post does not show as its own (a control, a face label, the words a layer covers,
  *                              an older version drawn inside the same article): skipped, and a selection that starts or ends in one
  *                              is no selection of the post.
@@ -24,6 +25,7 @@ import { createPortal } from 'react-dom';
 import type { Act } from '../data/api.ts';
 import { coveredAt, coversOfBody } from '../cards/obscure.ts';
 import { shownWords } from '../cards/shown.ts';
+import { BoardButton } from '../button/BoardButton.tsx';
 
 export interface Selected {
   /** The post body the selection lies in. */
@@ -161,14 +163,14 @@ export function SelectionQuote({ actOf, quote }: {
 
   if (!offer) return null;
   return createPortal(
-    <button
-      type="button" className="kb-button kb-selection-quote" aria-label="Quote the selected text" data-kb-size="small" style={{ left: offer.x, top: offer.y }}
+    <BoardButton
+      glyph="quote" type="button" className="kb-selection-quote" aria-label="Quote the selected text" size="small" style={{ left: offer.x, top: offer.y }}
       onMouseDown={(e) => e.preventDefault()} onPointerDown={() => { pressing.current = true; }} onPointerUp={() => { pressing.current = false; }}
       onPointerCancel={() => { pressing.current = false; }} onPointerLeave={() => { pressing.current = false; }}
       onClick={press}
     >
       Quote
-    </button>,
+    </BoardButton>,
     document.body,
   );
 }

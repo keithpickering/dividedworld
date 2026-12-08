@@ -7,7 +7,7 @@ import './persona.css';
 export function PersonaMark({ name, picture }: { readonly name: string; readonly picture: string | undefined }) {
   return (
     <span className="kb-updates-ava" aria-hidden="true">
-      {picture !== undefined ? <img src={picture} alt="" /> : <span className="kb-updates-ava-none">{name.slice(0, 1)}</span>}
+      {picture !== undefined ? <img src={picture} alt="" /> : <span className="kb-updates-ava-none kb-glass-display-face">{name.slice(0, 1)}</span>}
     </span>
   );
 }

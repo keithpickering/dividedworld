@@ -12,6 +12,8 @@
  * rule above on that element (the engine never names an instance's classes; an instance marks its own markup):
  *   data-kb-quotable="shown"   words the post shows although they are aria-hidden (a layer that replaces the words under it, such as
  *                              a strip of label tape bearing its replacement): read.
+ *   data-kb-quotable="gap"    words the post draws that are not its own words to quote (a mention: the character's CURRENT name, which the post's source cannot know): skipped and
+ *                              written as one gap, as a picture is (by a quote, `reader` 'quote', the default; a copy, `reader` 'copy', reads its words like any other, the name the reader sees), and a selection that starts or ends in one is still a selection of the post.
  *   data-kb-quotable="hidden"  chrome or words the post does not show as its own (a control, a face label, the words a layer covers,
  *                              an older version drawn inside the same article): skipped, and a selection that starts or ends in one
  *                              is no selection of the post.
@@ -21,13 +23,15 @@ import { unitCovered, wordCovered, type CoveredAt } from './judge.ts';
 const SKIPPED = '[aria-hidden="true"], [hidden], [inert], .kb-visually-hidden, .kb-lens, cite.kb-quote-from, script, style, template, img, svg, video, iframe, audio, canvas';
 /** What a renderer marked an element as: see the contract above. */
 const quotable = (el: Element) => el.getAttribute('data-kb-quotable');
+/** What a post draws that is not words, and so stands between the words on either side of it. */
+const MEDIA = 'img, svg, video, iframe, audio, canvas';
 const BLOCKS = new Set(['P', 'DIV', 'LI', 'UL', 'OL', 'BLOCKQUOTE', 'PRE', 'HR', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'TABLE', 'TR', 'DETAILS', 'SUMMARY']);
 
 /**
  * The shown words of `range` inside `body`. With a `judge` (where a card's cover is, in viewport px) a word covered at its box's center row, half or more of it, is left out too, as a skipped element is: the word
  * and the spaces after it go, so no double space is left and a line break stays (docs/plans/2026-11-29-obstacles-block-what-they-cover-design.md, section 2.3).
  */
-export function shownWords(body: HTMLElement, range: Range, judge?: CoveredAt): string {
+export function shownWords(body: HTMLElement, range: Range, judge?: CoveredAt, reader: 'quote' | 'copy' = 'quote'): string {
   let out = '';
   /* True while the last thing written is a line break the walk made itself (a block edge), not one the player typed. */
   let fresh = false;
@@ -52,6 +56,8 @@ export function shownWords(body: HTMLElement, range: Range, judge?: CoveredAt): 
       });
       /* A line the walk started begins at its first word: the space a skipped element left behind is not the line's. Words as typed keep
          their spaces, and so does everything in preformatted text. */
+      /* Words the judge left out of this node, all of them, are a skipped stretch like a skipped element: the spaces beside them are one gap. */
+      if (judge && part === '' && data.slice(from, n === range.endContainer ? range.endOffset : data.length).trim() !== '') skipped = true;
       const keep = (!fresh && !(skipped && /[ \t]$/u.test(out))) || n.parentElement?.closest('pre') != null;
       const add = keep ? part : part.replace(/^[ \t]+/u, '');
       if (add !== '') { out += add; fresh = false; skipped = false; }
@@ -61,7 +67,18 @@ export function shownWords(body: HTMLElement, range: Range, judge?: CoveredAt): 
     const el = n as Element;
     const mark = quotable(el);
     if (!range.intersectsNode(el)) return;
-    if (mark === 'hidden' || (mark !== 'shown' && el.matches(SKIPPED))) { skipped = true; return; }
+    if (mark === 'gap' && reader === 'quote') {
+      /* A mention is one separator and none of its words in the post's own text (`quoteSource`, bbcode/quoted.ts), so it is one gap here: the name it is drawn with is not read. */
+      if (out !== '' && !/\s$/u.test(out)) out += ' ';
+      skipped = true;
+      return;
+    }
+    if (mark === 'hidden' || (mark !== 'shown' && el.matches(SKIPPED))) {
+      /* A picture or a video is a gap between the words either side of it, as it is in the post's own text (`quoteSource`, bbcode/quoted.ts: one separator), so "a" and "b" around one are never read as "ab". */
+      if (mark !== 'hidden' && el.matches(MEDIA) && out !== '' && !/\s$/u.test(out)) out += ' ';
+      skipped = true;
+      return;
+    }
     if (el.tagName === 'BR') { out += '\n'; fresh = false; return; }
     const block = BLOCKS.has(el.tagName);
     if (block) line();

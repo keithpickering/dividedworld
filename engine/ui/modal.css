@@ -1,4 +1,6 @@
 /* The modal's bar: its title and its Close, over the box base.css draws. */
+/* world: board */
+
 .kb-modal-bar {
   display: flex;
   align-items: flex-start;

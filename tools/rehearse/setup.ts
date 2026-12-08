@@ -276,14 +276,14 @@ async function writeBossMemory(conn: Connection, instance: Instance, memory: Mem
  * merged over what the seed put there so a tier not named keeps the instance's model. The handlers read the setting from the database
  * each job (`withDatabaseSettings`), so this is before the first job. With no tier named nothing is written.
  */
-export async function writeModelTiers(conn: Connection, tiers: { readonly strong?: string; readonly light?: string }): Promise<void> {
-  const named = { ...(tiers.strong === undefined ? {} : { strong: tiers.strong }), ...(tiers.light === undefined ? {} : { light: tiers.light }) };
+export async function writeModelTiers(conn: Connection, tiers: { readonly strong?: string; readonly steady?: string; readonly light?: string }): Promise<void> {
+  const named = { ...(tiers.strong === undefined ? {} : { strong: tiers.strong }), ...(tiers.steady === undefined ? {} : { steady: tiers.steady }), ...(tiers.light === undefined ? {} : { light: tiers.light }) };
   if (Object.keys(named).length === 0) return;
-  // The settings check (supabase/migrations/0149_card_writes.sql) wants both tiers in the row; with no row to merge over, a lone tier would be refused in its words, so say it in ours.
-  const row = (await conn.sql("select value from settings where key = 'modelTiers'"))[0]?.value as { strong?: unknown; light?: unknown } | undefined;
-  for (const tier of ["strong", "light"] as const) {
+  // The settings check (settings_held, as supabase/migrations/0472_staff_recap_settings.sql left it) wants all three tiers in the row; with no row to merge over, a lone tier would be refused in its words, so say it in ours.
+  const row = (await conn.sql("select value from settings where key = 'modelTiers'"))[0]?.value as { strong?: unknown; steady?: unknown; light?: unknown } | undefined;
+  for (const tier of ["strong", "steady", "light"] as const) {
     if (named[tier as keyof typeof named] === undefined && (typeof row?.[tier] !== "string" || row[tier] === "")) {
-      throw new Error(`The database has no modelTiers setting holding a "${tier}" model, so naming only the other tier would leave "${tier}" missing. Name both --strong and --light.`);
+      throw new Error(`The database has no modelTiers setting holding a "${tier}" model, so naming only the other tiers would leave "${tier}" missing. Name all three: --strong, --steady and --light.`);
     }
   }
   // One statement, so a tier not named keeps the instance's model whatever else the row held. The row inserted is already the merge:

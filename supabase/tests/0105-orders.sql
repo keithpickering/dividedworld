@@ -197,11 +197,8 @@ begin
   if (select order_line from staff_orders where meeting = m and staff = 'od-m1') is distinct from 'Watch od-m1''s boards.' then raise exception 'the order''s line'; end if;
   if pg_temp.bank() is distinct from 1::numeric then raise exception 'the bank was not charged for moves and allowances: %', pg_temp.bank(); end if;
   if mt.bank_before is distinct from 6::numeric or mt.bank_after is distinct from 1::numeric then raise exception 'the closed row''s bank: % %', mt.bank_before, mt.bank_after; end if;
-  -- Memory: each Mod's, with only the public characters kept; a member's was never written.
-  if (select body #>> '{hobby,name}' from staff_memory where staff = 'od-m1' and meeting = m) is distinct from 'crosswords' then raise exception 'od-m1''s memory'; end if;
-  if (select jsonb_array_length(body -> 'opinions') from staff_memory where staff = 'od-m1' and meeting = m) is distinct from 1 then raise exception 'a memory named a character who is not public'; end if;
-  if (select body #>> '{hobby,name}' from staff_memory where staff = 'od-m2' and meeting = m) is distinct from 'birds' then raise exception 'od-m2''s memory'; end if;
-  if exists (select 1 from staff_memory where staff in ('od-m3', 'nobody')) then raise exception 'a memory was written for a Mod not on staff'; end if;
+  -- Memory: the orders carry memory here, and the meeting writes none (the Mods' recaps do, staff recap design, section 8).
+  if exists (select 1 from staff_memory where staff in ('od-m1', 'od-m2', 'od-m3', 'nobody')) then raise exception 'the meeting wrote a Mod''s memory'; end if;
   if mod_allowance('od-m1') is distinct from 3 or mod_allowance('od-m2') is distinct from 1 or mod_allowance('od-m3') is distinct from 0 then raise exception 'mod_allowance after the orders'; end if;
   -- The orders are an append-only log.
   if pg_temp.refusal($q$ update staff_orders set allowance = 9 where true $q$) is null or pg_temp.refusal($q$ delete from staff_orders where true $q$) is null then raise exception 'staff_orders was edited'; end if;

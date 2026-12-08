@@ -208,6 +208,15 @@ describe('reachable', () => {
     expect(link.getAttribute('tabindex')).toBe('3');
   });
 
+  test('a mention\'s link, as the renderer draws it, is taken out of the Tab order when its name is covered and kept when clear of the cover', () => {
+    const link = (id: string, at: number, covers: boolean) => `<strong class="kb-mention"><span class="kb-who"><a href="/c/${id}" class="kb-who-link"><span class="kb-mini" aria-hidden="true"></span><span class="kb-who-name"><span data-kb-at="${at}"${covers ? ' data-kb-covered="" aria-hidden="true"' : ''}>@Name</span></span></a></span></strong>`;
+    const root = mount(`${link('a', 0, true)} ${link('b', 20, false)}`);
+    const [a, b] = [...root.querySelectorAll('a')];
+    expect(reachable(root, () => false)).toEqual([a]);
+    expect(a!.getAttribute('tabindex')).toBe('-1');
+    expect(b!.hasAttribute('tabindex')).toBe(false);
+  });
+
   test('a button with no text is judged at the center of its box', () => {
     const root = mount('<button type="button">  </button>');
     const button = root.querySelector('button')!;

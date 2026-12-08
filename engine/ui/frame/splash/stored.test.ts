@@ -5,11 +5,11 @@
  */
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseStored, SPLASH_TOKENS } from './stored.ts';
+import { parseStored, SPLASH_BOARD_KEY, SPLASH_TOKENS } from './stored.ts';
 
 function text(value: unknown, over: Record<string, unknown> = {}): string {
   return JSON.stringify({
-    v: 1, mode: 'light', fixed: false, motion: null,
+    v: 2, mode: 'light', fixed: false, motion: null,
     tokens: Object.fromEntries(SPLASH_TOKENS.map((t) => [t, value])), ...over,
   });
 }
@@ -44,13 +44,37 @@ describe('parseStored', () => {
   });
   test('rejects a missing token', () => {
     const tokens = Object.fromEntries(SPLASH_TOKENS.slice(1).map((t) => [t, 'red']));
-    assert.equal(parseStored(JSON.stringify({ v: 1, mode: 'light', fixed: false, motion: null, tokens })), null);
+    assert.equal(parseStored(JSON.stringify({ v: 2, mode: 'light', fixed: false, motion: null, tokens })), null);
+  });
+  test('rejects a version 1 record, which held the dark theme\'s own meter colors, once', () => {
+    assert.equal(parseStored(text('red', { v: 1 })), null);
+  });
+  test('saves no --kb-bg: the toolbar\'s Address well is the engine\'s fixed white', () => {
+    assert.equal((SPLASH_TOKENS as readonly string[]).includes('--kb-bg'), false);
+  });
+  describe('the root font size (rem)', () => {
+    const withRem = (rem: unknown) => parseStored(text('red', { rem }));
+    test('reads a saved size in px', () => {
+      assert.equal(withRem(24)?.rem, 24);
+      assert.equal(withRem(20.5)?.rem, 20.5);
+    });
+    test('a record from before it was saved, or a bad value, falls back to 16 and keeps the colors', () => {
+      for (const bad of [undefined, 'big', null, 0, -4, 7, 97, Number.NaN, 1e9, [24]]) {
+        const stored = withRem(bad);
+        assert.equal(stored?.rem, 16, `rem ${JSON.stringify(bad)}`);
+        assert.equal(stored?.tokens['--kb-fg'], 'red');
+      }
+    });
   });
   test('rejects a wrong v', () => {
-    assert.equal(parseStored(text('red', { v: 2 })), null);
+    assert.equal(parseStored(text('red', { v: 3 })), null);
   });
   test('rejects null and bad JSON', () => {
     assert.equal(parseStored(null), null);
     assert.equal(parseStored('{nope'), null);
   });
+});
+
+test('the board flag key is the one the engine and the splash share', () => {
+  assert.equal(SPLASH_BOARD_KEY, 'kb-splash-board');
 });

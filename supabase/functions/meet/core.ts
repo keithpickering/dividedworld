@@ -39,7 +39,6 @@ import {
   MEETING_PARTS,
   movesAsk,
   partAsk,
-  CATCH_UP_DAYS,
   REFERENCE_MOST,
   SUCCESSOR_WINDOW_MS,
   farewellFactsText,
@@ -67,7 +66,10 @@ import { phaseAt } from '../../../engine/system/phases.ts';
 import { type Trim } from '../../../engine/system/validate.ts';
 import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
-import { AnswerRejected, LedgerWriteFailed, SchemaRefused } from '../_shared/models/index.ts';
+import { AnswerRejected, SchemaRefused } from '../_shared/models/index.ts';
+import { seeOf } from '../_shared/diary-reads.ts';
+import { isInfrastructure, readDayAndMood, runRecaps, siteReader, windowStart, type RecapRun } from './recaps.ts';
+import { meetingCause, type WordAnswer, type DiaryDay, type LooseEndFacts } from '../../../engine/system/recap.ts';
 
 export interface SkippedFeed {
   readonly name: string;
@@ -78,6 +80,8 @@ export type MeetingOutcome =
   | { readonly status: 'already met'; readonly slot: string; readonly meeting: number }
   | { readonly status: 'already applied'; readonly meeting: number }
   | { readonly status: 'off'; readonly meeting: number }
+  /** The run closed with no meeting held: nothing called for one (`meetingCause`). */
+  | { readonly status: 'none'; readonly meeting: number }
   | { readonly status: 'failed' | 'rejected'; readonly meeting: number; readonly error: string }
   | {
     readonly status: 'ok';
@@ -249,9 +253,6 @@ export async function readDigest(db: Db, since: string, until: string): Promise<
 /** The most tokens each part of the meeting may answer with, by the part's key (the moves are the long one). */
 const PART_TOKENS = { moves: 6_000, bundle: 4_000, staff: 3_000, self: 4_800 } as const;
 
-/** Errors that are facts about the database or the ledger, never about the model: thrown at once, after the row is closed failed. */
-const isInfrastructure = (e: unknown): boolean => e instanceof DatabaseError || e instanceof TransportError || e instanceof LedgerWriteFailed;
-
 export async function runMeeting(
   db: Db,
   models: Models,
@@ -276,11 +277,16 @@ export async function runMeeting(
   // Null until the digest read was attempted; from then on every close carries it, `[]` when nothing was missing.
   let missingParts: readonly MissingPart[] | null = null;
   const digestRecord = () => (missingParts ? { digest: { missing: missingParts } } : {});
+  // The recaps made so far (each persona's, before the meeting), kept outside the try as the parts are: a run that dies after some still closes its row with them.
+  const recaps: RecapRun[] = [];
+  const recapRecord = () => (recaps.length ? { recaps } : {});
+  // Why the meeting is held (set once the cause is known); on the record the meeting closes with.
+  let causeWhy: string | null = null;
   // Past this point the row is open: whatever throws is written onto it (best effort) and thrown again, so the error survives the next slot's generic close.
   try {
 
     const close = async (outcome: 'failed' | 'rejected' | 'off', error: string | null, record: Record<string, unknown> = {}) => {
-      await db.rpc('fail_meeting', { meeting, outcome, error, record: { ...record, ...digestRecord() } });
+      await db.rpc('fail_meeting', { meeting, outcome, error, record: { ...record, ...digestRecord(), ...recapRecord() } });
     };
 
     if (!settings.systemEnabled) {
@@ -310,12 +316,37 @@ export async function runMeeting(
 
     // The window: from the last good meeting's slot (0465: a failed meeting is not one, so its days are read by the next good one), at most CATCH_UP_DAYS back and never before the season.
     // The first meeting reads the season's start, or a day back if the season is older.
-    const first = Math.max(context.season.startsAt, slotAt - DAY);
-    const lastOk = context.lastSlot ? Date.parse(context.lastSlot) : null;
-    const sinceAt = Math.min(Math.max(lastOk ?? first, slotAt - CATCH_UP_DAYS * DAY, context.season.startsAt), slotAt - 60_000);
+    const sinceAt = windowStart(context.season, context.lastSlot, slotAt);
     // A character with no profile row reads null; it takes the instance's default, else the engine's it-set. A persona's own set is its file's, else the same.
     const instanceSet = pronounsOr(settings.pronouns, ENGINE_DEFAULT_PRONOUNS);
     const personaSet = (own: Parameters<typeof pronounsOr>[0]) => pronounsOr(own, instanceSet);
+    // The personas that post, for the recaps and the talking points: each persona of the roster in a posting office (the Boss, each Mod, each member), from pool_context's offices. A key the roster does not hold, a benched persona and a
+    // waiting one are not in a posting office and are not asked for. Public facts only: nothing here reads who owns a character, a class or who reacted.
+    const offices = (await db.rpc<{ readonly offices?: Readonly<Record<string, string>> }>('pool_context', {})).offices ?? {};
+    // A meeting within farewellWindowHours of the season's end is told to write a farewell (in character) and a handoff (out of character) and shown the facts to write it from. The window is the clock's
+    // and the database's both: a database that handed over no facts (an older one, or one whose clock says otherwise) leaves the meeting outside it, and the apply holds the same line.
+    const farewell = context.handoffFacts && inFarewellWindow(context.season.endsAt, now, settings.farewellWindowHours) ? { postMaxLength: settings.postMaxLength, seasonEndsAt: context.season.endsAt } : undefined;
+
+    // Every posting persona's recap, the Boss's too, before anything of the personas is read: the meeting reads what the recaps left (the Boss's memory, each Mod's day and mood). Each lands on the record as it is made.
+    const siteOf = siteReader(db, context.season, sinceAt, slotAt);
+    await runRecaps(db, models, tuned, { meeting, slotAt, sinceAt, site: siteOf, context: { season: context.season, boss: bossKey, ...(context.arc ? { arc: context.arc } : {}) }, offices, phase, farewell: farewell !== undefined, clock, startedAt: now }, recaps);
+    // Whether the run holds a meeting (design, section 8): the recaps ran, so the defiances they wrote count. With no cause the row closes `none` here, before the digest is read and before any meeting call.
+    const causeFacts = await db.rpc<{ lastOk: string | null; waiting: number; defied: string[] }>('meeting_cause_facts', { at: slotIso });
+    const site = await siteOf();
+    const windowDays = Math.max(1, Math.floor((slotAt - sinceAt) / DAY));
+    // The calendar's facts as a recap reads them for the Boss, over the meeting's own window: the phase changed since its start, a beat unlocked in it or due now (or an inheritance due), the season began in it, the farewell window.
+    const beatUnlocked = (context.arc?.beats ?? []).some((b) => b.due || (b.unlockedAt != null && Date.parse(b.unlockedAt) >= sinceAt && Date.parse(b.unlockedAt) < slotAt)) || (context.inheritanceDue ?? []).length > 0;
+    const cause = meetingCause({
+      lastOkAt: causeFacts.lastOk === null ? null : Date.parse(causeFacts.lastOk), slotAt, waiting: causeFacts.waiting, defied: causeFacts.defied,
+      phaseChanged: phaseAt(context.season, sinceAt, settings, boss).phase !== phase.phase, beatUnlocked, seasonBegan: context.season.startsAt >= sinceAt && context.season.startsAt < slotAt, farewell: farewell !== undefined,
+      sitePosts: site.posts / windowDays, siteMedianDay: site.medianDay,
+    }, settings);
+    if (!cause.held) {
+      await db.rpc('close_unheld', { meeting, record: { ...recapRecord(), cause: null } });
+      return { status: 'none', meeting };
+    }
+    causeWhy = cause.why;
+
     missingParts = []; // the read is attempted: a failure inside it still closes the row with what it found
     let read;
     try {
@@ -331,22 +362,21 @@ export async function runMeeting(
     const requestLimits: RequestLimits = { readMost: settings.pool.readMost, meetingMost: settings.staffRequests.meetingMost };
     const shownReqs = shownRequests(digest.requests ?? [], requestLimits).shown;
 
+    // What the recaps wrote is read as of just after the slot, so the day written at the slot is the newest.
+    const after = new Date(Math.max(now, slotAt + 1)).toISOString();
+    const see = seeOf(tuned, slotAt);
+    const dayOf = new Map<string, { day: DiaryDay | null; mood: string | null }>();
+    const readOf = async (key: string) => {
+      let got = dayOf.get(key);
+      if (!got) { got = await readDayAndMood(db, key, after); dayOf.set(key, got); }
+      return got;
+    };
+
     // Its own latest memory; a Boss with none (a new one) reads nothing, or the memory of the Boss its persona inherits.
     let memory = await db.rpc<Memory | null>('staff_memory_latest', { staff: bossKey });
-    const hasOwnMemory = memory !== null;
     if (memory === null && boss.inheritsMemoryOf) memory = await db.rpc<Memory | null>('staff_memory_latest', { staff: boss.inheritsMemoryOf });
 
     const career = await db.rpc<Career>('staff_career', { of_staff: bossKey });
-
-    // Its own notes since its latest memory version (not the last recorded slot: a meeting that failed after its slot was recorded and before its
-    // memory was saved would otherwise skip the notes in between; a Boss with no memory of its own reads all it has written), the newest
-    // `notesRead`. They are read as its own thoughts and never acted on.
-    const memoryAt = hasOwnMemory ? await db.rpc<string | null>('staff_memory_at', { staff: bossKey }) : null;
-    const bossNotes = await db.rpc<string[]>('staff_notes_recent', {
-      of_staff: bossKey,
-      since: memoryAt ? new Date(Date.parse(memoryAt)).toISOString() : null,
-      most: settings.pool.notesRead,
-    });
 
     const bankNow = await db.rpc<number>('bank_now', { staff: bossKey, weekly_moves: phase.numbers.weeklyMoves, bank_cap: phase.numbers.bankCap });
 
@@ -359,7 +389,6 @@ export async function runMeeting(
     for (const m of staffMods) {
       const persona = tuned.system.roster.find((p) => p.key === m.key);
       const modMemory = await db.rpc<Memory | null>('staff_memory_latest', { staff: m.key });
-      const modMemoryAt = modMemory ? await db.rpc<string | null>('staff_memory_at', { staff: m.key }) : null;
       mods.push({
         key: m.key,
         name: persona?.name ?? m.key,
@@ -368,11 +397,7 @@ export async function runMeeting(
         beats: persona?.beats ?? [],
         petRules: persona?.petRules ?? [],
         career: await db.rpc<Career>('staff_career', { of_staff: m.key }),
-        notes: await db.rpc<string[]>('staff_notes_recent', {
-          of_staff: m.key,
-          since: modMemoryAt ? new Date(Date.parse(modMemoryAt)).toISOString() : null,
-          most: settings.pool.notesRead,
-        }),
+        ...(await readOf(m.key)),
         memory: modMemory,
         granted: m.granted,
         unspent: m.allowance,
@@ -381,12 +406,13 @@ export async function runMeeting(
       });
     }
 
-    // The personas that post, for the talking points: each persona of the roster in a posting office (the Boss, each Mod, each member), from pool_context's offices. A key the roster does not hold, a benched persona and a
-    // waiting one are not in a posting office and are not asked for. Public facts only: nothing here reads who owns a character, a class or who reacted.
-    const offices = (await db.rpc<{ readonly offices?: Readonly<Record<string, string>> }>('pool_context', {})).offices ?? {};
-    const posting: PostingFacts[] = tuned.system.roster
-      .filter((p) => (POSTING_OFFICES as readonly string[]).includes(offices[p.key] ?? ''))
-      .map((p) => ({ key: p.key, name: p.name, pronouns: personaSet(p.pronouns), office: offices[p.key]!, temperament: p.temperament }));
+    // Each persona's answer to the Boss's last word, for the ones the word still stands for (null: no word stood, nothing is said).
+    const answers = await db.rpc<Record<string, { answer: WordAnswer | null; reason: string | null }>>('staff_word_answers', { at: slotIso });
+    const posting: PostingFacts[] = [];
+    for (const p of tuned.system.roster.filter((x) => (POSTING_OFFICES as readonly string[]).includes(offices[x.key] ?? ''))) {
+      const { day, mood } = await readOf(p.key);
+      posting.push({ key: p.key, name: p.name, pronouns: personaSet(p.pronouns), office: offices[p.key]!, temperament: p.temperament, day, mood, word: answers[p.key] ?? null });
+    }
 
     const { titles, skipped } = await readFeeds(tuned.system.feeds, fetchFeed);
 
@@ -399,9 +425,6 @@ export async function runMeeting(
     // The standing nomination, named from the roster; one naming a key the roster does not hold is not told, and drops nothing.
     const nominee = context.nomination ? tuned.system.roster.find((b) => b.key === context.nomination!.boss) : undefined;
     const nomination = context.nomination && nominee ? { boss: nominee.key, name: nominee.name, since: context.nomination.at } : undefined;
-    // A meeting within farewellWindowHours of the season's end is told to write a farewell (in character) and a handoff (out of character) and shown the facts to write it from. The window is the clock's
-    // and the database's both: a database that handed over no facts (an older one, or one whose clock says otherwise) leaves the meeting outside it, and the apply holds the same line.
-    const farewell = context.handoffFacts && inFarewellWindow(context.season.endsAt, now, settings.farewellWindowHours) ? { postMaxLength: settings.postMaxLength, seasonEndsAt: context.season.endsAt } : undefined;
     const system = meetingSystemPrompt({
       boss,
       bossPronouns: personaSet(boss.pronouns),
@@ -424,7 +447,10 @@ export async function runMeeting(
       aftermathFiles: tuned.system.roster,
       ...(farewell ? { farewell } : {}),
       career,
-      notes: bossNotes,
+      // The Boss's own latest day and loose ends, as its recap just left them.
+      day: (await readOf(bossKey)).day,
+      looseEnds: await db.rpc<LooseEndFacts[]>('staff_loose_ends', { of_staff: bossKey, at: after, days: settings.recap.looseEndDays }),
+      see,
       roster: tuned.system.roster.filter((b) => successors.has(b.key)).map((b) => ({ key: b.key, name: b.name, pronouns: personaSet(b.pronouns) })),
     });
     const notes = skipped.map((f) => `The feed "${f.name}" could not be read today (${f.why}).`);
@@ -577,14 +603,14 @@ export async function runMeeting(
       // Each part's outcome: a part that was not kept left its fields out of the answer.
       parts,
       ...digestRecord(),
+      // Each persona's recap before the meeting: its weight, its outcome and, for a failed one, why.
+      ...recapRecord(),
+      cause: causeWhy,
     };
     const applied = await db.rpc<{ status: 'applied' | 'already applied'; queued?: number; beats_played?: string[]; bank_before?: number; bank_after?: number; requests?: RuledRequest[] }>('apply_meeting', {
       meeting,
       payload: {
         boss: bossKey,
-        // A part that was not kept leaves these out; the database then writes no new row (the Boss keeps yesterday's).
-        ...(repaired.memory ? { memory: repaired.memory } : {}),
-        ...(repaired.profile ? { profile: repaired.profile } : {}),
         moves: moves.map((m) => ({
           kind: m.kind,
           params: m.params,
@@ -622,12 +648,12 @@ export async function runMeeting(
         ...(repaired.recap !== null ? { recap: repaired.recap } : {}),
         // The minutes (0439): posted by the database as the Boss, in the season's Staff Meetings thread, once with the meeting; absent where the answer gave none.
         ...(repaired.minutes !== null ? { minutes: repaired.minutes } : {}),
-        // The Mods' orders: each with its beat, its line, its allowance (out of the Boss's bank, which the database charges) and its new memory.
+        // The Mods' orders: each with its beat, its line, and its allowance (out of the Boss's bank, which the database charges).
         // The talking points: one line for each persona that posts, kept by the database beside the orders, in the same transaction.
         points: repaired.points.map((p) => ({ staff: p.staff, line: p.line })),
         // The rulings on the requests that were shown: the database rules each once, queues a fulfill's move under this meeting and charges the bank for it.
         ...(requests.length ? { requests: requests.map((r) => ({ id: r.id, ruling: r.ruling, line: r.line, ...(r.move ? { move: r.move } : {}) })) } : {}),
-        orders: repaired.orders.map((o) => ({ mod: o.mod, boards: o.boards, order: o.order, allowance: o.allowance, ...(o.memory ? { memory: o.memory } : {}) })),
+        orders: repaired.orders.map((o) => ({ mod: o.mod, boards: o.boards, order: o.order, allowance: o.allowance })),
         // The database computes the bank itself, in the transaction, from these numbers, so a delayed apply debits the true balance.
         weekly_moves: phase.numbers.weeklyMoves,
         bank_cap: phase.numbers.bankCap,
@@ -655,7 +681,7 @@ export async function runMeeting(
     };
   } catch (e) {
     try {
-      await db.rpc('fail_meeting', { meeting, outcome: 'failed', error: said(e), record: { ...(parts.length ? { parts } : {}), ...digestRecord() } });
+      await db.rpc('fail_meeting', { meeting, outcome: 'failed', error: said(e), record: { ...(parts.length ? { parts } : {}), ...digestRecord(), ...recapRecord() } });
     } catch {
       // The close failed too: the original error is the one that matters.
     }

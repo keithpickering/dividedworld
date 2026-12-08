@@ -60,7 +60,8 @@ function fakeDb(w: World = {}) {
         case 'concession_calls_today': return (w.today ?? 0) as T;
         case 'mod_standing': return { office: w.office === undefined ? 'mod' : w.office, allowance: 1, order: null, beat: [{ id: GAMES, name: 'Games' }] } as T;
         case 'staff_career': return { led: [], offices: [] } as T;
-        case 'staff_memory_latest': case 'staff_memory_at': return null as T;
+        case 'staff_diary': case 'staff_loose_ends': return [] as T;
+        case 'staff_memory_latest': case 'staff_day_last': case 'staff_memory_at': return null as T;
         case 'staff_notes_recent': case 'rules_in_force': return [] as T;
         case 'pool_read': {
           const v = pending.find((x) => x.post_act === (args.named as string[])[0])!;

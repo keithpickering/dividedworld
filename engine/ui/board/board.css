@@ -1,4 +1,6 @@
 /* A board's thread list. A phone (40em and under) folds each row into a card. */
+/* world: board */
+
 .kb-board {
   min-width: 0;
 }
@@ -226,12 +228,12 @@
 }
 
 /*
- * The current page is a small band in the column head's gradient (the board look's Task 6), its words and focus ring the head's. The band is the
+ * The current page is a small band, by default in the column head's gradient (the board look's Task 6) and its words (--kb-pager-here-bg and -fg), its focus ring the head's. The band is the
  * board world's (a board and a thread); the glass pagers (the Rankings and the Record) share the class and keep their own look.
  */
 :where(.kb-board, .kb-thread) .kb-pager-here {
-  background: var(--kb-head-bg);
-  color: var(--kb-head-fg);
+  background: var(--kb-pager-here-bg);
+  color: var(--kb-pager-here-fg);
   text-shadow: var(--kb-head-shadow);
   border: 1px solid var(--kb-frame);
 }

@@ -1,4 +1,6 @@
 /* The poll's editor under a post's own (PollDraft.tsx): a ruled fieldset in the form's own controls, no color of its own. */
+/* world: board */
+
 .kb-poll-draft {
   margin: 0.6em 0;
   padding: 0.3em 0.8em 0.6em;

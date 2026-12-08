@@ -11,13 +11,15 @@
  * box, whose content the moment is, draws neither ring nor tag (`data-kb-content`, below). The post's own words are not restyled. Every
  * color is a token or the play's own ink.
  */
+/* world: glass */
+
 .kb-moment {
   --kb-moment-ink: var(--kb-glass-sweet);
   position: relative;
   display: flex;
   flex-direction: column;
-  margin: 6px 0;
-  padding: 10px;
+  margin: var(--kb-glass-space-xs) 0;
+  padding: var(--kb-glass-space-s);
 }
 
 .kb-moment[data-kb-alignment="salty"] {
@@ -68,8 +70,8 @@
   order: -1;
   align-self: flex-start;
   max-width: 100%;
-  margin: 0 0 8px;
-  padding: 1px 8px;
+  margin: 0 0 var(--kb-glass-space-xs);
+  padding: 1px var(--kb-glass-space-xs);
   /* The glass's panel and text, whose contrast the glass's check holds, edged in the ink: a card's own ink is never a ground for words. */
   border: 2px solid var(--kb-moment-ink);
   background: var(--kb-glass-panel-strong);
@@ -79,16 +81,16 @@
    * carries the weight, and Reset and Back to now are its links, a step lighter, so the tag reads as a caption over the post and not a banner.
    */
   font-family: var(--kb-glass-font-body);
-  font-size: var(--kb-glass-size-phone-small);
-  font-weight: 600;
-  line-height: 1.2;
-  letter-spacing: 0.02em;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-regular);
+  line-height: var(--kb-glass-leading-snug);
+  letter-spacing: var(--kb-glass-tracking-tight);
   /* It wraps on a narrow post rather than cut Back to now (or its focus ring) off. */
   overflow-wrap: anywhere;
 }
 
 .kb-moment-tag > span:first-child {
-  font-weight: 700;
+  font-weight: var(--kb-glass-weight-strong);
 }
 
 /*
@@ -108,20 +110,37 @@
   margin: 0;
 }
 
+/*
+ * The tag is lifted over a post's ink (`data-kb-over-ink`, Moment.tsx), so a press on Reset or Back to now is the button's and no effect's
+ * (Whoops!'s ink takes the press, and the way out of a moment is dead). thread.css lifts what carries the mark with `position: relative`
+ * and `z-index: 2`, which is under the ring's 3: hung or not (an ORIGIN box's area has no date bar to hang it on), inside a content area the tag
+ * is at the ring's level, so the ring's edge and glow never paint over it. One rule says the level; the hung tag keeps its own `position: absolute`
+ * (it is out of the flow, over the ink), one class stronger than thread.css's `relative`.
+ */
+[data-kb-content-area] .kb-moment-tag[data-kb-over-ink] {
+  z-index: 3;
+}
+
+[data-kb-content-area] .kb-moment-tag[data-kb-hung][data-kb-over-ink] {
+  position: absolute;
+}
+
 .kb-moment-back,
 .kb-moment-reset,
 .kb-moment-retry {
   margin: 0;
-  padding: 0 2px;
+  padding: 0 var(--kb-glass-space-3xs);
   border: 0;
   background: transparent;
   color: inherit;
   font: inherit;
-  font-weight: 500;
+  font-weight: var(--kb-glass-weight-quiet);
   text-decoration: underline;
   text-underline-offset: 2px;
   cursor: pointer;
 }
+
+/* world: board */
 
 .kb-moment-retry {
   display: block;
@@ -131,18 +150,20 @@
   font-size: var(--kb-size-body);
 }
 
+/* world: glass */
+
 .kb-moment-list {
   position: relative;
   z-index: 3;
   align-self: flex-end;
   max-width: min(100%, 36em);
-  margin-top: 4px;
-  padding: 4px 10px;
+  margin-top: var(--kb-glass-space-2xs);
+  padding: var(--kb-glass-space-2xs) var(--kb-glass-space-s);
   background: var(--kb-glass-panel-strong);
   color: var(--kb-glass-text);
   font-family: var(--kb-glass-font-body);
-  font-size: var(--kb-glass-size-phone-small);
-  line-height: 1.3;
+  font-size: var(--kb-glass-type-label-size);
+  line-height: var(--kb-glass-leading-snug);
 }
 
 .kb-moment-list p {
@@ -169,6 +190,8 @@
     calc(var(--kb-moment-clip-left) + var(--kb-moment-cut)) var(--kb-moment-clip-bottom),
     var(--kb-moment-clip-left) calc(var(--kb-moment-clip-bottom) - var(--kb-moment-cut)));
 }
+
+/* world: board */
 
 /*
  * The list as a strip (`data-kb-strip`): in the thread it stands first in the post's foot, right under the ring, and in a play-spun ORIGIN box in the box's foot
@@ -205,6 +228,14 @@
   font-weight: bold;
 }
 
+@media (forced-colors: active) {
+  .kb-moment-list[data-kb-strip] {
+    border-left-color: CanvasText;
+  }
+}
+
+/* world: glass */
+
 /*
  * The moment as the content (a play-spun ORIGIN box): the box's double rule and its head ("Spun from … · as it landed") frame it, so
  * there is no ring and no tag. What the frame says under the post is not here: it stands in the box's foot (spin.css), outside the
@@ -222,9 +253,5 @@
 @media (forced-colors: active) {
   .kb-moment-ring::before {
     background: CanvasText;
-  }
-
-  .kb-moment-list[data-kb-strip] {
-    border-left-color: CanvasText;
   }
 }

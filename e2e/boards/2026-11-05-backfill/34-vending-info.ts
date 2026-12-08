@@ -30,11 +30,13 @@ const part = (id: string, role: string, name: string, more: Partial<Landmark> = 
 /**
  * Where the build stands what the board draws in its right column, as the run measured: the board sets the eyebrow and the title at the top of that column,
  * beside the face; the frame's bar sets them at the dialog's left, over everything, and the body (the face, then the price and the rules beside it) starts under the bar.
- * (The body also starts 32px under the bar, one glow's reach of the face, so the glow never lies under the title.) So the eyebrow and the title stand 316px further left (the 276px face column and its 40px gap), the face 107px lower, and the price and the rules, which the board
- * draws under its title, stand 2px lower and 7px higher, beside the face.
+ * (The body also starts 32px under the bar, one glow's reach of the face, so the glow never lies under the title.) So the eyebrow and the title stand 308px further left (the 276px face column and its 40px gap, less the 8px the dialog's words stand further in from its side), the face 103px lower, and the price and the rules, which the board
+ * draws under its title, stand 2px higher and 11px higher, beside the face. All of them stand 8px further right than the board's and 4px higher than they did, and the dialog's top and
+ * foot are 32px where they were 36, its sides 48px where they were 40 (the spacing scale, docs/plans/2026-12-03-glass-language-design.md section 10); the eyebrow and the title stand 6px above
+ * the board's, 4px of it that and 2px the bar's own middle line.
  */
-const BAR = { x: -316 } as const;
-const FACE = { y: 107 } as const;
+const BAR = { x: -308, y: -6 } as const;
+const FACE = { x: 8, y: 103 } as const;
 
 /** The instance's rules for Whoops!, in its own words (instances/divided-world/ui/cards.ts), where the board draws two shorter paragraphs. */
 const RULES = "A Salty card. It splats a post in the ink you choose, and a reader can scrub the ink away on their own screen; the post's author can wash it away for everyone. Up to three can stack on one post, each in its own ink. You can also set it face down on one of your own posts: it springs on the next quote of that post and lands on the quoting post at no further cost, using up the card. Playing it on a long post costs 0.25 more for every 500 characters, 2.00 at most.";
@@ -50,8 +52,11 @@ const manifest: BoardManifest = {
     part('title', 'heading', 'WHOOPS!', { buildShift: BAR }),
     part('close', 'button', 'Close', { box: 'size' }),
     part('face', 'figure', 'Whoops!, Salty, Cast, Common', { buildRole: 'article', buildName: 'Whoops!, Salty, Move, common postcard', box: 'full', buildShift: FACE }),
-    part('price', 'text', '1.00 to buy · more to play on a long post', { buildShift: { y: 2 } }),
-    part('rules', 'text', "It splats a post in the ink you choose, and a reader can scrub the ink away on their own screen; the post's author can wash it away for everyone. Up to three can stack on one post, each in its own ink.", { buildShift: { y: -7 }, buildName: RULES }),
+    /*
+     * The face and the rules stand a `2xl` step apart, 48px where the board draws 40 (docs/plans/2026-12-03-glass-language-design.md section 10), so the column of the words begins 8px further right (16px in all with the shift above).
+     */
+    part('price', 'text', '1.00 to buy · more to play on a long post', { buildShift: { x: 16, y: -2 } }),
+    part('rules', 'text', "It splats a post in the ink you choose, and a reader can scrub the ink away on their own screen; the post's author can wash it away for everyone. Up to three can stack on one post, each in its own ink.", { buildShift: { x: 16, y: -11 }, buildName: RULES }),
   ],
 };
 

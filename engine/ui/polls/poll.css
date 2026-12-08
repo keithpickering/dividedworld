@@ -4,6 +4,8 @@
  * here has a box of its own. The legend is the head: the question in bold and the settings in Courier beside it. A phone puts each option's bar and count on a line of its own
  * under the option.
  */
+/* world: board */
+
 .kb-poll-root {
   margin: 0.6em 0;
   max-width: 34em;

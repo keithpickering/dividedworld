@@ -355,16 +355,16 @@ describe('under high contrast every region\'s rect is the ground, whole', () => 
 });
 
 describe('no page caps a feather any more', () => {
-  test('the blur is outside the region and costs no space: no sheet states a per-element feather, and the title gap is parts.css\'s alone', () => {
+  test('the blur is outside the region and costs no space: no sheet states a per-element feather, and the title gap is the measure alone', () => {
     const root = path.resolve(here, '..');
     const sheets = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? sheets(path.join(dir, e.name)) : e.name.endsWith('.css') ? [path.join(dir, e.name)] : []));
     const css = sheets(root).map((f) => [f, fs.readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')] as const);
     expect(css.filter(([, t]) => t.includes('--kb-calm-feather')).map(([f]) => path.basename(f))).toEqual([]);
-    const gap = css.filter(([, t]) => t.includes('--kb-glass-title-gap:')).map(([f]) => path.basename(f));
-    expect(gap).toEqual(['parts.css']);
-    const parts = sheet('parts.css');
-    expect(declsOf(parts, ':root')['--kb-glass-title-gap']).toBe('12px');
-    expect(declsOf(parts, ":root[data-kb-layout='phone']")['--kb-glass-title-gap']).toBe('8px');
+    const gap = css.filter(([, t]) => /--kb-glass-(?:measure-)?title-gap:/.test(t)).map(([f]) => path.basename(f));
+    expect(gap).toEqual(['tokens.css']);
+    const tokens = sheet('tokens.css');
+    expect(declsOf(tokens, ':root')['--kb-glass-measure-title-gap']).toBe('var(--kb-glass-measure-title-gap-main)');
+    expect(declsOf(tokens, ":root[data-kb-layout='phone']")['--kb-glass-measure-title-gap']).toBe('var(--kb-glass-measure-title-gap-phone)');
   });
 });
 
@@ -399,9 +399,11 @@ describe('what stands under a line is never the frame\'s neon', () => {
     expect(css).toMatch(/@container scroll-state\(scrollable: bottom\)\s*\{\s*\.kb-glass-dialog\[data-kb-place\] > \.kb-glass-dialog-body::after\s*\{\s*opacity: 1;/u);
   });
   test('the Vending Machine\'s wallet words stand clear of the panel\'s border on the phone', () => {
-    expect(declsOf(read('../vending/vending.css'), ":where(:root[data-kb-layout='phone']) .kb-vending-wallet-in")['padding-inline']).toBe('16px');
+    expect(declsOf(read('../vending/vending.css'), ":where(:root[data-kb-layout='phone']) .kb-vending-wallet-in")['padding-inline']).toBe('var(--kb-glass-space-m)');
   });
   test('the picker\'s axis labels have room in the field that grows with the label, so they are never over the grid\'s tiles', () => {
-    expect(declsOf(read('../reactions/reactions.css'), '.kb-picker-field').padding).toBe('max(28px, calc(var(--kb-glass-size-label) * 1.4)) 0');
+    expect(declsOf(read('../reactions/reactions.css'), '.kb-picker-field').padding).toBe('max(var(--kb-glass-space-xl), 1.4em) 0');
+    /* The 1.4em is 1.4 labels only while the field is set in the label's size. */
+    expect(declsOf(read('../reactions/reactions.css'), '.kb-picker-field')['font-size']).toBe('var(--kb-glass-type-label-size)');
   });
 });

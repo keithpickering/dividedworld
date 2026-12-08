@@ -71,6 +71,7 @@ import { createTallies } from './tallies.ts';
 import { createPolls } from '../polls/store.ts';
 import { useShowOpenThread } from './open.tsx';
 import './thread.css';
+import { BoardButton } from '../button/BoardButton.tsx';
 
 /** How long a reader's position settles before it is sent. */
 export const READ_DEBOUNCE_MS = 400;
@@ -1255,8 +1256,8 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
       {bar && drawBar(
         <div className="kb-new-bar">
           {bar.href
-            ? <Link className="kb-button" data-kb-primary="" to={bar.href}>{bar.text}</Link>
-            : <button type="button" className="kb-button" data-kb-primary="" onClick={() => void showHeld()}>{bar.text}</button>}
+            ? <BoardButton glyph="down" primary to={bar.href}>{bar.text}</BoardButton>
+            : <BoardButton glyph="down" type="button" primary onClick={() => void showHeld()}>{bar.text}</BoardButton>}
         </div>,
       )}
     </div>

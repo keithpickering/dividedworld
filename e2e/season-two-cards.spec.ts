@@ -1,11 +1,12 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { pageViolations } from './axe.ts';
+import { obstacleCount, obstacleViolations, pageViolations, violations } from './axe.ts';
 import type { E2eWindow } from './glass-screens.ts';
 import { settled } from './settled.ts';
 import { borderBox, frames, sampleHeads, slogTyped } from './boxes.ts';
 import { armCard } from './focus.ts';
 import { dialAt, keptSet, lockTheSet, turnDialTo } from './tune-dial.ts';
 import { DIAL_STEP } from '../instances/divided-world/ui/tune-it-out/tuning.ts';
+import { PAPERS, RIBBONS, type Wrap } from '../instances/divided-world/cards/present-wrapping.ts';
 
 /**
  * Season Two's cards in a browser (docs/plans/2026-11-27-season-two-cards-plan.md, Task 14): Heads Will Roll, Console Slog, Tune It Out, AdFlock and Present For You on a post in a thread, the way a reader
@@ -20,7 +21,7 @@ import { DIAL_STEP } from '../instances/divided-world/ui/tune-it-out/tuning.ts';
  * it is drawn (`plant`): a head pushed past the border, a key that does nothing, a close that really closes, a layer that takes no pointer. It never removes the card or skips the action, and the case fails at the assertion its comment names.
  * Every key is in `POISON_KEYS`: a key the run is given that is not there fails the run, so a misspelled poison cannot pass for a green case.
  */
-const POISON_KEYS = ['heads-orbit', 'heads-catch', 'heads-ink', 'heads-ink-lift', 'heads-reel', 'heads-keys', 'heads-still', 'heads-picker', 'slog-type', 'slog-hold', 'slog-reload', 'slog-last', 'tune-covered', 'tune-keys', 'tune-chan-roll', 'tune-lock', 'tune-reload', 'tune-hiss', 'ads-keys', 'ads-cover', 'ads-drag', 'ads-dodge', 'ads-hydra', 'ads-cta', 'ads-nothanks', 'ads-reload', 'present-box', 'present-open', 'gift-gear', 'gift-card', 'gift-spring', 'gift-returned', 'gift-reader', 'gift-axe', 'gift-fit', 'order', 'order-ads', 'axe', 'axe-small', 'yws-offset'] as const;
+const POISON_KEYS = ['heads-orbit', 'heads-catch', 'heads-ink', 'heads-ink-lift', 'heads-reel', 'heads-keys', 'heads-still', 'heads-picker', 'slog-type', 'slog-hold', 'slog-reload', 'slog-last', 'tune-covered', 'tune-keys', 'tune-chan-roll', 'tune-lock', 'tune-reload', 'tune-hiss', 'ads-keys', 'ads-cover', 'ads-drag', 'ads-dodge', 'ads-hydra', 'ads-cta', 'ads-nothanks', 'ads-reload', 'present-box', 'present-box-wrap', 'present-open', 'present-shake', 'present-wrap', 'gift-gear', 'gift-card', 'gift-spring', 'gift-returned', 'gift-reader', 'gift-axe', 'gift-fit', 'order', 'order-ads', 'axe', 'yws-offset'] as const;
 const POISONED = new Set((process.env.KB_POISON ?? '').split(',').filter(Boolean));
 for (const key of POISONED) if (key !== 'all' && !(POISON_KEYS as readonly string[]).includes(key) && !key.startsWith('season-two')) throw new Error(`KB_POISON names "${key}", which is no poison of e2e/season-two-cards.spec.ts: ${POISON_KEYS.join(', ')}`);
 const poisoned = (key: string): boolean => { if (!(POISON_KEYS as readonly string[]).includes(key)) throw new Error(`poisoned('${key}'): not in POISON_KEYS`); return POISONED.has(key) || POISONED.has('all'); };
@@ -64,10 +65,11 @@ function quiet(page: Page): void {
 }
 
 /** Seeds a thread with the post and its plays through the fake, and opens it in the app. Returns once the post is drawn. */
-async function open(page: Page, setup: Setup, size: { width: number; height: number } = DESK) {
+async function open(page: Page, setup: Setup, size: { width: number; height: number } = DESK, seed?: string) {
   await page.setViewportSize(size);
   quiet(page);
-  await page.goto('/b/general');
+  /* `?seed=` is the e2e build's chance source (design section 2); none is the fixed default. */
+  await page.goto(seed ? `/b/general?seed=${seed}` : '/b/general');
   await page.waitForFunction(() => '__kbFake' in globalThis);
   const thread = await page.evaluate(({ plays, words, neighbors, reactions }) => {
     const w = globalThis as E2eWindow;
@@ -204,7 +206,8 @@ test.describe('Heads Will Roll on a touch screen', () => {
     await expect(area(page).locator('.dw-hwr-head')).toHaveCount(1);
     await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
     /* The head near the top of the screen, above the sheet the picker opens as on a phone, where the dimmed page is: the tap's mouse events land on what is under the finger. */
-    await react.evaluate((el) => { el.scrollIntoView({ block: 'start' }); window.scrollBy(0, -120); });
+    /* Placed by measure, 120px under the window's top: scrollIntoView stops at the root's scroll-padding, which holds the page's toolbar clear (design 2026-12-06-browser-toolbar-design, section 8), so a fixed back-scroll would leave the head lower by the toolbar. */
+    await react.evaluate((el) => { el.scrollIntoView({ block: 'start' }); window.scrollBy(0, el.getBoundingClientRect().top - 120); });
     const r = await borderBox(react);
     const at = { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 };
     expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('[data-react]') !== null, at), 'the React head is under the finger').toBe(true);
@@ -777,29 +780,70 @@ test('AdFlock: a no-thanks ad\'s × is dead and its tiny line of words closes it
 });
 
 /**
- * The page's random is a stream seeded from a counter the browser keeps (so each load's seed is different and the case is the same on every run): the deal of one load is not the deal of the next.
- * Poison `ads-reload`: the same seed every load, a flock kept across loads.
+ * The page's chance is one seeded source per load (`?seed=`, design section 2; every draw reads `useKayfa().chance`, which Math.random no longer reaches): a load given another seed deals another hand, and
+ * nothing keeps the flock from one load to the next. The two loads are named different seeds through the address; this case is the same on every run.
+ * Poison `ads-reload`: the same seed on both loads, which deals the same hand twice (and so reads as a flock kept across loads).
  */
 test('AdFlock: a reload deals again', async ({ page }) => {
-  await page.addInitScript((same) => {
-    const n = same ? 1 : Number(localStorage.getItem('zz-load') ?? '0') + 1;
-    localStorage.setItem('zz-load', String(n));
-    let a = n * 7919;
-    Math.random = () => { a = (a * 1664525 + 1013904223) % 4294967296; return a / 4294967296; };
-  }, poisoned('ads-reload'));
+  const [firstSeed, secondSeed] = poisoned('ads-reload') ? ['ads-reload-a', 'ads-reload-a'] : ['ads-reload-a', 'ads-reload-b'];
   const signature = async () => {
     await expect.poll(() => windows(page).count()).toBeGreaterThan(2);
     return page.evaluate(() => [...document.querySelectorAll('.dw-adflock-layer .dw-ad')].map((w) => `${w.querySelector('.dw-ad-title')!.textContent}@${Math.round((w as HTMLElement).offsetLeft)},${Math.round((w as HTMLElement).offsetTop)}`).join('|'));
   };
-  await open(page, ADS);
+  await open(page, ADS, DESK, firstSeed);
   const first = await signature();
   await page.reload();
-  await open(page, ADS);
+  await open(page, ADS, DESK, secondSeed);
   const second = await signature();
   expect(second, 'a fresh hand, placed afresh').not.toBe(first);
 });
 
 /* ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ Present For You */
+
+/** The wrapping the cases play the box in: neither the default (Cherry and Gold), and a ribbon that stands apart from its paper. */
+const WRAPPED = { paper: 'forest', ribbon: 'red' } as const;
+
+/**
+ * Which paper and ribbon a box is drawn in, read from the pixels of the sprite on the page (the tinted sheet is an object URL, so its color is in the picture and in no attribute). Each opaque pixel
+ * is taken in linear light and divided by its brightest channel, which leaves the tint's direction whatever the shading; the paper is the median direction of the whole box (it covers most of it) and
+ * the ribbon the median of the pixels whose direction is far from the paper's. Each is the palette entry whose own direction is nearest.
+ * It tells a paper from a ribbon apart by hue, so it cannot read a dark wrapping (Midnight paper, Black ribbon: their pixels fall under the cutoff) or a ribbon the same color as its paper (White on
+ * Snow, Black on Midnight); the e2e only uses wrappings it can read.
+ */
+async function wrappingDrawn(page: Page, scope: Locator): Promise<{ readonly paper: string; readonly ribbon: string }> {
+  const sprite = scope.locator('.dw-present-sprite').first();
+  await expect.poll(() => sprite.evaluate((el) => (el as HTMLElement).style.backgroundImage.startsWith('url(')), { message: 'the box is drawn from its tinted sheet', timeout: 10_000 }).toBe(true);
+  const palette = (list: readonly Wrap[]) => list.map((w) => ({ key: w.key, hex: w.hex }));
+  return sprite.evaluate(async (el, { papers, ribbons }) => {
+    const url = /url\("?([^"]+)"?\)/u.exec((el as HTMLElement).style.backgroundImage)![1]!;
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const g = canvas.getContext('2d')!;
+    g.drawImage(image, 0, 0);
+    const data = g.getImageData(0, 0, canvas.width, canvas.height).data;
+    const lin = (b: number) => { const c = b / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+    const dir = (r: number, gr: number, b: number): [number, number, number] => { const m = Math.max(r, gr, b); return [r / m, gr / m, b / m]; };
+    const dist = (a: number[], b: number[]) => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!);
+    const median = (v: number[]) => v.sort((x, y) => x - y)[v.length >> 1]!;
+    const dirs: [number, number, number][] = [];
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3]! < 230) continue;
+      const r = lin(data[i]!), gr = lin(data[i + 1]!), b = lin(data[i + 2]!);
+      if (Math.max(r, gr, b) < 0.04) continue;
+      dirs.push(dir(r, gr, b));
+    }
+    const mid = (list: number[][]): number[] => [0, 1, 2].map((c) => median(list.map((d) => d[c]!)));
+    const hexDir = (hex: string) => { const n = parseInt(hex.slice(1), 16); return dir(lin((n >> 16) & 255), lin((n >> 8) & 255), lin(n & 255)); };
+    const nearest = (list: { key: string; hex: string }[], to: number[]) => list.reduce((best, w) => (dist(hexDir(w.hex), to) < dist(hexDir(best.hex), to) ? w : best)).key;
+    const paper = mid(dirs);
+    const apart = dirs.filter((d) => dist(d, paper) > 0.35);
+    return { paper: nearest(papers, paper), ribbon: apart.length > 40 ? nearest(ribbons, mid(apart)) : 'none' };
+  }, { papers: palette(PAPERS), ribbons: palette(RIBBONS) });
+}
 
 const WHOOPS_GIFT = { card: 'whoops', config: { color: '#19e3ff', seed: 2591 } } as const;
 
@@ -807,12 +851,12 @@ const WHOOPS_GIFT = { card: 'whoops', config: { color: '#19e3ff', seed: 2591 } }
  * Wraps a gift in a present on the post, as the giver: the demo's player, whose Hooligan plays it on Spritey's post (the demo's other player's), then signs the page in as `who` and opens the thread again.
  * The giver plays through the fake's own `playCard`, as the app's play form does (its gift argument), holding the box and the gift in the hand.
  */
-async function wrapAndOpenAs(page: Page, who: 'giver' | 'author' | 'stranger') {
+async function wrapAndOpenAs(page: Page, who: 'giver' | 'author' | 'stranger', config: Readonly<Record<string, unknown>> = WRAPPED) {
   await page.setViewportSize(DESK);
   quiet(page);
   await page.goto('/b/general');
   await page.waitForFunction(() => '__kbFake' in globalThis);
-  const { thread, wrapped } = await page.evaluate(async ({ gift, words }) => {
+  const { thread, wrapped } = await page.evaluate(async ({ gift, words, config }) => {
     const w = globalThis as E2eWindow;
     const fake = w.__kbFake;
     const { me, characters } = w.__kbDemo;
@@ -820,9 +864,9 @@ async function wrapAndOpenAs(page: Page, who: 'giver' | 'author' | 'stranger') {
     const post = fake.seed.post(made.thread, characters.spritey, words);
     fake.seed.wallet(me, 900);
     fake.seed.cards(me, { 'present-for-you': 1, [gift.card]: 1 });
-    const answer = await fake.playCard('present-for-you', characters.hooligan, post, {}, '', 'post', undefined, undefined, undefined, undefined, { kind: 'card', card: gift.card, config: gift.config, how: 'spring' });
+    const answer = await fake.playCard('present-for-you', characters.hooligan, post, config, '', 'post', undefined, undefined, undefined, undefined, { kind: 'card', card: gift.card, config: gift.config, how: 'spring' });
     return { thread: made.thread, wrapped: answer.ok ? 'ok' : answer.error };
-  }, { gift: WHOOPS_GIFT, words: SAID });
+  }, { gift: WHOOPS_GIFT, words: SAID, config });
   expect(wrapped, 'the giver wrapped the gift').toBe('ok');
   await showAs(page, thread, who);
   return thread;
@@ -842,7 +886,7 @@ async function showAs(page: Page, thread: string, who: 'giver' | 'author' | 'str
 }
 
 /**
- * Poison `present-box`: an Open button for a reader who did not write the post.
+ * Poison `present-box`: an Open button for a reader who did not write the post. Poison `present-box-wrap`: the box drawn in the default wrapping (Cherry and Gold) whatever it was played with.
  */
 test('Present For You: the giver plays it with a gift, and the giver and another reader see the box and no Open', async ({ page }) => {
   for (const who of ['giver', 'stranger'] as const) {
@@ -851,25 +895,107 @@ test('Present For You: the giver plays it with a gift, and the giver and another
     await expect(box, `${who} sees the box`).toBeVisible();
     /* The defect: the box shows an Open to a reader who did not write the post. Fails at "has no Open". */
     await plant(page, 'present-box', () => { const b = document.createElement('button'); b.textContent = 'Open'; document.querySelector('.dw-present-words')!.append(b); }, undefined);
+    /* The defect: the box is drawn in the default wrapping, Cherry and Gold. Fails at "the box is drawn in the wrapping it was played with". */
+    await plant(page, 'present-box-wrap', () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 8;
+      const g = canvas.getContext('2d')!;
+      g.fillStyle = '#c8202a'; g.fillRect(0, 0, 8, 8);
+      g.fillStyle = '#ffd23f'; g.fillRect(3, 0, 2, 8);
+      document.querySelectorAll<HTMLElement>('.dw-present-sprite').forEach((s) => { s.style.backgroundImage = `url(${canvas.toDataURL()})`; });
+    }, undefined);
     await expect(box).toContainText('A present for Spritey');
     await expect(box.getByRole('button', { name: 'Open' }), `${who} has no Open`).toHaveCount(0);
     expect(await box.innerText(), 'the box does not say what is inside').not.toMatch(/whoops/i);
+    expect(await wrappingDrawn(page, box), 'the box is drawn in the wrapping it was played with').toEqual(WRAPPED);
   }
 });
 
 /**
- * Poison `present-open`: an open that answers "landed" and lands nothing (no gift is drawn), `present-box`: an Open shown to a reader who did not write the post.
+ * The author presses Open and the answer is held: the box shakes for exactly as long as the request is out (its sheet is the shake's, six frames wide, and the frame moves), the button is off, and when the answer is let go the shake ends and the gift draws.
+ * Poison `present-open`: an open that answers "landed" and lands nothing (no gift is drawn), `present-box`: an Open shown to a reader who did not write the post. Poison `present-shake`: a box that never shows its shake (its sheet held at one frame).
  */
-test('Present For You: the author opens it, and the gift draws', async ({ page }) => {
+test('Present For You: the author opens it, the box shakes while the answer is out, and the gift draws', async ({ page }) => {
   await wrapAndOpenAs(page, 'author');
   const box = article(page).locator('.dw-present');
   await expect(box).toContainText('A present for you');
   expect(await article(page).locator('canvas.kb-whoops-ink, .kb-whoops').count(), 'no ink is on the post before the open').toBe(0);
+  const sprite = box.locator('.dw-present-sprite');
+  /* How many frames wide the sprite's sheet is drawn, and which frame is shown: the rest sheet is one frame, the shake's six. Box.tsx sets background-size to frames x 100% and background-position
+   * to frame/(frames-1) x 100%, so both are read from their percentages and neither depends on the sprite's size. */
+  const sheet = () => sprite.evaluate((el) => {
+    const style = getComputedStyle(el);
+    const frames = Math.round(parseFloat(style.backgroundSize) / 100);
+    return { frames, at: frames > 1 ? Math.round((parseFloat(style.backgroundPositionX) / 100) * (frames - 1)) : 0 };
+  });
+  await expect.poll(async () => (await sheet()).frames, { message: 'at rest, the box is one frame', timeout: 10_000 }).toBe(1);
+  /* The defect: the open's request is out but the box does not shake (a style holds its sheet at one frame). Fails at "the box shakes while the request is out". */
+  await plant(page, 'present-shake', () => { const st = document.createElement('style'); st.textContent = '.dw-present-sprite { background-size: 100% 100% !important; }'; document.head.append(st); }, undefined);
   /* The defect: the open answers that the gift landed, and none was. Fails at "the gift draws as itself". */
   await plant(page, 'present-open', () => { const fake = (globalThis as unknown as E2eWindow).__kbFake; fake.openGift = async (id: string) => ({ ok: true as const, value: { box: id, did: 'landed' as const, gift: null, why: null, inside: null } }); }, undefined);
+  /* The request is held: it answers only when the case lets it go. */
+  await page.evaluate(() => {
+    const w = globalThis as unknown as E2eWindow & { __release?: () => void };
+    const fake = w.__kbFake;
+    const real = fake.openGift.bind(fake);
+    fake.openGift = (id: string) => new Promise((resolve) => { w.__release = () => resolve(real(id)); }) as ReturnType<typeof fake.openGift>;
+  });
   await box.getByRole('button', { name: 'Open' }).click();
+  await expect(box.getByRole('button', { name: 'Open' }), 'the button is off while the request is out').toBeDisabled();
+  await expect.poll(async () => (await sheet()).frames, { message: 'the box shakes while the request is out', timeout: 5000 }).toBe(6);
+  const at = new Set<number>();
+  await expect.poll(async () => { at.add((await sheet()).at); return at.size; }, { message: 'the shake moves frame to frame', timeout: 5000 }).toBeGreaterThan(2);
+  await page.waitForTimeout(1000);
+  expect((await sheet()).frames, 'the shake goes on for as long as the request is out').toBe(6);
+  await page.evaluate(() => (globalThis as unknown as { __release: () => void }).__release());
   await expect(box, 'the box goes after its unwrap').toHaveCount(0, { timeout: 6000 });
   await expect.poll(() => article(page).locator('canvas.kb-whoops-ink, .kb-whoops').count(), { message: 'the gift draws as itself: Whoops! ink is on the post', timeout: 10_000 }).toBeGreaterThan(0);
+});
+
+/**
+ * The giver picks the paper and the ribbon in the play form (Grape and Sky, neither the form's draw nor the default), wraps a piece of gear, and the box on the post is drawn in them.
+ * Poison `present-wrap`: the form's choice never reaches the played box (the box is played in the default wrapping); fails at "the played box is drawn in Grape and Sky".
+ */
+test('Present For You: the wrapping picked in the form is the wrapping of the played box', async ({ page }) => {
+  await page.addInitScript(() => {
+    let demo: unknown;
+    Object.defineProperty(globalThis, '__kbDemo', {
+      configurable: true,
+      get: () => demo,
+      set(v: { me: string }) {
+        demo = v;
+        const fake = (globalThis as E2eWindow).__kbFake;
+        fake.seed.cards(v.me, { 'present-for-you': 1 });
+        fake.seed.gear(v.me, { 'baseball-cap': 1 });
+        fake.seed.wallet(v.me, 900);
+        void fake.meetCard('present-for-you');
+      },
+    });
+  });
+  await page.setViewportSize(DESK);
+  quiet(page);
+  await page.goto('/b/general');
+  await page.waitForFunction(() => '__kbFake' in globalThis);
+  await page.evaluate(() => { const t = (globalThis as E2eWindow).__kbDemo.thread; history.pushState(null, '', `/t/${t}`); window.dispatchEvent(new PopStateEvent('popstate')); });
+  await expect(page.locator('article').first()).toBeVisible({ timeout: 20_000 });
+  await page.getByRole('button', { name: /^Hand, \d+ postcards?$/ }).click();
+  await armCard(page, /^Present For You\b/);
+  await page.getByRole('button', { name: /^Play Present For You on post \d+$/u }).last().click();
+  const dialog = page.getByRole('dialog', { name: 'Present For You' });
+  await expect(dialog).toBeVisible();
+  /* The radios are visually hidden, so each is chosen by its label, as a pointer does. */
+  const radio = (name: string) => page.getByRole('radio', { name, exact: true });
+  await dialog.locator('label.dw-present-tile', { has: radio('Baseball Cap') }).click();
+  await dialog.locator('label.dw-present-swatch', { has: radio('Grape') }).click();
+  await dialog.locator('label.dw-present-swatch', { has: radio('Sky') }).click();
+  await expect(radio('Grape'), 'Grape is picked').toBeChecked();
+  await expect(radio('Sky'), 'Sky is picked').toBeChecked();
+  /* The defect: the box goes out in the default wrapping whatever was picked (the page's play is changed to send none). */
+  await plant(page, 'present-wrap', () => { const fake = (globalThis as unknown as E2eWindow).__kbFake; const real = fake.playCard.bind(fake); fake.playCard = ((card: string, who: string, target: string, config: unknown, ...rest: unknown[]) => (real as (...a: unknown[]) => unknown)(card, who, target, {}, ...rest)) as typeof fake.playCard; }, undefined);
+  await dialog.getByRole('button', { name: /^Play\b/ }).click();
+  const box = page.locator('.dw-present').first();
+  await expect(box, 'the box is on the post').toBeVisible({ timeout: 10_000 });
+  expect(await wrappingDrawn(page, box), 'the played box is drawn in Grape and Sky').toEqual({ paper: 'grape', ribbon: 'sky' });
 });
 
 /* ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ Present For You, what it holds */
@@ -1081,11 +1207,11 @@ test.describe('Present For You, what it holds', () => {
     await plant(page, 'gift-axe', () => { const r = document.createElement('input'); r.type = 'radio'; document.querySelector('.dw-present-form')!.append(r); }, undefined);
     await settled(page, { loops: true });
     await shot(page, '5-wrap-form', dialog);
-    expect(await pageViolations(page), 'the form has no violation, its hand open').toEqual([]);
+    expect(await violations(page), 'the form has no violation, its hand open').toEqual([]);
     await wardrobe.click();
     await expect(dialog.getByRole('tabpanel').getByRole('radio', { name: 'Baseball Cap' })).toHaveCount(1);
     await settled(page, { loops: true });
-    expect(await pageViolations(page), 'the form has no violation, its wardrobe open').toEqual([]);
+    expect(await violations(page), 'the form has no violation, its wardrobe open').toEqual([]);
   });
 
   /**
@@ -1180,45 +1306,32 @@ const AXE: readonly (readonly [string, Setup])[] = [
   ['Tune It Out', { plays: [{ card: 'tune-it-out', id: PLAY.tune }], neighbors: 1 }],
   ['AdFlock', { plays: [{ card: 'adflock', id: PLAY.ads }], neighbors: 1, words: LONG }],
 ];
+/** The seeds the AdFlock case also runs at, beside the e2e default: the ads land in different places, and one of them may land beside a forum link (#1428, #1479). */
+const AD_SEEDS: readonly (string | undefined)[] = [undefined, 'a', 'b', 'c', 'd', 'e'];
 for (const [name, setup] of AXE) {
-  test(`axe finds nothing on a page with ${name}`, async ({ page }) => {
-    await open(page, setup);
-    /* The defect: a control with no name on the page. Fails at axe's `button-name`. */
-    await plant(page, 'axe', () => { const b = document.createElement('button'); b.style.cssText = 'width:44px;height:44px'; document.querySelector('main')!.append(b); }, undefined);
-    if (name === 'AdFlock') await expect.poll(() => windows(page).count()).toBeGreaterThan(2);
-    if (name === 'Tune It Out') await expect(set(page)).toBeVisible();
-    /* The set's snow holds an inline opacity between 0 and 1 for as long as it is up, which `settled` reads as an entrance that never ends (it is not a loop: the opacity is a constant of the dials): the page is waited for on its own condition, the snow drawn and two frames. */
-    if (name === 'Tune It Out') { await expect(set(page).locator('canvas.dw-tune-snow')).toBeVisible(); await frames(page, 4); } else await settled(page, { loops: true });
-    /* The cards' own small targets (AdFlock's closes, Heads Will Roll's heads) are let go by e2e/axe.ts's CARD_OBSTACLES, with their reasons; their keyboard paths are held above. */
-    expect(await pageViolations(page)).toEqual([]);
-  });
+  for (const seed of name === 'AdFlock' ? AD_SEEDS : [undefined]) {
+    test(`axe finds nothing on a page with ${name}${seed ? ` (seed ${seed})` : ''}`, async ({ page }) => {
+      await open(page, setup, DESK, seed);
+      /* The defect: a control with no name on the page. Fails at axe's `button-name`. */
+      await plant(page, 'axe', () => { const b = document.createElement('button'); b.style.cssText = 'width:44px;height:44px'; document.querySelector('main')!.append(b); }, undefined);
+      if (name === 'AdFlock') await expect.poll(() => windows(page).count()).toBeGreaterThan(2);
+      if (name === 'Tune It Out') await expect(set(page)).toBeVisible();
+      /* The set's snow holds an inline opacity between 0 and 1 for as long as it is up, which `settled` reads as an entrance that never ends (it is not a loop: the opacity is a constant of the dials): the page is waited for on its own condition, the snow drawn and two frames. */
+      if (name === 'Tune It Out') { await expect(set(page).locator('canvas.dw-tune-snow')).toBeVisible(); await frames(page, 4); } else await settled(page, { loops: true });
+      /* Two passes (e2e/axe.ts): the forum with the card's marked obstacles hidden (their layout kept), and the obstacles alone, with target size let go (their keyboard paths are held above). */
+      expect(await pageViolations(page)).toEqual([]);
+      if (name === 'AdFlock' || name === 'Heads Will Roll') expect(await obstacleCount(page), 'the card marks what it draws, so the second pass has something to judge').toBeGreaterThan(0);
+      expect(await obstacleViolations(page)).toEqual([]);
+    });
+  }
 }
-
-/**
- * The allow-list is for exactly its selectors: a small button outside them still fails `target-size`, and one inside them does not (the matcher of e2e/axe.ts, driven both ways).
- * Poison `axe-small`: an allow-list that matches every node (`*`), which lets the planted small button through.
- */
-test('axe: target-size is let go only on the allowed selectors, and a small button outside them still fails', async ({ page }) => {
-  await open(page, { plays: [{ card: 'console-slog', id: PLAY.slog }], neighbors: 1 });
-  await page.evaluate(() => {
-    for (const [cls, label, left] of [['planted-small', 'Planted small', 4], ['dw-ad-nt', 'Planted allowed', 12]] as const) {
-      const b = document.createElement('button');
-      b.className = cls; b.setAttribute('aria-label', label); b.style.cssText = `position:fixed;top:4px;left:${left}px;width:10px;height:10px;padding:0;border:1px solid #000;background:#fff`;
-      document.body.append(b);
-    }
-  });
-  const found = await pageViolations(page, [{ rule: 'target-size', selectors: poisoned('axe-small') ? '*' : '.dw-ad-x, .dw-ad-nt' }]);
-  const small = found.filter((v) => v.startsWith('target-size')).join('\n');
-  expect(small, 'the small button outside the allowed selectors fails target-size').toContain('planted-small');
-  expect(small, 'the one on an allowed selector does not').not.toContain('dw-ad-nt');
-});
 
 test('axe finds nothing on a page with Present For You', async ({ page }) => {
   await wrapAndOpenAs(page, 'stranger');
   await expect(article(page).locator('.dw-present')).toBeVisible();
   await plant(page, 'axe', () => { const b = document.createElement('button'); b.style.cssText = 'width:44px;height:44px'; document.querySelector('main')!.append(b); }, undefined);
   await settled(page, { loops: true });
-  expect(await pageViolations(page)).toEqual([]);
+  expect(await violations(page)).toEqual([]);
 });
 
 /* ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ You Were Saying? */

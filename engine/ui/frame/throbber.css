@@ -1,0 +1,80 @@
+/*
+ * The throbber's corner box (Throbber.tsx): black, 40 by 26 with its border, in the sunken bevel the meter's well has. Its picture is
+ * centered by position, since it is taller than the box and a grid centers an overflowing child only downward. At rest frame 0 shows;
+ * while busy the strip's frames step round in one second and the engine's ring turns in eight steps.
+ */
+/* world: board */
+.kb-throbber {
+  box-sizing: border-box;
+  flex: none;
+  position: relative;
+  width: 40px;
+  height: 26px;
+  margin-left: 2px;
+  background: var(--kb-tb-throbber-bg);
+  border: 1px solid;
+  border-color: var(--kb-meter-lo) var(--kb-meter-hi) var(--kb-meter-hi) var(--kb-meter-lo);
+  overflow: hidden;
+}
+
+.kb-throbber-strip {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  width: 28px;
+  height: 28px;
+  background-repeat: no-repeat;
+  background-position: 0 0;
+  /* The strip is `frames` squares side by side, so it is `frames` times the box's width and as tall as it. */
+  background-size: calc(var(--kb-throbber-frames) * 100%) 100%;
+}
+
+.kb-throbber-globe {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  width: 22px;
+  height: 22px;
+}
+
+.kb-throbber-busy .kb-throbber-strip {
+  animation: kb-throbber-flip 1s steps(var(--kb-throbber-frames)) infinite;
+}
+
+.kb-throbber-busy .kb-throbber-ring {
+  animation: kb-throbber-spin 0.9s steps(8) infinite;
+  transform-origin: 12px 12px;
+}
+
+@keyframes kb-throbber-flip {
+  to { background-position-x: calc(var(--kb-throbber-frames) * -28px); }
+}
+
+@keyframes kb-throbber-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* Reduced motion: the strip holds frame 0 and brightens while a page opens, the ring dims, so the corner still says so. */
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-kb-motion="full"]) .kb-throbber-busy .kb-throbber-strip {
+    animation: none;
+    filter: brightness(1.35);
+  }
+
+  :root:not([data-kb-motion="full"]) .kb-throbber-busy .kb-throbber-ring {
+    animation: none;
+    opacity: 0.5;
+  }
+}
+
+:root[data-kb-motion="reduce"] .kb-throbber-busy .kb-throbber-strip {
+  animation: none;
+  filter: brightness(1.35);
+}
+
+:root[data-kb-motion="reduce"] .kb-throbber-busy .kb-throbber-ring {
+  animation: none;
+  opacity: 0.5;
+}

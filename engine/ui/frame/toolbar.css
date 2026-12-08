@@ -1,0 +1,112 @@
+/*
+ * The browser toolbar (Toolbar.tsx; docs/plans/2026-12-06-browser-toolbar-design.md, section 2): a 2003 browser's classic strip fixed to the
+ * top of the board, built on the meter's tokens (--kb-meter-face, -lo, -hi, -dark, -fill) with --kb-tb-white and --kb-tb-black for its wells and words. By the
+ * owner's word (design, section 2) all of them are Windows Classic's in every theme, light and dark, and the page under it keeps its theme, so
+ * nothing here reads the page's --kb-bg or --kb-fg. Narrower, the
+ * words come off the buttons, then the zone and the middle buttons, then the status pane's words; the meter and the Address stay.
+ * Frame.css sets --kb-toolbar-height on the root; the fallback is the same 1.875rem. Its sizes are rem, like its type, so
+ * the row, wells and buttons grow with the player's text size; the throbber box and the meter stay fixed and are centered.
+ */
+/* world: board */
+.kb-tb {
+  position: fixed;
+  inset: 0 0 auto 0;
+  /*
+   * Stacking, low to high: the page's own layers (a post's marks and fold layers, 1 to 9; the armed card's tag, 9); the vignette, 20; THE
+   * TOOLBAR, 25; the toasts and the hand's docks, 29; the HUD, 30; the hand's sheet, 31; the phone's sheet, 35; modals and floats, 40;
+   * glass overlays, 50. So no board card covers the meter or the controls, and the glass that shows over the board covers the toolbar.
+   * By the owner's word (design, section 8): the card effects drawn above the HUD on purpose, the confetti (its-curtains,
+   * 70), the Whoops! cursor (60) and its drips (50), fall over the toolbar too; pointer-events none, so they press nothing.
+   */
+  z-index: 25;
+  height: var(--kb-toolbar-height, 1.875rem);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 3px;
+  background: var(--kb-meter-face);
+  border-bottom: 1px solid var(--kb-meter-lo);
+  /* Lit from the upper left, as every bevel on it is: a highlight inside the top edge, and the bottom edge stays in shadow, with no shine under it. */
+  box-shadow: inset 0 1px 0 var(--kb-meter-hi);
+  font: var(--kb-size-chrome)/1 var(--kb-font-chrome);
+  color: var(--kb-tb-black);
+  /* The words sit on a light face in every theme, so the controls inside it (the Address's caret, the recent list's scrollbar) are drawn light too. */
+  color-scheme: light;
+}
+.kb-tb * { box-sizing: border-box; }
+.kb-tb-group { display: contents; }
+/* The grip, the ridge a 2003 toolbar band was dragged by. */
+.kb-tb-grip { flex: none; width: 3px; height: 1.25rem; margin: 0 3px 0 1px; border: 1px solid; border-color: var(--kb-meter-hi) var(--kb-meter-lo) var(--kb-meter-lo) var(--kb-meter-hi); }
+.kb-tb-sep { flex: none; width: 2px; height: 1.25rem; margin: 0 3px; border-left: 1px solid var(--kb-meter-lo); border-right: 1px solid var(--kb-meter-hi); }
+.kb-tb-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 1.5rem;
+  min-width: 1.5rem;
+  padding: 0 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  border: 1px solid transparent;
+  cursor: default;
+}
+.kb-tb-btn svg { width: 1rem; height: 1rem; filter: grayscale(1) contrast(.9); }
+.kb-tb-btn:hover, .kb-tb-btn:focus-visible { border-color: var(--kb-meter-hi) var(--kb-meter-lo) var(--kb-meter-lo) var(--kb-meter-hi); outline: none; }
+.kb-tb-btn:hover svg, .kb-tb-btn:focus-visible svg { filter: none; }
+.kb-tb-btn:focus-visible { outline: 1px dotted currentColor; outline-offset: -4px; }
+.kb-tb-btn:active { border-color: var(--kb-meter-lo) var(--kb-meter-hi) var(--kb-meter-hi) var(--kb-meter-lo); }
+.kb-tb-btn:active > * { transform: translate(1px, 1px); }
+.kb-tb-btn:disabled svg { opacity: .45; }
+.kb-tb-btn:disabled { color: var(--kb-meter-lo); }
+.kb-tb-label { margin-right: 4px; }
+/* A sunken well: the Address field, the status pane and the zone pane are all drawn as one. */
+.kb-tb-well { border: 1px solid; border-color: var(--kb-meter-lo) var(--kb-meter-hi) var(--kb-meter-hi) var(--kb-meter-lo); box-shadow: inset 1px 1px 0 var(--kb-meter-dark); }
+.kb-tb-addr-label { padding: 0 4px 0 2px; }
+.kb-tb-addr { flex: 3 1 22em; min-width: 8em; display: flex; align-items: center; height: 1.625rem; background: var(--kb-tb-white); padding: 0 0 0 3px; gap: 3px; margin: 0; }
+.kb-tb-addr svg { flex: none; width: 1rem; height: 1rem; }
+.kb-tb-addr input { flex: 1; min-width: 0; height: 100%; border: 0; padding: 0 2px; background: transparent; color: var(--kb-tb-black); font: inherit; }
+.kb-tb-addr input::selection { background: var(--kb-meter-fill); color: var(--kb-tb-white); }
+/* The focus ring is the input's own (not its well's), so the control that holds focus is the one that shows it, to a reader and to e2e/focus.ts, which asks the focused element. It sits inside the well, clear of the ▾. */
+.kb-tb-addr input:focus-visible { outline: 1px dotted var(--kb-tb-black); outline-offset: -1px; }
+.kb-tb-status { flex: 2 1 20em; min-width: 0; height: 1.625rem; display: flex; align-items: center; gap: 4px; padding: 0 4px; }
+.kb-tb-status-text { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.kb-tb-status-text svg { width: .875rem; height: .875rem; vertical-align: -3px; margin-right: 3px; }
+.kb-tb .kb-meter { width: 104px; height: 14px; }
+.kb-tb-zone { flex: none; height: 1.625rem; display: flex; align-items: center; gap: 4px; padding: 0 6px; white-space: nowrap; }
+.kb-tb-zone svg { width: .875rem; height: .875rem; }
+
+@media (max-width: 1100px) { .kb-tb-label { display: none; } }
+@media (max-width: 860px) {
+  .kb-tb-zone, .kb-tb-hide-md { display: none; }
+  .kb-tb-status { flex: none; }
+  .kb-tb-status-text { display: none; }
+}
+@media (max-width: 560px) {
+  .kb-tb-hide-sm, .kb-tb-grip, .kb-tb-addr-label { display: none; }
+  .kb-tb .kb-meter { width: 56px; }
+  .kb-tb .kb-throbber { width: 32px; }
+  /* Slid away by a scroll down (Toolbar.tsx); a load, focus inside or any scroll up brings it back. The page's scroll-padding-top is unchanged. */
+  /* Hidden, the bar keeps a deliberate 1px sliver of its own gray bottom edge (its border-bottom, --kb-meter-lo) so a reader sees there is a bar to bring back. */
+  .kb-tb[data-kb-tb-hidden] { transform: translateY(calc(-100% + 1px)); }
+  /* The slide is for a device and a player that allow motion; otherwise it shows and hides without one. */
+  @media (prefers-reduced-motion: no-preference) {
+    :root:not([data-kb-motion="reduce"]) .kb-tb { transition: transform 0.18s; }
+  }
+  :root[data-kb-motion="full"] .kb-tb { transition: transform 0.18s; }
+}
+
+/* The ▾ is exactly 24 by 24 CSS px at 100% text: 1.5rem wide, and 1.5rem tall inside the Address well's 1.625rem with its two 1px borders (WCAG 2.5.8, target size). The wells are 1.625rem for it; do not trim either. */
+/* The Address's ▾ and its list of recent pages (AddressField). The list drops below the well, in the toolbar's own white and black. */
+.kb-tb-addr { position: relative; }
+.kb-tb-drop { flex: none; height: 100%; width: 1.5rem; padding: 0; border: 1px solid; border-color: var(--kb-meter-hi) var(--kb-meter-dark) var(--kb-meter-dark) var(--kb-meter-hi); box-shadow: inset -1px -1px 0 var(--kb-meter-lo); background: var(--kb-meter-face); color: inherit; font: inherit; line-height: 1; cursor: default; }
+.kb-tb-drop:focus-visible { outline: 1px dotted currentColor; outline-offset: -3px; }
+/* Pressed, as a Windows Classic combo-box button is while its list is down, or while it is held: the border is the dark gray's all round, the inner edge is gone, and the ▾ moves by a pixel. The box is the same 24 by 24. */
+.kb-tb-drop[aria-expanded='true'], .kb-tb-drop:active { border-color: var(--kb-meter-lo); box-shadow: none; }
+.kb-tb-drop[aria-expanded='true'] > *, .kb-tb-drop:active > * { transform: translate(1px, 1px); }
+.kb-tb-recent { position: absolute; top: 100%; left: -1px; right: -1px; z-index: 1; margin: 1px 0 0; padding: 0; list-style: none; background: var(--kb-tb-white); color: var(--kb-tb-black); border: 1px solid var(--kb-tb-black); max-height: 15em; overflow-y: auto; }
+.kb-tb-recent:focus { outline: none; }
+.kb-tb-recent-opt, .kb-tb-recent-empty { padding: 2px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: default; }
+.kb-tb-recent-opt[aria-selected='true'] { background: var(--kb-meter-fill); color: var(--kb-tb-white); }

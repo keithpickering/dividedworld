@@ -25,7 +25,9 @@ import { repair, type Rule, type Trim } from './validate.ts';
 /** What `meeting_context().arc` says (0334, over arc_for_meeting, 0333): the beats unlocked and not yet played, in the persona's order, and the kinds held back now. */
 export interface ArcRead {
   /** An aftermath beat is listed by its plain key with `aftermath: true` and `predecessor`, the staff key of the Boss whose file holds it (arc announcements design, section 7). */
-  readonly beats: readonly { readonly key: string; readonly mini: boolean; readonly due: boolean; readonly aftermath?: boolean; readonly predecessor?: string }[];
+  readonly beats: readonly { readonly key: string; readonly mini: boolean; readonly due: boolean; readonly aftermath?: boolean; readonly predecessor?: string;
+    /** When the beat was unlocked (the time of its `unlocked` event), an ISO time; null or absent where the database holds none (an older one). The recap's weight asks whether one was unlocked in its window. */
+    readonly unlockedAt?: string | null }[];
   readonly heldBack: readonly string[];
   /** The lead-ins live now (section 6): the key of a beat of the Boss's own file, or `after:<predecessor>:<key>` for an aftermath beat's. Absent from an older database: none. */
   readonly leadIns?: readonly string[];

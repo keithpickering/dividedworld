@@ -9,6 +9,8 @@
  * with the card's progress, a gold notch and a still corner sign. Every color is a glass token, or the card's own
  * (`--kb-mark-color`, `--kb-mark-ink`, inline), with the card's alignment choosing the border when it chose no ink.
  */
+/* world: glass */
+
 .kb-marks-anchor {
   position: relative;
   /* The strip is out of the flow but takes its measured width here, so the row's words keep clear of it. */
@@ -169,7 +171,7 @@
 /* The phone keeps the tile's size; only the words on it shrink. */
 :root[data-kb-layout='phone'] .kb-mark,
 :root[data-kb-layout='phone'] .kb-mark-plus {
-  font-size: var(--kb-glass-size-phone-small);
+  font-size: var(--kb-glass-type-label-size-phone);
 }
 
 /* Forced colors drop the fills: a mark is outlined in a system color, and its notch and sign are drawn in one. */
@@ -222,7 +224,7 @@
   box-sizing: border-box;
   width: min(17rem, calc(100vw - 2rem));
   color: var(--kb-glass-text);
-  font-size: var(--kb-glass-size-label);
+  font-size: var(--kb-glass-type-label-size-main);
   line-height: 1.35;
   /* The glow is on the unclipped box; the chamfered panel inside cuts itself. */
   filter: drop-shadow(0 0 8px color-mix(in srgb, var(--kb-glass-sweet) 55%, transparent));
@@ -263,7 +265,7 @@
 }
 
 .kb-callout-name {
-  font-size: var(--kb-glass-size-body);
+  font-size: var(--kb-glass-type-body-size-main);
 }
 
 .kb-callout-hint {
@@ -407,11 +409,20 @@
   /* Always room for the strip's tile, so a play landing never makes the banner taller. */
   min-height: var(--kb-meta-tile);
 }
+/* The strip's own box is the glass's; the margin that sets it against the board's title is the board's (below). */
 .kb-board-banner-marks {
   flex: 0 0 auto;
+}
+
+/* world: board */
+
+.kb-board-banner-marks {
   /* The title's top margin is 1em above its bottom one, so its line sits half an em below the banner's middle: the strip follows it. */
   margin-top: var(--kb-size-title);
 }
+
+/* world: glass */
+
 .kb-thread-pin-mark {
   display: inline-flex;
   vertical-align: middle;
@@ -420,11 +431,16 @@
   min-height: var(--kb-meta-tile);
   margin-block: calc((var(--kb-meta-tile) - 1lh) / -2);
 }
+
+/* world: board */
+
 /* A pinned row, and a staff pin's sticky row, reads as one above the list: the board's own rule under the last of them. */
 .kb-thread-pinned > tr:last-child > td,
 .kb-thread-stickies > tr:last-child > td {
   border-bottom: 3px double var(--kb-rule);
 }
+
+/* world: glass */
 
 .kb-callout-got:hover {
   border-color: var(--kb-glass-text-hi);

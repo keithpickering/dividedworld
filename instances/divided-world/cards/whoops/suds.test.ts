@@ -6,7 +6,7 @@
  */
 import { afterEach, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BLUR_REACH, BLUR_STEPS, latherLook, latherRect, probe, puff, register, unregister, wash, type Cell } from './suds.ts';
+import { BLUR_REACH, BLUR_STEPS, latherLook, latherRect, probe, puff as puffWith, register, unregister, wash as washWith, type Cell } from './suds.ts';
 
 interface Drawn { x: number; y: number; w: number; h: number; img: unknown }
 interface Canvas { width: number; height: number; filter?: string; draws: number; clears: number; throwOnDraw: boolean; tf: number[]; drawn: Drawn[]; moves: Array<{ x: number; y: number }>; getContext(kind: string): unknown }
@@ -47,7 +47,6 @@ let reduced = false;
 let made: Canvas[] = [];
 /** The sheen canvases made so far: the ones not the sprites' (sprites are 64, 32 and 24x36 px or smaller). */
 const sheens = () => made.filter((c) => c.width * c.height > 64 * 64);
-const realRandom = Math.random;
 const glob = globalThis as Record<string, unknown>;
 const saved: Record<string, PropertyDescriptor | undefined> = {};
 const set = (k: string, v: unknown) => { saved[k] = Object.getOwnPropertyDescriptor(globalThis, k); Object.defineProperty(globalThis, k, { configurable: true, writable: true, value: v }); };
@@ -59,6 +58,10 @@ const tick = (ms = 16) => {
   pending = new Map();
   for (const f of run) f(clock);
 };
+/** The generator the suds under test draw from (a test that wants one throw swaps it); the wrappers hand it to every wash and puff. */
+let dice: () => number = () => 0.5;
+const wash = (host: object, from: { x: number; y: number }, to: { x: number; y: number }, overInk: boolean, gen: () => number = () => dice()) => washWith(host, from, to, overInk, gen);
+const puff = (host: object, at: { x: number; y: number }, gen: () => number = () => dice()) => puffWith(host, at, gen);
 const seed = (a: number) => () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
 beforeEach(() => {
@@ -72,12 +75,11 @@ beforeEach(() => {
   set('requestAnimationFrame', (f: (t: number) => void) => { pending.set(nextId, f); return nextId++; });
   set('cancelAnimationFrame', (id: number) => { pending.delete(id); });
   set('performance', { now: () => clock });
-  Math.random = seed(7);
+  dice = seed(7);
   probe.reset();
 });
 afterEach(() => {
   probe.reset();
-  Math.random = realRandom;
   for (const [k, d] of Object.entries(saved)) { if (d) Object.defineProperty(globalThis, k, d); else delete glob[k]; }
 });
 
@@ -85,6 +87,30 @@ const BOX = { w: 400, h: 300 };
 const mount = () => { const host = {}, cv = canvas(BOX.w * 2, BOX.h * 2); register(host, asCanvas(cv), BOX, 2, '#cc2222'); return { host, cv }; };
 const A = { x: 20, y: 100 };
 const B = { x: 180, y: 100 };
+
+test('a wash and a puff draw only from the generator they are handed: the same one gives the same suds, and Math.random is never read', () => {
+  const real = Math.random;
+  let read = 0;
+  Math.random = () => { read++; return 0.5; };
+  try {
+    const suds = (gen: () => number) => {
+      const { host } = mount();
+      wash(host, A, B, true, gen);
+      puff(host, B, gen);
+      const got = [probe.count('bubble'), probe.count('foam'), probe.count('run')];
+      unregister(host);
+      probe.reset();
+      return got;
+    };
+    const first = suds(seed(11));
+    assert.deepEqual(suds(seed(11)), first);
+    /* A short move drips only where the draw is low: the generator decides, and a high one never does. */
+    const drips = (gen: () => number) => { const { host } = mount(); wash(host, A, { x: A.x + 10, y: A.y }, true, gen); const n = probe.count('run'); unregister(host); probe.reset(); return n; };
+    assert.equal(drips(() => 0), 1);
+    assert.equal(drips(() => 0.999), 0);
+    assert.equal(read, 0, 'Math.random was read');
+  } finally { Math.random = real; }
+});
 
 test('a wash over ink spawns bubbles, lather and, over enough travel, drips; off ink there are fewer drips', () => {
   const { host } = mount();
@@ -410,9 +436,8 @@ test('a wash a little outside the span, above or below it, is still drawn, and o
 });
 
 test('a drip is drawn when any of its run is in the span, and not when all of it is outside', () => {
-  /* Math.random at 0 makes one drip (start `to.y + 5.25`, speed 8, pull 10) and, over a move this short, no lather or bubble. */
-  const realRandom = Math.random;
-  Math.random = () => 0;
+  /* A generator at 0 makes one drip (start `to.y + 5.25`, speed 8, pull 10) and, over a move this short, no lather or bubble. */
+  dice = () => 0;
   try {
     const y0 = (y: number) => y - 15 * 0.35;
     const dripAt = (start: number, ms: number) => {
@@ -430,7 +455,7 @@ test('a drip is drawn when any of its run is in the span, and not when all of it
     assert.ok(dripAt(hi - 2, 700) > 0, 'starts inside the span and runs out of it');
     assert.equal(dripAt(lo - 100, 700), 0, 'wholly above the span');
     assert.equal(dripAt(hi + 100, 700), 0, 'wholly below the span, though inside the canvas height in canvas px');
-  } finally { Math.random = realRandom; }
+  } finally { dice = seed(7); }
 });
 
 /** The sheen's mark: where its canvas was moved to, in that canvas's px. */

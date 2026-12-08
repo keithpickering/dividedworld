@@ -1,15 +1,17 @@
 -- What the plays on a post cost to read at a busy instance's scale (supabase/migrations/0410_post_plays.sql, Task 3 of docs/plans/2026-11-21-post-plays-plan.md; design docs/plans/2026-11-21-post-plays-design.md, section 2, "At a busy instance's scale").
 --
--- A page reads, for each post, one probe for the plays in force and two for each kind the post has had: bounded by the instance's stacks and its number of cards, at any age of the post. This is read from the plan, in 0372-origin-scale.sql's form:
--- the statement of each read is lifted out of its own definition, prepared with its arguments as parameters (the plan is then the generic one, made without their values, which is the plan the reads keep: plan_cache_mode = force_generic_plan),
+-- A page reads, for each post, one probe for the plays in force and two for each kind the post has had: bounded by the instance's stacks and its number of cards, at any age of the post. post_play_ids and kind_play_ids are each one statement, so their reads are
+-- read from the plan, in the form of 0372-origin-scale.sql's earlier versions: the statement is lifted out of its definition, prepared with its arguments as parameters (the plan is then the generic one, which is the plan the reads keep: plan_cache_mode = force_generic_plan),
 -- and run under `explain (analyze, format json)`; the nodes that read a relation are counted (each scan node's rows, plus those its filter and its recheck removed, times its loops).
--- The kept tables are no signed-in player's, so the two reads of them (post_play_ids and kind_play_ids, the definers behind post_plays, kind_plays and thread_page) are measured as the test's own role; thread_page's own statement is measured as a reader.
+-- thread_page is not one statement since 0467 (it runs in stages, and a statement a stage skips is never planned), so there is no one plan to lift: its reads are the transaction's own statistics, taken before and after one call of the function itself
+-- (pg_stat_get_xact_numscans, pg_stat_get_xact_tuples_returned and pg_stat_get_xact_tuples_fetched of each relation): the rows of acts it fetched, the entries of play_post's indexes it read, and the sequential scans it made.
+-- The kept tables are no signed-in player's, so the two reads of them (post_play_ids and kind_play_ids, the definers behind post_plays, kind_plays and thread_page) are measured as the test's own role; thread_page is called as a reader.
 --
 -- The fixture: one post of 5,000 plays of 6 kinds, 4 in force (one each of four kinds), 300 of them drawn, in a thread of 6,000 posts, among 12,000 other posts in two threads with 6,000 plays between them.
 --     Two backs that sprang into lockouts still ahead are on the post as well (#993, option a: play_post_lock's probe reads them, and their springs ride): over for the stack and the counts, up on the page.
 --  1. post_play_ids reads at most 4 + 2 + 2 x 6 + 8 rows of play_post (the 4 in force, the 2 locked-out backs, the stand-ins) and no row of acts, and does not scan play_post or post_kinds sequentially. It was 4 + 2 x 6 + 8 = 24 before the lockouts' probe.
---  2. thread_page, for the page that holds the post, looks the post's plays up by id (its in force and stand-ins, their riders: at most that many ids), reads exactly those from acts_public, and no scan of acts by that list of ids is a
---     sequential one. The rest of what acts_public does for each Act it shows is the view's cost and is not counted.
+--  2. thread_page, for the page that holds the post, called as a reader, fetches at most 4 x (4 + 2 + 2 x 6) + 8 = 80 rows of acts (67 measured), reads at most 52 entries of play_post's indexes, and makes no sequential scan of
+--     acts, play_post or post_kinds. The rows of acts are all of the page's (the post, the plays' own and their ends), and a post_play_ids that answered the whole history takes it far past.
 --  3. kind_play_ids reads at most `size` + the plays of the kind in force + 1 rows of play_post, on the first page and on a page deep in the kind's history.
 --  4. The poison: with play_post_drawn dropped, the row bound of 1 goes red; so does the bound of 3 with play_post_newest dropped, and the bound of 2 with a post_play_ids that answers the post's whole history.
 -- The fixture is written with the append-only and warn-guard triggers off for this transaction only (the runner rolls it back), the kept tables are filled from play_row as the migration's backfill fills them, and analyzed before the plan is read.
@@ -28,32 +30,19 @@ create function pg_temp.rows_read(plan jsonb, rel text, under text[] default nul
   where n ->> 'Relation Name' = rel and n ->> 'Node Type' in ('Seq Scan', 'Index Scan', 'Index Only Scan', 'Bitmap Heap Scan') and (idx is null or n ->> 'Index Name' = idx)
 $$;
 
--- The rows of acts that the plays' own lookup read under a CTE: the by-id scans, and not what acts_public does besides for each Act it shows. That is the view's own cost and it is not this change's: it looks up the Act's latest edit
--- by a lateral subquery on acts for every row (acts_edits), which the planner prices against the table, and in a database that earlier files filled it prices a seq scan of acts, once per Act shown, above the index (the partial
--- index acts_edits had 3,832 pages for 4 live entries after the rolled-back files, against 521 pages of acts); and its probes of the veils (acts_one_card_end). The same scan is in 0402's thread_page in that database.
-create function pg_temp.acts_by_id_rows(plan jsonb, under text[]) returns numeric language sql as $$
-  select coalesce(sum(((n ->> 'Actual Rows')::numeric + coalesce((n ->> 'Rows Removed by Filter')::numeric, 0) + coalesce((n ->> 'Rows Removed by Index Recheck')::numeric, 0)) * (n ->> 'Actual Loops')::numeric), 0)
-  from (select distinct d from pg_temp.scan_nodes(plan, under) d) z(n)
-  where n ->> 'Relation Name' = 'acts' and n ->> 'Node Type' in ('Seq Scan', 'Index Scan', 'Index Only Scan', 'Bitmap Heap Scan')
-    and coalesce(n ->> 'Index Name', '') not in ('acts_edits', 'acts_one_card_end') and coalesce(n ->> 'Filter', '') not like '%''edit''%'
-$$;
-
--- The rows a CTE of the plan passed up (its own node's `Actual Rows`).
-create function pg_temp.cte_rows(plan jsonb, cte text) returns numeric language sql as $$
-  select coalesce(max((c ->> 'Actual Rows')::numeric), -1) from jsonb_path_query(plan, '$.**') c where jsonb_typeof(c) = 'object' and c ->> 'Subplan Name' = cte
-$$;
-
 create function pg_temp.seq_scans(plan jsonb, rel text, under text[] default null, filter_like text default null) returns bigint language sql as $$
   select count(*) from (select distinct d from pg_temp.scan_nodes(plan, under) d) z(n)
   where n ->> 'Node Type' = 'Seq Scan' and n ->> 'Relation Name' = rel and (filter_like is null or coalesce(n ->> 'Filter', '') like filter_like)
 $$;
 
--- The statement of a function, from its definition: the body of a `language sql` function, between the dollar quotes.
+-- The statement of a function, from its definition: the body of a `language sql` function, between the dollar quotes; of a `plpgsql` one (post_play_ids, since 0466) the statement
+-- between its `begin return query` and its `end`.
 create function pg_temp.sql_body(fn regprocedure) returns text language plpgsql as $$
 declare def text := pg_get_functiondef(fn); body text;
 begin
   body := substring(def from E'(?s)\\$function\\$\\n?(.*?)\\n?\\$function\\$');
   if body is null then raise exception 'the statement of % is not found in its definition: the scale test cannot read its plan', fn; end if;
+  body := regexp_replace(regexp_replace(body, '^\s*#variable_conflict[^\n]*\s*begin\s*return query\s*', ''), ';\s*end\s*$', '');
   return body;
 end $$;
 
@@ -90,31 +79,6 @@ begin
   return pg_temp.generic_plan_of('prepare ppl_q(uuid, text, timestamptz, uuid, integer) as ' || body, format('execute ppl_q(%L, %L, %L, %L, %s)', p, k, b_at, b_id, lim));
 end $$;
 
--- thread_page's own statement, generic, as `acct`: the plan of `thread_page(t, pg, null, per, '{ppsk1}')`.
-create function pg_temp.page_statement_plan(acct uuid, t uuid, pg integer, per integer) returns jsonb language plpgsql as $$
-declare
-  def text := pg_get_functiondef('thread_page(uuid, integer, integer, integer, text[])'::regprocedure);
-  body text; plan jsonb;
-begin
-  body := substring(def from E'(?s)\\n  return \\(\\n(.*)\\n  \\);\\nend\\n\\$function\\$');
-  if body is null then raise exception 'thread_page''s statement is no longer found in its definition: the scale test cannot read its plan'; end if;
-  body := regexp_replace(body, '\mthread_page\.', '', 'g');
-  body := regexp_replace(body, '\min_thread\M', '$1', 'g');
-  body := regexp_replace(body, '\min_page\M', '$2', 'g');
-  body := regexp_replace(body, '\min_seq\M', '$3', 'g');
-  body := regexp_replace(body, '\mper_page\M', '$4', 'g');
-  body := regexp_replace(body, '\meffect_cards\M', '$5', 'g');
-  execute 'prepare ppl_q(uuid, integer, integer, integer, text[]) as select (' || body || ')';
-  perform set_config('plan_cache_mode', 'force_generic_plan', true);
-  perform set_config('jit', 'off', true);
-  perform tests.become(acct);
-  execute format($q$explain (analyze, format json) execute ppl_q(%L, %s, null, %s, '{ppsk1}')$q$, t, pg, per) into plan;
-  perform tests.unbecome();
-  execute 'deallocate ppl_q';
-  perform set_config('plan_cache_mode', 'auto', true);
-  return plan;
-end $$;
-
 -- Case 1's bound, raising when it is broken: the plays of a post read at most 4 in force + 2 backs in a lockout + 2 stand-ins for each of 6 kinds + 8 of slack, and nothing of acts.
 create function pg_temp.check_ids_bound(p uuid) returns numeric language plpgsql as $$
 declare plan jsonb := pg_temp.ids_plan(array[p]); n numeric := pg_temp.rows_read(plan, 'play_post');
@@ -125,17 +89,35 @@ begin
   return n;
 end $$;
 
--- Case 2's bound, raising when it is broken: thread_page, for the page that holds the post, looks up at most 4 in force + 2 backs in a lockout + 2 stand-ins for each of 6 kinds + 8 of riders (`on_all`), reads exactly those from acts_public (two arms, each
--- read by id: twice that, and the 8 again), and no scan of acts is filtered by the list of ids.
-create function pg_temp.check_page_lookup(acct uuid, t uuid) returns numeric language plpgsql as $$
-declare plan jsonb := pg_temp.page_statement_plan(acct, t, 1, 20); ids numeric := pg_temp.cte_rows(plan, 'CTE on_all'); n numeric := pg_temp.acts_by_id_rows(plan, array['CTE on_posts']);
+-- What one call of thread_page(t, 1, null, 20, '{ppsk1}') read, as `acct`: the change in each relation's statistics across the call, as a table's reads (fetched, scans) and its indexes' (entries).
+create function pg_temp.page_reads(acct uuid, t uuid, out acts_fetched bigint, out acts_scans bigint, out play_post_entries bigint, out play_post_scans bigint, out post_kinds_scans bigint) language plpgsql as $$
 begin
-  if ids > 4 + 2 + 2 * 6 + 8 then raise exception 'ROWBOUND thread_page looked up % plays and riders of a post of 5,000 plays: at most 4 + 2 + 2 x 6 + 8 = 26', ids; end if;
-  if n > 2 * (4 + 2 + 2 * 6) + 8 then raise exception 'ROWBOUND thread_page read % rows of acts by id for the post''s plays: at most 2 x (4 + 2 + 2 x 6) + 8 = 44', n; end if;
-  if ids < 6 or n < 6 or pg_temp.cte_rows(plan, 'CTE on_posts') is distinct from ids then raise exception 'the meter sees % ids, % rows of acts by id and % Acts, so it cannot tell a bound: %', ids, n, pg_temp.cte_rows(plan, 'CTE on_posts'), plan; end if;
-  -- No scan of acts whose filter is the list of ids (a lookup by id that fell to scanning the history), and none of play_post, which the plays are found in by functions the plan does not see into.
-  if pg_temp.seq_scans(plan, 'acts', array['CTE on_posts', 'CTE on_all', 'CTE ends_on_posts'], '%ANY%') + pg_temp.seq_scans(plan, 'play_post', array['CTE on_posts', 'CTE on_all', 'CTE ends_on_posts']) > 0 then raise exception 'the plays'' reads scan a table in sequence: %', plan; end if;
-  return n;
+  if to_regclass('pg_temp.page_before') is null then create temp table page_before (rel text, scans bigint, entries bigint, fetched bigint) on commit drop; end if;
+  delete from page_before where true;
+  insert into page_before select * from tests.xstats();
+  perform tests.become(acct);
+  perform thread_page(t, 1, null, 20, array['ppsk1']);
+  perform tests.unbecome();
+  select coalesce(sum(x.fetched - b.fetched) filter (where x.rel = 'acts'), 0), coalesce(sum(x.scans - b.scans) filter (where x.rel = 'acts'), 0),
+         coalesce(sum(x.entries - b.entries) filter (where x.rel like 'play_post%' and x.rel <> 'play_post'), 0), coalesce(sum(x.scans - b.scans) filter (where x.rel = 'play_post'), 0),
+         coalesce(sum(x.scans - b.scans) filter (where x.rel = 'post_kinds'), 0)
+  into acts_fetched, acts_scans, play_post_entries, play_post_scans, post_kinds_scans
+  from tests.xstats() x join page_before b using (rel);
+end $$;
+
+-- Case 2's bound, raising when it is broken: thread_page, for the page that holds the post (the page is the post alone: the thread's other posts are numbered from 1,001), called as a reader, fetches at most 4 x (4 + 2 + 2 x 6) + 8 = 80 rows of
+-- acts (the post's in force, its backs in a lockout and its stand-ins: each is read as an Act, again for its end, and by the probes acts_public makes for each Act it shows, measured 67 with the post itself), reads at most 52 entries of
+-- play_post's indexes, and scans none of acts, play_post or post_kinds in sequence. A post_play_ids that answers the post's whole history reads its 5,000 plays and takes both far past.
+create function pg_temp.check_page_lookup(acct uuid, t uuid) returns bigint language plpgsql as $$
+declare r record;
+begin
+  select * into r from pg_temp.page_reads(acct, t);
+  if r.acts_fetched > 4 * (4 + 2 + 2 * 6) + 8 then raise exception 'ROWBOUND thread_page fetched % rows of acts for a page of a post of 5,000 plays: at most 80', r.acts_fetched; end if;
+  if r.play_post_entries > 52 then raise exception 'ROWBOUND thread_page read % entries of play_post''s indexes for a post of 5,000 plays: at most 52', r.play_post_entries; end if;
+  if r.acts_fetched < 6 or r.play_post_entries < 6 then raise exception 'the meter sees % rows of acts and % entries of play_post, so it cannot tell a bound: %', r.acts_fetched, r.play_post_entries, r; end if;
+  if r.acts_scans + r.play_post_scans + r.post_kinds_scans > 0 then raise exception 'thread_page scans a table in sequence: acts %, play_post %, post_kinds %', r.acts_scans, r.play_post_scans, r.post_kinds_scans; end if;
+  raise notice '2 the page fetched % rows of acts and read % entries of play_post', r.acts_fetched, r.play_post_entries;
+  return r.acts_fetched;
 end $$;
 
 -- Case 3's bound: a page of `lim` of a kind's plays that are over reads at most lim + the kind's plays in force + 1 rows of play_post.
@@ -161,7 +143,7 @@ do $$
 declare
   ann uuid := tests.account('pps-ann'); a uuid := tests.character(ann, 'Pps Author'); rdr uuid := tests.account('pps-rdr'); rc uuid := tests.character(rdr, 'Pps Reader');
   casters uuid[] := '{}'; t0 uuid := tests.thread('Pps famous thread'); t_other uuid := tests.thread('Pps other thread');
-  p uuid; k integer; n numeric; plan jsonb; first_page_last timestamptz; nid uuid; nat timestamptz; doc jsonb; got text;
+  p uuid; k integer; n numeric; first_page_last timestamptz; nid uuid; nat timestamptz; doc jsonb; got text;
 begin
   insert into card_kinds (key, name, alignment, rarity, play, trap, reaches, lasts, stack)
   select 'ppsk' || g, 'Pps Kind ' || g, 'sweet', 'common', 'cast', null, '{post}', null, 8 from generate_series(1, 6) g;
@@ -214,9 +196,8 @@ begin
   if (select count(*) from post_play_ids(array[p])) not between 6 and 16 then raise exception '1 post_play_ids answered % plays', (select count(*) from post_play_ids(array[p])); end if;
 
   -- 2. thread_page: the page that holds the famous post, as a reader.
-  plan := pg_temp.page_statement_plan(rdr, t0, 1, 20);
   n := pg_temp.check_page_lookup(rdr, t0);
-  raise notice '2 thread_page looked up plays and riders by id for the post, which holds 5,000 plays: % rows of acts read by id', n;
+  raise notice '2 thread_page fetched % rows of acts for the page of the post, which holds 5,000 plays', n;
   -- Every page of the thread, as a reader, answers the plays of the famous post: 4 in force and at most 12 stand-ins.
   perform tests.become(rdr);
   doc := thread_page(t0, 1, null, 20, array['ppsk1']);
