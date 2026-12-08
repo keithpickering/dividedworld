@@ -141,3 +141,34 @@ begin
 end $$;
 revoke execute on function open_account(text, integer) from public, anon, authenticated;
 grant execute on function open_account(text, integer) to authenticated;
+
+-- Submissions, counted for the front door's rate limits (design sections 5 and 6): one row per key per submission, where a key is a hash of an IP address or of an address submitted (never either as written, and
+-- never an account). The `account` function (the service role) is the only reader and writer; no API role touches the table. Ways out: every call prunes rows past an hour, so the table holds at most an hour of
+-- submissions. A busy instance: two rows per submission over an hour, read by the (key, at) index.
+create table register_attempts (
+  key text not null,
+  at timestamptz not null default now()
+);
+alter table register_attempts enable row level security;
+revoke all on register_attempts from public, anon, authenticated, service_role;
+create index register_attempts_key_at on register_attempts (key, at);
+
+-- Count this submission against both keys: false, and nothing recorded, where either is already at its limit in the last hour; else true, and a row for each. Prunes rows past an hour first. One lock, so two
+-- submissions at once cannot both take the last place. Whether the address has a login is not an input, so the answer cannot depend on it.
+create function register_attempt(ip_key text, address_key text, ip_limit integer default 10, address_limit integer default 3) returns boolean
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if coalesce(ip_key, '') = '' or coalesce(address_key, '') = '' then
+    raise exception 'a submission is counted by both of its keys' using hint = 'kayfabb.refusal', errcode = '22023';
+  end if;
+  perform pg_advisory_xact_lock(hashtext('kayfabb.register_attempt'));
+  delete from register_attempts where at <= now() - interval '1 hour';
+  if (select count(*) from register_attempts r where r.key = ip_key) >= ip_limit
+    or (select count(*) from register_attempts r where r.key = address_key) >= address_limit then
+    return false;
+  end if;
+  insert into register_attempts (key) values (ip_key), (address_key);
+  return true;
+end $$;
+revoke execute on function register_attempt(text, text, integer, integer) from public, anon, authenticated;
+grant execute on function register_attempt(text, text, integer, integer) to service_role;

@@ -8,6 +8,7 @@
 --  6. name_open is false for a look-alike of an existing name and true for a name only an application holds.
 --  7. anon and authenticated cannot read the table or call the service functions; my_application() is the caller's own row alone.
 --  8. The theme: fan-site opens into account_preferences; none leaves the default; an existing account's row is never touched.
+--  9. register_attempt counts a submission by its two keys, refuses the 11th for one IP key and the 4th for one address key in an hour, records nothing on a refusal, and prunes rows past an hour; no API role reaches it.
 -- The setting rows below are this file's own.
 
 insert into settings (key, value) values
@@ -215,4 +216,38 @@ begin
   perform tests.unbecome();
   if why is distinct from 'that invite opens nothing' then raise exception 'a bad application invite did not refuse: %', why; end if;
   if exists (select 1 from accounts where id = u3) or (select used_by from invites where code_hash = invite_hash(c3)) is not null then raise exception 'a refused open left something behind'; end if;
+end $$;
+
+-- ---- 9. The rate limits: 10 an hour for one IP key, 3 an hour for one address key, pruned past an hour, service only ----
+do $$
+declare
+  ok boolean;
+  why text;
+begin
+  perform tests.become_service();
+  for i in 1..3 loop
+    if not register_attempt('ip:a', 'addr:a') then raise exception 'submission % for one address was refused', i; end if;
+  end loop;
+  if register_attempt('ip:a', 'addr:a') then raise exception 'the fourth submission for one address in an hour was not refused'; end if;
+  perform tests.unbecome();
+  if (select count(*) from register_attempts) is distinct from 6 then raise exception 'a refused submission was recorded'; end if;
+  perform tests.become_service();
+  -- The IP key's own limit: seven more under other addresses reach ten, the eleventh is refused.
+  for i in 1..7 loop
+    if not register_attempt('ip:a', 'addr:other' || i) then raise exception 'submission % for one IP was refused early', i + 3; end if;
+  end loop;
+  if register_attempt('ip:a', 'addr:fresh') then raise exception 'the eleventh submission for one IP in an hour was not refused'; end if;
+  if not register_attempt('ip:b', 'addr:fresh') then raise exception 'another IP and address was refused'; end if;
+  -- Rows older than an hour are pruned and stop counting.
+  perform tests.unbecome();
+  update register_attempts set at = now() - interval '61 minutes' where true;
+  perform tests.become_service();
+  if not register_attempt('ip:a', 'addr:a') then raise exception 'an hour-old attempt still counted'; end if;
+  why := pg_temp.refusal($q$select register_attempt('', 'x')$q$);
+  perform tests.unbecome();
+  if (select count(*) from register_attempts) is distinct from 2 then raise exception 'rows past an hour were not pruned'; end if;
+  if why is null then raise exception 'an empty key was counted'; end if;
+  -- No API role reads the table or calls the function.
+  if has_table_privilege('anon', 'register_attempts', 'select,insert,update,delete') or has_table_privilege('authenticated', 'register_attempts', 'select,insert,update,delete') or has_table_privilege('service_role', 'register_attempts', 'select,insert,update,delete') then raise exception 'an API role reaches register_attempts'; end if;
+  if has_function_privilege('anon', 'register_attempt(text, text, integer, integer)', 'execute') or has_function_privilege('authenticated', 'register_attempt(text, text, integer, integer)', 'execute') or not has_function_privilege('service_role', 'register_attempt(text, text, integer, integer)', 'execute') then raise exception 'register_attempt is not the service role''s alone'; end if;
 end $$;

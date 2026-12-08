@@ -33,6 +33,8 @@
 import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { REFUSAL_HINT } from '../act/core.ts';
 import { sameSitePath } from '../../../engine/rules/next.ts';
+import { pronounProblems } from '../../../engine/rules/pronouns.ts';
+import { THEME_KEY } from '../../../engine/rules/application.ts';
 
 /** Long enough to cover a code's check and its round trips, so the floor is what shows. */
 export const ANSWER_FLOOR_MS = 1_000;
@@ -58,6 +60,12 @@ export interface Clock {
   sleep(ms: number): Promise<void>;
 }
 
+/** What an application is checked against: the instance's class keys and the profile fields it declares, each with the most characters it holds. */
+export interface ApplicationRules {
+  readonly classes: readonly string[];
+  readonly fields: readonly { readonly key: string; readonly max: number }[];
+}
+
 export interface AccountAnswer {
   readonly status: number;
   readonly body: unknown;
@@ -69,6 +77,11 @@ const SENT_CODE = 'If this address can sign in here, a code and a link to sign i
 const BARRED = 'this account is locked, so it cannot sign in; reach an admin through Contact to appeal';
 const NO_MATCH = 'that code does not match, or it has expired: ask for a new one';
 const NO_LINK = 'that link does not work, or it has expired: ask for a new code';
+
+/** The one refusal for a filled trap, a form submitted too fast, and either rate limit, so a bot learns which it hit from nothing. */
+const TOO_MANY = 'too many applications from here; try again in an hour';
+/** The least time between the form being shown and its submission. */
+const FASTEST_SUBMIT_MS = 5_000;
 
 const refused = (field: string, error: string): AccountAnswer => ({ status: 400, body: { field, error } });
 
@@ -116,7 +129,48 @@ function redirect(site: string, create: boolean, next: unknown): string {
   return url.toString();
 }
 
-async function answer(deps: { auth: Auth; service: Db; player: (token: string) => Db; site: string }, request: unknown): Promise<AccountAnswer> {
+const sha256 = async (text: string) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))), (b) => b.toString(16).padStart(2, '0')).join('');
+
+/**
+ * What is wrong with an application's own words, as the one plain refusal, or null where it is whole. Every refusal names the predicate that failed
+ * and none depends on the address (nothing here is read from it). The name is checked against characters by the caller, which is the one that asks the database.
+ */
+function applicationRefusal(a: Fields, rules: ApplicationRules): AccountAnswer | null {
+  if (!rules.classes.includes(a.class as string)) return refused('class', 'is not a class here');
+  const problems = pronounProblems(a.pronouns);
+  if (problems.length > 0) return refused('pronouns', problems.join('; '));
+  const fields = a.fields ?? {};
+  if (typeof fields !== 'object' || fields === null || Array.isArray(fields)) return refused('fields', 'is an object of the profile fields');
+  for (const [key, value] of Object.entries(fields)) {
+    const field = rules.fields.find((f) => f.key === key);
+    if (field === undefined) return refused('fields', `has "${key}", which this instance has no field for`);
+    if (typeof value !== 'string') return refused('fields', `has a ${key} that is not text`);
+    const length = [...value].length;
+    if (length > field.max) return refused('fields', `has a ${key} of ${length} characters; at most ${field.max}`);
+  }
+  if (a.theme !== undefined && a.theme !== null && (typeof a.theme !== 'string' || !THEME_KEY.test(a.theme))) return refused('theme', 'is a lowercase key of letters, digits and hyphens');
+  return null;
+}
+
+type Deps = { auth: Auth; service: Db; player: (token: string) => Db; site: string; rules?: ApplicationRules; ip?: string | null; wall?: () => number };
+
+/** A submission's checks, in order, before anything is saved; the refusal that stops it, or null where it may be saved. */
+async function applicationStopped(deps: Deps, a: Fields, address: string, opens: string): Promise<AccountAnswer | null> {
+  if (opens === 'closed') return refused('registration', 'registration is closed, so no applications are taken');
+  const tooMany: AccountAnswer = { status: 429, body: { error: TOO_MANY } };
+  const shown = typeof a.shownAt === 'number' && Number.isFinite(a.shownAt) ? a.shownAt : null;
+  const filled = a.trap !== undefined && a.trap !== null && a.trap !== '';
+  if (filled || shown === null || (deps.wall ?? Date.now)() - shown < FASTEST_SUBMIT_MS) return tooMany;
+  // Counted before the rest is judged, by a hash of each, so an address with a login and one without spend the same places. No IP is one shared key rather than none, so a missing header is never a way round.
+  const counted = await deps.service.rpc<boolean>('register_attempt', { ip_key: `ip:${await sha256(deps.ip ?? '')}`, address_key: `address:${await sha256(address.toLowerCase())}` });
+  if (!counted) return tooMany;
+  const name = typeof a.name === 'string' ? a.name.trim() : '';
+  if ([...name].length < 1 || [...name].length > 40) return refused('name', 'is 1 to 40 characters');
+  if (!(await deps.service.rpc<boolean>('name_open', { name }))) return refused('name', 'that name is taken');
+  return applicationRefusal(a, deps.rules ?? { classes: [], fields: [] });
+}
+
+async function answer(deps: Deps, request: unknown): Promise<AccountAnswer> {
   if (typeof request !== 'object' || request === null) return refused('action', 'a request is an object naming its action');
   const r = request as Fields;
   switch (r.action) {
@@ -136,6 +190,15 @@ async function answer(deps: { auth: Auth; service: Db; player: (token: string) =
       // The version of the code the register form's checkbox agreed to rides with the login (Auth keeps it in the user's metadata) until the account opens; anything
       // but a positive whole number is no version, and nothing is then recorded as accepted.
       const conduct = typeof r.conduct === 'number' && Number.isSafeInteger(r.conduct) && r.conduct >= 1 ? r.conduct : undefined;
+      // An application is a submission: judged, then saved for every address alike, and only then answered, with Auth asked after.
+      if (r.application !== undefined) {
+        if (typeof r.application !== 'object' || r.application === null || Array.isArray(r.application)) return refused('application', 'is an object');
+        const a = r.application as Fields;
+        const stopped = await applicationStopped(deps, a, address, opens);
+        if (stopped !== null) return stopped;
+        const pronouns = a.pronouns;
+        await deps.service.rpc('save_application', { payload: { address, name: (a.name as string).trim(), class: a.class, pronouns, fields: a.fields ?? {}, invite: asked, conduct: conduct ?? null, theme: a.theme ?? null } });
+      }
       return { status: 202, body: { message: SENT_CODE, ...note }, later: () => deps.auth.requestCode(address, { create, invite, redirect: redirect(deps.site, create, r.next), ...(conduct === undefined ? {} : { conduct }) }) };
     }
     case 'verifyCode': {
@@ -163,7 +226,7 @@ async function answer(deps: { auth: Auth; service: Db; player: (token: string) =
   }
 }
 
-export async function runAccount(deps: { auth: Auth; service: Db; player: (token: string) => Db; clock: Clock; site: string }, request: unknown): Promise<AccountAnswer> {
+export async function runAccount(deps: Deps & { clock: Clock }, request: unknown): Promise<AccountAnswer> {
   const start = deps.clock.now();
   let out: AccountAnswer;
   try {
