@@ -37,6 +37,8 @@
   max-width: none;
   isolation: isolate;
   cursor: pointer;
+  /* The browser keeps vertical scrolling and pinch-zoom over the curtain; a sideways swipe is the curtain's, which opens from the gap (Curtain.tsx's onSwipe). */
+  touch-action: pan-y pinch-zoom;
 }
 
 .dw-curtain-button[data-dw-opening] {
