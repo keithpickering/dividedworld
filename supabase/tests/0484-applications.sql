@@ -184,15 +184,17 @@ insert into settings (key, value) values ('registrationMode', '"invite"'), ('con
 do $$
 declare
   ann uuid := tests.account('app-inviter');
-  c1 text; c2 text; c3 text;
+  c1 text; c2 text; c3 text; c4 text; c5 text;
+  u4 uuid := pg_temp.login('app-inv4@test.invalid');
+  u5 uuid := pg_temp.login('app-inv5@test.invalid');
   u1 uuid := pg_temp.login('app-inv1@test.invalid');
   u2 uuid := pg_temp.login('app-inv2@test.invalid');
   u3 uuid := pg_temp.login('app-inv3@test.invalid');
   why text;
 begin
-  update settings set value = '5' where key = 'invitesPerPlayer';
+  update settings set value = '8' where key = 'invitesPerPlayer';
   perform tests.become(ann);
-  c1 := create_invite() ->> 'code'; c2 := create_invite() ->> 'code'; c3 := create_invite() ->> 'code';
+  c1 := create_invite() ->> 'code'; c2 := create_invite() ->> 'code'; c3 := create_invite() ->> 'code'; c4 := create_invite() ->> 'code'; c5 := create_invite() ->> 'code';
   perform tests.unbecome();
   -- The invite is held as its hash, never as written.
   perform pg_temp.apply(jsonb_build_object('address', 'app-inv1@test.invalid', 'name', 'Invited One', 'class', 'alpha', 'invite', c1, 'conduct', 1));
@@ -209,13 +211,29 @@ begin
   if (open_account(c1) ->> 'opened')::boolean is not true then raise exception 'a spent code in the argument stopped the application''s invite'; end if;
   perform tests.unbecome();
   if (select used_by from invites where code_hash = invite_hash(c2)) is distinct from u2 then raise exception 'the second application''s invite was not spent'; end if;
-  -- A bad invite in the application refuses as the code path does, though the argument is good; nothing is opened and the good invite stays unspent.
+  -- A bad invite in the application is not a refusal: the argument's invite is checked as today, the account opens with it, and the application's character is made.
   perform pg_temp.apply(jsonb_build_object('address', 'app-inv3@test.invalid', 'name', 'Invited Three', 'class', 'alpha', 'invite', 'not-a-real-code'));
   perform tests.become(u3);
   why := pg_temp.refusal(format('select open_account(%L)', c3));
   perform tests.unbecome();
-  if why is distinct from 'that invite opens nothing' then raise exception 'a bad application invite did not refuse: %', why; end if;
-  if exists (select 1 from accounts where id = u3) or (select used_by from invites where code_hash = invite_hash(c3)) is not null then raise exception 'a refused open left something behind'; end if;
+  if why is not null then raise exception 'a bad application invite refused a good argument: %', why; end if;
+  if (select used_by from invites where code_hash = invite_hash(c3)) is distinct from u3 then raise exception 'the good argument''s invite was not spent'; end if;
+  if not exists (select 1 from characters where owner = u3 and name = 'Invited Three') then raise exception 'the application''s character was not made'; end if;
+  -- The row's invite was spent before the code was used: a fresh invite typed on Open account opens the account, and is the one spent.
+  perform pg_temp.apply(jsonb_build_object('address', 'app-inv4@test.invalid', 'name', 'Invited Four', 'class', 'alpha', 'invite', c4));
+  update invites set used_by = ann, used_at = now() where code_hash = invite_hash(c4);
+  perform tests.become(u4);
+  why := pg_temp.refusal(format('select open_account(%L)', c5));
+  perform tests.unbecome();
+  if why is not null then raise exception 'a spent application invite refused a fresh one: %', why; end if;
+  if (select used_by from invites where code_hash = invite_hash(c5)) is distinct from u4 then raise exception 'the fresh invite was not spent'; end if;
+  if not exists (select 1 from characters where owner = u4 and name = 'Invited Four') then raise exception 'no character after the fresh invite'; end if;
+  perform pg_temp.apply(jsonb_build_object('address', 'app-inv5@test.invalid', 'name', 'Invited Five', 'class', 'alpha', 'invite', 'also-dead'));
+  -- Neither opens anything: refused as today, nothing left behind.
+  perform tests.become(u5);
+  why := pg_temp.refusal('select open_account(''nope'')');
+  perform tests.unbecome();
+  if why is distinct from 'that invite opens nothing' then raise exception 'two dead invites did not refuse: %', why; end if;
 end $$;
 
 -- ---- 9. The rate limits: 10 an hour for one IP key, 3 an hour for one address key, pruned past an hour, service only ----

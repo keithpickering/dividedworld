@@ -108,11 +108,17 @@ begin
   end if;
   if mode = 'closed' then raise exception 'registration is closed' using hint = 'kayfabb.refusal', errcode = 'P0001'; end if;
   -- The application, where one waits (unexpired and received), is the applicant's latest submission: its invite and conduct version come ahead of the code argument and the login's own, which Auth
-  -- keeps from the login's first request and so may be stale. With none, the code and version are as they were.
+  -- keeps from the login's first request and so may be stale. With none, the code and version are as they were. An application's invite that opens nothing never blocks the code argument.
   select * into app from applications a where a.address = addr and a.status = 'received' and a.expires_at > now() for update;
   if found then want_conduct := coalesce(app.conduct, want_conduct); end if;
   if mode = 'invite' then
-    select id into spent from invites where code_hash = case when found and app.invite_hash is not null then app.invite_hash else invite_hash(coalesce(code, '')) end and used_by is null and expires_at > now() for update;
+    -- The application's invite first; where it opens nothing (spent, expired, or none), the code argument as before. Whichever opens is the one spent.
+    if app.invite_hash is not null then
+      select id into spent from invites where code_hash = app.invite_hash and used_by is null and expires_at > now() for update;
+    end if;
+    if spent is null then
+      select id into spent from invites where code_hash = invite_hash(coalesce(code, '')) and used_by is null and expires_at > now() for update;
+    end if;
     if spent is null then raise exception 'that invite opens nothing' using hint = 'kayfabb.refusal', errcode = 'P0001'; end if;
   end if;
   insert into accounts (id) values (caller);
