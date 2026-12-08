@@ -104,3 +104,20 @@ test('every class is reachable, and each places between 5% and 30% over all 256 
     assert.ok(pct >= 5 && pct <= 30, `${c} places ${pct.toFixed(1)}%, between 5% and 30%`);
   }
 });
+
+test('no PLACEHOLDER(Task 12) remains in instances/divided-world/ui', async () => {
+  const { readdirSync, statSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const dir = new URL('.', import.meta.url).pathname;
+  const marker = 'PLACEHOLDER' + '(Task 12)';
+  const hits: string[] = [];
+  const walk = (d: string): void => {
+    for (const f of readdirSync(d)) {
+      const p = join(d, f);
+      if (statSync(p).isDirectory()) walk(p);
+      else if (/\.(ts|tsx|css|json|md)$/u.test(f) && f !== 'application.test.ts' && readFileSync(p, 'utf8').includes(marker)) hits.push(p);
+    }
+  };
+  walk(dir);
+  assert.deepEqual(hits, []);
+});

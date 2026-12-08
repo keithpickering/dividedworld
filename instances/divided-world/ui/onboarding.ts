@@ -45,6 +45,12 @@ export const onboarding: OnboardingUi = Object.freeze({
       action: 'Turn on tilt',
     },
   }),
+  /* An account opened with its main character, made from the application (plan Task 12). The next line is the glass's column and stays plain. */
+  opened: {
+    lede: 'You\'re in. One letter, three settings, then the board.',
+    button: 'Go to the board',
+    next: { title: 'Your main character', line: 'It\'s already made from your application, and it can post.' },
+  },
   letter: [
     '## Hi. I\'m Gabe.',
     '',

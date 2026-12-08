@@ -4,7 +4,8 @@
  * (docs/research/2026-12-05-fighter-application/mock.src.html), with the three changes the plan names. The engine owns the
  * shapes and the arithmetic (engine/rules/application.ts); the questions, weights and words are this instance's.
  *
- * Text the brief and the design do not hold is marked PLACEHOLDER(Task 12) and is written in plan Task 12.
+ * The analysis lines, the dialog's words and the lede are Gabe's (instances/divided-world/voice/gabe.md). The analysis is theater about his
+ * process and nothing about the game: the placement really is computed from the four answers (and, on a tie, the three scales).
  */
 import type { ApplicationForm } from '../../../engine/rules/application.ts';
 
@@ -110,8 +111,13 @@ export const application: ApplicationForm = {
   ],
   placement: {
     section: 'CLASS PLACEMENT ANALYSIS',
-    /* PLACEHOLDER(Task 12): the analysis's lines (Task 12). */
-    lines: ['Analyzing…', 'Placement complete.'],
+    lines: [
+      'Waking the fellas at the lab…',
+      'Reading your answers. Slowly. Out loud.',
+      'Asking my lawyers whether this counts as a personality test…',
+      'Consulting a Personality Core. It said "Mario." Moving on…',
+      'Placement complete.',
+    ],
     /* The three 0 to 5 scales break a tie the questions leave (design, 3.1). */
     tiePoints: (s) => ({
       face: s['popularityWanted']!,
@@ -123,14 +129,12 @@ export const application: ApplicationForm = {
     }),
     splitRoom: { between: ['face', 'heel'], goesTo: 'tweener' },
     dialog: {
-      /* PLACEHOLDER(Task 12): the dialog's words (Task 12). */
       title: 'Your placement',
-      sentence: (c) => `PLACEHOLDER(Task 12): placed as ${c}.`,
+      sentence: (c) => `Your answers place you as ${c}. The fellas checked it twice. Once.`,
       keep: (c) => `Keep ${c}`,
       choose: (c) => `Choose ${c}`,
-      turnLater: 'PLACEHOLDER(Task 12): your class can change later by Turning.',
+      turnLater: 'No other player can see your class unless you make it public. And it isn\'t a life sentence: your character can Turn into a different one later.',
     },
   },
-  /* PLACEHOLDER(Task 12): the glass's line above the sheet (Task 12). */
-  lede: 'PLACEHOLDER(Task 12)',
+  lede: 'Fill this out and I\'ll place you. I\'m told the form is mandatory, the waiver is not binding, and nothing will go horribly wrong.',
 };
