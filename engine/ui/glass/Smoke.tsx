@@ -44,6 +44,7 @@ import { surfaceCalm } from './apply.ts';
 import { CalmScope, useCalmRegions } from './Calm.tsx';
 import { FIELD_PLACED, useFieldEnv, useFieldRasters } from './field.ts';
 import { fixedAncestor, frameOf } from './smoke-frame.ts';
+import { smokeClock } from './smoke-hold.ts';
 
 /** The player's smoke preference (Settings, Accessibility). */
 export type SmokeLevel = 'full' | 'low' | 'off';
@@ -158,7 +159,7 @@ export function Smoke({ surface, level: asked, children, holder }: SmokeProps) {
               const url = urls[i];
               const key = `${isNarrow ? 'n' : 'w'}${i}`;
               if (!url) { born.current.delete(key); return null; }
-              if (!born.current.has(key)) born.current.set(key, (typeof performance === 'undefined' ? 0 : performance.now()) / 1000);
+              if (!born.current.has(key)) born.current.set(key, smokeClock());
               /* A recipe that names no color for this layer draws none of it: no ink, alpha 0. */
               const { color, opacity } = colors[i] ?? { color: undefined, opacity: 0 };
               const { seconds, travel } = layer.drift;

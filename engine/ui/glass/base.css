@@ -133,6 +133,12 @@
 :root[data-kb-motion='reduce'] .kb-smoke-layer { animation: none; transition: none; will-change: auto; }
 
 /*
+ * While a modal layer covers the page (smoke-hold.ts) the haze holds its frame: a pause keeps the drift where it was, so it carries on from there. The overlay's
+ * own window of the field is held with the page's, so the clouds still line up.
+ */
+:root[data-kb-smoke-held] .kb-smoke-layer { animation-play-state: paused; }
+
+/*
  * A whole surface a motion preset enters (an overlay's, a float's, a tooltip's or a modal's box, a screen, a swap's panel) keeps its compositor layer for its
  * life (motion.ts, `KEPT`; docs/plans/2026-11-20-kept-layers-design.md). Without it, the layer its entrance gave it is destroyed when the entrance
  * ends, and what it held is made into new layers, which Chrome on Android drew blank for a frame or two. Only `transform` stopped that regrouping.

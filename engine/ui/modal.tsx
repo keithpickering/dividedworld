@@ -17,6 +17,7 @@ import { createPortal } from 'react-dom';
 import { motion, useIsPresent } from 'motion/react';
 import { useKayfaIfAny } from './context.tsx';
 import { isLeaving } from './glass/Held.tsx';
+import { holdSmoke } from './glass/smoke-hold.ts';
 import { focusFell, useLayer } from './glass/layer.tsx';
 import './modal.css';
 import { BoardButton } from './button/BoardButton.tsx';
@@ -121,6 +122,12 @@ export function useModalLayer({ onClose, returnFocusTo }: Pick<ModalProps, 'onCl
   const [entry] = useState<Entry>(() => ({ seq: ++sequence, overlay: null }));
   /* A layer under `Layers` that its caller has closed stays mounted while it exits: it is not open from that render on (glass/layer.tsx). */
   const present = useIsPresent();
+
+  /*
+   * The haze under a layer that covers the page stands still (glass/smoke-hold.ts), for as long as the layer is mounted: through its exit too,
+   * which plays over the page, so the frames of the exit are not the drift's. It drifts on from where it stood.
+   */
+  useLayoutEffect(() => holdSmoke(), []);
 
   useLayoutEffect(() => {
     if (!present) return;
