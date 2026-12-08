@@ -2,6 +2,7 @@
  * The pronoun picker in the board's look (PronounPicker.tsx, look="board"): plain radios in a row, the board's inputs
  * (.kb-input, .kb-field from base.css) and the board's tokens only. Its problems are said, never colored, as .kb-notice is.
  */
+/* world: board */
 .kb-pronouns-board {
   display: flex;
   flex-direction: column;

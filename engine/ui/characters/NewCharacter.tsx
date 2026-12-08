@@ -94,7 +94,7 @@ export function NewCharacter() {
     return (
       <div className="kb-new-character">
         <PageHead title="New character" />
-        <CalmRegion as="p" className="kb-notice" role="alert">{BIO_NOT_SAVED}</CalmRegion>
+        <CalmRegion><RefusalLine className="kb-notice">{BIO_NOT_SAVED}</RefusalLine></CalmRegion>
         <CalmRegion><ButtonRow><GlassButton to="/characters/edit" state={{ character: made }} kind="primary">Edit profile</GlassButton><GlassButton to="/characters">Back to your characters</GlassButton></ButtonRow></CalmRegion>
       </div>
     );

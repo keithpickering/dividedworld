@@ -53,6 +53,12 @@
 }
 
 
+/* A declared free-text field (Bio): the character's own words, line breaks kept, long words wrapped inside the row. */
+.kb-about-field {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .kb-about-rank {
   display: inline-flex;
   flex-wrap: wrap;
