@@ -141,6 +141,8 @@ export function parseNameStatus(text) {
  * pack. `removed` is each `test` target the PR deletes (D) or renames away from, with `amendment: true` only
  * when the PR also adds the newest amendment for that target and it is empty (an empty amendment means
  * "removed", and the owner merges it). The acceptance workflow fails on any removal with `amendment: false`.
+ * Only an amendment added in the same PR excuses a removal: an empty amendment merged earlier, with the
+ * test deleted later, is still flagged, so the two land together.
  * `read(path)` returns an added file's text, and defaults to reading the working tree.
  */
 export function packsFor(changed, packs, read = (p) => fs.readFileSync(p, 'utf8')) {

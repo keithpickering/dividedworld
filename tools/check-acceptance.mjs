@@ -13,7 +13,11 @@
  * 1. The freeze. Every laid `test` target equals its pack source, or its newest amendment
  *    (newest by NN). An empty newest amendment means the test is removed: the target must not
  *    exist then, and nothing else is read of it. An amendment file needs a README line, and a line needs its file. A
- *    target not laid yet passes: the plan is merged and the build has not started.
+ *    target not laid yet passes: the plan is merged and the build has not started. So this check
+ *    alone cannot tell a deleted test from one never laid; the acceptance workflow refuses a
+ *    deletion that comes without an empty amendment (`packsFor`'s `removed`, tools/acceptance.mjs).
+ *    An empty amendment for a test never laid is accepted: it drops a case before the build, and
+ *    the owner merges the PR that adds it.
  * 2. The plan's lines. In a plan docs/plans/<date>-*-plan.md dated on or after
  *    ACCEPTANCE_FROM, each `## Task` section has an `Acceptance:` line naming files its
  *    pack lays, or `Acceptance: by eye: <what the owner checks>`. A task with acceptance
