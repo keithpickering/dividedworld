@@ -1,8 +1,9 @@
 /**
  * The acceptance pack: readPack validates a pack's manifest.json, layPack lays the pack's
- * tests and stubs into a tree. (Task 4 adds packsFor and `select` here.)
+ * tests and stubs into a tree. packsFor says which packs a PR brings.
  *
- *   node tools/acceptance.mjs lay <pack>     lay the pack into the working tree
+ *   node tools/acceptance.mjs lay <pack>              lay the pack into the working tree
+ *   node tools/acceptance.mjs select --base <ref>     print the packs a PR plans, lays and amends, as JSON
  *
  * A pack is docs/plans/<date>-<slug>-acceptance/: manifest.json, files/, amendments/.
  * manifest.json is { plan, boundary: { <task>: [module path] }, files: [{ source, target,
@@ -110,14 +111,56 @@ export function layPack(dir, root = process.cwd()) {
   return written;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
-  const [cmd, pack] = process.argv.slice(2);
-  if (cmd !== 'lay' || !pack) {
-    console.error('usage: node tools/acceptance.mjs lay <pack>');
-    process.exit(2);
+/** Parse `git diff --name-status` text into [{ status, path }]; a rename or copy is its new path, status 'R' or 'C'. */
+export function parseNameStatus(text) {
+  return text
+    .split('\n')
+    .filter((l) => l.trim())
+    .map((l) => {
+      const cols = l.split('\t');
+      return { status: cols[0][0], path: cols[cols.length - 1] };
+    });
+}
+
+/** Which packs a PR brings: { planned: [dir], laid: [dir], amended: [{ pack, file }] }. Only added (A) or renamed-in (R, C) paths count. */
+export function packsFor(changed, packs) {
+  const added = changed.filter((c) => c.status === 'A' || c.status === 'R' || c.status === 'C').map((c) => c.path);
+  const set = new Set(added);
+  const planned = [];
+  const laid = [];
+  const amended = [];
+  for (const { dir, manifest } of packs) {
+    if (set.has(`${dir}/manifest.json`)) planned.push(dir);
+    if ((manifest.files || []).some((f) => f.kind === 'test' && set.has(f.target))) laid.push(dir);
+    for (const file of added) {
+      if (file.startsWith(`${dir}/amendments/`) && file !== `${dir}/amendments/README.md`) amended.push({ pack: dir, file });
+    }
   }
+  return { planned, laid, amended };
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+  const [cmd, ...rest] = process.argv.slice(2);
   try {
-    for (const t of layPack(pack, process.cwd())) console.log('wrote ' + t);
+    if (cmd === 'lay' && rest.length === 1) {
+      for (const t of layPack(rest[0], process.cwd())) console.log('wrote ' + t);
+    } else if (cmd === 'select' && rest.length === 2 && rest[0] === '--base') {
+      const root = process.cwd();
+      let resolved;
+      try {
+        resolved = git(root, ['rev-parse', '--verify', '--end-of-options', rest[1] + '^{commit}']).toString().trim();
+      } catch {
+        throw new Error(`--base ${rest[1]}: not a commit`);
+      }
+      const changed = parseNameStatus(git(root, ['diff', '--name-status', `${resolved}...HEAD`]).toString());
+      const plans = path.join(root, 'docs/plans');
+      const dirs = fs.existsSync(plans) ? fs.readdirSync(plans).filter((d) => d.endsWith('-acceptance') && fs.statSync(path.join(plans, d)).isDirectory()).sort() : [];
+      const packs = dirs.map((d) => ({ dir: `docs/plans/${d}`, manifest: readPack(path.join(plans, d), root) }));
+      console.log(JSON.stringify(packsFor(changed, packs)));
+    } else {
+      console.error('usage: node tools/acceptance.mjs lay <pack> | select --base <ref>');
+      process.exit(2);
+    }
   } catch (e) {
     console.error(e.message);
     process.exit(1);

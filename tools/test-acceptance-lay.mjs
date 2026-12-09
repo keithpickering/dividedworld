@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { readPack, layPack } from './acceptance.mjs';
+import { readPack, layPack, packsFor, parseNameStatus } from './acceptance.mjs';
 
 const FIX = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'acceptance');
 let pass = 0;
@@ -171,6 +171,73 @@ try {
     check(label + ' is refused, by name', msg !== null && msg.includes(to) && msg.includes('relative'), String(msg));
     check(label + ' writes nothing outside the root', fs.readdirSync(outside).sort().join() === before && !fs.existsSync(path.join(outside, 'evil.ts')));
   }
+}
+
+/* Which packs a PR brings. */
+{
+  const dir = 'docs/plans/2026-01-01-x-acceptance';
+  const other = 'docs/plans/2026-02-02-y-acceptance';
+  const mk = (d, targets) => ({ dir: d, manifest: { files: targets.map(([target, kind]) => ({ target, kind })) } });
+  const packs = [mk(dir, [['src/a.acceptance.test.ts', 'test'], ['src/a.ts', 'stub']]), mk(other, [['src/b.acceptance.test.ts', 'test']])];
+  const sel = (text) => packsFor(parseNameStatus(text), packs);
+  const none = (r) => r.planned.length + r.laid.length + r.amended.length === 0;
+  let r = sel(`A\t${dir}/manifest.json\nA\t${dir}/files/src/a.ts\nM\tdocs/plans/2026-01-01-x-plan.md`);
+  check('a diff adding a manifest is planned', r.planned.join() === dir && r.laid.length === 0 && r.amended.length === 0, JSON.stringify(r));
+  r = sel('A\tsrc/a.acceptance.test.ts\nA\tsrc/a.ts');
+  check('a diff adding a laid test is laid, only for its pack', r.laid.join() === dir && r.planned.length === 0, JSON.stringify(r));
+  r = sel(`A\t${dir}/amendments/01-a.acceptance.test.ts\nA\t${dir}/amendments/README.md`);
+  check('a diff adding an amendment is amended, with its pack, and the README is not one', r.amended.length === 1 && r.amended[0].pack === dir && r.amended[0].file === `${dir}/amendments/01-a.acceptance.test.ts`, JSON.stringify(r));
+  r = sel(`M\tdocs/plans/2026-01-01-x-plan.md\nM\t${dir}/files/src/a.ts\nA\tsrc/a.ts`);
+  check('a diff touching only a plan\'s prose is none of them', none(r), JSON.stringify(r));
+  r = sel('M\tsrc/a.acceptance.test.ts');
+  check('an M on an acceptance test without an amendment is none of them', none(r), JSON.stringify(r));
+  r = sel('A\tsrc/a.ts');
+  check('adding a stub alone is not laid', none(r), JSON.stringify(r));
+  const p = parseNameStatus('R100\told/x.ts\tnew/x.ts\nA\tsrc/q.ts\nM\tsrc/m.ts\n');
+  check('a rename parses as its new path with status R', p.length === 3 && p[0].status === 'R' && p[0].path === 'new/x.ts' && p[1].status === 'A' && p[1].path === 'src/q.ts', JSON.stringify(p));
+  r = sel('R100\tsrc/old.test.ts\tsrc/b.acceptance.test.ts');
+  check('a rename into a laid test name is laid', r.laid.join() === other, JSON.stringify(r));
+}
+
+/* select, run on a scratch repo with a base and a head. */
+{
+  const base = path.join(scratch, 'sel');
+  const sh = (args) => execFileSync('git', args, { cwd: base, stdio: ['ignore', 'pipe', 'pipe'] });
+  fs.cpSync(path.join(FIX, 'tree'), base, { recursive: true });
+  sh(['init', '-q', '-b', 'main']);
+  sh(['config', 'user.email', 'a@b.c']);
+  sh(['config', 'user.name', 'n']);
+  sh(['add', '-A']);
+  sh(['commit', '-qm', 'base']);
+  fs.mkdirSync(path.join(base, 'docs/plans'), { recursive: true });
+  fs.writeFileSync(path.join(base, 'docs/plans/p-plan.md'), 'plan\n');
+  const pdir = 'docs/plans/2026-01-01-x-acceptance';
+  fs.cpSync(path.join(FIX, 'good'), path.join(base, pdir), { recursive: true });
+  const m = JSON.parse(fs.readFileSync(path.join(base, pdir, 'manifest.json'), 'utf8'));
+  m.plan = 'docs/plans/p-plan.md';
+  fs.writeFileSync(path.join(base, pdir, 'manifest.json'), JSON.stringify(m, null, 2));
+  fs.mkdirSync(path.join(base, pdir, 'amendments'));
+  fs.writeFileSync(path.join(base, pdir, 'amendments/01-level.acceptance.test.ts'), 'x\n');
+  const laidTarget = m.files.find((f) => f.kind === 'test').target;
+  fs.mkdirSync(path.dirname(path.join(base, laidTarget)), { recursive: true });
+  fs.writeFileSync(path.join(base, laidTarget), 'laid\n');
+  sh(['add', '-A']);
+  sh(['commit', '-qm', 'head']);
+  const cli = (...args) => {
+    try {
+      return { code: 0, out: execFileSync('node', [path.join(path.dirname(fileURLToPath(import.meta.url)), 'acceptance.mjs'), ...args], { cwd: base, stdio: ['ignore', 'pipe', 'pipe'] }).toString() };
+    } catch (e) {
+      return { code: e.status, out: String(e.stderr) };
+    }
+  };
+  const ok = cli('select', '--base', 'HEAD~1');
+  let parsed = null;
+  try { parsed = JSON.parse(ok.out); } catch {}
+  check('select prints planned, laid and amended as JSON', ok.code === 0 && parsed && parsed.planned.join() === pdir && parsed.laid.join() === pdir && parsed.amended.length === 1 && parsed.amended[0].pack === pdir && parsed.amended[0].file === `${pdir}/amendments/01-level.acceptance.test.ts`, ok.out);
+  const bad = cli('select', '--base', '--output=x');
+  check('select refuses a --base that looks like an option', bad.code !== 0 && !fs.existsSync(path.join(base, 'x')), bad.out);
+  const missing = cli('select', '--base', 'no-such-ref');
+  check('select refuses a ref that does not resolve', missing.code !== 0, missing.out);
 }
 } finally {
   fs.rmSync(scratch, { recursive: true, force: true });
