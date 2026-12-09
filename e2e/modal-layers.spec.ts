@@ -58,6 +58,8 @@ test('the modal composites no more than the fix left it: a bound from the layer 
  * bar's band vanished and came back, the look of a GPU tile manager over its memory budget. The layers that draw something are what it holds tiles for, so their area, in CSS
  * pixels (times 4 at this ratio), is held to what main's came to at this size: 45.2 million (181 million device pixels) with the Turn modal open. Before the page's
  * haze was hidden under a modal it was 53.2 (213), 8 million more, all of it the haze's layers and the top light's masks.
+ * With the baked haze (#1510) it read 54.4 at steady state, the menu bar's four layers and the dialog's own window's four. Held layers are drawn still, as no compositor layers
+ * (smoke-hold.ts), and it reads 35.3 with 28 drawing layers (the first open of the flicker: e2e/modal-flicker.spec.ts).
  */
 test.describe('at the owner\'s size and pixel ratio', () => {
   test.use({ viewport: { width: 1899, height: 948 }, deviceScaleFactor: 2 });
@@ -75,5 +77,27 @@ test.describe('at the owner\'s size and pixel ratio', () => {
     const area = drawn.reduce((a, l) => a + l.width * l.height, 0) / 1e6;
     console.log(`drawing layers ${drawn.length}, ${area.toFixed(1)} Mpx (x4 at this ratio)`);
     expect(area, 'CSS Mpx of layers that draw').toBeLessThanOrEqual(46);
+  });
+});
+
+/*
+ * A held layer stands where the drift was without the animation (engine/ui/glass/smoke-hold.ts, `driftOffset`), so that the layers are not compositor layers while a modal is open.
+ * The frame it stands at is the animation's own: a layer of the page's drift, paused at a phase with a negative delay, is where the function says it is.
+ */
+test('a held layer stands exactly where the drift\'s animation stands at that phase', async ({ page }) => {
+  await open(page, turn);
+  const cases = [[28, 120], [40, 90], [60, 60], [90, 40]].flatMap(([seconds, travel]) => [0, 1, 3.5, seconds! / 2, seconds! - 0.25, seconds!, seconds! + 2, 1.5 * seconds!, 2 * seconds! - 1, 7 * seconds! + 5].map((phase) => ({ seconds: seconds!, travel: travel!, phase })));
+  const stood = await page.evaluate((cs) => cs.map(({ seconds, travel, phase }) => {
+    const probe = document.createElement('div');
+    /* The layer's own animation (base.css), on an element that is not held. */
+    probe.setAttribute('style', `--kb-field-travel:${travel}px;animation:kb-field-drift ${seconds}s ease-in-out -${phase}s infinite alternate paused;position:fixed;left:0;top:0;width:10px;height:10px`);
+    document.body.append(probe);
+    const t = new DOMMatrix(getComputedStyle(probe).transform).m41;
+    probe.remove();
+    return t;
+  }), cases);
+  const { driftOffset } = await import('../engine/ui/glass/smoke-hold.ts');
+  cases.forEach((c, i) => {
+    expect(-driftOffset(c.seconds, c.travel, c.phase), `${c.seconds}s, ${c.travel}px at ${c.phase}s`).toBeCloseTo(stood[i]!, 1);
   });
 });
