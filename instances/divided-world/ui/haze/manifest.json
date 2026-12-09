@@ -315,78 +315,78 @@
       },
       {
         "width": 1920,
-        "height": 1000,
+        "height": 960,
         "density": 1,
         "layers": [
           {
-            "file": "wide-1920x1000-1x-0.webp",
+            "file": "wide-1920x960-1x-0.webp",
             "width": 2000,
-            "height": 1000,
-            "bytes": 117920,
-            "sha256": "5cbe80fc9ad3fde0cc9da73ca1e811bf0004915cb9a14c9be21df610d6ddabf0",
+            "height": 960,
+            "bytes": 112230,
+            "sha256": "92623537eed5444cbd697c581976171e867fed84ff6b76f7e7381c3bee992696",
             "peak": 128
           },
           {
-            "file": "wide-1920x1000-1x-1.webp",
-            "width": 2014,
-            "height": 992,
-            "bytes": 134372,
-            "sha256": "5faf3759e134ba8e094ab0ebd8944aba51a92143f185fddbdfcce7219e98f295",
+            "file": "wide-1920x960-1x-1.webp",
+            "width": 2030,
+            "height": 960,
+            "bytes": 134346,
+            "sha256": "fbd61a0bb382c2eb4ca9650b9d01c54962444f71559c6ec1c47aee2dc4f8ba8f",
             "peak": 153
           },
           {
-            "file": "wide-1920x1000-1x-2.webp",
-            "width": 2024,
-            "height": 987,
-            "bytes": 191934,
-            "sha256": "a7eb45bba6d9e33203bd0e023489bebb3e13bb4218ba2b6fa779aa1acb6389e0",
+            "file": "wide-1920x960-1x-2.webp",
+            "width": 2050,
+            "height": 960,
+            "bytes": 188696,
+            "sha256": "5c2c3fbdcb361dc604e06fe9185bd861c0c56902e5d0f414798d7cc19f6cefd8",
             "peak": 128
           },
           {
-            "file": "wide-1920x1000-1x-3.webp",
-            "width": 2039,
-            "height": 980,
-            "bytes": 172014,
-            "sha256": "9923bf0e7de7f56a8aa054a3dfe9976e554ca9f128b72f208e8605d5d7742552",
+            "file": "wide-1920x960-1x-3.webp",
+            "width": 2080,
+            "height": 960,
+            "bytes": 171394,
+            "sha256": "ff603ef65e8d7f1708cf6fb383fa74fd888e82f2f0922b8a91aefd2bd57b20cb",
             "peak": 153
           }
         ]
       },
       {
         "width": 1920,
-        "height": 1000,
+        "height": 960,
         "density": 2,
         "layers": [
           {
-            "file": "wide-1920x1000-1x-0.webp",
-            "width": 2000,
-            "height": 1000,
-            "bytes": 117920,
-            "sha256": "5cbe80fc9ad3fde0cc9da73ca1e811bf0004915cb9a14c9be21df610d6ddabf0",
+            "file": "wide-1920x960-2x-0.webp",
+            "width": 2041,
+            "height": 979,
+            "bytes": 116610,
+            "sha256": "d20c1290421790c23bca6f01c20616bb2a4a08a7c278c95c9c69c32d4654c67f",
             "peak": 128
           },
           {
-            "file": "wide-1920x1000-1x-1.webp",
-            "width": 2014,
-            "height": 992,
-            "bytes": 134372,
-            "sha256": "5faf3759e134ba8e094ab0ebd8944aba51a92143f185fddbdfcce7219e98f295",
+            "file": "wide-1920x960-2x-1.webp",
+            "width": 2056,
+            "height": 972,
+            "bytes": 137412,
+            "sha256": "ef5fb1b5a61762ccd6ed3638ba91becc9671c4194ffed408ad273e50aae199ab",
             "peak": 153
           },
           {
-            "file": "wide-1920x1000-1x-2.webp",
-            "width": 2024,
-            "height": 987,
-            "bytes": 191934,
-            "sha256": "a7eb45bba6d9e33203bd0e023489bebb3e13bb4218ba2b6fa779aa1acb6389e0",
+            "file": "wide-1920x960-2x-2.webp",
+            "width": 2066,
+            "height": 967,
+            "bytes": 191484,
+            "sha256": "5d0fc09285f9855aac625f1b7bc91b198ebfa9cd3ac62e35e38551fc87f95599",
             "peak": 128
           },
           {
-            "file": "wide-1920x1000-1x-3.webp",
-            "width": 2039,
-            "height": 980,
-            "bytes": 172014,
-            "sha256": "9923bf0e7de7f56a8aa054a3dfe9976e554ca9f128b72f208e8605d5d7742552",
+            "file": "wide-1920x960-2x-3.webp",
+            "width": 2081,
+            "height": 960,
+            "bytes": 171336,
+            "sha256": "4fc86b836355e8bcc46344e8db6c9c0e5f3d959aeefc325e2ef389b3db1ed4b1",
             "peak": 153
           }
         ]
@@ -738,7 +738,7 @@
     ]
   },
   "sources": {
-    "engine/ui/glass/haze-classes.ts": "34f9850d16e4b2140f7ae484f12ae9966c55ce46a16df85392a1ff2dbb148b24",
+    "engine/ui/glass/haze-classes.ts": "78a4eeb39c655794977e51a83c9891688ab1815e6d52499b15abe204a51d743d",
     "engine/ui/glass/haze.ts": "2b8ff2c31c61c1aa2a9f39fed6038b973fa700e8202dee8e5e10d12b0a9479f7",
     "engine/ui/glass/raster-size.ts": "b682835f75dd0fe4583469f39539793bb891dc2de10ffede54b4e9fa17cb0324",
     "glass.json#smoke.field.layers": "4c9410df09515ac6149cac5dfbfc3115f487e24dd5011b4c5a58de9dce2c5610",

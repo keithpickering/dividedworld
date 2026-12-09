@@ -3,7 +3,7 @@
  * pixels (haze.ts: `scale` is cycles for each 1000px), so a bigger window shows more cloud and a bake stretched over it magnifies the clouds.
  * The runtime that drew the haze for the window's own size accepted a stretch of 15% across and 25% down before it drew again, so the classes
  * stand about 35% apart across (each reaches 15% either side of its width): 600px to 3680px in seven, and the phones' below 600px in three.
- * The heights are what a window of that width has, a browser's window being shorter than its screen (a 1920 by 1080 screen shows about 1000): a tablet held
+ * The heights are what a window of that width has, a browser's window being shorter than its screen (a 1920 by 1080 screen shows about 960): a tablet held
  * upright is taller than a laptop of the same width, so the two narrowest wide classes are taller than they are wide, and a window a class is not made for is
  * shown that class, stretched (field.ts, `pickMaskClass`).
  *
@@ -30,7 +30,7 @@ export const HAZE_CLASSES: { readonly wide: readonly HazeClass[]; readonly narro
     { width: 940, height: 800 },
     { width: 1280, height: 720 },
     { width: 1440, height: 900 },
-    { width: 1920, height: 1000 },
+    { width: 1920, height: 960 },
     { width: 2560, height: 1300 },
     { width: 3200, height: 1600 },
   ],

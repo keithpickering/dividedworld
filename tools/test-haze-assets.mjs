@@ -178,12 +178,12 @@ try {
   await red('one file named for both densities of a class, the second lying about the highest alpha', (c) => {
     const k = c.record.classes.wide.find((x) => x.width === 1920 && x.density === 2);
     k.layers[0] = { ...k.layers[0], peak: k.layers[0].peak - 1 };
-  }, /wide-1920x1000-1x-0\.webp.*named twice/);
+  }, /wide-1920x960-1x-0\.webp.*named twice/);
   {
     const dir = await build('one-file-two-densities');
     const m = JSON.parse(fs.readFileSync(path.join(dir, ui, 'haze', 'manifest.json'), 'utf8')).classes.wide;
     const at = (d) => m.find((x) => x.width === 1920 && x.density === d).layers[0].file;
-    check('a large class names one file for both densities, and that is clean', at(1) === at(2) && at(1) === 'wide-1920x1000-1x-0.webp');
+    check('a large class names one file for both densities, and that is clean', at(1) === at(2) && at(1) === 'wide-1920x960-1x-0.webp');
   }
 
   /* ---- (5) what is in a file ---- */
