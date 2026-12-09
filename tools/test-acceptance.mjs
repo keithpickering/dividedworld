@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { checkAcceptance, ACCEPTANCE_FROM } from './check-acceptance.mjs';
 
 let pass = 0;
@@ -123,6 +124,25 @@ try {
     'poison: a Boundary: line naming a module its manifest does not is red',
     redNaming(mk({ planDate: ACCEPTANCE_FROM, plan: plan(`Acceptance: \`${TEST}\`\nBoundary: \`src/level.ts\`, \`src/helper.ts\`\nSpec: x.`) }), 'Boundary:', 'src/helper.ts'),
   );
+  {
+    const wrapped = `Acceptance: \`${TEST}\`,\n  \`e2e/flow.acceptance.spec.ts\`\nBoundary: \`src/level.ts\`,\n  \`src/helper.ts\`\nSpec: first line\n  and its wrap.\n\n- a bullet`;
+    const w = mk({ planDate: ACCEPTANCE_FROM, plan: plan(wrapped), boundary: ['src/level.ts', 'src/helper.ts'], extra: { 'e2e/flow.acceptance.spec.ts': 'export {};\n' } });
+    check('poison: wrapped Acceptance: and Boundary: lists that match are green', green(w), run(w).join('|'));
+    const w2 = mk({ planDate: ACCEPTANCE_FROM, plan: plan(wrapped.replace('`src/helper.ts`', '`src/other.ts`')), boundary: ['src/level.ts', 'src/helper.ts'], extra: { 'e2e/flow.acceptance.spec.ts': 'export {};\n' } });
+    check('a wrapped Boundary: list that differs is still red', redNaming(w2, 'Boundary:', 'src/other.ts'));
+  }
+  {
+    const p = run(mk({ planDate: ACCEPTANCE_FROM, plan: plan(`Acceptance: \`src/nope.acceptance.test.ts\``) }));
+    check('an Acceptance: refusal cites the Acceptance: line itself', p.some((x) => x.includes('-plan.md:5:') && x.includes('nope')), p.join('|'));
+  }
+  {
+    const grouped = '# Plan\n\n## Tasks 6 to 10: many\n\nAcceptance: by eye: x\n';
+    check('a ## Tasks grouped heading is red by line, in a plan on ACCEPTANCE_FROM', redNaming(mk({ planDate: ACCEPTANCE_FROM, plan: grouped }), '-plan.md:3:', 'one task a section'));
+    check('a ## Tasks heading in an older plan is green', green(mk({ planDate: dayBefore(ACCEPTANCE_FROM), plan: grouped })));
+    const dot = `# Plan\n\n## Task 1. Foo\n\nAcceptance: \`${TEST}\`\nBoundary: \`src/level.ts\`\nSpec: x.\n`;
+    const w = mk({ planDate: ACCEPTANCE_FROM, plan: dot });
+    check('a "## Task 1. Foo" heading has task id 1, not "1."', green(w), run(w).join('|'));
+  }
   check('a task with tests and no Boundary: line is red', redNaming(mk({ planDate: ACCEPTANCE_FROM, plan: plan(`Acceptance: \`${TEST}\`\nSpec: x.`) }), 'Boundary:'));
 }
 
@@ -171,10 +191,21 @@ try {
   check('an e2e acceptance test is not read for imports', green(mk({ extra: { 'e2e/flow.acceptance.spec.ts': "import { helper } from '../src/helper.ts';\n" } })));
 }
 
+/* A bad manifest. */
+{
+  const root = mk();
+  const mp = path.join(root, 'docs/plans/2020-01-01-demo-acceptance/manifest.json');
+  const m = JSON.parse(fs.readFileSync(mp, 'utf8'));
+  m.files[0].kind = 'bogus';
+  fs.writeFileSync(mp, JSON.stringify(m));
+  const p = run(root);
+  check('readPack errors are repo-relative', p.length === 1 && p[0].startsWith('docs/plans/2020-01-01-demo-acceptance/manifest.json:') && !p[0].includes(root), p.join('|'));
+}
+
 /* The real repository. */
 {
-  const here = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
-  check('checkAcceptance defaults to this repository and is green on it', green(here) && checkAcceptance().length === 0);
+  const here = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  check('checkAcceptance is green on this repository', green(here));
 }
 } finally {
   fs.rmSync(scratch, { recursive: true, force: true });

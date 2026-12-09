@@ -135,7 +135,7 @@ function checkPack(root, packDir, problems) {
   try {
     manifest = readPack(packDir, root);
   } catch (e) {
-    problems.push(e.message);
+    problems.push(e.message.split(norm(root) + '/').join(''));
     return null;
   }
   const tests = manifest.files.filter((e) => e.kind === 'test');
@@ -209,12 +209,33 @@ const listOf = (s) => {
   return ticks.length ? ticks : s.split(/[,\s]+/).map((x) => x.trim()).filter(Boolean);
 };
 
+const LABEL = /^(?:Acceptance|Boundary|Spec):/;
+
+/**
+ * A labelled block of a task: the line starting with `label` and the lines after it up to a blank
+ * line, the next labelled line, a bullet or a heading, so a list wrapped at 120 columns is read whole.
+ * Returns { line (1-based), text (label removed, lines joined) } or undefined.
+ */
+function labelled(body, firstLine, label) {
+  const k = body.findIndex((l) => l.startsWith(label));
+  if (k < 0) return undefined;
+  const parts = [body[k].slice(label.length)];
+  for (let i = k + 1; i < body.length; i++) {
+    const l = body[i];
+    if (!l.trim() || LABEL.test(l) || /^\s*(?:[-*]|\d+\.) /.test(l) || l.startsWith('#')) break;
+    parts.push(l);
+  }
+  return { line: firstLine + k, text: parts.join(' ').trim() };
+}
+
 function checkPlan(root, planRel, manifests, problems) {
   const lines = fs.readFileSync(path.join(root, planRel), 'utf8').split('\n');
   const entries = manifests.filter((m) => m.plan === planRel);
   const sections = [];
   for (let i = 0; i < lines.length; i++) {
-    if (/^## Task\b/.test(lines[i])) {
+    if (/^## Tasks\b/.test(lines[i])) {
+      problems.push(`${planRel}:${i + 1}: "${lines[i].replace(/^## /, '')}" groups tasks; one task a section, each with its own Acceptance: line`);
+    } else if (/^## Task\b/.test(lines[i])) {
       let j = i + 1;
       while (j < lines.length && !lines[j].startsWith('## ')) j++;
       sections.push({ head: lines[i], at: i + 1, body: lines.slice(i + 1, j) });
@@ -222,33 +243,33 @@ function checkPlan(root, planRel, manifests, problems) {
     }
   }
   for (const s of sections) {
-    const id = (/^## Task\s+([^\s:]+)/.exec(s.head) || [])[1];
-    const where = `${planRel}:${s.at}`;
-    const name = `${where}: ${s.head.replace(/^## /, '')}`;
-    const acc = s.body.find((l) => l.startsWith('Acceptance:'));
+    const id = (/^## Task\s+([^\s:]+)/.exec(s.head) || [])[1]?.replace(/[.:,;)]+$/, '');
+    const name = `${planRel}:${s.at}: ${s.head.replace(/^## /, '')}`;
+    const acc = labelled(s.body, s.at + 1, 'Acceptance:');
     if (acc === undefined) {
       problems.push(`${name}: the task has no Acceptance: line`);
       continue;
     }
-    const text = acc.slice('Acceptance:'.length).trim();
+    const at = `${planRel}:${acc.line}: ${s.head.replace(/^## /, '')}`;
+    const text = acc.text;
     const laidFiles = entries.flatMap((m) => m.files.filter((f) => f.task === id).map((f) => f.target));
     const packTests = entries.flatMap((m) => m.files.filter((f) => f.task === id && f.kind === 'test'));
     let hasTests = packTests.length > 0;
     if (/^by eye:/.test(text)) {
-      if (!text.slice('by eye:'.length).trim()) problems.push(`${name}: "Acceptance: by eye:" says nothing about what the owner checks`);
+      if (!text.slice('by eye:'.length).trim()) problems.push(`${at}: "Acceptance: by eye:" says nothing about what the owner checks`);
     } else {
       hasTests = true;
       const named = text ? listOf(text) : [];
-      if (!named.length) problems.push(`${name}: the Acceptance: line is empty`);
-      for (const f of named) if (!laidFiles.includes(f)) problems.push(`${name}: the Acceptance: line names ${f}, which no pack entry for this task lays`);
+      if (!named.length) problems.push(`${at}: the Acceptance: line is empty`);
+      for (const f of named) if (!laidFiles.includes(f)) problems.push(`${at}: the Acceptance: line names ${f}, which no pack entry for this task lays`);
     }
     if (!hasTests) continue;
-    const b = s.body.find((l) => l.startsWith('Boundary:'));
+    const b = labelled(s.body, s.at + 1, 'Boundary:');
     if (b === undefined) problems.push(`${name}: the task has acceptance tests and no Boundary: line`);
     else {
-      const got = [...new Set(listOf(b.slice('Boundary:'.length)))].sort().join(', ');
+      const got = [...new Set(listOf(b.text))].sort().join(', ');
       const want = [...new Set(entries.flatMap((m) => m.boundary[id] || []))].sort().join(', ');
-      if (got !== want) problems.push(`${name}: the Boundary: line (${got || 'empty'}) differs from the manifest's boundary (${want || 'empty'})`);
+      if (got !== want) problems.push(`${planRel}:${b.line}: ${s.head.replace(/^## /, '')}: the Boundary: line (${got || 'empty'}) differs from the manifest's boundary (${want || 'empty'})`);
     }
     if (!s.body.some((l) => l.startsWith('Spec:'))) problems.push(`${name}: the task has acceptance tests and no Spec: block`);
   }
