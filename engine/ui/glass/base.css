@@ -144,10 +144,10 @@
  * at 1899 by 948 and a pixel ratio of 2 the page's haze alone was 16 million CSS pixels of composited layers, 65 million device pixels, over the 45 million all the
  * rest of the page and the dialog came to on main (e2e/modal-layers.spec.ts), and a GPU whose tile memory was spent dropped whole tiles of the dialog and the menu bar
  * and brought them back. `visibility` keeps each layer's animation where it was, so the drift carries on from there when the layer is gone, and the ground (the opaque fill the
- * page is legible on) stays. The modal's own window of the haze is not the page's and is not touched.
+ * page is legible on) stays. The modal's own window of the haze is not the page's and is not touched, nor is the menu bar's, which the overlay leaves in view and undimmed.
  */
-:root[data-kb-smoke-held] .kb-glass-page .kb-smoke-layers,
-:root[data-kb-smoke-held] .kb-glass-page .kb-smoke-calm { visibility: hidden; }
+:root[data-kb-smoke-held] .kb-glass-page .kb-smoke:not(.kb-glass-menu .kb-smoke) > .kb-smoke-layers,
+:root[data-kb-smoke-held] .kb-glass-page .kb-smoke:not(.kb-glass-menu .kb-smoke) > .kb-smoke-calm { visibility: hidden; }
 
 /*
  * A whole surface a motion preset enters (an overlay's, a float's, a tooltip's or a modal's box, a screen, a swap's panel) keeps its compositor layer for its
