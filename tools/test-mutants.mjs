@@ -1,0 +1,174 @@
+/**
+ * Tests for tools/check-mutants.mjs: the pure parts on literals (`changedLines`, `testsReaching`, `survivors`,
+ * `answers`), then the real check, Stryker included, on a scratch git repository that holds tools/fixtures/mutants/ on
+ * changed lines: a base commit without the module and a head commit that adds it with one test.
+ *
+ *   weak test    leaves a survivor (the boundary of `age >= 18` is never tried): red, naming `path:line mutator`
+ *   same, answered in an answers file: green
+ *   strong test  kills it: green with no answers
+ *
+ * The scratch repository lives in os.tmpdir() and is removed in a finally.
+ */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { changedLines, testsReaching, survivors, answers, checkMutants } from './check-mutants.mjs';
+
+let pass = 0;
+const failures = [];
+function check(name, condition, detail = '') {
+  if (condition) {
+    pass++;
+    console.log('  PASS  ' + name);
+  } else {
+    failures.push(name + (detail ? '  <- ' + detail : ''));
+    console.log('  FAIL  ' + name + (detail ? '  <- ' + detail : ''));
+  }
+}
+const throws = (fn, re) => { try { fn(); return false; } catch (e) { return re.test(e.message); } };
+
+const here = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const started = Date.now();
+
+/* ---- changedLines ---- */
+const hunk = (file, header, body = '+x') => `diff --git a/${file} b/${file}\nindex 1..2 100644\n--- a/${file}\n+++ b/${file}\n${header}\n${body}\n`;
+const diff = [
+  hunk('engine/rules/a.ts', '@@ -3,0 +4,2 @@ ctx', '+a\n+b') + '@@ -9 +11 @@\n-old\n+new\n' + '@@ -20,2 +22,0 @@\n-gone\n-gone',
+  hunk('web/screen.tsx', '@@ -1 +1 @@'),
+  hunk('engine/rules/a.test.ts', '@@ -1 +1 @@'),
+  hunk('engine/ui/a.test.tsx', '@@ -1 +1 @@'),
+  hunk('web/a.stories.tsx', '@@ -1 +1 @@'),
+  hunk('engine/rules/a.acceptance.test.ts', '@@ -1 +1 @@'),
+  hunk('web/b.acceptance.test.tsx', '@@ -1 +1 @@'),
+  hunk('engine/README.md', '@@ -1 +1 @@'),
+  hunk('tools/thing.ts', '@@ -1 +1 @@'),
+  hunk('supabase/functions/f/index.ts', '@@ -0,0 +1,3 @@'),
+  hunk('instances/x/cards/c.tsx', '@@ -1 +1 @@'),
+  `diff --git a/engine/old.ts b/engine/old.ts\ndeleted file mode 100644\nindex 1..0\n--- a/engine/old.ts\n+++ /dev/null\n@@ -1,3 +0,0 @@\n-a\n`,
+].join('');
+const cl = changedLines(diff);
+const byFile = Object.fromEntries(cl.map((c) => [c.file, c.ranges]));
+check('changedLines keeps a changed engine line, as the added ranges of each hunk', JSON.stringify(byFile['engine/rules/a.ts']) === '[[4,5],[11,11]]', JSON.stringify(cl));
+check('changedLines keeps web, supabase/functions and instances .ts/.tsx files', ['web/screen.tsx', 'supabase/functions/f/index.ts', 'instances/x/cards/c.tsx'].every((f) => f in byFile) && JSON.stringify(byFile['supabase/functions/f/index.ts']) === '[[1,3]]');
+for (const f of ['engine/rules/a.test.ts', 'engine/ui/a.test.tsx', 'web/a.stories.tsx', 'engine/rules/a.acceptance.test.ts', 'web/b.acceptance.test.tsx', 'engine/README.md', 'tools/thing.ts', 'engine/old.ts']) {
+  check(`poison: changedLines drops ${f}`, !(f in byFile), JSON.stringify(cl));
+}
+check('changedLines of a diff with only deletions and a markdown file is empty', changedLines(hunk('docs/x.md', '@@ -1 +1 @@') + hunk('engine/a.ts', '@@ -4,3 +3,0 @@')).length === 0);
+
+/* ---- testsReaching ---- */
+const files = {
+  'engine/a.ts': "export const a = 1;\n",
+  'engine/mid.ts': "import { a } from './a.ts';\nexport const m = a;\n",
+  'engine/top.ts': "export { m } from './mid';\n",
+  'engine/deep.test.ts': "import { m } from './top.ts';\n",
+  'engine/self.test.ts': "import { a } from './a.js';\n",
+  'engine/other.test.ts': "import { z } from './z.ts';\n",
+  'engine/ui/screen.test.tsx': "import { m } from '../mid.ts';\n",
+  'web/w.test.ts': "import { a } from '../engine/a.ts';\n",
+  'engine/dyn.test.ts': "const x = await import('./mid.ts');\n",
+  'engine/z.ts': "export const z = 1;\n",
+};
+const read = (f) => files[f] ?? null;
+const tests = Object.keys(files).filter((f) => /\.test\.tsx?$/.test(f));
+const reach = testsReaching('engine/a.ts', tests, read);
+check('testsReaching follows an import two files deep (test -> top -> mid -> a), and a dynamic import, and a .js specifier for a .ts file',
+  ['engine/deep.test.ts', 'engine/self.test.ts', 'engine/dyn.test.ts'].every((f) => reach.node.includes(f)), JSON.stringify(reach));
+check('testsReaching leaves out a test that does not reach the file', !reach.node.includes('engine/other.test.ts') && !JSON.stringify(reach).includes('other.test'));
+check('testsReaching splits .test.tsx (and web/ .test.ts) into vitest\'s and the rest into node\'s', JSON.stringify(reach.vitest.sort()) === '["engine/ui/screen.test.tsx","web/w.test.ts"]' && reach.node.every((f) => f.endsWith('.test.ts') && !f.startsWith('web/')), JSON.stringify(reach));
+check('testsReaching of a file no test reaches is empty for both', (() => { const r = testsReaching('engine/z.ts', ['engine/deep.test.ts'], read); return r.node.length === 0 && r.vitest.length === 0; })());
+check('testsReaching survives an import cycle and a missing file', (() => {
+  const f = { 'engine/p.ts': "import './q.ts';\nimport './nope.ts';\n", 'engine/q.ts': "import './p.ts';\n", 'engine/c.test.ts': "import './p.ts';\n" };
+  return testsReaching('engine/q.ts', ['engine/c.test.ts'], (x) => f[x] ?? null).node.length === 1;
+})());
+
+/* ---- survivors ---- */
+const report = {
+  schemaVersion: '2', thresholds: { high: 80, low: 60 },
+  files: {
+    'engine/a.ts': { language: 'typescript', source: '', mutants: [
+      { id: '1', mutatorName: 'EqualityOperator', status: 'Survived', location: { start: { line: 7, column: 3 }, end: { line: 7, column: 9 } } },
+      { id: '2', mutatorName: 'ConditionalExpression', status: 'Killed', location: { start: { line: 7, column: 3 }, end: { line: 7, column: 9 } } },
+      { id: '3', mutatorName: 'BlockStatement', status: 'NoCoverage', location: { start: { line: 9, column: 1 }, end: { line: 11, column: 2 } } },
+      { id: '4', mutatorName: 'StringLiteral', status: 'Timeout', location: { start: { line: 12, column: 1 }, end: { line: 12, column: 2 } } },
+      { id: '5', mutatorName: 'ArithmeticOperator', status: 'Ignored', location: { start: { line: 13, column: 1 }, end: { line: 13, column: 2 } } },
+      { id: '6', mutatorName: 'ArithmeticOperator', status: 'CompileError', location: { start: { line: 14, column: 1 }, end: { line: 14, column: 2 } } },
+    ] },
+  },
+};
+check('survivors lists Survived and NoCoverage mutants as "path:line mutator", and nothing else', JSON.stringify(survivors(report)) === '["engine/a.ts:7 EqualityOperator","engine/a.ts:9 BlockStatement"]', JSON.stringify(survivors(report)));
+check('survivors of a report with no files is empty', survivors({ files: {} }).length === 0);
+
+/* ---- answers ---- */
+const pr = [
+  'Some text', '', '## Equivalent mutants', '',
+  '<!-- one line each -->',
+  '- engine/a.ts:7 EqualityOperator: the branch returns n either way',
+  'web/b.tsx:2 StringLiteral: a label no reader sees', '',
+  '## Notes', 'engine/c.ts:1 X: not an answer, another heading',
+].join('\n');
+const ans = answers(pr);
+check('answers reads the lines under the heading, with or without a bullet, and stops at the next heading',
+  ans.size === 2 && ans.get('engine/a.ts:7 EqualityOperator') === 'the branch returns n either way' && ans.get('web/b.tsx:2 StringLiteral') === 'a label no reader sees', JSON.stringify([...ans]));
+check('poison: answers refuses a line with no reason', throws(() => answers('## Equivalent mutants\n- engine/a.ts:7 EqualityOperator:\n'), /no reason/) && throws(() => answers('## Equivalent mutants\nengine/a.ts:7 EqualityOperator\n'), /engine\/a\.ts:7/) && throws(() => answers('## Equivalent mutants\n- engine/a.ts:7 EqualityOperator:   \n'), /no reason/));
+check('answers of a description with no such heading is empty', answers('## Summary\nx').size === 0 && answers('').size === 0);
+
+/* ---- end to end: the real check, Stryker and all, on a scratch repository ---- */
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'mutants-test-'));
+const git = (cwd, ...args) => { const r = spawnSync('git', args, { cwd, encoding: 'utf8' }); if (r.status !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr}`); return r.stdout.trim(); };
+/** A repository whose base has no module and whose head adds the fixture's `age.ts` and one test. */
+function repoWith(name, testFile) {
+  const dir = path.join(scratch, name);
+  fs.mkdirSync(path.join(dir, 'engine/mutants'), { recursive: true });
+  git(dir, 'init', '-q', '-b', 'main');
+  git(dir, 'config', 'user.email', 't@example.invalid');
+  git(dir, 'config', 'user.name', 't');
+  fs.writeFileSync(path.join(dir, 'package.json'), '{ "name": "scratch", "private": true, "type": "module" }\n');
+  git(dir, 'add', '.');
+  git(dir, 'commit', '-q', '-m', 'base');
+  const base = git(dir, 'rev-parse', 'HEAD');
+  fs.copyFileSync(path.join(here, 'tools/fixtures/mutants/age.ts'), path.join(dir, 'engine/mutants/age.ts'));
+  fs.copyFileSync(path.join(here, `tools/fixtures/mutants/${testFile}`), path.join(dir, `engine/mutants/${testFile}`));
+  git(dir, 'add', '.');
+  git(dir, 'commit', '-q', '-m', 'head');
+  return { dir, base };
+}
+const leftovers = () => fs.readdirSync(os.tmpdir()).filter((d) => d.startsWith('check-mutants-'));
+try {
+  const weak = repoWith('weak', 'weak.test.ts');
+  const tmpBefore = leftovers();
+  const lines = [];
+  const red = await checkMutants({ base: weak.base, root: weak.dir, log: (l) => lines.push(l) });
+  const want = 'engine/mutants/age.ts:2 EqualityOperator';
+  check('poison: the weak test leaves a survivor, and the check is red, naming it as unanswered', !red.ok && red.survivors.length === 1 && red.survivors[0].key === want && red.survivors[0].answer === null
+    && lines.some((l) => l.includes(want) && l.includes('unanswered')), JSON.stringify(red) + '\n' + lines.join('\n'));
+  check('the check leaves nothing of its own in os.tmpdir()', leftovers().length === tmpBefore.length, leftovers().join());
+
+  const answered = [];
+  const green = await checkMutants({ base: weak.base, root: weak.dir, answersText: `## Equivalent mutants\n- ${want}: the fixture's author says so\n- engine/mutants/age.ts:99 StringLiteral: a stale answer\n`, log: (l) => answered.push(l) });
+  check('the same survivor, answered, is green and printed with its answer', green.ok && green.survivors[0].answer === "the fixture's author says so" && answered.some((l) => l.includes(want) && l.includes("the fixture's author says so")), JSON.stringify(green) + '\n' + answered.join('\n'));
+  check('an answer naming no survivor is printed as stale and does not fail the run', green.stale.length === 1 && answered.some((l) => /stale/.test(l) && l.includes('age.ts:99')));
+
+  const strong = repoWith('strong', 'strong.test.ts');
+  const quiet = [];
+  const killed = await checkMutants({ base: strong.base, root: strong.dir, log: (l) => quiet.push(l) });
+  check('the strong test kills the mutant, and the check is green with no answers', killed.ok && killed.survivors.length === 0, JSON.stringify(killed) + '\n' + quiet.join('\n'));
+
+  const none = [];
+  const nothing = await checkMutants({ base: 'HEAD', root: here, log: (l) => none.push(l) });
+  check('no changed lines is printed and passes', nothing.ok && none.some((l) => /no changed lines/.test(l)), none.join('\n'));
+  const noRef = await checkMutants({ base: 'no-such-ref-anywhere', root: here, log: () => {} });
+  check('a base ref that does not exist fails the run', !noRef.ok && noRef.problems[0].includes('no-such-ref-anywhere'), JSON.stringify(noRef));
+  const dash = await checkMutants({ base: '--output=/tmp/should-not-exist-mutants', root: here, log: () => {} });
+  check('poison: a --base that starts with "-" is refused before git sees it as an option', !dash.ok && /not a commit/.test(dash.problems[0]) && !fs.existsSync('/tmp/should-not-exist-mutants'), JSON.stringify(dash));
+  check('no scratch directory is left behind', leftovers().length === tmpBefore.length);
+} finally {
+  fs.rmSync(scratch, { recursive: true, force: true });
+}
+console.log(`  (took ${((Date.now() - started) / 1000).toFixed(1)} s)`);
+console.log(`\n${pass} passed, ${failures.length} failed`);
+if (failures.length) {
+  console.error('FAILED:\n  ' + failures.join('\n  '));
+  process.exit(1);
+}

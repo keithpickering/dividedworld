@@ -1,0 +1,339 @@
+/**
+ * Guard: every mutant of the lines a PR changes is killed by a test, or answered in the PR's description.
+ *
+ *   node tools/check-mutants.mjs --base <ref> [--answers <file>]        (`npm run mutate` is --base origin/main)
+ *
+ * "Built means the plan's tests pass" (design docs/plans/2026-12-09-acceptance-tests-design.md, section 6): a test that
+ * passes proves little until the code it covers has been changed and the test noticed. This check reads `git diff -U0`
+ * against `<ref>`, keeps the lines a PR added to non-test TypeScript under engine/, instances/, web/ and
+ * supabase/functions/ (`changedLines`), finds the tests whose relative imports reach each changed file
+ * (`testsReaching`), and runs Stryker 10 over exactly those lines, once for each runner that has tests:
+ *
+ *   vitest   `.test.tsx`, and `.test.ts` under web/ and e2e/ (what vitest.config.ts includes): @stryker-mutator/vitest-runner,
+ *            coverageAnalysis perTest
+ *   node     every other `.test.ts`: Stryker's command runner, `node --experimental-strip-types --test <the files>`
+ *
+ * Each mutant that survives (or that no test covers) is a survivor, `path:line mutator` (`survivors`). A survivor is
+ * killed by a new test, or listed in the PR description under `## Equivalent mutants`, one line each,
+ * `path:line mutator: reason` (`answers`). The run fails while a survivor has no answer. There is no score. An answer
+ * that names no survivor is printed as stale and does not fail the run. A changed file that no test reaches runs
+ * under the command runner with a command that tests nothing, so each of its mutants survives and is named.
+ *
+ * Stryker's config, its sandbox and its JSON report live in a scratch directory under os.tmpdir(), removed in a
+ * `finally` and on a signal; nothing is written into the repository. Children are spawned argv-only, each the leader of
+ * its own process group, so a signal or a timeout reaches what they started. `--base` is resolved to a commit with
+ * `git rev-parse --verify --end-of-options` before any other git command sees it.
+ *
+ * Outside the build (tools/build.mjs's OUTSIDE_THE_BUILD): it needs a base ref and a PR's description, and it runs in
+ * .github/workflows/mutation.yml. Its parts, and a real run on a fixture, are driven red by tools/test-mutants.mjs.
+ */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+/** One Stryker run's limit; a run that outlasts it is killed and has no report. */
+const RUN_TIMEOUT_MS = 60 * 60_000;
+const HEADING = '## Equivalent mutants';
+
+/* ---- changedLines ---- */
+
+const MUTATED = /^(?:engine|instances|web|supabase\/functions)\/.+\.tsx?$/;
+const NOT_PRODUCTION = /\.(?:test|spec|stories|acceptance)\.|\.d\.ts$|(?:^|\/)__tests__\//;
+
+/**
+ * The added lines of a `git diff -U0`, as `{ file, ranges: [[start, end], ...] }` (1-based, inclusive), for production
+ * TypeScript only. A deleted file and a hunk that adds nothing have no ranges.
+ * @param {string} diff
+ * @returns {{ file: string, ranges: [number, number][] }[]}
+ */
+export function changedLines(diff) {
+  const out = [];
+  let cur = null;
+  for (const line of diff.split('\n')) {
+    if (line.startsWith('+++ ')) {
+      const m = /^\+\+\+ b\/(.+)$/.exec(line);
+      cur = null;
+      if (m && MUTATED.test(m[1]) && !NOT_PRODUCTION.test(m[1])) {
+        cur = { file: m[1], ranges: [] };
+        out.push(cur);
+      }
+      continue;
+    }
+    const h = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/.exec(line);
+    if (!h || !cur) continue;
+    const start = Number(h[1]);
+    const count = h[2] === undefined ? 1 : Number(h[2]);
+    if (count > 0) cur.ranges.push([start, start + count - 1]);
+  }
+  return out.filter((c) => c.ranges.length);
+}
+
+/* ---- testsReaching ---- */
+
+const IMPORT = /(?:\bfrom\s*|\bimport\s*\(?\s*)['"](\.{1,2}\/[^'"]*)['"]/g;
+const EXT_TRIES = ['', '.ts', '.tsx', '.mts', '.js', '.mjs', '/index.ts', '/index.tsx'];
+
+/** The file a relative specifier from `from` names, among the files `read` knows; null if none. */
+function resolveImport(from, spec, read) {
+  const base = path.posix.normalize(path.posix.join(path.posix.dirname(from), spec));
+  /* A `.js` specifier may name its `.ts` source. */
+  const bases = [base, ...(/\.m?jsx?$/.test(base) ? [base.replace(/\.js$/, '.ts'), base.replace(/\.js$/, '.tsx'), base.replace(/\.mjs$/, '.mts')] : [])];
+  for (const b of bases) for (const e of EXT_TRIES) if (read(b + e) != null && /\.[cm]?[jt]sx?$/.test(b + e)) return b + e;
+  return null;
+}
+
+/** Whether vitest, and not `node --test`, owns a test file (vitest.config.ts's includes). */
+export function ownedByVitest(file) {
+  return /\.test\.tsx$/.test(file) || (/\.test\.ts$/.test(file) && /^(?:web|e2e)\//.test(file));
+}
+
+/**
+ * The test files whose relative imports reach `file`, transitively, split by runner.
+ * @param {string} file
+ * @param {string[]} testFiles
+ * @param {(f: string) => string | null | undefined} read  a file's text, or null when it is not there
+ * @returns {{ vitest: string[], node: string[] }}
+ */
+export function testsReaching(file, testFiles, read) {
+  const cache = new Map();
+  const text = (f) => { if (!cache.has(f)) { let t = null; try { t = read(f) ?? null; } catch { t = null; } cache.set(f, t); } return cache.get(f); };
+  const reaches = (test) => {
+    const seen = new Set([test]);
+    const stack = [test];
+    while (stack.length) {
+      const f = stack.pop();
+      if (f === file) return true;
+      const src = text(f);
+      if (src == null) continue;
+      for (const m of src.matchAll(IMPORT)) {
+        const to = resolveImport(f, m[1], text);
+        if (to && !seen.has(to)) { seen.add(to); stack.push(to); }
+      }
+    }
+    return false;
+  };
+  const hit = testFiles.filter(reaches);
+  return { vitest: hit.filter(ownedByVitest), node: hit.filter((f) => !ownedByVitest(f)) };
+}
+
+/* ---- survivors, answers ---- */
+
+/**
+ * Stryker's JSON report (mutation-testing-report schema): each mutant that Survived or had NoCoverage, as `path:line mutator`.
+ * @param {{ files?: Record<string, { mutants?: { mutatorName: string, status: string, location: { start: { line: number } } }[] }> }} report
+ * @returns {string[]}
+ */
+export function survivors(report) {
+  const out = [];
+  for (const [file, f] of Object.entries(report.files ?? {})) {
+    for (const m of f.mutants ?? []) if (m.status === 'Survived' || m.status === 'NoCoverage') out.push(`${file}:${m.location.start.line} ${m.mutatorName}`);
+  }
+  return out;
+}
+
+/**
+ * The `path:line mutator: reason` lines under `## Equivalent mutants` in a PR description, up to the next heading. Blank
+ * lines, HTML comments and a bullet's `- ` or `* ` are skipped or stripped; any other line without a reason is refused.
+ * @param {string} text
+ * @returns {Map<string, string>} `path:line mutator` to its reason
+ */
+export function answers(text) {
+  const out = new Map();
+  let inside = false;
+  for (const raw of text.replace(/<!--[\s\S]*?-->/g, '').split(/\r?\n/)) {
+    const line = raw.trim();
+    if (/^#{1,6}\s/.test(line)) { inside = line.toLowerCase() === HEADING.toLowerCase(); continue; }
+    if (!inside || !line) continue;
+    const m = /^(?:[-*]\s+)?(\S+:\d+ \w+)(?::(.*))?$/.exec(line);
+    if (!m) throw new Error(`under "${HEADING}": "${line}" is not "path:line mutator: reason"`);
+    const reason = (m[2] ?? '').trim();
+    if (!reason) throw new Error(`under "${HEADING}": "${m[1]}" has no reason`);
+    out.set(m[1], reason);
+  }
+  return out;
+}
+
+/* ---- the run ---- */
+
+/** Children in flight, each the leader of its own process group. */
+const live = new Set();
+const killGroup = (child, signal = 'SIGKILL') => {
+  try { process.kill(-child.pid, signal); } catch { /* already gone */ }
+};
+/** Cleanups to run if the process is signalled: the scratch directory's removal. */
+const cleanups = new Set();
+
+/** Run a command to its end; a run past `timeout` has its whole group killed. */
+const run = (cmd, args, cwd, timeout = RUN_TIMEOUT_MS) =>
+  new Promise((resolve) => {
+    const child = spawn(cmd, args, { cwd, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    live.add(child);
+    let stdout = '';
+    let stderr = '';
+    let error = null;
+    child.stdout.setEncoding('utf8').on('data', (d) => { if (stdout.length < 16 * 1024 * 1024) stdout += d; });
+    child.stderr.setEncoding('utf8').on('data', (d) => { if (stderr.length < 16 * 1024 * 1024) stderr += d; });
+    const timer = setTimeout(() => { error = new Error(`killed after ${timeout / 1000} s`); killGroup(child); }, timeout);
+    child.on('error', (e) => { error = e; });
+    child.on('close', (status, signal) => {
+      clearTimeout(timer);
+      live.delete(child);
+      killGroup(child);
+      resolve({ status, signal, stdout, stderr, error });
+    });
+  });
+
+/** Leave on a signal: kill every group, run the cleanups, exit with the conventional status. */
+export function leave(code) {
+  for (const child of live) killGroup(child);
+  for (const fn of [...cleanups]) { try { fn(); } catch { /* best effort */ } }
+  process.exit(code);
+}
+
+const lastLine = (s) => String(s ?? '').trim().split('\n').filter((l) => l.trim()).slice(-1)[0]?.trim() ?? '';
+const shellQuote = (s) => `'${s.replace(/'/g, `'\\''`)}'`;
+const stryker = path.join(ROOT, 'node_modules/@stryker-mutator/core/bin/stryker.js');
+
+/**
+ * Stryker's config for one run, as the object written to the scratch directory.
+ * @param {{ runner: 'vitest' | 'node', mutate: string[], tests: string[], scratch: string, name: string }} o
+ */
+export function strykerConfig({ runner, mutate, tests, scratch, name }) {
+  const common = {
+    mutate,
+    reporters: ['json'],
+    jsonReporter: { fileName: path.join(scratch, `${name}.json`) },
+    inPlace: false,
+    tempDirName: path.join(scratch, `${name}-sandbox`),
+    cleanTempDir: true,
+    disableTypeChecks: false,
+    checkers: [],
+    allowConsoleColors: false,
+    /* The default dry run is five minutes; a changed file that a barrel brings into a hundred test files needs the suite once. */
+    dryRunTimeoutMinutes: 60,
+    logLevel: 'info',
+  };
+  if (runner === 'vitest') return { ...common, testRunner: 'vitest', coverageAnalysis: 'perTest', vitest: { configFile: 'vitest.config.ts' } };
+  const command = tests.length
+    ? `node --experimental-strip-types --no-warnings=ExperimentalWarning --test ${tests.map(shellQuote).join(' ')}`
+    : 'node -e "process.exit(0)"'; /* no test reaches these files: every mutant survives, and is named */
+  return { ...common, testRunner: 'command', coverageAnalysis: 'off', commandRunner: { command } };
+}
+
+/**
+ * The check. Returns { ok, survivors: [{ key, answer }], stale, problems }; `log` receives each line.
+ * @param {{ base: string, answersText?: string, root?: string, log?: (line: string) => void }} o
+ */
+export async function checkMutants({ base, answersText = '', root = ROOT, log = console.log }) {
+  const fail = (...problems) => ({ ok: false, survivors: [], stale: [], problems });
+  let given;
+  try { given = answers(answersText); } catch (e) { return fail(e.message); }
+
+  /* The base is resolved first, to a commit, so that a name that starts with `-` is never an option to git. */
+  const rev = spawnSync('git', ['rev-parse', '--verify', '--quiet', '--end-of-options', `${base}^{commit}`], { cwd: root, encoding: 'utf8' });
+  if (rev.status !== 0 || !rev.stdout.trim()) return fail(`--base ${JSON.stringify(base)} is not a commit of this repository`);
+  const commit = rev.stdout.trim();
+
+  const diff = spawnSync('git', ['diff', '-U0', '--no-color', '--no-ext-diff', '--no-renames', commit, '--'], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+  if (diff.status !== 0) return fail(`git diff ${base} failed: ${lastLine(diff.stderr)}`);
+  const changed = changedLines(diff.stdout);
+  if (!changed.length) {
+    log(`no changed lines in non-test TypeScript under engine/, instances/, web/ or supabase/functions/ since ${base}`);
+    return { ok: true, survivors: [], stale: [...given].map(([k, r]) => `${k}: ${r}`), problems: [] };
+  }
+
+  const listed = spawnSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+  const testFiles = listed.stdout.split('\0').filter((f) => /\.test\.tsx?$/.test(f) && /^(?:engine|instances|web|supabase\/functions|e2e|tools)\//.test(f));
+  const read = (f) => { try { return fs.readFileSync(path.join(root, f), 'utf8'); } catch { return null; } };
+
+  /* Which files go in which run, with the tests of that run. */
+  const runs = { vitest: { files: [], tests: new Set() }, node: { files: [], tests: new Set() } };
+  for (const c of changed) {
+    const r = testsReaching(c.file, testFiles, read);
+    const into = [];
+    if (r.vitest.length) into.push('vitest');
+    if (r.node.length || !r.vitest.length) into.push('node');
+    for (const k of into) {
+      runs[k].files.push(c);
+      for (const t of r[k]) runs[k].tests.add(t);
+    }
+    log(`  ${c.file}: ${r.vitest.length} vitest file(s), ${r.node.length} node test file(s) reach it`);
+  }
+
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'check-mutants-'));
+  const cleanup = () => fs.rmSync(scratch, { recursive: true, force: true });
+  cleanups.add(cleanup);
+  const problems = [];
+  /** key -> how many runs that include its file saw it survive */
+  const survived = new Map();
+  try {
+    for (const [name, { files, tests }] of Object.entries(runs)) {
+      if (!files.length) continue;
+      const mutate = files.flatMap((c) => c.ranges.map(([s, e]) => `${c.file}:${s}-${e}`));
+      const cfg = strykerConfig({ runner: /** @type {'vitest' | 'node'} */ (name), mutate, tests: [...tests].sort(), scratch, name });
+      const cfgPath = path.join(scratch, `${name}.conf.json`);
+      fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2));
+      log(`  stryker (${name}): ${mutate.join(' ')}`);
+      const r = await run(process.execPath, [stryker, 'run', cfgPath], root);
+      const out = cfg.jsonReporter.fileName;
+      if (!fs.existsSync(out)) {
+        problems.push(`stryker (${name}) left no report (${r.error ? r.error.message : `exit ${r.status ?? r.signal}`}): ${(`${r.stdout}\n${r.stderr}`.match(/^.*\b(?:ERROR|Error)\b.*$/gm) ?? []).slice(0, 3).join(' | ') || lastLine(r.stderr) || lastLine(r.stdout)}`);
+        continue;
+      }
+      let report;
+      try { report = JSON.parse(fs.readFileSync(out, 'utf8')); } catch (e) { problems.push(`stryker (${name}) left an unreadable report: ${e.message}`); continue; }
+      for (const key of new Set(survivors(report))) survived.set(key, (survived.get(key) ?? 0) + 1);
+    }
+  } catch (e) {
+    problems.push(e.message);
+  } finally {
+    cleanup();
+    cleanups.delete(cleanup);
+  }
+
+  /* A mutant of a file that two runs mutate survives only if it survived in each. */
+  const runsOf = (key) => Object.values(runs).filter((r) => r.files.some((c) => key.startsWith(`${c.file}:`))).length;
+  const list = [...survived].filter(([key, n]) => n >= runsOf(key)).map(([key]) => ({ key, answer: given.get(key) ?? null })).sort((a, b) => a.key.localeCompare(b.key));
+  for (const s of list) log(`  survivor  ${s.key}  ${s.answer === null ? 'unanswered' : `answered: ${s.answer}`}`);
+  const stale = [...given].filter(([k]) => !list.some((s) => s.key === k)).map(([k, r]) => `${k}: ${r}`);
+  for (const s of stale) log(`  stale     ${s}  (names no survivor)`);
+  for (const p of problems) log(`  PROBLEM   ${p}`);
+  const open = list.filter((s) => s.answer === null).length;
+  log(`mutants on ${base}: ${list.length} survivor(s), ${open} unanswered${stale.length ? `, ${stale.length} stale answer(s)` : ''}${problems.length ? `, ${problems.length} problem(s)` : ''}`);
+  return { ok: !open && !problems.length, survivors: list, stale, problems };
+}
+
+/** `--base <ref>`, `--answers <file>`. */
+export function parseArgs(argv) {
+  let base = null;
+  let answersFile = null;
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--base') base = argv[++i] ?? null;
+    else if (a.startsWith('--base=')) base = a.slice(7);
+    else if (a === '--answers') answersFile = argv[++i] ?? null;
+    else if (a.startsWith('--answers=')) answersFile = a.slice(10);
+    else throw new Error(`unknown argument ${a}`);
+  }
+  if (!base) throw new Error('usage: node tools/check-mutants.mjs --base <ref> [--answers <file>]');
+  return { base, answersFile };
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+  let args;
+  let answersText = '';
+  try {
+    args = parseArgs(process.argv.slice(2));
+    if (args.answersFile) answersText = fs.readFileSync(args.answersFile, 'utf8');
+  } catch (e) {
+    console.error(e.message);
+    process.exit(2);
+  }
+  process.on('SIGINT', () => leave(130));
+  process.on('SIGTERM', () => leave(143));
+  const r = await checkMutants({ base: args.base, answersText });
+  process.exit(r.ok ? 0 : 1);
+}

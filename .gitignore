@@ -40,3 +40,7 @@ instances/divided-world/ui/present-for-you/art/preview.png
 
 # Per-machine Claude Code settings (an installer such as Impeccable writes hooks here); never committed.
 .claude/settings.local.json
+
+# Stryker's sandbox and report (tools/check-mutants.mjs keeps both in os.tmpdir(); these are for a hand run of `stryker`).
+.stryker-tmp/
+reports/mutation/
