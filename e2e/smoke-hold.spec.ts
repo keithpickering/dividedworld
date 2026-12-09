@@ -18,6 +18,12 @@ const layers = (page: Page): Promise<Layer[]> => page.evaluate(() => [...documen
   return { id: el.dataset.holdId, state: cs.animationPlayState, x: new DOMMatrix(cs.transform).m41, rate: (2 * travel) / seconds };
 }));
 
+/** Resolves once every layer's animation is paused and no longer pending, and a frame has been drawn since: a CSS animation told to pause holds its time at the next frame. */
+const settled = (page: Page): Promise<void> => page.evaluate(async () => {
+  await Promise.all([...document.querySelectorAll('.kb-smoke-layer')].flatMap((el) => el.getAnimations()).map((a) => a.ready));
+  await new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+});
+
 test('the pack opening holds the haze where it was, and it drifts on from there with no jump', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1080 });
   await page.goto('/?fixture=boards&story=boards-booster-packs--machine');
@@ -30,6 +36,8 @@ test('the pack opening holds the haze where it was, and it drifts on from there 
   await page.getByRole('button', { name: 'Buy Booster · 3.00' }).click();
   await expect(page.getByRole('dialog', { name: 'Opening a Booster' })).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('data-kb-smoke-held', '');
+  /* A pause takes hold on the next frame, not when the attribute lands: a layer's animation is held once it is ready (not pending), and only then is where it stands read. */
+  await settled(page);
   const held = await layers(page);
   expect(held.length).toBeGreaterThan(0);
   expect(held.map((l) => l.state), 'every layer is paused under the opening').toEqual(held.map(() => 'paused'));
