@@ -22,7 +22,8 @@ the test and the code, nothing independent ever checks that. The owner: "the mai
 
 Three changes follow, the session's items 1 to 3:
 
-1. The design session writes each task's **acceptance tests**, and the build never edits them without the owner.
+1. Each task's **acceptance tests** are written before the build, from a spec the owner settles, through the task's
+   public boundary, and the build never edits them without the owner.
 2. CI proves those tests are **red on the base** the build starts from, failing on their assertions.
 3. **Mutation testing** of the lines a PR changes proves the tests have teeth against the real implementation, which the
    planner could not see.
@@ -41,12 +42,36 @@ not part of this design.
 What this costs, and how the design meets it:
 
 - **A test written before its code cannot import that code.** A failure on a missing module is not a red run (the final
-  review's charter, item 1). So the design session also writes **stubs**: the types and functions the tests import,
-  each function throwing `not built`. The tests then typecheck and fail on their assertions or on the stub's error.
+  review's charter, item 1). So the pack also holds **stubs**: the types and functions the tests import, each function
+  throwing `not built`. The tests then typecheck and fail on their assertions or on the stub's error.
 - **The plan will sometimes be wrong.** That is section 4.
 - **The planner cannot test everything.** Internals and markup the design does not decide are the builder's. So tests
   come in two tiers: **acceptance tests**, frozen, from the plan; and **the builder's own tests**, which keep today's
   practice (written first, red run recorded) and are held to account by mutation testing (section 6).
+
+### 2.1 Tests through the boundary only
+
+After the plan PR was opened, the owner brought a second opinion (a Gemini conversation, "Should Unit Tests Be
+Prewritten in an Agentic SWE Plan Doc?"). It agreed the builder must never grade its own work, and that immutability,
+an amendment path and supplemental builder tests are right. It found the flaw in the first draft: tests written before
+the code against whatever the plan stubbed lock in the planner's guesses about helpers, internal types and mocks, so
+they verify how the code works and not what it produces. The owner accepted all four of its changes:
+
+- **Each task names its boundary.** A `Boundary:` line names the modules a task's acceptance tests may reach, and a
+  `Spec:` block fixes what is public there: signatures, a table of inputs and outputs, invariants and error states. A
+  boundary is a module a caller outside the task uses: an engine interface, an exported rule, a SQL function, an Edge
+  Function's payload, a screen as a reader uses it. A pure function or state machine with a fixed signature (a parser,
+  a level generator, a reducer) may be its own boundary.
+- **A check holds acceptance tests to the boundary** (section 3): they import only boundary modules and packages, and
+  mock nothing in the repository. Time, randomness and the network may be faked.
+- **A separate test-writer writes the pack.** The design session settles the spec with the owner, then briefs a fresh
+  subagent with the spec alone and the boundary's files on the base. It writes the tests and stubs and reports any case
+  the spec does not decide, which goes back to the owner, not into a guess. The pack goes into the plan PR, so the owner
+  approves the tests before any build, written from the spec and not from the designer's picture of the code.
+- **A bug fix carries a failing reproduction** as its acceptance test, through the boundary where the bug is seen.
+
+Weighed and not taken: criteria in prose with the builder writing the tests, tagged by id. The session had suggested it
+as a middle ground; it hands the builder its own grading again, which both opinions said to avoid.
 
 ## 3. The acceptance pack
 
@@ -59,9 +84,9 @@ What this costs, and how the design meets it:
 
 The pack is `docs/plans/<date>-<slug>-acceptance/`, holding:
 
-- `manifest.json`: the plan's path, and one entry per file with its `source` (in the pack), its `target` (where it is
-  laid), its `task`, and its `kind`: `test`, `stub` (a whole new file) or `stub-patch` (a unified diff applied to a file
-  that exists).
+- `manifest.json`: the plan's path; `boundary`, each task's boundary modules (stub targets, or modules that exist on
+  the base); and one entry per file with its `source` (in the pack), its `target` (where it is laid), its `task`, and its
+  `kind`: `test`, `stub` (a whole new file) or `stub-patch` (a unified diff applied to a file that exists).
 - the test files and the stubs, under `files/`, at their target paths.
 - `amendments/`, empty until a build needs one (section 4).
 
@@ -78,7 +103,14 @@ not the run, says which cases are guards. A `[holds]` case must pass on the base
 `Acceptance: by eye: <what the owner checks, and the stories or pages that show it>`. A visual task (a theme redraw, a
 new drawing) is judged by a person, and the plan says so rather than pretending a test settles it. The owner chose
 this over a pixel baseline, which cannot exist before the drawing does, and over leaving it to the design session case
-by case. A check refuses a task with neither, in every plan dated on or after the day this design is built.
+by case. A check refuses a task with neither, in every plan dated on or after the day this design is built. A task
+with acceptance tests also carries its `Boundary:` line and `Spec:` block (section 2.1).
+
+**The boundary check.** `check-acceptance.mjs` reads each acceptance test in TypeScript and refuses, by line: an import of
+a repository module that is not its task's boundary and is not a shared test helper the check names (the SQL fixtures'
+`tests.*`, `web/test-setup.ts`); and any module mock (`vi.mock`, `vi.doMock`, `mock.module`) of a repository path. Faked
+timers, a seeded `random` passed in, and a stubbed `fetch` are allowed. An e2e acceptance test reaches the app through
+the browser and a SQL one through its functions, so the import rule does not apply to them; the mock rule does.
 
 `tools/acceptance.mjs lay <pack>` is the build's first step. It copies each `test` and `stub`, refusing a target that
 already exists, and applies each `stub-patch` with `git apply`, refusing one that does not apply cleanly.
@@ -155,9 +187,10 @@ acceptance job's red run and the survivors' answers, instead of breaking code by
 > edits them; a test the build finds wrong is an amendment the owner merges.**
 
 Its record, `docs/working-rules/built-means-the-plan-s-tests-pass.md`, tells the Fan Site drift and quotes the owner.
-"How a task starts here" is reworded: the design session writes the acceptance tests, and the build lays them in. The
-Merging bullet gains the exception for a PR that adds an amendment. The design-session skill gains the pack, the stubs,
-the `Acceptance:` line and the red run. The build-session skill gains laying in, the freeze, amendments, `npm run mutate`,
+"How a task starts here" is reworded: the design session settles each task's boundary and spec, a test-writer writes
+the acceptance tests from them, and the build lays them in. The Merging bullet gains the exception for a PR that adds an
+amendment. The design-session skill gains the boundary and spec, the test-writer's brief, the pack, the stubs, the
+`Acceptance:` line, the bug fix's reproduction and the red run. The build-session skill gains laying in, the freeze, amendments, `npm run mutate`,
 `Equivalent mutants`, and charter item 1's new reading.
 
 The PR that builds this changes CLAUDE.md, so it waits on the owner.

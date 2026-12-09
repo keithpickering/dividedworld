@@ -21,7 +21,10 @@ its reason, as `check-migration-order.mjs` does, and its test runs in the build.
 | Name | What it is |
 |---|---|
 | pack | `docs/plans/<date>-<slug>-acceptance/`: `manifest.json`, `files/`, `amendments/` |
-| `manifest.json` | `{ "plan": "<path>", "files": [{ "source", "target", "task", "kind" }] }`, `kind` one of `test`, `stub`, `stub-patch` |
+| `manifest.json` | `{ "plan": "<path>", "boundary": { "<task>": ["<module path>"] }, "files": [{ "source", "target", "task", "kind" }] }`, `kind` one of `test`, `stub`, `stub-patch` |
+| `Boundary:` | a task's line naming the modules its acceptance tests may reach; the same list as the manifest's `boundary` for that task |
+| `Spec:` | a task's block fixing what is public at its boundary: signatures, an input and output table, invariants, error states |
+| shared test helpers | `HELPERS` in `tools/check-acceptance.mjs`: `supabase/tests/setup/fixtures.sql`'s `tests.*` and `web/test-setup.ts`, the only repository modules an acceptance test may use beside its boundary |
 | acceptance test | a whole new file: `*.acceptance.test.ts`, `*.acceptance.test.tsx`, `e2e/*.acceptance.spec.ts` or `supabase/tests/NNNN-*.acceptance.sql` |
 | `[holds]` | in a case's name: the case passes on the base and must keep passing. For SQL, where the file is the case, the file is named `NNNN-*.holds.acceptance.sql` |
 | amendment | `amendments/<NN>-<test file's base name>`, the test's whole new text, and a line in `amendments/README.md`: `<NN> <target> (Task <n>): <reason>` |
@@ -64,7 +67,17 @@ Files: `tools/check-acceptance.mjs` (new), `tools/test-acceptance.mjs` (new), `t
 - when an amendment file has no line in `amendments/README.md`, or a line names no file;
 - when a plan named `docs/plans/<date>-*-plan.md` with `<date>` on or after `ACCEPTANCE_FROM` has a `## Task` section
   with no line starting `Acceptance:`, or one whose text names a file no pack entry lays and does not start
-  `Acceptance: by eye:`, or `Acceptance: by eye:` with nothing after it.
+  `Acceptance: by eye:`, or `Acceptance: by eye:` with nothing after it; and in such a plan, a task with acceptance
+  tests that has no `Boundary:` line or no `Spec:` block, or whose `Boundary:` line differs from its manifest's
+  `boundary` list;
+- when an acceptance test in TypeScript (`*.acceptance.test.ts`, `*.acceptance.test.tsx`) imports, by a relative or
+  repository path, a module that is neither in its task's `boundary` nor in `HELPERS`. Packages are allowed;
+- when any acceptance test, e2e included, mocks a module of the repository: `vi.mock`, `vi.doMock`, or `mock.module`
+  naming a relative or repository path. `vi.useFakeTimers`, `mock.timers`, a stubbed `globalThis.fetch` and a `random`
+  passed in are allowed.
+
+The check reads imports with TypeScript's own parser (`ts.preProcessFile`), never a regular expression, so an import
+split over lines or a dynamic `import()` is seen.
 
 A target that does not exist yet passes: the plan is merged and the build has not started. `ACCEPTANCE_FROM` is set to
 the date the build PR is opened, and its comment says why plans before it are records the check leaves alone.
@@ -75,6 +88,12 @@ Tests first (`tools/test-acceptance.mjs`, each on a scratch tree):
 - two amendments to one test: the newer is held, and the older alone is red;
 - poison: a plan dated on `ACCEPTANCE_FROM` with a task lacking `Acceptance:` is red; dated the day before, green;
 - `Acceptance: by eye:` with text is green; with none, red.
+- poison: an acceptance test importing an internal helper of its task (not in `boundary`) is red, naming the line; the
+  same import as a dynamic `import()`, and split over two lines, each red;
+- importing its boundary module, a package or `web/test-setup.ts` is green;
+- poison: `vi.mock('../level.ts')` in an acceptance test is red; `vi.mock('node:fs')` names a package, so it is
+  green; `vi.useFakeTimers()` is green;
+- poison: a task's `Boundary:` line naming a module its manifest does not is red; a task with tests and no `Spec:`, red.
 
 Add `node tools/test-acceptance.mjs` then `node tools/check-acceptance.mjs` to `STEPS`, the check right after its test.
 
@@ -210,7 +229,8 @@ Files: `CLAUDE.md`, `docs/working-rules/built-means-the-plan-s-tests-pass.md` (n
 - `CLAUDE.md`, a new section after "A guard that has never been red is not known to work", headed "Built means the
   plan's tests pass", whose bold sentence is: **A plan's acceptance tests are written before the code, and the build
   never edits them; a test the build finds wrong is an amendment the owner merges.** Its prose says: the design session
-  writes each task's acceptance tests and the stubs they import into a pack beside the plan; a case fails before the
+  settles each task's boundary and spec with the owner, and a separate test-writer writes the acceptance tests and the
+  stubs they import into a pack beside the plan, testing only through the boundary and mocking nothing in the repository; a case fails before the
   build unless it is marked `[holds]`; `tools/check-acceptance.mjs` holds each laid test to its pack or its newest
   amendment for good; `.github/workflows/acceptance.yml` proves the pack red on its base; a visual task says
   `Acceptance: by eye:` and what the owner checks; the builder's own tests are written first as before, and
@@ -223,9 +243,13 @@ Files: `CLAUDE.md`, `docs/working-rules/built-means-the-plan-s-tests-pass.md` (n
   wide", from `docs/plans/2026-12-07-fan-site-banner-plan.md`'s plan gaps, in #1484), and the owner's words from this
   design's section 1. `merging.md` and `how-a-task-starts-here.md` each gain a dated paragraph saying what changed and
   why, pointing at this design.
-- The design-session skill's "What it writes": the pack, the stubs, the `Acceptance:` line on every task, `[holds]`, and
-  the red run shown by laying the pack in a scratch worktree with `tools/check-acceptance-red.mjs` before the plan PR
-  opens.
+- The design-session skill's "What it writes": each task's `Boundary:` line and `Spec:` block, settled with the owner;
+  a bug fix's reproduction through the boundary where the bug is seen; the `Acceptance:` line on every task; then the
+  test-writer, a fresh Sonnet subagent briefed with the plan's `Boundary:` lines and `Spec:` blocks alone, the
+  boundary's files as they stand on main, `[holds]`, the boundary check's rules and the pack's shape, and asked to
+  report every case the spec does not decide. Those cases go to the owner and back into the spec, never into a guess.
+  The design session then reads the tests against the spec, shows the red run by laying the pack in a scratch worktree
+  with `tools/check-acceptance-red.mjs`, and commits the pack with the plan.
 - The build-session skill: lay the pack in as the first commit; never edit an acceptance test, write an amendment
   instead and list it in the PR under `Acceptance amendments`; run `npm run mutate` before marking ready and answer each
   survivor; the final review's charter item 1 reads the acceptance job's run and each `## Equivalent mutants` line, and
@@ -235,6 +259,9 @@ Tests first: `node tools/check-working-rules.mjs` and `node tools/check-doc-refe
 and no record (the red run), then green with it.
 
 ## Review focus
+
+- The boundary check cannot be stepped around: an import through a re-export barrel that is itself a boundary module,
+  a path alias, or a `require` each resolves to the module it really loads.
 
 - The freeze has no way around it: a renamed or moved acceptance file, a test deleted outright, or a `[holds]` mark
   added to a case to make the base run green, each passes no check unnoticed.
