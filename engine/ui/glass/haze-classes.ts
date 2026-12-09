@@ -3,12 +3,14 @@
  * pixels (haze.ts: `scale` is cycles for each 1000px), so a bigger window shows more cloud and a bake stretched over it magnifies the clouds.
  * The runtime that drew the haze for the window's own size accepted a stretch of 15% across and 25% down before it drew again, so the classes
  * stand about 35% apart across (each reaches 15% either side of its width): 600px to 3680px in seven, and the phones' below 600px in three.
- * The heights are what a window of that width has: a tablet held upright is taller than a laptop of the same width, so the two narrowest
- * wide classes are taller than they are wide, and a window a class is not made for is shown that class, stretched (field.ts, `pickMaskClass`).
+ * The heights are what a window of that width has, a browser's window being shorter than its screen (a 1920 by 1080 screen shows about 1000): a tablet held
+ * upright is taller than a laptop of the same width, so the two narrowest wide classes are taller than they are wide, and a window a class is not made for is
+ * shown that class, stretched (field.ts, `pickMaskClass`).
  *
- * A class is a viewport: its layers are drawn for the width and the height here, each layer its own drift travel wider (`hazeLayerSize`), at the
- * pixels `rasterSize` gives at the highest ratio. One density serves every screen: a window at ratio 1 shows a layer baked at its 2 (or under the pixel cap)
- * scaled down, which loses nothing the haze has. The wide classes hold the field's `layers` and the narrow the field's `narrow`.
+ * A class is a viewport: its layers are drawn for the width and the height here, each layer its own drift travel wider (`hazeLayerSize`), at each of the
+ * `HAZE_DENSITIES` (the pixel ratio `rasterSize` is given: 1 for a screen of one pixel to a CSS pixel, 2 for the denser ones, at the highest the cap allows). A
+ * screen is shown the density nearest its own, so a screen of ratio 1 does not fetch the pixels only a ratio of 2 shows; where the pixel cap makes the two the
+ * same raster (the large classes), one file serves both. The wide classes hold the field's `layers` and the narrow the field's `narrow`.
  *
  * The file imports only a type, so the bake and its guard can hash it with the shader (tools/mask-assets.mjs): a class moved, added or taken
  * away changes the images, and tools/check-haze-assets.mjs refuses the baked ones until they are made again.
@@ -18,6 +20,9 @@ import type { FieldLayer } from '../types.ts';
 /** A class: the viewport, in CSS pixels, its layers are drawn for. */
 export interface HazeClass { readonly width: number; readonly height: number }
 
+/** The pixel ratios each class is baked at. */
+export const HAZE_DENSITIES: readonly number[] = [1, 2];
+
 /** The wide field's classes (600px and over), narrowest first, and the narrow field's (under 600px). */
 export const HAZE_CLASSES: { readonly wide: readonly HazeClass[]; readonly narrow: readonly HazeClass[] } = {
   wide: [
@@ -25,9 +30,9 @@ export const HAZE_CLASSES: { readonly wide: readonly HazeClass[]; readonly narro
     { width: 940, height: 800 },
     { width: 1280, height: 720 },
     { width: 1440, height: 900 },
-    { width: 1920, height: 1080 },
-    { width: 2560, height: 1440 },
-    { width: 3200, height: 1800 },
+    { width: 1920, height: 1000 },
+    { width: 2560, height: 1300 },
+    { width: 3200, height: 1600 },
   ],
   narrow: [
     { width: 360, height: 800 },

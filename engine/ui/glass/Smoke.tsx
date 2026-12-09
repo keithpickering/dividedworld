@@ -125,7 +125,7 @@ export function Smoke({ surface, level: asked, children, holder }: SmokeProps) {
   const layers = isNarrow ? field.narrow! : field.layers;
   const colors: readonly LayerColor[] = !recipe ? [] : isNarrow ? recipe.narrowColors ?? recipe.colors.slice(0, layers.length) : recipe.colors;
   const drawn = recipe !== undefined && level !== 'off' && layers.length > 0;
-  const urls = useFieldMasks(drawn ? layers : null, isNarrow ? field.masks?.narrow : field.masks?.wide, env.view);
+  const urls = useFieldMasks(drawn ? layers : null, isNarrow ? field.masks?.narrow : field.masks?.wide, env.view, env.dpr);
   const root = useRef<HTMLDivElement>(null);
   const at = usePlacement(root, drawn);
   /* The regions standing on this smoke (Calm.tsx): one rect each, in the ground's color, between the layers and the page. */

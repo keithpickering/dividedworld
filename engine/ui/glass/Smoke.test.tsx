@@ -24,8 +24,8 @@ const LIGHTS = { top: { at: 0.58, spread: 0.4 }, floor: {} } as const;
 const color = (c: string, opacity: number): LayerColor => ({ color: c, opacity });
 /** A baked set for a class of the size jsdom's window is (1024 by 768), a mask for each of `n` layers, named by the tag and the layer. */
 const masksFor = (wide: number, narrow: number) => ({
-  wide: [{ width: 1024, height: 768, urls: Array.from({ length: wide }, (_, i) => `/haze/w-${i}.webp`) }],
-  narrow: [{ width: 390, height: 844, urls: Array.from({ length: narrow }, (_, i) => `/haze/n-${i}.webp`) }],
+  wide: [{ width: 1024, height: 768, density: 1, urls: Array.from({ length: wide }, (_, i) => `/haze/w-${i}.webp`) }],
+  narrow: [{ width: 390, height: 844, density: 1, urls: Array.from({ length: narrow }, (_, i) => `/haze/n-${i}.webp`) }],
 });
 
 /* A field of three layers and one narrow, and two recipes: one with narrow colors of its own, one plain. */

@@ -28,8 +28,8 @@ export const RECORD = 'manifest.json';
 /** The libwebp options every layer is encoded with: lossless, and the pixels under zero alpha kept as they are. */
 export const WEBP_OPTIONS = { lossless: 1, exact: 1, quality: 100, method: 6 };
 
-/** The file one layer of one class is kept in. `kind` is `wide` or `narrow`. */
-export const maskFile = (kind, cls, layer) => `${kind}-${cls.width}x${cls.height}-${layer}.webp`;
+/** The file one layer of one class is kept in, at one density (the pixel ratio it is drawn at). `kind` is `wide` or `narrow`. */
+export const maskFile = (kind, cls, density, layer) => `${kind}-${cls.width}x${cls.height}-${density}x-${layer}.webp`;
 
 /** The highest 8-bit alpha a layer whose recipe-free cap is `max` (0 to 1) can hold: the shader's last statement clamps to it. */
 export const alphaCap = (max) => Math.ceil(max * 255);

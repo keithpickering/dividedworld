@@ -314,19 +314,21 @@ export interface FieldLayer {
 }
 
 /**
- * One baked set of the field's haze masks (#1510): the viewport, in CSS pixels, the layers were drawn for, and each layer's mask as the URL of an image (a
- * lossless WebP, white with the haze as its alpha), in the field's order. The field is drawn when the instance is built, never in the player's browser.
+ * One baked set of the field's haze masks (#1510): the viewport, in CSS pixels, the layers were drawn for, the pixel ratio they were drawn at (`density`: 1 for a
+ * screen of one pixel to a CSS pixel, 2 for a denser one), and each layer's mask as the URL of an image (a lossless WebP, white with the haze as its alpha), in the
+ * field's order. The field is drawn when the instance is built, never in the player's browser.
  */
 export interface FieldMaskClass {
   readonly width: number;
   readonly height: number;
+  readonly density: number;
   readonly urls: readonly string[];
 }
 
 /**
- * The masks an instance supplies for its field: one set for each size class of the wide field (`GlassTheme.smoke.field.layers`) and of the narrow field
- * (`narrow`). The engine shows the class nearest the window's size and stretches it over the window (engine/ui/glass/field.ts); it knows no class in
- * advance, so an instance's classes are its own (engine/ui/glass/haze-classes.ts is what the bake is told to make, and the guard holds the two together).
+ * The masks an instance supplies for its field: one set for each size class and density of the wide field (`GlassTheme.smoke.field.layers`) and of the
+ * narrow field (`narrow`). The engine shows the density nearest the screen's pixel ratio, in it the class nearest the window's size, and stretches that over the
+ * window (engine/ui/glass/field.ts); it knows no class in advance, so an instance's classes are its own (engine/ui/glass/haze-classes.ts is what the bake is told to make, and the guard holds the two together).
  * Left out, the field draws no haze and the ground shows.
  */
 export interface FieldMasks {

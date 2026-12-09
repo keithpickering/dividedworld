@@ -8,7 +8,7 @@ import manifest from './haze/manifest.json';
 
 const FILES = import.meta.glob<string>('./haze/*.webp', { query: '?url', import: 'default', eager: true });
 
-type Recorded = { readonly width: number; readonly height: number; readonly layers: readonly { readonly file: string }[] };
+type Recorded = { readonly width: number; readonly height: number; readonly density: number; readonly layers: readonly { readonly file: string }[] };
 
 const classes = (recorded: readonly Recorded[]) =>
   Object.freeze(
@@ -16,6 +16,7 @@ const classes = (recorded: readonly Recorded[]) =>
       Object.freeze({
         width: c.width,
         height: c.height,
+        density: c.density,
         urls: Object.freeze(
           c.layers.map(({ file }) => {
             const url = FILES[`./haze/${file}`];

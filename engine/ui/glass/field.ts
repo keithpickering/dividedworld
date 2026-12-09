@@ -8,9 +8,9 @@
  * around the page's own work: the browser fetches and decodes an image, off the main thread, as it did the SVG the smoke was on main. A page that has
  * no GPU pays what a page that has one pays.
  *
- * The clouds keep a fixed size in CSS pixels, so a window is shown the class whose viewport is nearest to it (`pickMaskClass`) and the class's image is
- * stretched over the window (`mask-size: 100% 100%`, Smoke.tsx): the classes stand so that no window is further than 15% across and 25% down from
- * one (haze-classes.ts), the stretch the runtime that drew the haze for the window's own size accepted before it drew again. A phone's address bar
+ * The clouds keep a fixed size in CSS pixels, so a window is shown the class whose viewport is nearest to it (`pickMaskClass`), at the density nearest the
+ * screen's pixel ratio, and the class's image is stretched over the window (`mask-size: 100% 100%`, Smoke.tsx): the classes stand so that no window is
+ * further than 15% across and 25% down from one (haze-classes.ts), the stretch the runtime that drew the haze for the window's own size accepted before it drew again. A phone's address bar
  * showing and hiding is not a resize here at all: the field's height is the large viewport's (viewport.ts).
  *
  * A layer is drawn only once its image has decoded (`useFieldMasks`): a mask that is not there yet would paint its element whole, and the ground the
@@ -46,11 +46,22 @@ const STRETCH_Y = 0.25;
 export const stretchOf = (cls: Size, view: Size): number =>
   Math.max(Math.abs(view.width / cls.width - 1) / STRETCH_X, Math.abs(view.height / cls.height - 1) / STRETCH_Y);
 
-/** The class nearest `view`, narrower first where two are as near; null where there are none. */
-export function pickMaskClass<T extends Size>(classes: readonly T[], view: Size): T | null {
+/**
+ * The class to show a window of `view` on a screen of pixel ratio `dpr`: of the classes at the density nearest the ratio (the denser where it is between two,
+ * a ratio of 1.5 being shown a 2), the one nearest the window, narrower first where two are as near; null where there are none. A screen of one pixel to a CSS
+ * pixel is not given the pixels only a denser one shows.
+ */
+export function pickMaskClass<T extends Size & { readonly density: number }>(classes: readonly T[], view: Size, dpr: number): T | null {
+  let density = Infinity;
+  for (const cls of classes) {
+    const gap = Math.abs(cls.density - dpr);
+    const best = Math.abs(density - dpr);
+    if (gap < best || (gap === best && cls.density > density)) density = cls.density;
+  }
   let best: T | null = null;
   let bestStretch = Infinity;
   for (const cls of classes) {
+    if (cls.density !== density) continue;
     const stretch = stretchOf(cls, view);
     if (stretch < bestStretch) { best = cls; bestStretch = stretch; }
   }
@@ -152,8 +163,8 @@ export function createMasks(initial: LoadMask = loadMask) {
 /** The page's cache: one for every window of every surface. */
 export const fieldMasks = createMasks();
 
-/** The viewport's width class and size, kept current. */
-export interface FieldEnv { readonly narrow: boolean; readonly view: Size }
+/** The viewport's width class, pixel ratio and size, kept current. */
+export interface FieldEnv { readonly narrow: boolean; readonly dpr: number; readonly view: Size }
 
 /**
  * The size windows are drawn to: the layout viewport's width, which a scrollbar's width is not part of, and the large viewport's
@@ -168,11 +179,12 @@ function viewport(): Size {
 function envNow(): FieldEnv {
   return {
     narrow: typeof matchMedia === 'function' && matchMedia(NARROW_QUERY).matches,
+    dpr: window.devicePixelRatio || 1,
     view: viewport(),
   };
 }
 
-const same = (a: FieldEnv, b: FieldEnv) => a.narrow === b.narrow && a.view.width === b.view.width && a.view.height === b.view.height;
+const same = (a: FieldEnv, b: FieldEnv) => a.narrow === b.narrow && a.dpr === b.dpr && a.view.width === b.view.width && a.view.height === b.view.height;
 
 /*
  * One watch on the window for every Smoke on the page, not one each: a busy screen has a window for the page, the HUD, the hand
@@ -215,7 +227,7 @@ function subscribeEnv(watcher: () => void): () => void {
 
 const getEnv = (): FieldEnv => env ?? (env = envNow());
 
-/** Where the window is: below 600px or not, and at what size, following a resize, a zoom and the class's media query. */
+/** Where the window is: below 600px or not, at what pixel ratio and size, following a resize, a zoom and the class's media query. */
 export function useFieldEnv(): FieldEnv {
   return useSyncExternalStore(subscribeEnv, getEnv, getEnv);
 }
@@ -223,13 +235,13 @@ export function useFieldEnv(): FieldEnv {
 /**
  * The URLs of `layers`' masks, each undefined until the set is ready; empty while `layers` is null (no window draws: smoke Off), where `classes` holds none
  * (an instance with no masks), or while the set shown is another field's. `classes` are the instance's masks for this field (`GlassTheme.smoke.field.masks`),
- * the class nearest `view` is the one shown, and a layer is drawn only once all of its class's images have decoded; until then the set shown before stays, if
+ * the class nearest `view` at the density nearest `dpr` is the one shown, and a layer is drawn only once all of its class's images have decoded; until then the set shown before stays, if
  * it is this field's, and when the class changes (a resize) the old set stays until the new one is whole. Holds the want while mounted.
  */
-export function useFieldMasks(layers: readonly FieldLayer[] | null, classes: readonly FieldMaskClass[] | undefined, view: Size): readonly (string | undefined)[] {
+export function useFieldMasks(layers: readonly FieldLayer[] | null, classes: readonly FieldMaskClass[] | undefined, view: Size, dpr: number): readonly (string | undefined)[] {
   const version = useSyncExternalStore(fieldMasks.subscribe, fieldMasks.get, fieldMasks.get);
   void version;
-  const picked = layers && classes ? pickMaskClass(classes, view) : null;
+  const picked = layers && classes ? pickMaskClass(classes, view, dpr) : null;
   /* A class that does not hold a mask for every layer is not shown: the field's layers and the instance's masks have parted, and the guard names it at build time. */
   const want = picked && layers && picked.urls.length === layers.length ? picked : null;
   useEffect(() => (want ? fieldMasks.acquire(want.urls) : undefined), [want]);

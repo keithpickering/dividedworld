@@ -7,10 +7,10 @@
  * The owner's answer of 2026-12-09 (#1510) is to bake the haze when the site is built: the browser only decodes an image, as it did the SVG the
  * smoke was on main, and draws no WebGL for it. This writes, to `<ui>/haze/`:
  *
- * - `<kind>-<width>x<height>-<layer>.webp`: for each of engine/ui/glass/haze-classes.ts's classes and each layer of the field (`glass.json`'s
+ * - `<kind>-<width>x<height>-<density>x-<layer>.webp`: for each of engine/ui/glass/haze-classes.ts's classes and each layer of the field (`glass.json`'s
  *   `smoke.field.layers` for the wide classes, `smoke.field.narrow` for the narrow ones), the layer as the engine draws it (`drawHaze`, in headless
  *   Chromium: the one definition of how a layer is drawn, its source handed to the page and never copied) for the class's viewport and the layer's
- *   drift travel more, at the pixels `rasterSize` gives at the highest ratio. The mask is the haze's alpha with the shader's dither in it, kept
+ *   drift travel more, at the pixels `rasterSize` gives at each of haze-classes.ts's `HAZE_DENSITIES` (a screen of one pixel to a CSS pixel and a denser one are each shown their own; where the pixel cap makes the two the same pixels, one file serves both). The mask is the haze's alpha with the shader's dither in it, kept
  *   exactly: a lossless WebP whose color is white and whose alpha is the haze, so `mask-image` takes it as the runtime's own PNG was taken
  *   (alpha, with no CSS to change). The encoder is libwebp as @jsquash/webp builds it, so no tool outside the repository's dependencies is needed;
  * - `manifest.json`: each file's class, pixel size, bytes, SHA-256 and the highest alpha it holds, and a SHA-256 of each source that decides the
@@ -72,8 +72,8 @@ async function main() {
   const glass = JSON.parse(fs.readFileSync(glassFile, 'utf8'));
   const load = (f) => import(pathToFileURL(path.resolve(f)).href);
   const haze = await load('engine/ui/glass/haze.ts');
-  const { rasterSize, MAX_DPR } = await load('engine/ui/glass/raster-size.ts');
-  const { HAZE_CLASSES, hazeLayerSize } = await load('engine/ui/glass/haze-classes.ts');
+  const { rasterSize } = await load('engine/ui/glass/raster-size.ts');
+  const { HAZE_CLASSES, HAZE_DENSITIES, hazeLayerSize } = await load('engine/ui/glass/haze-classes.ts');
   const texts = Object.fromEntries(ENGINE_SOURCES.map((f) => [f, fs.readFileSync(f, 'utf8')]));
   const slices = sourceSlices(glass, texts);
   const { encode, decode } = await initWebp();
@@ -83,16 +83,22 @@ async function main() {
     const layers = layersOf(glass, kind);
     if (layers.length === 0) continue;
     for (const cls of HAZE_CLASSES[kind]) {
-      layers.forEach((layer, i) => {
-        const size = hazeLayerSize(layer, cls);
-        jobs.push({ kind, cls, i, layer, size, px: rasterSize(size, MAX_DPR) });
-      });
+      for (const density of HAZE_DENSITIES) {
+        layers.forEach((layer, i) => {
+          const size = hazeLayerSize(layer, cls);
+          const px = rasterSize(size, density);
+          /* A density the pixel cap leaves at the pixels a lower one has is the same image: it is not drawn again, and its entry names the lower's file. */
+          const same = jobs.find((j) => j.kind === kind && j.cls === cls && j.i === i && j.px.width === px.width && j.px.height === px.height && !j.same);
+          jobs.push({ kind, cls, density, i, layer, size, px, same });
+        });
+      }
     }
   }
   const browser = await chromium.launch();
   let alphas;
   try {
-    alphas = await draw(browser, haze, jobs);
+    const drawn = await draw(browser, haze, jobs.filter((j) => !j.same));
+    alphas = jobs.map((j) => (j.same ? null : drawn.shift()));
     console.log(`  drawn in Chromium ${browser.version()}`);
   } finally {
     await browser.close();
@@ -103,21 +109,28 @@ async function main() {
   fs.mkdirSync(dir, { recursive: true });
   const classes = { wide: [], narrow: [] };
   let total = 0;
+  const written = new Map();
   for (const [n, job] of jobs.entries()) {
     const { width, height } = job.px;
+    let entry = classes[job.kind].find((c) => c.width === job.cls.width && c.height === job.cls.height && c.density === job.density);
+    if (!entry) classes[job.kind].push(entry = { width: job.cls.width, height: job.cls.height, density: job.density, layers: [] });
+    if (job.same) {
+      entry.layers[job.i] = written.get(job.same);
+      console.log(`  ${maskFile(job.kind, job.cls, job.density, job.i)} is ${entry.layers[job.i].file}: the pixel cap makes the two one image`);
+      continue;
+    }
     const alpha = alphas[n];
     const rgba = new Uint8ClampedArray(width * height * 4).fill(255);
     let peak = 0;
     for (let p = 0; p < alpha.length; p++) { rgba[p * 4 + 3] = alpha[p]; if (alpha[p] > peak) peak = alpha[p]; }
     const bytes = Buffer.from(await encode({ data: rgba, width, height }, WEBP_OPTIONS));
     const back = await decode(bytes);
-    for (let p = 0; p < alpha.length; p++) if (back.data[p * 4 + 3] !== alpha[p]) throw new Error(`${maskFile(job.kind, job.cls, job.i)}: the lossless WebP did not give back pixel ${p}`);
-    const file = maskFile(job.kind, job.cls, job.i);
+    for (let p = 0; p < alpha.length; p++) if (back.data[p * 4 + 3] !== alpha[p]) throw new Error(`${maskFile(job.kind, job.cls, job.density, job.i)}: the lossless WebP did not give back pixel ${p}`);
+    const file = maskFile(job.kind, job.cls, job.density, job.i);
     fs.writeFileSync(path.join(dir, file), bytes);
     total += bytes.length;
-    let entry = classes[job.kind].find((c) => c.width === job.cls.width && c.height === job.cls.height);
-    if (!entry) classes[job.kind].push(entry = { width: job.cls.width, height: job.cls.height, layers: [] });
     entry.layers[job.i] = { file, width, height, bytes: bytes.length, sha256: sha256(bytes), peak };
+    written.set(job, entry.layers[job.i]);
     console.log(`  wrote ${path.join(dir, file)} (${width}x${height}, ${bytes.length} bytes, peak ${peak})`);
   }
   const sources = sorted(Object.fromEntries(Object.entries(slices).map(([k, text]) => [k, sha256(Buffer.from(text))])));

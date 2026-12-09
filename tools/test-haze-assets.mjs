@@ -38,8 +38,8 @@ function check(name, condition, detail = '') {
 }
 
 const { encode } = await initWebp({ decode: false });
-/** @type {{ HAZE_CLASSES: Record<string, { width: number, height: number }[]> }} */
-const { HAZE_CLASSES } = await import(pathToFileURL(path.join(repo, 'engine/ui/glass/haze-classes.ts')).href);
+/** @type {{ HAZE_CLASSES: Record<string, { width: number, height: number }[]>, HAZE_DENSITIES: number[] }} */
+const { HAZE_CLASSES, HAZE_DENSITIES } = await import(pathToFileURL(path.join(repo, 'engine/ui/glass/haze-classes.ts')).href);
 
 const ui = 'instances/x/ui';
 const layer = (kind, lit, seed, max) => ({ kind, lit, scale: [1, 2], seed, cut: [0.3, 0.8], reach: 0.5, base: 0.1, max, drift: { seconds: 30, travel: 100 } });
@@ -64,15 +64,23 @@ async function build(name, poison = () => {}) {
   for (const kind of ['wide', 'narrow']) {
     const layers = layersOf(glass, kind);
     for (const cls of HAZE_CLASSES[kind]) {
-      const entry = { width: cls.width, height: cls.height, layers: [] };
-      for (const [i, l] of layers.entries()) {
-        const peak = Math.min(alphaCap(l.max), 100 + i);
-        const m = await webp(peak);
-        const file = maskFile(kind, cls, i);
-        masks[file] = m.bytes;
-        entry.layers.push({ file, width: m.width, height: m.height, bytes: m.bytes.length, sha256: sha256(m.bytes), peak });
+      /* The classes the pixel cap makes one image at both densities (the large ones) are one file, as the bake writes them. */
+      const one = cls.width >= 1920;
+      const made = new Map();
+      for (const density of HAZE_DENSITIES) {
+        const entry = { width: cls.width, height: cls.height, density, layers: [] };
+        for (const [i, l] of layers.entries()) {
+          if (one && made.has(i)) { entry.layers.push(made.get(i)); continue; }
+          const peak = Math.min(alphaCap(l.max), 100 + i);
+          const m = await webp(peak);
+          const file = maskFile(kind, cls, density, i);
+          masks[file] = m.bytes;
+          const e = { file, width: m.width, height: m.height, bytes: m.bytes.length, sha256: sha256(m.bytes), peak };
+          made.set(i, e);
+          entry.layers.push(e);
+        }
+        classes[kind].push(entry);
       }
-      classes[kind].push(entry);
     }
   }
   const sources = sorted(Object.fromEntries(Object.entries(sourceSlices(glass, texts)).map(([k, t]) => [k, sha256(Buffer.from(t))])));
@@ -109,7 +117,7 @@ async function red(name, poison, want) {
   check('  and the command exits 1 naming it', c.status === 1 && want.test(c.stderr), `${c.status} ${c.stderr}`);
 }
 const bake = /make-haze-assets\.mjs/;
-const wide1440 = (c) => c.record.classes.wide.find((k) => k.width === 1440);
+const wide1440 = (c, density = 1) => c.record.classes.wide.find((k) => k.width === 1440 && k.density === density);
 
 try {
   /* ---- clean ---- */
@@ -152,47 +160,60 @@ try {
   await red('a missing manifest.json', (c) => { c.record = null; }, /manifest\.json.*missing.*make-haze-assets\.mjs/);
 
   /* ---- (3) a class or a layer is missing ---- */
-  await red('a class the table has and the manifest has not', (c) => { c.record.classes.wide = c.record.classes.wide.filter((k) => k.width !== 1440); }, /wide class 1440x900 is missing from manifest\.json/);
-  await red('a narrow class the manifest has not', (c) => { c.record.classes.narrow.pop(); }, /narrow class 590x900 is missing from manifest\.json/);
-  await red('a class the manifest has and the table has not', (c) => { c.record.classes.wide.push({ ...wide1440(c), width: 1500 }); }, /wide class 1500x900.*haze-classes\.ts does not/);
-  await red('a class with a layer short', (c) => { wide1440(c).layers.pop(); }, /wide class 1440x900 has 1 mask.*2 layers/);
-  await red('a manifest with no narrow classes where the field has a narrow layer', (c) => { c.record.classes.narrow = []; }, /narrow class 360x800 is missing/);
+  await red('a class the table has and the manifest has not', (c) => { c.record.classes.wide = c.record.classes.wide.filter((k) => k.width !== 1440); }, /wide class 1440x900 at 1x is missing from manifest\.json/);
+  await red('a narrow class the manifest has not', (c) => { c.record.classes.narrow.pop(); }, /narrow class 590x900 at 2x is missing from manifest\.json/);
+  await red('a class the manifest has and the table has not', (c) => { c.record.classes.wide.push({ ...wide1440(c), width: 1500 }); }, /wide class 1500x900 at 1x.*haze-classes\.ts does not/);
+  await red('a class with a layer short', (c) => { wide1440(c).layers.pop(); }, /wide class 1440x900 at 1x has 1 mask.*2 layers/);
+  await red('a manifest with no narrow classes where the field has a narrow layer', (c) => { c.record.classes.narrow = []; }, /narrow class 360x800 at 1x is missing/);
 
   /* ---- (4) the files ---- */
-  await red('a mask file missing', (c) => { delete c.masks[maskFile('wide', { width: 1440, height: 900 }, 1)]; }, /wide-1440x900-1\.webp.*missing/);
-  await red('a mask file with other pixels (a good WebP, not the baked one)', async (c) => { c.masks[maskFile('wide', { width: 1440, height: 900 }, 0)] = (await webp(60)).bytes; }, /wide-1440x900-0\.webp.*differs from manifest\.json.*make-haze-assets\.mjs/);
-  await red('a mask file with one byte changed', (c) => { const f = maskFile('narrow', { width: 480, height: 900 }, 0); const b = Buffer.from(c.masks[f]); b[b.length - 1] ^= 1; c.masks[f] = b; }, /narrow-480x900-0\.webp.*differs from manifest\.json/);
+  await red('a mask file missing', (c) => { delete c.masks[maskFile('wide', { width: 1440, height: 900 }, 1, 1)]; }, /wide-1440x900-1x-1\.webp.*missing/);
+  await red('a mask file with other pixels (a good WebP, not the baked one)', async (c) => { c.masks[maskFile('wide', { width: 1440, height: 900 }, 1, 0)] = (await webp(60)).bytes; }, /wide-1440x900-1x-0\.webp.*differs from manifest\.json.*make-haze-assets\.mjs/);
+  await red('a mask file with one byte changed', (c) => { const f = maskFile('narrow', { width: 480, height: 900 }, 1, 0); const b = Buffer.from(c.masks[f]); b[b.length - 1] ^= 1; c.masks[f] = b; }, /narrow-480x900-1x-0\.webp.*differs from manifest\.json/);
   await red('a mask file the manifest does not name', async (c) => { c.masks['wide-1440x900-9.webp'] = (await webp(10)).bytes; }, /wide-1440x900-9\.webp.*not named by manifest\.json/);
-  await red('a file under a name two layers share', (c) => { wide1440(c).layers[1].file = wide1440(c).layers[0].file; }, /wide-1440x900-0\.webp.*named twice/);
+  await red('a file under a name two layers share', (c) => { wide1440(c).layers[1].file = wide1440(c).layers[0].file; }, /wide-1440x900-1x-0\.webp.*named twice/);
+
+  await red('a density the table has and the manifest has not', (c) => { c.record.classes.wide = c.record.classes.wide.filter((k) => !(k.width === 1440 && k.density === 2)); }, /wide class 1440x900 at 2x is missing from manifest\.json/);
+  await red('a file named by a layer of another class', (c) => { c.record.classes.wide.find((k) => k.width === 1280 && k.density === 2).layers[0] = { ...wide1440(c).layers[0] }; }, /wide-1440x900-1x-0\.webp.*named twice/);
+  await red('one file named for both densities of a class, the second lying about the highest alpha', (c) => {
+    const k = c.record.classes.wide.find((x) => x.width === 1920 && x.density === 2);
+    k.layers[0] = { ...k.layers[0], peak: k.layers[0].peak - 1 };
+  }, /wide-1920x1000-1x-0\.webp.*named twice/);
+  {
+    const dir = await build('one-file-two-densities');
+    const m = JSON.parse(fs.readFileSync(path.join(dir, ui, 'haze', 'manifest.json'), 'utf8')).classes.wide;
+    const at = (d) => m.find((x) => x.width === 1920 && x.density === d).layers[0].file;
+    check('a large class names one file for both densities, and that is clean', at(1) === at(2) && at(1) === 'wide-1920x1000-1x-0.webp');
+  }
 
   /* ---- (5) what is in a file ---- */
   const kept = async (c, file, entry, made) => { c.masks[file] = made.bytes; Object.assign(entry, { bytes: made.bytes.length, sha256: sha256(made.bytes) }); };
   await red('a lossy WebP, with the manifest made to agree with it', async (c) => {
     const e = wide1440(c).layers[0];
     await kept(c, e.file, e, await webp(e.peak, { lossy: true }));
-  }, /wide-1440x900-0\.webp.*not a lossless WebP/);
+  }, /wide-1440x900-1x-0\.webp.*not a lossless WebP/);
   await red('a PNG named .webp, with the manifest made to agree with it', (c) => {
     const e = wide1440(c).layers[0];
     const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(40)]);
     c.masks[e.file] = png; Object.assign(e, { bytes: png.length, sha256: sha256(png) });
-  }, /wide-1440x900-0\.webp.*not a lossless WebP/);
-  await red('a mask whose pixel size is not the manifest\'s', (c) => { wide1440(c).layers[0].width += 1; }, /wide-1440x900-0\.webp.*is 8x6.*manifest\.json says 9x6/);
-  await red('a mask whose highest alpha is not the manifest\'s', (c) => { wide1440(c).layers[1].peak -= 1; }, /wide-1440x900-1\.webp.*highest alpha is 101.*manifest\.json says 100/);
+  }, /wide-1440x900-1x-0\.webp.*not a lossless WebP/);
+  await red('a mask whose pixel size is not the manifest\'s', (c) => { wide1440(c).layers[0].width += 1; }, /wide-1440x900-1x-0\.webp.*is 8x6.*manifest\.json says 9x6/);
+  await red('a mask whose highest alpha is not the manifest\'s', (c) => { wide1440(c).layers[1].peak -= 1; }, /wide-1440x900-1x-1\.webp.*highest alpha is 101.*manifest\.json says 100/);
   await red('a mask over its layer\'s cap (a haze the contrast guard never composited)', async (c) => {
     const e = wide1440(c).layers[0];
     await kept(c, e.file, e, await webp(200));
     e.peak = 200;
-  }, /wide-1440x900-0\.webp.*highest alpha 200 is over the layer's cap 128/);
+  }, /wide-1440x900-1x-0\.webp.*highest alpha 200 is over the layer's cap 128/);
   await red('a blank mask', async (c) => {
     const e = wide1440(c).layers[0];
     await kept(c, e.file, e, await webp(0));
     e.peak = 0;
-  }, /wide-1440x900-0\.webp.*blank/);
+  }, /wide-1440x900-1x-0\.webp.*blank/);
   await red('a narrow mask over its cap', async (c) => {
     const e = c.record.classes.narrow[0].layers[0];
     await kept(c, e.file, e, await webp(130));
     e.peak = 130;
-  }, /narrow-360x800-0\.webp.*over the layer's cap 128/);
+  }, /narrow-360x800-1x-0\.webp.*over the layer's cap 128/);
 
   /* ---- no instance ---- */
   {

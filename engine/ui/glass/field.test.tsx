@@ -14,7 +14,7 @@ import { HAZE_CLASSES } from './haze-classes.ts';
 const layer = (seed: number, travel = 100): FieldLayer => ({ kind: 'soft', lit: 'floor', scale: [1, 2], seed, cut: [0.3, 0.8], reach: 0.5, base: 0.1, max: 0.5, drift: { seconds: 30, travel } });
 const WIDE = [layer(1, 80), layer(2, 120)];
 const NARROW = [layer(4, 40)];
-const cls = (width: number, height: number, tag: string, n = 2): FieldMaskClass => ({ width, height, urls: Array.from({ length: n }, (_, i) => `mask:${tag}/${i}`) });
+const cls = (width: number, height: number, tag: string, n = 2, density = 1): FieldMaskClass => ({ width, height, density, urls: Array.from({ length: n }, (_, i) => `mask:${tag}/${i}`) });
 const A = cls(1280, 720, 'a');
 const B = cls(1440, 900, 'b');
 const C = cls(1920, 1080, 'c');
@@ -34,32 +34,50 @@ const settle = async () => { await vi.advanceTimersByTimeAsync(0); };
 
 describe('the class shown for a window', () => {
   it('is the class nearest the window, narrower first where two are as near', () => {
-    expect(pickMaskClass(CLASSES, { width: 1440, height: 900 })).toBe(B);
-    expect(pickMaskClass(CLASSES, { width: 1280, height: 720 })).toBe(A);
-    expect(pickMaskClass(CLASSES, { width: 1899, height: 948 })).toBe(C);
-    expect(pickMaskClass(CLASSES, { width: 3840, height: 2160 })).toBe(C);
-    expect(pickMaskClass(CLASSES, { width: 320, height: 568 })).toBe(A);
-    expect(pickMaskClass([], { width: 1440, height: 900 })).toBeNull();
+    expect(pickMaskClass(CLASSES, { width: 1440, height: 900 }, 1)).toBe(B);
+    expect(pickMaskClass(CLASSES, { width: 1280, height: 720 }, 1)).toBe(A);
+    expect(pickMaskClass(CLASSES, { width: 1899, height: 948 }, 1)).toBe(C);
+    expect(pickMaskClass(CLASSES, { width: 3840, height: 2160 }, 1)).toBe(C);
+    expect(pickMaskClass(CLASSES, { width: 320, height: 568 }, 1)).toBe(A);
+    expect(pickMaskClass([], { width: 1440, height: 900 }, 1)).toBeNull();
   });
 
   it('weighs a stretch across against 15% and down against 25%: a tall window is nearer the class that is taller', () => {
     const upright = cls(700, 1000, 'up');
     const laptop = cls(940, 800, 'lap');
-    expect(pickMaskClass([upright, laptop], { width: 768, height: 1024 })).toBe(upright);
-    expect(pickMaskClass([upright, laptop], { width: 1024, height: 768 })).toBe(laptop);
+    expect(pickMaskClass([upright, laptop], { width: 768, height: 1024 }, 1)).toBe(upright);
+    expect(pickMaskClass([upright, laptop], { width: 1024, height: 768 }, 1)).toBe(laptop);
     /* One unit is the edge of what a class is made for: 15% wider, or 25% taller. */
     expect(stretchOf({ width: 1000, height: 1000 }, { width: 1150, height: 1000 })).toBeCloseTo(1, 6);
     expect(stretchOf({ width: 1000, height: 1000 }, { width: 1000, height: 750 })).toBeCloseTo(1, 6);
     expect(stretchOf({ width: 1000, height: 1000 }, { width: 1000, height: 1000 })).toBe(0);
   });
 
+  it('is shown the density nearest the screen\'s pixel ratio, and a ratio between two the denser: a screen of one pixel to a CSS pixel is not given the pixels only a denser one shows', () => {
+    const b1 = cls(1440, 900, 'b1', 2, 1);
+    const b2 = cls(1440, 900, 'b2', 2, 2);
+    const both = [b1, b2];
+    const view = { width: 1440, height: 900 };
+    expect(pickMaskClass(both, view, 1)).toBe(b1);
+    expect(pickMaskClass(both, view, 1.25)).toBe(b1);
+    expect(pickMaskClass(both, view, 1.5)).toBe(b2);
+    expect(pickMaskClass(both, view, 2)).toBe(b2);
+    expect(pickMaskClass(both, view, 3)).toBe(b2);
+    expect(pickMaskClass(both, view, 0.5)).toBe(b1);
+    /* The density is chosen first, then the class: a nearer class at the other density does not win. */
+    const near2 = cls(1920, 1000, 'n2', 2, 2);
+    expect(pickMaskClass([b1, near2], { width: 1900, height: 990 }, 1)).toBe(b1);
+    /* Where only one density is supplied it is the one shown at any ratio. */
+    expect(pickMaskClass([b1], view, 3)).toBe(b1);
+  });
+
   it('is within the tolerance of some class for every width the wide field is drawn at, 600px to 3680px, at a height its classes are made for', () => {
     for (const [width, height] of [[600, 900], [768, 1024], [1024, 768], [1100, 800], [1280, 720], [1366, 768], [1440, 900], [1536, 864], [1680, 1050], [1899, 948], [1920, 1080], [2560, 1440], [3440, 1440], [3680, 1800]] as const) {
-      const near = pickMaskClass(HAZE_CLASSES.wide, { width, height })!;
+      const near = pickMaskClass(HAZE_CLASSES.wide.map((c) => ({ ...c, density: 1 })), { width, height }, 1)!;
       expect(stretchOf(near, { width, height }), `${width}x${height}`).toBeLessThanOrEqual(1);
     }
     for (const [width, height] of [[320, 640], [360, 800], [375, 667], [390, 844], [412, 915], [430, 932], [599, 900]] as const) {
-      const near = pickMaskClass(HAZE_CLASSES.narrow, { width, height })!;
+      const near = pickMaskClass(HAZE_CLASSES.narrow.map((c) => ({ ...c, density: 1 })), { width, height }, 1)!;
       expect(stretchOf(near, { width, height }), `${width}x${height}`).toBeLessThanOrEqual(1);
     }
   });
@@ -205,7 +223,7 @@ describe('the set a window shows', () => {
   it('is empty until every image of the class has decoded, then the whole class\'s URLs, in the field\'s order', async () => {
     const m = manual();
     setLoader(m);
-    const { result } = renderHook(() => useFieldMasks(WIDE, CLASSES, view));
+    const { result } = renderHook(() => useFieldMasks(WIDE, CLASSES, view, 1));
     expect(result.current).toEqual([]);
     expect(m.asked).toEqual(B.urls);
     await act(async () => { m.ok(B.urls[0]!); await vi.advanceTimersByTimeAsync(0); });
@@ -217,11 +235,11 @@ describe('the set a window shows', () => {
   it('shows nothing while the field is not drawn (null layers), where the instance has no masks, and where a class has not a mask for each layer', async () => {
     const m = manual();
     setLoader(m);
-    const none = renderHook(() => useFieldMasks(null, CLASSES, view));
+    const none = renderHook(() => useFieldMasks(null, CLASSES, view, 1));
     expect(none.result.current).toEqual([]);
-    const bare = renderHook(() => useFieldMasks(WIDE, undefined, view));
+    const bare = renderHook(() => useFieldMasks(WIDE, undefined, view, 1));
     expect(bare.result.current).toEqual([]);
-    const short = renderHook(() => useFieldMasks([layer(1), layer(2), layer(3)], CLASSES, view));
+    const short = renderHook(() => useFieldMasks([layer(1), layer(2), layer(3)], CLASSES, view, 1));
     expect(short.result.current).toEqual([]);
     expect(m.asked).toEqual([]);
   });
@@ -229,7 +247,7 @@ describe('the set a window shows', () => {
   it('keeps the class it shows until the new one is whole when the window moves to another class: a resize never shows the ground in between', async () => {
     const m = manual();
     setLoader(m);
-    const { result, rerender } = renderHook(({ v }) => useFieldMasks(WIDE, CLASSES, v), { initialProps: { v: view } });
+    const { result, rerender } = renderHook(({ v }) => useFieldMasks(WIDE, CLASSES, v, 1), { initialProps: { v: view } });
     await act(async () => { for (const u of B.urls) m.ok(u); await vi.advanceTimersByTimeAsync(0); });
     expect(result.current).toEqual(B.urls);
     rerender({ v: { width: 1920, height: 1080 } });
@@ -244,7 +262,7 @@ describe('the set a window shows', () => {
   it('keeps a class through a small resize and asks for nothing', async () => {
     const m = manual();
     setLoader(m);
-    const { result, rerender } = renderHook(({ v }) => useFieldMasks(WIDE, CLASSES, v), { initialProps: { v: view } });
+    const { result, rerender } = renderHook(({ v }) => useFieldMasks(WIDE, CLASSES, v, 1), { initialProps: { v: view } });
     await act(async () => { for (const u of B.urls) m.ok(u); await vi.advanceTimersByTimeAsync(0); });
     const asked = m.load.mock.calls.length;
     rerender({ v: { width: 1500, height: 880 } });
@@ -257,7 +275,7 @@ describe('the set a window shows', () => {
     const m = manual();
     setLoader(m);
     const narrow = [cls(390, 844, 'n', 1)];
-    const { result, rerender } = renderHook(({ w }) => (w ? useFieldMasks(WIDE, CLASSES, view) : useFieldMasks(NARROW, narrow, { width: 390, height: 844 })), { initialProps: { w: true } });
+    const { result, rerender } = renderHook(({ w }) => (w ? useFieldMasks(WIDE, CLASSES, view, 1) : useFieldMasks(NARROW, narrow, { width: 390, height: 844 }, 1)), { initialProps: { w: true } });
     await act(async () => { for (const u of B.urls) m.ok(u); await vi.advanceTimersByTimeAsync(0); });
     expect(result.current).toEqual(B.urls);
     rerender({ w: false });
@@ -269,18 +287,18 @@ describe('the set a window shows', () => {
   it('is there at the first render of a second window whose set the first has decoded: a crossing draws no frame of ground', async () => {
     const m = manual();
     setLoader(m);
-    const first = renderHook(() => useFieldMasks(WIDE, CLASSES, view));
+    const first = renderHook(() => useFieldMasks(WIDE, CLASSES, view, 1));
     await act(async () => { for (const u of B.urls) m.ok(u); await vi.advanceTimersByTimeAsync(0); });
     first.unmount();
     const seen: (readonly (string | undefined)[])[] = [];
-    renderHook(() => { const urls = useFieldMasks(WIDE, CLASSES, view); seen.push(urls); return urls; });
+    renderHook(() => { const urls = useFieldMasks(WIDE, CLASSES, view, 1); seen.push(urls); return urls; });
     expect(seen[0]).toEqual(B.urls);
   });
 
   it('gives its want back when its window goes, and the images go a grace after', async () => {
     const m = manual();
     setLoader(m);
-    const { unmount } = renderHook(() => useFieldMasks(WIDE, CLASSES, view));
+    const { unmount } = renderHook(() => useFieldMasks(WIDE, CLASSES, view, 1));
     await act(async () => { for (const u of B.urls) m.ok(u); await vi.advanceTimersByTimeAsync(0); });
     expect(B.urls.every((u) => fieldMasks.ready(u))).toBe(true);
     unmount();
@@ -327,5 +345,15 @@ describe('the viewport the field is drawn to', () => {
     vi.stubGlobal('innerHeight', 768);
     const { result } = renderHook(() => useFieldEnv());
     expect(result.current.view.height).toBe(768);
+  });
+
+  it('follows the pixel ratio: a zoom, or a window moved to another screen, is a change of the field\'s environment', async () => {
+    lvh = 900;
+    vi.stubGlobal('devicePixelRatio', 1);
+    const { result } = renderHook(() => useFieldEnv());
+    expect(result.current.dpr).toBe(1);
+    vi.stubGlobal('devicePixelRatio', 2);
+    await frame();
+    expect(result.current.dpr).toBe(2);
   });
 });

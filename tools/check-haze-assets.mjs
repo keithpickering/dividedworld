@@ -11,8 +11,10 @@
  * 2. a source that decides the pixels has changed since the bake: the shader and the way a layer is given it (haze.ts), the pixels a layer gets
  *    (raster-size.ts), the size classes (haze-classes.ts), or the field's `layers` or `narrow` in glass.json. The sources are hashed as code with its
  *    comments gone, so only a change that can move a pixel counts; it says `node tools/make-haze-assets.mjs <ui>` bakes it again;
- * 3. a class or a layer is missing: a class the table has that the manifest has not (or the reverse), or a class with fewer masks than the field has layers;
- * 4. a file is missing from `haze/`, or is there that the manifest does not name, or is not the bytes the manifest hashed;
+ * 3. a class or a layer is missing: a class at a density (haze-classes.ts's `HAZE_DENSITIES`) the table has that the manifest has not (or the reverse), or a class
+ *    with fewer masks than the field has layers;
+ * 4. a file is missing from `haze/`, or is there that the manifest does not name, or is not the bytes the manifest hashed, or is named by two layers (one file
+ *    serves one layer at both densities of a class, where the pixel cap makes them the same image, and no other);
  * 5. a file is not a lossless WebP, or its pixel size is not the manifest's, or its highest alpha is not the manifest's, is 0 (blank), or is over the
  *    layer's cap, `ceil(max * 255)`: tools/check-glass-contrast.mjs reads the shader's last statement as the layer's worst alpha, and a baked mask
  *    over it would be a haze the guard never composited.
@@ -34,11 +36,12 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
  *   ui: { path: string, glass: any, record: any, files: Record<string, Buffer> },
  *   texts: Record<string, string>,
  *   classes: { wide: readonly { width: number, height: number }[], narrow: readonly { width: number, height: number }[] },
+ *   densities: readonly number[],
  *   decode: (bytes: Buffer) => Promise<{ width: number, height: number, data: Uint8ClampedArray }>,
  * }} args
  * @returns {Promise<string[]>}
  */
-export async function hazeFaults({ ui, texts, classes, decode }) {
+export async function hazeFaults({ ui, texts, classes, densities, decode }) {
   const faults = [];
   const dir = `${ui.path}/${HAZE_DIR}`;
   const again = `node tools/make-haze-assets.mjs ${ui.path} bakes it again`;
@@ -59,21 +62,27 @@ export async function hazeFaults({ ui, texts, classes, decode }) {
   const named = new Map();
   for (const kind of ['wide', 'narrow']) {
     const layers = layersOf(ui.glass, kind);
-    const wanted = layers.length === 0 ? [] : classes[kind];
+    const wanted = layers.length === 0 ? [] : classes[kind].flatMap((c) => densities.map((density) => ({ ...c, density })));
     const had = Array.isArray(record.classes?.[kind]) ? record.classes[kind] : [];
-    const same = (a, b) => a.width === b.width && a.height === b.height;
-    for (const cls of wanted) if (!had.some((h) => same(h, cls))) faults.push(`${dir}/${RECORD}: the ${kind} class ${cls.width}x${cls.height} is missing from ${RECORD}; ${again}`);
-    for (const h of had) if (!wanted.some((c) => same(c, h))) faults.push(`${dir}/${RECORD}: the ${kind} class ${h.width}x${h.height} is in ${RECORD} and engine/ui/glass/haze-classes.ts does not have it; ${again}`);
+    const same = (a, b) => a.width === b.width && a.height === b.height && a.density === b.density;
+    for (const cls of wanted) if (!had.some((h) => same(h, cls))) faults.push(`${dir}/${RECORD}: the ${kind} class ${cls.width}x${cls.height} at ${cls.density}x is missing from ${RECORD}; ${again}`);
+    for (const h of had) if (!wanted.some((c) => same(c, h))) faults.push(`${dir}/${RECORD}: the ${kind} class ${h.width}x${h.height} at ${h.density}x is in ${RECORD} and engine/ui/glass/haze-classes.ts does not have it; ${again}`);
     for (const h of had) {
-      const label = `the ${kind} class ${h.width}x${h.height}`;
+      const label = `the ${kind} class ${h.width}x${h.height} at ${h.density}x`;
       const entries = Array.isArray(h.layers) ? h.layers : [];
       if (wanted.some((c) => same(c, h)) && entries.length !== layers.length) faults.push(`${dir}/${RECORD}: ${label} has ${entries.length} mask${entries.length === 1 ? '' : 's'}, and the field has ${layers.length} layers; ${again}`);
       for (const [i, e] of entries.entries()) {
         const layer = layers[i];
         const file = `${dir}/${e?.file}`;
         if (typeof e?.file !== 'string') { faults.push(`${dir}/${RECORD}: ${label}, layer ${i} names no file`); continue; }
-        if (named.has(e.file)) { faults.push(`${file}: named twice in ${RECORD} (${named.get(e.file)} and ${label}, layer ${i})`); continue; }
-        named.set(e.file, `${label}, layer ${i}`);
+        const was = named.get(e.file);
+        /* One file serves one layer of one class at both densities, where the pixel cap makes them one image; named by another layer or class it is a mistake. */
+        if (was) {
+          if (was.kind === kind && was.width === h.width && was.height === h.height && was.layer === i && was.density !== h.density && ['sha256', 'bytes', 'width', 'height', 'peak'].every((k) => was.entry[k] === e[k])) continue;
+          faults.push(`${file}: named twice in ${RECORD} (${was.label} and ${label}, layer ${i})`);
+          continue;
+        }
+        named.set(e.file, { kind, width: h.width, height: h.height, density: h.density, layer: i, entry: e, label: `${label}, layer ${i}` });
         const bytes = ui.files[e.file];
         if (!bytes) { faults.push(`${file}: missing (${label}, layer ${i}); ${again}`); continue; }
         if (sha256(bytes) !== e.sha256 || bytes.length !== e.bytes) { faults.push(`${file}: differs from ${RECORD} (${bytes.length} bytes, ${sha256(bytes).slice(0, 12)}; it records ${e.bytes} bytes, ${String(e.sha256).slice(0, 12)}): changed after the haze was baked; ${again}`); continue; }
@@ -102,7 +111,7 @@ const readIf = (f) => (fs.existsSync(f) ? fs.readFileSync(f) : null);
 
 /**
  * Reads a repository root into `hazeFaults`'s arguments, one per instance with a `ui/glass.json`.
- * @returns {Promise<{ ui: any, texts: any, classes: any, decode: any }[]>}
+ * @returns {Promise<{ ui: any, texts: any, classes: any, densities: any, decode: any }[]>}
  */
 export async function loadRoot(root) {
   const instances = path.join(root, 'instances');
@@ -115,7 +124,7 @@ export async function loadRoot(root) {
     if (!bytes) throw new Error(`${f} is missing`);
     return [f, bytes.toString('utf8')];
   }));
-  const { HAZE_CLASSES } = await import(pathToFileURL(path.join(root, 'engine/ui/glass/haze-classes.ts')).href);
+  const { HAZE_CLASSES, HAZE_DENSITIES } = await import(pathToFileURL(path.join(root, 'engine/ui/glass/haze-classes.ts')).href);
   const { decode } = await initWebp({ encode: false });
   const rel = (p) => path.relative(root, p) || p;
   return names.map((name) => {
@@ -128,6 +137,7 @@ export async function loadRoot(root) {
       ui: { path: rel(uiDir), glass: JSON.parse(fs.readFileSync(path.join(uiDir, 'glass.json'), 'utf8')), record: record ? JSON.parse(record.toString('utf8')) : null, files },
       texts,
       classes: HAZE_CLASSES,
+      densities: HAZE_DENSITIES,
       decode: (bytes) => decode(bytes),
     };
   });
