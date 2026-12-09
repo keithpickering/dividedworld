@@ -1,0 +1,225 @@
+/**
+ * Tests for tools/check-acceptance-red.mjs: `judge` on literal cases, the four report parsers on literal reports
+ * (their shapes copied from real runs) and on a runner's real output for a missing import, and one end-to-end run of
+ * the check on a fixture pack of node tests against HEAD. The real runs use scratch directories in os.tmpdir(), and
+ * everything is removed in a finally.
+ *
+ * The end-to-end run skips the repository's own type check (`typecheck: null`), which is about a minute a run; the
+ * type-check path is driven on a command that fails the way tsc does. The check's CI default stays the full one.
+ */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import {
+  judge, parseJunit, parseVitestJson, parsePlaywrightJson, parseSqlReport, parseArgs, runnerOf, typeErrorsByFile, checkRed,
+} from './check-acceptance-red.mjs';
+
+let pass = 0;
+const failures = [];
+function check(name, condition, detail = '') {
+  if (condition) {
+    pass++;
+    console.log('  PASS  ' + name);
+  } else {
+    failures.push(name + (detail ? '  <- ' + detail : ''));
+    console.log('  FAIL  ' + name + (detail ? '  <- ' + detail : ''));
+  }
+}
+
+const here = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'acceptance-red-test-'));
+const F = 'x.acceptance.test.ts';
+const c = (name, outcome, error = null) => ({ file: F, name, outcome, error });
+const verdictOf = (cases, i = 0) => judge(cases).verdicts[i];
+
+try {
+  /* ---- judge, on literal cases ---- */
+  check('a case that fails on its behavior is red, and the run passes', (() => { const j = judge([c('answers 42', 'failed', 'not built')]); return j.ok && j.verdicts[0].verdict === 'red'; })());
+  check('poison: a case that passes on the base, without [holds], fails the run, by name', (() => {
+    const j = judge([c('answers 42', 'failed', 'not built'), c('already works', 'passed')]);
+    return !j.ok && j.verdicts[1].ok === false && j.verdicts[1].name === 'already works' && j.verdicts[1].verdict === 'green' && j.verdicts[1].why.includes('passes on the base');
+  })());
+  for (const [what, error] of [
+    ['a missing module', "Error [ERR_MODULE_NOT_FOUND]: Cannot find module '/t/probe.ts' imported from /t/x.acceptance.test.ts"],
+    ['a missing module (Cannot find module)', "Cannot find module './probe' imported from /t/x.acceptance.test.tsx"],
+    ['a missing module (vite)', 'Failed to resolve import "./probe" from "web/x.acceptance.test.tsx". Does the file exist?'],
+    ['a missing export', "SyntaxError: The requested module './probe.ts' does not provide an export named 'probe'"],
+    ['a missing export (is not exported)', 'Error: "probe" is not exported by "probe.ts"'],
+    ['a syntax error', 'SyntaxError: Unexpected token }'],
+    ['a missing function', 'psql:<stdin>:12: ERROR:  function public.make_thing(integer) does not exist'],
+    ['a missing relation', 'psql:<stdin>:3: ERROR:  relation "public.things" does not exist'],
+  ]) {
+    const v = verdictOf([c('answers 42', 'failed', error)]);
+    check(`poison: a case that fails on ${what} is not red, and fails the run`, v.verdict === 'not-red' && !v.ok, JSON.stringify(v));
+  }
+  check('a timed-out case is not red', (() => { const v = verdictOf([c('answers 42', 'timedOut', 'test timed out after 100ms')]); return v.verdict === 'not-red' && !v.ok; })());
+  check('a [holds] case that fails is red, so the run fails', (() => { const v = verdictOf([c('keeps working [holds]', 'failed', 'expected 1 to be 2')]); return v.verdict === 'red' && !v.ok; })());
+  check('a [holds] case that passes is green, so the run passes', (() => { const j = judge([c('keeps working [holds]', 'passed')]); return j.ok && j.verdicts[0].verdict === 'green'; })());
+  check('a [holds] case that fails on a missing module is not red and fails the run', (() => { const v = verdictOf([c('keeps working [holds]', 'failed', 'Cannot find module')]); return v.verdict === 'not-red' && !v.ok; })());
+  check('a file that never loaded, a runner with no report and a skipped case are each not red', (() => {
+    const j = judge([c('a', 'failed', 'the file failed before any case ran: boom'), c('b', 'failed', 'the runner produced no report: exit 1'), c('c', 'failed', 'skipped: the case did not run')]);
+    return j.verdicts.every((v) => v.verdict === 'not-red');
+  })());
+  check('judge of no cases passes (the caller refuses an empty run)', judge([]).ok === true);
+
+  /* ---- parsers, on literal reports (shapes copied from real runs) ---- */
+  const junit = `<?xml version="1.0" encoding="utf-8"?>
+<testsuites>
+	<testcase name="passes" time="0.001235" classname="test"/>
+	<testcase name="fails" time="0.000460" classname="test" failure="1 == 2">
+		<failure type="testCodeFailure" message="1 == 2">
+[Error [ERR_TEST_FAILURE]: 1 == 2] { code: 'ERR_TEST_FAILURE' }
+		</failure>
+	</testcase>
+	<testsuite name="group" time="0.001349" disabled="0" errors="0" tests="2" failures="1" skipped="0" hostname="vm">
+		<testcase name="inner [holds]" time="0.000156" classname="test" failure="x &lt; y &amp; z">
+			<failure type="testCodeFailure" message="x &lt; y &amp; z">
+Error: x
+			</failure>
+		</testcase>
+	</testsuite>
+	<testcase name="tm" time="0.100771" classname="test" failure="test timed out after 100ms">
+		<failure type="testTimeoutFailure" message="test timed out after 100ms">
+[Error] x
+		</failure>
+	</testcase>
+	<testcase name="skipped" time="0.000093" classname="test">
+		<skipped type="skipped" message="true"/>
+	</testcase>
+	<!-- tests 5 -->
+</testsuites>`;
+  const jc = parseJunit(junit, F);
+  check('junit: passed, failed (with its message), nested (suite > case, entities decoded), timed out and skipped',
+    jc.length === 5 && jc[0].outcome === 'passed' && jc[1].outcome === 'failed' && jc[1].error === '1 == 2'
+    && jc[2].name === 'group > inner [holds]' && jc[2].error === 'x < y & z' && jc[3].outcome === 'timedOut' && jc[4].error.startsWith('skipped:'), JSON.stringify(jc));
+  const fileJunit = `<testsuites>\n\t<testcase name="/tmp/t/${F}" time="0.06" classname="test" failure="test failed">\n\t\t<failure type="testCodeFailure" message="test failed">\n[Error: test failed] { code: 'ERR_TEST_FAILURE' }\n\t\t</failure>\n\t</testcase>\n</testsuites>`;
+  const spec = "node:internal/modules/esm/resolve:275\n    throw new ERR_MODULE_NOT_FOUND(\n\nError [ERR_MODULE_NOT_FOUND]: Cannot find module '/tmp/t/probe.ts' imported from /tmp/t/x.acceptance.test.ts\n    at finalizeResolution\n";
+  const fc = parseJunit(fileJunit, F, spec);
+  check('junit: a file that failed to load is one case named for the file, with the spec reporter\'s reason, and is not red',
+    fc.length === 1 && fc[0].name === F && fc[0].error.includes('ERR_MODULE_NOT_FOUND') && verdictOf(fc).verdict === 'not-red', JSON.stringify(fc));
+
+  const vitest = JSON.stringify({ testResults: [{ status: 'failed', message: '', name: '/t/b.test.tsx', assertionResults: [
+    { ancestorTitles: ['g'], fullName: 'g passes [holds]', status: 'passed', title: 'passes [holds]', failureMessages: [] },
+    { ancestorTitles: ['g'], fullName: 'g fails', status: 'failed', title: 'fails', failureMessages: ['AssertionError: expected 1 to be 2 // Object.is equality\n    at /t/b.test.tsx:5:33'] },
+    { ancestorTitles: ['g'], fullName: 'g slow', status: 'failed', title: 'slow', failureMessages: ['Error: Test timed out in 5000ms.\n    at x'] },
+    { ancestorTitles: ['g'], fullName: 'g uses missing export', status: 'failed', title: 'uses missing export', failureMessages: ['TypeError: (0 , __vite_ssr_import_1__.y) is not a function\n    at x'] },
+    { ancestorTitles: ['g'], fullName: 'g sk', status: 'skipped', title: 'sk', failureMessages: [] },
+  ] }] });
+  const vc = parseVitestJson(vitest, 'web/b.test.tsx');
+  check('vitest json: passed, failed (first line), timed out, a missing export seen through vite, skipped',
+    vc.length === 5 && vc[0].outcome === 'passed' && vc[1].error === 'AssertionError: expected 1 to be 2 // Object.is equality' && vc[2].outcome === 'timedOut'
+    && verdictOf(vc, 3).verdict === 'not-red' && vc[4].error.startsWith('skipped:') && verdictOf(vc, 1).verdict === 'red', JSON.stringify(vc));
+  const vfile = parseVitestJson(JSON.stringify({ testResults: [{ assertionResults: [], status: 'failed', message: 'Failed to resolve import "./missing" from "web/a.acceptance.test.tsx". Does the file exist?', name: '/t/a.acceptance.test.tsx' }] }), 'web/a.acceptance.test.tsx');
+  check('vitest json: a file that failed to load is one case, not red', vfile.length === 1 && verdictOf(vfile).verdict === 'not-red', JSON.stringify(vfile));
+
+  const pw = JSON.stringify({ suites: [{ title: 'zy.acceptance.spec.ts', file: 'zy.acceptance.spec.ts', specs: [
+    { title: 'sk', tests: [{ expectedStatus: 'skipped', results: [{ status: 'skipped', errors: [] }], status: 'skipped' }] },
+    { title: 'slow', tests: [{ expectedStatus: 'passed', results: [{ status: 'timedOut', error: { message: '\u001b[31mTest timeout of 300ms exceeded.\u001b[39m' } }], status: 'unexpected' }] },
+  ], suites: [{ title: 'grp', specs: [
+    { title: 'passes', tests: [{ expectedStatus: 'passed', results: [{ status: 'passed', errors: [] }], status: 'expected' }] },
+    { title: 'fails [holds]', tests: [{ expectedStatus: 'passed', results: [{ status: 'failed', error: { message: 'Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22mexpected) // Object.is equality\n\nExpected: 2' } }], status: 'unexpected' }] },
+  ] }] }], errors: [] });
+  const pc = parsePlaywrightJson(pw, 'e2e/zy.acceptance.spec.ts');
+  check('playwright json: nested names, ANSI removed, timed out, skipped',
+    pc.length === 4 && pc.some((x) => x.name === 'grp > passes' && x.outcome === 'passed') && pc.some((x) => x.name === 'grp > fails [holds]' && x.error === 'Error: expect(received).toBe(expected) // Object.is equality')
+    && pc.some((x) => x.name === 'slow' && x.outcome === 'timedOut') && pc.some((x) => x.name === 'sk' && x.error.startsWith('skipped:')), JSON.stringify(pc));
+  const pfile = parsePlaywrightJson(JSON.stringify({ suites: [], errors: [{ message: "Error: Cannot find module '/t/e2e/nothere.ts' imported from /t/e2e/zz.acceptance.spec.ts" }] }), 'e2e/zz.acceptance.spec.ts');
+  check('playwright json: a file that failed to load is one case, not red', pfile.length === 1 && verdictOf(pfile).verdict === 'not-red', JSON.stringify(pfile));
+
+  const sqlReport = JSON.stringify({ shard: { i: 1, n: 1 }, files: [
+    { name: '0042-thing.holds.acceptance.sql', outcome: 'passed', error: null, seconds: 1 },
+    { name: '0043-thing.acceptance.sql', outcome: 'failed', error: 'psql:<stdin>:7: ERROR:  not built', seconds: 1 },
+    { name: '0044-thing.acceptance.sql', outcome: 'failed', error: 'did not finish within 120s and was killed: a hang', seconds: 120 },
+    { name: '0045-thing.acceptance.sql', outcome: 'failed', error: 'psql:<stdin>:7: ERROR:  function public.make() does not exist', seconds: 1 },
+  ] });
+  const s1 = parseSqlReport(sqlReport, 'supabase/tests/0042-thing.holds.acceptance.sql');
+  const s2 = parseSqlReport(sqlReport, 'supabase/tests/0043-thing.acceptance.sql');
+  const s3 = parseSqlReport(sqlReport, 'supabase/tests/0044-thing.acceptance.sql');
+  const s4 = parseSqlReport(sqlReport, 'supabase/tests/0045-thing.acceptance.sql');
+  check('sql report: a file is one case; .holds. marks [holds]; its error is the report\'s',
+    s1.length === 1 && s1[0].name === '0042-thing.holds.acceptance.sql [holds]' && s1[0].outcome === 'passed' && s2[0].name === '0043-thing.acceptance.sql' && s2[0].error.includes('not built')
+    && verdictOf(s1).ok && verdictOf(s2).verdict === 'red', JSON.stringify([s1, s2]));
+  check('sql report: a killed file is timed out, a missing function is not red, an absent file is a runner with no report',
+    s3[0].outcome === 'timedOut' && verdictOf(s4).verdict === 'not-red' && parseSqlReport(sqlReport, 'supabase/tests/0099-x.acceptance.sql')[0].error.startsWith('the runner produced no report'));
+
+  /* Small pieces. */
+  check('runnerOf picks each runner by name', runnerOf('a/b.acceptance.test.ts') === 'node' && runnerOf('web/b.acceptance.test.tsx') === 'vitest' && runnerOf('e2e/b.acceptance.spec.ts') === 'e2e' && runnerOf('supabase/tests/0042-b.acceptance.sql') === 'sql');
+  check('parseArgs reads --base, --typecheck and the packs', (() => {
+    const a = parseArgs(['--base', 'origin/main', '--typecheck=none', 'p1', 'p2']);
+    const b = parseArgs(['--base=HEAD', 'p1']);
+    return a.base === 'origin/main' && a.typecheck === null && a.packs.join() === 'p1,p2' && b.typecheck.join(' ') === 'npm run typecheck';
+  })());
+  check('parseArgs refuses no base and no pack', (() => { try { parseArgs(['p']); return false; } catch { /* expected */ } try { parseArgs(['--base', 'HEAD']); return false; } catch { return true; } })());
+  check('type errors are grouped by file', (() => {
+    const e = typeErrorsByFile("a/b.ts(3,5): error TS2322: Type 'x' is not assignable.\na/b.ts(9,1): error TS2304: Cannot find name 'y'.\nc.ts(1,1): error TS1005: ';' expected.\nFound 3 errors.");
+    return e.length === 2 && e[0].file === 'a/b.ts' && e[0].count === 2 && e[1].file === 'c.ts';
+  })());
+
+  /* ---- a runner's real output for a missing import, then judged ---- */
+  const real = path.join(scratch, 'real');
+  fs.mkdirSync(real);
+  fs.symlinkSync(path.join(here, 'node_modules'), path.join(real, 'node_modules'), 'dir');
+  const put = (name, text) => fs.writeFileSync(path.join(real, name), text);
+  put('mod.ts', 'export const y = 1;\n');
+  put('a.acceptance.test.ts', "import test from 'node:test';\nimport { probe } from './nowhere.ts';\ntest('uses a missing module', () => { probe(); });\n");
+  put('c.acceptance.test.ts', "import test from 'node:test';\nimport { probe } from './mod.ts';\ntest('uses a missing export', () => { probe(); });\n");
+  put('a.acceptance.test.tsx', "import { test } from 'vitest';\nimport { probe } from './nowhere';\ntest('uses a missing module', () => { probe(); });\n");
+  put('a.acceptance.spec.ts', "import { test } from '@playwright/test';\nimport { probe } from './nowhere.ts';\ntest('uses a missing module', async () => { probe(); });\n");
+  const sh = (cmd, args, env = {}) => spawnSync(cmd, args, { cwd: real, encoding: 'utf8', env: { ...process.env, ...env } });
+  const node = (file, tag) => {
+    sh(process.execPath, ['--experimental-strip-types', '--no-warnings=ExperimentalWarning', '--test', '--test-reporter=junit', `--test-reporter-destination=${tag}.xml`, '--test-reporter=spec', `--test-reporter-destination=${tag}.spec`, file]);
+    return parseJunit(fs.readFileSync(path.join(real, `${tag}.xml`), 'utf8'), file, fs.readFileSync(path.join(real, `${tag}.spec`), 'utf8'));
+  };
+  const rn = node('a.acceptance.test.ts', 'n1');
+  check('node, real output: a missing import is one file-level case, and judge calls it not red', rn.length === 1 && rn[0].error.includes('ERR_MODULE_NOT_FOUND') && verdictOf(rn).verdict === 'not-red', JSON.stringify(rn));
+  const re = node('c.acceptance.test.ts', 'n2');
+  check('node, real output: a missing export is not red', re.length === 1 && /does not provide an export named/.test(re[0].error) && verdictOf(re).verdict === 'not-red', JSON.stringify(re));
+  sh('npx', ['vitest', 'run', 'a.acceptance.test.tsx', '--reporter=json', '--outputFile=v.json']);
+  const rv = parseVitestJson(fs.readFileSync(path.join(real, 'v.json'), 'utf8'), 'a.acceptance.test.tsx');
+  check('vitest, real output: a missing import is one file-level case, and judge calls it not red', rv.length === 1 && /Cannot find module|Failed to resolve import/.test(rv[0].error) && verdictOf(rv).verdict === 'not-red', JSON.stringify(rv));
+  sh(process.execPath, [path.join(real, 'node_modules/@playwright/test/cli.js'), 'test', 'a.acceptance.spec.ts', '--reporter=json'], { PLAYWRIGHT_JSON_OUTPUT_NAME: path.join(real, 'p.json') });
+  const rp = parsePlaywrightJson(fs.readFileSync(path.join(real, 'p.json'), 'utf8'), 'a.acceptance.spec.ts');
+  check('playwright, real output: a missing import is one file-level case, and judge calls it not red', rp.length >= 1 && /Cannot find module/.test(rp[0].error) && judge(rp).verdicts.every((v) => v.verdict === 'not-red'), JSON.stringify(rp));
+
+  /* ---- end to end, on the fixture pack, against HEAD ---- */
+  const worktrees = () => spawnSync('git', ['worktree', 'list', '--porcelain'], { cwd: here, encoding: 'utf8' }).stdout;
+  const before = worktrees();
+  const pack = path.join(here, 'tools/fixtures/acceptance-red/good');
+  const quiet = [];
+  const started = Date.now();
+  const good = checkRed({ base: 'HEAD', packs: [pack], typecheck: null, root: here, log: (l) => quiet.push(l) });
+  check('end to end: the stub that throws "not built" and its test pass the check on HEAD', good.ok && good.verdicts.length === 2
+    && good.verdicts.some((v) => v.name === 'probe answers 42' && v.verdict === 'red') && good.verdicts.some((v) => v.name.includes('[holds]') && v.verdict === 'green'),
+  JSON.stringify(good) + quiet.join('\n'));
+  check('end to end: the worktree is gone after a passing run', worktrees() === before && !fs.readdirSync(os.tmpdir()).some((d) => d.startsWith('acceptance-red-') && fs.existsSync(path.join(os.tmpdir(), d, 'tree'))));
+
+  /* The same pack with its stub entry left out: a copy of the pack whose manifest names only the test. */
+  const bare = path.join(scratch, 'bare');
+  fs.cpSync(pack, bare, { recursive: true });
+  const m = JSON.parse(fs.readFileSync(path.join(bare, 'manifest.json'), 'utf8'));
+  m.files = m.files.filter((e) => e.kind !== 'stub');
+  fs.writeFileSync(path.join(bare, 'manifest.json'), JSON.stringify(m));
+  const lines = [];
+  const bad = checkRed({ base: 'HEAD', packs: [bare], typecheck: null, root: here, log: (l) => lines.push(l) });
+  check('end to end: the same pack with its stub left out fails the check, on the missing module', !bad.ok && bad.verdicts.length > 0 && bad.verdicts.every((v) => v.verdict === 'not-red' && !v.ok)
+    && /ERR_MODULE_NOT_FOUND|Cannot find module/.test(bad.verdicts[0].why), JSON.stringify(bad.verdicts));
+  check('end to end: the worktree is gone after a failing run', worktrees() === before && !fs.readdirSync(os.tmpdir()).some((d) => d.startsWith('acceptance-red-') && fs.existsSync(path.join(os.tmpdir(), d, 'tree'))));
+  console.log(`  (both runs took ${((Date.now() - started) / 1000).toFixed(1)} s)`);
+
+  /* The type check: a failing one stops the run by file, before any test runs, and the worktree is still gone. */
+  const tcFail = checkRed({ base: 'HEAD', packs: [pack], typecheck: [process.execPath, '-e', "console.log(\"engine/x.ts(3,5): error TS2322: Type 'a' is not assignable to 'b'.\"); process.exit(2)"], root: here, log: () => {} });
+  check('poison: a type error fails the run, by file, and no test ran', !tcFail.ok && tcFail.verdicts.length === 0 && tcFail.problems.length === 1 && tcFail.problems[0].includes('engine/x.ts'), JSON.stringify(tcFail));
+  check('the worktree is gone after a type error too', worktrees() === before);
+  const noRef = checkRed({ base: 'no-such-ref-anywhere', packs: [pack], typecheck: null, root: here, log: () => {} });
+  check('a base ref that does not exist fails the run, leaving no worktree', !noRef.ok && noRef.problems[0].includes('no-such-ref-anywhere') && worktrees() === before, JSON.stringify(noRef));
+} finally {
+  fs.rmSync(scratch, { recursive: true, force: true });
+  spawnSync('git', ['worktree', 'prune'], { cwd: here });
+}
+console.log(`\n${pass} passed, ${failures.length} failed`);
+if (failures.length) {
+  console.error('FAILED:\n  ' + failures.join('\n  '));
+  process.exit(1);
+}

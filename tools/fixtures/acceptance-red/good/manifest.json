@@ -1,0 +1,8 @@
+{
+  "plan": "docs/plans/2026-12-09-acceptance-tests-plan.md",
+  "boundary": { "1": ["tools/acceptance-red-probe/probe.ts"] },
+  "files": [
+    { "source": "files/tools/acceptance-red-probe/probe.acceptance.test.ts", "target": "tools/acceptance-red-probe/probe.acceptance.test.ts", "task": "1", "kind": "test" },
+    { "source": "files/tools/acceptance-red-probe/probe.ts", "target": "tools/acceptance-red-probe/probe.ts", "task": "1", "kind": "stub" }
+  ]
+}
