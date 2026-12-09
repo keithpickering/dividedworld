@@ -21,10 +21,10 @@
  * 3. The boundary. A TypeScript acceptance test (*.acceptance.test.ts(x)) imports, by a
  *    relative or repository path, only its task's boundary modules and HELPERS. Imports are
  *    read with ts.preProcessFile, never a regex, so a dynamic import() or an import split
- *    over lines is seen. A specifier is a repository path when it is relative, absolute, or
- *    its first segment is a top-level directory of the repository (`web/...`); anything else
- *    is a package. A module matches a boundary entry with or without its extension, and a
- *    directory matches its index file.
+ *    over lines is seen. A specifier is a package only if it is a node builtin or its name
+ *    exists under the repository's node_modules/; anything else (a path alias like `@/x`
+ *    included) is a repository path. A module matches a boundary entry with or without its
+ *    extension, and a directory and its index file match, whichever side names which.
  * 4. No mocks. Any acceptance test in TypeScript, e2e included, that calls vi.mock,
  *    vi.doMock or mock.module on a repository path is refused, and so is one whose module
  *    argument is not a plain string (it could name anything). A package (`node:fs`) is
@@ -33,6 +33,7 @@
  * SQL acceptance tests do not import, so rules 3 and 4 do not read them.
  */
 import fs from 'node:fs';
+import { builtinModules } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
@@ -57,17 +58,21 @@ const isTsTest = (t) => /\.acceptance\.test\.tsx?$/.test(t);
 const isScannedTest = (t) => isTsTest(t) || /\.acceptance\.spec\.ts$/.test(t);
 
 function sameModule(resolved, mod) {
-  const r = stripExt(resolved);
-  const m = stripExt(mod);
-  return r === m || r === m.replace(/\/index$/, '');
+  const bare = (p) => stripExt(p).replace(/\/index$/, '');
+  return bare(resolved) === bare(mod);
 }
 
-/** Is `spec` a repository path (relative, absolute or under a top-level directory) and not a package? */
+/**
+ * Is `spec` a repository path? Anything is, unless it is a node builtin or its package name
+ * (`name` or `@scope/name`) exists under the repository's node_modules/. So a path alias
+ * (`@/x`, `~/x`) is held to the boundary like any other repository path.
+ */
 function isRepoSpecifier(spec, root) {
-  if (spec.startsWith('node:')) return false;
   if (spec.startsWith('.') || spec.startsWith('/')) return true;
-  const first = spec.split('/')[0];
-  return first !== 'node_modules' && fs.existsSync(path.join(root, first)) && fs.statSync(path.join(root, first)).isDirectory();
+  if (spec.startsWith('node:') || builtinModules.includes(spec.split('/')[0])) return false;
+  const parts = spec.split('/');
+  const name = spec.startsWith('@') ? parts.slice(0, 2).join('/') : parts[0];
+  return !fs.existsSync(path.join(root, 'node_modules', name));
 }
 const resolveSpecifier = (spec, target) => (spec.startsWith('/') ? spec.slice(1) : spec.startsWith('.') ? path.posix.join(path.posix.dirname(target), spec) : spec);
 
@@ -84,12 +89,26 @@ export function mocksOf(text, target) {
   const kind = target.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
   const sf = ts.createSourceFile(target, text, ts.ScriptTarget.Latest, true, kind);
   const out = [];
+  /* Names bound to vitest's `vi` and node:test's `mock`, however they are imported. */
+  const viNames = new Set(['vi']);
+  const mockNames = new Set(['mock']);
+  for (const st of sf.statements) {
+    if (!ts.isImportDeclaration(st) || !ts.isStringLiteral(st.moduleSpecifier) || !st.importClause?.namedBindings) continue;
+    const from = st.moduleSpecifier.text;
+    const nb = st.importClause.namedBindings;
+    if (!ts.isNamedImports(nb)) continue;
+    for (const el of nb.elements) {
+      const orig = (el.propertyName ?? el.name).text;
+      if (from === 'vitest' && orig === 'vi') viNames.add(el.name.text);
+      if ((from === 'node:test' || from === 'test') && orig === 'mock') mockNames.add(el.name.text);
+    }
+  }
   const visit = (n) => {
     if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression)) {
       const callee = n.expression;
       const objText = callee.expression.getText(sf);
       const name = callee.name.text;
-      const isMock = (objText === 'vi' && (name === 'mock' || name === 'doMock')) || (name === 'module' && (objText === 'mock' || objText.endsWith('.mock')));
+      const isMock = ((viNames.has(objText) || objText.endsWith('.vi')) && (name === 'mock' || name === 'doMock')) || (name === 'module' && (mockNames.has(objText) || objText.endsWith('.mock')));
       if (isMock) {
         const a = n.arguments[0];
         const spec = a && (ts.isStringLiteralLike(a)) ? a.text : null;

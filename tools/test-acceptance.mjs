@@ -46,6 +46,9 @@ function mk(o = {}) {
   const pack = `docs/plans/${planDate}-demo-acceptance`;
   put(root, 'web/test-setup.ts', 'export const setup = 1;\n');
   put(root, 'src/level.ts', 'export const level = 1;\n');
+  put(root, 'node_modules/vitest/package.json', '{}');
+  put(root, 'node_modules/@scope/pkg/package.json', '{}');
+  put(root, 'src/dir/index.ts', 'export const d = 1;\n');
   put(root, 'src/helper.ts', 'export const helper = 1;\n');
   put(root, planRel, o.plan || '# Plan\n\n## Task 1: the thing\n\nBody.\n');
   const text = o.testText ?? GOOD;
@@ -135,6 +138,11 @@ try {
   check('importing its boundary module is green', green(mk({ testText: "import { level } from './level.ts';\n" })));
   check('importing its boundary module without an extension, or by .js, is green', green(mk({ testText: "import { a } from './level';\nimport { b } from './level.js';\n" })));
   check('importing its boundary module by repository path is green', green(mk({ testText: "import { level } from 'src/level.ts';\n" })));
+  check("poison: a path alias import '@/level' is red", bad("import x from '@/level';\n", '@/level'));
+  check("poison: a path alias import '~/level' is red", bad("import x from '~/level';\n", '~/level'));
+  check('a boundary directory matches an import written dir/index.ts', green(mk({ boundary: ['src/dir'], testText: "import { d } from './dir/index.ts';\n" })));
+  check('a boundary index file matches an import of its directory', green(mk({ boundary: ['src/dir/index.ts'], testText: "import { d } from './dir';\n" })));
+  check('a sibling directory is not matched by a boundary directory', redNaming(mk({ boundary: ['src/dir'], testText: "import { d } from './dir2/index.ts';\n" }), 'dir2'));
   check('importing a package is green', green(mk({ testText: "import fs from 'node:fs';\nimport { it } from 'vitest';\nimport ts from '@scope/pkg';\n" })));
   check('importing web/test-setup.ts is green', green(mk({ testText: "import { setup } from '../web/test-setup.ts';\n" })));
   check('a SQL acceptance test is not read for imports', green(mk({ extra: { 'supabase/tests/0001-x.acceptance.sql': "select 'import ./helper.ts';\n" } })));
@@ -151,6 +159,12 @@ try {
   check('t.mock.module of a repository path is red', red("t.mock.module('./level.ts', {});\n"));
   check('vi.mock of a repository path by name is red', red("vi.mock('web/test-setup.ts');\n"));
   check('a mock whose module is not a plain string is red', red("vi.mock(someVariable);\n"));
+  check("a mock of an alias path '@/level' is red", red("vi.mock('@/level');\n"));
+  check('poison: an aliased vi (import { vi as v }) is read: v.mock is red', red("import { vi as v } from 'vitest';\nv.mock('../level.ts');\n"));
+  check('an aliased vi doMock is red', red("import { vi as v } from 'vitest';\nv.doMock('../level.ts');\n"));
+  check('an aliased mock (import { mock as m }) is read: m.module is red', red("import { mock as m } from 'node:test';\nm.module('./level.ts', {});\n"));
+  check('a namespace import of vitest is read: vt.vi.mock is red', red("import * as vt from 'vitest';\nvt.vi.mock('./level.ts');\n"));
+  check('an aliased vi mocking a package is green', green(mk({ testText: "import { vi as v } from 'vitest';\nv.mock('vitest');\n" })));
   check("vi.mock('node:fs') names a package, so it is green", green(mk({ testText: "vi.mock('node:fs');\nvi.mock('vitest');\n" })));
   check('vi.useFakeTimers() is green', green(mk({ testText: 'vi.useFakeTimers();\nmock.timers.enable();\n' })));
   check('an e2e acceptance test is read for mocks', redNaming(mk({ extra: { 'e2e/flow.acceptance.spec.ts': "vi.mock('../src/level.ts');\n" } }), 'e2e/flow.acceptance.spec.ts'));
