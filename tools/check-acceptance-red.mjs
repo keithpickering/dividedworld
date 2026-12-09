@@ -47,6 +47,7 @@ export const FILE_LEVEL = 'the file failed before any case ran';
 export const NO_REPORT = 'the runner produced no report';
 
 /** [pattern, what it is]: a failure on one of these has not been seen to fail on the behavior, so it is not red. */
+/** @type {[RegExp, string][]} */
 export const NOT_RED = [
   [/ERR_MODULE_NOT_FOUND|Cannot find module|Failed to resolve import|Failed to load url/i, 'a missing module'],
   [/does not provide an export named|is not exported|__vite_ssr_import_\d+__\.[\w$]+\)? is not a (?:function|constructor)/i, 'a missing export'],
@@ -70,6 +71,7 @@ export function judge(cases) {
   const verdicts = cases.map((c) => {
     const holds = isHolds(c.name);
     const error = c.error ?? '';
+    /** @type {'green' | 'red' | 'not-red'} */
     let verdict;
     let detail = '';
     if (c.outcome === 'passed') verdict = 'green';
@@ -102,7 +104,10 @@ export function judge(cases) {
 
 const ANSI = /\u001b\[[0-9;]*m/g;
 const firstLine = (s) => String(s ?? '').replace(ANSI, '').split('\n').find((l) => l.trim())?.trim() ?? '';
+/** @typedef {{ file: string, name: string, outcome: 'passed' | 'failed' | 'timedOut', error?: string | null }} Case */
+/** @param {string} file @param {string} why @returns {Case} */
 const fileLevel = (file, why) => ({ file, name: file, outcome: 'failed', error: `${FILE_LEVEL}: ${why}` });
+/** @param {string} file @param {string} why @returns {Case} */
 export const noReport = (file, why) => ({ file, name: file, outcome: 'failed', error: `${NO_REPORT}: ${why}` });
 
 const decode = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
@@ -115,8 +120,10 @@ const attrs = (s) => Object.fromEntries([...s.matchAll(/([\w:-]+)="([^"]*)"/g)].
  * @param {string} xml
  * @param {string} file the test file, relative to the run's directory
  * @param {string} [specText]
+ * @returns {Case[]}
  */
 export function parseJunit(xml, file, specText = '') {
+  /** @type {{ name: string, suites: string[], failure: { type: string, message: string } | null, skipped: boolean }[]} */
   const cases = [];
   const suites = [];
   let cur = null;
@@ -148,7 +155,7 @@ export function parseJunit(xml, file, specText = '') {
     else cur.failure = { type: attrs(rest).type ?? '', message: attrs(rest).message ?? cur.failure?.message ?? '' };
   }
   const reason = firstLine((specText.match(/^\w*Error\b.*$/m) ?? [''])[0]);
-  return cases.map((c) => {
+  return cases.map(/** @returns {Case} */ (c) => {
     const isFile = c.name === file || c.name.endsWith(`/${file}`);
     if (isFile) return c.failure ? fileLevel(file, reason || firstLine(c.failure.message)) : { file, name: file, outcome: 'passed', error: null };
     const name = [...c.suites, c.name].join(' > ');
@@ -164,9 +171,11 @@ export function parseJunit(xml, file, specText = '') {
  * ("Failed to resolve import …"), which is one case named for the file.
  * @param {string} text
  * @param {string} file
+ * @returns {Case[]}
  */
 export function parseVitestJson(text, file) {
   const report = JSON.parse(text);
+  /** @type {Case[]} */
   const cases = [];
   for (const r of report.testResults ?? []) {
     const results = r.assertionResults ?? [];
@@ -191,9 +200,11 @@ export function parseVitestJson(text, file) {
  * fails to load has no suite and an entry in the report's top-level `errors`, which is one case named for the file.
  * @param {string} text
  * @param {string} file
+ * @returns {Case[]}
  */
 export function parsePlaywrightJson(text, file) {
   const report = JSON.parse(text);
+  /** @type {Case[]} */
   const cases = [];
   const walk = (suite, titles) => {
     const here = /\.spec\.[cm]?[jt]sx?$/.test(suite.title ?? '') || !suite.title ? titles : [...titles, suite.title];
@@ -221,6 +232,7 @@ export function parsePlaywrightJson(text, file) {
  * for the file, with `[holds]` appended when the file is `NNNN-*.holds.acceptance.sql`.
  * @param {string} text
  * @param {string} file
+ * @returns {Case[]}
  */
 export function parseSqlReport(text, file) {
   const report = JSON.parse(text);
@@ -368,6 +380,7 @@ export async function checkRed({ base, packs, typecheck = ['npm', 'run', 'typech
     }
     const reports = path.join(scratch, 'reports');
     fs.mkdirSync(reports);
+    /** @type {Case[]} */
     const cases = [];
     for (const [n, file] of tests.entries()) cases.push(...(await runFile(file, wt, reports, n)));
     const { ok, verdicts } = judge(cases);

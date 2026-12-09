@@ -90,6 +90,8 @@ export function ownedByVitest(file) {
   return /\.test\.tsx$/.test(file) || (/\.test\.ts$/.test(file) && /^(?:web|e2e)\//.test(file));
 }
 
+const caches = new WeakMap();
+
 /**
  * The test files whose relative imports reach `file`, transitively, split by runner.
  * @param {string} file
@@ -98,7 +100,9 @@ export function ownedByVitest(file) {
  * @returns {{ vitest: string[], node: string[] }}
  */
 export function testsReaching(file, testFiles, read) {
-  const cache = new Map();
+  /* One cache for each `read`, so a run over many changed files parses each source once. */
+  if (!caches.has(read)) caches.set(read, new Map());
+  const cache = caches.get(read);
   const text = (f) => { if (!cache.has(f)) { let t = null; try { t = read(f) ?? null; } catch { t = null; } cache.set(f, t); } return cache.get(f); };
   const reaches = (test) => {
     const seen = new Set([test]);
@@ -167,9 +171,9 @@ const killGroup = (child, signal = 'SIGKILL') => {
 const cleanups = new Set();
 
 /** Run a command to its end; a run past `timeout` has its whole group killed. */
-const run = (cmd, args, cwd, timeout = RUN_TIMEOUT_MS) =>
+const run = (cmd, args, cwd, env = {}, timeout = RUN_TIMEOUT_MS) =>
   new Promise((resolve) => {
-    const child = spawn(cmd, args, { cwd, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(cmd, args, { cwd, env: { ...process.env, ...env }, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
     live.add(child);
     let stdout = '';
     let stderr = '';
@@ -186,6 +190,14 @@ const run = (cmd, args, cwd, timeout = RUN_TIMEOUT_MS) =>
     });
   });
 
+/** Why a Stryker run left no report: its ERROR lines, and under "failed in the initial test run" the tests that failed and how. */
+function why(r) {
+  const text = `${r.stdout}\n${r.stderr}`.replace(/\u001b\[[0-9;]*m/g, '');
+  const at = text.indexOf('failed in the initial test run:');
+  if (at >= 0) return text.slice(at, at + 1200).split('\n').slice(0, 8).map((l) => l.trim()).filter(Boolean).join(' | ');
+  return (text.match(/^.*\bERROR\b.*$/gm) ?? []).slice(0, 3).join(' | ') || lastLine(r.stderr) || lastLine(r.stdout);
+}
+
 /** Leave on a signal: kill every group, run the cleanups, exit with the conventional status. */
 export function leave(code) {
   for (const child of live) killGroup(child);
@@ -195,7 +207,20 @@ export function leave(code) {
 
 const lastLine = (s) => String(s ?? '').trim().split('\n').filter((l) => l.trim()).slice(-1)[0]?.trim() ?? '';
 const shellQuote = (s) => `'${s.replace(/'/g, `'\\''`)}'`;
+/**
+ * What vitest.config.ts's `test.env` sets (the dates a test reads are the reader's zone, so a test cannot pass by luck of the
+ * machine). Stryker's vitest runner does not apply that setting to the workers it starts, so a date test failed the initial
+ * run in UTC ("expected 'Ends Nov 8, 5:14 AM' to match /^Ends Nov 7, 9:14 PM$/"). The variable is set on Stryker's own process
+ * instead, which its workers inherit; tools/test-mutants.mjs holds this to the config.
+ */
+export const VITEST_ENV = { TZ: 'America/Los_Angeles' };
 const stryker = path.join(ROOT, 'node_modules/@stryker-mutator/core/bin/stryker.js');
+
+/** A path as a Stryker `mutate` glob: the glob characters in a file name (`web/[id].tsx`) made literal, each in a character class of its own (Stryker reads a
+ * backslash as a path separator, so `\[` matches nothing, and a `mutate` pattern that matches no file passes silently). */
+export const globEscape = (file) => file.replace(/[[\]*?{}!]/g, '[$&]');
+/** One `mutate` entry: the file's lines `start` to `end`, as `path:start-end`. */
+export const mutateEntry = (file, start, end) => `${globEscape(file)}:${start}-${end}`;
 
 /**
  * Stryker's config for one run, as the object written to the scratch directory.
@@ -272,15 +297,15 @@ export async function checkMutants({ base, answersText = '', root = ROOT, log = 
   try {
     for (const [name, { files, tests }] of Object.entries(runs)) {
       if (!files.length) continue;
-      const mutate = files.flatMap((c) => c.ranges.map(([s, e]) => `${c.file}:${s}-${e}`));
+      const mutate = files.flatMap((c) => c.ranges.map(([s, e]) => mutateEntry(c.file, s, e)));
       const cfg = strykerConfig({ runner: /** @type {'vitest' | 'node'} */ (name), mutate, tests: [...tests].sort(), scratch, name });
       const cfgPath = path.join(scratch, `${name}.conf.json`);
       fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2));
       log(`  stryker (${name}): ${mutate.join(' ')}`);
-      const r = await run(process.execPath, [stryker, 'run', cfgPath], root);
+      const r = await run(process.execPath, [stryker, 'run', cfgPath], root, name === 'vitest' ? VITEST_ENV : {});
       const out = cfg.jsonReporter.fileName;
       if (!fs.existsSync(out)) {
-        problems.push(`stryker (${name}) left no report (${r.error ? r.error.message : `exit ${r.status ?? r.signal}`}): ${(`${r.stdout}\n${r.stderr}`.match(/^.*\b(?:ERROR|Error)\b.*$/gm) ?? []).slice(0, 3).join(' | ') || lastLine(r.stderr) || lastLine(r.stdout)}`);
+        problems.push(`stryker (${name}) left no report (${r.error ? r.error.message : `exit ${r.status ?? r.signal}`}): ${why(r)}`);
         continue;
       }
       let report;

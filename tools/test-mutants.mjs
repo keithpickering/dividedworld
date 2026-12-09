@@ -14,7 +14,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { changedLines, testsReaching, survivors, answers, checkMutants } from './check-mutants.mjs';
+import { changedLines, testsReaching, survivors, answers, checkMutants, globEscape, mutateEntry, VITEST_ENV } from './check-mutants.mjs';
 
 let pass = 0;
 const failures = [];
@@ -114,11 +114,17 @@ check('answers reads the lines under the heading, with or without a bullet, and 
 check('poison: answers refuses a line with no reason', throws(() => answers('## Equivalent mutants\n- engine/a.ts:7 EqualityOperator:\n'), /no reason/) && throws(() => answers('## Equivalent mutants\nengine/a.ts:7 EqualityOperator\n'), /engine\/a\.ts:7/) && throws(() => answers('## Equivalent mutants\n- engine/a.ts:7 EqualityOperator:   \n'), /no reason/));
 check('answers of a description with no such heading is empty', answers('## Summary\nx').size === 0 && answers('').size === 0);
 
+check('the TZ Stryker\'s vitest run gets is the one vitest.config.ts sets', fs.readFileSync(path.join(here, 'vitest.config.ts'), 'utf8').includes(`const env = { TZ: '${VITEST_ENV.TZ}' }`));
+
+/* ---- glob characters in a path ---- */
+check('globEscape makes [ ] * ? { } ! literal, and leaves a plain path alone', globEscape('web/[id].tsx') === 'web/[[]id[]].tsx' && globEscape('web/a*b?{c}!.ts') === 'web/a[*]b[?][{]c[}][!].ts' && globEscape('engine/rules/a.ts') === 'engine/rules/a.ts');
+check('mutateEntry is the escaped path, then :start-end', mutateEntry('web/[id].tsx', 3, 4) === 'web/[[]id[]].tsx:3-4');
+
 /* ---- end to end: the real check, Stryker and all, on a scratch repository ---- */
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'mutants-test-'));
 const git = (cwd, ...args) => { const r = spawnSync('git', args, { cwd, encoding: 'utf8' }); if (r.status !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr}`); return r.stdout.trim(); };
 /** A repository whose base has no module and whose head adds the fixture's `age.ts` and one test. */
-function repoWith(name, testFile) {
+function repoWith(name, testFile, module = 'age.ts') {
   const dir = path.join(scratch, name);
   fs.mkdirSync(path.join(dir, 'engine/mutants'), { recursive: true });
   git(dir, 'init', '-q', '-b', 'main');
@@ -128,8 +134,28 @@ function repoWith(name, testFile) {
   git(dir, 'add', '.');
   git(dir, 'commit', '-q', '-m', 'base');
   const base = git(dir, 'rev-parse', 'HEAD');
-  fs.copyFileSync(path.join(here, 'tools/fixtures/mutants/age.ts'), path.join(dir, 'engine/mutants/age.ts'));
-  fs.copyFileSync(path.join(here, `tools/fixtures/mutants/${testFile}`), path.join(dir, `engine/mutants/${testFile}`));
+  fs.copyFileSync(path.join(here, 'tools/fixtures/mutants/age.ts'), path.join(dir, `engine/mutants/${module}`));
+  fs.writeFileSync(path.join(dir, `engine/mutants/${testFile}`), fs.readFileSync(path.join(here, `tools/fixtures/mutants/${testFile}`), 'utf8').replace("'./age.ts'", `'./${module}'`));
+  git(dir, 'add', '.');
+  git(dir, 'commit', '-q', '-m', 'head');
+  return { dir, base };
+}
+/** A repository whose head adds `web/age.ts` (the fixture) and one vitest test of it. */
+function vitestRepoWith(name, testFile) {
+  const dir = path.join(scratch, name);
+  fs.mkdirSync(path.join(dir, 'web'), { recursive: true });
+  git(dir, 'init', '-q', '-b', 'main');
+  git(dir, 'config', 'user.email', 't@example.invalid');
+  git(dir, 'config', 'user.name', 't');
+  fs.writeFileSync(path.join(dir, 'package.json'), '{ "name": "scratch", "private": true, "type": "module" }\n');
+  fs.writeFileSync(path.join(dir, 'vitest.config.ts'), 'export default {};\n');
+  fs.writeFileSync(path.join(dir, '.gitignore'), 'node_modules\n');
+  git(dir, 'add', '.');
+  git(dir, 'commit', '-q', '-m', 'base');
+  const base = git(dir, 'rev-parse', 'HEAD');
+  fs.symlinkSync(path.join(here, 'node_modules'), path.join(dir, 'node_modules'));
+  fs.copyFileSync(path.join(here, 'tools/fixtures/mutants/age.ts'), path.join(dir, 'web/age.ts'));
+  fs.writeFileSync(path.join(dir, 'web/age.test.tsx'), fs.readFileSync(path.join(here, `tools/fixtures/mutants/${testFile}`), 'utf8').replace("'./age.ts'", "'./age.ts'"));
   git(dir, 'add', '.');
   git(dir, 'commit', '-q', '-m', 'head');
   return { dir, base };
@@ -154,6 +180,17 @@ try {
   const quiet = [];
   const killed = await checkMutants({ base: strong.base, root: strong.dir, log: (l) => quiet.push(l) });
   check('the strong test kills the mutant, and the check is green with no answers', killed.ok && killed.survivors.length === 0, JSON.stringify(killed) + '\n' + quiet.join('\n'));
+
+  const bracket = repoWith('bracket', 'weak.test.ts', '[age].ts');
+  const bred = await checkMutants({ base: bracket.base, root: bracket.dir, log: () => {} });
+  check('a file named engine/mutants/[age].ts is mutated as itself (its glob characters escaped), and its survivor is named', !bred.ok && bred.problems.length === 0 && bred.survivors.length === 1 && bred.survivors[0].key === 'engine/mutants/[age].ts:2 EqualityOperator', JSON.stringify(bred));
+
+  const vweak = vitestRepoWith('vweak', 'weak.vitest.test.tsx');
+  const vred = await checkMutants({ base: vweak.base, root: vweak.dir, log: () => {} });
+  check('vitest: a weak .test.tsx leaves a survivor in web/age.ts, and the check is red, naming it', !vred.ok && vred.survivors.length === 1 && vred.survivors[0].key === 'web/age.ts:2 EqualityOperator', JSON.stringify(vred));
+  const vstrong = vitestRepoWith('vstrong', 'strong.vitest.test.tsx');
+  const vgreen = await checkMutants({ base: vstrong.base, root: vstrong.dir, log: () => {} });
+  check('vitest: a strong .test.tsx kills it, and the check is green', vgreen.ok && vgreen.survivors.length === 0 && vgreen.problems.length === 0, JSON.stringify(vgreen));
 
   const none = [];
   const nothing = await checkMutants({ base: 'HEAD', root: here, log: (l) => none.push(l) });
