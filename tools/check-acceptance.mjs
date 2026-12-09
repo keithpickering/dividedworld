@@ -11,7 +11,8 @@
  * amendments/README.md) that the owner merges. This check holds four things:
  *
  * 1. The freeze. Every laid `test` target equals its pack source, or its newest amendment
- *    (newest by NN). An amendment file needs a README line, and a line needs its file. A
+ *    (newest by NN). An empty newest amendment means the test is removed: the target must not
+ *    exist then, and nothing else is read of it. An amendment file needs a README line, and a line needs its file. A
  *    target not laid yet passes: the plan is merged and the build has not started.
  * 2. The plan's lines. In a plan docs/plans/<date>-*-plan.md dated on or after
  *    ACCEPTANCE_FROM, each `## Task` section has an `Acceptance:` line naming files its
@@ -178,6 +179,10 @@ function checkPack(root, packDir, problems) {
   for (const e of tests) {
     const ams = byTarget.get(e.target) || [];
     const laid = path.join(root, e.target);
+    if (ams.length && fs.statSync(ams[ams.length - 1].file).size === 0) {
+      if (fs.existsSync(laid)) problems.push(`${e.target}: the newest amendment ${rel(ams[ams.length - 1].file)} is empty, which removes the test, but the target still exists`);
+      continue;
+    }
     if (fs.existsSync(laid)) {
       const want = ams.length ? ams[ams.length - 1].file : path.resolve(packDir, e.source);
       if (!fs.readFileSync(laid).equals(fs.readFileSync(want))) {

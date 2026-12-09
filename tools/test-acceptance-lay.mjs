@@ -179,8 +179,10 @@ try {
   const other = 'docs/plans/2026-02-02-y-acceptance';
   const mk = (d, targets) => ({ dir: d, manifest: { files: targets.map(([target, kind]) => ({ target, kind })) } });
   const packs = [mk(dir, [['src/a.acceptance.test.ts', 'test'], ['src/a.ts', 'stub']]), mk(other, [['src/b.acceptance.test.ts', 'test']])];
-  const sel = (text) => packsFor(parseNameStatus(text), packs);
-  const none = (r) => r.planned.length + r.laid.length + r.amended.length === 0;
+  /* `git diff --name-status -z`: the tab-and-newline notation below becomes NUL-separated fields. */
+  const z = (text) => text.split('\n').filter(Boolean).map((l) => l.split('\t').join('\0')).join('\0') + '\0';
+  const sel = (text, read) => packsFor(parseNameStatus(z(text)), packs, read);
+  const none = (r) => r.planned.length + r.laid.length + r.amended.length + r.removed.length === 0;
   let r = sel(`A\t${dir}/manifest.json\nA\t${dir}/files/src/a.ts\nM\tdocs/plans/2026-01-01-x-plan.md`);
   check('a diff adding a manifest is planned', r.planned.join() === dir && r.laid.length === 0 && r.amended.length === 0, JSON.stringify(r));
   r = sel('A\tsrc/a.acceptance.test.ts\nA\tsrc/a.ts');
@@ -193,8 +195,22 @@ try {
   check('an M on an acceptance test without an amendment is none of them', none(r), JSON.stringify(r));
   r = sel('A\tsrc/a.ts');
   check('adding a stub alone is not laid', none(r), JSON.stringify(r));
-  const p = parseNameStatus('R100\told/x.ts\tnew/x.ts\nA\tsrc/q.ts\nM\tsrc/m.ts\n');
-  check('a rename parses as its new path with status R', p.length === 3 && p[0].status === 'R' && p[0].path === 'new/x.ts' && p[1].status === 'A' && p[1].path === 'src/q.ts', JSON.stringify(p));
+  const p = parseNameStatus(z('R100\told/x.ts\tnew/x.ts\nA\tsrc/q.ts\nM\tsrc/m.ts'));
+  check('a rename parses as its new path with status R', p.length === 3 && p[0].status === 'R' && p[0].path === 'new/x.ts' && p[0].from === 'old/x.ts' && p[1].status === 'A' && p[1].path === 'src/q.ts', JSON.stringify(p));
+  const odd = parseNameStatus(z('A\tdocs/a b/ünï.ts\nM\t"quoted".ts'));
+  check('a path with a space or a non-ASCII character parses with -z', odd[0].path === 'docs/a b/ünï.ts' && odd[1].path === '"quoted".ts', JSON.stringify(odd));
+  const t = 'src/a.acceptance.test.ts';
+  const am = `${dir}/amendments/01-a.acceptance.test.ts`;
+  r = sel(`D\t${t}`);
+  check('a deleted laid test is removed, with no amendment', r.removed.length === 1 && r.removed[0].pack === dir && r.removed[0].target === t && r.removed[0].amendment === false && r.amended.length === 0, JSON.stringify(r));
+  r = sel(`D\t${t}\nA\t${am}\nA\t${dir}/amendments/README.md`, () => '');
+  check('the same with an empty amendment is amended, and removed with amendment true', r.amended.length === 1 && r.removed.length === 1 && r.removed[0].amendment === true, JSON.stringify(r));
+  r = sel(`D\t${t}\nA\t${am}`, () => 'not empty\n');
+  check('a non-empty amendment does not excuse the removal', r.removed.length === 1 && r.removed[0].amendment === false, JSON.stringify(r));
+  r = sel(`R100\t${t}\tsrc/elsewhere.ts`);
+  check('a rename away from a laid test is removed', r.removed.length === 1 && r.removed[0].target === t && r.removed[0].amendment === false, JSON.stringify(r));
+  r = sel('D\tsrc/a.ts');
+  check('deleting a stub is not a removal', r.removed.length === 0, JSON.stringify(r));
   r = sel('R100\tsrc/old.test.ts\tsrc/b.acceptance.test.ts');
   check('a rename into a laid test name is laid', r.laid.join() === other, JSON.stringify(r));
 }
@@ -233,7 +249,7 @@ try {
   const ok = cli('select', '--base', 'HEAD~1');
   let parsed = null;
   try { parsed = JSON.parse(ok.out); } catch {}
-  check('select prints planned, laid and amended as JSON', ok.code === 0 && parsed && parsed.planned.join() === pdir && parsed.laid.join() === pdir && parsed.amended.length === 1 && parsed.amended[0].pack === pdir && parsed.amended[0].file === `${pdir}/amendments/01-level.acceptance.test.ts`, ok.out);
+  check('select prints planned, laid and amended as JSON', ok.code === 0 && parsed && parsed.planned.join() === pdir && parsed.laid.join() === pdir && parsed.amended.length === 1 && parsed.amended[0].pack === pdir && parsed.amended[0].file === `${pdir}/amendments/01-level.acceptance.test.ts` && Array.isArray(parsed.removed) && parsed.removed.length === 0, ok.out);
   const bad = cli('select', '--base', '--output=x');
   check('select refuses a --base that looks like an option', bad.code !== 0 && !fs.existsSync(path.join(base, 'x')), bad.out);
   const missing = cli('select', '--base', 'no-such-ref');

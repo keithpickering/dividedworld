@@ -106,6 +106,15 @@ try {
   check('newest is by number, not by name order: 10 beats 9', green(mk({ laid: v2, amendments: { '9-level.acceptance.test.ts': v1, '10-level.acceptance.test.ts': v2 }, readme: '9 src/level.acceptance.test.ts (Task 1): a\n10 src/level.acceptance.test.ts (Task 1): b\n' })));
 }
 
+/* A removal is an empty newest amendment, and the target must be gone. */
+{
+  const rd = '01 src/level.acceptance.test.ts (Task 1): the test is dropped\n';
+  const empty = { '01-level.acceptance.test.ts': '' };
+  check('an empty newest amendment with the target still present is red, by name', redNaming(mk({ laid: true, amendments: empty, readme: rd }), TEST, 'empty'));
+  check('an empty newest amendment with the target absent is green', green(mk({ amendments: empty, readme: rd })));
+  check('an empty amendment with no README line is still red', redNaming(mk({ amendments: empty, readme: '# Amendments\n' }), '01-level.acceptance.test.ts'));
+}
+
 /* The Acceptance: line. */
 {
   const plan = (body) => `# Plan\n\n## Task 1: the thing\n\n${body}\n\n## Task 2: other\n\nAcceptance: by eye: the banner on the home page\n`;
