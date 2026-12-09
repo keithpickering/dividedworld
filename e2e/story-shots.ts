@@ -229,7 +229,6 @@ async function take(label: string, onlyArg?: string, verifyArg = false, resume =
   const { seedList } = await import('./seeds.ts');
   const { loadFaces } = await import('./fonts.ts');
   const { START } = await import('../engine/ui/data/fake.ts');
-  const { RESIZE_MS } = await import('../engine/ui/glass/field.ts');
   const { mkdirSync, writeFileSync, rmSync, renameSync, existsSync, readFileSync } = await import('node:fs');
   const into = `${OUT}${label}.taking`;
   /* What a resumed take repeats is what the first asked for, so the finished set is one set. */
@@ -302,12 +301,12 @@ async function take(label: string, onlyArg?: string, verifyArg = false, resume =
       } else await open(page, screen.probe);
       /* A part of a page that loads on first use (an effect's chunk) arrives after the route has drawn: the requests are waited out, and what they bring is drawn below. */
       await page.waitForLoadState('networkidle');
-      /* A full-page screenshot resizes the viewport to the page's height, and the smoke (sized to the viewport) then rasters its field afresh while the shot is taken: a picture with the clouds or without them, by the race. So the viewport is made the page's height here, first, and the page waited for as at any other size. */
+      /* A full-page screenshot resizes the viewport to the page's height, and the smoke (sized to the viewport) may then show another of the baked haze's classes while the shot is taken: a picture with the clouds of one class or the other, by the race. So the viewport is made the page's height here, first, and the page waited for as at any other size. */
       const still = async () => {
         await page.waitForFunction(() => [...document.querySelectorAll('.kb-smoke-layers')].every((el) => el.hasAttribute('data-kb-drawn')), null, { timeout: 30_000 });
         await settled(page, { loops: true });
         await loadFaces(page);
-        /* The smoke's rasters are masks: a layer is marked drawn when its URL is known, not when the picture behind it is decoded and painted. */
+        /* The smoke's masks are images: a layer is marked drawn when its image has decoded in the cache, and the picture is decoded here too so the next frame paints it. */
         await page.evaluate(async () => {
           const urls = [...document.querySelectorAll('.kb-smoke-layer')].map((el) => /url\("?([^")]+)"?\)/.exec(getComputedStyle(el).maskImage)?.[1]).filter((u): u is string => u !== undefined);
           await Promise.all(urls.map((u) => { const img = new Image(); img.src = u; return img.decode().catch(() => undefined); }));
@@ -320,11 +319,8 @@ async function take(label: string, onlyArg?: string, verifyArg = false, resume =
         const was = page.viewportSize()!.height;
         const before = await masks();
         await page.setViewportSize({ width: size.width, height });
-        /* A viewport that changed by a quarter makes the field's rasters again once it has been still for RESIZE_MS (engine/ui/glass/field.ts), and meanwhile the old ones stay drawn, stretched, with no mark that the new are not in: so their arrival is waited for, as each raster is a new URL. A change of less keeps the set. */
-        if (before !== '' && Math.abs(height - was) / was > 0.25) {
-          /* If they never change (a field whose set the new size leaves as it was), a fixed wait of the field's own delay and a margin stands in rather than failing the screen. */
-          await page.waitForFunction((old) => [...document.querySelectorAll('.kb-smoke-layer')].map((el) => getComputedStyle(el).maskImage).join('|') !== old, before, { timeout: 15_000 }).catch(() => page.waitForTimeout(RESIZE_MS + 1500));
-        }
+        /* A viewport that moves to another of the baked haze's size classes (engine/ui/glass/field.ts) shows the new class's masks once they have decoded, and meanwhile the old ones stay drawn, stretched, with no mark that the new are not in: so their arrival is waited for, as each class is another URL. A change that stays in its class keeps the set, which the short wait then runs out on. */
+        if (before !== '') await page.waitForFunction((old) => [...document.querySelectorAll('.kb-smoke-layer')].map((el) => getComputedStyle(el).maskImage).join('|') !== old, before, { timeout: 3_000 }).catch(() => undefined);
         await still();
       };
       const heightOf = () => page.evaluate(() => Math.max(document.documentElement.scrollHeight, document.body.scrollHeight));

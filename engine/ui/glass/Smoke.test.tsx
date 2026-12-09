@@ -2,8 +2,8 @@
  * The smoke's behavior (docs/plans/2026-10-29-screens-web-plan.md, Task 1; the glass polish design,
  * section 6): the smoke is one field of layers, and a surface draws each layer as a masked element
  * in its recipe's color. None is drawn under `off`; a third of each layer's opacity under `low`;
- * the ground is there before the rasters are, and when they never are. jsdom paints nothing and has
- * no canvas, so these read the elements and their styles with a stand-in rasterizer: what the page
+ * the ground is there before the masks have decoded, and when they never do. jsdom paints nothing and
+ * decodes no image, so these read the elements and their styles with a stand-in loader: what the page
  * looks like is tools/check-glass-contrast.mjs's model and e2e/glass-text.spec.ts's measurement.
  */
 import { act, render, screen } from '@testing-library/react';
@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { KayfaProvider, type Kayfa } from '../context.tsx';
 import { renderInWorld, testGlass } from '../test-world.tsx';
 import type { FieldLayer, GlassTheme, LayerColor } from '../types.ts';
-import { fieldRasters, GRACE_MS, type Rasterize } from './field.ts';
+import { fieldMasks, GRACE_MS, type LoadMask } from './field.ts';
 import { Page } from './Page.tsx';
 import { Smoke } from './Smoke.tsx';
 
@@ -22,12 +22,17 @@ const shape = (seed: number, seconds = 28, travel = 120, lit: FieldLayer['lit'] 
 });
 const LIGHTS = { top: { at: 0.58, spread: 0.4 }, floor: {} } as const;
 const color = (c: string, opacity: number): LayerColor => ({ color: c, opacity });
+/** A baked set for a class of the size jsdom's window is (1024 by 768), a mask for each of `n` layers, named by the tag and the layer. */
+const masksFor = (wide: number, narrow: number) => ({
+  wide: [{ width: 1024, height: 768, urls: Array.from({ length: wide }, (_, i) => `/haze/w-${i}.webp`) }],
+  narrow: [{ width: 390, height: 844, urls: Array.from({ length: narrow }, (_, i) => `/haze/n-${i}.webp`) }],
+});
 
 /* A field of three layers and one narrow, and two recipes: one with narrow colors of its own, one plain. */
 const glass = {
   keys: { standard: {}, high: {} },
   smoke: {
-    field: { layers: [shape(3, 28, 120), shape(7, 40, 90), shape(9, 60, 60)], narrow: [shape(11, 90, 40)], lights: LIGHTS },
+    field: { layers: [shape(3, 28, 120), shape(7, 40, 90), shape(9, 60, 60)], narrow: [shape(11, 90, 40)], lights: LIGHTS, masks: masksFor(3, 1) },
     recipes: {
       deep: { colors: [color('#8040ff', 1), color('#00e0ff', 0.55), color('#000000', 0)], narrowColors: [color('#8040ff', 0.6)] },
       calm: { colors: [color('#00e0ff', 0.6), color('#8040ff', 0.4), color('#ff0000', 0.2)] },
@@ -41,21 +46,17 @@ const glass = {
 const world = { ui: { glass } } as unknown as Kayfa;
 const inWorld = (node: ReactNode) => <KayfaProvider value={world}>{node}</KayfaProvider>;
 
-let made = 0;
-/** A rasterizer that answers at once, naming each URL by the layer's seed. */
-const instant: Rasterize = async (layer) => `blob:layer/${layer.seed}/${made++}`;
+let asked: string[] = [];
+/** A loader that answers at once, and counts what it was asked. */
+const instant: LoadMask = async (url) => { asked.push(url); return url; };
 let narrow = false;
 let mediaCalls = 0;
 let narrowListeners: ((e: { matches: boolean }) => void)[] = [];
-let revoked: string[] = [];
-const realRevoke = URL.revokeObjectURL;
 
 beforeEach(() => {
-  revoked = [];
-  URL.revokeObjectURL = (u: string) => { revoked.push(u); };
-  made = 0; narrow = false; narrowListeners = [];
-  fieldRasters.reset();
-  fieldRasters.setRasterizer(instant);
+  asked = []; narrow = false; narrowListeners = [];
+  fieldMasks.reset();
+  fieldMasks.setLoader(instant);
   mediaCalls = 0;
   vi.stubGlobal('matchMedia', (q: string) => (mediaCalls++, {
     get matches() { return /max-width/.test(q) && narrow; }, media: q,
@@ -64,15 +65,14 @@ beforeEach(() => {
   }));
 });
 afterEach(() => {
-  fieldRasters.reset();
-  URL.revokeObjectURL = realRevoke;
+  fieldMasks.reset();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   document.documentElement.removeAttribute('data-kb-motion');
   document.documentElement.removeAttribute('data-kb-smoke-level');
 });
 
-/** Let the rasterizer's promises land and React draw what they gave. */
+/** Let the loader's promises land and React draw what they gave. */
 const ready = () => act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); });
 const layers = (c: HTMLElement | Document = document) => [...c.querySelectorAll<HTMLElement>('.kb-smoke-layer')];
 /** A layer's drawn color as [r, g, b, a], from the ink and alpha the component hands to base.css (which mixes them). */
@@ -91,9 +91,9 @@ describe('Smoke', () => {
     expect(rgba(els[0]!)).toEqual([0x80, 0x40, 0xff, 1]);
     expect(rgba(els[1]!)).toEqual([0x00, 0xe0, 0xff, 0.55]);
     expect(container.querySelector('svg')).toBeNull();
-    /* Each layer's mask is its own raster, by the URL the cache gave it. */
+    /* Each layer's mask is its own baked image, by the URL the instance gave it. */
     expect(els.map((e) => e.style.getPropertyValue('--kb-field-mask'))).toEqual([
-      'url("blob:layer/3/0")', 'url("blob:layer/7/1")', 'url("blob:layer/9/2")',
+      'url("/haze/w-0.webp")', 'url("/haze/w-1.webp")', 'url("/haze/w-2.webp")',
     ]);
   });
 
@@ -109,19 +109,19 @@ describe('Smoke', () => {
     expect(layers(container).map((e) => rgba(e)[3])).toEqual([0.6, 0.4, 0.2]);
   });
 
-  it('shows the ground alone until the rasters are ready, then draws over it', async () => {
-    let finish: (u: string) => void = () => {};
-    fieldRasters.setRasterizer(() => new Promise<string>((res) => { finish = res; }));
+  it('shows the ground alone until the masks have decoded, then draws over it', async () => {
+    const answers: (() => void)[] = [];
+    fieldMasks.setLoader((url) => new Promise((res) => { answers.push(() => res(url)); }));
     const { container } = render(inWorld(<Smoke surface="hud" />));
     await ready();
     expect(layers(container)).toHaveLength(0);
     expect(container.querySelector('[data-kb-ground]')).not.toBeNull();
     /* Its data mark is there from the start: the surface says what it will draw. */
     expect(container.querySelector('[data-kb-smoke]')).not.toBeNull();
-    fieldRasters.setRasterizer(instant);
-    finish('blob:late/0');
+    expect(answers).toHaveLength(3);
+    answers.forEach((a) => a());
     await ready();
-    expect(layers(container).length).toBeGreaterThan(0);
+    expect(layers(container)).toHaveLength(3);
   });
 
   it('draws no smoke element under off, and keeps the ground', async () => {
@@ -130,7 +130,7 @@ describe('Smoke', () => {
     expect(container.querySelector('[data-kb-smoke]')).toBeNull();
     expect(layers(container)).toHaveLength(0);
     expect(container.querySelector('[data-kb-ground]')).not.toBeNull();
-    expect(made).toBe(0);
+    expect(asked).toEqual([]);
   });
 
   it('draws a third of each layer\'s opacity under low', async () => {
@@ -167,42 +167,59 @@ describe('Smoke', () => {
     expect(layers(plain.container).map((e) => rgba(e))).toEqual([[0x00, 0xe0, 0xff, 0.6]]);
   });
 
-  it('moves to the other set when the width class changes, and gives the old rasters back', async () => {
+  it('moves to the other set when the width class changes, and lets the old masks go', async () => {
     const { container } = render(inWorld(<Smoke surface="hud" />));
     await ready();
     expect(layers(container)).toHaveLength(3);
-    const first = fieldRasters.get().urls;
-    expect(first).toHaveLength(3);
+    const first = masksFor(3, 1).wide[0]!.urls;
+    expect(first.every((u) => fieldMasks.ready(u))).toBe(true);
     narrow = true;
     await act(async () => { for (const f of narrowListeners) f({ matches: true }); });
     await ready();
     expect(layers(container)).toHaveLength(1);
-    expect(fieldRasters.get().urls).toHaveLength(1);
-    expect(fieldRasters.get().urls).not.toEqual(first);
-    /* Not only replaced: every one of the old set was revoked, and none of the new. */
-    expect(revoked).toEqual(first);
-    expect(revoked).not.toContain(fieldRasters.get().urls[0]);
+    expect(layers(container)[0]!.style.getPropertyValue('--kb-field-mask')).toBe('url("/haze/n-0.webp")');
+    expect(fieldMasks.ready('/haze/n-0.webp')).toBe(true);
   });
 
-  it('gives every raster back once smoke goes off and the grace has passed', async () => {
+  it('lets every mask go once smoke goes off and the grace has passed', async () => {
     vi.useFakeTimers();
     try {
       const { container, rerender } = render(inWorld(<Smoke surface="hud" />));
       await ready();
-      const urls = fieldRasters.get().urls.filter((u): u is string => u !== null);
-      expect(urls).toHaveLength(3);
+      const urls = masksFor(3, 1).wide[0]!.urls;
+      expect(urls.every((u) => fieldMasks.ready(u))).toBe(true);
       rerender(inWorld(<Smoke surface="hud" level="off" />));
       await ready();
       expect(layers(container)).toHaveLength(0);
-      expect(revoked).toEqual([]);
+      expect(urls.every((u) => fieldMasks.ready(u))).toBe(true);
       await act(async () => { await vi.advanceTimersByTimeAsync(GRACE_MS); });
-      expect(revoked.sort()).toEqual([...urls].sort());
+      expect(urls.some((u) => fieldMasks.ready(u))).toBe(false);
     } finally { vi.useRealTimers(); }
+  });
+
+  it('draws no layer where the instance supplies no masks, and the ground shows', async () => {
+    const bare = { ui: { glass: { ...glass, smoke: { ...glass.smoke, field: { ...glass.smoke.field, masks: undefined } } } } } as unknown as Kayfa;
+    const { container } = render(<KayfaProvider value={bare}><Smoke surface="hud" /></KayfaProvider>);
+    await ready();
+    expect(layers(container)).toHaveLength(0);
+    expect(container.querySelector('[data-kb-ground]')).not.toBeNull();
+    expect(container.querySelector('[data-kb-drawn]')).toBeNull();
+    expect(asked).toEqual([]);
+  });
+
+  it('draws a layer from no canvas and no WebGL: the page makes neither for the haze', async () => {
+    const canvas = vi.spyOn(HTMLCanvasElement.prototype, 'getContext');
+    const created = vi.spyOn(document, 'createElement');
+    const { container } = render(inWorld(<Smoke surface="hud" />));
+    await ready();
+    expect(layers(container)).toHaveLength(3);
+    expect(canvas).not.toHaveBeenCalled();
+    expect(created.mock.calls.filter(([tag]) => String(tag).toLowerCase() === 'canvas')).toEqual([]);
   });
 
   it('draws only the wide layers where the field has no narrow ones, at any width', async () => {
     narrow = true;
-    const bare = { ui: { glass: { ...glass, smoke: { ...glass.smoke, field: { layers: glass.smoke.field.layers, lights: LIGHTS } } } } } as unknown as Kayfa;
+    const bare = { ui: { glass: { ...glass, smoke: { ...glass.smoke, field: { layers: glass.smoke.field.layers, lights: LIGHTS, masks: masksFor(3, 0) } } } } } as unknown as Kayfa;
     const { container } = render(<KayfaProvider value={bare}><Smoke surface="hud" /></KayfaProvider>);
     await ready();
     expect(layers(container)).toHaveLength(3);
@@ -218,6 +235,7 @@ describe('Smoke', () => {
           layers: [shape(3, 28, 120, 'top'), shape(7, 40, 90, 'top'), shape(9, 60, 60, 'floor')],
           narrow: [shape(11, 90, 40, 'top'), shape(13, 60, 30, 'floor')],
           lights: LIGHTS,
+          masks: masksFor(3, 2),
         },
       },
     } as unknown as GlassTheme;
@@ -269,7 +287,7 @@ describe('Smoke', () => {
       /* A floor layer before the top ones: a veil would hide it, so that group keeps its mask. */
       const after = {
         ...glass,
-        smoke: { ...glass.smoke, field: { layers: [shape(9, 60, 60, 'floor'), shape(3, 28, 120, 'top'), shape(7, 40, 90, 'top')], lights: LIGHTS } },
+        smoke: { ...glass.smoke, field: { layers: [shape(9, 60, 60, 'floor'), shape(3, 28, 120, 'top'), shape(7, 40, 90, 'top')], lights: LIGHTS, masks: masksFor(3, 0) } },
       } as unknown as GlassTheme;
       const late = render(<KayfaProvider value={{ ui: { glass: after } } as unknown as Kayfa}><Smoke surface="hud" /></KayfaProvider>);
       await ready();
@@ -342,10 +360,10 @@ describe('the crossing', () => {
     expect(container.querySelector('nav.kb-glass-menu > .kb-smoke')).toHaveAttribute('data-kb-surface', 'log');
   });
 
-  it('shares one set of rasters between windows: two surfaces make three URLs, not six', async () => {
+  it('shares one set of masks between windows: two surfaces ask for three URLs, not six', async () => {
     render(inWorld(<><Smoke surface="hud" /><Smoke surface="hand" /></>));
     await ready();
-    expect(made).toBe(3);
+    expect(asked).toEqual(['/haze/w-0.webp', '/haze/w-1.webp', '/haze/w-2.webp']);
   });
 });
 
@@ -450,16 +468,16 @@ describe('the drift clock', () => {
     expect(layers(container).map((e) => e.style.getPropertyValue('--kb-field-delay'))).toEqual(first);
   });
 
-  /* A layer element is only drawn once its raster is ready, so its phase is the clock then, not at its window's mount. */
+  /* A layer element is only drawn once its mask has decoded, so its phase is the clock then, not at its window's mount. */
   it('takes a layer\'s delay when its element is first drawn, not when its window mounted', async () => {
     const now = vi.spyOn(performance, 'now').mockReturnValue(1_000);
-    const answers: ((u: string) => void)[] = [];
-    fieldRasters.setRasterizer(() => new Promise<string>((res) => { answers.push(res); }));
+    const answers: (() => void)[] = [];
+    fieldMasks.setLoader((url) => new Promise((res) => { answers.push(() => res(url)); }));
     const { container } = render(inWorld(<Smoke surface="hud" />));
     await ready();
     expect(layers(container)).toHaveLength(0);
     now.mockReturnValue(50_000);
-    await act(async () => { answers.forEach((r, i) => r(`blob:slow/${i}`)); await Promise.resolve(); });
+    await act(async () => { answers.forEach((r) => r()); await Promise.resolve(); });
     await ready();
     /* 50s into the page: the 28s layer's run is 56s, so it is 50s in. */
     expect(layers(container)[0]!.style.getPropertyValue('--kb-field-delay')).toBe('-50s');
@@ -467,15 +485,15 @@ describe('the drift clock', () => {
 
   it('gives two windows mounted at different times the same delay for elements drawn on the same tick', async () => {
     const now = vi.spyOn(performance, 'now').mockReturnValue(10_000);
-    const answers: ((u: string) => void)[] = [];
-    fieldRasters.setRasterizer(() => new Promise<string>((res) => { answers.push(res); }));
+    const answers: (() => void)[] = [];
+    fieldMasks.setLoader((url) => new Promise((res) => { answers.push(() => res(url)); }));
     const first = render(inWorld(<Smoke surface="hud" />));
     await ready();
     now.mockReturnValue(20_000);
     const second = render(inWorld(<Smoke surface="hand" />));
     await ready();
     now.mockReturnValue(30_000);
-    await act(async () => { answers.forEach((r, i) => r(`blob:slow/${i}`)); await Promise.resolve(); });
+    await act(async () => { answers.forEach((r) => r()); await Promise.resolve(); });
     await ready();
     const delays = (c: HTMLElement) => layers(c).map((e) => e.style.getPropertyValue('--kb-field-delay'));
     expect(delays(first.container)).toHaveLength(3);

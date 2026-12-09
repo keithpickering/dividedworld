@@ -270,61 +270,61 @@
     ],
     "narrow": [
       {
-        "width": 390,
-        "height": 844,
+        "width": 360,
+        "height": 800,
         "layers": [
           {
-            "file": "narrow-390x844-0.webp",
-            "width": 860,
-            "height": 1688,
-            "bytes": 103354,
-            "sha256": "8feaba9dcf92db50aa8682bf91a71b1502739bc16866425c146203f068a9f8e4",
+            "file": "narrow-360x800-0.webp",
+            "width": 800,
+            "height": 1600,
+            "bytes": 92892,
+            "sha256": "c56bf5322ef8549b6832a5d5a01175650a8249129e1771e6e556130cd1a39b83",
             "peak": 128
           },
           {
-            "file": "narrow-390x844-1.webp",
-            "width": 900,
-            "height": 1688,
-            "bytes": 130308,
-            "sha256": "43bc3d4cebf54834015b1fec78d5bdc3bcbdac2e4422639efdf987ddd5277f20",
+            "file": "narrow-360x800-1.webp",
+            "width": 840,
+            "height": 1600,
+            "bytes": 115506,
+            "sha256": "44ed9cd90450c2e19eec0f1860d1a2b1e2f52f5a36b5faa03860399b2b16ca5d",
             "peak": 128
           },
           {
-            "file": "narrow-390x844-2.webp",
-            "width": 940,
-            "height": 1688,
-            "bytes": 116558,
-            "sha256": "1bd0a8a4a41d37f153ede16ded58ca7eabb8b6a7b157f23f92e19e64d6cfdb90",
+            "file": "narrow-360x800-2.webp",
+            "width": 880,
+            "height": 1600,
+            "bytes": 103098,
+            "sha256": "083decf3ef82c6eb291d4e1f375053424e7009f046a38b046f83e2d02882c5c8",
             "peak": 153
           }
         ]
       },
       {
-        "width": 500,
+        "width": 480,
         "height": 900,
         "layers": [
           {
-            "file": "narrow-500x900-0.webp",
+            "file": "narrow-480x900-0.webp",
+            "width": 1040,
+            "height": 1800,
+            "bytes": 123088,
+            "sha256": "f5eda1b6553e7457062c1259d8a361d68d9f340eea6a542ecd9c9aa968b6a744",
+            "peak": 128
+          },
+          {
+            "file": "narrow-480x900-1.webp",
             "width": 1080,
             "height": 1800,
-            "bytes": 126388,
-            "sha256": "cdd3b5d3ec54db92524c31ae943a10a4b65ae578877ce34d231e8c1a463e634a",
+            "bytes": 169204,
+            "sha256": "73dfa3b8385587583731dcbb08f46d1dc6f1122e3dfc3dfa40f8e8c8722eb814",
             "peak": 128
           },
           {
-            "file": "narrow-500x900-1.webp",
+            "file": "narrow-480x900-2.webp",
             "width": 1115,
             "height": 1792,
-            "bytes": 174818,
-            "sha256": "b1873f15e92b6bbed0a221d6daedae640bbd5fea848626d440eb8d4b9c685cc8",
-            "peak": 128
-          },
-          {
-            "file": "narrow-500x900-2.webp",
-            "width": 1135,
-            "height": 1761,
-            "bytes": 146586,
-            "sha256": "e54fafe2891ec386e3b2fd77fad9db047d7390730a327cf933192d099bedf335",
+            "bytes": 146800,
+            "sha256": "5cff2214cbf8c3ca479557f232bc6878e536381e5cb662101f0e86c7b22328c8",
             "peak": 153
           }
         ]
@@ -362,7 +362,7 @@
     ]
   },
   "sources": {
-    "engine/ui/glass/haze-classes.ts": "169da4932073ac94b4641595650cb63946e1ceb10611fa2fe1b1178b967adb42",
+    "engine/ui/glass/haze-classes.ts": "e46c35d6649b7d2c7b3607ee97f1359811a3a776ff6f9a3589e6a35510a3d0df",
     "engine/ui/glass/haze.ts": "2b8ff2c31c61c1aa2a9f39fed6038b973fa700e8202dee8e5e10d12b0a9479f7",
     "engine/ui/glass/raster-size.ts": "b682835f75dd0fe4583469f39539793bb891dc2de10ffede54b4e9fa17cb0324",
     "glass.json#smoke.field.layers": "4c9410df09515ac6149cac5dfbfc3115f487e24dd5011b4c5a58de9dce2c5610",

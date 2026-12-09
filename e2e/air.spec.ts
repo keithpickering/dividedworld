@@ -14,7 +14,8 @@ import { settled } from './settled.ts';
  *  - the cap holds on a real draw: no pixel is brighter than the surface's `worst` in e2e/glass-ceilings.json, which tools/check-glass-contrast.mjs
  *    works out from each layer's `max`;
  *  - the haze is drawn from its seed: two loads give the same pixels;
- *  - with WebGL switched off at launch the layers are not drawn, the page shows its ground, and the smoke is not marked drawn.
+ *  - the haze is an image the build baked (#1510): no WebGL context is made for it, in the page or in a worker, and with WebGL switched off at launch the
+ *    layers are drawn all the same.
  *
  * It sets the site's policy aside (a style is put into the page), as e2e/glass-text.spec.ts does.
  */
@@ -30,10 +31,10 @@ const BARE = `
   .kb-glass-page > .kb-smoke .kb-smoke-calm { display: none !important; }
 `;
 
-async function air(page: Page, { drawn = true }: { drawn?: boolean } = {}): Promise<void> {
+async function air(page: Page): Promise<void> {
   await open(page, SETTINGS);
-  if (drawn) {
-    /* Every layer has its raster, and each mask is decoded, so the next frame paints it. */
+  {
+    /* Every layer's mask has decoded (the mark says so), and the images are decoded here too, so the next frame paints them. */
     await page.waitForFunction(() => document.querySelector('.kb-glass-page > .kb-smoke .kb-smoke-layers')?.hasAttribute('data-kb-drawn') === true, null, { timeout: 30_000 });
     await page.evaluate(async () => {
       const urls = new Set([...document.querySelectorAll<HTMLElement>('.kb-smoke-layer')].map((el) => /url\("?([^")]+)"?\)/u.exec(el.style.getPropertyValue('--kb-field-mask'))?.[1]).filter((u): u is string => !!u));
@@ -102,37 +103,47 @@ test('two loads give the same pixels: the haze is drawn from its seed', async ({
 });
 
 /*
- * With no WebGL the haze is not drawn and the ground shows. The browser's flag (`--disable-3d-apis`) turns WebGL off for the page's canvas elements only:
- * an OffscreenCanvas, on the page or in a worker, still gets a context in Chromium, so the two ways the page draws a layer (engine/ui/glass/field.ts) are each
- * put where the browser would put them if WebGL were off for them too. Without an OffscreenCanvas the layer is drawn on the page's own canvas, which has none;
- * with one, the worker answers what a worker with no context answers.
+ * The haze is baked when the site is built (#1510; engine/ui/glass/field.ts): the browser decodes an image, and the page draws no WebGL for it. What would be a
+ * context made for it is recorded from the first script of the page: a `getContext` on a canvas element or an OffscreenCanvas, and a Worker started. The page the
+ * test reads is the Settings page, which draws nothing else on a canvas, so any context is the haze's. With the browser's flag (`--disable-3d-apis`) WebGL is off
+ * for the page's canvas elements, and the haze is drawn all the same.
  */
-const NO_OFFSCREEN = 'delete window.OffscreenCanvas;';
-const NO_WEBGL_IN_THE_WORKER = `
-  const Real = window.Worker;
-  window.Worker = class extends Real {
-    constructor(_url, options) {
-      super(URL.createObjectURL(new Blob(['self.onmessage = (e) => self.postMessage({ id: e.data.id, error: "this browser has no WebGL for the field" });'])), options);
-    }
-  };`;
-for (const [how, init] of [['drawn on the page', NO_OFFSCREEN], ['drawn in a worker', NO_WEBGL_IN_THE_WORKER]] as const) {
-  test(`with WebGL off at launch, the page shows its ground and the smoke is not marked drawn (${how})`, async ({ baseURL }) => {
-    const browser = await chromium.launch({ args: ['--disable-gpu', '--disable-3d-apis', '--font-render-hinting=none', '--disable-lcd-text', '--force-color-profile=srgb'] });
-    try {
-      const context = await browser.newContext({ baseURL, bypassCSP: true, reducedMotion: 'reduce', deviceScaleFactor: 1, viewport: { width: 1440, height: 900 } });
-      await context.addInitScript(init);
-      const page = await context.newPage();
-      expect(await page.evaluate(() => document.createElement('canvas').getContext('webgl') === null), 'this browser has no WebGL').toBe(true);
-      await air(page, { drawn: false });
-      /* Nothing to wait for where nothing is drawn, so the page is let settle, and every raster that could have been made has had its time. */
-      await settled(page, { smoke: false });
-      await page.waitForTimeout(2000);
-      expect(await page.locator('.kb-glass-page > .kb-smoke .kb-smoke-layers[data-kb-drawn]').count()).toBe(0);
-      expect(await page.locator('.kb-glass-page > .kb-smoke .kb-smoke-layer').count()).toBe(0);
-      const r = await read(page, await page.screenshot());
-      expect(r.brightest, 'every pixel is the ground').toBe(r.ground);
-    } finally {
-      await browser.close();
-    }
-  });
-}
+const RECORD_CONTEXTS = `
+  window.__contexts = [];
+  window.__workers = 0;
+  for (const C of [window.HTMLCanvasElement, window.OffscreenCanvas]) {
+    if (!C) continue;
+    const real = C.prototype.getContext;
+    C.prototype.getContext = function (kind, ...rest) { window.__contexts.push(String(kind)); return real.call(this, kind, ...rest); };
+  }
+  const RealWorker = window.Worker;
+  window.Worker = class extends RealWorker { constructor(...args) { window.__workers++; super(...args); } };`;
+
+test('no WebGL context is made for the haze, and no worker is started: the page decodes an image', async ({ page }) => {
+  await page.context().addInitScript(RECORD_CONTEXTS);
+  await air(page);
+  await page.waitForTimeout(1500);
+  expect(await page.evaluate(() => (window as unknown as { __contexts: string[] }).__contexts.filter((k) => /webgl/u.test(k)))).toEqual([]);
+  expect(await page.evaluate(() => (window as unknown as { __workers: number }).__workers)).toBe(0);
+  expect(await page.locator('.kb-glass-page > .kb-smoke .kb-smoke-layers[data-kb-drawn]').count()).toBe(1);
+  expect(await page.locator('.kb-glass-page > .kb-smoke .kb-smoke-layer').count()).toBeGreaterThan(0);
+});
+
+test('with WebGL off at launch, the haze is drawn all the same, and no context is asked for', async ({ baseURL }) => {
+  const browser = await chromium.launch({ args: ['--disable-gpu', '--disable-3d-apis', '--font-render-hinting=none', '--disable-lcd-text', '--force-color-profile=srgb'] });
+  try {
+    const context = await browser.newContext({ baseURL, bypassCSP: true, reducedMotion: 'reduce', deviceScaleFactor: 1, viewport: { width: 1440, height: 900 } });
+    await context.addInitScript(RECORD_CONTEXTS);
+    const page = await context.newPage();
+    expect(await page.evaluate(() => document.createElement('canvas').getContext('webgl') === null), 'this browser has no WebGL').toBe(true);
+    /* The probe above is the test's own ask: the record starts after it. */
+    await page.evaluate(() => { (window as unknown as { __contexts: string[] }).__contexts = []; });
+    await air(page);
+    await page.waitForTimeout(1500);
+    expect(await page.evaluate(() => (window as unknown as { __contexts: string[] }).__contexts.filter((k) => /webgl/u.test(k)))).toEqual([]);
+    const r = await read(page, await page.screenshot());
+    expect(r.brightest, 'the haze is drawn: some pixel is above the ground').toBeGreaterThan(r.ground);
+  } finally {
+    await browser.close();
+  }
+});

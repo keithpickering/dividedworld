@@ -4,9 +4,9 @@
  * The field is the instance's (`GlassTheme.smoke.field`): each layer's noise and its drift. A
  * surface is a window onto it: it picks a recipe (`smoke.recipes`), which gives each layer a color
  * and an opacity, and draws each layer as an element whose `mask-image` is the layer's noise,
- * rasterized once for the whole page (field.ts), and whose `background-color` is the recipe's
+ * baked when the instance is built and decoded once for the whole page (field.ts), and whose `background-color` is the recipe's
  * color. The elements are laid over an opaque ground (`--kb-glass-ground`), so a page is legible
- * before the rasters are ready and when they never are.
+ * before the masks are decoded and when they never are.
  *
  * Windows line up. Each layer is as wide as the viewport (and its own drift travel more) and is
  * moved by minus its window's own place in the viewport, so the HUD's tab, the hand drawer, a glass
@@ -25,7 +25,7 @@
  * over the motion feel's screen duration. A layer a recipe gives opacity 0 is still drawn, in
  * transparent color, so a crossing to a surface that uses it fades it in. Under the `low`
  * preference each layer is drawn at a third of its opacity; under `off` no smoke element is drawn
- * and the ground remains, and the rasters are given back once no window wants them. The preference
+ * and the ground remains, and the decoded masks are let go once no window wants them. The preference
  * is the player's, read from the root's `data-kb-smoke-level` (engine/ui/appearance.ts) and
  * followed as it changes. Below 600px the field's narrow layers are drawn, in the recipe's
  * `narrowColors` or else its first colors, the same rule tools/check-glass-contrast.mjs composites.
@@ -42,7 +42,7 @@ import type { FieldLayer, GlassSurface, LayerColor, SmokeRecipe } from '../types
 import { useSmokeLevel } from '../appearance.ts';
 import { surfaceCalm } from './apply.ts';
 import { CalmScope, useCalmRegions } from './Calm.tsx';
-import { FIELD_PLACED, useFieldEnv, useFieldRasters } from './field.ts';
+import { FIELD_PLACED, useFieldEnv, useFieldMasks } from './field.ts';
 import { fixedAncestor, frameOf } from './smoke-frame.ts';
 import { smokeClock } from './smoke-hold.ts';
 
@@ -125,14 +125,14 @@ export function Smoke({ surface, level: asked, children, holder }: SmokeProps) {
   const layers = isNarrow ? field.narrow! : field.layers;
   const colors: readonly LayerColor[] = !recipe ? [] : isNarrow ? recipe.narrowColors ?? recipe.colors.slice(0, layers.length) : recipe.colors;
   const drawn = recipe !== undefined && level !== 'off' && layers.length > 0;
-  const urls = useFieldRasters(drawn ? layers : null, env);
+  const urls = useFieldMasks(drawn ? layers : null, isNarrow ? field.masks?.narrow : field.masks?.wide, env.view);
   const root = useRef<HTMLDivElement>(null);
   const at = usePlacement(root, drawn);
   /* The regions standing on this smoke (Calm.tsx): one rect each, in the ground's color, between the layers and the page. */
   const calm = useCalmRegions(root, recipe !== undefined && level !== 'off');
   /*
    * The page's clock when each layer's element was first drawn, kept for that element's life: a crossing does not restart
-   * the drift. An element is drawn only once its raster is ready, so the animation starts then, and the delay must be
+   * the drift. An element is drawn only once its mask has decoded, so the animation starts then, and the delay must be
    * read then (a window that mounted earlier would otherwise start its layers out of phase with a later window's).
    * A layer not drawn is forgotten, so one that comes back (smoke back from Off, a width class crossed) is read afresh.
    */
@@ -152,7 +152,7 @@ export function Smoke({ surface, level: asked, children, holder }: SmokeProps) {
     <div ref={root} className="kb-smoke" data-kb-surface={surface} aria-hidden="true">
       <div className="kb-smoke-ground" data-kb-ground="" style={{ background: 'var(--kb-glass-ground)' }} />
       {recipe && level !== 'off' ? (
-        /* Marked drawn once every layer has its raster, so a measurement of the smoke (e2e/glass-text.spec.ts) reads it and not the ground alone. */
+        /* Marked drawn once every layer has its mask decoded, so a measurement of the smoke (e2e/glass-text.spec.ts) reads it and not the ground alone. */
         <div className="kb-smoke-layers" data-kb-smoke={surfaces[surface]} data-kb-drawn={layers.every((_, i) => urls[i]) ? '' : undefined}>
           {groups.map((group, g) => {
             const els = group.items.map(({ layer, i }) => {

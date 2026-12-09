@@ -30,8 +30,8 @@ export const HAZE_CLASSES: { readonly wide: readonly HazeClass[]; readonly narro
     { width: 3200, height: 1800 },
   ],
   narrow: [
-    { width: 390, height: 844 },
-    { width: 500, height: 900 },
+    { width: 360, height: 800 },
+    { width: 480, height: 900 },
     { width: 590, height: 900 },
   ],
 };

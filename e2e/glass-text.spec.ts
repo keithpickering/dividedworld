@@ -68,7 +68,7 @@ async function measure(page: Page, panel?: string, planted?: Readonly<Record<str
   /* Entrances are over: a line is read where it rests and at its full opacity. */
   await settled(page);
   /*
-   * The smoke as it is drawn, not its ground alone: every smoke on the page has each layer's raster (Smoke.tsx marks it drawn), and
+   * The smoke as it is drawn, not its ground alone: every smoke on the page has each layer's mask decoded (Smoke.tsx marks it drawn), and
    * each mask image is decoded, so the next frame paints it. A layer made late reads as solid ground, and a line on it as legible.
    */
   await page.waitForFunction(() => [...document.querySelectorAll('.kb-smoke-layers')].every((el) => el.hasAttribute('data-kb-drawn')), null, { timeout: 30_000 });
@@ -505,19 +505,14 @@ test.describe('under high contrast', () => {
   });
 
   /*
-   * The smoke draws a layer only once its raster is made (engine/ui/glass/field.ts, a canvas encoded to a PNG off the main path),
+   * The smoke draws a layer only once its mask has decoded (engine/ui/glass/field.ts, a baked image the browser fetches and decodes off the main path),
    * and until then shows its ground alone, which the high key reads as solid. Under load that came after the shots: CI read the
-   * line below as on solid ground and found nothing. The rasters are made late here, by 3s, so a measure that does not wait for
+   * line below as on solid ground and found nothing. The masks come late here, by 3s, so a measure that does not wait for
    * the smoke to be drawn reads it bare.
    */
-  for (const late of [false, true]) test(`the poison: one line left on the smoke is named${late ? ', with the smoke\'s rasters made late' : ''}`, async ({ page }) => {
+  for (const late of [false, true]) test(`the poison: one line left on the smoke is named${late ? ', with the smoke\'s masks coming late' : ''}`, async ({ page }) => {
     if (late) {
-      await page.addInitScript(() => {
-        const toBlob = HTMLCanvasElement.prototype.toBlob;
-        HTMLCanvasElement.prototype.toBlob = function (this: HTMLCanvasElement, done: BlobCallback, ...rest: unknown[]) {
-          toBlob.call(this, (b) => setTimeout(() => done(b), 3000), ...(rest as [string?, number?]));
-        };
-      });
+      await page.route(/\/(?:wide|narrow)-\d+x\d+-\d+-[\w-]+\.webp$/u, async (route) => { await new Promise((done) => setTimeout(done, 3000)); await route.continue(); });
     }
     await page.setViewportSize({ width: 1920, height: 1080 });
     await chooseHighContrast(page);

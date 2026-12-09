@@ -313,6 +313,27 @@ export interface FieldLayer {
   readonly drift: FieldDrift;
 }
 
+/**
+ * One baked set of the field's haze masks (#1510): the viewport, in CSS pixels, the layers were drawn for, and each layer's mask as the URL of an image (a
+ * lossless WebP, white with the haze as its alpha), in the field's order. The field is drawn when the instance is built, never in the player's browser.
+ */
+export interface FieldMaskClass {
+  readonly width: number;
+  readonly height: number;
+  readonly urls: readonly string[];
+}
+
+/**
+ * The masks an instance supplies for its field: one set for each size class of the wide field (`GlassTheme.smoke.field.layers`) and of the narrow field
+ * (`narrow`). The engine shows the class nearest the window's size and stretches it over the window (engine/ui/glass/field.ts); it knows no class in
+ * advance, so an instance's classes are its own (engine/ui/glass/haze-classes.ts is what the bake is told to make, and the guard holds the two together).
+ * Left out, the field draws no haze and the ground shows.
+ */
+export interface FieldMasks {
+  readonly wide: readonly FieldMaskClass[];
+  readonly narrow: readonly FieldMaskClass[];
+}
+
 /** Where the top light stands across the width: `at` (0 to 1) and its half-width `spread`, as a share of the width. */
 export interface FieldTopLight {
   readonly at: number;
@@ -504,7 +525,7 @@ export interface GlassTheme {
   readonly panes: Readonly<Record<GlassPaneKind, GlassPane>>;
   readonly smoke: {
     /** The one field of clouds every surface is a window onto: its layers, and `narrow` below 600px. At most 4 layers, 3 narrow. */
-    readonly field: { readonly layers: readonly FieldLayer[]; readonly narrow?: readonly FieldLayer[]; readonly lights: FieldLights };
+    readonly field: { readonly layers: readonly FieldLayer[]; readonly narrow?: readonly FieldLayer[]; readonly lights: FieldLights; readonly masks?: FieldMasks };
     readonly recipes: Readonly<Record<string, SmokeRecipe>>;
     readonly surfaces: Readonly<Record<GlassSurface, string>>;
   };

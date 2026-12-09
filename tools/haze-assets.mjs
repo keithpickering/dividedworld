@@ -47,6 +47,7 @@ export function codeOf(text, fileName) {
 export function sourceSlices(glass, texts) {
   const field = glass?.smoke?.field;
   if (!Array.isArray(field?.layers) || field.layers.length === 0) throw new Error('glass.json smoke.field.layers: missing or empty');
+  /** @type {Record<string, string>} */
   const out = {};
   for (const f of ENGINE_SOURCES) {
     if (typeof texts?.[f] !== 'string') throw new Error(`${f}: missing`);

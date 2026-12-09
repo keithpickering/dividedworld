@@ -1,8 +1,9 @@
 /**
  * The glass's haze: how one layer of the field is drawn (docs/plans/2026-12-03-glass-language-design.md, section 4;
  * docs/plans/2026-12-03-glass-look-plan.md, Tasks 1 and 2). A layer is value noise in octaves, turned into density by a smooth
- * step, lit from the top or from the floor, and drawn once by a fragment shader to a canvas, which field.ts keeps as a PNG mask. The
- * layer's color is its recipe's, so the shader writes white and only an alpha.
+ * step, lit from the top or from the floor, and drawn once by a fragment shader to a canvas. It is drawn when the site is built, never in the player's
+ * browser (#1510): tools/make-haze-assets.mjs draws each layer at each size class (haze-classes.ts) and keeps it as a lossless WebP mask, which the
+ * instance supplies and field.ts decodes. The layer's color is its recipe's, so the shader writes white and only an alpha.
  *
  * The alpha is `min(max, light(y) * (base + (1 - base) * density(x, y)) + dither)`. `light(y)` runs from 1 at the layer's edge (the
  * top, or the floor) to 0 at `reach`. `density` is, for a `soft` layer, the noise through the step; for a `sharp` one the same noise
@@ -15,8 +16,8 @@
  * composited slide of the finished image (Smoke.tsx). The dither is a fixed hash of the pixel, so two draws are the same pixels.
  *
  * `drawHaze` is written with no import and no closure over anything but the three exports below (`HAZE_FRAGMENT`, `HAZE_VERTEX`,
- * `hazeUniforms`), so tools/make-mail-assets.mjs can hand its source, and theirs, to a page and draw the email's smoke with the
- * engine's own drawing of a layer.
+ * `hazeUniforms`), so tools/make-haze-assets.mjs and tools/make-mail-assets.mjs can hand its source, and theirs, to a page and draw the page's
+ * haze and the email's smoke with the engine's own drawing of a layer.
  */
 import type { FieldLayer } from '../types.ts';
 
@@ -85,7 +86,7 @@ export const HAZE_VERTEX = `attribute vec2 p;
 void main() { gl_Position = vec4(p, 0., 1.); }
 `;
 
-/** The numbers the shader is given for a layer drawn for `size` CSS pixels into `pixels` (see `rasterSize`, field.ts). Pure. */
+/** The numbers the shader is given for a layer drawn for `size` CSS pixels into `pixels` (see `rasterSize`, raster-size.ts). Pure. */
 export function hazeUniforms(
   layer: FieldLayer,
   size: { readonly width: number; readonly height: number },

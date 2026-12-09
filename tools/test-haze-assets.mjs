@@ -38,6 +38,7 @@ function check(name, condition, detail = '') {
 }
 
 const { encode } = await initWebp({ decode: false });
+/** @type {{ HAZE_CLASSES: Record<string, { width: number, height: number }[]> }} */
 const { HAZE_CLASSES } = await import(pathToFileURL(path.join(repo, 'engine/ui/glass/haze-classes.ts')).href);
 
 const ui = 'instances/x/ui';
@@ -52,7 +53,8 @@ async function webp(peak, { lossy = false, width = 8, height = 6 } = {}) {
 }
 
 /** A repository-shaped folder, the record made as tools/make-haze-assets.mjs makes it, `poison` applied to the files (null deletes) before they are written. */
-async function build(name, poison = async () => {}) {
+/** @param {string} name @param {(ctx: any) => unknown} [poison] */
+async function build(name, poison = () => {}) {
   const files = {};
   for (const f of ENGINE_SOURCES) files[f] = fs.readFileSync(path.join(repo, f), 'utf8');
   const glass = structuredClone(GLASS);
@@ -154,12 +156,12 @@ try {
   await red('a narrow class the manifest has not', (c) => { c.record.classes.narrow.pop(); }, /narrow class 590x900 is missing from manifest\.json/);
   await red('a class the manifest has and the table has not', (c) => { c.record.classes.wide.push({ ...wide1440(c), width: 1500 }); }, /wide class 1500x900.*haze-classes\.ts does not/);
   await red('a class with a layer short', (c) => { wide1440(c).layers.pop(); }, /wide class 1440x900 has 1 mask.*2 layers/);
-  await red('a manifest with no narrow classes where the field has a narrow layer', (c) => { c.record.classes.narrow = []; }, /narrow class 390x844 is missing/);
+  await red('a manifest with no narrow classes where the field has a narrow layer', (c) => { c.record.classes.narrow = []; }, /narrow class 360x800 is missing/);
 
   /* ---- (4) the files ---- */
   await red('a mask file missing', (c) => { delete c.masks[maskFile('wide', { width: 1440, height: 900 }, 1)]; }, /wide-1440x900-1\.webp.*missing/);
   await red('a mask file with other pixels (a good WebP, not the baked one)', async (c) => { c.masks[maskFile('wide', { width: 1440, height: 900 }, 0)] = (await webp(60)).bytes; }, /wide-1440x900-0\.webp.*differs from manifest\.json.*make-haze-assets\.mjs/);
-  await red('a mask file with one byte changed', (c) => { const f = maskFile('narrow', { width: 500, height: 900 }, 0); const b = Buffer.from(c.masks[f]); b[b.length - 1] ^= 1; c.masks[f] = b; }, /narrow-500x900-0\.webp.*differs from manifest\.json/);
+  await red('a mask file with one byte changed', (c) => { const f = maskFile('narrow', { width: 480, height: 900 }, 0); const b = Buffer.from(c.masks[f]); b[b.length - 1] ^= 1; c.masks[f] = b; }, /narrow-480x900-0\.webp.*differs from manifest\.json/);
   await red('a mask file the manifest does not name', async (c) => { c.masks['wide-1440x900-9.webp'] = (await webp(10)).bytes; }, /wide-1440x900-9\.webp.*not named by manifest\.json/);
   await red('a file under a name two layers share', (c) => { wide1440(c).layers[1].file = wide1440(c).layers[0].file; }, /wide-1440x900-0\.webp.*named twice/);
 
@@ -190,7 +192,7 @@ try {
     const e = c.record.classes.narrow[0].layers[0];
     await kept(c, e.file, e, await webp(130));
     e.peak = 130;
-  }, /narrow-390x844-0\.webp.*over the layer's cap 128/);
+  }, /narrow-360x800-0\.webp.*over the layer's cap 128/);
 
   /* ---- no instance ---- */
   {

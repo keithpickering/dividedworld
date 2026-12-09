@@ -17,9 +17,9 @@ export async function storyMovesDone(page: Page, { lift = true }: { readonly lif
 }
 
 /**
- * Waits until every smoke on the page has all its layers (`data-kb-drawn`, Smoke.tsx). The haze is drawn off the thread that paints (engine/ui/glass/field.ts)
- * and arrives after the page does, a second or more where the GL is the CPU's, and until it has the renderer's frames are slow (the GL shares the machine), its
- * layers mount and their images are fetched: a test with a window of its own (a 300ms load, a frame's wait, a request count, a layer's id) starts after it.
+ * Waits until every smoke on the page has all its layers (`data-kb-drawn`, Smoke.tsx). The haze is a set of baked images (engine/ui/glass/field.ts), fetched and
+ * decoded off the thread that paints, so it arrives after the page does, and until it has the layers are not mounted and the images are being fetched: a test with a
+ * window of its own (a 300ms load, a frame's wait, a request count, a layer's id) starts after it.
  */
 export async function smokeDrawn(page: Page): Promise<void> {
   await page.waitForFunction(() => [...document.querySelectorAll('.kb-smoke-layers')].every((el) => el.hasAttribute('data-kb-drawn')), null, { timeout: 30_000 });
@@ -35,7 +35,7 @@ export async function smokeDrawn(page: Page): Promise<void> {
  * A page with a decoration that loops for as long as it is up (Stick Around's armed ring) never has no running animation: it passes `{ loops: true }`,
  * and an animation that repeats forever is not waited on, since it is not an entrance. Nor is an animation on a scroll's timeline (the phone
  * hand's card poses, engine/ui/cards/Hand.tsx): it runs for as long as it is up, moves only while the page scrolls, and so is at rest when the page is.
- * The smoke is waited on too (its layers are drawn off the thread that paints and arrive after the page); `smoke: false` is for a page whose smoke cannot be drawn at all (no WebGL).
+ * The smoke is waited on too (its layers are baked images that decode off the thread that paints and arrive after the page); `smoke: false` is for a page whose smoke is not to be waited for.
  *
  * `withoutSettling` is for the helper's own self-test alone (e2e/settled.spec.ts): the same wait with the `[data-kb-settling]` condition left out, to show that a page whose effect is still
  * making room is returned from early without it. No other spec passes it.
