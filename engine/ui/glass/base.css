@@ -143,12 +143,32 @@
   to { transform: translateX(calc(var(--kb-field-travel) * -1)); }
 }
 
+/*
+ * A held layer is not a compositor layer (#1505). A paused animation keeps its layer on the GPU, with a mask layer of its own, so under a modal the
+ * window the modal brings asked the GPU for a full set of new textures as it opened, and on a first open, with the tile memory spent, the GPU dropped
+ * tiles of what was on the screen (the dialog's face and its left column, the menu bar's band) for a frame. Held, a layer has no animation and no
+ * `will-change`, and stands where the drift was (`--kb-field-still`, Smoke.tsx): it is painted into the layer of the window that holds it. The reduced
+ * motion rules after it keep a layer that never drifted where it stands.
+ */
+:root[data-kb-smoke-held] .kb-smoke-layer {
+  animation-name: none;
+  will-change: auto;
+  transform: var(--kb-field-still, none);
+}
+
 /* Off: no drift and no fade; the layers stand at the end state, the same crop. */
 @media (prefers-reduced-motion: reduce) {
   :root:not([data-kb-motion='full']) .kb-smoke-layer { animation: none; transition: none; will-change: auto; }
 }
 
 :root[data-kb-motion='reduce'] .kb-smoke-layer { animation: none; transition: none; will-change: auto; }
+
+/* A layer that never drifted has no frame to stand at when held (above). */
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-kb-motion='full'])[data-kb-smoke-held] .kb-smoke-layer { transform: none; }
+}
+
+:root[data-kb-motion='reduce'][data-kb-smoke-held] .kb-smoke-layer { transform: none; }
 
 /*
  * While a modal layer covers the page (smoke-hold.ts) the haze holds its frame: a pause keeps the drift where it was, so it carries on from there. The overlay's
@@ -161,7 +181,7 @@
  * or thinning it): its layers, the top light's elements that mask them and the calm rects beside them are hidden, so the compositor gives their tiles back. Under a modal
  * at 1899 by 948 and a pixel ratio of 2 the page's haze alone was 16 million CSS pixels of composited layers, 65 million device pixels, over the 45 million all the
  * rest of the page and the dialog came to on main (e2e/modal-layers.spec.ts), and a GPU whose tile memory was spent dropped whole tiles of the dialog and the menu bar
- * and brought them back. `visibility` keeps each layer's animation where it was, so the drift carries on from there when the layer is gone, and the ground (the opaque fill the
+ * and brought them back. `visibility` keeps the elements, which stand where the drift was (above), so it carries on from there when the layer is gone, and the ground (the opaque fill the
  * page is legible on) stays. The modal's own window of the haze is not the page's and is not touched, nor is the menu bar's, which the overlay leaves in view and undimmed.
  */
 :root[data-kb-smoke-held] .kb-glass-page .kb-smoke:not(.kb-glass-menu .kb-smoke) > .kb-smoke-layers,

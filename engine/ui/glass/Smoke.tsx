@@ -44,7 +44,7 @@ import { surfaceCalm } from './apply.ts';
 import { CalmScope, useCalmRegions } from './Calm.tsx';
 import { FIELD_PLACED, useFieldEnv, useFieldMasks } from './field.ts';
 import { fixedAncestor, frameOf } from './smoke-frame.ts';
-import { smokeClock } from './smoke-hold.ts';
+import { driftOffset, smokeClock, useSmokeHeld } from './smoke-hold.ts';
 
 /** The player's smoke preference (Settings, Accessibility). */
 export type SmokeLevel = 'full' | 'low' | 'off';
@@ -137,6 +137,15 @@ export function Smoke({ surface, level: asked, children, holder }: SmokeProps) {
    * A layer not drawn is forgotten, so one that comes back (smoke back from Off, a width class crossed) is read afresh.
    */
   const born = useRef(new Map<string, number>());
+  /*
+   * A held layer is drawn where the drift stood, with no animation and so no compositor layer of its own (smoke-hold.ts, #1505). When the hold ends the animation is drawn
+   * again from that frame: the births are read afresh, and the clock having stood still, the phase they give is the one the layer stood at.
+   */
+  const held = useSmokeHeld();
+  const wasHeld = useRef(false);
+  if (wasHeld.current && !held) born.current.clear();
+  wasHeld.current = held;
+  const clock = held ? smokeClock() : 0;
   /* The layers in runs: those lit from the top stand together under the top light's envelope, in the field's order (the guard composites them in it). */
   const groups = layers.reduce<{ key: string; top: boolean; items: { layer: FieldLayer; i: number }[] }[]>((out, layer, i) => {
     const top = layer.lit === 'top';
@@ -173,6 +182,8 @@ export function Smoke({ surface, level: asked, children, holder }: SmokeProps) {
                 '--kb-field-seconds': `${seconds}s`,
                 '--kb-field-travel': `${travel / at.zoom}px`,
                 '--kb-field-delay': `-${born.current.get(key)! % (2 * seconds)}s`,
+                /* The frame a held layer stands at; base.css draws it only while the smoke is held. */
+                ...(held ? { '--kb-field-still': `translateX(${Math.round(-driftOffset(seconds, travel, clock) / at.zoom * 1000) / 1000 || 0}px)` } : {}),
                 /* A layer inside the top light's element is placed by that element; any other is placed by its own window's place. */
                 ...(group.top ? {} : { '--kb-field-x': `${-at.x}px`, '--kb-field-y': `${-at.y}px` }),
               } as CSSProperties;

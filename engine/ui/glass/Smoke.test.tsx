@@ -16,6 +16,7 @@ import type { FieldLayer, GlassTheme, LayerColor } from '../types.ts';
 import { fieldMasks, GRACE_MS, type LoadMask } from './field.ts';
 import { Page } from './Page.tsx';
 import { Smoke } from './Smoke.tsx';
+import { holdSmoke, smokeClock } from './smoke-hold.ts';
 
 const shape = (seed: number, seconds = 28, travel = 120, lit: FieldLayer['lit'] = 'floor'): FieldLayer => ({
   kind: 'soft', lit, scale: [1, 2], seed, cut: [0.3, 0.8], reach: 0.5, base: 0.1, max: 0.5, drift: { seconds, travel },
@@ -527,6 +528,67 @@ describe('the drift clock', () => {
       await new Promise((r) => requestAnimationFrame(() => r(null)));
     });
     expect(mediaCalls - before).toBeLessThanOrEqual(1);
+  });
+});
+
+/*
+ * A paused animation keeps its layer on the GPU (#1505), so a held layer has no animation: it stands where the drift was (`--kb-field-still`, which base.css
+ * draws only while the root is held), and when the hold ends it draws the animation again from that frame.
+ */
+describe('a held smoke', () => {
+  /* A hold a failed test left standing is let go, so it does not stop the next one's clock. */
+  let release = () => {};
+  afterEach(() => { release(); release = () => {}; });
+  const still = (el: HTMLElement) => el.style.getPropertyValue('--kb-field-still');
+  const delays = (c: HTMLElement) => layers(c).map((e) => e.style.getPropertyValue('--kb-field-delay'));
+  /* The page's time such that the smoke's clock reads `seconds`: the clock is the page's time less every hold so far, which an earlier test may have left. */
+  const clockAt = (now: ReturnType<typeof vi.spyOn>, seconds: number) => {
+    now.mockReturnValue(0);
+    const spent = -smokeClock() * 1000;
+    now.mockReturnValue(spent + seconds * 1000);
+  };
+
+  it('hands each layer the frame the drift stands at while held, and none while it runs', async () => {
+    const now = vi.spyOn(performance, 'now');
+    clockAt(now, 14);
+    const { container } = render(inWorld(<Smoke surface="hud" />));
+    await ready();
+    expect(layers(container).map(still)).toEqual(['', '', '']);
+    act(() => { release = holdSmoke(); });
+    /* 14s into a 28s run there and back is halfway along the 120px; the 40s layer is 14/40 of the way along its 90px, short of halfway by the curve. */
+    expect(still(layers(container)[0]!)).toBe('translateX(-60px)');
+    const second = Number.parseFloat(still(layers(container)[1]!).slice('translateX('.length));
+    expect(second).toBeLessThan(0);
+    expect(second).toBeGreaterThan(-45);
+    act(() => { release(); });
+    expect(layers(container).map(still)).toEqual(['', '', '']);
+  });
+
+  it('draws a window that mounts while held at the same frame as one that was there', async () => {
+    const now = vi.spyOn(performance, 'now');
+    clockAt(now, 14);
+    const first = render(inWorld(<Smoke surface="hud" />));
+    await ready();
+    act(() => { release = holdSmoke(); });
+    const second = render(inWorld(<Smoke surface="hand" />));
+    await ready();
+    expect(layers(second.container).map(still)).toEqual(layers(first.container).map(still));
+    act(() => { release(); });
+  });
+
+  it('draws the animation again from the frame it stood at when the hold ends, not from where the layer was born', async () => {
+    const now = vi.spyOn(performance, 'now');
+    clockAt(now, 5);
+    const { container } = render(inWorld(<Smoke surface="hud" />));
+    await ready();
+    expect(delays(container)).toEqual(['-5s', '-5s', '-5s']);
+    clockAt(now, 20);
+    const pageTime = performance.now();
+    act(() => { release = holdSmoke(); });
+    /* Held for 30s: the clock stands at 20s while the page's time goes on. */
+    now.mockReturnValue(pageTime + 30_000);
+    act(() => { release(); });
+    expect(delays(container)).toEqual(['-20s', '-20s', '-20s']);
   });
 });
 
