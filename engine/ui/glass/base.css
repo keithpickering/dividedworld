@@ -91,11 +91,19 @@
 
 /*
  * The layers lit from the top (Smoke.tsx) stand in this element: the field's window in the viewport's coordinates, placed as a
- * layer is (--kb-field-x, --kb-field-y), with the top light's envelope across the width as its static mask, so the haze slides
- * through a light that stays put. The envelope is a gaussian in a few stops (the mask's color is the ground's, only its alpha counts, so no literal stands in the engine): 1 at the light's place (`--kb-top-at`, 0 to 1), and
+ * layer is (--kb-field-x, --kb-field-y), with the top light's envelope across the width, so the haze slides through a light that stays
+ * put. The envelope is a gaussian in a few stops (the color is the ground's, only its alpha counts, so no literal stands in the engine): 1 at the light's place (`--kb-top-at`, 0 to 1), and
  * exp(-d^2) at d half-widths (`--kb-top-spread`) to either side, d = 0.5, 1, 1.5, 2. Below 600px Smoke.tsx hands over neither
- * number, the declaration is invalid at computed-value time, and there is no mask: the light spans the width. The mask does not
+ * number, the declaration is invalid at computed-value time, and there is no envelope: the light spans the width. It does not
  * repeat, so the layers' travel past the element's right edge is cut at it, as the viewport cuts it.
+ *
+ * The envelope is drawn as a veil, not as a mask on this element (#1505). A mask on a group of layers makes the group a render
+ * surface: every frame the drifting layers are drawn into an offscreen of the window's size and that is drawn through the mask, a
+ * pass and a layer more than main's haze paid at rest. A veil is the envelope's complement: the ground's own color, opaque where the
+ * light is not (1 - the envelope's alpha) and clear at its place, laid over the layers. Over the opaque ground that is the same pixel:
+ * ground * (1 - a * E) + ink * a * E, either way, for a layer's alpha a and the envelope E. It is only so where nothing the
+ * veil must not hide lies under it but the ground, so Smoke.tsx marks the veil (`data-kb-veil`) on the first group of the field, and a
+ * top group after a floor layer keeps the mask.
  */
 .kb-smoke-top {
   position: absolute;
@@ -111,10 +119,20 @@
   --kb-top-hi0: calc((var(--kb-top-at) + var(--kb-top-spread)) * 100%);
   --kb-top-hi1: calc((var(--kb-top-at) + 1.5 * var(--kb-top-spread)) * 100%);
   --kb-top-hi2: calc((var(--kb-top-at) + 2 * var(--kb-top-spread)) * 100%);
+}
+
+.kb-smoke-top:not([data-kb-veil]) {
   -webkit-mask-image: linear-gradient(to right, transparent var(--kb-top-lo2), color-mix(in srgb, var(--kb-glass-ground) 1.8%, transparent) var(--kb-top-lo2), color-mix(in srgb, var(--kb-glass-ground) 10.5%, transparent) var(--kb-top-lo1), color-mix(in srgb, var(--kb-glass-ground) 37%, transparent) var(--kb-top-lo0), color-mix(in srgb, var(--kb-glass-ground) 78%, transparent) var(--kb-top-lom), color-mix(in srgb, var(--kb-glass-ground) 100%, transparent) var(--kb-top-mid), color-mix(in srgb, var(--kb-glass-ground) 78%, transparent) var(--kb-top-hip), color-mix(in srgb, var(--kb-glass-ground) 37%, transparent) var(--kb-top-hi0), color-mix(in srgb, var(--kb-glass-ground) 10.5%, transparent) var(--kb-top-hi1), color-mix(in srgb, var(--kb-glass-ground) 1.8%, transparent) var(--kb-top-hi2), transparent var(--kb-top-hi2));
   mask-image: linear-gradient(to right, transparent var(--kb-top-lo2), color-mix(in srgb, var(--kb-glass-ground) 1.8%, transparent) var(--kb-top-lo2), color-mix(in srgb, var(--kb-glass-ground) 10.5%, transparent) var(--kb-top-lo1), color-mix(in srgb, var(--kb-glass-ground) 37%, transparent) var(--kb-top-lo0), color-mix(in srgb, var(--kb-glass-ground) 78%, transparent) var(--kb-top-lom), color-mix(in srgb, var(--kb-glass-ground) 100%, transparent) var(--kb-top-mid), color-mix(in srgb, var(--kb-glass-ground) 78%, transparent) var(--kb-top-hip), color-mix(in srgb, var(--kb-glass-ground) 37%, transparent) var(--kb-top-hi0), color-mix(in srgb, var(--kb-glass-ground) 10.5%, transparent) var(--kb-top-hi1), color-mix(in srgb, var(--kb-glass-ground) 1.8%, transparent) var(--kb-top-hi2), transparent var(--kb-top-hi2));
   -webkit-mask-repeat: no-repeat;
   mask-repeat: no-repeat;
+}
+
+.kb-smoke-top[data-kb-veil]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to right, color-mix(in srgb, var(--kb-glass-ground) 100%, transparent) var(--kb-top-lo2), color-mix(in srgb, var(--kb-glass-ground) 98.2%, transparent) var(--kb-top-lo2), color-mix(in srgb, var(--kb-glass-ground) 89.5%, transparent) var(--kb-top-lo1), color-mix(in srgb, var(--kb-glass-ground) 63%, transparent) var(--kb-top-lo0), color-mix(in srgb, var(--kb-glass-ground) 22%, transparent) var(--kb-top-lom), color-mix(in srgb, var(--kb-glass-ground) 0%, transparent) var(--kb-top-mid), color-mix(in srgb, var(--kb-glass-ground) 22%, transparent) var(--kb-top-hip), color-mix(in srgb, var(--kb-glass-ground) 63%, transparent) var(--kb-top-hi0), color-mix(in srgb, var(--kb-glass-ground) 89.5%, transparent) var(--kb-top-hi1), color-mix(in srgb, var(--kb-glass-ground) 98.2%, transparent) var(--kb-top-hi2), color-mix(in srgb, var(--kb-glass-ground) 100%, transparent) var(--kb-top-hi2));
 }
 
 /* A layer inside it is placed by it, and drifts by its own transform as any layer does. */

@@ -261,6 +261,22 @@ describe('Smoke', () => {
       expect(layers(container)).toHaveLength(2);
     });
 
+    it('lays the envelope as a veil on a top group that is the field\'s first, and keeps the mask on one that comes after a floor layer', async () => {
+      const first = render(view(<Smoke surface="hud" />));
+      await ready();
+      expect(wrapper(first.container)).toHaveAttribute('data-kb-veil', '');
+      first.unmount();
+      /* A floor layer before the top ones: a veil would hide it, so that group keeps its mask. */
+      const after = {
+        ...glass,
+        smoke: { ...glass.smoke, field: { layers: [shape(9, 60, 60, 'floor'), shape(3, 28, 120, 'top'), shape(7, 40, 90, 'top')], lights: LIGHTS } },
+      } as unknown as GlassTheme;
+      const late = render(<KayfaProvider value={{ ui: { glass: after } } as unknown as Kayfa}><Smoke surface="hud" /></KayfaProvider>);
+      await ready();
+      expect(wrapper(late.container)).not.toBeNull();
+      expect(wrapper(late.container)).not.toHaveAttribute('data-kb-veil');
+    });
+
     it('draws no wrapper where no layer is lit from the top', async () => {
       const { container } = render(inWorld(<Smoke surface="hud" />));
       await ready();

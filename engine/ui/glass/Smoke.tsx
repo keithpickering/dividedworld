@@ -154,7 +154,7 @@ export function Smoke({ surface, level: asked, children, holder }: SmokeProps) {
       {recipe && level !== 'off' ? (
         /* Marked drawn once every layer has its raster, so a measurement of the smoke (e2e/glass-text.spec.ts) reads it and not the ground alone. */
         <div className="kb-smoke-layers" data-kb-smoke={surfaces[surface]} data-kb-drawn={layers.every((_, i) => urls[i]) ? '' : undefined}>
-          {groups.map((group) => {
+          {groups.map((group, g) => {
             const els = group.items.map(({ layer, i }) => {
               const url = urls[i];
               const key = `${isNarrow ? 'n' : 'w'}${i}`;
@@ -181,8 +181,10 @@ export function Smoke({ surface, level: asked, children, holder }: SmokeProps) {
             if (!group.top) return <Fragment key={group.key}>{els}</Fragment>;
             /*
              * The layers lit from the top stand in one element the size of the field's window, in the viewport's coordinates, whose static
-             * mask is the top light's envelope across the width: the haze slides through a light that stays put. Below 600px the light spans
-             * the width, so the element is given no place for its light and base.css draws no mask.
+             * envelope is the top light's across the width: the haze slides through a light that stays put. Below 600px the light spans
+             * the width, so the element is given no place for its light and base.css draws no envelope. The first group's envelope is a
+             * veil over the layers and not a mask on the group (`data-kb-veil`, base.css: a mask makes a render surface the haze pays for
+             * every frame it drifts); a top group after a floor layer keeps the mask, which hides nothing but its own layers.
              */
             const style = {
               width: `${env.view.width / at.zoom}px`,
@@ -191,7 +193,7 @@ export function Smoke({ surface, level: asked, children, holder }: SmokeProps) {
               '--kb-field-y': `${-at.y}px`,
               ...(isNarrow || !topLight ? {} : { '--kb-top-at': topLight.at, '--kb-top-spread': topLight.spread }),
             } as CSSProperties;
-            return <div key={group.key} className="kb-smoke-top" style={style}>{els}</div>;
+            return <div key={group.key} className="kb-smoke-top" data-kb-veil={g === 0 ? '' : undefined} style={style}>{els}</div>;
           })}
         </div>
       ) : null}
