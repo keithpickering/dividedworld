@@ -35,7 +35,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { readPack, layPack } from './acceptance.mjs';
 
@@ -120,7 +120,8 @@ export function parseJunit(xml, file, specText = '') {
   const cases = [];
   const suites = [];
   let cur = null;
-  const TAG = /<(\/?)(testsuite|testcase|failure|error|skipped)\b([^>]*?)(\/?)>/g;
+  /* An attribute's quoted value may hold a `>` (node writes it unescaped), so the tag ends at the first `>` outside quotes. */
+  const TAG = /<(\/?)(testsuite|testcase|failure|error|skipped)\b((?:[^>"]|"[^"]*")*?)(\/?)>/g;
   for (const m of xml.matchAll(TAG)) {
     const [, close, tag, rest, self] = m;
     if (tag === 'testsuite') {
@@ -234,8 +235,41 @@ export function parseSqlReport(text, file) {
 
 /* ---- The run. ---- */
 
-const run = (cmd, args, cwd, env = {}) =>
-  spawnSync(cmd, args, { cwd, env: { ...process.env, ...env }, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, timeout: RUN_TIMEOUT_MS });
+/** Children in flight, each the leader of its own process group, so a signal or a timeout reaches what they started too. */
+const live = new Set();
+const killGroup = (child, signal = 'SIGKILL') => {
+  try { process.kill(-child.pid, signal); } catch { /* already gone */ }
+};
+/** Cleanups to run if the process is signalled: the worktree's removal. */
+const cleanups = new Set();
+
+/** Run a command to its end; the result is spawnSync's shape. A run past `timeout` has its whole group killed. */
+const run = (cmd, args, cwd, env = {}, timeout = RUN_TIMEOUT_MS) =>
+  new Promise((resolve) => {
+    const child = spawn(cmd, args, { cwd, env: { ...process.env, ...env }, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    live.add(child);
+    let stdout = '';
+    let stderr = '';
+    let error = null;
+    child.stdout.setEncoding('utf8').on('data', (d) => { if (stdout.length < 64 * 1024 * 1024) stdout += d; });
+    child.stderr.setEncoding('utf8').on('data', (d) => { if (stderr.length < 64 * 1024 * 1024) stderr += d; });
+    const timer = setTimeout(() => { error = new Error(`killed after ${timeout / 1000} s`); killGroup(child); }, timeout);
+    child.on('error', (e) => { error = e; });
+    child.on('close', (status, signal) => {
+      clearTimeout(timer);
+      live.delete(child);
+      killGroup(child); // whatever the child left behind in its group
+      resolve({ status, signal, stdout, stderr, error });
+    });
+  });
+
+/** Leave on a signal: kill every group, run the cleanups, exit with the conventional status. */
+export function leave(code) {
+  for (const child of live) killGroup(child);
+  for (const fn of [...cleanups]) { try { fn(); } catch { /* best effort */ } }
+  process.exit(code);
+}
+
 const tail = (r) => firstLine(`${r.error ? `${r.error.message}\n` : ''}${r.stderr ?? ''}`.trim().split('\n').slice(-1)[0]) || `exit ${r.status ?? r.signal}`;
 
 /** The runner of an acceptance test file, by its name. */
@@ -248,23 +282,23 @@ export function runnerOf(file) {
 }
 
 /** Run one file with its runner in `wt`; its cases, or one not-red case if the runner left no report. */
-function runFile(file, wt, reports, n) {
+async function runFile(file, wt, reports, n) {
   const kind = runnerOf(file);
   const out = path.join(reports, `${n}.${kind === 'node' ? 'xml' : 'json'}`);
   let r;
   let parse;
   if (kind === 'node') {
     const spec = path.join(reports, `${n}.spec.txt`);
-    r = run(process.execPath, ['--experimental-strip-types', '--no-warnings=ExperimentalWarning', '--test', '--test-reporter=junit', `--test-reporter-destination=${out}`, '--test-reporter=spec', `--test-reporter-destination=${spec}`, file], wt);
+    r = await run(process.execPath, ['--experimental-strip-types', '--no-warnings=ExperimentalWarning', '--test', '--test-reporter=junit', `--test-reporter-destination=${out}`, '--test-reporter=spec', `--test-reporter-destination=${spec}`, file], wt);
     parse = (text) => parseJunit(text, file, fs.existsSync(spec) ? fs.readFileSync(spec, 'utf8') : '');
   } else if (kind === 'vitest') {
-    r = run('npx', ['vitest', 'run', file, '--reporter=json', `--outputFile=${out}`], wt);
+    r = await run('npx', ['vitest', 'run', file, '--reporter=json', `--outputFile=${out}`], wt);
     parse = (text) => parseVitestJson(text, file);
   } else if (kind === 'e2e') {
-    r = run(process.execPath, ['tools/test-e2e.mjs', file, '--reporter=json'], wt, { PLAYWRIGHT_JSON_OUTPUT_NAME: out });
+    r = await run(process.execPath, ['tools/test-e2e.mjs', file, '--reporter=json'], wt, { PLAYWRIGHT_JSON_OUTPUT_NAME: out });
     parse = (text) => parsePlaywrightJson(text, file);
   } else {
-    r = run(process.execPath, ['tools/test-sql.mjs', path.posix.basename(file), `--report=${out}`], wt);
+    r = await run(process.execPath, ['tools/test-sql.mjs', path.posix.basename(file), `--report=${out}`], wt);
     parse = (text) => parseSqlReport(text, file);
   }
   if (!fs.existsSync(out)) return [noReport(file, tail(r))];
@@ -294,7 +328,7 @@ export function typeErrorsByFile(output) {
  * or null for none. Returns { ok, verdicts, problems }; `log` receives each line.
  * @param {{ base: string, packs: string[], typecheck?: string[] | null, root?: string, log?: (line: string) => void }} o
  */
-export function checkRed({ base, packs, typecheck = ['npm', 'run', 'typecheck'], root = ROOT, log = console.log }) {
+export async function checkRed({ base, packs, typecheck = ['npm', 'run', 'typecheck'], root = ROOT, log = console.log }) {
   const problems = [];
   const tests = [];
   for (const pack of packs) {
@@ -303,17 +337,28 @@ export function checkRed({ base, packs, typecheck = ['npm', 'run', 'typecheck'],
   }
   if (!tests.length) return { ok: false, verdicts: [], problems: ['the packs lay no acceptance test, so nothing is proven red'] };
 
+  /* The base is resolved first, to a commit, so that a name that starts with `-` is never an option to git. */
+  const rev = spawnSync('git', ['rev-parse', '--verify', '--quiet', '--end-of-options', `${base}^{commit}`], { cwd: root, encoding: 'utf8' });
+  if (rev.status !== 0 || !rev.stdout.trim()) return { ok: false, verdicts: [], problems: [`--base ${JSON.stringify(base)} is not a commit of this repository`] };
+  const commit = rev.stdout.trim();
+
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'acceptance-red-'));
   const wt = path.join(scratch, 'tree');
   let added = false;
+  const cleanup = () => {
+    if (added) spawnSync('git', ['worktree', 'remove', '--force', wt], { cwd: root });
+    spawnSync('git', ['worktree', 'prune'], { cwd: root });
+    fs.rmSync(scratch, { recursive: true, force: true });
+  };
+  cleanups.add(cleanup);
   try {
-    const add = spawnSync('git', ['worktree', 'add', '--detach', wt, base], { cwd: root, encoding: 'utf8' });
+    const add = spawnSync('git', ['worktree', 'add', '--detach', wt, commit], { cwd: root, encoding: 'utf8' });
     if (add.status !== 0) return { ok: false, verdicts: [], problems: [`git worktree add ${base} failed: ${firstLine(add.stderr)}`] };
     added = true;
-    fs.symlinkSync(path.join(root, 'node_modules'), path.join(wt, 'node_modules'), 'dir');
+    linkModules(root, wt);
     for (const pack of packs) for (const t of layPack(pack, wt)) log(`  laid  ${t}`);
     if (typecheck) {
-      const tc = run(typecheck[0], typecheck.slice(1), wt);
+      const tc = await run(typecheck[0], typecheck.slice(1), wt);
       if (tc.status !== 0) {
         const byFile = typeErrorsByFile(`${tc.stdout ?? ''}\n${tc.stderr ?? ''}`);
         if (byFile.length) for (const f of byFile) problems.push(`type error in ${f.file} (${f.count}): ${f.first}`);
@@ -323,7 +368,8 @@ export function checkRed({ base, packs, typecheck = ['npm', 'run', 'typecheck'],
     }
     const reports = path.join(scratch, 'reports');
     fs.mkdirSync(reports);
-    const cases = tests.flatMap((file, n) => runFile(file, wt, reports, n));
+    const cases = [];
+    for (const [n, file] of tests.entries()) cases.push(...(await runFile(file, wt, reports, n)));
     const { ok, verdicts } = judge(cases);
     for (const v of verdicts) log(`  ${v.ok ? 'PASS' : 'FAIL'}  ${v.verdict.padEnd(7)}  ${v.file} :: ${v.name}${v.ok ? '' : `\n          ${v.why}`}`);
     return { ok, verdicts, problems };
@@ -331,14 +377,30 @@ export function checkRed({ base, packs, typecheck = ['npm', 'run', 'typecheck'],
     problems.push(e.message);
     return { ok: false, verdicts: [], problems };
   } finally {
-    if (added) spawnSync('git', ['worktree', 'remove', '--force', wt], { cwd: root });
-    spawnSync('git', ['worktree', 'prune'], { cwd: root });
-    fs.rmSync(scratch, { recursive: true, force: true });
+    cleanup();
+    cleanups.delete(cleanup);
+  }
+}
+
+/** Where the runners write their caches: they get a directory of their own in the worktree, never the repository's. */
+export const CACHE_DIRS = ['.vite', '.vite-temp', '.vitest-cache'];
+
+/**
+ * The worktree's node_modules: a real directory, each top-level entry of the repository's symlinked in except the cache
+ * directories, so a runner that writes a cache through it writes into the worktree and not into the repository.
+ */
+export function linkModules(root, wt) {
+  const from = path.join(root, 'node_modules');
+  const to = path.join(wt, 'node_modules');
+  fs.mkdirSync(to);
+  for (const name of fs.readdirSync(from)) {
+    if (CACHE_DIRS.includes(name)) continue;
+    fs.symlinkSync(path.join(from, name), path.join(to, name));
   }
 }
 
 /** `--base <ref>`, `--typecheck=<script | none>`, the rest packs. */
-export function parseArgs(argv) {
+export function parseArgs(argv, root = ROOT) {
   let base = null;
   let typecheck = ['npm', 'run', 'typecheck'];
   const packs = [];
@@ -348,6 +410,10 @@ export function parseArgs(argv) {
     else if (a.startsWith('--base=')) base = a.slice(7);
     else if (a.startsWith('--typecheck=')) {
       const v = a.slice(12);
+      if (v !== 'none') {
+        const scripts = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).scripts ?? {};
+        if (!/^[\w:.-]+$/.test(v) || !Object.hasOwn(scripts, v)) throw new Error(`--typecheck=${v}: not "none" and not a script of package.json`);
+      }
       typecheck = v === 'none' ? null : ['npm', 'run', v];
     } else if (a.startsWith('--')) throw new Error(`unknown option ${a}`);
     else packs.push(a);
@@ -364,7 +430,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
     console.error(e.message);
     process.exit(2);
   }
-  const r = checkRed(args);
+  process.on('SIGINT', () => leave(130));
+  process.on('SIGTERM', () => leave(143));
+  const r = await checkRed(args);
   for (const p of r.problems) console.error(`  PROBLEM  ${p}`);
   const bad = r.verdicts.filter((v) => !v.ok).length;
   console.log(`\nacceptance red on ${args.base}: ${r.verdicts.length} case(s), ${bad} not as required${r.problems.length ? `, ${r.problems.length} problem(s)` : ''}`);

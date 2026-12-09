@@ -10,10 +10,10 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
-  judge, parseJunit, parseVitestJson, parsePlaywrightJson, parseSqlReport, parseArgs, runnerOf, typeErrorsByFile, checkRed,
+  judge, parseJunit, parseVitestJson, parsePlaywrightJson, parseSqlReport, parseArgs, runnerOf, typeErrorsByFile, checkRed, linkModules, CACHE_DIRS,
 } from './check-acceptance-red.mjs';
 
 let pass = 0;
@@ -189,7 +189,7 @@ Error: x
   const pack = path.join(here, 'tools/fixtures/acceptance-red/good');
   const quiet = [];
   const started = Date.now();
-  const good = checkRed({ base: 'HEAD', packs: [pack], typecheck: null, root: here, log: (l) => quiet.push(l) });
+  const good = await checkRed({ base: 'HEAD', packs: [pack], typecheck: null, root: here, log: (l) => quiet.push(l) });
   check('end to end: the stub that throws "not built" and its test pass the check on HEAD', good.ok && good.verdicts.length === 2
     && good.verdicts.some((v) => v.name === 'probe answers 42' && v.verdict === 'red') && good.verdicts.some((v) => v.name.includes('[holds]') && v.verdict === 'green'),
   JSON.stringify(good) + quiet.join('\n'));
@@ -202,18 +202,68 @@ Error: x
   m.files = m.files.filter((e) => e.kind !== 'stub');
   fs.writeFileSync(path.join(bare, 'manifest.json'), JSON.stringify(m));
   const lines = [];
-  const bad = checkRed({ base: 'HEAD', packs: [bare], typecheck: null, root: here, log: (l) => lines.push(l) });
+  const bad = await checkRed({ base: 'HEAD', packs: [bare], typecheck: null, root: here, log: (l) => lines.push(l) });
   check('end to end: the same pack with its stub left out fails the check, on the missing module', !bad.ok && bad.verdicts.length > 0 && bad.verdicts.every((v) => v.verdict === 'not-red' && !v.ok)
     && /ERR_MODULE_NOT_FOUND|Cannot find module/.test(bad.verdicts[0].why), JSON.stringify(bad.verdicts));
   check('end to end: the worktree is gone after a failing run', worktrees() === before && !fs.readdirSync(os.tmpdir()).some((d) => d.startsWith('acceptance-red-') && fs.existsSync(path.join(os.tmpdir(), d, 'tree'))));
   console.log(`  (both runs took ${((Date.now() - started) / 1000).toFixed(1)} s)`);
 
   /* The type check: a failing one stops the run by file, before any test runs, and the worktree is still gone. */
-  const tcFail = checkRed({ base: 'HEAD', packs: [pack], typecheck: [process.execPath, '-e', "console.log(\"engine/x.ts(3,5): error TS2322: Type 'a' is not assignable to 'b'.\"); process.exit(2)"], root: here, log: () => {} });
+  const tcFail = await checkRed({ base: 'HEAD', packs: [pack], typecheck: [process.execPath, '-e', "console.log(\"engine/x.ts(3,5): error TS2322: Type 'a' is not assignable to 'b'.\"); process.exit(2)"], root: here, log: () => {} });
   check('poison: a type error fails the run, by file, and no test ran', !tcFail.ok && tcFail.verdicts.length === 0 && tcFail.problems.length === 1 && tcFail.problems[0].includes('engine/x.ts'), JSON.stringify(tcFail));
   check('the worktree is gone after a type error too', worktrees() === before);
-  const noRef = checkRed({ base: 'no-such-ref-anywhere', packs: [pack], typecheck: null, root: here, log: () => {} });
+  const noRef = await checkRed({ base: 'no-such-ref-anywhere', packs: [pack], typecheck: null, root: here, log: () => {} });
   check('a base ref that does not exist fails the run, leaving no worktree', !noRef.ok && noRef.problems[0].includes('no-such-ref-anywhere') && worktrees() === before, JSON.stringify(noRef));
+
+  /* ---- fixes from review ---- */
+  /* A `>` inside an attribute (node writes it unescaped) must not end the tag early and hide the message. */
+  const gt = `<testsuites>\n\t<testcase name="uses &lt;x&gt;" classname="test" failure="Cannot find module <x> bad">\n\t\t<failure type="testCodeFailure" message="Cannot find module <x> bad">\nE\n\t\t</failure>\n\t</testcase>\n</testsuites>`;
+  const gc = parseJunit(gt, F);
+  check('poison: "Cannot find module <x> bad" (a > inside the attribute) is read whole, and is not red', gc.length === 1 && gc[0].error === 'Cannot find module <x> bad' && verdictOf(gc).verdict === 'not-red', JSON.stringify(gc));
+
+  /* The worktree's node_modules is a directory of links, with none for the caches, so a runner cannot write into the repository's. */
+  const fakeRoot = path.join(scratch, 'fakeroot');
+  const fakeWt = path.join(scratch, 'fakewt');
+  fs.mkdirSync(path.join(fakeRoot, 'node_modules', 'pkg'), { recursive: true });
+  for (const d of [...CACHE_DIRS, '.bin']) fs.mkdirSync(path.join(fakeRoot, 'node_modules', d));
+  fs.mkdirSync(fakeWt);
+  linkModules(fakeRoot, fakeWt);
+  const nm = path.join(fakeWt, 'node_modules');
+  check('node_modules in the worktree is a real directory, linking every entry but the cache directories', fs.lstatSync(nm).isDirectory() && !fs.lstatSync(nm).isSymbolicLink()
+    && fs.lstatSync(path.join(nm, 'pkg')).isSymbolicLink() && fs.lstatSync(path.join(nm, '.bin')).isSymbolicLink() && CACHE_DIRS.every((d) => !fs.existsSync(path.join(nm, d))), fs.readdirSync(nm).join());
+  const repoNm = path.join(here, 'node_modules');
+  const mtimes = () => CACHE_DIRS.map((d) => (fs.existsSync(path.join(repoNm, d)) ? fs.statSync(path.join(repoNm, d)).mtimeMs : null)).join();
+  const mBefore = mtimes();
+  await checkRed({ base: 'HEAD', packs: [pack], typecheck: null, root: here, log: () => {} });
+  check('an end-to-end run leaves the repository\'s node_modules caches untouched', mtimes() === mBefore, `${mBefore} -> ${mtimes()}`);
+
+  /* Option injection. */
+  const dash = await checkRed({ base: '--output=/tmp/should-not-exist', packs: [pack], typecheck: null, root: here, log: () => {} });
+  check('poison: a --base that starts with "-" is refused before git sees it as an option', !dash.ok && /not a commit/.test(dash.problems[0]) && !fs.existsSync('/tmp/should-not-exist') && worktrees() === before, JSON.stringify(dash));
+  const tcThrows = (v) => { try { parseArgs(['--base', 'HEAD', `--typecheck=${v}`, 'p'], here); return false; } catch { return true; } };
+  check('poison: --typecheck must be "none" or a script of package.json', tcThrows('--prefix=/tmp') && tcThrows('no-such-script') && tcThrows('typecheck; id') && tcThrows('') && !tcThrows('typecheck') && !tcThrows('none'));
+
+  /* A SIGTERM: exit 143, the worktree gone, and no child left (a test that hangs is the child). */
+  const hang = path.join(scratch, 'hang');
+  fs.cpSync(pack, hang, { recursive: true });
+  fs.writeFileSync(path.join(hang, 'files/tools/acceptance-red-probe/probe.acceptance.test.ts'),
+    "import test from 'node:test';\nimport fs from 'node:fs';\ntest('hangs', async () => {\n  fs.writeFileSync(process.env.ACCEPTANCE_RED_HANG_FILE!, String(process.pid));\n  await new Promise(() => setInterval(() => {}, 1000));\n});\n");
+  const pidFile = path.join(scratch, 'hang.pid');
+  const cli = spawn(process.execPath, [path.join(here, 'tools/check-acceptance-red.mjs'), '--base', 'HEAD', '--typecheck=none', hang], { cwd: here, env: { ...process.env, ACCEPTANCE_RED_HANG_FILE: pidFile }, stdio: 'ignore' });
+  const exited = new Promise((r) => cli.on('close', (code, sig) => r({ code, sig })));
+  const t0 = Date.now();
+  while (!fs.existsSync(pidFile) && Date.now() - t0 < 60_000) await new Promise((r) => setTimeout(r, 50));
+  await new Promise((r) => setTimeout(r, 200));
+  const hungPid = Number(fs.existsSync(pidFile) ? fs.readFileSync(pidFile, 'utf8') : 0);
+  cli.kill('SIGTERM');
+  const done = await Promise.race([exited, new Promise((r) => setTimeout(() => r({ code: 'still running' }), 30_000))]);
+  if (done.code === 'still running') { cli.kill('SIGKILL'); if (hungPid) try { process.kill(hungPid, 'SIGKILL'); } catch { /* gone */ } }
+  await new Promise((r) => setTimeout(r, 300));
+  /* A killed process nobody has reaped yet is a zombie: dead, though kill(pid, 0) still finds it. */
+  const alive = (pid) => { try { process.kill(pid, 0); } catch { return false; } try { return !/^\d+ \(.*\) Z/.test(fs.readFileSync(`/proc/${pid}/stat`, 'utf8')); } catch { return false; } };
+  check('SIGTERM during a run exits 143', hungPid > 0 && done.code === 143, JSON.stringify(done));
+  check('SIGTERM removes the worktree and its scratch directory', worktrees() === before && !fs.readdirSync(os.tmpdir()).some((d) => d.startsWith('acceptance-red-') && fs.existsSync(path.join(os.tmpdir(), d, 'tree'))));
+  check('SIGTERM leaves no child: the hanging test is dead', hungPid > 0 && !alive(hungPid), `pid ${hungPid}`);
 } finally {
   fs.rmSync(scratch, { recursive: true, force: true });
   spawnSync('git', ['worktree', 'prune'], { cwd: here });
