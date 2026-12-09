@@ -371,3 +371,10 @@ tiles over a `?` block; not on the mushroom), and so does the world a new width 
 walk and the first coin (section 11) is gone, and with it the countdown that timed it. Where no tile is open for a coin,
 none shows until one is, as before. Nothing else changes: the coin is collected and counted as in section 14, and the
 mushroom still waits for a press.
+
+## 17. A bump collects the coin above, 2026-12-09
+
+The owner asked that a coin on the tile just above a block be collected when that block is bumped from below, as a
+touch would collect it: counted, with its shine and sound, and a new coin placed elsewhere. Any block a mushroom can
+bump counts, plain or `?` (a coin never sits over a `?` block, section 11, so in play it is a plain one), and only the
+tile directly above the bumped block: a coin two tiles up, or over the next block along, stays.

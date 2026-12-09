@@ -11,6 +11,7 @@
  * - A coin is on the banner from the start, before any press (section 16), on a tile a mushroom can reach, clear of the banner's content and
  *   of the space over a `?` block; a moving mushroom that touches it collects it, it is counted, and another appears elsewhere: the first
  *   EASY_COINS of a game within a plain jump, the rest anywhere in open sky (section 14). Where no tile is open, none shows until one is.
+ *   A block bumped from below collects a coin on the tile just above it, as a touch would (section 17).
  * - The moment no mushroom is on the banner, the game is over: the count goes to 0, and a coin out of a plain jump's reach moves into it.
  *
  * Lengths in tiles, as body.ts gives them; a `Rect` is in the layer's px from its top left (BannerToyProps.clear). Pure: no DOM, no clock;
@@ -180,6 +181,7 @@ function once(w: World, r: Room, ev: Events): World {
   let next = w.next;
   const born: Mushroom[] = [];
   const kept: Mushroom[] = [];
+  const bumps: Cell[] = [];
   const out = (m: Mushroom) => m.body.mode !== 'gone';
   const playing = w.mushrooms.some(out);
   for (const m of w.mushrooms) {
@@ -188,6 +190,7 @@ function once(w: World, r: Room, ev: Events): World {
     if (!m.origin && m.body.mode === 'gone' && body.mode === 'standing' && w.mushrooms.some((x) => x !== m && out(x))) body = pressBody(body, l);
     if (bumped) {
       ev.bumped.push(bumped);
+      bumps.push(bumped);
       const cell = { col: bumped.col, row: bumped.row };
       if (l.tiles[cell.row]?.[cell.col] === 'question' && !spent.some((s) => same(s, cell))) {
         spent.push(cell);
@@ -294,10 +297,14 @@ function once(w: World, r: Room, ev: Events): World {
     world = keepCoinClear({ ...world, coins: 0 }, r);
   }
 
-  /* The coin: collected by a moving mushroom's touch, and placed again elsewhere; where there was none, placed as soon as a tile is open. */
+  /*
+   * The coin: collected by a moving mushroom's touch, or by a bump of the block just under its tile, and placed again elsewhere; where there
+   * was none, placed as soon as a tile is open.
+   */
   if (world.coin) {
     const c = world.coin;
-    const hit = world.mushrooms.some((m) => moving(m.body) && overlap({ x: m.body.x, y: m.body.y, width: BODY_W, height: BODY_H }, coinBox(c)));
+    const hit = bumps.some((b) => b.col === c.col && b.row + 1 === c.row)
+      || world.mushrooms.some((m) => moving(m.body) && overlap({ x: m.body.x, y: m.body.y, width: BODY_W, height: BODY_H }, coinBox(c)));
     if (hit) {
       ev.collected.push(c);
       world = { ...world, coins: world.coins + 1 };
