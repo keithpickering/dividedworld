@@ -100,6 +100,7 @@ try {
   refused('an e2e test outside e2e/ is refused', (m) => (entry(m, 'e2e/flow.acceptance.spec.ts').target = 'web/flow.acceptance.spec.ts'), 'web/flow.acceptance.spec.ts', 'target');
   refused('an SQL test without its number is refused', (m) => (entry(m, 'supabase/tests/0042-thing.holds.acceptance.sql').target = 'supabase/tests/thing.acceptance.sql'), 'supabase/tests/thing.acceptance.sql', 'target');
   refused('two entries with one target are refused', (m) => (entry(m, 'src/level.ts').target = 'src/level.acceptance.test.ts'), 'src/level.acceptance.test.ts', 'two entries');
+  refused('two tests with one base name are refused, by name', (m) => m.files.push({ source: 'files/src/level.acceptance.test.ts', target: 'other/level.acceptance.test.ts', task: '1', kind: 'test' }), 'other/level.acceptance.test.ts', 'base name');
   refused('a plan that does not exist is refused', (m) => (m.plan = 'docs/plans/none-plan.md'), 'docs/plans/none-plan.md', 'plan');
   refused('a boundary that is not task to string arrays is refused', (m) => (m.boundary = { 1: 'src/level.ts' }), 'task "1"', 'boundary');
 }
@@ -203,12 +204,20 @@ try {
   const am = `${dir}/amendments/01-a.acceptance.test.ts`;
   r = sel(`D\t${t}`);
   check('a deleted laid test is removed, with no amendment', r.removed.length === 1 && r.removed[0].pack === dir && r.removed[0].target === t && r.removed[0].amendment === false && r.amended.length === 0, JSON.stringify(r));
-  r = sel(`D\t${t}\nA\t${am}\nA\t${dir}/amendments/README.md`, () => '');
+  const readme = `# Amendments\n\n01 ${t} (Task 1): the test is dropped\n`;
+  const readOf = (text) => (p) => (p.endsWith('README.md') ? readme : text);
+  r = sel(`D\t${t}\nA\t${am}\nA\t${dir}/amendments/README.md`, readOf(''));
   check('the same with an empty amendment is amended, and removed with amendment true', r.amended.length === 1 && r.removed.length === 1 && r.removed[0].amendment === true, JSON.stringify(r));
-  r = sel(`D\t${t}\nA\t${am}`, () => 'not empty\n');
+  r = sel(`D\t${t}\nA\t${am}`, readOf('not empty\n'));
   check('a non-empty amendment does not excuse the removal', r.removed.length === 1 && r.removed[0].amendment === false, JSON.stringify(r));
   r = sel(`R100\t${t}\tsrc/elsewhere.ts`);
   check('a rename away from a laid test is removed', r.removed.length === 1 && r.removed[0].target === t && r.removed[0].amendment === false, JSON.stringify(r));
+  r = sel(`D\t${t}\nA\t${am}`, () => '');
+  check('an empty amendment whose README line is missing does not excuse the removal', r.removed[0].amendment === false, JSON.stringify(r));
+  const twoDirs = [mk(dir, [['src/a/x.acceptance.test.ts', 'test'], ['src/b/x.acceptance.test.ts', 'test']])];
+  const xam = `${dir}/amendments/01-x.acceptance.test.ts`;
+  const xr = packsFor(parseNameStatus(z('D\tsrc/b/x.acceptance.test.ts\nA\t' + xam)), twoDirs, (p) => (p.endsWith('README.md') ? '01 src/a/x.acceptance.test.ts (Task 1): a\n' : ''));
+  check('an empty amendment for one test does not excuse deleting another of the same base name', xr.removed.length === 1 && xr.removed[0].target === 'src/b/x.acceptance.test.ts' && xr.removed[0].amendment === false, JSON.stringify(xr));
   r = sel('D\tsrc/a.ts');
   check('deleting a stub is not a removal', r.removed.length === 0, JSON.stringify(r));
   r = sel('R100\tsrc/old.test.ts\tsrc/b.acceptance.test.ts');
@@ -250,6 +259,25 @@ try {
   let parsed = null;
   try { parsed = JSON.parse(ok.out); } catch {}
   check('select prints planned, laid and amended as JSON', ok.code === 0 && parsed && parsed.planned.join() === pdir && parsed.laid.join() === pdir && parsed.amended.length === 1 && parsed.amended[0].pack === pdir && parsed.amended[0].file === `${pdir}/amendments/01-level.acceptance.test.ts` && Array.isArray(parsed.removed) && parsed.removed.length === 0, ok.out);
+  /* A test deleted in a later commit is removed; an empty amendment with its README line in the same commit excuses it. */
+  const removedAt = (extra) => {
+    sh(['reset', '-q', '--hard', 'HEAD']);
+    fs.rmSync(path.join(base, laidTarget));
+    extra();
+    sh(['add', '-A']);
+    sh(['commit', '-qm', 'delete']);
+    const out = cli('select', '--base', 'HEAD~1');
+    sh(['reset', '-q', '--hard', 'HEAD~1']);
+    try { return JSON.parse(out.out); } catch { return { error: out.out }; }
+  };
+  const del = removedAt(() => {});
+  check('select reports a deleted laid test as removed, with no amendment', del.removed && del.removed.length === 1 && del.removed[0].pack === pdir && del.removed[0].target === laidTarget && del.removed[0].amendment === false, JSON.stringify(del));
+  const am = `02-${path.posix.basename(laidTarget)}`;
+  const excused = removedAt(() => {
+    fs.writeFileSync(path.join(base, pdir, 'amendments', am), '');
+    fs.writeFileSync(path.join(base, pdir, 'amendments/README.md'), `# Amendments\n\n02 ${laidTarget} (Task 1): dropped\n`);
+  });
+  check('select reports the removal with an empty amendment and its README line as excused, and amended', excused.removed && excused.removed.length === 1 && excused.removed[0].amendment === true && excused.amended.some((x) => x.file === `${pdir}/amendments/${am}`), JSON.stringify(excused));
   const bad = cli('select', '--base', '--output=x');
   check('select refuses a --base that looks like an option', bad.code !== 0 && !fs.existsSync(path.join(base, 'x')), bad.out);
   const missing = cli('select', '--base', 'no-such-ref');

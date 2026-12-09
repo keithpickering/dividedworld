@@ -51,6 +51,7 @@ export function readPack(dir, root = process.cwd()) {
   if (!Array.isArray(manifest.files)) fail('"files" must be an array');
   const filesDir = path.resolve(dir, 'files');
   const seen = new Set();
+  const testBases = new Set();
   manifest.files.forEach((entry, i) => {
     const name = `entry ${i} (${entry && entry.target})`;
     if (entry === null || typeof entry !== 'object') fail(`entry ${i} must be an object`);
@@ -75,6 +76,11 @@ export function readPack(dir, root = process.cwd()) {
     }
     if (seen.has(entry.target)) fail(`${name}: target is named by two entries`);
     seen.add(entry.target);
+    if (entry.kind === 'test') {
+      const base = path.posix.basename(entry.target);
+      if (testBases.has(base)) fail(`${name}: another test has the base name ${base}, and amendment files are named by base name`);
+      testBases.add(base);
+    }
   });
   return manifest;
 }
@@ -140,7 +146,9 @@ export function parseNameStatus(text) {
  * added (A) or renamed-in (R, C) manifest or `test` target. `amended` is each added amendment file with its
  * pack. `removed` is each `test` target the PR deletes (D) or renames away from, with `amendment: true` only
  * when the PR also adds the newest amendment for that target and it is empty (an empty amendment means
- * "removed", and the owner merges it). The acceptance workflow fails on any removal with `amendment: false`.
+ * "removed", and the owner merges it). An amendment pairs with a test only through the line of
+ * amendments/README.md for its NN, which must name the target; check-acceptance checks that a line exists
+ * for every amendment file and a file for every line, so packsFor only needs the line to pair. The acceptance workflow fails on any removal with `amendment: false`.
  * Only an amendment added in the same PR excuses a removal: an empty amendment merged earlier, with the
  * test deleted later, is still flagged, so the two land together.
  * `read(path)` returns an added file's text, and defaults to reading the working tree.
@@ -159,16 +167,28 @@ export function packsFor(changed, packs, read = (p) => fs.readFileSync(p, 'utf8'
     if (tests.some((f) => set.has(f.target))) laid.push(dir);
     const ams = added.filter((file) => file.startsWith(`${dir}/amendments/`) && file !== `${dir}/amendments/README.md`);
     for (const file of ams) amended.push({ pack: dir, file });
+    let readmeLines = [];
+    try {
+      readmeLines = read(`${dir}/amendments/README.md`)
+        .split('\n')
+        .map((l) => /^(\d+) (\S+) \(Task \S+\): \S/.exec(l))
+        .filter(Boolean)
+        .map((m) => ({ nn: m[1], target: m[2] }));
+    } catch {
+      /* no README: nothing pairs */
+    }
     for (const t of tests) {
       if (!gone.has(t.target)) continue;
-      const mine = ams
-        .map((file) => ({ file, m: /^(\d+)-(.*)$/.exec(path.posix.basename(file)) }))
-        .filter((x) => x.m && x.m[2] === path.posix.basename(t.target))
-        .sort((x, y) => Number(x.m[1]) - Number(y.m[1]));
+      /* The amendment pairs with its test through the README line for that NN, which must name this target. */
+      const nns = readmeLines
+        .filter((l) => l.target === t.target)
+        .map((l) => ({ nn: Number(l.nn), file: `${dir}/amendments/${l.nn}-${path.posix.basename(t.target)}` }))
+        .filter((x) => ams.includes(x.file))
+        .sort((x, y) => x.nn - y.nn);
       let amendment = false;
-      if (mine.length) {
+      if (nns.length) {
         try {
-          amendment = read(mine[mine.length - 1].file) === '';
+          amendment = read(nns[nns.length - 1].file) === '';
         } catch {
           amendment = false;
         }
