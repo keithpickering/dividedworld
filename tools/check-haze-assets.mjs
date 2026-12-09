@@ -25,7 +25,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { ENGINE_SOURCES, HAZE_DIR, RECORD, alphaCap, layersOf, sha256, sourceSlices, webpChunk } from './haze-assets.mjs';
+import { ENGINE_SOURCES, HAZE_DIR, LICENSES, RECORD, alphaCap, layersOf, sha256, sourceSlices, webpChunk } from './haze-assets.mjs';
 import { initWebp } from './webp-wasm.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -132,7 +132,7 @@ export async function loadRoot(root) {
     const dir = path.join(uiDir, HAZE_DIR);
     const record = readIf(path.join(dir, RECORD));
     const files = {};
-    if (fs.existsSync(dir)) for (const e of fs.readdirSync(dir, { withFileTypes: true })) if (e.isFile() && e.name !== RECORD) files[e.name] = fs.readFileSync(path.join(dir, e.name));
+    if (fs.existsSync(dir)) for (const e of fs.readdirSync(dir, { withFileTypes: true })) if (e.isFile() && e.name !== RECORD && e.name !== LICENSES) files[e.name] = fs.readFileSync(path.join(dir, e.name));
     return {
       ui: { path: rel(uiDir), glass: JSON.parse(fs.readFileSync(path.join(uiDir, 'glass.json'), 'utf8')), record: record ? JSON.parse(record.toString('utf8')) : null, files },
       texts,

@@ -76,14 +76,18 @@ export type LoadMask = (url: string) => Promise<unknown>;
  * the CORS mode, and an image not asked for in it is another request for the same file and another entry in the browser's cache, so the image here is asked for
  * as the mask will be (`crossOrigin`), and the one fetch and the one decode serve both.
  */
-export const loadMask: LoadMask = (url) => {
-  if (typeof Image === 'undefined') return Promise.reject(new Error('this environment decodes no images'));
+export const loadMask: LoadMask = (url) => new Promise((resolve, reject) => {
+  if (typeof Image === 'undefined') { reject(new Error('this environment decodes no images')); return; }
   const img = new Image();
   img.crossOrigin = 'anonymous';
   img.decoding = 'async';
+  /* Where the browser has no `decode()` (an old one; jsdom, which loads nothing) the image is ready when it has loaded: it is a loader, and a missing method is an image that does not come, not an error in the page. */
+  const decodes = typeof img.decode === 'function';
+  if (!decodes) img.onload = () => { resolve(img); };
+  img.onerror = () => { reject(new Error(`the haze mask ${url} did not load`)); };
   img.src = url;
-  return img.decode().then(() => img);
-};
+  if (decodes) img.decode().then(() => { resolve(img); }, reject);
+});
 
 /**
  * A cache of the field's decoded masks, by URL. `acquire` says a window wants a set of images and hands back what ends its want; `get` and
@@ -104,7 +108,7 @@ export function createMasks(initial: LoadMask = loadMask) {
   function begin(url: string) {
     if (kept.has(url) || loading.has(url)) return;
     loading.add(url);
-    load(url).then(
+    new Promise<unknown>((resolve) => { resolve(load(url)); }).then(
       (pin) => {
         loading.delete(url);
         /* Wanted by no one by the time it came (the window left, and the grace ran out): not kept. */
@@ -112,7 +116,7 @@ export function createMasks(initial: LoadMask = loadMask) {
         kept.set(url, pin);
         emit();
       },
-      /* An image that does not come is not drawn: the ground shows. A window that wants it again tries again. */
+      /* An image that does not come (or a loader that throws) is not drawn: the ground shows. A window that wants it again tries again. */
       () => { loading.delete(url); },
     );
   }

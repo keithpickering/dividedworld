@@ -13,6 +13,7 @@
  *   drift travel more, at the pixels `rasterSize` gives at each of haze-classes.ts's `HAZE_DENSITIES` (a screen of one pixel to a CSS pixel and a denser one are each shown their own; where the pixel cap makes the two the same pixels, one file serves both). The mask is the haze's alpha with the shader's dither in it, kept
  *   exactly: a lossless WebP whose color is white and whose alpha is the haze, so `mask-image` takes it as the runtime's own PNG was taken
  *   (alpha, with no CSS to change). The encoder is libwebp as @jsquash/webp builds it, so no tool outside the repository's dependencies is needed;
+ * - `licenses.json`: the masks' terms, which tools/check-licenses.mjs reads (the layer's own; no one drew them);
  * - `manifest.json`: each file's class, pixel size, bytes, SHA-256 and the highest alpha it holds, and a SHA-256 of each source that decides the
  *   pixels (tools/haze-assets.mjs's `sourceSlices`). tools/check-haze-assets.mjs reads it against the committed files and the sources, so a shader,
  *   a layer or a class changed with no new bake fails the build.
@@ -26,7 +27,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium } from '@playwright/test';
-import { ENGINE_SOURCES, HAZE_DIR, RECORD, WEBP_OPTIONS, layersOf, maskFile, sha256, sourceSlices } from './haze-assets.mjs';
+import { ENGINE_SOURCES, HAZE_DIR, LICENSES, RECORD, WEBP_OPTIONS, layersOf, licenseRows, maskFile, sha256, sourceSlices } from './haze-assets.mjs';
 import { sorted } from './mail-assets.mjs';
 import { initWebp } from './webp-wasm.mjs';
 
@@ -136,6 +137,7 @@ async function main() {
   const sources = sorted(Object.fromEntries(Object.entries(slices).map(([k, text]) => [k, sha256(Buffer.from(text))])));
   const record = Buffer.from(JSON.stringify({ classes, sources }, null, 2) + '\n');
   fs.writeFileSync(path.join(dir, RECORD), record);
+  fs.writeFileSync(path.join(dir, LICENSES), JSON.stringify(licenseRows(fs.readdirSync(dir).filter((f) => f.endsWith('.webp'))), null, 2) + '\n');
   console.log(`  wrote ${path.join(dir, RECORD)}; ${jobs.length} masks, ${total} bytes in all`);
 }
 

@@ -25,6 +25,18 @@ export const ENGINE_SOURCES = ['engine/ui/glass/haze.ts', 'engine/ui/glass/raste
 export const HAZE_DIR = 'haze';
 export const RECORD = 'manifest.json';
 
+/** The licensing declaration written beside the masks (tools/check-licenses.mjs reads it: every media file's terms are declared where its folder can be read). */
+export const LICENSES = 'licenses.json';
+
+/** The `licenses.json` rows for the baked masks `files`: one row, the layer's own terms. */
+export const licenseRows = (files) => [{
+  files: [...files].sort(),
+  maker: 'Divided World',
+  terms: 'layer',
+  work: 'The field\'s haze masks',
+  note: 'Computed when the site is built by the haze shader in engine/ui/glass/haze.ts from the numbers in ui/glass.json (tools/make-haze-assets.mjs). No one drew them, and a machine-made image may hold no copyright for this license to cover.',
+}];
+
 /** The libwebp options every layer is encoded with: lossless, and the pixels under zero alpha kept as they are. */
 export const WEBP_OPTIONS = { lossless: 1, exact: 1, quality: 100, method: 6 };
 

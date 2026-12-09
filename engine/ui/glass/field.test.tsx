@@ -203,6 +203,27 @@ describe('the mask cache', () => {
     expect(heard).toHaveBeenCalledTimes(1);
   });
 
+  it('the real loader makes no throw where the browser has no decode (an older one, jsdom): it answers when the image has loaded, and rejects when it has not', async () => {
+    const { loadMask } = await import('./field.ts');
+    const made: { src: string; onload: () => void; onerror: () => void }[] = [];
+    vi.stubGlobal('Image', class { src = ''; onload = () => {}; onerror = () => {}; constructor() { made.push(this); } });
+    try {
+      const good = loadMask('/assets/w-1.webp');
+      const bad = loadMask('/assets/w-2.webp');
+      expect(made.map((m) => m.src)).toEqual(['/assets/w-1.webp', '/assets/w-2.webp']);
+      made[0]!.onload();
+      made[1]!.onerror();
+      await expect(good).resolves.toBe(made[0]);
+      await expect(bad).rejects.toThrow();
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('a loader that throws is an image that does not come, not an error in the page', async () => {
+    const masks = createMasks(() => { throw new Error('no images here'); });
+    expect(() => masks.acquire(A.urls)).not.toThrow();
+    expect(A.urls.some((u) => masks.ready(u))).toBe(false);
+  });
+
   it('the real loader decodes an image off the main thread and answers once it has', async () => {
     const { loadMask } = await import('./field.ts');
     const decode = vi.fn(() => Promise.resolve());
