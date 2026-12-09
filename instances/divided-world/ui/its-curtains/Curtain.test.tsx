@@ -197,6 +197,102 @@ describe('opening', () => {
   });
 });
 
+describe('a swipe outward from the gap', () => {
+  /* The curtain is 400 px wide, so its gap is at x = 200 and the swipe starts within TUNING.swipe.seamPercent of the width either side of it. */
+  const boxed = () => vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(BOX(0, 300) as DOMRect);
+  const far = TUNING.swipe.minPx + 2;
+  const swipe = (from: number, dx: number, dy = 0, pointerType = 'touch') => {
+    fireEvent.pointerDown(label(), { clientX: from, clientY: 100, pointerType, buttons: 1 });
+    fireEvent.pointerMove(label(), { clientX: from + dx, clientY: 100 + dy, pointerType, buttons: 1 });
+  };
+
+  test('a touch swipe from the gap to the right opens it, as a press does, before any click', () => {
+    vi.useFakeTimers();
+    boxed();
+    const { onOpened } = mount();
+    swipe(205, far);
+    expect(hub.play.mock.calls.map((c) => c[0])).toContain('its-curtains.crash');
+    act(() => { vi.advanceTimersByTime(TUNING.openMs + TUNING.settleMs + 1); });
+    expect(onOpened).toHaveBeenCalledTimes(1);
+  });
+
+  test('a swipe from the gap to the left opens it, and so does a mouse drag', () => {
+    reduce();
+    boxed();
+    const a = mount();
+    swipe(195, -far);
+    expect(a.onOpened).toHaveBeenCalledTimes(1);
+    cleanup();
+    const b = mount();
+    swipe(200, far, 0, 'mouse');
+    expect(b.onOpened).toHaveBeenCalledTimes(1);
+  });
+
+  test('the click that ends the swipe opens nothing more', () => {
+    reduce();
+    boxed();
+    const { onOpened } = mount();
+    swipe(200, far);
+    fireEvent.click(label(), { clientX: 200 + far, clientY: 100, detail: 1 });
+    expect(onOpened).toHaveBeenCalledTimes(1);
+  });
+
+  test('a swipe that starts on a half, away from the gap, opens nothing, nor does the click that ends it', () => {
+    reduce();
+    boxed();
+    const { onOpened } = mount();
+    swipe(60, far);
+    fireEvent.click(label(), { clientX: 60 + far, clientY: 100, detail: 1 });
+    expect(onOpened).not.toHaveBeenCalled();
+  });
+
+  test('a swipe shorter than the least distance opens nothing yet', () => {
+    reduce();
+    boxed();
+    const { onOpened } = mount();
+    swipe(200, TUNING.swipe.minPx - 2);
+    expect(onOpened).not.toHaveBeenCalled();
+  });
+
+  test('a move that is mostly up or down (a scroll) opens nothing', () => {
+    reduce();
+    boxed();
+    const { onOpened } = mount();
+    swipe(200, far, far);
+    expect(onOpened).not.toHaveBeenCalled();
+  });
+
+  test('a swipe after the page scrolled since the finger went down opens nothing', () => {
+    reduce();
+    boxed();
+    const { onOpened } = mount();
+    fireEvent.pointerDown(label(), { clientX: 200, clientY: 100, pointerType: 'touch', buttons: 1 });
+    Object.defineProperty(window, 'scrollY', { value: 40, configurable: true });
+    fireEvent.pointerMove(label(), { clientX: 200 + far, clientY: 100, pointerType: 'touch', buttons: 1 });
+    expect(onOpened).not.toHaveBeenCalled();
+  });
+
+  test('a swipe the browser cancelled (it took the gesture) opens nothing on a later move', () => {
+    reduce();
+    boxed();
+    const { onOpened } = mount();
+    fireEvent.pointerDown(label(), { clientX: 200, clientY: 100, pointerType: 'touch', buttons: 1 });
+    fireEvent.pointerCancel(label(), { pointerType: 'touch' });
+    fireEvent.pointerMove(label(), { clientX: 200 + far, clientY: 100, pointerType: 'touch', buttons: 1 });
+    expect(onOpened).not.toHaveBeenCalled();
+  });
+
+  test('a mouse that only moves over the gap, with no button down, opens nothing, even after a press that was let go off the curtain', () => {
+    reduce();
+    boxed();
+    const { onOpened } = mount();
+    fireEvent.pointerDown(label(), { clientX: 200, clientY: 100, pointerType: 'mouse', buttons: 1 });
+    fireEvent.pointerMove(label(), { clientX: 200, clientY: 100, pointerType: 'mouse' });
+    fireEvent.pointerMove(label(), { clientX: 200 + far, clientY: 100, pointerType: 'mouse' });
+    expect(onOpened).not.toHaveBeenCalled();
+  });
+});
+
 describe('the sounds', () => {
   const GROUP = { group: 'its-curtains', voices: 3 };
 

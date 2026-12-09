@@ -301,3 +301,40 @@ applied (§8).
   anything in `pg_depend` (a policy, an index, a generated column) hold a function that was converted?
 - **Memory, the other way.** Converting helpers keeps more plans. Is the total a connection holds after the seven
   pages lower than the 40 MB the design measured, and by how much?
+
+## Amendment, 2026-12-03: the budget already exists
+
+Written the same day, after the build session stopped at Task 1 and asked (the design's own amendment says why). The
+tasks above are left as written; where they differ from this amendment, the amendment holds. Listed in the build's PR
+under `Plan gaps`, against Task 1.
+
+**No `supabase/tests/0466-cold-budget.sql` is made.** Everywhere a task above names that file, it means
+`supabase/tests/e2e/0028-cold-read-budget.ts`, with its measure (`keptBytes`), its rule for setting a budget (the
+workflow's Postgres 17 figure, rounded up to one decimal, plus 0.3 MB), its far-under check, its Postgres 17 gate and
+its pin on who is online, all unchanged. 0028 refuses to measure on another major version, so on a machine with
+Postgres 16 the figures come from the workflow's run; say so in the PR rather than loosen the gate.
+
+**Task 1 becomes: extend 0028.**
+- `BUDGETS` is keyed by function today. It gains a fixture for each entry, so the seven pages (`thread_page`,
+  `log_page`, `board_page`, `boot`, `profile_page`, `alerts_page`, `index_page`) each hold a `plain` and a `full`
+  budget; every other function keeps its one. 0028's existing call for each of the seven (its thread of twenty posts
+  and five plays, and so on) is not the plain one: the plain fixture is Task 1's (posts only), the full one Task 1's
+  full fixture, built in 0028's own committed fixture beside what is there, with the presence pin still holding
+  (`onlineFaults`): the new accounts' masks are not online.
+- The names 0028 requires a budget for are `screenNames` today. They become that set and every stable function in
+  `public` named in `kayfabb.client_rpcs` (read from the database's setting, as
+  `supabase/tests/0320-client-reads-plan-once.sql` reads it; no copy), less `UNCOUNTABLE_READS` (`tools/test-sql.mjs`).
+  `budgetFaults` already names a function with no budget and a budget with no function; drive it red on a planted
+  stable read in the setting.
+- Task 1's determinism assertion, its in-file fat-read poison and its `raise notice` of figures are dropped: 0028
+  has each already (three identical measurements in its own design, the thirty-reads poison, the table in a failure's
+  message).
+- **Red run first:** the workflow's run with the new entries at 0 MB, which is where their figures are read from.
+
+**Task 2's check** is a new end-to-end file beside 0028 (the next free number in `supabase/tests/e2e/`), which takes a
+fresh connection for each of 0028's calls the way 0028 does (export what it needs from 0028 rather than copy it) and
+reads `pg_stat_get_xact_function_calls` there. The exemption list and the poison live in that file. The migration is
+as Task 2 says. After it, 0028's budgets are set again from the workflow's run where they moved, in either direction.
+
+**Tasks 3 to 9** lower budgets in 0028. Task 3's poison (the unstaged `thread_page` against the new plain budget) is
+recorded from the workflow's run.

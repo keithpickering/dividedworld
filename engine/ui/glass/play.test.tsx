@@ -16,12 +16,19 @@ vi.mock('motion/react', () => ({
   },
 }));
 const { playIn, playOut } = await import('./play.ts');
+const { DEFAULT_FEELS, FEELS, overlay } = await import('./motion.ts');
 
 const el = document.createElement('div');
 /* A settled entrance clears on the next animation frame; the frame is a microtask here, so one turn of the event loop lets every pending one run, whatever the machine's speed. */
 beforeEach(() => { vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { queueMicrotask(() => cb(0)); return 0; }); });
 afterEach(() => { fakes.length = 0; el.removeAttribute('style'); vi.unstubAllGlobals(); });
 const flush = () => new Promise((r) => setTimeout(r, 0));
+/* Holds animation frames until the test says the next one has come, standing for the browser's frame in which Motion writes a run's final values. */
+function heldFrames() {
+  const waiting: FrameRequestCallback[] = [];
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { waiting.push(cb); return waiting.length; });
+  return () => { for (const cb of waiting.splice(0)) cb(0); };
+}
 
 describe('the drawer plays', () => {
   test('a reopen during the exit: the exit\'s completion does not clear the entrance or end the close', async () => {
@@ -71,5 +78,55 @@ describe('the drawer plays', () => {
     await flush();
     expect(end).toHaveBeenCalledTimes(1);
     expect(el.style.opacity).toBe('');
+  });
+  /*
+   * The drawer's fan stands far past the drawer's own box, so a mask left on it after the entrance cuts the cards off at the box's top
+   * (Snappy's wipe rests at 101%, which still clips everything outside the box). Every property the hand's entrance writes, under every feel,
+   * is gone when it lands, by its css name: a camelCase key handed to removeProperty removes nothing.
+   */
+  for (const name of FEELS) {
+    test(`under ${name}, the hand's entrance leaves nothing it animated on the drawer`, async () => {
+      const p = overlay({ ...DEFAULT_FEELS[name], name }, { x: 10, y: 10 });
+      const keys = Object.keys(p.animate as Record<string, unknown>).filter((k) => k !== 'transition' && k !== 'transitionEnd');
+      playIn(el, p);
+      /* What the real animation leaves inline as it lands (the fake writes nothing), each property by its css name, written by hand here. */
+      const css: Record<string, string> = { y: 'transform', scale: 'transform', opacity: 'opacity', filter: 'filter', transformOrigin: 'transform-origin', maskImage: 'mask-image', WebkitMaskImage: '-webkit-mask-image' };
+      const rest: Record<string, string> = { transform: 'none', opacity: '1', filter: 'none', 'transform-origin': '10px 10px', 'mask-image': 'linear-gradient(#000, #000)', '-webkit-mask-image': 'linear-gradient(#000, #000)' };
+      for (const k of keys) { expect(css[k], `the test knows ${k}'s css name`).toBeDefined(); el.style.setProperty(css[k]!, rest[css[k]!]!); }
+      expect(el.getAttribute('style')).not.toBe('');
+      fakes[0]!.settle();
+      await flush();
+      expect(el.getAttribute('style') ?? '').toBe('');
+    });
+  }
+  /*
+   * In a browser Motion writes a run's final values inline on its render after the run's promise resolves, so a clear made at the promise
+   * is undone (Smooth's entrance left `filter: blur(0px)` on the drawer, the containing block the header warns of). An exit is the same run:
+   * it clears, and only then ends, on the frame after it settles.
+   */
+  test('an exit clears and ends on the frame after it settles, once Motion has written its final values', async () => {
+    const frame = heldFrames();
+    const end = vi.fn();
+    playOut(el, { exit: { opacity: 0, filter: 'blur(6px)' } } as never, end);
+    fakes[0]!.settle();
+    await flush();
+    el.style.opacity = '0';
+    el.style.filter = 'blur(6px)';
+    expect(end).not.toHaveBeenCalled();
+    frame();
+    expect(el.getAttribute('style') ?? '').toBe('');
+    expect(end).toHaveBeenCalledTimes(1);
+  });
+  test('a run stopped between its settle and that frame clears nothing and ends nothing', async () => {
+    const frame = heldFrames();
+    const end = vi.fn();
+    const stop = playOut(el, { exit: { opacity: 0 } } as never, end);
+    fakes[0]!.settle();
+    await flush();
+    el.style.opacity = '0.5';
+    stop();
+    frame();
+    expect(el.style.opacity).toBe('0.5');
+    expect(end).not.toHaveBeenCalled();
   });
 });

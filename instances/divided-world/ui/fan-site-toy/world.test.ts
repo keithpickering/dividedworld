@@ -66,6 +66,18 @@ test('a spent block bumped again only nudges: nothing rises', () => {
   assert.equal(world.mushrooms.length, 1);
 });
 
+test('a coin on the tile just above a block bumped from below is collected; one higher up is not', () => {
+  const l = level(40, 21.5 - BODY_W / 2, { floats: [20, 21, 22] });
+  const bump = (coin: Cell) => run(press(press({ ...begin(l), coin }, 0, l), 0, l), room(l), 0.3);
+  const { world, events } = bump({ col: 21, row: FLOAT_ROW + 1 });
+  assert.deepEqual(events.bumped, [{ col: 21, row: FLOAT_ROW }]);
+  assert.deepEqual(events.collected, [{ col: 21, row: FLOAT_ROW + 1 }]);
+  assert.equal(world.coins, 1, 'counted');
+  assert.ok(world.coin && !(world.coin.col === 21 && world.coin.row === FLOAT_ROW + 1), 'moved on');
+  assert.deepEqual(bump({ col: 21, row: FLOAT_ROW + 2 }).events.collected, [], 'two tiles up, out of the bump\'s reach');
+  assert.deepEqual(bump({ col: 23, row: FLOAT_ROW + 1 }).events.collected, [], 'over a block that was not bumped');
+});
+
 test('two mushrooms walking into each other both turn; one walking into a standing one turns alone', () => {
   const l = level(40, 2);
   const both = run({ ...begin(l), mushrooms: [walker(0, 10, WALK), walker(1, 13, -WALK)], next: 2 }, room(l), 1).world;

@@ -4,6 +4,7 @@ import { system } from './index.ts';
 import { fangame } from './personas/fangame.ts';
 import { ontopic } from './personas/ontopic.ts';
 import { qualityControl } from './personas/quality-control.ts';
+import { beefCoach } from './personas/beef-coach.ts';
 import { placeholderBosses } from './fixtures/index.ts';
 import { BOSS_PREMISE, MOD_BOT_PREMISE, MEMBER_PREMISE, BOSS_ANSWER_RULES, MOD_BOT_ANSWER_RULES, MEMBER_ANSWER_RULES, persona, offices } from './persona.ts';
 import { personaPrompt } from '../../../engine/system/prompt.ts';
@@ -349,10 +350,10 @@ test('the instance passes instanceProblems with the arc in', () => {
   assert.deepEqual(instanceProblems(instance), []);
 });
 
-for (const [label, bot] of [['QC-1000', qualityControl], ['ONTOPIC 5.0', ontopic]] as const) {
+for (const [label, bot, key] of [['QC-1000', qualityControl, 'quality-control'], ['ONTOPIC 5.0', ontopic, 'ontopic'], ['BEEF COACH', beefCoach, 'beef-coach']] as const) {
   test(`${label}'s key, title, signature, pet rules, quiz answers and beats fit the engine`, async () => {
     const { predicate } = await import('../../../engine/rules/predicates.ts');
-    assert.equal(bot.key, label === 'QC-1000' ? 'quality-control' : 'ontopic');
+    assert.equal(bot.key, key);
     assert.ok(bot.title.length <= 40);
     assert.ok(bot.signature.length <= 500);
     for (const k of bot.petRules) assert.ok(predicate(k) !== undefined, `${bot.key}: ${k}`);
@@ -374,6 +375,37 @@ test('ONTOPIC 5.0 may give five stars', () => {
   assert.match(prompt, /whole scale/);
   assert.match(prompt, /five stars/);
   assert.match(prompt, /never charge a post on the Pointless Post Palace for being pointless/);
+});
+
+test('BEEF COACH\'s pronouns are they/them, they have every office line, and their advice never has a target', () => {
+  assert.deepEqual(beefCoach.pronouns, PRONOUN_PRESETS.they);
+  for (const o of ['boss', 'mod', 'member'] as const) assert.ok((beefCoach.officeLines?.[o] ?? '').length > 0, o);
+  const prompt = personaPrompt(system, beefCoach, 'mod');
+  assert.match(prompt, /never a plan against any character/);
+  assert.match(prompt, /The cut always comes before anything specific/);
+  assert.match(prompt, /ALL CAPS/);
+  assert.match(prompt, /one or two of these habits/);
+  // A real fight is the admins' business, out of sight: the coach never names one in public, so nothing it says marks a player as upset.
+  assert.doesNotMatch(prompt, /injury|blow the whistle/i);
+  for (const q of beefCoach.weakness.kind === 'quiz' ? beefCoach.weakness.questions : []) assert.doesNotMatch(q.question, /actually hurt|real\b/i, q.question);
+});
+
+test('BEEF COACH, off the roster, would pass the roster\'s checks: stock lines, concessions, quiz brief, and no line borrowed', () => {
+  assert.ok(!system.roster.some((p) => p.key === beefCoach.key), 'still a draft, off the roster');
+  const trial = { ...instance, system: { ...instance.system, roster: [...instance.system.roster, beefCoach] } };
+  assert.deepEqual(instanceProblems(trial).filter((m) => m.includes('beef-coach')), []);
+  if (beefCoach.weakness.kind === 'quiz') assert.ok((beefCoach.weakness.quizBrief ?? '').length > 0 && (beefCoach.weakness.quizBrief ?? '').length <= QUIZ_BRIEF_MOST);
+  assert.equal(beefCoach.concessions.length, 5);
+  assert.ok(beefCoach.concessions.filter((c) => c.includes('{who}')).length >= 3);
+  const banEntry = beefCoach.stockLines.banEntry;
+  assert.ok(banEntry.length >= 3 && banEntry.length <= 6 && banEntry.every((l) => l.length <= 280));
+  const others = new Set<string>(STOCK_LINE_KEYS.flatMap((k) => [...system.stockLines[k], ...system.roster.flatMap((p) => p.stockLines[k])]));
+  for (const k of STOCK_LINE_KEYS) for (const line of beefCoach.stockLines[k]) assert.ok(!others.has(line), `${k}: ${line}`);
+  // No line opens a sentence with a token that fills in lowercase.
+  for (const k of STOCK_LINE_KEYS) for (const line of beefCoach.stockLines[k]) for (const t of LOWER_TOKENS(k)) assert.ok(!opensSentence(line, t), `${k}: ${line}`);
+  for (const text of [beefCoach.takesTheCrowd, beefCoach.takesACard, ...beefCoach.concessions]) assert.doesNotMatch(text, /injury|blow the whistle|real fight/i, text);
+  for (const o of ['boss', 'mod', 'member'] as const) assert.doesNotMatch(personaPrompt(system, beefCoach, o), FRAME_LEAK, o);
+  for (const k of STOCK_LINE_KEYS) for (const line of beefCoach.stockLines[k]) assert.doesNotMatch(line, FRAME_LEAK, line);
 });
 
 test('QC-1000\'s habits are occasional', () => {

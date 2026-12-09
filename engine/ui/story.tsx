@@ -26,6 +26,8 @@ export interface WorldParameters {
    * board is matched against does not move when the instance gains a card. The engine names the flag and never the list.
    */
   readonly boardsMachine?: true;
+  /** The end-to-end build's story route turns the game bus on for a story; a story that must stay silent says so here. */
+  readonly silent?: true;
 }
 
 /** The entry of this key in a list; `what` is the noun the error names it by. */
