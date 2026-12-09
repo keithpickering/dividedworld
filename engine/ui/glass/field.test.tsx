@@ -206,12 +206,14 @@ describe('the mask cache', () => {
   it('the real loader decodes an image off the main thread and answers once it has', async () => {
     const { loadMask } = await import('./field.ts');
     const decode = vi.fn(() => Promise.resolve());
-    const made: { src: string; decoding: string }[] = [];
-    vi.stubGlobal('Image', class { src = ''; decoding = ''; decode = decode; constructor() { made.push(this); } });
+    const made: { src: string; decoding: string; crossOrigin: string }[] = [];
+    vi.stubGlobal('Image', class { src = ''; decoding = ''; crossOrigin = ''; decode = decode; constructor() { made.push(this); } });
     try {
       await loadMask('/assets/w-1.webp');
       expect(decode).toHaveBeenCalledTimes(1);
       expect(made[0]).toMatchObject({ src: '/assets/w-1.webp', decoding: 'async' });
+      /* As a mask-image is fetched, so the one request and the one cache entry serve both. */
+      expect(made[0]!.crossOrigin).toBe('anonymous');
     } finally { vi.unstubAllGlobals(); }
   });
 });

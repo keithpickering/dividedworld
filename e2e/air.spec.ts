@@ -129,6 +129,16 @@ test('no WebGL context is made for the haze, and no worker is started: the page 
   expect(await page.locator('.kb-glass-page > .kb-smoke .kb-smoke-layer').count()).toBeGreaterThan(0);
 });
 
+test('each baked mask is fetched once: the decode the engine waits on and the layer\'s mask-image share one request', async ({ page }) => {
+  const asked: string[] = [];
+  page.on('request', (r) => { if (/\/(?:wide|narrow)-\d+x\d+-\dx-\d-[\w-]+\.webp$/u.test(r.url())) asked.push(r.url()); });
+  await open(page, SETTINGS);
+  await page.waitForFunction(() => document.querySelector('.kb-glass-page > .kb-smoke .kb-smoke-layers')?.hasAttribute('data-kb-drawn') === true, null, { timeout: 30_000 });
+  await page.waitForTimeout(1500);
+  expect(asked.length, 'the page asked for the haze').toBeGreaterThan(0);
+  expect(asked.length, 'one request for each image').toBe(new Set(asked).size);
+});
+
 test('with WebGL off at launch, the haze is drawn all the same, and no context is asked for', async ({ baseURL }) => {
   const browser = await chromium.launch({ args: ['--disable-gpu', '--disable-3d-apis', '--font-render-hinting=none', '--disable-lcd-text', '--force-color-profile=srgb'] });
   try {

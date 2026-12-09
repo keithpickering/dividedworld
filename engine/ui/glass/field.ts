@@ -71,10 +71,15 @@ export function pickMaskClass<T extends Size & { readonly density: number }>(cla
 /** Decodes the image at `url` and answers what keeps it decoded for as long as it is held. */
 export type LoadMask = (url: string) => Promise<unknown>;
 
-/** The real loader: an image, decoded off the main thread (`decode()` resolves once it can be painted without a decode on the way). */
+/**
+ * The real loader: an image, decoded off the main thread (`decode()` resolves once it can be painted without a decode on the way). A `mask-image` is fetched in
+ * the CORS mode, and an image not asked for in it is another request for the same file and another entry in the browser's cache, so the image here is asked for
+ * as the mask will be (`crossOrigin`), and the one fetch and the one decode serve both.
+ */
 export const loadMask: LoadMask = (url) => {
   if (typeof Image === 'undefined') return Promise.reject(new Error('this environment decodes no images'));
   const img = new Image();
+  img.crossOrigin = 'anonymous';
   img.decoding = 'async';
   img.src = url;
   return img.decode().then(() => img);
