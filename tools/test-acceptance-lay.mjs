@@ -69,6 +69,7 @@ const listing = (root) => {
   return out.sort().join('\n');
 };
 
+try {
 /* A good pack. */
 {
   const { root, pack } = fresh();
@@ -106,7 +107,6 @@ const listing = (root) => {
 /* All or nothing. */
 {
   const existing = fresh();
-  fs.mkdirSync(path.join(existing.root, 'src'), { recursive: true });
   fs.writeFileSync(path.join(existing.root, 'src/level.ts'), 'mine\n');
   const before = listing(existing.root);
   const msg = thrown(() => layPack(existing.pack, existing.root));
@@ -114,7 +114,6 @@ const listing = (root) => {
   check('a refused lay (target exists) writes nothing, the patch included', listing(existing.root) === before);
 
   const exTest = fresh();
-  fs.writeFileSync(path.join(exTest.root, 'e2e-marker'), 'x');
   fs.mkdirSync(path.join(exTest.root, 'e2e'));
   fs.writeFileSync(path.join(exTest.root, 'e2e/flow.acceptance.spec.ts'), 'old\n');
   const before2 = listing(exTest.root);
@@ -143,18 +142,39 @@ const listing = (root) => {
   check('a stub-patch changing two files is refused, by name', msg2 !== null && msg2.includes('src/greet.txt') && msg2.includes('changes'), String(msg2));
 }
 
-/* A patch aimed at a file the same pack creates is refused outright, and nothing is laid. */
+/* A patch aimed at a file a stub in the same pack creates: readPack's duplicate-target refusal, and nothing is laid. */
 {
   const w = spoiled((m) => {
     m.files.find((f) => f.kind === 'stub').target = 'src/greet.txt';
   });
   const before = listing(w.root);
   const msg = thrown(() => layPack(w.pack, w.root));
-  check('a patch on a target a stub creates is refused, by name', msg !== null && msg.includes('src/greet.txt') && msg.includes('two entries'), String(msg));
+  check('two entries with one target (a patch on a stub\'s target) are refused, by name', msg !== null && msg.includes('src/greet.txt') && msg.includes('two entries'), String(msg));
   check('that refused lay writes nothing', listing(w.root) === before);
 }
 
-fs.rmSync(scratch, { recursive: true, force: true });
+/* A target is a normalized relative posix path inside the root. */
+{
+  const bad = [
+    ['a test target with ../', 'src/level.acceptance.test.ts', '../../evil.acceptance.test.ts'],
+    ['an e2e test target with a .. segment', 'e2e/flow.acceptance.spec.ts', 'e2e/../../x.acceptance.spec.ts'],
+    ['a stub target with ../', 'src/level.ts', '../evil.ts'],
+    ['an absolute target', 'src/level.ts', '/tmp/evil.ts'],
+    ['a backslash target', 'src/level.ts', 'src\\evil.ts'],
+    ['an unnormalized target', 'src/level.ts', 'src/./level2.ts'],
+  ];
+  for (const [label, from, to] of bad) {
+    const w = spoiled((m) => (m.files.find((f) => f.target === from).target = to));
+    const outside = path.dirname(w.root);
+    const before = fs.readdirSync(outside).sort().join();
+    const msg = thrown(() => layPack(w.pack, w.root));
+    check(label + ' is refused, by name', msg !== null && msg.includes(to) && msg.includes('relative'), String(msg));
+    check(label + ' writes nothing outside the root', fs.readdirSync(outside).sort().join() === before && !fs.existsSync(path.join(outside, 'evil.ts')));
+  }
+}
+} finally {
+  fs.rmSync(scratch, { recursive: true, force: true });
+}
 console.log(`\n${pass} passed, ${failures.length} failed`);
 if (failures.length) {
   console.error('FAILED:\n  ' + failures.join('\n  '));

@@ -57,6 +57,9 @@ export function readPack(dir, root = process.cwd()) {
     const src = path.resolve(dir, entry.source);
     if (!src.startsWith(filesDir + path.sep)) fail(`${name}: source "${entry.source}" is not under the pack's files/`);
     if (!fs.existsSync(src) || !fs.statSync(src).isFile()) fail(`${name}: source "${entry.source}" is missing`);
+    if (path.posix.isAbsolute(entry.target) || entry.target.includes('\\') || path.posix.normalize(entry.target) !== entry.target || entry.target.split('/').includes('..') || path.resolve(root, entry.target).startsWith(path.resolve(root) + path.sep) === false) {
+      fail(`${name}: target "${entry.target}" must be a normalized relative path inside the tree`);
+    }
     if (entry.kind === 'test' && !isAcceptanceTestName(entry.target)) {
       fail(`${name}: a test's target must be *.acceptance.test.ts(x), e2e/*.acceptance.spec.ts or supabase/tests/NNNN-*.acceptance.sql`);
     }
@@ -78,17 +81,14 @@ const git = (root, args) => execFileSync('git', args, { cwd: root, stdio: ['igno
 export function layPack(dir, root = process.cwd()) {
   const manifest = readPack(dir, root);
   const entries = manifest.files;
-  const created = new Set(entries.filter((e) => e.kind !== 'stub-patch').map((e) => e.target));
   const patches = entries.filter((e) => e.kind === 'stub-patch');
   for (const e of entries) {
-    if (e.kind === 'stub-patch') {
-      if (created.has(e.target)) throw new Error(`${e.target}: the patch ${e.source} aims at a file this pack creates`);
-    } else if (fs.existsSync(path.join(root, e.target))) {
+    if (e.kind !== 'stub-patch' && fs.existsSync(path.join(root, e.target))) {
       throw new Error(`${e.target}: the target already exists`);
     }
   }
   if (patches.length) {
-    /* One check over every patch, in order, so a patch that only applies (or fails) after an earlier one is seen. */
+    /* Every patch is checked, in one call, before anything is written. Targets are distinct, so the patches do not interact. */
     try {
       git(root, ['apply', '--check', ...patches.map((e) => path.resolve(dir, e.source))]);
     } catch (err) {
