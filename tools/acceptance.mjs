@@ -1,0 +1,115 @@
+/**
+ * The acceptance pack: readPack validates a pack's manifest.json, layPack lays the pack's
+ * tests and stubs into a tree. (Task 4 adds packsFor and `select` here.)
+ *
+ *   node tools/acceptance.mjs lay <pack>     lay the pack into the working tree
+ *
+ * A pack is docs/plans/<date>-<slug>-acceptance/: manifest.json, files/, amendments/.
+ * manifest.json is { plan, boundary: { <task>: [module path] }, files: [{ source, target,
+ * task, kind }] } with kind one of test | stub | stub-patch. Every refusal names the entry
+ * that caused it, and layPack lays nothing unless every entry can be laid, so a half-laid
+ * pack never has to be cleaned up by hand.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+export const KINDS = ['test', 'stub', 'stub-patch'];
+
+/** The names an acceptance test may have: a whole new file, picked up by the existing runners. */
+const TEST_NAMES = [
+  /^(?:.*\/)?[^/]*\.acceptance\.test\.tsx?$/,
+  /^e2e\/[^/]*\.acceptance\.spec\.ts$/,
+  /^supabase\/tests\/\d{4}-[^/]*\.acceptance\.sql$/,
+];
+export const isAcceptanceTestName = (target) => TEST_NAMES.some((re) => re.test(target));
+
+/** Read and validate `<dir>/manifest.json`; throws an Error naming the entry on the first refusal. */
+export function readPack(dir, root = process.cwd()) {
+  const manifestPath = path.join(dir, 'manifest.json');
+  let manifest;
+  try {
+    manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  } catch (e) {
+    throw new Error(`${manifestPath}: cannot read the manifest (${e.message})`);
+  }
+  const fail = (msg) => {
+    throw new Error(`${manifestPath}: ${msg}`);
+  };
+  if (typeof manifest.plan !== 'string' || !manifest.plan) fail('"plan" must be a path');
+  if (!fs.existsSync(path.join(root, manifest.plan))) fail(`plan "${manifest.plan}" does not exist`);
+  const b = manifest.boundary;
+  if (b === null || typeof b !== 'object' || Array.isArray(b)) fail('"boundary" must be an object of task to module paths');
+  for (const [task, mods] of Object.entries(b)) {
+    if (!Array.isArray(mods) || !mods.every((m) => typeof m === 'string')) fail(`boundary for task "${task}" must be an array of strings`);
+  }
+  if (!Array.isArray(manifest.files)) fail('"files" must be an array');
+  const filesDir = path.resolve(dir, 'files');
+  const seen = new Set();
+  manifest.files.forEach((entry, i) => {
+    const name = `entry ${i} (${entry && entry.target})`;
+    if (entry === null || typeof entry !== 'object') fail(`entry ${i} must be an object`);
+    for (const k of ['source', 'target', 'task', 'kind']) {
+      if (typeof entry[k] !== 'string' || !entry[k]) fail(`${name}: "${k}" must be a non-empty string`);
+    }
+    if (!KINDS.includes(entry.kind)) fail(`${name}: kind "${entry.kind}" is not one of ${KINDS.join(', ')}`);
+    const src = path.resolve(dir, entry.source);
+    if (!src.startsWith(filesDir + path.sep)) fail(`${name}: source "${entry.source}" is not under the pack's files/`);
+    if (!fs.existsSync(src) || !fs.statSync(src).isFile()) fail(`${name}: source "${entry.source}" is missing`);
+    if (entry.kind === 'test' && !isAcceptanceTestName(entry.target)) {
+      fail(`${name}: a test's target must be *.acceptance.test.ts(x), e2e/*.acceptance.spec.ts or supabase/tests/NNNN-*.acceptance.sql`);
+    }
+    if (seen.has(entry.target)) fail(`${name}: target is named by two entries`);
+    seen.add(entry.target);
+  });
+  return manifest;
+}
+
+const git = (root, args) => execFileSync('git', args, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+
+/** Lay the pack into `root`: all of it or none of it. Returns the targets written. */
+export function layPack(dir, root = process.cwd()) {
+  const manifest = readPack(dir, root);
+  const entries = manifest.files;
+  for (const e of entries) {
+    const target = path.join(root, e.target);
+    const source = path.resolve(dir, e.source);
+    if (e.kind === 'stub-patch') {
+      try {
+        git(root, ['apply', '--check', source]);
+      } catch (err) {
+        throw new Error(`${e.target}: the patch ${e.source} does not apply (${String(err.stderr || err.message).trim()})`);
+      }
+    } else if (fs.existsSync(target)) {
+      throw new Error(`${e.target}: the target already exists`);
+    }
+  }
+  const written = [];
+  for (const e of entries) {
+    const source = path.resolve(dir, e.source);
+    if (e.kind === 'stub-patch') {
+      git(root, ['apply', source]);
+    } else {
+      const target = path.join(root, e.target);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.copyFileSync(source, target);
+    }
+    written.push(e.target);
+  }
+  return written;
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+  const [cmd, pack] = process.argv.slice(2);
+  if (cmd !== 'lay' || !pack) {
+    console.error('usage: node tools/acceptance.mjs lay <pack>');
+    process.exit(2);
+  }
+  try {
+    for (const t of layPack(pack, process.cwd())) console.log('wrote ' + t);
+  } catch (e) {
+    console.error(e.message);
+    process.exit(1);
+  }
+}

@@ -72,6 +72,7 @@ export const STEPS = [
   'node tools/check-working-rules.mjs',
   'node tools/test-doc-references.mjs',
   'node tools/check-doc-references.mjs',
+  'node tools/test-acceptance-lay.mjs',
   'node tools/test-release-workflows.mjs',
   'node tools/check-release-workflows.mjs',
   'node tools/test-e2e-cost.mjs',
