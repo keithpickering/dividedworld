@@ -60,6 +60,12 @@ export function readPack(dir, root = process.cwd()) {
     if (entry.kind === 'test' && !isAcceptanceTestName(entry.target)) {
       fail(`${name}: a test's target must be *.acceptance.test.ts(x), e2e/*.acceptance.spec.ts or supabase/tests/NNNN-*.acceptance.sql`);
     }
+    if (entry.kind === 'stub-patch') {
+      const changed = [...new Set([...fs.readFileSync(src, 'utf8').matchAll(/^\+\+\+ b\/(.+?)(?:\t.*)?$/gm)].map((m) => m[1]))];
+      if (changed.length !== 1 || changed[0] !== entry.target) {
+        fail(`${name}: the patch must change exactly its target, but it changes ${changed.join(', ') || 'no file'}`);
+      }
+    }
     if (seen.has(entry.target)) fail(`${name}: target is named by two entries`);
     seen.add(entry.target);
   });
@@ -72,17 +78,21 @@ const git = (root, args) => execFileSync('git', args, { cwd: root, stdio: ['igno
 export function layPack(dir, root = process.cwd()) {
   const manifest = readPack(dir, root);
   const entries = manifest.files;
+  const created = new Set(entries.filter((e) => e.kind !== 'stub-patch').map((e) => e.target));
+  const patches = entries.filter((e) => e.kind === 'stub-patch');
   for (const e of entries) {
-    const target = path.join(root, e.target);
-    const source = path.resolve(dir, e.source);
     if (e.kind === 'stub-patch') {
-      try {
-        git(root, ['apply', '--check', source]);
-      } catch (err) {
-        throw new Error(`${e.target}: the patch ${e.source} does not apply (${String(err.stderr || err.message).trim()})`);
-      }
-    } else if (fs.existsSync(target)) {
+      if (created.has(e.target)) throw new Error(`${e.target}: the patch ${e.source} aims at a file this pack creates`);
+    } else if (fs.existsSync(path.join(root, e.target))) {
       throw new Error(`${e.target}: the target already exists`);
+    }
+  }
+  if (patches.length) {
+    /* One check over every patch, in order, so a patch that only applies (or fails) after an earlier one is seen. */
+    try {
+      git(root, ['apply', '--check', ...patches.map((e) => path.resolve(dir, e.source))]);
+    } catch (err) {
+      throw new Error(`${patches.map((e) => e.target).join(', ')}: the patches do not apply (${String(err.stderr || err.message).trim()})`);
     }
   }
   const written = [];

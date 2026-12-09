@@ -130,6 +130,30 @@ const listing = (root) => {
   check('a refused lay (patch fails) writes nothing, the tests included', listing(bad.root) === before3);
 }
 
+/* A stub-patch's target is the one file its diff changes. */
+{
+  const patchEntry = (m) => m.files.find((f) => f.kind === 'stub-patch');
+  const wrong = spoiled((m) => (patchEntry(m).target = 'src/other.txt'));
+  const msg = thrown(() => readPack(wrong.pack, wrong.root));
+  check('a stub-patch whose target is not the file its diff changes is refused, by name', msg !== null && msg.includes('src/other.txt') && msg.includes('changes'), String(msg));
+
+  const two = fresh();
+  fs.appendFileSync(path.join(two.pack, 'files/src/greet.txt.patch'), '--- a/src/other.txt\n+++ b/src/other.txt\n@@ -1 +1 @@\n-a\n+b\n');
+  const msg2 = thrown(() => readPack(two.pack, two.root));
+  check('a stub-patch changing two files is refused, by name', msg2 !== null && msg2.includes('src/greet.txt') && msg2.includes('changes'), String(msg2));
+}
+
+/* A patch aimed at a file the same pack creates is refused outright, and nothing is laid. */
+{
+  const w = spoiled((m) => {
+    m.files.find((f) => f.kind === 'stub').target = 'src/greet.txt';
+  });
+  const before = listing(w.root);
+  const msg = thrown(() => layPack(w.pack, w.root));
+  check('a patch on a target a stub creates is refused, by name', msg !== null && msg.includes('src/greet.txt') && msg.includes('two entries'), String(msg));
+  check('that refused lay writes nothing', listing(w.root) === before);
+}
+
 fs.rmSync(scratch, { recursive: true, force: true });
 console.log(`\n${pass} passed, ${failures.length} failed`);
 if (failures.length) {
