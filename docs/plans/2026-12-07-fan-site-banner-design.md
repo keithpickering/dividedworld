@@ -420,3 +420,31 @@ within `MULTI_CLICK_MS` (800ms) of a pointer down on a mushroom, has its default
 double click on the name with no mushroom pressed still selects a word.
 
 **Layers and masks.** All of this is the instance's toy; the engine is unchanged. Nothing reads or sends anything.
+
+## 19. A bump launches the mushroom above, 2026-12-10
+
+The owner asked that a mushroom on the tile just above a block be launched upward when that block is bumped from below,
+as section 17 does for a coin. It plays no sound of its own: the bump's sound is the sound. The owner's answers, the same
+day, each the recommended choice of two or three:
+
+- **How hard: a small hop.** It leaves at `LAUNCH`, half a jump's speed, so it tops out about 0.6 tiles up: a knock
+  from below, plainly not a jump. Weighed: a full jump's height (2.5 tiles, which would reach the higher coins), and
+  70% of a jump (about 1.2 tiles).
+- **Who: standing, walking and held.** Any mushroom whose foot is on the block's top (its `y` is the block's row plus
+  one) in one of those three modes. A held one is knocked out of its hold: it flies with its old `resumeVx`, as a
+  long hold let go would, and its pointer's or key's release later does nothing (the toy already swallows the click
+  after a handled release, Task 15). Weighed: a held one stays pinned. A mushroom in the air, rising, perched or gone
+  is not on the block's top and is not launched; one perched on a launched one rides it up, as on any rising carrier
+  (section 13).
+- **Over it: any part.** Its box overlaps the bumped block's column across, as section 17's "tile just above" does for
+  the coin. One standing across two blocks is launched by a bump of either. Weighed: only its middle over the block.
+- **Sideways: its own.** A walker keeps its speed across and lands walking; a stander goes straight up and lands
+  standing. Weighed: knocked away from the bumper, as a risen mushroom walks off.
+
+The launched mushroom is `jumping`: it collects a coin it touches, bumps a block it rises into, and lands on another as
+any jumper does. A lit `?` block bumped with one standing on it both spends (a new mushroom rises out of its top, under
+the launched one) and launches; the riser is cut at the block's top and touches nothing while it rises, so the two do
+not meet until it walks.
+
+**Ways out and masks.** No new state: a launch ends as a jump does, on landing or in a pit. Nothing reads or sends
+anything. All of it is the instance's toy; the engine is unchanged.
