@@ -376,6 +376,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
   }
   process.on('SIGINT', () => leave(130));
   process.on('SIGTERM', () => leave(143));
-  const r = await checkMutants({ base: args.base, answersText });
+  const r = await checkMutants({ base: args.base, answersText, root: process.cwd() });
   process.exit(r.ok ? 0 : 1);
 }
