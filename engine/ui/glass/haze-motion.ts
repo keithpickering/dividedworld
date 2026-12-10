@@ -112,6 +112,9 @@ export function createHazeMotion(env: HazeMotionEnv): HazeMotion {
   let stall: unknown = null;
   let pump: { cancel(): void } | null = null;
   let lastFrame = -1;
+  let disposed = false;
+  /** The loop and level the last check said no to; asked again with the same, the answer stands and nothing is made again. */
+  let stillFor: string | null = null;
   const subs = new Set<Subscriber>();
   const watchers = new Set<() => void>();
   const stops: (() => void)[] = [];
@@ -127,7 +130,8 @@ export function createHazeMotion(env: HazeMotionEnv): HazeMotion {
 
   async function canPlay(m: FieldMotion): Promise<boolean> {
     if (reduced()) return false;
-    const gl = env.webgl();
+    let gl: { renderer: string | null } | null;
+    try { gl = env.webgl(); } catch { return false; }
     if (!gl || isSoftwareRenderer(gl.renderer)) return false;
     if (!env.decodingInfo) return false;
     try {
@@ -139,13 +143,16 @@ export function createHazeMotion(env: HazeMotionEnv): HazeMotion {
     } catch { return false; }
   }
 
+  /** `play()` may answer with a promise that rejects (an interruption by `pause()`); nobody waits on it. */
+  const playVideo = (v: VideoLike) => { try { void Promise.resolve(v.play()).catch(() => {}); } catch { /* a play that throws is a video that does not play */ } };
+
   const eligible = () => [...subs].filter((s) => !s.held);
 
   /** The video plays while shown, not fully held, and an unheld canvas is there to draw it. */
   function sync() {
     if (!video || status !== 'ready') return;
     const play = !env.hidden() && !isFullyHeld() && eligible().length > 0;
-    if (play && video.paused) { void video.play(); startPump(); }
+    if (play && video.paused) { playVideo(video); startPump(); }
     else if (!play && !video.paused) { video.pause(); stopPump(); }
     else if (play) startPump();
   }
@@ -154,7 +161,7 @@ export function createHazeMotion(env: HazeMotionEnv): HazeMotion {
     if (!video || !chosen) return;
     const frame = frameAt(video.currentTime, chosen);
     lastFrame = frame;
-    for (const s of only ? [only] : subs) if (!s.held) s.onFrame(frame);
+    for (const s of only ? [only] : [...subs]) if (!s.held) s.onFrame(frame);
   }
 
   function startPump() {
@@ -162,9 +169,11 @@ export function createHazeMotion(env: HazeMotionEnv): HazeMotion {
     const v = video;
     if (v.requestVideoFrameCallback) {
       let id: number | null = null;
-      const again = () => { id = v.requestVideoFrameCallback!(() => { id = null; announce(); again(); }); };
+      let live = true;
+      /* A frame callback already running when the pump is stopped (an onFrame that let go of the last canvas) must not arm another. */
+      const again = () => { id = v.requestVideoFrameCallback!(() => { id = null; if (!live) return; announce(); if (live) again(); }); };
       again();
-      pump = { cancel: () => { if (id !== null) v.cancelVideoFrameCallback?.(id); } };
+      pump = { cancel: () => { live = false; if (id !== null) v.cancelVideoFrameCallback?.(id); } };
     } else {
       let id: unknown;
       const tick = () => {
@@ -196,6 +205,7 @@ export function createHazeMotion(env: HazeMotionEnv): HazeMotion {
     for (const f of stops.splice(0)) f();
     if (video) { video.pause(); video.src = ''; video = null; }
     chosen = null;
+    lastFrame = -1;
   }
 
   function fail() {
@@ -203,9 +213,10 @@ export function createHazeMotion(env: HazeMotionEnv): HazeMotion {
     set('failed');
   }
 
-  async function load(m: FieldMotion, mine: number) {
-    if (!(await canPlay(m)) || mine !== token) { if (mine === token) { chosen = null; set('still'); } return; }
-    const v = env.createVideo();
+  async function load(m: FieldMotion, mine: number, key: string) {
+    if (!(await canPlay(m)) || mine !== token) { if (mine === token) { chosen = null; stillFor = key; set('still'); } return; }
+    let v: VideoLike;
+    try { v = env.createVideo(); } catch { fail(); return; }
     video = v;
     v.muted = true; v.loop = true; v.playsInline = true; v.preload = 'auto';
     const onFirst = () => {
@@ -213,6 +224,7 @@ export function createHazeMotion(env: HazeMotionEnv): HazeMotion {
       if (stall !== null) { env.clearTimeout(stall); stall = null; }
       set('ready');
       refresh();
+      announce();
     };
     const onError = () => { if (mine === token) fail(); };
     v.addEventListener('loadeddata', onFirst);
@@ -229,23 +241,27 @@ export function createHazeMotion(env: HazeMotionEnv): HazeMotion {
 
   return {
     request(motion, level) {
-      if (status === 'failed') return;
+      if (status === 'failed' || disposed) return;
       const m = level === 'off' || !motion ? null : (env.matches(NARROW_QUERY) ? motion.narrow : motion.wide) ?? null;
       if (!m) {
+        stillFor = null;
         if (status !== 'still' || chosen) { teardown(); set('still'); }
         return;
       }
+      const key = `${m.src}|${level}`;
+      if (stillFor === key) return;
+      stillFor = null;
       if (chosen?.src === m.src) return;
-      if (chosen || video) teardown();
+      if (chosen || video) { teardown(); set('still'); }
       chosen = m;
       const mine = ++token;
-      env.idle(() => { if (mine === token) void load(m, mine); });
+      env.idle(() => { if (mine === token) load(m, mine, key).catch(() => { if (mine === token) fail(); }); });
     },
     status: () => status,
     onStatus(listener) { watchers.add(listener); return () => { watchers.delete(listener); }; },
     video: () => (status === 'ready' ? video : null),
     motion: () => (status === 'ready' ? chosen : null),
-    dispose() { teardown(); set('still'); subs.clear(); stopHolds(); stopVisibility(); },
+    dispose() { disposed = true; teardown(); set('still'); subs.clear(); stopHolds(); stopVisibility(); },
     subscribe(layer, onFrame) {
       const s: Subscriber = { layer, onFrame, held: isLayerHeld(layer) };
       subs.add(s);
@@ -255,6 +271,9 @@ export function createHazeMotion(env: HazeMotionEnv): HazeMotion {
     },
   };
 }
+
+/** The longest a page that is never idle waits before the loop is checked and fetched anyway. */
+export const IDLE_TIMEOUT_MS = 2000;
 
 /** The browser's own parts for `createHazeMotion`. */
 export function browserEnv(win: Window & typeof globalThis = window): HazeMotionEnv {
@@ -273,7 +292,7 @@ export function browserEnv(win: Window & typeof globalThis = window): HazeMotion
       gl.getExtension('WEBGL_lose_context')?.loseContext();
       return { renderer };
     },
-    idle: (cb) => { if (typeof win.requestIdleCallback === 'function') win.requestIdleCallback(() => cb()); else win.setTimeout(cb, 200); },
+    idle: (cb) => { if (typeof win.requestIdleCallback === 'function') win.requestIdleCallback(() => cb(), { timeout: IDLE_TIMEOUT_MS }); else win.setTimeout(cb, 200); },
     setTimeout: (cb, ms) => win.setTimeout(cb, ms),
     clearTimeout: (id) => win.clearTimeout(id as number),
     raf: (cb) => win.requestAnimationFrame(cb),

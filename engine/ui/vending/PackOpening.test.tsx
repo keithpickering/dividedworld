@@ -12,6 +12,7 @@ import type { CardRules } from '../../rules/cards.ts';
 import { facesOf } from '../cards/faces.ts';
 import type { CardUi } from '../cards/types.ts';
 import { Layers } from '../glass/layer.tsx';
+import { isFullyHeld } from '../glass/smoke-hold.ts';
 import { buildWorld, renderIn, testInstance } from '../test-world.tsx';
 import { PackOpening } from './PackOpening.tsx';
 
@@ -447,5 +448,12 @@ describe('a pack with no hit (a fixed pack of six)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Turn all' }));
     expect(document.querySelector('.kb-opening-tag')).not.toBeNull();
     expect(document.querySelector('.kb-opening-card[data-kb-hit]')).not.toBeNull();
+  });
+});
+
+describe('the pack opening and the haze', () => {
+  test('hides every window, so it holds the haze in full', () => {
+    open();
+    expect(isFullyHeld()).toBe(true);
   });
 });

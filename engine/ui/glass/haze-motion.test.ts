@@ -7,8 +7,8 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test as it } from 'node:test';
 import type { FieldMotion } from '../types.ts';
-import { av1CodecFor, createHazeMotion, isSoftwareRenderer, type HazeMotionEnv, type VideoLike } from './haze-motion.ts';
-import { holdSmoke, isFullyHeld, isLayerHeld, PAGE_LAYER } from './smoke-hold.ts';
+import { av1CodecFor, browserEnv, createHazeMotion, IDLE_TIMEOUT_MS, isSoftwareRenderer, type HazeMotionEnv, type VideoLike } from './haze-motion.ts';
+import { holdSmoke, PAGE_LAYER } from './smoke-hold.ts';
 
 const wide: FieldMotion = { src: '/wide.webm', seconds: 24, fps: 24, width: 1080, height: 1500, view: { width: 1440, height: 900 }, layers: [] };
 const narrow: FieldMotion = { ...wide, src: '/narrow.webm', width: 480, height: 800 };
@@ -16,11 +16,13 @@ const narrow: FieldMotion = { ...wide, src: '/narrow.webm', width: 480, height: 
 class FakeVideo implements VideoLike {
   muted = false; loop = false; playsInline = false; preload = ''; src = ''; currentTime = 0; paused = true; readyState = 0;
   plays = 0; pauses = 0;
+  readonly opts: { playRejects: boolean };
+  constructor(opts: { playRejects: boolean }) { this.opts = opts; }
   private listeners = new Map<string, Set<() => void>>();
   private frameCallbacks: (() => void)[] = [];
   addEventListener(t: string, f: () => void) { (this.listeners.get(t) ?? this.listeners.set(t, new Set()).get(t)!).add(f); }
   removeEventListener(t: string, f: () => void) { this.listeners.get(t)?.delete(f); }
-  play() { this.paused = false; this.plays++; return Promise.resolve(); }
+  play() { this.paused = false; this.plays++; return this.opts.playRejects ? Promise.reject(new Error('AbortError')) : Promise.resolve(); }
   pause() { this.paused = true; this.pauses++; }
   requestVideoFrameCallback(cb: () => void) { this.frameCallbacks.push(cb); return this.frameCallbacks.length; }
   cancelVideoFrameCallback() { this.frameCallbacks = []; }
@@ -31,7 +33,7 @@ class FakeVideo implements VideoLike {
   present(t: number) { this.currentTime = t; const cbs = this.frameCallbacks; this.frameCallbacks = []; for (const cb of cbs) cb(); }
 }
 
-interface Rig { env: HazeMotionEnv; videos: FakeVideo[]; idle: (() => void)[]; timers: Map<number, () => void>; set: { hidden: boolean; mark: string | null; reduce: boolean; narrow: boolean; renderer: string | null; gl: boolean; caps: { supported: boolean; smooth: boolean; powerEfficient: boolean } | 'throws' | 'missing'; visibility: (() => void)[] }; asked: unknown[] }
+interface Rig { env: HazeMotionEnv; videos: FakeVideo[]; idle: (() => void)[]; timers: Map<number, () => void>; set: { hidden: boolean; mark: string | null; reduce: boolean; narrow: boolean; renderer: string | null; gl: boolean; glThrows: boolean; glCalls: number; createThrows: boolean; playRejects: boolean; caps: { supported: boolean; smooth: boolean; powerEfficient: boolean } | 'throws'; hold: Promise<void> | null; visibility: (() => void)[] }; asked: unknown[] }
 
 function rig(): Rig {
   const videos: FakeVideo[] = [];
@@ -39,30 +41,22 @@ function rig(): Rig {
   const timers = new Map<number, () => void>();
   let next = 1;
   const asked: unknown[] = [];
-  const set: Rig['set'] = { hidden: false, mark: null, reduce: false, narrow: false, renderer: 'ANGLE (NVIDIA GeForce)', gl: true, caps: { supported: true, smooth: true, powerEfficient: true }, visibility: [] };
+  const set: Rig['set'] = { hidden: false, mark: null, reduce: false, narrow: false, renderer: 'ANGLE (NVIDIA GeForce)', gl: true, glThrows: false, glCalls: 0, createThrows: false, playRejects: false, caps: { supported: true, smooth: true, powerEfficient: true }, hold: null, visibility: [] };
   const env: HazeMotionEnv = {
     hidden: () => set.hidden,
     onVisibility: (cb) => { set.visibility.push(cb); return () => { set.visibility.splice(set.visibility.indexOf(cb), 1); }; },
     motionMark: () => set.mark,
     matches: (q) => (q.includes('prefers-reduced-motion') ? set.reduce : q === '(max-width: 599.98px)' ? set.narrow : false),
-    decodingInfo: set.caps === 'missing' ? null : async (config) => { asked.push(config); if (set.caps === 'throws') throw new Error('no'); return set.caps as never; },
-    webgl: () => (set.gl ? { renderer: set.renderer } : null),
+    decodingInfo: async (config) => { asked.push(config); if (set.hold) await set.hold; if (set.caps === 'throws') throw new Error('no'); return set.caps; },
+    webgl: () => { set.glCalls++; if (set.glThrows) throw new Error('getContext'); return set.gl ? { renderer: set.renderer } : null; },
     idle: (cb) => { idle.push(cb); },
     setTimeout: (cb) => { const id = next++; timers.set(id, cb); return id; },
     clearTimeout: (id) => { timers.delete(id as number); },
     raf: (cb) => { const id = next++; timers.set(id, cb); return id; },
     caf: (id) => { timers.delete(id as number); },
-    createVideo: () => { const v = new FakeVideo(); videos.push(v); return v; },
+    createVideo: () => { if (set.createThrows) throw new Error('no video'); const v = new FakeVideo(set); videos.push(v); return v; },
   };
-  const r = { env, videos, idle, timers, set, asked } as Rig;
-  // `set.caps` is read when the env is built; rebuild decodingInfo so a test may set it before its first request.
-  (env as { decodingInfo: HazeMotionEnv['decodingInfo'] }).decodingInfo = async (config) => {
-    asked.push(config);
-    if (set.caps === 'missing') throw new Error('missing');
-    if (set.caps === 'throws') throw new Error('no');
-    return set.caps;
-  };
-  return r;
+  return { env, videos, idle, timers, set, asked };
 }
 
 const settle = () => new Promise<void>((r) => setImmediate(r));
@@ -225,7 +219,7 @@ describe('when it loads', () => {
     assert.equal(r.videos[0]!.src, '');
   });
 
-  it('stays still, and does not retry, when the video errors before its first frame', async () => {
+  it('fails, and does not retry, when the video errors before its first frame', async () => {
     const r = rig();
     const hz = make(r);
     hz.request(motion, 'full');
@@ -238,7 +232,7 @@ describe('when it loads', () => {
     assert.equal(hz.status(), 'failed');
   });
 
-  it('stays still when it stalls before its first frame', async () => {
+  it('fails, and does not retry, when it stalls before its first frame', async () => {
     const r = rig();
     const hz = make(r);
     hz.request(motion, 'full');
@@ -248,13 +242,123 @@ describe('when it loads', () => {
     hz.request(motion, 'full');
     await runIdle(r);
     assert.equal(r.videos.length, 1);
+    assert.equal(hz.status(), 'failed');
   });
 
-  it('goes back to still if the video errors once it is playing', async () => {
+  it('fails if the video errors once it is playing', async () => {
     const r = rig();
     const hz = await playing(r);
     r.videos[0]!.emit('error');
     assert.equal(hz.status(), 'failed');
+  });
+
+  it('is let go and shows no stale ready when the loop changes while it plays', async () => {
+    const r = rig();
+    const hz = await playing(r);
+    const seen: string[] = [];
+    hz.onStatus(() => seen.push(hz.status()));
+    r.set.narrow = true;
+    hz.request(motion, 'full');
+    assert.equal(hz.status(), 'still');
+    assert.equal(hz.video(), null);
+    assert.equal(hz.motion(), null);
+    assert.deepEqual(seen, ['still']);
+    await runIdle(r);
+    r.videos[1]!.decode();
+    await settle();
+    assert.deepEqual([hz.status(), r.videos[1]!.src, hz.motion()?.src], ['ready', '/narrow.webm', '/narrow.webm']);
+  });
+
+  it('takes the last of two loops asked for before the page is idle', async () => {
+    const r = rig();
+    const hz = make(r);
+    hz.request(motion, 'full');
+    r.set.narrow = true;
+    hz.request(motion, 'full');
+    await runIdle(r);
+    assert.deepEqual(r.videos.map((v) => v.src), ['/narrow.webm']);
+    assert.equal(r.asked.length, 1);
+  });
+
+  it('is let go for good by dispose: nothing loads before it, during its check, or after it', async () => {
+    const r = rig();
+    const hz = make(r);
+    hz.request(motion, 'full');
+    hz.dispose();
+    await runIdle(r);
+    assert.equal(r.videos.length, 0);
+    const q = rig();
+    let release = () => {};
+    q.set.hold = new Promise<void>((res) => { release = res; });
+    const h2 = make(q);
+    h2.request(motion, 'full');
+    await runIdle(q);
+    assert.equal(q.asked.length, 1);
+    h2.dispose();
+    release();
+    await settle(); await settle();
+    assert.equal(q.videos.length, 0);
+    assert.equal(h2.status(), 'still');
+    h2.request(motion, 'full');
+    await runIdle(q);
+    assert.equal(q.videos.length, 0);
+    assert.equal(q.idle.length, 0);
+  });
+
+  it('does not make a context again for a loop and level it already said no to, and asks again for another', async () => {
+    const r = rig(); r.set.gl = false;
+    const hz = make(r);
+    hz.request(motion, 'full');
+    await runIdle(r);
+    assert.equal(r.set.glCalls, 1);
+    hz.request(motion, 'full');
+    await runIdle(r);
+    assert.equal(r.set.glCalls, 1);
+    hz.request(motion, 'low');
+    await runIdle(r);
+    assert.equal(r.set.glCalls, 2);
+    r.set.narrow = true;
+    hz.request(motion, 'low');
+    await runIdle(r);
+    assert.equal(r.set.glCalls, 3);
+  });
+
+  it('stays still when making a GL context throws', async () => {
+    const r = rig(); r.set.glThrows = true;
+    const hz = await playing(r);
+    assert.equal(r.videos.length, 0);
+    assert.equal(hz.status(), 'still');
+  });
+
+  it('fails, and is not tried again, when the video cannot be made', async () => {
+    const r = rig(); r.set.createThrows = true;
+    const hz = await playing(r);
+    assert.equal(hz.status(), 'failed');
+    r.set.createThrows = false;
+    hz.request(motion, 'full');
+    await runIdle(r);
+    assert.equal(r.videos.length, 0);
+  });
+
+  it('leaves no unhandled rejection when play() is interrupted', async () => {
+    const r = rig(); r.set.playRejects = true;
+    const seen: unknown[] = [];
+    const on = (e: unknown) => { seen.push(e); };
+    process.on('unhandledRejection', on);
+    try {
+      const hz = await playing(r);
+      hz.subscribe(PAGE_LAYER, () => {});
+      await settle(); await settle();
+    } finally { process.off('unhandledRejection', on); }
+    assert.equal(r.videos[0]!.plays, 1);
+    assert.deepEqual(seen, []);
+  });
+
+  it('asks for the idle callback with a timeout, so a page that is never idle still loads', () => {
+    const asked: unknown[] = [];
+    const win = { navigator: {}, requestIdleCallback: (_cb: () => void, o?: unknown) => { asked.push(o); } } as never;
+    browserEnv(win).idle(() => {});
+    assert.deepEqual(asked, [{ timeout: IDLE_TIMEOUT_MS }]);
   });
 
   it('tells a listener each change of status', async () => {
@@ -365,6 +469,73 @@ describe('the frames a canvas is announced', () => {
     assert.equal(r.videos[0]!.paused, true);
   });
 
+  it('a canvas that lets go of the last on its frame leaves one chain of frame callbacks, not two', () => {
+    let off = () => {};
+    const first: number[] = [];
+    off = hz.subscribe(PAGE_LAYER, (f: number) => { first.push(f); if (first.length > 1) off(); });
+    r.videos[0]!.present(1);
+    assert.equal(r.videos[0]!.paused, true);
+    hz.subscribe(PAGE_LAYER, (f: number) => frames.page.push(f));
+    frames.page.length = 0;
+    r.videos[0]!.present(2);
+    assert.deepEqual(frames.page, [48]);
+  });
+
+  it('a canvas added while a frame is announced is told it once', () => {
+    let armed = false;
+    hz.subscribe(PAGE_LAYER, () => { if (armed) { armed = false; hz.subscribe(PAGE_LAYER, (f: number) => frames.modal.push(f)); } });
+    armed = true;
+    r.videos[0]!.present(1);
+    assert.deepEqual(frames.modal, [24]);
+  });
+
+  it('a canvas subscribed while the video loads is told the frame it stands at when it is ready', async () => {
+    const q = rig();
+    const h = make(q);
+    const seen: number[] = [];
+    h.subscribe(PAGE_LAYER, (f: number) => seen.push(f));
+    h.request(motion, 'full');
+    await runIdle(q);
+    assert.deepEqual(seen, []);
+    q.videos[0]!.currentTime = 0.5;
+    q.videos[0]!.decode();
+    await settle();
+    assert.deepEqual(seen, [12]);
+    assert.equal(q.videos[0]!.paused, false);
+  });
+
+  it('with no requestVideoFrameCallback, a new video\'s first frame is told even where it equals the last the old one showed', async () => {
+    const q = rig();
+    const h = await playing(q);
+    (q.videos[0] as { requestVideoFrameCallback?: unknown }).requestVideoFrameCallback = undefined;
+    const seen: number[] = [];
+    h.subscribe(PAGE_LAYER, (f: number) => seen.push(f));
+    q.set.narrow = true;
+    h.request(motion, 'full');
+    await runIdle(q);
+    (q.videos[1] as { requestVideoFrameCallback?: unknown }).requestVideoFrameCallback = undefined;
+    seen.length = 0;
+    q.videos[1]!.decode();
+    await settle();
+    assert.deepEqual(seen, [0]);
+  });
+
+  it('holds let go out of order: a frozen canvas stays frozen until nothing holds it, then is told the frame the video stands at', () => {
+    const modalFrames: number[] = [];
+    hz.subscribe('m1', (f: number) => modalFrames.push(f));
+    hz.subscribe('m2', () => {});
+    const a = hold({ kind: 'modal', layer: 'm1' });
+    const b = hold({ kind: 'modal', layer: 'm2' });
+    modalFrames.length = 0;
+    r.videos[0]!.present(2);
+    assert.deepEqual(modalFrames, []);
+    a();
+    r.videos[0]!.present(3);
+    assert.deepEqual(modalFrames, []);
+    b();
+    assert.deepEqual(modalFrames, [72]);
+  });
+
   it('without requestVideoFrameCallback, reads currentTime on each animation frame and announces only a changed frame', () => {
     const q = rig();
     return playing(q).then((h) => {
@@ -380,19 +551,5 @@ describe('the frames a canvas is announced', () => {
       v.currentTime = 1.05; tick();
       assert.deepEqual(seen, [24, 25]);
     });
-  });
-});
-
-describe('which layer a hold holds', () => {
-  it('holds nothing with no hold, everything under a full hold, and all but the newest modal\'s own layer under modal holds', () => {
-    assert.equal(isLayerHeld(PAGE_LAYER), false);
-    const a = hold({ kind: 'modal', layer: 'a' });
-    assert.deepEqual([isLayerHeld(PAGE_LAYER), isLayerHeld('a'), isFullyHeld()], [true, false, false]);
-    hold({ kind: 'modal', layer: 'b' });
-    assert.deepEqual([isLayerHeld('a'), isLayerHeld('b')], [true, false]);
-    a();
-    assert.deepEqual([isLayerHeld('a'), isLayerHeld('b')], [true, false]);
-    hold();
-    assert.deepEqual([isLayerHeld('b'), isFullyHeld()], [true, true]);
   });
 });
