@@ -10,7 +10,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { Modal, useModalLayer } from '../modal.tsx';
 import { renderInWorld } from '../test-world.tsx';
 import { Overlay } from './Overlay.tsx';
-import { CHROME_LAYER, HELD, holdSmoke, isFullyHeld, isLayerHeld, PAGE_LAYER } from './smoke-hold.ts';
+import { CHROME_LAYER, HELD, holdSmoke, isFullyHeld, isLayerHeld, onHoldsChange, PAGE_LAYER } from './smoke-hold.ts';
 
 const held = () => document.documentElement.hasAttribute(HELD);
 
@@ -20,6 +20,7 @@ describe('the root\'s mark', () => {
   test('holds nest: it is held until the last release, and a release is made once', () => {
     const a = holdSmoke();
     const b = holdSmoke();
+    expect(document.documentElement.getAttribute(HELD), 'a mark with no value').toBe('');
     a(); a();
     expect(held()).toBe(true);
     b();
@@ -51,6 +52,21 @@ describe('a modal layer holds the smoke', () => {
       expect(held()).toBe(false);
     });
   }
+});
+
+describe('who is told of a hold', () => {
+  test('a listener is told each hold taken and each let go, of either kind, and no more once it has stopped listening', () => {
+    let told = 0;
+    const stop = onHoldsChange(() => { told++; });
+    const a = holdSmoke({ kind: 'modal' });
+    const b = holdSmoke();
+    expect(told).toBe(2);
+    a(); b();
+    expect(told).toBe(4);
+    stop();
+    holdSmoke({ kind: 'modal' })();
+    expect(told).toBe(4);
+  });
 });
 
 describe('which layer a hold holds', () => {
