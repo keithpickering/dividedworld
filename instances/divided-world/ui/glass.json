@@ -146,13 +146,13 @@
       },
       "characters": {
         "colors": [
-          { "color": "#19e6b4", "opacity": 0.5 },
-          { "color": "#19e6b4", "opacity": 0.42 },
+          { "color": "#19e6b4", "opacity": 0.48 },
+          { "color": "#19e6b4", "opacity": 0.4 },
           { "color": "#d4249c", "opacity": 0.85 },
           { "color": "#d4249c", "opacity": 0.7 }
         ],
         "narrowColors": [
-          { "color": "#19e6b4", "opacity": 0.5 },
+          { "color": "#19e6b4", "opacity": 0.48 },
           { "color": "#d4249c", "opacity": 0.85 },
           { "color": "#d4249c", "opacity": 0.7 }
         ]

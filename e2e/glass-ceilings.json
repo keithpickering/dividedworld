@@ -583,25 +583,25 @@
       "characters": {
         "recipe": "characters",
         "calmAll": false,
-        "worst": 0.1091,
-        "calmedWorst": 0.0112,
-        "narrowWorst": 0.0928,
-        "narrowCalmedWorst": 0.0082,
+        "worst": 0.1075,
+        "calmedWorst": 0.0109,
+        "narrowWorst": 0.092,
+        "narrowCalmedWorst": 0.0081,
         "panes": {
           "pane": {
-            "worst": 0.0275,
+            "worst": 0.0273,
             "solidWorst": 0.0161
           },
           "bar": {
-            "worst": 0.0266,
+            "worst": 0.0264,
             "solidWorst": 0.0161
           },
           "slab": {
-            "worst": 0.1175,
+            "worst": 0.1163,
             "solidWorst": 0.0161
           },
           "control": {
-            "worst": 0.027,
+            "worst": 0.0268,
             "solidWorst": 0.0161
           }
         },

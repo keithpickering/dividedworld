@@ -930,10 +930,10 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
     ]);
     expect(turn?.narrowColors).toEqual([{ color: '#1fb3ff', opacity: 0.41 }, { color: '#b0123a', opacity: 0.8 }, { color: '#b0123a', opacity: 0.65 }]);
     expect(characters?.colors).toEqual([
-      { color: '#19e6b4', opacity: 0.5 }, { color: '#19e6b4', opacity: 0.42 },
+      { color: '#19e6b4', opacity: 0.48 }, { color: '#19e6b4', opacity: 0.4 },
       { color: '#d4249c', opacity: 0.85 }, { color: '#d4249c', opacity: 0.7 },
     ]);
-    expect(characters?.narrowColors).toEqual([{ color: '#19e6b4', opacity: 0.5 }, { color: '#d4249c', opacity: 0.85 }, { color: '#d4249c', opacity: 0.7 }]);
+    expect(characters?.narrowColors).toEqual([{ color: '#19e6b4', opacity: 0.48 }, { color: '#d4249c', opacity: 0.85 }, { color: '#d4249c', opacity: 0.7 }]);
   });
   test('every class has marks, and their label is not empty', () => {
     for (const c of instance.classes) expect(instanceUi.classLooks[c.key]?.marks?.label.trim().length, c.key).toBeGreaterThan(0);
