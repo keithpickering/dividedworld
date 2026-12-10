@@ -12,6 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { parse as parseYaml } from 'yaml';
 import {
   judge, parseJunit, parseVitestJson, parsePlaywrightJson, parseSqlReport, parseArgs, runnerOf, typeErrorsByFile, checkRed, linkModules, CACHE_DIRS,
 } from './check-acceptance-red.mjs';
@@ -29,6 +30,30 @@ function check(name, condition, detail = '') {
 }
 
 const here = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+/* ---- .github/workflows/acceptance.yml: the shape that keeps the job looking at a pack ---- */
+/** Problems with the acceptance workflow's text; [] when it is as it must be. */
+function acceptanceWorkflowProblems(text) {
+  const out = [];
+  let doc;
+  try { doc = parseYaml(text); } catch (e) { return [`does not parse: ${String(e.message).split('\n')[0]}`]; }
+  const pr = doc?.on?.pull_request;
+  for (const key of ['paths-ignore', 'paths']) {
+    const globs = [pr?.[key]].flat().filter((g) => typeof g === 'string');
+    if (globs.some((g) => /^!?docs\/(plans\/)?\*\*|^docs\/plans/.test(g)) || (key === 'paths-ignore' && globs.length)) out.push(`pull_request has ${key} ${JSON.stringify(globs)}, which can skip a PR that only touches docs/plans/**`);
+  }
+  const steps = Object.values(doc?.jobs ?? {}).flatMap((j) => (Array.isArray(j?.steps) ? j.steps : []));
+  const checkout = steps.find((s) => typeof s?.uses === 'string' && s.uses.startsWith('actions/checkout'));
+  if (!checkout || checkout.with?.['fetch-depth'] !== 0) out.push('checkout lacks fetch-depth: 0');
+  if (!steps.some((s) => typeof s?.run === 'string' && /\bremoved\b/.test(s.run) && /\bamendment\b/.test(s.run) && /process\.exit|exit 1/.test(s.run))) out.push('no step fails on a removed entry without an amendment');
+  return out;
+}
+const acceptanceYml = fs.readFileSync(path.join(here, '.github/workflows/acceptance.yml'), 'utf8');
+check('acceptance.yml is as the plan holds it', acceptanceWorkflowProblems(acceptanceYml).length === 0, acceptanceWorkflowProblems(acceptanceYml).join('; '));
+check('poison: a paths-ignore of docs/plans/** in acceptance.yml fails the check', acceptanceWorkflowProblems(acceptanceYml.replace('    types: [opened, synchronize, reopened, ready_for_review]\n', "    types: [opened, synchronize, reopened, ready_for_review]\n    paths-ignore: ['docs/plans/**']\n")).some((p) => /paths-ignore/.test(p)));
+check('poison: a shallow checkout in acceptance.yml fails the check', acceptanceWorkflowProblems(acceptanceYml.replace('fetch-depth: 0', 'fetch-depth: 1')).some((p) => /fetch-depth/.test(p)));
+check('poison: no step failing on a removed test without an amendment fails the check', acceptanceWorkflowProblems(acceptanceYml.replaceAll('amendment', 'amend')).some((p) => /removed/.test(p)));
+
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'acceptance-red-test-'));
 const F = 'x.acceptance.test.ts';
 const c = (name, outcome, error = null) => ({ file: F, name, outcome, error });

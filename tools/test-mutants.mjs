@@ -14,6 +14,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { parse as parseYaml } from 'yaml';
 import { changedLines, testsFor, changedTests, survivors, answers, checkMutants, globEscape, mutateEntry, VITEST_ENV } from './check-mutants.mjs';
 
 let pass = 0;
@@ -31,6 +32,33 @@ const throws = (fn, re) => { try { fn(); return false; } catch (e) { return re.t
 
 const here = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const started = Date.now();
+
+
+/* ---- .github/workflows/mutation.yml: the shape that keeps the job running on a description edit, safely ---- */
+/** Problems with the mutation workflow's text; [] when it is as it must be. */
+function mutationWorkflowProblems(text) {
+  const out = [];
+  let doc;
+  try { doc = parseYaml(text); } catch (e) { return [`does not parse: ${String(e.message).split('\n')[0]}`]; }
+  if (![doc?.on?.pull_request?.types].flat().includes('edited')) out.push('pull_request types lack edited');
+  const jobs = Object.values(doc?.jobs ?? {});
+  for (const j of jobs) {
+    if (!(typeof j?.['timeout-minutes'] === 'number' && j['timeout-minutes'] >= 70)) out.push(`timeout-minutes is ${JSON.stringify(j?.['timeout-minutes'])}, under Stryker's 60-minute run limit plus setup`);
+    for (const s of Array.isArray(j?.steps) ? j.steps : []) {
+      if (typeof s?.run !== 'string') continue;
+      for (const line of s.run.split('\n')) {
+        if (/github\.event\.pull_request\.body|\$\{\{[^}]*body/i.test(line)) out.push(`a run line interpolates the description: ${line.trim()}`);
+      }
+    }
+  }
+  return out;
+}
+const mutationYml = fs.readFileSync(path.join(here, '.github/workflows/mutation.yml'), 'utf8');
+check('mutation.yml is as the plan holds it', mutationWorkflowProblems(mutationYml).length === 0, mutationWorkflowProblems(mutationYml).join('; '));
+check('poison: dropping edited from mutation.yml fails the check', mutationWorkflowProblems(mutationYml.replace(', edited]', ']')).some((p) => /edited/.test(p)));
+check('poison: the body interpolated into a run line fails the check', mutationWorkflowProblems(mutationYml.replace('printf \'%s\' "$BODY"', 'printf \'%s\' "${{ github.event.pull_request.body }}"')).some((p) => /interpolates/.test(p)));
+check('poison: any ${{ }} naming body inside a run line fails the check', mutationWorkflowProblems(mutationYml.replace('printf \'%s\' "$BODY"', 'echo ${{ env.BODY }}')).some((p) => /interpolates/.test(p)));
+check('poison: a timeout under 70 minutes in mutation.yml fails the check', mutationWorkflowProblems(mutationYml.replace('timeout-minutes: 75', 'timeout-minutes: 60')).some((p) => /timeout-minutes/.test(p)));
 
 /* ---- changedLines ---- */
 const hunk = (file, header, body = '+x') => `diff --git a/${file} b/${file}\nindex 1..2 100644\n--- a/${file}\n+++ b/${file}\n${header}\n${body}\n`;

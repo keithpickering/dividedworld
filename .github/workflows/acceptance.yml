@@ -1,0 +1,115 @@
+# A plan's acceptance tests on a pull request once it is ready, and by hand: the pack a PR plans is proved red on its
+# base, the pack a PR lays is proved red on the merge base, and a laid test that is deleted without an amendment fails
+# the job (docs/plans/2026-12-09-acceptance-tests-design.md, section 5; tools/acceptance.mjs, tools/check-acceptance-red.mjs).
+# It cannot live in build:ci, which has no browser and no database (tools/build.mjs's OUTSIDE_THE_BUILD).
+#
+# There is NO paths-ignore, on purpose. A pack lives under docs/plans/, which build.yml ignores, so an ignore here would
+# let a plan's pack, or a PR that only deletes a laid test, skip the one job that looks at it. tools/test-acceptance-red.mjs
+# fails if this file ignores docs/plans/**, if its checkout is shallow, or if its removal step is gone.
+# fetch-depth 0 because the tools diff three-dot (`base...HEAD`) and ask for a merge base: a shallow clone has neither.
+# Same draft skip and concurrency shape as build.yml: a draft's push shows a skipped job, and a PR is run when it is
+# marked ready. A pull request's base is the one it was opened against; by hand it is main.
+#
+# The removal hole: check-acceptance holds a laid test to its pack, and cannot see a test that was deleted. select prints
+# each deleted test as `removed`, with `amendment: true` only when the same PR adds the newest amendment for it and that
+# amendment is empty; this job fails on every `removed` entry without one, and names each. An amendment is not a red job:
+# the PR waits on the owner by CLAUDE.md's Merging bullet.
+# The Postgres service and pg-safeupdate are set up as sql.yml does, since a pack's .sql cases run on a database; the
+# image is one string across workflows (tools/check-release-workflows.mjs, R8).
+name: Acceptance
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+concurrency:
+  group: acceptance-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  acceptance:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    # A pack's runs are each limited to 15 minutes by the check itself, with the type check (about a minute) and the
+    # browser install ahead of them; 30 is the figure the build and the shards use, and the limit ends a hang.
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17.11@sha256:ff87138949ad9a46f32ff23bd6852b52ce024a13dffe9b4087be98292cdd3b4f
+        env: { POSTGRES_PASSWORD: pg }
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: command -v psql >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends postgresql-client)
+      # pg-safeupdate, built and installed as sql.yml does (see its comment for why in a throwaway container).
+      - run: scripts/install-safeupdate.sh --fetch "$RUNNER_TEMP/safeupdate"
+      - run: |
+          mkdir "$RUNNER_TEMP/built"
+          docker run --rm -v "$RUNNER_TEMP/safeupdate:/src:ro" -v "$PWD/scripts/install-safeupdate.sh:/install.sh:ro" -v "$RUNNER_TEMP/built:/out" \
+            "$(docker inspect --format '{{.Config.Image}}' "$PG")" bash -c 'bash /install.sh /src && cd / && cp --parents usr/lib/postgresql/*/lib/safeupdate.so /out/'
+          docker cp "$RUNNER_TEMP/built/usr/." "$PG:/usr/"
+          docker exec "$PG" psql -U postgres -c "load 'safeupdate'"
+        env: { PG: '${{ job.services.postgres.id }}' }
+      - run: npm ci --no-audit --no-fund
+      # The runner has no browser of its own; CI is the one place one is downloaded.
+      - run: npx playwright install --with-deps chromium
+      - name: Select the packs this PR brings
+        env:
+          BASE_REF: ${{ github.base_ref || 'main' }}
+        run: |
+          git fetch --no-tags origin "$BASE_REF"
+          node tools/acceptance.mjs select --base FETCH_HEAD > "$RUNNER_TEMP/select.json"
+          cat "$RUNNER_TEMP/select.json"
+      # A laid acceptance test that the PR deletes without an empty amendment next to it. check-acceptance cannot see a
+      # deletion, so this is the step that does. An amendment passes: the owner merges it (CLAUDE.md, Merging).
+      - name: Fail on a removed acceptance test with no amendment
+        run: |
+          node -e '
+            const s = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+            const bad = s.removed.filter((r) => r.amendment === false);
+            const ok = s.removed.filter((r) => r.amendment === true);
+            const out = [];
+            if (ok.length) out.push("### acceptance removals with an empty amendment (the owner merges)", ...ok.map((r) => `- ${r.target} (${r.pack})`));
+            if (out.length) require("fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY, out.join("\n") + "\n");
+            for (const r of bad) console.error(`removed without an empty amendment: ${r.target} (${r.pack})`);
+            process.exit(bad.length ? 1 : 0);
+          ' "$RUNNER_TEMP/select.json"
+      - name: Planned packs are red on the base
+        run: |
+          mapfile -t PACKS < <(node -e 'for (const p of JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).planned) console.log(p)' "$RUNNER_TEMP/select.json")
+          if [ "${#PACKS[@]}" -eq 0 ]; then echo "no planned packs"; exit 0; fi
+          node tools/check-acceptance-red.mjs --base FETCH_HEAD "${PACKS[@]}"
+        env:
+          DATABASE_URL: postgres://postgres:pg@localhost:5432/postgres
+          CI: '1'
+      - name: Laid packs are red on the merge base
+        run: |
+          mapfile -t PACKS < <(node -e 'for (const p of JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).laid) console.log(p)' "$RUNNER_TEMP/select.json")
+          if [ "${#PACKS[@]}" -eq 0 ]; then echo "no laid packs"; exit 0; fi
+          node tools/check-acceptance-red.mjs --base "$(git merge-base FETCH_HEAD HEAD)" "${PACKS[@]}"
+        env:
+          DATABASE_URL: postgres://postgres:pg@localhost:5432/postgres
+          CI: '1'
+      - name: Acceptance amended
+        run: |
+          node -e '
+            const fs = require("fs");
+            const s = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+            const out = [];
+            if (s.amended.length) {
+              out.push("### acceptance amended");
+              for (const a of s.amended) {
+                const dir = a.file.slice(0, a.file.lastIndexOf("/"));
+                const nn = a.file.slice(dir.length + 1).split("-")[0];
+                let line = "";
+                try { line = fs.readFileSync(`${dir}/README.md`, "utf8").split("\n").find((l) => l.startsWith(nn + " ")) || ""; } catch {}
+                out.push(`- ${a.file}${line ? ": " + line : ""}`);
+              }
+            }
+            const text = out.length ? out.join("\n") : "acceptance: nothing selected";
+            console.log(text);
+            if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, text + "\n");
+          ' "$RUNNER_TEMP/select.json"
