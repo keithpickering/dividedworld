@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { seededRng } from '../../../../engine/ui/shine/seeded.ts';
 import { type Body } from './body.ts';
 import { makeLevel, solid, type Level, type Tile } from './level.ts';
-import { BODY_H, BODY_W, BOUNCE, CLEAR_PAD, COIN_REACH, EASY_COINS, FLOAT_ROW, RISE_MS, ROWS, SQUASH_MS, STEP, TILE, WALK } from './numbers.ts';
+import { BODY_H, BODY_W, BOUNCE, CLEAR_PAD, COIN_REACH, EASY_COINS, FLOAT_ROW, GRAVITY, LAUNCH, RISE_MS, ROWS, SQUASH_MS, STEP, TILE, WALK } from './numbers.ts';
 import { COIN_FRAMES } from './art.ts';
 import { begin, busy, coinBox, coinCells, drawBox, grab, keepCoinClear, letGo, press, pressable, squashOf, step, type Cell, type Events, type Mushroom, type Rect, type Room, type World } from './world.ts';
 
@@ -459,4 +459,188 @@ test('grab and letGo change a world only where a body changes', () => {
   assert.notEqual(held, w);
   assert.equal(grab(held, 0), held, 'already held');
   assert.equal(letGo(held, 0, l, true).mushrooms[0]!.body.mode, 'jumping');
+});
+
+/** A jumper still rising at `JUMP` from the ground under `x`'s box: it bumps the block above it within a few steps. */
+const bumper = (id: number, x: number, y = 1): Mushroom => ({ id, origin: null, body: { x, y, vx: 0, vy: 8.57, mode: 'jumping', goneMs: 0, acc: 0 } });
+/** A mushroom on the top of the floating row, in the given mode. */
+const onTop = (id: number, x: number, mode: Body['mode'], vx = 0): Mushroom =>
+  ({ id, origin: null, body: { x, y: FLOAT_ROW + 1, vx, vy: 0, mode, goneMs: 0, acc: 0, ...(mode === 'held' ? { resumeVx: 0 } : {}) } });
+const top = FLOAT_ROW + 1;
+const FAR: Cell = { col: 2, row: 1 };
+
+test('a bump launches the standing mushroom on the block: it rises LAUNCH² / (2 · GRAVITY), comes back down and stands', () => {
+  const l = level(40, 5, { floats: [20, 21, 22] });
+  const w0: World = { ...begin(l), coin: FAR, mushrooms: [onTop(0, 20.75, 'standing'), bumper(1, 20.75)], next: 2 };
+  let apex = top;
+  let launched = false;
+  const { world, events } = run(w0, room(l), 1.2, (w) => {
+    const b = w.mushrooms[0]!.body;
+    apex = Math.max(apex, b.y);
+    if (b.mode === 'jumping') { launched = true; assert.equal(b.vx, 0, 'straight up'); }
+  });
+  assert.deepEqual(events.bumped, [{ col: 21, row: FLOAT_ROW }]);
+  assert.ok(launched, 'it left the block');
+  const ideal = LAUNCH ** 2 / (2 * GRAVITY);
+  assert.ok(Math.abs(apex - top - ideal) < 0.03, `apex ${apex - top} above the block, ideal ${ideal}`);
+  const b = world.mushrooms[0]!.body;
+  assert.equal(b.mode, 'standing');
+  assert.equal(b.y, top);
+  assert.equal(b.x, 20.75);
+});
+
+test('the bump sets the launched one\'s upward speed to LAUNCH, from the block\'s top', () => {
+  const l = level(40, 5, { floats: [20, 21, 22] });
+  let w: World = { ...begin(l), coin: FAR, mushrooms: [onTop(0, 20.75, 'standing'), bumper(1, 20.75)], next: 2 };
+  for (let i = 0; i < 200 && w.mushrooms[0]!.body.mode === 'standing'; i++) w = step(w, room(l), STEP).world;
+  const b = w.mushrooms[0]!.body;
+  assert.equal(b.mode, 'jumping');
+  assert.equal(b.vy, LAUNCH, 'set at the bump, not yet under a step of gravity');
+  assert.equal(b.y, top);
+});
+
+test('a walker on the block keeps its speed across and lands walking', () => {
+  const l = level(40, 5, { floats: [17, 18, 19, 20, 21, 22, 23, 24, 25, 26] });
+  const w0: World = { ...begin(l), coin: FAR, mushrooms: [onTop(0, 20.75, 'walking', WALK), bumper(1, 20.75)], next: 2 };
+  let flying = 0;
+  const { world } = run(w0, room(l), 1.2, (w) => {
+    const b = w.mushrooms[0]!.body;
+    if (b.mode === 'jumping') { flying++; assert.equal(b.vx, WALK, 'its own speed'); }
+  });
+  assert.ok(flying > 0, 'it was launched');
+  const b = world.mushrooms[0]!.body;
+  assert.equal(b.mode, 'walking');
+  assert.equal(b.vx, WALK);
+  assert.equal(b.y, top);
+});
+
+test('a held mushroom on the block is launched with its old speed and is no longer held', () => {
+  const l = level(40, 5, { floats: [17, 18, 19, 20, 21, 22, 23, 24, 25, 26] });
+  const held = grab({ ...begin(l), coin: FAR, mushrooms: [onTop(0, 20.75, 'walking', WALK), bumper(1, 20.75)], next: 2 }, 0);
+  assert.equal(held.mushrooms[0]!.body.mode, 'held');
+  let w = held;
+  for (let i = 0; i < 200 && w.mushrooms[0]!.body.mode === 'held'; i++) w = step(w, room(l), STEP).world;
+  const b = w.mushrooms[0]!.body;
+  assert.equal(b.mode, 'jumping');
+  assert.equal(b.vx, WALK, 'its old speed');
+  assert.equal(b.vy, LAUNCH);
+  assert.equal('resumeVx' in b, false, 'no stale resume speed');
+  assert.equal(letGo(w, 0, l, true), w, 'its release later changes nothing');
+  const after = run(w, room(l), 1.2).world.mushrooms[0]!.body;
+  assert.equal(after.mode, 'walking', 'lands walking');
+  assert.equal('resumeVx' in after, false);
+});
+
+test('a held stander is launched straight up', () => {
+  const l = level(40, 5, { floats: [20, 21, 22] });
+  const held = grab({ ...begin(l), coin: FAR, mushrooms: [onTop(0, 20.75, 'standing'), bumper(1, 20.75)], next: 2 }, 0);
+  let w = held;
+  for (let i = 0; i < 200 && w.mushrooms[0]!.body.mode === 'held'; i++) w = step(w, room(l), STEP).world;
+  const b = w.mushrooms[0]!.body;
+  assert.deepEqual([b.mode, b.vx, b.vy], ['jumping', 0, LAUNCH]);
+  assert.equal(run(w, room(l), 1.2).world.mushrooms[0]!.body.mode, 'standing');
+});
+
+test('one standing across two blocks is launched by a bump of the block under its edge; one clear of the bumped column is not', () => {
+  const l = level(40, 5, { floats: [20, 21, 22, 23, 24] });
+  const launchedBy = (x: number, at: number) => {
+    let w: World = { ...begin(l), coin: FAR, mushrooms: [onTop(0, x, 'standing'), bumper(1, at)], next: 2 };
+    let bumped = false;
+    let went = false;
+    for (let i = 0; i < 100; i++) {
+      const s = step(w, room(l), STEP);
+      w = s.world;
+      bumped ||= s.events.bumped.length > 0;
+      if (w.mushrooms[0]!.body.mode !== 'standing') went = true;
+    }
+    assert.ok(bumped, 'the block was bumped');
+    return went;
+  };
+  assert.equal(launchedBy(21.6, 20.75), true, 'its left edge is over column 21');
+  assert.equal(launchedBy(22.6, 20.75), false, 'column 21 is clear of it');
+  assert.equal(launchedBy(22, 20.75), false, 'touching the column\'s right edge is not over it');
+  assert.equal(launchedBy(19.5, 20.75), false, 'nor its left edge');
+  assert.equal(launchedBy(19.4, 20.75), false, 'nor does it reach from the left');
+  assert.equal(launchedBy(19.6, 19.75), true, 'its right part is over column 20, the bumped one');
+});
+
+test('a mushroom in the air, or perched, over the block is not launched', () => {
+  const l = level(40, 5, { floats: [20, 21, 22] });
+  const air: Mushroom = { id: 0, origin: null, body: { x: 20.75, y: top, vx: 0, vy: 5, mode: 'jumping', goneMs: 0, acc: 0 } };
+  const lone = (m: Mushroom) => ({ ...begin(l), coin: FAR, mushrooms: [m], next: 2 }) as World;
+  const alone = run(lone(air), room(l), 0.3).world.mushrooms[0]!.body;
+  const withBumper = run({ ...lone(air), mushrooms: [air, bumper(1, 20.75)] }, room(l), 0.3);
+  assert.equal(withBumper.events.bumped.length, 1);
+  assert.deepEqual(withBumper.world.mushrooms[0]!.body, alone, 'the same flight as with no bump');
+  const perched: Mushroom = { id: 0, origin: null, perch: { on: 99, ms: 100 }, body: { x: 20.75, y: top, vx: 0, vy: 0, mode: 'perched', goneMs: 0, acc: 0 } };
+  let w: World = { ...lone(perched), mushrooms: [perched, bumper(1, 20.75, FLOAT_ROW - BODY_H - 0.03)] };
+  let bumps = 0;
+  for (let i = 0; i < 100 && bumps === 0; i++) {
+    const s = step(w, room(l), STEP);
+    w = s.world;
+    bumps += s.events.bumped.length;
+    if (bumps) assert.equal(w.mushrooms[0]!.body.mode, 'falling', 'its carrier is gone, as the perch pass has it: not launched');
+  }
+  assert.equal(bumps, 1, 'bumped on the first step');
+});
+
+test('a falling mushroom a hair above the block is not launched by a bump under it', () => {
+  const l = level(40, 5, { floats: [20, 21, 22] });
+  const high: Mushroom = { id: 0, origin: null, body: { x: 20.75, y: top + 0.5, vx: 0, vy: 0, mode: 'falling', goneMs: 0, acc: 0 } };
+  const w0: World = { ...begin(l), coin: FAR, mushrooms: [high, bumper(1, 20.75)], next: 2 };
+  const { world } = run(w0, room(l), 0.2);
+  assert.ok(world.mushrooms[0]!.body.vy < 0, 'still falling');
+});
+
+test('a lit ? block bumped with a mushroom on it both spends, so one rises, and launches it', () => {
+  const l = level(40, 5, { floats: [20, 22], questions: [21] });
+  let w: World = { ...begin(l), coin: FAR, mushrooms: [onTop(0, 20.75, 'standing'), bumper(1, 20.75)], next: 2 };
+  let seen = false;
+  for (let i = 0; i < 100; i++) {
+    const s = step(w, room(l), STEP);
+    w = s.world;
+    if (s.events.spawned.length) {
+      seen = true;
+      assert.equal(w.mushrooms[0]!.body.mode, 'jumping', 'launched in the same step');
+      assert.equal(w.mushrooms[0]!.body.vy, LAUNCH);
+      assert.equal(w.mushrooms.find((m) => m.id === 2)!.body.mode, 'rising');
+      break;
+    }
+  }
+  assert.ok(seen, 'a riser spawned');
+  assert.deepEqual(w.spent, [{ col: 21, row: FLOAT_ROW }]);
+});
+
+test('one launched under a coin collects it; the same one standing there does not', () => {
+  const l = level(40, 5, { floats: [20, 21, 22] });
+  const coin: Cell = { col: 21, row: top + 2 };
+  const base: World = { ...begin(l), coin, mushrooms: [onTop(0, 20.75, 'standing')], next: 2 };
+  assert.deepEqual(run(base, room(l), 0.5).events.collected, [], 'standing, it touches nothing');
+  const { world, events } = run({ ...base, mushrooms: [...base.mushrooms, bumper(1, 20.75)] }, room(l), 0.5);
+  assert.deepEqual(events.collected, [coin]);
+  assert.equal(world.coins, 1);
+});
+
+test('a mushroom is launched once a step however many bumps reach it', () => {
+  const l = level(40, 5, { floats: [20, 21, 22, 23] });
+  let w: World = { ...begin(l), coin: FAR, mushrooms: [onTop(0, 21.5, 'standing'), bumper(1, 20.75), bumper(2, 22.25)], next: 3 };
+  let first = true;
+  for (let i = 0; i < 200; i++) {
+    w = step(w, room(l), STEP).world;
+    const b = w.mushrooms[0]!.body;
+    if (b.mode === 'jumping' && first) { first = false; assert.equal(b.vy, LAUNCH); }
+  }
+  assert.equal(first, false);
+});
+
+test('a standing mushroom over the bumped column but not with its foot on the block\'s top is not launched', () => {
+  const l = level(40, 5, { floats: [20, 21, 22] });
+  for (const y of [top + 0.5, top + 0.01, top - 0.01]) {
+    const m = onTop(0, 20.75, 'standing');
+    const w0: World = { ...begin(l), coin: FAR, mushrooms: [{ ...m, body: { ...m.body, y } }, bumper(1, 20.75)], next: 2 };
+    const { world, events } = run(w0, room(l), 0.2);
+    assert.equal(events.bumped.length >= 1, true, 'bumped');
+    assert.equal(world.mushrooms[0]!.body.mode, 'standing', `foot at ${y}`);
+    assert.equal(world.mushrooms[0]!.body.y, y);
+  }
 });
