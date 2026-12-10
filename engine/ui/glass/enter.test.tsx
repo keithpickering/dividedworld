@@ -2,22 +2,35 @@
  * A screen's entrance (enter.ts): head, then panels, then rows, in that order, at most MAX_ROWS rows however long the page, the last of them
  * starting within the feel's screen duration; nothing under Off.
  */
+import { frame } from 'motion/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { MAX_ROWS, delaysFor, enterRows, enterScreen, entrants } from './enter.ts';
 import { feelTokens, type ActiveFeel } from './motion.ts';
 
 const played: Array<{ el: Element; delay: number }> = [];
+/* What an animation does when it ends, as motion does it: the promise settles first, and the last frame is written to the element on the frame's render step after. */
+const ends: Array<{ settle: () => void; commit: () => void }> = [];
 vi.mock('motion/react', async (orig) => ({
   ...(await orig<typeof import('motion/react')>()),
-  animate: (el: Element, _f: unknown, t: { delay?: number }) => {
+  animate: (el: HTMLElement, frames: Record<string, unknown[]>, t: { delay?: number }) => {
     played.push({ el, delay: t.delay ?? 0 });
-    return { then: () => {}, stop: () => {} };
+    const last = () => { for (const [k, v] of Object.entries(frames)) el.style.setProperty(k, String(v[v.length - 1])); };
+    last();
+    let settle: () => void = () => {};
+    ends.push({ settle: () => settle(), commit: last });
+    return { then: (done: () => void) => { settle = done; }, stop: () => {} };
   },
 }));
+/** Every animation ends: the promises settle, the frame renders, and a frame after that has passed. */
+async function endAll() {
+  ends.forEach((e) => e.settle());
+  frame.render(() => ends.forEach((e) => e.commit()));
+  await new Promise((done) => setTimeout(done, 100));
+}
 
 const feel: ActiveFeel = { name: 'smooth', ...feelTokens('smooth') };
 let host: HTMLElement;
-afterEach(() => { host?.remove(); played.length = 0; });
+afterEach(() => { host?.remove(); played.length = 0; ends.length = 0; });
 
 function screenOf(rows: number): HTMLElement {
   host = document.createElement('div');
@@ -63,6 +76,34 @@ describe('a screen\'s entrance', () => {
     const stop = enterScreen(feel, screen);
     stop();
     expect(panel.style.transform).toBe('rotate(3deg)');
+  });
+});
+
+describe('what an entrance leaves behind', () => {
+  const worn = (el: HTMLElement) => ['opacity', 'transform', 'filter'].map((k) => el.style.getPropertyValue(k));
+  test('nothing: the inline opacity, transform and filter it wrote are gone when it ends, motion\'s last write to the element included', async () => {
+    const row = screenOf(1).querySelector<HTMLElement>('tr')!;
+    enterRows(feel, [row]);
+    expect(worn(row).some((v) => v !== '')).toBe(true);
+    await endAll();
+    expect(worn(row)).toEqual(['', '', '']);
+  });
+  test('nothing, when a second entrance starts on the row while the first is still playing', async () => {
+    /* A row that is on a screen's entrance and in the rows a press brought: the second finds the first's inline frames on it, which are not the row's own. */
+    const row = screenOf(1).querySelector<HTMLElement>('tr')!;
+    enterRows(feel, [row]);
+    enterRows(feel, [row]);
+    await endAll();
+    expect(worn(row)).toEqual(['', '', '']);
+  });
+  test('a transform the row wore itself is still there after two entrances', async () => {
+    const row = screenOf(1).querySelector<HTMLElement>('tr')!;
+    row.style.transform = 'rotate(3deg)';
+    enterRows(feel, [row]);
+    enterRows(feel, [row]);
+    await endAll();
+    expect(row.style.transform).toBe('rotate(3deg)');
+    expect(row.style.opacity).toBe('');
   });
 });
 

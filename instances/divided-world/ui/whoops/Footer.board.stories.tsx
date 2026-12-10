@@ -16,6 +16,7 @@ import type { Fake } from '../../../../engine/ui/data/fake.ts';
 import { useLocation } from '../../../../engine/ui/router.tsx';
 import { ThreadScreen } from '../../../../engine/ui/thread/Thread.tsx';
 import { LoadedThread } from '../../../../engine/ui/loaded.tsx';
+import { storyWork } from '../../../../engine/ui/story-moves.ts';
 
 /** What the extreme inks are: the lightest and the darkest a color field can hold. */
 const INKS = { lightest: '#ffffff', darkest: '#000000' } as const;
@@ -29,12 +30,12 @@ function Inked({ ink }: { readonly ink: keyof typeof INKS }) {
   useEffect(() => {
     if (thread === null) return;
     let live = true;
-    void (async () => {
+    void storyWork((async () => {
       const [[target], [caster]] = await Promise.all([api.acts(thread, 41, 41), api.acts(thread, 42, 42)]);
       if (!target || !caster?.character) return;
       (api as Fake).seed.card(caster.character, target.id, 'whoops', { layer: 2, live: true, config: { color: INKS[ink], seed: 7 }, message: `${ink} ink` });
       if (live) setSeeded(thread);
-    })();
+    })());
     return () => { live = false; };
   }, [api, thread, ink]);
   return <Frame>{thread && seeded === thread ? <LoadedThread thread={thread} /> : <div aria-busy="true" />}</Frame>;

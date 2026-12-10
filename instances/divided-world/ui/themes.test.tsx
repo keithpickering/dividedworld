@@ -24,6 +24,14 @@ function UnderRealThemes({ children }: { readonly children: ReactNode }) {
   return <KayfaProvider value={{ ...kayfa, ui: { ...kayfa.ui, themes: instanceUi.themes } }}>{children}</KayfaProvider>;
 }
 
+describe('Divided World\'s glass type', () => {
+  test('the display role sets its leading by the display leading, 0.95, the title lockup\'s (the glass look plan, Task 8)', () => {
+    const g = glassData as unknown as { type: { display: { leading: string } }; leadings: Record<string, number> };
+    expect(g.type.display.leading).toBe('display');
+    expect(g.leadings.display).toBe(0.95);
+  });
+});
+
 describe('Divided World\'s themes', () => {
   test('are the house theme and the five tributes, each holding the modes its file holds', () => {
     expect(instanceUi.themes.map((t) => [t.key, t.name, t.modes])).toEqual([

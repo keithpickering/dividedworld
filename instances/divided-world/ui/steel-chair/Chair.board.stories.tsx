@@ -12,6 +12,7 @@ import { Frame } from '../../../../engine/ui/frame/Frame.tsx';
 import { LoadedThread } from '../../../../engine/ui/loaded.tsx';
 import { cardOf, type World } from '../../../../engine/ui/story.tsx';
 import { objectOf } from './objects.ts';
+import { storyWork } from '../../../../engine/ui/story-moves.ts';
 
 /** The thread the world seeded: a story's world is made before it renders. */
 let thread = '';
@@ -52,7 +53,7 @@ const worldOf = (words: string, throwers: number, fab: false | 'chair-first' | '
   }
   if (fab === 'chair-first') fabAt();
   /* The signature lies under the reactions, in the content area, over a foil that bleeds under everything (e2e/steel-chair.spec.ts). */
-  if (fab) { fake.signInAs(kooperAccount); void fake.setProfile(kooper, '', 'Luigi forever. Do not @ me.', instance.pipStyles[0]?.key ?? 'default'); }
+  if (fab) { fake.signInAs(kooperAccount); void storyWork(fake.setProfile(kooper, '', 'Luigi forever. Do not @ me.', instance.pipStyles[0]?.key ?? 'default')); }
   fake.signInAs(player);
   thread = made.thread;
 };

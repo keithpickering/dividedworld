@@ -16,6 +16,7 @@ import { renderInWorld } from '../test-world.tsx';
 import { BORDER_RULES, borderContrast, tokenDefaults } from './border-contrast.ts';
 import { ButtonRow, GlassButton } from './Button.tsx';
 import { PageHead } from './PageHead.tsx';
+import { light } from './light.ts';
 import { FormFoot } from './FormFoot.tsx';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -26,11 +27,46 @@ function declsOf(css: string, selector: string): Record<string, string> {
   const squash = (x: string) => x.replace(/\s+/g, ' ').trim();
   const out: Record<string, string> = {};
   for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-    if (!m[1]!.split(',').map(squash).includes(selector)) continue;
+    if (!m[1]!.split(/,(?![^(]*\))/).map(squash).includes(selector)) continue;
     for (const d of m[2]!.split(';')) {
       const i = d.indexOf(':');
       if (i > 0) out[d.slice(0, i).trim()] = squash(d.slice(i + 1));
     }
+  }
+  return out;
+}
+
+/**
+ * The `@media (forced-colors: active)` blocks of a sheet (each with its braces balanced, so a media query nested in one stays in it), and the sheet with them taken out.
+ * A test names the rules it reads in the blocks' text, so the number of blocks the sheet has, and where a rule sits among them, is not a thing a test counts.
+ */
+function forcedColors(css: string): { readonly blocks: readonly string[]; readonly rest: string } {
+  const head = '@media (forced-colors: active)';
+  const blocks: string[] = [];
+  let rest = '';
+  let from = 0;
+  for (;;) {
+    const at = css.indexOf(head, from);
+    if (at < 0) return { blocks, rest: rest + css.slice(from) };
+    rest += css.slice(from, at);
+    const open = css.indexOf('{', at);
+    let depth = 0;
+    let i = open;
+    for (; i < css.length; i += 1) {
+      if (css[i] === '{') depth += 1;
+      else if (css[i] === '}' && (depth -= 1) === 0) break;
+    }
+    blocks.push(css.slice(open + 1, i));
+    from = i + 1;
+  }
+}
+
+/** The selectors of every rule that declares `prop` with the value `value`, one per selector of its list. */
+function selectorsSetting(css: string, prop: string, value: string): string[] {
+  const out: string[] = [];
+  for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const has = m[2]!.split(';').some((d) => { const i = d.indexOf(':'); return i > 0 && d.slice(0, i).trim() === prop && d.slice(i + 1).replace(/\s+/g, ' ').trim() === value; });
+    if (has) out.push(...m[1]!.split(/,(?![^(]*\))/).map((x) => x.replace(/\s+/g, ' ').trim()));
   }
   return out;
 }
@@ -64,7 +100,8 @@ describe('PageHead', () => {
     const css = sheet('parts.css');
     expect(declsOf(css, '.kb-page-head')['row-gap']).toBe('var(--kb-glass-measure-title-gap)');
     const { container } = renderInWorld(<PageHead title="Log" eyebrow="Week 3" />);
-    expect(container.querySelector('p.kb-page-head-eyebrow')).toHaveAttribute('data-kb-calm-region');
+    /* The eyebrow stands in the fact strip, on a bar pane, so it needs no calm of its own. */
+    expect(container.querySelector('p.kb-page-head-eyebrow')?.closest('[data-kb-pane="bar"]')).not.toBeNull();
     expect(declsOf(css, '.kb-page-head')['margin-bottom']).toBe('var(--kb-glass-space-xl)');
   });
 
@@ -77,11 +114,9 @@ describe('PageHead', () => {
     expect(beside.container.querySelector('.kb-page-head')).not.toHaveAttribute('data-kb-lead');
   });
 
-  test('on the phone the count stands on a line of its own under the title and is never broken', () => {
+  test('the count stands in the fact strip under the title and is never broken', () => {
     const css = sheet('parts.css');
-    const phone = declsOf(css, ":where(:root[data-kb-layout='phone']) .kb-page-head-count");
-    expect(phone['display']).toBe('block');
-    expect(phone['white-space']).toBe('nowrap');
+    expect(declsOf(css, '.kb-page-head-count')['white-space']).toBe('nowrap');
     const { container } = renderInWorld(<PageHead title="Your characters" count="(3 of 6)" />);
     /* Still the heading's own, read with it. */
     expect(screen.getByRole('heading', { level: 1, name: 'Your characters (3 of 6)' })).toBe(container.querySelector('h1'));
@@ -97,6 +132,186 @@ describe('PageHead', () => {
     const css = sheet('parts.css');
     expect(css).toMatch(/\.kb-page-head-lead\s*\{[^}]*flex:\s*1 1 18em/);
     expect(css).toMatch(/\.kb-page-head-title\s*\{[^}]*flex:\s*0 0 auto[^}]*max-width:\s*100%/);
+  });
+});
+
+describe('the title lockup (the glass language design, section 3; the glass look plan, Task 8)', () => {
+  const CSS = sheet('parts.css');
+  /* The sheet without its media blocks, whose rules would merge into those a test names. */
+  const { blocks: FORCED_BLOCKS, rest } = forcedColors(CSS);
+  const PLAIN = rest.replace(/@media [^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '');
+
+  test('the title is the display role in the high text color, with no halo', () => {
+    const title = declsOf(CSS, '.kb-page-head-title');
+    expect(title['text-shadow']).toBeUndefined();
+    expect(title['color']).toBe('var(--kb-glass-text-hi)');
+    expect(title['font']).toBe('var(--kb-glass-type-display)');
+  });
+
+  test('the title stands on a slab pane, and the slab is the heading\'s only neighbor in it', () => {
+    const { container } = renderInWorld(<PageHead title="Your characters" eyebrow="Out of character" count="(3 of 6)" />);
+    const slab = container.querySelector('.kb-page-head-slab')!;
+    expect(slab).toHaveAttribute('data-kb-pane', 'slab');
+    expect(slab).toHaveAttribute('data-kb-cut', 'none');
+    expect(slab.querySelector('h1')).toBe(container.querySelector('h1'));
+    /* A face, an edge and the title: nothing else is drawn on the slab, so no cyan bar closes it. */
+    expect(Array.from(slab.children).map((c) => c.tagName + '.' + c.className)).toEqual(['SPAN.kb-glass-pane-face', 'SPAN.kb-glass-pane-edge', expect.stringMatching(/^H1\./)]);
+  });
+
+  test('the title\'s words stand in a block that holds their face box, which the heading (a flow root) gives back, so the sheared words are never wider than their box', () => {
+    const { container } = renderInWorld(<PageHead title="Your characters" count="(3 of 6)" />);
+    const h1 = container.querySelector('h1')!;
+    /* The words are the span's own text, not the heading's: the layout check reads the span as the text block. */
+    expect(Array.from(h1.childNodes).filter((n) => n.nodeType === Node.TEXT_NODE && /\S/.test(n.textContent ?? ''))).toEqual([]);
+    expect(h1.querySelector(':scope > .kb-page-head-title-text')).toHaveTextContent('Your characters');
+    expect(declsOf(CSS, '.kb-page-head-title')['display']).toBe('flow-root');
+    const words = declsOf(CSS, '.kb-page-head-title-text');
+    expect(words['padding-block']).toBe('var(--kb-title-face-pad)');
+    expect(words['margin-block']).toBe('calc(-1 * var(--kb-title-face-pad))');
+    expect(parseFloat(words['--kb-title-face-pad']!)).toBeGreaterThan(0.2);
+  });
+
+  test('draws no slash: no pseudo-element on the lockup or in its lit gradient', () => {
+    expect(CSS).not.toMatch(/\.kb-page-head[\w-]*[^{}]*::(?:before|after)/);
+    expect(CSS).not.toMatch(/\.kb-page-head[\w-]*[^{}]*:(?:before|after)/);
+    const lit = Object.entries(declsOf(CSS, '.kb-page-head-slab > .kb-glass-pane-face')).map(([k, v]) => `${k}:${v}`).join(' ');
+    expect(lit).not.toMatch(/neon|cyan/);
+  });
+
+  test('the count and the eyebrow stand in the fact strip under the slab, and the heading\'s name still holds the count', () => {
+    const { container } = renderInWorld(<PageHead title="Your characters" eyebrow="Out of character" count="(3 of 6)" />);
+    const slab = container.querySelector('.kb-page-head-slab')!;
+    const strip = container.querySelector('.kb-page-head-strip')!;
+    expect(strip).toHaveAttribute('data-kb-pane', 'bar');
+    expect(slab.compareDocumentPosition(strip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(strip).toContainElement(container.querySelector('.kb-page-head-eyebrow') as HTMLElement);
+    expect(strip).toContainElement(container.querySelector('.kb-page-head-count') as HTMLElement);
+    expect(slab.querySelector('.kb-page-head-count')).toBeNull();
+    /* The heading is still found by its name with the count, as the boards find it. */
+    expect(screen.getByRole('heading', { level: 1, name: 'Your characters (3 of 6)' })).toBe(container.querySelector('h1'));
+    /* The count is read once: in the heading's name, not again in the strip. */
+    expect(container.querySelector('.kb-page-head-count')).toHaveAttribute('aria-hidden', 'true');
+    expect(strip).toHaveTextContent('Out of character');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/^Your characters$/);
+  });
+
+  test('a head with neither an eyebrow nor a count draws no strip, and a title alone is named by itself', () => {
+    const { container } = renderInWorld(<PageHead title="Log" />);
+    expect(container.querySelector('.kb-page-head-strip')).toBeNull();
+    expect(screen.getByRole('heading', { level: 1, name: 'Log' })).toBeInTheDocument();
+  });
+
+  test('the strip is in the label role', () => {
+    expect(declsOf(CSS, '.kb-page-head-strip')['font']).toBe('var(--kb-glass-type-label)');
+  });
+
+  test('the slab hangs from the menu bar with no gap: no margin or padding above it, and its edge is on its sides and its foot only', () => {
+    const slab = declsOf(CSS, '.kb-page-head-slab');
+    expect(slab['margin-block']).toBeUndefined();
+    /* The slab holds the title's ink (e2e/glass-layout.spec.ts measures it against the slab at every layout) and no more: the room above and below the line is in its padding, not under the bar, and a small part of the em. */
+    expect(slab['padding']).toMatch(/^var\(--kb-slab-room-top\) \S+ var\(--kb-slab-room-foot\) /);
+    /* The room inside the slab is the reference board's (its .lockup padding-top 20px and .lockup h1 padding-bottom 10px; the owner's note of 2026-12-06 on the Register screenshot): 20px above the title's line, and
+       below it the descenders' depth (0.087em: Anton's ink hangs that far past a line of 0.95) and 4px of air, the board's 3px or so under its own descenders, and never under the board's 10px; each to a whole pixel. */
+    expect(slab['--kb-slab-room-top']).toBe('calc(var(--kb-glass-space-m) + var(--kb-glass-space-2xs))');
+    expect(slab['--kb-slab-room-foot']).toBe('round(up, max(calc(var(--kb-glass-space-xs) + var(--kb-glass-space-3xs)), calc(0.087em + var(--kb-glass-space-2xs))), 1px)');
+    /* The lockup is a whole number of pixels tall (the line is rounded to one, and so is the foot), so what stands under it is on the pixel grid. */
+    expect(declsOf(CSS, '.kb-page-head-title')['line-height']).toBe('var(--kb-glass-leading-display-line)');
+    /* The leaning is paint: the face and the edge lean, and the title; the slab's own box stays square, so no box a player reads leaves the window. */
+    expect(slab['transform']).toBeUndefined();
+    expect(declsOf(CSS, '.kb-page-head-slab > .kb-glass-pane-face')['transform']).toBe('skewX(var(--kb-glass-skew))');
+    expect(declsOf(CSS, '.kb-page-head-slab > .kb-glass-pane-edge')['transform']).toBe('skewX(var(--kb-glass-skew))');
+    expect(declsOf(CSS, '.kb-page-head-title')['transform']).toBe('skewX(var(--kb-glass-skew))');
+    const head = declsOf(CSS, '.kb-page-head');
+    expect(head['padding-top']).toBeUndefined();
+    /* A page's own wrapper pads its top; the padding above a head that opens it goes (e2e/glass-layout.spec.ts holds every page's slab to the bar's foot). */
+    expect(selectorsSetting(PLAIN, 'padding-top', '0').filter((x) => x.includes('.kb-page-head'))).toHaveLength(1);
+    const edge = declsOf(CSS, ".kb-page-head-slab.kb-glass-pane[data-kb-cut='none'] > .kb-glass-pane-edge");
+    expect(edge['background']).toContain('var(--kb-glass-edge-hi)');
+    expect(edge['background']).not.toContain('edge-lo');
+    /* A U: the left bar, the foot and the right bar, one pixel wide; no polygon point on the top edge between the bars. */
+    expect(edge['clip-path']).toMatch(/^polygon\(0 0, 1px 0, 1px calc\(100% - 1px\), calc\(100% - 1px\) calc\(100% - 1px\), calc\(100% - 1px\) 0, 100% 0, 100% 100%, 0 100%\)$/);
+  });
+
+  test('the fill is the slab\'s thin one, top to foot, with the spill behind it', () => {
+    const face = declsOf(CSS, '.kb-page-head-slab > .kb-glass-pane-face');
+    expect(face['background']).toContain('var(--kb-glass-slab-top)');
+    expect(face['background']).toContain('var(--kb-glass-slab-foot)');
+    expect(declsOf(PLAIN, '.kb-page-head-slab')['background']).toContain('var(--kb-glass-slab-spill)');
+  });
+
+  test('under the high key and forced colors the spill is not drawn', () => {
+    expect(declsOf(CSS, ":root[data-kb-contrast='high'] .kb-page-head-slab")['background']).toBe('none');
+    expect(FORCED_BLOCKS.map((b) => declsOf(b, '.kb-page-head-slab')['background'])).toContain('none');
+  });
+
+  test('the slab stands on the light a pane does: it registers with the light, and the head adds no listener of its own', () => {
+    const register = vi.spyOn(light, 'register').mockImplementation(() => () => undefined);
+    const add = vi.spyOn(globalThis, 'addEventListener');
+    try {
+      const { container } = renderInWorld(<PageHead title="Log" eyebrow="Day 3" />);
+      const registered = register.mock.calls.map((c) => c[0]);
+      expect(registered).toContain(container.querySelector('.kb-page-head-slab'));
+      expect(registered).toContain(container.querySelector('.kb-page-head-strip'));
+      expect(container.querySelector('.kb-page-head-slab')).toHaveAttribute('data-kb-pane', 'slab');
+      expect(add.mock.calls.filter(([type]) => /pointer|mouse/.test(String(type)))).toEqual([]);
+    } finally {
+      register.mockRestore();
+      add.mockRestore();
+    }
+  });
+
+  /* The two rules that are the page's own head's (the flush with the bar, the bleed off the column's edge) read as selectors against a real tree. */
+  describe('only a head at the top of the page\'s column is flush and bleeds', () => {
+    /* The bleed is the gutter and the room a wide window leaves at the column's left, so the head reaches the window's edge (#1497). */
+    const bleed = selectorsSetting(PLAIN, '--kb-head-bleed', 'calc(var(--kb-glass-measure-gutter) + var(--kb-head-reach))');
+    const flush = selectorsSetting(PLAIN, 'padding-top', '0').filter((x) => x.includes('.kb-page-head'));
+    const tree = (head: string, wrap: (inner: string) => string) => {
+      const host = document.createElement('div');
+      host.innerHTML = `<div class="kb-glass-screen">${wrap(head)}</div>`;
+      return host;
+    };
+    const plain = '<div class="kb-page-head"></div>';
+    const inset = '<div class="kb-page-head" data-kb-inset=""></div>';
+    const hits = (host: HTMLElement, selectors: string[], target: string) => selectors.some((sel) => host.querySelector(target)?.matches(sel) === true);
+
+    test('the head that is a page wrapper\'s first child, or the screen\'s own child, bleeds', () => {
+      expect(bleed.length).toBeGreaterThan(0);
+      expect(hits(tree(plain, (h) => `<div class="kb-roster">${h}</div>`), bleed, '.kb-page-head')).toBe(true);
+      expect(hits(tree(plain, (h) => h), bleed, '.kb-page-head')).toBe(true);
+    });
+
+    test('the wrapper that opens with it loses its top padding, and a screen child that is the head does not need to', () => {
+      expect(hits(tree(plain, (h) => `<div class="kb-roster">${h}</div>`), flush, '.kb-roster')).toBe(true);
+    });
+
+    test('a head in a panel, which asks for `inset`, neither bleeds nor takes the panel\'s padding', () => {
+      const host = tree(inset, (h) => `<section class="kb-glass-cut-panel kb-glass-unavailable-panel">${h}</section>`);
+      expect(hits(host, bleed, '.kb-page-head')).toBe(false);
+      expect(hits(host, flush, '.kb-glass-cut-panel')).toBe(false);
+    });
+
+    test('a head deeper in the page than its wrapper\'s first child, or after something else, is an ordinary one', () => {
+      const deep = tree(plain, (h) => `<div class="kb-roster"><div class="kb-card">${h}</div></div>`);
+      expect(hits(deep, bleed, '.kb-page-head')).toBe(false);
+      expect(hits(deep, flush, '.kb-card')).toBe(false);
+      expect(hits(deep, flush, '.kb-roster')).toBe(false);
+      const after = tree(plain, (h) => `<div class="kb-roster"><p></p>${h}</div>`);
+      expect(hits(after, bleed, '.kb-page-head')).toBe(false);
+      expect(hits(after, flush, '.kb-roster')).toBe(false);
+    });
+
+    test('the page head renders `inset` as the mark the rules read, and an inset one is not the column\'s', () => {
+      const { container } = renderInWorld(<PageHead title="Nothing" inset />);
+      expect(container.querySelector('.kb-page-head')).toHaveAttribute('data-kb-inset');
+      const plainOne = renderInWorld(<PageHead title="Log" />).container;
+      expect(plainOne.querySelector('.kb-page-head')).not.toHaveAttribute('data-kb-inset');
+    });
+  });
+
+  test('on the phone the slab spans the width and the strip wraps', () => {
+    const slab = declsOf(CSS, ":where(:root[data-kb-layout='phone']) .kb-page-head-slab");
+    expect(slab['margin-right']).toBeDefined();
+    expect(declsOf(CSS, '.kb-page-head-strip')['flex-wrap']).toBe('wrap');
   });
 });
 
@@ -190,26 +405,208 @@ describe('ButtonRow', () => {
   });
 });
 
-/* ---- the border a button stands on the smoke with ---- */
+/* ---- the border a button stands on the control pane with ---- */
 
-/** The brightest smoke any surface draws, which a button (outside every calm) stands on. */
-function worstSmoke(): number {
-  const all = JSON.parse(fs.readFileSync(path.join(here, '..', '..', '..', 'e2e', 'glass-ceilings.json'), 'utf8')) as Record<string, { surfaces: Record<string, { worst: number; narrowWorst?: number }> }>;
-  return Math.max(...Object.values(all).flatMap((i) => Object.values(i.surfaces).flatMap((x) => [x.worst, x.narrowWorst ?? 0])));
+/**
+ * The worst pixel a resting control's face can stand on: the brightest the `control` pane draws over any surface, blurred or, where the
+ * browser cannot blur, solid (e2e/glass-ceilings.json's `panes.control`).
+ */
+function controlWorst(): number {
+  const all = JSON.parse(fs.readFileSync(path.join(here, '..', '..', '..', 'e2e', 'glass-ceilings.json'), 'utf8')) as Record<string, { surfaces: Record<string, { panes?: Record<string, { worst: number; solidWorst: number }> }> }>;
+  return Math.max(...Object.values(all).flatMap((i) => Object.values(i.surfaces).flatMap((x) => [x.panes?.['control']?.worst ?? 0, x.panes?.['control']?.solidWorst ?? 0])));
 }
 
-describe('a button\'s border on the brightest smoke', () => {
-  test('reads the smoke the pages allow', () => {
-    expect(worstSmoke()).toBeGreaterThan(0.2);
+/*
+ * The owner's answer of 2026-12-05 to the glass language design's section 17: a resting control's outline is not held to 3:1, its label is held
+ * to 4.5:1 on its own face (tools/check-glass-contrast.mjs), and the primary's neon border and the text fields' edges stay at 3:1.
+ */
+describe('a button\'s border on the control pane', () => {
+  test('reads the control pane the surfaces allow', () => {
+    /* A sanity floor, that the ceilings file was read and holds a real pane. */
+    expect(controlWorst()).toBeGreaterThan(0.01);
     expect(luminance('#ffffff')).toBe(1);
+  });
+  test('holds only the primary\'s neon border; the secondary\'s outline and the disabled edge are exempt', () => {
+    expect(BORDER_RULES.map(([name]) => name)).toEqual(['primary']);
+    const header = fs.readFileSync(path.join(here, 'border-contrast.ts'), 'utf8').split('*/')[0]!;
+    expect(header).toContain('2026-12-05');
   });
   /* With the tokens' plain defaults; web/src/contrast.test.ts holds each instance's keys to the same. */
   for (const [name, sel] of BORDER_RULES) {
     test(`the ${name} border reaches 3:1 with the tokens' defaults`, () => {
       const css = sheet('parts.css');
-      expect(borderContrast(css, sel, tokenDefaults(sheet('tokens.css')), worstSmoke())).toBeGreaterThanOrEqual(3);
+      expect(borderContrast(css, sel, tokenDefaults(sheet('tokens.css')), controlWorst())).toBeGreaterThanOrEqual(3);
+    });
+    test(`the ${name} check fails on a border no brighter than the pane (the poison)`, () => {
+      const css = sheet('parts.css');
+      const dull = { ...tokenDefaults(sheet('tokens.css')), '--kb-glass-neon': '#202020' };
+      expect(borderContrast(css, sel, dull, controlWorst())).toBeLessThan(3);
     });
   }
+});
+
+/* ---- the controls' looks and the lit state (the glass language design, section 8) ---- */
+
+describe('a control at rest and lit', () => {
+  /* The forced-colors blocks are read on their own below (whatever their number), so they do not merge into the rules the other tests name. */
+  const { blocks: FORCED, rest: css } = forcedColors(sheet('parts.css'));
+  const kind = (k: string) => declsOf(css, `.kb-glass-button[data-kb-kind='${k}']`);
+
+  test('no kind has a glow at rest, and the primary has no fill', () => {
+    for (const k of ['primary', 'secondary', 'quiet']) {
+      const d = kind(k);
+      expect(d['box-shadow'] ?? 'none', `${k} box-shadow`).toBe('none');
+    }
+    const p = kind('primary');
+    expect(p['background'], 'primary fill').toBeUndefined();
+    expect(p['background-color']).toBeUndefined();
+    expect(p['border-color']).toBe('var(--kb-glass-neon)');
+    expect(p['--kb-control-border']).toBe('2px');
+    expect(p['color']).toBe('var(--kb-glass-neon-text)');
+    expect(kind('secondary')['color']).toBe('var(--kb-glass-text)');
+  });
+
+  test('every kind but quiet takes the control pane\'s face, filter and edge', () => {
+    const face = declsOf(css, ".kb-glass-button:where(:not([data-kb-kind='quiet']))");
+    const text = Object.values(face).join(' ');
+    expect(text).toContain('--kb-glass-control-uses-fill');
+    expect(text).toContain('--kb-glass-control-blur');
+    expect(text).toContain('--kb-glass-control-saturate');
+    expect(text).toContain('--kb-glass-control-dim');
+    expect(text).toContain('--kb-glass-edge-hi');
+    expect(kind('quiet')['background']).toBeUndefined();
+    expect(kind('quiet')['backdrop-filter']).toBeUndefined();
+  });
+
+  test('a control over art or a post keeps the opaque face', () => {
+    const over = declsOf(css, ".kb-glass-button[data-kb-over]:where(:not([data-kb-kind='quiet']))");
+    expect(over['background']).toContain('--kb-glass-pane-solid');
+    expect(over['backdrop-filter']).toBe('none');
+    /* The same face where the browser cannot blur, and under the high key. */
+    expect(declsOf(css, ":where(:root[data-kb-pane-solid]) .kb-glass-button:where(:not([data-kb-kind='quiet']))")['background']).toContain('--kb-glass-pane-solid');
+    expect(declsOf(css, ":where(:root[data-kb-contrast='high']) .kb-glass-button:where(:not([data-kb-kind='quiet']))")['background']).toContain('--kb-glass-pane-solid');
+  });
+
+  /* A control that owns its face (`data-kb-own-face`) is never lit by these rules, any more than a disabled or a busy one. */
+  const BUTTON = ".kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face]))";
+  /* The keys and the press light on every device; the pointer lights only on a device that hovers (the same rules again, inside `@media (hover: hover)`). */
+  const LIT = `${BUTTON}:is(:focus-visible, :active)`;
+  const LIT_ANY = '.kb-glass-lit:is(:focus-visible, :active)';
+  const LIT_HOVER = `${BUTTON}:is(:hover)`;
+  const LIT_ANY_HOVER = '.kb-glass-lit:is(:hover)';
+
+  test('lit rules name the lit tokens: the shine at the light\'s place over the hi, neon and lo gradient, the neon ink, no filter', () => {
+    const d = declsOf(css, `${LIT}::before`);
+    expect(d['background']).toMatch(/radial-gradient\(circle at var\(--kb-light-x, [^)]+\) var\(--kb-light-y, [^)]+\), var\(--kb-glass-lit-shine\)/);
+    expect(d['background']).toMatch(/var\(--kb-glass-lit-hi\), var\(--kb-glass-neon\), var\(--kb-glass-lit-lo\)/);
+    expect(declsOf(css, `${LIT_ANY}::before`)['background']).toBe(d['background']);
+    /* The fill is the ::before's, so the bloom (the ::after, further back) is under it; the control itself takes no filter and no shadow. */
+    const el = declsOf(css, LIT);
+    expect(el['color']).toBe('var(--kb-glass-ink-neon)');
+    expect(el['backdrop-filter']).toBe('none');
+    expect(el['box-shadow'] ?? 'none').toBe('none');
+    expect(el['background']).toBe('none');
+    expect(declsOf(css, LIT_ANY)['color']).toBe('var(--kb-glass-ink-neon)');
+  });
+
+  /*
+   * Every `:hover` selector of the lit state stands inside `@media (hover: hover)`, and says what the keys' rule says: a touch screen keeps :hover
+   * on what was last tapped, and that control is not "what the next press does".
+   */
+  test('the pointer lights a control only on a device that hovers, with the same fill as the keys', () => {
+    const raw = fs.readFileSync(path.join(here, 'parts.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const stack: string[] = [];
+    const bare: string[] = [];
+    let head = '';
+    for (const ch of raw) {
+      if (ch === '{') {
+        const h = head.trim();
+        /* A style rule that names :hover, outside every hover query, lights on a touch screen's sticky :hover (a disabled control's edge does not light it). */
+        if (!h.startsWith('@') && h.includes(':hover') && !/^\.kb-glass-button(?::disabled|\[aria-disabled='true'\]):hover/.test(h) && !stack.some((x) => x.startsWith('@media (hover: hover)'))) bare.push(h);
+        stack.push(h);
+        head = '';
+      } else if (ch === '}') { stack.pop(); head = ''; } else if (ch === ';') head = '';
+      else head += ch;
+    }
+    expect(bare, 'a :hover lit rule outside @media (hover: hover)').toEqual([]);
+    for (const [hover, keys] of [[LIT_HOVER, LIT], [LIT_ANY_HOVER, LIT_ANY]] as const) {
+      for (const pseudo of ['', '::before', '::after']) {
+        const h = declsOf(css, `${hover}${pseudo}`);
+        expect(Object.keys(h).length, `${hover}${pseudo} is written`).toBeGreaterThan(0);
+        expect(h, `${hover}${pseudo} says what the keys' rule says`).toEqual(declsOf(css, `${keys}${pseudo}`));
+      }
+    }
+  });
+
+  test('a control that owns its face (gold, Salty) is skipped by the lit rules and draws its own', () => {
+    expect(LIT).toContain('[data-kb-own-face]');
+    expect(css).toMatch(/\bdata-kb-own-face\b/);
+    /* Each of the three owners says so in its markup, and the engine's hook is the one attribute. */
+    const root = path.resolve(here, '..');
+    for (const [file, cls] of [['vending/Vending.tsx', 'kb-vending-buy'], ['vending/PackOpening.tsx', 'kb-opening-gold'], ['cards/PlayForm.tsx', 'type="submit"'], ['cards/play.tsx', 'Stay']] as const) {
+      const src = fs.readFileSync(path.join(root, file), 'utf8');
+      const line = src.split('\n').find((l) => l.includes('<GlassButton') && l.includes(cls));
+      expect(line, `${file} draws the ${cls} button`).toBeDefined();
+      expect(line, `${file}'s ${cls} button owns its face`).toContain('data-kb-own-face');
+    }
+  });
+
+  test('an element that says `.kb-glass-lit` is a stacking context, so its fill and bloom never go behind the pane it stands in', () => {
+    const d = declsOf(sheet('parts.css'), ':where(.kb-glass-lit)');
+    expect(d['position']).toBe('relative');
+    expect(d['isolation']).toBe('isolate');
+  });
+
+  test('the resting solid face is no more specific than the lit and disabled rules drawn over it', () => {
+    for (const key of ["data-kb-pane-solid", "data-kb-contrast='high'"]) {
+      const selector = `:where(:root[${key}]) .kb-glass-button:where(:not([data-kb-kind='quiet']))`;
+      expect(declsOf(css, selector)['background'], selector).toContain('--kb-glass-pane-solid');
+    }
+    expect(css).not.toMatch(/^:root\[data-kb-(?:pane-solid|contrast='high')\] \.kb-glass-button:where\(:not\(\[data-kb-kind='quiet'\]\)\)/m);
+  });
+
+  test('one bloom under it, a blurred pseudo-element in the bloom token', () => {
+    const d = declsOf(css, `${LIT}::after`);
+    expect(d['background']).toBe('var(--kb-glass-bloom)');
+    expect(d['filter']).toMatch(/^blur\(/);
+    expect(d['z-index']).toBe('-2');
+    expect(declsOf(css, `${LIT_ANY}::after`)['background']).toBe('var(--kb-glass-bloom)');
+  });
+
+  test(':active is the same, brighter by a step', () => {
+    const a = declsOf(css, `${BUTTON}:active::before`);
+    expect(a['background']).toContain('color-mix(');
+    expect(a['background']).toContain('var(--kb-glass-lit-hi)');
+  });
+
+  test('a disabled or busy control is never lit, and disabled takes no fill and keeps its dashed edge', () => {
+    expect(LIT).toContain(':not(:disabled');
+    expect(LIT).toContain("[aria-busy='true']");
+    const dis = declsOf(css, '.kb-glass-button:disabled');
+    expect(dis['border']).toBe('1px dashed var(--kb-glass-text-hi)');
+    expect(dis['background']).toBe('none');
+    expect(dis['backdrop-filter']).toBe('none');
+    expect(dis['cursor']).toBe('not-allowed');
+  });
+
+  test('under the high key a lit control is a plain neon fill with the dark ink, no shine and no bloom', () => {
+    const d = declsOf(css, `:root[data-kb-contrast='high'] ${LIT}`);
+    expect(declsOf(css, `:root[data-kb-contrast='high'] ${LIT_HOVER}`)).toEqual(d);
+    expect(d['background']).toBe('var(--kb-glass-neon)');
+    /* The ink is the lit rule's own, which the high key leaves alone. */
+    expect(css).toMatch(/:root\[data-kb-contrast='high'\][^{]*::after[^{]*\{[^}]*display:\s*none/);
+  });
+
+  test('under forced colors lit is the system\'s highlight with no shine and no bloom', () => {
+    const block = FORCED.join('\n');
+    expect(block).toContain('background: Highlight');
+    expect(block).toContain('color: HighlightText');
+    expect(block).toMatch(/::after[^{]*\{[^}]*display:\s*none/);
+  });
+
+  test('no color literal in the controls\' rules', () => {
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+  });
 });
 
 describe('GlassButton as a link', () => {
@@ -248,7 +645,10 @@ describe('every button variant has a visible hover and a focus-visible style', (
   const root = path.resolve(here, '..');
   const sheets = [path.join(here, 'parts.css'), path.join(here, 'shell.css'), path.join(here, 'base.css'), path.join(root, 'frame/frame.css'), path.join(root, 'vending/vending.css'), path.join(root, 'characters/characters.css')]
     .map((f) => fs.readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''));
-  const rules = sheets.flatMap((css) => [...css.matchAll(/([^{}@]+)\{([^{}]*)\}/g)].map((m) => ({ selectors: m[1]!.split(/,(?![^(]*\))/).map((s) => s.replace(/\s+/g, ' ').trim()), body: m[2]! })));
+  /* A selector that ends in the lit state's `:is(:hover, :focus-visible, :active)` answers each of the three. */
+  const LIT_STATES: Record<string, string[]> = { ':is(:focus-visible, :active)': [':focus-visible', ':active'], ':is(:hover)': [':hover'] };
+  const expand = (s: string) => { const suffix = Object.keys(LIT_STATES).find((k) => s.endsWith(k)); return suffix ? LIT_STATES[suffix]!.map((p) => s.slice(0, -suffix.length) + p) : [s]; };
+  const rules = sheets.flatMap((css) => [...css.matchAll(/([^{}@]+)\{([^{}]*)\}/g)].map((m) => ({ selectors: m[1]!.split(/,(?![^(]*\))/).map((s) => s.replace(/\s+/g, ' ').trim()).flatMap(expand), body: m[2]! })));
   /** The rules whose selector ends in `pseudo` and, without it, selects `el`. */
   const answering = (el: Element, pseudo: ':hover' | ':focus-visible') => rules.filter((r) => r.selectors.some((s) => {
     if (!s.endsWith(pseudo)) return false;

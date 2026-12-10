@@ -12,6 +12,10 @@
       "count": 6,
       "mean": 2.39
     },
+    "air.spec.ts": {
+      "count": 4,
+      "mean": 4
+    },
     "autocorrect.spec.ts": {
       "count": 21,
       "mean": 2.74
@@ -295,6 +299,10 @@
     "profile.spec.ts": {
       "count": 3,
       "mean": 0.89
+    },
+    "rankings-lit.spec.ts": {
+      "count": 13,
+      "mean": 2.09
     },
     "rankings-pager.spec.ts": {
       "count": 2,

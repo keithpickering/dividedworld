@@ -27,7 +27,7 @@
  * measured from its own corner; the third is the HUD past its cap, another.
  */
 import type { BoardManifest, Landmark } from '../../board-match.ts';
-import { withMoves, type Moves } from '../../board-moves.ts';
+import { NEON_TEXT, TEXT_HI, withMoves, type Moves } from '../../board-moves.ts';
 
 /** A GlassButton, 48px tall where the board's `.btn` is 54. */
 const BUTTON = { height: -6 } as const;
@@ -96,7 +96,23 @@ const SCALES: Moves = {
   make: { y: 6 },
 };
 
-export default withMoves(manifest, SCALES);
+/** What a primary button at rest is drawn in: the neon text color, where the board draws dark ink on a cyan fill (docs/plans/2026-12-03-glass-language-design.md section 8; e2e/board-moves.ts's NEON_TEXT). */
+const INK: Moves = {
+  'make': { color: NEON_TEXT },
+};
+
+/**
+ * The title lockup (docs/plans/2026-12-03-glass-look-plan.md, Task 8; docs/plans/2026-12-03-glass-language-design.md section 3): the heading leans in the high text color on a slab that hangs from the menu
+ * bar's seam, and its eyebrow and count stand in the fact strip under the slab. Each move below is the distance of this board's landmark from the build's, measured with the lockup as it stands, and is added to the shift a landmark already has
+ * (e2e/board-moves.ts).
+ *  - The heading is 19.7px wider (the lean's reach over its height); it is 5.6px shorter (the display role's 0.95 leading for the board's 1); it is drawn in the high text color.
+ *  - The heading stands 12px higher than the board draws it: the slab's top is the menu bar's foot and the title's line begins 20px below it, the board's own room above the line (the owner's note of 2026-12-06 on the title lockup's padding; the glass language design, section 3); the board draws its title the rest of the way lower.
+ */
+const LOCKUP: Moves = {
+  title: { y: -12, width: 19.7, height: -6, color: TEXT_HI },
+};
+
+export default withMoves(withMoves(withMoves(manifest, SCALES), INK), LOCKUP);
 
 /*
  * Board 36's first screen, Account on a phone (docs/research/2026-11-05-backfill/36-account-phone.html): three phone screens at 390 by 844 side by side on one

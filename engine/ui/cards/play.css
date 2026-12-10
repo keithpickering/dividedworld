@@ -33,7 +33,17 @@
   zoom: var(--kb-board-scale, 1);
 }
 
-.kb-play-dialog > .kb-glass-dialog-body {
+/*
+ * The overlay stretches the frame to the window; its bar and body stand in the frame's part that scrolls (Frame.tsx's `FRAME_SCROLL`), so that
+ * part is the column that takes the frame's height, and the body fills it: the form takes the room, and Play and Cancel stand at the frame's foot.
+ */
+.kb-play-dialog > .kb-glass-dialog-scroll {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.kb-play-dialog > .kb-glass-dialog-scroll > .kb-glass-dialog-body {
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -612,6 +622,19 @@
   background: var(--kb-glass-salty);
   color: var(--kb-glass-ink-salty);
   box-shadow: 0 0 28px color-mix(in srgb, var(--kb-glass-salty) 70%, transparent);
+}
+
+/* Lit, in Salty's own colors: it brightens and its glow widens (the glass parts skip it, `data-kb-own-face`; glass/parts.css). */
+.kb-play-dialog .kb-glass-button[data-kb-kind='primary']:is(:focus-visible, :active):not(:disabled, [aria-busy='true']) {
+  background: color-mix(in srgb, var(--kb-glass-salty) 80%, var(--kb-glass-text-hi));
+  box-shadow: 0 0 40px color-mix(in srgb, var(--kb-glass-salty) 90%, transparent);
+}
+
+@media (hover: hover) {
+  .kb-play-dialog .kb-glass-button[data-kb-kind='primary']:hover:not(:disabled, [aria-busy='true']) {
+    background: color-mix(in srgb, var(--kb-glass-salty) 80%, var(--kb-glass-text-hi));
+    box-shadow: 0 0 40px color-mix(in srgb, var(--kb-glass-salty) 90%, transparent);
+  }
 }
 
 .kb-play-dialog .kb-glass-button[data-kb-kind='secondary'] {

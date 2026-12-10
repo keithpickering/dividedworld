@@ -170,6 +170,8 @@ for (const size of SIZES) {
       await settle(page);
       const readings = await read(page);
       expectPlaced(readings, 1, 'taped');
+      /* The tape is the card's effect, a lazy chunk that draws after the note is placed (in one loaded full run it was not there yet after `settle`): it is waited for, and its absence still fails here. */
+      await expect(page.locator('.dw-this [class*="dw-ac"], .dw-this [data-dw-ac], .dw-this [data-kb-tape]').first()).toBeAttached();
       /* A strip covers the phrase: some element of the post's words that is not the highlight, with a box over the phrase's last line piece. */
       const covered = await page.evaluate((id) => {
         const host = document.querySelector<HTMLElement>('.dw-this')!;

@@ -82,6 +82,18 @@ html[data-kb-float] .kb-glass-overlay:has(> .kb-hold-view) {
   height: 100%;
 }
 
+/*
+ * The view's bar and body stand in the frame's scrolling part (Frame.tsx's `FRAME_SCROLL`), not in the box: that part is the column that
+ * takes the view's height, so the body is held to the room the view was given (the Lens's room taken out) and the post scrolls in
+ * `.kb-hold-scroll`, rather than running on past the view's foot, under the Lens.
+ */
+.kb-hold-view > .kb-glass-dialog-scroll {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
 .kb-hold-view .kb-glass-dialog-body {
   flex: 1 1 auto;
   min-height: 0;

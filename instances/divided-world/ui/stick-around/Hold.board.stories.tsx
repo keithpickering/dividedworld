@@ -23,7 +23,9 @@ import { useLocation } from '../../../../engine/ui/router.tsx';
 import { seqOfHash } from '../../../../engine/ui/thread/pages.ts';
 import { ActArticle, ThreadCtx, type ThreadContext } from '../../../../engine/ui/thread/Post.tsx';
 import { createTallies } from '../../../../engine/ui/thread/tallies.ts';
+import { takeoverPending } from './takeover.ts';
 import { HoldStage, type HoldStageValue } from './Effect.tsx';
+import { storyWork, useStoryLift, useStoryMove } from '../../../../engine/ui/story-moves.ts';
 
 /** A changelog long enough that the view has to scroll it: the real one, many times over, as Spritey would post it. */
 const LONG_CHANGELOG = [
@@ -48,7 +50,7 @@ function HeldPost({ stage, long = false, inked = false, first = false }: { reado
   const mine = useMemo(() => createMine(), []);
   const [read, setRead] = useState<Read | null>(null);
   useEffect(() => {
-    void (async () => {
+    void storyWork((async () => {
       if (thread === null || seq === null) return;
       const [summary, [found]] = await Promise.all([api.thread(thread), api.acts(thread, seq, seq)]);
       if (!summary || !found) return;
@@ -73,8 +75,15 @@ function HeldPost({ stage, long = false, inked = false, first = false }: { reado
         act, person,
         context: { thread, perPage: settings.postsPerPage, summary, tallies, mine, plays, nameOf: () => 'Gloomba', faceOf: () => null, pronounsOf: () => ENGINE_DEFAULT_PRONOUNS, observer: null, quote: null, changed: () => {} },
       });
-    })();
+    })());
   }, [api, settings, ui, thread, seq, tallies, mine, long, inked]);
+  /*
+   * The card's effect is a lazy chunk (cards/stick-around/ui.ts) drawn inside a Suspense, and the view is its child: the seed lands before the chunk does, so the story is busy
+   * until what it shows has drawn. A live story's view is lifted by the page's takeover once the reader has been quiet, which is the page's doing and not the story's drawing: it is the
+   * story's lift, marked apart (engine/ui/story-moves.ts), so a harness reads the lifted view and a test that holds the lift off by scrolling on (e2e/hold.spec.ts) waits for the drawing alone.
+   */
+  useStoryMove(() => document.querySelector(stage.mode === 'view' ? '.kb-hold-view' : '[data-kb-hold]') !== null, [stage.mode]);
+  useStoryLift(stage.mode === 'live' ? () => document.querySelector('[data-kb-hold]') !== null && !takeoverPending() : false, [stage.mode]);
   if (!read) return <div aria-busy="true" />;
   return (
     <div style={{ minHeight: '100vh', boxSizing: 'border-box', padding: stage.mode === 'live' ? '55vh 32px 150vh' : '24px 32px', background: 'var(--kb-bg)', color: 'var(--kb-fg)' }}>

@@ -161,7 +161,7 @@ export const phone: BoardManifest = {
       build: { story: 'boards-12-log--empty-phone' },
       landmarks: [
         ...bar(0),
-        at('title', 'heading', 'MY LOG', { y: 51 }, { buildName: 'My log' }),
+        at('title', 'heading', 'MY LOG', { y: 56 }, { buildName: 'My log' }),
         at('tab-all', 'tab', 'ALL', {}, { buildRole: 'button', box: 'none' }),
         at('tab-hooligan', 'tab', 'MRS. HOOLIGAN', {}, { buildRole: 'button', box: 'none' }),
         at('nothing', 'text', 'Nothing yet', {}, { box: 'none' }),

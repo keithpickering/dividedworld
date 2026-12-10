@@ -539,7 +539,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
         </div>
         {refusal && <RefusalLine className="kb-notice" data-kb-tone="refusal">{refusal}</RefusalLine>}
         <ButtonRow>
-          <GlassButton type="submit" kind="primary" disabled={blocked} {...(waitsOnThread || unsettled ? { 'aria-describedby': [waitsOnThread ? `${id}-thread` : '', unsettled ? `${id}-unsettled` : ''].filter(Boolean).join(' ') } : {})}>{again ? `${verb} again anyway` : setting ? (named ? `Set face down as ${named.name}` : 'Set face down') : hud ? `${verb} as ${hud.name}` : verb}</GlassButton>
+          <GlassButton type="submit" kind="primary" data-kb-own-face="" disabled={blocked} {...(waitsOnThread || unsettled ? { 'aria-describedby': [waitsOnThread ? `${id}-thread` : '', unsettled ? `${id}-unsettled` : ''].filter(Boolean).join(' ') } : {})}>{again ? `${verb} again anyway` : setting ? (named ? `Set face down as ${named.name}` : 'Set face down') : hud ? `${verb} as ${hud.name}` : verb}</GlassButton>
           <GlassButton onClick={onClose}>Cancel</GlassButton>
         </ButtonRow>
       </form>

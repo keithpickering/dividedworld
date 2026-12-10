@@ -17,6 +17,7 @@ import { useLocation } from '../../../../engine/ui/router.tsx';
 import { probe } from '../../../../engine/ui/shine/loop.ts';
 import { probe as landing } from '../../../../engine/ui/shine/landing.ts';
 import { LoadedThread } from '../../../../engine/ui/loaded.tsx';
+import { storyWork } from '../../../../engine/ui/story-moves.ts';
 
 declare global { interface Window { __kbShineDraws?: (nth: number) => number; __kbLanding?: typeof landing } }
 
@@ -48,7 +49,7 @@ function Glittering({ mode, reduced, kept = false }: Args) {
   useEffect(() => {
     if (thread === null) return;
     let live = true;
-    void (async () => {
+    void storyWork((async () => {
       const [[target], [caster]] = await Promise.all([api.acts(thread, 41, 41), api.acts(thread, 42, 42)]);
       if (!target?.character || !caster?.character) return;
       /* Cast on #41's character from #41 itself, by #42's author, who is not its author. */
@@ -62,7 +63,7 @@ function Glittering({ mode, reduced, kept = false }: Args) {
       } else fake.seed.reach(caster.character, 'character', target.character, 'glitter-bomb', { post: target.id, ends: Date.now() + 5 * DAY, message: 'Sparkle.' });
       /* The page is drawn once the play is seeded, as the page reads plays on a character when it loads and drops one that comes later. */
       if (live) setReady(true);
-    })().catch((e: unknown) => { console.error('the Glitter Bomb could not be seeded', e); });
+    })()).catch((e: unknown) => { console.error('the Glitter Bomb could not be seeded', e); });
     return () => { live = false; };
   }, [api, thread, kept]);
   return <Frame>{thread && ready ? <LoadedThread thread={thread} /> : <div aria-busy="true" />}</Frame>;

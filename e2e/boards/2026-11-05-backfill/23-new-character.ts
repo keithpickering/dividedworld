@@ -32,7 +32,7 @@
  *    drawn before that rule, does not: `buildName` holds the build's sentence.
  */
 import type { BoardManifest, Landmark } from '../../board-match.ts';
-import { withMoves, type Moves } from '../../board-moves.ts';
+import { TEXT_HI, withMoves, type Moves } from '../../board-moves.ts';
 
 /** A part held by its place from the form's top-left corner and its type. */
 const at = (id: string, role: string, name: string, more: Partial<Landmark> = {}): Landmark => ({ id, role, name, within: 'form', origin: 'form', box: 'position', ...more });
@@ -87,7 +87,18 @@ const SCALES: Moves = {
   title: { y: -3 },
 };
 
-export default withMoves(manifest, SCALES);
+/**
+ * The title lockup (docs/plans/2026-12-03-glass-look-plan.md, Task 8; docs/plans/2026-12-03-glass-language-design.md section 3): the heading leans in the high text color on a slab that hangs from the menu
+ * bar's seam, and its eyebrow and count stand in the fact strip under the slab. Each move below is the distance of this board's landmark from the build's, measured with the lockup as it stands, and is added to the shift a landmark already has
+ * (e2e/board-moves.ts).
+ *  - The heading is drawn in the high text color.
+ *  - The heading stands 12px higher than the board draws it: the slab's top is the menu bar's foot and the title's line begins 20px below it, the board's own room above the line (the owner's note of 2026-12-06 on the title lockup's padding; the glass language design, section 3); the board draws its title the rest of the way lower.
+ */
+const LOCKUP: Moves = {
+  title: { y: -12, color: TEXT_HI },
+};
+
+export default withMoves(withMoves(manifest, SCALES), LOCKUP);
 
 /*
  * Board 27, the characters on a phone (docs/research/2026-11-05-backfill/27-characters-phone.html): four phone screens at 390 by 844 side by side on one
@@ -144,7 +155,7 @@ const PHONE_SCALES_EDIT_PROFILE: Moves = {
   save: { y: -103 },
 };
 
-export const phone: BoardManifest = withMoves({
+const phoneDrawn: BoardManifest = withMoves({
   board: PHONE,
   size: { width: 390, height: 844 },
   build: { story: 'boards-00-new-character--new-character-phone' },
@@ -187,3 +198,27 @@ export const phone: BoardManifest = withMoves({
     },
   ],
 }, PHONE_SCALES, { 'Edit profile': PHONE_SCALES_EDIT_PROFILE });
+
+/**
+ * The title lockup on the phone (docs/plans/2026-12-03-glass-look-plan.md, Task 8; docs/plans/2026-12-03-glass-language-design.md section 3): the title leans on a slab that spans the width and holds its line in the board's room, 20px above it and 10px below it (the owner's note of 2026-12-06)
+ * (the phone's title is capped at 17vw, and wraps where the words are long), so what follows the head stands higher than the board draws it. Each move below is the distance of this board's landmark from the build's, measured with the lockup as it stands, and is
+ * added to the shift a landmark already has (e2e/board-moves.ts).
+ * The heading stands 5px lower than the board draws it: the slab's top is the menu bar's foot and the title's line begins 20px below it, the board's own room above the line (the owner's note of 2026-12-06 on the title lockup's padding; the glass language design, section 3); the board draws its title the rest of the way higher.
+ */
+const PHONE_LOCKUP_EDIT_PROFILE: Moves = {
+  title: { y: 5 },
+  lead: { y: 7 },
+  'title-label': { y: 13 },
+  'title-count': { y: 7 },
+  'signature-label': { y: 7 },
+  'signature-count': { y: 7 },
+  save: { y: 6.97 },
+};
+
+const PHONE_LOCKUP_MY_CHARACTERS: Moves = {
+  title: { y: 5 },
+  count: { y: 11 },
+  lead: { y: 6 },
+};
+
+export const phone: BoardManifest = withMoves(phoneDrawn, {}, {'Edit profile': PHONE_LOCKUP_EDIT_PROFILE, 'My characters': PHONE_LOCKUP_MY_CHARACTERS});

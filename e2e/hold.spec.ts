@@ -286,9 +286,10 @@ test('Whoops!\' ink under the hold keeps its canvas and a reader\'s scrubbing ac
   await page.evaluate(() => { (window as unknown as { kbBusy: number }).kbBusy = window.setInterval(() => window.dispatchEvent(new WheelEvent('wheel')), 40); });
   /*
    * The story's rows enter by a stagger: the canvas is read where it will stand, not mid-way. The armed hold's ring loops for as long as it
-   * is armed, so loops are not waited on; and the canvas's own place is then watched until it has not moved for ten frames.
+   * is armed, so loops are not waited on; and the canvas's own place is then watched until it has not moved for ten frames. The story's lift (the takeover's, which
+   * the reader's scrolling holds off) is not waited on either: the story is settled once it has drawn, and the lift is what this test keeps from happening until it chooses.
    */
-  await settled(page, { loops: true });
+  await settled(page, { loops: true, lift: false });
   await canvas.evaluate((c) => new Promise<void>((done) => {
     let last = '';
     let still = 0;

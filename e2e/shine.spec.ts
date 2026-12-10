@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { smokeDrawn } from './settled.ts';
 import { REFERENCE_NOMINAL_MS, TRIPWIRE_SLOWDOWN, budgetFrom, reference } from './budget.ts';
 import { REDRAWN_SHARE, SCROLL_SPEED, onScreen, percentile, redrawn, scrollMs, scrollRun, settle, mouse, fireBursts, type Box1, type Run, type Sample } from './shine-share.ts';
 
@@ -132,6 +133,8 @@ async function open(page: Page, name: string, poison = ''): Promise<void> {
   if (poison) await page.addInitScript((p) => { (window as { __kbPoison?: string }).__kbPoison = p; }, poison);
   await page.goto(STORY(name));
   await expect.poll(() => page.evaluate(() => window.__kbShine?.hosts().length ?? 0)).toBe(SHINY);
+  /* The haze is being drawn beside the page for a second or more where the GL is the CPU's, and the frames these tests count are slower until it is done. */
+  await smokeDrawn(page);
   await settle(page);
 }
 

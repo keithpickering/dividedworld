@@ -8,7 +8,7 @@
  * below the fold appears plainly, so the entrance never depends on what a response holds or when it came, and a long log costs the rows a
  * reader can see, at most `MAX_ROWS`. The delays are computed once, for the count found, not per render and not per row.
  */
-import { animate } from 'motion/react';
+import { animate, frame } from 'motion/react';
 import type { TargetAndTransition, Transition } from 'motion/react';
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { useKayfa } from '../context.tsx';
@@ -46,6 +46,30 @@ export function delaysFor(feel: ActiveFeel, count: number): number[] {
   return stagger(feel, count);
 }
 
+/** What an element wore inline before any entrance borrowed it, and how many entrances hold it now. */
+const borrowed = new WeakMap<HTMLElement, { prior: ReadonlyArray<readonly [string, string, string]>; held: number }>();
+
+/**
+ * Lends `el`'s opacity, transform and filter to an entrance, and returns the call that ends the loan (once, however often it is called). A panel's
+ * own inline transform is put back when the last entrance on the element ends, and what the entrance wrote is taken off where the element wore
+ * nothing. The record is the element's, not the entrance's: a second entrance that starts while the first is playing (a row on a screen's entrance
+ * and in the rows a press brought) finds the first one's frames inline, and a record of its own would put those back as the element's own.
+ */
+function borrow(el: HTMLElement): () => void {
+  let loan = borrowed.get(el);
+  if (!loan) borrowed.set(el, (loan = { prior: ['opacity', 'transform', 'filter'].map((k) => [k, el.style.getPropertyValue(k), el.style.getPropertyPriority(k)] as const), held: 0 }));
+  loan.held++;
+  const mine = loan;
+  let ended = false;
+  return () => {
+    if (ended) return;
+    ended = true;
+    if (--mine.held > 0) return;
+    borrowed.delete(el);
+    for (const [k, v, pr] of mine.prior) { if (v) el.style.setProperty(k, v, pr); else el.style.removeProperty(k); }
+  };
+}
+
 /** Plays the entrance of `items`, each after the one before. Returns a stop. Under Off nothing plays. */
 function play(feel: ActiveFeel, items: readonly HTMLElement[]): () => void {
   if (!feel) return () => {};
@@ -56,14 +80,14 @@ function play(feel: ActiveFeel, items: readonly HTMLElement[]): () => void {
     const from = p.initial as TargetAndTransition;
     const { transition, transitionEnd: _e, ...to } = p.animate as TargetAndTransition & { transitionEnd?: unknown };
     const frames = Object.fromEntries(Object.keys(to).map((k) => [k, [(from as Record<string, unknown>)[k], (to as Record<string, unknown>)[k]]]));
-    /* What the element wore inline before the entrance (a panel's own transform), put back when it ends, so the entrance only borrows those properties. */
-    const prior = ['opacity', 'transform', 'filter'].map((k) => [k, el.style.getPropertyValue(k), el.style.getPropertyPriority(k)] as const);
-    const clear = () => { for (const [k, v, pr] of prior) { if (v) el.style.setProperty(k, v, pr); else el.style.removeProperty(k); } };
+    const stay = borrow(el);
     try {
       const a = animate(el, frames as never, transition as Transition as never);
-      a.then(clear, clear);
-      stops.push(() => { a.stop(); clear(); });
-    } catch { clear(); }
+      /* Not at once: when the animation ends motion writes its last frame to the element on the frame's render step, after this promise has settled, so a loan ended here would be written over. */
+      const after = () => { frame.postRender(stay); };
+      a.then(after, after);
+      stops.push(() => { a.stop(); stay(); });
+    } catch { stay(); }
   });
   return () => stops.forEach((s) => s());
 }

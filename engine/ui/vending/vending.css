@@ -417,9 +417,17 @@ button.kb-vending-slot {
   transform: none;
 }
 
-.kb-vending-buy.kb-glass-button[data-kb-kind]:hover:not(:disabled) {
+/* Lit, in Salty's own colors: the slab brightens and its glow widens (the glass parts skip it, `data-kb-own-face`; glass/parts.css). */
+.kb-vending-buy.kb-glass-button[data-kb-kind]:is(:focus-visible, :active):not(:disabled, [aria-busy='true']) {
   background: color-mix(in srgb, var(--kb-glass-salty) 80%, var(--kb-glass-text-hi));
   box-shadow: 0 0 40px color-mix(in srgb, var(--kb-glass-salty) 90%, transparent);
+}
+
+@media (hover: hover) {
+  .kb-vending-buy.kb-glass-button[data-kb-kind]:hover:not(:disabled, [aria-busy='true']) {
+    background: color-mix(in srgb, var(--kb-glass-salty) 80%, var(--kb-glass-text-hi));
+    box-shadow: 0 0 40px color-mix(in srgb, var(--kb-glass-salty) 90%, transparent);
+  }
 }
 
 .kb-vending-buy.kb-glass-button[aria-busy='true'] { cursor: progress; }

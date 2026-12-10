@@ -32,7 +32,7 @@
  *    bare smoke, as every page's does (the settlement recipe's cyan layer is 0.30 for it, the board's 0.40).
  */
 import type { BoardManifest } from '../board-match.ts';
-import { withMoves, type Moves } from '../board-moves.ts';
+import { NEON_TEXT, withMoves, type Moves } from '../board-moves.ts';
 
 const manifest: BoardManifest = {
   board: '09-settlement',
@@ -132,4 +132,45 @@ const SCALES: Moves = {
   back: { y: 1 },
 };
 
-export default withMoves(manifest, SCALES);
+/** What a primary button at rest is drawn in: the neon text color, where the board draws dark ink on a cyan fill (docs/plans/2026-12-03-glass-language-design.md section 8; e2e/board-moves.ts's NEON_TEXT). */
+const INK: Moves = {
+  'tab-pipewrench': { color: NEON_TEXT },
+};
+
+/**
+ * The title lockup (docs/plans/2026-12-03-glass-look-plan.md, Task 8; docs/plans/2026-12-03-glass-language-design.md section 3): the heading leans in the high text color on a slab that hangs from the menu
+ * bar's seam, and its eyebrow and count stand in the fact strip under the slab. Each move below is the distance of this board's landmark from the build's, measured with the lockup as it stands, and is added to the shift a landmark already has
+ * (e2e/board-moves.ts).
+ *  - The heading stands 53px higher than the board draws it, on top of the shift the heading already has (above): the slab's top is the top of the column (this screen has no menu bar) and the title's line begins 20px below it,
+ *    the board's own room above the line (the owner's note of 2026-12-06 on the title lockup's padding; the glass language design, section 3); the board draws its title the rest of the way lower.
+ *  - What the head holds under the title and what follows it (the wallet, rank and Turn columns, the reason lines) stands between 16.56 and 22px higher than the board draws it: the slab is the board's room around the title's line (the owner's
+ *    note of 2026-12-06): 20px above it, and below it the descenders' depth and 4px of air, 14px at the display size (the board's 10px is under a line of 1.0, whose descenders hang about 7px into it and leave about 3px), the room the title's ink
+ *    needs (e2e/glass-layout.spec.ts holds the ink in the slab), so the head is within 2px of the board's: the title's leading (0.95 of the display size for the board's 1) takes 6px and the descenders' room gives 4px back. The 5.4px among
+ *    them is the board's spacing between those landmarks and the build's, and every one rises alike with the slab's height.
+ *  - The ways out (`log`, `back`) are measured from the bottom of the Turn card and stand 16px lower than the board draws them: they stand at the window's foot (the screen's min-height, with `margin-top: auto`,
+ *    engine/ui/log/settlement.css), so they do not rise with the head while the Turn card does.
+ */
+const LOCKUP: Moves = {
+  title: { y: -53 },
+  wallet: { y: -21 },
+  orbs: { y: -21 },
+  was: { y: -16.56 },
+  now: { y: -20.56 },
+  change: { y: -17.56 },
+  why: { y: -20.17 },
+  'line-heat': { y: -17.17 },
+  rank: { y: -21 },
+  'rank-label': { y: -22 },
+  'rank-was': { y: -22 },
+  'rank-now': { y: -22 },
+  'rank-pips': { y: -22 },
+  'rank-words': { y: -22 },
+  turn: { y: -21 },
+  'turn-was': { y: -21 },
+  'turn-now': { y: -21 },
+  'turn-words': { y: -21 },
+  log: { y: 16 },
+  back: { y: 16 },
+};
+
+export default withMoves(withMoves(withMoves(manifest, SCALES), INK), LOCKUP);

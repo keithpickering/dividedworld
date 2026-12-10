@@ -52,11 +52,62 @@
   --kb-glass-font-display: sans-serif;
   --kb-glass-font-body: sans-serif;
 
+  /*
+   * Panes (the glass look plan, Task 3; the glass language design, section 5): a pane's fill and the fill it falls back to where the browser
+   * cannot blur, the menu bar's, a resting control's and the title slab's (top to foot, with the soft violet behind it), the pane's edge (its top, its middle,
+   * its foot), the light's highlight on a face and on an edge, the lit fill above and below the neon and the light's highlight on it, the one bloom,
+   * and the seam (its ends, its middle and its hot spot). The plain defaults are neutral; an instance's glass.json gives each in both keys.
+   */
+  --kb-glass-pane: rgb(0 0 0 / 0.5);
+  --kb-glass-pane-solid: #000;
+  --kb-glass-bar: rgb(0 0 0 / 0.5);
+  --kb-glass-control: rgb(0 0 0 / 0.5);
+  --kb-glass-slab-top: rgb(0 0 0 / 0.2);
+  --kb-glass-slab-foot: rgb(0 0 0 / 0.2);
+  --kb-glass-slab-spill: rgb(0 0 0 / 0);
+  --kb-glass-edge-hi: rgb(255 255 255 / 0.3);
+  --kb-glass-edge-lo: rgb(255 255 255 / 0.1);
+  --kb-glass-edge-warm: rgb(255 255 255 / 0.2);
+  --kb-glass-light: rgb(255 255 255 / 0.1);
+  --kb-glass-light-edge: rgb(255 255 255 / 0.9);
+  --kb-glass-lit-hi: #fff;
+  --kb-glass-lit-lo: #fff;
+  --kb-glass-lit-shine: rgb(255 255 255 / 0.5);
+  --kb-glass-bloom: rgb(255 255 255 / 0.4);
+  --kb-glass-seam-dim: #444;
+  --kb-glass-seam-mid: #888;
+  --kb-glass-seam-hot: #fff;
+  /* Each pane kind's backdrop (its dim, blur and saturate) and the tokens it draws (apply.ts writes both from glass.json's `panes`). */
+  --kb-glass-pane-dim: 1;
+  --kb-glass-pane-blur: 20px;
+  --kb-glass-pane-saturate: 1;
+  --kb-glass-pane-uses-fill: var(--kb-glass-pane);
+  --kb-glass-pane-uses-solid: var(--kb-glass-pane-solid);
+  --kb-glass-pane-uses-light: var(--kb-glass-light);
+  --kb-glass-bar-dim: 1;
+  --kb-glass-bar-blur: 20px;
+  --kb-glass-bar-saturate: 1;
+  --kb-glass-bar-uses-fill: var(--kb-glass-bar);
+  --kb-glass-bar-uses-solid: var(--kb-glass-pane-solid);
+  --kb-glass-bar-uses-light: var(--kb-glass-light);
+  --kb-glass-slab-dim: 1;
+  --kb-glass-slab-blur: 20px;
+  --kb-glass-slab-saturate: 1;
+  --kb-glass-slab-uses-fill: var(--kb-glass-slab-top);
+  --kb-glass-slab-uses-solid: var(--kb-glass-pane-solid);
+  --kb-glass-slab-uses-light: var(--kb-glass-light);
+  --kb-glass-control-dim: 1;
+  --kb-glass-control-blur: 16px;
+  --kb-glass-control-saturate: 1;
+  --kb-glass-control-uses-fill: var(--kb-glass-control);
+  --kb-glass-control-uses-solid: var(--kb-glass-pane-solid);
+  --kb-glass-control-uses-light: var(--kb-glass-light);
+
   /* The type roles (the glass language design, section 10): each role's two sizes in rem, its bare size (swapped for the phone layout below; glassVars never writes it) and its font shorthand. */
   --kb-glass-type-display-size-main: 7rem;
   --kb-glass-type-display-size-phone: 4rem;
   --kb-glass-type-display-size: var(--kb-glass-type-display-size-main);
-  --kb-glass-type-display: 400 var(--kb-glass-type-display-size)/var(--kb-glass-leading-solid) var(--kb-glass-font-display);
+  --kb-glass-type-display: 400 var(--kb-glass-type-display-size)/var(--kb-glass-leading-display) var(--kb-glass-font-display);
   --kb-glass-type-headline-size-main: 3.25rem;
   --kb-glass-type-headline-size-phone: 2.5rem;
   --kb-glass-type-headline-size: var(--kb-glass-type-headline-size-main);

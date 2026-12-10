@@ -24,6 +24,7 @@ import { useLocation } from '../../../../engine/ui/router.tsx';
 import { packStroke } from '../../cards/whoops/points.ts';
 import { BRUSH_PX, PEN_PX, brushOf, type Pt, type Stroke } from '../../cards/whoops/scrub.ts';
 import { LoadedThread } from '../../../../engine/ui/loaded.tsx';
+import { storyWork, useStoryMove } from '../../../../engine/ui/story-moves.ts';
 
 const MINUTE = 60_000;
 const YELLOW = '#ffd93d';
@@ -73,7 +74,7 @@ function useSeeded(thread: string | null, layers: Layers, washed: Washed, tall: 
   useEffect(() => {
     if (thread === null || (layers === 1 && washed === 'none' && !tall)) return;
     let live = true;
-    void (async () => {
+    void storyWork((async () => {
       const fake = api as Fake;
       const acts = await api.acts(thread, 41, 46);
       const by = (seq: number) => acts.find((a) => a.seq === seq)?.character ?? null;
@@ -99,7 +100,7 @@ function useSeeded(thread: string | null, layers: Layers, washed: Washed, tall: 
       if (saved && !saved.ok) throw new Error(`the wash was refused: ${saved.error}`);
       if (live) setReady(true);
       /* A seed or a wash refused leaves the story loading (aria-busy), and says why, rather than drawing a state its name does not. */
-    })().catch((e: unknown) => { console.error('the Whoops! layers story could not be seeded', e); });
+    })()).catch((e: unknown) => { console.error('the Whoops! layers story could not be seeded', e); });
     return () => { live = false; };
   }, [api, thread, layers, washed, tall]);
   return ready;
@@ -107,17 +108,14 @@ function useSeeded(thread: string | null, layers: Layers, washed: Washed, tall: 
 
 /** Scrolls #41 into view once its mark is drawn, and opens the Lens from the mark, as a player would; a tall post is scrolled to its top and left unopened. */
 function Look({ tall }: { readonly tall: boolean }) {
-  useEffect(() => {
-    const timer = setInterval(() => {
-      const el = document.querySelector<HTMLElement>('#post-41 .kb-mark[data-kb-card="whoops"]');
-      if (!el) return;
-      clearInterval(timer);
-      if (tall) { document.querySelector('#post-41')?.scrollIntoView?.({ block: 'start' }); return; }
-      el.scrollIntoView?.({ block: 'center' });
-      el.click();
-    }, 100);
-    return () => clearInterval(timer);
-  }, [tall]);
+  useStoryMove(() => {
+    const el = document.querySelector<HTMLElement>('#post-41 .kb-mark[data-kb-card="whoops"]');
+    if (!el) return false;
+    if (tall) { document.querySelector('#post-41')?.scrollIntoView?.({ block: 'start' }); return true; }
+    el.scrollIntoView?.({ block: 'center' });
+    el.click();
+    return true;
+  }, [tall], 100);
   return null;
 }
 

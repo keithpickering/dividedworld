@@ -22,6 +22,7 @@ import { Leaving } from './Held.tsx';
 import { MenuBar, tabIndex } from './MenuBar.tsx';
 import { screen, useFeel } from './motion.ts';
 import { ScreenKeyContext } from './ScreenBody.tsx';
+import { useHeadReach } from './headReach.ts';
 import { Smoke, useSurfaceStyle } from './Smoke.tsx';
 import { useBoard } from './useBoard.ts';
 import './shell.css';
@@ -107,6 +108,8 @@ export function Page({ surface, menu = true, children }: PageProps) {
     if (toTop) globalThis.scrollTo?.(0, 0);
     main.current?.focus({ preventScroll: true });
   }, [screenKey]);
+  /* The room the window leaves at the column's left, which the title's lockup reaches the window's edge by (headReach.ts). */
+  useHeadReach(main);
   /* The screen's head, panels and rows enter by the feel's stagger (enter.ts), once the screen has mounted, before it paints. */
   useLayoutEffect(() => {
     const screenEl = main.current?.querySelector<HTMLElement>('.kb-glass-screen:not([data-kb-exiting])');
@@ -118,7 +121,7 @@ export function Page({ surface, menu = true, children }: PageProps) {
     <div className="kb-glass kb-glass-page" data-kb-surface={surface} data-kb-pending={pending ? '' : undefined} style={calm}>
       <ClaimsProvider>
         <Smoke surface={surface}>
-          {menu && <MenuBar />}
+          {menu && <MenuBar surface={surface} />}
           <main ref={main} className="kb-glass-content" tabIndex={-1} aria-busy={pending ? true : undefined}>
             <AnimatePresence initial={false} custom={dir}>
               <Leaving key={screenKey} custom={dir} className="kb-glass-screen" {...screen(feel)}>

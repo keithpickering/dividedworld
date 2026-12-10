@@ -22,6 +22,7 @@ import { useLocation, useNavigate } from '../router.tsx';
 import { ThreadScreen } from '../thread/Thread.tsx';
 import { usePlay } from './play.tsx';
 import { LoadedThread } from '../loaded.tsx';
+import { useStoryMove, storyWork } from '../story-moves.ts';
 
 const MINUTE = 60_000;
 
@@ -45,7 +46,7 @@ function useSeeded(thread: string | null, kinds: Kinds, quiet: boolean, ending: 
   useEffect(() => {
     if (thread === null) return;
     let live = true;
-    void (async () => {
+    void storyWork((async () => {
       const fake = api as Fake;
       if (quiet) for (const c of instance.cards) await api.meetCard(c.key);
       if (kinds > 1) {
@@ -87,7 +88,7 @@ function useSeeded(thread: string | null, kinds: Kinds, quiet: boolean, ending: 
       }
       if (live) setReady(true);
       /* A seed the fake refuses leaves the story loading (aria-busy), and says why, rather than showing fewer kinds than its name. */
-    })().catch((e: unknown) => { console.error('the marks story could not be seeded', e); });
+    })()).catch((e: unknown) => { console.error('the marks story could not be seeded', e); });
     return () => { live = false; };
   }, [api, instance, thread, kinds, quiet, ending, spent]);
   return ready;
@@ -111,16 +112,13 @@ function Arm() {
 
 /** Scrolls #41 to the middle of the window once the thread has drawn it. */
 function Look() {
-  useEffect(() => {
-    const timer = setInterval(() => {
-      const el = document.getElementById('post-41');
-      if (!el) return;
-      clearInterval(timer);
-      /* jsdom, where the stories are swept for accessibility, has no scrollIntoView; a throw in this timer ends the whole test run. */
-      el.scrollIntoView?.({ block: 'center' });
-    }, 100);
-    return () => clearInterval(timer);
-  }, []);
+  useStoryMove(() => {
+    const el = document.getElementById('post-41');
+    if (!el) return false;
+    /* jsdom, where the stories are swept for accessibility, has no scrollIntoView; a throw in this timer ends the whole test run. */
+    el.scrollIntoView?.({ block: 'center' });
+    return true;
+  }, [], 100);
   return null;
 }
 
@@ -129,51 +127,45 @@ function Look() {
  * that play's moment, in its frame, over the post's live layer as it stands.
  */
 function Landed() {
-  useEffect(() => {
-    let step = 0;
-    const timer = setInterval(() => {
-      const article = document.getElementById('post-41');
-      if (step === 0) {
-        const mark = article?.querySelector<HTMLElement>('.kb-mark[data-kb-card]');
-        if (!mark) return;
-        mark.click();
-        step = 1;
-      } else if (step === 1) {
-        const fold = document.querySelector<HTMLElement>('.kb-lens-fold');
-        if (!fold) return;
-        if (fold.getAttribute('aria-expanded') === 'false') fold.click();
-        step = 2;
-      } else {
-        const landed = [...document.querySelectorAll<HTMLElement>('.kb-lens-row button')].find((b) => b.textContent === 'As it landed');
-        if (!landed) return;
-        clearInterval(timer);
-        landed.click();
-      }
-    }, 100);
-    return () => clearInterval(timer);
-  }, []);
+  useStoryMove((run) => {
+    const article = document.getElementById('post-41');
+    if (run.stage === 0) {
+      const mark = article?.querySelector<HTMLElement>('.kb-mark[data-kb-card]');
+      if (!mark) return false;
+      mark.click();
+      run.stage = 1;
+      return false;
+    }
+    if (run.stage === 1) {
+      const fold = document.querySelector<HTMLElement>('.kb-lens-fold');
+      if (!fold) return false;
+      if (fold.getAttribute('aria-expanded') === 'false') fold.click();
+      run.stage = 2;
+      return false;
+    }
+    const landed = [...document.querySelectorAll<HTMLElement>('.kb-lens-row button')].find((b) => b.textContent === 'As it landed');
+    if (!landed) return false;
+    landed.click();
+    return true;
+  }, [], 100);
   return null;
 }
 
 /** Opens #41's Lens from its first mark and unfolds Who, as a reader would, so each play's row (and, for an admin, "End this card") is in view. */
 function Opened() {
-  useEffect(() => {
-    let step = 0;
-    const timer = setInterval(() => {
-      if (step === 0) {
-        const mark = document.getElementById('post-41')?.querySelector<HTMLElement>('.kb-mark[data-kb-card]');
-        if (!mark) return;
-        mark.click();
-        step = 1;
-      } else {
-        const fold = document.querySelector<HTMLElement>('.kb-lens-fold');
-        if (!fold) return;
-        clearInterval(timer);
-        if (fold.getAttribute('aria-expanded') === 'false') fold.click();
-      }
-    }, 100);
-    return () => clearInterval(timer);
-  }, []);
+  useStoryMove((run) => {
+    if (run.stage === 0) {
+      const mark = document.getElementById('post-41')?.querySelector<HTMLElement>('.kb-mark[data-kb-card]');
+      if (!mark) return false;
+      mark.click();
+      run.stage = 1;
+      return false;
+    }
+    const fold = document.querySelector<HTMLElement>('.kb-lens-fold');
+    if (!fold) return false;
+    if (fold.getAttribute('aria-expanded') === 'false') fold.click();
+    return true;
+  }, [], 100);
   return null;
 }
 
@@ -194,7 +186,7 @@ function SpunFromPlay() {
   useEffect(() => {
     if (thread === null || spun !== null) return;
     let live = true;
-    void (async () => {
+    void storyWork((async () => {
       const fake = api as Fake;
       const acts = await api.acts(thread, 41, 42);
       const target = acts.find((a) => a.seq === 41);
@@ -208,7 +200,7 @@ function SpunFromPlay() {
       if (!live) return;
       setSpun(answer.value.thread.id);
       navigate(`/t/${answer.value.thread.id}`);
-    })().catch((e: unknown) => { console.error('the spun story could not be seeded', e); });
+    })()).catch((e: unknown) => { console.error('the spun story could not be seeded', e); });
     return () => { live = false; };
   }, [api, thread, spun, navigate, key]);
   return (
@@ -240,7 +232,7 @@ function useSevenOnPost(thread: string | null): boolean {
   useEffect(() => {
     if (thread === null) return;
     let live = true;
-    void (async () => {
+    void storyWork((async () => {
       const fake = api as Fake;
       for (const c of instance.cards) await api.meetCard(c.key);
       const { target, casters } = await onTarget(fake, thread);
@@ -253,7 +245,7 @@ function useSevenOnPost(thread: string | null): boolean {
       if (account === null) throw new Error('the full post story needs a signed-in reader to hold a card');
       fake.seed.cards(account, { [cardOf(instance.cards, FORM).key]: 1 });
       if (live) setReady(true);
-    })().catch((e: unknown) => { console.error('the full post story could not be seeded', e); });
+    })()).catch((e: unknown) => { console.error('the full post story could not be seeded', e); });
     return () => { live = false; };
   }, [api, instance, thread]);
   return ready;
@@ -268,33 +260,31 @@ function Fill({ thread, ready }: { readonly thread: string | null; readonly read
   const { api, instance } = useKayfa();
   const play = usePlay();
   const account = usePlayer().session.account;
+  const go = ready && play !== null && account !== null && thread !== null;
   useEffect(() => {
-    if (!ready || play === null || account === null || thread === null) return;
-    const card = cardOf(instance.cards, FORM);
-    play.arm(card.key);
+    if (!go || play === null) return;
+    play.arm(cardOf(instance.cards, FORM).key);
     play.setHandOpen(false);
-    let step = 0;
-    const timer = setInterval(() => {
-      if (step === 0) {
-        const mark = document.querySelector<HTMLElement>('#post-41 .kb-ghost-mark');
-        if (!mark) return;
-        mark.click();
-        step = 1;
-      } else {
-        /* The form's dialog is named by its title (aria-labelledby), not by an aria-label. */
-        if (!document.querySelector('.kb-play-dialog')) return;
-        clearInterval(timer);
-        void (async () => {
-          const fake = api as Fake;
-          const { target, casters } = await onTarget(fake, thread);
-          fake.seed.card(casters[5]!, target, cardOf(instance.cards, LAST).key, { message: '', live: true });
-        })().catch((e: unknown) => { console.error('the full post story could not take its last slot', e); });
-      }
-    }, 100);
-    return () => clearInterval(timer);
-    // Armed and opened once for each account.
+    // Armed once for each account.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, account]);
+  useStoryMove(go && thread !== null ? (run) => {
+    if (run.stage === 0) {
+      const mark = document.querySelector<HTMLElement>('#post-41 .kb-ghost-mark');
+      if (!mark) return false;
+      mark.click();
+      run.stage = 1;
+      return false;
+    }
+    /* The form's dialog is named by its title (aria-labelledby), not by an aria-label. */
+    if (!document.querySelector('.kb-play-dialog')) return false;
+    void storyWork((async () => {
+      const fake = api as Fake;
+      const { target, casters } = await onTarget(fake, thread);
+      fake.seed.card(casters[5]!, target, cardOf(instance.cards, LAST).key, { message: '', live: true });
+    })()).catch((e: unknown) => { console.error('the full post story could not take its last slot', e); });
+    return true;
+  } : null, [ready, account], 100);
   return null;
 }
 

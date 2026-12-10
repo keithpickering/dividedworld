@@ -38,6 +38,7 @@ export function GlassCannotDisplay({ kind, onRetry }: { readonly kind: DisplayFa
   return (
     <section className="kb-glass-cut-panel kb-glass-unavailable-panel">
       <PageHead
+        inset
         title={title}
         lead={lead}
         actions={<>
@@ -54,6 +55,7 @@ export function GlassCannotFind() {
   return (
     <section className="kb-glass-cut-panel kb-glass-unavailable-panel">
       <PageHead
+        inset
         title="There's nothing here"
         lead="Nothing on this address can be shown: it may never have existed, or it has gone."
         actions={<GlassButton kind="primary" onClick={back}>Back to the board</GlassButton>}

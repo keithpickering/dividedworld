@@ -27,6 +27,7 @@ import { LoadedThread } from '../../../engine/ui/loaded.tsx';
 import { BEND_LAYER } from '../../../engine/ui/cards/body.ts';
 import { cardOf } from '../../../engine/ui/story.tsx';
 import { countRaster, type Counter, type RasterFrame, type StoryAnswer, type StoryAsk } from './shine-probes.ts';
+import { storyPoll, storyWork } from '../../../engine/ui/story-moves.ts';
 
 declare global {
   interface Window {
@@ -90,14 +91,13 @@ function plant(poison: string | null): () => void {
   }
   if (poison === 'keep') {
     /* Once the first post's foil has mounted and its canvas has been handed over, tell the worker which canvas it is. */
-    const timer = setInterval(() => {
+    return storyPoll(() => {
       const cv = document.getElementById(`post-${FIRST}`)?.querySelector(SHINY)?.querySelector('canvas'), w = foilProbe.worker();
       const id = cv ? foilProbe.idOf(cv) : undefined;
-      if (id === undefined || !w) return;
+      if (id === undefined || !w) return false;
       w.postMessage({ kind: 'story', what: 'poison', poison: 'keep', id } satisfies StoryAsk);
-      clearInterval(timer);
+      return true;
     }, 20);
-    return () => clearInterval(timer);
   }
   return () => {};
 }
@@ -213,7 +213,7 @@ function Busy({ reduced, chair = false, bend = true }: Args) {
   useEffect(() => {
     if (thread === null) return;
     let live = true;
-    void (async () => {
+    void storyWork((async () => {
       const [[target], [caster]] = await Promise.all([api.acts(thread, 41, 41), api.acts(thread, 42, 42)]);
       if (!target?.character || !caster?.character) return;
       const fake = api as Fake;
@@ -240,7 +240,7 @@ function Busy({ reduced, chair = false, bend = true }: Args) {
       fake.seed.reach(caster.character, 'character', sparkly, 'glitter-bomb', { post: mine[0]!, ends: Date.now() + 5 * 86_400_000, message: 'Sparkle.' });
       /* The page is drawn once everything is seeded, as the page reads plays on a character when it loads. */
       if (live) setReady(true);
-    })().catch((e: unknown) => { console.error('the busy thread could not be seeded', e); });
+    })()).catch((e: unknown) => { console.error('the busy thread could not be seeded', e); });
     return () => { live = false; };
   }, [api, thread, chair, instance]);
   return <Frame>{thread && ready ? <LoadedThread thread={thread} /> : <div aria-busy="true" />}</Frame>;

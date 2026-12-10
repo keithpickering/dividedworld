@@ -13,6 +13,7 @@ import { usePlayer } from '../player.tsx';
 import { useLocation } from '../router.tsx';
 import { usePlay } from './play.tsx';
 import { cardOf } from '../story.tsx';
+import { storyWork, useStoryMove } from '../story-moves.ts';
 import { screen, userEvent } from 'storybook/test';
 
 /** The card whose play form this draws: a card that adds a reaction to one post. */
@@ -25,18 +26,19 @@ function Act() {
   const player = usePlayer();
   const account = player.session.account;
   const key = cardOf(instance.cards, REACTION).key;
+  const holds = Boolean(play) && account !== null && player.cards.some((c) => c.card === key && c.held > 0);
+  /* Armed once (a second press of the armed card puts it back); the ghost is found in the page, as its own player finds it. */
   useEffect(() => {
-    if (!play || account === null || !player.cards.some((c) => c.card === key && c.held > 0)) return;
-    /* Armed once (a second press of the armed card puts it back); the ghost is found in the page, as its own player finds it. */
-    if (play.armed !== key) play.arm(key);
-    const timer = setInterval(() => {
-      const ghost = document.querySelector<HTMLButtonElement>('#post-43 .kb-ghost-mark');
-      if (ghost) { clearInterval(timer); ghost.click(); }
-    }, 150);
-    return () => clearInterval(timer);
+    if (holds && play && play.armed !== key) play.arm(key);
     // Once the hand holds the card, for each account.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [account, player.cards]);
+  useStoryMove(holds ? () => {
+    const ghost = document.querySelector<HTMLButtonElement>('#post-43 .kb-ghost-mark');
+    if (!ghost) return false;
+    ghost.click();
+    return true;
+  } : null, [account, player.cards]);
   return null;
 }
 
@@ -50,12 +52,12 @@ function Scene() {
   /* The hand holds one of the card, and the player has met it, as a player who has bought it has; her rows are read again to say so. */
   useEffect(() => {
     if (thread === null || account === null) return;
-    void (async () => {
+    void storyWork((async () => {
       await Promise.all(instance.cards.map((c) => api.meetCard(c.key)));
       (api as Fake).seed.cards(account, { [key]: 1 });
       await player.refresh();
       setReady(true);
-    })();
+    })());
     // The player's own rows are read once, for the account that is signed in.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api, instance, thread, account, key]);

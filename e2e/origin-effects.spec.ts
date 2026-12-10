@@ -6,7 +6,7 @@ import { violations } from './axe.ts';
 import { watchPuff } from './puff-watch.ts';
 import { withSeeds } from './seeds.ts';
 import { borderBox, centerOf, padBox, SIDES, sampleHeads, slogTyped, type Rect } from './boxes.ts';
-import { settled, settledPost } from './settled.ts';
+import { settled, settledPost, smokeDrawn } from './settled.ts';
 import { throttle } from './throttle.ts';
 import { lockTheSet } from './tune-dial.ts';
 import { BODY_FLOOR, REDRAWN_SHARE, redrawn, type Sample } from './shine-share.ts';
@@ -1128,6 +1128,7 @@ const openBox = async (page: Page, name: string) => {
   await page.goto(SEASON_TWO(name));
   await expect(box(page)).toBeVisible({ timeout: 20_000 });
   await page.evaluate(() => document.fonts.ready);
+  await smokeDrawn(page);
 };
 
 /** The row, and the poison that moves it. */

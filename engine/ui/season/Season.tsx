@@ -11,11 +11,12 @@
  * page of the rankings or the season choice is another address and so another load, with the tab pressed spinning (web/src/App.tsx). The glass describes the game; it never speaks as
  * The System or a Boss: the Boss's arrival quotes its first words, as words that are its, and links its post on the staff's board.
  *
- * The tabs are a tablist of links, `?tab=rankings|news` naming the open one (Rankings by default): Left and Right (and Home and End)
- * move between them as a tablist does, the open tab alone is in the tab order, and the open panel is labelled by its tab.
+ * The tabs are `Tabs` (engine/ui/glass/Tabs.tsx) as a tablist of links, `?tab=rankings|news` naming the open one (Rankings by default): the part
+ * has the keys (Left and Right, Home and End, replacing the history entry as a press does), the open tab alone is in the tab order, and the open
+ * panel is labelled by its tab. The standings stand in a `Pane` and "Yours" and a class are `Tag`s (engine/ui/rankings/Rankings.tsx).
  * `/rankings` and `/standings` open this page (web/src/App.tsx).
  */
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { dayAndTime, figure } from '../characters/format.ts';
 import { useBoot } from '../boot.tsx';
 import { useKayfa } from '../context.tsx';
@@ -23,11 +24,13 @@ import { SEASON_NEWS_PAGE, type Id, type MyCharacter, type Season, type SeasonNe
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { ENTERING, useEnterAdded } from '../glass/enter.ts';
 import { PageHead } from '../glass/PageHead.tsx';
+import { Tabs, tabsPanelId, tabsTabId } from '../glass/Tabs.tsx';
+import { Tag } from '../glass/Tag.tsx';
 import { ScreenBody } from '../glass/ScreenBody.tsx';
 import { SignInPrompt } from '../mini.tsx';
 import { usePlayer } from '../player.tsx';
-import { RankingsScreen } from '../rankings/Rankings.tsx';
-import { useLocation, useNavigate, useNavigation } from '../router.tsx';
+import { ClassChip, RankingsScreen } from '../rankings/Rankings.tsx';
+import { useLocation, useNavigation } from '../router.tsx';
 import { isSignedOutDoc, type ScreenDoc } from '../screen-docs.ts';
 import { GlassLink } from '../glass/Link.tsx';
 import { pageOf, threadHref } from '../thread/pages.ts';
@@ -66,12 +69,7 @@ export interface NewsProps {
   readonly entering?: (key: string) => true | undefined;
 }
 
-const Yours = () => <span className="kb-rankings-yours kb-glass-skew-tag"><span className="kb-glass-upright">Yours</span></span>;
-
-function ClassChip({ cls, name }: { readonly cls: string; readonly name: string }) {
-  const look = { '--kb-rankings-class-fill': `var(--kb-glass-class-${cls}-fill)`, '--kb-rankings-class-ink': `var(--kb-glass-class-${cls}-ink)` } as React.CSSProperties;
-  return <span className="kb-rankings-class kb-glass-skew-tag" data-kb-kind="revealed" style={look}><span className="kb-glass-upright">{name}</span></span>;
-}
+const Yours = () => <Tag tone="yours" className="kb-rankings-yours">Yours</Tag>;
 
 /** What a result's player made public of its class that season: the last class it revealed, none where a Turn was announced after it. */
 function stated(r: SeasonResult): { readonly cls: string } | null {
@@ -275,7 +273,6 @@ function NewsPanel({ doc }: { readonly doc: Extract<SeasonPage, { readonly tab: 
 /** The season page at /season, drawn from its document: whole on the first frame. Signed out, the marker is the sign-in line. */
 export function SeasonScreen({ doc }: { readonly doc: ScreenDoc<SeasonPage> }) {
   const { query } = useLocation();
-  const navigate = useNavigate();
   const ids = useId();
   const signedOut = isSignedOutDoc(doc);
   const tab: SeasonTab = query.get('tab') === 'news' ? 'news' : 'rankings';
@@ -285,44 +282,15 @@ export function SeasonScreen({ doc }: { readonly doc: ScreenDoc<SeasonPage> }) {
   const shownCharacter = shownSeason === undefined ? undefined : query.get('character') ?? undefined;
   const rankingsAt = (page: number) => seasonAt('rankings', page, shownSeason);
 
-  const onKey = (e: KeyboardEvent<HTMLElement>, at: number) => {
-    const next = e.key === 'ArrowRight' ? (at + 1) % TABS.length : e.key === 'ArrowLeft' ? (at + TABS.length - 1) % TABS.length : e.key === 'Home' ? 0 : e.key === 'End' ? TABS.length - 1 : null;
-    if (next === null) return;
-    e.preventDefault();
-    navigate(seasonAt(TABS[next]!.key), { replace: true });
-    document.getElementById(`${ids}-tab-${TABS[next]!.key}`)?.focus();
-  };
-
   if (signedOut) return <div className="kb-season"><CalmRegion className="kb-season-empty"><SignInPrompt /></CalmRegion></div>;
   const season = doc.season;
   return (
     <div className="kb-season">
       <PageHead
         title={season ? `Season ${season.number}` : 'Season'}
-        tabs={(
-          <CalmRegion role="tablist" aria-label="Season">
-            <ButtonRow>
-              {TABS.map((t, i) => (
-                <GlassButton
-                  key={t.key}
-                  to={seasonAt(t.key)}
-                  replace
-                  role="tab"
-                  id={`${ids}-tab-${t.key}`}
-                  kind={t.key === tab ? 'primary' : 'secondary'}
-                  aria-selected={t.key === tab}
-                  aria-controls={`${ids}-panel`}
-                  tabIndex={t.key === tab ? 0 : -1}
-                  onKeyDown={(e: KeyboardEvent<HTMLAnchorElement>) => onKey(e, i)}
-                >
-                  {t.label}
-                </GlassButton>
-              ))}
-            </ButtonRow>
-          </CalmRegion>
-        )}
+        tabs={<Tabs as="tablist" label="Season" id={ids} items={TABS.map((t) => ({ id: t.key, label: t.label, to: seasonAt(t.key) }))} current={tab} />}
       />
-      <div role="tabpanel" id={`${ids}-panel`} aria-labelledby={`${ids}-tab-${tab}`} className="kb-season-panel">
+      <div role="tabpanel" id={tabsPanelId(ids)} aria-labelledby={tabsTabId(ids, tab)} className="kb-season-panel">
         <ScreenBody at={TABS.findIndex((t) => t.key === tab)} axis="x">
           {doc.tab === 'news' ? <NewsPanel doc={doc} /> : <RankingsScreen doc={doc} embedded season={shownSeason} character={shownCharacter} href={rankingsAt} />}
         </ScreenBody>

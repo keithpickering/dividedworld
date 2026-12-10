@@ -13,6 +13,7 @@ import { usePlayer } from '../player.tsx';
 import { useLocation } from '../router.tsx';
 import { usePlay } from './play.tsx';
 import { cardOf } from '../story.tsx';
+import { storyWork, useStoryMove } from '../story-moves.ts';
 
 type Scene = 'skim' | 'ride' | 'rideBack' | 'scoredAs' | 'skimForm' | 'rideBackForm' | 'scoredAsForm';
 
@@ -38,7 +39,7 @@ function useSeeded(scene: Scene, thread: string | null): string | null {
     if (thread === null || done.current) return;
     done.current = true;
     let live = true;
-    void (async () => {
+    void storyWork((async () => {
       for (const c of instance.cards) await api.meetCard(c.key);
       if (scene.endsWith('Form')) { if (live) setShown(thread); return; }
       const fake = api as Fake;
@@ -51,7 +52,7 @@ function useSeeded(scene: Scene, thread: string | null): string | null {
       else if (scene === 'rideBack') fake.seed.set(pipe.id, post, card.key, { at: Date.now() });
       else fake.seed.reach(pipe.id, 'character', pipe.id, card.key, { post, config: { class: 'heel' }, ends: Date.now() + 2 * 86_400_000 });
       if (live) setShown(mine);
-    })().catch((e: unknown) => { console.error('the story could not be seeded', String(e)); });
+    })()).catch((e: unknown) => { console.error('the story could not be seeded', String(e)); });
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [thread]);
@@ -63,24 +64,26 @@ function Act({ scene }: { readonly scene: Scene }) {
   const { instance } = useKayfa();
   const play = usePlay();
   const account = usePlayer().session.account;
+  const form = scene.endsWith('Form');
+  const key = cardOf(instance.cards, keyOf(scene)).key;
   useEffect(() => {
-    if (!play || account === null) return;
-    const form = scene.endsWith('Form');
-    const key = cardOf(instance.cards, keyOf(scene)).key;
-    if (form) play.arm(key);
-    const timer = setInterval(() => {
-      if (form) {
-        const ghost = document.querySelector<HTMLButtonElement>('#post-43 .kb-ghost-mark');
-        if (ghost) { clearInterval(timer); ghost.click(); }
-        return;
-      }
-      const mark = document.querySelector<HTMLButtonElement>(`.kb-mark[data-kb-card="${key}"], .kb-mark[data-kb-back="down"]`);
-      if (mark) { clearInterval(timer); mark.scrollIntoView?.({ block: 'center' }); mark.click(); }
-    }, 150);
-    return () => clearInterval(timer);
+    if (play && account !== null && form) play.arm(key);
     // Once for each account.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [account]);
+  useStoryMove(play && account !== null ? () => {
+    if (form) {
+      const ghost = document.querySelector<HTMLButtonElement>('#post-43 .kb-ghost-mark');
+      if (!ghost) return false;
+      ghost.click();
+      return true;
+    }
+    const mark = document.querySelector<HTMLButtonElement>(`.kb-mark[data-kb-card="${key}"], .kb-mark[data-kb-back="down"]`);
+    if (!mark) return false;
+    mark.scrollIntoView?.({ block: 'center' });
+    mark.click();
+    return true;
+  } : null, [account]);
   return null;
 }
 

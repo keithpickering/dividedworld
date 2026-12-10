@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { judge, paletteOf, type CeilingsFile, type GlassColors, type SurfaceCeilings, type TextFact } from './glass-text.ts';
 import { signInUnseasonedOnBoard } from './onboarding.ts';
 import type * as Gatherer from './glass-text-page.ts';
-import { FIXTURE_OVERLAYS, OVERLAYS, PAGES, SETTLEMENT, STORIES, open, type Probe, type Screen } from './glass-screens.ts';
+import { FIXTURE_OVERLAYS, OVERLAYS, PAGES, PANES, SETTLEMENT, STORIES, open, type Probe, type Screen } from './glass-screens.ts';
 import { settled } from './settled.ts';
 import { holdScrollDriven } from './scroll-driven.ts';
 
@@ -51,20 +51,24 @@ const GATHERER = buildSync({
 type Bundled = typeof globalThis & { kbGlassText: typeof Gatherer };
 
 /**
- * What a dialog scrolls in: the Lens keeps its bar standing and scrolls its body (`.kb-lens-body`), every other dialog scrolls itself. A line the
- * body cuts is read where the body has scrolled it whole, so the Lens's longer states (the React tile is 44px, Who unfolded) are read to their end.
+ * What a dialog scrolls in: the Lens keeps its bar standing and scrolls its body (`.kb-lens-body`), every other dialog scrolls the part inside its
+ * frame (`.kb-glass-dialog-scroll`, where the frame is placed and capped; a centered one's overlay scrolls instead). A line the body cuts is read
+ * where the body has scrolled it whole, so the Lens's longer states (the React tile is 44px, Who unfolded) are read to their end.
  */
-const LENS_SCROLLER = '.kb-glass-dialog .kb-lens-body';
+const LENS_SCROLLER = '.kb-glass-dialog .kb-lens-body, .kb-glass-dialog-scroll';
 
 /** How far the window moves between reads: less than its height by more than any line is tall. */
 const OVERLAP = 240;
 
-/** Every line of glass text on the page as it stands, read and judged; [] is clean. With `panel`, the lines of that overlay panel alone (the spotlight's), read against `overlays.tips`. */
-async function measure(page: Page, panel?: string): Promise<string[]> {
+/**
+ * Every line of glass text on the page as it stands, read and judged; [] is clean. With `panel`, the lines of that overlay panel alone (the spotlight's), read
+ * against `overlays.tips`. With `planted`, the ceilings of the surfaces a poison has redrawn (`brighter`, below), in place of the file's for those surfaces.
+ */
+async function measure(page: Page, panel?: string, planted?: Readonly<Record<string, SurfaceCeilings>>): Promise<string[]> {
   /* Entrances are over: a line is read where it rests and at its full opacity. */
   await settled(page);
   /*
-   * The smoke as it is drawn, not its ground alone: every smoke on the page has each layer's raster (Smoke.tsx marks it drawn), and
+   * The smoke as it is drawn, not its ground alone: every smoke on the page has each layer's mask decoded (Smoke.tsx marks it drawn), and
    * each mask image is decoded, so the next frame paints it. A layer made late reads as solid ground, and a line on it as legible.
    */
   await page.waitForFunction(() => [...document.querySelectorAll('.kb-smoke-layers')].every((el) => el.hasAttribute('data-kb-drawn')), null, { timeout: 30_000 });
@@ -74,10 +78,12 @@ async function measure(page: Page, panel?: string): Promise<string[]> {
     await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
   });
   await page.addScriptTag({ content: GATHERER });
-  const { phone, key, height } = await page.evaluate(() => ({
+  const { phone, key, height, paneSolid } = await page.evaluate(() => ({
     phone: document.documentElement.dataset.kbLayout === 'phone',
     key: document.documentElement.dataset.kbGlassKey ?? 'standard',
     height: innerHeight,
+    /* Where the browser cannot blur the root is marked (apply.ts), and a line in a pane is read against the kind's solid worst. */
+    paneSolid: document.documentElement.hasAttribute('data-kb-pane-solid'),
   }));
   const palette = paletteOf(glass, key);
   const facts = new Map<string, TextFact>();
@@ -134,7 +140,7 @@ async function measure(page: Page, panel?: string): Promise<string[]> {
     }
     if (panel || at.top >= at.max) break;
   }
-  const faults = [...facts.values()].flatMap((f) => judge(f, { ceilings: f.surface === 'tips' ? TIPS_SURFACE : CEILINGS[f.surface], palette, phone, high: key === 'high' }));
+  const faults = [...facts.values()].flatMap((f) => judge(f, { ceilings: f.surface === 'tips' ? TIPS_SURFACE : planted?.[f.surface] ?? CEILINGS[f.surface], palette, phone, high: key === 'high', paneSolid }));
   const never = [...seen].filter(([k]) => !facts.has(k)).map(([, name]) => `${name}: never lies wholly in the window, so it is cut off`);
   const unreached = [...full].filter(([k]) => !reached.has(k)).map(([, name]) => `${name}: no window read it, so the near read missed a line a full read finds`);
   if (facts.size === 0) faults.push('no glass text was found on the page');
@@ -143,6 +149,35 @@ async function measure(page: Page, panel?: string): Promise<string[]> {
 
 /** Puts a style into the page: a poison's plant. */
 const plant = (page: Page, css: string) => page.addStyleTag({ content: css });
+
+/*
+ * A brighter air, for the poisons that need a line whose ground is too bright for it. The glass look's haze (its Tasks 1 and 2) made every
+ * recipe dim enough that a line in any text token may stand bare on it (the page recipe's full worst is 0.107, under every body ceiling but
+ * the dim status colors'), and a dialog's frame is a pane (its Task 3), which dims its air further; so a calm moved off its text, or a line
+ * taken out of its calm, left nothing to catch. Such a poison redraws its surface's smoke in one ink on every layer, white at 0.8, and the
+ * judgment reads that surface at the ceilings the guard itself works out for the redrawn recipe (tools/check-glass-contrast.mjs's
+ * `glassCeilings`, on glass.json with the recipe replaced): its full worst (0.797) is over every text token's body ceiling, its calmed worst
+ * (0.054) under them, and a pane's worst over it (0.075) over a class's large color's ceiling as body text (Heel's, 0.0617) and under its
+ * large one (0.1175). The ceilings are the guard's, not the poison's, so the model and the drawing stay one.
+ */
+const BRIGHT_INK = '#ffffff';
+const BRIGHT_ALPHA = 0.8;
+
+/** Redraws `surface`'s smoke in the bright ink, and returns the ceilings the judgment reads it at. */
+async function brighter(page: Page, surface: string): Promise<Record<string, SurfaceCeilings>> {
+  const recipe = CEILINGS[surface]!.recipe;
+  const redrawn = structuredClone(glass) as GlassColors & { smoke: { recipes: Record<string, { colors: unknown[]; narrowColors?: unknown[] }> } };
+  const ink = { color: BRIGHT_INK, opacity: BRIGHT_ALPHA };
+  const was = redrawn.smoke.recipes[recipe]!;
+  redrawn.smoke.recipes[recipe] = { ...was, colors: was.colors.map(() => ink), ...(was.narrowColors ? { narrowColors: was.narrowColors.map(() => ink) } : {}) };
+  const { glassCeilings } = await import('../tools/check-glass-contrast.mjs');
+  await plant(page, `.kb-smoke[data-kb-surface='${surface}'] .kb-smoke-layer { background-color: color-mix(in srgb, ${BRIGHT_INK} ${BRIGHT_ALPHA * 100}%, transparent) !important; transition: none !important; }`);
+  const surfaces = glassCeilings(redrawn).surfaces as Record<string, SurfaceCeilings>;
+  return { [surface]: surfaces[surface]! };
+}
+
+/** A number in a pattern, as the judgment writes it. */
+const num = (n: number) => String(n).replace('.', '\\.');
 
 const SIZES = [['1920×1080', { width: 1920, height: 1080 }], ['a phone, 390×844', { width: 390, height: 844 }]] as const;
 
@@ -162,6 +197,68 @@ for (const [label, viewport] of SIZES) {
 }
 
 /*
+ * The panes (the glass look plan, Task 3). A line in a pane is read against the kind's worst pixel in the ceilings file (e2e/glass-text.ts), so the
+ * gatherer must find the pane: the story's lines are gathered with their pane (the story is read as the page draws it with the other stories,
+ * above), and again with the root marked `data-kb-pane-solid`, as apply.ts marks it where the browser cannot blur, so the solid fill is held
+ * to the same ratios.
+ */
+for (const [label, viewport] of SIZES) {
+  test.describe(`the panes, at ${label}`, () => {
+    test.use({ viewport });
+    test('the gatherer finds each line\'s pane, by kind', async ({ page }) => {
+      await open(page, PANES);
+      await settled(page);
+      await page.addScriptTag({ content: GATHERER });
+      const found = await page.evaluate(async () => (await (globalThis as Bundled).kbGlassText.gather()).map((l) => ({ name: l.name, pane: l.pane?.kind ?? null })));
+      for (const [words, kind] of [['A pane', 'pane'], ['The menu bar', 'bar'], ['The title slab', 'slab'], ['A resting control', 'control']] as const) {
+        expect(found.find((l) => l.name.includes(`"${words}`))?.pane, words).toBe(kind);
+      }
+      expect(found.filter((l) => l.pane === null).length, 'the lines outside any pane are the page head\'s and the menu bar\'s').toBeGreaterThan(0);
+    });
+    test('and on the solid fill, where the root is marked pane-solid', async ({ page }) => {
+      test.setTimeout(90_000);
+      await open(page, PANES);
+      await page.evaluate(() => document.documentElement.setAttribute('data-kb-pane-solid', ''));
+      expect(await measure(page)).toEqual([]);
+    });
+  });
+}
+
+/*
+ * A gradient pseudo-element that a mask or a clip-path cuts is not a full-box opaque panel: the part the mask takes away shows what is under it, so the gatherer
+ * (panelsOf) does not count it as the ground a line stands on. Planted on the line's own element: a plain opaque ::before is counted (the control, so the
+ * plant is known to reach the gatherer's read), and the same one with a mask or a clip is not.
+ */
+test.describe('a masked or clipped pseudo-element is no opaque ground', () => {
+  const PLANT = (extra: string) => `[data-kb-poison]{position:relative !important} [data-kb-poison]::before{content:'';position:absolute;inset:0;background:linear-gradient(rgb(0, 0, 0),rgb(0, 0, 0));${extra}}`;
+  const panelsOfLine = async (page: Page) => {
+    await settled(page);
+    await page.addScriptTag({ content: GATHERER });
+    return page.evaluate(async () => {
+      const el = [...document.querySelectorAll('.kb-glass-page *')].find((e) => [...e.childNodes].some((n) => n.nodeType === 3 && (n.textContent ?? '').includes('A pane')))!;
+      el.setAttribute('data-kb-poison', '');
+      const lines = await (globalThis as Bundled).kbGlassText.gather();
+      return lines.find((l) => l.name.includes('"A pane'))!.panels.length;
+    });
+  };
+  for (const [label, extra] of [['a mask-image', 'mask-image:linear-gradient(black,transparent);-webkit-mask-image:linear-gradient(black,transparent)'], ['a clip-path', 'clip-path:inset(0 60% 0 0)']] as const) {
+    test(`${label} on it`, async ({ page }) => {
+      await open(page, PANES);
+      const base = await panelsOfLine(page);
+      await page.reload();
+      await open(page, PANES);
+      await plant(page, PLANT(''));
+      const plain = await panelsOfLine(page);
+      expect(plain, 'an unmasked opaque pseudo-element is a panel (the plant reaches the read)').toBeGreaterThan(base);
+      await page.reload();
+      await open(page, PANES);
+      await plant(page, PLANT(extra));
+      expect(await panelsOfLine(page), `${label} takes it out of the panels`).toBe(base);
+    });
+  }
+});
+
+/*
  * The calm is drawn outside its element (engine/ui/glass/Calm.tsx, calm.css): the region adds no padding,
  * and the rect the smoke draws for it is blurred by the theme's feather, 60px (the phone's half of it,
  * 30px), and drawn out past the region's box by two blurs on every side, so the falloff lies outside the
@@ -171,7 +268,7 @@ for (const [label, viewport, blur] of [['1440 wide', { width: 1440, height: 900 
   test(`a calm region adds no padding, and its rect is blurred by the feather and drawn out past the box by two blurs, at ${label}`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await open(page, PAGES.find((p) => p.path === '/season?tab=rankings')!);
-    for (const sel of ['.kb-rankings-lead', '.kb-rankings-board']) {
+    for (const sel of ['.kb-rankings-lead']) {
       const got = await page.locator(`${sel}[data-kb-calm-region]`).evaluate((el) => {
         const s = getComputedStyle(el);
         const rect = [...document.querySelectorAll('.kb-smoke-calm')].find((r) => (r as Element & { kbRegion?: Element }).kbRegion === el)!;
@@ -408,19 +505,14 @@ test.describe('under high contrast', () => {
   });
 
   /*
-   * The smoke draws a layer only once its raster is made (engine/ui/glass/field.ts, a canvas encoded to a PNG off the main path),
+   * The smoke draws a layer only once its mask has decoded (engine/ui/glass/field.ts, a baked image the browser fetches and decodes off the main path),
    * and until then shows its ground alone, which the high key reads as solid. Under load that came after the shots: CI read the
-   * line below as on solid ground and found nothing. The rasters are made late here, by 3s, so a measure that does not wait for
+   * line below as on solid ground and found nothing. The masks come late here, by 3s, so a measure that does not wait for
    * the smoke to be drawn reads it bare.
    */
-  for (const late of [false, true]) test(`the poison: one line left on the smoke is named${late ? ', with the smoke\'s rasters made late' : ''}`, async ({ page }) => {
+  for (const late of [false, true]) test(`the poison: one line left on the smoke is named${late ? ', with the smoke\'s masks coming late' : ''}`, async ({ page }) => {
     if (late) {
-      await page.addInitScript(() => {
-        const toBlob = HTMLCanvasElement.prototype.toBlob;
-        HTMLCanvasElement.prototype.toBlob = function (this: HTMLCanvasElement, done: BlobCallback, ...rest: unknown[]) {
-          toBlob.call(this, (b) => setTimeout(() => done(b), 3000), ...(rest as [string?, number?]));
-        };
-      });
+      await page.route(/\/(?:wide|narrow)-\d+x\d+-\d+-[\w-]+\.webp$/u, async (route) => { await new Promise((done) => setTimeout(done, 3000)); await route.continue(); });
     }
     await page.setViewportSize({ width: 1920, height: 1080 });
     await chooseHighContrast(page);
@@ -538,28 +630,117 @@ test.describe('the spotlight\'s first step', () => {
   });
 });
 
+/*
+ * The lit row (the glass look plan, Task 9; the glass language design, section 8): a row of the standings under the keys or the pointer is the cyan
+ * fill with the dark ink, its "Yours" tag inverted (the dark ink for its fill) and its class's tag ringed or, for a public reveal, drawn in the dark
+ * ink. The fill is the row's `::after` (rankings.css), an ancestor of every cell's words, so each line is read against it and the dark ink stands on
+ * the cyan; the tall window holds the whole table, so a hover is not moved by the read's scrolling. The board's moment has the player's own rows first
+ * (Yours and a filled class) and, fourth, a public reveal.
+ */
+test.describe('a lit row of the standings', () => {
+  test.use({ viewport: { width: 1440, height: 2000 } });
+  /* The Rankings board's moment (e2e/boards/13-rankings.ts): the player's own three rows with their classes, and Gloomba's public reveal. */
+  const rankings: Probe = { name: 'Rankings, on the Rankings board\'s moment', path: '/?fixture=boards&moment=13-rankings' };
+  const link = (page: Page, n: number) => page.locator('.kb-rankings-table tbody > tr').nth(n).locator('a.kb-rankings-link');
+
+  for (const [way, row] of [['the keys', 0], ['the keys', 3], ['a pointer', 0], ['a pointer', 3]] as const) {
+    test(`under ${way}, row ${row + 1} stands legible: the dark ink on the fill and the tags told apart from it`, async ({ page }) => {
+      test.setTimeout(90_000);
+      await open(page, rankings);
+      if (way === 'the keys') {
+        await page.keyboard.press('Shift');
+        await link(page, row).focus();
+      } else {
+        const box = (await page.locator('.kb-rankings-table tbody > tr').nth(row).locator('td.kb-rankings-rank').boundingBox())!;
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      }
+      /* The row is lit: its fill is drawn, and the ink is the dark one. */
+      const lit = await page.locator('.kb-rankings-table tbody > tr').nth(row).evaluate((tr) => ({ fill: getComputedStyle(tr, '::after').backgroundImage, ink: getComputedStyle(tr.querySelector('td.kb-rankings-standing')!).color }));
+      expect(lit.fill).toMatch(/gradient/u);
+      expect(lit.ink).toBe('rgb(0, 8, 10)');
+      /* The tags are told apart from the fill, which glass-text cannot say (a line on an opaque fill is judged by its color, not its contrast with it, which tools/check-glass-contrast.mjs holds): Yours inverted, a filled class ringed in the dark ink, a public reveal's word and edge in it. */
+      const tags = await page.locator('.kb-rankings-table tbody > tr').nth(row).evaluate((tr) => {
+        const look = (el: Element | null) => (el ? { bg: getComputedStyle(el).backgroundColor, ink: getComputedStyle(el).color, ring: getComputedStyle(el).boxShadow, edge: getComputedStyle(el).borderTopColor } : null);
+        return { yours: look(tr.querySelector("[data-kb-tone='yours']")), filled: look(tr.querySelector("[data-kb-tone='class']:not(.kb-rankings-revealed)")), revealed: look(tr.querySelector('.kb-rankings-revealed')) };
+      });
+      /* Each row of the moment has the tags it is known by, and the others have none: rows 1 to 3 are the player's own (Yours and a filled class), row 4 is Gloomba's public reveal. */
+      const own = row < 3;
+      if (own) {
+        expect(tags.yours, `row ${row + 1} has Yours`).toMatchObject({ bg: 'rgb(0, 8, 10)', ink: expect.not.stringMatching(/^rgb\(0, 8, 10\)$/u) });
+        expect(tags.filled, `row ${row + 1} has its class, filled`).not.toBeNull();
+        expect(tags.filled!.ring).toContain('rgb(0, 8, 10)');
+        expect(tags.revealed).toBeNull();
+      } else {
+        expect(tags.revealed, `row ${row + 1} has the public reveal`).toMatchObject({ ink: 'rgb(0, 8, 10)', edge: 'rgb(0, 8, 10)' });
+        expect(tags.yours).toBeNull();
+        expect(tags.filled).toBeNull();
+      }
+      expect(await measure(page)).toEqual([]);
+    });
+  }
+
+  test('the poison: the ink a lit row keeps the resting white on its fill is named', async ({ page }) => {
+    test.setTimeout(90_000);
+    await open(page, rankings);
+    await plant(page, '.kb-rankings-table tbody > tr:has(.kb-rankings-link:focus-visible) { --kb-row-ink: #ffffff !important; }');
+    await page.keyboard.press('Shift');
+    await link(page, 0).focus();
+    expect((await measure(page)).filter((m) => m.includes('kb-rankings-standing'))).not.toEqual([]);
+  });
+
+  /* The fill is cut by a clip (rankings.css), read as the rectangle between its slants: a clip that cuts into the words leaves them off the fill. */
+  test('the poison: a clip that takes the first words off the fill is named', async ({ page }) => {
+    test.setTimeout(90_000);
+    await open(page, rankings);
+    await plant(page, '.kb-rankings-table tbody > tr::after { clip-path: polygon(80px 0, 100% 0, calc(100% - 80px) 100%, 0 100%) !important; }');
+    await page.keyboard.press('Shift');
+    await link(page, 0).focus();
+    expect((await measure(page)).filter((m) => m.includes('kb-rankings-place') || m.includes('kb-rankings-link'))).not.toEqual([]);
+  });
+
+  /* The pointer's way is its own rule (inside the hover media), so it has its own poison: the same defect planted in the rule only a hovering pointer reaches. */
+  test('the poison, under a pointer: the ink a hovered row keeps the resting white on its fill is named', async ({ page }) => {
+    test.setTimeout(90_000);
+    await open(page, rankings);
+    await plant(page, '.kb-rankings-table tbody > tr:hover { --kb-row-ink: #ffffff !important; }');
+    const box = (await page.locator('.kb-rankings-table tbody > tr').nth(0).locator('td.kb-rankings-rank').boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    expect((await measure(page)).filter((m) => m.includes('kb-rankings-standing'))).not.toEqual([]);
+  });
+});
+
 test.describe('the poisons, planted in a real page', () => {
   test.use({ viewport: { width: 1920, height: 1080 } });
   const rankings = PAGES.find((p) => p.path === '/season?tab=rankings')!;
 
-  test('a calm moved off its text', async ({ page }) => {
+  /* The lead on the brighter air, and nothing else planted: it stands in its calm, and is clean, so what names it below is the defect alone. */
+  const lead = async (page: Page) => {
     await open(page, rankings);
+    const planted = await brighter(page, 'rankings');
+    expect((await measure(page, undefined, planted)).filter((m) => m.includes('p.kb-rankings-lead'))).toEqual([]);
+    return planted;
+  };
+
+  test('a calm moved off its text', async ({ page }) => {
+    const planted = await lead(page);
     await plant(page, '.kb-smoke-calm::before { transform: translateX(900px); }');
-    /* The page recipe's full worst, 0.231, is over the lead's ceiling, so the calm is still what it needs. */
-    expect(await measure(page)).toContainEqual(expect.stringMatching(/ p\.kb-rankings-lead \(surface rankings\): lies outside its calm's interior .* by [\d.]+px, and its recipe's full worst, 0\.231, is not under the ceiling 0\.152/u));
+    /* The brighter air's full worst is over the lead's ceiling, so the calm is what it needs. */
+    expect(await measure(page, undefined, planted)).toContainEqual(expect.stringMatching(new RegExp(` p\\.kb-rankings-lead \\(surface rankings\\): lies outside its calm's interior .* by [\\d.]+px, and its recipe's full worst, ${num(planted.rankings!.worst)}, is not under the ceiling 0\\.152`, 'u')));
   });
 
   test('an uncalmed line on a recipe too bright for its color', async ({ page }) => {
-    /* The owner's answer on #53 lets a line stand bare on a recipe dim enough (the Turn modal's); the characters recipe's full worst, 0.196, is over every body ceiling. */
+    /* The owner's answer on #53 lets a line stand bare on a recipe dim enough (the Turn modal's); the characters surface redrawn brighter is over every body ceiling. */
     await open(page, PAGES.find((p) => p.path === '/characters')!);
+    const planted = await brighter(page, 'characters');
+    expect((await measure(page, undefined, planted)).filter((m) => m.includes('p.kb-page-head-lead'))).toEqual([]);
     await page.locator('.kb-page-head-lead').evaluate((el) => el.removeAttribute('data-kb-calm-region'));
-    expect(await measure(page)).toContainEqual(expect.stringMatching(/ p\.kb-page-head-lead \(surface characters\): stands in no calm and on no panel as solid as the calm \(0\.85\), and its recipe's full worst, 0\.196, is not under the ceiling 0\.1288 for --kb-glass-text-2 as body text on surface characters \(recipe characters\)/u));
+    expect(await measure(page, undefined, planted)).toContainEqual(expect.stringMatching(new RegExp(` p\\.kb-page-head-lead \\(surface characters\\): stands in no calm and on no panel as solid as the calm \\(0\\.85\\), and its recipe's full worst, ${num(planted.characters!.worst)}, is not under the ceiling 0\\.1288 for --kb-glass-text-2 as body text on surface characters \\(recipe characters\\)`, 'u')));
   });
 
   test('a feather that reaches into the text', async ({ page }) => {
-    await open(page, rankings);
+    const planted = await lead(page);
     await plant(page, '.kb-smoke-calm::before { inset: -4px !important; }');
-    expect(await measure(page)).toContainEqual(expect.stringMatching(/ p\.kb-rankings-lead \(surface rankings\): lies outside its calm's interior \(its backing inset by its 120px feather\)/u));
+    expect(await measure(page, undefined, planted)).toContainEqual(expect.stringMatching(/ p\.kb-rankings-lead \(surface rankings\): lies outside its calm's interior \(its backing inset by its 120px feather\)/u));
   });
 
   test('a rect pulled in on the phone\'s HUD door', async ({ page }) => {
@@ -603,19 +784,24 @@ test.describe('the poisons, planted in a real page', () => {
     expect(await measure(page)).toContainEqual(expect.stringMatching(/ p\.kb-planted-live .*its color rgba\(228, 222, 247, 0\.8\) is translucent/u));
   });
 
-  test('a class\'s large color under WCAG\'s large size, bare on the react smoke (#54)', async ({ page }) => {
-    /* The picker's quadrant labels back at the board's 22px: Heel's #ff959f is then body text, and the react recipe's worst is over its 4.5:1 ceiling. */
+  test('a class\'s large color under WCAG\'s large size, in the react frame\'s pane (#54)', async ({ page }) => {
+    /*
+     * The picker's quadrant labels back at the board's 22px: Heel's #ff959f is then body text. The picker's frame is a pane, so a label out of the
+     * body's calm stands in it, and over the brighter air the pane's worst is over Heel's ceiling as body text, though under its large one.
+     */
     await open(page, OVERLAYS.find((o) => o.name.startsWith('The React picker'))!);
+    const planted = await brighter(page, 'react');
     await plant(page, '.kb-picker-label { font-size: 22px !important; }');
-    /* The dialog's body is a region now, so the labels stand in a calm; taken out of it they stand bare, as the board draws them. */
+    expect((await measure(page, undefined, planted)).filter((m) => m.startsWith('"Heat" in '))).toEqual([]);
+    /* The dialog's body is a region, so the labels stand in a calm; taken out of it they stand on the frame's pane alone. */
     await page.locator('.kb-glass-dialog-body').evaluate((el) => el.removeAttribute('data-kb-calm-region'));
-    expect(await measure(page)).toContainEqual(expect.stringMatching(/^"Heat" in .*div\.kb-picker-label[^(]* \(surface react\): stands in no calm and on no panel as solid as the calm \(0\.85\), and its recipe's full worst, 0\.0875, is not under the ceiling 0\.0617 for class heel's large color as body text .* \(this is 22px at weight 400\)/u));
+    expect(await measure(page, undefined, planted)).toContainEqual(expect.stringMatching(new RegExp(`^"Heat" in .*div\\.kb-picker-label[^(]* \\(surface react\\): lies in a pane of kind pane, whose worst pixel is ${num(planted.react!.panes!.pane!.worst)}, not under the ceiling 0\\.0617 for class heel's large color as body text .* \\(this is 22px at weight 400\\)`, 'u')));
   });
 
   test('a calm shrunk by a transform, which leaves its text outside', async ({ page }) => {
-    await open(page, rankings);
+    const planted = await lead(page);
     await plant(page, '.kb-smoke-calm::before { transform: scale(0.5); }');
-    expect(await measure(page)).toContainEqual(expect.stringMatching(/ p\.kb-rankings-lead \(surface rankings\): lies outside its calm's interior \(its backing inset by its 60px feather\)/u));
+    expect(await measure(page, undefined, planted)).toContainEqual(expect.stringMatching(/ p\.kb-rankings-lead \(surface rankings\): lies outside its calm's interior \(its backing inset by its 60px feather\)/u));
   });
 
   test('a label shrunk by a transform above it is measured at the size it is drawn', async ({ page }) => {
@@ -670,7 +856,7 @@ test.describe('the poisons, planted in a real page', () => {
     await page.setViewportSize({ width: 1920, height: 1080 });
     await open(page, rankings);
     await dockHud(page);
-    await page.locator('.kb-rankings-board').evaluate((main) => {
+    await page.locator('.kb-rankings').evaluate((main) => {
       /* In the first window the line lies under the HUD; a window down it stands clear on the smoke. */
       const spacer = document.createElement('div');
       const p = document.createElement('p');

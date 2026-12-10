@@ -27,6 +27,7 @@ import { usePlay } from './play.tsx';
 import type { CardUi } from './types.ts';
 import { LoadedBoard, LoadedThread } from '../loaded.tsx';
 import { cardOf } from '../story.tsx';
+import { storyWork, useStoryMove } from '../story-moves.ts';
 
 type Scene = 'character' | 'first' | 'still' | 'armed' | 'thread' | 'banner' | 'pinned';
 
@@ -61,7 +62,7 @@ function useSeeded(thread: string | null, scene: Scene): { readonly ready: boole
   useEffect(() => {
     if (thread === null) return;
     let live = true;
-    void (async () => {
+    void storyWork((async () => {
       const fake = api as Fake;
       /* The first-time scene leaves every card unmet, so the character card's callout hangs from the postbit's mark. */
       if (scene !== 'first') for (const c of instance.cards) await api.meetCard(c.key);
@@ -80,7 +81,7 @@ function useSeeded(thread: string | null, scene: Scene): { readonly ready: boole
         if (me) fake.seed.cards(me, { [cardKey]: 1 });
       }
       if (live) setState({ ready: true, board: slug });
-    })().catch((e: unknown) => { console.error('the reach story could not be seeded', e); });
+    })()).catch((e: unknown) => { console.error('the reach story could not be seeded', e); });
     return () => { live = false; };
   }, [api, instance, thread, scene, cardKey]);
   return state;
@@ -112,15 +113,12 @@ function Still() {
 
 /** Scrolls #41 to the middle of the window once the thread has drawn it. */
 function Look() {
-  useEffect(() => {
-    const timer = setInterval(() => {
-      const el = document.getElementById('post-41');
-      if (!el) return;
-      clearInterval(timer);
-      el.scrollIntoView?.({ block: 'center' });
-    }, 100);
-    return () => clearInterval(timer);
-  }, []);
+  useStoryMove(() => {
+    const el = document.getElementById('post-41');
+    if (!el) return false;
+    el.scrollIntoView?.({ block: 'center' });
+    return true;
+  }, [], 100);
   return null;
 }
 

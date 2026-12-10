@@ -27,6 +27,12 @@ describe('moveLandmarks', () => {
     expect(out[1]!.buildType).toEqual({ letterSpacing: 0.65 });
   });
 
+  test('sets the color the build is held to, keeping the weight an earlier table set, and a later weight keeps the color', () => {
+    const inked = moveLandmarks(moveLandmarks([lm('a')], { a: { weight: 800 } }), { a: { color: '#00080a' } });
+    expect(inked[0]!.buildType).toEqual({ weight: 800, color: '#00080a' });
+    expect(moveLandmarks(inked, { a: { letterSpacing: 1 } })[0]!.buildType).toEqual({ weight: 800, color: '#00080a', letterSpacing: 1 });
+  });
+
   test('throws on an id the landmarks do not hold', () => {
     expect(() => moveLandmarks([lm('a')], { gone: { y: 1 } })).toThrow('gone');
   });

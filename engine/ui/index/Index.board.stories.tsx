@@ -8,6 +8,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { Frame } from '../frame/Frame.tsx';
 import { LoadedIndex } from '../loaded.tsx';
 import type { World } from '../story.tsx';
+import { storyWork } from '../story-moves.ts';
 
 const OCT_6 = Date.UTC(2026, 9, 6, 12);
 
@@ -23,7 +24,7 @@ const world: World = (fake, instance) => {
   fake.seed.settle({ at: OCT_6 - 86_400_000, wallet: { [me]: 240 } });
   fake.signInAs(me);
   /* Both masks are online, the HUD's first: a presence box lists the longest there first. */
-  for (const mask of [hooligan, spritey]) void Promise.resolve().then(() => fake.here({ kind: 'index' }, mask)).catch(() => {});
+  for (const mask of [hooligan, spritey]) void storyWork(Promise.resolve().then(() => fake.here({ kind: 'index' }, mask))).catch(() => {});
 };
 
 /** An index whose latest thread has a long title and a long-named last poster (e2e/list-rows.spec.ts, docs/plans/2026-11-12-list-rows-design.md, section 2.1); compared with no manifest. */

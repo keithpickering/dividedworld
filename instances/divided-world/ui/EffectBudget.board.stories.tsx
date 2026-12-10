@@ -32,6 +32,7 @@ import { bodyOf } from '../../../engine/ui/cards/body.ts';
 import { makeTileLayer } from '../../../engine/ui/cards/tiles.ts';
 import { probe } from '../../../engine/ui/cards/tileLoop.ts';
 import { Puff } from './steel-chair/Puff.tsx';
+import { storyWork, useStoryMove } from '../../../engine/ui/story-moves.ts';
 
 const DAY = 86_400_000;
 
@@ -88,16 +89,13 @@ interface Args {
 /** The post's content area, once the thread has drawn it with its height. */
 function usePostBody(thread: string | null, ready: boolean): HTMLElement | null {
   const [body, setBody] = useState<HTMLElement | null>(null);
-  useEffect(() => {
-    if (!ready || thread === null) return;
-    let handle = 0;
-    const look = () => {
-      const el = document.getElementById('post-43')?.querySelector<HTMLElement>('[data-kb-content-area]') ?? null;
-      if (el && el.clientHeight > 0) setBody(bodyOf(el)); else handle = requestAnimationFrame(look);
-    };
-    look();
-    return () => { cancelAnimationFrame(handle); setBody(null); };
-  }, [thread, ready]);
+  useEffect(() => () => setBody(null), [thread, ready]);
+  useStoryMove(ready && thread !== null ? () => {
+    const el = document.getElementById('post-43')?.querySelector<HTMLElement>('[data-kb-content-area]') ?? null;
+    if (!el || el.clientHeight === 0) return false;
+    setBody(bodyOf(el));
+    return true;
+  } : null, [thread, ready], 16);
   return body;
 }
 
@@ -114,14 +112,14 @@ function Budgeted({ effect, poison }: Args) {
   useEffect(() => {
     if (thread === null) return;
     let live = true;
-    void (async () => {
+    void storyWork((async () => {
       const [[target], [caster]] = await Promise.all([api.acts(thread, 43, 43), api.acts(thread, 42, 42)]);
       if (!target?.character || !caster?.character) return;
       const fake = api as Fake;
       fake.seed.edit(target.id, target.character, wordsOf(settings.postMaxLength));
       if (effect) BUDGET[effect](fake, caster.character, target.id, api.now(), instance.cards);
       if (live) setSeeded(thread);
-    })();
+    })());
     return () => { live = false; };
   }, [api, instance, settings, thread, effect]);
   const body = usePostBody(thread, seeded === thread);

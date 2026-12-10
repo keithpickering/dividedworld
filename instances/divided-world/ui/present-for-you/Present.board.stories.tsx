@@ -16,6 +16,7 @@ import { useEffect, useState } from 'react';
 import { Frame } from '../../../../engine/ui/frame/Frame.tsx';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
 import { LoadedThread } from '../../../../engine/ui/loaded.tsx';
+import { useStoryMove } from '../../../../engine/ui/story-moves.ts';
 import { giftChoices, type Gift } from '../../../../engine/rules/cards.ts';
 import type { Instance } from '../../../../engine/rules/types.ts';
 import type { Fake } from '../../../../engine/ui/data/fake.ts';
@@ -125,15 +126,13 @@ function Presented({ mode = 'light', reduced = false, press = false }: Args) {
     root.setAttribute('data-kb-motion', reduced ? 'reduce' : 'full');
     return () => { root.removeAttribute('data-kb-mode'); root.removeAttribute('data-kb-motion'); };
   }, [mode, reduced]);
-  useEffect(() => {
-    if (!press || thread === null) return;
-    /* The Open is pressed once, when the box has drawn it (the page's first read has to come back). */
-    const look = setInterval(() => {
-      const open = document.querySelector<HTMLButtonElement>('.dw-present-open:not(:disabled)');
-      if (open) { clearInterval(look); open.click(); }
-    }, 100);
-    return () => clearInterval(look);
-  }, [press, thread]);
+  /* The Open is pressed once, when the box has drawn it (the page's first read has to come back); the harness waits for the press (engine/ui/story-moves.ts). */
+  useStoryMove(!press ? false : thread === null ? null : () => {
+    const open = document.querySelector<HTMLButtonElement>('.dw-present-open:not(:disabled)');
+    if (!open) return false;
+    open.click();
+    return true;
+  }, [press, thread], 100);
   return <Frame>{thread === null ? <div aria-busy="true" /> : <LoadedThread thread={thread} />}</Frame>;
 }
 

@@ -34,7 +34,7 @@
  * row) where the board's follows Read-outs, so it is held by its words and type, not its place.
  */
 import type { BoardManifest, Landmark } from '../board-match.ts';
-import { withMoves, type Moves } from '../board-moves.ts';
+import { NEON_INK, NEON_TEXT, TEXT_HI, withMoves, type Moves } from '../board-moves.ts';
 
 /**
  * A row of choices: its label, its radiogroup, each choice's face by its words, and its sentence. The radiogroup is found by its role and name
@@ -130,4 +130,25 @@ const SCALES: Moves = {
   'text-size-200-': { x: 24.7 },
 };
 
-export default withMoves(manifest, SCALES);
+/** What stands in the dark ink on a cyan fill, #00080a where the board draws #03141a: the glass look's contrast fix to `--kb-glass-ink-neon` (e2e/board-moves.ts's NEON_INK; docs/plans/2026-12-03-glass-language-design.md section 12). */
+const INK: Moves = {
+  /* A primary button at rest is the neon border and the neon text color, with no fill (docs/plans/2026-12-03-glass-language-design.md section 8; e2e/board-moves.ts's NEON_TEXT). */
+  'section-accessibility': { color: NEON_TEXT },
+  'motion-follow-my-device': { color: NEON_INK },
+  'smoke-full': { color: NEON_INK },
+  'contrast-standard': { color: NEON_INK },
+  'text-size-100-': { color: NEON_INK },
+};
+
+/**
+ * The title lockup (docs/plans/2026-12-03-glass-look-plan.md, Task 8; docs/plans/2026-12-03-glass-language-design.md section 3): the heading leans in the high text color on a slab that hangs from the menu
+ * bar's seam, and its eyebrow and count stand in the fact strip under the slab. Each move below is the distance of this board's landmark from the build's, measured with the lockup as it stands, and is added to the shift a landmark already has
+ * (e2e/board-moves.ts).
+ *  - The heading is 19.7px wider (the lean's reach over its height); it is 5.6px shorter (the display role's 0.95 leading for the board's 1); it is drawn in the high text color.
+ *  - The heading stands 12px higher than the board draws it: the slab's top is the menu bar's foot and the title's line begins 20px below it, the board's own room above the line (the owner's note of 2026-12-06 on the title lockup's padding; the glass language design, section 3); the board draws its title the rest of the way lower.
+ */
+const LOCKUP: Moves = {
+  title: { y: -12, width: 19.7, height: -6, color: TEXT_HI },
+};
+
+export default withMoves(withMoves(withMoves(manifest, SCALES), INK), LOCKUP);

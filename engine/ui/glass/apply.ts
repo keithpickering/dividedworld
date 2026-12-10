@@ -67,6 +67,19 @@ export function glassVars(glass: GlassTheme, key: GlassKeyName): Record<string, 
     out[`--kb-glass-measure-${name}-main`] = `${m.px}px`;
     if (m.phone !== undefined) out[`--kb-glass-measure-${name}-phone`] = `${m.phone}px`;
   }
+  /*
+   * Each pane kind's numbers and the names of its tokens (the glass look plan, Task 3): the backdrop's dim, blur and saturate, and the fill, the solid
+   * fill and the highlight as a `var()` of the token the kind names. The names are the glass's and not base.css's, so the one list the guard reads
+   * (`glass.panes`) is the list that is drawn. A kind's own token is `--kb-glass-<kind>-uses-<field>`: `--kb-glass-pane-solid` is a color already.
+   */
+  for (const [kind, p] of Object.entries(glass.panes)) {
+    out[`--kb-glass-${kind}-dim`] = String(p.dim);
+    out[`--kb-glass-${kind}-blur`] = `${p.blur}px`;
+    out[`--kb-glass-${kind}-saturate`] = String(p.saturate);
+    out[`--kb-glass-${kind}-uses-fill`] = `var(${p.fill})`;
+    out[`--kb-glass-${kind}-uses-solid`] = `var(${p.solid})`;
+    out[`--kb-glass-${kind}-uses-light`] = `var(${p.light})`;
+  }
   out['--kb-glass-calm-opacity'] = String(glass.calm.opacity);
   out['--kb-glass-calm-feather'] = `${glass.calm.feather}px`;
   const c = controlsOf(glass.controls);
@@ -152,10 +165,22 @@ export const classLargeText: Readonly<Record<GlassSurface, ClassLargeDraw>> = {
   settlement: 'calmed',
 };
 
-/** Sets the glass's properties on `root` and marks the key. */
+/** Whether this browser can blur what is behind an element (`backdrop-filter`, prefixed in older Safari); false too where CSS cannot be asked (a test's window), so it is no mark there. */
+function blurs(): boolean {
+  if (typeof CSS === 'undefined' || typeof CSS.supports !== 'function') return true;
+  return CSS.supports('backdrop-filter', 'blur(1px)') || CSS.supports('-webkit-backdrop-filter', 'blur(1px)');
+}
+
+/**
+ * Sets the glass's properties on `root` and marks the key. Where the browser cannot blur, the root is also marked `data-kb-pane-solid` (once,
+ * and taken off again where it can), so a pane draws its solid fill and a test can ask for the fallback (base.css; tools/check-glass-contrast.mjs
+ * holds the same ratios against it).
+ */
 export function applyGlass(root: HTMLElement, glass: GlassTheme, key: GlassKeyName): void {
   for (const [name, value] of Object.entries(glassVars(glass, key))) root.style.setProperty(name, value);
   root.setAttribute('data-kb-glass-key', key);
+  if (blurs()) root.removeAttribute('data-kb-pane-solid');
+  else root.setAttribute('data-kb-pane-solid', '');
 }
 
 /** The faces put in each document, by file, weight and style, so a second call adds none. */

@@ -35,7 +35,7 @@ import type { Act, Character, Id, PlayMoment, SurfaceActs, Visit, VisitEnd, Visi
 import { Avatar } from '../glass/Avatar.tsx';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { Float, type FloatPlace } from '../glass/Float.tsx';
-import { CloseCross, DialogBar } from '../glass/Frame.tsx';
+import { CloseCross, DialogBar, FRAME_SCROLLS } from '../glass/Frame.tsx';
 import { Overlay } from '../glass/Overlay.tsx';
 import { tabbables } from '../modal.tsx';
 import { usePlayer } from '../player.tsx';
@@ -1224,7 +1224,7 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
       </DialogBar>
       {/* Before the body: the body is the dialog's last child, which the frame's own checks lay their probes in. */}
       <div className="kb-lens-fade" aria-hidden="true" />
-      <div ref={body} className="kb-lens-body" role="tabpanel" id={panelId} aria-labelledby={gridOn ? allId : tabId(card)}>
+      <div ref={body} className="kb-lens-body" {...{ [FRAME_SCROLLS]: '' }} tabIndex={-1} role="tabpanel" id={panelId} aria-labelledby={gridOn ? allId : tabId(card)}>
         {/* The fade at the body's top: it sticks to the scroll edge under the bar, and shows once the body is scrolled off its top. */}
         <div className="kb-lens-fade-top" aria-hidden="true" />
         {/* The grid is the whole body while it shows: the Report foot link goes with the tab's sections, and is back with them. */}

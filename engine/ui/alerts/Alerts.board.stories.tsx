@@ -14,6 +14,7 @@ import { Page } from '../glass/Page.tsx';
 import { cardOf, classOf, type World } from '../story.tsx';
 import { LoadedAlerts } from '../loaded.tsx';
 import type { Id } from '../data/api.ts';
+import { storyWork } from '../story-moves.ts';
 
 /** The card played on the post. */
 const PLAYED = '4d-chess';
@@ -51,7 +52,7 @@ function boardWorld(...[fake, instance]: Parameters<World>) {
 /** Signed in as the player, with the mark set where the board draws its divider. */
 function signIn(fake: Parameters<World>[0], me: Id) {
   fake.signInAs(me);
-  void fake.seeAlerts(new Date(utc(2, 8, 52)).toISOString());
+  void storyWork(fake.seeAlerts(new Date(utc(2, 8, 52)).toISOString()));
 }
 
 const alerts: World = (fake, instance) => { signIn(fake, boardWorld(fake, instance).me); };

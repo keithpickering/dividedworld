@@ -19,6 +19,7 @@ import { useKayfa } from '../../../../engine/ui/context.tsx';
 import { LoadedThread } from '../../../../engine/ui/loaded.tsx';
 import type { Fake } from '../../../../engine/ui/data/fake.ts';
 import { cardOf, type World } from '../../../../engine/ui/story.tsx';
+import { storyLater, storyPoll, storyWork } from '../../../../engine/ui/story-moves.ts';
 import { kickMe } from '../../cards/kick-me.ts';
 
 /** A Salty card that lands on a post with no setting: each cast of it is a kick. Named by its key; the story fails if the instance has none. */
@@ -78,7 +79,7 @@ const worldOf = (spec: Spec): World => (fake, instance) => {
     fake.signInAs(owner);
     if (!answer.ok) throw new Error(`the kick was refused: ${answer.error}`);
   };
-  made = (async () => {
+  made = storyWork((async () => {
     for (const post of posts) {
       const taped = await (fake as Fake).useCard(kickMe.key, author, post, {}, '');
       if (!taped.ok) throw new Error(`the sign was refused: ${taped.error}`);
@@ -91,7 +92,7 @@ const worldOf = (spec: Spec): World => (fake, instance) => {
     const spun = await fake.spin(posts[0]!, spinner, SPUN, 'Carrying on over here.');
     if (!spun.ok) throw new Error(`the spin was refused: ${spun.error}`);
     return { thread: spun.value.thread.id, kick };
-  })();
+  })());
 };
 
 interface Args {
@@ -121,14 +122,16 @@ function Taped({ mode = 'light', reduced = false, kick = false }: Args) {
   }, [mode, reduced]);
   useEffect(() => {
     if (!kick || shown === null) return;
-    /* Once the sign is painted (its frame holds a strip), one more cast lands. */
+    /* Once the sign is painted (its frame holds a strip), one more cast lands. The look and the cast go through the story-move helpers, so the page is busy until the kick has landed (engine/ui/story-moves.ts). */
     const until = Date.now() + 10_000;
-    const look = setInterval(() => {
+    const cast: { stop: (() => void) | null } = { stop: null };
+    const look = storyPoll(() => {
       const painted = document.querySelector<HTMLElement>('.dw-kick-frame')?.style.backgroundImage.startsWith('url(');
-      if (painted) { clearInterval(look); setTimeout(shown.kick, 600); }
-      else if (Date.now() > until) { clearInterval(look); throw new Error('the sign was never painted, so no kick was landed on it'); }
+      if (painted) { cast.stop = storyLater(shown.kick, 600); return true; }
+      if (Date.now() > until) throw new Error('the sign was never painted, so no kick was landed on it');
+      return false;
     }, 100);
-    return () => clearInterval(look);
+    return () => { look(); cast.stop?.(); };
   }, [kick, shown]);
   return <Frame>{shown === null ? <div aria-busy="true" /> : <LoadedThread thread={shown.thread} />}</Frame>;
 }

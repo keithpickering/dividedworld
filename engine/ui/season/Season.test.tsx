@@ -91,6 +91,26 @@ describe('the tabs', () => {
     expect(within(panel).queryByRole('heading', { level: 1 })).toBeNull();
   });
 
+  test('the row is `Tabs`: links in its own markup, the open one marked with the part\'s bar, and aria-controls on the open one alone', async () => {
+    const w = world();
+    show(w.fake, '/season?tab=news');
+    const panel = await screen.findByRole('tabpanel', { name: 'News' });
+    const list = screen.getByRole('tablist', { name: 'Season' });
+    expect(list).toHaveClass('kb-tabs');
+    expect(list).toHaveAttribute('aria-orientation', 'horizontal');
+    const tabs = within(list).getAllByRole('tab');
+    for (const t of tabs) {
+      expect(t.tagName).toBe('A');
+      expect(t).toHaveClass('kb-glass-tab', 'kb-glass-lit', 'kb-glass-skew');
+    }
+    expect(tabs.map((t) => t.getAttribute('data-kb-tab'))).toEqual(['rankings', 'news']);
+    expect(tabs.map((t) => t.getAttribute('href'))).toEqual(['/season?tab=rankings', '/season?tab=news']);
+    expect(tabs.map((t) => t.querySelector('.kb-glass-tab-bar') !== null)).toEqual([false, true]);
+    expect(tabs.map((t) => t.hasAttribute('aria-controls'))).toEqual([false, true]);
+    expect(tabs[1]).toHaveAttribute('aria-controls', panel.id);
+    expect(panel).toHaveAttribute('aria-labelledby', tabs[1]!.id);
+  });
+
   test('?tab=news opens News; the open tab alone is in the tab order and labels the panel', async () => {
     const w = world();
     show(w.fake);

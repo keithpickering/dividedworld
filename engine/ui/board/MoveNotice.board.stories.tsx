@@ -10,14 +10,15 @@ import { Frame } from '../frame/Frame.tsx';
 import { LoadedBoard } from '../loaded.tsx';
 import type { World } from '../story.tsx';
 import { seedMoves } from './move-world.ts';
+import { storyWork } from '../story-moves.ts';
 
 const world: World = (fake, instance) => {
   const w = seedMoves(fake, instance);
   fake.seed.character(w.me, 'Mrs. Hooligan', instance.classes[0]!.key);
-  void (async () => {
+  void storyWork((async () => {
     const board = await fake.board(w.general);
     if (board) await fake.here({ kind: 'board', board: board.id }, w.pipewrench);
-  })().catch(() => {});
+  })()).catch(() => {});
 };
 
 function NoticeStory() {

@@ -23,7 +23,7 @@
  * The tabs are held to their y and height, not their x or width.
  */
 import type { BoardManifest } from '../board-match.ts';
-import { withMoves, type Moves } from '../board-moves.ts';
+import { TEXT_HI, withMoves, type Moves } from '../board-moves.ts';
 
 const manifest: BoardManifest = {
   board: '12-log',
@@ -99,4 +99,33 @@ const SCALES: Moves = {
   'row-wallet': { y: 2, weight: 800 },
 };
 
-export default withMoves(manifest, SCALES);
+/**
+ * The title lockup (docs/plans/2026-12-03-glass-look-plan.md, Task 8; docs/plans/2026-12-03-glass-language-design.md section 3): the heading leans in the high text color on a slab that hangs from the menu
+ * bar's seam, and its eyebrow and count stand in the fact strip under the slab. Each move below is the distance of this board's landmark from the build's, measured with the lockup as it stands, and is added to the shift a landmark already has
+ * (e2e/board-moves.ts).
+ *  - The heading is 19.5px wider (the lean's reach over its height); it is 5.6px shorter (the display role's 0.95 leading for the board's 1); it is drawn in the high text color.
+ *  - The heading stands 11px higher than the board draws it: the slab's top is the menu bar's foot and the title's line begins 20px below it, the board's own room above the line (the owner's note of 2026-12-06 on the title lockup's padding; the glass language design, section 3); the board draws its title the rest of the way lower.
+ *  - What the head holds under the title and what follows it stands between 4 and 8px higher than the board draws it: the slab is the board's room around the title's line (the owner's note of 2026-12-06): 20px above it, and below it the descenders' depth and 4px of air, 14px at the display size (the board's 10px is under a line of 1.0, whose descenders hang about 7px into it and leave about 3px), the room the title's ink needs (e2e/glass-layout.spec.ts holds the ink in the slab), so the head is within 2px of the board's: the title's leading (0.95 of the display size for the board's 1) takes 6px and the descenders' room gives 4px back. The tab row rises 4px less than the lead and the table: its foot is the head's foot (it is bottom-aligned to the head, `align-self: flex-end`), and the build's head ends 4px nearer what follows it than the board's tab row does; the slab's height moves the tab row and what follows it alike.
+ */
+const LOCKUP: Moves = {
+  title: { y: -11, width: 19.41, height: -6, color: TEXT_HI },
+  tabs: { y: -4 },
+  'tab-all': { y: -4 },
+  'tab-pipewrench': { y: -4 },
+  'tab-hooligan': { y: -4 },
+  'tab-spritey': { y: -4 },
+  lead: { y: -8 },
+  table: { y: -8 },
+  'head-when': { y: -8 },
+  'head-what': { y: -8 },
+  'head-details': { y: -8 },
+  'head-aura': { y: -8 },
+  'head-wallet': { y: -8 },
+  'row-when': { y: -8 },
+  'row-what': { y: -8 },
+  'row-details': { y: -8 },
+  'row-aura': { y: -8 },
+  'row-wallet': { y: -8 },
+};
+
+export default withMoves(withMoves(manifest, SCALES), LOCKUP);

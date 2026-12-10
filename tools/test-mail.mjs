@@ -113,7 +113,7 @@ const THEME_COLORS = {
 const FONTS = ['Anton-Regular.woff2', 'BarlowCondensed-Medium.woff2', 'BarlowCondensed-SemiBold.woff2', 'BarlowCondensed-Bold.woff2'];
 const GLASS = {
   keys: { standard: { '--kb-glass-ground': { value: '#101018' }, '--kb-glass-field': { value: '#1c1c2a' }, '--kb-glass-neon': { value: '#00e5ff' } } },
-  smoke: { field: { layers: [{ seed: 1, scale: 3 }, { seed: 2, scale: 5 }] }, recipes: { page: { colors: [{ color: '#808080', opacity: 0.3 }, { color: '#606070', opacity: 0.2 }] } } },
+  smoke: { field: { layers: [{ seed: 1, scale: 3 }, { seed: 2, scale: 5 }], lights: { top: { at: 0.58, spread: 0.4 }, floor: {} } }, recipes: { page: { colors: [{ color: '#808080', opacity: 0.3 }, { color: '#606070', opacity: 0.2 }] } } },
 };
 const SVG = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="30"/></svg>');
 const LINK = '{{ .RedirectTo }}#token_hash={{ .TokenHash }}';
@@ -247,6 +247,10 @@ try {
     glass.smoke.field.layers[1].scale = 6;
     f[`${ui}/glass.json`] = JSON.stringify(glass);
   }, /smoke\.field\.layers.*assets\.json.*make-mail-assets\.mjs/);
+  await red('the top light moved after the record was written', (f, { glass }) => {
+    glass.smoke.field.lights.top.at = 0.3;
+    f[`${ui}/glass.json`] = JSON.stringify(glass);
+  }, /smoke\.field\.lights.*assets\.json.*make-mail-assets\.mjs/);
   await red('coin.svg changed after the record was written', (f) => { f[`${ui}/icon/coin.svg`] = Buffer.from('<svg/>'); }, /coin\.svg.*assets\.json.*make-mail-assets\.mjs/);
   await red('coin.png replaced after the record was written', (f) => { f[`${ui}/public/mail/coin.png`] = png(80, 80, { seed: 1 }); }, /assets\.json.*coin\.png.*make-mail-assets\.mjs/);
   await red('a missing assets.json', (f) => { f[`${mail}/assets.json`] = null; }, /assets\.json.*missing/);

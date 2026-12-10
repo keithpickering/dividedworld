@@ -321,10 +321,19 @@
   box-shadow: 0 0 18px color-mix(in srgb, var(--kb-glass-ready) 55%, transparent);
 }
 
-.kb-opening-gold.kb-glass-button[data-kb-kind='primary']:hover {
+/* Lit, in gold's own colors (the glass parts skip it, `data-kb-own-face`; glass/parts.css). */
+.kb-opening-gold.kb-glass-button[data-kb-kind='primary']:is(:focus-visible, :active) {
   border-color: var(--kb-glass-ready-text);
   background: var(--kb-glass-ready-text);
   box-shadow: 0 0 30px color-mix(in srgb, var(--kb-glass-ready) 80%, transparent);
+}
+
+@media (hover: hover) {
+  .kb-opening-gold.kb-glass-button[data-kb-kind='primary']:hover {
+    border-color: var(--kb-glass-ready-text);
+    background: var(--kb-glass-ready-text);
+    box-shadow: 0 0 30px color-mix(in srgb, var(--kb-glass-ready) 80%, transparent);
+  }
 }
 
 /* Esc, drawn as a key cap before the words and said by neither: the button's name is what it does. */

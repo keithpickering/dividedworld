@@ -40,7 +40,7 @@
  * board match opens both pages in UTC (e2e/boards.spec.ts), whatever the machine's zone.
  */
 import type { BoardManifest, Landmark } from '../board-match.ts';
-import { withMoves, type Moves } from '../board-moves.ts';
+import { NEON_INK, TEXT_HI, withMoves, type Moves } from '../board-moves.ts';
 
 /** How many cells of each text the rows before have: a cell is found in the table by its text and its place among those. */
 const seen = new Map<string, number>();
@@ -215,4 +215,38 @@ const SCALES: Moves = {
   'none-ringside-4': { y: 11.5 },
 };
 
-export default withMoves(manifest, SCALES);
+/** What stands in the dark ink on a cyan fill, #00080a where the board draws #03141a: the glass look's contrast fix to `--kb-glass-ink-neon` (e2e/board-moves.ts's NEON_INK; docs/plans/2026-12-03-glass-language-design.md section 12). */
+const INK: Moves = {
+  'row-1-yours': { color: NEON_INK },
+  'row-2-yours': { color: NEON_INK },
+  'row-3-yours': { color: NEON_INK },
+};
+
+/**
+ * The title lockup (docs/plans/2026-12-03-glass-look-plan.md, Task 8; docs/plans/2026-12-03-glass-language-design.md section 3): the heading leans in the high text color on a slab that hangs from the menu
+ * bar's seam, and its eyebrow and count stand in the fact strip under the slab. Each move below is the distance of this board's landmark from the build's, measured with the lockup as it stands, and is added to the shift a landmark already has
+ * (e2e/board-moves.ts).
+ *  - The heading is drawn in the high text color.
+ */
+const LOCKUP: Moves = {
+  title: { color: TEXT_HI },
+};
+
+/**
+ * The standings on the parts (docs/plans/2026-12-03-glass-look-plan.md, Task 9; docs/plans/2026-12-03-glass-language-design.md sections 5 and 9): the table stands in a `Pane` and "Yours" and a class are `Tag`s. Each move below is the distance of
+ * this board's landmark from the build's, measured with the parts as they stand, and is added to the shift a landmark already has (e2e/board-moves.ts).
+ *  - The pane bleeds out past the table by its own padding (the l step, 24px; rankings.css), so the table, its heads and its columns stand where the board draws them (the owner's answer of 2026-11-04 holds the words on the page's text edge: e2e/glass-tables.spec.ts): the table needs no move.
+ *  - A class is a `Tag`: its text begins 5px further right in its chip (the tag's 12px of padding and 1px edge for the 8px the chip had), so a filled class is 5px further right than the board draws it, the revealed chip, whose edge is 1.5px and whose padding is the s step less 1px, 4px (a 1px narrower chip), and Gloomba's date after it, the chip being 1px narrower than a filled one, 8px;
+ *    the text's line is the label role's 20px (the board's chip is 30px of line), 10px shorter, and 5px lower in the row.
+ *  - "Yours" is a `Tag`: its text's line is 20px for the board's 24, 2px lower, and its tracking is the label step (1.8px) for the 1px the board draws.
+ */
+const PARTS: Moves = {
+  ...Object.fromEntries([1, 2, 3].map((n) => [`row-${n}-yours`, { y: 2, height: -4, letterSpacing: 1.8 }])),
+  'class-spritey': { x: 5, y: 5, height: -10 },
+  'class-hooligan': { x: 5, y: 5, height: -10 },
+  'class-pipewrench': { x: 5, y: 5, height: -10 },
+  'class-gloomba': { x: 4, y: 5, height: -10 },
+  'revealed-gloomba': { x: 8 },
+};
+
+export default withMoves(withMoves(withMoves(withMoves(manifest, SCALES), INK), LOCKUP), PARTS);

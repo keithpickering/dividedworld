@@ -4,9 +4,9 @@
  * The field is the instance's (`GlassTheme.smoke.field`): each layer's noise and its drift. A
  * surface is a window onto it: it picks a recipe (`smoke.recipes`), which gives each layer a color
  * and an opacity, and draws each layer as an element whose `mask-image` is the layer's noise,
- * rasterized once for the whole page (field.ts), and whose `background-color` is the recipe's
+ * baked when the instance is built and decoded once for the whole page (field.ts), and whose `background-color` is the recipe's
  * color. The elements are laid over an opaque ground (`--kb-glass-ground`), so a page is legible
- * before the rasters are ready and when they never are.
+ * before the masks are decoded and when they never are.
  *
  * Windows line up. Each layer is as wide as the viewport (and its own drift travel more) and is
  * moved by minus its window's own place in the viewport, so the HUD's tab, the hand drawer, a glass
@@ -25,7 +25,7 @@
  * over the motion feel's screen duration. A layer a recipe gives opacity 0 is still drawn, in
  * transparent color, so a crossing to a surface that uses it fades it in. Under the `low`
  * preference each layer is drawn at a third of its opacity; under `off` no smoke element is drawn
- * and the ground remains, and the rasters are given back once no window wants them. The preference
+ * and the ground remains, and the decoded masks are let go once no window wants them. The preference
  * is the player's, read from the root's `data-kb-smoke-level` (engine/ui/appearance.ts) and
  * followed as it changes. Below 600px the field's narrow layers are drawn, in the recipe's
  * `narrowColors` or else its first colors, the same rule tools/check-glass-contrast.mjs composites.
@@ -36,14 +36,15 @@
  * element that holds a surface's smoke and its text takes useSurfaceStyle's style, so every calm
  * on that text is drawn at the number tools/check-glass-contrast.mjs reads it at.
  */
-import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { Fragment, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useKayfa } from '../context.tsx';
-import type { GlassSurface, LayerColor, SmokeRecipe } from '../types.ts';
+import type { FieldLayer, GlassSurface, LayerColor, SmokeRecipe } from '../types.ts';
 import { useSmokeLevel } from '../appearance.ts';
 import { surfaceCalm } from './apply.ts';
 import { CalmScope, useCalmRegions } from './Calm.tsx';
-import { FIELD_PLACED, useFieldEnv, useFieldRasters } from './field.ts';
+import { FIELD_PLACED, useFieldEnv, useFieldMasks } from './field.ts';
 import { fixedAncestor, frameOf } from './smoke-frame.ts';
+import { driftOffset, smokeClock, useSmokeHeld } from './smoke-hold.ts';
 
 /** The player's smoke preference (Settings, Accessibility). */
 export type SmokeLevel = 'full' | 'low' | 'off';
@@ -124,48 +125,86 @@ export function Smoke({ surface, level: asked, children, holder }: SmokeProps) {
   const layers = isNarrow ? field.narrow! : field.layers;
   const colors: readonly LayerColor[] = !recipe ? [] : isNarrow ? recipe.narrowColors ?? recipe.colors.slice(0, layers.length) : recipe.colors;
   const drawn = recipe !== undefined && level !== 'off' && layers.length > 0;
-  const urls = useFieldRasters(drawn ? layers : null, env);
+  const urls = useFieldMasks(drawn ? layers : null, isNarrow ? field.masks?.narrow : field.masks?.wide, env.view, env.dpr);
   const root = useRef<HTMLDivElement>(null);
   const at = usePlacement(root, drawn);
   /* The regions standing on this smoke (Calm.tsx): one rect each, in the ground's color, between the layers and the page. */
   const calm = useCalmRegions(root, recipe !== undefined && level !== 'off');
   /*
    * The page's clock when each layer's element was first drawn, kept for that element's life: a crossing does not restart
-   * the drift. An element is drawn only once its raster is ready, so the animation starts then, and the delay must be
+   * the drift. An element is drawn only once its mask has decoded, so the animation starts then, and the delay must be
    * read then (a window that mounted earlier would otherwise start its layers out of phase with a later window's).
    * A layer not drawn is forgotten, so one that comes back (smoke back from Off, a width class crossed) is read afresh.
    */
   const born = useRef(new Map<string, number>());
+  /*
+   * A held layer is drawn where the drift stood, with no animation and so no compositor layer of its own (smoke-hold.ts, #1505). When the hold ends the animation is drawn
+   * again from that frame: the births are read afresh, and the clock having stood still, the phase they give is the one the layer stood at.
+   */
+  const held = useSmokeHeld();
+  const wasHeld = useRef(false);
+  if (wasHeld.current && !held) born.current.clear();
+  wasHeld.current = held;
+  const clock = held ? smokeClock() : 0;
+  /* The layers in runs: those lit from the top stand together under the top light's envelope, in the field's order (the guard composites them in it). */
+  const groups = layers.reduce<{ key: string; top: boolean; items: { layer: FieldLayer; i: number }[] }[]>((out, layer, i) => {
+    const top = layer.lit === 'top';
+    const last = out[out.length - 1];
+    if (last && last.top === top) last.items.push({ layer, i });
+    else out.push({ key: `${top ? 'top' : 'floor'}${i}`, top, items: [{ layer, i }] });
+    return out;
+  }, []);
+  const topLight = field.lights?.top;
   const scale = level === 'low' ? LOW : 1;
   if (!recipe || level === 'off') born.current.clear();
   const smoke = (
     <div ref={root} className="kb-smoke" data-kb-surface={surface} aria-hidden="true">
       <div className="kb-smoke-ground" data-kb-ground="" style={{ background: 'var(--kb-glass-ground)' }} />
       {recipe && level !== 'off' ? (
-        /* Marked drawn once every layer has its raster, so a measurement of the smoke (e2e/glass-text.spec.ts) reads it and not the ground alone. */
+        /* Marked drawn once every layer has its mask decoded, so a measurement of the smoke (e2e/glass-text.spec.ts) reads it and not the ground alone. */
         <div className="kb-smoke-layers" data-kb-smoke={surfaces[surface]} data-kb-drawn={layers.every((_, i) => urls[i]) ? '' : undefined}>
-          {layers.map((layer, i) => {
-            const url = urls[i];
-            const key = `${isNarrow ? 'n' : 'w'}${i}`;
-            if (!url) { born.current.delete(key); return null; }
-            if (!born.current.has(key)) born.current.set(key, (typeof performance === 'undefined' ? 0 : performance.now()) / 1000);
-            /* A recipe that names no color for this layer draws none of it: no ink, alpha 0. */
-            const { color, opacity } = colors[i] ?? { color: undefined, opacity: 0 };
-            const { seconds, travel } = layer.drift;
+          {groups.map((group, g) => {
+            const els = group.items.map(({ layer, i }) => {
+              const url = urls[i];
+              const key = `${isNarrow ? 'n' : 'w'}${i}`;
+              if (!url) { born.current.delete(key); return null; }
+              if (!born.current.has(key)) born.current.set(key, smokeClock());
+              /* A recipe that names no color for this layer draws none of it: no ink, alpha 0. */
+              const { color, opacity } = colors[i] ?? { color: undefined, opacity: 0 };
+              const { seconds, travel } = layer.drift;
+              const style = {
+                width: `${(env.view.width + travel) / at.zoom}px`,
+                height: `${env.view.height / at.zoom}px`,
+                /* The recipe's color and opacity are handed over as values; base.css mixes them, so the engine writes no color. */
+                '--kb-field-ink': color,
+                '--kb-field-alpha': opacity * scale,
+                '--kb-field-mask': `url("${url}")`,
+                '--kb-field-seconds': `${seconds}s`,
+                '--kb-field-travel': `${travel / at.zoom}px`,
+                '--kb-field-delay': `-${born.current.get(key)! % (2 * seconds)}s`,
+                /* The frame a held layer stands at; base.css draws it only while the smoke is held. */
+                ...(held ? { '--kb-field-still': `translateX(${Math.round(-driftOffset(seconds, travel, clock) / at.zoom * 1000) / 1000 || 0}px)` } : {}),
+                /* A layer inside the top light's element is placed by that element; any other is placed by its own window's place. */
+                ...(group.top ? {} : { '--kb-field-x': `${-at.x}px`, '--kb-field-y': `${-at.y}px` }),
+              } as CSSProperties;
+              return <div key={key} className="kb-smoke-layer" style={style} />;
+            });
+            if (!group.top) return <Fragment key={group.key}>{els}</Fragment>;
+            /*
+             * The layers lit from the top stand in one element the size of the field's window, in the viewport's coordinates, whose static
+             * envelope is the top light's across the width: the haze slides through a light that stays put. Below 600px the light spans
+             * the width, so the element is given no place for its light and base.css draws no envelope. The first group's envelope is a
+             * veil over the layers and not a mask on the group (`data-kb-veil`, base.css: a mask makes a render surface the haze pays for
+             * every frame it drifts); a top group after a floor layer keeps the mask, which hides nothing but its own layers.
+             */
             const style = {
-              width: `${(env.view.width + travel) / at.zoom}px`,
+              width: `${env.view.width / at.zoom}px`,
               height: `${env.view.height / at.zoom}px`,
-              /* The recipe's color and opacity are handed over as values; base.css mixes them, so the engine writes no color. */
-              '--kb-field-ink': color,
-              '--kb-field-alpha': opacity * scale,
-              '--kb-field-mask': `url("${url}")`,
               '--kb-field-x': `${-at.x}px`,
               '--kb-field-y': `${-at.y}px`,
-              '--kb-field-seconds': `${seconds}s`,
-              '--kb-field-travel': `${travel / at.zoom}px`,
-              '--kb-field-delay': `-${born.current.get(key)! % (2 * seconds)}s`,
+              ...(isNarrow || !topLight ? {} : { '--kb-top-at': topLight.at, '--kb-top-spread': topLight.spread }),
             } as CSSProperties;
-            return <div key={key} className="kb-smoke-layer" style={style} />;
+            return <div key={group.key} className="kb-smoke-top" data-kb-veil={g === 0 ? '' : undefined} style={style}>{els}</div>;
           })}
         </div>
       ) : null}

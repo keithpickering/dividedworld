@@ -63,6 +63,9 @@ let touching = false;
 let pulling: Entry | null = null;
 let observer: IntersectionObserver | null = null;
 
+/** Whether the watch has a pass or a pull still to come (the settle timer is armed, or the window is being eased to a post): a harness that reads the page waits for it, since the view it lifts is not there yet. */
+export const takeoverPending = (): boolean => timer !== null || pulling !== null || frame !== null;
+
 const stopPull = () => {
   pulling = null;
   if (frame !== null) cancelAnimationFrame(frame);

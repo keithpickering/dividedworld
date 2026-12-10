@@ -25,6 +25,7 @@ import { packStroke } from '../../cards/whoops/points.ts';
 import { BRUSH_PX, brushOf } from '../../cards/whoops/scrub.ts';
 import { HoldStage, type HoldStageValue } from '../stick-around/Effect.tsx';
 import { LoadedThread } from '../../../../engine/ui/loaded.tsx';
+import { storyWork, useStoryMove } from '../../../../engine/ui/story-moves.ts';
 
 const MINUTE = 60_000;
 const ORANGE = '#ff9f43';
@@ -67,7 +68,7 @@ function useSeeded(thread: string | null, viewer: Viewer, post: number, stickAro
   useEffect(() => {
     if (thread === null) return;
     let live = true;
-    void (async () => {
+    void storyWork((async () => {
       const fake = api as Fake;
       const acts = await api.acts(thread, 38, 46);
       const by = (seq: number) => acts.find((a) => a.seq === seq)?.character ?? null;
@@ -129,7 +130,7 @@ function useSeeded(thread: string | null, viewer: Viewer, post: number, stickAro
       }
       if (live) setReady(true);
       /* A seed refused leaves the story loading (aria-busy), and says why, rather than drawing a state its name does not. */
-    })().catch((e: unknown) => { console.error('the Lens story could not be seeded', e); });
+    })()).catch((e: unknown) => { console.error('the Lens story could not be seeded', e); });
     return () => { live = false; };
   }, [api, instance, thread, viewer, post, stickAround, clean, five, whoops, hold, others]);
   return ready;
@@ -137,22 +138,32 @@ function useSeeded(thread: string | null, viewer: Viewer, post: number, stickAro
 
 /** Scrolls the post into view once its mark is drawn, and opens the Lens from the card's mark and unfolds Who, as a player would. */
 function Look({ post, open, who, landed = false }: { readonly post: number; readonly open: string | null; readonly who: boolean; readonly landed?: boolean }) {
-  useEffect(() => {
-    const timer = setInterval(() => {
+  useStoryMove((run) => {
+    if (run.stage === 0) {
       const article = document.getElementById(`post-${post}`);
       const mark = article?.querySelector<HTMLElement>(`.kb-mark[data-kb-card]${open ? `[data-kb-card="${open}"]` : ''}`);
-      if (!article || !mark) return;
-      clearInterval(timer);
+      if (!article || !mark) return false;
       /* jsdom, where the stories are swept for accessibility, has no scrollIntoView; a throw in this timer ends the whole test run. */
       article.scrollIntoView?.({ block: 'center' });
-      if (open === null) return;
+      if (open === null) return true;
       mark.click();
-      if (who) setTimeout(() => { const fold = document.querySelector<HTMLElement>('.kb-lens-fold'); if (fold?.getAttribute('aria-expanded') === 'false') fold.click(); }, 50);
-      /* The top layer's row is first: its As it landed draws the post as that play found it. */
-      if (landed) setTimeout(() => { [...document.querySelectorAll<HTMLElement>('.kb-lens-row button')].find((b) => b.textContent === 'As it landed')?.click(); }, 120);
-    }, 100);
-    return () => clearInterval(timer);
-  }, [post, open, who, landed]);
+      run.stage = 1;
+    }
+    if (run.stage === 1) {
+      if (who) {
+        const fold = document.querySelector<HTMLElement>('.kb-lens-fold');
+        if (!fold) return false;
+        if (fold.getAttribute('aria-expanded') === 'false') fold.click();
+      }
+      run.stage = 2;
+    }
+    if (!landed) return true;
+    /* The top layer's row is first: its As it landed draws the post as that play found it. */
+    const button = [...document.querySelectorAll<HTMLElement>('.kb-lens-row button')].find((b) => b.textContent === 'As it landed');
+    if (!button) return false;
+    button.click();
+    return true;
+  }, [post, open, who, landed], 100);
   return null;
 }
 
@@ -191,16 +202,18 @@ function Held() {
 
 /** Opens the Lens on Whoops! from the mark inside the hold's view, and unfolds Who. */
 function HeldLook() {
-  useEffect(() => {
-    const timer = setInterval(() => {
+  useStoryMove((run) => {
+    if (run.stage === 0) {
       const mark = document.querySelector<HTMLElement>('.kb-hold-view .kb-mark[data-kb-card="whoops"]');
-      if (!mark) return;
-      clearInterval(timer);
+      if (!mark) return false;
       mark.click();
-      setTimeout(() => { const fold = document.querySelector<HTMLElement>('.kb-lens-fold'); if (fold?.getAttribute('aria-expanded') === 'false') fold.click(); }, 50);
-    }, 100);
-    return () => clearInterval(timer);
-  }, []);
+      run.stage = 1;
+    }
+    const fold = document.querySelector<HTMLElement>('.kb-lens-fold');
+    if (!fold) return false;
+    if (fold.getAttribute('aria-expanded') === 'false') fold.click();
+    return true;
+  }, [], 100);
   return null;
 }
 

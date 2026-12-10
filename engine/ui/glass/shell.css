@@ -18,6 +18,8 @@
   isolation: isolate;
   min-height: 100vh;
   box-sizing: border-box;
+  /* The net: no glass page scrolls sideways however wide a child runs. It is the window's, not the column's, so that the title's lockup can run off the window's left edge past the column (parts.css, #1497). `clip` makes no scroll container, so the menu bar still sticks. */
+  overflow-x: clip;
 }
 
 .kb-glass-page > .kb-smoke {
@@ -33,8 +35,7 @@
 }
 
 /*
- * The boards' menu bar: 84px of the strong panel over the smoke, a pale rule at its foot with the
- * neon's glow under it, its tabs skewed with their words upright, at the label's weight and the
+ * The boards' menu bar: 84px, a `bar` pane over a window of the page's smoke on the opaque ground, its foot a seam (Seam.tsx), its tabs skewed with their words upright, at the label's weight and the
  * body's size, spaced 1.5px (the alerts boards' menu, which holds eight tabs). Back is outlined in white, its ESC key cap before its words; the current
  * tab is lit with the neon's wash and a neon rule along its foot.
  */
@@ -47,12 +48,17 @@
   display: flex;
   align-items: center;
   padding: var(--kb-glass-space-m) var(--kb-glass-space-xl);
-  /* On the ground, so the page scrolling under the sticky bar does not show through it. */
-  background: linear-gradient(var(--kb-glass-panel-strong), var(--kb-glass-panel-strong)), var(--kb-glass-ground);
-  border-bottom: 1px solid color-mix(in srgb, var(--kb-glass-pale) 50%, transparent);
-  box-shadow: 0 1px 16px color-mix(in srgb, var(--kb-glass-neon) 35%, transparent);
+  /* On the ground, so the page scrolling under the sticky bar does not show through it: the smoke and the pane's face are laid over it. */
+  background: var(--kb-glass-ground);
   zoom: var(--kb-board-scale, 1);
 }
+
+/* A pane is `position: relative` (base.css); the bar sticks. Its smoke goes under the pane's face and edge, which are at -1. */
+.kb-glass-menu.kb-glass-pane { position: sticky; }
+.kb-glass-menu > .kb-smoke { z-index: -2; }
+
+/* The seam lies along the bar's foot, its line two pixels above the pane's edge (the points are at y 5 of 6). */
+.kb-glass-menu-seam { bottom: 0; }
 
 /*
  * Dimmed while an overlay is open over the page, which also makes it inert (Overlay.tsx). The dim is a filter, never opacity: the bar
@@ -354,13 +360,13 @@
 }
 
 /*
- * The column clips sideways at its own edge, which is the window's on a phone and past the gutters
- * everywhere else, so no glass page scrolls sideways however wide a child runs. `clip` makes no
- * scroll container, so nothing else about the column changes.
+ * The column does not clip: the page does, at the window's edge (`.kb-glass-page`, above), so the title's lockup can run off the window's left edge past the
+ * column on a window wider than it (#1497).
  */
 .kb-glass-content {
-  overflow-x: clip;
   position: relative;
+  /* The room the window leaves at the column's left, which the title's lockup reaches the window's edge by (parts.css, #1497): the page measures it (headReach.ts) and sets it on the column's own style, which wins over this. */
+  --kb-head-reach: 0px;
 }
 
 /*
@@ -394,9 +400,10 @@
 }
 
 /*
- * The one frame every glass dialog wears (Frame.tsx; the Reveal modal's look): the chamfered box, its 1.5px border drawn on the cut
- * by base.css's `.kb-glass-cut-dialog` (the cut and the border are set there, once: no dialog sets either, and frame.test.tsx reads
- * every stylesheet to hold that), a bar of the title and Close that stays in view while the body scrolls, and Close as a cross.
+ * The one frame every glass dialog wears (Frame.tsx; the Reveal modal's look): the chamfered box, a pane (base.css's `.kb-glass-pane`, cut
+ * `dialog`: its face over the frame's own air, and its 1.5px edge drawn along the cut; the cut and the border are set there, once: no dialog
+ * sets either, and frame.test.tsx reads every stylesheet to hold that), a bar of the title and Close that stays in view while the body
+ * scrolls, and Close as a cross.
  * A dialog sizes itself with the four tokens below (its width, and the room its words keep from the frame), and nothing else of
  * the frame.
  *   --kb-dialog-pad-x       the words' distance from the frame's sides
@@ -425,33 +432,34 @@
   --kb-dialog-foot: max(var(--kb-dialog-pad-bottom), calc(var(--kb-cut) + var(--kb-dialog-chamfer-clear) - var(--kb-dialog-pad-x)));
   padding: 0 var(--kb-dialog-pad-x) var(--kb-dialog-foot);
   /*
-   * A dialog taller than its room scrolls itself, and its panel (::after) and smoke are as tall as the room, not the content: scrolled,
-   * the frame's own neon (the background color, the border's) showed below them as a bright band under the words. The ground follows
-   * the scroll (`local`), one border in, so under any line there is the ground and never the neon.
-   *
-   * That ground is a rectangle, and it covered the bottom left cut's border (the top right one is drawn again over the bar, `::before`
-   * below). So the bottom left diagonal is a layer over it, a stroke of the border's width along the cut, held to the box (`scroll`) and
-   * not the content, so it stays at the corner the clip cuts while the words scroll: the band the panel's own cut leaves open is the
-   * neon again.
+   * The frame's air (the glass look plan, Task 3): the opaque ground, then its own window of the field (`> .kb-smoke`, below), then the
+   * pane's face and edge, then the words. The box is cut along the dialog's corners, so nothing it holds, the ground, a scrollbar or a
+   * stuck bar's ground, shows in a cut corner; and the box never scrolls (what scrolls is inside it, `.kb-glass-dialog-scroll` or what a
+   * float holds), so the ground, the smoke, the face and the edge stand still behind whatever scrolls, and no band of anything else shows
+   * below the first screen.
    */
-  background-image:
-    linear-gradient(to top right, transparent 50%, var(--kb-glass-neon) 50%, var(--kb-glass-neon) calc(50% + var(--kb-border)), transparent calc(50% + var(--kb-border))),
-    linear-gradient(var(--kb-glass-ground), var(--kb-glass-ground));
-  background-repeat: no-repeat;
-  background-attachment: scroll, local;
-  background-origin: border-box, padding-box;
-  background-clip: border-box, padding-box;
-  background-position: bottom left, center;
-  background-size: var(--kb-cut) var(--kb-cut), calc(100% - var(--kb-border) * 2) calc(100% - var(--kb-border) * 2);
-}
-
-.kb-glass-dialog::after {
   background: var(--kb-glass-ground);
+  clip-path: polygon(0 0, calc(100% - var(--kb-cut)) 0, 100% var(--kb-cut), 100% 100%, var(--kb-cut) 100%, 0 calc(100% - var(--kb-cut)));
 }
 
-/* The smoke over the cut's own panel, one border in and cut as the panel is, so it never dims the border on either diagonal; the bar and the body over both. */
+/* An overlay's frame holds what scrolls in a part of its own: the room the words keep from the frame is that part's padding, so it scrolls with them. */
+.kb-glass-dialog:has(> .kb-glass-dialog-scroll) {
+  padding: 0;
+}
+
+/*
+ * It is cut along the edge's inner line (the cut one border in, as the smoke is, below), so nothing it holds, a stuck bar's ground or a line
+ * scrolled to a corner, ever stands on the pane's edge where the edge runs along a cut: the edge stays under the words, as a pane's does
+ * (an edge raised over them loses its clip in Chromium and draws its light as a disc over the words).
+ */
+.kb-glass-dialog-scroll {
+  padding: 0 var(--kb-dialog-pad-x) var(--kb-dialog-foot);
+  clip-path: polygon(0 0, calc(100% - var(--kb-cut-in)) 0, 100% var(--kb-cut-in), 100% 100%, var(--kb-cut-in) 100%, 0 calc(100% - var(--kb-cut-in)));
+}
+
+/* The frame's own window of the field, one border in and cut as the edge's inner line is, under the pane's face (-1), which dims and blurs it: the face's backdrop is this air over the ground, and nothing a player reads. */
 .kb-glass-dialog > .kb-smoke {
-  z-index: 0;
+  z-index: -2;
   inset: var(--kb-border);
   opacity: 0.35;
   clip-path: polygon(0 0, calc(100% - var(--kb-cut-in)) 0, 100% var(--kb-cut-in), 100% 100%, var(--kb-cut-in) 100%, 0 calc(100% - var(--kb-cut-in)));
@@ -459,11 +467,11 @@
 
 /*
  * The title row. It is sticky: a dialog taller than the window (or than the room it was given) scrolls its body under the bar,
- * and the title and Close stay in view. It is on the ground, so the body does not show through it, and it lies exactly where
- * the cut's own panel does (inside the border). It has no cut of its own: it sticks wherever the page scrolls it to, which is not
- * always the frame's top (a dialog taller than the window scrolls in its overlay, the frame's corner far above), and a corner cut
- * out of it there is a notch the body shows through. The frame's diagonal border, which the bar's ground would cover where the
- * frame's own corner is in view, is drawn again above the bar (`.kb-glass-dialog::before`, below). Its top padding is mostly scrolled off when it sticks (the offset), leaving Close 12px from the edge.
+ * and the title and Close stay in view. It is on the ground, so the body does not show through it, and it lies exactly inside the
+ * pane's edge. It has no cut of its own: it sticks wherever the page scrolls it to, which is not always the frame's top (a dialog taller
+ * than the window scrolls in its overlay, the frame's corner far above), and a corner cut out of it there is a notch the body shows
+ * through. Where the frame's own corner is in view the part it scrolls in is cut along the edge's inner line (`.kb-glass-dialog-scroll`,
+ * above), and so is a float's bar (below), so the bar's ground never covers the edge on the top right cut. Its top padding is mostly scrolled off when it sticks (the offset), leaving Close 12px from the edge.
  */
 .kb-glass-dialog-bar {
   position: sticky;
@@ -480,33 +488,42 @@
 }
 
 /*
- * A dialog that scrolls itself (a sheet, a popover, a float) keeps its bar where it stands at rest, at the frame's top: the frame's corner
- * does not scroll there, so Close keeps its clearance from the cut, and the top right diagonal is drawn on the bar (`::after`), which is
- * where the corner is, rather than on the box, which scrolls away under it.
+ * A dialog that scrolls inside its own box (a sheet, a popover, a float) keeps its bar where it stands at rest, at the frame's top: the
+ * frame's corner does not scroll there, so Close keeps its clearance from the cut.
  */
-.kb-glass-dialog[data-kb-place] > .kb-glass-dialog-bar,
+.kb-glass-dialog[data-kb-place] > .kb-glass-dialog-scroll > .kb-glass-dialog-bar,
 .kb-float-box > .kb-glass-dialog-bar {
   top: var(--kb-border);
 }
 
-.kb-glass-dialog[data-kb-place]::before,
-.kb-float-box::before {
-  display: none;
+/* A float's bar stands in the box itself, one border in, at the frame's corner: it is cut along the edge's inner line there, and its ground may run on below it (the stuck foot). */
+.kb-float-box > .kb-glass-dialog-bar {
+  clip-path: polygon(0 0, calc(100% - var(--kb-cut-in)) 0, 100% var(--kb-cut-in), 100% calc(100% + 100px), 0 calc(100% + 100px));
 }
 
 /*
- * Its foot, likewise: a dialog that scrolls itself and is scrolled short (a popover capped to the room above its post) would show its last
- * lines in the bottom left cut, on the cut's border. So its foot is not the box's padding but a band at the end of its body, stuck to the
- * scroll edge one border up: while more lies below, the band stands over the lines at the edge, fading them to the ground, cut along the
- * corner as the panel is so it never covers the border; scrolled to the end, it is the foot's room under the last line. It shows only while
+ * Its foot, likewise: a dialog that scrolls inside its box and is scrolled short (a popover capped to the room above its post) would show its
+ * last lines in the bottom left cut, on the cut's border. So its foot is not the scrolling part's padding but a band at the end of its body,
+ * stuck to the scroll edge one border up: while more lies below, the band stands over the lines at the edge, fading them to the ground, cut
+ * along the corner as the edge is so it never covers it; scrolled to the end, it is the foot's room under the last line. It shows only while
  * more lies below, where the browser can say so; elsewhere it is always there, which is the safe side.
+ *
+ * The box is capped (Overlay.tsx places it) and never scrolls: it is a column, and its inner part takes the room left and scrolls.
  */
 .kb-glass-dialog[data-kb-place] {
+  display: flex;
+  flex-direction: column;
+}
+
+.kb-glass-dialog[data-kb-place] > .kb-glass-dialog-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
   container-type: scroll-state;
   padding-bottom: var(--kb-border);
 }
 
-.kb-glass-dialog[data-kb-place] > .kb-glass-dialog-body::after {
+.kb-glass-dialog[data-kb-place] > .kb-glass-dialog-scroll > .kb-glass-dialog-body::after {
   content: '';
   display: block;
   position: sticky;
@@ -520,28 +537,15 @@
 }
 
 @supports (container-type: scroll-state) {
-  .kb-glass-dialog[data-kb-place] > .kb-glass-dialog-body::after {
+  .kb-glass-dialog[data-kb-place] > .kb-glass-dialog-scroll > .kb-glass-dialog-body::after {
     opacity: 0;
   }
 
   @container scroll-state(scrollable: bottom) {
-    .kb-glass-dialog[data-kb-place] > .kb-glass-dialog-body::after {
+    .kb-glass-dialog[data-kb-place] > .kb-glass-dialog-scroll > .kb-glass-dialog-body::after {
       opacity: 1;
     }
   }
-}
-
-.kb-glass-dialog[data-kb-place] > .kb-glass-dialog-bar::after,
-.kb-float-box > .kb-glass-dialog-bar::after {
-  content: '';
-  position: absolute;
-  z-index: 3;
-  top: calc(var(--kb-border) * -1);
-  right: calc(var(--kb-border) * -1);
-  width: var(--kb-cut);
-  height: var(--kb-cut);
-  pointer-events: none;
-  background: linear-gradient(to bottom left, transparent 50%, var(--kb-glass-neon) 50%, var(--kb-glass-neon) calc(50% + var(--kb-border)), transparent calc(50% + var(--kb-border)));
 }
 
 /*
@@ -572,25 +576,8 @@
   }
 }
 
-/*
- * The frame's diagonal edge, drawn over the title row: a stroke of the border's width and color along the top right cut, a square of
- * the cut's size at the corner, a hard-edged band on the gradient's axis (perpendicular to the cut) from the cut's line one border in.
- * It lies in the box, so it scrolls with the frame's own corner and is where the corner is.
- */
-.kb-glass-dialog::before {
-  content: '';
-  position: absolute;
-  z-index: 3;
-  top: 0;
-  right: 0;
-  width: var(--kb-cut);
-  height: var(--kb-cut);
-  pointer-events: none;
-  background: linear-gradient(to bottom left, transparent 50%, var(--kb-glass-neon) 50%, var(--kb-glass-neon) calc(50% + var(--kb-border)), transparent calc(50% + var(--kb-border)));
-}
-
 /* With no Close (Stick Around's view), what the title sets beside it ends the bar's right side, at no inset: the cut is cleared for it. */
-.kb-glass-dialog:not(:has(> .kb-glass-dialog-bar > .kb-glass-dialog-close)) {
+.kb-glass-dialog:not(:has(> .kb-glass-dialog-bar > .kb-glass-dialog-close, > .kb-glass-dialog-scroll > .kb-glass-dialog-bar > .kb-glass-dialog-close)) {
   --kb-dialog-close-inset: 0px;
 }
 
@@ -669,7 +656,7 @@
 :where(:root[data-kb-layout='phone']) .kb-glass-dialog-bar > .kb-glass-dialog-titles { display: contents; }
 :where(:root[data-kb-layout='phone']) .kb-glass-dialog-bar > .kb-glass-dialog-titles > .kb-glass-dialog-kicker { grid-column: 1; grid-row: 1; align-self: center; }
 :where(:root[data-kb-layout='phone']) .kb-glass-dialog-bar > .kb-glass-dialog-titles > .kb-glass-dialog-head { grid-column: 1 / -1; grid-row: 2; }
-:where(:root[data-kb-layout='phone']) .kb-glass-dialog > .kb-glass-dialog-bar > .kb-glass-dialog-close { grid-column: 2; grid-row: 1; }
+:where(:root[data-kb-layout='phone']) :is(.kb-glass-dialog, .kb-glass-dialog-scroll) > .kb-glass-dialog-bar > .kb-glass-dialog-close { grid-column: 2; grid-row: 1; }
 :where(:root[data-kb-layout='phone']) .kb-glass-dialog-kicker { font-size: var(--kb-glass-type-label-size); letter-spacing: var(--kb-glass-tracking-wide); }
 
 /* An overlay opened by an anchor (Overlay.tsx places it): out of the middle of the window, at the anchor on the Main board's layout, a sheet on the HUD on the Phone board's. */
@@ -678,9 +665,7 @@
   padding: 0;
 }
 
-.kb-glass-dialog[data-kb-place='sheet'],
-.kb-glass-dialog[data-kb-place='below'],
-.kb-glass-dialog[data-kb-place='above'],
+.kb-glass-dialog[data-kb-place] > .kb-glass-dialog-scroll,
 .kb-float > .kb-float-box {
   /* The dialogs that scroll in their own box (a sheet, a popover, a float) clear the stuck title row and its foot as the overlay does. */
   scroll-padding-top: calc(var(--kb-dialog-bar-stuck, var(--kb-dialog-bar-stuck-min)) + var(--kb-dialog-bar-foot));
@@ -690,12 +675,6 @@
   left: 0;
   right: 0;
   width: auto;
-  overflow-y: auto;
-}
-
-.kb-glass-dialog[data-kb-place='below'],
-.kb-glass-dialog[data-kb-place='above'] {
-  overflow-y: auto;
 }
 
 /*
@@ -715,9 +694,10 @@
   filter: drop-shadow(0 0 10px color-mix(in srgb, var(--kb-float-glow, var(--kb-glass-neon)) 60%, transparent));
 }
 
+/* The float's box is a frame and never scrolls (Frame.tsx): what it holds scrolls inside it (the Lens's body), so the face and edge stand still. */
 .kb-float > .kb-float-box {
   pointer-events: auto;
-  overflow-y: auto;
+  overflow: hidden;
 }
 
 @media (forced-colors: active) {

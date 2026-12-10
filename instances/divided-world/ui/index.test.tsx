@@ -661,6 +661,23 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
     }
     expect(failures).toEqual([]);
   });
+  /* The Lens fills its open tab in the card's color where the card chooses no ink of its own (Lens.tsx, `art.color`), and sets the tab's
+     words on it in the glass's `--kb-glass-ink-neon`, unlifted. glass.json's `on` lists name only its own tokens, so the glass guard
+     (tools/check-glass-contrast.mjs) never sees a card's color: this holds the pair, in every key. */
+  test('the Lens\'s open tab, each card\'s color under the glass\'s tab ink, meets 4.5:1 in every key', () => {
+    const inks = Object.entries((instanceUi.glass as unknown as { keys: Record<string, Record<string, { value: string }>> }).keys)
+      .map(([key, tokens]) => [key, tokens['--kb-glass-ink-neon']?.value] as const);
+    expect(inks.length).toBeGreaterThan(0);
+    const failures: string[] = [];
+    for (const c of instanceUi.cards) {
+      for (const [key, ink] of inks) {
+        if (!ink) { failures.push(`${key}: --kb-glass-ink-neon is not set`); continue; }
+        const r = ratio(ink, c.art.color);
+        if (r < 4.5) failures.push(`${c.key}: ${key} key's tab ink ${ink} on ${c.art.color} is ${r.toFixed(2)}:1`);
+      }
+    }
+    expect(failures).toEqual([]);
+  });
   test('Laugh Track has its face, its machine slot and its rules in words true to the card and the settings', () => {
     const ui = instanceUi.cards.find((c) => c.key === 'laugh-track')!;
     expect(ui.art.color).toBe('#d24a2c');
@@ -902,6 +919,21 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
     expect(Object.keys(g.smoke.recipes)).toHaveLength(9);
     expect(Object.keys(g.smoke.surfaces)).toHaveLength(13);
     for (const [surface, recipe] of Object.entries(g.smoke.surfaces)) expect(g.smoke.recipes[recipe], surface).toBeDefined();
+  });
+  /* The owner's ink review of 2026-12-10 (the glass look plan's §17 question): Page, Characters and Turn read alike, so Turn takes a
+   * crimson floor under its blue top and Characters a mint top over a magenta floor ("A for all three"). */
+  test("the Turn and Characters recipes are the owner's picks of 2026-12-10", () => {
+    const { turn, characters } = instanceUi.glass.smoke.recipes;
+    expect(turn?.colors).toEqual([
+      { color: '#1fb3ff', opacity: 0.41 }, { color: '#1fb3ff', opacity: 0.34 },
+      { color: '#b0123a', opacity: 0.8 }, { color: '#b0123a', opacity: 0.65 },
+    ]);
+    expect(turn?.narrowColors).toEqual([{ color: '#1fb3ff', opacity: 0.41 }, { color: '#b0123a', opacity: 0.8 }, { color: '#b0123a', opacity: 0.65 }]);
+    expect(characters?.colors).toEqual([
+      { color: '#19e6b4', opacity: 0.48 }, { color: '#19e6b4', opacity: 0.4 },
+      { color: '#d4249c', opacity: 0.85 }, { color: '#d4249c', opacity: 0.7 },
+    ]);
+    expect(characters?.narrowColors).toEqual([{ color: '#19e6b4', opacity: 0.48 }, { color: '#d4249c', opacity: 0.85 }, { color: '#d4249c', opacity: 0.7 }]);
   });
   test('every class has marks, and their label is not empty', () => {
     for (const c of instance.classes) expect(instanceUi.classLooks[c.key]?.marks?.label.trim().length, c.key).toBeGreaterThan(0);

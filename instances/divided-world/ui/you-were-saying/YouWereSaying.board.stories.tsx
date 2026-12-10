@@ -13,6 +13,7 @@ import { useKayfa } from '../../../../engine/ui/context.tsx';
 import type { Fake } from '../../../../engine/ui/data/fake.ts';
 import { useLocation } from '../../../../engine/ui/router.tsx';
 import { LoadedThread } from '../../../../engine/ui/loaded.tsx';
+import { storyWork } from '../../../../engine/ui/story-moves.ts';
 
 type Case = 'one' | 'chain' | 'waiting' | 'tapedFirst' | 'tapedLast';
 
@@ -51,7 +52,7 @@ function Tailed({ shown, mode, reduced }: Args) {
   useEffect(() => {
     if (thread === null) return;
     let live = true;
-    void (async () => {
+    void storyWork((async () => {
       const [[author], [caster]] = await Promise.all([api.acts(thread, 41, 41), api.acts(thread, 42, 42)]);
       if (!author?.character || !caster?.character) return;
       const fake = api as Fake;
@@ -63,7 +64,7 @@ function Tailed({ shown, mode, reduced }: Args) {
         if (words !== null) fake.seed.text(play, post, { text: words }, { quiet: true });
       });
       if (live) setSeeded(thread);
-    })();
+    })());
     return () => { live = false; };
   }, [api, thread, shown]);
   return <Frame>{thread && seeded === thread ? <LoadedThread thread={thread} /> : <div aria-busy="true" />}</Frame>;

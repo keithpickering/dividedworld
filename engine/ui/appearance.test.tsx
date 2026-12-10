@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { applyAppearance, motionReduced, resolveAppearance, smokeLevel, stageEffects, textSize } from './appearance.ts';
 import { SPLASH_KEY, SPLASH_TOKENS, parseStored } from './frame/splash/stored.ts';
 import type { GlassTheme, ThemeOption } from './types.ts';
+import { testPanes } from './test-world.tsx';
 
 const themes: ThemeOption[] = [
   { key: 'house', name: 'House', href: '/house.css', modes: 'both', preview: {} },
@@ -144,7 +145,7 @@ describe('the glass\'s three preferences on the page', () => {
       standard: { '--kb-glass-text': { value: '#f1ecff', tags: ['body'] } },
       high: { '--kb-glass-text': { value: '#ffffff', tags: ['body'] } },
     },
-    smoke: { recipes: {}, surfaces: {} }, calm: { opacity: 0.85, feather: 32 }, type: {}, weights: {}, leadings: {}, trackings: {}, space: {}, measures: {}, fonts: [], classes: {}, orbs: { gradients: [], body: {} },
+    smoke: { recipes: {}, surfaces: {} }, panes: testPanes, calm: { opacity: 0.85, feather: 32 }, type: {}, weights: {}, leadings: {}, trackings: {}, space: {}, measures: {}, fonts: [], classes: {}, orbs: { gradients: [], body: {} },
   } as unknown as GlassTheme;
   const marks = () => ['data-kb-smoke-level', 'data-kb-contrast', 'data-kb-text-size', 'data-kb-glass-key'].map((a) => root.getAttribute(a));
 

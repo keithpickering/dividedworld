@@ -8,14 +8,14 @@
  * words the story shares with the board are compared by place and type.
  *
  * Departure by the glass polish (docs/plans/2026-11-04-glass-polish-plan.md, Task 4): the heading is a PageHead (engine/ui/glass/PageHead.tsx), which
- * stands 36px clear of what follows (the lead and the items stand 15px lower than the board draws them), and the tabs are GlassButtons, 48px tall where the
- * board's are 54. The tabs are held to their y and height (the board's place plus the shift, 19px down and 6px shorter), not their x or width.
+ * stands 36px clear of what follows (the lead and the items stand 15px lower than the board draws them), and the tabs are 48px tall where the
+ * board's are 54 (GlassButtons then, and `Tabs` since Task 9 of the glass look plan, with the boxes the buttons had). The tabs are held to their y and height (the board's place plus the shift, 19px down and 6px shorter), not their x or width.
  *
  * Departure by the pronouns plan (docs/plans/2026-11-07-pronouns-plan.md): the Turn item names the character where the board says "It is now a",
  * so its line wraps once more and the Boss's item under it stands a further 32px lower (47px in all).
  */
 import type { BoardManifest } from '../board-match.ts';
-import { withMoves, type Moves } from '../board-moves.ts';
+import { NEON_TEXT, withMoves, type Moves } from '../board-moves.ts';
 
 const manifest: BoardManifest = {
   board: '04-season-news',
@@ -47,8 +47,8 @@ const manifest: BoardManifest = {
     { id: 'title', role: 'heading', name: 'Season 2', type: false },
     /* The two tabs are a real tab list in the build (one selected, each controlling the panel), where the board draws a nav of two links. */
     { id: 'tabs', role: 'navigation', name: 'Season', buildRole: 'tablist', box: 'height', buildShift: { y: 19, height: -6 }, type: false },
-    /* The idle tab's ink is the board's #e4def7 (text-2); the build sets it in text, which a glass text over bare smoke must be (e2e/glass-text.spec.ts), so its color is not compared. */
-    { id: 'tab-rankings', role: 'link', name: 'Rankings', buildRole: 'tab', within: 'tabs', box: 'height', buildShift: { y: 19, height: -6 }, type: false },
+    /* The idle tab's ink is the board's #e4def7 (text-2); the build sets it in the text color, #f1ecff (a tab is `Tabs`' now and its ink is the glass's text, docs/plans/2026-12-03-glass-language-design.md section 8), which the `INK` move below holds it to. */
+    { id: 'tab-rankings', role: 'link', name: 'Rankings', buildRole: 'tab', within: 'tabs', box: 'height', buildShift: { y: 19, height: -6 } },
     { id: 'tab-news', role: 'link', name: 'News', buildRole: 'tab', within: 'tabs', box: 'height', buildShift: { y: 19, height: -6 } },
 
     /* The build says when the season began, where the board counts its days ("Day 2 of 28", a season length no part of the design decided). */
@@ -79,4 +79,33 @@ const SCALES: Moves = {
   'item-boss': { x: 4, y: 5, width: -4, height: -2 },
 };
 
-export default withMoves(manifest, SCALES);
+/**
+ * What a tab is drawn in (docs/plans/2026-12-03-glass-look-plan.md, Task 9; docs/plans/2026-12-03-glass-language-design.md section 8; `Tabs`, engine/ui/glass/Tabs.tsx). The open tab is the neon text color, with its bar, where the board draws dark ink
+ * on a cyan fill (e2e/board-moves.ts's NEON_TEXT); the other is the glass's text color, #f1ecff, where the board draws #e4def7. Both measured from this board's build with `Tabs`, whose boxes are the boxes the buttons had.
+ */
+const TEXT = '#f1ecff';
+const INK: Moves = {
+  'tab-rankings': { color: TEXT },
+  'tab-news': { color: NEON_TEXT },
+};
+
+/**
+ * The title lockup (docs/plans/2026-12-03-glass-look-plan.md, Task 8; docs/plans/2026-12-03-glass-language-design.md section 3): the heading leans in the high text color on a slab that hangs from the menu
+ * bar's seam, and its eyebrow and count stand in the fact strip under the slab. Each move below is the distance of this board's landmark from the build's, measured with the lockup as it stands, and is added to the shift a landmark already has
+ * (e2e/board-moves.ts).
+ *  - The heading is 19.7px wider (the lean's reach over its height); it is 5.6px shorter (the display role's 0.95 leading for the board's 1).
+ *  - The heading stands 11px higher than the board draws it: the slab's top is the menu bar's foot and the title's line begins 20px below it, the board's own room above the line (the owner's note of 2026-12-06 on the title lockup's padding; the glass language design, section 3); the board draws its title the rest of the way lower.
+ *  - What the head holds under the title and what follows it stands between 4 and 8.5px higher than the board draws it: the slab is the board's room around the title's line (the owner's note of 2026-12-06): 20px above it, and below it the descenders' depth and 4px of air, 14px at the display size (the board's 10px is under a line of 1.0, whose descenders hang about 7px into it and leave about 3px), the room the title's ink needs (e2e/glass-layout.spec.ts holds the ink in the slab), so the head is within 2px of the board's: the title's leading (0.95 of the display size for the board's 1) takes 6px and the descenders' room gives 4px back. The landmarks differ among themselves by up to 4.5px: that is the board's spacing between them and the build's, and every one of them rises alike with the slab's height.
+ */
+const LOCKUP: Moves = {
+  title: { y: -11, width: 19.7, height: -6 },
+  tabs: { y: -4 },
+  'tab-rankings': { y: -4 },
+  'tab-news': { y: -4 },
+  lead: { y: -8 },
+  'item-debut': { y: -8 },
+  'item-turn': { y: -8 },
+  'item-boss': { y: -8.5 },
+};
+
+export default withMoves(withMoves(withMoves(manifest, SCALES), INK), LOCKUP);

@@ -99,3 +99,108 @@ test.describe('on a phone at 200% text', () => {
     });
   }
 });
+
+/*
+ * The title's slab hangs from the menu bar (the glass look plan, Task 8; the glass language design, section 3): its top is the bar's foot, with no gap
+ * between them, on every page that has a menu bar and a title, and the slab bleeds off the window's left edge (the owner's answer of 2026-12-08, #1497) and its box
+ * stays inside the window on the right. The window's own left edge is the column's up to 1440px wide (the column's measure is 1312px and the gutter 64px); on a wider
+ * window the column stays centered, and the lockup, the slab and the fact strip, reach the window's edge past it while the title's words stay on the column's text edge:
+ * this holds that, at 1920 and 2560, with no sideways scroll.
+ *
+ * The slab holds the title's ink and no more room than the reference board gives it: the glyph band the glass-text guard reads (its INK_SAMPLE, in the loaded face), at every layout,
+ * with at most the board's room of air above and below it together (20px above the line, and below it the descenders' depth and 4px of air, at least the board's 10px, to a whole pixel: the owner's note of 2026-12-06,
+ * design section 3). A taller box is the defect: the slab is a thin band that hangs from the bar.
+ */
+const SLAB_WINDOWS = [['a phone', { width: 390, height: 844 }], ['a desktop', { width: 1440, height: 900 }], ['a wide desktop, 1920', { width: 1920, height: 1080 }], ['a very wide desktop, 2560', { width: 2560, height: 1440 }]] as const;
+for (const [label, viewport] of SLAB_WINDOWS) {
+  for (const size of [100, 200] as const) {
+    test.describe(`at ${label}, text ${size}%`, () => {
+      test.use({ viewport });
+      for (const s of PAGES) {
+        test(`${s.name.replace(' › ', ' > ')}: the title's slab hangs from the menu bar and holds the title's ink`, async ({ page }) => {
+          await setTextSize(page, size);
+          await open(page, s);
+          await settled(page);
+          await page.addScriptTag({ content: GATHERER });
+          const found = await page.evaluate(async () => {
+            const slab = document.querySelector('.kb-page-head-slab');
+            const bar = document.querySelector('.kb-glass-menu');
+            if (!slab || !bar) return null;
+            const box = slab.getBoundingClientRect();
+            const column = document.querySelector('.kb-glass-content')!.getBoundingClientRect();
+            /* Where the words' own box begins: the pane's left edge and its padding (the title's lean skews the words' own rect, so that one cannot say). */
+            const wordsAt = (pane: Element | null) => (pane ? pane.getBoundingClientRect().left + parseFloat(getComputedStyle(pane).paddingLeft) : null);
+            const strip = document.querySelector('.kb-page-head-strip')?.getBoundingClientRect() ?? null;
+            const gutter = parseFloat(getComputedStyle(document.querySelector('.kb-glass-content')!).paddingLeft);
+            return { gap: box.top - bar.getBoundingClientRect().bottom, left: box.left, right: box.right, column: column.left, gutter, textLeft: wordsAt(slab), stripLeft: strip?.left ?? null, stripText: wordsAt(document.querySelector('.kb-page-head-strip')), scrolls: document.documentElement.scrollWidth - document.documentElement.clientWidth, width: window.innerWidth, title: await (globalThis as Bundled).kbGlassLayout.titleInk() };
+          });
+          test.skip(found === null, 'this page has no title slab or no menu bar');
+          expect(found!.gap).toBeCloseTo(0, 0);
+          /* The slab bleeds off the window's left edge, wider than the column or not (#1497); the title's words stay on the column's text edge, and the fact strip bleeds the same way. */
+          expect(found!.left, 'the slab starts at the window\'s left edge').toBeCloseTo(0, 0);
+          expect(found!.textLeft, 'the title\'s words stand on the column\'s text edge').toBeCloseTo(found!.column + found!.gutter, 0);
+          if (found!.stripLeft !== null) {
+            expect(found!.stripLeft, 'the fact strip starts at the window\'s left edge').toBeCloseTo(0, 0);
+            expect(found!.stripText, 'the strip\'s words stand on the column\'s text edge').toBeCloseTo(found!.column + found!.gutter, 0);
+          }
+          expect(found!.scrolls, 'the page does not scroll sideways').toBeLessThanOrEqual(0);
+          expect(found!.right).toBeLessThanOrEqual(found!.width + 1);
+          const { slab, ink, fontSize } = found!.title!;
+          expect(ink.length).toBeGreaterThan(0);
+          for (const band of ink) {
+            expect(band.y, 'the ink does not rise above the slab').toBeGreaterThanOrEqual(slab.y - 0.5);
+            expect(band.y + band.height, 'the ink does not hang below the slab').toBeLessThanOrEqual(slab.y + slab.height + 0.5);
+            expect(band.x, 'the ink does not pass the slab\'s left end').toBeGreaterThanOrEqual(slab.x - 0.5);
+            expect(band.x + band.width, 'the ink does not pass the slab\'s right end').toBeLessThanOrEqual(slab.x + slab.width + 0.5);
+          }
+          /* The lockup is a whole number of pixels tall, so the page under it stands on whole pixels: a cut piece's diagonal is a clip-path that is not snapped to the pixel grid, so a piece
+             set a fraction of a pixel down draws its edge in a different place on the grid (e2e/chamfer-borders.spec.ts reads it at four device pixels to the pixel). */
+          expect(slab.height % 1, 'the slab is a whole number of pixels tall').toBeLessThan(0.01);
+          const air = slab.height - (Math.max(...ink.map((b) => b.y + b.height)) - Math.min(...ink.map((b) => b.y)));
+          expect(air, 'the air above and below the ink: the board\'s 20px above the line, and below it the descenders\' depth and 4px (the board\'s 10px at least), rounded up').toBeLessThanOrEqual(20 + Math.ceil(Math.max(10, 0.087 * fontSize + 4)) + 1);
+        });
+      }
+    });
+  }
+}
+
+/*
+ * The error screens' head stands in a panel, not at the top of the page's column (engine/ui/glass/Unavailable.tsx): it is the ordinary head, so the panel keeps its
+ * padding above it, the lockup stays inside the panel's box, and the slab holds the title's ink as the pages' does. Each is a board story, drawn in the glass page's shell.
+ */
+const FAILURES: readonly Screen[] = ['display', 'display-offline', 'find'].map((id) => ({
+  name: `the error screen "${id}", in its story`,
+  board: { none: 'the error screens have a board of their own (2026-11-06-board-look/17-cannot-display); the glass checks hold them here' },
+  path: `/?fixture=boards&story=boards-glass-unavailable--${id}`,
+}));
+for (const [label, viewport] of SLAB_WINDOWS) {
+  test.describe(`at ${label}`, () => {
+    test.use({ viewport });
+    for (const s of FAILURES) {
+      test(`${s.name}: its head is inside the panel's padding, and its slab holds the title's ink`, async ({ page }) => {
+        await open(page, s);
+        await settled(page);
+        await page.addScriptTag({ content: GATHERER });
+        const found = await page.evaluate(async () => {
+          const panel = document.querySelector('.kb-glass-unavailable-panel');
+          const slab = document.querySelector('.kb-page-head-slab');
+          if (!panel || !slab) return null;
+          const p = panel.getBoundingClientRect();
+          const b = slab.getBoundingClientRect();
+          const pad = getComputedStyle(panel);
+          return { panel: [p.left, p.top, p.right, p.bottom], slab: [b.left, b.top, b.right, b.bottom], padTop: parseFloat(pad.paddingTop), padLeft: parseFloat(pad.paddingLeft), title: await (globalThis as Bundled).kbGlassLayout.titleInk() };
+        });
+        expect(found, 'the error screen draws its panel and its slab').not.toBeNull();
+        const f = found!;
+        expect(f.padTop, 'the panel has its padding').toBeGreaterThan(0);
+        expect(f.slab[1]! - f.panel[1]!, 'the slab is below the panel\'s own padding, not flush with its top').toBeCloseTo(f.padTop, 0);
+        expect(f.slab[0]!, 'the slab does not bleed past the panel\'s content').toBeGreaterThanOrEqual(f.panel[0]! + f.padLeft - 0.5);
+        expect(f.slab[2]!, 'the slab ends inside the panel').toBeLessThanOrEqual(f.panel[2]! + 0.5);
+        for (const band of f.title!.ink) {
+          expect(band.y).toBeGreaterThanOrEqual(f.title!.slab.y - 0.5);
+          expect(band.y + band.height).toBeLessThanOrEqual(f.title!.slab.y + f.title!.slab.height + 0.5);
+        }
+      });
+    }
+  });
+}

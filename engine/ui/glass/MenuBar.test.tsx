@@ -457,3 +457,68 @@ describe('the Admin tab\'s marker', () => {
     expect(admin.querySelector('[data-kb-job-mark]')).toBeNull();
   });
 });
+
+describe('the menu bar\'s seam (the glass look plan, Task 5)', () => {
+  test('is drawn along the bar\'s foot by one Seam, and the bar keeps neither its border nor its shadow', async () => {
+    renderInWorld(<MenuBar />, { path: '/settings', seed: signedIn });
+    await within(bar()).findByRole('link', { name: 'Settings' });
+    const seam = bar().querySelector('svg.kb-glass-seam');
+    expect(seam).not.toBeNull();
+    expect(seam).toHaveAttribute('aria-hidden', 'true');
+    expect(bar().querySelectorAll('svg.kb-glass-seam')).toHaveLength(1);
+    const shell = fs.readFileSync(path.join(__dirname, 'shell.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const rule = /\.kb-glass-menu\s*\{([^}]*)\}/.exec(shell)![1]!;
+    expect(rule).not.toMatch(/border-bottom/);
+    expect(rule).not.toMatch(/box-shadow/);
+    expect(rule).toMatch(/var\(--kb-glass-ground\)/);
+  });
+  test('is a bar pane, the page\'s smoke under it', async () => {
+    renderInWorld(<MenuBar surface="settings" />, { path: '/settings', seed: signedIn });
+    await within(bar()).findByRole('link', { name: 'Settings' });
+    expect(bar()).toHaveAttribute('data-kb-pane', 'bar');
+    expect(bar().querySelector(':scope > .kb-smoke')).not.toBeNull();
+  });
+  describe('where its hot spot rests (rects mocked, since jsdom draws none)', () => {
+    const rect = (left: number, width: number) => ({ x: left, y: 0, left, top: 0, right: left + width, bottom: 40, width, height: 40, toJSON: () => ({}) }) as DOMRect;
+    /* The tab's and Back's boxes, and the bar's width, as the test moves them. */
+    const at = { bar: 1000, tab: [300, 100] as [number, number], back: [20, 100] as [number, number] };
+    const mock = () => vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this.matches('nav[aria-label="Menu"], svg.kb-glass-seam')) return rect(0, at.bar);
+      if (this.matches('[aria-current="page"]')) return rect(...at.tab);
+      if (this.matches('.kb-glass-menu-back')) return rect(...at.back);
+      return rect(0, 0);
+    });
+    const hotStop = () => {
+      const stop = bar().querySelector('svg.kb-glass-seam linearGradient')!.querySelector('stop.kb-glass-seam-hot')!;
+      return Math.round(Number(stop.getAttribute('offset')) * 1e4) / 1e4;
+    };
+    beforeEach(() => { at.bar = 1000; at.tab = [300, 100]; at.back = [20, 100]; });
+
+    test('is under the current tab\'s middle', async () => {
+      mock();
+      renderInWorld(<MenuBar />, { path: '/settings', seed: signedIn });
+      await within(bar()).findByRole('link', { name: 'Settings' });
+      await waitFor(() => expect(hotStop()).toBe(0.35));
+    });
+    test('is under Back\'s middle where no tab is current', async () => {
+      mock();
+      renderInWorld(<MenuBar />, { path: '/some/other/page', seed: signedIn });
+      await within(bar()).findByRole('link', { name: 'Settings' });
+      expect(bar().querySelector('[aria-current="page"]')).toBeNull();
+      await waitFor(() => expect(hotStop()).toBe(0.07));
+    });
+    test('is measured again after the strip scrolls and after the window resizes', async () => {
+      mock();
+      renderInWorld(<MenuBar />, { path: '/settings', seed: signedIn });
+      await within(bar()).findByRole('link', { name: 'Settings' });
+      await waitFor(() => expect(hotStop()).toBe(0.35));
+      at.tab = [500, 100];
+      fireEvent.scroll(bar().querySelector('.kb-glass-menu-list')!);
+      await waitFor(() => expect(hotStop()).toBe(0.55));
+      at.bar = 500;
+      at.tab = [200, 100];
+      act(() => { window.dispatchEvent(new Event('resize')); });
+      await waitFor(() => expect(hotStop()).toBe(0.5));
+    });
+  });
+});

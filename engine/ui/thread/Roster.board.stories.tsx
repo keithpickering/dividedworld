@@ -10,6 +10,7 @@ import { useEffect, useState } from 'react';
 import { useKayfa } from '../context.tsx';
 import { LoadedThread } from '../loaded.tsx';
 import type { World } from '../story.tsx';
+import { storyWork } from '../story-moves.ts';
 
 const SEASON = 2;
 const T0 = Date.UTC(2026, 10, 2, 8, 17);
@@ -24,13 +25,13 @@ function RosterThread() {
   const [id, setId] = useState<string | null | 'missing'>(null);
   useEffect(() => {
     const title = instance.copy.rosterThreadTitle.replace('{season}', String(SEASON));
-    void (async () => {
+    void storyWork((async () => {
       for (const board of await api.boards()) {
         const found = (await api.threads(board.id, { offset: 0, limit: 200 })).threads.find((t) => t.title === title);
         if (found) { setId(found.id); return; }
       }
       setId('missing');
-    })();
+    })());
   }, [api, instance]);
   if (id === 'missing') return <p role="alert">The story's world has no thread titled for Season {SEASON}'s Roster Report.</p>;
   return id ? <LoadedThread thread={id} /> : <div aria-busy="true" />;

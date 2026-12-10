@@ -93,13 +93,8 @@ describe('the HUD tab', () => {
     );
   });
 
-  it('draws the seam twice: the neon glow under a blur, then the pale core', () => {
-    expect(decl('.kb-glass-seam-glow', 'stroke')).toBe('var(--kb-glass-neon)');
-    expect(decl('.kb-glass-seam-glow', 'stroke-width')).toBe('6');
-    expect(decl('.kb-glass-seam-glow', 'opacity')).toBe('0.7');
-    expect(decl('.kb-glass-seam-glow', 'filter')).toBe('blur(4px)');
-    expect(decl('.kb-glass-seam-core', 'stroke')).toBe('var(--kb-glass-pale)');
-    expect(decl('.kb-glass-seam-core', 'stroke-width')).toBe('1.5');
+  it('has no seam of its own any more: the one Seam draws it (Seam.tsx)', () => {
+    expect(css).not.toMatch(/\.kb-glass-seam-glow|\.kb-glass-seam-core/);
   });
 });
 

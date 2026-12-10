@@ -10,6 +10,9 @@
 
 /* The gap between a page's title and the lede or tabs under it is the title-gap measure (tokens.css), which the phone layout swaps for its closer one. */
 .kb-page-head {
+  /* An ordinary head, one that stands inside a panel (Unavailable.tsx sets `inset`): the lockup stays inside its box, with the title inset from the slab's left end. */
+  --kb-head-bleed: 0px;
+  --kb-head-pad: var(--kb-glass-space-m);
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -18,36 +21,162 @@
   margin-bottom: var(--kb-glass-space-xl);
 }
 
-.kb-page-head-eyebrow {
-  flex: 0 0 100%;
-  margin: 0;
-  font-size: var(--kb-glass-type-label-size);
-  font-weight: var(--kb-glass-weight-strong);
-  letter-spacing: var(--kb-glass-control-spacing);
-  text-transform: uppercase;
-  color: var(--kb-glass-neon-text);
+/*
+ * The head that stands at the top of the page's own column (a page's wrapper is the screen's child and its head is the wrapper's first child, or the head is
+ * the screen's own child) runs off the window's left edge (the owner's answer of 2026-12-08, #1497), with the title where the column's words are: the bleed is the
+ * column's gutter and, on a window wider than the column (its measure and its two gutters, 1440px at the Main layout, centered), the room the column leaves at
+ * its left, `--kb-head-reach`, which the page measures where the column stands (headReach.ts) and shell.css has at 0 until it has. The scope is the screen's children and
+ * their first children, never a descendant at any depth, so a head in a panel is the ordinary one above and the selector is anchored on a handful of boxes.
+ */
+.kb-glass-screen > .kb-page-head:not([data-kb-inset]),
+.kb-glass-screen > * > .kb-page-head:first-child:not([data-kb-inset]) {
+  --kb-head-bleed: calc(var(--kb-glass-measure-gutter) + var(--kb-head-reach));
+  --kb-head-pad: 0px;
 }
 
 /*
- * The title is the game's oversized display heading, as every page has it (the display role), with no calm behind it: only the Anton headings stand on the full smoke. It never shrinks
- * for a lead; the lead takes the rest of the line and goes under the title when that is under 18em.
+ * The lockup of the glass language design, section 3 (the glass look plan, Task 8): the title leaning on a thin slab of glass that hangs from the menu
+ * bar's seam, and under it a fact strip. The lockup is a column: the slab, then the strip flush under it, no gap between them or above the slab (the
+ * content column has no top padding, so the slab's top is the bar's foot and the seam lies above it, over the bar's own pane). At the top of the column both
+ * bleed off the window's left edge: their boxes start there, so no box a player reads leaves the window (the layout check's second refusal).
+ */
+/*
+ * A page's own wrapper pads its top (the roster's, the account's, the updates'), which let the title stand clear of the menu bar. The slab hangs from the
+ * bar's seam with no space between, so the padding above a head that opens the page's wrapper goes (the layout check, e2e/glass-layout.spec.ts, holds every page's slab to the bar's foot).
+ * A head in a panel keeps the panel's padding: it hangs from nothing.
+ */
+.kb-glass-screen > :has(> .kb-page-head:first-child:not([data-kb-inset])) {
+  padding-top: 0;
+}
+
+/* A head in a panel: the slab's face and edge reach past its left end to fill the corner the lean opens, and the lockup's own box clips them there, since no column does. */
+.kb-page-head[data-kb-inset] > .kb-page-head-lockup {
+  overflow-x: clip;
+}
+
+.kb-page-head-lockup {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  margin-left: calc(-1 * var(--kb-head-bleed));
+  max-width: calc(100% + var(--kb-head-bleed));
+}
+
+/*
+ * The slab: a `slab` pane (Pane.tsx) with no cut, running from the left edge to a little past the title's end. It is the pane's face and edge that lean
+ * (the glass's skew, from the foot's left corner, reaching past the box on the left to fill the corner the lean opens at the top; the page clips them at the window's edge),
+ * and the title inside leans with them: the boxes a player reads stay square, and the leaning is paint. Its fill is the thin one, top to foot, and the
+ * spill is a soft radial gradient behind it (the slab's own background; the face blurs the air under it). Its edge is on its sides and its foot only, one
+ * pixel in the high edge color: the top has none, because the slab hangs from the bar. The light brightens it through the Pane's own receiver
+ * (`--kb-light-x`, `--kb-light-y`), as it does every pane's face and edge.
+ */
+.kb-page-head-slab {
+  /* The room inside the slab is the reference board's (its .lockup padding-top 20px and .lockup h1 padding-bottom 10px; the owner's note of 2026-12-06), on the desktop and the phone alike: 20px above the title's line.
+     Below it the board's 10px is under a line of 1.0 whose descenders (the glyphs' ink band, the ascender of "Hg" to its descender, e2e/glass-text-page.ts, is 1.0em and sits 0.037em below the line's top) hang 0.062em,
+     6.9px at the display size, into it, leaving about 3px of air under the ink. The title's line is 0.95, whose descenders hang 0.087em (9.7px) past it, so the same room is the descenders' depth and 4px of air, to a whole pixel
+     (14px at the display size, 10px on the phone, where it is the board's), and never under the board's 10px. The slab holds the ink (e2e/glass-layout.spec.ts) with the air the glass-text guard needs under its edge. */
+  --kb-slab-room-top: calc(var(--kb-glass-space-m) + var(--kb-glass-space-2xs));
+  --kb-slab-room-foot: round(up, max(calc(var(--kb-glass-space-xs) + var(--kb-glass-space-3xs)), calc(0.087em + var(--kb-glass-space-2xs))), 1px);
+  box-sizing: border-box;
+  max-width: 100%;
+  font-size: var(--kb-glass-type-display-size);
+  /* The right padding is past the title's end by what its lean reaches over three lines (about 0.18em a line, with a margin): the leaning title's box stays inside the window when the slab spans it. */
+  padding: var(--kb-slab-room-top) 0.6em var(--kb-slab-room-foot) calc(var(--kb-head-bleed) + var(--kb-head-pad));
+  background: radial-gradient(ellipse at 40% 100%, var(--kb-glass-slab-spill), transparent 75%);
+}
+
+.kb-page-head-slab > .kb-glass-pane-face,
+.kb-page-head-slab > .kb-glass-pane-edge {
+  left: calc(-1 * var(--kb-glass-space-3xl));
+  transform: skewX(var(--kb-glass-skew));
+  transform-origin: 100% 100%;
+}
+
+.kb-page-head-slab > .kb-glass-pane-face {
+  background:
+    radial-gradient(circle at var(--kb-light-x, 70%) var(--kb-light-y, 40%), var(--kb-pane-light), transparent 360px),
+    linear-gradient(to bottom, var(--kb-glass-slab-top), var(--kb-glass-slab-foot));
+}
+
+.kb-page-head-slab.kb-glass-pane[data-kb-cut='none'] > .kb-glass-pane-edge {
+  background:
+    radial-gradient(circle at var(--kb-light-x, 70%) var(--kb-light-y, 40%), var(--kb-glass-light-edge), transparent 160px),
+    linear-gradient(var(--kb-glass-edge-hi), var(--kb-glass-edge-hi));
+  clip-path: polygon(0 0, 1px 0, 1px calc(100% - 1px), calc(100% - 1px) calc(100% - 1px), calc(100% - 1px) 0, 100% 0, 100% 100%, 0 100%);
+}
+
+/*
+ * The title is the game's oversized display heading, as every page has it (the display role), in the high text color, with no halo and no calm behind
+ * it: it stands on the slab, which the contrast guard holds to 3:1 for large text. It never shrinks for a lead; the lead takes the rest of the line and
+ * goes under the title when that is under 18em.
  */
 .kb-page-head-title {
+  /* A block that is as wide as its words, so the slab's own line (its strut, at the display size) adds nothing around it. */
+  display: flow-root;
+  width: fit-content;
   flex: 0 0 auto;
   max-width: 100%;
   margin: 0;
+  /* The title leans with the slab, from the foot of its line, so its left edge stays at the column's. The foot of its letters is a little above that (0.057em in Anton), so the first letter's foot stands
+     about a pixel in from the edge (1.1px at the display size), within the one and a half pixels e2e/glass-tables.spec.ts holds it to, reading where the baseline starts. */
+  transform: skewX(var(--kb-glass-skew));
+  transform-origin: 0 100%;
   font: var(--kb-glass-type-display);
+  /* The line is a whole number of pixels (0.95em, rounded), so the lockup is, and the page under it stands on the pixel grid: a cut piece's diagonal is a clip-path, which the browser does not snap
+     to the grid as it does a box's edge, so a piece a fraction of a pixel down draws its edge between pixels (e2e/chamfer-borders.spec.ts). */
+  line-height: var(--kb-glass-leading-display-line);
   letter-spacing: var(--kb-glass-tracking-hair);
-  color: var(--kb-glass-text);
-  text-shadow: 0 0 30px color-mix(in srgb, var(--kb-glass-neon) 35%, transparent);
-}
-
-/* The count is the heading's, read with it, and drawn smaller beside it. */
-.kb-page-head-count {
-  font-size: var(--kb-glass-type-heading-size);
-  /* It stands on the full smoke with the title, so it is the title's color. */
   color: var(--kb-glass-text-hi);
 }
+
+/*
+ * The title's words stand in a block that holds their face box. The lean shears the box and the words in it, and the words' face box (the font's content area, 1.5em tall in Anton) is
+ * taller than a line of 0.95: a taller box sheared is wider than a shorter one by the difference in height times the lean's tangent (0.1em at 10 degrees), so the words would reach past
+ * the heading's own width (the layout check, e2e/glass-layout.spec.ts, refuses a block whose text is wider than itself). The difference is this block's padding above and below, and its
+ * negative margin gives it back (the heading is a flow root, so the margin does not collapse out of it): the heading's box is the line, as the boards read it, and the words stand where they did.
+ */
+.kb-page-head-title-text {
+  --kb-title-face-pad: 0.28em;
+  display: block;
+  padding-block: var(--kb-title-face-pad);
+  margin-block: calc(-1 * var(--kb-title-face-pad));
+}
+
+/*
+ * The fact strip: the eyebrow and the count, one line under the slab, in the label role on a `bar` pane that bleeds off the left edge the same way,
+ * and wraps under the title on a phone. The count is the heading's, read with it (PageHead.tsx).
+ */
+.kb-page-head-strip {
+  box-sizing: border-box;
+  max-width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--kb-glass-space-m);
+  margin: 0;
+  padding: var(--kb-glass-space-2xs) var(--kb-glass-space-m) var(--kb-glass-space-2xs) calc(var(--kb-head-bleed) + var(--kb-head-pad));
+  font: var(--kb-glass-type-label);
+  letter-spacing: var(--kb-glass-control-spacing);
+  text-transform: uppercase;
+}
+
+.kb-page-head-eyebrow {
+  margin: 0;
+  font: inherit;
+  letter-spacing: inherit;
+  color: var(--kb-glass-neon-text);
+}
+
+.kb-page-head-count {
+  color: var(--kb-glass-text-hi);
+  /* Never broken ("(3 of" / "6)"). */
+  white-space: nowrap;
+}
+
+/* Under the high key the slab is the opaque ground (contrast.css) and its spill is not drawn; in forced colors the system's colors stand and the spill goes (the end of this file). */
+:root[data-kb-contrast='high'] .kb-page-head-slab { background: none; }
 
 .kb-page-head-lead {
   flex: 1 1 18em;
@@ -80,15 +209,18 @@
  * every text size: Anton's capitals run about 4.5em for ten letters, and a title that breaks inside a word is not read as its word
  * (e2e/glass-layout.spec.ts holds it at 390px and 200%). `overflow-wrap: anywhere` stays for a title that is longer than that.
  */
+/*
+ * On the phone the lockup spans the width, both edges bled, and the strip wraps under the title. The title is capped against the width so that the longest
+ * word a page's title holds ("Characters", "Strategy") lies on one line at every text size: Anton's capitals run about 4.5em for ten letters, and a title
+ * that breaks inside a word is not read as its word (e2e/glass-layout.spec.ts holds it at 390px and 200%). `overflow-wrap: anywhere` stays for a title
+ * that is longer than that.
+ */
+:where(:root[data-kb-layout='phone']) .kb-page-head-lockup { flex-basis: calc(100% + var(--kb-head-bleed)); }
+:where(:root[data-kb-layout='phone']) .kb-page-head-slab { font-size: min(var(--kb-glass-type-display-size), 17vw); align-self: stretch; margin-right: calc(-1 * var(--kb-head-bleed)); max-width: none; }
+:where(:root[data-kb-layout='phone']) .kb-page-head-strip { align-self: stretch; }
 :where(:root[data-kb-layout='phone']) .kb-page-head-title { font-size: min(var(--kb-glass-type-display-size), 17vw); }
-/* The label's eyebrow keeps the 17px it had here, the body role's phone size; the lead's is the body role's own. */
-:where(:root[data-kb-layout='phone']) .kb-page-head-eyebrow { font-size: var(--kb-glass-type-body-size); }
-
-/* The count is the heading's own, but on the phone it stands on a line of its own under the title and is never broken ("(3 of" / "6)"). */
-:where(:root[data-kb-layout='phone']) .kb-page-head-count {
-  display: block;
-  white-space: nowrap;
-}
+/* The strip's label keeps the 17px it had as the eyebrow, the body role's phone size. */
+:where(:root[data-kb-layout='phone']) .kb-page-head-strip { font-size: var(--kb-glass-type-body-size); }
 
 /* ---- the button row ---- */
 
@@ -107,6 +239,9 @@
   --kb-control-height: var(--kb-glass-control-m-height);
   --kb-control-pad: var(--kb-glass-control-m-pad);
   --kb-control-size: var(--kb-glass-control-m-size);
+  --kb-control-border: 1px;
+  position: relative;
+  isolation: isolate;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -114,7 +249,7 @@
   min-height: var(--kb-control-height);
   /* A fifth of the type over and under the label, so at 200% text the line's box (taller than the type) stays inside the border and does not touch it. */
   padding: 0.2em var(--kb-control-pad);
-  border: 1px solid transparent;
+  border: var(--kb-control-border) solid transparent;
   background: transparent;
   font-family: var(--kb-glass-font-body);
   font-size: var(--kb-control-size);
@@ -146,21 +281,43 @@
 }
 
 /*
- * Secondary: outlined. A button stands outside every calm, so its edge meets the page's brightest
- * smoke (about 0.27 luminance), and only the full-strength text-hi reaches 3:1 there; a 60% mix of
- * any text token does not (about 2:1). parts.test.tsx reads the border against e2e/glass-ceilings.json.
+ * A control at rest (the glass language design, section 8). Every kind's face is the `control` pane's: its fill laid over the air's blur, and the pane's
+ * edge as its ring (a gradient on the border box, the face's on the padding box). Quiet stays text alone. A control that stands on the air or in a pane
+ * has only air behind it, as a pane does; one over anything else (art, a post) says so with `data-kb-over` on itself or on what holds it, and keeps an
+ * opaque face, the pane's solid fill. The same solid face stands where the browser cannot blur and under the high key.
+ *
+ * The root's part of those two selectors is in a `:where`, so a resting face is never more specific than the states drawn over it: a lit control
+ * (below) drops it, forced colors' highlight replaces it, and a disabled control (further down) takes no fill, in every key.
  */
+.kb-glass-button:where(:not([data-kb-kind='quiet'])) {
+  background:
+    linear-gradient(var(--kb-glass-control-uses-fill), var(--kb-glass-control-uses-fill)) padding-box,
+    linear-gradient(to bottom, var(--kb-glass-edge-hi), var(--kb-glass-edge-lo) 50%, var(--kb-glass-edge-warm)) border-box;
+  -webkit-backdrop-filter: blur(var(--kb-glass-control-blur)) saturate(var(--kb-glass-control-saturate)) brightness(var(--kb-glass-control-dim));
+  backdrop-filter: blur(var(--kb-glass-control-blur)) saturate(var(--kb-glass-control-saturate)) brightness(var(--kb-glass-control-dim));
+}
+
+.kb-glass-button[data-kb-over]:where(:not([data-kb-kind='quiet'])),
+[data-kb-over] .kb-glass-button:where(:not([data-kb-kind='quiet'])),
+:where(:root[data-kb-pane-solid]) .kb-glass-button:where(:not([data-kb-kind='quiet'])),
+:where(:root[data-kb-contrast='high']) .kb-glass-button:where(:not([data-kb-kind='quiet'])) {
+  background:
+    linear-gradient(var(--kb-glass-pane-solid), var(--kb-glass-pane-solid)) padding-box,
+    linear-gradient(to bottom, var(--kb-glass-edge-hi), var(--kb-glass-edge-lo) 50%, var(--kb-glass-edge-warm)) border-box;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* Secondary: the text color on its face, the pane's edge for a ring. */
 .kb-glass-button[data-kb-kind='secondary'] {
-  border-color: var(--kb-glass-text-hi);
   color: var(--kb-glass-text);
 }
 
-/* Primary: the neon filled, with its glow. */
+/* Primary: the neon as a 2px border in place of the ring, and the neon text color. It has no fill and no glow; it is not lit at rest. */
 .kb-glass-button[data-kb-kind='primary'] {
+  --kb-control-border: 2px;
   border-color: var(--kb-glass-neon);
-  background: var(--kb-glass-neon);
-  color: var(--kb-glass-ink-neon);
-  box-shadow: 0 0 30px color-mix(in srgb, var(--kb-glass-neon) 70%, transparent);
+  color: var(--kb-glass-neon-text);
 }
 
 /* Quiet: text only. */
@@ -169,31 +326,191 @@
 }
 
 /*
- * Hover: each kind answers a pointer with something the eye sees at once. Secondary and quiet take a wash of the neon and the neon's
- * edge; primary, already the neon, lights its glow and its fill; a disabled control takes the neon edge on its dash and keeps its
- * not-allowed cursor, so it reads as waiting, not as pressable.
+ * Lit: what the next press does. A control under the keys or being pressed, or under a pointer that hovers, that is neither disabled nor busy (and any
+ * element that says `.kb-glass-lit`) takes the neon fill with the light's highlight on it, the dark ink, no filter and one bloom under it. The fill is the
+ * ::before's and the bloom the ::after's, one step further back, so the bloom is under the fill and never tints it; the control's own face gives way.
+ * The light's place is read from `--kb-light-x/-y` on the control itself (light.ts writes them on the lit control; unwritten, the styles' place
+ * stands). Nothing else on the page changes when the pointer crosses it.
+ *
+ * `:hover` is lit only where the device hovers (`@media (hover: hover)`): a touch screen keeps :hover on what was last tapped, and a control that stays
+ * lit after the press is not "what the next press does". The keys and the press (`:focus-visible`, `:active`) light on every device. Each rule below is
+ * written for those two and again, with the same body, for the hovering device.
+ *
+ * A control that owns its face and its lit form (gold, which is for the ready and the earned; Salty pink, which says that a press costs) says
+ * `data-kb-own-face` and is skipped by every rule here: it draws its own lit state in its own colors (vending.css, play.css, opening.css), since the
+ * neon fill is the lit state of an ordinary control and would paint over the color that says what the control is.
+ *
+ * Under a lit element's own box: `.kb-glass-lit` is a stacking context like the button, so the fill and the bloom (z-index -1, -2) stay inside it and never
+ * go behind the pane it stands in.
  */
-.kb-glass-button[data-kb-kind='secondary']:hover {
-  border-color: var(--kb-glass-neon);
-  background: color-mix(in srgb, var(--kb-glass-neon) 18%, transparent);
-  color: var(--kb-glass-text-hi);
+:where(.kb-glass-lit) {
+  position: relative;
+  isolation: isolate;
 }
 
-.kb-glass-button[data-kb-kind='quiet']:hover {
-  background: color-mix(in srgb, var(--kb-glass-neon) 14%, transparent);
-  color: var(--kb-glass-text-hi);
+.kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:focus-visible, :active),
+.kb-glass-lit:is(:focus-visible, :active) {
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+  color: var(--kb-glass-ink-neon);
+}
+@media (hover: hover) {
+  .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:hover),
+  .kb-glass-lit:is(:hover) {
+    background: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
+    color: var(--kb-glass-ink-neon);
+  }
 }
 
-.kb-glass-button[data-kb-kind='primary']:hover {
-  background: color-mix(in srgb, var(--kb-glass-neon) 80%, var(--kb-glass-text-hi));
-  border-color: color-mix(in srgb, var(--kb-glass-neon) 80%, var(--kb-glass-text-hi));
-  box-shadow: 0 0 44px color-mix(in srgb, var(--kb-glass-neon) 90%, transparent);
+.kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:focus-visible, :active)::before,
+.kb-glass-lit:is(:focus-visible, :active)::before {
+  content: '';
+  position: absolute;
+  inset: calc(var(--kb-control-border, 1px) * -1);
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at var(--kb-light-x, 70%) var(--kb-light-y, 40%), var(--kb-glass-lit-shine), transparent 120px),
+    linear-gradient(var(--kb-glass-lit-hi), var(--kb-glass-neon), var(--kb-glass-lit-lo));
+}
+@media (hover: hover) {
+  .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:hover)::before,
+  .kb-glass-lit:is(:hover)::before {
+    content: '';
+    position: absolute;
+    inset: calc(var(--kb-control-border, 1px) * -1);
+    z-index: -1;
+    pointer-events: none;
+    background:
+      radial-gradient(circle at var(--kb-light-x, 70%) var(--kb-light-y, 40%), var(--kb-glass-lit-shine), transparent 120px),
+      linear-gradient(var(--kb-glass-lit-hi), var(--kb-glass-neon), var(--kb-glass-lit-lo));
+  }
 }
 
+.kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:focus-visible, :active)::after,
+.kb-glass-lit:is(:focus-visible, :active)::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  z-index: -2;
+  pointer-events: none;
+  background: var(--kb-glass-bloom);
+  filter: blur(12px);
+}
+@media (hover: hover) {
+  .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:hover)::after,
+  .kb-glass-lit:is(:hover)::after {
+    content: '';
+    position: absolute;
+    inset: -2px;
+    z-index: -2;
+    pointer-events: none;
+    background: var(--kb-glass-bloom);
+    filter: blur(12px);
+  }
+}
+
+/* Pressed: the same, brighter by a step. */
+.kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):active::before,
+.kb-glass-lit:active::before {
+  background:
+    radial-gradient(circle at var(--kb-light-x, 70%) var(--kb-light-y, 40%), var(--kb-glass-lit-shine), transparent 120px),
+    linear-gradient(
+      color-mix(in srgb, var(--kb-glass-lit-hi) 72%, var(--kb-glass-text-hi)),
+      color-mix(in srgb, var(--kb-glass-neon) 72%, var(--kb-glass-text-hi)),
+      color-mix(in srgb, var(--kb-glass-lit-lo) 72%, var(--kb-glass-text-hi))
+    );
+}
+
+/* Under the high key lit is a plain neon fill with the dark ink: no shine, no bloom. */
+:root[data-kb-contrast='high'] .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:focus-visible, :active),
+:root[data-kb-contrast='high'] .kb-glass-lit:is(:focus-visible, :active) {
+  background: var(--kb-glass-neon);
+}
+@media (hover: hover) {
+  :root[data-kb-contrast='high'] .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:hover),
+  :root[data-kb-contrast='high'] .kb-glass-lit:is(:hover) {
+    background: var(--kb-glass-neon);
+  }
+}
+
+:root[data-kb-contrast='high'] .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:focus-visible, :active)::before,
+:root[data-kb-contrast='high'] .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:focus-visible, :active)::after,
+:root[data-kb-contrast='high'] .kb-glass-lit:is(:focus-visible, :active)::before,
+:root[data-kb-contrast='high'] .kb-glass-lit:is(:focus-visible, :active)::after {
+  display: none;
+}
+@media (hover: hover) {
+  :root[data-kb-contrast='high'] .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:hover)::before,
+  :root[data-kb-contrast='high'] .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:hover)::after,
+  :root[data-kb-contrast='high'] .kb-glass-lit:is(:hover)::before,
+  :root[data-kb-contrast='high'] .kb-glass-lit:is(:hover)::after {
+    display: none;
+  }
+}
+
+/*
+ * Forced colors: the system's highlight, with no shine and no bloom; and no spill on the title slab, which is its own background that forced colors would draw over the system's Canvas (the pane's face and edge are Canvas and CanvasText, base.css).
+ * The fill and the ink are !important, as base.css's forced rules are: the high key's rules above (`:root[data-kb-contrast='high'] ...`) are more specific than these and would
+ * otherwise win the cascade, leaving the neon, which forced colors turns to Canvas, under the highlight's text color.
+ */
+@media (forced-colors: active) {
+  .kb-page-head-slab { background: none; }
+
+  .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:focus-visible, :active),
+  .kb-glass-lit:is(:focus-visible, :active) {
+    background: Highlight !important;
+    color: HighlightText !important;
+  }
+  @media (hover: hover) {
+    .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:hover),
+    .kb-glass-lit:is(:hover) {
+      background: Highlight !important;
+      color: HighlightText !important;
+    }
+  }
+
+  .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:focus-visible, :active)::before,
+  .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:focus-visible, :active)::after,
+  .kb-glass-lit:is(:focus-visible, :active)::before,
+  .kb-glass-lit:is(:focus-visible, :active)::after {
+    display: none;
+  }
+  @media (hover: hover) {
+    .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:hover)::before,
+    .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:hover)::after,
+    .kb-glass-lit:is(:hover)::before,
+    .kb-glass-lit:is(:hover)::after {
+      display: none;
+    }
+  }
+}
+
+/*
+ * Forced colors, a lit tab that is the current one (tabs.css): its bar is the system highlight at rest, which is the lit fill's own color, so a lit one
+ * takes the highlight's text color and stays a mark on the fill. The lit state keeps the bar in every key; in the others it is the tab's ink (`currentColor`).
+ */
+@media (forced-colors: active) {
+  .kb-glass-lit:is(:focus-visible, :active) > .kb-glass-tab-bar {
+    background: HighlightText;
+  }
+  @media (hover: hover) {
+    .kb-glass-lit:is(:hover) > .kb-glass-tab-bar {
+      background: HighlightText;
+    }
+  }
+}
+
+/* A disabled control takes the neon edge on its dash and keeps its not-allowed cursor, so it reads as waiting, not as pressable. */
 .kb-glass-button:disabled:hover,
 .kb-glass-button[aria-disabled='true']:hover {
   border-color: var(--kb-glass-neon);
-  background: transparent;
+  background: none;
   box-shadow: none;
 }
 
@@ -222,14 +539,16 @@
 
 /*
  * A control that cannot be pressed yet is drawn as the glass draws a Turn that opens later: the
- * waiting token for the words on a dashed edge, never translucent. The edge is text-hi at full
- * strength, which is what reaches 3:1 on the brightest smoke (see the secondary kind); the dash and
- * the words' color are what set it apart from an enabled control.
+ * waiting token for the words on a dashed edge, with no fill. The standard exempts a disabled control from
+ * contrast (border-contrast.ts), so the edge is not held to a ratio; the dash and the words' color are what set
+ * it apart from an enabled control.
  */
 .kb-glass-button:disabled,
 .kb-glass-button[aria-disabled='true'] {
   border: 1px dashed var(--kb-glass-text-hi);
-  background: transparent;
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   color: var(--kb-glass-neon-text);
   box-shadow: none;
   cursor: not-allowed;

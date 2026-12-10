@@ -14,17 +14,23 @@
  * heading as the Settings board sets its own, and a table set as the Log board's. The page shell
  * and the menu bar are the route's (web/src/App.tsx puts it in `Page`).
  *
+ * On the parts (the glass look plan, Task 9): the table stands in a `Pane`, "Yours" and a class are `Tag`s, and each row's link is the lit state's
+ * (`kb-glass-lit`) with a hit area that is the whole row, so a row under the pointer or the keys is lit across its width (rankings.css). What a row
+ * shows and carries is what it was: the lit state is the same for every row and the marks are the player's own, drawn from the player's own rows.
+ *
  * `RankingsScreen` draws it on the season page (engine/ui/season/Season.tsx; /rankings goes there) from that page's document (`season_page`), fifty
  * to a page as the standings are. Every piece of the document is public and asked the same for every player: the page of standings, its count, the
  * season, and the reveals and announced Turns of the page's characters, the player's own among them, so the questions sent never say which rows are
  * the player's. What differs is the player's own rows (`usePlayer`), which only say what the player already knows; the last settlement is boot's.
  */
-import { useEffect, useRef, type CSSProperties } from 'react';
+import { useEffect, useRef, type MouseEvent } from 'react';
 import { rankIndex } from '../../rules/ranks.ts';
 import { dayAndTime, figure } from '../characters/format.ts';
 import { useKayfa } from '../context.tsx';
 import type { ClassReveal, Id, MyCharacter, Season, SeasonFinished, SeasonPage, SeasonResultRow, Standing, TurnAnnounced } from '../data/api.ts';
 import { PageHead } from '../glass/PageHead.tsx';
+import { Pane } from '../glass/Pane.tsx';
+import { Tag } from '../glass/Tag.tsx';
 import { shortDate } from '../postbit/dates.ts';
 import { useBoot } from '../boot.tsx';
 import { PageLinks } from '../mini.tsx';
@@ -65,10 +71,9 @@ export interface RankingsProps {
 export const PER_PAGE = 50;
 export const rankingsPage = (page: number) => (page === 1 ? '/rankings' : `/rankings?page=${page}`);
 
-/** A class's chip, in the class's own fill and ink: filled for the player's own, outlined for a public reveal. */
-function ClassChip({ cls, name, kind }: { readonly cls: string; readonly name: string; readonly kind: 'own' | 'revealed' }) {
-  const look = { '--kb-rankings-class-fill': `var(--kb-glass-class-${cls}-fill)`, '--kb-rankings-class-ink': `var(--kb-glass-class-${cls}-ink)` } as CSSProperties;
-  return <span className="kb-rankings-class kb-glass-skew-tag" data-kb-kind={kind} style={look}><span className="kb-glass-upright">{name}</span></span>;
+/** A class's tag (`Tag`), in the class's own fill and ink: filled for the player's own, outlined (rankings.css) for a public reveal, which is what a class said in public is wherever it is drawn (the season's news too, engine/ui/season/Season.tsx). */
+export function ClassChip({ cls, name, kind = 'revealed' }: { readonly cls: string; readonly name: string; readonly kind?: 'own' | 'revealed' }) {
+  return <Tag tone={{ class: cls }} {...(kind === 'revealed' ? { className: 'kb-rankings-revealed' } : {})}>{name}</Tag>;
 }
 
 function ClassCell({ own, stated, className }: { readonly own: MyCharacter | undefined; readonly stated: Statement | undefined; readonly className: (key: string) => string }) {
@@ -94,6 +99,21 @@ function FinalClassCell({ shown, className }: { readonly shown: SeasonResultRow[
       <span className="kb-rankings-when">Revealed {shortDate(f.at)}</span>
     </span>
   );
+}
+
+/**
+ * A press on a row opens its character where the name's link is not what was pressed (#1496: the name is the link, and the row's other
+ * cells are text a reader can select and copy). It is the link's own click, so the move is the link's: the same navigation, and the
+ * same wait shown. It does not answer a press that ends a text selection in the row (a drag across its cells), a modifier-click or
+ * another button (the browser's, and only the link offers them), or a press on something that answers for itself. The keyboard is
+ * unchanged: the link is the row's one tab stop, and the row is no new one.
+ */
+function openFromRow(e: MouseEvent<HTMLTableRowElement>) {
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  if (e.target instanceof Element && e.target.closest('a, button, input, select, textarea, label')) return;
+  const selection = window.getSelection();
+  if (selection && !selection.isCollapsed && selection.rangeCount > 0 && selection.getRangeAt(0).intersectsNode(e.currentTarget)) return;
+  e.currentTarget.querySelector<HTMLAnchorElement>('a.kb-rankings-link')?.click();
 }
 
 /** A row's place: its number, or a dash read as "Unplaced" where it stands at 0 or below (#492), as the class column reads "Not revealed". */
@@ -171,7 +191,7 @@ export function Rankings({ season, settledAt, standings, reveals, turns, mine, t
         : (
           <>
           {done?.absent && <CalmRegion as="p" className="kb-rankings-empty">{`That character has no row in Season ${done.season.number}'s final standings.`}</CalmRegion>}
-          <CalmRegion className="kb-rankings-board">
+          <Pane className="kb-rankings-board">
             <table className="kb-rankings-table" role="table">
               <caption className="kb-visually-hidden">{done ? `Season ${done.season.number} final standings` : season ? `Season ${season.number} rankings` : 'Rankings'}, highest standing first</caption>
               <thead role="rowgroup">
@@ -189,12 +209,12 @@ export function Rankings({ season, settledAt, standings, reveals, turns, mine, t
                   const rank = instance.ranks[rankIndex(instance.ranks, s.standing)]?.name ?? '';
                   const marked = done !== null && done.highlight === s.character;
                   return (
-                    <tr key={s.character} role="row" data-kb-own={mineHere ? '' : undefined} data-kb-highlight={marked ? '' : undefined} aria-current={marked ? 'true' : undefined}>
+                    <tr key={s.character} role="row" onClick={openFromRow} data-kb-lit-host="" data-kb-own={mineHere ? '' : undefined} data-kb-highlight={marked ? '' : undefined} aria-current={marked ? 'true' : undefined}>
                       <td role="cell" className="kb-rankings-place kb-num"><PlaceCell place={s.place} /></td>
                       <th scope="row" role="rowheader" className="kb-rankings-name">
-                        <Link to={`/c/${encodeURIComponent(s.character)}`}>{s.name}</Link>
+                        <Link className="kb-glass-lit kb-rankings-link" to={`/c/${encodeURIComponent(s.character)}`}>{s.name}</Link>
                         {marked && <span className="kb-visually-hidden"> (the character you followed)</span>}
-                        {mineHere && <> <span className="kb-rankings-yours kb-glass-skew-tag"><span className="kb-glass-upright">Yours</span></span></>}
+                        {mineHere && <> <Tag tone="yours" className="kb-rankings-yours">Yours</Tag></>}
                       </th>
                       <td role="cell" className="kb-rankings-rank">{rank}</td>
                       <td role="cell" className="kb-rankings-num kb-rankings-standing kb-num">{figure(s.standing)}</td>
@@ -206,7 +226,7 @@ export function Rankings({ season, settledAt, standings, reveals, turns, mine, t
                 })}
               </tbody>
             </table>
-          </CalmRegion>
+          </Pane>
           </>
         )}
       {(pages > 1 || page > pages) && (

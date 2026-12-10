@@ -4,7 +4,7 @@
  * as its player made it public. Its requests are the same for every player but the own-row read,
  * so nothing it asks for or shows is computed from another player's private rows.
  */
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { useLayoutEffect, useState } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { usePlayer } from '../player.tsx';
@@ -465,7 +465,7 @@ describe('Rankings', () => {
     function Probe() {
       const { account } = usePlayer().session;
       useLayoutEffect(() => {
-        if (account === w.other) painted.push([...document.querySelectorAll('.kb-rankings-yours, .kb-rankings-class[data-kb-kind="own"]')].map((el) => el.closest('tr')?.querySelector('a')?.textContent ?? ''));
+        if (account === w.other) painted.push([...document.querySelectorAll('[data-kb-tone="yours"], .kb-rankings-table [data-kb-tone="class"]:not(.kb-rankings-revealed)')].map((el) => el.closest('tr')?.querySelector('a')?.textContent ?? ''));
       });
       return null;
     }
@@ -517,5 +517,210 @@ describe('Rankings', () => {
     fake.signInAs(null);
     renderIn(fake, <RankingsScreen />, { path: '/rankings' });
     expect(await screen.findByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/sign-in');
+  });
+});
+
+/*
+ * Rankings on the parts (the glass look plan, Task 9; the glass language design, sections 8 and 9): the standings stand in a `Pane`, a row's link
+ * is the lit state's (`kb-glass-lit`), "Yours" and a class's chip are `Tag`s, and a row under the pointer or the keys is lit across its whole width,
+ * its tags inverted as the reference board draws them. Nothing a row shows or carries is new: the markup of the player's row differs from another's
+ * only by the marks the page has always drawn for it.
+ */
+describe('Rankings on the parts', () => {
+  const sheet = () => readFileSync('engine/ui/rankings/rankings.css', 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '');
+
+  test('the standings stand in a pane', async () => {
+    const w = world();
+    w.fake.signInAs(w.me);
+    renderIn(w.fake, <RankingsScreen />, { path: '/rankings' });
+    const table = await screen.findByRole('table');
+    const pane = table.closest('.kb-glass-pane');
+    expect(pane).not.toBeNull();
+    expect(pane).toHaveAttribute('data-kb-pane', 'pane');
+    expect(pane).toHaveClass('kb-rankings-board');
+  });
+
+  test('each row\'s link is lit by the lit state, and the name is all it holds: nothing stretched over the row', async () => {
+    const w = world();
+    w.fake.signInAs(w.me);
+    renderIn(w.fake, <RankingsScreen />, { path: '/rankings' });
+    await screen.findByRole('table');
+    for (const row of bodyRows()) {
+      const link = within(row).getByRole('link');
+      expect(link).toHaveClass('kb-glass-lit', 'kb-rankings-link');
+      expect(link.querySelector('.kb-rankings-hit')).toBeNull();
+      expect(link.children).toHaveLength(0);
+      expect(row.querySelectorAll('a')).toHaveLength(1);
+      /* The other cells are not inside the link, so they are text a reader can select. */
+      for (const cell of row.querySelectorAll('td')) expect(cell.closest('a')).toBeNull();
+    }
+  });
+
+  describe('a press elsewhere on the row (#1496: the name is the link)', () => {
+    const open = async () => {
+      const w = world();
+      w.fake.signInAs(w.me);
+      const user = userEvent.setup();
+      renderIn(w.fake, <><RankingsScreen /><Where /></>, { path: '/rankings' });
+      await screen.findByRole('table');
+      const row = rowOf('Gloomba');
+      return { user, row, to: within(row).getByRole('link').getAttribute('href')! };
+    };
+    const where = () => screen.getByTestId('where').textContent;
+    afterEach(() => { window.getSelection()?.removeAllRanges(); });
+
+    test('opens the character, as the name\'s link does', async () => {
+      const { user, row, to } = await open();
+      await user.click(row.querySelector('td.kb-rankings-place')!);
+      await waitFor(() => expect(where()).toBe(to));
+    });
+
+    test('opens it from the standing and the class cells too', async () => {
+      const { user, row, to } = await open();
+      await user.click(row.querySelector('td.kb-rankings-standing')!);
+      await waitFor(() => expect(where()).toBe(to));
+      await goTo('/rankings');
+      await waitFor(() => expect(where()).toBe('/rankings'));
+      await user.click(rowOf('Gloomba').querySelector('td.kb-rankings-cls')!);
+      await waitFor(() => expect(where()).toBe(to));
+    });
+
+    test('does not open the character when the press ends a text selection', async () => {
+      const { row } = await open();
+      const cell = row.querySelector('td.kb-rankings-standing')!;
+      window.getSelection()!.selectAllChildren(cell);
+      expect(window.getSelection()!.toString()).not.toBe('');
+      fireEvent.click(cell);
+      expect(where()).toBe('/rankings');
+    });
+
+    test('a selection standing in another row does not hold this row\'s press back', async () => {
+      const { user, row, to } = await open();
+      window.getSelection()!.selectAllChildren(rowOf('Spritey').querySelector('td.kb-rankings-standing')!);
+      await user.click(row.querySelector('td.kb-rankings-place')!);
+      await waitFor(() => expect(where()).toBe(to));
+    });
+
+    test('does not open on a modifier-click or a press of another button elsewhere on the row; the link keeps its own', async () => {
+      const { row } = await open();
+      const cell = row.querySelector('td.kb-rankings-place')!;
+      for (const init of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }, { button: 2 }]) fireEvent.click(cell, init);
+      expect(where()).toBe('/rankings');
+      /* On the link a modified click is the browser's: the link does not navigate in place, and the row does not add a second move. */
+      const link = within(row).getByRole('link');
+      expect(fireEvent.click(link, { ctrlKey: true })).toBe(true);
+      expect(where()).toBe('/rankings');
+    });
+
+    test('the link\'s own click is the link\'s alone: one move, and the row adds none', async () => {
+      const { user, row, to } = await open();
+      const push = vi.spyOn(window.history, 'pushState');
+      await user.click(within(row).getByRole('link'));
+      await waitFor(() => expect(where()).toBe(to));
+      expect(push.mock.calls.filter(([, , url]) => String(url) === to)).toHaveLength(1);
+    });
+
+    test('keyboard is unchanged: the link is the row\'s one tab stop, and the row is no new focusable', async () => {
+      const { user, row } = await open();
+      expect(row).not.toHaveAttribute('tabindex');
+      expect(row.querySelectorAll('[tabindex], button, input, select, textarea, a[href]')).toHaveLength(1);
+      await user.tab();
+      expect(within(rowOf('Spritey')).getByRole('link')).toHaveFocus();
+    });
+  });
+
+  test('"Yours" is a Tag, and stays in the accessible name of the row header where it was', async () => {
+    const w = world();
+    w.fake.signInAs(w.me);
+    renderIn(w.fake, <RankingsScreen />, { path: '/rankings' });
+    await screen.findByRole('table');
+    const header = await within(rowOf('Pipewrench')).findByRole('rowheader', { name: 'Pipewrench Yours' });
+    const yours = within(header).getByText('Yours').closest('.kb-glass-tag');
+    expect(yours).toHaveAttribute('data-kb-tone', 'yours');
+    expect(yours).toHaveClass('kb-glass-skew-tag');
+    expect(header.querySelector('.kb-glass-lit')).toBe(within(header).getByRole('link'));
+    expect(screen.getAllByText('Yours')).toHaveLength(1);
+  });
+
+  test('the player\'s own class is a filled class Tag, and a public reveal is the same Tag drawn as an outline', async () => {
+    const w = world();
+    w.fake.signInAs(w.me);
+    renderIn(w.fake, <RankingsScreen />, { path: '/rankings' });
+    await screen.findByRole('table');
+    await within(rowOf('Pipewrench')).findByText('Yours');
+    const own = within(rowOf('Pipewrench')).getByText('Heel').closest('.kb-glass-tag')!;
+    expect(own).toHaveAttribute('data-kb-tone', 'class');
+    expect(own).not.toHaveClass('kb-rankings-revealed');
+    expect(own.getAttribute('style')).toContain('--kb-glass-class-heel-fill');
+    const said = within(rowOf('Gloomba')).getByText('Heel').closest('.kb-glass-tag')!;
+    expect(said).toHaveAttribute('data-kb-tone', 'class');
+    expect(said).toHaveClass('kb-rankings-revealed');
+  });
+
+  test('a row carries the same markup whoever owns it: the marks the page has always drawn for the player\'s own are all that differ', async () => {
+    const w = world();
+    w.fake.signInAs(w.me);
+    renderIn(w.fake, <RankingsScreen />, { path: '/rankings' });
+    await screen.findByRole('table');
+    await within(rowOf('Pipewrench')).findByText('Yours');
+    const shape = (row: HTMLElement) => {
+      const own = row.hasAttribute('data-kb-own');
+      const clone = row.cloneNode(true) as HTMLElement;
+      /* What a row has always drawn for the player's own: its mark on the row, "Yours", and the chip of its class. */
+      clone.removeAttribute('data-kb-own');
+      clone.querySelectorAll('[data-kb-tone="yours"]').forEach((el) => el.remove());
+      clone.querySelectorAll('.kb-glass-tag').forEach((el) => el.remove());
+      clone.querySelectorAll('.kb-rankings-stated, .kb-rankings-cls > *').forEach((el) => el.remove());
+      return { own, html: clone.outerHTML.replace(/>[^<]*</gu, '><').replace(/\s+/gu, ' ') };
+    };
+    const rows = bodyRows().map(shape);
+    expect(rows.some((r) => r.own)).toBe(true);
+    expect(rows.some((r) => !r.own)).toBe(true);
+    expect(new Set(rows.map((r) => r.html.replace(/ href="[^"]*"/gu, ''))).size).toBe(1);
+  });
+
+  test('every row names itself the light\'s host, so the light is written into the row the fill is the row\'s', async () => {
+    const w = world();
+    w.fake.signInAs(w.me);
+    renderIn(w.fake, <RankingsScreen />, { path: '/rankings' });
+    await screen.findByRole('table');
+    for (const row of bodyRows()) expect(row).toHaveAttribute('data-kb-lit-host');
+  });
+
+  test('a row under the pointer or the keys is lit across the row, on the link\'s own lit state, and its tags are inverted', () => {
+    const css = sheet();
+    const squash = (x: string) => x.replace(/\s+/gu, ' ').trim();
+    const decls = (selector: string) => {
+      const out: string[] = [];
+      for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/gu)) if (m[1]!.split(/,(?![^(]*\))/u).map(squash).includes(selector)) out.push(squash(m[2]!));
+      return out;
+    };
+    const keys = '.kb-rankings-table tbody > tr:has(.kb-rankings-link:is(:focus-visible, :active))';
+    /* Any part of the row under the pointer lights it, not only the name: the row's own hover. */
+    const pointer = '.kb-rankings-table tbody > tr:hover';
+    const row = '.kb-rankings-table tbody > tr';
+    /* The lit way is the link's own: each of the keys, a press and a pointer that hovers (and only there: the pointer's rule is inside the hover media) turns the one switch on, and nothing else. */
+    expect(decls(keys)).toEqual(['--kb-row-lit: ;']);
+    expect(css).toMatch(new RegExp(`@media \\(hover: hover\\) \\{\\s*${pointer.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')} \\{`, 'u'));
+    expect(decls(pointer)).toEqual(decls(keys));
+    /* What the switch lights is written once, on the row: the fill with the light's highlight on it, the bloom, the dark ink and the tags' inversion; each begins with the switch, so none is valid on a row that is not lit. */
+    const lit = decls(row).join(' ');
+    expect(lit).toMatch(/--kb-row-fill: var\(--kb-row-lit\) radial-gradient\(circle at calc\(var\(--kb-light-x\) \+ var\(--kb-rankings-reach\)\) var\(--kb-light-y\), var\(--kb-glass-lit-shine\), transparent \d+px\), linear-gradient\(var\(--kb-glass-lit-hi\), var\(--kb-glass-neon\), var\(--kb-glass-lit-lo\)\)/u);
+    for (const p of ['--kb-row-bloom: var(--kb-row-lit) var(--kb-glass-bloom)', '--kb-row-ink: var(--kb-row-lit) var(--kb-glass-ink-neon)', '--kb-row-rule: var(--kb-row-lit) transparent', '--kb-row-tag: var(--kb-row-lit) var(--kb-glass-ink-neon)', '--kb-row-tag-ink: var(--kb-row-lit) var(--kb-glass-neon-text)']) expect(lit).toContain(p);
+    /* The pseudo-elements are on every row (the columns never move under the pointer, e2e/rankings-lit.spec.ts): the fill is the row's `::after`, skewed with its corners cut and reaching the reach past the row; the bloom is the row header's, which the fill's clip would otherwise cut; and the row's `::before` is nothing, which a browser would lay out as a column ahead of the others. */
+    expect(decls(`${row}::after`).join(' ')).toMatch(/inset: 0 calc\(var\(--kb-rankings-reach\) \* -1\); z-index: -1; clip-path: polygon\(14px 0, 100% 0, calc\(100% - 14px\) 100%, 0 100%\); background: var\(--kb-row-fill\)/u);
+    expect(decls(`${row} > .kb-rankings-name::after`).join(' ')).toMatch(/inset: 12px 40px -4px; z-index: -2; background: var\(--kb-row-bloom\); filter: var\(--kb-row-lit\) blur\(22px\)/u);
+    expect(decls(`${row}::before`)).toEqual([]);
+    /* The link's own fill and bloom are not drawn; nothing is stretched over the row, so its other cells are text a reader selects (#1496). */
+    expect(decls('.kb-rankings-table .kb-rankings-link.kb-glass-lit::before')).toEqual(['content: none;']);
+    expect(decls('.kb-rankings-table .kb-rankings-link.kb-glass-lit::after')).toEqual(['content: none;']);
+    expect(css).not.toContain('kb-rankings-hit');
+    expect(decls('.kb-rankings-link')).toEqual([]);
+    /* The row is the fill's containing block, even where the browser ignores `position` on a table row (the fill is positioned, and a row that stayed static would give it the pane's box). */
+    expect(decls(row).join(' ')).toMatch(/position: relative; transform: translate\(0\)/u);
+    /* Yours is inverted (the dark ink for its fill, the neon text for its ink), a filled class tag is ringed in the dark ink, and a revealed one takes the dark ink and edge. */
+    expect(decls(".kb-rankings-table .kb-glass-tag[data-kb-tone='yours']").join(' ')).toMatch(/background: var\(--kb-row-tag, var\(--kb-glass-neon\)\); color: var\(--kb-row-tag-ink, var\(--kb-glass-ink-neon\)\)/u);
+    expect(decls(".kb-rankings-table .kb-glass-tag[data-kb-tone='class']:not(.kb-rankings-revealed)").join(' ')).toContain('box-shadow: 0 0 0 1.5px var(--kb-row-tag, transparent)');
+    expect(decls(".kb-glass-tag.kb-rankings-revealed[data-kb-tone='class']").join(' ')).toMatch(/border-color: var\(--kb-row-tag, var\(--kb-tag-fill\)\); color: var\(--kb-row-ink, var\(--kb-glass-text\)\)/u);
   });
 });
