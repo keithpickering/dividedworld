@@ -482,6 +482,7 @@ test('a bump launches the standing mushroom on the block: it rises LAUNCH² / (2
   assert.deepEqual(events.bumped, [{ col: 21, row: FLOAT_ROW }]);
   assert.ok(launched, 'it left the block');
   const ideal = LAUNCH ** 2 / (2 * GRAVITY);
+  /* Semi-implicit steps at 1/120 s undershoot the ideal apex by about LAUNCH * STEP / 2. */
   assert.ok(Math.abs(apex - top - ideal) < 0.03, `apex ${apex - top} above the block, ideal ${ideal}`);
   const b = world.mushrooms[0]!.body;
   assert.equal(b.mode, 'standing');
@@ -643,4 +644,53 @@ test('a standing mushroom over the bumped column but not with its foot on the bl
     assert.equal(world.mushrooms[0]!.body.mode, 'standing', `foot at ${y}`);
     assert.equal(world.mushrooms[0]!.body.y, y);
   }
+});
+
+test('a launched stander carries its perched rider up, which bounces at a jump\'s speed plus the carrier\'s rise when its time is up', () => {
+  const l = level(40, 5, { floats: [20, 21, 22] });
+  const rider: Mushroom = { id: 1, origin: null, perch: { on: 0, ms: SQUASH_MS }, body: { x: 20.75, y: top + BODY_H, vx: 0, vy: 0, mode: 'perched', goneMs: 0, acc: 0 } };
+  let w: World = { ...begin(l), coin: FAR, mushrooms: [onTop(0, 20.75, 'standing'), rider, bumper(2, 20.75, FLOAT_ROW - BODY_H - 0.03)], next: 3 };
+  let carried = 0;
+  let bounces = 0;
+  for (let i = 0; i < 120 && bounces === 0; i++) {
+    const s = step(w, room(l), STEP);
+    w = s.world;
+    const [c, r] = [w.mushrooms[0]!.body, w.mushrooms[1]!.body];
+    if (s.events.bounced.length) {
+      bounces++;
+      assert.deepEqual(s.events.bounced, [1]);
+      assert.equal(c.mode, 'jumping', 'the carrier is in the air');
+      assert.ok(c.vy > 0, 'and rising');
+      assert.equal(r.mode, 'jumping');
+      assert.equal(r.vy, BOUNCE + c.vy);
+    } else {
+      assert.equal(r.mode, 'perched');
+      assert.equal(r.y, c.y + BODY_H, 'rides on its top');
+      if (c.y > top) carried++;
+    }
+  }
+  assert.equal(bounces, 1);
+  assert.ok(carried > 5, `it rode the launch up for ${carried} steps`);
+});
+
+test('a launched mushroom rising into a faller\'s foot takes it on its top, which bounces once at a jump\'s speed plus the carrier\'s rise', () => {
+  const l = level(40, 5, { floats: [20, 21, 22] });
+  const faller0 = faller(1, 20.75, top + BODY_H + 0.2);
+  let w: World = { ...begin(l), coin: FAR, mushrooms: [onTop(0, 20.75, 'standing'), faller0, bumper(2, 20.75)], next: 3 };
+  let perched = false;
+  let bounces = 0;
+  for (let i = 0; i < 120; i++) {
+    const s = step(w, room(l), STEP);
+    w = s.world;
+    const [c, f] = [w.mushrooms[0]!.body, w.mushrooms[1]!.body];
+    if (f.mode === 'perched') { perched = true; assert.equal(f.y, c.y + BODY_H); }
+    if (s.events.bounced.length) {
+      bounces += s.events.bounced.length;
+      assert.deepEqual(s.events.bounced, [1]);
+      assert.equal(f.vy, BOUNCE + Math.max(0, c.vy));
+      assert.ok(c.vy > 0, 'the carrier was still rising');
+    }
+  }
+  assert.ok(perched, 'it landed on the launched one');
+  assert.equal(bounces, 1, 'one bounce');
 });
