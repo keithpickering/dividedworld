@@ -118,6 +118,19 @@
   --kb-meter-hi: #fff;
   --kb-meter-dark: #404040;
   --kb-meter-fill: #0a246a;
+  /* The window's title bar and scrollbar (frame/titlebar.css, scrollbar.css): Windows 98's own colors, the same in every theme and mode, so no dark
+     block sets them (docs/plans/2026-12-10-window-titlebar-design.md, sections 2, 4 and 7). The face, its highlight, its shadow and its dark edge are
+     the bevel's four steps; the bar's default gradient is navy to light blue and its inactive one gray to face, with its words the face's own gray;
+     the active words are --kb-tb-white. The player's own two colors replace the default pair (--kb-titlebar-from and --kb-titlebar-to, set on the root). */
+  --kb-win-face: #c0c0c0;
+  --kb-win-light: #dfdfdf;
+  --kb-win-shadow: #808080;
+  --kb-win-dark: #0a0a0a;
+  --kb-titlebar-default-from: #000080;
+  --kb-titlebar-default-to: #1084d0;
+  --kb-titlebar-idle-from: #808080;
+  --kb-titlebar-idle-to: #c0c0c0;
+  --kb-titlebar-idle-words: #c0c0c0;
   /* The browser toolbar's icons and throbber (frame/Toolbar.tsx, Throbber.tsx): the 2003 look, flat saturated fills with a darker edge
      of the same hue (Back, Forward, Go and Done's green; Stop's red; Refresh's blue; the house's and magnifier handle's gold; the pale
      blue of a window or lens; the page's paper), the zone's Earth in ocean blue, and the engine's own throbber globe, meridian and ring.

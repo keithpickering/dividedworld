@@ -10,6 +10,7 @@
  * keeps its own width. (base.css's themed `*` scrollbar-color is put back to auto on the board's window for the same reason.)
  * Scrolling, keyboard scrolling and the accessibility tree are the browser's, untouched.
  */
+/* world: board */
 @supports selector(::-webkit-scrollbar) {
   :root:has(.kb-frame)::-webkit-scrollbar,
   .kb-frame ::-webkit-scrollbar {
@@ -18,26 +19,26 @@
   }
   :root:has(.kb-frame)::-webkit-scrollbar-track,
   .kb-frame ::-webkit-scrollbar-track {
-    background: #fff url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='4'%20height='4'%3E%3Crect%20width='4'%20height='4'%20fill='%23fff'/%3E%3Cpath%20d='M0%200h2v2H0zM2%202h2v2H2z'%20fill='%23c0c0c0'/%3E%3C/svg%3E") 0 0 / 4px 4px;
+    background: var(--kb-tb-white) url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='4'%20height='4'%3E%3Crect%20width='4'%20height='4'%20fill='%23fff'/%3E%3Cpath%20d='M0%200h2v2H0zM2%202h2v2H2z'%20fill='%23c0c0c0'/%3E%3C/svg%3E") 0 0 / 4px 4px;
   }
   :root:has(.kb-frame)::-webkit-scrollbar-thumb,
   .kb-frame ::-webkit-scrollbar-thumb {
-    background: #c0c0c0;
-    box-shadow: inset -1px -1px #0a0a0a, inset 1px 1px #fff, inset -2px -2px #808080, inset 2px 2px #dfdfdf;
+    background: var(--kb-win-face);
+    box-shadow: inset -1px -1px var(--kb-win-dark), inset 1px 1px var(--kb-tb-white), inset -2px -2px var(--kb-win-shadow), inset 2px 2px var(--kb-win-light);
   }
   :root:has(.kb-frame)::-webkit-scrollbar-corner,
   .kb-frame ::-webkit-scrollbar-corner {
-    background: #c0c0c0;
+    background: var(--kb-win-face);
   }
   :root:has(.kb-frame)::-webkit-scrollbar-button,
   .kb-frame ::-webkit-scrollbar-button {
     display: block;
     width: 16px;
     height: 16px;
-    background-color: #c0c0c0;
+    background-color: var(--kb-win-face);
     background-repeat: no-repeat;
     background-position: center;
-    box-shadow: inset -1px -1px #0a0a0a, inset 1px 1px #fff, inset -2px -2px #808080, inset 2px 2px #dfdfdf;
+    box-shadow: inset -1px -1px var(--kb-win-dark), inset 1px 1px var(--kb-tb-white), inset -2px -2px var(--kb-win-shadow), inset 2px 2px var(--kb-win-light);
   }
   /* Single-button bars: the start button before the track, the end button after it; the doubled ones are not drawn. */
   :root:has(.kb-frame)::-webkit-scrollbar-button:vertical:start:decrement,
@@ -63,6 +64,6 @@
 @supports not selector(::-webkit-scrollbar) {
   :root:has(.kb-frame),
   .kb-frame * {
-    scrollbar-color: #c0c0c0 #dfdfdf;
+    scrollbar-color: var(--kb-win-face) var(--kb-win-light);
   }
 }

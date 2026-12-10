@@ -6,7 +6,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { DEFAULT_TITLEBAR_FROM, DEFAULT_TITLEBAR_TO, parseStored, SPLASH_BOARD_KEY, SPLASH_TOKENS } from './stored.ts';
+import { parseStored, SPLASH_BOARD_KEY, SPLASH_TOKENS } from './stored.ts';
 
 function text(value: unknown, over: Record<string, unknown> = {}): string {
   return JSON.stringify({
@@ -100,8 +100,12 @@ test('the board flag key is the one the engine and the splash share', () => {
 });
 
 describe('the title bar\'s default colors', () => {
-  test('are the ones the real bar falls back to, so the splash and the board draw the same bar', () => {
-    const css = readFileSync(new URL('../titlebar.css', import.meta.url), 'utf8');
-    assert.match(css, new RegExp(`var\\(--kb-titlebar-from, ${DEFAULT_TITLEBAR_FROM}\\), var\\(--kb-titlebar-to, ${DEFAULT_TITLEBAR_TO}\\)`, 'u'));
+  const tokens = readFileSync(new URL('../../tokens.css', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../titlebar.css', import.meta.url), 'utf8');
+  test('are two #rrggbb tokens on the root, the splash\'s fallback and the Settings fields\' start', () => {
+    for (const name of ['--kb-titlebar-default-from', '--kb-titlebar-default-to']) assert.match(tokens, new RegExp(`${name}: #[0-9a-f]{6};`, 'u'));
+  });
+  test('are what the real bar falls back to, so the splash and the board draw the same bar', () => {
+    assert.match(css, /var\(--kb-titlebar-from, var\(--kb-titlebar-default-from\)\), var\(--kb-titlebar-to, var\(--kb-titlebar-default-to\)\)/u);
   });
 });

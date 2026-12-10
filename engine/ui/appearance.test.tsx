@@ -250,9 +250,13 @@ describe('remembering the splash colors once the theme is on', () => {
     document.querySelector('link#kb-theme')?.remove();
     localStorage.clear();
     SPLASH_TOKENS.forEach((t, i) => root.style.setProperty(t, colors[i]!));
+    root.style.setProperty('--kb-titlebar-default-from', '#000080');
+    root.style.setProperty('--kb-titlebar-default-to', '#1084d0');
   };
   afterEach(() => {
     SPLASH_TOKENS.forEach((t) => root.style.removeProperty(t));
+    root.style.removeProperty('--kb-titlebar-default-from');
+    root.style.removeProperty('--kb-titlebar-default-to');
     localStorage.clear();
     vi.restoreAllMocks();
   });

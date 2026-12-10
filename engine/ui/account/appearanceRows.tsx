@@ -10,7 +10,7 @@ import { useSound, useWarmSounds } from '../audio/sound.ts';
 import type { SoundBus } from '../audio/types.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { TitleBar } from '../frame/TitleBar.tsx';
-import { DEFAULT_TITLEBAR_FROM, DEFAULT_TITLEBAR_TO } from '../frame/splash/stored.ts';
+import { titlebarDefaults } from '../frame/titlebar-colors.ts';
 import { useShownTitle } from '../title.ts';
 import { allowTilt, subscribeTilt, tiltAskFailed, tiltState, tiltSupported, watchTilt, type TiltState } from '../shine/tilt.ts';
 import './account.css';
@@ -232,8 +232,9 @@ export function TitleBarRow({ from, to, onFrom, onTo, onDefault }: {
 }) {
   const id = useId();
   const title = useShownTitle();
-  const [shown, setShown] = useState({ from: from ?? DEFAULT_TITLEBAR_FROM, to: to ?? DEFAULT_TITLEBAR_TO });
-  useEffect(() => { setShown({ from: from ?? DEFAULT_TITLEBAR_FROM, to: to ?? DEFAULT_TITLEBAR_TO }); }, [from, to]);
+  const colors = () => { const d = titlebarDefaults(); return { from: from ?? d.from, to: to ?? d.to }; };
+  const [shown, setShown] = useState(colors);
+  useEffect(() => { setShown(colors()); }, [from, to]);
   const left = useRef<HTMLInputElement>(null);
   const right = useRef<HTMLInputElement>(null);
   const latest = useRef({ onFrom, onTo });

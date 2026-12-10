@@ -26,15 +26,15 @@
   color-scheme: light;
   user-select: none;
   /* The gradient is the strip inside the bevel, painted on the row itself. */
-  background-image: linear-gradient(to right, var(--kb-titlebar-from, #000080), var(--kb-titlebar-to, #1084d0));
+  background-image: linear-gradient(to right, var(--kb-titlebar-from, var(--kb-titlebar-default-from)), var(--kb-titlebar-to, var(--kb-titlebar-default-to)));
   background-origin: content-box;
   background-clip: content-box;
-  --kb-titlebar-words: #fff;
+  --kb-titlebar-words: var(--kb-tb-white);
 }
 .kb-titlebar * { box-sizing: border-box; }
 .kb-titlebar[data-kb-active='false'] {
-  background-image: linear-gradient(to right, #808080, #c0c0c0);
-  --kb-titlebar-words: #c0c0c0;
+  background-image: linear-gradient(to right, var(--kb-titlebar-idle-from), var(--kb-titlebar-idle-to));
+  --kb-titlebar-words: var(--kb-titlebar-idle-words);
 }
 .kb-titlebar-icon { flex: none; width: 16px; height: 16px; image-rendering: pixelated; }
 .kb-titlebar-title { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: bold; color: var(--kb-titlebar-words); }

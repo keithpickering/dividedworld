@@ -131,6 +131,8 @@ describe('Settings, as board 11 draws it', () => {
 
   describe('the Title bar row', () => {
     const board = '/settings?section=board';
+    beforeEach(() => { document.documentElement.style.setProperty('--kb-titlebar-default-from', '#000080'); document.documentElement.style.setProperty('--kb-titlebar-default-to', '#1084d0'); });
+    afterEach(() => { document.documentElement.style.removeProperty('--kb-titlebar-default-from'); document.documentElement.style.removeProperty('--kb-titlebar-default-to'); });
     const fieldset = async () => screen.findByRole('group', { name: 'Title bar' });
 
     test('is a fieldset after the mode, with its sentence, two color fields at the default colors, a preview and a spent default button', async () => {
