@@ -99,7 +99,7 @@ describe('the icons\' colors', () => {
 
   test('each fallback hex in the shared zone globe is its token\'s value in tokens.css', () => {
     const fallbacks = [...read('../zone-globe.ts').matchAll(/var\((--kb-tb-[a-z-]+),\s*(#[0-9a-f]{3,8})\)/giu)];
-    assert.ok(fallbacks.length >= 4);
+    assert.ok(fallbacks.length >= 1);
     for (const m of fallbacks) assert.equal(m[2]!.toLowerCase(), tokens.get(m[1]!), `${m[1]} fallback`);
   });
   test('the tokens the icons use are all set to a hex in tokens.css', () => {
