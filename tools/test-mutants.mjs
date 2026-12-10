@@ -275,6 +275,13 @@ try {
   const oddRed = await checkMutants({ base: odd.base, root: odd.dir, log: () => {} });
   check('poison: a file named "é age.ts" is not skipped: its survivor is named', !oddRed.ok && oddRed.survivors.map((s) => s.key).join() === 'engine/mutants/é age.ts:2:10 EqualityOperator', JSON.stringify(oddRed));
 
+  /* The CLI says why it failed: a refused answer line is printed, never a bare exit 1 (PR #1511's first mutation run
+     failed in 0.1 s with no output, on a prose line under the heading). */
+  const badAnswers = path.join(scratch, 'bad-answers.md');
+  fs.writeFileSync(badAnswers, '## Equivalent mutants\n\nNone: this PR changes no TypeScript.\n');
+  const said = spawnSync(process.execPath, [path.join(here, 'tools/check-mutants.mjs'), '--base', odd.base, '--answers', badAnswers], { cwd: odd.dir, encoding: 'utf8' });
+  check('poison: a refused answer line exits 1 and says why', said.status === 1 && /PROBLEM .*path:line:column mutator/.test(said.stdout + said.stderr), JSON.stringify({ status: said.status, stdout: said.stdout, stderr: said.stderr }));
+
   /* A signal during a run: exit code, the scratch directory, and the process group. */
   const hang = repoWith('hang', 'weak.test.ts');
   fs.writeFileSync(path.join(hang.dir, 'engine/mutants/weak.test.ts'), "import test from 'node:test';\nimport fs from 'node:fs';\ntest('hangs', async () => {\n  fs.writeFileSync(process.env.MUTANTS_HANG_FILE!, String(process.pid));\n  await new Promise(() => setInterval(() => {}, 1000));\n});\n");

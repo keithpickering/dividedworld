@@ -276,7 +276,12 @@ export function strykerConfig({ runner, mutate, tests, scratch, name }) {
  * @param {{ base: string, answersText?: string, root?: string, log?: (line: string) => void }} o
  */
 export async function checkMutants({ base, answersText = '', root = ROOT, log = console.log }) {
-  const fail = (...problems) => ({ ok: false, survivors: [], stale: [], problems });
+  /* An early refusal is logged like any other problem: a check that fails without saying why sends its reader to the
+     source to find out (PR #1511's first mutation run exited 1 in 0.1 s with no output). */
+  const fail = (...problems) => {
+    for (const p of problems) log(`  PROBLEM   ${p}`);
+    return { ok: false, survivors: [], stale: [], problems };
+  };
   let given;
   try { given = answers(answersText); } catch (e) { return fail(e.message); }
 
