@@ -37,10 +37,16 @@ body {
   color: var(--kb-selection-fg);
 }
 
-/* Not on a board page: there the scrollbar is Windows 95's (frame/scrollbar.css), and Chromium ignores ::-webkit-scrollbar wherever scrollbar-color is set. */
-:root:not(:has(.kb-frame)),
-:root:not(:has(.kb-frame)) * {
+* {
   scrollbar-color: var(--kb-scrollbar-thumb) var(--kb-scrollbar-track);
+}
+
+/* The board's window draws Windows 95's scrollbar (frame/scrollbar.css), and Chromium ignores ::-webkit-scrollbar
+   wherever scrollbar-color is set, so the document's own bar on a board page and every box inside .kb-frame are put
+   back to auto. The glass laid over the body (a float, an overlay) keeps its themed colors. Zero specificity, after the
+   rule above, so this beats only that rule and a box's own rule still wins. */
+:where(:root:has(.kb-frame), .kb-frame, .kb-frame *) {
+  scrollbar-color: auto;
 }
 
 p {

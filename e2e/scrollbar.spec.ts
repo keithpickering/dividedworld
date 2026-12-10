@@ -19,12 +19,12 @@ async function browserDefault(page: Page): Promise<number> {
   return barWidth(page);
 }
 
-test('a board page draws the 16px scrollbar', async ({ page }) => {
+test('a board page draws the 16px scrollbar', async ({ page }, testInfo) => {
   await page.goto('/b/general');
   await expect(page.locator('.kb-frame')).toBeVisible();
   await page.evaluate(() => { document.body.style.minHeight = '4000px'; });
   expect(await barWidth(page)).toBe(16);
-  await page.screenshot({ path: '/tmp/claude-0/s/328815610819/scratchpad/scrollbar.png', clip: { x: 1000 - 120, y: 0, width: 120, height: 500 } });
+  await page.screenshot({ path: testInfo.outputPath('scrollbar.png'), clip: { x: 1000 - 120, y: 0, width: 120, height: 500 } });
 });
 
 test('a glass page keeps the browser default scrollbar', async ({ page }) => {
@@ -33,4 +33,17 @@ test('a glass page keeps the browser default scrollbar', async ({ page }) => {
   await expect(page.locator('.kb-frame')).toHaveCount(0);
   await page.evaluate(() => { document.body.style.minHeight = '4000px'; });
   expect(await barWidth(page)).toBe(dflt);
+});
+
+test('on a board page the glass laid over the body keeps its themed colors, and the frame leaves them', async ({ page }) => {
+  await page.goto('/b/general');
+  await expect(page.locator('.kb-frame')).toBeVisible();
+  const colors = await page.evaluate(() => {
+    const outside = document.body.appendChild(document.createElement('div'));
+    const inside = document.querySelector('.kb-frame')!.appendChild(document.createElement('div'));
+    return [getComputedStyle(outside).scrollbarColor, getComputedStyle(inside).scrollbarColor, getComputedStyle(document.documentElement).scrollbarColor];
+  });
+  expect(colors[0]).not.toBe('auto');
+  expect(colors[1]).toBe('auto');
+  expect(colors[2]).toBe('auto');
 });
