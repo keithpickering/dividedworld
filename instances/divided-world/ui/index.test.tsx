@@ -984,8 +984,8 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
       ...Object.keys(instanceUi.glass.measures).map((m) => `--kb-glass-measure-${m}`),
     ]);
     const swap = (n: string) => swapped.has(n);
-    /* A name tokens.css composes from other tokens and no instance gives a value for (the focus ring, from the mark line and the text color) is declared there and never written. */
-    const composed = new Set(['--kb-glass-focus']);
+    /* A name tokens.css composes from other tokens and no instance gives a value for (the focus ring, from the mark line and the text color; the top light's envelope and veil stops, from the ground and the curve) is declared there and never written. */
+    const composed = new Set(['--kb-glass-focus', ...[1, 2, 3, 4].flatMap((n) => [`--kb-glass-envelope-${n}`, `--kb-glass-veil-${n}`])]);
     const declaredAll = [...css.matchAll(/(--kb-(?:glass|motion)-[\w-]+)\s*:/g)].map((m) => m[1]!).filter((n) => !composed.has(n)).sort();
     const declared = declaredAll.filter((n) => !swap(n));
     expect([...new Set(declaredAll.filter(swap))].sort(), 'the swapped names tokens.css declares').toEqual([...swapped].sort());
