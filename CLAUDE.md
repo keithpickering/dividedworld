@@ -125,7 +125,9 @@ A website aims at no friction; a game balances usability against difficulty, and
 followed to the letter, leads a game to no difficulty at all. So reading, posting, navigating, settings and the log
 meet the usual standards: contrast, focus, keyboard and labels. The site's name and tagline on the masthead are
 decorative text, held to no contrast ratio: a reader who cannot make them out loses only the name of the site they
-already know they are on, so a theme may letter them as its look asks. Everything else on the masthead (its focus
+already know they are on, so a theme may letter them as its look asks. The board's title bar's words are decorative
+text too: they repeat the page's title, which the browser's tab and a screen reader already give, so a player's two
+colors are held to no ratio; its buttons hold as the rest of the forum does. Everything else on the masthead (its focus
 ring, its loading status, its search) holds as the rest of the forum does. A card or a game effect that is meant to be tough to
 get through has an accessible path that takes about as long and costs about as much as the one it replaces: Whoops!'s
 wash control is timed like a scrub, and reduced motion makes Stick Around's snap-back instant, but it still snaps back.
