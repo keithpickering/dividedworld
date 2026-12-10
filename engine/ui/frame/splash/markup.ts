@@ -3,7 +3,7 @@
  * No style attribute, <style> or <script> here: the page's policy would block them, so the look is splash.css and the work is the
  * splash script. The progressbar has no value: it says the page is loading, never how far.
  *
- * It holds two layouts, and splash.css shows one: the centered meter, and the toolbar's (div.kb-splash-tb, shown under
+ * It holds two layouts, and splash.css shows one: the centered meter, and the toolbar's, with the title bar above it (div.kb-splash-titlebar, then div.kb-splash-tb, shown under
  * html.kb-splash-board, docs/plans/2026-12-06-browser-toolbar-design.md, section 4), drawn in the real toolbar's place and size so
  * nothing moves at the hand-off. Its parts are spans, not buttons: nothing in it takes focus, and all of it but the meter is
  * `aria-hidden`. Its icons are copied from engine/ui/frame/Toolbar.tsx's ICON, and its zone globe is zone-globe.ts's, the toolbar's own (React cannot come into this file, which
@@ -36,6 +36,14 @@ const GLOBE =
   '<g class="kb-splash-globe-ring"><ellipse cx="12" cy="12" rx="11" ry="4" fill="none" stroke="#ffcc33" stroke-width="1.6" transform="rotate(-25 12 12)"/>' +
   '<circle cx="2.6" cy="15.5" r="1.6" fill="#fff"/></g></svg>';
 
+/* The title bar's caption glyphs, TitleBar.tsx's own paths in black (currentColor). */
+const CAPTION = {
+  minimize: svg('<path d="M4 11h6v2H4z" fill="currentColor"/>'),
+  maximize: svg('<path d="M3 2h10v10H3zm1 2v7h8V4z" fill="currentColor" fill-rule="evenodd"/>'),
+  close: svg('<path d="M3 3h2l3 3 3-3h2v1l-3 3 3 3v1h-2L8 8l-3 3H3v-1l3-3-3-3z" fill="currentColor"/>'),
+};
+const caption = (glyph: string, extra = ''): string => `<span class="kb-splash-titlebar-btn${extra}" aria-hidden="true">${glyph}</span>`;
+
 const btn = (icon: string, extra = '', label = ''): string =>
   `<span class="kb-splash-tb-btn${extra}" aria-hidden="true">${icon}${label ? `<span class="kb-splash-tb-label">${label}</span>` : ''}</span>`;
 
@@ -47,6 +55,11 @@ export function splashHtml(globe: boolean): string {
   return `<div id="kb-splash" class="kb-splash">
   <p id="kb-splash-text" class="kb-splash-text"></p>
   <span class="kb-splash-meter" role="progressbar" aria-label="Loading the page"><span class="kb-splash-fill"></span></span>
+  <div class="kb-splash-titlebar" aria-hidden="true">
+    <img id="kb-splash-titlebar-icon" class="kb-splash-titlebar-icon" alt="" width="16" height="16" hidden>
+    <span id="kb-splash-titlebar-title" class="kb-splash-titlebar-title"></span>
+    <span class="kb-splash-titlebar-buttons">${caption(CAPTION.minimize, ' kb-splash-titlebar-off')}${caption(CAPTION.maximize, ' kb-splash-titlebar-fs')}${caption(CAPTION.close, ' kb-splash-titlebar-close')}</span>
+  </div>
   <div class="kb-splash-tb">
     <span class="kb-splash-tb-grip kb-splash-tb-hide-sm" aria-hidden="true"></span>
     ${btn(ICON.back, '', 'Back')}

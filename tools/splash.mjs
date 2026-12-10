@@ -68,19 +68,19 @@ bootSplash({
 /**
  * The markup and the saved tokens' names, from the TypeScript sources.
  * @param {boolean} [globe] whether the throbber corner draws the engine's own globe (an instance with no strip)
- * @returns {Promise<{ html: string, tokens: string[], files: string[] }>} with the source files they were read from
+ * @returns {Promise<{ html: string, tokens: string[], titlebar: string[], files: string[] }>} with the source files they were read from
  */
 async function markupAndTokens(globe = true) {
   const r = await build({
     stdin: {
-      contents: "export { splashHtml } from './markup.ts'; export { SPLASH_TOKENS } from './stored.ts';",
+      contents: "export { splashHtml } from './markup.ts'; export { SPLASH_TOKENS, DEFAULT_TITLEBAR_FROM, DEFAULT_TITLEBAR_TO } from './stored.ts';",
       resolveDir: SPLASH_DIR,
       sourcefile: 'splash-parts.ts',
     },
     ...ESBUILD, format: 'esm', platform: 'node',
   });
   const mod = await import(`data:text/javascript;base64,${Buffer.from(r.outputFiles[0].text).toString('base64')}`);
-  return { html: mod.splashHtml(globe), tokens: mod.SPLASH_TOKENS, files: inputsOf(r) };
+  return { html: mod.splashHtml(globe), tokens: mod.SPLASH_TOKENS, titlebar: [mod.DEFAULT_TITLEBAR_FROM, mod.DEFAULT_TITLEBAR_TO], files: inputsOf(r) };
 }
 
 /**
@@ -90,7 +90,7 @@ async function markupAndTokens(globe = true) {
  * @returns {Promise<{ text: string, files: string[] }>} the stylesheet and the files it was read from
  */
 async function styleSource(fallbackTheme, strip) {
-  const { tokens, files } = await markupAndTokens();
+  const { tokens, titlebar, files } = await markupAndTokens();
   const asked = [...tokens, ...Object.values(PLAIN)];
   const text = fs.readFileSync(fallbackTheme, 'utf8');
   const preview = previewOf(text, undefined, asked);
@@ -115,7 +115,7 @@ async function styleSource(fallbackTheme, strip) {
     if (!v) throw new Error(`${TOKENS_CSS}: ${t} is not set on :root`);
     return v;
   });
-  css += `:root {\n  --kb-splash-tb-paper: ${tbWhite};\n  --kb-splash-tb-ink: ${tbBlack};\n  --kb-splash-throbber-bg: ${throbberBg};\n  --kb-splash-throbber: ${throbber};\n  --kb-splash-throbber-frames: ${strip ? strip.frames : 1};\n}\n`;
+  css += `:root {\n  --kb-splash-titlebar-from: ${titlebar[0]};\n  --kb-splash-titlebar-to: ${titlebar[1]};\n  --kb-splash-tb-paper: ${tbWhite};\n  --kb-splash-tb-ink: ${tbBlack};\n  --kb-splash-throbber-bg: ${throbberBg};\n  --kb-splash-throbber: ${throbber};\n  --kb-splash-throbber-frames: ${strip ? strip.frames : 1};\n}\n`;
   return { text: css + '\n' + fs.readFileSync(CSS_FILE, 'utf8'), files: [...files, fallbackTheme, TOKENS_CSS, CSS_FILE] };
 }
 

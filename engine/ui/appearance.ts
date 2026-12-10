@@ -20,6 +20,8 @@
  * shine (engine/ui/shine/band.ts) to leave the readable band, so a card's effects use their full
  * colors (docs/plans/2026-11-08-brighter-effects-design.md).
  *
+ * The title bar's two colors (`--kb-titlebar-from` and `--kb-titlebar-to`) go on the root too, and come off when null.
+ *
  * `applyAppearance` also remembers the splash's colors (engine/ui/frame/splash/remember.ts) once the theme's stylesheet
  * is in, and again when the device changes light or dark while the mode follows the device, so the next first load's
  * splash wears them (docs/plans/2026-11-27-first-load-splash-design.md section 3).
@@ -40,6 +42,9 @@ export interface AppearancePreference {
   readonly contrast?: 'standard' | 'high';
   readonly textSize?: 100 | 125 | 150 | 200;
   readonly effects?: 'standard' | 'bright';
+  /** The title bar's two colors, `#rrggbb`; null or left out is the default (titlebar.css). */
+  readonly titlebarFrom?: string | null;
+  readonly titlebarTo?: string | null;
 }
 
 export interface Appearance {
@@ -135,6 +140,7 @@ export function applyAppearance(doc: Document, pref: AppearancePreference, theme
   effectsPref.set(root, pref.effects === 'bright' ? 'bright' : null);
   markEffects(root);
   mark(root, 'data-kb-text-size', size === null ? null : String(size));
+  applyTitleBar(root, pref);
   if (glass) applyGlass(root, glass, high ? 'high' : 'standard');
   rememberOnceLoaded(doc, link, a, fresh);
   return a;
@@ -182,6 +188,14 @@ function applyBannerArt(root: HTMLElement, art: BannerArt | null): void {
   root.style.setProperty('--kb-banner-art-still', `url(${JSON.stringify(art.still)})`);
   root.style.setProperty('--kb-banner-art-height', `${art.height}px`);
   root.style.setProperty('--kb-banner-art-clear', `${art.clear}px`);
+}
+
+/** The title bar's colors, as custom properties on the root that titlebar.css reads: through the CSSOM, and taken off when null so its defaults hold. */
+function applyTitleBar(root: HTMLElement, pref: AppearancePreference): void {
+  for (const [name, value] of [['--kb-titlebar-from', pref.titlebarFrom], ['--kb-titlebar-to', pref.titlebarTo]] as const) {
+    if (typeof value === 'string' && value !== '') root.style.setProperty(name, value);
+    else root.style.removeProperty(name);
+  }
 }
 
 /** The key of the theme on the page, as the root is marked now, or null before one is applied. */

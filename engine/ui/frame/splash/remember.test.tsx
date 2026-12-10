@@ -44,6 +44,18 @@ describe('remembering the splash colors', () => {
     expect(document.body.children.length).toBe(0);
   });
 
+  test('a write holds the title bar colors on the root, or the defaults where there are none', () => {
+    const storage = memory();
+    rememberSplash(document, appearance, storage, false);
+    expect(parseStored(storage.getItem(SPLASH_KEY))).toMatchObject({ titlebarFrom: '#000080', titlebarTo: '#1084d0' });
+    document.documentElement.style.setProperty('--kb-titlebar-from', '#ff0000');
+    document.documentElement.style.setProperty('--kb-titlebar-to', '#00ff00');
+    rememberSplash(document, appearance, storage, false);
+    document.documentElement.style.removeProperty('--kb-titlebar-from');
+    document.documentElement.style.removeProperty('--kb-titlebar-to');
+    expect(parseStored(storage.getItem(SPLASH_KEY))).toMatchObject({ titlebarFrom: '#ff0000', titlebarTo: '#00ff00' });
+  });
+
   test('a mode that follows the device is the device\'s, and not fixed', () => {
     const storage = memory();
     rememberSplash(document, appearance, storage, true);

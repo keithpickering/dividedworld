@@ -129,6 +129,62 @@ describe('Settings, as board 11 draws it', () => {
     await persists(w, 'Motion', 'Off', { motion: 'reduce' }, ['data-kb-motion', 'reduce']);
   });
 
+  describe('the Title bar row', () => {
+    const board = '/settings?section=board';
+    const fieldset = async () => screen.findByRole('group', { name: 'Title bar' });
+
+    test('is a fieldset after the mode, with its sentence, two color fields at the default colors, a preview and a spent default button', async () => {
+      open(world().fake, board);
+      const set = await fieldset();
+      expect(within(set).getByText('The colors of the bar across the top of the board.')).toBeInTheDocument();
+      expect(within(set).getByLabelText('Left')).toHaveValue('#000080');
+      expect(within(set).getByLabelText('Right')).toHaveValue('#1084d0');
+      expect(within(set).getByLabelText('Left')).toHaveAttribute('type', 'color');
+      expect(within(set).getByRole('button', { name: 'Use the default colors' })).toHaveAttribute('aria-disabled', 'true');
+      const mode = screen.getByRole('radiogroup', { name: 'Mode' });
+      expect(mode.compareDocumentPosition(set) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    test('the preview is the page\'s title bar, hidden from a screen reader and out of the tab order', async () => {
+      open(world().fake, board);
+      const set = await fieldset();
+      const preview = set.querySelector('.kb-titlebar')!.parentElement!;
+      expect(preview).toHaveAttribute('aria-hidden', 'true');
+      expect(preview).toHaveAttribute('inert');
+      expect(preview.querySelector('.kb-titlebar-close')).toBeNull();
+      expect(preview.querySelector('[aria-label="Maximize"]')).toBeNull();
+    });
+
+    test('picking a color saves it, and the preview and the page take it', async () => {
+      const w = world();
+      open(w.fake, board);
+      const set = await fieldset();
+      fireEvent.change(within(set).getByLabelText('Left'), { target: { value: '#ff0000' } });
+      await waitFor(async () => expect(await w.fake.preferences()).toMatchObject({ titlebarFrom: '#ff0000', titlebarTo: null }));
+      expect(document.documentElement.style.getPropertyValue('--kb-titlebar-from')).toBe('#ff0000');
+      fireEvent.change(within(set).getByLabelText('Right'), { target: { value: '#00ff00' } });
+      await waitFor(async () => expect(await w.fake.preferences()).toMatchObject({ titlebarFrom: '#ff0000', titlebarTo: '#00ff00' }));
+      expect(within(set).getByRole('button', { name: 'Use the default colors' })).not.toHaveAttribute('aria-disabled', 'true');
+    });
+
+    test('Use the default colors sends titlebarDefault and puts both back', async () => {
+      const w = world();
+      const sent: PreferencesPatch[] = [];
+      const real = w.fake.setPreferences.bind(w.fake);
+      w.fake.setPreferences = (patch) => { sent.push(patch); return real(patch); };
+      open(w.fake, board);
+      const set = await fieldset();
+      fireEvent.change(within(set).getByLabelText('Left'), { target: { value: '#ff0000' } });
+      await waitFor(() => expect(sent).toEqual([{ titlebarFrom: '#ff0000' }]));
+      await waitFor(() => expect(within(set).getByRole('button', { name: 'Use the default colors' })).not.toHaveAttribute('aria-disabled', 'true'));
+      await userEvent.click(within(set).getByRole('button', { name: 'Use the default colors' }));
+      await waitFor(() => expect(sent.at(-1)).toEqual({ titlebarDefault: true }));
+      await waitFor(async () => expect(await w.fake.preferences()).toMatchObject({ titlebarFrom: null, titlebarTo: null }));
+      expect(within(set).getByLabelText('Left')).toHaveValue('#000080');
+      expect(document.documentElement.style.getPropertyValue('--kb-titlebar-from')).toBe('');
+    });
+  });
+
   test('the post style persists across a fresh load', async () => {
     await persists(world(), 'Posts', 'Stacked', { postbit: 'stacked' });
   });

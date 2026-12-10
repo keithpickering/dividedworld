@@ -265,6 +265,14 @@ describe('remembering the splash colors once the theme is on', () => {
     expect(parseStored(localStorage.getItem(SPLASH_KEY))).toMatchObject({ mode: 'light', fixed: false, motion: null });
   });
 
+  test('the title bar colors go to the splash record, the defaults standing for null', () => {
+    setup();
+    applyAppearance(document, { theme: 'default', motion: 'system', titlebarFrom: '#ff0000', titlebarTo: null }, themes);
+    link()!.dispatchEvent(new Event('load'));
+    expect(parseStored(localStorage.getItem(SPLASH_KEY))).toMatchObject({ titlebarFrom: '#ff0000', titlebarTo: '#1084d0' });
+    root.style.removeProperty('--kb-titlebar-from');
+  });
+
   test('the same href with its sheet already there writes at once', () => {
     setup();
     applyAppearance(document, { theme: 'default', motion: 'system' }, themes);
@@ -297,5 +305,19 @@ describe('remembering the splash colors once the theme is on', () => {
     applyAppearance(document, { theme: 'default', mode: 'light', motion: 'full' }, themes);
     link()!.dispatchEvent(new Event('load'));
     expect(parseStored(localStorage.getItem(SPLASH_KEY))).toMatchObject({ mode: 'light', fixed: true, motion: 'full' });
+  });
+});
+
+describe('the title bar colors', () => {
+  const props = () => ['--kb-titlebar-from', '--kb-titlebar-to'].map((n) => document.documentElement.style.getPropertyValue(n));
+  afterEach(() => { for (const n of ['--kb-titlebar-from', '--kb-titlebar-to']) document.documentElement.style.removeProperty(n); });
+
+  test('are put on the root when set, and taken off when null', () => {
+    applyAppearance(document, { theme: 'default', motion: 'system', titlebarFrom: '#ff0000', titlebarTo: '#00ff00' }, themes);
+    expect(props()).toEqual(['#ff0000', '#00ff00']);
+    applyAppearance(document, { theme: 'default', motion: 'system', titlebarFrom: null, titlebarTo: '#0000ff' }, themes);
+    expect(props()).toEqual(['', '#0000ff']);
+    applyAppearance(document, { theme: 'default', motion: 'system' }, themes);
+    expect(props()).toEqual(['', '']);
   });
 });

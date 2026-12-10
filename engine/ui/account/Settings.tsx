@@ -40,7 +40,7 @@ import { isSignedOutDoc, type ScreenDoc } from '../screen-docs.ts';
 import { settingsSection, type AccountDoc } from '../glass-docs.ts';
 import { useBoot } from '../boot.tsx';
 import { GlassLink } from '../glass/Link.tsx';
-import { Choice, EffectsRow, MotionRow, SoundRow, TextSizeRow, TiltRow, type Option } from './appearanceRows.tsx';
+import { Choice, EffectsRow, MotionRow, SoundRow, TextSizeRow, TiltRow, TitleBarRow, type Option } from './appearanceRows.tsx';
 import { ModeRow, ThemeRow } from './ThemePicker.tsx';
 import { Invites } from './Invites.tsx';
 import { usePreferenceSaves, type TipsChange } from './preferences.ts';
@@ -293,6 +293,7 @@ export function SettingsScreen({ doc }: { readonly doc?: ScreenDoc<AccountDoc> }
           {/* A theme alone and a mode alone, each its own save: choosing a theme keeps the player's mode, so the house theme returns them to it. */}
           <ThemeRow previewed value={prefs} onChange={(theme) => change({ theme })} />
           <ModeRow value={prefs} onChange={(mode) => change({ mode })} />
+          <TitleBarRow from={prefs.titlebarFrom} to={prefs.titlebarTo} onFrom={(v) => change({ titlebarFrom: v })} onTo={(v) => change({ titlebarTo: v })} onDefault={() => change({ titlebarDefault: true })} />
           {said}
           <p className="kb-acct-foot">Changes save as you make them.</p>
         </CalmRegion>

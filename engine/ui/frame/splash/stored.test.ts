@@ -9,7 +9,7 @@ import { parseStored, SPLASH_BOARD_KEY, SPLASH_TOKENS } from './stored.ts';
 
 function text(value: unknown, over: Record<string, unknown> = {}): string {
   return JSON.stringify({
-    v: 2, mode: 'light', fixed: false, motion: null,
+    v: 2, mode: 'light', fixed: false, motion: null, titlebarFrom: '#000080', titlebarTo: '#1084d0',
     tokens: Object.fromEntries(SPLASH_TOKENS.map((t) => [t, value])), ...over,
   });
 }
@@ -44,10 +44,29 @@ describe('parseStored', () => {
   });
   test('rejects a missing token', () => {
     const tokens = Object.fromEntries(SPLASH_TOKENS.slice(1).map((t) => [t, 'red']));
-    assert.equal(parseStored(JSON.stringify({ v: 2, mode: 'light', fixed: false, motion: null, tokens })), null);
+    assert.equal(parseStored(JSON.stringify({ v: 2, mode: 'light', fixed: false, motion: null, titlebarFrom: '#000080', titlebarTo: '#1084d0', tokens })), null);
   });
   test('rejects a version 1 record, which held the dark theme\'s own meter colors, once', () => {
     assert.equal(parseStored(text('red', { v: 1 })), null);
+  });
+  describe('the title bar colors', () => {
+    test('a record from before they were saved is refused, once', () => {
+      assert.equal(parseStored(text('red', { titlebarFrom: undefined, titlebarTo: undefined })), null);
+      assert.equal(parseStored(text('red', { titlebarTo: undefined })), null);
+      assert.equal(parseStored(text('red', { titlebarFrom: undefined })), null);
+    });
+    test('a record with them is read back', () => {
+      assert.deepEqual(
+        [parseStored(text('red', { titlebarFrom: '#ff0000', titlebarTo: '#00ff00' }))?.titlebarFrom, parseStored(text('red', { titlebarFrom: '#ff0000', titlebarTo: '#00ff00' }))?.titlebarTo],
+        ['#ff0000', '#00ff00'],
+      );
+    });
+    test('anything but #rrggbb is refused, so nothing but a color reaches the page', () => {
+      for (const bad of [null, 5, 'red', 'url(x)', '#fff', '#ff0000;}', '#FF0000 ', 'var(--x)']) {
+        assert.equal(parseStored(text('red', { titlebarFrom: bad })), null, String(bad));
+        assert.equal(parseStored(text('red', { titlebarTo: bad })), null, String(bad));
+      }
+    });
   });
   test('saves no --kb-bg: the toolbar\'s Address well is the engine\'s fixed white', () => {
     assert.equal((SPLASH_TOKENS as readonly string[]).includes('--kb-bg'), false);

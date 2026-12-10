@@ -20,6 +20,10 @@ export const SPLASH_TOKENS = [
 
 export type SplashToken = (typeof SPLASH_TOKENS)[number];
 
+/** The title bar's colors when the player has chosen none: Windows 98's navy to its light blue (titlebar.css holds the same). */
+export const DEFAULT_TITLEBAR_FROM = '#000080';
+export const DEFAULT_TITLEBAR_TO = '#1084d0';
+
 export type Stored = {
   /** 2 since the toolbar became Windows Classic's in every theme: a version 1 record holds the dark theme's own meter colors and is dropped once. */
   v: 2;
@@ -28,6 +32,9 @@ export type Stored = {
   fixed: boolean;
   motion: 'reduce' | 'full' | null;
   tokens: Record<SplashToken, string>;
+  /** The player's two title bar colors, `#rrggbb`, or the defaults where they chose none. A record without them is refused, so the first load after they were added draws the defaults once. */
+  titlebarFrom: string;
+  titlebarTo: string;
   /** The root's font size in px when the record was written (the player's text size), so the toolbar row draws at its real height. */
   rem: number;
 };
@@ -56,6 +63,7 @@ const MAX_LENGTH = 64;
 const ARGS = String.raw`(?:[\d.,\s%/+-]|none)+`;
 const FUNCTION = String.raw`(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(${ARGS}\)`;
 const SPACES = 'srgb|srgb-linear|display-p3|a98-rgb|prophoto-rgb|rec2020|xyz|xyz-d50|xyz-d65';
+const HEX = /^#[0-9a-f]{6}$/u;
 const PLAIN_COLOR = new RegExp(`^(?:#[0-9a-f]{3,8}|${FUNCTION}|color\\((?:${SPACES})\\s${ARGS}\\)|[a-z]+)$`, 'iu');
 
 /** The stored shape, or null for anything else: bad JSON, a wrong shape, a missing token, a value that is not a plain color. */
@@ -77,6 +85,9 @@ export function parseStored(text: string | null): Stored | null {
     if (typeof value !== 'string' || value.length > MAX_LENGTH || !PLAIN_COLOR.test(value.trim())) return null;
     tokens[name] = value.trim();
   }
+  /* Both are `#rrggbb` and nothing else: they are put on the root with setProperty, as the tokens are. */
+  const { titlebarFrom, titlebarTo } = o;
+  if (typeof titlebarFrom !== 'string' || !HEX.test(titlebarFrom) || typeof titlebarTo !== 'string' || !HEX.test(titlebarTo)) return null;
   const rem = remOf(o.rem);
-  return { v: 2, mode: o.mode, fixed: o.fixed, motion: o.motion, tokens, rem };
+  return { v: 2, mode: o.mode, fixed: o.fixed, motion: o.motion, tokens, titlebarFrom, titlebarTo, rem };
 }
