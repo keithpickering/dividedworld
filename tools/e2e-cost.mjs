@@ -36,6 +36,12 @@ import { fileURLToPath } from 'node:url';
 /** Workers per runner (playwright.config.ts) and the minutes a shard should take. */
 export const WORKERS = 2;
 export const BUDGET_MINUTES = 15;
+/**
+ * The budget is where a shard is asked for; the hard line is where the build fails. It sits under
+ * the 25-minute `globalTimeout` of playwright.config.ts, so a shard the check lets through still
+ * finishes inside it.
+ */
+export const HARD_MINUTES = 20;
 
 export const SEP = ' › ';
 

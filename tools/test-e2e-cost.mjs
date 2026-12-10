@@ -271,6 +271,18 @@ mustFault('problems: a test entry whose file is named constructor has no spec en
 eq('report: a key under constructor counts as unpriced', problems({ ...CLEAN, keys: ['constructor › t'] }).report.unpricedShare, 1);
 
 eq('report: over the budget is not a problem', problems(ALL(1200)).problems, []);
+/* the hard line: over 20 minutes fails, between the budget and it only reports */
+const hard = problems(ALL(1260)).problems; // 2520 s per shard, 21 min
+if (hard.some((p) => p.includes('21.0') && p.includes('hard line of 20') && p.includes('.github/workflows/web.yml'))) ok('hard line: an estimate of 21 minutes is a problem that names the hard line');
+else fail('hard line: an estimate of 21 minutes is a problem that names the hard line', JSON.stringify(hard));
+const between = problems(ALL(1140)); // 2280 s per shard, 19 min
+eq('hard line: 19 minutes is no problem', between.problems, []);
+if (between.report.lines.some((l) => l.startsWith('over budget'))) ok('hard line: 19 minutes keeps the over budget line');
+else fail('hard line: 19 minutes keeps the over budget line', JSON.stringify(between.report.lines));
+eq('hard line: 19.9 minutes, just under it, is no problem', problems(ALL(1194)).problems, []); // 2388 s per shard
+const calm = problems(ALL(840)); // 1680 s per shard, 14 min
+if (calm.problems.length === 0 && !calm.report.lines.some((l) => l.startsWith('over budget'))) ok('hard line: 14 minutes has neither');
+else fail('hard line: 14 minutes has neither', JSON.stringify(calm));
 
 /* ---- refresh (Task 5) ---- */
 /** A json report from [key, outcome, [[resultStatus, ms], ...]] rows; keys are `file › title`. */

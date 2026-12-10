@@ -603,6 +603,37 @@ red('SHARDS is a constant, not the shards\' result', sqlRule((d) => { resStep(d)
 red('sql-total has no timeout', sqlRule((d) => { delete sqlTotal(d)['timeout-minutes']; }), /R16.*timeout.*sql-total/);
 quiet('a conforming sql.yml passes', sqlRule(() => {}));
 
+/* ---- R18: the prices job writes one file to main, fast-forward only ---- */
+const prices = (d) => d.jobs.prices ?? { steps: [] };
+const GIT_PUSH_LINE = /git push/;
+const pricesPush = (d) => prices(d).steps.find((s) => typeof s.run === 'string' && GIT_PUSH_LINE.test(s.run)) ?? {};
+const MAIN_PUSH = 'git push origin HEAD:refs/heads/main';
+const rewritePush = (d, to) => { const s = pricesPush(d); if (s.run) s.run = s.run.replaceAll(MAIN_PUSH, to); };
+red('the prices job is missing', edit(RELEASE, (d) => { delete d.jobs.prices; }), /R18.*prices.*missing/);
+red('promote needs prices', edit(RELEASE, (d) => { d.jobs.promote.needs = [...d.jobs.promote.needs, 'prices']; }), /R18.*promote.*prices/);
+red('schema needs prices', edit(RELEASE, (d) => { d.jobs.schema.needs = [...d.jobs.schema.needs, 'prices']; }), /R18.*schema.*prices/);
+red('prices asks pull-requests: write too', edit(RELEASE, (d) => { if (d.jobs.prices) d.jobs.prices.permissions['pull-requests'] = 'write'; }), /R18.*permissions/);
+red('prices has no permissions', edit(RELEASE, (d) => { delete prices(d).permissions; }), /R18.*permissions/);
+red('prices names environment production', edit(RELEASE, (d) => { if (d.jobs.prices) d.jobs.prices.environment = 'production'; }), /R18.*environment/);
+red('prices names a secret in a step', edit(RELEASE, (d) => { const st = prices(d).steps.at(-1); if (st) st.env = { ...st.env, X: '${{ secrets.SUPABASE_DB_URL }}' }; }), /R18.*secret/);
+red('prices pushes with --force', edit(RELEASE, (d) => rewritePush(d, 'git push --force origin HEAD:refs/heads/main')), /R18.*push/);
+red('prices pushes a + refspec', edit(RELEASE, (d) => rewritePush(d, 'git push origin +HEAD:refs/heads/main')), /R18.*push/);
+red('prices pushes to production', edit(RELEASE, (d) => rewritePush(d, 'git push origin HEAD:refs/heads/production')), /R18.*push/);
+red('promote pushes to main', edit(RELEASE, (d) => { pushStep(d).run = 'git push origin HEAD:refs/heads/main'; }), /R18.*promote.*main/);
+red('build.yml pushes to main', edit(BUILD, (d) => {
+  const job = Object.values(d.jobs)[0];
+  job.steps = [...job.steps, { run: 'git push origin HEAD:refs/heads/main' }];
+}), /build\.yml.*R18.*main/);
+red('prices checks out the candidate, not main', edit(RELEASE, (d) => {
+  const co = prices(d).steps.find((s) => String(s.uses ?? '').startsWith('actions/checkout'));
+  if (co) co.with = { ...co.with, ref: '${{ needs.candidate.outputs.sha }}' };
+}), /R18.*checkout/);
+red('prices does not need web', edit(RELEASE, (d) => { if (d.jobs.prices) d.jobs.prices.needs = ['candidate']; }), /R18.*prices does not need web/);
+red('a prices run line holds a ${{ }} expression', edit(RELEASE, (d) => { const st = prices(d).steps.find((x) => typeof x.run === 'string'); if (st) st.run = `echo \${{ github.run_id }}\n${st.run}`; }), /R18.*run line/);
+red('prices uses an action that can push', edit(RELEASE, (d) => { prices(d).steps.push({ uses: 'stefanzweifel/git-auto-commit-action@v5' }); }), /R18.*action/);
+red('prices moves main through the refs API', edit(RELEASE, (d) => { prices(d).steps.push({ run: 'gh api -X PATCH repos/o/r/git/refs/heads/main -f sha="$SHA"' }); }), /R18.*refs/);
+red('the push step continues on error', edit(RELEASE, (d) => { pricesPush(d)['continue-on-error'] = true; }), /R18.*continue-on-error/);
+
 /* ---- a file that does not parse ---- */
 red('a workflow that does not parse is named', { ...REAL, [BUILD]: 'on: [unclosed\n  - : :' }, /build\.yml/);
 
