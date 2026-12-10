@@ -7,7 +7,7 @@
  * Chromium and Safari draw this with ::-webkit-scrollbar, and Chromium ignores those rules on any element that has a
  * `scrollbar-color` or `scrollbar-width` set. So neither is set here outside the @supports branch below, which only a browser
  * without ::-webkit-scrollbar (Firefox) takes: it can set colors alone, so it gets the face-gray thumb on the light track and
- * keeps its own width. (The board's own `*` scrollbar-color in base.css is scoped to the glass for the same reason.)
+ * keeps its own width. (base.css's themed `*` scrollbar-color is put back to auto on the board's window for the same reason.)
  * Scrolling, keyboard scrolling and the accessibility tree are the browser's, untouched.
  */
 @supports selector(::-webkit-scrollbar) {
