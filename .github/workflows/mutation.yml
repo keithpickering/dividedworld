@@ -1,0 +1,54 @@
+# Mutation testing of the lines a pull request changes, once it is ready and again when its description is edited:
+# tools/check-mutants.mjs runs Stryker over the changed lines of production TypeScript against the tests that import the
+# changed file directly plus the PR's own tests, and fails while a surviving mutant has no answer under
+# `## Equivalent mutants` in the PR's description (design docs/plans/2026-12-09-acceptance-tests-design.md, section 6).
+# Outside the build (tools/build.mjs's OUTSIDE_THE_BUILD): it needs a base ref and the PR's description.
+#
+# `edited` is among the types because the answers live in the description: a survivor is answered by editing the body,
+# and the job must run again on it. tools/test-mutants.mjs fails if `edited` is dropped, if the body reaches a `run:`
+# line, or if the limit is under 70 minutes.
+# The body is untrusted text: it goes into an environment variable and then a file, never into the script by
+# ${{ }}, which would let a description run a command.
+# paths-ignore docs/** as web.yml and sql.yml: a change to documents has no production line to mutate.
+# Draft skip and per-PR concurrency as build.yml, and this one cancels a run in progress: an edit or a push makes it stale.
+# A title-only edit must not touch a running job: it gets its own concurrency group (so cancel-in-progress cannot kill a
+# Stryker run of up to 75 minutes) and the job's `if:` skips it, since only a changed body (`changes.body`) changes an answer.
+# Steps run under `bash -euo pipefail` (defaults.run.shell), as in acceptance.yml, so a failed `git merge-base` inside
+# `$( )` fails the step.
+name: Mutation
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+    paths-ignore: ['docs/**']
+defaults:
+  run:
+    shell: bash -euo pipefail {0}
+concurrency:
+  group: mutation-${{ github.ref }}-${{ github.event.action == 'edited' && github.event.changes.body == null && 'meta' || 'run' }}
+  cancel-in-progress: true
+jobs:
+  mutation:
+    if: github.event.pull_request.draft == false && (github.event.action != 'edited' || github.event.changes.body != null)
+    runs-on: ubuntu-latest
+    # The check refuses a run it estimates over 40 minutes in all, dry runs included (ESTIMATE_LIMIT_MINUTES in
+    # tools/check-mutants.mjs), after a first pass whose dry runs are capped at 12 minutes each; two of those and the 40
+    # leave 11 of the 75 for checkout and npm ci, so the limit ends a hang and never a run that was working.
+    # A refused run's way out: split the PR, or the owner merges it with this check red.
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - name: Write the description to a file
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+        run: printf '%s' "$BODY" > "$RUNNER_TEMP/body.md"
+      - name: Mutate the changed lines
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git fetch --no-tags origin "$BASE_REF"
+          base=$(git merge-base FETCH_HEAD HEAD)
+          node tools/check-mutants.mjs --base "$base" --answers "$RUNNER_TEMP/body.md"

@@ -413,6 +413,22 @@ test('QC-1000\'s habits are occasional', () => {
   assert.doesNotMatch(qualityControl.selfPrompt ?? '', /You open a visit with/);
 });
 
+test('ONTOPIC 5.0 reviews a post once and answers talk about her review as conversation', () => {
+  const prompt = personaPrompt(system, ontopic, 'mod');
+  assert.match(prompt, /You review a post once, and only a post that is new to you and offers something of its own/);
+  assert.match(prompt, /as a reviewer answers the comments under her review/);
+  assert.match(prompt, /never your habit/);
+  assert.doesNotMatch(prompt, /Every post you write is a review/);
+  assert.doesNotMatch(prompt, /You open every visit with/);
+});
+
+test('QC-1000 gives a submission one verdict and answers correspondence about it', () => {
+  const prompt = personaPrompt(system, qualityControl, 'mod');
+  assert.match(prompt, /it is correspondence about one/);
+  assert.match(prompt, /Only a reply that actually changes the work is a resubmission/);
+  assert.doesNotMatch(prompt, /every post you meet is a submission/);
+});
+
 test('the staff board\'s titles and the Roster Report\'s words are the owner\'s, as the plan writes them (Task 8)', () => {
   assert.deepEqual(system.threadTitles, {
     renameBoard: '{board} is now {name}', nameSuccessor: 'On the matter of succession', setRule: 'New rule in {board}', conferGroup: 'Welcome to {groupName}',

@@ -72,6 +72,11 @@ export const STEPS = [
   'node tools/check-working-rules.mjs',
   'node tools/test-doc-references.mjs',
   'node tools/check-doc-references.mjs',
+  'node tools/test-acceptance-lay.mjs',
+  'node tools/test-acceptance.mjs',
+  'node tools/check-acceptance.mjs',
+  'node tools/test-acceptance-red.mjs',
+  'node tools/test-mutants.mjs',
   'node tools/test-release-workflows.mjs',
   'node tools/check-release-workflows.mjs',
   'node tools/test-e2e-cost.mjs',
@@ -177,9 +182,10 @@ export const STEPS = [
  * steps after it read, and every step whose file asserts an absolute wall-clock bound, which a
  * loaded pool could trip. A subset of STEPS, checked by `problems()`. test:engine times the
  * settlement at a busy instance's scale (engine/rules/settle.scale.test.ts). build:web writes
- * web/dist/, which check-web-bundle and check-icons read, so the three run in that order, alone.
+ * web/dist/, which check-web-bundle and check-icons read, so the three run in that order, alone. test-mutants runs Stryker for
+ * real, which starts its own workers (about 5 s alone, several times that on a loaded pool).
  */
-export const SERIAL = new Set(['npm run test:engine', 'npm run build:web', 'node tools/check-web-bundle.mjs', 'node tools/check-icons.mjs']);
+export const SERIAL = new Set(['node tools/test-mutants.mjs', 'npm run test:engine', 'npm run build:web', 'node tools/check-web-bundle.mjs', 'node tools/check-icons.mjs']);
 
 /**
  * Steps that read what another step wrote: each key must come after its value in STEPS, and both
@@ -208,6 +214,8 @@ export const OUTSIDE_THE_BUILD = {
   'tools/check-migration-order.mjs': 'compares a branch\'s migrations with its base\'s, which only CI knows; it runs in build.yml on a pull request and in migration-order.yml on a push to main, and tools/test-migration-order.mjs drives it red in the build',
   'tools/check-job-health.mjs': 'reads job_status() from a live database, named by --db and refused when it is this machine, which the build has not got; it runs hourly in .github/workflows/job-health.yml, and its refusals, its comparison and its retry are driven red in the build by tools/test-job-health.mjs',
   'tools/check-data-api.mjs': 'reads and sets a deployed project\'s Data API pool through Supabase\'s management API, which the build has not got; it runs in the release workflow, and its refusals, its comparison and its retry are driven red in the build by tools/test-data-api.mjs',
+  'tools/check-acceptance-red.mjs': 'needs a base ref, Postgres and a browser, which the build has not got; it runs in the acceptance workflow, against a PR\'s base, and tools/test-acceptance-red.mjs drives its judgment, its report parsers and one real run on a fixture pack red in the build',
+  'tools/check-mutants.mjs': 'needs a base ref and a PR\'s description, which the build has not got; it runs in .github/workflows/mutation.yml against a PR\'s base, and tools/test-mutants.mjs drives its parts and a real Stryker run on a fixture red in the build',
   'tools/test-e2e.mjs': 'needs a browser, which the build does not have; the web app\'s keyboard flows run in .github/workflows/web.yml under Playwright, against vite preview of the in-memory backend',
 };
 
