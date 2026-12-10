@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { changedLines, testsFor, changedTests, survivors, answers, checkMutants, globEscape, mutateEntry, VITEST_ENV } from './check-mutants.mjs';
 
@@ -107,24 +107,30 @@ const report = {
       { id: '4', mutatorName: 'StringLiteral', status: 'Timeout', location: { start: { line: 12, column: 1 }, end: { line: 12, column: 2 } } },
       { id: '5', mutatorName: 'ArithmeticOperator', status: 'Ignored', location: { start: { line: 13, column: 1 }, end: { line: 13, column: 2 } } },
       { id: '6', mutatorName: 'ArithmeticOperator', status: 'CompileError', location: { start: { line: 14, column: 1 }, end: { line: 14, column: 2 } } },
+      { id: '7', mutatorName: 'EqualityOperator', status: 'Survived', location: { start: { line: 7, column: 15 }, end: { line: 7, column: 20 } } },
     ] },
   },
 };
-check('survivors lists Survived and NoCoverage mutants as "path:line mutator", and nothing else', JSON.stringify(survivors(report)) === '["engine/a.ts:7 EqualityOperator","engine/a.ts:9 BlockStatement"]', JSON.stringify(survivors(report)));
+check('survivors lists Survived and NoCoverage mutants as "path:line:column mutator" (two of one mutator on one line are two), and nothing else', JSON.stringify(survivors(report)) === '["engine/a.ts:7:3 EqualityOperator","engine/a.ts:9:1 BlockStatement","engine/a.ts:7:15 EqualityOperator"]', JSON.stringify(survivors(report)));
 check('survivors of a report with no files is empty', survivors({ files: {} }).length === 0);
 
 /* ---- answers ---- */
 const pr = [
   'Some text', '', '## Equivalent mutants', '',
   '<!-- one line each -->',
-  '- engine/a.ts:7 EqualityOperator: the branch returns n either way',
-  'web/b.tsx:2 StringLiteral: a label no reader sees', '',
-  '## Notes', 'engine/c.ts:1 X: not an answer, another heading',
+  '- engine/a.ts:7:3 EqualityOperator: the branch returns n either way',
+  'web/b.tsx:2:9 StringLiteral: a label no reader sees', '',
+  '## Notes', 'engine/c.ts:1:1 X: not an answer, another heading',
 ].join('\n');
 const ans = answers(pr);
 check('answers reads the lines under the heading, with or without a bullet, and stops at the next heading',
-  ans.size === 2 && ans.get('engine/a.ts:7 EqualityOperator') === 'the branch returns n either way' && ans.get('web/b.tsx:2 StringLiteral') === 'a label no reader sees', JSON.stringify([...ans]));
-check('poison: answers refuses a line with no reason', throws(() => answers('## Equivalent mutants\n- engine/a.ts:7 EqualityOperator:\n'), /no reason/) && throws(() => answers('## Equivalent mutants\nengine/a.ts:7 EqualityOperator\n'), /engine\/a\.ts:7/) && throws(() => answers('## Equivalent mutants\n- engine/a.ts:7 EqualityOperator:   \n'), /no reason/));
+  ans.size === 2 && ans.get('engine/a.ts:7:3 EqualityOperator') === 'the branch returns n either way' && ans.get('web/b.tsx:2:9 StringLiteral') === 'a label no reader sees', JSON.stringify([...ans]));
+check('poison: answers refuses a line with no reason', throws(() => answers('## Equivalent mutants\n- engine/a.ts:7:3 EqualityOperator:\n'), /no reason/) && throws(() => answers('## Equivalent mutants\nengine/a.ts:7:3 EqualityOperator\n'), /engine\/a\.ts:7:3/) && throws(() => answers('## Equivalent mutants\n- engine/a.ts:7:3 EqualityOperator:   \n'), /no reason/));
+const crlf = answers('Intro\r\n\r\n## Equivalent mutants\r\n\r\n- engine/a.ts:7:3 EqualityOperator: one\r\n`web/b.tsx:2:9 StringLiteral`: two\r\n- `engine/my dir/c d.ts:10:4 BlockStatement`: three: with a colon 1:2 X\r\n\r\n## Next\r\n');
+check('answers reads a CRLF body, a backticked id, and a path with spaces; a reason may hold colons', crlf.size === 3 && crlf.get('engine/a.ts:7:3 EqualityOperator') === 'one' && crlf.get('web/b.tsx:2:9 StringLiteral') === 'two'
+  && crlf.get('engine/my dir/c d.ts:10:4 BlockStatement') === 'three: with a colon 1:2 X', JSON.stringify([...crlf]));
+check('poison: a line with no column is not an id, and is refused', throws(() => answers('## Equivalent mutants\n- engine/a.ts:7 EqualityOperator: old style\n'), /not "path:line:column mutator: reason"/));
+check('answers only reads the heading "## Equivalent mutants": any other level reads as missing, so the survivors stay unanswered', answers('### Equivalent mutants\n- engine/a.ts:7:3 EqualityOperator: r\n').size === 0 && answers('# Equivalent mutants\n- engine/a.ts:7:3 EqualityOperator: r\n').size === 0 && answers('## Equivalent mutants\n- engine/a.ts:7:3 EqualityOperator: r\n').size === 1);
 check('answers of a description with no such heading is empty', answers('## Summary\nx').size === 0 && answers('').size === 0);
 
 check('the TZ Stryker\'s vitest run gets is the one vitest.config.ts sets', fs.readFileSync(path.join(here, 'vitest.config.ts'), 'utf8').includes(`const env = { TZ: '${VITEST_ENV.TZ}' }`));
@@ -137,7 +143,7 @@ check('mutateEntry is the escaped path, then :start-end', mutateEntry('web/[id].
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'mutants-test-'));
 const git = (cwd, ...args) => { const r = spawnSync('git', args, { cwd, encoding: 'utf8' }); if (r.status !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr}`); return r.stdout.trim(); };
 /** A repository whose base has no module and whose head adds the fixture's `age.ts` and one test. */
-function repoWith(name, testFile, module = 'age.ts') {
+function repoWith(name, testFile, module = 'age.ts', source = 'age.ts') {
   const dir = path.join(scratch, name);
   fs.mkdirSync(path.join(dir, 'engine/mutants'), { recursive: true });
   git(dir, 'init', '-q', '-b', 'main');
@@ -147,8 +153,8 @@ function repoWith(name, testFile, module = 'age.ts') {
   git(dir, 'add', '.');
   git(dir, 'commit', '-q', '-m', 'base');
   const base = git(dir, 'rev-parse', 'HEAD');
-  fs.copyFileSync(path.join(here, 'tools/fixtures/mutants/age.ts'), path.join(dir, `engine/mutants/${module}`));
-  fs.writeFileSync(path.join(dir, `engine/mutants/${testFile}`), fs.readFileSync(path.join(here, `tools/fixtures/mutants/${testFile}`), 'utf8').replace("'./age.ts'", `'./${module}'`));
+  fs.copyFileSync(path.join(here, `tools/fixtures/mutants/${source}`), path.join(dir, `engine/mutants/${module}`));
+  fs.writeFileSync(path.join(dir, `engine/mutants/${testFile}`), fs.readFileSync(path.join(here, `tools/fixtures/mutants/${testFile}`), 'utf8').replace(`'./${source}'`, `'./${module}'`));
   git(dir, 'add', '.');
   git(dir, 'commit', '-q', '-m', 'head');
   return { dir, base };
@@ -179,15 +185,15 @@ try {
   const tmpBefore = leftovers();
   const lines = [];
   const red = await checkMutants({ base: weak.base, root: weak.dir, log: (l) => lines.push(l) });
-  const want = 'engine/mutants/age.ts:2 EqualityOperator';
+  const want = 'engine/mutants/age.ts:2:10 EqualityOperator';
   check('poison: the weak test leaves a survivor, and the check is red, naming it as unanswered', !red.ok && red.survivors.length === 1 && red.survivors[0].key === want && red.survivors[0].answer === null
     && lines.some((l) => l.includes(want) && l.includes('unanswered')), JSON.stringify(red) + '\n' + lines.join('\n'));
   check('the check leaves nothing of its own in os.tmpdir()', leftovers().length === tmpBefore.length, leftovers().join());
 
   const answered = [];
-  const green = await checkMutants({ base: weak.base, root: weak.dir, answersText: `## Equivalent mutants\n- ${want}: the fixture's author says so\n- engine/mutants/age.ts:99 StringLiteral: a stale answer\n`, log: (l) => answered.push(l) });
+  const green = await checkMutants({ base: weak.base, root: weak.dir, answersText: `## Equivalent mutants\n- ${want}: the fixture's author says so\n- engine/mutants/age.ts:99:1 StringLiteral: a stale answer\n`, log: (l) => answered.push(l) });
   check('the same survivor, answered, is green and printed with its answer', green.ok && green.survivors[0].answer === "the fixture's author says so" && answered.some((l) => l.includes(want) && l.includes("the fixture's author says so")), JSON.stringify(green) + '\n' + answered.join('\n'));
-  check('an answer naming no survivor is printed as stale and does not fail the run', green.stale.length === 1 && answered.some((l) => /stale/.test(l) && l.includes('age.ts:99')));
+  check('an answer naming no survivor is printed as stale and does not fail the run', green.stale.length === 1 && answered.some((l) => /stale/.test(l) && l.includes('age.ts:99:1')));
 
   const strong = repoWith('strong', 'strong.test.ts');
   const quiet = [];
@@ -196,18 +202,58 @@ try {
 
   const bracket = repoWith('bracket', 'weak.test.ts', '[age].ts');
   const bred = await checkMutants({ base: bracket.base, root: bracket.dir, log: () => {} });
-  check('a file named engine/mutants/[age].ts is mutated as itself (its glob characters escaped), and its survivor is named', !bred.ok && bred.problems.length === 0 && bred.survivors.length === 1 && bred.survivors[0].key === 'engine/mutants/[age].ts:2 EqualityOperator', JSON.stringify(bred));
+  check('a file named engine/mutants/[age].ts is mutated as itself (its glob characters escaped), and its survivor is named', !bred.ok && bred.problems.length === 0 && bred.survivors.length === 1 && bred.survivors[0].key === 'engine/mutants/[age].ts:2:10 EqualityOperator', JSON.stringify(bred));
 
   const vweak = vitestRepoWith('vweak', 'weak.vitest.test.tsx');
   const vred = await checkMutants({ base: vweak.base, root: vweak.dir, log: () => {} });
-  check('vitest: a weak .test.tsx leaves a survivor in web/age.ts, and the check is red, naming it', !vred.ok && vred.survivors.length === 1 && vred.survivors[0].key === 'web/age.ts:2 EqualityOperator', JSON.stringify(vred));
+  check('vitest: a weak .test.tsx leaves a survivor in web/age.ts, and the check is red, naming it', !vred.ok && vred.survivors.length === 1 && vred.survivors[0].key === 'web/age.ts:2:10 EqualityOperator', JSON.stringify(vred));
   const vstrong = vitestRepoWith('vstrong', 'strong.vitest.test.tsx');
   const vgreen = await checkMutants({ base: vstrong.base, root: vstrong.dir, log: () => {} });
   check('vitest: a strong .test.tsx kills it, and the check is green', vgreen.ok && vgreen.survivors.length === 0 && vgreen.problems.length === 0, JSON.stringify(vgreen));
 
+  /* Two mutants of one mutator on one line are two survivors, so one answer cannot hide the other. */
+  const band = repoWith('band', 'band.test.ts', 'band.ts', 'band.ts');
+  const bandRed = await checkMutants({ base: band.base, root: band.dir, log: () => {} });
+  const bandKeys = bandRed.survivors.map((s) => s.key);
+  check('poison: two survivors of one mutator on one line have two ids', !bandRed.ok && bandKeys.length === 2 && new Set(bandKeys).size === 2 && bandKeys.every((k) => /^engine\/mutants\/band\.ts:1:\d+ EqualityOperator$/.test(k)), JSON.stringify(bandRed));
+  const oneAnswer = await checkMutants({ base: band.base, root: band.dir, answersText: `## Equivalent mutants\n- ${bandKeys[0]}: only this one\n`, log: () => {} });
+  check('poison: answering one of the two leaves the other unanswered, and the check is red', !oneAnswer.ok && oneAnswer.survivors.filter((s) => s.answer === null).map((s) => s.key).join() === bandKeys[1], JSON.stringify(oneAnswer));
+  const bothAnswers = await checkMutants({ base: band.base, root: band.dir, answersText: `## Equivalent mutants\n${bandKeys.map((k) => `- \`${k}\`: r`).join('\n')}\n`, log: () => {} });
+  check('answering both (backticked ids) is green', bothAnswers.ok, JSON.stringify(bothAnswers));
+
+  /* A path with a space and a non-ASCII letter: git must not quote it, and the diff reader must not drop it. */
+  const odd = repoWith('odd', 'weak.test.ts', 'é age.ts');
+  const oddRed = await checkMutants({ base: odd.base, root: odd.dir, log: () => {} });
+  check('poison: a file named "é age.ts" is not skipped: its survivor is named', !oddRed.ok && oddRed.survivors.map((s) => s.key).join() === 'engine/mutants/é age.ts:2:10 EqualityOperator', JSON.stringify(oddRed));
+
+  /* A signal during a run: exit code, the scratch directory, and the process group. */
+  const hang = repoWith('hang', 'weak.test.ts');
+  fs.writeFileSync(path.join(hang.dir, 'engine/mutants/weak.test.ts'), "import test from 'node:test';\nimport fs from 'node:fs';\ntest('hangs', async () => {\n  fs.writeFileSync(process.env.MUTANTS_HANG_FILE!, String(process.pid));\n  await new Promise(() => setInterval(() => {}, 1000));\n});\n");
+  git(hang.dir, 'commit', '-q', '-am', 'hang');
+  for (const sig of ['SIGTERM', 'SIGHUP']) {
+    const pidFile = path.join(scratch, `hang-${sig}.pid`);
+    const inTmp = leftovers().length;
+    const cli = spawn(process.execPath, [path.join(here, 'tools/check-mutants.mjs'), '--base', hang.base], { cwd: hang.dir, env: { ...process.env, MUTANTS_HANG_FILE: pidFile }, stdio: 'ignore' });
+    const exited = new Promise((r) => cli.on('close', (code, s) => r({ code, sig: s })));
+    const t0 = Date.now();
+    while (!fs.existsSync(pidFile) && Date.now() - t0 < 60_000) await new Promise((r) => setTimeout(r, 50));
+    const hungPid = Number(fs.existsSync(pidFile) ? fs.readFileSync(pidFile, 'utf8') : 0);
+    cli.kill(sig);
+    const done = await Promise.race([exited, new Promise((r) => setTimeout(() => r({ code: 'still running' }), 30_000))]);
+    if (done.code === 'still running') { cli.kill('SIGKILL'); if (hungPid) try { process.kill(hungPid, 'SIGKILL'); } catch { /* gone */ } }
+    await new Promise((r) => setTimeout(r, 300));
+    const alive = (pid) => { try { process.kill(pid, 0); } catch { return false; } try { return !/^\d+ \(.*\) Z/.test(fs.readFileSync(`/proc/${pid}/stat`, 'utf8')); } catch { return false; } };
+    check(`${sig} during a run exits ${sig === 'SIGTERM' ? 143 : 129}`, hungPid > 0 && done.code === (sig === 'SIGTERM' ? 143 : 129), JSON.stringify(done));
+    check(`${sig} removes the scratch directory`, leftovers().length === inTmp, leftovers().join());
+    check(`${sig} leaves no child: the hanging test is dead`, hungPid > 0 && !alive(hungPid), `pid ${hungPid}`);
+  }
+
   const none = [];
   const nothing = await checkMutants({ base: 'HEAD', root: here, log: (l) => none.push(l) });
   check('no changed lines is printed and passes', nothing.ok && none.some((l) => /no changed lines/.test(l)), none.join('\n'));
+  const staleLines = [];
+  const staleOnly = await checkMutants({ base: 'HEAD', root: here, answersText: '## Equivalent mutants\n- engine/x.ts:1:1 Y: gone\n', log: (l) => staleLines.push(l) });
+  check('with no changed lines, the answers are still printed as stale', staleOnly.ok && staleOnly.stale.length === 1 && staleLines.some((l) => /stale/.test(l) && l.includes('engine/x.ts:1:1')), staleLines.join('\n'));
   const noRef = await checkMutants({ base: 'no-such-ref-anywhere', root: here, log: () => {} });
   check('a base ref that does not exist fails the run', !noRef.ok && noRef.problems[0].includes('no-such-ref-anywhere'), JSON.stringify(noRef));
   const dash = await checkMutants({ base: '--output=/tmp/should-not-exist-mutants', root: here, log: () => {} });

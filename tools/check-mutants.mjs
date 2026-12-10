@@ -21,9 +21,12 @@
  * initial test run alone took 20 to 36 minutes. Stryker is given the files (`testFiles` for the vitest run, the command's
  * argv for the node run), so it runs only those.
  *
- * Each mutant that survives (or that no test covers) is a survivor, `path:line mutator` (`survivors`). A survivor is
+ * Each mutant that survives (or that no test covers) is a survivor, `path:line:column mutator` (`survivors`; the column is where the mutated code starts, so two mutants of
+ * one mutator on one line are two). A survivor is
  * killed by a new test, or listed in the PR description under `## Equivalent mutants`, one line each,
- * `path:line mutator: reason` (`answers`). The run fails while a survivor has no answer. There is no score. An answer
+ * `path:line:column mutator: reason` (`answers`; the id may be in backticks, the path may hold spaces, a CRLF body is
+ * read). The heading must be exactly `## Equivalent mutants`: under any other level (`###`) or spelling the answers read as
+ * missing, every survivor is unanswered, and the run fails (it fails safe, never green). The run fails while a survivor has no answer. There is no score. An answer
  * that names no survivor is printed as stale and does not fail the run. A changed file that has no such test runs
  * under the command runner with a command that tests nothing, so each of its mutants survives and is named.
  *
@@ -64,8 +67,9 @@ export function changedLines(diff) {
     if (line.startsWith('+++ ')) {
       const m = /^\+\+\+ b\/(.+)$/.exec(line);
       cur = null;
-      if (m && MUTATED.test(m[1]) && !NOT_PRODUCTION.test(m[1])) {
-        cur = { file: m[1], ranges: [] };
+      const file = m?.[1].replace(/\t+$/, ''); /* git ends the name of a path with a space in a tab */
+      if (file && MUTATED.test(file) && !NOT_PRODUCTION.test(file)) {
+        cur = { file, ranges: [] };
         out.push(cur);
       }
       continue;
@@ -88,7 +92,8 @@ export function changedTests(diff) {
   const out = new Set();
   for (const line of diff.split('\n')) {
     const m = /^\+\+\+ b\/(.+)$/.exec(line);
-    if (m && /\.test\.tsx?$/.test(m[1])) out.add(m[1]);
+    const file = m?.[1].replace(/\t+$/, '');
+    if (file && /\.test\.tsx?$/.test(file)) out.add(file);
   }
   return [...out];
 }
@@ -142,36 +147,38 @@ export function testsFor(file, testFiles, read, prTests) {
 /* ---- survivors, answers ---- */
 
 /**
- * Stryker's JSON report (mutation-testing-report schema): each mutant that Survived or had NoCoverage, as `path:line mutator`.
+ * Stryker's JSON report (mutation-testing-report schema): each mutant that Survived or had NoCoverage, as `path:line:column mutator` (the start of the mutated code, so two mutants
+ * of one mutator on one line are two survivors, and one answer cannot hide the other).
  * @param {{ files?: Record<string, { mutants?: { mutatorName: string, status: string, location: { start: { line: number } } }[] }> }} report
  * @returns {string[]}
  */
 export function survivors(report) {
   const out = [];
   for (const [file, f] of Object.entries(report.files ?? {})) {
-    for (const m of f.mutants ?? []) if (m.status === 'Survived' || m.status === 'NoCoverage') out.push(`${file}:${m.location.start.line} ${m.mutatorName}`);
+    for (const m of f.mutants ?? []) if (m.status === 'Survived' || m.status === 'NoCoverage') out.push(`${file}:${m.location.start.line}:${m.location.start.column} ${m.mutatorName}`);
   }
   return out;
 }
 
 /**
- * The `path:line mutator: reason` lines under `## Equivalent mutants` in a PR description, up to the next heading. Blank
+ * The `path:line:column mutator: reason` lines under `## Equivalent mutants` in a PR description, up to the next heading. Blank
  * lines, HTML comments and a bullet's `- ` or `* ` are skipped or stripped; any other line without a reason is refused.
  * @param {string} text
- * @returns {Map<string, string>} `path:line mutator` to its reason
+ * @returns {Map<string, string>} `path:line:column mutator` to its reason
  */
 export function answers(text) {
   const out = new Map();
   let inside = false;
   for (const raw of text.replace(/<!--[\s\S]*?-->/g, '').split(/\r?\n/)) {
     const line = raw.trim();
-    if (/^#{1,6}\s/.test(line)) { inside = line.toLowerCase() === HEADING.toLowerCase(); continue; }
+    if (/^#{1,6}\s/.test(line)) { inside = line === HEADING; continue; }
     if (!inside || !line) continue;
-    const m = /^(?:[-*]\s+)?(\S+:\d+ \w+)(?::(.*))?$/.exec(line);
-    if (!m) throw new Error(`under "${HEADING}": "${line}" is not "path:line mutator: reason"`);
-    const reason = (m[2] ?? '').trim();
-    if (!reason) throw new Error(`under "${HEADING}": "${m[1]}" has no reason`);
-    out.set(m[1], reason);
+    const m = /^(?:[-*]\s+)?`?(.+?):(\d+):(\d+) (\w+)`?(?::(.*))?$/.exec(line);
+    if (!m) throw new Error(`under "${HEADING}": "${line}" is not "path:line:column mutator: reason"`);
+    const id = `${m[1]}:${m[2]}:${m[3]} ${m[4]}`;
+    const reason = (m[5] ?? '').trim();
+    if (!reason) throw new Error(`under "${HEADING}": "${id}" has no reason`);
+    out.set(id, reason);
   }
   return out;
 }
@@ -253,8 +260,8 @@ export function strykerConfig({ runner, mutate, tests, scratch, name }) {
     disableTypeChecks: false,
     checkers: [],
     allowConsoleColors: false,
-    /* The default dry run is five minutes; a changed file that a barrel brings into a hundred test files needs the suite once. */
-    dryRunTimeoutMinutes: 60,
+    /* The default dry run is five minutes, too short for a slow suite. It stays well below RUN_TIMEOUT_MS (60 minutes, the whole run), so a stuck dry run is Stryker's own error with its message, not this tool's kill with none. */
+    dryRunTimeoutMinutes: 45,
     logLevel: 'info',
   };
   if (runner === 'vitest') return { ...common, testRunner: 'vitest', coverageAnalysis: 'perTest', vitest: { configFile: 'vitest.config.ts' }, testFiles: tests.map(globEscape) };
@@ -278,12 +285,14 @@ export async function checkMutants({ base, answersText = '', root = ROOT, log = 
   if (rev.status !== 0 || !rev.stdout.trim()) return fail(`--base ${JSON.stringify(base)} is not a commit of this repository`);
   const commit = rev.stdout.trim();
 
-  const diff = spawnSync('git', ['diff', '-U0', '--no-color', '--no-ext-diff', '--no-renames', commit, '--'], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+  const diff = spawnSync('git', ['-c', 'core.quotepath=false', 'diff', '-U0', '--no-color', '--no-ext-diff', '--no-renames', commit, '--'], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
   if (diff.status !== 0) return fail(`git diff ${base} failed: ${lastLine(diff.stderr)}`);
   const changed = changedLines(diff.stdout);
   if (!changed.length) {
     log(`no changed lines in non-test TypeScript under engine/, instances/, web/ or supabase/functions/ since ${base}`);
-    return { ok: true, survivors: [], stale: [...given].map(([k, r]) => `${k}: ${r}`), problems: [] };
+    const stale = [...given].map(([k, r]) => `${k}: ${r}`);
+    for (const s of stale) log(`  stale     ${s}  (names no survivor)`);
+    return { ok: true, survivors: [], stale, problems: [] };
   }
 
   const listed = spawnSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
@@ -376,6 +385,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
   }
   process.on('SIGINT', () => leave(130));
   process.on('SIGTERM', () => leave(143));
+  process.on('SIGHUP', () => leave(129));
   const r = await checkMutants({ base: args.base, answersText, root: process.cwd() });
   process.exit(r.ok ? 0 : 1);
 }
