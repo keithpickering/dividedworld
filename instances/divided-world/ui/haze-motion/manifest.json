@@ -1,0 +1,177 @@
+{
+  "narrow": {
+    "bytes": 141226,
+    "css": {
+      "height": 900,
+      "width": 590
+    },
+    "file": "narrow.av1.webm",
+    "fps": 24,
+    "frames": 576,
+    "height": 1184,
+    "layers": [
+      {
+        "cap": 128,
+        "frame0MaxDiff": 3,
+        "frame0MeanDiff": 0.2835,
+        "frame0P999Diff": 2,
+        "layer": 0,
+        "lit": "top",
+        "peak": 130,
+        "rect": {
+          "height": 372,
+          "width": 442,
+          "x": 0,
+          "y": 0
+        },
+        "view": {
+          "height": 372,
+          "y": 0
+        }
+      },
+      {
+        "cap": 128,
+        "frame0MaxDiff": 3,
+        "frame0MeanDiff": 0.3045,
+        "frame0P999Diff": 2,
+        "layer": 1,
+        "lit": "floor",
+        "peak": 130,
+        "rect": {
+          "height": 474,
+          "width": 442,
+          "x": 0,
+          "y": 372
+        },
+        "view": {
+          "height": 474,
+          "y": 202
+        }
+      },
+      {
+        "cap": 153,
+        "frame0MaxDiff": 13,
+        "frame0MeanDiff": 0.6382,
+        "frame0P999Diff": 8,
+        "layer": 2,
+        "lit": "floor",
+        "peak": 167,
+        "rect": {
+          "height": 338,
+          "width": 442,
+          "x": 0,
+          "y": 846
+        },
+        "view": {
+          "height": 338,
+          "y": 338
+        }
+      }
+    ],
+    "layersSha256": "035edc6d9393ae488b800e66fc8aa978075a4422d5492008d47529e053a52285",
+    "seconds": 24,
+    "shaderSha256": "2b8ff2c31c61c1aa2a9f39fed6038b973fa700e8202dee8e5e10d12b0a9479f7",
+    "view": {
+      "height": 676,
+      "width": 442
+    },
+    "width": 442
+  },
+  "wide": {
+    "bytes": 815428,
+    "css": {
+      "height": 960,
+      "width": 1920
+    },
+    "file": "wide.av1.webm",
+    "fps": 24,
+    "frames": 576,
+    "height": 1586,
+    "layers": [
+      {
+        "cap": 128,
+        "frame0MaxDiff": 5,
+        "frame0MeanDiff": 0.2487,
+        "frame0P999Diff": 2,
+        "layer": 0,
+        "lit": "top",
+        "peak": 130,
+        "rect": {
+          "height": 398,
+          "width": 1440,
+          "x": 0,
+          "y": 0
+        },
+        "view": {
+          "height": 398,
+          "y": 0
+        }
+      },
+      {
+        "cap": 153,
+        "frame0MaxDiff": 16,
+        "frame0MeanDiff": 0.6887,
+        "frame0P999Diff": 8,
+        "layer": 1,
+        "lit": "top",
+        "peak": 167,
+        "rect": {
+          "height": 324,
+          "width": 1440,
+          "x": 0,
+          "y": 398
+        },
+        "view": {
+          "height": 324,
+          "y": 0
+        }
+      },
+      {
+        "cap": 128,
+        "frame0MaxDiff": 5,
+        "frame0MeanDiff": 0.3011,
+        "frame0P999Diff": 2,
+        "layer": 2,
+        "lit": "floor",
+        "peak": 130,
+        "rect": {
+          "height": 504,
+          "width": 1440,
+          "x": 0,
+          "y": 722
+        },
+        "view": {
+          "height": 504,
+          "y": 216
+        }
+      },
+      {
+        "cap": 153,
+        "frame0MaxDiff": 22,
+        "frame0MeanDiff": 1.0928,
+        "frame0P999Diff": 9,
+        "layer": 3,
+        "lit": "floor",
+        "peak": 171,
+        "rect": {
+          "height": 360,
+          "width": 1440,
+          "x": 0,
+          "y": 1226
+        },
+        "view": {
+          "height": 360,
+          "y": 360
+        }
+      }
+    ],
+    "layersSha256": "4c9410df09515ac6149cac5dfbfc3115f487e24dd5011b4c5a58de9dce2c5610",
+    "seconds": 24,
+    "shaderSha256": "2b8ff2c31c61c1aa2a9f39fed6038b973fa700e8202dee8e5e10d12b0a9479f7",
+    "view": {
+      "height": 720,
+      "width": 1440
+    },
+    "width": 1440
+  }
+}
