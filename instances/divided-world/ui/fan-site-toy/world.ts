@@ -287,7 +287,7 @@ function once(w: World, r: Room, ev: Events): World {
     }
   }
 
-  /* Meetings: a pair whose boxes overlap while closing on each other both turn (a standing one has no speed to turn). */
+  /* Meetings: a pair whose boxes overlap while closing on each other both turn (a standing or held one has no speed to turn). */
   const bodies = mushrooms.map((m) => m.body);
   for (let i = 0; i < bodies.length; i++) {
     for (let j = i + 1; j < bodies.length; j++) {
