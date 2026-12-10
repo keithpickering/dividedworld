@@ -2,13 +2,14 @@
  * Fan Site's banner toy (docs/plans/2026-12-07-fan-site-banner-design.md, sections 4, 5 and 11; the plan's Tasks 4 and 9): the level along
  * the banner's foot, drawn once as a picture of art.ts's blocks, each floating block and `?` block a picture of its own so a bump can nudge
  * it and a spent one can go dim; every mushroom, each a button; and the coin. A pointer or key going down on a standing or walking
- * mushroom holds it where it is (design, section 18); let go within TAP_MS it is a press from there, as it was a click before: it walks, or,
- * walking, it jumps. Held longer, it only resumes. Each pointer holds the mushroom under it, so several can be held and let go at once, and the
- * next frame steps them together. A hold ends at the release, a cancelled pointer or lost capture, the key's button losing focus, the page
- * hidden, a new level, or the toy going; a click that follows a handled release is swallowed, and one that follows neither (a screen reader's
- * activation) is a plain press. A mushroom takes presses only while it stands or walks clear of the banner's own content, so a press elsewhere
- * reaches what is under it. A pointer down on one, and a double or triple click that chases it just after, select nothing on the banner. Frames run only while something moves and the page shows. The world itself is world.ts's, pure. From the first coin of a game a
- * counter shows the count in the top-right corner, until the game is over (section 14).
+ * mushroom holds it where it is (design, section 18); let go within TAP_MS it is a press from there, as it was a click before: it walks,
+ * or, walking, it jumps. Held longer, it only resumes. Each pointer holds the mushroom under it, so several can be held and let go at
+ * once, and the next frame steps them together. A hold ends at the release, a cancelled pointer or lost capture, the key's button
+ * losing focus, the page hidden, a new level, or the toy going; a click that follows a handled release is swallowed, and one that
+ * follows neither (a screen reader's activation) is a plain press. A mushroom takes presses only while it stands or walks clear of
+ * the banner's own content, so a press elsewhere reaches what is under it. A pointer down on one, and a double or triple click that chases
+ * it just after, select nothing on the banner. Frames run only while something moves and the page shows. The world itself is world.ts's,
+ * pure. From the first coin of a game a counter shows the count in the top-right corner, until the game is over (section 14).
  *
  * An Easter egg: nothing names it but its buttons. It sends nothing and keeps nothing.
  */
@@ -167,11 +168,16 @@ export default function FanSiteToy({ width, height, random, clear, level: given,
     timers.current.add(t);
   };
   const isHeld = (id: number) => [...holds.current.values()].some((h) => h.id === id);
+  /* Holds the mushroom under key `k`, once any hold `k` left behind (a pointer id that never came up) is let go. Nothing is recorded when the grab changes nothing. */
   const grabbed = (k: number | string, id: number, at: number) => {
+    release(k, false);
+    const was = world.current;
+    world.current = grab(was, id);
+    if (world.current === was) return false;
     holds.current.set(k, { id, at });
     swallowed.current.delete(id);
-    world.current = grab(world.current, id);
     draw();
+    return true;
   };
 
   const stop = () => {
@@ -278,7 +284,7 @@ export default function FanSiteToy({ width, height, random, clear, level: given,
   const onPointerDown = (e: React.PointerEvent<HTMLButtonElement>, id: number) => {
     const m = world.current.mushrooms.find((x) => x.id === id);
     /* CSS keeps a press off a mushroom that is not pressable, but the handler is judged here as well. */
-    if (!m || !pressable(m, room.current) || m.body.mode === 'held' || isHeld(id)) return;
+    if (e.button !== 0 || !m || !pressable(m, room.current) || m.body.mode === 'held' || isHeld(id)) return;
     e.preventDefault();
     e.currentTarget.focus({ preventScroll: true });
     e.currentTarget.setPointerCapture?.(e.pointerId);

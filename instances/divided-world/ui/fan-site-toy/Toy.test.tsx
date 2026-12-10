@@ -616,3 +616,42 @@ test('a new level starts the world again with no hold left over', () => {
   expect(jumps(), 'a release with nothing held presses nothing').toBe(0);
   expect(frames, 'the new world stands').toHaveLength(0);
 });
+
+test('a pointer down with a button other than the main one does not hold or press a walker', () => {
+  const m = walker();
+  const x0 = xOf(m);
+  const e = send(m, PointerEvent, 'pointerdown', 1000, { pointerId: 1, button: 2 });
+  expect(e.defaultPrevented).toBe(false);
+  tick(10);
+  expect(xOf(m), 'not held').toBeLessThan(x0);
+  send(m, PointerEvent, 'pointerup', 1050, { pointerId: 1, button: 2 });
+  expect(jumps()).toBe(0);
+});
+
+test('a key down and up on a mushroom in the air holds nothing and leaves no mark: the bare click once it walks again presses', () => {
+  const m = walker();
+  fireEvent.click(m);
+  tick(3);
+  expect(m.style.pointerEvents).toBe('none');
+  keyDown(m, 1000);
+  keyUp(m, 1050);
+  tick(200);
+  expect(m.style.pointerEvents).toBe('auto');
+  fireEvent.click(m);
+  expect(jumps(), 'the click is a plain press').toBe(2);
+});
+
+test('a pointer id that goes down again before it came up lets go of the hold it left behind', () => {
+  const l = open();
+  const w0 = press(begin(l), 0, l);
+  const first = w0.mushrooms[0]!;
+  const world: World = { ...w0, mushrooms: [first, { id: 1, origin: null, body: { ...first.body, x: 10 } }] };
+  render(<FanSiteToy width={640} height={144} random={seededRng('t')} clear={[]} level={l} world={world} />);
+  const [a, b] = mushrooms() as [HTMLElement, HTMLElement];
+  const xa = xOf(a);
+  down(a, 1000, 1);
+  down(b, 1500, 1);
+  tick(10);
+  expect(xOf(a), 'a walks on, not orphaned').toBeLessThan(xa);
+  expect(jumps()).toBe(0);
+});
