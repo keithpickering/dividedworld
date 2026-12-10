@@ -113,7 +113,7 @@ export function PackOpening({ name, art, cards, note, onClose, returnFocusTo, ha
   const [headIn, setHeadIn] = useState(feel === null);
   const [hitDone, setHitDone] = useState(false);
   const [present, safeToRemove] = usePresence();
-  const { overlay, box } = useModalLayer({ onClose, returnFocusTo });
+  const { overlay, box } = useModalLayer({ onClose, returnFocusTo, smoke: 'full' });
   const lifted = useLayer({ box, kind: 'modal', overrides: ui.glass.motion });
   const instantly = useInstantTransition();
   const primary = useRef<HTMLButtonElement>(null);

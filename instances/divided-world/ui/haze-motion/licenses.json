@@ -1,0 +1,12 @@
+[
+  {
+    "files": [
+      "narrow.av1.webm",
+      "wide.av1.webm"
+    ],
+    "maker": "Divided World",
+    "terms": "layer",
+    "work": "The field's haze, moving",
+    "note": "Computed by the haze shader in engine/ui/glass/haze.ts, carried round closed paths, from the numbers in ui/glass.json (tools/make-haze-motion.mjs). No one drew them, and a machine-made video may hold no copyright for this license to cover."
+  }
+]

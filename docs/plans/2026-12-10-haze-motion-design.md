@@ -34,8 +34,13 @@ window's area (the glass page, the menu bar, the HUD's ground) gets its own reci
 one canvas per window, each copying the frame, which fits today's components but costs a full-size texture for every
 open window, the cost that made #1505 flicker.
 
+(Amended 2026-12-10 by the owner's answer to #1524: the menu bar is not a base window but a §2.2 window. The page's text
+scrolls under the bar, so the bar's opaque ground stands above the page's text while the page's haze stands below it, and
+one canvas has one place in the stack. The page keeps the one full-window canvas; scrolling under the bar is unchanged.)
+
 **2.2 Windows over other glass get a canvas their own size.** Reading 2a's code showed that some windows stand on top of
-other glass text: a `Float` (menus and popovers), an `Overlay`'s panel, the HUD's tab and the hand drawer. Today each draws
+other glass text: a `Float` (menus and popovers), an `Overlay`'s panel, the HUD's tab and the hand drawer, and the menu
+bar, which stands over the page's text as it scrolls (#1524). Today each draws
 its own haze, which covers what is under it; with one canvas underneath, the text below would show through. So each of
 those windows draws the same video frame, in step, on a canvas only its own size and in its own recipe's colors. A
 popover's canvas is a few hundred pixels across, not a full-window set of eight layers. Under a modal the page's haze
@@ -70,16 +75,32 @@ full-window composited layers asked for at once; one canvas the panel's size is 
 layer that hides every window (the pack opening, the Reveal: #1495's answer) still holds everything, and the video
 pauses. Weighed: everything holding while a modal is open, as first written, which is cheapest and closest to 2a.
 
+(Amended 2026-12-10 by the owner's answer to #1528.) Under a modal hold the page is bare ground, as in 2a: its canvas is
+hidden with its masks and its calm, and draws nothing. No visible canvas holds a frozen frame: the menu bar (in view,
+undimmed) and the modal's own windows play on, since the page's canvas hidden costs nothing and the bar's is bar-sized.
+When a hold ends, the page's canvas fades in at the video's current frame over the screen duration (400ms), as the first
+fade-in over the still does. A full hold still pauses the video, and every canvas fades back in the same way on release.
+
+(Amended 2026-12-10 by the owner's answer to #1531: "Play, as under a modal".) The Reveal starts below the menu bar, so
+the bar and the Reveal's panel stay in view: it takes a modal hold, and nothing on screen is frozen or bare. Only a layer
+that truly covers every window (the pack opening) takes a full hold and pauses the video.
+
 ## 3. What the design holds
 
-- **The still haze and the loop agree.** The loop's frame at time 0 is the still mask, within the bake's dither (3/255).
-  So the fade from still to moving shows nothing jump, and the fallback is the same haze at rest.
+- **The still haze and the loop agree.** The loop's frame at time 0 is the still mask: its 99.9th percentile within
+  6/255 and its mean within 1/255, with its largest difference recorded. So the fade from still to moving shows nothing
+  jump, and the fallback is the same haze at rest. (Amended 2026-12-10 by the owner's answer to #1522: this said "within
+  the bake's dither (3/255)", which a lossy AV1 encode cannot hold at any size near the budget; a few pixels at the sharp
+  layers' lit edges stay 10 to 20/255 apart, for the moment of a 400ms fade.)
 - **The contrast guard holds every frame.** `tools/check-glass-contrast.mjs` trusts each layer's cap (`max` in
-  `haze.ts`). The loop is rendered by the same shader, whose last statement is that clamp, and the manifest records each
-  layer's brightest alpha across all frames, which a check holds at or under the cap.
-- **One clock.** Every canvas draws the same video's current frame, so a popover's haze is in step with the page's. The
-  hold keeps a held canvas at the frame it stood at, drawing nothing new; when it is let go, the canvas draws the video's
-  current frame, as a crossing does, faded over the screen duration (§2.6).
+  `haze.ts`). The loop is rendered by the same shader, whose last statement is that clamp, and the draw clamps each
+  layer's decoded alpha at the same cap, so no frame shows more whatever the codec does. A check holds the frames drawn
+  before encoding at or under the cap, and holds that the draw clamps; the manifest also records the decoded peak.
+  (Amended 2026-12-10 by the owner's answer to #1522: the encode overshoots a cap by up to 18/255 at a sharp edge, so
+  the clamp moved into the draw.)
+- **One clock.** Every canvas draws the same video's current frame, so a popover's haze is in step with the page's. A
+  held canvas is hidden and draws nothing; when it is let go, it fades in at the video's current frame over the screen
+  duration (§2.6, amended by #1528: this said a held canvas keeps the frame it stood at).
 - **Nothing is drawn that nobody sees.** The video pauses while the document is hidden, while a full-screen layer holds
   the smoke, and whenever no canvas that is not held is mounted. At
   Smoke `off` the video is never fetched.

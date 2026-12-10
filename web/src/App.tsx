@@ -27,6 +27,7 @@ import { Leaving, useRest } from '../../engine/ui/glass/Held.tsx';
 import { crossingPinned, useFeel, type PinnedExit } from '../../engine/ui/glass/motion.ts';
 import { hudTabRect } from '../../engine/ui/frame/hud-tab.ts';
 import { applyGlass, installGlassFonts } from '../../engine/ui/glass/index.ts';
+import { HazeLoop } from '../../engine/ui/glass/haze-motion-react.tsx';
 import { Page as GlassPage } from '../../engine/ui/glass/Page.tsx';
 import { IndexScreen } from '../../engine/ui/index/Index.tsx';
 import { PlayerProvider, usePlayer, type PlayerInitial } from '../../engine/ui/player.tsx';
@@ -234,6 +235,8 @@ function Shell({ routes }: { readonly routes: readonly Route[] }) {
   const leave: PinnedExit = { scrollY: window.scrollY, rested: exitRested };
   return (
     <>
+    {/* The haze's loop is asked for here, once, for both worlds: every window over glass draws it, a board page's HUD and Lens as a glass page's menu bar (glass/haze-motion-react.tsx). */}
+    <HazeLoop />
     <AnimatePresence initial={false} custom={leave}>
       {surface
         ? (

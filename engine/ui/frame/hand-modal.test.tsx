@@ -17,10 +17,17 @@ import { forgetBoard } from '../glass/back.ts';
 import { Frame } from './Frame.tsx';
 import { usePlay } from '../cards/play.tsx';
 import { ENGINE_DEFAULT_PRONOUNS } from '../../rules/pronouns.ts';
+import { CHROME_LAYER, isLayerHeld, PAGE_LAYER } from '../glass/smoke-hold.ts';
 
 /* jsdom has no WAAPI: Motion's `animate`, which glass/play.ts runs the cards' deal and gather with, is a stub that holds each run until a test settles it. */
 interface Run { readonly el: HTMLElement; readonly frames: Record<string, unknown[]>; readonly transition: { readonly duration?: number; readonly delay?: number } | undefined; settle: () => void; readonly stop: ReturnType<typeof vi.fn> }
 const runs: Run[] = [];
+/* What was held of the haze, as each hold was asked for: smoke-hold.ts itself runs as it is, and the kind of a hold is what its readers (isLayerHeld, isFullyHeld) tell a modal's from a full one's by. */
+const holdsAsked = vi.hoisted(() => [] as unknown[]);
+vi.mock('../glass/smoke-hold.ts', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../glass/smoke-hold.ts')>();
+  return { ...real, holdSmoke: (hold?: unknown) => { holdsAsked.push(hold); return real.holdSmoke(hold as never); } };
+});
 vi.mock('motion/react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('motion/react')>()),
   animate: (el: HTMLElement, frames: Record<string, unknown[]>, transition?: Run['transition']) => {
@@ -228,6 +235,21 @@ describe('the peek while a compose is open', () => {
 });
 
 describe('the hand on the Main board, reopened while it gathers', () => {
+  test('it holds the haze under it as a modal does: the page\'s canvas alone, while the tab and the drawer keep moving, and lets go when it closes', async () => {
+    setup();
+    const hand = await handButton();
+    expect(isLayerHeld(PAGE_LAYER), 'the page before the hand opens').toBe(false);
+    const asked = holdsAsked.length;
+    await userEvent.click(hand);
+    expect(holdsAsked.slice(asked), 'the hand asks for a modal hold, and for no other').toEqual([{ kind: 'modal' }]);
+    expect(document.documentElement, 'the root is marked held').toHaveAttribute('data-kb-smoke-held');
+    expect(isLayerHeld(PAGE_LAYER), 'the page, held under the open hand').toBe(true);
+    expect(isLayerHeld(CHROME_LAYER), 'the HUD\'s tab and the drawer, which keep moving').toBe(false);
+    await userEvent.click(hand);
+    expect(isLayerHeld(PAGE_LAYER), 'the page after the hand closes').toBe(false);
+    expect(document.documentElement).not.toHaveAttribute('data-kb-smoke-held');
+  });
+
   test('the cards play in again, and when the last gather ends the drawer is hidden, nothing is inert and the hand button has focus', async () => {
     document.documentElement.setAttribute('data-kb-motion', 'full');
     setup();

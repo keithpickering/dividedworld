@@ -21,15 +21,17 @@ Model: sonnet.
 `tools/make-haze-motion.mjs`, run by hand like `tools/make-haze-assets.mjs` and never a build step. It draws each frame
 of the loop with `haze.ts`'s own `drawHaze` in a headless browser, as `make-haze-assets.mjs` draws a still layer: the
 noise coordinate travels the prototype's closed path, so frame N equals frame 0. It packs the field's layers side by
-side as alphas in one grayscale frame and encodes the frames with ffmpeg's AV1 encoder (`pack.py`'s settings, Calm).
+side as alphas in one grayscale frame and encodes the frames with ffmpeg's AV1 encoder (`pack.py`'s settings, Calm,
+with `-arnr-strength 0`: the encoder's temporal filter otherwise blends frame 0 with its neighbors, #1522). A band
+resampled to the loop's size is clamped at its layer's cap, so the filter's ringing never draws above the shader's clamp.
 It writes, for the wide field and for the narrow field (`GlassTheme.smoke.field.narrow`, §2.4), into
 `instances/divided-world/ui/haze-motion/` (instance):
 
 - `wide.av1.webm` and `narrow.av1.webm`;
 - `manifest.json`: for each, the hash of the field layers it was rendered from (the same hash `check-haze-assets.mjs`
   uses for the masks), its seconds, frames a second, frame size, each layer's rect in the frame, each layer's brightest
-  alpha across all frames, the largest difference between its decoded frame 0 and the still mask of the same layer and
-  size class, and its bytes.
+  alpha across all frames as drawn before encoding and as decoded, the largest difference, the 99.9th percentile and the
+  mean difference between its decoded frame 0 and the still mask of the same layer and size class, and its bytes.
 
 Tests first (`tools/make-haze-motion.test.mjs`): the closed path returns to its start (frame count × step is one
 period); the packing places each layer at the rect the manifest records; the manifest is written in a stable order.
@@ -43,12 +45,17 @@ Model: sonnet.
 `tools/build.mjs` beside the haze-assets check. It fails when:
 
 - the manifest's hash is not the hash of the current field layers (the loop is stale);
-- a layer's brightest alpha is above its cap (`max` in `haze.ts`), the number `tools/check-glass-contrast.mjs` trusts (§3);
-- frame 0 differs from the still mask by more than 3/255 (§3);
+- a layer's brightest alpha as drawn before encoding is above its cap (`max` in `haze.ts`), the number
+  `tools/check-glass-contrast.mjs` trusts (§3), or the draw (`engine/ui/glass/motion-gl.ts`) does not clamp each layer at
+  its cap;
+- frame 0's 99.9th percentile differs from the still mask by more than 6/255, or its mean by more than 1/255 (§3; its
+  largest difference is recorded, not bounded);
 - a file's bytes differ from the manifest's, or are over the budget: 1 MB wide, 0.6 MB narrow.
 
-Poisons, each driven red before the check is trusted: a field layer's seed changed; a manifest whose layer alpha is
-one step over the cap; a frame-0 difference of 4/255; a file of 1 MB + 1 byte. Then green on Task 1's output.
+Poisons, each driven red before the check is trusted: a field layer's seed changed; a layer drawn one step over its cap
+unclamped; a frame 0 whose 99.9th percentile is 7/255, and one whose mean is 1.01/255; a file of 1 MB + 1 byte. Then green
+on Task 1's output. (Amended 2026-12-10 by the owner's answer to #1522, which replaced a per-pixel bound of 3/255 and a
+decoded peak held at the cap.)
 
 ## Task 3. The field's motion, as an interface
 
@@ -76,10 +83,12 @@ and the video, as `field.ts`'s tests stand in for decoding):
   shared by every canvas, and the narrow or wide source by `NARROW_QUERY`. Frames are announced to subscribers by
   `requestVideoFrameCallback`, or where there is none by a frame loop that reads `currentTime` and announces only a
   changed frame.
-- **Two holds** (§2.6), in `engine/ui/glass/smoke-hold.ts`. A *full* hold (the pack opening, the Reveal, any layer that
-  hides every window) pauses the video. A *modal* hold (a glass overlay, a board's modal) holds every canvas that is not
-  inside the modal's own layer, and the video plays on for the canvases inside it. The video also pauses while the
-  document is hidden and while no unheld canvas is subscribed, and resumes from where it stood. Read every caller of
+- **Two holds** (§2.6), in `engine/ui/glass/smoke-hold.ts`. A *full* hold (a layer that truly covers every window: the
+  pack opening) pauses the video. A *modal* hold (a glass overlay, the Reveal, a board's modal) holds the page's canvas,
+  which is hidden with the page's masks and calm, and the video plays on for every other canvas: the modal's own and the
+  menu bar's. A canvas let go by a hold fades in at the video's current frame over the screen duration. (Amended
+  2026-12-10 by the owner's answers to #1528, which had every canvas outside the modal's layer held, and #1531, which had
+  the Reveal take a full hold.) The video also pauses while the document is hidden and while no unheld canvas is subscribed, and resumes from where it stood. Read every caller of
   `holdSmoke` and say in the PR which kind each takes. Tests: no frame is announced while fully held, hidden, or with
   only held subscribers; under a modal hold, a canvas inside the modal is announced frames and the page's canvas is not.
 - If the video errors or stalls before its first frame, the page stays on the still haze and does not retry until
@@ -93,11 +102,13 @@ Model: sonnet.
 rect in the canvas, up to four), each layer's alpha from its rect in the frame, times the region's recipe color and
 opacity, times a third under `low`, over transparent. The color is the recipe's, so the shader writes no color of its
 own; a crossing is a 400ms fade of the region's uniforms (the motion feel's screen duration, as base.css fades the
-masks now). The top light's envelope is the veil 2a draws (`data-kb-veil`), unchanged.
+masks now). Each layer's decoded alpha is clamped at its cap before it is colored (#1522). The top light's envelope is
+the veil's own stops, applied by the draw to the layers lit from the top: the veil stands between the top group and the
+floor layers, which one canvas cannot interleave with.
 
 Tests first: an e2e (`e2e/haze-motion.spec.ts`, with the loop forced on as Task 10 describes) that draws the loop's
-frame 0 for the `page` recipe and compares it with 2a's still composite of the same recipe, within 3/255. Red until the
-draw is right.
+frame 0 for the `page` recipe and compares it with 2a's still composite of the same recipe, its 99.9th percentile within
+6/255 and its mean within 1/255 (#1522). Red until the draw is right.
 
 ## Task 6. The smoke chooses still or moving
 
@@ -118,26 +129,28 @@ the loop errors), and base.css no longer holds an animation on `.kb-smoke-layer`
 
 Model: sonnet.
 
-One full-window canvas for the base windows (§2.1): the glass page (`engine/ui/glass/Page.tsx`) and the menu bar
-(`engine/ui/glass/MenuBar.tsx`). It is mounted once, where the glass's root is drawn, fixed to the viewport, and draws
+One full-window canvas for the glass page (`engine/ui/glass/Page.tsx`, §2.1), and a canvas its own size for the menu bar
+(`engine/ui/glass/MenuBar.tsx`), a §2.2 window by the owner's answer to #1524 (amended 2026-12-10; this task first put the
+bar on the page's canvas, which cannot stand both under the page's text and over the bar's ground). It is mounted once, where the glass's root is drawn, fixed to the viewport, and draws
 above each base window's ground and under its calm regions and its text, the composite order 2a has (ground, layers,
 calm, content). A base window registers its rect and its recipe with it instead of drawing layer elements; the canvas
 draws each registered rect in its own colors in one pass. Read the root and the stacking in `Page.tsx`, `MenuBar.tsx`
 and `engine/ui/frame/` before choosing where it mounts, and say in the PR how the order is kept.
 
-Tests first: in `e2e/haze-motion.spec.ts`, a glass page with its menu bar draws one canvas element for both, and each
-region's pixels match its recipe's still composite at frame 0 within 3/255.
+Tests first: in `e2e/haze-motion.spec.ts`, a glass page with its menu bar draws one viewport-sized canvas for the page
+and one bar-sized canvas for the bar, each region's pixels match its recipe's still composite at frame 0 within Task 5's
+bounds, and the two canvases are in step at the seam where the bar's foot meets the page.
 
 ## Task 8. A canvas for each window over glass
 
 Model: sonnet.
 
-The windows that stand over other glass (§2.2): `Float` (`engine/ui/glass/Float.tsx`), the `Overlay`'s panel
+The windows that stand over other glass (§2.2; the menu bar is one too, built in Task 7, #1524): `Float` (`engine/ui/glass/Float.tsx`), the `Overlay`'s panel
 (`engine/ui/glass/Overlay.tsx`), and the HUD's tab and hand drawer (`engine/ui/frame/Hud.tsx`). Each draws, on a canvas
 its own size, the part of the same video frame that its place in the viewport covers (windows line up, as `usePlacement`
 in Smoke.tsx measures now), in its own recipe's colors, with Task 5's program. It draws on the same announced frames as
-the base canvas, so they are in step. A modal's panel canvas keeps drawing while its modal holds the page (§2.6); a
-window under the modal, held, keeps its last frame and draws nothing new. Its canvas and its GL context
+the base canvas, so they are in step. A modal's panel canvas keeps drawing while its modal holds the page (§2.6), as
+does every window but the page's, which is hidden; no visible canvas holds a frozen frame (#1528). Its canvas and its GL context
 are let go when the window unmounts.
 
 Tests first, in `e2e/haze-motion.spec.ts`: a popover open over a glass page shows its own canvas no larger than its box,

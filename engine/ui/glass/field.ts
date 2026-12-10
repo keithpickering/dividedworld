@@ -19,6 +19,9 @@
  * page's in the same commit, finds the set decoded. The last window to want an image going away starts a grace (`GRACE_MS`); at its end the image
  * is let go. On a resize to another class the set shown stays until the new one is whole, so no frame is without smoke.
  *
+ * These masks are the haze's still form: they stand still (they do not slide), are the first thing drawn, and are what is drawn where the loop (glass/haze-motion.ts)
+ * cannot play or has failed; where it plays it is drawn over them and then instead (Smoke.tsx).
+ *
  * The cache takes its loader as a parameter: jsdom decodes nothing, so tests give it a stand-in.
  */
 import { useEffect, useRef, useSyncExternalStore } from 'react';

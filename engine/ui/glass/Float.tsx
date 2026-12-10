@@ -293,7 +293,7 @@ export function Float({ label, surface, onClose, children, anchor, keep, sheet, 
         {...lifted.box} style={{ ...calm, ...style }}
         {...Object.fromEntries(Object.entries(data ?? {}).map(([k, v]) => [`data-${k}`, v]))}
       >
-        <Smoke surface={surface} />
+        <Smoke surface={surface} loop />
         {children}
       </Pane>
     </div>,

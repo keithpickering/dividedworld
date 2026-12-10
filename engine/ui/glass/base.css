@@ -1,11 +1,11 @@
 /*
- * The glass's base: the smoke's layout and drift, the shapes (the chamfered panel with its border
+ * The glass's base: the smoke's layout, the shapes (the chamfered panel with its border
  * drawn on the cut, the skewed tab), the type and the focus ring. Every color and family is a
  * token (engine/ui/glass/tokens.css); the shapes are the boards' (docs/plans/2026-10-30-glass-to-the-boards-plan.md,
  * section 5).
  *
- * Motion is the smoke's drift only here, stopped under reduced motion with the end state shown;
- * the player's override (`data-kb-motion` on <html>, engine/ui/appearance.ts) outranks the device.
+ * Motion here is the smoke's: its masks cross-fade between surfaces and the haze's loop fades in over them, and the
+ * cross-fade is stopped under reduced motion (the loop does not play there; the haze stands still). The player's override (`data-kb-motion` on <html>, engine/ui/appearance.ts) outranks the device.
  */
 /* world: glass */
 
@@ -62,9 +62,10 @@
 
 /*
  * One layer of the field (Smoke.tsx; engine/ui/glass/field.ts has its noise as an image). The
- * element is as wide as the viewport plus the layer's own drift travel and is moved by minus its
+ * element is as wide as the viewport plus the layer's own `drift.travel` (the size its mask was baked at) and is moved by minus its
  * window's place (--kb-field-x, --kb-field-y), so every window shows the same clouds in the same
- * place. `translate` is the placement and `transform` is the drift, so neither undoes the other.
+ * place. The layer stands still: no animation, no `will-change`, no transform, so it is painted into the layer of the window that holds it and is never a
+ * compositor layer of its own, held or not (#1505). Where the device can play the haze's loop, the loop is drawn over it and then instead of it (Smoke.tsx).
  * The image is only the noise's alpha, used as a mask over the layer's color, which a crossing
  * between surfaces fades over the motion feel's screen duration (the variables are the feel's;
  * until it defines them, 400ms and ease-in-out).
@@ -82,23 +83,19 @@
   mask-repeat: no-repeat;
   /* The recipe's color (--kb-field-ink, a value Smoke.tsx hands over) at its opacity; with no ink, nothing. Moving between surfaces changes the computed color, which the transition below fades. */
   background-color: color-mix(in srgb, var(--kb-field-ink, transparent) calc(var(--kb-field-alpha, 0) * 100%), transparent);
-  /* A layer is its own compositor layer: sliding it is a transform, never a repaint. */
-  will-change: transform;
-  /* The delay is the page's clock (Smoke.tsx), so every window's copy of a layer is at the same point of its run. */
-  animation: kb-field-drift var(--kb-field-seconds) ease-in-out var(--kb-field-delay, 0s) infinite alternate;
   transition: background-color var(--kb-motion-screen, 400ms) var(--kb-motion-ease, ease-in-out);
 }
 
 /*
  * The layers lit from the top (Smoke.tsx) stand in this element: the field's window in the viewport's coordinates, placed as a
- * layer is (--kb-field-x, --kb-field-y), with the top light's envelope across the width, so the haze slides through a light that stays
+ * layer is (--kb-field-x, --kb-field-y), with the top light's envelope across the width, so the haze is shaped by a light that stays
  * put. The envelope is a gaussian in a few stops (the color is the ground's, only its alpha counts, so no literal stands in the engine): 1 at the light's place (`--kb-top-at`, 0 to 1), and
  * exp(-d^2) at d half-widths (`--kb-top-spread`) to either side, d = 0.5, 1, 1.5, 2. Below 600px Smoke.tsx hands over neither
  * number, the declaration is invalid at computed-value time, and there is no envelope: the light spans the width. It does not
  * repeat, so the layers' travel past the element's right edge is cut at it, as the viewport cuts it.
  *
  * The envelope is drawn as a veil, not as a mask on this element (#1505). A mask on a group of layers makes the group a render
- * surface: every frame the drifting layers are drawn into an offscreen of the window's size and that is drawn through the mask, a
+ * surface: the layers are drawn into an offscreen of the window's size and that is drawn through the mask, a
  * pass and a layer more than main's haze paid at rest. A veil is the envelope's complement: the ground's own color, opaque where the
  * light is not (1 - the envelope's alpha) and clear at its place, laid over the layers. Over the opaque ground that is the same pixel:
  * ground * (1 - a * E) + ink * a * E, either way, for a layer's alpha a and the envelope E. It is only so where nothing the
@@ -135,54 +132,58 @@
   background: linear-gradient(to right, color-mix(in srgb, var(--kb-glass-ground) 100%, transparent) var(--kb-top-lo2), color-mix(in srgb, var(--kb-glass-ground) 98.2%, transparent) var(--kb-top-lo2), color-mix(in srgb, var(--kb-glass-ground) 89.5%, transparent) var(--kb-top-lo1), color-mix(in srgb, var(--kb-glass-ground) 63%, transparent) var(--kb-top-lo0), color-mix(in srgb, var(--kb-glass-ground) 22%, transparent) var(--kb-top-lom), color-mix(in srgb, var(--kb-glass-ground) 0%, transparent) var(--kb-top-mid), color-mix(in srgb, var(--kb-glass-ground) 22%, transparent) var(--kb-top-hip), color-mix(in srgb, var(--kb-glass-ground) 63%, transparent) var(--kb-top-hi0), color-mix(in srgb, var(--kb-glass-ground) 89.5%, transparent) var(--kb-top-hi1), color-mix(in srgb, var(--kb-glass-ground) 98.2%, transparent) var(--kb-top-hi2), color-mix(in srgb, var(--kb-glass-ground) 100%, transparent) var(--kb-top-hi2));
 }
 
-/* A layer inside it is placed by it, and drifts by its own transform as any layer does. */
+/* A layer inside it is placed by it, and has no transform of its own, as no layer does. */
 .kb-smoke-top > .kb-smoke-layer { translate: none; }
 
-@keyframes kb-field-drift {
-  from { transform: translateX(0); }
-  to { transform: translateX(calc(var(--kb-field-travel) * -1)); }
+/*
+ * The haze's loop (MotionCanvas.tsx) is laid over the smoke's masks and fades in over them. Smoke.tsx stops drawing the masks once the fade has
+ * run (`FADE_MS`, 400ms, the screen duration where the feel defines none: the two agree). The loop only plays where motion is not reduced, so no rule here turns the fade off.
+ */
+.kb-smoke-motion {
+  position: absolute;
+  inset: 0;
+  animation: kb-motion-in var(--kb-motion-screen, 400ms) var(--kb-motion-ease, ease-in-out) both;
 }
 
 /*
- * A held layer is not a compositor layer (#1505). A paused animation keeps its layer on the GPU, with a mask layer of its own, so under a modal the
- * window the modal brings asked the GPU for a full set of new textures as it opened, and on a first open, with the tile memory spent, the GPU dropped
- * tiles of what was on the screen (the dialog's face and its left column, the menu bar's band) for a frame. Held, a layer has no animation and no
- * `will-change`, and stands where the drift was (`--kb-field-still`, Smoke.tsx): it is painted into the layer of the window that holds it. The reduced
- * motion rules after it keep a layer that never drifted where it stands.
+ * A canvas that is held (the page's under a modal, every one under a full hold; glass/smoke-hold.ts, MotionCanvas.tsx `HELD_MARK`) is hidden and draws nothing: no visible canvas
+ * holds a frozen frame (#1528). The page behind a modal is bare ground, as in 2a. The animation is off while held, so it starts again from nothing when the hold is let go, and
+ * the canvas fades in at the video's current frame over the screen duration, as it first fades in over the still masks.
  */
-:root[data-kb-smoke-held] .kb-smoke-layer {
-  animation-name: none;
-  will-change: auto;
-  transform: var(--kb-field-still, none);
+.kb-smoke-motion[data-kb-held] {
+  visibility: hidden;
+  animation: none;
+  opacity: 0;
 }
 
-/* Off: no drift and no fade; the layers stand at the end state, the same crop. */
+.kb-smoke-motion > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+@keyframes kb-motion-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* Off: no fade between surfaces. */
 @media (prefers-reduced-motion: reduce) {
-  :root:not([data-kb-motion='full']) .kb-smoke-layer { animation: none; transition: none; will-change: auto; }
+  :root:not([data-kb-motion='full']) .kb-smoke-layer { transition: none; }
 }
 
-:root[data-kb-motion='reduce'] .kb-smoke-layer { animation: none; transition: none; will-change: auto; }
-
-/* A layer that never drifted has no frame to stand at when held (above). */
-@media (prefers-reduced-motion: reduce) {
-  :root:not([data-kb-motion='full'])[data-kb-smoke-held] .kb-smoke-layer { transform: none; }
-}
-
-:root[data-kb-motion='reduce'][data-kb-smoke-held] .kb-smoke-layer { transform: none; }
-
-/*
- * While a modal layer covers the page (smoke-hold.ts) the haze holds its frame: a pause keeps the drift where it was, so it carries on from there. The overlay's
- * own window of the field is held with the page's, so the clouds still line up.
- */
-:root[data-kb-smoke-held] .kb-smoke-layer { animation-play-state: paused; }
+:root[data-kb-motion='reduce'] .kb-smoke-layer { transition: none; }
 
 /*
  * The page behind a modal layer is dimmed and held, and its haze is thinned to nothing for as long as the layer stands (#1505; the owner's answer to #1495 allows pausing
  * or thinning it): its layers, the top light's elements that mask them and the calm rects beside them are hidden, so the compositor gives their tiles back. Under a modal
  * at 1899 by 948 and a pixel ratio of 2 the page's haze alone was 16 million CSS pixels of composited layers, 65 million device pixels, over the 45 million all the
  * rest of the page and the dialog came to on main (e2e/modal-layers.spec.ts), and a GPU whose tile memory was spent dropped whole tiles of the dialog and the menu bar
- * and brought them back. `visibility` keeps the elements, which stand where the drift was (above), so it carries on from there when the layer is gone, and the ground (the opaque fill the
+ * and brought them back. `visibility` keeps the elements, which stand still, so they are back as they were when the layer is gone, and the ground (the opaque fill the
  * page is legible on) stays. The modal's own window of the haze is not the page's and is not touched, nor is the menu bar's, which the overlay leaves in view and undimmed.
+ *
+ * smoke-layers-only: the loop's canvas is hidden by its own mark in the same hold (`.kb-smoke-motion[data-kb-held]`, above), which only the page's canvas gets under a modal.
  */
 :root[data-kb-smoke-held] .kb-glass-page .kb-smoke:not(.kb-glass-menu .kb-smoke) > .kb-smoke-layers,
 :root[data-kb-smoke-held] .kb-glass-page .kb-smoke:not(.kb-glass-menu .kb-smoke) > .kb-smoke-calm { visibility: hidden; }

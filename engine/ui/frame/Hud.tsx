@@ -90,6 +90,7 @@ import { useAlertFeed } from '../alerts/useAlertFeed.ts';
 import { HUD_CLASS } from '../glass/place.ts';
 import { Seam } from '../glass/Seam.tsx';
 import { Smoke, useSurfaceStyle } from '../glass/Smoke.tsx';
+import { holdSmoke } from '../glass/smoke-hold.ts';
 import { pageEscape } from '../glass/keys.ts';
 import { GLASS_NAV } from '../glass/nav.ts';
 import { useBoard } from '../glass/useBoard.ts';
@@ -432,6 +433,12 @@ export function Hud() {
     setDrawerLeaving(!handOpen && feel !== null);
   }
   const drawerWas = useRef(handOpen);
+  /*
+   * The open hand covers the page behind its scrim, so it holds the haze as a modal does (glass/smoke-hold.ts): the page's canvas and the tab's stand still, and the
+   * drawer's own, in the layer named here, keeps moving. Held through its exit too, which plays over the page. The hold takes no part in its focus or its inert.
+   */
+  const handShown = handOpen || drawerLeaving;
+  useLayoutEffect(() => (handShown ? holdSmoke({ kind: 'modal' }) : undefined), [handShown]);
   /* The drawer's running play: the next run, and the unmount, stop it, so a superseded exit never clears the entrance that replaced it. */
   const drawerRun = useRef<Stop | null>(null);
   useLayoutEffect(() => () => { drawerRun.current?.(); drawerRun.current = null; }, []);
@@ -640,7 +647,7 @@ export function Hud() {
       {signedIn && modal && <div className="kb-hand-backdrop" aria-hidden="true" onPointerDown={dismiss} onContextMenu={ignoreAside} onAuxClick={ignoreAside} />}
       {signedIn && (
         <div ref={drawer} id={drawerId} className="kb-glass kb-hand-drawer" role="dialog" {...(modal ? { 'aria-modal': true } : {})} aria-label="Your hand" tabIndex={-1} onKeyDown={trapTab} hidden={!handOpen && !drawerLeaving} {...(drawerLeaving && !handOpen ? { inert: true, 'aria-hidden': true, 'data-kb-exiting': '' } : {})} style={{ ...handCalm, '--kb-hand-lift-ms': feel ? `${feel.enter}ms` : '0ms', '--kb-hand-lift-ease': feel?.ease ?? 'ease' } as CSSProperties}>
-          <Smoke surface="hand">
+          <Smoke surface="hand" loop>
             <Hand
               held={player.cards} faces={faces} vendingHref={GLASS_NAV.vending}
               sealed={sealedRead.sealed}
@@ -667,7 +674,7 @@ export function Hud() {
       )}
       <section ref={section} className={HUD_CLASS} aria-label="Game HUD" style={{ ...tabVars, '--kb-hand-fade-ms': feel ? `${feel.exit}ms` : '0ms', '--kb-hand-fade-ease': feel?.ease ?? 'ease' } as CSSProperties} {...(modal ? { 'data-kb-hand-open': '', onPointerDown: (e: ReactPointerEvent) => { if (!handButton.current?.contains(e.target as Node)) dismiss(e); } } : {})}>
         <div className="kb-glass kb-hud-glass" style={hudCalm}>
-          <Smoke surface="hud" holder="kb-hud-ground kb-glass-hud-tab">
+          <Smoke surface="hud" holder="kb-hud-ground kb-glass-hud-tab" loop>
             <Seam points={seam} hot={hot} parked className="kb-hud-seam" />
             <div className="kb-hud-bar">
               <CalmRegion calm={wide} ref={plate} inert={modal || undefined} className={`kb-hud-plate${!signedIn ? ' kb-hud-plate--door' : ''}${!signedIn || (player.loaded && hud) ? ' kb-hud-plate--cast' : ''}`}>

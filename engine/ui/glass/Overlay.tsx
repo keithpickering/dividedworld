@@ -59,6 +59,8 @@ export interface OverlayProps {
    * they mean.
    */
   readonly closeAt?: 'bar' | 'none';
+  /** What the layer holds of the haze (useModalLayer): `modal` by default; `full` for a layer that hides every window (the pack opening). */
+  readonly smoke?: 'modal' | 'full';
   /**
    * Gives an element that stands beside the dialog's box in the overlay, inside the layer's focus scope and outside the box's chamfer:
    * where a takeover hosts the Lens (cards/Lens.tsx `LensHost`), which the clip would cut. Told with null when it is gone.
@@ -125,9 +127,9 @@ function place(box: HTMLElement, anchor: HTMLElement, sheetBelow: number): Place
   return p.side;
 }
 
-export function Overlay({ title, onClose, children, surface, returnFocusTo, label, describedBy, aside, closeAt = 'bar', onBeside, anchor, sheetBelow = 0, onPlace, className, kicker, style, data }: OverlayProps) {
+export function Overlay({ title, onClose, children, surface, returnFocusTo, label, describedBy, aside, closeAt = 'bar', smoke, onBeside, anchor, sheetBelow = 0, onPlace, className, kicker, style, data }: OverlayProps) {
   const id = useId();
-  const { overlay, box, closeButton, beside } = useModalLayer({ onClose, returnFocusTo });
+  const { overlay, box, closeButton, beside } = useModalLayer({ onClose, returnFocusTo, smoke });
   /* Whether the layer is open: false from the render in which its caller closed it, while its exit plays (layer.tsx). */
   const present = useIsPresent();
   const calm = useSurfaceStyle(surface);
@@ -210,7 +212,7 @@ export function Overlay({ title, onClose, children, surface, returnFocusTo, labe
         style={{ ...calm, ...style, ...(anchor ? { position: 'absolute' } : {}) }}
         {...Object.fromEntries(Object.entries(data ?? {}).map(([k, v]) => [`data-${k}`, v]))}
       >
-        <Smoke surface={surface}>
+        <Smoke surface={surface} loop>
           {/* What scrolls (where the box is placed and capped): the bar and the body, inside the frame, so its face and edge stay. It holds the scroll keys (Frame.tsx's `FRAME_SCROLLS`). */}
           <div ref={scroller} className={FRAME_SCROLL} {...{ [FRAME_SCROLLS]: '' }} tabIndex={-1}>
             <DialogBar close={closeAt === 'bar' ? <CloseCross buttonRef={closeButton} onClick={onClose} /> : undefined}>

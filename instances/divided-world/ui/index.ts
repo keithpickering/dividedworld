@@ -11,6 +11,7 @@ import { spanWords } from '../../../engine/ui/characters/format.ts';
 import { fractionWords, shareWords } from '../../../engine/ui/copy-words.ts';
 import glassData from './glass.json';
 import { hazeMasks } from './haze.ts';
+import { hazeMotion } from './haze-motion.ts';
 import { cardsUi } from './cards.ts';
 import { quadrantLabels } from './quadrant-labels.ts';
 import { stanceLabels } from './stance-labels.ts';
@@ -75,12 +76,12 @@ const FONT_URLS = import.meta.glob<string>('./fonts/*.{woff2,woff,ttf,otf}', { q
 
 /**
  * The glass, from glass.json (the contrast guard reads the same file): each font's `file`, a path
- * under this folder there, becomes the URL the bundler serves it at, and the field is given its baked masks (haze.ts).
+ * under this folder there, becomes the URL the bundler serves it at, and the field is given its baked masks (haze.ts) and its loops (haze-motion.ts).
  */
 const glass: GlassTheme = Object.freeze({
   ...(glassData as unknown as GlassTheme),
   /* The field's haze is baked (ui/haze/, tools/make-haze-assets.mjs): the field's layers are glass.json's, and the masks are what is drawn of them. */
-  smoke: Object.freeze({ ...(glassData.smoke as unknown as GlassTheme['smoke']), field: Object.freeze({ ...(glassData.smoke.field as unknown as GlassTheme['smoke']['field']), masks: hazeMasks }) }),
+  smoke: Object.freeze({ ...(glassData.smoke as unknown as GlassTheme['smoke']), field: Object.freeze({ ...(glassData.smoke.field as unknown as GlassTheme['smoke']['field']), masks: hazeMasks, motion: hazeMotion }) }),
   fonts: Object.freeze(
     (glassData.fonts as GlassTheme['fonts'][number][]).map((f) => {
       const url = FONT_URLS[`./${f.file}`];

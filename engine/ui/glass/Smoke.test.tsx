@@ -15,8 +15,29 @@ import { renderInWorld, testGlass } from '../test-world.tsx';
 import type { FieldLayer, GlassTheme, LayerColor } from '../types.ts';
 import { fieldMasks, GRACE_MS, type LoadMask } from './field.ts';
 import { Page } from './Page.tsx';
-import { Smoke } from './Smoke.tsx';
-import { holdSmoke, smokeClock } from './smoke-hold.ts';
+import { FADE_MS, Smoke } from './Smoke.tsx';
+import { holdSmoke } from './smoke-hold.ts';
+import type { HazeMotion, HazeMotionStatus } from './haze-motion.ts';
+import { HazeLoop, HazeMotionContext } from './haze-motion-react.tsx';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+/* The canvas is MotionCanvas.test.tsx's; here it is a stand-in that says what its smoke is told (`onLive`) and draws its marked element. */
+const canvasLive = vi.hoisted(() => new Set<(on: boolean) => void>());
+/** What each render of the stand-in was given, in order. */
+const canvasProps = vi.hoisted(() => [] as Record<string, unknown>[]);
+vi.mock('./MotionCanvas.tsx', async () => {
+  const { createElement, useEffect } = await import('react');
+  return {
+    MotionCanvas: (props: { surface: string; onLive?: (on: boolean) => void }) => {
+      const { surface, onLive } = props;
+      canvasProps.push(props as unknown as Record<string, unknown>);
+      useEffect(() => { if (!onLive) return undefined; canvasLive.add(onLive); return () => { canvasLive.delete(onLive); }; }, [onLive]);
+      return createElement('div', { className: 'kb-smoke-motion', 'data-kb-motion-canvas': surface });
+    },
+  };
+});
 
 const shape = (seed: number, seconds = 28, travel = 120, lit: FieldLayer['lit'] = 'floor'): FieldLayer => ({
   kind: 'soft', lit, scale: [1, 2], seed, cut: [0.3, 0.8], reach: 0.5, base: 0.1, max: 0.5, drift: { seconds, travel },
@@ -428,95 +449,26 @@ describe('the windows', () => {
     expect(translate(el)).toEqual(['-200px', '-800px']);
     expect(el.style.width).toBe(`${(w + 120) * 2}px`);
     expect(el.style.height).toBe(`${h * 2}px`);
-    expect(el.style.getPropertyValue('--kb-field-travel')).toBe('240px');
   });
 });
 
-describe('the drift clock', () => {
-  it('starts each layer at a negative delay from the page\'s clock, so a window that mounts later is in phase', async () => {
-    vi.spyOn(performance, 'now').mockReturnValue(100_000);
+describe('the still haze', () => {
+  it('stands still: a layer carries no drift variables, and the clock that set them is gone', async () => {
     const { container } = render(inWorld(<Smoke surface="hud" />));
     await ready();
-    const els = layers(container);
-    /* 100s into the page: a layer of 28s runs back and forth in 56s, so it is 44s in; 40s in 80s: 20s; 60s in 120s: 100s. */
-    expect(els.map((e) => e.style.getPropertyValue('--kb-field-delay'))).toEqual(['-44s', '-20s', '-100s']);
-    expect(els.map((e) => e.style.getPropertyValue('--kb-field-seconds'))).toEqual(['28s', '40s', '60s']);
-    expect(els.map((e) => e.style.getPropertyValue('--kb-field-travel'))).toEqual(['120px', '90px', '60px']);
+    for (const e of layers(container)) {
+      for (const v of ['--kb-field-seconds', '--kb-field-travel', '--kb-field-delay', '--kb-field-still']) expect(e.style.getPropertyValue(v), v).toBe('');
+    }
   });
 
-  it('is the same phase in a window that mounts later: delay and time since the mount add up to the same point of the cycle', async () => {
-    const now = vi.spyOn(performance, 'now').mockReturnValue(10_000);
-    const first = render(inWorld(<Smoke surface="hud" />));
-    await ready();
-    now.mockReturnValue(31_000);
-    const second = render(inWorld(<Smoke surface="hand" />));
-    await ready();
-    const delay = (c: HTMLElement) => Number.parseFloat(layers(c)[0]!.style.getPropertyValue('--kb-field-delay'));
-    /* At 31s: the first window's layer is 21s into its run on top of its start, the second's has just begun. */
-    const cycle = 56;
-    const phaseAt31 = (d: number, mountedAt: number) => (((-d + (31 - mountedAt)) % cycle) + cycle) % cycle;
-    expect(phaseAt31(delay(first.container), 10)).toBeCloseTo(phaseAt31(delay(second.container), 31), 6);
-  });
-
-  it('keeps its delay when the surface changes, so a crossing does not restart the drift', async () => {
-    const now = vi.spyOn(performance, 'now').mockReturnValue(5_000);
-    const { container, rerender } = render(inWorld(<Smoke surface="hand" />));
-    await ready();
-    const first = layers(container).map((e) => e.style.getPropertyValue('--kb-field-delay'));
-    now.mockReturnValue(9_000);
-    rerender(inWorld(<Smoke surface="hud" />));
-    await ready();
-    expect(layers(container).map((e) => e.style.getPropertyValue('--kb-field-delay'))).toEqual(first);
-  });
-
-  /* A layer element is only drawn once its mask has decoded, so its phase is the clock then, not at its window's mount. */
-  it('takes a layer\'s delay when its element is first drawn, not when its window mounted', async () => {
-    const now = vi.spyOn(performance, 'now').mockReturnValue(1_000);
-    const answers: (() => void)[] = [];
-    fieldMasks.setLoader((url) => new Promise((res) => { answers.push(() => res(url)); }));
+  it('draws the same layers held as not: a hold changes nothing about an element that never moved', async () => {
     const { container } = render(inWorld(<Smoke surface="hud" />));
     await ready();
-    expect(layers(container)).toHaveLength(0);
-    now.mockReturnValue(50_000);
-    await act(async () => { answers.forEach((r) => r()); await Promise.resolve(); });
-    await ready();
-    /* 50s into the page: the 28s layer's run is 56s, so it is 50s in. */
-    expect(layers(container)[0]!.style.getPropertyValue('--kb-field-delay')).toBe('-50s');
-  });
-
-  it('gives two windows mounted at different times the same delay for elements drawn on the same tick', async () => {
-    const now = vi.spyOn(performance, 'now').mockReturnValue(10_000);
-    const answers: (() => void)[] = [];
-    fieldMasks.setLoader((url) => new Promise((res) => { answers.push(() => res(url)); }));
-    const first = render(inWorld(<Smoke surface="hud" />));
-    await ready();
-    now.mockReturnValue(20_000);
-    const second = render(inWorld(<Smoke surface="hand" />));
-    await ready();
-    now.mockReturnValue(30_000);
-    await act(async () => { answers.forEach((r) => r()); await Promise.resolve(); });
-    await ready();
-    const delays = (c: HTMLElement) => layers(c).map((e) => e.style.getPropertyValue('--kb-field-delay'));
-    expect(delays(first.container)).toHaveLength(3);
-    expect(delays(second.container)).toEqual(delays(first.container));
-    expect(delays(first.container)[0]).toBe('-30s');
-  });
-
-  it('draws a layer that comes back (after off) at the clock then, and keeps it through a crossing', async () => {
-    const now = vi.spyOn(performance, 'now').mockReturnValue(5_000);
-    const { container, rerender } = render(inWorld(<Smoke surface="hand" />));
-    await ready();
-    expect(layers(container)[0]!.style.getPropertyValue('--kb-field-delay')).toBe('-5s');
-    rerender(inWorld(<Smoke surface="hand" level="off" />));
-    await ready();
-    now.mockReturnValue(40_000);
-    rerender(inWorld(<Smoke surface="hand" />));
-    await ready();
-    expect(layers(container)[0]!.style.getPropertyValue('--kb-field-delay')).toBe('-40s');
-    now.mockReturnValue(41_000);
-    rerender(inWorld(<Smoke surface="hud" />));
-    await ready();
-    expect(layers(container)[0]!.style.getPropertyValue('--kb-field-delay')).toBe('-40s');
+    const before = layers(container).map((e) => e.getAttribute('style'));
+    let release = () => {};
+    act(() => { release = holdSmoke(); });
+    expect(layers(container).map((e) => e.getAttribute('style'))).toEqual(before);
+    act(() => { release(); });
   });
 
   it('hears a burst of resizes as one, for every window together, once a frame', async () => {
@@ -531,64 +483,167 @@ describe('the drift clock', () => {
   });
 });
 
-/*
- * A paused animation keeps its layer on the GPU (#1505), so a held layer has no animation: it stands where the drift was (`--kb-field-still`, which base.css
- * draws only while the root is held), and when the hold ends it draws the animation again from that frame.
- */
-describe('a held smoke', () => {
-  /* A hold a failed test left standing is let go, so it does not stop the next one's clock. */
-  let release = () => {};
-  afterEach(() => { release(); release = () => {}; });
-  const still = (el: HTMLElement) => el.style.getPropertyValue('--kb-field-still');
-  const delays = (c: HTMLElement) => layers(c).map((e) => e.style.getPropertyValue('--kb-field-delay'));
-  /* The page's time such that the smoke's clock reads `seconds`: the clock is the page's time less every hold so far, which an earlier test may have left. */
-  const clockAt = (now: ReturnType<typeof vi.spyOn>, seconds: number) => {
-    now.mockReturnValue(0);
-    const spent = -smokeClock() * 1000;
-    now.mockReturnValue(spent + seconds * 1000);
-  };
+/** A controller the test drives: it says what its status is, and what it was asked. */
+function stand() {
+  let status: HazeMotionStatus = 'still';
+  const watchers = new Set<() => void>();
+  const asks: [unknown, string][] = [];
+  /* The Motion mark the root carried when each ask was made: the controller reads it as it checks (haze-motion.ts `reduced`), so an ask made before the mark moved would check the old state. */
+  const marks: (string | null)[] = [];
+  const controller = {
+    request: (m: unknown, level: string) => { asks.push([m, level]); marks.push(document.documentElement.getAttribute('data-kb-motion')); },
+    status: () => status,
+    onStatus: (l: () => void) => { watchers.add(l); return () => { watchers.delete(l); }; },
+    video: () => null, motion: () => null, subscribe: () => () => {}, dispose: () => {},
+  } as unknown as HazeMotion;
+  const say = (s: HazeMotionStatus) => act(() => { status = s; for (const w of [...watchers]) w(); });
+  return { controller, say, asks, marks };
+}
+const motionOf = { src: '/wide.webm', seconds: 24, fps: 24, width: 1080, height: 1500, view: { width: 1024, height: 768 }, layers: [] };
+const moving = { ...glass, smoke: { ...glass.smoke, field: { ...glass.smoke.field, motion: { wide: motionOf } } } } as unknown as GlassTheme;
+const movingWorld = { ui: { glass: moving } } as unknown as Kayfa;
 
-  it('hands each layer the frame the drift stands at while held, and none while it runs', async () => {
-    const now = vi.spyOn(performance, 'now');
-    clockAt(now, 14);
-    const { container } = render(inWorld(<Smoke surface="hud" />));
+describe('still until the loop plays, then the loop (the haze in motion, 2.5)', () => {
+  const canvases = (c: HTMLElement) => [...c.querySelectorAll('[data-kb-motion-canvas]')];
+  const rig = (h: HazeMotion, node: ReactNode) => <KayfaProvider value={movingWorld}><HazeMotionContext.Provider value={h}>{node}</HazeMotionContext.Provider></KayfaProvider>;
+
+  it('asks for the field\'s loop at the player\'s smoke level, and draws the still masks and no canvas until it plays', async () => {
+    const t = stand();
+    document.documentElement.setAttribute('data-kb-smoke-level', 'low');
+    const { container } = render(rig(t.controller, <><HazeLoop /><Smoke surface="hud" loop /></>));
     await ready();
-    expect(layers(container).map(still)).toEqual(['', '', '']);
-    act(() => { release = holdSmoke(); });
-    /* 14s into a 28s run there and back is halfway along the 120px; the 40s layer is 14/40 of the way along its 90px, short of halfway by the curve. */
-    expect(still(layers(container)[0]!)).toBe('translateX(-60px)');
-    const second = Number.parseFloat(still(layers(container)[1]!).slice('translateX('.length));
-    expect(second).toBeLessThan(0);
-    expect(second).toBeGreaterThan(-45);
-    act(() => { release(); });
-    expect(layers(container).map(still)).toEqual(['', '', '']);
+    expect(t.asks.at(-1)).toEqual([{ wide: motionOf }, 'low']);
+    expect(layers(container)).toHaveLength(3);
+    expect(canvases(container)).toHaveLength(0);
+    await t.say('loading');
+    expect(layers(container)).toHaveLength(3);
+    expect(canvases(container)).toHaveLength(0);
   });
 
-  it('draws a window that mounts while held at the same frame as one that was there', async () => {
-    const now = vi.spyOn(performance, 'now');
-    clockAt(now, 14);
-    const first = render(inWorld(<Smoke surface="hud" />));
-    await ready();
-    act(() => { release = holdSmoke(); });
-    const second = render(inWorld(<Smoke surface="hand" />));
-    await ready();
-    expect(layers(second.container).map(still)).toEqual(layers(first.container).map(still));
-    act(() => { release(); });
+  it('fades the loop in over the still masks when it plays, and stops drawing the masks once it has', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const t = stand();
+      const { container } = render(rig(t.controller, <><HazeLoop /><Smoke surface="hud" loop /></>));
+      await ready();
+      await t.say('ready');
+      expect(canvases(container)).toHaveLength(1);
+      expect(layers(container), 'the masks stand under the loop while it fades in').toHaveLength(3);
+      act(() => { vi.advanceTimersByTime(FADE_MS); });
+      expect(canvases(container)).toHaveLength(1);
+      expect(layers(container), 'and are not drawn after').toHaveLength(0);
+    } finally { vi.useRealTimers(); }
   });
 
-  it('draws the animation again from the frame it stood at when the hold ends, not from where the layer was born', async () => {
-    const now = vi.spyOn(performance, 'now');
-    clockAt(now, 5);
-    const { container } = render(inWorld(<Smoke surface="hud" />));
+  it('goes back to the still masks, at once, if the loop fails', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const t = stand();
+      const { container } = render(rig(t.controller, <><HazeLoop /><Smoke surface="hud" loop /></>));
+      await ready();
+      await t.say('ready');
+      act(() => { vi.advanceTimersByTime(FADE_MS); });
+      expect(layers(container)).toHaveLength(0);
+      await t.say('failed');
+      await ready();
+      expect(canvases(container)).toHaveLength(0);
+      expect(layers(container)).toHaveLength(3);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('draws no canvas where the smoke is off, whatever the controller says', async () => {
+    const t = stand();
+    await t.say('ready');
+    const { container } = render(rig(t.controller, <><HazeLoop /><Smoke surface="hud" level="off" loop /></>));
     await ready();
-    expect(delays(container)).toEqual(['-5s', '-5s', '-5s']);
-    clockAt(now, 20);
-    const pageTime = performance.now();
-    act(() => { release = holdSmoke(); });
-    /* Held for 30s: the clock stands at 20s while the page's time goes on. */
-    now.mockReturnValue(pageTime + 30_000);
-    act(() => { release(); });
-    expect(delays(container)).toEqual(['-20s', '-20s', '-20s']);
+    expect(canvases(container)).toHaveLength(0);
+  });
+
+  it('asks again when the player switches Motion, with the new state already on the root, so the controller can start or let go of the loop', async () => {
+    document.documentElement.setAttribute('data-kb-motion', 'full');
+    const t = stand();
+    render(rig(t.controller, <><HazeLoop /><Smoke surface="hud" loop /></>));
+    await ready();
+    const n = t.asks.length;
+    expect(t.marks.at(-1)).toBe('full');
+    await act(async () => { document.documentElement.setAttribute('data-kb-motion', 'reduce'); await Promise.resolve(); await new Promise((r) => setTimeout(r, 0)); });
+    expect(t.asks.length, 'asked again').toBeGreaterThan(n);
+    expect(t.marks.at(-1), 'the root said reduce when the second request was made').toBe('reduce');
+    expect(t.asks.at(-1)).toEqual([{ wide: motionOf }, 'full']);
+  });
+
+  it('restarts the fade when the status flips mid-fade: failed shows the masks at once, and ready again fades over them for a whole FADE_MS', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const t = stand();
+      const { container } = render(rig(t.controller, <><HazeLoop /><Smoke surface="hud" loop /></>));
+      await ready();
+      await t.say('ready');
+      act(() => { vi.advanceTimersByTime(FADE_MS - 200); });
+      expect(layers(container), 'mid-fade the masks still stand').toHaveLength(3);
+      await t.say('failed');
+      await ready();
+      expect(canvases(container), 'failed: no canvas, at once').toHaveLength(0);
+      expect(layers(container), 'failed: the masks, at once').toHaveLength(3);
+      await t.say('ready');
+      expect(canvases(container)).toHaveLength(1);
+      /* The first fade's timer would have ended at FADE_MS, 100ms ago by now; the restart has run FADE_MS - 100 of its own. */
+      act(() => { vi.advanceTimersByTime(FADE_MS - 100); });
+      expect(layers(container), 'the first fade\'s timer did not end the second').toHaveLength(3);
+      act(() => { vi.advanceTimersByTime(100); });
+      expect(layers(container), 'the second fade ends a whole FADE_MS after it began').toHaveLength(0);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('asks from the glass root alone: a smoke, at any level, with a loop or none, never asks, so it cannot let the page\'s loop go', async () => {
+    const t = stand();
+    const { container } = render(rig(t.controller, <><Smoke surface="hud" level="off" loop /><Smoke surface="hud" loop /><Smoke surface="hud" /></>));
+    await ready();
+    expect(t.asks).toHaveLength(0);
+    await t.say('ready');
+    expect(canvases(container), 'the smokes with a loop draw a canvas and the one without draws none').toHaveLength(1);
+    expect(layers(container).length).toBeGreaterThan(0);
+  });
+  it('asks once for the whole page, whatever it draws, and a smoke that draws the loop does not ask', async () => {
+    const t = stand();
+    render(rig(t.controller, <><HazeLoop /><Smoke surface="hud" loop /><Smoke surface="hand" loop /><Smoke surface="log" loop /></>));
+    await ready();
+    expect(t.asks).toEqual([[{ wide: motionOf }, 'full']]);
+  });
+  it('a smoke with a loop draws the canvas when the loop plays, without asking', async () => {
+    const t = stand();
+    const { container } = render(rig(t.controller, <Smoke surface="hud" loop />));
+    await ready();
+    await t.say('ready');
+    expect(canvases(container)).toHaveLength(1);
+    expect(t.asks).toHaveLength(0);
+  });
+  it('keeps its still masks once the loop has played, where its canvas says it cannot draw (no context, or a lost one that has not come back), and draws the loop again when it can', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const t = stand();
+      const { container } = render(rig(t.controller, <Smoke surface="hud" loop />));
+      await ready();
+      await t.say('ready');
+      act(() => { vi.advanceTimersByTime(FADE_MS); });
+      expect(layers(container), 'the loop has faded in over the masks').toHaveLength(0);
+      const live = (on: boolean) => act(() => { for (const f of canvasLive) f(on); });
+      live(false);
+      expect(layers(container), 'the canvas cannot draw: the still masks').toHaveLength(3);
+      live(true);
+      expect(layers(container), 'the canvas draws again: no masks').toHaveLength(0);
+    } finally { vi.useRealTimers(); }
+  });
+});
+
+describe('base.css', () => {
+  const css = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'base.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  it('holds no animation, will-change or drift on the still layers: they stand still and are never compositor layers', () => {
+    for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      if (!/\.kb-smoke-layer\b/.test(m[1]!)) continue;
+      expect(m[2], m[1]!.trim()).not.toMatch(/animation(?!-)|animation-|will-change:\s*transform|transform:\s*var\(--kb-field-still/);
+    }
+    expect(css).not.toMatch(/kb-field-(drift|seconds|travel|delay|still)/);
   });
 });
 
@@ -617,5 +672,90 @@ describe('what a window listens to', () => {
     await act(async () => { container.querySelector('[data-testid="fixed"]')!.dispatchEvent(new Event('scroll')); });
     await flush();
     expect(spy).toHaveBeenCalled();
+  });
+});
+
+describe('what the smoke hands its loop canvas', () => {
+  const rig = (h: HazeMotion, node: ReactNode) => <KayfaProvider value={movingWorld}><HazeMotionContext.Provider value={h}>{node}</HazeMotionContext.Provider></KayfaProvider>;
+  const lastProps = () => canvasProps.at(-1) as { colors: { color: string; opacity: number }[]; layers: unknown[]; top?: unknown; layer?: string };
+  beforeEach(() => { canvasProps.length = 0; });
+
+  it('hands the recipe\'s colors at the player\'s level, as values: a third of each opacity at low, and the recipe\'s own at full', async () => {
+    const t = stand();
+    await t.say('ready');
+    const r = render(rig(t.controller, <Smoke surface="hud" level="low" loop />));
+    await ready();
+    expect(lastProps().colors.map((c) => c.color)).toEqual(['#8040ff', '#00e0ff', '#000000']);
+    expect(lastProps().colors.map((c) => c.opacity)).toEqual([1 / 3, 0.55 / 3, 0]);
+    r.rerender(rig(t.controller, <Smoke surface="hud" level="full" loop />));
+    await ready();
+    expect(lastProps().colors.map((c) => c.opacity), 'the level changed').toEqual([1, 0.55, 0]);
+    expect(lastProps().layers, 'the field\'s layers').toHaveLength(3);
+    expect(lastProps().top, 'the top light').toEqual(LIGHTS.top);
+  });
+
+  it('hands the same colors again to a render that changed none, so the canvas does not draw for it', async () => {
+    const t = stand();
+    await t.say('ready');
+    const r = render(rig(t.controller, <Smoke surface="hud" loop />));
+    await ready();
+    const first = lastProps().colors;
+    r.rerender(rig(t.controller, <Smoke surface="hud" loop />));
+    expect(lastProps().colors).toBe(first);
+  });
+
+  it('hands the narrow layers\' colors, as many as there are narrow layers, and no top light, below 600px', async () => {
+    narrow = true;
+    const t = stand();
+    await t.say('ready');
+    render(rig(t.controller, <Smoke surface="hand" loop />));
+    await ready();
+    expect(lastProps().layers, 'the narrow layers').toHaveLength(1);
+    expect(lastProps().colors, 'the recipe\'s first colors, one for each narrow layer').toEqual([{ color: '#00e0ff', opacity: 0.6 }]);
+    expect(lastProps().top).toBeUndefined();
+  });
+
+  it('names the layer it holds under only where the caller names one', async () => {
+    const t = stand();
+    await t.say('ready');
+    const r = render(rig(t.controller, <Smoke surface="hud" loop layer="page" />));
+    await ready();
+    expect(lastProps().layer).toBe('page');
+    r.rerender(rig(t.controller, <Smoke surface="hud" loop />));
+    await ready();
+    expect('layer' in lastProps(), 'a smoke with no layer').toBe(false);
+  });
+
+  it('keeps its still masks standing for the whole fade of a loop that was already playing when it mounted, then drops them where the canvas has not said it cannot draw', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const t = stand();
+      await t.say('ready');
+      const { container } = render(rig(t.controller, <Smoke surface="hud" loop />));
+      await ready();
+      expect(layers(container), 'the masks stand while the loop fades in').toHaveLength(3);
+      act(() => { vi.advanceTimersByTime(FADE_MS); });
+      expect(layers(container), 'and go when it has').toHaveLength(0);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('starts each loop\'s fade afresh, and trusts its canvas again, after the loop has stopped playing', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const t = stand();
+      const { container } = render(rig(t.controller, <Smoke surface="hud" loop />));
+      await ready();
+      await t.say('ready');
+      act(() => { vi.advanceTimersByTime(FADE_MS); });
+      expect(layers(container)).toHaveLength(0);
+      act(() => { for (const f of canvasLive) f(false); });
+      expect(layers(container), 'the canvas cannot draw').toHaveLength(3);
+      await t.say('loading');
+      act(() => { vi.advanceTimersByTime(FADE_MS * 2); });
+      await t.say('ready');
+      expect(layers(container), 'a loop that plays again fades in over the masks').toHaveLength(3);
+      act(() => { vi.advanceTimersByTime(FADE_MS); });
+      expect(layers(container), 'and its canvas is trusted again').toHaveLength(0);
+    } finally { vi.useRealTimers(); }
   });
 });

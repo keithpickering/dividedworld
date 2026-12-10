@@ -24,6 +24,7 @@ import { screen, useFeel } from './motion.ts';
 import { ScreenKeyContext } from './ScreenBody.tsx';
 import { useHeadReach } from './headReach.ts';
 import { Smoke, useSurfaceStyle } from './Smoke.tsx';
+import { PAGE_LAYER } from './smoke-hold.ts';
 import { useBoard } from './useBoard.ts';
 import './shell.css';
 
@@ -120,7 +121,7 @@ export function Page({ surface, menu = true, children }: PageProps) {
   return (
     <div className="kb-glass kb-glass-page" data-kb-surface={surface} data-kb-pending={pending ? '' : undefined} style={calm}>
       <ClaimsProvider>
-        <Smoke surface={surface}>
+        <Smoke surface={surface} loop layer={PAGE_LAYER}>
           {menu && <MenuBar surface={surface} />}
           <main ref={main} className="kb-glass-content" tabIndex={-1} aria-busy={pending ? true : undefined}>
             <AnimatePresence initial={false} custom={dir}>

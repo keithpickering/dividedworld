@@ -478,6 +478,11 @@ describe('the menu bar\'s seam (the glass look plan, Task 5)', () => {
     expect(bar()).toHaveAttribute('data-kb-pane', 'bar');
     expect(bar().querySelector(':scope > .kb-smoke')).not.toBeNull();
   });
+  test('draws no smoke of its own where the page names no surface', async () => {
+    renderInWorld(<MenuBar />, { path: '/settings', seed: signedIn });
+    await within(bar()).findByRole('link', { name: 'Settings' });
+    expect(bar().querySelector('.kb-smoke')).toBeNull();
+  });
   describe('where its hot spot rests (rects mocked, since jsdom draws none)', () => {
     const rect = (left: number, width: number) => ({ x: left, y: 0, left, top: 0, right: left + width, bottom: 40, width, height: 40, toJSON: () => ({}) }) as DOMRect;
     /* The tab's and Back's boxes, and the bar's width, as the test moves them. */
