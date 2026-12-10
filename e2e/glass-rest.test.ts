@@ -20,7 +20,7 @@ const LIT = [NEON, LIT_HI, LIT_LO] as const;
 
 /** A heading with no shadow and no filter: it passes. */
 const heading: RestFact = {
-  who: 'h1.kb-glass-title "Rankings"', control: false, exempt: false, background: 'rgba(0, 0, 0, 0) none',
+  who: 'h1.kb-glass-title "Rankings"', control: false, controlPane: false, exempt: false, background: 'rgba(0, 0, 0, 0) none',
   boxShadow: 'none', textShadow: 'none', filter: 'none', backdropFilter: 'none', lit: LIT,
 };
 /** A button at rest: a face of a gradient over the control's fill, no shadow. */
