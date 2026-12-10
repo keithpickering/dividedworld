@@ -69,7 +69,7 @@ const SHEET_BODY = `Hi divided world, it's ya boy Snuckles here with my first ev
 
 export const frontDoor: FrontDoorUi = Object.freeze({
   title: 'Look At My Wiggler Sprites',
-  label: 'Sample thread · made up',
+  label: 'Sample Thread',
   cast: Object.freeze([
     Object.freeze({ key: 'snuckles', name: 'Snuckles', rank: 0, posts: 2817, revealed: Object.freeze({ class: 'jabroni', at: REVEALED_AT }), avatarPortrait: snucklesPortrait, avatarSquare: snucklesSquare }),
     Object.freeze({ key: 'hotelmario', name: 'Hotel Mario', rank: 1, posts: 212, revealed: Object.freeze({ class: 'heel', at: REVEALED_AT }), avatarPortrait: hotelPortrait, avatarSquare: hotelSquare }),

@@ -762,7 +762,7 @@ export interface FrontDoorPost {
 export interface FrontDoorUi {
   /** The sample thread's title. */
   readonly title: string;
-  /** The visible label that says the thread is made up. */
+  /** The crumb's last step, after the site's name: the visible words that say the thread is a sample, and the region's name. */
   readonly label: string;
   readonly cast: readonly FrontDoorCharacter[];
   readonly posts: readonly FrontDoorPost[];

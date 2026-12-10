@@ -228,8 +228,7 @@ export function FrontDoor() {
     <div className="kb-front-door">
       <section aria-labelledby={label}>
         <div className="kb-front-door-top">
-          <p className="kb-crumb">{ui.copy.siteName} » {door.title}</p>
-          <span id={label} className="kb-front-door-label">{door.label}</span>
+          <p className="kb-crumb">{ui.copy.siteName} » <span id={label}>{door.label}</span></p>
           {noisy && <SoundToggle on={soundOn} set={setSoundOn} />}
         </div>
         <h1 className="kb-heading kb-thread-title">{door.title}</h1>
