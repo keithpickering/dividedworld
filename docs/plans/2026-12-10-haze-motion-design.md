@@ -34,8 +34,13 @@ window's area (the glass page, the menu bar, the HUD's ground) gets its own reci
 one canvas per window, each copying the frame, which fits today's components but costs a full-size texture for every
 open window, the cost that made #1505 flicker.
 
+(Amended 2026-12-10 by the owner's answer to #1524: the menu bar is not a base window but a §2.2 window. The page's text
+scrolls under the bar, so the bar's opaque ground stands above the page's text while the page's haze stands below it, and
+one canvas has one place in the stack. The page keeps the one full-window canvas; scrolling under the bar is unchanged.)
+
 **2.2 Windows over other glass get a canvas their own size.** Reading 2a's code showed that some windows stand on top of
-other glass text: a `Float` (menus and popovers), an `Overlay`'s panel, the HUD's tab and the hand drawer. Today each draws
+other glass text: a `Float` (menus and popovers), an `Overlay`'s panel, the HUD's tab and the hand drawer, and the menu
+bar, which stands over the page's text as it scrolls (#1524). Today each draws
 its own haze, which covers what is under it; with one canvas underneath, the text below would show through. So each of
 those windows draws the same video frame, in step, on a canvas only its own size and in its own recipe's colors. A
 popover's canvas is a few hundred pixels across, not a full-window set of eight layers. Under a modal the page's haze

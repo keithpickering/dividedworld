@@ -127,21 +127,23 @@ the loop errors), and base.css no longer holds an animation on `.kb-smoke-layer`
 
 Model: sonnet.
 
-One full-window canvas for the base windows (§2.1): the glass page (`engine/ui/glass/Page.tsx`) and the menu bar
-(`engine/ui/glass/MenuBar.tsx`). It is mounted once, where the glass's root is drawn, fixed to the viewport, and draws
+One full-window canvas for the glass page (`engine/ui/glass/Page.tsx`, §2.1), and a canvas its own size for the menu bar
+(`engine/ui/glass/MenuBar.tsx`), a §2.2 window by the owner's answer to #1524 (amended 2026-12-10; this task first put the
+bar on the page's canvas, which cannot stand both under the page's text and over the bar's ground). It is mounted once, where the glass's root is drawn, fixed to the viewport, and draws
 above each base window's ground and under its calm regions and its text, the composite order 2a has (ground, layers,
 calm, content). A base window registers its rect and its recipe with it instead of drawing layer elements; the canvas
 draws each registered rect in its own colors in one pass. Read the root and the stacking in `Page.tsx`, `MenuBar.tsx`
 and `engine/ui/frame/` before choosing where it mounts, and say in the PR how the order is kept.
 
-Tests first: in `e2e/haze-motion.spec.ts`, a glass page with its menu bar draws one canvas element for both, and each
-region's pixels match its recipe's still composite at frame 0 within Task 5's bounds.
+Tests first: in `e2e/haze-motion.spec.ts`, a glass page with its menu bar draws one viewport-sized canvas for the page
+and one bar-sized canvas for the bar, each region's pixels match its recipe's still composite at frame 0 within Task 5's
+bounds, and the two canvases are in step at the seam where the bar's foot meets the page.
 
 ## Task 8. A canvas for each window over glass
 
 Model: sonnet.
 
-The windows that stand over other glass (§2.2): `Float` (`engine/ui/glass/Float.tsx`), the `Overlay`'s panel
+The windows that stand over other glass (§2.2; the menu bar is one too, built in Task 7, #1524): `Float` (`engine/ui/glass/Float.tsx`), the `Overlay`'s panel
 (`engine/ui/glass/Overlay.tsx`), and the HUD's tab and hand drawer (`engine/ui/frame/Hud.tsx`). Each draws, on a canvas
 its own size, the part of the same video frame that its place in the viewport covers (windows line up, as `usePlacement`
 in Smoke.tsx measures now), in its own recipe's colors, with Task 5's program. It draws on the same announced frames as
