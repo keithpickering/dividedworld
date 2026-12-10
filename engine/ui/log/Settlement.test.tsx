@@ -333,6 +333,15 @@ describe('every state of the summary\'s page has Back to the board', () => {
     await backIn();
   });
 
+  test('signed out, the title is the page\'s own, not the last page\'s', async () => {
+    const { fake, me, pipe } = world();
+    fake.signInAs(null);
+    document.title = 'Some other page';
+    await openSummary(fake, me, pipe);
+    await screen.findByRole('link', { name: 'Sign in' });
+    expect(document.title).toMatch(/^While you were away - /u);
+  });
+
   test('Esc goes back from a state that is not ready', async () => {
     const fake = buildWorld();
     const me = fake.seed.account('me');

@@ -34,6 +34,7 @@ import { isLeaving } from '../glass/Held.tsx';
 import { pageEscape, plainClick } from '../glass/keys.ts';
 import { PageHead } from '../glass/PageHead.tsx';
 import { SignInPrompt } from '../mini.tsx';
+import { PageTitle } from '../title.ts';
 import type { LogDoc } from '../glass-docs.ts';
 import { isSignedOutDoc, type ScreenDoc } from '../screen-docs.ts';
 import { Orbs } from '../orbs/Orbs.tsx';
@@ -202,7 +203,7 @@ export function SettlementScreen({ doc }: { readonly doc: ScreenDoc<LogDoc> }) {
   const ready = newest ? data : undefined;
   const opening: LogOpening | undefined = ready && newest ? { open: newest.id, character: shownTab(ready, tab)?.id } : undefined;
   const content = signedOut
-    ? <CalmRegion><SignInPrompt /></CalmRegion>
+    ? <CalmRegion><PageTitle page="While you were away" /><SignInPrompt /></CalmRegion>
     : ready
       ? <Summary data={ready} tab={tab} onTab={setPicked} />
       : <CalmRegion as="p">Nothing has settled for you yet.</CalmRegion>;
