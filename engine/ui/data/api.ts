@@ -1519,16 +1519,23 @@ export interface Preferences {
   readonly tips: 'on' | 'off';
   /** The tips (their keys) the account has seen, each shown once; at most 64. Changed by `seeTip`, `restoreTips` and `replayTour` alone. */
   readonly tipsSeen: readonly string[];
+  /** The left color of the board's title bar (`#rrggbb`, lowercase), or null for the instance's default. Changed by `setPreferences`; read by its own account alone. */
+  readonly titlebarFrom: string | null;
+  /** The right color of the board's title bar (`#rrggbb`, lowercase), or null for the instance's default. Changed by `setPreferences`; read by its own account alone. */
+  readonly titlebarTo: string | null;
 }
 
 /**
  * What `setPreferences` takes: the choices a player makes in Settings, not the set of cards met (`meetCard`, `restoreTips`), the two marks, or the welcome and tips (their own calls).
  * A `toasts` of null puts the choice back to the instance's defaults; a key left out leaves the choice as it is.
  */
-export type PreferencesPatch = Partial<Omit<Preferences, 'cardsMet' | 'alertsSeenAt' | 'settlementSeen' | 'welcomedAt' | 'tips' | 'tipsSeen'>>;
+export type PreferencesPatch = Partial<Omit<Preferences, 'cardsMet' | 'alertsSeenAt' | 'settlementSeen' | 'welcomedAt' | 'tips' | 'tipsSeen'>> & {
+  /** Puts both title bar colors back to the instance's defaults; refused beside a color. */
+  readonly titlebarDefault?: true;
+};
 
 /** What an account's preferences are before it has set any (account_preferences' defaults). */
-export const DEFAULT_PREFERENCES: Preferences = { theme: 'default', mode: 'system', postbit: 'side', motion: 'system', smoke: 'full', contrast: 'standard', textSize: 100, tilt: 'off', effects: 'standard', gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80, cardsMet: [], alertsSeenAt: null, settlementSeen: null, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [] };
+export const DEFAULT_PREFERENCES: Preferences = { theme: 'default', mode: 'system', postbit: 'side', motion: 'system', smoke: 'full', contrast: 'standard', textSize: 100, tilt: 'off', effects: 'standard', gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80, cardsMet: [], alertsSeenAt: null, settlementSeen: null, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [], titlebarFrom: null, titlebarTo: null };
 
 export interface MyInvite {
   readonly id: number;
