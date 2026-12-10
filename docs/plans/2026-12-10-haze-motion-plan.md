@@ -87,7 +87,9 @@ and the video, as `field.ts`'s tests stand in for decoding):
   hides every window) pauses the video. A *modal* hold (a glass overlay, a board's modal) holds the page's canvas, which
   is hidden with the page's masks and calm, and the video plays on for every other canvas: the modal's own and the menu
   bar's (amended 2026-12-10 by the owner's answer to #1528: this held every canvas outside the modal's layer). A canvas
-  let go by a hold fades in at the video's current frame over the screen duration. The video also pauses while the
+  let go by a hold fades in at the video's current frame over the screen duration. A full hold is only for a layer that truly covers
+  every window (the pack opening); the Reveal, which starts below the menu bar, takes a modal hold (amended 2026-12-10 by
+  the owner's answer to #1531). The video also pauses while the
   document is hidden and while no unheld canvas is subscribed, and resumes from where it stood. Read every caller of
   `holdSmoke` and say in the PR which kind each takes. Tests: no frame is announced while fully held, hidden, or with
   only held subscribers; under a modal hold, a canvas inside the modal is announced frames and the page's canvas is not.

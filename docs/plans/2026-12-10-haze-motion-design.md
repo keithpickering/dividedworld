@@ -81,6 +81,10 @@ undimmed) and the modal's own windows play on, since the page's canvas hidden co
 When a hold ends, the page's canvas fades in at the video's current frame over the screen duration (400ms), as the first
 fade-in over the still does. A full hold still pauses the video, and every canvas fades back in the same way on release.
 
+(Amended 2026-12-10 by the owner's answer to #1531: "Play, as under a modal".) The Reveal starts below the menu bar, so
+the bar and the Reveal's panel stay in view: it takes a modal hold, and nothing on screen is frozen or bare. Only a layer
+that truly covers every window (the pack opening) takes a full hold and pauses the video.
+
 ## 3. What the design holds
 
 - **The still haze and the loop agree.** The loop's frame at time 0 is the still mask: its 99.9th percentile within
