@@ -653,6 +653,9 @@ const isText = (token) => textTags(token).length > 0;
 const fontFor = (glass, size) => (glass.fonts ?? []).find((f) => f.family === size.family && f.weight === size.weight && f.style === 'normal');
 
 /** The ten type roles, the engine's closed list (GlassRole, engine/ui/types.ts). */
+/** The glass's five strengths (percent a color is mixed at) and four line weights (pixels), in rising order (the glass screens plan, "The tokens"). */
+const STRENGTHS = ['faint', 'soft', 'mid', 'strong', 'dense'];
+const LINES = ['edge', 'frame', 'mark', 'side'];
 const TYPE_ROLES = ['display', 'headline', 'heading', 'subhead', 'title', 'lead', 'read', 'body', 'label', 'eyebrow'];
 /** The first family a key's `--kb-glass-font-<face>` names, or undefined. */
 const faceFamily = (key, face) => /^\s*(?:"([^"]+)"|'([^']+)'|([^,\s][^,]*))/.exec(key?.[`--kb-glass-font-${face}`]?.value ?? '')?.slice(1).find(Boolean)?.trim();
@@ -930,6 +933,23 @@ export function glassFaults(glass, classLarge = CLASS_LARGE?.entries ?? {}, over
     if (!Number.isInteger(px) || px <= 0) fault(`space ${name}`, `${px} is not a whole number of pixels`);
     else if (before !== undefined && px <= before.px) fault(`space ${name}`, `${px}px is not larger than ${before.name}'s ${before.px}px: the steps rise`);
     if (Number.isInteger(px)) before = { name, px };
+  }
+  /* The five strengths and the four lines: each required, none extra, rising; a strength above 0 and under 100 percent, a line whole pixels. */
+  for (const [what, names, list, unit] of [['strengths', STRENGTHS, glass.strengths, '%'], ['lines', LINES, glass.lines, 'px']]) {
+    if (list === undefined) { fault(what, `is required: the ${names.length} ${what} are ${names.join(', ')}`); continue; }
+    if (list === null || typeof list !== 'object' || Array.isArray(list)) { fault(what, 'is not an object'); continue; }
+    for (const name of Object.keys(list)) if (!names.includes(name)) fault(`${what} ${name}`, `is not one of the ${names.length} ${what} (${names.join(', ')})`);
+    let last;
+    for (const name of names) {
+      const v = list[name];
+      if (v === undefined) { fault(`${what} ${name}`, 'is missing'); continue; }
+      if (typeof v !== 'number' || !Number.isFinite(v)) { fault(`${what} ${name}`, `${JSON.stringify(v)} is not a number`); continue; }
+      if (what === 'strengths' && !(v > 0)) fault(`${what} ${name}`, `${v}${unit} is not above 0`);
+      else if (what === 'strengths' && !(v < 100)) fault(`${what} ${name}`, `${v}${unit} is not under 100`);
+      else if (what === 'lines' && !(Number.isInteger(v) && v > 0)) fault(`${what} ${name}`, `${v}${unit} is not a whole number of pixels above 0`);
+      else if (last !== undefined && v <= last.v) fault(`${what} ${name}`, `${v}${unit} is not larger than ${last.name}'s ${last.v}${unit}: the steps rise`);
+      last = { name, v };
+    }
   }
   /* The skewed controls name steps of those lists: a pad and a gap in space, the spacing in trackings, the size in type. */
   const controls = glass.controls;

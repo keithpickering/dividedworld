@@ -8,6 +8,9 @@
  * one on a glass page's own smoke, in flow, or on a window of the field of its own over an opaque ground. Nothing a player reads may pass
  * under one. The e2e measurement (e2e/glass-text.spec.ts) finds a line's pane by the mark and reads it against the kind's worst pixel.
  *
+ * `solid` draws the face as the kind's solid fill with no filter (`data-kb-solid`, base.css), for a pane that stands over something that is not air: its edge and its
+ * cut are a pane's, and its text is judged by the guards on the kind's `solidWorst`.
+ *
  * It registers with the light (light.ts) for its life, so every pane is live: a glass page's, an overlay's, a float's and the hand's
  * drawer's. The light writes the pane's own `--kb-light-x` and `--kb-light-y`, never the root's; where there is no light (touch, reduced
  * motion, the pointer out of the window) the styles' resting place stands.
@@ -23,9 +26,11 @@ type PaneProps<T extends ElementType> = {
   readonly as?: T;
   readonly kind?: GlassPaneKind;
   readonly cut?: PaneCut;
-} & Omit<ComponentPropsWithRef<T>, 'as' | 'kind' | 'cut'>;
+  /** The face is the kind's solid fill with no backdrop filter, for a pane that stands over something that is not air (base.css). */
+  readonly solid?: boolean;
+} & Omit<ComponentPropsWithRef<T>, 'as' | 'kind' | 'cut' | 'solid'>;
 
-export function Pane<T extends ElementType = 'div'>({ as, kind = 'pane', cut = 'panel', className, children, ref: theirs, ...rest }: PaneProps<T>) {
+export function Pane<T extends ElementType = 'div'>({ as, kind = 'pane', cut = 'panel', solid = false, className, children, ref: theirs, ...rest }: PaneProps<T>) {
   const Tag: ElementType = as ?? 'div';
   const [own, setOwn] = useState<Element | null>(null);
   /* The caller's ref (a ref object or a callback, which may return a cleanup, as in React 19) and the pane's own node, one node. */
@@ -41,7 +46,7 @@ export function Pane<T extends ElementType = 'div'>({ as, kind = 'pane', cut = '
   }, [theirs]);
   useLight(own);
   return (
-    <Tag {...rest} ref={ref} className={className ? `kb-glass-pane ${className}` : 'kb-glass-pane'} data-kb-pane={kind} data-kb-cut={cut}>
+    <Tag {...rest} ref={ref} className={className ? `kb-glass-pane ${className}` : 'kb-glass-pane'} data-kb-pane={kind} data-kb-cut={cut} data-kb-solid={solid ? '' : undefined}>
       <span className="kb-glass-pane-face" aria-hidden="true" />
       <span className="kb-glass-pane-edge" aria-hidden="true" />
       {children}

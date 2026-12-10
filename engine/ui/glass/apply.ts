@@ -61,6 +61,8 @@ export function glassVars(glass: GlassTheme, key: GlassKeyName): Record<string, 
   for (const [name, w] of Object.entries(glass.weights)) out[`--kb-glass-weight-${name}`] = String(w);
   for (const [name, l] of Object.entries(glass.leadings)) out[`--kb-glass-leading-${name}`] = String(l);
   for (const [name, t] of Object.entries(glass.trackings)) out[`--kb-glass-tracking-${name}`] = t === 0 ? '0' : `${t}em`;
+  for (const [name, pct] of Object.entries(glass.strengths)) out[`--kb-glass-strength-${name}`] = `${pct}%`;
+  for (const [name, px] of Object.entries(glass.lines)) out[`--kb-glass-line-${name}`] = `${px}px`;
   for (const [name, px] of Object.entries(glass.space)) out[`--kb-glass-space-${name}`] = `${px}px`;
   /* A measure is written as its Main value, and its phone value where it has one, under names of their own: tokens.css and the stylesheets choose between them. */
   for (const [name, m] of Object.entries(glass.measures)) {

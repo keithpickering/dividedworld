@@ -404,6 +404,19 @@
 }
 
 /*
+ * A solid pane (`solid` on Pane.tsx, `data-kb-solid`): the face is the kind's solid fill, with the light still on it and no filter, for a pane that stands
+ * over something that is not air (the glass language design, section 5: a pane's backdrop is the air and nothing else). Its edge and its cut are a pane's.
+ * A solid pane's text is judged by the guards on the kind's `solidWorst` (tools/check-glass-contrast.mjs).
+ */
+.kb-glass-pane[data-kb-solid] > .kb-glass-pane-face {
+  background:
+    radial-gradient(circle at var(--kb-light-x, 70%) var(--kb-light-y, 40%), var(--kb-pane-light), transparent 360px),
+    linear-gradient(var(--kb-pane-solid), var(--kb-pane-solid));
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/*
  * A blur is a surface of its own that reads what is under it (#1505: flicker behind and inside the Turn modal, Windows, GPU compositing: whole layers dropped out and
  * came back). They never nest or stack: inside a modal's blurred frame only the frame's own face blurs, and the page behind a modal (dimmed under it, the haze held,
  * smoke-hold.ts) keeps its fills and no blur. What stands in place of the blur is the fill the face already has, which is translucent.
@@ -511,4 +524,48 @@
 /* A cut button (the HUD's door) lights its edge, which is its fill's color here, on a pointer. */
 .kb-glass-cut-button:is(a, button):hover {
   background: color-mix(in srgb, var(--kb-glass-neon) 75%, var(--kb-glass-text-hi));
+}
+
+/* ---- earned, keyline, scrim (the glass screens plan, Task 1) ---- */
+
+/*
+ * What a player was just given (a rank, a pip, a Turn) carries one bloom behind it: a blurred pseudo-element in the ready bloom, the same size and blur
+ * as the lit control's (parts.css), drawn at rest. Nothing else may be drawn at rest: a glow at rest says "this is new", and it says so only while it is
+ * the one thing on the page that does. Under the high key the bloom token is transparent, and forced colors draw none.
+ */
+.kb-glass-earned {
+  position: relative;
+  isolation: isolate;
+}
+.kb-glass-earned::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  z-index: -2;
+  pointer-events: none;
+  background: var(--kb-glass-bloom-ready);
+  filter: blur(12px);
+}
+@media (forced-colors: active) {
+  .kb-glass-earned::after { display: none; }
+}
+
+/* The dark outline that keeps an icon legible on a face: two 1.5px drop-shadows of the field. Forced colors draw none. */
+.kb-glass-keyline {
+  filter: drop-shadow(0 0 1.5px var(--kb-glass-field)) drop-shadow(0 0 1.5px var(--kb-glass-field));
+}
+@media (forced-colors: active) {
+  .kb-glass-keyline { filter: none; }
+}
+
+/*
+ * A scrim that blurs what is behind it. The scrim's color stays the caller's rule. Only the unprefixed property is written (the build's minifier adds the
+ * prefixed one itself, and given both it keeps only the prefixed, which Chromium does not read). Where the platform asks for less transparency the scrim
+ * is only a color: the blur is a see-through effect.
+ */
+.kb-glass-scrim {
+  backdrop-filter: blur(5px) saturate(0.7);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .kb-glass-scrim { backdrop-filter: none; }
 }

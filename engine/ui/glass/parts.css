@@ -320,6 +320,24 @@
   color: var(--kb-glass-neon-text);
 }
 
+/*
+ * A tone (the glass screens plan, Task 1; `tone` on GlassButton, `data-kb-tone`): gold is for the ready and the earned, Salty pink is for a spend, and
+ * neither is the neon. `ready` is the primary's own model in gold: at rest a gold border and gold ink, no fill. `salty` is a spend, so a primary has the
+ * Salty fill at rest, with the dark ink the guard holds on it. A disabled control keeps the disabled look below, so neither rule applies to one.
+ */
+.kb-glass-button[data-kb-kind='primary'][data-kb-tone='ready']:where(:not(:disabled, [aria-disabled='true'])) {
+  --kb-control-border: 2px;
+  border-color: var(--kb-glass-ready);
+  color: var(--kb-glass-ready-text);
+}
+
+.kb-glass-button[data-kb-kind='primary'][data-kb-tone='salty']:where(:not(:disabled, [aria-disabled='true'])) {
+  --kb-control-border: 2px;
+  border-color: var(--kb-glass-salty);
+  background: var(--kb-glass-salty);
+  color: var(--kb-glass-ink-salty);
+}
+
 /* Quiet: text only. */
 .kb-glass-button[data-kb-kind='quiet'] {
   color: var(--kb-glass-text-2);
@@ -425,6 +443,131 @@
       color-mix(in srgb, var(--kb-glass-neon) 72%, var(--kb-glass-text-hi)),
       color-mix(in srgb, var(--kb-glass-lit-lo) 72%, var(--kb-glass-text-hi))
     );
+}
+
+/*
+ * Lit, in a tone: the same lit state as the neon's, in the tone's own colors. The fill is the tone's lit gradient with the light's shine, the ink is the
+ * tone's dark ink and the bloom is the tone's (`--kb-glass-bloom-ready` under a lit gold control, `--kb-glass-bloom-salty` under a lit spend). `.kb-glass-lit`
+ * reads the tone from `data-kb-tone` on itself, so a tile or a slot lights in its tone. Each rule names the tone, which outranks the neon's rule above it.
+ */
+.kb-glass-button[data-kb-tone='ready']:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:focus-visible, :active),
+.kb-glass-lit[data-kb-tone='ready']:is(:focus-visible, :active) {
+  color: var(--kb-glass-ink-ready);
+}
+@media (hover: hover) {
+  .kb-glass-button[data-kb-tone='ready']:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:hover),
+  .kb-glass-lit[data-kb-tone='ready']:is(:hover) {
+    color: var(--kb-glass-ink-ready);
+  }
+}
+
+.kb-glass-button[data-kb-tone='ready']:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:focus-visible, :active)::before,
+.kb-glass-lit[data-kb-tone='ready']:is(:focus-visible, :active)::before {
+  background:
+    radial-gradient(circle at var(--kb-light-x, 70%) var(--kb-light-y, 40%), var(--kb-glass-lit-shine), transparent 120px),
+    linear-gradient(var(--kb-glass-lit-ready-hi), var(--kb-glass-ready), var(--kb-glass-lit-ready-lo));
+}
+@media (hover: hover) {
+  .kb-glass-button[data-kb-tone='ready']:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:hover)::before,
+  .kb-glass-lit[data-kb-tone='ready']:is(:hover)::before {
+    background:
+      radial-gradient(circle at var(--kb-light-x, 70%) var(--kb-light-y, 40%), var(--kb-glass-lit-shine), transparent 120px),
+      linear-gradient(var(--kb-glass-lit-ready-hi), var(--kb-glass-ready), var(--kb-glass-lit-ready-lo));
+  }
+}
+
+.kb-glass-button[data-kb-tone='ready']:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:focus-visible, :active)::after,
+.kb-glass-lit[data-kb-tone='ready']:is(:focus-visible, :active)::after {
+  background: var(--kb-glass-bloom-ready);
+}
+@media (hover: hover) {
+  .kb-glass-button[data-kb-tone='ready']:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:hover)::after,
+  .kb-glass-lit[data-kb-tone='ready']:is(:hover)::after {
+    background: var(--kb-glass-bloom-ready);
+  }
+}
+
+.kb-glass-button[data-kb-tone='ready']:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):active::before,
+.kb-glass-lit[data-kb-tone='ready']:active::before {
+  background:
+    radial-gradient(circle at var(--kb-light-x, 70%) var(--kb-light-y, 40%), var(--kb-glass-lit-shine), transparent 120px),
+    linear-gradient(
+      color-mix(in srgb, var(--kb-glass-lit-ready-hi) 72%, var(--kb-glass-text-hi)),
+      color-mix(in srgb, var(--kb-glass-ready) 72%, var(--kb-glass-text-hi)),
+      color-mix(in srgb, var(--kb-glass-lit-ready-lo) 72%, var(--kb-glass-text-hi))
+    );
+}
+
+/* Under the high key a lit tone is a plain fill with the dark ink: no shine, no bloom. */
+:root[data-kb-contrast='high'] .kb-glass-button[data-kb-tone='ready']:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:focus-visible, :active),
+:root[data-kb-contrast='high'] .kb-glass-lit[data-kb-tone='ready']:is(:focus-visible, :active) {
+  background: var(--kb-glass-ready);
+}
+@media (hover: hover) {
+  :root[data-kb-contrast='high'] .kb-glass-button[data-kb-tone='ready']:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:hover),
+  :root[data-kb-contrast='high'] .kb-glass-lit[data-kb-tone='ready']:is(:hover) {
+    background: var(--kb-glass-ready);
+  }
+}
+
+.kb-glass-button[data-kb-tone='salty']:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:focus-visible, :active),
+.kb-glass-lit[data-kb-tone='salty']:is(:focus-visible, :active) {
+  color: var(--kb-glass-ink-salty);
+}
+@media (hover: hover) {
+  .kb-glass-button[data-kb-tone='salty']:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:hover),
+  .kb-glass-lit[data-kb-tone='salty']:is(:hover) {
+    color: var(--kb-glass-ink-salty);
+  }
+}
+
+.kb-glass-button[data-kb-tone='salty']:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:focus-visible, :active)::before,
+.kb-glass-lit[data-kb-tone='salty']:is(:focus-visible, :active)::before {
+  background:
+    radial-gradient(circle at var(--kb-light-x, 70%) var(--kb-light-y, 40%), var(--kb-glass-lit-shine), transparent 120px),
+    linear-gradient(var(--kb-glass-lit-salty-hi), var(--kb-glass-salty), var(--kb-glass-lit-salty-lo));
+}
+@media (hover: hover) {
+  .kb-glass-button[data-kb-tone='salty']:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:hover)::before,
+  .kb-glass-lit[data-kb-tone='salty']:is(:hover)::before {
+    background:
+      radial-gradient(circle at var(--kb-light-x, 70%) var(--kb-light-y, 40%), var(--kb-glass-lit-shine), transparent 120px),
+      linear-gradient(var(--kb-glass-lit-salty-hi), var(--kb-glass-salty), var(--kb-glass-lit-salty-lo));
+  }
+}
+
+.kb-glass-button[data-kb-tone='salty']:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:focus-visible, :active)::after,
+.kb-glass-lit[data-kb-tone='salty']:is(:focus-visible, :active)::after {
+  background: var(--kb-glass-bloom-salty);
+}
+@media (hover: hover) {
+  .kb-glass-button[data-kb-tone='salty']:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:hover)::after,
+  .kb-glass-lit[data-kb-tone='salty']:is(:hover)::after {
+    background: var(--kb-glass-bloom-salty);
+  }
+}
+
+.kb-glass-button[data-kb-tone='salty']:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):active::before,
+.kb-glass-lit[data-kb-tone='salty']:active::before {
+  background:
+    radial-gradient(circle at var(--kb-light-x, 70%) var(--kb-light-y, 40%), var(--kb-glass-lit-shine), transparent 120px),
+    linear-gradient(
+      color-mix(in srgb, var(--kb-glass-lit-salty-hi) 72%, var(--kb-glass-text-hi)),
+      color-mix(in srgb, var(--kb-glass-salty) 72%, var(--kb-glass-text-hi)),
+      color-mix(in srgb, var(--kb-glass-lit-salty-lo) 72%, var(--kb-glass-text-hi))
+    );
+}
+
+/* Under the high key a lit tone is a plain fill with the dark ink: no shine, no bloom. */
+:root[data-kb-contrast='high'] .kb-glass-button[data-kb-tone='salty']:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:focus-visible, :active),
+:root[data-kb-contrast='high'] .kb-glass-lit[data-kb-tone='salty']:is(:focus-visible, :active) {
+  background: var(--kb-glass-salty);
+}
+@media (hover: hover) {
+  :root[data-kb-contrast='high'] .kb-glass-button[data-kb-tone='salty']:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:hover),
+  :root[data-kb-contrast='high'] .kb-glass-lit[data-kb-tone='salty']:is(:hover) {
+    background: var(--kb-glass-salty);
+  }
 }
 
 /* Under the high key lit is a plain neon fill with the dark ink: no shine, no bloom. */
@@ -618,4 +761,27 @@
   /* The buttons keep their own width, and wrap onto lines of their own where the foot is narrower than they are. */
   flex: 0 1 auto;
   max-width: 100%;
+}
+
+/*
+ * A label and its control on one line, the control at the end, with a hairline between rows (the glass screens plan, Task 1): `Stat`'s layout for a row
+ * that holds a control and not a value, as a setting does. A long label wraps in its own cell.
+ */
+.kb-glass-stat-row {
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--kb-glass-space-l);
+  padding: var(--kb-glass-space-xs) 0;
+}
+
+.kb-glass-stat-row + .kb-glass-stat-row {
+  border-top: 1px solid var(--kb-glass-edge-lo);
+}
+
+/* A Choice's key focus (Choice.tsx, tabs.css): the input holds it and is not seen, so the ring is drawn on the face beside it. */
+.kb-glass-choice input:focus-visible + .kb-glass-tab {
+  outline: var(--kb-glass-focus);
+  outline-offset: 3px;
 }

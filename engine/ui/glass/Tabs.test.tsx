@@ -436,3 +436,64 @@ describe('the tabs\' drawing (tabs.css)', () => {
     expect(css).not.toMatch(/skewX\(/u);
   });
 });
+
+describe('as="toggles" (the glass screens plan, Task 1)', () => {
+  const FILTERS: readonly TabItem[] = [{ id: 'all', label: 'All' }, { id: 'mine', label: 'Mine' }, { id: 'theirs', label: 'Theirs' }];
+
+  test('is a group of buttons named by its label, each with aria-pressed, the current one true', () => {
+    renderInWorld(<Tabs as="toggles" label="Characters" items={FILTERS} current="mine" onSelect={() => {}} />);
+    const group = screen.getByRole('group', { name: 'Characters' });
+    const buttons = within(group).getAllByRole('button');
+    expect(buttons.map((b) => b.tagName)).toEqual(['BUTTON', 'BUTTON', 'BUTTON']);
+    expect(buttons.map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'false']);
+    expect(buttons.every((b) => b.classList.contains('kb-glass-tab'))).toBe(true);
+    expect(screen.queryByRole('tab')).toBeNull();
+    expect(buttons.map((b) => b.hasAttribute('aria-selected'))).toEqual([false, false, false]);
+  });
+
+  test('the current button alone carries the bar, as every current tab does', () => {
+    renderInWorld(<Tabs as="toggles" label="Characters" items={FILTERS} current="mine" onSelect={() => {}} />);
+    const buttons = screen.getAllByRole('button');
+    expect(buttons.map((b) => b.querySelector('.kb-glass-tab-bar') !== null)).toEqual([false, true, false]);
+  });
+
+  test('every button is a tab stop, and no arrow key moves focus', async () => {
+    const onSelect = vi.fn();
+    renderInWorld(<Tabs as="toggles" label="Characters" items={FILTERS} current="mine" onSelect={onSelect} />);
+    const buttons = screen.getAllByRole('button');
+    expect(buttons.map((b) => b.tabIndex)).toEqual([0, 0, 0]);
+    buttons[0]!.focus();
+    await userEvent.keyboard('{ArrowRight}');
+    expect(buttons[0]).toHaveFocus();
+    await userEvent.keyboard('{End}');
+    expect(buttons[0]).toHaveFocus();
+    expect(onSelect).not.toHaveBeenCalled();
+    await userEvent.tab();
+    expect(buttons[1]).toHaveFocus();
+  });
+
+  test('a press calls onSelect with the id, and Enter and Space press as on any button', async () => {
+    const onSelect = vi.fn();
+    renderInWorld(<Tabs as="toggles" label="Characters" items={FILTERS} current="all" onSelect={onSelect} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Theirs' }));
+    expect(onSelect).toHaveBeenLastCalledWith('theirs');
+    screen.getByRole('button', { name: 'Mine' }).focus();
+    await userEvent.keyboard('{Enter}');
+    expect(onSelect).toHaveBeenLastCalledWith('mine');
+  });
+
+  test('where no item is current, none is pressed', () => {
+    renderInWorld(<Tabs as="toggles" label="Characters" items={FILTERS} current={null} onSelect={() => {}} />);
+    expect(screen.getAllByRole('button').map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'false']);
+  });
+});
+
+describe('a nav\'s `mark` (the glass screens plan, Task 1)', () => {
+  test('is `page` by default, and `location` names the current link as a place in the page', () => {
+    const first = renderInWorld(<Tabs as="nav" label="Sections" items={LINKS} current="news" />, { path: '/season?tab=news' });
+    expect(screen.getAllByRole('link').map((l) => l.getAttribute('aria-current'))).toEqual([null, 'page', null]);
+    first.unmount();
+    renderInWorld(<Tabs as="nav" label="Sections" mark="location" items={LINKS} current="news" />, { path: '/season?tab=news' });
+    expect(screen.getAllByRole('link').map((l) => l.getAttribute('aria-current'))).toEqual([null, 'location', null]);
+  });
+});

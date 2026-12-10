@@ -11,8 +11,11 @@
  * own direction: in a right-to-left row Left is forward. A modified key is the browser's. The caller draws the panel (`role="tabpanel"`) and, to tie it to the row,
  * gives the row an `id`: each tab then carries `tabsTabId(id, item.id)` and `aria-controls` of `tabsPanelId(id)`.
  *
- * `as="nav"` is a navigation landmark of links, the current one `aria-current="page"`; no key is the row's and every link is a tab stop, as on
- * any list of links.
+ * `as="nav"` is a navigation landmark of links, the current one `aria-current` of the row's `mark` (`page`, the default, or `location` for a link to a
+ * section of the page); no key is the row's and every link is a tab stop, as on any list of links.
+ *
+ * `as="toggles"` is a group of buttons, each with `aria-pressed` (the current one `true`), drawn as every current tab is: the neon text color and a bar. Each is
+ * a tab stop and no key is the row's, so the keys are the browser's: it is what a filter of characters is. Its items are buttons, whatever `to` they carry.
  *
  * A tab is the `control` pane's face, skewed, its label upright (tabs.css); the current one takes the neon text color and a bar, never a
  * fill. The bar is an element of its own in the tab (`kb-glass-tab-bar`, in the tab's own ink), not a shadow: a shadow is dropped by forced
@@ -36,7 +39,7 @@ export interface TabItem {
 }
 
 export interface TabsProps {
-  readonly as: 'tablist' | 'nav';
+  readonly as: 'tablist' | 'nav' | 'toggles';
   /** The row's accessible name. */
   readonly label: string;
   /** `across` (default) is a row with its bar on each tab's lower edge; `down` is a column with the bar on the left edge. */
@@ -46,6 +49,8 @@ export interface TabsProps {
   readonly current: string | null;
   /** A tab was pressed, or a key chose it (a tab list's keys). */
   readonly onSelect?: (id: string) => void;
+  /** A nav's current link says it is `page` (default) or a `location`, a section of the page. */
+  readonly mark?: 'page' | 'location';
   /** The base of a tab list's tab and panel ids. */
   readonly id?: string;
   readonly className?: string;
@@ -60,9 +65,11 @@ type Fade = 'none' | 'start' | 'end' | 'both';
 /** How wide the edge fade is where the stylesheet gives none (tabs.css names it once, `--kb-tabs-fade`). */
 const FADE_PX = 40;
 
-function Tab({ item, role, current, rove, base, onSelect, onKeyDown, activators }: {
+function Tab({ item, role, form, mark, current, rove, base, onSelect, onKeyDown, activators }: {
   readonly item: TabItem;
   readonly role: 'tab' | undefined;
+  readonly form: 'tablist' | 'nav' | 'toggles';
+  readonly mark: 'page' | 'location';
   readonly current: boolean;
   readonly rove: boolean;
   readonly base: string | undefined;
@@ -70,7 +77,8 @@ function Tab({ item, role, current, rove, base, onSelect, onKeyDown, activators 
   readonly onKeyDown: ((e: KeyboardEvent<HTMLElement>, id: string) => void) | undefined;
   readonly activators: { readonly current: Map<string, () => void> };
 }) {
-  const link = item.to !== undefined;
+  const to = form === 'toggles' ? undefined : item.to;
+  const link = to !== undefined;
   const navigate = useNavigate();
   const { source, pending } = usePendingControl(link);
   /* What choosing this tab does, whoever chose it: a key (Tabs) and a press (below) both tell the caller, and a link tab's load waits as a pressed one does. */
@@ -78,7 +86,7 @@ function Tab({ item, role, current, rove, base, onSelect, onKeyDown, activators 
     activators.current.set(item.id, () => {
       if (pending) return;
       onSelect?.(item.id);
-      if (item.to !== undefined) navigate(item.to, { replace: true, source });
+      if (to !== undefined) navigate(to, { replace: true, source });
     });
     return () => { activators.current.delete(item.id); };
   });
@@ -87,7 +95,8 @@ function Tab({ item, role, current, rove, base, onSelect, onKeyDown, activators 
     'data-kb-tab': item.id,
     ...(role === 'tab'
       ? { role, 'aria-selected': current, tabIndex: rove ? 0 : -1, ...(base !== undefined ? { id: tabsTabId(base, item.id), ...(current ? { 'aria-controls': tabsPanelId(base) } : {}) } : {}) }
-      : { 'aria-current': current ? ('page' as const) : undefined }),
+      : form === 'toggles' ? { 'aria-pressed': current }
+      : { 'aria-current': current ? mark : undefined }),
     ...(pending ? { 'aria-busy': true as const, 'data-kb-pending': '' } : {}),
     ...(onKeyDown ? { onKeyDown: (e: KeyboardEvent<HTMLElement>) => onKeyDown(e, item.id) } : {}),
   };
@@ -97,17 +106,17 @@ function Tab({ item, role, current, rove, base, onSelect, onKeyDown, activators 
       {current ? <span className="kb-glass-tab-bar" aria-hidden="true" /> : null}
     </>
   );
-  if (item.to !== undefined) {
+  if (to !== undefined) {
     const press = (e: MouseEvent<HTMLAnchorElement>) => {
       if (pending) { e.preventDefault(); return; }
       onSelect?.(item.id);
     };
-    return <Link {...marks} to={item.to} source={source} replace={role === 'tab' ? true : undefined} onClick={press}>{face}</Link>;
+    return <Link {...marks} to={to} source={source} replace={role === 'tab' ? true : undefined} onClick={press}>{face}</Link>;
   }
   return <button type="button" {...marks} onClick={() => onSelect?.(item.id)}>{face}</button>;
 }
 
-export function Tabs({ as, label, direction = 'across', items, current, onSelect, id, className }: TabsProps) {
+export function Tabs({ as, label, direction = 'across', items, current, onSelect, mark = 'page', id, className }: TabsProps) {
   const row = useRef<HTMLDivElement & HTMLElement>(null);
   const activators = useRef(new Map<string, () => void>());
   const tablist = as === 'tablist';
@@ -146,7 +155,7 @@ export function Tabs({ as, label, direction = 'across', items, current, onSelect
     if (!el || direction !== 'across') return;
     const more = el.scrollWidth > el.clientWidth + 1;
     if (!more) return;
-    const tab = [...el.querySelectorAll<HTMLElement>('[data-kb-tab]')].find((t) => t.getAttribute('aria-selected') === 'true' || t.getAttribute('aria-current') === 'page');
+    const tab = [...el.querySelectorAll<HTMLElement>('[data-kb-tab]')].find((t) => t.getAttribute('aria-selected') === 'true' || t.getAttribute('aria-pressed') === 'true' || t.getAttribute('aria-current') === mark);
     if (!tab) return;
     const margin = parseFloat(getComputedStyle(el).getPropertyValue('--kb-tabs-fade')) || FADE_PX;
     const r = el.getBoundingClientRect();
@@ -158,7 +167,7 @@ export function Tabs({ as, label, direction = 'across', items, current, onSelect
     const rtl = getComputedStyle(el).direction === 'rtl';
     const left = Math.min(rtl ? 0 : reach, Math.max(rtl ? -reach : 0, el.scrollLeft + delta));
     if (left !== el.scrollLeft) el.scrollTo({ left, behavior });
-  }, [direction]);
+  }, [direction, mark]);
   const placed = useRef(false);
   useLayoutEffect(() => {
     /* The first placement is at once, however motion is set; a later one eases unless the player has reduced motion. */
@@ -198,9 +207,10 @@ export function Tabs({ as, label, direction = 'across', items, current, onSelect
   }, [read, made]);
 
   const drawn = items.map((item) => (
-    <Tab key={item.id} item={item} role={tablist ? 'tab' : undefined} current={item.id === current} rove={item.id === rovingAt} base={id} onSelect={onSelect} onKeyDown={tablist ? keys : undefined} activators={activators} />
+    <Tab key={item.id} item={item} role={tablist ? 'tab' : undefined} form={as} mark={mark} current={item.id === current} rove={item.id === rovingAt} base={id} onSelect={onSelect} onKeyDown={tablist ? keys : undefined} activators={activators} />
   ));
   const cls = `kb-tabs${className ? ` ${className}` : ''}`;
+  if (as === 'toggles') return <div ref={row} role="group" aria-label={label} className={cls} data-kb-direction={direction} data-kb-fade={fade}>{drawn}</div>;
   return tablist
     ? <div ref={row} role="tablist" aria-label={label} aria-orientation={direction === 'down' ? 'vertical' : 'horizontal'} className={cls} data-kb-direction={direction} data-kb-fade={fade}>{drawn}</div>
     : <nav ref={row} aria-label={label} className={cls} data-kb-direction={direction} data-kb-fade={fade}>{drawn}</nav>;

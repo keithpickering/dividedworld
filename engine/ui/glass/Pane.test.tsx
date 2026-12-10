@@ -40,6 +40,8 @@ const glass = {
   weights: { regular: 600 },
   leadings: { solid: 1, open: 1.5 },
   trackings: { none: 0 },
+  strengths: { faint: 8, soft: 14, mid: 35, strong: 55, dense: 80 },
+  lines: { edge: 1, frame: 2, mark: 3, side: 4 },
   space: { m: 16 },
   measures: {},
   fonts: [],
@@ -89,6 +91,30 @@ describe('the markup', () => {
   test('the face and the edge add nothing to what a screen reader reads', () => {
     render(<Pane as="section" aria-label="Standings"><p>Words</p></Pane>);
     expect(screen.getByRole('region', { name: 'Standings' })).toHaveTextContent(/^Words$/u);
+  });
+});
+
+describe('solid (the glass screens plan, Task 1)', () => {
+  test('a pane is not solid by default, and `solid` sets the mark the styles read', () => {
+    render(<><Pane aria-label="A">x</Pane><Pane solid aria-label="B">x</Pane></>);
+    expect(screen.getByLabelText('A')).not.toHaveAttribute('data-kb-solid');
+    expect(screen.getByLabelText('B')).toHaveAttribute('data-kb-solid');
+    expect(screen.getByLabelText('B')).toHaveAttribute('data-kb-pane', 'pane');
+    expect(screen.getByLabelText('B')).toHaveAttribute('data-kb-cut', 'panel');
+  });
+
+  test('the mark is not passed on to the element as `solid`', () => {
+    render(<Pane solid aria-label="B">x</Pane>);
+    expect(screen.getByLabelText('B')).not.toHaveAttribute('solid');
+  });
+
+  test('a solid pane\'s face is the kind\'s solid fill with no backdrop filter, and its edge and cut are a pane\'s', () => {
+    const css = read('base.css').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ');
+    const m = /\.kb-glass-pane\[data-kb-solid\] > \.kb-glass-pane-face\s*\{([^}]*)\}/u.exec(css);
+    expect(m, 'a rule for the solid face').not.toBeNull();
+    expect(m![1]).toContain('var(--kb-pane-solid)');
+    expect(m![1]).toMatch(/backdrop-filter: none/u);
+    expect(css).not.toMatch(/\[data-kb-solid\] > \.kb-glass-pane-edge/u);
   });
 });
 
