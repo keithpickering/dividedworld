@@ -34,6 +34,7 @@ import { GlassHostCtx } from './glass-host.ts';
 import { OpenThreadProvider } from '../thread/open.tsx';
 import { Toolbar } from './Toolbar.tsx';
 import './frame.css';
+import './scrollbar.css';
 import { BoardButton } from '../button/BoardButton.tsx';
 
 /**

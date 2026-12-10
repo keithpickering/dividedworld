@@ -37,7 +37,9 @@ body {
   color: var(--kb-selection-fg);
 }
 
-* {
+/* Not on a board page: there the scrollbar is Windows 95's (frame/scrollbar.css), and Chromium ignores ::-webkit-scrollbar wherever scrollbar-color is set. */
+:root:not(:has(.kb-frame)),
+:root:not(:has(.kb-frame)) * {
   scrollbar-color: var(--kb-scrollbar-thumb) var(--kb-scrollbar-track);
 }
 
