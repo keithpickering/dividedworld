@@ -43,3 +43,13 @@ export const BOUNCE = JUMP;
 export const EASY_COINS = 3;
 /** The coin counter's box, in px from the layer's top-right corner (toy.css draws it at these). */
 export const COUNTER = { top: 6, right: 8, width: 64, height: 16 } as const;
+/**
+ * How long a hold may last and still be a press: let go sooner than this, the mushroom acts from where it was held (design,
+ * section 18); later, it resumes.
+ */
+export const TAP_MS = 200;
+/**
+ * How long after a pointer down on a mushroom a double or triple click in the toy's layer is read as part of the same run of
+ * presses, and selects nothing (design, section 18).
+ */
+export const MULTI_CLICK_MS = 800;

@@ -191,3 +191,182 @@ for (const [name, size] of [['desk', { width: 1440, height: 900 }], ['phone', { 
     });
   });
 }
+
+/**
+ * Holding, many at once, and no stray highlight (design, section 18; the plan's Task 16). A press holds a mushroom where it stands from the
+ * moment it goes down; let go within TAP_MS it is a press, held longer it only resumes. Fingers hold and let go together, on the same step.
+ */
+const waitPressable = (page: Page) => expect.poll(() => mushroom(page).first().evaluate((m) => getComputedStyle(m).pointerEvents), { timeout: 5000 }).toBe('auto');
+const centerOf = (b: Box) => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
+
+test.describe('desk, holding a mushroom and the stray highlight (design, section 18)', () => {
+  test.use({ reducedMotion: 'no-preference' });
+
+  test('held down on a walking mushroom for a second it stays where it is; let go, it walks on with its foot on the ground, not jumping', async ({ page }) => {
+    await fanSite(page, { width: 1440, height: 900 });
+    await mushroom(page).click();
+    await waitPressable(page);
+    await page.waitForTimeout(300);
+    await waitPressable(page);
+    const there = centerOf(await box(page));
+    await page.mouse.move(there.x, there.y);
+    await page.mouse.down();
+    expect(await mushroom(page).evaluate((m) => getComputedStyle(m).pointerEvents), 'it took the press').toBe('auto');
+    const held = await box(page);
+    await page.waitForTimeout(1000);
+    const still = await box(page);
+    expect(still.x, 'it has not moved along').toBeCloseTo(held.x, 0);
+    expect(still.y, 'it has not moved up or down').toBeCloseTo(held.y, 0);
+    await page.mouse.up();
+    const samples: Box[] = [];
+    for (let i = 0; i < 40; i++) {
+      samples.push(await box(page));
+      await page.waitForTimeout(15);
+    }
+    expect(Math.abs(samples.at(-1)!.x - still.x), 'it walks on').toBeGreaterThan(4);
+    for (const s of samples) expect(s.y, 'its foot stays on the ground').toBeCloseTo(still.y, 0);
+  });
+
+  test('a triple click that starts on the mushroom and lands beside it selects nothing', async ({ page }) => {
+    await fanSite(page, { width: 1440, height: 900 });
+    /* A point on the tagline, inside the toy's layer, where a double or triple click would select its words if nothing stopped it. */
+    const text = await page.locator('.kb-tagline').boundingBox();
+    const layer = (await page.locator('.kb-banner-toy').boundingBox())!;
+    const over = { x: text!.x + Math.min(text!.width / 2, 40), y: text!.y + text!.height / 2 };
+    expect(over.x > layer.x && over.x < layer.x + layer.width && over.y > layer.y && over.y < layer.y + layer.height, 'inside the toy\'s layer').toBe(true);
+    expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('.kb-tagline') !== null, over), 'over the tagline\'s text').toBe(true);
+
+    /* The control, so the point proves something: a double click there, with no mushroom pressed, selects a word. */
+    await page.mouse.click(over.x, over.y, { clickCount: 2 });
+    expect((await page.evaluate(() => getSelection()!.toString())).trim(), 'a double click on the tagline selects a word').not.toBe('');
+    await page.mouse.click(over.x, over.y);
+    await expect.poll(() => page.evaluate(() => getSelection()!.toString())).toBe('');
+
+    /* The mushroom click and the clicks beside it all land inside MULTI_CLICK_MS (800ms), where the guard holds. */
+    const there = centerOf(await box(page));
+    const started = Date.now();
+    await page.mouse.click(there.x, there.y);
+    await page.mouse.click(over.x, over.y, { clickCount: 2 });
+    expect(await page.evaluate(() => getSelection()!.toString()), 'after the mushroom, a double click selects nothing').toBe('');
+    await page.mouse.click(over.x, over.y, { clickCount: 3 });
+    expect(await page.evaluate(() => getSelection()!.toString()), 'after the mushroom, a triple click selects nothing').toBe('');
+    expect(Date.now() - started, 'the clicks landed inside MULTI_CLICK_MS (800ms)').toBeLessThan(800);
+  });
+});
+
+test.describe('desk, no stray highlight without a mushroom (design, section 18)', () => {
+  test.use({ reducedMotion: 'no-preference' });
+
+  /* The name is a link (a double click on it follows the link and selects nothing, with or without the toy), so the words that select are the tagline's. */
+  test('a double click on the banner\'s tagline, more than the guard\'s window after a mushroom press, still selects a word', async ({ page }) => {
+    await fanSite(page, { width: 1440, height: 900 });
+    /* A mushroom pressed, then left for longer than MULTI_CLICK_MS (800ms): the guard has run out, so the double click selects as ever. */
+    await mushroom(page).click();
+    await page.waitForTimeout(900);
+    await page.locator('.kb-tagline').dblclick();
+    expect((await page.evaluate(() => getSelection()!.toString())).trim(), 'a double click on the tagline selects a word').not.toBe('');
+  });
+});
+
+test.describe('phone, fingers on mushrooms (design, section 18)', () => {
+  test.use({ reducedMotion: 'no-preference', hasTouch: true });
+
+  const touch = (page: Page) => page.context().newCDPSession(page);
+
+  test('two fingers down on two mushrooms and lifted in one event jump both on the same frame', async ({ page }) => {
+    await fanSite(page, { width: 390, height: 844 });
+    expect(await bumpQuestion(page), 'it passed under a ? block').toBe(true);
+    await expect(mushroom(page)).toHaveCount(2);
+    /* Both out on the ground, walking, apart, and taking a press. */
+    const both = () => page.locator('.kb-toy-mushroom').evaluateAll((ms) => ms.map((m) => {
+      const r = m.getBoundingClientRect();
+      return { x: r.x, y: r.y, width: r.width, height: r.height, events: getComputedStyle(m).pointerEvents };
+    }));
+    let pair: Awaited<ReturnType<typeof both>> = [];
+    await expect.poll(async () => {
+      pair = await both();
+      return pair.length === 2 && pair.every((m) => m.events === 'auto') && Math.abs(pair[0]!.y - pair[1]!.y) < 0.5 && !meets(pair[0]!, pair[1]!);
+    }, { timeout: 10_000, intervals: [30] }).toBe(true);
+    const cdp = await touch(page);
+    const points = pair.map((m, id) => ({ x: Math.round(centerOf(m).x), y: Math.round(centerOf(m).y), id }));
+    /* Both mushrooms' y, every animation frame, from before the fingers go down. */
+    await page.evaluate(() => {
+      const w = window as unknown as { __ys: number[][]; __xs: { t: number; x: number[] }[]; __on: boolean; __down: number; __up: number };
+      w.__ys = [];
+      w.__xs = [];
+      w.__down = Infinity;
+      w.__up = Infinity;
+      w.__on = true;
+      /* When the fingers went down and came up, on the page's own clock, so no read is needed between the two events. */
+      document.addEventListener('pointerdown', () => { w.__down = Math.min(w.__down, performance.now()); }, true);
+      document.addEventListener('pointerup', () => { w.__up = Math.min(w.__up, performance.now()); }, true);
+      const tick = (t: number) => {
+        const rects = [...document.querySelectorAll('.kb-toy-mushroom')].map((m) => m.getBoundingClientRect());
+        w.__ys.push(rects.map((r) => r.y));
+        w.__xs.push({ t, x: rects.map((r) => r.x) });
+        if (w.__on) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await page.waitForFunction(() => (window as unknown as { __ys: number[][] }).__ys.length > 2);
+    /* The fingers are down for under TAP_MS (200ms), so letting go is a press. */
+    const sent = Date.now();
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points });
+    await page.waitForTimeout(60);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    const heldFor = Date.now() - sent;
+    expect(heldFor, 'the fingers were down for less than TAP_MS (200ms), so the release is a press').toBeLessThan(200);
+    await page.waitForTimeout(400);
+    const { ys, xs, down, up } = await page.evaluate(() => {
+      const w = window as unknown as { __ys: number[][]; __xs: { t: number; x: number[] }[]; __on: boolean; __down: number; __up: number };
+      w.__on = false;
+      return { ys: w.__ys, xs: w.__xs, down: w.__down, up: w.__up };
+    });
+    /* While the fingers were down, from the first frame after they went down to the last before they came up, neither mushroom moved along. */
+    const during = xs.filter((f) => f.t > down && f.t < up);
+    expect(during.length, 'frames were drawn while the fingers were down').toBeGreaterThan(1);
+    for (const f of during) for (let i = 0; i < 2; i++) expect(f.x[i], `mushroom ${i} held still while the fingers were down`).toBeCloseTo(during[0]!.x[i]!, 1);
+    const rest = ys[0]!;
+    const risen = ys.findIndex((f) => f.some((y, i) => y < rest[i]! - 1));
+    expect(risen, 'they rose').toBeGreaterThan(-1);
+    for (const f of ys.slice(risen, risen + 12)) {
+      expect(f[0]! - rest[0]!, 'both mushrooms are at the same height on every frame').toBeCloseTo(f[1]! - rest[1]!, 3);
+    }
+    expect(ys[risen]![0]! < rest[0]! - 1 && ys[risen]![1]! < rest[1]! - 1, 'both have left the ground on the first frame either has').toBe(true);
+  });
+
+  test('a touch held on the mushroom does not scroll the page, while one that starts elsewhere on the banner does', async ({ page }) => {
+    await fanSite(page, { width: 390, height: 844 });
+    await page.evaluate(() => {
+      const spacer = document.createElement('div');
+      spacer.style.cssText = 'height:3000px;width:1px';
+      document.body.append(spacer);
+    });
+    expect(await page.evaluate(() => document.documentElement.scrollHeight > innerHeight + 500), 'the page can scroll').toBe(true);
+    await mushroom(page).click();
+    await waitPressable(page);
+    const cdp = await touch(page);
+    const drag = async (from: { x: number; y: number }) => {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: Math.round(from.x), y: Math.round(from.y) }] });
+      for (let i = 1; i <= 10; i++) {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: Math.round(from.x), y: Math.round(from.y) - i * 12 }] });
+        await page.waitForTimeout(16);
+      }
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await page.waitForTimeout(300);
+    };
+    /* A point on the banner clear of its content and of the mushroom, for the control. */
+    const elsewhere = await page.evaluate(() => {
+      const b = document.querySelector('.kb-banner')!.getBoundingClientRect();
+      const m = document.querySelector('.kb-toy-mushroom')!.getBoundingClientRect();
+      return { x: b.right - 8, y: m.top > b.top + 40 ? b.top + 20 : b.bottom - 4 };
+    });
+    await drag(elsewhere);
+    await expect.poll(() => page.evaluate(() => scrollY), { message: 'a touch that starts elsewhere on the banner scrolls' }).toBeGreaterThan(20);
+    await page.evaluate(() => scrollTo(0, 0));
+    await waitPressable(page);
+    const m = await box(page);
+    await drag({ x: m.x + m.width / 2, y: m.y + m.height / 2 });
+    expect(await page.evaluate(() => scrollY), 'a touch held on the mushroom does not').toBe(0);
+  });
+});
