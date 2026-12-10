@@ -297,3 +297,79 @@ Model: inline
 
 Files: `e2e/banner-toy.spec.ts`. At a desk and on a phone, the counter, shown, overlaps none of the banner's content
 boxes and its text has a contrast of at least 4.5:1 against the sky behind it.
+
+## Tasks 14 to 16: holding, many at once, no stray highlight (design, section 18)
+
+Plan written 2026-12-10. The acceptance-test machinery of `docs/plans/2026-12-09-acceptance-tests-design.md` is not
+built yet, so the tests here are described in prose and written by the builder first, each with its red run.
+
+### Task 14: the hold (pure)
+
+Model: sonnet
+
+Files: `numbers.ts` (`TAP_MS = 200`, `MULTI_CLICK_MS = 800`), `body.ts`, `body.test.ts`, `world.ts`, `world.test.ts`.
+
+- `body.ts`: `Mode` gains `'held'`; `Body` gains `resumeVx?: number`. `grab(b)`: standing or walking becomes `held` with
+  `vx: 0` and `resumeVx` its vx (0 for a stander); anything else unchanged (the same object). `letGo(b, l, tap)`: a held
+  body goes back to `standing` (resumeVx 0) or `walking` at resumeVx, and, when `tap`, is then `press`ed; anything else
+  unchanged. `tick` leaves a held body as it is.
+- `world.ts`: `grab(w, id)` and `letGo(w, id, l, tap)` beside `press`, returning `w` itself when nothing changes.
+  `busy` counts a held mushroom as still, as a stander. `pressable` holds for a held one (its pointer is already on it).
+  Meetings and landings treat `held` as `standing` (read `moving` and the perch code; a held one has no speed to turn).
+
+Tests first: a grabbed walker does not move over a second of steps, and let go long it walks on at its old speed and
+way, still on the ground; let go as a tap it jumps; a grabbed stander tapped walks, let go long stands; a body in the
+air, rising, perched or gone is not grabbed; a walker meeting a held one turns and the held one stays; one falling onto
+a held one perches and bounces; a held mushroom collects no coin it stands on; a world with only held and standing
+mushrooms is not busy; `letGo` on one not held returns the world unchanged.
+
+### Task 15: pointers, keys and selection in the toy
+
+Model: sonnet
+
+Files: `Toy.tsx`, `toy.css`, `Toy.test.tsx`.
+
+- Each mushroom button takes `onPointerDown`: if it is pressable, prevent the default, focus it with
+  `preventScroll`, `setPointerCapture`, record `pointerId -> { id, at: e.timeStamp }` in a ref map (ignore a pointer
+  down on a mushroom already held), `grab`, draw, and stamp the time for the multi-click guard. `onPointerUp`: look up
+  the pointer, `letGo` with `tap = e.timeStamp - at < TAP_MS`, play the jump sound if it now jumps, mark its next click
+  swallowed, draw, run. `onPointerCancel` and `onLostPointerCapture`: `letGo` with no tap.
+- Keys: `onKeyDown` for Space and Enter (not `e.repeat`) prevents the default and grabs, with the time; `onKeyUp`
+  prevents the default (so Space makes no click) and lets go, tap by the same rule; `onBlur` lets go with no tap.
+- `onClick` acts as a plain `press` only when no pointer or key release just handled that button (the swallow mark), so
+  a screen reader's activation still presses.
+- `visibilitychange` to hidden lets go every hold with no tap; a new level clears the map (the world begins again).
+- `onContextMenu` on a mushroom prevents the default.
+- A `mousedown` listener on `document`, in the capture phase, prevents the default when `e.detail >= 2`, the point is
+  inside the toy root's bounding box, and the last mushroom pointer down was within `MULTI_CLICK_MS`. Removed on unmount.
+- `toy.css`: `.kb-toy` and its pieces `user-select: none` (with `-webkit-user-select`) and `-webkit-touch-callout: none`;
+  `.kb-toy-mushroom` `touch-action: none`. Update the header comments of Toy.tsx and toy.css to say a press now acts on
+  release after a grab, and holds.
+
+Tests first (jsdom, faked frames as the file already does): pointer down then up within TAP_MS jumps a walker, and the
+click that follows does nothing more; down, a second of frames, up, and the walker has not moved while held and walks
+on without jumping; two pointers on two mushrooms, both up before the next frame, and both are jumping on that frame
+with the same vy; a pointer down on a mushroom over the banner's content does nothing; pointer cancel resumes with no
+jump; Space down and up quickly presses, Space held past TAP_MS then up resumes, a repeated keydown is ignored, blur
+while held resumes; a bare click (no pointer or key before it) still presses; a mousedown with detail 2 inside the toy
+just after a mushroom press is default-prevented, and one with detail 1, or long after, is not; the hidden page lets go.
+
+### Task 16: in the browser
+
+Model: sonnet
+
+Files: `e2e/banner-toy.spec.ts`. At a desk: pressing and holding the mouse on a walking mushroom for a second keeps its
+box where it was, and releasing it, it walks on and its foot stays on the ground; a triple click that starts on the
+mushroom and lands beside it leaves `getSelection()` empty, while a double click on the site's name with no mushroom
+pressed still selects a word. On a phone (touch emulation, CDP `Input.dispatchTouchEvent`): with two mushrooms out,
+two touch points down on both and released in one event set them jumping on the same frame (their `y` over the next
+frames rises in step); a held touch does not scroll the page.
+
+### Review focus, section 18
+
+- A hold that never ends: every path that grabs has a path that lets go (release, cancel, lost capture, blur, hidden
+  page, new level, unmount), and a held mushroom never stops the frame loop for the others.
+- A click arriving after a handled release does not press a second time, on any of mouse, touch, pen, Space and Enter.
+- The multi-click guard prevents nothing outside the toy's box or outside its window after a mushroom press: the
+  banner's name, tagline and search keep their selection and focus behavior.
+- `touch-action: none` sits on the mushroom only, so the page still scrolls from anywhere else on the banner.
