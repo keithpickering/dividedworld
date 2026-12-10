@@ -25,13 +25,13 @@ const ICON = {
   zone: svg('<circle cx="8" cy="8" r="6.5" fill="#5aa0e6" stroke="#1c4f8a"/><path d="M3 5 4 3h3v2L6 6v1H5L4 6z" fill="#2f9e3a"/><path d="M5 9h2l1 1-1 2-1 1-1-2z" fill="#2f9e3a"/><path d="M10 4h2l1 2-1 1v2l-1 2-1 1V9L9 7l1-1z" fill="#2f9e3a"/><path d="M5 2h1v1H5z" fill="#fff" fill-opacity=".7"/>'),
 };
 
-/** The engine's own throbber at rest (Throbber.tsx's globe, its ring and meridian still): drawn only where the instance has no strip. */
+/** The engine's own throbber (Throbber.tsx's globe), its ring turned by splash.css as the toolbar's turns while busy: drawn only where the instance has no strip. */
 const GLOBE =
   '<svg class="kb-splash-globe" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
   '<circle cx="12" cy="12" r="7" fill="#1f5fae"/>' +
   '<ellipse cx="12" cy="12" rx="3.2" ry="7" fill="none" stroke="#8fd0ff" stroke-width="1.2"/>' +
   '<path d="M5 12h14M6.2 8.5h11.6M6.2 15.5h11.6" stroke="#8fd0ff" stroke-width="1"/>' +
-  '<g><ellipse cx="12" cy="12" rx="11" ry="4" fill="none" stroke="#ffcc33" stroke-width="1.6" transform="rotate(-25 12 12)"/>' +
+  '<g class="kb-splash-globe-ring"><ellipse cx="12" cy="12" rx="11" ry="4" fill="none" stroke="#ffcc33" stroke-width="1.6" transform="rotate(-25 12 12)"/>' +
   '<circle cx="2.6" cy="15.5" r="1.6" fill="#fff"/></g></svg>';
 
 const btn = (icon: string, extra = '', label = ''): string =>
@@ -39,7 +39,7 @@ const btn = (icon: string, extra = '', label = ''): string =>
 
 /**
  * The splash's markup. `globe` draws the engine's own throbber in the corner; an instance with a strip passes false, and the
- * stylesheet draws its first frame.
+ * stylesheet steps through its frames.
  */
 export function splashHtml(globe: boolean): string {
   return `<div id="kb-splash" class="kb-splash">

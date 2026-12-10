@@ -70,6 +70,20 @@ describe('splash.css', () => {
     assert.doesNotMatch(board, /\d\s*rem\b/u);
     assert.match(board, /height:\s*calc\(var\(--kb-splash-rem, 16px\) \* 1\.875\)/u);
   });
+  test('turns the throbber while the splash is up, as the toolbar\'s turns while busy: the strip steps once a second, the globe\'s ring in eight steps', () => {
+    assert.match(css, /\.kb-splash-throbber-strip\s*\{[^}]*animation:\s*kb-splash-throbber-flip 1s steps\(var\(--kb-splash-throbber-frames\)\) infinite/u);
+    assert.match(css, /@keyframes kb-splash-throbber-flip\s*\{\s*to\s*\{\s*background-position-x:\s*calc\(var\(--kb-splash-throbber-frames\) \* -28px\)/u);
+    assert.match(splashHtml(true), /<g class="kb-splash-globe-ring">/u);
+    assert.match(css, /\.kb-splash-globe-ring\s*\{[^}]*animation:\s*kb-splash-globe-spin 0\.9s steps\(8\) infinite/u);
+  });
+  test('reduced motion holds the throbber still and brightened, the device\'s unless the player chose full, or the player\'s', () => {
+    const still = /animation:\s*none;\s*filter:\s*brightness\(1\.35\)/u;
+    const device = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'));
+    assert.match(device, /:root:not\(\[data-kb-motion="full"\]\) \.kb-splash-throbber-strip\s*\{[^}]*animation:\s*none;\s*filter:\s*brightness\(1\.35\)/u);
+    assert.match(css, /:root\[data-kb-motion="reduce"\] \.kb-splash-throbber-strip\s*\{([^}]*)\}/u);
+    assert.match(/:root\[data-kb-motion="reduce"\] \.kb-splash-throbber-strip\s*\{([^}]*)\}/u.exec(css)![1]!, still);
+    assert.match(css, /:root\[data-kb-motion="reduce"\] \.kb-splash-globe-ring\s*\{[^}]*animation:\s*none/u);
+  });
   test('is drawn only under html.kb-splash-js and sets the page ground only while #kb-splash is there', () => {
     assert.match(css, /html\.kb-splash-js \.kb-splash/u);
     assert.match(css, /html:has\(#kb-splash\)/u);
