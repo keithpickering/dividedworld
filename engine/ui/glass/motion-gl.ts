@@ -398,7 +398,7 @@ function make(canvas: HTMLCanvasElement, options: MotionGlOptions): MotionGl | n
   const lit = new Float32Array(MAX_LAYERS);
 
   return {
-    draw(frame, motion, layers, regions, now = typeof performance !== 'undefined' ? performance.now() : Date.now()) {
+    draw(frame, motion, layers, regions, now = performance.now()) {
       if (lost() || !st) return { animating: false };
       if (regions.length > MAX_REGIONS) throw new Error(`a haze canvas draws at most ${MAX_REGIONS} regions, not ${regions.length}`);
       if (motion.layers.length > MAX_LAYERS) throw new Error(`a haze canvas draws at most ${MAX_LAYERS} layers, not ${motion.layers.length}`);
