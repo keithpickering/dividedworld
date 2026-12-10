@@ -27,9 +27,11 @@ describe('the regions a haze canvas draws', () => {
   });
   it('takes a region away, and a removed id is not drawn', () => {
     const book = createRegionBook();
-    book.set(region('a'));
+    book.set(region('a')); book.set(region('b'));
     assert.equal(book.remove('a'), true);
     assert.equal(book.remove('a'), false);
+    assert.deepEqual(book.list().map((r) => r.id), ['b']);
+    book.remove('b');
     assert.deepEqual(book.list(), []);
   });
   it('refuses a fifth region and leaves the four as they were', () => {

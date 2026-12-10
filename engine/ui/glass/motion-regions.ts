@@ -4,10 +4,10 @@
  * crossed to another recipe) and takes it away, and the canvas draws the book as it stands. A fifth region is refused, not dropped silently, so the window that
  * asked knows it is not drawn and keeps its still masks.
  */
-import type { MotionRegion } from './motion-gl.ts';
+import { MAX_REGIONS, type MotionRegion } from './motion-gl.ts';
 
-/** What motion-gl.ts draws in one pass. */
-export const MAX_REGIONS = 4;
+/** What motion-gl.ts draws in one pass: the book keeps no number of its own. */
+export { MAX_REGIONS };
 
 export interface RegionBook {
   /** Adds or replaces the region with this id; false (and nothing changed) where a new one would be the fifth. A region equal to the one held changes nothing and tells nobody. */

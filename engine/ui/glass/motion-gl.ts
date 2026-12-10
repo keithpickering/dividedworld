@@ -6,8 +6,11 @@
  * It reproduces how 2a composites a recipe's layers (base.css `.kb-smoke-layer`, Smoke.tsx): each layer, in the field's order, is its mask's alpha times the recipe's
  * color at the recipe's opacity (a third of it under `low`), laid over what is under it by the ordinary source-over, in the sRGB values the browser blends in.
  * The shader writes no color of its own: the recipe's color arrives as a premultiplied vec4 uniform (color * opacity, opacity), and the shader's only product is
- * the alpha it multiplies it by. A layer an instance's recipe gives no color for draws nothing, as in 2a. The top light's envelope is here: 2a's veil lies between the top group and
- * the floor layers, so one canvas cannot leave it to the page; the layers lit from the top are drawn under the veil's own line (`topEnvelope`), the floor layers never.
+ * the alpha it multiplies it by. A layer an instance's recipe gives no color for draws nothing, as in 2a. The top light's envelope is here: 2a's veil lies between the top
+ * group and the floor layers, so one canvas cannot leave it to the page. 2a's veil scales the group's composite, not each layer of it (base.css: over the ground,
+ * ground * (1 - A*E) + C*E for the group's alpha A and premultiplied color C), so the consecutive layers lit from the top are composited into an offscreen of the canvas's size,
+ * source-over as they are everywhere, and that group is drawn once into the canvas scaled by the envelope; a per-layer envelope would come out
+ * E(1-E) times the product of the layers' alphas too light. The floor layers, and the top layers of a region with no light (narrow), are drawn straight into the canvas.
  *
  * The alpha is clamped at the layer's cap (`FieldLayer.max`) before it is colored: the last statement of haze.ts's shader is that clamp, the number
  * tools/check-glass-contrast.mjs trusts, and the encoder's loss can leave a texel a step over it. The clamp is in this draw whatever the guard of the loop's
@@ -222,11 +225,28 @@ uniform vec2 u_inset;
 uniform vec2 u_band;
 uniform float u_cap;
 uniform vec4 u_ink;
+void main() {
+  vec2 v = (vec2(gl_FragCoord.x, u_height - gl_FragCoord.y) - u_win.xy) / u_win.zw;
+  float t = (v.y - u_band.x) / u_band.y;
+  if (t < 0. || t > 1. || v.x < 0. || v.x > 1.) { gl_FragColor = vec4(0.); return; }
+  vec2 st = clamp(u_tex.xy + vec2(v.x, t) * u_tex.zw, u_tex.xy + u_inset, u_tex.xy + u_tex.zw - u_inset);
+  float a = min(texture2D(u_frame, st).r, u_cap);
+  gl_FragColor = u_ink * a;
+}
+`;
+
+/* The top group, drawn into the canvas once the layers lit from the top are composited in the offscreen: scaled by topEnvelope's line, in half-widths from the light (the stops at 0, 0.5, 1, 1.5, 2 and the cut past it). */
+const GROUP_FRAGMENT = `#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform sampler2D u_group;
+uniform vec2 u_size;
+uniform vec4 u_win;
+uniform float u_height;
 uniform vec2 u_top;
-uniform float u_lit;
-/* topEnvelope's line, in half-widths from the light: the stops at 0, 0.5, 1, 1.5, 2 and the cut past it (u_top.y <= 0: no light). */
 float envelope(float x) {
-  if (u_top.y <= 0.) return 1.;
   float d = abs(x - u_top.x) / u_top.y * 2.;
   if (d > 4.) return 0.;
   float i = min(3., floor(d));
@@ -235,13 +255,8 @@ float envelope(float x) {
   return mix(lo, hi, d - i);
 }
 void main() {
-  vec2 v = (vec2(gl_FragCoord.x, u_height - gl_FragCoord.y) - u_win.xy) / u_win.zw;
-  float t = (v.y - u_band.x) / u_band.y;
-  if (t < 0. || t > 1. || v.x < 0. || v.x > 1.) { gl_FragColor = vec4(0.); return; }
-  vec2 st = clamp(u_tex.xy + vec2(v.x, t) * u_tex.zw, u_tex.xy + u_inset, u_tex.xy + u_tex.zw - u_inset);
-  float a = min(texture2D(u_frame, st).r, u_cap);
-  if (u_lit > 0.) a *= envelope(v.x);
-  gl_FragColor = u_ink * a;
+  float x = (gl_FragCoord.x - u_win.x) / u_win.z;
+  gl_FragColor = texture2D(u_group, gl_FragCoord.xy / u_size) * envelope(x);
 }
 `;
 
@@ -256,6 +271,13 @@ export interface MotionGl {
   dispose(): void;
 }
 
+/** A frame's size in pixels, or null where the source does not say. */
+function sizeOf(frame: TexImageSource): readonly [number, number] | null {
+  const f = frame as unknown as Record<string, unknown>;
+  const [w, h] = typeof f['videoWidth'] === 'number' ? [f['videoWidth'], f['videoHeight']] : typeof f['naturalWidth'] === 'number' ? [f['naturalWidth'], f['naturalHeight']] : [f['width'], f['height']];
+  return typeof w === 'number' && typeof h === 'number' && w > 0 && h > 0 ? [w, h] : null;
+}
+
 /** Makes the draw on `canvas` (which the caller sizes, in the pixels `MotionRegion` speaks); null where the browser makes no WebGL context. */
 export function createMotionGl(canvas: HTMLCanvasElement, options: { readonly fadeMs?: number } = {}): MotionGl | null {
   const gl = canvas.getContext('webgl', { premultipliedAlpha: true, alpha: true, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: false }) as WebGLRenderingContext | null;
@@ -268,81 +290,156 @@ export function createMotionGl(canvas: HTMLCanvasElement, options: { readonly fa
     if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(`the haze loop's shader did not compile: ${gl.getShaderInfoLog(shader) ?? ''}`);
     return shader;
   };
-  const program = gl.createProgram();
-  if (!program) throw new Error('the haze loop\'s program could not be made');
-  const vs = compile(gl.VERTEX_SHADER, VERTEX);
-  const fs = compile(gl.FRAGMENT_SHADER, FRAGMENT);
-  gl.attachShader(program, vs);
-  gl.attachShader(program, fs);
-  gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(`the haze loop's program did not link: ${gl.getProgramInfoLog(program) ?? ''}`);
-  gl.useProgram(program);
-  const at = (name: string) => gl.getUniformLocation(program, name);
-  const u = { frame: at('u_frame'), win: at('u_win'), height: at('u_height'), tex: at('u_tex'), inset: at('u_inset'), band: at('u_band'), cap: at('u_cap'), ink: at('u_ink'), top: at('u_top'), lit: at('u_lit') };
-  const buffer = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-  /* One triangle that covers the clip square. */
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-  const attr = gl.getAttribLocation(program, 'p');
-  gl.enableVertexAttribArray(attr);
-  gl.vertexAttribPointer(attr, 2, gl.FLOAT, false, 0, 0);
-  const texture = gl.createTexture();
-  gl.activeTexture(gl.TEXTURE0);
-  gl.bindTexture(gl.TEXTURE_2D, texture);
-  /* A frame is not a power of two: clamped and not mipmapped, as WebGL 1 asks. Linear, as the browser stretches the still masks. */
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  gl.uniform1i(u.frame, 0);
-  gl.enable(gl.BLEND);
-  /* Premultiplied source-over: the ink arrives premultiplied. */
-  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-  gl.enable(gl.SCISSOR_TEST);
-  gl.clearColor(0, 0, 0, 0);
+  const link = (fragment: string) => {
+    const program = gl.createProgram();
+    if (!program) throw new Error('the haze loop\'s program could not be made');
+    const vs = compile(gl.VERTEX_SHADER, VERTEX);
+    const fs = compile(gl.FRAGMENT_SHADER, fragment);
+    gl.attachShader(program, vs);
+    gl.attachShader(program, fs);
+    gl.bindAttribLocation(program, 0, 'p');
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(`the haze loop's program did not link: ${gl.getProgramInfoLog(program) ?? ''}`);
+    return { program, vs, fs };
+  };
+  /* Everything the context holds, made again whenever it is restored after a loss. */
+  const build = () => {
+    const layer = link(FRAGMENT);
+    const group = link(GROUP_FRAGMENT);
+    const at = (p: WebGLProgram, name: string) => gl.getUniformLocation(p, name);
+    const u = { frame: at(layer.program, 'u_frame'), win: at(layer.program, 'u_win'), height: at(layer.program, 'u_height'), tex: at(layer.program, 'u_tex'), inset: at(layer.program, 'u_inset'), band: at(layer.program, 'u_band'), cap: at(layer.program, 'u_cap'), ink: at(layer.program, 'u_ink') };
+    const g = { group: at(group.program, 'u_group'), size: at(group.program, 'u_size'), win: at(group.program, 'u_win'), height: at(group.program, 'u_height'), top: at(group.program, 'u_top') };
+    const buffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    /* One triangle that covers the clip square. */
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    /* A frame is not a power of two: clamped and not mipmapped, as WebGL 1 asks. Linear, as the browser stretches the still masks. */
+    const texture = (unit: number, filter: number) => {
+      const t = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+      return t;
+    };
+    const frame = texture(0, gl.LINEAR);
+    /* The top group's offscreen: the canvas's size, read by the pixel. Made at the first group, and again if the canvas is resized. */
+    const groupTexture = texture(1, gl.NEAREST);
+    const fbo = gl.createFramebuffer();
+    gl.useProgram(group.program);
+    gl.uniform1i(g.group, 1);
+    gl.useProgram(layer.program);
+    gl.uniform1i(u.frame, 0);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.enable(gl.BLEND);
+    /* Premultiplied source-over: the ink arrives premultiplied. */
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.enable(gl.SCISSOR_TEST);
+    gl.clearColor(0, 0, 0, 0);
+    return { layer, group, u, g, buffer, frame, groupTexture, fbo, uploaded: null as readonly [number, number] | null, offscreen: null as readonly [number, number] | null };
+  };
+  let st: ReturnType<typeof build> | null = build();
+  const free = (s: NonNullable<typeof st>) => {
+    gl.deleteTexture(s.frame);
+    gl.deleteTexture(s.groupTexture);
+    gl.deleteFramebuffer(s.fbo);
+    gl.deleteBuffer(s.buffer);
+    for (const p of [s.layer, s.group]) { gl.deleteProgram(p.program); gl.deleteShader(p.vs); gl.deleteShader(p.fs); }
+  };
 
   const fades = createFades(options.fadeMs ?? screenMs(canvas));
   let gone = false;
   const lost = () => gone || gl.isContextLost();
-  const onLost = (e: Event) => { e.preventDefault(); };
+  const onLost = (e: Event) => { e.preventDefault(); st = null; };
+  /* The context is the same object after a restore, but everything it held is gone: made again, and the next draw uploads the frame afresh. */
+  const onRestored = () => { if (!gone) st = build(); };
   canvas.addEventListener('webglcontextlost', onLost);
+  canvas.addEventListener('webglcontextrestored', onRestored);
 
   return {
     draw(frame, motion, layers, regions, now = typeof performance !== 'undefined' ? performance.now() : Date.now()) {
-      if (lost()) return { animating: false };
+      if (lost() || !st) return { animating: false };
       if (regions.length > MAX_REGIONS) throw new Error(`a haze canvas draws at most ${MAX_REGIONS} regions, not ${regions.length}`);
+      const s = st;
+      const { u, g } = s;
       const width = gl.drawingBufferWidth;
       const height = gl.drawingBufferHeight;
       gl.viewport(0, 0, width, height);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.useProgram(s.layer.program);
       gl.disable(gl.SCISSOR_TEST);
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.enable(gl.SCISSOR_TEST);
-      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, s.frame);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, frame);
+      /* Allocated once for a size, then written into. */
+      const size = sizeOf(frame);
+      if (size && s.uploaded && s.uploaded[0] === size[0] && s.uploaded[1] === size[1]) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, frame);
+      else { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, frame); s.uploaded = size; }
       gl.uniform1f(u.height, height);
       fades.keep(regions.map((r) => r.id));
       let animating = false;
+      /* The offscreen, at the canvas's size. */
+      const offscreen = () => {
+        if (s.offscreen && s.offscreen[0] === width && s.offscreen[1] === height) return;
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, s.groupTexture);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, s.fbo);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, s.groupTexture, 0);
+        if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('the haze loop\'s offscreen is not complete');
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.activeTexture(gl.TEXTURE0);
+        s.offscreen = [width, height];
+      };
       for (const region of regions) {
         const targets = motion.layers.map((_, i) => inkOf(region.colors[i], region.level));
         const step = fades.step(region.id, targets, now);
         animating ||= step.animating;
         const { rect, window: win } = region;
-        gl.scissor(Math.round(rect.x), Math.round(height - rect.y - rect.height), Math.round(rect.width), Math.round(rect.height));
-        gl.uniform4f(u.win, win.x, win.y, win.width, win.height);
-        gl.uniform2f(u.top, region.top?.at ?? 0, region.top?.spread ?? 0);
-        motion.layers.forEach((layer, i) => {
+        const scissor = () => gl.scissor(Math.round(rect.x), Math.round(height - rect.y - rect.height), Math.round(rect.width), Math.round(rect.height));
+        const drawLayer = (i: number) => {
           const ink = step.inks[i]!;
           if (ink[3] <= 0) return;
-          const band = bandUniforms(layer, motion);
+          const band = bandUniforms(motion.layers[i]!, motion);
+          gl.uniform4f(u.win, win.x, win.y, win.width, win.height);
           gl.uniform4f(u.tex, band.tex[0], band.tex[1], band.tex[2], band.tex[3]);
           gl.uniform2f(u.inset, band.inset[0], band.inset[1]);
           gl.uniform2f(u.band, band.top, band.span);
-          gl.uniform1f(u.lit, layers[i]?.lit === 'top' ? 1 : 0);
           gl.uniform1f(u.cap, layers[i]?.max ?? 1);
           gl.uniform4f(u.ink, ink[0], ink[1], ink[2], ink[3]);
           gl.drawArrays(gl.TRIANGLES, 0, 3);
-        });
+        };
+        scissor();
+        const lit = (i: number) => layers[i]?.lit === 'top' && !!region.top && region.top.spread > 0;
+        for (let i = 0; i < motion.layers.length; i++) {
+          if (!lit(i)) { drawLayer(i); continue; }
+          /* The run of layers lit from the top: composited alone, then scaled once by the envelope. */
+          let end = i;
+          while (end + 1 < motion.layers.length && lit(end + 1)) end++;
+          if (step.inks.slice(i, end + 1).every((ink) => ink[3] <= 0)) { i = end; continue; }
+          offscreen();
+          gl.bindFramebuffer(gl.FRAMEBUFFER, s.fbo);
+          gl.clear(gl.COLOR_BUFFER_BIT);
+          for (let k = i; k <= end; k++) drawLayer(k);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+          gl.useProgram(s.group.program);
+          gl.activeTexture(gl.TEXTURE1);
+          gl.bindTexture(gl.TEXTURE_2D, s.groupTexture);
+          gl.uniform2f(g.size, width, height);
+          gl.uniform4f(g.win, win.x, win.y, win.width, win.height);
+          gl.uniform1f(g.height, height);
+          gl.uniform2f(g.top, region.top!.at, region.top!.spread);
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+          gl.activeTexture(gl.TEXTURE0);
+          gl.useProgram(s.layer.program);
+          i = end;
+        }
       }
       return { animating };
     },
@@ -351,14 +448,12 @@ export function createMotionGl(canvas: HTMLCanvasElement, options: { readonly fa
       const ctxLost = gl.isContextLost();
       gone = true;
       canvas.removeEventListener('webglcontextlost', onLost);
+      canvas.removeEventListener('webglcontextrestored', onRestored);
       if (!ctxLost) {
-        gl.deleteTexture(texture);
-        gl.deleteBuffer(buffer);
-        gl.deleteProgram(program);
-        gl.deleteShader(vs);
-        gl.deleteShader(fs);
+        if (st) free(st);
         gl.getExtension('WEBGL_lose_context')?.loseContext();
       }
+      st = null;
     },
   };
 }

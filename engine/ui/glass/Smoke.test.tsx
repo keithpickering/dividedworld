@@ -472,14 +472,16 @@ function stand() {
   let status: HazeMotionStatus = 'still';
   const watchers = new Set<() => void>();
   const asks: [unknown, string][] = [];
+  /* The Motion mark the root carried when each ask was made: the controller reads it as it checks (haze-motion.ts `reduced`), so an ask made before the mark moved would check the old state. */
+  const marks: (string | null)[] = [];
   const controller = {
-    request: (m: unknown, level: string) => { asks.push([m, level]); },
+    request: (m: unknown, level: string) => { asks.push([m, level]); marks.push(document.documentElement.getAttribute('data-kb-motion')); },
     status: () => status,
     onStatus: (l: () => void) => { watchers.add(l); return () => { watchers.delete(l); }; },
     video: () => null, motion: () => null, subscribe: () => () => {}, dispose: () => {},
   } as unknown as HazeMotion;
   const say = (s: HazeMotionStatus) => act(() => { status = s; for (const w of [...watchers]) w(); });
-  return { controller, say, asks };
+  return { controller, say, asks, marks };
 }
 const motionOf = { src: '/wide.webm', seconds: 24, fps: 24, width: 1080, height: 1500, view: { width: 1024, height: 768 }, layers: [] };
 const moving = { ...glass, smoke: { ...glass.smoke, field: { ...glass.smoke.field, motion: { wide: motionOf } } } } as unknown as GlassTheme;
@@ -541,13 +543,40 @@ describe('still until the loop plays, then the loop (the haze in motion, 2.5)', 
     expect(canvases(container)).toHaveLength(0);
   });
 
-  it('asks again when the player switches Motion, so the controller can start or let go of the loop', async () => {
+  it('asks again when the player switches Motion, with the new state already on the root, so the controller can start or let go of the loop', async () => {
+    document.documentElement.setAttribute('data-kb-motion', 'full');
     const t = stand();
     render(rig(t.controller, <Smoke surface="hud" loop="owner" />));
     await ready();
     const n = t.asks.length;
+    expect(t.marks.at(-1)).toBe('full');
     await act(async () => { document.documentElement.setAttribute('data-kb-motion', 'reduce'); await Promise.resolve(); await new Promise((r) => setTimeout(r, 0)); });
-    expect(t.asks.length).toBeGreaterThan(n);
+    expect(t.asks.length, 'asked again').toBeGreaterThan(n);
+    expect(t.marks.at(-1), 'the root said reduce when the second request was made').toBe('reduce');
+    expect(t.asks.at(-1)).toEqual([{ wide: motionOf }, 'full']);
+  });
+
+  it('restarts the fade when the status flips mid-fade: failed shows the masks at once, and ready again fades over them for a whole FADE_MS', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const t = stand();
+      const { container } = render(rig(t.controller, <Smoke surface="hud" loop="owner" />));
+      await ready();
+      await t.say('ready');
+      act(() => { vi.advanceTimersByTime(FADE_MS - 200); });
+      expect(layers(container), 'mid-fade the masks still stand').toHaveLength(3);
+      await t.say('failed');
+      await ready();
+      expect(canvases(container), 'failed: no canvas, at once').toHaveLength(0);
+      expect(layers(container), 'failed: the masks, at once').toHaveLength(3);
+      await t.say('ready');
+      expect(canvases(container)).toHaveLength(1);
+      /* 400ms into the first ready's 600 would have ended it; the restart has run 300 of its own. */
+      act(() => { vi.advanceTimersByTime(FADE_MS - 300); });
+      expect(layers(container), 'the first fade\'s timer did not end the second').toHaveLength(3);
+      act(() => { vi.advanceTimersByTime(300); });
+      expect(layers(container), 'the second fade ends a whole FADE_MS after it began').toHaveLength(0);
+    } finally { vi.useRealTimers(); }
   });
 
   it('asks only from the window that owns the loop: a follower, or a smoke with no loop, never asks, so it cannot let the page\'s loop go', async () => {

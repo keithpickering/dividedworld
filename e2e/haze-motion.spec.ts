@@ -3,6 +3,7 @@ import { buildSync } from 'esbuild';
 import { expect, test, type Page } from '@playwright/test';
 import { forceLoopOn } from './haze-motion-force.ts';
 import { open } from './glass-screens.ts';
+import { topEnvelope } from '../engine/ui/glass/motion-gl.ts';
 
 /**
  * The haze's loop, drawn (docs/plans/2026-12-10-haze-motion-plan.md, Tasks 5, 7, 8 and 10). The loop is forced on (e2e/haze-motion-force.ts): the runner has no
@@ -151,6 +152,12 @@ const SMOKES_ONLY = `
   .kb-smoke-motion { animation: none !important; }
 `;
 
+/*
+ * The regions are clipped below the bar, and not the whole viewport, on purpose. A headless Chromium on SwiftShader leaves the bottom N rows of a fixed WebGL canvas out of a
+ * screenshot whose rect takes in rows of an opaque sibling N pixels tall laid over the canvas's top (the bar: its canvas's own pixels, read back, are complete and right).
+ * It is the compositor's occlusion of a texture layer, not the draw: a page of 15 lines, a fixed WebGL canvas under a sticky opaque bar, shows it with none of this code, and
+ * a bar a hair translucent, or a 2d canvas for the page, does not. A clip that starts below the bar is not affected.
+ */
 async function regions(page: Page): Promise<{ bar: { x: number; y: number; width: number; height: number }; below: { x: number; y: number; width: number; height: number } }> {
   const bar = await page.locator('.kb-glass-menu').boundingBox();
   if (!bar) throw new Error('no menu bar');
@@ -180,9 +187,10 @@ test('a glass page and its menu bar draw the loop, one canvas for the page and o
     HTMLVideoElement.prototype.play = function (this: HTMLVideoElement) { (window as unknown as { __kbVideo: HTMLVideoElement }).__kbVideo = this; return play.call(this); };
   });
   await open(moving, { name: 'Settings', path: '/settings' });
-  await moving.waitForFunction(() => document.querySelectorAll('canvas.kb-smoke-motion-canvas').length === 2, null, { timeout: 40_000 });
+  /* The page's canvas and the bar's, and no more: counted, so a window that draws none (or a third) fails on the number. */
+  await expect.poll(() => moving.locator('canvas.kb-smoke-motion-canvas').count(), { message: 'the canvases the loop is drawn on', timeout: 40_000 }).toBe(2);
   /* Once the fade has run, the still masks are not drawn. */
-  await moving.waitForFunction(() => document.querySelectorAll('.kb-smoke-layer').length === 0, null, { timeout: 10_000 });
+  await expect.poll(() => moving.locator('.kb-smoke-layer').count(), { message: 'the still masks left under the loop', timeout: 10_000 }).toBe(0);
   const sizes = await moving.evaluate(() => [...document.querySelectorAll<HTMLCanvasElement>('canvas.kb-smoke-motion-canvas')].map((c) => ({ w: c.width, h: c.height, inBar: !!c.closest('.kb-glass-menu') })));
   expect(sizes.filter((s) => !s.inBar), 'the page draws one canvas the size of the viewport').toEqual([{ w: 1920, h: 960, inBar: false }]);
   expect(sizes.filter((s) => s.inBar), 'the bar draws one its own size').toHaveLength(1);
@@ -207,4 +215,120 @@ test('a glass page and its menu bar draw the loop, one canvas for the page and o
     expect(diff.p999, `${name}: 99.9th percentile`).toBeLessThanOrEqual(6);
     expect(diff.mean, `${name}: mean`).toBeLessThanOrEqual(1);
   }
+});
+
+/**
+ * The draw's own arithmetic, on a frame the test makes (the plan's Task 5 review). A frame of 8 by 4 holds two bands of 8 by 2, each one gray value; a canvas of 100 by 2
+ * is one region whose window is all of it. The pixels are read back right after the draw (the context does not preserve its buffer).
+ */
+interface SyntheticDraw { readonly pixels: readonly (readonly number[])[]; readonly texImage2D: number; readonly texSubImage2D: number }
+
+async function drawSynthetic(page: Page, o: {
+  readonly values: readonly [number, number];
+  readonly layers: readonly { max: number; lit: 'top' | 'floor' }[];
+  readonly colors: readonly ({ color: string; opacity: number } | undefined)[];
+  readonly top?: { at: number; spread: number };
+  readonly draws?: number;
+  readonly xs: readonly number[];
+}): Promise<SyntheticDraw> {
+  await page.setContent('<body></body>');
+  await page.addScriptTag({ content: BUNDLE });
+  return page.evaluate((arg) => {
+    const { createMotionGl } = (window as unknown as { __kbMotion: { createMotionGl(c: HTMLCanvasElement): { draw(f: unknown, m: unknown, l: unknown, r: unknown): unknown } | null } }).__kbMotion;
+    const frame = document.createElement('canvas');
+    frame.width = 8; frame.height = 4;
+    const f2d = frame.getContext('2d')!;
+    arg.values.forEach((v, i) => { f2d.fillStyle = `rgb(${v},${v},${v})`; f2d.fillRect(0, i * 2, 8, 2); });
+    const motion = { src: 'x', seconds: 1, fps: 1, width: 8, height: 4, view: { width: 8, height: 2 }, layers: [0, 1].map((i) => ({ rect: { x: 0, y: i * 2, width: 8, height: 2 }, view: { y: 0, height: 2 } })) };
+    const canvas = document.createElement('canvas');
+    canvas.width = 100; canvas.height = 2;
+    document.body.append(canvas);
+    const gl = createMotionGl(canvas);
+    if (!gl) throw new Error('no WebGL context');
+    const raw = canvas.getContext('webgl') as WebGLRenderingContext;
+    let texImage2D = 0, texSubImage2D = 0;
+    const ti = raw.texImage2D.bind(raw), ts = raw.texSubImage2D.bind(raw);
+    (raw as unknown as { texImage2D: unknown }).texImage2D = (...a: unknown[]) => { texImage2D++; return (ti as (...x: unknown[]) => void)(...a); };
+    (raw as unknown as { texSubImage2D: unknown }).texSubImage2D = (...a: unknown[]) => { texSubImage2D++; return (ts as (...x: unknown[]) => void)(...a); };
+    const win = { x: 0, y: 0, width: 100, height: 2 };
+    let pixels: number[][] = [];
+    for (let n = 0; n < (arg.draws ?? 1); n++) {
+      gl.draw(frame, motion, arg.layers, [{ id: 'r', rect: win, window: win, colors: arg.colors, ...(arg.top ? { top: arg.top } : {}) }]);
+      pixels = arg.xs.map((x) => { const p = new Uint8Array(4); raw.readPixels(x, 0, 1, 1, raw.RGBA, raw.UNSIGNED_BYTE, p); return [...p]; });
+    }
+    return { pixels, texImage2D, texSubImage2D };
+  }, o);
+}
+
+const hex = (c: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255) as [number, number, number];
+
+test('two layers lit from the top are composited, then the envelope is applied once to the group, as 2a\'s veil does', async ({ page }) => {
+  const top = { at: 0.5, spread: 0.4 };
+  const colors = [{ color: '#ff4000', opacity: 0.8 }, { color: '#2060ff', opacity: 0.6 }];
+  const values = [200, 128] as const;
+  const xs = [30, 45, 50, 62, 75, 82];
+  const { pixels } = await drawSynthetic(page, { values, layers: [{ max: 1, lit: 'top' }, { max: 1, lit: 'top' }], colors, top, xs });
+  xs.forEach((x, k) => {
+    const E = topEnvelope((x + 0.5) / 100, top);
+    /* Each layer: its mask's alpha times the recipe's color at its opacity, premultiplied; the second over the first; the group scaled by E. */
+    const s = colors.map((c, i) => { const a = (values[i]! / 255) * c.opacity; return { rgb: hex(c.color).map((v) => v * a), a }; });
+    const group = { rgb: s[1]!.rgb.map((v, j) => v + s[0]!.rgb[j]! * (1 - s[1]!.a)), a: s[1]!.a + s[0]!.a * (1 - s[1]!.a) };
+    const want = [...group.rgb, group.a].map((v) => v * E * 255);
+    pixels[k]!.forEach((got, j) => expect(Math.abs(got - want[j]!), `x ${x} (envelope ${E.toFixed(3)}), channel ${j}: ${got} against ${want[j]!.toFixed(1)}`).toBeLessThanOrEqual(3));
+  });
+});
+
+test('a layer\'s alpha never passes its cap, whatever the frame holds', async ({ page }) => {
+  /* Both bands all white: the encoder's overshoot at its worst. Each layer alone (the other has no color): alpha is cap times opacity. */
+  const layers = [{ max: 0.5, lit: 'floor' as const }, { max: 0.6, lit: 'floor' as const }];
+  for (const [i, cap] of [[0, 0.5], [1, 0.6]] as const) {
+    const colors = [0, 1].map((j) => (j === i ? { color: '#7829ff', opacity: 0.8 } : undefined));
+    const { pixels } = await drawSynthetic(page, { values: [255, 255], layers, colors, xs: [10, 50, 90] });
+    for (const p of pixels) expect(p[3]!, `layer ${i}'s alpha (cap ${cap} at opacity 0.8)`).toBeLessThanOrEqual(Math.round(cap * 0.8 * 255) + 1);
+    expect(pixels[1]![3], `layer ${i} is drawn`).toBeGreaterThan(Math.round(cap * 0.8 * 255) - 3);
+  }
+});
+
+test('a frame of the same size is written into the texture it has, not allocated again', async ({ page }) => {
+  const { texImage2D, texSubImage2D } = await drawSynthetic(page, { values: [200, 128], layers: [{ max: 1, lit: 'floor' }, { max: 1, lit: 'floor' }], colors: [{ color: '#ff0000', opacity: 1 }, undefined], draws: 3, xs: [10] });
+  expect(texImage2D, 'allocations over three draws').toBe(1);
+  expect(texSubImage2D, 'writes into it after the first').toBe(2);
+});
+
+test('a lost context that is restored draws again', async ({ page }) => {
+  await page.setContent('<body></body>');
+  await page.addScriptTag({ content: BUNDLE });
+  const result = await page.evaluate(async () => {
+    const { createMotionGl } = (window as unknown as { __kbMotion: { createMotionGl(c: HTMLCanvasElement): { draw(f: unknown, m: unknown, l: unknown, r: unknown): unknown } | null } }).__kbMotion;
+    const frame = document.createElement('canvas');
+    frame.width = 8; frame.height = 4;
+    const f2d = frame.getContext('2d')!;
+    f2d.fillStyle = '#fff'; f2d.fillRect(0, 0, 8, 4);
+    const motion = { src: 'x', seconds: 1, fps: 1, width: 8, height: 4, view: { width: 8, height: 2 }, layers: [0, 1].map((i) => ({ rect: { x: 0, y: i * 2, width: 8, height: 2 }, view: { y: 0, height: 2 } })) };
+    const canvas = document.createElement('canvas');
+    canvas.width = 100; canvas.height = 2;
+    document.body.append(canvas);
+    const gl = createMotionGl(canvas);
+    if (!gl) return 'no WebGL context';
+    const raw = canvas.getContext('webgl') as WebGLRenderingContext;
+    const win = { x: 0, y: 0, width: 100, height: 2 };
+    const regions = [{ id: 'r', rect: win, window: win, colors: [{ color: '#ff0000', opacity: 1 }, undefined] }];
+    const layers = [{ max: 1, lit: 'floor' }, { max: 1, lit: 'floor' }];
+    const alpha = () => { const p = new Uint8Array(4); raw.readPixels(50, 0, 1, 1, raw.RGBA, raw.UNSIGNED_BYTE, p); return p[3]!; };
+    gl.draw(frame, motion, layers, regions);
+    const before = alpha();
+    const lose = raw.getExtension('WEBGL_lose_context')!;
+    const lost = new Promise<void>((done) => canvas.addEventListener('webglcontextlost', () => done(), { once: true }));
+    const restored = new Promise<void>((done) => canvas.addEventListener('webglcontextrestored', () => done(), { once: true }));
+    lose.loseContext();
+    await lost;
+    /* A restore is allowed once the lost event's dispatch is over, not in the listener's own task. */
+    await new Promise((done) => setTimeout(done, 50));
+    lose.restoreContext();
+    await restored;
+    await new Promise((done) => setTimeout(done, 50));
+    gl.draw(frame, motion, layers, regions);
+    return { before, after: alpha() };
+  });
+  expect(result).toEqual({ before: 255, after: 255 });
 });
