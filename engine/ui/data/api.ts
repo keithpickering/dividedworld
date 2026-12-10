@@ -1529,7 +1529,10 @@ export interface Preferences {
  * What `setPreferences` takes: the choices a player makes in Settings, not the set of cards met (`meetCard`, `restoreTips`), the two marks, or the welcome and tips (their own calls).
  * A `toasts` of null puts the choice back to the instance's defaults; a key left out leaves the choice as it is.
  */
-export type PreferencesPatch = Partial<Omit<Preferences, 'cardsMet' | 'alertsSeenAt' | 'settlementSeen' | 'welcomedAt' | 'tips' | 'tipsSeen'>> & {
+export type PreferencesPatch = Partial<Omit<Preferences, 'cardsMet' | 'alertsSeenAt' | 'settlementSeen' | 'welcomedAt' | 'tips' | 'tipsSeen' | 'titlebarFrom' | 'titlebarTo'>> & {
+  /** A title bar color, `#rrggbb`. Never null here: a color goes back to its default only with `titlebarDefault`, which the server takes as a pair. */
+  readonly titlebarFrom?: string;
+  readonly titlebarTo?: string;
   /** Puts both title bar colors back to the instance's defaults; refused beside a color. */
   readonly titlebarDefault?: true;
 };

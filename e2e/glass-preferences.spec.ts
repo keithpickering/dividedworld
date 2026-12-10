@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { Fake } from '../engine/ui/data/fake.ts';
-import type { Preferences } from '../engine/ui/data/api.ts';
+import type { PreferencesPatch } from '../engine/ui/data/api.ts';
 
 /**
  * The glass's three preferences in the real browser (the web plan's glass amendment to Task 11):
@@ -20,7 +20,7 @@ import type { Preferences } from '../engine/ui/data/api.ts';
  */
 type E2eWindow = typeof globalThis & { readonly __kbFake: Fake };
 
-async function prefer(page: Page, path: string, prefs: Partial<Preferences>) {
+async function prefer(page: Page, path: string, prefs: PreferencesPatch) {
   await page.goto(path);
   await page.waitForFunction(() => '__kbFake' in globalThis);
   await page.evaluate(async (p) => { await (globalThis as E2eWindow).__kbFake.setPreferences(p); }, prefs);
