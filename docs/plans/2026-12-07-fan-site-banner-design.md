@@ -378,3 +378,45 @@ The owner asked that a coin on the tile just above a block be collected when tha
 touch would collect it: counted, with its shine and sound, and a new coin placed elsewhere. Any block a mushroom can
 bump counts, plain or `?` (a coin never sits over a `?` block, section 11, so in play it is a plain one), and only the
 tile directly above the bumped block: a coin two tiles up, or over the next block along, stays.
+
+## 18. Holding a mushroom, many at once, and no stray highlight, 2026-12-10
+
+The owner asked for three changes, settled with the owner the same day; the plan is Tasks 14 to 16 of
+`docs/plans/2026-12-07-fan-site-banner-plan.md`.
+
+**A hold holds it in place.** Today a press acts on release (a click). The owner chose **grab on down**: a pointer down
+on a standing or walking mushroom (one that takes a press, section 11) freezes it where it is. Let go within `TAP_MS`
+(200ms) and it is an ordinary press from that spot, as a click is today: a stander walks, a walker jumps, at the moment
+of release. Hold longer and letting go only resumes what it was doing: a walker walks on the way it faced, a stander
+stands; it does not jump. Weighed and set aside: *act on down, then hold* (snappier, but a down on a walker jumps it, so
+a walker could never be held), and *hold only stops, tap as now* (a quick tap would freeze for a frame, then act late).
+
+While held, a mushroom is `held` in body.ts: it does not move, collects no coin (it is not moving), and is to the others
+what a standing one is: walkers meeting it turn, and one landing on it perches and bounces as on a stander (section 13).
+A mushroom in the air, rising, perched or gone cannot be grabbed, as it takes no press. A held one alone needs no
+frames. The drawing does not change: the stop is what shows.
+
+**Its ways out** (CLAUDE.md, "No player is ever stuck"): a hold ends at the pointer's release, at a cancelled pointer
+or lost capture, when the page is hidden, when the key's button loses focus, and when a new level starts the world
+again. Each but the release within `TAP_MS` ends as a long hold does: it resumes, with no press.
+
+**Keys.** The owner chose that Space and Enter hold as a pointer does: key down grabs the focused mushroom, a release
+within `TAP_MS` presses, a longer one resumes. Key repeat is ignored. A click that came from neither a pointer nor a key
+(a screen reader's activation) is still a plain press.
+
+**Many at once.** The owner chose per-pointer grabs: each finger (or a mouse beside a touch, or a pen) grabs the
+mushroom under it, captured to that pointer, and a second pointer on a mushroom already held is ignored. Presses and
+releases change the world between frames and the next frame steps them together, so two fingers lifted together jump
+two mushrooms on the same physics step, at exactly the same moment. The mushroom stops the browser's own touch handling
+on itself (`touch-action: none`, no long-press menu), so a hold neither scrolls the page nor opens a menu; a touch that
+starts anywhere else on the banner scrolls as before.
+
+**No stray highlight.** Rapid presses chase a moving mushroom, so the second or third press of a run lands on the banner
+beside it, and the browser reads a double or triple click there as a word or paragraph selection. The owner chose to
+fix it in the toy alone, leaving the name and tagline selectable by a drag: the toy's layer and its pieces take no
+selection, a pointer down on a mushroom starts none (its default is prevented; the button is focused by hand, without
+scrolling), and a mouse down that is the second or later of a click run (`detail` of 2 or more), inside the toy's layer,
+within `MULTI_CLICK_MS` (800ms) of a pointer down on a mushroom, has its default prevented, so it selects nothing. A
+double click on the name with no mushroom pressed still selects a word.
+
+**Layers and masks.** All of this is the instance's toy; the engine is unchanged. Nothing reads or sends anything.
