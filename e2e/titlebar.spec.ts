@@ -37,6 +37,26 @@ test('the bar is drawn, and document.title and the bar say the thread\'s title',
   await shot(page, testInfo, 'titlebar-wide', { clip: { x: 0, y: 0, width: 1280, height: 120 } });
 });
 
+test('the icon sits inside the gradient strip, Minimize and Maximize touch, and Close stands 2px off', async ({ page }) => {
+  await openThread(page);
+  const box = async (sel: string) => (await page.locator(sel).first().boundingBox())!;
+  const b = await box('.kb-titlebar');
+  const icon = page.locator('.kb-titlebar-icon');
+  if (await icon.count()) {
+    const i = await box('.kb-titlebar-icon');
+    /* The strip is inside the 1px top and left bevel and the 1px padding. */
+    expect(i.y).toBeGreaterThanOrEqual(b.y + 2);
+    expect(i.y + i.height).toBeLessThanOrEqual(b.y + b.height - 1);
+    expect(i.x).toBeGreaterThanOrEqual(b.x + 3);
+  }
+  const buttons = page.locator('.kb-titlebar-btn');
+  if (await buttons.count() >= 3) {
+    const [min, max, close] = [await buttons.nth(0).boundingBox(), await buttons.nth(1).boundingBox(), await buttons.nth(2).boundingBox()];
+    expect(max!.x - (min!.x + min!.width)).toBe(0);
+    expect(close!.x - (max!.x + max!.width)).toBe(2);
+  }
+});
+
 test('moving to a board changes both', async ({ page }) => {
   await openThread(page);
   const before = await page.title();

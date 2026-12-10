@@ -82,6 +82,10 @@ describe('splash.css', () => {
     assert.match(css, /var\(--kb-splash-titlebar-from\)[^;]*var\(--kb-splash-titlebar-to\)/u);
     assert.doesNotMatch(board.slice(0, board.indexOf('.kb-splash-tb {')), /\d\s*rem\b/u);
   });
+  test('draws the title bar\'s icon inside the strip and its Minimize and Maximize touching, as titlebar.css does', () => {
+    assert.match(css, /\.kb-splash-titlebar-icon\s*\{[^}]*width:\s*calc\(var\(--kb-splash-rem, 16px\) \* 0\.875\);[^}]*height:\s*calc\(var\(--kb-splash-rem, 16px\) \* 0\.875\)/u);
+    assert.match(css, /\.kb-splash-titlebar-buttons\s*\{[^}]*gap:\s*0;/u);
+  });
   test('sizes the toolbar row from the saved root font size, never from rem', () => {
     const board = css.slice(css.indexOf('html.kb-splash-board .kb-splash-tb'));
     assert.doesNotMatch(board, /\d\s*rem\b/u);

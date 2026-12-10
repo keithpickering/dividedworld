@@ -36,9 +36,10 @@
   background-image: linear-gradient(to right, var(--kb-titlebar-idle-from), var(--kb-titlebar-idle-to));
   --kb-titlebar-words: var(--kb-titlebar-idle-words);
 }
-.kb-titlebar-icon { flex: none; width: 16px; height: 16px; image-rendering: pixelated; }
+/* The strip inside the bevel is the bar's height less its 1px top border and its 1px padding above and below: 15px at the default size. The icon is 0.875rem so it sits clear of the bevel at any text size. */
+.kb-titlebar-icon { flex: none; width: 0.875rem; height: 0.875rem; image-rendering: pixelated; }
 .kb-titlebar-title { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: bold; color: var(--kb-titlebar-words); }
-.kb-titlebar-buttons { flex: none; display: flex; align-items: center; gap: 2px; }
+.kb-titlebar-buttons { flex: none; display: flex; align-items: center; gap: 0; }
 .kb-titlebar-btn {
   flex: none;
   display: inline-flex;
@@ -55,7 +56,7 @@
   cursor: default;
 }
 .kb-titlebar-btn svg { width: 0.75rem; height: 0.75rem; }
-/* Close stands a 2px gap from the pair. */
+/* Minimize and Maximize touch, as Windows 98's do; Close stands a 2px gap from the pair. */
 .kb-titlebar-close { margin-left: 2px; }
 .kb-titlebar-btn:focus-visible { outline: 1px dotted currentColor; outline-offset: -3px; }
 /* Pressed, as the toolbar's buttons are: the bevel flips, the inner edge goes, and the glyph moves by a pixel. */

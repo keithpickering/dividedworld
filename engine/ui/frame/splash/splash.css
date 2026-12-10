@@ -179,8 +179,8 @@ html.kb-splash-board .kb-splash-titlebar {
 
 .kb-splash-titlebar-icon {
   flex: none;
-  width: 16px;
-  height: 16px;
+  width: calc(var(--kb-splash-rem, 16px) * 0.875);
+  height: calc(var(--kb-splash-rem, 16px) * 0.875);
   image-rendering: pixelated;
 }
 
@@ -200,7 +200,7 @@ html.kb-splash-board .kb-splash-titlebar {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 0;
 }
 
 .kb-splash-titlebar-btn {
