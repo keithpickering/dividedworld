@@ -387,10 +387,41 @@ async function stopAtFrameZero(page: Page): Promise<void> {
 /** The frame a canvas last drew, as it says it on its element. */
 const frameOf = (page: Page, selector: string) => page.locator(selector).first().getAttribute('data-kb-motion-frame');
 
+/** Waits, for as long as the runner needs, until `selector`'s canvas has said `n` distinct frames: a count of frames and not a window of time, which a slow runner would shrink. */
+async function framesDrawn(page: Page, selector: string, n: number, message: string): Promise<string[]> {
+  const seen = new Set<string>();
+  await expect.poll(async () => { const f = await frameOf(page, selector); if (f !== null) seen.add(f); return seen.size; }, { message, timeout: 60_000, intervals: [50] }).toBeGreaterThanOrEqual(n);
+  return [...seen];
+}
+
+/** The canvas's own pixels (the context keeps them under `keepPixels`): the sum of its alpha, and the mean of its colors weighted by alpha, each channel 0 to 1. */
+async function inkOf(page: Page, selector: string): Promise<{ alpha: number; mean: [number, number, number] }> {
+  return page.locator(selector).first().evaluate((c: HTMLCanvasElement) => {
+    const t = document.createElement('canvas');
+    t.width = c.width; t.height = c.height;
+    const x = t.getContext('2d', { willReadFrequently: true })!;
+    x.drawImage(c, 0, 0);
+    const d = x.getImageData(0, 0, t.width, t.height).data;
+    let alpha = 0; const sum = [0, 0, 0];
+    for (let i = 0; i < d.length; i += 4) { const a = d[i + 3]!; alpha += a; for (let k = 0; k < 3; k++) sum[k]! += d[i + k]! * a; }
+    return { alpha, mean: alpha === 0 ? [0, 0, 0] : [sum[0]! / alpha / 255, sum[1]! / alpha / 255, sum[2]! / alpha / 255] };
+  });
+}
+
+/** A recipe's mean ink: its layers' colors, each weighted by its opacity. */
+function recipeInk(name: string): [number, number, number] {
+  const colors = GLASS.smoke.recipes[name]!.colors;
+  const total = colors.reduce((a, c) => a + c.opacity, 0);
+  const sum = [0, 0, 0];
+  for (const c of colors) { const [r, g, b] = hex(c.color); sum[0]! += r * c.opacity; sum[1]! += g * c.opacity; sum[2]! += b * c.opacity; }
+  return [sum[0]! / total, sum[1]! / total, sum[2]! / total];
+}
+const distance = (u: readonly number[], v: readonly number[]) => Math.hypot(...u.map((n, k) => n - v[k]!));
+
 test.describe('a popover over a glass page', () => {
   test.setTimeout(90_000);
-  test('draws its own canvas no larger than its box, in step with the page\'s, and the words under it do not show through', async ({ page }) => {
-    await forceLoopOn(page);
+  test('draws its own canvas as large as its box, in step with the page\'s, and the words under it do not show through the canvas', async ({ page }) => {
+    await forceLoopOn(page, { keepPixels: true });
     await catchVideo(page);
     await page.goto(FLOAT_STORY);
     await expect.poll(() => page.locator(PAGE_CANVAS).count(), { message: 'the page draws the loop', timeout: 40_000 }).toBe(1);
@@ -400,13 +431,15 @@ test.describe('a popover over a glass page', () => {
     await expect.poll(() => page.locator(FLOAT_CANVAS).count(), { message: 'the popover draws its own canvas', timeout: 10_000 }).toBe(1);
     const size = await page.evaluate((sel) => {
       const c = document.querySelector<HTMLCanvasElement>(sel)!;
-      const box = c.closest('[role="dialog"]')!.getBoundingClientRect();
-      return { canvas: [c.width, c.height], box: [Math.round(box.width), Math.round(box.height)], view: [innerWidth, innerHeight] };
+      /* The dialog's box inside its border, the content area the canvas fills (an effect fills the content area, border to border). */
+      const dialog = c.closest<HTMLElement>('[role="dialog"]')!;
+      return { canvas: [c.width, c.height], box: [dialog.clientWidth, dialog.clientHeight], view: [innerWidth, innerHeight] };
     }, FLOAT_CANVAS);
     console.log(`popover canvas ${size.canvas.join('x')}, its box ${size.box.join('x')}, the page's ${size.view.join('x')}`);
     expect(size.canvas[0], 'the canvas has a size').toBeGreaterThan(0);
-    expect(size.canvas[0], 'canvas width against its box').toBeLessThanOrEqual(size.box[0]! + 1);
-    expect(size.canvas[1], 'canvas height against its box').toBeLessThanOrEqual(size.box[1]! + 1);
+    /* The frame's border (1.5px a side) is not the content area: the canvas fills what is inside it, so it is its box less 3px, to within 2px, and no more nor less. */
+    expect(Math.abs(size.canvas[0]! - (size.box[0]! - 3)), 'canvas width against its box less the frame').toBeLessThanOrEqual(2);
+    expect(Math.abs(size.canvas[1]! - (size.box[1]! - 3)), 'canvas height against its box less the frame').toBeLessThanOrEqual(2);
     expect(size.canvas[0], 'the popover\'s canvas is not the page\'s').toBeLessThan(size.view[0]!);
     /* Stopped on one frame, the two canvases have drawn the same one. */
     await stopAtFrameZero(page);
@@ -414,13 +447,15 @@ test.describe('a popover over a glass page', () => {
     expect(await frameOf(page, PAGE_CANVAS), 'the page\'s last drawn frame').toBe('0');
     /* The words lie under the popover (this is no test where none do), and none of them shows in it. */
     const clip = await page.evaluate(() => {
-      const box = document.querySelector('.kb-float [role="dialog"], .kb-float > [role="dialog"]')!.getBoundingClientRect();
+      const box = document.querySelector('.kb-float [role="dialog"]')!.getBoundingClientRect();
       const range = document.createRange();
       range.selectNodeContents(document.querySelector('[data-kb-under]')!);
       const under = [...range.getClientRects()].filter((r) => r.right > box.left && r.left < box.right && r.bottom > box.top && r.top < box.bottom);
       return { x: Math.ceil(box.left) + 12, y: Math.ceil(box.top) + 12, width: Math.floor(box.width) - 24, height: Math.floor(box.height) - 24, under: under.length };
     });
     expect(clip.under, 'lines of the page\'s words under the popover').toBeGreaterThan(0);
+    /* The canvas is drawn: the popover's own pixels have ink, so what hides the words is the loop's haze and not an empty box. */
+    expect((await inkOf(page, FLOAT_CANVAS)).alpha, 'alpha of the popover\'s own canvas').toBeGreaterThan(0);
     await page.waitForTimeout(300);
     const withWords = await page.screenshot({ clip });
     await page.addStyleTag({ content: '[data-kb-under] { visibility: hidden !important; }' });
@@ -431,7 +466,7 @@ test.describe('a popover over a glass page', () => {
     expect(diff.max, 'the words under the popover show through it').toBeLessThanOrEqual(2);
   });
 
-  test('opened and closed a hundred times, it leaves no GL context behind', async ({ page }) => {
+  test('opened and closed a hundred times, the live GL contexts are the canvases that are present: none is leaked', async ({ page }) => {
     /* A context costs the runner's software renderer about a second to make, a hundred of them 2 minutes or more. */
     test.setTimeout(300_000);
     await forceLoopOn(page);
@@ -455,31 +490,104 @@ test.describe('a popover over a glass page', () => {
     const after = await count();
     console.log(`GL contexts: made ${before.made} -> ${after.made}, let go ${before.lost} -> ${after.lost}; live ${before.made - before.lost} -> ${after.made - after.lost}`);
     expect(after.made - before.made, 'contexts made by a hundred popovers').toBeGreaterThanOrEqual(100);
+    const present = await page.locator('canvas.kb-smoke-motion-canvas').count();
+    expect(after.made - after.lost, 'GL contexts live after a hundred popovers, against the canvases present').toBe(present);
     expect(after.made - after.lost, 'GL contexts live after a hundred popovers').toBeLessThanOrEqual(before.made - before.lost);
   });
 });
 
+/** The Turn modal's panel: the canvas inside the glass overlay (the hand drawer is a dialog too, and is not this). */
+const PANEL = '.kb-glass-overlay canvas.kb-smoke-motion-canvas';
+
 test.describe('the Turn modal', () => {
-  test.setTimeout(90_000);
-  test('its panel draws new frames in the Turn recipe while the page\'s canvas draws none', async ({ page }) => {
-    await forceLoopOn(page);
-    /* The page has drawn a frame of its own before the modal opens (a canvas that never drew proves nothing about holding it). */
+  test.setTimeout(120_000);
+  test('its panel draws new frames in the Turn recipe while the page\'s canvas and the menu bar\'s draw none', async ({ page }) => {
+    await forceLoopOn(page, { keepPixels: true });
+    /* The page and the menu bar have drawn a frame of their own before the modal opens (a canvas that never drew proves nothing about holding it). */
     await open(page, { ...turn, then: undefined });
     await expect.poll(() => frameOf(page, PAGE_CANVAS), { message: 'the page has drawn a frame', timeout: 40_000 }).not.toBeNull();
+    await expect.poll(() => frameOf(page, BAR_CANVAS), { message: 'the menu bar has drawn a frame', timeout: 40_000 }).not.toBeNull();
     await turn.then!(page);
-    const PANEL = '[role="dialog"] canvas.kb-smoke-motion-canvas';
     await expect.poll(() => page.locator(PANEL).count(), { message: 'the modal\'s panel draws the loop', timeout: 40_000 }).toBe(1);
     await expect(page.locator('html')).toHaveAttribute('data-kb-smoke-held', '');
-    expect(await page.locator(PANEL).evaluate((c) => c.parentElement?.getAttribute('data-kb-motion-canvas')), 'the panel\'s recipe').toBe('turn');
+    expect(await page.locator(PANEL).evaluate((c) => c.parentElement?.getAttribute('data-kb-motion-canvas')), 'the panel\'s surface').toBe('turn');
     await expect.poll(() => frameOf(page, PANEL), { message: 'the panel has drawn a frame' }).not.toBeNull();
-    const seen = new Set<string>();
     const pageAt = await frameOf(page, PAGE_CANVAS);
-    const stood = await page.locator(PAGE_CANVAS).count();
-    for (let i = 0; i < 12; i++) { seen.add((await frameOf(page, PANEL))!); await page.waitForTimeout(100); }
-    console.log(`the panel drew frames ${[...seen].join(',')}; the page's canvas stood at ${pageAt} and at ${await frameOf(page, PAGE_CANVAS)}`);
-    expect(stood, 'the page keeps its canvas under the modal').toBe(1);
-    expect(seen.size, 'distinct frames the panel drew in 1.2s').toBeGreaterThan(3);
+    const barAt = await frameOf(page, BAR_CANVAS);
+    expect(await page.locator(PAGE_CANVAS).count(), 'the page keeps its canvas under the modal').toBe(1);
+    expect(await page.locator(BAR_CANVAS).count(), 'the menu bar keeps its canvas under the modal').toBe(1);
+    const seen = await framesDrawn(page, PANEL, 4, 'distinct frames the panel drew');
+    console.log(`the panel drew frames ${seen.join(',')}; the page's canvas stood at ${pageAt} and at ${await frameOf(page, PAGE_CANVAS)}; the bar's at ${barAt} and at ${await frameOf(page, BAR_CANVAS)}`);
     expect(await frameOf(page, PAGE_CANVAS), 'the page\'s last drawn frame, held under the modal').toBe(pageAt);
+    expect(await frameOf(page, BAR_CANVAS), 'the menu bar\'s last drawn frame, held under the modal (a window is held as the page is)').toBe(barAt);
+    /* The panel's pixels are in the Turn recipe's colors and not the page's: its mean ink is nearer the Turn recipe's than the page's own recipe's. */
+    const ink = await inkOf(page, PANEL);
+    expect(ink.alpha, 'alpha of the panel\'s own canvas').toBeGreaterThan(0);
+    const pageSurface = await page.locator(PAGE_CANVAS).evaluate((c) => c.parentElement?.getAttribute('data-kb-motion-canvas'));
+    const recipes = JSON.parse(readFileSync(new URL('../instances/divided-world/ui/glass.json', import.meta.url), 'utf8')).smoke as { surfaces: Record<string, string> };
+    const pageRecipe = recipes.surfaces[pageSurface!]!;
+    const toTurn = distance(ink.mean, recipeInk(recipes.surfaces.turn!));
+    const toPage = distance(ink.mean, recipeInk(pageRecipe));
+    console.log(`the panel's mean ink ${ink.mean.map((n) => n.toFixed(2)).join(',')}: ${toTurn.toFixed(3)} from the Turn recipe, ${toPage.toFixed(3)} from the page's (${pageRecipe})`);
+    expect(pageRecipe, 'the page\'s recipe is not the Turn\'s').not.toBe(recipes.surfaces.turn);
+    expect(toTurn, 'the panel\'s ink against the Turn recipe\'s, and against the page\'s').toBeLessThan(toPage);
+  });
+});
+
+test.describe('the hand drawer', () => {
+  test.setTimeout(120_000);
+  test('the HUD\'s tab and the drawer each draw a canvas of their own size, in step; an open drawer draws on while the tab holds; a closed one leaves no context', async ({ page }) => {
+    /* A board page: it has the HUD, and no glass page of its own (the page's canvas is held in step by the menu bar's test; the tab and the drawer are held to each other here). */
+    await forceLoopOn(page);
+    await catchVideo(page);
+    await open(page, { name: 'The board', path: '/b/general' });
+    await expect.poll(() => page.locator(HUD_CANVAS).count(), { message: 'the HUD\'s tab draws the loop', timeout: 40_000 }).toBe(1);
+    /* The drawer has a smoke of its own only on the phone layout (frame.css hides it on the wide one, where the cards fan over the page), which a text size of 150% gives. */
+    await page.evaluate(async () => { await (globalThis as unknown as { __kbFake: { setPreferences(p: { textSize: number }): Promise<void> } }).__kbFake.setPreferences({ textSize: 150 }); });
+    await page.goto('/b/general');
+    await expect(page.locator('html')).toHaveAttribute('data-kb-layout', 'phone');
+    await expect.poll(() => page.locator(HUD_CANVAS).count(), { message: 'the HUD\'s tab draws the loop on the phone layout', timeout: 40_000 }).toBe(1);
+    await expect.poll(() => frameOf(page, HUD_CANVAS), { message: 'the tab has drawn a frame', timeout: 20_000 }).not.toBeNull();
+    /* Size: each canvas is as large as the box it is in. */
+    const fits = (sel: string) => page.locator(sel).evaluate((c: HTMLCanvasElement) => { const b = c.parentElement!.parentElement!; return { canvas: [c.width, c.height], box: [b.clientWidth, b.clientHeight] }; });
+    const tab = await fits(HUD_CANVAS);
+    expect(tab.canvas[0], 'the tab\'s canvas has a size').toBeGreaterThan(0);
+    expect(Math.abs(tab.canvas[0]! - tab.box[0]!), 'the tab canvas width against its box').toBeLessThanOrEqual(2);
+    expect(Math.abs(tab.canvas[1]! - tab.box[1]!), 'the tab canvas height against its box').toBeLessThanOrEqual(2);
+    expect(tab.canvas[1], 'the tab\'s canvas is its own, not the viewport\'s').toBeLessThan(await page.evaluate(() => innerHeight) / 2);
+    /* In step: stopped on one frame, the tab has drawn it. */
+    await stopAtFrameZero(page);
+    await expect.poll(() => frameOf(page, HUD_CANVAS), { message: 'the tab\'s last drawn frame' }).toBe('0');
+    /* Open: the drawer draws its own canvas, and moves, while the page and the tab stand where they were. */
+    const live = () => page.evaluate(() => { const g = (window as unknown as { __kbGl: Counter }).__kbGl; return { live: g.made - g.lost, canvases: document.querySelectorAll('canvas.kb-smoke-motion-canvas').length }; });
+    const closed = await live();
+    expect(closed.live, 'live contexts against canvases with the drawer closed').toBe(closed.canvases);
+    await page.getByRole('button', { name: /^Hand, \d+ postcards?/u }).click();
+    await expect(page.getByRole('dialog', { name: 'Your hand' })).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('data-kb-smoke-held', '');
+    await expect.poll(() => page.locator(HAND_CANVAS).count(), { message: 'the drawer draws the loop', timeout: 20_000 }).toBe(1);
+    /* The drawer is the one canvas that moves now: stopped on a frame again, it has drawn that one (its frame is the video's, as the tab's was). */
+    await stopAtFrameZero(page);
+    await expect.poll(() => frameOf(page, HAND_CANVAS), { message: 'the drawer\'s last drawn frame' }).toBe('0');
+    await page.evaluate(() => (window as unknown as { __kbVideo: HTMLVideoElement }).__kbVideo.play());
+    const hand = await fits(HAND_CANVAS);
+    expect(Math.abs(hand.canvas[0]! - hand.box[0]!), 'the drawer canvas width against its box').toBeLessThanOrEqual(2);
+    expect(Math.abs(hand.canvas[1]! - hand.box[1]!), 'the drawer canvas height against its box').toBeLessThanOrEqual(2);
+    expect(hand.canvas[0], 'the drawer\'s canvas has a size').toBeGreaterThan(0);
+    await expect.poll(() => frameOf(page, HAND_CANVAS), { message: 'the drawer has drawn a frame' }).not.toBeNull();
+    const tabAt = await frameOf(page, HUD_CANVAS);
+    const seen = await framesDrawn(page, HAND_CANVAS, 4, 'distinct frames the drawer drew');
+    console.log(`the drawer drew frames ${seen.join(',')}; the tab's canvas stood at ${tabAt}`);
+    expect(await frameOf(page, HUD_CANVAS), 'the tab\'s last drawn frame, held behind the open hand').toBe(tabAt);
+    const opened = await live();
+    expect(opened.live, 'live contexts against canvases with the drawer open').toBe(opened.canvases);
+    /* Closed: the drawer's canvas is released, and the tab moves again. */
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog', { name: 'Your hand' })).toBeHidden();
+    await expect.poll(() => page.locator(HAND_CANVAS).count(), { message: 'the drawer\'s canvas is let go when it is hidden' }).toBe(0);
+    await expect(page.locator('html')).not.toHaveAttribute('data-kb-smoke-held', '');
+    await expect.poll(async () => { const l = await live(); return l.live - l.canvases; }, { message: 'live contexts less canvases after the drawer closes' }).toBe(0);
+    await expect.poll(async () => (await frameOf(page, HUD_CANVAS)) !== tabAt, { message: 'the tab draws again', timeout: 30_000 }).toBe(true);
   });
 });
 
@@ -492,7 +600,7 @@ test.describe('the compositor under the Turn modal, with the loop on', () => {
   async function measure(page: Page): Promise<{ layers: { width: number; height: number; drawsContent: boolean }[] }> {
     await forceLoopOn(page);
     await open(page, turn);
-    await expect.poll(() => page.locator('[role="dialog"] canvas.kb-smoke-motion-canvas').count(), { timeout: 40_000 }).toBe(1);
+    await expect.poll(() => page.locator(PANEL).count(), { timeout: 40_000 }).toBe(1);
     const cdp = await page.context().newCDPSession(page);
     let layers: { width: number; height: number; drawsContent: boolean }[] = [];
     cdp.on('LayerTree.layerTreeDidChange', (e: { layers?: typeof layers }) => { if (e.layers) layers = e.layers; });
@@ -532,6 +640,7 @@ test.describe('the compositor under the Turn modal, with the loop on', () => {
  */
 const BAR_CANVAS = '.kb-glass-menu canvas.kb-smoke-motion-canvas';
 const HUD_CANVAS = '.kb-glass-hud-tab canvas.kb-smoke-motion-canvas';
+const HAND_CANVAS = '.kb-hand-drawer canvas.kb-smoke-motion-canvas';
 type Counter = { made: number; lost: number; draws: number; framebuffers: number };
 
 /** A glass page with the loop forced on, once the page's canvas has drawn a frame. */
@@ -569,14 +678,17 @@ test.describe('the loop, drawn in one pass', () => {
       const v = (window as unknown as { __kbVideo: HTMLVideoElement }).__kbVideo;
       const before = gl.draws;
       let frames = 0;
-      const tick = () => { frames++; v.requestVideoFrameCallback(tick); };
-      v.requestVideoFrameCallback(tick);
-      await new Promise((done) => setTimeout(done, 2000));
+      /* Counted by frames and not by a window of time, which a slow runner shrinks: the next ten the video presents (a generous bound ends a video that has stopped). */
+      await new Promise<void>((done) => {
+        const stop = setTimeout(done, 60_000);
+        const tick = () => { if (++frames >= 10) { clearTimeout(stop); done(); } else v.requestVideoFrameCallback(tick); };
+        v.requestVideoFrameCallback(tick);
+      });
       return { draws: gl.draws - before, frames, framebuffers: gl.framebuffers };
     });
-    console.log(`in 2s: ${stats.frames} frames presented, ${stats.draws} draws, ${stats.framebuffers} framebuffers made`);
+    console.log(`${stats.frames} frames presented, ${stats.draws} draws, ${stats.framebuffers} framebuffers made`);
     expect(stats.framebuffers, 'framebuffers made').toBe(0);
-    expect(stats.frames, 'frames presented').toBeGreaterThan(8);
+    expect(stats.frames, 'frames presented').toBe(10);
     expect(stats.draws, 'draws for the page\'s canvas and the bar\'s, one region each').toBeLessThanOrEqual(2 * (stats.frames + 2));
   });
 
@@ -632,9 +744,7 @@ test.describe('the loop, drawn in one pass', () => {
     await expect.poll(() => page.locator(HUD_CANVAS).count(), { message: 'the HUD\'s tab draws the loop', timeout: 40_000 }).toBe(1);
     await expect.poll(() => frameOf(page, HUD_CANVAS), { message: 'the HUD\'s tab has drawn a frame', timeout: 20_000 }).not.toBeNull();
     /* Moving: the frame it last drew changes. */
-    const seen = new Set<string>();
-    for (let i = 0; i < 10; i++) { seen.add((await frameOf(page, HUD_CANVAS))!); await page.waitForTimeout(100); }
-    expect(seen.size, 'distinct frames the HUD\'s tab drew in 1s').toBeGreaterThan(3);
+    await framesDrawn(page, HUD_CANVAS, 4, 'distinct frames the HUD\'s tab drew');
     /* Every context is a canvas that is drawn: the hidden hand drawer, which has no size, makes none. */
     const held = await page.evaluate(() => {
       const g = (window as unknown as { __kbGl: Counter }).__kbGl;

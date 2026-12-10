@@ -81,7 +81,7 @@ export function av1CodecFor(width: number, height: number): string {
 }
 
 /** The frame a video's time stands at, in a loop of `frames`. */
-const frameAt = (time: number, motion: FieldMotion): number => {
+export const frameAt = (time: number, motion: FieldMotion): number => {
   const frames = Math.max(1, Math.round(motion.seconds * motion.fps));
   return Math.floor(time * motion.fps + 1e-6) % frames;
 };

@@ -17,7 +17,7 @@ import { createPortal } from 'react-dom';
 import { motion, useIsPresent } from 'motion/react';
 import { useKayfaIfAny } from './context.tsx';
 import { isLeaving } from './glass/Held.tsx';
-import { holdSmoke } from './glass/smoke-hold.ts';
+import { holdSmoke, SMOKE_LAYER_ATTR } from './glass/smoke-hold.ts';
 import { focusFell, useLayer } from './glass/layer.tsx';
 import './modal.css';
 import { BoardButton } from './button/BoardButton.tsx';
@@ -103,6 +103,8 @@ export interface ModalLayer {
   readonly beside: RefObject<HTMLElement | null>;
   /** This layer's name to the haze's loop (glass/haze-motion.ts): a canvas drawn inside the layer subscribes with it, and keeps moving under this layer's modal hold. */
   readonly smokeLayer: string;
+  /** The mark the layer's overlay carries (`SMOKE_LAYER_ATTR`, glass/smoke-hold.ts), so a window hosted in it but not in its React tree (a float) finds its layer and is not held under its own modal. */
+  readonly smokeAttrs: { readonly [SMOKE_LAYER_ATTR]: string };
 }
 
 /**
@@ -208,16 +210,16 @@ export function useModalLayer({ onClose, returnFocusTo, smoke = 'modal' }: Pick<
     };
   }, []);
 
-  return { overlay, box, closeButton, beside, smokeLayer };
+  return { overlay, box, closeButton, beside, smokeLayer, smokeAttrs: { [SMOKE_LAYER_ATTR]: smokeLayer } };
 }
 
 export function Modal({ title, onClose, children, returnFocusTo }: ModalProps) {
   const id = useId();
-  const { overlay, box, closeButton } = useModalLayer({ onClose, returnFocusTo });
+  const { overlay, box, closeButton, smokeAttrs } = useModalLayer({ onClose, returnFocusTo });
   /* Rises as the glass's modal does, the dim in step; its close plays out on this same tree, held inert until it ends (glass/layer.tsx). */
   const lifted = useLayer({ box, kind: 'modal', overrides: useKayfaIfAny()?.ui.glass.motion });
   return createPortal(
-    <motion.div ref={overlay} className="kb-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }} {...lifted.root}>
+    <motion.div ref={overlay} className="kb-overlay" {...smokeAttrs} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }} {...lifted.root}>
       <motion.div ref={box} className="kb-modal" role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1} {...lifted.box}>
         <div className="kb-modal-bar">
           <h2 id={id} className="kb-modal-head">{title}</h2>

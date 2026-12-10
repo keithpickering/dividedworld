@@ -127,6 +127,18 @@ describe('what a canvas draws, and when', () => {
   });
 });
 
+describe('the frame a canvas says it drew', () => {
+  it('is the frame it drew on a mount into a held layer, where no frame is announced: the video\'s own, from its time', () => {
+    const clip: FieldMotion = { ...motion, seconds: 2, fps: 10 };
+    const held = { ...controller, motion: () => clip, video: () => ({ videoWidth: 8, videoHeight: 4, currentTime: 0.75 }) } as unknown as HazeMotion;
+    const r = render(<HazeMotionContext.Provider value={held}><MotionCanvas surface="settings" colors={colors} layers={layers} at={at} view={view} layer="held" /></HazeMotionContext.Provider>);
+    expect(r.container.querySelector('canvas')!.getAttribute('data-kb-motion-frame'), 'frame of a first paint').toBe('7');
+    /* A resize paints too, and says the frame it painted. */
+    resize(300, 150);
+    expect(r.container.querySelector('canvas')!.getAttribute('data-kb-motion-frame'), 'frame of a resize').toBe('7');
+  });
+});
+
 describe('no context without a size', () => {
   it('makes none for a window that has no size, makes one when it has, and lets it go when it has none again', () => {
     box = { width: 0, height: 0 };

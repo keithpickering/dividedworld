@@ -35,7 +35,6 @@ import { CloseCross, DialogBar, FRAME, FRAME_SCROLL, FRAME_SCROLLS, toFrameScrol
 import { Pane } from './Pane.tsx';
 import { CalmRegion } from './Calm.tsx';
 import { FIELD_PLACED } from './field.ts';
-import { SMOKE_LAYER_ATTR } from './smoke-hold.ts';
 import { useLayer } from './layer.tsx';
 import { Smoke, useSurfaceStyle } from './Smoke.tsx';
 import './shell.css';
@@ -130,7 +129,7 @@ function place(box: HTMLElement, anchor: HTMLElement, sheetBelow: number): Place
 
 export function Overlay({ title, onClose, children, surface, returnFocusTo, label, describedBy, aside, closeAt = 'bar', smoke, onBeside, anchor, sheetBelow = 0, onPlace, className, kicker, style, data }: OverlayProps) {
   const id = useId();
-  const { overlay, box, closeButton, beside, smokeLayer } = useModalLayer({ onClose, returnFocusTo, smoke });
+  const { overlay, box, closeButton, beside, smokeLayer, smokeAttrs } = useModalLayer({ onClose, returnFocusTo, smoke });
   /* Whether the layer is open: false from the render in which its caller closed it, while its exit plays (layer.tsx). */
   const present = useIsPresent();
   const calm = useSurfaceStyle(surface);
@@ -203,7 +202,7 @@ export function Overlay({ title, onClose, children, surface, returnFocusTo, labe
 
   return createPortal(
     <motion.div
-      ref={overlay} className="kb-glass kb-glass-overlay" data-kb-anchored={anchor ? '' : undefined} {...{ [SMOKE_LAYER_ATTR]: smokeLayer }}
+      ref={overlay} className="kb-glass kb-glass-overlay" data-kb-anchored={anchor ? '' : undefined} {...smokeAttrs}
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }} {...lifted.root}
     >
       <Pane
