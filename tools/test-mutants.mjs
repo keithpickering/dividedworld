@@ -351,7 +351,11 @@ try {
     vred: checkMutants({ base: vweak.base, root: vweak.dir, log: (l) => vlog.push(l) }),
     planRun: checkMutants({ base: vweak.base, root: vweak.dir, stryker: fakePlan, limitMinutes: 1000, log: () => {} }),
     halfRun: checkMutants({ base: both.base, root: both.dir, stryker: fakeHalf, log: () => {} }),
-    slowRun: checkMutants({ base: slow.base, root: slow.dir, dryRunTimeoutMinutes: 0.01, log: () => {} }),
+    /* Its own deadline: if the cap stopped reaching Stryker, the dry run would run to 12 or 45 minutes; fail at 120 s instead. */
+    slowRun: Promise.race([
+      checkMutants({ base: slow.base, root: slow.dir, dryRunTimeoutMinutes: 0.01, log: () => {} }),
+      new Promise((resolve) => setTimeout(() => resolve({ ok: false, problems: ['the dry-run cap did not reach Stryker: still running after 120 s'] }), 120_000).unref()),
+    ]),
     noPlanRun: checkMutants({ base: vweak.base, root: vweak.dir, stryker: noPlan, log: () => {} }),
     globOnly: checkMutants({ base: globRepo.base, root: globRepo.dir, stryker: noPlan, log: () => {} }),
     vgreen: checkMutants({ base: vstrong.base, root: vstrong.dir, log: () => {} }),
@@ -440,7 +444,7 @@ try {
   check('the vitest estimate is made from the plan\'s price (about 10 minutes of dry run and the plan\'s mutants), not from 100 mutants x the dry run (which is about 260)', Math.abs(done0.planRun.estimate - planWant) < 0.5, JSON.stringify({ estimate: done0.planRun.estimate, planWant }));
   const halfMarks = fs.existsSync(halfMarker) ? fs.readFileSync(halfMarker, 'utf8') : '';
   check('poison: when one runner\'s dry run has no count and the other\'s has, neither real run starts (no marker is written) and the check is red', !done0.halfRun.ok && done0.halfRun.problems.length === 1 && halfMarks === '', JSON.stringify(done0.halfRun) + halfMarks);
-  check('poison: a first-pass dry run past its timeout is a PROBLEM that names the timeout', !done0.slowRun.ok && done0.slowRun.problems.length === 1 && /dry run timed out.*0\.01 minutes/.test(done0.slowRun.problems[0]), JSON.stringify(done0.slowRun));
+  check('poison: a first-pass dry run past its timeout is a PROBLEM that names the timeout and the way out', !done0.slowRun.ok && done0.slowRun.problems.length === 1 && /dry run timed out.*0\.01 minutes.*owner decides: split the PR, or merge it with this check red/.test(done0.slowRun.problems[0]), JSON.stringify(done0.slowRun));
   const overRun = done0.overRun;
   const overLine = over.find((l) => /PROBLEM/.test(l)) ?? '';
   check('poison: with the limit lowered, the check does not run, and the PROBLEM line names the mutants, the estimate, the limit, the biggest file and the owner', !overRun.ok && overRun.survivors.length === 0 && /\d+ mutants/.test(overLine) && /estimated \d+(\.\d+)? minutes/.test(overLine) && /limit of 0 minutes/.test(overLine) && overLine.includes('engine/mutants/age.ts (') && /owner decides/.test(overLine), over.join('\n'));

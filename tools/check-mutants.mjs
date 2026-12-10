@@ -30,9 +30,10 @@
  * `ESTIMATE_LIMIT_MINUTES` (40) nothing runs: the check fails with one PROBLEM line, and the owner decides (split the PR,
  * or accept, which is a merge with this check red, and the owner's alone; `--limit-minutes N` runs it locally with a
  * higher limit). The 40 is compared with like quantities: it is minutes of the whole check, against the job's 75
- * (mutation.yml's timeout-minutes) and, for any one Stryker run, RUN_TIMEOUT_MS (60). The 15 to 20 minutes it leaves under
- * the 60 cover what the estimate cannot see (Stryker's start-up, the instrumenting, a mutant that times out); the 35 under
- * the 75 cover the checkout and install. Stryker's own 45-minute dry-run limit is for one dry run, a different quantity.
+ * (mutation.yml's timeout-minutes) and, for any one Stryker run, RUN_TIMEOUT_MS (60). The 40 already holds the first
+ * pass; what the job can spend before the bound is read is that pass's dry runs, each capped at DRY_RUN_TIMEOUT_MINUTES
+ * (12), so 2 × 12 + 40 counts them twice, on the safe side, and leaves 11 of the 75 for checkout, install and the
+ * instrumenting. A dry run past its cap is a PROBLEM with the same way out as an estimate over the limit.
  * A mutant's time is priced as Stryker's own planner prices it (mutants/mutant-test-planner.js, `planMutant`):
  *   command runner  coverage is off, so each mutant runs the whole command: the dry run's time;
  *   vitest          a plugin (tools/stryker-plan-reporter.mjs) writes the dry run's tests and per-test coverage, and
@@ -514,7 +515,7 @@ export async function checkMutants({ base, answersText = '', root = ROOT, log = 
       const d = await run(process.execPath, [strykerBin, 'run', dryPath], root, name === 'vitest' ? { ...env, STRYKER_PLAN_FILE: planFile } : env);
       const spentMs = Date.now() - t0;
       const parsed = parseDryRun(`${d.stdout}\n${d.stderr}`);
-      if (!parsed && /Initial test run timed out/.test(`${d.stdout}\n${d.stderr}`)) { problems.push(`stryker (${name}) dry run timed out: it ran past its timeout of ${dryRunTimeoutMinutes} minutes (dryRunTimeoutMinutes), so the mutants cannot be priced`); continue; }
+      if (!parsed && /Initial test run timed out/.test(`${d.stdout}\n${d.stderr}`)) { problems.push(`stryker (${name}) dry run timed out: it ran past its timeout of ${dryRunTimeoutMinutes} minutes (dryRunTimeoutMinutes), so the mutants cannot be priced; the mutation run was not started, and the owner decides: split the PR, or merge it with this check red (the owner's alone)`); continue; }
       if (!parsed) { problems.push(`stryker (${name}) dry run left no count (${d.error ? d.error.message : `exit ${d.status ?? d.signal}`}): ${why(d)}`); continue; }
       let mutantMs = parsed.mutants * parsed.dryRunMs; /* the command runner: coverage is off, each mutant runs the whole command */
       if (name === 'vitest') {

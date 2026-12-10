@@ -31,8 +31,8 @@ jobs:
     if: github.event.pull_request.draft == false && (github.event.action != 'edited' || github.event.changes.body != null)
     runs-on: ubuntu-latest
     # The check refuses a run it estimates over 40 minutes in all, dry runs included (ESTIMATE_LIMIT_MINUTES in
-    # tools/check-mutants.mjs), and Stryker's own run limit is 60 minutes for each runner (RUN_TIMEOUT_MS); this leaves
-    # 35 beyond the 40 for checkout, npm ci and the runners' start, so the limit ends a hang and never a run that was working.
+    # tools/check-mutants.mjs), after a first pass whose dry runs are capped at 12 minutes each; two of those and the 40
+    # leave 11 of the 75 for checkout and npm ci, so the limit ends a hang and never a run that was working.
     # A refused run's way out: split the PR, or the owner merges it with this check red.
     timeout-minutes: 75
     steps:
