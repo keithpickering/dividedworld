@@ -19,7 +19,7 @@ import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromium } from '@playwright/test';
-import { LOOP, LOOP_CLASSES, calmFor, diffStats, frameCount, frameTime, lanczosWeights, layersHash, lightRows, loopEntry, motionRecord, movingDrawSource, movingFragment, orbit, packFrame, packLayout, resizeBand, stableJson, stillDrawSource } from './haze-motion.mjs';
+import { LOOP, LOOP_CLASSES, av1Args, calmFor, diffStats, frameCount, frameTime, lanczosWeights, layersHash, lightRows, loopEntry, motionRecord, movingDrawSource, movingFragment, orbit, packFrame, packLayout, resizeBand, stableJson, stillDrawSource } from './haze-motion.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const load = (f) => import(pathToFileURL(path.join(repo, f)).href);
@@ -72,7 +72,7 @@ describe('the packing', () => {
     const layout = packLayout(FIELD, { width: 100, height: 60 }, 0.75);
     const planes = layout.bands.map((b) => new Uint8Array(b.rect.width * b.rect.height).fill(b.layer + 1));
     const frame = packFrame(layout, planes);
-    const entry = loopEntry({ file: 'x.webm', layersSha256: 'a', shaderSha256: 'b', seconds: 1, fps: 1, frames: 1, css: { width: 100, height: 60 }, layout, layers: layout.bands.map(() => ({ peak: 1, cap: 2, frame0: { max: 0, p999: 0, mean: 0 } })), bytes: 1 });
+    const entry = loopEntry({ file: 'x.webm', layersSha256: 'a', shaderSha256: 'b', seconds: 1, fps: 1, frames: 1, css: { width: 100, height: 60 }, layout, layers: layout.bands.map(() => ({ drawnPeak: 1, peak: 1, cap: 2, frame0: { max: 0, p999: 0, mean: 0 } })), bytes: 1 });
     assert.equal(entry.layers.length, 4);
     for (const l of entry.layers) {
       const { x, y, width, height } = l.rect;
@@ -111,6 +111,28 @@ describe('the resampler', () => {
     assert.equal(top[2 * 30 + 5], 200);
   });
 
+  it('never draws a band above its layer\'s cap, where the filter rings past a hard edge', () => {
+    /* A hard edge from 0 to 100: Lanczos overshoots it (to about 108), so a cap of 100 is what holds it. */
+    const plane = new Uint8Array(60 * 30);
+    for (let r = 0; r < 30; r++) for (let c = 30; c < 60; c++) plane[r * 60 + c] = 100;
+    const dst = { width: 40, height: 20 };
+    const free = resizeBand(plane, 0, 30, { width: 60, height: 30 }, dst, 0, 20);
+    assert.ok(Math.max(...free) > 100, 'the filter rings above the edge, which is what the cap is for');
+    const capped = resizeBand(plane, 0, 30, { width: 60, height: 30 }, dst, 0, 20, 100);
+    assert.equal(Math.max(...capped), 100);
+    assert.deepEqual(Array.from(capped), Array.from(free, (v) => Math.min(v, 100)));
+  });
+
+  it('encodes with the temporal filter off, so frame 0 is not blended with its neighbors (#1522)', () => {
+    const args = av1Args(576);
+    const i = args.indexOf('-arnr-strength');
+    assert.ok(i >= 0, args.join(' '));
+    assert.equal(args[i + 1], '0');
+    assert.equal(args[args.indexOf('-g') + 1], '576');
+    /* crf 32, not the prototype's 34: with the temporal filter off, 34 left the wide sharp floor layer's frame 0 at 7/255 (99.9th percentile), over the bound of 6 (#1522). */
+    assert.equal(args[args.indexOf('-crf') + 1], '32');
+  });
+
   it('has weights that sum to one', () => {
     for (const { w } of lanczosWeights(1920, 1440)) assert.ok(Math.abs(w.reduce((a, b) => a + b, 0) - 1) < 1e-9);
   });
@@ -124,7 +146,7 @@ describe('the resampler', () => {
 
 describe('the record', () => {
   const layout = packLayout(FIELD, { width: 100, height: 60 }, 0.75);
-  const loop = (file) => ({ file, layersSha256: layersHash(FIELD), shaderSha256: 'b', seconds: 24, fps: 24, frames: 576, css: { width: 100, height: 60 }, layout, layers: layout.bands.map((b) => ({ peak: 100 + b.layer, cap: 128, frame0: { max: 2, p999: 1, mean: 0.123456 } })), bytes: 12345 });
+  const loop = (file) => ({ file, layersSha256: layersHash(FIELD), shaderSha256: 'b', seconds: 24, fps: 24, frames: 576, css: { width: 100, height: 60 }, layout, layers: layout.bands.map((b) => ({ drawnPeak: 90 + b.layer, peak: 100 + b.layer, cap: 128, frame0: { max: 2, p999: 1, mean: 0.123456 } })), bytes: 12345 });
 
   it('is the same bytes whatever order it was built in', () => {
     const a = motionRecord({ wide: loop('wide.av1.webm'), narrow: loop('narrow.av1.webm') });
@@ -139,6 +161,9 @@ describe('the record', () => {
   it('keeps each layer\'s rect, brightest alpha, cap and frame-0 difference', () => {
     const wide = JSON.parse(motionRecord({ wide: loop('wide.av1.webm') })).wide;
     assert.deepEqual(wide.layers.map((l) => l.peak), [100, 101, 102, 103]);
+    assert.deepEqual(wide.layers.map((l) => l.drawnPeak), [90, 91, 92, 93]);
+    assert.deepEqual(wide.layers.map((l) => l.cap), [128, 128, 128, 128]);
+    assert.equal(wide.layers[0].frame0P999Diff, 1);
     assert.deepEqual(wide.layers.map((l) => l.rect.y), layout.bands.map((b) => b.rect.y));
     assert.equal(wide.layers[0].frame0MaxDiff, 2);
     assert.equal(wide.layers[0].frame0MeanDiff, 0.1235);

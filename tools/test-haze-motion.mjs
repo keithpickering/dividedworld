@@ -1,0 +1,186 @@
+/**
+ * Tests for the guard in tools/check-haze-motion.mjs.
+ *
+ *   node tools/test-haze-motion.mjs
+ *
+ * The guard fails an instance whose haze loop is not what its manifest says, was rendered from layers or a shader that have moved since, was drawn over a cap,
+ * is drawn by a shader that does not clamp, or has a frame 0 too far from the still (#1522). This reads no instance's loop: each case writes a repository-shaped
+ * scratch folder (the engine's source files, copied as they are, and an instance's ui/ with glass.json and haze-motion/ holding a few bytes for each loop and a
+ * manifest of them, made here), and runs the check over it through its function and through the command, whose exit code is what the build reads. A poison is
+ * applied to the folder and the guard must name it.
+ */
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { DRAW_SOURCE, loadRoot, motionFaults } from './check-haze-motion.mjs';
+import { ENGINE_SOURCES, alphaCap, layersOf, sha256, sourceSlices } from './haze-assets.mjs';
+import { BUDGET_BYTES, layersHash } from './haze-motion.mjs';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const repo = path.resolve(here, '..');
+const script = path.join(here, 'check-haze-motion.mjs');
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'haze-motion-'));
+let pass = 0;
+const failures = [];
+
+function check(name, condition, detail = '') {
+  if (condition) {
+    pass++;
+    console.log('  PASS  ' + name);
+  } else {
+    failures.push(name + (detail ? '  <- ' + detail : ''));
+    console.log('  FAIL  ' + name + (detail ? '  <- ' + detail : ''));
+  }
+  return Boolean(condition);
+}
+
+const ui = 'instances/x/ui';
+const layer = (kind, lit, seed, max) => ({ kind, lit, scale: [1, 2], seed, cut: [0.3, 0.8], reach: 0.5, base: 0.1, max, drift: { seconds: 30, travel: 100 } });
+const GLASS = { smoke: { field: { layers: [layer('soft', 'top', 3, 0.5), layer('sharp', 'floor', 8, 0.6)], narrow: [layer('soft', 'top', 9, 0.5)], lights: { top: { at: 0.58, spread: 0.4 }, floor: {} } } } };
+
+/** A repository-shaped folder with the record made as tools/make-haze-motion.mjs makes it, `poison` applied to what it writes (a file set to null is not written). */
+/** @param {string} name @param {(ctx: any) => unknown} [poison] */
+function build(name, poison = () => {}) {
+  const texts = {};
+  for (const f of [...ENGINE_SOURCES, DRAW_SOURCE]) texts[f] = fs.readFileSync(path.join(repo, f), 'utf8');
+  const glass = structuredClone(GLASS);
+  const shaderSha256 = sha256(Buffer.from(sourceSlices(glass, texts)['engine/ui/glass/haze.ts']));
+  const loops = {};
+  const files = {};
+  for (const kind of ['wide', 'narrow']) {
+    const layers = layersOf(glass, kind);
+    const bytes = Buffer.alloc(kind === 'wide' ? 5000 : 3000, 7);
+    files[`${kind}.av1.webm`] = bytes;
+    loops[kind] = {
+      file: `${kind}.av1.webm`,
+      layersSha256: layersHash(layers),
+      shaderSha256,
+      bytes: bytes.length,
+      layers: layers.map((l, i) => ({ layer: i, cap: alphaCap(l.max), drawnPeak: alphaCap(l.max), peak: alphaCap(l.max) + 14, frame0MaxDiff: 19, frame0P999Diff: 6, frame0MeanDiff: 0.9 })),
+    };
+  }
+  const ctx = { texts, glass, files, record: loops, ui };
+  poison(ctx);
+  const dir = path.join(root, name);
+  const put = (f, bytes) => {
+    if (bytes === null) return;
+    fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
+    fs.writeFileSync(path.join(dir, f), bytes);
+  };
+  for (const [f, text] of Object.entries(ctx.texts)) put(f, text);
+  put(`${ui}/glass.json`, JSON.stringify(ctx.glass));
+  for (const [f, bytes] of Object.entries(ctx.files)) put(`${ui}/haze-motion/${f}`, bytes);
+  put(`${ui}/haze-motion/manifest.json`, ctx.record === null ? null : JSON.stringify(ctx.record, null, 2) + '\n');
+  return dir;
+}
+
+const faultsOf = (dir) => {
+  try {
+    return loadRoot(dir).flatMap((args) => motionFaults(args));
+  } catch (e) {
+    return [`threw: ${e.message}`];
+  }
+};
+const run = (dir) => spawnSync(process.execPath, [script, '--root', dir], { encoding: 'utf8' });
+
+/** One poison: the function names it (matching `want`), and the command exits 1 saying so. Prints the red line the guard gave. */
+function red(name, poison, want) {
+  const dir = build(name.replace(/\W+/g, '-'), poison);
+  const faults = faultsOf(dir);
+  const line = faults.find((f) => want.test(f));
+  check(name, Boolean(line), JSON.stringify(faults));
+  if (line) console.log(`        red: ${line}`);
+  const c = run(dir);
+  check('  and the command exits 1 naming it', c.status === 1 && want.test(c.stderr), `${c.status} ${c.stderr}`);
+}
+
+try {
+  /* ---- clean ---- */
+  {
+    const dir = build('clean');
+    const faults = faultsOf(dir);
+    check('a clean instance has no fault', faults.length === 0, JSON.stringify(faults));
+    const c = run(dir);
+    check('  and the command exits 0', c.status === 0, `${c.status} ${c.stderr}`);
+  }
+  {
+    const dir = build('edge-clean', (c) => {
+      c.record.wide.layers[0].frame0P999Diff = 6;
+      c.record.wide.layers[0].frame0MeanDiff = 1;
+      c.files['wide.av1.webm'] = Buffer.alloc(BUDGET_BYTES.wide, 1);
+      c.record.wide.bytes = BUDGET_BYTES.wide;
+    });
+    const faults = faultsOf(dir);
+    check('a frame 0 at exactly 6/255 and 1/255, and a file at exactly its budget, are clean', faults.length === 0, JSON.stringify(faults));
+  }
+
+  /* ---- (1) the record ---- */
+  red('a missing manifest.json', (c) => { c.record = null; }, /manifest\.json: missing.*make-haze-motion\.mjs/);
+  red('a loop the field has and the manifest has not', (c) => { delete c.record.narrow; }, /no narrow loop.*make-haze-motion\.mjs/);
+
+  /* ---- (2) a stale loop ---- */
+  red('a field layer\'s seed changed after the render', (c) => { c.glass.smoke.field.layers[0].seed = 4; }, /wide loop was rendered from other layers.*stale.*make-haze-motion\.mjs/);
+  red('a narrow layer\'s cut changed after the render', (c) => { c.glass.smoke.field.narrow[0].cut = [0.2, 0.7]; }, /narrow loop was rendered from other layers/);
+  red('the shader changed after the render (the dither\'s weight)', (c) => { c.texts['engine/ui/glass/haze.ts'] = c.texts['engine/ui/glass/haze.ts'].replace('* .012', '* .013'); c.record.wide.shaderSha256 = 'was'; }, /wide loop was rendered from another shader/);
+  {
+    const dir = build('shader-only', (c) => { c.texts['engine/ui/glass/haze.ts'] = c.texts['engine/ui/glass/haze.ts'].replace('* .012', '* .013'); });
+    check('the shader changed with the record as it was is stale in both loops', faultsOf(dir).filter((f) => /another shader/.test(f)).length === 2, JSON.stringify(faultsOf(dir)));
+  }
+  {
+    const dir = build('comment-only', (c) => {
+      const text = c.texts['engine/ui/glass/haze.ts'];
+      c.texts['engine/ui/glass/haze.ts'] = text.replace('/** GLSL ES 1.00.', '/* A comment, changed. GLSL ES 1.00.');
+    });
+    check('a comment changed in haze.ts leaves the loop as it is', faultsOf(dir).length === 0, JSON.stringify(faultsOf(dir)));
+  }
+
+  /* ---- (3) a layer drawn over its cap ---- */
+  red('a layer drawn one step over its cap (drawnPeak = cap + 1)', (c) => { const l = c.record.wide.layers[1]; l.drawnPeak = l.cap + 1; }, /wide loop, layer 1 was drawn up to alpha 154, over the layer's cap 153/);
+  red('a narrow layer drawn one step over its cap', (c) => { const l = c.record.narrow.layers[0]; l.drawnPeak = l.cap + 1; }, /narrow loop, layer 0 was drawn up to alpha 129, over the layer's cap 128/);
+  red('a recorded cap that is not the layer\'s', (c) => { c.record.wide.layers[0].cap = 130; c.record.wide.layers[0].drawnPeak = 130; }, /layer 0 records a cap of 130 and the layer's is 128/);
+  red('a layer with no drawnPeak', (c) => { delete c.record.wide.layers[0].drawnPeak; }, /layer 0 records no brightest alpha as drawn/);
+  red('a layer short in the record', (c) => { c.record.wide.layers.pop(); }, /wide loop has 1 layer, and the field has 2/);
+  {
+    const dir = build('decoded-over', (c) => { c.record.wide.layers[1].peak = c.record.wide.layers[1].cap + 18; });
+    check('a decoded peak over the cap is recorded, not bounded (the draw clamps it)', faultsOf(dir).length === 0, JSON.stringify(faultsOf(dir)));
+  }
+
+  /* ---- (4) the draw's clamp ---- */
+  const draw = (c, f) => { c.texts[DRAW_SOURCE] = f(c.texts[DRAW_SOURCE]); };
+  red('the draw\'s clamp removed (the frame\'s alpha is not taken to the cap)', (c) => draw(c, (t) => t.replace(/min\((texture2D\([^;]*?\)\.r), u_cap\)/, '$1')), /motion-gl\.ts: does not clamp each layer at its cap \(missing: a fragment shader that takes min\(texture2D/);
+  red('the draw\'s cap uniform set to 1 and not to the layer\'s max', (c) => draw(c, (t) => t.replace(/gl\.uniform1f\(u\.cap, layers\[i\]\?\.max \?\? 1\)/, 'gl.uniform1f(u.cap, 1)')), /motion-gl\.ts: does not clamp.*missing: u_cap set from the layer's max/);
+  red('a draw that is missing', (c) => { delete c.texts[DRAW_SOURCE]; }, /motion-gl\.ts is missing/);
+
+  /* ---- (5) frame 0 against the still ---- */
+  red('a frame 0 whose 99.9th percentile is 7/255', (c) => { c.record.wide.layers[0].frame0P999Diff = 7; }, /wide loop, layer 0's frame 0 is 7\/255 from the still at the 99\.9th percentile, over 6\/255/);
+  red('a frame 0 whose mean is 1.01/255', (c) => { c.record.narrow.layers[0].frame0MeanDiff = 1.01; }, /narrow loop, layer 0's frame 0 is 1\.01\/255 from the still on average, over 1\/255/);
+  red('a frame 0 with no difference recorded', (c) => { delete c.record.wide.layers[1].frame0P999Diff; }, /layer 1 records no frame 0 difference/);
+  {
+    const dir = build('max-diff', (c) => { c.record.wide.layers[0].frame0MaxDiff = 90; });
+    check('the largest frame 0 difference is recorded, not bounded', faultsOf(dir).length === 0, JSON.stringify(faultsOf(dir)));
+  }
+
+  /* ---- (6) the files ---- */
+  red('a wide file of 1,000,000 + 1 bytes', (c) => { c.files['wide.av1.webm'] = Buffer.alloc(BUDGET_BYTES.wide + 1, 1); c.record.wide.bytes = BUDGET_BYTES.wide + 1; }, /wide\.av1\.webm: is 1000001 bytes, over the wide loop's budget of 1000000/);
+  red('a narrow file of 600,000 + 1 bytes', (c) => { c.files['narrow.av1.webm'] = Buffer.alloc(BUDGET_BYTES.narrow + 1, 1); c.record.narrow.bytes = BUDGET_BYTES.narrow + 1; }, /narrow\.av1\.webm: is 600001 bytes, over the narrow loop's budget of 600000/);
+  red('a file with other bytes than the manifest records', (c) => { c.files['wide.av1.webm'] = Buffer.alloc(4999, 7); }, /wide\.av1\.webm: is 4999 bytes and manifest\.json says 5000/);
+  red('a file missing', (c) => { delete c.files['narrow.av1.webm']; }, /narrow\.av1\.webm: missing/);
+
+  /* ---- no instance ---- */
+  {
+    const dir = build('no-instance');
+    fs.rmSync(path.join(dir, 'instances'), { recursive: true });
+    const c = run(dir);
+    check('no instance with a ui/glass.json exits 1 naming it', c.status === 1 && /no instance has a ui\/glass\.json/.test(c.stderr), `${c.status} ${c.stderr}`);
+  }
+} finally {
+  fs.rmSync(root, { recursive: true, force: true });
+}
+
+console.log(`\n  haze-motion: ${pass} passed, ${failures.length} failed`);
+if (failures.length) {
+  console.error('  test-haze-motion: FAILED\n    ' + failures.join('\n    '));
+  process.exit(1);
+}

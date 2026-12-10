@@ -1,6 +1,6 @@
 {
   "narrow": {
-    "bytes": 141226,
+    "bytes": 153554,
     "css": {
       "height": 900,
       "width": 590
@@ -12,8 +12,9 @@
     "layers": [
       {
         "cap": 128,
+        "drawnPeak": 128,
         "frame0MaxDiff": 3,
-        "frame0MeanDiff": 0.2835,
+        "frame0MeanDiff": 0.2675,
         "frame0P999Diff": 2,
         "layer": 0,
         "lit": "top",
@@ -31,8 +32,9 @@
       },
       {
         "cap": 128,
+        "drawnPeak": 128,
         "frame0MaxDiff": 3,
-        "frame0MeanDiff": 0.3045,
+        "frame0MeanDiff": 0.2898,
         "frame0P999Diff": 2,
         "layer": 1,
         "lit": "floor",
@@ -50,12 +52,13 @@
       },
       {
         "cap": 153,
-        "frame0MaxDiff": 13,
-        "frame0MeanDiff": 0.6382,
-        "frame0P999Diff": 8,
+        "drawnPeak": 153,
+        "frame0MaxDiff": 18,
+        "frame0MeanDiff": 0.5151,
+        "frame0P999Diff": 6,
         "layer": 2,
         "lit": "floor",
-        "peak": 167,
+        "peak": 164,
         "rect": {
           "height": 338,
           "width": 442,
@@ -78,7 +81,7 @@
     "width": 442
   },
   "wide": {
-    "bytes": 815428,
+    "bytes": 912345,
     "css": {
       "height": 960,
       "width": 1920
@@ -90,8 +93,9 @@
     "layers": [
       {
         "cap": 128,
-        "frame0MaxDiff": 5,
-        "frame0MeanDiff": 0.2487,
+        "drawnPeak": 128,
+        "frame0MaxDiff": 3,
+        "frame0MeanDiff": 0.2445,
         "frame0P999Diff": 2,
         "layer": 0,
         "lit": "top",
@@ -109,12 +113,13 @@
       },
       {
         "cap": 153,
-        "frame0MaxDiff": 16,
-        "frame0MeanDiff": 0.6887,
-        "frame0P999Diff": 8,
+        "drawnPeak": 153,
+        "frame0MaxDiff": 14,
+        "frame0MeanDiff": 0.4632,
+        "frame0P999Diff": 5,
         "layer": 1,
         "lit": "top",
-        "peak": 167,
+        "peak": 163,
         "rect": {
           "height": 324,
           "width": 1440,
@@ -128,8 +133,9 @@
       },
       {
         "cap": 128,
-        "frame0MaxDiff": 5,
-        "frame0MeanDiff": 0.3011,
+        "drawnPeak": 128,
+        "frame0MaxDiff": 4,
+        "frame0MeanDiff": 0.2961,
         "frame0P999Diff": 2,
         "layer": 2,
         "lit": "floor",
@@ -147,12 +153,13 @@
       },
       {
         "cap": 153,
-        "frame0MaxDiff": 22,
-        "frame0MeanDiff": 1.0928,
-        "frame0P999Diff": 9,
+        "drawnPeak": 153,
+        "frame0MaxDiff": 13,
+        "frame0MeanDiff": 0.6443,
+        "frame0P999Diff": 6,
         "layer": 3,
         "lit": "floor",
-        "peak": 171,
+        "peak": 167,
         "rect": {
           "height": 360,
           "width": 1440,

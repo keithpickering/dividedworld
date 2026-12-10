@@ -45,8 +45,11 @@ export const CALM = {
   sharp: { eddy: 0.17, eddyL: 0, rho: 0.03 },
 };
 
-/** The libaom settings of the prototype's pack.py, for a loop of `frames` (one group of pictures, so the loop is one closed run). */
-export const av1Args = (frames) => ['-c:v', 'libaom-av1', '-crf', '34', '-b:v', '0', '-cpu-used', '6', '-row-mt', '1', '-pix_fmt', 'yuv420p', '-g', String(frames), '-an'];
+/**
+ * The libaom settings of the prototype's pack.py, for a loop of `frames` (one group of pictures, so the loop is one closed run), with the temporal filter off
+ * (`-arnr-strength 0`): it otherwise blends frame 0 with its neighbors, which moved it from the still (#1522). The crf is 32 where the prototype's was 34: with the filter off, 34 left the wide sharp floor layer's frame 0 over the bound.
+ */
+export const av1Args = (frames) => ['-c:v', 'libaom-av1', '-crf', '32', '-b:v', '0', '-cpu-used', '6', '-row-mt', '1', '-pix_fmt', 'yuv420p', '-g', String(frames), '-arnr-strength', '0', '-an'];
 
 /** The number of frames of a loop, which must be whole: the last frame leads into the first, so a fraction of one is a seam. */
 export function frameCount(seconds, fps) {
@@ -201,9 +204,10 @@ export function lanczosWeights(src, dst) {
 /**
  * Resamples a layer's pixels from `src` (width, height) to `dst` and answers only the output rows `outFirst` to `outFirst + outRows`. `plane` holds the source rows
  * `planeFirst` to `planeFirst + planeRows` (each `src.width` wide); every source row it does not hold is zero, which is what the layer is there, so only the
- * rows the light reaches are ever drawn or kept.
+ * rows the light reaches are ever drawn or kept. Each sample is clamped at `cap` (the layer's, in steps of 1/255): the filter rings above a hard edge, past the
+ * clamp the shader ends on, so a band is never drawn brighter than its layer's cap (#1522).
  */
-export function resizeBand(plane, planeFirst, planeRows, src, dst, outFirst, outRows) {
+export function resizeBand(plane, planeFirst, planeRows, src, dst, outFirst, outRows, cap = 255) {
   const wx = lanczosWeights(src.width, dst.width);
   const wy = lanczosWeights(src.height, dst.height);
   /* The horizontal pass, for each source row an output row in range needs and the plane holds. */
@@ -235,7 +239,7 @@ export function resizeBand(plane, planeFirst, planeRows, src, dst, outFirst, out
         const r = first + j;
         if (r >= lo && r < hi) s += w[j] * mid[(r - lo) * dst.width + x];
       }
-      out[o * dst.width + x] = Math.min(255, Math.max(0, Math.round(s)));
+      out[o * dst.width + x] = Math.min(cap, Math.max(0, Math.round(s)));
     }
   }
   return out;
@@ -278,7 +282,7 @@ export function stableJson(value) {
 /**
  * One loop's entry in the record.
  * @param {{ file: string, layersSha256: string, shaderSha256: string, seconds: number, fps: number, frames: number, css: { width: number, height: number }, layout: ReturnType<typeof packLayout>,
- *   layers: { peak: number, cap: number, frame0: { max: number, p999: number, mean: number } }[], bytes: number }} loop
+ *   layers: { drawnPeak: number, peak: number, cap: number, frame0: { max: number, p999: number, mean: number } }[], bytes: number }} loop
  */
 export function loopEntry(loop) {
   return {
@@ -298,6 +302,7 @@ export function loopEntry(loop) {
       lit: b.lit,
       rect: b.rect,
       view: b.view,
+      drawnPeak: loop.layers[b.layer].drawnPeak,
       peak: loop.layers[b.layer].peak,
       cap: loop.layers[b.layer].cap,
       frame0MaxDiff: loop.layers[b.layer].frame0.max,

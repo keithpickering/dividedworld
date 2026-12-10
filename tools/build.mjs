@@ -120,6 +120,8 @@ export const STEPS = [
   'node tools/check-mail.mjs',
   'node tools/test-haze-assets.mjs',
   'node tools/check-haze-assets.mjs',
+  'node tools/test-haze-motion.mjs',
+  'node tools/check-haze-motion.mjs',
   'node tools/test-licenses.mjs',
   'node tools/check-licenses.mjs',
   'node tools/test-card-art.mjs',
