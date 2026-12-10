@@ -50,8 +50,11 @@ with the task it touched, so that gaps can be counted.
 - Models: the main loop runs on the model the owner started it with (Opus); implementer subagents as each task's
   `Model:` line says; task reviewers and a fix round's re-review Sonnet; the final branch review and each delta review
   Opus.
-- During tasks, run only the tests for the code changed. Run the full build (`npm run build`) once after all tasks and
-  before the PR, again on any head after the final review, and otherwise only when CI disagrees.
+- During tasks, run only the tests for the code changed. Once after all tasks, and again on any head after the
+  final review, run `npm run build -- --without-ui`: the type check and every step but the unit tests, the list
+  CI's `build` job runs, in about five minutes. The full build is CI's. It runs the unit tests in shards, the SQL
+  suite, the rehearsal and the e2e flows on every push to a ready PR, so a session never runs `npm run build`
+  whole to wait on what CI is already running (`docs/plans/2026-12-10-build-wait-design.md`).
 - Push to the designated branch after every task's commit, so a container restart loses only the task in progress.
 - **The plan's acceptance tests** (CLAUDE.md, "Built means the plan's tests pass"). Lay the pack in as the first commit:
   `node tools/acceptance.mjs lay <pack>`. Never edit an acceptance test. One found wrong gets an amendment
@@ -80,7 +83,7 @@ with the task it touched, so that gaps can be counted.
    `Final review read: <40-hex SHA>`. Before it, the PR lists every open design question, numbered, under
    `Design questions`; the reviewer answers none of them, and each goes to the owner.
 4. The final review is the last full read of the branch. Any commit after it, a fix or a merge of main, gets a
-   **delta review** and a full build on the new head (`docs/plans/2026-11-03-delta-review-design.md`). The delta
+   **delta review**, and CI green on the new head (`docs/plans/2026-11-03-delta-review-design.md`). The delta
    review is a fresh subagent on Opus, never the builder and never the earlier reviewer resumed: a subagent's cache
    lives five minutes, so a resumed reviewer would write its whole context again. Its brief is the PR number, the
    reviewed head's SHA, the new head's and a link to the review it extends; it carries no account of the fix. It reads
@@ -150,9 +153,14 @@ Do not build round 3; put the question to the owner, and build the next round on
 ## The PR
 
 Open the PR **as a draft on your first push**, so the work is on GitHub from the start, and fill the description in as
-the build goes. **Mark it ready before the final review**, once the full local `npm run build` is green and the
-description holds everything but the final review, so CI runs on the head the review will read. Fix a red run before
-the review starts. Wait on CI with a background until-loop, never a foreground `sleep`.
+the build goes. **Mark it ready before the final review**, once `npm run build -- --without-ui` is green and the
+description holds everything but the final review, so CI runs on the head the review will read. Then subscribe to the
+PR's events (`subscribe_pr_activity`), leave one check-in 40 minutes out in case an event is lost, and end the turn:
+nothing polls and nothing sleeps. A failed job wakes the session: read that job's log, find the root cause, fix it
+tests first and push, which starts CI again on the new head. A job cancelled at its time limit with no test failed is
+re-run alone, once (`rerun-failed-jobs`); a second cancellation is filed as an issue. When every job is green on the
+head, the final review starts. A session with no PR events (a terminal on the owner's machine) waits with a background
+until-loop whose timeout is written out, never a foreground `sleep`.
 
 The description opens with `**Owner:** the build session.`, then a line `Session: session_…` (your own id), and
 records: each poison with its red run, one item per poison with the red run's output; the final review with the head
