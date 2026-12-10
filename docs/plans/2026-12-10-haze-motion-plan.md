@@ -84,8 +84,10 @@ and the video, as `field.ts`'s tests stand in for decoding):
   `requestVideoFrameCallback`, or where there is none by a frame loop that reads `currentTime` and announces only a
   changed frame.
 - **Two holds** (§2.6), in `engine/ui/glass/smoke-hold.ts`. A *full* hold (the pack opening, the Reveal, any layer that
-  hides every window) pauses the video. A *modal* hold (a glass overlay, a board's modal) holds every canvas that is not
-  inside the modal's own layer, and the video plays on for the canvases inside it. The video also pauses while the
+  hides every window) pauses the video. A *modal* hold (a glass overlay, a board's modal) holds the page's canvas, which
+  is hidden with the page's masks and calm, and the video plays on for every other canvas: the modal's own and the menu
+  bar's (amended 2026-12-10 by the owner's answer to #1528: this held every canvas outside the modal's layer). A canvas
+  let go by a hold fades in at the video's current frame over the screen duration. The video also pauses while the
   document is hidden and while no unheld canvas is subscribed, and resumes from where it stood. Read every caller of
   `holdSmoke` and say in the PR which kind each takes. Tests: no frame is announced while fully held, hidden, or with
   only held subscribers; under a modal hold, a canvas inside the modal is announced frames and the page's canvas is not.
@@ -147,8 +149,8 @@ The windows that stand over other glass (§2.2; the menu bar is one too, built i
 (`engine/ui/glass/Overlay.tsx`), and the HUD's tab and hand drawer (`engine/ui/frame/Hud.tsx`). Each draws, on a canvas
 its own size, the part of the same video frame that its place in the viewport covers (windows line up, as `usePlacement`
 in Smoke.tsx measures now), in its own recipe's colors, with Task 5's program. It draws on the same announced frames as
-the base canvas, so they are in step. A modal's panel canvas keeps drawing while its modal holds the page (§2.6); a
-window under the modal, held, keeps its last frame and draws nothing new. Its canvas and its GL context
+the base canvas, so they are in step. A modal's panel canvas keeps drawing while its modal holds the page (§2.6), as
+does every window but the page's, which is hidden; no visible canvas holds a frozen frame (#1528). Its canvas and its GL context
 are let go when the window unmounts.
 
 Tests first, in `e2e/haze-motion.spec.ts`: a popover open over a glass page shows its own canvas no larger than its box,

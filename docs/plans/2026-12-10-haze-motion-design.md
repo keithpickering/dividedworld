@@ -75,6 +75,12 @@ full-window composited layers asked for at once; one canvas the panel's size is 
 layer that hides every window (the pack opening, the Reveal: #1495's answer) still holds everything, and the video
 pauses. Weighed: everything holding while a modal is open, as first written, which is cheapest and closest to 2a.
 
+(Amended 2026-12-10 by the owner's answer to #1528.) Under a modal hold the page is bare ground, as in 2a: its canvas is
+hidden with its masks and its calm, and draws nothing. No visible canvas holds a frozen frame: the menu bar (in view,
+undimmed) and the modal's own windows play on, since the page's canvas hidden costs nothing and the bar's is bar-sized.
+When a hold ends, the page's canvas fades in at the video's current frame over the screen duration (400ms), as the first
+fade-in over the still does. A full hold still pauses the video, and every canvas fades back in the same way on release.
+
 ## 3. What the design holds
 
 - **The still haze and the loop agree.** The loop's frame at time 0 is the still mask: its 99.9th percentile within
@@ -88,9 +94,9 @@ pauses. Weighed: everything holding while a modal is open, as first written, whi
   before encoding at or under the cap, and holds that the draw clamps; the manifest also records the decoded peak.
   (Amended 2026-12-10 by the owner's answer to #1522: the encode overshoots a cap by up to 18/255 at a sharp edge, so
   the clamp moved into the draw.)
-- **One clock.** Every canvas draws the same video's current frame, so a popover's haze is in step with the page's. The
-  hold keeps a held canvas at the frame it stood at, drawing nothing new; when it is let go, the canvas draws the video's
-  current frame, as a crossing does, faded over the screen duration (§2.6).
+- **One clock.** Every canvas draws the same video's current frame, so a popover's haze is in step with the page's. A
+  held canvas is hidden and draws nothing; when it is let go, it fades in at the video's current frame over the screen
+  duration (§2.6, amended by #1528: this said a held canvas keeps the frame it stood at).
 - **Nothing is drawn that nobody sees.** The video pauses while the document is hidden, while a full-screen layer holds
   the smoke, and whenever no canvas that is not held is mounted. At
   Smoke `off` the video is never fetched.
