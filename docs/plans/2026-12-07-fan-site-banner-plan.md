@@ -373,3 +373,43 @@ frames rises in step); a held touch does not scroll the page.
 - The multi-click guard prevents nothing outside the toy's box or outside its window after a mushroom press: the
   banner's name, tagline and search keep their selection and focus behavior.
 - `touch-action: none` sits on the mushroom only, so the page still scrolls from anywhere else on the banner.
+
+## Tasks 17 and 18: a bump launches the mushroom above (design, section 19)
+
+Plan written 2026-12-10. As for Tasks 14 to 16, the acceptance-test machinery is not built yet, so tests are in prose,
+written first by the builder with their red runs.
+
+### Task 17: the launch (pure)
+
+Model: sonnet
+
+Files: `numbers.ts` (`LAUNCH = JUMP / 2`, with its apex in the comment), `world.ts`, `world.test.ts`.
+
+In `once` (world.ts), after the per-mushroom loop has gathered `bumps` and before the perch, landing and meeting
+passes, each mushroom in `standing`, `walking` or `held` whose foot is on a bumped block's top (`|y - (row + 1)| < E`)
+and whose box overlaps that block's column across (`x < col + 1 - E && x + BODY_W > col + E`) is launched: mode
+`jumping`, `vy: LAUNCH`, and `vx` its own (a held one's `resumeVx`, with `resumeVx` dropped). A mushroom is launched
+once a step however many bumps reach it. Update world.ts's header list with a line for section 19.
+
+Tests first: a stander on a block bumped from below goes up and comes back down standing, its apex within a hair of
+`LAUNCH² / (2 · GRAVITY)` above the block; a walker keeps its vx across and lands walking; a held one is launched with
+its old speed and is no longer held; one standing across two blocks is launched by a bump of the block under its edge;
+one on the next block over, not overlapping the bumped column, is not; one in the air, or perched, over the block is
+not; a lit `?` block bumped with one on it both spends (a riser spawns) and launches it; one launched under a coin
+collects it.
+
+### Task 18: a launched hold, in the toy
+
+Model: inline
+
+Files: `Toy.test.tsx` only, unless its red run shows a defect. A pointer that held a mushroom that a bump launched
+lets go later: `release` finds the hold, `letGo` changes nothing (it is no longer held), and the click after is
+swallowed. Test: hold a mushroom standing on a block, run the world handed in with another mushroom jumping into that
+block from below, then release within `TAP_MS` and click: it was launched, the release played no jump, and the click
+pressed nothing. If the test passes on the base, it is recorded as a guard (no code needed), not as a red run.
+
+### Review focus, section 19
+
+- A launch applied inside the step before the perch and landing passes: a mushroom launched with a rider, and one
+  launched into another's foot, behave as section 13's jumper and carrier do, not as a body teleported between passes.
+- A launch never leaves a body `held` with a speed, nor `jumping` with a stale `resumeVx`.
