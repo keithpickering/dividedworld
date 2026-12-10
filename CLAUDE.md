@@ -19,10 +19,10 @@ System** is the machine (the Director, its Mod Bots, appeals). The design that s
 
 **How a task starts here:** a plan before code, made with the owner by a design session
 (`.claude/skills/design-session/SKILL.md`); the plan carried out task by task by a build session
-(`.claude/skills/build-session/SKILL.md`); the plan's acceptance tests written by the design session and laid in by the
-build, and the builder's own tests first, each with its red run; a claim of done shown with the
-output that proves it; a root cause found before a fix; and a spec reviewer and a quality reviewer on each task. No
-process skill is read for these. This repository holds only its own skills (`.claude/skills/`), which carry the
+(`.claude/skills/build-session/SKILL.md`); the plan's acceptance tests written for the design session by a separate
+test-writer and laid in by the build, and the builder's own tests first, each with its red run; a claim of done shown
+with the output that proves it; a root cause found before a fix; and a spec reviewer and a quality reviewer on each
+task. No process skill is read for these. This repository holds only its own skills (`.claude/skills/`), which carry the
 practices to the sessions that use them. This file and the person's own instructions take precedence over the
 repository's skills, which take precedence over default behaviour.
 
@@ -222,19 +222,26 @@ a check without its test.
 
 ## Built means the plan's tests pass
 
-**A plan's acceptance tests are written before the code, and the build never edits them; a test the build finds wrong is an amendment the owner merges.**
+**A plan's acceptance tests are written before the code, and the build never edits them; a test the build finds wrong
+is an amendment the owner merges.**
 
-The design session settles each task's `Boundary:` and `Spec:` with the owner, and a separate test-writer writes the
-acceptance tests and the stubs they import into a pack beside the plan. They test only through the boundary and mock
-nothing in the repository. A case fails before the build unless it is marked `[holds]`, and
-`.github/workflows/acceptance.yml` proves the pack red on its base. `tools/check-acceptance.mjs` holds each laid test to
-its pack, or to its newest amendment, for good: an amendment is `amendments/<NN>-<test file's base name>` with a README
-line `<NN> <target> (Task <n>): <reason>`, and deleting a laid test takes an empty one, or the acceptance workflow fails.
-A visual task says `Acceptance: by eye:` and what the owner checks. Plans dated from 2026-12-10 carry these lines, one
-task to a `## Task` section. The builder's own tests are written first as before, and `tools/check-mutants.mjs` (`npm run
-mutate`) holds every line a PR changes to a test that notices it changing, or to a line `path:line:column mutator:
-reason` under exactly `## Equivalent mutants`. It runs each changed file against the tests that import it directly, plus
-every test the PR adds or changes, and is not transitive.
+The design session settles each task's `Boundary:` and `Spec:` with the owner. A separate test-writer, a fresh subagent
+briefed with the spec alone, writes the acceptance tests and the stubs they import into a pack beside the plan. They
+test only through the boundary and mock nothing in the repository. A case fails before the build unless it is marked
+`[holds]`, and `.github/workflows/acceptance.yml` proves the pack red on its base. The build lays the pack in, which
+means committing it unchanged as its first commit (`node tools/acceptance.mjs lay <pack>`).
+
+`tools/check-acceptance.mjs` fails the build if a laid test differs from its pack or from its newest amendment. A build
+that finds a test wrong writes an amendment, `amendments/<NN>-<test file's base name>`, with a README line
+`<NN> <target> (Task <n>): <reason>`. It lists each amendment in the PR, which then waits on the owner. Deleting a laid
+test takes an empty amendment, or the acceptance workflow fails. A visual task says `Acceptance: by eye:` and what the
+owner checks. Plans dated from 2026-12-10 carry these lines, one task to a `## Task` section; earlier plans are
+unchanged.
+
+The builder's own tests are written first as before. `tools/check-mutants.mjs` (`npm run mutate`) holds every line a PR
+changes to a test that notices it changing: a survivor is killed by a new test or answered in the PR description under
+exactly `## Equivalent mutants`, one line `path:line:column mutator: reason`. It runs each changed file against the
+tests that import it directly, plus every test the PR adds or changes, and is not transitive.
 
 ## Two lists that must agree are one list
 
@@ -344,8 +351,9 @@ one plan, reviews it and owns its PR. The owner merges, except as Merging below 
   merge, once the PR's head is green in CI, it has no merge conflict, its review findings are answered, and no question
   to the owner waits on it. Merging changes no deployed database: applying migrations to an instance stays the owner's
   go-ahead each time. A PR that changes this file, or whose work waits on a rule that fights the product (one the owner
-  was asked to clarify, whose answer is not yet written into the rule), still waits on the owner, and so does a PR that adds an acceptance
-  amendment, or an empty one that removes a laid test ("Built means the plan's tests pass"). A PR that builds the
+  was asked to clarify, whose answer is not yet written into the rule), still waits on the owner, and so does a PR that
+  adds an acceptance amendment, including an empty one that removes a laid test ("Built means the plan's tests pass").
+  A PR that builds the
   owner's recorded answer to a question about applying a rule is merged like any other. This bullet is rewritten when
   the owner says the game has players.
 - **Ticking the license box.** A session that opens a PR ticks the template's license box, "I license this
