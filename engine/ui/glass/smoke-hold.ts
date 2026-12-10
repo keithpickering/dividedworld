@@ -16,7 +16,7 @@ let holds = 0;
 
 /**
  * What a hold covers (the haze in motion design, 2.6, as the owner's answer to #1528 amended it). A *full* hold is a layer that hides every window (the pack
- * opening, the Reveal): nothing is seen moving, so every canvas holds and the loop's video pauses. A *modal* hold is a layer that covers the page but is itself drawn
+ * opening alone: nothing is seen moving, so every canvas holds and the loop's video pauses. A *modal* hold is a layer that covers the page but is itself drawn
  * on: the page is bare ground behind it (as 2a's is), so the page's canvas is held (hidden, drawing nothing), and every other canvas (the menu bar's, the HUD's,
  * a popover's, a window dimmed under the scrim, the modal's own) is in view and keeps playing, the video with it. No visible canvas holds a frozen frame. When a
  * hold ends, each canvas it held fades in at the video's current frame (haze-motion.ts `subscribe`'s `onHold`, MotionCanvas.tsx, base.css).

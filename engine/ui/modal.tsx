@@ -112,7 +112,7 @@ export interface ModalLayer {
 export function useModalLayer({ onClose, returnFocusTo, smoke = 'modal' }: Pick<ModalProps, 'onClose' | 'returnFocusTo'> & {
   /**
    * What the layer holds of the haze (glass/smoke-hold.ts): `modal`, the default, holds the page's canvas alone (the page is bare ground behind it) and every other keeps moving; `full` is a layer
-   * that hides every window (the pack opening, the Reveal), under which nothing moves and the loop's video pauses.
+   * that hides every window (the pack opening), under which nothing moves and the loop's video pauses.
    */
   readonly smoke?: 'modal' | 'full';
 }): ModalLayer {

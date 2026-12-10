@@ -2,7 +2,7 @@ import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { PRONOUN_PRESETS } from '../../rules/pronouns.ts';
-import { isFullyHeld } from '../glass/smoke-hold.ts';
+import { isFullyHeld, isLayerHeld, PAGE_LAYER, CHROME_LAYER } from '../glass/smoke-hold.ts';
 import { buildWorld, renderIn } from '../test-world.tsx';
 import { RevealOverlay, type RevealOverlayProps } from './RevealOverlay.tsx';
 
@@ -207,8 +207,10 @@ describe('RevealOverlay: the words and the refusals', () => {
 });
 
 describe('RevealOverlay and the haze', () => {
-  test('hides every window, so it holds the haze in full', async () => {
+  test('is drawn on, so it takes a modal hold and not a full one: the page is bare ground, the other canvases play', async () => {
     await overlay();
-    expect(isFullyHeld()).toBe(true);
+    expect(isFullyHeld()).toBe(false);
+    expect(isLayerHeld(PAGE_LAYER)).toBe(true);
+    expect(isLayerHeld(CHROME_LAYER)).toBe(false);
   });
 });

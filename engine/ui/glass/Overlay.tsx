@@ -59,7 +59,7 @@ export interface OverlayProps {
    * they mean.
    */
   readonly closeAt?: 'bar' | 'none';
-  /** What the layer holds of the haze (useModalLayer): `modal` by default; `full` for a layer that hides every window (the Reveal). */
+  /** What the layer holds of the haze (useModalLayer): `modal` by default; `full` for a layer that hides every window (the pack opening). */
   readonly smoke?: 'modal' | 'full';
   /**
    * Gives an element that stands beside the dialog's box in the overlay, inside the layer's focus scope and outside the box's chamfer:

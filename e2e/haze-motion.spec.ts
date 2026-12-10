@@ -583,6 +583,25 @@ test.describe('the Turn modal', () => {
   });
 });
 
+const reveal = OVERLAYS.find((s) => s.name.startsWith('The Reveal modal'))!;
+
+test.describe('the Reveal modal', () => {
+  test.setTimeout(120_000);
+  test('takes a modal hold: the page is bare ground, and the menu bar and the Reveal panel keep drawing new frames', async ({ page }) => {
+    await forceLoopOn(page, { keepPixels: true });
+    await open(page, { ...reveal, then: undefined });
+    await expect.poll(() => frameOf(page, BAR_CANVAS), { message: 'the menu bar has drawn a frame', timeout: 40_000 }).not.toBeNull();
+    await expect(page.locator(PAGE_WINDOW), 'the page\'s canvas shows before the Reveal').toBeVisible();
+    await reveal.then!(page);
+    await expect(page.locator('html')).toHaveAttribute('data-kb-smoke-held', '');
+    await expect.poll(() => page.locator(PANEL).count(), { message: 'the Reveal panel draws the loop', timeout: 40_000 }).toBe(1);
+    await expect(page.locator(PAGE_WINDOW), 'the page\'s canvas window under the Reveal').toBeHidden();
+    await expect(page.locator(BAR_WINDOW), 'the menu bar\'s canvas window under the Reveal').toBeVisible();
+    await framesDrawn(page, BAR_CANVAS, 4, 'distinct frames the menu bar drew under the Reveal');
+    await framesDrawn(page, PANEL, 4, 'distinct frames the Reveal panel drew');
+  });
+});
+
 /**
  * High contrast hides the smoke's layers wherever they are not the page's own, at the edges (contrast.css); the loop's canvas is hidden with them (#1528's defect: it showed
  * its haze under every window, text included, with the contrast key on).
