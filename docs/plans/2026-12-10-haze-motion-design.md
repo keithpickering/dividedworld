@@ -72,11 +72,17 @@ pauses. Weighed: everything holding while a modal is open, as first written, whi
 
 ## 3. What the design holds
 
-- **The still haze and the loop agree.** The loop's frame at time 0 is the still mask, within the bake's dither (3/255).
-  So the fade from still to moving shows nothing jump, and the fallback is the same haze at rest.
+- **The still haze and the loop agree.** The loop's frame at time 0 is the still mask: its 99.9th percentile within
+  6/255 and its mean within 1/255, with its largest difference recorded. So the fade from still to moving shows nothing
+  jump, and the fallback is the same haze at rest. (Amended 2026-12-10 by the owner's answer to #1522: this said "within
+  the bake's dither (3/255)", which a lossy AV1 encode cannot hold at any size near the budget; a few pixels at the sharp
+  layers' lit edges stay 10 to 20/255 apart, for the moment of a 400ms fade.)
 - **The contrast guard holds every frame.** `tools/check-glass-contrast.mjs` trusts each layer's cap (`max` in
-  `haze.ts`). The loop is rendered by the same shader, whose last statement is that clamp, and the manifest records each
-  layer's brightest alpha across all frames, which a check holds at or under the cap.
+  `haze.ts`). The loop is rendered by the same shader, whose last statement is that clamp, and the draw clamps each
+  layer's decoded alpha at the same cap, so no frame shows more whatever the codec does. A check holds the frames drawn
+  before encoding at or under the cap, and holds that the draw clamps; the manifest also records the decoded peak.
+  (Amended 2026-12-10 by the owner's answer to #1522: the encode overshoots a cap by up to 18/255 at a sharp edge, so
+  the clamp moved into the draw.)
 - **One clock.** Every canvas draws the same video's current frame, so a popover's haze is in step with the page's. The
   hold keeps a held canvas at the frame it stood at, drawing nothing new; when it is let go, the canvas draws the video's
   current frame, as a crossing does, faded over the screen duration (§2.6).

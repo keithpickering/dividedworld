@@ -21,15 +21,17 @@ Model: sonnet.
 `tools/make-haze-motion.mjs`, run by hand like `tools/make-haze-assets.mjs` and never a build step. It draws each frame
 of the loop with `haze.ts`'s own `drawHaze` in a headless browser, as `make-haze-assets.mjs` draws a still layer: the
 noise coordinate travels the prototype's closed path, so frame N equals frame 0. It packs the field's layers side by
-side as alphas in one grayscale frame and encodes the frames with ffmpeg's AV1 encoder (`pack.py`'s settings, Calm).
+side as alphas in one grayscale frame and encodes the frames with ffmpeg's AV1 encoder (`pack.py`'s settings, Calm,
+with `-arnr-strength 0`: the encoder's temporal filter otherwise blends frame 0 with its neighbors, #1522). A band
+resampled to the loop's size is clamped at its layer's cap, so the filter's ringing never draws above the shader's clamp.
 It writes, for the wide field and for the narrow field (`GlassTheme.smoke.field.narrow`, §2.4), into
 `instances/divided-world/ui/haze-motion/` (instance):
 
 - `wide.av1.webm` and `narrow.av1.webm`;
 - `manifest.json`: for each, the hash of the field layers it was rendered from (the same hash `check-haze-assets.mjs`
   uses for the masks), its seconds, frames a second, frame size, each layer's rect in the frame, each layer's brightest
-  alpha across all frames, the largest difference between its decoded frame 0 and the still mask of the same layer and
-  size class, and its bytes.
+  alpha across all frames as drawn before encoding and as decoded, the largest difference, the 99.9th percentile and the
+  mean difference between its decoded frame 0 and the still mask of the same layer and size class, and its bytes.
 
 Tests first (`tools/make-haze-motion.test.mjs`): the closed path returns to its start (frame count × step is one
 period); the packing places each layer at the rect the manifest records; the manifest is written in a stable order.
@@ -43,12 +45,17 @@ Model: sonnet.
 `tools/build.mjs` beside the haze-assets check. It fails when:
 
 - the manifest's hash is not the hash of the current field layers (the loop is stale);
-- a layer's brightest alpha is above its cap (`max` in `haze.ts`), the number `tools/check-glass-contrast.mjs` trusts (§3);
-- frame 0 differs from the still mask by more than 3/255 (§3);
+- a layer's brightest alpha as drawn before encoding is above its cap (`max` in `haze.ts`), the number
+  `tools/check-glass-contrast.mjs` trusts (§3), or the draw (`engine/ui/glass/motion-gl.ts`) does not clamp each layer at
+  its cap;
+- frame 0's 99.9th percentile differs from the still mask by more than 6/255, or its mean by more than 1/255 (§3; its
+  largest difference is recorded, not bounded);
 - a file's bytes differ from the manifest's, or are over the budget: 1 MB wide, 0.6 MB narrow.
 
-Poisons, each driven red before the check is trusted: a field layer's seed changed; a manifest whose layer alpha is
-one step over the cap; a frame-0 difference of 4/255; a file of 1 MB + 1 byte. Then green on Task 1's output.
+Poisons, each driven red before the check is trusted: a field layer's seed changed; a layer drawn one step over its cap
+unclamped; a frame 0 whose 99.9th percentile is 7/255, and one whose mean is 1.01/255; a file of 1 MB + 1 byte. Then green
+on Task 1's output. (Amended 2026-12-10 by the owner's answer to #1522, which replaced a per-pixel bound of 3/255 and a
+decoded peak held at the cap.)
 
 ## Task 3. The field's motion, as an interface
 
@@ -93,11 +100,13 @@ Model: sonnet.
 rect in the canvas, up to four), each layer's alpha from its rect in the frame, times the region's recipe color and
 opacity, times a third under `low`, over transparent. The color is the recipe's, so the shader writes no color of its
 own; a crossing is a 400ms fade of the region's uniforms (the motion feel's screen duration, as base.css fades the
-masks now). The top light's envelope is the veil 2a draws (`data-kb-veil`), unchanged.
+masks now). Each layer's decoded alpha is clamped at its cap before it is colored (#1522). The top light's envelope is
+the veil's own stops, applied by the draw to the layers lit from the top: the veil stands between the top group and the
+floor layers, which one canvas cannot interleave with.
 
 Tests first: an e2e (`e2e/haze-motion.spec.ts`, with the loop forced on as Task 10 describes) that draws the loop's
-frame 0 for the `page` recipe and compares it with 2a's still composite of the same recipe, within 3/255. Red until the
-draw is right.
+frame 0 for the `page` recipe and compares it with 2a's still composite of the same recipe, its 99.9th percentile within
+6/255 and its mean within 1/255 (#1522). Red until the draw is right.
 
 ## Task 6. The smoke chooses still or moving
 
@@ -126,7 +135,7 @@ draws each registered rect in its own colors in one pass. Read the root and the 
 and `engine/ui/frame/` before choosing where it mounts, and say in the PR how the order is kept.
 
 Tests first: in `e2e/haze-motion.spec.ts`, a glass page with its menu bar draws one canvas element for both, and each
-region's pixels match its recipe's still composite at frame 0 within 3/255.
+region's pixels match its recipe's still composite at frame 0 within Task 5's bounds.
 
 ## Task 8. A canvas for each window over glass
 
