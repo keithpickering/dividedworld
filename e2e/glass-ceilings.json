@@ -331,26 +331,26 @@
       "turn": {
         "recipe": "turn",
         "calmAll": false,
-        "worst": 0.0745,
-        "calmedWorst": 0.0078,
-        "narrowWorst": 0.0565,
-        "narrowCalmedWorst": 0.0059,
+        "worst": 0.056,
+        "calmedWorst": 0.0071,
+        "narrowWorst": 0.0478,
+        "narrowCalmedWorst": 0.0055,
         "panes": {
           "pane": {
-            "worst": 0.0246,
-            "solidWorst": 0.0152
+            "worst": 0.0211,
+            "solidWorst": 0.0143
           },
           "bar": {
-            "worst": 0.0238,
-            "solidWorst": 0.0152
+            "worst": 0.0203,
+            "solidWorst": 0.0143
           },
           "slab": {
-            "worst": 0.0974,
-            "solidWorst": 0.0152
+            "worst": 0.0738,
+            "solidWorst": 0.0143
           },
           "control": {
-            "worst": 0.0243,
-            "solidWorst": 0.0152
+            "worst": 0.021,
+            "solidWorst": 0.0143
           }
         },
         "tokens": {
@@ -583,26 +583,26 @@
       "characters": {
         "recipe": "characters",
         "calmAll": false,
-        "worst": 0.1002,
-        "calmedWorst": 0.011,
-        "narrowWorst": 0.0839,
-        "narrowCalmedWorst": 0.0081,
+        "worst": 0.1091,
+        "calmedWorst": 0.0112,
+        "narrowWorst": 0.0928,
+        "narrowCalmedWorst": 0.0082,
         "panes": {
           "pane": {
-            "worst": 0.0268,
-            "solidWorst": 0.0159
+            "worst": 0.0275,
+            "solidWorst": 0.0161
           },
           "bar": {
-            "worst": 0.0259,
-            "solidWorst": 0.0159
+            "worst": 0.0266,
+            "solidWorst": 0.0161
           },
           "slab": {
-            "worst": 0.1185,
-            "solidWorst": 0.0159
+            "worst": 0.1175,
+            "solidWorst": 0.0161
           },
           "control": {
-            "worst": 0.0267,
-            "solidWorst": 0.0159
+            "worst": 0.027,
+            "solidWorst": 0.0161
           }
         },
         "tokens": {
