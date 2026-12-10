@@ -336,6 +336,30 @@ export interface FieldMasks {
   readonly narrow: readonly FieldMaskClass[];
 }
 
+/**
+ * Where one layer's band sits in the loop's frame (`rect`, in the frame's pixels) and which rows of the window it covers (`view`, in the same pixels, out of
+ * `FieldMotion.view.height`). A layer's light is zero past its reach, so only that band of rows is in the video; the rest of the window holds none of it.
+ */
+export interface FieldMotionLayer {
+  readonly rect: { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
+  readonly view: { readonly y: number; readonly height: number };
+}
+
+/**
+ * The field's haze as a loop (docs/plans/2026-12-10-haze-motion-design.md): a grayscale video (`src`) of `seconds` at `fps`, each frame `width` by `height`
+ * pixels, holding each layer's alpha as a band (`layers`, in the field's order) of a window `view` pixels in size. It holds no color: the engine paints each
+ * layer its recipe's color as it draws. Frame 0 is the still masks' haze.
+ */
+export interface FieldMotion {
+  readonly src: string;
+  readonly seconds: number;
+  readonly fps: number;
+  readonly width: number;
+  readonly height: number;
+  readonly view: { readonly width: number; readonly height: number };
+  readonly layers: readonly FieldMotionLayer[];
+}
+
 /** Where the top light stands across the width: `at` (0 to 1) and its half-width `spread`, as a share of the width. */
 export interface FieldTopLight {
   readonly at: number;
@@ -526,8 +550,17 @@ export interface GlassTheme {
   /** Each kind of pane's fill, fallback, highlight and backdrop treatment (`--kb-glass-<kind>-dim`, `-blur`, `-saturate`, and the three token names). */
   readonly panes: Readonly<Record<GlassPaneKind, GlassPane>>;
   readonly smoke: {
-    /** The one field of clouds every surface is a window onto: its layers, and `narrow` below 600px. At most 4 layers, 3 narrow. */
-    readonly field: { readonly layers: readonly FieldLayer[]; readonly narrow?: readonly FieldLayer[]; readonly lights: FieldLights; readonly masks?: FieldMasks };
+    /**
+     * The one field of clouds every surface is a window onto: its layers, and `narrow` below 600px. At most 4 layers, 3 narrow. `masks` is the still haze;
+     * `motion`, the loop that moves it where the device can play it (`narrow` for the narrow layers). Without `motion` the haze stands still.
+     */
+    readonly field: {
+      readonly layers: readonly FieldLayer[];
+      readonly narrow?: readonly FieldLayer[];
+      readonly lights: FieldLights;
+      readonly masks?: FieldMasks;
+      readonly motion?: { readonly wide: FieldMotion; readonly narrow?: FieldMotion };
+    };
     readonly recipes: Readonly<Record<string, SmokeRecipe>>;
     readonly surfaces: Readonly<Record<GlassSurface, string>>;
   };

@@ -106,6 +106,7 @@ async function renderLoop({ kind, layers, glass, ui, out, seconds, workers, haze
   const done = new Map();
   let next = 0;
   let written = 0;
+  /** @type {Uint8Array[] | null} */
   let frame0Full = null;
   const t0 = Date.now();
   const wake = [];
@@ -156,6 +157,7 @@ async function renderLoop({ kind, layers, glass, ui, out, seconds, workers, haze
 
   /* What plays: the file decoded. Each layer's brightest alpha over every frame, and frame 0. */
   const peaks = layers.map(() => 0);
+  /** @type {Uint8Array | null} */
   let first = null;
   const count = await decodeFrames(dest, layout.width, layout.height, (n, bytesOf) => {
     if (n === 0) first = Uint8Array.from(bytesOf);
@@ -167,6 +169,7 @@ async function renderLoop({ kind, layers, glass, ui, out, seconds, workers, haze
     }
   });
   if (count !== frames) throw new Error(`${file} decodes to ${count} frames, not ${frames}`);
+  if (!first || !frame0Full) throw new Error(`${file}: frame 0 was never drawn or decoded`);
 
   /* Frame 0 against the still mask of the same layer and class: the lossless frame at full size, and the decoded frame at the frame's size. */
   const results = [];
