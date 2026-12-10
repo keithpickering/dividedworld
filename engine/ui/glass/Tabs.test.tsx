@@ -413,7 +413,9 @@ describe('the tabs\' drawing (tabs.css)', () => {
   test('a tab has the control pane\'s face, and the solid one over art, with the high key\'s', () => {
     const rest = declsOf(css, '.kb-glass-tab');
     expect(rest['background']).toContain('var(--kb-glass-control-uses-fill)');
-    expect(rest['backdrop-filter']).toContain('var(--kb-glass-control-blur)');
+    /* The blur is drawn in base.css, where the light is (tools/check-ui-tokens.mjs, LIGHT). */
+    expect(rest['backdrop-filter']).toBeUndefined();
+    expect(declsOf(sheet('base.css'), '.kb-glass-tab')['backdrop-filter']).toContain('var(--kb-glass-control-blur)');
     const solid = declsOf(css, ":where(.kb-glass-tab)[data-kb-over]");
     expect(solid['background']).toContain('var(--kb-glass-pane-solid)');
     expect(solid['backdrop-filter']).toBe('none');

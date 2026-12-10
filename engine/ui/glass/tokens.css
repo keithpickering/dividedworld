@@ -209,6 +209,16 @@
   --kb-glass-line-side: 4px;
   --kb-glass-focus: var(--kb-glass-line-mark) solid var(--kb-glass-text-hi);
 
+  /* The top light's envelope, a gaussian in a few stops (base.css, .kb-smoke-top): the ground's own alpha at 1.8%, 10.5%, 37% and 78% (the envelope's mask) and its complement at 98.2%, 89.5%, 63% and 22% (the veil). Derived from the curve, so not strengths; at its place the mask is the ground whole and the veil is clear. */
+  --kb-glass-envelope-1: color-mix(in srgb, var(--kb-glass-ground) 1.8%, transparent);
+  --kb-glass-envelope-2: color-mix(in srgb, var(--kb-glass-ground) 10.5%, transparent);
+  --kb-glass-envelope-3: color-mix(in srgb, var(--kb-glass-ground) 37%, transparent);
+  --kb-glass-envelope-4: color-mix(in srgb, var(--kb-glass-ground) 78%, transparent);
+  --kb-glass-veil-1: color-mix(in srgb, var(--kb-glass-ground) 98.2%, transparent);
+  --kb-glass-veil-2: color-mix(in srgb, var(--kb-glass-ground) 89.5%, transparent);
+  --kb-glass-veil-3: color-mix(in srgb, var(--kb-glass-ground) 63%, transparent);
+  --kb-glass-veil-4: color-mix(in srgb, var(--kb-glass-ground) 22%, transparent);
+
   /* The calm: how much of the ground a region lays over the smoke, and the blur of its edge (the boards' Gaussian). */
   --kb-glass-calm-opacity: 0.85;
   --kb-glass-calm-feather: 60px;

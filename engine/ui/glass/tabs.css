@@ -31,7 +31,7 @@
 }
 
 .kb-glass-tab {
-  --kb-control-border: 1px;
+  --kb-control-border: var(--kb-glass-line-edge);
   position: relative;
   isolation: isolate;
   display: inline-flex;
@@ -51,8 +51,6 @@
   background:
     linear-gradient(var(--kb-glass-control-uses-fill), var(--kb-glass-control-uses-fill)) padding-box,
     linear-gradient(to bottom, var(--kb-glass-edge-hi), var(--kb-glass-edge-lo) 50%, var(--kb-glass-edge-warm)) border-box;
-  -webkit-backdrop-filter: blur(var(--kb-glass-control-blur)) saturate(var(--kb-glass-control-saturate)) brightness(var(--kb-glass-control-dim));
-  backdrop-filter: blur(var(--kb-glass-control-blur)) saturate(var(--kb-glass-control-saturate)) brightness(var(--kb-glass-control-dim));
 }
 
 :where(:root[data-kb-layout='phone']) .kb-glass-tab {
@@ -213,7 +211,7 @@
   align-items: center;
   box-sizing: border-box;
   padding: 0.15em var(--kb-glass-space-s);
-  border: 1px solid transparent;
+  border: var(--kb-glass-line-edge) solid transparent;
   font: var(--kb-glass-type-label);
   letter-spacing: var(--kb-glass-tracking-label);
   text-transform: uppercase;
@@ -258,7 +256,7 @@
     color: HighlightText;
   }
   .kb-glass-tag[data-kb-tone='class'] {
-    outline: 1px solid ButtonText;
+    outline: var(--kb-glass-line-edge) solid ButtonText;
     outline-offset: -3px;
   }
 }
@@ -281,7 +279,7 @@
 }
 
 .kb-glass-stat + .kb-glass-stat {
-  border-top: 1px solid var(--kb-glass-edge-lo);
+  border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
 }
 
 .kb-glass-stat > dt {

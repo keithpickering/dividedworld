@@ -94,7 +94,7 @@ describe('Tag', () => {
     const css = sheet('tabs.css');
     const forced = css.slice(css.lastIndexOf('@media (forced-colors: active)'));
     expect(declsOf(forced, ".kb-glass-tag[data-kb-tone='yours']")).toMatchObject({ background: 'Highlight', color: 'HighlightText' });
-    expect(declsOf(forced, ".kb-glass-tag[data-kb-tone='class']")).toMatchObject({ outline: '1px solid ButtonText', 'outline-offset': '-3px' });
+    expect(declsOf(forced, ".kb-glass-tag[data-kb-tone='class']")).toMatchObject({ outline: 'var(--kb-glass-line-edge) solid ButtonText', 'outline-offset': '-3px' });
     expect(declsOf(forced, ".kb-glass-tag[data-kb-tone='outline']")).toEqual({});
   });
 });

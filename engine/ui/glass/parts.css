@@ -239,7 +239,7 @@
   --kb-control-height: var(--kb-glass-control-m-height);
   --kb-control-pad: var(--kb-glass-control-m-pad);
   --kb-control-size: var(--kb-glass-control-m-size);
-  --kb-control-border: 1px;
+  --kb-control-border: var(--kb-glass-line-edge);
   position: relative;
   isolation: isolate;
   display: inline-flex;
@@ -293,8 +293,6 @@
   background:
     linear-gradient(var(--kb-glass-control-uses-fill), var(--kb-glass-control-uses-fill)) padding-box,
     linear-gradient(to bottom, var(--kb-glass-edge-hi), var(--kb-glass-edge-lo) 50%, var(--kb-glass-edge-warm)) border-box;
-  -webkit-backdrop-filter: blur(var(--kb-glass-control-blur)) saturate(var(--kb-glass-control-saturate)) brightness(var(--kb-glass-control-dim));
-  backdrop-filter: blur(var(--kb-glass-control-blur)) saturate(var(--kb-glass-control-saturate)) brightness(var(--kb-glass-control-dim));
 }
 
 .kb-glass-button[data-kb-over]:where(:not([data-kb-kind='quiet'])),
@@ -315,7 +313,7 @@
 
 /* Primary: the neon as a 2px border in place of the ring, and the neon text color. It has no fill and no glow; it is not lit at rest. */
 .kb-glass-button[data-kb-kind='primary'] {
-  --kb-control-border: 2px;
+  --kb-control-border: var(--kb-glass-line-frame);
   border-color: var(--kb-glass-neon);
   color: var(--kb-glass-neon-text);
 }
@@ -326,13 +324,13 @@
  * Salty fill at rest, with the dark ink the guard holds on it. A disabled control keeps the disabled look below, so neither rule applies to one.
  */
 .kb-glass-button[data-kb-kind='primary'][data-kb-tone='ready']:where(:not(:disabled, [aria-disabled='true'])) {
-  --kb-control-border: 2px;
+  --kb-control-border: var(--kb-glass-line-frame);
   border-color: var(--kb-glass-ready);
   color: var(--kb-glass-ready-text);
 }
 
 .kb-glass-button[data-kb-kind='primary'][data-kb-tone='salty']:where(:not(:disabled, [aria-disabled='true'])) {
-  --kb-control-border: 2px;
+  --kb-control-border: var(--kb-glass-line-frame);
   border-color: var(--kb-glass-salty);
   background: var(--kb-glass-salty);
   color: var(--kb-glass-ink-salty);
@@ -421,7 +419,6 @@
   z-index: -2;
   pointer-events: none;
   background: var(--kb-glass-bloom);
-  filter: blur(12px);
 }
 @media (hover: hover) {
   .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:hover)::after,
@@ -432,7 +429,6 @@
     z-index: -2;
     pointer-events: none;
     background: var(--kb-glass-bloom);
-    filter: blur(12px);
   }
 }
 
@@ -442,9 +438,9 @@
   background:
     radial-gradient(circle at var(--kb-light-x, 70%) var(--kb-light-y, 40%), var(--kb-glass-lit-shine), transparent 120px),
     linear-gradient(
-      color-mix(in srgb, var(--kb-glass-lit-hi) 72%, var(--kb-glass-text-hi)),
-      color-mix(in srgb, var(--kb-glass-neon) 72%, var(--kb-glass-text-hi)),
-      color-mix(in srgb, var(--kb-glass-lit-lo) 72%, var(--kb-glass-text-hi))
+      color-mix(in srgb, var(--kb-glass-lit-hi) var(--kb-glass-strength-dense), var(--kb-glass-text-hi)),
+      color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-dense), var(--kb-glass-text-hi)),
+      color-mix(in srgb, var(--kb-glass-lit-lo) var(--kb-glass-strength-dense), var(--kb-glass-text-hi))
     );
 }
 
@@ -511,9 +507,9 @@
   background:
     radial-gradient(circle at var(--kb-light-x, 70%) var(--kb-light-y, 40%), var(--kb-glass-lit-shine), transparent 120px),
     linear-gradient(
-      color-mix(in srgb, var(--kb-tone-hi) 72%, var(--kb-glass-text-hi)),
-      color-mix(in srgb, var(--kb-tone-fill) 72%, var(--kb-glass-text-hi)),
-      color-mix(in srgb, var(--kb-tone-lo) 72%, var(--kb-glass-text-hi))
+      color-mix(in srgb, var(--kb-tone-hi) var(--kb-glass-strength-dense), var(--kb-glass-text-hi)),
+      color-mix(in srgb, var(--kb-tone-fill) var(--kb-glass-strength-dense), var(--kb-glass-text-hi)),
+      color-mix(in srgb, var(--kb-tone-lo) var(--kb-glass-strength-dense), var(--kb-glass-text-hi))
     );
 }
 
@@ -642,7 +638,7 @@
 }
 
 .kb-glass-button:focus-visible {
-  outline: 3px solid var(--kb-glass-text-hi);
+  outline: var(--kb-glass-focus);
   outline-offset: 3px;
 }
 
@@ -654,7 +650,7 @@
  */
 .kb-glass-button:disabled,
 .kb-glass-button[aria-disabled='true'] {
-  border: 1px dashed var(--kb-glass-text-hi);
+  border: var(--kb-glass-line-edge) dashed var(--kb-glass-text-hi);
   background: none;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
@@ -710,7 +706,7 @@
   justify-content: space-between;
   gap: var(--kb-glass-space-l) var(--kb-glass-space-2xl);
   padding-top: var(--kb-glass-space-l);
-  border-top: 1px solid color-mix(in srgb, var(--kb-glass-neon-text) 35%, transparent);
+  border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-hi);
 }
 
 .kb-glass-form-foot-line {
@@ -743,7 +739,7 @@
 }
 
 .kb-glass-stat-row + .kb-glass-stat-row {
-  border-top: 1px solid var(--kb-glass-edge-lo);
+  border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
 }
 
 /* A Choice's key focus (Choice.tsx, tabs.css): the input holds it and is not seen, so the ring is drawn on the face beside it. */

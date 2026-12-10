@@ -24,6 +24,7 @@ import { SEASON_NEWS_PAGE, type Id, type MyCharacter, type Season, type SeasonNe
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { ENTERING, useEnterAdded } from '../glass/enter.ts';
 import { PageHead } from '../glass/PageHead.tsx';
+import { Pane } from '../glass/Pane.tsx';
 import { Tabs, tabsPanelId, tabsTabId } from '../glass/Tabs.tsx';
 import { Tag } from '../glass/Tag.tsx';
 import { ScreenBody } from '../glass/ScreenBody.tsx';
@@ -89,7 +90,7 @@ function Results({ item, own, className }: { readonly item: SeasonNewsItem; read
           {item.top.map((r) => {
             const s = stated(r);
             return (
-              <li key={r.character} className="kb-glass-cut-dialog kb-season-podium">
+              <Pane as="li" key={r.character} solid cut="dialog" className="kb-season-podium">
                 <span className="kb-season-place">{PLACES[r.place - 1] ?? `Place ${r.place}`}</span>
                 <b className="kb-season-name kb-glass-display-face"><GlassLink to={`/c/${encodeURIComponent(r.character)}`}>{r.name}</GlassLink></b>
                 <span className="kb-season-standing">
@@ -98,7 +99,7 @@ function Results({ item, own, className }: { readonly item: SeasonNewsItem; read
                   {s ? <>was a <ClassChip cls={s.cls} name={className(s.cls)} /></> : 'class not revealed'}
                 </span>
                 {own.has(r.character) && <Yours />}
-              </li>
+              </Pane>
             );
           })}
         </ol>

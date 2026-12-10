@@ -53,7 +53,7 @@ describe('Stats', () => {
     expect(declsOf(css, '.kb-glass-stat > dt')).toMatchObject({ font: 'var(--kb-glass-type-label)', color: 'var(--kb-glass-neon-text)' });
     expect(declsOf(css, '.kb-glass-stat > dd')['font']).toBe('var(--kb-glass-type-body)');
     expect(declsOf(css, '.kb-glass-stat')).toMatchObject({ display: 'flex', 'flex-wrap': 'nowrap', 'justify-content': 'space-between' });
-    expect(declsOf(css, '.kb-glass-stat + .kb-glass-stat')['border-top']).toBe('1px solid var(--kb-glass-edge-lo)');
+    expect(declsOf(css, '.kb-glass-stat + .kb-glass-stat')['border-top']).toBe('var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo)');
   });
 
   test('a list given a name is a group of that name around the dl, since a dl cannot carry a name; one with none has no group', () => {

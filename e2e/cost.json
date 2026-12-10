@@ -160,6 +160,10 @@
       "count": 24,
       "mean": 1.73
     },
+    "glass-rest.spec.ts": {
+      "count": 46,
+      "mean": 2.3
+    },
     "glass-tables.spec.ts": {
       "count": 5,
       "mean": 1.09

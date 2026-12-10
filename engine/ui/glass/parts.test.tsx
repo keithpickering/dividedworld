@@ -461,7 +461,7 @@ describe('a control at rest and lit', () => {
     expect(p['background'], 'primary fill').toBeUndefined();
     expect(p['background-color']).toBeUndefined();
     expect(p['border-color']).toBe('var(--kb-glass-neon)');
-    expect(p['--kb-control-border']).toBe('2px');
+    expect(p['--kb-control-border']).toBe('var(--kb-glass-line-frame)');
     expect(p['color']).toBe('var(--kb-glass-neon-text)');
     expect(kind('secondary')['color']).toBe('var(--kb-glass-text)');
   });
@@ -470,10 +470,13 @@ describe('a control at rest and lit', () => {
     const face = declsOf(css, ".kb-glass-button:where(:not([data-kb-kind='quiet']))");
     const text = Object.values(face).join(' ');
     expect(text).toContain('--kb-glass-control-uses-fill');
-    expect(text).toContain('--kb-glass-control-blur');
-    expect(text).toContain('--kb-glass-control-saturate');
-    expect(text).toContain('--kb-glass-control-dim');
     expect(text).toContain('--kb-glass-edge-hi');
+    /* The blur under the face is drawn in base.css, where the light is (tools/check-ui-tokens.mjs, LIGHT): the face's selector there carries it. */
+    const blur = Object.values(declsOf(sheet('base.css'), ".kb-glass-button:where(:not([data-kb-kind='quiet']))")).join(' ');
+    expect(blur).toContain('--kb-glass-control-blur');
+    expect(blur).toContain('--kb-glass-control-saturate');
+    expect(blur).toContain('--kb-glass-control-dim');
+    expect(text).not.toMatch(/blur\(/);
     expect(kind('quiet')['background']).toBeUndefined();
     expect(kind('quiet')['backdrop-filter']).toBeUndefined();
   });
@@ -518,7 +521,7 @@ describe('a control at rest and lit', () => {
     const FOCUS = '.kb-glass-choice input:focus-visible + .kb-glass-lit';
     expect(declsOf(css, FOCUS)['color']).toBe('var(--kb-glass-ink-neon)');
     expect(declsOf(css, `${FOCUS}::before`)['background']).toBe(declsOf(css, `${LIT}::before`)['background']);
-    expect(declsOf(css, `${FOCUS}::after`)['filter']).toBe('blur(12px)');
+    expect(declsOf(sheet('base.css'), `${FOCUS}::after`)['filter']).toBe('blur(12px)');
     expect(declsOf(css, `:root[data-kb-contrast='high'] ${FOCUS}`)['background']).toBe('var(--kb-glass-neon)');
     expect(css).toMatch(/:root\[data-kb-contrast='high'\] \.kb-glass-choice input:focus-visible \+ \.kb-glass-lit::after\s*\{[^}]*display:\s*none/u);
     expect(FORCED.join('\n')).toMatch(/\.kb-glass-choice input:focus-visible \+ \.kb-glass-lit\s*\{[^}]*background: Highlight !important/u);
@@ -580,7 +583,9 @@ describe('a control at rest and lit', () => {
   test('one bloom under it, a blurred pseudo-element in the bloom token', () => {
     const d = declsOf(css, `${LIT}::after`);
     expect(d['background']).toBe('var(--kb-glass-bloom)');
-    expect(d['filter']).toMatch(/^blur\(/);
+    /* The blur is drawn in base.css, where the light is (tools/check-ui-tokens.mjs, LIGHT). */
+    expect(d['filter']).toBeUndefined();
+    expect(declsOf(sheet('base.css'), `${LIT}::after`)['filter']).toMatch(/^blur\(/);
     expect(d['z-index']).toBe('-2');
     expect(declsOf(css, `${LIT_ANY}::after`)['background']).toBe('var(--kb-glass-bloom)');
   });
@@ -595,7 +600,7 @@ describe('a control at rest and lit', () => {
     expect(LIT).toContain(':not(:disabled');
     expect(LIT).toContain("[aria-busy='true']");
     const dis = declsOf(css, '.kb-glass-button:disabled');
-    expect(dis['border']).toBe('1px dashed var(--kb-glass-text-hi)');
+    expect(dis['border']).toBe('var(--kb-glass-line-edge) dashed var(--kb-glass-text-hi)');
     expect(dis['background']).toBe('none');
     expect(dis['backdrop-filter']).toBe('none');
     expect(dis['cursor']).toBe('not-allowed');
@@ -695,7 +700,7 @@ describe('every button variant has a visible hover and a focus-visible style', (
     });
     test(`${name} has a focus ring, and nothing takes it away`, () => {
       const el = make();
-      const ring = answering(el, ':focus-visible').filter((r) => /outline:\s*3px solid/.test(r.body));
+      const ring = answering(el, ':focus-visible').filter((r) => /outline:\s*(?:3px solid|var\(--kb-glass-focus\))/.test(r.body));
       expect(ring.length, 'no :focus-visible ring selects it').toBeGreaterThan(0);
       for (const r of rules) {
         if (!r.selectors.some((s) => { try { const base = s.replace(/:focus(?:-visible)?$/, ''); return el.matches(base.endsWith(' ') ? `${base}*` : base); } catch { return false; } })) continue;
@@ -868,7 +873,7 @@ describe('a button\'s tone (the glass screens plan, Task 1)', () => {
     const ready = rest('ready');
     expect(ready['border-color']).toBe('var(--kb-glass-ready)');
     expect(ready['color']).toBe('var(--kb-glass-ready-text)');
-    expect(ready['--kb-control-border']).toBe('2px');
+    expect(ready['--kb-control-border']).toBe('var(--kb-glass-line-frame)');
   });
 
   test('each tone sets its lit colors once, as properties on the mark, and the lit rules read only those', () => {
@@ -899,7 +904,7 @@ describe('a button\'s tone (the glass screens plan, Task 1)', () => {
     expect(declsOf(css, LIT)['color']).toBe('var(--kb-tone-ink)');
     expect(declsOf(css, `${LIT}::after`)['background']).toBe('var(--kb-tone-bloom)');
     /* Pressed is brighter by a step, in the tone's colors; the high key is the tone's plain fill. */
-    expect(declsOf(css, `${BUTTON}:active::before`)['background']).toContain('color-mix(in srgb, var(--kb-tone-fill) 72%, var(--kb-glass-text-hi))');
+    expect(declsOf(css, `${BUTTON}:active::before`)['background']).toContain('color-mix(in srgb, var(--kb-tone-fill) var(--kb-glass-strength-dense), var(--kb-glass-text-hi))');
     expect(declsOf(css, `:root[data-kb-contrast='high'] ${KEYS}`)['background']).toBe('var(--kb-tone-fill)');
   });
 

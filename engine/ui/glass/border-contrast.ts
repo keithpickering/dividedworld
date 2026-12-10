@@ -35,7 +35,7 @@ export function resolveColor(value: string, vars: Vars): { r: number; g: number;
 export function borderContrast(partsCss: string, selector: RegExp, vars: Vars, smoke: number): number {
   const rule = new RegExp(`(?:^|\\n|,)\\s*${selector.source}\\s*\\{([^}]*)\\}`).exec(partsCss);
   if (!rule) throw new Error(`no rule for ${selector}`);
-  const decl = /(?:^|[;\s])border(?:-color)?:\s*(?:\d+px\s+\w+\s+)?([^;]+);/.exec(rule[1]!);
+  const decl = /(?:^|[;\s])border(?:-color)?:\s*(?:(?:\d+px|var\(--kb-glass-line-\w+\))\s+\w+\s+)?([^;]+);/.exec(rule[1]!);
   if (!decl) throw new Error(`no border in ${selector}`);
   const c = resolveColor(decl[1]!, vars);
   /* The gray of that luminance (sRGB's inverse). */
