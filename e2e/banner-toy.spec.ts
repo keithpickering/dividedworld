@@ -282,24 +282,41 @@ test.describe('phone, fingers on mushrooms (design, section 18)', () => {
     const points = pair.map((m, id) => ({ x: Math.round(centerOf(m).x), y: Math.round(centerOf(m).y), id }));
     /* Both mushrooms' y, every animation frame, from before the fingers go down. */
     await page.evaluate(() => {
-      const w = window as unknown as { __ys: number[][]; __on: boolean };
+      const w = window as unknown as { __ys: number[][]; __xs: { t: number; x: number[] }[]; __on: boolean; __down: number; __up: number };
       w.__ys = [];
+      w.__xs = [];
+      w.__down = Infinity;
+      w.__up = Infinity;
       w.__on = true;
-      const tick = () => {
-        w.__ys.push([...document.querySelectorAll('.kb-toy-mushroom')].map((m) => m.getBoundingClientRect().y));
+      /* When the fingers went down and came up, on the page's own clock, so no read is needed between the two events. */
+      document.addEventListener('pointerdown', () => { w.__down = Math.min(w.__down, performance.now()); }, true);
+      document.addEventListener('pointerup', () => { w.__up = Math.min(w.__up, performance.now()); }, true);
+      const tick = (t: number) => {
+        const rects = [...document.querySelectorAll('.kb-toy-mushroom')].map((m) => m.getBoundingClientRect());
+        w.__ys.push(rects.map((r) => r.y));
+        w.__xs.push({ t, x: rects.map((r) => r.x) });
         if (w.__on) requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);
     });
     await page.waitForFunction(() => (window as unknown as { __ys: number[][] }).__ys.length > 2);
     /* The fingers are down for under TAP_MS (200ms), so letting go is a press. */
-    const down = Date.now();
+    const sent = Date.now();
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points });
+    await page.waitForTimeout(60);
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    const heldFor = Date.now() - down;
+    const heldFor = Date.now() - sent;
     expect(heldFor, 'the fingers were down for less than TAP_MS (200ms), so the release is a press').toBeLessThan(200);
     await page.waitForTimeout(400);
-    const ys = await page.evaluate(() => { const w = window as unknown as { __ys: number[][]; __on: boolean }; w.__on = false; return w.__ys; });
+    const { ys, xs, down, up } = await page.evaluate(() => {
+      const w = window as unknown as { __ys: number[][]; __xs: { t: number; x: number[] }[]; __on: boolean; __down: number; __up: number };
+      w.__on = false;
+      return { ys: w.__ys, xs: w.__xs, down: w.__down, up: w.__up };
+    });
+    /* While the fingers were down, from the first frame after they went down to the last before they came up, neither mushroom moved along. */
+    const during = xs.filter((f) => f.t > down && f.t < up);
+    expect(during.length, 'frames were drawn while the fingers were down').toBeGreaterThan(1);
+    for (const f of during) for (let i = 0; i < 2; i++) expect(f.x[i], `mushroom ${i} held still while the fingers were down`).toBeCloseTo(during[0]!.x[i]!, 1);
     const rest = ys[0]!;
     const risen = ys.findIndex((f) => f.some((y, i) => y < rest[i]! - 1));
     expect(risen, 'they rose').toBeGreaterThan(-1);
