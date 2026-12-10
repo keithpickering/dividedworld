@@ -122,6 +122,8 @@ export const STEPS = [
   'node tools/check-haze-assets.mjs',
   'node tools/test-haze-motion.mjs',
   'node tools/check-haze-motion.mjs',
+  'node tools/test-smoke-hides.mjs',
+  'node tools/check-smoke-hides.mjs',
   'node tools/test-licenses.mjs',
   'node tools/check-licenses.mjs',
   'node tools/test-card-art.mjs',

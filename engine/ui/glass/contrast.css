@@ -21,12 +21,14 @@
   background-clip: content-box;
 }
 
-:root[data-kb-contrast='high'] .kb-smoke-layers {
+:root[data-kb-contrast='high'] .kb-smoke-layers,
+:root[data-kb-contrast='high'] .kb-smoke-motion {
   display: none;
 }
 
-/* The page's own smoke stays, at the edges. */
-:root[data-kb-contrast='high'] .kb-glass-page > .kb-smoke .kb-smoke-layers {
+/* The page's own smoke stays, at the edges, its layers and the loop's canvas drawn over them alike. */
+:root[data-kb-contrast='high'] .kb-glass-page > .kb-smoke .kb-smoke-layers,
+:root[data-kb-contrast='high'] .kb-glass-page > .kb-smoke .kb-smoke-motion {
   display: block;
 }
 

@@ -13,12 +13,13 @@
  * fetched. Once the video has failed (an error, or no first frame in `FIRST_FRAME_MS`), it is `failed` and not tried again until the next load of the page.
  *
  * One video (2.1). A single element, muted, looping, inline, never in the document, shared by every canvas, narrow or wide by the field's narrow query. A
- * canvas `subscribe`s with the layer it is drawn in (`PAGE_LAYER`, or a modal's `smokeLayer`, engine/ui/modal.tsx) and is told each frame's index as the
+ * canvas `subscribe`s with the layer it is drawn in (`PAGE_LAYER` for the page's own, `CHROME_LAYER` for every other) and is told each frame's index as the
  * video presents it: by requestVideoFrameCallback, or where the browser has none by an animation-frame loop that tells only a changed frame.
  *
- * What is held (2.6, glass/smoke-hold.ts). A subscriber whose layer is held is told nothing and keeps the last frame it drew; when the hold is let go it is
- * told the frame the video stands at. The video plays only while the document is shown, no full hold stands, and a subscriber that is not held is mounted;
- * it pauses otherwise and carries on from where it stood.
+ * What is held (2.6, glass/smoke-hold.ts, as the owner's answer to #1528 amended it). A subscriber whose layer is held is told it is held (`onHold`) and no frames, and
+ * hides itself: no visible canvas holds a frozen frame. A modal hold holds the page's layer alone; a full hold holds every layer. When the hold is let go it is told so
+ * and then the frame the video stands at, and fades in. The video plays only while the document is shown, no full hold stands, and a subscriber that is not held is
+ * mounted; it pauses otherwise and carries on from where it stood.
  */
 import type { FieldMotion } from '../types.ts';
 import { NARROW_QUERY } from './field.ts';
@@ -86,7 +87,7 @@ export const frameAt = (time: number, motion: FieldMotion): number => {
   return Math.floor(time * motion.fps + 1e-6) % frames;
 };
 
-interface Subscriber { readonly layer: string; readonly onFrame: (frame: number) => void; held: boolean }
+interface Subscriber { readonly layer: string; readonly onFrame: (frame: number) => void; readonly onHold: ((held: boolean) => void) | undefined; held: boolean }
 
 export interface HazeMotion {
   /** Asks for the loop for this field's `motion` at this Smoke level. Idempotent; a `still` answer is final until it is asked again with something else. */
@@ -98,8 +99,11 @@ export interface HazeMotion {
   video(): VideoLike | null;
   /** The loop in use (wide or narrow), once it is `ready`. */
   motion(): FieldMotion | null;
-  /** Tells `onFrame` the frame index each time the video presents one, unless `layer` is held; returns the way to stop. */
-  subscribe(layer: string, onFrame: (frame: number) => void): () => void;
+  /**
+   * Tells `onFrame` the frame index each time the video presents one, unless `layer` is held; returns the way to stop. `onHold`, where given, is told when the canvas
+   * becomes held (at once, if it is held when it subscribes) and when it is let go, which is just before it is told the frame the video stands at.
+   */
+  subscribe(layer: string, onFrame: (frame: number) => void, onHold?: (held: boolean) => void): () => void;
   /** Lets go of the video and of the page's holds and visibility, for good: a controller made for a test, or a page torn down. */
   dispose(): void;
 }
@@ -193,8 +197,10 @@ export function createHazeMotion(env: HazeMotionEnv): HazeMotion {
   function refresh() {
     for (const s of subs) {
       const held = isLayerHeld(s.layer);
-      const freed = s.held && !held;
+      const changed = s.held !== held;
+      const freed = changed && !held;
       s.held = held;
+      if (changed) s.onHold?.(held);
       if (freed && status === 'ready') announce(s);
     }
     sync();
@@ -267,9 +273,10 @@ export function createHazeMotion(env: HazeMotionEnv): HazeMotion {
     video: () => (status === 'ready' ? video : null),
     motion: () => (status === 'ready' ? chosen : null),
     dispose() { disposed = true; teardown(); set('still'); subs.clear(); stopHolds(); stopVisibility(); },
-    subscribe(layer, onFrame) {
-      const s: Subscriber = { layer, onFrame, held: isLayerHeld(layer) };
+    subscribe(layer, onFrame, onHold) {
+      const s: Subscriber = { layer, onFrame, onHold, held: isLayerHeld(layer) };
       subs.add(s);
+      if (s.held) onHold?.(true);
       if (status === 'ready' && !s.held) announce(s);
       sync();
       return () => { subs.delete(s); sync(); };

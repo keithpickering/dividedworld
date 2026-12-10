@@ -6,10 +6,10 @@
  *
  * The canvas is as large as the smoke it is in, and draws one region over all of it (motion-regions.ts keeps the book; motion-gl.ts draws it): the video
  * frame's field window, in this smoke's own place in the viewport, in the surface's recipe colors. Windows line up because each is given the same
- * window, offset by its own place, as the still masks are. Each frame the controller announces (as `PAGE_LAYER`, so a modal's hold freezes it, 2.6) it draws
- * the video's frame; between frames it draws again only while a region's colors fade (`animating`), never on a frame loop of its own. A window over glass (Float,
- * the Overlay's panel, the HUD's tab and drawer) draws one of its own, subscribed with the modal layer it is inside, if any, so a modal's panel keeps drawing
- * while the page behind it holds. The canvas says the frame it last drew on its element (`data-kb-motion-frame`), after every draw that went through, the announced frame or else the video's own at its time,, which e2e/haze-motion.spec.ts reads to say two
+ * window, offset by its own place, as the still masks are. Each frame the controller announces it draws the video's frame; between frames it draws again only while a
+ * region's colors fade (`animating`), never on a frame loop of its own. A window over glass (Float, the Overlay's panel, the HUD's tab and drawer) draws one of its own.
+ * What is held (2.6, amended by #1528): the page's canvas (`layer` `PAGE_LAYER`) under a modal hold, every canvas under a full one. A held canvas is told so (`HELD_MARK` on
+ * its window, which base.css hides) and draws nothing; let go, it is told the frame the video stands at and its window fades in over the screen duration. The canvas says the frame it last drew on its element (`data-kb-motion-frame`), after every draw that went through, the announced frame or else the video's own at its time,, which e2e/haze-motion.spec.ts reads to say two
  * canvases are in step and a held one drew nothing new.
  *
  * The canvas element is made here, in the effect, and not by React: a context that is let go is lost for good on its canvas (a canvas gives the same lost
@@ -24,7 +24,10 @@ import { frameAt } from './haze-motion.ts';
 import { useHazeMotion } from './haze-motion-react.tsx';
 import { createMotionGl, type MotionGl, type TopLight } from './motion-gl.ts';
 import { createRegionBook } from './motion-regions.ts';
-import { PAGE_LAYER } from './smoke-hold.ts';
+import { CHROME_LAYER } from './smoke-hold.ts';
+
+/** The window's mark while its canvas is held (base.css hides it, and its fade-in restarts when the mark goes). */
+export const HELD_MARK = 'data-kb-held';
 
 export interface MotionCanvasProps {
   readonly surface: GlassSurface;
@@ -37,13 +40,13 @@ export interface MotionCanvasProps {
   readonly view: { readonly width: number; readonly height: number };
   /** The top light's envelope; none below 600px. */
   readonly top?: TopLight | undefined;
-  /** The modal layer this canvas is inside, if any; the page's otherwise. */
+  /** The layer this canvas holds under (smoke-hold.ts): the page's own canvas says `PAGE_LAYER`, which a modal hold holds; any other, the default, is held by a full hold alone. */
   readonly layer?: string;
   /** False while the canvas cannot draw (no context, or a lost one), true when it can again: the smoke draws its still masks meanwhile. */
   readonly onLive?: (live: boolean) => void;
 }
 
-export function MotionCanvas({ surface, colors, layers, at, view, top, layer = PAGE_LAYER, onLive }: MotionCanvasProps) {
+export function MotionCanvas({ surface, colors, layers, at, view, top, layer = CHROME_LAYER, onLive }: MotionCanvasProps) {
   const controller = useHazeMotion();
   const holder = useRef<HTMLDivElement>(null);
   const book = useRef(createRegionBook());
@@ -114,6 +117,7 @@ export function MotionCanvas({ surface, colors, layers, at, view, top, layer = P
     const unmount = () => {
       stopFade();
       stopFrames?.(); stopFrames = null;
+      box.removeAttribute(HELD_MARK);
       stopBook?.(); stopBook = null;
       gl?.dispose(); gl = null;
       el?.remove(); el = null;
@@ -131,7 +135,7 @@ export function MotionCanvas({ surface, colors, layers, at, view, top, layer = P
         placeRegion();
         stopBook = book.current.subscribe(() => paint());
         /* Told the frame the video stands at, if it is ready and not held, which draws the first. */
-        stopFrames = controller.subscribe(layer, (frame) => paint(frame));
+        stopFrames = controller.subscribe(layer, (frame) => paint(frame), (held) => box.toggleAttribute(HELD_MARK, held));
         paint();
         return;
       }

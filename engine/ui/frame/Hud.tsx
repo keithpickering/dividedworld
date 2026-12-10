@@ -90,7 +90,7 @@ import { useAlertFeed } from '../alerts/useAlertFeed.ts';
 import { HUD_CLASS } from '../glass/place.ts';
 import { Seam } from '../glass/Seam.tsx';
 import { Smoke, useSurfaceStyle } from '../glass/Smoke.tsx';
-import { holdSmoke, SMOKE_LAYER_ATTR } from '../glass/smoke-hold.ts';
+import { holdSmoke } from '../glass/smoke-hold.ts';
 import { pageEscape } from '../glass/keys.ts';
 import { GLASS_NAV } from '../glass/nav.ts';
 import { useBoard } from '../glass/useBoard.ts';
@@ -437,9 +437,8 @@ export function Hud() {
    * The open hand covers the page behind its scrim, so it holds the haze as a modal does (glass/smoke-hold.ts): the page's canvas and the tab's stand still, and the
    * drawer's own, in the layer named here, keeps moving. Held through its exit too, which plays over the page. The hold takes no part in its focus or its inert.
    */
-  const handLayer = useId();
   const handShown = handOpen || drawerLeaving;
-  useLayoutEffect(() => (handShown ? holdSmoke({ kind: 'modal', layer: handLayer }) : undefined), [handShown, handLayer]);
+  useLayoutEffect(() => (handShown ? holdSmoke({ kind: 'modal' }) : undefined), [handShown]);
   /* The drawer's running play: the next run, and the unmount, stop it, so a superseded exit never clears the entrance that replaced it. */
   const drawerRun = useRef<Stop | null>(null);
   useLayoutEffect(() => () => { drawerRun.current?.(); drawerRun.current = null; }, []);
@@ -647,8 +646,8 @@ export function Hud() {
     <>
       {signedIn && modal && <div className="kb-hand-backdrop" aria-hidden="true" onPointerDown={dismiss} onContextMenu={ignoreAside} onAuxClick={ignoreAside} />}
       {signedIn && (
-        <div ref={drawer} id={drawerId} className="kb-glass kb-hand-drawer" role="dialog" {...(modal ? { 'aria-modal': true } : {})} aria-label="Your hand" {...{ [SMOKE_LAYER_ATTR]: handLayer }} tabIndex={-1} onKeyDown={trapTab} hidden={!handOpen && !drawerLeaving} {...(drawerLeaving && !handOpen ? { inert: true, 'aria-hidden': true, 'data-kb-exiting': '' } : {})} style={{ ...handCalm, '--kb-hand-lift-ms': feel ? `${feel.enter}ms` : '0ms', '--kb-hand-lift-ease': feel?.ease ?? 'ease' } as CSSProperties}>
-          <Smoke surface="hand" loop layer={handLayer}>
+        <div ref={drawer} id={drawerId} className="kb-glass kb-hand-drawer" role="dialog" {...(modal ? { 'aria-modal': true } : {})} aria-label="Your hand" tabIndex={-1} onKeyDown={trapTab} hidden={!handOpen && !drawerLeaving} {...(drawerLeaving && !handOpen ? { inert: true, 'aria-hidden': true, 'data-kb-exiting': '' } : {})} style={{ ...handCalm, '--kb-hand-lift-ms': feel ? `${feel.enter}ms` : '0ms', '--kb-hand-lift-ease': feel?.ease ?? 'ease' } as CSSProperties}>
+          <Smoke surface="hand" loop>
             <Hand
               held={player.cards} faces={faces} vendingHref={GLASS_NAV.vending}
               sealed={sealedRead.sealed}

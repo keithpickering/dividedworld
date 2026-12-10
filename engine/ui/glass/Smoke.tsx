@@ -71,14 +71,14 @@ export interface SmokeProps {
    */
   readonly loop?: boolean;
   /**
-   * The modal layer this smoke is drawn inside (engine/ui/modal.tsx `smokeLayer`), as its loop canvas subscribes to the frames (glass/haze-motion.ts): a canvas in a modal's own
-   * layer keeps drawing while the modal holds the page, and one in the page's (the default) holds still under it.
+   * The layer its loop canvas holds under (glass/smoke-hold.ts): `PAGE_LAYER` for the glass page's own smoke, which a modal hides (the page is bare ground behind it);
+   * left out, `CHROME_LAYER`, which a modal leaves playing and a full hold alone holds.
    */
   readonly layer?: string;
 }
 
-/** How long the loop takes to fade in over the still masks (base.css, `kb-motion-in`, 600ms), after which the masks are not drawn. */
-export const FADE_MS = 600;
+/** How long the loop takes to fade in over the still masks (base.css, `kb-motion-in`, the motion feel's screen duration, 400ms), after which the masks are not drawn. */
+export const FADE_MS = 400;
 
 /** The low preference draws a third of each layer's opacity. */
 const LOW = 1 / 3;

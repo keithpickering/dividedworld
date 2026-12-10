@@ -27,16 +27,17 @@ let box: { width: number; height: number };
 let observers: { cb: () => void }[];
 let lostOnMake: boolean;
 let announce: ((frame: number) => void)[];
+let holding: ((held: boolean) => void)[];
 
 const controller = {
   request: () => {}, status: () => 'ready', onStatus: () => () => {},
   video: () => ({ videoWidth: 8, videoHeight: 4 }), motion: () => motion,
-  subscribe: (_layer: string, cb: (frame: number) => void) => { announce.push(cb); return () => { announce = announce.filter((a) => a !== cb); }; },
+  subscribe: (_layer: string, cb: (frame: number) => void, onHold?: (held: boolean) => void) => { announce.push(cb); if (onHold) holding.push(onHold); return () => { announce = announce.filter((a) => a !== cb); if (onHold) holding = holding.filter((h) => h !== onHold); }; },
   dispose: () => {},
 } as unknown as HazeMotion;
 
 beforeEach(() => {
-  fakes = []; observers = []; announce = []; lostOnMake = false;
+  fakes = []; observers = []; announce = []; holding = []; lostOnMake = false;
   box = { width: 200, height: 100 };
   const made = new WeakMap<HTMLCanvasElement, FakeGl>();
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement, kind: string) {
@@ -59,6 +60,7 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 const draws = () => fakes.reduce((n, f) => n + f.counts.draws, 0);
 const live = () => fakes.filter((f) => !f.lost).length;
 const resize = (w: number, h: number) => act(() => { box = { width: w, height: h }; for (const o of observers) o.cb(); });
+const hold = (held: boolean) => act(() => { for (const h of [...holding]) h(held); });
 const tell = (frame = 0) => act(() => { for (const a of [...announce]) a(frame); });
 
 function canvas(props: Partial<Parameters<typeof MotionCanvas>[0]> = {}): ReactNode {
@@ -68,6 +70,19 @@ function canvas(props: Partial<Parameters<typeof MotionCanvas>[0]> = {}): ReactN
     </HazeMotionContext.Provider>
   );
 }
+
+describe('a held canvas is hidden, and fades in again when it is let go', () => {
+  it('marks its window held while the controller says it is held, and unmarked when it is let go, and the canvas stays (its context and size are kept)', () => {
+    const r = render(canvas());
+    const win = r.container.querySelector('.kb-smoke-motion')!;
+    expect(win.hasAttribute('data-kb-held'), 'before any hold').toBe(false);
+    hold(true);
+    expect(win.hasAttribute('data-kb-held'), 'held').toBe(true);
+    expect(live(), 'the context is kept while held').toBe(1);
+    hold(false);
+    expect(win.hasAttribute('data-kb-held'), 'let go').toBe(false);
+  });
+});
 
 describe('a canvas for each run of the window\'s effect', () => {
   it('survives StrictMode\'s second run: no throw, one live context, one canvas', () => {

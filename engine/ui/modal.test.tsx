@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { Modal } from './modal.tsx';
-import { isLayerHeld, PAGE_LAYER, SMOKE_LAYER_ATTR } from './glass/smoke-hold.ts';
+import { CHROME_LAYER, isLayerHeld, PAGE_LAYER } from './glass/smoke-hold.ts';
 
 afterEach(cleanup);
 
@@ -30,12 +30,10 @@ function Host({ onClose = () => {}, fallback }: { readonly onClose?: () => void;
 const opener = () => screen.getByRole('button', { name: 'Open it' });
 
 describe('the modal and the haze', () => {
-  test('names its smoke layer on its overlay, so a window hosted in it (a float) is not held under its own modal while the page is', async () => {
+  test('holds the page\'s canvas alone while it is open: every other window, a float hosted in it included, keeps playing', async () => {
     render(<Host />);
     await userEvent.click(opener());
-    const named = screen.getByRole('dialog').closest<HTMLElement>(`[${SMOKE_LAYER_ATTR}]`);
-    expect(named, 'an overlay that names its layer').not.toBeNull();
-    expect(isLayerHeld(named!.getAttribute(SMOKE_LAYER_ATTR)!), 'a window in the modal\'s layer is held').toBe(false);
+    expect(isLayerHeld(CHROME_LAYER), 'any other window').toBe(false);
     expect(isLayerHeld(PAGE_LAYER), 'the page is held').toBe(true);
   });
 });

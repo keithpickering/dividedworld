@@ -10,7 +10,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { Modal, useModalLayer } from '../modal.tsx';
 import { renderInWorld } from '../test-world.tsx';
 import { Overlay } from './Overlay.tsx';
-import { HELD, holdSmoke, isFullyHeld, isLayerHeld, PAGE_LAYER } from './smoke-hold.ts';
+import { CHROME_LAYER, HELD, holdSmoke, isFullyHeld, isLayerHeld, PAGE_LAYER } from './smoke-hold.ts';
 
 const held = () => document.documentElement.hasAttribute(HELD);
 
@@ -58,37 +58,34 @@ describe('which layer a hold holds', () => {
   const hold = (h?: Parameters<typeof holdSmoke>[0]) => { const f = holdSmoke(h); releases.push(f); return f; };
   afterEach(() => { for (const f of releases.splice(0)) f(); });
 
-  test('holds nothing with no hold, everything under a full hold, and all but the newest modal\'s own layer under modal holds', () => {
-    expect(isLayerHeld(PAGE_LAYER)).toBe(false);
-    const a = hold({ kind: 'modal', layer: 'a' });
-    expect([isLayerHeld(PAGE_LAYER), isLayerHeld('a'), isFullyHeld()]).toEqual([true, false, false]);
-    hold({ kind: 'modal', layer: 'b' });
-    expect([isLayerHeld('a'), isLayerHeld('b')]).toEqual([true, false]);
+  test('holds nothing with no hold, the page\'s canvas alone under modal holds (every other canvas keeps playing), and everything under a full hold', () => {
+    expect([isLayerHeld(PAGE_LAYER), isLayerHeld(CHROME_LAYER)]).toEqual([false, false]);
+    const a = hold({ kind: 'modal' });
+    expect([isLayerHeld(PAGE_LAYER), isLayerHeld(CHROME_LAYER), isFullyHeld()]).toEqual([true, false, false]);
+    hold({ kind: 'modal' });
+    expect([isLayerHeld(PAGE_LAYER), isLayerHeld(CHROME_LAYER)]).toEqual([true, false]);
     a();
-    expect([isLayerHeld('a'), isLayerHeld('b')]).toEqual([true, false]);
+    expect([isLayerHeld(PAGE_LAYER), isLayerHeld(CHROME_LAYER)]).toEqual([true, false]);
     hold();
-    expect([isLayerHeld('b'), isFullyHeld()]).toEqual([true, true]);
+    expect([isLayerHeld(CHROME_LAYER), isFullyHeld()]).toEqual([true, true]);
   });
 });
 
 describe('what a layer says it holds', () => {
-  function Probe({ smoke, seen }: { readonly smoke?: 'modal' | 'full'; readonly seen: { layer: string } }) {
+  function Probe({ smoke }: { readonly smoke?: 'modal' | 'full' }) {
     const l = useModalLayer({ onClose: () => {}, ...(smoke ? { smoke } : {}) });
-    seen.layer = l.smokeLayer;
     return <div ref={l.overlay}><div ref={l.box} tabIndex={-1} /></div>;
   }
-  const standing = (layer: string) => ({ full: isFullyHeld(), page: isLayerHeld(PAGE_LAYER), own: isLayerHeld(layer) });
+  const standing = () => ({ full: isFullyHeld(), page: isLayerHeld(PAGE_LAYER), other: isLayerHeld(CHROME_LAYER) });
 
-  test('useModalLayer holds as a modal by default, and names its own layer, which that hold leaves moving', () => {
-    const seen = { layer: '' };
-    render(<Probe seen={seen} />);
-    expect(standing(seen.layer)).toEqual({ full: false, page: true, own: false });
+  test('useModalLayer holds as a modal by default: the page\'s canvas is held and every other keeps moving', () => {
+    render(<Probe />);
+    expect(standing()).toEqual({ full: false, page: true, other: false });
   });
 
   test('useModalLayer({ smoke: \'full\' }) holds every layer', () => {
-    const seen = { layer: '' };
-    render(<Probe smoke="full" seen={seen} />);
-    expect(standing(seen.layer)).toEqual({ full: true, page: true, own: true });
+    render(<Probe smoke="full" />);
+    expect(standing()).toEqual({ full: true, page: true, other: true });
   });
 
   test('the glass\'s overlay passes its smoke through: a modal hold by default, a full one when it says so', async () => {

@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test as it } from 'node:test';
 import type { FieldMotion } from '../types.ts';
 import { av1CodecFor, browserEnv, createHazeMotion, IDLE_TIMEOUT_MS, isSoftwareRenderer, type HazeMotionEnv, type VideoLike } from './haze-motion.ts';
-import { holdSmoke, PAGE_LAYER } from './smoke-hold.ts';
+import { CHROME_LAYER, holdSmoke, PAGE_LAYER } from './smoke-hold.ts';
 
 const wide: FieldMotion = { src: '/wide.webm', seconds: 24, fps: 24, width: 1080, height: 1500, view: { width: 1440, height: 900 }, layers: [] };
 const narrow: FieldMotion = { ...wide, src: '/narrow.webm', width: 480, height: 800 };
@@ -447,21 +447,21 @@ describe('the frames a canvas is announced', () => {
     assert.equal(r.videos[0]!.currentTime, 4);
   });
 
-  it('pauses with only held subscribers: a modal over a page with no canvas inside it', () => {
+  it('pauses with only held subscribers: a modal over a page with no other canvas', () => {
     hz.subscribe(PAGE_LAYER, (f: number) => frames.page.push(f));
     r.videos[0]!.present(1);
     frames.page.length = 0;
-    hold({ kind: 'modal', layer: 'm1' });
+    hold({ kind: 'modal' });
     assert.equal(r.videos[0]!.paused, true);
     r.videos[0]!.present(2);
     assert.deepEqual(frames.page, []);
   });
 
-  it('under a modal hold, a canvas inside the modal is announced frames and the page\'s is not', () => {
+  it('under a modal hold, the page\'s canvas is held and every other canvas (the bar\'s, the HUD\'s, a window\'s, the modal\'s) is announced frames', () => {
     hz.subscribe(PAGE_LAYER, (f: number) => frames.page.push(f));
     r.videos[0]!.present(1);
-    const release = hold({ kind: 'modal', layer: 'm1' });
-    hz.subscribe('m1', (f: number) => frames.modal.push(f));
+    const release = hold({ kind: 'modal' });
+    hz.subscribe(CHROME_LAYER, (f: number) => frames.modal.push(f));
     frames.page.length = 0; frames.modal.length = 0;
     assert.equal(r.videos[0]!.paused, false);
     r.videos[0]!.present(2);
@@ -472,11 +472,11 @@ describe('the frames a canvas is announced', () => {
     assert.deepEqual(frames.page, [60]);
   });
 
-  it('a modal over a modal holds the first\'s canvas, and a full hold holds the modal\'s own', () => {
-    hz.subscribe('m1', (f: number) => frames.page.push(f));
-    hz.subscribe('m2', (f: number) => frames.modal.push(f));
-    hold({ kind: 'modal', layer: 'm1' });
-    hold({ kind: 'modal', layer: 'm2' });
+  it('a modal over a modal holds the page and no other canvas, and a full hold holds every canvas', () => {
+    hz.subscribe(PAGE_LAYER, (f: number) => frames.page.push(f));
+    hz.subscribe(CHROME_LAYER, (f: number) => frames.modal.push(f));
+    hold({ kind: 'modal' });
+    hold({ kind: 'modal' });
     frames.page.length = 0; frames.modal.length = 0;
     r.videos[0]!.present(1);
     assert.deepEqual([frames.page, frames.modal], [[], [24]]);
@@ -484,6 +484,27 @@ describe('the frames a canvas is announced', () => {
     r.videos[0]!.present(2);
     assert.deepEqual([frames.page, frames.modal], [[], [24]]);
     assert.equal(r.videos[0]!.paused, true);
+  });
+
+  it('a canvas is told when it is held and when it is let go, and one that subscribes while held is told it is held at once', () => {
+    const page: boolean[] = [];
+    const chrome: boolean[] = [];
+    hz.subscribe(PAGE_LAYER, () => {}, (h) => page.push(h));
+    hz.subscribe(CHROME_LAYER, () => {}, (h) => chrome.push(h));
+    const modal = hold({ kind: 'modal' });
+    assert.deepEqual([page, chrome], [[true], []]);
+    const full = hold({ kind: 'full' });
+    assert.deepEqual([page, chrome], [[true], [true]]);
+    full();
+    assert.deepEqual([page, chrome], [[true], [true, false]]);
+    modal();
+    assert.deepEqual([page, chrome], [[true, false], [true, false]]);
+    const late: boolean[] = [];
+    const again = hold({ kind: 'modal' });
+    hz.subscribe(PAGE_LAYER, () => {}, (h) => late.push(h));
+    assert.deepEqual(late, [true]);
+    again();
+    assert.deepEqual(late, [true, false]);
   });
 
   it('a canvas that lets go of the last on its frame leaves one chain of frame callbacks, not two', () => {
@@ -547,20 +568,19 @@ describe('the frames a canvas is announced', () => {
     assert.deepEqual(seen, [0]);
   });
 
-  it('holds let go out of order: a frozen canvas stays frozen until nothing holds it, then is told the frame the video stands at', () => {
-    const modalFrames: number[] = [];
-    hz.subscribe('m1', (f: number) => modalFrames.push(f));
-    hz.subscribe('m2', () => {});
-    const a = hold({ kind: 'modal', layer: 'm1' });
-    const b = hold({ kind: 'modal', layer: 'm2' });
-    modalFrames.length = 0;
+  it('holds let go out of order: a held canvas stays held until nothing holds it, then is told the frame the video stands at', () => {
+    const pageFrames: number[] = [];
+    hz.subscribe(PAGE_LAYER, (f: number) => pageFrames.push(f));
+    const a = hold({ kind: 'modal' });
+    const b = hold({ kind: 'full' });
+    pageFrames.length = 0;
     r.videos[0]!.present(2);
-    assert.deepEqual(modalFrames, []);
-    a();
-    r.videos[0]!.present(3);
-    assert.deepEqual(modalFrames, []);
+    assert.deepEqual(pageFrames, []);
     b();
-    assert.deepEqual(modalFrames, [72]);
+    r.videos[0]!.present(3);
+    assert.deepEqual(pageFrames, []);
+    a();
+    assert.deepEqual(pageFrames, [72]);
   });
 
   it('without requestVideoFrameCallback, reads currentTime on each animation frame and announces only a changed frame', () => {

@@ -6,8 +6,8 @@
  * its tiles go back to the compositor, #1505). The still masks stand still and are no compositor layers whether held or not (Smoke.tsx), so a hold has
  * nothing to pause or freeze in them. Holds nest; the mark stands until the last is let go.
  *
- * A hold says what it covers (`SmokeHold`): *full* for a layer that hides every window, *modal* (with the layer's own name) for one that is drawn on. The haze's
- * loop (glass/haze-motion.ts) reads which canvases are held (`isLayerHeld`), keeps each held canvas's last frame, and pauses its video under a full hold.
+ * A hold says what it covers (`SmokeHold`): *full* for a layer that hides every window, *modal* for one that is drawn on. The haze's loop (glass/haze-motion.ts)
+ * reads which canvases are held (`isLayerHeld`), tells each canvas when it is held and when it is let go, and pauses its video under a full hold.
  */
 /** The root's mark while the smoke is held. */
 export const HELD = 'data-kb-smoke-held';
@@ -15,32 +15,28 @@ export const HELD = 'data-kb-smoke-held';
 let holds = 0;
 
 /**
- * What a hold covers (the haze in motion design, 2.6). A *full* hold is a layer that hides every window (the pack opening, the Reveal): nothing is seen
- * moving, so every canvas holds and the loop's video pauses. A *modal* hold is a layer that covers the page but is itself drawn on: every canvas that is
- * not inside the modal's own `layer` holds its frame, and the video plays on for the canvases inside it. `layer` names the modal as a subscriber to the
- * loop (glass/haze-motion.ts) names the layer it belongs to; the page's is `PAGE_LAYER`. The still masks hold under either kind, as 2a's do.
+ * What a hold covers (the haze in motion design, 2.6, as the owner's answer to #1528 amended it). A *full* hold is a layer that hides every window (the pack
+ * opening, the Reveal): nothing is seen moving, so every canvas holds and the loop's video pauses. A *modal* hold is a layer that covers the page but is itself drawn
+ * on: the page is bare ground behind it (as 2a's is), so the page's canvas is held (hidden, drawing nothing), and every other canvas (the menu bar's, the HUD's,
+ * a popover's, a window dimmed under the scrim, the modal's own) is in view and keeps playing, the video with it. No visible canvas holds a frozen frame. When a
+ * hold ends, each canvas it held fades in at the video's current frame (haze-motion.ts `subscribe`'s `onHold`, MotionCanvas.tsx, base.css).
  */
-export type SmokeHold = { readonly kind: 'full' } | { readonly kind: 'modal'; readonly layer: string };
+export type SmokeHold = { readonly kind: 'full' } | { readonly kind: 'modal' };
 
-/** The layer of everything that is not inside a modal. */
+/** The layer of the page's own canvas: the one a modal hold holds. */
 export const PAGE_LAYER = 'page';
 
-/** The mark a modal's overlay carries with its layer's name, for a window drawn in the modal but not in its React tree (a float hosted beside its box) to find the layer by. */
-export const SMOKE_LAYER_ATTR = 'data-kb-smoke-layer';
+/** The layer of every other canvas: held only by a full hold. */
+export const CHROME_LAYER = 'chrome';
 
-/** The holds standing, oldest first. A modal's own layer is the newest modal hold's: a modal opened over another covers it. */
+/** The holds standing, oldest first. */
 const standing: SmokeHold[] = [];
 const changes = new Set<() => void>();
 
-/**
- * Whether a canvas on `layer` is held now: any full hold holds it; under modal holds it is held unless it is inside the newest modal's layer; with no hold
- * it is not held.
- */
+/** Whether a canvas on `layer` is held now: a full hold holds every canvas; a modal hold holds the page's alone; with no hold none is held. */
 export function isLayerHeld(layer: string): boolean {
   if (standing.length === 0) return false;
-  if (standing.some((h) => h.kind === 'full')) return true;
-  const top = standing[standing.length - 1] as { readonly layer: string };
-  return top.layer !== layer;
+  return standing.some((h) => h.kind === 'full') || layer === PAGE_LAYER;
 }
 
 /** Whether a full hold stands (the loop's video pauses then, whoever is subscribed). */

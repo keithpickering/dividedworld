@@ -129,7 +129,9 @@ describe('the haze\'s loop', () => {
   it('is laid over the whole smoke and fades in over the still masks', () => {
     expect(decl('.kb-smoke-motion', 'position')).toBe('absolute');
     expect(decl('.kb-smoke-motion', 'inset')).toBe('0');
-    expect(decl('.kb-smoke-motion', 'animation')).toBe('kb-motion-in 600ms ease-in-out both');
+    expect(decl('.kb-smoke-motion', 'animation')).toBe('kb-motion-in var(--kb-motion-screen, 400ms) var(--kb-motion-ease, ease-in-out) both');
+    /* A canvas held (a modal's page, a full hold's every one) is hidden and draws nothing; its fade starts again when the mark goes. */
+    expect(rule(".kb-smoke-motion[data-kb-held]")).toBe('visibility: hidden; animation: none; opacity: 0;');
     expect(css).toMatch(/@keyframes kb-motion-in \{\s*from \{ opacity: 0; \}\s*to \{ opacity: 1; \}/);
   });
 });

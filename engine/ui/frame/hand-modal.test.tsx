@@ -17,7 +17,7 @@ import { forgetBoard } from '../glass/back.ts';
 import { Frame } from './Frame.tsx';
 import { usePlay } from '../cards/play.tsx';
 import { ENGINE_DEFAULT_PRONOUNS } from '../../rules/pronouns.ts';
-import { isLayerHeld, PAGE_LAYER, SMOKE_LAYER_ATTR } from '../glass/smoke-hold.ts';
+import { CHROME_LAYER, isLayerHeld, PAGE_LAYER } from '../glass/smoke-hold.ts';
 
 /* jsdom has no WAAPI: Motion's `animate`, which glass/play.ts runs the cards' deal and gather with, is a stub that holds each run until a test settles it. */
 interface Run { readonly el: HTMLElement; readonly frames: Record<string, unknown[]>; readonly transition: { readonly duration?: number; readonly delay?: number } | undefined; settle: () => void; readonly stop: ReturnType<typeof vi.fn> }
@@ -229,17 +229,14 @@ describe('the peek while a compose is open', () => {
 });
 
 describe('the hand on the Main board, reopened while it gathers', () => {
-  test('it holds the haze under it as a modal does, with its own layer that keeps moving, and lets go when it closes', async () => {
+  test('it holds the haze under it as a modal does: the page\'s canvas alone, while the tab and the drawer keep moving, and lets go when it closes', async () => {
     setup();
     const hand = await handButton();
     expect(isLayerHeld(PAGE_LAYER), 'the page before the hand opens').toBe(false);
     await userEvent.click(hand);
-    const drawer = document.querySelector<HTMLElement>('.kb-hand-drawer')!;
-    const layer = drawer.getAttribute(SMOKE_LAYER_ATTR);
-    expect(layer, 'the drawer names its layer').toBeTruthy();
     expect(document.documentElement, 'the root is marked held').toHaveAttribute('data-kb-smoke-held');
-    expect(isLayerHeld(PAGE_LAYER), 'the page and the HUD\'s tab, held under the open hand').toBe(true);
-    expect(isLayerHeld(layer!), 'the drawer\'s own layer, which keeps moving').toBe(false);
+    expect(isLayerHeld(PAGE_LAYER), 'the page, held under the open hand').toBe(true);
+    expect(isLayerHeld(CHROME_LAYER), 'the HUD\'s tab and the drawer, which keep moving').toBe(false);
     await userEvent.click(hand);
     expect(isLayerHeld(PAGE_LAYER), 'the page after the hand closes').toBe(false);
     expect(document.documentElement).not.toHaveAttribute('data-kb-smoke-held');

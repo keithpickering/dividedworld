@@ -583,10 +583,10 @@ describe('still until the loop plays, then the loop (the haze in motion, 2.5)', 
       expect(layers(container), 'failed: the masks, at once').toHaveLength(3);
       await t.say('ready');
       expect(canvases(container)).toHaveLength(1);
-      /* 400ms into the first ready's 600 would have ended it; the restart has run 300 of its own. */
-      act(() => { vi.advanceTimersByTime(FADE_MS - 300); });
+      /* The first fade's timer would have ended at FADE_MS, 100ms ago by now; the restart has run FADE_MS - 100 of its own. */
+      act(() => { vi.advanceTimersByTime(FADE_MS - 100); });
       expect(layers(container), 'the first fade\'s timer did not end the second').toHaveLength(3);
-      act(() => { vi.advanceTimersByTime(300); });
+      act(() => { vi.advanceTimersByTime(100); });
       expect(layers(container), 'the second fade ends a whole FADE_MS after it began').toHaveLength(0);
     } finally { vi.useRealTimers(); }
   });

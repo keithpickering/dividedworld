@@ -137,12 +137,23 @@
 
 /*
  * The haze's loop (MotionCanvas.tsx) is laid over the smoke's masks and fades in over them. Smoke.tsx stops drawing the masks once the fade has
- * run (`FADE_MS`, 600ms: the two agree). The loop only plays where motion is not reduced, so no rule here turns the fade off.
+ * run (`FADE_MS`, 400ms, the screen duration where the feel defines none: the two agree). The loop only plays where motion is not reduced, so no rule here turns the fade off.
  */
 .kb-smoke-motion {
   position: absolute;
   inset: 0;
-  animation: kb-motion-in 600ms ease-in-out both;
+  animation: kb-motion-in var(--kb-motion-screen, 400ms) var(--kb-motion-ease, ease-in-out) both;
+}
+
+/*
+ * A canvas that is held (the page's under a modal, every one under a full hold; glass/smoke-hold.ts, MotionCanvas.tsx `HELD_MARK`) is hidden and draws nothing: no visible canvas
+ * holds a frozen frame (#1528). The page behind a modal is bare ground, as in 2a. The animation is off while held, so it starts again from nothing when the hold is let go, and
+ * the canvas fades in at the video's current frame over the screen duration, as it first fades in over the still masks.
+ */
+.kb-smoke-motion[data-kb-held] {
+  visibility: hidden;
+  animation: none;
+  opacity: 0;
 }
 
 .kb-smoke-motion > canvas {
@@ -171,6 +182,8 @@
  * rest of the page and the dialog came to on main (e2e/modal-layers.spec.ts), and a GPU whose tile memory was spent dropped whole tiles of the dialog and the menu bar
  * and brought them back. `visibility` keeps the elements, which stand still, so they are back as they were when the layer is gone, and the ground (the opaque fill the
  * page is legible on) stays. The modal's own window of the haze is not the page's and is not touched, nor is the menu bar's, which the overlay leaves in view and undimmed.
+ *
+ * smoke-layers-only: the loop's canvas is hidden by its own mark in the same hold (`.kb-smoke-motion[data-kb-held]`, above), which only the page's canvas gets under a modal.
  */
 :root[data-kb-smoke-held] .kb-glass-page .kb-smoke:not(.kb-glass-menu .kb-smoke) > .kb-smoke-layers,
 :root[data-kb-smoke-held] .kb-glass-page .kb-smoke:not(.kb-glass-menu .kb-smoke) > .kb-smoke-calm { visibility: hidden; }
