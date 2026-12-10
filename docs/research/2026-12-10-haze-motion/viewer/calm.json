@@ -1,0 +1,1 @@
+{"width": 1440, "height": 1586, "view": [1440, 720], "fps": 24.0, "frames": 576, "bands": [{"layer": 0, "src": [0, 398], "dst": 0}, {"layer": 1, "src": [0, 324], "dst": 398}, {"layer": 2, "src": [216, 504], "dst": 722}, {"layer": 3, "src": [360, 360], "dst": 1226}], "files": {"av1": {"file": "calm.av1.webm", "bytes": 785670}, "vp9": {"file": "calm.vp9.webm", "bytes": 1933195}}}
