@@ -286,7 +286,9 @@ export default function FanSiteToy({ width, height, random, clear, level: given,
     /* CSS keeps a press off a mushroom that is not pressable, but the handler is judged here as well. */
     if (e.button !== 0 || !m || !pressable(m, room.current) || m.body.mode === 'held' || isHeld(id)) return;
     e.preventDefault();
-    e.currentTarget.focus({ preventScroll: true });
+    /* Prevented, the press no longer focuses the button itself, so it is focused here; a pointer's focus shows no ring
+       (focusVisible is not yet in TypeScript's DOM types), and a key's still does (design, section 20). */
+    e.currentTarget.focus({ preventScroll: true, focusVisible: false } as FocusOptions);
     e.currentTarget.setPointerCapture?.(e.pointerId);
     lastDown.current = e.timeStamp;
     grabbed(e.pointerId, id, e.timeStamp);

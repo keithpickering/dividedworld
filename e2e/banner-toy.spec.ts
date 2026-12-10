@@ -254,6 +254,23 @@ test.describe('desk, holding a mushroom and the stray highlight (design, section
   });
 });
 
+test.describe('desk, the focus ring after a mouse press (design, section 20)', () => {
+  test.use({ reducedMotion: 'no-preference' });
+
+  test('a mouse press focuses the mushroom with no focus ring; Tab to it shows one', async ({ page }) => {
+    await fanSite(page, { width: 1440, height: 900 });
+    const m = mushroom(page).first();
+    await m.click();
+    await expect(m, 'a press focuses it, so a key can follow').toBeFocused();
+    expect(await m.evaluate((el) => el.matches(':focus-visible')), 'no ring after a mouse press').toBe(false);
+    expect(await m.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('none');
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Tab');
+    await expect(m).toBeFocused();
+    expect(await m.evaluate((el) => el.matches(':focus-visible')), 'a ring once a key moves focus to it').toBe(true);
+  });
+});
+
 test.describe('desk, no stray highlight without a mushroom (design, section 18)', () => {
   test.use({ reducedMotion: 'no-preference' });
 

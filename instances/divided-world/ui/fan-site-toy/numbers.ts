@@ -12,6 +12,8 @@ export const MAX_STEPS = 8;
 export const WALK = 3;
 export const GRAVITY = 14.7;
 export const JUMP = 8.57;
+/** The upward speed a bump gives a mushroom on the block's top (design, section 19): half a jump's, so it tops out LAUNCH² / (2 · GRAVITY) = 0.62 tiles up. */
+export const LAUNCH = JUMP / 2;
 /** The beat between falling out of a pit and coming back. */
 export const RESPAWN_MS = 700;
 /** The mushroom's box: narrower than its drawing (31.2 by 26 px, the 24 by 20 drawing at 1.3), as tall. */
