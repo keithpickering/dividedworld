@@ -29,3 +29,8 @@ is recorded the PR that builds it is like any other.
 
 The owner's words. "No worries, I think your behavior was more justified than the rule itself. We can probably adjust
 that rule slightly." and "Yes, open the PR with that wording, thanks." (the owner, 2026-11-28).
+
+Incident. Extended on 2026-12-10. A plan's acceptance tests are frozen once laid, and a test the build finds wrong
+becomes an amendment, or an empty one that removes it. Nothing red stops that PR, so the bullet says it waits on the
+owner: weakening a test must never pass by the coordinating session's merge alone
+(`docs/plans/2026-12-09-acceptance-tests-design.md`, sections 4 and 7).

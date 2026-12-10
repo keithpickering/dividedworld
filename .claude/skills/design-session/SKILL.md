@@ -60,6 +60,23 @@ who builds it (`docs/plans/2026-11-03-thin-orchestrator-design.md`):
 - `sonnet` where the task needs judgment inside what the plan decided: most tasks.
 - `inline` where briefing a subagent would cost more than the work: a few lines in one or two files.
 
+Each task also carries its acceptance (`docs/plans/2026-12-09-acceptance-tests-design.md`; CLAUDE.md, "Built means the
+plan's tests pass"), for every plan dated 2026-12-10 or later, one task to a `## Task` section:
+- A `Boundary:` line and a `Spec:` block for a task with tests, settled with the owner: the modules the acceptance tests
+  may reach, and what is public there (signatures, a table of inputs and outputs, invariants, error states). The
+  `Boundary:` line equals the pack manifest's boundary list for the task.
+- For a bug fix, a failing reproduction through the boundary where the bug is seen.
+- An `Acceptance:` line on every task: the test files it lays, or `Acceptance: by eye: <what the owner checks>` for a
+  visual task.
+- The test-writer: a fresh Sonnet subagent briefed with the plan's `Boundary:` lines and `Spec:` blocks alone, the
+  boundary's files as they stand on main, `[holds]` (a case that guards what already works, which passes on the base),
+  the rules `tools/check-acceptance.mjs` holds (boundary imports only, no mock of a repository module) and the pack's
+  shape. It writes the tests and the stubs they import, and reports every case the spec does not decide. Those cases go
+  to the owner and back into the spec, never into a guess.
+- The pack, `docs/plans/<date>-<slug>-acceptance/`: `manifest.json`, the files under `files/` and an empty
+  `amendments/`. The session reads the tests against the spec, shows the red run with
+  `node tools/check-acceptance-red.mjs --base origin/main <pack>`, and commits the pack with the plan.
+
 The plan's last section is `## Review focus`:
 one line for each risk the design can name but its tests cannot settle before the code exists (what the change does
 to Acts an instance already holds, a cost that grows with a busy instance, a path a second run, a retry or another
