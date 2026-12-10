@@ -678,3 +678,12 @@ test('a mushroom held on a block that a bump launches is no longer held: it hops
   expect(xOf(held), 'neither the quick release nor the click set it walking').toBe(x0);
   expect(yOf(held)).toBeCloseTo(y0, 6);
 });
+
+test('a pointer down focuses the mushroom it holds without asking for a focus ring, and does not scroll to it (design, section 20)', () => {
+  const m = walker();
+  const focus = vi.spyOn(m, 'focus');
+  down(m, 1000);
+  expect(document.activeElement).toBe(m);
+  expect(focus).toHaveBeenCalledWith({ preventScroll: true, focusVisible: false });
+  up(m, 1000 + TAP_MS - 1);
+});
