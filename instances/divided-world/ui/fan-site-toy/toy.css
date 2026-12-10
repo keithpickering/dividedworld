@@ -1,11 +1,20 @@
 /*
  * Fan Site's banner toy (Toy.tsx): the level along the banner's foot, the floating blocks over it, each mushroom (a button with nothing
  * of a button's look but its focus ring), the coin, and a sparkle where one was collected. Only a mushroom takes a press;
- * Toy.tsx gives it presses only while it stands or walks clear of the banner's own content.
+ * Toy.tsx gives it presses only while it stands or walks clear of the banner's own content. A press holds the mushroom from the moment it
+ * goes down and acts when it is let go, within a moment (design, section 18); so the mushroom takes none of the browser's touch handling, which
+ * would scroll or open a menu under a hold, and nothing in the toy is selected by a rapid run of presses beside it.
  */
 .kb-toy {
   position: absolute;
   inset: 0;
+}
+
+.kb-toy,
+.kb-toy * {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .kb-toy-level,
@@ -32,6 +41,8 @@
   border: 0;
   background: none;
   cursor: pointer;
+  /* A touch that starts here is a hold, not a scroll; one that starts anywhere else on the banner scrolls as before. */
+  touch-action: none;
   /* Above the floating blocks, so it is drawn in front of one it bumps. */
   z-index: 1;
 }

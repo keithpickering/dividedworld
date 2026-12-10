@@ -9,8 +9,11 @@
 import { solid, type Level } from './level.ts';
 import { BODY_H, BODY_W, GRAVITY, JUMP, MAX_STEPS, RESPAWN_MS, RISE_MS, STEP, WALK } from './numbers.ts';
 
-/** `perched`: on another mushroom's top, held there by world.ts until it bounces; a step of its own moves it not at all. */
-export type Mode = 'standing' | 'walking' | 'jumping' | 'falling' | 'gone' | 'rising' | 'perched';
+/**
+ * `perched`: on another mushroom's top, held there by world.ts until it bounces; a step of its own moves it not at all. `held`: a pointer or
+ * key is down on it, so it stays where it is, as a stander does, until let go.
+ */
+export type Mode = 'standing' | 'walking' | 'jumping' | 'falling' | 'gone' | 'rising' | 'perched' | 'held';
 export interface Body {
   readonly x: number;
   readonly y: number;
@@ -24,6 +27,8 @@ export interface Body {
   /** While rising out of a block: the height its foot stops at (the block's top), and the speed across it walks off at. */
   readonly riseTo?: number;
   readonly riseVx?: number;
+  /** While held: the speed across it goes back to when let go (0 for one that was standing). */
+  readonly resumeVx?: number;
 }
 export interface Bump { readonly col: number; readonly row: number }
 
@@ -53,6 +58,20 @@ export function press(b: Body, l: Level): Body {
   return b;
 }
 
+/** A pointer or key goes down on it: standing or walking, it is held where it is, remembering its speed; in any other mode, nothing (the same body). */
+export function grab(b: Body): Body {
+  if (b.mode !== 'standing' && b.mode !== 'walking') return b;
+  return { ...b, mode: 'held', vx: 0, resumeVx: b.vx };
+}
+
+/** The hold ends: a held body goes back to standing or to walking at its old speed, and when `tap` it is then pressed; any other body is the same one. */
+export function letGo(b: Body, l: Level, tap: boolean): Body {
+  if (b.mode !== 'held') return b;
+  const { resumeVx = 0, ...rest } = b;
+  const back: Body = resumeVx === 0 ? { ...rest, mode: 'standing', vx: 0 } : { ...rest, mode: 'walking', vx: resumeVx };
+  return tap ? press(back, l) : back;
+}
+
 /** The columns a span across covers. */
 function cols(x0: number, x1: number): number[] {
   const out: number[] = [];
@@ -75,7 +94,7 @@ export function tick(b: Body, l: Level): { body: Body; bumped: Bump | null } {
     const goneMs = b.goneMs + STEP * 1000;
     return { body: goneMs >= RESPAWN_MS ? start(l) : { ...b, goneMs }, bumped: null };
   }
-  if (b.mode === 'standing') return { body: b, bumped: null };
+  if (b.mode === 'standing' || b.mode === 'held') return { body: b, bumped: null };
   let { x, y, vx, vy } = b;
   let mode: Mode = b.mode;
   let bumped: Bump | null = null;
