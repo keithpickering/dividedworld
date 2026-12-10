@@ -55,8 +55,8 @@ export function rememberSplash(doc: Document, appearance: Appearance, storage: P
       motion: appearance.motion,
       tokens,
       /* applyAppearance has put the player's two colors on the root, or taken them off: the defaults stand for none. */
-      titlebarFrom: doc.documentElement.style.getPropertyValue('--kb-titlebar-from').trim() || defaults.from,
-      titlebarTo: doc.documentElement.style.getPropertyValue('--kb-titlebar-to').trim() || defaults.to,
+      titlebarFrom: doc.documentElement.style.getPropertyValue('--kb-titlebar-from').trim() || defaults.start,
+      titlebarTo: doc.documentElement.style.getPropertyValue('--kb-titlebar-to').trim() || defaults.end,
       /* The player's text size sits on the root (base.css); a size the reader would refuse is the default it would read back. */
       rem: remOf(parseFloat(style.fontSize)),
     };

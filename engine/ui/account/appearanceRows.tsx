@@ -226,15 +226,15 @@ export function TiltRow({ value, onChange }: { readonly value: Preferences['tilt
  * `aria-hidden` and `inert` so its Minimize button is neither announced nor a tab stop, and it takes the two colors from its own wrapper's custom
  * properties, so the page's bar stays as it is until a save is answered.
  */
-export function TitleBarRow({ from, to, onFrom, onTo, onDefault }: {
-  readonly from: string | null; readonly to: string | null;
+export function TitleBarRow({ start, end, onFrom, onTo, onDefault }: {
+  readonly start: string | null; readonly end: string | null;
   readonly onFrom: (v: string) => void; readonly onTo: (v: string) => void; readonly onDefault: () => void;
 }) {
   const id = useId();
   const title = useShownTitle();
-  const colors = () => { const d = titlebarDefaults(); return { from: from ?? d.from, to: to ?? d.to }; };
+  const colors = () => { const d = titlebarDefaults(); return { start: start ?? d.start, end: end ?? d.end }; };
   const [shown, setShown] = useState(colors);
-  useEffect(() => { setShown(colors()); }, [from, to]);
+  useEffect(() => { setShown(colors()); }, [start, end]);
   const left = useRef<HTMLInputElement>(null);
   const right = useRef<HTMLInputElement>(null);
   const latest = useRef({ onFrom, onTo });
@@ -249,7 +249,7 @@ export function TitleBarRow({ from, to, onFrom, onTo, onDefault }: {
     b.addEventListener('change', saveB);
     return () => { a.removeEventListener('change', saveA); b.removeEventListener('change', saveB); };
   }, []);
-  const spent = from === null && to === null;
+  const spent = start === null && end === null;
   return (
     <fieldset className="kb-acct-row">
       <legend className="kb-acct-row-legend"><h3 className="kb-acct-row-label">Title bar</h3></legend>
@@ -257,11 +257,11 @@ export function TitleBarRow({ from, to, onFrom, onTo, onDefault }: {
         <p className="kb-acct-row-sentence kb-acct-titlebar-sentence">The colors of the bar across the top of the board.</p>
         <div className="kb-acct-titlebar-fields">
           <label htmlFor={`${id}-from`} className="kb-acct-titlebar-label">Left</label>
-          <input ref={left} id={`${id}-from`} className="kb-acct-titlebar-color" type="color" value={shown.from} onChange={(e) => setShown((s) => ({ ...s, from: e.target.value }))} />
+          <input ref={left} id={`${id}-from`} className="kb-acct-titlebar-color" type="color" value={shown.start} onChange={(e) => setShown((s) => ({ ...s, start: e.target.value }))} />
           <label htmlFor={`${id}-to`} className="kb-acct-titlebar-label">Right</label>
-          <input ref={right} id={`${id}-to`} className="kb-acct-titlebar-color" type="color" value={shown.to} onChange={(e) => setShown((s) => ({ ...s, to: e.target.value }))} />
+          <input ref={right} id={`${id}-to`} className="kb-acct-titlebar-color" type="color" value={shown.end} onChange={(e) => setShown((s) => ({ ...s, end: e.target.value }))} />
         </div>
-        <div className="kb-acct-titlebar-preview" aria-hidden="true" inert style={{ '--kb-titlebar-from': shown.from, '--kb-titlebar-to': shown.to } as CSSProperties}>
+        <div className="kb-acct-titlebar-preview" aria-hidden="true" inert style={{ '--kb-titlebar-from': shown.start, '--kb-titlebar-to': shown.end } as CSSProperties}>
           <TitleBar title={title} active />
         </div>
         <ButtonRow><GlassButton aria-disabled={spent} onClick={() => { if (!spent) onDefault(); }}>Use the default colors</GlassButton></ButtonRow>

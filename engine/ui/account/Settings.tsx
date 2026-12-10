@@ -293,7 +293,7 @@ export function SettingsScreen({ doc }: { readonly doc?: ScreenDoc<AccountDoc> }
           {/* A theme alone and a mode alone, each its own save: choosing a theme keeps the player's mode, so the house theme returns them to it. */}
           <ThemeRow previewed value={prefs} onChange={(theme) => change({ theme })} />
           <ModeRow value={prefs} onChange={(mode) => change({ mode })} />
-          <TitleBarRow from={prefs.titlebarFrom} to={prefs.titlebarTo} onFrom={(v) => change({ titlebarFrom: v })} onTo={(v) => change({ titlebarTo: v })} onDefault={() => change({ titlebarDefault: true })} />
+          <TitleBarRow start={prefs.titlebarFrom} end={prefs.titlebarTo} onFrom={(v) => change({ titlebarFrom: v })} onTo={(v) => change({ titlebarTo: v })} onDefault={() => change({ titlebarDefault: true })} />
           {said}
           <p className="kb-acct-foot">Changes save as you make them.</p>
         </CalmRegion>

@@ -12,6 +12,6 @@ function token(doc: Document, name: string): string {
   return HEX.test(value) ? value : '';
 }
 
-export function titlebarDefaults(doc: Document = document): { readonly from: string; readonly to: string } {
-  return { from: token(doc, '--kb-titlebar-default-from'), to: token(doc, '--kb-titlebar-default-to') };
+export function titlebarDefaults(doc: Document = document): { readonly start: string; readonly end: string } {
+  return { start: token(doc, '--kb-titlebar-default-from'), end: token(doc, '--kb-titlebar-default-to') };
 }
