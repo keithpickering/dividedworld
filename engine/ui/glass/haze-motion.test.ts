@@ -158,6 +158,23 @@ describe('can it play', () => {
     assert.equal((await playing(r)).status(), 'ready');
   });
 
+  it('follows the player switching Motion at runtime: reduce to full loads the loop, full to reduce goes back to still', async () => {
+    const r = rig(); r.set.mark = 'reduce';
+    const hz = await playing(r);
+    assert.equal(hz.status(), 'still');
+    r.set.mark = 'full';
+    hz.request(motion, 'full');
+    await runIdle(r);
+    r.videos[0]?.decode();
+    await settle();
+    assert.equal(hz.status(), 'ready');
+    r.set.mark = 'reduce';
+    hz.request(motion, 'full');
+    await settle();
+    assert.equal(hz.status(), 'still');
+    assert.equal(hz.video(), null);
+  });
+
   it('plays at low, and stays still, never fetched, at off', async () => {
     assert.equal((await playing(rig(), 'low')).status(), 'ready');
     const r = rig();
@@ -487,6 +504,16 @@ describe('the frames a canvas is announced', () => {
     armed = true;
     r.videos[0]!.present(1);
     assert.deepEqual(frames.modal, [24]);
+  });
+
+  it('a canvas let go earlier in the same announcement is not told that frame', () => {
+    const told: string[] = [];
+    let stopB = () => {};
+    hz.subscribe(PAGE_LAYER, () => { told.push('a'); stopB(); });
+    stopB = hz.subscribe(PAGE_LAYER, () => { told.push('b'); });
+    told.length = 0;
+    r.videos[0]!.present(1);
+    assert.deepEqual(told, ['a']);
   });
 
   it('a canvas subscribed while the video loads is told the frame it stands at when it is ready', async () => {

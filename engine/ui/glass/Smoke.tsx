@@ -1,25 +1,27 @@
 /**
  * The glass's smoke: one field of clouds behind every glass surface (the glass polish design,
  * section 6; docs/plans/2026-10-30-glass-to-the-boards-plan.md, section 6, for what it replaced).
- * The field is the instance's (`GlassTheme.smoke.field`): each layer's noise and its drift. A
+ * The field is the instance's (`GlassTheme.smoke.field`): each layer's noise, its place and its loop. A
  * surface is a window onto it: it picks a recipe (`smoke.recipes`), which gives each layer a color
  * and an opacity, and draws each layer as an element whose `mask-image` is the layer's noise,
  * baked when the instance is built and decoded once for the whole page (field.ts), and whose `background-color` is the recipe's
  * color. The elements are laid over an opaque ground (`--kb-glass-ground`), so a page is legible
  * before the masks are decoded and when they never are.
  *
- * Windows line up. Each layer is as wide as the viewport (and its own drift travel more) and is
+ * The haze is still or it is a loop (docs/plans/2026-12-10-haze-motion-design.md, 2.3 and 2.5). The still masks are drawn first and stand still:
+ * they do not slide, they are not animated and they are not compositor layers, held or not. Where the device can play the field's loop
+ * (glass/haze-motion.ts, asked here with the field's `motion` and the player's Smoke level, and again when the player's Motion setting changes) the
+ * loop's canvas (MotionCanvas.tsx, the seam Tasks 7 and 8 fill) is laid over the masks when the controller says `ready` and fades in over them
+ * (base.css); once it has (`FADE_MS`) the masks are not drawn. If the loop later fails the masks are drawn again. Where it cannot play (no GPU, no
+ * AV1, reduced motion, no `motion` in the field) nothing changes: the still masks are the haze.
+ *
+ * Windows line up. Each layer is as wide as the viewport (and its own `drift.travel` more, the size the mask was baked at) and is
  * moved by minus its window's own place in the viewport, so the HUD's tab, the hand drawer, a glass
  * page and an overlay show the same clouds in the same place. A window's place is read when it
  * mounts, when the window resizes or scrolls, when its own box changes size (a drawer opening) and
  * when an overlay says it has placed itself (`FIELD_PLACED`). Inside a zoomed window (the HUD below
  * 1440px is drawn with CSS `zoom`) the layers are sized and moved in the window's own pixels, the
  * zoom taken from its box, so they are still the viewport's size and place on the screen.
- *
- * The drift is one clock. Each layer's animation starts at a negative delay of the time since the
- * page loaded (modulo its own run, there and back), so a window that mounts later is in phase with
- * one already drawn, and a crossing never restarts it: the delay is kept for a window's life. base.css
- * holds the keyframes and stops them under reduced motion, the device's or the player's override.
  *
  * Moving between surfaces keeps the elements and changes only their color, which base.css fades
  * over the motion feel's screen duration. A layer a recipe gives opacity 0 is still drawn, in
@@ -36,7 +38,7 @@
  * element that holds a surface's smoke and its text takes useSurfaceStyle's style, so every calm
  * on that text is drawn at the number tools/check-glass-contrast.mjs reads it at.
  */
-import { Fragment, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useKayfa } from '../context.tsx';
 import type { FieldLayer, GlassSurface, LayerColor, SmokeRecipe } from '../types.ts';
 import { useSmokeLevel } from '../appearance.ts';
@@ -44,7 +46,8 @@ import { surfaceCalm } from './apply.ts';
 import { CalmScope, useCalmRegions } from './Calm.tsx';
 import { FIELD_PLACED, useFieldEnv, useFieldMasks } from './field.ts';
 import { fixedAncestor, frameOf } from './smoke-frame.ts';
-import { driftOffset, smokeClock, useSmokeHeld } from './smoke-hold.ts';
+import { useHazeMotionStatus } from './haze-motion-react.tsx';
+import { MotionCanvas } from './MotionCanvas.tsx';
 
 /** The player's smoke preference (Settings, Accessibility). */
 export type SmokeLevel = 'full' | 'low' | 'off';
@@ -61,6 +64,9 @@ export interface SmokeProps {
   /** Wraps the smoke's own element in a hidden element of this class (the HUD's ground, which has a place and a shape of its own). */
   readonly holder?: string;
 }
+
+/** How long the loop takes to fade in over the still masks (base.css, `kb-motion-in`, 600ms), after which the masks are not drawn. */
+export const FADE_MS = 600;
 
 /** The low preference draws a third of each layer's opacity. */
 const LOW = 1 / 3;
@@ -130,22 +136,16 @@ export function Smoke({ surface, level: asked, children, holder }: SmokeProps) {
   const at = usePlacement(root, drawn);
   /* The regions standing on this smoke (Calm.tsx): one rect each, in the ground's color, between the layers and the page. */
   const calm = useCalmRegions(root, recipe !== undefined && level !== 'off');
-  /*
-   * The page's clock when each layer's element was first drawn, kept for that element's life: a crossing does not restart
-   * the drift. An element is drawn only once its mask has decoded, so the animation starts then, and the delay must be
-   * read then (a window that mounted earlier would otherwise start its layers out of phase with a later window's).
-   * A layer not drawn is forgotten, so one that comes back (smoke back from Off, a width class crossed) is read afresh.
-   */
-  const born = useRef(new Map<string, number>());
-  /*
-   * A held layer is drawn where the drift stood, with no animation and so no compositor layer of its own (smoke-hold.ts, #1505). When the hold ends the animation is drawn
-   * again from that frame: the births are read afresh, and the clock having stood still, the phase they give is the one the layer stood at.
-   */
-  const held = useSmokeHeld();
-  const wasHeld = useRef(false);
-  if (wasHeld.current && !held) born.current.clear();
-  wasHeld.current = held;
-  const clock = held ? smokeClock() : 0;
+  /* The loop (haze-motion.ts): asked for at this level, and followed. The masks stand under it while it fades in, and are not drawn once it has. */
+  const status = useHazeMotionStatus(field.motion, level, isNarrow);
+  const playing = drawn && status === 'ready';
+  const [faded, setFaded] = useState(false);
+  useEffect(() => {
+    if (!playing) { setFaded(false); return; }
+    const t = setTimeout(() => setFaded(true), FADE_MS);
+    return () => clearTimeout(t);
+  }, [playing]);
+  const stills = !(playing && faded);
   /* The layers in runs: those lit from the top stand together under the top light's envelope, in the field's order (the guard composites them in it). */
   const groups = layers.reduce<{ key: string; top: boolean; items: { layer: FieldLayer; i: number }[] }[]>((out, layer, i) => {
     const top = layer.lit === 'top';
@@ -156,22 +156,20 @@ export function Smoke({ surface, level: asked, children, holder }: SmokeProps) {
   }, []);
   const topLight = field.lights?.top;
   const scale = level === 'low' ? LOW : 1;
-  if (!recipe || level === 'off') born.current.clear();
   const smoke = (
     <div ref={root} className="kb-smoke" data-kb-surface={surface} aria-hidden="true">
       <div className="kb-smoke-ground" data-kb-ground="" style={{ background: 'var(--kb-glass-ground)' }} />
       {recipe && level !== 'off' ? (
         /* Marked drawn once every layer has its mask decoded, so a measurement of the smoke (e2e/glass-text.spec.ts) reads it and not the ground alone. */
         <div className="kb-smoke-layers" data-kb-smoke={surfaces[surface]} data-kb-drawn={layers.every((_, i) => urls[i]) ? '' : undefined}>
-          {groups.map((group, g) => {
+          {(stills ? groups : []).map((group, g) => {
             const els = group.items.map(({ layer, i }) => {
               const url = urls[i];
               const key = `${isNarrow ? 'n' : 'w'}${i}`;
-              if (!url) { born.current.delete(key); return null; }
-              if (!born.current.has(key)) born.current.set(key, smokeClock());
+              if (!url) return null;
               /* A recipe that names no color for this layer draws none of it: no ink, alpha 0. */
               const { color, opacity } = colors[i] ?? { color: undefined, opacity: 0 };
-              const { seconds, travel } = layer.drift;
+              const { travel } = layer.drift;
               const style = {
                 width: `${(env.view.width + travel) / at.zoom}px`,
                 height: `${env.view.height / at.zoom}px`,
@@ -179,11 +177,6 @@ export function Smoke({ surface, level: asked, children, holder }: SmokeProps) {
                 '--kb-field-ink': color,
                 '--kb-field-alpha': opacity * scale,
                 '--kb-field-mask': `url("${url}")`,
-                '--kb-field-seconds': `${seconds}s`,
-                '--kb-field-travel': `${travel / at.zoom}px`,
-                '--kb-field-delay': `-${born.current.get(key)! % (2 * seconds)}s`,
-                /* The frame a held layer stands at; base.css draws it only while the smoke is held. */
-                ...(held ? { '--kb-field-still': `translateX(${Math.round(-driftOffset(seconds, travel, clock) / at.zoom * 1000) / 1000 || 0}px)` } : {}),
                 /* A layer inside the top light's element is placed by that element; any other is placed by its own window's place. */
                 ...(group.top ? {} : { '--kb-field-x': `${-at.x}px`, '--kb-field-y': `${-at.y}px` }),
               } as CSSProperties;
@@ -192,7 +185,7 @@ export function Smoke({ surface, level: asked, children, holder }: SmokeProps) {
             if (!group.top) return <Fragment key={group.key}>{els}</Fragment>;
             /*
              * The layers lit from the top stand in one element the size of the field's window, in the viewport's coordinates, whose static
-             * envelope is the top light's across the width: the haze slides through a light that stays put. Below 600px the light spans
+             * envelope is the top light's across the width: the haze is shaped by a light that stays put. Below 600px the light spans
              * the width, so the element is given no place for its light and base.css draws no envelope. The first group's envelope is a
              * veil over the layers and not a mask on the group (`data-kb-veil`, base.css: a mask makes a render surface the haze pays for
              * every frame it drifts); a top group after a floor layer keeps the mask, which hides nothing but its own layers.
@@ -208,6 +201,7 @@ export function Smoke({ surface, level: asked, children, holder }: SmokeProps) {
           })}
         </div>
       ) : null}
+      {playing ? <MotionCanvas surface={surface} colors={colors.map((c) => ({ color: c.color, opacity: c.opacity * scale }))} /> : null}
       {recipe && level !== 'off' ? calm.entries.map((e) => <div key={e.id} ref={calm.refOf(e)} className="kb-smoke-calm" />) : null}
     </div>
   );

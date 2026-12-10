@@ -113,15 +113,24 @@ describe('the smoke\'s layers', () => {
   it('cross-fade their color over the motion feel\'s screen duration, 400ms and ease-in-out until the feel defines them', () => {
     expect(decl(layer, 'transition')).toBe('background-color var(--kb-motion-screen, 400ms) var(--kb-motion-ease, ease-in-out)');
   });
-  it('drift on their own layer, each by its own travel at its own pace, back and forth', () => {
-    expect(decl(layer, 'will-change')).toBe('transform');
-    expect(decl(layer, 'animation')).toBe('kb-field-drift var(--kb-field-seconds) ease-in-out var(--kb-field-delay, 0s) infinite alternate');
-    expect(css).toMatch(/@keyframes kb-field-drift \{\s*from \{ transform: translateX\(0\); \}\s*to \{ transform: translateX\(calc\(var\(--kb-field-travel\) \* -1\)\); \}/);
+  it('stand still, on no compositor layer of their own: no animation, no will-change, no drift keyframes', () => {
+    expect(decl(layer, 'animation')).toBeUndefined();
+    expect(decl(layer, 'will-change')).toBeUndefined();
+    expect(css).not.toMatch(/@keyframes kb-field-drift/);
   });
-  it('stop drifting and stop fading under the device\'s reduced motion unless the player chose full, and under the player\'s Off', () => {
-    const off = 'animation: none; transition: none; will-change: auto;';
-    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*:root:not\(\[data-kb-motion='full'\]\) \.kb-smoke-layer \{ animation: none; transition: none; will-change: auto; \}/);
+  it('stop fading under the device\'s reduced motion unless the player chose full, and under the player\'s Off', () => {
+    const off = 'transition: none;';
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*:root:not\(\[data-kb-motion='full'\]\) \.kb-smoke-layer \{ transition: none; \}/);
     expect(rule(`:root[data-kb-motion='reduce'] ${layer}`)).toBe(off);
+  });
+});
+
+describe('the haze\'s loop', () => {
+  it('is laid over the whole smoke and fades in over the still masks', () => {
+    expect(decl('.kb-smoke-motion', 'position')).toBe('absolute');
+    expect(decl('.kb-smoke-motion', 'inset')).toBe('0');
+    expect(decl('.kb-smoke-motion', 'animation')).toBe('kb-motion-in 600ms ease-in-out both');
+    expect(css).toMatch(/@keyframes kb-motion-in \{\s*from \{ opacity: 0; \}\s*to \{ opacity: 1; \}/);
   });
 });
 

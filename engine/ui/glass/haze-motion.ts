@@ -107,6 +107,8 @@ export interface HazeMotion {
 export function createHazeMotion(env: HazeMotionEnv): HazeMotion {
   let status: HazeMotionStatus = 'still';
   let chosen: FieldMotion | null = null;
+  /** What `chosen` was asked for: the loop and whether motion was reduced, so a change of the loop or of reduced motion starts the check again (a change of level alone does not). */
+  let chosenKey: string | null = null;
   let video: VideoLike | null = null;
   let token = 0;
   let stall: unknown = null;
@@ -161,7 +163,7 @@ export function createHazeMotion(env: HazeMotionEnv): HazeMotion {
     if (!video || !chosen) return;
     const frame = frameAt(video.currentTime, chosen);
     lastFrame = frame;
-    for (const s of only ? [only] : [...subs]) if (!s.held) s.onFrame(frame);
+    for (const s of only ? [only] : [...subs]) if (subs.has(s) && !s.held) s.onFrame(frame);
   }
 
   function startPump() {
@@ -205,6 +207,7 @@ export function createHazeMotion(env: HazeMotionEnv): HazeMotion {
     for (const f of stops.splice(0)) f();
     if (video) { video.pause(); video.src = ''; video = null; }
     chosen = null;
+    chosenKey = null;
     lastFrame = -1;
   }
 
@@ -214,7 +217,7 @@ export function createHazeMotion(env: HazeMotionEnv): HazeMotion {
   }
 
   async function load(m: FieldMotion, mine: number, key: string) {
-    if (!(await canPlay(m)) || mine !== token) { if (mine === token) { chosen = null; stillFor = key; set('still'); } return; }
+    if (!(await canPlay(m)) || mine !== token) { if (mine === token) { chosen = null; chosenKey = null; stillFor = key; set('still'); } return; }
     let v: VideoLike;
     try { v = env.createVideo(); } catch { fail(); return; }
     video = v;
@@ -248,12 +251,14 @@ export function createHazeMotion(env: HazeMotionEnv): HazeMotion {
         if (status !== 'still' || chosen) { teardown(); set('still'); }
         return;
       }
-      const key = `${m.src}|${level}`;
+      const key = `${m.src}|${level}|${reduced() ? 'reduced' : 'moving'}`;
       if (stillFor === key) return;
       stillFor = null;
-      if (chosen?.src === m.src) return;
+      const playKey = `${m.src}|${reduced() ? 'reduced' : 'moving'}`;
+      if (chosen && chosenKey === playKey) return;
       if (chosen || video) { teardown(); set('still'); }
       chosen = m;
+      chosenKey = playKey;
       const mine = ++token;
       env.idle(() => { if (mine === token) load(m, mine, key).catch(() => { if (mine === token) fail(); }); });
     },
