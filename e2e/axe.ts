@@ -20,6 +20,10 @@ import type { Page } from '@playwright/test';
 const axePath = createRequire(import.meta.url).resolve('axe-core/axe.min.js');
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const OBSTACLE = '[data-kb-obstacle]';
+/* The phone's toolbar, slid up out of the window by a scroll down (engine/ui/frame/Toolbar.tsx; a story that scrolls a post into view leaves it so). Its controls stand wholly above the
+   window's top, where a reader presses none of them, but axe's target-size rule still counts them as neighbors of whatever else has scrolled just above the window (the Divided logo, 22px
+   tall), and fails that for a crowding nobody can meet. Hidden like an obstacle for the forum's pass, its own bar's 1px sliver stays. The bar is held, shown, by e2e/toolbar.spec.ts and every unscrolled page here. */
+const SLID_AWAY = '.kb-tb[data-kb-tb-hidden] > *';
 
 interface Found { readonly id: string; readonly impact: string | null; readonly nodes: readonly { readonly target: unknown; readonly html: string }[] }
 
@@ -53,7 +57,7 @@ async function run(page: Page, context: unknown, off: readonly string[]): Promis
 export async function pageViolations(page: Page, within?: string): Promise<string[]> {
   await arm(page);
   /* The hiding is for this run alone: left on, the obstacles' pass would judge hidden nodes (axe skips them) and a spec's later steps would see them gone. */
-  const hide = await page.addStyleTag({ content: `${OBSTACLE} { visibility: hidden !important; }` });
+  const hide = await page.addStyleTag({ content: `${OBSTACLE}, ${SLID_AWAY} { visibility: hidden !important; }` });
   try {
     return await run(page, within ? { include: [[within]] } : null, []);
   } finally {
