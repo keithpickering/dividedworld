@@ -86,7 +86,7 @@
  * others: the failed count is the number of files that failed. The template is built once, before the pool, and its snapshots only when a selected
  * end-to-end file needs them. `--shard=i/n` runs the files at positions i, i+n, i+2n… of the one sorted list (the assertion files, then the end-to-end
  * files as `e2e/<file>`; shardOf, counting from 1), so every file is in exactly one shard and no list but the files on disk says which; no flag is shard
- * 1 of 1. A pattern then narrows the shard's files. `--report=<path>` writes `{ shard: { i, n }, files: [{ name, outcome, seconds }], calls }`, the summed
+ * 1 of 1. A pattern then narrows the shard's files. `--report=<path>` writes `{ shard: { i, n }, files: [{ name, outcome, error, seconds }], calls }` (`error` the first line of a failure's message, null when the file passed), the summed
  * function counts included, and `--gather=<dir>` reads every report in a directory and lists the files on disk: it fails unless every file is in
  * exactly one report and passed, every shard 1..n reported and agrees on n (gatherFailures), and every client read was called on the counts summed over
  * every report (coverageFailure). A split that drops a file, a file run twice and a shard that silently ran nothing are each red there. It touches no
@@ -900,9 +900,11 @@ async function main() {
    * fail (kept, with its URL, when KAYFABB_SQL_KEEP=failed and the file failed). Answers the result as a value, with the block of text the file prints
    * when it ends, so lines of files running together never interleave. The clone's name is the template's and the file's place in the run.
    */
+  /* The first non-empty line of a failure's message: what a report's `error` holds (null when the file passed). */
+  const firstLine = (message) => String(message).split('\n').find((l) => l.trim())?.trim() ?? '';
   const runFile = async (name, place, read) => {
     const block = (err, ms, extra = '') => `  ${err ? 'FAIL' : 'PASS'}  ${name}${ms === undefined ? '' : `  ${seconds(ms)}`}${err ? `\n        ${err.split('\n').join('\n        ')}` : ''}${extra}`;
-    if (read.why) return { name, outcome: 'failed', seconds: 0, calls: [], text: block(read.why) };
+    if (read.why) return { name, outcome: 'failed', error: firstLine(read.why), seconds: 0, calls: [], text: block(read.why) };
     const clone = `${template}_${place}`;
     const cloneUrl = withDatabase(url, clone);
     const began = Date.now();
@@ -931,7 +933,7 @@ async function main() {
       }
     }
     const ms = Date.now() - began;
-    return { name, outcome: err ? 'failed' : 'passed', seconds: Math.round(ms) / 1000, calls, text: block(err, ms, extra) };
+    return { name, outcome: err ? 'failed' : 'passed', error: err ? firstLine(err) : null, seconds: Math.round(ms) / 1000, calls, text: block(err, ms, extra) };
   };
   /* `begin;` on its own line before the file, so a file's line N is line N+1 of what psql reads and the `psql:<stdin>:N:` in an error means what it always did. */
   const runAssertion = async (sql, cloneUrl) => (await psqlAsync(cloneUrl, `begin;\n${sql}\nrollback;\n`)).error;
@@ -972,7 +974,7 @@ async function main() {
     const runItem = async ({ name, place, read }) => {
       let r;
       try { r = await runFile(name, place, read); } catch (err) {
-        r = { name, outcome: 'failed', seconds: 0, calls: [], text: `  FAIL  ${name}\n        the runner failed on this file: ${err?.stack ?? err}` };
+        r = { name, outcome: 'failed', error: firstLine(`the runner failed on this file: ${err?.message ?? err}`), seconds: 0, calls: [], text: `  FAIL  ${name}\n        the runner failed on this file: ${err?.stack ?? err}` };
       }
       console.log(r.text);
       return r;
@@ -982,7 +984,7 @@ async function main() {
     /* The report lists the files in the one list's order, however they were scheduled. */
     const results = selected.map((name) => [...pooledResults, ...aloneResults].find((r) => r.name === name));
     const failed = results.filter((r) => r.outcome !== 'passed').length;
-    const report = { shard: { i: shardI, n: shardN }, files: results.map((r) => ({ name: r.name, outcome: r.outcome, seconds: r.seconds })), calls: sumCalls(results.map((r) => r.calls)) };
+    const report = { shard: { i: shardI, n: shardN }, files: results.map((r) => ({ name: r.name, outcome: r.outcome, error: r.error, seconds: r.seconds })), calls: sumCalls(results.map((r) => r.calls)) };
     if (flags.has('report')) fs.writeFileSync(flags.get('report'), `${JSON.stringify(report, null, 1)}\n`);
 
     /* The files that ran, against the files on disk, and the client reads no test calls (a plpgsql body is checked only when it runs, so a

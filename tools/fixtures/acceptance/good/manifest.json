@@ -1,0 +1,11 @@
+{
+  "plan": "docs/plans/2026-01-01-demo-plan.md",
+  "boundary": { "1": ["src/level.ts"] },
+  "files": [
+    { "source": "files/src/level.acceptance.test.ts", "target": "src/level.acceptance.test.ts", "task": "1", "kind": "test" },
+    { "source": "files/e2e/flow.acceptance.spec.ts", "target": "e2e/flow.acceptance.spec.ts", "task": "1", "kind": "test" },
+    { "source": "files/supabase/tests/0042-thing.holds.acceptance.sql", "target": "supabase/tests/0042-thing.holds.acceptance.sql", "task": "1", "kind": "test" },
+    { "source": "files/src/level.ts", "target": "src/level.ts", "task": "1", "kind": "stub" },
+    { "source": "files/src/greet.txt.patch", "target": "src/greet.txt", "task": "1", "kind": "stub-patch" }
+  ]
+}

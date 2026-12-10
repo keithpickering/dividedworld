@@ -53,6 +53,15 @@ with the task it touched, so that gaps can be counted.
 - During tasks, run only the tests for the code changed. Run the full build (`npm run build`) once after all tasks and
   before the PR, again on any head after the final review, and otherwise only when CI disagrees.
 - Push to the designated branch after every task's commit, so a container restart loses only the task in progress.
+- **The plan's acceptance tests** (CLAUDE.md, "Built means the plan's tests pass"). Lay the pack in as the first commit:
+  `node tools/acceptance.mjs lay <pack>`. Never edit an acceptance test. One found wrong gets an amendment
+  (`amendments/<NN>-<test file's base name>`, its README line) and the build goes on; list each in the PR under
+  `Acceptance amendments`, since the PR then waits on the owner. Before marking the PR ready run `npm run mutate`, and
+  answer each survivor under `## Equivalent mutants` in the PR description, one line `path:line:column mutator: reason`
+  each, unless a new test kills it.
+  When the check refuses a run as too long (its PROBLEM line gives the estimate and the limit), list it in the PR as a
+  question to the owner: the owner either has the PR split, or merges it with the mutation check red, which only the
+  owner may do; `npm run mutate -- --limit-minutes N` runs it here with a higher limit.
 - Never merge, and touch no deployed database, bucket or connector.
 
 ## Review, inside this session
@@ -96,9 +105,10 @@ plan's tests have their red runs. The final review is for what neither of those 
 order:
 1. **The red runs show what they claim.** It reads each recorded red run and asks two things: did the test fail on its
    assertion, not on a missing module, function or fixture; and does it assert the effect a player or a caller sees,
-   not that a line of source is present. Where a red run does not show that, or a test has no recorded red run, break
-   that code in a scratch copy and run the suite; a test that stays green is a finding ("A guard that has never been
-   red is not known to work").
+   not that a line of source is present. It reads the acceptance job's run and each line under `## Equivalent mutants`,
+   asking of each whether the reason holds. Mutation testing does not reach SQL, so for SQL a changed function with no
+   recorded red run is broken by hand in a scratch copy and the suite run; a test that stays green is a finding ("A
+   guard that has never been red is not known to work").
 2. **What is already there.** What the change does to the Acts, characters, boards and jobs an instance already holds
    when it ships, and on a re-run, a retry or two runs at once. Every state a player can reach this way has its way out
    ("No player is ever stuck").
