@@ -25,10 +25,14 @@ import { fileURLToPath } from 'node:url';
 
 /* The canvas is MotionCanvas.test.tsx's; here it is a stand-in that says what its smoke is told (`onLive`) and draws its marked element. */
 const canvasLive = vi.hoisted(() => new Set<(on: boolean) => void>());
+/** What each render of the stand-in was given, in order. */
+const canvasProps = vi.hoisted(() => [] as Record<string, unknown>[]);
 vi.mock('./MotionCanvas.tsx', async () => {
   const { createElement, useEffect } = await import('react');
   return {
-    MotionCanvas: ({ surface, onLive }: { surface: string; onLive?: (on: boolean) => void }) => {
+    MotionCanvas: (props: { surface: string; onLive?: (on: boolean) => void }) => {
+      const { surface, onLive } = props;
+      canvasProps.push(props as unknown as Record<string, unknown>);
       useEffect(() => { if (!onLive) return undefined; canvasLive.add(onLive); return () => { canvasLive.delete(onLive); }; }, [onLive]);
       return createElement('div', { className: 'kb-smoke-motion', 'data-kb-motion-canvas': surface });
     },
@@ -668,5 +672,90 @@ describe('what a window listens to', () => {
     await act(async () => { container.querySelector('[data-testid="fixed"]')!.dispatchEvent(new Event('scroll')); });
     await flush();
     expect(spy).toHaveBeenCalled();
+  });
+});
+
+describe('what the smoke hands its loop canvas', () => {
+  const rig = (h: HazeMotion, node: ReactNode) => <KayfaProvider value={movingWorld}><HazeMotionContext.Provider value={h}>{node}</HazeMotionContext.Provider></KayfaProvider>;
+  const lastProps = () => canvasProps.at(-1) as { colors: { color: string; opacity: number }[]; layers: unknown[]; top?: unknown; layer?: string };
+  beforeEach(() => { canvasProps.length = 0; });
+
+  it('hands the recipe\'s colors at the player\'s level, as values: a third of each opacity at low, and the recipe\'s own at full', async () => {
+    const t = stand();
+    await t.say('ready');
+    const r = render(rig(t.controller, <Smoke surface="hud" level="low" loop />));
+    await ready();
+    expect(lastProps().colors.map((c) => c.color)).toEqual(['#8040ff', '#00e0ff', '#000000']);
+    expect(lastProps().colors.map((c) => c.opacity)).toEqual([1 / 3, 0.55 / 3, 0]);
+    r.rerender(rig(t.controller, <Smoke surface="hud" level="full" loop />));
+    await ready();
+    expect(lastProps().colors.map((c) => c.opacity), 'the level changed').toEqual([1, 0.55, 0]);
+    expect(lastProps().layers, 'the field\'s layers').toHaveLength(3);
+    expect(lastProps().top, 'the top light').toEqual(LIGHTS.top);
+  });
+
+  it('hands the same colors again to a render that changed none, so the canvas does not draw for it', async () => {
+    const t = stand();
+    await t.say('ready');
+    const r = render(rig(t.controller, <Smoke surface="hud" loop />));
+    await ready();
+    const first = lastProps().colors;
+    r.rerender(rig(t.controller, <Smoke surface="hud" loop />));
+    expect(lastProps().colors).toBe(first);
+  });
+
+  it('hands the narrow layers\' colors, as many as there are narrow layers, and no top light, below 600px', async () => {
+    narrow = true;
+    const t = stand();
+    await t.say('ready');
+    render(rig(t.controller, <Smoke surface="hand" loop />));
+    await ready();
+    expect(lastProps().layers, 'the narrow layers').toHaveLength(1);
+    expect(lastProps().colors, 'the recipe\'s first colors, one for each narrow layer').toEqual([{ color: '#00e0ff', opacity: 0.6 }]);
+    expect(lastProps().top).toBeUndefined();
+  });
+
+  it('names the layer it holds under only where the caller names one', async () => {
+    const t = stand();
+    await t.say('ready');
+    const r = render(rig(t.controller, <Smoke surface="hud" loop layer="page" />));
+    await ready();
+    expect(lastProps().layer).toBe('page');
+    r.rerender(rig(t.controller, <Smoke surface="hud" loop />));
+    await ready();
+    expect('layer' in lastProps(), 'a smoke with no layer').toBe(false);
+  });
+
+  it('keeps its still masks standing for the whole fade of a loop that was already playing when it mounted, then drops them where the canvas has not said it cannot draw', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const t = stand();
+      await t.say('ready');
+      const { container } = render(rig(t.controller, <Smoke surface="hud" loop />));
+      await ready();
+      expect(layers(container), 'the masks stand while the loop fades in').toHaveLength(3);
+      act(() => { vi.advanceTimersByTime(FADE_MS); });
+      expect(layers(container), 'and go when it has').toHaveLength(0);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('starts each loop\'s fade afresh, and trusts its canvas again, after the loop has stopped playing', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const t = stand();
+      const { container } = render(rig(t.controller, <Smoke surface="hud" loop />));
+      await ready();
+      await t.say('ready');
+      act(() => { vi.advanceTimersByTime(FADE_MS); });
+      expect(layers(container)).toHaveLength(0);
+      act(() => { for (const f of canvasLive) f(false); });
+      expect(layers(container), 'the canvas cannot draw').toHaveLength(3);
+      await t.say('loading');
+      act(() => { vi.advanceTimersByTime(FADE_MS * 2); });
+      await t.say('ready');
+      expect(layers(container), 'a loop that plays again fades in over the masks').toHaveLength(3);
+      act(() => { vi.advanceTimersByTime(FADE_MS); });
+      expect(layers(container), 'and its canvas is trusted again').toHaveLength(0);
+    } finally { vi.useRealTimers(); }
   });
 });

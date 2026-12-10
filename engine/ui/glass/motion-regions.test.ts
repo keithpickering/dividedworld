@@ -43,4 +43,33 @@ describe('the regions a haze canvas draws', () => {
     book.remove('r1');
     assert.equal(book.set(region('extra')), true);
   });
+  it('answers true for a region equal to the one held, and tells nobody', () => {
+    const book = createRegionBook();
+    book.set(region('a'));
+    let told = 0;
+    book.subscribe(() => { told++; });
+    assert.equal(book.set(region('a')), true);
+    assert.equal(told, 0);
+  });
+  it('tells the canvas when a region is taken away, and not when there was none', () => {
+    const book = createRegionBook();
+    book.set(region('a'));
+    let told = 0;
+    book.subscribe(() => { told++; });
+    book.remove('nope');
+    assert.equal(told, 0);
+    book.remove('a');
+    assert.equal(told, 1);
+  });
+  it('stops telling a listener that let go, and the others go on hearing', () => {
+    const book = createRegionBook();
+    let gone = 0; let kept = 0;
+    const stop = book.subscribe(() => { gone++; });
+    book.subscribe(() => { kept++; });
+    book.set(region('a'));
+    stop();
+    book.set(region('b'));
+    assert.equal(gone, 1);
+    assert.equal(kept, 2);
+  });
 });

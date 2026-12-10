@@ -11,7 +11,7 @@ import type { FieldLayer, FieldMotion } from '../types.ts';
 import { makeFakeGl, type FakeGl } from './fake-gl.ts';
 import type { HazeMotion } from './haze-motion.ts';
 import { HazeMotionContext } from './haze-motion-react.tsx';
-import { MotionCanvas } from './MotionCanvas.tsx';
+import { HELD_MARK, MotionCanvas } from './MotionCanvas.tsx';
 
 const motion: FieldMotion = {
   src: 'x', seconds: 1, fps: 1, width: 8, height: 4, view: { width: 8, height: 2 },
@@ -28,6 +28,13 @@ let observers: { cb: () => void }[];
 let lostOnMake: boolean;
 let announce: ((frame: number) => void)[];
 let holding: ((held: boolean) => void)[];
+/** Every call the draw made on a context, in order: the stand-in records what it was asked, so a test can say what a canvas was given. */
+let calls: { name: string; args: unknown[] }[];
+let throwOnDraw: boolean;
+let noContext: boolean;
+let getContextCalls: number;
+let watched: unknown[];
+let disconnected: number;
 
 const controller = {
   request: () => {}, status: () => 'ready', onStatus: () => () => {},
@@ -36,12 +43,28 @@ const controller = {
   dispose: () => {},
 } as unknown as HazeMotion;
 
+/** The context, with every method it is called through noted; a draw can be made to throw. */
+const recording = (gl: WebGLRenderingContext): WebGLRenderingContext => new Proxy(gl, {
+  get(target, prop) {
+    const v = (target as unknown as Record<string | symbol, unknown>)[prop];
+    if (typeof v !== 'function' || typeof prop !== 'string') return v;
+    return (...args: unknown[]) => {
+      calls.push({ name: prop, args });
+      if (prop === 'drawArrays' && throwOnDraw) throw new Error('the draw failed');
+      return (v as (...a: unknown[]) => unknown)(...args);
+    };
+  },
+});
+
 beforeEach(() => {
   fakes = []; observers = []; announce = []; holding = []; lostOnMake = false;
+  calls = []; throwOnDraw = false; noContext = false; getContextCalls = 0; watched = []; disconnected = 0;
   box = { width: 200, height: 100 };
   const made = new WeakMap<HTMLCanvasElement, FakeGl>();
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement, kind: string) {
     if (kind !== 'webgl') return null;
+    getContextCalls++;
+    if (noContext) return null;
     let f = made.get(this);
     if (!f) {
       f = makeFakeGl(this, () => ({ width: this.width, height: this.height }));
@@ -49,11 +72,11 @@ beforeEach(() => {
       fakes.push(f);
       if (lostOnMake) f.lost = true;
     }
-    return f.gl as unknown as RenderingContext;
+    return recording(f.gl) as unknown as RenderingContext;
   } as typeof HTMLCanvasElement.prototype.getContext);
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => box.width);
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(() => box.height);
-  vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { observers.push({ cb }); } observe() {} disconnect() {} unobserve() {} });
+  vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { observers.push({ cb }); } observe(el: unknown) { watched.push(el); } disconnect() { disconnected++; } unobserve() {} });
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
@@ -168,5 +191,258 @@ describe('no context without a size', () => {
     expect(r.container.querySelectorAll('canvas')).toHaveLength(0);
     resize(200, 100);
     expect(live(), 'live contexts when it has a size again').toBe(1);
+  });
+});
+
+/** What the draw was given for a uniform: each call's values, by the uniform's name. */
+const given = (fn: string, name: string) => calls.filter((c) => c.name === fn && (c.args[0] as { name: string } | null)?.name === name).map((c) => c.args.slice(1));
+const lastGiven = (fn: string, name: string) => given(fn, name).at(-1);
+const scissors = () => calls.filter((c) => c.name === 'scissor').map((c) => c.args);
+
+function controllerWith(over: Partial<Record<'video' | 'motion', () => unknown>>): HazeMotion {
+  return { ...controller, ...over } as unknown as HazeMotion;
+}
+const withController = (c: HazeMotion, props: Partial<Parameters<typeof MotionCanvas>[0]> = {}): ReactNode => (
+  <HazeMotionContext.Provider value={c}>
+    <MotionCanvas surface="settings" colors={colors} layers={layers} at={at} view={view} {...props} />
+  </HazeMotionContext.Provider>
+);
+
+describe('the region a canvas draws', () => {
+  it('draws once on a mount, the field\'s window in this smoke\'s place and zoom, over all of the canvas', () => {
+    render(canvas({ at: { x: 30, y: 10, zoom: 2 }, view: { width: 800, height: 600 } }));
+    expect(draws(), 'draws on a mount').toBe(1);
+    expect(lastGiven('uniform4f', 'u_win')).toEqual([-30, -10, 400, 300]);
+    expect(scissors().at(-1)).toEqual([0, 0, 200, 100]);
+  });
+
+  it('hands the top light over where the smoke has one, and none where it has none', () => {
+    render(canvas({ top: { at: 0.5, spread: 0.4 } }));
+    expect(lastGiven('uniform2f', 'u_top')).toEqual([0.5, 0.4]);
+    render(canvas());
+    expect(lastGiven('uniform2f', 'u_top')).toEqual([0, 1]);
+  });
+
+  it('draws again, in the new place, when the smoke moves, and again for new colors; and the same place and colors draw nothing', () => {
+    const r = render(canvas());
+    const before = draws();
+    r.rerender(canvas({ at: { x: 5, y: 7, zoom: 1 } }));
+    expect(draws() - before, 'draws for a move').toBe(1);
+    expect(lastGiven('uniform4f', 'u_win')).toEqual([-5, -7, 8, 2]);
+    r.rerender(canvas({ at: { x: 5, y: 7, zoom: 1 }, colors: [{ color: '#0000ff', opacity: 1 }, colors[1]!] }));
+    expect(draws() - before, 'draws for new colors').toBe(2);
+    r.rerender(canvas({ at: { x: 5, y: 7, zoom: 1 }, colors: [{ color: '#0000ff', opacity: 1 }, colors[1]!] }));
+    expect(draws() - before, 'draws for nothing').toBe(2);
+    r.rerender(canvas({ at: { x: 5, y: 7, zoom: 1 }, view: { width: 16, height: 4 }, colors: [{ color: '#0000ff', opacity: 1 }, colors[1]!] }));
+    expect(lastGiven('uniform4f', 'u_win')).toEqual([-5, -7, 16, 4]);
+  });
+
+  it('draws the new size for a resize, over all of the new canvas, and sizes each side by itself', () => {
+    const r = render(canvas());
+    const el = r.container.querySelector('canvas')!;
+    resize(300, 150);
+    expect(scissors().at(-1)).toEqual([0, 0, 300, 150]);
+    resize(300, 120);
+    expect([el.width, el.height], 'height alone').toEqual([300, 120]);
+    resize(250, 120);
+    expect([el.width, el.height], 'width alone').toEqual([250, 120]);
+  });
+
+  it('leaves the canvas\'s size alone, and draws it again, when the observer fires for a size it already has', () => {
+    const r = render(canvas());
+    const el = r.container.querySelector('canvas')!;
+    const widths = vi.spyOn(HTMLCanvasElement.prototype, 'width', 'set');
+    const heights = vi.spyOn(HTMLCanvasElement.prototype, 'height', 'set');
+    const before = draws();
+    resize(200, 100);
+    expect(widths, 'width assigned').not.toHaveBeenCalled();
+    expect(heights, 'height assigned').not.toHaveBeenCalled();
+    expect(draws() - before, 'draws for a resize with no change of size').toBe(1);
+    expect(el.width).toBe(200);
+  });
+
+  it('classes the canvas it makes, and says the frame it is announced', () => {
+    const r = render(canvas());
+    const el = r.container.querySelector('canvas')!;
+    expect(el.className).toBe('kb-smoke-motion-canvas');
+    const before = draws();
+    tell(3);
+    expect(draws() - before, 'a draw for an announced frame').toBe(1);
+    expect(el.getAttribute('data-kb-motion-frame')).toBe('3');
+  });
+});
+
+describe('what a canvas watches', () => {
+  it('watches its window, and lets go of it when the effect ends', () => {
+    const r = render(canvas());
+    expect(watched).toEqual([r.container.querySelector('.kb-smoke-motion')]);
+    expect(disconnected).toBe(0);
+    r.unmount();
+    expect(disconnected).toBe(1);
+  });
+
+  it('draws and ends without a resize observer, where the browser has none', () => {
+    vi.stubGlobal('ResizeObserver', undefined);
+    let r!: ReturnType<typeof render>;
+    expect(() => { r = render(canvas()); }).not.toThrow();
+    expect(r.container.querySelectorAll('canvas')).toHaveLength(1);
+    expect(() => r.unmount()).not.toThrow();
+  });
+
+  it('draws again for a new loop, and not for a render that changed nothing', () => {
+    let m = motion;
+    const c = controllerWith({ motion: () => m });
+    const r = render(withController(c));
+    const before = draws();
+    r.rerender(withController(c));
+    expect(draws() - before, 'draws for nothing').toBe(0);
+    m = { ...motion };
+    r.rerender(withController(c));
+    expect(draws() - before, 'draws for a new loop').toBe(1);
+  });
+
+  it('draws nothing for a render before the loop has anything to draw, then draws what is announced', () => {
+    let ready = false;
+    const c = controllerWith({ video: () => (ready ? { videoWidth: 8, videoHeight: 4 } : null) });
+    const onLive = vi.fn();
+    const r = render(withController(c, { onLive }));
+    expect(draws(), 'no video').toBe(0);
+    ready = true;
+    r.rerender(withController(c, { onLive }));
+    expect(draws(), 'a render with nothing changed draws nothing').toBe(0);
+    tell(0);
+    expect(draws()).toBe(1);
+    expect(onLive.mock.calls, 'a canvas with no frame yet is not a canvas that cannot draw').toEqual([[true]]);
+  });
+
+  it('draws nothing, and does not give up the canvas, while the loop is not there', () => {
+    const onLive = vi.fn();
+    const noVideo = render(withController(controllerWith({ video: () => null }), { onLive }));
+    expect(draws()).toBe(0);
+    expect(noVideo.container.querySelectorAll('canvas')).toHaveLength(1);
+    noVideo.unmount();
+    const noMotion = render(withController(controllerWith({ motion: () => null }), { onLive }));
+    expect(draws()).toBe(0);
+    expect(noMotion.container.querySelectorAll('canvas')).toHaveLength(1);
+    expect(onLive.mock.calls).toEqual([[true], [true]]);
+  });
+});
+
+describe('a fade between colors', () => {
+  let rafs: Map<number, () => void>;
+  let cancels: unknown[];
+  beforeEach(() => {
+    rafs = new Map(); cancels = [];
+    let n = 0;
+    vi.stubGlobal('requestAnimationFrame', (cb: () => void) => { rafs.set(++n, cb); return n; });
+    vi.stubGlobal('cancelAnimationFrame', (id: unknown) => { cancels.push(id); rafs.delete(id as number); });
+  });
+  const blue = [{ color: '#0000ff', opacity: 1 }, colors[1]!];
+  const runFrame = () => act(() => { const [id, cb] = [...rafs][0]!; rafs.delete(id); cb(); });
+
+  it('asks for no frame of its own while nothing fades, and draws one frame at a time while colors cross', () => {
+    const r = render(canvas());
+    expect(rafs.size, 'no fade at a mount').toBe(0);
+    const before = draws();
+    r.rerender(canvas({ colors: blue }));
+    expect(rafs.size, 'a frame asked for').toBe(1);
+    runFrame();
+    expect(draws() - before, 'a draw for the colors and one for the frame').toBe(2);
+    expect(rafs.size, 'still crossing').toBe(1);
+  });
+
+  it('lets go of the frame it asked for when its context is lost', () => {
+    const r = render(canvas());
+    r.rerender(canvas({ colors: blue }));
+    const asked = [...rafs.keys()];
+    act(() => { fakes[0]!.lose(); });
+    expect(cancels, 'lost mid-fade').toEqual(asked);
+    expect(rafs.size).toBe(0);
+  });
+
+  it('lets go of the frame it asked for when its window loses its size, and when it ends, and has none to let go of otherwise', () => {
+    const r = render(canvas());
+    r.rerender(canvas({ colors: blue }));
+    const asked = [...rafs.keys()];
+    expect(asked).toHaveLength(1);
+    resize(0, 0);
+    expect(cancels, 'a window with no size').toEqual(asked);
+    cancels = [];
+    resize(200, 100);
+    expect(rafs.size, 'a new canvas, no fade').toBe(0);
+    r.unmount();
+    expect(cancels, 'nothing was fading').toEqual([]);
+  });
+});
+
+describe('a window that cannot draw', () => {
+  it('says it can draw once it has a context, and says nothing more for a loss told twice', () => {
+    const onLive = vi.fn();
+    const r = render(canvas({ onLive }));
+    expect(onLive.mock.calls).toEqual([[true]]);
+    const el = r.container.querySelector('canvas')!;
+    act(() => { el.dispatchEvent(new Event('webglcontextlost', { cancelable: true })); });
+    act(() => { el.dispatchEvent(new Event('webglcontextlost', { cancelable: true })); });
+    expect(onLive.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it('lets the canvas go and tries no more, where the browser gives no context', () => {
+    noContext = true;
+    const onLive = vi.fn();
+    const r = render(canvas({ onLive }));
+    expect(onLive.mock.calls).toEqual([[false]]);
+    expect(r.container.querySelectorAll('canvas'), 'canvases left').toHaveLength(0);
+    expect(getContextCalls).toBe(1);
+    resize(300, 150);
+    resize(0, 0);
+    resize(200, 100);
+    expect(getContextCalls, 'asked again').toBe(1);
+  });
+
+  it('lets the canvas go, says so and tries no more, where a draw throws', () => {
+    throwOnDraw = true;
+    const onLive = vi.fn();
+    const r = render(canvas({ onLive }));
+    expect(onLive).toHaveBeenLastCalledWith(false);
+    expect(r.container.querySelectorAll('canvas'), 'canvases left').toHaveLength(0);
+    expect(live(), 'live contexts').toBe(0);
+    resize(300, 150);
+    expect(fakes, 'contexts made after the failure').toHaveLength(1);
+  });
+});
+
+describe('a window with half a size', () => {
+  it('makes no canvas for a window with a width and no height, nor a height and no width', () => {
+    box = { width: 200, height: 0 };
+    const r = render(canvas());
+    expect(fakes).toHaveLength(0);
+    resize(0, 100);
+    expect(fakes).toHaveLength(0);
+    expect(r.container.querySelectorAll('canvas')).toHaveLength(0);
+    resize(200, 100);
+    expect(fakes).toHaveLength(1);
+    resize(200, 0);
+    expect(r.container.querySelectorAll('canvas'), 'a window that lost its height').toHaveLength(0);
+  });
+
+  it('names the mark base.css hides a held window by', () => {
+    expect(HELD_MARK).toBe('data-kb-held');
+  });
+
+  it('is drawn at the size it comes back to, over all of the new canvas, when it had none for a while', () => {
+    const r = render(canvas());
+    resize(0, 0);
+    resize(300, 150);
+    expect(r.container.querySelectorAll('canvas')).toHaveLength(1);
+    expect(scissors().at(-1), 'the first draw of the new canvas').toEqual([0, 0, 300, 150]);
+  });
+
+  it('is no longer held once it loses its canvas', () => {
+    const r = render(canvas());
+    const win = r.container.querySelector('.kb-smoke-motion')!;
+    hold(true);
+    expect(win.hasAttribute('data-kb-held')).toBe(true);
+    resize(0, 0);
+    expect(win.hasAttribute('data-kb-held'), 'held with no canvas').toBe(false);
   });
 });

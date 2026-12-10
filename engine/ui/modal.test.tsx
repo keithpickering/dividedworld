@@ -3,8 +3,15 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { Modal } from './modal.tsx';
-import { CHROME_LAYER, isLayerHeld, PAGE_LAYER } from './glass/smoke-hold.ts';
+import { Modal, useModalLayer } from './modal.tsx';
+import { CHROME_LAYER, isFullyHeld, isLayerHeld, PAGE_LAYER } from './glass/smoke-hold.ts';
+
+/* What was held of the haze, as each hold was asked for: smoke-hold.ts itself runs as it is, and the kind of a hold is what its readers (isLayerHeld, isFullyHeld) tell a modal's from a full one's by. */
+const holdsAsked = vi.hoisted(() => [] as unknown[]);
+vi.mock('./glass/smoke-hold.ts', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./glass/smoke-hold.ts')>();
+  return { ...real, holdSmoke: (hold?: unknown) => { holdsAsked.push(hold); return real.holdSmoke(hold as never); } };
+});
 
 afterEach(cleanup);
 
@@ -35,6 +42,26 @@ describe('the modal and the haze', () => {
     await userEvent.click(opener());
     expect(isLayerHeld(CHROME_LAYER), 'any other window').toBe(false);
     expect(isLayerHeld(PAGE_LAYER), 'the page is held').toBe(true);
+  });
+
+  test('asks for a modal hold, and for a full one where its layer says it hides every window, and follows the layer when that changes', () => {
+    function Layer({ smoke }: { readonly smoke?: 'modal' | 'full' }) {
+      const layer = useModalLayer({ onClose: () => {}, ...(smoke ? { smoke } : {}) });
+      return <div ref={layer.overlay}><div ref={layer.box} role="dialog" aria-label="Layer"><button type="button" ref={layer.closeButton}>Close</button></div></div>;
+    }
+    const asked = holdsAsked.length;
+    const r = render(<Layer />);
+    expect(holdsAsked.slice(asked), 'the default').toEqual([{ kind: 'modal' }]);
+    expect(isFullyHeld()).toBe(false);
+    r.rerender(<Layer smoke="full" />);
+    expect(holdsAsked.slice(asked), 'a layer that went full').toEqual([{ kind: 'modal' }, { kind: 'full' }]);
+    expect(isFullyHeld(), 'the full hold stands').toBe(true);
+    expect(isLayerHeld(CHROME_LAYER), 'under a full hold every canvas is held').toBe(true);
+    r.rerender(<Layer smoke="modal" />);
+    expect(isFullyHeld(), 'a layer that went back to a modal').toBe(false);
+    expect(isLayerHeld(CHROME_LAYER)).toBe(false);
+    r.unmount();
+    expect(isLayerHeld(PAGE_LAYER), 'nothing held once it is gone').toBe(false);
   });
 });
 
