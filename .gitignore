@@ -28,6 +28,7 @@ supabase/.temp/
 # Hot Box's scene is a Blender file, changed by hand past what its script built (the same README)
 !instances/divided-world/ui/cards/hot-box/scene.blend
 !instances/divided-world/ui/gear/*/model.blend
+!instances/divided-world/ui/trophies/season/model.blend
 !docs/research/2026-11-23-gear-renders/*.blend
 # The owner's gift box, as supplied (docs/research/2026-12-05-present-renders/README.md)
 !docs/research/2026-12-05-present-renders/*.blend
