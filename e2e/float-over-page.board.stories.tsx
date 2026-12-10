@@ -8,6 +8,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useRef, useState } from 'react';
 import { playerWorld } from '../engine/ui/story.tsx';
 import { Float } from '../engine/ui/glass/Float.tsx';
+import { HazeLoop } from '../engine/ui/glass/haze-motion-react.tsx';
 import { Page } from '../engine/ui/glass/Page.tsx';
 import { PageHead } from '../engine/ui/glass/PageHead.tsx';
 
@@ -18,6 +19,8 @@ function Over() {
   const [open, setOpen] = useState(false);
   return (
     <Page surface="settings">
+      {/* The app's shell asks for the loop once (web/src/App.tsx); a story has no app around it. */}
+      <HazeLoop />
       <PageHead title="A page under a popover" lead="A button opens a popover over the right of this page." />
       <button ref={anchor} type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? 'Close the popover' : 'Open the popover'}</button>
       <p data-kb-under="" style={{ font: 'var(--kb-glass-type-body)', fontSize: 28, lineHeight: '36px', color: 'var(--kb-glass-text)' }}>{WORDS}</p>

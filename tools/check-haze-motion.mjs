@@ -20,9 +20,9 @@
  * 4. the draw (engine/ui/glass/motion-gl.ts) does not clamp each layer's alpha at its cap. The loop is encoded lossy and overshoots a cap at a sharp edge, so the clamp
  *    is in the draw and nowhere else. The signature is textual, as engine/ui/glass/haze.test.ts reads haze.ts's last statement (`min(u_max, ...)`), and it is read
  *    from the code, never from a comment or an ordinary string: comments are stripped first (`//` and `/* *\/`, in the TypeScript and in the GLSL inside its
- *    template strings). The fragment shader (a template string) must hold `min(texture2D(...).r, u_cap)` on the sampled alpha and `uniform float u_cap;`, and the
- *    TypeScript outside every string must set it, `gl.uniform1f(u.cap, layers[i]?.max ...)`, from the layer's `max`. A restructure of the shader (compositing the top
- *    layers before the envelope, say) keeps those three: the minimum of the sampled alpha and `u_cap` as one expression, the cap uniform, and its value from `max`.
+ *    template strings). The fragment shader (a template string) must hold `min(texture2D(...).r, u_cap[i])` on the sampled alpha and `uniform float u_cap[...];` (one cap for each layer
+ *    the one pass reads), and the TypeScript outside every string must set each, `gl.uniform1f(u.cap[i], layers[i]?.max ...)`, from the layer's `max`. A restructure of the
+ *    shader keeps those three: the minimum of the sampled alpha and the layer's `u_cap` as one expression, the cap uniform, and its value from `max`.
  *    A draw that reads the frame and does not take the minimum, or sets the cap from anything else, is red;
  * 5. a layer's frame 0 is not the still mask's within the design's bounds: its 99.9th percentile of difference (`frame0P999Diff`, as recorded when the loop was rendered)
  *    over 6/255, or its mean (`frame0MeanDiff`, the same) over 1/255 (the largest difference is recorded, never bounded);
@@ -86,9 +86,9 @@ export function drawParts(text) {
  * @type {{ in: 'shaders' | 'code', re: RegExp, what: string }[]}
  */
 const CLAMP = [
-  { in: 'shaders', re: /min\(\s*texture2D\([^;]*?\)\.r\s*,\s*u_cap\s*\)/, what: 'a fragment shader that takes min(texture2D(u_frame, ...).r, u_cap)' },
-  { in: 'shaders', re: /uniform\s+float\s+u_cap\s*;/, what: 'uniform float u_cap in the shader' },
-  { in: 'code', re: /uniform1f\(\s*u\.cap\s*,\s*layers\[i\]\??\.max\b/, what: 'u_cap set from the layer\'s max (gl.uniform1f(u.cap, layers[i]?.max ...))' },
+  { in: 'shaders', re: /min\(\s*texture2D\([^;]*?\)\.r\s*,\s*u_cap\s*\[\s*i\s*\]\s*\)/, what: 'a fragment shader that takes min(texture2D(u_frame, ...).r, u_cap[i])' },
+  { in: 'shaders', re: /uniform\s+float\s+u_cap\s*\[[^\]]*\]\s*;/, what: 'uniform float u_cap[...] in the shader' },
+  { in: 'code', re: /uniform1f\(\s*u\.cap\[\s*i\s*\]!?\s*,\s*layers\[i\]\??\.max\b/, what: 'u_cap set from the layer\'s max (gl.uniform1f(u.cap[i], layers[i]?.max ...))' },
 ];
 
 /**

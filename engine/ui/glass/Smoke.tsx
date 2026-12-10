@@ -11,7 +11,7 @@
  * The haze is still or it is a loop (docs/plans/2026-12-10-haze-motion-design.md, 2.3 and 2.5). The still masks are drawn first and stand still:
  * they do not slide, they are not animated and they are not compositor layers, held or not. Where the device can play the field's loop
  * (glass/haze-motion.ts, asked here with the field's `motion` and the player's Smoke level, and again when the player's Motion setting changes) the
- * loop's canvas (MotionCanvas.tsx; the page's, the menu bar's and each window over glass draw their own) is laid over the masks when the controller says `ready` and fades in over them
+ * loop's canvas (MotionCanvas.tsx; the page's, the menu bar's and each window over glass draw their own, and the glass root, HazeLoop in haze-motion-react.tsx, asks for it) is laid over the masks when the controller says `ready` and fades in over them
  * (base.css); once it has (`FADE_MS`) the masks are not drawn. If the loop later fails the masks are drawn again. Where it cannot play (no GPU, no
  * AV1, reduced motion, no `motion` in the field) nothing changes: the still masks are the haze.
  *
@@ -38,7 +38,7 @@
  * element that holds a surface's smoke and its text takes useSurfaceStyle's style, so every calm
  * on that text is drawn at the number tools/check-glass-contrast.mjs reads it at.
  */
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useKayfa } from '../context.tsx';
 import type { FieldLayer, GlassSurface, LayerColor, SmokeRecipe } from '../types.ts';
 import { useSmokeLevel } from '../appearance.ts';
@@ -46,7 +46,7 @@ import { surfaceCalm } from './apply.ts';
 import { CalmScope, useCalmRegions } from './Calm.tsx';
 import { FIELD_PLACED, useFieldEnv, useFieldMasks } from './field.ts';
 import { fixedAncestor, frameOf } from './smoke-frame.ts';
-import { useHazeMotionStatus } from './haze-motion-react.tsx';
+import { useHazeMotionState } from './haze-motion-react.tsx';
 import { MotionCanvas } from './MotionCanvas.tsx';
 
 /** The player's smoke preference (Settings, Accessibility). */
@@ -64,13 +64,12 @@ export interface SmokeProps {
   /** Wraps the smoke's own element in a hidden element of this class (the HUD's ground, which has a place and a shape of its own). */
   readonly holder?: string;
   /**
-   * Whether this smoke draws the haze's loop, and its part in it (Task 7). `owner` is the page's smoke: it asks the controller for the loop (the one
-   * request the page makes) and draws it on a canvas as large as the viewport. `follower` is a window that stands over the page's text (the menu bar): it
-   * follows the status and draws the same frame on a canvas its own size, since the page's canvas lies under the text that scrolls beneath it and the
-   * window's ground must hide that text. Float, the Overlay's panel and the HUD's tab and drawer are followers too (Task 8): windows over glass, each drawing the
-   * part of the frame its place covers. Left out, the smoke draws the still masks only and never asks.
+   * Whether this smoke draws the haze's loop on a canvas of its own when the loop plays (Tasks 7 and 8): the page's, the menu bar's and each window over glass (Float, the
+   * Overlay's panel, the HUD's tab and drawer) draw the part of the frame their place covers. No smoke asks for the loop: the one request is the glass root's
+   * (haze-motion-react.tsx `HazeLoop`), made once for every screen that draws glass, board pages included, so a window over a board page moves too. Left out, the smoke
+   * draws the still masks only.
    */
-  readonly loop?: 'owner' | 'follower';
+  readonly loop?: boolean;
   /**
    * The modal layer this smoke is drawn inside (engine/ui/modal.tsx `smokeLayer`), as its loop canvas subscribes to the frames (glass/haze-motion.ts): a canvas in a modal's own
    * layer keeps drawing while the modal holds the page, and one in the page's (the default) holds still under it.
@@ -142,23 +141,24 @@ export function Smoke({ surface, level: asked, children, holder, loop, layer }: 
   /* Below 600px, the field's narrow layers, in the recipe's narrow colors or its first colors (check-glass-contrast.mjs's narrowColorsOf). */
   const isNarrow = env.narrow && field.narrow !== undefined && field.narrow.length > 0;
   const layers = isNarrow ? field.narrow! : field.layers;
-  const colors: readonly LayerColor[] = !recipe ? [] : isNarrow ? recipe.narrowColors ?? recipe.colors.slice(0, layers.length) : recipe.colors;
+  const colors = useMemo<readonly LayerColor[]>(() => (!recipe ? [] : isNarrow ? recipe.narrowColors ?? recipe.colors.slice(0, layers.length) : recipe.colors), [recipe, isNarrow, layers]);
   const drawn = recipe !== undefined && level !== 'off' && layers.length > 0;
   const urls = useFieldMasks(drawn ? layers : null, isNarrow ? field.masks?.narrow : field.masks?.wide, env.view, env.dpr);
   const root = useRef<HTMLDivElement>(null);
   const at = usePlacement(root, drawn);
   /* The regions standing on this smoke (Calm.tsx): one rect each, in the ground's color, between the layers and the page. */
   const calm = useCalmRegions(root, recipe !== undefined && level !== 'off');
-  /* The loop (haze-motion.ts): asked for at this level, and followed. The masks stand under it while it fades in, and are not drawn once it has. */
-  const status = useHazeMotionStatus(field.motion, level, isNarrow, loop === 'owner' && drawn);
-  const playing = loop !== undefined && drawn && status === 'ready';
+  /* The loop (haze-motion.ts) is followed, not asked for. The masks stand under it while it fades in, and are not drawn once it has, nor once its canvas cannot draw (no context, or a lost one that is not back). */
+  const status = useHazeMotionState();
+  const playing = !!loop && drawn && status === 'ready';
   const [faded, setFaded] = useState(false);
+  const [canDraw, setCanDraw] = useState(true);
   useEffect(() => {
-    if (!playing) { setFaded(false); return; }
+    if (!playing) { setFaded(false); setCanDraw(true); return; }
     const t = setTimeout(() => setFaded(true), FADE_MS);
     return () => clearTimeout(t);
   }, [playing]);
-  const stills = !(playing && faded);
+  const stills = !(playing && faded && canDraw);
   /* The layers in runs: those lit from the top stand together under the top light's envelope, in the field's order (the guard composites them in it). */
   const groups = layers.reduce<{ key: string; top: boolean; items: { layer: FieldLayer; i: number }[] }[]>((out, layer, i) => {
     const top = layer.lit === 'top';
@@ -169,6 +169,8 @@ export function Smoke({ surface, level: asked, children, holder, loop, layer }: 
   }, []);
   const topLight = field.lights?.top;
   const scale = level === 'low' ? LOW : 1;
+  /* The canvas's colors, the recipe's at the player's level: the same array until one of them changes, so the canvas draws again only for a change. */
+  const inks = useMemo(() => colors.map((c) => ({ color: c.color, opacity: c.opacity * scale })), [colors, scale]);
   const smoke = (
     <div ref={root} className="kb-smoke" data-kb-surface={surface} aria-hidden="true">
       <div className="kb-smoke-ground" data-kb-ground="" style={{ background: 'var(--kb-glass-ground)' }} />
@@ -214,7 +216,7 @@ export function Smoke({ surface, level: asked, children, holder, loop, layer }: 
           })}
         </div>
       ) : null}
-      {playing ? <MotionCanvas surface={surface} colors={colors.map((c) => ({ color: c.color, opacity: c.opacity * scale }))} layers={layers} at={at} view={env.view} top={isNarrow ? undefined : topLight} {...(layer !== undefined ? { layer } : {})} /> : null}
+      {playing ? <MotionCanvas surface={surface} colors={inks} layers={layers} at={at} view={env.view} top={isNarrow ? undefined : topLight} onLive={setCanDraw} {...(layer !== undefined ? { layer } : {})} /> : null}
       {recipe && level !== 'off' ? calm.entries.map((e) => <div key={e.id} ref={calm.refOf(e)} className="kb-smoke-calm" />) : null}
     </div>
   );

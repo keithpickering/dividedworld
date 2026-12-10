@@ -8,9 +8,11 @@
  * The shader writes no color of its own: the recipe's color arrives as a premultiplied vec4 uniform (color * opacity, opacity), and the shader's only product is
  * the alpha it multiplies it by. A layer an instance's recipe gives no color for draws nothing, as in 2a. The top light's envelope is here: 2a's veil lies between the top
  * group and the floor layers, so one canvas cannot leave it to the page. 2a's veil scales the group's composite, not each layer of it (base.css: over the ground,
- * ground * (1 - A*E) + C*E for the group's alpha A and premultiplied color C), so the consecutive layers lit from the top are composited into an offscreen of the canvas's size,
- * source-over as they are everywhere, and that group is drawn once into the canvas scaled by the envelope; a per-layer envelope would come out
- * E(1-E) times the product of the layers' alphas too light. The floor layers, and the top layers of a region with no light (narrow), are drawn straight into the canvas.
+ * ground * (1 - A*E) + C*E for the group's alpha A and premultiplied color C), so a per-layer envelope would come out E(1-E) times the product of the layers' alphas too
+ * light. The draw is one pass for each region and no offscreen: the fragment shader reads every layer's band, composites the consecutive layers lit from the top into
+ * a local group, source-over as they are everywhere, and lays the group over what is under it scaled by the envelope, `acc = grp * E + acc * (1 - grp.a * E)`; a floor
+ * layer (and a top layer of a region with no light, which is narrow) is laid over as it is. A framebuffer and its texture would cost a canvas-sized surface for each
+ * window, and a draw for each layer and each group, every frame.
  *
  * The alpha is clamped at the layer's cap (`FieldLayer.max`) before it is colored: the last statement of haze.ts's shader is that clamp, the number
  * tools/check-glass-contrast.mjs trusts, and the encoder's loss can leave a texel a step over it. The clamp is in this draw whatever the guard of the loop's
@@ -27,12 +29,18 @@
  * computed colors of a transition. The fade is the canvas's own state, so it runs whether or not the video is playing; `draw` says whether one is still moving so
  * the caller keeps drawing until it ends.
  *
- * One WebGL context per canvas, made by `createMotionGl` and let go on `dispose` (WEBGL_lose_context), so a window that unmounts leaves none behind.
+ * One WebGL context per canvas, made by `createMotionGl` and let go on `dispose` (WEBGL_lose_context), so a window that unmounts leaves none behind. A lost
+ * context is the same object when it is asked for again, so a canvas that has let its context go is not made one again: the caller makes a new canvas. `createMotionGl`
+ * answers null where a context cannot be built at all, for whatever reason, and the window stays on its still masks. The caller is told a loss (`onLost`) and a restore
+ * (`onRestored`, after everything the context held is made again), so it can show the still masks while the context is gone and paint at once when it returns.
  */
 import type { FieldLayer, FieldMotion, FieldMotionLayer, LayerColor } from '../types.ts';
 
 /** The low preference draws a third of each layer's opacity (the same share as Smoke.tsx's). */
 export const LOW = 1 / 3;
+
+/** How many layers the shader holds. */
+export const MAX_LAYERS = 4;
 
 /** How many regions one canvas draws. */
 export const MAX_REGIONS = 4;
@@ -211,41 +219,29 @@ const VERTEX = `attribute vec2 p;
 void main() { gl_Position = vec4(p, 0., 1.); }
 `;
 
-/* GLSL ES 1.00. A region and a layer are one pass: the scissor is the region, the uniforms are the layer's band and ink. */
+/*
+ * GLSL ES 1.00. One draw for a region: the scissor is the region, and the fragment reads every layer's band (the arrays are the layers', in the field's order; the loop's
+ * bound is constant, as the language asks) and composites them. Each layer's alpha is the frame's, clamped at its cap, and then the layer's ink (premultiplied). The layers lit
+ * from the top (`u_lit`) are gathered in `grp`, over one another; when a layer that is not lit from the top comes (or the layers end), the group is laid over `acc`
+ * scaled by the envelope, in half-widths from the light (the stops at 0, 0.5, 1, 1.5, 2 and the cut past it); a floor layer is laid over as it is.
+ */
 const FRAGMENT = `#ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
 #else
 precision mediump float;
 #endif
+#define MAX_LAYERS ${MAX_LAYERS}
 uniform sampler2D u_frame;
 uniform vec4 u_win;
 uniform float u_height;
-uniform vec4 u_tex;
-uniform vec2 u_inset;
-uniform vec2 u_band;
-uniform float u_cap;
-uniform vec4 u_ink;
-void main() {
-  vec2 v = (vec2(gl_FragCoord.x, u_height - gl_FragCoord.y) - u_win.xy) / u_win.zw;
-  float t = (v.y - u_band.x) / u_band.y;
-  if (t < 0. || t > 1. || v.x < 0. || v.x > 1.) { gl_FragColor = vec4(0.); return; }
-  vec2 st = clamp(u_tex.xy + vec2(v.x, t) * u_tex.zw, u_tex.xy + u_inset, u_tex.xy + u_tex.zw - u_inset);
-  float a = min(texture2D(u_frame, st).r, u_cap);
-  gl_FragColor = u_ink * a;
-}
-`;
-
-/* The top group, drawn into the canvas once the layers lit from the top are composited in the offscreen: scaled by topEnvelope's line, in half-widths from the light (the stops at 0, 0.5, 1, 1.5, 2 and the cut past it). */
-const GROUP_FRAGMENT = `#ifdef GL_FRAGMENT_PRECISION_HIGH
-precision highp float;
-#else
-precision mediump float;
-#endif
-uniform sampler2D u_group;
-uniform vec2 u_size;
-uniform vec4 u_win;
-uniform float u_height;
 uniform vec2 u_top;
+uniform int u_count;
+uniform vec4 u_tex[MAX_LAYERS];
+uniform vec2 u_inset[MAX_LAYERS];
+uniform vec2 u_band[MAX_LAYERS];
+uniform float u_cap[MAX_LAYERS];
+uniform vec4 u_ink[MAX_LAYERS];
+uniform float u_lit[MAX_LAYERS];
 float envelope(float x) {
   float d = abs(x - u_top.x) / u_top.y * 2.;
   if (d > 4.) return 0.;
@@ -255,20 +251,48 @@ float envelope(float x) {
   return mix(lo, hi, d - i);
 }
 void main() {
-  float x = (gl_FragCoord.x - u_win.x) / u_win.z;
-  gl_FragColor = texture2D(u_group, gl_FragCoord.xy / u_size) * envelope(x);
+  vec2 v = (vec2(gl_FragCoord.x, u_height - gl_FragCoord.y) - u_win.xy) / u_win.zw;
+  float e = envelope(v.x);
+  vec4 acc = vec4(0.);
+  vec4 grp = vec4(0.);
+  for (int i = 0; i < MAX_LAYERS; i++) {
+    if (i >= u_count) break;
+    float t = (v.y - u_band[i].x) / u_band[i].y;
+    float on = (t < 0. || t > 1. || v.x < 0. || v.x > 1.) ? 0. : 1.;
+    vec2 st = clamp(u_tex[i].xy + vec2(v.x, t) * u_tex[i].zw, u_tex[i].xy + u_inset[i], u_tex[i].xy + u_tex[i].zw - u_inset[i]);
+    float a = min(texture2D(u_frame, st).r, u_cap[i]) * on;
+    vec4 ink = u_ink[i] * a;
+    if (u_lit[i] > .5) {
+      grp = ink + grp * (1. - ink.a);
+    } else {
+      acc = grp * e + acc * (1. - grp.a * e);
+      grp = vec4(0.);
+      acc = ink + acc * (1. - ink.a);
+    }
+  }
+  acc = grp * e + acc * (1. - grp.a * e);
+  gl_FragColor = acc;
 }
 `;
 
 export interface MotionGl {
   /**
-   * Draws `frame` (the video, at the frame it stands at) into the canvas: the canvas is cleared to transparent, and each region draws each layer of `motion` in
-   * its colors, clamped at `layers[i].max`. Draws nothing new and answers `animating: false` once the context is lost or disposed. `animating` is true while a
-   * region's colors are still fading, so the caller draws again (a frame) until it is false. `now` is the clock the fades run on, in ms.
+   * Draws `frame` (the video, at the frame it stands at) into the canvas: the canvas is cleared to transparent, and each region draws its layers of `motion` in
+   * its colors, clamped at `layers[i].max`, in one draw. Draws nothing new and answers `animating: false` once the context is lost or disposed. `animating` is true
+   * while a region's colors are still fading, so the caller draws again (a frame) until it is false. `now` is the clock the fades run on, in ms.
    */
   draw(frame: TexImageSource, motion: FieldMotion, layers: readonly Pick<FieldLayer, 'max' | 'lit'>[], regions: readonly MotionRegion[], now?: number): { animating: boolean };
   /** Lets go of the texture, the program and the context. Idempotent. */
   dispose(): void;
+}
+
+/** What a canvas is told of its context's life. */
+export interface MotionGlOptions {
+  readonly fadeMs?: number;
+  /** The context was lost (it may be restored): the canvas draws nothing until `onRestored`. */
+  readonly onLost?: () => void;
+  /** The context was restored and everything it held is made again; the next draw uploads the frame afresh. The caller paints at once. */
+  readonly onRestored?: () => void;
 }
 
 /** A frame's size in pixels, or null where the source does not say. */
@@ -278,8 +302,20 @@ function sizeOf(frame: TexImageSource): readonly [number, number] | null {
   return typeof w === 'number' && typeof h === 'number' && w > 0 && h > 0 ? [w, h] : null;
 }
 
-/** Makes the draw on `canvas` (which the caller sizes, in the pixels `MotionRegion` speaks); null where the browser makes no WebGL context. */
-export function createMotionGl(canvas: HTMLCanvasElement, options: { readonly fadeMs?: number } = {}): MotionGl | null {
+/**
+ * Makes the draw on `canvas` (which the caller sizes, in the pixels `MotionRegion` speaks); null where the browser makes no WebGL context or the context cannot be built
+ * (a canvas whose context was let go gives the same lost one back, which makes nothing). Nothing is thrown for it: the window keeps its still masks.
+ */
+export function createMotionGl(canvas: HTMLCanvasElement, options: MotionGlOptions = {}): MotionGl | null {
+  try {
+    return make(canvas, options);
+  } catch {
+    try { (canvas.getContext('webgl') as WebGLRenderingContext | null)?.getExtension('WEBGL_lose_context')?.loseContext(); } catch { /* a context that cannot be let go is gone */ }
+    return null;
+  }
+}
+
+function make(canvas: HTMLCanvasElement, options: MotionGlOptions): MotionGl | null {
   const gl = canvas.getContext('webgl', { premultipliedAlpha: true, alpha: true, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: false }) as WebGLRenderingContext | null;
   if (!gl) return null;
   const compile = (type: number, source: string): WebGLShader => {
@@ -290,25 +326,25 @@ export function createMotionGl(canvas: HTMLCanvasElement, options: { readonly fa
     if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(`the haze loop's shader did not compile: ${gl.getShaderInfoLog(shader) ?? ''}`);
     return shader;
   };
-  const link = (fragment: string) => {
+  /* Everything the context holds, made again whenever it is restored after a loss. */
+  const build = () => {
     const program = gl.createProgram();
     if (!program) throw new Error('the haze loop\'s program could not be made');
     const vs = compile(gl.VERTEX_SHADER, VERTEX);
-    const fs = compile(gl.FRAGMENT_SHADER, fragment);
+    const fs = compile(gl.FRAGMENT_SHADER, FRAGMENT);
     gl.attachShader(program, vs);
     gl.attachShader(program, fs);
     gl.bindAttribLocation(program, 0, 'p');
     gl.linkProgram(program);
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(`the haze loop's program did not link: ${gl.getProgramInfoLog(program) ?? ''}`);
-    return { program, vs, fs };
-  };
-  /* Everything the context holds, made again whenever it is restored after a loss. */
-  const build = () => {
-    const layer = link(FRAGMENT);
-    const group = link(GROUP_FRAGMENT);
-    const at = (p: WebGLProgram, name: string) => gl.getUniformLocation(p, name);
-    const u = { frame: at(layer.program, 'u_frame'), win: at(layer.program, 'u_win'), height: at(layer.program, 'u_height'), tex: at(layer.program, 'u_tex'), inset: at(layer.program, 'u_inset'), band: at(layer.program, 'u_band'), cap: at(layer.program, 'u_cap'), ink: at(layer.program, 'u_ink') };
-    const g = { group: at(group.program, 'u_group'), size: at(group.program, 'u_size'), win: at(group.program, 'u_win'), height: at(group.program, 'u_height'), top: at(group.program, 'u_top') };
+    const at = (name: string) => gl.getUniformLocation(program, name);
+    const each = (name: string) => Array.from({ length: MAX_LAYERS }, (_, i) => at(`${name}[${i}]`));
+    const u = {
+      frame: at('u_frame'), win: at('u_win'), height: at('u_height'), top: at('u_top'), count: at('u_count'),
+      tex: at('u_tex'), inset: at('u_inset'), band: at('u_band'), ink: at('u_ink'), lit: at('u_lit'),
+      /* The caps one at a time, each from its layer's `max`. */
+      cap: each('u_cap'),
+    };
     const buffer = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     /* One triangle that covers the clip square. */
@@ -316,130 +352,99 @@ export function createMotionGl(canvas: HTMLCanvasElement, options: { readonly fa
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     /* A frame is not a power of two: clamped and not mipmapped, as WebGL 1 asks. Linear, as the browser stretches the still masks. */
-    const texture = (unit: number, filter: number) => {
-      const t = gl.createTexture();
-      gl.activeTexture(gl.TEXTURE0 + unit);
-      gl.bindTexture(gl.TEXTURE_2D, t);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
-      return t;
-    };
-    const frame = texture(0, gl.LINEAR);
-    /* The top group's offscreen: the canvas's size, read by the pixel. Made at the first group, and again if the canvas is resized. */
-    const groupTexture = texture(1, gl.NEAREST);
-    const fbo = gl.createFramebuffer();
-    gl.useProgram(group.program);
-    gl.uniform1i(g.group, 1);
-    gl.useProgram(layer.program);
-    gl.uniform1i(u.frame, 0);
+    const frame = gl.createTexture();
     gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, frame);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.useProgram(program);
+    gl.uniform1i(u.frame, 0);
     gl.enable(gl.BLEND);
-    /* Premultiplied source-over: the ink arrives premultiplied. */
+    /* Premultiplied source-over: the shader's product is premultiplied, and regions that overlap lie over one another. */
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.enable(gl.SCISSOR_TEST);
     gl.clearColor(0, 0, 0, 0);
-    return { layer, group, u, g, buffer, frame, groupTexture, fbo, uploaded: null as readonly [number, number] | null, offscreen: null as readonly [number, number] | null };
+    return { program, vs, fs, u, buffer, frame, uploaded: null as readonly [number, number] | null };
   };
   let st: ReturnType<typeof build> | null = build();
   const free = (s: NonNullable<typeof st>) => {
     gl.deleteTexture(s.frame);
-    gl.deleteTexture(s.groupTexture);
-    gl.deleteFramebuffer(s.fbo);
     gl.deleteBuffer(s.buffer);
-    for (const p of [s.layer, s.group]) { gl.deleteProgram(p.program); gl.deleteShader(p.vs); gl.deleteShader(p.fs); }
+    gl.deleteProgram(s.program);
+    gl.deleteShader(s.vs);
+    gl.deleteShader(s.fs);
   };
 
   const fades = createFades(options.fadeMs ?? screenMs(canvas));
   let gone = false;
   const lost = () => gone || gl.isContextLost();
-  const onLost = (e: Event) => { e.preventDefault(); st = null; };
+  const onLost = (e: Event) => { e.preventDefault(); st = null; options.onLost?.(); };
   /* The context is the same object after a restore, but everything it held is gone: made again, and the next draw uploads the frame afresh. */
-  const onRestored = () => { if (!gone) st = build(); };
+  const onRestored = () => {
+    if (gone) return;
+    try { st = build(); } catch { st = null; return; }
+    options.onRestored?.();
+  };
   canvas.addEventListener('webglcontextlost', onLost);
   canvas.addEventListener('webglcontextrestored', onRestored);
+
+  /* The arrays the shader is given, written for each region and kept between them. */
+  const tex = new Float32Array(MAX_LAYERS * 4);
+  const inset = new Float32Array(MAX_LAYERS * 2);
+  const band = new Float32Array(MAX_LAYERS * 2);
+  const ink = new Float32Array(MAX_LAYERS * 4);
+  const lit = new Float32Array(MAX_LAYERS);
 
   return {
     draw(frame, motion, layers, regions, now = typeof performance !== 'undefined' ? performance.now() : Date.now()) {
       if (lost() || !st) return { animating: false };
       if (regions.length > MAX_REGIONS) throw new Error(`a haze canvas draws at most ${MAX_REGIONS} regions, not ${regions.length}`);
+      if (motion.layers.length > MAX_LAYERS) throw new Error(`a haze canvas draws at most ${MAX_LAYERS} layers, not ${motion.layers.length}`);
       const s = st;
-      const { u, g } = s;
+      const { u } = s;
       const width = gl.drawingBufferWidth;
       const height = gl.drawingBufferHeight;
       gl.viewport(0, 0, width, height);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      gl.useProgram(s.layer.program);
+      gl.useProgram(s.program);
       gl.disable(gl.SCISSOR_TEST);
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.enable(gl.SCISSOR_TEST);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, s.frame);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
-      /* Allocated once for a size, then written into. */
+      /* Allocated once for a size, then written into; a frame of another size (the loop switching between the wide and the narrow) allocates again. */
       const size = sizeOf(frame);
       if (size && s.uploaded && s.uploaded[0] === size[0] && s.uploaded[1] === size[1]) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, frame);
       else { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, frame); s.uploaded = size; }
       gl.uniform1f(u.height, height);
+      gl.uniform1i(u.count, motion.layers.length);
+      motion.layers.forEach((layer, i) => {
+        const b = bandUniforms(layer, motion);
+        tex.set(b.tex, i * 4);
+        inset.set(b.inset, i * 2);
+        band.set([b.top, b.span], i * 2);
+        gl.uniform1f(u.cap[i]!, layers[i]?.max ?? 1);
+      });
+      gl.uniform4fv(u.tex, tex);
+      gl.uniform2fv(u.inset, inset);
+      gl.uniform2fv(u.band, band);
       fades.keep(regions.map((r) => r.id));
       let animating = false;
-      /* The offscreen, at the canvas's size. */
-      const offscreen = () => {
-        if (s.offscreen && s.offscreen[0] === width && s.offscreen[1] === height) return;
-        gl.activeTexture(gl.TEXTURE1);
-        gl.bindTexture(gl.TEXTURE_2D, s.groupTexture);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, s.fbo);
-        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, s.groupTexture, 0);
-        if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('the haze loop\'s offscreen is not complete');
-        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-        gl.activeTexture(gl.TEXTURE0);
-        s.offscreen = [width, height];
-      };
       for (const region of regions) {
         const targets = motion.layers.map((_, i) => inkOf(region.colors[i], region.level));
         const step = fades.step(region.id, targets, now);
         animating ||= step.animating;
         const { rect, window: win } = region;
-        const scissor = () => gl.scissor(Math.round(rect.x), Math.round(height - rect.y - rect.height), Math.round(rect.width), Math.round(rect.height));
-        const drawLayer = (i: number) => {
-          const ink = step.inks[i]!;
-          if (ink[3] <= 0) return;
-          const band = bandUniforms(motion.layers[i]!, motion);
-          gl.uniform4f(u.win, win.x, win.y, win.width, win.height);
-          gl.uniform4f(u.tex, band.tex[0], band.tex[1], band.tex[2], band.tex[3]);
-          gl.uniform2f(u.inset, band.inset[0], band.inset[1]);
-          gl.uniform2f(u.band, band.top, band.span);
-          gl.uniform1f(u.cap, layers[i]?.max ?? 1);
-          gl.uniform4f(u.ink, ink[0], ink[1], ink[2], ink[3]);
-          gl.drawArrays(gl.TRIANGLES, 0, 3);
-        };
-        scissor();
-        const lit = (i: number) => layers[i]?.lit === 'top' && !!region.top && region.top.spread > 0;
-        for (let i = 0; i < motion.layers.length; i++) {
-          if (!lit(i)) { drawLayer(i); continue; }
-          /* The run of layers lit from the top: composited alone, then scaled once by the envelope. */
-          let end = i;
-          while (end + 1 < motion.layers.length && lit(end + 1)) end++;
-          if (step.inks.slice(i, end + 1).every((ink) => ink[3] <= 0)) { i = end; continue; }
-          offscreen();
-          gl.bindFramebuffer(gl.FRAMEBUFFER, s.fbo);
-          gl.clear(gl.COLOR_BUFFER_BIT);
-          for (let k = i; k <= end; k++) drawLayer(k);
-          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-          gl.useProgram(s.group.program);
-          gl.activeTexture(gl.TEXTURE1);
-          gl.bindTexture(gl.TEXTURE_2D, s.groupTexture);
-          gl.uniform2f(g.size, width, height);
-          gl.uniform4f(g.win, win.x, win.y, win.width, win.height);
-          gl.uniform1f(g.height, height);
-          gl.uniform2f(g.top, region.top!.at, region.top!.spread);
-          gl.drawArrays(gl.TRIANGLES, 0, 3);
-          gl.activeTexture(gl.TEXTURE0);
-          gl.useProgram(s.layer.program);
-          i = end;
-        }
+        const light = !!region.top && region.top.spread > 0;
+        step.inks.forEach((c, i) => { ink.set(c, i * 4); lit[i] = light && layers[i]?.lit === 'top' ? 1 : 0; });
+        gl.uniform4fv(u.ink, ink);
+        gl.uniform1fv(u.lit, lit);
+        gl.uniform4f(u.win, win.x, win.y, win.width, win.height);
+        gl.uniform2f(u.top, light ? region.top!.at : 0, light ? region.top!.spread : 1);
+        gl.scissor(Math.round(rect.x), Math.round(height - rect.y - rect.height), Math.round(rect.width), Math.round(rect.height));
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
       }
       return { animating };
     },

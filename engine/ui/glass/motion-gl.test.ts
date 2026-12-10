@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 import { describe, test as it } from 'node:test';
 import type { FieldMotion } from '../types.ts';
 import { readFileSync } from 'node:fs';
-import { LOW, bandSample, bandUniforms, createFades, easeInOut, inkOf, mixInk, topEnvelope, parseColor, parseMs, windowFraction } from './motion-gl.ts';
+import { fakeCanvas } from './fake-gl.ts';
+import { LOW, MAX_LAYERS, bandSample, createMotionGl, bandUniforms, createFades, easeInOut, inkOf, mixInk, topEnvelope, parseColor, parseMs, windowFraction } from './motion-gl.ts';
 
 const near = (a: number, b: number, eps = 1e-6) => assert.ok(Math.abs(a - b) <= eps, `${a} is not ${b}`);
 
@@ -193,5 +194,80 @@ describe('topEnvelope', () => {
   it('is 1 everywhere where there is no light to place (narrow)', () => {
     assert.equal(topEnvelope(0.1, undefined), 1);
     assert.equal(topEnvelope(5, undefined), 1);
+  });
+});
+
+describe('the draw, one pass (the plan\'s Task 5 amended: no offscreen)', () => {
+  const frame = { width: 8, height: 4 } as unknown as TexImageSource;
+  const narrowFrame = { width: 6, height: 4 } as unknown as TexImageSource;
+  const win = { x: 0, y: 0, width: 100, height: 100 };
+  const colors = [{ color: '#ff0000', opacity: 1 }, { color: '#00ff00', opacity: 1 }, { color: '#0000ff', opacity: 1 }];
+  const three: FieldMotion = { ...motion, layers: [motion.layers[0]!, motion.layers[1]!, motion.layers[1]!] };
+  const layers = [{ max: 0.5, lit: 'top' as const }, { max: 0.6, lit: 'top' as const }, { max: 0.7, lit: 'floor' as const }];
+
+  it('draws once per region, whatever the layers (a top group and a floor layer make no pass of their own), and makes no framebuffer', () => {
+    const { canvas, fake } = fakeCanvas();
+    const gl = createMotionGl(canvas)!;
+    const regions = [
+      { id: 'a', rect: { x: 0, y: 0, width: 50, height: 100 }, window: win, colors, top: { at: 0.5, spread: 0.4 } },
+      { id: 'b', rect: { x: 50, y: 0, width: 50, height: 100 }, window: win, colors },
+    ];
+    gl.draw(frame, three, layers, regions);
+    assert.equal(fake.counts.draws, 2, 'draws for two regions in one frame');
+    gl.draw(frame, three, layers, regions);
+    assert.equal(fake.counts.draws, 4, 'draws after a second frame');
+    assert.equal(fake.counts.framebuffers, 0, 'framebuffers made');
+  });
+
+  it('gives the shader each layer\'s own cap, from the layer\'s max', () => {
+    const { canvas, fake } = fakeCanvas();
+    const gl = createMotionGl(canvas)!;
+    gl.draw(frame, three, layers, [{ id: 'a', rect: win, window: win, colors }]);
+    const caps = Object.fromEntries(fake.uniforms1f.filter((u) => u.name.startsWith('u_cap')).map((u) => [u.name, u.value]));
+    assert.deepEqual(caps, { 'u_cap[0]': 0.5, 'u_cap[1]': 0.6, 'u_cap[2]': 0.7 });
+  });
+
+  it('refuses a loop with more layers than the shader holds, naming the number', () => {
+    const { canvas } = fakeCanvas();
+    const gl = createMotionGl(canvas)!;
+    const many: FieldMotion = { ...motion, layers: Array.from({ length: MAX_LAYERS + 1 }, () => motion.layers[0]!) };
+    assert.throws(() => gl.draw(frame, many, [], [{ id: 'a', rect: win, window: win, colors: [] }]), new RegExp(`at most ${MAX_LAYERS} layers`));
+  });
+
+  it('writes a frame of the size it has into its texture, and allocates again where the size changes (the loop switching to the narrow source)', () => {
+    const { canvas, fake } = fakeCanvas();
+    const gl = createMotionGl(canvas)!;
+    const regions = [{ id: 'a', rect: win, window: win, colors }];
+    gl.draw(frame, three, layers, regions);
+    gl.draw(frame, three, layers, regions);
+    assert.deepEqual([fake.counts.texImage2D, fake.counts.texSubImage2D], [1, 1], 'two frames of one size');
+    gl.draw(narrowFrame, three, layers, regions);
+    assert.deepEqual([fake.counts.texImage2D, fake.counts.texSubImage2D], [2, 1], 'the narrow source allocates once');
+    gl.draw(narrowFrame, three, layers, regions);
+    assert.deepEqual([fake.counts.texImage2D, fake.counts.texSubImage2D], [2, 2], 'and is written into after');
+  });
+
+  it('tells the loss and the restore, repainting nothing itself, and draws again after the restore', () => {
+    const { canvas, fake } = fakeCanvas();
+    const told: string[] = [];
+    const gl = createMotionGl(canvas, { onLost: () => told.push('lost'), onRestored: () => told.push('restored') })!;
+    const regions = [{ id: 'a', rect: win, window: win, colors }];
+    gl.draw(frame, three, layers, regions);
+    fake.lose();
+    assert.deepEqual(told, ['lost']);
+    assert.equal(gl.draw(frame, three, layers, regions).animating, false, 'a lost context draws nothing');
+    const draws = fake.counts.draws;
+    fake.restore();
+    assert.deepEqual(told, ['lost', 'restored']);
+    gl.draw(frame, three, layers, regions);
+    assert.equal(fake.counts.draws, draws + 1, 'draws after the restore');
+  });
+
+  it('answers null where the context cannot be built (a lost one, which makes no shader), and leaves nothing thrown', () => {
+    const { canvas, fake } = fakeCanvas();
+    fake.lose();
+    let made: unknown = 'unset';
+    assert.doesNotThrow(() => { made = createMotionGl(canvas); });
+    assert.equal(made, null);
   });
 });

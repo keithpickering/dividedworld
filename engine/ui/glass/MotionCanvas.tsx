@@ -7,10 +7,16 @@
  * The canvas is as large as the smoke it is in, and draws one region over all of it (motion-regions.ts keeps the book; motion-gl.ts draws it): the video
  * frame's field window, in this smoke's own place in the viewport, in the surface's recipe colors. Windows line up because each is given the same
  * window, offset by its own place, as the still masks are. Each frame the controller announces (as `PAGE_LAYER`, so a modal's hold freezes it, 2.6) it draws
- * the video's frame; between frames it draws again only while a region's colors fade (`animating`), never on a frame loop of its own. Its GL context is
- * made when it mounts and let go when it unmounts. A window over glass (Float, the Overlay's panel, the HUD's tab and drawer) draws one of its own, subscribed with the
- * modal layer it is inside, if any, so a modal's panel keeps drawing while the page behind it holds. The canvas says the frame it last drew on its element
- * (`data-kb-motion-frame`), which e2e/haze-motion.spec.ts reads to say two canvases are in step and a held one drew nothing new.
+ * the video's frame; between frames it draws again only while a region's colors fade (`animating`), never on a frame loop of its own. A window over glass (Float,
+ * the Overlay's panel, the HUD's tab and drawer) draws one of its own, subscribed with the modal layer it is inside, if any, so a modal's panel keeps drawing
+ * while the page behind it holds. The canvas says the frame it last drew on its element (`data-kb-motion-frame`), which e2e/haze-motion.spec.ts reads to say two
+ * canvases are in step and a held one drew nothing new.
+ *
+ * The canvas element is made here, in the effect, and not by React: a context that is let go is lost for good on its canvas (a canvas gives the same lost
+ * context back), and an effect that runs again (StrictMode's second run, a change of the modal layer) must not find the canvas the last run let go. Each run, and
+ * each time the window gets a size, makes a canvas and a context of its own, and each time the window loses its size (a drawer that is hidden) or the effect ends,
+ * the canvas and its context are let go. No context is made for a window that has no size. A window that cannot draw (no context, a lost one that is not back,
+ * a draw that throws) says so (`onLive(false)`) and the smoke draws its still masks; a lost context that is restored is painted at once and says it is back.
  */
 import { useEffect, useRef } from 'react';
 import type { FieldLayer, GlassSurface, LayerColor } from '../types.ts';
@@ -32,40 +38,56 @@ export interface MotionCanvasProps {
   readonly top?: TopLight | undefined;
   /** The modal layer this canvas is inside, if any; the page's otherwise. */
   readonly layer?: string;
+  /** False while the canvas cannot draw (no context, or a lost one), true when it can again: the smoke draws its still masks meanwhile. */
+  readonly onLive?: (live: boolean) => void;
 }
 
-export function MotionCanvas({ surface, colors, layers, at, view, top, layer = PAGE_LAYER }: MotionCanvasProps) {
+export function MotionCanvas({ surface, colors, layers, at, view, top, layer = PAGE_LAYER, onLive }: MotionCanvasProps) {
   const controller = useHazeMotion();
-  const canvas = useRef<HTMLCanvasElement>(null);
+  const holder = useRef<HTMLDivElement>(null);
   const book = useRef(createRegionBook());
   /* What the draw reads, kept current without remaking the context. */
-  const props = useRef({ layers, colors, at, view, top });
-  props.current = { layers, colors, at, view, top };
+  const props = useRef({ layers, colors, at, view, top, onLive });
+  props.current = { layers, colors, at, view, top, onLive };
+  /* What the last draw was given of the layers and the loop, so a change of either (and of nothing else) paints again. */
+  const drawn = useRef<{ layers: unknown; motion: unknown }>({ layers: null, motion: null });
   const place = useRef<() => void>(() => {});
+  const repaint = useRef<() => void>(() => {});
   useEffect(() => {
-    const el = canvas.current;
-    if (!el) return;
-    const gl: MotionGl | null = createMotionGl(el);
-    if (!gl) return;
-    let live = true;
+    const box = holder.current;
+    if (!box) return;
+    let el: HTMLCanvasElement | null = null;
+    let gl: MotionGl | null = null;
+    let stopFrames: (() => void) | null = null;
+    let stopBook: (() => void) | null = null;
     let fade: number | null = null;
+    /* A canvas that could not be made or drew with an error stays unmade until this effect runs again: a new try at each resize would make a context for each. */
+    let broken = false;
+    let told: boolean | null = null;
+    const say = (live: boolean) => { if (told !== live) { told = live; props.current.onLive?.(live); } };
+    const stopFade = () => { if (fade !== null) { cancelAnimationFrame(fade); fade = null; } };
+    /* Set by a draw, so a resize that has moved the region (which draws) is not drawn again by the observer. */
+    let painted = false;
     const paint = (frame?: number) => {
       fade = null;
+      painted = true;
       const video = controller.video();
       const motion = controller.motion();
-      if (!live || !video || !motion || el.width === 0 || el.height === 0) return;
+      if (!el || !gl || !video || !motion || el.width === 0 || el.height === 0) return;
       if (typeof frame === 'number') el.setAttribute('data-kb-motion-frame', String(frame));
-      const { animating } = gl.draw(video as unknown as TexImageSource, motion, props.current.layers, book.current.list());
-      if (animating) fade = requestAnimationFrame(() => paint());
+      try {
+        drawn.current = { layers: props.current.layers, motion };
+        const { animating } = gl.draw(video as unknown as TexImageSource, motion, props.current.layers, book.current.list());
+        if (animating) fade = requestAnimationFrame(() => paint());
+      } catch {
+        unmount();
+        broken = true;
+        say(false);
+      }
     };
-    const size = () => {
-      const w = Math.max(0, Math.round(el.clientWidth));
-      const h = Math.max(0, Math.round(el.clientHeight));
-      if (el.width !== w || el.height !== h) { el.width = w; el.height = h; }
-      place.current();
-    };
-    place.current = () => {
+    const placeRegion = () => {
       const p = props.current;
+      if (!el) return;
       book.current.set({
         id: 'self',
         rect: { x: 0, y: 0, width: el.width, height: el.height },
@@ -74,27 +96,65 @@ export function MotionCanvas({ surface, colors, layers, at, view, top, layer = P
         ...(p.top ? { top: p.top } : {}),
       });
     };
+    const mount = (): HTMLCanvasElement | null => {
+      const made = document.createElement('canvas');
+      made.className = 'kb-smoke-motion-canvas';
+      box.append(made);
+      el = made;
+      gl = createMotionGl(made, {
+        onLost: () => { stopFade(); say(false); },
+        onRestored: () => { paint(); say(true); },
+      });
+      if (!gl) { unmount(); broken = true; say(false); return null; }
+      say(true);
+      return made;
+    };
+    const unmount = () => {
+      stopFade();
+      stopFrames?.(); stopFrames = null;
+      stopBook?.(); stopBook = null;
+      gl?.dispose(); gl = null;
+      el?.remove(); el = null;
+    };
+    /* The window's size decides whether there is a canvas; the canvas's pixels are its size. */
+    const size = () => {
+      const w = Math.max(0, Math.round(box.clientWidth));
+      const h = Math.max(0, Math.round(box.clientHeight));
+      if (w === 0 || h === 0) { if (el) unmount(); return; }
+      if (broken) return;
+      if (!el) {
+        const made = mount();
+        if (!made) return;
+        made.width = w; made.height = h;
+        placeRegion();
+        stopBook = book.current.subscribe(() => paint());
+        /* Told the frame the video stands at, if it is ready and not held, which draws the first. */
+        stopFrames = controller.subscribe(layer, (frame) => paint(frame));
+        paint();
+        return;
+      }
+      if (el.width !== w || el.height !== h) { el.width = w; el.height = h; }
+      placeRegion();
+    };
+    place.current = placeRegion;
+    repaint.current = () => paint();
     size();
-    const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { size(); paint(); }) : null;
-    watch?.observe(el);
-    const stopFrames = controller.subscribe(layer, (frame) => paint(frame));
-    const stopBook = book.current.subscribe(() => paint());
-    paint();
+    const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { painted = false; size(); if (!painted) paint(); }) : null;
+    watch?.observe(box);
     return () => {
-      live = false;
-      if (fade !== null) cancelAnimationFrame(fade);
-      stopFrames();
-      stopBook();
       place.current = () => {};
+      repaint.current = () => {};
       watch?.disconnect();
-      gl.dispose();
+      unmount();
     };
   }, [controller, layer]);
   /* This smoke's one region: all of the canvas, showing the field's window as this smoke stands in the viewport. */
   useEffect(() => { place.current(); }, [colors, at.x, at.y, at.zoom, view.width, view.height, top]);
+  /* The layers (each one's cap and light) and the loop are not in the region: a change of either is a draw. */
+  useEffect(() => {
+    if (drawn.current.layers !== null && (drawn.current.layers !== layers || drawn.current.motion !== controller.motion())) repaint.current();
+  });
   return (
-    <div className="kb-smoke-motion" data-kb-motion-canvas={surface}>
-      <canvas ref={canvas} className="kb-smoke-motion-canvas" />
-    </div>
+    <div ref={holder} className="kb-smoke-motion" data-kb-motion-canvas={surface} />
   );
 }

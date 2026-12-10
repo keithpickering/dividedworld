@@ -9,22 +9,25 @@ import type { Page } from '@playwright/test';
  *
  *  - `decodingInfo` answers AV1 is supported, smooth and power efficient;
  *  - a WebGL context asked for with `failIfMajorPerformanceCaveat` is given one without the flag, and the renderer's name reads as a GPU's;
- *  - the page's WebGL contexts are counted, `window.__kbGl` = `{ made, lost }` (a context is lost by `loseContext()`, as the controller's capability probe and the draw's
- *    dispose let theirs go), so a spec can say how many are live.
+ *  - the page's WebGL contexts are counted, `window.__kbGl` = `{ made, lost, draws, framebuffers }` (a context is lost by `loseContext()`, as the controller's capability probe
+ *    and the draw's dispose let theirs go; `draws` are the `drawArrays` calls and `framebuffers` the ones made), so a spec can say how many are live, how many draws a frame
+ *    costs and that no offscreen is made;
+ *  - with `keepPixels`, a context is made with `preserveDrawingBuffer`, so a spec can read a canvas's own pixels (drawImage, toDataURL) at any time and not only before the browser presents the
+ *    frame. A player's page does not ask for it (motion-gl.ts), and what the draw writes is the same.
  *
  * Nothing is faked about decoding: Chromium decodes the AV1 file itself (in software, with dav1d), and the context is the one the runner has (SwiftShader), so
  * what the spec draws is what a GPU would draw, slowly.
  */
-export async function forceLoopOn(page: Page): Promise<void> {
-  await page.addInitScript(() => {
+export async function forceLoopOn(page: Page, options: { readonly keepPixels?: boolean } = {}): Promise<void> {
+  await page.addInitScript((keepPixels: boolean) => {
     const caps = navigator.mediaCapabilities;
     if (caps) caps.decodingInfo = () => Promise.resolve({ supported: true, smooth: true, powerEfficient: true, keySystemAccess: null } as MediaCapabilitiesDecodingInfo);
     const getContext = HTMLCanvasElement.prototype.getContext;
     const counted = new WeakSet<HTMLCanvasElement>();
-    const counter = { made: 0, lost: 0 };
+    const counter = { made: 0, lost: 0, draws: 0, framebuffers: 0 };
     (window as unknown as { __kbGl: typeof counter }).__kbGl = counter;
     HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, attributes?: unknown) {
-      const attrs = attributes && typeof attributes === 'object' ? { ...(attributes as Record<string, unknown>), failIfMajorPerformanceCaveat: false } : attributes;
+      const attrs = attributes && typeof attributes === 'object' ? { ...(attributes as Record<string, unknown>), failIfMajorPerformanceCaveat: false, ...(kind === 'webgl' || kind === 'webgl2' ? { preserveDrawingBuffer: keepPixels } : {}) } : attributes;
       const made = (getContext as (this: HTMLCanvasElement, k: string, a?: unknown) => unknown).call(this, kind, attrs);
       /* Counted for the spec that checks no context outlives its window: a canvas's first WebGL context is live until it is let go by `loseContext()` (below), which the draw's dispose calls. The browser's own eviction of an old context past its limit is not a release and is not counted. */
       if (made && (kind === 'webgl' || kind === 'webgl2') && !counted.has(this)) {
@@ -48,9 +51,13 @@ export async function forceLoopOn(page: Page): Promise<void> {
         }
         return ext;
       } as typeof proto.getExtension;
+      const drawArrays = proto.drawArrays;
+      proto.drawArrays = function (this: WebGLRenderingContext, ...a: Parameters<typeof drawArrays>) { counter.draws++; return drawArrays.apply(this, a); } as typeof proto.drawArrays;
+      const createFramebuffer = proto.createFramebuffer;
+      proto.createFramebuffer = function (this: WebGLRenderingContext) { counter.framebuffers++; return createFramebuffer.call(this); } as typeof proto.createFramebuffer;
       const getParameter = proto.getParameter;
       /* UNMASKED_RENDERER_WEBGL, which the runner's SwiftShader would answer by name. */
       proto.getParameter = function (this: WebGLRenderingContext, pname: number) { return pname === 0x9246 ? 'ANGLE (e2e forced GPU)' : getParameter.call(this, pname); };
     }
-  });
+  }, options.keepPixels === true);
 }

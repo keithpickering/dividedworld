@@ -86,9 +86,9 @@ async function loopReady(page: Page): Promise<void> {
 
 interface Diff { readonly max: number; readonly mean: number; readonly p999: number }
 
-/** The two screenshots' channel differences (0 to 255), read through a canvas in the page. */
-async function compare(page: Page, a: Buffer, b: Buffer): Promise<Diff> {
-  return page.evaluate(async ([x, y]) => {
+/** The two screenshots' channel differences (0 to 255), read through a canvas in the page; over `rows` (from, to) of them where that is given. */
+async function compare(page: Page, a: Buffer, b: Buffer, rows?: readonly [number, number]): Promise<Diff> {
+  return page.evaluate(async ([x, y, r]) => {
     const pixels = async (b64: string) => {
       const img = new Image();
       img.src = `data:image/png;base64,${b64}`;
@@ -97,16 +97,18 @@ async function compare(page: Page, a: Buffer, b: Buffer): Promise<Diff> {
       c.width = img.width; c.height = img.height;
       const ctx = c.getContext('2d', { willReadFrequently: true })!;
       ctx.drawImage(img, 0, 0);
-      return ctx.getImageData(0, 0, c.width, c.height).data;
+      return { data: ctx.getImageData(0, 0, c.width, c.height).data, width: c.width };
     };
     const [pa, pb] = [await pixels(x!), await pixels(y!)];
+    const from = r ? r[0] * pa.width * 4 : 0;
+    const to = r ? Math.min(pa.data.length, r[1] * pa.width * 4) : pa.data.length;
     const hist = new Array<number>(256).fill(0);
     let sum = 0, n = 0, max = 0;
-    for (let i = 0; i < pa.length; i += 4) for (let k = 0; k < 3; k++) { const d = Math.abs(pa[i + k]! - pb[i + k]!); hist[d]!++; sum += d; n++; if (d > max) max = d; }
+    for (let i = from; i < to; i += 4) for (let k = 0; k < 3; k++) { const d = Math.abs(pa.data[i + k]! - pb.data[i + k]!); hist[d]!++; sum += d; n++; if (d > max) max = d; }
     let acc = 0, p999 = 0;
     for (let d = 0; d < 256; d++) { acc += hist[d]!; if (acc >= n * 0.999) { p999 = d; break; } }
     return { max, mean: sum / n, p999 };
-  }, [a.toString('base64'), b.toString('base64')] as const);
+  }, [a.toString('base64'), b.toString('base64'), rows ?? null] as const);
 }
 
 test('the loop\'s frame 0 in the page recipe is 2a\'s still composite of the same recipe', async ({ page }) => {
@@ -234,17 +236,22 @@ async function drawSynthetic(page: Page, o: {
   readonly colors: readonly ({ color: string; opacity: number } | undefined)[];
   readonly top?: { at: number; spread: number };
   readonly draws?: number;
+  /** The frame's width at each draw (8 where not given): the loop switching to its narrow source is a frame of another size. */
+  readonly widths?: readonly number[];
   readonly xs: readonly number[];
 }): Promise<SyntheticDraw> {
   await page.setContent('<body></body>');
   await page.addScriptTag({ content: BUNDLE });
   return page.evaluate((arg) => {
     const { createMotionGl } = (window as unknown as { __kbMotion: { createMotionGl(c: HTMLCanvasElement): { draw(f: unknown, m: unknown, l: unknown, r: unknown): unknown } | null } }).__kbMotion;
-    const frame = document.createElement('canvas');
-    frame.width = 8; frame.height = 4;
-    const f2d = frame.getContext('2d')!;
-    arg.values.forEach((v, i) => { f2d.fillStyle = `rgb(${v},${v},${v})`; f2d.fillRect(0, i * 2, 8, 2); });
-    const motion = { src: 'x', seconds: 1, fps: 1, width: 8, height: 4, view: { width: 8, height: 2 }, layers: [0, 1].map((i) => ({ rect: { x: 0, y: i * 2, width: 8, height: 2 }, view: { y: 0, height: 2 } })) };
+    const framed = (w: number) => {
+      const frame = document.createElement('canvas');
+      frame.width = w; frame.height = 4;
+      const f2d = frame.getContext('2d')!;
+      arg.values.forEach((v, i) => { f2d.fillStyle = `rgb(${v},${v},${v})`; f2d.fillRect(0, i * 2, w, 2); });
+      const motion = { src: 'x', seconds: 1, fps: 1, width: w, height: 4, view: { width: w, height: 2 }, layers: [0, 1].map((i) => ({ rect: { x: 0, y: i * 2, width: w, height: 2 }, view: { y: 0, height: 2 } })) };
+      return { frame, motion };
+    };
     const canvas = document.createElement('canvas');
     canvas.width = 100; canvas.height = 2;
     document.body.append(canvas);
@@ -258,6 +265,7 @@ async function drawSynthetic(page: Page, o: {
     const win = { x: 0, y: 0, width: 100, height: 2 };
     let pixels: number[][] = [];
     for (let n = 0; n < (arg.draws ?? 1); n++) {
+      const { frame, motion } = framed(arg.widths?.[n] ?? 8);
       gl.draw(frame, motion, arg.layers, [{ id: 'r', rect: win, window: win, colors: arg.colors, ...(arg.top ? { top: arg.top } : {}) }]);
       pixels = arg.xs.map((x) => { const p = new Uint8Array(4); raw.readPixels(x, 0, 1, 1, raw.RGBA, raw.UNSIGNED_BYTE, p); return [...p]; });
     }
@@ -300,7 +308,13 @@ test('a frame of the same size is written into the texture it has, not allocated
   expect(texSubImage2D, 'writes into it after the first').toBe(2);
 });
 
-test('a lost context that is restored draws again', async ({ page }) => {
+test('a frame of another size (the loop switching to its narrow source) allocates the texture again, once, and is written into after', async ({ page }) => {
+  const { texImage2D, texSubImage2D } = await drawSynthetic(page, { values: [200, 128], layers: [{ max: 1, lit: 'floor' }, { max: 1, lit: 'floor' }], colors: [{ color: '#ff0000', opacity: 1 }, undefined], draws: 4, widths: [8, 8, 6, 6], xs: [10] });
+  expect(texImage2D, 'allocations over a wide frame twice and a narrow one twice').toBe(2);
+  expect(texSubImage2D, 'writes into a texture of the size').toBe(2);
+});
+
+test('a lost context that is restored draws again, a group lit from the top included', async ({ page }) => {
   await page.setContent('<body></body>');
   await page.addScriptTag({ content: BUNDLE });
   const result = await page.evaluate(async () => {
@@ -317,8 +331,9 @@ test('a lost context that is restored draws again', async ({ page }) => {
     if (!gl) return 'no WebGL context';
     const raw = canvas.getContext('webgl') as WebGLRenderingContext;
     const win = { x: 0, y: 0, width: 100, height: 2 };
-    const regions = [{ id: 'r', rect: win, window: win, colors: [{ color: '#ff0000', opacity: 1 }, undefined] }];
-    const layers = [{ max: 1, lit: 'floor' }, { max: 1, lit: 'floor' }];
+    /* Two layers lit from the top and the light on the middle of the window: the group is what a restore must make again. */
+    const regions = [{ id: 'r', rect: win, window: win, colors: [{ color: '#ff0000', opacity: 1 }, { color: '#0000ff', opacity: 1 }], top: { at: 0.5, spread: 0.4 } }];
+    const layers = [{ max: 1, lit: 'top' }, { max: 1, lit: 'top' }];
     const alpha = () => { const p = new Uint8Array(4); raw.readPixels(50, 0, 1, 1, raw.RGBA, raw.UNSIGNED_BYTE, p); return p[3]!; };
     gl.draw(frame, motion, layers, regions);
     const before = alpha();
@@ -335,7 +350,10 @@ test('a lost context that is restored draws again', async ({ page }) => {
     gl.draw(frame, motion, layers, regions);
     return { before, after: alpha() };
   });
-  expect(result).toEqual({ before: 255, after: 255 });
+  expect(result, 'the group is drawn before the loss').toMatchObject({ before: expect.any(Number) });
+  const { before, after } = result as { before: number; after: number };
+  expect(before, 'alpha at the light, before').toBeGreaterThan(250);
+  expect(after, 'alpha at the light, after the restore').toBe(before);
 });
 
 /**
@@ -414,7 +432,8 @@ test.describe('a popover over a glass page', () => {
   });
 
   test('opened and closed a hundred times, it leaves no GL context behind', async ({ page }) => {
-    test.setTimeout(150_000);
+    /* A context costs the runner's software renderer about a second to make, a hundred of them 2 minutes or more. */
+    test.setTimeout(300_000);
     await forceLoopOn(page);
     await page.goto(FLOAT_STORY);
     await expect.poll(() => page.locator(PAGE_CANVAS).count(), { message: 'the page draws the loop', timeout: 40_000 }).toBe(1);
@@ -503,5 +522,236 @@ test.describe('the compositor under the Turn modal, with the loop on', () => {
       console.log(`with the loop: drawing layers ${drawn.length}, ${area.toFixed(1)} Mpx (x4 at this ratio)`);
       expect(area, 'CSS Mpx of layers that draw').toBeLessThanOrEqual(46);
     });
+  });
+});
+
+/**
+ * The fix round after the first review (the plan's Tasks 4 to 8 and the Review focus, amended by the owner's answers to #1522 and #1524): the draw is one pass with no offscreen, a
+ * lost context that is restored is painted at once and its window shows the still masks while it is gone, the loop moves wherever glass is drawn (a board page's HUD included), the
+ * menu bar's canvas and the page's are one haze across the seam where the bar's foot meets the page, and the page's canvas is whole to its last row.
+ */
+const BAR_CANVAS = '.kb-glass-menu canvas.kb-smoke-motion-canvas';
+const HUD_CANVAS = '.kb-glass-hud-tab canvas.kb-smoke-motion-canvas';
+type Counter = { made: number; lost: number; draws: number; framebuffers: number };
+
+/** A glass page with the loop forced on, once the page's canvas has drawn a frame. */
+async function pageWithLoop(page: Page, path = '/settings', name = 'Settings'): Promise<void> {
+  /* The pixels of a canvas are read here, at any time and not only before the frame is presented: its context keeps them. */
+  await forceLoopOn(page, { keepPixels: true });
+  await catchVideo(page);
+  await open(page, { name, path });
+  await expect.poll(() => page.locator(PAGE_CANVAS).count(), { message: 'the page draws the loop', timeout: 40_000 }).toBe(1);
+  await expect.poll(() => frameOf(page, PAGE_CANVAS), { message: 'the page has drawn a frame', timeout: 20_000 }).not.toBeNull();
+}
+
+/** Stops the video at `t` seconds; the seek presents the frame, which each canvas is told and draws. */
+async function stopAt(page: Page, t: number): Promise<void> {
+  await page.evaluate(async (at) => {
+    const v = (window as unknown as { __kbVideo: HTMLVideoElement }).__kbVideo;
+    v.pause();
+    const shown = new Promise<void>((done) => v.requestVideoFrameCallback(() => done()));
+    await new Promise<void>((done) => { v.addEventListener('seeked', () => done(), { once: true }); v.currentTime = at; });
+    await shown;
+  }, t);
+  await page.waitForTimeout(400);
+}
+
+test.describe('the loop, drawn in one pass', () => {
+  test.setTimeout(90_000);
+
+  test('draws once for each canvas for each frame the video presents, and makes no framebuffer', async ({ page }) => {
+    await pageWithLoop(page);
+    await expect.poll(() => page.locator('canvas.kb-smoke-motion-canvas').count(), { message: 'the page\'s canvas and the bar\'s' }).toBe(2);
+    /* Past the first fade of the canvases' own colors, the draws are the frames'. */
+    await page.waitForTimeout(1000);
+    const stats = await page.evaluate(async () => {
+      const gl = (window as unknown as { __kbGl: Counter }).__kbGl;
+      const v = (window as unknown as { __kbVideo: HTMLVideoElement }).__kbVideo;
+      const before = gl.draws;
+      let frames = 0;
+      const tick = () => { frames++; v.requestVideoFrameCallback(tick); };
+      v.requestVideoFrameCallback(tick);
+      await new Promise((done) => setTimeout(done, 2000));
+      return { draws: gl.draws - before, frames, framebuffers: gl.framebuffers };
+    });
+    console.log(`in 2s: ${stats.frames} frames presented, ${stats.draws} draws, ${stats.framebuffers} framebuffers made`);
+    expect(stats.framebuffers, 'framebuffers made').toBe(0);
+    expect(stats.frames, 'frames presented').toBeGreaterThan(8);
+    expect(stats.draws, 'draws for the page\'s canvas and the bar\'s, one region each').toBeLessThanOrEqual(2 * (stats.frames + 2));
+  });
+
+  test('a lost context that is restored is painted at once with no frame announced, and its window shows the still masks while it is gone', async ({ page }) => {
+    await pageWithLoop(page);
+    /* The page's recipe lights layers from the top: the group is in the draw that is made again. */
+    expect(GLASS.smoke.field.layers.some((l) => l.lit === 'top'), 'a layer lit from the top').toBe(true);
+    await expect.poll(() => page.locator('.kb-glass-page > .kb-smoke .kb-smoke-layer').count(), { message: 'the masks left under the loop', timeout: 10_000 }).toBe(0);
+    await stopAt(page, 1);
+    const r = await page.evaluate(async (sel) => {
+      const c = document.querySelector<HTMLCanvasElement>(sel)!;
+      const raw = c.getContext('webgl') as WebGLRenderingContext;
+      const ext = raw.getExtension('WEBGL_lose_context')!;
+      const alpha = () => {
+        const t = document.createElement('canvas');
+        t.width = c.width; t.height = c.height;
+        const x = t.getContext('2d', { willReadFrequently: true })!;
+        x.drawImage(c, 0, 0);
+        const d = x.getImageData(0, 0, t.width, t.height).data;
+        let sum = 0;
+        for (let i = 3; i < d.length; i += 4) sum += d[i]!;
+        return sum;
+      };
+      const rafs = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const masks = () => document.querySelectorAll('.kb-glass-page > .kb-smoke .kb-smoke-layer').length;
+      const frame = () => c.getAttribute('data-kb-motion-frame');
+      const was = { frame: frame(), alpha: alpha() };
+      const lost = new Promise<void>((done) => c.addEventListener('webglcontextlost', () => done(), { once: true }));
+      ext.loseContext();
+      await lost;
+      await rafs();
+      const whileLost = { masks: masks() };
+      await new Promise((done) => setTimeout(done, 50));
+      const restored = new Promise<void>((done) => c.addEventListener('webglcontextrestored', () => done(), { once: true }));
+      ext.restoreContext();
+      await restored;
+      await rafs();
+      await new Promise((done) => setTimeout(done, 100));
+      return { was, whileLost, after: { frame: frame(), alpha: alpha(), masks: masks() } };
+    }, PAGE_CANVAS);
+    console.log(`restore: alpha sum ${r.was.alpha} -> ${r.after.alpha}, frame ${r.was.frame} -> ${r.after.frame}, masks while lost ${r.whileLost.masks}, after ${r.after.masks}`);
+    expect(r.was.alpha, 'the canvas drew before the loss').toBeGreaterThan(0);
+    expect(r.whileLost.masks, 'still masks while the context is lost').toBeGreaterThan(0);
+    expect(r.after.frame, 'no frame was announced by the restore').toBe(r.was.frame);
+    expect(Math.abs(r.after.alpha - r.was.alpha) / r.was.alpha, 'the canvas repainted the frame it had').toBeLessThan(0.005);
+    expect(r.after.masks, 'the masks are not drawn again once the loop is').toBe(0);
+  });
+
+  test('the loop moves wherever glass is drawn: a board page\'s HUD draws it, though no glass page is on it', async ({ page }) => {
+    await forceLoopOn(page);
+    await open(page, { name: 'The board', path: '/b/general' });
+    await expect(page.locator('.kb-glass-page')).toHaveCount(0);
+    await expect.poll(() => page.locator(HUD_CANVAS).count(), { message: 'the HUD\'s tab draws the loop', timeout: 40_000 }).toBe(1);
+    await expect.poll(() => frameOf(page, HUD_CANVAS), { message: 'the HUD\'s tab has drawn a frame', timeout: 20_000 }).not.toBeNull();
+    /* Moving: the frame it last drew changes. */
+    const seen = new Set<string>();
+    for (let i = 0; i < 10; i++) { seen.add((await frameOf(page, HUD_CANVAS))!); await page.waitForTimeout(100); }
+    expect(seen.size, 'distinct frames the HUD\'s tab drew in 1s').toBeGreaterThan(3);
+    /* Every context is a canvas that is drawn: the hidden hand drawer, which has no size, makes none. */
+    const held = await page.evaluate(() => {
+      const g = (window as unknown as { __kbGl: Counter }).__kbGl;
+      const canvases = [...document.querySelectorAll<HTMLCanvasElement>('canvas.kb-smoke-motion-canvas')];
+      return { live: g.made - g.lost, canvases: canvases.length, empty: canvases.filter((c) => c.width === 0 || c.height === 0).length };
+    });
+    console.log(`board page: live contexts ${held.live}, canvases ${held.canvases}, of no size ${held.empty}`);
+    expect(held.empty, 'canvases of no size').toBe(0);
+    expect(held.live, 'live contexts against canvases').toBe(held.canvases);
+    /* And on a thread, from the board's first. */
+    await page.locator('a[href^="/t/"]').first().click();
+    await expect(page.locator('.kb-glass-page')).toHaveCount(0);
+    await expect.poll(() => page.locator(HUD_CANVAS).count(), { message: 'the HUD\'s tab draws the loop on a thread', timeout: 20_000 }).toBe(1);
+    await expect.poll(() => frameOf(page, HUD_CANVAS), { message: 'and has drawn a frame', timeout: 20_000 }).not.toBeNull();
+  });
+});
+
+test.describe('the page and its menu bar are one haze', () => {
+  test.setTimeout(120_000);
+
+  test('the bar\'s canvas and the page\'s stand on the same frame, and the bar\'s foot meets the page\'s haze with no step the haze itself does not have', async ({ page }) => {
+    await pageWithLoop(page);
+    await expect.poll(() => page.locator(BAR_CANVAS).count(), { message: 'the bar draws the loop', timeout: 20_000 }).toBe(1);
+    await page.waitForTimeout(800);
+    /* Frames advance: the two have drawn the same, later one, and not frame 0. */
+    await stopAt(page, 1);
+    const a = await frameOf(page, BAR_CANVAS);
+    expect(a, 'the bar\'s last drawn frame, after frames advanced').not.toBe('0');
+    expect(await frameOf(page, PAGE_CANVAS), 'the page\'s last drawn frame').toBe(a);
+    /*
+     * What is compared: the two canvases' own pixels (the force helper makes a context that keeps them), where the bar's foot meets the page. The bar and the page are one recipe
+     * (`page`), so the bar's canvas at the row of its foot must be the page's canvas at the same viewport row, to a rounding (same); and the step from the bar's last row to the page's
+     * next row down must be no more than the page's own step between those two rows, since a window offset by k px steps by k rows of haze (seam).
+     */
+    const r = await page.evaluate(({ bar, pg }) => {
+      const b = document.querySelector<HTMLCanvasElement>(bar)!;
+      const p = document.querySelector<HTMLCanvasElement>(pg)!;
+      const read = (c: HTMLCanvasElement) => {
+        const t = document.createElement('canvas');
+        t.width = c.width; t.height = c.height;
+        const x = t.getContext('2d', { willReadFrequently: true })!;
+        x.drawImage(c, 0, 0);
+        return x.getImageData(0, 0, t.width, t.height).data;
+      };
+      const bd = read(b), pd = read(p);
+      const br = b.getBoundingClientRect(), pr = p.getBoundingClientRect();
+      const dx = Math.round(br.left - pr.left), dy = Math.round(br.top - pr.top);
+      const at = (d: Uint8ClampedArray, w: number, x: number, y: number) => { const i = (y * w + x) * 4; return [d[i]!, d[i + 1]!, d[i + 2]!, d[i + 3]!]; };
+      const gap = (u: number[], v: number[]) => Math.max(...u.map((n, k) => Math.abs(n - v[k]!)));
+      const foot = b.height - 1;
+      let same = 0, excess = -255, columns = 0;
+      for (let x = 0; x < b.width; x += 8) {
+        const here = at(bd, b.width, x, foot);
+        const under = at(pd, p.width, x + dx, foot + dy);
+        const below = at(pd, p.width, x + dx, foot + dy + 1);
+        same = Math.max(same, gap(here, under));
+        excess = Math.max(excess, gap(here, below) - gap(under, below));
+        columns++;
+      }
+      return { same, excess, columns, foot, dy };
+    }, { bar: BAR_CANVAS, pg: PAGE_CANVAS });
+    console.log(`seam: bar foot row ${r.foot} at page row ${r.foot + r.dy}, ${r.columns} columns: largest difference to the page's pixel at the same row ${r.same}/255, largest step across the seam over the page's own step ${r.excess}/255`);
+    expect(r.same, 'bar against page at the same viewport row').toBeLessThanOrEqual(1);
+    expect(r.excess, 'seam step over the haze\'s own').toBeLessThanOrEqual(1);
+  });
+
+  test('the page\'s canvas, read in full to its last row, is the still composite of the same recipe', async ({ page, context }) => {
+    /* 2a's still: a page that was never given the loop, whole viewport with only its smokes shown. */
+    await open(page, { name: 'Settings', path: '/settings' });
+    await page.waitForFunction(() => document.querySelectorAll('.kb-smoke-layers[data-kb-drawn]').length >= 2, null, { timeout: 30_000 });
+    await page.evaluate(async () => {
+      const urls = new Set([...document.querySelectorAll<HTMLElement>('.kb-smoke-layer')].map((el) => /url\("?([^")]+)"?\)/u.exec(el.style.getPropertyValue('--kb-field-mask'))?.[1]).filter((u): u is string => !!u));
+      await Promise.all([...urls].map(async (src) => { const img = new Image(); img.src = src; await img.decode().catch(() => undefined); }));
+    });
+    await page.addStyleTag({ content: SMOKES_ONLY });
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const at = await regions(page);
+    const still = await page.screenshot();
+
+    const moving = await context.newPage();
+    await pageWithLoop(moving);
+    await expect.poll(() => moving.locator('.kb-smoke-layer').count(), { message: 'the still masks left under the loop', timeout: 10_000 }).toBe(0);
+    await stopAt(moving, 0);
+    await expect.poll(() => frameOf(moving, PAGE_CANVAS)).toBe('0');
+    /* The canvases' own pixels, over the ground they stand on: the page's canvas over the whole window, the bar's over its own. No screenshot, so no compositor in between. */
+    const composite = await moving.evaluate(({ pg, bar }) => {
+      const p = document.querySelector<HTMLCanvasElement>(pg)!;
+      const b = document.querySelector<HTMLCanvasElement>(bar)!;
+      const ground = getComputedStyle(document.querySelector('.kb-glass-page > .kb-smoke > .kb-smoke-ground')!).backgroundColor;
+      const t = document.createElement('canvas');
+      t.width = innerWidth; t.height = innerHeight;
+      const x = t.getContext('2d')!;
+      x.fillStyle = ground; x.fillRect(0, 0, t.width, t.height);
+      x.drawImage(p, 0, 0);
+      const br = b.getBoundingClientRect();
+      x.fillStyle = ground; x.fillRect(br.left, br.top, br.width, br.height);
+      x.drawImage(b, br.left, br.top);
+      /* Rows of the page's canvas that are not drawn at all would be a strip of transparent pixels. */
+      const q = document.createElement('canvas');
+      q.width = p.width; q.height = p.height;
+      const y = q.getContext('2d', { willReadFrequently: true })!;
+      y.drawImage(p, 0, 0);
+      const d = y.getImageData(0, p.height - 60, p.width, 60).data;
+      let clear = 0;
+      for (let i = 3; i < d.length; i += 4) if (d[i] === 0) clear++;
+      return { png: t.toDataURL('image/png').split(',')[1]!, clearBottom: clear, canvas: [p.width, p.height] };
+    }, { pg: PAGE_CANVAS, bar: BAR_CANVAS });
+    console.log(`page canvas ${composite.canvas.join('x')}: transparent pixels in its last 60 rows ${composite.clearBottom}`);
+    expect(composite.clearBottom, 'transparent pixels in the canvas\'s last 60 rows').toBe(0);
+    const loop = Buffer.from(composite.png, 'base64');
+    if (process.env.KB_HAZE_DUMP) { writeFileSync(`${process.env.KB_HAZE_DUMP}/still-full.png`, still); writeFileSync(`${process.env.KB_HAZE_DUMP}/canvas-full.png`, loop); }
+    const below = at.below.y;
+    for (const [name, rows] of [['below the bar, to the last row', [below, 960]], ['the last 150 rows', [810, 960]]] as const) {
+      const diff = await compare(moving, still, loop, rows);
+      console.log(`page canvas pixels against the still, ${name}: max ${diff.max}/255, 99.9th percentile ${diff.p999}/255, mean ${diff.mean.toFixed(4)}/255`);
+      expect(diff.p999, `${name}: 99.9th percentile`).toBeLessThanOrEqual(6);
+      expect(diff.mean, `${name}: mean`).toBeLessThanOrEqual(1);
+    }
   });
 });

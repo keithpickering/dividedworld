@@ -289,7 +289,7 @@ function Bar({ surface }: { readonly surface?: GlassSurface }) {
 
   return (
     <Pane as="nav" ref={bar} kind="bar" cut="none" className="kb-glass-menu" aria-label="Menu">
-      {surface !== undefined && <Smoke surface={surface} loop="follower" />}
+      {surface !== undefined && <Smoke surface={surface} loop />}
       <div className="kb-glass-menu-row">
         <Link
           to={backHref(boardPlace())}

@@ -151,16 +151,16 @@ try {
 
   /* ---- (4) the draw's clamp ---- */
   const draw = (c, f) => { c.texts[DRAW_SOURCE] = f(c.texts[DRAW_SOURCE]); };
-  red('the draw\'s clamp removed (the frame\'s alpha is not taken to the cap)', (c) => draw(c, (t) => t.replace(/min\((texture2D\([^;]*?\)\.r), u_cap\)/, '$1')), /motion-gl\.ts: does not clamp each layer at its cap \(missing: a fragment shader that takes min\(texture2D/);
-  red('the draw\'s cap uniform set to 1 and not to the layer\'s max', (c) => draw(c, (t) => t.replace(/gl\.uniform1f\(u\.cap, layers\[i\]\?\.max \?\? 1\)/, 'gl.uniform1f(u.cap, 1)')), /motion-gl\.ts: does not clamp.*missing: u_cap set from the layer's max/);
-  const SAMPLE = 'min(texture2D(u_frame, st).r, u_cap)';
-  const CAPSET = 'gl.uniform1f(u.cap, layers[i]?.max ?? 1)';
+  red('the draw\'s clamp removed (the frame\'s alpha is not taken to the cap)', (c) => draw(c, (t) => t.replace(/min\((texture2D\([^;]*?\)\.r), u_cap\[i\]\)/, '$1')), /motion-gl\.ts: does not clamp each layer at its cap \(missing: a fragment shader that takes min\(texture2D/);
+  red('the draw\'s cap uniform set to 1 and not to the layer\'s max', (c) => draw(c, (t) => t.replace(/gl\.uniform1f\(u\.cap\[i\]!, layers\[i\]\?\.max \?\? 1\)/, 'gl.uniform1f(u.cap[i]!, 1)')), /motion-gl\.ts: does not clamp.*missing: u_cap set from the layer's max/);
+  const SAMPLE = 'min(texture2D(u_frame, st).r, u_cap[i])';
+  const CAPSET = 'gl.uniform1f(u.cap[i]!, layers[i]?.max ?? 1)';
   red('the clamp removed from the shader and left in a // comment', (c) => draw(c, (t) => t.replace(SAMPLE, 'texture2D(u_frame, st).r') + `\n// ${SAMPLE}\n`), /missing: a fragment shader that takes min\(texture2D/);
-  red('the clamp removed from the shader and left in a GLSL comment inside the template', (c) => draw(c, (t) => t.replace(`float a = ${SAMPLE};`, `float a = texture2D(u_frame, st).r; // ${SAMPLE};`)), /missing: a fragment shader that takes min\(texture2D/);
+  red('the clamp removed from the shader and left in a GLSL comment inside the template', (c) => draw(c, (t) => t.replace(`float a = ${SAMPLE} * on;`, `float a = texture2D(u_frame, st).r * on; // ${SAMPLE};`)), /missing: a fragment shader that takes min\(texture2D/);
   red('the clamp removed from the shader and left in a block comment', (c) => draw(c, (t) => t.replace(SAMPLE, 'texture2D(u_frame, st).r') + `\n/* ${SAMPLE} uniform float u_cap; */\n`), /missing: a fragment shader that takes min\(texture2D/);
   red('the clamp removed from the shader and left in an ordinary string', (c) => draw(c, (t) => t.replace(SAMPLE, 'texture2D(u_frame, st).r') + `\nexport const NOTE = '${SAMPLE}';\n`), /missing: a fragment shader that takes min\(texture2D/);
-  red('the cap uniform set to 1 and the real call left in a comment', (c) => draw(c, (t) => t.replace(CAPSET, 'gl.uniform1f(u.cap, 1)') + `\n// ${CAPSET}\n`), /missing: u_cap set from the layer's max/);
-  red('the cap uniform set to 1 and the call left inside the shader string', (c) => draw(c, (t) => t.replace(CAPSET, 'gl.uniform1f(u.cap, 1)').replace('void main() {', `// ${CAPSET}\nvoid main() {`)), /missing: u_cap set from the layer's max/);
+  red('the cap uniform set to 1 and the real call left in a comment', (c) => draw(c, (t) => t.replace(CAPSET, 'gl.uniform1f(u.cap[i]!, 1)') + `\n// ${CAPSET}\n`), /missing: u_cap set from the layer's max/);
+  red('the cap uniform set to 1 and the call left inside the shader string', (c) => draw(c, (t) => t.replace(CAPSET, 'gl.uniform1f(u.cap[i]!, 1)').replace('void main() {', `// ${CAPSET}\nvoid main() {`)), /missing: u_cap set from the layer's max/);
   red('a draw that is missing', (c) => { delete c.texts[DRAW_SOURCE]; }, /motion-gl\.ts is missing/);
 
   /* ---- (5) frame 0 against the still ---- */
