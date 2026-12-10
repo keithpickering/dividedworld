@@ -58,6 +58,7 @@ describe('the loops as recorded', () => {
     vi.resetModules();
     vi.doMock('./haze-motion/manifest.json', () => ({ default: { wide: { ...manifest.wide, file: 'gone.webm' }, narrow: manifest.narrow } }));
     try {
+      // @ts-expect-error the query suffix gives a fresh module instance; the type checker cannot resolve it
       await expect(import('./haze-motion.ts?missing')).rejects.toThrow(/names gone\.webm, which is not in ui\/haze-motion\//);
     } finally {
       vi.doUnmock('./haze-motion/manifest.json');

@@ -7,7 +7,10 @@ import assert from 'node:assert/strict';
 import { describe, test as it } from 'node:test';
 import { fakeCanvas, makeFakeGl } from './fake-gl.ts';
 
-type Gl = Record<string, (...a: unknown[]) => unknown> & { drawingBufferWidth: number; drawingBufferHeight: number };
+type GlMethod = 'createShader' | 'createProgram' | 'createBuffer' | 'createTexture' | 'createFramebuffer' | 'drawArrays' | 'texImage2D' | 'texSubImage2D'
+  | 'getUniformLocation' | 'uniform1f' | 'getShaderParameter' | 'getProgramParameter' | 'getShaderInfoLog' | 'getProgramInfoLog' | 'checkFramebufferStatus'
+  | 'getExtension' | 'isContextLost';
+type Gl = Record<GlMethod, (...a: unknown[]) => unknown> & { drawingBufferWidth: number; drawingBufferHeight: number };
 const glOf = (f: { gl: WebGLRenderingContext }) => f.gl as unknown as Gl;
 
 describe('the fake context', () => {
@@ -135,7 +138,7 @@ describe('a lost context', () => {
     const { fake } = fakeCanvas();
     const gl = glOf(fake);
     fake.lose();
-    for (const make of ['createShader', 'createProgram', 'createBuffer', 'createTexture', 'createFramebuffer']) assert.equal(gl[make]!(), null, make);
+    for (const make of ['createShader', 'createProgram', 'createBuffer', 'createTexture', 'createFramebuffer'] as const) assert.equal(gl[make](), null, make);
     gl.drawArrays(); gl.texImage2D(); gl.texSubImage2D();
     assert.deepEqual(fake.counts, { draws: 0, framebuffers: 0, programs: 0, textures: 0, texImage2D: 0, texSubImage2D: 0, uniform1f: 0 });
     gl.uniform1f({ name: 'x' }, 1);
