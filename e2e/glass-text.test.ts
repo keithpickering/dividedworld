@@ -340,7 +340,9 @@ describe('a line in a pane', () => {
     const slab = { x: 0, y: 150, width: 800, height: 150 };
     const title: TextFact = { ...heading, surface: 'characters', pane: { kind: 'slab', box: slab }, box: { x: 20, y: 160, width: 300, height: 52 }, brightest: 0.1 };
     expect(judged(title)).toEqual([]);
-    expect(judged({ ...bare, color: [255, 156, 192, 1], pane: { kind: 'slab', box: { ...PANE } } })[0]).toMatch(/lies in a pane of kind slab, whose worst pixel is 0\.1185/);
+    /* The slab's worst on the characters surface is the committed ceiling's, which moves with the recipe's inks (the owner's ink review of 2026-12-10 moved it): read, not restated. */
+    const slabWorst = ceilings.characters!.panes!.slab!.worst;
+    expect(judged({ ...bare, color: [255, 156, 192, 1], pane: { kind: 'slab', box: { ...PANE } } })[0]).toContain(`lies in a pane of kind slab, whose worst pixel is ${slabWorst},`);
   });
 
   test('a line a pane\'s kind has no worst for is judged as bare', () => {
