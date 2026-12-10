@@ -80,10 +80,11 @@ check('::1 is allowed', refusal('postgres://postgres:pg@[::1]:5432/postgres') ==
 check('localhost with sslmode is allowed', refusal('postgres://postgres:pg@localhost:5432/postgres?sslmode=disable') === null);
 /* The recording psql succeeds at everything, so this case shows only that the refusal is not
    what stopped the cases above; the suite's real flow is shown by running it on Postgres. */
+const assertionFiles = fs.readdirSync('supabase/tests').filter((f) => ASSERTION_FILE.test(f)).sort();
 {
-  /* One file is enough to show psql is reached, and a whole run of the suite on the recording psql is minutes, so the case names the first assertion file. */
-  const firstFile = fs.readdirSync('supabase/tests').filter((f) => ASSERTION_FILE.test(f)).sort()[0];
-  const r = suite('postgres://postgres:pg@localhost:5432/postgres', firstFile);
+  /* One file is enough to show psql is reached, and a whole run of the suite on the recording psql is minutes,
+     so the case names the first assertion file. */
+  const r = suite('postgres://postgres:pg@localhost:5432/postgres', assertionFiles[0]);
   check('and an allowed URL does reach psql, so the cases above are not refused for some other reason', r.psqlRan, `status ${r.status}: ${r.stderr}`);
 }
 
@@ -149,7 +150,7 @@ const read = (state, status, out) => {
   const hungAt = fs.existsSync(path.join(state, 'hung')) ? Number(fs.readFileSync(path.join(state, 'hung'), 'utf8')) : NaN;
   const after = lines(path.join(state, 'starts')).map(Number).find((t) => t > hungAt);
   const spans = lines(path.join(state, 'spans')).map((l) => { const [a, b, kind] = l.split(' '); return [Number(a), Number(b), kind]; });
-  return { status, out, records, ix: indexOf(records), spans, hungMs: after === undefined ? NaN : after - hungAt };
+  return { status, out, records, ix: indexRecords(records), spans, hungMs: after === undefined ? NaN : after - hungAt };
 };
 /* The suite's own end-to-end files would try a clone this psql never made; a bound keeps a slip here from hanging the
    build. It is wide, since the whole run under a busy build (a Node start for each psql, the end-to-end files) took 85s on Windows. */
@@ -192,12 +193,18 @@ const isFile = (c) => isFileBody(bodyOf(c));
 const createdClone = (c) => createdCloneBody(bodyOf(c));
 const droppedDb = (c) => droppedDbBody(bodyOf(c));
 /**
- * What each record says, worked out once a record, and where each database's own calls are, so a check about one database walks its calls and not the run's.
- * Every map is keyed by the whole name, as the checks compared it (`===`), and holds positions in `records`, in order. `calls`: the records that connect
- * to a database (a record with no database is the key '', as `dbOf` answers it). `made` and `drops`: the records that create a clone, and that drop a
- * database, by that database's name. `settings`: the records on `postgres` that `alter database <name> set`, by name.
+ * What each record says, worked out once a record, and where each database's own calls are, so a check about one
+ * database walks its calls and not the run's. Two shapes, both indexed from `records`:
+ * - arrays parallel to `records` (entry k is about `records[k]`): `db`, the database it connects to (`dbOf`, '' for none);
+ *   `body`, its SQL (`bodyOf`); `file`, whether it is an assertion file's wrapper (`isFileBody`); `made`, the match when it
+ *   creates a clone (`createdCloneBody`), else null; `dropped`, the name of the scratch database it drops, else undefined.
+ * - maps keyed by a whole database name, as the checks compared it (`===`), each holding positions in `records`, in order:
+ *   `calls`, the records that connect to that database (the key '' for a record with no database); `createdAt`, the
+ *   records that create that clone; `drops`, the records that drop that database; `settings`, the records on `postgres`
+ *   that `alter database <name> set`.
+ * @param {string[]} records
  */
-const indexOf = (records) => {
+const indexRecords = (records) => {
   const db = [], body = [], file = [], made = [], dropped = [];
   const calls = new Map(), createdAt = new Map(), drops = new Map(), settings = new Map();
   const add = (map, key, at) => { const list = map.get(key); if (list) list.push(at); else map.set(key, [at]); };
@@ -212,7 +219,8 @@ const indexOf = (records) => {
   return { db, body, file, made, dropped, calls, createdAt, drops, settings };
 };
 const positions = (map, key) => map.get(key) ?? [];
-const assertionFiles = fs.readdirSync('supabase/tests').filter((f) => ASSERTION_FILE.test(f)).sort();
+/* The `alter database <db> set …` statements a run sent for one database, joined, from the run's index. */
+const settingsOf = (r, db) => positions(r.ix.settings, db).map((k) => r.ix.body[k]).join('\n');
 const e2eFiles = fs.readdirSync('supabase/tests/e2e').filter((f) => /^\d{4}-[\w.-]+\.ts$/.test(f));
 const first = assertionFiles[0];
 const second = assertionFiles[1];
@@ -366,7 +374,7 @@ const full = boundedSuite(runs.full);
   check('every file\'s clone stores session_preload_libraries = safeupdate in the call that makes it', clones.length > 0 && clones.every((db) => (cloneMade(db) ?? '').includes(`alter database ${db} ${preload}`)), clones.find((db) => !(cloneMade(db) ?? '').includes(preload)) ?? '');
   check('and the template does not, so the migrations and the fixtures replay without it', Boolean(tmpl) && !r.records.some((c) => c.includes(`alter database ${tmpl} ${preload}`)));
   /* What `alter database … set` does not carry to a clone. The poison is a runner that sets these on the template only. */
-  const settingsText = (db) => positions(ix.settings, db).map((k) => ix.body[k]).join('\n');
+  const settingsText = (db) => settingsOf(r, db);
   const firstConnection = (db) => positions(ix.calls, db)[0] ?? -1;
   check('each clone is given lock_timeout, statement_timeout, track_functions and kayfabb.client_rpcs',
     clones.length > 0 && clones.every((db) => [...Object.entries(SESSION_BOUNDS).map(([k, v]) => `alter database ${db} set ${k} to '${v}'`), `alter database ${db} set track_functions to 'all'`, `alter database ${db} set kayfabb.client_rpcs to `].every((s) => settingsText(db).includes(s))), clones.filter((db) => !/client_rpcs/.test(settingsText(db))).length + ' without');
@@ -659,7 +667,8 @@ const full = boundedSuite(runs.full);
     while (Date.now() - began < 240_000 && !ready(recs())) await new Promise((r) => setTimeout(r, 20));
     const before = recs().length;
     child.kill(signal);
-    /* The wait's timer is cleared once the run has ended, or it keeps this process alive for the rest of its 30 s after the last check. */
+    /* The wait's timer is cleared once the run has ended, or it keeps this process alive for the rest of its 30 s
+       after the last check. */
     let giveUp;
     const result = await Promise.race([exited, new Promise((r) => { giveUp = setTimeout(() => r({ code: 'still running', sig: null }), 30_000); })]);
     clearTimeout(giveUp);
@@ -671,11 +680,12 @@ const full = boundedSuite(runs.full);
   };
   /* The three runs are made side by side: each waits on its own replay of the migrations, and none reads what another records. */
   const duringFile = (recs) => recs.some(isFile);
+  const interrupts = [['SIGINT', 130], ['SIGTERM', 143]];
   const [signalled, early] = await Promise.all([
-    Promise.all([['SIGINT', 130], ['SIGTERM', 143]].map(([signal]) => interrupted(signal, duringFile))),
+    Promise.all(interrupts.map(([signal]) => interrupted(signal, duringFile))),
     interrupted('SIGTERM', (recs) => recs.length >= 5 && !recs.some((c) => createdClone(c))),
   ]);
-  for (const [at, [signal, code]] of [['SIGINT', 130], ['SIGTERM', 143]].entries()) {
+  for (const [at, [signal, code]] of interrupts.entries()) {
     const r = signalled[at];
     check(`${signal} during a run exits ${code}, not by the signal and not left running`, r.result.code === code, JSON.stringify(r.result));
     check(`${signal}: drops the template and every database named \`<template>_%\` (clones, their sub-databases, snapshots) in one sweep`, Boolean(r.tmplName) && Boolean(r.sweep), `${r.tmplName}: ${r.after} calls`);
@@ -759,7 +769,6 @@ const full = boundedSuite(runs.full);
   const lastBody = migrationBody(allMigrations.at(-1));
   const fixturesBody = fs.readFileSync('supabase/tests/setup/fixtures.sql', 'utf8').trim();
   check('the migrated snapshot is made after the last migration and before the fixtures', at(pointed, migrated) > indexOfBody(pointed, lastBody) && at(pointed, migrated) < indexOfBody(pointed, fixturesBody), `${indexOfBody(pointed, lastBody)} < ${at(pointed, migrated)} < ${indexOfBody(pointed, fixturesBody)}`);
-  const settingsOf = (r, db) => r.records.filter((c) => dbOf(c) === 'postgres' && new RegExp(`alter database ${db} set`).test(bodyOf(c))).map(bodyOf).join('\n');
   check('each snapshot is given the bounds, track_functions and client_rpcs, which a clone does not carry', [snapOf, migrated].every((db) => Boolean(db) && Object.entries(SESSION_BOUNDS).every(([k, v]) => settingsOf(pointed, db).includes(`alter database ${db} set ${k} to '${v}'`)) && settingsOf(pointed, db).includes(`alter database ${db} set track_functions to 'all'`) && settingsOf(pointed, db).includes(`alter database ${db} set kayfabb.client_rpcs`)));
   const droppedAt = (r, db) => positions(r.ix.drops, db)[0] ?? -1;
   check('the snapshots are dropped, before the template', [snapOf, migrated].every((db) => Boolean(db) && droppedAt(pointed, db) > 0 && droppedAt(pointed, db) < droppedAt(pointed, tmplOf(pointed))));
