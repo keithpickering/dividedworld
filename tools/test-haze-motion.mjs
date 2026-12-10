@@ -58,6 +58,7 @@ function build(name, poison = () => {}) {
       layersSha256: layersHash(layers),
       shaderSha256,
       bytes: bytes.length,
+      sha256: sha256(bytes),
       layers: layers.map((l, i) => ({ layer: i, cap: alphaCap(l.max), drawnPeak: alphaCap(l.max), peak: alphaCap(l.max) + 14, frame0MaxDiff: 19, frame0P999Diff: 6, frame0MeanDiff: 0.9 })),
     };
   }
@@ -111,6 +112,7 @@ try {
       c.record.wide.layers[0].frame0MeanDiff = 1;
       c.files['wide.av1.webm'] = Buffer.alloc(BUDGET_BYTES.wide, 1);
       c.record.wide.bytes = BUDGET_BYTES.wide;
+      c.record.wide.sha256 = sha256(c.files['wide.av1.webm']);
     });
     const faults = faultsOf(dir);
     check('a frame 0 at exactly 6/255 and 1/255, and a file at exactly its budget, are clean', faults.length === 0, JSON.stringify(faults));
@@ -137,8 +139,8 @@ try {
   }
 
   /* ---- (3) a layer drawn over its cap ---- */
-  red('a layer drawn one step over its cap (drawnPeak = cap + 1)', (c) => { const l = c.record.wide.layers[1]; l.drawnPeak = l.cap + 1; }, /wide loop, layer 1 was drawn up to alpha 154, over the layer's cap 153/);
-  red('a narrow layer drawn one step over its cap', (c) => { const l = c.record.narrow.layers[0]; l.drawnPeak = l.cap + 1; }, /narrow loop, layer 0 was drawn up to alpha 129, over the layer's cap 128/);
+  red('a layer drawn one step over its cap (drawnPeak = cap + 1)', (c) => { const l = c.record.wide.layers[1]; l.drawnPeak = l.cap + 1; }, /wide loop, layer 1 was drawn up to alpha 154 \(as recorded when the loop was rendered\), over the layer's cap 153/);
+  red('a narrow layer drawn one step over its cap', (c) => { const l = c.record.narrow.layers[0]; l.drawnPeak = l.cap + 1; }, /narrow loop, layer 0 was drawn up to alpha 129 \(as recorded when the loop was rendered\), over the layer's cap 128/);
   red('a recorded cap that is not the layer\'s', (c) => { c.record.wide.layers[0].cap = 130; c.record.wide.layers[0].drawnPeak = 130; }, /layer 0 records a cap of 130 and the layer's is 128/);
   red('a layer with no drawnPeak', (c) => { delete c.record.wide.layers[0].drawnPeak; }, /layer 0 records no brightest alpha as drawn/);
   red('a layer short in the record', (c) => { c.record.wide.layers.pop(); }, /wide loop has 1 layer, and the field has 2/);
@@ -151,11 +153,19 @@ try {
   const draw = (c, f) => { c.texts[DRAW_SOURCE] = f(c.texts[DRAW_SOURCE]); };
   red('the draw\'s clamp removed (the frame\'s alpha is not taken to the cap)', (c) => draw(c, (t) => t.replace(/min\((texture2D\([^;]*?\)\.r), u_cap\)/, '$1')), /motion-gl\.ts: does not clamp each layer at its cap \(missing: a fragment shader that takes min\(texture2D/);
   red('the draw\'s cap uniform set to 1 and not to the layer\'s max', (c) => draw(c, (t) => t.replace(/gl\.uniform1f\(u\.cap, layers\[i\]\?\.max \?\? 1\)/, 'gl.uniform1f(u.cap, 1)')), /motion-gl\.ts: does not clamp.*missing: u_cap set from the layer's max/);
+  const SAMPLE = 'min(texture2D(u_frame, st).r, u_cap)';
+  const CAPSET = 'gl.uniform1f(u.cap, layers[i]?.max ?? 1)';
+  red('the clamp removed from the shader and left in a // comment', (c) => draw(c, (t) => t.replace(SAMPLE, 'texture2D(u_frame, st).r') + `\n// ${SAMPLE}\n`), /missing: a fragment shader that takes min\(texture2D/);
+  red('the clamp removed from the shader and left in a GLSL comment inside the template', (c) => draw(c, (t) => t.replace(`float a = ${SAMPLE};`, `float a = texture2D(u_frame, st).r; // ${SAMPLE};`)), /missing: a fragment shader that takes min\(texture2D/);
+  red('the clamp removed from the shader and left in a block comment', (c) => draw(c, (t) => t.replace(SAMPLE, 'texture2D(u_frame, st).r') + `\n/* ${SAMPLE} uniform float u_cap; */\n`), /missing: a fragment shader that takes min\(texture2D/);
+  red('the clamp removed from the shader and left in an ordinary string', (c) => draw(c, (t) => t.replace(SAMPLE, 'texture2D(u_frame, st).r') + `\nexport const NOTE = '${SAMPLE}';\n`), /missing: a fragment shader that takes min\(texture2D/);
+  red('the cap uniform set to 1 and the real call left in a comment', (c) => draw(c, (t) => t.replace(CAPSET, 'gl.uniform1f(u.cap, 1)') + `\n// ${CAPSET}\n`), /missing: u_cap set from the layer's max/);
+  red('the cap uniform set to 1 and the call left inside the shader string', (c) => draw(c, (t) => t.replace(CAPSET, 'gl.uniform1f(u.cap, 1)').replace('void main() {', `// ${CAPSET}\nvoid main() {`)), /missing: u_cap set from the layer's max/);
   red('a draw that is missing', (c) => { delete c.texts[DRAW_SOURCE]; }, /motion-gl\.ts is missing/);
 
   /* ---- (5) frame 0 against the still ---- */
-  red('a frame 0 whose 99.9th percentile is 7/255', (c) => { c.record.wide.layers[0].frame0P999Diff = 7; }, /wide loop, layer 0's frame 0 is 7\/255 from the still at the 99\.9th percentile, over 6\/255/);
-  red('a frame 0 whose mean is 1.01/255', (c) => { c.record.narrow.layers[0].frame0MeanDiff = 1.01; }, /narrow loop, layer 0's frame 0 is 1\.01\/255 from the still on average, over 1\/255/);
+  red('a frame 0 whose 99.9th percentile is 7/255', (c) => { c.record.wide.layers[0].frame0P999Diff = 7; }, /wide loop, layer 0's frame 0 is 7\/255 from the still at the 99\.9th percentile as recorded when the loop was rendered, over 6\/255/);
+  red('a frame 0 whose mean is 1.01/255', (c) => { c.record.narrow.layers[0].frame0MeanDiff = 1.01; }, /narrow loop, layer 0's frame 0 is 1\.01\/255 from the still on average as recorded when the loop was rendered, over 1\/255/);
   red('a frame 0 with no difference recorded', (c) => { delete c.record.wide.layers[1].frame0P999Diff; }, /layer 1 records no frame 0 difference/);
   {
     const dir = build('max-diff', (c) => { c.record.wide.layers[0].frame0MaxDiff = 90; });
@@ -163,9 +173,11 @@ try {
   }
 
   /* ---- (6) the files ---- */
-  red('a wide file of 1,000,000 + 1 bytes', (c) => { c.files['wide.av1.webm'] = Buffer.alloc(BUDGET_BYTES.wide + 1, 1); c.record.wide.bytes = BUDGET_BYTES.wide + 1; }, /wide\.av1\.webm: is 1000001 bytes, over the wide loop's budget of 1000000/);
-  red('a narrow file of 600,000 + 1 bytes', (c) => { c.files['narrow.av1.webm'] = Buffer.alloc(BUDGET_BYTES.narrow + 1, 1); c.record.narrow.bytes = BUDGET_BYTES.narrow + 1; }, /narrow\.av1\.webm: is 600001 bytes, over the narrow loop's budget of 600000/);
+  red('a wide file of 1,000,000 + 1 bytes', (c) => { c.files['wide.av1.webm'] = Buffer.alloc(BUDGET_BYTES.wide + 1, 1); c.record.wide.bytes = BUDGET_BYTES.wide + 1; c.record.wide.sha256 = sha256(c.files['wide.av1.webm']); }, /wide\.av1\.webm: is 1000001 bytes, over the wide loop's budget of 1000000/);
+  red('a narrow file of 600,000 + 1 bytes', (c) => { c.files['narrow.av1.webm'] = Buffer.alloc(BUDGET_BYTES.narrow + 1, 1); c.record.narrow.bytes = BUDGET_BYTES.narrow + 1; c.record.narrow.sha256 = sha256(c.files['narrow.av1.webm']); }, /narrow\.av1\.webm: is 600001 bytes, over the narrow loop's budget of 600000/);
   red('a file with other bytes than the manifest records', (c) => { c.files['wide.av1.webm'] = Buffer.alloc(4999, 7); }, /wide\.av1\.webm: is 4999 bytes and manifest\.json says 5000/);
+  red('a file of the same length with other bytes than the manifest hashed', (c) => { c.files['wide.av1.webm'] = Buffer.alloc(5000, 8); }, /wide\.av1\.webm: has other bytes than manifest\.json hashed \(sha256 [0-9a-f]{12} against the record's [0-9a-f]{12}\)/);
+  red('a loop whose record has no sha256', (c) => { delete c.record.narrow.sha256; }, /manifest\.json: the narrow loop records no sha256/);
   red('a file missing', (c) => { delete c.files['narrow.av1.webm']; }, /narrow\.av1\.webm: missing/);
 
   /* ---- no instance ---- */

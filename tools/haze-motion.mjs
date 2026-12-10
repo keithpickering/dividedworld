@@ -282,7 +282,7 @@ export function stableJson(value) {
 /**
  * One loop's entry in the record.
  * @param {{ file: string, layersSha256: string, shaderSha256: string, seconds: number, fps: number, frames: number, css: { width: number, height: number }, layout: ReturnType<typeof packLayout>,
- *   layers: { drawnPeak: number, peak: number, cap: number, frame0: { max: number, p999: number, mean: number } }[], bytes: number }} loop
+ *   layers: { drawnPeak: number, peak: number, cap: number, frame0: { max: number, p999: number, mean: number } }[], bytes: number, sha256: string }} loop
  */
 export function loopEntry(loop) {
   return {
@@ -297,6 +297,7 @@ export function loopEntry(loop) {
     height: loop.layout.height,
     view: loop.layout.view,
     bytes: loop.bytes,
+    sha256: loop.sha256,
     layers: loop.layout.bands.map((b) => ({
       layer: b.layer,
       lit: b.lit,

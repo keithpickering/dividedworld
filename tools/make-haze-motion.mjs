@@ -190,7 +190,7 @@ async function renderLoop({ kind, layers, glass, ui, out, seconds, workers, haze
     const f = (v) => `${v} (${(v / 255).toFixed(4)})`;
     console.log(`    layer ${i} (${layers[i].kind}, ${layers[i].lit}): brightest alpha drawn ${drawnPeaks[i]}, decoded ${peaks[i]}, of cap ${alphaCap(layers[i].max)}; frame 0 against the still: lossless frame at full size max ${exact.max} mean ${exact.mean.toFixed(4)}; decoded frame at ${layout.view.width}x${layout.view.height} max ${f(frame0.max)}, p99.9 ${frame0.p999}, mean ${frame0.mean.toFixed(4)}`);
   }
-  return { file, layersSha256: layersHash(layers), seconds, fps, frames, css, layout, layers: results, bytes, drawSeconds };
+  return { file, layersSha256: layersHash(layers), seconds, fps, frames, css, layout, layers: results, bytes, sha256: sha256(fs.readFileSync(dest)), drawSeconds };
 }
 
 async function main() {

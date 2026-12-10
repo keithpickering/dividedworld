@@ -72,7 +72,7 @@ describe('the packing', () => {
     const layout = packLayout(FIELD, { width: 100, height: 60 }, 0.75);
     const planes = layout.bands.map((b) => new Uint8Array(b.rect.width * b.rect.height).fill(b.layer + 1));
     const frame = packFrame(layout, planes);
-    const entry = loopEntry({ file: 'x.webm', layersSha256: 'a', shaderSha256: 'b', seconds: 1, fps: 1, frames: 1, css: { width: 100, height: 60 }, layout, layers: layout.bands.map(() => ({ drawnPeak: 1, peak: 1, cap: 2, frame0: { max: 0, p999: 0, mean: 0 } })), bytes: 1 });
+    const entry = loopEntry({ file: 'x.webm', layersSha256: 'a', shaderSha256: 'b', sha256: 'f'.repeat(64), seconds: 1, fps: 1, frames: 1, css: { width: 100, height: 60 }, layout, layers: layout.bands.map(() => ({ drawnPeak: 1, peak: 1, cap: 2, frame0: { max: 0, p999: 0, mean: 0 } })), bytes: 1 });
     assert.equal(entry.layers.length, 4);
     for (const l of entry.layers) {
       const { x, y, width, height } = l.rect;
@@ -146,7 +146,7 @@ describe('the resampler', () => {
 
 describe('the record', () => {
   const layout = packLayout(FIELD, { width: 100, height: 60 }, 0.75);
-  const loop = (file) => ({ file, layersSha256: layersHash(FIELD), shaderSha256: 'b', seconds: 24, fps: 24, frames: 576, css: { width: 100, height: 60 }, layout, layers: layout.bands.map((b) => ({ drawnPeak: 90 + b.layer, peak: 100 + b.layer, cap: 128, frame0: { max: 2, p999: 1, mean: 0.123456 } })), bytes: 12345 });
+  const loop = (file) => ({ file, layersSha256: layersHash(FIELD), shaderSha256: 'b', sha256: 'f'.repeat(64), seconds: 24, fps: 24, frames: 576, css: { width: 100, height: 60 }, layout, layers: layout.bands.map((b) => ({ drawnPeak: 90 + b.layer, peak: 100 + b.layer, cap: 128, frame0: { max: 2, p999: 1, mean: 0.123456 } })), bytes: 12345 });
 
   it('is the same bytes whatever order it was built in', () => {
     const a = motionRecord({ wide: loop('wide.av1.webm'), narrow: loop('narrow.av1.webm') });
@@ -168,6 +168,7 @@ describe('the record', () => {
     assert.equal(wide.layers[0].frame0MaxDiff, 2);
     assert.equal(wide.layers[0].frame0MeanDiff, 0.1235);
     assert.equal(wide.bytes, 12345);
+    assert.equal(wide.sha256, 'f'.repeat(64));
   });
 
   it('hashes the layers it was rendered from, and a changed seed is another hash', () => {

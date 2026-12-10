@@ -3,6 +3,10 @@
  *
  *   node tools/check-haze-motion.mjs [--root <directory>]     (default: the repository)
  *
+ * What the build measures and what it only reads: it measures the files' bytes (their length and their `sha256`, against the record), the layers' hash, the shader's
+ * hash, the caps and the draw's source. `drawnPeak`, `frame0P999Diff` and `frame0MeanDiff` it does not measure: they are as recorded when the loop was rendered
+ * (tools/make-haze-motion.mjs decoded the file then), and the build, which has no browser or decoder, trusts the record for them, tied to the file by its hash.
+ *
  * The loop (`<instance>/ui/haze-motion/wide.av1.webm`, `narrow.av1.webm`, `manifest.json`) is drawn by tools/make-haze-motion.mjs, by hand, in a browser and with
  * ffmpeg, neither of which the build has. This reads the record and the files' bytes only, so it has no browser and decodes nothing; what it holds is what the
  * record says was measured at the render (the design's section 3, amended by the owner's answer to #1522). For each instance with a `ui/glass.json` it fails,
@@ -12,15 +16,18 @@
  * 2. a loop is stale: the hash of the field layers it was rendered from (`layersSha256`), or of the shader's code (`shaderSha256`, haze.ts as tools/check-haze-assets.mjs
  *    hashes it), is not that of the layers and shader as they are now; `node tools/make-haze-motion.mjs <ui>` renders it again;
  * 3. a layer is missing, or its recorded `cap` is not `ceil(max * 255)` (tools/haze-assets.mjs's `alphaCap`, the number tools/check-glass-contrast.mjs trusts), or its
- *    brightest alpha as drawn before encoding (`drawnPeak`) is over that cap;
+ *    brightest alpha as drawn before encoding (`drawnPeak`, as recorded when the loop was rendered) is over that cap;
  * 4. the draw (engine/ui/glass/motion-gl.ts) does not clamp each layer's alpha at its cap. The loop is encoded lossy and overshoots a cap at a sharp edge, so the clamp
- *    is in the draw and nowhere else. The signature is textual, as engine/ui/glass/haze.test.ts reads haze.ts's last statement (`min(u_max, ...)`): the fragment
- *    shader takes `min(texture2D(...).r, u_cap)`, declares `uniform float u_cap`, and the draw sets `u_cap` from the layer's `.max`. A draw that reads the frame
- *    and does not take the minimum, or sets the cap from anything else, is red;
- * 5. a layer's frame 0 is not the still mask's within the design's bounds: its 99.9th percentile of difference over 6/255, or its mean over 1/255 (the largest difference
- *    is recorded, never bounded);
- * 6. a file is missing, is not the bytes the record says (a different length), or is over its budget: 1,000,000 for the wide loop and 600,000 for the narrow
- *    (decimal, tools/haze-motion.mjs's `BUDGET_BYTES`).
+ *    is in the draw and nowhere else. The signature is textual, as engine/ui/glass/haze.test.ts reads haze.ts's last statement (`min(u_max, ...)`), and it is read
+ *    from the code, never from a comment or an ordinary string: comments are stripped first (`//` and `/* *\/`, in the TypeScript and in the GLSL inside its
+ *    template strings). The fragment shader (a template string) must hold `min(texture2D(...).r, u_cap)` on the sampled alpha and `uniform float u_cap;`, and the
+ *    TypeScript outside every string must set it, `gl.uniform1f(u.cap, layers[i]?.max ...)`, from the layer's `max`. A restructure of the shader (compositing the top
+ *    layers before the envelope, say) keeps those three: the minimum of the sampled alpha and `u_cap` as one expression, the cap uniform, and its value from `max`.
+ *    A draw that reads the frame and does not take the minimum, or sets the cap from anything else, is red;
+ * 5. a layer's frame 0 is not the still mask's within the design's bounds: its 99.9th percentile of difference (`frame0P999Diff`, as recorded when the loop was rendered)
+ *    over 6/255, or its mean (`frame0MeanDiff`, the same) over 1/255 (the largest difference is recorded, never bounded);
+ * 6. a file is missing, is not the bytes the record says (a different length, or a `sha256` that is not the file's), or is over its budget: 1,000,000 for the wide
+ *    loop and 600,000 for the narrow (decimal, tools/haze-motion.mjs's `BUDGET_BYTES`).
  *
  * `motionFaults` is exported and pure over what it is handed (shapes at its definition), so tools/test-haze-motion.mjs drives each fault red. `loadRoot` reads a
  * repository root into those arguments; `--root` points it at a scratch folder, as tools/check-haze-assets.mjs does.
@@ -43,14 +50,45 @@ export const FRAME0_P999 = 6;
 export const FRAME0_MEAN = 1;
 
 /**
- * The three parts of the draw's clamp, each a regular expression over motion-gl.ts: the fragment's minimum of the frame's alpha and the cap, the cap's uniform, and
- * the cap's value set from the layer's `max`.
+ * The draw's source in two parts, each with its comments removed: `shaders`, the bodies of its template strings (the GLSL, `//` and block comments stripped), and
+ * `code`, everything outside every string, with strings blanked (`//` and block comments stripped). A comment or an ordinary string holds nothing the clamp is read
+ * from. A `${...}` inside a template is not parsed; the draw's shaders have none.
+ * @param {string} text
+ * @returns {{ code: string, shaders: string[] }}
  */
-/** @type {[RegExp, string][]} */
+export function drawParts(text) {
+  const stripComments = (t) => t.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, ' ');
+  let code = '';
+  const shaders = [];
+  let i = 0;
+  while (i < text.length) {
+    const c = text[i];
+    const n = text[i + 1];
+    if (c === '/' && n === '/') { const e = text.indexOf('\n', i); i = e === -1 ? text.length : e; continue; }
+    if (c === '/' && n === '*') { const e = text.indexOf('*/', i + 2); i = e === -1 ? text.length : e + 2; code += ' '; continue; }
+    if (c === '\'' || c === '"' || c === '`') {
+      let j = i + 1;
+      while (j < text.length && text[j] !== c) j += text[j] === '\\' ? 2 : 1;
+      if (c === '`') shaders.push(stripComments(text.slice(i + 1, j)));
+      code += '""';
+      i = j + 1;
+      continue;
+    }
+    code += c;
+    i++;
+  }
+  return { code, shaders };
+}
+
+/**
+ * The parts of the draw's clamp: in a shader string, the minimum of the frame's alpha and the cap and the cap's uniform; in the code outside the strings, the cap's
+ * value set from the layer's `max`.
+ * @type {{ in: 'shaders' | 'code', re: RegExp, what: string }[]}
+ */
 const CLAMP = [
-  [/min\(\s*texture2D\([^;]*?\)\.r\s*,\s*u_cap\s*\)/, 'a fragment shader that takes min(texture2D(u_frame, ...).r, u_cap)'],
-  [/uniform\s+float\s+u_cap\s*;/, 'uniform float u_cap'],
-  [/uniform1f\(\s*u\.cap\s*,\s*layers\[i\]\??\.max\b/, 'u_cap set from the layer\'s max (gl.uniform1f(u.cap, layers[i]?.max ...))'],
+  { in: 'shaders', re: /min\(\s*texture2D\([^;]*?\)\.r\s*,\s*u_cap\s*\)/, what: 'a fragment shader that takes min(texture2D(u_frame, ...).r, u_cap)' },
+  { in: 'shaders', re: /uniform\s+float\s+u_cap\s*;/, what: 'uniform float u_cap in the shader' },
+  { in: 'code', re: /uniform1f\(\s*u\.cap\s*,\s*layers\[i\]\??\.max\b/, what: 'u_cap set from the layer\'s max (gl.uniform1f(u.cap, layers[i]?.max ...))' },
 ];
 
 /**
@@ -71,7 +109,13 @@ export function motionFaults({ ui, texts }) {
   /* (4) The draw clamps each layer at its cap. */
   const draw = texts[DRAW_SOURCE];
   if (typeof draw !== 'string') faults.push(`${DRAW_SOURCE}: missing, so nothing holds the draw to the layers' caps`);
-  else for (const [re, what] of CLAMP) if (!re.test(draw)) faults.push(`${DRAW_SOURCE}: does not clamp each layer at its cap (missing: ${what}); the loop's decoded alpha can be a step over the cap the contrast guard trusts`);
+  else {
+    const parts = drawParts(draw);
+    for (const { in: where, re, what } of CLAMP) {
+      const found = where === 'code' ? re.test(parts.code) : parts.shaders.some((sh) => re.test(sh));
+      if (!found) faults.push(`${DRAW_SOURCE}: does not clamp each layer at its cap (missing: ${what}, outside comments); the loop's decoded alpha can be a step over the cap the contrast guard trusts`);
+    }
+  }
 
   const shaderNow = sha256(Buffer.from(sourceSlices(ui.glass, texts)['engine/ui/glass/haze.ts']));
   const kinds = ['wide', 'narrow'];
@@ -101,11 +145,11 @@ export function motionFaults({ ui, texts }) {
       const cap = alphaCap(layer.max);
       const num = (v) => typeof v === 'number' && Number.isFinite(v);
       if (l?.cap !== cap) faults.push(`${dir}/${RECORD}: ${where} records a cap of ${l?.cap} and the layer's is ${cap} (max ${layer.max}); ${again}`);
-      if (!num(l?.drawnPeak)) faults.push(`${dir}/${RECORD}: ${where} records no brightest alpha as drawn (drawnPeak); ${again}`);
-      else if (l.drawnPeak > cap) faults.push(`${dir}/${RECORD}: ${where} was drawn up to alpha ${l.drawnPeak}, over the layer's cap ${cap} (max ${layer.max}), which tools/check-glass-contrast.mjs reads as the layer's worst`);
-      if (!num(l?.frame0P999Diff) || !num(l?.frame0MeanDiff)) { faults.push(`${dir}/${RECORD}: ${where} records no frame 0 difference from the still (frame0P999Diff, frame0MeanDiff); ${again}`); continue; }
-      if (l.frame0P999Diff > FRAME0_P999) faults.push(`${dir}/${RECORD}: ${where}'s frame 0 is ${l.frame0P999Diff}/255 from the still at the 99.9th percentile, over ${FRAME0_P999}/255`);
-      if (l.frame0MeanDiff > FRAME0_MEAN) faults.push(`${dir}/${RECORD}: ${where}'s frame 0 is ${l.frame0MeanDiff}/255 from the still on average, over ${FRAME0_MEAN}/255`);
+      if (!num(l?.drawnPeak)) faults.push(`${dir}/${RECORD}: ${where} records no brightest alpha as drawn (drawnPeak, as recorded when the loop was rendered); ${again}`);
+      else if (l.drawnPeak > cap) faults.push(`${dir}/${RECORD}: ${where} was drawn up to alpha ${l.drawnPeak} (as recorded when the loop was rendered), over the layer's cap ${cap} (max ${layer.max}), which tools/check-glass-contrast.mjs reads as the layer's worst`);
+      if (!num(l?.frame0P999Diff) || !num(l?.frame0MeanDiff)) { faults.push(`${dir}/${RECORD}: ${where} records no frame 0 difference from the still (frame0P999Diff, frame0MeanDiff, as recorded when the loop was rendered); ${again}`); continue; }
+      if (l.frame0P999Diff > FRAME0_P999) faults.push(`${dir}/${RECORD}: ${where}'s frame 0 is ${l.frame0P999Diff}/255 from the still at the 99.9th percentile as recorded when the loop was rendered, over ${FRAME0_P999}/255`);
+      if (l.frame0MeanDiff > FRAME0_MEAN) faults.push(`${dir}/${RECORD}: ${where}'s frame 0 is ${l.frame0MeanDiff}/255 from the still on average as recorded when the loop was rendered, over ${FRAME0_MEAN}/255`);
     }
 
     /* (6) The file. */
@@ -113,6 +157,8 @@ export function motionFaults({ ui, texts }) {
     const bytes = typeof entry.file === 'string' ? ui.files[entry.file] : undefined;
     if (!bytes) { faults.push(`${file}: missing (${label}); ${again}`); continue; }
     if (bytes.length !== entry.bytes) faults.push(`${file}: is ${bytes.length} bytes and ${RECORD} says ${entry.bytes}: changed after the loop was rendered; ${again}`);
+    if (typeof entry.sha256 !== 'string') faults.push(`${dir}/${RECORD}: the ${kind} loop records no sha256 of its file; ${again}`);
+    else if (sha256(bytes) !== entry.sha256) faults.push(`${file}: has other bytes than ${RECORD} hashed (sha256 ${sha256(bytes).slice(0, 12)} against the record's ${entry.sha256.slice(0, 12)}): changed after the loop was rendered; ${again}`);
     if (bytes.length > BUDGET_BYTES[kind]) faults.push(`${file}: is ${bytes.length} bytes, over the ${kind} loop's budget of ${BUDGET_BYTES[kind]}`);
   }
   return faults;
