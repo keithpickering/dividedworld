@@ -16,7 +16,8 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
 import * as cm from './check-mutants.mjs';
-import { changedLines, testsFor, changedTests, survivors, answers, checkMutants, globEscape, mutateEntry, VITEST_ENV, strykerConfig, estimateMinutes, defaultConcurrency, parseDryRun, parsePerFile, parseArgs, planCostMs, MUTANT_OVERHEAD_MS, globSpans, subtractRanges, dropGlobRanges, topFiles, ESTIMATE_LIMIT_MINUTES } from './check-mutants.mjs';
+import { PlanWriter } from './stryker-plan-reporter.mjs';
+import { changedLines, testsFor, changedTests, survivors, answers, checkMutants, globEscape, mutateEntry, VITEST_ENV, strykerConfig, estimateMinutes, defaultConcurrency, parseDryRun, parsePerFile, parseArgs, planCostMs, MUTANT_OVERHEAD_MS, DRY_RUN_TIMEOUT_MINUTES, globSpans, subtractRanges, dropGlobRanges, topFiles, ESTIMATE_LIMIT_MINUTES } from './check-mutants.mjs';
 
 let pass = 0;
 const failures = [];
@@ -181,11 +182,26 @@ check('topFiles lists the five files with the most mutants, summed over runs, la
 
 /* ---- the vitest price: Stryker's own plan (mutants/mutant-test-planner.js planMutant) ---- */
 const plan = { tests: [{ id: 't1', timeSpentMs: 100 }, { id: 't2', timeSpentMs: 300 }, { id: 't3', timeSpentMs: 50 }], perTest: { t1: ['1', '2'], t2: ['2', '4'], t3: [] }, static: ['3', '4'] };
-const pc = planCostMs(plan);
-check('planCostMs: a perTest mutant costs its covering tests (1: 100; 2: 100 + 300), a static one every test (3 and 4: 450 each, the static price winning for 4), each plus the overhead', pc?.covered === 4 && pc.mutantMs === 100 + 400 + 450 + 450 + 4 * MUTANT_OVERHEAD_MS, JSON.stringify(pc));
-check('planCostMs: a mutant no test covers (5, in no list) costs nothing, and a plan with no tests costs nothing', planCostMs({ tests: [], perTest: {}, static: [] })?.mutantMs === 0 && planCostMs({ ...plan, static: [] })?.covered === 3);
-check('poison: planCostMs of a plan that is not one is null', [null, {}, { tests: [] }, { tests: [], perTest: {} }, 'x', { tests: 1, perTest: {}, static: [] }].every((p) => planCostMs(/** @type {any} */ (p)) === null));
-check('the overhead per mutant is stated, positive and under a second', MUTANT_OVERHEAD_MS > 0 && MUTANT_OVERHEAD_MS < 1000);
+const pc = planCostMs(plan, 900);
+check('planCostMs: a perTest mutant costs its covering tests (1: 100; 2: 100 + 300), a static one the dry run\'s whole gross time, 900, which is more than its tests\' 450 (3 and 4, the static price winning for 4), each plus the overhead', pc?.covered === 4 && pc.mutantMs === 100 + 400 + 900 + 900 + 4 * MUTANT_OVERHEAD_MS, JSON.stringify(pc));
+check('planCostMs: a mutant no test covers (5, in no list) costs nothing, and a plan with no tests costs nothing', planCostMs({ tests: [], perTest: {}, static: [] }, 900)?.mutantMs === 0 && planCostMs({ ...plan, static: [] }, 900)?.covered === 3);
+check('poison: planCostMs of a plan that is not one is null', [null, {}, { tests: [] }, { tests: [], perTest: {} }, 'x', { tests: 1, perTest: {}, static: [] }].every((p) => planCostMs(/** @type {any} */ (p), 900) === null));
+check('the overhead per mutant is the measured upper figure, 800 ms', MUTANT_OVERHEAD_MS === 800);
+check('the first pass is capped so two dry runs plus the limit fit the 75-minute job with 10 minutes to spare, and the cap is the one Stryker is given', DRY_RUN_TIMEOUT_MINUTES * 2 + ESTIMATE_LIMIT_MINUTES <= Number(/timeout-minutes: (\d+)/.exec(mutationYml)[1]) - 10 && /** @type {any} */ (strykerConfig({ runner: 'node', mutate: ['x'], tests: [], scratch: '/s', name: 'n' })).dryRunTimeoutMinutes === DRY_RUN_TIMEOUT_MINUTES && /** @type {any} */ (strykerConfig({ runner: 'node', mutate: ['x'], tests: [], scratch: '/s', name: 'n', dryRunTimeoutMinutes: 0.5 })).dryRunTimeoutMinutes === 0.5);
+check('mutation.yml names the refused run\'s way out', /split the PR, or the owner merges it with this check red/.test(mutationYml));
+
+/* ---- the plan-writer plugin: what it writes ---- */
+const planDir = fs.mkdtempSync(path.join(os.tmpdir(), 'plan-writer-'));
+const planOut = path.join(planDir, 'plan.json');
+process.env.STRYKER_PLAN_FILE = planOut;
+new PlanWriter(null).onDryRunCompleted({ result: { tests: [{ id: 't1', timeSpentMs: 12, name: 'x' }, { id: 't2', timeSpentMs: 30 }], mutantCoverage: { static: { 3: 2, 9: 0 }, perTest: { t1: { 1: 3, 2: 0 }, t2: { 2: 1 } } } } });
+const written = JSON.parse(fs.readFileSync(planOut, 'utf8'));
+check('the plan writer writes each test\'s id and time, the mutants each test hit (hits above 0), and the static mutants (hits above 0)', JSON.stringify(written) === JSON.stringify({ tests: [{ id: 't1', timeSpentMs: 12 }, { id: 't2', timeSpentMs: 30 }], perTest: { t1: ['1'], t2: ['2'] }, static: ['3'] }), JSON.stringify(written));
+fs.rmSync(planOut);
+delete process.env.STRYKER_PLAN_FILE;
+new PlanWriter(null).onDryRunCompleted({ result: { tests: [], mutantCoverage: undefined } });
+check('the plan writer writes nothing when no plan file is named', !fs.existsSync(planOut));
+fs.rmSync(planDir, { recursive: true, force: true });
 
 /* ---- import.meta.glob calls are not mutated ---- */
 const globSrc = ['const a = 1;', 'export const m = import.meta.glob(', "  './x/*.ts',", '  { eager: true },', ');', 'export const n = a + 1;', 'const other = glob(1);'].join('\n');
@@ -295,6 +311,23 @@ try {
   const noPlan = path.join(scratch, 'fake-noplan.mjs');
   fs.writeFileSync(noPlan, "console.log('Instrumented 1 source file(s) with 5 mutant(s)');\nconsole.log('Initial test run succeeded. Ran 1 tests in 0 seconds (net 2.5 ms, overhead 200 ms).');\n");
   const vlog = [];
+  /* B1: the vitest dry run reports 10 minutes and 100 mutants, and a plan that prices each mutant at 1 ms of test: the estimate is the plan's, not 100 x 10 minutes. */
+  const fakePlan = path.join(scratch, 'fake-plan.mjs');
+  fs.writeFileSync(fakePlan, "import fs from 'node:fs';\nconsole.log('Instrumented 1 source file(s) with 100 mutant(s)');\nconsole.log('Initial test run succeeded. Ran 1 tests in 600 seconds (net 300000 ms, overhead 300000 ms).');\nfs.writeFileSync(process.env.STRYKER_PLAN_FILE, JSON.stringify({ tests: [{ id: 't', timeSpentMs: 1 }], perTest: { t: Array.from({ length: 100 }, (_, i) => String(i)) }, static: [] }));\n");
+  /* B3: the vitest dry run is garbled and the node one is fine; the node run's real run would write a marker. */
+  const halfMarker = path.join(scratch, 'half.marker');
+  const fakeHalf = path.join(scratch, 'fake-half.mjs');
+  fs.writeFileSync(fakeHalf, `import fs from 'node:fs';\nconst conf = process.argv[3];\nif (!conf.includes('.dry.')) fs.appendFileSync(${JSON.stringify(halfMarker)}, 'real run of ' + conf + '\\n');\nelse if (conf.includes('node.')) { console.log('Instrumented 1 source file(s) with 5 mutant(s)'); console.log('Initial test run succeeded. Ran 1 tests in 0 seconds (net 2 ms, overhead 200 ms).'); }\nelse console.log('garbled');\n`);
+  const both = vitestRepoWith('both', 'weak.vitest.test.tsx');
+  fs.mkdirSync(path.join(both.dir, 'engine/mutants'), { recursive: true });
+  fs.copyFileSync(path.join(here, 'tools/fixtures/mutants/age.ts'), path.join(both.dir, 'engine/mutants/age.ts'));
+  fs.writeFileSync(path.join(both.dir, 'engine/mutants/age.test.ts'), fs.readFileSync(path.join(here, 'tools/fixtures/mutants/weak.test.ts'), 'utf8'));
+  git(both.dir, 'add', '.');
+  git(both.dir, 'commit', '-q', '-m', 'node too');
+  /* N2: a test that never ends, with a dry run timeout of 0.01 minutes. */
+  const slow = repoWith('slow', 'weak.test.ts');
+  fs.writeFileSync(path.join(slow.dir, 'engine/mutants/weak.test.ts'), "import './age.ts';\nimport test from 'node:test';\ntest('never ends', async () => { await new Promise(() => setInterval(() => {}, 1000)); });\n");
+  git(slow.dir, 'commit', '-q', '-am', 'slow');
   const bail = repoWith('bail', 'strong.test.ts');
   fs.writeFileSync(path.join(bail.dir, 'engine/mutants/z-marker.test.ts'), "import fs from 'node:fs';\nimport test from 'node:test';\nimport './age.ts';\ntest('marker', () => { fs.appendFileSync(process.env.MUTANTS_MARKER!, 'ran\\n'); });\n");
   git(bail.dir, 'add', '.');
@@ -316,6 +349,9 @@ try {
     killed: checkMutants({ base: strong.base, root: strong.dir, log: (l) => quiet.push(l) }),
     bred: checkMutants({ base: bracket.base, root: bracket.dir, log: () => {} }),
     vred: checkMutants({ base: vweak.base, root: vweak.dir, log: (l) => vlog.push(l) }),
+    planRun: checkMutants({ base: vweak.base, root: vweak.dir, stryker: fakePlan, limitMinutes: 1000, log: () => {} }),
+    halfRun: checkMutants({ base: both.base, root: both.dir, stryker: fakeHalf, log: () => {} }),
+    slowRun: checkMutants({ base: slow.base, root: slow.dir, dryRunTimeoutMinutes: 0.01, log: () => {} }),
     noPlanRun: checkMutants({ base: vweak.base, root: vweak.dir, stryker: noPlan, log: () => {} }),
     globOnly: checkMutants({ base: globRepo.base, root: globRepo.dir, stryker: noPlan, log: () => {} }),
     vgreen: checkMutants({ base: vstrong.base, root: vstrong.dir, log: () => {} }),
@@ -328,7 +364,7 @@ try {
   };
   const cliOverP = new Promise((r) => { const c = spawn(process.execPath, [path.join(here, 'tools/check-mutants.mjs'), '--base', weak.base, '--limit-minutes', '0'], { cwd: weak.dir }); let stdout = ''; let stderr = ''; c.stdout.on('data', (d) => { stdout += d; }); c.stderr.on('data', (d) => { stderr += d; }); c.on('close', (status) => r({ status, stdout, stderr })); });
   const cliBadP = new Promise((r) => { const c = spawn(process.execPath, [path.join(here, 'tools/check-mutants.mjs'), '--base', weak.base, '--limit-minutes='], { cwd: weak.dir }); let stdout = ''; c.stdout.on('data', (d) => { stdout += d; }); c.on('close', (status) => r({ status, stdout })); });
-  const done0 = { noPlanRun: await rp.noPlanRun, globOnly: await rp.globOnly, cliBad: await cliBadP, bailRun: await rp.bailRun, garbled: await rp.garbled, red: await rp.red, green: await rp.green, killed: await rp.killed, bred: await rp.bred, vred: await rp.vred, vgreen: await rp.vgreen, bandRed: await rp.bandRed, oddRed: await rp.oddRed, overRun: await rp.overRun, cliOver: await cliOverP };
+  const done0 = { planRun: await rp.planRun, halfRun: await rp.halfRun, slowRun: await rp.slowRun, noPlanRun: await rp.noPlanRun, globOnly: await rp.globOnly, cliBad: await cliBadP, bailRun: await rp.bailRun, garbled: await rp.garbled, red: await rp.red, green: await rp.green, killed: await rp.killed, bred: await rp.bred, vred: await rp.vred, vgreen: await rp.vgreen, bandRed: await rp.bandRed, oddRed: await rp.oddRed, overRun: await rp.overRun, cliOver: await cliOverP };
   const red = done0.red;
   check('poison: the weak test leaves a survivor, and the check is red, naming it as unanswered', !red.ok && red.survivors.length === 1 && red.survivors[0].key === want && red.survivors[0].answer === null
     && lines.some((l) => l.includes(want) && l.includes('unanswered')), JSON.stringify(red) + '\n' + lines.join('\n'));
@@ -399,6 +435,12 @@ try {
   check('poison: a vitest dry run that wrote no plan is a PROBLEM that says so, and nothing is estimated or run', !done0.noPlanRun.ok && done0.noPlanRun.problems.length === 1 && /no plan of its tests/.test(done0.noPlanRun.problems[0]), JSON.stringify(done0.noPlanRun));
   check('a file whose only changed lines are an import.meta.glob call is left out: no Stryker, and the check passes', done0.globOnly.ok && done0.globOnly.problems.length === 0, JSON.stringify(done0.globOnly));
   check('the vitest run is priced from the plan the plugin wrote (the estimate line is printed), and the real dry run stays green', vlog.some((l) => /estimate: 5 mutants/.test(l)), vlog.join('\n'));
+  const cores = defaultConcurrency(os.availableParallelism());
+  const planWant = 10 + (100 * (1 + MUTANT_OVERHEAD_MS)) / cores / MIN;
+  check('the vitest estimate is made from the plan\'s price (about 10 minutes of dry run and the plan\'s mutants), not from 100 mutants x the dry run (which is about 260)', Math.abs(done0.planRun.estimate - planWant) < 0.5, JSON.stringify({ estimate: done0.planRun.estimate, planWant }));
+  const halfMarks = fs.existsSync(halfMarker) ? fs.readFileSync(halfMarker, 'utf8') : '';
+  check('poison: when one runner\'s dry run has no count and the other\'s has, neither real run starts (no marker is written) and the check is red', !done0.halfRun.ok && done0.halfRun.problems.length === 1 && halfMarks === '', JSON.stringify(done0.halfRun) + halfMarks);
+  check('poison: a first-pass dry run past its timeout is a PROBLEM that names the timeout', !done0.slowRun.ok && done0.slowRun.problems.length === 1 && /dry run timed out.*0\.01 minutes/.test(done0.slowRun.problems[0]), JSON.stringify(done0.slowRun));
   const overRun = done0.overRun;
   const overLine = over.find((l) => /PROBLEM/.test(l)) ?? '';
   check('poison: with the limit lowered, the check does not run, and the PROBLEM line names the mutants, the estimate, the limit, the biggest file and the owner', !overRun.ok && overRun.survivors.length === 0 && /\d+ mutants/.test(overLine) && /estimated \d+(\.\d+)? minutes/.test(overLine) && /limit of 0 minutes/.test(overLine) && overLine.includes('engine/mutants/age.ts (') && /owner decides/.test(overLine), over.join('\n'));

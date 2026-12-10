@@ -33,6 +33,7 @@ jobs:
     # The check refuses a run it estimates over 40 minutes in all, dry runs included (ESTIMATE_LIMIT_MINUTES in
     # tools/check-mutants.mjs), and Stryker's own run limit is 60 minutes for each runner (RUN_TIMEOUT_MS); this leaves
     # 35 beyond the 40 for checkout, npm ci and the runners' start, so the limit ends a hang and never a run that was working.
+    # A refused run's way out: split the PR, or the owner merges it with this check red.
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4

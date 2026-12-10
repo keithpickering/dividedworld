@@ -36,7 +36,7 @@
  * A mutant's time is priced as Stryker's own planner prices it (mutants/mutant-test-planner.js, `planMutant`):
  *   command runner  coverage is off, so each mutant runs the whole command: the dry run's time;
  *   vitest          a plugin (tools/stryker-plan-reporter.mjs) writes the dry run's tests and per-test coverage, and
- *                   `planCostMs` prices a static mutant at every test's time, a perTest mutant at its covering tests', an
+ *                   `planCostMs` prices a static mutant at the dry run's whole time, a perTest mutant at its covering tests', an
  *                   uncovered one at 0 (Stryker reports it NoCoverage without running a test), plus MUTANT_OVERHEAD_MS
  *                   for each mutant that runs.
  * A log without its count line or dry-run line, or a vitest run without its plan, is a PROBLEM, never an estimate of nothing.
@@ -69,6 +69,8 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+/** A Stryker dry run's limit in the first pass, which is spent before anything is bounded: two of them (one for each runner) plus the 40-minute limit (64 minutes) fit mutation.yml's 75-minute job with the checkout and install. */
+export const DRY_RUN_TIMEOUT_MINUTES = 12;
 /** One Stryker run's limit; a run that outlasts it is killed and has no report. */
 const RUN_TIMEOUT_MS = 60 * 60_000;
 /** A run whose estimate (in minutes) is over this is not started; the owner decides. */
@@ -310,22 +312,25 @@ export const defaultConcurrency = (cpus) => (cpus <= 4 ? Math.max(1, cpus) : cpu
 /**
  * What one mutant that runs costs beyond its tests, in ms: Stryker's worker resets the sandbox and the test runner loads
  * the run. Measured on a vitest fixture (tools/fixtures/mutants/age.ts, 5 mutants, 4 workers): the dry run reported 209 ms
- * of overhead, and the whole mutation phase took about 1 s, so up to 800 ms of a worker for each mutant. 500 ms is between.
+ * of overhead, and the whole mutation phase took about 1 s, so up to 800 ms of a worker for each mutant. The upper figure
+ * is used: an estimate that errs high is the safe side (see the header).
  */
-export const MUTANT_OVERHEAD_MS = 500;
+export const MUTANT_OVERHEAD_MS = 800;
 
 /**
- * What Stryker's planner would price the mutants of a vitest run at, from the plan the reporter plugin wrote.
+ * What Stryker's planner would price the mutants of a vitest run at, from the plan the reporter plugin wrote. A static
+ * mutant runs the whole suite again, its files loaded and all, so it costs the dry run's gross time (`dryRunMs`), not the
+ * net sum of its tests' times.
+ * @param {number} dryRunMs
  * @param {{ tests: { id: string, timeSpentMs: number }[], perTest: Record<string, (string | number)[]>, static: (string | number)[] }} plan
  * @returns {{ mutantMs: number, covered: number } | null} null when the plan is not one
  */
-export function planCostMs(plan) {
+export function planCostMs(plan, dryRunMs) {
   if (!plan || !Array.isArray(plan.tests) || !plan.perTest || typeof plan.perTest !== 'object' || !Array.isArray(plan.static)) return null;
   const time = new Map(plan.tests.map((t) => [t.id, Number(t.timeSpentMs) || 0]));
-  const all = [...time.values()].reduce((n, x) => n + x, 0);
   const byMutant = new Map();
   for (const [testId, mutants] of Object.entries(plan.perTest)) for (const m of mutants) byMutant.set(String(m), (byMutant.get(String(m)) ?? 0) + (time.get(testId) ?? 0));
-  for (const m of plan.static) byMutant.set(String(m), all);
+  for (const m of plan.static) byMutant.set(String(m), dryRunMs);
   let mutantMs = 0;
   for (const ms of byMutant.values()) mutantMs += ms + MUTANT_OVERHEAD_MS;
   return { mutantMs, covered: byMutant.size };
@@ -413,9 +418,9 @@ export function topFiles(perFiles) {
 
 /**
  * Stryker's config for one run, as the object written to the scratch directory.
- * @param {{ runner: 'vitest' | 'node', mutate: string[], tests: string[], scratch: string, name: string }} o
+ * @param {{ runner: 'vitest' | 'node', mutate: string[], tests: string[], scratch: string, name: string, dryRunTimeoutMinutes?: number }} o
  */
-export function strykerConfig({ runner, mutate, tests, scratch, name }) {
+export function strykerConfig({ runner, mutate, tests, scratch, name, dryRunTimeoutMinutes = DRY_RUN_TIMEOUT_MINUTES }) {
   const common = {
     mutate,
     reporters: ['json'],
@@ -426,8 +431,8 @@ export function strykerConfig({ runner, mutate, tests, scratch, name }) {
     disableTypeChecks: false,
     checkers: [],
     allowConsoleColors: false,
-    /* The default dry run is five minutes, too short for a slow suite. It stays well below RUN_TIMEOUT_MS (60 minutes, the whole run), so a stuck dry run is Stryker's own error with its message, not this tool's kill with none. */
-    dryRunTimeoutMinutes: 45,
+    /* The default dry run is five minutes, too short for a slow suite; DRY_RUN_TIMEOUT_MINUTES keeps the first pass, which is spent before anything is bounded, inside the job's limit, and a dry run that outlasts it is Stryker's own timeout, named in the PROBLEM. */
+    dryRunTimeoutMinutes,
     logLevel: 'info',
   };
   if (runner === 'vitest') return { ...common, testRunner: 'vitest', coverageAnalysis: 'perTest', vitest: { configFile: 'vitest.config.ts' }, testFiles: tests.map(globEscape) };
@@ -439,10 +444,10 @@ export function strykerConfig({ runner, mutate, tests, scratch, name }) {
 
 /**
  * The check. Returns { ok, survivors: [{ key, answer }], stale, problems }; `log` receives each line.
- * `limitMinutes` is the estimate above which nothing runs (ESTIMATE_LIMIT_MINUTES); `stryker` is the script that runs it (a test's stand-in).
- * @param {{ base: string, answersText?: string, root?: string, log?: (line: string) => void, limitMinutes?: number, stryker?: string }} o
+ * `limitMinutes` is the estimate above which nothing runs (ESTIMATE_LIMIT_MINUTES); `stryker` is the script that runs it (a test's stand-in); `dryRunTimeoutMinutes` caps each first-pass dry run.
+ * @param {{ base: string, answersText?: string, root?: string, log?: (line: string) => void, limitMinutes?: number, stryker?: string, dryRunTimeoutMinutes?: number }} o
  */
-export async function checkMutants({ base, answersText = '', root = ROOT, log = console.log, limitMinutes = ESTIMATE_LIMIT_MINUTES, stryker: strykerBin = stryker }) {
+export async function checkMutants({ base, answersText = '', root = ROOT, log = console.log, limitMinutes = ESTIMATE_LIMIT_MINUTES, stryker: strykerBin = stryker, dryRunTimeoutMinutes = DRY_RUN_TIMEOUT_MINUTES }) {
   /* An early refusal is logged like any other problem: a check that fails without saying why sends its reader to the
      source to find out (PR #1511's first mutation run exited 1 in 0.1 s with no output). */
   const fail = (...problems) => {
@@ -490,6 +495,8 @@ export async function checkMutants({ base, answersText = '', root = ROOT, log = 
   const cleanup = () => fs.rmSync(scratch, { recursive: true, force: true });
   cleanups.add(cleanup);
   const problems = [];
+  /** The estimate in minutes, when one was made (the first pass bounded). */
+  let estimate = null;
   /** key -> how many runs that include its file saw it survive */
   const survived = new Map();
   try {
@@ -498,7 +505,7 @@ export async function checkMutants({ base, answersText = '', root = ROOT, log = 
     for (const [name, { files, tests }] of Object.entries(runs)) {
       if (!files.length) continue;
       const mutate = files.flatMap((c) => c.ranges.map(([s, e]) => mutateEntry(c.file, s, e)));
-      const cfg = strykerConfig({ runner: /** @type {'vitest' | 'node'} */ (name), mutate, tests: [...tests].sort(), scratch, name });
+      const cfg = strykerConfig({ runner: /** @type {'vitest' | 'node'} */ (name), mutate, tests: [...tests].sort(), scratch, name, dryRunTimeoutMinutes });
       const env = name === 'vitest' ? VITEST_ENV : {};
       const dryPath = path.join(scratch, `${name}.dry.conf.json`);
       const planFile = path.join(scratch, `${name}.plan.json`);
@@ -507,11 +514,12 @@ export async function checkMutants({ base, answersText = '', root = ROOT, log = 
       const d = await run(process.execPath, [strykerBin, 'run', dryPath], root, name === 'vitest' ? { ...env, STRYKER_PLAN_FILE: planFile } : env);
       const spentMs = Date.now() - t0;
       const parsed = parseDryRun(`${d.stdout}\n${d.stderr}`);
+      if (!parsed && /Initial test run timed out/.test(`${d.stdout}\n${d.stderr}`)) { problems.push(`stryker (${name}) dry run timed out: it ran past its timeout of ${dryRunTimeoutMinutes} minutes (dryRunTimeoutMinutes), so the mutants cannot be priced`); continue; }
       if (!parsed) { problems.push(`stryker (${name}) dry run left no count (${d.error ? d.error.message : `exit ${d.status ?? d.signal}`}): ${why(d)}`); continue; }
       let mutantMs = parsed.mutants * parsed.dryRunMs; /* the command runner: coverage is off, each mutant runs the whole command */
       if (name === 'vitest') {
         let cost = null;
-        try { cost = planCostMs(JSON.parse(fs.readFileSync(planFile, 'utf8'))); } catch { /* no plan, or not JSON */ }
+        try { cost = planCostMs(JSON.parse(fs.readFileSync(planFile, 'utf8')), parsed.dryRunMs); } catch { /* no plan, or not JSON */ }
         if (!cost) { problems.push(`stryker (vitest) dry run left no plan of its tests (${planFile.replace(scratch, '<scratch>')} is missing or not a plan): the mutants cannot be priced`); continue; }
         mutantMs = cost.mutantMs;
       }
@@ -521,6 +529,7 @@ export async function checkMutants({ base, answersText = '', root = ROOT, log = 
     const unbounded = problems.length > 0;
     const concurrency = defaultConcurrency(os.availableParallelism());
     const minutes = estimateMinutes(planned.map((p) => p.parsed), concurrency);
+    estimate = planned.length ? minutes : null;
     const mutants = planned.reduce((n, p) => n + p.parsed.mutants, 0);
     if (planned.length && !unbounded) log(`  estimate: ${mutants} mutants, about ${minutes.toFixed(1)} minutes in all at ${concurrency} workers (limit ${limitMinutes})`);
     if (unbounded) { /* the PROBLEM is already in `problems` */ } else if (minutes > limitMinutes) {
@@ -559,7 +568,7 @@ export async function checkMutants({ base, answersText = '', root = ROOT, log = 
   for (const p of problems) log(`  PROBLEM   ${p}`);
   const open = list.filter((s) => s.answer === null).length;
   log(`mutants on ${base}: ${list.length} survivor(s), ${open} unanswered${stale.length ? `, ${stale.length} stale answer(s)` : ''}${problems.length ? `, ${problems.length} problem(s)` : ''}`);
-  return { ok: !open && !problems.length, survivors: list, stale, problems };
+  return { ok: !open && !problems.length, survivors: list, stale, problems, estimate };
 }
 
 /** `--base <ref>`, `--answers <file>`. */
