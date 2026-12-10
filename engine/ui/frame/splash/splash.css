@@ -315,7 +315,11 @@ html.kb-splash-fs .kb-splash-tb-fs {
   height: calc(var(--kb-splash-rem, 16px) * 0.875);
 }
 
-/* The throbber's corner at rest: frame 0 of the instance's strip, or the engine's globe (markup.ts). Black in every theme. */
+/*
+ * The throbber's corner: the instance's strip, or the engine's globe (markup.ts). Black in every theme. The splash is up only while the
+ * page loads, so the corner turns as the toolbar's does while busy (throbber.css): the strip steps round once a second, the globe's
+ * ring in eight steps, and reduced motion holds frame 0 brightened. The real toolbar takes over at rest, as a landed load leaves it.
+ */
 .kb-splash-throbber {
   flex: none;
   position: relative;
@@ -339,6 +343,42 @@ html.kb-splash-fs .kb-splash-tb-fs {
   background-repeat: no-repeat;
   background-position: 0 0;
   background-size: calc(var(--kb-splash-throbber-frames) * 100%) 100%;
+  animation: kb-splash-throbber-flip 1s steps(var(--kb-splash-throbber-frames)) infinite;
+}
+
+@keyframes kb-splash-throbber-flip {
+  to { background-position-x: calc(var(--kb-splash-throbber-frames) * -28px); }
+}
+
+.kb-splash-globe-ring {
+  animation: kb-splash-globe-spin 0.9s steps(8) infinite;
+  transform-origin: 12px 12px;
+}
+
+@keyframes kb-splash-globe-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-kb-motion="full"]) .kb-splash-throbber-strip {
+    animation: none;
+    filter: brightness(1.35);
+  }
+
+  :root:not([data-kb-motion="full"]) .kb-splash-globe-ring {
+    animation: none;
+    opacity: 0.5;
+  }
+}
+
+:root[data-kb-motion="reduce"] .kb-splash-throbber-strip {
+  animation: none;
+  filter: brightness(1.35);
+}
+
+:root[data-kb-motion="reduce"] .kb-splash-globe-ring {
+  animation: none;
+  opacity: 0.5;
 }
 
 .kb-splash-globe {
