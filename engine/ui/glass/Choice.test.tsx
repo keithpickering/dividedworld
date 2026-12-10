@@ -80,6 +80,25 @@ describe('Choice', () => {
     expect(faces.map((f) => f.querySelector('.kb-glass-tab-bar') !== null)).toEqual([false, true, false]);
   });
 
+  test('the fieldset carries the choice class alone, and the caller\'s class after it', () => {
+    const { unmount } = renderInWorld(<Choice label="Plain" options={OPTIONS} value="all" onChange={() => {}} />);
+    expect(screen.getByRole('group', { name: 'Plain' }).className).toBe('kb-glass-choice');
+    unmount();
+    renderInWorld(<Choice label="Marked" className="mine" options={OPTIONS} value="all" onChange={() => {}} />);
+    expect(screen.getByRole('group', { name: 'Marked' }).className).toBe('kb-glass-choice mine');
+  });
+
+  test('only an option with a hint has one: no description and no hint element for the others', () => {
+    renderInWorld(<Choice label="Show" options={OPTIONS} value="all" onChange={() => {}} />);
+    expect(screen.getByRole('radio', { name: /Everyone/u })).not.toHaveAttribute('aria-describedby');
+    expect(screen.getByRole('radio', { name: /Nobody/u })).not.toHaveAttribute('aria-describedby');
+    expect(screen.getByRole('radio', { name: /Mine/u })).toHaveAttribute('aria-describedby');
+    const hints = document.querySelectorAll('.kb-glass-choice-hint');
+    expect(hints).toHaveLength(1);
+    expect(hints[0]).toHaveTextContent('Only your characters');
+    expect(hints[0]!.id).not.toBe('');
+  });
+
   test('the direction is the row\'s or the column\'s', () => {
     const { unmount } = renderInWorld(<Choice label="Across" options={OPTIONS} value="all" onChange={() => {}} />);
     expect(screen.getByRole('group', { name: 'Across' })).toHaveAttribute('data-kb-direction', 'across');

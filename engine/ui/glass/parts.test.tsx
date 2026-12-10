@@ -372,6 +372,21 @@ describe('GlassButton', () => {
     expect(plain).toHaveAttribute('data-kb-size', 'm');
   });
 
+  test('says its tone, on a button, a link and a disabled link, and says none where it has none', () => {
+    renderInWorld(<>
+      <GlassButton kind="primary" tone="salty">Spend</GlassButton>
+      <GlassButton kind="primary" tone="ready" to="/log">Claim</GlassButton>
+      <GlassButton kind="primary" tone="ready" to="/log" disabled>Later</GlassButton>
+      <GlassButton kind="primary">Plain</GlassButton>
+      <GlassButton to="/log">Plain link</GlassButton>
+    </>);
+    expect(screen.getByRole('button', { name: 'Spend' })).toHaveAttribute('data-kb-tone', 'salty');
+    expect(screen.getByRole('link', { name: 'Claim' })).toHaveAttribute('data-kb-tone', 'ready');
+    expect(screen.getByText('Later').closest('a')).toHaveAttribute('data-kb-tone', 'ready');
+    expect(screen.getByRole('button', { name: 'Plain' })).not.toHaveAttribute('data-kb-tone');
+    expect(screen.getByRole('link', { name: 'Plain link' })).not.toHaveAttribute('data-kb-tone');
+  });
+
   test('passes button props through', () => {
     renderInWorld(<GlassButton disabled>Wait</GlassButton>);
     expect(screen.getByRole('button', { name: 'Wait' })).toBeDisabled();

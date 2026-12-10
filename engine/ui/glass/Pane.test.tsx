@@ -103,6 +103,12 @@ describe('solid (the glass screens plan, Task 1)', () => {
     expect(screen.getByLabelText('B')).toHaveAttribute('data-kb-cut', 'panel');
   });
 
+  test('the solid mark is an empty attribute: present with no value, and absent where the pane is not solid', () => {
+    render(<><Pane aria-label="A">x</Pane><Pane solid aria-label="B">x</Pane></>);
+    expect(screen.getByLabelText('B').getAttribute('data-kb-solid')).toBe('');
+    expect(screen.getByLabelText('A').getAttribute('data-kb-solid')).toBeNull();
+  });
+
   test('the mark is not passed on to the element as `solid`', () => {
     render(<Pane solid aria-label="B">x</Pane>);
     expect(screen.getByLabelText('B')).not.toHaveAttribute('solid');

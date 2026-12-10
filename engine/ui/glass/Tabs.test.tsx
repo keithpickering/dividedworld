@@ -131,6 +131,24 @@ describe('Tabs as a tablist', () => {
     expect(down).toHaveBeenLastCalledWith('standings');
   });
 
+  test('with no id from the caller, no tab has an id or names a panel', () => {
+    renderInWorld(<Tabs as="tablist" label="Season" items={ITEMS} current="news" onSelect={() => {}} />);
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs.map((t) => t.hasAttribute('id'))).toEqual([false, false, false]);
+    expect(tabs.map((t) => t.hasAttribute('aria-controls'))).toEqual([false, false, false]);
+  });
+
+  test('a key that selects a tab with no `to` calls onSelect and leaves the address where it is', async () => {
+    const onSelect = vi.fn();
+    renderInWorld(<Tabs as="tablist" label="Season" items={ITEMS} current="standings" onSelect={onSelect} />, { path: '/season?tab=standings' });
+    const entries = window.history.length;
+    screen.getByRole('tab', { name: 'Standings' }).focus();
+    await userEvent.keyboard('{ArrowRight}');
+    expect(onSelect).toHaveBeenLastCalledWith('news');
+    expect(window.location.pathname + window.location.search).toBe('/season?tab=standings');
+    expect(window.history.length).toBe(entries);
+  });
+
   test('a tab with `to` is a link, and a key that selects it navigates there, replacing the entry', async () => {
     renderInWorld(<Tabs as="tablist" label="Season" items={LINKS} current="standings" />, { path: '/season?tab=standings' });
     const tabs = screen.getAllByRole('tab');
@@ -514,5 +532,56 @@ describe('a nav\'s `mark` (the glass screens plan, Task 1)', () => {
     first.unmount();
     renderInWorld(<Tabs as="nav" label="Sections" mark="location" items={LINKS} current="news" />, { path: '/season?tab=news' });
     expect(screen.getAllByRole('link').map((l) => l.getAttribute('aria-current'))).toEqual([null, 'location', null]);
+  });
+});
+
+describe('a row of toggles or links that does not fit brings its current one in, as a tab list does', () => {
+  const FILTERS: readonly TabItem[] = [{ id: 'all', label: 'All' }, { id: 'mine', label: 'Mine' }, { id: 'theirs', label: 'Theirs' }];
+
+  test('toggles: the pressed button is scrolled in', () => {
+    const g = laidOut();
+    try {
+      renderInWorld(<Tabs as="toggles" label="Characters" items={FILTERS} current="theirs" onSelect={() => {}} />);
+      /* Theirs is 200 to 290 in a row of 200 with a 40px fade: the row moves 130, as for the tab list. */
+      expect(g.scrollTo).toHaveBeenCalledTimes(1);
+      expect(g.scrollTo).toHaveBeenLastCalledWith({ left: 130, behavior: 'auto' });
+    } finally { g.restore(); }
+  });
+
+  test('a nav: the current link is scrolled in, whether its mark is `page` or `location`', () => {
+    const g = laidOut();
+    try {
+      renderInWorld(<Tabs as="nav" label="Sections" items={LINKS} current="past" />, { path: '/season?tab=past' });
+      expect(g.scrollTo).toHaveBeenCalledTimes(1);
+      expect(g.scrollTo).toHaveBeenLastCalledWith({ left: 130, behavior: 'auto' });
+    } finally { g.restore(); }
+    const h = laidOut();
+    try {
+      renderInWorld(<Tabs as="nav" label="Places" mark="location" items={LINKS} current="past" />, { path: '/season?tab=past' });
+      expect(h.scrollTo).toHaveBeenCalledTimes(1);
+      expect(h.scrollTo).toHaveBeenLastCalledWith({ left: 130, behavior: 'auto' });
+    } finally { h.restore(); }
+  });
+
+  test('a nav whose mark changes finds its current link by the new mark', () => {
+    const g = laidOut();
+    try {
+      const view = renderTabs({ as: 'nav', label: 'Sections', items: LINKS, current: 'past' });
+      expect(g.scrollTo).toHaveBeenCalledTimes(1);
+      g.at.left = 0;
+      view.set({ mark: 'location' });
+      expect(g.scrollTo).toHaveBeenCalledTimes(2);
+      expect(g.scrollTo).toHaveBeenLastCalledWith({ left: 130, behavior: 'smooth' });
+    } finally { g.restore(); }
+  });
+
+  test('a row that is turned from a column to a row places its current tab', () => {
+    const g = laidOut();
+    try {
+      const view = renderTabs({ as: 'tablist', label: 'Season', direction: 'down', items: ITEMS, current: 'past', onSelect: () => {} });
+      expect(g.scrollTo).not.toHaveBeenCalled();
+      view.set({ direction: 'across' });
+      expect(g.scrollTo).toHaveBeenLastCalledWith({ left: 130, behavior: 'smooth' });
+    } finally { g.restore(); }
   });
 });
