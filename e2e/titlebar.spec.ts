@@ -122,7 +122,7 @@ test('the bar goes gray while a modal is open', async ({ page }, testInfo) => {
 
 test('Settings\' Title bar row', async ({ page }, testInfo) => {
   await page.goto('/settings?section=board');
-  const row = page.locator('fieldset.kb-acct-titlebar');
+  const row = page.getByRole('group', { name: 'Title bar' });
   await expect(row).toBeVisible();
   await row.scrollIntoViewIfNeeded();
   const path = testInfo.outputPath('titlebar-settings.png');

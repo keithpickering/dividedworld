@@ -251,7 +251,7 @@ export function TitleBarRow({ from, to, onFrom, onTo, onDefault }: {
   }, []);
   const spent = from === null && to === null;
   return (
-    <fieldset className="kb-acct-row kb-acct-titlebar">
+    <fieldset className="kb-acct-row">
       <legend className="kb-acct-row-legend"><h3 className="kb-acct-row-label">Title bar</h3></legend>
       <div className="kb-acct-row-body">
         <p className="kb-acct-row-sentence kb-acct-titlebar-sentence">The colors of the bar across the top of the board.</p>
