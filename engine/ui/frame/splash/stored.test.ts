@@ -5,7 +5,8 @@
  */
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseStored, SPLASH_BOARD_KEY, SPLASH_TOKENS } from './stored.ts';
+import { readFileSync } from 'node:fs';
+import { DEFAULT_TITLEBAR_FROM, DEFAULT_TITLEBAR_TO, parseStored, SPLASH_BOARD_KEY, SPLASH_TOKENS } from './stored.ts';
 
 function text(value: unknown, over: Record<string, unknown> = {}): string {
   return JSON.stringify({
@@ -96,4 +97,11 @@ describe('parseStored', () => {
 
 test('the board flag key is the one the engine and the splash share', () => {
   assert.equal(SPLASH_BOARD_KEY, 'kb-splash-board');
+});
+
+describe('the title bar\'s default colors', () => {
+  test('are the ones the real bar falls back to, so the splash and the board draw the same bar', () => {
+    const css = readFileSync(new URL('../titlebar.css', import.meta.url), 'utf8');
+    assert.match(css, new RegExp(`var\\(--kb-titlebar-from, ${DEFAULT_TITLEBAR_FROM}\\), var\\(--kb-titlebar-to, ${DEFAULT_TITLEBAR_TO}\\)`, 'u'));
+  });
 });
