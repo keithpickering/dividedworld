@@ -18,6 +18,7 @@ import { Link, useLocation } from '../router.tsx';
 import { axeViolations, describeViolations } from '../a11y.ts';
 import { tokensOf } from '../contrast.ts';
 import { Frame } from './Frame.tsx';
+import { PageTitle } from '../title.ts';
 import { LoadedThread } from '../loaded.tsx';
 import { ENGINE_DEFAULT_PRONOUNS } from '../../rules/pronouns.ts';
 import type { JobRow } from '../../rules/jobs.ts';
@@ -141,7 +142,8 @@ describe('the toolbar: the frame wears it', () => {
   test('is drawn once, as the Browser toolbar, and the banner holds no meter', () => {
     setup();
     expect(screen.getByRole('toolbar', { name: 'Browser' })).toBeInTheDocument();
-    expect(screen.getByRole('toolbar', { name: 'Browser' }).closest('.kb-tb')).toBe(document.querySelector('.kb-frame')!.firstElementChild);
+    /* The title bar is drawn first, and the toolbar right under it. */
+    expect(screen.getByRole('toolbar', { name: 'Browser' }).closest('.kb-tb')).toBe(document.querySelector('.kb-frame')!.children[1]);
     expect(within(screen.getByRole('banner')).queryByRole('progressbar')).toBeNull();
     expect(screen.getAllByRole('progressbar')).toHaveLength(1);
     expect(document.querySelector('.kb-banner .kb-address')).toBeNull();
@@ -241,11 +243,28 @@ describe('the toolbar\'s stacking, read from the stylesheets', () => {
     expect(tb()).toBeGreaterThan(zOf(frame, '.kb-hand-armed'));
   });
 
-  test('the frame pads the page by the toolbar\'s height and sets it on the root', () => {
-    expect(frame).toMatch(/:root:has\(\.kb-tb\)\s*\{[^}]*--kb-toolbar-height:\s*1\.875rem/u);
-    expect(frame).toMatch(/:root:has\(\.kb-tb\)\s*\{[^}]*scroll-padding-top:\s*calc\(var\(--kb-toolbar-height\) \+ 8px\)/u);
+  test('the frame pads the page by both bars\' height and sets it on the root; the toolbar stands under the title bar', () => {
+    const rule = (sheet: string, selector: string) => new RegExp(`${selector.replace(/[.()]/gu, '\\$&')}\\s*\\{([^}]*)\\}`, 'u').exec(sheet.replace(/\/\*[\s\S]*?\*\//gu, ''))?.[1] ?? '';
+    expect(rule(frame, ':root:has(.kb-tb)')).toMatch(/--kb-titlebar-height:\s*1\.125rem/u);
+    expect(rule(frame, ':root:has(.kb-tb)')).toMatch(/--kb-toolbar-height:\s*3rem;/u);
+    /* A plain length, which toolbarHeight() (glass/place.ts) can parse; the two heights are 1.125rem and 1.875rem. */
+    expect(rule(frame, ':root:has(.kb-tb)')).toMatch(/scroll-padding-top:\s*calc\(var\(--kb-toolbar-height\) \+ 8px\)/u);
     expect(frame).toMatch(/\.kb-frame\s*\{[^}]*padding-top:\s*var\(--kb-toolbar-height, 0px\)/u);
+    expect(toolbar).toMatch(/\.kb-tb\s*\{[^}]*top:\s*var\(--kb-titlebar-height, 0px\)/u);
+    expect(toolbar).toMatch(/\.kb-tb\s*\{[^}]*height:\s*1\.875rem/u);
+    expect(toolbar).not.toMatch(/height:\s*var\(--kb-toolbar-height/u);
+    expect(css('engine/ui/frame/titlebar.css').replace(/\/\*[\s\S]*?\*\//gu, '')).not.toMatch(/--kb-titlebar-height:\s*1\.125rem/u);
+    expect(zOf(frame, '.kb-titlebar')).toBe(tb());
   });
+
+  test('on a phone (560px and below) the title bar is static, the toolbar sticks at the top, and the toolbar\'s height is its own', () => {
+    const phone = (sheet: string) => sheet.replace(/\/\*[\s\S]*?\*\//gu, '').match(/@media \(max-width: 560px\) \{[\s\S]*?\n\}/gu)?.join('\n') ?? '';
+    expect(phone(toolbar)).toMatch(/\.kb-tb\s*\{[^}]*position:\s*sticky;[^}]*top:\s*0/u);
+    expect(phone(frame)).toMatch(/\.kb-titlebar\s*\{[^}]*position:\s*static/u);
+    expect(phone(frame)).toMatch(/:root:has\(\.kb-tb\)\s*\{[^}]*--kb-toolbar-height:\s*1\.875rem/u);
+    expect(phone(frame)).toMatch(/\.kb-frame\s*\{[^}]*padding-top:\s*0/u);
+  });
+
 });
 
 describe('the toolbar keeps Windows Classic\'s gray in every theme, read from the stylesheets', () => {
@@ -1473,5 +1492,93 @@ describe('the HUD opens the Reveal, and says when a class is public', () => {
     await waitFor(() => expect(window.location.pathname).toBe('/characters'));
     expect((window.history.state as { state: unknown }).state).toEqual({ thread: { id: w.thread, title: 'The tea thread', board: await generalId(w) } });
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('the title bar: the frame wears it', () => {
+  const group = () => screen.getByRole('group', { name: 'Window' });
+
+  test('is drawn first, with the document\'s title in it', () => {
+    setup(true, undefined, <PageTitle page="General" />);
+    const bar = document.querySelector('.kb-titlebar')!;
+    expect(bar).toBe(document.querySelector('.kb-frame')!.firstElementChild);
+    expect(bar).toHaveTextContent('General - Divided World');
+    expect(document.title).toBe('General - Divided World');
+  });
+
+  test('signed in, its Window group holds Close, and pressing Close opens My characters keeping the board\'s place', async () => {
+    window.history.replaceState(null, '', '/b/general?page=2');
+    setup();
+    await hud();
+    await userEvent.click(await within(group()).findByRole('button', { name: 'Close' }));
+    expect(here()).toBe('/characters');
+    expect(boardPlace()).toMatchObject({ href: '/b/general?page=2' });
+  });
+
+  test('signed out, there is no Close (nor a Menu to stand for)', async () => {
+    setup(false);
+    await hud();
+    expect(within(group()).queryByRole('button', { name: 'Close' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Menu' })).toBeNull();
+  });
+
+  test('draws Minimize, disabled, since there is no window to minimize', () => {
+    setup();
+    expect(within(group()).getByRole('button', { name: 'Minimize' })).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  test('the toolbar has no Full Screen button, wherever full screen is supported', () => {
+    Object.defineProperty(document, 'fullscreenEnabled', { value: true, configurable: true });
+    setup();
+    expect(within(screen.getByRole('toolbar', { name: 'Browser' })).queryByRole('button', { name: /Full Screen/u })).toBeNull();
+    Object.defineProperty(document, 'fullscreenEnabled', { value: false, configurable: true });
+  });
+
+  describe('Maximize', () => {
+    let element: Element | null = null;
+    const request = vi.fn(async () => {});
+    const exit = vi.fn(async () => {});
+    const change = (to: Element | null) => act(() => { element = to; document.dispatchEvent(new Event('fullscreenchange')); });
+    beforeEach(() => {
+      element = null;
+      request.mockClear(); exit.mockClear();
+      Object.defineProperty(document, 'fullscreenEnabled', { value: true, configurable: true });
+      Object.defineProperty(document, 'fullscreenElement', { get: () => element, configurable: true });
+      Object.defineProperty(document.documentElement, 'requestFullscreen', { value: request, configurable: true });
+      Object.defineProperty(document, 'exitFullscreen', { value: exit, configurable: true });
+    });
+    afterEach(() => { Object.defineProperty(document, 'fullscreenEnabled', { value: false, configurable: true }); });
+
+    test('is not drawn where full screen is unsupported', () => {
+      Object.defineProperty(document, 'fullscreenEnabled', { value: false, configurable: true });
+      setup();
+      expect(within(group()).queryByRole('button', { name: /Maximize|Restore/u })).toBeNull();
+    });
+
+    test('sits between Minimize and Close, requests full screen, and becomes Restore, which exits', async () => {
+      setup();
+      await hud();
+      await within(group()).findByRole('button', { name: 'Close' });
+      const names = Array.from(group().querySelectorAll('button')).map((b) => b.getAttribute('aria-label'));
+      expect(names).toEqual(['Minimize', 'Maximize', 'Close']);
+      fireEvent.click(within(group()).getByRole('button', { name: 'Maximize' }));
+      await act(async () => { await Promise.resolve(); });
+      expect(request).toHaveBeenCalledTimes(1);
+      change(document.documentElement);
+      fireEvent.click(within(group()).getByRole('button', { name: 'Restore' }));
+      await act(async () => { await Promise.resolve(); });
+      expect(exit).toHaveBeenCalledTimes(1);
+      change(null);
+      expect(within(group()).getByRole('button', { name: 'Maximize' })).toBeInTheDocument();
+    });
+  });
+
+  test('is drawn in the inactive gray while the window has no focus', () => {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    setup();
+    const bar = document.querySelector('.kb-titlebar')!;
+    expect(bar).toHaveAttribute('data-kb-active', 'true');
+    act(() => { vi.spyOn(document, 'hasFocus').mockReturnValue(false); window.dispatchEvent(new Event('blur')); });
+    expect(bar).toHaveAttribute('data-kb-active', 'false');
   });
 });

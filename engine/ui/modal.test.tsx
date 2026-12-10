@@ -1,9 +1,9 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, renderHook, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { Modal, useModalLayer } from './modal.tsx';
+import { Modal, useModalLayer, useModalOpen } from './modal.tsx';
 import { CHROME_LAYER, isFullyHeld, isLayerHeld, PAGE_LAYER } from './glass/smoke-hold.ts';
 
 /* What was held of the haze, as each hold was asked for: smoke-hold.ts itself runs as it is, and the kind of a hold is what its readers (isLayerHeld, isFullyHeld) tell a modal's from a full one's by. */
@@ -319,5 +319,27 @@ describe('a modal that is leaving', () => {
     layer.removeAttribute('inert');
     dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(log).toEqual(['closed']);
+  });
+});
+
+describe('useModalOpen', () => {
+  test('is true while any modal is open, and false before and after', async () => {
+    const { result } = renderHook(() => useModalOpen());
+    expect(result.current).toBe(false);
+    render(<Host />);
+    expect(result.current).toBe(false);
+    await userEvent.click(opener());
+    expect(result.current).toBe(true);
+    await userEvent.keyboard('{Escape}');
+    expect(result.current).toBe(false);
+  });
+
+  test('is false again when the page holding an open modal goes away', async () => {
+    const { result } = renderHook(() => useModalOpen());
+    const view = render(<Host />);
+    await userEvent.click(opener());
+    expect(result.current).toBe(true);
+    view.unmount();
+    expect(result.current).toBe(false);
   });
 });

@@ -33,6 +33,11 @@ import { Hud } from './Hud.tsx';
 import { GlassHostCtx } from './glass-host.ts';
 import { OpenThreadProvider } from '../thread/open.tsx';
 import { Toolbar } from './Toolbar.tsx';
+import { TitleBar } from './TitleBar.tsx';
+import { useFullScreen } from './fullscreen.ts';
+import { useOpenMenu } from './open-menu.ts';
+import { useWindowActive } from './window-active.ts';
+import { useShownTitle } from '../title.ts';
 import './frame.css';
 import './scrollbar.css';
 import { BoardButton } from '../button/BoardButton.tsx';
@@ -112,6 +117,11 @@ export function Frame({ children }: { readonly children: ReactNode }) {
    */
   const onSearch = path === '/search';
   const box = session.signedIn && !onSearch;
+  /* The window's title bar (TitleBar.tsx): the page's title, in front unless the window has lost focus or a modal is open. Maximize is Full Screen (it moved from the toolbar); Close is the HUD's Menu, drawn only where the HUD's Menu is (signed in). It has no Minimize. */
+  const title = useShownTitle();
+  const active = useWindowActive();
+  const fullScreen = useFullScreen();
+  const { open: openMenu } = useOpenMenu();
 
   return (
     <TipsProvider>
@@ -120,6 +130,7 @@ export function Frame({ children }: { readonly children: ReactNode }) {
         <PlayProvider>
         <GlassHostCtx.Provider value={host}>
         <div className="kb-frame" data-kb-loading={pending ? true : undefined}>
+          <TitleBar title={title} active={active} canMaximize={fullScreen.supported} maximized={fullScreen.on} onMaximize={fullScreen.toggle} onClose={session.signedIn ? openMenu : undefined} />
           <Toolbar />
           <Wobble />
           <header className="kb-banner" data-kb-jolt="" data-kb-toy={toy && toyReady ? '' : undefined}>

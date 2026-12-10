@@ -73,7 +73,7 @@ import { useAhead } from '../composer/until.ts';
 import { publishHudTab } from './hud-tab.ts';
 import { dayAndTime } from '../characters/format.ts';
 import { useBoot } from '../boot.tsx';
-import { Link, searchOf, useLocation, useNavigate, useNavigation, useRouterInternals } from '../router.tsx';
+import { Link, searchOf, useLocation, useNavigation, useRouterInternals } from '../router.tsx';
 import { usePendingControl } from '../glass/claims.tsx';
 import { Spinner } from '../glass/Spinner.tsx';
 import { Hand } from '../cards/Hand.tsx';
@@ -101,6 +101,7 @@ import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { RevealOverlay } from '../characters/RevealOverlay.tsx';
 import { TurnDialog } from '../characters/TurnDialog.tsx';
 import { useOpenThread } from '../thread/open.tsx';
+import { useOpenMenu } from './open-menu.ts';
 import { LateNote } from '../jobs/LateNote.tsx';
 
 /** The tab's slopes: 28px across, 24px tall, its top 20px wider than the aura each side, as the Main board draws them. */
@@ -129,7 +130,6 @@ export function Hud() {
   const { api, instance, settings, ui } = useKayfa();
   const player = usePlayer();
   const location = useLocation();
-  const navigate = useNavigate();
   /* A load out when Esc is pressed is the router's to stop (router.tsx); this Esc does not start another. */
   const loadOut = useRef(false);
   const { pending: loading } = useNavigation();
@@ -169,7 +169,7 @@ export function Hud() {
   const hud = player.hudCharacter;
   /* The thread the player is reading (thread/open.tsx), read from the hook and never from the route: it goes to the Reveal, and with the way to My characters, so the Reveal there can start on it. */
   const openThread = useOpenThread();
-  const toCharacters = useMemo(() => (openThread ? { state: { thread: openThread } } : {}), [openThread]);
+  const { open: openMenu, toCharacters } = useOpenMenu(menuSource);
   const [revealing, setRevealing] = useState(false);
   const [turning, setTurning] = useState(false);
   const turnButton = useRef<HTMLButtonElement>(null);
@@ -603,11 +603,11 @@ export function Hud() {
       }
       if (!pageEscape(e) || loadOut.current) return;
       e.preventDefault();
-      navigate(GLASS_NAV.characters, { source: menuSource, ...toCharacters });
+      openMenu();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [signedIn, handOpen, armed, play, setHandOpen, navigate, menuSource, toCharacters]);
+  }, [signedIn, handOpen, armed, play, setHandOpen, openMenu]);
 
   /* A card in the hand is armed, or put back if it was the armed one; a post then offers it (cards/PlayActions.tsx). */
   const pick = (face: { readonly key: string }) => {
@@ -833,7 +833,7 @@ export function Hud() {
                       inert={modal || undefined}
                       data-kb-pending={menuWait.pending ? '' : undefined}
                       aria-busy={menuWait.pending || undefined}
-                      onClick={() => navigate(GLASS_NAV.characters, { source: menuSource, ...toCharacters })}
+                      onClick={openMenu}
                     >
                       <kbd className="kb-hud-key kb-glass-upright" aria-hidden="true">ESC</kbd>
                       <span className={compact ? 'kb-visually-hidden kb-glass-display-face' : 'kb-glass-display-face kb-glass-upright'}>Menu</span>

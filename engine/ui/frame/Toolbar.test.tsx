@@ -356,8 +356,7 @@ describe('the toolbar', () => {
 });
 
 describe('the roving index follows the DOM', () => {
-  test('with Full Screen unsupported, Search is reachable by arrows and can be the tab stop', () => {
-    Object.defineProperty(document, 'fullscreenEnabled', { value: false, configurable: true });
+  test('Search is reachable by arrows after Home and can be the tab stop', () => {
     view();
     const search = button('Search');
     const group = screen.getByRole('toolbar', { name: 'Browser' });
@@ -370,52 +369,14 @@ describe('the roving index follows the DOM', () => {
   });
 });
 
-describe('the Full Screen button', () => {
-  let element: Element | null = null;
-  const request = vi.fn(async () => {});
-  const exit = vi.fn(async () => {});
-  const change = (to: Element | null) => act(() => {
-    element = to;
-    document.dispatchEvent(new Event('fullscreenchange'));
-  });
-  beforeEach(() => {
-    element = null;
+describe('Full Screen', () => {
+  test('is no longer the toolbar\'s: Maximize on the title bar holds it, so the Browser group does not draw it where it is supported', () => {
     Object.defineProperty(document, 'fullscreenEnabled', { value: true, configurable: true });
-    Object.defineProperty(document, 'fullscreenElement', { get: () => element, configurable: true });
-    Object.defineProperty(document.documentElement, 'requestFullscreen', {
-      value: request, configurable: true,
-    });
-    Object.defineProperty(document, 'exitFullscreen', { value: exit, configurable: true });
-  });
-  afterEach(() => { Object.defineProperty(document, 'fullscreenEnabled', { value: false, configurable: true }); });
-
-  test('is not drawn where full screen is unsupported', () => {
-    Object.defineProperty(document, 'fullscreenEnabled', { value: false, configurable: true });
-    view();
-    expect(raw('Full Screen')).toBeNull();
-  });
-
-  test('sits after Home in the Browser group, and the label flips on fullscreenchange', () => {
     view();
     const group = screen.getByRole('toolbar', { name: 'Browser' });
-    const names = Array.from(group.querySelectorAll('button')).map((b) => b.getAttribute('aria-label'));
-    expect(names).toEqual(['Back', 'Forward', 'Stop', 'Refresh', 'Home', 'Full Screen', 'Search']);
-    act(() => { element = document.documentElement; document.dispatchEvent(new Event('fullscreenchange')); });
-    expect(raw('Exit Full Screen')).not.toBeNull();
+    expect(Array.from(group.querySelectorAll('button')).map((b) => b.getAttribute('aria-label'))).toEqual(['Back', 'Forward', 'Stop', 'Refresh', 'Home', 'Search']);
     expect(raw('Full Screen')).toBeNull();
-  });
-
-  test('pressing it requests full screen, flips on the change, and pressing again exits', async () => {
-    view();
-    fireEvent.click(button('Full Screen'));
-    await act(async () => { await Promise.resolve(); });
-    expect(request).toHaveBeenCalledTimes(1);
-    change(document.documentElement);
-    fireEvent.click(button('Exit Full Screen'));
-    await act(async () => { await Promise.resolve(); });
-    expect(exit).toHaveBeenCalledTimes(1);
-    change(null);
-    expect(raw('Full Screen')).not.toBeNull();
+    Object.defineProperty(document, 'fullscreenEnabled', { value: false, configurable: true });
   });
 });
 
