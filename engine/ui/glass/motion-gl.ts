@@ -6,8 +6,8 @@
  * It reproduces how 2a composites a recipe's layers (base.css `.kb-smoke-layer`, Smoke.tsx): each layer, in the field's order, is its mask's alpha times the recipe's
  * color at the recipe's opacity (a third of it under `low`), laid over what is under it by the ordinary source-over, in the sRGB values the browser blends in.
  * The shader writes no color of its own: the recipe's color arrives as a premultiplied vec4 uniform (color * opacity, opacity), and the shader's only product is
- * the alpha it multiplies it by. A layer an instance's recipe gives no color for draws nothing, as in 2a. The top light's envelope is not here: it is the veil
- * (`data-kb-veil`, base.css), which the page keeps.
+ * the alpha it multiplies it by. A layer an instance's recipe gives no color for draws nothing, as in 2a. The top light's envelope is here: 2a's veil lies between the top group and
+ * the floor layers, so one canvas cannot leave it to the page; the layers lit from the top are drawn under the veil's own line (`topEnvelope`), the floor layers never.
  *
  * The alpha is clamped at the layer's cap (`FieldLayer.max`) before it is colored: the last statement of haze.ts's shader is that clamp, the number
  * tools/check-glass-contrast.mjs trusts, and the encoder's loss can leave a texel a step over it. The clamp is in this draw whatever the guard of the loop's
@@ -53,11 +53,34 @@ export interface MotionRegion {
   readonly window: Rect;
   /** The recipe's color and opacity for each layer, in the field's order; a layer it names none for draws nothing. */
   readonly colors: readonly (LayerColor | undefined)[];
+  /**
+   * The top light's envelope across `window`'s width, which the layers lit from the top are drawn under (2a's veil, base.css, lies between the top group and the floor
+   * layers, so one canvas cannot leave it to the page); none below 600px, where the light spans the width. The floor layers never take it.
+   */
+  readonly top?: TopLight;
   /** `low` draws a third of each layer's opacity. */
   readonly level?: 'full' | 'low';
 }
 
 // ---- the pure parts ----
+
+/** Where the top light stands across its window and its half-width, both as shares of the window's width (`FieldTopLight`); a region with none is narrow, and has no envelope. */
+export interface TopLight { readonly at: number; readonly spread: number }
+
+/**
+ * The envelope's height at 0, 0.5, 1, 1.5 and 2 half-widths from the light: 1 minus the alpha of the veil's stops in base.css (`.kb-smoke-top[data-kb-veil]::after`), which a
+ * test reads from the stylesheet. Between stops the line is straight, as the gradient is; past two half-widths it is cut to 0.
+ */
+export const ENVELOPE: readonly [number, number, number, number, number] = [1, 0.78, 0.37, 0.105, 0.018];
+
+/** The top light's envelope at `u`, a share of the window's width, as the page's veil gives it over the ground; 1 where there is no light. The shader's own copy of this is below. */
+export function topEnvelope(u: number, top: TopLight | undefined): number {
+  if (!top) return 1;
+  const d = Math.abs(u - top.at) / top.spread * 2;
+  if (d > 4) return 0;
+  const i = Math.min(3, Math.floor(d));
+  return ENVELOPE[i]! + (ENVELOPE[i + 1]! - ENVELOPE[i]!) * (d - i);
+}
 
 /** An 8-bit hex color (`#rgb`, `#rrggbb` or `#rrggbbaa`) as red, green, blue and alpha, 0 to 1; throws on anything else, so a recipe's typo is found where it is drawn. */
 export function parseColor(color: string): [number, number, number, number] {
@@ -199,12 +222,25 @@ uniform vec2 u_inset;
 uniform vec2 u_band;
 uniform float u_cap;
 uniform vec4 u_ink;
+uniform vec2 u_top;
+uniform float u_lit;
+/* topEnvelope's line, in half-widths from the light: the stops at 0, 0.5, 1, 1.5, 2 and the cut past it (u_top.y <= 0: no light). */
+float envelope(float x) {
+  if (u_top.y <= 0.) return 1.;
+  float d = abs(x - u_top.x) / u_top.y * 2.;
+  if (d > 4.) return 0.;
+  float i = min(3., floor(d));
+  float lo = i < 1. ? 1. : i < 2. ? .78 : i < 3. ? .37 : .105;
+  float hi = i < 1. ? .78 : i < 2. ? .37 : i < 3. ? .105 : .018;
+  return mix(lo, hi, d - i);
+}
 void main() {
   vec2 v = (vec2(gl_FragCoord.x, u_height - gl_FragCoord.y) - u_win.xy) / u_win.zw;
   float t = (v.y - u_band.x) / u_band.y;
   if (t < 0. || t > 1. || v.x < 0. || v.x > 1.) { gl_FragColor = vec4(0.); return; }
   vec2 st = clamp(u_tex.xy + vec2(v.x, t) * u_tex.zw, u_tex.xy + u_inset, u_tex.xy + u_tex.zw - u_inset);
   float a = min(texture2D(u_frame, st).r, u_cap);
+  if (u_lit > 0.) a *= envelope(v.x);
   gl_FragColor = u_ink * a;
 }
 `;
@@ -215,7 +251,7 @@ export interface MotionGl {
    * its colors, clamped at `layers[i].max`. Draws nothing new and answers `animating: false` once the context is lost or disposed. `animating` is true while a
    * region's colors are still fading, so the caller draws again (a frame) until it is false. `now` is the clock the fades run on, in ms.
    */
-  draw(frame: TexImageSource, motion: FieldMotion, layers: readonly Pick<FieldLayer, 'max'>[], regions: readonly MotionRegion[], now?: number): { animating: boolean };
+  draw(frame: TexImageSource, motion: FieldMotion, layers: readonly Pick<FieldLayer, 'max' | 'lit'>[], regions: readonly MotionRegion[], now?: number): { animating: boolean };
   /** Lets go of the texture, the program and the context. Idempotent. */
   dispose(): void;
 }
@@ -242,7 +278,7 @@ export function createMotionGl(canvas: HTMLCanvasElement, options: { readonly fa
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(`the haze loop's program did not link: ${gl.getProgramInfoLog(program) ?? ''}`);
   gl.useProgram(program);
   const at = (name: string) => gl.getUniformLocation(program, name);
-  const u = { frame: at('u_frame'), win: at('u_win'), height: at('u_height'), tex: at('u_tex'), inset: at('u_inset'), band: at('u_band'), cap: at('u_cap'), ink: at('u_ink') };
+  const u = { frame: at('u_frame'), win: at('u_win'), height: at('u_height'), tex: at('u_tex'), inset: at('u_inset'), band: at('u_band'), cap: at('u_cap'), ink: at('u_ink'), top: at('u_top'), lit: at('u_lit') };
   const buffer = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
   /* One triangle that covers the clip square. */
@@ -294,6 +330,7 @@ export function createMotionGl(canvas: HTMLCanvasElement, options: { readonly fa
         const { rect, window: win } = region;
         gl.scissor(Math.round(rect.x), Math.round(height - rect.y - rect.height), Math.round(rect.width), Math.round(rect.height));
         gl.uniform4f(u.win, win.x, win.y, win.width, win.height);
+        gl.uniform2f(u.top, region.top?.at ?? 0, region.top?.spread ?? 0);
         motion.layers.forEach((layer, i) => {
           const ink = step.inks[i]!;
           if (ink[3] <= 0) return;
@@ -301,6 +338,7 @@ export function createMotionGl(canvas: HTMLCanvasElement, options: { readonly fa
           gl.uniform4f(u.tex, band.tex[0], band.tex[1], band.tex[2], band.tex[3]);
           gl.uniform2f(u.inset, band.inset[0], band.inset[1]);
           gl.uniform2f(u.band, band.top, band.span);
+          gl.uniform1f(u.lit, layers[i]?.lit === 'top' ? 1 : 0);
           gl.uniform1f(u.cap, layers[i]?.max ?? 1);
           gl.uniform4f(u.ink, ink[0], ink[1], ink[2], ink[3]);
           gl.drawArrays(gl.TRIANGLES, 0, 3);

@@ -10,7 +10,8 @@ import { open } from './glass-screens.ts';
  *
  *  - Task 5: the loop's frame 0, drawn by engine/ui/glass/motion-gl.ts in the `page` recipe, is 2a's still composite of the same recipe. The still is the
  *    Settings page's smoke at 1920 by 960, the class the loop is drawn for (instances/divided-world/ui/haze-motion/manifest.json), with its drift stopped and
- *    the top light's veil taken away (the veil is the page's, not the draw's), over the ground it stands on. The loop's own frame 0 is not the still mask to the
+ *    the top light's veil as the page draws it, over the ground it stands on; the loop's canvas draws that envelope itself (one canvas cannot sit between the veil and the
+ *    floor layers), so the veil is taken away in the loop's shot and the region is given the page's top light. The loop's own frame 0 is not the still mask to the
  *    pixel: the encoder takes up to ~22/255 at a few sharp edges (the open question on the guard, #1522), so the comparison reads the mean and the 99.9th
  *    percentile, and prints the largest.
  *
@@ -21,7 +22,7 @@ test.use({ bypassCSP: true, deviceScaleFactor: 1, viewport: { width: 1920, heigh
 
 const ROOT = new URL('../', import.meta.url).pathname;
 const GLASS = JSON.parse(readFileSync(new URL('../instances/divided-world/ui/glass.json', import.meta.url), 'utf8')) as {
-  smoke: { field: { layers: { max: number }[] }; recipes: Record<string, { colors: { color: string; opacity: number }[] }> };
+  smoke: { field: { layers: { max: number; lit: string }[]; lights: { top: { at: number; spread: number } } }; recipes: Record<string, { colors: { color: string; opacity: number }[] }> };
 };
 const MANIFEST = JSON.parse(readFileSync(new URL('../instances/divided-world/ui/haze-motion/manifest.json', import.meta.url), 'utf8')) as { wide: { file: string; seconds: number; fps: number; width: number; height: number; view: { width: number; height: number }; layers: { rect: object; view: object }[] } };
 const LOOP = readFileSync(new URL('../instances/divided-world/ui/haze-motion/wide.av1.webm', import.meta.url));
@@ -48,7 +49,6 @@ const STILL = `
   .kb-glass-page > .kb-smoke, .kb-glass-page > .kb-smoke * { visibility: visible !important; }
   .kb-glass-page > .kb-smoke .kb-smoke-calm { display: none !important; }
   .kb-smoke-layer { animation: none !important; transition: none !important; }
-  .kb-smoke-top::after { display: none !important; }
 `;
 
 async function stillComposite(page: Page): Promise<Buffer> {
@@ -108,8 +108,8 @@ test('the loop\'s frame 0 in the page recipe is 2a\'s still composite of the sam
   const still = await stillComposite(page);
   await loopReady(page);
   /* The still layers go and the loop's canvas stands over the same ground; one canvas, the window's size, one region. */
-  await page.addStyleTag({ content: '.kb-glass-page > .kb-smoke .kb-smoke-layer { visibility: hidden !important; } #kb-loop-test { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 9; visibility: visible !important; pointer-events: none; }' });
-  const drawn = await page.evaluate(({ layers, colors }) => {
+  await page.addStyleTag({ content: '.kb-glass-page > .kb-smoke .kb-smoke-layer { visibility: hidden !important; } .kb-smoke-top::after { display: none !important; } #kb-loop-test { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 9; visibility: visible !important; pointer-events: none; }' });
+  const drawn = await page.evaluate(({ layers, colors, top }) => {
     const { hazeMotion, createMotionGl } = (window as unknown as { __kbMotion: { hazeMotion(): { video(): HTMLVideoElement | null; motion(): unknown }; createMotionGl(c: HTMLCanvasElement): { draw(f: unknown, m: unknown, l: unknown, r: unknown): unknown } | null } }).__kbMotion;
     const m = hazeMotion();
     const video = m.video();
@@ -121,9 +121,9 @@ test('the loop\'s frame 0 in the page recipe is 2a\'s still composite of the sam
     const gl = createMotionGl(canvas);
     if (!gl) return 'no WebGL context';
     const win = { x: 0, y: 0, width: canvas.width, height: canvas.height };
-    gl.draw(video, m.motion(), layers, [{ id: 'page', rect: win, window: win, colors }]);
+    gl.draw(video, m.motion(), layers, [{ id: 'page', rect: win, window: win, colors, top }]);
     return 'drawn';
-  }, { layers: GLASS.smoke.field.layers, colors: GLASS.smoke.recipes['page']!.colors });
+  }, { layers: GLASS.smoke.field.layers, colors: GLASS.smoke.recipes['page']!.colors, top: GLASS.smoke.field.lights.top });
   expect(drawn).toBe('drawn');
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   const loop = await page.screenshot();

@@ -5,7 +5,8 @@
 import assert from 'node:assert/strict';
 import { describe, test as it } from 'node:test';
 import type { FieldMotion } from '../types.ts';
-import { LOW, bandSample, bandUniforms, createFades, easeInOut, inkOf, mixInk, parseColor, parseMs, windowFraction } from './motion-gl.ts';
+import { readFileSync } from 'node:fs';
+import { LOW, bandSample, bandUniforms, createFades, easeInOut, inkOf, mixInk, topEnvelope, parseColor, parseMs, windowFraction } from './motion-gl.ts';
 
 const near = (a: number, b: number, eps = 1e-6) => assert.ok(Math.abs(a - b) <= eps, `${a} is not ${b}`);
 
@@ -158,5 +159,39 @@ describe('bandSample (the shader\'s mapping)', () => {
   });
   it('windowFraction is the share across and down', () => {
     assert.deepEqual(windowFraction(150, 60, { x: 100, y: 20, width: 200, height: 80 }), [0.25, 0.5]);
+  });
+});
+
+/*
+ * The top light's envelope, as base.css's veil gives it over the ground: the veil's stops are read out of the stylesheet itself, so the draw's numbers cannot
+ * drift from the page's. The veil's alpha is 1 minus the envelope; its places are d half-widths (`--kb-top-spread`) from `--kb-top-at`.
+ */
+describe('topEnvelope', () => {
+  const css = readFileSync(new URL('./base.css', import.meta.url), 'utf8');
+  const veil = /\.kb-smoke-top\[data-kb-veil\]::after \{[^}]*?background: linear-gradient\(to right, ([^;]+)\);/u.exec(css)![1]!;
+  const D: Record<string, number> = { lo2: -2, lo1: -1.5, lo0: -1, lom: -0.5, mid: 0, hip: 0.5, hi0: 1, hi1: 1.5, hi2: 2 };
+  const stops = [...veil.matchAll(/color-mix\(in srgb, var\(--kb-glass-ground\) ([\d.]+)%, transparent\) var\(--kb-top-(\w+)\)/gu)].map((m) => ({ d: D[m[2]!]!, e: 1 - parseFloat(m[1]!) / 100 }));
+  const top = { at: 0.58, spread: 0.4 };
+  const x = (d: number) => top.at + d * top.spread;
+
+  it('reads all eleven of the veil\'s stops', () => assert.equal(stops.length, 11));
+  it('is 1 minus the veil\'s alpha at each of its stops (the places a stop is repeated are the cut: what lies inside it)', () => {
+    for (const { d, e } of stops) if (Math.abs(d) < 2) near(topEnvelope(x(d), top), e, 1e-9);
+    near(topEnvelope(x(2) - 1e-9, top), 0.018, 1e-6);
+    near(topEnvelope(x(-2) + 1e-9, top), 0.018, 1e-6);
+  });
+  it('is a straight line between the stops, as the gradient is, not a smooth curve', () => {
+    near(topEnvelope(x(0.25), top), (1 + 0.78) / 2, 1e-9);
+    near(topEnvelope(x(-1.25), top), (0.37 + 0.105) / 2, 1e-9);
+    near(topEnvelope(x(1.75), top), (0.105 + 0.018) / 2, 1e-9);
+  });
+  it('is 0 past two half-widths either side, the cut', () => {
+    assert.equal(topEnvelope(x(2) + 1e-6, top), 0);
+    assert.equal(topEnvelope(x(-2) - 1e-6, top), 0);
+    assert.equal(topEnvelope(0, { at: 0.9, spread: 0.1 }), 0);
+  });
+  it('is 1 everywhere where there is no light to place (narrow)', () => {
+    assert.equal(topEnvelope(0.1, undefined), 1);
+    assert.equal(topEnvelope(5, undefined), 1);
   });
 });
