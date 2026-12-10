@@ -353,9 +353,8 @@ one plan, reviews it and owns its PR. The owner merges, except as Merging below 
   go-ahead each time. A PR that changes this file, or whose work waits on a rule that fights the product (one the owner
   was asked to clarify, whose answer is not yet written into the rule), still waits on the owner, and so does a PR that
   adds an acceptance amendment, including an empty one that removes a laid test ("Built means the plan's tests pass").
-  A PR that builds the
-  owner's recorded answer to a question about applying a rule is merged like any other. This bullet is rewritten when
-  the owner says the game has players.
+  A PR that builds the owner's recorded answer to a question about applying a rule is merged like any other. This
+  bullet is rewritten when the owner says the game has players.
 - **Ticking the license box.** A session that opens a PR ticks the template's license box, "I license this
   contribution under the terms of the folders it changes", for the owner. It leaves the box unticked, and says why in the
   PR, when the PR carries new material made by the owner or anyone else that was not meant to be offered under the
