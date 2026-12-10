@@ -52,6 +52,7 @@ import { useLensStore } from '../cards/Lens.tsx';
 import { useShownMoment } from '../cards/Moment.tsx';
 import { useMomentRow, usePostRow } from './row.tsx';
 import { BoardButton } from '../button/BoardButton.tsx';
+import { PageTitle } from '../title.ts';
 
 export { ThreadCtx, type ThreadContext };
 
@@ -450,6 +451,7 @@ export function ThreadHead({ pager }: { readonly pager: ReactNode }) {
   return (
     <>
       <div className="kb-thread-head">
+        <PageTitle page={summary.title} />
         <h1 ref={title} tabIndex={-1} className="kb-heading kb-thread-title">{summary.title}</h1>
         {shown && <span className="kb-thread-head-marks">
           <PostMarks

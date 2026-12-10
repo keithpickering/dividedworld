@@ -15,6 +15,7 @@ import { isSignedOutDoc, type ScreenDoc } from '../screen-docs.ts';
 import { RECORD_KINDS, RECORD_LABELS, RECORD_PAGE, SEASONS_SHOWN, actRow, mergeWindow, newest, playLinksFrom, revealRow, seasonRow, turnLinksFrom, turnRow, type RecordKind, type RecordRow, type Words } from './record.ts';
 import './profile.css';
 import { BoardButton } from '../button/BoardButton.tsx';
+import { PageTitle } from '../title.ts';
 
 export const recordHref = (id: Id, kind: RecordKind, page = 1): string => {
   const q = new URLSearchParams();
@@ -63,6 +64,7 @@ function Record({ id, doc }: { readonly id: Id; readonly doc: RecordPage }) {
   return (
     <div className="kb-record">
       <p className="kb-crumb"><Link to="/">Index</Link> › <Link to={`/c/${id}`}>{name}</Link> › Public record</p>
+      <PageTitle page={`${name} - Record`} />
       <h1 className="kb-heading">{name}’s public record</h1>
       <nav aria-label="Kind of row">
         <ul className="kb-record-kinds">

@@ -10,6 +10,7 @@ import { useKayfa } from '../context.tsx';
 import { CONTACT_PATH } from '../contact/Contact.tsx';
 import { Link } from '../router.tsx';
 import type { DisplayFailure } from '../routes.tsx';
+import { PageTitle } from '../title.ts';
 import './unavailable.css';
 
 /** What each route's first segment asks for; any other address is just a page. */
@@ -44,6 +45,7 @@ export function CannotDisplay({ kind, address, onRetry }: { readonly kind: Displ
       <div className="kb-unavailable-sheet" role="group" aria-labelledby="kb-unavailable-heading">
       <div className="kb-unavailable-glyph" aria-hidden="true" />
       <div>
+      <PageTitle page="The page cannot be displayed" />
       <h1 id="kb-unavailable-heading">The page cannot be displayed</h1>
       <p>The page you are looking for is currently unavailable. {cause(kind, ui.copy.siteName)}</p>
       <p>Please try the following:</p>
@@ -87,6 +89,7 @@ export function CannotFind({ address }: { readonly address: string }) {
         <tbody>
           <tr>
             <td className="kb-unavailable-message">
+              <PageTitle page={missingMessage(address)} />
               <h1>{missingMessage(address)}</h1>
               <p>If you followed a link here, it may be mistyped or out of date.</p>
               <p><Link to="/">Click here to return to the index</Link></p>

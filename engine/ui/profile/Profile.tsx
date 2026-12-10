@@ -32,6 +32,7 @@ import { Link } from '../router.tsx';
 import { isSignedOutDoc, type ScreenDoc } from '../screen-docs.ts';
 import { PROFILE_ROWS, actRow, mergeWindow, newest, playLinksFrom, revealRow, seasonRow, turnLinksFrom, turnRow, type RecordRow, type Words } from './record.ts';
 import { recordHref } from './Record.tsx';
+import { PageTitle } from '../title.ts';
 import './profile.css';
 
 /** What the glass says under the stand-in's name (the one voice here that is neither the character's nor The System's). */
@@ -114,6 +115,7 @@ function Profile({ character: c, doc }: { readonly character: Character; readonl
   return (
     <div className="kb-profile">
       <p className="kb-crumb"><Link to="/">Index</Link> › {c.name}</p>
+      <PageTitle page={c.name} />
       <h1 className="kb-heading kb-profile-name">{c.name}</h1>
       {/* The glass says what the stand-in is, plainly and never in character: the one line it adds. */}
       {c.office === 'anonymous' && <p className="kb-profile-stand-in">{STAND_IN_LINE}</p>}

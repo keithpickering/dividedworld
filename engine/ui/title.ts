@@ -1,0 +1,48 @@
+/**
+ * The page's title (the window title bar design, section 5): every screen says its main heading's words as a reader sees them, and the
+ * title is `<page> - <site>` (the site's name alone for the Index, which says null). One small store holds it, so the title bar (and a
+ * window of plan 2) reads it as a value, and `document.title` is written whenever it changes.
+ *
+ * A screen calls `useTitle` once it renders its own heading. A page that is still loading has not, so the title stays what it was
+ * until the new page lands; a screen going away does not clear it either.
+ */
+import { useLayoutEffect, useSyncExternalStore } from 'react';
+import { useKayfa } from './context.tsx';
+
+interface Held { readonly page: string | null; readonly site: string }
+
+let held: Held | null = null;
+const listeners = new Set<() => void>();
+
+/** The words `<page> - <site>`, or the site alone for a null page. */
+function shownOf({ page, site }: Held): string {
+  return page === null ? site : `${page} - ${site}`;
+}
+
+function set(next: Held): void {
+  if (held && held.page === next.page && held.site === next.site) return;
+  held = next;
+  if (typeof document !== 'undefined') document.title = shownOf(next);
+  for (const l of listeners) l();
+}
+
+const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
+const snapshot = () => (held ? shownOf(held) : null);
+
+/** Called by a screen with the words of its main heading as shown, or null for the Index (the site's name alone). */
+export function useTitle(page: string | null): void {
+  const site = useKayfa().ui.copy.siteName;
+  useLayoutEffect(() => { set({ page, site }); }, [page, site]);
+}
+
+/** The title as shown, which the title bar draws: the last page's, or the site's name before any page has said one. */
+export function useShownTitle(): string {
+  const site = useKayfa().ui.copy.siteName;
+  return useSyncExternalStore(subscribe, snapshot, snapshot) ?? site;
+}
+
+/** `useTitle` as an element, for a screen that draws its heading in a branch (a closed board, the front door's early return) where a hook cannot go. */
+export function PageTitle({ page }: { readonly page: string | null }): null {
+  useTitle(page);
+  return null;
+}

@@ -52,6 +52,7 @@ import { NewThread } from './NewThread.tsx';
 import { Folder, folderState } from './Icons.tsx';
 import './board.css';
 import { BoardButton } from '../button/BoardButton.tsx';
+import { PageTitle } from '../title.ts';
 
 /** Threads to a page of a board's list. */
 export const THREADS_PER_PAGE = 20;
@@ -102,6 +103,7 @@ export function ClosedBoard({ board, closed }: { readonly board: Board; readonly
   return (
     <div className="kb-board kb-board-closed" data-kb-board={board.slug}>
       <p className="kb-crumb"><Link to="/">Index</Link> › {board.name}</p>
+      <PageTitle page={board.name} />
       <h1 className="kb-heading kb-board-title">{board.name}</h1>
       <p className="kb-board-closed-line">{line}</p>
     </div>
@@ -386,6 +388,7 @@ function BoardBanner({ board, plays, tallies, mine, nameOf, faceOf, heading, onS
   const shown = useReachShown(plays, board.id, 'board');
   return (
       <div className="kb-board-banner">
+        <PageTitle page={board.name} />
         <h1 ref={heading} tabIndex={-1} className="kb-heading kb-board-title">{board.name}</h1>
         {shown && <span className="kb-board-banner-marks">
           <PostMarks
