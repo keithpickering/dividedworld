@@ -16,7 +16,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
 import * as cm from './check-mutants.mjs';
-import { changedLines, testsFor, changedTests, survivors, answers, checkMutants, globEscape, mutateEntry, VITEST_ENV, strykerConfig, estimateMinutes, defaultConcurrency, parseDryRun, parsePerFile, parseArgs, topFiles, ESTIMATE_LIMIT_MINUTES } from './check-mutants.mjs';
+import { changedLines, testsFor, changedTests, survivors, answers, checkMutants, globEscape, mutateEntry, VITEST_ENV, strykerConfig, estimateMinutes, defaultConcurrency, parseDryRun, parsePerFile, parseArgs, planCostMs, MUTANT_OVERHEAD_MS, globSpans, subtractRanges, dropGlobRanges, topFiles, ESTIMATE_LIMIT_MINUTES } from './check-mutants.mjs';
 
 let pass = 0;
 const failures = [];
@@ -162,15 +162,14 @@ check('the node command for one file has no &&, and for none tests nothing', !cm
 /* ---- the bound, checked before the long run ---- */
 check('defaultConcurrency is Stryker\'s: all cores up to 4, then one fewer', defaultConcurrency(2) === 2 && defaultConcurrency(4) === 4 && defaultConcurrency(8) === 7 && defaultConcurrency(1) === 1);
 const MIN = 60_000;
-const big = estimateMinutes([{ mutants: 5279, dryRunMs: 8000, spentMs: 9000 }], 4);
+const big = estimateMinutes([{ mutantMs: 5279 * 8000, dryRunMs: 8000, spentMs: 9000 }], 4);
 check('estimateMinutes: the size of #1237 (5,279 mutants, an 8 s command, 4 workers) is about 176 minutes, over the limit', Math.abs(big - 176.25) < 0.01 && big > ESTIMATE_LIMIT_MINUTES, String(big));
-check('estimateMinutes: a small run (20 mutants of a 3 s command, 4 workers, a 4 s first pass) is 0.2 minutes, under the limit', Math.abs(estimateMinutes([{ mutants: 20, dryRunMs: 3000, spentMs: 4000 }], 4) - (4000 + 3000 + 15000) / MIN) < 1e-9);
-check('estimateMinutes prices each mutant at the whole dry run, never at one test of it, and sums the runs', Math.abs(estimateMinutes([{ mutants: 600, dryRunMs: 6000, spentMs: 0 }, { mutants: 60, dryRunMs: 1000, spentMs: 0 }], 2) - (6000 + 600 * 6000 / 2 + 1000 + 60 * 1000 / 2) / MIN) < 1e-9);
-check('estimateMinutes of no runs is 0, and of a run with no mutants is its two dry runs', estimateMinutes([], 4) === 0 && estimateMinutes([{ mutants: 0, dryRunMs: 5000, spentMs: 7000 }], 4) === 12000 / MIN);
-const sum15 = estimateMinutes([{ mutants: 10, dryRunMs: 15 * MIN, spentMs: 15 * MIN }, { mutants: 3, dryRunMs: 2 * MIN, spentMs: 2 * MIN }], 4);
+check('estimateMinutes: a small run (20 mutants of a 3 s command, 4 workers, a 4 s first pass) is about 0.4 minutes, under the limit', Math.abs(estimateMinutes([{ mutantMs: 20 * 3000, dryRunMs: 3000, spentMs: 4000 }], 4) - (4000 + 3000 + 15000) / MIN) < 1e-9);
+check('estimateMinutes takes each run\'s mutant time as given (the command runner\'s is mutants x the whole dry run), and sums the runs', Math.abs(estimateMinutes([{ mutantMs: 600 * 6000, dryRunMs: 6000, spentMs: 0 }, { mutantMs: 60 * 1000, dryRunMs: 1000, spentMs: 0 }], 2) - (6000 + 600 * 6000 / 2 + 1000 + 60 * 1000 / 2) / MIN) < 1e-9);
+check('estimateMinutes of no runs is 0, and of a run with no mutants is its two dry runs', estimateMinutes([], 4) === 0 && estimateMinutes([{ mutantMs: 0, dryRunMs: 5000, spentMs: 7000 }], 4) === 12000 / MIN);
+const sum15 = estimateMinutes([{ mutantMs: 10 * 15 * MIN, dryRunMs: 15 * MIN, spentMs: 15 * MIN }, { mutantMs: 3 * 2 * MIN, dryRunMs: 2 * MIN, spentMs: 2 * MIN }], 4);
 check('poison: a 15-minute vitest dry run and a 2-minute node one, with 39 minutes of mutants, are over the limit (the dry runs count, the first pass and the second)', Math.abs(sum15 - 73) < 1e-9 && sum15 > ESTIMATE_LIMIT_MINUTES && 39 < ESTIMATE_LIMIT_MINUTES, String(sum15));
 check('the limit leaves room under the 60-minute run kill and the 75-minute job', ESTIMATE_LIMIT_MINUTES === 40 && ESTIMATE_LIMIT_MINUTES < 60 && ESTIMATE_LIMIT_MINUTES < Number(/timeout-minutes: (\d+)/.exec(mutationYml)[1]) - 30);
-check('the limit sits under the 45-minute dry-run limit and the 60-minute kill', ESTIMATE_LIMIT_MINUTES === 40);
 const dryText = ['11:00:00 (1) INFO Instrumenter Instrumented 2 source file(s) with 9 mutant(s)', '11:00:00 (1) DEBUG Instrumenter Instrumented engine/a.ts (4 mutant(s))', '11:00:00 (1) DEBUG Instrumenter Instrumented web/[id] x.tsx (5 mutant(s))', '11:00:05 (1) INFO DryRunExecutor Initial test run succeeded. Ran 3 tests in 5 seconds (net 3.88 ms, overhead 1200.5 ms).'].join('\n');
 const pd = parseDryRun(dryText);
 check('parseDryRun reads the mutant count, the test count and the gross time (net and overhead may be fractions)', pd?.mutants === 9 && pd.tests === 3 && Math.abs(pd.dryRunMs - 1204.38) < 0.001, JSON.stringify(pd));
@@ -179,6 +178,21 @@ check('poison: parseDryRun of a log with no initial test run is null, and one wi
 check('poison: a log with the count line but no initial test run, or the reverse, or only garbage, is null (never 0 mutants)', parseDryRun('Instrumented 2 source file(s) with 9 mutant(s)') === null && parseDryRun('Initial test run succeeded. Ran 3 tests in 5 seconds (net 4 ms, overhead 1 ms).') === null && parseDryRun('\u001b[31m???\u001b[39m') === null);
 check('parseArgs refuses an empty, non-numeric, negative or missing --limit-minutes', ['--limit-minutes=', '--limit-minutes=abc', '--limit-minutes=-1', '--limit-minutes=1e', '--limit-minutes= '].every((a) => throws(() => parseArgs(['--base', 'x', a]), /--limit-minutes/)) && throws(() => parseArgs(['--base', 'x', '--limit-minutes']), /--limit-minutes/) && throws(() => parseArgs(['--base', 'x', '--limit-minutes', '']), /--limit-minutes/) && parseArgs(['--base', 'x', '--limit-minutes=2.5']).limitMinutes === 2.5 && parseArgs(['--base', 'x']).limitMinutes === ESTIMATE_LIMIT_MINUTES);
 check('topFiles lists the five files with the most mutants, summed over runs, largest first', topFiles([{ a: 3, b: 9, c: 1 }, { a: 4, d: 2, e: 5, f: 6, g: 7 }]).join() === 'b (9),a (7),g (7),f (6),e (5)', topFiles([{ a: 3, b: 9, c: 1 }, { a: 4, d: 2, e: 5, f: 6, g: 7 }]).join());
+
+/* ---- the vitest price: Stryker's own plan (mutants/mutant-test-planner.js planMutant) ---- */
+const plan = { tests: [{ id: 't1', timeSpentMs: 100 }, { id: 't2', timeSpentMs: 300 }, { id: 't3', timeSpentMs: 50 }], perTest: { t1: ['1', '2'], t2: ['2', '4'], t3: [] }, static: ['3', '4'] };
+const pc = planCostMs(plan);
+check('planCostMs: a perTest mutant costs its covering tests (1: 100; 2: 100 + 300), a static one every test (3 and 4: 450 each, the static price winning for 4), each plus the overhead', pc?.covered === 4 && pc.mutantMs === 100 + 400 + 450 + 450 + 4 * MUTANT_OVERHEAD_MS, JSON.stringify(pc));
+check('planCostMs: a mutant no test covers (5, in no list) costs nothing, and a plan with no tests costs nothing', planCostMs({ tests: [], perTest: {}, static: [] })?.mutantMs === 0 && planCostMs({ ...plan, static: [] })?.covered === 3);
+check('poison: planCostMs of a plan that is not one is null', [null, {}, { tests: [] }, { tests: [], perTest: {} }, 'x', { tests: 1, perTest: {}, static: [] }].every((p) => planCostMs(/** @type {any} */ (p)) === null));
+check('the overhead per mutant is stated, positive and under a second', MUTANT_OVERHEAD_MS > 0 && MUTANT_OVERHEAD_MS < 1000);
+
+/* ---- import.meta.glob calls are not mutated ---- */
+const globSrc = ['const a = 1;', 'export const m = import.meta.glob(', "  './x/*.ts',", '  { eager: true },', ');', 'export const n = a + 1;', 'const other = glob(1);'].join('\n');
+check('globSpans finds the lines of an import.meta.glob call, however many it spans, and not another glob', JSON.stringify(globSpans(globSrc, 'web/g.ts')) === '[[2,5]]' && globSpans('const x = 1;', 'web/h.ts').length === 0, JSON.stringify(globSpans(globSrc, 'web/g.ts')));
+check('subtractRanges takes the spans out of the ranges, splitting one and dropping one that is wholly inside', JSON.stringify(subtractRanges([[1, 7]], [[2, 5]])) === '[[1,1],[6,7]]' && JSON.stringify(subtractRanges([[3, 4]], [[2, 5]])) === '[]' && JSON.stringify(subtractRanges([[4, 9]], [[2, 5]])) === '[[6,9]]' && JSON.stringify(subtractRanges([[8, 9]], [[2, 5]])) === '[[8,9]]');
+const dg = dropGlobRanges([{ file: 'web/g.ts', ranges: [[2, 5]] }, { file: 'web/g2.ts', ranges: [[1, 6]] }, { file: 'web/n.ts', ranges: [[1, 1]] }], (f) => ({ 'web/g.ts': globSrc, 'web/g2.ts': globSrc, 'web/n.ts': 'x' })[f] ?? null);
+check('dropGlobRanges: a file whose only changed lines are a glob call is dropped; one with a glob call beside a normal changed line keeps the normal lines', JSON.stringify(dg) === '[{"file":"web/g2.ts","ranges":[[1,1],[6,6]]},{"file":"web/n.ts","ranges":[[1,1]]}]', JSON.stringify(dg));
 
 /* ---- survivors ---- */
 const report = {
@@ -273,6 +287,14 @@ try {
   const vstrong = vitestRepoWith('vstrong', 'strong.vitest.test.tsx');
   const band = repoWith('band', 'band.test.ts', 'band.ts', 'band.ts');
   const odd = repoWith('odd', 'weak.test.ts', 'é age.ts');
+  const globRepo = repoWith('glob', 'strong.test.ts');
+  globRepo.base = git(globRepo.dir, 'rev-parse', 'HEAD');
+  fs.writeFileSync(path.join(globRepo.dir, 'engine/mutants/g.ts'), "export const m = import.meta.glob(\n  './x/*.ts',\n);\n");
+  git(globRepo.dir, 'add', '.');
+  git(globRepo.dir, 'commit', '-q', '-m', 'glob');
+  const noPlan = path.join(scratch, 'fake-noplan.mjs');
+  fs.writeFileSync(noPlan, "console.log('Instrumented 1 source file(s) with 5 mutant(s)');\nconsole.log('Initial test run succeeded. Ran 1 tests in 0 seconds (net 2.5 ms, overhead 200 ms).');\n");
+  const vlog = [];
   const bail = repoWith('bail', 'strong.test.ts');
   fs.writeFileSync(path.join(bail.dir, 'engine/mutants/z-marker.test.ts'), "import fs from 'node:fs';\nimport test from 'node:test';\nimport './age.ts';\ntest('marker', () => { fs.appendFileSync(process.env.MUTANTS_MARKER!, 'ran\\n'); });\n");
   git(bail.dir, 'add', '.');
@@ -293,7 +315,9 @@ try {
     green: checkMutants({ base: weak.base, root: weak.dir, answersText: `## Equivalent mutants\n- ${want}: the fixture's author says so\n- engine/mutants/age.ts:99:1 StringLiteral: a stale answer\n`, log: (l) => answered.push(l) }),
     killed: checkMutants({ base: strong.base, root: strong.dir, log: (l) => quiet.push(l) }),
     bred: checkMutants({ base: bracket.base, root: bracket.dir, log: () => {} }),
-    vred: checkMutants({ base: vweak.base, root: vweak.dir, log: () => {} }),
+    vred: checkMutants({ base: vweak.base, root: vweak.dir, log: (l) => vlog.push(l) }),
+    noPlanRun: checkMutants({ base: vweak.base, root: vweak.dir, stryker: noPlan, log: () => {} }),
+    globOnly: checkMutants({ base: globRepo.base, root: globRepo.dir, stryker: noPlan, log: () => {} }),
     vgreen: checkMutants({ base: vstrong.base, root: vstrong.dir, log: () => {} }),
     bandRed: checkMutants({ base: band.base, root: band.dir, log: () => {} }),
     oneAnswer: null, bothAnswers: null,
@@ -304,7 +328,7 @@ try {
   };
   const cliOverP = new Promise((r) => { const c = spawn(process.execPath, [path.join(here, 'tools/check-mutants.mjs'), '--base', weak.base, '--limit-minutes', '0'], { cwd: weak.dir }); let stdout = ''; let stderr = ''; c.stdout.on('data', (d) => { stdout += d; }); c.stderr.on('data', (d) => { stderr += d; }); c.on('close', (status) => r({ status, stdout, stderr })); });
   const cliBadP = new Promise((r) => { const c = spawn(process.execPath, [path.join(here, 'tools/check-mutants.mjs'), '--base', weak.base, '--limit-minutes='], { cwd: weak.dir }); let stdout = ''; c.stdout.on('data', (d) => { stdout += d; }); c.on('close', (status) => r({ status, stdout })); });
-  const done0 = { cliBad: await cliBadP, bailRun: await rp.bailRun, garbled: await rp.garbled, red: await rp.red, green: await rp.green, killed: await rp.killed, bred: await rp.bred, vred: await rp.vred, vgreen: await rp.vgreen, bandRed: await rp.bandRed, oddRed: await rp.oddRed, overRun: await rp.overRun, cliOver: await cliOverP };
+  const done0 = { noPlanRun: await rp.noPlanRun, globOnly: await rp.globOnly, cliBad: await cliBadP, bailRun: await rp.bailRun, garbled: await rp.garbled, red: await rp.red, green: await rp.green, killed: await rp.killed, bred: await rp.bred, vred: await rp.vred, vgreen: await rp.vgreen, bandRed: await rp.bandRed, oddRed: await rp.oddRed, overRun: await rp.overRun, cliOver: await cliOverP };
   const red = done0.red;
   check('poison: the weak test leaves a survivor, and the check is red, naming it as unanswered', !red.ok && red.survivors.length === 1 && red.survivors[0].key === want && red.survivors[0].answer === null
     && lines.some((l) => l.includes(want) && l.includes('unanswered')), JSON.stringify(red) + '\n' + lines.join('\n'));
@@ -372,6 +396,9 @@ try {
   const marks = fs.existsSync(marker) ? fs.readFileSync(marker, 'utf8').split('\n').filter(Boolean).length : -1;
   check('the node command stops at the first failing file: the second file ran only in the two dry runs, never for a killed mutant', done0.bailRun.ok && marks === 2, `${marks} runs of the second file; ${JSON.stringify(done0.bailRun)}`);
   check('poison: --limit-minutes= (empty) is refused with a PROBLEM line and no run', done0.cliBad.status === 2 && /PROBLEM .*--limit-minutes/.test(done0.cliBad.stdout) && !/estimate:/.test(done0.cliBad.stdout), JSON.stringify(done0.cliBad));
+  check('poison: a vitest dry run that wrote no plan is a PROBLEM that says so, and nothing is estimated or run', !done0.noPlanRun.ok && done0.noPlanRun.problems.length === 1 && /no plan of its tests/.test(done0.noPlanRun.problems[0]), JSON.stringify(done0.noPlanRun));
+  check('a file whose only changed lines are an import.meta.glob call is left out: no Stryker, and the check passes', done0.globOnly.ok && done0.globOnly.problems.length === 0, JSON.stringify(done0.globOnly));
+  check('the vitest run is priced from the plan the plugin wrote (the estimate line is printed), and the real dry run stays green', vlog.some((l) => /estimate: 5 mutants/.test(l)), vlog.join('\n'));
   const overRun = done0.overRun;
   const overLine = over.find((l) => /PROBLEM/.test(l)) ?? '';
   check('poison: with the limit lowered, the check does not run, and the PROBLEM line names the mutants, the estimate, the limit, the biggest file and the owner', !overRun.ok && overRun.survivors.length === 0 && /\d+ mutants/.test(overLine) && /estimated \d+(\.\d+)? minutes/.test(overLine) && /limit of 0 minutes/.test(overLine) && overLine.includes('engine/mutants/age.ts (') && /owner decides/.test(overLine), over.join('\n'));
