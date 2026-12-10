@@ -8,8 +8,8 @@ import { seededRng } from '../../../../engine/ui/shine/seeded.ts';
 import FanSiteToy from './Toy.tsx';
 import type { Level, Tile } from './level.ts';
 import { coinFrame, coinStrip } from './art.ts';
-import { begin, counterBox, type World } from './world.ts';
-import { EASY_COINS, FLOAT_ROW, WALK } from './numbers.ts';
+import { begin, counterBox, press, type World } from './world.ts';
+import { EASY_COINS, FLOAT_ROW, MULTI_CLICK_MS, TAP_MS, WALK } from './numbers.ts';
 
 /* The page's sound, faked as the cards' tests fake it: what is asked for is seen, and nothing sounds. */
 const hub = vi.hoisted(() => ({ play: vi.fn(async (_key: string, _opts?: unknown) => null), warm: vi.fn() }));
@@ -354,4 +354,304 @@ test('no coin is put under the counter: with the rest of the sky cleared, the on
   expect(played().map(([k]) => k)).toContain('banner-toy.coin');
   const coin = document.querySelector('.kb-toy-coin');
   expect(coin, `no coin under the counter at ${JSON.stringify(box)}`).toBeNull();
+});
+
+/*
+ * Holding (design, section 18; the plan's Task 15). A hold is timed by the event's own timeStamp, which a test cannot hand to fireEvent, so these
+ * events are made by hand with the timeStamp set, and sent inside act.
+ */
+function send(el: Element | Document, Ctor: new (type: string, init?: EventInit) => Event, type: string, at: number, init: Record<string, unknown> = {}): Event {
+  const e = new Ctor(type, { bubbles: true, cancelable: true, ...init });
+  Object.defineProperty(e, 'timeStamp', { value: at });
+  act(() => { el.dispatchEvent(e); });
+  return e;
+}
+const down = (el: Element, at: number, pointerId = 1) => send(el, PointerEvent, 'pointerdown', at, { pointerId, button: 0 });
+const up = (el: Element, at: number, pointerId = 1) => send(el, PointerEvent, 'pointerup', at, { pointerId, button: 0 });
+const keyDown = (el: Element, at: number, k = ' ', repeat = false) => send(el, KeyboardEvent, 'keydown', at, { key: k, repeat });
+const keyUp = (el: Element, at: number, k = ' ') => send(el, KeyboardEvent, 'keyup', at, { key: k });
+const jumps = () => played().filter(([k]) => k === 'banner-toy.jump').length;
+const yOf = (el: HTMLElement) => -Number(/translate\(([-\d.]+)px, ([-\d.]+)px\)/u.exec(el.style.transform)![2]);
+const xOf = (el: HTMLElement) => Number(/translate\(([-\d.]+)px, ([-\d.]+)px\)/u.exec(el.style.transform)![1]);
+
+/** The flat level with nothing floating over the mushroom. */
+function open(): Level & { tiles: Tile[][] } {
+  const l = flat();
+  l.tiles[FLOAT_ROW]!.fill('empty');
+  return l;
+}
+/** One mushroom, already walking (a bare click, as a screen reader's activation presses). */
+function walker(): HTMLElement {
+  render(<FanSiteToy width={640} height={144} random={seededRng('t')} clear={[]} level={open()} />);
+  fireEvent.click(mushrooms()[0]!);
+  tick(5);
+  return mushrooms()[0]!;
+}
+
+test('a pointer down and up within TAP_MS jumps a walker, and the click that follows does nothing more', () => {
+  const m = walker();
+  const y0 = yOf(m);
+  down(m, 1000);
+  up(m, 1000 + TAP_MS - 1);
+  expect(jumps()).toBe(1);
+  tick(3);
+  expect(yOf(m)).toBeGreaterThan(y0);
+  fireEvent.click(m);
+  expect(jumps(), 'the click is swallowed').toBe(1);
+});
+
+test('the click after a quick tap on a stander does not press it a second time, and the one after that is a plain press', () => {
+  render(<FanSiteToy width={640} height={144} random={seededRng('t')} clear={[]} level={open()} />);
+  const m = mushrooms()[0]!;
+  const y0 = yOf(m);
+  down(m, 1000);
+  up(m, 1050);
+  fireEvent.click(m);
+  tick(10);
+  expect(yOf(m), 'walking, not jumping').toBe(y0);
+  expect(jumps()).toBe(0);
+  fireEvent.click(m);
+  tick(3);
+  expect(yOf(m), 'a bare click presses').toBeGreaterThan(y0);
+});
+
+test('held for a second a walker stays where it is, and let go walks on the way it faced, with no jump', () => {
+  const m = walker();
+  const [x0, y0] = [xOf(m), yOf(m)];
+  const e = down(m, 1000);
+  expect(e.defaultPrevented).toBe(true);
+  tick(60);
+  expect(xOf(m)).toBe(x0);
+  expect(yOf(m)).toBe(y0);
+  up(m, 2000);
+  tick(30);
+  expect(xOf(m)).toBeLessThan(x0 - 8);
+  expect(yOf(m)).toBe(y0);
+  expect(jumps()).toBe(0);
+});
+
+test('two pointers on two mushrooms, both lifted before the next frame, jump both on that frame in step', () => {
+  const l = open();
+  const w0 = press(begin(l), 0, l);
+  const first = w0.mushrooms[0]!;
+  const world: World = { ...w0, mushrooms: [first, { id: 1, origin: null, body: { ...first.body, x: 10 } }] };
+  render(<FanSiteToy width={640} height={144} random={seededRng('t')} clear={[]} level={l} world={world} />);
+  const [a, b] = mushrooms() as [HTMLElement, HTMLElement];
+  const [ya, yb] = [yOf(a), yOf(b)];
+  down(a, 1000, 1);
+  down(b, 1010, 2);
+  tick(10);
+  expect(yOf(a)).toBe(ya);
+  expect(yOf(b)).toBe(yb);
+  up(a, 1100, 1);
+  up(b, 1100, 2);
+  expect(jumps()).toBe(2);
+  for (let i = 0; i < 6; i++) {
+    tick(1);
+    /* The first frame after a rest has no elapsed time to step by (the loop's first dt is 0), so the rise shows from the second. */
+    if (i > 0) expect(yOf(a) - ya, `frame ${i}`).toBeGreaterThan(0);
+    expect(yOf(a) - ya).toBeCloseTo(yOf(b) - yb, 6);
+  }
+});
+
+test('a second pointer on a mushroom already held is ignored, and the first still ends the hold', () => {
+  const m = walker();
+  const x0 = xOf(m);
+  down(m, 1000, 1);
+  down(m, 1010, 2);
+  up(m, 1020, 2);
+  tick(10);
+  expect(xOf(m), 'still held by the first').toBe(x0);
+  up(m, 3000, 1);
+  tick(10);
+  expect(xOf(m)).toBeLessThan(x0);
+});
+
+test('a pointer down on a mushroom over the banner\'s content does nothing: no hold, nothing prevented', () => {
+  render(<FanSiteToy width={640} height={144} random={seededRng('t')} clear={[{ x: 0, y: 0, width: 640, height: 130 }]} level={open()} />);
+  const m = mushrooms()[0]!;
+  const x0 = xOf(m);
+  const e = down(m, 1000);
+  expect(e.defaultPrevented).toBe(false);
+  up(m, 1050);
+  tick(10);
+  expect(xOf(m)).toBe(x0);
+  expect(frames, 'nothing moves').toHaveLength(0);
+  expect(jumps()).toBe(0);
+});
+
+test('a cancelled pointer resumes the walker with no jump, and so does a lost capture', () => {
+  const m = walker();
+  const [x0, y0] = [xOf(m), yOf(m)];
+  down(m, 1000);
+  send(m, PointerEvent, 'pointercancel', 1050, { pointerId: 1 });
+  tick(20);
+  expect(xOf(m)).toBeLessThan(x0);
+  expect(yOf(m)).toBe(y0);
+  const x1 = xOf(m);
+  down(m, 2000);
+  send(m, PointerEvent, 'lostpointercapture', 2050, { pointerId: 1 });
+  tick(20);
+  expect(xOf(m)).toBeLessThan(x1);
+  expect(yOf(m)).toBe(y0);
+  expect(jumps()).toBe(0);
+});
+
+test('Space down and up quickly presses: a walker jumps, and Enter does the same; the key makes no click press', () => {
+  const m = walker();
+  const y0 = yOf(m);
+  const e = keyDown(m, 1000);
+  expect(e.defaultPrevented).toBe(true);
+  expect(keyUp(m, 1100).defaultPrevented).toBe(true);
+  expect(jumps()).toBe(1);
+  tick(3);
+  expect(yOf(m)).toBeGreaterThan(y0);
+  fireEvent.click(m);
+  expect(jumps(), 'the click after a handled key is swallowed').toBe(1);
+  tick(200);
+  keyDown(m, 5000, 'Enter');
+  keyUp(m, 5050, 'Enter');
+  expect(jumps()).toBe(2);
+});
+
+test('Space held past TAP_MS then released resumes the walker with no jump; the key held holds it', () => {
+  const m = walker();
+  const [x0, y0] = [xOf(m), yOf(m)];
+  keyDown(m, 1000);
+  tick(30);
+  expect(xOf(m)).toBe(x0);
+  keyUp(m, 1000 + TAP_MS + 1);
+  tick(20);
+  expect(xOf(m)).toBeLessThan(x0);
+  expect(yOf(m)).toBe(y0);
+  expect(jumps()).toBe(0);
+});
+
+test('a repeated keydown is ignored: it neither grabs again nor restarts the clock', () => {
+  const m = walker();
+  const y0 = yOf(m);
+  keyDown(m, 1000);
+  const again = keyDown(m, 1150, ' ', true);
+  expect(again.defaultPrevented).toBe(true);
+  keyUp(m, 1250);
+  tick(5);
+  expect(jumps(), 'held 250ms from the first down').toBe(0);
+  expect(yOf(m)).toBe(y0);
+});
+
+test('the key\'s button losing focus while held resumes it with no press', () => {
+  const m = walker();
+  const [x0, y0] = [xOf(m), yOf(m)];
+  keyDown(m, 1000);
+  tick(5);
+  expect(xOf(m)).toBe(x0);
+  fireEvent.blur(m);
+  tick(20);
+  expect(xOf(m)).toBeLessThan(x0);
+  expect(yOf(m)).toBe(y0);
+  keyUp(m, 1050);
+  expect(jumps(), 'the key up after a blur presses nothing').toBe(0);
+});
+
+test('a bare click, with no pointer or key before it, is a plain press', () => {
+  const m = walker();
+  const y0 = yOf(m);
+  fireEvent.click(m);
+  expect(jumps()).toBe(1);
+  tick(3);
+  expect(yOf(m)).toBeGreaterThan(y0);
+});
+
+test('the context menu on a mushroom is prevented', () => {
+  const m = walker();
+  expect(send(m, MouseEvent, 'contextmenu', 1000).defaultPrevented).toBe(true);
+});
+
+test('a mouse down that is a double click inside the toy just after a mushroom press selects nothing; a single click, a late one or one outside does', () => {
+  const m = walker();
+  vi.spyOn(document.querySelector('.kb-toy')!, 'getBoundingClientRect').mockReturnValue(
+    { x: 0, y: 0, left: 0, top: 0, right: 640, bottom: 144, width: 640, height: 144, toJSON: () => ({}) });
+  down(m, 1000);
+  up(m, 1050);
+  const at = (t: number, detail: number, clientX = 100, clientY = 50) => send(document.body, MouseEvent, 'mousedown', t, { detail, clientX, clientY });
+  expect(at(1100, 2).defaultPrevented, 'second click').toBe(true);
+  expect(at(1200, 3).defaultPrevented, 'third click').toBe(true);
+  expect(at(1100, 1).defaultPrevented, 'a single click').toBe(false);
+  expect(at(1000 + MULTI_CLICK_MS + 1, 2).defaultPrevented, 'long after').toBe(false);
+  expect(at(1100, 2, 900, 50).defaultPrevented, 'outside the toy').toBe(false);
+  expect(at(1100, 2, 100, 500).defaultPrevented, 'below the toy').toBe(false);
+});
+
+test('a double click with no mushroom pressed before it is left alone', () => {
+  walker();
+  vi.spyOn(document.querySelector('.kb-toy')!, 'getBoundingClientRect').mockReturnValue(
+    { x: 0, y: 0, left: 0, top: 0, right: 640, bottom: 144, width: 640, height: 144, toJSON: () => ({}) });
+  expect(send(document.body, MouseEvent, 'mousedown', 1100, { detail: 2, clientX: 100, clientY: 50 }).defaultPrevented).toBe(false);
+});
+
+test('the page hidden lets go every hold with no press, and showing it again walks them on', () => {
+  const m = walker();
+  const [x0, y0] = [xOf(m), yOf(m)];
+  down(m, 1000);
+  tick(5);
+  expect(xOf(m)).toBe(x0);
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+  act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+  act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+  tick(20);
+  expect(xOf(m)).toBeLessThan(x0);
+  expect(yOf(m)).toBe(y0);
+  up(m, 1050);
+  expect(jumps(), 'the release after it presses nothing').toBe(0);
+  Reflect.deleteProperty(document, 'hidden');
+});
+
+test('a new level starts the world again with no hold left over', () => {
+  const l = open();
+  const { rerender } = render(<FanSiteToy width={640} height={144} random={seededRng('t')} clear={[]} level={l} />);
+  down(mushrooms()[0]!, 1000);
+  rerender(<FanSiteToy width={640} height={144} random={seededRng('t')} clear={[]} level={open()} />);
+  up(mushrooms()[0]!, 1050);
+  expect(jumps(), 'a release with nothing held presses nothing').toBe(0);
+  expect(frames, 'the new world stands').toHaveLength(0);
+});
+
+test('a pointer down with a button other than the main one does not hold or press a walker', () => {
+  const m = walker();
+  const x0 = xOf(m);
+  const e = send(m, PointerEvent, 'pointerdown', 1000, { pointerId: 1, button: 2 });
+  expect(e.defaultPrevented).toBe(false);
+  tick(10);
+  expect(xOf(m), 'not held').toBeLessThan(x0);
+  send(m, PointerEvent, 'pointerup', 1050, { pointerId: 1, button: 2 });
+  expect(jumps()).toBe(0);
+});
+
+test('a key down and up on a mushroom in the air holds nothing and leaves no mark: the bare click once it walks again presses', () => {
+  const m = walker();
+  fireEvent.click(m);
+  tick(3);
+  expect(m.style.pointerEvents).toBe('none');
+  keyDown(m, 1000);
+  keyUp(m, 1050);
+  tick(200);
+  expect(m.style.pointerEvents).toBe('auto');
+  fireEvent.click(m);
+  expect(jumps(), 'the click is a plain press').toBe(2);
+});
+
+test('a pointer id that goes down again before it came up lets go of the hold it left behind', () => {
+  const l = open();
+  const w0 = press(begin(l), 0, l);
+  const first = w0.mushrooms[0]!;
+  const world: World = { ...w0, mushrooms: [first, { id: 1, origin: null, body: { ...first.body, x: 10 } }] };
+  render(<FanSiteToy width={640} height={144} random={seededRng('t')} clear={[]} level={l} world={world} />);
+  const [a, b] = mushrooms() as [HTMLElement, HTMLElement];
+  const xa = xOf(a);
+  down(a, 1000, 1);
+  down(b, 1500, 1);
+  tick(10);
+  expect(xOf(a), 'a walks on, not orphaned').toBeLessThan(xa);
+  expect(jumps()).toBe(0);
 });
