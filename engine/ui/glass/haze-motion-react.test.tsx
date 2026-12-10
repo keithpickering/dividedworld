@@ -83,6 +83,7 @@ describe('HazeLoop', () => {
 
   it('asks again when the player switches Motion, and when the device does', async () => {
     /* The module is read afresh for this test: the counter of Motion changes and the way it is watched are made when the module is, and a mutation of them is only seen by a module made while the test runs. */
+    // @ts-expect-error the query suffix gives a fresh module instance; the type checker cannot resolve it
     const fresh = await import('./haze-motion-react.tsx?motion') as typeof import('./haze-motion-react.tsx');
     render(<KayfaProvider value={world(field)}><fresh.HazeMotionContext.Provider value={stand()}><fresh.HazeLoop /></fresh.HazeMotionContext.Provider></KayfaProvider>);
     await settle();
