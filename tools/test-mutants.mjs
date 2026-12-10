@@ -35,13 +35,31 @@ const started = Date.now();
 
 
 /* ---- .github/workflows/mutation.yml: the shape that keeps the job running on a description edit, safely ---- */
+/** Every run step that uses `$(` or `<(` runs under pipefail: the workflow's or job's default shell, or `set -...pipefail` first. */
+function pipefailProblems(doc) {
+  const out = [];
+  const dflt = (x) => x?.defaults?.run?.shell;
+  for (const [name, j] of Object.entries(doc?.jobs ?? {})) {
+    for (const s of Array.isArray(j?.steps) ? j.steps : []) {
+      if (typeof s?.run !== 'string' || !/\$\(|<\(/.test(s.run)) continue;
+      const shell = s.shell ?? dflt(j) ?? dflt(doc);
+      const first = s.run.split('\n').find((l) => l.trim() && !l.trim().startsWith('#')) ?? '';
+      if (!(/pipefail/.test(shell ?? '') || /^set\s+-\w*e\w*u?\w*\s*(-o\s+)?pipefail|^set\s+-[a-z]*o\s+pipefail/.test(first.trim()))) out.push(`job ${name}: a run step with $( or <( has no pipefail: ${first.trim()}`);
+    }
+  }
+  return out;
+}
+
 /** Problems with the mutation workflow's text; [] when it is as it must be. */
 function mutationWorkflowProblems(text) {
   const out = [];
   let doc;
   try { doc = parseYaml(text); } catch (e) { return [`does not parse: ${String(e.message).split('\n')[0]}`]; }
+  out.push(...pipefailProblems(doc));
   if (![doc?.on?.pull_request?.types].flat().includes('edited')) out.push('pull_request types lack edited');
   const jobs = Object.values(doc?.jobs ?? {});
+  for (const j of jobs) if (!/changes\.body/.test(String(j?.if))) out.push("the job's if does not reference changes.body, so a title-only edit would run it");
+  if (!/changes\.body/.test(String(doc?.concurrency?.group))) out.push('the concurrency group does not reference changes.body, so a title-only edit can cancel a running job');
   for (const j of jobs) {
     if (!(typeof j?.['timeout-minutes'] === 'number' && j['timeout-minutes'] >= 70)) out.push(`timeout-minutes is ${JSON.stringify(j?.['timeout-minutes'])}, under Stryker's 60-minute run limit plus setup`);
     for (const s of Array.isArray(j?.steps) ? j.steps : []) {
@@ -58,6 +76,9 @@ check('mutation.yml is as the plan holds it', mutationWorkflowProblems(mutationY
 check('poison: dropping edited from mutation.yml fails the check', mutationWorkflowProblems(mutationYml.replace(', edited]', ']')).some((p) => /edited/.test(p)));
 check('poison: the body interpolated into a run line fails the check', mutationWorkflowProblems(mutationYml.replace('printf \'%s\' "$BODY"', 'printf \'%s\' "${{ github.event.pull_request.body }}"')).some((p) => /interpolates/.test(p)));
 check('poison: any ${{ }} naming body inside a run line fails the check', mutationWorkflowProblems(mutationYml.replace('printf \'%s\' "$BODY"', 'echo ${{ env.BODY }}')).some((p) => /interpolates/.test(p)));
+check('poison: mutation.yml without pipefail fails the check', mutationWorkflowProblems(mutationYml.replace('bash -euo pipefail {0}', 'bash -e {0}')).some((p) => /pipefail/.test(p)));
+check('poison: a job if without changes.body fails the check', mutationWorkflowProblems(mutationYml.replace(" && (github.event.action != 'edited' || github.event.changes.body != null)", '')).some((p) => /job's if/.test(p)));
+check('poison: a concurrency group without changes.body fails the check', mutationWorkflowProblems(mutationYml.replace(/group: mutation-.*\n/, 'group: mutation-${{ github.ref }}\n')).some((p) => /concurrency/.test(p)));
 check('poison: a timeout under 70 minutes in mutation.yml fails the check', mutationWorkflowProblems(mutationYml.replace('timeout-minutes: 75', 'timeout-minutes: 60')).some((p) => /timeout-minutes/.test(p)));
 
 /* ---- changedLines ---- */

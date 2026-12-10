@@ -16,11 +16,17 @@
 # the PR waits on the owner by CLAUDE.md's Merging bullet.
 # The Postgres service and pg-safeupdate are set up as sql.yml does, since a pack's .sql cases run on a database; the
 # image is one string across workflows (tools/check-release-workflows.mjs, R8).
+# Every run step uses `bash -euo pipefail` (defaults.run.shell): GitHub's own default is `bash -e` without pipefail, where a
+# failed `node -e` inside `<( )` or a failed `git merge-base` inside `$( )` is ignored and a step goes green having proved
+# nothing. The pack lists are written to files by a step that fails on error, then read with mapfile.
 name: Acceptance
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
+defaults:
+  run:
+    shell: bash -euo pipefail {0}
 concurrency:
   group: acceptance-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -28,9 +34,11 @@ jobs:
   acceptance:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
-    # A pack's runs are each limited to 15 minutes by the check itself, with the type check (about a minute) and the
-    # browser install ahead of them; 30 is the figure the build and the shards use, and the limit ends a hang.
-    timeout-minutes: 30
+    # Each file of a pack runs under the check's own 15-minute limit (RUN_TIMEOUT_MS in tools/check-acceptance-red.mjs), the
+    # planned packs and the laid packs each run once, and each run has a type check (about a minute) first, with setup
+    # and the browser install ahead of all of it. 30 minutes could end a run that was working; 60 leaves room and still
+    # ends a hang.
+    timeout-minutes: 60
     services:
       postgres:
         image: postgres:17.11@sha256:ff87138949ad9a46f32ff23bd6852b52ce024a13dffe9b4087be98292cdd3b4f
@@ -77,9 +85,16 @@ jobs:
             for (const r of bad) console.error(`removed without an empty amendment: ${r.target} (${r.pack})`);
             process.exit(bad.length ? 1 : 0);
           ' "$RUNNER_TEMP/select.json"
+      - name: Write the pack lists
+        run: |
+          node -e '
+            const s = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+            const w = (k) => require("fs").writeFileSync(`${process.env.RUNNER_TEMP}/${k}.txt`, s[k].map((p) => p + "\n").join(""));
+            w("planned"); w("laid");
+          ' "$RUNNER_TEMP/select.json"
       - name: Planned packs are red on the base
         run: |
-          mapfile -t PACKS < <(node -e 'for (const p of JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).planned) console.log(p)' "$RUNNER_TEMP/select.json")
+          mapfile -t PACKS < "$RUNNER_TEMP/planned.txt"
           if [ "${#PACKS[@]}" -eq 0 ]; then echo "no planned packs"; exit 0; fi
           node tools/check-acceptance-red.mjs --base FETCH_HEAD "${PACKS[@]}"
         env:
@@ -87,9 +102,10 @@ jobs:
           CI: '1'
       - name: Laid packs are red on the merge base
         run: |
-          mapfile -t PACKS < <(node -e 'for (const p of JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).laid) console.log(p)' "$RUNNER_TEMP/select.json")
+          mapfile -t PACKS < "$RUNNER_TEMP/laid.txt"
           if [ "${#PACKS[@]}" -eq 0 ]; then echo "no laid packs"; exit 0; fi
-          node tools/check-acceptance-red.mjs --base "$(git merge-base FETCH_HEAD HEAD)" "${PACKS[@]}"
+          base=$(git merge-base FETCH_HEAD HEAD)
+          node tools/check-acceptance-red.mjs --base "$base" "${PACKS[@]}"
         env:
           DATABASE_URL: postgres://postgres:pg@localhost:5432/postgres
           CI: '1'
@@ -109,7 +125,7 @@ jobs:
                 out.push(`- ${a.file}${line ? ": " + line : ""}`);
               }
             }
-            const text = out.length ? out.join("\n") : "acceptance: nothing selected";
+            const text = out.length ? out.join("\n") : "acceptance: no amendments";
             console.log(text);
             if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, text + "\n");
           ' "$RUNNER_TEMP/select.json"

@@ -11,17 +11,24 @@
 # ${{ }}, which would let a description run a command.
 # paths-ignore docs/** as web.yml and sql.yml: a change to documents has no production line to mutate.
 # Draft skip and per-PR concurrency as build.yml, and this one cancels a run in progress: an edit or a push makes it stale.
+# A title-only edit must not touch a running job: it gets its own concurrency group (so cancel-in-progress cannot kill a
+# Stryker run of up to 75 minutes) and the job's `if:` skips it, since only a changed body (`changes.body`) changes an answer.
+# Steps run under `bash -euo pipefail` (defaults.run.shell), as in acceptance.yml, so a failed `git merge-base` inside
+# `$( )` fails the step.
 name: Mutation
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, edited]
     paths-ignore: ['docs/**']
+defaults:
+  run:
+    shell: bash -euo pipefail {0}
 concurrency:
-  group: mutation-${{ github.ref }}
+  group: mutation-${{ github.ref }}-${{ github.event.action == 'edited' && github.event.changes.body == null && 'meta' || 'run' }}
   cancel-in-progress: true
 jobs:
   mutation:
-    if: github.event.pull_request.draft == false
+    if: github.event.pull_request.draft == false && (github.event.action != 'edited' || github.event.changes.body != null)
     runs-on: ubuntu-latest
     # Stryker's own run limit is 60 minutes (RUN_TIMEOUT_MS in tools/check-mutants.mjs, per runner); this leaves 15
     # for checkout, npm ci and the second runner's start, so the limit ends a hang and never a run that was working.
@@ -41,4 +48,5 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
         run: |
           git fetch --no-tags origin "$BASE_REF"
-          node tools/check-mutants.mjs --base "$(git merge-base FETCH_HEAD HEAD)" --answers "$RUNNER_TEMP/body.md"
+          base=$(git merge-base FETCH_HEAD HEAD)
+          node tools/check-mutants.mjs --base "$base" --answers "$RUNNER_TEMP/body.md"

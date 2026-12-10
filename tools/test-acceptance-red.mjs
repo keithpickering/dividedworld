@@ -32,11 +32,27 @@ function check(name, condition, detail = '') {
 const here = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 /* ---- .github/workflows/acceptance.yml: the shape that keeps the job looking at a pack ---- */
+/** Every run step that uses `$(` or `<(` runs under pipefail: the workflow's or job's default shell, or `set -...pipefail` first. */
+function pipefailProblems(doc) {
+  const out = [];
+  const dflt = (x) => x?.defaults?.run?.shell;
+  for (const [name, j] of Object.entries(doc?.jobs ?? {})) {
+    for (const s of Array.isArray(j?.steps) ? j.steps : []) {
+      if (typeof s?.run !== 'string' || !/\$\(|<\(/.test(s.run)) continue;
+      const shell = s.shell ?? dflt(j) ?? dflt(doc);
+      const first = s.run.split('\n').find((l) => l.trim() && !l.trim().startsWith('#')) ?? '';
+      if (!(/pipefail/.test(shell ?? '') || /^set\s+-\w*e\w*u?\w*\s*(-o\s+)?pipefail|^set\s+-[a-z]*o\s+pipefail/.test(first.trim()))) out.push(`job ${name}: a run step with $( or <( has no pipefail: ${first.trim()}`);
+    }
+  }
+  return out;
+}
+
 /** Problems with the acceptance workflow's text; [] when it is as it must be. */
 function acceptanceWorkflowProblems(text) {
   const out = [];
   let doc;
   try { doc = parseYaml(text); } catch (e) { return [`does not parse: ${String(e.message).split('\n')[0]}`]; }
+  out.push(...pipefailProblems(doc));
   const pr = doc?.on?.pull_request;
   for (const key of ['paths-ignore', 'paths']) {
     const globs = [pr?.[key]].flat().filter((g) => typeof g === 'string');
@@ -46,11 +62,15 @@ function acceptanceWorkflowProblems(text) {
   const checkout = steps.find((s) => typeof s?.uses === 'string' && s.uses.startsWith('actions/checkout'));
   if (!checkout || checkout.with?.['fetch-depth'] !== 0) out.push('checkout lacks fetch-depth: 0');
   if (!steps.some((s) => typeof s?.run === 'string' && /\bremoved\b/.test(s.run) && /\bamendment\b/.test(s.run) && /process\.exit|exit 1/.test(s.run))) out.push('no step fails on a removed entry without an amendment');
+  const t = Object.values(doc?.jobs ?? {})[0]?.['timeout-minutes'];
+  if (!(typeof t === 'number' && t >= 60)) out.push(`timeout-minutes is ${JSON.stringify(t)}, under 60`);
   return out;
 }
 const acceptanceYml = fs.readFileSync(path.join(here, '.github/workflows/acceptance.yml'), 'utf8');
 check('acceptance.yml is as the plan holds it', acceptanceWorkflowProblems(acceptanceYml).length === 0, acceptanceWorkflowProblems(acceptanceYml).join('; '));
 check('poison: a paths-ignore of docs/plans/** in acceptance.yml fails the check', acceptanceWorkflowProblems(acceptanceYml.replace('    types: [opened, synchronize, reopened, ready_for_review]\n', "    types: [opened, synchronize, reopened, ready_for_review]\n    paths-ignore: ['docs/plans/**']\n")).some((p) => /paths-ignore/.test(p)));
+check('poison: acceptance.yml without pipefail fails the check', acceptanceWorkflowProblems(acceptanceYml.replace('bash -euo pipefail {0}', 'bash -e {0}')).some((p) => /pipefail/.test(p)));
+check('poison: acceptance.yml with a timeout under 60 fails the check', acceptanceWorkflowProblems(acceptanceYml.replace('timeout-minutes: 60', 'timeout-minutes: 30')).some((p) => /timeout/.test(p)));
 check('poison: a shallow checkout in acceptance.yml fails the check', acceptanceWorkflowProblems(acceptanceYml.replace('fetch-depth: 0', 'fetch-depth: 1')).some((p) => /fetch-depth/.test(p)));
 check('poison: no step failing on a removed test without an amendment fails the check', acceptanceWorkflowProblems(acceptanceYml.replaceAll('amendment', 'amend')).some((p) => /removed/.test(p)));
 
