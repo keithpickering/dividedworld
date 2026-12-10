@@ -71,9 +71,8 @@ export function TitleBar({ title, active, onMaximize, maximized = false, canMaxi
     list[next]!.focus();
   };
 
-  const maximizable = canMaximize && onMaximize !== undefined;
   const onDoubleClick = (e: MouseEvent<HTMLDivElement>) => {
-    if (maximizable && !(e.target as Element).closest('button')) onMaximize!();
+    if (canMaximize && !(e.target as Element).closest('button')) onMaximize?.();
   };
 
   return (

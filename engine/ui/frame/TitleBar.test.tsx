@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { TitleBar, type TitleBarProps } from './TitleBar.tsx';
 
@@ -38,11 +38,17 @@ describe('TitleBar', () => {
     expect(screen.getAllByRole('button').filter((b) => b.tabIndex === 0)).toEqual([close]);
   });
 
-  test('Minimize is aria-disabled and does nothing without onMinimize; it acts with one', () => {
-    bar();
+  test('Minimize is aria-disabled and its presses call neither onMaximize nor onClose; it acts with onMinimize', () => {
+    const onMaximize = vi.fn();
+    const onClose = vi.fn();
+    bar({ onMaximize, onClose });
     const min = screen.getByRole('button', { name: 'Minimize' });
     expect(min.getAttribute('aria-disabled')).toBe('true');
     fireEvent.click(min);
+    fireEvent.keyDown(min, { key: 'Enter' });
+    fireEvent.keyDown(min, { key: ' ' });
+    expect(onMaximize).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
     cleanup();
     const onMinimize = vi.fn();
     bar({ onMinimize });
@@ -52,15 +58,29 @@ describe('TitleBar', () => {
     expect(onMinimize).toHaveBeenCalledTimes(1);
   });
 
+  test('exactly one tab stop remains when canMaximize or maximized changes while Close holds it', () => {
+    const stops = () => screen.getAllByRole('button').filter((b) => b.tabIndex === 0);
+    const { rerender } = bar();
+    const close = screen.getByRole('button', { name: 'Close' });
+    act(() => close.focus());
+    expect(stops()).toEqual([close]);
+    rerender(<TitleBar title="Home" active canMaximize={false} onClose={() => {}} />);
+    expect(stops()).toHaveLength(1);
+    expect(stops()[0]).toBe(screen.getByRole('button', { name: 'Close' }));
+    rerender(<TitleBar title="Home" active canMaximize maximized onMaximize={() => {}} onClose={() => {}} />);
+    expect(stops()).toHaveLength(1);
+    rerender(<TitleBar title="Home" active canMaximize onMaximize={() => {}} onClose={() => {}} />);
+    expect(stops()).toHaveLength(1);
+  });
+
   test('Maximize becomes Restore while maximized, with a different glyph', () => {
-    const { container } = bar();
+    bar();
     const before = screen.getByRole('button', { name: 'Maximize' }).innerHTML;
     expect(screen.queryByRole('button', { name: 'Restore' })).toBeNull();
     cleanup();
     bar({ maximized: true });
     expect(screen.queryByRole('button', { name: 'Maximize' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Restore' }).innerHTML).not.toBe(before);
-    void container;
   });
 
   test('clicking Maximize calls onMaximize', () => {
@@ -126,6 +146,19 @@ describe('TitleBar', () => {
     const img = container.querySelector('img')!;
     expect(img.getAttribute('src')).toBe('/fav.png');
     expect(img.getAttribute('alt')).toBe('');
+  });
+
+  test('a double click on the icon calls onMaximize', () => {
+    document.head.innerHTML = '<link rel="icon" href="/fav.png">';
+    const onMaximize = vi.fn();
+    const { container } = bar({ onMaximize });
+    fireEvent.doubleClick(container.querySelector('img')!);
+    expect(onMaximize).toHaveBeenCalledTimes(1);
+  });
+
+  test('a double click with canMaximize but no onMaximize does nothing and does not throw', () => {
+    const { container } = bar({ onMaximize: undefined });
+    expect(() => fireEvent.doubleClick(container.firstElementChild!)).not.toThrow();
   });
 
   test('no icon is drawn when the document has none', () => {
