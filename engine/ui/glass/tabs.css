@@ -155,7 +155,7 @@
 .kb-glass-choice[data-kb-direction='down'] .kb-glass-tab > .kb-glass-tab-bar {
   inset-block: 0;
   inset-inline: 0 auto;
-  width: 4px;
+  width: var(--kb-glass-line-side);
   height: auto;
 }
 .kb-glass-choice-hint {
