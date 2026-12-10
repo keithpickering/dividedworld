@@ -112,7 +112,7 @@ try {
   fs.cpSync(w.root, dest, { recursive: true });
   const plan = JSON.parse(fs.readFileSync(path.join(w.pack, 'manifest.json'), 'utf8')).plan;
   fs.rmSync(path.join(dest, plan));
-  check('readPack with a pack root that has the plan reads it', readPack(w.pack, w.root, dest).files.length === 5);
+  check('readPack with a pack root that has the plan reads it', readPack(w.pack, w.root).files.length === 5);
   const written = layPack(w.pack, dest, w.root);
   check('a plan only at the pack\'s root lays into a dest root without it', written.length === 5 && fs.existsSync(path.join(dest, 'src/level.ts')) && !fs.existsSync(path.join(dest, plan)));
   check('and the pack\'s root is untouched by that lay', !fs.existsSync(path.join(w.root, 'e2e/flow.acceptance.spec.ts')));
@@ -188,6 +188,7 @@ try {
     ['an absolute target', 'src/level.ts', '/tmp/evil.ts'],
     ['a backslash target', 'src/level.ts', 'src\\evil.ts'],
     ['an unnormalized target', 'src/level.ts', 'src/./level2.ts'],
+    ['a target that is the tree itself', 'src/level.ts', '.'],
   ];
   for (const [label, from, to] of bad) {
     const w = spoiled((m) => (m.files.find((f) => f.target === from).target = to));

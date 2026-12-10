@@ -31,10 +31,10 @@ export const isAcceptanceTestName = (target) => TEST_NAMES.some((re) => re.test(
 
 /**
  * Read and validate `<dir>/manifest.json`; throws an Error naming the entry on the first refusal. The pack's `plan` must
- * exist in `root`, the tree the pack is read from; its targets are checked against `destRoot`, the tree it would be laid
- * in (the same tree unless a plan PR's pack is laid into a base worktree that has neither the plan nor the pack).
+ * exist in `packRoot`, the tree the pack is read from (on a plan PR, the PR's own tree: the base has neither the plan nor
+ * the pack). Nothing here reads the tree a pack is laid into; layPack checks that.
  */
-export function readPack(dir, root = process.cwd(), destRoot = root) {
+export function readPack(dir, packRoot = process.cwd()) {
   const manifestPath = path.join(dir, 'manifest.json');
   let manifest;
   try {
@@ -46,7 +46,7 @@ export function readPack(dir, root = process.cwd(), destRoot = root) {
     throw new Error(`${manifestPath}: ${msg}`);
   };
   if (typeof manifest.plan !== 'string' || !manifest.plan) fail('"plan" must be a path');
-  if (!fs.existsSync(path.join(root, manifest.plan))) fail(`plan "${manifest.plan}" does not exist`);
+  if (!fs.existsSync(path.join(packRoot, manifest.plan))) fail(`plan "${manifest.plan}" does not exist`);
   const b = manifest.boundary;
   if (b === null || typeof b !== 'object' || Array.isArray(b)) fail('"boundary" must be an object of task to module paths');
   for (const [task, mods] of Object.entries(b)) {
@@ -66,7 +66,7 @@ export function readPack(dir, root = process.cwd(), destRoot = root) {
     const src = path.resolve(dir, entry.source);
     if (!src.startsWith(filesDir + path.sep)) fail(`${name}: source "${entry.source}" is not under the pack's files/`);
     if (!fs.existsSync(src) || !fs.statSync(src).isFile()) fail(`${name}: source "${entry.source}" is missing`);
-    if (path.posix.isAbsolute(entry.target) || entry.target.includes('\\') || path.posix.normalize(entry.target) !== entry.target || entry.target.split('/').includes('..') || path.resolve(destRoot, entry.target).startsWith(path.resolve(destRoot) + path.sep) === false) {
+    if (path.posix.isAbsolute(entry.target) || entry.target.includes('\\') || path.posix.normalize(entry.target) !== entry.target || entry.target.split('/').includes('..') || !path.posix.resolve('/tree', entry.target).startsWith('/tree/')) {
       fail(`${name}: target "${entry.target}" must be a normalized relative path inside the tree`);
     }
     if (entry.kind === 'test' && !isAcceptanceTestName(entry.target)) {
@@ -92,11 +92,12 @@ export function readPack(dir, root = process.cwd(), destRoot = root) {
 const git = (root, args) => execFileSync('git', args, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
 
 /**
- * Lay the pack into `root`: all of it or none of it. Returns the targets written. `packRoot` is the tree the pack is read
- * from, where its plan must exist; it is `root` itself unless the pack is laid into a different tree (the red check).
+ * Lay the pack into `destRoot`: all of it or none of it. Returns the targets written. `packRoot` is the tree the pack is
+ * read from, where its plan must exist; it is `destRoot` itself unless the pack is laid into another tree (the red check).
  */
-export function layPack(dir, root = process.cwd(), packRoot = root) {
-  const manifest = readPack(dir, packRoot, root);
+export function layPack(dir, destRoot = process.cwd(), packRoot = destRoot) {
+  const root = destRoot;
+  const manifest = readPack(dir, packRoot);
   const entries = manifest.files;
   const patches = entries.filter((e) => e.kind === 'stub-patch');
   for (const e of entries) {
