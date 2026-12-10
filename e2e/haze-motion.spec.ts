@@ -1,0 +1,135 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import { buildSync } from 'esbuild';
+import { expect, test, type Page } from '@playwright/test';
+import { forceLoopOn } from './haze-motion-force.ts';
+import { open } from './glass-screens.ts';
+
+/**
+ * The haze's loop, drawn (docs/plans/2026-12-10-haze-motion-plan.md, Tasks 5, 7, 8 and 10). The loop is forced on (e2e/haze-motion-force.ts): the runner has no
+ * GPU and no AV1 hardware, and every other spec keeps the still haze.
+ *
+ *  - Task 5: the loop's frame 0, drawn by engine/ui/glass/motion-gl.ts in the `page` recipe, is 2a's still composite of the same recipe. The still is the
+ *    Settings page's smoke at 1920 by 960, the class the loop is drawn for (instances/divided-world/ui/haze-motion/manifest.json), with its drift stopped and
+ *    the top light's veil taken away (the veil is the page's, not the draw's), over the ground it stands on. The loop's own frame 0 is not the still mask to the
+ *    pixel: the encoder takes up to ~22/255 at a few sharp edges (the open question on the guard, #1522), so the comparison reads the mean and the 99.9th
+ *    percentile, and prints the largest.
+ *
+ * The page's own scripts are not changed to draw: the spec bundles the engine's modules (the controller and the draw) and runs them in the page, so what is
+ * tested is the code as it is, in a browser, through the browser's own video decoder.
+ */
+test.use({ bypassCSP: true, deviceScaleFactor: 1, viewport: { width: 1920, height: 960 } });
+
+const ROOT = new URL('../', import.meta.url).pathname;
+const GLASS = JSON.parse(readFileSync(new URL('../instances/divided-world/ui/glass.json', import.meta.url), 'utf8')) as {
+  smoke: { field: { layers: { max: number }[] }; recipes: Record<string, { colors: { color: string; opacity: number }[] }> };
+};
+const MANIFEST = JSON.parse(readFileSync(new URL('../instances/divided-world/ui/haze-motion/manifest.json', import.meta.url), 'utf8')) as { wide: { file: string; seconds: number; fps: number; width: number; height: number; view: { width: number; height: number }; layers: { rect: object; view: object }[] } };
+const LOOP = readFileSync(new URL('../instances/divided-world/ui/haze-motion/wide.av1.webm', import.meta.url));
+
+/** The engine's controller and draw, bundled for the page. */
+const BUNDLE = buildSync({
+  stdin: {
+    contents: "import { hazeMotion } from './engine/ui/glass/haze-motion.ts'; import { createMotionGl } from './engine/ui/glass/motion-gl.ts'; (window as any).__kbMotion = { hazeMotion, createMotionGl };",
+    resolveDir: ROOT,
+    sourcefile: 'haze-motion-entry.ts',
+    loader: 'ts',
+  },
+  bundle: true,
+  write: false,
+  format: 'iife',
+  platform: 'browser',
+  target: 'es2022',
+  define: { 'process.env.NODE_ENV': '"production"' },
+}).outputFiles[0]!.text;
+
+/** The Settings page's still haze, as 2a draws it, at rest and bare: only the page's smoke (its ground and its layers) is shown. */
+const STILL = `
+  body * { visibility: hidden !important; }
+  .kb-glass-page > .kb-smoke, .kb-glass-page > .kb-smoke * { visibility: visible !important; }
+  .kb-glass-page > .kb-smoke .kb-smoke-calm { display: none !important; }
+  .kb-smoke-layer { animation: none !important; transition: none !important; }
+  .kb-smoke-top::after { display: none !important; }
+`;
+
+async function stillComposite(page: Page): Promise<Buffer> {
+  await open(page, { name: 'Settings', path: '/settings' });
+  await page.waitForFunction(() => document.querySelector('.kb-glass-page > .kb-smoke .kb-smoke-layers')?.hasAttribute('data-kb-drawn') === true, null, { timeout: 30_000 });
+  await page.evaluate(async () => {
+    const urls = new Set([...document.querySelectorAll<HTMLElement>('.kb-smoke-layer')].map((el) => /url\("?([^")]+)"?\)/u.exec(el.style.getPropertyValue('--kb-field-mask'))?.[1]).filter((u): u is string => !!u));
+    await Promise.all([...urls].map(async (src) => { const img = new Image(); img.src = src; await img.decode().catch(() => undefined); }));
+  });
+  await page.addStyleTag({ content: STILL });
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  return page.screenshot();
+}
+
+/** Brings the loop up through the controller (so the forcing is what lets it play), and answers when its video holds frame 0. */
+async function loopReady(page: Page): Promise<void> {
+  await page.addScriptTag({ content: BUNDLE });
+  await page.evaluate(async ({ b64, wide }) => {
+    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    const src = URL.createObjectURL(new Blob([bytes], { type: 'video/webm' }));
+    const m = (window as unknown as { __kbMotion: { hazeMotion(): { request(m: unknown, level: string): void; status(): string; onStatus(l: () => void): () => void } } }).__kbMotion.hazeMotion();
+    m.request({ wide: { ...wide, src } }, 'full');
+    await new Promise<void>((resolve, reject) => {
+      const stop = m.onStatus(() => { if (m.status() === 'ready') { stop(); resolve(); } else if (m.status() === 'failed' || m.status() === 'still') { stop(); reject(new Error(`the loop is ${m.status()}`)); } });
+      setTimeout(() => reject(new Error(`the loop did not come up: ${m.status()}`)), 25_000);
+    });
+  }, { b64: LOOP.toString('base64'), wide: { ...MANIFEST.wide, src: '' } });
+}
+
+interface Diff { readonly max: number; readonly mean: number; readonly p999: number }
+
+/** The two screenshots' channel differences (0 to 255), read through a canvas in the page. */
+async function compare(page: Page, a: Buffer, b: Buffer): Promise<Diff> {
+  return page.evaluate(async ([x, y]) => {
+    const pixels = async (b64: string) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${b64}`;
+      await img.decode();
+      const c = document.createElement('canvas');
+      c.width = img.width; c.height = img.height;
+      const ctx = c.getContext('2d', { willReadFrequently: true })!;
+      ctx.drawImage(img, 0, 0);
+      return ctx.getImageData(0, 0, c.width, c.height).data;
+    };
+    const [pa, pb] = [await pixels(x!), await pixels(y!)];
+    const hist = new Array<number>(256).fill(0);
+    let sum = 0, n = 0, max = 0;
+    for (let i = 0; i < pa.length; i += 4) for (let k = 0; k < 3; k++) { const d = Math.abs(pa[i + k]! - pb[i + k]!); hist[d]!++; sum += d; n++; if (d > max) max = d; }
+    let acc = 0, p999 = 0;
+    for (let d = 0; d < 256; d++) { acc += hist[d]!; if (acc >= n * 0.999) { p999 = d; break; } }
+    return { max, mean: sum / n, p999 };
+  }, [a.toString('base64'), b.toString('base64')] as const);
+}
+
+test('the loop\'s frame 0 in the page recipe is 2a\'s still composite of the same recipe', async ({ page }) => {
+  await forceLoopOn(page);
+  const still = await stillComposite(page);
+  await loopReady(page);
+  /* The still layers go and the loop's canvas stands over the same ground; one canvas, the window's size, one region. */
+  await page.addStyleTag({ content: '.kb-glass-page > .kb-smoke .kb-smoke-layer { visibility: hidden !important; } #kb-loop-test { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 9; visibility: visible !important; pointer-events: none; }' });
+  const drawn = await page.evaluate(({ layers, colors }) => {
+    const { hazeMotion, createMotionGl } = (window as unknown as { __kbMotion: { hazeMotion(): { video(): HTMLVideoElement | null; motion(): unknown }; createMotionGl(c: HTMLCanvasElement): { draw(f: unknown, m: unknown, l: unknown, r: unknown): unknown } | null } }).__kbMotion;
+    const m = hazeMotion();
+    const video = m.video();
+    if (!video || video.readyState < 2 || video.currentTime !== 0) return `the video is not at frame 0 (readyState ${video?.readyState}, time ${video?.currentTime})`;
+    const canvas = document.createElement('canvas');
+    canvas.id = 'kb-loop-test';
+    canvas.width = innerWidth; canvas.height = innerHeight;
+    document.body.append(canvas);
+    const gl = createMotionGl(canvas);
+    if (!gl) return 'no WebGL context';
+    const win = { x: 0, y: 0, width: canvas.width, height: canvas.height };
+    gl.draw(video, m.motion(), layers, [{ id: 'page', rect: win, window: win, colors }]);
+    return 'drawn';
+  }, { layers: GLASS.smoke.field.layers, colors: GLASS.smoke.recipes['page']!.colors });
+  expect(drawn).toBe('drawn');
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  const loop = await page.screenshot();
+  if (process.env.KB_HAZE_DUMP) { writeFileSync(`${process.env.KB_HAZE_DUMP}/still.png`, still); writeFileSync(`${process.env.KB_HAZE_DUMP}/loop.png`, loop); }
+  const diff = await compare(page, still, loop);
+  console.log(`frame 0, loop against still, page recipe: max ${diff.max}/255, 99.9th percentile ${diff.p999}/255, mean ${diff.mean.toFixed(4)}/255`);
+  expect(diff.p999, '99.9th percentile of the difference (the loop is encoded at 0.75 of the still pixels, so its sharp edges are softer)').toBeLessThanOrEqual(8);
+  expect(diff.mean, 'mean difference').toBeLessThanOrEqual(1);
+});
