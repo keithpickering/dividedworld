@@ -73,10 +73,15 @@ and the video, as `field.ts`'s tests stand in for decoding):
 - **When it loads** (§2.5): after the first paint, on the first idle callback (`requestIdleCallback`, or a timeout where
   there is none). At `off` it is never fetched; a test holds that no request is made.
 - **One video for the page**: a single `HTMLVideoElement`, muted, looping, `playsInline`, never in the document's flow,
-  shared by every canvas, and the narrow or wide source by `NARROW_QUERY`. It pauses while the document is hidden and
-  while `useSmokeHeld()` is true (smoke-hold.ts), and resumes from where it stood. Frames are announced to subscribers by
+  shared by every canvas, and the narrow or wide source by `NARROW_QUERY`. Frames are announced to subscribers by
   `requestVideoFrameCallback`, or where there is none by a frame loop that reads `currentTime` and announces only a
-  changed frame. A test holds that no frame is announced while held or hidden.
+  changed frame.
+- **Two holds** (§2.6), in `engine/ui/glass/smoke-hold.ts`. A *full* hold (the pack opening, the Reveal, any layer that
+  hides every window) pauses the video. A *modal* hold (a glass overlay, a board's modal) holds every canvas that is not
+  inside the modal's own layer, and the video plays on for the canvases inside it. The video also pauses while the
+  document is hidden and while no unheld canvas is subscribed, and resumes from where it stood. Read every caller of
+  `holdSmoke` and say in the PR which kind each takes. Tests: no frame is announced while fully held, hidden, or with
+  only held subscribers; under a modal hold, a canvas inside the modal is announced frames and the page's canvas is not.
 - If the video errors or stalls before its first frame, the page stays on the still haze and does not retry until
   the next load.
 
@@ -102,7 +107,8 @@ Model: sonnet.
 plays, then fades the loop in over them (§2.5) and stops drawing the masks once it has. The slide goes: base.css's drift
 keyframes, `--kb-field-seconds`, `--kb-field-travel`, `--kb-field-delay` and `--kb-field-still`, and the drift's clock
 in smoke-hold.ts (`smokeClock`, `driftOffset`), which the loop's own time replaces. The still haze stands still (§2.3).
-The hold keeps its meaning: held, the loop pauses (Task 4) and no layer is a compositor layer, as #1505's fix requires.
+The hold keeps #1505's requirement: a held window's still masks, where they are drawn, are not compositor layers; a held
+canvas keeps its frame (Task 4).
 Header comments in both files and in `field.ts` are rewritten to say what is now true.
 
 Tests first: `engine/ui/glass/Smoke.test.tsx` gains the switch (still until playable, then the canvas; back to still if
@@ -130,11 +136,13 @@ The windows that stand over other glass (§2.2): `Float` (`engine/ui/glass/Float
 (`engine/ui/glass/Overlay.tsx`), and the HUD's tab and hand drawer (`engine/ui/frame/Hud.tsx`). Each draws, on a canvas
 its own size, the part of the same video frame that its place in the viewport covers (windows line up, as `usePlacement`
 in Smoke.tsx measures now), in its own recipe's colors, with Task 5's program. It draws on the same announced frames as
-the base canvas, so they are in step. Held, it keeps its last frame and draws nothing new. Its canvas and its GL context
+the base canvas, so they are in step. A modal's panel canvas keeps drawing while its modal holds the page (§2.6); a
+window under the modal, held, keeps its last frame and draws nothing new. Its canvas and its GL context
 are let go when the window unmounts.
 
 Tests first, in `e2e/haze-motion.spec.ts`: a popover open over a glass page shows its own canvas no larger than its box,
-and the frame index both canvases last drew is the same; the text under the popover does not show through it. The
+and the frame index both canvases last drew is the same; the text under the popover does not show through it. With the
+Turn modal open, its panel's canvas draws new frames in the Turn recipe while the page's canvas draws none. The
 #1505 checks stay green: `e2e/modal-flicker.spec.ts`, and `e2e/modal-layers.spec.ts`'s bound on composited area
 under a modal, which the loop may not raise.
 
@@ -157,7 +165,8 @@ the smoke and the motion feel today, and use the same), never through anything a
 keeps the still haze, so no existing spec's pixels depend on the loop.
 
 Then measure the cost against 2a on the build: CPU and frames a second at 1440×900 with a GPU where one is available
-and with SwiftShader where not, for the glass page at rest, with a popover open, and with a modal open
+and with SwiftShader where not, for the glass page at rest, with a popover open, with the Turn modal open (its haze
+moving, the page's held), and with the pack opening (all held)
 (`docs/research/2026-12-10-haze-motion/bench.mjs`'s method). Put the table in the PR. The owner checks a desktop and a
 phone at 60 frames a second (§6).
 
@@ -167,7 +176,8 @@ phone at 60 frames a second (§6).
   closing a popover a hundred times.
 - The base canvas's place in the stacking: text, calm regions and the board must never fall under it, on every screen
   that draws glass, not only the ones the spec opens.
-- A frame announced while held or hidden, which would undo #1495's hold and spend a frame budget nobody sees.
+- A frame drawn by a canvas that is held or hidden, which would undo #1495's hold and spend a frame budget nobody sees;
+  and a modal hold that lets the page's canvas go on drawing behind the scrim.
 - The capability check passing on a machine that then plays badly (a GPU that is present but weak): what the player sees
   and whether anything falls back.
 - Two canvases out of step by a frame at a seam where windows line up (the menu bar's foot over the page).
