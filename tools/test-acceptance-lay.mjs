@@ -105,6 +105,31 @@ try {
   refused('a boundary that is not task to string arrays is refused', (m) => (m.boundary = { 1: 'src/level.ts' }), 'task "1"', 'boundary');
 }
 
+/* Two roots: a plan PR's plan and pack are new together, so the plan exists where the pack is read, not where it is laid. */
+{
+  const w = fresh();
+  const dest = path.join(path.dirname(w.root), 'dest');
+  fs.cpSync(w.root, dest, { recursive: true });
+  const plan = JSON.parse(fs.readFileSync(path.join(w.pack, 'manifest.json'), 'utf8')).plan;
+  fs.rmSync(path.join(dest, plan));
+  check('readPack with a pack root that has the plan reads it', readPack(w.pack, w.root, dest).files.length === 5);
+  const written = layPack(w.pack, dest, w.root);
+  check('a plan only at the pack\'s root lays into a dest root without it', written.length === 5 && fs.existsSync(path.join(dest, 'src/level.ts')) && !fs.existsSync(path.join(dest, plan)));
+  check('and the pack\'s root is untouched by that lay', !fs.existsSync(path.join(w.root, 'e2e/flow.acceptance.spec.ts')));
+
+  const none = fresh();
+  const dest2 = path.join(path.dirname(none.root), 'dest');
+  fs.cpSync(none.root, dest2, { recursive: true });
+  const plan2 = JSON.parse(fs.readFileSync(path.join(none.pack, 'manifest.json'), 'utf8')).plan;
+  fs.rmSync(path.join(none.root, plan2));
+  fs.rmSync(path.join(dest2, plan2));
+  const before = listing(dest2);
+  const msg = thrown(() => layPack(none.pack, dest2, none.root));
+  check('a plan missing from both roots is still refused, and nothing is laid', msg !== null && msg.includes('does not exist') && listing(dest2) === before, String(msg));
+  const msg2 = thrown(() => layPack(none.pack, dest2));
+  check('a plan missing from the dest root alone (one root given) is still refused', msg2 !== null && msg2.includes('does not exist'), String(msg2));
+}
+
 /* All or nothing. */
 {
   const existing = fresh();

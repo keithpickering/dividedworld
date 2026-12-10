@@ -368,7 +368,7 @@ export async function checkRed({ base, packs, typecheck = ['npm', 'run', 'typech
     if (add.status !== 0) return { ok: false, verdicts: [], problems: [`git worktree add ${base} failed: ${firstLine(add.stderr)}`] };
     added = true;
     linkModules(root, wt);
-    for (const pack of packs) for (const t of layPack(pack, wt)) log(`  laid  ${t}`);
+    for (const pack of packs) for (const t of layPack(pack, wt, root)) log(`  laid  ${t}`);
     if (typecheck) {
       const tc = await run(typecheck[0], typecheck.slice(1), wt);
       if (tc.status !== 0) {

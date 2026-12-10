@@ -253,6 +253,31 @@ Error: x
   check('end to end: the worktree is gone after a failing run', worktrees() === before && !fs.readdirSync(os.tmpdir()).some((d) => d.startsWith('acceptance-red-') && fs.existsSync(path.join(os.tmpdir(), d, 'tree'))));
   console.log(`  (both runs took ${((Date.now() - started) / 1000).toFixed(1)} s)`);
 
+  /* A plan PR: the plan and its pack are new in the head commit, so the base has neither. The pack is read from the head
+     checkout (where its plan exists) and laid into the base's worktree (where it does not). */
+  {
+    const repo = path.join(scratch, 'planpr');
+    fs.mkdirSync(repo);
+    fs.symlinkSync(path.join(here, 'node_modules'), path.join(repo, 'node_modules'), 'dir');
+    const git = (...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: repo, encoding: 'utf8' });
+    git('init', '-q');
+    fs.writeFileSync(path.join(repo, 'README.md'), 'base\n');
+    git('add', 'README.md');
+    git('commit', '-qm', 'base');
+    const planned = path.join(repo, 'docs/plans/2026-12-20-demo-plan.md');
+    fs.mkdirSync(path.dirname(planned), { recursive: true });
+    fs.writeFileSync(planned, '# Demo plan\n');
+    const dest = path.join(repo, 'docs/plans/2026-12-20-demo-acceptance');
+    fs.cpSync(pack, dest, { recursive: true });
+    const mp = path.join(dest, 'manifest.json');
+    fs.writeFileSync(mp, JSON.stringify({ ...JSON.parse(fs.readFileSync(mp, 'utf8')), plan: 'docs/plans/2026-12-20-demo-plan.md' }));
+    git('add', '-A');
+    git('commit', '-qm', 'plan and pack');
+    const lines = [];
+    const r = await checkRed({ base: 'HEAD~1', packs: [dest], typecheck: null, root: repo, log: (l) => lines.push(l) });
+    check('end to end: a plan and its pack added together (neither on the base) pass the check', r.ok && r.verdicts.length === 2 && r.problems.length === 0, JSON.stringify(r) + lines.join('\n'));
+  }
+
   /* The type check: a failing one stops the run by file, before any test runs, and the worktree is still gone. */
   const tcFail = await checkRed({ base: 'HEAD', packs: [pack], typecheck: [process.execPath, '-e', "console.log(\"engine/x.ts(3,5): error TS2322: Type 'a' is not assignable to 'b'.\"); process.exit(2)"], root: here, log: () => {} });
   check('poison: a type error fails the run, by file, and no test ran', !tcFail.ok && tcFail.verdicts.length === 0 && tcFail.problems.length === 1 && tcFail.problems[0].includes('engine/x.ts'), JSON.stringify(tcFail));
