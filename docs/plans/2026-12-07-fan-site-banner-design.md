@@ -448,3 +448,17 @@ not meet until it walks.
 
 **Ways out and masks.** No new state: a launch ends as a jump does, on landing or in a pit. Nothing reads or sends
 anything. All of it is the instance's toy; the engine is unchanged.
+
+## 20. No focus ring after a mouse press, 2026-12-10
+
+The owner reported that since section 18 was built (#1516), a mushroom pressed with a mouse at a desk shows its focus
+ring, which the owner wants only when a keyboard is in use. The cause: section 18 prevents a pointer down's default, so
+the press starts no selection, and that also stops the browser focusing the button on its own (a mouse's focus shows no
+ring). The toy then focuses the button by script, and Chromium counts a script's focus as one that shows a ring. The
+fix passes `focusVisible: false` to that focus, so a pointer's focus shows none and a key's (Tab, then Enter or Space)
+still does, as the rest of the forum's focus rings do (CLAUDE.md, "An accessible path costs what the obstacle costs":
+focus for a keyboard is kept). A browser that does not know the option may still show the ring after a press; the ring
+for a keyboard is never lost.
+
+The two places that hand focus to the first mushroom when the focused one is taken away (a pit, a new level) are left
+as they are: a script's focus there follows whether the focus it replaces showed a ring.
