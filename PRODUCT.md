@@ -68,7 +68,7 @@ and never lets anyone measure who is behind them.
   and dark themes; the game's own pieces (orbs, postcards and their effects, reactions, rank pips, the Vending Machine)
   keep their own colors on every theme. The board offers the instance's tribute
   themes, and The System is never a voice in a player's copy (the board-look design, section 7).
-- The glass: a near-black ground under drifting haze, lit cool from above and violet from the floor; frosted panes that
+- The glass: a near-black ground under haze that rolls in place, lit cool from above and violet from the floor; frosted panes that
   answer one light; cyan ink and a bar for the current, a cyan border for the primary action, a cyan fill only under
   the pointer or the keys; gold for the ready and earned, Salty pink for loss; buttons, tabs and tags skewed, panes
   chamfered; no rounded pills, and no glow but the lit control's, the seam's hot spot and what was just earned. Anton
