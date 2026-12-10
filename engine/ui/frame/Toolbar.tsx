@@ -35,6 +35,7 @@ import { useMeter } from './meter.ts';
 import { useFullScreen } from './fullscreen.ts';
 import { SPLASH_BOARD_KEY } from './splash/stored.ts';
 import { Throbber } from './Throbber.tsx';
+import { ZONE_GLOBE_INNER } from './zone-globe.ts';
 import './toolbar.css';
 
 const svg = (children: ReactNode) => <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">{children}</svg>;
@@ -53,21 +54,9 @@ const ICON = {
   done: svg(<><path d="M3 1.5h7l3 3v10H3z" fill="var(--kb-tb-white)" stroke="var(--kb-tb-paper-edge)" /><path d="m5 9 2 2 4-5" fill="none" stroke="var(--kb-tb-green)" strokeWidth="1.8" /></>),
 };
 
-/*
- * The zone's Earth, drawn on a 16-unit grid so its edges fall on whole pixels at 1x: the Americas on the left of the
- * disc, the western edge of Europe and Africa at its right, flat green on ocean blue, a dark outline and a one-pixel
- * highlight at the upper left. Original work.
- */
+/* The zone's Earth: its drawing is zone-globe.ts's, shared with the first-load splash. */
 export function ZoneGlobe() {
-  return svg(
-    <>
-      <circle cx="8" cy="8" r="6.5" fill="var(--kb-tb-sea)" stroke="var(--kb-tb-sea-edge)" />
-      <path d="M3 5 4 3h3v2L6 6v1H5L4 6z" fill="var(--kb-tb-green)" />
-      <path d="M5 9h2l1 1-1 2-1 1-1-2z" fill="var(--kb-tb-green)" />
-      <path d="M10 4h2l1 2-1 1v2l-1 2-1 1V9L9 7l1-1z" fill="var(--kb-tb-green)" />
-      <path d="M5 2h1v1H5z" fill="var(--kb-tb-white)" fillOpacity=".7" />
-    </>,
-  );
+  return <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false" dangerouslySetInnerHTML={{ __html: ZONE_GLOBE_INNER }} />;
 }
 
 /* A button the layout hides cannot take focus. jsdom has no layout, so this reads the style, which is what hides the

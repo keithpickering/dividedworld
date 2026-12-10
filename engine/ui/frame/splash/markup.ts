@@ -6,9 +6,11 @@
  * It holds two layouts, and splash.css shows one: the centered meter, and the toolbar's (div.kb-splash-tb, shown under
  * html.kb-splash-board, docs/plans/2026-12-06-browser-toolbar-design.md, section 4), drawn in the real toolbar's place and size so
  * nothing moves at the hand-off. Its parts are spans, not buttons: nothing in it takes focus, and all of it but the meter is
- * `aria-hidden`. Its icons are copied from engine/ui/frame/Toolbar.tsx's ICON and ZoneGlobe (React cannot come into this file, which
+ * `aria-hidden`. Its icons are copied from engine/ui/frame/Toolbar.tsx's ICON, and its zone globe is zone-globe.ts's, the toolbar's own (React cannot come into this file, which
  * the plugin reads without it), and the engine's globe from engine/ui/frame/Throbber.tsx; the instance's own strip is the plugin's.
  */
+import { ZONE_GLOBE_INNER } from '../zone-globe.ts';
+
 const svg = (children: string, cls = ''): string =>
   `<svg${cls ? ` class="${cls}"` : ''} viewBox="0 0 16 16" aria-hidden="true" focusable="false">${children}</svg>`;
 
@@ -22,7 +24,7 @@ const ICON = {
   search: svg('<circle cx="6.5" cy="6.5" r="4.5" fill="#cfe6ff" stroke="#2a5a92" stroke-width="1.6"/><path d="m10 10 4.5 4.5" stroke="#7a5a10" stroke-width="2.4"/>'),
   page: svg('<path d="M3 1.5h7l3 3v10H3z" fill="#fff" stroke="#555"/><path d="M10 1.5v3h3" fill="#ddd" stroke="#555"/><path d="M5 7h6M5 9h6M5 11h4" stroke="#2a5a92"/>'),
   go: svg('<path d="M2 6h7V2.5L14.5 8 9 13.5V10H2z" fill="#2f9e3a" stroke="#1b5e20"/>'),
-  zone: svg('<circle cx="8" cy="8" r="6.5" fill="#5aa0e6" stroke="#1c4f8a"/><path d="M3 5 4 3h3v2L6 6v1H5L4 6z" fill="#2f9e3a"/><path d="M5 9h2l1 1-1 2-1 1-1-2z" fill="#2f9e3a"/><path d="M10 4h2l1 2-1 1v2l-1 2-1 1V9L9 7l1-1z" fill="#2f9e3a"/><path d="M5 2h1v1H5z" fill="#fff" fill-opacity=".7"/>'),
+  zone: svg(ZONE_GLOBE_INNER),
 };
 
 /** The engine's own throbber (Throbber.tsx's globe), its ring turned by splash.css as the toolbar's turns while busy: drawn only where the instance has no strip. */
