@@ -21,8 +21,8 @@ seconds, cached after the first load.
 
 What stays: the field is the instance's, every glass surface is a window onto it, windows line up, recipes give each
 layer its color and opacity, calm regions stand between the layers and the text, the player's Smoke preference
-(full, low, off) and reduced motion are honored, and the hold under a modal (#1495, #1505) keeps the haze still where
-nobody sees it move.
+(full, low, off) and reduced motion are honored, and the hold (#1495, #1505) keeps the haze still where nobody sees it
+move.
 
 ## 2. Decisions
 
@@ -39,7 +39,7 @@ other glass text: a `Float` (menus and popovers), an `Overlay`'s panel, the HUD'
 its own haze, which covers what is under it; with one canvas underneath, the text below would show through. So each of
 those windows draws the same video frame, in step, on a canvas only its own size and in its own recipe's colors. A
 popover's canvas is a few hundred pixels across, not a full-window set of eight layers. Under a modal the page's haze
-holds still, as #1505's fix does now. Weighed: those windows keeping 2a's still haze (moving behind a popover and frozen
+holds still, as #1505's fix does now, and the modal's own haze moves (§2.6). Weighed: those windows keeping 2a's still haze (moving behind a popover and frozen
 inside it), and opaque frosted panes with no haze (cheapest, but it changes every menu and modal).
 
 **2.3 Where the loop cannot run well, the still baked haze.** No usable GPU (a software GL, such as SwiftShader or
@@ -61,6 +61,15 @@ are not composed for a narrow window).
 after its first paint, and when it can play it fades in over the still frame it starts from. Weighed: loading with the
 page, which moves sooner but competes with the forum's first rows on a slow connection.
 
+**2.6 A modal's own haze moves.** Asked of the owner on 2026-12-10, after the plan merged, with step 2a's #1505 fix
+confirmed in Vivaldi. A modal's panel draws its own recipe (the Turn modal has its own palette), and under the plan as
+first written the video paused while a modal was open, so that panel would have shown its palette standing still. Now
+the hold is of what a layer covers, not of the video: while a modal is open, the page's canvas and every window under
+the modal hold their frame, and the video keeps playing for the modal's own panel-sized canvas. #1505 came from eight
+full-window composited layers asked for at once; one canvas the panel's size is a small part of that. A full-screen
+layer that hides every window (the pack opening, the Reveal: #1495's answer) still holds everything, and the video
+pauses. Weighed: everything holding while a modal is open, as first written, which is cheapest and closest to 2a.
+
 ## 3. What the design holds
 
 - **The still haze and the loop agree.** The loop's frame at time 0 is the still mask, within the bake's dither (3/255).
@@ -69,8 +78,10 @@ page, which moves sooner but competes with the forum's first rows on a slow conn
   `haze.ts`). The loop is rendered by the same shader, whose last statement is that clamp, and the manifest records each
   layer's brightest alpha across all frames, which a check holds at or under the cap.
 - **One clock.** Every canvas draws the same video's current frame, so a popover's haze is in step with the page's. The
-  hold stops the video; a held canvas keeps the frame it stood at, and draws nothing new.
-- **Nothing is drawn that nobody sees.** The video pauses while the document is hidden and while the smoke is held. At
+  hold keeps a held canvas at the frame it stood at, drawing nothing new; when it is let go, the canvas draws the video's
+  current frame, as a crossing does, faded over the screen duration (§2.6).
+- **Nothing is drawn that nobody sees.** The video pauses while the document is hidden, while a full-screen layer holds
+  the smoke, and whenever no canvas that is not held is mounted. At
   Smoke `off` the video is never fetched.
 - **The masks stay.** Every page still ships the still masks for the fallback and for the first paint. The loop adds
   0.79 MB (wide) and the narrow loop's size, each fetched once and cached.
