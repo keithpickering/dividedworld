@@ -31,6 +31,7 @@ import '../characters/characters.css';
 import './profile-edit.css';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
+import { PageTitle } from '../title.ts';
 
 const TITLE_MAX = 40;
 const SIGNATURE_MAX = 500;
@@ -43,7 +44,7 @@ const setOf = (c: Character | null): PronounSet | null => (c === null || c.prono
 
 /** The page draws the document My characters loaded (one document for both): whole on the first frame. Signed out, the marker is the sign-in line. */
 export function ProfileEdit({ doc, io }: { readonly doc: ScreenDoc<MyCharactersPage>; readonly io?: PictureIo }) {
-  if (isSignedOutDoc(doc)) return <div className="kb-profile-edit"><SignInPrompt /></div>;
+  if (isSignedOutDoc(doc)) return <div className="kb-profile-edit"><PageTitle page="Edit profile" /><SignInPrompt /></div>;
   return <Editor page={doc} io={io} />;
 }
 

@@ -30,6 +30,7 @@ import { batchWords, targetKey, wordsFor, type Part, type Said, type WordsContex
 import './alerts.css';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
+import { PageTitle } from '../title.ts';
 
 /** One line of the list: a single alert, or the cards played on one target among the new. */
 interface Item { readonly key: string; readonly rows: readonly Alert[] }
@@ -222,7 +223,7 @@ export function Alerts({ data, older, onOlder, onUnfollow, notes }: AlertsProps)
 
 /** Alerts at /alerts: the document's newest page, with the mark moved to its newest row once it is drawn. */
 export function AlertsScreen({ doc }: { readonly doc: ScreenDoc<AlertsPage> }) {
-  if (isSignedOutDoc(doc)) return <div className="kb-alerts"><CalmRegion className="kb-alerts-empty"><SignInPrompt /></CalmRegion></div>;
+  if (isSignedOutDoc(doc)) return <div className="kb-alerts"><CalmRegion className="kb-alerts-empty"><PageTitle page="Alerts" /><SignInPrompt /></CalmRegion></div>;
   return <AlertsPageView page={doc} />;
 }
 

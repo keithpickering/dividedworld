@@ -43,6 +43,7 @@ import { economyNow, paramsOf } from '../economy.ts';
 import { untilWords } from '../characters/format.ts';
 import './log.css';
 import { CalmRegion } from '../glass/Calm.tsx';
+import { PageTitle } from '../title.ts';
 
 /** What a navigation into the log may carry (router.tsx's state): the tab to open, and a settlement to open on its row. */
 export interface LogOpening {
@@ -288,7 +289,7 @@ export function Log({ data, tab, onTab, open, onToggle, onOlder, older = 'idle' 
 
 /** My log at /log: the document's newest page, the HUD's character's tab unless the navigation chose one, and a settlement open where it asked. */
 export function LogScreen({ doc }: { readonly doc: ScreenDoc<LogDoc> }) {
-  if (isSignedOutDoc(doc)) return <div className="kb-log"><CalmRegion className="kb-log-empty"><SignInPrompt /></CalmRegion></div>;
+  if (isSignedOutDoc(doc)) return <div className="kb-log"><CalmRegion className="kb-log-empty"><PageTitle page="My log" /><SignInPrompt /></CalmRegion></div>;
   return <LogPageView doc={doc} />;
 }
 

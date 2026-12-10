@@ -34,6 +34,7 @@ import { usePlayer } from '../player.tsx';
 import { useLocation } from '../router.tsx';
 import { dragged, dragSized, dragTurned, fit, hit, layered, nudge, renumber, resized, STEP, turned } from './moves.ts';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
+import { PageTitle } from '../title.ts';
 import '../vending/vending.css';
 import './wardrobe.css';
 
@@ -108,7 +109,7 @@ export function Wardrobe() {
     return () => { live = false; };
   }, [api, signedIn, ids, loadWardrobe]);
 
-  if (player.sessionKnown && !signedIn) return <div className="kb-wardrobe"><SignInPrompt /></div>;
+  if (player.sessionKnown && !signedIn) return <div className="kb-wardrobe"><PageTitle page="The wardrobe" /><SignInPrompt /></div>;
   const head = <PageHead title="The wardrobe" lead="Anyone can see what a mask wears; no other player sees what you hold." leadUnder />;
   if (!player.loaded || (signedIn && acting.length === 0 && player.characters.length === 0)) {
     return <div className="kb-wardrobe">{head}{player.loaded && <CalmRegion as="p" className="kb-notice">You have no characters yet, so there is nothing to dress. <GlassLink to="/characters/new">Make a character</GlassLink> first.</CalmRegion>}</div>;

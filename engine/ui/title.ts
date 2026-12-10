@@ -20,10 +20,11 @@ function shownOf({ page, site }: Held): string {
 }
 
 function set(next: Held): void {
-  if (held && held.page === next.page && held.site === next.site) return;
+  const same = held !== null && held.page === next.page && held.site === next.site;
   held = next;
+  /* Written whenever a screen sets it, so a page something else retitled gets its title back; the listeners hear only a change. */
   if (typeof document !== 'undefined') document.title = shownOf(next);
-  for (const l of listeners) l();
+  if (!same) for (const l of listeners) l();
 }
 
 const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };

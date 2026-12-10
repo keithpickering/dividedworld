@@ -48,6 +48,7 @@ import './characters.css';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { Layers } from '../glass/layer.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
+import { PageTitle } from '../title.ts';
 
 type Dialog =
   | { readonly kind: 'turn' | 'reveal' | 'announce'; readonly id: Id };
@@ -119,7 +120,7 @@ const carriedThread = (state: unknown): { readonly id: Id; readonly title: strin
 
 /** The page draws its document: whole on the first frame. Signed out, the marker is the sign-in line. */
 export function Characters({ doc }: { readonly doc: ScreenDoc<MyCharactersPage> }) {
-  if (isSignedOutDoc(doc)) return <div className="kb-characters"><SignInPrompt /></div>;
+  if (isSignedOutDoc(doc)) return <div className="kb-characters"><PageTitle page="Your characters" /><SignInPrompt /></div>;
   return <Roster page={doc} />;
 }
 

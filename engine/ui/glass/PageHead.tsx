@@ -35,6 +35,7 @@ export function PageHead({ title, eyebrow, lead, leadUnder, actions, count, tabs
   const strip = eyebrow !== undefined || count !== undefined;
   return (
     <div className="kb-page-head" data-kb-lead={lead !== undefined && leadUnder ? 'under' : undefined} data-kb-inset={inset ? '' : undefined}>
+      {/* A title that is not a string sets no page title: a caller passing a node calls PageTitle itself. */}
       {typeof title === 'string' && <PageTitle page={title} />}
       <div className="kb-page-head-lockup">
         <Pane kind="slab" cut="none" className="kb-page-head-slab">

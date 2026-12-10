@@ -34,6 +34,7 @@ import { PersonaMark } from '../updates/Persona.tsx';
 import './welcome.css';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
+import { PageTitle } from '../title.ts';
 
 export const WELCOME_PATH = '/welcome';
 
@@ -131,7 +132,7 @@ export function Welcome() {
 export function WelcomeScreen() {
   const { api } = useKayfa();
   const signedIn = useSignedIn(api);
-  if (signedIn === false) return <div className="kb-welcome"><CalmRegion className="kb-welcome-empty"><SignInPrompt /></CalmRegion></div>;
+  if (signedIn === false) return <div className="kb-welcome"><CalmRegion className="kb-welcome-empty"><PageTitle page="Welcome" /><SignInPrompt /></CalmRegion></div>;
   if (signedIn === null) return <div className="kb-welcome" aria-busy="true" />;
   return <Welcome />;
 }

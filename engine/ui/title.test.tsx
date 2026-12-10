@@ -31,4 +31,12 @@ describe('the page title', () => {
     renderIn(buildWorld(), <Page page="Two" />, SITE);
     expect(document.title).toBe('Two - Test Site');
   });
+
+  test('a page that something else retitled gets its title back when its screen sets it again', () => {
+    const { unmount } = renderIn(buildWorld(), <Page page="One" />, SITE);
+    document.title = 'Something else';
+    unmount();
+    renderIn(buildWorld(), <Page page="One" />, SITE);
+    expect(document.title).toBe('One - Test Site');
+  });
 });
