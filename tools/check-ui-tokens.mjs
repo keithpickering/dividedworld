@@ -89,7 +89,7 @@
  * `var(--kb-glass-strength-*)` on its first color (or a custom property's alpha times 100%, which no step can name), never a literal. **The
  * fills:** `--kb-glass-panel-soft`, `-panel`, `-panel-strong` and `-sheet`, and a selector naming `.kb-glass-cut-panel` or `-dialog`, fail
  * (the retiring classes' own rules in base.css, which Task 11 removes, are the one place they are named). A screen's own custom property that
- * feeds a tier is followed one step. In a script a string given to `boxShadow`, `textShadow`, `filter` or `backdropFilter` fails unless it is `none`.
+ * feeds a tier is followed one step. In a script a string given to `boxShadow`, `textShadow`, `filter` or `backdropFilter`, in an object or as `<expr>.style.<key> = '…'`, fails unless it is `none`; a template is judged only where its literal parts show a blur.
  * `LOOK_PENDING` lists the files not yet converted (for this plan's life only): the look is not read in them, and a path in it with no fault
  * left fails, so it cannot hold a converted file. Each fault names the file, the line, the value and what to use.
  *
@@ -768,9 +768,6 @@ export function tierFaults(file, text, names = treeGlassNames(), computed = []) 
   return out;
 }
 
-/** The step of a list nearest to a number, the stronger or wider on a tie. */
-const nearestOf = (list, x) => nearest(list, x);
-
 /* ---- the look's tiers: the bloom, the edge, a strength and the fills ---- */
 
 /**
@@ -955,11 +952,11 @@ export function lookFaults(file, text, light = LIGHT) {
       args.slice(1, 3).forEach((arg) => {
         const pct = pctOf(arg);
         if (pct === null) {
-          if (!anyPct) fault('strength', line, mix.text, `${prop}: ${mix.text} has no strength, so it is 50%; a color-mix takes ${STRENGTH_LIST}; nearest: --kb-glass-strength-${nearestOf(STRENGTHS, 50)[0]} (${nearestOf(STRENGTHS, 50)[1]}%)${tail}`, prop);
+          if (!anyPct) fault('strength', line, mix.text, `${prop}: ${mix.text} has no strength, so it is 50%; a color-mix takes ${STRENGTH_LIST}; nearest: --kb-glass-strength-${nearest(STRENGTHS, 50)[0]} (${nearest(STRENGTHS, 50)[1]}%)${tail}`, prop);
           return;
         }
         if (/^[\d.]+%$/.test(pct)) {
-          const [n, v] = nearestOf(STRENGTHS, parseFloat(pct));
+          const [n, v] = nearest(STRENGTHS, parseFloat(pct));
           fault('strength', line, mix.text, `${prop}: ${mix.text} mixes at the literal ${pct}; a color-mix takes ${STRENGTH_LIST}; nearest: --kb-glass-strength-${n} (${v}%)${tail}`, prop);
         } else {
           /* A strength a script hands over as a fraction (a custom property's alpha, times 100%) is worked out from what no step can say. */
@@ -994,11 +991,11 @@ export function lookFaults(file, text, light = LIGHT) {
     if (!isLength(tok) || widthOk(tok)) return;
     const m = NUMBER.exec(tok);
     const px = m ? pxOf(tok) : null;
-    const near = px === null ? `a ${LINE_LIST.split(',')[0]} step` : `--kb-glass-line-${nearestOf(LINES, px)[0]} (${nearestOf(LINES, px)[1]}px)`;
+    const near = px === null ? `a ${LINE_LIST.split(',')[0]} step` : `--kb-glass-line-${nearest(LINES, px)[0]} (${nearest(LINES, px)[1]}px)`;
     const focus = prop.startsWith('outline') ? '; a focus ring is var(--kb-glass-focus)' : '';
     fault('edge-weight', line, tok, `${prop}: ${tok} is a literal width; an edge's weight takes ${LINE_LIST}${focus}; nearest: ${near}${via ? ` (set by ${via}, which feeds ${prop})` : ''}`, prop);
   };
-  /* The edge: a color token, whole. */
+  /* The edge: a color token, whole. A non-glass var(--foo) that nothing in the file sets passes: it is set inline (a style attribute or a script) and this check cannot see it, so it is left. */
   const colorFault = (tok, line, prop, inForced, via = null) => {
     const local = localOf(tok);
     if (local) {
@@ -1023,7 +1020,11 @@ export function lookFaults(file, text, light = LIGHT) {
       const toks = splitTop(layer, ' ').filter((t) => t.toLowerCase() !== 'inset');
       const lengths = toks.filter(isLength);
       const colors = toks.filter((t) => !isLength(t));
-      const blurred = lengths.length >= 3 && !isZero(lengths[2]);
+      /* The blur is the third slot, read by position: a var() or calc() there is a possible blur unless it is a literal zero. A lone var() after two offsets is the color (`2px 2px var(--c)`), so a var() blurs only where something follows it. A color written first is stepped over. */
+      const colorFirst = toks.length > 0 && !isLength(toks[0]) && !/^var\(/i.test(toks[0]);
+      const lead = colorFirst ? toks.slice(1) : toks;
+      const slot = lead[2];
+      const blurred = slot !== undefined && !isZero(slot) && (isLength(slot) || (/^var\(/i.test(slot) && (colorFirst || lead.length >= 4)));
       if (blurred) {
         if (!isLight) fault('bloom', line, layer, `${d.prop}: ${layer} is a blurred shadow, a glow; ${BLOOM_USE}`, d.prop);
         continue;
@@ -1146,6 +1147,18 @@ function scriptFaults(file, text, names = treeGlassNames()) {
     if (ts.isJsxAttribute(p)) return objectOnly ? null : p.name.getText(source);
     return null;
   };
+  /** The key of `<expr>.style.<key> = <node>` (a dot or a quoted bracket), looking through parentheses and a cast, or null. */
+  const styleKeyOf = (node) => {
+    let n = node;
+    while (n.parent && (ts.isParenthesizedExpression(n.parent) || ts.isAsExpression(n.parent) || ts.isSatisfiesExpression(n.parent))) n = n.parent;
+    const p = n.parent;
+    if (!p || !ts.isBinaryExpression(p) || p.operatorToken.kind !== ts.SyntaxKind.EqualsToken || p.right !== n) return null;
+    const l = p.left;
+    const isStyle = (e) => (ts.isPropertyAccessExpression(e) && e.name.text === 'style') || (ts.isElementAccessExpression(e) && ts.isStringLiteralLike(e.argumentExpression) && e.argumentExpression.text === 'style');
+    if (ts.isPropertyAccessExpression(l)) return isStyle(l.expression) ? l.name.text : null;
+    if (ts.isElementAccessExpression(l) && ts.isStringLiteralLike(l.argumentExpression)) return isStyle(l.expression) ? l.argumentExpression.text : null;
+    return null;
+  };
   const visit = (node) => {
     let s = null;
     if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) s = node.text;
@@ -1179,11 +1192,23 @@ function scriptFaults(file, text, names = treeGlassNames()) {
         if (!ts.isNumericLiteral(node)) for (const arg of skewArgs(node.text)) report('skew', arg);
       }
     }
-    /* The look's bloom, in a script: a string given to a shadow or a filter key of an object literal is a glow unless it is `none`. */
+    /* The look's bloom, in a script: a string given to a shadow or a filter key of an object literal, or assigned to `<expr>.style.<key>`, is a glow unless it is `none`. */
     if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateExpression(node)) {
-      const shadowKey = keyOf(node, true)?.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
-      if (shadowKey && SHADOW_KEY.test(shadowKey) && s !== null && s.trim().toLowerCase() !== 'none') {
-        out.push({ file, line: lineOf(node), literal: s.trim(), why: `${shadowKey} is given ${JSON.stringify(s.trim())}, a shadow or a filter; ${BLOOM_USE}; a style object's value is none`, prop: shadowKey, tier: true, look: 'bloom' });
+      const shadowKey = (keyOf(node, true) ?? styleKeyOf(node))?.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+      if (shadowKey && SHADOW_KEY.test(shadowKey)) {
+        let shown = s !== null && !ts.isTemplateExpression(node) && s.trim().toLowerCase() !== 'none' ? s.trim() : null;
+        if (ts.isTemplateExpression(node)) {
+          /* A template's substitutions are unknown: it is judged only where its literal parts alone show a blur, and a template of blanks is skipped. */
+          const marked = [node.head.text, ...node.templateSpans.flatMap((t) => ['\u0001', t.literal.text])].join('');
+          if (marked.replace(/\u0001/g, '').trim() !== '') {
+            const showsBlur = /\b(?:blur|drop-shadow)\(/i.test(marked) || (/Shadow$/.test(shadowKey) && splitTop(marked, ',').some((layer) => {
+              const t = splitTop(layer, ' ').filter((w) => w.toLowerCase() !== 'inset')[2];
+              return t !== undefined && (t.includes('\u0001') || (isLength(t) && !isZero(t)));
+            }));
+            if (showsBlur) shown = marked.replace(/\u0001/g, '${…}').trim();
+          }
+        }
+        if (shown !== null) out.push({ file, line: lineOf(node), literal: shown, why: `${shadowKey} is given ${JSON.stringify(shown)}, a shadow or a filter; ${BLOOM_USE}; a style object's value is none`, prop: shadowKey, tier: true, look: 'bloom' });
       }
     }
     if (s !== null) {

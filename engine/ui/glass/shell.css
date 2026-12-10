@@ -173,9 +173,10 @@
   background: color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-soft), transparent);
 }
 
+/* The current tab is never a fill (the hover's is): the neon ink and a bar along its lower edge, an inset line as tabs.css draws the current tab's, so current and hover read apart. */
 .kb-glass-menu-tab[aria-current='page'] {
-  color: var(--kb-glass-text-hi);
-  background: color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-soft), transparent);
+  color: var(--kb-glass-neon);
+  box-shadow: inset 0 calc(var(--kb-glass-line-mark) * -1) 0 0 var(--kb-glass-neon);
 }
 
 /*

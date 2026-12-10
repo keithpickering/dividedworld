@@ -76,6 +76,7 @@ async function gather(page: Page): Promise<RestFact[]> {
     for (const el of document.querySelectorAll('body, body *')) {
       if (el.closest(glass) === null) continue;
       const control = el.matches(controls);
+      const controlPane = el.matches('.kb-glass-button, .kb-glass-tab, [data-kb-pane]');
       const exempt = el.matches(light) || el.closest(objects) !== null;
       const reading = `${el.localName}${el.className && typeof el.className === 'string' ? `.${el.className.trim().split(/\s+/u).join('.')}` : ''}`;
       const words = (el.textContent ?? '').trim().replace(/\s+/gu, ' ').slice(0, 40);
@@ -88,6 +89,7 @@ async function gather(page: Page): Promise<RestFact[]> {
         out.push({
           who: `${reading}${pseudo ?? ''}${words && !pseudo ? ` "${words}"` : ''}`,
           control,
+          controlPane,
           exempt,
           background: `${cs.backgroundColor} ${cs.backgroundImage}`,
           boxShadow: cs.boxShadow,

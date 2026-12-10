@@ -24,6 +24,8 @@ export interface RestFact {
   readonly who: string;
   /** A button, a link, a tab, a radio's face or a summary. */
   readonly control: boolean;
+  /** A control that carries a pane's face: a `.kb-glass-button` or `.kb-glass-tab`, or an element with `[data-kb-pane]`. Only such a control may blur what is behind it. */
+  readonly controlPane: boolean;
   /** The element is a pane's face, a calm, a seam's bloom, `.kb-glass-earned`, `.kb-glass-keyline` or `.kb-glass-scrim`, or stands inside a drawn object. */
   readonly exempt: boolean;
   /** Its computed `background-color` and `background-image`, as one string. */
@@ -77,8 +79,8 @@ export function glassRestFaults(facts: readonly RestFact[]): string[] {
       if (shadowBlurs(f.boxShadow)) out.push(`${f.who}: box-shadow ${f.boxShadow} blurs at rest; the glass draws one bloom, on the lit control, a seam's hot spot and what was just earned`);
       if (shadowBlurs(f.textShadow)) out.push(`${f.who}: text-shadow ${f.textShadow} blurs at rest; the glass draws one bloom, on the lit control, a seam's hot spot and what was just earned`);
       if (filterBlurs(f.filter)) out.push(`${f.who}: filter ${f.filter} blurs at rest; the glass draws one bloom, on the lit control, a seam's hot spot and what was just earned`);
-      /* A control's face is the `control` pane's: its fill laid over the air's blur, drawn on the control itself, so a control's backdrop blur is a pane's face. */
-      if (!f.control && filterBlurs(f.backdropFilter)) out.push(`${f.who}: backdrop-filter ${f.backdropFilter} blurs at rest; only a pane's face, a calm and a scrim blur what is behind them`);
+      /* A control's face is the `control` pane's: its fill laid over the air's blur, drawn on the control itself, so the backdrop blur of a button, a tab or a pane-bearing control is a pane's face; any other control has none. */
+      if (!(f.control && f.controlPane) && filterBlurs(f.backdropFilter)) out.push(`${f.who}: backdrop-filter ${f.backdropFilter} blurs at rest; only a pane's face, a calm and a scrim blur what is behind them`);
     }
     if (f.control) {
       const fill = f.lit.find((c) => f.background.includes(c));

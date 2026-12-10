@@ -25,7 +25,7 @@ const heading: RestFact = {
 };
 /** A button at rest: a face of a gradient over the control's fill, no shadow. */
 const button: RestFact = {
-  ...heading, who: 'button.kb-glass-button "Save"', control: true,
+  ...heading, who: 'button.kb-glass-button "Save"', control: true, controlPane: true,
   background: 'rgba(0, 0, 0, 0) linear-gradient(rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.5)) padding-box, linear-gradient(rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0.1)) border-box',
 };
 const faults = (...f: RestFact[]) => glassRestFaults(f);
@@ -75,6 +75,14 @@ describe('the at-rest rule: no blur and no lit fill on a screen with nothing und
     expect(faults({ ...button, backdropFilter: 'blur(16px) saturate(1.3) brightness(0.5)' })).toEqual([]);
     expect(faults({ ...heading, backdropFilter: 'blur(16px) saturate(1.3) brightness(0.5)' })).toHaveLength(1);
     expect(faults({ ...button, filter: 'blur(4px)' })).toHaveLength(1);
+  });
+
+  test('a control that is no pane face (a link with a backdrop blur of its own) fails; a pane-bearing control passes', () => {
+    const link: RestFact = { ...button, who: 'a.kb-x "Home"', controlPane: false, backdropFilter: 'blur(40px)' };
+    const r = faults(link);
+    expect(r).toHaveLength(1);
+    expect(r[0]).toMatch(/a\.kb-x "Home".*backdrop-filter/);
+    expect(faults({ ...link, controlPane: true })).toEqual([]);
   });
 
   test('a box-shadow glow, a filter blur, a drop-shadow and a backdrop blur each fail', () => {
