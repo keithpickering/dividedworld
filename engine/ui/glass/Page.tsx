@@ -120,7 +120,7 @@ export function Page({ surface, menu = true, children }: PageProps) {
   return (
     <div className="kb-glass kb-glass-page" data-kb-surface={surface} data-kb-pending={pending ? '' : undefined} style={calm}>
       <ClaimsProvider>
-        <Smoke surface={surface}>
+        <Smoke surface={surface} loop="owner">
           {menu && <MenuBar surface={surface} />}
           <main ref={main} className="kb-glass-content" tabIndex={-1} aria-busy={pending ? true : undefined}>
             <AnimatePresence initial={false} custom={dir}>

@@ -22,9 +22,13 @@ let motionChanges = 0;
 const subscribeMotionChanges = (onChange: () => void) => subscribeMotion(() => { motionChanges++; onChange(); });
 const motionEpoch = () => motionChanges;
 
-export function useHazeMotionStatus(motion: { readonly wide: FieldMotion; readonly narrow?: FieldMotion } | undefined, level: SmokeLevel, narrow: boolean): HazeMotionStatus {
+/**
+ * `asks` false follows the status without asking: the controller is shared, so a request from a window that does not own the loop (a smoke at another level, or
+ * one with no recipe) would tear it down for the page. Only the window that owns the canvas asks (Smoke.tsx, `loop: 'owner'`).
+ */
+export function useHazeMotionStatus(motion: { readonly wide: FieldMotion; readonly narrow?: FieldMotion } | undefined, level: SmokeLevel, narrow: boolean, asks = true): HazeMotionStatus {
   const controller = useHazeMotion();
   const epoch = useSyncExternalStore(subscribeMotionChanges, motionEpoch, () => 0);
-  useEffect(() => { controller.request(motion, level); }, [controller, motion, level, narrow, epoch]);
+  useEffect(() => { if (asks) controller.request(motion, level); }, [controller, motion, level, narrow, epoch, asks]);
   return useSyncExternalStore(controller.onStatus, controller.status, () => 'still');
 }

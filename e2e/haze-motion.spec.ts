@@ -25,7 +25,7 @@ const GLASS = JSON.parse(readFileSync(new URL('../instances/divided-world/ui/gla
   smoke: { field: { layers: { max: number; lit: string }[]; lights: { top: { at: number; spread: number } } }; recipes: Record<string, { colors: { color: string; opacity: number }[] }> };
 };
 const MANIFEST = JSON.parse(readFileSync(new URL('../instances/divided-world/ui/haze-motion/manifest.json', import.meta.url), 'utf8')) as { wide: { file: string; seconds: number; fps: number; width: number; height: number; view: { width: number; height: number }; layers: { rect: object; view: object }[] } };
-const LOOP = readFileSync(new URL('../instances/divided-world/ui/haze-motion/wide.av1.webm', import.meta.url));
+const LOOP = readFileSync(process.env.KB_LOOP ?? new URL('../instances/divided-world/ui/haze-motion/wide.av1.webm', import.meta.url));
 
 /** The engine's controller and draw, bundled for the page. */
 const BUNDLE = buildSync({
@@ -105,6 +105,8 @@ async function compare(page: Page, a: Buffer, b: Buffer): Promise<Diff> {
 
 test('the loop\'s frame 0 in the page recipe is 2a\'s still composite of the same recipe', async ({ page }) => {
   await forceLoopOn(page);
+  /* The page's own smoke would fetch the loop too, and draw it over the still this test compares with; this test draws the loop itself, from a blob. */
+  await page.route('**/*.webm', (route) => route.abort());
   const still = await stillComposite(page);
   await loopReady(page);
   /* The still layers go and the loop's canvas stands over the same ground; one canvas, the window's size, one region. */
@@ -130,6 +132,79 @@ test('the loop\'s frame 0 in the page recipe is 2a\'s still composite of the sam
   if (process.env.KB_HAZE_DUMP) { writeFileSync(`${process.env.KB_HAZE_DUMP}/still.png`, still); writeFileSync(`${process.env.KB_HAZE_DUMP}/loop.png`, loop); }
   const diff = await compare(page, still, loop);
   console.log(`frame 0, loop against still, page recipe: max ${diff.max}/255, 99.9th percentile ${diff.p999}/255, mean ${diff.mean.toFixed(4)}/255`);
-  expect(diff.p999, '99.9th percentile of the difference (the loop is encoded at 0.75 of the still pixels, so its sharp edges are softer)').toBeLessThanOrEqual(8);
+  expect(diff.p999, '99.9th percentile of the difference ').toBeLessThanOrEqual(6);
   expect(diff.mean, 'mean difference').toBeLessThanOrEqual(1);
+});
+
+/**
+ * Task 7: the glass page and its menu bar, as the app draws them. The app's own controller brings the loop up (forced on, as above), the page's smoke draws a
+ * canvas as large as the viewport and the menu bar's smoke draws one its own size, both from the one video; the video is stopped at frame 0 and each region's
+ * pixels are compared with 2a's still composite of the same recipe (the Settings page, the menu bar's surface and the page's the same `page` recipe), the
+ * region's own clip of a screenshot with only the smokes shown. Why two canvases and not one: the bar stands over the page's text, which scrolls under it, and
+ * its opaque ground has to hide that text, so its haze is drawn above its ground and the page's below the page's text; one element cannot be both.
+ */
+const SMOKES_ONLY = `
+  body * { visibility: hidden !important; }
+  .kb-glass-page > .kb-smoke, .kb-glass-page > .kb-smoke *, .kb-glass-menu > .kb-smoke, .kb-glass-menu > .kb-smoke * { visibility: visible !important; }
+  .kb-smoke-calm { display: none !important; }
+  .kb-smoke-layer { animation: none !important; transition: none !important; }
+  .kb-smoke-motion { animation: none !important; }
+`;
+
+async function regions(page: Page): Promise<{ bar: { x: number; y: number; width: number; height: number }; below: { x: number; y: number; width: number; height: number } }> {
+  const bar = await page.locator('.kb-glass-menu').boundingBox();
+  if (!bar) throw new Error('no menu bar');
+  const y = Math.ceil(bar.y + bar.height);
+  return { bar: { x: 0, y: Math.floor(bar.y), width: 1920, height: Math.floor(bar.height) - 1 }, below: { x: 0, y: y + 1, width: 1920, height: 960 - y - 1 } };
+}
+
+test('a glass page and its menu bar draw the loop, one canvas for the page and one for the bar, each region its recipe\'s still at frame 0', async ({ page, context }) => {
+  /* 2a's still: a page that was never given the loop. */
+  await open(page, { name: 'Settings', path: '/settings' });
+  await page.waitForFunction(() => document.querySelectorAll('.kb-smoke-layers[data-kb-drawn]').length >= 2, null, { timeout: 30_000 });
+  await page.evaluate(async () => {
+    const urls = new Set([...document.querySelectorAll<HTMLElement>('.kb-smoke-layer')].map((el) => /url\("?([^")]+)"?\)/u.exec(el.style.getPropertyValue('--kb-field-mask'))?.[1]).filter((u): u is string => !!u));
+    await Promise.all([...urls].map(async (src) => { const img = new Image(); img.src = src; await img.decode().catch(() => undefined); }));
+  });
+  await page.addStyleTag({ content: SMOKES_ONLY });
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  const at = await regions(page);
+  const stillBar = await page.screenshot({ clip: at.bar });
+  const stillPage = await page.screenshot({ clip: at.below });
+
+  /* The same page with the loop forced on: the app's own controller fetches the loop at idle and the smokes fade it in. */
+  const moving = await context.newPage();
+  await forceLoopOn(moving);
+  await moving.addInitScript(() => {
+    const play = HTMLVideoElement.prototype.play;
+    HTMLVideoElement.prototype.play = function (this: HTMLVideoElement) { (window as unknown as { __kbVideo: HTMLVideoElement }).__kbVideo = this; return play.call(this); };
+  });
+  await open(moving, { name: 'Settings', path: '/settings' });
+  await moving.waitForFunction(() => document.querySelectorAll('canvas.kb-smoke-motion-canvas').length === 2, null, { timeout: 40_000 });
+  /* Once the fade has run, the still masks are not drawn. */
+  await moving.waitForFunction(() => document.querySelectorAll('.kb-smoke-layer').length === 0, null, { timeout: 10_000 });
+  const sizes = await moving.evaluate(() => [...document.querySelectorAll<HTMLCanvasElement>('canvas.kb-smoke-motion-canvas')].map((c) => ({ w: c.width, h: c.height, inBar: !!c.closest('.kb-glass-menu') })));
+  expect(sizes.filter((s) => !s.inBar), 'the page draws one canvas the size of the viewport').toEqual([{ w: 1920, h: 960, inBar: false }]);
+  expect(sizes.filter((s) => s.inBar), 'the bar draws one its own size').toHaveLength(1);
+  expect(sizes.find((s) => s.inBar)!.h).toBeLessThan(200);
+  /* Frame 0: stop the video there; the seek presents the frame, which each canvas is told and draws. */
+  await moving.evaluate(async () => {
+    const v = (window as unknown as { __kbVideo: HTMLVideoElement }).__kbVideo;
+    v.pause();
+    const shown = new Promise<void>((done) => v.requestVideoFrameCallback(() => done()));
+    await new Promise<void>((done) => { v.addEventListener('seeked', () => done(), { once: true }); v.currentTime = 0; });
+    await shown;
+  });
+  await moving.waitForTimeout(700);
+  await moving.addStyleTag({ content: SMOKES_ONLY });
+  await moving.waitForTimeout(200);
+  const loopBar = await moving.screenshot({ clip: at.bar });
+  const loopPage = await moving.screenshot({ clip: at.below });
+  if (process.env.KB_HAZE_DUMP) { writeFileSync(`${process.env.KB_HAZE_DUMP}/still-page.png`, stillPage); writeFileSync(`${process.env.KB_HAZE_DUMP}/loop-page.png`, loopPage); writeFileSync(`${process.env.KB_HAZE_DUMP}/still-bar.png`, stillBar); writeFileSync(`${process.env.KB_HAZE_DUMP}/loop-bar.png`, loopBar); }
+  for (const [name, a, b] of [['page', stillPage, loopPage], ['menu bar', stillBar, loopBar]] as const) {
+    const diff = await compare(moving, a, b);
+    console.log(`frame 0, ${name} region, loop against still: max ${diff.max}/255, 99.9th percentile ${diff.p999}/255, mean ${diff.mean.toFixed(4)}/255`);
+    expect(diff.p999, `${name}: 99.9th percentile`).toBeLessThanOrEqual(6);
+    expect(diff.mean, `${name}: mean`).toBeLessThanOrEqual(1);
+  }
 });

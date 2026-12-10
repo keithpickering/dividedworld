@@ -492,7 +492,7 @@ describe('still until the loop plays, then the loop (the haze in motion, 2.5)', 
   it('asks for the field\'s loop at the player\'s smoke level, and draws the still masks and no canvas until it plays', async () => {
     const t = stand();
     document.documentElement.setAttribute('data-kb-smoke-level', 'low');
-    const { container } = render(rig(t.controller, <Smoke surface="hud" />));
+    const { container } = render(rig(t.controller, <Smoke surface="hud" loop="owner" />));
     await ready();
     expect(t.asks.at(-1)).toEqual([{ wide: motionOf }, 'low']);
     expect(layers(container)).toHaveLength(3);
@@ -506,7 +506,7 @@ describe('still until the loop plays, then the loop (the haze in motion, 2.5)', 
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
       const t = stand();
-      const { container } = render(rig(t.controller, <Smoke surface="hud" />));
+      const { container } = render(rig(t.controller, <Smoke surface="hud" loop="owner" />));
       await ready();
       await t.say('ready');
       expect(canvases(container)).toHaveLength(1);
@@ -521,7 +521,7 @@ describe('still until the loop plays, then the loop (the haze in motion, 2.5)', 
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
       const t = stand();
-      const { container } = render(rig(t.controller, <Smoke surface="hud" />));
+      const { container } = render(rig(t.controller, <Smoke surface="hud" loop="owner" />));
       await ready();
       await t.say('ready');
       act(() => { vi.advanceTimersByTime(FADE_MS); });
@@ -536,18 +536,36 @@ describe('still until the loop plays, then the loop (the haze in motion, 2.5)', 
   it('draws no canvas where the smoke is off, whatever the controller says', async () => {
     const t = stand();
     await t.say('ready');
-    const { container } = render(rig(t.controller, <Smoke surface="hud" level="off" />));
+    const { container } = render(rig(t.controller, <Smoke surface="hud" level="off" loop="owner" />));
     await ready();
     expect(canvases(container)).toHaveLength(0);
   });
 
   it('asks again when the player switches Motion, so the controller can start or let go of the loop', async () => {
     const t = stand();
-    render(rig(t.controller, <Smoke surface="hud" />));
+    render(rig(t.controller, <Smoke surface="hud" loop="owner" />));
     await ready();
     const n = t.asks.length;
     await act(async () => { document.documentElement.setAttribute('data-kb-motion', 'reduce'); await Promise.resolve(); await new Promise((r) => setTimeout(r, 0)); });
     expect(t.asks.length).toBeGreaterThan(n);
+  });
+
+  it('asks only from the window that owns the loop: a follower, or a smoke with no loop, never asks, so it cannot let the page\'s loop go', async () => {
+    const t = stand();
+    const { container } = render(rig(t.controller, <><Smoke surface="hud" level="off" loop="follower" /><Smoke surface="hud" /></>));
+    await ready();
+    expect(t.asks).toHaveLength(0);
+    await t.say('ready');
+    expect(canvases(container), 'a smoke with no loop part draws no canvas and keeps its masks').toHaveLength(0);
+    expect(layers(container).length).toBeGreaterThan(0);
+  });
+  it('a follower draws the canvas when the loop plays, without asking', async () => {
+    const t = stand();
+    const { container } = render(rig(t.controller, <Smoke surface="hud" loop="follower" />));
+    await ready();
+    await t.say('ready');
+    expect(canvases(container)).toHaveLength(1);
+    expect(t.asks).toHaveLength(0);
   });
 });
 

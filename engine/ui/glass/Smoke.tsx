@@ -63,6 +63,13 @@ export interface SmokeProps {
   readonly children?: ReactNode;
   /** Wraps the smoke's own element in a hidden element of this class (the HUD's ground, which has a place and a shape of its own). */
   readonly holder?: string;
+  /**
+   * Whether this smoke draws the haze's loop, and its part in it (Task 7). `owner` is the page's smoke: it asks the controller for the loop (the one
+   * request the page makes) and draws it on a canvas as large as the viewport. `follower` is a window that stands over the page's text (the menu bar): it
+   * follows the status and draws the same frame on a canvas its own size, since the page's canvas lies under the text that scrolls beneath it and the
+   * window's ground must hide that text. Left out, the smoke draws the still masks only and never asks (Float, Overlay and the HUD, until Task 8).
+   */
+  readonly loop?: 'owner' | 'follower';
 }
 
 /** How long the loop takes to fade in over the still masks (base.css, `kb-motion-in`, 600ms), after which the masks are not drawn. */
@@ -118,7 +125,7 @@ function usePlacement(ref: { readonly current: HTMLElement | null }, active: boo
   return at;
 }
 
-export function Smoke({ surface, level: asked, children, holder }: SmokeProps) {
+export function Smoke({ surface, level: asked, children, holder, loop }: SmokeProps) {
   const { ui } = useKayfa();
   /* The player's preference, as the root is marked (appearance.ts), unless the caller fixes one. */
   const chosen = useSmokeLevel();
@@ -137,8 +144,8 @@ export function Smoke({ surface, level: asked, children, holder }: SmokeProps) {
   /* The regions standing on this smoke (Calm.tsx): one rect each, in the ground's color, between the layers and the page. */
   const calm = useCalmRegions(root, recipe !== undefined && level !== 'off');
   /* The loop (haze-motion.ts): asked for at this level, and followed. The masks stand under it while it fades in, and are not drawn once it has. */
-  const status = useHazeMotionStatus(field.motion, level, isNarrow);
-  const playing = drawn && status === 'ready';
+  const status = useHazeMotionStatus(field.motion, level, isNarrow, loop === 'owner' && drawn);
+  const playing = loop !== undefined && drawn && status === 'ready';
   const [faded, setFaded] = useState(false);
   useEffect(() => {
     if (!playing) { setFaded(false); return; }
@@ -201,7 +208,7 @@ export function Smoke({ surface, level: asked, children, holder }: SmokeProps) {
           })}
         </div>
       ) : null}
-      {playing ? <MotionCanvas surface={surface} colors={colors.map((c) => ({ color: c.color, opacity: c.opacity * scale }))} /> : null}
+      {playing ? <MotionCanvas surface={surface} colors={colors.map((c) => ({ color: c.color, opacity: c.opacity * scale }))} layers={layers} at={at} view={env.view} top={isNarrow ? undefined : topLight} /> : null}
       {recipe && level !== 'off' ? calm.entries.map((e) => <div key={e.id} ref={calm.refOf(e)} className="kb-smoke-calm" />) : null}
     </div>
   );
