@@ -10,7 +10,7 @@ import { type Body } from './body.ts';
 import { makeLevel, solid, type Level, type Tile } from './level.ts';
 import { BODY_H, BODY_W, BOUNCE, CLEAR_PAD, COIN_REACH, EASY_COINS, FLOAT_ROW, RISE_MS, ROWS, SQUASH_MS, STEP, TILE, WALK } from './numbers.ts';
 import { COIN_FRAMES } from './art.ts';
-import { begin, coinBox, coinCells, drawBox, keepCoinClear, press, pressable, squashOf, step, type Cell, type Events, type Mushroom, type Rect, type Room, type World } from './world.ts';
+import { begin, busy, coinBox, coinCells, drawBox, grab, keepCoinClear, letGo, press, pressable, squashOf, step, type Cell, type Events, type Mushroom, type Rect, type Room, type World } from './world.ts';
 
 /** A hand-made level: `cols` of ground, with pits, floating blocks and `?` blocks where asked. */
 function level(cols: number, x: number, { pits = [] as number[], floats = [] as number[], questions = [] as number[] } = {}): Level {
@@ -409,4 +409,54 @@ test('the coin\'s box is as wide as its drawing is on average as it turns, cente
   assert.equal(box.x - 8, (1 - box.width) / 2, 'centered');
   assert.equal(box.height, 14 / 16, 'inside the outline\'s top and bottom rows');
   assert.equal(box.y - 1, 1 / 16);
+});
+
+test('a walker meeting a held mushroom turns while the held one stays', () => {
+  const l = level(40, 2);
+  const w0: World = { ...begin(l), mushrooms: [walker(0, 13, 0), walker(1, 10, WALK)], next: 2 };
+  const held = grab(w0, 0);
+  assert.equal(held.mushrooms[0]!.body.mode, 'held');
+  const after = run(held, room(l), 1).world;
+  assert.equal(after.mushrooms[0]!.body.x, 13, 'the held one stays');
+  assert.equal(after.mushrooms[0]!.body.mode, 'held');
+  assert.ok(after.mushrooms[1]!.body.vx < 0, 'the walker turned');
+});
+
+test('a mushroom falling onto a held one perches and bounces as on a stander', () => {
+  const l = level(40, 30);
+  const w0: World = grab({ ...begin(l), mushrooms: [walker(0, 10, 0), faller(1, 10.3, 4)], next: 2 }, 0);
+  const all = run(w0, room(l), 1);
+  assert.deepEqual(all.events.bounced.slice(0, 1), [1]);
+  assert.equal(all.world.mushrooms[0]!.body.x, 10);
+  assert.equal(all.world.mushrooms[0]!.body.mode, 'held');
+});
+
+test('a held mushroom collects no coin it stands on', () => {
+  const l = level(40, 30);
+  const w0: World = grab({ ...begin(l), mushrooms: [walker(0, 8, WALK)], coin: { col: 8, row: 1 } }, 0);
+  assert.deepEqual(run(w0, room(l), 1).events.collected, []);
+});
+
+test('a held mushroom is pressable even over content, and a world of held and standing ones is not busy', () => {
+  const l = level(40, 30);
+  const r = room(l);
+  const w = grab({ ...begin(l), mushrooms: [walker(0, 10, WALK), walker(1, 20, 0)], next: 2 }, 0);
+  assert.equal(busy(w), false);
+  assert.equal(pressable(w.mushrooms[0]!, r), true);
+  const box = drawBox(w.mushrooms[0]!.body, r);
+  assert.equal(pressable(w.mushrooms[0]!, room(l, { clear: [{ x: box.x, y: box.y, width: 40, height: 10 }] })), true, 'its pointer is already on it');
+  assert.equal(busy(letGo(w, 0, l, false)), true, 'let go, the walker is moving again');
+});
+
+test('grab and letGo change a world only where a body changes', () => {
+  const l = level(40, 30);
+  const w: World = { ...begin(l), mushrooms: [walker(0, 10, WALK), faller(1, 20, 3)], next: 2 };
+  assert.equal(letGo(w, 0, l, true), w, 'not held');
+  assert.equal(grab(w, 1), w, 'in the air');
+  assert.equal(grab(w, 9), w, 'no such mushroom');
+  assert.equal(letGo(w, 9, l, true), w);
+  const held = grab(w, 0);
+  assert.notEqual(held, w);
+  assert.equal(grab(held, 0), held, 'already held');
+  assert.equal(letGo(held, 0, l, true).mushrooms[0]!.body.mode, 'jumping');
 });

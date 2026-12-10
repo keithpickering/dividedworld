@@ -4,6 +4,8 @@
  *
  * - A lit `?` block bumped from below goes spent, and a mushroom rises out of its top and walks away from the side the bumper came from.
  * - Two mushrooms whose boxes overlap while moving toward each other both turn; a standing one stays. Ones moving apart are left to part.
+ * - One a pointer is held on stays where it is, whatever it was doing (section 18): to the others it is a standing one, which walkers turn at
+ *   and a falling one perches on, and it collects no coin. It needs no frames; let go, it resumes, or acts as a press if the hold was a tap.
  * - One whose foot comes down on another's top (or whose top comes up under another's foot) carries that one: the upper perches on its top while
  *   the lower squashes and springs back, then bounces up at a jump's speed plus the lower one's own rise (design, section 13).
  * - The first mushroom, lost to a pit, comes back where it started (body.ts): walking, while another is out; standing, after a game over. One
@@ -18,7 +20,7 @@
  * chance comes from the room's `random`.
  */
 import type { BannerToyRect } from '../../../../engine/ui/types.ts';
-import { press as pressBody, rise, start, tick, type Body } from './body.ts';
+import { grab as grabBody, letGo as letGoBody, press as pressBody, rise, start, tick, type Body } from './body.ts';
 import { solid, type Level } from './level.ts';
 import { BODY_H, BODY_W, BOUNCE, CLEAR_PAD, COUNTER, COIN_REACH, DRAW_H, EASY_COINS, DRAW_W, FLOAT_ROW, MAX_STEPS, ROWS, SQUASH_DEPTH, SQUASH_MS, STEP, TILE, WALK } from './numbers.ts';
 
@@ -73,6 +75,22 @@ export function press(w: World, id: number, l: Level): World {
   return body === m.body ? w : { ...w, mushrooms: w.mushrooms.map((x) => (x === m ? { ...x, body } : x)) };
 }
 
+/** A pointer or key goes down on mushroom `id` (body.ts's grab): standing or walking, it is held where it is; else the same world. */
+export function grab(w: World, id: number): World {
+  const m = w.mushrooms.find((x) => x.id === id);
+  if (!m) return w;
+  const body = grabBody(m.body);
+  return body === m.body ? w : { ...w, mushrooms: w.mushrooms.map((x) => (x === m ? { ...x, body } : x)) };
+}
+
+/** The hold on mushroom `id` ends (body.ts's letGo): it resumes, or with `tap` acts as a press from where it was held; one not held leaves the world as it is. */
+export function letGo(w: World, id: number, l: Level, tap: boolean): World {
+  const m = w.mushrooms.find((x) => x.id === id);
+  if (!m) return w;
+  const body = letGoBody(m.body, l, tap);
+  return body === m.body ? w : { ...w, mushrooms: w.mushrooms.map((x) => (x === m ? { ...x, body } : x)) };
+}
+
 /**
  * How far mushroom `id` is squashed now, as a share of its height: 0, or while one perches on it, a swell to SQUASH_DEPTH and back over the perch,
  * so it springs back up as the one on it bounces. The drawing squashes it by this and lowers the one on it by as much.
@@ -98,7 +116,7 @@ function inside(l: Level, x: number, y: number): boolean {
 
 /** Whether anything moves, so the drawing needs frames. */
 export function busy(w: World): boolean {
-  return w.mushrooms.some((m) => m.body.mode !== 'standing');
+  return w.mushrooms.some((m) => m.body.mode !== 'standing' && m.body.mode !== 'held');
 }
 
 /** A mushroom's drawing on the layer, in px. */
@@ -111,8 +129,9 @@ export function counterBox(width: number): Rect {
   return { x: width - COUNTER.right - COUNTER.width, y: COUNTER.top, width: COUNTER.width, height: COUNTER.height };
 }
 
-/** Whether a mushroom takes a press: standing or walking, with its drawing over none of the banner's content. */
+/** Whether a mushroom takes a press: standing or walking, with its drawing over none of the banner's content; a held one always (its pointer is already on it). */
 export function pressable(m: Mushroom, r: Room): boolean {
+  if (m.body.mode === 'held') return true;
   if (m.body.mode !== 'standing' && m.body.mode !== 'walking') return false;
   const box = drawBox(m.body, r);
   return !r.clear.some((c) => overlap(box, c));

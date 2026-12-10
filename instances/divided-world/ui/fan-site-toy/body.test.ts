@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { seededRng } from '../../../../engine/ui/shine/seeded.ts';
-import { press, start, step, type Body } from './body.ts';
+import { grab, letGo, press, start, step, type Body } from './body.ts';
 import { makeLevel, solid, type Level, type Tile } from './level.ts';
 import { BODY_H, BODY_W, FLOAT_ROW, MAX_STEPS, RESPAWN_MS, STEP, WALK } from './numbers.ts';
 
@@ -183,4 +183,53 @@ test('over 500 levels, a body pressed once never leaves the banner except down a
       assert.ok(b.y > -2, `seed b${i}: y ${b.y}`);
     }
   }
+});
+
+test('a grabbed walker does not move; let go after a long hold it walks on at its old speed and way, on the ground', () => {
+  const l = level(30, 2);
+  const walking = press(start(l), l);
+  const held = grab(walking);
+  assert.equal(held.mode, 'held');
+  assert.equal(held.vx, 0);
+  assert.equal(held.resumeVx, walking.vx);
+  const after = run(held, l, 1).body;
+  assert.equal(after.x, held.x, 'it did not move');
+  assert.equal(after.mode, 'held');
+  const back = letGo(after, l, false);
+  assert.equal(back.mode, 'walking');
+  assert.equal(back.vx, walking.vx);
+  assert.equal(back.resumeVx, undefined);
+  assert.equal(back.y, 1, 'still on the ground');
+  assert.ok(run(back, l, 0.2).body.x > back.x, 'it walks on');
+});
+
+test('a walker grabbed and let go as a tap jumps, keeping its speed across', () => {
+  const l = level(30, 2);
+  const walking = press(start(l), l);
+  const b = letGo(grab(walking), l, true);
+  assert.equal(b.mode, 'jumping');
+  assert.equal(b.vx, walking.vx);
+});
+
+test('a grabbed stander let go as a tap walks; let go after a long hold it stands', () => {
+  const l = level(30, 2);
+  const held = grab(start(l));
+  assert.equal(held.mode, 'held');
+  assert.equal(held.resumeVx, 0);
+  assert.equal(letGo(held, l, true).mode, 'walking');
+  const stood = letGo(held, l, false);
+  assert.equal(stood.mode, 'standing');
+  assert.equal(stood.vx, 0);
+});
+
+test('a body in the air, rising, perched or gone is not grabbed, and one not held is not let go', () => {
+  const l = level(30, 2);
+  for (const mode of ['jumping', 'falling', 'rising', 'perched', 'gone'] as const) {
+    const b: Body = { ...start(l), mode, y: 3 };
+    assert.equal(grab(b), b, mode);
+  }
+  const s = start(l);
+  assert.equal(letGo(s, l, true), s);
+  const w = press(s, l);
+  assert.equal(letGo(w, l, false), w);
 });
