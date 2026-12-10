@@ -803,7 +803,7 @@ export const LOOK_PENDING = [
   'engine/ui/alerts/alerts.css',
   'engine/ui/alerts/toasts.css',
   'engine/ui/audio/captions.css',
-  /* A player's own [glow] and [shadow] on a post's words (a text-shadow in a style object): the board's BBCode, not a glass screen, which the plan names no task for. It waits for the owner's word on where it belongs (OBJECTS, or a board section's own rule). */
+  /* A player's own [glow] and [shadow] on a post's words (a text-shadow in a style object): the board's BBCode, not a glass screen, which the plan names no task for. It waits for the owner's word on where it belongs (OBJECTS, or a board section's own rule): issue #1545 is that question, and Task 11 cannot remove this list until it is answered. */
   'engine/ui/bbcode/render.tsx',
   'engine/ui/board/move.css',
   'engine/ui/cards/config/config.css',
@@ -833,7 +833,7 @@ export const LOOK_PENDING = [
   'engine/ui/tips/tips.css',
   'engine/ui/updates/persona.css',
   'engine/ui/updates/updates.css',
-  /* The pack opening's blur-in (Task 9, the Vending Machine). */
+  /* The pack opening's blur-in: the opening stage is a drawn object, so Task 9 (the Vending Machine) moves this file to OBJECTS. */
   'engine/ui/vending/PackOpening.tsx',
   'engine/ui/vending/vending.css',
   'engine/ui/wardrobe/wardrobe.css',
@@ -945,17 +945,20 @@ export function lookFaults(file, text, light = LIGHT) {
     for (const mix of callsOf(value, 'color-mix')) {
       const args = splitTop(mix.inner, ',');
       if (args.length < 3) continue;
-      args.slice(1, 3).forEach((arg, k) => {
+      const pctOf = (arg) => {
         const toks = splitTop(arg, ' ');
         const isPct = (t) => /^[\d.]+%$/.test(t) || /^(?:var|calc)\(/.test(t);
-        const pct = toks.length >= 2 && isPct(toks.at(-1)) ? toks.at(-1) : toks.length >= 2 && /^[\d.]+%$/.test(toks[0]) ? toks[0] : null;
-        if (k === 1) {
-          if (pct !== null) fault('strength', line, mix.text, `${prop}: ${mix.text} puts a strength (${pct}) on the second color; a color-mix takes its strength on the first color, ${STRENGTH_LIST}, and nothing on the second${tail}`, prop);
+        return toks.length >= 2 && isPct(toks.at(-1)) ? toks.at(-1) : toks.length >= 2 && /^[\d.]+%$/.test(toks[0]) ? toks[0] : null;
+      };
+      /* The strength may sit on either color (the other takes the rest); a mix with none on either is 50%. */
+      const anyPct = pctOf(args[1]) !== null || pctOf(args[2]) !== null;
+      args.slice(1, 3).forEach((arg) => {
+        const pct = pctOf(arg);
+        if (pct === null) {
+          if (!anyPct) fault('strength', line, mix.text, `${prop}: ${mix.text} has no strength, so it is 50%; a color-mix takes ${STRENGTH_LIST}; nearest: --kb-glass-strength-${nearestOf(STRENGTHS, 50)[0]} (${nearestOf(STRENGTHS, 50)[1]}%)${tail}`, prop);
           return;
         }
-        if (pct === null) {
-          fault('strength', line, mix.text, `${prop}: ${mix.text} has no strength, so it is 50%; a color-mix takes ${STRENGTH_LIST}; nearest: --kb-glass-strength-${nearestOf(STRENGTHS, 50)[0]} (${nearestOf(STRENGTHS, 50)[1]}%)${tail}`, prop);
-        } else if (/^[\d.]+%$/.test(pct)) {
+        if (/^[\d.]+%$/.test(pct)) {
           const [n, v] = nearestOf(STRENGTHS, parseFloat(pct));
           fault('strength', line, mix.text, `${prop}: ${mix.text} mixes at the literal ${pct}; a color-mix takes ${STRENGTH_LIST}; nearest: --kb-glass-strength-${n} (${v}%)${tail}`, prop);
         } else {

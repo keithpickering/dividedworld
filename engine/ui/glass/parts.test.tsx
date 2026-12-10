@@ -512,10 +512,6 @@ describe('a control at rest and lit', () => {
     expect(declsOf(css, LIT_ANY)['color']).toBe('var(--kb-glass-ink-neon)');
   });
 
-  /*
-   * Every `:hover` selector of the lit state stands inside `@media (hover: hover)`, and says what the keys' rule says: a touch screen keeps :hover
-   * on what was last tapped, and that control is not "what the next press does".
-   */
   /* A Choice's key focus is on its hidden input, so the lit state the keys give a face is written for the face beside the focused input (Choice.tsx). */
   test('a Choice face is lit under the keys by the input that holds the focus, in every key the lit state is drawn in', () => {
     const FOCUS = '.kb-glass-choice input:focus-visible + .kb-glass-lit';
@@ -528,6 +524,10 @@ describe('a control at rest and lit', () => {
     expect(FORCED.join('\n')).toContain(`${FOCUS} > .kb-glass-tab-bar`);
   });
 
+  /*
+   * Every `:hover` selector of the lit state stands inside `@media (hover: hover)`, and says what the keys' rule says: a touch screen keeps :hover
+   * on what was last tapped, and that control is not "what the next press does".
+   */
   test('the pointer lights a control only on a device that hovers, with the same fill as the keys', () => {
     const raw = fs.readFileSync(path.join(here, 'parts.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     const stack: string[] = [];
