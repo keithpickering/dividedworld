@@ -556,6 +556,18 @@ poison('unset where the plan allows inherit only', '.a { font-weight: unset; }',
     check('a partial set of files opts out of the pending check', run('.a { top: 0; }', [P], false).filter((f) => f.tier).length === 0);
     check('LOOK_PENDING is exported as a list of paths, each a stylesheet or a script', Array.isArray(ui.LOOK_PENDING) && ui.LOOK_PENDING.every((p) => /^engine\/ui\/.*\.(css|tsx?)$/.test(p)), JSON.stringify(ui.LOOK_PENDING));
   }
+  /* SCRIPT_SKIP: scriptFaults skips a script by exact name (issue #1545: a post's rendered BBCode is the board's world). */
+  {
+    const R = 'engine/ui/bbcode/render.tsx';
+    const src = 'const a = { textShadow: `0 0 0.2em ${c}, 0 0 0.45em ${c}` };';
+    const run = (file, extra = {}) => tokenFaults({ [file]: src }, { objects: {}, computed: [], light: {}, lookPending: [], whole: false, ...extra });
+    check('the BBCode renderer holding a text-shadow is clean, and is not in LOOK_PENDING', run(R).filter((f) => f.look).length === 0 && !ui.LOOK_PENDING.includes(R), JSON.stringify(run(R)));
+    check('the same text-shadow in a glass script still fires', run('engine/ui/glass/X.tsx').filter((f) => f.look === 'bloom').length === 1, JSON.stringify(run('engine/ui/glass/X.tsx')));
+    check('a similarly named path still fires (render2, and a glass/bbcode/render)', run('engine/ui/bbcode/render2.tsx').filter((f) => f.look).length === 1 && run('engine/ui/glass/bbcode/render.tsx').filter((f) => f.look).length === 1);
+    check('SCRIPT_SKIP is exported, names only the BBCode renderer and gives a reason', Object.keys(ui.SCRIPT_SKIP ?? {}).join() === R && Object.values(ui.SCRIPT_SKIP ?? {}).every((why) => typeof why === 'string' && why.length > 20), Object.keys(ui.SCRIPT_SKIP ?? {}).join());
+    const gone = tokenFaults({ [R]: 'const a = 1;' }, { objects: {}, computed: [], light: {}, lookPending: [], scriptSkip: { [R]: 'a reason that is long enough', 'engine/ui/x/gone.tsx': 'a reason that is long enough' }, whole: true }).filter((f) => f.tier);
+    check('a path in SCRIPT_SKIP that is no tracked file fails', gone.length === 1 && gone[0].file === 'engine/ui/x/gone.tsx' && /SCRIPT_SKIP/.test(gone[0].why) && /no tracked/.test(gone[0].why), JSON.stringify(gone));
+  }
 }
 
 /* ---- the real tree ---- */

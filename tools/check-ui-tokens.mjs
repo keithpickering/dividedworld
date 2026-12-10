@@ -783,6 +783,17 @@ export const LIGHT = {
 };
 
 /**
+ * The scripts `scriptFaults` does not read, by exact path, each with its reason: it reads the glass's own scripts, and a post's rendered
+ * BBCode is the board's world, where `[glow]` and `[shadow]` are the player's own formatting (the owner's answer to issue #1545). A path in
+ * it that is no tracked file fails, as LIGHT does; nothing joins the list without the owner's word
+ * (docs/plans/2026-12-03-glass-screens-plan.md, Task 2).
+ * @type {Readonly<Record<string, string>>}
+ */
+export const SCRIPT_SKIP = {
+  'engine/ui/bbcode/render.tsx': 'a post\'s rendered BBCode is the board\'s world, not a glass screen: [glow] and [shadow] are the player\'s own formatting, drawn as the text-shadow of a style object',
+};
+
+/**
  * The stylesheets not yet moved onto the look's tiers, by path, for the plan's life only
  * (docs/plans/2026-12-03-glass-screens-plan.md): `lookFaults` skips them. Each of Tasks 3 to 10 removes its files and Task 11 removes
  * this list and the code that reads it. A path in it with no fault left fails, so the list cannot hold a converted file.
@@ -800,8 +811,6 @@ export const LOOK_PENDING = [
   'engine/ui/alerts/alerts.css',
   'engine/ui/alerts/toasts.css',
   'engine/ui/audio/captions.css',
-  /* A player's own [glow] and [shadow] on a post's words (a text-shadow in a style object): the board's BBCode, not a glass screen, which the plan names no task for. It waits for the owner's word on where it belongs (OBJECTS, or a board section's own rule): issue #1545 is that question, and Task 11 cannot remove this list until it is answered. */
-  'engine/ui/bbcode/render.tsx',
   'engine/ui/board/move.css',
   'engine/ui/cards/config/config.css',
   'engine/ui/cards/forms.css',
@@ -1100,7 +1109,7 @@ const SHADOW_KEY = /^(?:boxShadow|textShadow|filter|backdropFilter)$/;
  * @param {typeof COMPUTED} [computed]
  * @param {{ light: Readonly<Record<string, string>>, pending: ReadonlyArray<string>, faultCount: (path: string) => number }} [look] LIGHT and LOOK_PENDING as given, and how many faults of the look a path holds
  */
-function listFaults(files, objects, whole, names, computed = [], look = { light: {}, pending: [], faultCount: () => 1 }) {
+function listFaults(files, objects, whole, names, computed = [], look = { light: {}, pending: [], faultCount: () => 1 }, scriptSkip = {}) {
   const out = [];
   const fault = (file, why) => out.push({ file, line: 1, literal: file, why, tier: true });
   if (whole) {
@@ -1110,6 +1119,7 @@ function listFaults(files, objects, whole, names, computed = [], look = { light:
       else if (!look.faultCount(p)) fault(p, `LOOK_PENDING names ${p}, which has no fault left in the look's tiers; a converted file is read like the rest, so remove it from the list`);
     }
   }
+  if (whole) for (const p of Object.keys(scriptSkip)) if (!(p in files)) fault(p, `SCRIPT_SKIP names ${p}, which is no tracked file under engine/ui/; a path in SCRIPT_SKIP is a script scriptFaults does not read, so remove it or correct it`);
   for (const p of Object.keys(objects)) {
     if (!(p in files) && whole) fault(p, `OBJECTS names ${p}, which is no tracked file under engine/ui/; a path in OBJECTS is a stylesheet the check reads, so remove it or correct it`);
   }
@@ -1233,7 +1243,7 @@ function scriptFaults(file, text, names = treeGlassNames()) {
 /**
  * Every literal in a set of files, as `{ file, line, literal, why }`; [] is clean.
  * @param {Record<string, string>} files repository path to text
- * @param {{ objects?: Record<string, string>, computed?: typeof COMPUTED, light?: typeof LIGHT, lookPending?: typeof LOOK_PENDING, whole?: boolean }} [lists] the OBJECTS, COMPUTED, LIGHT and LOOK_PENDING lists (the real ones
+ * @param {{ objects?: Record<string, string>, computed?: typeof COMPUTED, light?: typeof LIGHT, lookPending?: typeof LOOK_PENDING, scriptSkip?: typeof SCRIPT_SKIP, whole?: boolean }} [lists] the OBJECTS, COMPUTED, LIGHT and LOOK_PENDING lists (the real ones
  *   by default; a caller that names `objects` and not the other two has none of them); `whole` (true unless a caller says false, for a partial set of files) means the files are the whole tree, so a listed path that is not among them fails
  */
 export function tokenFaults(files, lists = {}) {
@@ -1243,6 +1253,10 @@ export function tokenFaults(files, lists = {}) {
   const real = lists.objects === undefined;
   const light = lists.light ?? (real ? LIGHT : {});
   const pending = lists.lookPending ?? (real ? LOOK_PENDING : []);
+  /* A skip is by exact name, so it holds in a made-up tree too. */
+  const scriptSkip = lists.scriptSkip ?? SCRIPT_SKIP;
+  /* but its list is checked for a gone path only where the tree is the real one or the caller names the list. */
+  const skipChecked = lists.scriptSkip ?? (real ? SCRIPT_SKIP : {});
   const out = [];
   /* The board's names come from engine/ui/tokens.css: from the files given when it is among them, else from the tree. */
   const board = boardNames(files['engine/ui/tokens.css'] ?? fs.readFileSync(path.join(repoRoot, 'engine/ui/tokens.css'), 'utf8'));
@@ -1256,7 +1270,7 @@ export function tokenFaults(files, lists = {}) {
       /* The look's tiers: every stylesheet but a drawn object and one still pending, which is read only to say it still has something to convert. */
       if (!(file in objects) && !pending.includes(file)) out.push(...lookFaults(file, text, light));
     } else {
-      out.push(...scriptFaults(file, text, names).filter((f) => (!f.tier || !(file in objects)) && !(f.look && pending.includes(file))));
+      if (!(file in scriptSkip)) out.push(...scriptFaults(file, text, names).filter((f) => (!f.tier || !(file in objects)) && !(f.look && pending.includes(file))));
       if (!(file in objects) && !FACE_HOME.test(file)) {
         const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
         /* Strings and templates only, so a comment that mentions a token is never read (nor is JSX text, which no style reads). A template's fault is on the line it starts. */
@@ -1269,7 +1283,7 @@ export function tokenFaults(files, lists = {}) {
       }
     }
   }
-  out.push(...listFaults(files, objects, lists.whole ?? true, names, computed, { light, pending, faultCount: (p) => (p in objects ? 0 : p.endsWith('.css') ? lookFaults(p, files[p], light).length : scriptFaults(p, files[p], names).filter((f) => f.look).length) }));
+  out.push(...listFaults(files, objects, lists.whole ?? true, names, computed, { light, pending, faultCount: (p) => (p in objects ? 0 : p.endsWith('.css') ? lookFaults(p, files[p], light).length : scriptFaults(p, files[p], names).filter((f) => f.look).length) }, skipChecked));
   return out;
 }
 
