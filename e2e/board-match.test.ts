@@ -671,7 +671,8 @@ describe('the browser toolbar and the board match: the comps predate it, so the 
 
   test('the rule that takes the toolbar out zeroes the height the frame pads by and hides the bar, and frame.css still names both', () => {
     expect(TOOLBAR_OUT).toMatch(/--kb-toolbar-height:\s*0px\s*!important/u);
-    expect(TOOLBAR_OUT).toMatch(/\.kb-tb\s*\{\s*display:\s*none\s*!important/u);
+    expect(TOOLBAR_OUT).toMatch(/\.kb-tb\b[^{]*\{\s*display:\s*none\s*!important/u);
+    expect(TOOLBAR_OUT, 'the title bar too: fixed it covers the banner, static (a phone) it pushes the page down').toMatch(/\.kb-titlebar\b[^{]*\{\s*display:\s*none\s*!important/u);
     const frame = readFileSync('engine/ui/frame/frame.css', 'utf8');
     expect(frame, 'the variable the frame pads the page by').toMatch(/padding-top:\s*var\(--kb-toolbar-height/u);
     expect(frame, 'set where a toolbar is drawn, which a plain :root rule would lose to').toMatch(/:root:has\(\.kb-tb\)\s*\{[^}]*--kb-toolbar-height/u);

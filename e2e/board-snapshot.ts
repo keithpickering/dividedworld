@@ -16,11 +16,11 @@
  * instance's own files, described in instances/divided-world/ui/glass.json. The system faces both
  * sides name first are set in one stand-in where the machine lacks them (`standInFaces`).
  *
- * The build is measured with the browser toolbar (engine/ui/frame/Toolbar.tsx) taken out. The board-look comps
- * (docs/research/2026-11-06-board-look/) predate the toolbar and are records, so they are not edited: they draw the banner at the window's top, and the build
- * draws every board page `--kb-toolbar-height` (30px) lower under a fixed bar the comps never had. `TOOLBAR_OUT` is the one rule that removes it,
+ * The build is measured with the window's chrome, the title bar (engine/ui/frame/TitleBar.tsx) and the browser toolbar (engine/ui/frame/Toolbar.tsx), taken out. The board-look comps
+ * (docs/research/2026-11-06-board-look/) predate both bars and are records, so they are not edited: they draw the banner at the window's top, and the build
+ * draws every board page `--kb-toolbar-height` (48px) lower under the two fixed bars the comps never had (on a phone the static title bar pushes the page down by its own 18px). `TOOLBAR_OUT` is the one rule that removes them,
  * so the page is the one the comps drew; the toolbar's own place and size are held by e2e/toolbar.spec.ts and e2e/first-load.spec.ts. Without it every
- * build landmark of every board fails on its y by the toolbar's height (e2e/board-match.test.ts holds that, and e2e/board-snapshot.spec.ts holds
+ * build landmark of every board fails on its y by the chrome's height (e2e/board-match.test.ts holds that, and e2e/board-snapshot.spec.ts holds
  * that this rule is what clears it). The padding's variable is set on `:root:has(.kb-tb)` (frame.css), which a plain `:root` rule would lose to,
  * so the variable is `!important`.
  */
@@ -108,8 +108,8 @@ export async function standInFaces(context: BrowserContext): Promise<void> {
   }, css);
 }
 
-/** The one rule that takes the toolbar out of a measured build page: its height is 0 where the page pads for it, and the bar is not drawn. */
-export const TOOLBAR_OUT = ':root { --kb-toolbar-height: 0px !important } .kb-tb { display: none !important }';
+/** The one rule that takes the window's chrome out of a measured build page: its height is 0 where the page pads for it, and neither the toolbar nor the title bar is drawn. */
+export const TOOLBAR_OUT = ':root { --kb-toolbar-height: 0px !important } .kb-tb, .kb-titlebar { display: none !important }';
 
 /**
  * Puts `TOOLBAR_OUT` on the page, once. It is a constructable sheet adopted by the document, which the page's Content-Security-Policy does not

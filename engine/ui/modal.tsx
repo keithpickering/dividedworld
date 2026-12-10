@@ -63,11 +63,8 @@ const isTop = (entry: Entry) => stack[stack.length - 1] === entry;
 /** Whether any modal surface is open: a layer that is not modal (the Lens, glass/Float.tsx) leaves Esc to it while one is. */
 export const modalOpen = (): boolean => stack.length > 0;
 
-/** How many modal surfaces are open, as a value a render reads; it changes as the stack's count does. */
-export const useModalCount = (): number => useSyncExternalStore(watch, () => stack.length, () => 0);
-
-/** Whether any modal surface is open, for what draws differently behind one (the title bar's gray, frame/window-active.ts). */
-export const useModalOpen = (): boolean => useModalCount() > 0;
+/** Whether any modal surface is open, for what draws differently behind one (the title bar's gray, frame/window-active.ts). It reads the boolean, so a second modal opening re-renders nothing. */
+export const useModalOpen = (): boolean => useSyncExternalStore(watch, () => stack.length > 0, () => false);
 
 /**
  * Whether `el` stands inside the top modal surface: a float hosted in a takeover's dialog (the Lens in Stick Around's view) is
@@ -239,4 +236,3 @@ export function Modal({ title, onClose, children, returnFocusTo }: ModalProps) {
     document.body,
   );
 }
-

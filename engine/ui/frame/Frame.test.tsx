@@ -257,6 +257,17 @@ describe('the toolbar\'s stacking, read from the stylesheets', () => {
     expect(zOf(frame, '.kb-titlebar')).toBe(tb());
   });
 
+  test('the root\'s --kb-toolbar-height is the title bar\'s height plus the toolbar\'s own, and the phone\'s is the toolbar\'s alone, so the written-out literal cannot drift', () => {
+    const strip = (sheet: string) => sheet.replace(/\/\*[\s\S]*?\*\//gu, '');
+    const rem = (text: string, name: string) => Number(new RegExp(`${name}:\\s*([\\d.]+)rem`, 'u').exec(text)?.[1]);
+    const root = /:root:has\(\.kb-tb\)\s*\{([^}]*)\}/u.exec(strip(frame))![1]!;
+    const phoneRoot = /@media \(max-width: 560px\) \{[^@]*?:root:has\(\.kb-tb\)\s*\{([^}]*)\}/u.exec(strip(frame))![1]!;
+    const own = Number(/\.kb-tb\s*\{[^}]*?height:\s*([\d.]+)rem/u.exec(strip(toolbar))?.[1]);
+    expect(own).toBeGreaterThan(0);
+    expect(rem(root, '--kb-toolbar-height')).toBeCloseTo(rem(root, '--kb-titlebar-height') + own, 5);
+    expect(rem(phoneRoot, '--kb-toolbar-height')).toBeCloseTo(own, 5);
+  });
+
   test('on a phone (560px and below) the title bar is static, the toolbar sticks at the top, and the toolbar\'s height is its own', () => {
     const phone = (sheet: string) => sheet.replace(/\/\*[\s\S]*?\*\//gu, '').match(/@media \(max-width: 560px\) \{[\s\S]*?\n\}/gu)?.join('\n') ?? '';
     expect(phone(toolbar)).toMatch(/\.kb-tb\s*\{[^}]*position:\s*sticky;[^}]*top:\s*0/u);
