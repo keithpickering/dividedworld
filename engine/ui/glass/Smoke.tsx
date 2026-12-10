@@ -11,7 +11,7 @@
  * The haze is still or it is a loop (docs/plans/2026-12-10-haze-motion-design.md, 2.3 and 2.5). The still masks are drawn first and stand still:
  * they do not slide, they are not animated and they are not compositor layers, held or not. Where the device can play the field's loop
  * (glass/haze-motion.ts, asked here with the field's `motion` and the player's Smoke level, and again when the player's Motion setting changes) the
- * loop's canvas (MotionCanvas.tsx, the seam Tasks 7 and 8 fill) is laid over the masks when the controller says `ready` and fades in over them
+ * loop's canvas (MotionCanvas.tsx; the page's, the menu bar's and each window over glass draw their own) is laid over the masks when the controller says `ready` and fades in over them
  * (base.css); once it has (`FADE_MS`) the masks are not drawn. If the loop later fails the masks are drawn again. Where it cannot play (no GPU, no
  * AV1, reduced motion, no `motion` in the field) nothing changes: the still masks are the haze.
  *
@@ -67,9 +67,15 @@ export interface SmokeProps {
    * Whether this smoke draws the haze's loop, and its part in it (Task 7). `owner` is the page's smoke: it asks the controller for the loop (the one
    * request the page makes) and draws it on a canvas as large as the viewport. `follower` is a window that stands over the page's text (the menu bar): it
    * follows the status and draws the same frame on a canvas its own size, since the page's canvas lies under the text that scrolls beneath it and the
-   * window's ground must hide that text. Left out, the smoke draws the still masks only and never asks (Float, Overlay and the HUD, until Task 8).
+   * window's ground must hide that text. Float, the Overlay's panel and the HUD's tab and drawer are followers too (Task 8): windows over glass, each drawing the
+   * part of the frame its place covers. Left out, the smoke draws the still masks only and never asks.
    */
   readonly loop?: 'owner' | 'follower';
+  /**
+   * The modal layer this smoke is drawn inside (engine/ui/modal.tsx `smokeLayer`), as its loop canvas subscribes to the frames (glass/haze-motion.ts): a canvas in a modal's own
+   * layer keeps drawing while the modal holds the page, and one in the page's (the default) holds still under it.
+   */
+  readonly layer?: string;
 }
 
 /** How long the loop takes to fade in over the still masks (base.css, `kb-motion-in`, 600ms), after which the masks are not drawn. */
@@ -125,7 +131,7 @@ function usePlacement(ref: { readonly current: HTMLElement | null }, active: boo
   return at;
 }
 
-export function Smoke({ surface, level: asked, children, holder, loop }: SmokeProps) {
+export function Smoke({ surface, level: asked, children, holder, loop, layer }: SmokeProps) {
   const { ui } = useKayfa();
   /* The player's preference, as the root is marked (appearance.ts), unless the caller fixes one. */
   const chosen = useSmokeLevel();
@@ -208,7 +214,7 @@ export function Smoke({ surface, level: asked, children, holder, loop }: SmokePr
           })}
         </div>
       ) : null}
-      {playing ? <MotionCanvas surface={surface} colors={colors.map((c) => ({ color: c.color, opacity: c.opacity * scale }))} layers={layers} at={at} view={env.view} top={isNarrow ? undefined : topLight} /> : null}
+      {playing ? <MotionCanvas surface={surface} colors={colors.map((c) => ({ color: c.color, opacity: c.opacity * scale }))} layers={layers} at={at} view={env.view} top={isNarrow ? undefined : topLight} {...(layer !== undefined ? { layer } : {})} /> : null}
       {recipe && level !== 'off' ? calm.entries.map((e) => <div key={e.id} ref={calm.refOf(e)} className="kb-smoke-calm" />) : null}
     </div>
   );

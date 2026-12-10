@@ -30,6 +30,7 @@ import { hudTopOf, toolbarHeight } from './place.ts';
 import { FRAME, toFrameScroll } from './Frame.tsx';
 import { Pane } from './Pane.tsx';
 import { FIELD_PLACED } from './field.ts';
+import { SMOKE_LAYER_ATTR } from './smoke-hold.ts';
 import { largeViewportHeight } from './viewport.ts';
 import { isLeaving } from './Held.tsx';
 import { focusFell, useLayer } from './layer.tsx';
@@ -170,6 +171,8 @@ export function Float({ label, surface, onClose, children, anchor, keep, sheet, 
   const box = useRef<HTMLDivElement>(null);
   const calm = useSurfaceStyle(surface);
   const { ui } = useKayfa();
+  /* A float hosted inside a modal's overlay stands in that modal's layer (the overlay marks it), so its haze keeps moving while the modal holds the page; otherwise it is the page's. */
+  const layer = host?.closest<HTMLElement>(`[${SMOKE_LAYER_ATTR}]`)?.getAttribute(SMOKE_LAYER_ATTR) ?? undefined;
   /* False from the render in which the caller closed it, while its exit plays (layer.tsx). */
   const present = useIsPresent();
   const latest = useRef({ onClose, onPlace, returnFocusTo, keep });
@@ -293,7 +296,7 @@ export function Float({ label, surface, onClose, children, anchor, keep, sheet, 
         {...lifted.box} style={{ ...calm, ...style }}
         {...Object.fromEntries(Object.entries(data ?? {}).map(([k, v]) => [`data-${k}`, v]))}
       >
-        <Smoke surface={surface} />
+        <Smoke surface={surface} loop="follower" layer={layer} />
         {children}
       </Pane>
     </div>,

@@ -25,6 +25,9 @@ export type SmokeHold = { readonly kind: 'full' } | { readonly kind: 'modal'; re
 /** The layer of everything that is not inside a modal. */
 export const PAGE_LAYER = 'page';
 
+/** The mark a modal's overlay carries with its layer's name, for a window drawn in the modal but not in its React tree (a float hosted beside its box) to find the layer by. */
+export const SMOKE_LAYER_ATTR = 'data-kb-smoke-layer';
+
 /** The holds standing, oldest first. A modal's own layer is the newest modal hold's: a modal opened over another covers it. */
 const standing: SmokeHold[] = [];
 const changes = new Set<() => void>();

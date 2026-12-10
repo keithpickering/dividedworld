@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { buildSync } from 'esbuild';
 import { expect, test, type Page } from '@playwright/test';
 import { forceLoopOn } from './haze-motion-force.ts';
-import { open } from './glass-screens.ts';
+import { OVERLAYS, open } from './glass-screens.ts';
 import { topEnvelope } from '../engine/ui/glass/motion-gl.ts';
 
 /**
@@ -15,6 +15,11 @@ import { topEnvelope } from '../engine/ui/glass/motion-gl.ts';
  *    floor layers), so the veil is taken away in the loop's shot and the region is given the page's top light. The loop's own frame 0 is not the still mask to the
  *    pixel: the encoder takes up to ~22/255 at a few sharp edges (the open question on the guard, #1522), so the comparison reads the mean and the 99.9th
  *    percentile, and prints the largest.
+ *
+ *  - Task 8: the windows over glass draw their own canvases, the part of the same frame their place covers: a float (the story e2e/float-over-page.board.stories.tsx, a
+ *    popover over a glass page, which the boards' own pages, where the Lens stands, are not), the Turn modal's panel. Each canvas says the frame it last drew on its
+ *    element, `data-kb-motion-frame` (MotionCanvas.tsx, for this spec), so the tests can say "in step" and "drew nothing new". The Review focus's two: no GL context
+ *    outlives its window (`window.__kbGl`, the force helper's count), and #1505's composited-area bound (modal-layers.spec.ts) holds with the loop on.
  *
  * The page's own scripts are not changed to draw: the spec bundles the engine's modules (the controller and the draw) and runs them in the page, so what is
  * tested is the code as it is, in a browser, through the browser's own video decoder.
@@ -331,4 +336,172 @@ test('a lost context that is restored draws again', async ({ page }) => {
     return { before, after: alpha() };
   });
   expect(result).toEqual({ before: 255, after: 255 });
+});
+
+/**
+ * Task 8: the windows that stand over glass. The float is the story's (a popover docked over a glass page whose words run under it); the modal is the Turn modal from
+ * My characters, as e2e/modal-layers.spec.ts opens it.
+ */
+const FLOAT_STORY = '/?fixture=boards&story=e2e-float-over-the-page--docked';
+const PAGE_CANVAS = '.kb-glass-page > .kb-smoke canvas.kb-smoke-motion-canvas';
+const FLOAT_CANVAS = '.kb-float canvas.kb-smoke-motion-canvas';
+const turn = OVERLAYS.find((s) => s.name.startsWith('The Turn modal'))!;
+
+/** Keeps the page's video where the spec can reach it (the app's own element, as the page's test above does). */
+async function catchVideo(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const play = HTMLVideoElement.prototype.play;
+    HTMLVideoElement.prototype.play = function (this: HTMLVideoElement) { (window as unknown as { __kbVideo: HTMLVideoElement }).__kbVideo = this; return play.call(this); };
+  });
+}
+
+/** Stops the video at frame 0; the seek presents the frame, which each canvas is told and draws. */
+async function stopAtFrameZero(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const v = (window as unknown as { __kbVideo: HTMLVideoElement }).__kbVideo;
+    v.pause();
+    const shown = new Promise<void>((done) => v.requestVideoFrameCallback(() => done()));
+    await new Promise<void>((done) => { v.addEventListener('seeked', () => done(), { once: true }); v.currentTime = 0; });
+    await shown;
+  });
+}
+
+/** The frame a canvas last drew, as it says it on its element. */
+const frameOf = (page: Page, selector: string) => page.locator(selector).first().getAttribute('data-kb-motion-frame');
+
+test.describe('a popover over a glass page', () => {
+  test.setTimeout(90_000);
+  test('draws its own canvas no larger than its box, in step with the page\'s, and the words under it do not show through', async ({ page }) => {
+    await forceLoopOn(page);
+    await catchVideo(page);
+    await page.goto(FLOAT_STORY);
+    await expect.poll(() => page.locator(PAGE_CANVAS).count(), { message: 'the page draws the loop', timeout: 40_000 }).toBe(1);
+    await page.getByRole('button', { name: 'Open the popover' }).click();
+    const dialog = page.getByRole('dialog', { name: 'A popover' });
+    await expect(dialog).toBeVisible();
+    await expect.poll(() => page.locator(FLOAT_CANVAS).count(), { message: 'the popover draws its own canvas', timeout: 10_000 }).toBe(1);
+    const size = await page.evaluate((sel) => {
+      const c = document.querySelector<HTMLCanvasElement>(sel)!;
+      const box = c.closest('[role="dialog"]')!.getBoundingClientRect();
+      return { canvas: [c.width, c.height], box: [Math.round(box.width), Math.round(box.height)], view: [innerWidth, innerHeight] };
+    }, FLOAT_CANVAS);
+    console.log(`popover canvas ${size.canvas.join('x')}, its box ${size.box.join('x')}, the page's ${size.view.join('x')}`);
+    expect(size.canvas[0], 'the canvas has a size').toBeGreaterThan(0);
+    expect(size.canvas[0], 'canvas width against its box').toBeLessThanOrEqual(size.box[0]! + 1);
+    expect(size.canvas[1], 'canvas height against its box').toBeLessThanOrEqual(size.box[1]! + 1);
+    expect(size.canvas[0], 'the popover\'s canvas is not the page\'s').toBeLessThan(size.view[0]!);
+    /* Stopped on one frame, the two canvases have drawn the same one. */
+    await stopAtFrameZero(page);
+    await expect.poll(() => frameOf(page, FLOAT_CANVAS), { message: 'the popover\'s last drawn frame' }).toBe('0');
+    expect(await frameOf(page, PAGE_CANVAS), 'the page\'s last drawn frame').toBe('0');
+    /* The words lie under the popover (this is no test where none do), and none of them shows in it. */
+    const clip = await page.evaluate(() => {
+      const box = document.querySelector('.kb-float [role="dialog"], .kb-float > [role="dialog"]')!.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(document.querySelector('[data-kb-under]')!);
+      const under = [...range.getClientRects()].filter((r) => r.right > box.left && r.left < box.right && r.bottom > box.top && r.top < box.bottom);
+      return { x: Math.ceil(box.left) + 12, y: Math.ceil(box.top) + 12, width: Math.floor(box.width) - 24, height: Math.floor(box.height) - 24, under: under.length };
+    });
+    expect(clip.under, 'lines of the page\'s words under the popover').toBeGreaterThan(0);
+    await page.waitForTimeout(300);
+    const withWords = await page.screenshot({ clip });
+    await page.addStyleTag({ content: '[data-kb-under] { visibility: hidden !important; }' });
+    await page.waitForTimeout(300);
+    const withoutWords = await page.screenshot({ clip });
+    const diff = await compare(page, withWords, withoutWords);
+    console.log(`popover pixels with the words under it against without them: max ${diff.max}/255, 99.9th percentile ${diff.p999}/255, mean ${diff.mean.toFixed(4)}/255`);
+    expect(diff.max, 'the words under the popover show through it').toBeLessThanOrEqual(2);
+  });
+
+  test('opened and closed a hundred times, it leaves no GL context behind', async ({ page }) => {
+    test.setTimeout(150_000);
+    await forceLoopOn(page);
+    await page.goto(FLOAT_STORY);
+    await expect.poll(() => page.locator(PAGE_CANVAS).count(), { message: 'the page draws the loop', timeout: 40_000 }).toBe(1);
+    const count = () => page.evaluate(() => (window as unknown as { __kbGl: { made: number; lost: number } }).__kbGl);
+    const button = page.getByRole('button', { name: /the popover$/u });
+    /* One round to settle what the page itself holds (its canvases, the controller's probes). */
+    await button.click();
+    await expect.poll(() => page.locator(FLOAT_CANVAS).count()).toBe(1);
+    await button.click();
+    await expect.poll(() => page.locator(FLOAT_CANVAS).count()).toBe(0);
+    const before = await count();
+    /* In the page, a frame between presses, so React mounts the popover and its canvas draws before it is closed. */
+    await page.evaluate(async () => {
+      const toggle = document.querySelector<HTMLButtonElement>('button[aria-expanded]')!;
+      const frame = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      for (let i = 0; i < 100; i++) { toggle.click(); await frame(); toggle.click(); await frame(); }
+    });
+    await expect.poll(() => page.locator(FLOAT_CANVAS).count()).toBe(0);
+    const after = await count();
+    console.log(`GL contexts: made ${before.made} -> ${after.made}, let go ${before.lost} -> ${after.lost}; live ${before.made - before.lost} -> ${after.made - after.lost}`);
+    expect(after.made - before.made, 'contexts made by a hundred popovers').toBeGreaterThanOrEqual(100);
+    expect(after.made - after.lost, 'GL contexts live after a hundred popovers').toBeLessThanOrEqual(before.made - before.lost);
+  });
+});
+
+test.describe('the Turn modal', () => {
+  test.setTimeout(90_000);
+  test('its panel draws new frames in the Turn recipe while the page\'s canvas draws none', async ({ page }) => {
+    await forceLoopOn(page);
+    /* The page has drawn a frame of its own before the modal opens (a canvas that never drew proves nothing about holding it). */
+    await open(page, { ...turn, then: undefined });
+    await expect.poll(() => frameOf(page, PAGE_CANVAS), { message: 'the page has drawn a frame', timeout: 40_000 }).not.toBeNull();
+    await turn.then!(page);
+    const PANEL = '[role="dialog"] canvas.kb-smoke-motion-canvas';
+    await expect.poll(() => page.locator(PANEL).count(), { message: 'the modal\'s panel draws the loop', timeout: 40_000 }).toBe(1);
+    await expect(page.locator('html')).toHaveAttribute('data-kb-smoke-held', '');
+    expect(await page.locator(PANEL).evaluate((c) => c.parentElement?.getAttribute('data-kb-motion-canvas')), 'the panel\'s recipe').toBe('turn');
+    await expect.poll(() => frameOf(page, PANEL), { message: 'the panel has drawn a frame' }).not.toBeNull();
+    const seen = new Set<string>();
+    const pageAt = await frameOf(page, PAGE_CANVAS);
+    const stood = await page.locator(PAGE_CANVAS).count();
+    for (let i = 0; i < 12; i++) { seen.add((await frameOf(page, PANEL))!); await page.waitForTimeout(100); }
+    console.log(`the panel drew frames ${[...seen].join(',')}; the page's canvas stood at ${pageAt} and at ${await frameOf(page, PAGE_CANVAS)}`);
+    expect(stood, 'the page keeps its canvas under the modal').toBe(1);
+    expect(seen.size, 'distinct frames the panel drew in 1.2s').toBeGreaterThan(3);
+    expect(await frameOf(page, PAGE_CANVAS), 'the page\'s last drawn frame, held under the modal').toBe(pageAt);
+  });
+});
+
+/**
+ * #1505's bound on what a modal costs the compositor (e2e/modal-layers.spec.ts), measured the same way with the loop forced on: the loop adds canvases (the page's and the
+ * bar's, held, and the panel's), and may not raise the count of layers or the area of those that draw past the bound the still haze was held to.
+ */
+test.describe('the compositor under the Turn modal, with the loop on', () => {
+  test.setTimeout(90_000);
+  async function measure(page: Page): Promise<{ layers: { width: number; height: number; drawsContent: boolean }[] }> {
+    await forceLoopOn(page);
+    await open(page, turn);
+    await expect.poll(() => page.locator('[role="dialog"] canvas.kb-smoke-motion-canvas').count(), { timeout: 40_000 }).toBe(1);
+    const cdp = await page.context().newCDPSession(page);
+    let layers: { width: number; height: number; drawsContent: boolean }[] = [];
+    cdp.on('LayerTree.layerTreeDidChange', (e: { layers?: typeof layers }) => { if (e.layers) layers = e.layers; });
+    await cdp.send('LayerTree.enable');
+    await page.mouse.move(700, 500);
+    await page.mouse.move(760, 520);
+    await page.waitForTimeout(800);
+    return { layers };
+  }
+
+  test.describe('at 1440 by 900', () => {
+    test.use({ viewport: { width: 1440, height: 900 } });
+    test('no more layers than modal-layers.spec.ts allows', async ({ page }) => {
+      const { layers } = await measure(page);
+      const area = layers.reduce((a, l) => a + l.width * l.height, 0) / 1e6;
+      console.log(`with the loop: layers ${layers.length}, ${area.toFixed(1)} Mpx`);
+      expect(layers.length, 'composited layers').toBeLessThanOrEqual(90);
+    });
+  });
+
+  test.describe('at the owner\'s size and pixel ratio', () => {
+    test.use({ viewport: { width: 1899, height: 948 }, deviceScaleFactor: 2 });
+    test('the layers that draw come to no more area than main\'s did', async ({ page }) => {
+      const { layers } = await measure(page);
+      const drawn = layers.filter((l) => l.drawsContent);
+      const area = drawn.reduce((a, l) => a + l.width * l.height, 0) / 1e6;
+      console.log(`with the loop: drawing layers ${drawn.length}, ${area.toFixed(1)} Mpx (x4 at this ratio)`);
+      expect(area, 'CSS Mpx of layers that draw').toBeLessThanOrEqual(46);
+    });
+  });
 });

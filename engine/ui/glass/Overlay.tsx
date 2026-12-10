@@ -35,6 +35,7 @@ import { CloseCross, DialogBar, FRAME, FRAME_SCROLL, FRAME_SCROLLS, toFrameScrol
 import { Pane } from './Pane.tsx';
 import { CalmRegion } from './Calm.tsx';
 import { FIELD_PLACED } from './field.ts';
+import { SMOKE_LAYER_ATTR } from './smoke-hold.ts';
 import { useLayer } from './layer.tsx';
 import { Smoke, useSurfaceStyle } from './Smoke.tsx';
 import './shell.css';
@@ -129,7 +130,7 @@ function place(box: HTMLElement, anchor: HTMLElement, sheetBelow: number): Place
 
 export function Overlay({ title, onClose, children, surface, returnFocusTo, label, describedBy, aside, closeAt = 'bar', smoke, onBeside, anchor, sheetBelow = 0, onPlace, className, kicker, style, data }: OverlayProps) {
   const id = useId();
-  const { overlay, box, closeButton, beside } = useModalLayer({ onClose, returnFocusTo, smoke });
+  const { overlay, box, closeButton, beside, smokeLayer } = useModalLayer({ onClose, returnFocusTo, smoke });
   /* Whether the layer is open: false from the render in which its caller closed it, while its exit plays (layer.tsx). */
   const present = useIsPresent();
   const calm = useSurfaceStyle(surface);
@@ -202,7 +203,7 @@ export function Overlay({ title, onClose, children, surface, returnFocusTo, labe
 
   return createPortal(
     <motion.div
-      ref={overlay} className="kb-glass kb-glass-overlay" data-kb-anchored={anchor ? '' : undefined}
+      ref={overlay} className="kb-glass kb-glass-overlay" data-kb-anchored={anchor ? '' : undefined} {...{ [SMOKE_LAYER_ATTR]: smokeLayer }}
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }} {...lifted.root}
     >
       <Pane
@@ -212,7 +213,7 @@ export function Overlay({ title, onClose, children, surface, returnFocusTo, labe
         style={{ ...calm, ...style, ...(anchor ? { position: 'absolute' } : {}) }}
         {...Object.fromEntries(Object.entries(data ?? {}).map(([k, v]) => [`data-${k}`, v]))}
       >
-        <Smoke surface={surface}>
+        <Smoke surface={surface} loop="follower" layer={smokeLayer}>
           {/* What scrolls (where the box is placed and capped): the bar and the body, inside the frame, so its face and edge stay. It holds the scroll keys (Frame.tsx's `FRAME_SCROLLS`). */}
           <div ref={scroller} className={FRAME_SCROLL} {...{ [FRAME_SCROLLS]: '' }} tabIndex={-1}>
             <DialogBar close={closeAt === 'bar' ? <CloseCross buttonRef={closeButton} onClick={onClose} /> : undefined}>

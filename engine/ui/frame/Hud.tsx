@@ -640,7 +640,7 @@ export function Hud() {
       {signedIn && modal && <div className="kb-hand-backdrop" aria-hidden="true" onPointerDown={dismiss} onContextMenu={ignoreAside} onAuxClick={ignoreAside} />}
       {signedIn && (
         <div ref={drawer} id={drawerId} className="kb-glass kb-hand-drawer" role="dialog" {...(modal ? { 'aria-modal': true } : {})} aria-label="Your hand" tabIndex={-1} onKeyDown={trapTab} hidden={!handOpen && !drawerLeaving} {...(drawerLeaving && !handOpen ? { inert: true, 'aria-hidden': true, 'data-kb-exiting': '' } : {})} style={{ ...handCalm, '--kb-hand-lift-ms': feel ? `${feel.enter}ms` : '0ms', '--kb-hand-lift-ease': feel?.ease ?? 'ease' } as CSSProperties}>
-          <Smoke surface="hand">
+          <Smoke surface="hand" loop="follower">
             <Hand
               held={player.cards} faces={faces} vendingHref={GLASS_NAV.vending}
               sealed={sealedRead.sealed}
@@ -667,7 +667,7 @@ export function Hud() {
       )}
       <section ref={section} className={HUD_CLASS} aria-label="Game HUD" style={{ ...tabVars, '--kb-hand-fade-ms': feel ? `${feel.exit}ms` : '0ms', '--kb-hand-fade-ease': feel?.ease ?? 'ease' } as CSSProperties} {...(modal ? { 'data-kb-hand-open': '', onPointerDown: (e: ReactPointerEvent) => { if (!handButton.current?.contains(e.target as Node)) dismiss(e); } } : {})}>
         <div className="kb-glass kb-hud-glass" style={hudCalm}>
-          <Smoke surface="hud" holder="kb-hud-ground kb-glass-hud-tab">
+          <Smoke surface="hud" holder="kb-hud-ground kb-glass-hud-tab" loop="follower">
             <Seam points={seam} hot={hot} parked className="kb-hud-seam" />
             <div className="kb-hud-bar">
               <CalmRegion calm={wide} ref={plate} inert={modal || undefined} className={`kb-hud-plate${!signedIn ? ' kb-hud-plate--door' : ''}${!signedIn || (player.loaded && hud) ? ' kb-hud-plate--cast' : ''}`}>

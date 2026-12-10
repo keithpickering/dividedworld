@@ -8,7 +8,9 @@
  * frame's field window, in this smoke's own place in the viewport, in the surface's recipe colors. Windows line up because each is given the same
  * window, offset by its own place, as the still masks are. Each frame the controller announces (as `PAGE_LAYER`, so a modal's hold freezes it, 2.6) it draws
  * the video's frame; between frames it draws again only while a region's colors fade (`animating`), never on a frame loop of its own. Its GL context is
- * made when it mounts and let go when it unmounts. Task 8 uses it for the windows over glass with their own layer.
+ * made when it mounts and let go when it unmounts. A window over glass (Float, the Overlay's panel, the HUD's tab and drawer) draws one of its own, subscribed with the
+ * modal layer it is inside, if any, so a modal's panel keeps drawing while the page behind it holds. The canvas says the frame it last drew on its element
+ * (`data-kb-motion-frame`), which e2e/haze-motion.spec.ts reads to say two canvases are in step and a held one drew nothing new.
  */
 import { useEffect, useRef } from 'react';
 import type { FieldLayer, GlassSurface, LayerColor } from '../types.ts';
@@ -47,13 +49,14 @@ export function MotionCanvas({ surface, colors, layers, at, view, top, layer = P
     if (!gl) return;
     let live = true;
     let fade: number | null = null;
-    const paint = () => {
+    const paint = (frame?: number) => {
       fade = null;
       const video = controller.video();
       const motion = controller.motion();
       if (!live || !video || !motion || el.width === 0 || el.height === 0) return;
+      if (typeof frame === 'number') el.setAttribute('data-kb-motion-frame', String(frame));
       const { animating } = gl.draw(video as unknown as TexImageSource, motion, props.current.layers, book.current.list());
-      if (animating) fade = requestAnimationFrame(paint);
+      if (animating) fade = requestAnimationFrame(() => paint());
     };
     const size = () => {
       const w = Math.max(0, Math.round(el.clientWidth));
@@ -74,8 +77,8 @@ export function MotionCanvas({ surface, colors, layers, at, view, top, layer = P
     size();
     const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { size(); paint(); }) : null;
     watch?.observe(el);
-    const stopFrames = controller.subscribe(layer, paint);
-    const stopBook = book.current.subscribe(paint);
+    const stopFrames = controller.subscribe(layer, (frame) => paint(frame));
+    const stopBook = book.current.subscribe(() => paint());
     paint();
     return () => {
       live = false;

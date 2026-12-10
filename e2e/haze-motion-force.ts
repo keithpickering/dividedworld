@@ -8,7 +8,9 @@ import type { Page } from '@playwright/test';
  * specs fix the capabilities they need (reduced motion by the context's emulation, the Smoke level and the motion feel by the root's marks):
  *
  *  - `decodingInfo` answers AV1 is supported, smooth and power efficient;
- *  - a WebGL context asked for with `failIfMajorPerformanceCaveat` is given one without the flag, and the renderer's name reads as a GPU's.
+ *  - a WebGL context asked for with `failIfMajorPerformanceCaveat` is given one without the flag, and the renderer's name reads as a GPU's;
+ *  - the page's WebGL contexts are counted, `window.__kbGl` = `{ made, lost }` (a context is lost by `loseContext()`, as the controller's capability probe and the draw's
+ *    dispose let theirs go), so a spec can say how many are live.
  *
  * Nothing is faked about decoding: Chromium decodes the AV1 file itself (in software, with dav1d), and the context is the one the runner has (SwiftShader), so
  * what the spec draws is what a GPU would draw, slowly.
@@ -18,12 +20,34 @@ export async function forceLoopOn(page: Page): Promise<void> {
     const caps = navigator.mediaCapabilities;
     if (caps) caps.decodingInfo = () => Promise.resolve({ supported: true, smooth: true, powerEfficient: true, keySystemAccess: null } as MediaCapabilitiesDecodingInfo);
     const getContext = HTMLCanvasElement.prototype.getContext;
+    const counted = new WeakSet<HTMLCanvasElement>();
+    const counter = { made: 0, lost: 0 };
+    (window as unknown as { __kbGl: typeof counter }).__kbGl = counter;
     HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, attributes?: unknown) {
       const attrs = attributes && typeof attributes === 'object' ? { ...(attributes as Record<string, unknown>), failIfMajorPerformanceCaveat: false } : attributes;
-      return (getContext as (this: HTMLCanvasElement, k: string, a?: unknown) => unknown).call(this, kind, attrs);
+      const made = (getContext as (this: HTMLCanvasElement, k: string, a?: unknown) => unknown).call(this, kind, attrs);
+      /* Counted for the spec that checks no context outlives its window: a canvas's first WebGL context is live until it is let go by `loseContext()` (below), which the draw's dispose calls. The browser's own eviction of an old context past its limit is not a release and is not counted. */
+      if (made && (kind === 'webgl' || kind === 'webgl2') && !counted.has(this)) {
+        counted.add(this);
+        counter.made++;
+      }
+      return made;
     } as typeof HTMLCanvasElement.prototype.getContext;
+    const released = new WeakSet<object>();
+    const wrapped = new WeakSet<object>();
     for (const proto of [WebGLRenderingContext.prototype, typeof WebGL2RenderingContext === 'undefined' ? null : WebGL2RenderingContext.prototype]) {
       if (!proto) continue;
+      const getExtension = proto.getExtension;
+      proto.getExtension = function (this: WebGLRenderingContext, name: string) {
+        const ext = getExtension.call(this, name) as { loseContext?: () => void } | null;
+        if (name === 'WEBGL_lose_context' && ext && !wrapped.has(ext)) {
+          wrapped.add(ext);
+          const lose = ext.loseContext!.bind(ext);
+          const gl = this;
+          ext.loseContext = () => { if (!released.has(gl)) { released.add(gl); counter.lost++; } lose(); };
+        }
+        return ext;
+      } as typeof proto.getExtension;
       const getParameter = proto.getParameter;
       /* UNMASKED_RENDERER_WEBGL, which the runner's SwiftShader would answer by name. */
       proto.getParameter = function (this: WebGLRenderingContext, pname: number) { return pname === 0x9246 ? 'ANGLE (e2e forced GPU)' : getParameter.call(this, pname); };
