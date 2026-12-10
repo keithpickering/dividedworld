@@ -235,7 +235,7 @@ means committing it unchanged as its first commit (`node tools/acceptance.mjs la
 that finds a test wrong writes an amendment, `amendments/<NN>-<test file's base name>`, with a README line
 `<NN> <target> (Task <n>): <reason>`. It lists each amendment in the PR, which then waits on the owner. Deleting a laid
 test takes an empty amendment, or the acceptance workflow fails. A visual task says `Acceptance: by eye:` and what the
-owner checks. Plans dated from 2026-12-10 carry these lines, one task to a `## Task` section; earlier plans are
+owner checks. Plans dated from 2026-12-11 carry these lines, one task to a `## Task` section; earlier plans are
 unchanged.
 
 The builder's own tests are written first as before. `tools/check-mutants.mjs` (`npm run mutate`) holds every line a PR

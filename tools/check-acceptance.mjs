@@ -47,9 +47,12 @@ import { readPack } from './acceptance.mjs';
 /**
  * Plans dated before this are records and are left alone: they were written before the
  * `Acceptance:` line existed, and a record is never edited to meet a rule made after it.
- * It is the day after the build that added this check merged.
+ * It is the first day a design session can have read the rule: the day after the PR that added this check (#1511)
+ * merges, which is when the rule and the design-session skill reach main. A plan dated earlier was written by a session
+ * that had never seen it (2026-12-10-haze-motion-plan.md merged while #1511 was open, and failed a cutoff of that day).
+ * CLAUDE.md and the design-session skill name the same date.
  */
-export const ACCEPTANCE_FROM = '2026-12-10';
+export const ACCEPTANCE_FROM = '2026-12-11';
 
 /** The only repository modules an acceptance test may use beside its boundary. */
 export const HELPERS = ['web/test-setup.ts', 'supabase/tests/setup/fixtures.sql'];

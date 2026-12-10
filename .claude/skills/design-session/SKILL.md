@@ -61,7 +61,7 @@ who builds it (`docs/plans/2026-11-03-thin-orchestrator-design.md`):
 - `inline` where briefing a subagent would cost more than the work: a few lines in one or two files.
 
 Each task also carries its acceptance (`docs/plans/2026-12-09-acceptance-tests-design.md`; CLAUDE.md, "Built means the
-plan's tests pass"), for every plan dated 2026-12-10 or later, one task to a `## Task` section:
+plan's tests pass"), for every plan dated 2026-12-11 or later, one task to a `## Task` section:
 - A `Boundary:` line and a `Spec:` block for a task with tests, settled with the owner: the modules the acceptance tests
   may reach, and what is public there (signatures, a table of inputs and outputs, invariants, error states). The
   `Boundary:` line equals the pack manifest's boundary list for the task.
