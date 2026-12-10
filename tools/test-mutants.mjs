@@ -15,7 +15,8 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
-import { changedLines, testsFor, changedTests, survivors, answers, checkMutants, globEscape, mutateEntry, VITEST_ENV, strykerConfig, estimateMinutes, defaultConcurrency, parseDryRun, parsePerFile, topFiles, ESTIMATE_LIMIT_MINUTES } from './check-mutants.mjs';
+import * as cm from './check-mutants.mjs';
+import { changedLines, testsFor, changedTests, survivors, answers, checkMutants, globEscape, mutateEntry, VITEST_ENV, strykerConfig, estimateMinutes, defaultConcurrency, parseDryRun, parsePerFile, parseArgs, topFiles, ESTIMATE_LIMIT_MINUTES } from './check-mutants.mjs';
 
 let pass = 0;
 const failures = [];
@@ -145,7 +146,9 @@ const prOnly = testsFor('engine/a.ts', [], readPf, ['engine/new.acceptance.test.
 check('a PR test that imports the file is included, split by runner; one that reaches nothing related is not', prOnly.node.join() === 'engine/new.acceptance.test.ts' && prOnly.vitest.length === 0, JSON.stringify(prOnly));
 check('a PR test that reaches the file two imports deep (test -> top -> mid -> a) is included', testsFor('engine/a.ts', [], readPf, ['engine/far.test.ts']).node.join() === 'engine/far.test.ts');
 check('a PR test is not counted for a file it does not reach, though it reaches others', testsFor('engine/a.ts', [], readPf, ['engine/nothing.test.ts']).node.length === 0 && testsFor('engine/lib/index.ts', [], readPf, ['web/new.test.tsx']).vitest.join() === 'web/new.test.tsx');
-check('poison: a PR test in an import cycle does not hang the walk', (() => { const c = { 'engine/p.ts': "import './q.ts';\n", 'engine/q.ts': "import './p.ts';\n", 'engine/c.test.ts': "import './p.ts';\n" }; return testsFor('engine/zz.ts', [], (f) => c[f] ?? null, ['engine/c.test.ts']).node.length === 0; })());
+const cyc = spawnSync(process.execPath, ['--input-type=module', '-e', `import { testsFor } from ${JSON.stringify(path.join(here, 'tools/check-mutants.mjs'))}; const c = { 'engine/p.ts': "import './q.ts';", 'engine/q.ts': "import './p.ts';", 'engine/c.test.ts': "import './p.ts';" }; const r = testsFor('engine/zz.ts', [], (f) => c[f] ?? null, ['engine/c.test.ts']); process.exit(r.node.length === 0 ? 0 : 3);`], { timeout: 10_000 });
+check('poison: a PR test in an import cycle does not hang the walk (run under a 10 s timeout)', cyc.status === 0, JSON.stringify({ status: cyc.status, signal: cyc.signal }));
+check('the reach walk is made once for each test file: asking again for the same test gives the same set, which holds the modules it reaches, itself left out', (() => { const g = { 'engine/m0.ts': "import './m1.ts';", 'engine/m1.ts': 'export {}', 'engine/t.test.ts': "import './m0.ts';" }; const rd = (f) => g[f] ?? null; const s1 = cm.reachable?.('engine/t.test.ts', rd); return s1 instanceof Set && s1 === cm.reachable('engine/t.test.ts', rd) && [...s1].sort().join() === 'engine/m0.ts,engine/m1.ts'; })());
 check('a test that is both an importer and a PR test is listed once', testsFor('engine/a.ts', ['engine/self.test.ts'], read, ['engine/self.test.ts']).node.length === 1);
 check('testsFor of a file nothing imports, with no PR tests, is empty for both', (() => { const r = testsFor('engine/mid.ts', ['engine/other.test.ts'], read, []); return r.node.length === 0 && r.vitest.length === 0; })());
 check('testsFor survives a missing file', testsFor('engine/q.ts', ['engine/c.test.ts'], (x) => ({ 'engine/q.ts': '', 'engine/c.test.ts': "import './nope.ts';\nimport './q.ts';\n" })[x] ?? null, []).node.length === 1);
@@ -158,17 +161,23 @@ check('the node command for one file has no &&, and for none tests nothing', !cm
 
 /* ---- the bound, checked before the long run ---- */
 check('defaultConcurrency is Stryker\'s: all cores up to 4, then one fewer', defaultConcurrency(2) === 2 && defaultConcurrency(4) === 4 && defaultConcurrency(8) === 7 && defaultConcurrency(1) === 1);
-const big = estimateMinutes([{ mutants: 5279, dryRunMs: 8000, tests: 1 }], 4);
-check('estimateMinutes: the size of #1237 (5,279 mutants, an 8 s command, 4 workers) is about 176 minutes, over the limit', Math.abs(big - 175.97) < 0.1 && big > ESTIMATE_LIMIT_MINUTES, String(big));
-check('estimateMinutes: a small run (20 mutants of a 3 s command, 4 workers) is 0.25 minutes, under the limit', estimateMinutes([{ mutants: 20, dryRunMs: 3000, tests: 1 }], 4) === 0.25);
-check('estimateMinutes divides the dry run by its test count, and sums the runs', estimateMinutes([{ mutants: 600, dryRunMs: 6000, tests: 60 }, { mutants: 60, dryRunMs: 1000, tests: 1 }], 2) === (600 * 100 / 2 + 60 * 1000 / 2) / 60000);
-check('estimateMinutes of no mutants, or of a run with no tests, is 0 and not NaN', estimateMinutes([], 4) === 0 && estimateMinutes([{ mutants: 5, dryRunMs: 0, tests: 0 }], 4) === 0);
+const MIN = 60_000;
+const big = estimateMinutes([{ mutants: 5279, dryRunMs: 8000, spentMs: 9000 }], 4);
+check('estimateMinutes: the size of #1237 (5,279 mutants, an 8 s command, 4 workers) is about 176 minutes, over the limit', Math.abs(big - 176.25) < 0.01 && big > ESTIMATE_LIMIT_MINUTES, String(big));
+check('estimateMinutes: a small run (20 mutants of a 3 s command, 4 workers, a 4 s first pass) is 0.2 minutes, under the limit', Math.abs(estimateMinutes([{ mutants: 20, dryRunMs: 3000, spentMs: 4000 }], 4) - (4000 + 3000 + 15000) / MIN) < 1e-9);
+check('estimateMinutes prices each mutant at the whole dry run, never at one test of it, and sums the runs', Math.abs(estimateMinutes([{ mutants: 600, dryRunMs: 6000, spentMs: 0 }, { mutants: 60, dryRunMs: 1000, spentMs: 0 }], 2) - (6000 + 600 * 6000 / 2 + 1000 + 60 * 1000 / 2) / MIN) < 1e-9);
+check('estimateMinutes of no runs is 0, and of a run with no mutants is its two dry runs', estimateMinutes([], 4) === 0 && estimateMinutes([{ mutants: 0, dryRunMs: 5000, spentMs: 7000 }], 4) === 12000 / MIN);
+const sum15 = estimateMinutes([{ mutants: 10, dryRunMs: 15 * MIN, spentMs: 15 * MIN }, { mutants: 3, dryRunMs: 2 * MIN, spentMs: 2 * MIN }], 4);
+check('poison: a 15-minute vitest dry run and a 2-minute node one, with 39 minutes of mutants, are over the limit (the dry runs count, the first pass and the second)', Math.abs(sum15 - 73) < 1e-9 && sum15 > ESTIMATE_LIMIT_MINUTES && 39 < ESTIMATE_LIMIT_MINUTES, String(sum15));
+check('the limit leaves room under the 60-minute run kill and the 75-minute job', ESTIMATE_LIMIT_MINUTES === 40 && ESTIMATE_LIMIT_MINUTES < 60 && ESTIMATE_LIMIT_MINUTES < Number(/timeout-minutes: (\d+)/.exec(mutationYml)[1]) - 30);
 check('the limit sits under the 45-minute dry-run limit and the 60-minute kill', ESTIMATE_LIMIT_MINUTES === 40);
 const dryText = ['11:00:00 (1) INFO Instrumenter Instrumented 2 source file(s) with 9 mutant(s)', '11:00:00 (1) DEBUG Instrumenter Instrumented engine/a.ts (4 mutant(s))', '11:00:00 (1) DEBUG Instrumenter Instrumented web/[id] x.tsx (5 mutant(s))', '11:00:05 (1) INFO DryRunExecutor Initial test run succeeded. Ran 3 tests in 5 seconds (net 3.88 ms, overhead 1200.5 ms).'].join('\n');
 const pd = parseDryRun(dryText);
 check('parseDryRun reads the mutant count, the test count and the gross time (net and overhead may be fractions)', pd?.mutants === 9 && pd.tests === 3 && Math.abs(pd.dryRunMs - 1204.38) < 0.001, JSON.stringify(pd));
 check('parsePerFile reads each file\'s mutant count, and a path may hold spaces', JSON.stringify(parsePerFile(dryText)) === '{"engine/a.ts":4,"web/[id] x.tsx":5}', JSON.stringify(parsePerFile(dryText)));
 check('poison: parseDryRun of a log with no initial test run is null, and one with no tests is null', parseDryRun('nothing') === null && parseDryRun(dryText.replace('Ran 3 tests', 'x')) === null);
+check('poison: a log with the count line but no initial test run, or the reverse, or only garbage, is null (never 0 mutants)', parseDryRun('Instrumented 2 source file(s) with 9 mutant(s)') === null && parseDryRun('Initial test run succeeded. Ran 3 tests in 5 seconds (net 4 ms, overhead 1 ms).') === null && parseDryRun('\u001b[31m???\u001b[39m') === null);
+check('parseArgs refuses an empty, non-numeric, negative or missing --limit-minutes', ['--limit-minutes=', '--limit-minutes=abc', '--limit-minutes=-1', '--limit-minutes=1e', '--limit-minutes= '].every((a) => throws(() => parseArgs(['--base', 'x', a]), /--limit-minutes/)) && throws(() => parseArgs(['--base', 'x', '--limit-minutes']), /--limit-minutes/) && throws(() => parseArgs(['--base', 'x', '--limit-minutes', '']), /--limit-minutes/) && parseArgs(['--base', 'x', '--limit-minutes=2.5']).limitMinutes === 2.5 && parseArgs(['--base', 'x']).limitMinutes === ESTIMATE_LIMIT_MINUTES);
 check('topFiles lists the five files with the most mutants, summed over runs, largest first', topFiles([{ a: 3, b: 9, c: 1 }, { a: 4, d: 2, e: 5, f: 6, g: 7 }]).join() === 'b (9),a (7),g (7),f (6),e (5)', topFiles([{ a: 3, b: 9, c: 1 }, { a: 4, d: 2, e: 5, f: 6, g: 7 }]).join());
 
 /* ---- survivors ---- */
@@ -264,12 +273,21 @@ try {
   const vstrong = vitestRepoWith('vstrong', 'strong.vitest.test.tsx');
   const band = repoWith('band', 'band.test.ts', 'band.ts', 'band.ts');
   const odd = repoWith('odd', 'weak.test.ts', 'é age.ts');
+  const bail = repoWith('bail', 'strong.test.ts');
+  fs.writeFileSync(path.join(bail.dir, 'engine/mutants/z-marker.test.ts'), "import fs from 'node:fs';\nimport test from 'node:test';\nimport './age.ts';\ntest('marker', () => { fs.appendFileSync(process.env.MUTANTS_MARKER!, 'ran\\n'); });\n");
+  git(bail.dir, 'add', '.');
+  git(bail.dir, 'commit', '-q', '-m', 'marker');
+  const marker = path.join(scratch, 'bail.marker');
+  process.env.MUTANTS_MARKER = marker;
+  const fakeStryker = path.join(scratch, 'fake-stryker.mjs');
+  fs.writeFileSync(fakeStryker, "console.log('Stryker says nothing a reader could count');\n");
   const want = 'engine/mutants/age.ts:2:10 EqualityOperator';
   const tmpBefore = leftovers();
   const lines = [];
   const answered = [];
   const quiet = [];
   const over = [];
+  const garbledLog = [];
   const rp = {
     red: checkMutants({ base: weak.base, root: weak.dir, log: (l) => lines.push(l) }),
     green: checkMutants({ base: weak.base, root: weak.dir, answersText: `## Equivalent mutants\n- ${want}: the fixture's author says so\n- engine/mutants/age.ts:99:1 StringLiteral: a stale answer\n`, log: (l) => answered.push(l) }),
@@ -280,10 +298,13 @@ try {
     bandRed: checkMutants({ base: band.base, root: band.dir, log: () => {} }),
     oneAnswer: null, bothAnswers: null,
     oddRed: checkMutants({ base: odd.base, root: odd.dir, log: () => {} }),
+    bailRun: checkMutants({ base: bail.base, root: bail.dir, log: () => {} }),
+    garbled: checkMutants({ base: weak.base, root: weak.dir, stryker: fakeStryker, log: (l) => garbledLog.push(l) }),
     overRun: checkMutants({ base: weak.base, root: weak.dir, limitMinutes: 0, log: (l) => over.push(l) }),
   };
   const cliOverP = new Promise((r) => { const c = spawn(process.execPath, [path.join(here, 'tools/check-mutants.mjs'), '--base', weak.base, '--limit-minutes', '0'], { cwd: weak.dir }); let stdout = ''; let stderr = ''; c.stdout.on('data', (d) => { stdout += d; }); c.stderr.on('data', (d) => { stderr += d; }); c.on('close', (status) => r({ status, stdout, stderr })); });
-  const done0 = { red: await rp.red, green: await rp.green, killed: await rp.killed, bred: await rp.bred, vred: await rp.vred, vgreen: await rp.vgreen, bandRed: await rp.bandRed, oddRed: await rp.oddRed, overRun: await rp.overRun, cliOver: await cliOverP };
+  const cliBadP = new Promise((r) => { const c = spawn(process.execPath, [path.join(here, 'tools/check-mutants.mjs'), '--base', weak.base, '--limit-minutes='], { cwd: weak.dir }); let stdout = ''; c.stdout.on('data', (d) => { stdout += d; }); c.on('close', (status) => r({ status, stdout })); });
+  const done0 = { cliBad: await cliBadP, bailRun: await rp.bailRun, garbled: await rp.garbled, red: await rp.red, green: await rp.green, killed: await rp.killed, bred: await rp.bred, vred: await rp.vred, vgreen: await rp.vgreen, bandRed: await rp.bandRed, oddRed: await rp.oddRed, overRun: await rp.overRun, cliOver: await cliOverP };
   const red = done0.red;
   check('poison: the weak test leaves a survivor, and the check is red, naming it as unanswered', !red.ok && red.survivors.length === 1 && red.survivors[0].key === want && red.survivors[0].answer === null
     && lines.some((l) => l.includes(want) && l.includes('unanswered')), JSON.stringify(red) + '\n' + lines.join('\n'));
@@ -347,6 +368,10 @@ try {
   }
 
   /* Over the limit: the long run is not started, the PROBLEM names the count, the estimate, the limit and the biggest files; the CLI exits 1. */
+  check('poison: a Stryker that prints no count is a PROBLEM and a red check, never an estimate of 0 and a pass', !done0.garbled.ok && done0.garbled.problems.length === 1 && /dry run left no count/.test(done0.garbled.problems[0]) && !garbledLog.some((l) => /estimate:|^  stryker \(|survivor /.test(l)), JSON.stringify(done0.garbled) + garbledLog.join('\n'));
+  const marks = fs.existsSync(marker) ? fs.readFileSync(marker, 'utf8').split('\n').filter(Boolean).length : -1;
+  check('the node command stops at the first failing file: the second file ran only in the two dry runs, never for a killed mutant', done0.bailRun.ok && marks === 2, `${marks} runs of the second file; ${JSON.stringify(done0.bailRun)}`);
+  check('poison: --limit-minutes= (empty) is refused with a PROBLEM line and no run', done0.cliBad.status === 2 && /PROBLEM .*--limit-minutes/.test(done0.cliBad.stdout) && !/estimate:/.test(done0.cliBad.stdout), JSON.stringify(done0.cliBad));
   const overRun = done0.overRun;
   const overLine = over.find((l) => /PROBLEM/.test(l)) ?? '';
   check('poison: with the limit lowered, the check does not run, and the PROBLEM line names the mutants, the estimate, the limit, the biggest file and the owner', !overRun.ok && overRun.survivors.length === 0 && /\d+ mutants/.test(overLine) && /estimated \d+(\.\d+)? minutes/.test(overLine) && /limit of 0 minutes/.test(overLine) && overLine.includes('engine/mutants/age.ts (') && /owner decides/.test(overLine), over.join('\n'));
