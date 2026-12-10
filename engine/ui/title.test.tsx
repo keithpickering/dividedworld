@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { describe, expect, test } from 'vitest';
 import { buildWorld, renderIn } from './test-world.tsx';
 import { useShownTitle, useTitle } from './title.ts';
@@ -38,5 +38,11 @@ describe('the page title', () => {
     unmount();
     renderIn(buildWorld(), <Page page="One" />, SITE);
     expect(document.title).toBe('One - Test Site');
+  });
+
+  test('with no KayfaProvider a screen renders and no title is written', () => {
+    document.title = 'Left alone';
+    render(<Page page="General" />);
+    expect(document.title).toBe('Left alone');
   });
 });

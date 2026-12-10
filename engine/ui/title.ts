@@ -7,7 +7,7 @@
  * until the new page lands; a screen going away does not clear it either.
  */
 import { useLayoutEffect, useSyncExternalStore } from 'react';
-import { useKayfa } from './context.tsx';
+import { useKayfaIfAny } from './context.tsx';
 
 interface Held { readonly page: string | null; readonly site: string }
 
@@ -32,13 +32,14 @@ const snapshot = () => (held ? shownOf(held) : null);
 
 /** Called by a screen with the words of its main heading as shown, or null for the Index (the site's name alone). */
 export function useTitle(page: string | null): void {
-  const site = useKayfa().ui.copy.siteName;
-  useLayoutEffect(() => { set({ page, site }); }, [page, site]);
+  /* Outside a KayfaProvider there is no site name to put in a title, so no title is written (a screen never crashes for it). */
+  const site = useKayfaIfAny()?.ui.copy.siteName ?? null;
+  useLayoutEffect(() => { if (site !== null) set({ page, site }); }, [page, site]);
 }
 
 /** The title as shown, which the title bar draws: the last page's, or the site's name before any page has said one. */
 export function useShownTitle(): string {
-  const site = useKayfa().ui.copy.siteName;
+  const site = useKayfaIfAny()?.ui.copy.siteName ?? '';
   return useSyncExternalStore(subscribe, snapshot, snapshot) ?? site;
 }
 

@@ -5,6 +5,13 @@ const meta: Meta<typeof TitleBar> = {
   title: 'Frame/TitleBar',
   parameters: { layout: 'fullscreen' },
   component: TitleBar,
+  /* The bar sits over a window's page, as it does in the frame; the page's words are what the story shows besides the bar. */
+  decorators: [(Story) => (
+    <>
+      <Story />
+      <p style={{ padding: '1em' }}>The page the window shows sits under its title bar, as it does in the frame.</p>
+    </>
+  )],
   args: { title: 'Divided World', active: true, canMaximize: true, onMaximize: () => {}, onClose: () => {} },
 };
 export default meta;
