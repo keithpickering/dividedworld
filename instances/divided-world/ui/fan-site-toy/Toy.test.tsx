@@ -9,7 +9,7 @@ import FanSiteToy from './Toy.tsx';
 import type { Level, Tile } from './level.ts';
 import { coinFrame, coinStrip } from './art.ts';
 import { begin, counterBox, press, type World } from './world.ts';
-import { EASY_COINS, FLOAT_ROW, MULTI_CLICK_MS, TAP_MS, WALK } from './numbers.ts';
+import { EASY_COINS, FLOAT_ROW, JUMP, MULTI_CLICK_MS, TAP_MS, WALK } from './numbers.ts';
 
 /* The page's sound, faked as the cards' tests fake it: what is asked for is seen, and nothing sounds. */
 const hub = vi.hoisted(() => ({ play: vi.fn(async (_key: string, _opts?: unknown) => null), warm: vi.fn() }));
@@ -654,4 +654,27 @@ test('a pointer id that goes down again before it came up lets go of the hold it
   tick(10);
   expect(xOf(a), 'a walks on, not orphaned').toBeLessThan(xa);
   expect(jumps()).toBe(0);
+});
+
+test('a mushroom held on a block that a bump launches is no longer held: it hops and lands standing, and the release and click after press nothing (design, section 19)', () => {
+  const l = flat();
+  const world: World = { ...begin(l), mushrooms: [
+    { id: 0, origin: null, body: { x: 30.5, y: FLOAT_ROW + 1, vx: 0, vy: 0, mode: 'standing', goneMs: 0, acc: 0 } },
+    { id: 1, origin: null, body: { x: 30.5, y: 1, vx: 0, vy: JUMP, mode: 'jumping', goneMs: 0, acc: 0 } },
+  ], next: 2 };
+  render(<FanSiteToy width={640} height={144} random={seededRng('t')} clear={[]} level={l} world={world} />);
+  const [held] = mushrooms() as [HTMLElement];
+  const [x0, y0] = [xOf(held), yOf(held)];
+  down(held, 1000);
+  let top = y0;
+  for (let i = 0; i < 90; i++) { tick(1); top = Math.max(top, yOf(held)); }
+  expect(top, 'the bump launched it').toBeGreaterThan(y0 + 4);
+  expect(yOf(held), 'it came back down onto the block').toBeCloseTo(y0, 6);
+  expect(played().filter(([k]) => k === 'banner-toy.bump')).toHaveLength(1);
+  up(held, 1000 + TAP_MS - 1);
+  fireEvent.click(held);
+  tick(30);
+  expect(jumps(), 'no jump for the release').toBe(0);
+  expect(xOf(held), 'neither the quick release nor the click set it walking').toBe(x0);
+  expect(yOf(held)).toBeCloseTo(y0, 6);
 });
