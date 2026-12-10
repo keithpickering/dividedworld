@@ -18,3 +18,10 @@ the banner's contrast pairs, and the owner found it lost the look. The name is a
 criterion exempts; the tagline is not, and was held at 4.5:1.
 
 The owner's words. "I think it loses a bit without the brighter blue. I would be willing to make an exception on contrast considering the stakes - the user who can't read it loses essentially nothing but the name of the site they already know they are on", and of the tagline, "the rule update in Claude.md should note that this is in effect decorative text, user understanding does not meaningfully fall from it being a bit harder to see" (the owner, 2026-12-05).
+
+Incident. Extended in the window title bar design session of 2026-12-10
+(docs/plans/2026-12-10-window-titlebar-design.md): the board gained a Windows 98 title bar whose gradient each player
+chooses. Win98's own default, navy `#000080` to `#1084D0`, puts white words at about 4.0:1 on its light end, and black
+words fail on its navy end, so no ordinary text color held the forum's 4.5:1 across the bar.
+
+The owner's words. "Exempt it as decoration" (the owner, 2026-12-10, choosing among judging contrast only where the words sit, exempting the words as decoration, and allowing only pairs that hold 4.5:1 across the whole bar): the bar repeats the page's title, which the browser's tab and a screen reader already give.

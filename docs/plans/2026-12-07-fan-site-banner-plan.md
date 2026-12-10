@@ -413,3 +413,14 @@ pressed nothing. If the test passes on the base, it is recorded as a guard (no c
 - A launch applied inside the step before the perch and landing passes: a mushroom launched with a rider, and one
   launched into another's foot, behave as section 13's jumper and carrier do, not as a body teleported between passes.
 - A launch never leaves a body `held` with a speed, nor `jumping` with a stale `resumeVx`.
+
+## Task 19: no focus ring after a mouse press (design, section 20)
+
+Plan written 2026-12-10; a bug fix, carried by its failing reproduction.
+
+Model: inline
+
+Files: `Toy.tsx` (`onPointerDown`'s focus), `e2e/banner-toy.spec.ts`. Test first, in the browser (jsdom has no
+`:focus-visible`): at a desk, a mouse click on the mushroom focuses it and it does not match `:focus-visible`, its
+outline style is `none`; Shift+Tab then Tab back to it, and it matches `:focus-visible`. Red on the base with
+"no ring after a mouse press: expected false, received true".

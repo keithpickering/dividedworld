@@ -14,6 +14,8 @@
  *   of the space over a `?` block; a moving mushroom that touches it collects it, it is counted, and another appears elsewhere: the first
  *   EASY_COINS of a game within a plain jump, the rest anywhere in open sky (section 14). Where no tile is open, none shows until one is.
  *   A block bumped from below collects a coin on the tile just above it, as a touch would (section 17).
+ * - A block bumped from below launches each standing, walking or held mushroom whose foot is on its top, any part of it over the block, at half a
+ *   jump's speed and its own across (a held one's old speed, and it is no longer held), so it hops and lands as it was (section 19).
  * - The moment no mushroom is on the banner, the game is over: the count goes to 0, and a coin out of a plain jump's reach moves into it.
  *
  * Lengths in tiles, as body.ts gives them; a `Rect` is in the layer's px from its top left (BannerToyProps.clear). Pure: no DOM, no clock;
@@ -22,7 +24,7 @@
 import type { BannerToyRect } from '../../../../engine/ui/types.ts';
 import { grab as grabBody, letGo as letGoBody, press as pressBody, rise, start, tick, type Body } from './body.ts';
 import { solid, type Level } from './level.ts';
-import { BODY_H, BODY_W, BOUNCE, CLEAR_PAD, COUNTER, COIN_REACH, DRAW_H, EASY_COINS, DRAW_W, FLOAT_ROW, MAX_STEPS, ROWS, SQUASH_DEPTH, SQUASH_MS, STEP, TILE, WALK } from './numbers.ts';
+import { BODY_H, BODY_W, BOUNCE, CLEAR_PAD, COUNTER, COIN_REACH, DRAW_H, EASY_COINS, DRAW_W, FLOAT_ROW, LAUNCH, MAX_STEPS, ROWS, SQUASH_DEPTH, SQUASH_MS, STEP, TILE, WALK } from './numbers.ts';
 
 export interface Cell { readonly col: number; readonly row: number }
 export type Rect = BannerToyRect;
@@ -229,6 +231,20 @@ function once(w: World, r: Room, ev: Events): World {
     kept.push({ ...m, body });
   }
   const mushrooms = [...kept, ...born];
+
+  /*
+   * Launches (design, section 19): a standing, walking or held mushroom whose foot is on the top of a block bumped this step, with its box over the
+   * block's column, jumps at LAUNCH with its own speed across (a held one's old speed, the hold ended). Once a step, however many bumps reach it. It
+   * is done before the passes below, so a rider, a landing or a meeting sees it as the jumper it now is.
+   */
+  for (let i = 0; i < mushrooms.length; i++) {
+    const m = mushrooms[i]!;
+    const b = m.body;
+    if (b.mode !== 'standing' && b.mode !== 'walking' && b.mode !== 'held') continue;
+    if (!bumps.some((k) => Math.abs(b.y - (k.row + 1)) < E && b.x < k.col + 1 - E && b.x + BODY_W > k.col + E)) continue;
+    const { resumeVx = b.vx, ...rest } = b;
+    mushrooms[i] = { ...m, body: { ...rest, mode: 'jumping', vy: LAUNCH, vx: resumeVx } };
+  }
 
   /*
    * The perched: each stays on the top of the one under it, x and all, until its time is up, then bounces. One whose carrier is gone falls. A
