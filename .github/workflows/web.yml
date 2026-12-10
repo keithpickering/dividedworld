@@ -35,9 +35,8 @@ jobs:
     # 48235508352, the check put the busiest of seven at 20.4 minutes, so the matrix went to ten, at 14.3 minutes.
     # The prices are refreshed nightly by release.yml's `prices` job.
     # The build's check (tools/check-e2e-cost.mjs) reports when the suite needs another shard, and fails past 20 minutes.
-    # The total comes from
-    # strategy.job-total, so the matrix is the one list: to add a shard, add a number to it. tools/check-release-workflows.mjs
-    # holds that shape (issue #605).
+    # The total comes from strategy.job-total, so the matrix is the one list: to add a shard, add a number to it.
+    # tools/check-release-workflows.mjs holds that shape (issue #605).
     strategy:
       fail-fast: false
       matrix:
