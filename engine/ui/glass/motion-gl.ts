@@ -189,20 +189,20 @@ const same = (a: Ink, b: Ink) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2]
  * region is seen it is at its inks with no fade, and one that stops being given is forgotten.
  */
 export function createFades(ms: number, ease: (t: number) => number = easeInOut) {
-  const states = new Map<string, { from: Ink[]; to: Ink[]; start: number }>();
-  const valueAt = (s: { from: Ink[]; to: Ink[]; start: number }, now: number): { inks: Ink[]; done: boolean } => {
+  const states = new Map<string, { was: Ink[]; to: Ink[]; start: number }>();
+  const valueAt = (s: { was: Ink[]; to: Ink[]; start: number }, now: number): { inks: Ink[]; done: boolean } => {
     const t = ms <= 0 ? 1 : Math.min(1, Math.max(0, (now - s.start) / ms));
-    return { inks: s.to.map((to, i) => (t >= 1 ? to : mixInk(s.from[i]!, to, ease(t)))), done: t >= 1 };
+    return { inks: s.to.map((to, i) => (t >= 1 ? to : mixInk(s.was[i]!, to, ease(t)))), done: t >= 1 };
   };
   return {
     /** The inks region `id` is drawn in at `now`, given the ones it is asked to be; `animating` is true while a fade has not ended. */
     step(id: string, targets: readonly Ink[], now: number): { inks: Ink[]; animating: boolean } {
       const was = states.get(id);
       let s = was;
-      if (!s) s = { from: [...targets], to: [...targets], start: now - ms };
+      if (!s) s = { was: [...targets], to: [...targets], start: now - ms };
       else if (s.to.length !== targets.length || s.to.some((ink, i) => !same(ink, targets[i]!))) {
         const here = valueAt(s, now).inks;
-        s = { from: targets.map((t, i) => here[i] ?? t), to: [...targets], start: now };
+        s = { was: targets.map((t, i) => here[i] ?? t), to: [...targets], start: now };
       }
       states.set(id, s);
       const { inks, done } = valueAt(s, now);
