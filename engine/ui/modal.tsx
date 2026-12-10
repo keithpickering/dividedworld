@@ -101,6 +101,8 @@ export interface ModalLayer {
    * chamfer, which would clip it.
    */
   readonly beside: RefObject<HTMLElement | null>;
+  /** This layer's name to the haze's loop (glass/haze-motion.ts): a canvas drawn inside the layer subscribes with it, and keeps moving under this layer's modal hold. */
+  readonly smokeLayer: string;
 }
 
 /**
@@ -109,7 +111,14 @@ export interface ModalLayer {
  * answers Esc, Tab and stray focus. The caller renders the overlay, the dialog box and its Close
  * button with the refs this returns.
  */
-export function useModalLayer({ onClose, returnFocusTo }: Pick<ModalProps, 'onClose' | 'returnFocusTo'>): ModalLayer {
+export function useModalLayer({ onClose, returnFocusTo, smoke = 'modal' }: Pick<ModalProps, 'onClose' | 'returnFocusTo'> & {
+  /**
+   * What the layer holds of the haze (glass/smoke-hold.ts): `modal`, the default, holds every canvas but the ones inside it, which keep moving; `full` is a layer
+   * that hides every window (the pack opening, the Reveal), under which nothing moves and the loop's video pauses.
+   */
+  readonly smoke?: 'modal' | 'full';
+}): ModalLayer {
+  const smokeLayer = useId();
   const box = useRef<HTMLDivElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   /* The latest props, read by listeners that live as long as the dialog does. */
@@ -127,7 +136,7 @@ export function useModalLayer({ onClose, returnFocusTo }: Pick<ModalProps, 'onCl
    * The haze under a layer that covers the page stands still (glass/smoke-hold.ts), for as long as the layer is mounted: through its exit too,
    * which plays over the page, so the frames of the exit are not the drift's. It drifts on from where it stood.
    */
-  useLayoutEffect(() => holdSmoke(), []);
+  useLayoutEffect(() => holdSmoke(smoke === 'full' ? { kind: 'full' } : { kind: 'modal', layer: smokeLayer }), [smoke, smokeLayer]);
 
   useLayoutEffect(() => {
     if (!present) return;
@@ -199,7 +208,7 @@ export function useModalLayer({ onClose, returnFocusTo }: Pick<ModalProps, 'onCl
     };
   }, []);
 
-  return { overlay, box, closeButton, beside };
+  return { overlay, box, closeButton, beside, smokeLayer };
 }
 
 export function Modal({ title, onClose, children, returnFocusTo }: ModalProps) {
