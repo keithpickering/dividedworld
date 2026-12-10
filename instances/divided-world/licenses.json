@@ -312,15 +312,23 @@
       "ui/trophies/bosss-pet.svg",
       "ui/trophies/employee-of-the-month.svg",
       "ui/trophies/hardcore-belt.svg",
-      "ui/trophies/met-the-bosss-demand.svg",
-      "ui/trophies/season-champion.svg",
-      "ui/trophies/season-runner-up.svg",
-      "ui/trophies/season-third.svg"
+      "ui/trophies/met-the-bosss-demand.svg"
     ],
     "maker": "Divided World",
     "terms": "layer",
-    "work": "Trophy badges",
+    "work": "Trophy badges: the Boss's trophies, the demand met and the belt",
     "note": "Placeholders copied from docs/research/2026-11-04-cosmetics/art.svg, which stand until the owner's art replaces them (ui/cosmetics.ts; docs/research/2026-11-04-cosmetics/README.md)."
+  },
+  {
+    "files": [
+      "ui/trophies/season-champion.webp",
+      "ui/trophies/season-runner-up.webp",
+      "ui/trophies/season-third.webp"
+    ],
+    "maker": "Divided World",
+    "terms": "layer",
+    "work": "Trophy badges: the season's gold, silver and bronze cups",
+    "note": "Rendered from the owner's own model by ui/trophies/season/render.py: model.blend is the cup, rendered in its own scene with only the metal's color changed for each place."
   },
   {
     "files": [
