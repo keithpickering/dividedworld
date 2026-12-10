@@ -70,6 +70,14 @@
  * `run` and `env`. So no `shell`, `defaults`, `working-directory`, `container`, `services` or other key can send the secret elsewhere.
  * R8 only reads workflows that declare a Postgres service, and this one declares none.
  *
+ * R18 holds the `prices` job in release.yml (docs/plans/2026-12-10-build-wait-design.md, section 4), the one job that writes to main. It
+ * needs `candidate` and `web`, and no job needs it but `report`, so a red one never holds the release. Its `permissions` are exactly
+ * `{ contents: write, issues: write }`, it names no `environment`, and its only secret expression is `github.token` (no `secrets`
+ * anywhere in it, and no `${{ }}` inside a `run:` line). Every `git push` line in it is exactly `git push origin HEAD:refs/heads/main`,
+ * so no force, no `+`, no delete and no other ref; its checkout's `ref` is `main`; `continue-on-error` appears nowhere in it; its
+ * actions are checkout, setup-node and download-artifact alone, and no line of it names `git/refs` or `git update-ref`, so neither
+ * an action nor the refs API can move main another way; and no other job of release.yml and no other workflow pushes to main.
+ *
  * Carried from currents' check of the same name, cut down: its state paths, ignore script,
  * alive check and cockpit reference stay behind.
  *
@@ -201,10 +209,10 @@ export function problems(files, exists = (p) => fs.existsSync(p)) {
 
     // Nothing else in the release pushes: a push anywhere but promote is a way to move a ref unseen.
     const strays = Object.entries(jobs)
-      .filter(([name]) => name !== 'promote')
+      .filter(([name]) => name !== 'promote' && name !== 'prices')
       .filter(([, job]) => list(job?.steps).flatMap(shellLines).some((l) => GIT_PUSH.test(l)))
       .map(([name]) => name);
-    if (strays.length) out.push(`${RELEASE}: R3 job ${strays.join(', ')} has a git push; only promote pushes`);
+    if (strays.length) out.push(`${RELEASE}: R3 job ${strays.join(', ')} has a git push; only promote and prices push (prices, to main, under R18)`);
 
     const on = triggers(rel).sort();
     const dispatch = isObj(rel.on) ? rel.on.workflow_dispatch : undefined;
@@ -584,6 +592,57 @@ export function problems(files, exists = (p) => fs.existsSync(p)) {
       if (commands !== 1) bad17.push(`it must run the one command ${JH_COMMAND} exactly once (it runs it ${commands} times)`);
     }
     if (bad17.length) out.push(`${JOB_HEALTH}: R17 ${bad17.join('; ')}`);
+  }
+
+  // R18: the prices job writes e2e/cost.json to main by fast-forward, and nothing else writes to main.
+  {
+    const pushesMain = (l) => GIT_PUSH.test(l) && /(^|[\s:"'+])(refs\/heads\/)?main(["'\s]|$)/.test(l.replace(/\$\{\{[^}]*\}\}/g, 'X'));
+    const PRICES_PUSH = 'git push origin HEAD:refs/heads/main';
+    const rj = docs[RELEASE] && isObj(docs[RELEASE].jobs) ? docs[RELEASE].jobs : undefined;
+    if (rj) {
+      const bad18 = [];
+      const pj = rj.prices;
+      if (!isObj(pj)) bad18.push('the prices job is missing');
+      else {
+        for (const need of ['candidate', 'web']) if (!list(pj.needs).includes(need)) bad18.push(`prices does not need ${need}`);
+        const perms = pj.permissions;
+        if (!isObj(perms) || Object.keys(perms).length !== 2 || perms.contents !== 'write' || perms.issues !== 'write') {
+          bad18.push(`prices' permissions are ${JSON.stringify(perms)}, not exactly { contents: write, issues: write }`);
+        }
+        if ('environment' in pj) bad18.push('prices names an environment; it holds no secret but github.token');
+        const text = JSON.stringify(pj);
+        if (/\bsecrets\b/.test(text)) bad18.push('prices names a secret (any `secrets` context); its only secret is github.token');
+        for (const step of list(pj.steps)) {
+          if (/\$\{\{/.test(String(step?.run ?? ''))) bad18.push(`a prices run line holds a \${{ }} expression; pass it through env: (${String(step.run).split('\n').find((l) => l.includes('${{'))?.trim()})`);
+        }
+        if (/"continue-on-error"/.test(text)) bad18.push('prices has continue-on-error; a failed step must stay failed');
+        for (const line of list(pj.steps).flatMap(shellLines).filter((l) => GIT_PUSH.test(l))) {
+          if (line.trim() !== PRICES_PUSH) bad18.push(`prices has a push that is not exactly ${PRICES_PUSH} (${line.trim()})`);
+        }
+        /* What else could move main: an action that pushes, or the refs API. Its actions are the three it needs. */
+        const PRICES_ACTIONS = ['actions/checkout@', 'actions/setup-node@', 'actions/download-artifact@'];
+        for (const step of list(pj.steps)) {
+          const uses = step?.uses;
+          if (uses !== undefined && !PRICES_ACTIONS.some((a) => String(uses).startsWith(a))) bad18.push(`prices uses the action ${uses}; its actions are checkout, setup-node and download-artifact alone`);
+        }
+        for (const line of list(pj.steps).flatMap(shellLines)) {
+          if (/git\/refs\b|\bgit\s+update-ref\b/.test(line)) bad18.push(`prices touches refs other than by its one push (${line.trim()})`);
+        }
+        const checkouts = checkoutSteps(pj);
+        if (!checkouts.length) bad18.push('prices has no checkout');
+        for (const co of checkouts) if (co.with?.ref !== 'main') bad18.push(`prices' checkout ref is ${JSON.stringify(co.with?.ref)}, not main`);
+      }
+      for (const [name, job] of Object.entries(rj)) {
+        if (name !== 'report' && name !== 'prices' && list(job?.needs).includes('prices')) bad18.push(`job ${name} needs prices; only report may`);
+        if (name !== 'prices' && list(job?.steps).flatMap(shellLines).some(pushesMain)) bad18.push(`job ${name} pushes to main; only prices does`);
+      }
+      if (bad18.length) out.push(`${RELEASE}: R18 ${bad18.join('; ')}`);
+    }
+    for (const [path, doc] of Object.entries(docs)) {
+      if (path === RELEASE) continue;
+      const names = Object.entries(isObj(doc.jobs) ? doc.jobs : {}).filter(([, job]) => list(job?.steps).flatMap(shellLines).some(pushesMain)).map(([n]) => n);
+      if (names.length) out.push(`${path}: R18 job ${names.join(', ')} pushes to main; only release.yml's prices job does`);
+    }
   }
 
   // R15: the Data API's pool is set by the release, once, and by nothing else.
