@@ -6,17 +6,25 @@
  * "Built means the plan's tests pass" (design docs/plans/2026-12-09-acceptance-tests-design.md, section 6): a test that
  * passes proves little until the code it covers has been changed and the test noticed. This check reads `git diff -U0`
  * against `<ref>`, keeps the lines a PR added to non-test TypeScript under engine/, instances/, web/ and
- * supabase/functions/ (`changedLines`), finds the tests whose relative imports reach each changed file
- * (`testsReaching`), and runs Stryker 10 over exactly those lines, once for each runner that has tests:
+ * supabase/functions/ (`changedLines`), finds the tests for each changed file (`testsFor`), and runs Stryker 10 over
+ * exactly those lines, once for each runner that has tests:
  *
  *   vitest   `.test.tsx`, and `.test.ts` under web/ and e2e/ (what vitest.config.ts includes): @stryker-mutator/vitest-runner,
  *            coverageAnalysis perTest
  *   node     every other `.test.ts`: Stryker's command runner, `node --experimental-strip-types --test <the files>`
  *
+ * The tests for a changed file are (a) the test files that import it directly (a relative import that resolves to the
+ * file, or to its `index`) and (b) every test file the PR itself adds or changes (`changedTests`, from the same diff:
+ * the acceptance tests and the builder's own). Never the tests that reach it through other modules. That is the owner's
+ * decision: each changed line gets a test close to it. The first version took every test that reached the file
+ * transitively; a hub file (engine/ui/modal.tsx, engine/ui/cards/tails.ts) is reached by the whole UI suite, and the
+ * initial test run alone took 20 to 36 minutes. Stryker is given the files (`testFiles` for the vitest run, the command's
+ * argv for the node run), so it runs only those.
+ *
  * Each mutant that survives (or that no test covers) is a survivor, `path:line mutator` (`survivors`). A survivor is
  * killed by a new test, or listed in the PR description under `## Equivalent mutants`, one line each,
  * `path:line mutator: reason` (`answers`). The run fails while a survivor has no answer. There is no score. An answer
- * that names no survivor is printed as stale and does not fail the run. A changed file that no test reaches runs
+ * that names no survivor is printed as stale and does not fail the run. A changed file that has no such test runs
  * under the command runner with a command that tests nothing, so each of its mutants survives and is named.
  *
  * Stryker's config, its sandbox and its JSON report live in a scratch directory under os.tmpdir(), removed in a
@@ -71,7 +79,21 @@ export function changedLines(diff) {
   return out.filter((c) => c.ranges.length);
 }
 
-/* ---- testsReaching ---- */
+/**
+ * The test files (`.test.ts`, `.test.tsx`, acceptance ones too) a `git diff` adds or changes; a deleted file is not one.
+ * @param {string} diff
+ * @returns {string[]}
+ */
+export function changedTests(diff) {
+  const out = new Set();
+  for (const line of diff.split('\n')) {
+    const m = /^\+\+\+ b\/(.+)$/.exec(line);
+    if (m && /\.test\.tsx?$/.test(m[1])) out.add(m[1]);
+  }
+  return [...out];
+}
+
+/* ---- testsFor ---- */
 
 const IMPORT = /(?:\bfrom\s*|\bimport\s*\(?\s*)['"](\.{1,2}\/[^'"]*)['"]/g;
 const EXT_TRIES = ['', '.ts', '.tsx', '.mts', '.js', '.mjs', '/index.ts', '/index.tsx'];
@@ -93,33 +115,27 @@ export function ownedByVitest(file) {
 const caches = new WeakMap();
 
 /**
- * The test files whose relative imports reach `file`, transitively, split by runner.
+ * The test files that cover `file`, split by runner: those in `testFiles` whose relative import names `file` directly (or
+ * the `index` of a directory it is), and every test file the PR itself adds or changes (`prTests`, from `changedTests`).
+ * Not those that reach it through other modules.
  * @param {string} file
  * @param {string[]} testFiles
  * @param {(f: string) => string | null | undefined} read  a file's text, or null when it is not there
+ * @param {string[]} prTests
  * @returns {{ vitest: string[], node: string[] }}
  */
-export function testsReaching(file, testFiles, read) {
+export function testsFor(file, testFiles, read, prTests) {
   /* One cache for each `read`, so a run over many changed files parses each source once. */
   if (!caches.has(read)) caches.set(read, new Map());
   const cache = caches.get(read);
   const text = (f) => { if (!cache.has(f)) { let t = null; try { t = read(f) ?? null; } catch { t = null; } cache.set(f, t); } return cache.get(f); };
-  const reaches = (test) => {
-    const seen = new Set([test]);
-    const stack = [test];
-    while (stack.length) {
-      const f = stack.pop();
-      if (f === file) return true;
-      const src = text(f);
-      if (src == null) continue;
-      for (const m of src.matchAll(IMPORT)) {
-        const to = resolveImport(f, m[1], text);
-        if (to && !seen.has(to)) { seen.add(to); stack.push(to); }
-      }
-    }
+  const imports = (test) => {
+    const src = text(test);
+    if (src == null) return false;
+    for (const m of src.matchAll(IMPORT)) if (resolveImport(test, m[1], text) === file) return true;
     return false;
   };
-  const hit = testFiles.filter(reaches);
+  const hit = [...new Set([...testFiles.filter(imports), ...prTests])].sort();
   return { vitest: hit.filter(ownedByVitest), node: hit.filter((f) => !ownedByVitest(f)) };
 }
 
@@ -241,7 +257,7 @@ export function strykerConfig({ runner, mutate, tests, scratch, name }) {
     dryRunTimeoutMinutes: 60,
     logLevel: 'info',
   };
-  if (runner === 'vitest') return { ...common, testRunner: 'vitest', coverageAnalysis: 'perTest', vitest: { configFile: 'vitest.config.ts' } };
+  if (runner === 'vitest') return { ...common, testRunner: 'vitest', coverageAnalysis: 'perTest', vitest: { configFile: 'vitest.config.ts' }, testFiles: tests.map(globEscape) };
   const command = tests.length
     ? `node --experimental-strip-types --no-warnings=ExperimentalWarning --test ${tests.map(shellQuote).join(' ')}`
     : 'node -e "process.exit(0)"'; /* no test reaches these files: every mutant survives, and is named */
@@ -273,11 +289,12 @@ export async function checkMutants({ base, answersText = '', root = ROOT, log = 
   const listed = spawnSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
   const testFiles = listed.stdout.split('\0').filter((f) => /\.test\.tsx?$/.test(f) && /^(?:engine|instances|web|supabase\/functions|e2e|tools)\//.test(f));
   const read = (f) => { try { return fs.readFileSync(path.join(root, f), 'utf8'); } catch { return null; } };
+  const prTests = changedTests(diff.stdout).filter((f) => read(f) != null);
 
   /* Which files go in which run, with the tests of that run. */
   const runs = { vitest: { files: [], tests: new Set() }, node: { files: [], tests: new Set() } };
   for (const c of changed) {
-    const r = testsReaching(c.file, testFiles, read);
+    const r = testsFor(c.file, testFiles, read, prTests);
     const into = [];
     if (r.vitest.length) into.push('vitest');
     if (r.node.length || !r.vitest.length) into.push('node');
@@ -285,7 +302,7 @@ export async function checkMutants({ base, answersText = '', root = ROOT, log = 
       runs[k].files.push(c);
       for (const t of r[k]) runs[k].tests.add(t);
     }
-    log(`  ${c.file}: ${r.vitest.length} vitest file(s), ${r.node.length} node test file(s) reach it`);
+    log(`  ${c.file}: ${r.vitest.length} vitest file(s), ${r.node.length} node test file(s) import it or are the PR's own`);
   }
 
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'check-mutants-'));

@@ -1,5 +1,5 @@
 /**
- * Tests for tools/check-mutants.mjs: the pure parts on literals (`changedLines`, `testsReaching`, `survivors`,
+ * Tests for tools/check-mutants.mjs: the pure parts on literals (`changedLines`, `testsFor`, `survivors`,
  * `answers`), then the real check, Stryker included, on a scratch git repository that holds tools/fixtures/mutants/ on
  * changed lines: a base commit without the module and a head commit that adds it with one test.
  *
@@ -14,7 +14,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { changedLines, testsReaching, survivors, answers, checkMutants, globEscape, mutateEntry, VITEST_ENV } from './check-mutants.mjs';
+import { changedLines, testsFor, changedTests, survivors, answers, checkMutants, globEscape, mutateEntry, VITEST_ENV } from './check-mutants.mjs';
 
 let pass = 0;
 const failures = [];
@@ -57,7 +57,17 @@ for (const f of ['engine/rules/a.test.ts', 'engine/ui/a.test.tsx', 'web/a.storie
 }
 check('changedLines of a diff with only deletions and a markdown file is empty', changedLines(hunk('docs/x.md', '@@ -1 +1 @@') + hunk('engine/a.ts', '@@ -4,3 +3,0 @@')).length === 0);
 
-/* ---- testsReaching ---- */
+/* ---- changedTests ---- */
+const ct = changedTests([
+  hunk('engine/rules/a.test.ts', '@@ -1 +1 @@'),
+  hunk('web/b.acceptance.test.tsx', '@@ -0,0 +1,4 @@'),
+  hunk('engine/rules/a.ts', '@@ -1 +1 @@'),
+  hunk('README.md', '@@ -1 +1 @@'),
+  `diff --git a/engine/old.test.ts b/engine/old.test.ts\ndeleted file mode 100644\n--- a/engine/old.test.ts\n+++ /dev/null\n@@ -1,3 +0,0 @@\n-a\n`,
+].join(''));
+check('changedTests lists the test files a diff adds or changes (acceptance ones too), and not a deleted test or a source file', JSON.stringify(ct.sort()) === '["engine/rules/a.test.ts","web/b.acceptance.test.tsx"]', JSON.stringify(ct));
+
+/* ---- testsFor ---- */
 const files = {
   'engine/a.ts': "export const a = 1;\n",
   'engine/mid.ts': "import { a } from './a.ts';\nexport const m = a;\n",
@@ -65,23 +75,26 @@ const files = {
   'engine/deep.test.ts': "import { m } from './top.ts';\n",
   'engine/self.test.ts': "import { a } from './a.js';\n",
   'engine/other.test.ts': "import { z } from './z.ts';\n",
-  'engine/ui/screen.test.tsx': "import { m } from '../mid.ts';\n",
+  'engine/ui/screen.test.tsx': "import { a } from '../a.ts';\n",
   'web/w.test.ts': "import { a } from '../engine/a.ts';\n",
-  'engine/dyn.test.ts': "const x = await import('./mid.ts');\n",
+  'engine/dyn.test.ts': "const x = await import('./a.ts');\n",
   'engine/z.ts': "export const z = 1;\n",
+  'engine/lib/index.ts': "export const l = 1;\n",
+  'engine/lib.test.ts': "import { l } from './lib';\n",
 };
 const read = (f) => files[f] ?? null;
 const tests = Object.keys(files).filter((f) => /\.test\.tsx?$/.test(f));
-const reach = testsReaching('engine/a.ts', tests, read);
-check('testsReaching follows an import two files deep (test -> top -> mid -> a), and a dynamic import, and a .js specifier for a .ts file',
-  ['engine/deep.test.ts', 'engine/self.test.ts', 'engine/dyn.test.ts'].every((f) => reach.node.includes(f)), JSON.stringify(reach));
-check('testsReaching leaves out a test that does not reach the file', !reach.node.includes('engine/other.test.ts') && !JSON.stringify(reach).includes('other.test'));
-check('testsReaching splits .test.tsx (and web/ .test.ts) into vitest\'s and the rest into node\'s', JSON.stringify(reach.vitest.sort()) === '["engine/ui/screen.test.tsx","web/w.test.ts"]' && reach.node.every((f) => f.endsWith('.test.ts') && !f.startsWith('web/')), JSON.stringify(reach));
-check('testsReaching of a file no test reaches is empty for both', (() => { const r = testsReaching('engine/z.ts', ['engine/deep.test.ts'], read); return r.node.length === 0 && r.vitest.length === 0; })());
-check('testsReaching survives an import cycle and a missing file', (() => {
-  const f = { 'engine/p.ts': "import './q.ts';\nimport './nope.ts';\n", 'engine/q.ts': "import './p.ts';\n", 'engine/c.test.ts': "import './p.ts';\n" };
-  return testsReaching('engine/q.ts', ['engine/c.test.ts'], (x) => f[x] ?? null).node.length === 1;
-})());
+const direct = testsFor('engine/a.ts', tests, read, []);
+check('testsFor includes the tests that import the file directly: static, dynamic and a .js specifier for a .ts file',
+  ['engine/self.test.ts', 'engine/dyn.test.ts'].every((f) => direct.node.includes(f)), JSON.stringify(direct));
+check('poison: testsFor leaves out a test two imports away (test -> top -> mid -> a), and one that imports something else', !JSON.stringify(direct).includes('deep.test') && !JSON.stringify(direct).includes('other.test'), JSON.stringify(direct));
+check('testsFor resolves a directory import to its index', testsFor('engine/lib/index.ts', tests, read, []).node.join() === 'engine/lib.test.ts');
+check('testsFor splits .test.tsx (and web/ .test.ts) into vitest\'s and the rest into node\'s', JSON.stringify(direct.vitest.slice().sort()) === '["engine/ui/screen.test.tsx","web/w.test.ts"]' && direct.node.every((f) => f.endsWith('.test.ts') && !f.startsWith('web/')), JSON.stringify(direct));
+const prOnly = testsFor('engine/z.ts', ['engine/deep.test.ts'], read, ['engine/new.acceptance.test.ts', 'web/new.test.tsx']);
+check('a test file the PR adds or changes is included even if it imports nothing related, split by runner', prOnly.node.join() === 'engine/new.acceptance.test.ts' && prOnly.vitest.join() === 'web/new.test.tsx', JSON.stringify(prOnly));
+check('a test that is both an importer and a PR test is listed once', testsFor('engine/a.ts', ['engine/self.test.ts'], read, ['engine/self.test.ts']).node.length === 1);
+check('testsFor of a file nothing imports, with no PR tests, is empty for both', (() => { const r = testsFor('engine/mid.ts', ['engine/other.test.ts'], read, []); return r.node.length === 0 && r.vitest.length === 0; })());
+check('testsFor survives a missing file', testsFor('engine/q.ts', ['engine/c.test.ts'], (x) => ({ 'engine/q.ts': '', 'engine/c.test.ts': "import './nope.ts';\nimport './q.ts';\n" })[x] ?? null, []).node.length === 1);
 
 /* ---- survivors ---- */
 const report = {
