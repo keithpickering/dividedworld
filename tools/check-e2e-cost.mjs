@@ -10,11 +10,13 @@
  * `listProblems(list)` too. A key string cannot show a title holding " › " (it reads as a
  * describe), so the check passes the list JSON as well as the keys, and the title is found there.
  *
- * It also returns a `report`, which is never a problem: a new spec has no timing until its own CI
- * run, and failing its PR for that would add a push for nothing. The report says what share of the
- * suite's estimated cost was priced by fallback (no test entry, and its spec has none) and the
+ * It also returns a `report`, whose unpriced share is never a problem: a new spec has no timing
+ * until its own CI run, and failing its PR for that would add a push for nothing. The report says
+ * what share of the suite's estimated cost was priced by fallback (no test entry, and its spec has none) and the
  * busiest shard's estimate at `shards`: its total over WORKERS, in minutes, against
- * BUDGET_MINUTES, with a line to add a shard number to web.yml's matrix when it is over.
+ * BUDGET_MINUTES, with a line to add a shard number to web.yml's matrix when it is over. Over the
+ * budget alone fails nothing; over HARD_MINUTES (which sits under playwright's 25-minute
+ * globalTimeout) the busiest shard is a problem, and the build fails.
  *
  * The CLI lists the suite (`playwright test --list --reporter=json`, read from stdout), reads
  * e2e/cost.json, and reads `shards` as the length of the e2e job's `shard` list in
@@ -26,7 +28,7 @@ import { createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
-import { SEP, keysOf, keyProblems, listProblems, price, pack, WORKERS, BUDGET_MINUTES } from './e2e-cost.mjs';
+import { SEP, keysOf, keyProblems, listProblems, price, pack, WORKERS, BUDGET_MINUTES, HARD_MINUTES } from './e2e-cost.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const isObject = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -84,6 +86,7 @@ export function problems({ manifest, keys, shards, list }) {
     `${keys.length} tests; ${shareText(share)} of the estimated cost is unpriced (priced by fallback)${share > 0 ? ': refresh e2e/cost.json from a CI run' : ''}`,
     `busiest shard at ${shards} shards: ${busiest.toFixed(1)} min of tests over ${WORKERS} workers, budget ${BUDGET_MINUTES} min`,
   ];
+  if (busiest > HARD_MINUTES) found.push(`the busiest e2e shard is estimated at ${busiest.toFixed(1)} min, over the hard line of ${HARD_MINUTES}: add a shard number to the e2e matrix in .github/workflows/web.yml`);
   if (busiest > BUDGET_MINUTES) lines.push(`over budget: add a shard number to the e2e matrix in .github/workflows/web.yml`);
   return { problems: found, report: { unpricedShare: share, busiestMinutes: busiest, lines } };
 }
