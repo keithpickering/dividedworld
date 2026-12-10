@@ -238,7 +238,7 @@ try {
     const t0 = Date.now();
     while (!fs.existsSync(pidFile) && Date.now() - t0 < 60_000) await new Promise((r) => setTimeout(r, 50));
     const hungPid = Number(fs.existsSync(pidFile) ? fs.readFileSync(pidFile, 'utf8') : 0);
-    cli.kill(sig);
+    cli.kill(/** @type {NodeJS.Signals} */ (sig));
     const done = await Promise.race([exited, new Promise((r) => setTimeout(() => r({ code: 'still running' }), 30_000))]);
     if (done.code === 'still running') { cli.kill('SIGKILL'); if (hungPid) try { process.kill(hungPid, 'SIGKILL'); } catch { /* gone */ } }
     await new Promise((r) => setTimeout(r, 300));

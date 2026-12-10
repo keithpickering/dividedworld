@@ -149,7 +149,7 @@ export function testsFor(file, testFiles, read, prTests) {
 /**
  * Stryker's JSON report (mutation-testing-report schema): each mutant that Survived or had NoCoverage, as `path:line:column mutator` (the start of the mutated code, so two mutants
  * of one mutator on one line are two survivors, and one answer cannot hide the other).
- * @param {{ files?: Record<string, { mutants?: { mutatorName: string, status: string, location: { start: { line: number } } }[] }> }} report
+ * @param {{ files?: Record<string, { mutants?: { mutatorName: string, status: string, location: { start: { line: number, column: number } } }[] }> }} report
  * @returns {string[]}
  */
 export function survivors(report) {
