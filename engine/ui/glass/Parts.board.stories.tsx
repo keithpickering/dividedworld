@@ -4,7 +4,7 @@
  * lead goes under its title, and what is lit (hover, focus or press a control) and a control over art. Each is shown on the Main layout and, at 390 wide, on the Phone one;
  * narrow the canvas to watch the row break between controls and the lead drop under the title.
  *
- * What the parts gained (the glass screens plan, Task 1): a `ready` and a `salty` tone on a button, toggles and a Choice, a solid pane over art, what was
+ * What the parts gained (the glass screens plan, Task 1): a `ready` and a `salty` tone on a primary, toggles and a Choice, a solid pane over art, what was
  * just earned (`.kb-glass-earned`), an icon's keyline, a scrim that blurs, and a row of a label and its control.
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
@@ -59,7 +59,7 @@ function TabsAndTags() {
   );
 }
 
-/** A tone on each kind, toggles, a Choice, and the three base classes: the earned bloom, the keyline and the scrim. */
+/** A tone on a primary, toggles, a Choice, and the three base classes: the earned bloom, the keyline and the scrim. */
 function Gains() {
   const [filter, setFilter] = useState('all');
   const [show, setShow] = useState('mine');
@@ -67,8 +67,8 @@ function Gains() {
     <>
       {SIZES.map((size) => (
         <ButtonRow key={`tone-${size}`}>
-          {KINDS.map((kind) => <GlassButton key={`ready-${kind}`} kind={kind} size={size} tone="ready">ready {kind} {size}</GlassButton>)}
-          {KINDS.map((kind) => <GlassButton key={`salty-${kind}`} kind={kind} size={size} tone="salty">salty {kind} {size}</GlassButton>)}
+          <GlassButton kind="primary" size={size} tone="ready">ready primary {size}</GlassButton>
+          <GlassButton kind="primary" size={size} tone="salty">salty primary {size}</GlassButton>
           <GlassButton kind="primary" size={size} tone="ready" disabled>Disabled ready {size}</GlassButton>
           <GlassButton kind="primary" size={size} tone="salty" disabled>Disabled salty {size}</GlassButton>
         </ButtonRow>

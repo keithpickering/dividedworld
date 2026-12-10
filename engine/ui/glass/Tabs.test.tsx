@@ -388,7 +388,10 @@ describe('the tabs\' drawing (tabs.css)', () => {
     expect(bar['inset-inline']).toBe('0');
     expect(bar['bottom']).toBe('0');
     const down = declsOf(css, ".kb-tabs[data-kb-direction='down'] > .kb-glass-tab > .kb-glass-tab-bar");
-    expect(down).toMatchObject({ width: '4px', height: 'auto', 'inset-block': '0', 'inset-inline': '0 auto' });
+    /* One rule draws the column's bar, for a tab list's tabs and a Choice's faces alike, as wide as the glass's side line. */
+    expect(down).toMatchObject({ width: 'var(--kb-glass-line-side)', height: 'auto', 'inset-block': '0', 'inset-inline': '0 auto' });
+    expect(declsOf(css, ".kb-glass-choice[data-kb-direction='down'] .kb-glass-tab > .kb-glass-tab-bar")).toEqual(down);
+    expect(css.match(/inset-inline: 0 auto/gu)).toHaveLength(1);
   });
 
   test('in forced colors the bar is the system highlight, never the author\'s color, which would be dropped', () => {
@@ -480,6 +483,20 @@ describe('as="toggles" (the glass screens plan, Task 1)', () => {
     screen.getByRole('button', { name: 'Mine' }).focus();
     await userEvent.keyboard('{Enter}');
     expect(onSelect).toHaveBeenLastCalledWith('mine');
+  });
+
+  test('an item that has `to` is still a button: no link, no href, and a press only calls onSelect', async () => {
+    const onSelect = vi.fn();
+    const items: readonly TabItem[] = [{ id: 'all', label: 'All', to: '/characters' }, { id: 'mine', label: 'Mine', to: '/characters?mine' }];
+    renderInWorld(<Tabs as="toggles" label="Characters" items={items} current="all" onSelect={onSelect} />, { path: '/start' });
+    expect(screen.queryByRole('link')).toBeNull();
+    const buttons = screen.getAllByRole('button');
+    expect(buttons.map((b) => b.tagName)).toEqual(['BUTTON', 'BUTTON']);
+    expect(buttons.map((b) => b.hasAttribute('href'))).toEqual([false, false]);
+    await userEvent.click(screen.getByRole('button', { name: 'Mine' }));
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(onSelect).toHaveBeenLastCalledWith('mine');
+    expect(window.location.pathname).toBe('/start');
   });
 
   test('where no item is current, none is pressed', () => {

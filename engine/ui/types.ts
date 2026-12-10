@@ -543,11 +543,11 @@ export interface GlassMotion {
   readonly snappy?: Partial<FeelTokens>;
 }
 
-/** The glass: an instance's look for everything outside the board, as data (docs/plans/2026-10-30-glass-to-the-boards-plan.md, sections 4 to 6). */
 /** The glass's five strengths and four line weights, by name and in rising order (the glass screens plan, "The tokens"). */
 export type GlassStrength = 'faint' | 'soft' | 'mid' | 'strong' | 'dense';
 export type GlassLine = 'edge' | 'frame' | 'mark' | 'side';
 
+/** The glass: an instance's look for everything outside the board, as data (docs/plans/2026-10-30-glass-to-the-boards-plan.md, sections 4 to 6). */
 export interface GlassTheme {
   /** Standard and high contrast: the same tokens, each with its tags, the high key's values reaching 7:1. */
   readonly keys: { readonly standard: GlassKey; readonly high: GlassKey };

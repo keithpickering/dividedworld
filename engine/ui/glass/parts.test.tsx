@@ -513,6 +513,18 @@ describe('a control at rest and lit', () => {
    * Every `:hover` selector of the lit state stands inside `@media (hover: hover)`, and says what the keys' rule says: a touch screen keeps :hover
    * on what was last tapped, and that control is not "what the next press does".
    */
+  /* A Choice's key focus is on its hidden input, so the lit state the keys give a face is written for the face beside the focused input (Choice.tsx). */
+  test('a Choice face is lit under the keys by the input that holds the focus, in every key the lit state is drawn in', () => {
+    const FOCUS = '.kb-glass-choice input:focus-visible + .kb-glass-lit';
+    expect(declsOf(css, FOCUS)['color']).toBe('var(--kb-glass-ink-neon)');
+    expect(declsOf(css, `${FOCUS}::before`)['background']).toBe(declsOf(css, `${LIT}::before`)['background']);
+    expect(declsOf(css, `${FOCUS}::after`)['filter']).toBe('blur(12px)');
+    expect(declsOf(css, `:root[data-kb-contrast='high'] ${FOCUS}`)['background']).toBe('var(--kb-glass-neon)');
+    expect(css).toMatch(/:root\[data-kb-contrast='high'\] \.kb-glass-choice input:focus-visible \+ \.kb-glass-lit::after\s*\{[^}]*display:\s*none/u);
+    expect(FORCED.join('\n')).toMatch(/\.kb-glass-choice input:focus-visible \+ \.kb-glass-lit\s*\{[^}]*background: Highlight !important/u);
+    expect(FORCED.join('\n')).toContain(`${FOCUS} > .kb-glass-tab-bar`);
+  });
+
   test('the pointer lights a control only on a device that hovers, with the same fill as the keys', () => {
     const raw = fs.readFileSync(path.join(here, 'parts.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     const stack: string[] = [];
@@ -835,7 +847,7 @@ describe('a button\'s tone (the glass screens plan, Task 1)', () => {
   const rest = (tone: string) => declsOf(css, `.kb-glass-button[data-kb-kind='primary'][data-kb-tone='${tone}']${ALIVE}`);
 
   test('the tone is the mark on the control, and none is the neon\'s: no mark', () => {
-    renderInWorld(<><GlassButton kind="primary" tone="salty">Spend</GlassButton><GlassButton kind="primary" tone="ready">Claim</GlassButton><GlassButton kind="primary">Plain</GlassButton><GlassButton to="/log" tone="ready">Go</GlassButton></>);
+    renderInWorld(<><GlassButton kind="primary" tone="salty">Spend</GlassButton><GlassButton kind="primary" tone="ready">Claim</GlassButton><GlassButton kind="primary">Plain</GlassButton><GlassButton to="/log" kind="primary" tone="ready">Go</GlassButton></>);
     expect(screen.getByRole('button', { name: 'Spend' })).toHaveAttribute('data-kb-tone', 'salty');
     expect(screen.getByRole('button', { name: 'Claim' })).toHaveAttribute('data-kb-tone', 'ready');
     expect(screen.getByRole('button', { name: 'Plain' })).not.toHaveAttribute('data-kb-tone');
@@ -859,41 +871,50 @@ describe('a button\'s tone (the glass screens plan, Task 1)', () => {
     expect(ready['--kb-control-border']).toBe('2px');
   });
 
-  test('lit, a ready control takes the gold fill with the light\'s shine, the gold ink and the gold bloom; a salty one its own', () => {
-    for (const [tone, hi, lo, ink, bloom] of [
-      ['ready', '--kb-glass-lit-ready-hi', '--kb-glass-lit-ready-lo', '--kb-glass-ink-ready', '--kb-glass-bloom-ready'],
-      ['salty', '--kb-glass-lit-salty-hi', '--kb-glass-lit-salty-lo', '--kb-glass-ink-salty', '--kb-glass-bloom-salty'],
-    ] as const) {
-      const BUTTON = `.kb-glass-button[data-kb-tone='${tone}']:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face]))`;
-      const KEYS = `${BUTTON}:is(:focus-visible, :active)`;
-      const fill = declsOf(css, `${KEYS}::before`)['background'];
-      expect(fill, `${tone} fill`).toMatch(/radial-gradient\(circle at var\(--kb-light-x, [^)]+\) var\(--kb-light-y, [^)]+\), var\(--kb-glass-lit-shine\)/);
-      expect(fill).toContain(`var(${hi})`);
-      expect(fill).toContain(`var(${lo})`);
-      expect(declsOf(css, KEYS)['color'], `${tone} ink`).toBe(`var(${ink})`);
-      expect(declsOf(css, `${KEYS}::after`)['background'], `${tone} bloom`).toBe(`var(${bloom})`);
-      /* A tile or a slot lights in its tone through `data-kb-tone` on itself. */
-      const LIT = `.kb-glass-lit[data-kb-tone='${tone}']:is(:focus-visible, :active)`;
-      expect(declsOf(css, `${LIT}::before`)['background']).toBe(fill);
-      expect(declsOf(css, LIT)['color']).toBe(`var(${ink})`);
-      expect(declsOf(css, `${LIT}::after`)['background']).toBe(`var(${bloom})`);
+  test('each tone sets its lit colors once, as properties on the mark, and the lit rules read only those', () => {
+    const TONES = {
+      ready: { '--kb-tone-hi': '--kb-glass-lit-ready-hi', '--kb-tone-fill': '--kb-glass-ready', '--kb-tone-lo': '--kb-glass-lit-ready-lo', '--kb-tone-ink': '--kb-glass-ink-ready', '--kb-tone-bloom': '--kb-glass-bloom-ready' },
+      salty: { '--kb-tone-hi': '--kb-glass-lit-salty-hi', '--kb-tone-fill': '--kb-glass-salty', '--kb-tone-lo': '--kb-glass-lit-salty-lo', '--kb-tone-ink': '--kb-glass-ink-salty', '--kb-tone-bloom': '--kb-glass-bloom-salty' },
+    } as const;
+    for (const [tone, props] of Object.entries(TONES)) {
+      const set = declsOf(css, `[data-kb-tone='${tone}']`);
+      for (const [prop, token] of Object.entries(props)) expect(set[prop], `${tone} ${prop}`).toBe(`var(${token})`);
     }
+    /* One set of lit rules for both tones: no rule of the sheet names a tone's own lit, bloom or ink token (Salty's ink is also the resting fill's), outside the two property blocks. */
+    const rules = css.replace(/\[data-kb-tone='(?:ready|salty)'\]\s*\{[^}]*\}/gu, '');
+    expect(rules).not.toMatch(/--kb-glass-(?:lit|bloom)-(?:ready|salty)|--kb-glass-ink-ready/u);
+  });
+
+  test('lit, a tone takes its fill with the light\'s shine, its ink and its bloom; the rule outranks the neon\'s, and a tile or a slot lights in its tone', () => {
+    const TONED = ":is([data-kb-tone='ready'], [data-kb-tone='salty'])";
+    const BUTTON = `.kb-glass-button${TONED}:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face]))`;
+    const KEYS = `${BUTTON}:is(:focus-visible, :active)`;
+    const fill = declsOf(css, `${KEYS}::before`)['background'];
+    expect(fill).toMatch(/radial-gradient\(circle at var\(--kb-light-x, [^)]+\) var\(--kb-light-y, [^)]+\), var\(--kb-glass-lit-shine\)/);
+    expect(fill).toContain('linear-gradient(var(--kb-tone-hi), var(--kb-tone-fill), var(--kb-tone-lo))');
+    expect(declsOf(css, KEYS)['color']).toBe('var(--kb-tone-ink)');
+    expect(declsOf(css, `${KEYS}::after`)['background']).toBe('var(--kb-tone-bloom)');
+    const LIT = `.kb-glass-lit${TONED}:is(:focus-visible, :active)`;
+    expect(declsOf(css, `${LIT}::before`)['background']).toBe(fill);
+    expect(declsOf(css, LIT)['color']).toBe('var(--kb-tone-ink)');
+    expect(declsOf(css, `${LIT}::after`)['background']).toBe('var(--kb-tone-bloom)');
+    /* Pressed is brighter by a step, in the tone's colors; the high key is the tone's plain fill. */
+    expect(declsOf(css, `${BUTTON}:active::before`)['background']).toContain('color-mix(in srgb, var(--kb-tone-fill) 72%, var(--kb-glass-text-hi))');
+    expect(declsOf(css, `:root[data-kb-contrast='high'] ${KEYS}`)['background']).toBe('var(--kb-tone-fill)');
   });
 
   test('the pointer lights a tone only where the device hovers, as it lights the neon', () => {
     const raw = fs.readFileSync(path.join(here, 'parts.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-    for (const tone of ['ready', 'salty']) {
-      const hover = `.kb-glass-lit[data-kb-tone='${tone}']:is(:hover)::before`;
-      const at = raw.indexOf(hover);
-      expect(at, `a ${tone} hover rule`).toBeGreaterThan(-1);
-      const before = raw.slice(0, at);
-      const media = before.lastIndexOf('@media (hover: hover)');
-      expect(media).toBeGreaterThan(-1);
-      expect(before.slice(media).split('{').length - before.slice(media).split('}').length, 'inside the media block').toBeGreaterThan(0);
-    }
+    const hover = ".kb-glass-lit:is([data-kb-tone='ready'], [data-kb-tone='salty']):is(:hover)::before";
+    const at = raw.indexOf(hover);
+    expect(at, 'a tone hover rule').toBeGreaterThan(-1);
+    const before = raw.slice(0, at);
+    const media = before.lastIndexOf('@media (hover: hover)');
+    expect(media).toBeGreaterThan(-1);
+    expect(before.slice(media).split('{').length - before.slice(media).split('}').length, 'inside the media block').toBeGreaterThan(0);
   });
 
-  test('the tones\' tokens have plain defaults, and a lit fill is held to its ink by the guard\'s lists', () => {
+  test('tokens.css declares every bloom and lit-fill token the tones\' lit rules read', () => {
     const tokens = sheet('tokens.css');
     for (const name of ['--kb-glass-bloom-salty', '--kb-glass-bloom-ready', '--kb-glass-lit-salty-hi', '--kb-glass-lit-salty-lo', '--kb-glass-lit-ready-hi', '--kb-glass-lit-ready-lo']) expect(tokens, name).toContain(`${name}:`);
   });

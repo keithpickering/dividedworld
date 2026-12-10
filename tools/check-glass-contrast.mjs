@@ -652,10 +652,10 @@ const isText = (token) => textTags(token).length > 0;
 /** The fonts of a glass that a role's face names (family, weight, upright). */
 const fontFor = (glass, size) => (glass.fonts ?? []).find((f) => f.family === size.family && f.weight === size.weight && f.style === 'normal');
 
-/** The ten type roles, the engine's closed list (GlassRole, engine/ui/types.ts). */
 /** The glass's five strengths (percent a color is mixed at) and four line weights (pixels), in rising order (the glass screens plan, "The tokens"). */
 const STRENGTHS = ['faint', 'soft', 'mid', 'strong', 'dense'];
 const LINES = ['edge', 'frame', 'mark', 'side'];
+/** The ten type roles, the engine's closed list (GlassRole, engine/ui/types.ts). */
 const TYPE_ROLES = ['display', 'headline', 'heading', 'subhead', 'title', 'lead', 'read', 'body', 'label', 'eyebrow'];
 /** The first family a key's `--kb-glass-font-<face>` names, or undefined. */
 const faceFamily = (key, face) => /^\s*(?:"([^"]+)"|'([^']+)'|([^,\s][^,]*))/.exec(key?.[`--kb-glass-font-${face}`]?.value ?? '')?.slice(1).find(Boolean)?.trim();

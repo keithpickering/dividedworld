@@ -65,9 +65,8 @@ type Fade = 'none' | 'start' | 'end' | 'both';
 /** How wide the edge fade is where the stylesheet gives none (tabs.css names it once, `--kb-tabs-fade`). */
 const FADE_PX = 40;
 
-function Tab({ item, role, form, mark, current, rove, base, onSelect, onKeyDown, activators }: {
+function Tab({ item, form, mark, current, rove, base, onSelect, onKeyDown, activators }: {
   readonly item: TabItem;
-  readonly role: 'tab' | undefined;
   readonly form: 'tablist' | 'nav' | 'toggles';
   readonly mark: 'page' | 'location';
   readonly current: boolean;
@@ -77,12 +76,16 @@ function Tab({ item, role, form, mark, current, rove, base, onSelect, onKeyDown,
   readonly onKeyDown: ((e: KeyboardEvent<HTMLElement>, id: string) => void) | undefined;
   readonly activators: { readonly current: Map<string, () => void> };
 }) {
+  /* A tab list's tabs are `role="tab"`; a nav's links and a toggle group's buttons have no role of their own. */
+  const tab = form === 'tablist';
   const to = form === 'toggles' ? undefined : item.to;
   const link = to !== undefined;
   const navigate = useNavigate();
   const { source, pending } = usePendingControl(link);
   /* What choosing this tab does, whoever chose it: a key (Tabs) and a press (below) both tell the caller, and a link tab's load waits as a pressed one does. */
   useLayoutEffect(() => {
+    /* Only a tab list's keys choose a tab; a nav and a toggle group have none, so they register nothing. */
+    if (!tab) return undefined;
     activators.current.set(item.id, () => {
       if (pending) return;
       onSelect?.(item.id);
@@ -93,8 +96,8 @@ function Tab({ item, role, form, mark, current, rove, base, onSelect, onKeyDown,
   const marks = {
     className: 'kb-glass-tab kb-glass-lit kb-glass-skew',
     'data-kb-tab': item.id,
-    ...(role === 'tab'
-      ? { role, 'aria-selected': current, tabIndex: rove ? 0 : -1, ...(base !== undefined ? { id: tabsTabId(base, item.id), ...(current ? { 'aria-controls': tabsPanelId(base) } : {}) } : {}) }
+    ...(tab
+      ? { role: 'tab' as const, 'aria-selected': current, tabIndex: rove ? 0 : -1, ...(base !== undefined ? { id: tabsTabId(base, item.id), ...(current ? { 'aria-controls': tabsPanelId(base) } : {}) } : {}) }
       : form === 'toggles' ? { 'aria-pressed': current }
       : { 'aria-current': current ? mark : undefined }),
     ...(pending ? { 'aria-busy': true as const, 'data-kb-pending': '' } : {}),
@@ -111,7 +114,7 @@ function Tab({ item, role, form, mark, current, rove, base, onSelect, onKeyDown,
       if (pending) { e.preventDefault(); return; }
       onSelect?.(item.id);
     };
-    return <Link {...marks} to={to} source={source} replace={role === 'tab' ? true : undefined} onClick={press}>{face}</Link>;
+    return <Link {...marks} to={to} source={source} replace={tab ? true : undefined} onClick={press}>{face}</Link>;
   }
   return <button type="button" {...marks} onClick={() => onSelect?.(item.id)}>{face}</button>;
 }
@@ -207,7 +210,7 @@ export function Tabs({ as, label, direction = 'across', items, current, onSelect
   }, [read, made]);
 
   const drawn = items.map((item) => (
-    <Tab key={item.id} item={item} role={tablist ? 'tab' : undefined} form={as} mark={mark} current={item.id === current} rove={item.id === rovingAt} base={id} onSelect={onSelect} onKeyDown={tablist ? keys : undefined} activators={activators} />
+    <Tab key={item.id} item={item} form={as} mark={mark} current={item.id === current} rove={item.id === rovingAt} base={id} onSelect={onSelect} onKeyDown={tablist ? keys : undefined} activators={activators} />
   ));
   const cls = `kb-tabs${className ? ` ${className}` : ''}`;
   if (as === 'toggles') return <div ref={row} role="group" aria-label={label} className={cls} data-kb-direction={direction} data-kb-fade={fade}>{drawn}</div>;

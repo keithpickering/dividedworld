@@ -103,10 +103,11 @@
   background: currentColor;
   pointer-events: none;
 }
-.kb-tabs[data-kb-direction='down'] > .kb-glass-tab > .kb-glass-tab-bar {
+.kb-tabs[data-kb-direction='down'] > .kb-glass-tab > .kb-glass-tab-bar,
+.kb-glass-choice[data-kb-direction='down'] .kb-glass-tab > .kb-glass-tab-bar {
   inset-block: 0;
   inset-inline: 0 auto;
-  width: 4px;
+  width: var(--kb-glass-line-side);
   height: auto;
 }
 
@@ -151,12 +152,6 @@
 }
 :where(.kb-glass-choice input:checked + .kb-glass-tab) {
   color: var(--kb-glass-neon-text);
-}
-.kb-glass-choice[data-kb-direction='down'] .kb-glass-tab > .kb-glass-tab-bar {
-  inset-block: 0;
-  inset-inline: 0 auto;
-  width: var(--kb-glass-line-side);
-  height: auto;
 }
 .kb-glass-choice-hint {
   font: var(--kb-glass-type-label);

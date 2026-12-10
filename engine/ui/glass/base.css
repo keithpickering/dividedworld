@@ -394,20 +394,12 @@
   clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, var(--kb-border) var(--kb-border), calc(100% - var(--kb-border)) var(--kb-border), calc(100% - var(--kb-border)) calc(100% - var(--kb-border)), var(--kb-border) calc(100% - var(--kb-border)));
 }
 
-/* Where the browser cannot blur the face is the kind's solid fill, with the light still on it and no filter. */
-:root[data-kb-pane-solid] .kb-glass-pane-face {
-  background:
-    radial-gradient(circle at var(--kb-light-x, 70%) var(--kb-light-y, 40%), var(--kb-pane-light), transparent 360px),
-    linear-gradient(var(--kb-pane-solid), var(--kb-pane-solid));
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-
 /*
- * A solid pane (`solid` on Pane.tsx, `data-kb-solid`): the face is the kind's solid fill, with the light still on it and no filter, for a pane that stands
- * over something that is not air (the glass language design, section 5: a pane's backdrop is the air and nothing else). Its edge and its cut are a pane's.
- * A solid pane's text is judged by the guards on the kind's `solidWorst` (tools/check-glass-contrast.mjs).
+ * Where the browser cannot blur, the face is the kind's solid fill, with the light still on it and no filter. A solid pane (`solid` on Pane.tsx, `data-kb-solid`)
+ * takes the same face for a pane that stands over something that is not air (the glass language design, section 5: a pane's backdrop is the air and nothing else);
+ * its edge and its cut are a pane's. A solid pane's text is judged by the guards on the kind's `solidWorst` (tools/check-glass-contrast.mjs).
  */
+:root[data-kb-pane-solid] .kb-glass-pane-face,
 .kb-glass-pane[data-kb-solid] > .kb-glass-pane-face {
   background:
     radial-gradient(circle at var(--kb-light-x, 70%) var(--kb-light-y, 40%), var(--kb-pane-light), transparent 360px),

@@ -44,6 +44,19 @@ describe('Choice', () => {
     expect(onChange).toHaveBeenLastCalledWith('none');
   });
 
+  test('with no value, no radio is checked', () => {
+    renderInWorld(<Choice label="Show" options={OPTIONS} value={null} onChange={() => {}} />);
+    expect(screen.getAllByRole('radio').map((r) => (r as HTMLInputElement).checked)).toEqual([false, false, false]);
+    expect(document.querySelector('.kb-glass-tab-bar')).toBeNull();
+  });
+
+  test('a press on the option already chosen does not call onChange', async () => {
+    const onChange = vi.fn();
+    renderInWorld(<Choice label="Show" options={OPTIONS} value="mine" onChange={onChange} />);
+    await userEvent.click(screen.getByRole('radio', { name: /Mine/u }).parentElement!);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   test('the arrow keys are the radios\' own: they choose the next, and call onChange with it', async () => {
     const onChange = vi.fn();
     renderInWorld(<Choice label="Show" options={OPTIONS} value="all" onChange={onChange} />);
