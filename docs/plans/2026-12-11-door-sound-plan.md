@@ -42,7 +42,7 @@ Model: sonnet
   `interfaceSound` into its own record.
 - The comments on `SoundStage`, `stageSound` and the module say what changed and why (the door's design, section 2).
 
-Boundary: engine/ui/audio/sound.ts
+Boundary: engine/ui/audio/sound.ts, engine/ui/audio/mixer.ts
 
 Spec: `createSound(deps)` with `deps` the test's own `MixerDeps`: `makeContext` returns a fake `AudioContextLike` whose
 `resume` resolves (or rejects, where a row says so), whose `state` is `'suspended'` until `resume` resolves and
@@ -61,8 +61,8 @@ heard" means it resolves null. Each test calls `page.dispose()`.
 | `page.onUnlock(fn)` then a gesture, settled | `fn` called once; a second gesture calls it no more |
 | `page.onUnlock(fn)`, then its returned stop, then a gesture | `fn` never called |
 | `stageSound({ gameSound: 'on', interfaceSound: 'on' })` with no preference, unlocked | game and interface both heard |
-| `stageSound({ gameSound: 'on', interfaceSound: 'off' })` with no preference, unlocked | game heard, interface not |
-| `stageSound({ gameSound: 'on' })` with no preference, unlocked | game heard, interface not |
+| `stageSound({ gameSound: 'on', interfaceSound: 'off' })` with no preference, unlocked | game heard, interface not (`[holds]`) |
+| `stageSound({ gameSound: 'on' })` with no preference, unlocked | game heard, interface not (`[holds]`) |
 | preference `{ gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80 }`, then `stageSound({ gameSound: 'on', interfaceSound: 'on' })`, unlocked | both heard; after the stage's release, neither |
 | preference with `interfaceSound: 'on'`, then `stageSound({ gameSound: 'off' })`, unlocked | interface heard, game not (`[holds]`) |
 | preference with `interfaceSound: 'on'`, then `stageSound({ gameSound: 'on', interfaceSound: 'off' })`, unlocked | game heard, interface not |
@@ -72,6 +72,9 @@ And `useSoundUnlocked()`, rendered in a component after `resetSound(deps)` with 
 gesture, settled (inside `act`), it reads `true`.
 
 Acceptance: `engine/ui/audio/sound.door-sound.acceptance.test.tsx`
+
+The pack carries stub patches for `sound.ts` and `useGameSound.ts` (the new names, typed, unbuilt) so the laid tests
+typecheck; the build replaces them.
 
 ## Task 2. The door's one switch, shown as heard, and the Lens's toggle on it
 
@@ -98,7 +101,7 @@ for `Game sounds`, which still holds signed in).
   the staged thread, inside `StagedCtx.Provider`. The comments on `SoundToggle` and at the top of the file say the
   button shows what is heard, and why (the door's design, section 2).
 
-Boundary: engine/ui/front-door/FrontDoor.tsx, engine/ui/audio/useGameSound.ts, engine/ui/audio/sound.ts, engine/ui/test-world.tsx, engine/ui/cards/types.ts
+Boundary: engine/ui/front-door/FrontDoor.tsx, engine/ui/audio/useGameSound.ts, engine/ui/audio/sound.ts, engine/ui/test-world.tsx, engine/ui/cards/types.ts, engine/ui/audio/mixer.ts
 
 Spec: `renderInWorld(<FrontDoor />, { cards, sounds })` (signed out, the test instance's front door), after
 `resetSound(deps)` with fakes as in Task 1 (a `resume` that resolves and a `state` that reads `'running'` once it has).
