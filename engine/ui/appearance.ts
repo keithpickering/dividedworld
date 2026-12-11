@@ -108,8 +108,16 @@ export function stageEffects(value: 'standard' | 'bright', doc: Document = docum
   };
 }
 
+/** The look the address names, or null when it names none. `search` is a location's search, with or without its `?`. */
+export function addressPreference(_search: string): AppearancePreference | null {
+  throw new Error('addressPreference: not built');
+}
+
 /** Puts an appearance on the page: one theme link, swapped in place, and the override attributes. */
-export function applyAppearance(doc: Document, pref: AppearancePreference, themes: readonly ThemeOption[], glass?: GlassTheme): Appearance {
+export function applyAppearance(
+  doc: Document, pref: AppearancePreference, themes: readonly ThemeOption[], glass?: GlassTheme,
+  _options?: { readonly remember?: boolean },
+): Appearance {
   const a = resolveAppearance(pref, themes);
   let link = doc.querySelector<HTMLLinkElement>('link#kb-theme');
   if (!link) {
