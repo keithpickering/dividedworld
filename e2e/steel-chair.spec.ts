@@ -93,6 +93,19 @@ const area = (page: Page) => page.locator('.kb-act-main:has(.dw-chair)').first()
 const chairs = (page: Page) => area(page).locator('.dw-chair-group');
 const dents = (page: Page) => area(page).locator('.dw-chair-dents .dw-chair-dent');
 
+/**
+ * Brings the content area to the middle of the part of the window nothing covers (the root's scroll padding at the top, the HUD at the foot), so the post is framed
+ * (engine/ui/cards/framed.ts) and a run starts: a post centered in the whole window can sit part under the HUD on a short one.
+ */
+const frameArea = (page: Page) => area(page).evaluate((el) => {
+  el.scrollIntoView({ block: 'center' });
+  const root = document.documentElement;
+  const top = Number.parseFloat(getComputedStyle(root).scrollPaddingTop) || 0;
+  const hud = Number.parseFloat(root.style.getPropertyValue('--kb-hud-measured')) || 0;
+  const r = el.getBoundingClientRect();
+  window.scrollBy(0, (r.top + r.bottom) / 2 - (top + window.innerHeight - hud) / 2);
+});
+
 /** Opens a story with its pinned seeds, the post in view, and starts counting the frames the page asks for. */
 async function open(page: Page, name: Story, size = { width: 1280, height: 760 }, seeds: readonly number[] = SEEDS[name]) {
   await page.setViewportSize(size);
@@ -105,7 +118,8 @@ async function open(page: Page, name: Story, size = { width: 1280, height: 760 }
   await page.goto(withSeeds(STORY(name), seeds));
   await expect(page.locator('.dw-chair').first(), `the card's chunk loaded and drew its first chair within ${CARD_LOADS_MS / 1000} s`).toBeAttached({ timeout: CARD_LOADS_MS });
   await page.evaluate(() => document.fonts.ready);
-  await area(page).scrollIntoViewIfNeeded();
+  /* The content area fully in view: a run starts once the post is framed, not as it scrolls in. */
+  await frameArea(page);
 }
 
 /**
@@ -312,8 +326,7 @@ test('scrolling the post out of view and back runs it again, the dent in another
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await expect(chairs(page)).toHaveCount(0);
   await expect(dents(page)).toHaveCount(0);
-  await area(page).scrollIntoViewIfNeeded();
-  await area(page).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await frameArea(page);
   await atRest(page, 1);
   await expect(dents(page)).toHaveCount(1);
   expect(await dentAt(page), 'the dent\'s place').not.toBe(first);
@@ -559,7 +572,7 @@ async function loadWith(page: Page, name: Story, seed: number) {
   await page.goto(withSeeds(STORY(name), [seed]));
   await expect(page.locator('.dw-chair').first()).toBeAttached();
   await page.evaluate(() => document.fonts.ready);
-  await area(page).scrollIntoViewIfNeeded();
+  await frameArea(page);
   /* The pose was found on the scan's layout; on another one it says nothing. */
   const scanned = scanLayouts.get(page);
   if (scanned) expect(await layoutOf(page), 'the animated load has the layout the scan found the seed on (content area and words)').toEqual(scanned);
@@ -594,7 +607,7 @@ async function findSeed(
     if (Date.now() > deadline) throw new Error(`no seed from ${after + 1} to ${seed} (${tried} tried in ${budgetMs} ms) makes the pose "${name}" asks for on this layout`);
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     await expect(chairs(page)).toHaveCount(0);
-    await area(page).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await frameArea(page);
   }
 }
 
