@@ -249,7 +249,7 @@ describe('Divided World\'s cards in the guide, in the glass\'s words about setti
   test('Card Collector names the one card it catches, from the cards cast on a post at or below its rarity, and takes it; it pays nothing', () => {
     const t = face('card-collector');
     expect(t.describe).toMatch(/you take it into your hand/u);
-    expect(t.summary).toMatch(/takes it into your hand/u);
+    expect(t.summary).toMatch(/takes it into the card's player's hand/u);
     expect(t.describe).toMatch(/the one card it catches, from the cards cast on a post, uncommon or commoner/u);
     for (const text of [t.describe, t.summary]) expect(text).not.toMatch(/pays you|what it cost|wallet|what the caster paid/u);
   });
@@ -283,7 +283,7 @@ describe('Divided World\'s cards in the guide, in the glass\'s words about setti
     expect(ui.Effect).toBeUndefined();
     expect(ui.art.tagline).toBe('Reply right under a post.');
     expect([ui.art.color, ui.art.ink]).toEqual(['#d24a2c', '#0d0301']);
-    expect(t.summary).toBe('Posts your reply right under a post, where it stays however long the thread grows.');
+    expect(t.summary).toBe('Posts a reply right under a post, where it stays however long the thread grows.');
     expect(ui.status).toBe('A reply cut in under it');
     expect(ui.hint).toBe('A Line Cutter: the reply under this post was written later and cut in line.');
     expect(ui.logPlay?.({}, {})).toBe('It put a reply right under the post.');
@@ -378,7 +378,7 @@ describe('Required Reading\'s face and sheet', () => {
     expect(entry!.art.color).toBe('#2ee6ff');
     expect(entry!.art.ink).toBe('#03141a');
     expect(entry!.art.tagline).toBe('Earn more from calm praise on a post.');
-    expect(entry!.summary).toBe('Used on your post. For a week, each calm positive vote on it pays a vote more.');
+    expect(entry!.summary).toBe("Used on one of its player's own posts. For a week, each calm positive vote on it pays a vote more.");
     expect(entry!.status).toBe('Paid more for calm positive votes');
     expect(entry!.describe(instance.settings)).toBe(
       'A Sweet card, common, used on one of your own posts. For a week, each calm positive vote on that post pays its author a vote more, whatever their class makes of it, and then it stops by itself. It counts votes from players who first react to a post while it is up. A post carries one at a time. It costs nothing more to use.',
@@ -676,7 +676,7 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
     expect(ui.art.color).toBe('#d24a2c');
     expect(ui.art.ink).toBe('#0d0301');
     expect(ui.art.tagline).toBe('Give a post a studio audience.');
-    expect(ui.summary).toBe('Cues a studio audience to laugh, cheer or boo at the words you choose, wherever they appear in a post.');
+    expect(ui.summary).toBe('Cues a studio audience to laugh, cheer or boo at chosen words, wherever they appear in a post.');
     expect(ui.status).toBe('A studio audience on cue');
     expect(ui.hint).toBe('A Laugh Track: the audience stirs as you get close to certain words. Point at one, or tap it, to hear them react. Turn on Game sounds in Settings to hear it.');
     expect(ui.Effect).toBeDefined();
@@ -744,7 +744,7 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
     expect(ui.art.color).toBe('#ff3d7f');
     expect(ui.art.ink).toBe('#14030a');
     expect(ui.art.tagline).toBe('Smoke out a post.');
-    expect(ui.summary).toBe('Fills a post with smoke in your color. Readers wave it away to read, and it rolls back in.');
+    expect(ui.summary).toBe('Fills a post with smoke. Readers wave it away to read, and it rolls back in.');
     expect(ui.status).toBe('Smoke on this post');
     expect(ui.hint).toBe('Point at the smoke to part it.');
     expect(ui.Effect).toBeDefined();
@@ -805,7 +805,7 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
   test('Jimmy Wails draws its drive, says its rules from the settings, and its log says whether a play opened the drive or joined it', () => {
     const jw = instanceUi.cards.find((c) => c.key === 'jimmy-wails')!;
     expect(jw.Effect).toBeDefined();
-    expect(jw.summary).toBe('Puts your sob story on a donation banner under a post, so anyone can send its author Aura.');
+    expect(jw.summary).toBe('Puts a sob story on a donation banner under a post, so anyone can send its author Aura.');
     expect(jw.hint).toBe('Anyone can chip in. A cut of each gift goes to overhead.');
     expect(jw.hint).not.toMatch(/\d/u);
     const said = jw.describe(instance.settings);
@@ -1235,10 +1235,10 @@ describe('Sugar Coat, Hype-Up and Last Word in plain words (card notes Part 4, T
       expect(ui(key).art.canvas, key).toMatch(/\.webp$/u);
       expect(typeof ui(key).status === 'string' ? (ui(key).status as string).split(' ').length : 0, key).toBeLessThanOrEqual(6);
     }
-    expect(ui('sugar-coat').summary).toBe('Used on your post. Turns away Salty and Pepperoni cards for a week.');
+    expect(ui('sugar-coat').summary).toBe("Used on one of its player's own posts. Turns away Salty and Pepperoni cards for a week.");
     expect(ui('hype-up').summary).toBe('Cast on a post. For 3 days, each positive vote on it pays its author a vote more.');
     expect(ui('hype-up').status).toBe('Earns more from positive votes');
-    expect(ui('last-word').summary).toBe('Used on your post. Nobody can quote it for a week.');
+    expect(ui('last-word').summary).toBe("Used on one of its player's own posts. Nobody can quote it for a week.");
     const sugarWords = ui('sugar-coat').describe!({} as never);
     expect(sugarWords).toContain('It does not stop a card from being set face down there.');
     expect(sugarWords).not.toContain('It never stops a card set face down.');
@@ -1285,7 +1285,7 @@ describe('the Happy Hearts, Take the Fall and Tattle-Tale in plain words (card n
       "Cast on a character. Takes the oldest points off that character's warn bar.",
       "Cast on a character. Empties that character's warn bar.",
       'Cast on a banned character. Ends the ban at once.',
-      "Cast on another character's post. The next Mod Bot filing on it lands on your character instead.",
+      "Cast on another character's post. The next Mod Bot filing on it lands on the casting character instead.",
       "Cast on a character. For a week, Mod Bot patrols weigh that character's posts double when picking what to look at.",
     ]);
     expect(['happy-heart', 'super-happy-heart', 'ultra-happy-heart', 'tattle-tale'].map((k) => ui(k)?.status)).toEqual(['Took points off a warn bar', 'Emptied a warn bar', 'Ended a ban', 'Told on to the Mod Bots']);
@@ -1410,9 +1410,9 @@ describe('Mooch, Toll, 4D Chess, Off Day and Rope Break in plain words (card not
       expect(ui(key).art.canvas, key).toMatch(/\.webp$/u);
       expect(ui(key).art.mark, key).toMatch(/\.svg$|^data:image\/svg\+xml/u);
     }
-    expect(ui('mooch').summary).toBe('Names one kind of reaction on a post. For a week, each new vote the post draws there pays you a little, and costs its author nothing.');
-    expect(ui('toll').summary).toBe('Used on your post. For a week, every reaction to a Move another player casts there pays you too.');
-    expect(ui('4d-chess').summary).toBe('Set face down on your post, naming a Move up to uncommon and a reaction. If that Move lands there, those reactions pay you.');
+    expect(ui('mooch').summary).toBe("Names one kind of reaction on a post. For a week, each new vote the post draws there pays the card's player a little, and costs its author nothing.");
+    expect(ui('toll').summary).toBe("Used on one of its player's own posts. For a week, every reaction to a Move another player casts there pays the card's player too.");
+    expect(ui('4d-chess').summary).toBe("Set face down on one of its player's own posts, naming a Move up to uncommon and a reaction. If that Move lands there, those reactions pay the card's player.");
     expect(ui('off-day').summary).toBe('Cast on a character, naming a class. From the next settlement to the one after, that character scores as that class.');
   });
 
@@ -1468,7 +1468,7 @@ describe('Mooch, Toll, 4D Chess, Off Day and Rope Break in plain words (card not
     expect(cushion.art.color).toBe('#d24a2c');
     expect(cushion.art.ink).toBe('#0d0301');
     expect(cushion.art.tagline).toBe('Get paid when a common card lands.');
-    expect(cushion.summary).toBe('Set face down on your post. The first common cast there lands, and every reaction to it pays you a quarter of a vote.');
+    expect(cushion.summary).toBe("Set face down on one of its player's own posts. The first common cast there lands, and every reaction to it pays the card's player a quarter of a vote.");
     expect(cushion.Effect).toBeUndefined();
     expect(cushion.ConfigForm).toBeUndefined();
     expect(cushion.describe(instance.settings)).toBe(`A Pepperoni card, ${whoopeeCushion.rarity}, set face down on one of your own posts. Everyone sees a card back there, the same as any card set face down. The first common card cast on that post, of any flavor, springs it and shows it: that card lands as usual and its caster keeps everything it earns, and from then on each vote it draws, of any kind, pays you a quarter of a vote. A card cast by one of your own characters springs it and pays you nothing. A rarer card passes over it, and a card your post's ward turns away never reaches it. It springs once, or comes back to your hand after 7 days if nothing springs it. It costs nothing more to set.`);
@@ -1481,7 +1481,7 @@ describe('Mooch, Toll, 4D Chess, Off Day and Rope Break in plain words (card not
     expect(rope.art.color).toBe('#2ee6ff');
     expect(rope.art.ink).toBe('#03141a');
     expect(rope.art.tagline).toBe('Catch a Salty Move.');
-    expect(rope.summary).toBe('Set face down on your post. The first common Salty Move played on it is caught: it does nothing, and the card goes to your hand.');
+    expect(rope.summary).toBe("Set face down on one of its player's own posts. The first common Salty Move played on it is caught: it does nothing, and the card goes to the hand of the card's player.");
     expect(rope.Effect).toBeUndefined();
     expect(rope.ConfigForm).toBeUndefined();
     const said = rope.describe(instance.settings);
@@ -1496,7 +1496,7 @@ describe('Mooch, Toll, 4D Chess, Off Day and Rope Break in plain words (card not
     expect(pay.status).toBe('Set, face down to everyone else');
     expect([pay.art.color, pay.art.ink]).toEqual([ui('rope-break').art.color, ui('rope-break').art.ink]);
     expect(pay.art.tagline).toBe('Give a Sweet Move back to its player.');
-    expect(pay.summary).toBe("Set face down on your post. The first Sweet Move, up to uncommon, played on it lands, and the card goes back to its player's hand.");
+    expect(pay.summary).toBe("Set face down on one of its player's own posts. The first Sweet Move, up to uncommon, played on it lands, and the card goes back to its player's hand.");
     expect(pay.Effect).toBeUndefined();
     expect(pay.ConfigForm).toBeUndefined();
     expect(pay.describe(instance.settings)).toBe(`A Sweet card, ${payItForward.rarity}, set face down on one of your own posts. Everyone sees a card back there, the same as any card set face down. The first Sweet Move, up to uncommon, played on that post springs it and shows it: that Move lands as usual, and the card goes back to its player's hand (the card, not any price paid to play it). A Mod Bot's Move passes over it. A rarer Move passes over it, and a Move your post's ward turns away never reaches it. It springs once, or comes back to your hand after 7 days. It costs nothing more to set.`);
@@ -1520,7 +1520,7 @@ describe('Mooch, Toll, 4D Chess, Off Day and Rope Break in plain words (card not
     const kick = ui('kick-me');
     expect([kick.art.color, kick.art.ink]).toEqual([ui('whoopee-cushion').art.color, ui('whoopee-cushion').art.ink]);
     expect(kick.art.tagline).toBe('Earn more when your post bombs.');
-    expect(kick.summary).toBe("Used on your post. For 3 days, negative reactions pay 1 vote more, and the first 3 landed Salty Moves go back to their players.");
+    expect(kick.summary).toBe("Used on one of its player's own posts. For 3 days, negative reactions pay 1 vote more, and the first 3 landed Salty Moves go back to their players.");
     expect(kick.status).toBe('Wearing a Kick Me sign');
     expect(kick.Effect).toBeDefined();
     expect(kick.ConfigForm).toBeUndefined();
@@ -1544,7 +1544,7 @@ describe('Mooch, Toll, 4D Chess, Off Day and Rope Break in plain words (card not
     expect(pop.art.color).toBe('#ff3d7f');
     expect(pop.art.ink).toBe('#14030a');
     expect(pop.art.tagline).toBe('Steal a Sweet Move.');
-    expect(pop.summary).toBe('Set face down on your post. The first common Sweet Move played on it is caught: it does nothing, and the card goes to your hand.');
+    expect(pop.summary).toBe("Set face down on one of its player's own posts. The first common Sweet Move played on it is caught: it does nothing, and the card goes to the hand of the card's player.");
     expect(pop.Effect).toBeUndefined();
     expect(pop.ConfigForm).toBeUndefined();
     const said = pop.describe(instance.settings);
@@ -1868,14 +1868,14 @@ describe('the flat earn cards say their sizes in votes, from their rules', () =>
   const tail = (key: string) => `whatever its class makes of that ${key === 'class-clown' ? 'reaction' : 'vote'}, and then it stops by itself. It counts votes from players who first react to a post while it is up.${key === 'class-clown' ? " A 😂 counts where it is the first excited, positive reaction its player leaves on that post, and a 🙄 where it is the first bored, negative one. If another excited, positive reaction came first, a later 😂 pays nothing, and the same goes for a 🙄 after another bored, negative one." : ''} It costs nothing more to use.`;
   test('Heat Magnet, Publicity Tour and Class Clown', () => {
     const cases: ReadonlyArray<readonly [string, string, string, string, string, string, string]> = [
-      ['heat-magnet', 'each negative vote on its posts pays three quarters of a vote more', 'Each negative vote on that character\'s posts pays up to three quarters of a vote more until it ends.', 'A Salty card, uncommon', 'each negative vote (excited or bored) on its posts pays three quarters of a vote more', 'Earn more from negative votes.', 'Earns more from negative votes'],
-      ['publicity-tour', 'each positive vote on its posts pays half a vote more', 'Each positive vote on that character\'s posts pays up to half a vote more until it ends.', 'A Sweet card, uncommon', 'each positive vote (excited or calm) on its posts pays half a vote more', 'Earn more from positive votes.', 'Earns more from positive votes'],
-      ['class-clown', 'each 😂 and each 🙄 on its posts pays a vote more', 'Each 😂 and each 🙄 on that character\'s posts pays up to a vote more until it ends.', 'A Pepperoni card, uncommon', 'each 😂 and each 🙄 on its posts pays a vote more', 'Earn more from laughs and eye rolls.', 'Earns more from laughs'],
+      ['heat-magnet', 'each negative vote on that character\'s posts pays three quarters of a vote more', 'Each negative vote on that character\'s posts pays up to three quarters of a vote more until it ends.', 'A Salty card, uncommon', 'each negative vote (excited or bored) on its posts pays three quarters of a vote more', 'Earn more from negative votes.', 'Earns more from negative votes'],
+      ['publicity-tour', 'each positive vote on that character\'s posts pays half a vote more', 'Each positive vote on that character\'s posts pays up to half a vote more until it ends.', 'A Sweet card, uncommon', 'each positive vote (excited or calm) on its posts pays half a vote more', 'Earn more from positive votes.', 'Earns more from positive votes'],
+      ['class-clown', 'each 😂 and each 🙄 on that character\'s posts pays a vote more', 'Each 😂 and each 🙄 on that character\'s posts pays up to a vote more until it ends.', 'A Pepperoni card, uncommon', 'each 😂 and each 🙄 on its posts pays a vote more', 'Earn more from laughs and eye rolls.', 'Earns more from laughs'],
     ];
     for (const [key, sizeSentence, log, lead, earnSentence, tagline, status] of cases) {
       expect(ui(key).art.tagline, key).toBe(tagline);
       expect(ui(key).status, key).toBe(status);
-      expect(ui(key).summary, key).toBe(`Used on your own character. For 3 days, ${sizeSentence}.`);
+      expect(ui(key).summary, key).toBe(`Used on one of its player's own characters. For 3 days, ${sizeSentence}.`);
       expect(ui(key).logPlay!({}, {}), key).toBe(log);
       expect(ui(key).describe!(instance.settings), key).toBe(`${lead}, used on your own character, the one playing it. For 3 days, ${earnSentence}, ${tail(key)}`);
     }
@@ -1885,7 +1885,7 @@ describe('the flat earn cards say their sizes in votes, from their rules', () =>
     expect(card.art.color).toBe('#d24a2c');
     expect(card.art.ink).toBe('#0d0301');
     expect(card.art.tagline).toBe('Earn more from your cards\' votes.');
-    expect(card.summary).toBe('Used on your own character. For 3 days, each vote on a card it plays pays half a vote more.');
+    expect(card.summary).toBe("Used on one of its player's own characters. For 3 days, each vote on a card that character plays pays half a vote more.");
     expect(card.status).toBe("Earns more from its cards' votes");
     expect(card.describe!(instance.settings)).toBe('A Pepperoni card, uncommon, used on your own character, the one playing it. For 3 days, each vote on a card that character plays, whatever the reaction, pays half a vote more, and then it stops by itself. A card it plays is a Move it casts, a Gimmick it uses, or a card of its own when it springs. Votes on its posts are not counted. It counts votes from players who first react to the card while it is up. It costs nothing more to use.');
     expect(card.logPlay!({}, {})).toBe('Each vote on a card that character plays pays up to half a vote more until it ends.');
@@ -1938,7 +1938,7 @@ describe('Sweet Heat, the fifth flat earn card, says its size in votes from its 
     expect(sweet.art.color).toBe('#d24a2c');
     expect(sweet.art.ink).toBe('#0d0301');
     expect(sweet.art.tagline).toBe('Earn more from excited votes.');
-    expect(sweet.summary).toBe('Used on your own character. For 3 days, each excited vote on its posts, positive or negative, pays half a vote more.');
+    expect(sweet.summary).toBe("Used on one of its player's own characters. For 3 days, each excited vote on that character's posts, positive or negative, pays half a vote more.");
     expect(sweet.status).toBe('Paid more for excited votes');
     expect(sweet.describe!(instance.settings)).toBe('A Pepperoni card, uncommon, used on your own character, the one playing it. For 3 days, each excited vote on its posts, positive or negative, pays half a vote more, whatever its class makes of that vote, and then it stops by itself. It counts votes from players who first react to a post while it is up. It costs nothing more to use.');
     expect(sweet.logPlay!({}, {})).toBe("Each excited vote on that character's posts, positive or negative, pays up to half a vote more until it ends.");
@@ -1978,7 +1978,7 @@ describe('Thick Skin in plain words (the Thick Skin plan, Task 3)', () => {
     expect(skin!.art.color).toBe('#2ee6ff');
     expect(skin!.art.ink).toBe('#03141a');
     expect(skin!.art.tagline).toBe('Lose half as much from reactions.');
-    expect(skin!.summary).toBe('Used on your own character. For 3 days, what it loses from reactions is halved.');
+    expect(skin!.summary).toBe("Used on one of its player's own characters. For 3 days, what that character loses from reactions is halved.");
     expect(skin!.status).toBe('Loses half as much from reactions');
   });
 
@@ -2027,7 +2027,7 @@ describe('Cheap Shot in plain words (the Cheap Shot plan, Task 7)', () => {
     expect(shot!.art.color).toBe('#ff3d7f');
     expect(shot!.art.ink).toBe('#14030a');
     expect(shot!.art.tagline).toBe('Your next Move slips past defenses.');
-    expect(shot!.summary).toBe("Used on your own character. Its next Move within 3 days can't be turned away or caught by a card up to uncommon.");
+    expect(shot!.summary).toBe("Used on one of its player's own characters. That character's next Move within 3 days can't be turned away or caught by a card up to uncommon.");
     expect(shot!.status).toBe('Lining up a cheap shot');
   });
 
