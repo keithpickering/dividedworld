@@ -543,10 +543,54 @@ describe('THIS: the measuring', () => {
     expect(frames, 'no more looks').toHaveLength(0);
   });
 
+  test('only a frame\'s look sets the turn a later frame is matched against, and a pass that finds no turn forgets it', () => {
+    tops.clear(); unrendered.clear(); tops.set('a', 40);
+    stand();
+    let turn = 'rotateX(-60deg)';
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((() => ({ lineHeight: '20px', fontSize: '16px', transform: turn, rotate: 'none', scale: 'none', getPropertyValue: () => '' })) as never);
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => frames.push(cb));
+    const frame = () => act(() => { for (const cb of frames.splice(0)) cb(0); });
+    const said: boolean[] = [];
+    mount({ settling: (busy) => { said.push(busy); } });
+    frame();
+    frame();
+    expect(said.at(-1), 'held').toBe(false);
+    expect(frames).toHaveLength(0);
+    /* The held turn ends, seen by the observer's look alone, then comes back as it was: the frame that finds it has no turn before it to match. */
+    turn = 'none';
+    resize();
+    frame();
+    expect(said.at(-1)).toBe(false);
+    turn = 'rotateX(-60deg)';
+    resize();
+    frame();
+    frame();
+    expect(said.at(-1), 'a turn that came back is moving again').toBe(true);
+    /* The turn moves and the observer's look runs before the frame's own: that look is no frame's, so the frame still finds the turn moved. */
+    turn = 'rotateX(-30deg)';
+    resize();
+    act(() => { for (const cb of frames.splice(0).reverse()) cb(0); });
+    expect(said.at(-1), 'moved since the last frame, though a look between saw it').toBe(true);
+  });
+
+  test('a rotate or a scale away from its identity is a turn', () => {
+    tops.clear(); unrendered.clear(); tops.set('a', 40);
+    stand();
+    for (const [rotate, scale] of [['45deg', 'none'], ['10deg', 'none'], ['0.5turn', 'none'], ['none', '1.5'], ['none', '2'], ['none', '1 0.5']] as const) {
+      vi.spyOn(window, 'getComputedStyle').mockImplementation((() => ({ lineHeight: '20px', fontSize: '16px', transform: 'none', rotate, scale, getPropertyValue: () => '' })) as never);
+      vi.stubGlobal('requestAnimationFrame', () => 1);
+      const said: boolean[] = [];
+      const m = mount({ settling: (busy) => { said.push(busy); } });
+      expect(said.at(-1), `${rotate} ${scale}`).toBe(true);
+      m.unmount();
+    }
+  });
+
   test('an individual rotate or scale at its identity is no turn', () => {
     tops.clear(); unrendered.clear(); tops.set('a', 40);
     stand();
-    vi.spyOn(window, 'getComputedStyle').mockImplementation((() => ({ lineHeight: '20px', fontSize: '16px', transform: 'none', rotate: '0deg', scale: '1', getPropertyValue: () => '' })) as never);
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((() => ({ lineHeight: '20px', fontSize: '16px', transform: 'none', rotate: '0deg', scale: '1 1', getPropertyValue: () => '' })) as never);
     const frames: FrameRequestCallback[] = [];
     vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => frames.push(cb));
     const said: boolean[] = [];

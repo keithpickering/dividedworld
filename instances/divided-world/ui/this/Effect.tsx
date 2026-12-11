@@ -59,8 +59,8 @@ function projected(el: Element): string {
   for (let at: Element | null = el; at; at = at.parentElement) {
     const style = window.getComputedStyle(at);
     /* An individual `rotate` or `scale` at its identity (`0deg`, `1`) turns nothing. */
-    if (style.rotate && style.rotate !== 'none' && !/^0(deg|rad|turn|grad)?$/.test(style.rotate)) turns.push(`r${style.rotate}`);
-    if (style.scale && style.scale !== 'none' && !/^1( 1)*$/.test(style.scale)) turns.push(`s${style.scale}`);
+    if (style.rotate && style.rotate !== 'none' && !/^0(deg|rad|turn|grad)?$/.test(style.rotate)) turns.push(style.rotate);
+    if (style.scale && style.scale !== 'none' && !/^1( 1)*$/.test(style.scale)) turns.push(style.scale);
     if (style.transform && style.transform !== 'none') {
       if (typeof DOMMatrixReadOnly !== 'function') { turns.push(style.transform); continue; }
       const m = new DOMMatrixReadOnly(style.transform);
