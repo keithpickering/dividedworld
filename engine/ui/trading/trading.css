@@ -70,7 +70,12 @@
 .kb-trade-form legend, .kb-take-line legend { padding-inline: var(--kb-glass-space-2xs); font: var(--kb-glass-type-label); color: var(--kb-glass-neon-text); }
 .kb-trade-half { display: grid; gap: var(--kb-glass-space-xs); }
 .kb-trade-pick-list, .kb-trade-wants { display: grid; gap: var(--kb-glass-space-xs); margin: 0; padding: 0; list-style: none; }
-.kb-trade-pick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--kb-glass-space-xs); font: var(--kb-glass-type-body); color: var(--kb-glass-text); }
+/* A fixed label column, so the count boxes of every row stand in one line. */
+.kb-trade-pick { display: grid; grid-template-columns: minmax(5.5rem, 7.5rem) 4.5rem minmax(0, 1fr); align-items: center; column-gap: var(--kb-glass-space-xs); row-gap: var(--kb-glass-space-2xs); font: var(--kb-glass-type-body); color: var(--kb-glass-text); }
+.kb-trade-pick > label { overflow-wrap: anywhere; }
+.kb-trade-pick > .kb-trade-count { inline-size: 100%; min-inline-size: 0; }
+.kb-trade-pick[data-kb-noinput] > .kb-trade-held { grid-column: 2 / -1; }
+.kb-trade-pick > .kb-trade-dress { grid-column: 2 / -1; }
 .kb-trade-count { inline-size: 5rem; }
 .kb-trade-want { display: grid; gap: var(--kb-glass-space-xs); }
 .kb-trade-want-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--kb-glass-space-xs); }

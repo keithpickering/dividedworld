@@ -104,10 +104,13 @@ export function PostOffer({ open, openMost, onClose, onPosted, returnFocusTo }: 
   const labels = useMemo(() => packLabels(hand.holdings.packs, names.pack), [hand.holdings.packs, names]);
   /* A count above what is held is never changed under the player's hands: it is said, and Post stays off until they change it. */
   const overProblem = useMemo(() => {
+    for (const c of hand.holdings.cards) { const t = give[`card:${c.card}`] ?? ''; if (t !== '' && !Number.isInteger(Number(t))) return `Counts are whole numbers: you typed ${t} for ${names.card(c.card)}.`; }
+    for (const g of hand.holdings.gear) { const t = give[`gear:${g.gear}`] ?? ''; if (t !== '' && !Number.isInteger(Number(t))) return `Counts are whole numbers: you typed ${t} for ${names.gear(g.gear)}.`; }
+    for (const [i, d] of wants.entries()) if (d.n !== '' && !Number.isInteger(Number(d.n))) return `Counts are whole numbers: you typed ${d.n} for line ${i + 1}.`;
     for (const c of hand.holdings.cards) if (whole(give[`card:${c.card}`] ?? '') > c.count) return `You typed ${whole(give[`card:${c.card}`] ?? '')} ${names.card(c.card)}, but you hold ${c.count}.`;
     for (const g of hand.holdings.gear) if (whole(give[`gear:${g.gear}`] ?? '') > g.count) return `You typed ${whole(give[`gear:${g.gear}`] ?? '')} ${names.gear(g.gear)}, but only ${g.count} ${g.count === 1 ? 'is' : 'are'} free.`;
     return null;
-  }, [hand.holdings, give, names]);
+  }, [hand.holdings, give, wants, names]);
   const wantLines = useMemo(() => wants.flatMap((d) => { const l = wantOf(d); return l === null ? [] : [l]; }), [wants]);
 
   const atCap = openMost !== null && open >= openMost;
@@ -152,7 +155,7 @@ export function PostOffer({ open, openMost, onClose, onPosted, returnFocusTo }: 
               return (
                 <li key={key} className="kb-trade-pick">
                   <label htmlFor={`${id}-${key}`}>{names.card(c.card)}</label>
-                  <input id={`${id}-${key}`} className="kb-trade-count" type="number" inputMode="numeric" min={0} max={c.count} step={1} placeholder="0" value={give[key] ?? ''} aria-describedby={`${id}-${key}-held`} onFocus={(e) => e.target.select()} onChange={(e) => setGive((g) => ({ ...g, [key]: e.target.value }))} />
+                  <input id={`${id}-${key}`} className="kb-trade-count" type="number" inputMode="numeric" min={0} max={c.count} step={1} value={give[key] ?? ''} aria-describedby={`${id}-${key}-held`} onFocus={(e) => e.target.select()} onChange={(e) => setGive((g) => ({ ...g, [key]: e.target.value }))} />
                   <span id={`${id}-${key}-held`} className="kb-trade-held">{`${c.count} in your hand`}</span>
                 </li>
               );
@@ -160,9 +163,9 @@ export function PostOffer({ open, openMost, onClose, onPosted, returnFocusTo }: 
             {hand.gearHeld.map((g) => {
               const key = `gear:${g.gear}`;
               return (
-                <li key={key} className="kb-trade-pick">
+                <li key={key} className="kb-trade-pick" data-kb-noinput={g.free > 0 ? undefined : ''}>
                   <label htmlFor={g.free > 0 ? `${id}-${key}` : undefined} id={`${id}-${key}-name`}>{names.gear(g.gear)}</label>
-                  {g.free > 0 && <input id={`${id}-${key}`} className="kb-trade-count" type="number" inputMode="numeric" min={0} max={g.free} step={1} placeholder="0" value={give[key] ?? ''} aria-describedby={`${id}-${key}-held`} onFocus={(e) => e.target.select()} onChange={(e) => setGive((x) => ({ ...x, [key]: e.target.value }))} />}
+                  {g.free > 0 && <input id={`${id}-${key}`} className="kb-trade-count" type="number" inputMode="numeric" min={0} max={g.free} step={1} value={give[key] ?? ''} aria-describedby={`${id}-${key}-held`} onFocus={(e) => e.target.select()} onChange={(e) => setGive((x) => ({ ...x, [key]: e.target.value }))} />}
                   <span id={`${id}-${key}-held`} className="kb-trade-held">{g.worn > 0 ? `${g.free} free, ${g.worn} worn` : `${g.free} free`}</span>
                   {g.worn > 0 && <GlassLink to={GLASS_NAV.wardrobe} className="kb-trade-dress">Dress-up page</GlassLink>}
                 </li>

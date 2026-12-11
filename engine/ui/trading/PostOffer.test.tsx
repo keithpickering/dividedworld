@@ -109,6 +109,20 @@ describe('the tray, in its other states', () => {
   });
 });
 
+describe('a count that is not a whole number', () => {
+  test('is told in words, left as typed, and Post stays off', async () => {
+    const p = players({ ana: { whoops: 6 } });
+    compose(p);
+    const d = await hand(await dialog());
+    const count = within(d).getByRole('spinbutton', { name: 'Whoops!' });
+    await userEvent.type(count, '1.5');
+    await userEvent.selectOptions(within(d).getByRole('combobox', { name: 'Item, line 1' }), 'Stick Around');
+    expect(count).toHaveValue(1.5);
+    expect(post(d)).toHaveAttribute('aria-disabled', 'true');
+    expect(post(d)).toHaveAccessibleDescription('Counts are whole numbers: you typed 1.5 for Whoops!.');
+  });
+});
+
 describe('the plain sentence', () => {
   test('says what leaves the hand, how it comes back, and the date the offer expires', async () => {
     const p = players();
