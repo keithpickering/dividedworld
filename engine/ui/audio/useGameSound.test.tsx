@@ -1,8 +1,8 @@
 /** The Lens toggle's hook (Laugh Track plan, Task 4): the account's game-sound choice, saved as Settings saves it. */
 import { act, waitFor } from '@testing-library/react';
 import { useState } from 'react';
-import { StagedSoundCtx } from '../staged.ts';
 import { describe, expect, test } from 'vitest';
+import { StagedSoundCtx } from '../staged.ts';
 import { buildWorld, renderIn } from '../test-world.tsx';
 import { useGameSound } from './useGameSound.ts';
 

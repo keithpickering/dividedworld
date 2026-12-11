@@ -259,12 +259,12 @@ export function FrontDoor() {
         <h1 className="kb-heading kb-thread-title">{door.title}</h1>
         <StagedCtx.Provider value={true}>
           <StagedSoundCtx.Provider value={soundSwitch}>
-          <LensProvider>
-            <div className="kb-acts">
-              <div className="kb-acts-head" aria-hidden="true"><span>Author</span><span>Message</span></div>
-              {staged.map((s) => <Post key={s.act.id} staged={s} stores={stores} nameOf={nameOf} faceOf={faceOf} />)}
-            </div>
-          </LensProvider>
+            <LensProvider>
+              <div className="kb-acts">
+                <div className="kb-acts-head" aria-hidden="true"><span>Author</span><span>Message</span></div>
+                {staged.map((s) => <Post key={s.act.id} staged={s} stores={stores} nameOf={nameOf} faceOf={faceOf} />)}
+              </div>
+            </LensProvider>
           </StagedSoundCtx.Provider>
         </StagedCtx.Provider>
         <section className="kb-glass kb-glass-cut-dialog kb-front-door-note" aria-labelledby={noteTitle}>
