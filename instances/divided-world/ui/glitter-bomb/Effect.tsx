@@ -130,6 +130,30 @@ export function GlitterBombEffect({ post, plays, kept, covered, redrawn, childre
     let fired = keptAtMount.current;
     let aimed = false;
     let aimedAt: number | null = null;
+    /* The burst's own watch: the post framed and the burst point in the clear view. The loop draws it (it waits for the post to be seen) and
+       times the wait. It stops once the burst has fired, so a long scroll past the post handles no more of its callbacks. `armed` is false
+       until the first watch is made, after the first setup. */
+    let stopWatch: () => void = () => {};
+    const stopWatching = (): void => { stopWatch(); stopWatch = () => {}; };
+    let armed = false;
+    /* The watch is made again, on the content area the host is under now and with the burst point where it stands now, when either moved:
+       the watch reads its area once, so a host a takeover moved under another area would leave it on a detached one, which never reports
+       framed, and the burst would never go off; and the point is measured only on the engine's reports, so one placed after the first answer
+       (the first draw puts it at its seeded place, a setup draws it again) would leave the answer given for the post's middle, and a post
+       taller than the window could burst below the fold, unseen. A new watch answers at once, from what the engine already knows of the area.
+       An answer that has not changed leaves the 300 ms wait running (a watch made again must not restart it), and a burst that has fired
+       needs no watch. */
+    const rewatch = (): void => {
+      if (fired || !armed) return;
+      /* The new watch is made before the old one stops: an area the engine already watches is not reported again, so a watch made on it with
+         the old one gone would wait for a report that does not come, where one made beside it copies what is known and measures at once. */
+      const before = stopWatch;
+      stopWatch = watchFramed(bodyOf(el) ?? el, (framed) => {
+        if (framed !== aimed) { aimed = framed; aimedAt = null; }
+        if (framed) wake(el);
+      }, { spot });
+      before();
+    };
     /* The size painted (what the loop and the drawing are handed) and where it stands from the host (the layer's placement). */
     let box = { w: 0, h: 0 };
     let placed: BodyBox = { left: 0, top: 0, w: 0, h: 0 };
@@ -167,6 +191,7 @@ export function GlitterBombEffect({ post, plays, kept, covered, redrawn, childre
       /* The point the burst watches stands on the burst point, in the surface's px. */
       spot.style.left = `${flakes.origin.x}px`;
       spot.style.top = `${flakes.origin.y}px`;
+      rewatch();
       if (fired) landAll(flakes);
       clingTo();
       return flakes;
@@ -255,6 +280,7 @@ export function GlitterBombEffect({ post, plays, kept, covered, redrawn, childre
         hear(now ?? el);
         body = now;
         clingTo();
+        rewatch();
         el.toggleAttribute('data-kb-bleed', body !== null);
       }
       return bodyBox(el, body);
@@ -281,10 +307,6 @@ export function GlitterBombEffect({ post, plays, kept, covered, redrawn, childre
       size();
       if (last) paint(last.light, last.t, false);
     };
-    /* The burst's own watch: the post framed and the burst point in the clear view. The loop draws it (it waits for the post to be seen) and
-       times the wait. It stops once the burst has fired, so a long scroll past the post handles no more of its callbacks. */
-    let stopWatch: () => void = () => {};
-    const stopWatching = (): void => { stopWatch(); stopWatch = () => {}; };
     /* A resize (of the host or of the body it paints) builds the flakes again at the new size; the loop draws it fresh. */
     const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
       if (sameBox(measure(), placed)) return;
@@ -293,13 +315,8 @@ export function GlitterBombEffect({ post, plays, kept, covered, redrawn, childre
     resize?.observe(el);
     setup();
     opened.current = () => { aimedAt = null; wake(el); };
-    if (!fired) {
-      stopWatch = watchFramed(bodyOf(el) ?? el, (framed) => {
-        aimed = framed;
-        aimedAt = null;
-        if (framed) wake(el);
-      }, { spot });
-    }
+    armed = true;
+    rewatch();
 
     /* The board or Brighter effects switched (the player's choices on the root, or the device's color scheme) while nothing was drawing. */
     const boardChanged = (): void => { band = readBand(); redraw(); };

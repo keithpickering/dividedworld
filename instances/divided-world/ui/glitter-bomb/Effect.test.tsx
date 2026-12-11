@@ -803,6 +803,54 @@ describe('Glitter Bomb holds its band and frees its canvases', () => {
     expect(burst).toHaveBeenCalledTimes(1);
   });
 
+  test('a host moved under another content area is watched on the new one: a framed report there bursts 300 ms later', () => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('kb-act-main') ? 300 : 0; });
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('kb-act-main') ? 120 : 0; });
+    render(<div><div className="kb-act-main" data-kb-content-area data-n="1"><GlitterBombEffect {...props()} /></div><div className="kb-act-main" data-kb-content-area data-n="2" /></div>);
+    const first = document.querySelector<HTMLElement>('.kb-act-main[data-n="1"]')!;
+    const second = document.querySelector<HTMLElement>('.kb-act-main[data-n="2"]')!;
+    see(1); frames(2);
+    expect([...burstWatch().flatMap((o) => [...o.seen])]).toContain(first);
+    second.append(box());
+    act(() => { for (const r of resizes) r.cb(); });
+    const watched = burstWatch().flatMap((o) => [...o.seen]);
+    expect(watched, 'the area the host left is no longer watched').not.toContain(first);
+    expect(watched, 'the area it moved under is').toContain(second);
+    aim(true);
+    frames(18, 100);
+    expect(burst, 'not before 300 ms').not.toHaveBeenCalled();
+    frames(3, 388);
+    expect(burst).toHaveBeenCalledTimes(1);
+  });
+
+  test('the burst point is measured where the first draw places it: a post whose burst point lands below the view, with no scroll, does not burst', () => {
+    /* The point stands at the post's middle (in view) until the first draw puts it at its seeded place, here far below the view. */
+    vi.mocked(Element.prototype.getBoundingClientRect).mockImplementation(function (this: Element) {
+      if (this.classList.contains('dw-glitter-origin')) {
+        const top = (this as HTMLElement).style.top === '' ? 10 : 5000;
+        return { x: 0, y: top, left: 0, top, right: 1, bottom: top + 1, width: 1, height: 1, toJSON: () => ({}) };
+      }
+      return { x: 0, y: 0, left: 0, top: 0, right: size.w, bottom: size.h, width: size.w, height: size.h, toJSON: () => ({}) };
+    });
+    render(<GlitterBombEffect {...props()} />);
+    see(1); aim(true);
+    frames(60);
+    expect(box().querySelector<HTMLElement>('.dw-glitter-origin')!.style.top).not.toBe('');
+    expect(burst).not.toHaveBeenCalled();
+  });
+
+  test('a watch made again with the same answer does not restart the 300 ms wait', () => {
+    render(<GlitterBombEffect {...props()} />);
+    see(1); aim(true);
+    frames(10); // framed since the first draw, at 16 ms
+    /* Out of view and back: the flakes are built again, which places the burst point again and makes the watch again; it is framed still. */
+    see(0); see(1);
+    frames(8, 160);
+    expect(burst, 'not before 300 ms from the first framing').not.toHaveBeenCalled();
+    frames(2, 304);
+    expect(burst).toHaveBeenCalledTimes(1);
+  });
+
   test('once the burst has fired the burst point\'s watcher is stopped: no more of its callbacks are handled', () => {
     render(<GlitterBombEffect {...props()} />);
     const mine = burstWatch()[0]!;
