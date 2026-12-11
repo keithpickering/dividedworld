@@ -34,7 +34,7 @@ const manifest: BoardManifest = {
   size: { width: 390, height: 844 },
   build: { moment: '01-main' },
   landmarks: [
-    { id: 'logo', role: 'text', buildRole: 'link', name: 'DIVIDED WORLD', buildName: 'Divided World', ...houseLogo('phone', 13) },
+    { id: 'logo', role: 'text', name: 'DIVIDED WORLD', buildName: 'Divided World', buildSelector: '.kb-logo', ...houseLogo('phone', 13) },
     { id: 'boards-button', role: 'button', name: 'boards', buildName: 'Boards', type: false, buildShift: { x: -30.31, y: 8, width: 24.5 + 7.5, height: 14.25 } },
     { id: 'crumb-index', role: 'link', name: 'Index', buildShift: { y: 25.1 + PHONE_MAST } },
     { id: 'crumb-board', role: 'link', name: 'General', buildShift: { y: 25.1 + PHONE_MAST } },

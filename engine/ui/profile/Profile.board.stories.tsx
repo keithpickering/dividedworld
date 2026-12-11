@@ -23,7 +23,8 @@ function ProfileStory() {
 const meta: Meta<typeof ProfileStory> = {
   title: 'Boards/08 Profile',
   component: ProfileStory,
-  parameters: { world, path: '/', layout: 'fullscreen' },
+  /* A profile's address, so the frame draws it as on a profile (at / the masthead's name is text, Frame.tsx); the page itself shows the standings' top. */
+  parameters: { world, path: '/c/top', layout: 'fullscreen' },
 };
 export default meta;
 
