@@ -138,7 +138,7 @@ holds the words given:
 
 `loadRoot` reads every `.webm` in an instance's `ui/haze-motion/` into `files`, as now.
 
-Acceptance: `tools/haze-motion-sources.acceptance.test.ts`
+Acceptance: `tools/haze-motion-codecs.acceptance.test.ts`
 
 ## Task 2. The loops baked in both codecs
 
@@ -239,7 +239,7 @@ The instance's `hazeMotion` (from `instances/divided-world/ui/haze-motion.ts`): 
 `sources` has one entry for each of the record's sources, in its order. Each `codec` is the record's `codec`, each
 `bitrate` is `Math.round(bytes * 8 / seconds)` from the record, and each `src` is a URL that ends in the record's file
 name's stem and `.webm` (the bundler hashes the name: `/wide.av1` before any hash, `.webm` at the end). A record that
-names a file not in `ui/haze-motion/` throws at load, naming the file, as now.
+names a file not in `ui/haze-motion/` throws at load, naming the file, as now (the builder's own test: it needs the manifest mocked, which an acceptance test may not do).
 
 Acceptance: `engine/ui/glass/haze-motion-sources.acceptance.test.ts`, `instances/divided-world/ui/haze-motion-sources.acceptance.test.tsx`
 
