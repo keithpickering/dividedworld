@@ -33,7 +33,55 @@ async function sample(page: Page, press: () => Promise<void>, frames: number) {
   return page.evaluate(() => (globalThis as unknown as { __s: { x: number; y: number; b: { x: number; y: number } }[] }).__s);
 }
 
-const dist = (p: { x: number; y: number; b: { x: number; y: number } }) => Math.hypot(p.x - p.b.x, p.y - p.b.y);
+type Sample = { x: number; y: number; b: { x: number; y: number } };
+
+/**
+ * The first card's whole path through the play the press that follows starts, its deal or its gather, a frame's time (1000 / 60 ms) apart from the
+ * play's start to its end. The play is a Web Animation on the card's `li` (glass/play.ts; Motion's `animate` builds it as `new Animation(...)`) that lasts
+ * a few hundred milliseconds, so frames sampled as they come see only what a loaded machine happens to draw: a runner that drew one or two frames in that
+ * time never saw the card leave the button or come back (#1508). So the play is caught as it is made and, in the same turn of the page's event loop
+ * (a microtask after Motion has started it), sought through from its start to its end: each sample is the card where the play puts it at that time,
+ * whatever a frame costs, and no frame is drawn while it is sought. Then its start time is put back, and it plays on as it would have.
+ */
+async function path(page: Page, press: () => Promise<void>): Promise<Sample[]> {
+  await page.evaluate(() => {
+    const w = window as unknown as { __kbPath?: Sample[] | string; Animation: typeof Animation };
+    delete w.__kbPath;
+    const Made = w.Animation;
+    const at = (li: Element) => {
+      const button = Array.from(document.querySelectorAll('button')).find((e) => /^Hand, \d+ postcard/.test(e.getAttribute('aria-label') ?? ''))!;
+      const r = li.getBoundingClientRect(), bt = button.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2, b: { x: bt.left + bt.width / 2, y: bt.top + bt.height / 2 } };
+    };
+    w.Animation = class Caught extends Made {
+      constructor(effect?: AnimationEffect | null, timeline?: AnimationTimeline | null) {
+        super(effect, timeline);
+        const li = (effect as KeyframeEffect | null)?.target;
+        if (!li || li !== document.querySelector('li.kb-hand-card') || !(effect as KeyframeEffect).getKeyframes().some((k) => 'transform' in k)) return;
+        w.Animation = Made;
+        queueMicrotask(() => {
+          if (this.startTime === null) { w.__kbPath = 'the play was not started in the turn it was made'; return; }
+          const start = this.startTime;
+          const end = Number(this.effect!.getComputedTiming().endTime);
+          const out: Sample[] = [];
+          for (let t = 0; ; t = Math.min(end, t + 1000 / 60)) {
+            this.currentTime = t;
+            out.push(at(li));
+            if (t >= end) break;
+          }
+          this.startTime = start;
+          w.__kbPath = out;
+        });
+      }
+    };
+  });
+  await press();
+  const out = await (await page.waitForFunction(() => (window as unknown as { __kbPath?: unknown }).__kbPath)).jsonValue();
+  if (typeof out === 'string') throw new Error(out);
+  return out as Sample[];
+}
+
+const dist = (p: Sample) => Math.hypot(p.x - p.b.x, p.y - p.b.y);
 
 test.describe('under Smooth', () => {
   test.use({ reducedMotion: 'no-preference' });
@@ -42,7 +90,7 @@ test.describe('under Smooth', () => {
     await openThread(page, 'smooth');
     const button = page.getByRole('button', { name: BUTTON });
     const hand = page.getByRole('dialog', { name: 'Your hand' });
-    const opening = await sample(page, () => button.click(), 90);
+    const opening = await path(page, () => button.click());
     const first = opening[0]!, rest = opening.at(-1)!;
     /* The card starts near the button (its scale is 0.6, so the center is where it begins) and ends far from it, in its slot. */
     expect(dist(first)).toBeLessThan(80);
@@ -50,8 +98,9 @@ test.describe('under Smooth', () => {
     const mid = opening.slice(1, -1).some((p) => dist(p) > dist(first) + 20 && dist(p) < dist(rest) - 20);
     expect(mid).toBe(true);
     await expect(hand).toBeVisible();
-    await page.waitForTimeout(300);
-    const closing = await sample(page, () => button.click(), 120);
+    /* The deal has landed before the gather starts from the slot. */
+    await expect(hand).not.toHaveAttribute('data-kb-dealing');
+    const closing = await path(page, () => button.click());
     const from = closing[0]!;
     expect(dist(from)).toBeGreaterThan(120);
     /* It moves back toward the button while the drawer is still shown. */
