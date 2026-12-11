@@ -1792,3 +1792,88 @@ describe('a banned character', () => {
     expect(found, describeViolations(found)).toEqual([]);
   });
 });
+
+describe('the panel\'s facts, word for word', () => {
+  const dd = (panel: HTMLElement, label: string) => [...panel.querySelectorAll('dl > .kb-glass-stat')].find((s) => s.querySelector('dt')!.textContent === label)?.querySelector('dd') ?? null;
+  const stats = (panel: HTMLElement) => [...panel.querySelectorAll('dl > .kb-glass-stat dt')].map((t) => t.textContent);
+
+  test('the class chip is colored by the character\'s own class key', async () => {
+    const w = world();
+    open(w);
+    await ready();
+    const chip = row('Pipewrench').querySelector('dl .kb-glass-tag') as HTMLElement;
+    expect(chip.style.getPropertyValue('--kb-tag-fill')).toContain('--kb-glass-class-face-fill');
+    const heel = row('Mrs. Hooligan').querySelector('dl .kb-glass-tag') as HTMLElement;
+    expect(heel.style.getPropertyValue('--kb-tag-fill')).toContain('--kb-glass-class-heel-fill');
+  });
+
+  test('a debuted class reads "Face since <date> Secret", spaced, and a revealed one "Revealed" after it', async () => {
+    const w = world();
+    open(w);
+    await ready();
+    expect(dd(row('Pipewrench'), 'Class')!.textContent).toMatch(/^Face since Oct 1 Secret/u);
+    const thread = await generalThread(w);
+    expect((await w.fake.unmask(w.pipe, thread.id, '')).ok).toBe(true);
+    cleanup();
+    open(w);
+    await ready();
+    const panel = row('Pipewrench');
+    expect(dd(panel, 'Class')!.textContent).toMatch(/^Face since Oct 1 Revealed$/u);
+    expect(within(panel).getByText('Revealed')).toHaveAttribute('tabindex', '-1');
+    expect(within(panel).getByText('Revealed')).toHaveAttribute('data-kb-revealed', '');
+  });
+
+  test('a character not yet in the season says its class was chosen when it was made, spaced from the lock line', async () => {
+    const w = world();
+    const wait = w.fake.seed.character(w.me, 'Waiting', 'heel', { debuted: false, pronouns: PRONOUN_PRESETS.they });
+    expect(wait).toBeTruthy();
+    open(w);
+    await ready();
+    expect(dd(row('Waiting'), 'Class')!.textContent).toMatch(/^Heel \(chosen when they were made\) Secret/u);
+    expect(dd(row('Pipewrench'), 'Class')!.textContent).not.toContain('chosen when');
+  });
+
+  test('a retired character shows no Posts line, and a live one shows the posts count then the month joined', async () => {
+    const w = world();
+    w.fake.seed.character(w.me, 'Waiting', 'heel', { debuted: false });
+    w.fake.seed.retire(w.hoolie);
+    open(w);
+    await ready();
+    expect(stats(row('Mrs. Hooligan'))).not.toContain('Posts');
+    expect(stats(row('Waiting'))).not.toContain('Posts');
+    expect(dd(row('Pipewrench'), 'Posts')!.textContent).toMatch(/^\d+ · joined Oct 2026$/u);
+  });
+
+  test('without a posts count the line says only the month joined, and without a face it says nothing', async () => {
+    const w = world();
+    const doc = await w.fake.myCharactersPage();
+    renderIn(w.fake, <Characters doc={{ ...doc, counts: {}, faces: doc.faces.filter((f) => f.id !== w.hoolie) }} />, { path: '/characters', settings: { charactersPerPlayer: w.per } });
+    await ready();
+    expect(dd(row('Pipewrench'), 'Posts')!.textContent).toBe('joined Oct 2026');
+    expect(stats(row('Mrs. Hooligan'))).not.toContain('Posts');
+  });
+});
+
+describe('the carousel\'s arrows', () => {
+  test('each moves the row by one card and its gap, Earlier backward and More forward', async () => {
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('kb-class-grid') ? 5000 : 0; });
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('kb-class-grid') ? 500 : 0; });
+    vi.spyOn(HTMLElement.prototype, 'scrollLeft', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('kb-class-grid') ? 1000 : 0; });
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.hasAttribute('data-kb-item') ? 216 : 0; });
+    const scrollBy = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, 'scrollBy', { configurable: true, writable: true, value: scrollBy });
+    try {
+      const w = world();
+      open(w);
+      await ready();
+      fireEvent.click(await screen.findByRole('button', { name: 'More characters' }));
+      expect(scrollBy).toHaveBeenCalledTimes(1);
+      expect(scrollBy.mock.calls[0]![0]).toMatchObject({ left: 216 });
+      fireEvent.click(screen.getByRole('button', { name: 'Earlier characters' }));
+      expect(scrollBy).toHaveBeenCalledTimes(2);
+      expect(scrollBy.mock.calls[1]![0]).toMatchObject({ left: -216 });
+    } finally {
+      Reflect.deleteProperty(HTMLElement.prototype, 'scrollBy');
+    }
+  });
+});

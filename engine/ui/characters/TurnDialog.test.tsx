@@ -174,3 +174,40 @@ describe('the Turn, on the glass parts', () => {
     expect(await within(dialog).findByRole('button', { name: 'More classes' })).toHaveClass('kb-glass-button', 'kb-class-arrow');
   });
 });
+
+describe('the Turn\'s facts and its names, as the styles read them', () => {
+  test('the season standing is a fact only where the screen has read one, and the class chip carries the class\'s own key', async () => {
+    const { dialog } = await dialogOf();
+    expect([...dialog.querySelectorAll('dl > .kb-glass-stat > dt')].map((t) => t.textContent)).toEqual(['Class now', 'Who can see it']);
+    const chip = dialog.querySelector('dl .kb-glass-tag') as HTMLElement;
+    expect(chip.style.getPropertyValue('--kb-tag-fill')).toContain('--kb-glass-class-face-fill');
+    expect(dialog.querySelector('.kb-turn-rank')).toBeNull();
+  });
+
+  test('the names group, and each name box, wear the chosen mark exactly while a name is ticked', async () => {
+    const { dialog } = await dialogOf();
+    const group = within(dialog).getByRole('group', { name: 'Name in the post' });
+    const oldBox = within(dialog).getByRole('checkbox', { name: /^Name the old class/u });
+    const newBox = within(dialog).getByRole('checkbox', { name: /^Name the new class/u });
+    const marked = () => [group, oldBox.closest('label')!, newBox.closest('label')!].map((e) => e.hasAttribute('data-kb-chosen'));
+    expect(marked()).toEqual([false, false, false]);
+    await userEvent.click(oldBox);
+    expect(marked()).toEqual([true, true, false]);
+    await userEvent.click(newBox);
+    expect(marked()).toEqual([true, true, true]);
+    await userEvent.click(oldBox);
+    expect(marked()).toEqual([true, false, true]);
+    await userEvent.click(newBox);
+    expect(marked()).toEqual([false, false, false]);
+  });
+
+  test('the new-class box says what it adds: the class to choose until one is chosen, then the line it posts', async () => {
+    const { dialog } = await dialogOf();
+    const newBox = within(dialog).getByRole('checkbox', { name: /^Name the new class/u });
+    expect(newBox.closest('label')).toHaveTextContent('Name the new class. Adds the class you choose to the post, and reveals it.');
+    await userEvent.click(within(dialog).getByRole('radio', { name: /^Heel/u }));
+    const said = newBox.closest('label')!.textContent!;
+    expect(said).toMatch(/^Name the new class\. Adds “.+” to the post, and reveals it\.$/u);
+    expect(said).not.toContain('the class you choose');
+  });
+});
