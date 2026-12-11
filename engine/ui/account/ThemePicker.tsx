@@ -83,7 +83,7 @@ const SAMPLE: readonly { readonly title: string; readonly by: string; readonly r
 function BoardPreview({ tokens }: { readonly tokens: ThemePreview }) {
   const { ui } = useKayfa();
   return (
-    <div className="kb-tp-big" aria-hidden="true" style={scoped(tokens)}>
+    <div className="kb-tp-big" aria-hidden="true" data-kb-art="" style={scoped(tokens)}>
       <div className="kb-tp-banner"><b>{ui.copy.siteName.split(/(\s+)/u).map((part, i) => (part.trim() === '' ? part : <span key={i} className="kb-tp-word">{part}</span>))}</b><i /></div>
       <div className="kb-tp-nav"><span>Index</span><span>General</span><span>Announcements</span></div>
       <div className="kb-tp-title">General</div>
@@ -106,7 +106,7 @@ function BoardPreview({ tokens }: { readonly tokens: ThemePreview }) {
 /** A tile's thumbnail: the banner, the bar, the head and three rows, drawn in the theme's tokens. */
 function Thumb({ tokens }: { readonly tokens: ThemePreview }) {
   return (
-    <span className="kb-tp-thumb" aria-hidden="true" style={scoped(tokens)}>
+    <span className="kb-tp-thumb" aria-hidden="true" data-kb-art="" style={scoped(tokens)}>
       <i className="kb-tp-tb" /><i className="kb-tp-tn" /><i className="kb-tp-th" />
       {[0, 1, 2].map((n) => <i key={n} className="kb-tp-tr"><s /><s /></i>)}
     </span>
@@ -146,7 +146,7 @@ function useTileColumns(count: number) {
       const text = (line: Element) => { const r = document.createRange(); r.selectNodeContents(line); return r.getBoundingClientRect().width; };
       const floor = Math.max(...tiles.map((t) => {
         /* The tile's own padding and border, and its name plate's (the plate holds the two lines). */
-        const around = (e: Element) => { const cs = getComputedStyle(e); return parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth); };
+        const around = (e: Element) => { const cs = getComputedStyle(e); return parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth) + parseFloat(cs.marginLeft) + parseFloat(cs.marginRight); };
         const plate = t.querySelector('.kb-tp-plate');
         const edges = around(t) + (plate ? around(plate) : 0);
         return Math.max(...[...t.querySelectorAll('.kb-tp-plate > b, .kb-tp-plate > span:last-child')].map(text)) + edges;

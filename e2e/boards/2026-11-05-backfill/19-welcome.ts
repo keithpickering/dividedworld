@@ -62,9 +62,9 @@ const manifest: BoardManifest = {
     { id: 'start', role: 'heading', name: 'BEFORE YOU START', buildSize: 40, buildShift: { y: 32 + LETTER }, origin: 'p4', originEdge: 'bottom' },
     { id: 'start-lede', role: 'text', name: 'How the board and the glass look and move. None of it changes how the game plays.', box: 'position', buildShift: PROSE, origin: 'p4', originEdge: 'bottom' },
     { id: 'theme', role: 'heading', name: 'THEME', box: 'position', buildShift: PROSE, origin: 'p4', originEdge: 'bottom' },
-    { id: 'motion', role: 'heading', name: 'MOTION', box: 'position', buildShift: TILES, origin: 'p4', originEdge: 'bottom' },
+    { id: 'motion', role: 'heading', name: 'MOTION', buildRole: 'text', box: 'position', buildShift: TILES, origin: 'p4', originEdge: 'bottom' },
     { id: 'motion-note', role: 'text', name: 'Off stops every animation. A card\'s effect still happens: Stick Around still snaps you back, only instantly. Smooth and Snappy are two speeds of the same animations.', box: 'position', buildShift: TILES, origin: 'p4', originEdge: 'bottom' },
-    { id: 'size', role: 'heading', name: 'TEXT SIZE', box: 'position', buildShift: TILES, origin: 'p4', originEdge: 'bottom' },
+    { id: 'size', role: 'heading', name: 'TEXT SIZE', buildRole: 'text', box: 'position', buildShift: TILES, origin: 'p4', originEdge: 'bottom' },
     { id: 'size-note', role: 'text', name: 'Applies to the board and the glass together. Past 150% the glass folds into one column, and nothing is cut off.', buildName: 'Applies to the board and the glass together, and nothing is cut off at any size.', box: 'position', buildShift: TILES, origin: 'p4', originEdge: 'bottom' },
     { id: 'make', role: 'link', name: 'MAKE YOUR FIRST CHARACTER', box: 'tall', buildShift: { height: -6 }, origin: 'p4', originEdge: 'bottom' },
     { id: 'read', role: 'link', name: 'READ THE STRATEGY GUIDE FIRST', box: 'tall', buildShift: { height: -6 }, origin: 'p4', originEdge: 'bottom' },
@@ -81,14 +81,16 @@ const manifest: BoardManifest = {
  *    and the headline's margin above, the l step (24px for 26px), puts it and the paragraphs 2px higher. The byline stands 6px further right: those 8px less 2px, its gap to the picture being the m step (16px for 18px).
  *    Before you start and its lede are 12px narrower by the same gap and padding.
  *    The Before you start rule and its title stand 8px lower and the rows under it 6px lower by the steps they take (the xl step of padding, 32px for 30px, and the 2xl step of margin, 48px for 42px).
+ *  - The glass screens plan's Task 4 moves the rows of choices onto the glass's `Choice` (a fieldset whose legend is the row's label, a tab's face for each choice): Motion's sentence stands 10px nearer the tiles, Text size and its sentence 10px and 16px (the faces stand a step
+ *    closer to the label than the skewed segments did), so the three moves above are those less that; on the phone, where the tiles take a step less padding, Motion and its sentence stand 30px and 34px nearer.
  *  - The rail (What happens next) is 25.7px taller, its width unchanged and only its place across compared: its lede's margin above is the l step (24px for 20px, +4px, so the lede stands 4px lower), the list's margin above the
  *    l step (24px for 26px, -2px), and its three rows' padding is the m step (16px for 14px) with the `open` leading (1.5 for 1.45, +1.05px a line): +7.2px, +8.2px and +8.2px.
  */
 const SCALES: Moves = {
   motion: { y: 18 },
-  'motion-note': { x: 4, y: 18, width: -16 },
-  size: { y: 18 },
-  'size-note': { x: 4, y: 18, width: -16 },
+  'motion-note': { x: 4, y: 8, width: -16 },
+  size: { y: 8 },
+  'size-note': { x: 4, y: 2, width: -16 },
   rail: { height: 25.7 },
   'rail-lede': { y: 4 },
   by: { x: 6 },
@@ -148,8 +150,8 @@ const PHONE = '2026-11-05-backfill/22-onboarding-phone';
  *    (the step the section's margin above and the page's gaps take); the title is not compared (box 'none').
  */
 const PHONE_SCALES: Moves = {
-  motion: { y: 28.8 },
-  'motion-note': { y: 28.8 },
+  motion: { y: -1.23 },
+  'motion-note': { y: -5.21 },
   theme: { y: -2 },
 };
 
@@ -161,10 +163,10 @@ const phoneDrawn: BoardManifest = withMoves({
     { id: 'menu', role: 'navigation', name: 'Menu', nth: 0, type: false, box: 'size' },
     { id: 'start', role: 'heading', name: 'BEFORE YOU START', buildSize: 26, box: 'none' },
     { id: 'theme', role: 'text', buildRole: 'heading', name: 'THEME', origin: 'start', box: 'position', type: false, buildShift: { y: -32 } },
-    { id: 'motion', role: 'text', buildRole: 'heading', name: 'MOTION', origin: 'start', box: 'position', type: false, buildShift: { y: 182.6 } },
+    { id: 'motion', role: 'text', name: 'MOTION', origin: 'start', box: 'position', type: false, buildShift: { y: 182.6 } },
     /* The phone's Motion sentence is held to its own place, and TEXT SIZE is measured from its bottom edge: the build sets it at 17px and the board at 19px, and it wraps within a few percent of its column's width (boards-wrap.spec.ts). Its buildShift is the measured offset of the build's setting (17px type, shorter column, and the theme tiles' taller row in place of the theme sentence) from the board's. */
     { id: 'motion-note', role: 'text', name: 'Off stops every animation. A card\'s effect still happens: Stick Around still snaps you back, only instantly. Smooth and Snappy are two speeds of the same animations.', origin: 'start', box: 'position', type: false, buildShift: { y: 186.4 } },
-    { id: 'size', role: 'text', buildRole: 'heading', name: 'TEXT SIZE', origin: 'motion-note', originEdge: 'bottom', box: 'position', type: false },
+    { id: 'size', role: 'text', name: 'TEXT SIZE', origin: 'motion-note', originEdge: 'bottom', box: 'position', type: false },
   ],
   also: [
     {

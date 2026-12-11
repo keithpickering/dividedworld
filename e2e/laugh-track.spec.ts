@@ -221,7 +221,7 @@ for (const [size, name] of [[MAIN, 'the main window'], [PHONE, 'a phone']] as co
 test('a caption said on the sound settings page is visible and not covered', async ({ page }) => {
   await page.setViewportSize(MAIN);
   await page.goto('/settings?section=sound');
-  await expect(page.getByRole('radiogroup', { name: 'Game sounds' })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Game sounds' })).toBeVisible();
   await say(page);
   await barIsOnTop(page);
 });

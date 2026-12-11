@@ -168,6 +168,50 @@ for (const [label, viewport] of SIZES) {
 }
 
 /*
+ * The account's pages (the glass screens plan, Task 4): Settings' sections, Sign in, Register and Reach a person each draw buttons, tabs and links drawn as buttons over a pane or the air, and the theme
+ * picker's tiles hold a picture (the board's miniature, marked art) whose tile is a control. Measured as the machine's are, with `document.elementsFromPoint` at each control's center and four inset corners, at
+ * 1440 and on a phone: no glass button or tab on these pages stands over art, and none carries `data-kb-over`. A tile's name plate, the part that lights, stands under the picture and not over it.
+ */
+const ACCOUNT_SCREENS = ['Settings', 'Settings › The board', 'Settings › Account, with the invites', 'Sign in', 'Register', 'Reach a person'] as const;
+for (const [label, viewport] of SIZES) {
+  test(`at ${label} no glass button or tab on the account's pages stands over art or says it does, and a theme tile's name plate stands clear of its picture`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize(viewport);
+    const wrong: string[] = [];
+    let judged = 0;
+    for (const name of ACCOUNT_SCREENS) {
+      await open(page, PAGES.find((p) => p.name === name)!);
+      const facts = await page.evaluate((art) => [...document.querySelectorAll<HTMLElement>('.kb-glass .kb-glass-button, .kb-glass .kb-glass-tab')].map((el) => {
+        el.scrollIntoView({ block: 'center', inline: 'center' });
+        const r = el.getBoundingClientRect();
+        if (r.width < 2) return null;
+        const under = new Set<string>();
+        for (const [a, b] of [[0.5, 0.5], [0.1, 0.15], [0.9, 0.15], [0.1, 0.85], [0.9, 0.85]] as const) {
+          const stack = document.elementsFromPoint(r.x + r.width * a, r.y + r.height * b);
+          for (const e of stack.slice(stack.indexOf(el) + 1)) if (e.matches(art)) under.add(e.localName);
+        }
+        return { who: (el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 30), over: el.hasAttribute('data-kb-over'), under: under.size > 0 };
+      }), ART_UNDER);
+      for (const f of facts) {
+        if (f === null) continue;
+        judged++;
+        if (f.over !== f.under) wrong.push(`${name}: "${f.who}" ${f.under ? 'stands over art and does not say so' : 'says data-kb-over with no art under it'}`);
+      }
+      if (name === 'Settings › The board') {
+        const plates = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.kb-tp-plate')].map((plate) => {
+          const thumb = plate.closest('label')!.querySelector<HTMLElement>('.kb-tp-thumb')!.getBoundingClientRect();
+          return plate.getBoundingClientRect().top >= thumb.bottom - 0.5;
+        }));
+        expect(plates.length, 'the theme tiles are drawn').toBeGreaterThan(1);
+        expect(plates.every(Boolean), 'each name plate stands under its picture').toBe(true);
+      }
+    }
+    expect(judged, 'there are buttons and tabs to judge').toBeGreaterThan(10);
+    expect(wrong).toEqual([]);
+  });
+}
+
+/*
  * The HUD's and the hand's glass buttons (the glass screens plan, Task 8, from step 2a's "Between 2a and 2b": the hand's Vending Machine link and the front door's Sign in and Register were
  * listed as possibly standing over art). Measured as the machine's are, with `document.elementsFromPoint` at each control's center and four inset corners, at 1440 and on a phone: the front
  * door's two buttons stand over the HUD's own ground (the bar, `.kb-hud-ground`) and the board page behind it, the phone sheet's Close and Vending Machine link stand over the sheet's pane,
@@ -218,7 +262,7 @@ test('the phone hand\'s sheet, scrolled to its last row at 200% text, stands on 
   test.setTimeout(90_000);
   await page.setViewportSize({ width: 390, height: 500 });
   await page.goto('/settings');
-  await page.getByRole('radiogroup', { name: 'Text size' }).getByRole('radio', { name: '200%' }).focus();
+  await page.getByRole('group', { name: 'Text size' }).getByRole('radio', { name: '200%' }).focus();
   await page.keyboard.press('Space');
   await open(page, PAGES.find((p) => p.name === 'The hand, open')!);
   const r = await page.evaluate(() => {

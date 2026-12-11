@@ -36,7 +36,7 @@ async function openLinkFromThread(page: Page, hash: string): Promise<string> {
 
 test('signs out, then signs in again with a code, by keyboard alone', async ({ page }) => {
   await page.goto('/settings?section=board');
-  await page.getByRole('radiogroup', { name: 'Mode' }).getByRole('radio', { name: 'Dark' }).focus();
+  await page.getByRole('group', { name: 'Mode' }).getByRole('radio', { name: 'Dark' }).focus();
   await page.keyboard.press('Space');
   await expect(page.locator('html')).toHaveAttribute('data-kb-mode', 'dark');
   await expect(page.getByText('Saved to your account.')).toBeVisible();
@@ -65,12 +65,12 @@ test('signs out, then signs in again with a code, by keyboard alone', async ({ p
 
 test('a theme chosen in Settings is still there after a reload', async ({ page }) => {
   await page.goto('/settings?section=board');
-  await page.getByRole('radiogroup', { name: 'Mode' }).getByRole('radio', { name: 'Dark' }).focus();
+  await page.getByRole('group', { name: 'Mode' }).getByRole('radio', { name: 'Dark' }).focus();
   await page.keyboard.press('Space');
   await expect(page.locator('html')).toHaveAttribute('data-kb-mode', 'dark');
   await expect(page.getByText('Saved to your account.')).toBeVisible();
   await page.reload();
-  await expect(page.getByRole('radiogroup', { name: 'Mode' }).getByRole('radio', { name: 'Dark' })).toBeChecked();
+  await expect(page.getByRole('group', { name: 'Mode' }).getByRole('radio', { name: 'Dark' })).toBeChecked();
   await expect(page.locator('html')).toHaveAttribute('data-kb-mode', 'dark');
 });
 

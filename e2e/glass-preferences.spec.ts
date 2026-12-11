@@ -111,13 +111,13 @@ test.describe('each preference persists across a fresh load', () => {
     await page.goto('/settings');
     /* By keyboard, as e2e/account.spec.ts chooses: the scaled column's zoom leaves a pointer's hit test to Chromium's zoom handling. */
     for (const [group, name] of [['Smoke', 'Low'], ['Contrast', 'High'], ['Text size', '125%']] as const) {
-      await page.getByRole('radiogroup', { name: group }).getByRole('radio', { name }).focus();
+      await page.getByRole('group', { name: group }).getByRole('radio', { name }).focus();
       await page.keyboard.press('Space');
     }
     await expect(page.getByText('Saved to your account.')).toBeVisible();
     await page.reload();
     for (const [group, name] of [['Smoke', 'Low'], ['Contrast', 'High'], ['Text size', '125%']] as const) {
-      await expect(page.getByRole('radiogroup', { name: group }).getByRole('radio', { name })).toBeChecked();
+      await expect(page.getByRole('group', { name: group }).getByRole('radio', { name })).toBeChecked();
     }
     const root = page.locator('html');
     await expect(root).toHaveAttribute('data-kb-smoke-level', 'low');
@@ -209,7 +209,7 @@ test.describe('high contrast', () => {
 
   test('the check finds a line left on the smoke (its poison)', async ({ page }) => {
     await prefer(page, '/settings', { contrast: 'high' });
-    await expect(page.getByRole('radiogroup', { name: 'Contrast' })).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Contrast' })).toBeVisible();
     await page.evaluate(() => {
       const stray = document.createElement('p');
       stray.textContent = 'A line left on the smoke';

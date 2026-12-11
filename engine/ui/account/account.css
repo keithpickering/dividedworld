@@ -1,16 +1,13 @@
 /*
- * The account screens and Settings on the glass (the glass plan, sections 7 and 8; the Settings
- * board, docs/research/2026-10-29-two-worlds/11-settings.html): the heading in Anton at the board's
- * 112px, the sections' navigation of skewed tabs, and rows of a 230px label column, the controls and
- * the sentence under them, over a rule. Choices are skewed segments, the chosen one in the neon fill
- * and its ink; fields are the HUD's field (--kb-glass-field, a cyan border, 52px tall); buttons are
- * the segments' shape. Every color is a glass token and every font size a size token or a rem, so the
- * player's text size scales all of it (engine/ui/glass/board.test.tsx reads this file for both).
+ * The account screens and Settings on the glass (the glass plan, sections 7 and 8; the Settings board, docs/research/2026-10-29-two-worlds/11-settings.html; the glass screens
+ * plan, Task 4): the heading as the title lockup (PageHead), the sections' navigation a column of tabs (Tabs, a row that scrolls sideways on the phone), each section a pane,
+ * and rows of a 230px label column, the controls and the sentence under them, over a hairline. A row is a stat row (parts.css) laid in the board's two columns; a row of
+ * choices is the glass's Choice (a tab's face for each, the chosen one barred, never filled); fields are the HUD's field (--kb-glass-field, a cyan border, 52px tall).
+ * Every color is a glass token and every font size a size token or a rem, so the player's text size scales all of it (engine/ui/glass/board.test.tsx reads this file for
+ * both). The look's tiers hold here (tools/check-ui-tokens.mjs): no glow, an edge a token whole, a color mixed at a strength.
  *
- * The words stand in calms (calm.css): the section and the sections' navigation each carry one, as
- * the board draws its two calms behind them; only the Anton headings stand on the full smoke, at
- * large-text size. On the Phone board's layout, which is also the glass's one column at 150% text and up
- * (engine/ui/glass/board.ts), the rows are one column at the phone's sizes and controls 48px tall.
+ * The words stand on a pane (a section) or in a calm (calm.css) where there is none; only the title lockup stands on the full smoke. On the Phone board's layout, which is
+ * also the glass's one column at 150% text and up (engine/ui/glass/board.ts), the rows are one column at the phone's sizes and controls 48px tall.
  */
 /* world: glass */
 
@@ -50,19 +47,14 @@
   min-width: 0;
 }
 
-.kb-settings-nav ul {
-  display: flex;
-  flex-direction: column;
-  gap: var(--kb-glass-space-xs);
-  margin: 0;
-  padding: 0;
-  list-style: none;
+.kb-settings-nav {
+  /* The tabs are a column the rail's width, each tab its full width (the phone lays them in a row below). */
+  width: 100%;
 }
 
-/* The tabs are GlassButtons stacked in the column, each the column's full width (the phone lays them in a row below). */
-.kb-settings-nav .kb-glass-button {
-  display: flex;
-  justify-content: flex-start;
+/* Each section is a pane: the board's room round its rows, a step in from the pane's edge. */
+.kb-settings-section {
+  padding: var(--kb-glass-space-l) var(--kb-glass-space-xl) var(--kb-glass-space-xl);
 }
 
 /* ---- the section ---- */
@@ -94,11 +86,15 @@
    */
   grid-template-columns: max(246px, calc(var(--kb-glass-type-lead-size) * 10)) minmax(0, 1fr);
   column-gap: var(--kb-glass-space-m);
+  /* The row is a stat row (parts.css), which centers a label and its control on one line; here the label stands at the top of its row, as the board draws it. */
+  row-gap: 0;
+  align-items: start;
+  justify-content: normal;
   min-width: 0;
   margin: 0;
   padding: var(--kb-glass-space-l) 0;
   border: 0;
-  border-top: 1px solid color-mix(in srgb, var(--kb-glass-text) 22%, transparent);
+  border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
 }
 
 /* A floated legend is a plain box, so it takes the grid's label column as the board's does. */
@@ -167,58 +163,50 @@
   position: static;
 }
 
-/* The skewed segments: the radio is hidden in its label, and its face carries the choice and the focus. */
-.kb-acct-seg {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--kb-glass-space-s);
-}
-
-.kb-acct-seg-option {
-  position: relative;
-  cursor: pointer;
-}
-
-.kb-acct-seg-option > input {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 1px;
-  height: 1px;
+/*
+ * A row of choices is the glass's Choice (a fieldset: its legend the row's label in the label column, its tabs beside it, and the sentence and what `children` hold under them,
+ * each in the second column). The legend is floated, so it is a plain box that takes the grid's first column, as the label of any other row does.
+ */
+.kb-acct .kb-acct-choice > .kb-glass-choice-legend {
+  float: left;
   margin: 0;
-  opacity: 0;
-}
-
-.kb-acct-seg-face {
-  display: inline-flex;
-  align-items: center;
-  line-height: normal;
-  /* 52px inside its 1px border, as the board draws it. */
-  min-height: 52px;
-  padding: 0 var(--kb-glass-space-l);
-  box-sizing: content-box;
-  border: 1px solid color-mix(in srgb, var(--kb-glass-text) 60%, transparent);
-  font-size: var(--kb-glass-type-body-size);
+  padding: var(--kb-glass-space-s) 0 0;
+  font-size: var(--kb-glass-type-lead-size);
   font-weight: var(--kb-glass-weight-strong);
-  letter-spacing: var(--kb-glass-tracking-label);
-  text-transform: uppercase;
+  line-height: var(--kb-glass-leading-snug);
+  letter-spacing: var(--kb-glass-tracking-open);
   color: var(--kb-glass-text);
 }
 
-.kb-acct-seg-face > b {
-  font-weight: var(--kb-glass-weight-strong);
+.kb-acct .kb-acct-choice > legend {
+  grid-column: 1;
+  grid-row: 1;
 }
 
-.kb-acct-seg-option > input:checked + .kb-acct-seg-face {
-  background: var(--kb-glass-neon);
-  border-color: var(--kb-glass-neon);
-  color: var(--kb-glass-ink-neon);
-  box-shadow: 0 0 18px color-mix(in srgb, var(--kb-glass-neon) 60%, transparent);
+.kb-acct .kb-acct-choice > :not(legend) {
+  grid-column: 2;
 }
 
-.kb-acct-seg-option > input:focus-visible + .kb-acct-seg-face {
-  outline: 3px solid var(--kb-glass-text-hi);
-  outline-offset: 3px;
+/* A choice's words are not broken inside their own face. */
+.kb-acct-choice .kb-glass-label {
+  white-space: nowrap;
+}
+
+/* A switch (a checkbox read as one) is a tab's face; the checkbox is the browser's and is not seen, the face carries the state and the key focus (the Choice's rules). */
+.kb-acct-switch {
+  position: relative;
+  display: inline-flex;
+  cursor: pointer;
+}
+
+.kb-acct-switch > input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .kb-acct-foot {
@@ -267,7 +255,7 @@
   max-width: 560px;
   min-height: 52px;
   padding: 0 var(--kb-glass-space-m);
-  border: 1.5px solid var(--kb-glass-neon);
+  border: var(--kb-glass-line-frame) solid var(--kb-glass-neon);
   border-radius: 0;
   background: var(--kb-glass-field);
   font-family: var(--kb-glass-font-body);
@@ -275,11 +263,6 @@
   /* A field does not inherit the glass's weight (a control keeps the browser's own, 400), so it names the regular one. */
   font-weight: var(--kb-glass-weight-regular);
   color: var(--kb-glass-text);
-}
-
-.kb-acct-input:focus-visible {
-  outline: 3px solid var(--kb-glass-text-hi);
-  outline-offset: 3px;
 }
 
 .kb-acct-input[aria-invalid='true'] {
@@ -319,7 +302,7 @@
   max-width: 680px;
   margin: var(--kb-glass-space-m) 0;
   padding-left: var(--kb-glass-space-m);
-  border-left: 3px solid var(--kb-glass-neon);
+  border-left: var(--kb-glass-line-mark) solid var(--kb-glass-neon);
   font-size: var(--kb-glass-type-body-size);
   line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text);
@@ -355,7 +338,6 @@
 }
 
 .kb-invite-new {
-  --kb-cut: var(--kb-glass-chamfer-2);
   margin: var(--kb-glass-space-m) 0;
   padding: var(--kb-glass-space-l);
 }
@@ -385,7 +367,7 @@
   margin: var(--kb-glass-space-m) 0 0;
   padding: 0;
   list-style: none;
-  border-bottom: 1px solid color-mix(in srgb, var(--kb-glass-text) 14%, transparent);
+  border-bottom: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
 }
 
 /* A row per invite, as board 33 draws it: which one, its state and when, and Reissue at the right while it is unused. */
@@ -395,7 +377,7 @@
   align-items: center;
   gap: var(--kb-glass-space-m);
   padding: var(--kb-glass-space-m) 0;
-  border-top: 1px solid color-mix(in srgb, var(--kb-glass-text) 14%, transparent);
+  border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
 }
 
 .kb-invite-code {
@@ -511,7 +493,7 @@
 .kb-door-aside > section + section {
   margin-top: var(--kb-glass-space-xl);
   padding-top: var(--kb-glass-space-xl);
-  border-top: 1px solid color-mix(in srgb, var(--kb-glass-text) 22%, transparent);
+  border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
 }
 
 .kb-door-heading {
@@ -568,7 +550,7 @@
 
 :where(:root[data-kb-layout='phone']) .kb-door-aside {
   padding-top: var(--kb-glass-space-l);
-  border-top: 1px solid color-mix(in srgb, var(--kb-glass-text) 22%, transparent);
+  border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
 }
 
 /* ---- the Phone board's layout, and the one column at 150% text and up ---- */
@@ -587,21 +569,54 @@
   margin-top: var(--kb-glass-space-l);
 }
 
-:where(:root[data-kb-layout='phone']) .kb-settings-nav ul {
+/*
+ * On the phone the sections' navigation is a row under the page head that scrolls sideways (the column's tabs laid across, the bar on each tab's lower edge as a row of tabs
+ * draws it). The room round the tabs is for their focus ring, taken back by the margin, as tabs.css does for a row.
+ */
+:where(:root[data-kb-layout='phone']) .kb-settings-nav {
   flex-direction: row;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  margin: calc(-1 * var(--kb-glass-space-s));
+  padding: var(--kb-glass-space-s);
+  width: auto;
+}
+
+:where(:root[data-kb-layout='phone']) .kb-settings-nav > .kb-glass-tab {
+  flex: none;
+  white-space: nowrap;
+}
+
+:where(:root[data-kb-layout='phone']) .kb-settings-nav > .kb-glass-tab > .kb-glass-tab-bar {
+  inset-block: auto 0;
+  inset-inline: 0;
+  width: auto;
+  height: var(--kb-glass-line-mark);
+}
+
+/* A row's choices wrap onto lines on the phone, as the board draws them (a Choice's own row scrolls sideways, which is for a tab row, not for the words of a setting); Mode's stack, each the row's full width. */
+:where(:root[data-kb-layout='phone']) .kb-acct .kb-acct-choice > .kb-tabs {
   flex-wrap: wrap;
+  overflow: visible;
+  margin: 0;
+  padding: 0;
 }
 
-:where(:root[data-kb-layout='phone']) .kb-acct-seg {
-  /* The xs step, so Text size's four choices (the faces' tracking is the label step, 1.8px at 20px for 1.5px, a hair wider) stay in one row at 390px, as they stood with the gap of 10px: the s step (12px) alone would drop 200% to a second row. */
-  gap: var(--kb-glass-space-xs);
+:where(:root[data-kb-layout='phone']) .kb-acct .kb-acct-choice-stack > .kb-tabs {
+  flex-direction: column;
+  flex-wrap: nowrap;
 }
 
-:where(:root[data-kb-layout='phone']) .kb-acct-seg-face {
-  min-height: 48px;
-  padding: 0 var(--kb-glass-space-m);
-  /* The segments' words stay at 20px on the phone, where the body role is 17: lead's phone size (docs/plans/2026-12-03-glass-language-design.md section 10). */
-  font-size: var(--kb-glass-type-lead-size);
+/* A stacked choice's words start at the face's start, as the board sets them. */
+:where(:root[data-kb-layout='phone']) .kb-acct-choice-stack .kb-glass-tab {
+  justify-content: flex-start;
+  text-align: start;
+}
+
+:where(:root[data-kb-layout='phone']) .kb-settings-section {
+  padding: var(--kb-glass-space-s) var(--kb-glass-space-xs) var(--kb-glass-space-m);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-acct-section-title {
@@ -612,6 +627,16 @@
   grid-template-columns: minmax(0, 1fr);
   row-gap: var(--kb-glass-space-s);
   padding: var(--kb-glass-space-m) 0;
+}
+
+:where(:root[data-kb-layout='phone']) .kb-acct .kb-acct-choice > .kb-glass-choice-legend {
+  float: none;
+  padding-top: 0;
+}
+
+:where(:root[data-kb-layout='phone']) .kb-acct .kb-acct-choice > :not(legend) {
+  grid-column: 1;
+  grid-row: auto;
 }
 
 :where(:root[data-kb-layout='phone']) .kb-acct .kb-acct-row-legend {
@@ -663,7 +688,7 @@
 .kb-settings-rail-reach {
   margin: var(--kb-glass-space-xl) 0 0;
   padding-top: var(--kb-glass-space-l);
-  border-top: 1px solid color-mix(in srgb, var(--kb-glass-text) 22%, transparent);
+  border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
   font-size: var(--kb-glass-type-body-size);
 }
 
@@ -677,33 +702,11 @@
   padding-top: var(--kb-glass-space-m);
 }
 
-/* A segment answers a pointer: the neon's edge and a wash of it; the chosen one lights its glow (e2e/glass-hover.spec.ts). */
-.kb-acct-seg-option:hover > input:not(:checked) + .kb-acct-seg-face {
-  border-color: var(--kb-glass-neon);
-  background: color-mix(in srgb, var(--kb-glass-neon) 14%, transparent);
-  color: var(--kb-glass-text-hi);
-}
-
-.kb-acct-seg-option:hover > input:checked + .kb-acct-seg-face {
-  background: color-mix(in srgb, var(--kb-glass-neon) 80%, var(--kb-glass-text-hi));
-  box-shadow: 0 0 30px color-mix(in srgb, var(--kb-glass-neon) 90%, transparent);
-}
-
 /* ---- Settings › The board: the theme picker (docs/research/2026-11-06-board-look/19-theme-picker.html, 21 on the phone) ---- */
 
-/* A held mode: the choices the theme does not hold are greyed, the one it holds stays at full strength. */
-.kb-acct-seg-option > input:disabled:not(:checked) + .kb-acct-seg-face {
-  opacity: 0.4;
-}
-
-.kb-acct-seg-option:has(> input:disabled) {
-  cursor: default;
-}
-
-/* The glass's own frame around the miniature of the board; the miniature itself is below, in the board's world. */
+/* The glass's own frame around the miniature of the board (a picture of the board, marked as art in ThemePicker.tsx); the miniature itself is below, in the board's world. */
 .kb-tp-big {
-  border: 1.5px solid color-mix(in srgb, var(--kb-glass-text-hi) 70%, transparent);
-  box-shadow: 0 0 14px color-mix(in srgb, var(--kb-glass-neon) 30%, transparent);
+  border: var(--kb-glass-line-frame) solid var(--kb-glass-edge-hi);
 }
 
 /* world: board */
@@ -877,82 +880,96 @@
 }
 
 .kb-tp-tile {
+  --kb-tp-thumb-height: 72px;
+  --kb-tp-tile-pad: var(--kb-glass-space-xs);
   position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--kb-glass-space-xs);
-  padding: var(--kb-glass-space-xs);
+  padding: var(--kb-tp-tile-pad);
   cursor: pointer;
-  border: 1px solid color-mix(in srgb, var(--kb-glass-text) 45%, transparent);
-  background: var(--kb-glass-panel-soft);
+  border: var(--kb-glass-line-edge) solid var(--kb-glass-edge-hi);
+  background: var(--kb-glass-control);
 }
 
+/* The radio is the Choice's (parts.css, tabs.css): it covers the tile, is not seen and takes no pointer; its key focus lights the name plate beside it. */
 .kb-tp-tile > input {
   position: absolute;
-  top: 0;
-  left: 0;
-  width: 1px;
-  height: 1px;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   margin: 0;
   opacity: 0;
+  pointer-events: none;
 }
 
+/* The chosen tile is a cyan frame, like every chosen card: never a fill, never a glow (the design's section 8). A pixel under the tile's padding for the frame's extra pixel, so a tile is the same size chosen or not. */
 .kb-tp-tile:has(> input:checked) {
-  /* A pixel under the tile's padding for the checked border's extra pixel, so a tile is the same size chosen or not. */
-  padding: calc(var(--kb-glass-space-xs) - 1px);
-  border: 2px solid var(--kb-glass-neon);
-  background: color-mix(in srgb, var(--kb-glass-neon) 8%, var(--kb-glass-panel-soft));
-  box-shadow: 0 0 18px color-mix(in srgb, var(--kb-glass-neon) 35%, transparent);
+  padding: calc(var(--kb-tp-tile-pad) - 1px);
+  border: var(--kb-glass-line-frame) solid var(--kb-glass-neon);
 }
 
-/* A tile answers a pointer: the neon's edge and a wash of it; the chosen one lights its glow more. Only where a pointer can hover, so a
-   touch does not leave the last tile touched lit. e2e/glass-hover.spec.ts holds it: its radio cards on Settings › The board each must change
-   under the pointer. */
-@media (hover: hover) {
-  .kb-tp-tile:hover {
-    border-color: var(--kb-glass-neon);
-    background: color-mix(in srgb, var(--kb-glass-neon) 14%, var(--kb-glass-panel-soft));
-  }
-
-  .kb-tp-tile:has(> input:checked):hover {
-    box-shadow: 0 0 30px color-mix(in srgb, var(--kb-glass-neon) 60%, transparent);
-  }
-}
-
+/* The key focus ring is the tile's (the radio is not seen). */
 .kb-tp-tile:has(> input:focus-visible) {
-  outline: 3px solid var(--kb-glass-text-hi);
+  outline: var(--kb-glass-focus);
   outline-offset: 3px;
 }
 
-.kb-tp-tile > b,
-.kb-tp-tile > span:last-child {
+/*
+ * The name plate is what lights (`kb-glass-lit`, parts.css; the design's section 8: a thing that holds art lights its name plate). The picture stands above it (`order`), and the plate's
+ * reach is an element of its own, `.kb-tp-reach`, laid over the picture and the tile's padding so a pointer anywhere on the tile is a pointer on the plate; the tile's own edge clips it.
+ */
+.kb-tp-plate {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--kb-glass-space-3xs);
+  /* Its fill reaches a step past the words each side, and its margin gives the same back, so the words stand where the tile's padding puts them (and the column count, which is measured from the words, is the tile's alone). */
+  margin-inline: calc(-1 * var(--kb-glass-space-2xs));
+  padding: var(--kb-glass-space-3xs) var(--kb-glass-space-2xs);
+  color: var(--kb-glass-lit-ink, var(--kb-glass-text));
+}
+
+.kb-tp-tile > .kb-tp-thumb {
+  order: -1;
+}
+
+.kb-tp-reach {
+  position: absolute;
+  z-index: 1;
+  /* Up over the picture and the gap and padding above it; sideways to the tile's padding edge (the plate already stands a step into the padding); down to the tile's padding edge. */
+  inset: calc(-1 * (var(--kb-tp-thumb-height) + var(--kb-glass-space-xs) + var(--kb-tp-tile-pad))) calc(var(--kb-glass-space-2xs) - var(--kb-tp-tile-pad)) calc(-1 * var(--kb-tp-tile-pad));
+}
+
+.kb-tp-plate > b,
+.kb-tp-plate > span:last-child {
   white-space: nowrap;
 }
 
-.kb-tp-tile > b {
+.kb-tp-plate > b {
   font-size: var(--kb-glass-type-label-size);
   font-weight: var(--kb-glass-weight-strong);
   line-height: var(--kb-glass-leading-solid);
   letter-spacing: var(--kb-glass-tracking-open);
   text-transform: uppercase;
-  color: var(--kb-glass-text);
+  color: var(--kb-glass-lit-ink, var(--kb-glass-text));
 }
 
-.kb-tp-tile > span:last-child {
+.kb-tp-plate > span:last-child {
   font-size: var(--kb-glass-type-label-size);
   font-weight: var(--kb-glass-weight-quiet);
   line-height: var(--kb-glass-leading-snug);
-  color: var(--kb-glass-text-2);
+  color: var(--kb-glass-lit-ink, var(--kb-glass-text-2));
 }
 
 .kb-tp-thumb {
   display: flex;
   flex-direction: column;
   gap: var(--kb-glass-space-3xs);
-  height: 72px;
+  height: var(--kb-tp-thumb-height);
   padding: var(--kb-glass-space-2xs);
   background: var(--tp-page);
-  border: 1px solid var(--kb-glass-ground);
+  border: var(--kb-glass-line-edge) solid var(--kb-glass-ground);
   border-radius: var(--tp-radius, 0);
 }
 
@@ -1032,21 +1049,15 @@
   --kb-tp-gap: var(--kb-glass-space-xs);
 }
 
-:where(:root[data-kb-layout='phone']) .kb-tp-thumb {
-  height: 52px;
+:where(:root[data-kb-layout='phone']) .kb-tp-tile {
+  --kb-tp-thumb-height: 52px;
+  /* A step less round the tile and a step less round the section's rows (above): three tiles of the longest name still lie in a row at 390px, as the picker's board draws them (e2e/theme-tiles.spec.ts). */
+  --kb-tp-tile-pad: var(--kb-glass-space-2xs);
 }
 
 /* Tighter letters on the phone, so a longer theme name still fits three across in a phone-width tile. */
-:where(:root[data-kb-layout='phone']) .kb-tp-tile > b {
+:where(:root[data-kb-layout='phone']) .kb-tp-plate > b {
   letter-spacing: var(--kb-glass-tracking-tight);
-}
-
-:where(:root[data-kb-layout='phone']) .kb-acct-seg-stack {
-  flex-direction: column;
-}
-
-:where(:root[data-kb-layout='phone']) .kb-acct-seg-stack .kb-acct-seg-face {
-  display: flex;
 }
 
 /* A sound row's volume: its label, the range and its value beside it, under the row's sentence. */
@@ -1072,11 +1083,6 @@
   margin: 0;
   accent-color: var(--kb-glass-neon);
   cursor: pointer;
-}
-
-.kb-acct-volume-range:focus-visible {
-  outline: 3px solid var(--kb-glass-text-hi);
-  outline-offset: 3px;
 }
 
 .kb-acct-volume-value {
