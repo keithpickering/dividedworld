@@ -184,6 +184,9 @@
   min-width: 0;
 }
 
+/* A turn's last word and its arrow stay together: the arrow is a fallback glyph whose width differs by machine, and alone on a line it made this row a line taller where the font was wider (e2e/boards/2026-11-04-cosmetics/02-dressup.ts). */
+.kb-wardrobe-nowrap { white-space: nowrap; }
+
 .kb-wardrobe-wide { grid-column: span 2; }
 
 .kb-wardrobe-square-row {

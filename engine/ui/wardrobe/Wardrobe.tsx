@@ -481,8 +481,8 @@ function Dressing({ id, name, face, items, reload, drafts, wear }: { readonly id
           <div className="kb-wardrobe-controls">
             {ctl('Move left', '', 'left', '←')}{ctl('Move up', '', 'up', '↑')}{ctl('Move down', '', 'down', '↓')}{ctl('Move right', '', 'right', '→')}
             {ctl('Bigger', 'Bigger', 'bigger')}{ctl('Smaller', 'Smaller', 'smaller')}
-            <GlassButton size="s" className="kb-wardrobe-ctl" onClick={moves.turnLeft} disabled={current === null || busy}>Turn left <span aria-hidden="true">↺</span></GlassButton>
-            <GlassButton size="s" className="kb-wardrobe-ctl" onClick={moves.turnRight} disabled={current === null || busy}>Turn right <span aria-hidden="true">↻</span></GlassButton>
+            <GlassButton size="s" className="kb-wardrobe-ctl" onClick={moves.turnLeft} disabled={current === null || busy}>Turn <span className="kb-wardrobe-nowrap">left <span aria-hidden="true">↺</span></span></GlassButton>
+            <GlassButton size="s" className="kb-wardrobe-ctl" onClick={moves.turnRight} disabled={current === null || busy}>Turn <span className="kb-wardrobe-nowrap">right <span aria-hidden="true">↻</span></span></GlassButton>
             <GlassButton size="s" className="kb-wardrobe-ctl kb-wardrobe-wide" disabled={current === null || top || busy} onClick={() => reorder(1)}>Bring forward</GlassButton>
             <GlassButton size="s" className="kb-wardrobe-ctl kb-wardrobe-wide" disabled={current === null || bottom || busy} onClick={() => reorder(-1)}>Send back</GlassButton>
           </div>

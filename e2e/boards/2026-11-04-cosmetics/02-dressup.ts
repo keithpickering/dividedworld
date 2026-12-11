@@ -53,12 +53,15 @@ const SCALES: Moves = {
 /**
  * The glass's screens (docs/plans/2026-12-03-glass-screens-plan.md, Task 3; docs/plans/2026-12-03-glass-language-design.md section 9): the panels are Panes with the moves as GlassButtons of the small size, a little taller than the board's buttons, so what follows
  * them stands lower. Worn now keeps its list of buttons as the board has it (the owner is asked about a role change, issue #1554). Each move is measured from the selected piece's label and is added to the shift a landmark already has (e2e/board-moves.ts).
+ * The moves under Bring forward include the 20px the Turn buttons' row stands shorter than the board's: the board draws "Turn right" in two lines, and so does the build once the last word and its arrow are kept together
+ * (`.kb-wardrobe-nowrap`, wardrobe.css); before that the arrow, a fallback glyph of a different width on each machine, wrapped alone to a third line here and not in CI, so the same build stood 20px apart on the two.
  */
 const SCREENS: Moves = {
   bigger: { y: -8.19 },
-  off: { y: -9.31 },
-  square: { y: -11.31 },
-  save: { y: -12.09 },
+  forward: { y: -21.19 },
+  off: { y: -29.31 },
+  square: { y: -31.31 },
+  save: { y: -32.09 },
 };
 
 export default withMoves(withMoves(manifest, SCALES), SCREENS);
