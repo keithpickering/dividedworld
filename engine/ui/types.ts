@@ -186,6 +186,11 @@ export interface UiCopy {
   /** What the shop is called, in plain words: the log's line and the machine's group label say it. */
   readonly shopName: string;
   /**
+   * What the menu's one tab for the shop and the Trading Post is called, in plain words (Divided World's is "Market"): the engine names the group by its
+   * key and never writes the word. At most 20 characters (a menu tab's width on a phone); `instanceUiProblems` refuses one that is empty or longer.
+   */
+  readonly marketName: string;
+  /**
    * What the Trading Post is called, in plain words: its menu tab, its page's title and the log's and alerts' sentences about it say it. At most 20
    * characters (a menu tab's width on a phone); `instanceUiProblems` refuses one that is empty or longer.
    */

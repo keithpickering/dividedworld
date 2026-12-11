@@ -1,7 +1,7 @@
 /**
  * What an instance's UI must fill exactly, checked beside `instanceProblems` (engine/rules/instance.ts), which checks its
  * rules: `onboarding.tips` has every tip key the engine knows and none it does not, each with a title and a line, and the
- * welcome letter is text; the licensing names an https source and has terms; the code of conduct has a positive whole version and sections with unique keys, each with a title and text; `copy.tradingPostName` is text of 1 to 20 characters; `copy.marquees`, when given, is a non-empty list of names of 1 to 20 characters; `copy.badges`, when given, is a non-empty list of pairs of two words of 12 characters between them; the front door names only cast
+ * welcome letter is text; the licensing names an https source and has terms; the code of conduct has a positive whole version and sections with unique keys, each with a title and text; `copy.marketName` and `copy.tradingPostName` are each text of 1 to 20 characters; `copy.marquees`, when given, is a non-empty list of names of 1 to 20 characters; `copy.badges`, when given, is a non-empty list of pairs of two words of 12 characters between them; the front door names only cast
  * members, reactions and ranks the instance has, and cards with a `CardUi`, each play landing where it sits by its card's own `canApply`; and a card's `sounds`, when it names any, are keys of the instance's `sounds.slots`. Pure, so the self-test can plant each defect; the build runs it
  * against the real instance (instances/divided-world/ui/index.test.tsx).
  */
@@ -43,6 +43,9 @@ export function instanceUiProblems(ui: Pick<InstanceUi, 'onboarding' | 'copy' | 
     const word: unknown = ui.copy?.[key];
     if (typeof word !== 'string' || word.trim() === '') out.push(`the copy has no ${key}`);
   }
+  const market: unknown = ui.copy?.marketName;
+  if (typeof market !== 'string' || market.trim() === '') out.push('the copy has no marketName');
+  else if (market.length > TRADING_NAME_MAX) out.push(`the marketName "${market}" is ${market.length} characters, over the ${TRADING_NAME_MAX} its menu tab holds`);
   const trading: unknown = ui.copy?.tradingPostName;
   if (typeof trading !== 'string' || trading.trim() === '') out.push('the copy has no tradingPostName');
   else if (trading.length > TRADING_NAME_MAX) out.push(`the tradingPostName "${trading}" is ${trading.length} characters, over the ${TRADING_NAME_MAX} its menu tab holds`);

@@ -476,6 +476,50 @@ test.describe('between the boards\' widths', () => {
   });
 
   /*
+   * The strip under the Market tab (engine/ui/glass/MenuBar.tsx) holds what the tabs hold: a focus ring that is drawn and lies inside the strip's visible box
+   * (its ring room is the strip's own padding), and words at 4.5:1 against what is behind them, the current link's cyan ink included. The bar's ground is
+   * opaque and the link's tint is laid on it, so the contrast is read from the two colors, as axe cannot read it over the smoke.
+   */
+  for (const path of ['/vending', '/trading']) {
+    test(`at 1440px the strip on ${path} keeps a focus ring inside its box and its words at 4.5:1`, async ({ page }) => {
+      await page.setViewportSize({ width: MAIN_BOARD_WIDTH, height: 900 });
+      await page.goto(path);
+      await expect(ready(page, path)).toBeVisible();
+      await settled(page, { loops: true });
+      const links = page.locator('nav[aria-label="Market"] a');
+      await expect(links).toHaveCount(2);
+      for (const i of [0, 1]) {
+        await links.nth(i).focus();
+        await page.keyboard.press('Shift+Tab');
+        await page.keyboard.press('Tab');
+        const got = await page.evaluate(() => {
+          const link = document.activeElement as HTMLElement;
+          const cs = getComputedStyle(link);
+          const reach = parseFloat(cs.outlineWidth) + parseFloat(cs.outlineOffset);
+          const r = link.getBoundingClientRect();
+          const box = link.closest('nav')!.getBoundingClientRect();
+          const pixel = (layers: readonly string[]) => {
+            const c = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+            c.canvas.width = c.canvas.height = 1;
+            for (const color of layers) { c.fillStyle = color; c.fillRect(0, 0, 1, 1); }
+            return [...c.getImageData(0, 0, 1, 1).data.slice(0, 3)];
+          };
+          const root = getComputedStyle(document.documentElement);
+          const probe = (v: string) => { const p = document.createElement('i'); p.style.color = v; document.body.append(p); const c = getComputedStyle(p).color; p.remove(); return c; };
+          const back = pixel([probe(root.getPropertyValue('--kb-glass-ground')), cs.backgroundColor]);
+          const ink = pixel([cs.color]);
+          const lum = (c: number[]) => { const [r, g, b] = c.map((v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }) as [number, number, number]; return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+          const [hi, lo] = [Math.max(lum(back), lum(ink)), Math.min(lum(back), lum(ink))];
+          return { style: cs.outlineStyle, top: r.top - reach - box.top, bottom: box.bottom - (r.bottom + reach), ratio: (hi + 0.05) / (lo + 0.05) };
+        });
+        expect(got.style, `link ${i}`).not.toBe('none');
+        expect(Math.min(got.top, got.bottom), `link ${i}'s ring inside the strip`).toBeGreaterThanOrEqual(0);
+        expect(got.ratio, `link ${i}'s words`).toBeGreaterThanOrEqual(4.5);
+      }
+    });
+  }
+
+  /*
    * A text block's backing once reached 32px past its words, wider than the phone's 16px gutter, so a restyled
    * glass page whose text runs to the column's edge would push the page sideways. The page shell
    * contains it for every glass page (shell.css), so no page has to remember to. Read on the

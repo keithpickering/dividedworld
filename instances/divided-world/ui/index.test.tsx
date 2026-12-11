@@ -193,6 +193,7 @@ describe('Divided World\'s gear and trophy art', () => {
 describe('Divided World\'s Vending Machine words', () => {
   test('the shop is named plainly, and the sign has the owner\'s names, in order, each within the check', () => {
     expect(instanceUi.copy.shopName).toBe('Vending Machine');
+    expect(instanceUi.copy.marketName).toBe('Market');
     expect(instanceUi.copy.tradingPostName).toBe('Trading Post');
     expect(instanceUi.copy.marquees).toHaveLength(39);
     expect(instanceUi.copy.marquees![0]).toBe('FRESH BEEF');

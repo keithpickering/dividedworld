@@ -1,8 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
+import { menuEntries } from '../engine/ui/glass/menu.ts';
 import { open, type E2eWindow } from './glass-screens.ts';
 
+/* The counts are the menu's own list (engine/ui/glass/menu.ts): the words in it are not read here. */
+const NAMES = { market: 'Market', vending: 'Vending Machine', trading: 'Trading Post' };
+const PLAYER_TABS = menuEntries(NAMES, false).length;
+const ADMIN_TABS = menuEntries(NAMES, true).length;
+
 /**
- * The menu bar holds an admin's nine tabs and Back on one row (board 37, the admin queue): the bar is as tall as a player's, every tab
+ * The menu bar holds an admin's tabs and Back on one row (board 37, the admin queue): the bar is as tall as a player's, every tab
  * stands at the same top, and where the tabs still do not fit, the row scrolls sideways with the current tab inside the bar.
  */
 test.use({ bypassCSP: true, reducedMotion: 'reduce', deviceScaleFactor: 1 });
@@ -32,16 +38,17 @@ async function asAdmin(page: Page) {
   await page.evaluate(() => document.fonts.ready);
 }
 
-test('at 1440 an admin\'s nine tabs stand on the one row a player\'s eight do', async ({ page, context }) => {
+test('at 1440 an admin\'s tabs stand on the one row a player\'s do', async ({ page, context }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, { name: 'Settings', path: '/settings' });
   const player = await facts(page);
-  expect(player.count).toBe(8);
+  expect(player.count).toBe(PLAYER_TABS);
+  expect(player.scrolls).toBe(false);
   const other = await context.newPage();
   await other.setViewportSize({ width: 1440, height: 900 });
   await asAdmin(other);
   const admin = await facts(other);
-  expect(admin.count).toBe(9);
+  expect(admin.count).toBe(ADMIN_TABS);
   expect(admin.tops).toHaveLength(1);
   expect(admin.height).toBe(player.height);
   /* The step-down fits them before any scroll. */
@@ -49,7 +56,7 @@ test('at 1440 an admin\'s nine tabs stand on the one row a player\'s eight do', 
   expect(admin.fade).toBe('none');
 });
 
-test('at 834 an admin\'s nine tabs scroll in their strip, the current one inside the bar, and the strip fades where more wait', async ({ page }) => {
+test('at 834 an admin\'s tabs scroll in their strip, the current one inside the bar, and the strip fades where more wait', async ({ page }) => {
   await page.setViewportSize({ width: 834, height: 900 });
   await asAdmin(page);
   await expect.poll(async () => (await facts(page)).scrolls).toBe(true);
@@ -112,4 +119,66 @@ test('at 834 the strip lies within the bar\'s content, its ring room taken back 
   });
   expect(Math.abs(got.left)).toBeLessThan(2);
   expect(Math.abs(got.right)).toBeLessThan(2);
+});
+
+/* The strip under the Market tab, on the two pages of its group. */
+const strip = (page: Page) => page.evaluate(async () => {
+  await document.fonts.ready;
+  const nav = document.querySelector('nav.kb-glass-menu')!;
+  const group = nav.querySelector('nav[aria-label="Market"]');
+  const links = group ? [...group.querySelectorAll('a')] : [];
+  const tab = nav.querySelector('.kb-glass-menu-list a[aria-current="page"]')!.closest('li')!.getBoundingClientRect();
+  const first = links[0]?.getBoundingClientRect();
+  return {
+    labels: links.map((a) => a.textContent?.trim()), current: links.map((a) => a.getAttribute('aria-current')),
+    height: Math.round(nav.getBoundingClientRect().height), stuck: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--kb-glass-menu-height')),
+    tab: tab.left, first: first?.left, widths: links.map((a) => Math.round(a.getBoundingClientRect().width)),
+    inside: group ? nav.contains(group) : false,
+  };
+});
+
+for (const [name, path, current] of [['the Vending Machine', '/vending', 'Vending Machine'], ['the Trading Post', '/trading', 'Trading Post']] as const) {
+  test(`at 1440 on ${name} the strip holds two links, ${current} current, under the Market tab's left edge`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page, { name, path });
+    const got = await strip(page);
+    expect(got.labels).toEqual(['Vending Machine', 'Trading Post']);
+    expect(got.current).toEqual(current === 'Vending Machine' ? ['page', null] : [null, 'page']);
+    expect(got.inside).toBe(true);
+    /* The links are skewed, so their bounding boxes reach a few pixels left of the tab's own box; the strip starts under the tab, never far from it. */
+    expect(Math.abs(got.first! - got.tab)).toBeLessThan(12);
+    expect(got.stuck).toBe(got.height);
+  });
+}
+
+test('the bar is as tall on the Trading Post as on the Vending Machine, and a control scrolled to from the page\'s foot stands clear of the strip', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, { name: 'The Vending Machine', path: '/vending' });
+  const vending = await strip(page);
+  await page.getByRole('link', { name: 'Trading Post' }).click();
+  await expect(page).toHaveURL(/\/trading/u);
+  await expect(page.locator('nav[aria-label="Market"] a[aria-current="page"]')).toHaveText('Trading Post');
+  const trading = await strip(page);
+  expect(trading.height).toBe(vending.height);
+  /* The bar is taller than a page's own bar by the strip, and the page's scroll padding is that height. */
+  expect(trading.stuck).toBe(trading.height);
+  const clear = await page.evaluate(async () => {
+    const bar = document.querySelector('nav.kb-glass-menu')!;
+    const last = [...document.querySelectorAll<HTMLElement>('main a[href], main button:not([disabled])')].filter((e) => e.getClientRects().length > 0).at(-1)!;
+    last.focus();
+    last.scrollIntoView({ block: 'start' });
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    return last.getBoundingClientRect().top - bar.getBoundingClientRect().bottom;
+  });
+  expect(clear).toBeGreaterThanOrEqual(-1);
+});
+
+test('at 390 the strip\'s links share the width equally, and no other page has a strip', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, { name: 'The Vending Machine', path: '/vending' });
+  const got = await strip(page);
+  expect(got.labels).toHaveLength(2);
+  expect(Math.abs(got.widths[0]! - got.widths[1]!)).toBeLessThanOrEqual(1);
+  await open(page, { name: 'Settings', path: '/settings' });
+  expect(await page.locator('nav[aria-label="Market"]').count()).toBe(0);
 });

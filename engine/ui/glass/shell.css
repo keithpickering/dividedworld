@@ -44,13 +44,18 @@
   top: 0;
   z-index: 5;
   box-sizing: border-box;
+  /* On the ground, so the page scrolling under the sticky bar does not show through it: the smoke and the pane's face are laid over it. */
+  background: var(--kb-glass-ground);
+  zoom: var(--kb-board-scale, 1);
+}
+
+/* The tab row's own box: the bar's height and padding, so the strip under it (a band of its own, MenuBar.tsx's GroupStrip) can run the bar's full width. */
+.kb-glass-menu-top {
+  box-sizing: border-box;
   min-height: var(--kb-glass-measure-bar);
   display: flex;
   align-items: center;
   padding: var(--kb-glass-space-m) var(--kb-glass-space-xl);
-  /* On the ground, so the page scrolling under the sticky bar does not show through it: the smoke and the pane's face are laid over it. */
-  background: var(--kb-glass-ground);
-  zoom: var(--kb-board-scale, 1);
 }
 
 /* A pane is `position: relative` (base.css); the bar sticks. Its smoke goes under the pane's face and edge, which are at -1. */
@@ -120,6 +125,71 @@
   .kb-glass-menu-list[data-kb-fade] {
     mask-image: none;
   }
+}
+
+/*
+ * The strip under the tabs on a page of a group (MenuBar.tsx): the group's pages in the glass's tab look at the small size, skewed with upright words. The
+ * row's own width, and its first link starts under the group tab's left edge (a spacer's share of the strip's width, measured with the seam's
+ * hot spot). The current page is lit as the glass lights a current tab: cyan ink and a bar along its foot. Where the links outrun the strip it scrolls sideways.
+ */
+.kb-glass-menu-strip {
+  display: block;
+  padding: var(--kb-glass-space-xs) var(--kb-glass-space-xl);
+}
+
+.kb-glass-menu-strip-row {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--kb-glass-control-gap);
+  box-sizing: border-box;
+  width: 100%;
+  max-width: calc(var(--kb-glass-measure-content) + var(--kb-glass-space-3xl));
+  margin: 0 auto;
+  /* Room inside the clip for a focused link's ring, as the tab row has. */
+  padding: var(--kb-glass-space-xs) 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.kb-glass-menu-strip-row::-webkit-scrollbar {
+  display: none;
+}
+
+/* The spacer before the first link: its width (a share of the strip's, set by MenuBar.tsx) puts that link under the group tab's left edge, never closer to the strip's edge than a focused link's ring and the skew need. */
+.kb-glass-menu-strip-pad {
+  flex: 0 0 auto;
+  min-width: var(--kb-glass-space-s);
+}
+
+.kb-glass-menu-strip-link {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  box-sizing: border-box;
+  /* The small size of the glass's skewed controls. */
+  min-height: var(--kb-glass-control-s-height);
+  padding: 0 var(--kb-glass-control-s-pad);
+  font-family: var(--kb-glass-font-body);
+  font-size: var(--kb-glass-control-s-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-label);
+  text-transform: uppercase;
+  text-decoration: none;
+  white-space: nowrap;
+  color: var(--kb-glass-text-2);
+  background: color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-faint), transparent);
+}
+
+.kb-glass-menu-strip-link:hover {
+  color: var(--kb-glass-text-hi);
+  background: color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-soft), transparent);
+}
+
+.kb-glass-menu-strip-link[aria-current='page'] {
+  color: var(--kb-glass-neon-text);
+  box-shadow: inset 0 calc(var(--kb-glass-line-mark) * -1) 0 0 var(--kb-glass-neon);
 }
 
 /*
@@ -302,7 +372,7 @@
   align-items: stretch;
 }
 
-:where(:root[data-kb-layout='phone']) .kb-glass-menu {
+:where(:root[data-kb-layout='phone']) .kb-glass-menu-top {
   min-height: 0;
   padding: var(--kb-glass-space-s) var(--kb-glass-measure-gutter);
 }
@@ -324,6 +394,22 @@
   flex-wrap: nowrap;
   min-width: 0;
   max-width: 100%;
+}
+
+:where(:root[data-kb-layout='phone']) .kb-glass-menu-strip {
+  padding-inline: var(--kb-glass-measure-gutter);
+}
+
+/* On a phone the strip's links share the width equally and start at the page's inset, not under the tab. They are the phone's own control height (the m control's, 40px, the nearest step over the picture's 38). */
+:where(:root[data-kb-layout='phone']) .kb-glass-menu-strip-pad {
+  display: none;
+}
+
+:where(:root[data-kb-layout='phone']) .kb-glass-menu-strip-link {
+  flex: 1 1 0;
+  justify-content: center;
+  min-height: var(--kb-glass-control-m-height-phone);
+  padding-inline: var(--kb-glass-control-s-pad-phone);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-glass-menu-key {
