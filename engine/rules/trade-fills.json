@@ -102,6 +102,12 @@
     "expect": {"picks":[[{"item":"pack","pack":"p2","n":1}]],"missing":[0]}
   },
   {
+    "name": "packs are ordered by the instant bought, not by the text of the time",
+    "want": [{"group":{"item":"pack"},"n":1}],
+    "holdings": {"cards":[],"gear":[],"packs":[{"id":"q1","kind":"booster","boughtAt":"2026-01-01T00:30:00+02:00"},{"id":"q2","kind":"booster","boughtAt":"2026-01-01T00:00:00Z"}]},
+    "expect": {"picks":[[{"item":"pack","pack":"q2","n":1}]],"missing":[0]}
+  },
+  {
     "name": "any sealed pack of a kind",
     "want": [{"group":{"item":"pack","kind":"mega"},"n":1}],
     "holdings": {"cards":[],"gear":[],"packs":[{"id":"p1","kind":"booster","boughtAt":"2026-01-01T00:00:00Z"},{"id":"p2","kind":"booster","boughtAt":"2026-03-01T00:00:00Z"},{"id":"p3","kind":"mega","boughtAt":"2026-02-01T00:00:00Z"}]},

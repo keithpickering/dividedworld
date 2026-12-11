@@ -6,13 +6,15 @@
  *   1. Exact lines first, in line order: each takes up to its count from its own item (for packs, the packs of that kind, most recently bought first).
  *   2. Then group lines, narrowest first: ordered by how many of the caller's HELD kinds (before any line took from them) the group matches, fewest first, ties in line order.
  *      Each takes from the largest remaining stack, one stack at a time (ties by key, in plain code-unit order); for packs, the most recently bought first (ties by pack id).
- *   3. A line's `missing` is how many copies it is short by. Picks are listed per line, in the order taken.
+ *   3. Keys are compared in plain code-unit order (`B` before `a`), which equals SQL's collation "C" for the ASCII keys a catalog uses: the SQL fill must
+ *      compare keys `collate "C"`. A pack's `boughtAt` is compared as an instant (`Date.parse`), as SQL compares timestamptz, never as text.
+ *   4. A line's `missing` is how many copies it is short by. Picks are listed per line, in the order taken.
  *
  * The fill is greedy, so overlapping groups can leave a line short that a different choice would fill; `picksProblem` accepts any picks that fill every line, so such an
  * offer is still taken with picks made by hand.
  */
-import type { Alignment, TradingSettings } from './types.ts';
-import type { Play, Rarity } from './cards.ts';
+import { ALIGNMENTS, type Alignment, type TradingSettings } from './types.ts';
+import { PLAYS, RARITIES, type Play, type Rarity } from './cards.ts';
 
 /** A card, a piece of gear or a sealed pack, named exactly; a pack here is a kind (the want side) and a particular pack on the give side. */
 export type Item =
@@ -57,12 +59,22 @@ export type Pick =
   | { readonly item: 'gear'; readonly gear: string; readonly n: number }
   | { readonly item: 'pack'; readonly pack: string; readonly n: number };
 
-/** What the instance has: its card keys and gear keys, and, where given, its pack kinds. */
+/** What a refusal can name: an exact item, or one particular pack by its id. */
+export type Named = Item | { readonly item: 'pack'; readonly pack: string };
+
+/** What the instance has: its card keys and gear keys, and, where given, its pack kinds; `name` gives an item's display name (the key where it gives none). */
 export interface Catalog {
   readonly cards: readonly string[];
   readonly gear: readonly string[];
   readonly packKinds?: readonly string[];
+  readonly name?: (item: Named) => string;
 }
+
+/** The plays a group can name: a card that is kept is never held to trade. */
+const GROUP_PLAYS: readonly string[] = PLAYS.filter((p) => p !== 'keep');
+const keyOf = (it: Named): string => (it.item === 'card' ? it.card : it.item === 'gear' ? it.gear : 'pack' in it ? it.pack : it.kind);
+const quoted = (it: Named, name?: (item: Named) => string): string => `"${name?.(it) ?? keyOf(it)}"`;
+const copies = (n: number): string => (n === 1 ? '1 copy' : `${n} copies`);
 
 const whole = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n >= 1;
 const isExact = (l: WantLine): l is { readonly exact: Item; readonly n: number } => 'exact' in l;
@@ -70,38 +82,47 @@ const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /** The first thing wrong with an offer, in plain words, or null. */
 export function offerProblem(give: readonly GiveLine[], want: readonly WantLine[], settings: TradingSettings, catalog: Catalog): string | null {
-  const sides: [string, readonly (GiveLine | WantLine)[]][] = [['give', give], ['want', want]];
-  for (const [side, lines] of sides) {
-    if (lines.length === 0) return `the ${side} side has no lines; an offer ${side === 'give' ? 'gives' : 'asks for'} at least one`;
-    if (lines.length > settings.linesMost) return `the ${side} side has ${lines.length} lines; an offer holds at most ${settings.linesMost}`;
+  const sides: [string, string, readonly (GiveLine | WantLine)[]][] = [['give', 'give', give], ['ask', 'ask for', want]];
+  for (const [, verb, lines] of sides) {
+    if (lines.length === 0) return verb === 'give' ? 'Add at least one thing to give.' : 'Ask for at least one thing.';
+    if (lines.length > settings.linesMost) return `You can ${verb} at most ${settings.linesMost} lines; this has ${lines.length}.`;
   }
   const countOf = (l: GiveLine | WantLine): number => ('n' in l ? l.n : 1);
-  for (const [, lines] of sides) if (!lines.every((l) => whole(countOf(l)))) return 'every count is a whole number, at least 1';
-  for (const [side, lines] of sides) {
-    const copies = lines.reduce((sum, l) => sum + countOf(l), 0);
-    if (copies > settings.copiesMost) return `the ${side} side has ${copies} copies; an offer holds at most ${settings.copiesMost}`;
+  for (const [, , lines] of sides) if (!lines.every((l) => whole(countOf(l)))) return 'Each count is a whole number, 1 or more.';
+  for (const [, verb, lines] of sides) {
+    const total = lines.reduce((sum, l) => sum + countOf(l), 0);
+    if (total > settings.copiesMost) return `You can ${verb} at most ${settings.copiesMost} copies; this has ${total}.`;
   }
-  const named = (it: { readonly item: string; readonly card?: string; readonly gear?: string; readonly kind?: string }): string | null => {
-    if (it.item === 'card' && it.card !== undefined && !catalog.cards.includes(it.card)) return `card "${it.card}" is not in the catalog`;
-    if (it.item === 'gear' && it.gear !== undefined && !catalog.gear.includes(it.gear)) return `gear "${it.gear}" is not in the catalog`;
-    if (it.item === 'pack' && it.kind !== undefined && catalog.packKinds !== undefined && !catalog.packKinds.includes(it.kind)) return `pack kind "${it.kind}" is not in the catalog`;
+  const noSuch = (what: string, key: string): string => `There's no ${what} called "${key}".`;
+  const unknown = (it: Item): string | null => {
+    if (it.item === 'card' && !catalog.cards.includes(it.card)) return noSuch('card', it.card);
+    if (it.item === 'gear' && !catalog.gear.includes(it.gear)) return noSuch('gear', it.gear);
+    if (it.item === 'pack' && catalog.packKinds !== undefined && !catalog.packKinds.includes(it.kind)) return noSuch('pack', it.kind);
     return null;
+  };
+  const unknownGroup = (g: Group): string | null => {
+    const column = (what: string, value: string | undefined, known: readonly string[]): string | null => (value === undefined || known.includes(value) ? null : noSuch(what, value));
+    if (g.item === 'card') return column('alignment', g.alignment, ALIGNMENTS) ?? column('card type', g.play, GROUP_PLAYS) ?? column('rarity', g.rarity, RARITIES);
+    if (g.item === 'gear') return column('rarity', g.rarity, RARITIES);
+    if (g.item === 'pack') return g.kind === undefined || catalog.packKinds === undefined ? null : column('pack', g.kind, catalog.packKinds);
+    return noSuch('kind of thing', String((g as { item: unknown }).item));
   };
   const given = new Set<string>();
   for (const l of give) {
-    const bad = l.item === 'pack' ? null : named(l);
+    const it: Named = l.item === 'pack' ? { item: 'pack', pack: l.pack } : l.item === 'card' ? { item: 'card', card: l.card } : { item: 'gear', gear: l.gear };
+    const bad = it.item === 'pack' && 'pack' in it ? null : unknown(it as Item);
     if (bad !== null) return bad;
-    const key = l.item === 'pack' ? `pack ${l.pack}` : l.item === 'card' ? `card "${l.card}"` : `gear "${l.gear}"`;
-    if (given.has(key)) return l.item === 'pack' ? `pack ${l.pack} is given twice; a pack is given at most once` : `${key} is given on two lines; give it on one`;
+    const key = `${it.item} ${keyOf(it)}`;
+    if (given.has(key)) return it.item === 'pack' ? `${quoted(it, catalog.name)} can only be given once.` : `${quoted(it, catalog.name)} is on two give lines; use one line.`;
     given.add(key);
   }
   const wanted = new Set<string>();
   for (const l of want) {
-    if (!isExact(l)) continue;
-    const bad = named(l.exact);
+    const bad = isExact(l) ? unknown(l.exact) : unknownGroup(l.group);
     if (bad !== null) return bad;
-    const key = l.exact.item === 'card' ? `card "${l.exact.card}"` : l.exact.item === 'gear' ? `gear "${l.exact.gear}"` : `pack kind "${l.exact.kind}"`;
-    if (wanted.has(key)) return `the want side names ${key} twice; name it once`;
+    if (!isExact(l)) continue;
+    const key = `${l.exact.item} ${keyOf(l.exact)}`;
+    if (wanted.has(key)) return `${quoted(l.exact, catalog.name)} is on two ask lines; use one line.`;
     wanted.add(key);
   }
   return null;
@@ -121,7 +142,7 @@ export function matches(group: Group, kind: HeldKind): boolean {
 interface Stack { readonly kind: HeldKind; readonly pick: (n: number) => Pick; readonly key: string; left: number }
 interface PackLeft { readonly id: string; readonly kind: string; readonly boughtAt: string; taken: boolean }
 
-const newestFirst = (a: PackLeft, b: PackLeft): number => cmp(b.boughtAt, a.boughtAt) || cmp(a.id, b.id);
+const newestFirst = (a: PackLeft, b: PackLeft): number => Date.parse(b.boughtAt) - Date.parse(a.boughtAt) || cmp(a.id, b.id);
 
 /** The greedy fill: for each want line, the picks that fill it from `holdings` and the copies it is short by. See the header for the order. */
 export function fillOffer(want: readonly WantLine[], holdings: Holdings): { picks: Pick[][]; missing: number[] } {
@@ -177,8 +198,8 @@ export function fillOffer(want: readonly WantLine[], holdings: Holdings): { pick
 }
 
 /** Whether `picks` fill each line of `want` exactly and are held, with no copy used twice: null where they do, else the first thing wrong, in plain words. */
-export function picksProblem(want: readonly WantLine[], picks: readonly (readonly Pick[])[], holdings: Holdings): string | null {
-  if (picks.length !== want.length) return `there are ${picks.length} sets of picks for ${want.length} lines`;
+export function picksProblem(want: readonly WantLine[], picks: readonly (readonly Pick[])[], holdings: Holdings, name?: (item: Named) => string): string | null {
+  if (picks.length !== want.length) return `Every line needs its picks; this has picks for ${picks.length} of ${want.length} lines.`;
   const packById = new Map(holdings.packs.map((p) => [p.id, p]));
   const cardKind = new Map(holdings.cards.map((c) => [c.card, c]));
   const gearKind = new Map(holdings.gear.map((g) => [g.gear, g]));
@@ -186,30 +207,31 @@ export function picksProblem(want: readonly WantLine[], picks: readonly (readonl
   for (const [i, line] of want.entries()) {
     let filled = 0;
     for (const p of picks[i]!) {
-      if (!whole(p.n)) return 'every pick is a whole number of copies, at least 1';
-      const name = p.item === 'card' ? `card "${p.card}"` : p.item === 'gear' ? `gear "${p.gear}"` : `pack ${p.pack}`;
-      if (p.item === 'pack' && p.n !== 1) return `${name} is picked ${p.n} times; a pack is one copy`;
-      const kind: HeldKind | undefined = p.item === 'card' ? (cardKind.get(p.card) && { item: 'card', ...pickCols(cardKind.get(p.card)!) }) : p.item === 'gear' ? (gearKind.get(p.gear) && { item: 'gear', rarity: gearKind.get(p.gear)!.rarity }) : (packById.get(p.pack) && { item: 'pack', kind: packById.get(p.pack)!.kind });
-      let fits: boolean;
-      let what: string;
+      if (!whole(p.n)) return 'Each pick is a whole number of copies, 1 or more.';
+      const it: Named = p.item === 'card' ? { item: 'card', card: p.card } : p.item === 'gear' ? { item: 'gear', gear: p.gear } : { item: 'pack', pack: p.pack };
+      const q = quoted(it, name);
+      if (p.item === 'pack' && p.n !== 1) return 'A pack is picked as one copy.';
+      const c = p.item === 'card' ? cardKind.get(p.card) : undefined;
+      const g = p.item === 'gear' ? gearKind.get(p.gear) : undefined;
+      const k = p.item === 'pack' ? packById.get(p.pack) : undefined;
+      const kind: HeldKind | undefined = c ? { item: 'card', alignment: c.alignment, play: c.play, rarity: c.rarity } : g ? { item: 'gear', rarity: g.rarity } : k ? { item: 'pack', kind: k.kind } : undefined;
       if (isExact(line)) {
-        const it = line.exact;
-        fits = it.item === 'card' ? p.item === 'card' && p.card === it.card : it.item === 'gear' ? p.item === 'gear' && p.gear === it.gear : p.item === 'pack' && kind !== undefined && kind.item === 'pack' && kind.kind === it.kind;
-        what = `an exact line for ${it.item === 'card' ? `card "${it.card}"` : it.item === 'gear' ? `gear "${it.gear}"` : `a sealed pack of kind "${it.kind}"`}`;
-      } else {
-        fits = p.item === line.group.item && (kind === undefined || matches(line.group, kind));
-        what = 'a group line';
+        const ex = line.exact;
+        const fits = ex.item === 'card' ? p.item === 'card' && p.card === ex.card : ex.item === 'gear' ? p.item === 'gear' && p.gear === ex.gear : k !== undefined && k.kind === ex.kind;
+        const asks = ex.item === 'pack' ? `a "${name?.(ex) ?? ex.kind}" pack` : quoted(ex, name);
+        if (!fits) return `Line ${i + 1} asks for ${asks}; ${q} does not fill it.`;
+      } else if (p.item !== line.group.item || (kind !== undefined && !matches(line.group, kind))) {
+        return `${q} is not in the group line ${i + 1} asks for.`;
       }
-      if (!fits) return `line ${i + 1} is ${what}; ${name} ${isExact(line) ? 'does not fill it' : 'is not in the group'}`;
-      const total = (used.get(name) ?? 0) + p.n;
-      used.set(name, total);
-      const held = p.item === 'card' ? cardKind.get(p.card)?.count ?? 0 : p.item === 'gear' ? gearKind.get(p.gear)?.count ?? 0 : packById.has(p.pack) ? 1 : 0;
-      if (p.item === 'pack' && total > 1) return `${name} is picked twice; a pack is one copy`;
-      if (total > held) return `${name} is picked ${total} times; ${held} is held`;
+      const held = c?.count ?? g?.count ?? (k ? 1 : 0);
+      if (held === 0) return `You do not hold ${q}.`;
+      const total = (used.get(`${p.item} ${keyOf(it)}`) ?? 0) + p.n;
+      used.set(`${p.item} ${keyOf(it)}`, total);
+      if (p.item === 'pack' && total > 1) return `${q} can only be picked once.`;
+      if (total > held) return `You hold ${held} of ${q}; this picks ${total}.`;
       filled += p.n;
     }
-    if (filled !== line.n) return `line ${i + 1} is filled with ${filled} copies; it asks for ${line.n}`;
+    if (filled !== line.n) return `Line ${i + 1} is filled with ${copies(filled)}; it asks for ${line.n}.`;
   }
   return null;
 }
-const pickCols = (c: Holdings['cards'][number]) => ({ alignment: c.alignment, play: c.play, rarity: c.rarity });

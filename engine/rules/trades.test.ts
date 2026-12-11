@@ -16,42 +16,60 @@ test('an offer with a line on each side, inside the limits, has no problem', () 
 });
 
 test('each side holds at least one line and at most linesMost', () => {
-  assert.equal(problem([], [any(1)]), 'the give side has no lines; an offer gives at least one');
-  assert.equal(problem([card('whoops', 1)], []), 'the want side has no lines; an offer asks for at least one');
-  assert.equal(problem([card('whoops', 1), card('splat', 1), { item: 'gear', gear: 'mustache', n: 1 }, { item: 'pack', pack: 'p1' }], [any(1)]), 'the give side has 4 lines; an offer holds at most 3');
-  assert.equal(problem([card('whoops', 1)], [exact('whoops', 1), exact('splat', 1), any(1), any(1)]), 'the want side has 4 lines; an offer holds at most 3');
+  assert.equal(problem([], [any(1)]), 'Add at least one thing to give.');
+  assert.equal(problem([card('whoops', 1)], []), 'Ask for at least one thing.');
+  assert.equal(problem([card('whoops', 1), card('splat', 1), { item: 'gear', gear: 'mustache', n: 1 }, { item: 'pack', pack: 'p1' }], [any(1)]), 'You can give at most 3 lines; this has 4.');
+  assert.equal(problem([card('whoops', 1)], [exact('whoops', 1), exact('splat', 1), any(1), any(1)]), 'You can ask for at most 3 lines; this has 4.');
 });
 
 test('a count is a whole number, at least 1', () => {
   for (const n of [0, -2, 1.5, Number.NaN, '3' as unknown as number]) {
-    assert.equal(problem([card('whoops', n)], [any(1)]), 'every count is a whole number, at least 1', `give ${String(n)}`);
-    assert.equal(problem([card('whoops', 1)], [any(n)]), 'every count is a whole number, at least 1', `want ${String(n)}`);
+    assert.equal(problem([card('whoops', n)], [any(1)]), 'Each count is a whole number, 1 or more.', `give ${String(n)}`);
+    assert.equal(problem([card('whoops', 1)], [any(n)]), 'Each count is a whole number, 1 or more.', `want ${String(n)}`);
   }
 });
 
 test('each side holds at most copiesMost copies, counting every line', () => {
-  assert.equal(problem([card('whoops', 6), card('splat', 5)], [any(1)]), 'the give side has 11 copies; an offer holds at most 10');
-  assert.equal(problem([card('whoops', 1)], [any(4), exact('splat', 7)]), 'the want side has 11 copies; an offer holds at most 10');
+  assert.equal(problem([card('whoops', 6), card('splat', 5)], [any(1)]), 'You can give at most 10 copies; this has 11.');
+  assert.equal(problem([card('whoops', 1)], [any(4), exact('splat', 7)]), 'You can ask for at most 10 copies; this has 11.');
   assert.equal(problem([card('whoops', 10)], [any(10)]), null, 'the limit itself is allowed');
+  assert.equal(offerProblem([card('whoops', 1)], [any(1)], { ...T, copiesMost: 1 }, catalog), null);
 });
 
-test('a card or gear named is in the catalog', () => {
-  assert.equal(problem([card('nope', 1)], [any(1)]), 'card "nope" is not in the catalog');
-  assert.equal(problem([{ item: 'gear', gear: 'hat', n: 1 }], [any(1)]), 'gear "hat" is not in the catalog');
-  assert.equal(problem([card('whoops', 1)], [exact('nope', 1)]), 'card "nope" is not in the catalog');
-  assert.equal(problem([card('whoops', 1)], [{ exact: { item: 'gear', gear: 'hat' }, n: 1 }]), 'gear "hat" is not in the catalog');
-  assert.equal(problem([card('whoops', 1)], [{ exact: { item: 'pack', kind: 'mega' }, n: 1 }]), 'pack kind "mega" is not in the catalog');
+test('an item named must exist, and a name shown is the catalog\'s display name when it gives one', () => {
+  assert.equal(problem([card('nope', 1)], [any(1)]), 'There\'s no card called "nope".');
+  assert.equal(problem([{ item: 'gear', gear: 'hat', n: 1 }], [any(1)]), 'There\'s no gear called "hat".');
+  assert.equal(problem([card('whoops', 1)], [exact('nope', 1)]), 'There\'s no card called "nope".');
+  assert.equal(problem([card('whoops', 1)], [{ exact: { item: 'gear', gear: 'hat' }, n: 1 }]), 'There\'s no gear called "hat".');
+  assert.equal(problem([card('whoops', 1)], [{ exact: { item: 'pack', kind: 'mega' }, n: 1 }]), 'There\'s no pack called "mega".');
+  const named: Catalog = { ...catalog, name: (it) => (it.item === 'card' && it.card === 'whoops' ? 'Whoops!' : it.item === 'card' ? it.card : 'x') };
+  assert.equal(offerProblem([card('whoops', 1), card('whoops', 1)], [any(1)], T, named), '"Whoops!" is on two give lines; use one line.');
+});
+
+test('a group names only a real alignment, play, rarity and, where the catalog lists them, pack kind', () => {
+  const g = (group: unknown): string | null => problem([card('whoops', 1)], [{ group, n: 1 } as WantLine]);
+  assert.equal(g({ item: 'card', rarity: 'bogus' }), 'There\'s no rarity called "bogus".');
+  assert.equal(g({ item: 'card', alignment: 'sour' }), 'There\'s no alignment called "sour".');
+  assert.equal(g({ item: 'card', play: 'keep' }), 'There\'s no card type called "keep".');
+  assert.equal(g({ item: 'card', play: 'nope' }), 'There\'s no card type called "nope".');
+  assert.equal(g({ item: 'gear', rarity: 'epic' }), 'There\'s no rarity called "epic".');
+  assert.equal(g({ item: 'pack', kind: 'mega' }), 'There\'s no pack called "mega".');
+  assert.equal(g({ item: 'thing' }), 'There\'s no kind of thing called "thing".');
+  assert.equal(g({ item: 'card', alignment: 'sweet', play: 'use', rarity: 'rare' }), null);
+  assert.equal(g({ item: 'gear', rarity: 'legendary' }), null);
+  assert.equal(g({ item: 'pack', kind: 'booster' }), null);
+  assert.equal(offerProblem([card('whoops', 1)], [{ group: { item: 'pack', kind: 'anything' }, n: 1 }], T, { cards: ['whoops'], gear: [] }), null, 'no pack list, no pack check');
 });
 
 test('a pack is given at most once, and an exact want line names no item twice', () => {
-  assert.equal(problem([{ item: 'pack', pack: 'p1' }, { item: 'pack', pack: 'p1' }], [any(1)]), 'pack p1 is given twice; a pack is given at most once');
-  assert.equal(problem([card('whoops', 1), card('whoops', 2)], [any(1)]), 'card "whoops" is given on two lines; give it on one');
-  assert.equal(problem([card('whoops', 1)], [exact('splat', 1), exact('splat', 2)]), 'the want side names card "splat" twice; name it once');
+  assert.equal(problem([{ item: 'pack', pack: 'p1' }, { item: 'pack', pack: 'p1' }], [any(1)]), '"p1" can only be given once.');
+  assert.equal(problem([card('whoops', 1), card('whoops', 2)], [any(1)]), '"whoops" is on two give lines; use one line.');
+  assert.equal(problem([card('whoops', 1)], [exact('splat', 1), exact('splat', 2)]), '"splat" is on two ask lines; use one line.');
   assert.equal(problem([card('whoops', 1)], [any(1), any(2)]), null, 'group lines may repeat');
 });
 
 test('the first thing wrong is the one named', () => {
-  assert.equal(problem([], []), 'the give side has no lines; an offer gives at least one');
+  assert.equal(problem([], []), 'Add at least one thing to give.');
 });
 
 test('matches: each dimension of a group, and a group with none matches every one of its item', () => {
@@ -103,7 +121,7 @@ test('picksProblem accepts every greedy fill that is complete', () => {
 
 test('picksProblem refuses a greedy fill that is short', () => {
   const c = cases.find((k) => k.name.startsWith('an exact line short'))!;
-  assert.equal(picksProblem(c.want, c.expect.picks, c.holdings), 'line 1 is filled with 1 copies; it asks for 4');
+  assert.equal(picksProblem(c.want, c.expect.picks, c.holdings), 'Line 1 is filled with 1 copy; it asks for 4.');
 });
 
 test('picksProblem accepts the hand fill the greedy one missed', () => {
@@ -114,23 +132,38 @@ test('picksProblem accepts the hand fill the greedy one missed', () => {
 
 test('picksProblem refuses a copy used twice, and more than is held', () => {
   const c = cases.find((k) => k.hand !== undefined)!;
-  // the one a is used for both lines
-  assert.equal(picksProblem(c.want, [[{ item: 'card', card: 'a', n: 1 }], [{ item: 'card', card: 'a', n: 1 }, { item: 'card', card: 'x', n: 1 }]], c.holdings), 'card "a" is picked 2 times; 1 is held');
+  assert.equal(picksProblem(c.want, [[{ item: 'card', card: 'a', n: 1 }], [{ item: 'card', card: 'a', n: 1 }, { item: 'card', card: 'x', n: 1 }]], c.holdings), 'You hold 1 of "a"; this picks 2.');
   const packs = cases.find((k) => k.name === 'any sealed pack is the most recently bought')!;
-  assert.equal(picksProblem([{ group: { item: 'pack' }, n: 2 }], [[{ item: 'pack', pack: 'p2', n: 1 }, { item: 'pack', pack: 'p2', n: 1 }]], packs.holdings), 'pack p2 is picked twice; a pack is one copy');
+  assert.equal(picksProblem([{ group: { item: 'pack' }, n: 2 }], [[{ item: 'pack', pack: 'p2', n: 1 }, { item: 'pack', pack: 'p2', n: 1 }]], packs.holdings), '"p2" can only be picked once.');
 });
 
 test('picksProblem refuses a pick that does not fit its line or is not held', () => {
   const c = cases[0]!;
   const h = c.holdings;
-  assert.equal(picksProblem(c.want, [], h), 'there are 0 sets of picks for 1 lines');
-  assert.equal(picksProblem(c.want, [[{ item: 'card', card: 'x', n: 3 }]], h), 'line 1 is an exact line for card "a"; card "x" does not fill it');
-  assert.equal(picksProblem(c.want, [[{ item: 'card', card: 'a', n: 2 }]], h), 'line 1 is filled with 2 copies; it asks for 3');
-  assert.equal(picksProblem(c.want, [[{ item: 'card', card: 'a', n: 4 }]], h), 'line 1 is filled with 4 copies; it asks for 3');
-  assert.equal(picksProblem([any(6)], [[{ item: 'card', card: 'a', n: 6 }]], h), 'card "a" is picked 6 times; 5 is held');
-  assert.equal(picksProblem([any(1)], [[{ item: 'card', card: 'zzz', n: 1 }]], h), 'card "zzz" is picked 1 times; 0 is held');
-  assert.equal(picksProblem([any(1)], [[{ item: 'card', card: 'a', n: 0 }]], h), 'every pick is a whole number of copies, at least 1');
-  const sweet: WantLine[] = [{ group: { item: 'card', alignment: 'salty' }, n: 1 }];
-  assert.equal(picksProblem(sweet, [[{ item: 'card', card: 'a', n: 1 }]], h), 'line 1 is a group line; card "a" is not in the group');
-  assert.equal(picksProblem([any(1)], [[{ item: 'gear', gear: 'm', n: 1 }]], h), 'line 1 is a group line; gear "m" is not in the group');
+  assert.equal(picksProblem(c.want, [], h), 'Every line needs its picks; this has picks for 0 of 1 lines.');
+  assert.equal(picksProblem(c.want, [[{ item: 'card', card: 'x', n: 3 }]], h), 'Line 1 asks for "a"; "x" does not fill it.');
+  assert.equal(picksProblem(c.want, [[{ item: 'card', card: 'a', n: 2 }]], h), 'Line 1 is filled with 2 copies; it asks for 3.');
+  assert.equal(picksProblem(c.want, [[{ item: 'card', card: 'a', n: 4 }]], h), 'Line 1 is filled with 4 copies; it asks for 3.');
+  assert.equal(picksProblem([any(6)], [[{ item: 'card', card: 'a', n: 6 }]], h), 'You hold 5 of "a"; this picks 6.');
+  assert.equal(picksProblem([any(1)], [[{ item: 'card', card: 'zzz', n: 1 }]], h), 'You do not hold "zzz".');
+  assert.equal(picksProblem([any(1)], [[{ item: 'card', card: 'a', n: 0 }]], h), 'Each pick is a whole number of copies, 1 or more.');
+  assert.equal(picksProblem([{ group: { item: 'card', alignment: 'salty' }, n: 1 }], [[{ item: 'card', card: 'a', n: 1 }]], h), '"a" is not in the group line 1 asks for.');
+  assert.equal(picksProblem([any(1)], [[{ item: 'gear', gear: 'm', n: 1 }]], h), '"m" is not in the group line 1 asks for.');
+  const named = (it: { item: string; card?: string }) => (it.card === 'a' ? 'Alpha' : '?');
+  assert.equal(picksProblem([any(6)], [[{ item: 'card', card: 'a', n: 6 }]], h, named as never), 'You hold 5 of "Alpha"; this picks 6.');
+});
+
+test('picksProblem: a pack in a group line, and a pack that is not held', () => {
+  const packs = cases.find((k) => k.name === 'any sealed pack of a kind')!.holdings;
+  const mega: WantLine = { group: { item: 'pack', kind: 'mega' }, n: 1 };
+  assert.equal(picksProblem([mega], [[{ item: 'pack', pack: 'p3', n: 1 }]], packs), null);
+  assert.equal(picksProblem([mega], [[{ item: 'pack', pack: 'p2', n: 1 }]], packs), '"p2" is not in the group line 1 asks for.', 'a booster is not a mega pack');
+  assert.equal(picksProblem([{ group: { item: 'pack' }, n: 1 }], [[{ item: 'pack', pack: 'p9', n: 1 }]], packs), 'You do not hold "p9".');
+  assert.equal(picksProblem([{ group: { item: 'pack' }, n: 1 }], [[{ item: 'pack', pack: 'p3', n: 2 }]], packs), 'A pack is picked as one copy.');
+  assert.equal(picksProblem([{ exact: { item: 'pack', kind: 'mega' }, n: 1 }], [[{ item: 'pack', pack: 'p1', n: 1 }]], packs), 'Line 1 asks for a "mega" pack; "p1" does not fill it.');
+});
+
+test('keys are compared in plain code-unit order: an uppercase key comes before a lowercase one', () => {
+  const h: Holdings = { cards: [{ card: 'a', alignment: 'sweet', play: 'cast', rarity: 'common', count: 2 }, { card: 'B', alignment: 'sweet', play: 'cast', rarity: 'common', count: 2 }], gear: [], packs: [] };
+  assert.deepEqual(fillOffer([any(2)], h).picks, [[{ item: 'card', card: 'B', n: 2 }]]);
 });
