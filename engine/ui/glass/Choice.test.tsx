@@ -146,6 +146,7 @@ describe('Choice', () => {
     expect(dark).toBeDisabled();
     expect(screen.getByRole('radio', { name: 'Light' })).toBeEnabled();
     expect(dark.nextElementSibling).not.toHaveClass('kb-glass-lit');
+    expect(dark.nextElementSibling!.className).toBe('kb-glass-tab kb-glass-skew');
     expect(screen.getByRole('radio', { name: 'Light' }).nextElementSibling).toHaveClass('kb-glass-lit');
     await userEvent.click(dark.nextElementSibling!);
     expect(onChange).not.toHaveBeenCalled();

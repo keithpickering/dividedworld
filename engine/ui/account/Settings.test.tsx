@@ -102,6 +102,87 @@ describe('Settings on the glass\'s parts (the glass screens plan, Task 4)', () =
   });
 });
 
+describe('Settings on the glass\'s parts: what the faces say, and the phone\'s row', () => {
+  test('a switch\'s face says what it is now, in the glass\'s words: Tips On and Off, and each kind of alert Toasts or Quiet', async () => {
+    const w = world();
+    open(w.fake);
+    const tips = await screen.findByRole('switch', { name: 'Tips' });
+    const face = () => tips.nextElementSibling as HTMLElement;
+    expect(tips).toBeChecked();
+    expect(face()).toHaveTextContent(/^On$/u);
+    expect(face().querySelector('.kb-glass-tab-bar')).not.toBeNull();
+    await userEvent.click(tips.closest('label')!);
+    await waitFor(() => expect(face()).toHaveTextContent(/^Off$/u));
+    expect(face().querySelector('.kb-glass-tab-bar')).toBeNull();
+    expect(face()).toHaveAttribute('aria-hidden', 'true');
+    cleanup();
+    open(w.fake, '/settings?section=notifications');
+    const quotes = await screen.findByRole('switch', { name: 'Quotes' });
+    expect((quotes.nextElementSibling as HTMLElement).textContent).toMatch(/^(Toasts|Quiet)$/u);
+    expect((quotes.nextElementSibling as HTMLElement).textContent).toBe(quotes.checked ? 'Toasts' : 'Quiet');
+    await userEvent.click(quotes.closest('label')!);
+    await waitFor(() => expect((quotes.nextElementSibling as HTMLElement).textContent).toBe(quotes.checked ? 'Toasts' : 'Quiet'));
+  });
+
+  test('a row of choices carries its three classes and no stack class; Mode alone is stacked', async () => {
+    open(world().fake);
+    const smoke = await screen.findByRole('group', { name: 'Smoke' });
+    expect(smoke.className).toBe('kb-glass-choice kb-acct-row kb-glass-stat-row kb-acct-choice');
+    cleanup();
+    open(world().fake, '/settings?section=board');
+    const mode = await screen.findByRole('group', { name: 'Mode' });
+    expect(mode.className).toBe('kb-glass-choice kb-acct-row kb-glass-stat-row kb-acct-choice kb-acct-choice-stack');
+  });
+
+  test('the tilt switch is a switch face too: On and Off', async () => {
+    vi.stubGlobal('DeviceOrientationEvent', function DeviceOrientationEvent() {});
+    const w = world();
+    open(w.fake);
+    const sw = await screen.findByRole('switch', { name: 'Tilt shiny cards with your phone' });
+    expect(sw.nextElementSibling).toHaveTextContent(/^Off$/u);
+    await userEvent.click(sw.closest('label')!);
+    await waitFor(() => expect(sw.nextElementSibling).toHaveTextContent(/^On$/u));
+    vi.unstubAllGlobals();
+  });
+
+  test('where the sections\' row scrolls sideways, the current section\'s tab is brought into it by the row alone, centered; a row that does not scroll is left', async () => {
+    const scrolled: ScrollToOptions[] = [];
+    const before = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTo');
+    Object.defineProperty(Element.prototype, 'scrollTo', { configurable: true, writable: true, value(o?: ScrollToOptions | number) { if (typeof o === 'object') scrolled.push(o); } });
+    const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const left = this.matches('nav.kb-settings-nav') ? 10 : this.hasAttribute('aria-current') ? 310 : 0;
+      return { left, right: left, top: 0, bottom: 0, x: left, y: 0, width: 0, height: 0, toJSON: () => ({}) } as DOMRect;
+    });
+    const dims = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(600);
+    const client = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(200);
+    const offset = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(100);
+    try {
+      open(world().fake, '/settings?section=sound');
+      await screen.findByRole('heading', { level: 2, name: 'Sound' });
+      /* The tab's left is 300 from the row's (310 less 10, with the row scrolled 0), the row 200 wide and the tab 100: 300 less 50. */
+      await waitFor(() => expect(scrolled.at(-1)).toEqual({ left: 250 }));
+      scrolled.length = 0;
+      client.mockReturnValue(600);
+      await userEvent.click(screen.getByRole('link', { name: 'The board' }));
+      await screen.findByRole('heading', { level: 2, name: 'The board' });
+      expect(scrolled).toEqual([]);
+    } finally {
+      if (before) Object.defineProperty(Element.prototype, 'scrollTo', before); else delete (Element.prototype as { scrollTo?: unknown }).scrollTo;
+      for (const m of [rect, dims, client, offset]) m.mockRestore();
+    }
+  });
+
+  test('where the settings could not be read, the section is a busy pane that says so plainly', async () => {
+    const w = world();
+    w.fake.preferences = () => Promise.reject(new Error('down'));
+    open(w.fake);
+    expect(await screen.findByText('Your settings could not be read right now. Reload the page to try again.')).toBeInTheDocument();
+    const pane = document.querySelector('.kb-settings-section')!;
+    expect(pane).toHaveAttribute('aria-busy', 'true');
+    expect(pane).toHaveAttribute('data-kb-pane', 'pane');
+  });
+});
+
 describe('Settings, as board 11 draws it', () => {
   test('every section of the frame ends with a link to reach a person', async () => {
     const w = world();

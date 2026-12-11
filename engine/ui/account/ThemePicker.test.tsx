@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { axeViolations, describeViolations } from '../a11y.ts';
 import { buildWorld, renderIn } from '../test-world.tsx';
 import { SettingsScreen } from './Settings.tsx';
-import { tileColumns } from './ThemePicker.tsx';
+import { ModeRow, tileColumns } from './ThemePicker.tsx';
 
 /* The test world offers House (light and dark) and Sepia (light only), each with a preview whose banner token differs by mode. */
 const MARKS = ['data-kb-mode', 'data-kb-motion', 'data-kb-smoke-level', 'data-kb-contrast', 'data-kb-text-size', 'data-kb-glass-key'];
@@ -171,6 +171,13 @@ describe('Settings › The board', () => {
     expect(describeViolations(await axeViolations(document.body))).toBe('');
     await userEvent.click(tile(/^Sepia/u).closest('label')!);
     expect(describeViolations(await axeViolations(document.body))).toBe('');
+  });
+});
+
+describe('the Mode row', () => {
+  test('a look with no mode stored follows the device', async () => {
+    renderIn(buildWorld(), <ModeRow value={{ theme: 'default' }} onChange={() => undefined} />, { path: '/settings?section=board' });
+    expect(within(screen.getByRole('group', { name: 'Mode' })).getByRole('radio', { name: 'Follow my device' })).toBeChecked();
   });
 });
 
