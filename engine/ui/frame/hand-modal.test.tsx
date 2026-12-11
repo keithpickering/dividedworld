@@ -411,6 +411,7 @@ describe('the hand on the Phone board', () => {
     expect(dialog).toHaveAttribute('data-kb-pane', 'pane');
     expect(dialog).toHaveAttribute('data-kb-cut', 'none');
     expect(dialog).toHaveAttribute('data-kb-solid');
+    expect(dialog).toHaveAttribute('tabindex', '-1');
     expect(dialog.querySelector(':scope > .kb-glass-pane-face')).not.toBeNull();
     expect(dialog.querySelector(':scope > .kb-glass-pane-edge')).not.toBeNull();
     const close = within(dialog).getByRole('button', { name: 'Close the hand' });
@@ -650,7 +651,7 @@ describe('the hand on the Phone board', () => {
     /* The sheet leaves with the last card: it holds until the cards are on their way, then ends when the last lands. */
     expect(ends(sheet)).toBeCloseTo(lastCard, 6);
     /* The cards land first, the sheet's exit ends with them: the drawer stays shown, inert and exiting until both are done, never as an open sheet. */
-    expect(drawer).toHaveAttribute('data-kb-exiting');
+    expect(drawer).toHaveAttribute('data-kb-exiting', '');
     await act(async () => { for (const r of gathers) r.settle(); sheet.settle(); });
     await waitFor(() => expect(drawer.hidden).toBe(true));
     /* A reopen in the window shows the sheet normally, with nothing the stopped exit left. */

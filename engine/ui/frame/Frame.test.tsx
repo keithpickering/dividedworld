@@ -1432,6 +1432,8 @@ describe('the HUD opens the Reveal, and says when a class is public', () => {
     const inside = opener.querySelector('.kb-glass-tag');
     expect(inside).toHaveClass('kb-hud-class', 'kb-glass-skew-tag');
     expect(inside).toHaveAttribute('data-kb-tone', 'class');
+    /* The tag wears the class's own colors, by the class's key (the instance writes them), not a blank chip. */
+    expect(inside!.getAttribute('style')).toContain('--kb-glass-class-face-fill');
     expect(opener).toHaveTextContent(/^Face$/u);
     expect(screen.queryByRole('button', { name: 'Turn Pipewrench' })).toBeNull();
     await userEvent.click(opener);
@@ -1448,6 +1450,7 @@ describe('the HUD opens the Reveal, and says when a class is public', () => {
     /* The tag stays, as a plain tag. */
     const plain = screen.getByText('Face', { selector: '.kb-hud-class > .kb-glass-upright' }).closest('.kb-glass-tag')!;
     expect(plain).toHaveAttribute('data-kb-tone', 'class');
+    expect(plain.getAttribute('style')).toContain('--kb-glass-class-face-fill');
     expect(plain.closest('button')).toBeNull();
     /* The opener unmounted with the Turn: focus is on the HUD's mask picker, a persistent control, not on the body and not on the status line (a live region that empties). */
     const picker = await screen.findByRole('combobox', { name: 'Swap mask' });

@@ -52,13 +52,6 @@ export const LIT_SELECTOR = '.kb-glass-button, .kb-glass-tab, .kb-glass-lit';
  */
 export const LIT_HOST = '[data-kb-lit-host]';
 
-/**
- * A region the light is parked in (the glass screens plan, Task 8; the glass language design, sections 4 and 6): a lit control inside one is lit by its rule alone, with the
- * light at the styles' resting place, and nothing in it is written. The HUD's bar is one: it is on screen the whole time the board is read, and the hand's drawer, a
- * live pane beside it, would otherwise make the light follow the pointer over Menu, Alerts and Hand.
- */
-export const PARKED = '[data-kb-parked]';
-
 export interface Light {
   /** Adds a receiver and returns what removes it. */
   register(el: Element, write: LightWrite): () => void;
@@ -146,8 +139,12 @@ export function createLight(win: LightWindow): Light {
     const e = event as PointerEvent;
     if (e.pointerType === 'touch') return;
     pointer = { x: e.clientX, y: e.clientY };
-    /* A host is lit wherever the pointer is on it; any other lit control, where it is on the control. */
-    const host = e.target instanceof Element && e.target.closest(PARKED) === null ? e.target.closest(LIT_HOST) ?? e.target.closest(LIT_SELECTOR) : null;
+    /*
+     * A host is lit wherever the pointer is on it; any other lit control, where it is on the control. A region marked `data-kb-parked` (the glass screens plan, Task 8; the design's sections 4 and 6) is never lit
+     * by the light: a lit control inside one is lit by its rule alone, with the light at the styles' resting place. The HUD's bar is one: it is on screen the whole time the board is read, and the hand's
+     * drawer, a live pane beside it, would otherwise make the light follow the pointer over Menu, Alerts and Hand.
+     */
+    const host = e.target instanceof Element && e.target.closest('[data-kb-parked]') === null ? e.target.closest(LIT_HOST) ?? e.target.closest(LIT_SELECTOR) : null;
     const target = host?.isConnected ? host : null;
     if (target !== lit) { if (lit) writeOwn(lit)(null); lit = target; }
     if (frame === null) frame = win.requestAnimationFrame(step);

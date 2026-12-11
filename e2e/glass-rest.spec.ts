@@ -24,7 +24,6 @@ const REST_PENDING: ReadonlySet<string> = new Set<string>([
   'The HUD, signed out',
   'Settings',
   'Settings › The board',
-  'The React picker, from a post',
   "Stick Around's view, taking the reader over on the Hold board's moment",
   "The play form, on the Cards board's moment",
   "The settlement's summary, on the Settlement board's moment",

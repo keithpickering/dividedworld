@@ -7,7 +7,7 @@
 import { cleanup, render } from '@testing-library/react';
 import { useCallback, useState } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { createLight, LIT_SELECTOR, PARKED, useLight, type LightWindow } from './light.ts';
+import { createLight, LIT_SELECTOR, useLight, type LightWindow } from './light.ts';
 
 /** A stand-in window: listeners and frames counted, a clock the test turns, and media the test sets. */
 function standIn(media: { hover: boolean; reduce: boolean; io?: boolean } = { hover: true, reduce: false }) {
@@ -290,7 +290,6 @@ describe('the light', () => {
     s.move(310, 210, beside);
     arrive(s);
     expect(beside.style.getPropertyValue('--kb-light-x')).toBe('10px');
-    expect(PARKED).toBe('[data-kb-parked]');
     bar.remove();
     beside.remove();
   });
