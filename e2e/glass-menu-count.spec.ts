@@ -127,7 +127,7 @@ const strip = (page: Page) => page.evaluate(async () => {
   const nav = document.querySelector('nav.kb-glass-menu')!;
   const group = nav.querySelector('nav[aria-label="Market"]');
   const links = group ? [...group.querySelectorAll('a')] : [];
-  const tab = nav.querySelector('.kb-glass-menu-list a[aria-current="page"]')!.closest('li')!.getBoundingClientRect();
+  const tab = nav.querySelector('.kb-glass-menu-list a[aria-current="page"]')!.getBoundingClientRect();
   const first = links[0]?.getBoundingClientRect();
   return {
     labels: links.map((a) => a.textContent?.trim()), current: links.map((a) => a.getAttribute('aria-current')),
@@ -145,13 +145,13 @@ for (const [name, path, current] of [['the Vending Machine', '/vending', 'Vendin
     expect(got.labels).toEqual(['Vending Machine', 'Trading Post']);
     expect(got.current).toEqual(current === 'Vending Machine' ? ['page', null] : [null, 'page']);
     expect(got.inside).toBe(true);
-    /* The links are skewed, so their bounding boxes reach a few pixels left of the tab's own box; the strip starts under the tab, never far from it. */
-    expect(Math.abs(got.first! - got.tab)).toBeLessThan(12);
+    /* Both are skewed, so their bounding boxes reach left of their layout boxes by half their height times the skew's tangent: 4.6px on the tab, 3.2px on the link. */
+    expect(Math.abs(got.first! - got.tab)).toBeLessThan(2.5);
     expect(got.stuck).toBe(got.height);
   });
 }
 
-test('the bar is as tall on the Trading Post as on the Vending Machine, and a control scrolled to from the page\'s foot stands clear of the strip', async ({ page }) => {
+test('the bar is as tall on the Trading Post as on the Vending Machine', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, { name: 'The Vending Machine', path: '/vending' });
   const vending = await strip(page);
@@ -162,15 +162,25 @@ test('the bar is as tall on the Trading Post as on the Vending Machine, and a co
   expect(trading.height).toBe(vending.height);
   /* The bar is taller than a page's own bar by the strip, and the page's scroll padding is that height. */
   expect(trading.stuck).toBe(trading.height);
-  const clear = await page.evaluate(async () => {
+});
+
+test('a control scrolled to on the Vending Machine stands at the strip\'s foot, the page having scrolled', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, { name: 'The Vending Machine', path: '/vending' });
+  const got = await page.evaluate(async () => {
     const bar = document.querySelector('nav.kb-glass-menu')!;
-    const last = [...document.querySelectorAll<HTMLElement>('main a[href], main button:not([disabled])')].filter((e) => e.getClientRects().length > 0).at(-1)!;
-    last.focus();
-    last.scrollIntoView({ block: 'start' });
+    const doc = document.documentElement;
+    /* A control with a screenful of page under it, so the scroll can put it at the top. */
+    const target = [...document.querySelectorAll<HTMLElement>('main a[href], main button:not([disabled])')]
+      .find((e) => e.getClientRects().length > 0 && e.getBoundingClientRect().top + scrollY > 400 && doc.scrollHeight - (e.getBoundingClientRect().top + scrollY) > innerHeight)!;
+    target.focus();
+    target.scrollIntoView({ block: 'start' });
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-    return last.getBoundingClientRect().top - bar.getBoundingClientRect().bottom;
+    return { scrolled: scrollY, gap: target.getBoundingClientRect().top - bar.getBoundingClientRect().bottom };
   });
-  expect(clear).toBeGreaterThanOrEqual(-1);
+  expect(got.scrolled).toBeGreaterThan(0);
+  /* The page's scroll padding is the bar's height with the strip in it: the control stands at the bar's foot, not under it. */
+  expect(Math.abs(got.gap)).toBeLessThan(2);
 });
 
 test('at 390 the strip\'s links share the width equally, and no other page has a strip', async ({ page }) => {
@@ -179,6 +189,14 @@ test('at 390 the strip\'s links share the width equally, and no other page has a
   const got = await strip(page);
   expect(got.labels).toHaveLength(2);
   expect(Math.abs(got.widths[0]! - got.widths[1]!)).toBeLessThanOrEqual(1);
+  /* They fill the bar's content inset: the first link's left and the last one's right stand on the tab row's content edges (the skew reaches 3.5px past a layout box). */
+  const edges = await page.evaluate(() => {
+    const row = document.querySelector('.kb-glass-menu-row')!.getBoundingClientRect();
+    const links = [...document.querySelectorAll('nav[aria-label="Market"] a')].map((a) => a.getBoundingClientRect());
+    return { left: links[0]!.left - row.left, right: row.right - links.at(-1)!.right };
+  });
+  expect(Math.abs(edges.left)).toBeLessThan(5);
+  expect(Math.abs(edges.right)).toBeLessThan(5);
   await open(page, { name: 'Settings', path: '/settings' });
   expect(await page.locator('nav[aria-label="Market"]').count()).toBe(0);
 });

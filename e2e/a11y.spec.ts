@@ -480,9 +480,9 @@ test.describe('between the boards\' widths', () => {
    * (its ring room is the strip's own padding), and words at 4.5:1 against what is behind them, the current link's cyan ink included. The bar's ground is
    * opaque and the link's tint is laid on it, so the contrast is read from the two colors, as axe cannot read it over the smoke.
    */
-  for (const path of ['/vending', '/trading']) {
-    test(`at 1440px the strip on ${path} keeps a focus ring inside its box and its words at 4.5:1`, async ({ page }) => {
-      await page.setViewportSize({ width: MAIN_BOARD_WIDTH, height: 900 });
+  for (const [path, width] of [['/vending', MAIN_BOARD_WIDTH], ['/trading', MAIN_BOARD_WIDTH], ['/vending', 390], ['/trading', 390]] as const) {
+    test(`at ${width}px the strip on ${path} keeps a focus ring inside its box and its words at 4.5:1`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
       await page.goto(path);
       await expect(ready(page, path)).toBeVisible();
       await settled(page, { loops: true });
@@ -497,7 +497,7 @@ test.describe('between the boards\' widths', () => {
           const cs = getComputedStyle(link);
           const reach = parseFloat(cs.outlineWidth) + parseFloat(cs.outlineOffset);
           const r = link.getBoundingClientRect();
-          const box = link.closest('nav')!.getBoundingClientRect();
+          const box = link.closest('.kb-glass-menu-strip-row')!.getBoundingClientRect();
           const pixel = (layers: readonly string[]) => {
             const c = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
             c.canvas.width = c.canvas.height = 1;
@@ -510,10 +510,10 @@ test.describe('between the boards\' widths', () => {
           const ink = pixel([cs.color]);
           const lum = (c: number[]) => { const [r, g, b] = c.map((v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }) as [number, number, number]; return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
           const [hi, lo] = [Math.max(lum(back), lum(ink)), Math.min(lum(back), lum(ink))];
-          return { style: cs.outlineStyle, top: r.top - reach - box.top, bottom: box.bottom - (r.bottom + reach), ratio: (hi + 0.05) / (lo + 0.05) };
+          return { style: cs.outlineStyle, top: r.top - reach - box.top, bottom: box.bottom - (r.bottom + reach), left: r.left - reach - box.left, right: box.right - (r.right + reach), ratio: (hi + 0.05) / (lo + 0.05) };
         });
         expect(got.style, `link ${i}`).not.toBe('none');
-        expect(Math.min(got.top, got.bottom), `link ${i}'s ring inside the strip`).toBeGreaterThanOrEqual(0);
+        expect(Math.min(got.top, got.bottom, got.left, got.right), `link ${i}'s ring inside the strip`).toBeGreaterThanOrEqual(0);
         expect(got.ratio, `link ${i}'s words`).toBeGreaterThanOrEqual(4.5);
       }
     });

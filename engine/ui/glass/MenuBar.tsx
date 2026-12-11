@@ -1,17 +1,9 @@
 /**
  * The menu bar on every glass page (the web plan's glass amendment to Task 3; the glass plan,
- * section 7, boards 02 and 07): Back to the board first, with Esc as its key, then the tabs `menuEntries` lists (menu.ts: Alerts, the Market tab, My characters,
- * Season, My log, Guide, Updates and Settings), the current one marked with aria-current. Signed out, the bar holds Back
- * alone, since every page on it needs an account.
- *
- * The strip is a band of its own under the tab row: a pane of the bar's kind, full width, with an edge between the two, and the bar's seam under it.
- *
- * The Market tab holds two pages, the Vending Machine and the Trading Post (the instance names all three). On either, a strip of the group's pages sits under
- * the tabs, inside the bar's element, so the bar's measured height, its stickiness, its dimming under an overlay and its pending marks cover it: a second `nav`
- * named for the group, a link to each page with the current one marked aria-current. At the boards' width its first link starts under the group tab's left
- * edge (measured as the seam's hot spot is); on a phone its links share the width equally. The arrow and the ESC key cap the boards draw on
- * Back are empty, hidden elements the stylesheet writes into (`data-kb-key`), so the link's name and
- * text are its words alone.
+ * section 7, boards 02 and 07): Back to the board first, with Esc as its key, then the tabs `menuEntries` lists (menu.ts), the current one marked with
+ * aria-current. Signed out, the bar holds Back alone, since every page on it needs an account. A tab that groups pages has a strip under the bar on each
+ * of them (`GroupStrip`). The arrow and the ESC key cap the boards draw on Back are empty, hidden elements the stylesheet writes into (`data-kb-key`), so the
+ * link's name and text are its words alone.
  *
  * An admin's bar has one more tab at the end, Admin, which opens the queue of The System's moves (engine/ui/admin/Queue.tsx); a player's
  * has none, and nothing about it is drawn or reserved for them.
@@ -130,9 +122,11 @@ function StripLink({ group, page, current, onWait }: { readonly group: string; r
 }
 
 /**
- * The strip under the bar on a page of a group (`menuPlace`'s page is 0 or more): a second `nav`, named for the group, with a link to each of its pages. It
- * is drawn inside the bar's element, after the tab list, so the bar's own height, stickiness and dimming cover it. `at` is where the group tab's left edge
- * stands as a share of the strip's width (a spacer of that width starts the first link there at the boards' width; on a phone the stylesheet takes it away).
+ * The strip under the bar on a page of a group (`menuPlace`'s page is 0 or more): a second `nav`, named for the group, with a link to each of its pages, the
+ * current one marked aria-current. It is a band of its own, a pane of the bar's kind the bar's full width with an edge between it and the tab row, and the bar's
+ * seam lies under it. It is inside the bar's element, so the bar's measured height, stickiness, dimming under an overlay and pending marks cover it. `at` is where
+ * the group tab's left edge stands as a share of the strip's content width: a spacer of that width starts the first link there at the boards' width, and on a
+ * phone the stylesheet takes it away and the links share the width equally.
  */
 function GroupStrip({ ref, group, page, at, onWait }: { readonly ref: React.Ref<HTMLDivElement>; readonly group: MenuEntry; readonly page: number; readonly at: number; readonly onWait: (key: string, on: boolean) => void }) {
   return (
@@ -267,9 +261,12 @@ function Bar({ surface }: { readonly surface?: GlassSurface }) {
       const under = groupStrip.current;
       const tab = strip?.querySelector<HTMLElement>('[aria-current="page"]')?.closest('li');
       if (!under || !tab) return;
+      /* The row's content starts at its spacer: the rest of its width is the ring room, the same on both sides. */
       const box = under.getBoundingClientRect();
-      if (box.width <= 0) return;
-      const edge = Math.min(Math.max((tab.getBoundingClientRect().left - box.left) / box.width, 0), 1);
+      const start = under.firstElementChild?.getBoundingClientRect().left ?? box.left;
+      const content = box.width - 2 * (start - box.left);
+      if (content <= 0) return;
+      const edge = Math.min(Math.max((tab.getBoundingClientRect().left - start) / content, 0), 1);
       setStripAt((was) => (Math.abs(was - edge) < 0.0005 ? was : edge));
     };
     measure();
@@ -321,30 +318,30 @@ function Bar({ surface }: { readonly surface?: GlassSurface }) {
     <Pane as="nav" ref={bar} kind="bar" cut="none" className="kb-glass-menu" aria-label="Menu">
       {surface !== undefined && <Smoke surface={surface} loop />}
       <div className="kb-glass-menu-top">
-      <div className="kb-glass-menu-row">
-        <Link
-          to={backHref(boardPlace())}
-          early={false}
-          source={backControl.source}
-          data-kb-pending={backControl.pending ? '' : undefined}
-          className="kb-glass-menu-back kb-glass-skew"
-          aria-keyshortcuts="Escape"
-          onClick={(e) => { if (!plainClick(e)) return; e.preventDefault(); back(); }}
-        >
-          <span className="kb-glass-upright">
-            <span className="kb-glass-menu-arrow" aria-hidden="true" data-kb-key="‹" />
-            <span className="kb-glass-menu-key" aria-hidden="true" data-kb-key="ESC" />
-            Back to the board
-          </span>
-        </Link>
-        {session.signedIn && (
-          <ul ref={list} className="kb-glass-menu-list" data-kb-tabs={density(entries.length)} data-kb-fade={fade}>
-            {entries.map((t, i) => (
-              <li key={t.key}>{t.key === 'admin' ? <AdminTab tab={t} current={i === place.entry} transition={transition} onWait={onWait} /> : <MenuTab tab={t} current={i === place.entry} transition={transition} onWait={onWait} />}</li>
-            ))}
-          </ul>
-        )}
-      </div>
+        <div className="kb-glass-menu-row">
+          <Link
+            to={backHref(boardPlace())}
+            early={false}
+            source={backControl.source}
+            data-kb-pending={backControl.pending ? '' : undefined}
+            className="kb-glass-menu-back kb-glass-skew"
+            aria-keyshortcuts="Escape"
+            onClick={(e) => { if (!plainClick(e)) return; e.preventDefault(); back(); }}
+          >
+            <span className="kb-glass-upright">
+              <span className="kb-glass-menu-arrow" aria-hidden="true" data-kb-key="‹" />
+              <span className="kb-glass-menu-key" aria-hidden="true" data-kb-key="ESC" />
+              Back to the board
+            </span>
+          </Link>
+          {session.signedIn && (
+            <ul ref={list} className="kb-glass-menu-list" data-kb-tabs={density(entries.length)} data-kb-fade={fade}>
+              {entries.map((t, i) => (
+                <li key={t.key}>{t.key === 'admin' ? <AdminTab tab={t} current={i === place.entry} transition={transition} onWait={onWait} /> : <MenuTab tab={t} current={i === place.entry} transition={transition} onWait={onWait} />}</li>
+              ))}
+            </ul>
+          )}
+        </div>
       </div>
       {session.signedIn && group && <GroupStrip ref={groupStrip} group={group} page={place.page} at={stripAt} onWait={onWait} />}
       {(cornerOn || seen) && <span className="kb-glass-menu-corner" aria-hidden="true" data-kb-on={cornerOn ? '' : undefined}><Spinner /></span>}

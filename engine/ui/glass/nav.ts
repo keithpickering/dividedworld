@@ -1,6 +1,6 @@
 /**
  * Where the glass's menu bar goes (the glass plan, section 7, board 02; the alerts plan, Task 9). The bar's tabs and their order are `menuEntries`'s
- * (menu.ts), which reads these routes: after Back to the board, Alerts, the Market tab (the Vending Machine and the Trading Post are its two pages, the strip
+ * (menu.ts), which reads these routes: after Back to the board, Alerts, the tab that groups the Vending Machine and the Trading Post (its two pages, a strip
  * under the bar; its link opens the Vending Machine), My characters, Season (Rankings grown into the season page), My log, Guide, Updates and Settings, and the
  * Admin tab for an admin. A route changed here changes the menu's link with it (MenuBar.test.tsx holds that).
  */

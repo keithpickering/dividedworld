@@ -133,7 +133,8 @@
  * hot spot). The current page is lit as the glass lights a current tab: cyan ink and a bar along its foot. Where the links outrun the strip it scrolls sideways.
  */
 .kb-glass-menu-strip {
-  display: block;
+  display: flex;
+  justify-content: center;
   padding: var(--kb-glass-space-xs) var(--kb-glass-space-xl);
 }
 
@@ -143,11 +144,11 @@
   align-items: center;
   gap: var(--kb-glass-control-gap);
   box-sizing: border-box;
-  width: 100%;
-  max-width: calc(var(--kb-glass-measure-content) + var(--kb-glass-space-3xl));
-  margin: 0 auto;
-  /* Room inside the clip for a focused link's ring, as the tab row has. */
-  padding: var(--kb-glass-space-xs) 0;
+  flex: none;
+  /* The strip's content, with room inside the clip for a focused link's ring and the skew, as the tab row has: wider by that room on both sides, centered. */
+  width: calc(100% + 2 * var(--kb-glass-space-s));
+  max-width: calc(var(--kb-glass-measure-content) + var(--kb-glass-space-3xl) + 2 * var(--kb-glass-space-s));
+  padding: var(--kb-glass-space-xs) var(--kb-glass-space-s);
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
@@ -157,10 +158,10 @@
   display: none;
 }
 
-/* The spacer before the first link: its width (a share of the strip's, set by MenuBar.tsx) puts that link under the group tab's left edge, never closer to the strip's edge than a focused link's ring and the skew need. */
+/* The spacer before the first link: its width (a share of the strip's content, set by MenuBar.tsx) puts that link under the group tab's left edge; the row's gap after it is taken back. */
 .kb-glass-menu-strip-pad {
   flex: 0 0 auto;
-  min-width: var(--kb-glass-space-s);
+  margin-inline-end: calc(-1 * var(--kb-glass-control-gap));
 }
 
 .kb-glass-menu-strip-link {
