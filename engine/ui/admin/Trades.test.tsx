@@ -38,8 +38,8 @@ describe('the trades admin page', () => {
     open(fake);
     const list = await screen.findByRole('table', { name: 'Open offers' });
     const [row] = within(list).getAllByRole('row').slice(1);
-    expect(row).toHaveTextContent('Whoops! ×3');
-    expect(row).toHaveTextContent('Whoops! ×2');
+    expect(row).toHaveTextContent('3 Whoops!');
+    expect(row).toHaveTextContent('2 Whoops!');
     expect(row).not.toHaveTextContent(/ana/iu);
     const strip = screen.getByRole('navigation', { name: 'Admin pages' });
     expect(within(strip).getByRole('link', { name: 'Trades' })).toHaveAttribute('aria-current', 'page');

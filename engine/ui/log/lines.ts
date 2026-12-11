@@ -1644,21 +1644,21 @@ const monthWords = (month: string): string => {
 const sayList = (xs: readonly string[]): string => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 
 /**
- * What an offer's items are called, from the instance's own names (a card's, a gear's, a pack kind's): `items` says what an offer gives or a taker gave ("Whoops! ×12 and Starter Pack (Nov 2026)", a pack as
- * its kind's name and the month it was bought, never its id), and `wanted` says what it asks ("Whoops! ×2 and any 3 Sweet cards"). The log's lines and the admin page's list say them alike.
+ * What an offer's items are called, from the instance's own names (a card's, a gear's, a pack kind's): `items` says what an offer gives or a taker gave ("12 Whoops! and 2 Starter Pack (Nov 2026)", a pack as
+ * its kind's name and the month it was bought, never its id), and `wanted` says what it asks ("2 Whoops! and any 3 Sweet cards"). The log's lines and the admin page's list say them alike.
  */
 export function tradeWords({ instance, ui }: Pick<Words, 'instance' | 'ui'>): { readonly items: (xs: readonly TradeShown[] | null) => string; readonly wanted: (xs: readonly WantLine[] | null) => string } {
   const item = (s: TradeShown): string => {
-    if (s.item === 'pack') return `${ui.packs[s.kind]?.name ?? 'Sealed pack'} (${monthWords(s.month)})`;
+    if (s.item === 'pack') return `${s.n > 1 ? `${s.n} ` : ''}${ui.packs[s.kind]?.name ?? 'Sealed pack'} (${monthWords(s.month)})`;
     const name = (s.item === 'card' ? cardNameOf(instance, s.card) : instance.gear.find((g) => g.key === s.gear)?.name) ?? (s.item === 'card' ? 'a card' : 'a piece of gear');
-    return s.n > 1 ? `${name} \u00d7${s.n}` : name;
+    return s.n > 1 ? `${s.n} ${name}` : name;
   };
   const kinds = (s: { readonly item: 'card' | 'gear' | 'pack' }, n: number) => (s.item === 'card' ? (n === 1 ? 'card' : 'cards') : s.item === 'gear' ? (n === 1 ? 'piece of gear' : 'pieces of gear') : (n === 1 ? 'pack' : 'packs'));
   const ask = (l: WantLine): string => {
     if ('exact' in l) {
       const e = l.exact;
       const name = (e.item === 'card' ? cardNameOf(instance, e.card) : e.item === 'gear' ? instance.gear.find((g) => g.key === e.gear)?.name : ui.packs[e.kind]?.name) ?? (e.item === 'card' ? 'a card' : e.item === 'gear' ? 'a piece of gear' : 'a pack');
-      return l.n > 1 ? `${name} \u00d7${l.n}` : name;
+      return l.n > 1 ? `${l.n} ${name}` : name;
     }
     const g = l.group;
     const traits = [

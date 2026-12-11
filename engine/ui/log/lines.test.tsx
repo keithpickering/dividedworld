@@ -2483,19 +2483,22 @@ describe('the Trading Post\'s lines', () => {
 
   test('a posted offer says what was set aside, what it asks and when it ends', () => {
     expect(one({ ...base, event: 'posted', gave: [card(12)], want: [{ group: { item: 'card', alignment: 'sweet' }, n: 3 }, { exact: { item: 'gear', gear: 'cap' }, n: 1 }], endsAt: '2026-11-28T10:00:00.000Z' }))
-      .toBe('You posted a trade offer: Whoops! ×12 set aside, for any 3 Sweet cards and Baseball Cap. It expires Nov 28.');
+      .toBe('You posted a trade offer: 12 Whoops! set aside, for any 3 Sweet cards and Baseball Cap. It expires Nov 28.');
   });
   test('a taken offer says what went out and what came in, and never who took it', () => {
-    expect(one({ ...base, event: 'taken', gave: [card(1), pack], got: [gear(2), card(1)] })).toBe('Your trade offer was taken: Whoops! and Starter Pack (Nov 2026) out; Baseball Cap ×2 and Whoops! in.');
+    expect(one({ ...base, event: 'taken', gave: [card(1), pack], got: [gear(2), card(1)] })).toBe('Your trade offer was taken: Whoops! and Starter Pack (Nov 2026) out; 2 Baseball Cap and Whoops! in.');
+  });
+  test('a count before the name, and none for one, packs too', () => {
+    expect(one({ ...base, event: 'took', gave: [{ ...pack, n: 2 }], got: [card(1)] })).toBe('You took a trade offer: 2 Starter Pack (Nov 2026) out; Whoops! in.');
   });
   test('an offer the player took says what went out and what came in', () => {
-    expect(one({ ...base, event: 'took', gave: [gear(2)], got: [card(12)] })).toBe('You took a trade offer: Baseball Cap ×2 out; Whoops! ×12 in.');
+    expect(one({ ...base, event: 'took', gave: [gear(2)], got: [card(12)] })).toBe('You took a trade offer: 2 Baseball Cap out; 12 Whoops! in.');
   });
   test('a withdrawn, an expired and an admin-closed offer each say what is back in the hand', () => {
     const back = { ...base, got: [card(2), pack] };
-    expect(one({ ...back, event: 'withdrawn' })).toBe('You withdrew a trade offer: Whoops! ×2 and Starter Pack (Nov 2026) back in your hand.');
-    expect(one({ ...back, event: 'expired' })).toBe('Your trade offer expired: Whoops! ×2 and Starter Pack (Nov 2026) back in your hand.');
-    expect(one({ ...back, event: 'closed' })).toBe('An admin closed your trade offer: Whoops! ×2 and Starter Pack (Nov 2026) back in your hand.');
+    expect(one({ ...back, event: 'withdrawn' })).toBe('You withdrew a trade offer: 2 Whoops! and Starter Pack (Nov 2026) back in your hand.');
+    expect(one({ ...back, event: 'expired' })).toBe('Your trade offer expired: 2 Whoops! and Starter Pack (Nov 2026) back in your hand.');
+    expect(one({ ...back, event: 'closed' })).toBe('An admin closed your trade offer: 2 Whoops! and Starter Pack (Nov 2026) back in your hand.');
   });
   test('a line moves no Aura, is the account\'s and so is in every tab, and is in the log\'s order by its time', () => {
     const [row] = lines([{ ...base, event: 'withdrawn', got: [card(1)] }], 'p');
