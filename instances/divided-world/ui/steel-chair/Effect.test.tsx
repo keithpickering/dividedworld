@@ -1060,7 +1060,8 @@ describe('when a run starts and ends', () => {
   test('a content area reported in at half its height does not start a run, however long it waits', () => {
     mount();
     areaTop = -100; // 200 px tall, so 100 px (50%) shows
-    aim(true);
+    /* Every watched element is reported in, the host as well as the area: the old middle-band rule watched the host and started a run on this. */
+    aim(true); see(true);
     act(() => { vi.advanceTimersByTime(5000); drain(); });
     expect(groups()).toHaveLength(0);
     expect(busyNow(), 'it is not settling: nothing is due').toBe(false);
