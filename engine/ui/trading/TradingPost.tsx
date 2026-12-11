@@ -1,36 +1,41 @@
 /**
- * The Trading Post, a glass page at /trading (the Trading Post plan, Task 7; its design, section 7): where a player with too much of one thing swaps it for what they want, or browses for an offer they can fill. It is plain
- * glass, as the owner asked: the glass's own parts, the items drawn with the faces the hand, the wardrobe and the machine already draw, and at most a nod to a physical thing (a small TRADED stamp). It is out of character
- * and never names a character or an account: an offer belongs to an account, and the page shows only what it gives and what it asks.
+ * The Trading Post, a glass page at /trading (the Trading Post plan, Task 7; the look design, section 4): where a player with too much of one thing swaps it for what they want, or browses for an offer they can fill. It is plain
+ * glass, as the owner asked: the glass's own parts, the items drawn with the faces the hand, the wardrobe and the machine already draw. It is out of character and never names a character or an account: an offer belongs to an
+ * account, and the page shows only what it gives and what it asks.
  *
- * Three tabs, a real tablist the keys move along (`?tab=mine|recent` names the other two, Open offers by default; an alert about the player's own offer opens Mine):
- *   Open offers       a list of every open offer, newest first, 25 to a page ("Show more offers"), filtered by an item and by "Only ones I can fill". The reader's own are marked Yours and have no Take. A row the reader's hand
- *                     fills says so in words.
- *   Mine              the reader's own open offers with the time each has left and Withdraw, which asks once; and how many of the most they hold open.
- *   Recently traded   what went for what, how long ago, with a TRADED stamp, and no one.
- * "Post an offer" opens the composer (PostOffer.tsx), off with the reason at the cap; a row's Take opens the Take dialog (TakeOffer.tsx). Nothing here is live: the list is read when the page loads and when the player changes
- * tab or filter, and a stale Take is answered "no longer open", which closes the dialog, says so, and reads the list again. With "Only ones I can fill" one read looks at a bounded number of offers, so a page may be short or
- * empty with more to read: the page reads on until it has a row or the list ends, and offers "Keep looking" if that takes more than a few reads.
+ * Three parts, read side by side on every load (`TradingDoc`), drawn together at the boards' width and one at a time on the phone:
+ *   the list          every open offer, newest first, 25 to a page ("Show more offers"), filtered by an item and by "Only ones I can fill". Each row is a glass pane: Gives, a swap mark, Wants and the row's one action. The
+ *                     reader's own are marked Yours and have no Take. A row the reader's hand fills says so in words.
+ *   Your offers       the rail's first pane: the reader's own open offers with the time each has left and Withdraw, which asks once, and how many of the most they hold open.
+ *   Recently traded   the rail's second pane: what went for what, how long ago, and no one. Five show, and "Show more" reads on.
+ * "Post an offer" (the rail's top, off with the reason at the cap) opens the composer (PostOffer.tsx); a row's Take opens the Take dialog (TakeOffer.tsx). Nothing here is live: a part is read when the page loads and again when a move
+ * changes it (a post or a withdrawal reads the list and Your offers; a take reads all three and the hand), and a stale Take is answered "no longer open", which closes the dialog, says so, and reads again. With "Only ones I can fill"
+ * one read looks at a bounded number of offers, so a page may be short or empty with more to read: the page reads on until it has a row or the list ends, and offers "Keep looking" if that takes more than a few reads.
+ *
+ * The phone is one column: Post an offer, then a switch of three (a real tablist: Open, Yours with the count, Traded) over one part. `?tab=mine` and `?tab=recent` (an alert about the player's own offer opens `?tab=mine`) pick the switch's
+ * part there; at the boards' width, where all three are on the screen, they move focus to that part's heading once the page has drawn. A part whose read failed says "That didn't load." in itself, with Try again, and the other two stand.
  */
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { fillOffer, type Item as TradeItem } from '../../rules/trades.ts';
 import { useKayfa } from '../context.tsx';
 import type { TradeCursor, TradedOffer, TradeOffer } from '../data/api.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
+import { Pane } from '../glass/Pane.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
 import { Tabs, tabsPanelId, tabsTabId } from '../glass/Tabs.tsx';
+import { Tag } from '../glass/Tag.tsx';
+import { useBoard } from '../glass/useBoard.ts';
 import { isSignedOutDoc, type ScreenDoc } from '../screen-docs.ts';
-import type { TradingDoc, TradingTab } from '../glass-docs.ts';
+import { tradingTab, type TradingDoc, type TradingTab } from '../glass-docs.ts';
 import { Ago, SignInPrompt } from '../mini.tsx';
 import { usePlayer } from '../player.tsx';
 import { shortTime } from '../postbit/dates.ts';
-import { useNavigate } from '../router.tsx';
+import { useLocation } from '../router.tsx';
 import { PageTitle } from '../title.ts';
-import { tradingAt } from './address.ts';
 import { HandContext, useHand } from './hand.ts';
-import { Side, shownLines, wantLines } from './Lines.tsx';
+import { RailSide, Side, shownLines, wantLines } from './Lines.tsx';
 import { useTradeNames, type TradeNames } from './names.tsx';
 import { PostOffer } from './PostOffer.tsx';
 import { TakeOffer } from './TakeOffer.tsx';
@@ -39,27 +44,41 @@ import './trading.css';
 /** How many reads one look makes, at most, while the page it asked for is empty and more is left (each call looks at a bounded set of offers): after that the reader is asked whether to keep looking. */
 const LOOK_MOST = 8;
 
-const TABS: readonly { readonly id: TradingTab; readonly label: string }[] = [
-  { id: 'open', label: 'Open offers' },
-  { id: 'mine', label: 'Mine' },
-  { id: 'recent', label: 'Recently traded' },
-];
+/** How many trades Recently traded shows at first, and how many more each "Show more" shows (the page's own read is 25). */
+const TRADED_FIRST = 5;
+const TRADED_MORE = 25;
+
+/** The phone's three parts, as the switch words them; Yours says how many offers the reader holds open. */
+const partLabel = (part: TradingTab, open: number | null): string => (part === 'open' ? 'Open' : part === 'mine' ? (open === null ? 'Yours' : `Yours · ${open}`) : 'Traded');
 
 /** What the reader asked of the list. */
 interface Ask { readonly item: TradeItem | null; readonly fill: boolean }
 
+/** What the page shows of its three parts; a part whose read failed has its flag set and the rows it had, if any. */
 interface View extends Ask {
   readonly doc: TradingDoc;
   readonly rows: readonly TradeOffer[];
-  readonly traded: readonly TradedOffer[];
   readonly next: TradeCursor | null;
-  readonly open: number;
-  readonly openMost: number | null;
   readonly loading: boolean;
   readonly failed: boolean;
+  readonly mine: readonly TradeOffer[];
+  readonly open: number;
+  readonly openMost: number | null;
+  readonly mineLoading: boolean;
+  readonly mineFailed: boolean;
+  readonly traded: readonly TradedOffer[];
+  readonly tradedNext: TradeCursor | null;
+  readonly tradedShown: number;
+  readonly tradedLoading: boolean;
+  readonly tradedFailed: boolean;
 }
 
-const fresh = (doc: TradingDoc): View => ({ doc, rows: doc.rows, traded: doc.traded, next: doc.next, open: doc.open, openMost: doc.openMost, item: null, fill: false, loading: false, failed: false });
+const fresh = (doc: TradingDoc): View => ({
+  doc, item: null, fill: false,
+  rows: doc.rows ?? [], next: doc.next, loading: false, failed: doc.rows === null,
+  mine: doc.mine?.rows ?? [], open: doc.mine?.open ?? 0, openMost: doc.mine?.openMost ?? null, mineLoading: false, mineFailed: doc.mine === null,
+  traded: doc.traded ?? [], tradedNext: doc.tradedNext, tradedShown: TRADED_FIRST, tradedLoading: false, tradedFailed: doc.traded === null,
+});
 
 /** How long an offer has left, as a line says it ("7 days", "3 hours", "12 min"). */
 export function timeLeft(endsAt: string, nowMs: number): string {
@@ -76,21 +95,42 @@ export function timeLeft(endsAt: string, nowMs: number): string {
 const plural = (xs: readonly { readonly n: number }[]): boolean => xs.length > 1 || xs.some((x) => x.n > 1);
 const sentence = (text: string): string => `${text}.`;
 
+/** The mark between what an offer gives and what it asks: two arrows, decoration. */
+function SwapMark() {
+  return (
+    <svg className="kb-trade-swap" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4 8h15M15 4l4 4-4 4" />
+      <path d="M20 16H5M9 12l-4 4 4 4" />
+    </svg>
+  );
+}
+
+/** A part's failure: said in the part, with the way out. */
+function Failed({ retry }: { readonly retry: () => void }) {
+  return (
+    <div className="kb-trade-failure-row">
+      <RefusalLine className="kb-trade-failure">{"That didn't load."}</RefusalLine>
+      <GlassButton size="s" onClick={retry}>Try again</GlassButton>
+    </div>
+  );
+}
+
 function Row({ offer, names, fills, onTake }: { readonly offer: TradeOffer; readonly names: TradeNames; readonly fills: boolean; readonly onTake: (offer: TradeOffer, opener: HTMLElement) => void }) {
   const said = `${names.shown(offer.give)} for ${names.wanted(offer.want)}`;
   return (
-    <li className="kb-trade-row kb-glass-cut-panel" data-kb-offer={offer.id} data-kb-yours={offer.mine || undefined} data-kb-fills={fills || undefined}>
+    <Pane as="li" cut="panel" className="kb-trade-row" data-kb-offer={offer.id} data-kb-yours={offer.mine || undefined} data-kb-fills={fills || undefined}>
       <div className="kb-trade-row-body">
-        <Side label="Gives" lines={shownLines(offer.give, names)} />
-        <Side label="Wants" lines={wantLines(offer.want, names)} />
+        <Side big label="Gives" lines={shownLines(offer.give, names)} />
+        <SwapMark />
+        <Side big label="Wants" lines={wantLines(offer.want, names)} />
         <div className="kb-trade-row-act">
-          {offer.mine ? <span className="kb-trade-tag">Yours</span> : (
+          {offer.mine ? <Tag tone="yours">Yours</Tag> : (
             <GlassButton kind={fills ? 'primary' : 'secondary'} aria-label={`Take: ${said}`} onClick={(e: MouseEvent<HTMLButtonElement>) => onTake(offer, e.currentTarget)}>Take</GlassButton>
           )}
-          {fills && <span className="kb-trade-tag" data-kb-tone="fill">You have what it asks</span>}
+          {fills && <span className="kb-trade-fills">You have what it asks</span>}
         </div>
       </div>
-    </li>
+    </Pane>
   );
 }
 
@@ -124,25 +164,26 @@ function MineRow({ offer, names, onWithdrawn, onGone }: { readonly offer: TradeO
     }
   };
   return (
-    <li className="kb-trade-row kb-glass-cut-panel" data-kb-offer={offer.id}>
-      <div className="kb-trade-row-body">
-        <Side label="Gives" lines={shownLines(offer.give, names)} />
-        <Side label="Wants" lines={wantLines(offer.want, names)} />
-        <div className="kb-trade-row-act">
-          <p className="kb-trade-time">{`Ends ${shortTime(offer.endsAt, now)} · ${timeLeft(offer.endsAt, now)} left`}</p>
-          {asking ? (
-            <div role="group" aria-label="Withdraw this offer?" className="kb-trade-ask">
-              <p>{`Withdraw this offer? ${names.shown(offer.give)} ${comes} back to your hand.`}</p>
-              {refusal !== null && <RefusalLine className="kb-trade-failure">{refusal}</RefusalLine>}
-              <ButtonRow>
-                <GlassButton size="s" kind="primary" busy={busy} onClick={() => void withdraw()}>Withdraw it</GlassButton>
-                <GlassButton size="s" onClick={() => { setAsking(false); setRefusal(null); }}>Keep it open</GlassButton>
-              </ButtonRow>
-            </div>
-          ) : (
+    <li className="kb-trade-rail-row" data-kb-offer={offer.id}>
+      <RailSide label="Gives" lines={shownLines(offer.give, names)} />
+      <SwapMark />
+      <RailSide label="Wants" lines={wantLines(offer.want, names)} />
+      <div className="kb-trade-rail-meta">
+        {asking ? (
+          <div role="group" aria-label="Withdraw this offer?" className="kb-trade-ask">
+            <p>{`Withdraw this offer? ${names.shown(offer.give)} ${comes} back to your hand.`}</p>
+            {refusal !== null && <RefusalLine className="kb-trade-failure">{refusal}</RefusalLine>}
+            <ButtonRow>
+              <GlassButton size="s" kind="primary" busy={busy} onClick={() => void withdraw()}>Withdraw it</GlassButton>
+              <GlassButton size="s" onClick={() => { setAsking(false); setRefusal(null); }}>Keep it open</GlassButton>
+            </ButtonRow>
+          </div>
+        ) : (
+          <>
+            <span className="kb-trade-time">{`${timeLeft(offer.endsAt, now)} left`}</span>
             <GlassButton size="s" aria-label={`Withdraw: ${said}`} onClick={() => setAsking(true)}>Withdraw</GlassButton>
-          )}
-        </div>
+          </>
+        )}
       </div>
     </li>
   );
@@ -150,15 +191,11 @@ function MineRow({ offer, names, onWithdrawn, onGone }: { readonly offer: TradeO
 
 function TradedRow({ trade, names }: { readonly trade: TradedOffer; readonly names: TradeNames }) {
   return (
-    <li className="kb-trade-row kb-glass-cut-panel" data-kb-offer={trade.id}>
-      <div className="kb-trade-row-body">
-        <Side label="Gave" lines={shownLines(trade.give, names)} />
-        <Side label="Got" lines={shownLines(trade.got, names)} />
-        <div className="kb-trade-row-act">
-          <span className="kb-trade-stamp">Traded</span>
-          <Ago at={trade.at} />
-        </div>
-      </div>
+    <li className="kb-trade-rail-row" data-kb-offer={trade.id}>
+      <RailSide label="Gave" lines={shownLines(trade.give, names)} />
+      <SwapMark />
+      <RailSide label="Got" lines={shownLines(trade.got, names)} />
+      <div className="kb-trade-rail-meta"><Ago at={trade.at} /></div>
     </li>
   );
 }
@@ -173,62 +210,107 @@ function TradingPage({ doc }: { readonly doc: TradingDoc }) {
   const { api, instance, ui } = useKayfa();
   const names = useTradeNames();
   const hand = useHand();
-  const navigate = useNavigate();
   const ids = useId();
-  const tab = doc.tab;
+  const { board } = useBoard();
+  const phone = board === 'phone';
+  const asked = tradingTab(useLocation().query);
   const [view, setView] = useState<View>(() => fresh(doc));
-  /* What the page last said, and the tab it is for: a line is about the list it was said over, so another tab starts without it, and a post (which moves the player to Mine) says its line for Mine. */
-  const [spoken, setSpoken] = useState<{ readonly text: string; readonly on: TradingTab }>({ text: '', on: tab });
-  const said = spoken.on === tab ? spoken.text : '';
-  const setSaid = (text: string, on: TradingTab = tab) => setSpoken({ text, on });
-  /* A new document (a tab, or a reload the router made) starts the page over. */
-  if (view.doc !== doc) { setView(fresh(doc)); if (spoken.on !== doc.tab) setSpoken({ text: '', on: doc.tab }); }
+  /* The part the phone shows. The address names it, and a post (which lands in Yours) and the switch move it. */
+  const [part, setPartNow] = useState<TradingTab>(asked);
+  /* What the page last said. A line is about the part it was said over, so choosing another part starts without it. */
+  const [said, setSaid] = useState('');
+  const setPart = (next: TradingTab) => { setPartNow(next); setSaid(''); };
+  /* A new document (a reload the router made) starts the page over. */
+  if (view.doc !== doc) { setView(fresh(doc)); setSaid(''); }
   const [composing, setComposing] = useState(false);
   const [taking, setTaking] = useState<TradeOffer | null>(null);
   const opener = useRef<HTMLElement | null>(null);
   const post = useRef<HTMLButtonElement>(null);
-  const generation = useRef(0);
-  /* A new document (another tab, a reload) drops any read still out for the one before: its answer is for a list that is no longer shown. */
-  useEffect(() => { generation.current++; }, [doc]);
-  /* Where focus goes once a withdrawn row has left the list: the row that took its place, or the panel where none is left. */
+  /* One generation for each part: a newer read, a new document or an unmount drops the answer of a read still out for the one before. */
+  const listGen = useRef(0);
+  const mineGen = useRef(0);
+  const tradedGen = useRef(0);
+  useEffect(() => { listGen.current++; mineGen.current++; tradedGen.current++; }, [doc]);
+  /* Where focus goes once a withdrawn row has left Your offers: the row that took its place, or the pane's heading where none is left. */
   const refocus = useRef<number | null>(null);
+  const mineHead = useRef<HTMLHeadingElement>(null);
+  const tradedHead = useRef<HTMLHeadingElement>(null);
+  const minePane = useRef<HTMLElement>(null);
+  const phoneNow = useRef(phone);
+  phoneNow.current = phone;
 
-  /** Reads the list from `before` (the start where null) for `ask`. A newer read, a change of tab or an unmount drops this one's answer. */
-  const read = useCallback(async (ask: Ask, before: TradeCursor | null) => {
-    const mine = ++generation.current;
+  /* The address picks the phone's part; at the boards' width, where all three are on the screen, it moves focus to that part's heading once the page has drawn. */
+  useEffect(() => {
+    setPartNow(asked);
+    if (phoneNow.current || asked === 'open') return;
+    (asked === 'mine' ? mineHead : tradedHead).current?.focus();
+  }, [asked]);
+
+  /** Reads the list from `before` (the start where null) for `ask`. A newer read or an unmount drops this one's answer. */
+  const readList = useCallback(async (ask: Ask, before: TradeCursor | null) => {
+    const mine = ++listGen.current;
     setView((v) => ({ ...v, ...ask, loading: true, failed: false }));
     try {
-      if (tab === 'recent') {
-        const page = await api.tradesRecent(before);
-        if (mine !== generation.current) return;
-        setView((v) => ({ ...v, traded: before === null ? page.rows : [...v.traded, ...page.rows], next: page.next, loading: false }));
-        return;
-      }
       let cursor = before;
       let got: readonly TradeOffer[] = [];
-      let page = await api.tradingPage(tab, ask.item, ask.fill, cursor);
+      let page = await api.tradingPage('open', ask.item, ask.fill, cursor);
       for (let reads = 1; ; reads++) {
-        if (mine !== generation.current) return;
+        if (mine !== listGen.current) return;
         got = [...got, ...page.rows];
         cursor = page.next;
         if (!ask.fill || cursor === null || got.length > 0 || reads >= LOOK_MOST) break;
-        page = await api.tradingPage(tab, ask.item, ask.fill, cursor);
+        page = await api.tradingPage('open', ask.item, ask.fill, cursor);
       }
-      const last = page;
       const next = cursor;
       setView((v) => {
         const known = new Set(before === null ? [] : v.rows.map((r) => r.id));
-        return { ...v, rows: before === null ? got : [...v.rows, ...got.filter((r) => !known.has(r.id))], next, open: last.open, openMost: last.openMost, loading: false };
+        return { ...v, rows: before === null ? got : [...v.rows, ...got.filter((r) => !known.has(r.id))], next, loading: false };
       });
     } catch {
-      if (mine === generation.current) setView((v) => ({ ...v, loading: false, failed: true }));
+      if (mine === listGen.current) setView((v) => ({ ...v, loading: false, failed: true }));
     }
-  }, [api, tab]);
-  const again = () => read(view, null);
+  }, [api]);
 
-  const asked = view.item !== null || view.fill;
+  /** Reads Your offers again, with how many are open. */
+  const readMine = useCallback(async () => {
+    const mine = ++mineGen.current;
+    setView((v) => ({ ...v, mineLoading: true, mineFailed: false }));
+    try {
+      const page = await api.tradingPage('mine', null, false, null);
+      if (mine !== mineGen.current) return;
+      setView((v) => ({ ...v, mine: page.rows, open: page.open, openMost: page.openMost, mineLoading: false }));
+    } catch {
+      if (mine === mineGen.current) setView((v) => ({ ...v, mineLoading: false, mineFailed: true }));
+    }
+  }, [api]);
+
+  /** Reads Recently traded from `before` (the start where null). */
+  const readTraded = useCallback(async (before: TradeCursor | null) => {
+    const mine = ++tradedGen.current;
+    setView((v) => ({ ...v, tradedLoading: true, tradedFailed: false }));
+    try {
+      const page = await api.tradesRecent(before);
+      if (mine !== tradedGen.current) return;
+      setView((v) => {
+        const known = new Set(before === null ? [] : v.traded.map((t) => t.id));
+        return { ...v, traded: before === null ? page.rows : [...v.traded, ...page.rows.filter((t) => !known.has(t.id))], tradedNext: page.next, tradedLoading: false };
+      });
+    } catch {
+      if (mine === tradedGen.current) setView((v) => ({ ...v, tradedLoading: false, tradedFailed: true }));
+    }
+  }, [api]);
+
+  /** "Show more" in Recently traded: what was read and is not shown yet, then the next page by the cursor. */
+  const moreTraded = () => {
+    const unseen = view.traded.length > view.tradedShown;
+    setView((v) => ({ ...v, tradedShown: v.tradedShown + TRADED_MORE }));
+    if (!unseen && view.tradedNext !== null) void readTraded(view.tradedNext);
+  };
+
+  const again = () => readList(view, null);
+  const asking = view.item !== null || view.fill;
   const atCap = view.openMost !== null && view.open >= view.openMost;
-  const capReason = atCap ? `You have ${view.open} of ${view.openMost} offers open. Withdraw one on the Mine tab, or wait for one to end.` : null;
+  const capReason = atCap ? `You have ${view.open} of ${view.openMost} offers open. Withdraw one in Your offers, or wait for one to end.` : null;
 
   const fills = useMemo(() => new Set(!hand.loaded ? [] : view.rows.filter((o) => !o.mine && fillOffer(o.want, hand.holdings).missing.every((m) => m === 0)).map((o) => o.id)), [hand.loaded, hand.holdings, view.rows]);
 
@@ -241,116 +323,173 @@ function TradingPage({ doc }: { readonly doc: TradingDoc }) {
   const chooseItem = (key: string) => {
     const [item, ...rest] = key.split(':');
     const k = rest.join(':');
-    void read({ item: key === '' ? null : item === 'card' ? { item: 'card', card: k } : item === 'gear' ? { item: 'gear', gear: k } : { item: 'pack', kind: k }, fill: view.fill }, null);
+    void readList({ item: key === '' ? null : item === 'card' ? { item: 'card', card: k } : item === 'gear' ? { item: 'gear', gear: k } : { item: 'pack', kind: k }, fill: view.fill }, null);
   };
 
   useEffect(() => {
     const at = refocus.current;
-    if (at === null || view.loading) return;
+    if (at === null || view.mineLoading) return;
     refocus.current = null;
-    const panel = document.getElementById(tabsPanelId(ids));
-    const rowsNow = panel?.querySelectorAll<HTMLElement>('[data-kb-offer]');
+    const rowsNow = minePane.current?.querySelectorAll<HTMLElement>('[data-kb-offer]');
     const row = rowsNow && rowsNow.length > 0 ? rowsNow[Math.min(at, rowsNow.length - 1)] : undefined;
-    (row?.querySelector<HTMLElement>('button, a[href]') ?? panel)?.focus();
-  }, [view, ids]);
+    (row?.querySelector<HTMLElement>('button, a[href]') ?? mineHead.current)?.focus();
+  }, [view]);
+
+  /* The rail stays in view while the list scrolls, until it is taller than the window: then it scrolls with the page. */
+  const rail = useRef<HTMLDivElement>(null);
+  const [tall, setTall] = useState(false);
+  useLayoutEffect(() => {
+    const el = rail.current;
+    if (el === null) return undefined;
+    const measure = () => {
+      const bar = parseFloat(getComputedStyle(el).top) || 0;
+      setTall(el.offsetHeight > globalThis.innerHeight - bar);
+    };
+    measure();
+    const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
+    watch?.observe(el);
+    globalThis.addEventListener?.('resize', measure);
+    return () => { watch?.disconnect(); globalThis.removeEventListener?.('resize', measure); };
+  }, [phone]);
 
   const closeDialogs = () => { setComposing(false); setTaking(null); };
   const focusBack = () => (opener.current?.isConnected ? opener.current : post.current);
+  /* A move that changes the list and Your offers: a post, a withdrawal. A take changes all three. */
+  const reload = (all = false) => { void readList(view, null); void readMine(); if (all) void readTraded(null); };
 
-  const empty = tab === 'recent' ? view.traded.length === 0 : view.rows.length === 0;
+  const postButton = (
+    <div className="kb-trade-post">
+      <GlassButton
+        ref={post} kind="primary" aria-disabled={atCap || undefined} aria-describedby={atCap ? `${ids}-cap` : undefined}
+        onClick={(e: MouseEvent<HTMLButtonElement>) => { if (atCap) return; opener.current = e.currentTarget; setComposing(true); }}
+      >Post an offer</GlassButton>
+      {capReason !== null && <CalmRegion as="p" id={`${ids}-cap`} className="kb-trade-hint">{capReason}</CalmRegion>}
+    </div>
+  );
+
+  /* On the phone the shown part is the switch's one panel; at the boards' width each part is a region of its own. */
+  const frame = (which: TradingTab) => (phone ? { role: 'tabpanel', id: tabsPanelId(ids), 'aria-labelledby': tabsTabId(ids, which), tabIndex: -1 } as const : {});
+  const empty = view.rows.length === 0;
+
+  const list = (
+    <section aria-label={phone ? undefined : 'Open offers'} className="kb-trade-main" aria-busy={view.loading || undefined} {...frame('open')}>
+      <CalmRegion className="kb-trade-bar">
+        <label htmlFor={`${ids}-item`} className="kb-trade-show">Show</label>
+        <select id={`${ids}-item`} className="kb-glass-select kb-trade-select" value={itemKey(view.item)} onChange={(e) => chooseItem(e.target.value)}>
+          <option value="">Any item</option>
+          <optgroup label="Cards">{instance.cards.filter((c) => names.catalog.cards.includes(c.key)).map((c) => <option key={c.key} value={`card:${c.key}`}>{c.name}</option>)}</optgroup>
+          {instance.gear.length > 0 && <optgroup label="Gear">{instance.gear.map((g) => <option key={g.key} value={`gear:${g.key}`}>{g.name}</option>)}</optgroup>}
+          {instance.packs.length > 0 && <optgroup label="Packs">{instance.packs.map((p) => <option key={p.key} value={`pack:${p.key}`}>{optionName(`pack:${p.key}`)}</option>)}</optgroup>}
+        </select>
+        <label className="kb-trade-check">
+          <input type="checkbox" checked={view.fill} onChange={(e) => void readList({ item: view.item, fill: e.target.checked }, null)} />
+          Only ones I can fill
+        </label>
+      </CalmRegion>
+      {view.failed && <Failed retry={() => void again()} />}
+      {!empty && (
+        <ul className="kb-trade-list" aria-label="Open offers">
+          {view.rows.map((o) => <Row key={o.id} offer={o} names={names} fills={fills.has(o.id)} onTake={(offer, from) => { opener.current = from; setTaking(offer); }} />)}
+        </ul>
+      )}
+      {empty && !view.loading && !view.failed && view.next === null && (
+        <CalmRegion className="kb-trade-empty">
+          <p>{asking ? 'No offers match. Try another item.' : 'No open offers. Post the first.'}</p>
+        </CalmRegion>
+      )}
+      {view.next !== null && !view.failed && (
+        <CalmRegion className="kb-trade-more">
+          {empty && <p className="kb-trade-note">None of the offers looked at so far is one you can fill.</p>}
+          <ButtonRow>
+            <GlassButton size="s" busy={view.loading} onClick={() => void readList(view, view.next)}>{empty ? 'Keep looking' : 'Show more offers'}</GlassButton>
+          </ButtonRow>
+        </CalmRegion>
+      )}
+    </section>
+  );
+
+  const mine = (
+    <Pane as="section" cut="panel" className="kb-trade-pane" aria-labelledby={`${ids}-mine`} aria-busy={view.mineLoading || undefined} ref={minePane} {...frame('mine')}>
+      <div className="kb-trade-pane-head">
+        <h2 id={`${ids}-mine`} ref={mineHead} tabIndex={-1} className="kb-trade-pane-title">Your offers</h2>
+        {!view.mineFailed && <span className="kb-trade-pane-count">{view.openMost === null ? `${view.open} open` : `${view.open} of ${view.openMost} open`}</span>}
+      </div>
+      {view.mineFailed ? <Failed retry={() => void readMine()} />
+        : view.mine.length === 0 ? <p className="kb-trade-pane-empty">You have no open offers.</p>
+          : (
+            <ul className="kb-trade-rail-rows" aria-label="Your offers">
+              {view.mine.map((o) => (
+                <MineRow
+                  key={o.id} offer={o} names={names}
+                  onWithdrawn={(w) => { refocus.current = view.mine.findIndex((r) => r.id === w.id); setSaid(sentence(`Withdrawn. ${names.shown(w.give)} ${plural(w.give.map((g) => ({ n: g.n }))) ? 'are' : 'is'} back in your hand`)); reload(); }}
+                  onGone={() => { refocus.current = view.mine.findIndex((r) => r.id === o.id); setSaid('This offer is no longer open.'); reload(); }}
+                />
+              ))}
+            </ul>
+          )}
+    </Pane>
+  );
+
+  const tradedMore = view.traded.length > view.tradedShown || view.tradedNext !== null;
+  const traded = (
+    <Pane as="section" cut="panel" className="kb-trade-pane" aria-labelledby={`${ids}-traded`} aria-busy={view.tradedLoading || undefined} {...frame('recent')}>
+      <div className="kb-trade-pane-head">
+        <h2 id={`${ids}-traded`} ref={tradedHead} tabIndex={-1} className="kb-trade-pane-title">Recently traded</h2>
+      </div>
+      {view.tradedFailed && <Failed retry={() => void readTraded(null)} />}
+      {view.traded.length > 0 && (
+        <ul className="kb-trade-rail-rows" aria-label="Recently traded">
+          {view.traded.slice(0, view.tradedShown).map((t) => <TradedRow key={t.id} trade={t} names={names} />)}
+        </ul>
+      )}
+      {view.traded.length === 0 && !view.tradedFailed && !view.tradedLoading && <p className="kb-trade-pane-empty">Nothing has been traded yet.</p>}
+      {tradedMore && !view.tradedFailed && (
+        <button type="button" className="kb-trade-fold kb-trade-pane-more" aria-busy={view.tradedLoading || undefined} onClick={moreTraded}>Show more</button>
+      )}
+    </Pane>
+  );
 
   return (
     <HandContext.Provider value={hand}>
     <div className="kb-trading">
-      <PageHead
-        title={ui.copy.tradingPostName}
-        tabs={<Tabs as="tablist" label={ui.copy.tradingPostName} id={ids} items={TABS.map((t) => ({ id: t.id, label: t.label, to: tradingAt(t.id) }))} current={tab} />}
-        actions={(
-          <GlassButton
-            ref={post} kind="primary" aria-disabled={atCap || undefined} aria-describedby={atCap ? `${ids}-cap` : undefined}
-            onClick={(e: MouseEvent<HTMLButtonElement>) => { if (atCap) return; opener.current = e.currentTarget; setComposing(true); }}
-          >Post an offer</GlassButton>
-        )}
-      />
-      <CalmRegion className="kb-trade-panel" role="tabpanel" tabIndex={-1} id={tabsPanelId(ids)} aria-labelledby={tabsTabId(ids, tab)} aria-busy={view.loading || undefined}>
-        {capReason !== null && <p id={`${ids}-cap`} className="kb-trade-hint">{capReason}</p>}
-        <div role="status" className="kb-trade-status">{said}</div>
-        {tab !== 'recent' && (
-          <div className="kb-trade-filter">
-            <div className="kb-trade-filter-field">
-              <label htmlFor={`${ids}-item`}>Item</label>
-              <select id={`${ids}-item`} className="kb-trade-field" value={itemKey(view.item)} onChange={(e) => chooseItem(e.target.value)}>
-                <option value="">Any item</option>
-                <optgroup label="Cards">{instance.cards.filter((c) => names.catalog.cards.includes(c.key)).map((c) => <option key={c.key} value={`card:${c.key}`}>{c.name}</option>)}</optgroup>
-                {instance.gear.length > 0 && <optgroup label="Gear">{instance.gear.map((g) => <option key={g.key} value={`gear:${g.key}`}>{g.name}</option>)}</optgroup>}
-                {instance.packs.length > 0 && <optgroup label="Packs">{instance.packs.map((p) => <option key={p.key} value={`pack:${p.key}`}>{optionName(`pack:${p.key}`)}</option>)}</optgroup>}
-              </select>
-            </div>
-            {tab === 'open' && (
-              <label className="kb-trade-check">
-                <input type="checkbox" checked={view.fill} onChange={(e) => void read({ item: view.item, fill: e.target.checked }, null)} />
-                Only ones I can fill
-              </label>
-            )}
+      <PageHead title={ui.copy.tradingPostName} />
+      <div role="status" className="kb-trade-status">{said}</div>
+      {phone ? (
+        <div className="kb-trade-phone">
+          {postButton}
+          <Tabs
+            as="tablist" className="kb-trade-switch" label={ui.copy.tradingPostName} id={ids} current={part} onSelect={(id) => setPart(id as TradingTab)}
+            items={(['open', 'mine', 'recent'] as const).map((id) => ({ id, label: partLabel(id, id === 'mine' && !view.mineFailed ? view.open : null) }))}
+          />
+          {part === 'open' ? list : part === 'mine' ? mine : traded}
+        </div>
+      ) : (
+        <div className="kb-trade-grid">
+          <div className="kb-trade-rail" ref={rail} data-kb-tall={tall || undefined}>
+            {postButton}
+            {mine}
+            {traded}
           </div>
-        )}
-        {tab === 'mine' && <p className="kb-trade-count-line">{view.openMost === null ? `${view.open} open` : `${view.open} of ${view.openMost} open`}</p>}
-        {view.failed && (
-          <div className="kb-trade-failure-row">
-            <RefusalLine className="kb-trade-failure">The offers could not be read.</RefusalLine>
-            <GlassButton size="s" onClick={() => void again()}>Try again</GlassButton>
-          </div>
-        )}
-        {!empty && (
-          <ul className="kb-trade-list" aria-label="Offers">
-            {tab === 'recent' ? view.traded.map((t) => <TradedRow key={t.id} trade={t} names={names} />)
-              : tab === 'mine' ? view.rows.map((o) => (
-                <MineRow
-                  key={o.id} offer={o} names={names}
-                  onWithdrawn={(w) => { refocus.current = view.rows.findIndex((r) => r.id === w.id); setSaid(sentence(`Withdrawn. ${names.shown(w.give)} ${plural(w.give.map((g) => ({ n: g.n }))) ? 'are' : 'is'} back in your hand`)); void read(view, null); }}
-                  onGone={() => { refocus.current = view.rows.findIndex((r) => r.id === o.id); setSaid('This offer is no longer open.'); void read(view, null); }}
-                />
-              ))
-                : view.rows.map((o) => <Row key={o.id} offer={o} names={names} fills={fills.has(o.id)} onTake={(offer, from) => { opener.current = from; setTaking(offer); }} />)}
-          </ul>
-        )}
-        {empty && !view.loading && !view.failed && view.next === null && (
-          <div className="kb-trade-empty">
-            {tab === 'recent' ? <p>Nothing has been traded yet.</p>
-              : asked ? (
-                <>
-                  <p>{tab === 'open' ? 'No open offers match.' : 'None of your offers match.'}</p>
-                  <GlassButton size="s" onClick={() => void read({ item: null, fill: false }, null)}>Clear the filter</GlassButton>
-                </>
-              )
-                : tab === 'mine' ? <p>You have no open offers.</p> : <p>No open offers. Post the first.</p>}
-          </div>
-        )}
-        {view.next !== null && !view.failed && (
-          <div className="kb-trade-more">
-            {empty && <p className="kb-trade-note">None of the offers looked at so far is one you can fill.</p>}
-            <ButtonRow>
-              <GlassButton size="s" busy={view.loading} onClick={() => void read(view, view.next)}>{empty ? 'Keep looking' : 'Show more offers'}</GlassButton>
-            </ButtonRow>
-          </div>
-        )}
-      </CalmRegion>
+          {list}
+        </div>
+      )}
       {composing && (
         <PostOffer
           open={view.open} openMost={view.openMost} returnFocusTo={focusBack} onClose={closeDialogs}
           onPosted={(posted) => {
             closeDialogs();
-            setSaid(`Posted. It stays open until ${shortTime(posted.endsAt, api.now())}.`, 'mine');
-            if (tab === 'mine') void read(view, null); else navigate(tradingAt('mine'));
+            setPartNow('mine');
+            setSaid(`Posted. It stays open until ${shortTime(posted.endsAt, api.now())}.`);
+            reload();
           }}
         />
       )}
       {taking !== null && (
         <TakeOffer
           offer={taking} returnFocusTo={focusBack} onClose={closeDialogs}
-          onTaken={(offer) => { closeDialogs(); setSaid(sentence(`You took the offer. You received ${names.shown(offer.give)}`)); void read(view, null); }}
-          onGone={() => { closeDialogs(); setSaid('This offer is no longer open.'); void read(view, null); }}
-          onUncertain={() => { closeDialogs(); setSaid('No answer came back, so the take may have gone through. Look at your hand before you try again.'); void read(view, null); }}
+          onTaken={(offer) => { closeDialogs(); setSaid(sentence(`You took the offer. You received ${names.shown(offer.give)}`)); reload(true); }}
+          onGone={() => { closeDialogs(); setSaid('This offer is no longer open.'); reload(); }}
+          onUncertain={() => { closeDialogs(); setSaid('No answer came back, so the take may have gone through. Look at your hand before you try again.'); reload(true); }}
         />
       )}
     </div>

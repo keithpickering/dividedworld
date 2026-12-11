@@ -337,11 +337,9 @@ describe('the Trading Post key and loader', () => {
   const chunk = () => Promise.resolve();
   const page = (rows: readonly unknown[], next: unknown, open: number) => ({ rows, next, open, openMost: 5 });
 
-  test('the key is the tab and nothing else, and an unknown tab is Open offers', () => {
-    expect(tradingKey(q(''))).toBe('open');
-    expect(tradingKey(q('tab=bogus'))).toBe('open');
-    expect(tradingKey(q('tab=mine'))).toBe('mine');
-    expect(tradingKey(q('tab=recent&item=x'))).toBe('recent');
+  test('the key does not depend on the tab: a change of ?tab= is not a new load', () => {
+    expect(tradingKey(q('tab=mine'))).toBe(tradingKey(q('')));
+    expect(tradingKey(q('tab=recent&item=x'))).toBe(tradingKey(q('tab=bogus')));
   });
 
   test('signed out it answers the marker with no request, and the chunk is still loaded', async () => {
@@ -352,18 +350,29 @@ describe('the Trading Post key and loader', () => {
     expect(preload).toHaveBeenCalledTimes(1);
   });
 
-  test('Open offers and Mine read the first page of their own tab; Recently traded reads the trades and the player\'s own count', async () => {
-    const tradingPage = vi.fn((tab: string) => Promise.resolve(page(tab === 'mine' ? ['m'] : ['o'], null, 2)));
+  test('one load reads the open offers, the player\'s own and the recent trades side by side, whatever the tab', async () => {
+    const tradingPage = vi.fn((tab: string) => Promise.resolve(page(tab === 'mine' ? ['m'] : ['o'], tab === 'mine' ? null : 'n', 2)));
     const tradesRecent = vi.fn(() => Promise.resolve({ rows: ['t'], next: 'c' }));
     const env = { api: apiOf({ tradingPage, tradesRecent }), signedIn: signed(true) };
-    expect(await loadTrading(env, q(''), chunk)).toEqual({ tab: 'open', rows: ['o'], traded: [], next: null, open: 2, openMost: 5 });
-    expect(await loadTrading(env, q('tab=mine'), chunk)).toEqual({ tab: 'mine', rows: ['m'], traded: [], next: null, open: 2, openMost: 5 });
-    expect(tradingPage).toHaveBeenLastCalledWith('mine', null, false, null);
-    expect(await loadTrading(env, q('tab=recent'), chunk)).toEqual({ tab: 'recent', rows: [], traded: ['t'], next: 'c', open: 2, openMost: 5 });
+    const whole = { rows: ['o'], next: 'n', mine: { rows: ['m'], open: 2, openMost: 5 }, traded: ['t'], tradedNext: 'c' };
+    expect(await loadTrading(env, q(''), chunk)).toEqual({ tab: 'open', ...whole });
+    expect(await loadTrading(env, q('tab=mine'), chunk)).toEqual({ tab: 'mine', ...whole });
+    expect(await loadTrading(env, q('tab=recent'), chunk)).toEqual({ tab: 'recent', ...whole });
+    expect(tradingPage).toHaveBeenCalledWith('open', null, false, null);
+    expect(tradingPage).toHaveBeenCalledWith('mine', null, false, null);
+    expect(tradesRecent).toHaveBeenCalledWith(null);
   });
 
-  test('a failed read rejects, so the route shows its error and not an empty page', async () => {
-    const env = { api: apiOf({ tradingPage: () => Promise.reject(new Error('down')) }), signedIn: signed(true) };
-    await expect(loadTrading(env, q(''), chunk)).rejects.toThrow('down');
+  test('a read that fails is null in the document and the other two stand', async () => {
+    const down = () => Promise.reject(new Error('down'));
+    const open = vi.fn((tab: string) => (tab === 'mine' ? Promise.resolve(page(['m'], null, 1)) : down()));
+    const traded = vi.fn(() => Promise.resolve({ rows: ['t'], next: null }));
+    expect(await loadTrading({ api: apiOf({ tradingPage: open, tradesRecent: traded }), signedIn: signed(true) }, q(''), chunk))
+      .toEqual({ tab: 'open', rows: null, next: null, mine: { rows: ['m'], open: 1, openMost: 5 }, traded: ['t'], tradedNext: null });
+    const fine = (tab: string) => Promise.resolve(page(tab === 'mine' ? ['m'] : ['o'], null, 1));
+    expect(await loadTrading({ api: apiOf({ tradingPage: fine, tradesRecent: down }), signedIn: signed(true) }, q(''), chunk))
+      .toMatchObject({ rows: ['o'], mine: { rows: ['m'] }, traded: null, tradedNext: null });
+    expect(await loadTrading({ api: apiOf({ tradingPage: (tab: string) => (tab === 'mine' ? down() : fine(tab)), tradesRecent: traded }), signedIn: signed(true) }, q(''), chunk))
+      .toMatchObject({ rows: ['o'], mine: null, traded: ['t'] });
   });
 });

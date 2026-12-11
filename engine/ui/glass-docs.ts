@@ -270,32 +270,42 @@ export type TradingTab = 'open' | 'mine' | 'recent';
 
 export const tradingTab = (query: Query): TradingTab => (query.get('tab') === 'mine' ? 'mine' : query.get('tab') === 'recent' ? 'recent' : 'open');
 
-/** The tab is the whole of what the address says about the document: the item filter and "only ones I can fill" are the page's own, read again when they change. */
-export const tradingKey = (query: Query): string => tradingTab(query);
+/** The address says nothing the document depends on: `?tab=` picks a phone's part or a desktop's focus, and the item filter and "only ones I can fill" are the page's own, read again when they change. */
+export const tradingKey = (_query: Query): string => 'trading';
+
+/** The reader's own open offers, with how many they hold open and the most one account may (null where the instance has no setting). */
+export interface TradingMine {
+  readonly rows: readonly TradeOffer[];
+  readonly open: number;
+  readonly openMost: number | null;
+}
 
 /**
- * The Trading Post's document: the first page of the open tab's list, of Mine, or of Recently traded (`rows` and `traded`, one of them empty for each tab), the cursor of the next page, and how many
- * offers the player holds open of the most one account may (`open` and `openMost`, which Post an offer reads on every tab). Recently traded has no count of its own, so its load reads the player's
- * own list beside it for one. No account, taker or pack id is in any of it.
+ * The Trading Post's document: its three parts, read side by side on every load (the Trading Post look design, section 4). `rows` and `next` are the first page of open offers, `mine` the reader's own (with how many
+ * they hold open of the most one account may, which Post an offer reads), and `traded` and `tradedNext` the first page of Recently traded. A part whose read failed is null and the other two stand; the page says
+ * so in that part alone. `tab` is what the address asked for (`?tab=mine`, `?tab=recent`, else Open): it picks a phone's part and moves a desktop's focus, and is no part of the load. No account, taker or pack id is in any of it.
  */
 export interface TradingDoc {
   readonly tab: TradingTab;
-  readonly rows: readonly TradeOffer[];
-  readonly traded: readonly TradedOffer[];
+  readonly rows: readonly TradeOffer[] | null;
   readonly next: TradeCursor | null;
-  readonly open: number;
-  readonly openMost: number | null;
+  readonly mine: TradingMine | null;
+  readonly traded: readonly TradedOffer[] | null;
+  readonly tradedNext: TradeCursor | null;
 }
 
 export function loadTrading(env: GlassEnv, query: Query, preload: Preload): Promise<ScreenDoc<TradingDoc>> {
   const tab = tradingTab(query);
   return beside(preload, async (): Promise<ScreenDoc<TradingDoc>> => {
     if (!(await env.signedIn())) return SIGNED_OUT_DOC;
-    if (tab === 'recent') {
-      const [recent, mine] = await Promise.all([env.api.tradesRecent(null), env.api.tradingPage('mine', null, false, null)]);
-      return { tab, rows: [], traded: recent.rows, next: recent.next, open: mine.open, openMost: mine.openMost };
-    }
-    const page = await env.api.tradingPage(tab, null, false, null);
-    return { tab, rows: page.rows, traded: [], next: page.next, open: page.open, openMost: page.openMost };
+    const [open, mine, recent] = await Promise.allSettled([env.api.tradingPage('open', null, false, null), env.api.tradingPage('mine', null, false, null), env.api.tradesRecent(null)]);
+    return {
+      tab,
+      rows: open.status === 'fulfilled' ? open.value.rows : null,
+      next: open.status === 'fulfilled' ? open.value.next : null,
+      mine: mine.status === 'fulfilled' ? { rows: mine.value.rows, open: mine.value.open, openMost: mine.value.openMost } : null,
+      traded: recent.status === 'fulfilled' ? recent.value.rows : null,
+      tradedNext: recent.status === 'fulfilled' ? recent.value.next : null,
+    };
   });
 }

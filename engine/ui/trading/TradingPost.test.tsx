@@ -1,6 +1,6 @@
 /**
- * The Trading Post page (the Trading Post plan, Task 7; its design, section 7): every state of the brief's 7.4 against the fake, the tablist's keys, the rows' words, Withdraw asking once, a stale Take, the short pages
- * "only ones I can fill" can read, and that no page, dialog or status line says a character or an account.
+ * The Trading Post page (the Trading Post plan, Task 7; the look design, section 4): every state against the fake, the list and its rail drawn side by side, the phone's switch of three parts, the rows' words, Withdraw asking
+ * once, a stale Take, the short pages "only ones I can fill" can read, the address's focus and part, and that no page, dialog or status line says a character or an account.
  */
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -13,15 +13,21 @@ import { TRADE_SCAN_MOST } from '../data/fake.ts';
 import { card1, FACES, gear1, PACKS, players, post, PRIVATE, wantAny, wantCard, type Players } from './test-trading.tsx';
 
 beforeEach(() => document.documentElement.setAttribute('data-kb-motion', 'reduce'));
-afterEach(() => { cleanup(); vi.restoreAllMocks(); document.documentElement.removeAttribute('data-kb-motion'); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); document.documentElement.removeAttribute('data-kb-motion'); });
 
 function At() {
   const { path, query } = useLocation();
   return <output data-testid="at">{`${path}${query.size > 0 ? `?${query.toString()}` : ''}`}</output>;
 }
 const show = (p: Players, path = '/trading') => renderIn(p.fake, <><LoadedTrading /><At /></>, { instance: p.instance, cards: FACES, packs: PACKS as never, path });
-const rows = async () => (await within(await screen.findByRole('list', { name: 'Offers' })).findAllByRole('listitem')).filter((li) => li.hasAttribute('data-kb-offer'));
-const tab = (name: string) => screen.findByRole('tab', { name });
+const rowsOf = async (list: string) => (await within(await screen.findByRole('list', { name: list })).findAllByRole('listitem')).filter((li) => li.hasAttribute('data-kb-offer'));
+/** The open offers' rows, the reader's own, and the trades. */
+const rows = () => rowsOf('Open offers');
+const mine = () => rowsOf('Your offers');
+const traded = () => rowsOf('Recently traded');
+/** A window narrower than the board's switch: the glass lays the page out as the phone's one column (matchMedia answers no to every width). */
+const narrow = () => vi.stubGlobal('matchMedia', () => ({ matches: false, media: '', addEventListener: () => {}, removeEventListener: () => {} }));
+const tab = (name: string | RegExp) => screen.findByRole('tab', { name });
 
 describe('the Trading Post page: its states', () => {
   test('signed out, it says the page is for players and offers no Post', async () => {
@@ -38,6 +44,20 @@ describe('the Trading Post page: its states', () => {
     expect(await screen.findByText('No open offers. Post the first.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Post an offer' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: 'Trading Post' })).toBeInTheDocument();
+    expect(screen.getByText('You have no open offers.')).toBeInTheDocument();
+    expect(screen.getByText('Nothing has been traded yet.')).toBeInTheDocument();
+  });
+
+  test('the list and its rail are on the page together, with no tabs at the boards\' width: Post an offer, Your offers and Recently traded', async () => {
+    const p = players();
+    await post(p, 'ana', [card1('whoops', 2)], [wantCard('stick', 1)]);
+    show(p);
+    await rows();
+    expect(screen.queryByRole('tablist')).toBeNull();
+    expect(screen.getByRole('heading', { level: 2, name: 'Your offers' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Recently traded' })).toBeInTheDocument();
+    expect(await mine()).toHaveLength(1);
+    expect(screen.getByLabelText('Show')).toBeInTheDocument();
   });
 
   test('an open offer is a row: what it gives, what it asks, and a Take named for the offer', async () => {
@@ -49,8 +69,25 @@ describe('the Trading Post page: its states', () => {
     expect(within(row!).getByText('Gives')).toBeInTheDocument();
     expect(within(row!).getByText('Wants')).toBeInTheDocument();
     expect(row).toHaveTextContent('3 Whoops!');
-    expect(row).toHaveTextContent('any 2 Sweet cards');
+    expect(row).toHaveTextContent('2 Sweet cards');
+    expect(row).toHaveTextContent('your pick');
     expect(within(row!).getByRole('button', { name: 'Take: 3 Whoops! for any 2 Sweet cards' })).toBeInTheDocument();
+  });
+
+  test('a row is a glass pane with the panel\'s cut; the swap mark between its sides, and the card faces, are decoration', async () => {
+    const p = players();
+    await post(p, 'bo', [card1('whoops', 3)], [wantAny('sweet', 2)]);
+    p.as('ana');
+    show(p);
+    const [row] = await rows();
+    expect(row).toHaveAttribute('data-kb-pane', 'pane');
+    expect(row).toHaveAttribute('data-kb-cut', 'panel');
+    const swap = row!.querySelector('svg.kb-trade-swap');
+    expect(swap).toHaveAttribute('aria-hidden', 'true');
+    const any = row!.querySelector('.kb-trade-art-group');
+    expect(any).toHaveAttribute('aria-hidden', 'true');
+    expect(any).toHaveAttribute('data-kb-align', 'sweet');
+    for (const face of row!.querySelectorAll('.kb-postcard')) expect([...face.children].every((c) => c.getAttribute('aria-hidden') === 'true')).toBe(true);
   });
 
   test('a row the reader can fill says so in words, and one they cannot does not', async () => {
@@ -70,6 +107,7 @@ describe('the Trading Post page: its states', () => {
     show(p);
     const [row] = await rows();
     expect(within(row!).getByText('Yours')).toBeInTheDocument();
+    expect(within(row!).getByText('Yours').closest('.kb-glass-tag')).toHaveAttribute('data-kb-tone', 'yours');
     expect(within(row!).queryByRole('button', { name: /^Take/u })).toBeNull();
   });
 
@@ -89,7 +127,7 @@ describe('the Trading Post page: its states', () => {
     expect(within(row!).getByRole('button', { name: 'Show fewer in gives' })).toHaveAttribute('aria-expanded', 'true');
   });
 
-  test('a page that cannot be read says so and tries again', async () => {
+  test('a list read that fails says so in the list, and tries again', async () => {
     const p = players();
     await post(p, 'bo', [card1('whoops', 3)], [wantCard('stick', 1)]);
     p.as('ana');
@@ -97,10 +135,41 @@ describe('the Trading Post page: its states', () => {
     await rows();
     vi.spyOn(p.fake, 'tradingPage').mockRejectedValueOnce(new Error('offline'));
     await userEvent.click(await screen.findByRole('checkbox', { name: 'Only ones I can fill' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('The offers could not be read.');
-    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    const list = await screen.findByRole('region', { name: 'Open offers' });
+    expect(await within(list).findByRole('alert')).toHaveTextContent("That didn't load.");
+    await userEvent.click(within(list).getByRole('button', { name: 'Try again' }));
     expect((await rows()).length).toBeGreaterThanOrEqual(0);
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  });
+
+  test('a part whose first read failed says so alone, with Try again, and the other two draw', async () => {
+    const p = players();
+    await post(p, 'ana', [card1('whoops', 2)], [wantCard('stick', 1)]);
+    const down = vi.spyOn(p.fake, 'tradesRecent').mockRejectedValue(new Error('offline'));
+    show(p);
+    expect(await rows()).toHaveLength(1);
+    expect(await mine()).toHaveLength(1);
+    const pane = await screen.findByRole('region', { name: 'Recently traded' });
+    expect(await within(pane).findByRole('alert')).toHaveTextContent("That didn't load.");
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(screen.queryByText('Nothing has been traded yet.')).toBeNull();
+    down.mockRestore();
+    await userEvent.click(within(pane).getByRole('button', { name: 'Try again' }));
+    expect(await within(pane).findByText('Nothing has been traded yet.')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  test('Your offers that failed to read says so there, and Try again reads it', async () => {
+    const p = players();
+    await post(p, 'ana', [card1('whoops', 2)], [wantCard('stick', 1)]);
+    const down = vi.spyOn(p.fake, 'tradingPage').mockImplementation(() => Promise.reject(new Error('offline')));
+    show(p);
+    const pane = await screen.findByRole('region', { name: 'Your offers' });
+    expect(await within(pane).findByRole('alert')).toHaveTextContent("That didn't load.");
+    expect(within(pane).queryByText('You have no open offers.')).toBeNull();
+    down.mockRestore();
+    await userEvent.click(within(pane).getByRole('button', { name: 'Try again' }));
+    expect(await mine()).toHaveLength(1);
   });
 });
 
@@ -113,12 +182,13 @@ describe('the filters', () => {
     p.as('ana');
     show(p);
     expect(await rows()).toHaveLength(2);
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Item' }), 'Headband');
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Show' }), 'Headband');
     await waitFor(async () => expect(await rows()).toHaveLength(1));
     expect((await rows())[0]).toHaveTextContent('Headband');
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Item' }), 'Tall Hat');
-    expect(await screen.findByText('No open offers match.')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Clear the filter' }));
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Show' }), 'Tall Hat');
+    expect(await screen.findByText('No offers match. Try another item.')).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Show' })).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Show' }), 'Any item');
     await waitFor(async () => expect(await rows()).toHaveLength(2));
   });
 
@@ -146,7 +216,7 @@ describe('the filters', () => {
     await userEvent.click(screen.getByRole('checkbox', { name: 'Only ones I can fill' }));
     await waitFor(async () => expect(await rows()).toHaveLength(1));
     expect(asked.mock.calls.filter((c) => c[2] === true).length).toBeGreaterThanOrEqual(2);
-    expect(screen.queryByText('No open offers match.')).toBeNull();
+    expect(screen.queryByText('No offers match. Try another item.')).toBeNull();
   });
 
   test('with nothing the reader can fill at the end of the list it says no offer matches', async () => {
@@ -156,7 +226,7 @@ describe('the filters', () => {
     show(p);
     await rows();
     await userEvent.click(screen.getByRole('checkbox', { name: 'Only ones I can fill' }));
-    expect(await screen.findByText('No open offers match.')).toBeInTheDocument();
+    expect(await screen.findByText('No offers match. Try another item.')).toBeInTheDocument();
   });
 
   test('more pages are read from the cursor with "Show more offers", each offer once', async () => {
@@ -172,46 +242,16 @@ describe('the filters', () => {
   });
 });
 
-describe('the tabs', () => {
-  test('a real tablist: Open offers is selected, the arrow keys move along it and open the tab, End and Home go to the ends', async () => {
-    const p = players();
-    const user = userEvent.setup();
-    show(p);
-    const open = await tab('Open offers');
-    expect(screen.getByRole('tablist', { name: 'Trading Post' })).toBeInTheDocument();
-    expect(open).toHaveAttribute('aria-selected', 'true');
-    open.focus();
-    await user.keyboard('{ArrowRight}');
-    await waitFor(() => expect(screen.getByRole('tab', { name: 'Mine' })).toHaveAttribute('aria-selected', 'true'));
-    expect(screen.getByRole('tab', { name: 'Mine' })).toHaveFocus();
-    expect(screen.getByTestId('at')).toHaveTextContent('/trading?tab=mine');
-    await user.keyboard('{End}');
-    await waitFor(() => expect(screen.getByRole('tab', { name: 'Recently traded' })).toHaveAttribute('aria-selected', 'true'));
-    expect(screen.getByTestId('at')).toHaveTextContent('/trading?tab=recent');
-    await user.keyboard('{ArrowRight}');
-    await waitFor(() => expect(screen.getByRole('tab', { name: 'Open offers' })).toHaveAttribute('aria-selected', 'true'));
-    expect(screen.getByTestId('at')).toHaveTextContent('/trading');
-    expect(screen.getByTestId('at')).not.toHaveTextContent('tab=');
-    expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', open.id);
-  });
-
-  test('the address names the tab: an alert opens Mine', async () => {
-    const p = players();
-    await post(p, 'ana', [card1('whoops', 2)], [wantCard('stick', 1)]);
-    show(p, '/trading?tab=mine');
-    expect(await tab('Mine')).toHaveAttribute('aria-selected', 'true');
-    expect(await rows()).toHaveLength(1);
-  });
-
-  test('Mine: the count, the time left, and Withdraw, which asks once and then gives the cards back', async () => {
+describe('the rail', () => {
+  test('Your offers: how many of the most are open, the time left, and Withdraw, which asks once and then gives the cards back', async () => {
     const p = players();
     await post(p, 'ana', [card1('whoops', 2)], [wantCard('stick', 1)]);
     await post(p, 'bo', [card1('whoops', 2)], [wantCard('stick', 1)]);
     p.as('ana');
     const withdrawn = vi.spyOn(p.fake, 'withdrawOffer');
-    show(p, '/trading?tab=mine');
+    show(p);
     expect(await screen.findByText('1 of 5 open')).toBeInTheDocument();
-    const [row] = await rows();
+    const [row] = await mine();
     expect(row).toHaveTextContent('2 Whoops!');
     expect(row).toHaveTextContent('7 days left');
     expect(row).not.toHaveTextContent('Yours');
@@ -225,28 +265,180 @@ describe('the tabs', () => {
     await waitFor(() => expect(withdrawn).toHaveBeenCalledTimes(1));
     expect(await screen.findByText('Withdrawn. 2 Whoops! are back in your hand.')).toBeInTheDocument();
     expect(await screen.findByText('You have no open offers.')).toBeInTheDocument();
+    expect(await screen.findByText('0 of 5 open')).toBeInTheDocument();
     expect((await p.fake.myCards()).find((c) => c.card === 'whoops')?.held).toBe(6);
+    /* The withdrawn offer is gone from the list as well, and the other player's stays. */
+    await waitFor(async () => expect(await rows()).toHaveLength(1));
   });
 
-  test('Recently traded: what went for what, a TRADED stamp and how long ago, and no one', async () => {
+  test('a rail row shows its first line and "+N more" where a side has more, and the offer in full is in the list', async () => {
+    const p = players();
+    p.fake.seed.gear(p.ana, { band: 1 });
+    await post(p, 'ana', [card1('whoops', 2), card1('stick', 1), gear1('band')], [wantCard('hush', 1)]);
+    show(p);
+    const [row] = await mine();
+    expect(row).toHaveTextContent('2 Whoops!');
+    expect(within(row!).queryByText('Headband')).toBeNull();
+    expect(row).toHaveTextContent('+2 more');
+    expect(within(row!).queryByRole('button', { name: /more/u })).toBeNull();
+    expect(await rows()).toHaveLength(1);
+    expect((await rows())[0]).toHaveTextContent('Headband');
+  });
+
+  test('Recently traded: what went for what and how long ago, newest five first, and no one', async () => {
     const p = players();
     const offer = await post(p, 'bo', [card1('whoops', 3)], [wantCard('stick', 2)]);
     p.as('ana');
     expect((await p.fake.takeOffer(offer, [[{ item: 'card', card: 'stick', n: 2 }]])).ok).toBe(true);
-    show(p, '/trading?tab=recent');
-    const [row] = await rows();
-    expect(within(row!).getByText('Gave')).toBeInTheDocument();
+    show(p);
+    const [row] = await traded();
     expect(row).toHaveTextContent('3 Whoops!');
     expect(row).toHaveTextContent('2 Stick Around');
-    expect(within(row!).getByText('Traded')).toBeInTheDocument();
     expect(within(row!).getByText('just now')).toBeInTheDocument();
     expect(within(row!).queryByRole('button')).toBeNull();
+    expect(screen.queryByText('Traded')).toBeNull();
   });
 
-  test('with nothing traded yet, Recently traded says so', async () => {
+  test('Recently traded shows five, and "Show more" shows what was read, then reads on from the cursor, each trade once', async () => {
+    const p = players({ ana: { stick: 40 }, bo: { whoops: 40 } }, 50);
+    for (let i = 0; i < 27; i++) {
+      const offer = await post(p, 'bo', [card1('whoops', 1)], [wantCard('stick', 1)]);
+      p.as('ana');
+      expect((await p.fake.takeOffer(offer, [[{ item: 'card', card: 'stick', n: 1 }]])).ok).toBe(true);
+    }
+    const read = vi.spyOn(p.fake, 'tradesRecent');
+    show(p);
+    expect(await traded()).toHaveLength(5);
+    const pane = screen.getByRole('region', { name: 'Recently traded' });
+    await userEvent.click(within(pane).getByRole('button', { name: 'Show more' }));
+    await waitFor(async () => expect(await traded()).toHaveLength(25));
+    expect(read.mock.calls.filter((c) => c[0] !== null)).toHaveLength(0);
+    await userEvent.click(within(pane).getByRole('button', { name: 'Show more' }));
+    await waitFor(async () => expect(await traded()).toHaveLength(27));
+    expect(read.mock.calls.filter((c) => c[0] !== null)).toHaveLength(1);
+    expect(within(pane).queryByRole('button', { name: 'Show more' })).toBeNull();
+    expect(new Set((await traded()).map((r) => r.getAttribute('data-kb-offer'))).size).toBe(27);
+  });
+
+  test('with a few trades there is no "Show more" past what is shown', async () => {
     const p = players();
-    show(p, '/trading?tab=recent');
+    const offer = await post(p, 'bo', [card1('whoops', 3)], [wantCard('stick', 2)]);
+    p.as('ana');
+    expect((await p.fake.takeOffer(offer, [[{ item: 'card', card: 'stick', n: 2 }]])).ok).toBe(true);
+    show(p);
+    await traded();
+    expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
+  });
+});
+
+describe('the phone: one column, and a switch of three parts', () => {
+  test('a real tablist under Post an offer: Open, Yours with the count and Traded, one part at a time, the keys moving along it', async () => {
+    narrow();
+    const p = players();
+    await post(p, 'ana', [card1('whoops', 2)], [wantCard('stick', 1)]);
+    const user = userEvent.setup();
+    show(p);
+    const open = await tab('Open');
+    expect(screen.getByRole('tablist', { name: 'Trading Post' })).toBeInTheDocument();
+    expect(open).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Yours · 1' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Traded' })).toBeInTheDocument();
+    expect(await rows()).toHaveLength(1);
+    expect(screen.queryByRole('heading', { name: 'Your offers' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Recently traded' })).toBeNull();
+    expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', open.id);
+    open.focus();
+    await user.keyboard('{ArrowRight}');
+    const yours = screen.getByRole('tab', { name: 'Yours · 1' });
+    await waitFor(() => expect(yours).toHaveAttribute('aria-selected', 'true'));
+    expect(yours).toHaveFocus();
+    expect(await mine()).toHaveLength(1);
+    expect(screen.queryByRole('list', { name: 'Open offers' })).toBeNull();
+    expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', yours.id);
+    await user.keyboard('{End}');
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Traded' })).toHaveAttribute('aria-selected', 'true'));
     expect(await screen.findByText('Nothing has been traded yet.')).toBeInTheDocument();
+    await user.keyboard('{ArrowRight}');
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Open' })).toHaveAttribute('aria-selected', 'true'));
+    expect(await rows()).toHaveLength(1);
+  });
+
+  test('Post an offer stands above the switch', async () => {
+    narrow();
+    const p = players();
+    show(p);
+    const button = await screen.findByRole('button', { name: 'Post an offer' });
+    const list = await screen.findByRole('tablist');
+    expect(button.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  test('a posted offer lands on Yours, where the post took the player, with its line said there', async () => {
+    narrow();
+    const p = players();
+    show(p);
+    await userEvent.click(await screen.findByRole('button', { name: 'Post an offer' }));
+    const d = await screen.findByRole('dialog', { name: 'Post an offer' });
+    await userEvent.type(await within(d).findByRole('spinbutton', { name: 'Whoops!' }), '1');
+    await userEvent.selectOptions(within(d).getByRole('combobox', { name: 'Item, line 1' }), 'Stick Around');
+    await userEvent.click(within(d).getByRole('button', { name: 'Post' }));
+    expect(await screen.findByText(/^Posted\. It stays open until /u)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Yours · 1' })).toHaveAttribute('aria-selected', 'true'));
+    expect(await mine()).toHaveLength(1);
+    /* The line is about the screen it was said on: another part starts without it. */
+    await userEvent.click(await tab('Open'));
+    await waitFor(() => expect(screen.queryByText(/^Posted\. It stays open until /u)).toBeNull());
+  });
+
+  test('a line a take said is gone when another part is chosen', async () => {
+    narrow();
+    const p = players({ ana: { whoops: 6, stick: 4 } });
+    await post(p, 'bo', [card1('whoops', 3)], [wantCard('stick', 2)]);
+    p.as('ana');
+    show(p);
+    await userEvent.click(await screen.findByRole('button', { name: 'Take: 3 Whoops! for 2 Stick Around' }));
+    await userEvent.click(await within(await screen.findByRole('dialog')).findByRole('button', { name: 'Take' }));
+    expect(await screen.findByText('You took the offer. You received 3 Whoops!.')).toBeInTheDocument();
+    await userEvent.click(await tab(/^Yours/u));
+    await waitFor(() => expect(screen.queryByText('You took the offer. You received 3 Whoops!.')).toBeNull());
+  });
+});
+
+describe('what the address says', () => {
+  test('?tab=mine opens a phone on Yours, and ?tab=recent on Traded', async () => {
+    narrow();
+    const p = players();
+    await post(p, 'ana', [card1('whoops', 2)], [wantCard('stick', 1)]);
+    show(p, '/trading?tab=mine');
+    expect(await tab(/^Yours/u)).toHaveAttribute('aria-selected', 'true');
+    expect(await mine()).toHaveLength(1);
+    cleanup();
+    show(p, '/trading?tab=recent');
+    expect(await tab('Traded')).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByText('Nothing has been traded yet.')).toBeInTheDocument();
+  });
+
+  test('at the boards\' width ?tab=mine moves focus to Your offers\' heading once the page has drawn, and ?tab=recent to Recently traded\'s', async () => {
+    const p = players();
+    await post(p, 'ana', [card1('whoops', 2)], [wantCard('stick', 1)]);
+    show(p, '/trading?tab=mine');
+    const heading = await screen.findByRole('heading', { level: 2, name: 'Your offers' });
+    expect(heading).toHaveAttribute('tabindex', '-1');
+    await waitFor(() => expect(heading).toHaveFocus());
+    cleanup();
+    show(p, '/trading?tab=recent');
+    const other = await screen.findByRole('heading', { level: 2, name: 'Recently traded' });
+    expect(other).toHaveAttribute('tabindex', '-1');
+    await waitFor(() => expect(other).toHaveFocus());
+  });
+
+  test('the plain address moves focus nowhere, and the load reads each part once', async () => {
+    const p = players();
+    const open = vi.spyOn(p.fake, 'tradingPage');
+    show(p);
+    await screen.findByText('No open offers. Post the first.');
+    expect(screen.getByRole('heading', { level: 2, name: 'Your offers' })).not.toHaveFocus();
+    expect(document.body).toHaveFocus();
+    expect(open.mock.calls.filter((c) => c[0] === 'open' && c[3] === null)).toHaveLength(1);
   });
 });
 
@@ -257,7 +449,7 @@ describe('Post an offer at the cap', () => {
     show(p);
     const button = await screen.findByRole('button', { name: 'Post an offer' });
     expect(button).toHaveAttribute('aria-disabled', 'true');
-    const reason = 'You have 5 of 5 offers open. Withdraw one on the Mine tab, or wait for one to end.';
+    const reason = 'You have 5 of 5 offers open. Withdraw one in Your offers, or wait for one to end.';
     expect(screen.getByText(reason)).toBeInTheDocument();
     expect(button).toHaveAccessibleDescription(reason);
     await userEvent.click(button);
@@ -296,10 +488,8 @@ describe('Take', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(await screen.findByText('No open offers. Post the first.')).toBeInTheDocument();
     expect((await p.fake.myCards()).find((c) => c.card === 'whoops')?.held).toBe(9);
-    /* The line is about the screen it was said on: another tab starts without it. */
-    await userEvent.click(await tab('Mine'));
-    await waitFor(() => expect(screen.getByRole('tab', { name: 'Mine' })).toHaveAttribute('aria-selected', 'true'));
-    await waitFor(() => expect(screen.queryByText('You took the offer. You received 3 Whoops!.')).toBeNull());
+    expect(await screen.findByText('0 of 5 open')).toBeInTheDocument();
+    expect(await traded()).toHaveLength(1);
   });
 });
 
@@ -307,12 +497,12 @@ describe('what the page never says', () => {
   test('no tab, row, dialog or line names a character or an account', async () => {
     const p = players();
     p.fake.seed.gear(p.bo, { band: 1 });
-    const mine = await post(p, 'ana', [card1('whoops', 2)], [wantCard('stick', 1)]);
+    const own = await post(p, 'ana', [card1('whoops', 2)], [wantCard('stick', 1)]);
     const theirs = await post(p, 'bo', [card1('whoops', 3), gear1('band')], [wantAny('sweet', 2)]);
     const done = await post(p, 'cy', [card1('whoops', 1)], [wantCard('stick', 1)]);
     p.as('ana');
     expect((await p.fake.takeOffer(done, [[{ item: 'card', card: 'stick', n: 1 }]])).ok).toBe(true);
-    void mine; void theirs;
+    void own; void theirs;
     const everything = () => document.body.textContent ?? '';
     const clean = () => { for (const name of PRIVATE) expect(everything()).not.toContain(name); };
     show(p);
@@ -322,11 +512,8 @@ describe('what the page never says', () => {
     await screen.findByRole('dialog');
     clean();
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }));
-    await userEvent.click(await tab('Mine'));
-    await rows();
-    clean();
-    await userEvent.click(await tab('Recently traded'));
-    await rows();
+    await mine();
+    await traded();
     clean();
     await userEvent.click(await screen.findByRole('button', { name: 'Post an offer' }));
     await screen.findByRole('dialog');
@@ -335,75 +522,88 @@ describe('what the page never says', () => {
 });
 
 describe('what the page keeps across its own moves', () => {
-  test('a posted offer is said on Mine, where the post took the player, from Open and from Recently traded', async () => {
-    for (const start of ['/trading', '/trading?tab=recent']) {
-      const p = players();
-      show(p, start);
-      await userEvent.click(await screen.findByRole('button', { name: 'Post an offer' }));
-      const d = await screen.findByRole('dialog', { name: 'Post an offer' });
-      await userEvent.type(await within(d).findByRole('spinbutton', { name: 'Whoops!' }), '1');
-      await userEvent.selectOptions(within(d).getByRole('combobox', { name: 'Item, line 1' }), 'Stick Around');
-      await userEvent.click(within(d).getByRole('button', { name: 'Post' }));
-      await waitFor(() => expect(screen.getByTestId('at')).toHaveTextContent('/trading?tab=mine'));
-      expect(await screen.findByText(/^Posted\. It stays open until /u)).toBeInTheDocument();
-      expect(await rows()).toHaveLength(1);
-      cleanup();
-    }
-  });
-
-  test('a Show more that is still out when the tab changes lands nowhere: Recently traded holds no Open offers and no Show more', async () => {
-    const p = players({ ana: {}, bo: { whoops: 60 } }, 100);
-    for (let i = 0; i < 55; i++) await post(p, 'bo', [card1('whoops', 1)], [wantCard('stick', 1)]);
-    p.as('ana');
-    const real = p.fake.tradingPage.bind(p.fake);
-    let release: () => void = () => {};
-    const held = new Promise<void>((r) => { release = r; });
-    vi.spyOn(p.fake, 'tradingPage').mockImplementation(async (tabName, item, canFill, before) => {
-      const page = await real(tabName, item, canFill, before);
-      if (before !== null) await held;
-      return page;
-    });
+  test('a posted offer is said where the post lands: Your offers, and the list, read again', async () => {
+    const p = players();
     show(p);
-    expect(await rows()).toHaveLength(25);
-    await userEvent.click(screen.getByRole('button', { name: 'Show more offers' }));
-    await userEvent.click(await tab('Recently traded'));
-    expect(await screen.findByText('Nothing has been traded yet.')).toBeInTheDocument();
-    release();
-    await new Promise((r) => setTimeout(r, 50));
-    expect(screen.queryByRole('button', { name: /Show more offers|Keep looking/u })).toBeNull();
-    expect(screen.queryByRole('list', { name: 'Offers' })).toBeNull();
+    expect(await screen.findByText('No open offers. Post the first.')).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('button', { name: 'Post an offer' }));
+    const d = await screen.findByRole('dialog', { name: 'Post an offer' });
+    await userEvent.type(await within(d).findByRole('spinbutton', { name: 'Whoops!' }), '1');
+    await userEvent.selectOptions(within(d).getByRole('combobox', { name: 'Item, line 1' }), 'Stick Around');
+    await userEvent.click(within(d).getByRole('button', { name: 'Post' }));
+    expect(await screen.findByText(/^Posted\. It stays open until /u)).toBeInTheDocument();
+    expect(await mine()).toHaveLength(1);
+    expect(await rows()).toHaveLength(1);
+    expect(screen.getByTestId('at')).toHaveTextContent(/^\/trading$/u);
+    expect(await screen.findByText('1 of 5 open')).toBeInTheDocument();
   });
 
-  test('after a Withdraw, focus goes to the next row\'s control, and to the tab panel when no row is left', async () => {
+  test('a post reads the list and Your offers again, and a take reads all three', async () => {
+    const p = players({ ana: { whoops: 6, stick: 4 } });
+    await post(p, 'bo', [card1('whoops', 3)], [wantCard('stick', 2)]);
+    p.as('ana');
+    const page = vi.spyOn(p.fake, 'tradingPage');
+    const recent = vi.spyOn(p.fake, 'tradesRecent');
+    show(p);
+    await rows();
+    const kinds = () => page.mock.calls.map((c) => c[0]);
+    expect(kinds().filter((k) => k === 'open')).toHaveLength(1);
+    expect(kinds().filter((k) => k === 'mine')).toHaveLength(1);
+    expect(recent).toHaveBeenCalledTimes(1);
+    await userEvent.click(await screen.findByRole('button', { name: 'Take: 3 Whoops! for 2 Stick Around' }));
+    await userEvent.click(await within(await screen.findByRole('dialog')).findByRole('button', { name: 'Take' }));
+    await waitFor(() => expect(recent).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(kinds().filter((k) => k === 'open')).toHaveLength(2));
+    await waitFor(() => expect(kinds().filter((k) => k === 'mine')).toHaveLength(2));
+    expect(await traded()).toHaveLength(1);
+  });
+
+  test('a withdrawal reads the list and Your offers again, not Recently traded', async () => {
+    const p = players();
+    await post(p, 'ana', [card1('whoops', 2)], [wantCard('stick', 1)]);
+    p.as('ana');
+    const page = vi.spyOn(p.fake, 'tradingPage');
+    const recent = vi.spyOn(p.fake, 'tradesRecent');
+    show(p);
+    const [row] = await mine();
+    await userEvent.click(within(row!).getByRole('button', { name: /^Withdraw/u }));
+    await userEvent.click(within(row!).getByRole('button', { name: 'Withdraw it' }));
+    await screen.findByText('You have no open offers.');
+    await waitFor(() => expect(page.mock.calls.filter((c) => c[0] === 'open')).toHaveLength(2));
+    expect(page.mock.calls.filter((c) => c[0] === 'mine')).toHaveLength(2);
+    expect(recent).toHaveBeenCalledTimes(1);
+  });
+
+  test('after a Withdraw, focus goes to the next row\'s control, and to Your offers\' heading when no row is left', async () => {
     const p = players();
     await post(p, 'ana', [card1('whoops', 2)], [wantCard('stick', 1)]);
     await post(p, 'ana', [card1('stick', 1)], [wantCard('whoops', 1)]);
     p.as('ana');
-    show(p, '/trading?tab=mine');
-    const [first] = await rows();
+    show(p);
+    const [first] = await mine();
     await userEvent.click(within(first!).getByRole('button', { name: /^Withdraw/u }));
     await userEvent.click(within(first!).getByRole('button', { name: 'Withdraw it' }));
-    await waitFor(async () => expect(await rows()).toHaveLength(1));
-    const [left] = await rows();
+    await waitFor(async () => expect(await mine()).toHaveLength(1));
+    const [left] = await mine();
     await waitFor(() => expect(within(left!).getByRole('button', { name: /^Withdraw/u })).toHaveFocus());
     await userEvent.click(within(left!).getByRole('button', { name: /^Withdraw/u }));
     await userEvent.click(within(left!).getByRole('button', { name: 'Withdraw it' }));
     await screen.findByText('You have no open offers.');
-    await waitFor(() => expect(screen.getByRole('tabpanel')).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: 'Your offers' })).toHaveFocus());
   });
 
   test('an offer that is already gone says so, and focus still lands in the page', async () => {
     const p = players();
     const gone = await post(p, 'ana', [card1('whoops', 2)], [wantCard('stick', 1)]);
     p.as('ana');
-    show(p, '/trading?tab=mine');
-    const [row] = await rows();
+    show(p);
+    const [row] = await mine();
     await userEvent.click(within(row!).getByRole('button', { name: /^Withdraw/u }));
     expect((await p.fake.withdrawOffer(gone)).ok).toBe(true);
     await userEvent.click(within(row!).getByRole('button', { name: 'Withdraw it' }));
     expect((await screen.findAllByText('This offer is no longer open.')).length).toBeGreaterThan(0);
     await screen.findByText('You have no open offers.');
-    await waitFor(() => expect(screen.getByRole('tabpanel')).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: 'Your offers' })).toHaveFocus());
   });
 
   test('after a take the hand is read again, so another row does not claim what the take spent', async () => {

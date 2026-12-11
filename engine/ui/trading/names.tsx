@@ -46,15 +46,16 @@ export function useTradeNames(): TradeNames {
   }, [instance, ui]);
 }
 
-/** What a line's picture is: an item, or a group (which has none of its own, and is drawn as a dashed outline). */
+/** What a line's picture is: an item, or a group (which has none of its own, and is drawn as a dashed card with ANY on it, in the group's alignment where it names one). */
 export type Art =
   | { readonly kind: 'card' | 'gear' | 'pack'; readonly key: string }
-  | { readonly kind: 'group' };
+  | { readonly kind: 'group'; readonly alignment?: string };
 
-/** The thumbnail's width in px (a card's slot is 86). */
-const THUMB = 28;
+/** The widths a picture is drawn at, in px (a card's slot is 86): a dialog's line, a rail's row, and a list row's face. */
+export const ART_WIDTH = { line: 28, rail: 34, row: 52 } as const;
 
-export function ItemArt({ of }: { readonly of: Art }) {
+/** An item's picture at `width` px, a card's own face and a gear's or a pack's own art; decoration, so it is hidden from a screen reader and the words beside it are the line. */
+export function ItemArt({ of, width = ART_WIDTH.line }: { readonly of: Art; readonly width?: number }) {
   const { instance, ui } = useKayfa();
   const key = of.kind === 'group' ? '' : of.key;
   const face = useMemo(() => {
@@ -62,18 +63,19 @@ export function ItemArt({ of }: { readonly of: Art }) {
     const rules = instance.cards.find((c) => c.key === key);
     return rules === undefined ? unknownFace(key, ui.cardBack) : faceOf(rules, ui.cards.find((u) => u.key === key), instance.settings, ui.copy.cardKinds);
   }, [of.kind, key, instance, ui]);
-  if (of.kind === 'card' && face !== null) return <Postcard face={face} size="slot" className="kb-trade-art" style={{ '--kb-pc-w': `${THUMB}px` } as CSSProperties} />;
+  const size = { '--kb-trade-art-w': `${width}px` } as CSSProperties;
+  if (of.kind === 'card' && face !== null) return <Postcard face={face} size="slot" className="kb-trade-art" style={{ '--kb-pc-w': `${width}px` } as CSSProperties} />;
   if (of.kind === 'gear') {
     const art = ui.gear[key];
     const src = art?.views[art.default]?.art;
-    return <span className="kb-trade-art kb-trade-art-gear" aria-hidden="true" data-kb-art>{src ? <img src={src} alt="" loading="lazy" decoding="async" draggable={false} /> : null}</span>;
+    return <span className="kb-trade-art kb-trade-art-gear" aria-hidden="true" data-kb-art style={size}>{src ? <img src={src} alt="" loading="lazy" decoding="async" draggable={false} /> : null}</span>;
   }
   if (of.kind === 'pack') {
     const rules = instance.packs.find((p) => p.key === key);
     const count = rules === undefined ? 0 : isFixed(rules) ? rules.contents.length : rules.pulls.length;
-    return <PackArt name={ui.packs[key]?.name ?? 'Sealed pack'} count={count} art={ui.packs[key]?.art} width={THUMB} className="kb-trade-art kb-trade-art-pack" />;
+    return <PackArt name={ui.packs[key]?.name ?? 'Sealed pack'} count={count} art={ui.packs[key]?.art} width={width} className="kb-trade-art kb-trade-art-pack" />;
   }
-  return <span className="kb-trade-art kb-trade-art-group" aria-hidden="true" data-kb-art />;
+  return <span className="kb-trade-art kb-trade-art-group" aria-hidden="true" data-kb-art data-kb-align={of.kind === 'group' ? of.alignment : undefined} style={size}>ANY</span>;
 }
 
 /**

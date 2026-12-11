@@ -1,16 +1,29 @@
 /* world: glass */
 /*
- * The Trading Post (TradingPost.tsx, PostOffer.tsx, TakeOffer.tsx, Lines.tsx, names.tsx): plain glass. Rows are chamfered panels (the glass's cut-panel class) with
- * a Gives side, a Wants side and the row's one action; the two dialogs are the overlay's. Disabled controls are `aria-disabled`, never `disabled`, so they stay
- * in the tab order with the reason beside them. Colors and sizes are the glass's tokens: gold (ready) for "you have what it asks", Salty pink for what is missing.
+ * The Trading Post (TradingPost.tsx, PostOffer.tsx, TakeOffer.tsx, Lines.tsx, names.tsx): plain glass (the look design, section 4; the pictures are docs/research/2026-12-11-trading-post-look/).
+ * At the boards' width a grid of the list and a rail. The list is a column of glass panes, one for each offer, drawn as the Season table's pane is: Gives, a swap mark, Wants and the row's one
+ * action, centered on the row's height so it stands in one line down the list. The rail (a fixed width, held under the bar while it is shorter than the window) is Post an offer over two panes,
+ * Your offers and Recently traded, whose rows all stand on one grid (face, words, mark, face, words) so faces, marks and words stand in columns down both panes, a rule between rows.
+ * On the phone one column: Post an offer, the switch of three, and one part; a row stacks Gives over Wants with Take the full width and no swap mark.
+ * Disabled controls are `aria-disabled`, never `disabled`, so they stay in the tab order with the reason beside them. Colors and sizes are the glass's tokens: gold (ready) for "you have what it asks", Salty pink for what is missing.
  */
-/* One column that may be narrower than its widest child: without minmax(0, ...) the track grows to the tablist's or a row's min-content and the page's content runs off the right edge. */
-.kb-trading { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--kb-glass-space-m); }
+.kb-trading {
+  /* The rail's width, the faces' widths and the rail row's columns: drawn objects sized against their own boxes. */
+  --kb-trade-rail-w: 440px;
+  --kb-trade-act-w: 168px;
+  --kb-trade-mark: 44px;
+  --kb-trade-rail-face: 34px;
+  --kb-trade-rail-mark: 22px;
+  --kb-trade-rail-top: calc(var(--kb-glass-menu-height, var(--kb-glass-measure-bar)) + var(--kb-glass-space-m));
+  /* One column that may be narrower than its widest child: without minmax(0, ...) the track grows to a row's min-content and the page's content runs off the right edge. */
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--kb-glass-space-m);
+}
 .kb-trading > * { min-inline-size: 0; }
-.kb-trade-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--kb-glass-space-m); padding-block: var(--kb-glass-space-m); }
 .kb-trading-empty { display: grid; gap: var(--kb-glass-space-m); padding-block: var(--kb-glass-space-m); }
 .kb-trade-status:empty { display: none; }
-.kb-trade-status, .kb-trade-hint, .kb-trade-note, .kb-trade-time, .kb-trade-count-line, .kb-trade-held, .kb-trade-empty p, .kb-take-line p {
+.kb-trade-status, .kb-trade-hint, .kb-trade-note, .kb-trade-time, .kb-trade-held, .kb-trade-empty p, .kb-take-line p, .kb-trade-pane-empty {
   margin: 0;
   font: var(--kb-glass-type-body);
   color: var(--kb-glass-text);
@@ -18,9 +31,31 @@
 .kb-trade-hint, .kb-trade-note, .kb-trade-held, .kb-trade-time { color: var(--kb-glass-text-2); }
 .kb-trade-failure, .kb-take-short { color: var(--kb-glass-salty-text); }
 
-.kb-trade-filter { display: flex; flex-wrap: wrap; align-items: end; gap: var(--kb-glass-space-m); }
-.kb-trade-filter-field { display: grid; grid-template-columns: minmax(0, 1fr); min-inline-size: 0; max-inline-size: 100%; gap: var(--kb-glass-space-2xs); font: var(--kb-glass-type-label); color: var(--kb-glass-text); }
-.kb-trade-check { display: inline-flex; align-items: center; gap: var(--kb-glass-space-xs); font: var(--kb-glass-type-body); color: var(--kb-glass-text); }
+/* The page: the list and the rail. The rail comes first in the order the keys read (Post an offer, then the panes) and stands to the list's right. */
+.kb-trade-grid { display: grid; grid-template-columns: minmax(0, 1fr) var(--kb-trade-rail-w); gap: var(--kb-glass-space-xl); align-items: start; }
+.kb-trade-grid > .kb-trade-main { grid-column: 1; grid-row: 1; }
+.kb-trade-grid > .kb-trade-rail { grid-column: 2; grid-row: 1; }
+.kb-trade-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--kb-glass-space-m); min-inline-size: 0; }
+.kb-trade-rail { display: grid; gap: var(--kb-glass-space-l); min-inline-size: 0; position: sticky; top: var(--kb-trade-rail-top); }
+.kb-trade-rail[data-kb-tall] { position: static; }
+.kb-trade-phone { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--kb-glass-space-m); }
+.kb-trade-post { display: grid; gap: var(--kb-glass-space-xs); }
+.kb-trade-post > .kb-glass-button { justify-self: stretch; }
+
+/* The phone's switch of three: the glass's tabs at their small size (the Tabs part has no size of its own, so the small control's type and padding are set here), the three sharing the row's width. */
+.kb-trade-switch { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.kb-trade-switch .kb-glass-tab { justify-content: center; min-block-size: var(--kb-glass-control-m-height-phone); padding-inline: var(--kb-glass-control-s-pad-phone); font-size: var(--kb-glass-control-s-size); }
+
+/* The bar over the list: "Show" and the item filter, then "Only ones I can fill" as a bordered toggle. */
+.kb-trade-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--kb-glass-space-s) var(--kb-glass-space-m); }
+.kb-trade-show { font: var(--kb-glass-type-label); letter-spacing: var(--kb-glass-type-label-tracking); text-transform: uppercase; color: var(--kb-glass-neon-text); }
+.kb-trade-select { max-inline-size: 100%; }
+.kb-trade-check {
+  display: inline-flex; align-items: center; gap: var(--kb-glass-space-s);
+  box-sizing: border-box; min-block-size: var(--kb-glass-control-m-height); padding: 0 var(--kb-glass-space-m);
+  font: var(--kb-glass-type-body); color: var(--kb-glass-text);
+  background: var(--kb-glass-field); border: var(--kb-glass-line-frame) solid var(--kb-glass-edge-lo);
+}
 .kb-trade-check input, .kb-trade-pick input[type='checkbox'] { inline-size: 1.25em; block-size: 1.25em; }
 
 .kb-trade-field,
@@ -38,29 +73,68 @@
   border-radius: 0;
 }
 
+/* A row of the list: a pane with the panel's cut. */
 .kb-trade-list { display: grid; gap: var(--kb-glass-space-s); margin: 0; padding: 0; list-style: none; }
-.kb-trade-row { --kb-cut: var(--kb-glass-chamfer-3); padding: var(--kb-glass-space-m); }
-.kb-trade-row-body { display: grid; grid-template-columns: 1fr 1fr auto; gap: var(--kb-glass-space-m); align-items: start; }
-.kb-trade-row-act { display: grid; gap: var(--kb-glass-space-xs); justify-items: start; align-content: start; }
-.kb-trade-tag { font: var(--kb-glass-type-label); color: var(--kb-glass-text-2); }
-.kb-trade-tag[data-kb-tone='fill'] { color: var(--kb-glass-ready-text); }
-.kb-trade-stamp { font: var(--kb-glass-type-label); letter-spacing: var(--kb-glass-type-label-tracking); text-transform: uppercase; color: var(--kb-glass-neon-text); border: var(--kb-glass-line-frame) solid currentcolor; padding: var(--kb-glass-space-3xs) var(--kb-glass-space-xs); transform: rotate(-3deg); }
+.kb-trade-row { --kb-cut: var(--kb-glass-chamfer-3); padding: var(--kb-glass-space-m) var(--kb-glass-space-l); }
+.kb-trade-row-body { display: grid; grid-template-columns: minmax(0, 1fr) var(--kb-trade-mark) minmax(0, 1fr) var(--kb-trade-act-w); gap: var(--kb-glass-space-m) var(--kb-glass-space-l); align-items: center; }
+/* The reader's hand fills it: a gold rule down the row's left edge. */
+.kb-trade-row[data-kb-fills]::before { content: ''; position: absolute; inset-block: 0; inset-inline-start: 0; inline-size: var(--kb-glass-line-mark); background: var(--kb-glass-ready); z-index: 1; }
+.kb-trade-row-act { display: grid; gap: var(--kb-glass-space-2xs); justify-items: end; align-content: center; text-align: end; }
+.kb-trade-row-act > .kb-glass-button { justify-self: end; }
+.kb-trade-fills { font: var(--kb-glass-type-label); color: var(--kb-glass-ready-text); }
+.kb-trade-swap { justify-self: center; inline-size: var(--kb-trade-mark); block-size: var(--kb-trade-mark); color: var(--kb-glass-text-2); }
 .kb-trade-ask { display: grid; gap: var(--kb-glass-space-xs); }
 .kb-trade-ask p { margin: 0; font: var(--kb-glass-type-body); color: var(--kb-glass-text); }
 
-.kb-trade-side { display: grid; gap: var(--kb-glass-space-2xs); min-inline-size: 0; }
-.kb-trade-side-label { margin: 0; font: var(--kb-glass-type-label); letter-spacing: var(--kb-glass-type-label-tracking); color: var(--kb-glass-neon-text); }
+.kb-trade-side { display: grid; gap: var(--kb-glass-space-2xs); min-inline-size: 0; align-content: center; }
+.kb-trade-side-label { margin: 0; font: var(--kb-glass-type-eyebrow); letter-spacing: var(--kb-glass-type-eyebrow-tracking); text-transform: uppercase; color: var(--kb-glass-neon-text); }
 .kb-trade-lines { display: grid; gap: var(--kb-glass-space-2xs); margin: 0; padding: 0; list-style: none; }
 .kb-trade-line { display: flex; align-items: center; gap: var(--kb-glass-space-xs); min-inline-size: 0; }
 .kb-trade-line-text { font: var(--kb-glass-type-body); color: var(--kb-glass-text); overflow-wrap: anywhere; }
+.kb-trade-line[data-kb-big] { gap: var(--kb-glass-space-s); }
+/* The count, in the display face and at the heading's size. */
+.kb-trade-line-n { flex: none; min-inline-size: 1ch; text-align: end; font-size: var(--kb-glass-type-heading-size); line-height: var(--kb-glass-leading-solid); color: var(--kb-glass-text-hi); }
+.kb-trade-line-note { display: block; font: var(--kb-glass-type-body); color: var(--kb-glass-text-2); }
 .kb-trade-fold { justify-self: start; padding: var(--kb-glass-space-2xs) 0; font: var(--kb-glass-type-label); color: var(--kb-glass-neon-text); background: none; border: 0; text-decoration: underline; cursor: pointer; }
 
-.kb-trade-art { flex: none; inline-size: 28px; block-size: 28px; object-fit: contain; }
+/* The faces: a card's own, at the width the line says (`--kb-trade-art-w`); gear and a sealed pack as their own art at that card's height; a group as a dashed ANY card in its alignment's color. */
+.kb-trade-art { flex: none; }
+.kb-trade-art-gear, .kb-trade-art-group { display: grid; place-items: center; box-sizing: border-box; inline-size: var(--kb-trade-art-w); aspect-ratio: 2 / 3; }
 .kb-trade-art-gear img { inline-size: 100%; block-size: 100%; object-fit: contain; }
 .kb-trade-art-pack { display: inline-block; }
-.kb-trade-art-group { border: var(--kb-glass-line-frame) dashed var(--kb-glass-edge-hi); box-sizing: border-box; }
+.kb-trade-art-group {
+  --kb-any: var(--kb-glass-edge-hi);
+  border: var(--kb-glass-line-frame) dashed var(--kb-any); border-radius: var(--kb-glass-space-2xs);
+  font: var(--kb-glass-type-label); font-size: 0.6em; letter-spacing: var(--kb-glass-tracking-label); color: var(--kb-any);
+}
+.kb-trade-art-group[data-kb-align='sweet'] { --kb-any: var(--kb-glass-sweet); }
+.kb-trade-art-group[data-kb-align='salty'] { --kb-any: var(--kb-glass-salty-text); }
 
 .kb-trade-failure-row, .kb-trade-more, .kb-trade-empty { display: grid; gap: var(--kb-glass-space-xs); justify-items: start; }
+
+/* The rail's panes: a head, and rows on one shared grid. */
+.kb-trade-pane { --kb-cut: var(--kb-glass-chamfer-3); padding: var(--kb-glass-space-m) var(--kb-glass-space-l) var(--kb-glass-space-xs); display: grid; gap: var(--kb-glass-space-s); align-content: start; }
+.kb-trade-pane-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--kb-glass-space-s); padding-block-end: var(--kb-glass-space-s); border-block-end: var(--kb-glass-line-edge) solid var(--kb-glass-edge-hi); }
+.kb-trade-pane-title { margin: 0; font: var(--kb-glass-type-eyebrow); letter-spacing: var(--kb-glass-type-eyebrow-tracking); text-transform: uppercase; color: var(--kb-glass-neon-text); }
+.kb-trade-pane-count { font: var(--kb-glass-type-body); color: var(--kb-glass-text-2); }
+.kb-trade-pane-empty { padding-block-end: var(--kb-glass-space-s); }
+.kb-trade-pane-more { padding-block: var(--kb-glass-space-s); }
+.kb-trade-rail-rows { margin: 0; padding: 0; list-style: none; }
+.kb-trade-rail-row {
+  display: grid; grid-template-columns: var(--kb-trade-rail-face) minmax(0, 1fr) var(--kb-trade-rail-mark) var(--kb-trade-rail-face) minmax(0, 1fr);
+  column-gap: var(--kb-glass-space-xs); row-gap: var(--kb-glass-space-xs); align-items: center;
+  padding-block: var(--kb-glass-space-s);
+  border-block-end: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
+  font: var(--kb-glass-type-body); line-height: var(--kb-glass-leading-snug); color: var(--kb-glass-text);
+}
+.kb-trade-rail-row:last-child { border-block-end: 0; }
+.kb-trade-rail-row > .kb-trade-swap { inline-size: var(--kb-trade-rail-mark); block-size: var(--kb-trade-rail-mark); }
+.kb-trade-rail-face { display: grid; place-items: center; }
+.kb-trade-rail-words { min-inline-size: 0; overflow-wrap: anywhere; }
+.kb-trade-rail-words b { font-weight: var(--kb-glass-weight-strong); color: var(--kb-glass-text-hi); }
+.kb-trade-rail-more { color: var(--kb-glass-text-2); white-space: nowrap; }
+.kb-trade-rail-meta { grid-column: 2 / -1; display: flex; align-items: center; justify-content: space-between; gap: var(--kb-glass-space-s); color: var(--kb-glass-text-2); }
+.kb-trade-rail-meta > .kb-trade-ask { flex: 1; }
 
 /* Dialogs */
 .kb-trade-dialog { inline-size: min(100%, 44rem); }
@@ -84,9 +158,20 @@
 .kb-take-line[data-kb-short] { border-color: var(--kb-glass-salty-text); }
 
 @media (forced-colors: active) {
-  .kb-trade-field, .kb-trade-stamp { border-color: CanvasText; }
+  .kb-trade-field, .kb-trade-check, .kb-trade-select { border-color: CanvasText; }
+  .kb-trade-art-group { border-color: CanvasText; color: CanvasText; }
+  .kb-trade-row[data-kb-fills]::before { background: Highlight; }
 }
 
-/* The phone: rows stack, and a dialog takes the glass's standard phone layout (the overlay's own: the window's width less 8px a side). */
-:where(:root[data-kb-layout='phone']) .kb-trade-row-body { grid-template-columns: minmax(0, 1fr); }
+/* The phone: a row stacks Gives over Wants with its action the full width and no swap mark, and a dialog takes the glass's standard phone layout (the overlay's own: the window's width less 8px a side). */
+:where(:root[data-kb-layout='phone']) .kb-trade-row { padding: var(--kb-glass-space-m); }
+:where(:root[data-kb-layout='phone']) .kb-trade-row-body { grid-template-columns: minmax(0, 1fr); gap: var(--kb-glass-space-s); }
+:where(:root[data-kb-layout='phone']) .kb-trade-row-body > .kb-trade-swap { display: none; }
+:where(:root[data-kb-layout='phone']) .kb-trade-row-act { justify-items: stretch; text-align: start; }
+:where(:root[data-kb-layout='phone']) .kb-trade-row-act > .kb-glass-tag { justify-self: start; }
+:where(:root[data-kb-layout='phone']) .kb-trade-side[data-kb-big] > .kb-trade-lines { display: flex; flex-wrap: wrap; gap: var(--kb-glass-space-xs) var(--kb-glass-space-l); }
+:where(:root[data-kb-layout='phone']) .kb-trade-select { flex: 1 1 0; min-inline-size: 0; }
+:where(:root[data-kb-layout='phone']) .kb-trade-check { flex: 1 1 100%; }
+:where(:root[data-kb-layout='phone']) .kb-trade-row-act > .kb-glass-button { justify-self: stretch; }
+:where(:root[data-kb-layout='phone']) .kb-trade-pane { padding-inline: var(--kb-glass-space-m); }
 :where(:root[data-kb-layout='phone']) .kb-trade-dialog { inline-size: 100%; }

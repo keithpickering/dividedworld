@@ -586,33 +586,66 @@ test('the Guide\'s cards table is still a table when it is stacked on a phone', 
   expect(await table.evaluate((el) => getComputedStyle(el).display)).toBe('table');
 });
 
-/* The Trading Post with offers on it, at the phone's width and the wide one: the rows, their corners and the tab row stay inside the window, and the column's two insets match. */
-for (const width of [390, 1280]) {
-  test.describe(`the Trading Post holds its content inside the window at ${width}px`, () => {
+/**
+ * The Trading Post with offers on it, at the phone's width, the wide one and at 200% text (which is the phone's one column at any width): the rows, their corners, the rail and the switch stay inside the window, and the
+ * column's two insets match; and each part's controls are reached by the keys (the filter, the toggle, Take, Withdraw, Post an offer, and on the phone the switch and the part it chose).
+ */
+const TRADING_LOOKS = [['390px', 390, 100], ['1440px', 1440, 100], ['1440px at 200% text', 1440, 200]] as const;
+async function seedTrading(page: Page, tab: string, textSize: number): Promise<void> {
+  await page.goto('/b/general');
+  await page.waitForFunction(() => '__kbFake' in globalThis);
+  await page.evaluate(async (size) => {
+    const w = globalThis as unknown as { __kbFake: Fake; __kbDemo: Demo };
+    const f = w.__kbFake;
+    f.seed.cards(w.__kbDemo.me, { whoops: 12, 'stick-around': 5 });
+    f.seed.cards(w.__kbDemo.other, { whoops: 9, 'stick-around': 7 });
+    f.signInAs(w.__kbDemo.other);
+    await f.postOffer([{ item: 'card', card: 'whoops', n: 3 }], [{ group: { item: 'card', alignment: 'sweet' }, n: 2 }]);
+    await f.postOffer([{ item: 'card', card: 'stick-around', n: 2 }], [{ exact: { item: 'card', card: 'whoops' }, n: 2 }]);
+    f.signInAs(w.__kbDemo.me);
+    await f.postOffer([{ item: 'card', card: 'whoops', n: 2 }], [{ exact: { item: 'card', card: 'stick-around' }, n: 1 }]);
+    if (size !== 100) await f.setPreferences({ textSize: size as 200 });
+  }, textSize);
+  await page.evaluate((t) => { history.pushState(null, '', `/trading${t}`); window.dispatchEvent(new PopStateEvent('popstate')); }, tab);
+  await expect(page.locator('.kb-trade-main, .kb-trade-pane').first()).toBeVisible();
+  await page.waitForTimeout(500);
+  await settled(page, { loops: true });
+}
+for (const [name, width, textSize] of TRADING_LOOKS) {
+  test.describe(`the Trading Post holds its content inside the window at ${name}`, () => {
     test.use({ viewport: { width, height: 900 } });
     for (const tab of ['', '?tab=mine', '?tab=recent']) {
       test(`tab ${tab || 'open'}`, async ({ page }) => {
-        await page.goto('/b/general');
-        await page.waitForFunction(() => '__kbFake' in globalThis);
-        await page.evaluate(async () => {
-          const w = globalThis as unknown as { __kbFake: Fake; __kbDemo: Demo };
-          const f = w.__kbFake;
-          f.seed.cards(w.__kbDemo.me, { whoops: 12, 'stick-around': 5 });
-          f.seed.cards(w.__kbDemo.other, { whoops: 9, 'stick-around': 7 });
-          f.signInAs(w.__kbDemo.other);
-          await f.postOffer([{ item: 'card', card: 'whoops', n: 3 }], [{ group: { item: 'card', alignment: 'sweet' }, n: 2 }]);
-          await f.postOffer([{ item: 'card', card: 'stick-around', n: 2 }], [{ exact: { item: 'card', card: 'whoops' }, n: 2 }]);
-          f.signInAs(w.__kbDemo.me);
-          await f.postOffer([{ item: 'card', card: 'whoops', n: 2 }], [{ exact: { item: 'card', card: 'stick-around' }, n: 1 }]);
-        });
-        await page.evaluate((t) => { history.pushState(null, '', `/trading${t}`); window.dispatchEvent(new PopStateEvent('popstate')); }, tab);
-        await expect(page.getByRole('tabpanel')).toBeVisible();
-        await page.waitForTimeout(500);
-        await settled(page, { loops: true });
+        await seedTrading(page, tab, textSize);
         expect(await clippedBoxes(page)).toEqual([]);
         const insets = await page.evaluate(() => { const r = document.querySelector('.kb-trading')!.getBoundingClientRect(); return [Math.round(r.left), Math.round(document.documentElement.clientWidth - r.right)]; });
         expect(insets[0]).toBe(insets[1]);
       });
     }
+    test('every part\'s controls are reached by the keys', async ({ page }) => {
+      await seedTrading(page, '', textSize);
+      const phone = await page.evaluate(() => document.documentElement.getAttribute('data-kb-layout') === 'phone');
+      const reached = async (): Promise<string[]> => {
+        const seen: string[] = [];
+        await page.locator('body').click({ position: { x: 1, y: 1 } });
+        for (let i = 0; i < 80; i++) {
+          await page.keyboard.press('Tab');
+          const label = await page.evaluate(() => { const el = document.activeElement as HTMLElement | null; return el === null || el === document.body ? '' : (el.getAttribute('aria-label') ?? (el as HTMLInputElement).labels?.[0]?.textContent ?? el.textContent ?? '').trim().replace(/\s+/gu, ' '); });
+          if (label !== '') seen.push(label);
+        }
+        return seen;
+      };
+      const open = await reached();
+      expect(open).toContain('Post an offer');
+      expect(open).toContain('Only ones I can fill');
+      expect(open.some((l) => l.startsWith('Take: 3 Whoops!'))).toBe(true);
+      if (!phone) {
+        expect(open.some((l) => l.startsWith('Withdraw: 2 Whoops!'))).toBe(true);
+        return;
+      }
+      expect(open).not.toContainEqual(expect.stringMatching(/^Withdraw:/u));
+      await page.getByRole('tab', { name: /^Yours/u }).click();
+      expect((await reached()).some((l) => l.startsWith('Withdraw: 2 Whoops!'))).toBe(true);
+    });
   });
 }
