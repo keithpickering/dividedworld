@@ -42,10 +42,15 @@ async function settle(page: Page): Promise<void> {
   }));
 }
 
-/** Opens a story, waits for its first Feelin' Fab, and (in view) for its first draw. */
+/**
+ * Opens a story, waits for its first Feelin' Fab, and (in view) for its first draw. A card's effect is lazy (instances/divided-world/ui/cards/feelin-fab/ui.ts), so the
+ * thread's first posts can commit their fallback a frame or more after later posts have their Fab (engine/ui/cards/Loading.tsx): the first `[data-kb-fab]` is the first
+ * post's only once no content area says `data-kb-settling`, and a scroll to an earlier first one (a later post of the Twenty story) leaves the first post above the window.
+ */
 async function open(page: Page, name: string, inView = true) {
   await page.goto(STORY(name));
   await expect(page.locator(FAB).first()).toBeAttached();
+  await expect(page.locator('[data-kb-settling]')).toHaveCount(0);
   if (inView) {
     await page.locator(FAB).first().scrollIntoViewIfNeeded();
     await expect.poll(() => draws(page)).toBeGreaterThan(0);
