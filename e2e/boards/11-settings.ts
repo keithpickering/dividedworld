@@ -130,14 +130,14 @@ const SCALES: Moves = {
   'text-size-200-': { x: 24.7 },
 };
 
-/** The chosen face of a row of choices is a `Choice`'s (the glass screens plan, Task 4): the glass's text color, #f1ecff, with the bar that marks it, where the board draws the dark ink on a cyan fill (docs/plans/2026-12-03-glass-language-design.md sections 8 and 9). */
+/** The chosen face of a row of choices is a `Choice`'s (the glass screens plan, Task 4): the neon's text color, #9ef4ff, with the bar that marks it, where the board draws the dark ink on a cyan fill (docs/plans/2026-12-03-glass-language-design.md sections 8 and 9). */
 const INK: Moves = {
   /* A primary button at rest is the neon border and the neon text color, with no fill (docs/plans/2026-12-03-glass-language-design.md section 8; e2e/board-moves.ts's NEON_TEXT). */
   'section-accessibility': { color: NEON_TEXT },
-  'motion-follow-my-device': { color: '#f1ecff' },
-  'smoke-full': { color: '#f1ecff' },
-  'contrast-standard': { color: '#f1ecff' },
-  'text-size-100-': { color: '#f1ecff' },
+  'motion-follow-my-device': { color: NEON_TEXT },
+  'smoke-full': { color: NEON_TEXT },
+  'contrast-standard': { color: NEON_TEXT },
+  'text-size-100-': { color: NEON_TEXT },
 };
 
 /**

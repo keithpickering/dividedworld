@@ -56,6 +56,16 @@ describe('Choice', () => {
     expect(document.querySelector('legend')!.textContent).toBe('Show');
   });
 
+  test('the chosen face\'s ink is a rule that wins the tie with the tab\'s own color, not one under a lone :where, which the tab\'s color outranked', () => {
+    const css = sheet('tabs.css');
+    const base = css.indexOf('.kb-glass-tab {');
+    const chosen = css.indexOf('.kb-glass-tab:where(.kb-glass-choice input:checked + *) {');
+    expect(base).toBeGreaterThan(-1);
+    expect(chosen).toBeGreaterThan(base);
+    expect(css.slice(chosen).match(/\{([^}]*)\}/u)![1]).toMatch(/color:\s*var\(--kb-glass-neon-text\)/u);
+    expect(css).not.toMatch(/^:where\(\.kb-glass-choice input:checked \+ \.kb-glass-tab\)/mu);
+  });
+
   test('every radio shares one name, so the browser\'s own keys move among them', () => {
     renderInWorld(<Choice label="Show" options={OPTIONS} value="all" onChange={() => {}} />);
     const names = screen.getAllByRole('radio').map((r) => (r as HTMLInputElement).name);

@@ -181,7 +181,9 @@
   opacity: 0;
   pointer-events: none;
 }
-:where(.kb-glass-choice input:checked + .kb-glass-tab) {
+/* At the specificity of the current-tab rule above (one class's worth), and after `.kb-glass-tab`'s own color, so it wins that tie and a chosen face is in the neon text color; under `:where` it had none, and the plain ink stayed.
+   It stays below the lit state's rules, as the current tab's does. The base color is not moved: a link tab's own ink outranks it (Link.css). */
+.kb-glass-tab:where(.kb-glass-choice input:checked + *) {
   color: var(--kb-glass-neon-text);
 }
 /* A disabled option is a face that is not lit and not pressed: dimmed, unless it is the chosen one, which keeps its full strength. */
