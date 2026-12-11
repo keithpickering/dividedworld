@@ -42,6 +42,35 @@ import { initWebp } from './webp-wasm.mjs';
 const LICENSES = 'licenses.json';
 const RECORD = 'manifest.json';
 
+/**
+ * Starts one encoder process for each of `specs` (`{ file, args, ... }`, run as `command args`, ffmpeg unless a test hands another) and answers `{ encoders, write, finish }`.
+ * `write(frame)` gives the frame to every encoder and waits for each one's pipe to drain, so frames never pile up behind a slow one; an encoder that dies (its process
+ * exits other than 0, or cannot start) rejects the wait with "ffmpeg could not encode <file> (<code>)" and the others are stopped, so the run ends and does not hang or
+ * crash on a broken pipe. `finish()` closes every input and waits for every encoder to exit 0.
+ */
+export function startEncoders(specs, command = 'ffmpeg') {
+  const encoders = specs.map((spec) => {
+    const ff = spawn(command, spec.args, { stdio: ['pipe', 'inherit', 'inherit'] });
+    const encoded = new Promise((resolve, reject) => { ff.on('error', reject); ff.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg could not encode ${spec.file} (${code})`)))); });
+    /* An encoder that dies closes its pipe: the write's error is its `close`'s rejection to report, not a crash. */
+    ff.stdin.on('error', () => {});
+    encoded.catch(() => {});
+    return { ...spec, ff, encoded };
+  });
+  const stop = () => { for (const e of encoders) e.ff.kill(); };
+  const send = async (e, frame) => {
+    if (e.ff.stdin.write(frame)) return;
+    /* A dead encoder never drains: its `encoded` rejects, which ends the wait with its message. */
+    await Promise.race([new Promise((r) => e.ff.stdin.once('drain', r)), e.encoded]);
+  };
+  const guarded = async (work) => { try { await work(); } catch (e) { stop(); throw e; } };
+  return {
+    encoders,
+    write: (frame) => guarded(() => Promise.all(encoders.map((e) => send(e, frame)))),
+    finish: () => guarded(async () => { for (const e of encoders) e.ff.stdin.end(); await Promise.all(encoders.map((e) => e.encoded)); }),
+  };
+}
+
 /** Draws one layer at `t` in `page` (whose function `__draw` is the loop's `drawHaze`) and answers the rows of its band as alpha bytes, bottom row first (GL's order). */
 async function drawBand(page, layer, css, rows, t, seconds) {
   const calm = calmFor(layer);
@@ -99,22 +128,12 @@ async function renderLoop({ kind, layers, glass, ui, out, seconds, workers, haze
   console.log(`  ${kind}: ${frames} frames of ${layers.length} layers, drawn at ${css.width}x${css.height}, packed ${layout.width}x${layout.height} (view ${layout.view.width}x${layout.view.height})`);
 
   /* One encoder for each codec, all fed the same frames. */
-  const encoders = CODECS.map((c) => {
+  const enc = startEncoders(CODECS.map((c) => {
     const file = `${kind}.${c.ext}.webm`;
     const dest = path.join(out, file);
-    const ff = spawn('ffmpeg', ['-y', '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'gray', '-s', `${layout.width}x${layout.height}`, '-r', String(fps), '-i', '-', ...c.args(frames), '-fflags', '+bitexact', '-flags:v', '+bitexact', dest], { stdio: ['pipe', 'inherit', 'inherit'] });
-    const encoded = new Promise((resolve, reject) => { ff.on('error', reject); ff.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg could not encode ${file} (${code})`)))); });
-    /* An encoder that dies closes its pipe: the write's error is its `close`'s rejection to report, not a crash. */
-    ff.stdin.on('error', () => {});
-    encoded.catch(() => {});
-    return { codec: c, file, dest, ff, encoded };
-  });
-  /** Writes a frame to an encoder and, where its pipe is full, waits for it to drain, so frames never pile up in memory behind a slow one. */
-  const send = async (e, frame) => {
-    if (e.ff.stdin.write(frame)) return;
-    /* A dead encoder never drains: its `encoded` rejects, which ends the wait with its message. */
-    await Promise.race([new Promise((r) => e.ff.stdin.once('drain', r)), e.encoded]);
-  };
+    return { codec: c, file, dest, args: ['-y', '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'gray', '-s', `${layout.width}x${layout.height}`, '-r', String(fps), '-i', '-', ...c.args(frames), '-fflags', '+bitexact', '-flags:v', '+bitexact', dest] };
+  }));
+  const { encoders } = enc;
 
   /* Frames are drawn by `workers` browsers and written to every encoder in order. */
   const done = new Map();
@@ -131,7 +150,7 @@ async function renderLoop({ kind, layers, glass, ui, out, seconds, workers, haze
     while (done.has(written)) {
       const frame = done.get(written);
       done.delete(written);
-      await Promise.all(encoders.map((e) => send(e, frame)));
+      await enc.write(frame);
       written++;
       if (written % 24 === 0) console.log(`    ${kind} frame ${written}/${frames}, ${((Date.now() - t0) / 1000 / written).toFixed(2)}s a frame`);
       wake.splice(0).forEach((r) => r());
@@ -167,8 +186,7 @@ async function renderLoop({ kind, layers, glass, ui, out, seconds, workers, haze
   };
   await Promise.all(Array.from({ length: workers }, work));
   await flush();
-  for (const e of encoders) e.ff.stdin.end();
-  await Promise.all(encoders.map((e) => e.encoded));
+  await enc.finish();
   const drawSeconds = (Date.now() - t0) / 1000;
   console.log(`  ${kind}: ${encoders.map((e) => `${e.file} ${fs.statSync(e.dest).size} bytes`).join(', ')}, drawn and encoded in ${drawSeconds.toFixed(0)}s`);
 
@@ -280,9 +298,12 @@ async function main() {
   console.log(`  wrote ${path.join(out, RECORD)} and ${files.join(', ')}`);
 }
 
-try {
-  await main();
-} catch (e) {
-  console.error(`  make-haze-motion: ${e.message}`);
-  process.exit(1);
+/* Run as the tool, not when a test imports its pieces. */
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  try {
+    await main();
+  } catch (e) {
+    console.error(`  make-haze-motion: ${e.message}`);
+    process.exit(1);
+  }
 }

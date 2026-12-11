@@ -15,10 +15,13 @@
  * - a shader that has lost a line the loop's is made from is refused, naming it, and not drawn something near.
  */
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromium } from '@playwright/test';
+import * as maker from './make-haze-motion.mjs';
 import { CODECS, LOOP, LOOP_CLASSES, av1Args, av1CodecFor, codecString, vp9Args, vp9CodecFor, calmFor, diffStats, frameCount, frameTime, lanczosWeights, layersHash, lightRows, loopEntry, motionRecord, movingDrawSource, movingFragment, orbit, packFrame, packLayout, resizeBand, stableJson, stillDrawSource } from './haze-motion.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -258,4 +261,30 @@ describe('the loop in a browser', () => {
       assert.ok(diffStats(Uint8Array.from(middle), Uint8Array.from(first)).mean > 0.05, 'it moves in between');
     });
   }
+});
+
+describe('the encoders', () => {
+  const run = (script) => ['-e', script];
+  const HEALTHY = "let n = 0; process.stdin.on('data', (c) => { n += c.length; }); process.stdin.on('end', () => { require('node:fs').writeFileSync(process.argv[1], String(n)); process.exit(0); });";
+  const DYING = "process.stdin.once('data', () => process.exit(1));";
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'encoders-'));
+  const spec = (file, script) => ({ file, args: [...run(script), path.join(tmp, file)] });
+  const frame = Buffer.alloc(65536, 1);
+
+  it('fails naming the file of an encoder that dies while frames keep coming, and does not hang', { timeout: 20000 }, async () => {
+    const enc = maker.startEncoders([spec('wide.av1.webm', HEALTHY), spec('wide.vp9.webm', DYING)], process.execPath);
+    await assert.rejects(async () => {
+      for (let f = 0; f < 200; f++) await enc.write(frame);
+      await enc.finish();
+    }, /wide\.vp9\.webm.*could not encode|could not encode.*wide\.vp9\.webm/);
+  });
+
+  it('feeds every encoder every byte, and finishes when all are done', { timeout: 20000 }, async () => {
+    const enc = maker.startEncoders([spec('a.webm', HEALTHY), spec('b.webm', HEALTHY)], process.execPath);
+    for (let f = 0; f < 50; f++) await enc.write(frame);
+    await enc.finish();
+    for (const f of ['a.webm', 'b.webm']) {
+      assert.equal(fs.readFileSync(path.join(tmp, f), 'utf8'), String(50 * frame.length));
+    }
+  });
 });
