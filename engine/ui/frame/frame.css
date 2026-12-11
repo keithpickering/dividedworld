@@ -808,16 +808,6 @@ html[data-kb-float='sheet'] .kb-frame {
   line-height: var(--kb-glass-leading-solid);
 }
 
-/* The Tag is the lit plate (Hud.tsx): lit, its class fill gives way to the neon fill and its words take the lit ink, in the tag's own shape. */
-.kb-hud-turn .kb-hud-class.kb-glass-lit {
-  color: var(--kb-glass-lit-ink, var(--kb-tag-ink));
-}
-
-.kb-hud-turn:is(:focus-visible, :active) .kb-hud-class.kb-glass-lit,
-.kb-hud-turn .kb-hud-class.kb-glass-lit:hover {
-  background: none;
-}
-
 button.kb-hud-turn {
   display: inline-flex;
   align-items: center;

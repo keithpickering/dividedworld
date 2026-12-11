@@ -641,12 +641,14 @@
   }
 }
 
-/* A disabled control takes the neon edge on its dash and keeps its not-allowed cursor, so it reads as waiting, not as pressable. */
-.kb-glass-button:disabled:hover,
-.kb-glass-button[aria-disabled='true']:hover {
-  border-color: var(--kb-glass-neon);
-  background: none;
-  box-shadow: none;
+/* A disabled control takes the neon edge on its dash and keeps its not-allowed cursor, so it reads as waiting, not as pressable. Only where the device hovers: a touch screen keeps :hover after a tap. */
+@media (hover: hover) {
+  .kb-glass-button:disabled:hover,
+  .kb-glass-button[aria-disabled='true']:hover {
+    border-color: var(--kb-glass-neon);
+    background: none;
+    box-shadow: none;
+  }
 }
 
 /*

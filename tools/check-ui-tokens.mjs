@@ -1239,6 +1239,41 @@ function scriptFaults(file, text, names = treeGlassNames()) {
  * @param {{ objects?: Record<string, string>, computed?: typeof COMPUTED, light?: typeof LIGHT, lookPending?: typeof LOOK_PENDING, scriptSkip?: typeof SCRIPT_SKIP, whole?: boolean }} [lists] the OBJECTS, COMPUTED, LIGHT and LOOK_PENDING lists (the real ones
  *   by default; a caller that names `objects` and not the other two has none of them); `whole` (true unless a caller says false, for a partial set of files) means the files are the whole tree, so a listed path that is not among them fails
  */
+/**
+ * The pointer's lit state is drawn only where the device hovers: a touch screen keeps `:hover` on what was last tapped, and a rule that reaches a lit control
+ * (`.kb-glass-lit`) or a glass button (`.kb-glass-button`) by `:hover` outside `@media (hover: hover)` stays applied after the tap, with the lit fill (drawn only
+ * inside that media) not there to stand under it (the Task 8 final review: the Turn tag's class fill was cleared by a stuck hover and its word was left on the plate).
+ * Read in every stylesheet but a drawn object; each fault names the file, the line and the selector.
+ *
+ * @param {string} file
+ * @param {string} text
+ */
+export function hoverFaults(file, text) {
+  const bare = blankComments(text);
+  const out = [];
+  /** @type {{ media: boolean }[]} */
+  const stack = [];
+  let start = 0;
+  for (let i = 0; i < bare.length; i++) {
+    const c = bare[i];
+    if (c === ';') { start = i + 1; continue; }
+    if (c === '{') {
+      const prelude = bare.slice(start, i).trim();
+      const media = /^@media[^{]*\(\s*hover\s*:\s*hover\s*\)/.test(prelude) || (stack.at(-1)?.media ?? false);
+      if (!prelude.startsWith('@')) {
+        for (const sel of splitTop(prelude, ',')) {
+          if (/:hover/.test(sel) && /\.kb-glass-(?:lit|button)(?![\w-])/.test(sel) && !media) {
+            out.push({ file, line: bare.slice(0, start + bare.slice(start).search(/\S/)).split('\n').length, literal: sel.trim(), why: `${sel.trim()} reaches a lit control or a glass button by :hover outside @media (hover: hover), so a touch screen keeps it after a tap; wrap it in @media (hover: hover)`, prop: ':hover', tier: true, hover: true });
+          }
+        }
+      }
+      stack.push({ media });
+      start = i + 1;
+    } else if (c === '}') { stack.pop(); start = i + 1; }
+  }
+  return out;
+}
+
 export function tokenFaults(files, lists = {}) {
   const objects = lists.objects ?? OBJECTS;
   const computed = lists.computed ?? COMPUTED;
@@ -1259,6 +1294,7 @@ export function tokenFaults(files, lists = {}) {
     if (!SOURCE.test(file) || EXEMPT.test(file)) continue;
     if (file.endsWith('.css')) {
       out.push(...cssFaults(file, text), ...worldFaults(file, text, board));
+      if (!(file in objects)) out.push(...hoverFaults(file, text));
       if (!(file in objects)) out.push(...tierFaults(file, text, names, computed.filter((e) => e.file === file)), ...faceFaults(file, text, roles));
       /* The look's tiers: every stylesheet but a drawn object and one still pending, which is read only to say it still has something to convert. */
       if (!(file in objects) && !pending.includes(file)) out.push(...lookFaults(file, text, light));

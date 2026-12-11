@@ -269,6 +269,24 @@
   background-color: var(--kb-tag-fill);
 }
 
+/*
+ * A class's tag that is a lit plate (`.kb-glass-lit`, the Turn's opener in the HUD): lit, its fill gives way to the lit fill (the ::before, parts.css) and its words take the lit
+ * ink. The tag's own `background` ties the lit rule's specificity, so the part clears it here, under the keys and a press (the host's or its own) and, only where the device hovers,
+ * under the pointer: a touch screen keeps :hover after a tap, and with the lit fill not drawn there a cleared fill would leave the word on the ground.
+ */
+.kb-glass-tag[data-kb-tone='class'].kb-glass-lit {
+  color: var(--kb-glass-lit-ink, var(--kb-tag-ink));
+}
+.kb-glass-tag[data-kb-tone='class'].kb-glass-lit:is(:focus-visible, :active),
+.kb-glass-lit-host:is(:focus-visible, :active) .kb-glass-tag[data-kb-tone='class'].kb-glass-lit {
+  background: none;
+}
+@media (hover: hover) {
+  .kb-glass-tag[data-kb-tone='class'].kb-glass-lit:hover {
+    background: none;
+  }
+}
+
 /* Outline: the pane's edge and the text color. */
 .kb-glass-tag[data-kb-tone='outline'] {
   color: var(--kb-glass-text);

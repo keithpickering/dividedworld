@@ -541,6 +541,18 @@ poison('unset where the plan allows inherit only', '.a { font-weight: unset; }',
     check('a template whose literal parts show no blur is skipped', s('const a = { boxShadow: `0 0 0 ${w} var(--kb-glass-neon)` };').length === 0, JSON.stringify(s('const a = { boxShadow: `0 0 0 ${w} var(--kb-glass-neon)` };')));
     check('an OBJECTS script holding a shadow is not read', tokenFaults({ 'engine/ui/x/o.tsx': `const a = { boxShadow: '0 0 12px var(--kb-glass-neon)' };` }, { objects: { 'engine/ui/x/o.tsx': 'a drawn object' }, computed: [], whole: false }).filter((f) => f.look).length === 0);
   }
+  /* The pointer's lit state: a :hover reaching a lit control or a glass button sits inside @media (hover: hover) (the Task 8 final review). */
+  {
+    const F2 = 'engine/ui/x/hover.css';
+    const h = (css, file = F2, objects = {}) => tokenFaults({ [file]: g(css) }, { objects, computed: [], light: {}, lookPending: [], whole: false }).filter((f) => f.hover);
+    const poison = '.kb-hud-turn .kb-hud-class.kb-glass-lit:hover { background: none; }';
+    check('a :hover on a lit control outside @media (hover: hover) fires, naming the selector and the line', (() => { const r = h(`\n${poison}`); return r.length === 1 && /kb-glass-lit:hover/.test(r[0].literal) && r[0].line >= 2 && /hover: hover/.test(r[0].why); })(), JSON.stringify(h(poison)));
+    check('a :hover on a glass button, in a selector list, outside the media fires once for each selector that reaches it', h('.kb-glass-button:disabled:hover, .kb-glass-button[aria-disabled="true"]:hover, .a:hover { background: none; }').length === 2);
+    check('the same rules inside @media (hover: hover) are clean, nested media or not', h(`@media (hover: hover) { ${poison} }`).length === 0 && h(`@media (hover: hover) { @media (min-width: 1px) { ${poison} } }`).length === 0);
+    check('a :hover on something that is not a lit control or a glass button is clean, and a lit control under the keys is clean', h('.a:hover { color: red; } .kb-glass-lit:focus-visible { color: red; } .kb-glass-lit-host:hover { color: red; }').length === 0);
+    check('a rule after a media block is read outside it', h(`@media (hover: hover) { .a { color: red; } } ${poison}`).length === 1);
+    check('an OBJECTS stylesheet is not read', h(poison, F2, { [F2]: 'a drawn object' }).length === 0);
+  }
   /* LOOK_PENDING: a pending file is skipped; a pending file with nothing left fails; a path that is no file fails. */
   {
     const P = 'engine/ui/x/pending.css';

@@ -206,6 +206,8 @@ for (const [label, viewport, name] of [
     }
     expect(judged, 'the lit controls hold words').toBeGreaterThan(0);
     expect([...seen].length, `the controls lit and read were ${[...seen].join(', ')}`).toBeGreaterThanOrEqual(name === 'The hand, open' ? 1 : 3);
+    /* The Turn's lit tag is named where the Main layout shows it: with `kb-glass-lit` off it, this fails instead of the read skipping it. */
+    if (name !== 'The hand, open' && label === '1440') expect([...seen], 'the Turn tag was lit and read').toContain('kb-glass-tag');
     expect([...new Set(low)]).toEqual([]);
   });
 }
@@ -238,5 +240,35 @@ test.describe('forced colors', () => {
       expect(got.color, `${sel} is inked HighlightText`).toBe(sys.text);
     }
     expect(seen.length, `lit controls read: ${seen.join(', ')}`).toBeGreaterThanOrEqual(3);
+    expect(seen, 'the Turn tag was read').toContain('.kb-hud-turn .kb-glass-lit');
+  });
+});
+
+/**
+ * A touch screen keeps `:hover` on what was last tapped (the Task 8 final review): with `(hover: hover)` false, the Turn's class word must still read after the tap leaves the tag under
+ * a stuck `:hover`, forced here over the protocol. Its ink is held to 4.5:1 against the ground it stands on (its own fill, or the plate's when it has none).
+ */
+test.describe('a touch screen', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 1280, height: 900 } });
+  test('the Turn tag keeps its class word readable under a stuck hover', async ({ page }) => {
+    test.setTimeout(120_000);
+    await open(page, find("The HUD, on the Main board's moment"));
+    await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
+    expect(await page.evaluate(() => matchMedia('(hover: hover)').matches), 'the device does not hover').toBe(false);
+    const tag = page.locator('.kb-hud-turn .kb-glass-lit').first();
+    await expect(tag).toBeVisible();
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('DOM.enable');
+    await cdp.send('CSS.enable');
+    const { root } = await cdp.send('DOM.getDocument');
+    const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: '.kb-hud-turn .kb-glass-lit' });
+    await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['hover'] });
+    const read = await tag.evaluate((el) => {
+      const ground = (() => { for (let a: Element | null = el; a; a = a.parentElement) { const c = getComputedStyle(a).backgroundColor; if (!/, 0\)$/u.test(c) && c !== 'transparent') return c; } return 'rgb(0, 0, 0)'; })();
+      return { hover: el.matches(':hover'), color: getComputedStyle(el).color, ground, lit: getComputedStyle(el, '::before').content };
+    });
+    expect(read.hover, 'the hover is stuck on the tag').toBe(true);
+    expect(read.lit, 'no lit fill is drawn where the device does not hover').not.toBe('""');
+    expect(ratio(parseColor(read.color)!, parseColor(read.ground)!), `the class word ${read.color} on ${read.ground}`).toBeGreaterThanOrEqual(4.5);
   });
 });
