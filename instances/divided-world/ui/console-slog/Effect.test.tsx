@@ -61,13 +61,13 @@ function measure(): void {
 }
 afterEach(() => { unmeasure?.(); unmeasure = null; });
 
-interface Options { readonly releaseWith?: () => Promise<{ ok: boolean }>; readonly body?: string; readonly released?: boolean; readonly still?: boolean; readonly bands?: number; readonly reader?: { author: boolean; caster: boolean }; readonly rewound?: string; readonly runs?: readonly TextRun[]; readonly inks?: readonly string[]; readonly sparkle?: Sparkle; readonly covers?: Covers }
+interface Options { readonly releaseWith?: () => Promise<{ ok: boolean }>; readonly body?: string; readonly released?: boolean; readonly still?: boolean; readonly bands?: number; readonly reader?: { author: boolean; caster: boolean }; readonly rewound?: string; readonly runs?: readonly TextRun[]; readonly inks?: readonly string[]; readonly sparkle?: Sparkle; readonly covers?: Covers; readonly moment?: { readonly at: number }; readonly followed?: EffectProps['followed'] }
 function mount(o: Options = {}) {
   const release = vi.fn(async (id: string) => (o.releaseWith ? o.releaseWith() : { ok: true as const, value: { play: id, releasedAt: '2026-11-28T12:00:00.000Z' } }));
   const show = vi.fn<(view: CardView | null) => void>();
   const props = (body: string, released: boolean, rewound: string | null): EffectProps => ({
     covered: false, settling: () => {}, obscure: () => {}, post: postOf(body), plays: [play], states: {}, released: released ? new Set([play.id]) : new Set(), written: new Map(), tally: null, reader: o.reader ?? { author: false, caster: false }, place: 'thread', reach: 'post',
-    still: o.still ?? false, moment: null, show, followed: () => {}, ink: NO_INK, holdScreen: () => {}, marks: null, save: async () => ({ ok: false, error: 'no' }), release: release as unknown as EffectProps['release'],
+    still: o.still ?? false, moment: o.moment ?? null, show, followed: o.followed ?? (() => {}), ink: NO_INK, holdScreen: () => {}, marks: null, save: async () => ({ ok: false, error: 'no' }), release: release as unknown as EffectProps['release'],
     nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null, ...(rewound !== null ? { body: rewound } : {}), children: <p data-words>{rewound ?? 'As the author wrote it.'}</p>,
   });
   const settings = { cardSettings: { 'consoleSlog.rhythmMs': 450, 'consoleSlog.perStep': 5, 'consoleSlog.mostPerPress': 8, 'consoleSlog.drain': 12, 'consoleSlog.bands': o.bands ?? 16 } };
@@ -98,6 +98,37 @@ const fast = (times: number): number[] => {
   for (let i = 0; i < times; i++) { act(() => { vi.advanceTimersByTime(100); }); press(); lengths.push(typed().length); }
   return lengths;
 };
+
+describe('Console Slog: followed', () => {
+  test('the first character typed follows the cue once; mounting and the prompt shown follow nothing', () => {
+    const followed = vi.fn();
+    mount({ followed });
+    act(() => { vi.advanceTimersByTime(5000); });
+    expect(followed).not.toHaveBeenCalled();
+    slow(1);
+    expect(typed().length).toBeGreaterThan(0);
+    expect(followed).toHaveBeenCalledTimes(1);
+    slow(3);
+    expect(followed).toHaveBeenCalledTimes(1);
+  });
+
+  test('a key that types nothing follows nothing', () => {
+    const followed = vi.fn();
+    mount({ followed });
+    press('ArrowDown');
+    press('Tab');
+    press('a', { ctrlKey: true });
+    expect(followed).not.toHaveBeenCalled();
+  });
+
+  test('a moment follows nothing', () => {
+    const followed = vi.fn();
+    mount({ followed, moment: { at: 1 } });
+    slow(2);
+    expect(typed().length).toBeGreaterThan(0);
+    expect(followed).not.toHaveBeenCalled();
+  });
+});
 
 describe('Console Slog', () => {
   test('under a live rewind it types the words the reader would see, and a released reader sees those same words', () => {

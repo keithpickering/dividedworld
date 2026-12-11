@@ -96,6 +96,24 @@ describe('with the engine\'s cover (a post in a thread)', () => {
     expect(moment.followed).not.toHaveBeenCalled();
   });
 
+  test('follows the cue once when the curtain opens (fewer shut of the same total), and not on a total that changes, a curtain shut again, or a moment', () => {
+    const { followed, rerender, props } = mount({ cover: rowCover(3, 3) });
+    const to = (shut: number, total: number) => rerender(<div data-kb-content-area=""><ItsCurtainsEffect {...props} cover={rowCover(shut, total)} /></div>);
+    expect(followed).not.toHaveBeenCalled();
+    to(2, 2);
+    expect(followed, 'a play going is no gesture').not.toHaveBeenCalled();
+    to(2, 2);
+    expect(followed).not.toHaveBeenCalled();
+    to(1, 2);
+    expect(followed).toHaveBeenCalledTimes(1);
+    to(2, 2);
+    to(0, 2);
+    expect(followed).toHaveBeenCalledTimes(1);
+    const inMoment = mount({ cover: rowCover(1, 1), moment: { at: 0 } });
+    inMoment.rerender(<div data-kb-content-area=""><ItsCurtainsEffect {...inMoment.props} cover={rowCover(0, 1)} /></div>);
+    expect(inMoment.followed).not.toHaveBeenCalled();
+  });
+
   test('clears the Lens\'s view when it goes', () => {
     const { show, unmount } = mount({ cover: rowCover(1, 1) });
     unmount();

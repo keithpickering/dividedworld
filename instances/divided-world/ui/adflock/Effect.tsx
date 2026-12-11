@@ -49,7 +49,7 @@ const px = (n: number): string => `${Math.round(n * 100) / 100}px`;
 /** A box's size from `getBoundingClientRect`, kept finite. */
 const rect = (el: Element): DOMRect => el.getBoundingClientRect();
 
-export function AdFlockEffect({ post, plays, covered, still, moment, show, children }: EffectProps) {
+export function AdFlockEffect({ post, plays, covered, still, moment, show, followed, children }: EffectProps) {
   const { settings, chance } = useKayfa();
   const random = chance.random;
   /* A moment is the post as it was at a time, drawn again each time it is shown: its flock is seeded from its play, so it is the same flock each time. A live post draws from the screen's random. */
@@ -191,6 +191,13 @@ export function AdFlockEffect({ post, plays, covered, still, moment, show, child
   }, [still, covered, wins === null, open.length]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { show(view); return () => show(null); }, [view, show]);
 
+  /** An ad closed or dragged aside is the reader following the cue: said once, never in a moment or a still. */
+  const followed1 = useRef(false);
+  const follow = (): void => {
+    if (followed1.current || moment !== null || still) return;
+    followed1.current = true;
+    followed();
+  };
   const patch = (id: number, to: (w: Win) => Win): void => setWins((was) => was?.map((w) => (w.id === id ? to(w) : w)) ?? was);
   /** A window's size as laid out (its title bar's window), or the deal's estimate where there is no layout. */
   const sizeNow = (w: Win): { w: number; h: number } => {
@@ -214,7 +221,7 @@ export function AdFlockEffect({ post, plays, covered, still, moment, show, child
     const at = open.findIndex((w) => w.id === id);
     refocus.current = el && at >= 0 && el.contains(document.activeElement) ? at : null;
   };
-  const close = (id: number): void => { keepFocus(id); setWins((was) => was?.filter((w) => w.id !== id) ?? was); };
+  const close = (id: number): void => { follow(); keepFocus(id); setWins((was) => was?.filter((w) => w.id !== id) ?? was); };
   /** Another ad on the words, if this load has spawns left. */
   const spawn = (): void => {
     const g = geo.current;
@@ -247,12 +254,14 @@ export function AdFlockEffect({ post, plays, covered, still, moment, show, child
   const moveDrag = (w: Win, e: ReactPointerEvent<HTMLElement>): void => {
     const d = drag.current;
     if (!d || d.id !== w.id || d.pointer !== e.pointerId) return;
+    follow();
     patch(w.id, (x) => moveTo(x, d.left + e.clientX - d.x, d.top + e.clientY - d.y));
   };
   const keyMove = (w: Win, e: ReactKeyboardEvent<HTMLElement>): void => {
     const by = { ArrowLeft: [-KEY_STEP, 0], ArrowRight: [KEY_STEP, 0], ArrowUp: [0, -KEY_STEP], ArrowDown: [0, KEY_STEP] }[e.key];
     if (!by || e.target !== e.currentTarget) return;
     e.preventDefault();
+    follow();
     patch(w.id, (x) => moveTo(x, x.x + by[0]!, x.y + by[1]!));
     raise(w.id);
   };

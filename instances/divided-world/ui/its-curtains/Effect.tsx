@@ -22,8 +22,19 @@ export function ItsCurtainsEffect({ cover, ...props }: EffectProps) {
   return cover ? <CoveredWords cover={cover} {...props} /> : <>{props.children}</>;
 }
 
-function CoveredWords({ cover, show, moment, children }: EffectProps & { readonly cover: NonNullable<EffectProps['cover']> }) {
+function CoveredWords({ cover, show, followed, moment, children }: EffectProps & { readonly cover: NonNullable<EffectProps['cover']> }) {
   const { total, shut, open, encore } = cover;
+
+  /* The curtain opening is the reader following the cue: fewer shut of the same total, seen as it happens (never on mount, and never in a moment). Said once. */
+  const was = useRef({ shut, total });
+  const followed1 = useRef(false);
+  useEffect(() => {
+    const before = was.current;
+    was.current = { shut, total };
+    if (followed1.current || moment !== null || total !== before.total || shut >= before.shut) return;
+    followed1.current = true;
+    followed();
+  }, [shut, total, moment, followed]);
 
   /* The Lens's tab: the reader's state, its one control (the press on the curtain, or Encore), and the way out while shut. */
   useEffect(() => {

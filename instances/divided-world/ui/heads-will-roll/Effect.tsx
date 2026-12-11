@@ -66,7 +66,7 @@ interface Reeling { readonly id: string; readonly seconds: number }
 /** The starfield's stand-in under a redrawn post: a dot in 1.5% of the terminal's empty cells, still. */
 const STARS = { glyphs: '.', density: 0.015, still: true } as const;
 
-export function HeadsWillRollEffect({ post, reactions: deck, still, moment, covered, redrawn, show, children }: EffectProps) {
+export function HeadsWillRollEffect({ post, reactions: deck, still, moment, covered, redrawn, show, followed, children }: EffectProps) {
   const { settings } = useKayfa();
   const reduced = useMotionReduced();
   const calm = still || reduced;
@@ -209,6 +209,13 @@ export function HeadsWillRollEffect({ post, reactions: deck, still, moment, cove
     return b && b.size > 0 ? b.pace / b.size : 0;
   };
 
+  /* A reaction caught (pressed at once, or reeled in) is the reader following the cue: said once, never on sight, never in a moment or a still. */
+  const followedOnce = useRef(false);
+  const caught = (): void => {
+    if (followedOnce.current || moment !== null || still) return;
+    followedOnce.current = true;
+    followed();
+  };
   /* A reel-in on a kind's head: the reaction lands after the time a pointer catch of this head would take; again, it lets go. */
   function reelIn(id: string, key: string): void {
     if (reeling?.id === id) { cancelReel(); return; }
@@ -218,6 +225,7 @@ export function HeadsWillRollEffect({ post, reactions: deck, still, moment, cove
     timer.current = setTimeout(() => {
       timer.current = null;
       setReeling(null);
+      caught();
       deckNow.current?.press(key);
     }, seconds * 1000);
   }
@@ -225,7 +233,7 @@ export function HeadsWillRollEffect({ post, reactions: deck, still, moment, cove
   function activate(id: string, key: string | null, pointer: boolean, anchor: HTMLElement): void {
     if (!deck) return;
     if (key === null) { cancelReel(); deck.picker.open(anchor, true); return; }
-    if (pointer && !calm) { cancelReel(); deck.press(key); return; }
+    if (pointer && !calm) { cancelReel(); caught(); deck.press(key); return; }
     reelIn(id, key);
   }
 

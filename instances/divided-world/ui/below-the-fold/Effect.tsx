@@ -34,17 +34,20 @@ export function BelowTheFoldEffect({ fold, ...props }: EffectProps) {
   return fold ? <FoldedWords fold={fold} {...props} /> : <>{props.children}</>;
 }
 
-function FoldedWords({ show, moment, fold, children }: EffectProps & { readonly fold: NonNullable<EffectProps['fold']> }) {
+function FoldedWords({ show, followed, moment, fold, children }: EffectProps & { readonly fold: NonNullable<EffectProps['fold']> }) {
   const shown = fold.open;
   const press = fold.toggle;
   const sound = useSound();
   const moves = fold.moves;
   /* The sounds and the jolt follow a change of `shown` seen here, never its first value. */
   const seen = useRef(shown);
+  const followed1 = useRef(false);
   const slam = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     if (seen.current === shown) return;
     seen.current = shown;
+    /* The bar pressed, from the row's bar or the Lens: a change of `shown` seen here is a press, never a mount. The reader follows the cue once; a moment follows nothing. */
+    if (moment === null && !followed1.current) { followed1.current = true; followed(); }
     if (slam.current !== null) { clearTimeout(slam.current); slam.current = null; }
     if (shown) {
       void sound.play('below-the-fold.open', SOUND_OPTS);
@@ -55,7 +58,7 @@ function FoldedWords({ show, moment, fold, children }: EffectProps & { readonly 
       void sound.play('below-the-fold.slam', SOUND_OPTS);
       jolt();
     }
-  }, [shown, moves, sound]);
+  }, [shown, moves, sound, moment, followed]);
   useEffect(() => () => { if (slam.current !== null) clearTimeout(slam.current); }, []);
 
   /* The Lens's tab: what the fold is doing to this reader now, its one control (the bar's own press), and no edge. */

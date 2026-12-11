@@ -299,6 +299,33 @@ describe('Heads Will Roll: the heads', () => {
     expect(heads()).toHaveLength(0);
   });
 
+  test('a pointer catch follows the cue once, and mounting, a head in view, or a reel not yet landed follows nothing', () => {
+    const followed = vi.fn();
+    const { deck, press } = deckOf();
+    renderInWorld(<HeadsWillRollEffect {...{ ...propsOf(deck, []), followed } as EffectProps} />);
+    see(true);
+    expect(followed).not.toHaveBeenCalled();
+    fireEvent.pointerDown(heads()[0]!, { button: 0, pointerType: 'mouse' });
+    expect(press).toHaveBeenCalledTimes(1);
+    expect(followed).toHaveBeenCalledTimes(1);
+    fireEvent.pointerUp(heads()[0]!);
+    fireEvent.pointerDown(heads()[1]!, { button: 0, pointerType: 'mouse' });
+    expect(followed).toHaveBeenCalledTimes(1);
+  });
+
+  test('a reel-in follows the cue when the reaction lands, not when it starts', () => {
+    const followed = vi.fn();
+    const { deck, press } = deckOf();
+    renderInWorld(<HeadsWillRollEffect {...{ ...propsOf(deck, []), followed } as EffectProps} />);
+    const seconds = reelSeconds(0, { reelBase: 0.8, reelPerSpeed: 0.12 });
+    act(() => { fireEvent.keyDown(heads()[1]!, { key: 'Enter' }); });
+    act(() => { vi.advanceTimersByTime(seconds * 1000 - 1); });
+    expect(followed).not.toHaveBeenCalled();
+    act(() => { vi.advanceTimersByTime(2); });
+    expect(press).toHaveBeenCalledTimes(1);
+    expect(followed).toHaveBeenCalledTimes(1);
+  });
+
   test('followed is never said by the post coming into view, live or in a moment', () => {
     for (const moment of [null, { at: 1 }] as const) {
       const followed = vi.fn();

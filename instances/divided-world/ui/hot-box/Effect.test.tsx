@@ -3211,3 +3211,43 @@ describe('it says when its canvas has its first size', () => {
     expect(last(say)).toBe(false);
   });
 });
+
+describe('followed: the smoke parts', () => {
+  test('a pointer swept across the smoke follows the cue, once; a single point of it does not', () => {
+    const s = setup();
+    move(s, 300, 250);
+    expect(s.followed).not.toHaveBeenCalled();
+    move(s, 420, 260);
+    expect(s.followed).toHaveBeenCalledTimes(1);
+    move(s, 100, 300);
+    move(s, 500, 120);
+    expect(s.followed).toHaveBeenCalledTimes(1);
+  });
+
+  test('a finger dragged across the smoke follows the cue', () => {
+    const s = setup();
+    touch(s, 200, 300);
+    expect(s.followed).not.toHaveBeenCalled();
+    pointer(host(s), 'pointermove', 260, 420, 'touch');
+    pointer(host(s), 'pointermove', 420, 420, 'touch');
+    expect(s.followed).toHaveBeenCalledTimes(1);
+  });
+
+  test('the held sweep follows the cue once, on holding it and not before', () => {
+    const s = setup();
+    expect(s.followed).not.toHaveBeenCalled();
+    press(s);
+    expect(s.followed).toHaveBeenCalledTimes(1);
+    release(s);
+    press(s);
+    expect(s.followed).toHaveBeenCalledTimes(1);
+  });
+
+  test('in a moment nothing is followed, whatever the pointer or the hold does', () => {
+    const s = setup({ moment: { at: Date.now() } });
+    move(s, 300, 250);
+    move(s, 420, 260);
+    press(s);
+    expect(s.followed).not.toHaveBeenCalled();
+  });
+});

@@ -636,6 +636,43 @@ describe('scrubbing', () => {
   });
 });
 
+describe('followed', () => {
+  test('is called on the first wash on any layer, once, and not before', () => {
+    const followed = vi.fn();
+    const { frame, root } = mount({ layers: 2, followed });
+    expect(followed).not.toHaveBeenCalled();
+    scrubTo(frame, root, 1, inkOf(1), 0.1);
+    expect(followed).toHaveBeenCalledTimes(1);
+    scrubTo(frame, root, 0, inkOf(0), 0.1);
+    expect(followed).toHaveBeenCalledTimes(1);
+  });
+  test('the keyboard path\'s first sweep calls it too', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
+    const followed = vi.fn();
+    mount({ followed });
+    const button = screen.getByRole('button', { name: 'Hold to scrub' });
+    expect(followed).not.toHaveBeenCalled();
+    act(() => { fireEvent.keyDown(button, { key: ' ' }); });
+    act(() => { vi.advanceTimersByTime(100); });
+    act(() => { fireEvent.keyUp(button, { key: ' ' }); });
+    expect(followed).toHaveBeenCalledTimes(1);
+  });
+  test('the author writing in ink follows nothing', () => {
+    const followed = vi.fn();
+    const { frame, shown } = mount({ author: true, followed });
+    const choose = () => shown[shown.length - 1]!.controls[1] as Extract<KitControl, { kind: 'choose' }>;
+    act(() => choose().choose('ink'));
+    drag(frame, [[0.2, 0.3], [0.3, 0.3], [0.4, 0.35]]);
+    expect(followed).not.toHaveBeenCalled();
+  });
+  test('a moment follows nothing', () => {
+    const followed = vi.fn();
+    const m = mount({ moment: { at: 1 }, followed });
+    scrubTo(m.frame, m.root, 0, inkOf(0), 0.1);
+    expect(followed).not.toHaveBeenCalled();
+  });
+});
+
 describe('the view the effect publishes (marks-and-the-lens design, sections 3 and 6)', () => {
   const clean = (savedAt = '2026-10-29T22:00:00.000Z'): EffectState => ({ state: { strokes: [], clean: true }, savedAt });
   const last = (shown: readonly (CardView | null)[]) => shown.at(-1)!;

@@ -20,6 +20,7 @@ import { useKayfa } from '../../../../engine/ui/context.tsx';
 import { instance } from '../../index.ts';
 import { instanceUi } from '../index.ts';
 import { TuneItOutCover, TvSet } from './Cover.tsx';
+import { useDialTurned } from './status.ts';
 import { REVEAL_MS } from './Cover.tsx';
 
 /* The cover draws from the context's chance. By default a seeded one; a test that wants the dice to land somewhere sets `dice`. */
@@ -100,6 +101,25 @@ beforeEach(() => {
   HTMLCanvasElement.prototype.getContext = vi.fn(() => ({ createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }), putImageData() {}, drawImage() {}, clearRect() {}, fillRect() {}, fillText() {}, beginPath() {}, arc() {}, fill() {}, stroke() {}, moveTo() {}, lineTo() {}, ellipse() {}, fillStyle: '' })) as never;
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); vi.restoreAllMocks(); document.documentElement.removeAttribute('data-kb-motion'); });
+
+describe('a dial turned is told to the card\'s effect', () => {
+  function Hears({ into }: { readonly into: () => void }) { useDialTurned('play-1', into); return null; }
+  test('a turn of either dial, by key, is said once each; a mount and a moment\'s turn say nothing', () => {
+    const told = vi.fn();
+    keep({ station: STATION, dials: { x: 0.3, y: 0.1 }, channels: [], deal: [] });
+    renderInWorld(<><Hears into={told} /><TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} settling={() => {}} /></>, { settings: { cardSettings: NO_CHANNELS } as never });
+    expect(told).not.toHaveBeenCalled();
+    fireEvent.keyDown(fine(), { key: 'ArrowRight' });
+    expect(told).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(hold(), { key: 'ArrowRight' });
+    expect(told).toHaveBeenCalledTimes(2);
+    cleanup();
+    const inMoment = vi.fn();
+    renderInWorld(<><Hears into={inMoment} /><Row klass="kb-origin-row"><TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} moment settling={() => {}} /></Row></>, { settings: { cardSettings: NO_CHANNELS } as never });
+    fireEvent.keyDown(fine(), { key: 'ArrowRight' });
+    expect(inMoment).not.toHaveBeenCalled();
+  });
+});
 
 describe('the dials', () => {
   test('are two sliders, fine tuning and vertical hold, each with a value from 0 to 1000, and a lamp that is off', () => {

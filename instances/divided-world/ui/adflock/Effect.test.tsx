@@ -541,3 +541,58 @@ describe('AdFlock: a moment and a version still', () => {
     expect(flockOf(seeded('one'), { still: true, moment: null })).toBe('');
   });
 });
+
+describe('AdFlock: followed', () => {
+  test('an ad closed follows the cue once, and the ads opening follows nothing', () => {
+    pool.ads = [ad('plain', null)];
+    const followed = vi.fn();
+    mountArea({ followed, settings: { 'adFlock.most': 1 } });
+    expect(windows().length).toBe(1);
+    expect(followed).not.toHaveBeenCalled();
+    fireEvent.click(closeOf(windows()[0]!));
+    expect(windows()).toEqual([]);
+    expect(followed).toHaveBeenCalledTimes(1);
+  });
+
+  test('a dodging ad leaping away is not closed and follows nothing; its closing does', () => {
+    pool.ads = [ad('dodge', 'dodge')];
+    const followed = vi.fn();
+    mountArea({ followed, settings: { 'adFlock.most': 1 } });
+    fireEvent.click(closeOf(windows()[0]!));
+    expect(followed).not.toHaveBeenCalled();
+    fireEvent.click(closeOf(windows()[0]!));
+    fireEvent.click(closeOf(windows()[0]!));
+    expect(windows()).toEqual([]);
+    expect(followed).toHaveBeenCalledTimes(1);
+  });
+
+  test('a window dragged aside by its title bar follows the cue once; a press on the x alone is no drag', () => {
+    pool.ads = [ad('plain', null)];
+    const followed = vi.fn();
+    mountArea({ followed, settings: { 'adFlock.most': 1 } });
+    const bar = within(windows()[0]!).getByRole('group');
+    bar.setPointerCapture = () => {};
+    fireEvent.pointerDown(closeOf(windows()[0]!), { pointerId: 2, clientX: 0, clientY: 0, button: 0 });
+    expect(followed).not.toHaveBeenCalled();
+    fireEvent.pointerDown(bar, { pointerId: 1, clientX: 100, clientY: 100, button: 0 });
+    fireEvent.pointerMove(bar, { pointerId: 1, clientX: 130, clientY: 90 });
+    fireEvent.pointerMove(bar, { pointerId: 1, clientX: 150, clientY: 90 });
+    expect(followed).toHaveBeenCalledTimes(1);
+  });
+
+  test('an arrow key moving a window follows the cue', () => {
+    pool.ads = [ad('plain', null)];
+    const followed = vi.fn();
+    mountArea({ followed, settings: { 'adFlock.most': 1 } });
+    fireEvent.keyDown(within(windows()[0]!).getByRole('group'), { key: 'ArrowRight' });
+    expect(followed).toHaveBeenCalledTimes(1);
+  });
+
+  test('in a moment nothing is followed, whatever the reader does', () => {
+    pool.ads = [ad('plain', null)];
+    const followed = vi.fn();
+    mountArea({ followed, moment: { at: 1 }, settings: { 'adFlock.most': 1 } });
+    fireEvent.click(closeOf(windows()[0]!));
+    expect(followed).not.toHaveBeenCalled();
+  });
+});

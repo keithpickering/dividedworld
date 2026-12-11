@@ -9,7 +9,7 @@ import { viewProblems } from '../../../../engine/ui/cards/lens-words.ts';
 import { NO_INK } from '../../../../engine/ui/cards/claims.ts';
 import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
 import { LENS_ENDS, TuneItOutEffect } from './Effect.tsx';
-import { setSetWords } from './status.ts';
+import { dialTurned, setSetWords } from './status.ts';
 
 const play: CardPlay = { id: 'play-9', card: 'tune-it-out', layer: 1, caster: 'c2', message: '', config: {}, playedAt: '2026-11-28T10:00:00.000Z', post: 'p1' };
 const props = (over: Partial<EffectProps> = {}): EffectProps => ({
@@ -55,6 +55,27 @@ describe('on a post with a row', () => {
     expect(followed).not.toHaveBeenCalled();
     unmount();
     expect(show.mock.calls.at(-1)![0]).toBeNull();
+  });
+});
+
+describe('followed: a dial turns', () => {
+  test('a dial of this set turned follows the cue once; the set\'s words changing, mounting, or another play\'s dial does not', () => {
+    const followed = vi.fn();
+    render(<TuneItOutEffect {...props({ cover: row(1), followed })} />);
+    act(() => { setSetWords('play-9', 'Static heavy, picture rolling'); });
+    act(() => { dialTurned('play-8'); });
+    expect(followed).not.toHaveBeenCalled();
+    act(() => { dialTurned('play-9'); });
+    expect(followed).toHaveBeenCalledTimes(1);
+    act(() => { dialTurned('play-9'); });
+    expect(followed).toHaveBeenCalledTimes(1);
+  });
+
+  test('in a moment a turned dial follows nothing', () => {
+    const followed = vi.fn();
+    render(<TuneItOutEffect {...props({ cover: row(1), followed, moment: { at: 0 } })} />);
+    act(() => { dialTurned('play-9'); });
+    expect(followed).not.toHaveBeenCalled();
   });
 });
 

@@ -181,6 +181,11 @@ export class Hands {
     this.settings = settings;
   }
 
+  /** Whether the hand now down holds a peek: a strip lifted, whether the press began as one or a pick moved before it was up. */
+  peeking(): boolean {
+    return this.hand?.carrier != null && this.peeks.has(this.hand.carrier);
+  }
+
   /** Whether a pointer hand or a key already holds something, so a new key press is refused for that reason alone. */
   occupied(): boolean {
     return this.hand !== null || this.key !== null;

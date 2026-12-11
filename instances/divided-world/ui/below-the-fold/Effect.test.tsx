@@ -66,7 +66,7 @@ describe('Below the Fold', () => {
     expect(followed).not.toHaveBeenCalled();
   });
 
-  test('tells the Lens the row\'s state with the row\'s press as its one control, and follows nothing on sight', () => {
+  test('tells the Lens the row\'s state with the row\'s press as its one control, and follows nothing until the bar is pressed', () => {
     const toggle = vi.fn();
     const { show, followed, rerender, props } = setup({ fold: { open: false, toggle, moves: false } });
     const closed = last(show);
@@ -78,9 +78,21 @@ describe('Below the Fold', () => {
     const open = last(show);
     expect(open).toMatchObject({ state: 'Open for you', yours: false });
     expect(open.controls[0]).toMatchObject({ kind: 'press', label: 'Hide post', run: toggle });
-    expect(followed).not.toHaveBeenCalled();
+    /* The row's open state changing is the bar pressed: that, and only that, follows the cue (below). */
+    expect(followed).toHaveBeenCalledTimes(1);
     expect(viewProblems(closed, { holds: false, covers: true })).toEqual([]);
     expect(viewProblems(open, { holds: false, covers: false })).toEqual([]);
+  });
+
+  test('the bar pressed follows the cue once: a change of the row\'s open state is the press, mounting is not', () => {
+    const toggle = vi.fn();
+    const { followed, rerender, props } = setup({ fold: { open: false, toggle, moves: false } });
+    expect(followed).not.toHaveBeenCalled();
+    rerender(<BelowTheFoldEffect {...props} fold={{ open: true, toggle, moves: false }} />);
+    expect(followed).toHaveBeenCalledTimes(1);
+    rerender(<BelowTheFoldEffect {...props} fold={{ open: false, toggle, moves: false }} />);
+    rerender(<BelowTheFoldEffect {...props} fold={{ open: true, toggle, moves: false }} />);
+    expect(followed).toHaveBeenCalledTimes(1);
   });
 
   test('in a moment nothing is followed, whatever the row does', () => {
