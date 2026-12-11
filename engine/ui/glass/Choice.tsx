@@ -11,6 +11,8 @@ export interface ChoiceOption {
   readonly label: string;
   /** A line under the face that says more about the option; it is the radio's description. */
   readonly hint?: string;
+  /** Not choosable (a mode a one-mode theme does not hold): the radio is disabled and its face dims; a disabled option that is the chosen one keeps its full strength. */
+  readonly disabled?: boolean;
 }
 
 export interface ChoiceProps {
@@ -40,8 +42,8 @@ export function Choice({ label, options, value, onChange, direction = 'across', 
           return (
             <div key={o.value} className="kb-glass-choice-option">
               <label>
-                <input type="radio" name={name} value={o.value} checked={chosen} aria-describedby={hint} onChange={() => onChange(o.value)} />
-                <span className="kb-glass-tab kb-glass-lit kb-glass-skew">
+                <input type="radio" name={name} value={o.value} checked={chosen} disabled={o.disabled} aria-describedby={hint} onChange={() => onChange(o.value)} />
+                <span className={`kb-glass-tab${o.disabled ? '' : ' kb-glass-lit'} kb-glass-skew`}>
                   <span className="kb-glass-upright"><span className="kb-glass-label">{o.label}</span></span>
                   {chosen ? <span className="kb-glass-tab-bar" aria-hidden="true" /> : null}
                 </span>

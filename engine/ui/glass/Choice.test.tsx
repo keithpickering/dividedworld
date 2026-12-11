@@ -138,4 +138,17 @@ describe('Choice', () => {
     expect(css).not.toMatch(/\.kb-glass-choice[^{]*input[^{]*\{[^}]*display: none/u);
     expect(sheet('parts.css')).toMatch(/\.kb-glass-choice input:focus-visible \+ \.kb-glass-tab\s*\{[^}]*outline: var\(--kb-glass-focus\)/u);
   });
+
+  test('a disabled option is a disabled radio whose face is not lit (a press on it does nothing, the pointer lights nothing), and the chosen one stays enabled', async () => {
+    const onChange = vi.fn();
+    renderInWorld(<Choice label="Mode" options={[{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark', disabled: true }]} value="light" onChange={onChange} />);
+    const dark = screen.getByRole('radio', { name: 'Dark' });
+    expect(dark).toBeDisabled();
+    expect(screen.getByRole('radio', { name: 'Light' })).toBeEnabled();
+    expect(dark.nextElementSibling).not.toHaveClass('kb-glass-lit');
+    expect(screen.getByRole('radio', { name: 'Light' }).nextElementSibling).toHaveClass('kb-glass-lit');
+    await userEvent.click(dark.nextElementSibling!);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(sheet('tabs.css')).toMatch(/\.kb-glass-choice input:disabled:not\(:checked\) \+ \.kb-glass-tab\s*\{[^}]*opacity: 0\.4/u);
+  });
 });
