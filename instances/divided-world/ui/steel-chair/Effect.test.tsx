@@ -705,6 +705,53 @@ describe('what a re-arm and a reflow leave behind', () => {
     expect(dentAt()).toEqual(after);
   });
 
+  /* The arming watch is on the content area, found when the run's effect runs; these count the watchers that have an element in sight. */
+  const armedOn = (el: Element) => watching.filter((o) => o.seen.has(el)).length;
+
+  test('reduced motion turned on and off again with a post on screen leaves one run and one arming watch on the area, nothing doubled', async () => {
+    mount();
+    run();
+    const area = areaEl();
+    expect(groups()).toHaveLength(1);
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    await act(async () => { await Promise.resolve(); });
+    document.documentElement.setAttribute('data-kb-motion', 'full');
+    await act(async () => { await Promise.resolve(); });
+    expect(groups(), 'the old run went with its effect').toHaveLength(0);
+    expect(armedOn(area), 'one arming watch on the area').toBe(1);
+    run();
+    expect(groups(), 'one run stands').toHaveLength(1);
+    expect(dents()).toHaveLength(1);
+    expect(armedOn(area), 'still one arming watch on the area').toBe(1);
+  });
+
+  test('with no content area the arming watch is on the host', () => {
+    mount({ wrapped: false });
+    expect(host()).not.toBeNull();
+    expect(armedOn(host()!)).toBeGreaterThanOrEqual(1);
+    /* The host is the watched element, so a report on it (`see`) is the arming report. */
+    see(true);
+    act(() => { vi.advanceTimersByTime(300); });
+    expect(groups(), 'a report on the host starts the run').toHaveLength(1);
+  });
+
+  /* The room effect follows a host put under another content area with a size observer on the host; the arming watch follows it the same way,
+     or a host moved after mount would keep waiting on an area that is gone and never report framed. */
+  test('a host moved under another content area is then watched there for arming, and the old area no longer is', () => {
+    mount({ wrapped: 'beside' });
+    const old = document.querySelector<HTMLElement>('.kb-act-main')!;
+    const next = document.querySelector<HTMLElement>('.kb-origin-area')!;
+    expect(armedOn(old)).toBe(1);
+    expect(armedOn(next)).toBe(0);
+    next.appendChild(host()!);
+    act(() => { for (const r of sized) r.cb(); });
+    expect(armedOn(next), 'the new area is watched').toBe(1);
+    expect(armedOn(old), 'the old area is not').toBe(0);
+    aim(true);
+    act(() => { vi.advanceTimersByTime(300); });
+    expect(groups(), 'a report on the new area starts the run').toHaveLength(1);
+  });
+
   /* A transform (the hit's 4 px shake) moves getBoundingClientRect but not the layout box, so a size callback that fires mid-shake must not
      read the shake as a new place for the words, store it, and wake the world. */
   test("a size callback mid-shake measures the words box's place in the post, not the shake: nothing moves and no frame is asked for", () => {

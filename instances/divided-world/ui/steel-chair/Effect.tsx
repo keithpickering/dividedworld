@@ -842,9 +842,26 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
       if (!framed || running) return;
       if (reduced) startRun(); else { say('run', true); armTimer = setTimeout(startRun, ARM_MS); }
     };
-    const stopArm = reduced ? watchInView(bodyOf(el) ?? el, arm) : watchFramed(bodyOf(el) ?? el, arm);
+    const watchArm = (on: HTMLElement): (() => void) => (reduced ? watchInView(on, arm) : watchFramed(on, arm));
+    let armOn: HTMLElement = bodyOf(el) ?? el;
+    let stopArm = watchArm(armOn);
+    /* A host moved under another content area is followed here as the room effect follows it (above): a host removed and put back changes its
+       size and so wakes this observer, whose one `closest` lookup finds the area again. An area the host left is detached and never reports
+       framed, so a watch left on it would never start a run. The watch is made again on the new area, and a wait that was timing the old one is
+       dropped as a not-framed report drops it; a run that stands is left to its own leave watch, which is on the host. */
+    const follow = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
+      const next = bodyOf(el) ?? el;
+      if (next === armOn) return;
+      stopArm();
+      clearTimeout(armTimer);
+      armTimer = undefined;
+      armOn = next;
+      stopArm = watchArm(armOn);
+    }) : null;
+    follow?.observe(el);
 
     return () => {
+      follow?.disconnect();
       stopArm();
       clearTimeout(armTimer);
       /* The drawn chairs and dents go with the run that drew them: kept through a re-arm (reduced motion or the moment changing), an old
