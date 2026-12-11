@@ -161,16 +161,26 @@ for (const [label, size] of [['desk', { width: 1280, height: 800 }], ['mid', { w
     await expect(page.locator('.kb-splash-meter')).toBeHidden();
     await expect(drawn.getByRole('progressbar', { name: 'Loading the page' })).toBeVisible();
     if (size.width > 860) await expect(drawn.locator('.kb-splash-tb-status-text')).toContainText('Opening page');
+    /* The window's two bars (docs/plans/2026-12-10-window-titlebar-design.md): the title bar at the window's top, and the toolbar directly under it (the title bar's 18px). On a phone the title bar is in the page's flow and the toolbar sticks under it: at rest, the same boxes. */
+    const drawnTitle = page.locator('.kb-splash-titlebar');
+    await expect(drawnTitle).toBeVisible();
+    const beforeTitle = await box(drawnTitle);
+    expect(beforeTitle.y, 'the title bar at the window\'s top').toBe(0);
+    expect(beforeTitle.height, 'the title bar\'s 18px').toBe(18);
+    expect(beforeTitle.width, 'across the window').toBe(size.width);
     const before = await box(drawn);
-    expect(before.y, 'fixed at the window\'s top').toBe(0);
+    expect(before.y, 'the toolbar directly under the title bar').toBe(18);
     expect(before.width, 'across the window').toBe(size.width);
     release();
     /* The real toolbar is up while the splash holds its last 250 ms; then the splash is gone. */
     const real = page.locator('.kb-tb');
+    const realTitle = page.locator('.kb-titlebar');
     await expect(real).toBeVisible();
     expect(await box(real), 'the real toolbar where the splash\'s was').toEqual(before);
+    expect(await box(realTitle), 'the real title bar where the splash\'s was').toEqual(beforeTitle);
     await expect(splash(page)).toHaveCount(0);
     expect(await box(real), 'and still, once the splash is gone').toEqual(before);
+    expect(await box(realTitle), 'and the title bar too').toEqual(beforeTitle);
     await expect(page.locator('#post-1')).toBeVisible();
     expect(violations).toEqual([]);
   });

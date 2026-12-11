@@ -1563,3 +1563,11 @@ describe('the thread list goes live', () => {
     expect(describeViolations(found), describeViolations(found)).toBe('');
   });
 });
+
+describe('the page\'s title', () => {
+  test('a board sets the document\'s title to its name and the site\'s', async () => {
+    renderInWorld(<LoadedBoard slug="general" />, { path: '/b/general', seed: (f) => world(f) });
+    await screen.findByRole('heading', { level: 1, name: 'General' });
+    expect(document.title).toBe('General - Test');
+  });
+});

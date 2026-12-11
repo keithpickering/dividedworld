@@ -23,6 +23,7 @@ import { parse, sectionsOf, settingText, type MarkerName } from './markdown.ts';
 import { Blocks, DASH, type Fill } from './render.tsx';
 import './guide.css';
 import { CalmRegion } from '../glass/Calm.tsx';
+import { PageTitle } from '../title.ts';
 
 const possessive = (name: string) => (name.endsWith('s') ? `${name}'` : `${name}'s`);
 
@@ -155,7 +156,7 @@ export function Guide() {
 export function GuideScreen() {
   const { api } = useKayfa();
   const signedIn = useSignedIn(api);
-  if (signedIn === false) return <div className="kb-guide"><CalmRegion className="kb-guide-empty"><SignInPrompt /></CalmRegion></div>;
+  if (signedIn === false) return <div className="kb-guide"><CalmRegion className="kb-guide-empty"><PageTitle page="Strategy Guide" /><SignInPrompt /></CalmRegion></div>;
   if (signedIn === null) return <div className="kb-guide" aria-busy="true" />;
   return <Guide />;
 }

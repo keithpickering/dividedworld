@@ -3,12 +3,15 @@
  * ThemePicker.tsx's tiles), so both draw one control and one sentence each, and a choice made on either is the same choice. Each row is a
  * fieldset of skewed radios whose legend is the row's label; what to do with a choice is the screen's (preferences.ts saves it).
  */
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { useKayfa } from '../context.tsx';
 import type { Preferences } from '../data/api.ts';
 import { useSound, useWarmSounds } from '../audio/sound.ts';
 import type { SoundBus } from '../audio/types.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
+import { TitleBar } from '../frame/TitleBar.tsx';
+import { titlebarDefaults } from '../frame/titlebar-colors.ts';
+import { useShownTitle } from '../title.ts';
 import { allowTilt, subscribeTilt, tiltAskFailed, tiltState, tiltSupported, watchTilt, type TiltState } from '../shine/tilt.ts';
 import './account.css';
 
@@ -213,5 +216,56 @@ export function TiltRow({ value, onChange }: { readonly value: Preferences['tilt
         {state === 'needs-allow' && <ButtonRow><GlassButton onClick={allow}>Allow on this phone</GlassButton></ButtonRow>}
       </div>
     </div>
+  );
+}
+
+/**
+ * Settings › The board's Title bar row: the two colors of the bar across the top of the board, a preview that draws the bar as it will look, and the
+ * button that puts both back. The two fields follow the picker as it moves (the preview with them), and a color is saved when the picker lets go (the
+ * native `change`, as the volume is), so a drag is one save and not hundreds. The preview is the bar itself with the page's title and no actions; it is
+ * `aria-hidden` and `inert` so its Minimize button is neither announced nor a tab stop, and it takes the two colors from its own wrapper's custom
+ * properties, so the page's bar stays as it is until a save is answered.
+ */
+export function TitleBarRow({ start, end, onFrom, onTo, onDefault }: {
+  readonly start: string | null; readonly end: string | null;
+  readonly onFrom: (v: string) => void; readonly onTo: (v: string) => void; readonly onDefault: () => void;
+}) {
+  const id = useId();
+  const title = useShownTitle();
+  const colors = () => { const d = titlebarDefaults(); return { start: start ?? d.start, end: end ?? d.end }; };
+  const [shown, setShown] = useState(colors);
+  useEffect(() => { setShown(colors()); }, [start, end]);
+  const left = useRef<HTMLInputElement>(null);
+  const right = useRef<HTMLInputElement>(null);
+  const latest = useRef({ onFrom, onTo });
+  latest.current = { onFrom, onTo };
+  useEffect(() => {
+    const a = left.current;
+    const b = right.current;
+    if (!a || !b) return undefined;
+    const saveA = () => latest.current.onFrom(a.value);
+    const saveB = () => latest.current.onTo(b.value);
+    a.addEventListener('change', saveA);
+    b.addEventListener('change', saveB);
+    return () => { a.removeEventListener('change', saveA); b.removeEventListener('change', saveB); };
+  }, []);
+  const spent = start === null && end === null;
+  return (
+    <fieldset className="kb-acct-row">
+      <legend className="kb-acct-row-legend"><h3 className="kb-acct-row-label">Title bar</h3></legend>
+      <div className="kb-acct-row-body">
+        <p className="kb-acct-row-sentence kb-acct-titlebar-sentence">The colors of the bar across the top of the board.</p>
+        <div className="kb-acct-titlebar-fields">
+          <label htmlFor={`${id}-from`} className="kb-acct-titlebar-label">Left</label>
+          <input ref={left} id={`${id}-from`} className="kb-acct-titlebar-color" type="color" value={shown.start} onChange={(e) => setShown((s) => ({ ...s, start: e.target.value }))} />
+          <label htmlFor={`${id}-to`} className="kb-acct-titlebar-label">Right</label>
+          <input ref={right} id={`${id}-to`} className="kb-acct-titlebar-color" type="color" value={shown.end} onChange={(e) => setShown((s) => ({ ...s, end: e.target.value }))} />
+        </div>
+        <div className="kb-acct-titlebar-preview" aria-hidden="true" inert style={{ '--kb-titlebar-from': shown.start, '--kb-titlebar-to': shown.end } as CSSProperties}>
+          <TitleBar title={title} active />
+        </div>
+        <ButtonRow><GlassButton aria-disabled={spent} onClick={() => { if (!spent) onDefault(); }}>Use the default colors</GlassButton></ButtonRow>
+      </div>
+    </fieldset>
   );
 }

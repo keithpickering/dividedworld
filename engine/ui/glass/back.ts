@@ -27,6 +27,7 @@
  */
 import { useCallback } from 'react';
 import { addressOf, useNavigate, type Location } from '../router.tsx';
+import { toolbarHeight } from './place.ts';
 
 /** What a thread showed and knew of when the reader left it: the last seq on screen, and the last the thread had heard of. */
 export interface ThreadReturn {
@@ -47,8 +48,8 @@ export interface BoardPlace {
 const KEY = 'kb-glass-back';
 let kept: BoardPlace | null = null;
 
-/** Less of a post than this at the top of the view is the post just read, not the one the reader is on. */
-const SLIVER = 48;
+/** Less of a post than this below the window's fixed chrome (the title bar and toolbar, `--kb-toolbar-height`) is the post just read, not the one the reader is on. */
+const SLIVER = 18;
 
 /**
  * The first post with more than a sliver still on screen: the one the reader is on. Where the view
@@ -61,7 +62,9 @@ export function postInView(doc: Document = document): string | null {
   if (!win || win.scrollY <= 0) return null;
   const all = [...doc.querySelectorAll<HTMLElement>('article[id^="post-"]')];
   const on = all.filter((el) => el.getBoundingClientRect().bottom > 0);
-  const post = on.find((el) => el.getBoundingClientRect().bottom > SLIVER) ?? on[0];
+  /* The chrome covers the window's top, so a post whose last pixels stand just under it is the one just read: the sliver is measured from the chrome's foot, not the window's top. */
+  const floor = toolbarHeight() + SLIVER;
+  const post = on.find((el) => el.getBoundingClientRect().bottom > floor) ?? on[0];
   if (!post || post.getBoundingClientRect().top >= win.innerHeight) return null;
   return post.id;
 }

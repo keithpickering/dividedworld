@@ -13,6 +13,7 @@ import '../account/account.css';
 import './conduct.css';
 import { ConductSections } from './Conduct.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
+import { PageTitle } from '../title.ts';
 
 export function Accept() {
   const { api, ui } = useKayfa();
@@ -45,6 +46,7 @@ export function Accept() {
     <div className="kb-acct kb-conduct">
       <CalmRegion className="kb-acct-panel">
         <section aria-labelledby="kb-accept-title">
+          <PageTitle page="Code of conduct" />
           <h1 id="kb-accept-title" ref={heading} tabIndex={-1} className="kb-acct-section-title kb-glass-display">Code of conduct</h1>
           <p className="kb-acct-lead">Before you play on, read the code everyone here plays by and agree to it.</p>
           <ConductSections />

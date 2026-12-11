@@ -1,0 +1,66 @@
+/*
+ * The title bar (TitleBar.tsx; docs/plans/2026-12-10-window-titlebar-design.md, section 2): Windows 98's caption row on the
+ * toolbar's gray face and bevel. Its colors are custom properties (the toolbar's --kb-meter-* and the player's
+ * --kb-titlebar-from and --kb-titlebar-to) or Windows' own, which the design names: the navy #000080 to #1084d0 gradient,
+ * the inactive #808080 to #c0c0c0 with #c0c0c0 words, white words and black glyphs. It places nothing: the frame decides
+ * where the bar stands (frame.css), and sets --kb-titlebar-height on the root.
+ *
+ * The title's words are decorative text, held to no contrast ratio (the owner's word, design section 9), under CLAUDE.md's
+ * rule "An accessible path costs what the obstacle costs" and its exemption for the board's title bar: they repeat the
+ * page's title, which the browser's tab and a screen reader already give, so a player's two colors may be any pair. The
+ * caption buttons are not exempt: black glyphs on the gray face, and a focus ring as the toolbar's.
+ */
+/* world: board */
+.kb-titlebar {
+  box-sizing: border-box;
+  height: var(--kb-titlebar-height, 1.125rem);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 2px;
+  background-color: var(--kb-meter-face);
+  border-top: 1px solid var(--kb-meter-hi);
+  border-left: 1px solid var(--kb-meter-hi);
+  border-right: 1px solid var(--kb-meter-lo);
+  font: bold var(--kb-size-chrome)/1 var(--kb-font-chrome);
+  color-scheme: light;
+  user-select: none;
+  /* The gradient is the strip inside the bevel, painted on the row itself. */
+  background-image: linear-gradient(to right, var(--kb-titlebar-from, var(--kb-titlebar-default-from)), var(--kb-titlebar-to, var(--kb-titlebar-default-to)));
+  background-origin: content-box;
+  background-clip: content-box;
+  --kb-titlebar-words: var(--kb-tb-white);
+}
+.kb-titlebar * { box-sizing: border-box; }
+.kb-titlebar[data-kb-active='false'] {
+  background-image: linear-gradient(to right, var(--kb-titlebar-idle-from), var(--kb-titlebar-idle-to));
+  --kb-titlebar-words: var(--kb-titlebar-idle-words);
+}
+/* The strip inside the bevel is the bar's height less its 1px top border and its 1px padding above and below: 15px at the default size. The icon is 0.875rem so it sits clear of the bevel at any text size. */
+.kb-titlebar-icon { flex: none; width: 0.875rem; height: 0.875rem; image-rendering: pixelated; }
+.kb-titlebar-title { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: bold; color: var(--kb-titlebar-words); }
+.kb-titlebar-buttons { flex: none; display: flex; align-items: center; gap: 0; }
+.kb-titlebar-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1rem;
+  height: 0.875rem;
+  padding: 0;
+  background: var(--kb-meter-face);
+  color: var(--kb-tb-black);
+  border: 1px solid;
+  border-color: var(--kb-meter-hi) var(--kb-meter-dark) var(--kb-meter-dark) var(--kb-meter-hi);
+  box-shadow: inset -1px -1px 0 var(--kb-meter-lo);
+  cursor: default;
+}
+.kb-titlebar-btn svg { width: 0.75rem; height: 0.75rem; }
+/* Minimize and Maximize touch, as Windows 98's do; Close stands a 2px gap from the pair. */
+.kb-titlebar-close { margin-left: 2px; }
+.kb-titlebar-btn:focus-visible { outline: 1px dotted currentColor; outline-offset: -3px; }
+/* Pressed, as the toolbar's buttons are: the bevel flips, the inner edge goes, and the glyph moves by a pixel. */
+.kb-titlebar-btn:active:not([aria-disabled='true']) { border-color: var(--kb-meter-lo); box-shadow: none; }
+.kb-titlebar-btn:active:not([aria-disabled='true']) svg { transform: translate(1px, 1px); }
+/* Minimize, while nothing minimizes: the glyph is gray, as a disabled caption button is. */
+.kb-titlebar-btn[aria-disabled='true'] { color: var(--kb-meter-lo); }

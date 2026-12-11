@@ -65,3 +65,10 @@ describe('GlassCannotFind', () => {
     expect(container.textContent).not.toContain('3f2a9c1e');
   });
 });
+
+describe('the page\'s title', () => {
+  test('a glass screen sets the document\'s title to its heading and the site\'s', () => {
+    notFound();
+    expect(document.title).toBe("There's nothing here - Test");
+  });
+});

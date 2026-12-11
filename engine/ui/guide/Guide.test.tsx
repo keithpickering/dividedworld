@@ -392,6 +392,13 @@ describe('the page at /guide', () => {
     expect(screen.queryByText('Secret text.')).toBeNull();
     expect(screen.queryByRole('navigation', { name: 'Guide contents' })).toBeNull();
   });
+  test('signed out, the title is the page\'s own, not the last page\'s', async () => {
+    document.title = 'Some other page - Test';
+    const fake = buildWorld(undefined, instance);
+    renderIn(fake, <GuideScreen />, { path: '/guide', instance, guide: guide('## One\n\nSecret text.') });
+    await screen.findByText(/The board is for players\./u);
+    expect(document.title).toBe('Strategy Guide - Test');
+  });
   test('signed in, it is the guide', async () => {
     const fake = buildWorld(undefined, instance);
     fake.signInAs(fake.seed.account('me'));

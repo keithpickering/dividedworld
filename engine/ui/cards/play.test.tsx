@@ -639,7 +639,8 @@ describe('the play form', () => {
 
   test.each([
     ['Cancel', async (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: 'Cancel' }))],
-    ['Close', async (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: 'Close' }))],
+    /* The window's own Close is in its title bar's "Window" group; the form's is the one in the dialog. */
+    ['Close', async (user: ReturnType<typeof userEvent.setup>) => user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }))],
     ['Esc', async (user: ReturnType<typeof userEvent.setup>) => user.keyboard('{Escape}')],
   ])('%s leaves without playing, and the card stays armed for another post', async (_name, leave) => {
     const user = userEvent.setup();

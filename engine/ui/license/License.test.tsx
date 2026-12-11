@@ -79,3 +79,10 @@ describe('the license and credits page, at /license', () => {
     expect(fake).toBeDefined();
   });
 });
+
+describe('the page\'s title', () => {
+  test('a glass screen\'s title is its heading and the site\'s', () => {
+    renderInWorld(<License />, { path: '/license', licensing });
+    expect(document.title).toBe('License & credits - Test');
+  });
+});

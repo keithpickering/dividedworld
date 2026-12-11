@@ -17,20 +17,42 @@
 /* world: board */
 
 /*
- * The browser toolbar (Toolbar.tsx) is fixed to the window's top, so the page under it is padded by its height, and anchors and focus scroll
- * clear of it. Anything sticky on a board page sticks below it (var(--kb-toolbar-height, 0px)). Set on the root only where a toolbar is drawn,
- * so a page with none (the glass's own shell) keeps its top. It is in rem, so the row grows with the player's text size
- * (the toolbar's type is rem too) and nothing in it clips at 200%; 1.875rem is 30px at the default size.
+ * The window's chrome is two bars (the window title bar design, sections 1 and 9): the title bar (TitleBar.tsx) fixed to the window's top, and
+ * the browser toolbar (Toolbar.tsx) fixed directly under it, so the page under both is padded by the two heights and anchors and focus scroll
+ * clear of them. `--kb-toolbar-height` is the height of all the fixed chrome, so what reads it (the page's padding and scroll-padding-top,
+ * toolbarHeight() in glass/place.ts and the floats placed under it in glass/Float.tsx) lands under both bars. Set on the root only where a
+ * toolbar is drawn, so a page with none (the glass's own shell) keeps its top. It is in rem, so the rows grow with the player's text size
+ * (their type is rem too) and nothing in them clips at 200%; 1.125rem and 1.875rem are 18px and 30px at the default size.
+ *
+ * On a phone (560px and narrower) nothing is fixed: the title bar is in the page's flow at its very top and scrolls away with it, and the
+ * toolbar is sticky (toolbar.css), under the title bar at the top of the page and held at the window's top below it. So the chrome that
+ * is always there is the toolbar's alone, and `--kb-toolbar-height` is its height. The sticky toolbar is a child of `.kb-frame`, whose
+ * `overflow-x: clip` makes no scroll container, so the window stays the one it sticks to.
  */
 :root:has(.kb-tb) {
-  --kb-toolbar-height: 1.875rem;
+  --kb-titlebar-height: 1.125rem;
+  /* The two heights summed, written out as one number: toolbarHeight() (glass/place.ts) parses this as a length, which a calc() is not. */
+  --kb-toolbar-height: 3rem;
   scroll-padding-top: calc(var(--kb-toolbar-height) + 8px);
+}
+.kb-titlebar {
+  position: fixed;
+  inset: 0 0 auto 0;
+  /* Where the toolbar stands (toolbar.css gives the stacking, 25): under the HUD and the glass, over the page. */
+  z-index: 25;
+}
+@media (max-width: 560px) {
+  :root:has(.kb-tb) { --kb-toolbar-height: 1.875rem; }
+  .kb-titlebar { position: static; }
 }
 
 .kb-frame {
   --kb-hud-height: 3.4em;
   overflow-x: clip;
   padding-top: var(--kb-toolbar-height, 0px);
+}
+@media (max-width: 560px) {
+  .kb-frame { padding-top: 0; }
 }
 
 /* world: glass */

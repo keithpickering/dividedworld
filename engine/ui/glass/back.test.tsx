@@ -39,6 +39,13 @@ describe('the post in view', () => {
     posts([[-149, 7], [7, 162], [162, 318]]);
     expect(postInView()).toBe('post-2');
   });
+  it('measures the sliver from the foot of the window\'s fixed chrome: the post whose last 8px stand under the bars is the one just read', () => {
+    document.documentElement.style.setProperty('--kb-toolbar-height', '48px');
+    try {
+      posts([[-149, 56], [64, 318]]);
+      expect(postInView()).toBe('post-2');
+    } finally { document.documentElement.style.removeProperty('--kb-toolbar-height'); }
+  });
   it('is the next post when the view sits between two posts', () => {
     posts([[-400, -10], [60, 300]]);
     expect(postInView()).toBe('post-2');

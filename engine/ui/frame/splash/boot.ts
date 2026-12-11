@@ -32,6 +32,9 @@ export function bootSplash(env: SplashEnv): void {
       /* The player's text size and motion setting have nothing to do with light or dark, so they apply whichever mode the colors were read in.
        * The text size is not on the root yet (the app applies it after boot): a custom property, so the toolbar row is its real height. */
       root.style.setProperty('--kb-splash-rem', `${stored.rem}px`);
+      /* The title bar's two colors are the player's own, whichever mode the colors were read in. */
+      root.style.setProperty('--kb-splash-titlebar-from', stored.titlebarFrom);
+      root.style.setProperty('--kb-splash-titlebar-to', stored.titlebarTo);
       if (stored.motion !== null) root.setAttribute('data-kb-motion', stored.motion);
       if (stored.fixed || (stored.mode === 'dark') === env.dark) {
         for (const token of SPLASH_TOKENS) root.style.setProperty(`--kb-splash-${token.slice('--kb-'.length)}`, stored.tokens[token]);
@@ -58,6 +61,12 @@ export function bootSplash(env: SplashEnv): void {
     /* The toolbar layout's Address well shows the page's address whole, as the real field does. */
     const well = doc.getElementById('kb-splash-tb-addr');
     if (well) well.textContent = where().href;
+    /* The title bar says the document's title as it stands now, and wears the site's icon where the document has one (the bar's own test). */
+    const title = doc.getElementById('kb-splash-titlebar-title');
+    if (title) title.textContent = doc.title;
+    const icon = doc.getElementById('kb-splash-titlebar-icon');
+    const iconHref = doc.querySelector('link[rel~="icon"]')?.getAttribute('href');
+    if (icon && iconHref) { icon.setAttribute('src', iconHref); icon.removeAttribute('hidden'); }
     /* The zone pane says what the real toolbar's does: Working Offline while the browser is offline, Internet otherwise. */
     const zone = doc.getElementById('kb-splash-tb-zone-text');
     if (zone && doc.defaultView?.navigator.onLine === false) zone.textContent = 'Working Offline';

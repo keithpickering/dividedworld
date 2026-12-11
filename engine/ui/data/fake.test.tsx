@@ -1092,15 +1092,27 @@ describe('the account', () => {
   });
   test('preferences have defaults and are set whole or in part', async () => {
     const { fake } = world();
-    const glass = { smoke: 'full', contrast: 'standard', textSize: 100, tilt: 'off', effects: 'standard', gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80, cardsMet: [], alertsSeenAt: null, settlementSeen: null, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [] } as const;
+    const glass = { smoke: 'full', contrast: 'standard', textSize: 100, tilt: 'off', effects: 'standard', gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80, cardsMet: [], alertsSeenAt: null, settlementSeen: null, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [], titlebarFrom: null, titlebarTo: null } as const;
     expect(await fake.preferences()).toEqual({ theme: 'default', mode: 'system', postbit: 'side', motion: 'system', ...glass });
     expect(await fake.setPreferences({ motion: 'reduce' })).toEqual({ ok: true, value: { theme: 'default', mode: 'system', postbit: 'side', motion: 'reduce', ...glass } });
     expect(await fake.setPreferences({ theme: 'Loud!' })).toEqual(refused('a theme is named in lowercase words joined by hyphens'));
   });
+  test('the title bar colors are kept as set_preferences (0482) keeps them', async () => {
+    const { fake } = world();
+    expect(await fake.preferences()).toMatchObject({ titlebarFrom: null, titlebarTo: null });
+    expect(await fake.setPreferences({ titlebarFrom: '#AABBCC', titlebarTo: '#0A0b0C' })).toMatchObject({ ok: true, value: { titlebarFrom: '#aabbcc', titlebarTo: '#0a0b0c' } });
+    expect(await fake.setPreferences({ tilt: 'on' })).toMatchObject({ ok: true, value: { titlebarFrom: '#aabbcc', titlebarTo: '#0a0b0c' } });
+    expect(await fake.setPreferences({ titlebarTo: '#112233' })).toMatchObject({ ok: true, value: { titlebarFrom: '#aabbcc', titlebarTo: '#112233' } });
+    expect(await fake.setPreferences({ titlebarFrom: 'red' })).toEqual(refused('a title bar color is #rrggbb'));
+    expect(await fake.setPreferences({ titlebarTo: '#12345' })).toEqual(refused('a title bar color is #rrggbb'));
+    expect(await fake.setPreferences({ titlebarFrom: '#112233', titlebarDefault: true })).toEqual(refused('the title bar colors are chosen or put back to the defaults, not both'));
+    expect(await fake.preferences()).toMatchObject({ titlebarFrom: '#aabbcc', titlebarTo: '#112233' });
+    expect(await fake.setPreferences({ titlebarDefault: true })).toMatchObject({ ok: true, value: { titlebarFrom: null, titlebarTo: null } });
+  });
   test('the glass\'s three preferences are set and kept as the server keeps them, and refused in its words', async () => {
     const { fake } = world();
-    expect(await fake.setPreferences({ smoke: 'off' })).toEqual({ ok: true, value: { theme: 'default', mode: 'system', postbit: 'side', motion: 'system', smoke: 'off', contrast: 'standard', textSize: 100, tilt: 'off', effects: 'standard', gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80, cardsMet: [], alertsSeenAt: null, settlementSeen: null, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [] } });
-    expect(await fake.setPreferences({ contrast: 'high', textSize: 200 })).toEqual({ ok: true, value: { theme: 'default', mode: 'system', postbit: 'side', motion: 'system', smoke: 'off', contrast: 'high', textSize: 200, tilt: 'off', effects: 'standard', gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80, cardsMet: [], alertsSeenAt: null, settlementSeen: null, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [] } });
+    expect(await fake.setPreferences({ smoke: 'off' })).toEqual({ ok: true, value: { theme: 'default', mode: 'system', postbit: 'side', motion: 'system', smoke: 'off', contrast: 'standard', textSize: 100, tilt: 'off', effects: 'standard', gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80, cardsMet: [], alertsSeenAt: null, settlementSeen: null, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [], titlebarFrom: null, titlebarTo: null } });
+    expect(await fake.setPreferences({ contrast: 'high', textSize: 200 })).toEqual({ ok: true, value: { theme: 'default', mode: 'system', postbit: 'side', motion: 'system', smoke: 'off', contrast: 'high', textSize: 200, tilt: 'off', effects: 'standard', gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80, cardsMet: [], alertsSeenAt: null, settlementSeen: null, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [], titlebarFrom: null, titlebarTo: null } });
     /* A fresh read is what the next load sees. */
     expect(await fake.preferences()).toMatchObject({ smoke: 'off', contrast: 'high', textSize: 200 });
     expect(await fake.setPreferences({ smoke: 'thick' as never })).toEqual(refused('the smoke is full, low or off'));
@@ -1147,12 +1159,12 @@ describe('the account', () => {
     must(await fake.seeTip('grid'));
     must(await fake.skipTips());
     /* restore_tips forgets every card and tip and turns tips on. */
-    expect(must(await fake.restoreTips())).toMatchObject({ cardsMet: [], tips: 'on', tipsSeen: [] });
+    expect(must(await fake.restoreTips())).toMatchObject({ cardsMet: [], tips: 'on', tipsSeen: [], titlebarFrom: null, titlebarTo: null });
     expect((await fake.preferences()).cardsMet).toEqual([]);
   });
   test('the tips: the welcome is seen once, a tip once, 64 at most, skipping and restoring and replaying undo each other', async () => {
     const { fake } = world();
-    expect(await fake.preferences()).toMatchObject({ welcomedAt: null, tips: 'on', tipsSeen: [] });
+    expect(await fake.preferences()).toMatchObject({ welcomedAt: null, tips: 'on', tipsSeen: [], titlebarFrom: null, titlebarTo: null });
     const first = must(await fake.seeWelcome()).welcomedAt;
     expect(first).not.toBeNull();
     fake.clock.advance(60_000);
@@ -1183,7 +1195,7 @@ describe('the account', () => {
     fake.clock.advance(60_000);
     expect((await fake.preferences()).welcomedAt).toBe('2026-10-01T00:00:00.000Z');
     fake.signInAs(fake.seed.account('newcomer'));
-    expect(await fake.preferences()).toMatchObject({ welcomedAt: null, tips: 'on', tipsSeen: [] });
+    expect(await fake.preferences()).toMatchObject({ welcomedAt: null, tips: 'on', tipsSeen: [], titlebarFrom: null, titlebarTo: null });
   });
   test('replaying the tour marks the welcome seen when it never was, and keeps a first time', async () => {
     const { fake } = world();

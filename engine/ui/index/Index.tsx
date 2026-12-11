@@ -19,6 +19,7 @@ import { spanWords } from '../characters/format.ts';
 import { PresenceBox } from '../presence/PresenceBox.tsx';
 import { Link, useRouterInternals } from '../router.tsx';
 import { isSignedOutDoc, type ScreenDoc } from '../screen-docs.ts';
+import { PageTitle } from '../title.ts';
 import './index.css';
 
 /** How long the first summary of a board not on the page waits for the rest of its burst before the index is read again. */
@@ -103,6 +104,7 @@ export function IndexScreen({ doc }: { readonly doc: ScreenDoc<IndexPage> }) {
 
   return (
     <div className="kb-index">
+      <PageTitle page={null} />
       <h1 className="kb-heading">Index</h1>
       <table className="kb-table kb-board-list" role="table">
         <caption className="kb-visually-hidden">Boards</caption>

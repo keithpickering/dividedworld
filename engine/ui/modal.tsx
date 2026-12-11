@@ -12,7 +12,7 @@
  * Esc, Tab and stray focus. The app root is not named here: every direct child of the body other
  * than the top modal's overlay is the page behind, which holds in the web app, in stories and in tests.
  */
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, useIsPresent } from 'motion/react';
 import { useKayfaIfAny } from './context.tsx';
@@ -53,10 +53,18 @@ const wasInert = new Map<Element, boolean>();
 /* The overlays of layers that are leaving (glass/layer.tsx): held inert by their own render, so what the stack leaves alone neither marks nor lifts. */
 const going = new WeakSet<Element>();
 
+/* Who follows how many are open (useModalOpen); told after every push and splice, and nothing else about the stack changes. */
+const watchers = new Set<() => void>();
+const told = () => { for (const w of watchers) w(); };
+const watch = (w: () => void) => { watchers.add(w); return () => { watchers.delete(w); }; };
+
 const isTop = (entry: Entry) => stack[stack.length - 1] === entry;
 
 /** Whether any modal surface is open: a layer that is not modal (the Lens, glass/Float.tsx) leaves Esc to it while one is. */
 export const modalOpen = (): boolean => stack.length > 0;
+
+/** Whether any modal surface is open, for what draws differently behind one (the title bar's gray, frame/window-active.ts). It reads the boolean, so a second modal opening re-renders nothing. */
+export const useModalOpen = (): boolean => useSyncExternalStore(watch, () => stack.length > 0, () => false);
 
 /**
  * Whether `el` stands inside the top modal surface: a float hosted in a takeover's dialog (the Lens in Stick Around's view) is
@@ -145,6 +153,7 @@ export function useModalLayer({ onClose, returnFocusTo, smoke = 'modal' }: Pick<
     entry.overlay = overlay.current;
     stack.push(entry);
     stack.sort((a, b) => a.seq - b.seq);
+    told();
     settle();
     /* With nothing in it to focus, the box itself, which hands focus on to what scrolls in it where it has such a part (glass/Frame.tsx). */
     const first = tabbables(box.current!).find((el) => el !== closeButton.current) ?? closeButton.current ?? box.current;
@@ -154,6 +163,7 @@ export function useModalLayer({ onClose, returnFocusTo, smoke = 'modal' }: Pick<
       open.current = false;
       if (layer) going.add(layer);
       stack.splice(stack.indexOf(entry), 1);
+      told();
       settle();
       /*
        * After the commit that closes it: the control that opened it may be replaced by that same commit. Only where focus

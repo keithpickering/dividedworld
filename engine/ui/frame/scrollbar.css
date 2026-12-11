@@ -1,0 +1,69 @@
+/*
+ * The Windows 95 scrollbar on board pages (the window-titlebar design, section 7): a 16px bar, the gray face, a raised beveled
+ * thumb, a dithered track (a 2px checker of the face and white) and one arrow button at each end. The colors are the classic
+ * ones in every theme, as the toolbar's are. Every rule is scoped to the board: `:root:has(.kb-frame)` is the document's bar and
+ * `.kb-frame` holds the boxes that scroll inside it, so the glass's pages keep the browser's own scrollbar.
+ *
+ * Chromium and Safari draw this with ::-webkit-scrollbar, and Chromium ignores those rules on any element that has a
+ * `scrollbar-color` or `scrollbar-width` set. So neither is set here outside the @supports branch below, which only a browser
+ * without ::-webkit-scrollbar (Firefox) takes: it can set colors alone, so it gets the face-gray thumb on the light track and
+ * keeps its own width. (base.css's themed `*` scrollbar-color is put back to auto on the board's window for the same reason.)
+ * Scrolling, keyboard scrolling and the accessibility tree are the browser's, untouched.
+ */
+/* world: board */
+@supports selector(::-webkit-scrollbar) {
+  :root:has(.kb-frame)::-webkit-scrollbar,
+  .kb-frame ::-webkit-scrollbar {
+    width: 16px;
+    height: 16px;
+  }
+  :root:has(.kb-frame)::-webkit-scrollbar-track,
+  .kb-frame ::-webkit-scrollbar-track {
+    background: var(--kb-tb-white) url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='4'%20height='4'%3E%3Crect%20width='4'%20height='4'%20fill='%23fff'/%3E%3Cpath%20d='M0%200h2v2H0zM2%202h2v2H2z'%20fill='%23c0c0c0'/%3E%3C/svg%3E") 0 0 / 4px 4px;
+  }
+  :root:has(.kb-frame)::-webkit-scrollbar-thumb,
+  .kb-frame ::-webkit-scrollbar-thumb {
+    background: var(--kb-win-face);
+    box-shadow: inset -1px -1px var(--kb-win-dark), inset 1px 1px var(--kb-tb-white), inset -2px -2px var(--kb-win-shadow), inset 2px 2px var(--kb-win-light);
+  }
+  :root:has(.kb-frame)::-webkit-scrollbar-corner,
+  .kb-frame ::-webkit-scrollbar-corner {
+    background: var(--kb-win-face);
+  }
+  :root:has(.kb-frame)::-webkit-scrollbar-button,
+  .kb-frame ::-webkit-scrollbar-button {
+    display: block;
+    width: 16px;
+    height: 16px;
+    background-color: var(--kb-win-face);
+    background-repeat: no-repeat;
+    background-position: center;
+    box-shadow: inset -1px -1px var(--kb-win-dark), inset 1px 1px var(--kb-tb-white), inset -2px -2px var(--kb-win-shadow), inset 2px 2px var(--kb-win-light);
+  }
+  /* Single-button bars: the start button before the track, the end button after it; the doubled ones are not drawn. */
+  :root:has(.kb-frame)::-webkit-scrollbar-button:vertical:start:decrement,
+  .kb-frame ::-webkit-scrollbar-button:vertical:start:decrement { background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%3E%3Cpath%20d='M8%205%20L12%2010%20L4%2010%20Z'%20fill='%23000'/%3E%3C/svg%3E"); }
+  :root:has(.kb-frame)::-webkit-scrollbar-button:vertical:end:increment,
+  .kb-frame ::-webkit-scrollbar-button:vertical:end:increment { background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%3E%3Cpath%20d='M4%206%20L12%206%20L8%2011%20Z'%20fill='%23000'/%3E%3C/svg%3E"); }
+  :root:has(.kb-frame)::-webkit-scrollbar-button:horizontal:start:decrement,
+  .kb-frame ::-webkit-scrollbar-button:horizontal:start:decrement { background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%3E%3Cpath%20d='M5%208%20L10%204%20L10%2012%20Z'%20fill='%23000'/%3E%3C/svg%3E"); }
+  :root:has(.kb-frame)::-webkit-scrollbar-button:horizontal:end:increment,
+  .kb-frame ::-webkit-scrollbar-button:horizontal:end:increment { background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%3E%3Cpath%20d='M11%208%20L6%204%20L6%2012%20Z'%20fill='%23000'/%3E%3C/svg%3E"); }
+  :root:has(.kb-frame)::-webkit-scrollbar-button:vertical:start:increment,
+  .kb-frame ::-webkit-scrollbar-button:vertical:start:increment,
+  :root:has(.kb-frame)::-webkit-scrollbar-button:vertical:end:decrement,
+  .kb-frame ::-webkit-scrollbar-button:vertical:end:decrement,
+  :root:has(.kb-frame)::-webkit-scrollbar-button:horizontal:start:increment,
+  .kb-frame ::-webkit-scrollbar-button:horizontal:start:increment,
+  :root:has(.kb-frame)::-webkit-scrollbar-button:horizontal:end:decrement,
+  .kb-frame ::-webkit-scrollbar-button:horizontal:end:decrement {
+    display: none;
+  }
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  :root:has(.kb-frame),
+  .kb-frame * {
+    scrollbar-color: var(--kb-win-face) var(--kb-win-light);
+  }
+}

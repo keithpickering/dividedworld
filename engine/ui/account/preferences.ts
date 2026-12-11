@@ -117,15 +117,21 @@ export function usePreferenceSaves(account: string | null, supplied?: Preference
   }, []);
 
   const change = useCallback((patch: SinglePatch) => {
-    const key = Object.keys(patch)[0] as keyof PreferencesPatch;
-    const asked = patch as PreferencesPatch;
-    /* A refusal puts back the patch's one setting if it still shows what was asked, and no other. */
-    const putBack = (now: Preferences, then: Preferences): Preferences => (now[key] === asked[key] ? { ...now, [key]: then[key] } : now);
+    /* What the patch shows: `titlebarDefault` is the two title bar colors back to null, the one choice that is two settings. */
+    const shown: Partial<Preferences> = 'titlebarDefault' in patch ? { titlebarFrom: null, titlebarTo: null } : (patch as Partial<Preferences>);
+    const keys = Object.keys(shown) as (keyof Preferences)[];
+    const key = Object.keys(patch)[0];
+    /* A refusal puts back the patch's setting if it still shows what was asked, and no other. */
+    const putBack = (now: Preferences, then: Preferences): Preferences => {
+      let out = now;
+      for (const k of keys) if (now[k] === shown[k]) out = { ...out, [k]: then[k] };
+      return out;
+    };
     const mine = ++queued.current;
     const madeFor = account;
     if (madeFor === null || current.current === null || rendered.current !== madeFor) return;
     const show = (next: Preferences) => { commit(madeFor, next); applyAppearance(document, next, ui.themes, ui.glass); setTiltPreference(next.tilt); setSoundPreference(next); };
-    show({ ...current.current, ...patch });
+    show({ ...current.current, ...shown });
     setRefusal(null);
     setSaved(null);
     line.current = line.current.then(async () => {
@@ -133,7 +139,7 @@ export function usePreferenceSaves(account: string | null, supplied?: Preference
       try { r = await api.setPreferences(patch as PreferencesPatch); } catch { r = { ok: false, error: LOST_ANSWER }; }
       if (showing.current !== madeFor) return;
       if (r.ok) {
-        confirmed.current = { ...confirmed.current!, [key]: r.value[key] };
+        confirmed.current = { ...confirmed.current!, ...Object.fromEntries(keys.map((k) => [k, r.value[k]])) };
         if (queued.current === mine) setSaved(madeFor);
         /* The HUD read the choice when it mounted; it hears this one as the account has it. */
         if (key === 'toasts') announceToastChoice(r.value.toasts);

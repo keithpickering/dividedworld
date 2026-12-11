@@ -12,6 +12,7 @@ import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { useKayfa } from '../context.tsx';
 import { ReachAPerson } from '../contact/Contact.tsx';
+import { PageTitle } from '../title.ts';
 import './account.css';
 
 /** The moment as the email names it ("November 12, 2026 at 14:00 UTC", 0237_conduct_mail.sql), and as the server's refusal does: UTC, so the screen and the email name the same moment. */
@@ -41,6 +42,7 @@ export function Barred({ until, signedIn = true, onLeave }: { readonly until: st
     <div className="kb-acct">
       <CalmRegion className="kb-acct-panel">
         <section aria-labelledby="kb-barred-title">
+          <PageTitle page={title} />
           <h1 id="kb-barred-title" ref={heading} tabIndex={-1} className="kb-acct-section-title kb-glass-display">{title}</h1>
           <p className="kb-acct-text">{lead} An admin may have emailed you the details. To appeal, reply to that email, or reach a person through Contact.</p>
           <ButtonRow><ReachAPerson /><GlassButton busy={busy} onClick={() => void leave()}>{signedIn ? 'Sign out' : 'Use another address'}</GlassButton></ButtonRow>

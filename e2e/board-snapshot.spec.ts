@@ -306,12 +306,13 @@ test('the fonts route answers the stylesheet and the files, by their own types, 
 
 /**
  * The toolbar taken out of the build (e2e/board-snapshot.ts, `TOOLBAR_OUT`), driven red on the defect it exists to catch: a build read with the toolbar
- * left in stands 30px lower than the comps, which draw the banner at the window's top, and the banner's position fails. The page is the frame's real
+ * left in stands 48px lower than the comps, which draw the banner at the window's top, and the banner's position fails. The page is the frame's real
  * rules (frame.css, toolbar.css) around a banner and a nav, so the rule is held against the selector that sets the padding's variable
  * (`:root:has(.kb-tb)`, which a plain `:root` rule loses to).
  */
 const frameCss = ['frame.css', 'toolbar.css'].map((f) => fs.readFileSync(path.join(here, '..', 'engine', 'ui', 'frame', f), 'utf8')).join('\n');
-const bar = '<div class="kb-tb" role="toolbar" aria-label="Browser"></div>';
+/* The window's chrome as Frame.tsx draws it: the title bar, then the toolbar. */
+const bar = '<div class="kb-titlebar"></div><div class="kb-tb" role="toolbar" aria-label="Browser"></div>';
 const frameWith = (toolbar: string) => `<style>body{margin:0}</style><div class="kb-frame">${toolbar}<header class="kb-banner" role="banner" aria-label="Site"><span>Divided World</span></header><nav aria-label="Boards"><a href="/">Index</a></nav></div>`;
 const bannerAndNav = manifest(lm('banner', { role: 'banner', name: 'Site', type: false }), lm('nav', { role: 'navigation', name: 'Boards', type: false }));
 
@@ -327,7 +328,7 @@ test('a snapshot of the build with the toolbar left in fails on the banner\'s po
   const top = board.shots[0]!.box!.y;
   await frame(page, bar);
   const left = await snapshotPage(page, bannerAndNav, 'build', { toolbar: 'in' });
-  expect(left.shots[0]!.box!.y - top, 'the frame pads the page by the toolbar\'s height').toBe(30);
+  expect(left.shots[0]!.box!.y - top, 'the frame pads the page by the chrome\'s height (the title bar\'s 18px and the toolbar\'s 30px, --kb-toolbar-height at the default 1280px window)').toBe(48);
   expect(compareBoard(board, left, bannerAndNav).map((m) => m.message)).toEqual([
     expect.stringMatching(/^banner: y is [\d.]+ in the build, [\d.]+ on the board \(more than 8px apart\)$/u),
     expect.stringMatching(/^nav: y is /u),
@@ -335,8 +336,9 @@ test('a snapshot of the build with the toolbar left in fails on the banner\'s po
   const out = await snapshotPage(page, bannerAndNav, 'build');
   expect(out.shots[0]!.box!.y).toBe(top);
   expect(compareBoard(board, out, bannerAndNav)).toEqual([]);
-  /* The rule is a real removal: the bar is not drawn. */
+  /* The rule is a real removal: neither bar is drawn. */
   expect(await page.locator('.kb-tb').isVisible()).toBe(false);
+  expect(await page.locator('.kb-titlebar').isVisible()).toBe(false);
 });
 
 test('a plain :root rule would lose to the frame\'s own :root:has(.kb-tb), so the rule\'s variable is important', async ({ page }) => {
@@ -349,7 +351,7 @@ test('a plain :root rule would lose to the frame\'s own :root:has(.kb-tb), so th
     sheet.replaceSync(css);
     document.adoptedStyleSheets = [sheet];
   }, TOOLBAR_OUT.replace(/ !important/gu, ''));
-  expect((await page.getByRole('banner', { name: 'Site' }).boundingBox())!.y - top, 'the padding survives a rule that is not important').toBe(30);
+  expect((await page.getByRole('banner', { name: 'Site' }).boundingBox())!.y - top, 'the padding survives a rule that is not important').toBe(48);
   await page.evaluate(() => { document.adoptedStyleSheets = []; });
   await snapshotPage(page, bannerAndNav, 'build');
   expect((await page.getByRole('banner', { name: 'Site' }).boundingBox())!.y).toBe(top);

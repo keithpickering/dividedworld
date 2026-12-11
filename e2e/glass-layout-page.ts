@@ -182,6 +182,9 @@ function contentWidth(el: Element): number {
 function blockOf(el: Element): BlockFact | null {
   const own = [...el.childNodes].filter((n): n is Text => n.nodeType === Node.TEXT_NODE && /\S/.test((n as Text).data));
   if (own.length === 0) return null;
+  /* The board's title bar's words (engine/ui/frame/TitleBar.tsx) are decorative text, `aria-hidden`, held to no ratio and no width (CLAUDE.md, "An accessible path costs what
+     the obstacle costs"): they repeat the page's title, which the tab and a screen reader give, and the bar clips a long one with an ellipsis on purpose, as a window's caption does. */
+  if (el.matches('.kb-titlebar-title')) return null;
   const s = getComputedStyle(el);
   if (s.display === 'inline' || s.display === 'contents') return null;
   if (!visible(el)) return null;
