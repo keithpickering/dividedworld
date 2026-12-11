@@ -71,12 +71,12 @@ const manifest: BoardManifest = {
     { id: 'menu-back', role: 'link', name: 'ESC BACK TO THE BOARD', buildName: 'Back to the board', within: 'menu', box: 'height' },
     /*
      * REVISED by the alerts design (docs/plans/2026-11-02-alerts-design.md, sections 4, 6 and 7; the menu as docs/research/2026-11-02-alerts/02-alerts.html draws it):
-     * the tabs are now Alerts, Vending Machine, My characters, Season, My log, Updates and Settings after Back, and Rankings is the Season
+     * the tabs are now Alerts, Market (the Vending Machine and the Trading Post), My characters, Season, My log, Guide, Updates and Settings after Back (the boards draw no Guide tab, so none is compared), and Rankings is the Season
      * tab's page. This board is a record of the earlier menu and is not edited, so the build's tabs sit further right than this board
      * draws them (the new menu sets its tabs 16px padded and spaced 1.5px, with Back 8px further left, to hold eight): Back and each tab are compared by their y and height and their type, not their x and width. The Season tab is this board's Rankings. The new menu
      * is held in full by e2e/boards/02-alerts.ts.
      */
-    { id: 'menu-vending', role: 'link', name: 'Vending Machine', within: 'menu', box: 'height' },
+    { id: 'menu-market', role: 'link', name: 'Market', within: 'menu', box: 'height' },
     { id: 'menu-characters', role: 'link', name: 'My characters', within: 'menu', box: 'height' },
     { id: 'menu-rankings', role: 'link', name: 'Rankings', buildName: 'Season', within: 'menu', box: 'height' },
     { id: 'menu-log', role: 'link', name: 'My log', within: 'menu', box: 'height' },

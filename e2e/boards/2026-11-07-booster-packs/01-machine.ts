@@ -32,12 +32,16 @@ const PACK = 'Buy Booster, 3.00 orbs, a pack of 5 postcards';
 
 const manifest: BoardManifest = {
   board: '2026-11-07-booster-packs/01-machine',
-  size: { width: 1440, height: 1080 },
+  size: { width: 1440, height: 1148 },
   build: { story: 'boards-booster-packs--machine' },
   press: [{ role: 'button', name: PACK }],
   landmarks: [
     { id: 'menu', role: 'navigation', name: 'Menu', type: false },
     { id: 'menu-back', role: 'link', name: 'ESC BACK TO THE BOARD', buildName: 'Back to the board', within: 'menu', box: 'height' },
+    /* The Market tab and the strip under the bar on its pages (docs/plans/2026-12-11-trading-post-look-design.md section 3): the board is redrawn with the strip (the bar is 153px, its first row 85 and the strip 68), and the page under it stands 68px lower. The links are held by their y and height, as board 07 holds them. */
+    { id: 'menu-market', role: 'link', name: 'Market', within: 'menu', box: 'height' },
+    { id: 'strip-vending', role: 'link', name: 'Vending Machine', within: 'menu', box: 'height' },
+    { id: 'strip-trading', role: 'link', name: 'Trading Post', within: 'menu', box: 'height' },
 
     /*
      * The spacing scale moved the machine (docs/plans/2026-12-03-glass-language-design.md section 10), each part by what is measured: the page's top room is the `xl` step, 32px where it was 36, so the head stands 4px
