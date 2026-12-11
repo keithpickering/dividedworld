@@ -228,6 +228,64 @@ describe('closing and following', () => {
     expect(control).toHaveFocus();
   });
 
+  test('✕ on a cue whose mark is inert tries the cover\'s controls in turn, skipping disabled, hidden and aria-hidden ones and ones that take no focus, then the row; the row\'s tabindex does not stay', async () => {
+    const w = world();
+    w.play('k1', w.second);
+    open(w);
+    const mark = await markOf(2, /^Card 1, 1 play/u);
+    await waitFor(() => expect(view.watched()).toHaveLength(1));
+    mark.focus = () => {};
+    const grid = mark.closest<HTMLElement>('[data-kb-post-row]')!;
+    const cover = document.createElement('div');
+    cover.className = 'kb-row-cover';
+    const control = (init: (b: HTMLButtonElement) => void) => { const b = document.createElement('button'); init(b); cover.append(b); return b; };
+    const disabled = control((b) => { b.disabled = true; });
+    const hidden = control((b) => { b.hidden = true; });
+    const ariaHidden = control((b) => { b.setAttribute('aria-hidden', 'true'); });
+    const stubborn = control((b) => { b.focus = () => {}; });
+    const good = control(() => {});
+    grid.append(cover);
+    view.show();
+    await showing(WORDS.k1);
+    screen.getByRole('button', { name: 'Close tip' }).focus();
+    await userEvent.keyboard('{Enter}');
+    expect(good).toHaveFocus();
+    for (const skipped of [disabled, hidden, ariaHidden, stubborn]) expect(skipped).not.toHaveFocus();
+  });
+
+  test('the row takes focus last, and its tabindex is gone again once focus leaves it (a tabindex it had before comes back)', async () => {
+    for (const before of [null, '0']) {
+      const w = world();
+      w.play('k1', w.second);
+      const { unmount } = open(w);
+      const mark = await markOf(2, /^Card 1, 1 play/u);
+      await waitFor(() => expect(view.watched()).toHaveLength(1));
+      mark.focus = () => {};
+      const grid = mark.closest<HTMLElement>('[data-kb-post-row]')!;
+      if (before !== null) grid.setAttribute('tabindex', before);
+      const cover = document.createElement('div');
+      cover.className = 'kb-row-cover';
+      const stubborn = document.createElement('button');
+      stubborn.focus = () => {};
+      cover.append(stubborn);
+      grid.append(cover);
+      view.show();
+      await showing(WORDS.k1);
+      screen.getByRole('button', { name: 'Close tip' }).focus();
+      await userEvent.keyboard('{Enter}');
+      expect(grid).toHaveFocus();
+      expect(grid).toHaveAttribute('tabindex', before ?? '-1');
+      const other = document.createElement('button');
+      document.body.append(other);
+      other.focus();
+      if (before === null) expect(grid).not.toHaveAttribute('tabindex');
+      else expect(grid).toHaveAttribute('tabindex', before);
+      other.remove();
+      unmount();
+      localStorage.clear();
+    }
+  });
+
   test('a write that fails leaves it hidden for the page, and the account as it was', async () => {
     const w = world();
     w.play('k1', w.second);

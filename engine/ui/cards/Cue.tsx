@@ -123,19 +123,30 @@ export function useCue(card: string, cue: CardUi['cue'], el: RefObject<HTMLEleme
     /* The cue goes with the press, so focus goes back to the mark it hangs beside. */
     const mark = el.current;
     mark?.focus();
-    /* A mark under a shut cover is inert and takes none: focus goes to the cover's own control, else to the post's row, so it does not fall to the page. */
-    if (mark && document.activeElement !== mark) {
-      const row = mark.closest<HTMLElement>('[data-kb-post-row]');
-      const target = row?.querySelector<HTMLElement>(':scope > .kb-row-cover :is(button, a[href], [tabindex]:not([tabindex="-1"]))') ?? row;
-      if (target) {
-        if (!target.matches('button, a[href], [tabindex]')) target.tabIndex = -1;
-        target.focus();
-      }
-    }
+    if (mark && document.activeElement !== mark) focusUnder(mark);
     page.close(card);
   }, [page, card, el]);
   const hide = useCallback(() => { page.hide(card); }, [page, card]);
   return { id: showing ? `${id}-cue` : null, close, hide };
+}
+
+/**
+ * A mark under a shut cover is inert and takes no focus: it goes to the first of the cover's own controls that takes it (not a disabled, hidden or aria-hidden one),
+ * else to the post's row, so it does not fall to the page. The tabindex that lets the row take it is given back when focus leaves.
+ */
+function focusUnder(mark: HTMLElement): void {
+  const row = mark.closest<HTMLElement>('[data-kb-post-row]');
+  if (!row) return;
+  for (const control of row.querySelectorAll<HTMLElement>(':scope > .kb-row-cover :is(button, a[href], [tabindex]:not([tabindex="-1"]))')) {
+    if (control.matches(':disabled') || control.closest('[hidden], [aria-hidden="true"]')) continue;
+    control.focus();
+    if (document.activeElement === control) return;
+  }
+  if (!row.hasAttribute('tabindex')) {
+    row.tabIndex = -1;
+    row.addEventListener('blur', () => row.removeAttribute('tabindex'), { once: true });
+  }
+  row.focus();
 }
 
 /** Where the cue stands against its mark, and how far it is from the strip's right edge. */
@@ -197,11 +208,11 @@ export function PlacedCue({ mark, ...cue }: Omit<CueProps, 'side' | 'over' | 'bo
     const strip = m?.parentElement;
     const row = strip?.closest('header, .kb-fold-bar');
     if (!el || !strip || !m || !row) return;
-    strip.append(slot);
-    /* Where the slot stands: in the strip, or in the post's row (right after the row's header where the header is one of its children). Focus on a thing inside it survives the move. */
+    m.after(slot);
+    /* Where the slot stands: in the strip right after its own mark (the Tab order is the mark, its ✕, then the strip's next mark), or in the post's row (right after the row's header where the header is one of its children). Focus on a thing inside it survives the move. */
     const seat = (host: HTMLElement | null) => {
       const focused = slot.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
-      if (host === null) { if (slot.parentElement !== strip) strip.append(slot); }
+      if (host === null) { if (m.nextElementSibling !== slot) m.after(slot); }
       else if (row.parentElement === host) { if (row.nextElementSibling !== slot) row.after(slot); }
       else if (slot.parentElement !== host) host.append(slot);
       if (focused && document.activeElement !== focused) focused.focus();

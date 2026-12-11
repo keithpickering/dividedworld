@@ -370,3 +370,36 @@ describe('a mark under a cover', () => {
     expect(cue().dataset.kbShown).toBe('');
   });
 });
+
+describe('the cue\'s place in the Tab order', () => {
+  test('beside its own mark, not at the end of the strip: with marks A, B and C the order is A, its ✕, B, C, uncovered or over a cover', () => {
+    const mark = createRef<HTMLElement>();
+    const view = render(
+      <article data-rect="[0,800]" data-kb-post-row="">
+        <header className="kb-act-meta">
+          <time data-rect="[10,150]" />
+          <span className="kb-marks-anchor">
+            <span className="kb-marks" data-rect="[560,700]">
+              <button type="button" className="kb-mark" id="a" ref={mark as RefObject<HTMLButtonElement>} data-rect="[600,624]" />
+              <button type="button" className="kb-mark" id="b" data-rect="[630,654]" />
+              <button type="button" className="kb-mark" id="c" data-rect="[660,684]" />
+              <PlacedCue id="w" words="Words" gesture="tap" onClose={() => {}} mark={mark} />
+            </span>
+          </span>
+        </header>
+      </article>,
+    );
+    const order = () => [...view.container.querySelectorAll('.kb-mark, .kb-cue-close')].map((e) => e.id || e.className);
+    expect(order()).toEqual(['a', 'kb-cue-close', 'b', 'c']);
+    const cover = document.createElement('div');
+    (document as { elementFromPoint?: unknown }).elementFromPoint = vi.fn(() => cover);
+    view.container.querySelector('article')!.append(cover);
+    view.container.querySelector<HTMLElement>('.kb-cue')!.dataset.width = '200';
+    act(() => { window.dispatchEvent(new Event('resize')); });
+    expect(view.container.querySelector<HTMLElement>('.kb-cue')!.dataset.kbOver).toBe('');
+    (document as { elementFromPoint?: unknown }).elementFromPoint = vi.fn(() => mark.current);
+    act(() => { window.dispatchEvent(new Event('resize')); });
+    expect(view.container.querySelector<HTMLElement>('.kb-cue')!.dataset.kbOver).toBeUndefined();
+    expect(order()).toEqual(['a', 'kb-cue-close', 'b', 'c']);
+  });
+});
