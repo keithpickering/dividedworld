@@ -305,6 +305,9 @@
 }
 
 .kb-roster-rank {
+  /* A long word (Enhancement) at 200% text is wider than the phone's 160px card holds: it breaks inside the card, which clips what passes its edge. */
+  max-width: 100%;
+  overflow-wrap: anywhere;
   font-size: var(--kb-glass-type-body-size);
   line-height: var(--kb-glass-leading-snug);
   color: var(--kb-glass-text-2);
