@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { settled } from './settled.ts';
 import type { Fake } from '../engine/ui/data/fake.ts';
 import type { PreferencesPatch } from '../engine/ui/data/api.ts';
 
@@ -63,6 +64,9 @@ async function linesOffGround(page: Page): Promise<string[]> {
 /**
  * Every line of text cut off: past the window's sides, or past an ancestor that clips it. The menu bar's tab strip is left out only where it scrolls sideways
  * by design (the one-column layout, shell.css, overflow auto), where with the Alerts and Updates tabs it is wider than a 1280px window at 200% text.
+ * Text meant for a screen reader alone is left out too: `.kb-visually-hidden`, and any box drawn as it is drawn (`clip-path: inset(50%)`, which clips the
+ * box to nothing), such as It's Curtains' label, the curtain's name for a reader who does not see the cloth (its-curtains/curtains.css). It is not cut off:
+ * it is not drawn at all, by design. Such a label once read as cut whenever the curtain's effect had loaded before the check ran (#1541).
  */
 async function clipped(page: Page): Promise<string[]> {
   return page.evaluate(async () => {
@@ -74,6 +78,9 @@ async function clipped(page: Page): Promise<string[]> {
       const text = n.textContent?.trim();
       const el = n.parentElement;
       if (!text || !el || el.closest('[aria-hidden="true"], .kb-visually-hidden, script, style, option, [hidden]')) continue;
+      let unseen = false;
+      for (let a: Element | null = el; a && a !== document.body; a = a.parentElement) if (getComputedStyle(a).clipPath === 'inset(50%)') { unseen = true; break; }
+      if (unseen) continue;
       /* The menu's tab strip is left out only where it scrolls on its own (the one-column layout's, overflow auto); on the desk layout it is checked like any text. */
       const strip = el.closest('.kb-glass-menu-list');
       if (strip && ['auto', 'scroll'].includes(getComputedStyle(strip).overflowX)) continue;
@@ -224,6 +231,7 @@ test.describe('200% text at 1280px wide', () => {
       expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe('32px');
       /* From 150% up the glass is the Phone board's one column, however wide the window. */
       await expect(page.locator('html')).toHaveAttribute('data-kb-layout', 'phone');
+      await settled(page, { loops: true });
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
       expect(await clipped(page)).toEqual([]);
     });
@@ -242,6 +250,8 @@ test.describe('200% text at 1280px wide', () => {
       /* Signed out no account's text size applies; it is set on the root as Settings sets it. */
       await page.evaluate(() => document.documentElement.setAttribute('data-kb-text-size', '200'));
       await expect(page.locator('html')).toHaveAttribute('data-kb-layout', 'phone');
+      /* The posts' effects load on first use: the check reads the page once they have landed (a post's content area says data-kb-settling until then), not whatever had loaded by chance. */
+      await settled(page, { loops: true });
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
       expect(await clipped(page)).toEqual([]);
     });
@@ -257,6 +267,24 @@ test.describe('the clipped-text check and the menu\'s tab strip', () => {
     await expect(page.locator('html')).toHaveAttribute('data-kb-layout', 'main');
     await page.evaluate(() => { const l = document.querySelector<HTMLElement>('.kb-glass-menu-list')!; l.style.cssText += ';width:200px;overflow:hidden;flex-wrap:nowrap'; });
     expect((await clipped(page)).length).toBeGreaterThan(0);
+  });
+
+  test('a label drawn for a screen reader alone (clipped to nothing) is not reported; the same box that only hides its overflow is', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await prefer(page, '/settings', {});
+    await expect(ready(page, true)).toBeVisible();
+    const plant = (css: string) => page.evaluate((style) => {
+      document.querySelector('[data-planted]')?.remove();
+      const box = document.createElement('span');
+      box.setAttribute('data-planted', '');
+      box.style.cssText = style;
+      box.textContent = 'A label planted for the check';
+      document.querySelector('.kb-glass-page')!.append(box);
+    }, css);
+    await plant('position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap');
+    expect(await clipped(page)).toEqual([]);
+    await plant('position:absolute;width:1px;height:1px;overflow:hidden;white-space:nowrap');
+    expect(await clipped(page)).toEqual(['A label planted for the check: cut by a box that clips it']);
   });
 
   test('a one-column strip that scrolls on its own, wider than the window, reports nothing', async ({ page }) => {
