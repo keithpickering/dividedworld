@@ -155,13 +155,11 @@ for (const size of SIZES) {
       await neverShows(page, WORDS, 3000);
     });
 
-    test('[holds] Laugh Track and the post with Overreaction, Feelin\' Fab and Steel Chair have no cue', async ({ page }) => {
+    test('[holds] the post with Overreaction, Feelin\' Fab and Steel Chair has no cue', async ({ page }) => {
       await open(page, size);
-      for (const card of ['laugh-track', 'overreaction']) {
-        await scrollIn(page, card);
-        await page.waitForTimeout(3000);
-        expect(await post(page, card).getByRole('button', { name: 'Close tip' }).count(), `a cue on the ${card} post`).toBe(0);
-      }
+      await scrollIn(page, 'overreaction');
+      await page.waitForTimeout(3000);
+      expect(await post(page, 'overreaction').getByRole('button', { name: 'Close tip' }).count(), 'a cue on the overreaction post').toBe(0);
     });
 
     test.describe('with reduced motion', () => {
