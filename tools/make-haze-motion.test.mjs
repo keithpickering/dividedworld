@@ -268,6 +268,7 @@ describe('the encoders', () => {
   const HEALTHY = "let n = 0; process.stdin.on('data', (c) => { n += c.length; }); process.stdin.on('end', () => { require('node:fs').writeFileSync(process.argv[1], String(n)); process.exit(0); });";
   const DYING = "process.stdin.once('data', () => process.exit(1));";
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'encoders-'));
+  after(() => fs.rmSync(tmp, { recursive: true, force: true }));
   const spec = (file, script) => ({ file, args: [...run(script), path.join(tmp, file)] });
   const frame = Buffer.alloc(65536, 1);
 

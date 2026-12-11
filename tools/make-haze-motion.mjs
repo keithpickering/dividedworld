@@ -33,7 +33,7 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromium } from '@playwright/test';
 import { ENGINE_SOURCES, HAZE_DIR, alphaCap, layersOf, maskFile, sha256, sourceSlices } from './haze-assets.mjs';
 import { BUDGET_BYTES, CODECS, LOOP, LOOP_CLASSES, calmFor, diffStats, frameCount, frameTime, layersHash, lightRows, motionRecord, movingDrawSource, packFrame, packLayout, resizeBand } from './haze-motion.mjs';
@@ -299,7 +299,7 @@ async function main() {
 }
 
 /* Run as the tool, not when a test imports its pieces. */
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(process.argv[1])) {
   try {
     await main();
   } catch (e) {
