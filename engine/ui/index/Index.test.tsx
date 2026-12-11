@@ -308,16 +308,30 @@ describe('the index rows\' units and last post (list-rows plan, Task 1)', () => 
       const mine = fake.seed.character(me, 'Mine', 'face', { at: T0 });
       fake.signInAs(me);
       const env: LoadEnv = { api: fake, signedIn: () => true, postsPerPage: () => 20, effects: [] };
-      const routes: readonly Route[] = [{ path: '/', load: () => loadIndex(env), render: (_, doc) => <IndexScreen doc={doc as ScreenDoc<IndexPage>} /> }];
+      /* The test waits on what the screen does, never on a clock (#1368): its subscription, and the router's second read of the index. */
+      let reads = 0;
+      let reread: () => void = () => {};
+      const readAgain = new Promise<void>((r) => { reread = r; });
+      const routes: readonly Route[] = [{ path: '/', load: async () => { const doc = await loadIndex(env); if (++reads === 2) reread(); return doc; }, render: (_, doc) => <IndexScreen doc={doc as ScreenDoc<IndexPage>} /> }];
+      let heard: () => void = () => {};
+      const subscribed = new Promise<void>((r) => { heard = r; });
+      const subscribe = fake.subscribeIndex.bind(fake);
+      fake.subscribeIndex = (l) => { heard(); return subscribe(l); };
       renderIn(fake, <Routes routes={routes} />);
       await screen.findByRole('link', { name: 'General' });
       expect(screen.queryByRole('link', { name: 'Third' })).toBeNull();
+      /* findBy resolves on the frame that drew the page, and the subscription is a passive effect, which runs a task later when React's scheduler
+         yields (on a loaded machine): a summary sent before it had no listener and was lost. */
+      await act(async () => { await subscribed; });
       await act(async () => {
         fake.seed.board('third', 'Third');
         await fake.startThread('third', mine, 'Hello', 'z');
-        await new Promise((r) => setTimeout(r, 20));
+        await readAgain;
+        /* The router lands the read in the microtasks after it; one turn of the task queue lets them run inside act. */
+        await new Promise((r) => setTimeout(r, 0));
       });
-      expect(await screen.findByRole('link', { name: 'Third' })).toBeInTheDocument();
+      expect(reads).toBe(2);
+      expect(screen.getByRole('link', { name: 'Third' })).toBeInTheDocument();
     });
 
     test('a Last-post character the page does not know is read once, however many posts it makes, and its name shown', async () => {
