@@ -1,5 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { TitleBar, type TitleBarProps } from './TitleBar.tsx';
 
 afterEach(() => { cleanup(); document.head.innerHTML = ''; });
@@ -164,5 +166,16 @@ describe('TitleBar', () => {
   test('no icon is drawn when the document has none', () => {
     const { container } = bar();
     expect(container.querySelector('img')).toBeNull();
+  });
+});
+
+describe('titlebar.css', () => {
+  const sheet = readFileSync(join(process.cwd(), 'engine/ui/frame/titlebar.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '');
+  test('paints the gray face around the strip: background-color takes the last layer\'s clip, and a content-box clip would leave the padding transparent', () => {
+    const rule = /\.kb-titlebar\s*\{([^}]*)\}/u.exec(sheet)![1]!;
+    expect(rule).toMatch(/background-color:\s*var\(--kb-meter-face\)/u);
+    const clip = /background-clip:\s*([^;]+);/u.exec(rule)?.[1]?.split(',').map((v) => v.trim()) ?? ['border-box'];
+    expect(clip.at(-1)).not.toBe('content-box');
+    expect(clip[0]).toBe('content-box');
   });
 });

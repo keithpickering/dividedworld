@@ -25,15 +25,17 @@
   font: bold var(--kb-size-chrome)/1 var(--kb-font-chrome);
   color-scheme: light;
   user-select: none;
-  /* The gradient is the strip inside the bevel, painted on the row itself. */
-  background-image: linear-gradient(to right, var(--kb-titlebar-from, var(--kb-titlebar-default-from)), var(--kb-titlebar-to, var(--kb-titlebar-default-to)));
-  background-origin: content-box;
-  background-clip: content-box;
+  /* The gradient is the strip inside the bevel, painted on the row itself and clipped to its content box. The face is a layer of its own,
+     clipped to the padding box: background-color takes the last layer's clip, so a single content-box clip would leave the padding
+     around the strip transparent. */
+  background-image: linear-gradient(to right, var(--kb-titlebar-from, var(--kb-titlebar-default-from)), var(--kb-titlebar-to, var(--kb-titlebar-default-to))), none;
+  background-origin: content-box, padding-box;
+  background-clip: content-box, padding-box;
   --kb-titlebar-words: var(--kb-tb-white);
 }
 .kb-titlebar * { box-sizing: border-box; }
 .kb-titlebar[data-kb-active='false'] {
-  background-image: linear-gradient(to right, var(--kb-titlebar-idle-from), var(--kb-titlebar-idle-to));
+  background-image: linear-gradient(to right, var(--kb-titlebar-idle-from), var(--kb-titlebar-idle-to)), none;
   --kb-titlebar-words: var(--kb-titlebar-idle-words);
 }
 /* The strip inside the bevel is the bar's height less its 1px top border and its 1px padding above and below: 15px at the default size. The icon is 0.875rem so it sits clear of the bevel at any text size. */
