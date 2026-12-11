@@ -375,6 +375,14 @@ test.describe('a reader', () => {
       expect(await page.evaluate(() => window.scrollY), 'the touch scroll moved the page').toBeGreaterThan(500);
       await page.waitForTimeout(1000);
       expect(await heardPlaces(page), 'a scroll by touch').toEqual([]);
+      /* A swipe can leave a fling that runs on for most of a second, and a tap during a fling only stops it: the browser sends no click.
+         So the page is let come to rest, no scroll for 300ms, before the cue is placed and tapped. */
+      await page.evaluate(() => new Promise<void>((done) => {
+        let still: ReturnType<typeof setTimeout>;
+        const rest = () => { clearTimeout(still); still = setTimeout(() => { window.removeEventListener('scroll', rest); done(); }, 300); };
+        window.addEventListener('scroll', rest);
+        rest();
+      }));
       const at = await placeCenter(page, 0);
       await expect.poll(() => page.evaluate((a) => document.elementFromPoint(a.x, a.y)?.closest('.dw-lt-cue') !== null, at), { timeout: 4000, message: 'the cue is what stands at the tap' }).toBe(true);
       await page.touchscreen.tap(at.x, at.y);
