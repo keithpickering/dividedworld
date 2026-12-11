@@ -160,6 +160,11 @@ describe('the machine as the Vending board draws it', () => {
     expect(plate).toHaveAttribute('aria-hidden', 'true');
     expect(plate).toHaveAttribute('data-kb-art');
     expect(plate.getAttribute('data-code')).toBe('A1 · 1.00');
+    expect(plate.querySelector('s, .kb-vending-slot-now')).toBeNull();
+    /* The plate's ink is the card's own at rest (the stylesheet swaps it for the lit ink), written beside the instance's own `--kb-card-ink`. */
+    const cell = slot.closest<HTMLElement>('.kb-vending-cell')!;
+    expect(cell.style.getPropertyValue('--kb-slot-ink')).toBe('#03141a');
+    expect(cell.style.getPropertyValue('--kb-card-ink')).toBe('#03141a');
     /* The plate's reach: a pointer anywhere on the slot is a pointer on the plate. */
     expect(plate.querySelector('.kb-vending-slot-hit')).toHaveAttribute('aria-hidden', 'true');
     /* The slot's name stays the card's own, with no word of the plate in it. */
@@ -183,6 +188,13 @@ describe('the machine as the Vending board draws it', () => {
     expect(buy).toHaveAttribute('data-kb-over');
     expect(screen.getByRole('link', { name: /^Your hand/ })).not.toHaveAttribute('data-kb-over');
     /* The pack opening's Turn all and Close stand on the stage's own ground, with no art under them at either size (measured): they say nothing. */
+  });
+
+  test('a pack\'s cell is marked as a pack, and a card\'s is not', async () => {
+    openStocked(stockedWorld(562));
+    const pack = (await screen.findByRole('button', { name: BOOSTER })).closest('.kb-vending-cell')!;
+    expect(pack.getAttribute('data-kb-pack')).toBe('');
+    expect(screen.getByRole('button', { name: /^Buy Stick Around, / }).closest('.kb-vending-cell')).not.toHaveAttribute('data-kb-pack');
   });
 
   test('Try again stands in the machine\'s front, over its body, and says so', async () => {
@@ -748,6 +760,13 @@ describe('the machine\'s slots, from the machine', () => {
     expect(slot).not.toHaveAttribute('aria-pressed', 'true');
     /* Its info is still there: what the card is can be read. */
     expect(screen.getByRole('button', { name: 'About Stick Around' })).toBeInTheDocument();
+    /* A slot that cannot be picked lights nothing: no lit host, and a plate that is a chip, not a lit plate with a reach. Its stripe says it is sold out. */
+    expect(slot.className).toBe('kb-vending-slot');
+    const plate = slot.querySelector('.kb-vending-slot-code')!;
+    expect(plate.className).toBe('kb-vending-slot-code');
+    expect(plate).toHaveAttribute('data-code', 'Sold out');
+    expect(plate.querySelector('.kb-vending-slot-hit')).toBeNull();
+    expect(slot.querySelector('.kb-vending-stripe')).toHaveAttribute('data-kb-stripe', 'Sold out');
   });
 
   test('a price the Boss moved shows the admin\'s price struck through beside the new one, and the slot\'s name says it was marked up', async () => {
@@ -760,6 +779,14 @@ describe('the machine\'s slots, from the machine', () => {
     expect(shelf.querySelector('s')).toHaveAttribute('data-kb-text', '1.50');
     expect(shelf.querySelector('.kb-vending-slot-now')).toHaveAttribute('data-kb-text', '2.25');
     expect(slot.querySelector('.kb-vending-shelf')).toHaveTextContent(/^$/u);
+    /* The plate prints the code and leaves the prices to its two spans; it is still a lit plate, with its reach. */
+    const plate = slot.querySelector('.kb-vending-slot-code')!;
+    expect(plate.getAttribute('data-code')).toMatch(/^[A-Z]\d · $/u);
+    expect(plate).toHaveClass('kb-glass-lit');
+    expect(plate.querySelector('.kb-vending-slot-hit')).not.toBeNull();
+    const ink = slot.closest<HTMLElement>('.kb-vending-cell')!.style;
+    expect(ink.getPropertyValue('--kb-slot-ink')).not.toBe('');
+    expect(ink.getPropertyValue('--kb-slot-ink')).toBe(ink.getPropertyValue('--kb-card-ink'));
   });
 
   test('a pulled slot reads the move\'s words: on the slot, and in the Boss\'s moves beside the machine, with its way out and how far it is', async () => {
@@ -771,7 +798,9 @@ describe('the machine\'s slots, from the machine', () => {
         demand: { kind: 'distinctCharactersOnBoard', params: { board: board!.id, count: 12 } }, progress: { done: 7, of: 12, met: false, checkedAt: '2026-11-07T10:00:00Z' } },
     });
     openStocked(fake);
-    expect(await screen.findByRole('button', { name: 'Whoops!, sold out: pulled by the Boss until Nov 9' })).toHaveAttribute('aria-disabled', 'true');
+    const pulled = await screen.findByRole('button', { name: 'Whoops!, sold out: pulled by the Boss until Nov 9' });
+    expect(pulled).toHaveAttribute('aria-disabled', 'true');
+    expect(pulled.querySelector('.kb-vending-stripe')).toHaveAttribute('data-kb-stripe', 'Pulled');
     const moves = await screen.findByRole('region', { name: 'The Boss\'s moves' });
     expect(moves).toHaveTextContent(`Whoops! is pulled until Nov 9, or sooner if its demand is met: 12 different characters to post in ${board!.name} (7 of 12 so far). It still comes in Boosters.`);
   });
