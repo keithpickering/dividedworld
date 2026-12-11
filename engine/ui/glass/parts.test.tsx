@@ -793,6 +793,11 @@ describe('the busy button', () => {
     expect(onClick).not.toHaveBeenCalled();
   });
 
+  test('a button\'s spinner animates only while the button is busy: an idle one is hidden, and its four moving bars would each hold a compositor layer', () => {
+    const decls = declsOf(sheet('parts.css'), ".kb-glass-button:not([aria-busy='true']) .kb-spinner > i");
+    expect(decls['animation']).toBe('none');
+  });
+
   test('a button at rest has no aria-busy and a press lands', () => {
     const onClick = vi.fn();
     renderInWorld(<GlassButton onClick={onClick}>Send it</GlassButton>);

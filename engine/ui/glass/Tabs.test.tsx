@@ -439,6 +439,17 @@ describe('the tabs\' drawing (tabs.css)', () => {
     expect(solid['backdrop-filter']).toBe('none');
   });
 
+  test('a tab inside a dialog, or under the held haze, does not blur: blurs never nest, as the buttons\' do not (#1505)', () => {
+    const base = sheet('base.css');
+    const none = (selector: string) => expect(declsOf(base, selector)['backdrop-filter'], selector).toBe('none');
+    none('.kb-glass-dialog .kb-glass-tab');
+    none(":root[data-kb-smoke-held] .kb-glass-page .kb-glass-tab");
+  });
+
+  test('a tab\'s spinner animates only while the tab is busy, so an idle one holds no compositor layers', () => {
+    expect(declsOf(css, ".kb-glass-tab:not([aria-busy='true']) .kb-spinner > i")['animation']).toBe('none');
+  });
+
   test('a tab takes the lit state from parts.css and writes no lit rule of its own', () => {
     expect(css).not.toMatch(/:(?:hover|focus-visible|active)/u);
     expect(css).not.toMatch(/--kb-light-/u);

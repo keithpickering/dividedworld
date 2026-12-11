@@ -166,6 +166,8 @@
 .kb-glass-tab[aria-busy='true'] { cursor: progress; }
 .kb-glass-tab[aria-busy='true'] .kb-glass-label { opacity: 0; }
 .kb-glass-tab[aria-busy='true'] .kb-spinner { opacity: 1; }
+/* An idle spinner is hidden, and its four moving bars would each hold a compositor layer for as long as the page stands (the Turn modal's budget, e2e/modal-layers.spec.ts): it moves only while busy. */
+.kb-glass-tab:not([aria-busy='true']) .kb-spinner > i { animation: none; }
 :root[data-kb-motion='reduce'] .kb-glass-tab .kb-glass-label,
 :root[data-kb-motion='reduce'] .kb-glass-tab .kb-spinner { transition: none; }
 @media (prefers-reduced-motion: reduce) {

@@ -415,8 +415,10 @@
  */
 .kb-glass-dialog .kb-glass-pane > .kb-glass-pane-face,
 .kb-glass-dialog .kb-glass-button,
+.kb-glass-dialog .kb-glass-tab,
 :root[data-kb-smoke-held] .kb-glass-page .kb-glass-pane-face,
-:root[data-kb-smoke-held] .kb-glass-page .kb-glass-button {
+:root[data-kb-smoke-held] .kb-glass-page .kb-glass-button,
+:root[data-kb-smoke-held] .kb-glass-page .kb-glass-tab {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
