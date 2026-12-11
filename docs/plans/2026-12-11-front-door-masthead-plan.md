@@ -45,9 +45,10 @@ The fourth row holds on main, where the art's clear alone is counted; the last h
 clear set, each word's bottom is at or above the foot less 1px (the border) less the larger clear. With neither set the
 banner is as on main.
 
-Acceptance: `e2e/front-door-masthead.acceptance.spec.ts`; and by eye: the owner opens the front door on a phone (or at
-390px) in Fan Site and Midnight (`/?theme=fan-site`, `/?theme=midnight`, signed out) and sees the name above the scene,
-with Fan Site's toy clear of it.
+Acceptance: `e2e/front-door-masthead.acceptance.spec.ts`
+
+The owner also checks by eye: the front door on a phone (or at 390px) in Fan Site and Midnight, signed out, with the
+name above the scene and Fan Site's toy clear of it.
 
 ## Task 2. The logo is text on the page it would link to
 
@@ -64,7 +65,8 @@ Boundary: web/src/App.tsx, engine/ui/data/fake.ts, instances/divided-world/index
 
 Spec: `<App api={fake} />`, the address set by `window.history.pushState` before the render, the fake built with
 `createFake({ instance, settings: fallbackSettings })`. Signed in is the fake after `seedDemo(fake)`; signed out is a
-fake never signed in. The logo is the element with class `kb-logo` inside the `banner` landmark.
+fake never signed in. The logo is the element with class `kb-logo` inside the `banner` landmark that holds one (each Act's header is a
+`banner` in jsdom too).
 
 | session | address | the logo |
 | --- | --- | --- |
