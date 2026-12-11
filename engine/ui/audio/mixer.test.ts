@@ -222,6 +222,31 @@ describe('mixer', () => {
     assert.ok(ctx.resume.mock.callCount() > 0);
   });
 
+  it('1a. unlocked() is false until the first unlock, and onUnlock tells each listener once, at the first unlock only', async () => {
+    const m = make();
+    const told: string[] = [];
+    m.onUnlock(() => told.push('a'));
+    const stopped = m.onUnlock(() => told.push('b'));
+    stopped();
+    assert.equal(m.unlocked(), false);
+    assert.deepEqual(told, []);
+    await m.unlock();
+    assert.equal(m.unlocked(), true);
+    assert.deepEqual(told, ['a']);
+    await m.unlock();
+    assert.deepEqual(told, ['a']);
+  });
+
+  it('1a. a listener added after the unlock is not told, and a throwing listener does not keep the others from hearing', async () => {
+    const m = make();
+    const told: string[] = [];
+    m.onUnlock(() => { throw new Error('a listener that fails'); });
+    m.onUnlock(() => told.push('second'));
+    await m.unlock();
+    m.onUnlock(() => told.push('late'));
+    assert.deepEqual(told, ['second']);
+  });
+
   it('1b. a loop asked before the unlock makes no context and no source, and starts at the unlock', async () => {
     const m = make();
     m.setBus('game', { on: true, volume: 100 });
