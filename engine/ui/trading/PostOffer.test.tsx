@@ -119,7 +119,7 @@ describe('a count that is not a whole number', () => {
     await userEvent.selectOptions(within(d).getByRole('combobox', { name: 'Item, line 1' }), 'Stick Around');
     expect(count).toHaveValue(1.5);
     expect(post(d)).toHaveAttribute('aria-disabled', 'true');
-    expect(post(d)).toHaveAccessibleDescription('Counts are whole numbers: you typed 1.5 for Whoops!.');
+    expect(post(d)).toHaveAccessibleDescription('For Whoops!, counts are whole numbers; you typed 1.5.');
   });
 });
 
