@@ -98,14 +98,14 @@ describe('Settings on the glass\'s parts (the glass screens plan, Task 4)', () =
     expect(document.querySelector('.kb-acct-seg, .kb-acct-seg-face, .kb-acct-seg-option')).toBeNull();
   });
 
-  test('no stylesheet of the engine\'s UI or the instances still names the old skewed segment\'s classes', () => {
+  test('no stylesheet of the engine\'s UI still names the old skewed segment\'s classes (the instances\' are read in web/, across the boundary)', () => {
     const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
     const sheets = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
       const at = path.join(dir, e.name);
       if (e.isDirectory()) return e.name === 'node_modules' ? [] : sheets(at);
       return e.name.endsWith('.css') ? [at] : [];
     });
-    const all = [...sheets(path.join(root, 'engine', 'ui')), ...sheets(path.join(root, 'instances'))];
+    const all = sheets(path.join(root, 'engine', 'ui'));
     expect(all.length).toBeGreaterThan(20);
     const naming = all.filter((f) => /\.kb-acct-seg/u.test(fs.readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '')));
     expect(naming.map((f) => path.relative(root, f))).toEqual([]);
