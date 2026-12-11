@@ -133,7 +133,9 @@ describe('Settings, as board 11 draws it', () => {
     const board = '/settings?section=board';
     beforeEach(() => { document.documentElement.style.setProperty('--kb-titlebar-default-from', '#000080'); document.documentElement.style.setProperty('--kb-titlebar-default-to', '#1084d0'); });
     afterEach(() => { document.documentElement.style.removeProperty('--kb-titlebar-default-from'); document.documentElement.style.removeProperty('--kb-titlebar-default-to'); });
-    const fieldset = async () => screen.findByRole('group', { name: 'Title bar' });
+    /* findBy resolves outside act, before the row's passive effects have run, and the color fields save from native `change` listeners those
+       effects add: flush them, so a change fired next has a listener to reach. */
+    const fieldset = async () => { const set = await screen.findByRole('group', { name: 'Title bar' }); await act(async () => {}); return set; };
 
     test('is a fieldset after the mode, with its sentence, two color fields at the default colors, a preview and a spent default button', async () => {
       open(world().fake, board);
