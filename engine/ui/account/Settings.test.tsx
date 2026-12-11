@@ -349,11 +349,11 @@ describe('Settings, as board 11 draws it', () => {
     await w.fake.seeTip('grid');
     open(w.fake);
     const tips = await screen.findByRole('switch', { name: 'Tips' });
-    await userEvent.click(tips);
+    await userEvent.click(tips.closest('label')!);
     await waitFor(async () => expect(await w.fake.preferences()).toMatchObject({ tips: 'off', tipsSeen: ['grid'] }));
     expect(tips).not.toBeChecked();
     await waitFor(() => expect(saveNote()).toHaveTextContent('Saved to your account.'));
-    await userEvent.click(tips);
+    await userEvent.click(tips.closest('label')!);
     await waitFor(async () => expect(await w.fake.preferences()).toMatchObject({ tips: 'on', tipsSeen: ['grid'] }));
   });
 
@@ -379,7 +379,7 @@ describe('Settings, as board 11 draws it', () => {
     w.fake.skipTips = async () => ({ ok: false, error: 'try again later' });
     open(w.fake);
     const tips = await screen.findByRole('switch', { name: 'Tips' });
-    await userEvent.click(tips);
+    await userEvent.click(tips.closest('label')!);
     expect(await screen.findByRole('alert')).toHaveTextContent('Try again later');
     w.fake.restoreTips = async () => ({ ok: false, error: 'not now' });
     await userEvent.click(screen.getByRole('button', { name: 'Show tips again' }));
@@ -393,9 +393,9 @@ describe('Settings, as board 11 draws it', () => {
     w.fake.skipTips = () => new Promise((resolve) => { held.push({ settle: () => resolve(skip()) }); });
     open(w.fake);
     const tips = await screen.findByRole('switch', { name: 'Tips' });
-    await userEvent.click(tips);
+    await userEvent.click(tips.closest('label')!);
     expect(tips).not.toBeChecked();
-    await userEvent.click(tips);
+    await userEvent.click(tips.closest('label')!);
     held[0]!.settle();
     await waitFor(async () => expect(await w.fake.preferences()).toMatchObject({ tips: 'on' }));
   });
@@ -652,11 +652,11 @@ describe('Settings › Notifications', () => {
     const w = world();
     renderIn(w.fake, <LoadedSettings />, { path: at, settings: { toastDefaults: ['quote'] } });
     await screen.findByRole('switch', { name: 'Hints' });
-    await userEvent.click(kindSwitch('Hints'));
+    await userEvent.click(kindSwitch('Hints').closest('label')!);
     expect(kindSwitch('Hints')).toBeChecked();
     await waitFor(async () => expect((await w.fake.preferences()).toasts).toEqual(['quote', 'hint']));
     expect(await screen.findByText('Saved to your account.')).toBeInTheDocument();
-    await userEvent.click(kindSwitch('Quotes'));
+    await userEvent.click(kindSwitch('Quotes').closest('label')!);
     await waitFor(async () => expect((await w.fake.preferences()).toasts).toEqual(['hint']));
     cleanup();
     renderIn(w.fake, <LoadedSettings />, { path: at, settings: { toastDefaults: ['quote'] } });
@@ -670,7 +670,7 @@ describe('Settings › Notifications', () => {
     const w = world();
     renderIn(w.fake, <LoadedSettings />, { path: at, settings: { toastDefaults: ['quote'] } });
     await screen.findByRole('switch', { name: 'Quotes' });
-    await userEvent.click(kindSwitch('Quotes'));
+    await userEvent.click(kindSwitch('Quotes').closest('label')!);
     await waitFor(async () => expect((await w.fake.preferences()).toasts).toEqual([]));
     expect(screen.getAllByRole('switch').every((el) => !(el as HTMLInputElement).checked)).toBe(true);
   });
@@ -680,7 +680,7 @@ describe('Settings › Notifications', () => {
     renderIn(w.fake, <LoadedSettings />, { path: at, settings: { toastDefaults: ['quote'] } });
     await screen.findByRole('switch', { name: 'Hints' });
     expect(reset()).toHaveAttribute('aria-disabled', 'true');
-    await userEvent.click(kindSwitch('Hints'));
+    await userEvent.click(kindSwitch('Hints').closest('label')!);
     await waitFor(async () => expect((await w.fake.preferences()).toasts).toEqual(['quote', 'hint']));
     expect(reset()).toHaveAttribute('aria-disabled', 'false');
     await userEvent.click(reset());
@@ -697,7 +697,7 @@ describe('Settings › Notifications', () => {
     w.fake.setPreferences = async (p: PreferencesPatch): Promise<Answer<Preferences>> => (p.toasts !== undefined ? { ok: false, error: 'not a kind of alert: hint' } : real(p));
     renderIn(w.fake, <LoadedSettings />, { path: at, settings: { toastDefaults: ['quote'] } });
     await screen.findByRole('switch', { name: 'Hints' });
-    await userEvent.click(kindSwitch('Hints'));
+    await userEvent.click(kindSwitch('Hints').closest('label')!);
     expect(await screen.findByRole('alert')).toHaveTextContent('Not a kind of alert: hint');
     expect(kindSwitch('Hints')).not.toBeChecked();
   });
@@ -727,7 +727,7 @@ describe('Settings › Notifications', () => {
     const w = world();
     renderIn(w.fake, <LoadedSettings />, { path: at, settings: { toastDefaults: ['quote'] } });
     await screen.findByRole('switch', { name: 'Hints' });
-    await userEvent.click(kindSwitch('Hints'));
+    await userEvent.click(kindSwitch('Hints').closest('label')!);
     await waitFor(() => expect(heard).toEqual([['quote', 'hint']]));
     await userEvent.click(reset());
     await waitFor(() => expect(heard).toEqual([['quote', 'hint'], null]));
@@ -854,8 +854,8 @@ describe('Settings › Accessibility › Tilt', () => {
     expect(says(sw)).toBe('Your browser said no. To change that, allow motion and orientation access for this site in your browser\'s settings, then turn this on again.');
     expect(ask).not.toHaveBeenCalled();
     /* Turning it off and on again is two taps, and the second asks. */
-    await userEvent.click(sw);
-    await userEvent.click(sw);
+    await userEvent.click(sw.closest('label')!);
+    await userEvent.click(sw.closest('label')!);
     expect(ask).toHaveBeenCalledTimes(1);
   });
 
@@ -899,13 +899,13 @@ describe('Settings › Accessibility › Tilt', () => {
   test('a choice is saved through the account and kept on a fresh load', async () => {
     device();
     const { w, sw } = await opened('off');
-    await userEvent.click(sw);
+    await userEvent.click(sw.closest('label')!);
     await waitFor(async () => expect((await w.fake.preferences()).tilt).toBe('on'));
     expect(sw).toBeChecked();
     cleanup();
     open(w.fake);
     expect(await screen.findByRole('switch', { name: NAME })).toBeChecked();
-    await userEvent.click(screen.getByRole('switch', { name: NAME }));
+    await userEvent.click(screen.getByRole('switch', { name: NAME }).closest('label')!);
     await waitFor(async () => expect((await w.fake.preferences()).tilt).toBe('off'));
   });
 
