@@ -177,9 +177,9 @@ function TradingPage({ doc }: { readonly doc: TradingDoc }) {
   const ids = useId();
   const tab = doc.tab;
   const [view, setView] = useState<View>(() => fresh(doc));
-  /* A new document (a tab, or a reload the router made) starts the page over. */
-  if (view.doc !== doc) setView(fresh(doc));
   const [said, setSaid] = useState('');
+  /* A new document (a tab, or a reload the router made) starts the page over. */
+  if (view.doc !== doc) { setView(fresh(doc)); if (doc.tab !== view.doc.tab) setSaid(''); }
   const [composing, setComposing] = useState(false);
   const [taking, setTaking] = useState<TradeOffer | null>(null);
   const opener = useRef<HTMLElement | null>(null);

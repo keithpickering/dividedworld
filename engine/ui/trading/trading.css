@@ -81,7 +81,6 @@
   .kb-trade-field, .kb-trade-stamp { border-color: CanvasText; }
 }
 
-/* The phone: rows stack, and a dialog is a sheet docked to the bottom edge, the window's whole width, with no margin around it. */
+/* The phone: rows stack, and a dialog takes the glass's standard phone layout (the overlay's own: the window's width less 8px a side). */
 :where(:root[data-kb-layout='phone']) .kb-trade-row-body { grid-template-columns: minmax(0, 1fr); }
-:where(:root[data-kb-layout='phone']) .kb-glass-overlay:has(.kb-trade-dialog) { align-items: end; padding: 0; }
-:where(:root[data-kb-layout='phone']) .kb-trade-dialog { inline-size: 100%; max-block-size: 100%; }
+:where(:root[data-kb-layout='phone']) .kb-trade-dialog { inline-size: 100%; }

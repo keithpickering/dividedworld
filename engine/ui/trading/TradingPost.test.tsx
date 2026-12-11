@@ -296,6 +296,10 @@ describe('Take', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(await screen.findByText('No open offers. Post the first.')).toBeInTheDocument();
     expect((await p.fake.myCards()).find((c) => c.card === 'whoops')?.held).toBe(9);
+    /* The line is about the screen it was said on: another tab starts without it. */
+    await userEvent.click(await tab('Mine'));
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Mine' })).toHaveAttribute('aria-selected', 'true'));
+    await waitFor(() => expect(screen.queryByText('You took the offer. You received 3 Whoops!.')).toBeNull());
   });
 });
 
