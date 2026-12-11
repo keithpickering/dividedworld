@@ -19,6 +19,8 @@
 -- Scale at a busy instance: the open list reads trade_open (at most openMost for each account, 5,000 offers at a thousand accounts), 26 rows by posted time and id; the item filter probes the lines' indexes joined to
 --   trade_open; "Only ones I can fill" reads the caller's hand once, drops offers with an exact line the hand cannot cover by a lookup in that hand, and runs the fill over what is left (a bounded set), stopping at 26.
 --   Recently traded and the log read trade_ends by its partial indexes, 26 and `most` rows.
+--   "Only ones I can fill" fills at most 250 candidates in a call and one offer for each distinct want signature: a page may hold fewer than 25 rows, even none, with a non-null `next` (the last offer scanned), and the pages
+--   together are the whole set. The log's ended offers are read through trade_offers_account, within 31 days of the `most`-th newest ended offer's post, and lines are built only for the rows the limit leaves.
 
 -- ---- 1. trade_fill: SQL's twin of fillOffer ----
 
@@ -206,7 +208,8 @@ create index trade_ends_taker on trade_ends (taker, at desc) where taker is not 
 -- trading_page(tab, item, can_fill, before): a page of 25 offers, newest first. `tab` is 'open' (every open offer, the caller's own marked `mine`) or 'mine' (the caller's open offers). `item` narrows to the offers a line
 -- of which names that item exactly, on either side: {"item": "card", "card"}, {"item": "gear", "gear"} or {"item": "pack", "kind"} (a pack given is read by its kind). `can_fill` (the open tab) keeps the offers the
 -- caller's own hand fills in full, their own never, by the same trade_fill that Take's prefill agrees with. `before` is the keyset, {"at", "id"}, the `next` of the page before.
--- Answers {rows: [{id, give, want, posted_at, ends_at, mine}], next: {at, id} | null, open: <the caller's open offers>, openMost}. No account, taker or pack id at any depth.
+-- Answers {rows: [{id, give, want, posted_at, ends_at, mine}], next: {at, id} | null, open: <the caller's open offers>, openMost}. With `can_fill` a call fills at most 250 candidates, so a page may hold fewer than 25 rows, or none,
+-- and still have a non-null `next`: the key of the last offer scanned. A caller goes on with `next` until it is null (the pages together are the whole set), and keeps asking when a page is short and `next` is not null. No account, taker or pack id at any depth.
 -- Open offers are read from trade_open (bounded by openMost for each account), never by an anti-join over every offer ever posted. The caller's hand is read once; the fill runs over the offers left after the cheap
 -- tests (an exact line the hand cannot cover ends an offer's candidacy before the fill is asked).
 create function trading_page_rows(tab text, item jsonb, can_fill boolean, before jsonb) returns jsonb
@@ -221,6 +224,12 @@ declare
   ids uuid[] := '{}';
   cands uuid[];
   cand uuid;
+  last_scanned uuid;
+  scanned integer := 0;
+  bounded boolean := false;
+  memo jsonb := '{}';
+  sig text;
+  fits boolean;
   b_at timestamptz := nullif(trading_page_rows.before ->> 'at', '')::timestamptz;
   b_id uuid := nullif(trading_page_rows.before ->> 'id', '')::uuid;
   v_rows jsonb;
@@ -229,7 +238,7 @@ declare
   ikey text;
 begin
   if trading_page_rows.tab is null or trading_page_rows.tab not in ('open', 'mine') then raise exception 'tab is open or mine' using errcode = '22023'; end if;
-  if me is null then return jsonb_build_object('rows', '[]'::jsonb, 'next', null, 'open', 0, 'openMost', most); end if;
+  if trading_page_rows.item is not null and jsonb_typeof(trading_page_rows.item) <> 'null' and jsonb_typeof(trading_page_rows.item) <> 'object' then raise exception 'item is a card, a gear or a pack kind' using errcode = '22023'; end if;
   if trading_page_rows.item is not null and jsonb_typeof(trading_page_rows.item) = 'object' then
     ikey := trading_page_rows.item ->> 'item';
     if ikey = 'card' and jsonb_typeof(trading_page_rows.item -> 'card') = 'string' then
@@ -241,6 +250,7 @@ begin
                       union select l.offer from trade_lines l join packs p on p.id = l.pack join trade_open t on t.offer = l.offer where p.pack = trading_page_rows.item ->> 'kind' and t.ends_at > now());
     else raise exception 'item is a card, a gear or a pack kind' using errcode = '22023'; end if;
   end if;
+  if me is null then return jsonb_build_object('rows', '[]'::jsonb, 'next', null, 'open', 0, 'openMost', most); end if;
   select count(*) into v_open from trade_open t where t.account = me and t.ends_at > now();
 
   if trading_page_rows.tab = 'mine' then
@@ -289,15 +299,30 @@ begin
                                                                                       and (l.rarity is null or l.rarity = h.ra) and (l.group_item <> 'pack' or l.pack_kind is null or l.pack_kind = h.k)), 0) end < l.count)
             and (select sum(l.count) from trade_lines l where l.offer = o.id and l.side = 'want') <= (select coalesce(sum(h.c), 0) from kinds h)
           order by o.posted_at desc, o.id desc) x;
+    -- At most 250 candidates are filled in a call, and an offer whose want lines are the same as one already filled in this call is not filled again (a busy instance's offers are many of a few shapes). A call that
+    -- reaches the 250th before it has a page and one more returns the rows it has, which may be fewer than 25 or none, with `next` the key of the last offer it scanned: the next call goes on from there, and the pages
+    -- together are the whole set.
     foreach cand in array cands loop
-      if not exists (select 1 from jsonb_array_elements_text(trade_fill(trade_want_lines(cand), hold) -> 'missing') m where m <> '0') then
+      if scanned = 250 then bounded := true; exit; end if;
+      scanned := scanned + 1;
+      last_scanned := cand;
+      sig := md5(trade_want_lines(cand)::text);
+      if memo ? sig then
+        fits := (memo ->> sig)::boolean;
+      else
+        fits := not exists (select 1 from jsonb_array_elements_text(trade_fill(trade_want_lines(cand), hold) -> 'missing') m where m <> '0');
+        memo := memo || jsonb_build_object(sig, fits);
+      end if;
+      if fits then
         ids := ids || cand;
         exit when cardinality(ids) = 26;
       end if;
     end loop;
   end if;
 
-  if cardinality(ids) > 25 then
+  if bounded and cardinality(ids) <= 25 then
+    select jsonb_build_object('at', o.posted_at, 'id', o.id) into v_next from trade_offers o where o.id = last_scanned;
+  elsif cardinality(ids) > 25 then
     select jsonb_build_object('at', o.posted_at, 'id', o.id) into v_next from trade_offers o where o.id = ids[25];
   end if;
   select coalesce(jsonb_agg(jsonb_build_object('id', o.id, 'give', trade_give_lines(o.id), 'want', trade_want_lines(o.id), 'posted_at', o.posted_at, 'ends_at', o.ends_at, 'mine', o.account = me)
@@ -357,20 +382,33 @@ declare
   me uuid := auth.uid();
   cap integer := least(greatest(my_trade_log_rows.most, 0), 1000);
   upto timestamptz := coalesce(my_trade_log_rows.in_before, 'infinity');
+  floor timestamptz;
 begin
   if me is null then return; end if;
+  -- The caller's ended offers by the time they ended, bound through trade_offers_account (account, posted_at) and not by reading every offer they ever posted. An end follows its post by at most an offer's life (720 hours, the
+  -- most trading.offerHours may be) and the sweep's lag, taken as a day: so the `cap` newest ends are among the offers posted no earlier than 31 days before the post of the `cap`-th newest-posted offer that has ended
+  -- (that offer's own end is no earlier than its post, so `cap` ends are at least that late). `floor` is that post less 31 days, and the start of time when the caller has fewer than `cap` ended offers.
+  select coalesce(min(x.posted_at) - interval '31 days', '-infinity') into floor
+  from (select o.posted_at from trade_offers o where o.account = me and o.posted_at <= upto and exists (select 1 from trade_ends e where e.offer = o.id and e.at <= upto)
+        order by o.posted_at desc limit cap) x
+  having count(*) = cap;
+  floor := coalesce(floor, '-infinity');
+  -- The rows first, as (event, offer, at) alone and cut to `cap`; the lines are built only for the rows that survive.
   return query
-  select u.event, u.offer, u.at, u.gave, u.got, u.want, u.ends_at from (
-    (select 'posted'::text as event, o.id as offer, o.posted_at as at, trade_give_lines(o.id) as gave, null::jsonb as got, trade_want_lines(o.id) as want, o.ends_at as ends_at
-     from trade_offers o where o.account = me and o.posted_at <= upto order by o.posted_at desc, o.id desc limit cap)
+  select u.event, u.offer, u.at,
+         case when u.event in ('posted', 'taken') then trade_give_lines(u.offer) when u.event = 'took' then trade_pick_lines(u.offer) end,
+         case when u.event = 'posted' then null when u.event = 'taken' then trade_pick_lines(u.offer) else trade_give_lines(u.offer) end,
+         case when u.event = 'posted' then trade_want_lines(u.offer) end,
+         case when u.event = 'posted' then o.ends_at end
+  from (select r.event, r.offer, r.at from (
+    (select 'posted'::text as event, o.id as offer, o.posted_at as at from trade_offers o where o.account = me and o.posted_at <= upto order by o.posted_at desc, o.id desc limit cap)
     union all
-    (select case e.how when 'taken' then 'taken' else e.how end, o.id, e.at, case when e.how = 'taken' then trade_give_lines(o.id) end,
-            case when e.how = 'taken' then trade_pick_lines(o.id) else trade_give_lines(o.id) end, null::jsonb, null::timestamptz
-     from trade_offers o join trade_ends e on e.offer = o.id where o.account = me and e.at <= upto order by e.at desc, o.id desc limit cap)
+    (select e.how, o.id, e.at from trade_offers o join trade_ends e on e.offer = o.id where o.account = me and o.posted_at between floor and upto and e.at <= upto order by e.at desc, o.id desc limit cap)
     union all
-    (select 'took', e.offer, e.at, trade_pick_lines(e.offer), trade_give_lines(e.offer), null::jsonb, null::timestamptz
-     from trade_ends e where e.taker = me and e.at <= upto order by e.at desc, e.offer desc limit cap)
-  ) u order by u.at desc, u.event, u.offer limit cap;
+    (select 'took', e.offer, e.at from trade_ends e where e.taker = me and e.at <= upto order by e.at desc, e.offer desc limit cap)
+  ) r order by r.at desc, r.event, r.offer limit cap) u
+  join trade_offers o on o.id = u.offer
+  order by u.at desc, u.event, u.offer;
 end $$;
 revoke execute on function my_trade_log_rows(timestamptz, integer) from public, anon, service_role;
 grant execute on function my_trade_log_rows(timestamptz, integer) to authenticated;

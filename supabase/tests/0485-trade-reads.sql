@@ -15,12 +15,18 @@ create function pg_temp.hand(acct uuid, card text, n integer) returns void langu
   insert into card_ledger (account, card, kind, price) select acct, card, 'bought', 0 from generate_series(1, n)
 $$;
 
--- Every key name and every string value of a payload, one text; a private id shows in it wherever it hides.
-create function pg_temp.says(j jsonb) returns text language sql as $$ select j::text $$;
-
+-- Whether any object, at any depth, has the key `k`.
 create function pg_temp.has_key(j jsonb, k text) returns boolean language sql as $$
   select exists (select 1 from jsonb_path_query(j, 'strict $.**') v where jsonb_typeof(v) = 'object' and v ? k)
 $$;
+
+-- The check that names a key at any depth is itself held: it finds one inside an array of objects, and passes a payload without it.
+do $$
+begin
+  if not pg_temp.has_key('{"a": [{"pack": 1}]}', 'pack') then raise exception 'has_key did not find a pack key inside an array'; end if;
+  if not pg_temp.has_key('{"a": {"b": {"account": "x"}}}', 'account') then raise exception 'has_key did not find a nested key'; end if;
+  if pg_temp.has_key('{"a": [{"kind": "k", "month": "2026-01"}], "rows": []}', 'pack') then raise exception 'has_key found a key a clean payload lacks'; end if;
+end $$;
 
 insert into settings (key, value) values ('trading', '{"offerHours": 168, "openMost": 40, "linesMost": 8, "copiesMost": 60}') on conflict (key) do update set value = excluded.value;
 insert into card_kinds (key, name, alignment, rarity, play) values ('trr-rare', 'Trr Rare', 'sweet', 'rare', 'set') on conflict do nothing;
@@ -125,6 +131,11 @@ begin
   perform tests.unbecome();
   if jsonb_array_length(pg -> 'rows') <> 0 or (pg ->> 'open')::integer <> 0 then raise exception 'cat''s mine tab read %', pg; end if;
   -- A tab that is neither is refused; a visitor reads nothing.
+  -- An item that is not an object is refused, as a tab that is neither is (a JSON null means no filter).
+  foreach txt in array array['"card"', '[1]', '5', 'true', '{"item": "orb"}', '{"item": "card"}'] loop
+    if pg_temp.say_err(format($q$select trading_page('open', %L::jsonb, false, null)$q$, txt)) is null then raise exception 'item % was answered', txt; end if;
+  end loop;
+  if pg_temp.say_err($q$select trading_page('open', 'null'::jsonb, false, null)$q$) is not null then raise exception 'a JSON null item was refused'; end if;
   if pg_temp.say_err($q$select trading_page('nope', null, false, null)$q$) is null then raise exception 'a tab "nope" was answered'; end if;
 
   -- The item filter: an exact card, gear or pack kind, on either side.
@@ -187,6 +198,12 @@ begin
   foreach txt in array array['account', 'taker', 'pack', 'owner'] loop
     if pg_temp.has_key(pg, txt) then raise exception 'trades_recent has a key %: %', txt, pg; end if;
   end loop;
+  -- Bob escrowed a card and withdrew it; his cards and cosmetics sources show no line of a trade kind.
+  perform tests.become(bob);
+  pg := log_page(null);
+  perform tests.unbecome();
+  if exists (select 1 from jsonb_array_elements(pg -> 'sources' -> 'cards' || (pg -> 'sources' -> 'cosmetics')) e where e ->> 'kind' in ('escrowed', 'unescrowed', 'traded_in', 'traded_out')) then raise exception 'a trade-kind line is in the offerer''s cards or cosmetics source'; end if;
+  if jsonb_array_length(pg -> 'sources' -> 'trades') is distinct from 2 then raise exception 'bob posted and withdrew: his trade events read %', pg -> 'sources' -> 'trades'; end if;
   if pg::text like '%' || ann::text || '%' or pg::text like '%' || cat::text || '%' then raise exception 'trades_recent names an account: %', pg; end if;
 end $$;
 
@@ -302,6 +319,11 @@ begin
   perform tests.unbecome();
   if (select count(*) from jsonb_array_elements(rows) e) is distinct from 1 or rows -> 0 ->> 'event' <> 'took' then raise exception 'gus''s trade events read %', rows; end if;
   if rows -> 0 -> 'gave' is distinct from '[{"item": "card", "card": "splat", "n": 3}]'::jsonb or rows -> 0 -> 'got' is distinct from '[{"item": "card", "card": "sweetie", "n": 4}, {"item": "pack", "kind": "trr-booster", "month": "2026-02", "n": 1}]'::jsonb then raise exception 'the took line read %', rows -> 0; end if;
+  -- The taker's own cards and cosmetics sources have no ledger line of a trade kind either.
+  perform tests.become(gus);
+  pg := log_page(null);
+  perform tests.unbecome();
+  if exists (select 1 from jsonb_array_elements(pg -> 'sources' -> 'cards' || (pg -> 'sources' -> 'cosmetics')) e where e ->> 'kind' in ('escrowed', 'unescrowed', 'traded_in', 'traded_out')) then raise exception 'a trade-kind line is in the taker''s cards or cosmetics source'; end if;
   -- A bystander's log has none; the rows function answers the caller's own only.
   perform tests.become(hal);
   rows := log_page(null) -> 'sources' -> 'trades';
@@ -329,4 +351,95 @@ begin
   -- trading_page is the screen function: an invoker (the guard holds every *_page to it), over the definer helper.
   if (select prosecdef from pg_proc where proname = 'trading_page') or not (select prosecdef from pg_proc where proname = 'trading_page_rows') then raise exception 'trading_page is not an invoker over a definer helper'; end if;
   if has_function_privilege('authenticated', 'trade_fill(jsonb,jsonb)', 'execute') or has_function_privilege('anon', 'trade_fill(jsonb,jsonb)', 'execute') then raise exception 'an API role may call trade_fill'; end if;
+end $$;
+
+-- ---- 6. The log reads by index and builds lines for the rows it returns ----
+-- One account with 600 ended offers, one a day: `most` rows must cost about `most` rows read, not the account's history; and a line is built only for a row that survives the limit.
+do $$
+declare
+  ivy uuid := tests.account('trr-ivy');
+  o uuid;
+  i integer;
+  base_o bigint; base_e bigint; base_f bigint;
+  rows integer;
+  reads bigint;
+  built bigint;
+begin
+  perform tests.character(ivy, 'Trr Ivy');
+  for i in 1..600 loop
+    insert into trade_offers (account, posted_at, ends_at) values (ivy, now() - make_interval(days => i), now() - make_interval(days => i) + interval '2 hours') returning id into o;
+    insert into trade_lines (offer, side, n, count, card) values (o, 'give', 1, 1, 'sweetie'), (o, 'want', 1, 1, 'splat');
+    insert into trade_ends (offer, how, at) values (o, 'withdrawn', now() - make_interval(days => i) + interval '1 hour');
+  end loop;
+  analyze trade_offers; analyze trade_ends; analyze trade_lines;
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', ivy, 'role', 'authenticated')::text, true);
+  perform set_config('enable_seqscan', 'off', true);
+  select coalesce(sum(idx_tup_fetch + seq_tup_read), 0) into base_o from pg_stat_xact_user_tables where relname in ('trade_offers', 'trade_ends');
+  select coalesce(sum(calls), 0) into base_f from pg_stat_xact_user_functions where funcname in ('trade_give_lines', 'trade_want_lines', 'trade_pick_lines');
+  select count(*) into rows from my_trade_log_rows(null, 20) r;
+  select coalesce(sum(idx_tup_fetch + seq_tup_read), 0) - base_o into reads from pg_stat_xact_user_tables where relname in ('trade_offers', 'trade_ends');
+  select coalesce(sum(calls), 0) - base_f into built from pg_stat_xact_user_functions where funcname in ('trade_give_lines', 'trade_want_lines', 'trade_pick_lines');
+  perform set_config('enable_seqscan', 'on', true);
+  perform set_config('request.jwt.claims', '', true);
+  if rows is distinct from 20 then raise exception 'the log of 600 ended offers read % rows, not 20', rows; end if;
+  if reads > 400 then raise exception 'twenty log rows read % tuples of trade_offers and trade_ends: the history is read, not the page', reads; end if;
+  if built is distinct from 30 then raise exception 'twenty log rows (10 posted, 10 ended) built % line lists, not 30: lines are built only for the rows the limit left', built; end if;
+end $$;
+
+-- ---- 7. "Only ones I can fill" is bounded: a page scans at most 250 candidates ----
+-- 300 open offers a hand passes the cheap tests for and the fill refuses (any 1 Sweet and any 2 common: the greedy fill takes the Sweet common card and leaves the second line short), then 2 the hand fills, older.
+-- A page that hits the bound returns the rows found so far (here none) with `next` set to the last offer scanned, and its continuation finds the rest: the pages together are the unbounded set.
+do $$
+declare
+  jon uuid := tests.account('trr-jon');
+  kay uuid := tests.account('trr-kay');
+  o uuid;
+  i integer;
+  pg jsonb;
+  found uuid[] := '{}';
+  expected uuid[];
+  pages integer := 0;
+  first_rows integer;
+  first_next jsonb;
+  cut boolean := false;
+begin
+  perform tests.character(jon, 'Trr Jon'); perform tests.character(kay, 'Trr Kay');
+  insert into card_kinds (key, name, alignment, rarity, play) values ('trr-wa', 'Trr Wa', 'sweet', 'common', 'cast'), ('trr-wr', 'Trr Wr', 'sweet', 'rare', 'use'), ('trr-wx', 'Trr Wx', 'salty', 'common', 'cast') on conflict do nothing;
+  insert into card_ledger (account, card, kind, price) values (kay, 'trr-wa', 'bought', 0), (kay, 'trr-wr', 'bought', 0), (kay, 'trr-wx', 'bought', 0);
+  for i in 1..300 loop
+    insert into trade_offers (account, posted_at, ends_at) values (jon, now() - make_interval(secs => i), now() + interval '2 days') returning id into o;
+    insert into trade_open (offer, account, ends_at) values (o, jon, now() + interval '2 days');
+    insert into trade_lines (offer, side, n, count, card) values (o, 'give', 1, 1, 'sweetie');
+    insert into trade_lines (offer, side, n, count, group_item, alignment) values (o, 'want', 1, 1, 'card', 'sweet');
+    insert into trade_lines (offer, side, n, count, group_item, rarity) values (o, 'want', 2, 2, 'card', 'common');
+  end loop;
+  for i in 1..2 loop
+    insert into trade_offers (account, posted_at, ends_at) values (jon, now() - interval '1 hour' - make_interval(secs => i), now() + interval '2 days') returning id into o;
+    insert into trade_open (offer, account, ends_at) values (o, jon, now() + interval '2 days');
+    insert into trade_lines (offer, side, n, count, card) values (o, 'give', 1, 1, 'sweetie'), (o, 'want', 1, 1, 'trr-wx');
+    found := found;
+  end loop;
+  -- What the hand fills, by the fill itself over every open offer that is not hers (no bound).
+  expected := (select coalesce(array_agg(t.offer order by o2.posted_at desc, t.offer desc), '{}') from trade_open t join trade_offers o2 on o2.id = t.offer
+               where t.account <> kay and t.ends_at > now()
+                 and not exists (select 1 from jsonb_array_elements_text(trade_fill(trade_want_lines(t.offer), (
+                   select jsonb_build_object('cards', jsonb_agg(jsonb_build_object('card', k.key, 'alignment', k.alignment, 'play', k.play, 'rarity', k.rarity, 'count', 1)), 'gear', '[]'::jsonb, 'packs', '[]'::jsonb)
+                   from card_kinds k where k.key in ('trr-wa', 'trr-wr', 'trr-wx'))) -> 'missing') m where m <> '0'));
+  if cardinality(expected) < 2 then raise exception 'the fixture has % fillable offers', cardinality(expected); end if;
+  perform tests.become(kay);
+  pg := trading_page('open', null, true, null);
+  first_rows := jsonb_array_length(pg -> 'rows');
+  first_next := pg -> 'next';
+  loop
+    found := found || (select coalesce(array_agg((e ->> 'id')::uuid), '{}') from jsonb_array_elements(pg -> 'rows') e);
+    pages := pages + 1;
+    exit when jsonb_typeof(pg -> 'next') is distinct from 'object' or pages > 100;
+    if jsonb_array_length(pg -> 'rows') < 25 then cut := true; end if;
+    pg := trading_page('open', null, true, pg -> 'next');
+  end loop;
+  perform tests.unbecome();
+  if not cut or jsonb_typeof(first_next) is distinct from 'object' then raise exception 'no page was cut short by the bound: first page % rows, next %', first_rows, first_next; end if;
+  if first_rows >= 25 then raise exception 'the first page held % rows: the bound did not cut it', first_rows; end if;
+  if (select array_agg(x order by x::text) from unnest(found) x) is distinct from (select array_agg(x order by x::text) from unnest(expected) x) then raise exception 'the pages found % and the unbounded set is %', found, expected; end if;
+  if pages < 2 then raise exception 'one page held it all'; end if;
 end $$;
