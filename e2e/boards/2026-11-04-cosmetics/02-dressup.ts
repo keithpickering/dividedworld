@@ -52,7 +52,7 @@ const SCALES: Moves = {
 
 /**
  * The glass's screens (docs/plans/2026-12-03-glass-screens-plan.md, Task 3; docs/plans/2026-12-03-glass-language-design.md section 9): the panels are Panes with the moves as GlassButtons of the small size, a little taller than the board's buttons, so what follows
- * them stands lower. Worn now keeps its list of buttons as the board has it (the owner is asked about a role change, issue #1554). Each move is measured from the selected piece's label and is added to the shift a landmark already has (e2e/board-moves.ts).
+ * them stands lower. Each move is measured from the selected piece's label and is added to the shift a landmark already has (e2e/board-moves.ts).
  * The moves under Bring forward include the 20px the Turn buttons' row stands shorter than the board's: the board draws "Turn right" in two lines, and so does the build once the last word and its arrow are kept together
  * (`.kb-wardrobe-nowrap`, wardrobe.css); before that the arrow, a fallback glyph of a different width on each machine, wrapped alone to a third line here and not in CI, so the same build stood 20px apart on the two.
  */
@@ -64,4 +64,17 @@ const SCREENS: Moves = {
   save: { y: -32.09 },
 };
 
-export default withMoves(withMoves(manifest, SCALES), SCREENS);
+/**
+ * Worn now is `Tabs as="toggles"` in its list form (the owner's answer on #1554, 2026-12-11): each piece is a tab-faced button, a little taller than the plain bordered button it was (the control's height and the
+ * tabs' gap), so everything under the list stands about 24px lower, measured from the selected piece's label, which the list stands under.
+ */
+const WORN: Moves = {
+  left: { y: 24.19 },
+  bigger: { y: 24.38 },
+  forward: { y: 24.38 },
+  off: { y: 24.37 },
+  square: { y: 24.37 },
+  save: { y: 24.37 },
+};
+
+export default withMoves(withMoves(withMoves(manifest, SCALES), SCREENS), WORN);
