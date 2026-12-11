@@ -32,13 +32,15 @@ import { SecretLock } from '../glass/SecretLock.tsx';
 import { SignInPrompt } from '../mini.tsx';
 import { usePlayer } from '../player.tsx';
 import { Pips } from '../postbit/Postbit.tsx';
+import { Pane } from '../glass/Pane.tsx';
+import { Stat, Stats } from '../glass/Stat.tsx';
+import { Tag } from '../glass/Tag.tsx';
 import { pageOf, threadHref } from '../thread/pages.ts';
 import { monthYear, shortDate } from '../postbit/dates.ts';
 import { useLocation, useRouterInternals } from '../router.tsx';
 import { isSignedOutDoc, type ScreenDoc } from '../screen-docs.ts';
 import { useFaces } from './faces.ts';
 import { GlassLink } from '../glass/Link.tsx';
-import { ClassChip } from './ClassChip.tsx';
 import { Portrait } from './Portrait.tsx';
 import { dayAndTime, figure, inDays, spanWords } from './format.ts';
 import { readBack } from './readBack.ts';
@@ -56,10 +58,10 @@ type Dialog =
 /** Where focus goes when the control that opened a dialog has been replaced by the dialog's own result. */
 const returnTo = (id: Id) => () => document.querySelector<HTMLElement>(`[data-kb-character="${id}"] [data-kb-return]`);
 
-/** The roster's panel. While it is the one leaving (a swap to another character) it gives up its id, so the one arriving is what the tabs control. */
+/** The roster's panel, a Pane on the air. While it is the one leaving (a swap to another character) it gives up its id, so the one arriving is what the tabs control. */
 function PanelRegion({ id, ...props }: ComponentProps<'section'>) {
   const present = useIsPresent();
-  return <CalmRegion as="section" id={present ? id : undefined} {...props} />;
+  return <Pane as="section" id={present ? id : undefined} {...props} />;
 }
 /** The panel as a motion element: it is the tabpanel itself, directly after the roster, so a swap adds no wrapper between them. */
 const MotionPanel = motion.create(PanelRegion);
@@ -296,9 +298,9 @@ function Roster({ page }: { readonly page: MyCharactersPage }) {
           <p className="kb-roster-line kb-turn-when">Takes effect at the next settlement{when ? `, ${dayAndTime(when)}` : ''}.</p>
           <p className="kb-roster-line kb-turn-note">If the settlement is due, a reveal waits until it has run.</p>
           <ButtonRow>
-            <GlassButton data-kb-return="" aria-label={`Change ${c.name}'s Turn`} onClick={() => show({ kind: 'turn', id: c.id })}>Change</GlassButton>
-            <GlassButton aria-label={`Announce ${c.name}'s Turn`} onClick={() => show({ kind: 'announce', id: c.id })}>Announce</GlassButton>
-            <GlassButton aria-label={`Withdraw ${c.name}'s Turn`} busy={busy === c.id} onClick={() => void withdraw(c)}>Withdraw</GlassButton>
+            <GlassButton data-kb-over="" data-kb-return="" aria-label={`Change ${c.name}'s Turn`} onClick={() => show({ kind: 'turn', id: c.id })}>Change</GlassButton>
+            <GlassButton data-kb-over="" aria-label={`Announce ${c.name}'s Turn`} onClick={() => show({ kind: 'announce', id: c.id })}>Announce</GlassButton>
+            <GlassButton data-kb-over="" aria-label={`Withdraw ${c.name}'s Turn`} busy={busy === c.id} onClick={() => void withdraw(c)}>Withdraw</GlassButton>
           </ButtonRow>
           {problem?.id === c.id && !problem.pip && <RefusalLine className="kb-notice" data-kb-tone="refusal">{problem.text}</RefusalLine>}
         </div>
@@ -308,9 +310,7 @@ function Roster({ page }: { readonly page: MyCharactersPage }) {
       return (
         <>
           {/* The date it opens is the button's; how far off it is, its description's, with the line's why. */}
-          <button type="button" className="kb-roster-turn-button kb-glass-display-face kb-glass-skew" data-kb-return="" disabled aria-label={`Turn ${c.name}`} aria-describedby={`turn-soon-${c.id} turn-when-${c.id}`}>
-            <span className="kb-glass-upright">Turn · opens {shortDate(c.turnOpensAt)}</span>
-          </button>
+          <GlassButton kind="primary" data-kb-over="" data-kb-return="" disabled aria-label={`Turn ${c.name}`} aria-describedby={`turn-soon-${c.id} turn-when-${c.id}`}>Turn · opens {shortDate(c.turnOpensAt)}</GlassButton>
           <span id={`turn-soon-${c.id}`} className="kb-visually-hidden">Opens {inDays(c.turnOpensAt, api.now())}.</span>
           <p id={`turn-when-${c.id}`} className="kb-roster-line kb-turn-when">
             A character can Turn once every {spanWords(settings.turnCooldown).replace(/^1 /u, '')}. {c.name} last Turned at the {shortDate(c.classSince)} settlement.
@@ -318,7 +318,7 @@ function Roster({ page }: { readonly page: MyCharactersPage }) {
         </>
       );
     }
-    return <button type="button" className="kb-roster-turn-button kb-glass-display-face kb-glass-skew" data-kb-return="" data-kb-primary="" aria-label={`Turn ${c.name}`} onClick={() => show({ kind: 'turn', id: c.id })}><span className="kb-glass-upright">Turn…</span></button>;
+    return <GlassButton kind="primary" data-kb-over="" data-kb-return="" aria-label={`Turn ${c.name}`} onClick={() => show({ kind: 'turn', id: c.id })}>Turn…</GlassButton>;
   };
 
   const standingLine = (c: MyCharacter) => {
@@ -340,29 +340,33 @@ function Roster({ page }: { readonly page: MyCharactersPage }) {
     const posts = page.counts[c.id]?.posts ?? null;
     const before = was.get(c.id);
     return (
-      <Leaving key={c.id} tag={MotionPanel} custom={dir} {...swap(feel)} id={carouselPanelId(rosterId)} role="tabpanel" className="kb-roster-panel kb-glass-cut-panel" aria-labelledby={`${carouselTabId(rosterId, c.id)}-name`} data-kb-character={c.id}>
+      <Leaving key={c.id} tag={MotionPanel} custom={dir} {...swap(feel)} id={carouselPanelId(rosterId)} role="tabpanel" className="kb-roster-panel" aria-labelledby={`${carouselTabId(rosterId, c.id)}-name`} data-kb-character={c.id}>
         <div className="kb-roster-panel-head">
           <p className="kb-roster-selected">Selected</p>
           <h2 className="kb-roster-panel-name kb-glass-display">{c.name}</h2>
           {face?.title && <p className="kb-roster-line kb-character-sub">{face.title}</p>}
         </div>
         <BanNote c={c} others={mine.filter((o) => o.id !== c.id)} />
-        <dl className="kb-roster-facts">
-          <dt>Class</dt>
-          <dd>
-            <ClassChip cls={c.class} name={className(c.class)} />{' '}
-            {c.debutedAt === null ? `(chosen when ${words(c.pronouns).they} ${words(c.pronouns).was} made)` : `since ${shortDate(c.classSince)}`}{' '}
-            {c.classShownAt !== null
-              ? <span className="kb-roster-secret" tabIndex={-1} data-kb-revealed=""><SecretLock open />Revealed</span>
-              : <span className="kb-roster-secret"><SecretLock />Secret<span className="kb-visually-hidden">: no other player sees this</span></span>}
-          </dd>
-          {before && <><dt>Was</dt><dd>{className(before)}, announced publicly</dd></>}
-          <dt>Rank</dt><dd>{standingLine(c)}</dd>
-          {player.wallet && <><dt>Wallet</dt><dd><span className="kb-num">{figure(player.wallet.balance)}</span> of {figure(player.wallet.cap)}</dd></>}
-          {live && face?.joined && <><dt>Posts</dt><dd>{posts === null ? '' : <><span className="kb-num">{posts}</span> · </>}joined {monthYear(face.joined)}</dd></>}
-        </dl>
+        <Stats className="kb-roster-facts">
+          <Stat
+            label="Class"
+            value={(
+              <>
+                <Tag tone={{ class: c.class }}>{className(c.class)}</Tag>{' '}
+                {c.debutedAt === null ? `(chosen when ${words(c.pronouns).they} ${words(c.pronouns).was} made)` : `since ${shortDate(c.classSince)}`}{' '}
+                {c.classShownAt !== null
+                  ? <span className="kb-roster-secret" tabIndex={-1} data-kb-revealed=""><SecretLock open />Revealed</span>
+                  : <span className="kb-roster-secret"><SecretLock />Secret<span className="kb-visually-hidden">: no other player sees this</span></span>}
+              </>
+            )}
+          />
+          {before && <Stat label="Was" value={`${className(before)}, announced publicly`} />}
+          <Stat label="Rank" value={standingLine(c)} />
+          {player.wallet && <Stat label="Wallet" value={<><span className="kb-num">{figure(player.wallet.balance)}</span> of {figure(player.wallet.cap)}</>} />}
+          {live && face?.joined && <Stat label="Posts" value={<>{posts === null ? '' : <><span className="kb-num">{posts}</span> · </>}joined {monthYear(face.joined)}</>} />}
+        </Stats>
         {live && face && (
-          <label className="kb-roster-pip">
+          <label className="kb-roster-pip kb-glass-stat-row">
             Pip style
             <select
               className="kb-glass-select"
@@ -376,7 +380,7 @@ function Roster({ page }: { readonly page: MyCharactersPage }) {
         )}
         {live && (
           <>
-            <label className="kb-roster-pip">
+            <label className="kb-roster-pip kb-glass-stat-row">
               Online status
               <select
                 className="kb-glass-select"
@@ -395,11 +399,11 @@ function Roster({ page }: { readonly page: MyCharactersPage }) {
         {problem?.id === c.id && problem.pip && <RefusalLine className="kb-notice" data-kb-tone="refusal">{problem.text}</RefusalLine>}
         <div className="kb-roster-actions">
           {turnCell(c)}
-          {live && <GlassButton to="/characters/edit" state={{ character: c.id }} aria-label="Edit profile">Edit profile</GlassButton>}
-          {live && <GlassButton to="/wardrobe" state={{ character: c.id }} aria-label={`Dress up ${c.name}`}>Dress up</GlassButton>}
+          {live && <GlassButton data-kb-over="" to="/characters/edit" state={{ character: c.id }} aria-label="Edit profile">Edit profile</GlassButton>}
+          {live && <GlassButton data-kb-over="" to="/wardrobe" state={{ character: c.id }} aria-label={`Dress up ${c.name}`}>Dress up</GlassButton>}
           {/* Its own tab of My log, chosen by the navigation's state and never the address (engine/ui/log/Log.tsx), as the Roster board draws the link. */}
-          <GlassButton to="/log" state={{ character: c.id }}>{c.name}'s log</GlassButton>
-          {live && c.classShownAt === null && <GlassButton aria-label={`Reveal ${c.name}'s class`} onClick={() => show({ kind: 'reveal', id: c.id })}>Reveal…</GlassButton>}
+          <GlassButton data-kb-over="" to="/log" state={{ character: c.id }}>{c.name}'s log</GlassButton>
+          {live && c.classShownAt === null && <GlassButton data-kb-over="" aria-label={`Reveal ${c.name}'s class`} onClick={() => show({ kind: 'reveal', id: c.id })}>Reveal…</GlassButton>}
         </div>
         <p className="kb-roster-line kb-roster-most">{per} characters at most. To free a slot, ask an admin to retire one; every Act it made stays on the board.</p>
       </Leaving>
@@ -424,26 +428,32 @@ function Roster({ page }: { readonly page: MyCharactersPage }) {
               return (
                 <button key={c.id} type="button" {...props} className="kb-roster-card">
                   <RosterPortrait c={c} face={faces.get(c.id)} />
-                  <span id={`${carouselTabId(rosterId, c.id)}-name`} className="kb-roster-name kb-glass-display">{c.name}</span>
-                  <span className="kb-roster-more">
-                    <span className="kb-roster-class">
-                      <ClassChip cls={c.class} name={className(c.class)} />
-                      {r && <span className="kb-roster-rank" data-testid="kb-roster-rank">{r.rank.name}</span>}
+                  {/* What lights is the name plate, never the art (the design's section 8): `kb-roster-hit` is the plate's reach over the whole card, so a pointer anywhere on the card lights it. */}
+                  <span className="kb-roster-plate kb-glass-lit">
+                    <span className="kb-roster-hit" aria-hidden="true" />
+                    <span id={`${carouselTabId(rosterId, c.id)}-name`} className="kb-roster-name kb-glass-display">{c.name}</span>
+                    <span className="kb-roster-more">
+                      <span className="kb-roster-class">
+                        <Tag tone={{ class: c.class }}>{className(c.class)}</Tag>
+                        {r && <span className="kb-roster-rank" data-testid="kb-roster-rank">{r.rank.name}</span>}
+                      </span>
+                      <BanLine c={c} />
+                      {cardTurn(c)}
                     </span>
-                    <BanLine c={c} />
-                    {cardTurn(c)}
                   </span>
                 </button>
               );
             }}
             after={open > 0 ? (
-              <CalmRegion className="kb-roster-new">
-                <GlassLink to="/characters/new" className="kb-roster-new-link">
+              <div className="kb-roster-new">
+                {/* The slot's resting face, a control's frosted pane under its dashed gold border; the link above it is what lights, in gold. */}
+                <Pane kind="control" cut="none" className="kb-roster-new-face" aria-hidden="true" />
+                <GlassLink to="/characters/new" className="kb-roster-new-link kb-glass-lit" data-kb-tone="ready">
                   <svg aria-hidden="true" width="44" height="44" viewBox="0 0 44 44"><path d="M22 6 V38 M6 22 H38" stroke="currentColor" strokeWidth="3" strokeLinecap="round" /></svg>
                   <span className="kb-glass-display">New character</span>
                 </GlassLink>
                 <span className="kb-roster-slots">You have {open} open {open === 1 ? 'slot' : 'slots'}.</span>
-              </CalmRegion>
+              </div>
             ) : undefined}
           />
         <AnimatePresence initial={false} custom={dir}>

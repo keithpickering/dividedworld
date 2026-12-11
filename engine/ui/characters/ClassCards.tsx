@@ -98,7 +98,7 @@ export function ClassCards({ legend, value, onChange, current, large = false }: 
           return <div key={c.key} {...props} className="kb-class-card" data-kb-class={c.key} data-kb-now="" style={classVars(c.key)}>{inside}</div>;
         }
         return (
-          <label key={c.key} {...props} className="kb-class-card" data-kb-class={c.key} data-kb-chosen={value === c.key || undefined} style={classVars(c.key)}>
+          <label key={c.key} {...props} className="kb-class-card kb-glass-lit" data-kb-class={c.key} data-kb-chosen={value === c.key || undefined} style={classVars(c.key)}>
             <input
               type="radio" name={group} value={c.key} checked={value === c.key}
               onChange={() => { onChange(c.key); follow(c.key); }}

@@ -109,7 +109,7 @@ describe('My characters, on the glass parts', () => {
     const facts = r.querySelector('dl')!;
     expect(facts).toHaveClass('kb-glass-stats');
     const rows = [...facts.querySelectorAll(':scope > .kb-glass-stat')];
-    expect(rows.map((s) => s.querySelector('dt')!.textContent)).toEqual(['Class', 'Rank', 'Posts']);
+    expect(rows.map((s) => s.querySelector('dt')!.textContent)).toEqual(['Class', 'Rank', 'Wallet', 'Posts']);
     expect(rows.every((s) => s.querySelectorAll(':scope > dt').length === 1 && s.querySelectorAll(':scope > dd').length === 1)).toBe(true);
   });
 
@@ -163,7 +163,7 @@ describe('My characters, on the glass parts', () => {
     await userEvent.click(within(r).getByRole('button', { name: 'Turn Pipewrench' }));
     const dialog = await screen.findByRole('dialog', { name: 'Turn Pipewrench' });
     await userEvent.click(within(dialog).getByRole('radio', { name: /^Heel/u }));
-    await userEvent.click(within(dialog).getByRole('radio', { name: /^Silent/u }));
+    await userEvent.click(within(dialog).getByRole('radio', { name: /^Silent/u }).closest('label')!);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Confirm Turn' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Turn Pipewrench' })).toBeNull());
     const waiting = await screen.findByRole('button', { name: "Change Pipewrench's Turn" });
@@ -406,7 +406,7 @@ describe('the Turn', () => {
     await userEvent.click(within(dialog).getByRole('checkbox', { name: /Name the new class/u }));
     expect(preview).toHaveTextContent('Pipewrench has Turned from Face to Heel');
 
-    await userEvent.click(within(dialog).getByRole('radio', { name: /^Silent/u }));
+    await userEvent.click(within(dialog).getByRole('radio', { name: /^Silent/u }).closest('label')!);
     expect(preview).toHaveTextContent(/Nobody is told/u);
     expect(preview).toHaveTextContent(/Nowhere: a silent Turn is posted nowhere/u);
     expect(preview).not.toHaveTextContent(/Heel|Face/u);
@@ -428,11 +428,11 @@ describe('the Turn', () => {
     expect(within(naming).getByRole('checkbox', { name: /^Name the new class/u })).toBeEnabled();
     expect(naming).toBeEnabled();
 
-    await userEvent.click(within(loud).getByRole('radio', { name: /^Silent/u }));
+    await userEvent.click(within(loud).getByRole('radio', { name: /^Silent/u }).closest('label')!);
     expect(naming).toBeDisabled();
     expect(within(naming).getByRole('checkbox', { name: /^Name the new class/u })).toBeDisabled();
 
-    await userEvent.click(within(loud).getByRole('radio', { name: /^Announced/u }));
+    await userEvent.click(within(loud).getByRole('radio', { name: /^Announced/u }).closest('label')!);
     expect(naming).toBeEnabled();
   });
 
@@ -443,9 +443,9 @@ describe('the Turn', () => {
     const dialog = await openTurn();
     const loud = within(dialog).getByRole('group', { name: 'How loud' });
     await userEvent.click(within(dialog).getByRole('checkbox', { name: /^Name the old class/u }));
-    await userEvent.click(within(loud).getByRole('radio', { name: /^Silent/u }));
+    await userEvent.click(within(loud).getByRole('radio', { name: /^Silent/u }).closest('label')!);
     expect(within(dialog).getByRole('checkbox', { name: /^Name the old class/u })).not.toBeChecked();
-    await userEvent.click(within(loud).getByRole('radio', { name: /^Announced/u }));
+    await userEvent.click(within(loud).getByRole('radio', { name: /^Announced/u }).closest('label')!);
     expect(within(dialog).getByRole('checkbox', { name: /^Name the old class/u })).toBeChecked();
     expect(within(dialog).getByRole('checkbox', { name: /^Name the new class/u })).not.toBeChecked();
   });
@@ -503,7 +503,7 @@ describe('the Turn', () => {
     await ready();
     let dialog = await openTurn();
     await userEvent.click(within(dialog).getByRole('radio', { name: /^Heel/u }));
-    await userEvent.click(within(dialog).getByRole('radio', { name: /^Silent/u }));
+    await userEvent.click(within(dialog).getByRole('radio', { name: /^Silent/u }).closest('label')!);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Confirm Turn' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(turn).toHaveBeenCalledWith(w.pipe, 'heel', 'silent', false, false, undefined);
@@ -597,7 +597,7 @@ describe('the Turn', () => {
     const hold = () => vi.spyOn(w.fake, 'myCharactersPage').mockImplementationOnce(async () => { await new Promise<void>((resolve) => { land = resolve; }); return real(); });
     const dialog = await openTurn();
     await userEvent.click(within(dialog).getByRole('radio', { name: /^Heel/u }));
-    await userEvent.click(within(dialog).getByRole('radio', { name: /^Silent/u }));
+    await userEvent.click(within(dialog).getByRole('radio', { name: /^Silent/u }).closest('label')!);
     hold();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Confirm Turn' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -621,7 +621,7 @@ describe('the Turn', () => {
     await ready();
     const dialog = await openTurn();
     await userEvent.click(within(dialog).getByRole('radio', { name: /^Heel/u }));
-    await userEvent.click(within(dialog).getByRole('radio', { name: /^Silent/u }));
+    await userEvent.click(within(dialog).getByRole('radio', { name: /^Silent/u }).closest('label')!);
     const confirm = within(dialog).getByRole('button', { name: 'Confirm Turn' });
     await userEvent.click(confirm);
     expect(confirm).toHaveAttribute('aria-busy', 'true');
@@ -656,7 +656,7 @@ describe('the Turn', () => {
     await ready();
     let dialog = await openTurn();
     await userEvent.click(within(dialog).getByRole('radio', { name: /^Heel/u }));
-    await userEvent.click(within(dialog).getByRole('radio', { name: /^Silent/u }));
+    await userEvent.click(within(dialog).getByRole('radio', { name: /^Silent/u }).closest('label')!);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Confirm Turn' }));
     await waitFor(() => expect(within(row('Pipewrench')).getByText(/Turn waiting/u)).toBeInTheDocument());
     expect(within(row('Pipewrench')).getByText('Takes effect at the next settlement.')).toBeInTheDocument();
@@ -682,7 +682,7 @@ describe('the Turn', () => {
     await ready();
     const dialog = await openTurn();
     await userEvent.click(within(dialog).getByRole('radio', { name: /^Heel/u }));
-    await userEvent.click(within(dialog).getByRole('radio', { name: /^Silent/u }));
+    await userEvent.click(within(dialog).getByRole('radio', { name: /^Silent/u }).closest('label')!);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Confirm Turn' }));
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('This character can Turn again at 2026-11-28T12:00:00Z');
     expect(screen.getByRole('dialog')).toBeInTheDocument();
@@ -906,7 +906,7 @@ describe('My characters: stale words', () => {
     await userEvent.click(within(row('Pipewrench')).getByRole('button', { name: 'Turn Pipewrench' }));
     const dialog = await screen.findByRole('dialog', { name: 'Turn Pipewrench' });
     await userEvent.click(within(dialog).getByRole('radio', { name: /^Heel/u }));
-    await userEvent.click(within(dialog).getByRole('radio', { name: /^Silent/u }));
+    await userEvent.click(within(dialog).getByRole('radio', { name: /^Silent/u }).closest('label')!);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Confirm Turn' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   };
@@ -1134,8 +1134,8 @@ describe('the class, in its own color, to its own player only', () => {
     const w = world();
     open(w);
     await ready();
-    const chip = within(card('Pipewrench')).getByText('Face').closest<HTMLElement>('[data-kb-class]')!;
-    expect(chip).toHaveAttribute('data-kb-class', 'face');
+    const chip = within(card('Pipewrench')).getByText('Face').closest<HTMLElement>('.kb-glass-tag')!;
+    expect(chip).toHaveAttribute('data-kb-tone', 'class');
     expect(chip.getAttribute('style')).toContain('--kb-glass-class-face-fill');
   });
 
@@ -1626,7 +1626,7 @@ describe('a write that landed whose page could not be read back', () => {
     await userEvent.click(within(row('Pipewrench')).getByRole('button', { name: 'Turn Pipewrench' }));
     const dialog = await screen.findByRole('dialog', { name: 'Turn Pipewrench' });
     await userEvent.click(within(dialog).getByRole('radio', { name: /^Heel/u }));
-    await userEvent.click(within(dialog).getByRole('radio', { name: /^Silent/u }));
+    await userEvent.click(within(dialog).getByRole('radio', { name: /^Silent/u }).closest('label')!);
     const confirm = within(dialog).getByRole('button', { name: 'Confirm Turn' });
     w.fake.seed.failNextRead('server');
     await userEvent.click(confirm);
@@ -1655,7 +1655,7 @@ describe('a write that landed while its refresh is still out', () => {
     await userEvent.click(within(row('Pipewrench')).getByRole('button', { name: 'Turn Pipewrench' }));
     const dialog = await screen.findByRole('dialog', { name: 'Turn Pipewrench' });
     await userEvent.click(within(dialog).getByRole('radio', { name: /^Heel/u }));
-    await userEvent.click(within(dialog).getByRole('radio', { name: /^Silent/u }));
+    await userEvent.click(within(dialog).getByRole('radio', { name: /^Silent/u }).closest('label')!);
     const release = hang(w);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Confirm Turn' }));
     await waitFor(() => expect(turn).toHaveBeenCalledTimes(1));
@@ -1677,7 +1677,7 @@ describe('a read-back that never answers', () => {
     await userEvent.click(within(row('Pipewrench')).getByRole('button', { name: 'Turn Pipewrench' }));
     const dialog = await screen.findByRole('dialog', { name: 'Turn Pipewrench' });
     await userEvent.click(within(dialog).getByRole('radio', { name: /^Heel/u }));
-    await userEvent.click(within(dialog).getByRole('radio', { name: /^Silent/u }));
+    await userEvent.click(within(dialog).getByRole('radio', { name: /^Silent/u }).closest('label')!);
     vi.spyOn(w.fake, 'wallet').mockImplementation(() => new Promise(() => {}));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Confirm Turn' }));
     await vi.advanceTimersByTimeAsync(LOAD_LIMIT_MS - 1000);

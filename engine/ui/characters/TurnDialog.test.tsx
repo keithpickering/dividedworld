@@ -79,7 +79,7 @@ describe('an announced Turn', () => {
     const turn = vi.spyOn(w.fake, 'turn');
     const { dialog, character } = await dialogOf({ w });
     await userEvent.click(within(dialog).getByRole('radio', { name: /^Heel/u }));
-    await userEvent.click(within(dialog).getByRole('radio', { name: /^Silent/u }));
+    await userEvent.click(within(dialog).getByRole('radio', { name: /^Silent/u }).closest('label')!);
     expect(within(dialog).queryByRole('combobox', { name: 'Thread' })).toBeNull();
     expect(within(dialog).queryByLabelText('Board (optional)')).toBeNull();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Confirm Turn' }));
@@ -122,7 +122,7 @@ describe('the Turn, on the glass parts', () => {
     expect(silent).toHaveAccessibleDescription(/^Nobody is told, and nothing is posted\. Until you reveal it, no other player knows\.$/u);
     expect(within(loud).getByRole('radio', { name: 'Announced' })).toHaveAccessibleDescription(/^Pipewrench says she has Turned, at once, in a thread you choose\.$/u);
     expect(within(loud).getByRole('radio', { name: 'Announced' })).toBeChecked();
-    await userEvent.click(silent);
+    await userEvent.click(silent.closest('label')!);
     expect(silent).toBeChecked();
     expect(loud.querySelector('.kb-glass-tab-bar')).toBe(silent.parentElement!.querySelector('.kb-glass-tab-bar'));
     expect(within(dialog).getByRole('group', { name: 'Name in the post' })).toBeDisabled();

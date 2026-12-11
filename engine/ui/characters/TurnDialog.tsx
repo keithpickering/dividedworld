@@ -20,12 +20,14 @@ import { useKayfa } from '../context.tsx';
 import { LOST_ANSWER, type Character, type Id, type MyCharacter } from '../data/api.ts';
 import { readBack, STALE_PAGE } from './readBack.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
+import { Choice } from '../glass/Choice.tsx';
+import { Stat, Stats } from '../glass/Stat.tsx';
+import { Tag } from '../glass/Tag.tsx';
 import { Overlay } from '../glass/Overlay.tsx';
 import { usePlayer } from '../player.tsx';
 import { Pips } from '../postbit/Postbit.tsx';
 import { shortDate } from '../postbit/dates.ts';
 import { ClassCards, MAP } from './ClassCards.tsx';
-import { ClassChip } from './ClassChip.tsx';
 import { Portrait } from './Portrait.tsx';
 import { dayAndTime, figure, spanWords, withArticle } from './format.ts';
 import { PreviewBox } from './PreviewBox.tsx';
@@ -106,6 +108,24 @@ export function TurnDialog({ character, face, standing, nextSettlement, onClose,
     onDone(`${character.name}'s Turn is ${where}.${fresh ? '' : STALE_PAGE}`);
   };
 
+  /*
+   * The board's third tile, lit where the post names a class: the two names an announced
+   * Turn can carry (the class reveal design), one group that a silent Turn turns off.
+   */
+  const names = (
+    <fieldset className="kb-turn-name" disabled={loudness === 'silent'} data-kb-chosen={showFrom || showTo || undefined}>
+      <legend className="kb-visually-hidden">Name in the post</legend>
+      <label className="kb-turn-toggle" data-kb-chosen={showFrom || undefined}>
+        <input type="checkbox" checked={showFrom} onChange={(e) => setNamed({ ...named, was: e.target.checked })} />
+        <span><b>Name the old class.</b> Adds “{postedWith(true, showTo)}” to the post.</span>
+      </label>
+      <label className="kb-turn-toggle" data-kb-chosen={showTo || undefined}>
+        <input type="checkbox" checked={showTo} onChange={(e) => setNamed({ ...named, to: e.target.checked })} />
+        <span><b>Name the new class.</b> {to ? `Adds “${postedWith(showFrom, true)}” to the post, and reveals it.` : 'Adds the class you choose to the post, and reveals it.'}</span>
+      </label>
+    </fieldset>
+  );
+
   return (
     <Overlay
       title={announce ? `Announce ${character.name}'s Turn` : pending ? `Change ${character.name}'s Turn` : `Turn ${character.name}`}
@@ -127,11 +147,11 @@ export function TurnDialog({ character, face, standing, nextSettlement, onClose,
               <Pips ranks={instance.ranks.length} index={index} name={rank.name} style={ui.pips?.[face?.pipStyle ?? 'default'] ?? ui.pips?.default} />
             </span>
           )}
-          <dl className="kb-turn-facts">
-            {standing !== undefined && <><dt>Season standing</dt><dd><span className="kb-num">{figure(standing)}</span></dd></>}
-            <dt>Class now</dt><dd><ClassChip cls={character.class} name={now} /></dd>
-            <dt>Who can see it</dt><dd>No other player</dd>
-          </dl>
+          <Stats className="kb-turn-facts">
+            {standing !== undefined && <Stat label="Season standing" value={<span className="kb-num">{figure(standing)}</span>} />}
+            <Stat label="Class now" value={<Tag tone={{ class: character.class }}>{now}</Tag>} />
+            <Stat label="Who can see it" value="No other player" />
+          </Stats>
           <p className="kb-turn-line">
             {character.name} is {withArticle(now)} (since {shortDate(character.classSince)}). After a Turn {pw.they} can Turn again in {spanWords(settings.turnCooldown)}.
           </p>
@@ -148,36 +168,25 @@ export function TurnDialog({ character, face, standing, nextSettlement, onClose,
               </p>
             </div>
           )}
-          <fieldset className="kb-choice kb-turn-loud">
-            <legend>How loud</legend>
-            {!announce && (
-              <>
-                <label className="kb-choice-option" data-kb-chosen={loudness === 'silent' || undefined}>
-                  <input type="radio" name="turn-loudness" checked={loudness === 'silent'} onChange={() => setLoudness('silent')} />
-                  <span><b>Silent.</b> Nobody is told, and nothing is posted. Until you reveal it, no other player knows.</span>
-                </label>
-                <label className="kb-choice-option" data-kb-chosen={loudness === 'announced' || undefined}>
-                  <input type="radio" name="turn-loudness" checked={loudness === 'announced'} onChange={() => setLoudness('announced')} />
-                  <span><b>Announced.</b> {character.name} says {pw.they} {pw.has} Turned, at once, in a thread you choose.</span>
-                </label>
-              </>
-            )}
-            {/*
-              The board's third tile, lit where the post names a class: the two names an announced
-              Turn can carry (the class reveal design), one group that a silent Turn turns off.
-            */}
-            <fieldset className="kb-turn-name" disabled={loudness === 'silent'} data-kb-chosen={showFrom || showTo || undefined}>
-              <legend className="kb-visually-hidden">Name in the post</legend>
-              <label className="kb-turn-toggle" data-kb-chosen={showFrom || undefined}>
-                <input type="checkbox" checked={showFrom} onChange={(e) => setNamed({ ...named, was: e.target.checked })} />
-                <span><b>Name the old class.</b> Adds “{postedWith(true, showTo)}” to the post.</span>
-              </label>
-              <label className="kb-turn-toggle" data-kb-chosen={showTo || undefined}>
-                <input type="checkbox" checked={showTo} onChange={(e) => setNamed({ ...named, to: e.target.checked })} />
-                <span><b>Name the new class.</b> {to ? `Adds “${postedWith(showFrom, true)}” to the post, and reveals it.` : 'Adds the class you choose to the post, and reveals it.'}</span>
-              </label>
+          {announce ? (
+            <fieldset className="kb-choice kb-turn-loud">
+              <legend>How loud</legend>
+              {names}
             </fieldset>
-          </fieldset>
+          ) : (
+            <div className="kb-turn-loud">
+              <Choice
+                label="How loud"
+                value={loudness}
+                onChange={(v) => setLoudness(v === 'silent' ? 'silent' : 'announced')}
+                options={[
+                  { value: 'silent', label: 'Silent', hint: 'Nobody is told, and nothing is posted. Until you reveal it, no other player knows.' },
+                  { value: 'announced', label: 'Announced', hint: `${character.name} says ${pw.they} ${pw.has} Turned, at once, in a thread you choose.` },
+                ]}
+              />
+              {names}
+            </div>
+          )}
           {loudness === 'announced' && <ThreadPicker value={chosen} onChange={setChosen} />}
           {to ? (
             <PreviewBox preview={turnPreview({ name: character.name, was: now, to: nameOf(to), loudness, showFrom, showTo, threadTitle: chosen?.title ?? null })} />
