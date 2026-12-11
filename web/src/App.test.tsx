@@ -1191,3 +1191,45 @@ describe('what a load leaves of the device\'s board flag and recent pages', () =
     expect(localStorage.getItem('kb-recent')).toContain('/b/general');
   });
 });
+
+/*
+ * The address's look is for a signed-out visitor alone (docs/plans/2026-12-11-address-theme-design.md section 1), and the account
+ * wins: signed in, a move between addresses applies nothing, so the account's look never flickers to the device's and back.
+ */
+describe('the appearance across moves', () => {
+  test('a signed-in player moving between addresses has nothing applied to the root or the theme link', async () => {
+    const fake = createFake({ instance, settings: fallbackSettings });
+    seedDemo(fake);
+    await fake.setPreferences({ theme: 'hot-rod' });
+    window.history.pushState(null, '', '/?theme=midnight');
+    render(<App api={fake} />);
+    const hud = await screen.findByRole('region', { name: 'Game HUD' });
+    await waitFor(() => expect(document.documentElement.getAttribute('data-kb-theme')).toBe('hot-rod'));
+    const menu = await within(hud).findByRole('button', { name: /Menu/u });
+    const writes: string[] = [];
+    const watch = new MutationObserver((records) => {
+      for (const r of records) {
+        if (r.type === 'attributes' && (r.target === document.documentElement || (r.target as Element).id === 'kb-theme')) writes.push(`attribute:${r.attributeName}`);
+        if (r.type === 'childList') for (const n of [...r.addedNodes, ...r.removedNodes]) if ((n as Element).id === 'kb-theme') writes.push('theme link');
+      }
+    });
+    watch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-kb-theme', 'data-kb-mode', 'data-kb-motion'] });
+    watch.observe(document.head, { childList: true, subtree: true, attributes: true, attributeFilter: ['href'] });
+    await userEvent.click(menu);
+    await screen.findByRole('navigation', { name: 'Menu' });
+    act(() => { window.history.back(); window.dispatchEvent(new PopStateEvent('popstate')); });
+    await waitFor(() => expect(window.location.search).toBe('?theme=midnight'));
+    await new Promise((done) => { setTimeout(done, 50); });
+    watch.disconnect();
+    expect(writes).toEqual([]);
+    expect(document.documentElement.getAttribute('data-kb-theme')).toBe('hot-rod');
+  });
+
+  test('a signed-out visitor who moves to an address that names nothing is back on the device look', async () => {
+    window.history.pushState(null, '', '/?theme=midnight');
+    render(<App api={createFake({ instance, settings: fallbackSettings })} />);
+    await waitFor(() => expect(document.documentElement.getAttribute('data-kb-theme')).toBe('midnight'));
+    await userEvent.click(await screen.findByRole('link', { name: 'Sign in' }));
+    await waitFor(() => expect(document.documentElement.getAttribute('data-kb-theme')).toBe('house'));
+  });
+});
