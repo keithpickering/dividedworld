@@ -564,6 +564,47 @@ describe('a control at rest and lit', () => {
   });
 
   /*
+   * A lit host (`.kb-glass-lit-host`, the glass screens plan, Task 1; the owner's answer on #1554, 2026-12-11): a thing with art whose focusable element is the card, not the plate,
+   * lights its name plate (a `.kb-glass-lit` inside it) when the card is under the keys or pressed. The pointer reaches the plate itself, so the hover rules stay the plate's own.
+   */
+  describe('a lit host lights the lit plate inside it', () => {
+    const HOST = '.kb-glass-lit-host:is(:focus-visible, :active) .kb-glass-lit';
+    const TONED = ":is([data-kb-tone='ready'], [data-kb-tone='salty'])";
+    test('the plate takes the keys\' fill, bloom, ink and press, as a lit element does', () => {
+      for (const pseudo of ['', '::before', '::after']) {
+        const own = declsOf(css, `${LIT_ANY}${pseudo}`);
+        expect(Object.keys(own).length, `${LIT_ANY}${pseudo} is written`).toBeGreaterThan(0);
+        expect(declsOf(css, `${HOST}${pseudo}`), `${HOST}${pseudo}`).toEqual(own);
+      }
+      expect(declsOf(css, HOST)['--kb-glass-lit-ink']).toBe('var(--kb-glass-ink-neon)');
+      expect(declsOf(css, '.kb-glass-lit-host:active .kb-glass-lit::before')).toEqual(declsOf(css, '.kb-glass-lit:active::before'));
+      expect(declsOf(sheet('base.css'), `${HOST}::after`)['filter']).toBe('blur(12px)');
+    });
+    test('the tones light the plate in their colors, ink included', () => {
+      const plate = `.kb-glass-lit-host:is(:focus-visible, :active) .kb-glass-lit${TONED}`;
+      for (const pseudo of ['', '::before', '::after']) {
+        const own = declsOf(css, `.kb-glass-lit${TONED}:is(:focus-visible, :active)${pseudo}`);
+        expect(Object.keys(own).length).toBeGreaterThan(0);
+        expect(declsOf(css, `${plate}${pseudo}`), `${plate}${pseudo}`).toEqual(own);
+      }
+      expect(declsOf(css, plate)['--kb-glass-lit-ink']).toBe('var(--kb-tone-ink)');
+      expect(declsOf(css, `.kb-glass-lit-host:active .kb-glass-lit${TONED}::before`)).toEqual(declsOf(css, `.kb-glass-lit${TONED}:active::before`));
+    });
+    test('under the high key the plate is a plain fill with no shine and no bloom', () => {
+      expect(declsOf(css, `:root[data-kb-contrast='high'] ${HOST}`)['background']).toBe('var(--kb-glass-neon)');
+      for (const pseudo of ['::before', '::after']) expect(declsOf(css, `:root[data-kb-contrast='high'] ${HOST}${pseudo}`)['display']).toBe('none');
+      expect(declsOf(css, `:root[data-kb-contrast='high'] .kb-glass-lit-host:is(:focus-visible, :active) .kb-glass-lit${TONED}`)['background']).toBe('var(--kb-tone-fill)');
+    });
+    test('under forced colors the plate is the system highlight with HighlightText handed down', () => {
+      const forced = FORCED.join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
+      const d = declsOf(forced, HOST);
+      expect(d['background']).toBe('Highlight !important');
+      expect(d['--kb-glass-lit-ink']).toBe('HighlightText');
+      for (const pseudo of ['::before', '::after']) expect(declsOf(forced, `${HOST}${pseudo}`)['display']).toBe('none');
+    });
+  });
+
+  /*
    * Every `:hover` selector of the lit state stands inside `@media (hover: hover)`, and says what the keys' rule says: a touch screen keeps :hover
    * on what was last tapped, and that control is not "what the next press does".
    */

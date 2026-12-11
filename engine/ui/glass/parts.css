@@ -359,6 +359,11 @@
  * `data-kb-own-face` and is skipped by every rule here: it draws its own lit state in its own colors (vending.css, play.css, opening.css), since the
  * neon fill is the lit state of an ordinary control and would paint over the color that says what the control is.
  *
+ * A lit host (`.kb-glass-lit-host`; the glass screens plan, Task 1, the owner's answer on #1554, 2026-12-11) is a focusable thing that holds a lit plate: a roster card's
+ * name plate is a `.kb-glass-lit` inside the card, and the card is what the keys and a press reach. The plate is lit when the host is under the keys or pressed, in every
+ * form the lit state is drawn in (the tones, the high key, forced colors), by the rules written beside each lit rule below. The pointer is the plate's own: it reaches the plate
+ * through the plate's reach over the card (characters.css), and the light writes its place there, so the host adds no hover rule.
+ *
  * Under a lit element's own box: `.kb-glass-lit` is a stacking context like the button, so the fill and the bloom (z-index -1, -2) stay inside it and never
  * go behind the pane it stands in.
  */
@@ -369,6 +374,7 @@
 
 .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:focus-visible, :active),
 .kb-glass-lit:is(:focus-visible, :active),
+.kb-glass-lit-host:is(:focus-visible, :active) .kb-glass-lit,
 .kb-glass-choice input:focus-visible + .kb-glass-lit {
   background: none;
   -webkit-backdrop-filter: none;
@@ -391,6 +397,7 @@
 
 .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:focus-visible, :active)::before,
 .kb-glass-lit:is(:focus-visible, :active)::before,
+.kb-glass-lit-host:is(:focus-visible, :active) .kb-glass-lit::before,
 .kb-glass-choice input:focus-visible + .kb-glass-lit::before {
   content: '';
   position: absolute;
@@ -417,6 +424,7 @@
 
 .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:focus-visible, :active)::after,
 .kb-glass-lit:is(:focus-visible, :active)::after,
+.kb-glass-lit-host:is(:focus-visible, :active) .kb-glass-lit::after,
 .kb-glass-choice input:focus-visible + .kb-glass-lit::after {
   content: '';
   position: absolute;
@@ -439,7 +447,8 @@
 
 /* Pressed: the same, brighter by a step. */
 .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):active::before,
-.kb-glass-lit:active::before {
+.kb-glass-lit:active::before,
+.kb-glass-lit-host:active .kb-glass-lit::before {
   background:
     radial-gradient(circle at var(--kb-light-x, 70%) var(--kb-light-y, 40%), var(--kb-glass-lit-shine), transparent 120px),
     linear-gradient(
@@ -471,7 +480,8 @@
 }
 
 .kb-glass-button:is([data-kb-tone='ready'], [data-kb-tone='salty']):where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:focus-visible, :active),
-.kb-glass-lit:is([data-kb-tone='ready'], [data-kb-tone='salty']):is(:focus-visible, :active) {
+.kb-glass-lit:is([data-kb-tone='ready'], [data-kb-tone='salty']):is(:focus-visible, :active),
+.kb-glass-lit-host:is(:focus-visible, :active) .kb-glass-lit:is([data-kb-tone='ready'], [data-kb-tone='salty']) {
   color: var(--kb-tone-ink);
   --kb-glass-lit-ink: var(--kb-tone-ink);
 }
@@ -484,7 +494,8 @@
 }
 
 .kb-glass-button:is([data-kb-tone='ready'], [data-kb-tone='salty']):where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:focus-visible, :active)::before,
-.kb-glass-lit:is([data-kb-tone='ready'], [data-kb-tone='salty']):is(:focus-visible, :active)::before {
+.kb-glass-lit:is([data-kb-tone='ready'], [data-kb-tone='salty']):is(:focus-visible, :active)::before,
+.kb-glass-lit-host:is(:focus-visible, :active) .kb-glass-lit:is([data-kb-tone='ready'], [data-kb-tone='salty'])::before {
   background:
     radial-gradient(circle at var(--kb-light-x, 70%) var(--kb-light-y, 40%), var(--kb-glass-lit-shine), transparent 120px),
     linear-gradient(var(--kb-tone-hi), var(--kb-tone-fill), var(--kb-tone-lo));
@@ -499,7 +510,8 @@
 }
 
 .kb-glass-button:is([data-kb-tone='ready'], [data-kb-tone='salty']):where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:focus-visible, :active)::after,
-.kb-glass-lit:is([data-kb-tone='ready'], [data-kb-tone='salty']):is(:focus-visible, :active)::after {
+.kb-glass-lit:is([data-kb-tone='ready'], [data-kb-tone='salty']):is(:focus-visible, :active)::after,
+.kb-glass-lit-host:is(:focus-visible, :active) .kb-glass-lit:is([data-kb-tone='ready'], [data-kb-tone='salty'])::after {
   background: var(--kb-tone-bloom);
 }
 @media (hover: hover) {
@@ -510,7 +522,8 @@
 }
 
 .kb-glass-button:is([data-kb-tone='ready'], [data-kb-tone='salty']):where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):active::before,
-.kb-glass-lit:is([data-kb-tone='ready'], [data-kb-tone='salty']):active::before {
+.kb-glass-lit:is([data-kb-tone='ready'], [data-kb-tone='salty']):active::before,
+.kb-glass-lit-host:active .kb-glass-lit:is([data-kb-tone='ready'], [data-kb-tone='salty'])::before {
   background:
     radial-gradient(circle at var(--kb-light-x, 70%) var(--kb-light-y, 40%), var(--kb-glass-lit-shine), transparent 120px),
     linear-gradient(
@@ -522,7 +535,8 @@
 
 /* Under the high key a lit tone is a plain fill with the dark ink: no shine, no bloom. */
 :root[data-kb-contrast='high'] .kb-glass-button:is([data-kb-tone='ready'], [data-kb-tone='salty']):where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:focus-visible, :active),
-:root[data-kb-contrast='high'] .kb-glass-lit:is([data-kb-tone='ready'], [data-kb-tone='salty']):is(:focus-visible, :active) {
+:root[data-kb-contrast='high'] .kb-glass-lit:is([data-kb-tone='ready'], [data-kb-tone='salty']):is(:focus-visible, :active),
+:root[data-kb-contrast='high'] .kb-glass-lit-host:is(:focus-visible, :active) .kb-glass-lit:is([data-kb-tone='ready'], [data-kb-tone='salty']) {
   background: var(--kb-tone-fill);
 }
 @media (hover: hover) {
@@ -535,6 +549,7 @@
 /* Under the high key lit is a plain neon fill with the dark ink: no shine, no bloom. */
 :root[data-kb-contrast='high'] .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:focus-visible, :active),
 :root[data-kb-contrast='high'] .kb-glass-lit:is(:focus-visible, :active),
+:root[data-kb-contrast='high'] .kb-glass-lit-host:is(:focus-visible, :active) .kb-glass-lit,
 :root[data-kb-contrast='high'] .kb-glass-choice input:focus-visible + .kb-glass-lit {
   background: var(--kb-glass-neon);
 }
@@ -548,8 +563,10 @@
 :root[data-kb-contrast='high'] .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:focus-visible, :active)::before,
 :root[data-kb-contrast='high'] .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:focus-visible, :active)::after,
 :root[data-kb-contrast='high'] .kb-glass-lit:is(:focus-visible, :active)::before,
+:root[data-kb-contrast='high'] .kb-glass-lit-host:is(:focus-visible, :active) .kb-glass-lit::before,
 :root[data-kb-contrast='high'] .kb-glass-choice input:focus-visible + .kb-glass-lit::before,
 :root[data-kb-contrast='high'] .kb-glass-lit:is(:focus-visible, :active)::after,
+:root[data-kb-contrast='high'] .kb-glass-lit-host:is(:focus-visible, :active) .kb-glass-lit::after,
 :root[data-kb-contrast='high'] .kb-glass-choice input:focus-visible + .kb-glass-lit::after {
   display: none;
 }
@@ -572,6 +589,7 @@
 
   .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:focus-visible, :active),
   .kb-glass-lit:is(:focus-visible, :active),
+  .kb-glass-lit-host:is(:focus-visible, :active) .kb-glass-lit,
   .kb-glass-choice input:focus-visible + .kb-glass-lit {
     background: Highlight !important;
     color: HighlightText !important;
@@ -589,8 +607,10 @@
   .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:focus-visible, :active)::before,
   .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:focus-visible, :active)::after,
   .kb-glass-lit:is(:focus-visible, :active)::before,
+  .kb-glass-lit-host:is(:focus-visible, :active) .kb-glass-lit::before,
   .kb-glass-choice input:focus-visible + .kb-glass-lit::before,
   .kb-glass-lit:is(:focus-visible, :active)::after,
+  .kb-glass-lit-host:is(:focus-visible, :active) .kb-glass-lit::after,
   .kb-glass-choice input:focus-visible + .kb-glass-lit::after {
     display: none;
   }
@@ -610,6 +630,7 @@
  */
 @media (forced-colors: active) {
   .kb-glass-lit:is(:focus-visible, :active) > .kb-glass-tab-bar,
+  .kb-glass-lit-host:is(:focus-visible, :active) .kb-glass-lit > .kb-glass-tab-bar,
   .kb-glass-choice input:focus-visible + .kb-glass-lit > .kb-glass-tab-bar {
     background: HighlightText;
   }

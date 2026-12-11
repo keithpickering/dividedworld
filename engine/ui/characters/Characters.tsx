@@ -426,7 +426,7 @@ function Roster({ page }: { readonly page: MyCharactersPage }) {
               const r = rankOf(c);
               /* The tab's name is its words, as drawn (a name that left out visible words would fail WCAG 2.5.3); its panel is named by the character's name alone, inside it. */
               return (
-                <button key={c.id} type="button" {...props} className="kb-roster-card">
+                <button key={c.id} type="button" {...props} className="kb-roster-card kb-glass-lit-host">
                   <RosterPortrait c={c} face={faces.get(c.id)} />
                   {/* What lights is the name plate, never the art (the design's section 8): `kb-roster-hit` is the plate's reach over the whole card, so a pointer anywhere on the card lights it. */}
                   <span className="kb-roster-plate kb-glass-lit">

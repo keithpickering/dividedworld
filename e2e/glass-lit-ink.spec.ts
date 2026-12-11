@@ -82,3 +82,29 @@ for (const s of SCREENS) {
     expect([...new Set(low)]).toEqual([]);
   });
 }
+
+/**
+ * A lit host (`.kb-glass-lit-host`, parts.css; the owner's answer on #1554, 2026-12-11): the roster card is the focusable element and its name plate is inside it, so the
+ * keys that reach the card light the plate as a pointer on the plate does. The plate's fill is its ::before's; at rest nothing is drawn.
+ */
+test('a roster card reached by Tab lights its name plate', async ({ page }) => {
+  test.setTimeout(120_000);
+  await open(page, find('My characters'));
+  await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
+  await page.mouse.move(0, 0);
+  const fills = () => page.evaluate(() => [...document.querySelectorAll('.kb-roster-card .kb-roster-plate')].map((el) => `${getComputedStyle(el, '::before').content}|${getComputedStyle(el, '::before').backgroundImage}|${getComputedStyle(el).color}`));
+  const rest = await fills();
+  expect(rest.length, 'the roster has cards').toBeGreaterThan(0);
+  expect(rest.every((f) => f.startsWith('none|')), `no plate draws a fill at rest (${rest.join(' ; ')})`).toBe(true);
+  for (let i = 0; i < 40; i++) {
+    await page.keyboard.press('Tab');
+    if (await page.evaluate(() => document.activeElement?.classList.contains('kb-roster-card') ?? false)) break;
+  }
+  expect(await page.evaluate(() => document.activeElement?.classList.contains('kb-roster-card')), 'Tab reaches a roster card').toBe(true);
+  expect(await page.evaluate(() => (document.activeElement as HTMLElement).matches(':focus-visible')), 'the card is under the keys').toBe(true);
+  const at = await page.evaluate(() => [...document.querySelectorAll('.kb-roster-card')].indexOf(document.activeElement!));
+  const lit = await fills();
+  expect(lit[at], 'the plate of the focused card is lit: its fill is drawn and its ink changes').not.toBe(rest[at]);
+  expect(lit[at]!.startsWith('""|'), 'its fill is drawn').toBe(true);
+  expect(lit.filter((_, i) => i !== at).every((f) => f.startsWith('none|')), 'no other plate is lit').toBe(true);
+});

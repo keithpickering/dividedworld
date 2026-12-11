@@ -99,6 +99,18 @@ describe('My characters, on the glass parts', () => {
     expect(card('Mrs. Hooligan').querySelector('.kb-roster-plate')).toHaveClass('kb-glass-lit');
   });
 
+  /* The card is what the keys reach and the plate is inside it: the card is the plate's lit host (parts.css), so the keys light the plate (the owner's answer on #1554, 2026-12-11). */
+  test('every card is a lit host of its name plate', async () => {
+    const w = world();
+    open(w);
+    await ready();
+    for (const tab of screen.getAllByRole('tab')) {
+      expect(tab).toHaveClass('kb-glass-lit-host');
+      expect(tab.querySelector('.kb-roster-plate')).toHaveClass('kb-glass-lit');
+    }
+    expect(screen.getAllByRole('tab').length).toBeGreaterThan(1);
+  });
+
   test('the selected character\'s panel is a Pane, and its facts are a dl of Stats', async () => {
     const w = world();
     open(w);
