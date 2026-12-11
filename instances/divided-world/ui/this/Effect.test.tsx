@@ -35,7 +35,7 @@ const postOf = (body: string) => ({ id: 'post-1', character: 'author', kind: 'po
 const playOf = (id: string, phrase: string, words = '', extra: Partial<CardPlay> = {}): CardPlay => ({ id, card: 'this', layer: 1, caster: 'c1', message: '', config: { phrase, words }, playedAt: '2026-11-13T10:01:00.000Z', post: 'post-1', ...extra }) as CardPlay;
 const A = playOf('a', 'People blame the engine', 'finally somebody said it');
 
-interface Options { readonly body?: string; readonly plays?: CardPlay[]; readonly moment?: { readonly at: number }; readonly spies?: { readonly save: ReturnType<typeof vi.fn>; readonly release: ReturnType<typeof vi.fn>; readonly met: ReturnType<typeof vi.fn> }; readonly other?: 'autocorrect' | 'laugh-track'; readonly order?: 'this-outer' | 'this-inner'; readonly redrawn?: true; readonly runs?: { now: readonly TextRun[] } }
+interface Options { readonly body?: string; readonly plays?: CardPlay[]; readonly moment?: { readonly at: number }; readonly spies?: { readonly save: ReturnType<typeof vi.fn>; readonly release: ReturnType<typeof vi.fn>; readonly met: ReturnType<typeof vi.fn> }; readonly other?: 'autocorrect' | 'laugh-track'; readonly order?: 'this-outer' | 'this-inner'; readonly redrawn?: true; readonly runs?: { now: readonly TextRun[] }; readonly settling?: (busy: boolean) => void }
 
 let resizes: { cb: () => void; watching: Set<Element> }[] = [];
 class FakeResize {
@@ -61,7 +61,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 const propsOf = (o: Options, body: string, views: (CardView | null)[], plays: CardPlay[]) => ({
   post: postOf(body), plays, states: {}, released: new Set<string>(), written: new Map(), reader: { author: false, caster: false }, place: 'thread' as const, reach: 'post' as const, still: false, moment: o.moment ?? null,
   save: (o.spies?.save as EffectProps['save'] | undefined) ?? (async () => ({ ok: false as const, error: 'no' })), release: (o.spies?.release as EffectProps['release'] | undefined) ?? (async (play: string) => ({ ok: true as const, value: { play, releasedAt: '' } })), show: (v: CardView | null) => { views.push(v); }, met: o.spies?.met ?? (() => {}),
-  ...(o.redrawn ? { redrawn: true as const } : null), holdScreen: () => {}, settling: () => {}, ink: NO_INK, marks: null, nameOf: () => 'Spritey', give: async () => ({ ok: false as const, error: 'no' }), moreGifts: async () => {}, wallet: null,
+  ...(o.redrawn ? { redrawn: true as const } : null), holdScreen: () => {}, settling: o.settling ?? (() => {}), ink: NO_INK, marks: null, nameOf: () => 'Spritey', give: async () => ({ ok: false as const, error: 'no' }), moreGifts: async () => {}, wallet: null,
 }) as unknown as EffectProps;
 
 /** Records the runs laid over the words at this point, for a test that reads what a redrawing card would be given. */
@@ -486,6 +486,121 @@ describe('THIS: the measuring', () => {
       expect(rect).not.toHaveBeenCalled();
     } finally {
       delete (document as { fonts?: unknown }).fonts;
+    }
+  });
+
+  test('under a turning ancestor (the unfold) the note travels with the boxes and is looked at each frame, the effect settling, until a pass with no turn places it from the layout and says it is done', () => {
+    tops.clear(); unrendered.clear(); tops.set('a', 40);
+    stand();
+    /* The unfold's rotateX on an ancestor: every box is read projected, here at half its height, so the gap's top reads 20 where the layout has 40. */
+    let turn = 'rotateX(-60deg)';
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((() => ({ lineHeight: '20px', fontSize: '16px', transform: turn, rotate: 'none', scale: 'none', getPropertyValue: () => '' })) as never);
+    tops.set('a', 20);
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => frames.push(cb));
+    const frame = () => act(() => { for (const cb of frames.splice(0)) cb(0); });
+    const said: boolean[] = [];
+    mount({ settling: (busy) => { said.push(busy); } });
+    const word = { lineHeight: 20, noteHeight: 36, wordX: 33, piece: { left: 20, width: 130 } };
+    const projectedPlace = layOut([{ ...word, id: 'a', lineTop: 20 }], 300)[0]!;
+    const laidPlace = layOut([{ ...word, id: 'a', lineTop: 40 }], 300)[0]!;
+    expect(notes()[0]!.style.top, 'placed as the boxes stand mid-turn').toBe(`${projectedPlace.noteTop}px`);
+    expect(said.at(-1), 'settling while turned').toBe(true);
+    expect(frames.length, 'a look in the next frame').toBeGreaterThan(0);
+    /* Still turning: looked at again, still settling. The observer's look in the same frame asks for no second one. */
+    resize();
+    expect(frames).toHaveLength(2);
+    frame();
+    expect(said.at(-1)).toBe(true);
+    expect(frames, 'one look asked for, however many passes ran').toHaveLength(1);
+    /* The turn ends (no size changes, so no observer fires): the next frame's pass reads the layout's own boxes. */
+    turn = 'none';
+    tops.set('a', 40);
+    frame();
+    expect(notes()[0]!.style.top, 'placed from the layout once the turn is over').toBe(`${laidPlace.noteTop}px`);
+    expect(said.at(-1), 'done').toBe(false);
+    expect(frames, 'no more looks').toHaveLength(0);
+  });
+
+  test('mid-turn, a wrapper folded away or a card that redraws the words says done, and an effect gone mid-turn drops its look', () => {
+    tops.clear(); unrendered.clear(); tops.set('a', 40);
+    stand();
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((() => ({ lineHeight: '20px', fontSize: '16px', transform: 'rotateX(-60deg)', rotate: 'none', scale: 'none', getPropertyValue: () => '' })) as never);
+    /* Frames by id, so a dropped look is not run. */
+    let next = 0;
+    const queued = new Map<number, FrameRequestCallback>();
+    const frames = { get length() { return queued.size; } };
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { queued.set(++next, cb); return next; });
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => { queued.delete(id); });
+    const frame = () => act(() => { const now = [...queued.values()]; queued.clear(); for (const cb of now) cb(0); });
+    const said: boolean[] = [];
+    const m = mount({ settling: (busy) => { said.push(busy); } });
+    expect(said.at(-1)).toBe(true);
+    /* Shut again: the wrapper has no width, so nothing is read, and nothing is moving the note. */
+    const rect = Element.prototype.getBoundingClientRect as unknown as ReturnType<typeof vi.fn>;
+    const stood = rect.getMockImplementation() as (this: Element) => DOMRect;
+    rect.mockImplementation(function (this: Element) { return this.classList.contains('dw-this') ? box(0, 0, 0, 0) : stood.call(this); });
+    frame();
+    expect(said.at(-1), 'folded away: done').toBe(false);
+    expect(frames.length).toBe(0);
+    rect.mockImplementation(stood);
+    m.rerender();
+    resize();
+    frame();
+    expect(said.at(-1)).toBe(true);
+    m.redraw(true);
+    expect(said.at(-1), 'redrawn: done').toBe(false);
+    m.redraw(false);
+    expect(said.at(-1)).toBe(true);
+    /* A phrase edited out leaves no wedge to place: nothing is moving a note. */
+    m.setPlays([playOf('a', 'words this post never had', 'gone')]);
+    expect(said.at(-1), 'no wedge: done').toBe(false);
+    m.setPlays([A]);
+    expect(said.at(-1)).toBe(true);
+    expect(frames.length).toBeGreaterThan(0);
+    const before = said.length;
+    cleanup();
+    frame();
+    expect(said.slice(before).filter((b) => b), 'nothing measured after the effect is gone').toEqual([]);
+    expect(said.length - before, 'the look asked for is dropped, so no pass runs after the effect is gone').toBe(0);
+  });
+
+  test('a move alone (a 2D translation) is not a turn; a scale, a rotate, a transform that scales, or one the browser cannot read is', () => {
+    /* jsdom has no DOMMatrixReadOnly: a stand-in that reads `matrix(a, b, c, d, e, f)`. */
+    class Matrix {
+      readonly is2D: boolean = true; readonly a: number; readonly b: number; readonly c: number; readonly d: number;
+      constructor(text: string) {
+        if (text.startsWith('matrix3d')) { this.is2D = false; this.a = 1; this.b = 0; this.c = 0; this.d = 1; return; }
+        [this.a, this.b, this.c, this.d] = /matrix\(([^)]*)\)/u.exec(text)![1]!.split(',').map(Number) as [number, number, number, number];
+      }
+    }
+    const cases: [Record<string, string>, boolean, boolean][] = [
+      [{ transform: 'matrix(1, 0, 0, 1, 12, -30)' }, true, false],
+      [{ transform: 'matrix(1.2, 0, 0, 1.2, 0, 0)' }, true, true],
+      [{ transform: 'matrix(1, 0.1, 0, 1, 0, 0)' }, true, true],
+      [{ transform: 'matrix(1, 0, 0.1, 1, 0, 0)' }, true, true],
+      [{ transform: 'matrix(0.5, 0, 0, 1, 0, 0)' }, true, true],
+      [{ transform: 'matrix(1, 0, 0, 0.5, 0, 0)' }, true, true],
+      [{ transform: 'matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, -0.001, 0, 0, 0, 1)' }, true, true],
+      [{ scale: '1.1' }, true, true],
+      [{ rotate: '5deg' }, true, true],
+      [{ transform: 'rotateX(-40deg)' }, false, true],
+      [{}, true, false],
+    ];
+    for (const [style, readable, turning] of cases) {
+      cleanup();
+      vi.restoreAllMocks();
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => null) as never);
+      tops.clear(); unrendered.clear(); tops.set('a', 40);
+      stand();
+      vi.spyOn(window, 'getComputedStyle').mockImplementation((() => ({ lineHeight: '20px', fontSize: '16px', transform: 'none', rotate: 'none', scale: 'none', ...style, getPropertyValue: () => '' })) as never);
+      if (readable) vi.stubGlobal('DOMMatrixReadOnly', Matrix); else vi.stubGlobal('DOMMatrixReadOnly', undefined);
+      const frames: FrameRequestCallback[] = [];
+      vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => frames.push(cb));
+      const said: boolean[] = [];
+      mount({ settling: (busy) => { said.push(busy); } });
+      expect(said.at(-1), JSON.stringify(style)).toBe(turning);
+      expect(frames.length > 0, JSON.stringify(style)).toBe(turning);
     }
   });
 
