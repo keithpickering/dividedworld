@@ -552,6 +552,8 @@ poison('unset where the plan allows inherit only', '.a { font-weight: unset; }',
     check('a :hover on something that is not a lit control or a glass button is clean, and a lit control under the keys is clean', h('.a:hover { color: red; } .kb-glass-lit:focus-visible { color: red; } .kb-glass-lit-host:hover { color: red; }').length === 0);
     check('a rule after a media block is read outside it', h(`@media (hover: hover) { .a { color: red; } } ${poison}`).length === 1);
     check('an OBJECTS stylesheet is not read', h(poison, F2, { [F2]: 'a drawn object' }).length === 0);
+    check('a :hover on a glass tab outside the media fires (the light lights a tab too), and inside it is clean', h('.kb-glass-tab:hover { background: none; }').length === 1 && h('@media (hover: hover) { .kb-glass-tab:hover { background: none; } }').length === 0);
+    check('@media not all and (hover: hover) is not hover media, so a lit :hover inside it fires', h(`@media not all and (hover: hover) { ${poison} }`).length === 1);
   }
   /* LOOK_PENDING: a pending file is skipped; a pending file with nothing left fails; a path that is no file fails. */
   {

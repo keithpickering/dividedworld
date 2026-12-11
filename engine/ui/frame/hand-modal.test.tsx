@@ -47,6 +47,9 @@ const mine = (id: string, name: string): MyCharacter => ({
   retiredAt: null, pendingTurn: null, presenceHidden: false,
 });
 
+let heldCards: readonly { card: string; held: number }[] = [{ card: 'whoops', held: 2 }, { card: 'stick-around', held: 1 }];
+afterEach(() => { heldCards = [{ card: 'whoops', held: 2 }, { card: 'stick-around', held: 1 }]; });
+
 function setup(page = <p>page</p>) {
   const api = {
     now: () => Date.now(),
@@ -55,7 +58,7 @@ function setup(page = <p>page</p>) {
     onSession: () => () => {},
     myCharacters: async () => [mine('a', 'Pipewrench')],
     wallet: async () => ({ balance: 240, cap: 600 }),
-    myCards: async () => [{ card: 'whoops', held: 2 }, { card: 'stick-around', held: 1 }],
+    myCards: async () => heldCards,
     estimate: async () => ({ entries: [], lines: [], asOf: null, freshAfter: null }),
     characters: vi.fn(async () => []),
     boards: async () => [],
@@ -106,6 +109,49 @@ describe('the hand\'s drawer and the light on the Main layout', () => {
     setup();
     await userEvent.click(await handButton());
     expect(register.mock.calls.some(([el]) => el === document.querySelector('.kb-hand-drawer'))).toBe(false);
+    register.mockRestore();
+  });
+});
+
+describe('an empty hand and the light', () => {
+  const inDrawer = (register: { mock: { calls: unknown[][] } }) => register.mock.calls.map(([el]) => el as Element).filter((el) => el.closest('.kb-hand-drawer'));
+  test.each(['Main', 'phone'])('on the %s layout its empty line is a receiver only while the hand is open', async (layout) => {
+    heldCards = [];
+    if (layout === 'phone') phone();
+    const register = vi.spyOn(light, 'register');
+    setup();
+    const hand = await screen.findByRole('button', { name: /^Hand, 0 postcards/u });
+    expect(document.querySelector('.kb-hand-empty')).not.toBeNull();
+    expect(inDrawer(register)).toEqual([]);
+    await userEvent.click(hand);
+    expect(inDrawer(register).some((el) => el.matches('.kb-hand-empty'))).toBe(true);
+    register.mockRestore();
+  });
+});
+
+describe('the phone sheet and the light as it closes', () => {
+  test('the drawer is a receiver while the hand is open and through the sheet\'s exit, and is taken off when the exit ends', async () => {
+    phone();
+    document.documentElement.setAttribute('data-kb-motion', 'full');
+    const off = vi.fn();
+    const register = vi.spyOn(light, 'register').mockImplementation(() => off);
+    setup();
+    const hand = await handButton();
+    const drawer = () => document.querySelector('.kb-hand-drawer')!;
+    const mine = () => register.mock.calls.filter(([el]) => el === drawer()).length;
+    expect(mine()).toBe(0);
+    await userEvent.click(hand);
+    expect(mine()).toBe(1);
+    const unregistered = () => off.mock.calls.length;
+    const before = unregistered();
+    runs.length = 0;
+    await userEvent.click(hand);
+    expect(drawer()).toHaveAttribute('data-kb-exiting', '');
+    /* The exit is playing: the sheet is still a receiver (its registration has not been taken off). */
+    expect(unregistered()).toBe(before);
+    await act(async () => { for (const r of runs) r.settle(); });
+    await waitFor(() => expect((drawer() as HTMLElement).hidden).toBe(true));
+    expect(unregistered()).toBeGreaterThan(before);
     register.mockRestore();
   });
 });

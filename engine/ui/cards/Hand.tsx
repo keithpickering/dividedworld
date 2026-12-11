@@ -452,7 +452,7 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
         </GlassButton>
       </div>
       {shown === 0 ? (
-        <Pane as="p" solid cut="none" className="kb-hand-empty">No postcards in your hand. The Vending Machine sells them.</Pane>
+        <Pane as="p" solid cut="none" live={open} className="kb-hand-empty">No postcards in your hand. The Vending Machine sells them.</Pane>
       ) : (
         <ul
           className="kb-hand-cards"

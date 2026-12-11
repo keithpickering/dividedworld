@@ -1234,14 +1234,8 @@ function scriptFaults(file, text, names = treeGlassNames()) {
 }
 
 /**
- * Every literal in a set of files, as `{ file, line, literal, why }`; [] is clean.
- * @param {Record<string, string>} files repository path to text
- * @param {{ objects?: Record<string, string>, computed?: typeof COMPUTED, light?: typeof LIGHT, lookPending?: typeof LOOK_PENDING, scriptSkip?: typeof SCRIPT_SKIP, whole?: boolean }} [lists] the OBJECTS, COMPUTED, LIGHT and LOOK_PENDING lists (the real ones
- *   by default; a caller that names `objects` and not the other two has none of them); `whole` (true unless a caller says false, for a partial set of files) means the files are the whole tree, so a listed path that is not among them fails
- */
-/**
  * The pointer's lit state is drawn only where the device hovers: a touch screen keeps `:hover` on what was last tapped, and a rule that reaches a lit control
- * (`.kb-glass-lit`) or a glass button (`.kb-glass-button`) by `:hover` outside `@media (hover: hover)` stays applied after the tap, with the lit fill (drawn only
+ * (`.kb-glass-lit`), a glass button (`.kb-glass-button`) or a tab (`.kb-glass-tab`, which the light lights too) by `:hover` outside `@media (hover: hover)` stays applied after the tap, with the lit fill (drawn only
  * inside that media) not there to stand under it (the Task 8 final review: the Turn tag's class fill was cleared by a stuck hover and its word was left on the plate).
  * Read in every stylesheet but a drawn object; each fault names the file, the line and the selector.
  *
@@ -1259,10 +1253,10 @@ export function hoverFaults(file, text) {
     if (c === ';') { start = i + 1; continue; }
     if (c === '{') {
       const prelude = bare.slice(start, i).trim();
-      const media = /^@media[^{]*\(\s*hover\s*:\s*hover\s*\)/.test(prelude) || (stack.at(-1)?.media ?? false);
+      const media = (/^@media[^{]*\(\s*hover\s*:\s*hover\s*\)/.test(prelude) && !/^@media\s+not\b/.test(prelude)) || (stack.at(-1)?.media ?? false);
       if (!prelude.startsWith('@')) {
         for (const sel of splitTop(prelude, ',')) {
-          if (/:hover/.test(sel) && /\.kb-glass-(?:lit|button)(?![\w-])/.test(sel) && !media) {
+          if (/:hover/.test(sel) && /\.kb-glass-(?:lit|button|tab)(?![\w-])/.test(sel) && !media) {
             out.push({ file, line: bare.slice(0, start + bare.slice(start).search(/\S/)).split('\n').length, literal: sel.trim(), why: `${sel.trim()} reaches a lit control or a glass button by :hover outside @media (hover: hover), so a touch screen keeps it after a tap; wrap it in @media (hover: hover)`, prop: ':hover', tier: true, hover: true });
           }
         }
@@ -1274,6 +1268,12 @@ export function hoverFaults(file, text) {
   return out;
 }
 
+/**
+ * Every literal in a set of files, as `{ file, line, literal, why }`; [] is clean.
+ * @param {Record<string, string>} files repository path to text
+ * @param {{ objects?: Record<string, string>, computed?: typeof COMPUTED, light?: typeof LIGHT, lookPending?: typeof LOOK_PENDING, scriptSkip?: typeof SCRIPT_SKIP, whole?: boolean }} [lists] the OBJECTS, COMPUTED, LIGHT and LOOK_PENDING lists (the real ones
+ *   by default; a caller that names `objects` and not the other two has none of them); `whole` (true unless a caller says false, for a partial set of files) means the files are the whole tree, so a listed path that is not among them fails
+ */
 export function tokenFaults(files, lists = {}) {
   const objects = lists.objects ?? OBJECTS;
   const computed = lists.computed ?? COMPUTED;
