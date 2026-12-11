@@ -122,6 +122,11 @@ async function clippedBoxes(page: Page): Promise<string[]> {
       if (inside) continue;
       /* The glass's panes draw their faces and edges past the box on purpose (a bleed the light sits in), and the page head's title slab runs off the column's edge by design. */
       if (el.closest('.kb-visually-hidden, .kb-glass-pane, .kb-page-head-lockup')) continue;
+      /* An element that paints nothing of its own and holds nothing (a hit area such as the roster's `.kb-roster-hit`, a plate's reach over its card) draws nothing past the window. */
+      const cs = getComputedStyle(el);
+      const paints = cs.backgroundColor !== 'rgba(0, 0, 0, 0)' || cs.backgroundImage !== 'none' || cs.boxShadow !== 'none' || cs.outlineStyle !== 'none'
+        || ['Top', 'Right', 'Bottom', 'Left'].some((s) => cs.getPropertyValue(`border-${s.toLowerCase()}-style`) !== 'none' && parseFloat(cs.getPropertyValue(`border-${s.toLowerCase()}-width`)) > 0);
+      if (!paints && el.childNodes.length === 0) continue;
       if (r.left < -0.5 || r.right > width + 0.5) out.push(`${el.tagName.toLowerCase()}.${String(el.getAttribute('class') ?? '').split(' ')[0]} ${Math.round(r.left)}..${Math.round(r.right)} of ${width}`);
     }
     return out.slice(0, 8);
