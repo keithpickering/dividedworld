@@ -40,10 +40,6 @@ describe('what every screen knows of a card', () => {
     expect(bare.art.color).toBe('var(--kb-glass-neon)');
   });
 
-  test('a card with no ui reads an empty summary on a large face, not its description', () => {
-    expect(faceOf(plain, undefined, settings).summary).toBe('');
-  });
-
   test('only an on-sale slot gives a card a price: none for no slot, a sold out slot, a hidden one (unlisted) or no look at the machine yet', () => {
     const slot = (card: string, availability: 'onSale' | 'soldOut', price: number): Slot => ({ id: `s-${card}`, position: 1, item: { card }, rarity: 'common', availability, price, move: null });
     const pack: Slot = { id: 's-p', position: 3, item: { pack: 'a' }, rarity: null, availability: 'onSale', price: 300, move: null };

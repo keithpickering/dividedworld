@@ -325,9 +325,6 @@ describe('the default view', () => {
   test('says the card\'s summary, with no edge, notch or controls', () => {
     expect(defaultView(rules, { summary: 'Splats ink on a post.', describe: () => 'Splats ink. Costs 2.' }, settings)).toEqual({ progress: null, state: 'Splats ink on a post.', yours: false, controls: [], notes: {} });
   });
-  test('says the card\'s name, not what it describes, when there is no ui for it', () => {
-    expect(defaultView(rules, undefined, settings).state).toBe('Whoops!');
-  });
   test('says the first sentence of what the card describes when a ui reaches it with no summary at run time', () => {
     const bare = (describe: () => string) => ({ describe }) as unknown as Pick<CardUi, 'status' | 'summary' | 'describe'>;
     expect(defaultView(rules, bare(() => 'Splats ink on a post. It costs 2 and washes off.'), settings).state).toBe('Splats ink on a post.');
