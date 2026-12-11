@@ -14,6 +14,7 @@
   align-items: center;
   gap: var(--kb-glass-space-xs);
   width: max-content;
+  max-width: calc(100vw - 2 * var(--kb-glass-space-s));
   padding: var(--kb-glass-space-3xs) var(--kb-glass-space-3xs) var(--kb-glass-space-3xs) var(--kb-glass-space-xs);
   border: var(--kb-glass-line-frame) solid var(--kb-glass-sweet);
   background: var(--kb-glass-field);
@@ -25,13 +26,16 @@
 }
 
 .kb-cue-words {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .kb-cue-rule {
   align-self: stretch;
   width: var(--kb-glass-line-edge);
-  background: color-mix(in srgb, var(--kb-glass-sweet) 40%, transparent);
+  background: color-mix(in srgb, var(--kb-glass-sweet) var(--kb-glass-strength-mid), transparent);
 }
 
 .kb-cue-close {
@@ -46,7 +50,7 @@
   background: none;
   color: var(--kb-glass-text-hi);
   font: inherit;
-  line-height: 1;
+  line-height: var(--kb-glass-leading-solid);
   cursor: pointer;
 }
 
@@ -63,21 +67,20 @@
 
 /* Beside the mark: the tail on the right edge, its point right. */
 .kb-cue .kb-cue-tail,
-.kb-cue[data-kb-side="left"] .kb-cue-tail {
+.kb-cue[data-kb-side='left'] .kb-cue-tail {
   top: 50%;
   right: -7px;
-  margin-top: -5px;
+  translate: 0 -50%;
   border-width: var(--kb-glass-line-frame) var(--kb-glass-line-frame) 0 0;
 }
 
 /* Above the mark: the tail on the bottom edge, its point down. */
-.kb-cue[data-kb-side="above"] .kb-cue-tail {
+.kb-cue[data-kb-side='above'] .kb-cue-tail {
   top: auto;
   right: auto;
   bottom: -7px;
   left: 50%;
-  margin-top: 0;
-  margin-left: -5px;
+  translate: -50% 0;
   border-width: 0 var(--kb-glass-line-frame) var(--kb-glass-line-frame) 0;
 }
 
@@ -125,14 +128,14 @@
 
 /* Still: the device asks for less motion and the player has not chosen full motion, or the player chose reduced. The last frame stands. */
 @media (prefers-reduced-motion: reduce) {
-  :root:not([data-kb-motion="full"]) .kb-g,
-  :root:not([data-kb-motion="full"]) .kb-g * {
+  :root:not([data-kb-motion='full']) .kb-g,
+  :root:not([data-kb-motion='full']) .kb-g * {
     animation: none;
   }
 }
 
-:root[data-kb-motion="reduce"] .kb-g,
-:root[data-kb-motion="reduce"] .kb-g * {
+:root[data-kb-motion='reduce'] .kb-g,
+:root[data-kb-motion='reduce'] .kb-g * {
   animation: none;
 }
 

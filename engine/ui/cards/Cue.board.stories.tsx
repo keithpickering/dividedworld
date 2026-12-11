@@ -31,11 +31,13 @@ interface Args {
 function useRoot({ mode, still }: Args): void {
   useEffect(() => {
     const root = document.documentElement;
+    const before = { mode: root.getAttribute('data-kb-mode'), motion: root.getAttribute('data-kb-motion') };
+    const put = (name: string, value: string | null) => (value === null ? root.removeAttribute(name) : root.setAttribute(name, value));
     root.setAttribute('data-kb-mode', mode);
     if (still) root.setAttribute('data-kb-motion', 'reduce');
     return () => {
-      root.removeAttribute('data-kb-mode');
-      root.removeAttribute('data-kb-motion');
+      put('data-kb-mode', before.mode);
+      put('data-kb-motion', before.motion);
     };
   }, [mode, still]);
 }
@@ -47,9 +49,7 @@ function Gestures(args: Args) {
       <div style={{ display: 'grid', gap: 'var(--kb-glass-space-l)', justifyItems: 'start', padding: 'var(--kb-glass-space-m)' }}>
         {CUE_GESTURES.map((gesture) => (
           <div key={gesture} style={{ paddingRight: 'var(--kb-glass-space-m)', paddingBottom: args.side === 'above' ? 'var(--kb-glass-space-s)' : 0 }}>
-            <div data-kb-side={args.side}>
-              <Cue id={`cue-${gesture}`} words={WORDS[gesture]} gesture={gesture} onClose={() => {}} />
-            </div>
+            <Cue id={`cue-${gesture}`} words={WORDS[gesture]} gesture={gesture} side={args.side} onClose={() => {}} />
           </div>
         ))}
       </div>
