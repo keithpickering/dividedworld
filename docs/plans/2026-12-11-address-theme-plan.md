@@ -70,7 +70,8 @@ with exactly the keys `theme`, `mode` and `motion`: `theme` is the given key or 
 - the page shows the same as it would with `remember: true`: the `link#kb-theme` href, `data-kb-theme`, `data-kb-mode`,
   `data-kb-motion` and every other mark;
 - nothing is written to `localStorage` under `SPLASH_KEY`, at once, when the theme link loads, or when the device's
-  `prefers-color-scheme` changes afterwards, while that apply is the latest;
+  `prefers-color-scheme` changes afterwards, while that apply is the latest; and a `load` listener left by an earlier
+  remembered apply of the same href writes nothing either once the unremembered apply is the latest;
 - a later apply without `remember: false` remembers again as on main: on its link's load, at once when its sheet is
   already in, and on a later device change while its mode follows the device.
 
@@ -104,11 +105,11 @@ fake after `await fake.signOut()` before the render, or a fake never signed in. 
 | signed out | `/?theme=house&mode=dark` | `house`, `data-kb-mode="dark"` |
 | signed out | `/?mode=light` | `house`, `data-kb-mode="light"` |
 | signed out | `/?theme=midnight&mode=light` | `midnight`, `data-kb-mode="dark"` (its one mode) |
-| signed out | `/?theme=nope` | `house`, no `data-kb-mode` |
+| signed out | `/?theme=nope` | `house`, no `data-kb-mode` (`[holds]`) |
 | signed out | `/` | `house`, no `data-kb-mode` (`[holds]`) |
 | signed out | `/t/anything?theme=fan-site` | `fan-site` |
-| signed in, account theme `default`, mode `system` | `/?theme=midnight&mode=dark` | `house`, no `data-kb-mode` |
-| signed in, account theme `hot-rod` | `/?theme=midnight` | `hot-rod` |
+| signed in, account theme `default`, mode `system` | `/?theme=midnight&mode=dark` | `house`, no `data-kb-mode` (`[holds]`) |
+| signed in, account theme `hot-rod` | `/?theme=midnight` | `hot-rod` (`[holds]`) |
 
 And over time:
 - signed out at `/?theme=midnight`, a move in the app (the HUD's Sign in link) to an address without the parameters
