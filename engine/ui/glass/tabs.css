@@ -5,7 +5,7 @@
  * the solid fill where it stands over art (`data-kb-over`, on it or what holds it), where the browser cannot blur and under the high key. It is
  * skewed (base.css's `.kb-glass-skew`) with its label upright. It is lit by parts.css's lit state, through the `kb-glass-lit` class it wears and
  * the light's `.kb-glass-tab` (light.ts), and writes no hover, focus or press rule of its own: the rest face and the current mark below are
- * all at the lowest specificity (`:where`), so the lit state, which is drawn over them in every key, outranks them.
+ * all at one class's worth of specificity or less (`:where`, or a single class, as the chosen face's ink is), and the lit state's rules are above that, so the lit state, which is drawn over them in every key, outranks them.
  *
  * The current tab is never a fill: the neon text color and a bar, 3px along its lower edge across and 4px down its left edge in a column. The bar is an
  * element of the tab (`.kb-glass-tab-bar`, Tabs.tsx) in the tab's own ink, not an inset shadow: the lit state's fill is a ::before at z-index -1, which paints over

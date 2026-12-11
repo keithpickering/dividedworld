@@ -132,7 +132,7 @@ const SCALES: Moves = {
 
 /** The chosen face of a row of choices is a `Choice`'s (the glass screens plan, Task 4): the neon's text color, #9ef4ff, with the bar that marks it, where the board draws the dark ink on a cyan fill (docs/plans/2026-12-03-glass-language-design.md sections 8 and 9). */
 const INK: Moves = {
-  /* A primary button at rest is the neon border and the neon text color, with no fill (docs/plans/2026-12-03-glass-language-design.md section 8; e2e/board-moves.ts's NEON_TEXT). */
+  /* The current section's tab is a link tab, inked as every row of tabs inks its current tab (tabs.css): the neon's text color with its bar, where the board draws the dark ink on a cyan fill. */
   'section-accessibility': { color: NEON_TEXT },
   'motion-follow-my-device': { color: NEON_TEXT },
   'smoke-full': { color: NEON_TEXT },
@@ -157,7 +157,6 @@ const LOCKUP: Moves = {
  *  - Each section is a `Pane` (section 5), so the section's box starts 40px further in (the pane's 32px padding and the 8px the page's column had) and is 64px narrower (a padding each side); its sentences are as much narrower and, being narrower, the first one runs a line more (31.5px).
  *  - A row of choices is a `Choice` (section 9): its words are a tab face's, whose face is taller than the board's skewed segment, so each row after the first stands lower by what the rows above gained (the label of Smoke 27.5px lower than the board and its shifts, Contrast 21.5px, Text size 47px; the
  *    faces 26.5px, 20.5px and 46px, and each sentence 21.5px, 15.5px and 41px).
- *  - The current section's tab is the neon's text color, lit by the tab's own ink (#c9f8ff).
  */
 const GLASS: Moves = {
   accessibility: { x: 40, width: -64 },
@@ -177,7 +176,6 @@ const GLASS: Moves = {
   'text-size-150-': { y: 46 },
   'text-size-200-': { y: 46 },
   'text-size-sentence': { y: 41 },
-  'section-accessibility': { color: '#c9f8ff' },
 };
 
 export default withMoves(withMoves(withMoves(withMoves(manifest, SCALES), INK), LOCKUP), GLASS);

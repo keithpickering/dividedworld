@@ -4,7 +4,7 @@ import { settled } from './settled.ts';
 /**
  * A chosen `Choice` face is drawn in the neon text color, and an unchosen one in the plain text color (the owner's answer on #1587). The cascade decides it, so it is read
  * in the real browser: `.kb-glass-tab { color }` (tabs.css) once outranked the chosen rule, which sat under `:where`, and the chosen face kept the plain ink. Read at rest, with
- * the pointer away and nothing focused, so the lit state's own ink is not what is measured. Link tabs are held to the ink they had beside it: the link color, the current one too.
+ * the pointer away and nothing focused, so the lit state's own ink is not what is measured. A link tab is inked as every row of tabs is: the plain text color, and the neon text color on the current one (Settings' rail and the Season's tabs read alike).
  */
 async function ink(page: Page, token: string): Promise<string> {
   return page.evaluate((t) => {
@@ -58,13 +58,18 @@ test('on the Turn dialog\'s How loud, the announced row (the default) is in the 
   expect(await faceInk(loud.getByRole('radio', { name: /^Silent/u }))).toBe(plain);
 });
 
-test('link tabs keep their ink: every link of the Settings rail, the current one too, is the link color (the pale), as before the Choice rule was raised', async ({ page }) => {
-  await page.goto('/settings');
-  await settled(page);
-  const pale = await ink(page, '--kb-glass-pale');
-  await page.mouse.move(0, 0);
-  const tabs = page.getByRole('navigation', { name: 'Settings sections' }).locator('a.kb-glass-tab');
-  expect(await tabs.count()).toBe(5);
-  await expect(tabs.locator('xpath=self::*[@aria-current]')).toHaveCount(1);
-  for (const color of await tabs.evaluateAll((els) => els.map((el) => getComputedStyle(el).color))) expect(color).toBe(pale);
+test('link tabs are inked as every row of tabs is: the plain text color, the neon text color on the current one, in Settings\' rail as on the Season\'s tabs', async ({ page }) => {
+  for (const [path, name] of [['/settings', 'Settings sections'], ['/season', 'Season']] as const) {
+    await page.goto(path);
+    await settled(page);
+    const neon = await ink(page, '--kb-glass-neon-text');
+    const plain = await ink(page, '--kb-glass-text');
+    await page.mouse.move(0, 0);
+    const row = page.getByRole(path === '/season' ? 'tablist' : 'navigation', { name });
+    const tabs = row.locator('a.kb-glass-tab');
+    expect(await tabs.count(), path).toBeGreaterThan(1);
+    const marks = await tabs.evaluateAll((els) => els.map((el) => [el.hasAttribute('aria-current') || el.getAttribute('aria-selected') === 'true', getComputedStyle(el).color] as const));
+    expect(marks.filter(([current]) => current), path).toHaveLength(1);
+    for (const [current, color] of marks) expect(color, `${path}${current ? ', the current tab' : ''}`).toBe(current ? neon : plain);
+  }
 });
