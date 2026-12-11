@@ -52,7 +52,6 @@ async function lens(admin: boolean, ended = false, later = 0) {
   const mark = await within(document.getElementById('post-1')!).findByRole('button', { name: /Lk Back/u });
   await userEvent.click(mark);
   const dialog = await screen.findByRole('dialog');
-  await userEvent.click(within(dialog).getByRole('button', { name: /^1 play · / }));
   return { w, sprung, dialog };
 }
 
@@ -168,7 +167,6 @@ describe('the screens agree on a lockout, and wake at its end', () => {
     renderIn(w.fake, <LoadedThread thread={w.thread} />, { path: `/t/${w.thread}`, instance: lockoutInstance, cards: lockoutCards });
     await userEvent.click(await within(await screen.findByRole('article', { name: /^Post 1 /u })).findByRole('button', { name: /Lk Back/u }));
     const dialog = await screen.findByRole('dialog');
-    await userEvent.click(within(dialog).getByRole('button', { name: /^1 play · / }));
     expect(dialog).toHaveTextContent(/Its lockout ends /u);
     expect(dialog).not.toHaveTextContent(/Ended · /u);
     expect(dialog.querySelector('button.kb-lens-compact')).toBeNull();

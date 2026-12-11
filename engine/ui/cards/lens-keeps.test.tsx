@@ -84,7 +84,6 @@ describe('End this card on a play whose week is over', () => {
     const { w } = await asAdmin();
     open(w);
     await userEvent.click(await headMark('Keeper'));
-    await userEvent.click(whoButton());
     expect(endButton()).toBeInTheDocument();
   });
 
@@ -102,7 +101,6 @@ describe('End this card on a play whose week is over', () => {
     w.fake.clock.advance(8 * DAY);
     open(w);
     await userEvent.click(await headMark('Keeper'));
-    await userEvent.click(whoButton());
     expect(endButton()).toBeNull();
   });
 
@@ -111,7 +109,6 @@ describe('End this card on a play whose week is over', () => {
     const reverse = vi.spyOn(w.fake, 'reverseCard');
     open(w);
     await userEvent.click(await headMark('Keeper'));
-    await userEvent.click(whoButton());
     await userEvent.click(endButton()!);
     await userEvent.click(screen.getByRole('button', { name: 'End it' }));
     await waitFor(() => expect(reverse).toHaveBeenCalledWith(w.keeper));

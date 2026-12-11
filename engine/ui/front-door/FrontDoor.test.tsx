@@ -232,7 +232,6 @@ describe('the front door', () => {
     await userEvent.click(mark);
     const lens = await screen.findByRole('dialog', { name: 'Cards on this post' });
     expect(within(lens).getByRole('button', { name: 'Hold to scrub' })).toBeInTheDocument();
-    await userEvent.click(within(lens).getByRole('button', { name: '1 play · Ann' }));
     expect(within(lens).queryByRole('button', { name: 'Spin thread' })).toBeNull();
     expect(within(lens).queryByRole('link', { name: 'Go to post' })).toBeNull();
     expect(within(lens).queryByRole('button', { name: 'As it landed' })).toBeNull();
@@ -330,7 +329,6 @@ describe('the front door', () => {
       await userEvent.click(within(screen.getByRole('dialog', { name: /^React to Bo/ })).getByRole('button', { name: /^Tea, / }));
       await userEvent.click(screen.getByRole('button', { name: /Whoops/ }));
       const lens = await screen.findByRole('dialog', { name: 'Cards on this post' });
-      await userEvent.click(within(lens).getByRole('button', { name: '1 play · Ann' }));
       await userEvent.click(within(lens).getByRole('button', { name: 'Fire, 1. React' }));
       await within(lens).findByRole('button', { name: 'Fire, 2, including yours, can\'t be taken back' });
       /* The wall's `near`, as an effect calls it when the wall comes into view: the staged page reads nothing. */

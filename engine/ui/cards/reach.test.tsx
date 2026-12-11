@@ -98,7 +98,6 @@ describe('the plays above a page', () => {
     const lens = await screen.findByRole('dialog');
     expect(lens).toHaveTextContent('Gloomba');
     expect(lens).toHaveAccessibleName('Cards on this character');
-    await user.click(within(lens).getByRole('button', { name: '1 play · Gloomba' }));
     expect(within(lens).getByRole('button', { name: 'React' })).toBeInTheDocument();
     expect(lens).toHaveTextContent('Shine.');
     expect(lens).toHaveTextContent(/Ends \w+ \d+, \d+:\d\d\s[AP]M/u);

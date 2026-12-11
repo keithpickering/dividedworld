@@ -603,7 +603,6 @@ describe('the plays on a post: their tallies, own reactions and spins, read with
     await waitFor(() => expect(billed(2)).toHaveLength(2));
     await userEvent.click(within(post(2)).getByRole('button', { name: /^Whoops!, 2 plays\b/u }));
     const dialog = await screen.findByRole('dialog');
-    await userEvent.click(within(dialog).getByRole('button', { name: /^\d+ plays? · /u }));
     expect(within(dialog).getAllByRole('button', { name: 'Spin thread' }).length).toBeGreaterThan(0);
     expect(within(dialog).queryByRole('link', { name: 'Go to post' })).toBeNull();
   });

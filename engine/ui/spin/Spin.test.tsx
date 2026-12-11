@@ -542,8 +542,6 @@ describe('the ORIGIN box', () => {
     const mine = within(lens).getByRole('tab', { selected: true });
     expect(mine).toHaveTextContent('Whoops!');
     const who = within(lens).getByRole('button', { name: /^1 play · Spritey/u });
-    who.focus();
-    await userEvent.keyboard('{Enter}');
     expect(who).toHaveAttribute('aria-expanded', 'true');
     const row = lens.querySelector<HTMLElement>(`[data-kb-play="${play}"]`)!;
     expect(row).toBeInTheDocument();
@@ -576,7 +574,6 @@ describe('the ORIGIN box', () => {
     const who = within(lens).getByRole('button', { name: /^1 play · Spritey/u });
     for (let i = 0; i < 4 && document.activeElement !== who; i++) await userEvent.tab();
     expect(document.activeElement).toBe(who);
-    await userEvent.keyboard('{Enter}');
     const row = lens.querySelector<HTMLElement>(`[data-kb-play="${late}"]`)!;
     expect(row).toBeInTheDocument();
     const reached = new Set<string>();
@@ -597,7 +594,6 @@ describe('the ORIGIN box', () => {
     const box = await origin();
     await userEvent.click(await within(box).findByRole('button', { name: 'Whoops!, 1 play. Opens the cards on this post.' }));
     const lens = screen.getByRole('dialog', { name: 'Cards on this post' });
-    await userEvent.click(within(lens).getByRole('button', { name: /^1 play · Spritey/u }));
     await userEvent.click(within(lens).getByRole('button', { name: 'Spin thread' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     const form = screen.getByRole('form', { name: 'Spin a thread from Spritey\'s Whoops!' });
@@ -614,7 +610,6 @@ describe('the ORIGIN box', () => {
     const box = await origin();
     await userEvent.click(await within(box).findByRole('button', { name: 'Whoops!, 1 play. Opens the cards on this post.' }));
     const lens = screen.getByRole('dialog', { name: 'Cards on this post' });
-    await userEvent.click(within(lens).getByRole('button', { name: /^1 play · Spritey/u }));
     expect(lens.querySelector('blockquote')).toHaveTextContent('“oops”');
     await waitFor(() => expect(within(lens).getByRole('link', { name: 'Go to post' })).toHaveAttribute('href', `/t/${w.thread}?page=1#post-2`));
   });
@@ -953,8 +948,6 @@ describe('the ORIGIN box of a play-spun thread', () => {
     await userEvent.click(within(lens).getByRole('button', { name: 'smear press' }));
     expect(presses.smear).toHaveBeenCalledTimes(1);
     const smearFold = within(lens).getByRole('button', { name: /^1 play · Spritey/u });
-    expect(smearFold).toHaveAttribute('aria-expanded', 'false');
-    await userEvent.click(smearFold);
     expect(smearFold).toHaveAttribute('aria-expanded', 'true');
     expect(within(lens).queryByRole('button', { name: 'React' })).toBeNull();
     expect(within(lens).queryByRole('button', { name: 'Spin thread' })).toBeNull();
@@ -1043,7 +1036,6 @@ describe('the ORIGIN box of a play-spun thread', () => {
     await waitFor(() => expect(box.querySelector('[data-kb-washy]')).toHaveAttribute('data-kb-washed', '1'));
     await userEvent.click(await within(box).findByRole('button', { name: /^Stick Around, 1 play/u }));
     const lens = screen.getByRole('dialog', { name: 'Cards on this post' });
-    await userEvent.click(within(lens).getByRole('button', { name: /^1 play · Spritey/u }));
     await userEvent.click(within(lens).getByRole('button', { name: 'As it landed' }));
     const frame = await within(box).findByRole('group', { name: /^As it landed/u });
     await waitFor(() => expect(frame.querySelector('[data-kb-washy]')).toHaveAttribute('data-kb-washed', '0.4'));
@@ -1065,7 +1057,6 @@ describe('the ORIGIN box of a play-spun thread', () => {
     await within(box).findByRole('group', { name: /^As it landed/u });
     await userEvent.click(await within(box).findByRole('button', { name: /^Stick Around, 1 play/u }));
     const lens = screen.getByRole('dialog', { name: 'Cards on this post' });
-    await userEvent.click(within(lens).getByRole('button', { name: /^1 play · Spritey/u }));
     expect(document.querySelector('[inert]')).toBeNull();
     expect(within(lens).queryByRole('button', { name: 'As it landed' })).toBeNull();
     expect(within(lens).getByRole('button', { name: 'React' })).toBeEnabled();
@@ -1439,7 +1430,6 @@ describe('a thread spun from a card on a character', () => {
     const bit = (await screen.findByRole('article', { name: /^Post 2 /u })).querySelector('.kb-postbit') as HTMLElement;
     await userEvent.click(await within(bit).findByRole('button', { name: /^Glint, 1 play\b.*Opens the cards on this character\./u }));
     const lens = screen.getByRole('dialog', { name: 'Cards on this character' });
-    await userEvent.click(await within(lens).findByRole('button', { name: /^1 play · Spritey/u }));
     await userEvent.click(within(lens).getByRole('button', { name: 'Spin thread' }));
     const form = screen.getByRole('form', { name: 'Spin a thread from Spritey\'s Glint' });
     await userEvent.type(within(form).getByLabelText('Thread title'), 'About the shine');
@@ -1492,7 +1482,6 @@ describe('a thread spun from a card on a character', () => {
       const box = await origin();
       await userEvent.click(await within(box).findByRole('button', { name: /^Glint, 1 play/u }));
       const lens = screen.getByRole('dialog');
-      await userEvent.click(await within(lens).findByRole('button', { name: /^1 play · Spritey/u }));
       return within(lens).findByRole('link', { name: 'Go to post' });
     };
     expect(await goes(first)).toHaveAttribute('href', href(w.shiny.thread, 2));
@@ -1532,7 +1521,6 @@ describe('a thread spun from a card on a character', () => {
     const bit = (await screen.findByRole('article', { name: /^Post 2 /u })).querySelector('.kb-postbit') as HTMLElement;
     await userEvent.click(await within(bit).findByRole('button', { name: /^Glint, 1 play\b.*Opens the cards on this character\./u }));
     const lens = screen.getByRole('dialog', { name: 'Cards on this character' });
-    await userEvent.click(await within(lens).findByRole('button', { name: /^1 play · Spritey/u }));
     await userEvent.click(within(lens).getByRole('button', { name: 'Spin thread' }));
     const form = screen.getByRole('form', { name: 'Spin a thread from Spritey\'s Glint' });
     await userEvent.type(within(form).getByLabelText('Thread title'), 'About the shine');
@@ -1563,7 +1551,6 @@ describe('a thread spun from a card on a character', () => {
     const bit = (await screen.findByRole('article', { name: /^Post 2 /u })).querySelector('.kb-postbit') as HTMLElement;
     await userEvent.click(await within(bit).findByRole('button', { name: /^Glint, 1 play\b/u }));
     const lens = screen.getByRole('dialog', { name: 'Cards on this character' });
-    await userEvent.click(await within(lens).findByRole('button', { name: /^1 play · Spritey/u }));
     await userEvent.click(within(lens).getByRole('button', { name: 'Spin thread' }));
     const form = screen.getByRole('form', { name: 'Spin a thread from Spritey\'s Glint' });
     await userEvent.type(within(form).getByLabelText('Thread title'), 'x');
@@ -1632,8 +1619,7 @@ describe('a thread spun from a card on a character', () => {
       await userEvent.click(within(lens).getByRole('button', { name: 'whoops press' }));
       expect(said.whoops).toHaveBeenCalledTimes(1);
       const fold = within(lens).getByRole('button', { name: /^1 play · Spritey/u });
-      expect(fold).toHaveAttribute('aria-expanded', 'false');
-      await userEvent.click(fold);
+      expect(fold).toHaveAttribute('aria-expanded', 'true');
       expect(within(lens).queryByRole('button', { name: 'React' })).toBeNull();
       expect(within(lens).queryByRole('button', { name: 'Spin thread' })).toBeNull();
       expect(within(lens).queryByRole('button', { name: 'As it landed' })).toBeNull();
@@ -2240,7 +2226,6 @@ describe('the ORIGIN box draws the post\'s row', () => {
     await waitFor(() => expect(row(box)).not.toBeNull());
     await userEvent.click(await within(box).findByRole('button', { name: /^hold, 1 play/u }));
     const lens = screen.getByRole('dialog', { name: 'Cards on this post' });
-    await userEvent.click(within(lens).getByRole('button', { name: /^1 play · Spritey/u }));
     await userEvent.click(within(lens).getByRole('button', { name: 'As it landed' }));
     await within(box).findByRole('group', { name: /^As it landed/u, hidden: true });
     return { box, lens };
