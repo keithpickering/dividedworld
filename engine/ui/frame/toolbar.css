@@ -4,13 +4,15 @@
  * owner's word (design, section 2) all of them are Windows Classic's in every theme, light and dark, and the page under it keeps its theme, so
  * nothing here reads the page's --kb-bg or --kb-fg. Narrower, the
  * words come off the buttons, then the zone and the middle buttons, then the status pane's words; the meter and the Address stay.
- * Frame.css sets --kb-toolbar-height on the root; the fallback is the same 1.875rem. Its sizes are rem, like its type, so
+ * It stands under the title bar (--kb-titlebar-height, set on the root by frame.css) and, on a phone, sticks at the top instead. Its sizes are rem, like its type, so
  * the row, wells and buttons grow with the player's text size; the throbber box and the meter stay fixed and are centered.
  */
 /* world: board */
 .kb-tb {
   position: fixed;
-  inset: 0 0 auto 0;
+  top: var(--kb-titlebar-height, 0px);
+  left: 0;
+  right: 0;
   /*
    * Stacking, low to high: the page's own layers (a post's marks and fold layers, 1 to 9; the armed card's tag, 9); the vignette, 20; THE
    * TOOLBAR, 25; the toasts and the hand's docks, 29; the HUD, 30; the hand's sheet, 31; the phone's sheet, 35; modals and floats, 40;
@@ -19,7 +21,7 @@
    * 70), the Whoops! cursor (60) and its drips (50), fall over the toolbar too; pointer-events none, so they press nothing.
    */
   z-index: 25;
-  height: var(--kb-toolbar-height, 1.875rem);
+  height: 1.875rem;
   box-sizing: border-box;
   display: flex;
   align-items: center;
@@ -85,6 +87,8 @@
   .kb-tb-status-text { display: none; }
 }
 @media (max-width: 560px) {
+  /* Sticky and not fixed: under the title bar at the top of the page, held at the window's top once that has scrolled off (frame.css). */
+  .kb-tb { position: sticky; top: 0; }
   .kb-tb-hide-sm, .kb-tb-grip, .kb-tb-addr-label { display: none; }
   .kb-tb .kb-meter { width: 56px; }
   .kb-tb .kb-throbber { width: 32px; }

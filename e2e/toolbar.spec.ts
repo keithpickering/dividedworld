@@ -39,9 +39,10 @@ test('at the foot of a thread a click shows the meter in the window, climbing, a
   await link.click();
   await expect(status(page)).toContainText('Opening page');
   await expect(meter(page)).toBeInViewport({ ratio: 1 });
-  /* The toolbar is fixed: the page is scrolled well down and the bar is still at the window's top. */
+  /* The window's chrome is fixed: the page is scrolled well down, the title bar is still at the window's top and the toolbar still stands directly under it (the title bar's 18px). */
   expect(scrolled).toBeGreaterThan(100);
-  expect((await toolbar(page).boundingBox())!.y).toBe(0);
+  expect((await page.locator('.kb-titlebar').boundingBox())!.y).toBe(0);
+  expect((await toolbar(page).boundingBox())!.y).toBe(18);
   /* Within this one load (still out for 1.5 s): a value above 0, and a later one above it, sampled often. */
   let first = 0;
   await expect.poll(async () => { first = await meterNow(page); return first; }, { intervals: [50], message: 'the meter has left 0' }).toBeGreaterThan(0);
@@ -181,14 +182,17 @@ test('the ▾ is a raised button at rest and a pressed one while its list is ope
   expect([open.w, open.h]).toEqual([24, 24]);
 });
 
-test('Full Screen is drawn in Chromium, and it is a real button', async ({ page, browserName }) => {
+/* Full Screen moved from the toolbar to the title bar's Maximize (docs/plans/2026-12-10-window-titlebar-design.md); e2e/titlebar.spec.ts holds that it enters full screen. */
+test('Full Screen is the title bar\'s Maximize in Chromium, and it is a real button', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'the Fullscreen API is the browser\'s: Chromium is the one this run holds');
   await page.goto('/b/general');
-  await expect(button(page, 'Full Screen')).toBeVisible();
-  expect((await button(page, 'Full Screen').boundingBox())!.width).toBeGreaterThan(16);
+  const maximize = page.locator('.kb-titlebar').getByRole('button', { name: 'Maximize', exact: true });
+  await expect(maximize).toBeVisible();
+  await expect(toolbar(page).getByRole('button', { name: 'Full Screen' })).toHaveCount(0);
+  expect((await maximize.boundingBox())!.width).toBeGreaterThan(12);
   /* Named for a screen reader, and its glyph is drawn: the icon is a real svg with a size. */
-  await expect(toolbar(page).getByRole('button', { name: 'Full Screen', exact: true })).toHaveAccessibleName('Full Screen');
-  const icon = await button(page, 'Full Screen').locator('svg').boundingBox();
+  await expect(maximize).toHaveAccessibleName('Maximize');
+  const icon = await maximize.locator('svg').boundingBox();
   expect(icon!.width).toBeGreaterThan(0);
   expect(icon!.height).toBeGreaterThan(0);
 });

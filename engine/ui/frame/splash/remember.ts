@@ -5,6 +5,7 @@
  * fallback holds.
  */
 import type { Appearance } from '../../appearance.ts';
+import { titlebarDefaults } from '../titlebar-colors.ts';
 import { SPLASH_KEY, remOf, SPLASH_TOKENS, parseStored, type SplashToken, type Stored } from './stored.ts';
 
 /**
@@ -46,12 +47,16 @@ export function rememberSplash(doc: Document, appearance: Appearance, storage: P
       if (color === null) return;
       tokens[name] = color;
     }
+    const defaults = titlebarDefaults(doc);
     const stored: Stored = {
       v: 2,
       mode: appearance.mode ?? (dark ? 'dark' : 'light'),
       fixed: appearance.mode !== null,
       motion: appearance.motion,
       tokens,
+      /* applyAppearance has put the player's two colors on the root, or taken them off: the defaults stand for none. */
+      titlebarFrom: doc.documentElement.style.getPropertyValue('--kb-titlebar-from').trim() || defaults.start,
+      titlebarTo: doc.documentElement.style.getPropertyValue('--kb-titlebar-to').trim() || defaults.end,
       /* The player's text size sits on the root (base.css); a size the reader would refuse is the default it would read back. */
       rem: remOf(parseFloat(style.fontSize)),
     };

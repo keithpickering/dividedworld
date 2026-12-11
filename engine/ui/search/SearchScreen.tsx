@@ -30,6 +30,7 @@ import '../cards/marks.css';
 import '../board/board.css';
 import './search.css';
 import { BoardButton } from '../button/BoardButton.tsx';
+import { PageTitle } from '../title.ts';
 
 const count = (n: number) => n.toLocaleString('en-US');
 const ORDER: Readonly<Record<SearchSort, string>> = { relevance: 'best first', newest: 'newest first', oldest: 'oldest first' };
@@ -72,6 +73,7 @@ function SearchView({ doc }: { readonly doc: SearchDoc }) {
   return (
     <div className="kb-search-page">
       <p className="kb-crumb"><Link to="/">Index</Link> › Search</p>
+      <PageTitle page={ask.query.q === '' ? 'Search' : `Search: ${ask.query.q}`} />
       <h1 ref={heading} tabIndex={-1} className="kb-heading">Search</h1>
       <SearchForm key={sig} doc={doc} />
       {doc.refused && <p className="kb-notice" data-kb-tone="refusal">That search could not be run. Check the dates and the words, then try again.</p>}

@@ -135,6 +135,7 @@ function toPreferences(r: Row): Preferences {
     toasts: Array.isArray(r['toasts']) ? r['toasts'].filter((k): k is AlertKind => (ALERT_KINDS as readonly unknown[]).includes(k)) : null,
     welcomedAt: str(r['welcomed_at']), tips: r['tips'] === 'off' ? 'off' : d.tips,
     tipsSeen: Array.isArray(r['tips_seen']) ? r['tips_seen'].filter((k): k is string => typeof k === 'string') : d.tipsSeen,
+    titlebarFrom: str(r['titlebar_from']), titlebarTo: str(r['titlebar_to']),
   };
 }
 
@@ -2358,7 +2359,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       return a.ok ? { ok: true, value: a.value['hidden'] === true } : a;
     },
     async preferences(): Promise<Preferences> {
-      const r = (await list(() => client.from('account_preferences').select('theme,mode,postbit,motion,smoke,contrast,text_size,tilt,effects,game_sound,game_volume,interface_sound,interface_volume,cards_met,alerts_seen_at,settlement_seen,toasts,welcomed_at,tips,tips_seen').limit(1)))[0];
+      const r = (await list(() => client.from('account_preferences').select('theme,mode,postbit,motion,smoke,contrast,text_size,tilt,effects,game_sound,game_volume,interface_sound,interface_volume,cards_met,alerts_seen_at,settlement_seen,toasts,welcomed_at,tips,tips_seen,titlebar_from,titlebar_to').limit(1)))[0];
       return r ? toPreferences(r) : DEFAULT_PREFERENCES;
     },
     async setPreferences(p) {
@@ -2367,6 +2368,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
         smoke: p.smoke ?? null, contrast: p.contrast ?? null, text_size: p.textSize ?? null, tilt: p.tilt ?? null, effects: p.effects ?? null,
         game_sound: p.gameSound ?? null, game_volume: p.gameVolume ?? null, interface_sound: p.interfaceSound ?? null, interface_volume: p.interfaceVolume ?? null,
         toasts: p.toasts ?? null, toasts_default: p.toasts === null,
+        titlebar_from: p.titlebarFrom ?? null, titlebar_to: p.titlebarTo ?? null, titlebar_default: p.titlebarDefault === true,
       }));
       return a.ok ? { ok: true, value: toPreferences(a.value) } : a;
     },

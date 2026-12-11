@@ -70,6 +70,7 @@ import { PackArt } from './PackArt.tsx';
 import { PackContents, PackOdds } from './PackOdds.tsx';
 import { PackOpening } from './PackOpening.tsx';
 import { fixedNames, oddsGroups, packCards, packLine, packSize, moveWords, priceNote, soldWhy, unsoldOnTheirOwn } from './machine-words.ts';
+import { PageTitle } from '../title.ts';
 
 /** The slots the machine has: three rows of two, more when the machine holds more than that. */
 const MIN_SLOTS = 6;
@@ -536,6 +537,7 @@ export function Vending() {
       <aside className="kb-vending-side">
         <CalmRegion className="kb-vending-head">
           <p className="kb-vending-eyebrow">Spend Aura</p>
+          <PageTitle page="Vending Machine" />
           <h1 className="kb-vending-title kb-glass-display">Vending Machine</h1>
         </CalmRegion>
         <section className="kb-vending-wallet kb-glass-cut-panel" aria-label="Your wallet">

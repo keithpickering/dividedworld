@@ -453,7 +453,14 @@ export const BOARD = '.kb-preview-post, .kb-profile-preview-post, .kb-hand-board
  * Postcards at the other sizes are glass and are read.
  */
 export const ART = '[data-kb-art]';
-export const SKIP = `.kb-smoke, script, style, noscript, template, option, ${BOARD}, ${ART}`;
+/**
+ * The board's title bar (engine/ui/frame/TitleBar.tsx), wherever the glass shows it: the frame's bar over a glass page, and the one Settings › The board's
+ * Title bar row draws as its preview. Its words repeat the page's title, which the browser's tab and a screen reader already give (they are `aria-hidden`),
+ * so CLAUDE.md's "An accessible path costs what the obstacle costs" holds them to no contrast ratio, as it does the masthead's name and tagline; the bar is
+ * the board's own Windows 98 caption face, in its own colors, not glass on smoke. Its buttons are not text and are held by e2e/titlebar.spec.ts and axe.
+ */
+export const TITLEBAR_WORDS = '.kb-titlebar-title';
+export const SKIP = `.kb-smoke, script, style, noscript, template, option, ${BOARD}, ${ART}, ${TITLEBAR_WORDS}`;
 
 /** The node is outside the glass's type measurement: its text is the board's, instance art, or not text a player reads. */
 export const isSkipped = (el: Element): boolean => el.closest(SKIP) !== null;

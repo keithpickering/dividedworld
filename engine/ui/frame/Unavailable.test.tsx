@@ -127,3 +127,13 @@ describe('CannotFind', () => {
     expect(found, describeViolations(found)).toEqual([]);
   });
 });
+
+describe('the page\'s title', () => {
+  test('not-found and cannot-display set the document\'s title to their headings and the site\'s', () => {
+    const missing = notFound('/b/nowhere');
+    expect(document.title).toBe('The board you requested does not exist. - Test');
+    missing.unmount();
+    displayed();
+    expect(document.title).toBe('The page cannot be displayed - Test');
+  });
+});

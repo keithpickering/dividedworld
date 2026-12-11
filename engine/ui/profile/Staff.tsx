@@ -31,6 +31,7 @@ import type { SpinOrigin } from '../thread/Post.tsx';
 import { Avatar } from './Avatar.tsx';
 import { CrowdResponse } from './CrowdResponse.tsx';
 import { didWords, endedModWords, isModAct, postOf } from './modlog.ts';
+import { PageTitle } from '../title.ts';
 import './profile.css';
 
 interface Said {
@@ -92,6 +93,7 @@ export function StaffProfile({ character: c }: { readonly character: Character }
   return (
     <div className="kb-profile kb-staff" aria-busy={said === null || undefined}>
       <p className="kb-crumb"><Link to="/">Index</Link> › {c.name}</p>
+      <PageTitle page={c.name} />
       <h1 className="kb-heading kb-profile-name">{c.name}</h1>
       <section className="kb-profile-card">
         <table className="kb-table kb-about kb-staff-card" role="table" aria-labelledby={band} data-kb-lead={lead} style={{ '--kb-about-lead': Math.max(1, lead) } as CSSProperties}>

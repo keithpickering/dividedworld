@@ -2,6 +2,7 @@ import { useId, type ReactNode } from 'react';
 import { ButtonRow } from './Button.tsx';
 import { CalmRegion } from './Calm.tsx';
 import { Pane } from './Pane.tsx';
+import { PageTitle } from '../title.ts';
 
 /**
  * The head every glass page opens with (the glass language design, section 3; the glass look plan, Task 8): the title lockup, then a lead beside it
@@ -34,6 +35,8 @@ export function PageHead({ title, eyebrow, lead, leadUnder, actions, count, tabs
   const strip = eyebrow !== undefined || count !== undefined;
   return (
     <div className="kb-page-head" data-kb-lead={lead !== undefined && leadUnder ? 'under' : undefined} data-kb-inset={inset ? '' : undefined}>
+      {/* A title that is not a string sets no page title: a caller passing a node calls PageTitle itself. */}
+      {typeof title === 'string' && <PageTitle page={title} />}
       <div className="kb-page-head-lockup">
         <Pane kind="slab" cut="none" className="kb-page-head-slab">
           <h1 className="kb-page-head-title kb-glass-display" aria-labelledby={count !== undefined ? `${id}-title ${id}-count` : undefined}>

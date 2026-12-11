@@ -109,13 +109,19 @@ async function styleSource(fallbackTheme, strip) {
   const throbber = strip ? `url(${JSON.stringify(strip.url)})` : 'none';
   const throbberBg = engine.root.get('--kb-tb-throbber-bg');
   if (!throbberBg) throw new Error(`${TOKENS_CSS}: --kb-tb-throbber-bg is not set on :root`);
+  /* The title bar's default pair, Windows' own navy and light blue in every theme: the colors the splash draws until a record gives the player's. */
+  const [titlebarFrom, titlebarTo] = ['--kb-titlebar-default-from', '--kb-titlebar-default-to'].map((t) => {
+    const v = engine.root.get(t);
+    if (!v) throw new Error(`${TOKENS_CSS}: ${t} is not set on :root`);
+    return v;
+  });
   /* Nor are the toolbar's words and Address well: Windows Classic's black and white in every theme (design, section 2). */
   const [tbWhite, tbBlack] = ['--kb-tb-white', '--kb-tb-black'].map((t) => {
     const v = engine.root.get(t);
     if (!v) throw new Error(`${TOKENS_CSS}: ${t} is not set on :root`);
     return v;
   });
-  css += `:root {\n  --kb-splash-tb-paper: ${tbWhite};\n  --kb-splash-tb-ink: ${tbBlack};\n  --kb-splash-throbber-bg: ${throbberBg};\n  --kb-splash-throbber: ${throbber};\n  --kb-splash-throbber-frames: ${strip ? strip.frames : 1};\n}\n`;
+  css += `:root {\n  --kb-splash-titlebar-from: ${titlebarFrom};\n  --kb-splash-titlebar-to: ${titlebarTo};\n  --kb-splash-tb-paper: ${tbWhite};\n  --kb-splash-tb-ink: ${tbBlack};\n  --kb-splash-throbber-bg: ${throbberBg};\n  --kb-splash-throbber: ${throbber};\n  --kb-splash-throbber-frames: ${strip ? strip.frames : 1};\n}\n`;
   return { text: css + '\n' + fs.readFileSync(CSS_FILE, 'utf8'), files: [...files, fallbackTheme, TOKENS_CSS, CSS_FILE] };
 }
 

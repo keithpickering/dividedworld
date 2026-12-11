@@ -5975,9 +5975,17 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         if (unknown.length) return refuse(`not a kind of alert: ${unknown.join(', ')}`);
         toasts = [...new Set(p.toasts)];
       }
+      /* As set_preferences (0482) keeps the title bar's colors: lowercased, #rrggbb or refused, not beside titlebarDefault, kept when left null, and both cleared by the default. */
+      const color = (v: string | null | undefined): string | null | undefined => (typeof v === 'string' ? v.toLowerCase() : v);
+      const from = color(p.titlebarFrom);
+      const to = color(p.titlebarTo);
+      for (const c of [from, to]) if (typeof c === 'string' && !/^#[0-9a-f]{6}$/.test(c)) return refuse('a title bar color is #rrggbb');
+      if ((typeof from === 'string' || typeof to === 'string') && p.titlebarDefault === true) return refuse('the title bar colors are chosen or put back to the defaults, not both');
+      const titlebarFrom = p.titlebarDefault === true ? null : (typeof from === 'string' ? from : account.prefs.titlebarFrom);
+      const titlebarTo = p.titlebarDefault === true ? null : (typeof to === 'string' ? to : account.prefs.titlebarTo);
       /* The set of cards met, the welcome mark and the tips' state are no parameters of set_preferences: a stray one in a patch is ignored, as the server would. */
-      const { cardsMet: _ignored, welcomedAt: _w, tips: _t, tipsSeen: _s, toasts: _toasts, ...choices } = p as PreferencesPatch & { cardsMet?: unknown; welcomedAt?: unknown; tips?: unknown; tipsSeen?: unknown };
-      account.prefs = { ...account.prefs, ...choices, toasts };
+      const { cardsMet: _ignored, welcomedAt: _w, tips: _t, tipsSeen: _s, toasts: _toasts, titlebarFrom: _f, titlebarTo: _o, titlebarDefault: _d, ...choices } = p as PreferencesPatch & { cardsMet?: unknown; welcomedAt?: unknown; tips?: unknown; tipsSeen?: unknown };
+      account.prefs = { ...account.prefs, ...choices, toasts, titlebarFrom, titlebarTo };
       return ok(account.prefs);
     },
     meetCard(card) {

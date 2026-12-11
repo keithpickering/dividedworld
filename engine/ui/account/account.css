@@ -132,6 +132,41 @@
   color: var(--kb-glass-text-2);
 }
 
+/* The Title bar row: two labelled color fields, the bar as a preview, and the button that puts both back. */
+.kb-acct-titlebar-sentence {
+  margin-top: 0;
+}
+
+.kb-acct-titlebar-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kb-glass-space-s) var(--kb-glass-space-m);
+  margin-top: var(--kb-glass-space-m);
+}
+
+.kb-acct-titlebar-label {
+  font-size: var(--kb-glass-type-body-size);
+  color: var(--kb-glass-text);
+}
+
+.kb-acct-titlebar-color {
+  width: 3.5rem;
+  height: 2rem;
+  padding: 0;
+  cursor: pointer;
+}
+
+/* The bar in the preview is in the row's flow at its own width, not fixed to the window's top as the board's is (frame.css). */
+.kb-acct-titlebar-preview {
+  max-width: 28rem;
+  margin: var(--kb-glass-space-m) 0;
+}
+
+.kb-acct-titlebar-preview .kb-titlebar {
+  position: static;
+}
+
 /* The skewed segments: the radio is hidden in its label, and its face carries the choice and the focus. */
 .kb-acct-seg {
   display: flex;

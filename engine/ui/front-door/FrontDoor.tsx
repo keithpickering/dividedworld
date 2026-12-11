@@ -52,6 +52,7 @@ import { absolutePictures, absoluteSrc } from './pictures.ts';
 import { ENGINE_DEFAULT_PRONOUNS } from '../../rules/pronouns.ts';
 import { forgedList } from '../../bbcode/quoted.ts';
 import { BoardButton } from '../button/BoardButton.tsx';
+import { PageTitle } from '../title.ts';
 
 /** The instant every staged Act and play carries: a made-up thread has no real time. */
 const STAGED_AT = '2026-01-01T00:00:00.000Z';
@@ -228,10 +229,10 @@ export function FrontDoor() {
     <div className="kb-front-door">
       <section aria-labelledby={label}>
         <div className="kb-front-door-top">
-          <p className="kb-crumb">{ui.copy.siteName} » {door.title}</p>
-          <span id={label} className="kb-front-door-label">{door.label}</span>
+          <p className="kb-crumb">{ui.copy.siteName} » <span id={label}>{door.label}</span></p>
           {noisy && <SoundToggle on={soundOn} set={setSoundOn} />}
         </div>
+        <PageTitle page={door.title} />
         <h1 className="kb-heading kb-thread-title">{door.title}</h1>
         <StagedCtx.Provider value={true}>
           <LensProvider>

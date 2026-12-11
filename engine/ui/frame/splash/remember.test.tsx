@@ -28,8 +28,9 @@ function memory(): Storage & { data: Map<string, string> } {
 
 const appearance = { key: 'house', href: '/house.css', banner: null, mode: null, motion: null, feel: 'smooth' } as const;
 
-beforeEach(() => { for (const [k, v] of Object.entries(PALETTE)) document.documentElement.style.setProperty(k, v); });
-afterEach(() => { for (const k of SPLASH_TOKENS) document.documentElement.style.removeProperty(k); });
+const DEFAULTS = { '--kb-titlebar-default-from': '#000080', '--kb-titlebar-default-to': '#1084d0' };
+beforeEach(() => { for (const [k, v] of Object.entries({ ...PALETTE, ...DEFAULTS })) document.documentElement.style.setProperty(k, v); });
+afterEach(() => { for (const k of [...SPLASH_TOKENS, ...Object.keys(DEFAULTS)]) document.documentElement.style.removeProperty(k); });
 
 describe('remembering the splash colors', () => {
   test('a write holds the eight resolved colors, the mode and fixed', () => {
@@ -42,6 +43,25 @@ describe('remembering the splash colors', () => {
     expect(stored!.tokens['--kb-page-bg']).toBe('rgb(16, 32, 48)');
     expect(stored!.tokens['--kb-meter-face']).toBe('rgb(10, 20, 30)');
     expect(document.body.children.length).toBe(0);
+  });
+
+  test('a default the minified stylesheet gives as a color name is remembered as its #rrggbb', () => {
+    const storage = memory();
+    document.documentElement.style.setProperty('--kb-titlebar-default-from', 'navy');
+    rememberSplash(document, appearance, storage, false);
+    expect(parseStored(storage.getItem(SPLASH_KEY))).toMatchObject({ titlebarFrom: '#000080', titlebarTo: '#1084d0' });
+  });
+
+  test('a write holds the title bar colors on the root, or the defaults where there are none', () => {
+    const storage = memory();
+    rememberSplash(document, appearance, storage, false);
+    expect(parseStored(storage.getItem(SPLASH_KEY))).toMatchObject({ titlebarFrom: '#000080', titlebarTo: '#1084d0' });
+    document.documentElement.style.setProperty('--kb-titlebar-from', '#ff0000');
+    document.documentElement.style.setProperty('--kb-titlebar-to', '#00ff00');
+    rememberSplash(document, appearance, storage, false);
+    document.documentElement.style.removeProperty('--kb-titlebar-from');
+    document.documentElement.style.removeProperty('--kb-titlebar-to');
+    expect(parseStored(storage.getItem(SPLASH_KEY))).toMatchObject({ titlebarFrom: '#ff0000', titlebarTo: '#00ff00' });
   });
 
   test('a mode that follows the device is the device\'s, and not fixed', () => {

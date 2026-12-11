@@ -34,6 +34,16 @@ describe('SPLASH_HTML', () => {
     assert.match(tb, /kb-splash-throbber/u);
     assert.equal(tb.match(/role="progressbar"/gu)?.length, 1);
   });
+  test('holds the title bar above the toolbar row, drawn from spans and hidden from a screen reader, with a place for the title', () => {
+    const bar = SPLASH_HTML.indexOf('class="kb-splash-titlebar"');
+    assert.notEqual(bar, -1);
+    assert.ok(bar < SPLASH_HTML.indexOf('class="kb-splash-tb"'));
+    const part = SPLASH_HTML.slice(bar, SPLASH_HTML.indexOf('class="kb-splash-tb"'));
+    assert.match(part, /^class="kb-splash-titlebar" aria-hidden="true"/u);
+    assert.match(part, /id="kb-splash-titlebar-title"/u);
+    assert.doesNotMatch(part, /<button|<a\s|tabindex|\sstyle\s*=|<style|<script/iu);
+    assert.equal(part.match(/kb-splash-titlebar-btn/gu)?.length, 3);
+  });
   test('draws the engine\'s globe in the corner only when asked, and neither form holds a style attribute', () => {
     assert.match(splashHtml(true), /<svg[^>]*kb-splash-globe/u);
     assert.doesNotMatch(splashHtml(false), /<svg[^>]*kb-splash-globe/u);
@@ -58,12 +68,23 @@ describe('splash.css', () => {
       if (!COLOR_PROPS.test(prop!)) continue;
       const rest = value!
         .replace(/var\(--kb-splash-[a-z-]+\)/gu, '')
-        .replace(/\b(?:solid|none|transparent|currentColor|inherit|inset|underline|repeating-linear-gradient)\b/giu, '')
+        .replace(/\b(?:solid|none|transparent|currentColor|inherit|inset|underline|repeating-linear-gradient|linear-gradient|to|right)\b/giu, '')
         .replace(/-?[0-9.]+(?:px|%|deg)?/gu, '')
         .replace(/[\s(),]/gu, '');
       if (rest !== '') bad.push(`${prop}: ${value}`);
     }
     assert.deepEqual(bad, []);
+  });
+  test('draws the title bar 1.125 rows tall at the top and the toolbar under it, from the saved root font size, in the player\'s two colors', () => {
+    const board = css.slice(css.indexOf('html.kb-splash-board .kb-splash-titlebar'));
+    assert.match(board, /html\.kb-splash-board \.kb-splash-titlebar\s*\{[^}]*position:\s*fixed;[^}]*inset:\s*0 0 auto 0;[^}]*height:\s*calc\(var\(--kb-splash-rem, 16px\) \* 1\.125\)/u);
+    assert.match(css, /html\.kb-splash-board \.kb-splash-tb\s*\{[^}]*top:\s*calc\(var\(--kb-splash-rem, 16px\) \* 1\.125\)/u);
+    assert.match(css, /var\(--kb-splash-titlebar-from\)[^;]*var\(--kb-splash-titlebar-to\)/u);
+    assert.doesNotMatch(board.slice(0, board.indexOf('.kb-splash-tb {')), /\d\s*rem\b/u);
+  });
+  test('draws the title bar\'s icon inside the strip and its Minimize and Maximize touching, as titlebar.css does', () => {
+    assert.match(css, /\.kb-splash-titlebar-icon\s*\{[^}]*width:\s*calc\(var\(--kb-splash-rem, 16px\) \* 0\.875\);[^}]*height:\s*calc\(var\(--kb-splash-rem, 16px\) \* 0\.875\)/u);
+    assert.match(css, /\.kb-splash-titlebar-buttons\s*\{[^}]*gap:\s*0;/u);
   });
   test('sizes the toolbar row from the saved root font size, never from rem', () => {
     const board = css.slice(css.indexOf('html.kb-splash-board .kb-splash-tb'));

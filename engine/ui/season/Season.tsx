@@ -39,6 +39,7 @@ import { finalClass } from '../reveal/statements.ts';
 import { seasonAt, type SeasonTab } from './address.ts';
 import './season.css';
 import { CalmRegion } from '../glass/Calm.tsx';
+import { PageTitle } from '../title.ts';
 
 export { seasonAt, type SeasonTab };
 const TABS: readonly { readonly key: SeasonTab; readonly label: string }[] = [{ key: 'rankings', label: 'Rankings' }, { key: 'news', label: 'News' }];
@@ -283,7 +284,7 @@ export function SeasonScreen({ doc }: { readonly doc: ScreenDoc<SeasonPage> }) {
   const shownCharacter = shownSeason === undefined ? undefined : query.get('character') ?? undefined;
   const rankingsAt = (page: number) => seasonAt('rankings', page, shownSeason);
 
-  if (signedOut) return <div className="kb-season"><CalmRegion className="kb-season-empty"><SignInPrompt /></CalmRegion></div>;
+  if (signedOut) return <div className="kb-season"><CalmRegion className="kb-season-empty"><PageTitle page="Season" /><SignInPrompt /></CalmRegion></div>;
   const season = doc.season;
   return (
     <div className="kb-season">

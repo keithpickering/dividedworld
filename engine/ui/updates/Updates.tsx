@@ -38,6 +38,7 @@ import { WriteUpdate } from '../admin/WriteUpdate.tsx';
 import '../cards/kit.css';
 import './updates.css';
 import { CalmRegion } from '../glass/Calm.tsx';
+import { PageTitle } from '../title.ts';
 
 const possessive = (name: string) => (name.endsWith('s') ? `${name}'` : `${name}'s`);
 const updatesAt = (act: Id) => `/updates?update=${encodeURIComponent(act)}`;
@@ -171,7 +172,7 @@ export function Updates({ updates, open, more, onMore, paging = false, scope, en
 
 /** Updates at /updates, drawn from the route's document: the newest page, the open update's reactions and, for an admin who followed a handover link, the queue's to-do. */
 export function UpdatesScreen({ doc }: { readonly doc: ScreenDoc<UpdatesPage> }) {
-  if (isSignedOutDoc(doc)) return <div className="kb-updates"><CalmRegion className="kb-updates-empty"><SignInPrompt /></CalmRegion></div>;
+  if (isSignedOutDoc(doc)) return <div className="kb-updates"><CalmRegion className="kb-updates-empty"><PageTitle page="Updates" /><SignInPrompt /></CalmRegion></div>;
   return <UpdatesView page={doc} />;
 }
 

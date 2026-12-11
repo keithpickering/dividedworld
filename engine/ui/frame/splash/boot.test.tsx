@@ -11,7 +11,7 @@ const MARKUP = `<div id="kb-splash" class="kb-splash"><p id="kb-splash-text" cla
 const COLORS = ['#fffaf0', '#102030', '#eeeeee', '#ff0000', '#00ff00', '#222222', 'rgb(1, 2, 3)'];
 function stored(over: Record<string, unknown> = {}): string {
   return JSON.stringify({
-    v: 2, mode: 'light', fixed: false, motion: null,
+    v: 2, mode: 'light', fixed: false, motion: null, titlebarFrom: '#112233', titlebarTo: '#445566',
     tokens: Object.fromEntries(SPLASH_TOKENS.map((t, i) => [t, COLORS[i]])), ...over,
   });
 }
@@ -234,6 +234,38 @@ describe('the toolbar layout', () => {
     root().removeAttribute('class');
     boot();
     expect(root().classList.contains('kb-splash-fs')).toBe(false);
+  });
+});
+
+describe('the title bar', () => {
+  it('takes the player\'s two colors from the record', () => {
+    boot({}, stored());
+    expect(prop('--kb-splash-titlebar-from')).toBe('#112233');
+    expect(prop('--kb-splash-titlebar-to')).toBe('#445566');
+  });
+
+  it('takes them whichever mode the colors were read in: they are the player\'s own', () => {
+    boot({ dark: true }, stored());
+    expect(prop('--kb-splash-titlebar-from')).toBe('#112233');
+  });
+
+  it('says the document\'s title as it stands, once the document is parsed', () => {
+    document.title = 'Divided World';
+    document.body.innerHTML = MARKUP.replace('</div>', '<span id="kb-splash-titlebar-title"></span></div>');
+    boot();
+    expect(document.getElementById('kb-splash-titlebar-title')!.textContent).toBe('Divided World');
+  });
+
+  it('shows the site\'s icon where the document has one, as the bar does, and leaves it hidden where not', () => {
+    document.body.innerHTML = MARKUP.replace('</div>', '<img id="kb-splash-titlebar-icon" hidden></div>');
+    boot();
+    expect(document.getElementById('kb-splash-titlebar-icon')!.hasAttribute('hidden')).toBe(true);
+    document.head.insertAdjacentHTML('beforeend', '<link rel="icon" href="/icon.png">');
+    boot();
+    const icon = document.getElementById('kb-splash-titlebar-icon') as HTMLImageElement;
+    expect(icon.getAttribute('src')).toBe('/icon.png');
+    expect(icon.hasAttribute('hidden')).toBe(false);
+    document.head.querySelector('link[rel~="icon"]')!.remove();
   });
 });
 

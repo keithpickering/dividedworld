@@ -31,7 +31,8 @@ import { webpInfo } from '../../../tools/art-files.mjs';
 import { gainOf } from './sounds.ts';
 import { mooch } from '../cards/mooch.ts';
 import { objectOf } from './steel-chair/objects.ts';
-import { frontDoorPlayId } from '../../../engine/ui/front-door/ids.ts';
+import { frontDoorId, frontDoorPlayId } from '../../../engine/ui/front-door/ids.ts';
+import { drawOver, onImage, ring } from './front-door/marks.ts';
 import { toll } from '../cards/toll.ts';
 import { lineCutter } from '../cards/line-cutter.ts';
 import { feelinGlam } from '../cards/feelin-glam.ts';
@@ -90,19 +91,14 @@ describe('Divided World\'s onboarding words', () => {
     expect(instanceUiProblems(instanceUi, instance).filter((p) => /front door/u.test(p))).toEqual([]);
   });
   test('the real Graffiti card\'s validateDraw runs through the front door check, which names a mark on another copy of its picture', () => {
-    const posts = instanceUi.frontDoor.posts.map((p) => ({
-      ...p,
-      plays: p.plays?.map((pl) => (pl.card !== 'graffiti' ? pl : {
-        ...pl,
-        draws: pl.draws?.map((d) => {
-          const draw = d.draw as { groups: { anchor: { kind: string; nth?: number } }[] };
-          return { ...d, draw: { ...draw, groups: draw.groups.map((g) => (g.anchor.kind === 'image' ? { ...g, anchor: { ...g.anchor, nth: 1 } } : g)) } };
-        }),
-      })),
-    }));
-    const problems = instanceUiProblems({ ...instanceUi, frontDoor: { ...instanceUi.frontDoor, posts } } as typeof instanceUi, instance).filter((p) => /front door/u.test(p));
-    expect(problems.length).toBeGreaterThan(0);
-    expect(problems.every((p) => /is copy 0$/u.test(p))).toBe(true);
+    /* The door's opener wears nothing, so a wall is planted on it here: a ring on its sprite sheet, then moved to a copy of the picture the post does not have. */
+    const [opener, ...rest] = instanceUi.frontDoor.posts;
+    const draw = drawOver({ version: frontDoorId('0'), body: opener!.body, box: { w: 65.9, h: 38.5 }, images: [{ left: 0, top: 6, w: 12.5, h: 25.9 }], words: () => [0, 0] }, onImage(0, [0.5, 0.5], 12.5, 'red', 'stock', ring([0, 0], 0.2, 0.13, 3)));
+    const wall = (nth: number) => ({ card: 'graffiti', by: 'dguy', config: {}, draws: [{ by: 'deer', draw: { ...draw, groups: draw.groups.map((g) => ({ ...g, anchor: { ...g.anchor, nth } })) } }] });
+    const problems = (nth: number) => instanceUiProblems({ ...instanceUi, frontDoor: { ...instanceUi.frontDoor, posts: [{ ...opener!, plays: [wall(nth)] }, ...rest] } } as typeof instanceUi, instance).filter((p) => /front door/u.test(p));
+    expect(problems(0)).toEqual([]);
+    expect(problems(1).length).toBeGreaterThan(0);
+    expect(problems(1).every((p) => /is copy 0$/u.test(p))).toBe(true);
   });
   test('Snuckles\'s exit is behind D-Guy\'s red curtain, and hit by the three who argued, united: two folding chairs, then a fire extinguisher', () => {
     const exit = instanceUi.frontDoor.posts[9]!;
@@ -120,10 +116,10 @@ describe('Divided World\'s onboarding words', () => {
     expect([point?.card, point?.by, (point?.config as { phrase?: string } | undefined)?.phrase]).toEqual(['this', 'dguy', 'I think I fixed it']);
     expect(point?.reactions).toEqual({ 'eye-roll': 1, 'light-bulb': 1 });
   });
-  test('who casts what: D-Guy the Tweener tags the wall, Chadluminum plays twice on one post, and the Fabs carry their casters\' words', () => {
+  test('who casts what: the opening two posts wear nothing, Chadluminum plays twice on one post, and the Fabs carry their casters\' words', () => {
     const casts = (i: number) => (instanceUi.frontDoor.posts[i]!.plays ?? []).map((p) => [p.card, p.by, p.message ?? null]);
-    expect(casts(0)).toEqual([['graffiti', 'dguy', null]]);
-    expect(casts(1)).toEqual([['feelin-fab', 'chadluminum', 'Positive World']]);
+    expect(casts(0)).toEqual([]);
+    expect(casts(1)).toEqual([]);
     expect(casts(2)).toEqual([['whoops', 'chadluminum', 'Try a taste-a my spaghetti sauce 🤌']]);
     expect(casts(4)).toEqual([['autocorrect', 'dguy', null], ['autocorrect', 'chadluminum', null], ['autocorrect', 'chadluminum', null]]);
     expect(casts(5)).toEqual([['overreaction', 'dguy', null], ['feelin-fab', 'dguy', null], ['feelin-fab', 'snuckles', 'I get it!'], ['steel-chair', 'hotelmario', null]]);

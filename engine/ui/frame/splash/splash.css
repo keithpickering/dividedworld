@@ -142,9 +142,108 @@ html.kb-splash-board .kb-splash-meter {
   display: none;
 }
 
-html.kb-splash-board .kb-splash-tb {
+/* The title bar (titlebar.css, frame.css): 1.125 rows at the window's top, the player's two colors from the splash record (boot.ts) in a gradient
+ * inside the bevel, white words, black glyphs on the gray face. It is fixed at every width: on a phone the real bar is in the page's flow and
+ * the toolbar sticks under it, which at the top of the page, where the splash is drawn, is the same place. */
+.kb-splash-titlebar {
+  display: none;
+}
+
+html.kb-splash-board .kb-splash-titlebar {
   position: fixed;
   inset: 0 0 auto 0;
+  height: calc(var(--kb-splash-rem, 16px) * 1.125);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 2px;
+  background-color: var(--kb-splash-meter-face);
+  background-image: linear-gradient(to right, var(--kb-splash-titlebar-from), var(--kb-splash-titlebar-to));
+  background-origin: content-box;
+  background-clip: content-box;
+  border-top: 1px solid var(--kb-splash-meter-hi);
+  border-left: 1px solid var(--kb-splash-meter-hi);
+  border-right: 1px solid var(--kb-splash-meter-lo);
+  font-family: var(--kb-splash-chrome-font);
+  font-size: calc(var(--kb-splash-rem, 16px) * 0.6875);
+  font-weight: bold;
+  line-height: 1;
+  color: var(--kb-splash-tb-paper);
+  text-align: left;
+}
+
+.kb-splash-titlebar * {
+  box-sizing: border-box;
+}
+
+.kb-splash-titlebar-icon {
+  flex: none;
+  width: calc(var(--kb-splash-rem, 16px) * 0.875);
+  height: calc(var(--kb-splash-rem, 16px) * 0.875);
+  image-rendering: pixelated;
+}
+
+.kb-splash-titlebar-icon[hidden] {
+  display: none;
+}
+
+.kb-splash-titlebar-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.kb-splash-titlebar-buttons {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0;
+}
+
+.kb-splash-titlebar-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--kb-splash-rem, 16px) * 1);
+  height: calc(var(--kb-splash-rem, 16px) * 0.875);
+  background: var(--kb-splash-meter-face);
+  color: var(--kb-splash-tb-ink);
+  border: 1px solid;
+  border-color: var(--kb-splash-meter-hi) var(--kb-splash-meter-dark) var(--kb-splash-meter-dark) var(--kb-splash-meter-hi);
+  box-shadow: inset -1px -1px 0 var(--kb-splash-meter-lo);
+}
+
+.kb-splash-titlebar-btn svg {
+  width: calc(var(--kb-splash-rem, 16px) * 0.75);
+  height: calc(var(--kb-splash-rem, 16px) * 0.75);
+}
+
+/* Minimize is drawn disabled, as the real bar's is while nothing minimizes; Maximize is there where Full Screen is, as the toolbar's button was. */
+.kb-splash-titlebar-off {
+  color: var(--kb-splash-meter-lo);
+}
+
+.kb-splash-titlebar-close {
+  margin-left: 2px;
+}
+
+.kb-splash-titlebar-fs {
+  display: none;
+}
+
+html.kb-splash-fs .kb-splash-titlebar-fs {
+  display: inline-flex;
+}
+
+html.kb-splash-board .kb-splash-tb {
+  position: fixed;
+  top: calc(var(--kb-splash-rem, 16px) * 1.125);
+  left: 0;
+  right: 0;
   height: calc(var(--kb-splash-rem, 16px) * 1.875);
   box-sizing: border-box;
   display: flex;

@@ -185,11 +185,14 @@ describe('the front door', () => {
     }
   });
 
-  test('the title is the h1, the label is visible, and the whole is a region named by the label', () => {
+  test('the title is the h1, the label is the crumb\'s last step after the site\'s name, and the whole is a region named by the label', () => {
     draw();
     expect(screen.getByRole('heading', { level: 1, name: 'How do we explain this' })).toBeInTheDocument();
-    expect(screen.getAllByText('Sample thread, made up').length).toBeGreaterThan(0);
+    const crumb = document.querySelector('.kb-front-door-top > .kb-crumb')!;
+    expect(crumb.textContent).toBe('Test » Sample thread, made up');
     expect(screen.getByRole('region', { name: 'Sample thread, made up' })).toBeInTheDocument();
+    /* The label is said once, in the crumb: no tag beside it repeats it. */
+    expect(screen.getAllByText('Sample thread, made up')).toHaveLength(1);
   });
 
   test('each post shows its author as text, not a link', () => {

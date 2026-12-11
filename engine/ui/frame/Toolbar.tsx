@@ -32,7 +32,6 @@ import { pushRecent, safeStorage } from './recent.ts';
 import { shortenPath } from './address.ts';
 import { toolbarHeight } from '../glass/place.ts';
 import { useMeter } from './meter.ts';
-import { useFullScreen } from './fullscreen.ts';
 import { SPLASH_BOARD_KEY } from './splash/stored.ts';
 import { Throbber } from './Throbber.tsx';
 import { ZONE_GLOBE_INNER } from './zone-globe.ts';
@@ -46,7 +45,6 @@ const ICON = {
   stop: svg(<><rect x="1.5" y="1.5" width="13" height="13" rx="2" fill="var(--kb-tb-red)" stroke="var(--kb-tb-red-edge)" /><path d="m5 5 6 6M11 5l-6 6" stroke="var(--kb-tb-white)" strokeWidth="2" /></>),
   refresh: svg(<><path d="M13 8a5 5 0 1 1-1.6-3.7" fill="none" stroke="var(--kb-tb-blue)" strokeWidth="2" /><path d="M13.5 1.5v4h-4z" fill="var(--kb-tb-blue)" /></>),
   /* A window with four corner brackets pointing out, the period's full-screen glyph. */
-  full: svg(<><rect x="4.5" y="4.5" width="7" height="7" fill="var(--kb-tb-glass)" stroke="var(--kb-tb-blue-edge)" /><path d="M1.5 5v-3.5H5M11 1.5h3.5V5M14.5 11v3.5H11M5 14.5H1.5V11" fill="none" stroke="var(--kb-tb-blue-edge)" strokeWidth="1.6" /></>),
   home: svg(<path d="M8 1.5 1.5 7.5H3.5v7h3.5v-4h2v4h3.5v-7h2z" fill="var(--kb-tb-gold)" stroke="var(--kb-tb-gold-edge)" />),
   search: svg(<><circle cx="6.5" cy="6.5" r="4.5" fill="var(--kb-tb-glass)" stroke="var(--kb-tb-blue-edge)" strokeWidth="1.6" /><path d="m10 10 4.5 4.5" stroke="var(--kb-tb-gold-edge)" strokeWidth="2.4" /></>),
   page: svg(<><path d="M3 1.5h7l3 3v10H3z" fill="var(--kb-tb-white)" stroke="var(--kb-tb-paper-edge)" /><path d="M10 1.5v3h3" fill="var(--kb-tb-fold)" stroke="var(--kb-tb-paper-edge)" /><path d="M5 7h6M5 9h6M5 11h4" stroke="var(--kb-tb-blue-edge)" /></>),
@@ -162,7 +160,6 @@ export function Toolbar() {
   const stop = useStop();
   const { retry } = useRouterInternals();
   const online = useOnline();
-  const fullScreen = useFullScreen();
   const { outcome } = useNavigation();
   /* This device drew the board signed in: the first-load splash draws the toolbar next time (sign-out removes it, in useRouterAccount). */
   const signedIn = usePlayerIfAny()?.session.account != null;
@@ -269,13 +266,6 @@ export function Toolbar() {
         <button className="kb-tb-btn kb-tb-hide-sm" type="button" aria-label="Home" onClick={() => navigate('/')}>
           {ICON.home}
         </button>
-        {/* Not hidden at the narrowest width: a phone mostly lacks the API (so it is not drawn), and a small
-            tablet that has it keeps it. */}
-        {fullScreen.supported && (
-          <button className="kb-tb-btn" type="button" aria-label={fullScreen.on ? 'Exit Full Screen' : 'Full Screen'} onClick={fullScreen.toggle}>
-            {ICON.full}
-          </button>
-        )}
         <button className="kb-tb-btn kb-tb-hide-md" type="button" aria-label="Search" onClick={() => navigate('/search')}>
           {ICON.search}<span className="kb-tb-label" aria-hidden="true">Search</span>
         </button>

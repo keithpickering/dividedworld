@@ -3362,3 +3362,14 @@ describe('a board card played in this thread', () => {
     expect(line(w.cards[1]!)).toBeNull();
   });
 });
+
+describe('the page\'s title', () => {
+  test('a thread sets the document\'s title to its title as the heading shows it and the site\'s', async () => {
+    document.title = 'before';
+    const w = world(2);
+    open(w);
+    const heading = await screen.findByRole('heading', { level: 1 });
+    expect(document.title).toBe(`${heading.textContent} - Test`);
+    expect(heading.textContent).toBe('A long thread');
+  });
+});
