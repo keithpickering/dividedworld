@@ -803,11 +803,14 @@ html[data-kb-float='sheet'] .kb-frame {
  */
 .kb-hud-class.kb-glass-tag,
 .kb-hud-hidden.kb-glass-tag {
-  padding-inline: var(--kb-glass-space-xs);
+  /* The tag stands as tall as the row's other parts (the Secret line's 24px at 100% text): the line is 1.1 and the tag's border is one edge on each side. */
+  padding: 0 var(--kb-glass-space-xs);
+  line-height: 1.1;
 }
 
 button.kb-hud-turn {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
   padding: 0;
   border: 0;
   background: none;
@@ -1172,8 +1175,9 @@ button.kb-hud-secret:hover {
  * scale: the face's content area is taller than its em, so a line of 1em let the band run past the
  * fill; at 1.3em it sits inside with room to spare.
  */
+/* A pixel above and below: with the hand lit, the ink's band at 125% text on the scaled layout stood a sub-pixel outside the chip's box (e2e/glass-text.spec.ts). */
 .kb-hud-hand-count {
-  padding: 0 var(--kb-glass-space-xs);
+  padding: 1px var(--kb-glass-space-xs);
   font-size: var(--kb-glass-type-read-size);
   line-height: var(--kb-glass-leading-snug);
   color: var(--kb-glass-salty-text);
