@@ -31,6 +31,8 @@ const hub = vi.hoisted(() => ({
   gone: new Set<unknown>(),
   forgets: 0,
   gameOn: false,
+  /* The toggle's label the hook gives: 'Game sounds' signed in, 'Sound' on the front door. */
+  gameLabel: 'Game sounds',
   offs: [] as unknown[],
   quiets: [] as unknown[][],
   sound: null as null | { play: (key: string, o?: unknown) => Promise<null>; loop: (key: string, o: unknown) => { setGain: (g: number) => void; stop: (f: number) => void }; caption: (key: string) => void },
@@ -53,7 +55,7 @@ vi.mock('./watch.ts', async (original) => {
   };
 });
 /* The account's game-sound choice, set by the test. */
-vi.mock('../../../../engine/ui/audio/useGameSound.ts', () => ({ useGameSound: () => ({ on: hub.gameOn, set: () => {} }) }));
+vi.mock('../../../../engine/ui/audio/useGameSound.ts', () => ({ useGameSound: () => ({ on: hub.gameOn, set: () => {}, label: hub.gameLabel }) }));
 /* The sound: a fake the test reads, or the real hook where `hub.sound` is null. */
 vi.mock('../../../../engine/ui/audio/sound.ts', async (original) => {
   const actual = await original<typeof import('../../../../engine/ui/audio/sound.ts')>();
@@ -135,7 +137,7 @@ let heard: ReturnType<typeof fakeSoundHub>;
 beforeEach(() => {
   __resetPointer();
   __resetMurmur();
-  hub.mode = 'fake'; hub.specs = []; hub.offs = []; hub.gone = new Set(); hub.forgets = 0; hub.gameOn = false; hub.quiets = [];
+  hub.mode = 'fake'; hub.specs = []; hub.offs = []; hub.gone = new Set(); hub.forgets = 0; hub.gameOn = false; hub.gameLabel = 'Game sounds'; hub.quiets = [];
   heard = fakeSoundHub();
   hub.sound = heard as unknown as typeof hub.sound;
 });
@@ -759,6 +761,12 @@ describe('Laugh Track: under Console Slog (the chip crowd)', () => {
     two.unmount();
     expect(heard.handle.stop).toHaveBeenCalledTimes(1);
     one.unmount();
+  });
+
+  test('the toggle takes its label from the hook, so on the front door it is Sound', () => {
+    hub.gameLabel = 'Sound';
+    const m = mount();
+    expect(lastView(m).controls[0]).toMatchObject({ kind: 'toggle', label: 'Sound' });
   });
 
   test('Game sounds toggled while near stops the loop once and starts a new one at the next share', () => {
