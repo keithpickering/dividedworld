@@ -25,6 +25,13 @@
  * `applyAppearance` also remembers the splash's colors (engine/ui/frame/splash/remember.ts) once the theme's stylesheet
  * is in, and again when the device changes light or dark while the mode follows the device, so the next first load's
  * splash wears them (docs/plans/2026-11-27-first-load-splash-design.md section 3).
+ *
+ * A look the address names (`addressPreference`: a `theme` and a `mode` in the query, read for the first of each, an empty theme
+ * or a mode but light or dark naming nothing) is a look for this load only, so it is applied with `{ remember: false }`: the page
+ * is put up exactly as ever, and nothing is written to the splash's storage, not at once, not on the theme link's load, and not
+ * when the device later changes light or dark. The latest apply decides, so a load listener an earlier remembered apply left
+ * pending writes nothing once an unremembered one is latest, and a later apply without the option remembers again as before
+ * (docs/plans/2026-12-11-address-theme-design.md section 1).
  */
 import { useSyncExternalStore } from 'react';
 import { applyGlass } from './glass/apply.ts';
@@ -108,8 +115,22 @@ export function stageEffects(value: 'standard' | 'bright', doc: Document = docum
   };
 }
 
+/** The look the address names, or null when it names none. `search` is a location's search, with or without its `?`. */
+export function addressPreference(search: string): AppearancePreference | null {
+  const query = new URLSearchParams(search);
+  const theme = query.get('theme');
+  const mode = query.get('mode');
+  const named = theme !== null && theme !== '' ? theme : null;
+  const dressed = mode === 'light' || mode === 'dark' ? mode : null;
+  if (named === null && dressed === null) return null;
+  return { theme: named ?? 'default', mode: dressed ?? 'system', motion: 'system' };
+}
+
 /** Puts an appearance on the page: one theme link, swapped in place, and the override attributes. */
-export function applyAppearance(doc: Document, pref: AppearancePreference, themes: readonly ThemeOption[], glass?: GlassTheme): Appearance {
+export function applyAppearance(
+  doc: Document, pref: AppearancePreference, themes: readonly ThemeOption[], glass?: GlassTheme,
+  options?: { readonly remember?: boolean },
+): Appearance {
   const a = resolveAppearance(pref, themes);
   let link = doc.querySelector<HTMLLinkElement>('link#kb-theme');
   if (!link) {
@@ -142,7 +163,7 @@ export function applyAppearance(doc: Document, pref: AppearancePreference, theme
   mark(root, 'data-kb-text-size', size === null ? null : String(size));
   applyTitleBar(root, pref);
   if (glass) applyGlass(root, glass, high ? 'high' : 'standard');
-  rememberOnceLoaded(doc, link, a, fresh);
+  rememberOnceLoaded(doc, link, a, fresh, options?.remember !== false);
   return a;
 }
 
@@ -150,9 +171,10 @@ export function applyAppearance(doc: Document, pref: AppearancePreference, theme
  * The splash's colors are remembered (frame/splash/remember.ts) once the theme's stylesheet is in: on the link's load when this
  * apply set a new href, at once when the href was already there and its sheet is. While the mode follows the device they are read
  * again when the device changes light or dark. That listener is one per document, and reads the latest appearance, so ten applies
- * leave one listener and a stale appearance is never written.
+ * leave one listener and a stale appearance is never written. `latest` is null while the latest apply is not to be remembered
+ * (`remember: false`), and then neither the device listener nor a load listener an earlier apply left pending writes anything.
  */
-const remembering = new WeakMap<Document, { latest: Appearance; listening: boolean }>();
+const remembering = new WeakMap<Document, { latest: Appearance | null; listening: boolean }>();
 function deviceDark(doc: Document): boolean {
   return doc.defaultView?.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
 }
@@ -161,19 +183,21 @@ function remember(doc: Document, a: Appearance): void {
   try { storage = doc.defaultView?.localStorage ?? null; } catch { /* blocked storage */ }
   rememberSplash(doc, a, storage, deviceDark(doc));
 }
-function rememberOnceLoaded(doc: Document, link: HTMLLinkElement, a: Appearance, fresh: boolean): void {
+function rememberOnceLoaded(doc: Document, link: HTMLLinkElement, a: Appearance, fresh: boolean, wanted: boolean): void {
   let held = remembering.get(doc);
-  if (!held) { held = { latest: a, listening: false }; remembering.set(doc, held); }
-  held.latest = a;
+  if (!held) { held = { latest: null, listening: false }; remembering.set(doc, held); }
+  held.latest = wanted ? a : null;
   if (!held.listening) {
     const query = doc.defaultView?.matchMedia?.('(prefers-color-scheme: dark)');
     if (query?.addEventListener) {
       const state = held;
-      query.addEventListener('change', () => { if (state.latest.mode === null) remember(doc, state.latest); });
+      query.addEventListener('change', () => { if (state.latest && state.latest.mode === null) remember(doc, state.latest); });
       held.listening = true;
     }
   }
-  if (fresh) link.addEventListener('load', () => remember(doc, remembering.get(doc)?.latest ?? a), { once: true });
+  if (!wanted) return;
+  /* The pending listener reads the map at load, where an unremembered latest is null: `held` is always there, so no fallback to `a`. */
+  if (fresh) link.addEventListener('load', () => { const now = held.latest; if (now) remember(doc, now); }, { once: true });
   else if (link.sheet) remember(doc, a);
 }
 

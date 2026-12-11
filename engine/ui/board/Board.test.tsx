@@ -1547,7 +1547,8 @@ describe('the thread list goes live', () => {
     const sub = vi.spyOn(fake, 'subscribeBoard').mockImplementation(() => off);
     const { unmount } = renderIn(fake, <LoadedBoard slug="general" />);
     await screen.findByRole('link', { name: 'Thread 001' });
-    expect(sub).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ onRow: expect.any(Function) }));
+    /* The list can be on screen before the passive effect subscribes (see `subscribed`), so the call is waited on, not read at once. */
+    await waitFor(() => expect(sub).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ onRow: expect.any(Function) })));
     unmount();
     expect(off).toHaveBeenCalled();
     expect(w.ids).toHaveLength(2);
