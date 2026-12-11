@@ -99,6 +99,31 @@ describe('Choice', () => {
     expect(hints[0]!.id).not.toBe('');
   });
 
+  test('the legend is drawn by default, as the screens\' other group headings are, and not hidden', () => {
+    renderInWorld(<Choice label="Show" options={OPTIONS} value="all" onChange={() => {}} />);
+    const legend = document.querySelector('legend')!;
+    expect(legend).toHaveClass('kb-glass-choice-legend');
+    expect(legend).not.toHaveClass('kb-visually-hidden');
+    const rule = sheet('tabs.css').match(/\.kb-glass-choice-legend\s*\{([^}]*)\}/u)![1]!;
+    expect(rule).toMatch(/text-transform: uppercase/u);
+    expect(rule).toMatch(/font-weight: var\(--kb-glass-weight-strong\)/u);
+    expect(rule).not.toMatch(/clip|width: 1px/u);
+  });
+
+  test('hideLegend keeps the legend visually hidden, and it still names the group', () => {
+    renderInWorld(<Choice label="Show" hideLegend options={OPTIONS} value="all" onChange={() => {}} />);
+    expect(document.querySelector('legend')).toHaveClass('kb-visually-hidden');
+    expect(screen.getByRole('group', { name: 'Show' })).toBeInTheDocument();
+  });
+
+  test('children are drawn inside the fieldset, after the options', () => {
+    renderInWorld(<Choice label="Show" options={OPTIONS} value="all" onChange={() => {}}><p data-testid="extra">More</p></Choice>);
+    const group = screen.getByRole('group', { name: 'Show' });
+    const extra = within(group).getByTestId('extra');
+    expect(group.lastElementChild).toBe(extra);
+    expect(extra.previousElementSibling).toBe(group.querySelector('.kb-tabs'));
+  });
+
   test('the direction is the row\'s or the column\'s', () => {
     const { unmount } = renderInWorld(<Choice label="Across" options={OPTIONS} value="all" onChange={() => {}} />);
     expect(screen.getByRole('group', { name: 'Across' })).toHaveAttribute('data-kb-direction', 'across');

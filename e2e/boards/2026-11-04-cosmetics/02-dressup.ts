@@ -7,7 +7,7 @@
  *  - The page frame: the build's own page head (title, lead and the Character select across the page) stands above the three columns, where the board sets the dressing select and its note
  *    in a row of its own over them and the title in the third column; the select, the portrait stage and the wardrobe's tiles are therefore not held, and the build's third column is
  *    the class cards' carousel (the owner's addition on confirming the board) beside the chosen piece's panel, not the board's grid of tiles.
- *  - The Selected panel carries Worn now (a row of the layers) the board does not draw, and the intro sentence wraps to one more line in the build's wider panel, so what follows stands 113 to 137px lower (before the Facing row).
+ *  - The Selected panel carries Worn now (a list of tab-faced toggle buttons, `Tabs as="toggles" list`, one for each layer) the board does not draw, and the intro sentence wraps to one more line in the build's wider panel, so what follows stands 113 to 137px lower (before the Facing row).
  *  - The Facing row is new: the mustache ships five views in the story, so under the size and turn buttons the build draws a radio group of five picture tiles in one line, with a line naming the checked one, which the board does not; Take it off, On the square and Save the outfit therefore stand 139px lower than before it (113 to 129px became 252 to 268px).
  *  - The menu is the glass's, without a Wardrobe tab (the page is reached from My characters and from a Random Event's Wear it); only its height is held.
  *  - The glass's button measure and type (type: false, position only); the pieces and the portrait are the instance's and the story's placeholders.
@@ -50,4 +50,31 @@ const SCALES: Moves = {
   save: { y: 18 },
 };
 
-export default withMoves(manifest, SCALES);
+/**
+ * The glass's screens (docs/plans/2026-12-03-glass-screens-plan.md, Task 3; docs/plans/2026-12-03-glass-language-design.md section 9): the panels are Panes with the moves as GlassButtons of the small size, a little taller than the board's buttons, so what follows
+ * them stands lower. Each move is measured from the selected piece's label and is added to the shift a landmark already has (e2e/board-moves.ts).
+ * The moves under Bring forward include the 20px the Turn buttons' row stands shorter than the board's: the board draws "Turn right" in two lines, and so does the build once the last word and its arrow are kept together
+ * (`.kb-wardrobe-nowrap`, wardrobe.css); before that the arrow, a fallback glyph of a different width on each machine, wrapped alone to a third line here and not in CI, so the same build stood 20px apart on the two.
+ */
+const SCREENS: Moves = {
+  bigger: { y: -8.19 },
+  forward: { y: -21.19 },
+  off: { y: -29.31 },
+  square: { y: -31.31 },
+  save: { y: -32.09 },
+};
+
+/**
+ * Worn now is `Tabs as="toggles"` in its list form (the owner's answer on #1554, 2026-12-11): each piece is a tab-faced button, a little taller than the plain bordered button it was (the control's height and the
+ * tabs' gap), so everything under the list stands about 24px lower, measured from the selected piece's label, which the list stands under.
+ */
+const WORN: Moves = {
+  left: { y: 24.19 },
+  bigger: { y: 24.38 },
+  forward: { y: 24.38 },
+  off: { y: 24.37 },
+  square: { y: 24.37 },
+  save: { y: 24.37 },
+};
+
+export default withMoves(withMoves(withMoves(manifest, SCALES), SCREENS), WORN);

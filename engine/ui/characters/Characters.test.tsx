@@ -75,6 +75,140 @@ async function cooldown(w: World) {
   w.fake.seed.settle({ at: w.fake.clock.now() });
 }
 
+/*
+ * My characters on the glass's parts (the glass screens plan, Task 3): the panel is a Pane, its facts a Stats list, a class a Tag, the Turn and the
+ * panel's other buttons GlassButtons (which stand over the panel's pane and nothing else, measured in the rendered roster, so they keep the air face and carry no `data-kb-over`), a card's name plate is what lights, and the New
+ * character slot lights gold.
+ */
+describe('My characters, on the glass parts', () => {
+  test('a card lights its name plate and never its art; the selected one is the tab marked aria-selected', async () => {
+    const w = world();
+    open(w);
+    await ready();
+    fireEvent.click(card('Pipewrench'));
+    const tab = card('Pipewrench');
+    expect(tab).toHaveAttribute('aria-selected', 'true');
+    const plate = tab.querySelector('.kb-roster-plate')!;
+    expect(plate).toHaveClass('kb-glass-lit');
+    expect(plate).toHaveTextContent('Pipewrench');
+    const art = tab.querySelector('.kb-roster-portrait')!;
+    expect(art).not.toHaveClass('kb-glass-lit');
+    expect(art.closest('.kb-glass-lit')).toBeNull();
+    expect(plate.contains(art)).toBe(false);
+    expect(tab).not.toHaveClass('kb-glass-lit');
+    expect(card('Mrs. Hooligan').querySelector('.kb-roster-plate')).toHaveClass('kb-glass-lit');
+  });
+
+  /* The card is what the keys reach and the plate is inside it: the card is the plate's lit host (parts.css), so the keys light the plate (the owner's answer on #1554, 2026-12-11). */
+  test('every card is a lit host of its name plate', async () => {
+    const w = world();
+    open(w);
+    await ready();
+    for (const tab of screen.getAllByRole('tab')) {
+      expect(tab).toHaveClass('kb-glass-lit-host');
+      expect(tab.querySelector('.kb-roster-plate')).toHaveClass('kb-glass-lit');
+    }
+    expect(screen.getAllByRole('tab').length).toBeGreaterThan(1);
+  });
+
+  test('the selected character\'s panel is a Pane, and its facts are a dl of Stats', async () => {
+    const w = world();
+    open(w);
+    await ready();
+    const r = row('Pipewrench');
+    expect(r).toHaveClass('kb-glass-pane');
+    expect(r).not.toHaveClass('kb-glass-cut-panel');
+    const facts = r.querySelector('dl')!;
+    expect(facts).toHaveClass('kb-glass-stats');
+    const rows = [...facts.querySelectorAll(':scope > .kb-glass-stat')];
+    expect(rows.map((s) => s.querySelector('dt')!.textContent)).toEqual(['Class', 'Rank', 'Wallet', 'Posts']);
+    expect(rows.every((s) => s.querySelectorAll(':scope > dt').length === 1 && s.querySelectorAll(':scope > dd').length === 1)).toBe(true);
+  });
+
+  test('a class is a Tag in its own tone, on the card and in the panel', async () => {
+    const w = world();
+    open(w);
+    await ready();
+    const r = row('Pipewrench');
+    const inPanel = r.querySelector('dl .kb-glass-tag')!;
+    expect(inPanel).toHaveTextContent('Face');
+    expect(inPanel).toHaveAttribute('data-kb-tone', 'class');
+    const onCard = card('Pipewrench').querySelector('.kb-glass-tag')!;
+    expect(onCard).toHaveTextContent('Face');
+    expect(document.querySelector('.kb-class-chip')).toBeNull();
+  });
+
+  test('the pip style and the online status are form rows, each with its label', async () => {
+    const w = world();
+    open(w);
+    await ready();
+    const r = row('Pipewrench');
+    expect(r.querySelectorAll('label.kb-glass-stat-row')).toHaveLength(2);
+    expect(within(r).getByRole('combobox', { name: /^Pip style/u }).closest('label')).toHaveClass('kb-glass-stat-row');
+    expect(within(r).getByRole('combobox', { name: /^Online status/u }).closest('label')).toHaveClass('kb-glass-stat-row');
+  });
+
+  test('the Turn is a GlassButton, the open one primary and the one that opens later disabled, both on the solid face', async () => {
+    const w = world();
+    await cooldown(w);
+    open(w);
+    await ready();
+    const turn = within(row('Pipewrench')).getByRole('button', { name: 'Turn Pipewrench' });
+    expect(turn).toHaveClass('kb-glass-button');
+    expect(turn).toHaveAttribute('data-kb-kind', 'primary');
+    expect(turn).not.toHaveAttribute('data-kb-over');
+    expect(turn).not.toHaveClass('kb-roster-turn-button');
+    const later = within(row('Mrs. Hooligan')).getByRole('button', { name: 'Turn Mrs. Hooligan' });
+    expect(later).toBeDisabled();
+    expect(later).toHaveClass('kb-glass-button');
+    expect(later).not.toHaveAttribute('data-kb-over');
+    expect(later).toHaveAttribute('aria-describedby');
+  });
+
+  test('every control the panel draws stands over the panel\'s pane, not over art, so none carries data-kb-over: the actions, and a waiting Turn\'s three', async () => {
+    const w = world();
+    open(w);
+    await ready();
+    const r = row('Pipewrench');
+    for (const name of ['Edit profile', 'Dress up Pipewrench', "Pipewrench's log"]) expect(within(r).getByRole('link', { name })).not.toHaveAttribute('data-kb-over');
+    expect(within(r).getByRole('button', { name: "Reveal Pipewrench's class" })).not.toHaveAttribute('data-kb-over');
+    await userEvent.click(within(r).getByRole('button', { name: 'Turn Pipewrench' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Turn Pipewrench' });
+    await userEvent.click(within(dialog).getByRole('radio', { name: /^Heel/u }));
+    await userEvent.click(within(dialog).getByRole('radio', { name: /^Silent/u }).closest('label')!);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Confirm Turn' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Turn Pipewrench' })).toBeNull());
+    const waiting = await screen.findByRole('button', { name: "Change Pipewrench's Turn" });
+    for (const name of ["Change Pipewrench's Turn", "Announce Pipewrench's Turn", "Withdraw Pipewrench's Turn"]) expect(screen.getByRole('button', { name })).not.toHaveAttribute('data-kb-over');
+    expect(waiting).toHaveClass('kb-glass-button');
+  });
+
+  test('New character is a gold slot on a frosted face, lit in gold', async () => {
+    const w = world();
+    open(w);
+    await ready();
+    const slot = screen.getByRole('link', { name: /New character/u });
+    expect(slot).toHaveClass('kb-glass-lit');
+    expect(slot).toHaveAttribute('data-kb-tone', 'ready');
+    const face = slot.closest('.kb-roster-new')!.querySelector(':scope > .kb-glass-pane')!;
+    expect(face).toHaveAttribute('data-kb-pane', 'control');
+    expect(face).toHaveAttribute('aria-hidden', 'true');
+    expect(face.contains(slot)).toBe(false);
+  });
+
+  test('the carousel\'s arrows are GlassButtons', async () => {
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('kb-class-grid') ? 5000 : 0; });
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('kb-class-grid') ? 500 : 0; });
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.hasAttribute('data-kb-item') ? 216 : 0; });
+    const w = world();
+    open(w);
+    await ready();
+    const more = await screen.findByRole('button', { name: 'More characters' });
+    expect(more).toHaveClass('kb-glass-button', 'kb-class-arrow');
+    expect(screen.getByRole('button', { name: 'Earlier characters' })).toHaveClass('kb-glass-button');
+  });
+});
+
 describe('My characters', () => {
   test('lists each mask with its class marked Secret (the HUD\'s lock line), its standing and pips, and a Turn button', async () => {
     const w = world();
@@ -284,7 +418,7 @@ describe('the Turn', () => {
     await userEvent.click(within(dialog).getByRole('checkbox', { name: /Name the new class/u }));
     expect(preview).toHaveTextContent('Pipewrench has Turned from Face to Heel');
 
-    await userEvent.click(within(dialog).getByRole('radio', { name: /^Silent/u }));
+    await userEvent.click(within(dialog).getByRole('radio', { name: /^Silent/u }).closest('label')!);
     expect(preview).toHaveTextContent(/Nobody is told/u);
     expect(preview).toHaveTextContent(/Nowhere: a silent Turn is posted nowhere/u);
     expect(preview).not.toHaveTextContent(/Heel|Face/u);
@@ -306,11 +440,11 @@ describe('the Turn', () => {
     expect(within(naming).getByRole('checkbox', { name: /^Name the new class/u })).toBeEnabled();
     expect(naming).toBeEnabled();
 
-    await userEvent.click(within(loud).getByRole('radio', { name: /^Silent/u }));
+    await userEvent.click(within(loud).getByRole('radio', { name: /^Silent/u }).closest('label')!);
     expect(naming).toBeDisabled();
     expect(within(naming).getByRole('checkbox', { name: /^Name the new class/u })).toBeDisabled();
 
-    await userEvent.click(within(loud).getByRole('radio', { name: /^Announced/u }));
+    await userEvent.click(within(loud).getByRole('radio', { name: /^Announced/u }).closest('label')!);
     expect(naming).toBeEnabled();
   });
 
@@ -320,12 +454,12 @@ describe('the Turn', () => {
     await ready();
     const dialog = await openTurn();
     const loud = within(dialog).getByRole('group', { name: 'How loud' });
-    await userEvent.click(within(loud).getByRole('checkbox', { name: /^Name the old class/u }));
-    await userEvent.click(within(loud).getByRole('radio', { name: /^Silent/u }));
-    expect(within(loud).getByRole('checkbox', { name: /^Name the old class/u })).not.toBeChecked();
-    await userEvent.click(within(loud).getByRole('radio', { name: /^Announced/u }));
-    expect(within(loud).getByRole('checkbox', { name: /^Name the old class/u })).toBeChecked();
-    expect(within(loud).getByRole('checkbox', { name: /^Name the new class/u })).not.toBeChecked();
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: /^Name the old class/u }));
+    await userEvent.click(within(loud).getByRole('radio', { name: /^Silent/u }).closest('label')!);
+    expect(within(dialog).getByRole('checkbox', { name: /^Name the old class/u })).not.toBeChecked();
+    await userEvent.click(within(loud).getByRole('radio', { name: /^Announced/u }).closest('label')!);
+    expect(within(dialog).getByRole('checkbox', { name: /^Name the old class/u })).toBeChecked();
+    expect(within(dialog).getByRole('checkbox', { name: /^Name the new class/u })).not.toBeChecked();
   });
 
   /* A name quotes the words it adds to the post; the preview below is the post, so the two are held together. */
@@ -381,7 +515,7 @@ describe('the Turn', () => {
     await ready();
     let dialog = await openTurn();
     await userEvent.click(within(dialog).getByRole('radio', { name: /^Heel/u }));
-    await userEvent.click(within(dialog).getByRole('radio', { name: /^Silent/u }));
+    await userEvent.click(within(dialog).getByRole('radio', { name: /^Silent/u }).closest('label')!);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Confirm Turn' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(turn).toHaveBeenCalledWith(w.pipe, 'heel', 'silent', false, false, undefined);
@@ -475,7 +609,7 @@ describe('the Turn', () => {
     const hold = () => vi.spyOn(w.fake, 'myCharactersPage').mockImplementationOnce(async () => { await new Promise<void>((resolve) => { land = resolve; }); return real(); });
     const dialog = await openTurn();
     await userEvent.click(within(dialog).getByRole('radio', { name: /^Heel/u }));
-    await userEvent.click(within(dialog).getByRole('radio', { name: /^Silent/u }));
+    await userEvent.click(within(dialog).getByRole('radio', { name: /^Silent/u }).closest('label')!);
     hold();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Confirm Turn' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -499,7 +633,7 @@ describe('the Turn', () => {
     await ready();
     const dialog = await openTurn();
     await userEvent.click(within(dialog).getByRole('radio', { name: /^Heel/u }));
-    await userEvent.click(within(dialog).getByRole('radio', { name: /^Silent/u }));
+    await userEvent.click(within(dialog).getByRole('radio', { name: /^Silent/u }).closest('label')!);
     const confirm = within(dialog).getByRole('button', { name: 'Confirm Turn' });
     await userEvent.click(confirm);
     expect(confirm).toHaveAttribute('aria-busy', 'true');
@@ -534,7 +668,7 @@ describe('the Turn', () => {
     await ready();
     let dialog = await openTurn();
     await userEvent.click(within(dialog).getByRole('radio', { name: /^Heel/u }));
-    await userEvent.click(within(dialog).getByRole('radio', { name: /^Silent/u }));
+    await userEvent.click(within(dialog).getByRole('radio', { name: /^Silent/u }).closest('label')!);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Confirm Turn' }));
     await waitFor(() => expect(within(row('Pipewrench')).getByText(/Turn waiting/u)).toBeInTheDocument());
     expect(within(row('Pipewrench')).getByText('Takes effect at the next settlement.')).toBeInTheDocument();
@@ -560,7 +694,7 @@ describe('the Turn', () => {
     await ready();
     const dialog = await openTurn();
     await userEvent.click(within(dialog).getByRole('radio', { name: /^Heel/u }));
-    await userEvent.click(within(dialog).getByRole('radio', { name: /^Silent/u }));
+    await userEvent.click(within(dialog).getByRole('radio', { name: /^Silent/u }).closest('label')!);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Confirm Turn' }));
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('This character can Turn again at 2026-11-28T12:00:00Z');
     expect(screen.getByRole('dialog')).toBeInTheDocument();
@@ -784,7 +918,7 @@ describe('My characters: stale words', () => {
     await userEvent.click(within(row('Pipewrench')).getByRole('button', { name: 'Turn Pipewrench' }));
     const dialog = await screen.findByRole('dialog', { name: 'Turn Pipewrench' });
     await userEvent.click(within(dialog).getByRole('radio', { name: /^Heel/u }));
-    await userEvent.click(within(dialog).getByRole('radio', { name: /^Silent/u }));
+    await userEvent.click(within(dialog).getByRole('radio', { name: /^Silent/u }).closest('label')!);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Confirm Turn' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   };
@@ -1012,8 +1146,8 @@ describe('the class, in its own color, to its own player only', () => {
     const w = world();
     open(w);
     await ready();
-    const chip = within(card('Pipewrench')).getByText('Face').closest<HTMLElement>('[data-kb-class]')!;
-    expect(chip).toHaveAttribute('data-kb-class', 'face');
+    const chip = within(card('Pipewrench')).getByText('Face').closest<HTMLElement>('.kb-glass-tag')!;
+    expect(chip).toHaveAttribute('data-kb-tone', 'class');
     expect(chip.getAttribute('style')).toContain('--kb-glass-class-face-fill');
   });
 
@@ -1504,7 +1638,7 @@ describe('a write that landed whose page could not be read back', () => {
     await userEvent.click(within(row('Pipewrench')).getByRole('button', { name: 'Turn Pipewrench' }));
     const dialog = await screen.findByRole('dialog', { name: 'Turn Pipewrench' });
     await userEvent.click(within(dialog).getByRole('radio', { name: /^Heel/u }));
-    await userEvent.click(within(dialog).getByRole('radio', { name: /^Silent/u }));
+    await userEvent.click(within(dialog).getByRole('radio', { name: /^Silent/u }).closest('label')!);
     const confirm = within(dialog).getByRole('button', { name: 'Confirm Turn' });
     w.fake.seed.failNextRead('server');
     await userEvent.click(confirm);
@@ -1533,7 +1667,7 @@ describe('a write that landed while its refresh is still out', () => {
     await userEvent.click(within(row('Pipewrench')).getByRole('button', { name: 'Turn Pipewrench' }));
     const dialog = await screen.findByRole('dialog', { name: 'Turn Pipewrench' });
     await userEvent.click(within(dialog).getByRole('radio', { name: /^Heel/u }));
-    await userEvent.click(within(dialog).getByRole('radio', { name: /^Silent/u }));
+    await userEvent.click(within(dialog).getByRole('radio', { name: /^Silent/u }).closest('label')!);
     const release = hang(w);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Confirm Turn' }));
     await waitFor(() => expect(turn).toHaveBeenCalledTimes(1));
@@ -1555,7 +1689,7 @@ describe('a read-back that never answers', () => {
     await userEvent.click(within(row('Pipewrench')).getByRole('button', { name: 'Turn Pipewrench' }));
     const dialog = await screen.findByRole('dialog', { name: 'Turn Pipewrench' });
     await userEvent.click(within(dialog).getByRole('radio', { name: /^Heel/u }));
-    await userEvent.click(within(dialog).getByRole('radio', { name: /^Silent/u }));
+    await userEvent.click(within(dialog).getByRole('radio', { name: /^Silent/u }).closest('label')!);
     vi.spyOn(w.fake, 'wallet').mockImplementation(() => new Promise(() => {}));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Confirm Turn' }));
     await vi.advanceTimersByTimeAsync(LOAD_LIMIT_MS - 1000);
@@ -1668,5 +1802,90 @@ describe('a banned character', () => {
     await ready();
     const found = await axeViolations(document.body);
     expect(found, describeViolations(found)).toEqual([]);
+  });
+});
+
+describe('the panel\'s facts, word for word', () => {
+  const dd = (panel: HTMLElement, label: string) => [...panel.querySelectorAll('dl > .kb-glass-stat')].find((s) => s.querySelector('dt')!.textContent === label)?.querySelector('dd') ?? null;
+  const stats = (panel: HTMLElement) => [...panel.querySelectorAll('dl > .kb-glass-stat dt')].map((t) => t.textContent);
+
+  test('the class chip is colored by the character\'s own class key', async () => {
+    const w = world();
+    open(w);
+    await ready();
+    const chip = row('Pipewrench').querySelector('dl .kb-glass-tag') as HTMLElement;
+    expect(chip.style.getPropertyValue('--kb-tag-fill')).toContain('--kb-glass-class-face-fill');
+    const heel = row('Mrs. Hooligan').querySelector('dl .kb-glass-tag') as HTMLElement;
+    expect(heel.style.getPropertyValue('--kb-tag-fill')).toContain('--kb-glass-class-heel-fill');
+  });
+
+  test('a debuted class reads "Face since <date> Secret", spaced, and a revealed one "Revealed" after it', async () => {
+    const w = world();
+    open(w);
+    await ready();
+    expect(dd(row('Pipewrench'), 'Class')!.textContent).toMatch(/^Face since Oct 1 Secret/u);
+    const thread = await generalThread(w);
+    expect((await w.fake.unmask(w.pipe, thread.id, '')).ok).toBe(true);
+    cleanup();
+    open(w);
+    await ready();
+    const panel = row('Pipewrench');
+    expect(dd(panel, 'Class')!.textContent).toMatch(/^Face since Oct 1 Revealed$/u);
+    expect(within(panel).getByText('Revealed')).toHaveAttribute('tabindex', '-1');
+    expect(within(panel).getByText('Revealed')).toHaveAttribute('data-kb-revealed', '');
+  });
+
+  test('a character not yet in the season says its class was chosen when it was made, spaced from the lock line', async () => {
+    const w = world();
+    const wait = w.fake.seed.character(w.me, 'Waiting', 'heel', { debuted: false, pronouns: PRONOUN_PRESETS.they });
+    expect(wait).toBeTruthy();
+    open(w);
+    await ready();
+    expect(dd(row('Waiting'), 'Class')!.textContent).toMatch(/^Heel \(chosen when they were made\) Secret/u);
+    expect(dd(row('Pipewrench'), 'Class')!.textContent).not.toContain('chosen when');
+  });
+
+  test('a retired character shows no Posts line, and a live one shows the posts count then the month joined', async () => {
+    const w = world();
+    w.fake.seed.character(w.me, 'Waiting', 'heel', { debuted: false });
+    w.fake.seed.retire(w.hoolie);
+    open(w);
+    await ready();
+    expect(stats(row('Mrs. Hooligan'))).not.toContain('Posts');
+    expect(stats(row('Waiting'))).not.toContain('Posts');
+    expect(dd(row('Pipewrench'), 'Posts')!.textContent).toMatch(/^\d+ · joined Oct 2026$/u);
+  });
+
+  test('without a posts count the line says only the month joined, and without a face it says nothing', async () => {
+    const w = world();
+    const doc = await w.fake.myCharactersPage();
+    renderIn(w.fake, <Characters doc={{ ...doc, counts: {}, faces: doc.faces.filter((f) => f.id !== w.hoolie) }} />, { path: '/characters', settings: { charactersPerPlayer: w.per } });
+    await ready();
+    expect(dd(row('Pipewrench'), 'Posts')!.textContent).toBe('joined Oct 2026');
+    expect(stats(row('Mrs. Hooligan'))).not.toContain('Posts');
+  });
+});
+
+describe('the carousel\'s arrows', () => {
+  test('each moves the row by one card and its gap, Earlier backward and More forward', async () => {
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('kb-class-grid') ? 5000 : 0; });
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('kb-class-grid') ? 500 : 0; });
+    vi.spyOn(HTMLElement.prototype, 'scrollLeft', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('kb-class-grid') ? 1000 : 0; });
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.hasAttribute('data-kb-item') ? 216 : 0; });
+    const scrollBy = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, 'scrollBy', { configurable: true, writable: true, value: scrollBy });
+    try {
+      const w = world();
+      open(w);
+      await ready();
+      fireEvent.click(await screen.findByRole('button', { name: 'More characters' }));
+      expect(scrollBy).toHaveBeenCalledTimes(1);
+      expect(scrollBy.mock.calls[0]![0]).toMatchObject({ left: 216 });
+      fireEvent.click(screen.getByRole('button', { name: 'Earlier characters' }));
+      expect(scrollBy).toHaveBeenCalledTimes(2);
+      expect(scrollBy.mock.calls[1]![0]).toMatchObject({ left: -216 });
+    } finally {
+      Reflect.deleteProperty(HTMLElement.prototype, 'scrollBy');
+    }
   });
 });

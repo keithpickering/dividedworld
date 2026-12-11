@@ -72,6 +72,12 @@ export function MotionCanvas({ surface, colors, layers, at, view, top, layer = C
     const stopFade = () => { if (fade !== null) { cancelAnimationFrame(fade); fade = null; } };
     /* Set by a draw, so a resize that has moved the region (which draws) is not drawn again by the observer. */
     let painted = false;
+    /*
+     * The video's picture as this canvas has been told it: a new token for each frame announced, which is the only time the video presents another. The paints between
+     * two (a mount's, a resize's, a move's, each step of a fade) draw the picture the texture already holds and do not write it again (#1556). The frame's index is
+     * not this: the index of the video's time can stand still while the picture changes (a seek, a frame presented before its time moves on).
+     */
+    let shown: object = {};
     const paint = (frame?: number) => {
       fade = null;
       painted = true;
@@ -80,7 +86,7 @@ export function MotionCanvas({ surface, colors, layers, at, view, top, layer = C
       if (!el || !gl || !video || !motion || el.width === 0 || el.height === 0) return;
       try {
         drawn.current = { layers: props.current.layers, motion };
-        const { animating } = gl.draw(video as unknown as TexImageSource, motion, props.current.layers, book.current.list());
+        const { animating } = gl.draw(video as unknown as TexImageSource, motion, props.current.layers, book.current.list(), undefined, shown);
         /* Said after a draw that went through, for every paint (a mount, a resize, a fade, a restore draw the video's frame as it stands): the announced frame, else the one its time is at. */
         el.setAttribute('data-kb-motion-frame', String(typeof frame === 'number' ? frame : frameAt(video.currentTime, motion)));
         if (animating) fade = requestAnimationFrame(() => paint());
@@ -135,7 +141,7 @@ export function MotionCanvas({ surface, colors, layers, at, view, top, layer = C
         placeRegion();
         stopBook = book.current.subscribe(() => paint());
         /* Told the frame the video stands at, if it is ready and not held, which draws the first. */
-        stopFrames = controller.subscribe(layer, (frame) => paint(frame), (held) => box.toggleAttribute(HELD_MARK, held));
+        stopFrames = controller.subscribe(layer, (frame) => { shown = {}; paint(frame); }, (held) => box.toggleAttribute(HELD_MARK, held));
         paint();
         return;
       }

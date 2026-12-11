@@ -220,14 +220,16 @@
   text-align: left;
   font: inherit;
   color: var(--kb-glass-text);
-  background: var(--kb-glass-panel-soft);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--kb-glass-text) 30%, transparent);
+  background: var(--kb-glass-control);
+  box-shadow: inset 0 0 0 var(--kb-glass-line-edge) var(--kb-glass-edge-hi);
   cursor: pointer;
+  /* The plate's reach (below) is as wide as the card and no wider: what is clipped is neither seen nor hit. */
+  overflow: clip;
 }
 
+/* The selected card is a cyan frame (the design's section 8: current is never a fill and never a glow). */
 .kb-roster-card[aria-selected='true'] {
-  background: var(--kb-glass-panel);
-  box-shadow: 0 0 0 2px var(--kb-glass-neon), 0 0 30px color-mix(in srgb, var(--kb-glass-neon) 55%, transparent);
+  box-shadow: inset 0 0 0 var(--kb-glass-line-frame) var(--kb-glass-neon);
 }
 
 .kb-roster-portrait,
@@ -235,7 +237,7 @@
 .kb-portrait-none {
   display: block;
   overflow: hidden;
-  background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--kb-glass-text-hi) 7%, transparent) 0 8px, transparent 8px 16px), var(--kb-glass-field-2);
+  background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--kb-glass-text-hi) var(--kb-glass-strength-faint), transparent) 0 8px, transparent 8px 16px), var(--kb-glass-field-2);
 }
 
 .kb-roster-portrait {
@@ -261,9 +263,31 @@
   object-position: top;
 }
 
+/*
+ * The name plate: what lights (the design's section 8: a thing with art lights its name plate, never the picture). The plate is the lit element (`kb-glass-lit`, parts.css), so
+ * its fill and bloom are the plate's box and the art stands outside it. It takes the rest of the card's height, and its box reaches 8px past the words on each side and
+ * under them, with margins that give the same back, so every word stands where it stood. `.kb-roster-hit` is the plate's reach over the whole card: a pointer on the art is a
+ * pointer on the plate's own child, so the plate is lit by it (a plate is not what the keys focus: the card is, and wears the focus ring).
+ */
+.kb-roster-plate {
+  --kb-roster-reach: var(--kb-glass-space-xs);
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  align-self: stretch;
+  min-height: 0;
+  margin: calc(var(--kb-glass-space-m) - var(--kb-roster-reach)) calc(-1 * var(--kb-roster-reach)) calc(-1 * var(--kb-roster-reach));
+  padding: var(--kb-roster-reach);
+}
+
+.kb-roster-hit {
+  position: absolute;
+  inset: -999px;
+}
+
 .kb-roster-name {
   max-width: 100%;
-  margin-top: var(--kb-glass-space-m);
   font-size: var(--kb-glass-type-title-size);
   line-height: var(--kb-glass-leading-solid);
   overflow-wrap: anywhere;
@@ -281,9 +305,12 @@
 }
 
 .kb-roster-rank {
+  /* A long word (Enhancement) at 200% text is wider than the phone's 160px card holds: it breaks inside the card, which clips what passes its edge. */
+  max-width: 100%;
+  overflow-wrap: anywhere;
   font-size: var(--kb-glass-type-body-size);
   line-height: var(--kb-glass-leading-snug);
-  color: var(--kb-glass-text-2);
+  color: var(--kb-glass-lit-ink, var(--kb-glass-text-2));
 }
 
 .kb-roster-turn {
@@ -291,14 +318,14 @@
   margin-top: auto;
   font-size: var(--kb-glass-type-body-size);
   line-height: var(--kb-glass-leading-snug);
-  color: var(--kb-glass-text-2);
+  color: var(--kb-glass-lit-ink, var(--kb-glass-text-2));
 }
 
 .kb-roster-turn[data-kb-state='ready'] {
   font-weight: var(--kb-glass-weight-strong);
   letter-spacing: var(--kb-glass-tracking-open);
   text-transform: uppercase;
-  color: var(--kb-glass-neon-text);
+  color: var(--kb-glass-lit-ink, var(--kb-glass-neon-text));
 }
 
 /* A banned card's line, in the stamp's red lifted to text contrast (--kb-glass-ban-text), above the Turn line, which keeps the card's foot. */
@@ -309,14 +336,19 @@
   font-size: var(--kb-glass-type-body-size);
   font-weight: var(--kb-glass-weight-strong);
   line-height: var(--kb-glass-leading-snug);
-  color: var(--kb-glass-ban-text);
+  color: var(--kb-glass-lit-ink, var(--kb-glass-ban-text));
 }
 
 .kb-roster-ban + .kb-roster-turn {
   margin-top: 0;
 }
 
-/* New character, a dashed slot in the gold, its line naming the open slots. */
+/* New character, a dashed slot in the gold on a frosted control pane, its line naming the open slots. The link lights in gold (`data-kb-tone='ready'`, parts.css). */
+.kb-roster-new-face {
+  position: absolute;
+  inset: 0;
+}
+
 .kb-roster-new-link {
   position: absolute;
   inset: 0;
@@ -325,7 +357,7 @@
   align-items: center;
   justify-content: center;
   gap: var(--kb-glass-space-s);
-  border: 1.5px dashed color-mix(in srgb, var(--kb-glass-ready) 55%, transparent);
+  border: var(--kb-glass-line-frame) dashed var(--kb-glass-ready);
   text-decoration: none;
   font-size: var(--kb-glass-type-subhead-size);
   line-height: var(--kb-glass-leading-solid);
@@ -343,20 +375,14 @@
   pointer-events: none;
 }
 
-/* The selected character's panel: chamfer step 4, the sheet one border in from the neon. */
+/* The selected character's panel is a Pane (Characters.tsx), a panel's cut. */
 .kb-roster-panel {
-  --kb-cut: var(--kb-glass-chamfer-4);
-  --kb-border: 1px;
   display: flex;
   flex-direction: column;
   gap: var(--kb-glass-space-l);
   min-width: 0;
   box-sizing: border-box;
   padding: var(--kb-glass-space-xl);
-}
-
-.kb-roster-panel::after {
-  background: var(--kb-glass-sheet);
 }
 
 .kb-roster-selected {
@@ -375,7 +401,6 @@
   line-height: var(--kb-glass-leading-solid);
   letter-spacing: var(--kb-glass-tracking-hair);
   color: var(--kb-glass-text);
-  text-shadow: 0 0 22px color-mix(in srgb, var(--kb-glass-neon) 55%, transparent);
   overflow-wrap: anywhere;
 }
 
@@ -387,47 +412,21 @@
   color: var(--kb-glass-text-2);
 }
 
-.kb-roster-facts,
-.kb-turn-facts {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  column-gap: var(--kb-glass-space-l);
-  row-gap: var(--kb-glass-space-xs);
-  margin: 0;
-  font-size: var(--kb-glass-type-body-size);
-  line-height: var(--kb-glass-leading-snug);
-}
-
-.kb-roster-facts dt,
-.kb-turn-facts dt {
-  color: var(--kb-glass-text-2);
-}
-
-.kb-roster-facts dd,
-.kb-turn-facts dd {
-  margin: 0;
-  text-align: right;
-  color: var(--kb-glass-text);
-}
-
-/* At large text a fact's label and value would not both fit one line of the column, so the value takes the line under its label. */
-:where(:root[data-kb-text-size='150'], :root[data-kb-text-size='200']) :is(.kb-roster-facts, .kb-turn-facts) {
-  grid-template-columns: 1fr;
+/*
+ * A fact's label never gives up its width to its value: where the two do not both fit one line of the column (a class's long line on the phone, a fact at large text), the value takes the line
+ * under its label, as these screens' facts have always done, and never squeezes the label into a column of its own (Stat's row is a nowrap flex in tabs.css).
+ */
+:is(.kb-roster-facts, .kb-turn-who .kb-glass-stats) > .kb-glass-stat {
+  flex-wrap: wrap;
   row-gap: 0;
 }
-:where(:root[data-kb-text-size='150'], :root[data-kb-text-size='200']) :is(.kb-roster-facts, .kb-turn-facts) dd {
-  text-align: left;
-  margin-bottom: var(--kb-glass-space-xs);
+
+:is(.kb-roster-facts, .kb-turn-who .kb-glass-stats) > .kb-glass-stat > dt {
+  flex: none;
 }
 
-/* The Turn's facts stack from 125% too: "Who can see it" and "No other player" (#1163) do not both fit one line of its 300px column there. */
-:where(:root[data-kb-text-size='125']) .kb-turn-facts {
-  grid-template-columns: 1fr;
-  row-gap: 0;
-}
-:where(:root[data-kb-text-size='125']) .kb-turn-facts dd {
-  text-align: left;
-  margin-bottom: var(--kb-glass-space-xs);
+:is(.kb-roster-facts, .kb-turn-who .kb-glass-stats) > .kb-glass-stat > dd {
+  flex: 1 1 auto;
 }
 
 .kb-roster-facts .kb-pips {
@@ -490,13 +489,6 @@
   color: var(--kb-class-ink, var(--kb-glass-ink-neon));
 }
 
-.kb-roster-facts .kb-class-chip,
-.kb-turn-facts .kb-class-chip {
-  font-size: inherit;
-  line-height: inherit;
-  letter-spacing: var(--kb-glass-tracking-open);
-}
-
 /* The pip style, a row of the panel: its label, and the HUD's field at the right. */
 .kb-roster-pip {
   display: flex;
@@ -511,7 +503,7 @@
   /* The character forms' boards draw every field and select 56px tall. */
   min-height: 56px;
   padding: var(--kb-glass-space-2xs) var(--kb-glass-space-s);
-  border: 1px solid var(--kb-glass-neon);
+  border: var(--kb-glass-line-edge) solid var(--kb-glass-neon);
   background: var(--kb-glass-field);
   font: inherit;
   font-size: var(--kb-glass-type-body-size);
@@ -712,37 +704,15 @@
   color: var(--kb-glass-pale);
 }
 
-.kb-class-arrow {
-  /* The press target: 44px square at the least, on a phone too (the glyph's role is smaller there, the box is not), grown with the glyph it holds at larger text (--kb-class-arrow). */
+.kb-glass-button.kb-class-arrow[data-kb-size] {
+  /* The press target: 44px square at the least, on a phone too (the glyph's role is smaller there, the box is not), grown with the glyph it holds at larger text (--kb-class-arrow). A GlassButton (Carousel.tsx), so its face, its lit state and its disabled look are the glass's. */
+  --kb-control-height: var(--kb-class-arrow);
   width: var(--kb-class-arrow);
-  height: var(--kb-class-arrow);
+  min-width: var(--kb-class-arrow);
   padding: 0;
   font-family: var(--kb-glass-font-body);
   font-size: var(--kb-glass-type-subhead-size);
-  font-weight: var(--kb-glass-weight-strong);
   line-height: var(--kb-glass-leading-solid);
-  /* On an opaque ground, a panel of its own: the glass's type stands on solid ground or in a calm (e2e/glass-text.ts). */
-  color: var(--kb-glass-pale);
-  background: var(--kb-glass-ground);
-  border: 1px solid currentColor;
-  cursor: pointer;
-}
-
-/*
- * At its end an arrow is dimmed, as the board draws it at 35%, but in the glass's quieter text
- * token and not by opacity, since glass type is opaque (e2e/glass-text.ts); its frame dims and
- * turns dashed, so its state is not told by color alone.
- */
-.kb-class-arrow:disabled {
-  color: var(--kb-glass-text-2);
-  border: 1px dashed color-mix(in srgb, var(--kb-glass-text-2) 45%, transparent);
-  cursor: default;
-}
-
-@media (forced-colors: active) {
-  .kb-class-arrow:disabled {
-    color: GrayText;
-  }
 }
 
 .kb-class-card {
@@ -755,15 +725,18 @@
   min-height: 300px;
   padding: var(--kb-glass-space-m);
   box-sizing: border-box;
-  background: var(--kb-glass-panel-soft);
-  border: 1px solid color-mix(in srgb, var(--kb-class-fill) 55%, transparent);
+  background: var(--kb-glass-control);
+  border: var(--kb-glass-line-edge) solid var(--kb-class-fill);
   cursor: pointer;
 }
 
+/*
+ * The one chosen is a cyan frame, like every chosen card: never a fill, never a glow (the design's section 8). The card keeps its class-colored
+ * edge at rest; the class's own color is on its art and marks, and the radio's accent. A class card lights as a whole (`kb-glass-lit`, parts.css),
+ * and its words take the lit ink through `--kb-glass-lit-ink` (below), with no hover or press rule here.
+ */
 .kb-class-card[data-kb-chosen] {
-  background: color-mix(in srgb, var(--kb-class-fill) 12%, var(--kb-glass-panel-soft));
-  border: 2px solid var(--kb-class-fill);
-  box-shadow: 0 0 30px color-mix(in srgb, var(--kb-class-fill) 55%, transparent);
+  border: var(--kb-glass-line-frame) solid var(--kb-glass-neon);
 }
 
 .kb-class-card[data-kb-now] {
@@ -826,13 +799,12 @@
   /* The board's 40px line, whatever size the name steps down to. */
   line-height: var(--kb-glass-type-heading-size);
   text-transform: uppercase;
-  color: var(--kb-glass-text);
+  color: var(--kb-glass-lit-ink, var(--kb-glass-text));
 }
 
 /* Only on the Turn, whose surface draws a class's large text on its smoke. */
 .kb-class-name[data-kb-large] {
-  color: var(--kb-class-large);
-  text-shadow: 0 0 16px color-mix(in srgb, var(--kb-class-fill) 80%, transparent);
+  color: var(--kb-glass-lit-ink, var(--kb-class-large));
 }
 
 .kb-class-now {
@@ -842,8 +814,8 @@
   font-weight: var(--kb-glass-weight-strong);
   letter-spacing: var(--kb-glass-tracking-label);
   text-transform: uppercase;
-  border: 1px solid var(--kb-class-large);
-  color: var(--kb-class-large);
+  border: var(--kb-glass-line-edge) solid var(--kb-class-large);
+  color: var(--kb-glass-lit-ink, var(--kb-class-large));
 }
 
 /* The marks' cells are 28px at 100% text, in rem so they grow with the text they hold and each mark stays on its fill or ground. */
@@ -861,7 +833,7 @@
   display: grid;
   place-items: center;
   height: 1.75rem;
-  border: 1px solid color-mix(in srgb, var(--kb-glass-text-hi) 30%, transparent);
+  border: var(--kb-glass-line-edge) solid var(--kb-glass-edge-hi);
   font-size: var(--kb-glass-type-label-size);
   font-weight: var(--kb-glass-weight-strong);
   line-height: var(--kb-glass-leading-solid);
@@ -879,18 +851,18 @@
  * ground inside its dashed edge rather than on the card's tint over the smoke.
  */
 .kb-class-mark[data-kb-mark='hurts'] {
-  border: 1.5px dashed var(--kb-glass-over);
+  border: var(--kb-glass-line-frame) dashed var(--kb-glass-over);
   color: var(--kb-glass-over);
   background: var(--kb-glass-ground);
 }
 
 .kb-class-mark[data-kb-mark='calls'] {
-  border: 1.5px dotted var(--kb-class-fill);
+  border: var(--kb-glass-line-frame) dotted var(--kb-class-fill);
 }
 
 /* Earned from the balance of two side-by-side cells: each half-filled toward its partner, joined by the bar below. */
 .kb-class-mark[data-kb-mark='splits'] {
-  border: 1.5px solid var(--kb-class-fill);
+  border: var(--kb-glass-line-frame) solid var(--kb-class-fill);
 }
 
 .kb-class-mark[data-kb-mark='splits'][data-kb-toward='right'] {
@@ -917,14 +889,14 @@
 .kb-class-hurt {
   font-size: var(--kb-glass-type-body-size);
   line-height: var(--kb-glass-leading-open);
-  color: var(--kb-glass-text-2);
+  color: var(--kb-glass-lit-ink, var(--kb-glass-text-2));
 }
 
 /* What hurts the class, set apart under how it earns: the hurt color, and its words begin "Hurt by", so it is never told by the color alone. */
 .kb-class-hurt {
   /* The board sets the hurt 12px under how the class earns (the card's flex gap is 10px). */
   margin-top: var(--kb-glass-space-3xs);
-  color: var(--kb-glass-hurt);
+  color: var(--kb-glass-lit-ink, var(--kb-glass-hurt));
 }
 
 /* ---- how loud, and when ---- */
@@ -963,7 +935,7 @@
   min-height: 52px;
   box-sizing: border-box;
   padding: var(--kb-glass-space-s) var(--kb-glass-space-m);
-  border: 1px solid color-mix(in srgb, var(--kb-glass-text) 35%, transparent);
+  border: var(--kb-glass-line-edge) solid var(--kb-glass-edge-hi);
   font-size: var(--kb-glass-type-body-size);
   font-weight: var(--kb-glass-weight-quiet);
   line-height: var(--kb-glass-leading-open);
@@ -971,11 +943,10 @@
   cursor: pointer;
 }
 
+/* The chosen option is a cyan frame: never a fill, never a glow. */
 .kb-choice-option:has(input:checked),
 .kb-choice-option[data-kb-chosen] {
-  border: 2px solid var(--kb-glass-neon);
-  box-shadow: 0 0 20px color-mix(in srgb, var(--kb-glass-neon) 45%, transparent);
-  background: color-mix(in srgb, var(--kb-glass-neon) 8%, transparent);
+  border: var(--kb-glass-line-frame) solid var(--kb-glass-neon);
 }
 
 .kb-choice-option:has(input:disabled) {
@@ -1018,11 +989,6 @@
   letter-spacing: var(--kb-glass-tracking-wide);
   text-transform: uppercase;
   color: var(--kb-glass-text-2);
-}
-
-/* The glass's halo around the board's post below. */
-.kb-preview-post {
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--kb-glass-pale) 60%, transparent), 0 0 26px color-mix(in srgb, var(--kb-glass-neon) 35%, transparent);
 }
 
 /* world: board */
@@ -1090,7 +1056,7 @@
 .kb-glass-overlay:has(> .kb-turn-dialog) {
   align-items: stretch;
   padding: var(--kb-glass-space-l) var(--kb-glass-space-l) var(--kb-glass-space-xl);
-  background: color-mix(in srgb, var(--kb-glass-ground) 84%, transparent);
+  background: color-mix(in srgb, var(--kb-glass-ground) var(--kb-glass-strength-dense), transparent);
 }
 
 .kb-turn-dialog,
@@ -1157,8 +1123,7 @@
   width: 100%;
   aspect-ratio: 5 / 7;
   box-sizing: border-box;
-  border: 2px solid var(--kb-glass-neon);
-  box-shadow: 0 0 26px color-mix(in srgb, var(--kb-glass-neon) 50%, transparent);
+  border: var(--kb-glass-line-frame) solid var(--kb-glass-neon);
 }
 
 .kb-turn-portrait-art {
@@ -1172,7 +1137,7 @@
   right: -2px;
   bottom: -2px;
   padding: var(--kb-glass-space-xl) var(--kb-glass-space-m) var(--kb-glass-space-s);
-  background: linear-gradient(transparent, var(--kb-glass-sheet));
+  background: linear-gradient(transparent, var(--kb-glass-pane-solid));
 }
 
 .kb-turn-portrait-name > span {
@@ -1181,7 +1146,6 @@
   line-height: var(--kb-glass-leading-solid);
   letter-spacing: var(--kb-glass-tracking-hair);
   color: var(--kb-glass-text-hi);
-  text-shadow: 0 0 18px color-mix(in srgb, var(--kb-glass-neon) 60%, transparent);
   overflow-wrap: anywhere;
 }
 
@@ -1195,11 +1159,6 @@
   column-gap: var(--kb-glass-space-xs);
   font-size: var(--kb-glass-type-body-size);
   font-weight: var(--kb-glass-weight-strong);
-}
-
-.kb-turn-facts {
-  column-gap: var(--kb-glass-space-m);
-  line-height: normal;
 }
 
 .kb-turn-line {
@@ -1241,6 +1200,25 @@
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.35fr);
 }
 
+/* How loud as a Choice (TurnDialog.tsx): its legend over the two options (the Choice's own), and the third tile, the names, beside them. */
+.kb-turn-loud-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1.35fr);
+  gap: var(--kb-glass-space-m);
+  align-items: start;
+}
+
+.kb-turn-loud-row > .kb-turn-name {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+/* The two options share the first column, each with its sentence wrapped under its face. */
+.kb-turn-loud-row .kb-glass-choice-option {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
 /*
  * The board's third tile, where it draws "Announced with old class": here the two names an
  * announced Turn can carry, a tile of two toggles that lights as the board's chosen tile does once
@@ -1251,14 +1229,12 @@
   min-width: 0;
   margin: 0;
   padding: 0;
-  border: 1px solid color-mix(in srgb, var(--kb-glass-text) 35%, transparent);
-  transition: border-color 0.18s ease-out, box-shadow 0.18s ease-out, background-color 0.18s ease-out;
+  border: var(--kb-glass-line-edge) solid var(--kb-glass-edge-hi);
+  transition: border-color 0.18s ease-out;
 }
 
 .kb-turn-name[data-kb-chosen] {
-  border: 2px solid var(--kb-glass-neon);
-  box-shadow: 0 0 20px color-mix(in srgb, var(--kb-glass-neon) 45%, transparent);
-  background: color-mix(in srgb, var(--kb-glass-neon) 8%, transparent);
+  border: var(--kb-glass-line-frame) solid var(--kb-glass-neon);
 }
 
 .kb-turn-name:disabled {
@@ -1281,7 +1257,7 @@
 }
 
 .kb-turn-toggle + .kb-turn-toggle {
-  border-top: 1px solid color-mix(in srgb, var(--kb-glass-text) 20%, transparent);
+  border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
 }
 
 .kb-turn-name:disabled .kb-turn-toggle {
@@ -1304,7 +1280,7 @@
   height: 22px;
   margin: var(--kb-glass-space-3xs) 0 0;
   box-sizing: border-box;
-  border: 2px solid var(--kb-glass-neon-text);
+  border: var(--kb-glass-line-frame) solid var(--kb-glass-neon-text);
   background: transparent;
   transform: skewX(var(--kb-glass-skew));
   cursor: inherit;
@@ -1314,7 +1290,7 @@
 .kb-turn-toggle input:checked {
   border-color: var(--kb-glass-neon);
   background: var(--kb-glass-neon);
-  box-shadow: inset 0 0 0 3px var(--kb-glass-ink-neon), 0 0 12px color-mix(in srgb, var(--kb-glass-neon) 70%, transparent);
+  box-shadow: inset 0 0 0 var(--kb-glass-line-mark) var(--kb-glass-ink-neon);
 }
 
 /*
@@ -1334,7 +1310,7 @@
   .kb-turn-toggle input:checked {
     border-color: Highlight;
     background: Highlight;
-    box-shadow: inset 0 0 0 3px Canvas;
+    box-shadow: inset 0 0 0 var(--kb-glass-line-mark) Canvas;
   }
 
   .kb-turn-name:disabled .kb-turn-toggle input {
@@ -1355,7 +1331,7 @@
   align-items: center;
   gap: var(--kb-glass-space-l) var(--kb-glass-space-xl);
   padding-top: var(--kb-glass-space-l);
-  border-top: 1px solid color-mix(in srgb, var(--kb-glass-neon-text) 35%, transparent);
+  border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-hi);
 }
 
 .kb-turn-effect {
@@ -1406,35 +1382,6 @@
   min-width: 0;
 }
 
-/* ---- the Turn button, a roster piece (Task 5 gives the roster its own parts) ---- */
-
-.kb-roster-turn-button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 60px;
-  padding: 0 var(--kb-glass-space-2xl);
-  box-sizing: border-box;
-  border: 0;
-  background: var(--kb-glass-neon);
-  font-size: var(--kb-glass-type-subhead-size);
-  letter-spacing: var(--kb-glass-tracking-tight);
-  text-transform: uppercase;
-  text-decoration: none;
-  color: var(--kb-glass-ink-neon);
-  box-shadow: 0 0 30px color-mix(in srgb, var(--kb-glass-neon) 70%, transparent);
-  cursor: pointer;
-}
-
-/* A Turn that opens later: the neon's text on a dashed edge, not to be pressed (glass type is opaque, the design, section 4.3). */
-.kb-roster-turn-button:disabled {
-  border: 1px dashed color-mix(in srgb, var(--kb-glass-neon-text) 60%, transparent);
-  background: transparent;
-  color: var(--kb-glass-neon-text);
-  box-shadow: none;
-  cursor: not-allowed;
-}
-
 /* ---- New character ---- */
 
 .kb-new-form {
@@ -1476,7 +1423,7 @@
   box-sizing: border-box;
   width: 100%;
   padding: var(--kb-glass-space-2xs) var(--kb-glass-space-s);
-  border: 1px solid var(--kb-glass-neon);
+  border: var(--kb-glass-line-edge) solid var(--kb-glass-neon);
   background: var(--kb-glass-field);
   font: inherit;
   font-size: var(--kb-glass-type-body-size);
@@ -1516,8 +1463,12 @@
   height: 150px;
 }
 
+:where(:root[data-kb-layout='phone']) .kb-roster-plate {
+  /* The name 8px under the portrait on the phone (the xs step), where the Main board's is 16px. */
+  margin-top: calc(var(--kb-glass-space-xs) - var(--kb-roster-reach));
+}
+
 :where(:root[data-kb-layout='phone']) .kb-roster-name {
-  margin-top: var(--kb-glass-space-xs);
   /* 20px on the phone, where the name's role (title) is 26: subhead's phone size, the display face's (docs/plans/2026-12-03-glass-language-design.md section 10). */
   font-size: var(--kb-glass-type-subhead-size);
 }
@@ -1573,18 +1524,18 @@
 }
 
 :where(:root[data-kb-layout='phone']) .kb-turn,
-:where(:root[data-kb-layout='phone']) .kb-turn-loud {
+:where(:root[data-kb-layout='phone']) :is(.kb-turn-loud, .kb-turn-loud-row) {
   grid-template-columns: minmax(0, 1fr);
+}
+
+:where(:root[data-kb-layout='phone']) .kb-turn-loud-row > .kb-turn-name {
+  grid-column: 1;
+  grid-row: auto;
 }
 
 :where(:root[data-kb-layout='phone']) .kb-turn-portrait {
   width: 100%;
   height: 220px;
-}
-
-:where(:root[data-kb-layout='phone']) .kb-roster-turn-button {
-  min-height: 48px;
-  padding: 0 var(--kb-glass-space-l);
 }
 
 /* world: board */
@@ -1610,56 +1561,13 @@
 }
 
 /*
- * Hover: each control of the roster and the class cards answers a pointer with something the eye sees at once, as the glass's buttons do
- * (parts.css): the neon's edge or a wash of it, a brighter fill or glow where the control is already lit. A selected card and a chosen
- * one answer too (they light further), so no resting pointer is lost on them. e2e/glass-hover.spec.ts holds every control to this.
+ * Hover is the lit state's (parts.css): a card's name plate, a class card, a GlassButton and the carousel's arrows light as every control does, and write no rule
+ * of their own here. The chosen option of a shared `.kb-choice-option` (the pronoun cards, and the cards' own forms in the instance) answers a pointer with its edge in the neon.
+ * e2e/glass-hover.spec.ts holds every control to a visible change.
  */
-.kb-class-arrow:not(:disabled):hover {
-  border-color: var(--kb-glass-neon);
-  background: color-mix(in srgb, var(--kb-glass-neon) 18%, var(--kb-glass-ground));
-  color: var(--kb-glass-text-hi);
-}
-
-.kb-roster-card:hover {
-  background: color-mix(in srgb, var(--kb-glass-neon) 12%, var(--kb-glass-panel-soft));
-  box-shadow: inset 0 0 0 1px var(--kb-glass-neon);
-}
-
-.kb-roster-card[aria-selected='true']:hover {
-  background: color-mix(in srgb, var(--kb-glass-neon) 12%, var(--kb-glass-panel));
-  box-shadow: 0 0 0 2px var(--kb-glass-neon), 0 0 44px color-mix(in srgb, var(--kb-glass-neon) 80%, transparent);
-}
-
-.kb-roster-new-link:hover {
-  border-color: var(--kb-glass-ready);
-  background: color-mix(in srgb, var(--kb-glass-ready) 14%, transparent);
-}
-
-.kb-roster-turn-button:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--kb-glass-neon) 80%, var(--kb-glass-text-hi));
-  box-shadow: 0 0 44px color-mix(in srgb, var(--kb-glass-neon) 90%, transparent);
-}
-
-.kb-class-card:hover {
-  border-color: var(--kb-class-fill);
-  box-shadow: 0 0 18px color-mix(in srgb, var(--kb-class-fill) 45%, transparent);
-}
-
-.kb-class-card[data-kb-chosen]:hover {
-  background: color-mix(in srgb, var(--kb-class-fill) 20%, var(--kb-glass-panel-soft));
-  box-shadow: 0 0 44px color-mix(in srgb, var(--kb-class-fill) 80%, transparent);
-}
-
 .kb-choice-option:hover:not(:has(input:disabled)) {
   border-color: var(--kb-glass-neon);
-  background: color-mix(in srgb, var(--kb-glass-neon) 10%, transparent);
   color: var(--kb-glass-text-hi);
-}
-
-.kb-choice-option:has(input:checked):hover:not(:has(input:disabled)),
-.kb-choice-option[data-kb-chosen]:hover {
-  background: color-mix(in srgb, var(--kb-glass-neon) 18%, transparent);
-  box-shadow: 0 0 30px color-mix(in srgb, var(--kb-glass-neon) 70%, transparent);
 }
 
 /* Forced colors repaint a plain background, so the split's bar and half-fills keep the system's: ButtonText, as the fill is the class's color elsewhere. */

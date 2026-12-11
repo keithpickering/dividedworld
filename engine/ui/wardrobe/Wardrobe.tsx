@@ -29,6 +29,8 @@ import { Carousel } from '../glass/Carousel.tsx';
 import '../glass/gem.css';
 import { GlassLink } from '../glass/Link.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
+import { Tabs } from '../glass/Tabs.tsx';
+import { Pane } from '../glass/Pane.tsx';
 import { SignInPrompt } from '../mini.tsx';
 import { usePlayer } from '../player.tsx';
 import { useLocation } from '../router.tsx';
@@ -362,7 +364,7 @@ function Dressing({ id, name, face, items, reload, drafts, wear }: { readonly id
         const ids = { name: `${group}-${i.gear}-name`, worn: `${group}-${i.gear}-worn` };
         return (
           <label
-            key={i.gear} {...props} className="kb-wardrobe-card" data-kb-chosen={chosen?.gear === i.gear || undefined} data-kb-free={s.free > 0 || undefined}
+            key={i.gear} {...props} className="kb-wardrobe-card kb-glass-lit" data-kb-chosen={chosen?.gear === i.gear || undefined} data-kb-free={s.free > 0 || undefined}
             draggable onDragStart={(e) => { e.dataTransfer.setData('text/plain', i.gear); e.dataTransfer.effectAllowed = 'copy'; }}
           >
             <input
@@ -422,9 +424,9 @@ function Dressing({ id, name, face, items, reload, drafts, wear }: { readonly id
   const tallness = face.portraitTallness ?? tall ?? FALLBACK_TALLNESS;
   const gearName = (p: Piece) => nameOf(p.gear);
   const ctl = (name: string, label: string, key: string, glyph?: string) => (
-    <button type="button" className="kb-wardrobe-ctl" aria-label={glyph ? name : undefined} onClick={moves[key]} disabled={current === null || busy}>
+    <GlassButton size="s" className="kb-wardrobe-ctl" aria-label={glyph ? name : undefined} onClick={moves[key]} disabled={current === null || busy}>
       {glyph ? <span aria-hidden="true">{glyph}</span> : label}
-    </button>
+    </GlassButton>
   );
   const top = current !== null && at === pieces.length - 1;
   const bottom = current !== null && at === 0;
@@ -463,33 +465,29 @@ function Dressing({ id, name, face, items, reload, drafts, wear }: { readonly id
       </section>
 
       <div className="kb-wardrobe-panels">
-        <section className="kb-wardrobe-panel" aria-label="Selected piece" onKeyDown={(e: KeyboardEvent<HTMLElement>) => { const t = e.target as HTMLElement; if (t.tagName === 'BUTTON' && !t.closest('.kb-wardrobe-worn')) keys(e); }}>
+        <Pane as="section" className="kb-wardrobe-panel" aria-label="Selected piece" onKeyDown={(e: KeyboardEvent<HTMLElement>) => { const t = e.target as HTMLElement; if (t.tagName === 'BUTTON' && !t.closest('.kb-wardrobe-worn')) keys(e); }}>
           <h2 className="kb-wardrobe-label">{current ? `Selected · ${gearName(current)}` : 'Selected piece'}</h2>
-          <div role="group" aria-label="Worn now"><ul className="kb-wardrobe-worn">
-            {pieces.map((p, i) => (
-              <li key={`${p.layer}-${i}`}>
-                <button type="button" aria-pressed={i === at} onClick={() => { setAt(i); setFocusSel(true); }}>
-                  <span className="kb-wardrobe-layer">Layer {i + 1}</span> {gearName(p)}
-                </button>
-              </li>
-            ))}
-          </ul></div>
+          <Tabs
+            as="toggles" list direction="down" label="Worn now" className="kb-wardrobe-worn"
+            items={pieces.map((p, i) => ({ id: String(i), label: `Layer ${i + 1} ${gearName(p)}` }))} current={at === null ? null : String(at)}
+            onSelect={(k) => { setAt(Number(k)); setFocusSel(true); }}
+          />
           {pieces.length === 0 && <p className="kb-wardrobe-note">Nothing is worn. Drag a piece from the wardrobe onto the portrait, or press Enter on it.</p>}
           {current === null && pieces.length > 0 && <p className="kb-wardrobe-note">Choose a piece on the portrait, or in Worn now, to move it.</p>}
           <p className="kb-wardrobe-note">Drag it, pull a corner to size it, or turn it by the round handle. The same moves from the keyboard and the buttons:</p>
           <div className="kb-wardrobe-controls">
             {ctl('Move left', '', 'left', '←')}{ctl('Move up', '', 'up', '↑')}{ctl('Move down', '', 'down', '↓')}{ctl('Move right', '', 'right', '→')}
             {ctl('Bigger', 'Bigger', 'bigger')}{ctl('Smaller', 'Smaller', 'smaller')}
-            <button type="button" className="kb-wardrobe-ctl" onClick={moves.turnLeft} disabled={current === null || busy}>Turn left <span aria-hidden="true">↺</span></button>
-            <button type="button" className="kb-wardrobe-ctl" onClick={moves.turnRight} disabled={current === null || busy}>Turn right <span aria-hidden="true">↻</span></button>
-            <button type="button" className="kb-wardrobe-ctl kb-wardrobe-wide" disabled={current === null || top || busy} onClick={() => reorder(1)}>Bring forward</button>
-            <button type="button" className="kb-wardrobe-ctl kb-wardrobe-wide" disabled={current === null || bottom || busy} onClick={() => reorder(-1)}>Send back</button>
+            <GlassButton size="s" className="kb-wardrobe-ctl" onClick={moves.turnLeft} disabled={current === null || busy}>Turn <span className="kb-wardrobe-nowrap">left <span aria-hidden="true">↺</span></span></GlassButton>
+            <GlassButton size="s" className="kb-wardrobe-ctl" onClick={moves.turnRight} disabled={current === null || busy}>Turn <span className="kb-wardrobe-nowrap">right <span aria-hidden="true">↻</span></span></GlassButton>
+            <GlassButton size="s" className="kb-wardrobe-ctl kb-wardrobe-wide" disabled={current === null || top || busy} onClick={() => reorder(1)}>Bring forward</GlassButton>
+            <GlassButton size="s" className="kb-wardrobe-ctl kb-wardrobe-wide" disabled={current === null || bottom || busy} onClick={() => reorder(-1)}>Send back</GlassButton>
           </div>
           {current && faces.length > 1 && (
             <fieldset className="kb-wardrobe-facing" disabled={busy}>
               <legend className="kb-wardrobe-facing-legend">Facing</legend>
               {faces.map((v) => (
-                <label key={v} className="kb-wardrobe-face" data-kb-chosen={facingShown === v || undefined}>
+                <label key={v} className="kb-wardrobe-face kb-glass-lit" data-kb-chosen={facingShown === v || undefined}>
                   <input
                     type="radio" name={`${group}-facing`} value={v} className="kb-visually-hidden" checked={facingShown === v}
                     tabIndex={facingShown === v ? 0 : -1} onChange={() => faceTo(v)} onKeyDown={(e) => faceKeys(e, v)}
@@ -502,9 +500,9 @@ function Dressing({ id, name, face, items, reload, drafts, wear }: { readonly id
             </fieldset>
           )}
           <ButtonRow><GlassButton onClick={takeOff} disabled={current === null || busy}>Take it off</GlassButton></ButtonRow>
-        </section>
+        </Pane>
 
-        <section className="kb-wardrobe-panel" aria-label="On the square">
+        <Pane as="section" className="kb-wardrobe-panel" aria-label="On the square">
           <h2 className="kb-wardrobe-label">On the square</h2>
           <div className="kb-wardrobe-square-row">
             <span className="kb-wardrobe-square" aria-hidden="true">
@@ -513,7 +511,7 @@ function Dressing({ id, name, face, items, reload, drafts, wear }: { readonly id
             </span>
             <p className="kb-wardrobe-note">The same outfit through the square&apos;s frame, cut at the square&apos;s edge. A piece below or beside the square shows only on the tall portrait.</p>
           </div>
-        </section>
+        </Pane>
 
         <p className="kb-wardrobe-note">{pieces.length} of {most} pieces worn. A new portrait takes all of them off; recropping the square keeps them.{dirty ? ` You have changes not saved yet. Your changes to ${name} are kept until you save or leave this page.` : ''}</p>
         <ButtonRow><GlassButton kind="primary" busy={busy} onClick={() => void save()}>Save the outfit</GlassButton></ButtonRow>
@@ -544,14 +542,14 @@ function Dressing({ id, name, face, items, reload, drafts, wear }: { readonly id
 const ChosenPanel = memo(function ChosenPanel({ item, name, line, mask, why, gear, put }: { readonly item: WardrobeItem; readonly name: string; readonly line: string; readonly mask: string; readonly why: string | null; readonly gear: string; readonly put: (gear: string) => void }) {
   const reason = useId();
   return (
-    <section className="kb-wardrobe-panel" aria-label={`${name}, in detail`}>
+    <Pane as="section" className="kb-wardrobe-panel" aria-label={`${name}, in detail`}>
       <h3 className="kb-wardrobe-label">{name} · {rarityName(item.rarity)}</h3>
       {line !== '' && <p className="kb-wardrobe-line">{line}</p>}
       {why !== null && <p id={reason} className="kb-wardrobe-note">{why}</p>}
       <ButtonRow>
         <GlassButton aria-disabled={why !== null} aria-describedby={why !== null ? reason : undefined} onClick={() => { if (why === null) put(gear); }}>Put it on {mask}</GlassButton>
       </ButtonRow>
-    </section>
+    </Pane>
   );
 });
 
@@ -601,7 +599,7 @@ const Trophies = memo(function Trophies({ id, face, reload }: { readonly id: Id;
   const choices = (page?.awards ?? []).filter((a) => !(a.belt && a.held));
   const belts = (page?.awards ?? []).filter((a) => a.belt && a.held);
   return (
-    <section className="kb-wardrobe-panel" aria-label="Trophies on posts">
+    <Pane as="section" className="kb-wardrobe-panel" aria-label="Trophies on posts">
       <h2 className="kb-wardrobe-label">Shown on posts</h2>
       {page === null ? <p className="kb-wardrobe-note" aria-busy="true">Loading the trophies.</p> : page.awards.length === 0 ? <p className="kb-wardrobe-note">No trophies yet.</p> : (
         <>
@@ -621,6 +619,6 @@ const Trophies = memo(function Trophies({ id, face, reload }: { readonly id: Id;
       )}
       <div role="status" aria-label="Trophy messages" className="kb-wardrobe-say">{saved}</div>
       {refusal !== null && <RefusalLine className="kb-notice" data-kb-tone="refusal">{refusal}</RefusalLine>}
-    </section>
+    </Pane>
   );
 });

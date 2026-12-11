@@ -279,9 +279,12 @@ export interface MotionGl {
   /**
    * Draws `frame` (the video, at the frame it stands at) into the canvas: the canvas is cleared to transparent, and each region draws its layers of `motion` in
    * its colors, clamped at `layers[i].max`, in one draw. Draws nothing new and answers `animating: false` once the context is lost or disposed. `animating` is true
-   * while a region's colors are still fading, so the caller draws again (a frame) until it is false. `now` is the clock the fades run on, in ms.
+   * while a region's colors are still fading, so the caller draws again (a frame) until it is false. `now` is the clock the fades run on, in ms. `shown` names the
+   * source's picture: a token the caller replaces whenever the source may show another (MotionCanvas, at each frame announced). A draw of the same source and the
+   * same token as the texture holds (a resize, a move, a fade's next step, a second paint as a window mounts) draws from the texture as it is and does not
+   * write the frame into it again. A draw that names none always writes it.
    */
-  draw(frame: TexImageSource, motion: FieldMotion, layers: readonly Pick<FieldLayer, 'max' | 'lit'>[], regions: readonly MotionRegion[], now?: number): { animating: boolean };
+  draw(frame: TexImageSource, motion: FieldMotion, layers: readonly Pick<FieldLayer, 'max' | 'lit'>[], regions: readonly MotionRegion[], now?: number, shown?: object): { animating: boolean };
   /** Lets go of the texture, the program and the context. Idempotent. */
   dispose(): void;
 }
@@ -366,7 +369,8 @@ function make(canvas: HTMLCanvasElement, options: MotionGlOptions): MotionGl | n
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.enable(gl.SCISSOR_TEST);
     gl.clearColor(0, 0, 0, 0);
-    return { program, vs, fs, u, buffer, frame, uploaded: null as readonly [number, number] | null };
+    /* What the texture holds, once written: its size, and the source and picture written into it (a draw that named no picture is never held). */
+    return { program, vs, fs, u, buffer, frame, holds: null as { readonly size: readonly [number, number] | null; readonly source: TexImageSource; readonly shown: object | undefined } | null };
   };
   let st: ReturnType<typeof build> | null = build();
   const free = (s: NonNullable<typeof st>) => {
@@ -398,7 +402,7 @@ function make(canvas: HTMLCanvasElement, options: MotionGlOptions): MotionGl | n
   const lit = new Float32Array(MAX_LAYERS);
 
   return {
-    draw(frame, motion, layers, regions, now = performance.now()) {
+    draw(frame, motion, layers, regions, now = performance.now(), shown) {
       if (lost() || !st) return { animating: false };
       if (regions.length > MAX_REGIONS) throw new Error(`a haze canvas draws at most ${MAX_REGIONS} regions, not ${regions.length}`);
       if (motion.layers.length > MAX_LAYERS) throw new Error(`a haze canvas draws at most ${MAX_LAYERS} layers, not ${motion.layers.length}`);
@@ -414,10 +418,25 @@ function make(canvas: HTMLCanvasElement, options: MotionGlOptions): MotionGl | n
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, s.frame);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
-      /* Allocated once for a size, then written into; a frame of another size (the loop switching between the wide and the narrow) allocates again. */
+      /*
+       * Allocated once for a size, then written into; a frame of another size (the loop switching between the wide and the narrow) allocates again. A picture the
+       * texture already holds is not written again: the write is the whole frame, every time, and a window drawn several times on one frame (as it mounts, while a
+       * color fades at the display's rate over a 24fps loop) would write the same pixels each time. Where the renderer is software (the e2e runner's SwiftShader),
+       * that write is the frame's color conversion and copy on the CPU, about 23ms for the wide loop's frame (#1556).
+       */
       const size = sizeOf(frame);
-      if (size && s.uploaded && s.uploaded[0] === size[0] && s.uploaded[1] === size[1]) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, frame);
-      else { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, frame); s.uploaded = size; }
+      const was = s.holds;
+      let sized = false;
+      let held = false;
+      if (was && was.size && size && was.size[0] === size[0] && was.size[1] === size[1]) {
+        sized = true;
+        held = shown !== undefined && was.source === frame && was.shown === shown;
+      }
+      if (!held) {
+        if (sized) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, frame);
+        else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, frame);
+        s.holds = { size, source: frame, shown };
+      }
       gl.uniform1f(u.height, height);
       gl.uniform1i(u.count, motion.layers.length);
       motion.layers.forEach((layer, i) => {

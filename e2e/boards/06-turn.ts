@@ -204,4 +204,23 @@ const SCALES: Moves = {
   'preview-head': { width: -8 },
 };
 
-export default withMoves(manifest, SCALES);
+/**
+ * The glass's screens (docs/plans/2026-12-03-glass-screens-plan.md, Task 3; docs/plans/2026-12-03-glass-language-design.md sections 8 and 9). Each move below is the distance of this board's landmark from the build's, measured
+ * with the Turn on the parts, and is added to the shift a landmark already has (e2e/board-moves.ts).
+ *  - The portrait's facts are `Stats` (section 9): a label in the `label` role (20px, 800, the neon's text color, 1.8px apart) at the start of a row and its value at the end, rows with a hairline between and 8px of padding, so each row is the label's line and the rows
+ *    stand lower by what the ones above gained, and the last value ends the row.
+ *  - The class it holds is a `Tag` (20px, 1.8px apart), 5px shorter and 15px narrower than the board's chip.
+ *  - How loud is a `Choice` (section 9): its two options are a tab face's words (`Silent.`, `Announced.`, in the label role, 1.89px apart) with the sentence under each as its hint, side by side in the first column, and the two names of the third tile are a group of
+ *    their own beside it, so the options stand where Choice draws them and the names are measured from the group's corner all the same. The heading "How loud" is the Choice's own legend, drawn over the options as before, and the names group is inside the How loud group as on the board.
+ */
+const STATS: Moves = {
+  'who-standing': { y: 13, width: 37.64, height: -5, size: 20, weight: 800, color: '#9ef4ff', letterSpacing: 1.8 },
+  'who-class-label': { y: 28.5, width: -22.05, height: -5, size: 20, weight: 800, color: '#9ef4ff', letterSpacing: 1.8 },
+  'who-class': { y: 28.5, width: -14.59, height: -5, size: 20, letterSpacing: 1.8 },
+  'who-sees': { y: 44, width: 18.95, height: -5, size: 20, weight: 800, color: '#9ef4ff', letterSpacing: 1.8 },
+  'who-only': { x: 27.95, y: 38, width: -28.95, height: 6.5 },
+  silent: { x: 61.34, y: -76, letterSpacing: 1.89 },
+  announced: { x: 30.33, y: -76, letterSpacing: 1.89 },
+};
+
+export default withMoves(withMoves(manifest, SCALES), STATS);
