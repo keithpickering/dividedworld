@@ -3,8 +3,9 @@
  * edge brighten near the pointer, and so does the one lit control under it. The module holds the pointer's place and one animation frame
  * loop for the whole page, and it runs only while it has a reason to:
  *
- *  - at least one receiver is registered (a `Pane` registers itself, so every glass page, overlay and float is live, and the hand's drawer;
- *    nothing in the HUD's bar is a pane, so the bar is parked);
+ *  - at least one receiver is registered (a `Pane` registers itself unless it says `live={false}`, so every glass page, overlay and float is live, and
+ *    the hand's drawer while the hand is open on the Phone board's sheet). The HUD's bar is not a pane, but a lit control is written whether or not a
+ *    pane is near it, so the bar is parked by a mark of its own, `data-kb-parked` (below), which the drawer being open on the phone still needs;
  *  - the device has a pointer that hovers (`(hover: hover)`);
  *  - motion is not reduced: the root's `data-kb-motion` mark where the player has set one, else the device's setting. Under reduced motion the
  *    light is parked at the place the styles name and does not follow.

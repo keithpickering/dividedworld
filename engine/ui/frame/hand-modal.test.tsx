@@ -18,6 +18,7 @@ import { forgetBoard } from '../glass/back.ts';
 import { Frame } from './Frame.tsx';
 import { usePlay } from '../cards/play.tsx';
 import { ENGINE_DEFAULT_PRONOUNS } from '../../rules/pronouns.ts';
+import { light } from '../glass/light.ts';
 import { CHROME_LAYER, isLayerHeld, PAGE_LAYER } from '../glass/smoke-hold.ts';
 
 /* jsdom has no WAAPI: Motion's `animate`, which glass/play.ts runs the cards' deal and gather with, is a stub that holds each run until a test settles it. */
@@ -98,6 +99,16 @@ const handButton = () => screen.findByRole('button', { name: /^Hand, 3 postcards
 const card = (name: RegExp) => within(screen.getByRole('dialog', { name: 'Your hand' })).getByRole('button', { name });
 /* An armed card's name ends ", armed: pick a post". */
 const STICK = /^Stick Around, Sweet, Cast, common postcard/u;
+
+describe('the hand\'s drawer and the light on the Main layout', () => {
+  test('is never a receiver there: its face and edge are not drawn, so nothing is written into it', async () => {
+    const register = vi.spyOn(light, 'register');
+    setup();
+    await userEvent.click(await handButton());
+    expect(register.mock.calls.some(([el]) => el === document.querySelector('.kb-hand-drawer'))).toBe(false);
+    register.mockRestore();
+  });
+});
 
 describe('the hand on the Main board is a modal', () => {
   test('it is a dialog named Your hand, the plate, the aura, Menu and Alerts are inert, and the first card has focus', async () => {
@@ -423,6 +434,18 @@ describe('the hand on the Phone board', () => {
     const css = readFileSync('engine/ui/frame/frame.css', 'utf8');
     expect(css).toMatch(/\.kb-hand-drawer\.kb-glass-pane\[hidden\]\s*\{\s*display:\s*none;/u);
     expect(css).toMatch(/\.kb-hand-drawer\.kb-glass-pane\s*\{\s*position:\s*fixed;/u);
+  });
+
+  test('the drawer is a light receiver only while the hand is open on the phone sheet, and none on the Main layout', async () => {
+    const register = vi.spyOn(light, 'register');
+    phone();
+    setup();
+    const hand = await handButton();
+    const drawerEl = () => document.querySelector('.kb-hand-drawer');
+    expect(register.mock.calls.some(([el]) => el === drawerEl())).toBe(false);
+    await userEvent.click(hand);
+    expect(register.mock.calls.some(([el]) => el === drawerEl())).toBe(true);
+    register.mockRestore();
   });
 
   test('is a modal dialog: named Your hand, aria-modal, the HUD marked, and the backdrop there', async () => {

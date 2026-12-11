@@ -72,11 +72,10 @@ test.describe('with motion', () => {
     await open(page, OVERLAYS[0]!);
     const picker = page.getByRole('dialog', { name: /^React to / });
     await settled(page, { loops: true });
-    /* The board page's HUD holds the hand's drawer, a live pane (Task 8), so the light is already on the page when the picker opens under the pointer and may have lit it: where it rests is not asserted. */
-    await pointAt(page, picker, 0.2, 0.3);
-    await expect.poll(async () => Number.parseFloat((await lightOf(picker))?.x ?? 'NaN')).toBeCloseTo((await picker.boundingBox())!.width * 0.2, 0);
-    await pointAt(page, picker, 0.8, 0.3);
-    await expect.poll(async () => Number.parseFloat((await lightOf(picker))?.x ?? 'NaN')).toBeCloseTo((await picker.boundingBox())!.width * 0.8, 0);
+    /* The hand's drawer is a receiver only while the hand is open (Task 8), so on a board page with the hand shut nothing keeps the light running and the picker has none before the pointer moves. */
+    expect(await lightOf(picker)).toBeNull();
+    await pointAt(page, picker, 0.5, 0.3);
+    await expect.poll(() => lightOf(picker)).not.toBeNull();
     expect(await rootHasLight(page)).toBe(false);
   });
 });
@@ -142,7 +141,7 @@ for (const [label, viewport] of [['1440', { width: 1440, height: 900 }], ['a pho
       }).filter((t): t is { sel: string; x: number; y: number } => t !== null));
       expect(targets.length, 'the bar has its lit controls').toBeGreaterThanOrEqual(3);
       /* The light is live on the page (the drawer's pane is registered), so a write here would be a leak, not a parked light. */
-      expect(await page.locator('.kb-hand-drawer[data-kb-pane]').count(), 'the hand\'s drawer, a live pane, is on the page').toBe(1);
+      expect(await page.locator('.kb-hand-drawer[data-kb-pane]').count(), 'the hand\'s drawer is on the page').toBe(1);
       await page.mouse.move(b.x + 4, b.y + 4);
       for (const t of targets) {
         await page.mouse.move(t.x - 2, t.y - 1, { steps: 6 });
@@ -172,5 +171,21 @@ test.describe('the hand\'s drawer, on the phone', () => {
     await pointAt(page, drawer, 0.5, 0.2);
     await expect.poll(() => lightOf(drawer)).not.toBeNull();
     expect(await rootHasLight(page)).toBe(false);
+    /* The light is running, and the HUD's Hand button, which stays live under the open sheet, is still parked: the guard is needed here. */
+    const hand = page.locator('.kb-hud-hand');
+    await pointAt(page, hand, 0.4, 0.5);
+    await pointAt(page, hand, 0.6, 0.5);
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    expect(await lightOnBar(page), 'the light is written inside the bar while the sheet is open').toEqual([]);
+  });
+
+  test('is not a receiver while the hand is shut', async ({ page }) => {
+    await open(page, PAGES.find((p) => p.name === "The HUD, on the Main board's moment")!);
+    await settled(page, { loops: true });
+    const drawer = page.locator('.kb-hand-drawer');
+    await page.mouse.move(100, 100, { steps: 4 });
+    await page.mouse.move(200, 300, { steps: 4 });
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    expect(await lightOf(drawer)).toBeNull();
   });
 });
