@@ -4,7 +4,7 @@
  * overlay over one play) and every card's plate under the post.
  *
  * Its tabs are the post's card kinds in the marks' order (a `tablist`; the arrow keys move between them and only the open
- * tab is a Tab stop). For the open tab it draws three rows, the same for every card:
+ * tab is a Tab stop). For the open tab it draws the card's line under the tab bar (its summary, a back's line, `lensAbout`), then three rows, the same for every card:
  *  - State: the card's view of itself (`CardView`): a short status of what it is doing to this reader now, the line under it
  *    for how it ends and, where a save did not get through, why; a card with no effect says its `status` (`defaultView`).
  *  - Act: the view's controls, drawn by the kit (Kit.tsx), so every card's Lens looks, sizes and reads alike.
@@ -48,7 +48,7 @@ import type { Tallies } from '../thread/tallies.ts';
 import { inkOf, momentParts, useOnInk, useSheet, useUntil } from './Effects.tsx';
 import { withCardEconomy } from './faces.ts';
 import { Kit } from './Kit.tsx';
-import { CUT_STATE, PRESENT_TILE, cutByWords, cutWords, hiddenWords, olderWords, pierceWords, surfaceShare, surfaceWords } from './lens-words.ts';
+import { CUT_STATE, PRESENT_TILE, cutByWords, cutWords, hiddenWords, lensAbout, olderWords, pierceWords, surfaceShare, surfaceWords } from './lens-words.ts';
 import { backWords, CAUGHT_STATE, caughtWords, ENDED_STATE, endedWords, endsWords, gimmickWords, kindsOf, openedWords, OVER_STATE, playsPhrase, sumOf, UNTAKEN_STATE, untakenWords } from './marks.ts';
 import { disciplineNote, FALL_ENDS } from './discipline.ts';
 import { CARD_BACK, asThen, backOver, defaultView, inForce, inPlayOrder, isBack, keepingKeys, kindSpent, markedPlays, playOver, playsFallingOn, shownPlays, useCardView, usePlays, useRewound, type Plays } from './plays.ts';
@@ -1074,6 +1074,7 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
   const allButton = useRef<HTMLButtonElement>(null);
   const showAll = overflows && !onForm;
   const gridOn = grid && showAll;
+  const aboutLine = card === null ? null : lensAbout(ui.cards, card, here.plays);
   useLayoutEffect(() => { tabs.current.get(card ?? '')?.scrollIntoView?.({ block: 'nearest', inline: 'center' }); }, [card]);
   useEffect(() => {
     const el = tabRow.current;
@@ -1227,6 +1228,7 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
       <div ref={body} className="kb-lens-body" {...{ [FRAME_SCROLLS]: '' }} tabIndex={-1} role="tabpanel" id={panelId} aria-labelledby={gridOn ? allId : tabId(card)}>
         {/* The fade at the body's top: it sticks to the scroll edge under the bar, and shows once the body is scrolled off its top. */}
         <div className="kb-lens-fade-top" aria-hidden="true" />
+        {!gridOn && !onVisit && !onForm && aboutLine !== null && <p className="kb-lens-about">{aboutLine}</p>}
         {/* The grid is the whole body while it shows: the Report foot link goes with the tab's sections, and is back with them. */}
         {gridOn ? <KindsGrid kinds={kinds} labelOf={labelOf} artOf={tabArtOf} billed={billed} counts={here.counts} now={now} keeping={keeping} onChoose={pick} /> : <>
         {/* refusal-line: the screen's own sentence, never server text */}
