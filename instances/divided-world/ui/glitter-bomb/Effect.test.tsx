@@ -1,8 +1,8 @@
 /**
  * Glitter Bomb's effect on the flakes (docs/plans/2026-11-06-shine-plan.md, Task 10; the design's sections 2, 3, 5, 6 and 8): the
  * character's posts glitter while the card is up. Three canvases go around the words: under them the settled flakes unlit, painted
- * only when what they depend on changes, and over that what the light changes; over the words the burst; none takes the pointer; the burst fires once per mount, once its burst point has stayed in the
- * middle of the view for 300 ms, and never under reduced motion; the flakes are seeded from public ids and this mount's own
+ * only when what they depend on changes, and over that what the light changes; over the words the burst; none takes the pointer; the burst fires once per mount, once its post has been framed with its burst
+ * point in the clear view for 300 ms, and never under reduced motion; the flakes are seeded from public ids and this mount's own
  * draw; a post out of view gives its flakes back and builds them again, the same, landed, when it returns. The flakes themselves are the engine's (their tests are there); here the engine's functions
  * are spies over the real ones, so what the Effect hands them and when is what is read.
  */
@@ -111,7 +111,7 @@ const aim = (on: boolean) => act(() => {
 });
 /** The page scrolls: the engine's page listener asks for a frame, and the frame measures. */
 const scrolled = (at: number) => { act(() => { window.dispatchEvent(new Event('scroll')); flush(at); }); };
-/** The post in view and its burst point held in the middle long enough: the burst fires on the frames from `from`. */
+/** The post in view, framed with its burst point in the clear view, held long enough: the burst fires on the frames from `from`. */
 const fire = (from = 0) => { see(1); aim(true); frames(22, from); };
 let resizes: { cb: () => void; watching: Set<Element> }[] = [];
 class FakeResize {
@@ -230,17 +230,17 @@ describe('Glitter Bomb', () => {
     expect(makeFlakes.mock.calls.at(-1)![0].seed).toBe('g1:p1:c1c2');
   });
 
-  test('the flakes sit settled until the burst point has stayed in the middle of the view for 300 ms; then it fires, once per mount', () => {
+  test('the flakes sit settled until the post has been framed with its burst point in the clear view for 300 ms; then it fires, once per mount', () => {
     render(<GlitterBombEffect {...props()} />);
     see(0.2);
     frames(3);
     const first = lastFlakes();
     expect(burst).not.toHaveBeenCalled();
-    /* The post is in view, but the burst point has not reached the middle of it. */
+    /* The post is in view, but not yet framed with its burst point in the clear view. */
     see(1);
     frames(30, 100);
     expect(first.fired).toBe(false);
-    /* It reaches the middle and leaves before 300 ms: a scroll that only passes it fires nothing. */
+    /* It is framed and leaves before 300 ms: a scroll that only passes it fires nothing. */
     aim(true); frames(10, 1000); aim(false); frames(30, 1200);
     expect(first.fired).toBe(false);
     /* It stays: the burst goes off 300 ms later by the loop's clock, and not before. */
