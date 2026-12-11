@@ -976,7 +976,7 @@ test('Present For You: the wrapping picked in the form is the wrapping of the pl
         fake.seed.cards(v.me, { 'present-for-you': 1 });
         fake.seed.gear(v.me, { 'baseball-cap': 1 });
         fake.seed.wallet(v.me, 900);
-        void fake.meetCard('present-for-you');
+        void fake.closeCue('present-for-you');
       },
     });
   });
@@ -1185,7 +1185,7 @@ test.describe('Present For You, what it holds', () => {
           fake.seed.cards(v.me, { 'present-for-you': 1, whoops: 1 });
           fake.seed.gear(v.me, { [gear]: 1 });
           fake.seed.wallet(v.me, 900);
-          for (const card of ['present-for-you', 'whoops', 'stick-around']) void fake.meetCard(card);
+          for (const card of ['present-for-you', 'whoops', 'stick-around']) void fake.closeCue(card);
         },
       });
     }, GEAR);

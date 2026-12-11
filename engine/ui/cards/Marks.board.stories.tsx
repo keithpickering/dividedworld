@@ -48,7 +48,7 @@ function useSeeded(thread: string | null, kinds: Kinds, quiet: boolean, ending: 
     let live = true;
     void storyWork((async () => {
       const fake = api as Fake;
-      if (quiet) for (const c of instance.cards) await api.meetCard(c.key);
+      if (quiet) for (const c of instance.cards) await api.closeCue(c.key);
       if (kinds > 1) {
         const acts = await api.acts(thread, 41, 46);
         const target = acts.find((a) => a.seq === 41);
@@ -234,7 +234,7 @@ function useSevenOnPost(thread: string | null): boolean {
     let live = true;
     void storyWork((async () => {
       const fake = api as Fake;
-      for (const c of instance.cards) await api.meetCard(c.key);
+      for (const c of instance.cards) await api.closeCue(c.key);
       const { target, casters } = await onTarget(fake, thread);
       FILLING.forEach((key, i) => {
         fake.clock.advance(MINUTE);

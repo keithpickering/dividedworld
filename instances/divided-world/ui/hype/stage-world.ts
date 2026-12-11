@@ -272,7 +272,7 @@ export function buildStage(fake: Fake, instance: Instance, options: StageOptions
     await fake.setPreferences({ theme: options.skin, motion: 'full', effects: 'bright' });
     await fake.skipTips();
     /* The film's player has met every card, as a player meets one (a card is met by its own call, not as a preference): no first-time tip opens over a shot. */
-    for (const c of instance.cards) await fake.meetCard(c.key);
+    for (const c of instance.cards) await fake.closeCue(c.key);
   };
   fake.signInAs(viewer);
   try { globalThis.localStorage?.setItem(hudKey(viewer), cast[played]!); } catch { /* a private window keeps nothing; the HUD plays its first character */ }

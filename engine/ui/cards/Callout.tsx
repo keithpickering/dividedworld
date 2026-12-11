@@ -3,9 +3,9 @@
  * page's first mark of a card kind the reader has not met, saying the card's name in the display face, its one-line
  * `CardUi.hint` and "Got it". It replaces the hint #97's plate showed on every post forever.
  *
- * Met is the account's own (`Preferences.cardsMet`, read with the page's preferences and handed to `CalloutProvider`),
+ * Met is the account's own (`Preferences.cuesClosed`, read with the page's preferences and handed to `CalloutProvider`),
  * so a visitor, who has no account to remember it on, sees none. A callout goes away on "Got it", or when the card's
- * effect reports its first use (`EffectProps.met`); both call `meetCard` once and hide it at once, and a write that fails
+ * effect reports its first use (`EffectProps.met`); both call `closeCue` once and hide it at once, and a write that fails
  * leaves it hidden for the page and unmet on the account, so the next read shows it again.
  *
  * The callouts are tips (docs/plans/2026-11-02-onboarding-plan.md, Task 4): they show nothing while the account's tips are off (Skip all
@@ -47,7 +47,7 @@ export interface CalloutStore {
 
 type Meet = (card: string) => Promise<unknown>;
 
-export function createCalloutStore(meetCard: Meet, shown: () => void = () => {}): CalloutStore {
+export function createCalloutStore(closeCue: Meet, shown: () => void = () => {}): CalloutStore {
   const entries = new Map<string, Entry>();
   const listeners = new Map<string, Set<() => void>>();
   let met: ReadonlySet<string> | null = null;
@@ -97,7 +97,7 @@ export function createCalloutStore(meetCard: Meet, shown: () => void = () => {})
       if (!shows(kind)) return;
       hidden.add(kind);
       scan();
-      void Promise.resolve(meetCard(kind)).catch(() => {});
+      void Promise.resolve(closeCue(kind)).catch(() => {});
     },
     closing(next) { closing = next; },
     setOpen(next) {
@@ -124,7 +124,7 @@ export function CalloutProvider({ met, children }: { readonly met: readonly stri
   apiRef.current = api;
   const tips = useTipsStore();
   /* The first callout shown spends the page's one-tip budget, which a spotlight shares (tips/store.ts). */
-  const store = useMemo(() => createCalloutStore((card) => apiRef.current.meetCard(card), () => tips.spend('callout')), [tips]);
+  const store = useMemo(() => createCalloutStore((card) => apiRef.current.closeCue(card), () => tips.spend('callout')), [tips]);
   /* Callouts are tips: none while they are off, and a spotlight first. */
   const open = useSyncExternalStore(tips.subscribe, tips.calloutOpen, tips.calloutOpen);
   useLayoutEffect(() => { store.setOpen(open); }, [store, open]);

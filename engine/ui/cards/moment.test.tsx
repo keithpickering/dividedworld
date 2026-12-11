@@ -70,7 +70,7 @@ const moment = (layers: PlayMoment['layers'], above: PlayMoment['above'] = [], t
 function draw(m: PlayMoment, onView = vi.fn()) {
   const api = buildWorld({}, instance);
   const kayfa = { api, instance, ui: { cards, glass: {} }, settings: {} } as unknown as Kayfa;
-  const spies = { api, meets: vi.spyOn(api, 'meetCard'), save: vi.spyOn(api, 'saveEffect'), release: vi.spyOn(api, 'releaseEffect'), give: vi.spyOn(api, 'donate'), faces: vi.spyOn(api, 'myFaceDown') };
+  const spies = { api, meets: vi.spyOn(api, 'closeCue'), save: vi.spyOn(api, 'saveEffect'), release: vi.spyOn(api, 'releaseEffect'), give: vi.spyOn(api, 'donate'), faces: vi.spyOn(api, 'myFaceDown') };
   const view = render(<KayfaProvider value={kayfa}><CalloutProvider met={[]}><MomentEffects moment={m} place="thread" nameOf={(c) => (c === 'c-spritey' ? 'Spritey' : 'someone')} onView={onView}><span data-kb-words>then</span></MomentEffects></CalloutProvider></KayfaProvider>);
   return { ...view, spies, onView };
 }

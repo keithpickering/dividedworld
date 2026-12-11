@@ -182,7 +182,7 @@ export function usePreferenceSaves(account: string | null, supplied?: Preference
       try { r = await (how === 'skip' ? api.skipTips() : how === 'resume' ? api.resumeTips() : how === 'restore' ? api.restoreTips() : api.replayTour()); } catch { r = { ok: false, error: LOST_ANSWER }; }
       if (showing.current !== madeFor) return;
       if (r.ok) {
-        const kept = { cardsMet: r.value.cardsMet, tips: r.value.tips, tipsSeen: r.value.tipsSeen, welcomedAt: r.value.welcomedAt };
+        const kept = { cuesClosed: r.value.cuesClosed, cuesFollowed: r.value.cuesFollowed, tips: r.value.tips, tipsSeen: r.value.tipsSeen, welcomedAt: r.value.welcomedAt };
         confirmed.current = { ...confirmed.current!, ...kept };
         /* A later click on the switch (not on another choice) is still to be saved: the screen keeps what it shows for it. */
         commit(madeFor, { ...current.current!, ...kept, tips: switchClicks.current === clicks ? kept.tips : current.current!.tips });

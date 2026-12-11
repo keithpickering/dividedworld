@@ -524,7 +524,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
   });
   const [loadKey, setLoadKey] = useState(0);
   /* The card kinds this account has met (the first-time callout, cards/Callout.tsx), as boot brought them. */
-  const [cardsMet, setCardsMet] = useState<readonly string[] | null>(() => boot?.preferences.cardsMet ?? null);
+  const [cues, setCues] = useState<{ readonly closed: readonly string[]; readonly followed: readonly string[] } | null>(() => boot ? { closed: boot.preferences.cuesClosed, followed: boot.preferences.cuesFollowed } : null);
 
   /* ---------------------------------------------------------------------- reading ---- */
   /* How far the reader has read, as the document says; never lower than what was sent. */
@@ -619,7 +619,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
   useEffect(() => {
     if (boot) return undefined;
     let live = true;
-    void api.preferences().then((prefs) => { if (live) { setLayout(prefs.postbit); setCardsMet(prefs.cardsMet); } }, () => { /* the defaults stand */ });
+    void api.preferences().then((prefs) => { if (live) { setLayout(prefs.postbit); setCues({ closed: prefs.cuesClosed, followed: prefs.cuesFollowed }); } }, () => { /* the defaults stand */ });
     return () => { live = false; };
   }, [api, boot]);
 
@@ -1202,7 +1202,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
       <p className="kb-crumb"><Link to="/">Index</Link> › {crumbBoard && <><Link to={`/b/${crumbBoard.slug}`}>{crumbBoard.name}</Link> › </>}{summary.title}</p>
       <ActIndex.Provider value={index}>
         <ThreadCtx.Provider value={context}>
-          <CalloutProvider met={player.session.signedIn ? cardsMet : null}>
+          <CalloutProvider met={player.session.signedIn ? cues?.closed ?? null : null}>
           <LensProvider admin={admin} onCast={takeCast}>
             <ThreadHead pager={pager('top')} />
             <div className="kb-acts">

@@ -39,7 +39,7 @@ function useSeeded(scene: Scene, thread: string | null): boolean {
     let live = true;
     void storyWork((async () => {
       const fake = api as Fake;
-      for (const c of instance.cards) await api.meetCard(c.key);
+      for (const c of instance.cards) await api.closeCue(c.key);
       const session = await api.session();
       if (session.account === null) throw new Error('the story needs a signed-in player');
       /* The HUD's mask as the player loads it: the one chosen on this device, else the first that can act (player.tsx). */

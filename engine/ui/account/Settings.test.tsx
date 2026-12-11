@@ -307,19 +307,19 @@ describe('Settings, as board 11 draws it', () => {
     expect(tips).toBeChecked();
   });
 
-  test('"Show tips again" turns tips on and forgets the tips seen and the cards met; "Replay the HUD tour" forgets the tour alone', async () => {
+  test('"Show tips again" turns tips on and forgets the tips seen and the cues closed and followed; "Replay the HUD tour" forgets the tour alone', async () => {
     const w = world();
     for (const k of ['grid', 'tour-plate']) await w.fake.seeTip(k);
-    await w.fake.meetCard('whoops');
+    await w.fake.closeCue('whoops');
     await w.fake.skipTips();
     open(w.fake);
     const tips = await screen.findByRole('switch', { name: 'Tips' });
     expect(tips).not.toBeChecked();
     await userEvent.click(screen.getByRole('button', { name: 'Replay the HUD tour' }));
-    await waitFor(async () => expect(await w.fake.preferences()).toMatchObject({ tips: 'on', tipsSeen: ['grid'], cardsMet: ['whoops'] }));
+    await waitFor(async () => expect(await w.fake.preferences()).toMatchObject({ tips: 'on', tipsSeen: ['grid'], cuesClosed: ['whoops'] }));
     expect(tips).toBeChecked();
     await userEvent.click(screen.getByRole('button', { name: 'Show tips again' }));
-    await waitFor(async () => expect(await w.fake.preferences()).toMatchObject({ tips: 'on', tipsSeen: [], cardsMet: [] }));
+    await waitFor(async () => expect(await w.fake.preferences()).toMatchObject({ tips: 'on', tipsSeen: [], cuesClosed: [] }));
     await waitFor(() => expect(saveNote()).toHaveTextContent('Saved to your account.'));
     /* A spent button stays where it is: a keyboard player is not dropped to the page. */
     expect(screen.getByRole('button', { name: 'Show tips again' })).not.toHaveAttribute('aria-disabled', 'true');

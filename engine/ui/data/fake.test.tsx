@@ -1092,7 +1092,7 @@ describe('the account', () => {
   });
   test('preferences have defaults and are set whole or in part', async () => {
     const { fake } = world();
-    const glass = { smoke: 'full', contrast: 'standard', textSize: 100, tilt: 'off', effects: 'standard', gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80, cardsMet: [], alertsSeenAt: null, settlementSeen: null, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [], titlebarFrom: null, titlebarTo: null } as const;
+    const glass = { smoke: 'full', contrast: 'standard', textSize: 100, tilt: 'off', effects: 'standard', gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80, cuesClosed: [], cuesFollowed: [], alertsSeenAt: null, settlementSeen: null, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [], titlebarFrom: null, titlebarTo: null } as const;
     expect(await fake.preferences()).toEqual({ theme: 'default', mode: 'system', postbit: 'side', motion: 'system', ...glass });
     expect(await fake.setPreferences({ motion: 'reduce' })).toEqual({ ok: true, value: { theme: 'default', mode: 'system', postbit: 'side', motion: 'reduce', ...glass } });
     expect(await fake.setPreferences({ theme: 'Loud!' })).toEqual(refused('a theme is named in lowercase words joined by hyphens'));
@@ -1111,8 +1111,8 @@ describe('the account', () => {
   });
   test('the glass\'s three preferences are set and kept as the server keeps them, and refused in its words', async () => {
     const { fake } = world();
-    expect(await fake.setPreferences({ smoke: 'off' })).toEqual({ ok: true, value: { theme: 'default', mode: 'system', postbit: 'side', motion: 'system', smoke: 'off', contrast: 'standard', textSize: 100, tilt: 'off', effects: 'standard', gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80, cardsMet: [], alertsSeenAt: null, settlementSeen: null, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [], titlebarFrom: null, titlebarTo: null } });
-    expect(await fake.setPreferences({ contrast: 'high', textSize: 200 })).toEqual({ ok: true, value: { theme: 'default', mode: 'system', postbit: 'side', motion: 'system', smoke: 'off', contrast: 'high', textSize: 200, tilt: 'off', effects: 'standard', gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80, cardsMet: [], alertsSeenAt: null, settlementSeen: null, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [], titlebarFrom: null, titlebarTo: null } });
+    expect(await fake.setPreferences({ smoke: 'off' })).toEqual({ ok: true, value: { theme: 'default', mode: 'system', postbit: 'side', motion: 'system', smoke: 'off', contrast: 'standard', textSize: 100, tilt: 'off', effects: 'standard', gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80, cuesClosed: [], cuesFollowed: [], alertsSeenAt: null, settlementSeen: null, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [], titlebarFrom: null, titlebarTo: null } });
+    expect(await fake.setPreferences({ contrast: 'high', textSize: 200 })).toEqual({ ok: true, value: { theme: 'default', mode: 'system', postbit: 'side', motion: 'system', smoke: 'off', contrast: 'high', textSize: 200, tilt: 'off', effects: 'standard', gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80, cuesClosed: [], cuesFollowed: [], alertsSeenAt: null, settlementSeen: null, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [], titlebarFrom: null, titlebarTo: null } });
     /* A fresh read is what the next load sees. */
     expect(await fake.preferences()).toMatchObject({ smoke: 'off', contrast: 'high', textSize: 200 });
     expect(await fake.setPreferences({ smoke: 'thick' as never })).toEqual(refused('the smoke is full, low or off'));
@@ -1139,28 +1139,33 @@ describe('the account', () => {
     expect(must(await fake.setPreferences({ toasts: [] })).toasts).toEqual([]);
     expect(must(await fake.setPreferences({ toasts: null })).toasts).toBeNull();
   });
-  test('a card key may open with a digit, as the catalog and meet_card allow, but not with a hyphen', async () => {
+  test('a cue card key may open with a digit, as the catalog and close_cue allow, but not with a hyphen', async () => {
     const { fake } = world();
-    expect(must(await fake.meetCard('4d-chess')).cardsMet).toContain('4d-chess');
-    expect(await fake.meetCard('-chess')).toEqual(refused('a card is named in lowercase words joined by hyphens'));
+    expect(must(await fake.closeCue('4d-chess')).cuesClosed).toContain('4d-chess');
+    expect(must(await fake.followCue('4d-chess')).cuesFollowed).toContain('4d-chess');
+    expect(await fake.closeCue('-chess')).toEqual(refused('a card is named in lowercase words joined by hyphens'));
+    expect(await fake.followCue('-chess')).toEqual(refused('a card is named in lowercase words joined by hyphens'));
+    expect('meetCard' in fake).toBe(false);
   });
-  test('cards met are added once, refused past 64 or when malformed, and forgotten whole, setPreferences leaving them alone', async () => {
+  test('the cue lists are added once, refused past 64 or when malformed, and forgotten whole, setPreferences leaving them alone', async () => {
     const { fake } = world();
-    expect(must(await fake.meetCard('whoops')).cardsMet).toEqual(['whoops']);
-    expect(must(await fake.meetCard('whoops')).cardsMet).toEqual(['whoops']);
-    expect(must(await fake.meetCard('stick-around')).cardsMet).toEqual(['whoops', 'stick-around']);
-    expect(must(await fake.setPreferences({ smoke: 'low' })).cardsMet).toEqual(['whoops', 'stick-around']);
-    /* A stray cardsMet in a patch is ignored, as the server's set_preferences has no such parameter. */
-    expect(must(await fake.setPreferences({ cardsMet: ['sneaky'] } as never)).cardsMet).toEqual(['whoops', 'stick-around']);
-    expect(await fake.meetCard('Whoops')).toEqual(refused('a card is named in lowercase words joined by hyphens'));
-    for (let i = 2; i < 64; i++) must(await fake.meetCard(`card-${i}`));
-    expect(await fake.meetCard('one-too-many')).toEqual(refused('at most 64 cards are kept as met'));
-    expect(must(await fake.meetCard('whoops')).cardsMet).toHaveLength(64);
+    expect(must(await fake.closeCue('whoops')).cuesClosed).toEqual(['whoops']);
+    expect(must(await fake.closeCue('whoops')).cuesClosed).toEqual(['whoops']);
+    expect(must(await fake.followCue('stick-around')).cuesFollowed).toEqual(['stick-around']);
+    expect(must(await fake.setPreferences({ smoke: 'low' }))).toMatchObject({ cuesClosed: ['whoops'], cuesFollowed: ['stick-around'] });
+    /* A stray list in a patch is ignored, as the server's set_preferences has no such parameter. */
+    expect(must(await fake.setPreferences({ cuesClosed: ['sneaky'], cuesFollowed: ['sneaky'] } as never))).toMatchObject({ cuesClosed: ['whoops'], cuesFollowed: ['stick-around'] });
+    expect(await fake.closeCue('Whoops')).toEqual(refused('a card is named in lowercase words joined by hyphens'));
+    for (let i = 1; i < 64; i++) { must(await fake.closeCue(`card-${i}`)); must(await fake.followCue(`card-${i}`)); }
+    expect(await fake.closeCue('one-too-many')).toEqual(refused('at most 64 cues are kept as closed'));
+    expect(await fake.followCue('one-too-many')).toEqual(refused('at most 64 cues are kept as followed'));
+    expect(must(await fake.closeCue('whoops')).cuesClosed).toHaveLength(64);
     must(await fake.seeTip('grid'));
     must(await fake.skipTips());
-    /* restore_tips forgets every card and tip and turns tips on. */
-    expect(must(await fake.restoreTips())).toMatchObject({ cardsMet: [], tips: 'on', tipsSeen: [], titlebarFrom: null, titlebarTo: null });
-    expect((await fake.preferences()).cardsMet).toEqual([]);
+    /* restore_tips forgets every cue and tip and turns tips on. */
+    expect(must(await fake.restoreTips())).toMatchObject({ cuesClosed: [], cuesFollowed: [], tips: 'on', tipsSeen: [], titlebarFrom: null, titlebarTo: null });
+    expect((await fake.preferences()).cuesClosed).toEqual([]);
+    expect('cardsMet' in await fake.preferences()).toBe(false);
   });
   test('the tips: the welcome is seen once, a tip once, 64 at most, skipping and restoring and replaying undo each other', async () => {
     const { fake } = world();
@@ -1172,16 +1177,16 @@ describe('the account', () => {
     expect(must(await fake.seeTip('grid')).tipsSeen).toEqual(['grid']);
     expect(must(await fake.seeTip('grid')).tipsSeen).toEqual(['grid']);
     for (const k of ['tour-plate', 'tour-orbs', 'tour-hand']) must(await fake.seeTip(k));
-    must(await fake.meetCard('whoops'));
+    must(await fake.closeCue('whoops'));
     expect(must(await fake.setPreferences({ smoke: 'low' })).tipsSeen).toEqual(['grid', 'tour-plate', 'tour-orbs', 'tour-hand']);
     expect(must(await fake.skipTips())).toMatchObject({ tips: 'off', tipsSeen: ['grid', 'tour-plate', 'tour-orbs', 'tour-hand'] });
-    expect(must(await fake.replayTour())).toMatchObject({ tips: 'on', tipsSeen: ['grid'], cardsMet: ['whoops'] });
+    expect(must(await fake.replayTour())).toMatchObject({ tips: 'on', tipsSeen: ['grid'], cuesClosed: ['whoops'] });
     must(await fake.skipTips());
     /* resume_tips turns tips on and forgets nothing. */
     must(await fake.seeTip('ghost'));
-    expect(must(await fake.resumeTips())).toMatchObject({ tips: 'on', tipsSeen: ['grid', 'ghost'], cardsMet: ['whoops'] });
+    expect(must(await fake.resumeTips())).toMatchObject({ tips: 'on', tipsSeen: ['grid', 'ghost'], cuesClosed: ['whoops'] });
     must(await fake.skipTips());
-    expect(must(await fake.restoreTips())).toMatchObject({ welcomedAt: first, tips: 'on', tipsSeen: [], cardsMet: [] });
+    expect(must(await fake.restoreTips())).toMatchObject({ welcomedAt: first, tips: 'on', tipsSeen: [], cuesClosed: [] });
     for (const bad of ['Grid', '', '1up', 'a'.repeat(41), 'bad key']) expect(await fake.seeTip(bad)).toEqual(refused('a tip is named in lowercase words joined by hyphens'));
     for (let i = 0; i < 64; i++) must(await fake.seeTip(`tip-${i}`));
     expect(await fake.seeTip('one-too-many')).toEqual(refused('at most 64 tips are kept as seen'));

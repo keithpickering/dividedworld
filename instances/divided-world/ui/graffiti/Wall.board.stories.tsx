@@ -56,7 +56,7 @@ function useSeeded(thread: string | null, post: number): boolean {
     void storyWork((async () => {
       const fake = api as Fake;
       /* Every card met, so no callout hangs off a mark. */
-      for (const c of instance.cards) await api.meetCard(c.key);
+      for (const c of instance.cards) await api.closeCue(c.key);
       const acts = await api.acts(thread, 40, 46);
       const target = acts.find((a) => a.seq === post);
       const caster = acts.find((a) => a.seq === 45)?.character ?? null;

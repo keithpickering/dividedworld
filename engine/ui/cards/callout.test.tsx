@@ -1,7 +1,7 @@
 /**
  * The first-time callout (docs/plans/2026-10-31-marks-and-the-lens-design.md, section 5): the page's first mark of an unmet
  * kind whose card gives a `hint` carries one small bubble, out of the page's flow, with "Got it". Met is the account's own
- * (`Preferences.cardsMet`), written by `meetCard` and cleared by Settings' "Show tips again".
+ * (`Preferences.cuesClosed`), written by `closeCue` and cleared by Settings' "Show tips again".
  */
 import { readFileSync } from 'node:fs';
 import { act, screen, waitFor, within } from '@testing-library/react';
@@ -70,7 +70,7 @@ describe('the first-time callout', () => {
   test('is not shown for a met kind, a card without a hint, or a visitor', async () => {
     const w = world();
     w.play('k1', w.second); w.play('k3', w.third);
-    await w.fake.meetCard('k1');
+    await w.fake.closeCue('k1');
     open(w, hinted);
     await screen.findByRole('article', { name: /^Post 3 /u });
     await screen.findAllByRole('button', { name: /^Card 3, 1 play/u });
@@ -83,10 +83,10 @@ describe('the first-time callout', () => {
     expect(tips()).toHaveLength(0);
   });
 
-  test('"Got it" calls meetCard once and hides it at once; the next kind then shows', async () => {
+  test('"Got it" calls closeCue once and hides it at once; the next kind then shows', async () => {
     const w = world();
     w.play('k1', w.second); w.play('k2', w.third);
-    const meet = vi.spyOn(w.fake, 'meetCard');
+    const meet = vi.spyOn(w.fake, 'closeCue');
     open(w, hinted);
     await waitFor(() => expect(tips()).toHaveLength(1));
     await userEvent.click(screen.getByRole('button', { name: 'Got it' }));
@@ -97,10 +97,10 @@ describe('the first-time callout', () => {
     expect(meet).toHaveBeenCalledTimes(1);
   });
 
-  test('the effect\'s met() calls meetCard once and hides it, however often it is called', async () => {
+  test('the effect\'s met() calls closeCue once and hides it, however often it is called', async () => {
     const w = world();
     w.play('k1', w.second);
-    const meet = vi.spyOn(w.fake, 'meetCard');
+    const meet = vi.spyOn(w.fake, 'closeCue');
     open(w, [cardUi('k1', { hint: 'Do the first thing.', Effect: Uses }), ...hinted.slice(1)]);
     await waitFor(() => expect(tips()).toHaveLength(1));
     await userEvent.click(screen.getByTestId('use'));
@@ -112,7 +112,7 @@ describe('the first-time callout', () => {
   test('a write that fails leaves it hidden, and the account unmet, so the next read shows it again', async () => {
     const w = world();
     w.play('k1', w.second);
-    vi.spyOn(w.fake, 'meetCard').mockResolvedValue({ ok: false, error: 'no answer' });
+    vi.spyOn(w.fake, 'closeCue').mockResolvedValue({ ok: false, error: 'no answer' });
     const first = open(w, hinted);
     await waitFor(() => expect(tips()).toHaveLength(1));
     await userEvent.click(screen.getByRole('button', { name: 'Got it' }));
@@ -130,7 +130,7 @@ describe('the first-time callout', () => {
     const first = open(w, hinted);
     await waitFor(() => expect(tips()).toHaveLength(1));
     await userEvent.click(screen.getByRole('button', { name: 'Got it' }));
-    await waitFor(async () => expect(await w.fake.preferences()).toMatchObject({ cardsMet: ['k1'] }));
+    await waitFor(async () => expect(await w.fake.preferences()).toMatchObject({ cuesClosed: ['k1'] }));
     first.unmount();
     const second = open(w, hinted);
     await screen.findAllByRole('button', { name: /^Card 1, 1 play/u });
@@ -179,10 +179,10 @@ describe('the first-time callout', () => {
     expect(mark).toHaveFocus();
   });
 
-  test('met() for a card with no hint does not call meetCard', async () => {
+  test('met() for a card with no hint does not call closeCue', async () => {
     const w = world();
     w.play('k3', w.second);
-    const meet = vi.spyOn(w.fake, 'meetCard');
+    const meet = vi.spyOn(w.fake, 'closeCue');
     open(w, [...hinted.slice(0, 2), cardUi('k3', { Effect: Uses })]);
     await userEvent.click(await screen.findByTestId('use'));
     expect(meet).not.toHaveBeenCalled();

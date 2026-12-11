@@ -65,7 +65,7 @@ function useSeeded(thread: string | null, scene: Scene): { readonly ready: boole
     void storyWork((async () => {
       const fake = api as Fake;
       /* The first-time scene leaves every card unmet, so the character card's callout hangs from the postbit's mark. */
-      if (scene !== 'first') for (const c of instance.cards) await api.meetCard(c.key);
+      if (scene !== 'first') for (const c of instance.cards) await api.closeCue(c.key);
       const acts = await api.acts(thread, 41, 42);
       const target = acts.find((a) => a.seq === 41);
       const caster = acts.find((a) => a.seq === 42)?.character;
