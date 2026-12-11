@@ -201,6 +201,51 @@ describe('Settings on the glass\'s parts: what the faces say, and the phone\'s r
     }
   });
 
+  test('the sections\' row is watched for a change of size, and the current tab is brought in again when it comes (a turned phone, a late font); the watch ends with the screen', async () => {
+    const scrolled: ScrollToOptions[] = [];
+    const before = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTo');
+    Object.defineProperty(Element.prototype, 'scrollTo', { configurable: true, writable: true, value(o?: ScrollToOptions | number) { if (typeof o === 'object') scrolled.push(o); } });
+    const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const left = this.matches('nav.kb-settings-nav') ? 10 : this.hasAttribute('aria-current') ? 310 : 0;
+      return { left, right: left, top: 0, bottom: 0, x: left, y: 0, width: 0, height: 0, toJSON: () => ({}) } as DOMRect;
+    });
+    const dims = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(100);
+    const client = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(200);
+    const offset = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(100);
+    const at = vi.spyOn(HTMLElement.prototype, 'scrollLeft', 'get').mockReturnValue(0);
+    const watched: Element[] = [];
+    /* Each watch, with the elements it was asked to observe: only a watch on the row is called, as the browser would call it. */
+    const watches: Array<{ readonly cb: () => void; readonly on: Element[] }> = [];
+    const disconnected = vi.fn();
+    class Watcher {
+      private readonly mine: { readonly cb: () => void; readonly on: Element[] };
+      constructor(cb: () => void) { this.mine = { cb, on: [] }; watches.push(this.mine); }
+      observe(el: Element) { watched.push(el); this.mine.on.push(el); }
+      unobserve() {}
+      disconnect() { disconnected(); }
+    }
+    vi.stubGlobal('ResizeObserver', Watcher);
+    try {
+      open(world().fake, '/settings?section=sound');
+      await screen.findByRole('heading', { level: 2, name: 'Sound' });
+      const row = document.querySelector('nav.kb-settings-nav')!;
+      expect(watched).toContain(row);
+      /* The row did not scroll at mount, so nothing was placed; then it becomes one that does. */
+      expect(scrolled).toEqual([]);
+      dims.mockReturnValue(600);
+      act(() => { for (const w of watches) if (w.on.includes(row)) w.cb(); });
+      expect(scrolled.at(-1)).toEqual({ left: 250 });
+      cleanup();
+      /* Every watch made is ended with the screen. */
+      expect(watches.length).toBeGreaterThan(0);
+      expect(disconnected).toHaveBeenCalledTimes(watches.length);
+    } finally {
+      vi.unstubAllGlobals();
+      if (before) Object.defineProperty(Element.prototype, 'scrollTo', before); else delete (Element.prototype as { scrollTo?: unknown }).scrollTo;
+      for (const m of [rect, dims, client, offset, at]) m.mockRestore();
+    }
+  });
+
   test('where the settings could not be read, the section is a busy pane that says so plainly', async () => {
     const w = world();
     w.fake.preferences = () => Promise.reject(new Error('down'));

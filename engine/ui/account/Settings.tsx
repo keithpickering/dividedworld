@@ -156,13 +156,22 @@ function TipsRow({ on, change }: { readonly on: boolean; readonly change: (how: 
 /** The Settings board's frame: the heading, the sections' navigation, and the section. */
 function Frame({ section, children }: { readonly section: Section | null; readonly children: ReactNode }) {
   const rail = useRef<HTMLDivElement>(null);
-  /* Where the navigation is a row that scrolls sideways (the phone layout), the current section's tab is brought into the row, by the row alone: a scroll into view would move the page too. */
+  /* Where the navigation is a row that scrolls sideways (the phone layout), the current section's tab is brought into the row, by the row alone: a scroll into view would move the page too.
+     It is placed when the section changes and again whenever the row changes size (a turned phone, a font that arrives late), by a watch on the row that ends with the screen; no scroll listener. */
   useEffect(() => {
     const row = rail.current?.querySelector<HTMLElement>('nav');
-    const current = row?.querySelector<HTMLElement>('[aria-current]');
-    if (!row || !current || row.scrollWidth <= row.clientWidth + 1) return;
-    const at = current.getBoundingClientRect().left - row.getBoundingClientRect().left + row.scrollLeft;
-    row.scrollTo({ left: Math.max(0, at - (row.clientWidth - current.offsetWidth) / 2) });
+    if (!row) return undefined;
+    const place = () => {
+      const current = row.querySelector<HTMLElement>('[aria-current]');
+      if (!current || row.scrollWidth <= row.clientWidth + 1) return;
+      const at = current.getBoundingClientRect().left - row.getBoundingClientRect().left + row.scrollLeft;
+      row.scrollTo({ left: Math.max(0, at - (row.clientWidth - current.offsetWidth) / 2) });
+    };
+    place();
+    if (typeof ResizeObserver !== 'function') return undefined;
+    const watch = new ResizeObserver(place);
+    watch.observe(row);
+    return () => watch.disconnect();
   }, [section]);
   return (
     <div className="kb-acct kb-settings">
