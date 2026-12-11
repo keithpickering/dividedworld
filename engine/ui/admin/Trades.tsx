@@ -1,0 +1,122 @@
+/**
+ * The trades admin page, a glass page at /admin/trades (the Trading Post plan, Task 8; its design, sections 4 and 8), reached from the admin pages' strip. The open offers, newest first, as the
+ * public list shows them: what each gives, what it asks, when it was posted and when it ends, and never an account (an admin who needs the offerer's name has no use for it here: Close sends the
+ * items back to whoever posted the offer). Each has a Close, which asks once, in the row, before it closes: the offer's give side goes back to its offerer's hand and the offerer is alerted.
+ *
+ * Glass, plain and out of character ("The fiction may lie; the log never does"). An admin's alone: a player who opens it is told so and no offer is asked for.
+ */
+import { useCallback, useEffect, useState } from 'react';
+import { CalmRegion } from '../glass/Calm.tsx';
+import { ButtonRow, GlassButton } from '../glass/Button.tsx';
+import { PageHead } from '../glass/PageHead.tsx';
+import { RefusalLine } from '../glass/RefusalLine.tsx';
+import { useKayfa } from '../context.tsx';
+import type { Id, TradeCursor, TradeOffer } from '../data/api.ts';
+import { tradeWords } from '../log/lines.ts';
+import { shortTime } from '../postbit/dates.ts';
+import { AdminPages } from './AdminPages.tsx';
+import './trades.css';
+
+export function TradesScreen() {
+  const { api, instance, ui } = useKayfa();
+  const [admin, setAdmin] = useState<boolean | null>(null);
+  const [offers, setOffers] = useState<readonly TradeOffer[] | null>(null);
+  const [next, setNext] = useState<TradeCursor | null>(null);
+  const [failed, setFailed] = useState(false);
+  /* The offer Close is asking about, the offer being closed, the line a close ended with, and the refusal of the last try. */
+  const [asking, setAsking] = useState<Id | null>(null);
+  const [busy, setBusy] = useState<Id | null>(null);
+  const [said, setSaid] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<string | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    void api.isAdmin().then((a) => { if (live) setAdmin(a); }, () => { if (live) setAdmin(false); });
+    return () => { live = false; };
+  }, [api]);
+
+  /* `canFill` is off: every open offer is listed, whether or not any reader could fill it, in pages of the cursor's. */
+  const read = useCallback(async (before: TradeCursor | null) => {
+    try {
+      const page = await api.tradingPage('open', null, false, before);
+      setOffers((held) => [...(before === null ? [] : held ?? []), ...page.rows]);
+      setNext(page.next);
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    }
+  }, [api]);
+  useEffect(() => { if (admin) void read(null); }, [admin, read]);
+
+  const close = async (offer: Id) => {
+    if (busy !== null) return;
+    setBusy(offer);
+    setRefusal(null);
+    try {
+      const answer = await api.closeOfferAsAdmin(offer);
+      if (answer.ok) { setOffers((held) => (held ?? []).filter((o) => o.id !== offer)); setAsking(null); setSaid('Offer closed.'); } else setRefusal(answer.error);
+    } catch {
+      setRefusal('The offer could not be closed. Press the button to try again.');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  if (admin === null) return <div className="kb-trades" aria-busy="true" />;
+  if (!admin) {
+    return (
+      <div className="kb-trades">
+        <PageHead title="Trades" />
+        <CalmRegion as="p" className="kb-trades-lead">The trades page is for admins.</CalmRegion>
+      </div>
+    );
+  }
+
+  const { items, wanted } = tradeWords({ instance, ui });
+  const at = (iso: string): string => shortTime(iso, api.now());
+  return (
+    <div className="kb-trades">
+      <PageHead title="Trades" />
+      <CalmRegion as="p" className="kb-trades-lead">Every open offer on the Trading Post. Closing one sends what it gives back to the player who posted it.</CalmRegion>
+      <AdminPages current="trades" />
+      {said !== null && <CalmRegion as="p" role="status" className="kb-trades-note">{said}</CalmRegion>}
+      {failed && <CalmRegion as="p" className="kb-trades-note" role="alert">The offers could not be read. Reload the page to try again.</CalmRegion>}
+      {offers === null ? null : offers.length === 0 ? (
+        <CalmRegion as="p" className="kb-trades-note">No offers are open.</CalmRegion>
+      ) : (
+        <CalmRegion as="section" aria-label="Open offers" className="kb-trades-calm">
+          <table className="kb-trades-table" aria-label="Open offers">
+            <thead>
+              <tr><th scope="col">Gives</th><th scope="col">Asks</th><th scope="col">Posted</th><th scope="col">Ends</th><th scope="col"><span className="kb-visually-hidden">Close</span></th></tr>
+            </thead>
+            <tbody>
+              {offers.map((o) => (
+                <tr key={o.id}>
+                  <td><span className="kb-trades-col">Gives </span>{items(o.give)}</td>
+                  <td><span className="kb-trades-col">Asks </span>{wanted(o.want)}</td>
+                  <td><span className="kb-trades-col">Posted </span>{at(o.postedAt)}</td>
+                  <td><span className="kb-trades-col">Ends </span>{at(o.endsAt)}</td>
+                  <td className="kb-trades-act">
+                    {asking === o.id ? (
+                      <div role="group" aria-label="Close this offer?">
+                        <p className="kb-trades-ask">Close this offer? Its items go back to the player who posted it, and they are told. It cannot be reopened.</p>
+                        {refusal !== null && <RefusalLine className="kb-trades-failure">{refusal}</RefusalLine>}
+                        <ButtonRow>
+                          <GlassButton size="s" kind="primary" busy={busy === o.id} onClick={() => void close(o.id)}>Close it</GlassButton>
+                          <GlassButton size="s" onClick={() => { setAsking(null); setRefusal(null); }}>Keep it open</GlassButton>
+                        </ButtonRow>
+                      </div>
+                    ) : (
+                      <GlassButton size="s" onClick={() => { setAsking(o.id); setRefusal(null); setSaid(null); }}>Close</GlassButton>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {next !== null && <ButtonRow><GlassButton size="s" onClick={() => void read(next)}>Show more offers</GlassButton></ButtonRow>}
+        </CalmRegion>
+      )}
+    </div>
+  );
+}

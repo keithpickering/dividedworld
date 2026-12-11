@@ -1788,7 +1788,9 @@ export interface CardEvent {
    * live face-down back it moved is one whose `act` is the back's set play, and that back shows no `returned` row when it ends. A `renamedIn` row (no `act`) adds a copy to the new key, one
    * per copy moved. A `withdrawn` row's `price` is its refund, in hundredths, one row per copy. The hand fold: `renamedIn` +1; `renamedOut` and `withdrawn` -1 only when `act` is null (a back's play already took it).
    */
-  readonly kind: 'bought' | 'played' | 'pulled' | 'caught' | 'returned' | 'found' | 'renamedOut' | 'renamedIn' | 'withdrawn' | 'given';
+  readonly kind: 'bought' | 'played' | 'pulled' | 'caught' | 'returned' | 'found' | 'renamedOut' | 'renamedIn' | 'withdrawn' | 'given'
+    /** The Trading Post's escrow and exchange rows (`offer` names the trade): a card set aside, given in a trade, taken out of escrow and received. The server leaves them out of `log_page`'s cards source, since the trades source says each; a page that carried one has no line from it. */
+    | 'escrowed' | 'traded_out' | 'unescrowed' | 'traded_in';
   /** The play's Act, or the spring for a caught card; null for a purchase and a pulled card. */
   readonly act: Id | null;
   /** The pack a pulled card came from; absent on any other row. */

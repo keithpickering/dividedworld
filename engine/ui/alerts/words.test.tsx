@@ -737,3 +737,18 @@ describe('a settlement that paid only crowd pay', () => {
     expect(said(row({ kind: 'settlement', sub: '5', count: 0, thread: null }), ctx([], { newestSettlement: '5' })).detail).toBe('Crowd pay came in.');
   });
 });
+
+describe('the Trading Post\'s alerts', () => {
+  /* Account-level: no character and no Act, so nothing here names anyone, and each opens the Mine tab. */
+  const mine = [{ text: 'Open the Trading Post', to: '/trading?tab=mine' }];
+  const r = (kind: 'tradeTaken' | 'tradeExpired' | 'tradeClosed') => row({ kind, act: null, thread: null });
+  test('a taken offer says so, and nothing about who took it', () => {
+    expect(said(r('tradeTaken'), ctx())).toEqual({ line: 'Your trade offer was taken.', detail: '', ways: mine, who: 'All yours' });
+  });
+  test('an expired offer says its items are back in the hand', () => {
+    expect(said(r('tradeExpired'), ctx())).toEqual({ line: 'Your trade offer expired; its items are back in your hand.', detail: '', ways: mine, who: 'All yours' });
+  });
+  test('an offer an admin closed says so, and that its items are back in the hand', () => {
+    expect(said(r('tradeClosed'), ctx())).toEqual({ line: 'An admin closed your trade offer; its items are back in your hand.', detail: '', ways: mine, who: 'All yours' });
+  });
+});

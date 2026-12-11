@@ -74,6 +74,7 @@ const screens: GlassScreens = {
   machine: lazyScreen(() => import('../../engine/ui/admin/Machine.tsx').then((m) => ({ default: m.MachineScreen }))),
   trophies: lazyScreen(() => import('../../engine/ui/admin/Trophies.tsx').then((m) => ({ default: m.TrophiesScreen }))),
   jobs: lazyScreen(() => import('../../engine/ui/admin/Jobs.tsx').then((m) => ({ default: m.JobsScreen }))),
+  trades: lazyScreen(() => import('../../engine/ui/admin/Trades.tsx').then((m) => ({ default: m.TradesScreen }))),
   wardrobe: lazyScreen(() => import('../../engine/ui/wardrobe/Wardrobe.tsx').then((m) => ({ default: m.Wardrobe }))),
   log: lazyScreen(() => import('../../engine/ui/log/Log.tsx').then((m) => ({ default: m.LogScreen }))),
   settlement: lazyScreen(() => import('../../engine/ui/log/Settlement.tsx').then((m) => ({ default: m.SettlementScreen }))),

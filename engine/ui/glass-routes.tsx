@@ -34,6 +34,7 @@ import type { ReportsScreen } from './admin/Reports.tsx';
 import type { MachineScreen } from './admin/Machine.tsx';
 import type { TrophiesScreen } from './admin/Trophies.tsx';
 import type { JobsScreen } from './admin/Jobs.tsx';
+import type { TradesScreen } from './admin/Trades.tsx';
 import type { Wardrobe } from './wardrobe/Wardrobe.tsx';
 import type { LogScreen } from './log/Log.tsx';
 import type { SettlementScreen } from './log/Settlement.tsx';
@@ -68,6 +69,7 @@ export interface GlassScreens {
   readonly machine: GlassScreen<Props<typeof MachineScreen>>;
   readonly trophies: GlassScreen<Props<typeof TrophiesScreen>>;
   readonly jobs: GlassScreen<Props<typeof JobsScreen>>;
+  readonly trades: GlassScreen<Props<typeof TradesScreen>>;
   readonly wardrobe: GlassScreen<Props<typeof Wardrobe>>;
   readonly log: GlassScreen<Props<typeof LogScreen>>;
   readonly settlement: GlassScreen<Props<typeof SettlementScreen>>;
@@ -100,6 +102,7 @@ export function glassRoutes(env: GlassEnv, s: GlassScreens, extras: GlassExtras 
   const MachineC = s.machine.Component;
   const TrophiesC = s.trophies.Component;
   const JobsC = s.jobs.Component;
+  const TradesC = s.trades.Component;
   const WardrobeC = s.wardrobe.Component;
   const LogC = s.log.Component;
   const SettlementC = s.settlement.Component;
@@ -133,6 +136,7 @@ export function glassRoutes(env: GlassEnv, s: GlassScreens, extras: GlassExtras 
     { path: '/admin/machine', ...chunk(s.machine), render: () => <MachineC /> },
     { path: '/admin/trophies', ...chunk(s.trophies), render: () => <TrophiesC /> },
     { path: '/admin/jobs', ...chunk(s.jobs), render: () => <JobsC /> },
+    { path: '/admin/trades', ...chunk(s.trades), render: () => <TradesC /> },
     { path: '/wardrobe', ...chunk(s.wardrobe), render: () => <WardrobeC /> },
     { path: '/log', load: loadLogDoc, key: logKey, render: (_, doc) => <LogC doc={doc as Props<typeof LogScreen>['doc']} /> },
     { path: '/log/settlement', load: loadLogDoc, key: logKey, render: (_, doc) => <SettlementC doc={doc as Props<typeof SettlementScreen>['doc']} /> },

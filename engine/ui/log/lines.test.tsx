@@ -2464,3 +2464,50 @@ describe('a name that closes a sentence', () => {
     expect(endingSentence('Baseball Cap')).toBe('Baseball Cap.');
   });
 });
+
+describe('the Trading Post\'s lines', () => {
+  /* Whoops! is a card of the test instance; the gear and the pack are this test's own. */
+  const w: Words = {
+    ...words,
+    instance: { ...testInstance, gear: [{ key: 'cap', name: 'Baseball Cap', rarity: 'common' }] } as unknown as Words['instance'],
+    ui: { ...words.ui, packs: { starter: { name: 'Starter Pack', art: {} } } as unknown as Words['ui']['packs'] },
+  };
+  const card = (n: number) => ({ item: 'card', card: 'whoops', n }) as const;
+  const gear = (n: number) => ({ item: 'gear', gear: 'cap', n }) as const;
+  const pack = { item: 'pack', kind: 'starter', month: '2026-11', n: 1 } as const;
+  const at = '2026-11-21T10:00:00.000Z';
+  const text = (r: { details: readonly unknown[] }) => r.details.map((d) => (typeof d === 'string' ? d : (d as { text: string }).text)).join('');
+  const lines = (trades: NonNullable<Log['trades']>, tab: string | null = null) => logRows(data({ log: { ...empty, trades }, mine: [char('p', 'Pipewrench', 'face')] }), w, 600, tab).filter((r) => r.kind === 'trade');
+  const base = { offer: 'o1', at, gave: null, got: null, want: null, endsAt: null } as const;
+  const one = (row: Parameters<typeof lines>[0][number]) => text(lines([row])[0]!);
+
+  test('a posted offer says what was set aside, what it asks and when it ends', () => {
+    expect(one({ ...base, event: 'posted', gave: [card(12)], want: [{ group: { item: 'card', alignment: 'sweet' }, n: 3 }, { exact: { item: 'gear', gear: 'cap' }, n: 1 }], endsAt: '2026-11-28T10:00:00.000Z' }))
+      .toBe('You posted a trade offer: Whoops! ×12 set aside, for any 3 Sweet cards and Baseball Cap. It expires Nov 28.');
+  });
+  test('a taken offer says what went out and what came in, and never who took it', () => {
+    expect(one({ ...base, event: 'taken', gave: [card(1), pack], got: [gear(2), card(1)] })).toBe('Your trade offer was taken: Whoops! and Starter Pack (Nov 2026) out; Baseball Cap ×2 and Whoops! in.');
+  });
+  test('an offer the player took says what went out and what came in', () => {
+    expect(one({ ...base, event: 'took', gave: [gear(2)], got: [card(12)] })).toBe('You took a trade offer: Baseball Cap ×2 out; Whoops! ×12 in.');
+  });
+  test('a withdrawn, an expired and an admin-closed offer each say what is back in the hand', () => {
+    const back = { ...base, got: [card(2), pack] };
+    expect(one({ ...back, event: 'withdrawn' })).toBe('You withdrew a trade offer: Whoops! ×2 and Starter Pack (Nov 2026) back in your hand.');
+    expect(one({ ...back, event: 'expired' })).toBe('Your trade offer expired: Whoops! ×2 and Starter Pack (Nov 2026) back in your hand.');
+    expect(one({ ...back, event: 'closed' })).toBe('An admin closed your trade offer: Whoops! ×2 and Starter Pack (Nov 2026) back in your hand.');
+  });
+  test('a line moves no Aura, is the account\'s and so is in every tab, and is in the log\'s order by its time', () => {
+    const [row] = lines([{ ...base, event: 'withdrawn', got: [card(1)] }], 'p');
+    expect(row).toMatchObject({ key: 'trade:o1:withdrawn', kind: 'trade', at, aura: 0, wallet: null, characters: [] });
+    const rows = logRows(data({ log: { ...empty, trades: [{ ...base, event: 'posted', gave: [card(1)], want: [], endsAt: at }, { ...base, event: 'taken', at: '2026-11-22T10:00:00.000Z', gave: [card(1)], got: [gear(1)] }] }, mine: [char('p', 'Pipewrench', 'face')] }), w, 600, null);
+    expect(rows.map((r) => r.key)).toEqual(['trade:o1:taken', 'trade:o1:posted']);
+  });
+  test('a log with no trades source has no trade lines', () => {
+    expect(logRows(data({}), w, 600, null).filter((r) => r.kind === 'trade')).toEqual([]);
+  });
+  test('a card ledger row of a trade kind is no line of its own: the trade is its own source', () => {
+    const ledger = (['escrowed', 'traded_out', 'unescrowed', 'traded_in'] as const).map((kind) => ({ card: 'whoops', kind, act: null, price: 0, at }) as unknown as Log['cards'][number]);
+    expect(logRows(data({ log: { ...empty, cards: ledger }, mine: [char('p', 'Pipewrench', 'face')] }), w, 600, null)).toEqual([]);
+  });
+});
