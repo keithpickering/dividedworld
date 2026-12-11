@@ -342,6 +342,7 @@ describe('the banner: the board\'s own', () => {
     expect(screen.getByRole('main')).toHaveTextContent('page');
   });
   test('the logo\'s accessible name is the site name, and each word of it is its own element (a theme may color every second word)', () => {
+    window.history.replaceState(null, '', '/b/general');
     setup();
     const logo = within(screen.getByRole('banner')).getByRole('link', { name: 'Divided World' });
     expect(logo).toHaveClass('kb-logo');
@@ -349,6 +350,28 @@ describe('the banner: the board\'s own', () => {
     /* Each word carries its own text for the fill a theme lays over it (frame.css, .kb-logo-word::after). */
     expect([...logo.children].map((c) => c.getAttribute('data-kb-text'))).toEqual(['Divided', 'World']);
     expect(logo.textContent).toBe('Divided World');
+  });
+  test('at / the logo is the name as text, with the same class and words, since a link there would go nowhere (#1569)', () => {
+    for (const address of ['/', '/?theme=midnight']) {
+      window.history.replaceState(null, '', address);
+      const { unmount } = setup();
+      const banner = screen.getByRole('banner');
+      expect(within(banner).queryByRole('link', { name: 'Divided World' }), address).toBeNull();
+      const logo = banner.querySelector('.kb-logo')!;
+      expect(logo.tagName, address).toBe('SPAN');
+      expect([...logo.children].map((c) => c.getAttribute('data-kb-text')), address).toEqual(['Divided', 'World']);
+      unmount();
+    }
+  });
+  test('pressing the logo moves home, where it is text, and focus is on the page as after any move', async () => {
+    window.history.replaceState(null, '', '/b/general');
+    setup();
+    const link = within(screen.getByRole('banner')).getByRole('link', { name: 'Divided World' });
+    link.focus();
+    await userEvent.click(link);
+    await waitFor(() => expect(window.location.pathname).toBe('/'));
+    expect(within(screen.getByRole('banner')).queryByRole('link', { name: 'Divided World' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('main'));
   });
   test('each nav link carries its aria-hidden icon and keeps its name', async () => {
     setup();

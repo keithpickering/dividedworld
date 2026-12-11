@@ -134,9 +134,12 @@ export function Frame({ children }: { readonly children: ReactNode }) {
           <Toolbar />
           <Wobble />
           <header className="kb-banner" data-kb-jolt="" data-kb-toy={toy && toyReady ? '' : undefined}>
-            {/* The name and, under it, the tagline: the masthead (frame.css, .kb-masthead). */}
+            {/* The name and, under it, the tagline: the masthead (frame.css, .kb-masthead). The name links home, except at home, where a link
+                would go nowhere and drop the address's theme (#1569): there it is the same words as text, styled by the same class. */}
             <div className="kb-masthead">
-              <Link to="/" className="kb-logo">{logoWords(ui.copy.siteName)}</Link>
+              {path === '/'
+                ? <span className="kb-logo">{logoWords(ui.copy.siteName)}</span>
+                : <Link to="/" className="kb-logo">{logoWords(ui.copy.siteName)}</Link>}
               <span className="kb-tagline">{ui.copy.siteTagline}</span>
             </div>
             <div className="kb-banner-side">
