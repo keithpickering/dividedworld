@@ -26,16 +26,15 @@
  *   character may play a card on a post more than once.
  * - **Overreaction on #6**, D-Guy's skull, scored as Hype and counted under its local key (`x-1f480`), with two Feelin' Fabs (a stack that
  *   glows: D-Guy's, and Snuckles's "I get it!", each hearted) and a Steel Chair.
- * - **Laugh Track on #4**, Chadluminum cueing the studio audience at "Steamboat Willie is a classic", the line Snuckles means sincerely.
- * - **THIS on #8**, D-Guy pointing at "I think I fixed it" with nothing after the THIS, to an eye roll and a light bulb: the setup for Serious
- *   Deer's AI accusation on #9.
  * - **Below the Fold on #9**, the thread's small play.
  * - **It's Curtains and Steel Chair x3 on #10**, Snuckles's exit. D-Guy hangs a red curtain over it, so a visitor opens it
  *   to a drumroll and a ta-da, and the post's effects start only then: Hotel Mario, Chadluminum and Serious Deer, who argued all thread, unite
  *   against him. The first two throw folding chairs and the third a fire extinguisher, the rarest thing the card throws. What a throw is gets
  *   rolled from its play's id (./steel-chair/objects.ts), so these three plays name their ids, each picked from a scan for the roll it gives.
  *
- * #7, Serious Deer's note on the pillow shading, wears nothing: one plain post among the loud ones, and not every card in the deck is shown.
+ * #4, Snuckles's sincere defense of Steamboat Willie, #7, Serious Deer's note on the pillow shading, and #8, Snuckles's "fix", wear nothing:
+ * plain posts among the loud ones, so the cues on the Whoops! and the Autocorrects read without one between them, and not every card in the
+ * deck is shown.
  *
  * The wash is shapes (./front-door/marks.ts, wash passes across bands) turned into the card's own strokes with a fixed seed, so every visitor
  * sees the same hand-drawn passes; move one by changing a number. The wash's `aspect` is post #3's body, width over height, as measured on a
@@ -102,7 +101,6 @@ export const frontDoor: FrontDoorUi = Object.freeze({
       by: 'snuckles',
       body: 'I don\'t understand. Is that good or bad? Steamboat Willie is a classic.',
       reactions: Object.freeze({ laughing: 1 }),
-      plays: Object.freeze([Object.freeze({ card: 'laugh-track', by: 'chadluminum', config: Object.freeze({ cues: Object.freeze([Object.freeze({ phrase: 'Steamboat Willie is a classic', sound: 'laugh' })]) }) })]),
     }),
     Object.freeze({
       by: 'hotelmario',
@@ -134,7 +132,6 @@ export const frontDoor: FrontDoorUi = Object.freeze({
       by: 'snuckles',
       body: `What's shading?\n\nEDIT: ok I looked it up. I think I fixed it.\n\n[img]${sheetShadow}[/img]`,
       reactions: Object.freeze({ facepalm: 2 }),
-      plays: Object.freeze([Object.freeze({ card: 'this', by: 'dguy', config: Object.freeze({ phrase: 'I think I fixed it', words: '' }), reactions: Object.freeze({ 'eye-roll': 1, 'light-bulb': 1 }) })]),
     }),
     Object.freeze({
       by: 'deer',
