@@ -89,6 +89,8 @@ import { Toasts } from '../alerts/Toasts.tsx';
 import { useAlertFeed } from '../alerts/useAlertFeed.ts';
 import { HUD_CLASS } from '../glass/place.ts';
 import { Seam } from '../glass/Seam.tsx';
+import { Pane } from '../glass/Pane.tsx';
+import { Tag } from '../glass/Tag.tsx';
 import { Smoke, useSurfaceStyle } from '../glass/Smoke.tsx';
 import { holdSmoke } from '../glass/smoke-hold.ts';
 import { pageEscape } from '../glass/keys.ts';
@@ -186,10 +188,10 @@ export function Hud() {
   }, [done]);
   /* Hidden from the online lists (My characters' switch): a tag in plain words, beside the class on the Main board and the mask on the phone. */
   const hiddenMark = hud?.presenceHidden ? (
-    <span className="kb-hud-hidden kb-glass-skew-tag">
+    <Tag tone="outline" className="kb-hud-hidden">
       <span aria-hidden="true">Hidden</span>
       <span className="kb-visually-hidden">hidden from online lists</span>
-    </span>
+    </Tag>
   ) : null;
   /* Whether the hand is open and which card is armed are the Frame's (cards/play.tsx): a post's own buttons read them too. */
   const play = usePlay();
@@ -637,7 +639,6 @@ export function Hud() {
   const armedName = !wide && armed !== null ? instance.cards.find((c) => c.key === armed)?.name ?? armed : null;
   const handName = armedName !== null ? `${playing ? 'Playing' : 'Armed'} · ${armedName}, press to put it back` : `Hand, ${held} ${held === 1 ? 'postcard' : 'postcards'}${sealedWord}${handOpen ? ', open' : ''}`;
   const className = hud ? instance.classes.find((c) => c.key === hud.class)?.name ?? hud.class : null;
-  const classTagStyle = hud ? { '--kb-hud-class-fill': `var(--kb-glass-class-${hud.class}-fill)`, '--kb-hud-class-ink': `var(--kb-glass-class-${hud.class}-ink)` } as CSSProperties : undefined;
   const tabVars = tab ? { '--tab-a': `${tab[0]}px`, '--tab-b': `${tab[1]}px`, '--tab-c': `${tab[2]}px`, '--tab-d': `${tab[3]}px` } as CSSProperties : undefined;
   const hot = tab && across > 0 ? Math.min(Math.max((tab[1] + tab[2]) / 2 / across, 0), 1) : 0.5;
   const seam = tab ? `0,${TAB + 6} ${tab[0]},${TAB + 6} ${tab[1]},6 ${tab[2]},6 ${tab[3]},${TAB + 6} 10000,${TAB + 6}` : `0,${TAB + 6} 10000,${TAB + 6}`;
@@ -646,7 +647,7 @@ export function Hud() {
     <>
       {signedIn && modal && <div className="kb-hand-backdrop" aria-hidden="true" onPointerDown={dismiss} onContextMenu={ignoreAside} onAuxClick={ignoreAside} />}
       {signedIn && (
-        <div ref={drawer} id={drawerId} className="kb-glass kb-hand-drawer" role="dialog" {...(modal ? { 'aria-modal': true } : {})} aria-label="Your hand" tabIndex={-1} onKeyDown={trapTab} hidden={!handOpen && !drawerLeaving} {...(drawerLeaving && !handOpen ? { inert: true, 'aria-hidden': true, 'data-kb-exiting': '' } : {})} style={{ ...handCalm, '--kb-hand-lift-ms': feel ? `${feel.enter}ms` : '0ms', '--kb-hand-lift-ease': feel?.ease ?? 'ease' } as CSSProperties}>
+        <Pane ref={drawer} id={drawerId} solid cut="none" className="kb-glass kb-hand-drawer" role="dialog" {...(modal ? { 'aria-modal': true } : {})} aria-label="Your hand" tabIndex={-1} onKeyDown={trapTab} hidden={!handOpen && !drawerLeaving} {...(drawerLeaving && !handOpen ? { inert: true, 'aria-hidden': true, 'data-kb-exiting': '' } : {})} style={{ ...handCalm, '--kb-hand-lift-ms': feel ? `${feel.enter}ms` : '0ms', '--kb-hand-lift-ease': feel?.ease ?? 'ease' } as CSSProperties}>
           <Smoke surface="hand" loop>
             <Hand
               held={player.cards} faces={faces} vendingHref={GLASS_NAV.vending}
@@ -662,7 +663,7 @@ export function Hud() {
               onClose={() => { setHandOpen(false); handButton.current?.focus(); }}
             />
           </Smoke>
-        </div>
+        </Pane>
       )}
       {signedIn && peeked && (
         <div className="kb-hand-peek" aria-hidden="true" style={{ '--kb-fan-z': 1 } as CSSProperties}>
@@ -676,7 +677,7 @@ export function Hud() {
         <div className="kb-glass kb-hud-glass" style={hudCalm}>
           <Smoke surface="hud" holder="kb-hud-ground kb-glass-hud-tab" loop>
             <Seam points={seam} hot={hot} parked className="kb-hud-seam" />
-            <div className="kb-hud-bar">
+            <div className="kb-hud-bar" data-kb-parked="">
               <CalmRegion calm={wide} ref={plate} inert={modal || undefined} className={`kb-hud-plate${!signedIn ? ' kb-hud-plate--door' : ''}${!signedIn || (player.loaded && hud) ? ' kb-hud-plate--cast' : ''}`}>
                 <div className="kb-hud-plate-in">
                   {!signedIn ? (
@@ -713,13 +714,11 @@ export function Hud() {
                         <span className="kb-hud-class-line">
                           {/* The class tag opens the Turn (a change of class) where the character may Turn now and has no Turn waiting (My characters changes, withdraws or announces a waiting one); otherwise it is a plain tag. A Turn from here is posted in the thread being read (`at`), or in one the player picks. Its name starts with the class it shows, so a voice command that reads the tag finds it. */}
                           {hud.retiredAt === null && hud.debutedAt !== null && hud.pendingTurn === null && hud.turnOpensAt === null ? (
-                            <button ref={turnButton} type="button" className="kb-hud-class kb-glass-skew-tag" style={classTagStyle} aria-label={`${className}: Turn ${hud.name}`} onClick={() => setTurning(true)}>
-                              {className}
+                            <button ref={turnButton} type="button" className="kb-hud-turn kb-glass-lit" aria-label={`${className}: Turn ${hud.name}`} onClick={() => setTurning(true)}>
+                              <Tag tone={{ class: hud.class }} className="kb-hud-class">{className}</Tag>
                             </button>
                           ) : (
-                            <span className="kb-hud-class kb-glass-skew-tag" style={classTagStyle}>
-                              {className}
-                            </span>
+                            <Tag tone={{ class: hud.class }} className="kb-hud-class">{className}</Tag>
                           )}
                           {hud.classShownAt !== null ? (
                             <span ref={revealedLine} tabIndex={-1} className="kb-hud-secret"><SecretLock open />Revealed</span>
@@ -761,7 +760,8 @@ export function Hud() {
                       to={GLASS_NAV.log}
                       source={orbsWait.source}
                       data-kb-pending={orbsWait.pending ? '' : undefined}
-                      className="kb-hud-orbs"
+                      className="kb-hud-orbs kb-glass-lit"
+                      data-kb-tone="ready"
                     >
                       {orbsWait.pending && <span className="kb-hud-wait"><Spinner /></span>}
                       <span className="kb-visually-hidden">My log: </span>
@@ -810,7 +810,7 @@ export function Hud() {
                     to={GLASS_NAV.alerts}
                     source={alertsWait.source}
                     data-kb-pending={alertsWait.pending ? '' : undefined}
-                    className="kb-hud-alerts kb-glass-skew"
+                    className="kb-hud-alerts kb-glass-skew kb-glass-lit"
                     inert={modal || undefined}
                     data-kb-held={handOpen ? '' : undefined}
                     aria-busy={alertsWait.pending || undefined}
@@ -828,7 +828,7 @@ export function Hud() {
                   <div className="kb-hud-actions">
                     <button
                       type="button"
-                      className="kb-hud-menu kb-glass-skew"
+                      className="kb-hud-menu kb-glass-skew kb-glass-lit"
                       aria-keyshortcuts="Escape"
                       inert={modal || undefined}
                       data-kb-pending={menuWait.pending ? '' : undefined}
@@ -848,7 +848,8 @@ export function Hud() {
                     <button
                       ref={handButton}
                       type="button"
-                      className="kb-hud-hand kb-glass-skew"
+                      className="kb-hud-hand kb-glass-skew kb-glass-lit"
+                      data-kb-tone="salty"
                       {...(armedName === null ? { 'aria-expanded': handOpen, 'aria-controls': drawerId } : {})}
                       aria-label={handName}
                       data-kb-armed={armedName !== null ? 'true' : undefined}

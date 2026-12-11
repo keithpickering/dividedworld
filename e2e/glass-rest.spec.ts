@@ -20,6 +20,8 @@ test.use({ bypassCSP: true, reducedMotion: 'reduce', deviceScaleFactor: 1 });
 const REST_PENDING: ReadonlySet<string> = new Set<string>([
   'Strategy Guide',
   'Welcome',
+  /* The HUD's own parts are converted (Task 8); what still blurs on this screen is the developer persona's picture, `.kb-updates-ava` (engine/ui/updates/persona.css), which Task 6 converts. */
+  'The HUD, signed out',
   'Settings',
   'Settings › The board',
   'The React picker, from a post',
@@ -164,6 +166,49 @@ for (const [label, viewport] of SIZES) {
     await page.waitForTimeout(1500);
     await read('the opening', '.kb-opening .kb-glass-button');
     expect(judged, 'there are buttons to judge').toBeGreaterThan(3);
+    expect(wrong).toEqual([]);
+  });
+}
+
+/*
+ * The HUD's and the hand's glass buttons (the glass screens plan, Task 8, from step 2a's "Between 2a and 2b": the hand's Vending Machine link and the front door's Sign in and Register were
+ * listed as possibly standing over art). Measured as the machine's are, with `document.elementsFromPoint` at each control's center and four inset corners, at 1440 and on a phone: the front
+ * door's two buttons stand over the HUD's own ground (the bar, `.kb-hud-ground`) and the board page behind it, the phone sheet's Close and Vending Machine link stand over the sheet's pane,
+ * so none of them stands over art (`[data-kb-art]`, a card, a post's picture) and none carries `data-kb-over`. The test names the four, so a control that moved onto art is judged here.
+ */
+const HUD_SCREENS = ['The HUD, signed out', 'The hand, open', "The HUD, on the Main board's moment"] as const;
+for (const [label, viewport] of SIZES) {
+  test(`at ${label} the HUD's and the hand's glass buttons stand over a pane or the HUD's ground, never art, and carry no data-kb-over`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize(viewport);
+    const seen = new Set<string>();
+    const wrong: string[] = [];
+    for (const name of HUD_SCREENS) {
+      await open(page, PAGES.find((p) => p.name === name)!);
+      const facts = await page.evaluate(([sel, art]) => [...document.querySelectorAll<HTMLElement>(sel!)].map((el) => {
+        const r = el.getBoundingClientRect();
+        if (r.width < 2 || r.height < 2 || r.bottom < 0 || r.top > innerHeight || getComputedStyle(el).visibility === 'hidden') return null;
+        const under = new Set<string>();
+        const stands = new Set<string>();
+        for (const [a, b] of [[0.5, 0.5], [0.1, 0.15], [0.9, 0.15], [0.1, 0.85], [0.9, 0.85]] as const) {
+          const stack = document.elementsFromPoint(r.x + r.width * a, r.y + r.height * b);
+          const at = stack.indexOf(el);
+          if (at < 0) continue;
+          for (const e of stack.slice(at + 1)) {
+            if (e.matches(art!)) under.add(e.localName);
+            if (e.matches('.kb-glass-pane, .kb-hud-ground, .kb-hud-bar')) stands.add(e.matches('.kb-glass-pane') ? 'a pane' : "the HUD's ground");
+          }
+        }
+        return { who: (el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 30), over: el.hasAttribute('data-kb-over'), art: under.size > 0, stands: [...stands] };
+      }), ['.kb-hud .kb-glass-button, .kb-hand-drawer .kb-glass-button', '[data-kb-art], .kb-postcard, .kb-pack, .kb-opening-stage, .kb-opening-card'] as const);
+      for (const f of facts) {
+        if (f === null) continue;
+        seen.add(f.who);
+        if (f.art) wrong.push(`${name}: "${f.who}" stands over art`);
+        if (f.over) wrong.push(`${name}: "${f.who}" says data-kb-over though it stands over ${f.stands.join(' and ') || 'no art'}`);
+      }
+    }
+    for (const name of viewport.width === 390 ? ['Close the hand', 'Vending Machine', 'Sign in'] : ['Sign in']) expect([...seen], `the test judged "${name}"`).toContain(name);
     expect(wrong).toEqual([]);
   });
 }

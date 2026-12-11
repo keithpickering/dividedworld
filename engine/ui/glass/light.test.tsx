@@ -7,7 +7,7 @@
 import { cleanup, render } from '@testing-library/react';
 import { useCallback, useState } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { createLight, LIT_SELECTOR, useLight, type LightWindow } from './light.ts';
+import { createLight, LIT_SELECTOR, PARKED, useLight, type LightWindow } from './light.ts';
 
 /** A stand-in window: listeners and frames counted, a clock the test turns, and media the test sets. */
 function standIn(media: { hover: boolean; reduce: boolean; io?: boolean } = { hover: true, reduce: false }) {
@@ -266,6 +266,33 @@ describe('the light', () => {
     arrive(s);
     expect(row.style.getPropertyValue('--kb-light-x')).toBe('');
     row.remove();
+  });
+
+  test('a lit control inside a parked region (`data-kb-parked`) is never written, and one beside it still is', () => {
+    const s = standIn();
+    const light = createLight(s.win);
+    light.register(boxed(0, 0), vi.fn());
+    const bar = boxed(0, 500, 800, 100);
+    bar.setAttribute('data-kb-parked', '');
+    const inside = boxed(300, 520, 80, 30);
+    inside.className = 'kb-glass-lit';
+    const hit = document.createElement('span');
+    inside.append(hit);
+    bar.append(inside);
+    const beside = boxed(300, 200, 80, 30);
+    beside.className = 'kb-glass-lit';
+    document.body.append(bar, beside);
+    s.move(310, 530, hit);
+    arrive(s);
+    expect(inside.style.getPropertyValue('--kb-light-x')).toBe('');
+    expect(inside.style.getPropertyValue('--kb-light-y')).toBe('');
+    expect(bar.style.getPropertyValue('--kb-light-x')).toBe('');
+    s.move(310, 210, beside);
+    arrive(s);
+    expect(beside.style.getPropertyValue('--kb-light-x')).toBe('10px');
+    expect(PARKED).toBe('[data-kb-parked]');
+    bar.remove();
+    beside.remove();
   });
 
   test('a lit control that has left the document is dropped, not written', () => {

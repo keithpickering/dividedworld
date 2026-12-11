@@ -5,6 +5,7 @@
  * hand button's words say what is armed there), and the Phone board's tests below hold it to it.
  * The Frame here is the real one over a fake API, as Frame.test.tsx draws it.
  */
+import { readFileSync } from 'node:fs';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -219,23 +220,6 @@ function OpenCompose() {
   return <button type="button" onClick={() => play.openCompose('stick-around', target)}>Open compose</button>;
 }
 
-describe('the hand\'s drawer on the glass\'s parts (the glass screens plan, Task 8)', () => {
-  test('the drawer is a Pane, solid, uncut and live to the light, and its Close and its Vending Machine link are GlassButtons', async () => {
-    setup();
-    await userEvent.click(await handButton());
-    const dialog = screen.getByRole('dialog', { name: 'Your hand' });
-    expect(dialog).toHaveClass('kb-glass-pane');
-    expect(dialog).toHaveAttribute('data-kb-pane', 'pane');
-    expect(dialog).toHaveAttribute('data-kb-cut', 'none');
-    expect(dialog).toHaveAttribute('data-kb-solid');
-    expect(dialog.querySelector(':scope > .kb-glass-pane-face')).not.toBeNull();
-    expect(dialog.querySelector(':scope > .kb-glass-pane-edge')).not.toBeNull();
-    const close = within(dialog).getByRole('button', { name: 'Close the hand' });
-    expect(close).toHaveClass('kb-glass-button', 'kb-hand-close');
-    expect(within(dialog).getByRole('link', { name: 'Vending Machine' })).toHaveClass('kb-glass-button');
-  });
-});
-
 describe('the peek while a compose is open', () => {
   test('says Playing · post #N while one is open, and Armed · pick a post after Esc', async () => {
     setup(<OpenCompose />);
@@ -417,6 +401,28 @@ describe('the hand on the Phone board', () => {
   const WHOOPS = /^Whoops!, /u;
   /* A press with no pointer, as a keyboard or a reader makes it: it acts on the card whether or not it is in the middle. */
   const activate = (el: HTMLElement) => fireEvent.click(el, { detail: 0 });
+
+  test('the drawer is a Pane, solid, uncut and live to the light, and its Close and its Vending Machine link are GlassButtons', async () => {
+    phone();
+    setup();
+    await userEvent.click(await handButton());
+    const dialog = screen.getByRole('dialog', { name: 'Your hand' });
+    expect(dialog).toHaveClass('kb-glass-pane');
+    expect(dialog).toHaveAttribute('data-kb-pane', 'pane');
+    expect(dialog).toHaveAttribute('data-kb-cut', 'none');
+    expect(dialog).toHaveAttribute('data-kb-solid');
+    expect(dialog.querySelector(':scope > .kb-glass-pane-face')).not.toBeNull();
+    expect(dialog.querySelector(':scope > .kb-glass-pane-edge')).not.toBeNull();
+    const close = within(dialog).getByRole('button', { name: 'Close the hand' });
+    expect(close).toHaveClass('kb-glass-button', 'kb-hand-close');
+    expect(within(dialog).getByRole('link', { name: 'Vending Machine' })).toHaveClass('kb-glass-button');
+  });
+
+  test('the drawer is a Pane, whose own class would lift its desk rule over `[hidden]`, so the hidden rule names the pane too (a closed drawer shows no fan)', () => {
+    const css = readFileSync('engine/ui/frame/frame.css', 'utf8');
+    expect(css).toMatch(/\.kb-hand-drawer\.kb-glass-pane\[hidden\]\s*\{\s*display:\s*none;/u);
+    expect(css).toMatch(/\.kb-hand-drawer\.kb-glass-pane\s*\{\s*position:\s*fixed;/u);
+  });
 
   test('is a modal dialog: named Your hand, aria-modal, the HUD marked, and the backdrop there', async () => {
     phone();

@@ -58,6 +58,7 @@ import { PackArt } from '../vending/PackArt.tsx';
 import { PackOpening } from '../vending/PackOpening.tsx';
 import { packSize } from '../vending/machine-words.ts';
 import { Layers } from '../glass/layer.tsx';
+import { Pane } from '../glass/Pane.tsx';
 import { useBoard } from '../glass/useBoard.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { Postcard, cardLabel } from './Postcard.tsx';
@@ -446,12 +447,12 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
     <>
       <div className="kb-hand-bar">
         <h2 className="kb-hand-head kb-glass-display">Hand <CalmRegion as="span" className="kb-hand-head-count kb-num">· {count}</CalmRegion></h2>
-        <button type="button" className="kb-hand-close" aria-label="Close the hand" onClick={onClose}>
+        <GlassButton size="s" className="kb-hand-close" aria-label="Close the hand" onClick={onClose}>
           <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16"><path d="M3 3 L13 13 M13 3 L3 13" /></svg>
-        </button>
+        </GlassButton>
       </div>
       {shown === 0 ? (
-        <CalmRegion as="p" className="kb-hand-empty">No postcards in your hand. The Vending Machine sells them.</CalmRegion>
+        <Pane as="p" solid cut="none" className="kb-hand-empty">No postcards in your hand. The Vending Machine sells them.</Pane>
       ) : (
         <ul
           className="kb-hand-cards"

@@ -205,7 +205,7 @@ describe('the toolbar\'s stacking, read from the stylesheets', () => {
   });
 
   test('the toolbar is under the hand\'s layers: the backdrop, the peek and the drawer on both boards', () => {
-    for (const selector of ['.kb-hand-backdrop', '.kb-hand-peek', ':where(:root:not([data-kb-layout=\'phone\'])) .kb-hand-drawer', ':where(:root[data-kb-layout=\'phone\']) .kb-hand-drawer']) {
+    for (const selector of ['.kb-hand-backdrop', '.kb-hand-peek', ':where(:root:not([data-kb-layout=\'phone\'])) .kb-hand-drawer.kb-glass-pane', ':where(:root[data-kb-layout=\'phone\']) .kb-hand-drawer.kb-glass-pane']) {
       expect(tb(), selector).toBeLessThan(zOf(frame, selector));
     }
   });
@@ -1446,7 +1446,7 @@ describe('the HUD opens the Reveal, and says when a class is public', () => {
     /* A Turn waiting, announced or not, is My characters' to show: the opener is gone from the HUD. */
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Face: Turn Pipewrench' })).toBeNull());
     /* The tag stays, as a plain tag. */
-    const plain = screen.getByText('Face', { selector: 'span.kb-hud-class' }).closest('.kb-glass-tag')!;
+    const plain = screen.getByText('Face', { selector: '.kb-hud-class > .kb-glass-upright' }).closest('.kb-glass-tag')!;
     expect(plain).toHaveAttribute('data-kb-tone', 'class');
     expect(plain.closest('button')).toBeNull();
     /* The opener unmounted with the Turn: focus is on the HUD's mask picker, a persistent control, not on the body and not on the status line (a live region that empties). */
