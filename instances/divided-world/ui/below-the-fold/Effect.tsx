@@ -43,6 +43,12 @@ function FoldedWords({ show, followed, moment, fold, children }: EffectProps & {
   const seen = useRef(shown);
   const followed1 = useRef(false);
   const slam = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /* Effects load lazily, so a reader may press the bar (or open it from the Lens) before this mounts. A fold starts shut for the reader and only their press opens it, so
+   * mounting open outside a moment means that press already happened: follow the cue once, with no sound and no jolt (the sounds answer a press seen here; the mount is not one). */
+  useEffect(() => {
+    if (shown && moment === null && !followed1.current) { followed1.current = true; followed(); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- mount only
+  }, []);
   useEffect(() => {
     if (seen.current === shown) return;
     seen.current = shown;

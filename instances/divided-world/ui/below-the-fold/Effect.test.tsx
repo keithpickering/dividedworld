@@ -102,6 +102,21 @@ describe('Below the Fold', () => {
     expect(followed).not.toHaveBeenCalled();
   });
 
+  test('mounted already open (the reader pressed the bar before the effect loaded) follows the cue once, plays and jolts nothing, and a later press follows nothing more', () => {
+    const toggle = vi.fn();
+    const { followed, rerender, props } = setup({ fold: { open: true, toggle, moves: false } });
+    expect(followed).toHaveBeenCalledTimes(1);
+    expect(played).toEqual([]);
+    expect(jolt).not.toHaveBeenCalled();
+    rerender(<BelowTheFoldEffect {...props} fold={{ open: false, toggle, moves: false }} />);
+    expect(followed).toHaveBeenCalledTimes(1);
+  });
+
+  test('mounted already open in a moment follows nothing', () => {
+    const { followed } = setup({ moment: { at: 1 }, fold: { open: true, toggle: vi.fn(), moves: false } });
+    expect(followed).not.toHaveBeenCalled();
+  });
+
   test('clears its view when it goes', () => {
     const { show, unmount } = setup(folded());
     unmount();
