@@ -35,13 +35,14 @@ describe('inViewOf', () => {
 class FakeObserver {
   static all: FakeObserver[] = [];
   readonly watched = new Set<Element>();
+  readonly everWatched = new Set<Element>();
   disconnected = false;
   constructor(readonly callback: IntersectionObserverCallback, readonly options?: IntersectionObserverInit) { FakeObserver.all.push(this); }
-  observe(el: Element) { this.watched.add(el); }
+  observe(el: Element) { this.watched.add(el); this.everWatched.add(el); }
   unobserve(el: Element) { this.watched.delete(el); }
   disconnect() { this.disconnected = true; this.watched.clear(); }
-  see(el: Element, visible: number, height: number) {
-    this.callback([{ target: el, isIntersecting: visible > 0, intersectionRect: { height: visible }, boundingClientRect: { height }, rootBounds: { height: 900 } } as unknown as IntersectionObserverEntry], this as unknown as IntersectionObserver);
+  see(el: Element, visible: number, height: number, rootBounds: { height: number } | null = { height: 900 }) {
+    this.callback([{ target: el, isIntersecting: visible > 0, intersectionRect: { height: visible }, boundingClientRect: { height }, rootBounds } as unknown as IntersectionObserverEntry], this as unknown as IntersectionObserver);
   }
 }
 
@@ -92,6 +93,50 @@ describe('the one view watcher', () => {
     vi.stubGlobal('IntersectionObserver', undefined);
     const p = page();
     expect(() => p.watch(el(), () => {})()).not.toThrow();
+  });
+});
+
+describe('the strip a sticky bar covers at the window\'s top', () => {
+  const root = document.documentElement;
+  afterEach(() => { root.style.removeProperty('scroll-padding-top'); });
+
+  test('is left out of the observer\'s viewport: a negative top root margin from the root\'s scroll-padding-top', () => {
+    root.style.setProperty('scroll-padding-top', '56px');
+    page().watch(el(), () => {});
+    expect(FakeObserver.all[0]!.options?.rootMargin).toBe('-56px 0px 0px 0px');
+  });
+  test('no scroll-padding-top leaves the viewport whole', () => {
+    page().watch(el(), () => {});
+    expect(FakeObserver.all[0]!.options?.rootMargin).toBe('0px 0px 0px 0px');
+  });
+  test('the half-window part of the rule uses the window less that strip', () => {
+    root.style.setProperty('scroll-padding-top', '56px');
+    vi.stubGlobal('innerHeight', 900);
+    const heard: boolean[] = [];
+    const a = el();
+    page().watch(a, (v) => heard.push(v));
+    FakeObserver.all[0]!.see(a, 422, 3000, null);
+    FakeObserver.all[0]!.see(a, 421, 3000, null);
+    expect(heard).toEqual([true, false]);
+  });
+  test('a resize that changes the strip makes the observer again with the new margin, watching the same elements; one that does not leaves it', () => {
+    root.style.setProperty('scroll-padding-top', '56px');
+    const a = el();
+    const heard: boolean[] = [];
+    const mine = () => FakeObserver.all.filter((o) => o.everWatched.has(a));
+    const off = page().watch(a, (v) => heard.push(v));
+    window.dispatchEvent(new Event('resize'));
+    expect(mine()).toHaveLength(1);
+    root.style.setProperty('scroll-padding-top', '26px');
+    window.dispatchEvent(new Event('resize'));
+    expect(mine()).toHaveLength(2);
+    expect(mine()[0]!.disconnected).toBe(true);
+    expect(mine()[1]!.options?.rootMargin).toBe('-26px 0px 0px 0px');
+    expect([...mine()[1]!.watched]).toEqual([a]);
+    off();
+    expect(mine()[1]!.disconnected).toBe(true);
+    window.dispatchEvent(new Event('resize'));
+    expect(mine()).toHaveLength(2);
   });
 });
 

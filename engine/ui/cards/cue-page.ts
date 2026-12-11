@@ -8,6 +8,9 @@
  *     `subscribeLive` wakes a mark when that answer may have changed, which is only a read, a close, a follow or a hide, never a scroll.
  *   - `watch(el, report)`: the one IntersectionObserver of the page. Only a live mark's post's content area is watched; the observer is made with the
  *     first and let go with the last. Its thresholds are fine (a percent), so a post taller than the window is judged at half the window.
+ *     Its viewport is the window less the strip a sticky bar covers at the top, which the page declares as the root's `scroll-padding-top` (frame.css,
+ *     read as clear.ts reads it): a post hidden under the bar is not in view. A resize can change the bar's height (a phone's narrower bar), so the
+ *     observer is made again on a resize that changes the strip, and watches the same elements.
  */
 import { createCueStore, type CueHandlers, type CueMemory, type CueStore } from './cues.ts';
 
@@ -21,6 +24,12 @@ interface Seen {
   readonly intersectionRect: { readonly height: number };
   readonly boundingClientRect: { readonly height: number };
   readonly rootBounds: { readonly height: number } | null;
+}
+
+/** The strip of the window's top a sticky bar covers, px: the root's `scroll-padding-top`, which is where the page says its fixed chrome ends. */
+function coveredTop(): number {
+  const n = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop);
+  return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
 /** Whether an observation counts as in view: at least half the area's height, or half the window's, whichever is less. */
@@ -61,17 +70,36 @@ export function createCuePage(handlers: CueHandlers): CuePage {
   const reports = new Map<Element, Set<(inView: boolean) => void>>();
   /* What the observer last judged of each element, for a mark that joins after it did (the browser reports an element once, when it is first observed). */
   const judged = new Map<Element, boolean>();
-  const observe = (): IntersectionObserver | null => {
-    if (observer !== null) return observer;
-    if (typeof IntersectionObserver === 'undefined') return null;
-    observer = new IntersectionObserver((entries) => {
+  /* The strip the observer was made with; the observer's own rootBounds already leave it out, and this covers an entry that carries none. */
+  let covered = 0;
+  const release = () => {
+    window.removeEventListener('resize', onResize);
+    observer?.disconnect();
+    observer = null;
+  };
+  const make = (): IntersectionObserver => {
+    covered = coveredTop();
+    const io = new IntersectionObserver((entries) => {
       for (const e of entries) {
-        const inView = inViewOf(e, window.innerHeight);
+        const inView = inViewOf(e, window.innerHeight - covered);
         judged.set(e.target, inView);
         for (const r of [...(reports.get(e.target) ?? [])]) r(inView);
       }
-    }, { threshold: [...THRESHOLDS] });
-    return observer;
+    }, { rootMargin: `${covered > 0 ? '-' : ''}${covered}px 0px 0px 0px`, threshold: [...THRESHOLDS] });
+    window.addEventListener('resize', onResize);
+    return (observer = io);
+  };
+  /* A resize that changes the strip: a fresh observer for the same elements (it reports each once, which re-judges them). */
+  function onResize() {
+    if (observer === null || coveredTop() === covered) return;
+    release();
+    const io = make();
+    for (const el of reports.keys()) io.observe(el);
+  }
+  const observe = (): IntersectionObserver | null => {
+    if (observer !== null) return observer;
+    if (typeof IntersectionObserver === 'undefined') return null;
+    return make();
   };
 
   return {
@@ -95,8 +123,8 @@ export function createCuePage(handlers: CueHandlers): CuePage {
         if (!mine?.delete(report) || mine.size > 0) return;
         reports.delete(el);
         judged.delete(el);
-        io.unobserve(el);
-        if (reports.size === 0) { io.disconnect(); observer = null; }
+        observer?.unobserve(el);
+        if (reports.size === 0) release();
       };
     },
   };
