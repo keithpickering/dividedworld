@@ -523,7 +523,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     seq: seqOfHash(loc.hash),
   });
   const [loadKey, setLoadKey] = useState(0);
-  /* The card kinds this account has met (the first-time callout, cards/Callout.tsx), as boot brought them. */
+  /* The cards whose cue this account closed or followed (cards/cues.ts), as boot brought them. */
   const [cues, setCues] = useState<{ readonly closed: readonly string[]; readonly followed: readonly string[] } | null>(() => boot ? { closed: boot.preferences.cuesClosed, followed: boot.preferences.cuesFollowed } : null);
 
   /* ---------------------------------------------------------------------- reading ---- */
