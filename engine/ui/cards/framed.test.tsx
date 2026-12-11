@@ -253,13 +253,91 @@ describe('watchFramed internals', () => {
   test('a report of several targets records all of them before measuring any', () => {
     const a = makeEl({ top: 100, bottom: 500 });
     const b = makeEl({ top: 100, bottom: 500 });
-    const seen: boolean[] = [];
-    let bSeen = false;
-    watch(a, () => { seen.push(bSeen); });
-    watch(b, () => { bSeen = true; });
+    const bObservedWhenAChanged: boolean[] = [];
+    watch(a, () => { bObservedWhenAChanged.push(FakeRO.instances.some((r) => r.observed.has(b))); });
+    watch(b, vi.fn());
     report([a, true], [b, true]);
-    // When a is measured, b's intersection is already recorded: b has a resize observer.
-    expect(FakeRO.instances.filter((r) => r.observed.has(b))).toHaveLength(1);
-    expect(seen).toEqual([false]);
+    // Read inside a's onChange: b's intersection must already be recorded then (it has a resize observer).
+    expect(bObservedWhenAChanged).toEqual([true]);
+  });
+
+  test('a second watch on an already-reported area gets one immediate answer', () => {
+    const area = makeEl({ top: 100, bottom: 500 });
+    const first = vi.fn();
+    const second = vi.fn();
+    watch(area, first);
+    report([area, true]);
+    watch(area, second);
+    expect(second.mock.calls).toEqual([[true]]);
+    expect(first.mock.calls).toEqual([[true]]);
+    expect(FakeIO.instances).toHaveLength(1);
+  });
+
+  test('stopping the first of two watches on one area leaves the second updating and the area observed', () => {
+    const box = { top: 100, bottom: 500 };
+    const area = makeEl(box);
+    const first = vi.fn();
+    const second = vi.fn();
+    const stopFirst = watch(area, first);
+    watch(area, second);
+    report([area, true]);
+    stopFirst();
+    expect(FakeIO.instances[0]!.observed.has(area)).toBe(true);
+    box.top = 900; box.bottom = 1300;
+    window.dispatchEvent(new Event('scroll'));
+    drain();
+    expect(first.mock.calls).toEqual([[true]]);
+    expect(second.mock.calls).toEqual([[true], [false]]);
+  });
+
+  test('stopping both watches on one area unobserves it', () => {
+    const area = makeEl({ top: 100, bottom: 500 });
+    const other = makeEl({ top: 100, bottom: 500 });
+    const stop1 = watch(area, vi.fn());
+    const stop2 = watch(area, vi.fn());
+    watch(other, vi.fn());
+    report([area, true]);
+    const io = FakeIO.instances[0]!;
+    stop1();
+    expect(io.observed.has(area)).toBe(true);
+    stop2();
+    expect(io.observed.has(area)).toBe(false);
+    expect(io.observed.has(other)).toBe(true);
+  });
+
+  test('stopping a watch whose area intersects disconnects its resize observer', () => {
+    const area = makeEl({ top: 100, bottom: 500 });
+    const stop = watch(area, vi.fn());
+    report([area, true]);
+    const ro = FakeRO.instances.find((r) => r.observed.has(area))!;
+    expect(ro.disconnected).toBe(false);
+    stop();
+    expect(ro.disconnected).toBe(true);
+    expect(ro.observed.has(area)).toBe(false);
+  });
+
+  test('after the last watch stops, a change of the HUD height calls nothing and measures nothing', async () => {
+    const area = makeEl({ top: 100, bottom: 500 });
+    const rect = vi.spyOn(area, 'getBoundingClientRect');
+    const mutationDisconnect = vi.spyOn(MutationObserver.prototype, 'disconnect');
+    const onChange = vi.fn();
+    const stop = watch(area, onChange);
+    report([area, true]);
+    expect(onChange.mock.calls).toEqual([[true]]);
+    expect(mutationDisconnect).not.toHaveBeenCalled();
+    stop();
+    // The HUD listener was the root watch's only listener, so releasing it drops that watch.
+    expect(mutationDisconnect).toHaveBeenCalledTimes(1);
+    mutationDisconnect.mockRestore();
+    rect.mockClear();
+    try {
+      document.documentElement.style.setProperty('--kb-hud-measured', '300px');
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(onChange.mock.calls).toEqual([[true]]);
+      expect(rect).not.toHaveBeenCalled();
+    } finally {
+      document.documentElement.style.removeProperty('--kb-hud-measured');
+    }
   });
 });
