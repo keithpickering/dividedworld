@@ -174,7 +174,9 @@ export function TurnDialog({ character, face, standing, nextSettlement, onClose,
               {names}
             </fieldset>
           ) : (
-            <div className="kb-turn-loud">
+            <div className="kb-turn-loud-row">
+              {/* The group's legend is not drawn (Choice), and this heading is: the same words, which the group is already named by. */}
+              <p className="kb-turn-loud-head" aria-hidden="true">How loud</p>
               <Choice
                 label="How loud"
                 value={loudness}

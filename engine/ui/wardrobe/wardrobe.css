@@ -57,7 +57,7 @@
   container-type: inline-size;
   width: var(--kb-wardrobe-stage);
   aspect-ratio: 1 / var(--kb-tallness);
-  border: 1px solid var(--kb-glass-text-2);
+  border: var(--kb-glass-line-edge) solid var(--kb-glass-text-2);
   background: var(--kb-glass-card);
   touch-action: none;
   user-select: none;
@@ -74,14 +74,14 @@
 .kb-wardrobe-reach {
   position: absolute;
   inset: calc(var(--kb-reach) * -100cqw);
-  border: 1px dashed var(--kb-glass-text-2);
+  border: var(--kb-glass-line-edge) dashed var(--kb-glass-text-2);
   pointer-events: none;
 }
 
 .kb-wardrobe-sel {
   position: absolute;
   box-sizing: border-box;
-  outline: 2px dashed var(--kb-glass-ready);
+  outline: var(--kb-glass-line-frame) dashed var(--kb-glass-ready);
   outline-offset: 4px;
   pointer-events: none;
 }
@@ -96,7 +96,7 @@
   height: 16px;
   box-sizing: border-box;
   background: var(--kb-glass-ready);
-  border: 2px solid var(--kb-glass-ink-ready);
+  border: var(--kb-glass-line-frame) solid var(--kb-glass-ink-ready);
   pointer-events: auto;
 }
 
@@ -121,8 +121,6 @@
   flex-direction: column;
   gap: var(--kb-glass-space-s);
   padding: var(--kb-glass-space-m);
-  border: 1px solid var(--kb-glass-text-2);
-  background: var(--kb-glass-panel);
 }
 
 .kb-wardrobe-label {
@@ -141,51 +139,10 @@
   color: var(--kb-glass-text);
 }
 
-.kb-wardrobe-worn {
-  display: flex;
-  flex-direction: column;
-  gap: var(--kb-glass-space-xs);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.kb-wardrobe-worn button,
-.kb-wardrobe-ctl {
-  min-height: 44px;
-  padding: 0 var(--kb-glass-space-xs);
-  border: 1px solid var(--kb-glass-text-2);
-  background: var(--kb-glass-field);
-  color: var(--kb-glass-text-hi);
-  font: inherit;
-  font-weight: var(--kb-glass-weight-strong);
-  cursor: pointer;
-  text-align: start;
-}
-
-.kb-wardrobe-worn button[aria-pressed='true'] {
-  border-color: var(--kb-glass-ready);
-  box-shadow: inset 0 0 0 2px var(--kb-glass-ready);
-}
-
-.kb-wardrobe-layer {
-  color: var(--kb-glass-text-2);
-}
-
 .kb-wardrobe-controls {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: var(--kb-glass-space-xs);
-}
-
-.kb-wardrobe-ctl {
-  text-align: center;
-}
-
-.kb-wardrobe-ctl:disabled,
-.kb-wardrobe-ctl[aria-disabled='true'] {
-  opacity: 0.55;
-  cursor: default;
 }
 
 .kb-wardrobe-wide { grid-column: span 2; }
@@ -204,7 +161,7 @@
   width: 120px;
   height: 120px;
   overflow: hidden;
-  border: 1px solid var(--kb-glass-text-2);
+  border: var(--kb-glass-line-edge) solid var(--kb-glass-text-2);
   background: var(--kb-glass-card);
 }
 
@@ -238,19 +195,30 @@
   gap: var(--kb-glass-space-xs);
   min-height: 178px;
   padding: var(--kb-glass-space-s);
-  border: 1px solid var(--kb-glass-text-2);
-  background: var(--kb-glass-panel);
+  border: var(--kb-glass-line-edge) solid var(--kb-glass-text-2);
+  background: var(--kb-glass-control);
   cursor: grab;
 }
 
+/* The chosen piece is a cyan frame: never a fill, never a glow (the design's section 8). */
 .kb-wardrobe-card[data-kb-chosen] {
-  border-color: var(--kb-glass-ready);
-  box-shadow: inset 0 0 20px var(--kb-glass-panel-strong);
+  box-shadow: inset 0 0 0 var(--kb-glass-line-frame) var(--kb-glass-neon);
 }
 
 .kb-wardrobe-card:focus-within {
-  outline: 2px solid var(--kb-glass-neon-text);
+  outline: var(--kb-glass-focus);
   outline-offset: 2px;
+}
+
+/* A card lights as a whole (`kb-glass-lit`, parts.css), and its words follow the lit ink where it is lit by the pointer or a press; the art stands over the lit fill. */
+@media (hover: hover) {
+  .kb-wardrobe-card.kb-glass-lit:hover :is(.kb-wardrobe-rarity, .kb-wardrobe-name, .kb-wardrobe-worn-line) {
+    color: inherit;
+  }
+}
+
+.kb-wardrobe-card.kb-glass-lit:active :is(.kb-wardrobe-rarity, .kb-wardrobe-name, .kb-wardrobe-worn-line) {
+  color: inherit;
 }
 
 .kb-wardrobe-art img {
@@ -331,18 +299,18 @@
   min-width: 44px;
   min-height: 44px;
   padding: var(--kb-glass-space-2xs);
-  border: 1px solid var(--kb-glass-text-2);
+  border: var(--kb-glass-line-edge) solid var(--kb-glass-text-2);
   background: var(--kb-glass-field);
   cursor: pointer;
 }
 
+/* The chosen view is a cyan frame, as a chosen piece is. */
 .kb-wardrobe-face[data-kb-chosen] {
-  border-color: var(--kb-glass-ready);
-  box-shadow: inset 0 0 0 2px var(--kb-glass-ready);
+  box-shadow: inset 0 0 0 var(--kb-glass-line-frame) var(--kb-glass-neon);
 }
 
 .kb-wardrobe-face:focus-within {
-  outline: 2px solid var(--kb-glass-neon-text);
+  outline: var(--kb-glass-focus);
   outline-offset: 2px;
 }
 

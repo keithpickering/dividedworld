@@ -410,6 +410,10 @@ export const OBJECTS = {
  * @type {ReadonlyArray<{ file: string, selector: string, property: string, why: string }>}
  */
 export const COMPUTED = [
+  { file: 'engine/ui/wardrobe/wardrobe.css', selector: '.kb-wardrobe-room', property: 'padding', why: 'the room around the stage is the instance\'s reach times the stage\'s width, a share of a drawn stage that no step names (the owner, 2026-12-04)' },
+  { file: 'engine/ui/characters/characters.css', selector: '.kb-class-name', property: 'font-size', why: 'a class\'s name is fitted to its card\'s width and steps down from the heading role, a size no role names (the owner, 2026-12-04)' },
+  { file: 'engine/ui/characters/characters.css', selector: '.kb-class-name', property: 'line-height', why: 'the name\'s line is the heading role\'s size whatever size the name steps down to, which no leading names (the owner, 2026-12-04)' },
+  { file: 'engine/ui/characters/characters.css', selector: ":where(:root[data-kb-text-size]:not([data-kb-text-size='100'])) .kb-class-cards[data-kb-overflow] > legend", property: 'padding-block', why: 'the legend is padded to the arrows\' height, worked out from the arrow\'s and the legend\'s text sizes, which no step names (the owner, 2026-12-04)' },
 ];
 
 /* The steps' own values, to name the nearest to a literal. They follow the plan's tokens (glass.json) and only help a reader: a literal fails whatever they say. */

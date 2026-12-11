@@ -105,7 +105,7 @@ const manifest: BoardManifest = {
     /* The pip style, the profile's own, chosen here. */
     { id: 'panel-pip', role: 'combobox', name: 'Pip style', within: 'panel', origin: 'panel', box: 'height' },
     /* The Turn that opens later, in the neon's text on a dashed edge; its name is the screen's own. */
-    { id: 'panel-turn', role: 'button', name: 'TURN · OPENS NOV 29', buildName: 'Turn Pipewrench', within: 'panel', box: 'none' },
+    { id: 'panel-turn', role: 'button', name: 'TURN · OPENS NOV 29', buildName: 'Turn Pipewrench', within: 'panel', box: 'none', buildType: { family: 'Barlow Condensed' } },
     { id: 'panel-cooldown', role: 'text', name: 'A character can Turn once every 30 days. Pipewrench last Turned at the Oct 30 settlement.', buildName: 'A character can Turn once every 21 days. Pipewrench last Turned at the Oct 30 settlement.', within: 'panel', box: 'none' },
     /* Two GlassButtons (48px; the board's are 56px), compared across. */
     { id: 'panel-avatar', role: 'link', name: 'Change avatar', buildName: 'Edit profile', within: 'panel', box: 'none' },
@@ -145,4 +145,26 @@ const LOCKUP: Moves = {
   title: { y: -7, color: TEXT_HI },
 };
 
-export default withMoves(withMoves(manifest, SCALES), LOCKUP);
+/**
+ * The glass's screens (docs/plans/2026-12-03-glass-screens-plan.md, Task 3; docs/plans/2026-12-03-glass-language-design.md sections 8 and 9). Each move below is the distance of this board's landmark from the build's, measured
+ * with the roster on the parts, and is added to the shift a landmark already has (e2e/board-moves.ts).
+ *  - The panel's facts are `Stats` (the design's section 9): a row is its label in the `label` role (20px, 800, the neon's text color, 1.8px apart) at the start and its value at the end, with a hairline between rows, so
+ *    every label is the label role's type where the board sets them in the body's, a row is taller (the label's line, 8px of padding each side and the hairline), and the value stands at the row's end.
+ *    The rows beneath stand lower by what the rows above them gained: the Was line 25px, the pip style 89px.
+ *  - A class is a `Tag` (a skewed chip, 20px, 1.8px apart, 20px tall where the board's chip is 26), so a class is 6px shorter and 15px narrower, and on a card its row stands 9px lower and 15px right of the board's, the rank 13px right with it.
+ *  - The Turn is a `GlassButton` (the design's section 8): Barlow Condensed at the body's 21px, 800, 1.89px apart, where the board draws Anton at 26px.
+ */
+const STATS: Moves = {
+  'card-class': { x: 15, y: 9.36, width: -14.8, height: -6 },
+  'card-rank': { x: 13.2 },
+  'panel-class': { width: -14.58, height: -5, size: 20, letterSpacing: 1.8 },
+  'panel-was-label': { y: 31.09, width: -9.14, height: -7.3, size: 20, weight: 800, color: '#9ef4ff', letterSpacing: 1.8 },
+  'panel-was': { y: 25.09, height: 4.2 },
+  'panel-rank-label': { y: 44.3, height: -7.3, size: 20, weight: 800, color: '#9ef4ff', letterSpacing: 1.8 },
+  'panel-wallet-label': { y: 57.5, width: 23.7, height: -7.3, size: 20, weight: 800, color: '#9ef4ff', letterSpacing: 1.8 },
+  'panel-posts-label': { y: 70.7, width: 10.13, height: -7.3, size: 20, weight: 800, color: '#9ef4ff', letterSpacing: 1.8 },
+  'panel-pip': { y: 88.91 },
+  'panel-turn': { size: 21, weight: 800, letterSpacing: 1.89 },
+};
+
+export default withMoves(withMoves(withMoves(manifest, SCALES), LOCKUP), STATS);

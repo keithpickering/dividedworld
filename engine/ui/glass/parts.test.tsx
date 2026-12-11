@@ -704,8 +704,9 @@ describe('every button variant has a visible hover and a focus-visible style', (
     'the menu\'s Back': () => html('kb-glass-menu-back kb-glass-skew', 'a', 'href="/x"'),
     /* The three that had no hover until e2e/glass-hover.spec.ts found them. */
     'a dialog\'s Close cross': () => html('kb-glass-dialog-close', 'button'),
-    'the roster\'s arrow': () => html('kb-class-arrow', 'button'),
-    'a roster tab card': () => html('kb-roster-card', 'button', 'role="tab"'),
+    /* Task 3 of the glass screens plan: the arrow is a GlassButton, and a roster card's name plate is what the lit state lights. */
+    'the roster\'s arrow': () => html('kb-glass-button kb-glass-skew kb-class-arrow', 'button', 'data-kb-kind="secondary" data-kb-size="s"'),
+    'a roster card\'s name plate': () => html('kb-roster-plate kb-glass-lit', 'span'),
   };
   for (const [name, make] of Object.entries(variants)) {
     test(`${name} changes something visible on hover`, () => {
