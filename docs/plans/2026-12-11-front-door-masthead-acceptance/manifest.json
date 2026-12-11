@@ -1,0 +1,11 @@
+{
+  "plan": "docs/plans/2026-12-11-front-door-masthead-plan.md",
+  "boundary": {
+    "1": ["engine/ui/front-door/front-door.css"],
+    "2": ["web/src/App.tsx", "engine/ui/data/fake.ts", "instances/divided-world/index.ts", "instances/divided-world/ui/index.ts", "web/src/data/settings.ts", "web/src/demo.ts"]
+  },
+  "files": [
+    { "source": "files/e2e/front-door-masthead.acceptance.spec.ts", "target": "e2e/front-door-masthead.acceptance.spec.ts", "task": "1", "kind": "test" },
+    { "source": "files/web/src/App.front-door-masthead.acceptance.test.tsx", "target": "web/src/App.front-door-masthead.acceptance.test.tsx", "task": "2", "kind": "test" }
+  ]
+}
