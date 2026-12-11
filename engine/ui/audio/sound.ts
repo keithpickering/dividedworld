@@ -39,6 +39,7 @@ export interface SoundPreference {
 /** What a stage holds the game bus at; the volume stays the preference's. */
 export interface SoundStage {
   readonly gameSound: 'off' | 'on';
+  readonly interfaceSound?: 'off' | 'on';
 }
 
 const GESTURES = ['pointerdown', 'pointerup', 'click', 'keydown', 'touchend'] as const;
@@ -54,6 +55,8 @@ export interface SoundPage {
   onGameOn(fn: () => void): () => void;
   /** Add the listeners, once; called by everything that uses the page's sound. */
   arm(): void;
+  unlocked(): boolean;
+  onUnlock(fn: () => void): () => void;
   /** Remove every listener, for a test. */
   dispose(): void;
 }
@@ -131,6 +134,8 @@ export function createSound(deps: MixerDeps): SoundPage {
       return () => { gameOnListeners.delete(fn); };
     },
     arm,
+    unlocked: () => { throw new Error('unlocked is not built yet'); },
+    onUnlock: () => { throw new Error('onUnlock is not built yet'); },
     dispose() {
       removeGestures();
       document.removeEventListener('visibilitychange', onVisibility);
@@ -167,6 +172,8 @@ export function resetSound(deps: MixerDeps = realDeps): void {
   page.dispose();
   page = createSound(deps);
 }
+
+export function useSoundUnlocked(): boolean { return false; }
 
 /** The screens that hold the account's preferences say it here when it is read or changed. */
 export function setSoundPreference(p: SoundPreference): void {
