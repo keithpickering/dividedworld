@@ -5,8 +5,8 @@
  *
  * The guard fails an instance whose haze loop is not what its manifest says, was rendered from layers or a shader that have moved since, was drawn over a cap,
  * is drawn by a shader that does not clamp, or has a frame 0 too far from the still (#1522). This reads no instance's loop: each case writes a repository-shaped
- * scratch folder (the engine's source files, copied as they are, and an instance's ui/ with glass.json and haze-motion/ holding a few bytes for each loop and a
- * manifest of them, made here), and runs the check over it through its function and through the command, whose exit code is what the build reads. A poison is
+ * scratch folder (the engine's source files, copied as they are, and an instance's ui/ with glass.json and haze-motion/ holding a few bytes for each source of each loop
+ * (`<kind>.av1.webm`, `<kind>.vp9.webm`) and a manifest of them, made here), and runs the check over it through its function and through the command, whose exit code is what the build reads. A poison is
  * applied to the folder and the guard must name it.
  */
 import { spawnSync } from 'node:child_process';
@@ -16,7 +16,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DRAW_SOURCE, loadRoot, motionFaults } from './check-haze-motion.mjs';
 import { ENGINE_SOURCES, alphaCap, layersOf, sha256, sourceSlices } from './haze-assets.mjs';
-import { BUDGET_BYTES, layersHash } from './haze-motion.mjs';
+import { BUDGET_BYTES, CODECS, codecString, layersHash } from './haze-motion.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, '..');
@@ -51,15 +51,31 @@ function build(name, poison = () => {}) {
   const files = {};
   for (const kind of ['wide', 'narrow']) {
     const layers = layersOf(glass, kind);
-    const bytes = Buffer.alloc(kind === 'wide' ? 5000 : 3000, 7);
-    files[`${kind}.av1.webm`] = bytes;
+    const size = { wide: { width: 1440, height: 1586 }, narrow: { width: 442, height: 1184 } }[kind];
+    const sources = CODECS.map((c, n) => {
+      const bytes = Buffer.alloc((kind === 'wide' ? 5000 : 3000) + 100 * n, 7 + n);
+      const file = `${kind}.${c.ext}.webm`;
+      files[file] = bytes;
+      return {
+        name: c.name,
+        codec: codecString(c.name, size.width, size.height, 24),
+        file,
+        bytes: bytes.length,
+        sha256: sha256(bytes),
+        layers: layers.map((l, i) => ({ layer: i, peak: alphaCap(l.max) + 14, frame0MaxDiff: 19, frame0P999Diff: 6, frame0MeanDiff: 0.9 })),
+      };
+    });
     loops[kind] = {
-      file: `${kind}.av1.webm`,
+      seconds: 24,
+      fps: 24,
+      frames: 576,
+      css: { width: 590, height: 900 },
+      ...size,
+      view: { width: size.width, height: 676 },
       layersSha256: layersHash(layers),
       shaderSha256,
-      bytes: bytes.length,
-      sha256: sha256(bytes),
-      layers: layers.map((l, i) => ({ layer: i, cap: alphaCap(l.max), drawnPeak: alphaCap(l.max), peak: alphaCap(l.max) + 14, frame0MaxDiff: 19, frame0P999Diff: 6, frame0MeanDiff: 0.9 })),
+      layers: layers.map((l, i) => ({ layer: i, lit: l.lit, rect: { x: 0, y: 0, width: size.width, height: 100 }, view: { y: 0, height: 100 }, cap: alphaCap(l.max), drawnPeak: alphaCap(l.max) })),
+      sources,
     };
   }
   const ctx = { texts, glass, files, record: loops, ui };
@@ -77,6 +93,7 @@ function build(name, poison = () => {}) {
   return dir;
 }
 
+const src = (c, kind, name) => c.record[kind].sources.find((x) => x.name === name);
 const faultsOf = (dir) => {
   try {
     return loadRoot(dir).flatMap((args) => motionFaults(args));
@@ -108,11 +125,13 @@ try {
   }
   {
     const dir = build('edge-clean', (c) => {
-      c.record.wide.layers[0].frame0P999Diff = 6;
-      c.record.wide.layers[0].frame0MeanDiff = 1;
-      c.files['wide.av1.webm'] = Buffer.alloc(BUDGET_BYTES.wide, 1);
-      c.record.wide.bytes = BUDGET_BYTES.wide;
-      c.record.wide.sha256 = sha256(c.files['wide.av1.webm']);
+      for (const name of ['av1', 'vp9']) {
+        src(c, 'wide', name).layers[0].frame0P999Diff = 6;
+        src(c, 'wide', name).layers[0].frame0MeanDiff = 1;
+        c.files[`wide.${name}.webm`] = Buffer.alloc(BUDGET_BYTES.wide, 1);
+        src(c, 'wide', name).bytes = BUDGET_BYTES.wide;
+        src(c, 'wide', name).sha256 = sha256(c.files[`wide.${name}.webm`]);
+      }
     });
     const faults = faultsOf(dir);
     check('a frame 0 at exactly 6/255 and 1/255, and a file at exactly its budget, are clean', faults.length === 0, JSON.stringify(faults));
@@ -145,7 +164,7 @@ try {
   red('a layer with no drawnPeak', (c) => { delete c.record.wide.layers[0].drawnPeak; }, /layer 0 records no brightest alpha as drawn/);
   red('a layer short in the record', (c) => { c.record.wide.layers.pop(); }, /wide loop has 1 layer, and the field has 2/);
   {
-    const dir = build('decoded-over', (c) => { c.record.wide.layers[1].peak = c.record.wide.layers[1].cap + 18; });
+    const dir = build('decoded-over', (c) => { src(c, 'wide', 'av1').layers[1].peak = c.record.wide.layers[1].cap + 18; });
     check('a decoded peak over the cap is recorded, not bounded (the draw clamps it)', faultsOf(dir).length === 0, JSON.stringify(faultsOf(dir)));
   }
 
@@ -164,21 +183,36 @@ try {
   red('a draw that is missing', (c) => { delete c.texts[DRAW_SOURCE]; }, /motion-gl\.ts is missing/);
 
   /* ---- (5) frame 0 against the still ---- */
-  red('a frame 0 whose 99.9th percentile is 7/255', (c) => { c.record.wide.layers[0].frame0P999Diff = 7; }, /wide loop, layer 0's frame 0 is 7\/255 from the still at the 99\.9th percentile as recorded when the loop was rendered, over 6\/255/);
-  red('a frame 0 whose mean is 1.01/255', (c) => { c.record.narrow.layers[0].frame0MeanDiff = 1.01; }, /narrow loop, layer 0's frame 0 is 1\.01\/255 from the still on average as recorded when the loop was rendered, over 1\/255/);
-  red('a frame 0 with no difference recorded', (c) => { delete c.record.wide.layers[1].frame0P999Diff; }, /layer 1 records no frame 0 difference/);
+  red('a frame 0 whose 99.9th percentile is 7/255', (c) => { src(c, 'wide', 'av1').layers[0].frame0P999Diff = 7; }, /wide\.av1\.webm: the wide loop, layer 0's frame 0 is 7\/255 from the still at the 99\.9th percentile as recorded when the loop was rendered, over 6\/255/);
+  red('a frame 0 whose mean is 1.01/255', (c) => { src(c, 'narrow', 'vp9').layers[0].frame0MeanDiff = 1.01; }, /narrow\.vp9\.webm: the narrow loop, layer 0's frame 0 is 1\.01\/255 from the still on average as recorded when the loop was rendered, over 1\/255/);
+  red('a frame 0 with no difference recorded', (c) => { delete src(c, 'wide', 'vp9').layers[1].frame0P999Diff; }, /wide\.vp9\.webm: .*layer 1 records no frame 0 difference/);
   {
-    const dir = build('max-diff', (c) => { c.record.wide.layers[0].frame0MaxDiff = 90; });
+    const dir = build('max-diff', (c) => { src(c, 'wide', 'vp9').layers[0].frame0MaxDiff = 90; });
     check('the largest frame 0 difference is recorded, not bounded', faultsOf(dir).length === 0, JSON.stringify(faultsOf(dir)));
   }
 
   /* ---- (6) the files ---- */
-  red('a wide file of 1,000,000 + 1 bytes', (c) => { c.files['wide.av1.webm'] = Buffer.alloc(BUDGET_BYTES.wide + 1, 1); c.record.wide.bytes = BUDGET_BYTES.wide + 1; c.record.wide.sha256 = sha256(c.files['wide.av1.webm']); }, /wide\.av1\.webm: is 1000001 bytes, over the wide loop's budget of 1000000/);
-  red('a narrow file of 600,000 + 1 bytes', (c) => { c.files['narrow.av1.webm'] = Buffer.alloc(BUDGET_BYTES.narrow + 1, 1); c.record.narrow.bytes = BUDGET_BYTES.narrow + 1; c.record.narrow.sha256 = sha256(c.files['narrow.av1.webm']); }, /narrow\.av1\.webm: is 600001 bytes, over the narrow loop's budget of 600000/);
+  red('a wide file of 1,000,000 + 1 bytes', (c) => { c.files['wide.av1.webm'] = Buffer.alloc(BUDGET_BYTES.wide + 1, 1); src(c, 'wide', 'av1').bytes = BUDGET_BYTES.wide + 1; src(c, 'wide', 'av1').sha256 = sha256(c.files['wide.av1.webm']); }, /wide\.av1\.webm: is 1000001 bytes, over the wide loop's budget of 1000000/);
+  red('a narrow file of 600,000 + 1 bytes', (c) => { c.files['narrow.av1.webm'] = Buffer.alloc(BUDGET_BYTES.narrow + 1, 1); src(c, 'narrow', 'av1').bytes = BUDGET_BYTES.narrow + 1; src(c, 'narrow', 'av1').sha256 = sha256(c.files['narrow.av1.webm']); }, /narrow\.av1\.webm: is 600001 bytes, over the narrow loop's budget of 600000/);
   red('a file with other bytes than the manifest records', (c) => { c.files['wide.av1.webm'] = Buffer.alloc(4999, 7); }, /wide\.av1\.webm: is 4999 bytes and manifest\.json says 5000/);
   red('a file of the same length with other bytes than the manifest hashed', (c) => { c.files['wide.av1.webm'] = Buffer.alloc(5000, 8); }, /wide\.av1\.webm: has other bytes than manifest\.json hashed \(sha256 [0-9a-f]{12} against the record's [0-9a-f]{12}\)/);
-  red('a loop whose record has no sha256', (c) => { delete c.record.narrow.sha256; }, /manifest\.json: the narrow loop records no sha256/);
+  red('a source whose record has no sha256', (c) => { delete src(c, 'narrow', 'vp9').sha256; }, /manifest\.json: the narrow loop's vp9 source records no sha256/);
   red('a file missing', (c) => { delete c.files['narrow.av1.webm']; }, /narrow\.av1\.webm: missing/);
+
+  red('a vp9 file missing', (c) => { delete c.files['wide.vp9.webm']; }, /wide\.vp9\.webm: missing/);
+  red('a vp9 file of the same length with other bytes', (c) => { c.files['wide.vp9.webm'] = Buffer.alloc(5100, 1); }, /wide\.vp9\.webm: has other bytes than manifest\.json hashed/);
+  red('a vp9 file one byte off its record', (c) => { src(c, 'wide', 'vp9').bytes += 1; }, /wide\.vp9\.webm: is 5100 bytes and manifest\.json says 5101/);
+
+  /* ---- (7) the sources ---- */
+  red('a loop whose sources are []', (c) => { c.record.wide.sources = []; }, /the wide loop records no sources/);
+  red('a loop with no sources key', (c) => { delete c.record.narrow.sources; }, /the narrow loop records no sources/);
+  red('sources vp9 then av1', (c) => { c.record.wide.sources.reverse(); }, /the wide loop's sources are in the wrong order \(vp9, av1\)/);
+  red('sources av1 alone', (c) => { c.record.narrow.sources = [src(c, 'narrow', 'av1')]; }, /the narrow loop's sources are av1, and the bake writes exactly av1, vp9/);
+  red('two av1 sources and a vp9', (c) => { c.record.wide.sources = [src(c, 'wide', 'av1'), structuredClone(src(c, 'wide', 'av1')), src(c, 'wide', 'vp9')]; }, /the wide loop's sources are av1, av1, vp9/);
+  red('a vp9 source with the codec string of another level', (c) => { src(c, 'wide', 'vp9').codec = 'vp09.00.40.08'; }, /wide\.vp9\.webm: records the codec vp09\.00\.40\.08 and the bake writes vp09\.00\.50\.08/);
+  red('an av1 source with the codec string of another size', (c) => { src(c, 'narrow', 'av1').codec = 'av01.0.08M.08'; }, /narrow\.av1\.webm: records the codec av01\.0\.08M\.08 and the bake writes av01\.0\.04M\.08/);
+  red('a vp9 source with a layer fewer than the field', (c) => { src(c, 'narrow', 'vp9').layers.pop(); }, /narrow\.vp9\.webm: records 0 layers, and the field has 1/);
+  red('a file in the folder no source names', (c) => { c.files['old.av1.webm'] = Buffer.alloc(100, 1); }, /old\.av1\.webm: no source in manifest\.json names it/);
 
   /* ---- no instance ---- */
   {

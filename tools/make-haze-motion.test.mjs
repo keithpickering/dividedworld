@@ -19,7 +19,7 @@ import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromium } from '@playwright/test';
-import { LOOP, LOOP_CLASSES, av1Args, calmFor, diffStats, frameCount, frameTime, lanczosWeights, layersHash, lightRows, loopEntry, motionRecord, movingDrawSource, movingFragment, orbit, packFrame, packLayout, resizeBand, stableJson, stillDrawSource } from './haze-motion.mjs';
+import { CODECS, LOOP, LOOP_CLASSES, av1Args, av1CodecFor, codecString, vp9Args, vp9CodecFor, calmFor, diffStats, frameCount, frameTime, lanczosWeights, layersHash, lightRows, loopEntry, motionRecord, movingDrawSource, movingFragment, orbit, packFrame, packLayout, resizeBand, stableJson, stillDrawSource } from './haze-motion.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const load = (f) => import(pathToFileURL(path.join(repo, f)).href);
@@ -72,7 +72,7 @@ describe('the packing', () => {
     const layout = packLayout(FIELD, { width: 100, height: 60 }, 0.75);
     const planes = layout.bands.map((b) => new Uint8Array(b.rect.width * b.rect.height).fill(b.layer + 1));
     const frame = packFrame(layout, planes);
-    const entry = loopEntry({ file: 'x.webm', layersSha256: 'a', shaderSha256: 'b', sha256: 'f'.repeat(64), seconds: 1, fps: 1, frames: 1, css: { width: 100, height: 60 }, layout, layers: layout.bands.map(() => ({ drawnPeak: 1, peak: 1, cap: 2, frame0: { max: 0, p999: 0, mean: 0 } })), bytes: 1 });
+    const entry = loopEntry({ layersSha256: 'a', shaderSha256: 'b', seconds: 1, fps: 1, frames: 1, css: { width: 100, height: 60 }, layout, layers: layout.bands.map(() => ({ drawnPeak: 1, cap: 2 })), sources: [] });
     assert.equal(entry.layers.length, 4);
     for (const l of entry.layers) {
       const { x, y, width, height } = l.rect;
@@ -144,13 +144,33 @@ describe('the resampler', () => {
   });
 });
 
+describe('the codecs', () => {
+  it('gives each codec its string, and refuses another', () => {
+    assert.equal(av1CodecFor(1440, 1586), 'av01.0.08M.08');
+    assert.equal(vp9CodecFor(1440, 1586, 24), 'vp09.00.50.08');
+    assert.equal(vp9CodecFor(1920, 1080, 60), 'vp09.00.41.08');
+    assert.equal(vp9CodecFor(1000, 100, 24), 'vp09.00.21.08');
+    assert.equal(codecString('av1', 442, 1184, 24), 'av01.0.04M.08');
+    assert.equal(codecString('vp9', 442, 1184, 24), 'vp09.00.30.08');
+    assert.throws(() => codecString('h264', 1, 1, 1));
+  });
+
+  it('writes av1 then vp9, each with its own arguments', () => {
+    assert.deepEqual(CODECS.map((c) => [c.name, c.ext]), [['av1', 'av1'], ['vp9', 'vp9']]);
+    assert.equal(CODECS[0].args, av1Args);
+    assert.deepEqual(vp9Args(48), ['-c:v', 'libvpx-vp9', '-crf', '40', '-b:v', '0', '-deadline', 'good', '-cpu-used', '1', '-row-mt', '1', '-pix_fmt', 'yuv420p', '-g', '48', '-an']);
+    assert.equal(CODECS[1].args, vp9Args);
+  });
+});
+
 describe('the record', () => {
   const layout = packLayout(FIELD, { width: 100, height: 60 }, 0.75);
-  const loop = (file) => ({ file, layersSha256: layersHash(FIELD), shaderSha256: 'b', sha256: 'f'.repeat(64), seconds: 24, fps: 24, frames: 576, css: { width: 100, height: 60 }, layout, layers: layout.bands.map((b) => ({ drawnPeak: 90 + b.layer, peak: 100 + b.layer, cap: 128, frame0: { max: 2, p999: 1, mean: 0.123456 } })), bytes: 12345 });
+  const source = (name, bytes, peak) => ({ name, file: `wide.${name}.webm`, bytes, sha256: name[0].repeat(64), layers: layout.bands.map((b) => ({ peak: peak + b.layer, frame0: { max: 2, p999: 1, mean: 0.123456 } })) });
+  const loop = (kind = 'wide') => ({ layersSha256: layersHash(FIELD), shaderSha256: 'b', seconds: 24, fps: 24, frames: 576, css: { width: 100, height: 60 }, layout, layers: layout.bands.map((b) => ({ drawnPeak: 90 + b.layer, cap: 128 })), sources: [source('av1', 12345, 100), source('vp9', 23456, 110)] });
 
   it('is the same bytes whatever order it was built in', () => {
-    const a = motionRecord({ wide: loop('wide.av1.webm'), narrow: loop('narrow.av1.webm') });
-    const b = motionRecord({ narrow: loop('narrow.av1.webm'), wide: loop('wide.av1.webm') });
+    const a = motionRecord({ wide: loop(), narrow: loop() });
+    const b = motionRecord({ narrow: loop(), wide: loop() });
     assert.equal(a, b);
     assert.deepEqual(Object.keys(JSON.parse(a)), ['narrow', 'wide']);
     const keys = Object.keys(JSON.parse(a).wide);
@@ -158,17 +178,22 @@ describe('the record', () => {
     assert.equal(stableJson({ b: 1, a: { d: [{ z: 1, y: 2 }], c: 0 } }), '{\n  "a": {\n    "c": 0,\n    "d": [\n      {\n        "y": 2,\n        "z": 1\n      }\n    ]\n  },\n  "b": 1\n}\n');
   });
 
-  it('keeps each layer\'s rect, brightest alpha, cap and frame-0 difference', () => {
-    const wide = JSON.parse(motionRecord({ wide: loop('wide.av1.webm') })).wide;
-    assert.deepEqual(wide.layers.map((l) => l.peak), [100, 101, 102, 103]);
+  it('keeps each layer\'s rect, cap and drawn peak on the loop, and has no file of its own', () => {
+    const wide = JSON.parse(motionRecord({ wide: loop() })).wide;
+    assert.deepEqual(Object.keys(wide).sort(), ['css', 'fps', 'frames', 'height', 'layers', 'layersSha256', 'seconds', 'shaderSha256', 'sources', 'view', 'width']);
     assert.deepEqual(wide.layers.map((l) => l.drawnPeak), [90, 91, 92, 93]);
     assert.deepEqual(wide.layers.map((l) => l.cap), [128, 128, 128, 128]);
-    assert.equal(wide.layers[0].frame0P999Diff, 1);
+    assert.deepEqual(Object.keys(wide.layers[0]).sort(), ['cap', 'drawnPeak', 'layer', 'lit', 'rect', 'view']);
     assert.deepEqual(wide.layers.map((l) => l.rect.y), layout.bands.map((b) => b.rect.y));
-    assert.equal(wide.layers[0].frame0MaxDiff, 2);
-    assert.equal(wide.layers[0].frame0MeanDiff, 0.1235);
-    assert.equal(wide.bytes, 12345);
-    assert.equal(wide.sha256, 'f'.repeat(64));
+  });
+
+  it('records each source with its codec string, file, bytes, hash and decoded layers', () => {
+    const wide = JSON.parse(motionRecord({ wide: loop() })).wide;
+    assert.deepEqual(wide.sources.map((s) => [s.name, s.codec, s.file, s.bytes]), [['av1', codecString('av1', layout.width, layout.height, 24), 'wide.av1.webm', 12345], ['vp9', codecString('vp9', layout.width, layout.height, 24), 'wide.vp9.webm', 23456]]);
+    assert.equal(wide.sources[1].sha256, 'v'.repeat(64));
+    assert.deepEqual(Object.keys(wide.sources[0]).sort(), ['bytes', 'codec', 'file', 'layers', 'name', 'sha256']);
+    assert.deepEqual(wide.sources[1].layers.map((l) => l.peak), [110, 111, 112, 113]);
+    assert.deepEqual(wide.sources[0].layers[0], { layer: 0, peak: 100, frame0MaxDiff: 2, frame0P999Diff: 1, frame0MeanDiff: 0.1235 });
   });
 
   it('hashes the layers it was rendered from, and a changed seed is another hash', () => {
