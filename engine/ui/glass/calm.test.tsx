@@ -381,7 +381,7 @@ describe('what stands under a line is never the frame\'s neon', () => {
     expect(declsOf(css, '.kb-glass-dialog-scroll')['clip-path']).toBe('polygon(0 0, calc(100% - var(--kb-cut-in)) 0, 100% var(--kb-cut-in), 100% 100%, var(--kb-cut-in) 100%, 0 calc(100% - var(--kb-cut-in)))');
     expect(declsOf(css, '.kb-float-box > .kb-glass-dialog-bar')['clip-path']).toMatch(/^polygon\(0 0, calc\(100% - var\(--kb-cut-in\)\) 0, 100% var\(--kb-cut-in\),/u);
   });
-  test('a dialog that scrolls inside its box keeps its bottom left corner clear while scrolled short: its foot is a band at the scroll edge, cut along the corner, over the edge', () => {
+  test('a dialog that scrolls inside its box keeps its bottom left corner clear while scrolled short: its scroll edge is straight, above the corner, and its foot is a band at that edge', () => {
     const css = sheet('shell.css');
     /* The foot is the band's, not the scrolling part's: that part keeps one border, so what scrolls never stands on the bottom edge. */
     expect(declsOf(css, '.kb-glass-dialog[data-kb-place] > .kb-glass-dialog-scroll')['padding-bottom']).toBe('var(--kb-border)');
@@ -390,7 +390,11 @@ describe('what stands under a line is never the frame\'s neon', () => {
     expect(band.bottom).toBe('var(--kb-border)');
     expect(band.height).toBe('calc(var(--kb-dialog-foot) - var(--kb-border))');
     expect(band['pointer-events']).toBe('none');
-    expect(band['clip-path']).toBe('polygon(0 0, 100% 0, 100% 100%, var(--kb-cut-in) 100%, 0 calc(100% - var(--kb-cut-in)))');
+    expect(band['clip-path']).toBeUndefined();
+    /* What scrolls ends at a straight edge one cut above the frame's foot, so no control of it is ever drawn under the bottom left cut, at any scroll position. */
+    const scroll = declsOf(css, '.kb-glass-dialog[data-kb-place] > .kb-glass-dialog-scroll');
+    expect(scroll['margin-bottom']).toBe('var(--kb-cut)');
+    expect(scroll['clip-path']).toBe('polygon(0 0, calc(100% - var(--kb-cut-in)) 0, 100% var(--kb-cut-in), 100% 100%, 0 100%)');
     expect(band.background).toMatch(/^linear-gradient\(to bottom, transparent, var\(--kb-glass-ground\)/u);
     /* Shown only while more lies below, where the browser can say so; an unscrolled dialog's foot is its smoke, as before. */
     expect(css).toMatch(/@container scroll-state\(scrollable: bottom\)\s*\{\s*\.kb-glass-dialog\[data-kb-place\] > \.kb-glass-dialog-scroll > \.kb-glass-dialog-body::after\s*\{\s*opacity: 1;/u);

@@ -521,6 +521,9 @@
   overflow-y: auto;
   container-type: scroll-state;
   padding-bottom: var(--kb-border);
+  /* It ends where the frame's bottom left cut ends, a straight edge above it: what scrolls clips there and never runs under the cut, at any scroll position. Its own clip keeps the top right cut and drops the bottom left one, which now lies below it, in the frame's foot. */
+  margin-bottom: var(--kb-cut);
+  clip-path: polygon(0 0, calc(100% - var(--kb-cut-in)) 0, 100% var(--kb-cut-in), 100% 100%, 0 100%);
 }
 
 .kb-glass-dialog[data-kb-place] > .kb-glass-dialog-scroll > .kb-glass-dialog-body::after {
@@ -532,7 +535,6 @@
   height: calc(var(--kb-dialog-foot) - var(--kb-border));
   margin: 0 calc(var(--kb-border) - var(--kb-dialog-pad-x));
   pointer-events: none;
-  clip-path: polygon(0 0, 100% 0, 100% 100%, var(--kb-cut-in) 100%, 0 calc(100% - var(--kb-cut-in)));
   background: linear-gradient(to bottom, transparent, var(--kb-glass-ground) 60%);
 }
 
