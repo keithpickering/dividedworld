@@ -93,3 +93,15 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* The status line: empty until a close is said; focus lands on it after one. */
+.kb-trades-status {
+  margin: var(--kb-glass-space-xs) 0 0;
+  font-size: var(--kb-glass-type-body-size);
+  color: var(--kb-glass-text-2);
+}
+
+/* The Close cell: the button, or the question that replaces it. */
+.kb-trades-act {
+  min-width: 0;
+}

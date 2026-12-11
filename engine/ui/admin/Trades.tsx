@@ -77,6 +77,7 @@ export function TradesScreen() {
     return (
       <div className="kb-trades">
         <PageHead title="Trades" />
+        {/* refusal-line: the screen's own sentence, never server text */}
         <CalmRegion as="p" className="kb-trades-lead" role="alert">The page could not check whether you are an admin. Reload it to try again.</CalmRegion>
       </div>
     );
@@ -98,6 +99,7 @@ export function TradesScreen() {
       <CalmRegion as="p" className="kb-trades-lead">Every open offer on the Trading Post. Closing one sends what it gives back to the player who posted it.</CalmRegion>
       <AdminPages current="trades" />
       <div role="status" tabIndex={-1} ref={status} className="kb-trades-status">{said}</div>
+      {/* refusal-line: the screen's own sentence, never server text */}
       {failed && <CalmRegion as="p" className="kb-trades-note" role="alert">The offers could not be read. Reload the page to try again.</CalmRegion>}
       {offers === null ? null : offers.length === 0 ? (
         <CalmRegion as="p" className="kb-trades-note">No offers are open.</CalmRegion>
