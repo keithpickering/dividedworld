@@ -15,8 +15,8 @@ test('the defaults hold every setting the engine reads, in range', () => {
 
 test('the toast defaults are the alerts design\'s section 8: news of your own characters toasts, followed threads, hints and season news do not', () => {
   // A trophy given, a belt lost and a belt come back are news of the player's own characters (the cosmetics plan, Task 12), and so is a
-  // post that mentions one (the mentions plan, Task 7).
-  assert.deepEqual([...defaults.toastDefaults].sort(), ['beltBack', 'beltLost', 'cardEnded', 'cardOnYours', 'mention', 'quote', 'ruling', 'settlement', 'trapSprang', 'trapStruck', 'trophy', 'update']);
+  // post that mentions one (the mentions plan, Task 7); and so is the end of the player's own trade offer (the Trading Post plan, Task 4).
+  assert.deepEqual([...defaults.toastDefaults].sort(), ['beltBack', 'beltLost', 'cardEnded', 'cardOnYours', 'mention', 'quote', 'ruling', 'settlement', 'tradeClosed', 'tradeExpired', 'tradeTaken', 'trapSprang', 'trapStruck', 'trophy', 'update']);
   assert.deepEqual(playtest.toastDefaults, defaults.toastDefaults);
   assert.deepEqual(settingsProblems({ ...defaults, toastDefaults: ['quote', 'quote'] }).length > 0, true, 'a kind named twice is a problem');
 });
