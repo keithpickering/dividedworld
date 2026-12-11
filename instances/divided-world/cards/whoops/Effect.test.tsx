@@ -665,6 +665,19 @@ describe('followed', () => {
     drag(frame, [[0.2, 0.3], [0.3, 0.3], [0.4, 0.35]]);
     expect(followed).not.toHaveBeenCalled();
   });
+  test('a press on bare words where no ink lies follows nothing, and a wash stroke that is taken does', () => {
+    const followed = vi.fn();
+    const { frame } = mount({ followed });
+    const ink = inkOf(0);
+    let bare: [number, number] | null = null;
+    for (let x = 0.02; x < 1 && !bare; x += 0.05) for (let y = 0.02; y < 1 && !bare; y += 0.05) if (!ink.has(x, y)) bare = [x, y];
+    expect(bare).not.toBeNull();
+    drag(frame, [bare!, [bare![0] + 0.01, bare![1]], [bare![0] + 0.02, bare![1]]]);
+    expect(followed).not.toHaveBeenCalled();
+    const [x, y] = inkSpot(ink);
+    drag(frame, [[x, y], [x + 0.03, y]]);
+    expect(followed).toHaveBeenCalledTimes(1);
+  });
   test('a moment follows nothing', () => {
     const followed = vi.fn();
     const m = mount({ moment: { at: 1 }, followed });

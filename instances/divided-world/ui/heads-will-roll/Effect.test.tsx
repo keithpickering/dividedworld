@@ -326,6 +326,24 @@ describe('Heads Will Roll: the heads', () => {
     expect(followed).toHaveBeenCalledTimes(1);
   });
 
+  test('a reel landing with the deck gone follows nothing: there was nothing to take the catch', () => {
+    const followed = vi.fn();
+    const press = vi.fn((_kind: string) => 'held' as const);
+    let drop: () => void = () => {};
+    function Host() {
+      const [on, set] = useState(true);
+      drop = () => set(false);
+      const deck = useMemo(() => ({ ...deckOf().deck, press }), []);
+      return <HeadsWillRollEffect {...{ ...propsOf(on ? deck : undefined, []), followed } as EffectProps} />;
+    }
+    renderInWorld(<Host />);
+    act(() => { fireEvent.keyDown(heads()[1]!, { key: 'Enter' }); });
+    act(() => { drop(); });
+    act(() => { vi.advanceTimersByTime(10_000); });
+    expect(press).not.toHaveBeenCalled();
+    expect(followed).not.toHaveBeenCalled();
+  });
+
   test('followed is never said by the post coming into view, live or in a moment', () => {
     for (const moment of [null, { at: 1 }] as const) {
       const followed = vi.fn();

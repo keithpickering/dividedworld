@@ -923,12 +923,14 @@ export function AutocorrectEffect({ post, plays, states, reader, moment, save, s
       loop.current.last = t;
       handsNow().tick(dt);
       apply(hs.drain());
+      /* A strip pulled up, by a hand or a held key, is the reader following the cue; a press that has pulled nothing is not. */
+      if (hs.lifted()) follow();
       sing(dt, hs.busy());
       setFrame((n) => n + 1);
       if (hs.busy()) loop.current.raf = requestAnimationFrame(step);
     };
     loop.current.raf = requestAnimationFrame(step);
-  }, [apply, handsNow, sing]);
+  }, [apply, handsNow, sing, follow]);
   useEffect(() => () => { if (loop.current.raf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(loop.current.raf); loop.current.raf = 0; }, []);
   /* What the hands did just now is drawn, and the loop runs while they still have something to do. */
   const after = useCallback((hs: Hands) => { apply(hs.drain()); setFrame((n) => n + 1); if (hs.busy()) run(); }, [apply, run]);
@@ -939,7 +941,7 @@ export function AutocorrectEffect({ post, plays, states, reader, moment, save, s
     const hs = handsNow();
     if (down) {
       const busy = hs.occupied();
-      if (hs.keyDown(strip.key, mode)) { follow(); pressAt.current = performance.now(); byKey.current = true; heldKey.current = which ?? null; }
+      if (hs.keyDown(strip.key, mode)) { pressAt.current = performance.now(); byKey.current = true; heldKey.current = which ?? null; }
       /* A refusal says why, unless the hands are busy with something else; a covered strip's own words, if the hands have them, come after and stand. */
       else if (mode === 'unroll' && !busy && !hs.rollWaiting(strip.key)) say(NOTHING_BACK);
     } else if (which === undefined || which === heldKey.current) {
@@ -948,7 +950,7 @@ export function AutocorrectEffect({ post, plays, states, reader, moment, save, s
       hs.keyUp();
     }
     after(hs);
-  }, [handsNow, after, say, follow]);
+  }, [handsNow, after, say]);
   /* The pointer's place on a piece, in the piece's own pixels: from its untilted box (offsetLeft ignores the tilt), not the rotated rect. */
   const placeOf = (e: PointerEvent<HTMLElement>) => e.clientX - ((e.currentTarget.offsetParent?.getBoundingClientRect().left ?? 0) + e.currentTarget.offsetLeft);
   /* While a hand is held, a pointerup or pointercancel anywhere lets it go: its piece may be gone from the page, and no event would come to it. */
@@ -961,7 +963,8 @@ export function AutocorrectEffect({ post, plays, states, reader, moment, save, s
     byKey.current = false;
     pressAt.current = performance.now();
     const did = hs.press(id, placeOf(e), e.pointerId ?? 0);
-    if (did === 'peeling' || did === 'peeking') follow();
+    /* A press that peels a waiting roll at once has the tape in hand; a peek or a pick lifts nothing until it is pulled (`lifted`, in the frame loop). */
+    if (did === 'peeling') follow();
     if (did === 'pending' || did === 'peeling' || did === 'peeking') {
       /* Only a press that is taken stops the page's own selection and drag: a press that is not leaves the words and links alone. */
       e.preventDefault();
@@ -979,11 +982,9 @@ export function AutocorrectEffect({ post, plays, states, reader, moment, save, s
     const hs = hands.current;
     if (!hs) return;
     hs.move(e.pointerId ?? 0, placeOf(e));
-    /* A pick moved before it was up becomes a peek: the strip is lifted now. */
-    if (hs.peeking()) follow();
     /* A hand held still lets the loop rest; a move wakes it. */
     if (hs.busy()) run();
-  }, [run, follow]);
+  }, [run]);
   const onUp = useCallback<PieceHandler>((e) => {
     const hs = hands.current;
     if (!hs) return;

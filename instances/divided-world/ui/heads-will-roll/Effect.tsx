@@ -212,7 +212,7 @@ export function HeadsWillRollEffect({ post, reactions: deck, still, moment, cove
   /* A reaction caught (pressed at once, or reeled in) is the reader following the cue: said once, never on sight, never in a moment or a still. */
   const followedOnce = useRef(false);
   const caught = (): void => {
-    if (followedOnce.current || moment !== null || still) return;
+    if (followedOnce.current || moment !== null) return;
     followedOnce.current = true;
     followed();
   };
@@ -225,8 +225,8 @@ export function HeadsWillRollEffect({ post, reactions: deck, still, moment, cove
     timer.current = setTimeout(() => {
       timer.current = null;
       setReeling(null);
-      caught();
-      deckNow.current?.press(key);
+      /* The catch lands only where the deck is there to take it. */
+      if (deckNow.current) { caught(); deckNow.current.press(key); }
     }, seconds * 1000);
   }
 

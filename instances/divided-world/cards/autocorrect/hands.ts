@@ -136,7 +136,7 @@ interface Hand { readonly pointer: number | string; readonly piece: string; x: n
  */
 interface Work { readonly piece: string; readonly k: number; readonly side: Side; pick: number | null; rolled: number; strain: number; pending?: Peek; unroll?: boolean }
 /** `along` is a key's peek: its chain goes on past the carrier's line to the strip's later lines, so the keyboard can reach them. */
-interface Peek { readonly carrier: string; readonly side: Side; pull: number; base: number; since: number | null; key: boolean; dirty: boolean; along?: boolean }
+interface Peek { readonly carrier: string; readonly side: Side; pull: number; base: number; since: number | null; key: boolean; dirty: boolean; along?: boolean; pulled?: true }
 
 /** Peeling this close to the end of a stretch finishes it, as the bench does. */
 const FINISHED = 1.5;
@@ -181,9 +181,13 @@ export class Hands {
     this.settings = settings;
   }
 
-  /** Whether the hand now down holds a peek: a strip lifted, whether the press began as one or a pick moved before it was up. */
-  peeking(): boolean {
-    return this.hand?.carrier != null && this.peeks.has(this.hand.carrier);
+  /**
+   * Whether a hand or a key has pulled a strip up: a peek the hand dragged or the key lifted, or one still resting through its stay. A bare press (which lifts a flap
+   * to the hand at once, by the card's design, with no travel of the hand's), a hover and a pending pick have pulled nothing.
+   */
+  lifted(): boolean {
+    for (const pk of this.peeks.values()) if (pk.pulled && pk.pull > 0) return true;
+    return false;
   }
 
   /** Whether a pointer hand or a key already holds something, so a new key press is refused for that reason alone. */
@@ -601,6 +605,7 @@ export class Hands {
     const started = before <= 0 && pk.pull > 0;
     /* A press away from the end lifts the flap to the hand at once: that jump is the start, not the hand's speed, so it is no lift. */
     const by = Math.max(0, Math.abs(pk.pull - before) - (started && this.hand?.carrier === pk.carrier ? pk.base : 0));
+    if (held && by > 0) pk.pulled = true;
     if (held) this.moved.lift += by;
     else if (pk.since !== null && !this.settings.reduced) this.moved.lay += by;
     if (started) this.moved.starts++;

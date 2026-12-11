@@ -575,6 +575,8 @@ describe('AdFlock: followed', () => {
     fireEvent.pointerDown(closeOf(windows()[0]!), { pointerId: 2, clientX: 0, clientY: 0, button: 0 });
     expect(followed).not.toHaveBeenCalled();
     fireEvent.pointerDown(bar, { pointerId: 1, clientX: 100, clientY: 100, button: 0 });
+    fireEvent.pointerMove(bar, { pointerId: 1, clientX: 100, clientY: 100 });
+    expect(followed, 'a zero-distance move is no drag').not.toHaveBeenCalled();
     fireEvent.pointerMove(bar, { pointerId: 1, clientX: 130, clientY: 90 });
     fireEvent.pointerMove(bar, { pointerId: 1, clientX: 150, clientY: 90 });
     expect(followed).toHaveBeenCalledTimes(1);

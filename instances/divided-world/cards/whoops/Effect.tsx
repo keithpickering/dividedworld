@@ -1101,7 +1101,6 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
     const layer = layerAt(p);
     if (layer < 0) return false;
     const pen = writing();
-    if (!pen) follow();
     const brush = brushOf(pen ? PEN_PX : BRUSH_PX, now.current.size.box);
     const { box: b } = now.current.size;
     const trail = [{ x: p[0] * b.w, y: p[1] * b.h, t }];
@@ -1110,6 +1109,8 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
       : { layer, tool: 'wash', ...brush, color: '', points: [p], pointer, trail, ...(touch ? { touch: true as const } : null) };
     bindLines(live.current);
     suppress.current = false;
+    /* The stroke is taken: a press where no ink lies was refused above, and a pen's stroke follows nothing. */
+    if (!pen) follow();
     schedulePaint();
     return true;
   };

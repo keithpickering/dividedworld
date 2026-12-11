@@ -2112,39 +2112,78 @@ describe('Autocorrect: followed', () => {
     expect(followed).not.toHaveBeenCalled();
   });
 
-  test('a reader\'s press on a strip lifts it: followed once, however many strips are lifted', async () => {
+  test('a reader\'s bare press or hover on a strip follows nothing; a pull that lifts it follows once, however many strips are lifted', async () => {
     vi.useFakeTimers();
     const followed = vi.fn();
     mount({ body: 'Mario and mario', followed });
     const piece = pieces()[0]!;
+    move(piece, 2);
     down(piece, 2);
-    expect(followed).toHaveBeenCalledTimes(1);
+    await pass(100);
+    expect(followed).not.toHaveBeenCalled();
     move(piece, 40);
+    await pass(100);
+    expect(followed).toHaveBeenCalledTimes(1);
     up(piece);
     await pass(5000);
     down(pieces()[1]!, 2);
+    move(pieces()[1]!, 40);
+    await pass(100);
     expect(followed).toHaveBeenCalledTimes(1);
   });
 
-  test('a reader\'s held key lifts a strip: followed once', async () => {
+  test('a reader\'s held peek key follows once the strip is up, not at the key going down', async () => {
     vi.useFakeTimers();
     const followed = vi.fn();
     mount({ body: 'Mario', followed });
-    await lift(buttons()[0]!, 300);
+    fireEvent.keyDown(buttons()[0]!, { key: 'Enter' });
+    expect(followed).not.toHaveBeenCalled();
+    await pass(300);
     expect(followed).toHaveBeenCalledTimes(1);
     letGo(buttons()[0]!);
   });
 
-  test('the author\'s pick not yet up follows nothing; moving it before it is up lifts the strip, and that follows', async () => {
+  test('the author\'s unroll key follows nothing', async () => {
     vi.useFakeTimers();
     const followed = vi.fn();
     mount({ author: true, body: 'Mario', followed });
-    const piece = pieces()[0]!;
-    down(piece, 2);
+    fireEvent.keyDown(buttons()[0]!, { key: 'Backspace' });
+    await pass(500);
+    fireEvent.keyUp(buttons()[0]!, { key: 'Backspace' });
     expect(followed).not.toHaveBeenCalled();
-    move(piece, 60);
+  });
+
+  test('the author\'s peel key follows only once the pick is up', async () => {
+    vi.useFakeTimers();
+    const followed = vi.fn();
+    mount({ author: true, body: 'Mario', followed });
+    await hold(buttons()[0]!, PICK - 200);
+    expect(followed).not.toHaveBeenCalled();
+    await pass(400);
     expect(followed).toHaveBeenCalledTimes(1);
-    up(piece);
+    letGo(buttons()[0]!);
+  });
+
+  test('the author\'s pointer pick held still past pickMs follows once; moving it before then lifts the strip and that follows', async () => {
+    vi.useFakeTimers();
+    const still = vi.fn();
+    mount({ author: true, body: 'Mario', followed: still });
+    down(pieces()[0]!, 2);
+    await pass(PICK - 200);
+    expect(still).not.toHaveBeenCalled();
+    await pass(400);
+    expect(still).toHaveBeenCalledTimes(1);
+    up(pieces()[0]!);
+    cleanup();
+    const moved = vi.fn();
+    mount({ author: true, body: 'Mario', followed: moved });
+    down(pieces()[0]!, 2);
+    await pass(100);
+    expect(moved).not.toHaveBeenCalled();
+    move(pieces()[0]!, 60);
+    await pass(100);
+    expect(moved).toHaveBeenCalledTimes(1);
+    up(pieces()[0]!);
   });
 
   test('a moment follows nothing', async () => {
@@ -2153,6 +2192,7 @@ describe('Autocorrect: followed', () => {
     mount({ body: 'Mario', moment: { at: 1 }, followed });
     down(pieces()[0]!, 2);
     move(pieces()[0]!, 40);
+    await pass(100);
     expect(followed).not.toHaveBeenCalled();
   });
 });

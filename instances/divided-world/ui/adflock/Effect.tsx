@@ -194,7 +194,7 @@ export function AdFlockEffect({ post, plays, covered, still, moment, show, follo
   /** An ad closed or dragged aside is the reader following the cue: said once, never in a moment or a still. */
   const followed1 = useRef(false);
   const follow = (): void => {
-    if (followed1.current || moment !== null || still) return;
+    if (followed1.current || moment !== null) return;
     followed1.current = true;
     followed();
   };
@@ -254,14 +254,17 @@ export function AdFlockEffect({ post, plays, covered, still, moment, show, follo
   const moveDrag = (w: Win, e: ReactPointerEvent<HTMLElement>): void => {
     const d = drag.current;
     if (!d || d.id !== w.id || d.pointer !== e.pointerId) return;
-    follow();
+    /* Dragged aside is followed once the window has actually moved (the layer's edge may hold it where it was); a zero-distance move is no drag. */
+    const to = moveTo(w, d.left + e.clientX - d.x, d.top + e.clientY - d.y);
+    if (to.x !== w.x || to.y !== w.y) follow();
     patch(w.id, (x) => moveTo(x, d.left + e.clientX - d.x, d.top + e.clientY - d.y));
   };
   const keyMove = (w: Win, e: ReactKeyboardEvent<HTMLElement>): void => {
     const by = { ArrowLeft: [-KEY_STEP, 0], ArrowRight: [KEY_STEP, 0], ArrowUp: [0, -KEY_STEP], ArrowDown: [0, KEY_STEP] }[e.key];
     if (!by || e.target !== e.currentTarget) return;
     e.preventDefault();
-    follow();
+    const to = moveTo(w, w.x + by[0]!, w.y + by[1]!);
+    if (to.x !== w.x || to.y !== w.y) follow();
     patch(w.id, (x) => moveTo(x, x.x + by[0]!, x.y + by[1]!));
     raise(w.id);
   };

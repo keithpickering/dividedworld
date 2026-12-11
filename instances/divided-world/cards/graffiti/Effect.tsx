@@ -177,7 +177,7 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
   followedNow.current = followed;
   const followedOnce = useRef(false);
   const follow = (): void => {
-    if (followedOnce.current || moment !== null || still) return;
+    if (followedOnce.current || moment !== null) return;
     followedOnce.current = true;
     followedNow.current();
   };
@@ -674,7 +674,7 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
   useEffect(() => { if (drawing) sponge.hover(false); }, [drawing, sponge]);
   useEffect(() => {
     const f = frameRef.current;
-    if (!f || still) return;
+    if (!f) return;
     const els = [f, ...(cellEl && cellEl !== f ? [cellEl] : [])];
     const wasTouch = new Map(els.map((el) => [el, el.style.touchAction]));
     const grip = () => {
