@@ -251,6 +251,34 @@ describe('the draw, one pass (the plan\'s Task 5 amended: no offscreen)', () => 
     assert.deepEqual([fake.counts.texImage2D, fake.counts.texSubImage2D], [2, 2], 'and is written into after');
   });
 
+  it('writes a picture into its texture once: a draw of the picture it holds writes nothing, and the next picture, another source, a draw that names none or a restore writes it', () => {
+    const { canvas, fake } = fakeCanvas();
+    const gl = createMotionGl(canvas)!;
+    const regions = [{ id: 'a', rect: win, window: win, colors }];
+    const written = () => fake.counts.texImage2D + fake.counts.texSubImage2D;
+    /* The pictures, as the caller names them. */
+    const [five, six] = [{}, {}];
+    gl.draw(frame, three, layers, regions, 0, five);
+    assert.equal(written(), 1, 'the first picture');
+    /* A resize, a move, a fade's next step, a second paint as a window mounts: the video shows the picture the texture holds. */
+    gl.draw(frame, three, layers, [{ id: 'a', rect: win, window: { ...win, x: 3 }, colors }], 0, five);
+    assert.equal(written(), 1, 'the same picture again');
+    assert.equal(fake.counts.draws, 2, 'and it is still drawn');
+    gl.draw(frame, three, layers, regions, 0, six);
+    assert.equal(written(), 2, 'the next picture');
+    gl.draw({ width: 8, height: 4 } as unknown as TexImageSource, three, layers, regions, 0, six);
+    assert.equal(written(), 3, 'another source named by the same picture');
+    gl.draw(frame, three, layers, regions, 0);
+    gl.draw(frame, three, layers, regions, 0);
+    assert.equal(written(), 5, 'a draw that names no picture');
+    gl.draw(frame, three, layers, regions, 0, six);
+    assert.equal(written(), 6, 'after a draw that named none');
+    fake.lose();
+    fake.restore();
+    gl.draw(frame, three, layers, regions, 0, six);
+    assert.equal(written(), 7, 'after a restore, whose texture is new');
+  });
+
   it('tells the loss and the restore, repainting nothing itself, and draws again after the restore', () => {
     const { canvas, fake } = fakeCanvas();
     const told: string[] = [];

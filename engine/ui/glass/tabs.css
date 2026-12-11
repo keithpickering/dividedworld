@@ -30,6 +30,31 @@
   align-items: stretch;
 }
 
+/*
+ * The list form of a toggle group (Tabs.tsx, `list`): the buttons are the items of a `ul` inside the group, laid out as the group lays its buttons (a row that wraps, or a column),
+ * with no bullets and no indent, and a button fills its item.
+ */
+.kb-tabs-list {
+  flex: 1 1 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: var(--kb-glass-control-gap);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.kb-tabs[data-kb-direction='down'] > .kb-tabs-list {
+  flex-direction: column;
+  flex-wrap: nowrap;
+}
+.kb-tabs-list > li {
+  display: flex;
+  min-width: 0;
+}
+.kb-tabs-list > li > .kb-glass-tab { flex: 1 1 auto; }
+
 .kb-glass-tab {
   --kb-control-border: var(--kb-glass-line-edge);
   position: relative;
@@ -102,6 +127,7 @@
   pointer-events: none;
 }
 .kb-tabs[data-kb-direction='down'] > .kb-glass-tab > .kb-glass-tab-bar,
+.kb-tabs[data-kb-direction='down'] > .kb-tabs-list > li > .kb-glass-tab > .kb-glass-tab-bar,
 .kb-glass-choice[data-kb-direction='down'] .kb-glass-tab > .kb-glass-tab-bar {
   inset-block: 0;
   inset-inline: 0 auto;
@@ -112,8 +138,7 @@
 /*
  * Choice (Choice.tsx): a `fieldset` of native radios, each drawn as a tab's face beside its input. The input stays in the page (so it keeps the radios' own keys and its
  * place in the tab order) and is made invisible and out of the pointer's way; the face is what is seen. The chosen face is the current tab's drawing: the neon text color
- * and a bar. A key's focus is drawn as a ring on the face (parts.css, with the other focus rules), since the lit state is the face's own and the input is what holds focus. The legend is a name for
- * the group, as a row's `aria-label` is, and is not drawn.
+ * and a bar. A key's focus is drawn as a ring on the face (parts.css, with the other focus rules), since the lit state is the face's own and the input is what holds focus. The legend is the group's heading, drawn as the screens' other group headings are (a `hideLegend` one is visually hidden).
  */
 .kb-glass-choice {
   min-width: 0;
@@ -122,12 +147,14 @@
   border: 0;
 }
 .kb-glass-choice-legend {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+  padding: 0;
+  margin-bottom: var(--kb-glass-space-s);
+  line-height: normal;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-wide);
+  text-transform: uppercase;
+  color: var(--kb-glass-text-2);
 }
 .kb-glass-choice-option {
   display: flex;
@@ -165,6 +192,8 @@
 .kb-glass-tab[aria-busy='true'] { cursor: progress; }
 .kb-glass-tab[aria-busy='true'] .kb-glass-label { opacity: 0; }
 .kb-glass-tab[aria-busy='true'] .kb-spinner { opacity: 1; }
+/* An idle spinner is hidden, and its four moving bars would each hold a compositor layer for as long as the page stands (the Turn modal's budget, e2e/modal-layers.spec.ts): it moves only while busy. */
+.kb-glass-tab:not([aria-busy='true']) .kb-spinner > i { animation: none; }
 :root[data-kb-motion='reduce'] .kb-glass-tab .kb-glass-label,
 :root[data-kb-motion='reduce'] .kb-glass-tab .kb-spinner { transition: none; }
 @media (prefers-reduced-motion: reduce) {
@@ -185,7 +214,9 @@
   padding: var(--kb-glass-space-s);
 }
 :where(:root[data-kb-layout='phone']) .kb-tabs[data-kb-direction='across']::-webkit-scrollbar { display: none; }
-:where(:root[data-kb-layout='phone']) .kb-tabs > .kb-glass-tab { flex: 0 0 auto; white-space: nowrap; }
+:where(:root[data-kb-layout='phone']) .kb-tabs > .kb-glass-tab,
+:where(:root[data-kb-layout='phone']) .kb-tabs[data-kb-direction='across'] > .kb-tabs-list > li > .kb-glass-tab { flex: 0 0 auto; white-space: nowrap; }
+:where(:root[data-kb-layout='phone']) .kb-tabs[data-kb-direction='across'] > .kb-tabs-list { flex-wrap: nowrap; }
 
 :where(:root[data-kb-layout='phone']) .kb-tabs[data-kb-fade='end'] {
   mask-image: linear-gradient(to right, var(--kb-glass-ground) calc(100% - var(--kb-tabs-fade)), transparent);

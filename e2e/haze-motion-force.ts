@@ -13,13 +13,17 @@ import type { Page } from '@playwright/test';
  *    and the draw's dispose let theirs go; `draws` are the `drawArrays` calls and `framebuffers` the ones made), so a spec can say how many are live, how many draws a frame
  *    costs and that no offscreen is made;
  *  - with `keepPixels`, a context is made with `preserveDrawingBuffer`, so a spec can read a canvas's own pixels (drawImage, toDataURL) at any time and not only before the browser presents the
- *    frame. A player's page does not ask for it (motion-gl.ts), and what the draw writes is the same.
+ *    frame. A player's page does not ask for it (motion-gl.ts), and what the draw writes is the same;
+ *  - with `still`, a video loads its first frame and stands there: `play()` plays nothing, so the loop is `ready` and every canvas draws that frame when it mounts, resizes
+ *    or is let go, and no frame is announced after it. For a spec whose subject is a window's own canvas and not the loop's frames (#1556): in the runner's software
+ *    renderer, the page's canvas drawing the playing loop behind it costs half of each frame (a frame's upload, its draw, and its read back into the software compositor).
  *
  * Nothing is faked about decoding: Chromium decodes the AV1 file itself (in software, with dav1d), and the context is the one the runner has (SwiftShader), so
  * what the spec draws is what a GPU would draw, slowly.
  */
-export async function forceLoopOn(page: Page, options: { readonly keepPixels?: boolean } = {}): Promise<void> {
-  await page.addInitScript((keepPixels: boolean) => {
+export async function forceLoopOn(page: Page, options: { readonly keepPixels?: boolean; readonly still?: boolean } = {}): Promise<void> {
+  await page.addInitScript(({ keepPixels, still }: { keepPixels: boolean; still: boolean }) => {
+    if (still) HTMLVideoElement.prototype.play = function (this: HTMLVideoElement) { return Promise.resolve(); };
     const caps = navigator.mediaCapabilities;
     if (caps) caps.decodingInfo = () => Promise.resolve({ supported: true, smooth: true, powerEfficient: true, keySystemAccess: null } as MediaCapabilitiesDecodingInfo);
     const getContext = HTMLCanvasElement.prototype.getContext;
@@ -59,5 +63,5 @@ export async function forceLoopOn(page: Page, options: { readonly keepPixels?: b
       /* UNMASKED_RENDERER_WEBGL, which the runner's SwiftShader would answer by name. */
       proto.getParameter = function (this: WebGLRenderingContext, pname: number) { return pname === 0x9246 ? 'ANGLE (e2e forced GPU)' : getParameter.call(this, pname); };
     }
-  }, options.keepPixels === true);
+  }, { keepPixels: options.keepPixels === true, still: options.still === true });
 }

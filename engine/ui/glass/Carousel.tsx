@@ -15,7 +15,7 @@
  * (a tab is named by its visible words, WCAG 2.5.3, so a card that shows more than a name names its panel by the name inside it).
  *
  * `after` is a card drawn last that is no item (New character): in a tablist it stands beside the
- * tablist, never inside it, since a link is not a tab. The count and the arrows sit after the cards
+ * tablist, never inside it, since a link is not a tab. The count and the arrows (GlassButtons) sit after the cards
  * in the page's order, so a dialog's first focus is still the first card; the stylesheet puts them
  * on the legend's line (radiogroup) or above the row (tablist). The arrows' own focus never leaves:
  * an arrow pressed to its end is disabled under focus, and focus goes to the other one.
@@ -23,6 +23,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type KeyboardEvent, type ReactNode } from 'react';
 import { motionReduced } from '../appearance.ts';
 import { peeks, shownRange } from '../characters/carousel.ts';
+import { GlassButton } from './Button.tsx';
 import { CalmRegion } from './Calm.tsx';
 
 /** The ids a tablist's tabs and its panel carry, from the `id` the caller gave the carousel. */
@@ -207,12 +208,12 @@ export function Carousel<T extends { readonly key: string }>({ role, label, item
       {row.overflow && (
         <CalmRegion className="kb-class-nav">
           <span className="kb-class-count">{`${row.first}–${row.last} of ${count}`}</span>
-          <button ref={earlier} type="button" className="kb-class-arrow" aria-label={tabs ? 'Earlier characters' : 'Earlier classes'} disabled={!row.before} onClick={() => move(-1)}>
+          <GlassButton ref={earlier} size="s" className="kb-class-arrow" aria-label={tabs ? 'Earlier characters' : 'Earlier classes'} disabled={!row.before} onClick={() => move(-1)}>
             <span aria-hidden="true">‹</span>
-          </button>
-          <button ref={more} type="button" className="kb-class-arrow" aria-label={tabs ? 'More characters' : 'More classes'} disabled={!row.after} onClick={() => move(1)}>
+          </GlassButton>
+          <GlassButton ref={more} size="s" className="kb-class-arrow" aria-label={tabs ? 'More characters' : 'More classes'} disabled={!row.after} onClick={() => move(1)}>
             <span aria-hidden="true">›</span>
-          </button>
+          </GlassButton>
         </CalmRegion>
       )}
     </div>

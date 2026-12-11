@@ -18,8 +18,6 @@ test.use({ bypassCSP: true, reducedMotion: 'reduce', deviceScaleFactor: 1 });
 
 /** The screens that still fail at rest, by name (e2e/glass-screens.ts). */
 const REST_PENDING: ReadonlySet<string> = new Set<string>([
-  'My characters',
-  'Edit profile',
   'Strategy Guide',
   'Welcome',
   'The Vending Machine',
@@ -31,8 +29,6 @@ const REST_PENDING: ReadonlySet<string> = new Set<string>([
   'The HUD, signed out',
   'The HUD, with a wallet past its cap',
   'The React picker, from a post',
-  'The Turn modal, from My characters',
-  'The Reveal modal, from My characters',
   "The Vending Machine's card info, from a slot",
   "Stick Around's view, taking the reader over on the Hold board's moment",
   "The play form, on the Cards board's moment",

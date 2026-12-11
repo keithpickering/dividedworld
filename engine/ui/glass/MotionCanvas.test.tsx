@@ -289,6 +289,24 @@ describe('what a canvas watches', () => {
     expect(() => r.unmount()).not.toThrow();
   });
 
+  it('writes the video\'s picture into its texture once for the paints between two announced frames (a mount, a resize, a move), and again for each frame announced (#1556)', () => {
+    const video = { videoWidth: 8, videoHeight: 4, currentTime: 0 };
+    const c = controllerWith({ video: () => video });
+    const writes = () => fakes.reduce((n, f) => n + f.counts.texImage2D + f.counts.texSubImage2D, 0);
+    const r = render(withController(c));
+    expect([draws(), writes()], 'a mount: draws, writes').toEqual([1, 1]);
+    resize(300, 150);
+    r.rerender(withController(c, { at: { x: 5, y: 7, zoom: 1 } }));
+    expect([draws(), writes()], 'and a resize and a move before the next frame').toEqual([3, 1]);
+    tell(0);
+    expect([draws(), writes()], 'a frame announced').toEqual([4, 2]);
+    resize(200, 100);
+    expect([draws(), writes()], 'a resize after it').toEqual([5, 2]);
+    /* The index of the video's time is not its picture: a seek to where it stood, or a frame presented before its time moves on, is announced at the same index. */
+    tell(0);
+    expect([draws(), writes()], 'another frame announced at the same index').toEqual([6, 3]);
+  });
+
   it('draws again for a new loop, and not for a render that changed nothing', () => {
     let m = motion;
     const c = controllerWith({ motion: () => m });

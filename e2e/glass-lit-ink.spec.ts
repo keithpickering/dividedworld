@@ -1,0 +1,110 @@
+import { expect, test, type Page } from '@playwright/test';
+import { OVERLAYS, PAGES, open, type Probe } from './glass-screens.ts';
+import { luminance, parseColor } from './glass-text.ts';
+
+/**
+ * A lit card's words are readable on the lit fill. A lit element (`kb-glass-lit`, parts.css) takes the neon fill on its ::before and writes the ink as
+ * `--kb-glass-lit-ink`; a word inside it that carries a color of its own says `color: var(--kb-glass-lit-ink, <its color>)`, and one that forgot the
+ * fallback stays its resting color on the neon (the roster's rank, Turn and ban lines were 1.19:1 and 1.25:1). This reads the page as drawn: with the
+ * pointer on each lit card of the roster, the Turn dialog's class cards and the wardrobe, every word inside the lit element is held to 4.5:1 against
+ * the darkest-to-lightest of the fill's opaque stops it stands on, so a line added to a card later is held to it without anyone listing it.
+ */
+test.use({ bypassCSP: true, reducedMotion: 'reduce', deviceScaleFactor: 1, viewport: { width: 1440, height: 900 } });
+
+const LIT = '.kb-roster-plate.kb-glass-lit, .kb-class-card.kb-glass-lit, .kb-wardrobe-card.kb-glass-lit';
+const find = (name: string) => [...PAGES, ...OVERLAYS].find((s) => s.name === name)!;
+/** The wardrobe is read in its board story, where the player holds gear to dress (the demo's player holds none). */
+const SCREENS: readonly Probe[] = [find('My characters'), find('The Turn modal, from My characters'), { name: 'The wardrobe, in its story', path: '/?fixture=boards&story=boards-00-wardrobe--arranging' }];
+
+const ratio = (a: readonly number[], b: readonly number[]) => {
+  const [hi, lo] = [luminance(a[0]!, a[1]!, a[2]!), luminance(b[0]!, b[1]!, b[2]!)].sort((x, y) => y - x);
+  return (hi! + 0.05) / (lo! + 0.05);
+};
+
+interface Word { readonly text: string; readonly color: string; readonly ground: string | null; readonly where: string }
+interface Lit { readonly label: string; readonly fill: string; readonly words: Word[] }
+
+const readLit = (page: Page) => page.evaluate((sel) => [...document.querySelectorAll<HTMLElement>(sel)].filter((el) => el.matches(':hover')).map((el): Lit => {
+  const words: Word[] = [];
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const text = (n.textContent ?? '').trim();
+    const p = n.parentElement;
+    if (!text || !p || p.closest('[aria-hidden="true"], script, style')) continue;
+    const r = p.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1 || getComputedStyle(p).visibility === 'hidden') continue;
+    /* A word on a ground of its own (a mark's solid fill) stands on that, not on the lit fill. */
+    let ground: string | null = null;
+    for (let a: Element | null = p; a && a !== el; a = a.parentElement) {
+      const bg = getComputedStyle(a).backgroundColor;
+      if (/^rgb\(/u.test(bg) || /,\s*1\)$/u.test(bg)) { ground = bg; break; }
+    }
+    words.push({ text: text.slice(0, 30), color: getComputedStyle(p).color, ground, where: `${p.localName}.${String(p.className).trim().split(/\s+/u).join('.')}` });
+  }
+  return { label: `${el.className}`, fill: getComputedStyle(el, '::before').backgroundImage, words };
+}), LIT);
+
+/** The opaque colors a fill's gradient layers name. */
+const stops = (image: string): number[][] => [...image.matchAll(/rgba?\([^)]*\)/gu)].map((m) => parseColor(m[0])).filter((c): c is NonNullable<typeof c> => c !== null && c[3] >= 1).map((c) => [...c]);
+
+for (const s of SCREENS) {
+  test(`${s.name.replace(' › ', ' > ')}: every word inside a lit card reads on the lit fill`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await open(page, s);
+    await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
+    const cards = page.locator(LIT);
+    const total = await cards.count();
+    expect(total, 'the screen has lit cards').toBeGreaterThan(0);
+    const low: string[] = [];
+    let judged = 0;
+    for (let i = 0; i < Math.min(total, 8); i++) {
+      const card = cards.nth(i);
+      if (!(await card.isVisible())) continue;
+      await card.scrollIntoViewIfNeeded();
+      const box = (await card.boundingBox())!;
+      await page.mouse.move(0, 0);
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      for (const lit of await readLit(page)) {
+        const fills = stops(lit.fill);
+        expect(fills.length, `${lit.label} is lit with an opaque fill`).toBeGreaterThan(0);
+        for (const w of lit.words) {
+          const ink = parseColor(w.color);
+          if (!ink) continue;
+          judged++;
+          const own = w.ground === null ? null : parseColor(w.ground);
+          const worst = Math.min(...(own ? [own] : fills).map((f) => ratio(ink, f)));
+          if (worst < 4.5) low.push(`${w.where} "${w.text}" ${worst.toFixed(2)}:1`);
+        }
+      }
+    }
+    expect(judged, 'the lit cards hold words').toBeGreaterThan(0);
+    expect([...new Set(low)]).toEqual([]);
+  });
+}
+
+/**
+ * A lit host (`.kb-glass-lit-host`, parts.css; the owner's answer on #1554, 2026-12-11): the roster card is the focusable element and its name plate is inside it, so the
+ * keys that reach the card light the plate as a pointer on the plate does. The plate's fill is its ::before's; at rest nothing is drawn.
+ */
+test('a roster card reached by Tab lights its name plate', async ({ page }) => {
+  test.setTimeout(120_000);
+  await open(page, find('My characters'));
+  await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
+  await page.mouse.move(0, 0);
+  const fills = () => page.evaluate(() => [...document.querySelectorAll('.kb-roster-card .kb-roster-plate')].map((el) => `${getComputedStyle(el, '::before').content}|${getComputedStyle(el, '::before').backgroundImage}|${getComputedStyle(el).color}`));
+  const rest = await fills();
+  expect(rest.length, 'the roster has cards').toBeGreaterThan(0);
+  expect(rest.every((f) => f.startsWith('none|')), `no plate draws a fill at rest (${rest.join(' ; ')})`).toBe(true);
+  for (let i = 0; i < 40; i++) {
+    await page.keyboard.press('Tab');
+    if (await page.evaluate(() => document.activeElement?.classList.contains('kb-roster-card') ?? false)) break;
+  }
+  expect(await page.evaluate(() => document.activeElement?.classList.contains('kb-roster-card')), 'Tab reaches a roster card').toBe(true);
+  expect(await page.evaluate(() => (document.activeElement as HTMLElement).matches(':focus-visible')), 'the card is under the keys').toBe(true);
+  const at = await page.evaluate(() => [...document.querySelectorAll('.kb-roster-card')].indexOf(document.activeElement!));
+  const lit = await fills();
+  expect(lit[at], 'the plate of the focused card is lit: its fill is drawn and its ink changes').not.toBe(rest[at]);
+  expect(lit[at]!.startsWith('""|'), 'its fill is drawn').toBe(true);
+  expect(lit.filter((_, i) => i !== at).every((f) => f.startsWith('none|')), 'no other plate is lit').toBe(true);
+});
