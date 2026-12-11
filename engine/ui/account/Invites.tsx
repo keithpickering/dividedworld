@@ -13,6 +13,7 @@ import { useRouterInternals } from '../router.tsx';
 import type { MyInvite } from '../data/api.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { spanWords } from './words.ts';
+import { Pane } from '../glass/Pane.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
 import './account.css';
 
@@ -139,7 +140,7 @@ export function Invites({ invites: rows }: { readonly invites: readonly MyInvite
       <p role="status" className="kb-acct-note">{note}</p>
 
       {shown && (
-        <section className="kb-invite-new kb-glass-cut-panel" aria-label="Your new invite">
+        <Pane as="section" solid className="kb-invite-new" aria-label="Your new invite">
           <p className="kb-invite-new-head">
             {ordinal.has(shown.invite) ? `${shown.reissued ? 'A new code for invite' : 'Invite'} ${ordinal.get(shown.invite)}` : shown.reissued ? 'A new code for your invite' : 'Your new invite'}
           </p>
@@ -149,7 +150,7 @@ export function Invites({ invites: rows }: { readonly invites: readonly MyInvite
           </label>
           <ButtonRow><GlassButton onClick={() => void copy()}>Copy the link</GlassButton></ButtonRow>
           <p className="kb-acct-text">This link will not be shown again. Copy it now and send it to the person you invite; anyone who has it can use it once. If you lose it, reissue the invite for a new one.</p>
-        </section>
+        </Pane>
       )}
     </div>
   );
