@@ -59,12 +59,15 @@ export function createCuePage(handlers: CueHandlers): CuePage {
   let observer: IntersectionObserver | null = null;
   /* Every mark of a post watches the same content area, so an element has a report for each of them. */
   const reports = new Map<Element, Set<(inView: boolean) => void>>();
+  /* What the observer last judged of each element, for a mark that joins after it did (the browser reports an element once, when it is first observed). */
+  const judged = new Map<Element, boolean>();
   const observe = (): IntersectionObserver | null => {
     if (observer !== null) return observer;
     if (typeof IntersectionObserver === 'undefined') return null;
     observer = new IntersectionObserver((entries) => {
       for (const e of entries) {
         const inView = inViewOf(e, window.innerHeight);
+        judged.set(e.target, inView);
         for (const r of [...(reports.get(e.target) ?? [])]) r(inView);
       }
     }, { threshold: [...THRESHOLDS] });
@@ -85,12 +88,15 @@ export function createCuePage(handlers: CueHandlers): CuePage {
       let set = reports.get(el);
       if (!set) { reports.set(el, (set = new Set())); io.observe(el); }
       set.add(report);
+      const known = judged.get(el);
+      if (known !== undefined) report(known);
       return () => {
         const mine = reports.get(el);
         if (!mine?.delete(report) || mine.size > 0) return;
         reports.delete(el);
+        judged.delete(el);
         io.unobserve(el);
-        if (reports.size === 0) { io.disconnect(); if (observer === io) observer = null; }
+        if (reports.size === 0) { io.disconnect(); observer = null; }
       };
     },
   };

@@ -152,7 +152,11 @@ export function PlacedCue({ mark, ...cue }: Omit<CueProps, 'side' | 'boxRef' | '
       /* The date; in a fold's bar, where the spacer after the name and number begins: the cue lies right of either. */
       const date = row.querySelector(':scope > time')?.getBoundingClientRect();
       const gap = row.querySelector(':scope > .kb-fold-gap')?.getBoundingClientRect();
-      const floor = Math.max(post.left, date ? date.right + GAP : -Infinity, gap ? gap.left + GAP : -Infinity);
+      /* The marks before this one in the strip: the cue lies over them if it reaches so far, and a mark is pressable, so it goes above instead. */
+      let before: Element | null = m.previousElementSibling;
+      while (before && !before.classList.contains('kb-mark')) before = before.previousElementSibling;
+      const prev = before?.getBoundingClientRect();
+      const floor = Math.max(post.left, date ? date.right + GAP : -Infinity, gap ? gap.left + GAP : -Infinity, prev ? prev.right + GAP : -Infinity);
       const left = at.left - GAP - w;
       const next = left >= floor
         ? { side: 'left' as const, x: Math.round((end - at.left + GAP) * 100) / 100, tail: null }

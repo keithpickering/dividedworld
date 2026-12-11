@@ -14,7 +14,7 @@ import { Modal } from '../modal.tsx';
 import { buildWorld, renderIn, testInstance } from '../test-world.tsx';
 import { ThreadScreen } from '../thread/Thread.tsx';
 import type { TipKey } from './keys.ts';
-import { TipsProvider, useHoldScreen, useTip, type TipOptions } from './Tips.tsx';
+import { TipsProvider, useHoldScreen, useTip, useTipsStore, type TipOptions } from './Tips.tsx';
 import { LoadedThread } from '../loaded.tsx';
 import { stubViewport, type Viewport } from '../cards/cue-view-fake.ts';
 import { CUE_DELAY_MS } from '../cards/cues.ts';
@@ -408,5 +408,54 @@ describe('the card cues join the tips', () => {
     await seen();
     await act(async () => { await new Promise((r) => setTimeout(r, CUE_DELAY_MS + 300)); });
     expect(words()).toBeNull();
+  });
+});
+
+describe('no cue before the account\'s tips are known', () => {
+  /** Reads whether a cue may show, as the page's marks do. */
+  function Probe() {
+    const store = useTipsStore();
+    const [, tick] = useState(0);
+    useEffect(() => store.subscribe(() => tick((n) => n + 1)), [store]);
+    return <p data-testid="open">{String(store.cueOpen())}</p>;
+  }
+  const state = () => screen.getByTestId('open').textContent;
+
+  test('a signed-in page with no boot keeps cues shut until the read lands, and shut after it says off', async () => {
+    const fake = signedIn();
+    let land: (() => void) | undefined;
+    const real = fake.preferences.bind(fake);
+    vi.spyOn(fake, 'preferences').mockImplementation(() => new Promise((resolve) => { land = () => resolve(real().then((p) => ({ ...p, tips: 'off' as const }))); }));
+    open(fake, <Probe />);
+    await settle();
+    expect(state()).toBe('false');
+    await act(async () => { land!(); await new Promise((r) => setTimeout(r, 10)); });
+    expect(state()).toBe('false');
+  });
+
+  test('the same read with the tips on opens them', async () => {
+    const fake = signedIn();
+    let land: (() => void) | undefined;
+    const real = fake.preferences.bind(fake);
+    vi.spyOn(fake, 'preferences').mockImplementation(() => new Promise((resolve) => { land = () => resolve(real().then((p) => ({ ...p, tips: 'on' as const }))); }));
+    open(fake, <Probe />);
+    await settle();
+    expect(state()).toBe('false');
+    await act(async () => { land!(); await new Promise((r) => setTimeout(r, 10)); });
+    expect(state()).toBe('true');
+  });
+
+  test('a read that fails keeps them shut', async () => {
+    const fake = signedIn();
+    vi.spyOn(fake, 'preferences').mockRejectedValue(new Error('down'));
+    open(fake, <Probe />);
+    await settle();
+    expect(state()).toBe('false');
+  });
+
+  test('a visitor has nothing to wait for', async () => {
+    open(buildWorld(), <Probe />);
+    await settle();
+    expect(state()).toBe('true');
   });
 });

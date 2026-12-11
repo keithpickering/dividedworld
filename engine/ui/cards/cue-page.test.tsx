@@ -142,3 +142,39 @@ describe('two marks on one post', () => {
     expect(FakeObserver.all[0]!.disconnected).toBe(true);
   });
 });
+
+describe('a mark that joins an element already watched', () => {
+  test('hears at once whether the element is in view, judged as the others heard it', () => {
+    const p = page();
+    const area = el();
+    const heard: string[] = [];
+    p.watch(area, (v) => heard.push(`a:${v}`));
+    FakeObserver.all[0]!.see(area, 300, 400);
+    p.watch(area, (v) => heard.push(`b:${v}`));
+    expect(heard).toEqual(['a:true', 'b:true']);
+    FakeObserver.all[0]!.see(area, 0, 400);
+    p.watch(area, (v) => heard.push(`c:${v}`));
+    expect(heard.slice(-3)).toEqual(['a:false', 'b:false', 'c:false']);
+  });
+
+  test('hears nothing at once when the element has not been judged yet', () => {
+    const p = page();
+    const area = el();
+    const heard: string[] = [];
+    p.watch(area, () => heard.push('a'));
+    p.watch(area, () => heard.push('b'));
+    expect(heard).toEqual([]);
+  });
+});
+
+describe('the live listeners', () => {
+  test('one removed while the page is waking the others is not called', () => {
+    const p = page();
+    const calls: string[] = [];
+    let offB = () => {};
+    p.subscribeLive(() => { calls.push('a'); offB(); });
+    offB = p.subscribeLive(() => calls.push('b'));
+    p.hide('whoops');
+    expect(calls).toEqual(['a']);
+  });
+});

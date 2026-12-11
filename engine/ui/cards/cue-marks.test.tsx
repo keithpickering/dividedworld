@@ -6,6 +6,7 @@
  */
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { landsOn, ok, type CardRules } from '../../rules/cards.ts';
 import type { Id } from '../data/api.ts';
@@ -323,5 +324,52 @@ describe('where else a strip hangs', () => {
     expect(view.watched()).toEqual([]);
     expect(cueOf(WORDS.k1)).toBeNull();
     expect(box.querySelector('[data-kb-cued]')).toBeNull();
+  });
+});
+
+describe('under the page\'s own life', () => {
+  test('in StrictMode one content area is watched and the cue still shows, and a resize watches no more', async () => {
+    const w = world();
+    w.play('k1', w.second);
+    renderIn(w.fake, <StrictMode><LoadedThread thread={w.thread} /></StrictMode>, { path: `/t/${w.thread}`, instance, cards: cued });
+    await markOf(2, /^Card 1, 1 play/u);
+    await waitFor(() => expect(view.watched()).toHaveLength(1));
+    expect(view.observers().live).toBe(1);
+    /* The thread redraws on a resize and on the clock; the strip's effects must not watch the post twice. */
+    act(() => { window.dispatchEvent(new Event('resize')); });
+    await settle();
+    expect(view.watched()).toHaveLength(1);
+    view.show();
+    expect(await showing(WORDS.k1)).toBeInTheDocument();
+  });
+
+  test('leaving the page while the delay runs changes nothing and watches nothing', async () => {
+    const w = world();
+    w.play('k1', w.second);
+    const ui = open(w);
+    await markOf(2, /^Card 1, 1 play/u);
+    await waitFor(() => expect(view.watched()).toHaveLength(1));
+    view.show();
+    ui.unmount();
+    expect(view.watched()).toEqual([]);
+    expect(view.observers().live).toBe(0);
+    await new Promise((r) => setTimeout(r, CUE_DELAY_MS + 200));
+    expect(cueOf(WORDS.k1)).toBeNull();
+  });
+
+  test('pressing a cued mark whose cue never showed keeps that card\'s cue off the page afterward, and writes nothing', async () => {
+    const w = world();
+    w.play('k1', w.second);
+    const close = vi.spyOn(w.fake, 'closeCue');
+    const follow = vi.spyOn(w.fake, 'followCue');
+    open(w);
+    const mark = await markOf(2, /^Card 1, 1 play/u);
+    await userEvent.click(mark);
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+    view.show();
+    await new Promise((r) => setTimeout(r, CUE_DELAY_MS + 300));
+    expect(cueOf(WORDS.k1)).toBeNull();
+    expect(close).not.toHaveBeenCalled();
+    expect(follow).not.toHaveBeenCalled();
   });
 });
