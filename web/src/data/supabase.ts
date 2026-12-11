@@ -129,6 +129,7 @@ function toPreferences(r: Row): Preferences {
     effects: r['effects'] === 'bright' ? 'bright' : d.effects,
     gameSound: r['game_sound'] === 'on' ? 'on' : d.gameSound, gameVolume: num(r['game_volume'], d.gameVolume),
     interfaceSound: r['interface_sound'] === 'on' ? 'on' : d.interfaceSound, interfaceVolume: num(r['interface_volume'], d.interfaceVolume),
+    cuesClosed: d.cuesClosed, cuesFollowed: d.cuesFollowed,
     cardsMet: Array.isArray(r['cards_met']) ? r['cards_met'].filter((k): k is string => typeof k === 'string') : d.cardsMet,
     alertsSeenAt: str(r['alerts_seen_at']), settlementSeen: str(r['settlement_seen']),
     /* A kind this build does not know (a newer server's) is no kind here; a choice never made stays null, which is not an empty one. */
@@ -2372,6 +2373,8 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       }));
       return a.ok ? { ok: true, value: toPreferences(a.value) } : a;
     },
+    async closeCue() { throw new Error('not built'); },
+    async followCue() { throw new Error('not built'); },
     async meetCard(card) {
       const a = await rpcWrite(() => client.rpc('meet_card', { card }));
       return a.ok ? { ok: true, value: toPreferences(a.value) } : a;
