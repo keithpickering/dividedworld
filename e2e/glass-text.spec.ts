@@ -580,7 +580,7 @@ test.describe('the picked slot and the armed card in forced colors', () => {
     });
     expect(await ring('button.kb-vending-slot[aria-pressed="true"]')).toEqual({ style: 'solid', width: '3px', highlight: true });
     expect((await ring('button.kb-vending-slot[aria-pressed="false"]')).style).not.toBe('solid');
-    await page.locator('button.kb-vending-slot > .kb-postcard').first().evaluate((card) => card.setAttribute('data-armed', ''));
+    await page.locator('button.kb-vending-slot .kb-postcard').first().evaluate((card) => card.setAttribute('data-armed', ''));
     expect(await ring('.kb-postcard[data-armed]')).toEqual({ style: 'solid', width: '3px', highlight: true });
   });
 });

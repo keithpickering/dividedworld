@@ -77,9 +77,9 @@
   font-family: 'Barlow Condensed', sans-serif;
 }
 
-/* The code is written from the engine's attribute: pseudo-element text is no text a button's label is read from. */
-.kb-vending-slot-code::before {
-  content: attr(data-code);
+/* The code is written from the engine's attribute, on the words' own span: the plate's ::before is the lit state's, so the words never live there. Pseudo-element text is no text a button's label is read from. */
+.kb-vending-slot-words::before {
+  content: attr(data-kb-text);
 }
 
 .kb-vending-cell:has(button.kb-vending-slot) .kb-vending-slot-code {

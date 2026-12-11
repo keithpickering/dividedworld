@@ -83,6 +83,8 @@ export const ALLOWED_HOOKS = new Set([
   'kb-turn-when',
   'kb-turn-note',
   'kb-roster-panel-head',
+  /* The Vending Machine's wallet: a Pane (the glass draws its face, edge and cut); the class names it for its tests and a theme. */
+  'kb-vending-wallet',
   'kb-character-sub',
   'kb-composer-now-region',
   'kb-spin-now-region',

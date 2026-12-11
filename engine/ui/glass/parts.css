@@ -355,8 +355,8 @@
  * lit after the press is not "what the next press does". The keys and the press (`:focus-visible`, `:active`) light on every device. Each rule below is
  * written for those two and again, with the same body, for the hovering device.
  *
- * A control that owns its face and its lit form (gold, which is for the ready and the earned; Salty pink, which says that a press costs) says
- * `data-kb-own-face` and is skipped by every rule here: it draws its own lit state in its own colors (vending.css, play.css, opening.css), since the
+ * A control that owns its face and its lit form (gold, which is for the ready and the earned) says
+ * `data-kb-own-face` and is skipped by every rule here: it draws its own lit state in its own colors (play.css, opening.css; a Salty spend is a tone, not an own face), since the
  * neon fill is the lit state of an ordinary control and would paint over the color that says what the control is.
  *
  * A lit host (`.kb-glass-lit-host`; the glass screens plan, Task 1, the owner's answer on #1554, 2026-12-11) is a focusable thing that holds a lit plate: a roster card's
