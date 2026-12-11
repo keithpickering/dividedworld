@@ -24,6 +24,8 @@ const glass = {
   weights: { quiet: 500, regular: 600, strong: 800 },
   leadings: { display: 0.95, solid: 1, snug: 1.2, open: 1.5 },
   trackings: { none: 0, hair: 0.01, tight: 0.025, open: 0.05, label: 0.09, wide: 0.15 },
+  strengths: { faint: 8, soft: 14, mid: 35, strong: 55, dense: 80 },
+  lines: { edge: 1, frame: 2, mark: 3, side: 4 },
   space: { '3xs': 2, '2xs': 4, xs: 8, s: 12, m: 16, l: 24, xl: 32, '2xl': 48, '3xl': 64, '4xl': 96 },
   measures: { gutter: { px: 64 }, 'title-gap': { px: 12, phone: 8 } },
   fonts: [
@@ -94,6 +96,59 @@ describe('glassVars', () => {
     expect(own['--kb-glass-control-gap']).toBe('var(--kb-glass-space-xl)');
     expect(own['--kb-glass-control-m-pad-phone']).toBe('var(--kb-glass-space-l)');
     expect(own['--kb-glass-control-m-height-phone']).toBe('44px');
+  });
+});
+
+describe('glassVars: the strengths, the lines and the blooms (the glass screens plan, Task 1)', () => {
+  const given = {
+    ...glass,
+    keys: {
+      standard: { ...glass.keys.standard, '--kb-glass-bloom-salty': { value: 'rgba(255, 61, 127, 0.4)' }, '--kb-glass-bloom-ready': { value: 'rgba(255, 217, 61, 0.4)' } },
+      high: { ...glass.keys.high, '--kb-glass-bloom-salty': { value: 'rgba(0, 0, 0, 0)' }, '--kb-glass-bloom-ready': { value: 'rgba(0, 0, 0, 0)' } },
+    },
+    strengths: { faint: 8, soft: 14, mid: 35, strong: 55, dense: 80 },
+    lines: { edge: 1, frame: 2, mark: 3, side: 4 },
+  } as unknown as GlassTheme;
+
+  it('a theme without strengths or lines writes none of their properties and does not throw', () => {
+    const { strengths: _s, lines: _l, ...bare } = glass as unknown as Record<string, unknown>;
+    const v = glassVars(bare as unknown as GlassTheme, 'standard');
+    expect(Object.keys(v).filter((k) => k.startsWith('--kb-glass-strength-') || k.startsWith('--kb-glass-line-'))).toEqual([]);
+  });
+
+  it('writes the five strengths as percentages and the four lines as pixels', () => {
+    const v = glassVars(given, 'standard');
+    expect(v['--kb-glass-strength-faint']).toBe('8%');
+    expect(v['--kb-glass-strength-soft']).toBe('14%');
+    expect(v['--kb-glass-strength-mid']).toBe('35%');
+    expect(v['--kb-glass-strength-strong']).toBe('55%');
+    expect(v['--kb-glass-strength-dense']).toBe('80%');
+    expect(v['--kb-glass-line-edge']).toBe('1px');
+    expect(v['--kb-glass-line-frame']).toBe('2px');
+    expect(v['--kb-glass-line-mark']).toBe('3px');
+    expect(v['--kb-glass-line-side']).toBe('4px');
+  });
+
+  it('writes the two other blooms, each key\'s own, so eleven properties are the plan\'s and the high key\'s are transparent', () => {
+    const standard = glassVars(given, 'standard');
+    const high = glassVars(given, 'high');
+    expect(standard['--kb-glass-bloom-salty']).toBe('rgba(255, 61, 127, 0.4)');
+    expect(standard['--kb-glass-bloom-ready']).toBe('rgba(255, 217, 61, 0.4)');
+    expect(high['--kb-glass-bloom-salty']).toBe('rgba(0, 0, 0, 0)');
+    expect(high['--kb-glass-bloom-ready']).toBe('rgba(0, 0, 0, 0)');
+    const eleven = Object.keys(standard).filter((k) => /^--kb-glass-(?:strength-|line-|bloom-(?:salty|ready)$)/u.test(k));
+    expect(eleven).toHaveLength(11);
+  });
+
+  it('never writes the focus ring: tokens.css composes it from the line', () => {
+    expect(glassVars(given, 'standard')['--kb-glass-focus']).toBeUndefined();
+  });
+
+  it('puts them on the root with the rest', () => {
+    const root = document.createElement('div');
+    applyGlass(root, given, 'standard');
+    expect(root.style.getPropertyValue('--kb-glass-strength-mid')).toBe('35%');
+    expect(root.style.getPropertyValue('--kb-glass-line-mark')).toBe('3px');
   });
 });
 

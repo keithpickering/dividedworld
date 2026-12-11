@@ -393,7 +393,7 @@ export async function gather(panel?: string, near = false): Promise<Gathered[]> 
     const panels = panelsOf(el, ground.holder);
     /* The innermost pane the element stands in (engine/ui/glass/Pane.tsx marks it `data-kb-pane`, its kind), inside the surface's element: the judgment reads a line that lies wholly in its box against the kind's worst. */
     const paneEl = el.closest<HTMLElement>('[data-kb-pane]');
-    const pane = paneEl && ground.holder.contains(paneEl) ? { kind: paneEl.dataset.kbPane ?? '', box: toBox(paneEl.getBoundingClientRect()) } : null;
+    const pane = paneEl && ground.holder.contains(paneEl) ? { kind: paneEl.dataset.kbPane ?? '', box: toBox(paneEl.getBoundingClientRect()), solid: paneEl.hasAttribute('data-kb-solid') } : null;
     const calmOpacity = parseFloat(s.getPropertyValue('--kb-glass-calm-opacity')) || 1;
     lines.forEach((line, i) => {
       const full = inkBand(toBox(line), m);

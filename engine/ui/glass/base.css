@@ -119,8 +119,8 @@
 }
 
 .kb-smoke-top:not([data-kb-veil]) {
-  -webkit-mask-image: linear-gradient(to right, transparent var(--kb-top-lo2), color-mix(in srgb, var(--kb-glass-ground) 1.8%, transparent) var(--kb-top-lo2), color-mix(in srgb, var(--kb-glass-ground) 10.5%, transparent) var(--kb-top-lo1), color-mix(in srgb, var(--kb-glass-ground) 37%, transparent) var(--kb-top-lo0), color-mix(in srgb, var(--kb-glass-ground) 78%, transparent) var(--kb-top-lom), color-mix(in srgb, var(--kb-glass-ground) 100%, transparent) var(--kb-top-mid), color-mix(in srgb, var(--kb-glass-ground) 78%, transparent) var(--kb-top-hip), color-mix(in srgb, var(--kb-glass-ground) 37%, transparent) var(--kb-top-hi0), color-mix(in srgb, var(--kb-glass-ground) 10.5%, transparent) var(--kb-top-hi1), color-mix(in srgb, var(--kb-glass-ground) 1.8%, transparent) var(--kb-top-hi2), transparent var(--kb-top-hi2));
-  mask-image: linear-gradient(to right, transparent var(--kb-top-lo2), color-mix(in srgb, var(--kb-glass-ground) 1.8%, transparent) var(--kb-top-lo2), color-mix(in srgb, var(--kb-glass-ground) 10.5%, transparent) var(--kb-top-lo1), color-mix(in srgb, var(--kb-glass-ground) 37%, transparent) var(--kb-top-lo0), color-mix(in srgb, var(--kb-glass-ground) 78%, transparent) var(--kb-top-lom), color-mix(in srgb, var(--kb-glass-ground) 100%, transparent) var(--kb-top-mid), color-mix(in srgb, var(--kb-glass-ground) 78%, transparent) var(--kb-top-hip), color-mix(in srgb, var(--kb-glass-ground) 37%, transparent) var(--kb-top-hi0), color-mix(in srgb, var(--kb-glass-ground) 10.5%, transparent) var(--kb-top-hi1), color-mix(in srgb, var(--kb-glass-ground) 1.8%, transparent) var(--kb-top-hi2), transparent var(--kb-top-hi2));
+  -webkit-mask-image: linear-gradient(to right, transparent var(--kb-top-lo2), var(--kb-glass-envelope-1) var(--kb-top-lo2), var(--kb-glass-envelope-2) var(--kb-top-lo1), var(--kb-glass-envelope-3) var(--kb-top-lo0), var(--kb-glass-envelope-4) var(--kb-top-lom), var(--kb-glass-ground) var(--kb-top-mid), var(--kb-glass-envelope-4) var(--kb-top-hip), var(--kb-glass-envelope-3) var(--kb-top-hi0), var(--kb-glass-envelope-2) var(--kb-top-hi1), var(--kb-glass-envelope-1) var(--kb-top-hi2), transparent var(--kb-top-hi2));
+  mask-image: linear-gradient(to right, transparent var(--kb-top-lo2), var(--kb-glass-envelope-1) var(--kb-top-lo2), var(--kb-glass-envelope-2) var(--kb-top-lo1), var(--kb-glass-envelope-3) var(--kb-top-lo0), var(--kb-glass-envelope-4) var(--kb-top-lom), var(--kb-glass-ground) var(--kb-top-mid), var(--kb-glass-envelope-4) var(--kb-top-hip), var(--kb-glass-envelope-3) var(--kb-top-hi0), var(--kb-glass-envelope-2) var(--kb-top-hi1), var(--kb-glass-envelope-1) var(--kb-top-hi2), transparent var(--kb-top-hi2));
   -webkit-mask-repeat: no-repeat;
   mask-repeat: no-repeat;
 }
@@ -129,7 +129,7 @@
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(to right, color-mix(in srgb, var(--kb-glass-ground) 100%, transparent) var(--kb-top-lo2), color-mix(in srgb, var(--kb-glass-ground) 98.2%, transparent) var(--kb-top-lo2), color-mix(in srgb, var(--kb-glass-ground) 89.5%, transparent) var(--kb-top-lo1), color-mix(in srgb, var(--kb-glass-ground) 63%, transparent) var(--kb-top-lo0), color-mix(in srgb, var(--kb-glass-ground) 22%, transparent) var(--kb-top-lom), color-mix(in srgb, var(--kb-glass-ground) 0%, transparent) var(--kb-top-mid), color-mix(in srgb, var(--kb-glass-ground) 22%, transparent) var(--kb-top-hip), color-mix(in srgb, var(--kb-glass-ground) 63%, transparent) var(--kb-top-hi0), color-mix(in srgb, var(--kb-glass-ground) 89.5%, transparent) var(--kb-top-hi1), color-mix(in srgb, var(--kb-glass-ground) 98.2%, transparent) var(--kb-top-hi2), color-mix(in srgb, var(--kb-glass-ground) 100%, transparent) var(--kb-top-hi2));
+  background: linear-gradient(to right, var(--kb-glass-ground) var(--kb-top-lo2), var(--kb-glass-veil-1) var(--kb-top-lo2), var(--kb-glass-veil-2) var(--kb-top-lo1), var(--kb-glass-veil-3) var(--kb-top-lo0), var(--kb-glass-veil-4) var(--kb-top-lom), transparent var(--kb-top-mid), var(--kb-glass-veil-4) var(--kb-top-hip), var(--kb-glass-veil-3) var(--kb-top-hi0), var(--kb-glass-veil-2) var(--kb-top-hi1), var(--kb-glass-veil-1) var(--kb-top-hi2), var(--kb-glass-ground) var(--kb-top-hi2));
 }
 
 /* A layer inside it is placed by it, and has no transform of its own, as no layer does. */
@@ -394,8 +394,13 @@
   clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, var(--kb-border) var(--kb-border), calc(100% - var(--kb-border)) var(--kb-border), calc(100% - var(--kb-border)) calc(100% - var(--kb-border)), var(--kb-border) calc(100% - var(--kb-border)));
 }
 
-/* Where the browser cannot blur the face is the kind's solid fill, with the light still on it and no filter. */
-:root[data-kb-pane-solid] .kb-glass-pane-face {
+/*
+ * Where the browser cannot blur, the face is the kind's solid fill, with the light still on it and no filter. A solid pane (`solid` on Pane.tsx, `data-kb-solid`)
+ * takes the same face for a pane that stands over something that is not air (the glass language design, section 5: a pane's backdrop is the air and nothing else);
+ * its edge and its cut are a pane's. A solid pane's text is judged by the guards on the kind's `solidWorst` (tools/check-glass-contrast.mjs).
+ */
+:root[data-kb-pane-solid] .kb-glass-pane-face,
+.kb-glass-pane[data-kb-solid] > .kb-glass-pane-face {
   background:
     radial-gradient(circle at var(--kb-light-x, 70%) var(--kb-light-y, 40%), var(--kb-pane-light), transparent 360px),
     linear-gradient(var(--kb-pane-solid), var(--kb-pane-solid));
@@ -489,9 +494,9 @@
 
 /* ---- focus ---- */
 
-/* A 3px ring on every control, offset 3px; a skewed control's is the skewed shape's. */
+/* The focus ring (--kb-glass-focus) on every control, offset 3px; a skewed control's is the skewed shape's. */
 .kb-glass :focus-visible {
-  outline: 3px solid var(--kb-glass-text-hi);
+  outline: var(--kb-glass-focus);
   outline-offset: 3px;
 }
 
@@ -510,5 +515,80 @@
 
 /* A cut button (the HUD's door) lights its edge, which is its fill's color here, on a pointer. */
 .kb-glass-cut-button:is(a, button):hover {
-  background: color-mix(in srgb, var(--kb-glass-neon) 75%, var(--kb-glass-text-hi));
+  background: color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-dense), var(--kb-glass-text-hi));
+}
+
+/* ---- the controls' light: the blur under a face and the lit control's bloom (the glass screens plan, Task 2) ---- */
+
+/*
+ * The light is drawn here and nowhere else (tools/check-ui-tokens.mjs, LIGHT): a control's face lays its fill over the air's blur, as a pane's does
+ * (the control pane's, tokens.css), and the control under the pointer, the keys or a press carries one bloom behind it. The rules that
+ * say when (the resting face, the solid face, the lit fill and its pseudo-elements) stay in parts.css and tabs.css, which load after this file and
+ * take the blur away again (`none`) where a face is solid, disabled or lit.
+ */
+.kb-glass-button:where(:not([data-kb-kind='quiet'])),
+.kb-glass-tab {
+  -webkit-backdrop-filter: blur(var(--kb-glass-control-blur)) saturate(var(--kb-glass-control-saturate)) brightness(var(--kb-glass-control-dim));
+  backdrop-filter: blur(var(--kb-glass-control-blur)) saturate(var(--kb-glass-control-saturate)) brightness(var(--kb-glass-control-dim));
+}
+
+.kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:focus-visible, :active)::after,
+.kb-glass-lit:is(:focus-visible, :active)::after,
+.kb-glass-choice input:focus-visible + .kb-glass-lit::after {
+  filter: blur(12px);
+}
+@media (hover: hover) {
+  .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:hover)::after,
+  .kb-glass-lit:is(:hover)::after {
+    filter: blur(12px);
+  }
+}
+
+/* The standings' lit row: its bloom, under the name, is drawn where the light is (rankings.css lays it out; the switch --kb-row-lit leaves it off every other row). */
+.kb-rankings-table tbody > tr > .kb-rankings-name::after {
+  filter: var(--kb-row-lit) blur(22px);
+}
+
+/* ---- earned, keyline, scrim (the glass screens plan, Task 1) ---- */
+
+/*
+ * What a player was just given (a rank, a pip, a Turn) carries one bloom behind it: a blurred pseudo-element in the ready bloom, the same size and blur
+ * as the lit control's (parts.css), drawn at rest. Nothing else may be drawn at rest: a glow at rest says "this is new", and it says so only while it is
+ * the one thing on the page that does. Under the high key the bloom token is transparent, and forced colors draw none.
+ */
+.kb-glass-earned {
+  position: relative;
+  isolation: isolate;
+}
+.kb-glass-earned::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  z-index: -2;
+  pointer-events: none;
+  background: var(--kb-glass-bloom-ready);
+  filter: blur(12px);
+}
+@media (forced-colors: active) {
+  .kb-glass-earned::after { display: none; }
+}
+
+/* The dark outline that keeps an icon legible on a face: two 1.5px drop-shadows of the field. Forced colors draw none. */
+.kb-glass-keyline {
+  filter: drop-shadow(0 0 1.5px var(--kb-glass-field)) drop-shadow(0 0 1.5px var(--kb-glass-field));
+}
+@media (forced-colors: active) {
+  .kb-glass-keyline { filter: none; }
+}
+
+/*
+ * A scrim that blurs what is behind it. The scrim's color stays the caller's rule. Only the unprefixed property is written (the build's minifier adds the
+ * prefixed one itself, and given both it keeps only the prefixed, which Chromium does not read). Where the platform asks for less transparency the scrim
+ * is only a color: the blur is a see-through effect.
+ */
+.kb-glass-scrim {
+  backdrop-filter: blur(5px) saturate(0.7);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .kb-glass-scrim { backdrop-filter: none; }
 }

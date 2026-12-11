@@ -131,6 +131,24 @@ describe('Tabs as a tablist', () => {
     expect(down).toHaveBeenLastCalledWith('standings');
   });
 
+  test('with no id from the caller, no tab has an id or names a panel', () => {
+    renderInWorld(<Tabs as="tablist" label="Season" items={ITEMS} current="news" onSelect={() => {}} />);
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs.map((t) => t.hasAttribute('id'))).toEqual([false, false, false]);
+    expect(tabs.map((t) => t.hasAttribute('aria-controls'))).toEqual([false, false, false]);
+  });
+
+  test('a key that selects a tab with no `to` calls onSelect and leaves the address where it is', async () => {
+    const onSelect = vi.fn();
+    renderInWorld(<Tabs as="tablist" label="Season" items={ITEMS} current="standings" onSelect={onSelect} />, { path: '/season?tab=standings' });
+    const entries = window.history.length;
+    screen.getByRole('tab', { name: 'Standings' }).focus();
+    await userEvent.keyboard('{ArrowRight}');
+    expect(onSelect).toHaveBeenLastCalledWith('news');
+    expect(window.location.pathname + window.location.search).toBe('/season?tab=standings');
+    expect(window.history.length).toBe(entries);
+  });
+
   test('a tab with `to` is a link, and a key that selects it navigates there, replacing the entry', async () => {
     renderInWorld(<Tabs as="tablist" label="Season" items={LINKS} current="standings" />, { path: '/season?tab=standings' });
     const tabs = screen.getAllByRole('tab');
@@ -388,7 +406,10 @@ describe('the tabs\' drawing (tabs.css)', () => {
     expect(bar['inset-inline']).toBe('0');
     expect(bar['bottom']).toBe('0');
     const down = declsOf(css, ".kb-tabs[data-kb-direction='down'] > .kb-glass-tab > .kb-glass-tab-bar");
-    expect(down).toMatchObject({ width: '4px', height: 'auto', 'inset-block': '0', 'inset-inline': '0 auto' });
+    /* One rule draws the column's bar, for a tab list's tabs and a Choice's faces alike, as wide as the glass's side line. */
+    expect(down).toMatchObject({ width: 'var(--kb-glass-line-side)', height: 'auto', 'inset-block': '0', 'inset-inline': '0 auto' });
+    expect(declsOf(css, ".kb-glass-choice[data-kb-direction='down'] .kb-glass-tab > .kb-glass-tab-bar")).toEqual(down);
+    expect(css.match(/inset-inline: 0 auto/gu)).toHaveLength(1);
   });
 
   test('in forced colors the bar is the system highlight, never the author\'s color, which would be dropped', () => {
@@ -410,7 +431,9 @@ describe('the tabs\' drawing (tabs.css)', () => {
   test('a tab has the control pane\'s face, and the solid one over art, with the high key\'s', () => {
     const rest = declsOf(css, '.kb-glass-tab');
     expect(rest['background']).toContain('var(--kb-glass-control-uses-fill)');
-    expect(rest['backdrop-filter']).toContain('var(--kb-glass-control-blur)');
+    /* The blur is drawn in base.css, where the light is (tools/check-ui-tokens.mjs, LIGHT). */
+    expect(rest['backdrop-filter']).toBeUndefined();
+    expect(declsOf(sheet('base.css'), '.kb-glass-tab')['backdrop-filter']).toContain('var(--kb-glass-control-blur)');
     const solid = declsOf(css, ":where(.kb-glass-tab)[data-kb-over]");
     expect(solid['background']).toContain('var(--kb-glass-pane-solid)');
     expect(solid['backdrop-filter']).toBe('none');
@@ -434,5 +457,131 @@ describe('the tabs\' drawing (tabs.css)', () => {
   test('no color is written in it, and the skews are the tokens', () => {
     expect(css).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/iu);
     expect(css).not.toMatch(/skewX\(/u);
+  });
+});
+
+describe('as="toggles" (the glass screens plan, Task 1)', () => {
+  const FILTERS: readonly TabItem[] = [{ id: 'all', label: 'All' }, { id: 'mine', label: 'Mine' }, { id: 'theirs', label: 'Theirs' }];
+
+  test('is a group of buttons named by its label, each with aria-pressed, the current one true', () => {
+    renderInWorld(<Tabs as="toggles" label="Characters" items={FILTERS} current="mine" onSelect={() => {}} />);
+    const group = screen.getByRole('group', { name: 'Characters' });
+    const buttons = within(group).getAllByRole('button');
+    expect(buttons.map((b) => b.tagName)).toEqual(['BUTTON', 'BUTTON', 'BUTTON']);
+    expect(buttons.map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'false']);
+    expect(buttons.every((b) => b.classList.contains('kb-glass-tab'))).toBe(true);
+    expect(screen.queryByRole('tab')).toBeNull();
+    expect(buttons.map((b) => b.hasAttribute('aria-selected'))).toEqual([false, false, false]);
+  });
+
+  test('the current button alone carries the bar, as every current tab does', () => {
+    renderInWorld(<Tabs as="toggles" label="Characters" items={FILTERS} current="mine" onSelect={() => {}} />);
+    const buttons = screen.getAllByRole('button');
+    expect(buttons.map((b) => b.querySelector('.kb-glass-tab-bar') !== null)).toEqual([false, true, false]);
+  });
+
+  test('every button is a tab stop, and no arrow key moves focus', async () => {
+    const onSelect = vi.fn();
+    renderInWorld(<Tabs as="toggles" label="Characters" items={FILTERS} current="mine" onSelect={onSelect} />);
+    const buttons = screen.getAllByRole('button');
+    expect(buttons.map((b) => b.tabIndex)).toEqual([0, 0, 0]);
+    buttons[0]!.focus();
+    await userEvent.keyboard('{ArrowRight}');
+    expect(buttons[0]).toHaveFocus();
+    await userEvent.keyboard('{End}');
+    expect(buttons[0]).toHaveFocus();
+    expect(onSelect).not.toHaveBeenCalled();
+    await userEvent.tab();
+    expect(buttons[1]).toHaveFocus();
+  });
+
+  test('a press calls onSelect with the id, and Enter and Space press as on any button', async () => {
+    const onSelect = vi.fn();
+    renderInWorld(<Tabs as="toggles" label="Characters" items={FILTERS} current="all" onSelect={onSelect} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Theirs' }));
+    expect(onSelect).toHaveBeenLastCalledWith('theirs');
+    screen.getByRole('button', { name: 'Mine' }).focus();
+    await userEvent.keyboard('{Enter}');
+    expect(onSelect).toHaveBeenLastCalledWith('mine');
+  });
+
+  test('an item that has `to` is still a button: no link, no href, and a press only calls onSelect', async () => {
+    const onSelect = vi.fn();
+    const items: readonly TabItem[] = [{ id: 'all', label: 'All', to: '/characters' }, { id: 'mine', label: 'Mine', to: '/characters?mine' }];
+    renderInWorld(<Tabs as="toggles" label="Characters" items={items} current="all" onSelect={onSelect} />, { path: '/start' });
+    expect(screen.queryByRole('link')).toBeNull();
+    const buttons = screen.getAllByRole('button');
+    expect(buttons.map((b) => b.tagName)).toEqual(['BUTTON', 'BUTTON']);
+    expect(buttons.map((b) => b.hasAttribute('href'))).toEqual([false, false]);
+    await userEvent.click(screen.getByRole('button', { name: 'Mine' }));
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(onSelect).toHaveBeenLastCalledWith('mine');
+    expect(window.location.pathname).toBe('/start');
+  });
+
+  test('where no item is current, none is pressed', () => {
+    renderInWorld(<Tabs as="toggles" label="Characters" items={FILTERS} current={null} onSelect={() => {}} />);
+    expect(screen.getAllByRole('button').map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'false']);
+  });
+});
+
+describe('a nav\'s `mark` (the glass screens plan, Task 1)', () => {
+  test('is `page` by default, and `location` names the current link as a place in the page', () => {
+    const first = renderInWorld(<Tabs as="nav" label="Sections" items={LINKS} current="news" />, { path: '/season?tab=news' });
+    expect(screen.getAllByRole('link').map((l) => l.getAttribute('aria-current'))).toEqual([null, 'page', null]);
+    first.unmount();
+    renderInWorld(<Tabs as="nav" label="Sections" mark="location" items={LINKS} current="news" />, { path: '/season?tab=news' });
+    expect(screen.getAllByRole('link').map((l) => l.getAttribute('aria-current'))).toEqual([null, 'location', null]);
+  });
+});
+
+describe('a row of toggles or links that does not fit brings its current one in, as a tab list does', () => {
+  const FILTERS: readonly TabItem[] = [{ id: 'all', label: 'All' }, { id: 'mine', label: 'Mine' }, { id: 'theirs', label: 'Theirs' }];
+
+  test('toggles: the pressed button is scrolled in', () => {
+    const g = laidOut();
+    try {
+      renderInWorld(<Tabs as="toggles" label="Characters" items={FILTERS} current="theirs" onSelect={() => {}} />);
+      /* Theirs is 200 to 290 in a row of 200 with a 40px fade: the row moves 130, as for the tab list. */
+      expect(g.scrollTo).toHaveBeenCalledTimes(1);
+      expect(g.scrollTo).toHaveBeenLastCalledWith({ left: 130, behavior: 'auto' });
+    } finally { g.restore(); }
+  });
+
+  test('a nav: the current link is scrolled in, whether its mark is `page` or `location`', () => {
+    const g = laidOut();
+    try {
+      renderInWorld(<Tabs as="nav" label="Sections" items={LINKS} current="past" />, { path: '/season?tab=past' });
+      expect(g.scrollTo).toHaveBeenCalledTimes(1);
+      expect(g.scrollTo).toHaveBeenLastCalledWith({ left: 130, behavior: 'auto' });
+    } finally { g.restore(); }
+    const h = laidOut();
+    try {
+      renderInWorld(<Tabs as="nav" label="Places" mark="location" items={LINKS} current="past" />, { path: '/season?tab=past' });
+      expect(h.scrollTo).toHaveBeenCalledTimes(1);
+      expect(h.scrollTo).toHaveBeenLastCalledWith({ left: 130, behavior: 'auto' });
+    } finally { h.restore(); }
+  });
+
+  test('a nav whose mark changes finds its current link by the new mark', () => {
+    const g = laidOut();
+    try {
+      const view = renderTabs({ as: 'nav', label: 'Sections', items: LINKS, current: 'past' });
+      expect(g.scrollTo).toHaveBeenCalledTimes(1);
+      g.at.left = 0;
+      view.set({ mark: 'location' });
+      expect(g.scrollTo).toHaveBeenCalledTimes(2);
+      expect(g.scrollTo).toHaveBeenLastCalledWith({ left: 130, behavior: 'smooth' });
+    } finally { g.restore(); }
+  });
+
+  test('a row that is turned from a column to a row places its current tab', () => {
+    const g = laidOut();
+    try {
+      const view = renderTabs({ as: 'tablist', label: 'Season', direction: 'down', items: ITEMS, current: 'past', onSelect: () => {} });
+      expect(g.scrollTo).not.toHaveBeenCalled();
+      view.set({ direction: 'across' });
+      expect(g.scrollTo).toHaveBeenLastCalledWith({ left: 130, behavior: 'smooth' });
+    } finally { g.restore(); }
   });
 });

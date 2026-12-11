@@ -205,12 +205,20 @@ test.describe('Heads Will Roll on a touch screen', () => {
     await expect(react).toBeVisible();
     await expect(area(page).locator('.dw-hwr-head')).toHaveCount(1);
     await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
-    /* The head near the top of the screen, above the sheet the picker opens as on a phone, where the dimmed page is: the tap's mouse events land on what is under the finger. */
-    /* Placed by measure, 120px under the window's top: scrollIntoView stops at the root's scroll-padding, which holds the page's toolbar clear (design 2026-12-06-browser-toolbar-design, section 8), so a fixed back-scroll would leave the head lower by the toolbar. */
-    await react.evaluate((el) => { el.scrollIntoView({ block: 'start' }); window.scrollBy(0, el.getBoundingClientRect().top - 120); });
+    /* Where the sheet's top will sit depends on the sheet's height, which depends on the fonts the machine has (CI's phone sheet is about 39px taller than a developer's). So it is measured first: the picker is opened once by a click
+       (no touch), its top read, and it is closed by Escape. The head is then placed by measure, above the sheet, where the dimmed page is and the tap's mouse events land on what is under the finger. */
+    await react.click();
+    await page.clock.runFor(1000);
+    const sheet = await page.locator('.kb-picker').evaluate((el) => el.getBoundingClientRect().top);
+    await page.keyboard.press('Escape');
+    await page.clock.runFor(1000);
+    await expect(page.getByRole('dialog', { name: /^React to / }), 'the measuring picker is closed again').toBeHidden();
+    /* Half way to the sheet's top, but not under the page's toolbar. scrollIntoView stops at the root's scroll-padding, which holds the toolbar clear (design 2026-12-06-browser-toolbar-design, section 8), so the back-scroll is by measure. */
+    await react.evaluate((el, want) => { el.scrollIntoView({ block: 'start' }); window.scrollBy(0, el.getBoundingClientRect().top - want); }, Math.max(24, sheet / 2 - 20));
     const r = await borderBox(react);
     const at = { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 };
     expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('[data-react]') !== null, at), 'the React head is under the finger').toBe(true);
+    expect(at.y, `the finger is well above the sheet's top (${sheet})`).toBeLessThan(sheet - 20);
     /* The defect: the picker opens at the press. Fails at "the picker is still open after the tap". */
     await plant(page, 'heads-picker', () => document.addEventListener('pointerdown', (e) => { const h = (e.target as Element).closest<HTMLElement>('.dw-hwr-head[data-react]'); if (h) h.click(); }, true), undefined);
     /* WebKit's tap: the touch, then its mouse events hit-tested at the point. A cancelled touchend sends none of Chromium's own. */

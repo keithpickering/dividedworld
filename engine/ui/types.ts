@@ -548,6 +548,10 @@ export interface GlassMotion {
   readonly snappy?: Partial<FeelTokens>;
 }
 
+/** The glass's five strengths and four line weights, by name and in rising order (the glass screens plan, "The tokens"). */
+export type GlassStrength = 'faint' | 'soft' | 'mid' | 'strong' | 'dense';
+export type GlassLine = 'edge' | 'frame' | 'mark' | 'side';
+
 /** The glass: an instance's look for everything outside the board, as data (docs/plans/2026-10-30-glass-to-the-boards-plan.md, sections 4 to 6). */
 export interface GlassTheme {
   /** Standard and high contrast: the same tokens, each with its tags, the high key's values reaching 7:1. */
@@ -583,6 +587,10 @@ export interface GlassTheme {
   readonly leadings: Readonly<Record<string, number>>;
   /** Letter spacings by name, in em (`--kb-glass-tracking-<name>`). */
   readonly trackings: Readonly<Record<string, number>>;
+  /** The five strengths a color is mixed at, in percent, each above 0 and under 100 and rising (`--kb-glass-strength-<name>`). Optional for an engine theme, which then draws on tokens.css's plain defaults; the instance's glass.json must give them (`tools/check-glass-contrast.mjs`). */
+  readonly strengths?: Readonly<Record<GlassStrength, number>>;
+  /** The four line weights, in whole px and rising (`--kb-glass-line-<name>`): an edge and every hairline, a frame, a mark, a side bar. Optional on the same terms as `strengths`. */
+  readonly lines?: Readonly<Record<GlassLine, number>>;
   /** Spacing steps by name, in px, whole and rising (`--kb-glass-space-<name>`). */
   readonly space: Readonly<Record<string, number>>;
   /** Named lengths of the layout (`--kb-glass-measure-<name>`). */

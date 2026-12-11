@@ -74,6 +74,14 @@
   --kb-glass-lit-lo: #fff;
   --kb-glass-lit-shine: rgb(255 255 255 / 0.5);
   --kb-glass-bloom: rgb(255 255 255 / 0.4);
+  /* The bloom's two other tones: under a lit spend (Salty) and under a lit gold control and what was just earned (the glass screens plan, Task 1). */
+  --kb-glass-bloom-salty: rgb(255 255 255 / 0.4);
+  --kb-glass-bloom-ready: rgb(255 255 255 / 0.4);
+  /* The lit fill above and below Salty and gold, as the neon's `-lit-hi` and `-lit-lo`. */
+  --kb-glass-lit-salty-hi: #fff;
+  --kb-glass-lit-salty-lo: #fff;
+  --kb-glass-lit-ready-hi: #fff;
+  --kb-glass-lit-ready-lo: #fff;
   --kb-glass-seam-dim: #444;
   --kb-glass-seam-mid: #888;
   --kb-glass-seam-hot: #fff;
@@ -188,6 +196,28 @@
   --kb-glass-measure-title-gap: var(--kb-glass-measure-title-gap-main);
   --kb-glass-measure-pane-pad-main: 16px;
   --kb-glass-measure-pane-pad: var(--kb-glass-measure-pane-pad-main);
+
+  /* The five strengths a color is mixed at and the four line weights (apply.ts writes them from glass.json's `strengths` and `lines`), and the focus ring composed from them: an `outline` shorthand. */
+  --kb-glass-strength-faint: 8%;
+  --kb-glass-strength-soft: 14%;
+  --kb-glass-strength-mid: 35%;
+  --kb-glass-strength-strong: 55%;
+  --kb-glass-strength-dense: 80%;
+  --kb-glass-line-edge: 1px;
+  --kb-glass-line-frame: 2px;
+  --kb-glass-line-mark: 3px;
+  --kb-glass-line-side: 4px;
+  --kb-glass-focus: var(--kb-glass-line-mark) solid var(--kb-glass-text-hi);
+
+  /* The top light's envelope, a gaussian in a few stops (base.css, .kb-smoke-top): the ground's own alpha at 1.8%, 10.5%, 37% and 78% (the envelope's mask) and its complement at 98.2%, 89.5%, 63% and 22% (the veil). Derived from the curve, so not strengths; at its place the mask is the ground whole and the veil is clear. */
+  --kb-glass-envelope-1: color-mix(in srgb, var(--kb-glass-ground) 1.8%, transparent);
+  --kb-glass-envelope-2: color-mix(in srgb, var(--kb-glass-ground) 10.5%, transparent);
+  --kb-glass-envelope-3: color-mix(in srgb, var(--kb-glass-ground) 37%, transparent);
+  --kb-glass-envelope-4: color-mix(in srgb, var(--kb-glass-ground) 78%, transparent);
+  --kb-glass-veil-1: color-mix(in srgb, var(--kb-glass-ground) 98.2%, transparent);
+  --kb-glass-veil-2: color-mix(in srgb, var(--kb-glass-ground) 89.5%, transparent);
+  --kb-glass-veil-3: color-mix(in srgb, var(--kb-glass-ground) 63%, transparent);
+  --kb-glass-veil-4: color-mix(in srgb, var(--kb-glass-ground) 22%, transparent);
 
   /* The calm: how much of the ground a region lays over the smoke, and the blur of its edge (the boards' Gaussian). */
   --kb-glass-calm-opacity: 0.85;

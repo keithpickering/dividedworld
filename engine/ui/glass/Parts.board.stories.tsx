@@ -3,12 +3,17 @@
  * Task 2): each button kind and size, a row of three, a disabled control, and a page head whose long
  * lead goes under its title, and what is lit (hover, focus or press a control) and a control over art. Each is shown on the Main layout and, at 390 wide, on the Phone one;
  * narrow the canvas to watch the row break between controls and the lead drop under the title.
+ *
+ * What the parts gained (the glass screens plan, Task 1): a `ready` and a `salty` tone on a primary, toggles and a Choice, a solid pane over art, what was
+ * just earned (`.kb-glass-earned`), an icon's keyline, a scrim that blurs, and a row of a label and its control.
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
 import { playerWorld } from '../story.tsx';
 import { ButtonRow, GlassButton } from './Button.tsx';
+import { Choice } from './Choice.tsx';
 import { Page } from './Page.tsx';
+import { Pane } from './Pane.tsx';
 import { PageHead } from './PageHead.tsx';
 import { Stat, Stats } from './Stat.tsx';
 import { Tabs, tabsPanelId, tabsTabId, type TabItem } from './Tabs.tsx';
@@ -54,6 +59,44 @@ function TabsAndTags() {
   );
 }
 
+/** A tone on a primary, toggles, a Choice, and the three base classes: the earned bloom, the keyline and the scrim. */
+function Gains() {
+  const [filter, setFilter] = useState('all');
+  const [show, setShow] = useState('mine');
+  return (
+    <>
+      {SIZES.map((size) => (
+        <ButtonRow key={`tone-${size}`}>
+          <GlassButton kind="primary" size={size} tone="ready">ready primary {size}</GlassButton>
+          <GlassButton kind="primary" size={size} tone="salty">salty primary {size}</GlassButton>
+          <GlassButton kind="primary" size={size} tone="ready" disabled>Disabled ready {size}</GlassButton>
+          <GlassButton kind="primary" size={size} tone="salty" disabled>Disabled salty {size}</GlassButton>
+        </ButtonRow>
+      ))}
+      <Tabs as="toggles" label="Characters" items={[{ id: 'all', label: 'All' }, { id: 'mine', label: 'Mine' }, { id: 'theirs', label: 'Theirs' }]} current={filter} onSelect={setFilter} />
+      <Tabs as="nav" label="On this page" mark="location" items={SEASON.map((i) => ({ ...i, to: `#${i.id}` }))} current="news" />
+      <Choice label="Show" options={[{ value: 'all', label: 'Everyone' }, { value: 'mine', label: 'Mine', hint: 'Only your characters' }, { value: 'none', label: 'Nobody' }]} value={show} onChange={setShow} />
+      <Choice label="Order" direction="down" options={[{ value: 'new', label: 'Newest' }, { value: 'old', label: 'Oldest' }]} value="new" onChange={() => {}} />
+      {/* A solid pane over art: the kind's solid fill and no filter, its edge and cut a pane's. */}
+      <div data-kb-over="" style={{ padding: 'var(--kb-glass-space-xl)', background: 'linear-gradient(var(--kb-glass-violet), var(--kb-glass-salty))' }}>
+        <Pane solid aria-label="Over art" style={{ padding: 'var(--kb-glass-space-l)' }}>A solid pane over art: the words stand on the pane&apos;s solid fill.</Pane>
+      </div>
+      <ButtonRow>
+        <Tag tone="yours"><span className="kb-glass-earned">Just earned</span></Tag>
+        <svg className="kb-glass-keyline" width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="12" fill="var(--kb-glass-ready)" /></svg>
+      </ButtonRow>
+      <div style={{ position: 'relative', padding: 'var(--kb-glass-space-xl)', background: 'linear-gradient(var(--kb-glass-neon), var(--kb-glass-salty))' }}>
+        A scrim over what is behind it.
+        <div className="kb-glass-scrim" style={{ position: 'absolute', inset: 0, background: 'color-mix(in srgb, var(--kb-glass-ground) 72%, transparent)' }} />
+      </div>
+      <div role="group" aria-label="Settings">
+        <div className="kb-glass-stat-row"><span>Sound</span><GlassButton kind="secondary" size="s">On</GlassButton></div>
+        <div className="kb-glass-stat-row"><span>Text size</span><GlassButton kind="secondary" size="s">100%</GlassButton></div>
+      </div>
+    </>
+  );
+}
+
 function Parts() {
   return (
     <Page surface="settings">
@@ -89,6 +132,7 @@ function Parts() {
         <GlassButton kind="primary">Send it to the staff</GlassButton>
       </ButtonRow>
       <TabsAndTags />
+      <Gains />
     </Page>
   );
 }

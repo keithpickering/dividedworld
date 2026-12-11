@@ -372,6 +372,21 @@ describe('GlassButton', () => {
     expect(plain).toHaveAttribute('data-kb-size', 'm');
   });
 
+  test('says its tone, on a button, a link and a disabled link, and says none where it has none', () => {
+    renderInWorld(<>
+      <GlassButton kind="primary" tone="salty">Spend</GlassButton>
+      <GlassButton kind="primary" tone="ready" to="/log">Claim</GlassButton>
+      <GlassButton kind="primary" tone="ready" to="/log" disabled>Later</GlassButton>
+      <GlassButton kind="primary">Plain</GlassButton>
+      <GlassButton to="/log">Plain link</GlassButton>
+    </>);
+    expect(screen.getByRole('button', { name: 'Spend' })).toHaveAttribute('data-kb-tone', 'salty');
+    expect(screen.getByRole('link', { name: 'Claim' })).toHaveAttribute('data-kb-tone', 'ready');
+    expect(screen.getByText('Later').closest('a')).toHaveAttribute('data-kb-tone', 'ready');
+    expect(screen.getByRole('button', { name: 'Plain' })).not.toHaveAttribute('data-kb-tone');
+    expect(screen.getByRole('link', { name: 'Plain link' })).not.toHaveAttribute('data-kb-tone');
+  });
+
   test('passes button props through', () => {
     renderInWorld(<GlassButton disabled>Wait</GlassButton>);
     expect(screen.getByRole('button', { name: 'Wait' })).toBeDisabled();
@@ -461,7 +476,7 @@ describe('a control at rest and lit', () => {
     expect(p['background'], 'primary fill').toBeUndefined();
     expect(p['background-color']).toBeUndefined();
     expect(p['border-color']).toBe('var(--kb-glass-neon)');
-    expect(p['--kb-control-border']).toBe('2px');
+    expect(p['--kb-control-border']).toBe('var(--kb-glass-line-frame)');
     expect(p['color']).toBe('var(--kb-glass-neon-text)');
     expect(kind('secondary')['color']).toBe('var(--kb-glass-text)');
   });
@@ -470,10 +485,13 @@ describe('a control at rest and lit', () => {
     const face = declsOf(css, ".kb-glass-button:where(:not([data-kb-kind='quiet']))");
     const text = Object.values(face).join(' ');
     expect(text).toContain('--kb-glass-control-uses-fill');
-    expect(text).toContain('--kb-glass-control-blur');
-    expect(text).toContain('--kb-glass-control-saturate');
-    expect(text).toContain('--kb-glass-control-dim');
     expect(text).toContain('--kb-glass-edge-hi');
+    /* The blur under the face is drawn in base.css, where the light is (tools/check-ui-tokens.mjs, LIGHT): the face's selector there carries it. */
+    const blur = Object.values(declsOf(sheet('base.css'), ".kb-glass-button:where(:not([data-kb-kind='quiet']))")).join(' ');
+    expect(blur).toContain('--kb-glass-control-blur');
+    expect(blur).toContain('--kb-glass-control-saturate');
+    expect(blur).toContain('--kb-glass-control-dim');
+    expect(text).not.toMatch(/blur\(/);
     expect(kind('quiet')['background']).toBeUndefined();
     expect(kind('quiet')['backdrop-filter']).toBeUndefined();
   });
@@ -507,6 +525,18 @@ describe('a control at rest and lit', () => {
     expect(el['box-shadow'] ?? 'none').toBe('none');
     expect(el['background']).toBe('none');
     expect(declsOf(css, LIT_ANY)['color']).toBe('var(--kb-glass-ink-neon)');
+  });
+
+  /* A Choice's key focus is on its hidden input, so the lit state the keys give a face is written for the face beside the focused input (Choice.tsx). */
+  test('a Choice face is lit under the keys by the input that holds the focus, in every key the lit state is drawn in', () => {
+    const FOCUS = '.kb-glass-choice input:focus-visible + .kb-glass-lit';
+    expect(declsOf(css, FOCUS)['color']).toBe('var(--kb-glass-ink-neon)');
+    expect(declsOf(css, `${FOCUS}::before`)['background']).toBe(declsOf(css, `${LIT}::before`)['background']);
+    expect(declsOf(sheet('base.css'), `${FOCUS}::after`)['filter']).toBe('blur(12px)');
+    expect(declsOf(css, `:root[data-kb-contrast='high'] ${FOCUS}`)['background']).toBe('var(--kb-glass-neon)');
+    expect(css).toMatch(/:root\[data-kb-contrast='high'\] \.kb-glass-choice input:focus-visible \+ \.kb-glass-lit::after\s*\{[^}]*display:\s*none/u);
+    expect(FORCED.join('\n')).toMatch(/\.kb-glass-choice input:focus-visible \+ \.kb-glass-lit\s*\{[^}]*background: Highlight !important/u);
+    expect(FORCED.join('\n')).toContain(`${FOCUS} > .kb-glass-tab-bar`);
   });
 
   /*
@@ -568,7 +598,9 @@ describe('a control at rest and lit', () => {
   test('one bloom under it, a blurred pseudo-element in the bloom token', () => {
     const d = declsOf(css, `${LIT}::after`);
     expect(d['background']).toBe('var(--kb-glass-bloom)');
-    expect(d['filter']).toMatch(/^blur\(/);
+    /* The blur is drawn in base.css, where the light is (tools/check-ui-tokens.mjs, LIGHT). */
+    expect(d['filter']).toBeUndefined();
+    expect(declsOf(sheet('base.css'), `${LIT}::after`)['filter']).toMatch(/^blur\(/);
     expect(d['z-index']).toBe('-2');
     expect(declsOf(css, `${LIT_ANY}::after`)['background']).toBe('var(--kb-glass-bloom)');
   });
@@ -583,7 +615,7 @@ describe('a control at rest and lit', () => {
     expect(LIT).toContain(':not(:disabled');
     expect(LIT).toContain("[aria-busy='true']");
     const dis = declsOf(css, '.kb-glass-button:disabled');
-    expect(dis['border']).toBe('1px dashed var(--kb-glass-text-hi)');
+    expect(dis['border']).toBe('var(--kb-glass-line-edge) dashed var(--kb-glass-text-hi)');
     expect(dis['background']).toBe('none');
     expect(dis['backdrop-filter']).toBe('none');
     expect(dis['cursor']).toBe('not-allowed');
@@ -683,7 +715,7 @@ describe('every button variant has a visible hover and a focus-visible style', (
     });
     test(`${name} has a focus ring, and nothing takes it away`, () => {
       const el = make();
-      const ring = answering(el, ':focus-visible').filter((r) => /outline:\s*3px solid/.test(r.body));
+      const ring = answering(el, ':focus-visible').filter((r) => /outline:\s*(?:3px solid|var\(--kb-glass-focus\))/.test(r.body));
       expect(ring.length, 'no :focus-visible ring selects it').toBeGreaterThan(0);
       for (const r of rules) {
         if (!r.selectors.some((s) => { try { const base = s.replace(/:focus(?:-visible)?$/, ''); return el.matches(base.endsWith(' ') ? `${base}*` : base); } catch { return false; } })) continue;
@@ -826,5 +858,136 @@ describe('a busy link button', () => {
     renderInWorld(<GlassButton to="/elsewhere" busy>Go</GlassButton>);
     await userEvent.click(screen.getByRole('link', { name: 'Go' }));
     expect(window.location.pathname).toBe('/');
+  });
+});
+
+describe('a button\'s tone (the glass screens plan, Task 1)', () => {
+  const { rest: css } = forcedColors(sheet('parts.css'));
+  const ALIVE = ':where(:not(:disabled, [aria-disabled=\'true\']))';
+  const rest = (tone: string) => declsOf(css, `.kb-glass-button[data-kb-kind='primary'][data-kb-tone='${tone}']${ALIVE}`);
+
+  test('the tone is the mark on the control, and none is the neon\'s: no mark', () => {
+    renderInWorld(<><GlassButton kind="primary" tone="salty">Spend</GlassButton><GlassButton kind="primary" tone="ready">Claim</GlassButton><GlassButton kind="primary">Plain</GlassButton><GlassButton to="/log" kind="primary" tone="ready">Go</GlassButton></>);
+    expect(screen.getByRole('button', { name: 'Spend' })).toHaveAttribute('data-kb-tone', 'salty');
+    expect(screen.getByRole('button', { name: 'Claim' })).toHaveAttribute('data-kb-tone', 'ready');
+    expect(screen.getByRole('button', { name: 'Plain' })).not.toHaveAttribute('data-kb-tone');
+    expect(screen.getByRole('link', { name: 'Go' })).toHaveAttribute('data-kb-tone', 'ready');
+  });
+
+  test('a salty primary has a fill at rest, the Salty fill with its dark ink, and a ready primary has none', () => {
+    const salty = rest('salty');
+    expect(salty['background'] ?? salty['background-color'], 'salty fill').toContain('var(--kb-glass-salty)');
+    expect(salty['color']).toBe('var(--kb-glass-ink-salty)');
+    const ready = rest('ready');
+    expect(ready['background'], 'ready fill').toBeUndefined();
+    expect(ready['background-color']).toBeUndefined();
+    expect(ready['background-image']).toBeUndefined();
+  });
+
+  test('a ready primary at rest is a gold border and gold ink, cyan\'s model in gold', () => {
+    const ready = rest('ready');
+    expect(ready['border-color']).toBe('var(--kb-glass-ready)');
+    expect(ready['color']).toBe('var(--kb-glass-ready-text)');
+    expect(ready['--kb-control-border']).toBe('var(--kb-glass-line-frame)');
+  });
+
+  test('each tone sets its lit colors once, as properties on the mark, and the lit rules read only those', () => {
+    const TONES = {
+      ready: { '--kb-tone-hi': '--kb-glass-lit-ready-hi', '--kb-tone-fill': '--kb-glass-ready', '--kb-tone-lo': '--kb-glass-lit-ready-lo', '--kb-tone-ink': '--kb-glass-ink-ready', '--kb-tone-bloom': '--kb-glass-bloom-ready' },
+      salty: { '--kb-tone-hi': '--kb-glass-lit-salty-hi', '--kb-tone-fill': '--kb-glass-salty', '--kb-tone-lo': '--kb-glass-lit-salty-lo', '--kb-tone-ink': '--kb-glass-ink-salty', '--kb-tone-bloom': '--kb-glass-bloom-salty' },
+    } as const;
+    for (const [tone, props] of Object.entries(TONES)) {
+      const set = declsOf(css, `[data-kb-tone='${tone}']`);
+      for (const [prop, token] of Object.entries(props)) expect(set[prop], `${tone} ${prop}`).toBe(`var(${token})`);
+    }
+    /* One set of lit rules for both tones: no rule of the sheet names a tone's own lit, bloom or ink token (Salty's ink is also the resting fill's), outside the two property blocks. */
+    const rules = css.replace(/\[data-kb-tone='(?:ready|salty)'\]\s*\{[^}]*\}/gu, '');
+    expect(rules).not.toMatch(/--kb-glass-(?:lit|bloom)-(?:ready|salty)|--kb-glass-ink-ready/u);
+  });
+
+  test('lit, a tone takes its fill with the light\'s shine, its ink and its bloom; the rule outranks the neon\'s, and a tile or a slot lights in its tone', () => {
+    const TONED = ":is([data-kb-tone='ready'], [data-kb-tone='salty'])";
+    const BUTTON = `.kb-glass-button${TONED}:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face]))`;
+    const KEYS = `${BUTTON}:is(:focus-visible, :active)`;
+    const fill = declsOf(css, `${KEYS}::before`)['background'];
+    expect(fill).toMatch(/radial-gradient\(circle at var\(--kb-light-x, [^)]+\) var\(--kb-light-y, [^)]+\), var\(--kb-glass-lit-shine\)/);
+    expect(fill).toContain('linear-gradient(var(--kb-tone-hi), var(--kb-tone-fill), var(--kb-tone-lo))');
+    expect(declsOf(css, KEYS)['color']).toBe('var(--kb-tone-ink)');
+    expect(declsOf(css, `${KEYS}::after`)['background']).toBe('var(--kb-tone-bloom)');
+    const LIT = `.kb-glass-lit${TONED}:is(:focus-visible, :active)`;
+    expect(declsOf(css, `${LIT}::before`)['background']).toBe(fill);
+    expect(declsOf(css, LIT)['color']).toBe('var(--kb-tone-ink)');
+    expect(declsOf(css, `${LIT}::after`)['background']).toBe('var(--kb-tone-bloom)');
+    /* Pressed is brighter by a step, in the tone's colors; the high key is the tone's plain fill. */
+    expect(declsOf(css, `${BUTTON}:active::before`)['background']).toContain('color-mix(in srgb, var(--kb-tone-fill) var(--kb-glass-strength-dense), var(--kb-glass-text-hi))');
+    expect(declsOf(css, `:root[data-kb-contrast='high'] ${KEYS}`)['background']).toBe('var(--kb-tone-fill)');
+  });
+
+  test('the pointer lights a tone only where the device hovers, as it lights the neon', () => {
+    const raw = fs.readFileSync(path.join(here, 'parts.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const hover = ".kb-glass-lit:is([data-kb-tone='ready'], [data-kb-tone='salty']):is(:hover)::before";
+    const at = raw.indexOf(hover);
+    expect(at, 'a tone hover rule').toBeGreaterThan(-1);
+    const before = raw.slice(0, at);
+    const media = before.lastIndexOf('@media (hover: hover)');
+    expect(media).toBeGreaterThan(-1);
+    expect(before.slice(media).split('{').length - before.slice(media).split('}').length, 'inside the media block').toBeGreaterThan(0);
+  });
+
+  test('tokens.css declares every bloom and lit-fill token the tones\' lit rules read', () => {
+    const tokens = sheet('tokens.css');
+    for (const name of ['--kb-glass-bloom-salty', '--kb-glass-bloom-ready', '--kb-glass-lit-salty-hi', '--kb-glass-lit-salty-lo', '--kb-glass-lit-ready-hi', '--kb-glass-lit-ready-lo']) expect(tokens, name).toContain(`${name}:`);
+  });
+});
+
+describe('.kb-glass-earned (the glass screens plan, Task 1)', () => {
+  const css = sheet('base.css');
+  test('is one bloom behind the element, in the ready bloom and no color of its own, the lit control\'s size and blur, drawn at rest', () => {
+    const own = declsOf(css, '.kb-glass-earned');
+    expect(own['position']).toBe('relative');
+    expect(own['isolation']).toBe('isolate');
+    const bloom = declsOf(css, '.kb-glass-earned::after');
+    expect(bloom['content']).toBe("''");
+    expect(bloom['background']).toBe('var(--kb-glass-bloom-ready)');
+    expect(bloom['filter']).toBe('blur(12px)');
+    expect(bloom['inset']).toBe('-2px');
+    expect(bloom['z-index']).toBe('-2');
+    expect(bloom['pointer-events']).toBe('none');
+    expect(Object.values(bloom).join(' ')).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/iu);
+  });
+  test('is not drawn in forced colors, which draw no bloom', () => {
+    const { blocks } = forcedColors(css);
+    expect(blocks.join('\n')).toMatch(/\.kb-glass-earned::after\s*\{[^}]*display:\s*none/u);
+  });
+  test('says in its header that nothing else may be drawn at rest', () => {
+    const raw = fs.readFileSync(path.join(here, 'base.css'), 'utf8');
+    const at = raw.indexOf('.kb-glass-earned {');
+    expect(raw.slice(Math.max(0, at - 1200), at)).toMatch(/Nothing else may be/u);
+  });
+});
+
+describe('.kb-glass-keyline and .kb-glass-scrim (the glass screens plan, Task 1)', () => {
+  const css = sheet('base.css');
+  test('the keyline is two 1.5px drop-shadows of the field, and is off under forced colors', () => {
+    const k = declsOf(forcedColors(css).rest, '.kb-glass-keyline')['filter']!;
+    expect(k.match(/drop-shadow\(0 0 1\.5px var\(--kb-glass-field\)\)/gu)).toHaveLength(2);
+    expect(forcedColors(css).blocks.join('\n')).toMatch(/\.kb-glass-keyline\s*\{[^}]*filter:\s*none/u);
+  });
+  test('the scrim blurs what is behind it, and does not where the platform asks for less transparency; its color is the caller\'s', () => {
+    const s = declsOf(css.replace(/@media \(prefers-reduced-transparency: reduce\)\s*\{[^{}]*\{[^{}]*\}\s*\}/u, ''), '.kb-glass-scrim');
+    expect(s['backdrop-filter']).toBe('blur(5px) saturate(0.7)');
+    expect(s['background']).toBeUndefined();
+    expect(s['background-color']).toBeUndefined();
+    expect(css).toMatch(/@media \(prefers-reduced-transparency: reduce\)\s*\{\s*\.kb-glass-scrim\s*\{[^}]*backdrop-filter:\s*none/u);
+  });
+});
+
+describe('.kb-glass-stat-row (the glass screens plan, Task 1)', () => {
+  const css = sheet('parts.css');
+  test('is a label and its control on one line, the control at the end, with a hairline between rows', () => {
+    const row = declsOf(css, '.kb-glass-stat-row');
+    expect(row['display']).toBe('flex');
+    expect(row['justify-content']).toBe('space-between');
+    expect(declsOf(css, '.kb-glass-stat-row + .kb-glass-stat-row')['border-top']).toContain('var(--kb-glass-edge-lo)');
   });
 });

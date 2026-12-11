@@ -323,6 +323,15 @@ describe('a line in a pane', () => {
     expect(found[0]).toMatch(/lies in a pane of kind pane, whose solid worst pixel is 0\.2/);
   });
 
+  test('a line in a pane that is itself solid is read at the solid worst, on a page that is not marked pane-solid', () => {
+    const only = { ...ceilings.characters!, panes: { ...ceilings.characters!.panes!, pane: { worst: 0.03, solidWorst: 0.2 } } };
+    const solid: TextFact = { ...bare, pane: { kind: 'pane', box: PANE, solid: true } };
+    const found = judged(solid, 'characters', { ceilings: only });
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatch(/lies in a pane of kind pane, whose solid worst pixel is 0\.2/);
+    expect(judged({ ...bare, pane: { kind: 'pane', box: PANE, solid: false } }, 'characters', { ceilings: only })).toEqual([]);
+  });
+
   test('the brightest pixel under the line is still held to its ceiling', () => {
     expect(judged({ ...inPane(), brightest: 0.13 })).toEqual([
       '"Every character this season" in p.kb-rankings-lead (surface characters): its brightest pixel, luminance 0.1300, is not under the ceiling 0.1288 for --kb-glass-text-2 as body text on surface characters (recipe characters)',

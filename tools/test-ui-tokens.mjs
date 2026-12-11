@@ -366,7 +366,7 @@ poison('unset where the plan allows inherit only', '.a { font-weight: unset; }',
     '.a { letter-spacing: var(--kb-glass-tracking-wide); }', '.a { letter-spacing: var(--kb-glass-type-eyebrow-tracking); }', '.a { letter-spacing: var(--kb-glass-type-label-tracking); }',
     '.a { letter-spacing: normal; }', '.a { letter-spacing: 0; }', '.a { letter-spacing: var(--kb-glass-control-spacing); }',
     '.a { padding: var(--kb-glass-space-m) var(--kb-glass-measure-gutter); }', '.a { padding: 0; margin: 0 auto; }', '.a { margin: auto; }',
-    '.a { padding-inline: 50%; margin-block: 2em; }', '.a { border-top: 1px solid var(--kb-glass-text); padding-top: 1px; }',
+    '.a { padding-inline: 50%; margin-block: 2em; }', '.a { border-top: var(--kb-glass-line-edge) solid var(--kb-glass-text); padding-top: 1px; }',
     '.a { gap: var(--kb-glass-control-gap); }', '.a { gap: normal; }', '.a { row-gap: 1px; column-gap: var(--kb-glass-space-xs); }',
     '.a { margin-top: calc(var(--kb-glass-space-m) + 1px); }', '.a { margin-left: calc(-1 * var(--kb-glass-space-s)); }',
     '.a { padding: calc(100% - var(--kb-glass-space-l)) 0; }', '.a { padding: max(var(--kb-glass-space-s), env(safe-area-inset-bottom)); }',
@@ -446,6 +446,128 @@ poison('unset where the plan allows inherit only', '.a { font-weight: unset; }',
   const sc = tokenFaults({ 'engine/ui/x/o.tsx': 'const s = { fontFamily: "var(--kb-glass-font-display)" };' }, { objects: {}, computed: [], whole: false }).filter((f) => f.face);
   check('a style object naming the face fires', sc.length === 1, JSON.stringify(sc));
   check('apply.ts, which writes the weight, is not read for it', tokenFaults({ 'engine/ui/glass/apply.ts': "out['--kb-glass-weight-display'] = '400';" }, { objects: {}, computed: [], whole: false }).filter((f) => f.face).length === 0);
+}
+
+/* ---- the look's tiers (docs/plans/2026-12-03-glass-screens-plan.md, Task 2): the bloom, the edge's color and weight, a strength, the fills ---- */
+{
+  const F = 'engine/ui/x/look.css';
+  const look = (css, file = F, extra = {}) => tokenFaults({ [file]: g(css) }, { objects: {}, computed: [], whole: false, ...extra }).filter((f) => f.look);
+  const one = (name, css, kind, line, literal, use) => {
+    const r = look(css).filter((f) => f.look === kind);
+    check(name, r.length === 1 && r[0].look === kind && r[0].file === F && r[0].line === line && r[0].literal.includes(literal) && use.test(r[0].why), JSON.stringify(r));
+  };
+  /* One poison for each row of the plan's table (the world comment is line 1). */
+  one('a box-shadow glow fires as a bloom, naming the file, the line and the value', '.a {\n  box-shadow: 0 0 18px var(--kb-glass-neon);\n}', 'bloom', 3, '18px', /bloom|glow/);
+  one('a text-shadow glow fires as a bloom', '.a { text-shadow: 0 0 30px var(--kb-glass-neon); }', 'bloom', 2, '30px', /keyline|earned|delete/);
+  one('a drop-shadow() in a filter fires as a bloom', '.a { filter: drop-shadow(0 0 8px var(--kb-glass-neon)); }', 'bloom', 2, 'drop-shadow', /keyline|earned|delete/);
+  one('a blur() in a filter fires as a bloom', '.a { filter: blur(4px); }', 'bloom', 2, 'blur(4px)', /delete|earned|bloom/);
+  one('a backdrop-filter fires as a bloom', '.a { backdrop-filter: blur(5px); }', 'bloom', 2, 'blur(5px)', /scrim|pane|backdrop/);
+  one('a -webkit-backdrop-filter fires too', '.a { -webkit-backdrop-filter: blur(5px); }', 'bloom', 2, 'blur(5px)', /scrim|pane|backdrop/);
+  one('a border colored by a color-mix fires as an edge color, naming the token to use', '.a { border: var(--kb-glass-line-edge) solid color-mix(in srgb, var(--kb-glass-text) var(--kb-glass-strength-soft), transparent); }', 'edge-color', 2, 'color-mix', /--kb-glass-edge-lo|--kb-glass-edge-hi/);
+  one('the plan\'s own border poison: a 22% mix of the text color', '.a { border: var(--kb-glass-line-edge) solid color-mix(in srgb, var(--kb-glass-text) 22%, transparent); }', 'edge-color', 2, 'color-mix', /--kb-glass-edge-lo/);
+  one('a border 1.5px wide fires as an edge weight, naming the nearest line', '.a { border: 1.5px solid var(--kb-glass-neon); }', 'edge-weight', 2, '1.5px', /--kb-glass-line-frame/);
+  one('an outline of 3px restated fires as an edge weight, naming the focus ring', '.a { outline: 3px solid var(--kb-glass-text-hi); }', 'edge-weight', 2, '3px', /--kb-glass-focus/);
+  one('a color-mix at a literal percentage fires as a strength, naming the nearest step', '.a { background: color-mix(in srgb, var(--kb-glass-neon) 14%, transparent); }', 'strength', 2, '14%', /--kb-glass-strength-soft/);
+  one('a fill of the old strong panel fires, naming the pane fill', '.a { background: var(--kb-glass-panel-strong); }', 'fills', 2, 'panel-strong', /--kb-glass-pane-solid/);
+  one('a fill of the old soft panel fires, naming the control fill or a Pane', '.a { background: var(--kb-glass-panel-soft); }', 'fills', 2, 'panel-soft', /--kb-glass-control|Pane/);
+  one('a selector naming .kb-glass-cut-panel fires, naming Pane', '.kb-glass-cut-panel.kb-x { top: 0; }', 'fills', 2, 'kb-glass-cut-panel', /Pane/);
+  one('a selector naming .kb-glass-cut-dialog fires', '.kb-x .kb-glass-cut-dialog::after { top: 0; }', 'fills', 2, 'kb-glass-cut-dialog', /Pane/);
+  /* A screen's own property fed a literal and then used as a border is followed one step, and the fault lands on the property's line. */
+  {
+    const r = look('.a {\n  --kb-x-edge: color-mix(in srgb, var(--kb-glass-text) 22%, transparent);\n  border: var(--kb-glass-line-edge) solid var(--kb-x-edge);\n}').filter((f) => f.look === 'edge-color');
+    check('a local property fed a literal mix and used as a border fires on the property\'s line', r.length === 1 && r[0].line === 3 && /--kb-x-edge/.test(r[0].why), JSON.stringify(r));
+  }
+  {
+    const r = look('.a {\n  --kb-x-w: 1.5px;\n  border: var(--kb-x-w) solid var(--kb-glass-neon);\n}').filter((f) => f.look === 'edge-weight');
+    check('a local width fed a literal and used as a border fires on the property\'s line', r.length === 1 && r[0].line === 3, JSON.stringify(r));
+  }
+  check('a local property set nowhere in the file is left (an inline style sets it)', look('.a { border: var(--kb-glass-line-edge) solid var(--kb-x-set-elsewhere); }').length === 0);
+  /* The rest of each row's shapes. */
+  check('border-color, border-left, column-rule and outline-color are read for a color-mix', [
+    '.a { border-color: color-mix(in srgb, white 20%, transparent); }',
+    '.a { border-left: var(--kb-glass-line-side) solid color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-mid), transparent); }',
+    '.a { column-rule: var(--kb-glass-line-edge) solid color-mix(in srgb, white 20%, transparent); }',
+    '.a { outline-color: color-mix(in srgb, white 20%, transparent); }',
+  ].every((css) => look(css).some((f) => f.look === 'edge-color')));
+  check('border-width, border-top-width, outline-width and border-left are read for a literal width', ['border-width: 2px', 'border-top-width: 3px', 'outline-width: 2px', 'border-left: 4px solid var(--kb-glass-neon)'].every((d) => look(`.a { ${d}; }`).some((f) => f.look === 'edge-weight')));
+  check('a ring in a color-mix fires as an edge color, and a ring of a literal width as an edge weight', look('.a { box-shadow: 0 0 0 var(--kb-glass-line-edge) color-mix(in srgb, white 20%, transparent); }').some((f) => f.look === 'edge-color') && look('.a { box-shadow: 0 0 0 2px var(--kb-glass-neon); }').some((f) => f.look === 'edge-weight'));
+  check('a box-shadow with a second, blurred layer fires on the blur alone', (() => { const r = look('.a { box-shadow: 0 0 0 var(--kb-glass-line-edge) var(--kb-glass-neon), 0 0 12px var(--kb-glass-neon); }'); return r.length === 1 && r[0].look === 'bloom'; })());
+  check('a blur through a local property is followed one step', look('.a {\n  --kb-x-glow: 0 0 12px var(--kb-glass-neon);\n  box-shadow: var(--kb-x-glow);\n}').filter((f) => f.look === 'bloom').length === 1);
+  check('a color-mix with no strength, and one with a percentage on the second color, fire', look('.a { background: color-mix(in srgb, var(--kb-glass-neon), transparent); }').some((f) => f.look === 'strength') && look('.a { background: color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-soft), transparent 20%); }').some((f) => f.look === 'strength'));
+  check('a strength name that is not a step fires', look('.a { background: color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-bold), transparent); }').some((f) => f.look === 'strength'));
+  check('a literal mix is read in a custom property, and a nested mix too', look('.a { --kb-x: color-mix(in srgb, var(--kb-glass-neon) 40%, transparent); }').length === 1 && look('.a { background: color-mix(in srgb, color-mix(in srgb, var(--kb-glass-neon) 40%, transparent) var(--kb-glass-strength-mid), transparent); }').length === 1);
+  check('the nearest step is the stronger on a tie: 45% is -strong, 24% is -soft or -mid by distance', /strength-strong/.test(look('.a { background: color-mix(in srgb, var(--kb-glass-neon) 45%, transparent); }')[0]?.why ?? '') && /strength-mid/.test(look('.a { background: color-mix(in srgb, var(--kb-glass-neon) 25%, transparent); }')[0]?.why ?? ''));
+  check('a strength worked out from a custom property\'s alpha (calc(var(--x) * 100%)) is clean, and a calc() with a literal in it is not', look('.a { background: color-mix(in srgb, var(--kb-x-ink, transparent) calc(var(--kb-x-alpha, 0) * 100%), transparent); }').length === 0 && look('.a { background: color-mix(in srgb, var(--kb-x-ink) calc(var(--kb-x-alpha, 0) * 100% + 20%), transparent); }').length === 1);
+  /* The allowed forms are clean. */
+  check('a ring at a line weight in a token\'s color is clean', look('.a { box-shadow: 0 0 0 var(--kb-glass-line-frame) var(--kb-glass-neon), inset 0 0 0 var(--kb-glass-line-edge) var(--kb-glass-edge-lo); }').length === 0);
+  check('box-shadow, text-shadow, filter and backdrop-filter of none are clean', look('.a { box-shadow: none; text-shadow: none; filter: none; backdrop-filter: none; }').length === 0);
+  check('an edge of tokens, currentColor and transparent is clean', look('.a { border: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo); border-top: 0; border-left-color: currentColor; border-bottom: var(--kb-glass-line-side) solid transparent; outline: var(--kb-glass-focus); outline-offset: 2px; }').length === 0);
+  check('a calc() of line weights is clean, and so is outline: none and border: 0', look('.a { border-width: calc(var(--kb-glass-line-edge) * 2); outline: none; border: 0; border-style: solid; }').length === 0);
+  check('a strength step on the second color is clean, and a literal percentage there fires', look('.a { background: color-mix(in srgb, var(--kb-glass-neon), var(--kb-glass-text) var(--kb-glass-strength-mid)); }').filter((f) => f.look === 'strength').length === 0 && look('.a { background: color-mix(in srgb, var(--kb-glass-neon), var(--kb-glass-text) 35%); }').some((f) => f.look === 'strength'));
+  check('a color-mix at a strength step is clean, toward a token or transparent', look('.a { background: color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-soft), transparent); color: color-mix(in srgb, var(--kb-glass-text) var(--kb-glass-strength-strong), var(--kb-glass-ground)); }').length === 0);
+  check('a local property used as a border, set from a token, is clean', look('.a {\n  --kb-x-edge: var(--kb-glass-edge-hi);\n  border: var(--kb-glass-line-edge) solid var(--kb-x-edge);\n}').length === 0);
+  check('a system color on an edge is clean under forced-colors', look('@media (forced-colors: active) { .a { border-color: CanvasText; outline: var(--kb-glass-line-mark) solid Highlight; } }').length === 0);
+  check('a shadow whose blur is a var() or a calc() is a bloom, read by position', ['0 0 var(--r) red', '0 0 var(--kb-glow) red', '0 0 calc(2px * 3) red', 'inset 0 0 var(--r) var(--kb-glass-neon)', 'red 0 0 var(--r)'].every((v) => look(`.a { box-shadow: ${v}; }`).filter((f) => f.look === 'bloom').length === 1), JSON.stringify(['0 0 var(--r) red', '0 0 calc(2px * 3) red'].map((v) => look(`.a { box-shadow: ${v}; }`))));
+  check('a ring at a line weight, a hard offset and a lone token color are no bloom', ['0 0 0 var(--kb-glass-line-frame) var(--kb-glass-neon)', '2px 2px var(--kb-glass-neon)', '0 0 var(--kb-glass-neon)', '0 0 0 var(--kb-glass-neon)'].every((v) => look(`.a { box-shadow: ${v}; }`).filter((f) => f.look === 'bloom').length === 0));
+  check('a hard-offset shadow with no blur is no bloom', look('.a { box-shadow: 2px 2px 0 var(--kb-glass-neon); text-shadow: 1px 1px 0 var(--kb-glass-neon); }').length === 0);
+  check('a board section holding a blurred shadow is not read for the look', tokenFaults({ [F]: `/* world: board */\n.a { box-shadow: 0 0 18px var(--kb-x); border: 1.5px solid red; }` }, { objects: {}, computed: [], whole: false }).filter((f) => f.look).length === 0);
+  check('an OBJECTS file holding anything is not read for the look', tokenFaults({ [F]: g('.a { box-shadow: 0 0 18px var(--kb-glass-neon); border: 1.5px solid color-mix(in srgb, white 20%, transparent); background: var(--kb-glass-panel); }') }, { objects: { [F]: 'a drawn object' }, computed: [], whole: false }).filter((f) => f.look).length === 0);
+  {
+    const css = '.a { backdrop-filter: blur(5px); box-shadow: 0 0 18px var(--kb-glass-bloom); filter: drop-shadow(0 0 2px var(--kb-glass-field)); text-shadow: 0 0 9px var(--kb-glass-bloom); }';
+    const light = { 'engine/ui/glass/calm.css': 'the calm\'s feather' };
+    const inLight = tokenFaults({ 'engine/ui/glass/calm.css': g(css) }, { objects: {}, computed: [], whole: false, light }).filter((f) => f.look);
+    check('a LIGHT file holding a blur has no bloom fault', inLight.length === 0, JSON.stringify(inLight));
+    check('the same blur in a file not in LIGHT fires four times', look(css, 'engine/ui/x/not-light.css', { light }).filter((f) => f.look === 'bloom').length === 4);
+    check('a LIGHT file is still read for the other tiers', tokenFaults({ 'engine/ui/glass/calm.css': g('.a { border: 1.5px solid var(--kb-glass-neon); }') }, { objects: {}, computed: [], whole: false, light }).filter((f) => f.look === 'edge-weight').length === 1);
+  }
+  check('LIGHT is exported, names base.css and calm.css and a reason for each', Object.keys(ui.LIGHT ?? {}).sort().join() === 'engine/ui/glass/base.css,engine/ui/glass/calm.css' && Object.values(ui.LIGHT ?? {}).every((why) => typeof why === 'string' && why.length > 20), Object.keys(ui.LIGHT ?? {}).join());
+  {
+    const r = tokenFaults({ 'engine/ui/x/a.css': g('.a { top: 0; }') }, { objects: {}, computed: [], light: { 'engine/ui/x/gone.css': 'where the blur is drawn' }, lookPending: [], whole: true }).filter((f) => f.tier);
+    check('a path in LIGHT that is no tracked file fails', r.length === 1 && r[0].file === 'engine/ui/x/gone.css' && /LIGHT/.test(r[0].why) && /no tracked/.test(r[0].why), JSON.stringify(r));
+  }
+  /* In a script. */
+  {
+    const s = (src, file = 'engine/ui/x/o.tsx') => tokenFaults({ [file]: src }, { objects: {}, computed: [], lookPending: [], whole: false }).filter((f) => f.look);
+    const r = s(`const a = 1;\nconst st = { boxShadow: '0 0 12px red' };`);
+    check('a style object with boxShadow: 0 0 12px red fires as a bloom, on its line', r.length === 1 && r[0].look === 'bloom' && r[0].line === 2 && /0 0 12px red/.test(r[0].literal), JSON.stringify(r));
+    check('textShadow, filter and backdropFilter strings fire, and so do kebab-case keys', s(`const a = { textShadow: '0 0 4px var(--kb-glass-neon)' }; const b = { filter: 'blur(2px)' }; const c = { backdropFilter: 'blur(3px)' }; const d = { 'box-shadow': '0 0 5px x' };`).length === 4);
+    check('a ternary branch is read', s(`const a = { boxShadow: on ? '0 0 8px var(--kb-glass-neon)' : 'none' };`).length === 1);
+    check('none is clean, and so is an unrelated key', s(`const a = { boxShadow: 'none', filter: 'none', width: '0 0 12px', dropShadow: 1 };`).length === 0);
+    check('an assignment to .style.boxShadow of a literal fires as a bloom, on its line', (() => { const r = s(`const a = 1;\nel.style.boxShadow = '0 0 9px red';`); return r.length === 1 && r[0].look === 'bloom' && r[0].line === 2 && r[0].prop === 'boxShadow'; })(), JSON.stringify(s(`el.style.boxShadow = '0 0 9px red';`)));
+    check('textShadow, filter and backdropFilter assignments, by dot, bracket and template, fire', s("a.style.textShadow = '0 0 4px x'; b.style.filter = `blur(2px)`; c.style.backdropFilter = 'blur(3px)'; d.style['boxShadow'] = '0 0 5px x';").length === 4);
+    check('a style assignment of none, of an unrelated key or of a non-literal is clean', s(`el.style.boxShadow = 'none'; el.style.width = '0 0 9px'; el.style.boxShadow = value; el.boxShadow = '0 0 9px red';`).length === 0);
+    check('a template of substitutions alone, or of blank parts, is no fault with an empty literal', s('const a = { boxShadow: `${x}` }; el.style.filter = `${a} ${b}`;').length === 0, JSON.stringify(s('const a = { boxShadow: `${x}` };')));
+    check('a template whose literal parts show a blur fires, naming the parts read', (() => { const r = s('const a = { boxShadow: `0 0 ${n}px red` }; const b = { filter: `blur(${n}px)` };'); return r.length === 2 && r.every((f) => f.look === 'bloom' && f.literal.trim() !== ''); })(), JSON.stringify(s('const a = { boxShadow: `0 0 ${n}px red` };')));
+    check('a template whose literal parts show no blur is skipped', s('const a = { boxShadow: `0 0 0 ${w} var(--kb-glass-neon)` };').length === 0, JSON.stringify(s('const a = { boxShadow: `0 0 0 ${w} var(--kb-glass-neon)` };')));
+    check('an OBJECTS script holding a shadow is not read', tokenFaults({ 'engine/ui/x/o.tsx': `const a = { boxShadow: '0 0 12px var(--kb-glass-neon)' };` }, { objects: { 'engine/ui/x/o.tsx': 'a drawn object' }, computed: [], whole: false }).filter((f) => f.look).length === 0);
+  }
+  /* LOOK_PENDING: a pending file is skipped; a pending file with nothing left fails; a path that is no file fails. */
+  {
+    const P = 'engine/ui/x/pending.css';
+    const run = (css, pending, whole = true) => tokenFaults({ [P]: g(css) }, { objects: {}, computed: [], light: {}, lookPending: pending, whole });
+    check('a LOOK_PENDING file is not read for the look', run('.a { box-shadow: 0 0 18px var(--kb-glass-neon); }', [P]).filter((f) => f.look).length === 0);
+    const dead = run('.a { top: 0; }', [P]).filter((f) => f.tier);
+    check('a LOOK_PENDING file with nothing left to convert fails', dead.length === 1 && dead[0].file === P && /LOOK_PENDING/.test(dead[0].why) && /no fault/.test(dead[0].why), JSON.stringify(dead));
+    const gone = run('.a { box-shadow: 0 0 18px var(--kb-glass-neon); }', [P, 'engine/ui/x/gone.css']).filter((f) => f.tier);
+    check('a LOOK_PENDING path that is no tracked file fails', gone.length === 1 && gone[0].file === 'engine/ui/x/gone.css' && /LOOK_PENDING/.test(gone[0].why) && /no tracked/.test(gone[0].why), JSON.stringify(gone));
+    const S = 'engine/ui/x/pending.tsx';
+    const sRun = (src, pending) => tokenFaults({ [S]: src }, { objects: {}, computed: [], light: {}, lookPending: pending, whole: true });
+    check('a LOOK_PENDING script is not read for its shadows, and one with none left fails', sRun(`const a = { boxShadow: '0 0 12px x' };`, [S]).filter((f) => f.look).length === 0 && sRun('const a = 1;', [S]).filter((f) => f.tier && /LOOK_PENDING/.test(f.why)).length === 1);
+    check('a partial set of files opts out of the pending check', run('.a { top: 0; }', [P], false).filter((f) => f.tier).length === 0);
+    check('LOOK_PENDING is exported as a list of paths, each a stylesheet or a script', Array.isArray(ui.LOOK_PENDING) && ui.LOOK_PENDING.every((p) => /^engine\/ui\/.*\.(css|tsx?)$/.test(p)), JSON.stringify(ui.LOOK_PENDING));
+  }
+  /* SCRIPT_SKIP: scriptFaults skips a script by exact name (issue #1545: a post's rendered BBCode is the board's world). */
+  {
+    const R = 'engine/ui/bbcode/render.tsx';
+    const src = 'const a = { textShadow: `0 0 0.2em ${c}, 0 0 0.45em ${c}` };';
+    const run = (file, extra = {}) => tokenFaults({ [file]: src }, { objects: {}, computed: [], light: {}, lookPending: [], whole: false, ...extra });
+    check('the BBCode renderer holding a text-shadow is clean, and is not in LOOK_PENDING', run(R).filter((f) => f.look).length === 0 && !ui.LOOK_PENDING.includes(R), JSON.stringify(run(R)));
+    check('the same text-shadow in a glass script still fires', run('engine/ui/glass/X.tsx').filter((f) => f.look === 'bloom').length === 1, JSON.stringify(run('engine/ui/glass/X.tsx')));
+    check('a similarly named path still fires (render2, and a glass/bbcode/render)', run('engine/ui/bbcode/render2.tsx').filter((f) => f.look).length === 1 && run('engine/ui/glass/bbcode/render.tsx').filter((f) => f.look).length === 1);
+    check('SCRIPT_SKIP is exported, names only the BBCode renderer and gives a reason', Object.keys(ui.SCRIPT_SKIP ?? {}).join() === R && Object.values(ui.SCRIPT_SKIP ?? {}).every((why) => typeof why === 'string' && why.length > 20), Object.keys(ui.SCRIPT_SKIP ?? {}).join());
+    const gone = tokenFaults({ [R]: 'const a = 1;' }, { objects: {}, computed: [], light: {}, lookPending: [], scriptSkip: { [R]: 'a reason that is long enough', 'engine/ui/x/gone.tsx': 'a reason that is long enough' }, whole: true }).filter((f) => f.tier);
+    check('a path in SCRIPT_SKIP that is no tracked file fails', gone.length === 1 && gone[0].file === 'engine/ui/x/gone.tsx' && /SCRIPT_SKIP/.test(gone[0].why) && /no tracked/.test(gone[0].why), JSON.stringify(gone));
+  }
 }
 
 /* ---- the real tree ---- */

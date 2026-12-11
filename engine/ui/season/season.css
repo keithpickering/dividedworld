@@ -37,7 +37,7 @@
   grid-template-columns: 180px minmax(0, 1fr);
   gap: var(--kb-glass-space-xl);
   padding: var(--kb-glass-space-l) 0;
-  border-bottom: 1px solid color-mix(in srgb, var(--kb-glass-pale) 20%, transparent);
+  border-bottom: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
 }
 
 .kb-season-item time {
@@ -78,7 +78,7 @@
   font-style: italic;
   font-weight: var(--kb-glass-weight-strong);
   line-height: var(--kb-glass-leading-open);
-  border-left: 1px solid var(--kb-glass-pale);
+  border-left: var(--kb-glass-line-edge) solid var(--kb-glass-pale);
   color: var(--kb-glass-text);
 }
 
@@ -101,16 +101,10 @@
   list-style: none;
 }
 
-.kb-glass-cut-dialog.kb-season-podium {
+/* A place on the podium: a solid pane (it stands on the news's calm, not on the air), cut small. */
+.kb-season-podium {
   padding: var(--kb-glass-space-m);
   --kb-cut: var(--kb-glass-chamfer-0);
-  --kb-border: 1px;
-  background: color-mix(in srgb, var(--kb-glass-neon) 55%, var(--kb-glass-ground));
-}
-
-/* The panel, one border in; the element above is the border's color (glass/base.css). */
-.kb-glass-cut-dialog.kb-season-podium::after {
-  background: var(--kb-glass-ground);
 }
 
 .kb-season-place {
@@ -132,7 +126,7 @@
 
 .kb-season-name a {
   color: var(--kb-glass-text);
-  text-decoration-color: color-mix(in srgb, var(--kb-glass-pale) 60%, transparent);
+  text-decoration-color: color-mix(in srgb, var(--kb-glass-pale) var(--kb-glass-strength-strong), transparent);
   text-underline-offset: 4px;
 }
 

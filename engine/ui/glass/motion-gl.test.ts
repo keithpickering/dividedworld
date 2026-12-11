@@ -171,7 +171,11 @@ describe('topEnvelope', () => {
   const css = readFileSync(new URL('./base.css', import.meta.url), 'utf8');
   const veil = /\.kb-smoke-top\[data-kb-veil\]::after \{[^}]*?background: linear-gradient\(to right, ([^;]+)\);/u.exec(css)![1]!;
   const D: Record<string, number> = { lo2: -2, lo1: -1.5, lo0: -1, lom: -0.5, mid: 0, hip: 0.5, hi0: 1, hi1: 1.5, hi2: 2 };
-  const stops = [...veil.matchAll(/color-mix\(in srgb, var\(--kb-glass-ground\) ([\d.]+)%, transparent\) var\(--kb-top-(\w+)\)/gu)].map((m) => ({ d: D[m[2]!]!, e: 1 - parseFloat(m[1]!) / 100 }));
+  // The veil's stops are tokens (tokens.css: `--kb-glass-veil-N`, a color-mix of the ground at the curve's alpha), so each is resolved there.
+  const tokens = readFileSync(new URL('./tokens.css', import.meta.url), 'utf8');
+  // The ground whole is alpha 100 and `transparent` is 0; every other stop is a veil token.
+  const alphaOf = (name: string) => name === '--kb-glass-ground' ? 100 : parseFloat(new RegExp(`${name}:\\s*color-mix\\(in srgb, var\\(--kb-glass-ground\\) ([\\d.]+)%, transparent\\)`, 'u').exec(tokens)![1]!);
+  const stops = [...veil.matchAll(/(?:var\((--kb-glass-(?:veil-\d|ground))\)|(transparent)) var\(--kb-top-(\w+)\)/gu)].map((m) => ({ d: D[m[3]!]!, e: 1 - (m[2] ? 0 : alphaOf(m[1]!)) / 100 }));
   const top = { at: 0.58, spread: 0.4 };
   const x = (d: number) => top.at + d * top.spread;
 

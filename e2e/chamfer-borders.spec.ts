@@ -5,7 +5,7 @@ import { OVERLAYS, PANES, open, type E2eWindow, type Probe } from './glass-scree
  * A chamfered piece draws its border along the cut (docs/plans/2026-11-05-backfill-boards-design.md section 4;
  * tools/check-chamfer-borders.mjs holds the stylesheets to it). The glass cut (engine/ui/glass/base.css) makes the element the
  * border's color, cut, and its ::after the panel one border in, cut by the same line moved in. So, in the browser, on each of
- * the seven pieces that were once clipped under an outline or a border:
+ * the six pieces that were once clipped under an outline or a border (the season's podium is a solid pane now, held to the pane model below):
  *  - the ::after has a polygon clip-path, the element is painted (the border's color), it has no outline for the clip to cut,
  *    and its own --kb-cut wins over the class's;
  *  - on the welcome letter, the pixels say so: just inside the diagonal is the edge's color, and just inside that the ground;
@@ -20,7 +20,6 @@ const PIECES: readonly Piece[] = [
   { name: 'the Updates post', screen: { name: 'Updates', path: '/?fixture=boards&story=boards-03-updates--newest' }, selector: '.kb-updates-post', cut: '24px' },
   { name: 'the guide article', screen: { name: 'Strategy Guide', path: '/guide' }, selector: '.kb-guide-article', cut: '24px' },
   { name: "Gabe's note on the front door", screen: { name: 'Front door', path: '/', signedOut: true }, selector: '.kb-front-door-note', cut: '24px' },
-  { name: "a season's podium", screen: { name: 'Season news', path: '/?fixture=boards&story=boards-04-season-news--news' }, selector: '.kb-season-podium', cut: '12px' },
   { name: 'the settled rank card', screen: { name: 'Settlement', path: '/?fixture=boards&moment=09-settlement' }, selector: '.kb-settled-rank', cut: '40px' },
   { name: 'the orbs board state', screen: { name: 'Orbs', path: '/?fixture=boards&story=boards-04-orbs--board' }, selector: '.kb-orbs-board-state', cut: '26px' },
 ];
@@ -53,22 +52,37 @@ for (const { name, screen, selector, cut } of PIECES) {
  */
 const PANE = '.kb-glass-pane[data-kb-cut="panel"][data-kb-pane="pane"]';
 
-test('a pane is cut by its face and its edge is the ring between the cut and the cut one border in', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await open(page, PANES);
-  const read = await page.locator(PANE).first().evaluate((el) => {
-    const face = getComputedStyle(el.querySelector('.kb-glass-pane-face')!);
-    const edge = getComputedStyle(el.querySelector('.kb-glass-pane-edge')!);
-    return { face: face.clipPath, edge: edge.clipPath, edgeBackground: edge.backgroundImage, filter: face.backdropFilter, cut: getComputedStyle(el).getPropertyValue('--kb-cut').trim(), border: getComputedStyle(el).getPropertyValue('--kb-border').trim() };
+/* The panes held to that model: the glass story's pane, and a season's podium place, a solid pane (a nearly opaque face, no blur) cut small. */
+const PANE_CASES = [
+  { name: 'a pane', screen: PANES, selector: PANE, cut: '24px', border: '1.5px', solid: false },
+  { name: "a season's podium place", screen: { name: 'Season news', path: '/?fixture=boards&story=boards-04-season-news--news' }, selector: '.kb-season-podium.kb-glass-pane[data-kb-solid]', cut: '12px', border: null, solid: true },
+] as const;
+
+for (const { name, screen, selector, cut, border, solid } of PANE_CASES) {
+  test(`${name} is cut by its face and its edge is the ring between the cut and the cut one border in`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page, screen);
+    const read = await page.locator(selector).first().evaluate((el) => {
+      const face = getComputedStyle(el.querySelector('.kb-glass-pane-face')!);
+      const edge = getComputedStyle(el.querySelector('.kb-glass-pane-edge')!);
+      return { face: face.clipPath, faceImage: face.backgroundImage, edge: edge.clipPath, edgeBackground: edge.backgroundImage, filter: face.backdropFilter, cut: getComputedStyle(el).getPropertyValue('--kb-cut').trim(), border: getComputedStyle(el).getPropertyValue('--kb-border').trim() };
+    });
+    expect(read.face, 'the face is cut').toContain('polygon(');
+    expect(read.edge, 'the edge is the ring between two cuts').toContain('polygon(');
+    expect(read.edge.match(/polygon\(/gu), 'one polygon, drawn even-odd').toHaveLength(1);
+    expect(read.edgeBackground, 'the edge is painted').toContain('gradient');
+    if (solid) {
+      expect(read.filter, 'a solid pane does not blur its backdrop').toBe('none');
+      /* The kind's solid fill is nearly opaque (alpha .9 or more), not the air's translucent one. */
+      const alpha = Number(read.faceImage.match(/linear-gradient\(rgba?\((?:[\d.]+, ){3}([\d.]+)\)/u)?.[1] ?? '1');
+      expect(alpha, 'its ground is the solid fill, almost opaque').toBeGreaterThanOrEqual(0.9);
+    } else {
+      expect(read.filter, 'the face blurs its backdrop').toMatch(/blur\(\d+px\)/u);
+    }
+    expect(read.cut, 'its own size').toBe(cut);
+    if (border) expect(read.border).toBe(border);
   });
-  expect(read.face, 'the face is cut').toContain('polygon(');
-  expect(read.edge, 'the edge is the ring between two cuts').toContain('polygon(');
-  expect(read.edge.match(/polygon\(/gu), 'one polygon, drawn even-odd').toHaveLength(1);
-  expect(read.edgeBackground, 'the edge is painted').toContain('gradient');
-  expect(read.filter, 'the face blurs its backdrop').toMatch(/blur\(\d+px\)/u);
-  expect(read.cut).toBe('24px');
-  expect(read.border).toBe('1.5px');
-});
+}
 
 test.describe('the pixels', () => {
   test.use({ deviceScaleFactor: 4 });

@@ -213,6 +213,10 @@ Each fault names the file, the line, the value and what to use.
   no tracked file fails. Nothing joins the list without the owner's word.
 - **In a script** (`scriptFaults`): a string given to `boxShadow`, `textShadow`, `filter` or `backdropFilter` of a
   style object fails unless it is `none`.
+  The owner's answer (#1545): `scriptFaults` skips `engine/ui/bbcode/render.tsx` by exact name, in `SCRIPT_SKIP` with its
+  reason beside it, because a post's rendered BBCode is the board's world and `[glow]` and `[shadow]` are the player's own
+  formatting. Its self-test drives a text-shadow in a glass script red, and a similarly named path, so the skip is the one
+  file; a path in `SCRIPT_SKIP` that is no tracked file fails.
 - **`LOOK_PENDING`**, for this plan's life only: the stylesheets not yet converted, by path. `lookFaults` skips them.
   Each of Tasks 3 to 10 removes its files, and Task 11 removes the list and the code that reads it. A path in
   `LOOK_PENDING` with no fault left fails, so the list cannot hold a converted file.
