@@ -266,6 +266,7 @@ select 'function', n, m, w from (values
   ('poll_voter_acts', 'no author', 'the ids of a public poll''s counted ballots (0396), nothing for a secret poll: ids alone, which acts_public then projects by primary key, the veil''s stand-in included'),
   ('poll_ballot_acts', 'no author', 'the ids of a public poll''s ballots (0396), nothing for a secret poll: ids alone, which acts_public then projects by primary key, the veil''s stand-in included'),
   ('close_poll', 'no author', 'a write (0395): answers the close through the projection and the poll''s counts, to the poll''s own author'),
+  ('close_offer_as_admin', 'no author', 'a write (0484): an admin''s close of a trade offer has no character; it answers the offer''s id alone, never an account or a pack'),
   ('close_poll_as_admin', 'no author', 'a write (0395): an admin''s close has no character; answers the close through the projection and the poll''s counts'),
   ('edit_post', 'no author', 'a write: answers the Act it wrote through the projection, to its author'),
   ('effects_above', 'swept', 'the plays above the characters of a page, which are the characters shown'),

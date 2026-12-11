@@ -9084,7 +9084,7 @@ describe('a Mod\'s outcome post quotes what it answers', () => {
 });
 
 describe('the jobs', () => {
-  test('a new world has all ten jobs healthy, last good at their latest due time, and it follows the clock', async () => {
+  test('a new world has all eleven jobs healthy, last good at their latest due time, and it follows the clock', async () => {
     const fake = createFake({ instance });
     fake.signInAs(fake.seed.account('jobs-admin', { admin: true }));
     const rows = await fake.jobStatus();

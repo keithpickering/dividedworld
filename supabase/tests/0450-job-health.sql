@@ -1,7 +1,7 @@
 -- Job health: job_runs, record_job_run, job_status, admin_jobs, and the three SQL jobs' heartbeats (supabase/migrations/0450_job_health.sql; docs/plans/2026-11-20-job-health-design.md, sections 1 and 6.1; its plan, Task 2).
 --
 -- 1. record_job_run sets last_ok_at, moves it on a second call, leaves another job's row alone, makes the row when it is the first, and refuses a name that is not kayfabb-[a-z-]+.
--- 2. job_status() as anon returns the ten jobs with the jobGraceMinutes row's value, and null when the row is deleted; it names a job that has a job_runs row and no cron.job row.
+-- 2. job_status() as anon returns the eleven jobs with the jobGraceMinutes row's value, and null when the row is deleted; it names a job that has a job_runs row and no cron.job row.
 -- 3. admin_jobs() as a player is refused; as an admin it returns the last run row of each job and the two Vault booleans (true, then false with the secret deleted, or empty).
 -- 4. Each SQL job's cron.job command runs its work before its record and names its own job (the poison: a scratch command with the record first fails the order reading).
 -- 5. record_job_run is the service role's alone; job_runs is no client's.
@@ -27,7 +27,7 @@ $$;
 
 do $$
 declare
-  jobs constant text[] := array['kayfabb-settle', 'kayfabb-meet', 'kayfabb-chatter', 'kayfabb-staff', 'kayfabb-write', 'kayfabb-mail', 'kayfabb-conceal', 'kayfabb-system-tick', 'kayfabb-search-rebuild', 'kayfabb-view-counts'];
+  jobs constant text[] := array['kayfabb-settle', 'kayfabb-meet', 'kayfabb-chatter', 'kayfabb-staff', 'kayfabb-write', 'kayfabb-mail', 'kayfabb-conceal', 'kayfabb-system-tick', 'kayfabb-search-rebuild', 'kayfabb-view-counts', 'kayfabb-trade-expiry'];
   j text; boss uuid; ann uuid; n integer; t1 timestamptz; t2 timestamptz; r record; cmd text;
 begin
   boss := tests.account('jh-boss'); ann := tests.account('jh-ann');
@@ -62,7 +62,7 @@ begin
   insert into settings (key, value) values ('jobGraceMinutes', '{"kayfabb-settle": 30, "kayfabb-mail": 10}');
   perform tests.become_anon();
   select count(*) into n from job_status();
-  if n <> 10 then raise exception 'job_status returned % jobs, not 10', n; end if;
+  if n <> 11 then raise exception 'job_status returned % jobs, not 11', n; end if;
   if (select count(distinct grace) from job_status()) is distinct from 1 or (select grace from job_status() limit 1) is distinct from '{"kayfabb-settle": 30, "kayfabb-mail": 10}'::jsonb then raise exception 'the grace is not the settings row'; end if;
   select * into r from job_status() where job = 'kayfabb-settle';
   if r.schedule <> '* * * * *' or r.active is not true or r.last_ok_at is null or r.first_seen is null then raise exception 'job_status settle row: %', r; end if;
@@ -70,7 +70,7 @@ begin
   delete from settings where key = 'jobGraceMinutes';
   perform tests.become_anon();
   if (select count(*) from job_status() where grace is not null) is distinct from 0 then raise exception 'job_status grace is not null with no row'; end if;
-  if (select count(*) from job_status()) is distinct from 10 then raise exception 'job_status broke with no settings row'; end if;
+  if (select count(*) from job_status()) is distinct from 11 then raise exception 'job_status broke with no settings row'; end if;
   perform tests.unbecome();
   -- A job with a row and no schedule, and one scheduled and with no row, both appear.
   insert into job_runs (job) values ('kayfabb-gone');
@@ -101,22 +101,22 @@ begin
   insert into vault.decrypted_secrets values ('kayfabb_functions_url', 'https://x.invalid'), ('kayfabb_jobs_key', 'sb_secret_x');
   perform tests.become(boss);
   select count(*) into n from admin_jobs();
-  if n <> 10 then raise exception 'admin_jobs returned % rows', n; end if;
+  if n <> 11 then raise exception 'admin_jobs returned % rows', n; end if;
   select * into r from admin_jobs() where job = 'kayfabb-mail';
   if r.last_status <> 'failed' or r.last_message <> 'the last one' then raise exception 'admin_jobs mail run: %', r; end if;
   if r.last_start < now() - interval '2 minutes' then raise exception 'admin_jobs did not read the latest run: %', r; end if;
-  if (select count(*) from admin_jobs() where url_set and key_set) is distinct from 10 then raise exception 'the Vault booleans are not true for every row'; end if;
+  if (select count(*) from admin_jobs() where url_set and key_set) is distinct from 11 then raise exception 'the Vault booleans are not true for every row'; end if;
   if (select last_status from admin_jobs() where job = 'kayfabb-settle') is not null then raise exception 'a job with no run has a status'; end if;
   if (select string_agg(x::text, '') from admin_jobs() x) like '%sb_secret_x%' or (select string_agg(x::text, '') from admin_jobs() x) like '%x.invalid%' then raise exception 'admin_jobs returned a secret''s value'; end if;
   perform tests.unbecome();
   delete from vault.decrypted_secrets where name = 'kayfabb_jobs_key';
   perform tests.become(boss);
-  if (select count(*) from admin_jobs() where url_set and not key_set) is distinct from 10 then raise exception 'the key boolean did not go false'; end if;
+  if (select count(*) from admin_jobs() where url_set and not key_set) is distinct from 11 then raise exception 'the key boolean did not go false'; end if;
   perform tests.unbecome();
   update vault.decrypted_secrets set decrypted_secret = '' where name = 'kayfabb_functions_url';
   insert into vault.decrypted_secrets values ('kayfabb_jobs_key', 'k');
   perform tests.become(boss);
-  if (select count(*) from admin_jobs() where not url_set and key_set) is distinct from 10 then raise exception 'an empty url counted as set'; end if;
+  if (select count(*) from admin_jobs() where not url_set and key_set) is distinct from 11 then raise exception 'an empty url counted as set'; end if;
   perform tests.unbecome();
 
   -- 4. The SQL jobs record after their work, and name their own job.
@@ -162,7 +162,7 @@ begin
   delete from job_runs where true;
   insert into job_runs (job) select jobname from cron.job where jobname ~ '^kayfabb-[a-z-]+$' and exists (select 1 from settings) on conflict do nothing;
   if exists (select 1 from job_runs where job = 'kayfabb-x1') then raise exception 'the bulk insert made a row for a stray name'; end if;
-  if (select count(*) from job_runs) is distinct from 10 then raise exception 'the bulk insert made % rows, not 10', (select count(*) from job_runs); end if;
+  if (select count(*) from job_runs) is distinct from 11 then raise exception 'the bulk insert made % rows, not 11', (select count(*) from job_runs); end if;
   delete from job_runs where true;
   insert into settings (key, value) values ('jhProbe', '1');
   if exists (select 1 from job_runs where job = 'kayfabb-x1') then raise exception 'the settings trigger made a row for a stray name'; end if;
@@ -198,7 +198,7 @@ end $$;
 -- 6. A job's row begins when it is scheduled.
 do $$
 declare
-  jobs constant text[] := array['kayfabb-settle', 'kayfabb-meet', 'kayfabb-chatter', 'kayfabb-staff', 'kayfabb-write', 'kayfabb-mail', 'kayfabb-conceal', 'kayfabb-system-tick', 'kayfabb-search-rebuild', 'kayfabb-view-counts'];
+  jobs constant text[] := array['kayfabb-settle', 'kayfabb-meet', 'kayfabb-chatter', 'kayfabb-staff', 'kayfabb-write', 'kayfabb-mail', 'kayfabb-conceal', 'kayfabb-system-tick', 'kayfabb-search-rebuild', 'kayfabb-view-counts', 'kayfabb-trade-expiry'];
   j text; t timestamptz; kept jsonb;
 begin
   -- The fixtures' instance, kept to be seeded again.
@@ -210,14 +210,14 @@ begin
   set local session_replication_role = replica;  -- the economy's guard refuses a delete of the settings; this is a database that never had them
   delete from settings where true;
   set local session_replication_role = origin;
-  perform schedule_card_writes(); perform schedule_mail(); perform schedule_conceal(); perform schedule_system_tick(); perform schedule_search_rebuild();
+  perform schedule_card_writes(); perform schedule_mail(); perform schedule_conceal(); perform schedule_system_tick(); perform schedule_search_rebuild(); perform schedule_trade_expiry();
   if (select count(*) from job_runs) is distinct from 0 then raise exception 'a schedule function made a row in a database with no settings: %', (select string_agg(job, ', ') from job_runs); end if;
-  if (select count(*) from cron.job where jobname like 'kayfabb-%') is distinct from 5 then raise exception 'the five were not scheduled'; end if;
+  if (select count(*) from cron.job where jobname like 'kayfabb-%') is distinct from 6 then raise exception 'the six were not scheduled'; end if;
 
   -- A fresh seed: the settings arrive (their triggers schedule), then the jobs no setting keys.
   insert into settings (key, value) select e.key, e.value from jsonb_each(kept) e;
-  -- The settings' arrival began the rows of the jobs already scheduled, the four no setting keys among them.
-  foreach j in array array['kayfabb-write', 'kayfabb-mail', 'kayfabb-conceal', 'kayfabb-search-rebuild'] loop
+  -- The settings' arrival began the rows of the jobs already scheduled, the five no setting keys among them.
+  foreach j in array array['kayfabb-write', 'kayfabb-mail', 'kayfabb-conceal', 'kayfabb-search-rebuild', 'kayfabb-trade-expiry'] loop
     if not exists (select 1 from job_runs where job = j and last_ok_at is null) then raise exception '% has no row after the settings arrived', j; end if;
   end loop;
   -- The fixtures hold some of the keys the jobs read; the rest arrive as a seed's payload would bring them (written past the validators, which are not under test), each job scheduled as its trigger would.
@@ -227,18 +227,18 @@ begin
     on conflict do nothing;
   alter table settings enable trigger settings_held;
   perform schedule_settlement(); perform schedule_meeting(); perform schedule_chatter(); perform schedule_staff(); perform schedule_system_tick(); perform schedule_view_counts();
-  perform schedule_card_writes(); perform schedule_mail(); perform schedule_conceal(); perform schedule_search_rebuild();
+  perform schedule_card_writes(); perform schedule_mail(); perform schedule_conceal(); perform schedule_search_rebuild(); perform schedule_trade_expiry();
   foreach j in array jobs loop
     if not exists (select 1 from cron.job where jobname = j) then raise exception '% is not scheduled by the seed', j; end if;
     if not exists (select 1 from job_runs where job = j and first_seen is not null and last_ok_at is null) then raise exception '% has no row with a first_seen and no last_ok_at after a seed', j; end if;
   end loop;
-  if (select count(*) from job_runs) is distinct from 10 then raise exception 'job_runs holds % rows after a seed, not 10', (select count(*) from job_runs); end if;
+  if (select count(*) from job_runs) is distinct from 11 then raise exception 'job_runs holds % rows after a seed, not 11', (select count(*) from job_runs); end if;
 
   -- A reschedule keeps first_seen and a recorded run.
   update job_runs set first_seen = now() - interval '3 days' where true;
   perform record_job_run('kayfabb-settle');
   update settings set value = '"7 7 * * *"' where key = 'settlementCron';
-  perform schedule_card_writes(); perform schedule_mail(); perform schedule_conceal(); perform schedule_system_tick(); perform schedule_search_rebuild(); perform schedule_view_counts();
+  perform schedule_card_writes(); perform schedule_mail(); perform schedule_conceal(); perform schedule_system_tick(); perform schedule_search_rebuild(); perform schedule_trade_expiry(); perform schedule_view_counts();
   if (select count(*) from job_runs where first_seen > now() - interval '2 days') is distinct from 0 then raise exception 'a reschedule moved a first_seen'; end if;
   if (select last_ok_at from job_runs where job = 'kayfabb-settle') is null then raise exception 'a reschedule cleared last_ok_at'; end if;
 
