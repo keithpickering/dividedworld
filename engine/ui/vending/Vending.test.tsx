@@ -168,6 +168,32 @@ describe('the machine as the Vending board draws it', () => {
     expect(sealed.querySelector('.kb-glass-lit, .kb-glass-lit-host')).toBeNull();
   });
 
+  /*
+   * What stands over the machine's drawn body keeps an opaque face (`data-kb-over`, glass/parts.css), measured in the browser with `document.elementsFromPoint` at each control's
+   * center at 1440 and 390: the info control and Buy stand over `.kb-vending-body` (`data-kb-art`); Your hand stands on the page's air. (e2e/glass-rest.spec.ts reads the same facts.)
+   */
+  test('the info control and Buy stand over the machine\'s body and say so; Your hand stands on the air and does not', async () => {
+    open(seeded(562));
+    const about = await screen.findByRole('button', { name: 'About Stick Around' });
+    const buy = screen.getByRole('button', { name: /^Buy$/u });
+    const machine = screen.getByRole('group', { name: /./u });
+    expect(machine.querySelector(':scope > .kb-vending-body[data-kb-art]')).not.toBeNull();
+    for (const over of [about, buy]) expect(machine).toContainElement(over);
+    expect(about).toHaveAttribute('data-kb-over');
+    expect(buy).toHaveAttribute('data-kb-over');
+    expect(screen.getByRole('link', { name: /^Your hand/ })).not.toHaveAttribute('data-kb-over');
+    /* The pack opening's Turn all and Close stand on the stage's own ground, with no art under them at either size (measured): they say nothing. */
+  });
+
+  test('Try again stands in the machine\'s front, over its body, and says so', async () => {
+    const fake = stockedWorld(562);
+    vi.spyOn(fake, 'machine').mockRejectedValueOnce(new Error('down'));
+    openStocked(fake);
+    const retry = await screen.findByRole('button', { name: 'Try again' });
+    expect(retry.closest('.kb-vending-front')).not.toBeNull();
+    expect(retry).toHaveAttribute('data-kb-over');
+  });
+
   test('the picked slot is a frame in its card\'s color, drawn by the engine at the frame weight on the slot\'s own pseudo-element', async () => {
     const css = readFileSync('engine/ui/vending/vending.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     const rule = css.match(/\.kb-vending-slot\[aria-pressed='true'\]::before\s*\{([^}]*)\}/)?.[1] ?? '';
@@ -730,8 +756,10 @@ describe('the machine\'s slots, from the machine', () => {
     openStocked(fake);
     const slot = await screen.findByRole('button', { name: 'Buy Card Collector, 2.25 orbs, marked up from 1.50, uncommon Cast' });
     const shelf = slot.closest('.kb-vending-cell')!.querySelector('.kb-vending-shelf')!;
-    expect(shelf.querySelector('s')).toHaveTextContent('1.50');
-    expect(shelf).toHaveTextContent('2.25');
+    /* The shelf's words are printed from attributes, so the slot's visible text is none that its name does not hold, in order (axe's label-in-name). */
+    expect(shelf.querySelector('s')).toHaveAttribute('data-kb-text', '1.50');
+    expect(shelf.querySelector('.kb-vending-slot-now')).toHaveAttribute('data-kb-text', '2.25');
+    expect(slot.querySelector('.kb-vending-shelf')).toHaveTextContent(/^$/u);
   });
 
   test('a pulled slot reads the move\'s words: on the slot, and in the Boss\'s moves beside the machine, with its way out and how far it is', async () => {

@@ -128,3 +128,47 @@ test('the machine\'s drawn faces are exempt, and the controls inside them are no
   expect(faults.some((f) => /kb-vending-buy/u.test(f)), faults.join('\n')).toBe(true);
   expect(faults.some((f) => /kb-vending-(front|lcd|tray)/u.test(f)), faults.join('\n')).toBe(false);
 });
+
+/*
+ * A control drawn over art keeps an opaque face (`data-kb-over`, engine/ui/glass/parts.css), and one that is not does not say so: on the Vending Machine and in the pack's opening, at
+ * 1440 and on a phone, each glass button is read where it is (`document.elementsFromPoint` at its center, under it, and at four inset corners), and it carries `data-kb-over` exactly
+ * when the machine's drawing, a card or a pack is under it. This is how the info control and Buy (over the machine's body) were found, and Your hand, Turn all and Close (on air or the
+ * stage's ground) were not.
+ */
+const ART_UNDER = '[data-kb-art], .kb-postcard, .kb-pack, .kb-opening-stage, .kb-opening-card';
+for (const [label, viewport] of SIZES) {
+  test(`at ${label} a glass button carries data-kb-over exactly when art is under it, on the machine and in the opening`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize(viewport);
+    const wrong: string[] = [];
+    let judged = 0;
+    const read = async (where: string, scope: string) => {
+      const facts = await page.evaluate(([sel, art]) => [...document.querySelectorAll<HTMLElement>(sel!)].map((el) => {
+        el.scrollIntoView({ block: 'center', inline: 'center' });
+        const r = el.getBoundingClientRect();
+        if (r.width < 2 || r.bottom < 0 || r.top > innerHeight) return null;
+        const under = new Set<string>();
+        for (const [a, b] of [[0.5, 0.5], [0.1, 0.15], [0.9, 0.15], [0.1, 0.85], [0.9, 0.85]] as const) {
+          const stack = document.elementsFromPoint(r.x + r.width * a, r.y + r.height * b);
+          for (const e of stack.slice(stack.indexOf(el) + 1)) if (e.matches(art!)) under.add(e.localName);
+        }
+        return { who: `${(el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 30)}`, over: el.hasAttribute('data-kb-over'), under: under.size > 0 };
+      }), [scope, ART_UNDER]);
+      for (const f of facts) {
+        if (f === null) continue;
+        judged++;
+        if (f.over !== f.under) wrong.push(`${where}: "${f.who}" ${f.under ? 'stands over art and does not say so' : 'says data-kb-over with no art under it'}`);
+      }
+    };
+    await open(page, PAGES.find((p) => p.name === 'The Vending Machine')!);
+    await read('the machine', '.kb-vending-frame .kb-glass-button');
+    await page.goto('/?fixture=boards&story=boards-booster-packs--machine');
+    await page.getByRole('button', { name: /^Buy Booster, 3\.00 orbs/u }).click();
+    await page.getByRole('button', { name: 'Buy Booster · 3.00' }).click();
+    await page.getByRole('dialog', { name: 'Opening a Booster' }).waitFor();
+    await page.waitForTimeout(1500);
+    await read('the opening', '.kb-opening .kb-glass-button');
+    expect(judged, 'there are buttons to judge').toBeGreaterThan(3);
+    expect(wrong).toEqual([]);
+  });
+}

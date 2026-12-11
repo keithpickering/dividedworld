@@ -288,7 +288,7 @@
   flex-direction: column;
   align-items: stretch;
   /* The picked frame is drawn on the slot's edge (2px, the space step's smallest), so what stands in it stands one frame in. */
-  padding: 0 var(--kb-glass-space-3xs) var(--kb-glass-space-3xs);
+  padding: 0 var(--kb-glass-space-3xs);
   margin: 0;
   border: 0;
   background: transparent;
@@ -311,6 +311,7 @@ button.kb-vending-slot {
 }
 
 .kb-vending-slot-art {
+  box-sizing: border-box;
   flex: 1 1 var(--kb-slot-face);
   min-height: 0;
   display: flex;
@@ -541,7 +542,7 @@ button.kb-vending-slot {
 .kb-vending-about.kb-glass-button {
   position: absolute;
   right: var(--kb-glass-space-3xs);
-  bottom: var(--kb-glass-space-3xs);
+  bottom: 0;
   /* Over the slot's plate and its reach (z-index 4, above). */
   z-index: 5;
   min-width: 0;
@@ -794,8 +795,22 @@ button.kb-vending-slot[aria-disabled='true'] {
 }
 
 /* A price the Boss moved: the admin's price struck through beside the new one. */
-.kb-vending-slot-code s {
+.kb-vending-slot-was,
+.kb-vending-slot-now {
+  white-space: nowrap;
+}
+
+.kb-vending-slot-was::before,
+.kb-vending-slot-now::before {
+  content: attr(data-kb-text);
+}
+
+.kb-vending-slot-was {
   opacity: 0.7;
+}
+
+.kb-vending-slot-now {
+  margin-inline-start: 0.25em;
 }
 
 /* Before the first look has answered the places are held, empty: nothing is said of what is in them. */

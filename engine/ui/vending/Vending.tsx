@@ -270,7 +270,7 @@ function Machine({ items, status, picked, onPick, onAbout, onBuy, busy, drop, fe
         {status === 'failed' ? (
           <div className="kb-vending-unread">
             <p>The machine can&apos;t be read right now.</p>
-            <GlassButton size="s" onClick={retry}>Try again</GlassButton>
+            <GlassButton size="s" data-kb-over="" onClick={retry}>Try again</GlassButton>
           </div>
         ) : (
           <div className="kb-vending-slots" aria-busy={status === 'loading' ? 'true' : undefined}>
@@ -296,7 +296,7 @@ function Machine({ items, status, picked, onPick, onAbout, onBuy, busy, drop, fe
                 const why = soldWhy(it.slot.move);
                 return (
                   <div key={it.slot.id} className="kb-vending-cell" data-kb-sold={it.sold ? '' : undefined} data-kb-pack={it.pack ? '' : undefined} style={{ '--kb-card-color': it.color, '--kb-card-ink': it.ink, '--kb-slot-ink': it.ink } as CSSProperties}>
-                    {/* The slot holds the code and price plate, so the plate is what lights (the glass language design, section 8): the slot is a lit host, the plate under its keys and its press. */}
+                    {/* The info control and Buy stand over the machine's drawn body (`data-kb-over`: an opaque face, not the air's; measured with elementsFromPoint at 1440 and 390). The slot holds the code and price plate, so the plate is what lights (the glass language design, section 8): the slot is a lit host, the plate under its keys and its press. */}
                     <button
                       ref={(el) => slotRef(it.slot.id, el)}
                       type="button"
@@ -310,17 +310,18 @@ function Machine({ items, status, picked, onPick, onAbout, onBuy, busy, drop, fe
                         <SlotArt it={it} />
                         {it.sold && <span className="kb-vending-stripe" aria-hidden="true" data-kb-art data-kb-stripe={why === 'sold out' ? 'Sold out' : 'Pulled'} />}
                       </span>
-                      {/* The shelf edge, where a real machine prices its rows. A sold out slot's chip says so and nothing else: the code and "sold out" together would not leave the info control its place on the shelf, and a wrapped shelf makes every row taller. The gap stands where the info control does, so the shelf wraps as it did when the control stood in it. */}
+                      {/* The shelf edge, where a real machine prices its rows. Its words are the stylesheet's (an attribute written out as content), so the button's visible text is the card's name alone and the name it is given contains it. A sold out slot's chip says so and nothing else: the code and "sold out" together would not leave the info control its place on the shelf, and a wrapped shelf makes every row taller. The gap stands where the info control does, so the shelf wraps as it did when the control stood in it. */}
                       <span className="kb-vending-shelf">
                         <span className={`kb-vending-slot-code${it.sold ? '' : ' kb-glass-lit'}`} aria-hidden="true" data-kb-art data-code={it.sold ? 'Sold out' : struck ? `${code} · ` : `${code} · ${orbs(it.price)}`}>
                           {it.sold ? null : <span className="kb-vending-slot-hit" aria-hidden="true" />}
-                          {struck && !it.sold && <><s>{orbs(it.was!)}</s> {orbs(it.price)}</>}
+                          {struck && !it.sold && <><s className="kb-vending-slot-was" data-kb-text={orbs(it.was!)} /><span className="kb-vending-slot-now" data-kb-text={orbs(it.price)} /></>}
                         </span>
                         <span className="kb-vending-about-gap" aria-hidden="true" />
                       </span>
                     </button>
                     <GlassButton
                       size="s"
+                      data-kb-over=""
                       className="kb-vending-about"
                       aria-label={`About ${it.name}`}
                       onClick={(e) => onAbout(it.slot.id, e.currentTarget)}
@@ -341,7 +342,7 @@ function Machine({ items, status, picked, onPick, onAbout, onBuy, busy, drop, fe
           <span className="kb-vending-lcd-price kb-num" aria-hidden="true" data-kb-art>{picked ? orbs(picked.price) : '0.00'}</span>
         </div>
         {inPack ?? <div className="kb-vending-aura-in" aria-hidden="true" data-kb-art><span className="kb-vending-aura-slot" /><span className="kb-vending-aura-label" /></div>}
-        <GlassButton kind="primary" tone="salty" className="kb-vending-buy" busy={busy} disabled={!picked} onClick={onBuy}>
+        <GlassButton kind="primary" tone="salty" data-kb-over="" className="kb-vending-buy" busy={busy} disabled={!picked} onClick={onBuy}>
           <span className="kb-vending-buy-word kb-glass-display-face">Buy</span>{' '}
           {picked && <span className="kb-vending-buy-card">{picked.name} · {orbs(picked.price)}</span>}
         </GlassButton>
