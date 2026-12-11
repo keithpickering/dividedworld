@@ -1,5 +1,5 @@
 /**
- * The haze's loop on the page (docs/plans/2026-12-10-haze-motion-design.md; the plan's Task 4): whether it can play here, when it loads, and the one video
+ * The haze's loop on the page (docs/plans/2026-12-10-haze-motion-design.md; the plan's Task 4; its sources, docs/plans/2026-12-11-haze-vp9-design.md 2.1): whether it can play here, when it loads, and the one video
  * every canvas draws from. It holds no pixels and draws nothing; the draw is glass/motion-gl.ts's, which subscribes here.
  *
  * Whether it can play (2.3). The field supplies `motion` (`GlassTheme.smoke.field.motion`), and the Smoke preference is `full` or `low`. A WebGL context can
@@ -128,7 +128,7 @@ export function createHazeMotion(env: HazeMotionEnv): HazeMotion {
   };
 
   /** The first of the loop's sources the device decodes well, or null: reduced motion, no capable WebGL, no MediaCapabilities, or no source that is supported, smooth and power efficient. */
-  async function chooseSource(m: FieldMotion): Promise<FieldMotionSource | null> {
+  async function chooseSource(m: FieldMotion, stale: () => boolean): Promise<FieldMotionSource | null> {
     if (reduced()) return null;
     let gl: { renderer: string | null } | null;
     try { gl = env.webgl(); } catch { return null; }
@@ -136,6 +136,7 @@ export function createHazeMotion(env: HazeMotionEnv): HazeMotion {
     const ask = env.decodingInfo;
     if (!ask) return null;
     for (const source of m.sources) {
+      if (stale()) return null;
       try {
         const info = await ask({
           type: 'file',
@@ -221,7 +222,7 @@ export function createHazeMotion(env: HazeMotionEnv): HazeMotion {
   }
 
   async function load(m: FieldMotion, mine: number, key: string) {
-    const source = await chooseSource(m);
+    const source = await chooseSource(m, () => mine !== token);
     if (!source || mine !== token) { if (mine === token) { chosen = null; chosenKey = null; stillFor = key; set('still'); } return; }
     let v: VideoLike;
     try { v = env.createVideo(); } catch { fail(); return; }
@@ -256,6 +257,7 @@ export function createHazeMotion(env: HazeMotionEnv): HazeMotion {
         if (status !== 'still' || chosen) { teardown(); set('still'); }
         return;
       }
+      /* The keys read the first source's `src`; an empty list is outside the type ("at least one") and resolves to still whatever key it gets. */
       const key = `${m.sources[0]?.src}|${level}|${reduced() ? 'reduced' : 'moving'}`;
       if (stillFor === key) return;
       stillFor = null;

@@ -1077,7 +1077,50 @@ describe('which source plays', () => {
     assert.equal(r.videos.length, 1);
     hz.request({ wide: two }, 'full');
     await runIdle(r);
-    r.videos[1]?.decode();
+    assert.equal(r.videos.length, 2);
+    r.videos[1]!.decode();
     assert.equal(r.videos[1]!.src, '/a.webm');
+    const same = [{ src: '/c.webm', codec: 'x', bitrate: 1 }, two.sources[1]!];
+    hz.request({ wide: { ...two, sources: same } }, 'full');
+    await runIdle(r);
+    assert.equal(r.videos.length, 3);
+    assert.equal(r.videos[2]!.src, '/c.webm');
+  });
+
+  it('asks no further source once the request was replaced while one was being asked', async () => {
+    for (const replace of [(hz: ReturnType<typeof make>) => hz.request({ wide: narrow }, 'full'), (hz: ReturnType<typeof make>) => hz.request({ wide: two }, 'off')]) {
+      const r = rig();
+      const pending: ((v: { supported: boolean; smooth: boolean; powerEfficient: boolean }) => void)[] = [];
+      r.env.decodingInfo = (config) => { r.asked.push(config); return new Promise((res) => { pending.push(res); }); };
+      const hz = make(r);
+      hz.request({ wide: two }, 'full');
+      await runIdle(r);
+      assert.equal(r.asked.length, 1);
+      replace(hz);
+      pending[0]!({ supported: true, smooth: false, powerEfficient: true });
+      await settle(); await settle();
+      assert.equal(r.asked.filter((a) => (a as { video: { contentType: string } }).video.contentType.includes('vp09')).length, 0);
+    }
+  });
+
+  it('stays failed with two sources: an error plays no second one, and asking again makes no video', async () => {
+    const r = rig();
+    const hz = make(r);
+    hz.request({ wide: two }, 'full');
+    await runIdle(r);
+    r.videos[0]!.emit('error');
+    assert.equal(hz.status(), 'failed');
+    hz.request({ wide: two }, 'full');
+    await runIdle(r);
+    assert.deepEqual([r.videos.length, r.asked.length, hz.status()], [1, 1, 'failed']);
+  });
+
+  it('takes a decodingInfo that throws at once as a no and asks the next source', async () => {
+    const r = rig();
+    r.env.decodingInfo = ((config: { video: { contentType: string } }) => { r.asked.push(config); if (config.video.contentType.includes('av01')) throw new Error('sync'); return Promise.resolve({ supported: true, smooth: true, powerEfficient: true }); }) as never;
+    const hz = make(r);
+    hz.request({ wide: two }, 'full');
+    await runIdle(r);
+    assert.deepEqual([r.asked.length, r.videos[0]?.src], [2, '/b.webm']);
   });
 });
