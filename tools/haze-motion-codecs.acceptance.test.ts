@@ -90,7 +90,7 @@ test('av1CodecFor gives the lowest seq_level_idx that holds the picture', () => 
 test('vp9CodecFor gives the lowest level whose picture, sample rate and dimension hold the loop', () => {
   assert.equal(hm.vp9CodecFor(1440, 1586, 24), 'vp09.00.50.08');
   assert.equal(hm.vp9CodecFor(442, 1184, 24), 'vp09.00.30.08');
-  assert.equal(hm.vp9CodecFor(400, 300, 24), 'vp09.00.21.08');
+  assert.equal(hm.vp9CodecFor(400, 300, 24), 'vp09.00.20.08');
   assert.equal(hm.vp9CodecFor(600, 400, 60), 'vp09.00.30.08');
   assert.equal(hm.vp9CodecFor(1000, 100, 24), 'vp09.00.21.08');
   assert.equal(hm.vp9CodecFor(1920, 1080, 60), 'vp09.00.41.08');
