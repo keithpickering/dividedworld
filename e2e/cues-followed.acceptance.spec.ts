@@ -25,11 +25,16 @@ async function open(page: Page) {
 const post = (page: Page, card: string): Locator => (card === 'below-the-fold'
   ? page.locator('article[data-kb-fold]').first()
   : page.locator('article').filter({ has: page.locator(`.kb-mark[data-kb-card="${card}"]`) }).first());
+/**
+ * Amendment 02: It's Curtains is scrolled to the window's top, not its middle. Below the Fold's post sits directly above it
+ * on the front door, and centered, its fold bar is wholly in view too: the topmost cue in view shows first (the design's
+ * section 6), so Below the Fold's would show in its place.
+ */
 async function scrollIn(page: Page, card: string) {
-  await post(page, card).evaluate((el) => {
-    el.scrollIntoView({ block: 'center' });
-    if (el.getBoundingClientRect().height > window.innerHeight) el.scrollIntoView({ block: 'start' });
-  });
+  await post(page, card).evaluate((el, top) => {
+    el.scrollIntoView({ block: top ? 'start' : 'center' });
+    if (!top && el.getBoundingClientRect().height > window.innerHeight) el.scrollIntoView({ block: 'start' });
+  }, card === 'its-curtains');
 }
 const cue = (page: Page, words: string): Locator => page.getByText(words, { exact: true });
 const closeButton = (page: Page): Locator => page.getByRole('button', { name: 'Close tip' });
