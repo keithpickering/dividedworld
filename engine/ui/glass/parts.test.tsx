@@ -766,7 +766,7 @@ describe('every button variant has a visible hover and a focus-visible style', (
     'the HUD\'s Hand button': () => html('kb-hud-hand kb-glass-skew kb-glass-lit', 'button', 'data-kb-tone="salty"'),
     'the HUD\'s alerts bell': () => html('kb-hud-alerts kb-glass-skew kb-glass-lit', 'a', 'href="/alerts"'),
     'the HUD\'s orbs link': () => html('kb-hud-orbs kb-glass-lit', 'a', 'data-kb-tone="ready" href="/log"'),
-    'the HUD\'s Turn opener': () => html('kb-hud-turn kb-glass-lit', 'button'),
+    'the HUD\'s Turn tag': () => html('kb-hud-class kb-glass-tag kb-glass-lit', 'span'),
     'the Vending Machine\'s Your hand': () => html('kb-vending-hand kb-glass-button kb-glass-skew', 'a', 'data-kb-kind="primary" data-kb-tone="salty" href="/"'),
     'the Vending Machine\'s Buy': () => html('kb-vending-buy kb-glass-button kb-glass-skew', 'button', 'data-kb-kind="primary" data-kb-tone="salty"'),
     'a vending slot\'s code and price plate': () => html('kb-vending-slot-code kb-glass-lit', 'span'),

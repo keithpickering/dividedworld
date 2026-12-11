@@ -28,7 +28,7 @@
  *
  * The bar is parked from the light (`data-kb-parked`, engine/ui/glass/light.ts): it is on screen the whole time the board is read, so nothing in it follows the
  * pointer and nothing in it blurs (the glass screens plan, Task 8). Its controls are lit by a rule: Menu and Alerts (`.kb-glass-lit`, a cyan fill), the orbs' link
- * (the ready tone, gold), the Turn's opener (the class's Tag inside a lit button) and Hand, a spend, filled Salty at rest and lit as a Salty plate. The hand's drawer is
+ * (the ready tone, gold), the Turn's opener (a lit host: the class's Tag inside it is the lit plate) and Hand, a spend, filled Salty at rest and lit as a Salty plate. The hand's drawer is
  * a live Pane, solid and uncut: only the Phone board's sheet draws it.
  *
  * What the hand holds is the cards' (engine/ui/cards/Hand.tsx): a sheet above the bar on the Phone
@@ -719,8 +719,8 @@ export function Hud() {
                         <span className="kb-hud-class-line">
                           {/* The class tag opens the Turn (a change of class) where the character may Turn now and has no Turn waiting (My characters changes, withdraws or announces a waiting one); otherwise it is a plain tag. A Turn from here is posted in the thread being read (`at`), or in one the player picks. Its name starts with the class it shows, so a voice command that reads the tag finds it. */}
                           {hud.retiredAt === null && hud.debutedAt !== null && hud.pendingTurn === null && hud.turnOpensAt === null ? (
-                            <button ref={turnButton} type="button" className="kb-hud-turn kb-glass-lit" aria-label={`${className}: Turn ${hud.name}`} onClick={() => setTurning(true)}>
-                              <Tag tone={{ class: hud.class }} className="kb-hud-class">{className}</Tag>
+                            <button ref={turnButton} type="button" className="kb-hud-turn kb-glass-lit-host" aria-label={`${className}: Turn ${hud.name}`} onClick={() => setTurning(true)}>
+                              <Tag tone={{ class: hud.class }} className="kb-hud-class kb-glass-lit">{className}</Tag>
                             </button>
                           ) : (
                             <Tag tone={{ class: hud.class }} className="kb-hud-class">{className}</Tag>

@@ -211,3 +211,28 @@ for (const [label, viewport] of SIZES) {
     expect(wrong).toEqual([]);
   });
 }
+
+/*
+ * The phone hand's sheet scrolls (overflow auto) and its Pane's face is absolute over the first screenful, so at large text a row below the fold stood on bare board
+ * (the Task 8 review). Measured: the face does scroll away, but the sheet element itself (`.kb-glass`) carries the glass's ground, which does not scroll, at 90%. At 390 by 500 and 200% text the sheet is scrolled to its foot, and the point behind its last row is read.
+ */
+test('the phone hand\'s sheet, scrolled to its last row at 200% text, stands on the sheet own ground, the face having scrolled away', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 390, height: 500 });
+  await page.goto('/settings');
+  await page.getByRole('radiogroup', { name: 'Text size' }).getByRole('radio', { name: '200%' }).focus();
+  await page.keyboard.press('Space');
+  await open(page, PAGES.find((p) => p.name === 'The hand, open')!);
+  const r = await page.evaluate(() => {
+    const d = document.querySelector<HTMLElement>('.kb-hand-drawer')!;
+    d.scrollTop = d.scrollHeight;
+    const last = d.querySelector('.kb-hand-vending')!.getBoundingClientRect();
+    const face = d.querySelector('.kb-glass-pane-face')!.getBoundingClientRect();
+    const bg = getComputedStyle(d).backgroundColor;
+    return { scrolls: d.scrollHeight > d.clientHeight, lastBottom: last.bottom, faceBottom: face.bottom, top: d.getBoundingClientRect().top, bg };
+  });
+  expect(r.scrolls, 'the sheet scrolls here').toBe(true);
+  expect(r.faceBottom, 'the pane\'s face has scrolled off the last row').toBeLessThan(r.lastBottom);
+  const m = /rgba?\(([^)]+)\)/u.exec(r.bg)!;
+  expect(Number((m[1]!.split(/[\s,/]+/).filter(Boolean)[3] ?? 1)), `the sheet's own ground (${r.bg}) is the glass's 90%, not bare board`).toBeGreaterThanOrEqual(0.9);
+});

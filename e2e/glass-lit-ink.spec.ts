@@ -147,7 +147,7 @@ test('the Vending Machine\'s lit plates are printed in the lit ink, readable on 
  * on the phone's sheet are GlassButtons. Every word inside one, the aria-hidden figures and the key cap included (they are drawn, so they are read), is held to 4.5:1 against the opaque stops of
  * the fill it stands on, or against the ground of its own. Hand is a spend, lit in Salty: its ink is the Salty ink, its count has a dark ground of its own.
  */
-const HUD_LIT = '.kb-hud-menu, .kb-hud-alerts, .kb-hud-hand, .kb-hud-orbs, .kb-hud-turn, .kb-hand-close, .kb-hand-vending .kb-glass-button';
+const HUD_LIT = '.kb-hud-menu, .kb-hud-alerts, .kb-hud-hand, .kb-hud-orbs, .kb-hud-turn .kb-glass-lit, .kb-hand-close, .kb-hand-vending .kb-glass-button';
 
 const readHud = (page: Page) => page.evaluate((sel) => [...document.querySelectorAll<HTMLElement>(sel)].filter((el) => el.matches(':hover')).map((el): Lit => {
   const words: Word[] = [];
@@ -209,3 +209,34 @@ for (const [label, viewport, name] of [
     expect([...new Set(low)]).toEqual([]);
   });
 }
+
+/**
+ * Forced colors (the Task 8 review): the HUD's lit controls (Menu, Alerts, Hand, the orbs' link, the Turn's lit tag) take the system highlight under the pointer, with HighlightText ink, by the base lit rules
+ * (parts.css) alone: hovered, each one's computed background is `Highlight` and its color `HighlightText`.
+ */
+test.describe('forced colors', () => {
+  test.use({ forcedColors: 'active', viewport: { width: 1440, height: 900 } });
+  test('the HUD\'s lit controls take Highlight and HighlightText under the pointer', async ({ page }) => {
+    test.setTimeout(120_000);
+    await open(page, find("The HUD, on the Main board's moment"));
+    await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
+    const sys = await page.evaluate(() => {
+      const probe = (prop: 'color' | 'backgroundColor', v: string) => { const el = document.createElement('i'); el.style[prop] = v; document.body.append(el); const c = getComputedStyle(el)[prop]; el.remove(); return c; };
+      return { highlight: probe('backgroundColor', 'Highlight'), text: probe('color', 'HighlightText') };
+    });
+    const seen: string[] = [];
+    for (const sel of ['.kb-hud-menu', '.kb-hud-hand', '.kb-hud-alerts', '.kb-hud-orbs', '.kb-hud-turn .kb-glass-lit']) {
+      const el = page.locator(sel).first();
+      if (!(await el.isVisible())) continue;
+      const box = (await el.boundingBox())!;
+      await page.mouse.move(0, 0);
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      const got = await el.evaluate((e) => ({ hover: e.matches(':hover'), bg: getComputedStyle(e).backgroundColor, color: getComputedStyle(e).color }));
+      if (!got.hover) continue;
+      seen.push(sel);
+      expect(got.bg, `${sel} fills with Highlight`).toBe(sys.highlight);
+      expect(got.color, `${sel} is inked HighlightText`).toBe(sys.text);
+    }
+    expect(seen.length, `lit controls read: ${seen.join(', ')}`).toBeGreaterThanOrEqual(3);
+  });
+});

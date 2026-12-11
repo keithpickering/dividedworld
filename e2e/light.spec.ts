@@ -142,7 +142,7 @@ for (const [label, viewport] of [['1440', { width: 1440, height: 900 }], ['a pho
       }).filter((t): t is { sel: string; x: number; y: number } => t !== null));
       expect(targets.length, 'the bar has its lit controls').toBeGreaterThanOrEqual(3);
       /* The light is live on the page (the drawer's pane is registered), so a write here would be a leak, not a parked light. */
-      expect(await page.locator('[data-kb-pane]').count(), 'a live pane is on the page').toBeGreaterThan(0);
+      expect(await page.locator('.kb-hand-drawer[data-kb-pane]').count(), 'the hand\'s drawer, a live pane, is on the page').toBe(1);
       await page.mouse.move(b.x + 4, b.y + 4);
       for (const t of targets) {
         await page.mouse.move(t.x - 2, t.y - 1, { steps: 6 });
@@ -150,6 +150,9 @@ for (const [label, viewport] of [['1440', { width: 1440, height: 900 }], ['a pho
         await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
         expect(await page.evaluate((sel) => document.querySelector(sel)?.matches(':hover') ?? false, t.sel), `${t.sel} is under the pointer`).toBe(true);
         expect(await lightOnBar(page), `the light is written inside the bar over ${t.sel}`).toEqual([]);
+        /* The control still lights, by its rule: the lit fill is drawn on its ::before under the pointer. */
+        expect(await page.evaluate((sel) => getComputedStyle(document.querySelector(sel)!, '::before').content, t.sel), `${t.sel} draws its lit fill under the pointer`).toBe('""');
+        expect(await page.evaluate((sel) => (document.querySelector(sel) as HTMLElement).style.getPropertyValue('--kb-light-x'), t.sel), `${t.sel} keeps the light parked`).toBe('');
       }
       expect(await rootHasLight(page)).toBe(false);
     });

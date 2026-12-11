@@ -1427,10 +1427,10 @@ describe('the HUD opens the Reveal, and says when a class is public', () => {
     /* The class tag is the Turn's opener: its name starts with the class it shows, and no separate Turn button stands in the HUD. */
     const opener = await screen.findByRole('button', { name: 'Face: Turn Pipewrench' });
     /* The tag is a Tag inside the button, and the button takes the lit state (the glass screens plan, Task 8). */
-    expect(opener).toHaveClass('kb-hud-turn', 'kb-glass-lit');
-    expect(opener).not.toHaveClass('kb-glass-skew-tag');
+    expect(opener).toHaveClass('kb-hud-turn', 'kb-glass-lit-host');
+    expect(opener).not.toHaveClass('kb-glass-skew-tag', 'kb-glass-lit');
     const inside = opener.querySelector('.kb-glass-tag');
-    expect(inside).toHaveClass('kb-hud-class', 'kb-glass-skew-tag');
+    expect(inside).toHaveClass('kb-hud-class', 'kb-glass-skew-tag', 'kb-glass-lit');
     expect(inside).toHaveAttribute('data-kb-tone', 'class');
     /* The tag wears the class's own colors, by the class's key (the instance writes them), not a blank chip. */
     expect(inside!.getAttribute('style')).toContain('--kb-glass-class-face-fill');
@@ -1452,6 +1452,7 @@ describe('the HUD opens the Reveal, and says when a class is public', () => {
     expect(plain).toHaveAttribute('data-kb-tone', 'class');
     expect(plain.getAttribute('style')).toContain('--kb-glass-class-face-fill');
     expect(plain.closest('button')).toBeNull();
+    expect(plain).not.toHaveClass('kb-glass-lit');
     /* The opener unmounted with the Turn: focus is on the HUD's mask picker, a persistent control, not on the body and not on the status line (a live region that empties). */
     const picker = await screen.findByRole('combobox', { name: 'Swap mask' });
     await waitFor(() => expect(document.activeElement).toBe(picker));
