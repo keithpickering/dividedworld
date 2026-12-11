@@ -959,6 +959,16 @@ describe('reads and their rows', () => {
     expect('meetCard' in h.api).toBe(false);
   });
 
+  it('reads only the string keys of a cue list, and a missing or malformed list as empty', async () => {
+    const mine = { theme: 'system', postbit: 'side', motion: 'system', smoke: 'full', contrast: 'standard', text_size: 100 };
+    const odd = harness(() => rows([{ ...mine, cues_closed: ['whoops', 7, null], cues_followed: 'x' }]));
+    expect(await odd.api.preferences()).toMatchObject({ cuesClosed: ['whoops'], cuesFollowed: [] });
+    const half = harness(() => rows([{ ...mine, cues_closed: ['whoops'] }]));
+    expect(await half.api.preferences()).toMatchObject({ cuesClosed: ['whoops'], cuesFollowed: [] });
+    const other = harness(() => rows([{ ...mine, cues_followed: ['autocorrect'] }]));
+    expect(await other.api.preferences()).toMatchObject({ cuesClosed: [], cuesFollowed: ['autocorrect'] });
+  });
+
   it('returns a close_cue and a follow_cue refusal as the server\'s own words', async () => {
     const h = harness(() => json({ code: '22023', message: 'at most 64 cues are kept as closed', hint: 'kayfabb.refusal' }, 400));
     expect(await h.api.closeCue('one-too-many')).toEqual({ ok: false, error: 'at most 64 cues are kept as closed' });

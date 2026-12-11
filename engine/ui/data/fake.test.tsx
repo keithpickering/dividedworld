@@ -1167,6 +1167,19 @@ describe('the account', () => {
     expect((await fake.preferences()).cuesClosed).toEqual([]);
     expect('cardsMet' in await fake.preferences()).toBe(false);
   });
+  test('a cue key is at most 40 characters, for both calls', async () => {
+    const { fake } = world();
+    must(await fake.closeCue('a'.repeat(40)));
+    must(await fake.followCue('a'.repeat(40)));
+    expect(await fake.closeCue('a'.repeat(41))).toEqual(refused('a card is named in lowercase words joined by hyphens'));
+    expect(await fake.followCue('a'.repeat(41))).toEqual(refused('a card is named in lowercase words joined by hyphens'));
+  });
+  test('at 64 followed, following a held key is still answered and the list stays 64 long', async () => {
+    const { fake } = world();
+    for (let i = 0; i < 64; i++) must(await fake.followCue(`card-${i}`));
+    expect(must(await fake.followCue('card-3')).cuesFollowed).toHaveLength(64);
+    expect(await fake.followCue('one-too-many')).toEqual(refused('at most 64 cues are kept as followed'));
+  });
   test('the tips: the welcome is seen once, a tip once, 64 at most, skipping and restoring and replaying undo each other', async () => {
     const { fake } = world();
     expect(await fake.preferences()).toMatchObject({ welcomedAt: null, tips: 'on', tipsSeen: [], titlebarFrom: null, titlebarTo: null });
