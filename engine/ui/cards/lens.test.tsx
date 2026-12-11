@@ -36,9 +36,10 @@ beforeEach(() => {
 });
 afterEach(() => { document.documentElement.removeAttribute('data-kb-motion'); vi.unstubAllGlobals(); vi.restoreAllMocks(); delete (HTMLElement.prototype as unknown as Record<string, unknown>).scrollHeight; delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientHeight; });
 /** jsdom lays nothing out, so a tab's body never scrolls and Who opens by itself; a test about Who folded says the body scrolls with it open (the heights are read when a tab is first shown). */
-const bodyScrolls = (scrolls: boolean) => {
-  Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { configurable: true, get(this: HTMLElement) { return this.getAttribute('role') === 'tabpanel' && scrolls ? 900 : 0; } });
-  Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get(this: HTMLElement) { return this.getAttribute('role') === 'tabpanel' && scrolls ? 300 : 0; } });
+const bodyScrolls = (scrolls: boolean | (() => boolean)) => {
+  const now = () => typeof scrolls === 'function' ? scrolls() : scrolls;
+  Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { configurable: true, get(this: HTMLElement) { return this.getAttribute('role') === 'tabpanel' && now() ? 900 : 0; } });
+  Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get(this: HTMLElement) { return this.getAttribute('role') === 'tabpanel' && now() ? 300 : 0; } });
 };
 
 /** A phone (40em or less) is also a sheet's width; a tablet (up to 64em) is a sheet's width with a desktop's marks. */
@@ -355,6 +356,13 @@ describe('what the Lens says and offers', () => {
     expect(who).toHaveAttribute('aria-expanded', 'true');
     expect(rows()).toEqual([early, late]);
     await userEvent.click(who);
+    expect(rows()).toEqual([]);
+    /* By keyboard: Enter and Space on the focused button each flip it. */
+    who.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(who).toHaveAttribute('aria-expanded', 'true');
+    await userEvent.keyboard(' ');
+    expect(who).toHaveAttribute('aria-expanded', 'false');
     expect(rows()).toEqual([]);
   });
 
@@ -967,9 +975,11 @@ describe('the first frame of a row', () => {
     const w = world();
     const play = w.play('k2', w.spritey);
     await w.fake.spin(play, w.pipe, 'All about the ink', '');
+    bodyScrolls(true);
     open(w);
     await userEvent.click(await markOf(2, 'Card 2'));
     /* A synchronous click: nothing but the first frame is drawn when it returns. */
+    fireEvent.click(whoButton());
     const row = lens().querySelector<HTMLElement>(`[data-kb-play="${play}"]`)!;
     expect(within(row).getByText('1 thread spun from this play')).toBeInTheDocument();
   });
@@ -4033,10 +4043,8 @@ describe('older plays (docs/plans/2026-11-21-post-plays-design.md, section 3)', 
 });
 
 describe('who opens when it fits: the tabs a Lens does not measure', () => {
-  let scroll = 0;
-  const heights = (name: 'scrollHeight' | 'clientHeight', of: () => number) => Object.defineProperty(HTMLElement.prototype, name, { configurable: true, get(this: HTMLElement) { return this.getAttribute('role') === 'tabpanel' ? of() : 0; } });
-  beforeEach(() => { scroll = 0; heights('scrollHeight', () => scroll); heights('clientHeight', () => 300); });
-  afterEach(() => { delete (HTMLElement.prototype as unknown as Record<string, unknown>).scrollHeight; delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientHeight; });
+  let scroll = false;
+  beforeEach(() => { scroll = false; bodyScrolls(() => scroll); });
 
   test('the kinds grid decides nothing: a tab chosen from it, never shown, is decided by the heights when it is first shown', async () => {
     width(false);
@@ -4050,7 +4058,7 @@ describe('who opens when it fits: the tabs a Lens does not measure', () => {
     Object.defineProperty(row, 'scrollWidth', { configurable: true, value: 700 });
     fireEvent.scroll(row);
     await userEvent.click(await within(lens()).findByRole('button', { name: 'All 2' }));
-    scroll = 900;
+    scroll = true;
     await userEvent.click(within(lens()).getByRole('button', { name: /^Card 2/u }));
     expect(whoButton()).toHaveAttribute('aria-expanded', 'false');
     expect(rows()).toHaveLength(0);

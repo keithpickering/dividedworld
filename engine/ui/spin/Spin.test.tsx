@@ -1,7 +1,7 @@
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode, useEffect } from 'react';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { CARD_NOT_ON_POST, SpinForm } from './SpinForm.tsx';
 import { Swapper, openThread, threadWorld } from '../composer/support.tsx';
 import { landsOn, ok, type CardRules } from '../../rules/cards.ts';
@@ -523,6 +523,9 @@ describe('the ORIGIN box', () => {
     w.fake.clock.advance(60_000);
     w.fake.seed.card(w.spritey, w.ids[1]!, 'stick-around', { message: 'late' });
     const spun = await spinFrom(w, w.ids[1]!);
+    /* jsdom lays nothing out, so Who would open by itself; the body scrolls, so it starts folded. */
+    for (const [name, value] of [['scrollHeight', 900], ['clientHeight', 300]] as const) Object.defineProperty(HTMLElement.prototype, name, { configurable: true, get(this: HTMLElement) { return this.getAttribute('role') === 'tabpanel' ? value : 0; } });
+    onTestFinished(() => { delete (HTMLElement.prototype as unknown as Record<string, unknown>).scrollHeight; delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientHeight; });
     const react = vi.spyOn(w.fake, 'react');
     openSpun(w, spun);
     const box = await origin();
@@ -542,6 +545,9 @@ describe('the ORIGIN box', () => {
     const mine = within(lens).getByRole('tab', { selected: true });
     expect(mine).toHaveTextContent('Whoops!');
     const who = within(lens).getByRole('button', { name: /^1 play · Spritey/u });
+    expect(who).toHaveAttribute('aria-expanded', 'false');
+    who.focus();
+    await userEvent.keyboard('{Enter}');
     expect(who).toHaveAttribute('aria-expanded', 'true');
     const row = lens.querySelector<HTMLElement>(`[data-kb-play="${play}"]`)!;
     expect(row).toBeInTheDocument();
