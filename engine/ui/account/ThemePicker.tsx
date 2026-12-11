@@ -219,13 +219,13 @@ export function ModeRow({ value, onChange }: { readonly value: LookValue; readon
   const house = ui.themes[0]!;
   if (chosen.modes === 'both') {
     return (
-      <ChoiceRow legend="Mode" options={MODE} value={value.mode ?? 'system'} onChange={onChange} stack
+      <ChoiceRow legend="Mode" level={3} options={MODE} value={value.mode ?? 'system'} onChange={onChange} stack
         sentence="The 2003 board stays 2003 whichever you choose. Only its look changes. The game's own pieces (orbs, cards, reactions, marks) keep theirs." />
     );
   }
   const only = chosen.modes;
   return (
-    <ChoiceRow legend="Mode" stack value={only} onChange={onChange}
+    <ChoiceRow legend="Mode" level={3} stack value={only} onChange={onChange}
       options={MODE.map((o) => ({ ...o, disabled: o.value !== only }))}
       sentence={`${chosen.name} comes in ${only} only, so the board stays ${only} whatever your device says.${chosen === house ? '' : ` Choose ${house.name} for light and dark.`}`} />
   );

@@ -262,7 +262,7 @@ test('the phone hand\'s sheet, scrolled to its last row at 200% text, stands on 
   test.setTimeout(90_000);
   await page.setViewportSize({ width: 390, height: 500 });
   await page.goto('/settings');
-  await page.getByRole('group', { name: 'Text size' }).getByRole('radio', { name: '200%' }).focus();
+  await page.getByRole('radiogroup', { name: 'Text size' }).getByRole('radio', { name: '200%' }).focus();
   await page.keyboard.press('Space');
   await open(page, PAGES.find((p) => p.name === 'The hand, open')!);
   const r = await page.evaluate(() => {

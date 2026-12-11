@@ -99,11 +99,11 @@ export function Welcome() {
             ) : (
               <>
                 <ThemeRow level={4} value={prefs} onChange={(theme) => change({ theme })} />
-                <MotionRow value={prefs.motion} onChange={(v) => change({ motion: v })} />
-                <TextSizeRow value={prefs.textSize} onChange={(v) => change({ textSize: v })} />
-                <EffectsRow value={prefs.effects} onChange={(v) => change({ effects: v })} />
-                <SoundRow bus="game" value={prefs.gameSound} volume={prefs.gameVolume} onChange={(v) => change({ gameSound: v })} onVolume={(v) => change({ gameVolume: v })} />
-                <SoundRow bus="interface" value={prefs.interfaceSound} volume={prefs.interfaceVolume} onChange={(v) => change({ interfaceSound: v })} onVolume={(v) => change({ interfaceVolume: v })} />
+                <MotionRow level={4} value={prefs.motion} onChange={(v) => change({ motion: v })} />
+                <TextSizeRow level={4} value={prefs.textSize} onChange={(v) => change({ textSize: v })} />
+                <EffectsRow level={4} value={prefs.effects} onChange={(v) => change({ effects: v })} />
+                <SoundRow level={4} bus="game" value={prefs.gameSound} volume={prefs.gameVolume} onChange={(v) => change({ gameSound: v })} onVolume={(v) => change({ gameVolume: v })} />
+                <SoundRow level={4} bus="interface" value={prefs.interfaceSound} volume={prefs.interfaceVolume} onChange={(v) => change({ interfaceSound: v })} onVolume={(v) => change({ interfaceVolume: v })} />
                 {refusal && <RefusalLine className="kb-acct-refusal">{refusal}</RefusalLine>}
                 <p role="status" className="kb-acct-note">{saved && !refusal ? 'Saved to your account.' : ''}</p>
               </>

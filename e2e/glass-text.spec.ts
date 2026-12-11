@@ -379,7 +379,7 @@ test.describe('the HUD keeps its geometry', () => {
  */
 async function chooseHighContrast(page: Page) {
   await page.goto('/settings');
-  await page.getByRole('group', { name: 'Contrast' }).getByRole('radio', { name: 'High' }).focus();
+  await page.getByRole('radiogroup', { name: 'Contrast' }).getByRole('radio', { name: 'High' }).focus();
   await page.keyboard.press('Space');
   await expect(page.locator('html')).toHaveAttribute('data-kb-contrast', 'high');
   await expect(page.locator('html')).toHaveAttribute('data-kb-glass-key', 'high');
@@ -398,7 +398,7 @@ const onTheAccount = (s: Probe): Probe => (s.path.includes('fixture=boards') ? {
  */
 async function chooseTextSize(page: Page, size: string) {
   await page.goto('/settings');
-  await page.getByRole('group', { name: 'Text size' }).getByRole('radio', { name: `${size}%` }).focus();
+  await page.getByRole('radiogroup', { name: 'Text size' }).getByRole('radio', { name: `${size}%` }).focus();
   await page.keyboard.press('Space');
   await expect(page.locator('html')).toHaveAttribute('data-kb-text-size', size);
 }

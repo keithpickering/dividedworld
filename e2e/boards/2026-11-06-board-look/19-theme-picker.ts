@@ -63,7 +63,7 @@ export const rows = (note: Words, tileNames: readonly (string | Words)[]): Landm
   inSection('preview-button', 'text', 'start a thread', { buildSelector: '.kb-tp-btn' }),
   ...tileNames.map((n, i) => typeof n === 'string' ? inSection(`tile-${i}`, 'text', n, { nth: 0, buildShift: TILE_SHIFTS[i] }) : inSection(`tile-${i}`, 'text', n.name, { nth: 0, buildName: n.buildName, buildShift: TILE_SHIFTS[i] })),
   inSection('theme-note', 'text', 'Applies to the board at once, on every device you sign in on.', { buildShift: BELOW_TILES_NOTE }),
-  inSection('mode-label', 'heading', 'MODE', { buildRole: 'text', buildShift: BELOW_TILES }),
+  inSection('mode-label', 'heading', 'MODE', { buildShift: BELOW_TILES }),
   inSection('mode-device', 'text', 'FOLLOW MY DEVICE', { buildShift: BELOW_TILES }),
   inSection('mode-light', 'text', 'LIGHT', { nth: 0, buildShift: BELOW_TILES }),
   inSection('mode-dark', 'text', 'DARK', { nth: 0, buildShift: BELOW_TILES }),
@@ -115,7 +115,7 @@ const LOCKUP: Moves = {
  * on the parts, and is added to the shift a landmark already has (e2e/board-moves.ts).
  *  - The sections' navigation is a column of tabs (`Tabs`, section 8): its third tab stands 12px lower and its fourth and Reach a person 16px, the tabs' pitch being a step more than the buttons'.
  *  - The section is a `Pane` (section 5): its box starts 40px further in (the pane's padding and the page column's own 8px) and is 64px narrower, so the tiles lie in three across, the second and third 21px and 43px nearer the first, the fourth and fifth on the second line 10px lower.
- *  - Mode is a `Choice` (section 9): its label is the Choice's legend, not a heading (`buildRole`), and its note stands 8px higher, the tabs being a row shorter than the board's segments.
+ *  - Mode is a `Choice` (section 9): its note stands 8px higher, the tabs being a row shorter than the board's segments.
  */
 export const GLASS: Moves = {
   'section-board': { y: 12 },

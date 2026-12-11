@@ -162,9 +162,10 @@ Model: sonnet
   the high key and forced colors, with `--kb-glass-lit-ink`; the pointer stays the plate's own.
 - **`Choice` holds no art** (the owner's answer on #1554, 2026-12-11): a picture radio card, the wardrobe's gear and facing
   swatches and the class cards, stays a radio card that lights as a whole under "a control with a shape of its own".
-- **`Choice`**: `<Choice label options={[{ value, label, hint? }]} value onChange direction="across" | "down" />`, a
-  `fieldset` of native radios, each drawn as a tab's face (`.kb-glass-tab` on the face beside the input). Chosen is
-  the current tab's drawing. The keys are the radios' own.
+- **`Choice`**: `<Choice label options={[{ value, label, hint? }]} value onChange direction="across" | "down" legendLevel? />`, a
+  `fieldset` drawn as `role="radiogroup"` of native radios, each drawn as a tab's face (`.kb-glass-tab` on the face beside
+  the input). It takes an optional legend heading level (`legendLevel`): with it the legend holds `<hN>label</hN>`, so a
+  screen whose row labels are headings keeps them. Chosen is the current tab's drawing. The keys are the radios' own.
 - **`GlassButton` gains `tone`** (`"salty"` or `"ready"`; none is the neon). `ready` is cyan's model in gold: at rest
   a `primary` is a gold border and gold ink, and lit it is the gold fill with `--kb-glass-ink-ready` and
   `--kb-glass-bloom-ready`. `salty` is a spend: a `primary` is the Salty fill with `--kb-glass-ink-salty` at rest, and

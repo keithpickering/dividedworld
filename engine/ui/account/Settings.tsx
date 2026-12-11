@@ -304,14 +304,14 @@ export function SettingsScreen({ doc }: { readonly doc?: ScreenDoc<AccountDoc> }
         <h2 id="kb-settings-accessibility" className="kb-acct-section-title kb-glass-display">Accessibility</h2>
         <p className="kb-acct-lead">These change how the board and the glass look, read and move. They never change how hard a card is to get through.</p>
         <MotionRow value={prefs.motion} onChange={(v) => change({ motion: v })} />
-        <ChoiceRow legend="Smoke" options={SMOKE} value={prefs.smoke} onChange={(v) => change({ smoke: v })}
+        <ChoiceRow legend="Smoke" level={3} options={SMOKE} value={prefs.smoke} onChange={(v) => change({ smoke: v })}
           sentence="How much cloud sits behind the glass. Text is readable at every setting." />
-        <ChoiceRow legend="Contrast" options={CONTRAST} value={prefs.contrast} onChange={(v) => change({ contrast: v })}
+        <ChoiceRow legend="Contrast" level={3} options={CONTRAST} value={prefs.contrast} onChange={(v) => change({ contrast: v })}
           sentence="High puts solid black behind every line of text on the glass and lifts it all to at least 7:1." />
         <TextSizeRow value={prefs.textSize} onChange={(v) => change({ textSize: v })} />
         <EffectsRow value={prefs.effects} onChange={(v) => change({ effects: v })} />
         <TiltRow value={prefs.tilt} onChange={(v) => change({ tilt: v })} />
-        <ChoiceRow legend="Posts" options={POSTBIT} value={prefs.postbit} onChange={(v) => change({ postbit: v })}
+        <ChoiceRow legend="Posts" level={3} options={POSTBIT} value={prefs.postbit} onChange={(v) => change({ postbit: v })}
           sentence="Side by side puts the character beside each post, as on a classic forum. Stacked puts it above each post, for narrow screens." />
         <TipsRow on={prefs.tips === 'on'} change={changeTips} />
         {said}

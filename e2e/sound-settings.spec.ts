@@ -13,7 +13,7 @@ const ROWS = [
   { legend: 'Interface sounds', volume: 'Interface volume' },
 ] as const;
 
-const group = (page: Page, name: string) => page.getByRole('group', { name });
+const group = (page: Page, name: string) => page.getByRole('radiogroup', { name });
 
 for (const row of ROWS) {
   test(`${row.legend} saves and reloads its choice, and ${row.volume} shows only while on`, async ({ page }) => {

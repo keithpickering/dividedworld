@@ -156,6 +156,12 @@
   text-transform: uppercase;
   color: var(--kb-glass-text-2);
 }
+.kb-glass-choice-legend > :is(h2, h3, h4, h5, h6) {
+  margin: 0;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+}
 .kb-glass-choice-option {
   display: flex;
   flex-direction: column;

@@ -50,8 +50,8 @@ function row(id: string, label: string, group: string, choices: readonly string[
   const shift = raisedBy ? { buildShift: { y: -raisedBy } } : {};
   return [
     /* The label's column is 10px wider in the build (240px to the board's 230), so its width is not compared. */
-    { id: `${id}-label`, role: 'heading', name: label, buildRole: 'text', origin: 'accessibility', box: 'position', ...shift },
-    { id, role: 'radiogroup', name: group, buildRole: 'group', ...(buildGroup ? { buildName: buildGroup } : {}), type: false, box: 'none' },
+    { id: `${id}-label`, role: 'heading', name: label, origin: 'accessibility', box: 'position', ...shift },
+    { id, role: 'radiogroup', name: group, ...(buildGroup ? { buildName: buildGroup } : {}), type: false, box: 'none' },
     ...choices.map((c): Landmark => ({ id: `${id}-${c.toLowerCase().replace(/\W+/g, '-')}`, role: 'text', name: c, within: id, origin: 'accessibility', ...shift })),
     /* A sentence the build words otherwise runs to its own length: its place and its type are compared. */
     { id: `${id}-sentence`, role: 'text', name: sentence, origin: 'accessibility', ...(buildSentence ? { buildName: buildSentence, box: 'position' as const } : {}), ...shift },
@@ -156,7 +156,7 @@ const LOCKUP: Moves = {
  * Settings on the parts, and is added to the shift a landmark already has (e2e/board-moves.ts).
  *  - Each section is a `Pane` (section 5), so the section's box starts 40px further in (the pane's 32px padding and the 8px the page's column had) and is 64px narrower (a padding each side); its sentences are as much narrower and, being narrower, the first one runs a line more (31.5px).
  *  - A row of choices is a `Choice` (section 9): its words are a tab face's, whose face is taller than the board's skewed segment, so each row after the first stands lower by what the rows above gained (the label of Smoke 27.5px lower than the board and its shifts, Contrast 21.5px, Text size 47px; the
- *    faces 26.5px, 20.5px and 46px, and each sentence 21.5px, 15.5px and 41px). The row's label is the Choice's legend, not a heading, and the group is a group, not a radiogroup (`buildRole`).
+ *    faces 26.5px, 20.5px and 46px, and each sentence 21.5px, 15.5px and 41px).
  *  - The current section's tab is the neon's text color, lit by the tab's own ink (#c9f8ff).
  */
 const GLASS: Moves = {

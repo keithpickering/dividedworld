@@ -22,7 +22,7 @@ function world() {
 const open = (fake: ReturnType<typeof world>['fake']) => renderIn(fake, <SettingsScreen />, { path: '/settings?section=board' });
 const tiles = () => screen.getByRole('radiogroup', { name: 'Theme' });
 const tile = (name: RegExp) => within(tiles()).getByRole('radio', { name });
-const mode = (name: string) => within(screen.getByRole('group', { name: 'Mode' })).getByRole('radio', { name });
+const mode = (name: string) => within(screen.getByRole('radiogroup', { name: 'Mode' })).getByRole('radio', { name });
 const banner = () => document.querySelector<HTMLElement>('.kb-tp-banner')!;
 
 describe('Settings › The board', () => {
@@ -32,10 +32,7 @@ describe('Settings › The board', () => {
     expect(within(nav).getByRole('link', { name: 'The board' })).toHaveAttribute('href', '/settings?section=board');
     expect(within(nav).getByRole('link', { name: 'The board' })).toHaveAttribute('aria-current', 'page');
     expect(await screen.findByRole('heading', { level: 2, name: 'The board' })).toBeInTheDocument();
-    const theme = screen.getByRole('radiogroup', { name: 'Theme' });
-    expect(within(theme).getByRole('heading', { name: 'Theme' })).toBeInTheDocument();
-    /* Mode is the glass's Choice: a group named by its legend, after the Theme row. */
-    expect(screen.getByRole('group', { name: 'Mode' }).compareDocumentPosition(theme) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    expect(screen.getAllByRole('radiogroup').map((g) => within(g).getByRole('heading').textContent)).toEqual(['Theme', 'Mode']);
     expect(screen.getByText('Applies to the board at once, on every device you sign in on.')).toBeInTheDocument();
   });
 
@@ -80,7 +77,7 @@ describe('Settings › The board', () => {
   test('a theme that holds one mode holds the Mode row to it, disables the others and says why', async () => {
     const w = world();
     open(w.fake);
-    await screen.findByRole('group', { name: 'Mode' });
+    await screen.findByRole('radiogroup', { name: 'Mode' });
     expect(mode('Follow my device')).toBeEnabled();
     expect(screen.getByText(/^The 2003 board stays 2003 whichever you choose\./u)).toBeInTheDocument();
     await userEvent.click(tile(/^Sepia/u).closest('label')!);
@@ -177,7 +174,7 @@ describe('Settings › The board', () => {
 describe('the Mode row', () => {
   test('a look with no mode stored follows the device', async () => {
     renderIn(buildWorld(), <ModeRow value={{ theme: 'default' }} onChange={() => undefined} />, { path: '/settings?section=board' });
-    expect(within(screen.getByRole('group', { name: 'Mode' })).getByRole('radio', { name: 'Follow my device' })).toBeChecked();
+    expect(within(screen.getByRole('radiogroup', { name: 'Mode' })).getByRole('radio', { name: 'Follow my device' })).toBeChecked();
   });
 });
 

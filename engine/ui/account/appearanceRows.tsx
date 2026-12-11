@@ -38,8 +38,10 @@ export const EFFECTS: readonly Option<Preferences['effects']>[] = [{ value: 'sta
  * one the current tab's drawing. The row is a label column and the choices, a stat row (parts.css) laid in the account's own columns (account.css); the sentence and what
  * `children` hold stand under the choices, inside the fieldset.
  */
-export function ChoiceRow<V extends string | number>({ legend, options, value, onChange, sentence, stack = false, children }: {
+export function ChoiceRow<V extends string | number>({ legend, options, value, onChange, sentence, level = 3, stack = false, children }: {
   readonly legend: string; readonly options: readonly Option<V>[]; readonly value: V; readonly onChange: (v: V) => void; readonly sentence: ReactNode;
+  /** The row label's heading level: 3 under Settings' sections, 4 where the row sits under an h3 (the welcome page's Before you start), as the Choice that stood here drew it. */
+  readonly level?: 3 | 4;
   /** The choices stack on the phone, each the row's full width (Mode's, whose names are long). */
   readonly stack?: boolean;
   /** What stands under the choices and their sentence, inside the row (the sound rows' volume). */
@@ -47,7 +49,7 @@ export function ChoiceRow<V extends string | number>({ legend, options, value, o
 }) {
   return (
     <GlassChoice
-      label={legend} value={String(value)} className={`kb-acct-row kb-glass-stat-row kb-acct-choice${stack ? ' kb-acct-choice-stack' : ''}`}
+      label={legend} legendLevel={level} value={String(value)} className={`kb-acct-row kb-glass-stat-row kb-acct-choice${stack ? ' kb-acct-choice-stack' : ''}`}
       options={options.map((o) => ({ value: String(o.value), label: o.label, disabled: o.disabled }))}
       onChange={(v) => { const chosen = options.find((o) => String(o.value) === v); if (chosen) onChange(chosen.value); }}
     >
@@ -76,24 +78,26 @@ export function Switch({ on, onChange, words, describedBy, labelledBy, inputRef 
   );
 }
 
-export function MotionRow({ value, onChange }: { readonly value: Preferences['motion']; readonly onChange: (v: Preferences['motion']) => void }) {
+type Level = { readonly level?: 3 | 4 };
+
+export function MotionRow({ value, onChange, level }: { readonly value: Preferences['motion']; readonly onChange: (v: Preferences['motion']) => void } & Level) {
   const { ui } = useKayfa();
   return (
-    <ChoiceRow legend="Motion" options={MOTION} value={value} onChange={onChange}
+    <ChoiceRow legend="Motion" options={MOTION} value={value} onChange={onChange} level={level}
       sentence={`Off stops every animation. A card's effect still happens: ${ui.copy.reducedMotionCard} Smooth and Snappy are two speeds of the same animations.`} />
   );
 }
 
-export function TextSizeRow({ value, onChange }: { readonly value: Preferences['textSize']; readonly onChange: (v: Preferences['textSize']) => void }) {
+export function TextSizeRow({ value, onChange, level }: { readonly value: Preferences['textSize']; readonly onChange: (v: Preferences['textSize']) => void } & Level) {
   return (
-    <ChoiceRow legend="Text size" options={TEXT_SIZE} value={value} onChange={onChange}
+    <ChoiceRow legend="Text size" options={TEXT_SIZE} value={value} onChange={onChange} level={level}
       sentence="Applies to the board and the glass together, and nothing is cut off at any size." />
   );
 }
 
-export function EffectsRow({ value, onChange }: { readonly value: Preferences['effects']; readonly onChange: (v: Preferences['effects']) => void }) {
+export function EffectsRow({ value, onChange, level }: { readonly value: Preferences['effects']; readonly onChange: (v: Preferences['effects']) => void } & Level) {
   return (
-    <ChoiceRow legend="Brighter effects" options={EFFECTS} value={value} onChange={onChange}
+    <ChoiceRow legend="Brighter effects" options={EFFECTS} value={value} onChange={onChange} level={level}
       sentence="Let card effects on posts use their full colors, even below the usual contrast standard. Some posts may be harder to read." />
   );
 }
@@ -112,10 +116,10 @@ const SOUND_ROW: Readonly<Record<SoundBus, { readonly legend: string; readonly v
  * the bus's preview, where the instance names one, plays at the new volume. React's `onChange` is the `input` event, so the release is
  * listened for on the element itself, and the number beside it follows the drag.
  */
-export function SoundRow({ bus, value, volume, onChange, onVolume }: {
+export function SoundRow({ bus, value, volume, onChange, onVolume, level }: {
   readonly bus: SoundBus; readonly value: Preferences['gameSound']; readonly volume: number;
   readonly onChange: (v: Preferences['gameSound']) => void; readonly onVolume: (v: number) => void;
-}) {
+} & Level) {
   const { ui } = useKayfa();
   const { play } = useSound();
   const id = useId();
@@ -158,7 +162,7 @@ export function SoundRow({ bus, value, volume, onChange, onVolume }: {
   }, [open]);
   const left = () => { if (!flush.current()) setShown(latest.current.volume); };
   return (
-    <ChoiceRow legend={words.legend} options={SOUND} value={value} onChange={onChange}
+    <ChoiceRow legend={words.legend} options={SOUND} value={value} onChange={onChange} level={level}
       sentence={none ? `${words.says} This forum has none yet.` : words.says}>
       {open && (
         <div className="kb-acct-volume">

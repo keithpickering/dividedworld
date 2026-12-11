@@ -1,5 +1,5 @@
 /**
- * Choice (the glass screens plan, Task 1): one of a few, drawn as tabs. A `fieldset` of native radios, each drawn as a tab's face (`.kb-glass-tab`, tabs.css) beside its
+ * Choice (the glass screens plan, Task 1): one of a few, drawn as tabs. A `fieldset` (`role="radiogroup"`) of native radios, each drawn as a tab's face (`.kb-glass-tab`, tabs.css) beside its
  * input; the chosen one is the current tab's drawing. The radios are the browser's own, so the keys are theirs (the arrows move the choice and call `onChange`, and the group
  * is one tab stop) and so is every announcement. The legend names the group and is drawn over it, as the screens' other group headings are (`hideLegend` keeps it visually hidden, for a screen that names the group elsewhere). `children` are drawn inside the fieldset, after the options. An option's `hint` is its description, drawn under its face.
  */
@@ -24,17 +24,20 @@ export interface ChoiceProps {
   /** `across` (default) is a row; `down` a column with the bar on each face's left edge. */
   readonly direction?: 'across' | 'down';
   readonly className?: string;
+  /** Draw the label in the legend as a heading of this level (the screens whose row labels are headings). Without it the legend holds the plain label. */
+  readonly legendLevel?: 2 | 3 | 4 | 5 | 6;
   /** Keep the legend visually hidden (it still names the group), where the screen names the group elsewhere. */
   readonly hideLegend?: boolean;
   /** Drawn inside the fieldset, after the options. */
   readonly children?: ReactNode;
 }
 
-export function Choice({ label, options, value, onChange, direction = 'across', className, hideLegend = false, children }: ChoiceProps) {
+export function Choice({ label, options, value, onChange, direction = 'across', className, hideLegend = false, legendLevel, children }: ChoiceProps) {
   const name = useId();
+  const Heading = legendLevel === undefined ? null : (`h${legendLevel}` as const);
   return (
-    <fieldset className={`kb-glass-choice${className ? ` ${className}` : ''}`} data-kb-direction={direction}>
-      <legend className={`kb-glass-choice-legend${hideLegend ? ' kb-visually-hidden' : ''}`}>{label}</legend>
+    <fieldset role="radiogroup" className={`kb-glass-choice${className ? ` ${className}` : ''}`} data-kb-direction={direction}>
+      <legend className={`kb-glass-choice-legend${hideLegend ? ' kb-visually-hidden' : ''}`}>{Heading === null ? label : <Heading>{label}</Heading>}</legend>
       <div className="kb-tabs" data-kb-direction={direction}>
         {options.map((o, i) => {
           const chosen = o.value === value;

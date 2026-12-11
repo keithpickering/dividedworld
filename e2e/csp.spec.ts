@@ -46,7 +46,7 @@ test('the main flows run under the policy with no violation', async ({ page }) =
   });
   await page.goto('/settings?section=board');
   /* By keyboard: the scaled column's zoom leaves a pointer's hit test on the hidden radio to Chromium (e2e/account.spec.ts). */
-  await page.getByRole('group', { name: 'Mode' }).getByRole('radio', { name: 'Dark' }).focus();
+  await page.getByRole('radiogroup', { name: 'Mode' }).getByRole('radio', { name: 'Dark' }).focus();
   await page.keyboard.press('Space');
   await expect(page.locator('html')).toHaveAttribute('data-kb-mode', 'dark');
   expect(violations).toEqual([]);
