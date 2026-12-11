@@ -9282,6 +9282,26 @@ describe('the Trading Post in memory: the database\'s refusals in its words', ()
     expect(await fake.postOffer([{ item: 'card', card: 'splat', n: 1 }], want)).toMatchObject({ ok: false, error: 'You have 5 open offers; withdraw one or wait for one to end.' });
   });
 
+  test('a pack in an open offer, or traded away, is opened in the words of a pack that is not there; an opened one still says it is open', async () => {
+    const f2 = createFake({ instance: { ...instance, cards: [splat, dud], gear: [], packs: [{ key: 'starter', contents: ['splat'] }], settings: { ...instance.settings, startingPack: 'starter' } } });
+    const a = f2.seed.account('ana');
+    const b = f2.seed.account('bo');
+    f2.signInAs(a);
+    await f2.createCharacter('Ana Face', 'face');
+    const [pack] = await f2.sealedPacks();
+    const posted = await f2.postOffer([{ item: 'pack', pack: pack!.pack }], [{ exact: { item: 'pack', kind: 'starter' }, n: 1 }]);
+    expect(posted).toMatchObject({ ok: true });
+    expect(await f2.openPack(pack!.pack)).toMatchObject({ ok: false, error: 'there is no such pack' });
+    f2.signInAs(b);
+    expect(await f2.openPack(pack!.pack)).toMatchObject({ ok: false, error: 'there is no such pack' });
+    f2.signInAs(a);
+    await f2.withdrawOffer((posted as { value: { offer: string } }).value.offer);
+    expect(await f2.openPack(pack!.pack)).toMatchObject({ ok: true });
+    expect(await f2.openPack(pack!.pack)).toMatchObject({ ok: false, error: 'this pack is already open' });
+    f2.signInAs(b);
+    expect(await f2.openPack(pack!.pack)).toMatchObject({ ok: false, error: 'there is no such pack' });
+  });
+
   test('"only ones I can fill" scans a bounded number of candidates: a page can be short, even empty, with next set, and reading on from next finds the rest', async () => {
     const { fake, ana, bo } = world();
     const carol = fake.seed.account('carol');

@@ -17,7 +17,7 @@ import { normalizePronouns, pronounProblems, type PronounSet } from './pronouns.
 import { emojiOfKey } from './emoji.ts';
 import { pollDraftProblems, type PollSettings } from './polls.ts';
 import { NAME_MAX_LENGTH } from './name-limit.ts';
-import { offerProblem, type GiveLine, type Named, type WantLine } from './trades.ts';
+import { offerProblem, pickShapeProblem, type GiveLine, type Named, type WantLine } from './trades.ts';
 import { OLD_VOICE_OFF, REACHES, casterMessage, listed, reachesOf, withheld, type Play, type Reach, type SetConditions } from './cards.ts';
 
 /**
@@ -148,8 +148,9 @@ const offerPicks = (r: Fields): unknown[][] => {
   if (!Array.isArray(r.picks) || r.picks.length === 0 || !r.picks.every(Array.isArray)) return bad('is a list of picks for each line');
   for (const line of r.picks as unknown[][]) for (const p of line) {
     if (!tradeObject(p) || (p.item !== 'card' && p.item !== 'gear' && p.item !== 'pack')) return bad('a pick is a card, a gear or a sealed pack');
-    if (typeof p.n !== 'number' || !Number.isSafeInteger(p.n) || p.n < 1) return bad('Each pick is a whole number of copies, 1 or more.');
-    if (p.item === 'pack') { if (typeof p.pack !== 'string' || !UUID.test(p.pack)) return bad('a pack is picked by its id'); if (p.n !== 1) return bad('A pack is picked as one copy.'); }
+    const shape = pickShapeProblem(p);
+    if (shape !== null) return bad(shape);
+    if (p.item === 'pack') { if (typeof p.pack !== 'string' || !UUID.test(p.pack)) return bad('a pack is picked by its id'); }
     else if (typeof p[p.item] !== 'string') return bad(`a pick of a ${p.item} names its key`);
   }
   return r.picks as unknown[][];

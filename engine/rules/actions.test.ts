@@ -486,3 +486,13 @@ test('picks are refused before any call when they are not lines of copies, and a
   assert.match(trades({ action: 'takeOffer', offer: other, picks: [[{ item: 'thing', n: 1 }]] }) ?? '', /^picks: /);
   assert.match(trades({ action: 'withdrawOffer', offer: 'nope' }) ?? '', /^offer: /);
 });
+
+test('the action and picksProblem share one shape check for a pick, so their words cannot drift', async () => {
+  const { pickShapeProblem, picksProblem } = await import('./trades.ts');
+  const bad = { item: 'card' as const, card: 'splat', n: 0 };
+  assert.equal(pickShapeProblem(bad), 'Each pick is a whole number of copies, 1 or more.');
+  assert.equal(pickShapeProblem({ item: 'pack', pack: id, n: 2 }), 'A pack is picked as one copy.');
+  assert.equal(pickShapeProblem({ item: 'card', card: 'splat', n: 1 }), null);
+  const held = { cards: [], gear: [], packs: [] };
+  assert.equal(picksProblem([{ exact: { item: 'card', card: 'splat' }, n: 1 }], [[{ item: 'card', card: 'splat', n: 0 }]], held), pickShapeProblem(bad));
+});

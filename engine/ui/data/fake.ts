@@ -2653,6 +2653,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   const walletEvents: { readonly account: Id; readonly order: number; readonly event: WalletEvent; readonly ms: number }[] = [];
   const packLedger: { readonly account: Id; readonly order: number; readonly ms: number; event: PackEvent }[] = [];
   /** A welcome pack not yet opened: the cards it holds, which no read shows until it is opened (`packs.contents`, read by no one before). */
+  /** Who opened each pack: the holder at the time, which a later trade does not change. */
+  const openedBy = new Map<Id, Id>();
   const sealed = new Map<Id, { readonly account: Id; readonly contents: readonly string[] }>();
   const cardLedger: { readonly account: Id; readonly order: number; readonly event: CardEvent; readonly ms: number }[] = [];
   let logOrder = 0;
@@ -2868,10 +2870,12 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const held = sealed.get(pack);
     const entry = packLedger.find((e) => e.event.pack === pack);
     /* The holder is whoever the pack was bought by or traded to (`sealed`'s account); an open pack is its buyer's. */
-    if (!entry || (held ? held.account : entry.account) !== account.id) return refuse('there is no such pack');
+    /* A pack in an open offer, or traded away, is no pack of the caller's: the words of one that is not there. Only the holder who opened it is told it is open. */
+    if (!entry || (held ? held.account : entry.event.openedAt !== null ? openedBy.get(pack) ?? entry.account : null) !== account.id) return refuse('there is no such pack');
     if (!held) return refuse('this pack is already open');
     const at = stamp ?? now();
     sealed.delete(pack);
+    openedBy.set(pack, account.id);
     /* As open_pack: a renamed card is pulled under its new key; a withdrawn one is a `withdrawn` row with its refund and no copy, and the answer says which index it was. */
     const contents: string[] = [];
     const refunds: { index: number; refund: number }[] = [];

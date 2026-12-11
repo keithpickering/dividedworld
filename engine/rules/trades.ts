@@ -204,6 +204,13 @@ export function fillOffer(want: readonly WantLine[], holdings: Holdings): { pick
   return { picks, missing };
 }
 
+/** What is wrong with one pick taken by itself (its count; a pack is one copy), in plain words, or null: the shape the action checks before any call and `picksProblem` checks again. */
+export function pickShapeProblem(p: Readonly<Record<string, unknown>>): string | null {
+  if (!whole(p.n)) return 'Each pick is a whole number of copies, 1 or more.';
+  if (p.item === 'pack' && p.n !== 1) return 'A pack is picked as one copy.';
+  return null;
+}
+
 /** Whether `picks` fill each line of `want` exactly and are held, with no copy used twice: null where they do, else the first thing wrong, in plain words. */
 export function picksProblem(want: readonly WantLine[], picks: readonly (readonly Pick[])[], holdings: Holdings, name?: (item: Named) => string): string | null {
   if (picks.length !== want.length) return `Every line needs its picks; this has picks for ${picks.length} of ${want.length} lines.`;
@@ -214,9 +221,9 @@ export function picksProblem(want: readonly WantLine[], picks: readonly (readonl
   for (const [i, line] of want.entries()) {
     let filled = 0;
     for (const p of picks[i]!) {
-      if (!whole(p.n)) return 'Each pick is a whole number of copies, 1 or more.';
+      const shape = pickShapeProblem(p);
+      if (shape !== null) return shape;
       const it: Named = p.item === 'card' ? { item: 'card', card: p.card } : p.item === 'gear' ? { item: 'gear', gear: p.gear } : { item: 'pack', pack: p.pack };
-      if (p.item === 'pack' && p.n !== 1) return 'A pack is picked as one copy.';
       const c = p.item === 'card' ? cardKind.get(p.card) : undefined;
       const g = p.item === 'gear' ? gearKind.get(p.gear) : undefined;
       const k = p.item === 'pack' ? packById.get(p.pack) : undefined;
