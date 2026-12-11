@@ -1,0 +1,17 @@
+diff --git a/engine/ui/audio/useGameSound.ts b/engine/ui/audio/useGameSound.ts
+index 55070fd8..c86cf133 100644
+--- a/engine/ui/audio/useGameSound.ts
++++ b/engine/ui/audio/useGameSound.ts
+@@ -9,10 +9,10 @@ import { useCallback } from 'react';
+ import { usePreferenceSaves } from '../account/preferences.ts';
+ import { usePlayer } from '../player.tsx';
+ 
+-export function useGameSound(): { readonly on: boolean; set(on: boolean): void } {
++export function useGameSound(): { readonly on: boolean; set(on: boolean): void; readonly label: string } {
+   const { session } = usePlayer();
+   const { prefs, change } = usePreferenceSaves(session.account);
+   const on = prefs?.gameSound === 'on';
+   const set = useCallback((next: boolean) => change({ gameSound: next ? 'on' : 'off' }), [change]);
+-  return { on, set };
++  return { on, set, label: '' };
+ }
