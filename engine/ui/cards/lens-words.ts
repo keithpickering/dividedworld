@@ -6,7 +6,7 @@
  * tests run `viewProblems` over the views it can show.
  */
 import type { Id, KayfaApi } from '../data/api.ts';
-import type { CardUi, CardView } from './types.ts';
+import type { CardPlay, CardUi, CardView } from './types.ts';
 
 /** The most words a state or status may run: a heading, not a description. */
 export const STATUS_MAX_WORDS = 6;
@@ -183,3 +183,9 @@ export const hiddenWords = (n: number): string => `${n} later ${n === 1 ? 'card'
 export const REWIND_LEGEND = 'Rewind to';
 export const REWIND_NOTHING = 'Nothing to rewind on this post';
 export const pointWords = (first: boolean, date: string): string => (first ? `As first posted, ${date}` : `Edit of ${date}`);
+
+/** Stub for the acceptance tests (Task 3): the build replaces both. */
+export const LENS_BACK_ABOUT = '';
+export function lensAbout(_cards: readonly Pick<CardUi, 'key' | 'summary'>[], _kind: string, _plays: readonly CardPlay[]): string | null {
+  throw new Error('not built');
+}
