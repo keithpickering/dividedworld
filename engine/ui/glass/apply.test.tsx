@@ -110,6 +110,12 @@ describe('glassVars: the strengths, the lines and the blooms (the glass screens 
     lines: { edge: 1, frame: 2, mark: 3, side: 4 },
   } as unknown as GlassTheme;
 
+  it('a theme without strengths or lines writes none of their properties and does not throw', () => {
+    const { strengths: _s, lines: _l, ...bare } = glass as unknown as Record<string, unknown>;
+    const v = glassVars(bare as unknown as GlassTheme, 'standard');
+    expect(Object.keys(v).filter((k) => k.startsWith('--kb-glass-strength-') || k.startsWith('--kb-glass-line-'))).toEqual([]);
+  });
+
   it('writes the five strengths as percentages and the four lines as pixels', () => {
     const v = glassVars(given, 'standard');
     expect(v['--kb-glass-strength-faint']).toBe('8%');

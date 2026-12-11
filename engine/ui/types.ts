@@ -582,10 +582,10 @@ export interface GlassTheme {
   readonly leadings: Readonly<Record<string, number>>;
   /** Letter spacings by name, in em (`--kb-glass-tracking-<name>`). */
   readonly trackings: Readonly<Record<string, number>>;
-  /** The five strengths a color is mixed at, in percent, each above 0 and under 100 and rising (`--kb-glass-strength-<name>`). */
-  readonly strengths: Readonly<Record<GlassStrength, number>>;
-  /** The four line weights, in whole px and rising (`--kb-glass-line-<name>`): an edge and every hairline, a frame, a mark, a side bar. */
-  readonly lines: Readonly<Record<GlassLine, number>>;
+  /** The five strengths a color is mixed at, in percent, each above 0 and under 100 and rising (`--kb-glass-strength-<name>`). Optional for an engine theme, which then draws on tokens.css's plain defaults; the instance's glass.json must give them (`tools/check-glass-contrast.mjs`). */
+  readonly strengths?: Readonly<Record<GlassStrength, number>>;
+  /** The four line weights, in whole px and rising (`--kb-glass-line-<name>`): an edge and every hairline, a frame, a mark, a side bar. Optional on the same terms as `strengths`. */
+  readonly lines?: Readonly<Record<GlassLine, number>>;
   /** Spacing steps by name, in px, whole and rising (`--kb-glass-space-<name>`). */
   readonly space: Readonly<Record<string, number>>;
   /** Named lengths of the layout (`--kb-glass-measure-<name>`). */
