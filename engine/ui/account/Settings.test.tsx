@@ -156,19 +156,31 @@ describe('Settings on the glass\'s parts: what the faces say, and the phone\'s r
     const dims = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(600);
     const client = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(200);
     const offset = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(100);
+    const at = vi.spyOn(HTMLElement.prototype, 'scrollLeft', 'get').mockReturnValue(40);
     try {
       open(world().fake, '/settings?section=sound');
       await screen.findByRole('heading', { level: 2, name: 'Sound' });
-      /* The tab's left is 300 from the row's (310 less 10, with the row scrolled 0), the row 200 wide and the tab 100: 300 less 50. */
-      await waitFor(() => expect(scrolled.at(-1)).toEqual({ left: 250 }));
+      /* The tab's left is 300 from the row's visible edge (310 less 10) and the row is scrolled 40 already, the row 200 wide and the tab 100: 340 less 50. */
+      await waitFor(() => expect(scrolled.at(-1)).toEqual({ left: 290 }));
+      /* A new section brings its tab in again, and a row only a pixel wider than its room (599 for 600 less one) does not scroll. */
       scrolled.length = 0;
+      await userEvent.click(screen.getByRole('link', { name: 'Notifications' }));
+      await screen.findByRole('heading', { level: 2, name: 'Notifications' });
+      expect(scrolled.at(-1)).toEqual({ left: 290 });
+      scrolled.length = 0;
+      dims.mockReturnValue(201);
+      client.mockReturnValue(200);
+      await userEvent.click(screen.getByRole('link', { name: 'Account' }));
+      await screen.findByRole('heading', { level: 2, name: 'Account' });
+      expect(scrolled).toEqual([]);
+      dims.mockReturnValue(600);
       client.mockReturnValue(600);
       await userEvent.click(screen.getByRole('link', { name: 'The board' }));
       await screen.findByRole('heading', { level: 2, name: 'The board' });
       expect(scrolled).toEqual([]);
     } finally {
       if (before) Object.defineProperty(Element.prototype, 'scrollTo', before); else delete (Element.prototype as { scrollTo?: unknown }).scrollTo;
-      for (const m of [rect, dims, client, offset]) m.mockRestore();
+      for (const m of [rect, dims, client, offset, at]) m.mockRestore();
     }
   });
 
@@ -176,7 +188,7 @@ describe('Settings on the glass\'s parts: what the faces say, and the phone\'s r
     const w = world();
     w.fake.preferences = () => Promise.reject(new Error('down'));
     open(w.fake);
-    expect(await screen.findByText('Your settings could not be read right now. Reload the page to try again.')).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your settings could not be read right now. Reload the page to try again.');
     const pane = document.querySelector('.kb-settings-section')!;
     expect(pane).toHaveAttribute('aria-busy', 'true');
     expect(pane).toHaveAttribute('data-kb-pane', 'pane');
