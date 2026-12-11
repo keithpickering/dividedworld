@@ -39,7 +39,8 @@
 @media (max-width: 40em) {
   .kb-frame:has(.kb-front-door) .kb-banner {
     justify-content: center;
-    padding-block: var(--kb-glass-space-m) calc(var(--kb-glass-space-m) + var(--kb-banner-art-clear, 0px));
+    /* The foot is lowered by the banner's clear (frame.css, --kb-banner-foot-clear), the larger of the art's and the scene's, as every banner rule is (#1568). */
+    padding-block: var(--kb-glass-space-m) calc(var(--kb-glass-space-m) + var(--kb-banner-foot-clear));
   }
 
   .kb-frame:has(.kb-front-door) .kb-banner-side {

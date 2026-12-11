@@ -141,3 +141,134 @@ test('the Vending Machine\'s lit plates are printed in the lit ink, readable on 
   }
   expect(low).toEqual([]);
 });
+
+/**
+ * The HUD's lit controls (the glass screens plan, Task 8): Menu, Alerts, the orbs' link and the Turn's opener take the lit fill under the pointer, and the hand's Close and Vending Machine link
+ * on the phone's sheet are GlassButtons. Every word inside one, the aria-hidden figures and the key cap included (they are drawn, so they are read), is held to 4.5:1 against the opaque stops of
+ * the fill it stands on, or against the ground of its own. Hand is a spend, lit in Salty: its ink is the Salty ink, its count has a dark ground of its own.
+ */
+const HUD_LIT = '.kb-hud-menu, .kb-hud-alerts, .kb-hud-hand, .kb-hud-orbs, .kb-hud-turn .kb-glass-lit, .kb-hand-close, .kb-hand-vending .kb-glass-button';
+
+const readHud = (page: Page) => page.evaluate((sel) => [...document.querySelectorAll<HTMLElement>(sel)].filter((el) => el.matches(':hover')).map((el): Lit => {
+  const words: Word[] = [];
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const text = (n.textContent ?? '').trim();
+    const p = n.parentElement;
+    if (!text || !p || p.closest('.kb-visually-hidden, script, style')) continue;
+    const r = p.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1 || getComputedStyle(p).visibility === 'hidden' || getComputedStyle(p).opacity === '0') continue;
+    let ground: string | null = null;
+    for (let a: Element | null = p; a && a !== el; a = a.parentElement) {
+      const bg = getComputedStyle(a).backgroundColor;
+      if (/^rgb\(/u.test(bg) || /,\s*1\)$/u.test(bg)) { ground = bg; break; }
+    }
+    words.push({ text: text.slice(0, 30), color: getComputedStyle(p).color, ground, where: `${p.localName}.${String(p.className).trim().split(/\s+/u).join('.')}` });
+  }
+  return { label: `${el.className}`, fill: getComputedStyle(el, '::before').backgroundImage, words };
+}), HUD_LIT);
+
+for (const [label, viewport, name] of [
+  ['1440', { width: 1440, height: 900 }, "The HUD, on the Main board's moment"],
+  ['a phone, 390', { width: 390, height: 844 }, "The HUD, on the Main board's moment"],
+  ['a phone, 390, hand open', { width: 390, height: 844 }, 'The hand, open'],
+] as const) {
+  test(`${name} at ${label}: every word inside a lit control of the HUD or the hand reads on the lit fill`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize(viewport);
+    await open(page, find(name));
+    await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
+    const controls = page.locator(HUD_LIT);
+    const total = await controls.count();
+    const low: string[] = [];
+    const seen = new Set<string>();
+    let judged = 0;
+    for (let i = 0; i < total; i++) {
+      const c = controls.nth(i);
+      if (!(await c.isVisible())) continue;
+      const box = (await c.boundingBox())!;
+      await page.mouse.move(0, 0);
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      for (const lit of await readHud(page)) {
+        const fills = stops(lit.fill);
+        expect(fills.length, `${lit.label} is lit with an opaque fill`).toBeGreaterThan(0);
+        seen.add(lit.label.split(' ')[0]!);
+        for (const w of lit.words) {
+          const ink = parseColor(w.color);
+          if (!ink) continue;
+          judged++;
+          const own = w.ground === null ? null : parseColor(w.ground);
+          const worst = Math.min(...(own ? [own] : fills).map((f) => ratio(ink, f)));
+          if (worst < 4.5) low.push(`${lit.label.split(' ')[0]} ${w.where} "${w.text}" ${worst.toFixed(2)}:1`);
+        }
+      }
+    }
+    expect(judged, 'the lit controls hold words').toBeGreaterThan(0);
+    expect([...seen].length, `the controls lit and read were ${[...seen].join(', ')}`).toBeGreaterThanOrEqual(name === 'The hand, open' ? 1 : 3);
+    /* The Turn's lit tag is named where the Main layout shows it: with `kb-glass-lit` off it, this fails instead of the read skipping it. */
+    if (name !== 'The hand, open' && label === '1440') expect([...seen], 'the Turn tag was lit and read').toContain('kb-glass-tag');
+    expect([...new Set(low)]).toEqual([]);
+  });
+}
+
+/**
+ * Forced colors (the Task 8 review): the HUD's lit controls (Menu, Alerts, Hand, the orbs' link, the Turn's lit tag) take the system highlight under the pointer, with HighlightText ink, by the base lit rules
+ * (parts.css) alone: hovered, each one's computed background is `Highlight` and its color `HighlightText`.
+ */
+test.describe('forced colors', () => {
+  test.use({ forcedColors: 'active', viewport: { width: 1440, height: 900 } });
+  test('the HUD\'s lit controls take Highlight and HighlightText under the pointer', async ({ page }) => {
+    test.setTimeout(120_000);
+    await open(page, find("The HUD, on the Main board's moment"));
+    await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
+    const sys = await page.evaluate(() => {
+      const probe = (prop: 'color' | 'backgroundColor', v: string) => { const el = document.createElement('i'); el.style[prop] = v; document.body.append(el); const c = getComputedStyle(el)[prop]; el.remove(); return c; };
+      return { highlight: probe('backgroundColor', 'Highlight'), text: probe('color', 'HighlightText') };
+    });
+    const seen: string[] = [];
+    for (const sel of ['.kb-hud-menu', '.kb-hud-hand', '.kb-hud-alerts', '.kb-hud-orbs', '.kb-hud-turn .kb-glass-lit']) {
+      const el = page.locator(sel).first();
+      if (!(await el.isVisible())) continue;
+      const box = (await el.boundingBox())!;
+      await page.mouse.move(0, 0);
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      const got = await el.evaluate((e) => ({ hover: e.matches(':hover'), bg: getComputedStyle(e).backgroundColor, color: getComputedStyle(e).color }));
+      if (!got.hover) continue;
+      seen.push(sel);
+      expect(got.bg, `${sel} fills with Highlight`).toBe(sys.highlight);
+      expect(got.color, `${sel} is inked HighlightText`).toBe(sys.text);
+    }
+    expect(seen.length, `lit controls read: ${seen.join(', ')}`).toBeGreaterThanOrEqual(3);
+    expect(seen, 'the Turn tag was read').toContain('.kb-hud-turn .kb-glass-lit');
+  });
+});
+
+/**
+ * A touch screen keeps `:hover` on what was last tapped (the Task 8 final review): with `(hover: hover)` false, the Turn's class word must still read after the tap leaves the tag under
+ * a stuck `:hover`, forced here over the protocol. Its ink is held to 4.5:1 against the ground it stands on (its own fill, or the plate's when it has none).
+ */
+test.describe('a touch screen', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 1280, height: 900 } });
+  test('the Turn tag keeps its class word readable under a stuck hover', async ({ page }) => {
+    test.setTimeout(120_000);
+    await open(page, find("The HUD, on the Main board's moment"));
+    await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
+    expect(await page.evaluate(() => matchMedia('(hover: hover)').matches), 'the device does not hover').toBe(false);
+    const tag = page.locator('.kb-hud-turn .kb-glass-lit').first();
+    await expect(tag).toBeVisible();
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('DOM.enable');
+    await cdp.send('CSS.enable');
+    const { root } = await cdp.send('DOM.getDocument');
+    const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: '.kb-hud-turn .kb-glass-lit' });
+    await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['hover'] });
+    const read = await tag.evaluate((el) => {
+      const ground = (() => { for (let a: Element | null = el; a; a = a.parentElement) { const c = getComputedStyle(a).backgroundColor; if (!/, 0\)$/u.test(c) && c !== 'transparent') return c; } return 'rgb(0, 0, 0)'; })();
+      return { hover: el.matches(':hover'), color: getComputedStyle(el).color, ground, lit: getComputedStyle(el, '::before').content };
+    });
+    expect(read.hover, 'the hover is stuck on the tag').toBe(true);
+    expect(read.lit, 'no lit fill is drawn where the device does not hover').not.toBe('""');
+    expect(ratio(parseColor(read.color)!, parseColor(read.ground)!), `the class word ${read.color} on ${read.ground}`).toBeGreaterThanOrEqual(4.5);
+  });
+});

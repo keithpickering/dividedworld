@@ -246,16 +246,6 @@
   min-height: 632px;
 }
 
-.kb-vending-sheen {
-  position: absolute;
-  left: 30px;
-  top: -10px;
-  bottom: -10px;
-  width: 60px;
-  transform: skewX(var(--kb-glass-skew-tag));
-  pointer-events: none;
-}
-
 .kb-vending-slots {
   padding: var(--kb-glass-space-m);
   display: grid;
@@ -742,7 +732,6 @@ button.kb-vending-slot {
   --kb-slot-face: 108px;
 }
 
-:where(:root[data-kb-layout='phone']) .kb-vending-sheen,
 :where(:root[data-kb-layout='phone']) .kb-vending-aura-in {
   display: none;
 }

@@ -5,6 +5,7 @@
  * hand button's words say what is armed there), and the Phone board's tests below hold it to it.
  * The Frame here is the real one over a fake API, as Frame.test.tsx draws it.
  */
+import { readFileSync } from 'node:fs';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -17,6 +18,7 @@ import { forgetBoard } from '../glass/back.ts';
 import { Frame } from './Frame.tsx';
 import { usePlay } from '../cards/play.tsx';
 import { ENGINE_DEFAULT_PRONOUNS } from '../../rules/pronouns.ts';
+import { light } from '../glass/light.ts';
 import { CHROME_LAYER, isLayerHeld, PAGE_LAYER } from '../glass/smoke-hold.ts';
 
 /* jsdom has no WAAPI: Motion's `animate`, which glass/play.ts runs the cards' deal and gather with, is a stub that holds each run until a test settles it. */
@@ -45,6 +47,9 @@ const mine = (id: string, name: string): MyCharacter => ({
   retiredAt: null, pendingTurn: null, presenceHidden: false,
 });
 
+let heldCards: readonly { card: string; held: number }[] = [{ card: 'whoops', held: 2 }, { card: 'stick-around', held: 1 }];
+afterEach(() => { heldCards = [{ card: 'whoops', held: 2 }, { card: 'stick-around', held: 1 }]; });
+
 function setup(page = <p>page</p>) {
   const api = {
     now: () => Date.now(),
@@ -53,7 +58,7 @@ function setup(page = <p>page</p>) {
     onSession: () => () => {},
     myCharacters: async () => [mine('a', 'Pipewrench')],
     wallet: async () => ({ balance: 240, cap: 600 }),
-    myCards: async () => [{ card: 'whoops', held: 2 }, { card: 'stick-around', held: 1 }],
+    myCards: async () => heldCards,
     estimate: async () => ({ entries: [], lines: [], asOf: null, freshAfter: null }),
     characters: vi.fn(async () => []),
     boards: async () => [],
@@ -97,6 +102,59 @@ const handButton = () => screen.findByRole('button', { name: /^Hand, 3 postcards
 const card = (name: RegExp) => within(screen.getByRole('dialog', { name: 'Your hand' })).getByRole('button', { name });
 /* An armed card's name ends ", armed: pick a post". */
 const STICK = /^Stick Around, Sweet, Cast, common postcard/u;
+
+describe('the hand\'s drawer and the light on the Main layout', () => {
+  test('is never a receiver there: its face and edge are not drawn, so nothing is written into it', async () => {
+    const register = vi.spyOn(light, 'register');
+    setup();
+    await userEvent.click(await handButton());
+    expect(register.mock.calls.some(([el]) => el === document.querySelector('.kb-hand-drawer'))).toBe(false);
+    register.mockRestore();
+  });
+});
+
+describe('an empty hand and the light', () => {
+  const inDrawer = (register: { mock: { calls: unknown[][] } }) => register.mock.calls.map(([el]) => el as Element).filter((el) => el.closest('.kb-hand-drawer'));
+  test.each(['Main', 'phone'])('on the %s layout its empty line is a receiver only while the hand is open', async (layout) => {
+    heldCards = [];
+    if (layout === 'phone') phone();
+    const register = vi.spyOn(light, 'register');
+    setup();
+    const hand = await screen.findByRole('button', { name: /^Hand, 0 postcards/u });
+    expect(document.querySelector('.kb-hand-empty')).not.toBeNull();
+    expect(inDrawer(register)).toEqual([]);
+    await userEvent.click(hand);
+    expect(inDrawer(register).some((el) => el.matches('.kb-hand-empty'))).toBe(true);
+    register.mockRestore();
+  });
+});
+
+describe('the phone sheet and the light as it closes', () => {
+  test('the drawer is a receiver while the hand is open and through the sheet\'s exit, and is taken off when the exit ends', async () => {
+    phone();
+    document.documentElement.setAttribute('data-kb-motion', 'full');
+    const off = vi.fn();
+    const register = vi.spyOn(light, 'register').mockImplementation(() => off);
+    setup();
+    const hand = await handButton();
+    const drawer = () => document.querySelector('.kb-hand-drawer')!;
+    const mine = () => register.mock.calls.filter(([el]) => el === drawer()).length;
+    expect(mine()).toBe(0);
+    await userEvent.click(hand);
+    expect(mine()).toBe(1);
+    const unregistered = () => off.mock.calls.length;
+    const before = unregistered();
+    runs.length = 0;
+    await userEvent.click(hand);
+    expect(drawer()).toHaveAttribute('data-kb-exiting', '');
+    /* The exit is playing: the sheet is still a receiver (its registration has not been taken off). */
+    expect(unregistered()).toBe(before);
+    await act(async () => { for (const r of runs) r.settle(); });
+    await waitFor(() => expect((drawer() as HTMLElement).hidden).toBe(true));
+    expect(unregistered()).toBeGreaterThan(before);
+    register.mockRestore();
+  });
+});
 
 describe('the hand on the Main board is a modal', () => {
   test('it is a dialog named Your hand, the plate, the aura, Menu and Alerts are inert, and the first card has focus', async () => {
@@ -401,6 +459,41 @@ describe('the hand on the Phone board', () => {
   /* A press with no pointer, as a keyboard or a reader makes it: it acts on the card whether or not it is in the middle. */
   const activate = (el: HTMLElement) => fireEvent.click(el, { detail: 0 });
 
+  test('the drawer is a Pane, solid, uncut and live to the light, and its Close and its Vending Machine link are GlassButtons', async () => {
+    phone();
+    setup();
+    await userEvent.click(await handButton());
+    const dialog = screen.getByRole('dialog', { name: 'Your hand' });
+    expect(dialog).toHaveClass('kb-glass-pane');
+    expect(dialog).toHaveAttribute('data-kb-pane', 'pane');
+    expect(dialog).toHaveAttribute('data-kb-cut', 'none');
+    expect(dialog).toHaveAttribute('data-kb-solid');
+    expect(dialog).toHaveAttribute('tabindex', '-1');
+    expect(dialog.querySelector(':scope > .kb-glass-pane-face')).not.toBeNull();
+    expect(dialog.querySelector(':scope > .kb-glass-pane-edge')).not.toBeNull();
+    const close = within(dialog).getByRole('button', { name: 'Close the hand' });
+    expect(close).toHaveClass('kb-glass-button', 'kb-hand-close');
+    expect(within(dialog).getByRole('link', { name: 'Vending Machine' })).toHaveClass('kb-glass-button');
+  });
+
+  test('the drawer is a Pane, whose own class would lift its desk rule over `[hidden]`, so the hidden rule names the pane too (a closed drawer shows no fan)', () => {
+    const css = readFileSync('engine/ui/frame/frame.css', 'utf8');
+    expect(css).toMatch(/\.kb-hand-drawer\.kb-glass-pane\[hidden\]\s*\{\s*display:\s*none;/u);
+    expect(css).toMatch(/\.kb-hand-drawer\.kb-glass-pane\s*\{\s*position:\s*fixed;/u);
+  });
+
+  test('the drawer is a light receiver only while the hand is open on the phone sheet, and none on the Main layout', async () => {
+    const register = vi.spyOn(light, 'register');
+    phone();
+    setup();
+    const hand = await handButton();
+    const drawerEl = () => document.querySelector('.kb-hand-drawer');
+    expect(register.mock.calls.some(([el]) => el === drawerEl())).toBe(false);
+    await userEvent.click(hand);
+    expect(register.mock.calls.some(([el]) => el === drawerEl())).toBe(true);
+    register.mockRestore();
+  });
+
   test('is a modal dialog: named Your hand, aria-modal, the HUD marked, and the backdrop there', async () => {
     phone();
     setup();
@@ -627,7 +720,7 @@ describe('the hand on the Phone board', () => {
     /* The sheet leaves with the last card: it holds until the cards are on their way, then ends when the last lands. */
     expect(ends(sheet)).toBeCloseTo(lastCard, 6);
     /* The cards land first, the sheet's exit ends with them: the drawer stays shown, inert and exiting until both are done, never as an open sheet. */
-    expect(drawer).toHaveAttribute('data-kb-exiting');
+    expect(drawer).toHaveAttribute('data-kb-exiting', '');
     await act(async () => { for (const r of gathers) r.settle(); sheet.settle(); });
     await waitFor(() => expect(drawer.hidden).toBe(true));
     /* A reopen in the window shows the sheet normally, with nothing the stopped exit left. */

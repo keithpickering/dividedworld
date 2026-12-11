@@ -71,7 +71,8 @@ test.describe('hudCut names what runs past the glass', () => {
       await expect(page.locator('.kb-hud-orbs .kb-orb').first()).toBeVisible();
       await page.addStyleTag({ content: css });
       const names = (await hudCut(page)).map(([name, side]) => `${name}:${side}`);
-      expect(names).toContainEqual(what === 'a calm' ? 'kb-hud-aura:bottom' : 'kb-hud-orbs:bottom');
+      /* The orbs' link is a lit plate (`kb-hud-orbs kb-glass-lit`, the glass screens plan, Task 8), so its class attribute names both. */
+      expect(names).toContainEqual(what === 'a calm' ? 'kb-hud-aura:bottom' : 'kb-hud-orbs kb-glass-lit:bottom');
     });
   }
 });

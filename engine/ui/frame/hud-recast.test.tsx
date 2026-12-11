@@ -5,6 +5,7 @@
  * old mask is drawn, so nothing is ever read twice, and the picker is the same element throughout, so the keyboard stays on it.
  * Under Off the swap is instant. The Frame here is the real one over a fake API, as hand-modal.test.tsx draws it.
  */
+import { readFileSync } from 'node:fs';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -223,6 +224,23 @@ describe('the plate recast for another mask', () => {
     await screen.findByText('Mrs. Hooligan', { selector: '.kb-hud-name' });
     expect(recastRuns()).toEqual([]);
     expect(plate()).not.toHaveAttribute('data-kb-recast');
+  });
+});
+
+describe('the flare\'s drawing (the glass screens plan, Task 8: the recast keeps its edge and loses its glow)', () => {
+  const css = readFileSync('engine/ui/frame/frame.css', 'utf8');
+  const keyframes = /@keyframes kb-hud-recast\s*\{([\s\S]*?)\n\}/u.exec(css)?.[1] ?? '';
+
+  test('the plate\'s edge flares white and cools to its own, and the flare draws no shadow', () => {
+    expect(keyframes).toMatch(/from\s*\{[^}]*border-color:\s*var\(--kb-glass-text-hi\)/u);
+    expect(keyframes).not.toMatch(/shadow/u);
+  });
+
+  test('the plate itself carries no wash or glow at rest', () => {
+    const rest = /\.kb-hud-plate--cast,\s*\.kb-hud-plate--door\s*\{([^}]*)\}/u.exec(css)?.[1] ?? '';
+    expect(rest).toMatch(/border:\s*var\(--kb-glass-line-edge\) solid var\(--kb-glass-edge-hi\)/u);
+    expect(rest).toMatch(/background:\s*var\(--kb-glass-pane-solid\)/u);
+    expect(rest).not.toMatch(/shadow/u);
   });
 });
 

@@ -109,12 +109,9 @@ describe('Divided World\'s onboarding words', () => {
     /* What each throws is rolled from its play's id (./steel-chair/objects.ts), so the ids are the instance's, picked for these rolls. */
     expect(plays.map((p, j) => objectOf(frontDoorPlayId(9, j + 1, p)))).toEqual(['chair', 'chair', 'extinguisher']);
   });
-  test('Snuckles\'s defense of Steamboat Willie gets a laugh track, and D-Guy points at his "fix" to an eye roll and a light bulb', () => {
-    const [laugh] = instanceUi.frontDoor.posts[3]!.plays ?? [];
-    expect([laugh?.card, laugh?.by, laugh?.config]).toEqual(['laugh-track', 'chadluminum', { cues: [{ phrase: 'Steamboat Willie is a classic', sound: 'laugh' }] }]);
-    const [point] = instanceUi.frontDoor.posts[7]!.plays ?? [];
-    expect([point?.card, point?.by, (point?.config as { phrase?: string } | undefined)?.phrase]).toEqual(['this', 'dguy', 'I think I fixed it']);
-    expect(point?.reactions).toEqual({ 'eye-roll': 1, 'light-bulb': 1 });
+  test('Snuckles\'s defense of Steamboat Willie and his "fix" wear no card', () => {
+    expect(instanceUi.frontDoor.posts[3]!.plays ?? []).toEqual([]);
+    expect(instanceUi.frontDoor.posts[7]!.plays ?? []).toEqual([]);
   });
   test('who casts what: the opening two posts wear nothing, Chadluminum plays twice on one post, and the Fabs carry their casters\' words', () => {
     const casts = (i: number) => (instanceUi.frontDoor.posts[i]!.plays ?? []).map((p) => [p.card, p.by, p.message ?? null]);

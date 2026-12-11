@@ -76,10 +76,11 @@ test.describe('at the column\'s own width and either side of it', () => {
 
 /**
  * The vignette (the glass-polish design's section 8, as the owner changed it: it lies over the '03 board itself; the owner, 2026-11-07,
- * took its mask away and brought the glow outward) is violet laid toward the edges of the window, strongest at the corners and the
- * foot, with no mask: the corner glow is clear to the column's edge. Measured in the browser, with the HUD hidden so the foot above it is read
- * (the HUD is opaque, z-index 30, and would cover the foot's samples): a gutter strip is shifted by the vignette and a gutter corner
- * more than the gutter's vertical middle; the foot is drawn over the posts too; under High contrast none
+ * took its mask away and brought the glow outward, and on 2026-12-11 kept it to the window's two lower corners, where the HUD is) is
+ * violet laid at the foot and in the gutter's lower corners, with no mask: the corner glow is clear to the column's edge. Measured in
+ * the browser, with the HUD hidden so the foot above it is read (the HUD is opaque, z-index 30, and would cover the foot's samples):
+ * each lower corner of the window is shifted by the vignette, and the gutters' top (under the browser toolbar) and vertical middle
+ * are not; the foot is drawn over the posts too; under High contrast none
  * is drawn; and every piece of text under it keeps 4.5:1 against the ground the vignette leaves it, in both board modes at three widths.
  */
 const meanShift = (page: Page, a: Buffer, b: Buffer) => page.evaluate(async ([x, y]) => {
@@ -103,7 +104,7 @@ for (const scheme of ['light', 'dark'] as const) {
       const strip = (page: Page, x: number, y: number) => page.screenshot({ clip: { x, y, width: W, height: W }, animations: 'disabled' });
       const left = (width - Math.min(width * 0.96, MAX)) / 2;
 
-      test('lies in the gutters, has no mask; High contrast draws none', async ({ page }) => {
+      test('lies in the gutters\' lower corners, has no mask; High contrast draws none', async ({ page }) => {
         await openThread(page);
         await page.addStyleTag({ content: '.kb-hud { visibility: hidden !important; }' });
         const vignette = page.locator('.kb-vignette');
@@ -120,8 +121,10 @@ for (const scheme of ['light', 'dark'] as const) {
         const top = Math.ceil(await page.locator('.kb-tb').evaluate((e) => e.getBoundingClientRect().bottom));
         const ys = [top, 450, 700, 800, height - W];
         const inside = xs.flatMap((x) => ys.map((y) => [x, y] as const));
-        const gutter = [[0, top], [0, 450], [0, height - W], [width - W, 450]] as const;
-        const all = [...inside, ...gutter];
+        const corners = [[0, height - W], [width - W, height - W]] as const;
+        /* Nothing at the window's top or down its sides: the top is the browser toolbar's, and a violet corner looked odd against it. */
+        const clear = [[0, top], [width - W, top], [0, 450], [width - W, 450]] as const;
+        const all = [...inside, ...corners, ...clear];
         const drawn = await Promise.all(all.map(([x, y]) => strip(page, x, y)));
         await vignette.evaluate((e) => { (e as HTMLElement).style.display = 'none'; });
         const bare = await Promise.all(all.map(([x, y]) => strip(page, x, y)));
@@ -129,12 +132,8 @@ for (const scheme of ['light', 'dark'] as const) {
         /* The foot lies over the posts too. */
         const footIn = inside.findIndex(([x, y]) => x === xs[1] && y === 800);
         expect(shift[footIn], 'the foot over the posts').toBeGreaterThan(0);
-        gutter.forEach((at, i) => expect(shift[inside.length + i], `in the gutter at ${at}`).toBeGreaterThan(0));
-        if (width === 1440) {
-          const [top, middle, foot] = shift.slice(inside.length) as [number, number, number];
-          expect(top, 'the top corner against the gutter\'s middle').toBeGreaterThan(middle);
-          expect(foot, 'the bottom corner against the gutter\'s middle').toBeGreaterThan(middle);
-        }
+        corners.forEach((at, i) => expect(shift[inside.length + i], `the lower corner at ${at}`).toBeGreaterThan(0));
+        clear.forEach((at, i) => expect(shift[inside.length + corners.length + i], `the gutter at ${at}`).toBe(0));
         await vignette.evaluate((e) => { (e as HTMLElement).style.display = ''; });
         await page.evaluate(() => document.documentElement.setAttribute('data-kb-contrast', 'high'));
         expect(await vignette.evaluate((e) => getComputedStyle(e).display)).toBe('none');

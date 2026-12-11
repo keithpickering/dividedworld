@@ -250,6 +250,25 @@ describe('the refs and the light', () => {
     register.mockRestore();
   });
 
+  test('a pane that says `live={false}` is not a receiver, and registers when it turns live (the glass screens plan, Task 8: the hand\'s drawer, only while the hand is open)', () => {
+    const off = vi.fn();
+    const register = vi.spyOn(light, 'register').mockImplementation(() => off);
+    const { rerender, unmount } = render(<Pane aria-label="A" live={false}>x</Pane>);
+    expect(register).not.toHaveBeenCalled();
+    rerender(<Pane aria-label="A" live>x</Pane>);
+    expect(register).toHaveBeenCalledTimes(1);
+    expect(register.mock.calls[0]![0]).toBe(screen.getByLabelText('A'));
+    rerender(<Pane aria-label="A" live={false}>x</Pane>);
+    expect(off).toHaveBeenCalledTimes(1);
+    unmount();
+    register.mockRestore();
+  });
+
+  test('a pane\'s live prop is not passed to the element', () => {
+    render(<Pane aria-label="A" live={false}>x</Pane>);
+    expect(screen.getByLabelText('A')).not.toHaveAttribute('live');
+  });
+
   test('a pane whose element changes registers the new element', () => {
     const register = vi.spyOn(light, 'register').mockImplementation(() => () => {});
     const { rerender } = render(<Pane as="div" aria-label="A">x</Pane>);

@@ -82,6 +82,13 @@ describe('splash.css', () => {
     assert.match(css, /var\(--kb-splash-titlebar-from\)[^;]*var\(--kb-splash-titlebar-to\)/u);
     assert.doesNotMatch(board.slice(0, board.indexOf('.kb-splash-tb {')), /\d\s*rem\b/u);
   });
+  test('paints the gray face around the title bar\'s strip: background-color takes the last layer\'s clip, and a content-box clip would leave the padding transparent', () => {
+    const rule = /html\.kb-splash-board \.kb-splash-titlebar\s*\{([^}]*)\}/u.exec(css)![1]!;
+    assert.match(rule, /background-color:\s*var\(--kb-splash-meter-face\)/u);
+    const clip = /background-clip:\s*([^;]+);/u.exec(rule)?.[1]?.split(',').map((v) => v.trim()) ?? ['border-box'];
+    assert.notEqual(clip.at(-1), 'content-box');
+    assert.equal(clip[0], 'content-box');
+  });
   test('draws the title bar\'s icon inside the strip and its Minimize and Maximize touching, as titlebar.css does', () => {
     assert.match(css, /\.kb-splash-titlebar-icon\s*\{[^}]*width:\s*calc\(var\(--kb-splash-rem, 16px\) \* 0\.875\);[^}]*height:\s*calc\(var\(--kb-splash-rem, 16px\) \* 0\.875\)/u);
     assert.match(css, /\.kb-splash-titlebar-buttons\s*\{[^}]*gap:\s*0;/u);
