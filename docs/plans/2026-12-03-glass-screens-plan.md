@@ -156,7 +156,9 @@ Model: sonnet
   every current tab: cyan ink and a bar. And its `nav` form takes `mark="page" | "location"`, the value of
   `aria-current` on the current link (`page` as step 2a has it; `location` for a link to a section of the page).
 - **`Tabs` toggles take `list`** (the owner's answer on #1554, 2026-12-11): the buttons are the items of a `ul` of `li`
-  inside the group, which keeps its name and `aria-pressed`. The wardrobe's "Worn now" uses it.
+  inside the group, which keeps its name and `aria-pressed`. The wardrobe's "Worn now" uses it. A `nav` takes `list` too
+  (the owner's answer on #1594, 2026-12-11): its links are the items of a `ul` of `li` inside the `nav`, as Settings'
+  rail was on main, so a reader hears how many there are. A tab list takes none.
 - **`.kb-glass-lit-host`** (`parts.css`, `base.css`; the owner's answer on #1554, 2026-12-11): a focusable thing that holds a
   lit plate (the roster card) lights its descendant `.kb-glass-lit` when it is `:focus-visible` or `:active`, in the tones,
   the high key and forced colors, with `--kb-glass-lit-ink`; the pointer stays the plate's own.

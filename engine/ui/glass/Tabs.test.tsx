@@ -580,6 +580,26 @@ describe('as="toggles" with `list`', () => {
   });
 });
 
+/* The list form for a nav (the owner's answer on #1594, 2026-12-11): a nav whose links are a list's items, as Settings' rail was on main, so a reader hears how many there are. */
+describe('as="nav" with `list`', () => {
+  test('keeps the navigation and its name, with a list of one item to a link around the links', () => {
+    renderInWorld(<Tabs as="nav" list label="Sections" direction="down" items={LINKS} current="news" />, { path: '/season?tab=news' });
+    const nav = screen.getByRole('navigation', { name: 'Sections' });
+    const list = within(nav).getByRole('list');
+    expect(list.tagName).toBe('UL');
+    expect(list).toHaveClass('kb-tabs-list');
+    const items = within(list).getAllByRole('listitem');
+    expect(items.map((li) => li.tagName)).toEqual(['LI', 'LI', 'LI']);
+    expect(items.map((li) => within(li).getAllByRole('link').length)).toEqual([1, 1, 1]);
+    expect(within(nav).getAllByRole('link').map((l) => l.getAttribute('aria-current'))).toEqual([null, 'page', null]);
+  });
+
+  test('without `list` a nav has no list, as before', () => {
+    renderInWorld(<Tabs as="nav" label="Sections" items={LINKS} current="news" />, { path: '/season?tab=news' });
+    expect(screen.queryByRole('list')).toBeNull();
+  });
+});
+
 describe('a nav\'s `mark` (the glass screens plan, Task 1)', () => {
   test('is `page` by default, and `location` names the current link as a place in the page', () => {
     const first = renderInWorld(<Tabs as="nav" label="Sections" items={LINKS} current="news" />, { path: '/season?tab=news' });

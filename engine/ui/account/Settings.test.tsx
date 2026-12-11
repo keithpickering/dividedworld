@@ -294,6 +294,9 @@ describe('Settings, as board 11 draws it', () => {
     expect(within(nav).getAllByRole('link').map((l) => l.textContent)).toEqual(['Account', 'Accessibility', 'Sound', 'The board', 'Notifications']);
     expect(within(nav).getByRole('link', { name: 'Accessibility' })).toHaveAttribute('aria-current', 'page');
     expect(within(nav).getByRole('link', { name: 'Account' })).toHaveAttribute('href', '/settings?section=account');
+    /* The links are a list's items, as on main, so a reader hears five (the owner's answer on #1594). */
+    const items = within(within(nav).getByRole('list')).getAllByRole('listitem');
+    expect(items.map((li) => within(li).getByRole('link').textContent)).toEqual(['Account', 'Accessibility', 'Sound', 'The board', 'Notifications']);
     expect(await screen.findByRole('heading', { level: 2, name: 'Accessibility' })).toBeInTheDocument();
     expect(screen.getByText('Changes save as you make them.')).toBeInTheDocument();
   });

@@ -594,12 +594,18 @@
   width: auto;
 }
 
-:where(:root[data-kb-layout='phone']) .kb-settings-nav[data-kb-direction='down'] > .kb-glass-tab {
+:where(:root[data-kb-layout='phone']) .kb-settings-nav[data-kb-direction='down'] > .kb-tabs-list {
+  flex-direction: row;
+  flex-wrap: nowrap;
+  flex: none;
+}
+
+:where(:root[data-kb-layout='phone']) .kb-settings-nav[data-kb-direction='down'] > .kb-tabs-list > li > .kb-glass-tab {
   flex: none;
   white-space: nowrap;
 }
 
-:where(:root[data-kb-layout='phone']) .kb-settings-nav[data-kb-direction='down'] > .kb-glass-tab > .kb-glass-tab-bar {
+:where(:root[data-kb-layout='phone']) .kb-settings-nav[data-kb-direction='down'] > .kb-tabs-list > li > .kb-glass-tab > .kb-glass-tab-bar {
   inset-block: auto 0;
   inset-inline: 0;
   width: auto;

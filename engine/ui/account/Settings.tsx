@@ -179,7 +179,7 @@ function Frame({ section, children }: { readonly section: Section | null; readon
       <div className="kb-settings-body">
         {section && (
           <div ref={rail} className="kb-settings-rail">
-            <Tabs as="nav" direction="down" label="Settings sections" className="kb-settings-nav" current={section} items={SECTIONS.map((x) => ({ id: x.key, label: x.label, to: sectionHref(x.key) }))} />
+            <Tabs as="nav" list direction="down" label="Settings sections" className="kb-settings-nav" current={section} items={SECTIONS.map((x) => ({ id: x.key, label: x.label, to: sectionHref(x.key) }))} />
             {/* Every screen of Settings says how to reach a person, under the sections, ruled off (board 33): /contact is readable signed out too. */}
             <CalmRegion as="p" className="kb-settings-rail-reach"><ReachAPerson /></CalmRegion>
           </div>
