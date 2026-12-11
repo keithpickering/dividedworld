@@ -242,6 +242,7 @@ begin
   perform tests.become(third);
   if pg_temp.refusal(format('select open_pack(%L)', pk)) is distinct from refused_missing then raise exception 'open_pack told a stranger''s pack from a missing one'; end if;
   perform tests.unbecome();
+  insert into trade_offers (account, ends_at) values (buyer, now() + interval '7 days') returning id into o2;
   insert into pack_moves (pack, offer, kind, to_account) values (pk2, o2, 'escrowed', null);
   perform tests.become(buyer);
   if pg_temp.refusal(format('select open_pack(%L)', pk2)) is distinct from refused_missing then raise exception 'open_pack opened or told apart a pack in escrow'; end if;
@@ -281,4 +282,61 @@ begin
     'gear', jsonb_build_array(jsonb_build_object('key', 'tp-other', 'rarity', 'rare'), jsonb_build_object('key', 'tp-stache', 'rarity', 'common'), jsonb_build_object('key', 'tp-hat', 'rarity', 'rare'), jsonb_build_object('key', 'tp-cap', 'rarity', 'common'))));
   if not exists (select 1 from gear_kinds where key = 'tp-kept') then raise exception 'a seed deleted a gear kind a trade line names'; end if;
   if exists (select 1 from gear_kinds where key = 'tp-dropped') then raise exception 'a seed kept a gear kind nothing names'; end if;
+end $$;
+
+-- ---- 5. my_packs reads the caller's packs by index, and open_pack takes no lock on a pack that is not the caller's to hold ----
+do $$
+declare
+  me uuid := tests.account('tp-plan-me');
+  gen uuid;
+  other uuid;
+  offer_id uuid;
+  moved uuid;
+  ln record;
+  plan text := '';
+begin
+  insert into pack_kinds (key, pulls, leaves, contents) values ('tp-plan', null, '{}', array['sweetie']);
+  -- A busy instance: five accounts with 600 packs each, and the caller with three, one of them moved to the caller from another.
+  for i in 1..5 loop
+    gen := tests.account('tp-plan-' || i);
+    insert into packs (account, pack, price, contents, source) select gen, 'tp-plan', 5, array['sweetie'], 'bought' from generate_series(1, 600);
+  end loop;
+  insert into packs (account, pack, price, contents, source) select me, 'tp-plan', 5, array['sweetie'], 'bought' from generate_series(1, 2);
+  select id into moved from packs where account = gen limit 1;
+  insert into trade_offers (account, ends_at) values (gen, now() + interval '7 days') returning id into offer_id;
+  insert into pack_moves (pack, offer, kind, to_account) values (moved, offer_id, 'escrowed', null);
+  insert into pack_moves (pack, offer, kind, to_account) values (moved, offer_id, 'traded', me);
+  analyze packs;
+  analyze pack_moves;
+  perform tests.become(me);
+  if (select count(*) from my_packs) is distinct from 3::bigint then raise exception 'the caller reads % packs, not 3', (select count(*) from my_packs); end if;
+  for ln in execute 'explain select * from my_packs' loop plan := plan || E'\n' || ln."QUERY PLAN"; end loop;
+  perform tests.unbecome();
+  if plan like '%Seq Scan on packs%' then raise exception 'my_packs reads every pack: %', plan; end if;
+
+  -- One escrow of a pack for an offer, once.
+  insert into trade_offers (account, ends_at) values (gen, now() + interval '7 days') returning id into other;
+  insert into pack_moves (pack, offer, kind, to_account) values (moved, other, 'escrowed', null);
+  if pg_temp.refusal(format($q$insert into pack_moves (pack, offer, kind, to_account) values (%L, %L, 'escrowed', null)$q$, moved, other)) is null then raise exception 'a pack was escrowed twice for one offer'; end if;
+end $$;
+
+do $$
+declare
+  buyer uuid := gen_random_uuid();
+  stranger uuid := gen_random_uuid();
+  pk uuid := gen_random_uuid();
+  said text;
+begin
+  perform tests.commit(format($sql$
+    insert into auth.users (id, email) values (%1$L, 'tp-lock-buyer@test.invalid'), (%2$L, 'tp-lock-stranger@test.invalid');
+    insert into accounts (id, created_at) values (%1$L, '2000-01-01T00:00:00Z'), (%2$L, '2000-01-01T00:00:00Z');
+    insert into pack_kinds (key, pulls, leaves, contents) values ('tp-lock', null, '{}', array['sweetie']) on conflict do nothing;
+    insert into packs (id, account, pack, price, contents, source) values (%3$L, %1$L, 'tp-lock', 5, array['sweetie'], 'bought');
+  $sql$, buyer, stranger, pk));
+  -- This transaction holds the pack's row. A stranger's open_pack must be refused without waiting for it (it would otherwise wait out its lock timeout, and the wait would say the pack exists).
+  perform 1 from packs where id = pk for update;
+  perform extensions.dblink_connect('tp_stranger', current_setting('kayfabb.scratch_url'));
+  select r into said from extensions.dblink('tp_stranger', format('select tests.raced(%L, %L)', stranger, format('select set_config(''lock_timeout'', ''1s'', true), open_pack(%L)', pk))) t(r text);
+  perform extensions.dblink_disconnect('tp_stranger');
+  if said is distinct from 'there is no such pack' then raise exception 'a stranger''s open_pack of a locked pack answered: %', said; end if;
 end $$;

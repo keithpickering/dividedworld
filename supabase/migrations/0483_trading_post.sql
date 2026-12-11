@@ -2,16 +2,16 @@
 -- An offer is rows beside what existed: the goods it gives are set aside in the ledgers (escrow), and a sealed pack's moves are a ledger of their own, so no pack row and no Act is touched.
 --
 --   1. trade_offers, trade_lines, trade_ends, trade_picks   new: the offer, its lines (an exact card, gear or pack kind, one particular pack to give, or a group to want), how it ended (once) and what the taker gave.
---   2. card_ledger, gear_ledger   gain `offer` and the kinds `escrowed` and `traded_out` (out), `unescrowed` and `traded_in` (in); `offer` is set exactly for those four. card_ledger_kind_check and
+--   2. pack_moves, pack_holder   new: a sealed pack's moves into escrow, out of it and to a taker; the holder is the latest move's `to_account`, or `packs.account` with none, and a pack in escrow has none.
+--   3. card_ledger, gear_ledger   gain `offer` and the kinds `escrowed` and `traded_out` (out), `unescrowed` and `traded_in` (in); `offer` is set exactly for those four. card_ledger_kind_check and
 --                         card_ledger_check (0463) are widened (a trade row names no Act and costs nothing), gear_ledger_kind_check (0463) likewise.
---   3. card_row_sign, gear_row_sign   copied whole (card_row_sign from 0466_screen_helpers_keep_plans.sql, gear_row_sign from 0463_giftbox_gives.sql), the four kinds added: card_held, gear_held and my_wardrobe count through them and are unchanged (0463 is their latest, and
+--      card_row_sign, gear_row_sign   copied whole (card_row_sign from 0466_screen_helpers_keep_plans.sql, gear_row_sign from 0463_giftbox_gives.sql), the four kinds added: card_held, gear_held and my_wardrobe count through them and are unchanged (0463 is their latest, and
 --                         none of the three says a kind by name), as are set_outfit (0443, through gear_held) and card_leaves.
---   4. pack_moves, pack_holder   new: a sealed pack's moves into escrow, out of it and to a taker; the holder is the latest move's `to_account`, or `packs.account` with none, and a pack in escrow has none.
---   5. my_packs, open_pack, my_card_ledger   my_packs copied whole from 0377_sealed_packs.sql (the packs the caller bought or holds, `held`, contents only to the holder once open); open_pack and
+--   4. my_packs, open_pack, my_card_ledger   my_packs copied whole from 0377_sealed_packs.sql (the packs the caller bought or holds, `held`, contents only to the holder once open); open_pack and
 --                         my_card_ledger copied whole from 0404_card_retirement.sql (open_pack locks the pack row, refuses what the caller does not hold in the words of a missing pack, and writes the cards to
 --                         the holder; my_card_ledger carries `offer`).
---   6. seed_instance   copied whole from 0457_gift_boxes.sql: a gear kind a trade line names is not deleted (a pick's gear always has a ledger row, which already keeps it).
---   7. settings_held   copied whole from 0480_mentions.sql: the `trading` rule, offerHours 1 to 720, openMost 1 to 50, linesMost 1 to 20, copiesMost 1 to 500, whole numbers, no other field.
+--   5. seed_instance   copied whole from 0457_gift_boxes.sql: a gear kind a trade line names is not deleted (a pick's gear always has a ledger row, which already keeps it).
+--   6. settings_held   copied whole from 0480_mentions.sql: the `trading` rule, offerHours 1 to 720, openMost 1 to 50, linesMost 1 to 20, copiesMost 1 to 500, whole numbers, no other field.
 --
 -- Append-only: no table here takes an update or a delete (guards that fire always); an offer's end is a row of its own, an escrow and its return are rows beside each other, and a pack never changes row.
 -- Ways out: an offer ends by its offerer, by its time, by an admin or by a taker (Task 3 builds the doors); until then its goods are in escrow, which each of those ends writes back.
@@ -93,7 +93,7 @@ create table trade_picks (
 );
 create index trade_picks_offer on trade_picks (offer, line);
 
--- ---- 3 (first). A sealed pack's moves ----
+-- ---- 2. A sealed pack's moves ----
 
 create table pack_moves (
   id bigint generated always as identity primary key,
@@ -106,6 +106,8 @@ create table pack_moves (
 );
 create index pack_moves_pack on pack_moves (pack, at desc, id desc);
 create index pack_moves_to_account on pack_moves (to_account) where to_account is not null;
+-- A pack is set aside once for an offer.
+create unique index pack_moves_one_escrow on pack_moves (pack, offer) where kind = 'escrowed';
 
 do $$
 declare t text;
@@ -130,7 +132,7 @@ language sql stable security definer set search_path = public, pg_temp as $$
 $$;
 revoke execute on function pack_holder(uuid) from public, anon, authenticated, service_role;
 
--- ---- 2. The ledgers ----
+-- ---- 3. The ledgers, and the signs that count them ----
 
 alter table card_ledger add column offer uuid references trade_offers (id);
 alter table gear_ledger add column offer uuid references trade_offers (id);
@@ -172,7 +174,7 @@ $function$;
 revoke execute on function card_row_sign(text, uuid, uuid) from public, anon;
 grant execute on function card_row_sign(text, uuid, uuid) to authenticated, service_role;
 
--- ---- 5. my_packs, open_pack, my_card_ledger ----
+-- ---- 4. my_packs, open_pack, my_card_ledger ----
 
 -- my_packs, copied whole from 0377_sealed_packs.sql: the packs the caller bought or was moved, `held` (the caller is the holder), and the cards of an open pack only to the one who holds it.
 -- The holder is read inline (the same rule as pack_holder), not through the function: a function a view calls is checked against the caller's own privileges, and no API role may execute pack_holder.
@@ -186,7 +188,8 @@ create or replace view my_packs with (security_barrier = true) as
   from packs p left join pack_openings o on o.pack = p.id
   cross join lateral (select case when lm.id is null then p.account else lm.to_account end is not distinct from auth.uid() as mine
                       from (select 1) one left join lateral (select x.id, x.to_account from pack_moves x where x.pack = p.id order by x.at desc, x.id desc limit 1) lm on true) h
-  where p.account = auth.uid() or exists (select 1 from pack_moves m where m.pack = p.id and m.to_account = auth.uid());
+  -- Two index reads (packs_account, pack_moves_to_account), never a scan of every pack: an `or` over the two would defeat packs_account.
+  where p.id in (select b.id from packs b where b.account = auth.uid() union select m.pack from pack_moves m where m.to_account = auth.uid());
 alter view my_packs set (security_invoker = false);
 revoke all on my_packs from public, anon, authenticated;
 grant select on my_packs to authenticated;
@@ -202,9 +205,12 @@ declare
   paid jsonb;
 begin
   -- A caller with no account is refused before any pack is looked at, in the same words whatever the pack's id, so it says nothing about a pack.
-  select p.* into mine from packs p where p.id = open_pack.pack for update;
-  -- A pack the caller does not hold (a stranger's, one traded away, one in escrow) is refused in the words of a pack that does not exist; so is a caller with no account.
-  if not found or caller is null or pack_holder(mine.id) is distinct from caller then raise exception 'there is no such pack' using hint = 'kayfabb.refusal', errcode = 'P0002'; end if;
+  if caller is null then raise exception 'there is no such pack' using hint = 'kayfabb.refusal', errcode = 'P0002'; end if;
+  -- Only a pack the caller bought or was moved is locked, so a stranger can neither stall a holder's open nor time it; the holder is then read under the lock.
+  select p.* into mine from packs p
+  where p.id = open_pack.pack and (p.account = caller or exists (select 1 from pack_moves m where m.pack = p.id and m.to_account = caller)) for update;
+  -- A pack the caller does not hold (a stranger's, one traded away, one in escrow) is refused in the words of a pack that does not exist.
+  if not found or pack_holder(mine.id) is distinct from caller then raise exception 'there is no such pack' using hint = 'kayfabb.refusal', errcode = 'P0002'; end if;
   if mine.opened_at is not null or exists (select 1 from pack_openings o where o.pack = mine.id) then
     raise exception 'this pack is already open' using hint = 'kayfabb.refusal', errcode = 'P0001';
   end if;
@@ -245,7 +251,7 @@ create or replace view my_card_ledger as
     and (select tb.id from acts tb where tb.kind = 'take_back' and (tb.payload ->> 'set') = f.play::text limit 1) is null
     and not exists (select 1 from card_ledger m where m.kind in ('renamedOut', 'withdrawn') and m.act = f.play);
 
--- ---- 6. seed_instance (0457's), keeping a gear kind a trade line names ----
+-- ---- 5. seed_instance (0457's), keeping a gear kind a trade line names ----
 
 create or replace function public.seed_instance(payload jsonb)
  RETURNS jsonb
@@ -772,7 +778,7 @@ begin
     'departed', to_jsonb(departed), 'returned', to_jsonb(returned), 'handover', to_jsonb(handed), 'placed', placed);
 end $function$;
 
--- ---- 7. settings_held (0480's), with the `trading` rule ----
+-- ---- 6. settings_held (0480's), with the `trading` rule ----
 
 create or replace function public.settings_held()
  RETURNS trigger
