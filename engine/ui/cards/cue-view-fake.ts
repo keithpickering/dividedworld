@@ -5,7 +5,7 @@
 import { vi } from 'vitest';
 
 /** Only the cue's own watching counts: a post's content area (the thread's other observers watch other things). */
-const areaOf = (el: Element): boolean => el.matches('[data-kb-content-area]');
+const areaOf = (el: Element): boolean => el.matches('[data-kb-content-area], .kb-fold-bar');
 
 class Fake {
   static made: Fake[] = [];

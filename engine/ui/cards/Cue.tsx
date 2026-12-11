@@ -91,7 +91,7 @@ export interface MarkCue {
 }
 
 /**
- * A mark offers itself for the card's cue while the card's cue is still due and the mark hangs from a post's date row (a `header.kb-act-meta`): a spun thread's
+ * A mark offers itself for the card's cue while the card's cue is still due and the mark hangs from a post's date row (a `header.kb-act-meta`, or the `.kb-fold-bar` of a folded post): a spun thread's
  * ORIGIN box, a character's postbit and a takeover's held strip show none. It registers the mark and watches its post's content area, the box that holds the
  * words, which the page's one observer judges; the store decides when the cue shows.
  */
@@ -102,8 +102,12 @@ export function useCue(card: string, cue: CardUi['cue'], el: RefObject<HTMLEleme
   useEffect(() => {
     const mark = el.current;
     const row = mark?.closest('.kb-marks-anchor')?.parentElement;
-    if (!live || !mark || !row?.matches('header.kb-act-meta')) return;
-    const area = row.parentElement?.querySelector(':scope > [data-kb-content-area]');
+    if (!live || !mark || !row) return;
+    /* A post's date row, or the bar of a post that wears a fold (the bar is its date row then, and stays on the page while the row folds away). */
+    const bar = mark.closest('.kb-fold-bar');
+    if (!row.matches('header.kb-act-meta') && !bar) return;
+    /* The bar is what is watched while folded: the post's words are hidden then, and the cue's own words ask the reader to open them. */
+    const area = bar ?? row.parentElement?.querySelector(':scope > [data-kb-content-area]');
     if (!area) return;
     const withdraw = page.store.register(id, card, mark);
     const unwatch = page.watch(area, (inView) => page.store.setInView(id, inView));
@@ -136,7 +140,7 @@ export function PlacedCue({ mark, ...cue }: Omit<CueProps, 'side' | 'boxRef' | '
     const el = box.current;
     const strip = el?.parentElement;
     const m = mark.current;
-    const row = strip?.closest('header');
+    const row = strip?.closest('header, .kb-fold-bar');
     if (!el || !strip || !m || !row) return;
     const fit = () => {
       const w = el.offsetWidth;
@@ -145,8 +149,10 @@ export function PlacedCue({ mark, ...cue }: Omit<CueProps, 'side' | 'boxRef' | '
       const at = m.getBoundingClientRect();
       const end = strip.getBoundingClientRect().right;
       const post = row.closest('article')?.getBoundingClientRect() ?? row.getBoundingClientRect();
+      /* The date; in a fold's bar, where the spacer after the name and number begins: the cue lies right of either. */
       const date = row.querySelector(':scope > time')?.getBoundingClientRect();
-      const floor = Math.max(post.left, date ? date.right + GAP : -Infinity);
+      const gap = row.querySelector(':scope > .kb-fold-gap')?.getBoundingClientRect();
+      const floor = Math.max(post.left, date ? date.right + GAP : -Infinity, gap ? gap.left + GAP : -Infinity);
       const left = at.left - GAP - w;
       const next = left >= floor
         ? { side: 'left' as const, x: Math.round((end - at.left + GAP) * 100) / 100, tail: null }

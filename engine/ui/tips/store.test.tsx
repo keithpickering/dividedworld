@@ -101,6 +101,18 @@ describe('the cues join the tips', () => {
     expect(store.cueOpen()).toBe(false);
   });
 
+  test('while a signed-in page waits for the account\'s tips no cue is open, and a read that never lands keeps it so', () => {
+    const store = make();
+    store.wait();
+    expect(store.cueOpen()).toBe(false);
+    store.load({ tips: 'off', seen: [] });
+    expect(store.cueOpen()).toBe(false);
+    const on = make();
+    on.wait();
+    on.load({ tips: 'on', seen: [] });
+    expect(on.cueOpen()).toBe(true);
+  });
+
   test('a game effect that holds the screen keeps a cue off, and it may show when the hold lets go', () => {
     const store = make();
     store.load({ tips: 'on', seen: [] });

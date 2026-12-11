@@ -58,6 +58,8 @@ export interface TipsStore {
   subscribe(listener: () => void): () => void;
   /** The tip showing now, if any: a new object only when it changes. */
   active(): ActiveTip | null;
+  /** The account's state is being read (a signed-in page with no boot): no cue shows until `load` answers, so tips that are off are known first. A failed read never calls `load`, so no cue shows then. */
+  wait(): void;
   /** What the account says: null while it is not read, or for a visitor (nothing shows). */
   load(state: { readonly tips: 'on' | 'off'; readonly seen: readonly string[]; readonly welcomedAt?: string | null } | null): void;
   /** Whether the account has seen the welcome (the HUD tour waits for it); false while the account is not read. */
@@ -93,6 +95,8 @@ interface Entry { readonly id: number; readonly request: TipRequest; readonly gr
 
 export function createTipsStore(handlers: TipsHandlers, options: { readonly ungated?: boolean } = {}): TipsStore {
   const listeners = new Set<() => void>();
+  /** Set while a signed-in page waits for the account's tips; cleared by `load`. */
+  let reading = false;
   let prefs: { tips: 'on' | 'off'; seen: Set<string>; welcomed: boolean } | null = null;
   const queue: Entry[] = [];
   /* Keys decided this load, shown or dropped: asked again, they are not shown again before the next load. */
@@ -130,7 +134,9 @@ export function createTipsStore(handlers: TipsHandlers, options: { readonly unga
     subscribe(l) { listeners.add(l); return () => { listeners.delete(l); }; },
     /* A hold that begins while a tip is up hides it, unseen, until the hold lets go: no tip over a held screen, and none lost to one. */
     active: () => (holders.size > 0 ? null : current?.view ?? null),
+    wait() { reading = true; change(); },
     load(state) {
+      reading = false;
       prefs = state === null ? null : { tips: state.tips, seen: new Set(state.seen), welcomed: Boolean(state.welcomedAt) };
       change();
     },
@@ -174,7 +180,7 @@ export function createTipsStore(handlers: TipsHandlers, options: { readonly unga
     cueOpen() {
       if (options.ungated) return true;
       /* A visitor (the front door) has no account and so no preference to switch off: the page's own memory (cards/cues.ts) says what it has learned. */
-      if (prefs !== null && prefs.tips === 'off') return false;
+      if (reading || (prefs !== null && prefs.tips === 'off')) return false;
       if (current || holders.size > 0) return false;
       if (spent !== null && spent !== 'cue') return false;
       /* A spotlight that can show comes first. */

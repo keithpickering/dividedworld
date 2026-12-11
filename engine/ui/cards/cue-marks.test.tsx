@@ -16,7 +16,7 @@ import { CUE_DELAY_MS } from './cues.ts';
 import { stubViewport, type Viewport } from './cue-view-fake.ts';
 import type { CardUi, EffectProps } from './types.ts';
 
-const KEYS = ['k1', 'k2', 'k3'] as const;
+const KEYS = ['k1', 'k2', 'k3', 'folder'] as const;
 const sparkle: CardRules = {
   playPrice: () => 0, validateConfig: (c: unknown) => ok(c), key: 'sparkle', name: 'Sparkle', alignment: 'pepperoni', rarity: 'uncommon', reaches: ['character'], lasts: { unit: 'day', count: 1 },
   canApply: (t, e, _config, now) => landsOn({ key: 'sparkle', reaches: ['character'] }, t, e, now),
@@ -31,6 +31,7 @@ const cued = [
   cardUi('k1', { cue: { words: WORDS.k1, gesture: 'tap' }, Effect: Follows }),
   cardUi('k2', { cue: { words: WORDS.k2, gesture: 'scrub' } }),
   cardUi('k3'),
+  cardUi('folder', { foldsRow: true, cue: { words: 'Unfold the post!', gesture: 'tap' } }),
   cardUi('sparkle', { cue: { words: WORDS.sparkle, gesture: 'tap' } }),
 ];
 
@@ -290,5 +291,37 @@ describe('the Lens', () => {
     expect(cueOf(shown)).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Close' }));
     await showing(shown);
+  });
+});
+
+describe('where else a strip hangs', () => {
+  test('a folded post\'s bar is its date row: the mark in it registers, and its cue shows while the post is still folded', async () => {
+    const w = world();
+    w.play('folder', w.second);
+    open(w);
+    const mark = await markOf(2, /^Card 4, 1 play/u);
+    const bar = document.getElementById('post-2')!.querySelector('.kb-fold-bar')!;
+    expect(bar.contains(mark)).toBe(true);
+    await waitFor(() => expect(view.watched()).toHaveLength(1));
+    view.show();
+    expect(await showing('Unfold the post!')).toBeInTheDocument();
+    expect(mark).toHaveAttribute('aria-describedby');
+    expect(document.getElementById('post-2')!.querySelector('.kb-act-grid')).toHaveAttribute('hidden');
+  });
+
+  test('a spun thread\'s ORIGIN box draws no cue and registers nothing', async () => {
+    const w = world();
+    const mine = w.fake.seed.character(w.me, 'Zed', 'face');
+    const card = w.play('k1', w.second);
+    const made = await w.fake.spin(card, mine, 'Spun off', 'Taking this elsewhere.');
+    if (!made.ok) throw new Error(made.error);
+    renderIn(w.fake, <LoadedThread thread={made.value.thread.id} />, { path: `/t/${made.value.thread.id}`, instance, cards: cued });
+    const box = await screen.findByRole('group', { name: 'Origin' });
+    await waitFor(() => expect(box.querySelector('.kb-mark')).not.toBeNull());
+    view.show();
+    await new Promise((r) => setTimeout(r, CUE_DELAY_MS + 300));
+    expect(view.watched()).toEqual([]);
+    expect(cueOf(WORDS.k1)).toBeNull();
+    expect(box.querySelector('[data-kb-cued]')).toBeNull();
   });
 });
