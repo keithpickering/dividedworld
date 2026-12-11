@@ -1,5 +1,5 @@
 import { lazy, useEffect } from 'react';
-import { act, cleanup, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { applyAppearance } from '../appearance.ts';
@@ -162,6 +162,19 @@ describe('the front door\'s impact', () => {
     expect(gameBus(), 'the toggle is off and the door holds the bus').toBe(false);
     unmount();
     expect(gameBus()).toBe(true);
+  });
+
+  test('a press abandoned before its click is forgotten: the next press mutes a door that reads on', async () => {
+    resetSound(unlockingDeps());
+    drawNoisy();
+    const button = screen.getByRole('button', { name: /^Sound: (on|off)$/ });
+    fireEvent.pointerDown(button);
+    await settled();
+    await userEvent.click(screen.getByRole('heading', { level: 1 }));
+    await settled();
+    expect(button).toHaveTextContent('Sound: on');
+    await userEvent.click(button);
+    expect(button).toHaveTextContent('Sound: off');
   });
 
   test('an account\'s bright effects applied while the door stages standard are on after it unmounts', () => {
