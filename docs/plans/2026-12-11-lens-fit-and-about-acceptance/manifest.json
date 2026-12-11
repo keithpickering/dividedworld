@@ -1,0 +1,33 @@
+{
+  "plan": "docs/plans/2026-12-11-lens-fit-and-about-plan.md",
+  "boundary": {
+    "1": [
+      "instances/divided-world/ui/cards.ts"
+    ],
+    "3": [
+      "engine/ui/cards/lens-words.ts",
+      "engine/ui/cards/Lens.tsx",
+      "engine/ui/cards/Marks.tsx",
+      "engine/ui/cards/plays.ts",
+      "engine/ui/cards/types.ts",
+      "engine/ui/thread/Thread.tsx",
+      "engine/ui/data/fake.ts",
+      "engine/ui/test-world.tsx"
+    ],
+    "4": [
+      "engine/ui/cards/Lens.tsx",
+      "engine/ui/cards/Marks.tsx",
+      "engine/ui/cards/plays.ts",
+      "engine/ui/cards/types.ts",
+      "engine/ui/thread/Thread.tsx",
+      "engine/ui/data/fake.ts",
+      "engine/ui/test-world.tsx"
+    ]
+  },
+  "files": [
+    { "source": "files/instances/divided-world/ui/summaries.acceptance.test.tsx", "target": "instances/divided-world/ui/summaries.acceptance.test.tsx", "task": "1", "kind": "test" },
+    { "source": "files/engine/ui/cards/lens-words.ts.patch", "target": "engine/ui/cards/lens-words.ts", "task": "3", "kind": "stub-patch" },
+    { "source": "files/engine/ui/cards/lens-about.acceptance.test.tsx", "target": "engine/ui/cards/lens-about.acceptance.test.tsx", "task": "3", "kind": "test" },
+    { "source": "files/engine/ui/cards/lens-fit.acceptance.test.tsx", "target": "engine/ui/cards/lens-fit.acceptance.test.tsx", "task": "4", "kind": "test" }
+  ]
+}
