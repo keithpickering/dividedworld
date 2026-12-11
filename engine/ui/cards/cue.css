@@ -199,15 +199,23 @@
 @keyframes kb-g-ca-ring { 0%, 40% { transform: scale(1.6); opacity: 0; animation-timing-function: cubic-bezier(0.5, 0, 0.3, 1.5); } 46% { opacity: 1; } 60%, 100% { transform: scale(1); opacity: 1; } }
 
 /*
- * The entrance (effect-cues plan, Task 5). The cue unrolls from behind its mark: its clip opens from the right edge (from the bottom edge where it stands above)
- * over 250ms on the glass's easing, the clip's other sides pushed out past the box so the tail is not cut. The gesture waits for the cue to land and
+ * The entrance (effect-cues plan, Task 5). The cue unrolls from behind its mark: its opening grows from the right edge (from the bottom edge where it stands above)
+ * over 250ms on the glass's easing, the opening's other sides pushed out past the box so the tail is not cut. It is a mask and never a clip: a clipped
+ * box is not hit-tested where it is clipped, so the ✕ would not take a press for the first 230ms, though it is laid out and in view. A mask only paints,
+ * so the ✕ is pressable from the cue's first frame. The gesture waits for the cue to land and
  * then loops. Reduced motion is a 150ms fade and no unrolling, and Motion Off none; nothing moves in the page, since the cue is out of its flow.
  */
 .kb-cue {
+  mask-image: linear-gradient(currentColor, currentColor);
+  mask-repeat: no-repeat;
+  mask-clip: no-clip;
+  mask-position: right -12px bottom -12px;
+  mask-size: calc(100% + 24px) calc(100% + 24px);
   animation: kb-cue-in 250ms var(--kb-motion-ease, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
 }
 
 .kb-cue[data-kb-side='above'] {
+  mask-position: right -12px top -12px;
   animation-name: kb-cue-up;
 }
 
@@ -218,13 +226,13 @@
 }
 
 @keyframes kb-cue-in {
-  from { clip-path: inset(-12px -12px -12px 100%); }
-  to { clip-path: inset(-12px -12px -12px -12px); }
+  from { mask-size: 0 calc(100% + 24px); }
+  to { mask-size: calc(100% + 24px) calc(100% + 24px); }
 }
 
 @keyframes kb-cue-up {
-  from { clip-path: inset(-12px -12px 100% -12px); }
-  to { clip-path: inset(-12px -12px -12px -12px); }
+  from { mask-size: calc(100% + 24px) 0; }
+  to { mask-size: calc(100% + 24px) calc(100% + 24px); }
 }
 
 @keyframes kb-cue-fade {

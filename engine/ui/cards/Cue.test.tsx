@@ -64,6 +64,12 @@ describe('the stylesheet', () => {
     expect(css).not.toContain('vector-effect');
   });
 
+  test('the entrance never clips the cue: clip-path stops a press (the close is hit-tested through it), so the unroll is a mask', () => {
+    expect(css).not.toMatch(/clip-path/u);
+    for (const name of ['kb-cue-in', 'kb-cue-up']) expect(css, name).toMatch(new RegExp(`@keyframes ${name} \\{[^@]*mask-size`, 'u'));
+    expect(css).toMatch(/\.kb-cue \{[^}]*mask-image:[^}]*mask-clip: no-clip;[^}]*animation: kb-cue-in /u);
+  });
+
   test('reduced motion and Motion Off each set animation none on the drawing and its parts, in a block of their own', () => {
     const blocks = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/gu)].map((m) => ({ selector: m[1]!.replace(/\s+/gu, ' ').trim(), body: m[2]!.trim() }));
     const still = blocks.filter((b) => b.body === 'animation: none;');
