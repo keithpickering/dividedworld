@@ -97,7 +97,12 @@
   font-size: min(var(--kb-glass-type-display-size), 24.4cqw);
 }
 
-/* The wallet is a Pane (Vending.tsx): the pane's edge, face and cut are the glass's, and what stands in it stands in `.kb-vending-wallet-in`. */
+/* The wallet is a Pane (Vending.tsx): the pane's edge, face and cut are the glass's, and what stands in it stands in `.kb-vending-wallet-in`. Its edge is the ready gold (it was the ready mix at 50%, the nearest strength step is the strong one). */
+.kb-vending-wallet.kb-glass-pane {
+  --kb-edge-hi: color-mix(in srgb, var(--kb-glass-ready) var(--kb-glass-strength-strong), transparent);
+  --kb-edge-lo: var(--kb-edge-hi);
+  --kb-edge-warm: var(--kb-edge-hi);
+}
 
 .kb-vending-wallet-in {
   padding: var(--kb-glass-space-m) var(--kb-glass-space-l);
@@ -534,6 +539,7 @@ button.kb-vending-slot {
 
 /* The line about the empty slots, near the slots, as the board draws it; the rules of each card are in its info button's overlay. */
 .kb-vending-empty-line {
+  --kb-card-color: var(--kb-glass-ready);
   position: relative;
   padding: var(--kb-glass-space-m);
 }
@@ -631,7 +637,7 @@ button.kb-vending-slot {
   content: '';
   position: absolute;
   inset: 0;
-  box-shadow: inset 0 0 0 var(--kb-glass-line-edge) var(--kb-glass-edge-hi);
+  box-shadow: inset 0 0 0 var(--kb-glass-line-edge) var(--kb-card-color);
   pointer-events: none;
 }
 

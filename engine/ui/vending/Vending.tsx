@@ -286,7 +286,7 @@ function Machine({ items, status, picked, onPick, onAbout, onBuy, busy, drop, fe
                         <span className="kb-vending-sealed" aria-hidden="true" data-kb-art />
                       </div>
                       <div className="kb-vending-shelf" aria-hidden="true" data-kb-art>
-                        <span className="kb-vending-slot-code" data-code={code} />
+                        <span className="kb-vending-slot-code"><span className="kb-vending-slot-words" data-kb-text={code} /></span>
                       </div>
                     </div>
                   );

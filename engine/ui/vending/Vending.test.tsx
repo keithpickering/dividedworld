@@ -126,6 +126,14 @@ describe('the machine as the Vending board draws it', () => {
     expect(hand.querySelector('.kb-vending-hand-word')).toHaveTextContent('Your hand');
   });
 
+  test('the wallet\'s edge and the empty line\'s ring keep the ready gold (the wallet at the strong step, the ring whole)', () => {
+    const css = readFileSync('engine/ui/vending/vending.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const gold = /color-mix\(in srgb, var\(--kb-glass-ready\) var\(--kb-glass-strength-strong\), transparent\)/u;
+    expect(css.match(/\.kb-vending-wallet\.kb-glass-pane\s*\{[^}]*\}/u)?.[0]).toMatch(gold);
+    expect(css.match(/\.kb-vending-empty-line\s*\{[^}]*\}/u)?.[0]).toMatch(/--kb-card-color:\s*var\(--kb-glass-ready\)/u);
+    expect(css.match(/\.kb-vending-empty-line::after\s*\{[^}]*\}/u)?.[0]).toMatch(/inset 0 0 0 var\(--kb-glass-line-edge\) var\(--kb-card-color\)/u);
+  });
+
   test('Buy is a Salty primary GlassButton that draws its color and its light in the glass\'s parts, never in a rule of its own', async () => {
     open(seeded(562));
     const buy = await screen.findByRole('button', { name: /^Buy$/u });
@@ -172,6 +180,12 @@ describe('the machine as the Vending board draws it', () => {
     expect(slot).toHaveAccessibleName('Buy Stick Around, 1.00 orb, common Cast');
     const sealed = screen.getByRole('img', { name: 'Empty slot B1, waiting for a future postcard' }).parentElement!;
     expect(sealed.querySelector('.kb-glass-lit, .kb-glass-lit-host')).toBeNull();
+    /* A sealed shelf prints its code from the words' own span, as a stocked plate does (the instance's `::before` reads `data-kb-text`), and writes no `data-code`. */
+    for (const code of ['B1', 'B2', 'C1', 'C2']) {
+      const shelf = screen.getByRole('img', { name: `Empty slot ${code}, waiting for a future postcard` }).parentElement!.querySelector('.kb-vending-shelf')!;
+      expect(shelf.querySelector('.kb-vending-slot-code .kb-vending-slot-words')).toHaveAttribute('data-kb-text', code);
+      expect(shelf.querySelector('[data-code]')).toBeNull();
+    }
   });
 
   /*
