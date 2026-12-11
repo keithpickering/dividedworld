@@ -54,8 +54,12 @@ import { readPack } from './acceptance.mjs';
  */
 export const ACCEPTANCE_FROM = '2026-12-11';
 
-/** The only repository modules an acceptance test may use beside its boundary. */
-export const HELPERS = ['web/test-setup.ts', 'supabase/tests/setup/fixtures.sql'];
+/**
+ * The only repository modules an acceptance test may use beside its boundary. engine/ui/test-world.tsx is the engine's
+ * own instance for tests: an acceptance test under engine/ takes it in place of an instance, which the engine may not
+ * import (check-engine-boundary; the owner's answer on #1584).
+ */
+export const HELPERS = ['web/test-setup.ts', 'supabase/tests/setup/fixtures.sql', 'engine/ui/test-world.tsx'];
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const norm = (p) => p.split(path.sep).join('/');
