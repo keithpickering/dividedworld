@@ -385,6 +385,11 @@ export async function gather(panel?: string, near = false): Promise<Gathered[]> 
     range.selectNodeContents(n);
     const lines = [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0);
     if (lines.length === 0) continue;
+    /*
+     * A node none of whose lines is drawn (each clipped to under 2px either way, as a visually hidden label is) is not read, so its
+     * face is not asked for: a face only text the player never sees would use need not be loaded. The ink band below narrows a drawn line further.
+     */
+    if (lines.every((line) => { const b = visiblePart(toBox(line), el); return !b || b.width < 2 || b.height < 2; })) continue;
     const fill = parseColor(s.getPropertyValue('-webkit-text-fill-color')) ?? parseColor(s.color);
     if (!fill) throw new Error(`The color of ${nameOf(n.data, el)} cannot be read: ${s.color}`);
     const color: Rgba = [fill[0], fill[1], fill[2], fill[3] * opacity];

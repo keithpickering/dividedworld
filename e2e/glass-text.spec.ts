@@ -826,6 +826,27 @@ test.describe('the poisons, planted in a real page', () => {
     await expect(measure(page)).rejects.toThrow(/The face Barlow Condensed Missing 600 is not loaded \(no such face in the document\), so "The season's standings[^"]*" in div\.kb-rankings-area > p\.kb-rankings-lead would be measured in a fallback/u);
   });
 
+  /* The page's face planted on a new line beside the lead, the line drawn or visually hidden (base.css's `.kb-visually-hidden`). */
+  const plantInFace = (page: Page, hidden: boolean) => page.locator('.kb-rankings-lead').evaluate((lead, hide) => {
+    const p = document.createElement('p');
+    p.className = hide ? 'kb-planted kb-visually-hidden' : 'kb-planted';
+    p.style.cssText = 'font-family: "Courier New", monospace; font-weight: 700; margin: 0';
+    p.textContent = 'A line in a face no glass page loads';
+    lead.after(p);
+  }, hidden);
+
+  test('a visually hidden line in a face the page has not loaded is not drawn, so it is not read', async ({ page }) => {
+    await open(page, rankings);
+    await plantInFace(page, true);
+    expect((await measure(page)).filter((m) => m.includes('kb-planted'))).toEqual([]);
+  });
+
+  test('the same face on a line that is drawn still fails loudly', async ({ page }) => {
+    await open(page, rankings);
+    await plantInFace(page, false);
+    await expect(measure(page)).rejects.toThrow(/The face Courier New 700 is not loaded \(no such face in the document\), so "A line in a face no glass page loads" in div\.kb-rankings-area > p\.kb-planted would be measured in a fallback/u);
+  });
+
   test('a line that never lies wholly in the window is named as cut off', async ({ page }) => {
     await open(page, rankings);
     await page.locator('.kb-glass-page').evaluate((glassPage) => {
