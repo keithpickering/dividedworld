@@ -752,6 +752,36 @@ describe('what a re-arm and a reflow leave behind', () => {
     expect(groups(), 'a report on the new area starts the run').toHaveLength(1);
   });
 
+  test('a host moved under another content area while the 300 ms wait is running drops that wait: nothing starts on the old area\'s say-so', () => {
+    mount({ wrapped: 'beside' });
+    const next = document.querySelector<HTMLElement>('.kb-origin-area')!;
+    aim(true);
+    act(() => { vi.advanceTimersByTime(200); });
+    next.appendChild(host()!);
+    act(() => { for (const r of sized) r.cb(); });
+    act(() => { vi.advanceTimersByTime(300); });
+    expect(groups()).toHaveLength(0);
+  });
+
+  test('the post leaving the frame while a run stands leaves the run alone: its size is still watched and it says nothing', () => {
+    mount();
+    run();
+    expect(groups()).toHaveLength(1);
+    const told = says.length;
+    aim(false);
+    expect(sized.some((r) => r.watching.size > 0), 'the box\'s size is still watched').toBe(true);
+    expect(says.length, 'nothing is told to the engine').toBe(told);
+    expect(groups()).toHaveLength(1);
+  });
+
+  test('a browser without ResizeObserver still runs, and unmounting it throws nothing', () => {
+    vi.stubGlobal('ResizeObserver', undefined);
+    const view = mount();
+    run();
+    expect(groups()).toHaveLength(1);
+    expect(() => view.unmount()).not.toThrow();
+  });
+
   /* A transform (the hit's 4 px shake) moves getBoundingClientRect but not the layout box, so a size callback that fires mid-shake must not
      read the shake as a new place for the words, store it, and wake the world. */
   test("a size callback mid-shake measures the words box's place in the post, not the shake: nothing moves and no frame is asked for", () => {

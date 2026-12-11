@@ -44,7 +44,12 @@ vi.mock('../../../../engine/ui/shine/band.ts', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../../../engine/ui/shine/band.ts')>();
   return { ...real, bandFor: vi.fn(() => ({ lo: 0.59, hi: 1, board: 'light', bright: false })) };
 });
+vi.mock('../../../../engine/ui/cards/framed.ts', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../../../engine/ui/cards/framed.ts')>();
+  return { ...real, watchFramed: vi.fn(real.watchFramed) };
+});
 import { bandFor } from '../../../../engine/ui/shine/band.ts';
+import { watchFramed } from '../../../../engine/ui/cards/framed.ts';
 import * as flakesModule from '../../../../engine/ui/shine/flakes.ts';
 import { GLITTER_GLINT, GLITTER_HOLO, GLITTER_INKS, GlitterBombEffect } from './Effect.tsx';
 import { NO_INK } from '../../../../engine/ui/cards/claims.ts';
@@ -849,6 +854,49 @@ describe('Glitter Bomb holds its band and frees its canvases', () => {
     expect(burst, 'not before 300 ms from the first framing').not.toHaveBeenCalled();
     frames(2, 304);
     expect(burst).toHaveBeenCalledTimes(1);
+  });
+
+  test('the burst point\'s watch is made once at mount, on the content area with the burst point, not before the first setup is done', () => {
+    vi.mocked(watchFramed).mockClear();
+    render(<GlitterBombEffect {...props()} />);
+    expect(watchFramed).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(watchFramed).mock.calls[0]![2]!.spot).toBe(document.querySelector('.dw-glitter-origin'));
+  });
+
+  describe('in a body drawn at a quarter of the rate, a draw waits for credit unless the burst point asks for one', () => {
+    /* Runs frames one at a time until the host has just drawn, so the next frames are the credit's: three that draw nothing, the fourth drawing. */
+    const justDrew = (): { host: HTMLElement; at: number } => {
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('kb-act-main') ? 300 : 0; });
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('kb-act-main') ? 480 : 0; });
+      render(<div className="kb-act-main" data-kb-content-area><GlitterBombEffect {...props()} /></div>);
+      const host = box();
+      see(1);
+      let t = 0;
+      frames(8, t, 16); t = 8 * 16;
+      const seen = probe.draws(host);
+      for (let i = 0; i < 12; i++) {
+        t += 16;
+        flush(t);
+        if (probe.draws(host) > seen) return { host, at: t };
+      }
+      throw new Error('the host never drew');
+    };
+
+    test('framed: the next frame draws at once, without the credit', () => {
+      const { host, at } = justDrew();
+      const before = probe.draws(host);
+      aim(true);
+      flush(at + 16);
+      expect(probe.draws(host) - before).toBe(1);
+    });
+
+    test('not framed: the next frame draws nothing, as the credit says', () => {
+      const { host, at } = justDrew();
+      const before = probe.draws(host);
+      aim(false);
+      flush(at + 16);
+      expect(probe.draws(host) - before).toBe(0);
+    });
   });
 
   test('once the burst has fired the burst point\'s watcher is stopped: no more of its callbacks are handled', () => {

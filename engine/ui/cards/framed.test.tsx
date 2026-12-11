@@ -1,5 +1,5 @@
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
-import { watchFramed } from './framed.ts';
+import { framedNow, watchFramed } from './framed.ts';
 
 /* The builder's own tests: what framed.acceptance.test.tsx does not cover. */
 
@@ -339,5 +339,127 @@ describe('watchFramed internals', () => {
     } finally {
       document.documentElement.style.removeProperty('--kb-hud-measured');
     }
+  });
+  test('a post taller than the clear view that fills it is framed, whatever the view\'s offset from the page top', () => {
+    expect(framedNow({ top: -500, bottom: 2000 }, { top: 100, bottom: 900 })).toBe(true);
+    expect(framedNow({ top: -500, bottom: 2000 }, { top: 100, bottom: 900 }, { top: 899, bottom: 900 })).toBe(true);
+  });
+
+  test('a burst point only touching the clear view\'s edge is not in it', () => {
+    expect(framedNow({ top: 100, bottom: 500 }, { top: 100, bottom: 900 }, { top: 50, bottom: 100 })).toBe(false);
+    expect(framedNow({ top: 100, bottom: 500 }, { top: 100, bottom: 900 }, { top: 899, bottom: 950 })).toBe(true);
+  });
+
+  test('the resize listener is added passive', () => {
+    const a = makeEl({ top: 100, bottom: 500 });
+    watch(a, vi.fn());
+    report([a, true]);
+    expect(addSpy.mock.calls.find((c) => c[0] === 'resize')![2]).toEqual({ passive: true });
+  });
+
+  test('a watch stopped by another\'s answer in the same report is not measured at all', () => {
+    const a = makeEl({ top: 100, bottom: 500 });
+    const b = makeEl({ top: 100, bottom: 500 });
+    const rectB = vi.spyOn(b, 'getBoundingClientRect');
+    const onB = vi.fn();
+    let stopB: () => void = () => {};
+    watch(a, () => stopB());
+    stopB = watch(b, onB);
+    report([a, true], [b, true]);
+    expect(onB).not.toHaveBeenCalled();
+    expect(rectB).not.toHaveBeenCalled();
+  });
+
+  test('a change of the HUD height says nothing for a watch whose area was never reported in the window', async () => {
+    const area = makeEl({ top: 100, bottom: 500 });
+    const onChange = vi.fn();
+    watch(area, onChange);
+    try {
+      document.documentElement.style.setProperty('--kb-hud-measured', '300px');
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(onChange).not.toHaveBeenCalled();
+    } finally {
+      document.documentElement.style.removeProperty('--kb-hud-measured');
+    }
+  });
+
+  test('an area reported out on its first report makes no resize observer', () => {
+    const area = makeEl({ top: 100, bottom: 500 });
+    watch(area, vi.fn());
+    report([area, false]);
+    expect(FakeRO.instances).toHaveLength(0);
+  });
+
+  test('a browser without ResizeObserver still watches: the report is answered and nothing throws', () => {
+    vi.stubGlobal('ResizeObserver', undefined);
+    const area = makeEl({ top: 100, bottom: 500 });
+    const onChange = vi.fn();
+    watch(area, onChange);
+    expect(() => report([area, true])).not.toThrow();
+    expect(onChange.mock.calls).toEqual([[true]]);
+  });
+
+  test('a second watch on an area nothing has reported yet waits for the report with the first', () => {
+    const area = makeEl({ top: 100, bottom: 500 });
+    const first = vi.fn();
+    const second = vi.fn();
+    watch(area, first);
+    watch(area, second);
+    expect(second).not.toHaveBeenCalled();
+    expect(first).not.toHaveBeenCalled();
+    report([area, true]);
+    expect(second.mock.calls).toEqual([[true]]);
+  });
+
+  test('a report of an area no watch is left on is ignored', () => {
+    const a = makeEl({ top: 100, bottom: 500 });
+    const b = makeEl({ top: 100, bottom: 500 });
+    const stopA = watch(a, vi.fn());
+    const onB = vi.fn();
+    watch(b, onB);
+    stopA();
+    expect(() => report([a, true], [b, true])).not.toThrow();
+    expect(onB.mock.calls).toEqual([[true]]);
+  });
+
+  test('stopping a watch twice unobserves its area once', () => {
+    const a = makeEl({ top: 100, bottom: 500 });
+    const b = makeEl({ top: 100, bottom: 500 });
+    const unobserve = vi.spyOn(FakeIO.prototype, 'unobserve');
+    const stopA = watch(a, vi.fn());
+    watch(b, vi.fn());
+    stopA();
+    stopA();
+    expect(unobserve).toHaveBeenCalledTimes(1);
+    unobserve.mockRestore();
+  });
+
+  test('a frame is cancelled only when one is pending, and a pending one is kept while an area still intersects', () => {
+    const cancel = vi.fn((id: number) => { frames.delete(id); });
+    vi.stubGlobal('cancelAnimationFrame', cancel);
+    const a = makeEl({ top: 100, bottom: 500 });
+    const b = makeEl({ top: 100, bottom: 500 });
+    watch(a, vi.fn());
+    watch(b, vi.fn());
+    report([a, true]);
+    report([a, false]);
+    expect(cancel).not.toHaveBeenCalled();
+    report([a, true]);
+    window.dispatchEvent(new Event('scroll'));
+    expect(frames.size).toBe(1);
+    report([b, true]);
+    expect(frames.size).toBe(1);
+    expect(cancel).not.toHaveBeenCalled();
+  });
+
+  test('a fresh module listens as soon as an area is reported in the window', async () => {
+    vi.resetModules();
+    const fresh = await import('./framed.ts');
+    const area = makeEl({ top: 100, bottom: 500 });
+    stops.push(fresh.watchFramed(area, vi.fn()));
+    report([area, true]);
+    expect(listenerCount(addSpy, 'scroll')).toBe(1);
+    expect(listenerCount(addSpy, 'resize')).toBe(1);
   });
 });
