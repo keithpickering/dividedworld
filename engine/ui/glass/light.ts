@@ -3,8 +3,9 @@
  * edge brighten near the pointer, and so does the one lit control under it. The module holds the pointer's place and one animation frame
  * loop for the whole page, and it runs only while it has a reason to:
  *
- *  - at least one receiver is registered (a `Pane` registers itself, so every glass page, overlay and float is live, and the hand's drawer;
- *    nothing in the HUD's bar is a pane, so the bar is parked);
+ *  - at least one receiver is registered (a `Pane` registers itself unless it says `live={false}`, so every glass page, overlay and float is live, and
+ *    the hand's drawer while the hand is open on the Phone board's sheet). The HUD's bar is not a pane, but a lit control is written whether or not a
+ *    pane is near it, so the bar is parked by a mark of its own, `data-kb-parked` (below), which the drawer being open on the phone still needs;
  *  - the device has a pointer that hovers (`(hover: hover)`);
  *  - motion is not reduced: the root's `data-kb-motion` mark where the player has set one, else the device's setting. Under reduced motion the
  *    light is parked at the place the styles name and does not follow.
@@ -139,8 +140,12 @@ export function createLight(win: LightWindow): Light {
     const e = event as PointerEvent;
     if (e.pointerType === 'touch') return;
     pointer = { x: e.clientX, y: e.clientY };
-    /* A host is lit wherever the pointer is on it; any other lit control, where it is on the control. */
-    const host = e.target instanceof Element ? e.target.closest(LIT_HOST) ?? e.target.closest(LIT_SELECTOR) : null;
+    /*
+     * A host is lit wherever the pointer is on it; any other lit control, where it is on the control. A region marked `data-kb-parked` (the glass screens plan, Task 8; the design's sections 4 and 6) is never lit
+     * by the light: a lit control inside one is lit by its rule alone, with the light at the styles' resting place. The HUD's bar is one: it is on screen the whole time the board is read, and the hand's
+     * drawer, a live pane beside it, would otherwise make the light follow the pointer over Menu, Alerts and Hand.
+     */
+    const host = e.target instanceof Element && e.target.closest('[data-kb-parked]') === null ? e.target.closest(LIT_HOST) ?? e.target.closest(LIT_SELECTOR) : null;
     const target = host?.isConnected ? host : null;
     if (target !== lit) { if (lit) writeOwn(lit)(null); lit = target; }
     if (frame === null) frame = win.requestAnimationFrame(step);

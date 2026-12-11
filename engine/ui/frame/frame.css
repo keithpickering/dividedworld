@@ -672,22 +672,19 @@ html[data-kb-float='sheet'] .kb-frame {
   position: relative;
   min-height: 9.375rem;
   transform: skewX(var(--kb-glass-skew));
-  background: var(--kb-glass-panel-soft);
-  border: 1px solid color-mix(in srgb, var(--kb-glass-neon) 55%, transparent);
-  box-shadow: inset 0 0 30px color-mix(in srgb, var(--kb-glass-neon) 12%, transparent);
+  background: var(--kb-glass-pane-solid);
+  border: var(--kb-glass-line-edge) solid var(--kb-glass-edge-hi);
 }
 
 /*
- * A new mask takes the plate (Hud.tsx, the recast): its edge flares once, white-hot and lit from within, and cools to its rest over the
- * feel's screen duration as the avatar, the name and the class line arrive. Only the start is drawn here; the end is the plate's own
- * border and glow above. Hud.tsx sets the mark and the timing only when a feel is on, so under Off nothing flares.
+ * A new mask takes the plate (Hud.tsx, the recast): its edge flares once, white-hot, and cools to its rest over the feel's screen duration as
+ * the avatar, the name and the class line arrive. A recast is not earned, so the flare is the edge alone and draws no shadow (the glass screens
+ * plan, "What the owner decided for this step"). Only the start is drawn here; the end is the plate's own border above. Hud.tsx sets the
+ * mark and the timing only when a feel is on, so under Off nothing flares.
  */
 @keyframes kb-hud-recast {
   from {
     border-color: var(--kb-glass-text-hi);
-    box-shadow:
-      inset 0 0 30px color-mix(in srgb, var(--kb-glass-neon) 45%, transparent),
-      0 0 22px color-mix(in srgb, var(--kb-glass-neon) 50%, transparent);
   }
 }
 
@@ -751,8 +748,7 @@ html[data-kb-float='sheet'] .kb-frame {
   height: 5.25rem;
   box-sizing: border-box;
   overflow: hidden;
-  border: 2px solid var(--kb-glass-neon);
-  box-shadow: 0 0 16px color-mix(in srgb, var(--kb-glass-neon) 60%, transparent);
+  border: var(--kb-glass-line-frame) solid var(--kb-glass-neon);
   background: var(--kb-glass-field-2);
 }
 
@@ -773,7 +769,6 @@ html[data-kb-float='sheet'] .kb-frame {
   line-height: var(--kb-glass-leading-solid);
   letter-spacing: var(--kb-glass-tracking-hair);
   color: var(--kb-glass-text);
-  text-shadow: 0 0 18px color-mix(in srgb, var(--kb-glass-neon) 55%, transparent);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -795,41 +790,28 @@ html[data-kb-float='sheet'] .kb-frame {
   text-transform: uppercase;
 }
 
-/* The class tag, skewed as a tag (base.css) with its word, as the board sets it, in its class's own fill and ink. */
-.kb-hud-class {
-  display: inline-block;
-  padding: 0 var(--kb-glass-space-xs);
-  background: var(--kb-hud-class-fill);
-  color: var(--kb-hud-class-ink);
+/*
+ * The class tag and the hidden mark are Tags (glass/Tag.tsx: its fill, ink and ring are the tag's own; the class's colors are the instance's). The HUD's label
+ * line sets their size and their room as it always has. The Turn's opener is the tag inside a button that takes the lit state: the button's box is reset, so
+ * nothing changes at rest, and its fill, which is a plain box under the tag, is what the keys and the pointer light.
+ */
+.kb-hud-class.kb-glass-tag,
+.kb-hud-hidden.kb-glass-tag {
+  /* The tag stands as tall as the row's other parts (the Secret line's 24px at 100% text): a solid 20px line, a pixel of room above and below it and the tag's border, one edge on each side. */
+  padding: 1px var(--kb-glass-space-xs);
+  line-height: var(--kb-glass-leading-solid);
 }
 
-/* As a button (the Turn's opener) it is the same tag: the button's own box is reset, so nothing changes at rest; a hover lifts its fill, as a press would. */
-button.kb-hud-class {
+button.kb-hud-turn {
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
   border: 0;
+  background: none;
   font: inherit;
   letter-spacing: inherit;
   text-transform: inherit;
   cursor: pointer;
-}
-
-button.kb-hud-class:hover {
-  background: color-mix(in srgb, var(--kb-hud-class-fill) 80%, var(--kb-glass-text-hi));
-}
-
-button.kb-hud-class:focus-visible {
-  outline: 3px solid var(--kb-glass-text-hi);
-  outline-offset: 3px;
-}
-
-.kb-hud-hidden {
-  display: inline-block;
-  padding: 0 var(--kb-glass-space-xs);
-  border: 1px solid currentColor;
-  color: var(--kb-glass-text-2);
-  font-size: var(--kb-glass-type-label-size);
-  font-weight: var(--kb-glass-weight-strong);
-  letter-spacing: var(--kb-glass-tracking-label);
-  text-transform: uppercase;
 }
 
 .kb-hud-secret {
@@ -859,11 +841,6 @@ button.kb-hud-secret {
 
 button.kb-hud-secret:hover {
   color: var(--kb-glass-text);
-}
-
-button.kb-hud-secret:focus-visible {
-  outline: 3px solid var(--kb-glass-text-hi);
-  outline-offset: 3px;
 }
 
 /* The Reveal's done line, in the plate under the class line; empty, it takes no room. */
@@ -907,7 +884,7 @@ button.kb-hud-secret:focus-visible {
   text-transform: none;
   color: var(--kb-glass-text);
   background: var(--kb-glass-field);
-  border: 1px solid var(--kb-glass-neon);
+  border: var(--kb-glass-line-edge) solid var(--kb-glass-neon);
   border-radius: 0;
   padding: 0 var(--kb-glass-space-xs);
 }
@@ -944,13 +921,9 @@ button.kb-hud-secret:focus-visible {
 }
 
 /*
- * The orbs stand on the tab's smoke, with no plate of their own, as the board draws them; focused,
- * they take the soft plate, so the ring is read against a ground of the link's own and not against
- * whatever smoke drifts under it.
+ * The orbs stand on the tab's smoke, with no plate of their own, as the board draws them. The link is a lit gold plate (`.kb-glass-lit`, data-kb-tone="ready",
+ * Hud.tsx): under the pointer or the keys it takes the gold fill, and the words on it take the lit ink (`--kb-glass-lit-ink`) in place of the colors they have at rest.
  */
-.kb-hud-orbs:focus-visible {
-  background: var(--kb-glass-panel-soft);
-}
 
 .kb-hud-orbs .kb-orbs {
   --kb-orb-size: 56px;
@@ -972,7 +945,7 @@ button.kb-hud-secret:focus-visible {
 .kb-hud-orbs .kb-orbs-figure {
   font-size: var(--kb-glass-type-heading-size);
   line-height: var(--kb-glass-leading-solid);
-  text-shadow: 0 0 20px color-mix(in srgb, var(--kb-glass-ready) 50%, transparent);
+  color: var(--kb-glass-lit-ink, var(--kb-glass-text-hi));
 }
 
 .kb-hud-orbs .kb-orbs-cap,
@@ -983,12 +956,22 @@ button.kb-hud-secret:focus-visible {
   line-height: normal;
 }
 
+.kb-hud-orbs .kb-orbs-cap {
+  color: var(--kb-glass-lit-ink, var(--kb-glass-text-2));
+}
+
+.kb-hud-orbs .kb-orbs-pending,
+.kb-hud-orbs .kb-orbs-over,
+.kb-hud-orbs .kb-orbs-way {
+  color: var(--kb-glass-lit-ink, var(--kb-glass-estimate));
+}
+
 .kb-hud-orbs .kb-orbs-pending,
 .kb-hud-orbs .kb-orbs-over {
   margin-left: auto;
   padding: 0 var(--kb-glass-space-xs);
   text-transform: uppercase;
-  border: 1px dashed color-mix(in srgb, var(--kb-glass-estimate) 70%, transparent);
+  border: var(--kb-glass-line-edge) dashed currentColor;
 }
 
 /* ---- the clock, over Menu and the hand ---- */
@@ -1049,7 +1032,6 @@ button.kb-hud-secret:focus-visible {
   font-weight: var(--kb-glass-weight-strong);
   line-height: var(--kb-glass-leading-solid);
   color: var(--kb-glass-pale);
-  text-shadow: 0 0 16px color-mix(in srgb, var(--kb-glass-neon) 70%, transparent);
 }
 
 .kb-hud-actions {
@@ -1078,7 +1060,7 @@ button.kb-hud-secret:focus-visible {
   text-decoration: none;
   /* Solid, so its word and count stand on an opaque fill however the smoke is drawn. */
   background: var(--kb-glass-ground);
-  border: 1px solid var(--kb-glass-ready);
+  border: var(--kb-glass-line-edge) solid var(--kb-glass-ready);
 }
 
 .kb-hud-alerts-word {
@@ -1089,7 +1071,7 @@ button.kb-hud-secret:focus-visible {
 }
 
 .kb-hud-bell {
-  color: var(--kb-glass-ready);
+  color: var(--kb-glass-lit-ink, var(--kb-glass-ready));
 }
 
 .kb-hud-alerts-count {
@@ -1112,11 +1094,6 @@ button.kb-hud-secret:focus-visible {
  */
 :where(:root[data-kb-layout='phone']) .kb-hud:has(.kb-hud-hand[data-kb-armed]) .kb-hud-alerts {
   display: none;
-}
-
-.kb-hud-alerts:focus-visible {
-  outline: 3px solid var(--kb-glass-text-hi);
-  outline-offset: 3px;
 }
 
 /* The mask's name's widest word set in the picker's face, unseen, so the HUD can size the drawn name to the picker's room (Hud.tsx). It has no size here: Hud.tsx draws the probe only when the board is not wide, so its size exists only on the phone, below. */
@@ -1158,19 +1135,12 @@ button.kb-hud-secret:focus-visible {
   text-transform: uppercase;
 }
 
-/* The HUD's art buttons answer a pointer by brightening. */
-.kb-hud-menu:hover,
-.kb-hud-hand:hover,
-.kb-hud-alerts:hover {
-  filter: brightness(1.18);
-}
-
+/* The HUD's buttons answer a pointer, the keys and a press by the lit state (`.kb-glass-lit`, Hud.tsx): a rule of the lit state, not the light, so nothing in the bar follows the pointer. */
 .kb-hud-menu {
   width: 210px;
   color: var(--kb-glass-text);
-  background: var(--kb-glass-panel-strong);
-  border: 1px solid var(--kb-glass-neon);
-  box-shadow: 0 0 18px color-mix(in srgb, var(--kb-glass-neon) 50%, transparent);
+  background: var(--kb-glass-pane-solid);
+  border: var(--kb-glass-line-edge) solid var(--kb-glass-neon);
 }
 
 /* Menu's key cap: the key for the eye; for a screen reader it is the button's aria-keyshortcuts. */
@@ -1181,16 +1151,17 @@ button.kb-hud-secret:focus-visible {
   font-weight: var(--kb-glass-weight-strong);
   line-height: var(--kb-glass-leading-snug);
   letter-spacing: var(--kb-glass-tracking-open);
-  color: var(--kb-glass-pale);
-  border: 1px solid var(--kb-glass-pale);
+  color: var(--kb-glass-lit-ink, var(--kb-glass-pale));
+  border: var(--kb-glass-line-edge) solid currentColor;
 }
 
+/* A spend: the Salty fill at rest, which is true of it before the pointer comes (the lit state brightens it, parts.css). It has no border, so the lit fill is its own box. */
 .kb-hud-hand {
+  --kb-control-border: 0px;
   width: 170px;
   color: var(--kb-glass-ink-salty);
   background: var(--kb-glass-salty);
   border: 0;
-  box-shadow: 0 0 24px color-mix(in srgb, var(--kb-glass-salty) 60%, transparent);
 }
 
 /*
@@ -1198,8 +1169,9 @@ button.kb-hud-secret:focus-visible {
  * scale: the face's content area is taller than its em, so a line of 1em let the band run past the
  * fill; at 1.3em it sits inside with room to spare.
  */
+/* A pixel above and below: with the hand lit, the ink's band at 125% text on the scaled layout stood a sub-pixel outside the chip's box (e2e/glass-text.spec.ts). */
 .kb-hud-hand-count {
-  padding: 0 var(--kb-glass-space-xs);
+  padding: 1px var(--kb-glass-space-xs);
   font-size: var(--kb-glass-type-read-size);
   line-height: var(--kb-glass-leading-snug);
   color: var(--kb-glass-salty-text);
@@ -1229,7 +1201,7 @@ button.kb-hud-secret:focus-visible {
  * strong one, at least as solid as the calm.
  */
 .kb-hud-make::after {
-  background: var(--kb-glass-panel-strong);
+  background: var(--kb-glass-pane-solid);
 }
 
 /*
@@ -1263,8 +1235,7 @@ button.kb-hud-secret:focus-visible {
   width: 5.25rem;
   height: 5.25rem;
   box-sizing: border-box;
-  border: 2px solid var(--kb-glass-neon);
-  box-shadow: 0 0 16px color-mix(in srgb, var(--kb-glass-neon) 60%, transparent);
+  border: var(--kb-glass-line-frame) solid var(--kb-glass-neon);
   background: var(--kb-glass-field-2);
   /* The headline role (the display face's own weight with it): 52px at 100% text, where board 17 draws the mark at 54 in its 84px box. */
   font: var(--kb-glass-type-headline);
@@ -1286,7 +1257,6 @@ button.kb-hud-secret:focus-visible {
   line-height: var(--kb-glass-leading-solid);
   letter-spacing: var(--kb-glass-tracking-tight);
   color: var(--kb-glass-text);
-  text-shadow: 0 0 18px color-mix(in srgb, var(--kb-glass-neon) 55%, transparent);
   overflow-wrap: anywhere;
 }
 
@@ -1323,8 +1293,8 @@ button.kb-hud-secret:focus-visible {
   height: 3rem;
   box-sizing: border-box;
   border-radius: 50%;
-  border: 1px dashed color-mix(in srgb, var(--kb-glass-text) 45%, transparent);
-  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--kb-glass-text) 12%, transparent), var(--kb-glass-field-2));
+  border: var(--kb-glass-line-edge) dashed var(--kb-glass-edge-hi);
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--kb-glass-text) var(--kb-glass-strength-soft), transparent), var(--kb-glass-field-2));
 }
 
 .kb-hud-aura-line {
@@ -1362,7 +1332,6 @@ button.kb-hud-secret:focus-visible {
 :where(:root[data-kb-layout='phone']) .kb-hud-door-mark {
   width: 44px;
   height: 44px;
-  box-shadow: 0 0 12px color-mix(in srgb, var(--kb-glass-neon) 60%, transparent);
   font-size: var(--kb-glass-type-subhead-size);
 }
 
@@ -1442,11 +1411,13 @@ button.kb-hud-secret:focus-visible {
  * row, one line saying what the card in view does and the Vending Machine link. Its type is the
  * phone's, so every rule for it is under the Phone board's mark.
  */
-.kb-hand-drawer[hidden] {
+/* Beats the drawer's own `display: grid` below, which the pane's class lifts above the attribute's rule. */
+.kb-hand-drawer.kb-glass-pane[hidden] {
   display: none;
 }
 
-:where(:root:not([data-kb-layout='phone'])) .kb-hand-drawer {
+/* The drawer is a Pane (Hud.tsx): its two rules read the pane's `position: relative` with one more class, so the stylesheets' order never decides. */
+:where(:root:not([data-kb-layout='phone'])) .kb-hand-drawer.kb-glass-pane {
   position: fixed;
   left: 0;
   right: 0;
@@ -1465,6 +1436,8 @@ button.kb-hud-secret:focus-visible {
   pointer-events: none;
 }
 
+:where(:root:not([data-kb-layout='phone'])) .kb-hand-drawer > .kb-glass-pane-face,
+:where(:root:not([data-kb-layout='phone'])) .kb-hand-drawer > .kb-glass-pane-edge,
 :where(:root:not([data-kb-layout='phone'])) .kb-hand-drawer > .kb-smoke,
 :where(:root:not([data-kb-layout='phone'])) .kb-hand-bar,
 :where(:root:not([data-kb-layout='phone'])) .kb-hand-says,
@@ -1616,7 +1589,7 @@ button.kb-hud-secret:focus-visible {
 
 /*
  * The armed card's floating tag, "Armed · pick a post", up and to the left of its corner as the Main
- * board draws it: a skewed plate on the ground with the salty border and glow, its words upright.
+ * board draws it: a skewed plate on the ground with the salty border, its words upright.
  * It is for the eye; the card's name says the same, and the status in the Frame says it aloud.
  */
 .kb-hand-armed {
@@ -1627,8 +1600,7 @@ button.kb-hud-secret:focus-visible {
   top: -38px;
   padding: var(--kb-glass-space-3xs) var(--kb-glass-space-s);
   background: var(--kb-glass-ground);
-  border: 1px solid var(--kb-glass-salty);
-  box-shadow: 0 0 14px color-mix(in srgb, var(--kb-glass-salty) 60%, transparent);
+  border: var(--kb-glass-line-edge) solid var(--kb-glass-salty);
   font-size: var(--kb-glass-type-label-size);
   font-style: italic;
   font-weight: var(--kb-glass-weight-strong);
@@ -1640,7 +1612,7 @@ button.kb-hud-secret:focus-visible {
   pointer-events: none;
 }
 
-:where(:root:not([data-kb-layout='phone'])) .kb-hand-empty {
+:where(:root:not([data-kb-layout='phone'])) .kb-hand-empty.kb-glass-pane {
   position: absolute;
   right: var(--kb-hud-pad-right);
   bottom: calc(13.25rem + 12px);
@@ -1650,8 +1622,6 @@ button.kb-hud-secret:focus-visible {
   padding: var(--kb-glass-space-s) var(--kb-glass-space-m);
   line-height: var(--kb-glass-leading-open);
   pointer-events: auto;
-  background: var(--kb-glass-sheet);
-  border: 1px solid var(--kb-glass-neon);
 }
 
 /* How many of a kind the hand holds, over the last face drawn of it. */
@@ -1670,7 +1640,7 @@ button.kb-hud-secret:focus-visible {
 
 /* ---- the Phone board's sheet ---- */
 
-:where(:root[data-kb-layout='phone']) .kb-hand-drawer {
+:where(:root[data-kb-layout='phone']) .kb-hand-drawer.kb-glass-pane {
   position: fixed;
   left: 0;
   right: 0;
@@ -1682,8 +1652,13 @@ button.kb-hud-secret:focus-visible {
   height: auto;
   max-height: calc(100dvh - var(--kb-hud-measured, 124px) - 48px);
   overflow: auto;
-  border-top: 1.5px solid var(--kb-glass-pale);
-  box-shadow: 0 -2px 18px color-mix(in srgb, var(--kb-glass-neon) 60%, transparent);
+  /* The sheet's top edge, where the phone has no seam (the glass screens plan, Task 8): the edge's light and its weight, no glow. */
+  border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-hi);
+}
+
+/* The pane's own ring would draw a second edge round a sheet that is the window's whole width; its face, which the light touches, stays. */
+:where(:root[data-kb-layout='phone']) .kb-hand-drawer > .kb-glass-pane-edge {
+  display: none;
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hand-bar {
@@ -1712,19 +1687,14 @@ button.kb-hud-secret:focus-visible {
   color: var(--kb-glass-salty-text);
 }
 
-.kb-hand-close {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+/* A GlassButton (Hand.tsx), a square at the sheet's 48px: the face and the lit state are the button's. */
+.kb-hand-close.kb-glass-button {
   width: 48px;
+  min-width: 0;
   height: 48px;
+  min-height: 0;
   margin-left: auto;
   padding: 0;
-  color: var(--kb-glass-text);
-  background: color-mix(in srgb, var(--kb-glass-text-hi) 6%, transparent);
-  border: 1px solid color-mix(in srgb, var(--kb-glass-pale) 60%, transparent);
-  border-radius: 0;
-  cursor: pointer;
 }
 
 .kb-hand-close svg {
@@ -1833,8 +1803,8 @@ button.kb-hud-secret:focus-visible {
 :where(:root[data-kb-layout='phone']) .kb-hud-glass {
   box-sizing: border-box;
   min-height: 124px;
-  border-top: 1.5px solid var(--kb-glass-pale);
-  box-shadow: 0 -2px 18px color-mix(in srgb, var(--kb-glass-neon) 60%, transparent);
+  /* The phone's top edge, where it has no seam (the glass screens plan, Task 8): the edge's light and its weight, no glow. */
+  border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-hi);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hud-ground {
@@ -1925,7 +1895,6 @@ button.kb-hud-secret:focus-visible {
   /* 44px at 100% text, and it grows with the text (rem) so the placeholder's letter, which does, stays inside its border. */
   width: 2.75rem;
   height: 2.75rem;
-  box-shadow: 0 0 12px color-mix(in srgb, var(--kb-glass-neon) 60%, transparent);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hud-swap {
@@ -1967,7 +1936,7 @@ button.kb-hud-secret:focus-visible {
   text-transform: uppercase;
   background: transparent;
   border: 0;
-  border-bottom: 1px solid var(--kb-glass-neon);
+  border-bottom: var(--kb-glass-line-edge) solid var(--kb-glass-neon);
   /*
    * The name is drawn over the picker by .kb-hud-picked, which wraps it and sizes it to fit where a native picker clips it to its box (and
    * draws its own arrow over the last letter), so the picker's own text and arrow are clear. It stays the control: it takes the press, the
@@ -2048,13 +2017,11 @@ button.kb-hud-secret:focus-visible {
 
 :where(:root[data-kb-layout='phone']) .kb-hud-menu {
   grid-column: 4;
-  box-shadow: 0 0 12px color-mix(in srgb, var(--kb-glass-neon) 50%, transparent);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hud-hand {
   grid-column: 5;
   gap: 0.25em;
-  box-shadow: 0 0 18px color-mix(in srgb, var(--kb-glass-salty) 70%, transparent);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hud-menu > span,
@@ -2076,7 +2043,6 @@ button.kb-hud-secret:focus-visible {
   width: 52px;
   height: 48px;
   gap: 0;
-  box-shadow: 0 0 14px color-mix(in srgb, var(--kb-glass-ready) 45%, transparent);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hud-alerts .kb-hud-alerts-word {
@@ -2253,14 +2219,18 @@ button.kb-hud-secret:focus-visible {
   overflow-wrap: anywhere;
 }
 
-/* The HUD's links answer a pointer: the avatar lights its edge and glow, and the orbs take the soft plate they take focused (e2e/glass-hover.spec.ts). */
-.kb-hud-avatar:hover {
-  border-color: var(--kb-glass-text-hi);
-  box-shadow: 0 0 28px color-mix(in srgb, var(--kb-glass-neon) 90%, transparent);
-}
+/*
+ * The HUD's links answer a pointer (e2e/glass-hover.spec.ts): the avatar's frame turns the brightest text color and the name beside it with it, and the orbs
+ * are a lit plate (Hud.tsx), which the lit state draws. Hover only where the device hovers, as the lit state's is.
+ */
+@media (hover: hover) {
+  .kb-hud-avatar:hover {
+    border-color: var(--kb-glass-text-hi);
+  }
 
-.kb-hud-orbs:hover {
-  background: var(--kb-glass-panel-soft);
+  .kb-hud-plate-in:has(> .kb-hud-avatar:hover) .kb-hud-name {
+    color: var(--kb-glass-text-hi);
+  }
 }
 
 /*
@@ -2287,7 +2257,7 @@ button.kb-hud-secret:focus-visible {
   inset: 0;
   justify-content: center;
   color: var(--kb-glass-text-hi);
-  background: color-mix(in srgb, var(--kb-glass-ground) 70%, transparent);
+  background: color-mix(in srgb, var(--kb-glass-ground) var(--kb-glass-strength-dense), transparent);
 }
 
 .kb-hud-avatar > .kb-hud-wait > .kb-spinner {
@@ -2303,7 +2273,7 @@ button.kb-hud-secret:focus-visible {
   position: absolute;
   top: 0;
   right: 0;
-  color: var(--kb-glass-text-hi);
+  color: var(--kb-glass-lit-ink, var(--kb-glass-text-hi));
 }
 
 .kb-hud-menu[data-kb-pending],
@@ -2373,11 +2343,6 @@ button.kb-hud-secret:focus-visible {
   cursor: pointer;
 }
 
-.kb-hand-pack-button:focus-visible {
-  outline: 3px solid var(--kb-glass-neon);
-  outline-offset: 3px;
-}
-
 /* A refusal is the player's to read on either board: the Main board hides the sheet's line, so a refusal stands in its place, over the cards. */
 :where(:root:not([data-kb-layout='phone'])) .kb-hand-says[data-kb-refusal] {
   display: block;
@@ -2389,8 +2354,8 @@ button.kb-hud-secret:focus-visible {
   font-size: var(--kb-glass-type-body-size);
   font-weight: var(--kb-glass-weight-regular);
   color: var(--kb-glass-text);
-  background: var(--kb-glass-panel-strong);
-  border: 1px solid var(--kb-glass-salty-text);
+  background: var(--kb-glass-pane-solid);
+  border: var(--kb-glass-line-edge) solid var(--kb-glass-salty-text);
 }
 
 .kb-hud-hand {
@@ -2407,5 +2372,5 @@ button.kb-hud-secret:focus-visible {
   height: 12px;
   border-radius: 50%;
   background: var(--kb-glass-neon);
-  box-shadow: 0 0 0 2px var(--kb-glass-ink-neon);
+  box-shadow: 0 0 0 var(--kb-glass-line-frame) var(--kb-glass-ink-neon);
 }

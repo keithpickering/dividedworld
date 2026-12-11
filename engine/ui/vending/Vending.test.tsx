@@ -77,6 +77,15 @@ describe('the machine as the Vending board draws it', () => {
     expect(screen.getByText('4 slots empty')).toBeInTheDocument();
   });
 
+  test('draws no sheen: the skewed rectangle on the front is gone, and no stylesheet draws one (the owner, 2026-12-11)', async () => {
+    open(seeded(562));
+    await screen.findByRole('button', { name: 'Buy Stick Around, 1.00 orb, common Cast' });
+    expect(document.querySelector('.kb-vending-sheen')).toBeNull();
+    for (const path of ['engine/ui/vending/vending.css', 'instances/divided-world/ui/vending/vending.css']) {
+      expect(readFileSync(path, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/kb-vending-sheen/u);
+    }
+  });
+
   test('a price an admin has tuned is the one the slot, the display and the button say, and the purchase pays it', async () => {
     const fake = seeded(562);
     fake.seed.slot({ card: 'whoops' }, { price: 250 });

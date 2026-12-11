@@ -95,7 +95,8 @@ const manifest: BoardManifest = {
     { id: 'hud', role: 'region', name: 'Game HUD', type: false },
     { id: 'hud-name', role: 'text', name: 'Pipewrench', within: 'hud' },
     /* Weights: the board's 700 is the `strong` weight, 800, in the glass's text (the weight scale), and the tracking is the `label` step (0.09em, 1.8px at 20px where the board draws 1.5px; within the match's 0.5px): the weight and tracking scales' mapping of the board's literals (docs/plans/2026-12-03-glass-language-design.md section 10). */
-    { id: 'hud-class', role: 'text', name: 'Heel', within: 'hud', buildType: { weight: 800 } },
+    /* The class tag is a Tag now (the glass screens plan, Task 8; the glass language design, section 9): the words are the upright span inside the skewed tag, so the landmark is the words' box and not the skewed tag's, which was 61.8px wide where the words are 43.2px: 13.1px in from the tag's left (its 8px padding and the lean) and 18.6px narrower. */
+    { id: 'hud-class', role: 'text', name: 'Heel', within: 'hud', buildShift: { x: 13.1, width: -18.6 }, buildType: { weight: 800 } },
     { id: 'hud-secret', role: 'text', name: 'Only you see this', buildName: 'Secret', within: 'hud', buildShift: { width: -93.2 }, buildType: { weight: 800 } }, // #1147: the HUD's class badge says "Secret" (the owner, 2026-11-26), 84.4px where the board's "Only you see this" is 182.4; 4.8px wider than it was by the `strong` weight and the `label` tracking (the weight and tracking scales, docs/plans/2026-12-03-glass-language-design.md section 10)
     { id: 'hud-swap', role: 'combobox', name: 'Swap mask', within: 'hud' },
     /* The wallet's name is web Task 3's (section 3, the fifth departure). */

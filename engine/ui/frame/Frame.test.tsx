@@ -205,7 +205,7 @@ describe('the toolbar\'s stacking, read from the stylesheets', () => {
   });
 
   test('the toolbar is under the hand\'s layers: the backdrop, the peek and the drawer on both boards', () => {
-    for (const selector of ['.kb-hand-backdrop', '.kb-hand-peek', ':where(:root:not([data-kb-layout=\'phone\'])) .kb-hand-drawer', ':where(:root[data-kb-layout=\'phone\']) .kb-hand-drawer']) {
+    for (const selector of ['.kb-hand-backdrop', '.kb-hand-peek', ':where(:root:not([data-kb-layout=\'phone\'])) .kb-hand-drawer.kb-glass-pane', ':where(:root[data-kb-layout=\'phone\']) .kb-hand-drawer.kb-glass-pane']) {
       expect(tb(), selector).toBeLessThan(zOf(frame, selector));
     }
   });
@@ -1074,6 +1074,9 @@ describe('the HUD\'s hidden mark', () => {
     const tag = await screen.findByText('Hidden', { selector: '.kb-hud-hidden [aria-hidden]' });
     expect(tag.closest('.kb-hud-class-line')).not.toBeNull();
     expect(tag).toHaveAttribute('aria-hidden', 'true');
+    /* A Tag (the glass screens plan, Task 8): the outline tone, skewed as a tag, its words upright. */
+    expect(tag.closest('.kb-hud-hidden')).toHaveClass('kb-glass-tag', 'kb-glass-skew-tag');
+    expect(tag.closest('.kb-hud-hidden')).toHaveAttribute('data-kb-tone', 'outline');
     expect(screen.getByText('hidden from online lists')).toBeInTheDocument();
     cleanup();
     setup(true, [mine('a', 'Pipewrench')]);
@@ -1101,6 +1104,21 @@ describe('the HUD\'s Alerts button and the toasts (the alerts plan, Task 10)', (
     expect(link).toHaveAccessibleName('Alerts');
     expect(link).toHaveAttribute('href', '/alerts');
     expect(link.querySelector('.kb-hud-alerts-count')).toBeNull();
+  });
+
+  test('Alerts, Menu and Hand take the lit state, Hand as a spend filled at rest, and the orbs link as the ready tone (the glass screens plan, Task 8)', async () => {
+    setup();
+    const link = await alertsLink();
+    expect(link).toHaveClass('kb-glass-lit');
+    expect(link).not.toHaveAttribute('data-kb-tone');
+    const bar = await hud();
+    expect(within(bar).getByRole('button', { name: 'Menu' })).toHaveClass('kb-glass-lit');
+    const hand = within(bar).getByRole('button', { name: /^Hand, / });
+    expect(hand).toHaveClass('kb-glass-lit');
+    expect(hand).toHaveAttribute('data-kb-tone', 'salty');
+    const orbs = await within(bar).findByRole('link', { name: /^My log/ });
+    expect(orbs).toHaveClass('kb-glass-lit');
+    expect(orbs).toHaveAttribute('data-kb-tone', 'ready');
   });
 
   test('on the Main board it sits with the clock, over Hand, and Menu and Hand are where they were', async () => {
@@ -1408,7 +1426,14 @@ describe('the HUD opens the Reveal, and says when a class is public', () => {
     await onThread(w);
     /* The class tag is the Turn's opener: its name starts with the class it shows, and no separate Turn button stands in the HUD. */
     const opener = await screen.findByRole('button', { name: 'Face: Turn Pipewrench' });
-    expect(opener).toHaveClass('kb-hud-class');
+    /* The tag is a Tag inside the button, and the button takes the lit state (the glass screens plan, Task 8). */
+    expect(opener).toHaveClass('kb-hud-turn', 'kb-glass-lit-host');
+    expect(opener).not.toHaveClass('kb-glass-skew-tag', 'kb-glass-lit');
+    const inside = opener.querySelector('.kb-glass-tag');
+    expect(inside).toHaveClass('kb-hud-class', 'kb-glass-skew-tag', 'kb-glass-lit');
+    expect(inside).toHaveAttribute('data-kb-tone', 'class');
+    /* The tag wears the class's own colors, by the class's key (the instance writes them), not a blank chip. */
+    expect(inside!.getAttribute('style')).toContain('--kb-glass-class-face-fill');
     expect(opener).toHaveTextContent(/^Face$/u);
     expect(screen.queryByRole('button', { name: 'Turn Pipewrench' })).toBeNull();
     await userEvent.click(opener);
@@ -1423,7 +1448,11 @@ describe('the HUD opens the Reveal, and says when a class is public', () => {
     /* A Turn waiting, announced or not, is My characters' to show: the opener is gone from the HUD. */
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Face: Turn Pipewrench' })).toBeNull());
     /* The tag stays, as a plain tag. */
-    expect(screen.getByText('Face', { selector: 'span.kb-hud-class' })).toBeInTheDocument();
+    const plain = screen.getByText('Face', { selector: '.kb-hud-class > .kb-glass-upright' }).closest('.kb-glass-tag')!;
+    expect(plain).toHaveAttribute('data-kb-tone', 'class');
+    expect(plain.getAttribute('style')).toContain('--kb-glass-class-face-fill');
+    expect(plain.closest('button')).toBeNull();
+    expect(plain).not.toHaveClass('kb-glass-lit');
     /* The opener unmounted with the Turn: focus is on the HUD's mask picker, a persistent control, not on the body and not on the status line (a live region that empties). */
     const picker = await screen.findByRole('combobox', { name: 'Swap mask' });
     await waitFor(() => expect(document.activeElement).toBe(picker));
