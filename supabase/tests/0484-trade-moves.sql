@@ -380,20 +380,20 @@ begin
   insert into trade_offers (account, posted_at, ends_at) select bob, now() - interval '5 days', now() + interval '2 days' from generate_series(1, 3000);
   insert into trade_open (offer, account, ends_at) select t.id, t.account, t.ends_at from trade_offers t where t.account = bob;
   analyze trade_offers; analyze trade_ends; analyze trade_open;
-  -- The sweep's query as expire_trade_offers runs it.
-  select string_agg(l, E'\n') into plan from pg_temp.explain_lines($q$select o.id from trade_open t join trade_offers o on o.id = t.offer where t.ends_at <= now() order by t.ends_at, t.offer limit 500 for update of o skip locked$q$) l;
-  if plan like '%Seq Scan on trade_offers%' or plan not like '%trade_open%' then raise exception E'the sweep reads the history:\n%', plan; end if;
-  if plan like '%Seq Scan on trade_open%' then raise exception E'the sweep scans the whole open set:\n%', plan; end if;
-  select string_agg(l, E'\n') into plan from pg_temp.explain_lines(format($q$select count(*) from trade_open o where o.account = %L and o.ends_at > now()$q$, ann)) l;
-  if plan like '%Seq Scan%' or plan not like '%trade_open%' then raise exception E'the cap counts by a scan:\n%', plan; end if;
-  -- The plans above are of the queries as written here; these hold that the functions run those queries.
-  if not exists (select 1 from pg_proc p where p.proname = 'expire_trade_offers' and p.prosrc like '%from trade_open x join trade_offers t on t.id = x.offer where x.ends_at <= now() order by x.ends_at, x.offer limit 500 for update of t skip locked%') then
-    raise exception 'expire_trade_offers does not read the open set by its time';
-  end if;
-  if not exists (select 1 from pg_proc p where p.proname = 'post_offer' and p.prosrc like '%from trade_open o where o.account = post_offer.who and o.ends_at > now()%') then
-    raise exception 'post_offer does not count the open set by account';
-  end if;
+  -- The effect, read from this transaction's own statistics: the sweep (one offer due, 3600 open offers, 3000 ended) and a post refused at the cap, which counts the account's open offers, read no history by a scan,
+  -- and fetch far fewer rows of trade_offers and trade_ends than the history holds.
+  perform pg_stat_force_next_flush();
+  create temp table tmv_before on commit drop as select relname, seq_scan, seq_tup_read, coalesce(idx_tup_fetch, 0) as idx from pg_stat_xact_user_tables where relname in ('trade_offers', 'trade_ends');
   if expire_trade_offers() is distinct from 1 then raise exception 'the sweep did not end the one offer that is due'; end if;
+  begin
+    perform post_offer(ann, '[{"item": "card", "card": "splat", "n": 1}]', '[{"exact": {"item": "card", "card": "sweetie"}, "n": 1}]');
+    raise exception 'a post over the cap was let through';
+  exception when sqlstate '22023' then null;
+  end;
+  for plan in select format('%s: %s seq scans, %s seq tuples, %s index tuples', a.relname, a.seq_scan - b.seq_scan, a.seq_tup_read - b.seq_tup_read, a.idx_tup_fetch - b.idx)
+    from tmv_before b join (select relname, seq_scan, seq_tup_read, coalesce(idx_tup_fetch, 0) as idx_tup_fetch from pg_stat_xact_user_tables where relname in ('trade_offers', 'trade_ends')) a using (relname)
+    where a.seq_scan > b.seq_scan or a.seq_tup_read > b.seq_tup_read or a.idx_tup_fetch - b.idx > 200
+  loop raise exception 'the sweep or the cap read the history: %', plan; end loop;
 end $$;
 
 -- ---- 5. A card that leaves the game closes the offers that name it ----
