@@ -94,14 +94,23 @@ class FakeObserver {
   disconnect() { this.entry.seen.clear(); }
   takeRecords() { return []; }
 }
-/** The post comes into view with `ratio` of it showing (0 is out of view): the loop's observer hears it, not the burst point's. */
+/** The loop's observer watches the post's canvas; the burst's is the engine's shared framed watch (no options), which watches the content area. */
+const isLoop = (el: Element) => el instanceof HTMLCanvasElement;
+const isArea = (el: Element) => !isLoop(el) && !el.classList.contains('dw-glitter-origin');
+const burstWatch = () => observers.filter((o) => [...o.seen].some(isArea));
+/** The post comes into view with `ratio` of it showing (0 is out of view): the loop's observer hears it, not the burst's. */
 const see = (ratio: number) => act(() => {
-  for (const o of observers) if (!o.opts?.rootMargin) for (const el of o.seen) o.cb([{ target: el, isIntersecting: ratio > 0, intersectionRatio: ratio } as IntersectionObserverEntry], o as unknown as IntersectionObserver);
+  for (const o of observers) for (const el of o.seen) if (isLoop(el)) o.cb([{ target: el, isIntersecting: ratio > 0, intersectionRatio: ratio } as unknown as IntersectionObserverEntry], o as unknown as IntersectionObserver);
 });
-/** The burst point comes into the middle of the view (`true`) or leaves it: only the burst's own observer hears it. */
+/* Where the content area and the burst point stand in the window, in px from its top: the fake's rects, which the framed watch measures against the clear view. */
+let areaTop = 0;
+let spotTop = 10;
+/** Everything the burst watches, except the loop's canvas, is in the window (`true`) or out of it, as the engine's shared watch hears it; the rects it then measures stand as `areaTop` and `spotTop` say. */
 const aim = (on: boolean) => act(() => {
-  for (const o of observers) if (o.opts?.rootMargin) for (const el of o.seen) o.cb([{ target: el, isIntersecting: on, intersectionRatio: on ? 1 : 0 } as IntersectionObserverEntry], o as unknown as IntersectionObserver);
+  for (const o of observers) for (const el of o.seen) if (!isLoop(el)) o.cb([{ target: el, isIntersecting: on, intersectionRatio: on ? 1 : 0 } as unknown as IntersectionObserverEntry], o as unknown as IntersectionObserver);
 });
+/** The page scrolls: the engine's page listener asks for a frame, and the frame measures. */
+const scrolled = (at: number) => { act(() => { window.dispatchEvent(new Event('scroll')); flush(at); }); };
 /** The post in view and its burst point held in the middle long enough: the burst fires on the frames from `from`. */
 const fire = (from = 0) => { see(1); aim(true); frames(22, from); };
 let resizes: { cb: () => void; watching: Set<Element> }[] = [];
@@ -117,18 +126,21 @@ let size = { w: 300, h: 120 };
 /* A canvas context that takes any call, so the engine's real drawing runs. */
 const gradient = { addColorStop: () => {} };
 const ctx = new Proxy({} as Record<string, unknown>, {
-  get: (t, k: string) => (k in t ? t[k] : k.startsWith('create') ? () => gradient : () => {}),
+  get: (t, k: string) => (k in t ? t[k] : typeof k === 'string' && k.startsWith('create') ? () => gradient : () => {}),
   set: (t, k: string, v) => { t[k] = v; return true; },
 });
 
 beforeEach(() => {
-  queue = new Map(); nextId = 1; observers = []; resizes = []; size = { w: 300, h: 120 };
+  queue = new Map(); nextId = 1; observers = []; resizes = []; size = { w: 300, h: 120 }; areaTop = 0; spotTop = 10;
   vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { const id = nextId++; queue.set(id, cb); return id; });
   vi.stubGlobal('cancelAnimationFrame', (id: number) => { queue.delete(id); });
   vi.stubGlobal('IntersectionObserver', FakeObserver);
   vi.stubGlobal('ResizeObserver', FakeResize);
   vi.stubGlobal('devicePixelRatio', 1);
-  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(() => ({ x: 0, y: 0, left: 0, top: 0, right: size.w, bottom: size.h, width: size.w, height: size.h, toJSON: () => ({}) }));
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    if (this.classList.contains('dw-glitter-origin')) return { x: 0, y: spotTop, left: 0, top: spotTop, right: 1, bottom: spotTop + 1, width: 1, height: 1, toJSON: () => ({}) };
+    return { x: 0, y: areaTop, left: 0, top: areaTop, right: size.w, bottom: areaTop + size.h, width: size.w, height: size.h, toJSON: () => ({}) };
+  });
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => ctx) as never);
   document.documentElement.setAttribute('data-kb-motion', 'full');
   document.documentElement.removeAttribute('data-kb-mode');
@@ -279,14 +291,15 @@ describe('Glitter Bomb', () => {
     expect(burst.mock.calls.length).toBe(1);
   });
 
-  test('the point the burst watches stands on the burst point, and is watched against the middle of the view', () => {
+  test('the point the burst measures stands on the burst point, and the burst watches the content area', () => {
     render(<GlitterBombEffect {...props()} />);
     see(1); frames(2);
     const spot = box().querySelector<HTMLElement>('.dw-glitter-origin')!;
     const { origin } = lastFlakes();
     expect(spot.style.left).toBe(`${origin.x}px`);
     expect(spot.style.top).toBe(`${origin.y}px`);
-    expect(observers.some((o) => o.opts?.rootMargin === '-20% 0px -20% 0px' && o.seen.has(spot))).toBe(true);
+    expect(burstWatch().length, 'the content area is watched').toBe(1);
+    expect(observers.some((o) => o.seen.has(spot)), 'the spot is measured, not observed').toBe(false);
   });
 
   test('under reduced motion there is no burst: every flake is placed at once, and nothing is drawn over the words', () => {
@@ -313,7 +326,7 @@ describe('Glitter Bomb', () => {
     expect(drawBurst).not.toHaveBeenCalled();
     expect(flakesModule.burstProbe.inFlight()).toBe(0);
     /* No burst point is watched (the loop's own observer is the only one). */
-    expect(observers.some((o) => o.opts?.rootMargin === '-20% 0px -20% 0px')).toBe(false);
+    expect(burstWatch()).toHaveLength(0);
     /* It still catches the cursor, and the loop draws the lit flakes. */
     expect(spies.clingRegister).toHaveBeenCalled();
     expect(spies.clingRegister.mock.calls.at(-1)![0]).toBe(box().querySelector('.dw-glitter-surface'));
@@ -340,7 +353,7 @@ describe('Glitter Bomb', () => {
     frames(3);
     const f = lastFlakes();
     expect(makeFlakes.mock.calls.at(-1)![0].seed).toMatch(/^g1:p1:[0-9a-z]+$/u);
-    expect(observers.some((o) => o.opts?.rootMargin === '-20% 0px -20% 0px')).toBe(true);
+    expect(burstWatch()).toHaveLength(1);
     expect(burst).not.toHaveBeenCalled();
     aim(true);
     frames(30, 100);
@@ -355,7 +368,7 @@ describe('Glitter Bomb', () => {
     see(1);
     frames(3);
     const f = lastFlakes();
-    expect(observers.some((o) => o.opts?.rootMargin === '-20% 0px -20% 0px')).toBe(true);
+    expect(burstWatch()).toHaveLength(1);
     expect(burst).not.toHaveBeenCalled();
     aim(true);
     frames(30, 100);
@@ -753,9 +766,46 @@ describe('Glitter Bomb holds its band and frees its canvases', () => {
     expect(makeFlakes).not.toHaveBeenCalled();
   });
 
+  test('the burst point in the view and the content area half shown: no burst, however long it waits', () => {
+    render(<GlitterBombEffect {...props()} />);
+    size = { w: 300, h: 200 };
+    areaTop = -100; // 100 of 200 px show
+    spotTop = 10;
+    see(1); aim(true);
+    frames(120);
+    expect(burst).not.toHaveBeenCalled();
+  });
+
+  test('a post taller than the view, its burst point below the view: no burst until that part is scrolled into view, then 300 ms later', () => {
+    render(<GlitterBombEffect {...props()} />);
+    size = { w: 300, h: 2000 };
+    areaTop = 0; // fills the whole view
+    spotTop = 1500;
+    see(1); aim(true);
+    frames(60);
+    expect(burst, 'the area fills the view, the spot is below it').not.toHaveBeenCalled();
+    spotTop = 300;
+    scrolled(1000);
+    frames(18, 1000);
+    expect(burst, 'not before 300 ms').not.toHaveBeenCalled();
+    frames(3, 1288);
+    expect(burst).toHaveBeenCalledTimes(1);
+  });
+
+  test('a short post wholly in view with its burst point in it: the burst goes off 300 ms later', () => {
+    render(<GlitterBombEffect {...props()} />);
+    areaTop = 100;
+    spotTop = 110;
+    see(1); aim(true);
+    frames(18);
+    expect(burst).not.toHaveBeenCalled();
+    frames(3, 288);
+    expect(burst).toHaveBeenCalledTimes(1);
+  });
+
   test('once the burst has fired the burst point\'s watcher is stopped: no more of its callbacks are handled', () => {
     render(<GlitterBombEffect {...props()} />);
-    const mine = observers.find((o) => o.opts?.rootMargin)!;
+    const mine = burstWatch()[0]!;
     expect(mine.seen.size).toBe(1);
     fire();
     expect(burst).toHaveBeenCalledTimes(1);

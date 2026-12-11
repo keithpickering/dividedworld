@@ -11,10 +11,13 @@
  * glints, the few flakes facing the light, which leave it by decision (shine design section 5, issue #340); so
  * nothing here proves a palette's contrast at run time. The accessible path is reduced motion: no burst, every flake placed at once, the light at rest.
  *
- * Until its burst it shows 15% of its flakes. The burst waits for the reader to be looking at the spot it goes off from: a
- * point placed on the burst point (`.dw-glitter-origin`) is watched against the middle of the view (`ORIGIN_ZONE`, watchInView's
- * `rootMargin`), and once it has stayed there `ARM_MS` by the loop's clock the rest fly out of it and land. A scroll that only
- * passes the spot fires nothing. The burst fires once per mount: leaving and coming back shows every flake landed. Out of view the flakes object is released and dropped (it is deterministic, so it is built
+ * Until its burst it shows 15% of its flakes. The burst waits for the reader to be looking at the post and at the spot it goes off
+ * from: the post must be framed (the engine's `framed.ts`: 85% of its content area, or 85% of the clear view for a post taller than
+ * the window, in view) and the burst point (`.dw-glitter-origin`, handed to the watch as its spot) must be in the clear view, both held
+ * `ARM_MS` by the loop's clock; then the rest fly out of it and land. The post is framed so the burst is not spent on a post still
+ * creeping up from under the HUD, where it would go off unseen. The spot is judged as well because the burst is the joke: a post
+ * taller than the window is framed while its burst point is still below the fold, and a burst that went off there would be missed, so
+ * it is by design that it waits until that part is on screen. A scroll that only passes by fires nothing. The burst fires once per mount: leaving and coming back shows every flake landed. Out of view the flakes object is released and dropped (it is deterministic, so it is built
  * again from its seed when the post returns, at ~4,200 flakes a post this is the memory of a long scroll), and so is the cling
  * registration. The surface is `sticky` for cling (a mouse passing over, or a finger slid over it, picks glitter up, which lands loose on a post, the reader's own
  * and never saved or sent; the pointer is over it as the body it covers, since it takes none itself), and unmounting unregisters it and drops the loose glitter.
@@ -71,7 +74,7 @@ import { seeded } from '../seeded.ts';
 import { bodyBox, bodyOf, liftedOver, paintScale, paintShare, placeLayer, sameBox, type BodyBox } from '../../../../engine/ui/cards/body.ts';
 import { bandFor, type Band } from '../../../../engine/ui/shine/band.ts';
 import { burst, cling, dropLoose, drawBurst, drawLoose, landAll, loose, makeFlakes, release, stepBurst, type Flakes } from '../../../../engine/ui/shine/flakes.ts';
-import { watchInView } from '../../../../engine/ui/shine/inView.ts';
+import { watchFramed } from '../../../../engine/ui/cards/framed.ts';
 import { type Light } from '../../../../engine/ui/shine/light.ts';
 import { register, unregister, wake, type Span } from '../../../../engine/ui/shine/loop.ts';
 import './glitter.css';
@@ -84,9 +87,7 @@ export const GLITTER_HOLO = 7;
 export const GLITTER_GLINT = '#ffffff';
 /** CSS px squared per flake. */
 const AREA = 70;
-/** The middle of the view the burst point must be in for the burst to fire (the top and bottom fifths do not count). */
-const ORIGIN_ZONE = '-20% 0px -20% 0px';
-/** How long, by the loop's clock, the burst point must stay there first. */
+/** How long, by the loop's clock, the post must stay framed, with its burst point in the clear view, first. */
 const ARM_MS = 300;
 
 export function GlitterBombEffect({ post, plays, kept, covered, redrawn, children }: EffectProps) {
@@ -124,7 +125,7 @@ export function GlitterBombEffect({ post, plays, kept, covered, redrawn, childre
     const taken = new Set<string>();
     let flakes: Flakes | null = null;
     let unclung: (() => void) | null = null;
-    /* Whether this mount's burst has fired; whether the burst point is in the middle of the view, and since when by the loop's
+    /* Whether this mount's burst has fired; whether the post is framed with the burst point in the clear view, and since when by the loop's
        clock (null until a draw sees it there): all outlive a flakes object. */
     let fired = keptAtMount.current;
     let aimed = false;
@@ -280,7 +281,7 @@ export function GlitterBombEffect({ post, plays, kept, covered, redrawn, childre
       size();
       if (last) paint(last.light, last.t, false);
     };
-    /* The burst's own watch: the burst point in the middle of the view. The loop draws it (it waits for the post to be seen) and
+    /* The burst's own watch: the post framed and the burst point in the clear view. The loop draws it (it waits for the post to be seen) and
        times the wait. It stops once the burst has fired, so a long scroll past the post handles no more of its callbacks. */
     let stopWatch: () => void = () => {};
     const stopWatching = (): void => { stopWatch(); stopWatch = () => {}; };
@@ -293,11 +294,11 @@ export function GlitterBombEffect({ post, plays, kept, covered, redrawn, childre
     setup();
     opened.current = () => { aimedAt = null; wake(el); };
     if (!fired) {
-      stopWatch = watchInView(spot, (showing) => {
-        aimed = showing;
+      stopWatch = watchFramed(bodyOf(el) ?? el, (framed) => {
+        aimed = framed;
         aimedAt = null;
-        if (showing) wake(el);
-      }, { rootMargin: ORIGIN_ZONE });
+        if (framed) wake(el);
+      }, { spot });
     }
 
     /* The board or Brighter effects switched (the player's choices on the root, or the device's color scheme) while nothing was drawing. */
