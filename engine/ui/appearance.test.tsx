@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { applyAppearance, motionReduced, resolveAppearance, smokeLevel, stageEffects, textSize } from './appearance.ts';
+import { addressPreference, applyAppearance, motionReduced, resolveAppearance, smokeLevel, stageEffects, textSize } from './appearance.ts';
 import { SPLASH_KEY, SPLASH_TOKENS, parseStored } from './frame/splash/stored.ts';
 import type { GlassTheme, ThemeOption } from './types.ts';
 import { testPanes } from './test-world.tsx';
@@ -310,6 +310,61 @@ describe('remembering the splash colors once the theme is on', () => {
     link()!.dispatchEvent(new Event('load'));
     expect(parseStored(localStorage.getItem(SPLASH_KEY))).toMatchObject({ mode: 'light', fixed: true, motion: 'full' });
   });
+  describe('with remember: false', () => {
+    const quiet = { remember: false } as const;
+    test('a new href writes nothing on the link\'s load', () => {
+      setup();
+      applyAppearance(document, { theme: 'default', motion: 'system' }, themes, undefined, quiet);
+      link()!.dispatchEvent(new Event('load'));
+      expect(localStorage.getItem(SPLASH_KEY)).toBeNull();
+    });
+    test('the same href with its sheet already there writes nothing at once', () => {
+      setup();
+      applyAppearance(document, { theme: 'default', motion: 'system' }, themes);
+      Object.defineProperty(link()!, 'sheet', { value: {}, configurable: true });
+      applyAppearance(document, { theme: 'default', mode: 'dark', motion: 'system' }, themes, undefined, quiet);
+      expect(localStorage.getItem(SPLASH_KEY)).toBeNull();
+      expect(root.getAttribute('data-kb-mode')).toBe('dark');
+    });
+    test('a load listener left by an earlier remembered apply writes nothing once the unremembered apply is latest', () => {
+      setup();
+      applyAppearance(document, { theme: 'default', motion: 'system' }, themes);
+      applyAppearance(document, { theme: 'default', mode: 'dark', motion: 'system' }, themes, undefined, quiet);
+      link()!.dispatchEvent(new Event('load'));
+      expect(localStorage.getItem(SPLASH_KEY)).toBeNull();
+    });
+    test('a device change writes nothing while the unremembered apply is latest, and writes again after a remembered one', () => {
+      /* The device listener is one per document and an earlier test has taken this one's, so a document of its own. */
+      const frame = document.createElement('iframe');
+      document.body.append(frame);
+      const win = frame.contentWindow!;
+      const doc = frame.contentDocument!;
+      const handlers: Array<() => void> = [];
+      Object.defineProperty(win, 'matchMedia', { configurable: true, value: () => ({ matches: true, addEventListener: (_: string, h: () => void) => { handlers.push(h); }, removeEventListener: () => {} }) });
+      SPLASH_TOKENS.forEach((t, i) => doc.documentElement.style.setProperty(t, colors[i]!));
+      doc.documentElement.style.setProperty('--kb-titlebar-default-from', '#000080');
+      doc.documentElement.style.setProperty('--kb-titlebar-default-to', '#1084d0');
+      const stored = () => win.localStorage.getItem(SPLASH_KEY);
+      applyAppearance(doc, { theme: 'default', motion: 'system' }, themes, undefined, quiet);
+      handlers[0]!();
+      expect(stored()).toBeNull();
+      applyAppearance(doc, { theme: 'default', motion: 'system' }, themes);
+      handlers[0]!();
+      expect(parseStored(stored())).toMatchObject({ mode: 'dark', fixed: false });
+      applyAppearance(doc, { theme: 'default', motion: 'system' }, themes, undefined, quiet);
+      win.localStorage.clear();
+      handlers[0]!();
+      expect(stored()).toBeNull();
+      frame.remove();
+    });
+    test('a later remembered apply remembers again on its load', () => {
+      setup();
+      applyAppearance(document, { theme: 'default', motion: 'system' }, themes, undefined, quiet);
+      applyAppearance(document, { theme: 'midnight', motion: 'system' }, themes);
+      link()!.dispatchEvent(new Event('load'));
+      expect(parseStored(localStorage.getItem(SPLASH_KEY))).toMatchObject({ mode: 'dark', fixed: true });
+    });
+  });
 });
 
 describe('the title bar colors', () => {
@@ -323,5 +378,21 @@ describe('the title bar colors', () => {
     expect(props()).toEqual(['', '#0000ff']);
     applyAppearance(document, { theme: 'default', motion: 'system' }, themes);
     expect(props()).toEqual(['', '']);
+  });
+});
+
+describe('the look an address names', () => {
+  test('none, or none that counts, is null', () => {
+    for (const s of ['', '?', '?mode=sepia', '?mode=', '?theme=', '?theme=&mode=bogus', '?mode=DARK']) expect(addressPreference(s), s).toBeNull();
+  });
+  test('a theme or a mode counts, the other standing for the default', () => {
+    expect(addressPreference('?theme=midnight')).toEqual({ theme: 'midnight', mode: 'system', motion: 'system' });
+    expect(addressPreference('theme=midnight')).toEqual({ theme: 'midnight', mode: 'system', motion: 'system' });
+    expect(addressPreference('?mode=dark')).toEqual({ theme: 'default', mode: 'dark', motion: 'system' });
+    expect(addressPreference('?theme=house&mode=light')).toEqual({ theme: 'house', mode: 'light', motion: 'system' });
+    expect(addressPreference('?theme=nope&mode=sepia')).toEqual({ theme: 'nope', mode: 'system', motion: 'system' });
+  });
+  test('the first of a repeated parameter is read', () => {
+    expect(addressPreference('?theme=a&theme=b&mode=dark&mode=light')).toEqual({ theme: 'a', mode: 'dark', motion: 'system' });
   });
 });
