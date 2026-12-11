@@ -26,6 +26,11 @@
  * (engine/ui/alerts/Toasts.tsx), which wait while the hand is open. On the Phone board Menu is always its glyph, its word kept for a screen
  * reader.
  *
+ * The bar is parked from the light (`data-kb-parked`, engine/ui/glass/light.ts): it is on screen the whole time the board is read, so nothing in it follows the
+ * pointer and nothing in it blurs (the glass screens plan, Task 8). Its controls are lit by a rule: Menu and Alerts (`.kb-glass-lit`, a cyan fill), the orbs' link
+ * (the ready tone, gold), the Turn's opener (the class's Tag inside a lit button) and Hand, a spend, filled Salty at rest and lit as a Salty plate. The hand's drawer is
+ * a live Pane, solid and uncut: only the Phone board's sheet draws it.
+ *
  * What the hand holds is the cards' (engine/ui/cards/Hand.tsx): a sheet above the bar on the Phone
  * board's layout, and on the Main board's the cards themselves, on the arc through the seam over the
  * hand button. The two are opened alike and kept apart only in how they look and where the cards deal.
