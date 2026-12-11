@@ -155,6 +155,13 @@ Model: sonnet
   the Log's, Alerts' and the Settlement's character filters are today. Current is `aria-pressed="true"`, drawn as
   every current tab: cyan ink and a bar. And its `nav` form takes `mark="page" | "location"`, the value of
   `aria-current` on the current link (`page` as step 2a has it; `location` for a link to a section of the page).
+- **`Tabs` toggles take `list`** (the owner's answer on #1554, 2026-12-11): the buttons are the items of a `ul` of `li`
+  inside the group, which keeps its name and `aria-pressed`. The wardrobe's "Worn now" uses it.
+- **`.kb-glass-lit-host`** (`parts.css`, `base.css`; the owner's answer on #1554, 2026-12-11): a focusable thing that holds a
+  lit plate (the roster card) lights its descendant `.kb-glass-lit` when it is `:focus-visible` or `:active`, in the tones,
+  the high key and forced colors, with `--kb-glass-lit-ink`; the pointer stays the plate's own.
+- **`Choice` holds no art** (the owner's answer on #1554, 2026-12-11): a picture radio card, the wardrobe's gear and facing
+  swatches and the class cards, stays a radio card that lights as a whole under "a control with a shape of its own".
 - **`Choice`**: `<Choice label options={[{ value, label, hint? }]} value onChange direction="across" | "down" />`, a
   `fieldset` of native radios, each drawn as a tab's face (`.kb-glass-tab` on the face beside the input). Chosen is
   the current tab's drawing. The keys are the radios' own.
@@ -266,11 +273,13 @@ sections), `e2e/boards/10-roster.ts`, `e2e/boards/06-turn.ts`, the cosmetics boa
 | The roster's panel (`.kb-glass-cut-panel`), its stats `dl.kb-roster-facts`, the Turn dialog's `dl.kb-turn-facts` | `Pane`; `Stats` |
 | `.kb-roster-turn-button` (its own skewed button with a 30px glow), `.kb-roster-more`, `CharactersFailed`'s `.kb-button` | `GlassButton` |
 | `.kb-roster-class`, the class chips of `ClassCards` and the Turn dialog | `Tag` with the class's tone |
-| `ClassCards`' `radiogroup`, the choice options (`.kb-choice-option[data-kb-chosen]`), the Turn's toggle | `Choice`; chosen is the cyan frame, no glow |
+| `ClassCards`' `radiogroup` (each class card holds art and marks) | It stays a radio card (a label around a native radio) that lights as a whole (`.kb-glass-lit`); chosen is the cyan frame at `--kb-glass-line-frame`, no glow; the `radiogroup` role is unchanged (the owner's answer on #1554, 2026-12-11) |
+| The Turn dialog's choice options (`.kb-choice-option[data-kb-chosen]`), the Turn's toggle | `Choice`; chosen is the cyan frame, no glow |
 | A New Character slot | At rest, the frosted face of a resting control (the `control` pane kind: its fill, blur and saturate) under its dashed gold border, so it is glass and not an outline floating on the haze (the design's §2, item 17). `.kb-glass-lit` with `data-kb-tone="ready"`: it lights gold (§8) |
 | The halos on `.kb-roster-panel-name`, `.kb-class-name[data-kb-large]`, `.kb-turn-portrait`, `.kb-turn-portrait-name`, `.kb-turn-name[data-kb-chosen]`, `.kb-preview-post` and `profile-edit.css`'s preview | Gone: atmosphere |
 | The empty roster's own 68px title (`headline` since step 1) | The lockup, at `display` |
-| The wardrobe's `radiogroup` of gear, its facing toggles (`aria-pressed`), `.kb-wardrobe-ctl`, `.kb-wardrobe-card[data-kb-chosen]`'s glow | `Choice` where it is radios; `Tabs as="toggles"`; `GlassButton`; a cyan frame |
+| The wardrobe's `radiogroup` of gear and its facing swatches (pictures), `.kb-wardrobe-card[data-kb-chosen]`'s glow | They stay picture radio cards that light as a whole (`.kb-glass-lit`), the chosen one a cyan frame, under "a control with a shape of its own"; `Choice` gains no art form (the owner's answer on #1554, 2026-12-11) |
+| The wardrobe's "Worn now" (a `ul` of `aria-pressed` buttons), `.kb-wardrobe-ctl` | `Tabs as="toggles"` with `list`, which keeps the `ul`, the `li` and the group's name (the owner's answer on #1554, 2026-12-11); `GlassButton` |
 
 **Tests first, red:** the component tests that name the old classes are changed first and fail
 (`engine/ui/characters/Characters.test.tsx`: the selected card has the lit class on its name plate and not on its art;
