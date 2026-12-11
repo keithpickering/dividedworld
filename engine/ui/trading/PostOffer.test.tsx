@@ -259,6 +259,20 @@ describe('a negative count to give', () => {
     expect(post(d)).toHaveAttribute('aria-disabled', 'true');
     expect(post(d)).toHaveAccessibleDescription('For Whoops!, counts are whole numbers from 0; you typed -1.');
   });
+
+  test('to ask for is told from 1, the line\'s least, and Post offer stays off', async () => {
+    const p = players({ ana: { whoops: 6 } });
+    compose(p);
+    const d = await hand(await dialog());
+    await typeCount(d, 'Whoops!', '1');
+    await userEvent.selectOptions(within(d).getByRole('combobox', { name: 'Item, line 1' }), 'Stick Around');
+    const field = within(d).getByRole('textbox', { name: 'How many, line 1' });
+    await userEvent.clear(field);
+    await userEvent.type(field, '-1');
+    expect(field).toHaveValue('-1');
+    expect(post(d)).toHaveAttribute('aria-disabled', 'true');
+    expect(post(d)).toHaveAccessibleDescription('For line 1, counts are whole numbers from 1; you typed -1.');
+  });
 });
 
 describe('the plain sentence', () => {

@@ -140,7 +140,7 @@ export function PostOffer({ open, openMost, onClose, onPosted, returnFocusTo }: 
     const notWhole = (t: string): boolean => typedCount(t) === null;
     for (const c of hand.holdings.cards) { const t = give[`card:${c.card}`] ?? ''; if (notWhole(t)) return notWholeSentence(names.card(c.card), t); }
     for (const g of hand.holdings.gear) { const t = give[`gear:${g.gear}`] ?? ''; if (notWhole(t)) return notWholeSentence(names.gear(g.gear), t); }
-    for (const [i, d] of wants.entries()) if (d.n !== '' && typedCount(d.n) === null) return `For line ${i + 1}, counts are whole numbers; you typed ${d.n}.`;
+    for (const [i, d] of wants.entries()) if (d.n !== '' && typedCount(d.n) === null) return `For line ${i + 1}, counts are whole numbers from 1; you typed ${d.n}.`;
     for (const c of hand.holdings.cards) if (whole(give[`card:${c.card}`] ?? '') > c.count) return `You typed ${whole(give[`card:${c.card}`] ?? '')} ${names.card(c.card)}, but you hold ${c.count}.`;
     for (const g of hand.holdings.gear) if (whole(give[`gear:${g.gear}`] ?? '') > g.count) return `You typed ${whole(give[`gear:${g.gear}`] ?? '')} ${names.gear(g.gear)}, but only ${g.count} ${g.count === 1 ? 'is' : 'are'} free.`;
     return null;
@@ -288,8 +288,9 @@ export function PostOffer({ open, openMost, onClose, onPosted, returnFocusTo }: 
                     {art === null ? <span className="kb-trade-art kb-trade-art-group" aria-hidden="true" data-kb-art data-kb-blank style={{ '--kb-trade-art-w': `${ART_WIDTH.row}px` } as CSSProperties} /> : <ItemArt of={art} width={ART_WIDTH.row} />}
                     <div className="kb-trade-want-pick" data-kb-closable={made && d.open ? '' : undefined}>
                       {made && !d.open ? (
-                        <button type="button" className="kb-trade-want-name" onClick={() => { focusLine.current = { at: i, to: 'picker' }; edit(i, { open: true }); }}>
-                          {display(d)}<span className="kb-visually-hidden">, change</span>
+                        /* Named outright: a visually hidden suffix is laid out apart from the words, and Chrome speaks a space before its comma ("Steel Chair , change"). The name begins with the words shown. */
+                        <button type="button" className="kb-trade-want-name" aria-label={`${display(d)}, change`} onClick={() => { focusLine.current = { at: i, to: 'picker' }; edit(i, { open: true }); }}>
+                          {display(d)}
                         </button>
                       ) : (
                         <>
@@ -344,7 +345,7 @@ export function PostOffer({ open, openMost, onClose, onPosted, returnFocusTo }: 
                               {instance.packs.map((p) => <option key={p.key} value={p.key}>{names.pack(p.key)}</option>)}
                             </select>
                           )}
-                          {d.mode === 'group' && <GlassButton size="s" onClick={() => { focusLine.current = { at: i, to: 'name' }; edit(i, { open: false }); }}>Done<span className="kb-visually-hidden">{`, line ${at}`}</span></GlassButton>}
+                          {d.mode === 'group' && <GlassButton size="s" aria-label={`Done, line ${at}`} onClick={() => { focusLine.current = { at: i, to: 'name' }; edit(i, { open: false }); }}>Done</GlassButton>}
                         </>
                       )}
                       {d.mode === 'group' && <span className="kb-trade-held">the taker picks which</span>}

@@ -645,7 +645,7 @@ test.describe('the Trading Post by the keyboard alone at 1440px', () => {
     expect(picked).not.toBe('Choose an item');
     await page.keyboard.press('Enter');
     await expect(dialog.getByRole('combobox', { name: 'Item, line 1' })).toHaveCount(0);
-    await expect(dialog.getByRole('button', { name: new RegExp(`^${picked.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}`, 'u') })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: `${picked}, change`, exact: true })).toBeVisible();
     await keyTo(page, (l) => l === 'Post offer');
     await page.keyboard.press('Enter');
     await expect(page.getByText(/^Posted\. It stays open until /u)).toBeVisible();
