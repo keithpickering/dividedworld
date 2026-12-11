@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { settled } from './settled.ts';
 
 /**
  * Feelin' Fab's foil as a browser lays it out and draws it (docs/plans/2026-11-06-shine-plan.md, Task 9; the design's sections 1, 3, 5
@@ -42,10 +43,17 @@ async function settle(page: Page): Promise<void> {
   }));
 }
 
-/** Opens a story, waits for its first Feelin' Fab, and (in view) for its first draw. */
+/**
+ * Opens a story, waits for its first Feelin' Fab and for the page to be at rest, and (in view) for its first draw. A cold story on a busy machine takes
+ * more than the default 5 s to load its thread and seed its plays (#1523: under load the page was still on its splash at 5 s in 5 of 30 runs), so the
+ * first post is given the time e2e/hot-box.spec.ts gives its own. Then the page is let come to rest before the first draw is counted: the story's seed
+ * done, the cards' chunks in, and the haze baked, which on a runner whose GL is the CPU's slows every frame until it is done (as e2e/shine.spec.ts waits
+ * for it). The foil loops for as long as it is up, which is not an entrance.
+ */
 async function open(page: Page, name: string, inView = true) {
   await page.goto(STORY(name));
-  await expect(page.locator(FAB).first()).toBeAttached();
+  await expect(page.locator(FAB).first()).toBeAttached({ timeout: 20_000 });
+  await settled(page, { loops: true });
   if (inView) {
     await page.locator(FAB).first().scrollIntoViewIfNeeded();
     await expect.poll(() => draws(page)).toBeGreaterThan(0);
