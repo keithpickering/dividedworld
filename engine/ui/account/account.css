@@ -573,7 +573,7 @@
  * On the phone the sections' navigation is a row under the page head that scrolls sideways (the column's tabs laid across, the bar on each tab's lower edge as a row of tabs
  * draws it). The room round the tabs is for their focus ring, taken back by the margin, as tabs.css does for a row.
  */
-:where(:root[data-kb-layout='phone']) .kb-settings-nav {
+:where(:root[data-kb-layout='phone']) .kb-tabs.kb-settings-nav[data-kb-direction='down'] {
   flex-direction: row;
   flex-wrap: nowrap;
   overflow-x: auto;
@@ -584,12 +584,12 @@
   width: auto;
 }
 
-:where(:root[data-kb-layout='phone']) .kb-settings-nav > .kb-glass-tab {
+:where(:root[data-kb-layout='phone']) .kb-settings-nav[data-kb-direction='down'] > .kb-glass-tab {
   flex: none;
   white-space: nowrap;
 }
 
-:where(:root[data-kb-layout='phone']) .kb-settings-nav > .kb-glass-tab > .kb-glass-tab-bar {
+:where(:root[data-kb-layout='phone']) .kb-settings-nav[data-kb-direction='down'] > .kb-glass-tab > .kb-glass-tab-bar {
   inset-block: auto 0;
   inset-inline: 0;
   width: auto;

@@ -123,3 +123,22 @@ test('a refused link ends on the form with the sentence', async ({ page }) => {
   await expect(page.getByRole('alert')).toHaveText('That link does not work, or it has expired: ask for a new code.');
   await expect(page.getByLabel('Email address')).toBeVisible();
 });
+
+/*
+ * The sections' navigation on the phone layout is a row that scrolls sideways under the page head (the glass screens plan, Task 4): every section's tab is there, and the one for the
+ * section on the page is brought into the row, by the row alone (the page does not scroll with it).
+ */
+test('on a phone the sections are a row that scrolls sideways, with the current section\'s tab in view and the page where it was', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/settings?section=notifications');
+  const nav = page.getByRole('navigation', { name: 'Settings sections' });
+  await expect(nav.getByRole('link', { name: 'Notifications' })).toHaveAttribute('aria-current', 'page');
+  const read = await nav.evaluate((row) => {
+    const links = [...row.querySelectorAll('a')];
+    const r = row.getBoundingClientRect();
+    const cur = row.querySelector('[aria-current]')!.getBoundingClientRect();
+    const first = links[0]!.getBoundingClientRect();
+    return { overflowX: getComputedStyle(row).overflowX, scrolls: row.scrollWidth > row.clientWidth, across: first.top === links[1]!.getBoundingClientRect().top, inView: cur.left >= r.left - 1 && cur.right <= r.right + 1, pageX: window.scrollX };
+  });
+  expect(read).toEqual({ overflowX: 'auto', scrolls: true, across: true, inView: true, pageX: 0 });
+});

@@ -26,7 +26,7 @@
  * and the rail stay where they are, and only the section enters, as a screen body (glass/ScreenBody.tsx) moving down or up the rail by the
  * section's place in it. Signed out there is no rail and no section to swap, so nothing is wrapped.
  */
-import { useId, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { useKayfa } from '../context.tsx';
 import type { Preferences } from '../data/api.ts';
 import { ALERT_KINDS, type AlertKind } from '../../rules/alerts.ts';
@@ -155,12 +155,21 @@ function TipsRow({ on, change }: { readonly on: boolean; readonly change: (how: 
 
 /** The Settings board's frame: the heading, the sections' navigation, and the section. */
 function Frame({ section, children }: { readonly section: Section | null; readonly children: ReactNode }) {
+  const rail = useRef<HTMLDivElement>(null);
+  /* Where the navigation is a row that scrolls sideways (the phone layout), the current section's tab is brought into the row, by the row alone: a scroll into view would move the page too. */
+  useEffect(() => {
+    const row = rail.current?.querySelector<HTMLElement>('nav');
+    const current = row?.querySelector<HTMLElement>('[aria-current]');
+    if (!row || !current || row.scrollWidth <= row.clientWidth + 1) return;
+    const at = current.getBoundingClientRect().left - row.getBoundingClientRect().left + row.scrollLeft;
+    row.scrollTo({ left: Math.max(0, at - (row.clientWidth - current.offsetWidth) / 2) });
+  }, [section]);
   return (
     <div className="kb-acct kb-settings">
       <PageHead title="Settings" />
       <div className="kb-settings-body">
         {section && (
-          <div className="kb-settings-rail">
+          <div ref={rail} className="kb-settings-rail">
             <Tabs as="nav" direction="down" label="Settings sections" className="kb-settings-nav" current={section} items={SECTIONS.map((x) => ({ id: x.key, label: x.label, to: sectionHref(x.key) }))} />
             {/* Every screen of Settings says how to reach a person, under the sections, ruled off (board 33): /contact is readable signed out too. */}
             <CalmRegion as="p" className="kb-settings-rail-reach"><ReachAPerson /></CalmRegion>

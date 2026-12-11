@@ -149,9 +149,9 @@
   --kb-tp-gap: 8px;
 }
 
-/* The board's label column is 170px. */
+/* The board's label column is 170px; a row of choices is a `Choice` whose legend is the label itself (not a heading in a narrower box), and a label is never squeezed under ten of its own em (the layout check), so the column is that or 170px, as Settings' is. */
 .kb-welcome-setup.kb-acct .kb-acct-row {
-  grid-template-columns: 170px minmax(0, 1fr);
+  grid-template-columns: max(170px, calc(var(--kb-glass-type-lead-size) * 10)) minmax(0, 1fr);
   column-gap: var(--kb-glass-space-xl);
   padding: var(--kb-glass-space-l) 0;
 }
