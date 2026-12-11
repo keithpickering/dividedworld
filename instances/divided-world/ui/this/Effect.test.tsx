@@ -522,6 +522,39 @@ describe('THIS: the measuring', () => {
     expect(frames, 'no more looks').toHaveLength(0);
   });
 
+  test('a turn that holds from one frame to the next (a tilt that stays) settles on the boxes as they stand and asks for no more looks', () => {
+    tops.clear(); unrendered.clear(); tops.set('a', 40);
+    stand();
+    let turn = 'rotateX(-60deg)';
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((() => ({ lineHeight: '20px', fontSize: '16px', transform: turn, rotate: 'none', scale: 'none', getPropertyValue: () => '' })) as never);
+    tops.set('a', 20);
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => frames.push(cb));
+    const frame = () => act(() => { for (const cb of frames.splice(0)) cb(0); });
+    const said: boolean[] = [];
+    mount({ settling: (busy) => { said.push(busy); } });
+    frame();
+    expect(said.at(-1), 'still moving: the first frame has no turn before it to match').toBe(true);
+    turn = 'rotateX(-30deg)';
+    frame();
+    expect(said.at(-1), 'the turn changed, so it is still moving').toBe(true);
+    frame();
+    expect(said.at(-1), 'the same turn a frame later holds: done').toBe(false);
+    expect(frames, 'no more looks').toHaveLength(0);
+  });
+
+  test('an individual rotate or scale at its identity is no turn', () => {
+    tops.clear(); unrendered.clear(); tops.set('a', 40);
+    stand();
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((() => ({ lineHeight: '20px', fontSize: '16px', transform: 'none', rotate: '0deg', scale: '1', getPropertyValue: () => '' })) as never);
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => frames.push(cb));
+    const said: boolean[] = [];
+    mount({ settling: (busy) => { said.push(busy); } });
+    expect(said.at(-1)).toBe(false);
+    expect(frames).toHaveLength(0);
+  });
+
   test('mid-turn, a wrapper folded away or a card that redraws the words says done, and an effect gone mid-turn drops its look', () => {
     tops.clear(); unrendered.clear(); tops.set('a', 40);
     stand();
