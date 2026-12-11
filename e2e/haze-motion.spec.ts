@@ -466,9 +466,14 @@ test.describe('a popover over a glass page', () => {
     expect(diff.max, 'the words under the popover show through it').toBeLessThanOrEqual(2);
   });
 
-  test('opened and closed a hundred times, the live GL contexts are the canvases that are present: none is leaked', async ({ page }) => {
-    /* A context costs the runner's software renderer about a second to make, a hundred of them 2 minutes or more. */
-    test.setTimeout(300_000);
+  test('opened and closed twenty times, the live GL contexts are the canvases that are present: none is leaked', async ({ page }) => {
+    /*
+     * A context costs the runner's software renderer about a second to make, and 2.3 s on a CPU throttled 4 times (#1556). A popover that leaks its context leaks one
+     * each time it closes, which the live count shows after any number of rounds, so twenty prove what a hundred did: a hundred took 95 s here and ran past 300 s on a
+     * slow CI runner, where twenty take about 20 s here and about 50 s with every core of this machine kept busy, three times under the timeout.
+     */
+    const ROUNDS = 20;
+    test.setTimeout(150_000);
     await forceLoopOn(page);
     await page.goto(FLOAT_STORY);
     await expect.poll(() => page.locator(PAGE_CANVAS).count(), { message: 'the page draws the loop', timeout: 40_000 }).toBe(1);
@@ -481,18 +486,18 @@ test.describe('a popover over a glass page', () => {
     await expect.poll(() => page.locator(FLOAT_CANVAS).count()).toBe(0);
     const before = await count();
     /* In the page, a frame between presses, so React mounts the popover and its canvas draws before it is closed. */
-    await page.evaluate(async () => {
+    await page.evaluate(async (rounds) => {
       const toggle = document.querySelector<HTMLButtonElement>('button[aria-expanded]')!;
       const frame = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
-      for (let i = 0; i < 100; i++) { toggle.click(); await frame(); toggle.click(); await frame(); }
-    });
+      for (let i = 0; i < rounds; i++) { toggle.click(); await frame(); toggle.click(); await frame(); }
+    }, ROUNDS);
     await expect.poll(() => page.locator(FLOAT_CANVAS).count()).toBe(0);
     const after = await count();
     console.log(`GL contexts: made ${before.made} -> ${after.made}, let go ${before.lost} -> ${after.lost}; live ${before.made - before.lost} -> ${after.made - after.lost}`);
-    expect(after.made - before.made, 'contexts made by a hundred popovers').toBeGreaterThanOrEqual(100);
+    expect(after.made - before.made, `contexts made by ${ROUNDS} popovers`).toBeGreaterThanOrEqual(ROUNDS);
     const present = await page.locator('canvas.kb-smoke-motion-canvas').count();
-    expect(after.made - after.lost, 'GL contexts live after a hundred popovers, against the canvases present').toBe(present);
-    expect(after.made - after.lost, 'GL contexts live after a hundred popovers').toBeLessThanOrEqual(before.made - before.lost);
+    expect(after.made - after.lost, `GL contexts live after ${ROUNDS} popovers, against the canvases present`).toBe(present);
+    expect(after.made - after.lost, `GL contexts live after ${ROUNDS} popovers`).toBeLessThanOrEqual(before.made - before.lost);
   });
 });
 
