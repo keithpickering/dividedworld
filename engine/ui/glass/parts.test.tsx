@@ -527,6 +527,30 @@ describe('a control at rest and lit', () => {
     expect(declsOf(css, LIT_ANY)['color']).toBe('var(--kb-glass-ink-neon)');
   });
 
+  /* The lit ink reaches the words a lit element holds that carry a color of their own: the lit state writes it as `--kb-glass-lit-ink`, which they opt into, so a screen needs no hover rule to recolor them. */
+  test('a lit element passes its ink down as --kb-glass-lit-ink, under the keys, the press and the pointer, and for a Choice face', () => {
+    for (const sel of [LIT, LIT_ANY, 'FOCUS']) {
+      const real = sel === 'FOCUS' ? '.kb-glass-choice input:focus-visible + .kb-glass-lit' : sel;
+      expect(declsOf(css, real)['--kb-glass-lit-ink']).toBe('var(--kb-glass-ink-neon)');
+    }
+    expect(declsOf(css, LIT_ANY_HOVER)['--kb-glass-lit-ink']).toBe('var(--kb-glass-ink-neon)');
+  });
+
+  /* Forced colors paints the lit fill as Highlight, so the ink handed down must be HighlightText, or an opted-in descendant keeps the neon ink on Highlight. */
+  test('under forced colors a lit element hands HighlightText down as --kb-glass-lit-ink, for the keys, the pointer and a Choice face', () => {
+    const forced = FORCED.join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const sel of ['.kb-glass-lit:is(:focus-visible, :active)', '.kb-glass-choice input:focus-visible + .kb-glass-lit', '.kb-glass-lit:is(:hover)']) {
+      expect(declsOf(forced, sel)['--kb-glass-lit-ink'], sel).toBe('HighlightText');
+    }
+  });
+
+  /* A tone's lit ink is the tone's, so the descendants that read the lit ink take it too. */
+  test('a ready or salty lit element hands its tone ink down as --kb-glass-lit-ink, with the keys and with the pointer', () => {
+    const TONED = ":is([data-kb-tone='ready'], [data-kb-tone='salty'])";
+    expect(declsOf(css, `.kb-glass-lit${TONED}:is(:focus-visible, :active)`)['--kb-glass-lit-ink']).toBe('var(--kb-tone-ink)');
+    expect(declsOf(css, `.kb-glass-lit${TONED}:is(:hover)`)['--kb-glass-lit-ink']).toBe('var(--kb-tone-ink)');
+  });
+
   /* A Choice's key focus is on its hidden input, so the lit state the keys give a face is written for the face beside the focused input (Choice.tsx). */
   test('a Choice face is lit under the keys by the input that holds the focus, in every key the lit state is drawn in', () => {
     const FOCUS = '.kb-glass-choice input:focus-visible + .kb-glass-lit';
@@ -537,6 +561,47 @@ describe('a control at rest and lit', () => {
     expect(css).toMatch(/:root\[data-kb-contrast='high'\] \.kb-glass-choice input:focus-visible \+ \.kb-glass-lit::after\s*\{[^}]*display:\s*none/u);
     expect(FORCED.join('\n')).toMatch(/\.kb-glass-choice input:focus-visible \+ \.kb-glass-lit\s*\{[^}]*background: Highlight !important/u);
     expect(FORCED.join('\n')).toContain(`${FOCUS} > .kb-glass-tab-bar`);
+  });
+
+  /*
+   * A lit host (`.kb-glass-lit-host`, the glass screens plan, Task 1; the owner's answer on #1554, 2026-12-11): a thing with art whose focusable element is the card, not the plate,
+   * lights its name plate (a `.kb-glass-lit` inside it) when the card is under the keys or pressed. The pointer reaches the plate itself, so the hover rules stay the plate's own.
+   */
+  describe('a lit host lights the lit plate inside it', () => {
+    const HOST = '.kb-glass-lit-host:is(:focus-visible, :active) .kb-glass-lit';
+    const TONED = ":is([data-kb-tone='ready'], [data-kb-tone='salty'])";
+    test('the plate takes the keys\' fill, bloom, ink and press, as a lit element does', () => {
+      for (const pseudo of ['', '::before', '::after']) {
+        const own = declsOf(css, `${LIT_ANY}${pseudo}`);
+        expect(Object.keys(own).length, `${LIT_ANY}${pseudo} is written`).toBeGreaterThan(0);
+        expect(declsOf(css, `${HOST}${pseudo}`), `${HOST}${pseudo}`).toEqual(own);
+      }
+      expect(declsOf(css, HOST)['--kb-glass-lit-ink']).toBe('var(--kb-glass-ink-neon)');
+      expect(declsOf(css, '.kb-glass-lit-host:active .kb-glass-lit::before')).toEqual(declsOf(css, '.kb-glass-lit:active::before'));
+      expect(declsOf(sheet('base.css'), `${HOST}::after`)['filter']).toBe('blur(12px)');
+    });
+    test('the tones light the plate in their colors, ink included', () => {
+      const plate = `.kb-glass-lit-host:is(:focus-visible, :active) .kb-glass-lit${TONED}`;
+      for (const pseudo of ['', '::before', '::after']) {
+        const own = declsOf(css, `.kb-glass-lit${TONED}:is(:focus-visible, :active)${pseudo}`);
+        expect(Object.keys(own).length).toBeGreaterThan(0);
+        expect(declsOf(css, `${plate}${pseudo}`), `${plate}${pseudo}`).toEqual(own);
+      }
+      expect(declsOf(css, plate)['--kb-glass-lit-ink']).toBe('var(--kb-tone-ink)');
+      expect(declsOf(css, `.kb-glass-lit-host:active .kb-glass-lit${TONED}::before`)).toEqual(declsOf(css, `.kb-glass-lit${TONED}:active::before`));
+    });
+    test('under the high key the plate is a plain fill with no shine and no bloom', () => {
+      expect(declsOf(css, `:root[data-kb-contrast='high'] ${HOST}`)['background']).toBe('var(--kb-glass-neon)');
+      for (const pseudo of ['::before', '::after']) expect(declsOf(css, `:root[data-kb-contrast='high'] ${HOST}${pseudo}`)['display']).toBe('none');
+      expect(declsOf(css, `:root[data-kb-contrast='high'] .kb-glass-lit-host:is(:focus-visible, :active) .kb-glass-lit${TONED}`)['background']).toBe('var(--kb-tone-fill)');
+    });
+    test('under forced colors the plate is the system highlight with HighlightText handed down', () => {
+      const forced = FORCED.join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
+      const d = declsOf(forced, HOST);
+      expect(d['background']).toBe('Highlight !important');
+      expect(d['--kb-glass-lit-ink']).toBe('HighlightText');
+      for (const pseudo of ['::before', '::after']) expect(declsOf(forced, `${HOST}${pseudo}`)['display']).toBe('none');
+    });
   });
 
   /*
@@ -704,8 +769,9 @@ describe('every button variant has a visible hover and a focus-visible style', (
     'the menu\'s Back': () => html('kb-glass-menu-back kb-glass-skew', 'a', 'href="/x"'),
     /* The three that had no hover until e2e/glass-hover.spec.ts found them. */
     'a dialog\'s Close cross': () => html('kb-glass-dialog-close', 'button'),
-    'the roster\'s arrow': () => html('kb-class-arrow', 'button'),
-    'a roster tab card': () => html('kb-roster-card', 'button', 'role="tab"'),
+    /* Task 3 of the glass screens plan: the arrow is a GlassButton, and a roster card's name plate is what the lit state lights. */
+    'the roster\'s arrow': () => html('kb-glass-button kb-glass-skew kb-class-arrow', 'button', 'data-kb-kind="secondary" data-kb-size="s"'),
+    'a roster card\'s name plate': () => html('kb-roster-plate kb-glass-lit', 'span'),
   };
   for (const [name, make] of Object.entries(variants)) {
     test(`${name} changes something visible on hover`, () => {
@@ -766,6 +832,11 @@ describe('the busy button', () => {
     screen.getByRole('button', { name: 'Send it' }).focus();
     await userEvent.keyboard('{Enter} ');
     expect(onClick).not.toHaveBeenCalled();
+  });
+
+  test('a button\'s spinner animates only while the button is busy: an idle one is hidden, and its four moving bars would each hold a compositor layer', () => {
+    const decls = declsOf(sheet('parts.css'), ".kb-glass-button:not([aria-busy='true']) .kb-spinner > i");
+    expect(decls['animation']).toBe('none');
   });
 
   test('a button at rest has no aria-busy and a press lands', () => {
@@ -836,6 +907,19 @@ describe('a busy link button', () => {
     render(<KayfaProvider value={kayfa}><RouterProvider><GlassButton to="/t/a">Open it</GlassButton><Routes routes={routes} /></RouterProvider></KayfaProvider>);
     return { reject: (e: unknown) => reject(e) };
   }
+
+  test('every way a button waits, a busy prop and a link\'s load out, is outside the idle rule that stills the spinner, and an idle one is inside it', async () => {
+    const idleRule = ".kb-glass-button:not([aria-busy='true'])";
+    mountLink();
+    const link = () => screen.getByRole('link', { name: 'Open it' });
+    expect(link().matches(idleRule)).toBe(true);
+    await userEvent.click(link());
+    expect(link().matches(idleRule)).toBe(false);
+    expect(link().querySelector('.kb-spinner > i')).not.toBeNull();
+    render(<KayfaProvider value={kayfa}><RouterProvider><GlassButton busy>Saving</GlassButton><GlassButton>Rest</GlassButton></RouterProvider></KayfaProvider>);
+    expect(screen.getByRole('button', { name: 'Saving' }).matches(idleRule)).toBe(false);
+    expect(screen.getByRole('button', { name: 'Rest' }).matches(idleRule)).toBe(true);
+  });
 
   test('a load cancelled with Escape leaves the button on screen and not busy', async () => {
     mountLink();

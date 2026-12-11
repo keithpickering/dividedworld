@@ -1,9 +1,9 @@
 /**
  * Choice (the glass screens plan, Task 1): one of a few, drawn as tabs. A `fieldset` of native radios, each drawn as a tab's face (`.kb-glass-tab`, tabs.css) beside its
  * input; the chosen one is the current tab's drawing. The radios are the browser's own, so the keys are theirs (the arrows move the choice and call `onChange`, and the group
- * is one tab stop) and so is every announcement. The legend names the group and is not drawn. An option's `hint` is its description, drawn under its face.
+ * is one tab stop) and so is every announcement. The legend names the group and is drawn over it, as the screens' other group headings are (`hideLegend` keeps it visually hidden, for a screen that names the group elsewhere). `children` are drawn inside the fieldset, after the options. An option's `hint` is its description, drawn under its face.
  */
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 import './tabs.css';
 
 export interface ChoiceOption {
@@ -22,13 +22,17 @@ export interface ChoiceProps {
   /** `across` (default) is a row; `down` a column with the bar on each face's left edge. */
   readonly direction?: 'across' | 'down';
   readonly className?: string;
+  /** Keep the legend visually hidden (it still names the group), where the screen names the group elsewhere. */
+  readonly hideLegend?: boolean;
+  /** Drawn inside the fieldset, after the options. */
+  readonly children?: ReactNode;
 }
 
-export function Choice({ label, options, value, onChange, direction = 'across', className }: ChoiceProps) {
+export function Choice({ label, options, value, onChange, direction = 'across', className, hideLegend = false, children }: ChoiceProps) {
   const name = useId();
   return (
     <fieldset className={`kb-glass-choice${className ? ` ${className}` : ''}`} data-kb-direction={direction}>
-      <legend className="kb-glass-choice-legend">{label}</legend>
+      <legend className={`kb-glass-choice-legend${hideLegend ? ' kb-visually-hidden' : ''}`}>{label}</legend>
       <div className="kb-tabs" data-kb-direction={direction}>
         {options.map((o, i) => {
           const chosen = o.value === value;
@@ -47,6 +51,7 @@ export function Choice({ label, options, value, onChange, direction = 'across', 
           );
         })}
       </div>
+      {children}
     </fieldset>
   );
 }

@@ -467,12 +467,16 @@ test.describe('a popover over a glass page', () => {
   });
 
   test('opened and closed a hundred times, the live GL contexts are the canvases that are present: none is leaked', async ({ page }) => {
-    /* A context costs the runner's software renderer about a second to make, a hundred of them 2 minutes or more. */
+    /*
+     * Each round is four of the runner's frames, and its software renderer makes every one on the CPU: a popover's context, its draw and its read back into the
+     * compositor (#1556). The page's loop stands at its first frame (`still`): a page drawing the playing loop behind the popovers doubled each round's cost, on a
+     * runner whose two CPUs the other worker shares, and the loop's frames are not what this test is about. Each popover still makes its context and draws.
+     */
     test.setTimeout(300_000);
-    await forceLoopOn(page);
+    await forceLoopOn(page, { still: true });
     await page.goto(FLOAT_STORY);
     await expect.poll(() => page.locator(PAGE_CANVAS).count(), { message: 'the page draws the loop', timeout: 40_000 }).toBe(1);
-    const count = () => page.evaluate(() => (window as unknown as { __kbGl: { made: number; lost: number } }).__kbGl);
+    const count = () => page.evaluate(() => ({ ...(window as unknown as { __kbGl: { made: number; lost: number; draws: number } }).__kbGl }));
     const button = page.getByRole('button', { name: /the popover$/u });
     /* One round to settle what the page itself holds (its canvases, the controller's probes). */
     await button.click();
@@ -490,6 +494,7 @@ test.describe('a popover over a glass page', () => {
     const after = await count();
     console.log(`GL contexts: made ${before.made} -> ${after.made}, let go ${before.lost} -> ${after.lost}; live ${before.made - before.lost} -> ${after.made - after.lost}`);
     expect(after.made - before.made, 'contexts made by a hundred popovers').toBeGreaterThanOrEqual(100);
+    expect(after.draws - before.draws, 'draws over a hundred popovers (the page\'s loop stands still: they are the popovers\')').toBeGreaterThanOrEqual(100);
     const present = await page.locator('canvas.kb-smoke-motion-canvas').count();
     expect(after.made - after.lost, 'GL contexts live after a hundred popovers, against the canvases present').toBe(present);
     expect(after.made - after.lost, 'GL contexts live after a hundred popovers').toBeLessThanOrEqual(before.made - before.lost);
