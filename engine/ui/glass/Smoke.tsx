@@ -13,7 +13,7 @@
  * (glass/haze-motion.ts, asked here with the field's `motion` and the player's Smoke level, and again when the player's Motion setting changes) the
  * loop's canvas (MotionCanvas.tsx; the page's, the menu bar's and each window over glass draw their own, and the glass root, HazeLoop in haze-motion-react.tsx, asks for it) is laid over the masks when the controller says `ready` and fades in over them
  * (base.css); once it has (`FADE_MS`) the masks are not drawn. If the loop later fails the masks are drawn again. Where it cannot play (no GPU, no
- * AV1, reduced motion, no `motion` in the field) nothing changes: the still masks are the haze.
+ * source the device decodes well, reduced motion, no `motion` in the field) nothing changes: the still masks are the haze.
  *
  * Windows line up. Each layer is as wide as the viewport (and its own `drift.travel` more, the size the mask was baked at) and is
  * moved by minus its window's own place in the viewport, so the HUD's tab, the hand drawer, a glass

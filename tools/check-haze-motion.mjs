@@ -6,8 +6,10 @@
  * What the build measures and what it only reads: it measures the files' bytes (their length and their `sha256`, against the record), the layers' hash, the shader's
  * hash, the caps and the draw's source. `drawnPeak`, `frame0P999Diff` and `frame0MeanDiff` it does not measure: they are as recorded when the loop was rendered
  * (tools/make-haze-motion.mjs decoded the file then), and the build, which has no browser or decoder, trusts the record for them, tied to the file by its hash.
+ * The record holds, for each loop, what is the same in every file (size, view, frames, hashes, and each layer's `cap` and `drawnPeak`) and a list of `sources`, in the order
+ * of tools/haze-motion.mjs's `CODECS`; each source is one file: `name`, `codec`, `file`, `bytes`, `sha256`, and each layer's `peak` and frame-0 differences.
  *
- * The loop (`<instance>/ui/haze-motion/wide.av1.webm`, `narrow.av1.webm`, `manifest.json`) is drawn by tools/make-haze-motion.mjs, by hand, in a browser and with
+ * The loop (`<instance>/ui/haze-motion/<kind>.av1.webm`, `<kind>.vp9.webm`, `manifest.json`) is drawn by tools/make-haze-motion.mjs, by hand, in a browser and with
  * ffmpeg, neither of which the build has. This reads the record and the files' bytes only, so it has no browser and decodes nothing; what it holds is what the
  * record says was measured at the render (the design's section 3, amended by the owner's answer to #1522). For each instance with a `ui/glass.json` it fails,
  * naming the file and what it found, when:
@@ -15,7 +17,7 @@
  * 1. `haze-motion/manifest.json` is missing, or a loop the field has (`smoke.field.layers`, `smoke.field.narrow`) is not in it, or the other way round;
  * 2. a loop is stale: the hash of the field layers it was rendered from (`layersSha256`), or of the shader's code (`shaderSha256`, haze.ts as tools/check-haze-assets.mjs
  *    hashes it), is not that of the layers and shader as they are now; `node tools/make-haze-motion.mjs <ui>` renders it again;
- * 3. a layer is missing, or its recorded `cap` is not `ceil(max * 255)` (tools/haze-assets.mjs's `alphaCap`, the number tools/check-glass-contrast.mjs trusts), or its
+ * 3. a loop's layer is missing, or its recorded `cap` is not `ceil(max * 255)` (tools/haze-assets.mjs's `alphaCap`, the number tools/check-glass-contrast.mjs trusts), or its
  *    brightest alpha as drawn before encoding (`drawnPeak`, as recorded when the loop was rendered) is over that cap;
  * 4. the draw (engine/ui/glass/motion-gl.ts) does not clamp each layer's alpha at its cap. The loop is encoded lossy and overshoots a cap at a sharp edge, so the clamp
  *    is in the draw and nowhere else. The signature is textual, as engine/ui/glass/haze.test.ts reads haze.ts's last statement (`min(u_max, ...)`), and it is read
@@ -24,10 +26,13 @@
  *    the one pass reads), and the TypeScript outside every string must set each, `gl.uniform1f(u.cap[i], layers[i]?.max ...)`, from the layer's `max`. A restructure of the
  *    shader keeps those three: the minimum of the sampled alpha and the layer's `u_cap` as one expression, the cap uniform, and its value from `max`.
  *    A draw that reads the frame and does not take the minimum, or sets the cap from anything else, is red;
- * 5. a layer's frame 0 is not the still mask's within the design's bounds: its 99.9th percentile of difference (`frame0P999Diff`, as recorded when the loop was rendered)
+ * 5. a source's layer's frame 0 is not the still mask's within the design's bounds (a source with another count of layers than the field is a fault too): its 99.9th percentile of difference (`frame0P999Diff`, as recorded when the loop was rendered)
  *    over 6/255, or its mean (`frame0MeanDiff`, the same) over 1/255 (the largest difference is recorded, never bounded);
- * 6. a file is missing, is not the bytes the record says (a different length, or a `sha256` that is not the file's), or is over its budget: 1,000,000 for the wide
- *    loop and 600,000 for the narrow (decimal, tools/haze-motion.mjs's `BUDGET_BYTES`).
+ * 6. a source's file is missing, is not the bytes the record says (a different length, or a `sha256` that is not the file's), or is over its budget: 1,000,000 for the wide
+ *    loop and 600,000 for the narrow (decimal, tools/haze-motion.mjs's `BUDGET_BYTES`), each file on its own;
+ * 7. a loop has no `sources`, or they are not the bake's codecs (`CODECS`) exactly, once each, in its order, or a source's `codec` is not the string the bake writes for that
+ *    codec at the loop's size and rate (`codecString`);
+ * 8. a `.webm` in the folder is named by no source (a file left behind ships to no one and nothing else checks it).
  *
  * `motionFaults` is exported and pure over what it is handed (shapes at its definition), so tools/test-haze-motion.mjs drives each fault red. `loadRoot` reads a
  * repository root into those arguments; `--root` points it at a scratch folder, as tools/check-haze-assets.mjs does.
@@ -36,7 +41,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { ENGINE_SOURCES, alphaCap, layersOf, sha256, sourceSlices } from './haze-assets.mjs';
-import { BUDGET_BYTES, layersHash } from './haze-motion.mjs';
+import { BUDGET_BYTES, CODECS, codecString, layersHash } from './haze-motion.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -119,6 +124,8 @@ export function motionFaults({ ui, texts }) {
 
   const shaderNow = sha256(Buffer.from(sourceSlices(ui.glass, texts)['engine/ui/glass/haze.ts']));
   const kinds = ['wide', 'narrow'];
+  /** The files the record's sources name. */
+  const named = new Set();
   for (const kind of Object.keys(record)) if (!kinds.includes(kind)) faults.push(`${dir}/${RECORD}: records a ${kind} loop, which is not a kind of field`);
   for (const kind of kinds) {
     const layers = layersOf(ui.glass, kind);
@@ -135,7 +142,7 @@ export function motionFaults({ ui, texts }) {
     if (entry.layersSha256 !== layersNow) faults.push(`${dir}/${RECORD}: ${label} was rendered from other layers than the field's now (${RECORD} records ${String(entry.layersSha256).slice(0, 12)}, the layers are ${layersNow.slice(0, 12)}): the loop is stale; ${again}`);
     if (entry.shaderSha256 !== shaderNow) faults.push(`${dir}/${RECORD}: ${label} was rendered from another shader than haze.ts's now (${RECORD} records ${String(entry.shaderSha256).slice(0, 12)}, the shader is ${shaderNow.slice(0, 12)}): the loop is stale; ${again}`);
 
-    /* (3) and (5) Each layer. */
+    /* (3) Each layer of the loop: its cap and what was drawn. */
     const entries = Array.isArray(entry.layers) ? entry.layers : [];
     if (entries.length !== layers.length) faults.push(`${dir}/${RECORD}: ${label} has ${entries.length} layer${entries.length === 1 ? '' : 's'}, and the field has ${layers.length}; ${again}`);
     for (const [i, l] of entries.entries()) {
@@ -147,20 +154,50 @@ export function motionFaults({ ui, texts }) {
       if (l?.cap !== cap) faults.push(`${dir}/${RECORD}: ${where} records a cap of ${l?.cap} and the layer's is ${cap} (max ${layer.max}); ${again}`);
       if (!num(l?.drawnPeak)) faults.push(`${dir}/${RECORD}: ${where} records no brightest alpha as drawn (drawnPeak, as recorded when the loop was rendered); ${again}`);
       else if (l.drawnPeak > cap) faults.push(`${dir}/${RECORD}: ${where} was drawn up to alpha ${l.drawnPeak} (as recorded when the loop was rendered), over the layer's cap ${cap} (max ${layer.max}), which tools/check-glass-contrast.mjs reads as the layer's worst`);
-      if (!num(l?.frame0P999Diff) || !num(l?.frame0MeanDiff)) { faults.push(`${dir}/${RECORD}: ${where} records no frame 0 difference from the still (frame0P999Diff, frame0MeanDiff, as recorded when the loop was rendered); ${again}`); continue; }
-      if (l.frame0P999Diff > FRAME0_P999) faults.push(`${dir}/${RECORD}: ${where}'s frame 0 is ${l.frame0P999Diff}/255 from the still at the 99.9th percentile as recorded when the loop was rendered, over ${FRAME0_P999}/255`);
-      if (l.frame0MeanDiff > FRAME0_MEAN) faults.push(`${dir}/${RECORD}: ${where}'s frame 0 is ${l.frame0MeanDiff}/255 from the still on average as recorded when the loop was rendered, over ${FRAME0_MEAN}/255`);
     }
 
-    /* (6) The file. */
-    const file = `${dir}/${entry.file}`;
-    const bytes = typeof entry.file === 'string' ? ui.files[entry.file] : undefined;
-    if (!bytes) { faults.push(`${file}: missing (${label}); ${again}`); continue; }
-    if (bytes.length !== entry.bytes) faults.push(`${file}: is ${bytes.length} bytes and ${RECORD} says ${entry.bytes}: changed after the loop was rendered; ${again}`);
-    if (typeof entry.sha256 !== 'string') faults.push(`${dir}/${RECORD}: the ${kind} loop records no sha256 of its file; ${again}`);
-    else if (sha256(bytes) !== entry.sha256) faults.push(`${file}: has other bytes than ${RECORD} hashed (sha256 ${sha256(bytes).slice(0, 12)} against the record's ${entry.sha256.slice(0, 12)}): changed after the loop was rendered; ${again}`);
-    if (bytes.length > BUDGET_BYTES[kind]) faults.push(`${file}: is ${bytes.length} bytes, over the ${kind} loop's budget of ${BUDGET_BYTES[kind]}`);
+    /* (6) and (7) The sources, in the bake's order, and each one's file and layers. */
+    const sources = Array.isArray(entry.sources) ? entry.sources : [];
+    const wanted = CODECS.map((c) => c.name);
+    const names = sources.map((s) => s?.name);
+    if (sources.length === 0) faults.push(`${dir}/${RECORD}: ${label} records no sources (no file the engine could play); ${again}`);
+    else if (names.join() !== wanted.join()) {
+      if ([...names].sort().join() === [...wanted].sort().join()) faults.push(`${dir}/${RECORD}: ${label}'s sources are in the wrong order (${names.join(', ')}), and the bake's order is ${wanted.join(', ')}, the order the engine tries them in; ${again}`);
+      else faults.push(`${dir}/${RECORD}: ${label}'s sources are ${names.length ? names.join(', ') : 'none'}, and the bake writes exactly ${wanted.join(', ')}, one each; ${again}`);
+    }
+    for (const src of sources) {
+      if (!src || typeof src.file !== 'string') { faults.push(`${dir}/${RECORD}: ${label} has a source with no file; ${again}`); continue; }
+      named.add(src.file);
+      const file = `${dir}/${src.file}`;
+      const codecOf = CODECS.find((c) => c.name === src.name);
+      if (codecOf && src.file !== `${kind}.${codecOf.ext}.webm`) faults.push(`${file}: is the file of a ${src.name} source of the ${kind} loop, and its \`file\` must be ${kind}.${codecOf.ext}.webm; ${again}`);
+      let codec = null;
+      try { codec = codecString(src.name, entry.width, entry.height, entry.fps); } catch { /* an unknown name is a fault of the sources, above */ }
+      if (codec !== null && src.codec !== codec) faults.push(`${file}: records the codec ${src.codec} and the bake writes ${codec} for a ${src.name} loop of ${entry.width}x${entry.height} at ${entry.fps} frames a second; ${again}`);
+
+      /* (5) Each layer's frame 0, as recorded when the file was decoded. */
+      const rows = Array.isArray(src.layers) ? src.layers : [];
+      if (rows.length !== layers.length) faults.push(`${file}: records ${rows.length} layer${rows.length === 1 ? '' : 's'}, and the field has ${layers.length}; ${again}`);
+      for (const [i, l] of rows.entries()) {
+        const where = `${label}, layer ${i}`;
+        const num = (v) => typeof v === 'number' && Number.isFinite(v);
+        if (!num(l?.frame0P999Diff) || !num(l?.frame0MeanDiff)) { faults.push(`${file}: ${where} records no frame 0 difference from the still (frame0P999Diff, frame0MeanDiff, as recorded when the file was decoded); ${again}`); continue; }
+        if (l.frame0P999Diff > FRAME0_P999) faults.push(`${file}: ${where}'s frame 0 is ${l.frame0P999Diff}/255 from the still at the 99.9th percentile as recorded when the loop was rendered, over ${FRAME0_P999}/255`);
+        if (l.frame0MeanDiff > FRAME0_MEAN) faults.push(`${file}: ${where}'s frame 0 is ${l.frame0MeanDiff}/255 from the still on average as recorded when the loop was rendered, over ${FRAME0_MEAN}/255`);
+      }
+
+      /* (6) The file. */
+      const bytes = ui.files[src.file];
+      if (!bytes) { faults.push(`${file}: missing (${label}); ${again}`); continue; }
+      if (bytes.length !== src.bytes) faults.push(`${file}: is ${bytes.length} bytes and ${RECORD} says ${src.bytes}: changed after the loop was rendered; ${again}`);
+      if (typeof src.sha256 !== 'string') faults.push(`${file}: ${RECORD} records no sha256 for the ${kind} loop's ${src.name} source; ${again}`);
+      else if (sha256(bytes) !== src.sha256) faults.push(`${file}: has other bytes than ${RECORD} hashed (sha256 ${sha256(bytes).slice(0, 12)} against the record's ${src.sha256.slice(0, 12)}): changed after the loop was rendered; ${again}`);
+      if (bytes.length > BUDGET_BYTES[kind]) faults.push(`${file}: is ${bytes.length} bytes, over the ${kind} loop's budget of ${BUDGET_BYTES[kind]}`);
+    }
   }
+
+  /* (8) A file no source names ships to no one and is never checked. */
+  for (const f of Object.keys(ui.files).sort()) if (!named.has(f)) faults.push(`${dir}/${f}: no source in ${RECORD} names it, so it ships to no one and nothing checks it; delete it, or ${again}`);
   return faults;
 }
 
@@ -212,8 +249,9 @@ function main() {
     for (const f of faults) console.error(`    ${f}`);
     process.exit(1);
   }
+  const loops = loaded.reduce((n, l) => n + Object.keys(l.ui.record ?? {}).length, 0);
   const files = loaded.reduce((n, l) => n + Object.keys(l.ui.files).length, 0);
-  console.log(`  haze-motion: ${loaded.map((l) => l.ui.path).join(', ')} hold ${files} loops as recorded, from the layers and shader recorded, drawn at or under each cap`);
+  console.log(`  haze-motion: ${loaded.map((l) => l.ui.path).join(', ')} hold ${loops} loops in ${files} files as recorded, from the layers and shader recorded, drawn at or under each cap`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();

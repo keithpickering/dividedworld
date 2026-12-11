@@ -5,10 +5,11 @@
  */
 import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
+import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { KayfaProvider, type Kayfa } from '../context.tsx';
 import { captions } from './captions.ts';
-import { CAPTION_MS, createSound, HELD_FROM, resetSound, setSoundPreference, useSound, useWarmSounds } from './sound.ts';
+import { CAPTION_MS, createSound, HELD_FROM, resetSound, setSoundPreference, useSound, useSoundUnlocked, useWarmSounds } from './sound.ts';
 import type { AudioContextLike, GainNodeLike, SourceLike } from './mixer.ts';
 import type { SoundSlot } from './types.ts';
 
@@ -851,5 +852,92 @@ describe('the front door stages the game bus over the account\'s preference', ()
     expect(last('game')).toEqual({ on: false, volume: 65 });
     expect(last('interface')).toEqual({ on: false, volume: 10 });
     sound.dispose();
+  });
+});
+
+describe('a stage may hold the interface bus too', () => {
+  const pref = (interfaceSound: 'off' | 'on', interfaceVolume = 40) => ({ gameSound: 'off' as const, gameVolume: 80, interfaceSound, interfaceVolume });
+  const watch = () => {
+    const sound = createSound({ makeContext, fetchBytes });
+    const spy = vi.spyOn(sound.mixer, 'setBus');
+    const last = (bus: 'game' | 'interface') => spy.mock.calls.filter((c) => c[0] === bus).at(-1)?.[1];
+    return { sound, last };
+  };
+
+  test('a stage naming the interface holds it over the preference, at the preference\'s volume, and the release puts it back', () => {
+    const { sound, last } = watch();
+    sound.setSoundPreference(pref('off', 40));
+    const release = sound.stageSound({ gameSound: 'on', interfaceSound: 'on' });
+    expect(last('interface')).toEqual({ on: true, volume: 40 });
+    release();
+    expect(last('interface')).toEqual({ on: false, volume: 40 });
+    sound.dispose();
+  });
+
+  test('a stage that does not name the interface leaves the preference\'s, and the newest stage that names it wins', () => {
+    const { sound, last } = watch();
+    sound.setSoundPreference(pref('on', 40));
+    sound.stageSound({ gameSound: 'on', interfaceSound: 'off' });
+    sound.stageSound({ gameSound: 'on' });
+    expect(last('interface')).toEqual({ on: false, volume: 40 });
+    sound.stageSound({ gameSound: 'on', interfaceSound: 'on' });
+    expect(last('interface')).toEqual({ on: true, volume: 40 });
+    sound.dispose();
+  });
+
+  test('releasing the newest stage that names the interface hands the bus back to the older stage that names it', () => {
+    const { sound, last } = watch();
+    sound.setSoundPreference(pref('off', 40));
+    sound.stageSound({ gameSound: 'on', interfaceSound: 'on' });
+    const newer = sound.stageSound({ gameSound: 'on', interfaceSound: 'off' });
+    expect(last('interface')).toEqual({ on: false, volume: 40 });
+    newer();
+    expect(last('interface')).toEqual({ on: true, volume: 40 });
+    sound.dispose();
+  });
+
+  test('with no preference told, a stage naming the interface on holds it on at full volume, and any other leaves it off at full volume', () => {
+    const { sound, last } = watch();
+    const release = sound.stageSound({ gameSound: 'on', interfaceSound: 'on' });
+    expect(last('interface')).toEqual({ on: true, volume: 100 });
+    release();
+    expect(last('interface')).toEqual({ on: false, volume: 100 });
+    sound.stageSound({ gameSound: 'on' });
+    expect(last('interface')).toEqual({ on: false, volume: 100 });
+    sound.dispose();
+  });
+
+  test('the page says whether it is unlocked, and tells onUnlock listeners at the first unlock', async () => {
+    const { sound } = watch();
+    const fn = vi.fn();
+    sound.onUnlock(fn);
+    sound.arm();
+    expect(sound.unlocked()).toBe(false);
+    await gesture();
+    expect(sound.unlocked()).toBe(true);
+    expect(fn).toHaveBeenCalledTimes(1);
+    sound.dispose();
+  });
+});
+
+describe('useSoundUnlocked', () => {
+  test('a screen that only reads it arms the page: it reads false, and true after the first gesture', async () => {
+    const { result, unmount } = renderHook(() => useSoundUnlocked());
+    expect(result.current).toBe(false);
+    await gesture();
+    expect(result.current).toBe(true);
+    unmount();
+  });
+
+  test('a screen unmounted before the unlock is not told of it', async () => {
+    const { result, unmount } = renderHook(() => useSoundUnlocked());
+    unmount();
+    await gesture();
+    expect(result.current).toBe(false);
+  });
+
+  test('the server reads false', () => {
+    function Probe() { return <>{String(useSoundUnlocked())}</>; }
+    expect(renderToString(<Probe />)).toBe('false');
   });
 });

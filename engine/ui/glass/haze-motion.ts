@@ -1,16 +1,18 @@
 /**
- * The haze's loop on the page (docs/plans/2026-12-10-haze-motion-design.md; the plan's Task 4): whether it can play here, when it loads, and the one video
+ * The haze's loop on the page (docs/plans/2026-12-10-haze-motion-design.md; the plan's Task 4; its sources, docs/plans/2026-12-11-haze-vp9-design.md 2.1): whether it can play here, when it loads, and the one video
  * every canvas draws from. It holds no pixels and draws nothing; the draw is glass/motion-gl.ts's, which subscribes here.
  *
  * Whether it can play (2.3). The field supplies `motion` (`GlassTheme.smoke.field.motion`), and the Smoke preference is `full` or `low`. A WebGL context can
  * be made with `failIfMajorPerformanceCaveat`, and what it is is not a software renderer: headless SwiftShader passes the caveat flag (measured in the
- * prototype), so the unmasked renderer's name is read too. MediaCapabilities says AV1 at the loop's size and rate is `smooth` and `powerEfficient`.
+ * prototype), so the unmasked renderer's name is read too. MediaCapabilities, asked about each of the loop's `sources` in order at the loop's size and rate and the file's own bitrate, says the first one it names
+ * is `supported`, `smooth` and `powerEfficient`, and that source is the one played; a question that is rejected or throws is a no for that source. The engine names no codec: each
+ * source brings its own, and the order is the instance's.
  * Reduced motion is off: the root's `data-kb-motion` mark where the player has set one, else the device's setting, as light.ts reads it. Any no is the
  * still haze, which this module does not touch; it says `still` and the window draws the masks.
  *
  * When it loads (2.5). The page asks (`request`) when its first window is up; the check and the fetch wait for the first idle callback (a timeout where
  * there is none), so the still haze shows first and the forum's first rows do not compete with the video. At Smoke `off` nothing is checked and nothing is
- * fetched. Once the video has failed (an error, or no first frame in `FIRST_FRAME_MS`), it is `failed` and not tried again until the next load of the page.
+ * fetched. Once the video has failed (an error, or no first frame in `FIRST_FRAME_MS`), it is `failed` and not tried again, with another source or not, until the next load of the page.
  *
  * One video (2.1). A single element, muted, looping, inline, never in the document, shared by every canvas, narrow or wide by the field's narrow query. A
  * canvas `subscribe`s with the layer it is drawn in (`PAGE_LAYER` for the page's own, `CHROME_LAYER` for every other) and is told each frame's index as the
@@ -21,7 +23,7 @@
  * and then the frame the video stands at, and fades in. The video plays only while the document is shown, no full hold stands, and a subscriber that is not held is
  * mounted; it pauses otherwise and carries on from where it stood.
  */
-import type { FieldMotion } from '../types.ts';
+import type { FieldMotion, FieldMotionSource } from '../types.ts';
 import { NARROW_QUERY } from './field.ts';
 import { isFullyHeld, isLayerHeld, onHoldsChange } from './smoke-hold.ts';
 
@@ -70,15 +72,6 @@ const SOFTWARE = /swiftshader|llvmpipe|softpipe|software|basic render|lavapipe/i
 /** Whether a GL renderer's name is a software one. A name that cannot be read (null) is not: the caveat flag has already been passed. */
 export function isSoftwareRenderer(name: string | null): boolean {
   return name !== null && SOFTWARE.test(name);
-}
-
-/** AV1 levels by the largest picture each holds (level 2.0, 2.1, 3.0, 3.1, 4.0, 5.0, 6.0), as their `seq_level_idx`. */
-const LEVELS: readonly (readonly [number, number])[] = [[0, 147456], [1, 278784], [4, 665856], [5, 1065024], [8, 2359296], [12, 8912896], [16, 35651584]];
-
-/** The AV1 codec string for a loop of this size: main profile, 8 bit, the lowest level that holds the picture. */
-export function av1CodecFor(width: number, height: number): string {
-  const idx = (LEVELS.find(([, max]) => width * height <= max) ?? LEVELS[LEVELS.length - 1]!)[0];
-  return `av01.0.${String(idx).padStart(2, '0')}M.08`;
 }
 
 /** The frame a video's time stands at, in a loop of `frames`. */
@@ -134,19 +127,25 @@ export function createHazeMotion(env: HazeMotionEnv): HazeMotion {
     return env.matches('(prefers-reduced-motion: reduce)');
   };
 
-  async function canPlay(m: FieldMotion): Promise<boolean> {
-    if (reduced()) return false;
+  /** The first of the loop's sources the device decodes well, or null: reduced motion, no capable WebGL, no MediaCapabilities, or no source that is supported, smooth and power efficient. */
+  async function chooseSource(m: FieldMotion, stale: () => boolean): Promise<FieldMotionSource | null> {
+    if (reduced()) return null;
     let gl: { renderer: string | null } | null;
-    try { gl = env.webgl(); } catch { return false; }
-    if (!gl || isSoftwareRenderer(gl.renderer)) return false;
-    if (!env.decodingInfo) return false;
-    try {
-      const info = await env.decodingInfo({
-        type: 'file',
-        video: { contentType: `video/webm; codecs="${av1CodecFor(m.width, m.height)}"`, width: m.width, height: m.height, framerate: m.fps, bitrate: Math.round(m.width * m.height * m.fps * 0.1) },
-      });
-      return info.supported && info.smooth && info.powerEfficient;
-    } catch { return false; }
+    try { gl = env.webgl(); } catch { return null; }
+    if (!gl || isSoftwareRenderer(gl.renderer)) return null;
+    const ask = env.decodingInfo;
+    if (!ask) return null;
+    for (const source of m.sources) {
+      if (stale()) return null;
+      try {
+        const info = await ask({
+          type: 'file',
+          video: { contentType: `video/webm; codecs="${source.codec}"`, width: m.width, height: m.height, framerate: m.fps, bitrate: source.bitrate },
+        });
+        if (info.supported && info.smooth && info.powerEfficient) return source;
+      } catch { /* a question that is not answered is a no for this source */ }
+    }
+    return null;
   }
 
   /** `play()` may answer with a promise that rejects (an interruption by `pause()`); nobody waits on it. */
@@ -223,7 +222,8 @@ export function createHazeMotion(env: HazeMotionEnv): HazeMotion {
   }
 
   async function load(m: FieldMotion, mine: number, key: string) {
-    if (!(await canPlay(m)) || mine !== token) { if (mine === token) { chosen = null; chosenKey = null; stillFor = key; set('still'); } return; }
+    const source = await chooseSource(m, () => mine !== token);
+    if (!source || mine !== token) { if (mine === token) { chosen = null; chosenKey = null; stillFor = key; set('still'); } return; }
     let v: VideoLike;
     try { v = env.createVideo(); } catch { fail(); return; }
     video = v;
@@ -241,7 +241,7 @@ export function createHazeMotion(env: HazeMotionEnv): HazeMotion {
     stops.push(() => { v.removeEventListener('loadeddata', onFirst); v.removeEventListener('error', onError); });
     stall = env.setTimeout(() => { stall = null; if (mine === token && status !== 'ready') fail(); }, FIRST_FRAME_MS);
     set('loading');
-    v.src = m.src;
+    v.src = source.src;
     if (v.readyState >= 2) onFirst();
   }
 
@@ -257,10 +257,11 @@ export function createHazeMotion(env: HazeMotionEnv): HazeMotion {
         if (status !== 'still' || chosen) { teardown(); set('still'); }
         return;
       }
-      const key = `${m.src}|${level}|${reduced() ? 'reduced' : 'moving'}`;
+      /* The keys read the first source's `src`; an empty list is outside the type ("at least one") and resolves to still whatever key it gets. */
+      const key = `${m.sources[0]?.src}|${level}|${reduced() ? 'reduced' : 'moving'}`;
       if (stillFor === key) return;
       stillFor = null;
-      const playKey = `${m.src}|${reduced() ? 'reduced' : 'moving'}`;
+      const playKey = `${m.sources[0]?.src}|${reduced() ? 'reduced' : 'moving'}`;
       if (chosen && chosenKey === playKey) return;
       if (chosen || video) { teardown(); set('still'); }
       chosen = m;

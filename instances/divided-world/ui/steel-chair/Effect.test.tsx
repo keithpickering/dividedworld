@@ -29,6 +29,8 @@ import { LID_SECONDS } from './lid.ts';
 const hub = vi.hoisted(() => ({
   trusted: true,
   gameOn: false,
+  /* The toggle's label the hook gives: 'Game sounds' signed in, 'Sound' on the front door. */
+  gameLabel: 'Game sounds',
   set: undefined as unknown as (on: boolean) => void,
   sound: { play: undefined as unknown as ReturnType<typeof import('vitest').vi.fn>, loop: undefined as unknown, caption: undefined as unknown },
   setPlays: (() => {}) as (plays: CardPlay[]) => void,
@@ -72,7 +74,7 @@ vi.mock('./body.ts', async (original) => {
     createWorld: (...a: Parameters<typeof actual.createWorld>) => { hub.world = actual.createWorld(...a); return hub.world; },
   };
 });
-vi.mock('../../../../engine/ui/audio/useGameSound.ts', () => ({ useGameSound: () => ({ on: hub.gameOn, set: hub.set }) }));
+vi.mock('../../../../engine/ui/audio/useGameSound.ts', () => ({ useGameSound: () => ({ on: hub.gameOn, set: hub.set, label: hub.gameLabel }) }));
 vi.mock('../../../../engine/ui/audio/sound.ts', async (original) => {
   const actual = await original<typeof import('../../../../engine/ui/audio/sound.ts')>();
   return { ...actual, useSound: () => hub.sound };
@@ -293,6 +295,7 @@ beforeEach(() => {
     bend: `data:image/png;base64,B${play}`, shade: `data:image/png;base64,S${play}`, light: `data:image/png;base64,L${play}`,
   }));
   hub.gameOn = false;
+  hub.gameLabel = 'Game sounds';
   hub.hits = []; hub.built = [];
   hub.set = vi.fn();
   hub.sound = { play: vi.fn(async () => null), loop: vi.fn(), caption: vi.fn() };
@@ -1827,6 +1830,13 @@ describe('a moment', () => {
     expect(busyNow(), 'every chair is asleep').toBe(false);
     expect(hub.sound.play).not.toHaveBeenCalled();
     expect(document.querySelector('[data-dw-chair-shake]')).toBeNull();
+  });
+
+  test('the sound toggle takes its label from the hook, so on the front door it is Sound', () => {
+    hub.gameLabel = 'Sound';
+    mount({ plays: [play(1)], moment: AT });
+    run();
+    expect(lastView().controls.map((c) => [c.kind, c.label])).toEqual([['press', 'Throw again'], ['toggle', 'Sound']]);
   });
 
   test("Throw again is in the view's controls and throws again, with a different target", () => {

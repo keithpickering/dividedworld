@@ -17,7 +17,9 @@
  *
  * The door is also the first page's impact (docs/plans/2026-11-27-front-door-impact-design.md, section 1): for a visitor it stages bright effects
  * (`stageEffects`, unless the device asks for more contrast or forced colors) and, when a staged play's card has sounds, the game bus
- * (`stageSound`), both released when the door unmounts. The "Sound: on" toggle is the visitor's mute; its press is also the gesture that unlocks audio.
+ * (`stageSound`), both released when the door unmounts. The "Sound" toggle is the visitor's mute for the game and interface buses at once, and its press is also the
+ * gesture that unlocks audio. It shows what is heard (docs/plans/2026-12-11-door-sound-design.md, section 2): "Sound: on" only while the visitor wants sound and the page's audio
+ * is unlocked, so on a phone nothing reads on before the first tap, and a browser that refuses the unlock leaves the button truthfully off.
  */
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Attachment } from '../../rules/anchor.ts';
@@ -26,7 +28,7 @@ import { rankFloor } from '../../rules/ranks.ts';
 import { coatsOf, paintedCount } from '../../rules/surface.ts';
 import { BbCode } from '../bbcode/render.tsx';
 import { stageEffects } from '../appearance.ts';
-import { stageSound } from '../audio/sound.ts';
+import { stageSound, useSoundUnlocked } from '../audio/sound.ts';
 import type { EffectProps } from '../cards/types.ts';
 import { PostEffects, WriteLateNote } from '../cards/Effects.tsx';
 import { CueProvider } from '../cards/Cue.tsx';
@@ -42,7 +44,7 @@ import { Postbit, type PostbitPerson } from '../postbit/Postbit.tsx';
 import { createMine, type Mine } from '../reactions/mine.ts';
 import { Reactions } from '../reactions/Reactions.tsx';
 import { useLocation } from '../router.tsx';
-import { StagedCtx } from '../staged.ts';
+import { StagedCtx, StagedSoundCtx } from '../staged.ts';
 import { FoldedRow } from '../thread/fold.tsx';
 import { usePostRow } from '../thread/row.tsx';
 import { createTallies, type Tallies } from '../thread/tallies.ts';
@@ -140,9 +142,25 @@ function useHighContrast(): boolean {
   return useSyncExternalStore(subscribeContrast, () => mediaOf().some((q) => q.matches), () => false);
 }
 
-/** The visitor's own mute for the door's game sound; its press is the gesture that unlocks audio, so it needs no other code. */
+/**
+ * The visitor's own mute for the door's sound; its press is the gesture that unlocks audio, so it needs no other code. `on` is what is
+ * heard, not what is wanted, so a press sets the opposite of what the button showed: before the unlock it sets what is wanted on (already so),
+ * and the press itself unlocks the page, which then reads on. The press's own pointer-down or key-down is the gesture that unlocks, and the
+ * unlock can land before the click that follows, so the button remembers what it showed when the press began and the click reads that.
+ */
 function SoundToggle({ on, set }: { readonly on: boolean; readonly set: (on: boolean) => void }) {
-  return <BoardButton glyph="sound" type="button" aria-pressed={on} onClick={() => set(!on)}>Sound: {on ? 'on' : 'off'}</BoardButton>;
+  const began = useRef<boolean | null>(null);
+  /* Each press starts afresh: a press abandoned by dragging off the button leaves no click, and Safari does not focus a pressed button, so
+     its blur may never come; a held key's repeats are not new presses. Space clicks on its key-up, after the unlock may have landed, so
+     its key-down begins a press; Enter clicks within its own key-down, before anything draws again, so its click already reads what it began with. */
+  const begin = () => { began.current = on; };
+  return (
+    <BoardButton
+      glyph="sound" type="button" aria-pressed={on}
+      onPointerDown={begin} onKeyDown={(e) => { if (!e.repeat && e.key === ' ') begin(); }} onBlur={() => { began.current = null; }}
+      onClick={() => { const was = began.current ?? on; began.current = null; set(!was); }}
+    >Sound: {on ? 'on' : 'off'}</BoardButton>
+  );
 }
 
 export function FrontDoor() {
@@ -219,10 +237,16 @@ export function FrontDoor() {
     return { plays, tallies, mine: createMine() };
   }, [door.posts, instance.cards]);
 
-  /* Whether a staged play's card has sounds: only then is there game sound to stage or to mute. */
-  const noisy = useMemo(() => door.posts.some((post) => (post.plays ?? []).some((p) => (ui.cards.find((c) => c.key === p.card)?.sounds?.length ?? 0) > 0)), [door.posts, ui.cards]);
-  const [soundOn, setSoundOn] = useState(true);
-  useEffect(() => (noisy ? stageSound({ gameSound: soundOn ? 'on' : 'off' }) : undefined), [noisy, soundOn]);
+  /* Whether the door can make a sound: a staged play's card has sounds, or the instance has an interface-bus slot (a theme's toy may be on the door, and the engine does not know which). Only then is there sound to stage or to mute. */
+  const audible = useMemo(() => door.posts.some((post) => (post.plays ?? []).some((p) => (ui.cards.find((c) => c.key === p.card)?.sounds?.length ?? 0) > 0))
+    || (ui.sounds?.slots.some((s) => s.bus === 'interface') ?? false), [door.posts, ui.cards, ui.sounds]);
+  /* What the visitor wants starts on; what the button shows is what is heard, so it also needs the page's audio unlocked. One switch holds both buses. */
+  const [wanted, setWanted] = useState(true);
+  const unlocked = useSoundUnlocked();
+  const shown = wanted && unlocked;
+  useEffect(() => (audible ? stageSound({ gameSound: wanted ? 'on' : 'off', interfaceSound: wanted ? 'on' : 'off' }) : undefined), [audible, wanted]);
+  /* A card's Lens toggle on the door is this same switch, called Sound (it mutes the toy too). */
+  const soundSwitch = useMemo(() => ({ on: shown, set: setWanted, label: 'Sound' }), [shown]);
   const highContrast = useHighContrast();
   useLayoutEffect(() => stageEffects(highContrast ? 'standard' : 'bright'), [highContrast]);
 
@@ -234,18 +258,20 @@ export function FrontDoor() {
       <section aria-labelledby={label}>
         <div className="kb-front-door-top">
           <p className="kb-crumb">{ui.copy.siteName} » <span id={label}>{door.label}</span></p>
-          {noisy && <SoundToggle on={soundOn} set={setSoundOn} />}
+          {audible && <SoundToggle on={shown} set={setWanted} />}
         </div>
         <PageTitle page={door.title} />
         <h1 className="kb-heading kb-thread-title">{door.title}</h1>
         <StagedCtx.Provider value={true}>
           <CueProvider memory={PAGE_MEMORY}>
-            <LensProvider>
-              <div className="kb-acts">
-                <div className="kb-acts-head" aria-hidden="true"><span>Author</span><span>Message</span></div>
-                {staged.map((s) => <Post key={s.act.id} staged={s} stores={stores} nameOf={nameOf} faceOf={faceOf} />)}
-              </div>
-            </LensProvider>
+            <StagedSoundCtx.Provider value={soundSwitch}>
+              <LensProvider>
+                <div className="kb-acts">
+                  <div className="kb-acts-head" aria-hidden="true"><span>Author</span><span>Message</span></div>
+                  {staged.map((s) => <Post key={s.act.id} staged={s} stores={stores} nameOf={nameOf} faceOf={faceOf} />)}
+                </div>
+              </LensProvider>
+            </StagedSoundCtx.Provider>
           </CueProvider>
         </StagedCtx.Provider>
         <section className="kb-glass kb-glass-cut-dialog kb-front-door-note" aria-labelledby={noteTitle}>
