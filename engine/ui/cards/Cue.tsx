@@ -1,14 +1,31 @@
-// STUB (acceptance pack, effect cues, Task 4): the spec's types and the seven gestures; the component raises. The build replaces this file.
+/**
+ * The cue (docs/plans/2026-12-11-effect-cues-design.md, section 6): a small glass panel beside a Mark that says, in a few words and
+ * one looping drawing, the way through an effect the screen does not label. It is the glass tooltip's look (glass/tooltip.css) with a
+ * gesture first, the words, a thin rule and a ✕ that closes it. It is no live region and takes no focus: while it shows, its Mark names
+ * the words (`id`) as its description. Its place, its clock and its tail's side (`data-kb-side` on the root) belong to the Mark.
+ */
 import type { JSX } from 'react';
+import { Gesture } from './gestures.tsx';
+import './cue.css';
 
 export type CueGesture = 'scrub' | 'peel' | 'tap' | 'sweep' | 'turn' | 'type' | 'catch';
 export const CUE_GESTURES: readonly CueGesture[] = ['scrub', 'peel', 'tap', 'sweep', 'turn', 'type', 'catch'];
 export interface CueProps {
+  /** The words' element's id: the mark names it as its description. */
   readonly id: string;
   readonly words: string;
   readonly gesture: CueGesture;
   readonly onClose: () => void;
 }
-export function Cue(_props: CueProps): JSX.Element {
-  throw new Error('not built');
+
+export function Cue({ id, words, gesture, onClose }: CueProps): JSX.Element {
+  return (
+    <div className="kb-cue" data-kb-cue="">
+      <Gesture gesture={gesture} />
+      <span id={id} className="kb-cue-words">{words}</span>
+      <span className="kb-cue-rule" aria-hidden="true" />
+      <button type="button" className="kb-cue-close" aria-label="Close tip" onClick={onClose}><span aria-hidden="true">✕</span></button>
+      <span className="kb-cue-tail" aria-hidden="true" />
+    </div>
+  );
 }

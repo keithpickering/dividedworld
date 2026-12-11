@@ -14,6 +14,7 @@ import type { BeyondPost, CardRules, Gift, Reach } from '../../rules/cards.ts';
 import type { Act, Answer, Donated, DriveGift, EffectState, Id, SurfaceAct, Tally, Wallet } from '../data/api.ts';
 import type { CardFace } from './faces.ts';
 import type { ReactionDeck } from '../reactions/deck.ts';
+import type { CueGesture } from './Cue.tsx';
 
 /**
  * A card played on a post, read from its card Act: the Act itself is the record, this is its payload
@@ -623,8 +624,14 @@ export interface CardUi {
   readonly Compose?: ComponentType<ComposeProps>;
   /** One short line the Lens gives a reader who has not yet met the card's effect: the first-meet line. */
   readonly hint?: string;
-  /** STUB (effect cues, Task 5): the cue a mark of this card carries: a few words and the gesture drawn beside them. */
-  readonly cue?: { readonly words: string; readonly gesture: string };
+  /**
+   * The cue a mark of this card carries: a few words and the gesture drawn beside them (docs/plans/2026-12-11-effect-cues-design.md,
+   * section 2). A card gives a cue when its effect stands between the reader and the post, and the way through is a gesture the screen
+   * does not label. Two edges: what it stands between may be the post's controls as well as its words (Heads Will Roll hides no word, but
+   * shakes the reaction row loose); and an obstacle that labels its own way out needs no cue (Stick Around shows its Break free control).
+   * An additive effect with something hidden to do, and a card whose rule the screen cannot show, give none: the Lens holds their rule.
+   */
+  readonly cue?: { readonly words: string; readonly gesture: CueGesture };
   /**
    * The status a card with no live view of its own shows as the Lens's heading (`CardView.state`), in place of `summary`: a short
    * status of at most 6 words, never a sentence ("Sparkling every post by that character"). A card whose status depends on how many of
