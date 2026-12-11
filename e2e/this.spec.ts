@@ -401,7 +401,9 @@ for (const size of SIZES) {
       await open(page, size, { body, notes: [{ phrase: 'People blame the engine', words: 'is it' }] });
       await expect.poll(async () => (await read(page)).every((r) => r.placed), { timeout: 5000 }).toBe(true);
       await settle(page);
-      await page.locator('.dw-this a').first().evaluate((a) => a.scrollIntoView({ block: 'center' }));
+      /* A quarter of the way down, as the Whoops! test above brings the note: the note's play raises a toast, and the toasts stand over the window's foot (with the captions
+         under them, up to the middle on the desktop), so a link in the middle of the window is under the toast whenever it has arrived by the time of the reading. */
+      await page.locator('.dw-this a').first().evaluate((a) => { const r = a.getBoundingClientRect(); window.scrollBy(0, r.top + r.height / 2 - window.innerHeight / 4); });
       await settle(page);
       const links = await page.evaluate(() => [...document.querySelectorAll<HTMLAnchorElement>('.dw-this a')].map((link) => {
         const rects = [...link.getClientRects()];
