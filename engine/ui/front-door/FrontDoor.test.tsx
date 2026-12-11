@@ -189,6 +189,18 @@ describe('the front door\'s impact', () => {
     expect(button).toHaveTextContent('Sound: on');
   });
 
+  test('a key other than Space begins no press: a later click with no press of its own reads the button as it is', async () => {
+    resetSound(unlockingDeps());
+    drawNoisy();
+    const button = screen.getByRole('button', { name: /^Sound: (on|off)$/ });
+    fireEvent.keyDown(button, { key: 'a' });
+    fireEvent.click(screen.getByRole('heading', { level: 1 }));
+    await settled();
+    expect(button).toHaveTextContent('Sound: on');
+    fireEvent.click(button);
+    expect(button).toHaveTextContent('Sound: off');
+  });
+
   test('a press abandoned and blurred is forgotten, so a click with no press of its own sets the opposite of what the button reads', async () => {
     resetSound(unlockingDeps());
     drawNoisy();
