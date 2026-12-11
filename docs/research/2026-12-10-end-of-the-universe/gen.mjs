@@ -297,7 +297,7 @@ function place(){
 }
 function setPose(){
  actor.classList.toggle('walk',S.walking&&!S.air);actor.classList.toggle('right',S.face>0);actor.classList.toggle('back',S.back);
- actor.classList.toggle('grump',!S.walking&&!S.air&&S.idle>7);actor.classList.toggle('air',S.air);
+ actor.classList.toggle('grump',!S.walking&&!S.air&&S.idle>7);actor.classList.toggle('air',S.air);actor.classList.toggle('wince',S.gone||S.squash>.5);
 }
 function tick(t){
  const dt=Math.min(.05,(t-(last||t))/1000);last=t;

@@ -1,12 +1,12 @@
 """Traces the owner's 2013 Spritey (owner/spritey-2013.png, cut from owner/gang-2013.jpg) into spritey-rig.json: six
 puppet pieces (head, torso, two arms, two boots), each a whole component with its own outline and a pivot at its
-joint, in nine flat colors as SVG paths. Needs numpy, scipy, Pillow and potracer.
+joint, in ten flat colors as SVG paths. Needs numpy, scipy, Pillow and potracer.
 
   python3 -I docs/research/2026-12-10-end-of-the-universe/trace-spritey.py
 
 How: the drawing is enlarged four times and median-filtered to lose the JPEG's noise; the white page is flood-filled
 from the border, so the figure's own white is kept apart from it; every pixel of the figure is matched to the nearest
-of nine colors read from the drawing. The ink outlines divide the figure into cells (the regions between lines), and
+of ten colors read from the drawing. The ink outlines divide the figure into cells (the regions between lines), and
 each cell goes to the piece whose polygon holds most of it, so a piece is made of whole cells and never of a slice of
 a neighbor. A piece takes the ink around its own cells as its outline. Where a piece is hidden behind another (the
 torso's top under the head, the top of each boot's band under the torso), a completion shape fills it in, and the
@@ -26,11 +26,11 @@ white = (np.abs(a - 255).sum(2) < 45)
 lab, n = ndi.label(white); border = set(np.unique(np.r_[lab[0], lab[-1], lab[:, 0], lab[:, -1]])) - {0}
 fig = ndi.binary_fill_holes(~np.isin(lab, list(border)))
 fig = ndi.binary_erosion(fig, iterations=3)   # drop the JPEG's soft fringe
-PAL = {'white': (232, 248, 253), 'shade': (200, 218, 226), 'red': (226, 63, 45), 'darkred': (170, 43, 32), 'green': (130, 186, 59), 'ink': (73, 47, 45), 'eye': (41, 35, 39), 'redhi': (245, 150, 135), 'pupil': (243, 88, 44)}
-FILL = {'white': '#eef8fd', 'shade': '#cfe0e8', 'red': '#e5402c', 'darkred': '#b02a20', 'green': '#82ba3b', 'ink': '#3f2b2a', 'eye': '#2a2328', 'redhi': '#f28a76', 'pupil': '#f4582c'}
+PAL = {'white': (232, 248, 253), 'shade': (200, 218, 226), 'red': (226, 63, 45), 'darkred': (170, 43, 32), 'green': (130, 186, 59), 'ink': (73, 47, 45), 'eye': (41, 35, 39), 'redhi': (245, 150, 135), 'pupil': (243, 88, 44), 'gray': (120, 130, 140)}
+FILL = {'white': '#eef8fd', 'shade': '#cfe0e8', 'red': '#e5402c', 'darkred': '#b02a20', 'green': '#82ba3b', 'ink': '#3f2b2a', 'eye': '#2a2328', 'redhi': '#f28a76', 'pupil': '#f4582c', 'gray': '#6e7684'}
 names = list(PAL); cols = np.array([PAL[k] for k in names])
 cls = ((a[:, :, None, :] - cols[None, None]) ** 2).sum(3).argmin(2); cls[~fig] = -1
-order = ['white', 'shade', 'redhi', 'red', 'darkred', 'green', 'pupil', 'eye', 'ink']
+order = ['white', 'shade', 'redhi', 'red', 'darkred', 'green', 'gray', 'eye', 'pupil', 'ink']
 INK = names.index('ink'); EYE = names.index('eye')
 
 def poly(pts):
@@ -45,9 +45,15 @@ PIECES = [
     ('armR', [(132, 185), (205, 185), (205, 270), (140, 270), (134, 240), (130, 210)], (157, 201), []),
     ('head', [(0, 0), (235, 0), (235, 178), (0, 178)], (95, 176), []),
 ]
+# What the 2008 sheet swaps: a piece's detail that its back or another face leaves out, as a sublayer of its own.
+# name -> (sublayer, polygons it lies in, the colors it takes there)
+SUB = {
+    'head': ('face', [[(55, 85), (150, 85), (150, 132), (55, 132)], [(68, 136), (142, 136), (142, 164), (68, 164)]], ['eye', 'pupil', 'red', 'darkred', 'redhi', 'gray', 'ink']),
+    'torso': ('front', [[(62, 183), (132, 183), (132, 212), (62, 212)], [(68, 222), (116, 222), (116, 264), (68, 264)]], ['green', 'red', 'redhi', 'darkred', 'gray', 'ink']),
+}
 
 # Cells: the regions between ink lines. The ink is thickened a little so a thin line still parts two cells.
-ink = ndi.binary_dilation((cls == INK) | (cls == EYE), iterations=2)
+ink = ndi.binary_dilation(cls == INK, iterations=2)
 cells, ncell = ndi.label(fig & ~ink)
 owner = np.full(ncell + 1, -1)
 masks = [poly(p[1]) for p in PIECES]
@@ -84,9 +90,18 @@ for i, (name, _, pivot, fills) in enumerate(PIECES):
         m = poly(pts) & ~own
         own |= m; pcls[m] = names.index(color)
     own = ndi.binary_closing(own, iterations=2)
+    sub = {}
+    if name in SUB:
+        sname, polys, colors = SUB[name]
+        inside = np.zeros_like(own)
+        for pts in polys: inside |= poly(pts)
+        for k in colors:
+            m = (pcls == names.index(k)) & inside
+            sub[k] = tr(m); pcls[m] = -1
+        sub = {sname: sub}
     layers = {k: tr(pcls == names.index(k)) for k in order}
     layers['_fig'] = tr(own)
-    pieces.append({'name': name, 'pivot': pivot, 'layers': layers})
+    pieces.append({'name': name, 'pivot': pivot, 'layers': layers, 'sub': sub})
 json.dump({'w': W, 'h': H, 'fill': FILL, 'order': order, 'pieces': pieces}, open(os.path.join(HERE, 'spritey-rig.json'), 'w'))
 
 prev = np.zeros((*part.shape, 3), np.uint8) + 40
