@@ -42,16 +42,16 @@
     "expect": {"picks":[[{"item":"card","card":"y","n":2},{"item":"card","card":"x","n":1}]],"missing":[2]}
   },
   {
-    "name": "two overlapping groups: the narrower is filled first, so any 2 Sweet leaves the one rare Sweet for any 1 rare",
+    "name": "two overlapping groups: the narrower (any 1 rare, one kind) is filled before the wider any 2 Sweet, so the one rare Sweet is kept for it",
     "want": [{"group":{"item":"card","alignment":"sweet"},"n":2},{"group":{"item":"card","rarity":"rare"},"n":1}],
-    "holdings": {"cards":[{"card":"r","alignment":"sweet","play":"use","rarity":"rare","count":1},{"card":"a","alignment":"sweet","play":"cast","rarity":"common","count":3}],"gear":[],"packs":[]},
+    "holdings": {"cards":[{"card":"r","alignment":"sweet","play":"use","rarity":"rare","count":3},{"card":"a","alignment":"sweet","play":"cast","rarity":"common","count":2}],"gear":[],"packs":[]},
     "expect": {"picks":[[{"item":"card","card":"a","n":2}],[{"item":"card","card":"r","n":1}]],"missing":[0,0]}
   },
   {
-    "name": "the narrower group (Sweet, 2 kinds) is filled before Move (3 kinds), and both draw on the same stack",
-    "want": [{"group":{"item":"card","alignment":"sweet"},"n":1},{"group":{"item":"card","play":"cast"},"n":1}],
-    "holdings": {"cards":[{"card":"a","alignment":"sweet","play":"cast","rarity":"common","count":3},{"card":"b","alignment":"sweet","play":"cast","rarity":"uncommon","count":1},{"card":"x","alignment":"salty","play":"cast","rarity":"common","count":1}],"gear":[],"packs":[]},
-    "expect": {"picks":[[{"item":"card","card":"a","n":1}],[{"item":"card","card":"a","n":1}]],"missing":[0,0]}
+    "name": "a group matching fewer kinds (Sweet, 1) is filled before an earlier line matching more (cast, 2), so cast does not take the Sweet stack",
+    "want": [{"group":{"item":"card","play":"cast"},"n":2},{"group":{"item":"card","alignment":"sweet"},"n":2}],
+    "holdings": {"cards":[{"card":"a","alignment":"sweet","play":"cast","rarity":"common","count":2},{"card":"x","alignment":"salty","play":"cast","rarity":"common","count":2}],"gear":[],"packs":[]},
+    "expect": {"picks":[[{"item":"card","card":"x","n":2}],[{"item":"card","card":"a","n":2}]],"missing":[0,0]}
   },
   {
     "name": "an exact line that empties a stack a group would have used",
