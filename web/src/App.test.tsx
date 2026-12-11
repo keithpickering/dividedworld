@@ -6,6 +6,7 @@ import { createFake, TEST_LINK } from '../../engine/ui/data/fake.ts';
 import { instance } from '../../instances/divided-world/index.ts';
 import { instanceUi } from '../../instances/divided-world/ui/index.ts';
 import { App, ESTIMATE_WAIT_MS, NO_MENU } from './App.tsx';
+import { menuEntries } from '../../engine/ui/glass/menu.ts';
 import { LOAD_LIMIT_MS } from '../../engine/ui/router.tsx';
 import { startLoad } from '../../engine/ui/log/Settlement.tsx';
 import { seedDemo } from './demo.ts';
@@ -701,7 +702,11 @@ describe('the welcome', () => {
     render(<App api={fake} />);
     const menu = await screen.findByRole('navigation', { name: 'Menu' });
     expect(within(menu).getByRole('link', { name: 'Back to the board' })).toBeInTheDocument();
-    for (const tab of ['Alerts', 'Vending Machine', 'Trading Post', 'My characters', 'Season', 'My log', 'Guide', 'Updates', 'Settings']) expect(await within(menu).findByRole('link', { name: new RegExp(`^${tab}`, 'iu') })).toBeInTheDocument();
+    const { copy } = instanceUi;
+    /* The tabs are the menu's one list (engine/ui/glass/menu.ts), not a second copy of it. */
+    const tabs = menuEntries({ market: copy.marketName, vending: copy.shopName, trading: copy.tradingPostName }, false).map((e) => e.label);
+    expect(tabs.length).toBeGreaterThan(1);
+    for (const tab of tabs) expect(await within(menu).findByRole('link', { name: new RegExp(`^${tab}`, 'iu') })).toBeInTheDocument();
   });
 });
 
