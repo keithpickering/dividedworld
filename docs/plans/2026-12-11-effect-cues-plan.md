@@ -299,7 +299,7 @@ No element of the page moves when a cue enters or leaves.
 
 Boundary: instances/divided-world/ui/index.ts, instances/divided-world/index.ts, engine/ui/tips/problems.ts, engine/ui/tips/keys.ts
 
-Spec, the instance:
+Spec: the instance.
 
 | card | `cue.words` | `cue.gesture` |
 | --- | --- | --- |
@@ -322,7 +322,7 @@ Spec, the instance:
   - more than 6 words (split on spaces): `the card "<key>"'s cue is <n> words, over the 6 a cue holds`;
   - a gesture not in `CUE_GESTURES`: `the card "<key>"'s cue names the gesture "<gesture>", which the engine does not draw`.
 
-Spec, on the front door (the e2e build: `/?fixture=boards&story=boards-00-front-door--front-door` at 1280 by 900, and
+Spec, continued: on the front door (the e2e build: `/?fixture=boards&story=boards-00-front-door--front-door` at 1280 by 900, and
 `--front-door-phone` at 390 by 844, `bypassCSP`). A post is an `article` holding a mark `.kb-mark[data-kb-card="<key>"]`.
 The cue is found by its text. "In view" is the post's article scrolled so that its whole content area is in the window
 (`scrollIntoView({ block: 'center' })` where it fits). Each case on both sizes unless named:
@@ -345,7 +345,7 @@ The cue is found by its text. "In view" is the post's article scrolled so that i
 - No cue (`[holds]`): Laugh Track's post and the post with Overreaction, Feelin' Fab and Steel Chair, each in view for
   3000ms, show no button named `Close tip` inside their article.
 
-Acceptance: `instances/divided-world/ui/cues.acceptance.test.tsx`, `e2e/cues.acceptance.spec.ts`; and by eye: the owner
+Acceptance: `instances/divided-world/ui/cue-words.acceptance.test.tsx`, `e2e/cues.acceptance.spec.ts`; and by eye: the owner
 checks the entrance on a phone and a desktop (the unroll from behind the mark, the bump, the gesture starting once the
 cue has landed), and that a signed-in thread with a Whoops! play shows the same cue.
 
@@ -367,7 +367,7 @@ and mounting, scrolling into view or opening it without the gesture calls nothin
 
 Boundary:
 
-Spec, on the front door, through the browser (as Task 5's; an e2e test imports no module, so the boundary is empty):
+Spec: on the front door, through the browser (as Task 5's; an e2e test imports no module, so the boundary is empty):
 
 - Whoops!: once its cue shows, a pointer drag in a zigzag across the middle of the ink, without pressing ✕, hides the
   cue within 1000ms.

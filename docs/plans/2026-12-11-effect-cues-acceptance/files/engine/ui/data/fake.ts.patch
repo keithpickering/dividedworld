@@ -1,0 +1,22 @@
+diff --git a/engine/ui/data/fake.ts b/engine/ui/data/fake.ts
+index 1ed6c0d5..47b72b27 100644
+--- a/engine/ui/data/fake.ts
++++ b/engine/ui/data/fake.ts
+@@ -587,7 +587,7 @@ const WRITES: ReadonlySet<string> = new Set(Object.keys({
+   requestCode: true, verifyCode: true, verifyLink: true, openAccount: true, signOut: true, postUpdate: true, dismissHandoverTodo: true, setAdminContact: true,
+   holdMove: true, reverseMove: true, reverseCard: true, openGift: true, replaceSuccessor: true, replaceQueuedDescription: true, describeBoard: true, setSlot: true,
+   moveSlot: true, saveMachine: true, unpinStaffThread: true, intercept: true, fileReport: true, fileAppeal: true, markRead: true, setPresenceHidden: true,
+-  setPreferences: true, meetCard: true, seeWelcome: true, seeTip: true, skipTips: true, resumeTips: true, restoreTips: true, replayTour: true,
++  setPreferences: true, meetCard: true, closeCue: true, followCue: true, seeWelcome: true, seeTip: true, skipTips: true, resumeTips: true, restoreTips: true, replayTour: true,
+   seeAlerts: true, donate: true, seeSettlement: true, follow: true, createInvite: true, reissueInvite: true, startThread: true, post: true, edit: true, castBallot: true, closePoll: true, closePollAsAdmin: true, pollBallots: true, spin: true,
+   apologize: true, buyCard: true, buyPack: true, openPack: true, playCard: true, setCard: true, takeBack: true, useCard: true, releaseEffect: true, saveEffect: true, draw: true, wash: true,
+   react: true, turn: true, withdrawTurn: true, unmask: true, createCharacter: true, announceTurn: true, setProfile: true, setAvatar: true,
+@@ -5988,6 +5988,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
+       account.prefs = { ...account.prefs, ...choices, toasts, titlebarFrom, titlebarTo };
+       return ok(account.prefs);
+     },
++    closeCue() { throw new Error('not built'); },
++    followCue() { throw new Error('not built'); },
+     meetCard(card) {
+       const account = me();
+       if (!account) return refuse('sign in with an account first');
