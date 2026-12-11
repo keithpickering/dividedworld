@@ -727,20 +727,13 @@
   cursor: pointer;
 }
 
-/* The one chosen is the class's own frame: never a fill, never a glow (the design's section 8). */
+/*
+ * The one chosen is a cyan frame, like every chosen card: never a fill, never a glow (the design's section 8). The card keeps its class-colored
+ * edge at rest; the class's own color is on its art and marks, and the radio's accent. A class card lights as a whole (`kb-glass-lit`, parts.css),
+ * and its words take the lit ink through `--kb-glass-lit-ink` (below), with no hover or press rule here.
+ */
 .kb-class-card[data-kb-chosen] {
-  border: var(--kb-glass-line-frame) solid var(--kb-class-fill);
-}
-
-/* A class card lights as a whole (`kb-glass-lit`, parts.css), and the words in it follow the lit ink where the card is lit by the pointer or a press. */
-@media (hover: hover) {
-  .kb-class-card.kb-glass-lit:hover :is(.kb-class-name, .kb-class-description, .kb-class-hurt, .kb-class-now) {
-    color: inherit;
-  }
-}
-
-.kb-class-card.kb-glass-lit:active :is(.kb-class-name, .kb-class-description, .kb-class-hurt, .kb-class-now) {
-  color: inherit;
+  border: var(--kb-glass-line-frame) solid var(--kb-glass-neon);
 }
 
 .kb-class-card[data-kb-now] {
@@ -803,7 +796,7 @@
   /* The board's 40px line, whatever size the name steps down to. */
   line-height: var(--kb-glass-type-heading-size);
   text-transform: uppercase;
-  color: var(--kb-glass-text);
+  color: var(--kb-glass-lit-ink, var(--kb-glass-text));
 }
 
 /* Only on the Turn, whose surface draws a class's large text on its smoke. */
@@ -819,7 +812,7 @@
   letter-spacing: var(--kb-glass-tracking-label);
   text-transform: uppercase;
   border: var(--kb-glass-line-edge) solid var(--kb-class-large);
-  color: var(--kb-class-large);
+  color: var(--kb-glass-lit-ink, var(--kb-class-large));
 }
 
 /* The marks' cells are 28px at 100% text, in rem so they grow with the text they hold and each mark stays on its fill or ground. */
@@ -893,14 +886,14 @@
 .kb-class-hurt {
   font-size: var(--kb-glass-type-body-size);
   line-height: var(--kb-glass-leading-open);
-  color: var(--kb-glass-text-2);
+  color: var(--kb-glass-lit-ink, var(--kb-glass-text-2));
 }
 
 /* What hurts the class, set apart under how it earns: the hurt color, and its words begin "Hurt by", so it is never told by the color alone. */
 .kb-class-hurt {
   /* The board sets the hurt 12px under how the class earns (the card's flex gap is 10px). */
   margin-top: var(--kb-glass-space-3xs);
-  color: var(--kb-glass-hurt);
+  color: var(--kb-glass-lit-ink, var(--kb-glass-hurt));
 }
 
 /* ---- how loud, and when ---- */

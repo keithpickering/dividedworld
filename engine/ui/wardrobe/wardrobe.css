@@ -249,17 +249,7 @@
   outline-offset: 2px;
 }
 
-/* A card lights as a whole (`kb-glass-lit`, parts.css), and its words follow the lit ink where it is lit by the pointer or a press; the art stands over the lit fill. */
-@media (hover: hover) {
-  .kb-wardrobe-card.kb-glass-lit:hover :is(.kb-wardrobe-rarity, .kb-wardrobe-name, .kb-wardrobe-worn-line) {
-    color: inherit;
-  }
-}
-
-.kb-wardrobe-card.kb-glass-lit:active :is(.kb-wardrobe-rarity, .kb-wardrobe-name, .kb-wardrobe-worn-line) {
-  color: inherit;
-}
-
+/* A card lights as a whole (`kb-glass-lit`, parts.css), and its words take the lit ink through `--kb-glass-lit-ink`; the art stands over the lit fill. */
 .kb-wardrobe-art img {
   display: block;
   width: 96px;
@@ -271,17 +261,17 @@
   display: flex;
   align-items: center;
   gap: var(--kb-glass-space-s);
-  color: var(--kb-glass-text);
+  color: var(--kb-glass-lit-ink, var(--kb-glass-text));
 }
 
 .kb-wardrobe-name {
   text-align: center;
-  color: var(--kb-glass-text-hi);
+  color: var(--kb-glass-lit-ink, var(--kb-glass-text-hi));
 }
 
 .kb-wardrobe-worn-line {
   text-align: center;
-  color: var(--kb-glass-text);
+  color: var(--kb-glass-lit-ink, var(--kb-glass-text));
 }
 
 .kb-wardrobe-trophies {

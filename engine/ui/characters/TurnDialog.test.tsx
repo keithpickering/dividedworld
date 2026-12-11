@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -147,6 +150,14 @@ describe('the Turn, on the glass parts', () => {
     await userEvent.click(heel);
     expect(label).toHaveAttribute('data-kb-chosen');
     expect(dialog.querySelector('.kb-class-card[data-kb-now]')).not.toHaveClass('kb-glass-lit');
+  });
+
+  test('the chosen class card is a cyan frame, not the class\'s color, and the card has no hover or press rule of its own', () => {
+    const css = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'characters.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const chosen = /\.kb-class-card\[data-kb-chosen\]\s*\{([^}]*)\}/u.exec(css);
+    expect(chosen?.[1]).toMatch(/border:\s*var\(--kb-glass-line-frame\)\s+solid\s+var\(--kb-glass-neon\)/u);
+    expect(chosen?.[1]).not.toContain('--kb-class-fill');
+    expect(/\.kb-class-card[^{]*:(hover|active)/u.test(css)).toBe(false);
   });
 
   test('the carousel\'s arrows are GlassButtons', async () => {

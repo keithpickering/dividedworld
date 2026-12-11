@@ -298,9 +298,9 @@ function Roster({ page }: { readonly page: MyCharactersPage }) {
           <p className="kb-roster-line kb-turn-when">Takes effect at the next settlement{when ? `, ${dayAndTime(when)}` : ''}.</p>
           <p className="kb-roster-line kb-turn-note">If the settlement is due, a reveal waits until it has run.</p>
           <ButtonRow>
-            <GlassButton data-kb-over="" data-kb-return="" aria-label={`Change ${c.name}'s Turn`} onClick={() => show({ kind: 'turn', id: c.id })}>Change</GlassButton>
-            <GlassButton data-kb-over="" aria-label={`Announce ${c.name}'s Turn`} onClick={() => show({ kind: 'announce', id: c.id })}>Announce</GlassButton>
-            <GlassButton data-kb-over="" aria-label={`Withdraw ${c.name}'s Turn`} busy={busy === c.id} onClick={() => void withdraw(c)}>Withdraw</GlassButton>
+            <GlassButton data-kb-return="" aria-label={`Change ${c.name}'s Turn`} onClick={() => show({ kind: 'turn', id: c.id })}>Change</GlassButton>
+            <GlassButton aria-label={`Announce ${c.name}'s Turn`} onClick={() => show({ kind: 'announce', id: c.id })}>Announce</GlassButton>
+            <GlassButton aria-label={`Withdraw ${c.name}'s Turn`} busy={busy === c.id} onClick={() => void withdraw(c)}>Withdraw</GlassButton>
           </ButtonRow>
           {problem?.id === c.id && !problem.pip && <RefusalLine className="kb-notice" data-kb-tone="refusal">{problem.text}</RefusalLine>}
         </div>
@@ -310,7 +310,7 @@ function Roster({ page }: { readonly page: MyCharactersPage }) {
       return (
         <>
           {/* The date it opens is the button's; how far off it is, its description's, with the line's why. */}
-          <GlassButton kind="primary" data-kb-over="" data-kb-return="" disabled aria-label={`Turn ${c.name}`} aria-describedby={`turn-soon-${c.id} turn-when-${c.id}`}>Turn · opens {shortDate(c.turnOpensAt)}</GlassButton>
+          <GlassButton kind="primary" data-kb-return="" disabled aria-label={`Turn ${c.name}`} aria-describedby={`turn-soon-${c.id} turn-when-${c.id}`}>Turn · opens {shortDate(c.turnOpensAt)}</GlassButton>
           <span id={`turn-soon-${c.id}`} className="kb-visually-hidden">Opens {inDays(c.turnOpensAt, api.now())}.</span>
           <p id={`turn-when-${c.id}`} className="kb-roster-line kb-turn-when">
             A character can Turn once every {spanWords(settings.turnCooldown).replace(/^1 /u, '')}. {c.name} last Turned at the {shortDate(c.classSince)} settlement.
@@ -318,7 +318,7 @@ function Roster({ page }: { readonly page: MyCharactersPage }) {
         </>
       );
     }
-    return <GlassButton kind="primary" data-kb-over="" data-kb-return="" aria-label={`Turn ${c.name}`} onClick={() => show({ kind: 'turn', id: c.id })}>Turn…</GlassButton>;
+    return <GlassButton kind="primary" data-kb-return="" aria-label={`Turn ${c.name}`} onClick={() => show({ kind: 'turn', id: c.id })}>Turn…</GlassButton>;
   };
 
   const standingLine = (c: MyCharacter) => {
@@ -399,11 +399,11 @@ function Roster({ page }: { readonly page: MyCharactersPage }) {
         {problem?.id === c.id && problem.pip && <RefusalLine className="kb-notice" data-kb-tone="refusal">{problem.text}</RefusalLine>}
         <div className="kb-roster-actions">
           {turnCell(c)}
-          {live && <GlassButton data-kb-over="" to="/characters/edit" state={{ character: c.id }} aria-label="Edit profile">Edit profile</GlassButton>}
-          {live && <GlassButton data-kb-over="" to="/wardrobe" state={{ character: c.id }} aria-label={`Dress up ${c.name}`}>Dress up</GlassButton>}
+          {live && <GlassButton to="/characters/edit" state={{ character: c.id }} aria-label="Edit profile">Edit profile</GlassButton>}
+          {live && <GlassButton to="/wardrobe" state={{ character: c.id }} aria-label={`Dress up ${c.name}`}>Dress up</GlassButton>}
           {/* Its own tab of My log, chosen by the navigation's state and never the address (engine/ui/log/Log.tsx), as the Roster board draws the link. */}
-          <GlassButton data-kb-over="" to="/log" state={{ character: c.id }}>{c.name}'s log</GlassButton>
-          {live && c.classShownAt === null && <GlassButton data-kb-over="" aria-label={`Reveal ${c.name}'s class`} onClick={() => show({ kind: 'reveal', id: c.id })}>Reveal…</GlassButton>}
+          <GlassButton to="/log" state={{ character: c.id }}>{c.name}'s log</GlassButton>
+          {live && c.classShownAt === null && <GlassButton aria-label={`Reveal ${c.name}'s class`} onClick={() => show({ kind: 'reveal', id: c.id })}>Reveal…</GlassButton>}
         </div>
         <p className="kb-roster-line kb-roster-most">{per} characters at most. To free a slot, ask an admin to retire one; every Act it made stays on the board.</p>
       </Leaving>

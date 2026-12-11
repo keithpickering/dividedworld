@@ -345,6 +345,9 @@
  * Lit: what the next press does. A control under the keys or being pressed, or under a pointer that hovers, that is neither disabled nor busy (and any
  * element that says `.kb-glass-lit`) takes the neon fill with the light's highlight on it, the dark ink, no filter and one bloom under it. The fill is the
  * ::before's and the bloom the ::after's, one step further back, so the bloom is under the fill and never tints it; the control's own face gives way.
+ * The lit state also writes the ink as `--kb-glass-lit-ink`, which custom properties pass down: words inside a lit element that carry a color of their own
+ * (a muted line, a hurt color) say `color: var(--kb-glass-lit-ink, <their color>)`, so they take the ink when lit and keep their own at rest, and a screen
+ * writes no hover or press rule to recolor them.
  * The light's place is read from `--kb-light-x/-y` on the control itself (light.ts writes them on the lit control; unwritten, the styles' place
  * stands). Nothing else on the page changes when the pointer crosses it.
  *
@@ -372,6 +375,7 @@
   backdrop-filter: none;
   box-shadow: none;
   color: var(--kb-glass-ink-neon);
+  --kb-glass-lit-ink: var(--kb-glass-ink-neon);
 }
 @media (hover: hover) {
   .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:hover),
@@ -381,6 +385,7 @@
     backdrop-filter: none;
     box-shadow: none;
     color: var(--kb-glass-ink-neon);
+    --kb-glass-lit-ink: var(--kb-glass-ink-neon);
   }
 }
 

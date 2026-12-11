@@ -527,6 +527,15 @@ describe('a control at rest and lit', () => {
     expect(declsOf(css, LIT_ANY)['color']).toBe('var(--kb-glass-ink-neon)');
   });
 
+  /* The lit ink reaches the words a lit element holds that carry a color of their own: the lit state writes it as `--kb-glass-lit-ink`, which they opt into, so a screen needs no hover rule to recolor them. */
+  test('a lit element passes its ink down as --kb-glass-lit-ink, under the keys, the press and the pointer, and for a Choice face', () => {
+    for (const sel of [LIT, LIT_ANY, 'FOCUS']) {
+      const real = sel === 'FOCUS' ? '.kb-glass-choice input:focus-visible + .kb-glass-lit' : sel;
+      expect(declsOf(css, real)['--kb-glass-lit-ink']).toBe('var(--kb-glass-ink-neon)');
+    }
+    expect(declsOf(css, LIT_ANY_HOVER)['--kb-glass-lit-ink']).toBe('var(--kb-glass-ink-neon)');
+  });
+
   /* A Choice's key focus is on its hidden input, so the lit state the keys give a face is written for the face beside the focused input (Choice.tsx). */
   test('a Choice face is lit under the keys by the input that holds the focus, in every key the lit state is drawn in', () => {
     const FOCUS = '.kb-glass-choice input:focus-visible + .kb-glass-lit';

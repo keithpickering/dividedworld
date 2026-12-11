@@ -77,7 +77,7 @@ async function cooldown(w: World) {
 
 /*
  * My characters on the glass's parts (the glass screens plan, Task 3): the panel is a Pane, its facts a Stats list, a class a Tag, the Turn and the
- * panel's other buttons GlassButtons (which stand over the roster's solid faces, `data-kb-over`), a card's name plate is what lights, and the New
+ * panel's other buttons GlassButtons (which stand over the panel's pane and nothing else, measured in the rendered roster, so they keep the air face and carry no `data-kb-over`), a card's name plate is what lights, and the New
  * character slot lights gold.
  */
 describe('My characters, on the glass parts', () => {
@@ -144,22 +144,22 @@ describe('My characters, on the glass parts', () => {
     const turn = within(row('Pipewrench')).getByRole('button', { name: 'Turn Pipewrench' });
     expect(turn).toHaveClass('kb-glass-button');
     expect(turn).toHaveAttribute('data-kb-kind', 'primary');
-    expect(turn).toHaveAttribute('data-kb-over');
+    expect(turn).not.toHaveAttribute('data-kb-over');
     expect(turn).not.toHaveClass('kb-roster-turn-button');
     const later = within(row('Mrs. Hooligan')).getByRole('button', { name: 'Turn Mrs. Hooligan' });
     expect(later).toBeDisabled();
     expect(later).toHaveClass('kb-glass-button');
-    expect(later).toHaveAttribute('data-kb-over');
+    expect(later).not.toHaveAttribute('data-kb-over');
     expect(later).toHaveAttribute('aria-describedby');
   });
 
-  test('every control the panel draws stands over its solid face: the actions, and a waiting Turn\'s three', async () => {
+  test('every control the panel draws stands over the panel\'s pane, not over art, so none carries data-kb-over: the actions, and a waiting Turn\'s three', async () => {
     const w = world();
     open(w);
     await ready();
     const r = row('Pipewrench');
-    for (const name of ['Edit profile', 'Dress up Pipewrench', "Pipewrench's log"]) expect(within(r).getByRole('link', { name })).toHaveAttribute('data-kb-over');
-    expect(within(r).getByRole('button', { name: "Reveal Pipewrench's class" })).toHaveAttribute('data-kb-over');
+    for (const name of ['Edit profile', 'Dress up Pipewrench', "Pipewrench's log"]) expect(within(r).getByRole('link', { name })).not.toHaveAttribute('data-kb-over');
+    expect(within(r).getByRole('button', { name: "Reveal Pipewrench's class" })).not.toHaveAttribute('data-kb-over');
     await userEvent.click(within(r).getByRole('button', { name: 'Turn Pipewrench' }));
     const dialog = await screen.findByRole('dialog', { name: 'Turn Pipewrench' });
     await userEvent.click(within(dialog).getByRole('radio', { name: /^Heel/u }));
@@ -167,7 +167,7 @@ describe('My characters, on the glass parts', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Confirm Turn' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Turn Pipewrench' })).toBeNull());
     const waiting = await screen.findByRole('button', { name: "Change Pipewrench's Turn" });
-    for (const name of ["Change Pipewrench's Turn", "Announce Pipewrench's Turn", "Withdraw Pipewrench's Turn"]) expect(screen.getByRole('button', { name })).toHaveAttribute('data-kb-over');
+    for (const name of ["Change Pipewrench's Turn", "Announce Pipewrench's Turn", "Withdraw Pipewrench's Turn"]) expect(screen.getByRole('button', { name })).not.toHaveAttribute('data-kb-over');
     expect(waiting).toHaveClass('kb-glass-button');
   });
 

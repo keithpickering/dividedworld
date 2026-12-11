@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Instance } from '../../rules/types.ts';
@@ -694,9 +697,15 @@ describe('the wardrobe, on the glass parts', () => {
     expect(front).toHaveAttribute('type', 'radio');
   });
 
-  test('Put it on stands over the art: its face is the solid one', async () => {
+  test('Put it on stands over the panel\'s pane, not art (measured in the wardrobe board story), so it keeps the air face', async () => {
     open(seeded().fake);
     await item('Headband');
-    expect(await screen.findByRole('button', { name: 'Put it on Pipewrench' })).toHaveAttribute('data-kb-over');
+    expect(await screen.findByRole('button', { name: 'Put it on Pipewrench' })).not.toHaveAttribute('data-kb-over');
+  });
+
+  test('a card has no hover or press rule of its own: the lit ink reaches its words through the glass\'s custom property', () => {
+    const css = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'wardrobe.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(/\.kb-wardrobe-card[^{]*:(hover|active)/u.test(css)).toBe(false);
+    for (const cls of ['kb-wardrobe-rarity', 'kb-wardrobe-name', 'kb-wardrobe-worn-line']) expect(new RegExp(`\\.${cls}\\s*\\{[^}]*color:\\s*var\\(--kb-glass-lit-ink,`, 'u').test(css)).toBe(true);
   });
 });

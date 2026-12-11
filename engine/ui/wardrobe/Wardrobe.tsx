@@ -550,7 +550,7 @@ const ChosenPanel = memo(function ChosenPanel({ item, name, line, mask, why, gea
       {line !== '' && <p className="kb-wardrobe-line">{line}</p>}
       {why !== null && <p id={reason} className="kb-wardrobe-note">{why}</p>}
       <ButtonRow>
-        <GlassButton data-kb-over="" aria-disabled={why !== null} aria-describedby={why !== null ? reason : undefined} onClick={() => { if (why === null) put(gear); }}>Put it on {mask}</GlassButton>
+        <GlassButton aria-disabled={why !== null} aria-describedby={why !== null ? reason : undefined} onClick={() => { if (why === null) put(gear); }}>Put it on {mask}</GlassButton>
       </ButtonRow>
     </Pane>
   );
