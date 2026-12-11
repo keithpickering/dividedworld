@@ -391,7 +391,7 @@ describe('the ORIGIN box', () => {
     renderIn(w.fake, <LoadedThread thread={spun} />, {
       path: `/t/${spun}`,
       cards: [{
-        key: 'whoops', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, describe: () => 'x',
+        key: 'whoops', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, summary: 'x', describe: () => 'x',
         Effect: ({ plays, reader, place, children }) => <div data-testid="fx" data-plays={plays.map((p) => p.id).join(',')} data-author={String(reader.author)} data-place={place}>{children}</div>,
       }],
     });
@@ -410,7 +410,7 @@ describe('the ORIGIN box', () => {
     renderIn(w.fake, <LoadedThread thread={spun} />, {
       path: `/t/${spun}`,
       cards: [{
-        key: 'whoops', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, describe: () => 'x', readsTally: true,
+        key: 'whoops', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, summary: 'x', describe: () => 'x', readsTally: true,
         Effect: ({ tally, children }) => <div data-testid="fx" data-tally={tally === null ? 'null' : JSON.stringify(tally)}>{children}</div>,
       }],
     });
@@ -425,7 +425,7 @@ describe('the ORIGIN box', () => {
     renderIn(w.fake, <LoadedThread thread={spun} />, {
       path: `/t/${spun}`,
       cards: [{
-        key: 'whoops', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, describe: () => 'x',
+        key: 'whoops', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, summary: 'x', describe: () => 'x',
         Effect: ({ children }) => <>{children}</>,
       }],
     });
@@ -702,7 +702,7 @@ describe('the ORIGIN box\'s content area', () => {
     renderIn(w.fake, <LoadedThread thread={spun} />, {
       path: `/t/${spun}`,
       cards: [{
-        key: 'whoops', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, describe: () => 'x',
+        key: 'whoops', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, summary: 'x', describe: () => 'x',
         Effect: ({ place, children }) => <div data-testid="fx" data-place={place}>{children}</div>,
       }],
     });
@@ -722,7 +722,7 @@ describe('the ORIGIN box\'s content area', () => {
     renderIn(w.fake, <LoadedThread thread={spun} />, {
       path: `/t/${spun}`,
       cards: [{
-        key: 'whoops', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, describe: () => 'x',
+        key: 'whoops', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, summary: 'x', describe: () => 'x',
         Effect: ({ settling, children }) => { say = settling; return <div data-testid="fx">{children}</div>; },
       }],
     });
@@ -826,8 +826,8 @@ describe('the ORIGIN box of a play-spun thread', () => {
   }
   const Lift = ({ children }: EffectProps) => <div data-kb-lift>{children}</div>;
   const momentCards: CardUi[] = [
-    { key: 'whoops', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, describe: () => 'x', Effect: Washy },
-    { key: 'stick-around', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, describe: () => 'x', Effect: Lift, takeover: true },
+    { key: 'whoops', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, summary: 'x', describe: () => 'x', Effect: Washy },
+    { key: 'stick-around', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, summary: 'x', describe: () => 'x', Effect: Lift, takeover: true },
   ];
   /* Post 2 is the reader's own: its Whoops! washed 40% and saved, then Stick Around cast on it, and a thread spun from that. */
   async function spunFromHold() {
@@ -926,8 +926,8 @@ describe('the ORIGIN box of a play-spun thread', () => {
   };
   const twoInstance = { ...testInstance, cards: [{ ...testInstance.cards[0]!, stack: 3 }, { ...testInstance.cards[0]!, key: 'smear', name: 'Smear', stack: 3 }] };
   const twoCards: CardUi[] = [
-    { key: 'whoops', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, describe: () => 'x', Effect: Controlled('whoops') },
-    { key: 'smear', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, describe: () => 'x', Effect: Controlled('smear') },
+    { key: 'whoops', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, summary: 'x', describe: () => 'x', Effect: Controlled('whoops') },
+    { key: 'smear', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, summary: 'x', describe: () => 'x', Effect: Controlled('smear') },
   ];
   async function spunFromTwo() {
     const w = threadWorld(3);
@@ -1090,8 +1090,8 @@ describe('the ORIGIN box arrives with the page', () => {
   const momentInstance = { ...testInstance, cards: [{ ...testInstance.cards[0]!, stack: 3 }, { ...testInstance.cards[0]!, key: 'stick-around', name: 'Stick Around' }] };
   const Still = ({ children }: EffectProps) => <div>{children}</div>;
   const cards: CardUi[] = [
-    { key: 'whoops', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, describe: () => 'x', Effect: Still },
-    { key: 'stick-around', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, describe: () => 'x', Effect: Still, takeover: true },
+    { key: 'whoops', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, summary: 'x', describe: () => 'x', Effect: Still },
+    { key: 'stick-around', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, summary: 'x', describe: () => 'x', Effect: Still, takeover: true },
   ];
   const openWith = (w: ReturnType<typeof threadWorld>, thread: string) =>
     renderIn(w.fake, <LoadedThread thread={thread} />, { path: `/t/${thread}`, instance: momentInstance, cards });
@@ -1399,7 +1399,7 @@ describe('a thread spun from a card on a character', () => {
   };
   const glitterInstance: Instance = { ...testInstance, cards: [glint] };
   const Glitter = ({ children, moment }: EffectProps) => <div data-kb-glint={moment ? 'moment' : 'live'}>{children}</div>;
-  const glitterCards: CardUi[] = [{ key: 'glint', art: { color: '#ffd23f', ink: '#1a1300', canvas: '', mark: '', credit: 'Test' }, describe: () => 'Glitter.', Effect: Glitter }];
+  const glitterCards: CardUi[] = [{ key: 'glint', art: { color: '#ffd23f', ink: '#1a1300', canvas: '', mark: '', credit: 'Test' }, summary: 'x', describe: () => 'Glitter.', Effect: Glitter }];
 
   /* Zed's first post (in "Kart tier list") is where Spritey's Glint was cast from; the post a reader presses it on is Zed's second in "Why are my posts shiny". */
   function world(instance: Instance = glitterInstance) {
@@ -1611,8 +1611,8 @@ describe('a thread spun from a card on a character', () => {
     };
     const art = { color: '#ffd23f', ink: '#1a1300', canvas: '', mark: '', credit: 'Test' };
     const inkedCards: CardUi[] = [
-      { key: 'glint', art, describe: () => 'Glitter.', Effect: Voiced('glint') },
-      { key: 'whoops', art, describe: () => 'x', Effect: Voiced('whoops') },
+      { key: 'glint', art, summary: 'x', describe: () => 'Glitter.', Effect: Voiced('glint') },
+      { key: 'whoops', art, summary: 'x', describe: () => 'x', Effect: Voiced('whoops') },
     ];
     const openInked = (w: World, thread: string) => renderIn(w.fake, <LoadedThread thread={thread} />, { path: `/t/${thread}`, instance: inked, cards: inkedCards });
 
@@ -2161,10 +2161,10 @@ describe('the ORIGIN box draws the post\'s row', () => {
   });
   const rowInstance: Instance = { ...testInstance, cards: [...testInstance.cards, rowRules('curtain'), rowRules('folder'), rowRules('inker'), rowRules('hold')] };
   const rowCards: CardUi[] = [
-    { key: 'curtain', art, describe: () => 'x', Effect: ({ children }: EffectProps) => <>{children}</>, coversRow: true, Cover: ({ cover }) => <div data-testid="cover"><button type="button" onClick={cover.open}>open the curtain</button></div> },
-    { key: 'folder', art, describe: () => 'x', Effect: ({ children }: EffectProps) => <>{children}</>, foldsRow: true },
-    { key: 'inker', art, describe: () => 'x', Effect: ({ children }: EffectProps) => <div data-testid="ink">{children}</div>, fillsRow: true },
-    { key: 'hold', art, describe: () => 'x', Effect: ({ children }: EffectProps) => <>{children}</>, takeover: true },
+    { key: 'curtain', art, summary: 'x', describe: () => 'x', Effect: ({ children }: EffectProps) => <>{children}</>, coversRow: true, Cover: ({ cover }) => <div data-testid="cover"><button type="button" onClick={cover.open}>open the curtain</button></div> },
+    { key: 'folder', art, summary: 'x', describe: () => 'x', Effect: ({ children }: EffectProps) => <>{children}</>, foldsRow: true },
+    { key: 'inker', art, summary: 'x', describe: () => 'x', Effect: ({ children }: EffectProps) => <div data-testid="ink">{children}</div>, fillsRow: true },
+    { key: 'hold', art, summary: 'x', describe: () => 'x', Effect: ({ children }: EffectProps) => <>{children}</>, takeover: true },
   ];
   const openRow = (w: ReturnType<typeof threadWorld>, thread: string) =>
     renderIn(w.fake, <LoadedThread thread={thread} />, { path: `/t/${thread}`, instance: rowInstance, cards: rowCards });

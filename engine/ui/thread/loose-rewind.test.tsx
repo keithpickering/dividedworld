@@ -17,9 +17,9 @@ const clock: CardRules = { ...plain('clock'), alignment: 'sweet', rarity: 'rare'
 const instance: Instance = { ...testInstance, cards: [plain('early'), plain('loose'), clock] };
 const art = { color: '#ffd23f', ink: '#1a1300', canvas: '', mark: '', credit: 'Test' };
 const cards: CardUi[] = [
-  { key: 'early', art, describe: () => 'early', Effect: ({ children }) => <div>{children}</div> },
-  { key: 'loose', art, describe: () => 'loose', drawsReactions: true, Effect: ({ reactions, children }) => <div data-testid="fx-loose" data-deck={reactions === undefined ? 'none' : 'live'}>{children}</div> },
-  { key: 'clock', art, describe: () => 'clock', Effect: ({ children }) => <div>{children}</div> },
+  { key: 'early', art, summary: 'x', describe: () => 'early', Effect: ({ children }) => <div>{children}</div> },
+  { key: 'loose', art, summary: 'x', describe: () => 'loose', drawsReactions: true, Effect: ({ reactions, children }) => <div data-testid="fx-loose" data-deck={reactions === undefined ? 'none' : 'live'}>{children}</div> },
+  { key: 'clock', art, summary: 'x', describe: () => 'clock', Effect: ({ children }) => <div>{children}</div> },
 ];
 const LINE = "This post's reactions are loose inside it.";
 

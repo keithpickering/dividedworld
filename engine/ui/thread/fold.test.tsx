@@ -47,7 +47,7 @@ const Counter = ({ fold, children }: EffectProps) => {
     </div>
   );
 };
-const cards: CardUi[] = [{ key: 'folder', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, describe: () => 'folder', Effect: Counter, foldsRow: true }];
+const cards: CardUi[] = [{ key: 'folder', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, summary: 'x', describe: () => 'folder', Effect: Counter, foldsRow: true }];
 
 function world() {
   const fake = buildWorld(undefined, instance);

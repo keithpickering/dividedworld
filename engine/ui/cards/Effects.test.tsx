@@ -59,7 +59,7 @@ const play = (card: string, n: number): Act => ({
 });
 const words: Act = { id: 'p1', character: 'c1', kind: 'post', thread: 't1', targetActId: null, seq: 1, createdAt: at, payload: { body: 'hi' }, currentPayload: { body: 'hi' }, editedAt: null, shownEditedAt: null };
 const wrap = (key: string) => ({ children }: EffectProps): ReactNode => <div data-kb-wrap={key}>{children}</div>;
-const ui = (key: string, extra: Partial<CardUi> = {}): CardUi => ({ key, art: { color: '#ffd23f', ink: '#1a1300', canvas: '', mark: '', credit: 'Test' }, describe: () => `${key}.`, Effect: wrap(key), ...extra });
+const ui = (key: string, extra: Partial<CardUi> = {}): CardUi => ({ key, art: { color: '#ffd23f', ink: '#1a1300', canvas: '', mark: '', credit: 'Test' }, summary: 'x', describe: () => `${key}.`, Effect: wrap(key), ...extra });
 
 const tails = (key: string) => ({ children }: EffectProps): ReactNode => <>{children}<span data-kb-tail={key} /></>;
 const writer = (key: string, extra: Partial<CardUi> = {}): CardUi => ui(key, { Effect: tails(key), ...extra });

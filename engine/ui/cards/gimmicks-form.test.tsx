@@ -33,7 +33,7 @@ function Print({ gimmicks }: ConfigFormProps) {
   return <output aria-label="gimmicks">{gimmicks === undefined ? 'none' : JSON.stringify(gimmicks.map((g) => [g.card, g.caster, g.ends ?? null]))}</output>;
 }
 const art = { color: '#ffd23f', ink: '#1a1300', canvas: '', mark: '', credit: 'Test' };
-const cards: CardUi[] = ['buzz', 'jimmy', 'rarer', 'glow', 'dab'].map((key) => ({ key, art, describe: () => `${key}.`, ConfigForm: Print }));
+const cards: CardUi[] = ['buzz', 'jimmy', 'rarer', 'glow', 'dab'].map((key) => ({ key, art, summary: 'x', describe: () => `${key}.`, ConfigForm: Print }));
 
 vi.setConfig({ testTimeout: 20_000 });
 class Observer { observe() {} unobserve() {} disconnect() {} takeRecords() { return []; } }

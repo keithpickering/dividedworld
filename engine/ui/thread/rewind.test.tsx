@@ -21,7 +21,7 @@ const plain = (key: string, name: string): CardRules => ({ ...base, key, name, a
 const clock: CardRules = { ...plain('clock', 'Clock'), alignment: 'sweet', rarity: 'rare', lasts: { unit: 'day', count: 1 }, rewind: { upTo: 'rare' }, drawsEffect: {} } as CardRules;
 const instance: Instance = { ...testInstance, cards: [plain('early', 'Early'), plain('late', 'Late'), clock] };
 const art = { color: '#ffd23f', ink: '#1a1300', canvas: '', mark: '', credit: 'Test' };
-const cards: CardUi[] = ['early', 'late', 'clock'].map((key) => ({ key, art, describe: () => `${key}.`, Effect: ({ children }) => <div data-kb-wrap={key}>{children}</div> }));
+const cards: CardUi[] = ['early', 'late', 'clock'].map((key) => ({ key, art, summary: 'x', describe: () => `${key}.`, Effect: ({ children }) => <div data-kb-wrap={key}>{children}</div> }));
 
 /* A play heard on a channel crosses the fake's realtime and a re-render of the whole frame; on a loaded runner that can take past waitFor's 1 s default. */
 const landed = { timeout: 5_000 };

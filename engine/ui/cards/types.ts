@@ -557,8 +557,11 @@ export interface CardUi {
    * Out of character: plain and honest.
    */
   readonly describe: (settings: Settings) => string;
-  /** What the card does in one sentence with no numbers in it, for the face of a large card (the hand's sheet); `describe`'s words when none is given. */
-  readonly summary?: string;
+  /**
+   * What the card does in one sentence with no numbers in it, for the face of a large card (the hand's sheet), and the Lens's line under the tab bar.
+   * Written so any reader can read it, with no "you" or "your".
+   */
+  readonly summary: string;
   /** The effect covers the post (the reader cannot read it as it stands), so the Lens leads with the card's controls. */
   readonly takeover?: boolean;
   /**

@@ -33,7 +33,7 @@ const rules = (key: string): CardRules => ({
 });
 const instance: Instance = { ...testInstance, cards: [...testInstance.cards, rules('folder'), rules('curtain'), rules('inker')] };
 const art = { color: '#ffd23f', ink: '#1a1300', canvas: '', mark: '', credit: 'Test' };
-const ui = (key: string, extra: Partial<CardUi>): CardUi => ({ key, art, describe: () => `${key}.`, Effect: ({ children }: EffectProps) => <>{children}</>, ...extra });
+const ui = (key: string, extra: Partial<CardUi>): CardUi => ({ key, art, summary: 'x', describe: () => `${key}.`, Effect: ({ children }: EffectProps) => <>{children}</>, ...extra });
 const cards: CardUi[] = [
   ui('folder', { foldsRow: true }),
   ui('curtain', { coversRow: true, Cover: () => <span data-testid="cover-body" /> }),

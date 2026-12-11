@@ -38,8 +38,8 @@ const Loose = ({ reactions, children }: EffectProps) => {
 const Plain = ({ reactions, children }: EffectProps) => <div data-testid="fx-plain" data-deck={reactions === undefined ? 'none' : 'given'}>{children}</div>;
 const art = { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' };
 const cards: CardUi[] = [
-  { key: 'loose', art, describe: () => 'loose', Effect: Loose, drawsReactions: true },
-  { key: 'plain', art, describe: () => 'plain', Effect: Plain },
+  { key: 'loose', art, summary: 'x', describe: () => 'loose', Effect: Loose, drawsReactions: true },
+  { key: 'plain', art, summary: 'x', describe: () => 'plain', Effect: Plain },
 ];
 const LINE = "This post's reactions are loose inside it.";
 

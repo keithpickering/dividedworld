@@ -39,6 +39,7 @@ const test_card: CardUi = {
     useEffect(() => { show({ progress: 0, state: 'inked', yours: true, controls: [{ kind: 'hold', label: 'Hold to scrub', start: () => {}, stop: () => {} }], notes: {} }); }, [show]);
     return <div data-testid="effect">{props.children}</div>;
   },
+  summary: 'x',
   describe: () => 'A test card.',
   art: { color: 'currentColor', ink: 'currentColor', canvas: '', mark: '', credit: 'Test' },
 };
@@ -54,7 +55,7 @@ const slab = rulesOf('slab', { surface: { limitKey: 'slab.limit', mostLive: 48, 
 const doorInstance = { ...testInstance, cards: [...testInstance.cards, noted, slab], settings: { ...testInstance.settings, cardSettings: { 'slab.limit': 40 } } };
 let notedSeen: EffectProps | null = null;
 let wallSeen: EffectProps | null = null;
-const plain = (key: string, keep: (p: EffectProps) => void): CardUi => ({ key, Effect: (props) => { keep(props); return <div>{props.children}</div>; }, describe: () => key, art: { color: 'currentColor', ink: 'currentColor', canvas: '', mark: '', credit: 'Test' } });
+const plain = (key: string, keep: (p: EffectProps) => void): CardUi => ({ key, Effect: (props) => { keep(props); return <div>{props.children}</div>; }, summary: 'x', describe: () => key, art: { color: 'currentColor', ink: 'currentColor', canvas: '', mark: '', credit: 'Test' } });
 const notedUi = plain('noted', (p) => { notedSeen = p; });
 const slabUi = plain('slab', (p) => { wallSeen = p; });
 const wallPost = (strokes: readonly SurfaceStroke[], extra: readonly { by: string; draw: unknown }[] = []): FrontDoorPost => ({
@@ -505,8 +506,8 @@ describe('the front door\'s pictures', () => {
 /* The door's post has the whole row (docs/plans/2026-11-29-origin-row-design.md, decision 5): a card that covers or fills the row is drawn over it as a thread does. */
 describe('a post wearing a card that covers or fills the row', () => {
   const art = { color: 'currentColor', ink: 'currentColor', canvas: '', mark: '', credit: 'Test' };
-  const curtainUi: CardUi = { key: 'curtain', art, describe: () => 'curtain', Effect: (p) => <div>{p.children}</div>, coversRow: true, Cover: ({ cover }) => <div data-testid="door-cover"><button type="button" onClick={cover.open}>open the curtain</button></div> };
-  const inkerUi: CardUi = { key: 'inker', art, describe: () => 'inker', Effect: (p) => <div data-testid="door-ink">{p.children}</div>, fillsRow: true };
+  const curtainUi: CardUi = { key: 'curtain', art, summary: 'x', describe: () => 'curtain', Effect: (p) => <div>{p.children}</div>, coversRow: true, Cover: ({ cover }) => <div data-testid="door-cover"><button type="button" onClick={cover.open}>open the curtain</button></div> };
+  const inkerUi: CardUi = { key: 'inker', art, summary: 'x', describe: () => 'inker', Effect: (p) => <div data-testid="door-ink">{p.children}</div>, fillsRow: true };
   const inst = { ...doorInstance, cards: [...doorInstance.cards, rulesOf('curtain', {}), rulesOf('inker', {})] };
   const rowPosts: readonly FrontDoorPost[] = [
     { by: 'bo', body: 'Covered words.', reactions: {}, plays: [{ card: 'curtain', by: 'ann', config: {} }] },

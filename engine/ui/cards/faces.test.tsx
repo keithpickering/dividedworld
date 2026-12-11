@@ -40,8 +40,8 @@ describe('what every screen knows of a card', () => {
     expect(bare.art.color).toBe('var(--kb-glass-neon)');
   });
 
-  test('a card with a description and no summary reads its description on a large face', () => {
-    expect(faceOf(plain, { key: 'a', art: { color: '#0f0', ink: '#000', canvas: '', mark: '', credit: 'Test' }, describe: () => 'Whole.' }, settings).summary).toBe('Whole.');
+  test('a card with no ui reads an empty summary on a large face, not its description', () => {
+    expect(faceOf(plain, undefined, settings).summary).toBe('');
   });
 
   test('only an on-sale slot gives a card a price: none for no slot, a sold out slot, a hidden one (unlisted) or no look at the machine yet', () => {

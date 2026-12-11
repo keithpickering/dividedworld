@@ -263,7 +263,7 @@ describe('copy through PostEffects', () => {
   };
   const instance: Instance = { ...testInstance, cards: [rules] };
   const Veil = ({ children, obscure }: EffectProps): ReactNode => { useEffect(() => { obscure({ at: middle, version: 1 }); }, [obscure]); return <>{children}</>; };
-  const veil: CardUi = { key: 'veil', art: { color: '#ffd23f', ink: '#1a1300', canvas: '', mark: '', credit: 'Test' }, describe: () => 'veil.', Effect: Veil };
+  const veil: CardUi = { key: 'veil', art: { color: '#ffd23f', ink: '#1a1300', canvas: '', mark: '', credit: 'Test' }, summary: 'x', describe: () => 'veil.', Effect: Veil };
   const post: Act = { id: 'p1', character: 'c1', kind: 'post', thread: 't1', targetActId: null, seq: 1, createdAt: '2026-10-29T12:00:00.000Z', payload: { body: 'one two three' }, currentPayload: { body: 'one two three' }, editedAt: null, shownEditedAt: null };
   const played: Act = { id: 'play-veil', character: 'c9', kind: 'card', thread: 't1', targetActId: 'p1', seq: null, createdAt: '2026-10-29T12:00:01.000Z', payload: { card: 'veil', message: '', config: {}, layer: 1 }, currentPayload: {}, editedAt: null, shownEditedAt: null };
 

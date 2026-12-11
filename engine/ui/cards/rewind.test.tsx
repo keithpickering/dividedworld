@@ -24,7 +24,7 @@ const rules = (key: string, extra: Partial<CardRules> = {}): CardRules => ({
 });
 const instance: Instance = { ...testInstance, cards: [rules('early'), rules('late'), rules('beacon', { reaches: ['thread'] }), rules('clock', { rarity: 'rare', rewind: { upTo: 'rare' }, lasts: { unit: 'day', count: 1 } })] };
 const wrap = (key: string) => ({ children }: EffectProps): ReactNode => <div data-kb-wrap={key}>{children}</div>;
-const ui = (key: string): CardUi => ({ key, art: { color: '#ffd23f', ink: '#1a1300', canvas: '', mark: '', credit: 'Test' }, describe: () => `${key}.`, Effect: wrap(key) });
+const ui = (key: string): CardUi => ({ key, art: { color: '#ffd23f', ink: '#1a1300', canvas: '', mark: '', credit: 'Test' }, summary: 'x', describe: () => `${key}.`, Effect: wrap(key) });
 const cards = ['early', 'late', 'clock', 'beacon'].map(ui);
 
 const T = (m: number) => `2026-11-14T10:${String(m).padStart(2, '0')}:00.000Z`;

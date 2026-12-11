@@ -30,9 +30,9 @@ function Splash({ children }: EffectProps) {
 }
 const art = (color: string) => ({ color, ink: '#000', canvas: '', mark: `/${color}.svg`, credit: 'Test' });
 const cards: CardUi[] = [
-  { key: 'blot', art: art('pink'), describe: () => 'Splats.', Effect: Splash },
-  { key: 'snare', art: art('red'), describe: () => 'Catches a cast.' },
-  { key: 'dud', art: art('orange'), describe: () => 'Does nothing.' },
+  { key: 'blot', art: art('pink'), summary: 'x', describe: () => 'Splats.', Effect: Splash },
+  { key: 'snare', art: art('red'), summary: 'x', describe: () => 'Catches a cast.' },
+  { key: 'dud', art: art('orange'), summary: 'x', describe: () => 'Does nothing.' },
 ];
 
 class Observer {

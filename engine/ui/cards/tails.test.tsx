@@ -29,12 +29,12 @@ const instance: Instance = { ...testInstance, cards: [wrote, plain] };
 const words = (w: Written | undefined) => (w === undefined ? 'none' : 'text' in w ? w.text : 'waiting' in w ? '...' : 'failed');
 /* A writing effect: the words, then each play's tail after them (`data-kb-tail`), saying whether it was drawn still. */
 const tailing: CardUi = {
-  key: 'wrote', describe: () => 'wrote', art: { color: 'red', ink: 'white', canvas: '', mark: '', credit: 'Test' },
+  key: 'wrote', summary: 'x', describe: () => 'wrote', art: { color: 'red', ink: 'white', canvas: '', mark: '', credit: 'Test' },
   Effect: ({ children, plays, written, still }: EffectProps) => (
     <>{children}{plays.map((p) => <span key={p.id} data-kb-tail data-play={p.id} data-still={String(still)}>{words(written.get(p.id))}</span>)}</>
   ),
 };
-const quiet: CardUi = { key: 'plain', describe: () => 'plain', art: tailing.art, Effect: ({ children }: EffectProps) => <div>{children}</div> };
+const quiet: CardUi = { key: 'plain', summary: 'x', describe: () => 'plain', art: tailing.art, Effect: ({ children }: EffectProps) => <div>{children}</div> };
 
 afterEach(() => { vi.restoreAllMocks(); });
 

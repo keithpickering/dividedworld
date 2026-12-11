@@ -1315,7 +1315,7 @@ describe('back from the glass, to a thread that grew meanwhile', { timeout: 15_0
 /** An instance's card, drawing what it is given as data a test can read, around the post's words. */
 function fx(key: string): CardUi {
   return {
-    key, art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, describe: () => `${key}`,
+    key, art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, summary: `${key}`, describe: () => `${key}`,
     Effect: ({ plays, states, released, reader, place, save, release, children }) => (
       <div
         data-testid={`fx-${key}`} data-plays={plays.map((p) => `${p.layer}:${p.message}`).join('|')} data-author={String(reader.author)} data-caster={String(reader.caster)}
@@ -2618,7 +2618,7 @@ describe('a surface on a post', () => {
   const surfaced: Instance = { ...testInstance, cards: [...testInstance.cards, slab as unknown as CardRules], settings: { ...testInstance.settings, cardSettings: { ...testInstance.settings.cardSettings, 'slab.limit': 40 } } };
   const near = new Set<Id>();
   const wallUi = (): CardUi => ({
-    key: 'slab', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, describe: () => 'slab',
+    key: 'slab', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, summary: 'slab', describe: () => 'slab',
     Effect: ({ plays, surface, children }) => {
       const play = plays[0]!.id;
       useEffect(() => { if (near.has(play)) surface?.near(); }, [play, surface]);

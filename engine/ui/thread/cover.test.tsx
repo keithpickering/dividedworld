@@ -82,18 +82,18 @@ let landLoad: () => void = () => {};
 const LoadingCover = lazy(() => new Promise<{ default: typeof Cover }>((resolve) => { landLoad = () => resolve({ default: Cover }); }));
 const SlowCover = lazy(() => new Promise<{ default: typeof Cover }>((resolve) => { landSlow = () => resolve({ default: Cover }); }));
 const cards: CardUi[] = [
-  { key: 'cover-card', art, describe: () => 'cover-card', Effect: Curtain, Cover, coversRow: true },
-  { key: 'cover-b', art, describe: () => 'b', Effect: Probe, Cover: CoverB, coversRow: true },
-  { key: 'bare', art, describe: () => 'bare', Effect: Probe, coversRow: true },
-  { key: 'probe', art, describe: () => 'probe', Effect: Probe },
-  { key: 'folder', art, describe: () => 'folder', Effect: Fold, foldsRow: true },
-  { key: 'filler', art, describe: () => 'filler', Effect: Fill, fillsRow: true },
-  { key: 'releaser', art, describe: () => 'releaser', Effect: Probe, Cover: Releaser, coversRow: true },
-  { key: 'slow', art, describe: () => 'slow', Effect: Probe, Cover: SlowCover, coversRow: true },
-  { key: 'slow-load', art, describe: () => 'slow-load', Effect: Probe, Cover: LoadingCover, coversRow: true },
-  { key: 'slow-fx2', art, describe: () => 'slow-fx2', Effect: SlowEffect2 },
-  { key: 'slow-fx', art, describe: () => 'slow-fx', Effect: SlowEffect },
-  { key: 'busy', art, describe: () => 'busy', Effect: Probe, Cover: Busy, coversRow: true },
+  { key: 'cover-card', art, summary: 'x', describe: () => 'cover-card', Effect: Curtain, Cover, coversRow: true },
+  { key: 'cover-b', art, summary: 'x', describe: () => 'b', Effect: Probe, Cover: CoverB, coversRow: true },
+  { key: 'bare', art, summary: 'x', describe: () => 'bare', Effect: Probe, coversRow: true },
+  { key: 'probe', art, summary: 'x', describe: () => 'probe', Effect: Probe },
+  { key: 'folder', art, summary: 'x', describe: () => 'folder', Effect: Fold, foldsRow: true },
+  { key: 'filler', art, summary: 'x', describe: () => 'filler', Effect: Fill, fillsRow: true },
+  { key: 'releaser', art, summary: 'x', describe: () => 'releaser', Effect: Probe, Cover: Releaser, coversRow: true },
+  { key: 'slow', art, summary: 'x', describe: () => 'slow', Effect: Probe, Cover: SlowCover, coversRow: true },
+  { key: 'slow-load', art, summary: 'x', describe: () => 'slow-load', Effect: Probe, Cover: LoadingCover, coversRow: true },
+  { key: 'slow-fx2', art, summary: 'x', describe: () => 'slow-fx2', Effect: SlowEffect2 },
+  { key: 'slow-fx', art, summary: 'x', describe: () => 'slow-fx', Effect: SlowEffect },
+  { key: 'busy', art, summary: 'x', describe: () => 'busy', Effect: Probe, Cover: Busy, coversRow: true },
 ];
 
 function world() {

@@ -175,8 +175,8 @@ describe('Below the Fold in the ORIGIN box and in a moment: the row\'s bar, one 
   const rules = (key: string): CardRules => ({ ...testInstance.cards[0]!, key, name: key, stack: 3, reaches: ['post'], lasts: { unit: 'day', count: 7 }, canApply: (t, e, _c, now) => landsOn({ key, reaches: ['post'], stack: 3 }, t, e, now) });
   const world: Instance = { ...testInstance, cards: [...testInstance.cards, rules('below-the-fold'), rules('hold')] };
   const cards: CardUi[] = [
-    { key: 'below-the-fold', art, describe: () => 'x', Effect: BelowTheFoldEffect, foldsRow: true },
-    { key: 'hold', art, describe: () => 'x', Effect: ({ children }: EffectProps) => <>{children}</>, takeover: true },
+    { key: 'below-the-fold', art, summary: 'x', describe: () => 'x', Effect: BelowTheFoldEffect, foldsRow: true },
+    { key: 'hold', art, summary: 'x', describe: () => 'x', Effect: ({ children }: EffectProps) => <>{children}</>, takeover: true },
   ];
   const open = async (w: ReturnType<typeof threadWorld>, origin: string) => {
     const made = await w.fake.spin(origin, w.zed, 'Spun off', 'Taking this elsewhere.');
