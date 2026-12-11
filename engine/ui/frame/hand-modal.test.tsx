@@ -219,6 +219,23 @@ function OpenCompose() {
   return <button type="button" onClick={() => play.openCompose('stick-around', target)}>Open compose</button>;
 }
 
+describe('the hand\'s drawer on the glass\'s parts (the glass screens plan, Task 8)', () => {
+  test('the drawer is a Pane, solid, uncut and live to the light, and its Close and its Vending Machine link are GlassButtons', async () => {
+    setup();
+    await userEvent.click(await handButton());
+    const dialog = screen.getByRole('dialog', { name: 'Your hand' });
+    expect(dialog).toHaveClass('kb-glass-pane');
+    expect(dialog).toHaveAttribute('data-kb-pane', 'pane');
+    expect(dialog).toHaveAttribute('data-kb-cut', 'none');
+    expect(dialog).toHaveAttribute('data-kb-solid');
+    expect(dialog.querySelector(':scope > .kb-glass-pane-face')).not.toBeNull();
+    expect(dialog.querySelector(':scope > .kb-glass-pane-edge')).not.toBeNull();
+    const close = within(dialog).getByRole('button', { name: 'Close the hand' });
+    expect(close).toHaveClass('kb-glass-button', 'kb-hand-close');
+    expect(within(dialog).getByRole('link', { name: 'Vending Machine' })).toHaveClass('kb-glass-button');
+  });
+});
+
 describe('the peek while a compose is open', () => {
   test('says Playing · post #N while one is open, and Armed · pick a post after Esc', async () => {
     setup(<OpenCompose />);

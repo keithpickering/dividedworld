@@ -738,6 +738,15 @@ describe('the hand', () => {
     fireEvent.click(within(screen.getByRole('region', { name: 'Your hand' })).getByRole('button', { name: 'Close the hand' }));
     expect(onClose).toHaveBeenCalled();
   });
+
+  test('Close is a GlassButton and the empty hand\'s line stands on a solid Pane (the glass screens plan, Task 8)', () => {
+    hand([], {});
+    expect(screen.getByRole('button', { name: 'Close the hand' })).toHaveClass('kb-glass-button', 'kb-hand-close');
+    const line = screen.getByText('No postcards in your hand. The Vending Machine sells them.');
+    expect(line).toHaveClass('kb-glass-pane', 'kb-hand-empty');
+    expect(line).toHaveAttribute('data-kb-solid');
+    expect(line).toHaveAttribute('data-kb-cut', 'none');
+  });
 });
 
 describe('a postcard button\'s name (Label in Name)', () => {

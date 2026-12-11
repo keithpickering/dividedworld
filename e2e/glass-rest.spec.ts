@@ -20,13 +20,8 @@ test.use({ bypassCSP: true, reducedMotion: 'reduce', deviceScaleFactor: 1 });
 const REST_PENDING: ReadonlySet<string> = new Set<string>([
   'Strategy Guide',
   'Welcome',
-  'The hand, open',
   'Settings',
-  'The hand, with a card armed',
   'Settings › The board',
-  "The HUD, on the Main board's moment",
-  'The HUD, signed out',
-  'The HUD, with a wallet past its cap',
   'The React picker, from a post',
   "Stick Around's view, taking the reader over on the Hold board's moment",
   "The play form, on the Cards board's moment",
