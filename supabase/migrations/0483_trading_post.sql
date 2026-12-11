@@ -74,9 +74,13 @@ create table trade_ends (
   offer uuid primary key references trade_offers (id),
   how text not null check (how in ('taken', 'withdrawn', 'expired', 'closed')),
   taker uuid references accounts (id),
+  -- The offerer, written with the end so the log reads an account's ended offers by the time they ended, with no bound on how long an offer lived.
+  account uuid not null references accounts (id),
   at timestamptz not null default now(),
   check ((how = 'taken') = (taker is not null))
 );
+
+create index trade_ends_account on trade_ends (account, at desc, offer desc);
 
 -- What the taker gave to a want line: one row for each item taken for it (a group line may be filled by several kinds).
 create table trade_picks (

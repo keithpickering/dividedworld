@@ -484,7 +484,7 @@ begin
   select owner, l.gear, 'unescrowed', trade_return.offer from trade_lines l cross join generate_series(1, l.count) where l.offer = trade_return.offer and l.side = 'give' and l.gear is not null order by l.n;
   insert into pack_moves (pack, offer, kind, to_account)
   select l.pack, trade_return.offer, 'unescrowed', owner from trade_lines l where l.offer = trade_return.offer and l.side = 'give' and l.pack is not null order by l.pack;
-  insert into trade_ends (offer, how) values (trade_return.offer, how);
+  insert into trade_ends (offer, how, account) values (trade_return.offer, how, owner);
   delete from trade_open where trade_open.offer = trade_return.offer;
   if how = 'expired' then perform trade_alert(owner, 'tradeExpired', trade_return.offer);
   elsif how = 'closed' then perform trade_alert(owner, 'tradeClosed', trade_return.offer); end if;
@@ -746,7 +746,7 @@ begin
   insert into gear_ledger (account, gear, kind, offer)
   select take_offer.who, l.gear, 'traded_in', o.id from trade_lines l cross join generate_series(1, l.count) where l.offer = o.id and l.side = 'give' and l.gear is not null order by l.n;
   insert into pack_moves (pack, offer, kind, to_account) select l.pack, o.id, 'traded', take_offer.who from trade_lines l where l.offer = o.id and l.side = 'give' and l.pack is not null order by l.pack;
-  insert into trade_ends (offer, how, taker) values (o.id, 'taken', take_offer.who);
+  insert into trade_ends (offer, how, taker, account) values (o.id, 'taken', take_offer.who, o.account);
   delete from trade_open where trade_open.offer = o.id;
   perform trade_alert(o.account, 'tradeTaken', o.id);
   return jsonb_build_object('offer', o.id, 'got', trade_given(o.id), 'gave', take_offer.picks);

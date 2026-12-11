@@ -382,17 +382,9 @@ declare
   me uuid := auth.uid();
   cap integer := least(greatest(my_trade_log_rows.most, 0), 1000);
   upto timestamptz := coalesce(my_trade_log_rows.in_before, 'infinity');
-  floor timestamptz;
 begin
   if me is null then return; end if;
-  -- The caller's ended offers by the time they ended, bound through trade_offers_account (account, posted_at) and not by reading every offer they ever posted. An end follows its post by at most an offer's life (720 hours, the
-  -- most trading.offerHours may be) and the sweep's lag, taken as a day: so the `cap` newest ends are among the offers posted no earlier than 31 days before the post of the `cap`-th newest-posted offer that has ended
-  -- (that offer's own end is no earlier than its post, so `cap` ends are at least that late). `floor` is that post less 31 days, and the start of time when the caller has fewer than `cap` ended offers.
-  select coalesce(min(x.posted_at) - interval '31 days', '-infinity') into floor
-  from (select o.posted_at from trade_offers o where o.account = me and o.posted_at <= upto and exists (select 1 from trade_ends e where e.offer = o.id and e.at <= upto)
-        order by o.posted_at desc limit cap) x
-  having count(*) = cap;
-  floor := coalesce(floor, '-infinity');
+  -- The caller's ended offers by the time they ended, read through trade_ends_account (account, at desc, offer desc): the end row names the offerer, so no bound on how late an end follows its post is assumed.
   -- The rows first, as (event, offer, at) alone and cut to `cap`; the lines are built only for the rows that survive.
   return query
   select u.event, u.offer, u.at,
@@ -403,7 +395,7 @@ begin
   from (select r.event, r.offer, r.at from (
     (select 'posted'::text as event, o.id as offer, o.posted_at as at from trade_offers o where o.account = me and o.posted_at <= upto order by o.posted_at desc, o.id desc limit cap)
     union all
-    (select e.how, o.id, e.at from trade_offers o join trade_ends e on e.offer = o.id where o.account = me and o.posted_at between floor and upto and e.at <= upto order by e.at desc, o.id desc limit cap)
+    (select e.how, e.offer, e.at from trade_ends e where e.account = me and e.at <= upto order by e.at desc, e.offer desc limit cap)
     union all
     (select 'took', e.offer, e.at from trade_ends e where e.taker = me and e.at <= upto order by e.at desc, e.offer desc limit cap)
   ) r order by r.at desc, r.event, r.offer limit cap) u

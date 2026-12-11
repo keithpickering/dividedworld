@@ -78,12 +78,12 @@ begin
   end loop;
 
   -- Ends: a taken offer names its taker, no other end does, an offer ends once.
-  if pg_temp.refusal(format($q$insert into trade_ends (offer, how) values (%L, 'taken')$q$, o)) is null then raise exception 'a taken end with no taker was accepted'; end if;
-  if pg_temp.refusal(format($q$insert into trade_ends (offer, how, taker) values (%L, 'withdrawn', %L)$q$, o, bob)) is null then raise exception 'a withdrawn end with a taker was accepted'; end if;
-  if pg_temp.refusal(format($q$insert into trade_ends (offer, how) values (%L, 'sold')$q$, o)) is null then raise exception 'an end of another kind was accepted'; end if;
-  insert into trade_ends (offer, how, taker) values (o, 'taken', bob);
-  insert into trade_ends (offer, how) values (other, 'expired');
-  if pg_temp.refusal(format($q$insert into trade_ends (offer, how) values (%L, 'withdrawn')$q$, o)) is null then raise exception 'an offer ended twice'; end if;
+  if pg_temp.refusal(format($q$insert into trade_ends (offer, how, account) values (%L, 'taken', %L)$q$, o, ann)) is null then raise exception 'a taken end with no taker was accepted'; end if;
+  if pg_temp.refusal(format($q$insert into trade_ends (offer, how, taker, account) values (%L, 'withdrawn', %L, %L)$q$, o, bob, ann)) is null then raise exception 'a withdrawn end with a taker was accepted'; end if;
+  if pg_temp.refusal(format($q$insert into trade_ends (offer, how, account) values (%L, 'sold', %L)$q$, o, ann)) is null then raise exception 'an end of another kind was accepted'; end if;
+  insert into trade_ends (offer, how, taker, account) values (o, 'taken', bob, ann);
+  insert into trade_ends (offer, how, account) values (other, 'expired', bob);
+  if pg_temp.refusal(format($q$insert into trade_ends (offer, how, account) values (%L, 'withdrawn', %L)$q$, o, ann)) is null then raise exception 'an offer ended twice'; end if;
   if (select at from trade_ends where trade_ends.offer = o) is null then raise exception 'an end has no time'; end if;
 
   -- Picks: what the taker gave to a want line, an exact item beside its count.

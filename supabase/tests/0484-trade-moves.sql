@@ -381,7 +381,7 @@ declare
   plan text;
 begin
   insert into trade_offers (account, posted_at, ends_at) select ann, now() - interval '30 days', now() - interval '20 days' from generate_series(1, 3000);
-  insert into trade_ends (offer, how) select t.id, 'expired' from trade_offers t where t.account = ann;
+  insert into trade_ends (offer, how, account) select t.id, 'expired', t.account from trade_offers t where t.account = ann;
   insert into trade_offers (account, posted_at, ends_at) select ann, now() - interval '10 days', now() + (g || ' hours')::interval - interval '90 minutes' from generate_series(1, 300) g;
   insert into trade_open (offer, account, ends_at) select t.id, t.account, t.ends_at from trade_offers t where t.account = ann and t.posted_at = now() - interval '10 days';
   insert into trade_offers (account, posted_at, ends_at) select bob, now() - interval '5 days', now() + interval '2 days' from generate_series(1, 3000);

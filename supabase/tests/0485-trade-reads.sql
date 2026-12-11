@@ -369,7 +369,7 @@ begin
   for i in 1..600 loop
     insert into trade_offers (account, posted_at, ends_at) values (ivy, now() - make_interval(days => i), now() - make_interval(days => i) + interval '2 hours') returning id into o;
     insert into trade_lines (offer, side, n, count, card) values (o, 'give', 1, 1, 'sweetie'), (o, 'want', 1, 1, 'splat');
-    insert into trade_ends (offer, how, at) values (o, 'withdrawn', now() - make_interval(days => i) + interval '1 hour');
+    insert into trade_ends (offer, how, account, at) values (o, 'withdrawn', ivy, now() - make_interval(days => i) + interval '1 hour');
   end loop;
   analyze trade_offers; analyze trade_ends; analyze trade_lines;
   perform set_config('request.jwt.claims', jsonb_build_object('sub', ivy, 'role', 'authenticated')::text, true);
@@ -384,6 +384,32 @@ begin
   if rows is distinct from 20 then raise exception 'the log of 600 ended offers read % rows, not 20', rows; end if;
   if reads > 400 then raise exception 'twenty log rows read % tuples of trade_offers and trade_ends: the history is read, not the page', reads; end if;
   if built is distinct from 30 then raise exception 'twenty log rows (10 posted, 10 ended) built % line lists, not 30: lines are built only for the rows the limit left', built; end if;
+end $$;
+
+-- ---- 6b. The log reads an ended offer whenever it ended: a 720-hour offer expired 33 days after its post is not dropped ----
+do $$
+declare
+  jo uuid := tests.account('trr-jo');
+  o uuid;
+  i integer;
+  found boolean;
+begin
+  perform tests.character(jo, 'Trr Jo');
+  -- the old offer: posted 60 days ago, a 720-hour life, ended 27 days ago (33 days after its post)
+  insert into trade_offers (account, posted_at, ends_at) values (jo, now() - interval '60 days', now() - interval '60 days' + interval '720 hours') returning id into o;
+  insert into trade_lines (offer, side, n, count, card) values (o, 'give', 1, 1, 'sweetie'), (o, 'want', 1, 1, 'splat');
+  insert into trade_ends (offer, how, account, at) values (o, 'expired', jo, now() - interval '27 days');
+  -- newer ones, posted after it and ended before it
+  for i in 1..5 loop
+    insert into trade_offers (account, posted_at, ends_at) values (jo, now() - interval '50 days' + make_interval(days => i), now() - interval '40 days') returning id into o;
+    insert into trade_lines (offer, side, n, count, card) values (o, 'give', 1, 1, 'sweetie'), (o, 'want', 1, 1, 'splat');
+    insert into trade_ends (offer, how, account, at) values (o, 'withdrawn', jo, now() - interval '49 days' + make_interval(days => i));
+  end loop;
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', jo, 'role', 'authenticated')::text, true);
+  -- ended events by time: the 27-day-old end is the newest; 5 posts are newer than the 60-day post, so cap 6 ended + posted cut the old post out but never the end
+  select exists (select 1 from my_trade_log_rows(null, 3) r where r.event = 'expired') into found;
+  perform set_config('request.jwt.claims', '', true);
+  if not found then raise exception 'an offer that expired 33 days after its post is missing from the log'; end if;
 end $$;
 
 -- ---- 7. "Only ones I can fill" is bounded: a page scans at most 250 candidates ----
