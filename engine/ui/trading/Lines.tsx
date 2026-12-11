@@ -60,8 +60,9 @@ function BigLine({ line }: { readonly line: SideLine }) {
   return (
     <li className="kb-trade-line" data-kb-big="">
       <ItemArt of={line.art} width={ART_WIDTH.row} />
+      {line.note !== undefined && <span className="kb-visually-hidden">any </span>}
       <span className="kb-trade-line-n kb-glass-display-face">{line.n}</span>
-      <span className="kb-trade-line-text">{' '}{line.name}{line.note !== undefined && <small className="kb-trade-line-note">{line.note}</small>}</span>
+      <span className="kb-trade-line-text">{' '}{line.name}{line.note !== undefined && <>{' '}<small className="kb-trade-line-note">{line.note}</small></>}</span>
     </li>
   );
 }
@@ -101,7 +102,9 @@ export function RailSide({ label, lines }: { readonly label: string; readonly li
       <span className="kb-trade-rail-face"><ItemArt of={first.art} width={ART_WIDTH.rail} /></span>
       <span className="kb-trade-rail-words">
         <span className="kb-visually-hidden">{`${label}: `}</span>
+        {first.note !== undefined && <span className="kb-visually-hidden">any </span>}
         <b>{first.n}</b>{' '}{first.name}
+        {first.note !== undefined && <span className="kb-visually-hidden">{`, ${first.note}`}</span>}
         {lines.length > 1 && <span className="kb-trade-rail-more">{` +${lines.length - 1} more`}</span>}
       </span>
     </>

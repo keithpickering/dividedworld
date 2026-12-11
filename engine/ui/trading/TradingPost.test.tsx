@@ -74,6 +74,27 @@ describe('the Trading Post page: its states', () => {
     expect(within(row!).getByRole('button', { name: 'Take: 3 Whoops! for any 2 Sweet cards' })).toBeInTheDocument();
   });
 
+  test('a group want keeps its meaning in words, in the list and in the rail: any N, and the taker\'s pick', async () => {
+    const p = players();
+    await post(p, 'ana', [card1('whoops', 3)], [wantAny('sweet', 2)]);
+    show(p);
+    const [row] = await rows();
+    const said = (el: Element) => (el.textContent ?? '').replace(/\s+/gu, ' ');
+    expect(said(within(row!).getByText('Wants').closest('.kb-trade-side')!)).toContain('any 2 Sweet cards your pick');
+    const [railRow] = await mine();
+    expect(said(railRow!)).toContain('Wants: any 2 Sweet cards, your pick');
+  });
+
+  test('the list has its own heading, so Gives and Wants do not fall under Recently traded', async () => {
+    const p = players();
+    await post(p, 'bo', [card1('whoops', 1)], [wantCard('stick', 1)]);
+    show(p);
+    const h = await screen.findByRole('heading', { level: 2, name: 'Open offers' });
+    expect(h).toHaveClass('kb-visually-hidden');
+    expect(await screen.findByRole('list', { name: 'Open offers' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Open offers' })).toBeNull();
+  });
+
   test('a row is a glass pane with the panel\'s cut; the swap mark between its sides, and the card faces, are decoration', async () => {
     const p = players();
     await post(p, 'bo', [card1('whoops', 3)], [wantAny('sweet', 2)]);
@@ -135,7 +156,7 @@ describe('the Trading Post page: its states', () => {
     await rows();
     vi.spyOn(p.fake, 'tradingPage').mockRejectedValueOnce(new Error('offline'));
     await userEvent.click(await screen.findByRole('checkbox', { name: 'Only ones I can fill' }));
-    const list = await screen.findByRole('region', { name: 'Open offers' });
+    const list = (await screen.findByRole('heading', { name: 'Open offers' })).closest('section')!;
     expect(await within(list).findByRole('alert')).toHaveTextContent("That didn't load.");
     await userEvent.click(within(list).getByRole('button', { name: 'Try again' }));
     expect((await rows()).length).toBeGreaterThanOrEqual(0);

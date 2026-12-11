@@ -372,7 +372,8 @@ function TradingPage({ doc }: { readonly doc: TradingDoc }) {
   const empty = view.rows.length === 0;
 
   const list = (
-    <section aria-label={phone ? undefined : 'Open offers'} className="kb-trade-main" aria-busy={view.loading || undefined} {...frame('open')}>
+    <section className="kb-trade-main" aria-busy={view.loading || undefined} {...frame('open')}>
+      <h2 id={`${ids}-open`} className="kb-visually-hidden">Open offers</h2>
       <CalmRegion className="kb-trade-bar">
         <label htmlFor={`${ids}-item`} className="kb-trade-show">Show</label>
         <select id={`${ids}-item`} className="kb-glass-select kb-trade-select" value={itemKey(view.item)} onChange={(e) => chooseItem(e.target.value)}>
@@ -388,7 +389,7 @@ function TradingPage({ doc }: { readonly doc: TradingDoc }) {
       </CalmRegion>
       {view.failed && <Failed retry={() => void again()} />}
       {!empty && (
-        <ul className="kb-trade-list" aria-label="Open offers">
+        <ul className="kb-trade-list" aria-labelledby={`${ids}-open`}>
           {view.rows.map((o) => <Row key={o.id} offer={o} names={names} fills={fills.has(o.id)} onTake={(offer, from) => { opener.current = from; setTaking(offer); }} />)}
         </ul>
       )}
