@@ -78,7 +78,7 @@ const manifest: BoardManifest = {
      * name: the board's ESC key cap is in the link's text, where the build hides it from the
      * accessibility tree and names the link by its words (engine/ui/glass/MenuBar.tsx), as the Main
      * board's manifest says of the HUD's Menu button. The tabs are compared in full, the Vending
-     * Machine's among them (the glass build's Part 3 added it).
+     * Machine's among them (the glass build's Part 3 added it; it is the Market tab now).
      */
     { id: 'menu', role: 'navigation', name: 'Menu', type: false },
     { id: 'menu-back', role: 'link', name: 'ESC Back to the board', buildName: 'Back to the board', within: 'menu', box: 'height' },

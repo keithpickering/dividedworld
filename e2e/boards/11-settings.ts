@@ -11,7 +11,7 @@
  *    named by `buildName` and compared by their place and type; Smoke's and Contrast's each run a line shorter, so the rows under them stand
  *    `SENTENCE_LINE` higher for each;
  *  - the menu bar holds all six tabs (web Task 3; the glass plan, section 3), as the board draws them
- *    now (it draws Rankings and the Vending Machine too), each compared in full;
+ *    now (it draws Rankings and the Vending Machine too, which the Market tab holds now), each compared in full;
  *  - the sections' navigation holds Account, Accessibility, The board and Notifications (the glass plan, section 9, choice 3; the board look's section 9):
  *    the board's Privacy and Export my data are not built;
  *  - "The board" is the radiogroup's name, as its row's label, where the board names it "Board colors";
@@ -64,7 +64,7 @@ const manifest: BoardManifest = {
   build: { moment: '11-settings' },
   landmarks: [
     /*
-     * The menu bar, Settings current, its tabs compared in full (the Vending Machine's joined the
+     * The menu bar, Settings current, its tabs compared in full (the Vending Machine's, now the Market tab, joined the
      * bar with the cards, the glass build's Part 3).
      */
     { id: 'menu', role: 'navigation', name: 'Menu', type: false },

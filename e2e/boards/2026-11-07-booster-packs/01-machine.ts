@@ -165,6 +165,12 @@ const phoneDrawn: BoardManifest = withMoves({
   press: [{ role: 'button', name: PACK }],
   landmarks: [
     ...bar(0),
+    /*
+     * The strip of the Market's pages under the bar (docs/plans/2026-12-11-trading-post-look-design.md section 3), two equal chips 40px tall, as the app draws them on a phone. The board draws the bar as Back alone, and the build's
+     * bar holds the strip of tabs between Back and the strip, so the chips are held by their place from the menu's foot (what the bar holds above is not compared), by their y and height.
+     */
+    at('strip-vending', 'link', 'VENDING MACHINE', 'menu', {}, { buildName: 'Vending Machine', within: 'menu', originEdge: 'bottom', box: 'height' }),
+    at('strip-trading', 'link', 'TRADING POST', 'menu', {}, { buildName: 'Trading Post', within: 'menu', originEdge: 'bottom', box: 'height' }),
     { id: 'selected', role: 'region', name: 'Selected', buildRole: 'status', buildName: 'Selected: A1, Booster, 3.00', type: false, box: 'none' },
     /* The panel's gap is the spacing scale's `m` step, 16px where it was 18, so each part stands 2px nearer the one above it (docs/plans/2026-12-03-glass-language-design.md section 10). */
     at('in-pack', 'region', 'In this pack', 'selected', { y: -2 }, { originEdge: 'bottom' }),
