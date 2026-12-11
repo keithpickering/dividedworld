@@ -7,12 +7,14 @@
  *
  * One self-contained HTML file, `eotu.html`, beside this script. The skin is CSS and SVG written into the page, as a
  * theme's own file must draw. The toy draws Spritey two ways, to compare: a vector paper puppet redrawn from the owner's
- * sprite sheet (owner/paper-teotu-sheet.jpg), and the owner's own four-frame walk (owner/walk-*.png, cut from
+ * sprite sheet (owner/paper-teotu-sheet.jpg), the owner's 2013 vector drawing traced into a paper puppet rig (gen-rig.mjs,
+ * rig.html), and the owner's own four-frame walk (owner/walk-*.png, cut from
  * owner/paper-spritey-walk.gif). A reference for the look and the feel, not code to copy.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { rigSvg, rigCss } from './gen-rig.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const png = (f) => `data:image/png;base64,${fs.readFileSync(path.join(here, 'owner', f)).toString('base64')}`;
@@ -130,8 +132,11 @@ body{margin:0;font:11px/1.45 Verdana,Tahoma,Arial,sans-serif;color:var(--ink);ba
 .actor.right .flip{transform:rotateY(180deg)}
 .actor .lift{position:absolute;inset:0;transform-origin:41px 104px}
 .actor img.gif{position:absolute;left:8px;top:1px;width:66px;height:103px;image-rendering:pixelated;display:none}
-.mode-gif .actor img.gif{display:block}.mode-gif .actor .pup{display:none}
-.mode-gif .actor.right .flip{transform:scaleX(-1)}.mode-gif .actor .flip{transform-origin:41px 0}
+.actor .rig{position:absolute;left:4px;top:0;width:75px;height:108px;filter:drop-shadow(1px 2px 0 rgba(0,0,20,.35))}
+.bd[data-art=gif] .actor img.gif{display:block}.bd[data-art=gif] .actor .pup,.bd[data-art=gif] .actor .rig{display:none}
+.bd[data-art=pup] .actor .rig{display:none}.bd[data-art=rig] .actor .pup{display:none}
+.bd[data-art=gif] .actor.right .flip{transform:scaleX(-1)}.bd[data-art=gif] .actor .flip{transform-origin:41px 0}
+${rigCss}
 /* poses */
 .pup .crossed,.pup .frown,.pup .brow,.pup .arm-back,.pup .back-fin,.pup .sole{display:none}
 .actor.grump .pup .crossed,.actor.grump .pup .frown,.actor.grump .pup .brow{display:inline}
@@ -198,16 +203,16 @@ body{margin:0;font:11px/1.45 Verdana,Tahoma,Arial,sans-serif;color:var(--ink);ba
 <h1>The End of the Universe: a theme and a toy (mockup)</h1>
 <p>Divided World's board in a skin taken from the owner's 2008 InvisionFree board: black page, periwinkle type, a circuit-board banner, glow bars, and the old board's galaxy and black-hole thread icons. The banner is a small 2.5D world: Paper Spritey walks its circuit-board floor.</p>
 <p><b>Play:</b> press anywhere on the floor to walk there. Press Spritey to jump. With the banner focused (<kbd>Tab</kbd>), <kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> walk and <kbd>Space</kbd> jumps. Leave him alone and he gets impatient. Walk him into the far right corner, under the black hole.</p>
-<div class="row"><label><input type="radio" name="art" value="pup" checked> Spritey, redrawn as a vector paper puppet</label><label><input type="radio" name="art" value="gif"> Spritey, the owner's own 2008 walk (4 frames)</label></div>
+<div class="row"><label><input type="radio" name="art" value="rig" checked> Spritey, the owner's 2013 drawing as a paper puppet rig (<a href="rig.html" style="color:#9cf">the rig</a>)</label><label><input type="radio" name="art" value="pup"> Spritey, redrawn freehand as a vector puppet</label><label><input type="radio" name="art" value="gif"> Spritey, the owner's own 2008 walk (4 frames)</label></div>
 </section>
-<div class="bd" id="bd">
+<div class="bd" id="bd" data-art="rig">
 <header class="banner" id="banner" tabindex="0" aria-label="Banner. A toy: Spritey walks the floor. Press the floor to walk there, or use the arrow keys.">
  <div class="stars"></div>
  <canvas id="floor" aria-hidden="true"></canvas>
  <div class="hole" id="hole">${hole(110)}</div>
  <a class="logo" href="#"><span class="ghost">DW</span><span class="w">Divided</span> <span class="w">World</span><span class="sub">DW.GRIPE</span></a>
  <form class="search" onsubmit="return false"><input placeholder="Search..." aria-label="Search"></form>
- <div class="actor" id="actor" role="img" aria-label="Spritey"><div class="shadow"></div><div class="lift"><div class="flip">${puppet}<img class="gif" alt="" src="${walk[0]}"></div></div></div>
+ <div class="actor act" id="actor" role="img" aria-label="Spritey"><div class="shadow"></div><div class="lift"><div class="flip">${rigSvg()}${puppet}<img class="gif" alt="" src="${walk[0]}"></div></div></div>
 </header>
 <nav class="nav"><span><a href="#">· Rules</a><a href="#">· Updates</a></span><span><a href="#">Help</a><a href="#">Search</a><a href="#">Members</a><a href="#">Calendar</a></span></nav>
 <nav class="nav"><span>Welcome back, <a href="#"><b>Paper Spritey</b></a> ( <a href="#">My Controls</a> · <a href="#">Log</a> )</span><span class="led">3 characters online</span></nav>
@@ -228,6 +233,7 @@ ${threads.map(([t, who, n, lit]) => `<div class="tr t"><span class="ic">${galaxy
 <section class="note"><p><b>From the old board</b> (owner/), for reference:</p><div class="ref">
 <figure><img src="owner/teotu-banner-2008.png" alt="The End of the Universe's 2008 banner"><figcaption>the 2008 banner</figcaption></figure>
 <figure><img src="owner/teotu-gang.gif" alt="the TEotU gang"><figcaption>the gang</figcaption></figure>
+<figure><img src="owner/spritey-2013.png" alt="Spritey, drawn in 2013" style="height:120px"><figcaption>the 2013 drawing</figcaption></figure>
 <figure><img src="owner/paper-spritey-walk.gif" alt="Paper Spritey's walk" style="image-rendering:pixelated;height:120px"><figcaption>Paper Spritey's walk</figcaption></figure>
 <figure><img src="owner/blackhole-lit.gif" alt="" style="image-rendering:pixelated;height:60px"> <img src="owner/blackhole-dark.gif" alt="" style="image-rendering:pixelated;height:60px"><figcaption>the thread icons</figcaption></figure>
 </div></section>
@@ -291,7 +297,7 @@ function place(){
 }
 function setPose(){
  actor.classList.toggle('walk',S.walking&&!S.air);actor.classList.toggle('right',S.face>0);actor.classList.toggle('back',S.back);
- actor.classList.toggle('grump',!S.walking&&!S.air&&S.idle>7);
+ actor.classList.toggle('grump',!S.walking&&!S.air&&S.idle>7);actor.classList.toggle('air',S.air);
 }
 function tick(t){
  const dt=Math.min(.05,(t-(last||t))/1000);last=t;
@@ -335,7 +341,7 @@ const KEY={ArrowLeft:'l',ArrowRight:'r',ArrowUp:'u',ArrowDown:'d',a:'l',d:'r',w:
 banner.addEventListener('keydown',(e)=>{if(e.target!==banner)return;const k=KEY[e.key];if(k){S.keys.add(k);e.preventDefault();go()}else if(e.key===' '){e.preventDefault();jump()}});
 banner.addEventListener('keyup',(e)=>{const k=KEY[e.key];if(k){S.keys.delete(k)}});
 banner.addEventListener('blur',()=>S.keys.clear());
-document.querySelectorAll('input[name=art]').forEach((r)=>r.addEventListener('change',()=>bd.classList.toggle('mode-gif',r.value==='gif'&&r.checked)));
+document.querySelectorAll('input[name=art]').forEach((r)=>r.addEventListener('change',()=>{if(r.checked)bd.dataset.art=r.value}));
 new ResizeObserver(layout).observe(banner);layout();idleTimer();
 if(new URLSearchParams(location.search).has('gif'))document.querySelector('input[value=gif]').click();
 window.__toy={S,go,jump,proj,layout};
