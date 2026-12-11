@@ -5,7 +5,9 @@
  * What is due (section 5): a card's cue is due until its ✕ was pressed (closed, for good on the account) or its call to action
  * was carried out (followed, which also counts toward the lesson), and none is due once `CUE_LESSON` different cards were
  * followed. The account's lists come with the page's read (`setMemory`); a visitor's page keeps its own, so only what was
- * closed and followed through this store counts. Nothing is due while nothing is read.
+ * closed and followed through this store counts. Nothing is due while nothing is read. A card is followed whether or not its
+ * cue was up: a reader who scrubbed the goop first has learned what the cue teaches. Opening the Lens from a cued mark
+ * (`hide`) keeps that card's cue off this page without closing it or counting it.
  *
  * When it shows (section 6): a mark shows after it has been in view `CUE_DELAY_MS` without a break, one at a time, the
  * earliest in document order of those whose clocks have run. When a cue stops for any reason (it left view, was withdrawn,
