@@ -196,7 +196,7 @@ try {
   red('a narrow file of 600,000 + 1 bytes', (c) => { c.files['narrow.av1.webm'] = Buffer.alloc(BUDGET_BYTES.narrow + 1, 1); src(c, 'narrow', 'av1').bytes = BUDGET_BYTES.narrow + 1; src(c, 'narrow', 'av1').sha256 = sha256(c.files['narrow.av1.webm']); }, /narrow\.av1\.webm: is 600001 bytes, over the narrow loop's budget of 600000/);
   red('a file with other bytes than the manifest records', (c) => { c.files['wide.av1.webm'] = Buffer.alloc(4999, 7); }, /wide\.av1\.webm: is 4999 bytes and manifest\.json says 5000/);
   red('a file of the same length with other bytes than the manifest hashed', (c) => { c.files['wide.av1.webm'] = Buffer.alloc(5000, 8); }, /wide\.av1\.webm: has other bytes than manifest\.json hashed \(sha256 [0-9a-f]{12} against the record's [0-9a-f]{12}\)/);
-  red('a source whose record has no sha256', (c) => { delete src(c, 'narrow', 'vp9').sha256; }, /manifest\.json: the narrow loop's vp9 source records no sha256/);
+  red('a source whose record has no sha256', (c) => { delete src(c, 'narrow', 'vp9').sha256; }, /narrow\.vp9\.webm: manifest\.json records no sha256 for the narrow loop's vp9 source/);
   red('a file missing', (c) => { delete c.files['narrow.av1.webm']; }, /narrow\.av1\.webm: missing/);
 
   red('a vp9 file missing', (c) => { delete c.files['wide.vp9.webm']; }, /wide\.vp9\.webm: missing/);
@@ -212,6 +212,11 @@ try {
   red('a vp9 source with the codec string of another level', (c) => { src(c, 'wide', 'vp9').codec = 'vp09.00.40.08'; }, /wide\.vp9\.webm: records the codec vp09\.00\.40\.08 and the bake writes vp09\.00\.50\.08/);
   red('an av1 source with the codec string of another size', (c) => { src(c, 'narrow', 'av1').codec = 'av01.0.08M.08'; }, /narrow\.av1\.webm: records the codec av01\.0\.08M\.08 and the bake writes av01\.0\.04M\.08/);
   red('a vp9 source with a layer fewer than the field', (c) => { src(c, 'narrow', 'vp9').layers.pop(); }, /narrow\.vp9\.webm: records 0 layers, and the field has 1/);
+  red('a wide vp9 source naming another loop\'s file', (c) => { src(c, 'wide', 'vp9').file = 'narrow.av1.webm'; }, /narrow\.av1\.webm: .*file.*wide\.vp9\.webm/);
+  red('both sources naming one file', (c) => { src(c, 'wide', 'vp9').file = 'wide.av1.webm'; }, /wide\.av1\.webm: .*file.*wide\.vp9\.webm/);
+  red('sources an object and not a list', (c) => { c.record.wide.sources = { av1: src(c, 'wide', 'av1') }; }, /the wide loop records no sources/);
+  red('a null source entry', (c) => { c.record.wide.sources[1] = null; }, /the wide loop has a source with no file/);
+  red('a source with no layers', (c) => { delete src(c, 'wide', 'vp9').layers; }, /wide\.vp9\.webm: records 0 layers, and the field has 2/);
   red('a source with no file', (c) => { delete src(c, 'wide', 'vp9').file; }, /the wide loop has a source with no file/);
   red('a file in the folder no source names', (c) => { c.files['old.av1.webm'] = Buffer.alloc(100, 1); }, /old\.av1\.webm: no source in manifest\.json names it/);
 

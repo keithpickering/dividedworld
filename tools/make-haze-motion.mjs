@@ -104,12 +104,19 @@ async function renderLoop({ kind, layers, glass, ui, out, seconds, workers, haze
     const dest = path.join(out, file);
     const ff = spawn('ffmpeg', ['-y', '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'gray', '-s', `${layout.width}x${layout.height}`, '-r', String(fps), '-i', '-', ...c.args(frames), '-fflags', '+bitexact', '-flags:v', '+bitexact', dest], { stdio: ['pipe', 'inherit', 'inherit'] });
     const encoded = new Promise((resolve, reject) => { ff.on('error', reject); ff.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg could not encode ${file} (${code})`)))); });
+    /* An encoder that dies closes its pipe: the write's error is its `close`'s rejection to report, not a crash. */
+    ff.stdin.on('error', () => {});
+    encoded.catch(() => {});
     return { codec: c, file, dest, ff, encoded };
   });
   /** Writes a frame to an encoder and, where its pipe is full, waits for it to drain, so frames never pile up in memory behind a slow one. */
-  const send = async (e, frame) => { if (!e.ff.stdin.write(frame)) await new Promise((r) => e.ff.stdin.once('drain', r)); };
+  const send = async (e, frame) => {
+    if (e.ff.stdin.write(frame)) return;
+    /* A dead encoder never drains: its `encoded` rejects, which ends the wait with its message. */
+    await Promise.race([new Promise((r) => e.ff.stdin.once('drain', r)), e.encoded]);
+  };
 
-  /* Frames are drawn by `workers` browsers and written to the encoder in order. */
+  /* Frames are drawn by `workers` browsers and written to every encoder in order. */
   const done = new Map();
   let next = 0;
   let written = 0;

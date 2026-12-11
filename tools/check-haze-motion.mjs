@@ -169,6 +169,8 @@ export function motionFaults({ ui, texts }) {
       if (!src || typeof src.file !== 'string') { faults.push(`${dir}/${RECORD}: ${label} has a source with no file; ${again}`); continue; }
       named.add(src.file);
       const file = `${dir}/${src.file}`;
+      const codecOf = CODECS.find((c) => c.name === src.name);
+      if (codecOf && src.file !== `${kind}.${codecOf.ext}.webm`) faults.push(`${file}: is the file of a ${src.name} source of the ${kind} loop, and its \`file\` must be ${kind}.${codecOf.ext}.webm; ${again}`);
       let codec = null;
       try { codec = codecString(src.name, entry.width, entry.height, entry.fps); } catch { /* an unknown name is a fault of the sources, above */ }
       if (codec !== null && src.codec !== codec) faults.push(`${file}: records the codec ${src.codec} and the bake writes ${codec} for a ${src.name} loop of ${entry.width}x${entry.height} at ${entry.fps} frames a second; ${again}`);
@@ -188,7 +190,7 @@ export function motionFaults({ ui, texts }) {
       const bytes = ui.files[src.file];
       if (!bytes) { faults.push(`${file}: missing (${label}); ${again}`); continue; }
       if (bytes.length !== src.bytes) faults.push(`${file}: is ${bytes.length} bytes and ${RECORD} says ${src.bytes}: changed after the loop was rendered; ${again}`);
-      if (typeof src.sha256 !== 'string') faults.push(`${dir}/${RECORD}: the ${kind} loop's ${src.name} source records no sha256 of its file; ${again}`);
+      if (typeof src.sha256 !== 'string') faults.push(`${file}: ${RECORD} records no sha256 for the ${kind} loop's ${src.name} source; ${again}`);
       else if (sha256(bytes) !== src.sha256) faults.push(`${file}: has other bytes than ${RECORD} hashed (sha256 ${sha256(bytes).slice(0, 12)} against the record's ${src.sha256.slice(0, 12)}): changed after the loop was rendered; ${again}`);
       if (bytes.length > BUDGET_BYTES[kind]) faults.push(`${file}: is ${bytes.length} bytes, over the ${kind} loop's budget of ${BUDGET_BYTES[kind]}`);
     }
@@ -247,8 +249,9 @@ function main() {
     for (const f of faults) console.error(`    ${f}`);
     process.exit(1);
   }
+  const loops = loaded.reduce((n, l) => n + Object.keys(l.ui.record ?? {}).length, 0);
   const files = loaded.reduce((n, l) => n + Object.keys(l.ui.files).length, 0);
-  console.log(`  haze-motion: ${loaded.map((l) => l.ui.path).join(', ')} hold ${files} loops as recorded, from the layers and shader recorded, drawn at or under each cap`);
+  console.log(`  haze-motion: ${loaded.map((l) => l.ui.path).join(', ')} hold ${loops} loops in ${files} files as recorded, from the layers and shader recorded, drawn at or under each cap`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
