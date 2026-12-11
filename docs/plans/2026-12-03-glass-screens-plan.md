@@ -317,6 +317,12 @@ section in view (an `IntersectionObserver` in `Settings.tsx`, no scroll listener
 a row that scrolls sideways under the page head. Turning the sections into separate views is not done here: it would
 hide four fifths of the page behind a press.
 
+**What the build found (the owner's answer on #1587, 2026-12-11):** main already had the Settings rail and its
+`?section=` views, so the conversion kept them: the rail became `Tabs` nav with `mark="page"`, each section a `Pane`,
+and there is no single page of all five sections and no `IntersectionObserver`. The paragraph above describes the plan
+as first written, not the build. The rows of choices keep their heading and `radiogroup` semantics: `ChoiceRow` passes
+`Choice` a legend heading level (3 under Settings' sections, 4 under the welcome page's Before you start, as on main).
+
 **Tests first, red:** `Settings.test.tsx`: the page has a navigation of five links, each to a section's id, and all five
 sections are in the document at once; `appearanceRows`' tests for the radios' roles are pointed at `Choice`'s markup
 and fail; `Barred`'s and `Accept`'s headings are found inside a `PageHead`. Then `account.css`, `conduct.css`,
