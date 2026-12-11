@@ -53,8 +53,8 @@ export type Art =
   | { readonly kind: 'card' | 'gear' | 'pack'; readonly key: string }
   | { readonly kind: 'group'; readonly alignment?: string };
 
-/** The widths a picture is drawn at, in px (a card's slot is 86): a dialog's line, a rail's row, and a list row's face. */
-export const ART_WIDTH = { line: 28, rail: 34, row: 52 } as const;
+/** The widths a picture is drawn at, in px (a card's slot is 86): a dialog's line, a rail's row, a list row's face, and a dialog's tile or offer face. */
+export const ART_WIDTH = { line: 28, rail: 34, row: 52, tile: 64 } as const;
 
 /** An item's picture at `width` px, a card's own face and a gear's or a pack's own art; decoration, so it is hidden from a screen reader and the words beside it are the line. */
 export function ItemArt({ of, width = ART_WIDTH.line }: { readonly of: Art; readonly width?: number }) {

@@ -57,12 +57,9 @@
   font: var(--kb-glass-type-body); color: var(--kb-glass-text);
   background: var(--kb-glass-field); border: var(--kb-glass-line-frame) solid var(--kb-glass-edge-lo);
 }
-.kb-trade-check input, .kb-trade-pick input[type='checkbox'] { inline-size: 1.25em; block-size: 1.25em; }
+.kb-trade-check input, .kb-trade-tile-check input { inline-size: 1.25em; block-size: 1.25em; }
 
-.kb-trade-field,
-.kb-trade-count,
-.kb-trade-want-n,
-.kb-take-line input[type='number'] {
+.kb-trade-field {
   box-sizing: border-box;
   min-block-size: var(--kb-glass-control-height, 2.75rem);
   max-inline-size: 100%;
@@ -139,30 +136,72 @@
 .kb-trade-rail-meta { grid-column: 2 / -1; display: flex; align-items: center; justify-content: space-between; gap: var(--kb-glass-space-s); color: var(--kb-glass-text-2); }
 .kb-trade-rail-meta > .kb-trade-ask { flex: 1; }
 
-/* Dialogs */
-.kb-trade-dialog { inline-size: min(100%, 44rem); }
-.kb-trade-form { display: grid; gap: var(--kb-glass-space-m); padding-block-start: var(--kb-glass-space-m); }
-.kb-trade-want-count { font: var(--kb-glass-type-label); color: var(--kb-glass-text-2); }
-.kb-trade-form fieldset, .kb-take-line { margin: 0; padding: var(--kb-glass-space-s); border: var(--kb-glass-line-frame) solid var(--kb-glass-edge-lo); min-inline-size: 0; display: grid; gap: var(--kb-glass-space-xs); }
-.kb-trade-form legend, .kb-take-line legend { padding-inline: var(--kb-glass-space-2xs); font: var(--kb-glass-type-label); color: var(--kb-glass-neon-text); }
-.kb-trade-half { display: grid; gap: var(--kb-glass-space-xs); }
-.kb-trade-pick-list, .kb-trade-wants { display: grid; gap: var(--kb-glass-space-xs); margin: 0; padding: 0; list-style: none; }
-/* A fixed label column, so the count boxes of every row stand in one line. */
-.kb-trade-pick { display: grid; grid-template-columns: minmax(5.5rem, 7.5rem) 4.5rem minmax(0, 1fr); align-items: center; column-gap: var(--kb-glass-space-xs); row-gap: var(--kb-glass-space-2xs); font: var(--kb-glass-type-body); color: var(--kb-glass-text); }
-.kb-trade-pick > label { overflow-wrap: anywhere; }
-.kb-trade-pick > .kb-trade-count { inline-size: 100%; min-inline-size: 0; }
-.kb-trade-pick[data-kb-noinput] > .kb-trade-held { grid-column: 2 / -1; }
-.kb-trade-pick > .kb-trade-dress { grid-column: 2 / -1; }
-.kb-trade-count { inline-size: 5rem; }
-.kb-trade-want { display: grid; gap: var(--kb-glass-space-xs); }
-.kb-trade-want-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--kb-glass-space-xs); }
-.kb-trade-want-n { inline-size: 5rem; }
+/*
+ * Dialogs (PostOffer.tsx, TakeOffer.tsx; the look design, section 5; take-1440.jpg, post-1440.jpg and their 390 pictures). The box is wider (68rem at most) and holds two halves, one over the other on a phone. The body starts 20px under the
+ * title bar (the form's top padding, a medium step and a small one). A dialog is drawn outside the page, so what the page's measures name is set again here.
+ */
+.kb-trade-dialog {
+  inline-size: min(100%, 68rem);
+  /* A tray tile's least width: the card's face and a stepper in it, three to a phone's row. No glass length is it, so the nearest steps make it. */
+  --kb-trade-tile-w: calc(var(--kb-glass-space-4xl) + var(--kb-glass-space-s));
+  /* A stepper beside a name, in a want line or a pick: its width is the picture's (96px, the 3xl and xl steps). */
+  --kb-trade-step-w: calc(var(--kb-glass-space-3xl) + var(--kb-glass-space-xl));
+}
+.kb-trade-form { display: grid; gap: var(--kb-glass-space-l); padding-block-start: calc(var(--kb-glass-space-m) + var(--kb-glass-space-2xs)); }
+.kb-trade-halves { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 4fr); gap: var(--kb-glass-space-xl); align-items: start; }
+.kb-take-halves { display: grid; grid-template-columns: minmax(0, 5fr) var(--kb-glass-space-xl) minmax(0, 7fr); gap: var(--kb-glass-space-l); align-items: start; }
+.kb-take-halves > .kb-trade-swap { inline-size: var(--kb-glass-space-xl); block-size: var(--kb-glass-space-xl); margin-block-start: var(--kb-glass-space-3xl); color: var(--kb-glass-text-2); }
+.kb-trade-half { display: grid; gap: var(--kb-glass-space-s); align-content: start; min-inline-size: 0; }
+.kb-trade-half-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--kb-glass-space-s); padding-block-end: var(--kb-glass-space-s); border-block-end: var(--kb-glass-line-edge) solid var(--kb-glass-edge-hi); }
+.kb-trade-half-note { font: var(--kb-glass-type-body); color: var(--kb-glass-text); text-align: end; }
+.kb-trade-kind { margin: 0; font: var(--kb-glass-type-label); letter-spacing: var(--kb-glass-type-label-tracking); text-transform: uppercase; color: var(--kb-glass-text-2); }
 .kb-trade-dress { font: var(--kb-glass-type-body); }
-.kb-take-line[data-kb-short] { border-color: var(--kb-glass-salty-text); }
+
+/* The tray: a tile for each kind of thing held, the face, its name, a stepper and how many. A tile with a count above zero is lit with the neon border, the glass's mark for the chosen. */
+.kb-trade-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--kb-trade-tile-w), 1fr)); gap: var(--kb-glass-space-xs); margin: 0; padding: 0; list-style: none; }
+.kb-trade-tile {
+  display: grid; justify-items: center; align-content: start; gap: var(--kb-glass-space-xs); min-inline-size: 0;
+  box-sizing: border-box; padding: var(--kb-glass-space-xs);
+  border: var(--kb-glass-line-frame) solid var(--kb-glass-edge-lo); text-align: center;
+}
+.kb-trade-tile[data-kb-lit] { border-color: var(--kb-glass-neon); }
+.kb-trade-tile-name { font: var(--kb-glass-type-body); color: var(--kb-glass-text-hi); overflow-wrap: anywhere; }
+/* The stepper is the tile's width less the same margin on each side (the tile's padding), and its parts share that width, so it stands centered at every width. */
+.kb-trade-tile > .kb-glass-stepper, .kb-trade-tile > .kb-trade-tile-check { inline-size: 100%; }
+.kb-trade-tile-check { display: grid; place-items: center; box-sizing: border-box; min-block-size: var(--kb-glass-control-s-height); background: var(--kb-glass-field); border: var(--kb-glass-line-frame) solid var(--kb-glass-edge-hi); }
+
+/* The wants: a line is a face, the pickers, a stepper and a remove button, a rule between lines. */
+.kb-trade-wants { display: grid; margin: 0; padding: 0; list-style: none; }
+.kb-trade-want { display: grid; grid-template-columns: auto minmax(0, 1fr) var(--kb-trade-step-w) auto; align-items: center; gap: var(--kb-glass-space-s) var(--kb-glass-space-m); padding-block: var(--kb-glass-space-s); border-block-end: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo); }
+.kb-trade-want-pick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--kb-glass-space-xs); min-inline-size: 0; }
+.kb-trade-want-pick > .kb-trade-held { flex: 1 0 100%; }
+.kb-trade-remove { min-inline-size: var(--kb-glass-control-s-height); padding-inline: var(--kb-glass-space-xs); }
+.kb-trade-art[data-kb-blank] { opacity: 0.6; }
+
+/* The Take dialog: You get as faces with a count and a name, and You give as a block for each line asked. */
+.kb-trade-tile-lines { display: grid; gap: var(--kb-glass-space-m); margin: 0; padding: 0; list-style: none; }
+.kb-trade-line[data-kb-tile] { gap: var(--kb-glass-space-m); }
+.kb-take-line { display: grid; gap: var(--kb-glass-space-s); margin: 0; padding-block-end: var(--kb-glass-space-m); border-block-end: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo); min-inline-size: 0; }
+.kb-take-line:last-child { border-block-end: 0; padding-block-end: 0; }
+.kb-take-line-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--kb-glass-space-s); }
+.kb-take-line-title { margin: 0; font: var(--kb-glass-type-body); font-weight: var(--kb-glass-weight-strong); color: var(--kb-glass-text-hi); }
+.kb-take-tally { font: var(--kb-glass-type-label); color: var(--kb-glass-ready-text); white-space: nowrap; }
+.kb-take-tally[data-kb-tally='short'] { color: var(--kb-glass-salty-text); }
+.kb-take-picks { display: grid; gap: var(--kb-glass-space-s); margin: 0; padding: 0; list-style: none; }
+.kb-take-pick { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--kb-glass-space-m); }
+.kb-take-pick-words { display: grid; gap: var(--kb-glass-space-3xs); min-inline-size: 0; }
+.kb-take-pick-name { font: var(--kb-glass-type-body); color: var(--kb-glass-text-hi); overflow-wrap: anywhere; }
+.kb-take-pick-count, .kb-take-pick > .kb-trade-tile-check { inline-size: var(--kb-trade-step-w); }
+/* A line that is short has its rule in Salty's color, heavier, and its tally says it in words. */
+.kb-take-line[data-kb-short] { border-block-end: var(--kb-glass-line-frame) solid var(--kb-glass-salty-text); }
+.kb-take-line[data-kb-short]:last-child { border-block-end: 0; }
 
 @media (forced-colors: active) {
   .kb-trade-field, .kb-trade-check, .kb-trade-select { border-color: CanvasText; }
   .kb-trade-art-group { border-color: CanvasText; color: CanvasText; }
+  .kb-trade-tile, .kb-trade-tile-check { border-color: CanvasText; }
+  .kb-trade-tile[data-kb-lit] { border-color: Highlight; }
+  .kb-take-line[data-kb-short] { border-block-end-color: CanvasText; }
   .kb-trade-row[data-kb-fills]::before { background: Highlight; }
 }
 
@@ -178,3 +217,10 @@
 :where(:root[data-kb-layout='phone']) .kb-trade-row-act > .kb-glass-button { justify-self: stretch; }
 :where(:root[data-kb-layout='phone']) .kb-trade-pane { padding-inline: var(--kb-glass-space-m); }
 :where(:root[data-kb-layout='phone']) .kb-trade-dialog { inline-size: 100%; }
+/* The halves stand one over the other, with no swap mark between them; a want line's count and remove button go to a line of their own under its pickers. */
+:where(:root[data-kb-layout='phone']) .kb-trade-halves, :where(:root[data-kb-layout='phone']) .kb-take-halves { grid-template-columns: minmax(0, 1fr); }
+:where(:root[data-kb-layout='phone']) .kb-take-halves > .kb-trade-swap { display: none; }
+:where(:root[data-kb-layout='phone']) .kb-trade-want { grid-template-columns: auto minmax(0, 1fr) auto; }
+:where(:root[data-kb-layout='phone']) .kb-trade-want > :first-child { grid-row: span 2; }
+:where(:root[data-kb-layout='phone']) .kb-trade-want-pick { grid-column: 2 / -1; }
+:where(:root[data-kb-layout='phone']) .kb-trade-want-count { grid-column: 2; }

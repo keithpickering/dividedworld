@@ -489,9 +489,9 @@ describe('the phone: one column, and a switch of three parts', () => {
     show(p);
     await userEvent.click(await screen.findByRole('button', { name: 'Post an offer' }));
     const d = await screen.findByRole('dialog', { name: 'Post an offer' });
-    await userEvent.type(await within(d).findByRole('spinbutton', { name: 'Whoops!' }), '1');
+    await userEvent.click(await within(d).findByRole('button', { name: 'One more Whoops!' }));
     await userEvent.selectOptions(within(d).getByRole('combobox', { name: 'Item, line 1' }), 'Stick Around');
-    await userEvent.click(within(d).getByRole('button', { name: 'Post' }));
+    await userEvent.click(within(d).getByRole('button', { name: 'Post offer' }));
     expect(await screen.findByText(/^Posted\. It stays open until /u)).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('tab', { name: 'Yours · 1' })).toHaveAttribute('aria-selected', 'true'));
     expect(await mine()).toHaveLength(1);
@@ -639,9 +639,9 @@ describe('what the page keeps across its own moves', () => {
     expect(await screen.findByText('No open offers. Post the first.')).toBeInTheDocument();
     await userEvent.click(await screen.findByRole('button', { name: 'Post an offer' }));
     const d = await screen.findByRole('dialog', { name: 'Post an offer' });
-    await userEvent.type(await within(d).findByRole('spinbutton', { name: 'Whoops!' }), '1');
+    await userEvent.click(await within(d).findByRole('button', { name: 'One more Whoops!' }));
     await userEvent.selectOptions(within(d).getByRole('combobox', { name: 'Item, line 1' }), 'Stick Around');
-    await userEvent.click(within(d).getByRole('button', { name: 'Post' }));
+    await userEvent.click(within(d).getByRole('button', { name: 'Post offer' }));
     expect(await screen.findByText(/^Posted\. It stays open until /u)).toBeInTheDocument();
     expect(await mine()).toHaveLength(1);
     expect(await rows()).toHaveLength(1);
