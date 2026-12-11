@@ -10,7 +10,7 @@ import { spanWords, tollShare } from '../words.ts';
 export const ui: CardUi = {
   key: 'toll',
   art: { color: '#d24a2c', ink: '#0d0301', canvas: tollCanvas, mark: tollMark, credit: tollArt.credit, tagline: 'Get paid when a Move lands here.' },
-  summary: `Used on your post. For ${spanWords(toll.lasts!)}, every reaction to a Move another player casts there pays you too.`,
+  summary: `Used on one of its player's own posts. For ${spanWords(toll.lasts!)}, every reaction to a Move another player casts there pays the card's player too.`,
   status: 'Charging a toll on Moves',
   hint: 'A Toll pays this post\'s author when a Move cast here draws reactions.',
   describe: (settings: Settings) =>

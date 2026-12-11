@@ -17,7 +17,7 @@ export const ui: CardUi = {
   key: 'blind-study',
   Effect: BlindStudyEffect,
   art: { color: '#d24a2c', ink: '#0d0301', canvas: blindStudyCanvas, mark: blindStudyMark, credit: blindStudyArt.credit, tagline: 'React in the dark.' },
-  summary: "Hides a post's reaction totals from everyone but its author and you.",
+  summary: "Hides a post's reaction totals from everyone but its author and the card's player.",
   status: "Hiding this post's reaction totals",
   hint: 'You can still react. The totals show when the card ends.',
   describe: () =>

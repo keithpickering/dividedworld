@@ -8,7 +8,7 @@ import takeTheFallArt from './art.json';
 export const ui: CardUi = {
   key: 'take-the-fall',
   art: { color: '#2ee6ff', ink: '#03141a', canvas: takeTheFallCanvas, mark: takeTheFallMark, credit: takeTheFallArt.credit, tagline: 'Take the blame for a post.' },
-  summary: "Cast on another character's post. The next Mod Bot filing on it lands on your character instead.",
+  summary: "Cast on another character's post. The next Mod Bot filing on it lands on the casting character instead.",
   /* A fall waits as a live play; once a filing spends it the play is no longer live, and the Lens heads the mark with what it did. */
   status: (plays) => (plays.length > 0 ? 'Waiting to take the fall' : 'Took the fall'),
   hint: 'Someone has offered to take the fall for this post.',

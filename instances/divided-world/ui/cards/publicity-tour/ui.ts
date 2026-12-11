@@ -10,7 +10,7 @@ import { earnWords, FIRST_REACTORS, spanWords } from '../words.ts';
 export const ui: CardUi = {
   key: 'publicity-tour',
   art: { color: '#2ee6ff', ink: '#03141a', canvas: publicityTourCanvas, mark: publicityTourMark, credit: publicityTourArt.credit, tagline: 'Earn more from positive votes.' },
-  summary: `Used on your own character. For ${spanWords(publicityTour.lasts!)}, each positive vote on its posts pays ${earnWords(publicityTour)}.`,
+  summary: `Used on one of its player's own characters. For ${spanWords(publicityTour.lasts!)}, each positive vote on that character's posts pays ${earnWords(publicityTour)}.`,
   status: 'Earns more from positive votes',
   describe: (_settings: Settings) =>
     `A Sweet card, ${publicityTour.rarity}, used on your own character, the one playing it. For ${spanWords(publicityTour.lasts!)}, each positive vote (excited or calm) on its posts pays ${earnWords(publicityTour)}, whatever its class makes of that vote, and then it stops by itself. ${FIRST_REACTORS} It costs nothing more to use.`,

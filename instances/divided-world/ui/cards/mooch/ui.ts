@@ -15,7 +15,7 @@ import { quadrantOf, setMoveWords, skimShare, spanWords } from '../words.ts';
 export const ui: CardUi = {
   key: 'mooch',
   art: { color: '#ff3d7f', ink: '#14030a', canvas: moochCanvas, mark: moochMark, credit: moochArt.credit, tagline: 'Ride a post\'s reactions.' },
-  summary: `Names one kind of reaction on a post. For ${spanWords(mooch.lasts!)}, each new vote the post draws there pays you a little, and costs its author nothing.`,
+  summary: `Names one kind of reaction on a post. For ${spanWords(mooch.lasts!)}, each new vote the post draws there pays the card's player a little, and costs its author nothing.`,
   /* A play's configuration is the quadrant it names; the status is checked on plays that name none, so it never assumes one. */
   status: (plays) => (plays.length === 1 ? `Mooching ${quadrantOf(plays[0]!.config) ?? 'reactions'} off this post` : `${plays.length} Mooches on this post`),
   hint: 'A Mooch pays its caster when this post draws the reactions it named.',

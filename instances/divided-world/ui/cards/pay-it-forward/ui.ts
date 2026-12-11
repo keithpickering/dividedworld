@@ -20,7 +20,7 @@ const flavor = () => alignmentTag(match().flavors![0]!);
 export const ui: CardUi = {
   key: 'pay-it-forward',
   art: { color: '#2ee6ff', ink: '#03141a', canvas: payItForwardCanvas, mark: payItForwardMark, credit: payItForwardArt.credit, tagline: `Give a ${flavor()} Move back to its player.` },
-  summary: `Set face down on your post. The first ${flavor()} Move, up to ${match().upTo}, played on it lands, and the card goes back to its player's hand.`,
+  summary: `Set face down on one of its player's own posts. The first ${flavor()} Move, up to ${match().upTo}, played on it lands, and the card goes back to its player's hand.`,
   /* As every Reversal's: the same words, so none can be told from another. */
   status: 'Set, face down to everyone else',
   describe: (settings: Settings) =>

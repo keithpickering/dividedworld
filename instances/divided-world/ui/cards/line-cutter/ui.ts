@@ -12,7 +12,7 @@ import lineCutterArt from './art.json';
 export const ui: CardUi = {
   key: 'line-cutter',
   art: { color: '#d24a2c', ink: '#0d0301', canvas: lineCutterCanvas, mark: lineCutterMark, credit: lineCutterArt.credit, tagline: 'Reply right under a post.' },
-  summary: 'Posts your reply right under a post, where it stays however long the thread grows.',
+  summary: 'Posts a reply right under a post, where it stays however long the thread grows.',
   status: 'A reply cut in under it',
   hint: 'A Line Cutter: the reply under this post was written later and cut in line.',
   describe: () =>

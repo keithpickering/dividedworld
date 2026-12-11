@@ -24,7 +24,7 @@ const LaughTrackEffect = lazy(() => import('../../laugh-track/Effect.tsx').then(
 export const ui: CardUi = {
   key: 'laugh-track',
   art: { color: '#d24a2c', ink: '#0d0301', canvas: laughTrackCanvas, mark: laughTrackMark, credit: laughTrackArt.credit, tagline: 'Give a post a studio audience.' },
-  summary: 'Cues a studio audience to laugh, cheer or boo at the words you choose, wherever they appear in a post.',
+  summary: 'Cues a studio audience to laugh, cheer or boo at chosen words, wherever they appear in a post.',
   status: 'A studio audience on cue',
   hint: 'A Laugh Track: the audience stirs as you get close to certain words. Point at one, or tap it, to hear them react. Turn on Game sounds in Settings to hear it.',
   Effect: LaughTrackEffect,

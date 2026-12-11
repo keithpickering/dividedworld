@@ -10,7 +10,7 @@ import { quadrantNames, quadrantOf, setMoveWords } from '../words.ts';
 export const ui: CardUi = {
   key: 'overreaction',
   art: { color: '#d24a2c', ink: '#0d0301', canvas: overreactionCanvas, mark: overreactionMark, credit: overreactionArt.credit, tagline: 'Bring your own emoji.' },
-  summary: "Adds an emoji of your choosing to one post's reactions, scored the way you say.",
+  summary: "Adds a chosen emoji to one post's reactions, scored as the card's player says.",
   status: (plays) => `${plays.length} of ${overreaction.stack} added`,
   hint: 'This post has an extra reaction. Its label says how it scores.',
   ConfigForm: OverreactionForm,

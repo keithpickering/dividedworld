@@ -24,7 +24,7 @@ const HotBoxEffect = lazy(() => import('../../hot-box/Effect.tsx').then((m) => (
 export const ui: CardUi = {
   key: 'hot-box',
   art: { color: '#ff3d7f', ink: '#14030a', canvas: hotBoxCanvas, mark: hotBoxMark, credit: hotBoxArt.credit, tagline: 'Smoke out a post.' },
-  summary: 'Fills a post with smoke in your color. Readers wave it away to read, and it rolls back in.',
+  summary: 'Fills a post with smoke. Readers wave it away to read, and it rolls back in.',
   status: 'Smoke on this post',
   hint: 'Point at the smoke to part it.',
   Effect: HotBoxEffect,

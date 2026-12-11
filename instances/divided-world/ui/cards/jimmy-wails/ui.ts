@@ -24,7 +24,7 @@ export const ui: CardUi = {
   key: 'jimmy-wails',
   Effect: JimmyWailsEffect,
   art: { color: '#2ee6ff', ink: '#03141a', canvas: jimmyWailsCanvas, mark: jimmyWailsMark, credit: jimmyWailsArt.credit, tagline: 'Put your sob story on a banner.' },
-  summary: 'Puts your sob story on a donation banner under a post, so anyone can send its author Aura.',
+  summary: 'Puts a sob story on a donation banner under a post, so anyone can send its author Aura.',
   /* A hint is one fixed line and is never given the settings, so it names no number an admin can tune (it would go false); describe says the overhead in force. */
   hint: 'Anyone can chip in. A cut of each gift goes to overhead.',
   status: 'A drive on this post',
