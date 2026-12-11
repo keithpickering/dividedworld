@@ -346,7 +346,8 @@ export function typeErrorsByFile(output) {
 
 /**
  * The check. `typecheck` is the command run in the worktree after the packs are laid (an array: command, then args),
- * or null for none. `amended` lays each test as its newest amendment (layAmended). Returns { ok, verdicts, problems }; `log` receives each line.
+ * or null for none. `amended` lays each test as its newest amendment (layAmended). Returns { ok, verdicts, problems };
+ * `log` receives each line.
  * @param {{ base: string, packs: string[], typecheck?: string[] | null, amended?: boolean, root?: string, log?: (line: string) => void }} o
  */
 export async function checkRed({ base, packs, typecheck = ['npm', 'run', 'typecheck'], amended = false, root = ROOT, log = console.log }) {
@@ -377,7 +378,11 @@ export async function checkRed({ base, packs, typecheck = ['npm', 'run', 'typech
     if (add.status !== 0) return { ok: false, verdicts: [], problems: [`git worktree add ${base} failed: ${firstLine(add.stderr)}`] };
     added = true;
     linkModules(root, wt);
-    for (const pack of packs) for (const t of (amended ? layAmended : layPack)(pack, wt, root)) log(`  laid  ${t}`);
+    for (const pack of packs) {
+      const laid = (amended ? layAmended : layPack)(pack, wt, root);
+      for (const t of laid) log(`  laid  ${t}`);
+      if (amended) for (const e of readPack(pack, root).files) if (e.kind === 'test' && !laid.includes(e.target)) log(`  removed by amendment  ${e.target}`);
+    }
     if (typecheck) {
       const tc = await run(typecheck[0], typecheck.slice(1), wt);
       if (tc.status !== 0) {

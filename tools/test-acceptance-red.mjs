@@ -245,6 +245,14 @@ Error: x
     check('layAmended lays the original of a test with no amendment, and the stubs', amended('tools/d.acceptance.test.ts') === 'original d.acceptance.test.ts\n' && amended('tools/stub.ts') === 'original stub.ts\n');
     const plain = lay(layPack, 'laid-plain');
     check('layPack, without the flag, lays every original', plain('tools/a.acceptance.test.ts') === 'original a.acceptance.test.ts\n' && plain('tools/b.acceptance.test.ts') === 'original b.acceptance.test.ts\n');
+    /* A README line for a target the manifest does not name is a problem amendmentsOf reports, and laying refuses on it. */
+    fs.appendFileSync(path.join(pk, 'amendments/README.md'), '01 tools/not-in-manifest.acceptance.test.ts (Task 1): stray\n');
+    fs.writeFileSync(path.join(pk, 'amendments/01-not-in-manifest.acceptance.test.ts'), 'stray\n');
+    check('layAmended throws, naming the pack, when amendmentsOf reports a problem', (() => {
+      const dest = path.join(scratch, 'laid-bad');
+      fs.mkdirSync(dest);
+      try { layAmended(pk, dest, tree); return false; } catch (e) { return e.message.startsWith(`${pk}: `) && e.message.length > pk.length + 2; }
+    })());
   }
 
   /* ---- a runner's real output for a missing import, then judged ---- */
@@ -297,6 +305,25 @@ Error: x
     && /ERR_MODULE_NOT_FOUND|Cannot find module/.test(bad.verdicts[0].why), JSON.stringify(bad.verdicts));
   check('end to end: the worktree is gone after a failing run', worktrees() === before && !fs.readdirSync(os.tmpdir()).some((d) => d.startsWith('acceptance-red-') && fs.existsSync(path.join(os.tmpdir(), d, 'tree'))));
   console.log(`  (both runs took ${((Date.now() - started) / 1000).toFixed(1)} s)`);
+
+  /* --amended, with the pack's only test removed by an empty amendment: nothing is left to prove red. */
+  {
+    const gone = path.join(scratch, 'gone');
+    fs.cpSync(pack, gone, { recursive: true });
+    const gm = JSON.parse(fs.readFileSync(path.join(gone, 'manifest.json'), 'utf8'));
+    gm.files = gm.files.filter((e) => e.kind === 'test');
+    fs.writeFileSync(path.join(gone, 'manifest.json'), JSON.stringify(gm));
+    const target = gm.files[0].target;
+    fs.mkdirSync(path.join(gone, 'amendments'));
+    fs.writeFileSync(path.join(gone, 'amendments', `01-${path.posix.basename(target)}`), '');
+    fs.writeFileSync(path.join(gone, 'amendments/README.md'), `# Amendments\n01 ${target} (Task ${gm.files[0].task}): removed\n`);
+    const glines = [];
+    const g = await checkRed({ base: 'HEAD', packs: [gone], typecheck: null, amended: true, root: here, log: (l) => glines.push(l) });
+    check('--amended: a pack whose only test is removed by an empty amendment fails, proving nothing red', !g.ok && g.verdicts.length === 0
+      && g.problems.includes('every test of the packs is removed by an empty amendment, so nothing is proven red'), JSON.stringify(g));
+    check('--amended: the removed test is logged, and not as laid', glines.includes(`  removed by amendment  ${target}`) && !glines.some((l) => l.startsWith('  laid  ') && l.endsWith(target)), glines.join('\n'));
+    check('--amended: the worktree is gone after that run', worktrees() === before && !fs.readdirSync(os.tmpdir()).some((d) => d.startsWith('acceptance-red-') && fs.existsSync(path.join(os.tmpdir(), d, 'tree'))));
+  }
 
   /* A plan PR: the plan and its pack are new in the head commit, so the base has neither. The pack is read from the head
      checkout (where its plan exists) and laid into the base's worktree (where it does not). */
