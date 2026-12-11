@@ -755,7 +755,8 @@ describe('a column the stylesheet lays across (Settings\' sections on the phone)
 
   test('a row that is turned from down to across reads its fade again, with its new direction', () => {
     const g = laidOut();
-    const column = lay(":root .kb-tabs[data-kb-direction='down'] { flex-direction: column; }");
+    /* Both laid as columns, so only the prop says the turned row is across. */
+    const column = lay(":root .kb-tabs { flex-direction: column; }");
     try {
       const view = renderTabs({ as: 'nav', list: true, label: 'Sections', direction: 'down', items: LINKS, current: 'past' });
       expect(screen.getByRole('navigation')).toHaveAttribute('data-kb-fade', 'none');
