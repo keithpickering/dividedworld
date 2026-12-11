@@ -7,7 +7,7 @@
  *
  * What is chosen, for the owner to overturn: the machine is a stack in the order a player works it
  * (the sign, the slots in two columns, the price display, the buy button and its note, the tray);
- * the wallet and the hand come first and the plain list last; the machine's side art (the sheen, the
+ * the wallet and the hand come first and the plain list last; the machine's side art (the
  * coil, the slot codes, Aura in) is dropped; the sealed slots keep their dashed outline and their
  * words ("Empty slot B1, waiting for a future postcard", "4 slots empty", "More postcards arrive in
  * later seasons").

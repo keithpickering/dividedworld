@@ -266,7 +266,6 @@ function Machine({ items, status, picked, onPick, onAbout, onBuy, busy, drop, fe
       <div className="kb-vending-marquee" aria-hidden="true" data-kb-art><span className="kb-vending-sign" style={{ '--kb-sign-chars': sign.length } as CSSProperties}>{sign}</span></div>
 
       <div className="kb-vending-front">
-        <div className="kb-vending-sheen" aria-hidden="true" data-kb-art />
         {status === 'failed' ? (
           <div className="kb-vending-unread">
             <p>The machine can&apos;t be read right now.</p>
