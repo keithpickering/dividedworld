@@ -187,19 +187,19 @@ export function resetSound(deps: MixerDeps = realDeps): void {
   page = createSound(deps);
 }
 
+/** Subscribes to the page's unlock: one function for every render, which reads the module's `page` when it is called. */
+const subscribeUnlock = (onChange: () => void): (() => void) => page.onUnlock(onChange);
+const readUnlocked = (): boolean => page.unlocked();
+
 /**
  * Whether the page's sound is unlocked, so a screen can say "sound is on" only once a gesture has made it true (the front door's button,
  * docs/plans/2026-12-11-door-sound-design.md, section 2). It reads the module's `page` when it subscribes, not when the module loaded,
- * so a `resetSound` between renders is followed; the server and the first render read false. The effect arms the page's gesture
- * listeners, as every other user of the page's sound does, so a screen that only reads this still hears the first gesture.
+ * so a hook mounted after a test's `resetSound` reads the fresh page; the server and the first render read false. The effect arms the
+ * page's gesture listeners, as every other user of the page's sound does, so a screen that only reads this still hears the first gesture.
  */
 export function useSoundUnlocked(): boolean {
   useEffect(() => { page.arm(); }, []);
-  return useSyncExternalStore(
-    (onChange) => page.onUnlock(onChange),
-    () => page.unlocked(),
-    () => false,
-  );
+  return useSyncExternalStore(subscribeUnlock, readUnlocked, () => false);
 }
 
 /** The screens that hold the account's preferences say it here when it is read or changed. */
@@ -208,9 +208,9 @@ export function setSoundPreference(p: SoundPreference): void {
 }
 
 /**
- * The front door's own sound, held over the account's: it stages the game bus, and the interface bus when it names `interfaceSound` (the first
- * page's sound is on, whatever a visitor's preference says) and calls the release it gets when it unmounts. It is a layer, not a write, because a sign-in settles the account's
- * preference while the door is still mounted, and the door's unmount must not undo it: the release only takes the stage away, and the
+ * The front door's own sound, held over the account's: it stages the game bus (the first page's sound is on, whatever a visitor's
+ * preference says), and the interface bus when it names `interfaceSound`, and calls the release it gets when it unmounts. It is a
+ * layer, not a write, because a sign-in settles the account's preference while the door is still mounted, and the door's unmount must not undo it: the release only takes the stage away, and the
  * bus goes to the last preference told, which is the account's. The newest stage held wins, a release removes only its own, and a
  * second call of it does nothing, so a StrictMode double effect leaks and over-releases nothing.
  */

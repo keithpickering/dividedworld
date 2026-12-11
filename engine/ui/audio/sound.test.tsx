@@ -884,6 +884,17 @@ describe('a stage may hold the interface bus too', () => {
     sound.dispose();
   });
 
+  test('releasing the newest stage that names the interface hands the bus back to the older stage that names it', () => {
+    const { sound, last } = watch();
+    sound.setSoundPreference(pref('off', 40));
+    sound.stageSound({ gameSound: 'on', interfaceSound: 'on' });
+    const newer = sound.stageSound({ gameSound: 'on', interfaceSound: 'off' });
+    expect(last('interface')).toEqual({ on: false, volume: 40 });
+    newer();
+    expect(last('interface')).toEqual({ on: true, volume: 40 });
+    sound.dispose();
+  });
+
   test('with no preference told, a stage naming the interface on holds it on at full volume, and any other leaves it off at full volume', () => {
     const { sound, last } = watch();
     const release = sound.stageSound({ gameSound: 'on', interfaceSound: 'on' });
