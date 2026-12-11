@@ -15,7 +15,7 @@
  * Sounds and the jolt (docs/plans/2026-11-29-below-the-fold-sounds-design.md): an open plays `below-the-fold.open`; a close plays the close take
  * and, when the row moves, jolts the page as that take's slam lands, or plays the slam take and jolts at once where nothing moves. The row's bar is
  * the engine's, so the effect hangs these on a change of `open` it saw happen (never its first value), which every press makes, from the engine's
- * bar or the Lens alike, in a thread, the ORIGIN box and a moment alike, and no mount or unmount does: one sound per press. Nothing here is saved or sent: they are the reader's own page.
+ * bar or the Lens alike, in a thread, the ORIGIN box and a moment alike, and no mount or unmount does: one sound per press. (A mount that finds the fold already open, outside a moment, makes no sound but follows the cue: the reader has the post open.) Nothing here is saved or sent: they are the reader's own page.
  */
 import { useEffect, useRef } from 'react';
 import type { CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';

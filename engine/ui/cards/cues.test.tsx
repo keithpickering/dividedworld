@@ -503,3 +503,50 @@ describe('what a decision looks at', () => {
     before.mockRestore();
   });
 });
+
+describe('a follow before the page has read its memory', () => {
+  test('is kept, and written to the account once, when the read brings account memory that would have had it due', () => {
+    const { store, follow } = setup(null);
+    store.followed('whoops');
+    expect(follow).not.toHaveBeenCalled();
+    store.setMemory(ACCOUNT);
+    expect(store.due('whoops')).toBe(false);
+    expect(follow).toHaveBeenCalledTimes(1);
+    expect(follow).toHaveBeenCalledWith('whoops');
+  });
+
+  test('is not written when the account already followed or closed the card', () => {
+    const a = setup(null);
+    a.store.followed('whoops');
+    a.store.setMemory({ kind: 'account', closed: [], followed: ['whoops'] });
+    expect(a.follow).not.toHaveBeenCalled();
+    const b = setup(null);
+    b.store.followed('whoops');
+    b.store.setMemory({ kind: 'account', closed: ['whoops'], followed: [] });
+    expect(b.follow).not.toHaveBeenCalled();
+  });
+
+  test('is not written when the account had already learned the lesson', () => {
+    const { store, follow } = setup(null);
+    store.followed('whoops');
+    store.setMemory({ kind: 'account', closed: [], followed: ['autocorrect', 'adflock'] });
+    expect(follow).not.toHaveBeenCalled();
+  });
+
+  test('with page memory writes nothing, and the card is not due', () => {
+    const { store, follow } = setup(null);
+    store.followed('whoops');
+    store.setMemory(PAGE);
+    expect(follow).not.toHaveBeenCalled();
+    expect(store.due('whoops')).toBe(false);
+  });
+
+  test('followed twice before the read is written once, and a later read writes nothing again', () => {
+    const { store, follow } = setup(null);
+    store.followed('whoops');
+    store.followed('whoops');
+    store.setMemory(ACCOUNT);
+    store.setMemory(ACCOUNT);
+    expect(follow).toHaveBeenCalledTimes(1);
+  });
+});

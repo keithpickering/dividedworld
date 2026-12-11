@@ -5,7 +5,7 @@
  * the words (`id`) as its description. Its place and its clock belong to the Mark, which also says on which side of it the cue stands (`side`, drawn as `data-kb-side`).
  */
 import { createPortal } from 'react-dom';
-import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type JSX, type ReactNode, type Ref, type RefObject } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type JSX, type ReactNode, type Ref, type RefObject } from 'react';
 import { useKayfa } from '../context.tsx';
 import { useTipsStore } from '../tips/Tips.tsx';
 import { createCuePage, type CuePage } from './cue-page.ts';
@@ -67,11 +67,11 @@ export function CueProvider({ memory, children }: { readonly memory: CueMemory |
   const tipsRef = useRef(tips);
   tipsRef.current = tips;
   /* The page's cue lives as long as this provider: what this page followed, closed and hid, and every mark's registration, are the page's. The tips store is made anew whenever the session's account changes (TipsProvider), often after the page loaded, so a page keyed to it would forget them and show a cue the reader just followed. `shown` reaches the current store through a ref; `setOpen` follows it below. */
-  const page = useMemo(() => createCuePage({
+  const page = useState(() => createCuePage({
     close: (card) => apiRef.current.closeCue(card),
     follow: (card) => apiRef.current.followCue(card),
     shown: () => tipsRef.current.spend('cue'),
-  }), []);
+  }))[0];
   const open = useSyncExternalStore(tips.subscribe, tips.cueOpen, tips.cueOpen);
   useLayoutEffect(() => { page.store.setOpen(open); }, [page, open]);
   /* A layout effect runs before any mark's passive one, so a mark registering finds the page read. */

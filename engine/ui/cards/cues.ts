@@ -5,7 +5,11 @@
  * What is due (section 5): a card's cue is due until its ✕ was pressed (closed, for good on the account) or its call to action
  * was carried out (followed, which also counts toward the lesson), and none is due once `CUE_LESSON` different cards were
  * followed. The account's lists come with the page's read (`setMemory`); a visitor's page keeps its own, so only what was
- * closed and followed through this store counts. Nothing is due while nothing is read. A card is followed whether or not its
+ * closed and followed through this store counts. Nothing is due while nothing is read, but a follow in that gap still counts: it is
+ * kept on this page at once (so the card is not due once the read arrives) and remembered as pending. When the read brings account
+ * memory, each pending follow is written to the account if it would have been due under that memory at that moment, taken in the
+ * order followed: the card is in neither of the account's lists and the account had followed fewer than `CUE_LESSON` cards (each
+ * pending write counts toward that). With page memory nothing is written. A card is followed whether or not its
  * cue was up: a reader who scrubbed the goop first has learned what the cue teaches. Opening the Lens from a cued mark
  * (`hide`) keeps that card's cue off this page without closing it or counting it.
  *
@@ -72,6 +76,8 @@ export function createCueStore(handlers: CueHandlers): CueStore {
   const closedAll = new Set<string>();
   const followedAll = new Set<string>();
   const hidden = new Set<string>();
+  /* Followed before the page's read arrived, in order: written (or not) when `setMemory` brings account memory. */
+  let pending: string[] = [];
   let current: string | null = null;
   /* No cue shows before this moment: the delay counted from when the last one stopped (or the tips reopened). */
   let notBefore = 0;
@@ -135,7 +141,16 @@ export function createCueStore(handlers: CueHandlers): CueStore {
       if (next?.kind === 'account') {
         for (const c of next.closed) closedAll.add(c);
         for (const c of next.followed) followedAll.add(c);
-      }
+        /* What the account itself had followed, before this page's follows, is what the lesson was at that moment. */
+        const accountFollowed = new Set(next.followed);
+        const closedOnAccount = new Set(next.closed);
+        for (const c of pending) {
+          if (closedOnAccount.has(c) || accountFollowed.has(c) || accountFollowed.size >= CUE_LESSON) continue;
+          accountFollowed.add(c);
+          write(handlers.follow, c);
+        }
+        pending = [];
+      } else if (next !== null) pending = [];
       settle();
     },
     setOpen(next) {
@@ -177,6 +192,14 @@ export function createCueStore(handlers: CueHandlers): CueStore {
       settle();
     },
     followed(card) {
+      if (memory === null) {
+        if (followedHere.has(card)) return;
+        followedHere.add(card);
+        followedAll.add(card);
+        pending.push(card);
+        settle();
+        return;
+      }
       if (!due(card)) return;
       followedHere.add(card);
       followedAll.add(card);
