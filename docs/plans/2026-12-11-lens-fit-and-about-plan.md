@@ -78,7 +78,7 @@ Spec:
   You" is a name and no summary holds it). The summary is read through the property, so a getter counts.
 - `[holds]` every entry has a `summary` (a string, not undefined).
 
-Acceptance: `instances/divided-world/ui/summaries.acceptance.test.ts`; and by eye: the owner reads the table above in
+Acceptance: `instances/divided-world/ui/summaries.acceptance.test.tsx`; and by eye: the owner reads the table above in
 review and approves each line.
 
 ## Task 2. `CardUi.summary` is required
@@ -140,9 +140,11 @@ Spec:
   hidden card's summary is nowhere in the Lens. While the All grid shows, and on the visit's tab, no `.kb-lens-about`
   is drawn.
 - `[holds]` the State line still shows the card's status (the line is added, nothing replaced).
+- A sprung back's tab in the Lens shows the summary of the card it became. The line comes back on a card's tab when the
+  All grid closes. A card with no `CardUi` entry is not tested in the Lens, only through `lensAbout`.
 
-Acceptance: `engine/ui/cards/lens-about.acceptance.test.tsx`; and by eye: in the Lens board stories
-(`engine/ui/cards/Marks.board.stories.tsx`, `instances/divided-world/ui/whoops/Lens.board.stories.tsx`) the owner checks
+Acceptance: `engine/ui/cards/lens-about.acceptance.test.tsx`; and by eye: in the Lens board stories (the engine's Marks
+board and Whoops!'s Lens board) the owner checks
 the line under the tab bar on a card, on a live back and on a sprung back, docked and as a sheet.
 
 ## Task 4. Who opens when it fits
@@ -165,9 +167,12 @@ Files:
 
 Boundary: engine/ui/cards/Lens.tsx, engine/ui/cards/Marks.tsx, engine/ui/cards/plays.ts, engine/ui/cards/types.ts, engine/ui/thread/Thread.tsx, engine/ui/data/fake.ts, engine/ui/test-world.tsx
 
-Spec (the body is the Lens's `role="tabpanel"` element; "scrolls" means its `scrollHeight` is greater than its
+Spec:
+
+The body is the Lens's `role="tabpanel"` element. "Scrolls" means its `scrollHeight` is greater than its
 `clientHeight` when measured, which a jsdom test sets with `Object.defineProperty` on the element or on
-`HTMLElement.prototype`):
+`HTMLElement.prototype`.
+
 - A card tab first shown in a Lens whose body, drawn with Who unfolded, does not scroll: Who's button has
   `aria-expanded="true"` and the play rows are present, with no press.
 - A card tab first shown whose body scrolls with Who unfolded: Who's button has `aria-expanded="false"` and no play row
@@ -179,6 +184,9 @@ Spec (the body is the Lens's `role="tabpanel"` element; "scrolls" means its `scr
 - A new Lens decides again. Close the Lens (Esc), make the body scroll, and open the same mark: Who is folded.
 - Ended rows (`button.kb-lens-compact`) start folded (`aria-expanded="false"`) whether or not Who opened by itself.
 - `[holds]` pressing Who's button flips its `aria-expanded`.
+- A tab is decided by the heights in force when it is first shown. The redraw in the once-per-tab case is a live play
+  arriving on the post through the fake. "Unfolded" means Who's play rows (`[data-kb-play]`) are drawn in the
+  tabpanel, and "folded" means none is.
 
 Acceptance: `engine/ui/cards/lens-fit.acceptance.test.tsx`; and by eye: in the Lens board stories the owner opens a
 post with two plays (Who open) and one with many (Who folded), docked and as a sheet, and checks nothing jumps after
