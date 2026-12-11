@@ -159,7 +159,8 @@ describe('the machine as the Vending board draws it', () => {
     expect(plate).toHaveClass('kb-glass-lit');
     expect(plate).toHaveAttribute('aria-hidden', 'true');
     expect(plate).toHaveAttribute('data-kb-art');
-    expect(plate.getAttribute('data-code')).toBe('A1 · 1.00');
+    expect(plate).not.toHaveAttribute('data-code');
+    expect(plate.querySelector('.kb-vending-slot-words')).toHaveAttribute('data-kb-text', 'A1 · 1.00');
     expect(plate.querySelector('s, .kb-vending-slot-now')).toBeNull();
     /* The plate's ink is the card's own at rest (the stylesheet swaps it for the lit ink), written beside the instance's own `--kb-card-ink`. */
     const cell = slot.closest<HTMLElement>('.kb-vending-cell')!;
@@ -764,7 +765,7 @@ describe('the machine\'s slots, from the machine', () => {
     expect(slot.className).toBe('kb-vending-slot');
     const plate = slot.querySelector('.kb-vending-slot-code')!;
     expect(plate.className).toBe('kb-vending-slot-code');
-    expect(plate).toHaveAttribute('data-code', 'Sold out');
+    expect(plate.querySelector('.kb-vending-slot-words')).toHaveAttribute('data-kb-text', 'Sold out');
     expect(plate.querySelector('.kb-vending-slot-hit')).toBeNull();
     expect(slot.querySelector('.kb-vending-stripe')).toHaveAttribute('data-kb-stripe', 'Sold out');
   });
@@ -781,7 +782,7 @@ describe('the machine\'s slots, from the machine', () => {
     expect(slot.querySelector('.kb-vending-shelf')).toHaveTextContent(/^$/u);
     /* The plate prints the code and leaves the prices to its two spans; it is still a lit plate, with its reach. */
     const plate = slot.querySelector('.kb-vending-slot-code')!;
-    expect(plate.getAttribute('data-code')).toMatch(/^[A-Z]\d · $/u);
+    expect(plate.querySelector('.kb-vending-slot-words')!.getAttribute('data-kb-text')).toMatch(/^[A-Z]\d · $/u);
     expect(plate).toHaveClass('kb-glass-lit');
     expect(plate.querySelector('.kb-vending-slot-hit')).not.toBeNull();
     const ink = slot.closest<HTMLElement>('.kb-vending-cell')!.style;

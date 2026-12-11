@@ -294,7 +294,7 @@
   background: transparent;
   color: var(--kb-glass-text-hi);
   font: inherit;
-  /* The plate's reach stops at the slot's edge. */
+  /* The plate's reach stops at the slot's edge, and so does the lit bloom: it is clipped there. */
   overflow: hidden;
 }
 

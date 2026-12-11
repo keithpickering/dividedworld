@@ -327,3 +327,35 @@ test('a Vending Machine slot lights its code and price plate under the pointer a
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   expect(await read(), 'a key focus on the slot lights the plate').not.toBe('none');
 });
+
+test('a lit Vending Machine plate keeps its words and its width under the pointer, the keys and a press', async ({ page }) => {
+  await openMachine(page);
+  const slot = page.locator('button.kb-vending-slot').first();
+  const plate = slot.locator('.kb-vending-slot-code');
+  await unhovered(page);
+  /* What a sighted reader sees on the plate: its own and its descendants' text and the content their pseudo-elements write, outside the lit fill (a lit ::before is the fill, whose content is empty). */
+  const read = () => plate.evaluate((el) => {
+    const words = (n: Element): string => `${getComputedStyle(n, '::before').content.replace(/^"|"$|^none$|^normal$/gu, '')}${[...n.childNodes].map((c) => (c.nodeType === 3 ? c.textContent : c instanceof Element ? words(c) : '')).join('')}${getComputedStyle(n, '::after').content.replace(/^"|"$|^none$|^normal$/gu, '')}`;
+    const text = words(el);
+    return { text: text.trim(), width: Math.round(el.getBoundingClientRect().width) };
+  });
+  const frames = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const rest = await read();
+  expect(rest.text, 'the plate says its code and price at rest').toMatch(/^A1 · \d+\.\d\d$/u);
+  const box = (await slot.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + 10);
+  await frames();
+  expect(await read(), 'hovered').toEqual(rest);
+  await unhovered(page);
+  await slot.focus();
+  await page.keyboard.press('Shift');
+  await frames();
+  expect(await read(), 'key-focused').toEqual(rest);
+  await unhovered(page);
+  await slot.focus();
+  await page.mouse.move(box.x + box.width / 2, box.y + 10);
+  await page.mouse.down();
+  await frames();
+  expect(await read(), 'pressed').toEqual(rest);
+  await page.mouse.up();
+});

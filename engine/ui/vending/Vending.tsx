@@ -7,8 +7,8 @@
  * sealed and wait for a future postcard.
  *
  * There is no list of what is in the machine: it would grow with every card added (the owner's
- * answer on #75, the cards plan's Task 2). Each stocked slot carries an info button beside its
- * own ("About Whoops!") that opens an Overlay with the card's face, its price in words ("1.00 to buy", or why it cannot be bought) and its rules. It is a
+ * answer on #75, the cards plan's Task 2). Each stocked slot carries an info button ("About Whoops!"), drawn over the shelf's right end (a gap
+ * element holds its place there), that opens an Overlay with the card's face, its price in words ("1.00 to buy", or why it cannot be bought) and its rules. It is a
  * sibling of the slot's button, never inside it, so opening it selects nothing and spends nothing;
  * a sealed slot has none.
  *
@@ -310,10 +310,11 @@ function Machine({ items, status, picked, onPick, onAbout, onBuy, busy, drop, fe
                         <SlotArt it={it} />
                         {it.sold && <span className="kb-vending-stripe" aria-hidden="true" data-kb-art data-kb-stripe={why === 'sold out' ? 'Sold out' : 'Pulled'} />}
                       </span>
-                      {/* The shelf edge, where a real machine prices its rows. Its words are the stylesheet's (an attribute written out as content), so the button's visible text is the card's name alone and the name it is given contains it. A sold out slot's chip says so and nothing else: the code and "sold out" together would not leave the info control its place on the shelf, and a wrapped shelf makes every row taller. The gap stands where the info control does, so the shelf wraps as it did when the control stood in it. */}
+                      {/* The shelf edge, where a real machine prices its rows. Its words are the stylesheet's (an attribute written out as content, on a child of the plate's own, since the lit state owns the plate's ::before), so the button's visible text is the card's name alone and the name it is given contains it. A sold out slot's chip says so and nothing else: the code and "sold out" together would not leave the info control its place on the shelf, and a wrapped shelf makes every row taller. The gap stands where the info control does, so the shelf wraps as it did when the control stood in it. */}
                       <span className="kb-vending-shelf">
-                        <span className={`kb-vending-slot-code${it.sold ? '' : ' kb-glass-lit'}`} aria-hidden="true" data-kb-art data-code={it.sold ? 'Sold out' : struck ? `${code} · ` : `${code} · ${orbs(it.price)}`}>
+                        <span className={`kb-vending-slot-code${it.sold ? '' : ' kb-glass-lit'}`} aria-hidden="true" data-kb-art>
                           {it.sold ? null : <span className="kb-vending-slot-hit" aria-hidden="true" />}
+                          <span className="kb-vending-slot-words" data-kb-text={it.sold ? 'Sold out' : struck ? `${code} · ` : `${code} · ${orbs(it.price)}`} />
                           {struck && !it.sold && <><s className="kb-vending-slot-was" data-kb-text={orbs(it.was!)} /><span className="kb-vending-slot-now" data-kb-text={orbs(it.price)} /></>}
                         </span>
                         <span className="kb-vending-about-gap" aria-hidden="true" />
