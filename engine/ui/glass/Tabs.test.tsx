@@ -640,3 +640,23 @@ describe('a row of toggles or links that does not fit brings its current one in,
     } finally { g.restore(); }
   });
 });
+
+describe('a row that watches its tabs\' own widths', () => {
+  test('each tab is watched for a change of size, in a tab list and in a row of toggles, and a row is watched as well', () => {
+    const watched: Element[] = [];
+    class Watcher { observe(el: Element) { watched.push(el); } unobserve() {} disconnect() {} }
+    vi.stubGlobal('ResizeObserver', Watcher);
+    try {
+      for (const as of ['tablist', 'toggles'] as const) {
+        watched.length = 0;
+        const view = renderInWorld(<Tabs as={as} label="Season" items={ITEMS} current="news" onSelect={() => {}} />);
+        const row = view.container.querySelector('.kb-tabs')!;
+        const tabs = [...row.querySelectorAll('[data-kb-tab]')];
+        expect(tabs).toHaveLength(3);
+        for (const tab of tabs) expect(watched).toContain(tab);
+        expect(watched).toContain(row);
+        view.unmount();
+      }
+    } finally { vi.unstubAllGlobals(); }
+  });
+});

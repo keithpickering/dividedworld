@@ -669,6 +669,15 @@ describe('the wardrobe, on the glass parts', () => {
     expect(within(screen.getByRole('group', { name: 'Worn now' })).getAllByRole('button').map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
   });
 
+  test('pressing a piece in Worn now selects it and puts focus on its box on the portrait', async () => {
+    await dressed();
+    const buttons = within(screen.getByRole('group', { name: 'Worn now' })).getAllByRole('button');
+    buttons[0]!.focus();
+    fireEvent.click(buttons[0]!);
+    await waitFor(() => expect(selected()).toHaveFocus());
+    expect(selected()).toHaveAccessibleName('Visor, selected');
+  });
+
   test('the moves are GlassButtons, and each of the panels is a Pane', async () => {
     await dressed();
     for (const name of ['Move left', 'Bigger', 'Smaller', 'Bring forward', 'Send back', 'Take it off']) expect(screen.getByRole('button', { name })).toHaveClass('kb-glass-button');
