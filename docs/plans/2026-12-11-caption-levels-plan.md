@@ -68,7 +68,7 @@ kind: 'incidental' }`. "Lines" is `store.lines().map((l) => l.text)`; "announced
 | `setLevel('off')`, then say `I` and say `N` | lines `[]`; announced `[]` |
 | `setLevel('all')`, say `N` three times | one line, `count` 3 (`[holds]` shape of today's counting, now at `all`) |
 | at the default level, say `N` then say `I` with `N`'s text and ink but kind important | one line, `count` 1 |
-| `setLevel('all')`, say `N` (`ms` 3000), then `setLevel('important')` | lines `[]` at once; announced holds no `'Tape lifts, …'` total; advancing 3000 ms announces nothing more |
+| `setLevel('all')`, say `N` twice (`ms` 3000) without waiting `QUIET_MS`, then `setLevel('important')` | lines `[]` at once; no announcement is `'Tape lifts, 2 times'`, then or after advancing 3000 ms |
 | `setLevel('all')`, say `N` then say `{ ...N, kind: 'important' }` (same text and ink), then `setLevel('important')` | lines `['Tape lifts']`, `count` 2 |
 | at the default level, `hold('a', N)` | lines `[]`; then `setLevel('all')`: lines `['Tape lifts']`, held, announced `[]` |
 | at `all`, `hold('a', N)`, then `setLevel('important')` | lines `[]`; then `release('a')` and `setLevel('all')`: lines `[]` |
@@ -169,7 +169,7 @@ Spec: `renderIn(fake, <LoadedSettings />, { path: '/settings?section=sound' })` 
 
 | case | expected |
 | --- | --- |
-| the Sound section | a radio group "Captions" after "Interface sounds", its radios labeled `Off`, `Important sounds`, `All sounds` in that order, `Important sounds` checked |
+| the Sound section | a radio group "Captions" immediately after "Interface sounds" (the next radio group in the section), its radios labeled `Off`, `Important sounds`, `All sounds` in that order, `Important sounds` checked |
 | the Sound section | the text "Words for the sounds the board plays, shown whether or not sound is on. Important sounds are the ones the screen doesn't already show you." is shown |
 | the Sound section | the text "Sounds that cards and other game effects make on the board. An iPhone set to silent keeps them silent." is shown, and no text contains "Every one is also shown as a caption" |
 | choose `All sounds` | after the save settles, the page store's `captions.level()` is `'all'`; after a fresh load `All sounds` is checked |
