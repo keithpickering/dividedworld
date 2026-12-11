@@ -118,14 +118,24 @@ describe('the Turn, on the glass parts', () => {
     expect(loud).toHaveClass('kb-glass-choice');
     expect(loud.tagName).toBe('FIELDSET');
     expect(within(loud).getAllByRole('radio').map((r) => r.getAttribute('type'))).toEqual(['radio', 'radio']);
-    const silent = within(loud).getByRole('radio', { name: 'Silent' });
+    const silent = within(loud).getByRole('radio', { name: 'Silent.' });
     expect(silent).toHaveAccessibleDescription(/^Nobody is told, and nothing is posted\. Until you reveal it, no other player knows\.$/u);
-    expect(within(loud).getByRole('radio', { name: 'Announced' })).toHaveAccessibleDescription(/^Pipewrench says she has Turned, at once, in a thread you choose\.$/u);
-    expect(within(loud).getByRole('radio', { name: 'Announced' })).toBeChecked();
+    expect(within(loud).getByRole('radio', { name: 'Announced.' })).toHaveAccessibleDescription(/^Pipewrench says she has Turned, at once, in a thread you choose\.$/u);
+    expect(within(loud).getByRole('radio', { name: 'Announced.' })).toBeChecked();
     await userEvent.click(silent.closest('label')!);
     expect(silent).toBeChecked();
     expect(loud.querySelector('.kb-glass-tab-bar')).toBe(silent.parentElement!.querySelector('.kb-glass-tab-bar'));
-    expect(within(dialog).getByRole('group', { name: 'Name in the post' })).toBeDisabled();
+    expect(within(loud).getByRole('group', { name: 'Name in the post' })).toBeDisabled();
+  });
+
+  test('How loud\'s heading is the Choice\'s own legend, drawn, with no stand-in beside it, and the names group is inside it', async () => {
+    const { dialog } = await dialogOf();
+    const loud = within(dialog).getByRole('group', { name: 'How loud' });
+    expect(loud.querySelector(':scope > legend')).not.toHaveClass('kb-visually-hidden');
+    expect(dialog.querySelector('.kb-turn-loud-head')).toBeNull();
+    expect(within(dialog).queryByText('How loud', { selector: 'p' })).toBeNull();
+    expect(loud.contains(within(dialog).getByRole('group', { name: 'Name in the post' }))).toBe(true);
+    expect(within(loud).getAllByRole('radio').map((r) => r.closest('label')!.textContent)).toEqual([expect.stringMatching(/^Silent\./u), expect.stringMatching(/^Announced\./u)]);
   });
 
   test('a class card is a label that lights as a whole, and the one chosen keeps its mark', async () => {

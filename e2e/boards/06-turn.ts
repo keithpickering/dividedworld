@@ -135,9 +135,9 @@ const manifest: BoardManifest = {
      * The two names stand 66.2px lower than the board's: the third tile's sentence now ends with "It takes effect at the next settlement." (above), which wraps
      * it to a line more, and the tiles are one row, so the other two stretch to it and center their words.
      */
-    { id: 'silent', role: 'text', name: 'SILENT', buildName: 'Silent', within: 'loud', box: 'position', origin: 'loud', buildShift: { y: 66.2 } },
-    { id: 'announced', role: 'text', name: 'ANNOUNCED', buildName: 'Announced', within: 'loud', box: 'position', origin: 'loud', buildShift: { x: -7.5, y: 66.2 } },
-    { id: 'name-old', role: 'text', name: 'ANNOUNCED WITH OLD CLASS', buildName: 'Name the old class.', within: 'dialog', box: 'position', origin: 'loud', buildShift: { x: -2.7 } },
+    { id: 'silent', role: 'text', name: 'SILENT', buildName: 'Silent.', within: 'loud', box: 'position', origin: 'loud', buildShift: { y: 66.2 } },
+    { id: 'announced', role: 'text', name: 'ANNOUNCED', buildName: 'Announced.', within: 'loud', box: 'position', origin: 'loud', buildShift: { x: -7.5, y: 66.2 } },
+    { id: 'name-old', role: 'text', name: 'ANNOUNCED WITH OLD CLASS', buildName: 'Name the old class.', within: 'loud', box: 'position', origin: 'loud', buildShift: { x: -2.7 } },
     { id: 'preview-head', role: 'text', name: 'What everyone will see', within: 'dialog', box: 'size', buildShift: { width: -14 } },
     /* The preview's words are the type scale's (the glass polish, design section 7): 15px where the board draws 12px, so "The System" is 1.25 times as wide. */
     { id: 'preview-by', role: 'text', name: 'The System', buildName: 'Pipewrench', buildNth: -1, within: 'dialog', box: 'size', buildSize: 15, buildShift: { width: 19.8 } },
@@ -210,8 +210,8 @@ const SCALES: Moves = {
  *  - The portrait's facts are `Stats` (section 9): a label in the `label` role (20px, 800, the neon's text color, 1.8px apart) at the start of a row and its value at the end, rows with a hairline between and 8px of padding, so each row is the label's line and the rows
  *    stand lower by what the ones above gained, and the last value ends the row.
  *  - The class it holds is a `Tag` (20px, 1.8px apart), 5px shorter and 15px narrower than the board's chip.
- *  - How loud is a `Choice` (section 9): its two options are a tab face's words (`Silent`, `Announced`, in the label role, 1.89px apart) with the sentence under each as its hint, side by side in the first column, and the two names of the third tile are a group of
- *    their own beside it, so the options stand where Choice draws them and the names are measured from the group's corner all the same. The words of each option lose their period ("Silent." for "Silent") with the bold lead, and the heading "How loud" is drawn over the options as before.
+ *  - How loud is a `Choice` (section 9): its two options are a tab face's words (`Silent.`, `Announced.`, in the label role, 1.89px apart) with the sentence under each as its hint, side by side in the first column, and the two names of the third tile are a group of
+ *    their own beside it, so the options stand where Choice draws them and the names are measured from the group's corner all the same. The heading "How loud" is the Choice's own legend, drawn over the options as before, and the names group is inside the How loud group as on the board.
  */
 const STATS: Moves = {
   'who-standing': { y: 13, width: 37.64, height: -5, size: 20, weight: 800, color: '#9ef4ff', letterSpacing: 1.8 },
@@ -219,9 +219,8 @@ const STATS: Moves = {
   'who-class': { y: 28.5, width: -14.59, height: -5, size: 20, letterSpacing: 1.8 },
   'who-sees': { y: 44, width: 18.95, height: -5, size: 20, weight: 800, color: '#9ef4ff', letterSpacing: 1.8 },
   'who-only': { x: 27.95, y: 38, width: -28.95, height: 6.5 },
-  silent: { x: 61.34, y: -113, letterSpacing: 1.89 },
-  announced: { x: 30.33, y: -113, letterSpacing: 1.89 },
-  'name-old': { y: -164.72 },
+  silent: { x: 61.34, y: -76, letterSpacing: 1.89 },
+  announced: { x: 30.33, y: -76, letterSpacing: 1.89 },
 };
 
 export default withMoves(withMoves(manifest, SCALES), STATS);

@@ -1204,17 +1204,17 @@
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.35fr);
 }
 
-/* How loud as a Choice (TurnDialog.tsx): its heading over the two options, and the third tile, the names, beside them. */
+/* How loud as a Choice (TurnDialog.tsx): its legend over the two options (the Choice's own), and the third tile, the names, beside them. */
 .kb-turn-loud-row {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 1.35fr);
-  gap: var(--kb-glass-space-l) var(--kb-glass-space-m);
+  gap: var(--kb-glass-space-m);
   align-items: start;
 }
 
 .kb-turn-loud-row > .kb-turn-name {
   grid-column: 2;
-  grid-row: 1 / span 2;
+  grid-row: 1;
 }
 
 /* The two options share the first column, each with its sentence wrapped under its face. */
@@ -1228,17 +1228,6 @@
  * announced Turn can carry, a tile of two toggles that lights as the board's chosen tile does once
  * the post names a class, and dims with its toggles off while the Turn is silent.
  */
-/* The heading over How loud's options, drawn as a choice's legend is (above): the Choice's own legend is not drawn. */
-.kb-turn-loud-head {
-  margin: 0 0 var(--kb-glass-space-s);
-  padding: 0;
-  font-size: var(--kb-glass-type-body-size);
-  font-weight: var(--kb-glass-weight-strong);
-  letter-spacing: var(--kb-glass-tracking-wide);
-  text-transform: uppercase;
-  color: var(--kb-glass-text-2);
-}
-
 .kb-turn-name {
   display: grid;
   min-width: 0;

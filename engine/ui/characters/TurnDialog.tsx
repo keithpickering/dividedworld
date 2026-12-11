@@ -174,20 +174,18 @@ export function TurnDialog({ character, face, standing, nextSettlement, onClose,
               {names}
             </fieldset>
           ) : (
-            <div className="kb-turn-loud-row">
-              {/* The group's legend is not drawn (Choice), and this heading is: the same words, which the group is already named by. */}
-              <p className="kb-turn-loud-head" aria-hidden="true">How loud</p>
-              <Choice
-                label="How loud"
-                value={loudness}
-                onChange={(v) => setLoudness(v === 'silent' ? 'silent' : 'announced')}
-                options={[
-                  { value: 'silent', label: 'Silent', hint: 'Nobody is told, and nothing is posted. Until you reveal it, no other player knows.' },
-                  { value: 'announced', label: 'Announced', hint: `${character.name} says ${pw.they} ${pw.has} Turned, at once, in a thread you choose.` },
-                ]}
-              />
+            <Choice
+              label="How loud"
+              className="kb-turn-loud-row"
+              value={loudness}
+              onChange={(v) => setLoudness(v === 'silent' ? 'silent' : 'announced')}
+              options={[
+                { value: 'silent', label: 'Silent.', hint: 'Nobody is told, and nothing is posted. Until you reveal it, no other player knows.' },
+                { value: 'announced', label: 'Announced.', hint: `${character.name} says ${pw.they} ${pw.has} Turned, at once, in a thread you choose.` },
+              ]}
+            >
               {names}
-            </div>
+            </Choice>
           )}
           {loudness === 'announced' && <ThreadPicker value={chosen} onChange={setChosen} />}
           {to ? (

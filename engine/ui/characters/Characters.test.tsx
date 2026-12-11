@@ -423,7 +423,7 @@ describe('the Turn', () => {
     await ready();
     const dialog = await openTurn();
     const loud = within(dialog).getByRole('group', { name: 'How loud' });
-    const naming = within(dialog).getByRole('group', { name: 'Name in the post' });
+    const naming = within(loud).getByRole('group', { name: 'Name in the post' });
     expect(within(naming).getByRole('checkbox', { name: /^Name the old class/u })).toBeEnabled();
     expect(within(naming).getByRole('checkbox', { name: /^Name the new class/u })).toBeEnabled();
     expect(naming).toBeEnabled();

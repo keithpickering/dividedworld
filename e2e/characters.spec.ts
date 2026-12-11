@@ -402,7 +402,8 @@ test('a Turn reopened on a pending Lurker opens with the Lurker in view', async 
   const dialog = await openTurnAt(page, 1440);
   await classGroup(dialog).getByRole('radio', { name: 'Lurker' }).check();
   /* Silent: it waits, and can be reopened to change (an announced Turn is posted at once and stands). */
-  await dialog.getByRole('radio', { name: /^Silent/u }).check({ force: true });
+  await dialog.getByText('Silent.', { exact: true }).click();
+  await expect(dialog.getByRole('radio', { name: /^Silent/u })).toBeChecked();
   await dialog.getByRole('button', { name: 'Confirm Turn' }).click();
   await expect(dialog).toBeHidden();
   await page.getByRole('tabpanel', { name: 'Pipewrench' }).getByRole('button', { name: /Change Pipewrench/u }).click();

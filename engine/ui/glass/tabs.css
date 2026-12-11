@@ -112,8 +112,7 @@
 /*
  * Choice (Choice.tsx): a `fieldset` of native radios, each drawn as a tab's face beside its input. The input stays in the page (so it keeps the radios' own keys and its
  * place in the tab order) and is made invisible and out of the pointer's way; the face is what is seen. The chosen face is the current tab's drawing: the neon text color
- * and a bar. A key's focus is drawn as a ring on the face (parts.css, with the other focus rules), since the lit state is the face's own and the input is what holds focus. The legend is a name for
- * the group, as a row's `aria-label` is, and is not drawn.
+ * and a bar. A key's focus is drawn as a ring on the face (parts.css, with the other focus rules), since the lit state is the face's own and the input is what holds focus. The legend is the group's heading, drawn as the screens' other group headings are (a `hideLegend` one is visually hidden).
  */
 .kb-glass-choice {
   min-width: 0;
@@ -122,12 +121,14 @@
   border: 0;
 }
 .kb-glass-choice-legend {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+  padding: 0;
+  margin-bottom: var(--kb-glass-space-s);
+  line-height: normal;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-wide);
+  text-transform: uppercase;
+  color: var(--kb-glass-text-2);
 }
 .kb-glass-choice-option {
   display: flex;
