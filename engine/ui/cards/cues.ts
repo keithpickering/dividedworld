@@ -115,9 +115,10 @@ export function createCueStore(handlers: CueHandlers): CueStore {
     }
     if (best === undefined) { settle(); return; }
     current = best;
-    /* The budget is spent before any listener runs: one that closes the cue at once does not undo the spend's order. */
+    /* The budget is spent before any listener runs: one that closes the cue at once does not undo the spend's order. A
+       `shown` that itself ended the cue (the tips closing) has already woken the listeners with the stop. */
     handlers.shown?.();
-    notify();
+    if (current === best) notify();
   };
   /* A write that fails (or throws) leaves the store as if it had succeeded: a failed write is the account's to try again. */
   const write = (send: (card: string) => Promise<unknown>, card: string) => {

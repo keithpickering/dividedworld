@@ -394,6 +394,18 @@ describe('a mark offered again, and listeners that act', () => {
     expect(seenAtListener[0]).toBe(1);
   });
 
+  test('a shown handler that closes the tips ends the cue with one wake, never a second while nothing changed', () => {
+    let store!: CueStore;
+    store = createCueStore({ close: async () => undefined, follow: async () => undefined, shown: () => store.setOpen(false) });
+    store.setMemory(ACCOUNT);
+    const listener = vi.fn();
+    store.subscribe(listener);
+    mark(store, 'a', 'whoops');
+    wait(CUE_DELAY_MS);
+    expect(store.showing()).toBeNull();
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
   test('a listener unsubscribing itself is called once, and the others still are', () => {
     const { store } = setup();
     const calls: string[] = [];
