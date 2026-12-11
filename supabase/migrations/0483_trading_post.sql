@@ -4,13 +4,13 @@
 --   1. trade_offers, trade_lines, trade_ends, trade_picks   new: the offer, its lines (an exact card, gear or pack kind, one particular pack to give, or a group to want), how it ended (once) and what the taker gave.
 --   2. card_ledger, gear_ledger   gain `offer` and the kinds `escrowed` and `traded_out` (out), `unescrowed` and `traded_in` (in); `offer` is set exactly for those four. card_ledger_kind_check and
 --                         card_ledger_check (0463) are widened (a trade row names no Act and costs nothing), gear_ledger_kind_check (0463) likewise.
---   3. card_row_sign, gear_row_sign   copied whole from 0463_giftbox_gives.sql, the four kinds added: card_held, gear_held and my_wardrobe count through them and are unchanged (0463 is their latest, and
+--   3. card_row_sign, gear_row_sign   copied whole (card_row_sign from 0466_screen_helpers_keep_plans.sql, gear_row_sign from 0463_giftbox_gives.sql), the four kinds added: card_held, gear_held and my_wardrobe count through them and are unchanged (0463 is their latest, and
 --                         none of the three says a kind by name), as are set_outfit (0443, through gear_held) and card_leaves.
 --   4. pack_moves, pack_holder   new: a sealed pack's moves into escrow, out of it and to a taker; the holder is the latest move's `to_account`, or `packs.account` with none, and a pack in escrow has none.
 --   5. my_packs, open_pack, my_card_ledger   my_packs copied whole from 0377_sealed_packs.sql (the packs the caller bought or holds, `held`, contents only to the holder once open); open_pack and
 --                         my_card_ledger copied whole from 0404_card_retirement.sql (open_pack locks the pack row, refuses what the caller does not hold in the words of a missing pack, and writes the cards to
 --                         the holder; my_card_ledger carries `offer`).
---   6. seed_instance   copied whole from 0454_final_clears.sql: a gear kind a trade line or a pick names is not deleted.
+--   6. seed_instance   copied whole from 0457_gift_boxes.sql: a gear kind a trade line names is not deleted (a pick's gear always has a ledger row, which already keeps it).
 --   7. settings_held   copied whole from 0480_mentions.sql: the `trading` rule, offerHours 1 to 720, openMost 1 to 50, linesMost 1 to 20, copiesMost 1 to 500, whole numbers, no other field.
 --
 -- Append-only: no table here takes an update or a delete (guards that fire always); an offer's end is a row of its own, an escrow and its return are rows beside each other, and a pack never changes row.
@@ -159,13 +159,16 @@ language sql immutable set search_path = public, pg_temp as $$
 $$;
 revoke execute on function gear_row_sign(text) from public, anon, authenticated;
 
--- card_row_sign, copied whole from 0463_giftbox_gives.sql: `unescrowed` and `traded_in` are rows in, `escrowed` and `traded_out` rows out.
-create or replace function public.card_row_sign(kind text, act uuid, pack uuid) returns integer
-language sql immutable set search_path = public, pg_temp as $$
+-- card_row_sign, copied whole from 0466_screen_helpers_keep_plans.sql (no `set search_path`, so Postgres can inline it): `unescrowed` and `traded_in` are rows in, `escrowed` and `traded_out` rows out.
+create or replace function public.card_row_sign(kind text, act uuid, pack uuid)
+ returns integer
+ language sql
+ immutable
+as $function$
   select case when kind in ('bought', 'pulled', 'caught', 'returned', 'found', 'renamedIn', 'given', 'unescrowed', 'traded_in') then 1
               when kind in ('played', 'escrowed', 'traded_out') or (kind in ('renamedOut', 'withdrawn') and act is null and pack is null) then -1
               else 0 end
-$$;
+$function$;
 revoke execute on function card_row_sign(text, uuid, uuid) from public, anon;
 grant execute on function card_row_sign(text, uuid, uuid) to authenticated, service_role;
 
@@ -242,7 +245,7 @@ create or replace view my_card_ledger as
     and (select tb.id from acts tb where tb.kind = 'take_back' and (tb.payload ->> 'set') = f.play::text limit 1) is null
     and not exists (select 1 from card_ledger m where m.kind in ('renamedOut', 'withdrawn') and m.act = f.play);
 
--- ---- 6. seed_instance (0454's), keeping a gear kind a trade line names ----
+-- ---- 6. seed_instance (0457's), keeping a gear kind a trade line names ----
 
 create or replace function public.seed_instance(payload jsonb)
  RETURNS jsonb
@@ -371,7 +374,7 @@ begin
   end if;
   -- A card's stack, whether it is seeded and the economy numbers its rules read are the code's, as its name is; so
   -- are its rarity, its play, its trap (with its match), its gimmick, its discipline, how long a Use of it is up, where it reaches, whether it pins, whether it writes, whether it replies, whether it keeps, its skim, whether it scores as a class, what it draws, its drive and the words it refuses a blank message with.
-  insert into card_kinds (key, name, alignment, stack, seeded, reads, rarity, play, trap, gimmick, refunds, discipline, lasts, reaches, pins, writes, replies, keeps, skim, scores_as, draws, drive, needs_message, veil, adds_reaction, surface, from_seed, cuts, draws_effect, rewind, event_only, clears_for_good)
+  insert into card_kinds (key, name, alignment, stack, seeded, reads, rarity, play, trap, gimmick, refunds, discipline, lasts, reaches, pins, writes, replies, keeps, skim, scores_as, draws, drive, needs_message, veil, adds_reaction, surface, from_seed, cuts, draws_effect, rewind, event_only, clears_for_good, wraps)
   select e ->> 'key', e ->> 'name', e ->> 'alignment', coalesce((e ->> 'stack')::integer, 1), coalesce((e ->> 'seeded')::boolean, false),
     coalesce(array(select jsonb_array_elements_text(e -> 'reads')), '{}'),
     e ->> 'rarity', coalesce(e ->> 'play', 'cast'), nullif(e -> 'trap', 'null'), nullif(e -> 'gimmick', 'null'), nullif(e -> 'refunds', 'null'), nullif(e -> 'discipline', 'null'), span_interval(e -> 'lasts'),
@@ -379,13 +382,13 @@ begin
     coalesce((e ->> 'replies')::boolean, false), coalesce((e ->> 'keeps')::boolean, false),
     nullif(e -> 'skim', 'null'), coalesce((e ->> 'scoresAs')::boolean, false),
     case when jsonb_typeof(e -> 'draws') = 'array' then array(select jsonb_array_elements_text(e -> 'draws')) end, nullif(e -> 'drive', 'null'), nullif(e ->> 'needsMessage', ''),
-    nullif(e ->> 'veil', ''), coalesce((e ->> 'addsReaction')::boolean, false), coalesce((e ->> 'surface')::boolean, false), true, nullif(e -> 'cuts', 'null'), coalesce((e ->> 'drawsEffect')::boolean, false), e #>> '{rewind,upTo}', coalesce((e ->> 'eventOnly')::boolean, false), coalesce((e ->> 'clearsForGood')::boolean, false)
+    nullif(e ->> 'veil', ''), coalesce((e ->> 'addsReaction')::boolean, false), coalesce((e ->> 'surface')::boolean, false), true, nullif(e -> 'cuts', 'null'), coalesce((e ->> 'drawsEffect')::boolean, false), e #>> '{rewind,upTo}', coalesce((e ->> 'eventOnly')::boolean, false), coalesce((e ->> 'clearsForGood')::boolean, false), coalesce((e ->> 'wraps')::boolean, false)
   from jsonb_array_elements(payload -> 'cards') e
   on conflict (key) do update set name = excluded.name, alignment = excluded.alignment,
     stack = excluded.stack, seeded = excluded.seeded, reads = excluded.reads,
     rarity = excluded.rarity, play = excluded.play, trap = excluded.trap, gimmick = excluded.gimmick, refunds = excluded.refunds, discipline = excluded.discipline, lasts = excluded.lasts,
     reaches = excluded.reaches, pins = excluded.pins, writes = excluded.writes, replies = excluded.replies, keeps = excluded.keeps, skim = excluded.skim, scores_as = excluded.scores_as,
-    draws = excluded.draws, drive = excluded.drive, needs_message = excluded.needs_message, veil = excluded.veil, adds_reaction = excluded.adds_reaction, surface = excluded.surface, from_seed = true, cuts = excluded.cuts, draws_effect = excluded.draws_effect, rewind = excluded.rewind, event_only = excluded.event_only, clears_for_good = excluded.clears_for_good;
+    draws = excluded.draws, drive = excluded.drive, needs_message = excluded.needs_message, veil = excluded.veil, adds_reaction = excluded.adds_reaction, surface = excluded.surface, from_seed = true, cuts = excluded.cuts, draws_effect = excluded.draws_effect, rewind = excluded.rewind, event_only = excluded.event_only, clears_for_good = excluded.clears_for_good, wraps = excluded.wraps;
   -- Out of print (0404): the flag sets retired_at, kept while it stays and cleared when it goes.
   update card_kinds k set retired_at = case when coalesce((e.c ->> 'retired')::boolean, false) then coalesce(k.retired_at, now()) end
   from jsonb_array_elements(payload -> 'cards') e(c)
@@ -424,7 +427,7 @@ begin
     on conflict (key) do update set rarity = excluded.rarity, event_only = excluded.event_only;
     delete from gear_kinds k where not exists (select 1 from jsonb_array_elements(payload -> 'gear') e where e ->> 'key' = k.key)
       and not exists (select 1 from gear_ledger l where l.gear = k.key) and not exists (select 1 from gear_worn w where w.gear = k.key)
-      and not exists (select 1 from trade_lines t where t.gear = k.key) and not exists (select 1 from trade_picks t where t.gear = k.key);
+      and not exists (select 1 from trade_lines t where t.gear = k.key);
   end if;
   if payload ? 'eventLines' then
     insert into event_lines (key, outcome, text, rarity, item) select e ->> 'key', e ->> 'outcome', e ->> 'text', coalesce(e ->> 'rarity', 'common'), nullif(e ->> 'item', '') from jsonb_array_elements(payload -> 'eventLines') e

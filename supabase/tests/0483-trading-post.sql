@@ -278,7 +278,7 @@ begin
   insert into trade_offers (account, ends_at) values (ann, now() + interval '7 days') returning id into o;
   insert into trade_lines (offer, side, n, count, gear) values (o, 'want', 1, 1, 'tp-kept');
   perform seed_instance(jsonb_build_object('settings', '{}'::jsonb, 'classes', '[]'::jsonb, 'boards', '[]'::jsonb, 'cards', '[]'::jsonb,
-    'gear', jsonb_build_array(jsonb_build_object('key', 'tp-other', 'rarity', 'rare'))));
+    'gear', jsonb_build_array(jsonb_build_object('key', 'tp-other', 'rarity', 'rare'), jsonb_build_object('key', 'tp-stache', 'rarity', 'common'), jsonb_build_object('key', 'tp-hat', 'rarity', 'rare'), jsonb_build_object('key', 'tp-cap', 'rarity', 'common'))));
   if not exists (select 1 from gear_kinds where key = 'tp-kept') then raise exception 'a seed deleted a gear kind a trade line names'; end if;
   if exists (select 1 from gear_kinds where key = 'tp-dropped') then raise exception 'a seed kept a gear kind nothing names'; end if;
 end $$;

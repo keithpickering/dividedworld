@@ -1765,7 +1765,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     buyCard: (slot) => act({ action: 'buyCard', slot: slot.id, price: slot.price }, (r): Bought => ({ card: r['card'], balance: num(r['balance']), held: num(r['held']) })),
     buyPack: (slot) => act({ action: 'buyPack', slot: slot.id, price: slot.price }, (r): Opened => ({ pack: r['pack'], contents: Array.isArray(r['contents']) ? r['contents'].filter((c): c is string => typeof c === 'string') : [], balance: num(r['balance']) })),
     /* The packs given and not yet opened: the view answers a sealed pack's kind and date and no cards. */
-    sealedPacks: async () => (await list(() => client.from('my_packs').select('id,pack,bought_at').is('opened_at', null).order('bought_at', { ascending: false }))).map((r): SealedPack => ({ pack: r['id'], kind: r['pack'], at: r['bought_at'] })),
+    sealedPacks: async () => (await list(() => client.from('my_packs').select('id,pack,bought_at').is('opened_at', null).is('held', true).order('bought_at', { ascending: false }))).map((r): SealedPack => ({ pack: r['id'], kind: r['pack'], at: r['bought_at'] })),
     /* Opening is a direct function of the account's own pack (open_pack), not an act: no Aura moves, and no balance comes back. */
     openPack: async (pack) => {
       const a = await rpcWrite(() => client.rpc('open_pack', { pack }));

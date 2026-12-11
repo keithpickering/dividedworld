@@ -1511,11 +1511,13 @@ describe('buying and playing a card', () => {
     expect(lost.log.filter((r) => r.url.pathname === '/functions/v1/act')).toHaveLength(1);
   });
 
-  it('reads the sealed packs through my_packs where unopened, newest first', async () => {
+  it('reads the sealed packs through my_packs where unopened and held, newest first', async () => {
     const h = harness((r) => (r.url.pathname === `${REST}/my_packs` ? rows([{ id: PACK, pack: 'starter', bought_at: '2026-10-29T16:00:00+00:00' }]) : undefined));
     expect(await h.api.sealedPacks()).toEqual([{ pack: PACK, kind: 'starter', at: '2026-10-29T16:00:00+00:00' }]);
     const [req] = h.to('my_packs');
     expect(req?.url.searchParams.get('opened_at')).toBe('is.null');
+    /* A pack the player bought and traded away (or has in escrow) is not in their hand: only the ones they hold are sealed packs. */
+    expect(req?.url.searchParams.get('held')).toBe('is.true');
     expect(req?.url.searchParams.get('select')).toBe('id,pack,bought_at');
     expect(req?.url.searchParams.get('order')).toBe('bought_at.desc');
   });
