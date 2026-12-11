@@ -21,7 +21,7 @@ type Common = Kinded & {
 /** Without `to`, a button and its props. */
 type AsButton = Common & { readonly to?: undefined; readonly ref?: Ref<HTMLButtonElement> } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'>;
 /** With `to`, the router's Link and an anchor's props (plus `state`, `replace` and `early`, which the router's Link takes, and `disabled`, which a link has no attribute for). */
-type AsLink = Common & { readonly to: string; readonly disabled?: boolean; readonly state?: unknown; readonly replace?: boolean; readonly early?: boolean } & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'children'>;
+type AsLink = Common & { readonly to: string; readonly ref?: Ref<HTMLAnchorElement>; readonly disabled?: boolean; readonly state?: unknown; readonly replace?: boolean; readonly early?: boolean } & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'children'>;
 export type GlassButtonProps = AsButton | AsLink;
 
 /**

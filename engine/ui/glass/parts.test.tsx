@@ -636,9 +636,9 @@ describe('a control at rest and lit', () => {
   test('a control that owns its face (gold, Salty) is skipped by the lit rules and draws its own', () => {
     expect(LIT).toContain('[data-kb-own-face]');
     expect(css).toMatch(/\bdata-kb-own-face\b/);
-    /* Each of the three owners says so in its markup, and the engine's hook is the one attribute. */
+    /* Each owner says so in its markup, and the engine's hook is the one attribute. (The Vending Machine's Buy is a Salty primary now: the tone draws it, Task 9 of the glass screens plan.) */
     const root = path.resolve(here, '..');
-    for (const [file, cls] of [['vending/Vending.tsx', 'kb-vending-buy'], ['vending/PackOpening.tsx', 'kb-opening-gold'], ['cards/PlayForm.tsx', 'type="submit"'], ['cards/play.tsx', 'Stay']] as const) {
+    for (const [file, cls] of [['vending/PackOpening.tsx', 'kb-opening-gold'], ['cards/PlayForm.tsx', 'type="submit"'], ['cards/play.tsx', 'Stay']] as const) {
       const src = fs.readFileSync(path.join(root, file), 'utf8');
       const line = src.split('\n').find((l) => l.includes('<GlassButton') && l.includes(cls));
       expect(line, `${file} draws the ${cls} button`).toBeDefined();
@@ -764,7 +764,9 @@ describe('every button variant has a visible hover and a focus-visible style', (
     'the HUD\'s Menu button': () => html('kb-hud-menu kb-glass-skew', 'button'),
     'the HUD\'s Hand button': () => html('kb-hud-hand kb-glass-skew', 'button'),
     'the HUD\'s alerts bell': () => html('kb-hud-alerts kb-glass-skew', 'a', 'href="/alerts"'),
-    'the Vending Machine\'s Your hand': () => html('kb-vending-hand kb-glass-skew', 'a', 'href="/"'),
+    'the Vending Machine\'s Your hand': () => html('kb-vending-hand kb-glass-button kb-glass-skew', 'a', 'data-kb-kind="primary" data-kb-tone="salty" href="/"'),
+    'the Vending Machine\'s Buy': () => html('kb-vending-buy kb-glass-button kb-glass-skew', 'button', 'data-kb-kind="primary" data-kb-tone="salty"'),
+    'a vending slot\'s code and price plate': () => html('kb-vending-slot-code kb-glass-lit', 'span'),
     'a menu tab': () => html('kb-glass-menu-tab kb-glass-skew', 'a', 'href="/x"'),
     'the menu\'s Back': () => html('kb-glass-menu-back kb-glass-skew', 'a', 'href="/x"'),
     /* The three that had no hover until e2e/glass-hover.spec.ts found them. */

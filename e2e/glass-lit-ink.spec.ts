@@ -108,3 +108,36 @@ test('a roster card reached by Tab lights its name plate', async ({ page }) => {
   expect(lit[at]!.startsWith('""|'), 'its fill is drawn').toBe(true);
   expect(lit.filter((_, i) => i !== at).every((f) => f.startsWith('none|')), 'no other plate is lit').toBe(true);
 });
+
+/**
+ * A vending slot's code and price plate is a lit plate whose words are printed from an attribute (the stylesheet writes them, so no text node says them), so the loop above never reads them.
+ * With the pointer on each stocked slot of the machine, the plate's own ink (what the instance prints with) is held to 4.5:1 against the lit fill's opaque stops, for every card's own ink:
+ * the plate takes the lit ink where the instance would keep its card's.
+ */
+test('the Vending Machine\'s lit plates are printed in the lit ink, readable on the lit fill', async ({ page }) => {
+  test.setTimeout(120_000);
+  await open(page, find('The Vending Machine'));
+  await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
+  /* Every card prints its plate in a light ink, the case the lit ink exists for: the cards the machine stocks today happen to be inked dark. */
+  await page.evaluate(() => { for (const c of document.querySelectorAll<HTMLElement>('.kb-vending-cell')) { c.style.setProperty('--kb-card-ink', '#ffffff'); c.style.setProperty('--kb-slot-ink', '#ffffff'); } });
+  const slots = page.locator('button.kb-vending-slot.kb-glass-lit-host');
+  const total = await slots.count();
+  expect(total, 'the machine has stocked slots').toBeGreaterThan(2);
+  const low: string[] = [];
+  for (let i = 0; i < Math.min(total, 8); i++) {
+    const slot = slots.nth(i);
+    await slot.scrollIntoViewIfNeeded();
+    const box = (await slot.boundingBox())!;
+    await page.mouse.move(0, 0);
+    await page.mouse.move(box.x + box.width / 2, box.y + 12);
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    const read = await slot.evaluate((el) => { const p = el.querySelector('.kb-vending-slot-code')!; return { color: getComputedStyle(p).color, fill: getComputedStyle(p, '::before').backgroundImage, hover: p.matches(':hover') }; });
+    expect(read.hover, `a pointer on slot ${i} is on its plate`).toBe(true);
+    const fills = stops(read.fill);
+    expect(fills.length, 'the plate is lit with an opaque fill').toBeGreaterThan(0);
+    const ink = parseColor(read.color)!;
+    const worst = Math.min(...fills.map((f) => ratio(ink, f)));
+    if (worst < 4.5) low.push(`slot ${i}: ink ${read.color} on ${fills.length} stops, worst ${worst.toFixed(2)}:1`);
+  }
+  expect(low).toEqual([]);
+});
