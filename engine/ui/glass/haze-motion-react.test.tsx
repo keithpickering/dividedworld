@@ -13,7 +13,7 @@ import { NARROW_QUERY } from './field.ts';
 import type { HazeMotion, HazeMotionStatus } from './haze-motion.ts';
 import { HazeLoop, HazeMotionContext, useHazeMotionState } from './haze-motion-react.tsx';
 
-const loop: FieldMotion = { src: '/wide.webm', seconds: 24, fps: 24, width: 1080, height: 1500, view: { width: 1024, height: 768 }, layers: [] };
+const loop: FieldMotion = { sources: [{ src: '/wide.webm', codec: 'av01.0.08M.08', bitrate: 1 }], seconds: 24, fps: 24, width: 1080, height: 1500, view: { width: 1024, height: 768 }, layers: [] };
 const layer = { kind: 'soft', lit: 'floor', scale: [1, 2], seed: 1, cut: [0.3, 0.8], reach: 0.5, base: 0.1, max: 0.5, drift: { seconds: 28, travel: 120 } };
 
 let asks: [unknown, string][];

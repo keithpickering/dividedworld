@@ -53,6 +53,9 @@ the Smoke preference at `low` on such a machine all show 2a's baked masks. The p
 video at about a core on a machine with no GPU, whichever way it is done, so those machines keep the still haze.
 Weighed: a VP9 or H.264 fallback video, which moves everywhere a GPU allows but is 2–5× larger (VP9 1.9 MB, H.264
 3–4 MB) and is a second encode to keep in step.
+(Amended 2026-12-11 by `docs/plans/2026-12-11-haze-vp9-design.md`, from #1574: a VP9 source follows AV1's in each
+loop, at AV1's budget, because Chromium decodes AV1 in software on GPUs with no AV1 decoder and so showed them the still
+haze; measured, VP9 at CRF 40 is about AV1's size.)
 
 The fallback stands still: it does not slide. The slide was the drift of 2a, and on a machine with no GPU it costs about
 what the video would (1.08 cores, measured in the prototype), so it goes with the change.
@@ -106,6 +109,8 @@ that truly covers every window (the pack opening) takes a full hold and pauses t
   Smoke `off` the video is never fetched.
 - **The masks stay.** Every page still ships the still masks for the fallback and for the first paint. The loop adds
   0.79 MB (wide) and the narrow loop's size, each fetched once and cached.
+  (Amended 2026-12-11 by `docs/plans/2026-12-11-haze-vp9-design.md`: a device fetches one source of each loop, the
+  first it decodes well, held to the same budget whichever codec it is.)
 
 ## 4. The layers
 

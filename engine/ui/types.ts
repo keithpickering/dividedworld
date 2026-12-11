@@ -346,12 +346,22 @@ export interface FieldMotionLayer {
 }
 
 /**
- * The field's haze as a loop (docs/plans/2026-12-10-haze-motion-design.md): a grayscale video (`src`) of `seconds` at `fps`, each frame `width` by `height`
+ * The field's haze as a loop (docs/plans/2026-12-10-haze-motion-design.md): a grayscale video (one of `sources`) of `seconds` at `fps`, each frame `width` by `height`
  * pixels, holding each layer's alpha as a band (`layers`, in the field's order) of a window `view` pixels in size. It holds no color: the engine paints each
  * layer its recipe's color as it draws. Frame 0 is the still masks' haze.
  */
-export interface FieldMotion {
+export interface FieldMotionSource {
+  /** The file's URL. */
   readonly src: string;
+  /** Its codec string, as MediaCapabilities and `<video>` take it inside `video/webm; codecs="..."`. */
+  readonly codec: string;
+  /** Its average bitrate in bits a second. */
+  readonly bitrate: number;
+}
+
+export interface FieldMotion {
+  /** The loop's files, in the order the engine tries them; at least one. */
+  readonly sources: readonly FieldMotionSource[];
   readonly seconds: number;
   readonly fps: number;
   readonly width: number;
