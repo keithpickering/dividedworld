@@ -228,13 +228,67 @@ border, `--kb-glass-type-label-size` at `--kb-glass-weight-strong`, `--kb-glass-
 turned 45° in the same border, points right at the mark (`data-kb-side="left"`) or down at it (`data-kb-side="above"`).
 Forced colors: `CanvasText` border and text on `Canvas`. The mockup the owner chose is the design's section 6.
 
-The gestures are inline SVG on a 24 by 24 view box, stroked in `currentColor` (the accent), each a path animated with
-`stroke-dashoffset` (and, for `tap`, `catch` and `type`, a ring or dots): `scrub` a wave drawing itself left to right
-then a dot at its end; `peel` a short line from one end that lifts into a curl; `tap` a dot with a ring opening from it;
-`sweep` an arc swept aside; `turn` an arc round a small pivot with an arrowhead; `type` three key squares pressed in turn;
-`catch` a dot moving across, closed on by a ring. Each loops every 1.6s with a pause. Under
-`prefers-reduced-motion: reduce` and under Motion Off (the root's motion mark, as other glass motion reads it) each
-draws its last frame, still.
+The gestures are inline SVG on a 24 by 24 view box, stroked in `currentColor` (the accent) at a 2px stroke with round
+caps and joins. The owner chose each drawing on the bench, `docs/research/2026-12-11-cue-gestures/01-bench.html`, from
+three candidates; four are the design's section 4 drawings, and `tap`, `sweep` and `turn` are the owner's later choice
+over them. The build copies each chosen drawing's markup below and its rules and keyframes from the bench's stylesheet
+(the classes named here, with `g-root`, `.d`, `.f`, `.pc` and `.al`), renaming the classes to the engine's `kb-` names,
+and redraws none of them:
+
+| gesture | bench pick | what it draws | bench classes |
+| --- | --- | --- | --- |
+| `scrub` | A. Wave | a wave draws left to right behind a dot | `sa-p`, `sa-dot` |
+| `peel` | A. Curl | a strip from the side; its end lifts and curls back | `pa-r` |
+| `tap` | B. Two rings | a dot presses; a ring opens from it, then a second, fainter one | `t-dot`, `tb-r1`, `tb-r2` |
+| `sweep` | C. Waft | three wavering lines draw one after another, with no arrowhead | `wc-1`, `wc-2`, `wc-3` |
+| `turn` | C. Clicks | a knob whose pointer clicks through three stops, each stop's dot lit in turn | `uc-n`, `uc-1`, `uc-2`, `uc-3` |
+| `type` | A. Three keys | three keys, each pressed in turn | `ya-k`, `ya-1`, `ya-2`, `ya-3` |
+| `catch` | A. Ring | a dot flies in, leaving three trail dots, and a ring closes on it | `c-t1`, `c-t2`, `c-t3`, `ca-ring`, `c-dot` |
+
+```html
+<!-- scrub -->
+<path class="d sa-p" pathLength="1" d="M2.5 13.5q2.125-7 4.25 0t4.25 0 4.25 0 4.25 0"/>
+<circle class="f al sa-dot" r="2" style="offset-path: path('M2.5 13.5q2.125-7 4.25 0t4.25 0 4.25 0 4.25 0')"/>
+<!-- peel: five nested segments, each turned -34deg about its own start -->
+<path d="M2.5 18H13"/>
+<g class="pa-r" style="transform-origin:13px 18px"><path d="M13 18h2.1"/>
+<g class="pa-r" style="transform-origin:15.1px 18px"><path d="M15.1 18h2.1"/>
+<g class="pa-r" style="transform-origin:17.2px 18px"><path d="M17.2 18h2.1"/>
+<g class="pa-r" style="transform-origin:19.3px 18px"><path d="M19.3 18h2.1"/>
+<g class="pa-r" style="transform-origin:21.4px 18px"><path d="M21.4 18h2.1"/></g></g></g></g></g>
+<!-- tap -->
+<circle class="pc tb-r2" cx="12" cy="12" r="10"/>
+<circle class="pc tb-r1" cx="12" cy="12" r="6"/>
+<circle class="f pc t-dot" cx="12" cy="12" r="2.6"/>
+<!-- sweep -->
+<path class="d wc-1" pathLength="1" d="M3 7.5c4-2 7 2 11 0"/>
+<path class="d wc-2" pathLength="1" d="M6 12.5c4-2 8 2 15-.5"/>
+<path class="d wc-3" pathLength="1" d="M3 17.5c4-2 7 2 12 0"/>
+<!-- turn -->
+<circle cx="12" cy="14.5" r="5.5"/>
+<path class="uc-n" d="M12 14.5v-3.6"/>
+<circle class="f uc-1" cx="4.4" cy="9.2" r="1.3"/>
+<circle class="f uc-2" cx="12" cy="4.8" r="1.3"/>
+<circle class="f uc-3" cx="19.6" cy="9.2" r="1.3"/>
+<!-- type -->
+<rect class="ya-k ya-1" x="1.5" y="9.5" width="5" height="5" rx="1"/>
+<rect class="ya-k ya-2" x="9.5" y="9.5" width="5" height="5" rx="1"/>
+<rect class="ya-k ya-3" x="17.5" y="9.5" width="5" height="5" rx="1"/>
+<!-- catch -->
+<circle class="f c-t1" cx="6.2" cy="4.9" r=".8"/>
+<circle class="f c-t2" cx="9.3" cy="6" r="1"/>
+<circle class="f c-t3" cx="11.9" cy="8.4" r="1.2"/>
+<circle class="pc ca-ring" cx="14" cy="13" r="5.8"/>
+<circle class="f al c-dot" r="2.2" style="offset-path: path('M3.5 5C8 4 12.5 7 14 13')"/>
+```
+
+Each loops every 1.6s: the drawing fades in, acts from about 10% to 60% of the loop, holds its last frame, and fades
+out from 88%. A part's own style is its last frame and its animation plays up to it, so under
+`prefers-reduced-motion: reduce` and under Motion Off (the root's motion mark, as other glass motion reads it) the
+rule is `animation: none` on the drawing and its parts, and the last frame stands still. No part uses
+`vector-effect: non-scaling-stroke`. The dots of `scrub` and `catch` ride their paths with `offset-path`, which the
+bench was checked with in Chromium alone: the build checks both in Firefox and WebKit (Playwright's), and where one
+does not place the dot, says so in the PR and waits on the owner.
 
 Boundary: engine/ui/cards/Cue.tsx, engine/ui/test-world.tsx
 
@@ -263,8 +317,8 @@ Rendered with `renderInWorld(<Cue ... />)`:
 - the accessible text of the whole cue is the words and the button's name alone (the drawing adds none).
 
 Acceptance: `engine/ui/cards/Cue.acceptance.test.tsx`; and by eye: the owner reads the Cue board stories and checks
-that each gesture reads as its motion at 24px, loops calmly, stands still under reduced motion with its whole path
-drawn, and matches the mockup's cue.
+that each gesture is the drawing picked on the bench (this task's table), reads as its motion at 24px, loops calmly,
+stands still under reduced motion on its last frame, and matches the mockup's cue.
 
 ## Task 5. The cue replaces the callout
 
