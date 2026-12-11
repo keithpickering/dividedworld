@@ -82,7 +82,11 @@ describe('the cuts', () => {
 
   it('the old ad hoc shapes are gone', () => {
     expect(css).not.toMatch(/kb-glass-chamfer\b(?!-)/);
-    expect(css).not.toMatch(/\.kb-glass-tab\b/);
+    /* A tab's own shape is tabs.css's: base.css names the tab only to blur under its face (the control pane's, where the light is drawn). */
+    for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      if (!/\.kb-glass-tab\b/.test(m[1]!)) continue;
+      expect(m[2]!.split(';').map((d) => d.split(':')[0]!.trim()).filter(Boolean).filter((p) => !/backdrop-filter$/.test(p))).toEqual([]);
+    }
   });
 });
 

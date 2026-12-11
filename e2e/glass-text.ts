@@ -55,8 +55,8 @@ export interface Backing { readonly box: Box; readonly opacity: number }
 /** A calm: its backing as drawn, its feather, `box` (the backing inset by the feather: its interior), and `element`, the calmed element's own border box. */
 export interface Calm extends Backing { readonly backing: Box; readonly feather: number; readonly element: Box }
 
-/** A pane a line stands in: the kind (`pane`, `bar`, `slab` or `control`) and the pane's border box in the screenshot's pixels. */
-export interface PaneFact { readonly kind: string; readonly box: Box }
+/** A pane a line stands in: the kind (`pane`, `bar`, `slab` or `control`), the pane's border box in the screenshot's pixels, and whether the pane itself draws its solid fill (`data-kb-solid`). */
+export interface PaneFact { readonly kind: string; readonly box: Box; readonly solid?: boolean }
 
 /** One line of one text node on a glass surface, as the gatherer read it in the page. */
 export interface TextFact {
@@ -339,9 +339,10 @@ export function judge(fact: TextFact, ctx: JudgeContext): string[] {
   const s = ctx.ceilings;
   if (!s) return [...out, `${at}: surface ${fact.surface} has no ceilings in e2e/glass-ceilings.json`];
   /* A color two roles share passes as either; the first role's faults are the ones told. */
-  /* A pane the line lies wholly inside is its ground, read at the kind's worst (the solid worst where the page is marked), as a calm's interior is. */
+  /* A pane the line lies wholly inside is its ground, read at the kind's worst (the solid worst where the page or the pane is marked solid), as a calm's interior is. */
   const kind = fact.pane && within(fact.box, fact.pane.box) ? s.panes?.[fact.pane.kind] : undefined;
-  const pane: PaneGround | undefined = kind ? { kind: fact.pane!.kind, worst: ctx.paneSolid ? kind.solidWorst : kind.worst, solid: ctx.paneSolid === true } : undefined;
+  const solid = ctx.paneSolid === true || fact.pane?.solid === true;
+  const pane: PaneGround | undefined = kind ? { kind: fact.pane!.kind, worst: solid ? kind.solidWorst : kind.worst, solid } : undefined;
   const readings = roles.map((role) => reading(fact, role, s, at, ctx.phone, pane));
   const clean = readings.find((r) => r.length === 0);
   return clean ? out : [...out, ...readings[0]!];

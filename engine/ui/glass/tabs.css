@@ -31,7 +31,7 @@
 }
 
 .kb-glass-tab {
-  --kb-control-border: 1px;
+  --kb-control-border: var(--kb-glass-line-edge);
   position: relative;
   isolation: isolate;
   display: inline-flex;
@@ -51,8 +51,6 @@
   background:
     linear-gradient(var(--kb-glass-control-uses-fill), var(--kb-glass-control-uses-fill)) padding-box,
     linear-gradient(to bottom, var(--kb-glass-edge-hi), var(--kb-glass-edge-lo) 50%, var(--kb-glass-edge-warm)) border-box;
-  -webkit-backdrop-filter: blur(var(--kb-glass-control-blur)) saturate(var(--kb-glass-control-saturate)) brightness(var(--kb-glass-control-dim));
-  backdrop-filter: blur(var(--kb-glass-control-blur)) saturate(var(--kb-glass-control-saturate)) brightness(var(--kb-glass-control-dim));
 }
 
 :where(:root[data-kb-layout='phone']) .kb-glass-tab {
@@ -86,9 +84,11 @@
   backdrop-filter: none;
 }
 
-/* The current tab: the neon text color and a bar (below), never a fill. `aria-selected` is a tab list's; `aria-current` a nav's. */
+/* The current tab: the neon text color and a bar (below), never a fill. `aria-selected` is a tab list's; `aria-current` a nav's (a page, or a place in it); `aria-pressed` a toggle's. */
 :where(.kb-glass-tab)[aria-selected='true'],
-:where(.kb-glass-tab)[aria-current='page'] {
+:where(.kb-glass-tab)[aria-pressed='true'],
+:where(.kb-glass-tab)[aria-current='page'],
+:where(.kb-glass-tab)[aria-current='location'] {
   color: var(--kb-glass-neon-text);
 }
 
@@ -101,11 +101,61 @@
   background: currentColor;
   pointer-events: none;
 }
-.kb-tabs[data-kb-direction='down'] > .kb-glass-tab > .kb-glass-tab-bar {
+.kb-tabs[data-kb-direction='down'] > .kb-glass-tab > .kb-glass-tab-bar,
+.kb-glass-choice[data-kb-direction='down'] .kb-glass-tab > .kb-glass-tab-bar {
   inset-block: 0;
   inset-inline: 0 auto;
-  width: 4px;
+  width: var(--kb-glass-line-side);
   height: auto;
+}
+
+/*
+ * Choice (Choice.tsx): a `fieldset` of native radios, each drawn as a tab's face beside its input. The input stays in the page (so it keeps the radios' own keys and its
+ * place in the tab order) and is made invisible and out of the pointer's way; the face is what is seen. The chosen face is the current tab's drawing: the neon text color
+ * and a bar. A key's focus is drawn as a ring on the face (parts.css, with the other focus rules), since the lit state is the face's own and the input is what holds focus. The legend is a name for
+ * the group, as a row's `aria-label` is, and is not drawn.
+ */
+.kb-glass-choice {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.kb-glass-choice-legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.kb-glass-choice-option {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kb-glass-space-2xs);
+}
+.kb-glass-choice-option > label {
+  position: relative;
+  display: flex;
+}
+.kb-glass-choice-option .kb-glass-tab { flex: 1 1 auto; }
+.kb-glass-choice input[type='radio'] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+:where(.kb-glass-choice input:checked + .kb-glass-tab) {
+  color: var(--kb-glass-neon-text);
+}
+.kb-glass-choice-hint {
+  font: var(--kb-glass-type-label);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--kb-glass-text-2);
 }
 
 /* A link tab that waits: the label gives way to the spinner at the tab's own width, as a button's does (parts.css). */
@@ -161,7 +211,7 @@
   align-items: center;
   box-sizing: border-box;
   padding: 0.15em var(--kb-glass-space-s);
-  border: 1px solid transparent;
+  border: var(--kb-glass-line-edge) solid transparent;
   font: var(--kb-glass-type-label);
   letter-spacing: var(--kb-glass-tracking-label);
   text-transform: uppercase;
@@ -206,7 +256,7 @@
     color: HighlightText;
   }
   .kb-glass-tag[data-kb-tone='class'] {
-    outline: 1px solid ButtonText;
+    outline: var(--kb-glass-line-edge) solid ButtonText;
     outline-offset: -3px;
   }
 }
@@ -229,7 +279,7 @@
 }
 
 .kb-glass-stat + .kb-glass-stat {
-  border-top: 1px solid var(--kb-glass-edge-lo);
+  border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
 }
 
 .kb-glass-stat > dt {

@@ -163,19 +163,20 @@
 
 .kb-glass-menu-back {
   margin-right: var(--kb-glass-space-m);
-  border: 1px solid var(--kb-glass-text-hi);
+  border: var(--kb-glass-line-edge) solid var(--kb-glass-text-hi);
   color: var(--kb-glass-text-hi);
 }
 
 .kb-glass-menu-tab:hover,
 .kb-glass-menu-back:hover {
   color: var(--kb-glass-text-hi);
-  background: color-mix(in srgb, var(--kb-glass-neon) 12%, transparent);
+  background: color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-soft), transparent);
 }
 
+/* The current tab is never a fill (the hover's is): a bar along its lower edge, an inset line as tabs.css draws the current tab's, so current and hover read apart. Its ink stays the boards' white (e2e/boards.spec.ts holds `menu-*` to it). */
 .kb-glass-menu-tab[aria-current='page'] {
   color: var(--kb-glass-text-hi);
-  background: color-mix(in srgb, var(--kb-glass-neon) 16%, transparent);
+  box-shadow: inset 0 calc(var(--kb-glass-line-mark) * -1) 0 0 var(--kb-glass-neon);
 }
 
 /*
@@ -260,7 +261,7 @@
   height: 12px;
   margin-left: var(--kb-glass-space-xs);
   vertical-align: middle;
-  border: 2px solid var(--kb-glass-text-hi);
+  border: var(--kb-glass-line-frame) solid var(--kb-glass-text-hi);
   border-radius: 50%;
   background: var(--kb-glass-hurt);
 }
@@ -291,7 +292,7 @@
   font-size: var(--kb-glass-type-label-size);
   line-height: var(--kb-glass-leading-snug);
   letter-spacing: var(--kb-glass-tracking-open);
-  border: 1px solid var(--kb-glass-text-hi);
+  border: var(--kb-glass-line-edge) solid var(--kb-glass-text-hi);
   color: var(--kb-glass-text-hi);
 }
 
@@ -392,7 +393,7 @@
   grid-template-columns: minmax(0, 1fr);
   place-items: center;
   padding: var(--kb-glass-measure-pane-pad);
-  background: color-mix(in srgb, var(--kb-glass-ground) 72%, transparent);
+  background: color-mix(in srgb, var(--kb-glass-ground) var(--kb-glass-strength-dense), transparent);
   overflow-y: auto;
   --kb-dialog-bar-foot: var(--kb-glass-space-s);
   /* The sticky title row and its foot cover the scrollport's top (the `.kb-glass-dialog-bar` rule, below): a focused control is scrolled to clear both (WCAG 2.4.11). */
@@ -567,7 +568,7 @@
     position: absolute;
     inset: 0 0 calc(var(--kb-dialog-bar-foot) * -1);
     z-index: -1;
-    border-bottom: 1px solid color-mix(in srgb, var(--kb-glass-neon-text) 35%, transparent);
+    border-bottom: var(--kb-glass-line-edge) solid var(--kb-glass-edge-hi);
     background: var(--kb-glass-ground);
     opacity: 0;
     pointer-events: none;
@@ -614,8 +615,8 @@
   width: 52px;
   height: 52px;
   padding: 0;
-  border: 1px solid color-mix(in srgb, var(--kb-glass-neon-text) 60%, transparent);
-  background: color-mix(in srgb, var(--kb-glass-text-hi) 5%, transparent);
+  border: var(--kb-glass-line-edge) solid var(--kb-glass-edge-hi);
+  background: color-mix(in srgb, var(--kb-glass-text-hi) var(--kb-glass-strength-faint), transparent);
   font: inherit;
   color: var(--kb-glass-text);
   cursor: pointer;
@@ -716,7 +717,7 @@
 /* Close answers a pointer as the glass's other controls do: the neon's edge and a wash of it (e2e/glass-hover.spec.ts holds every control to a hover). */
 .kb-glass-dialog-close:hover {
   border-color: var(--kb-glass-neon);
-  background: color-mix(in srgb, var(--kb-glass-neon) 18%, transparent);
+  background: color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-soft), transparent);
   color: var(--kb-glass-text-hi);
 }
 

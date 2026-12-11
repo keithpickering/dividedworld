@@ -562,6 +562,39 @@ check('a size of 0px fires', poisoned((g) => { g.type.body.px = 0; }, 'type body
   const whole = poisoned((g) => { g.space.s = 12.5; }, 'space', 's');
   check('a space step that is not a whole number of pixels fires', whole.length === 1 && whole[0].why.includes('whole'), text(whole));
 }
+/* The strengths and the lines (the glass screens plan, Task 1): the five strengths a color is mixed at and the four line weights, each rising. */
+{
+  const none = poisoned((g) => { delete g.strengths; }, 'strengths');
+  check('a glass with no strengths fires, naming them', none.length >= 1 && none[0].why.includes('required'), text(none));
+  const zero = poisoned((g) => { g.strengths.faint = 0; }, 'strengths faint');
+  check('a strength of 0 fires: above 0 and under 100', zero.length === 1 && zero[0].why.includes('above 0'), text(zero));
+  const over = poisoned((g) => { g.strengths.dense = 120; }, 'strengths dense');
+  check('a strength of 120 fires: above 0 and under 100', over.length >= 1 && over[0].why.includes('under 100'), text(over));
+  const unordered = poisoned((g) => { g.strengths.mid = 10; }, 'strengths mid');
+  check('strengths out of order fire, naming the step', unordered.length === 1 && unordered[0].why.includes('rise'), text(unordered));
+  const missing = poisoned((g) => { delete g.strengths.soft; }, 'strengths soft');
+  check('a strength missing fires, naming it', missing.length === 1 && missing[0].why.includes('missing'), text(missing));
+  const nolines = poisoned((g) => { delete g.lines; }, 'lines');
+  check('a glass with no lines fires, naming them', nolines.length >= 1 && nolines[0].why.includes('required'), text(nolines));
+  const gone = poisoned((g) => { delete g.lines.mark; }, 'lines mark');
+  check('a line step missing fires, naming it', gone.length === 1 && gone[0].why.includes('missing'), text(gone));
+  const wide = poisoned((g) => { g.lines.frame = 0.5; }, 'lines frame');
+  check('a line that is not whole pixels fires', wide.length >= 1 && wide[0].why.includes('whole'), text(wide));
+  const flat = poisoned((g) => { g.lines.side = 3; }, 'lines side');
+  check('lines out of order fire, naming the step', flat.length === 1 && flat[0].why.includes('rise'), text(flat));
+  const extra = poisoned((g) => { g.strengths.thin = 90; }, 'strengths thin');
+  check('a sixth strength fires: the five are the list', extra.length === 1 && extra[0].why.includes('not one of'), text(extra));
+}
+
+/* A lit Salty fill the Salty ink falls under 4.5:1 on fires, as the neon's does; the high key asks 7:1. */
+{
+  const dark = poisoned((g) => { g.keys.standard['--kb-glass-lit-salty-hi'].value = '#6b1a3a'; }, 'ink --kb-glass-ink-salty', '--kb-glass-lit-salty-hi');
+  check('a lit Salty fill under 4.5:1 for its ink fires, naming the ink, the fill and the ratio', dark.length === 1 && /needs 4\.5/.test(dark[0].why), text(dark));
+  const gold = poisoned((g) => { g.keys.standard['--kb-glass-lit-ready-lo'].value = '#4a3a05'; }, 'ink --kb-glass-ink-ready', '--kb-glass-lit-ready-lo');
+  check('a lit gold fill under 4.5:1 for its ink fires', gold.length === 1, text(gold));
+  const names = ['salty-hi', 'salty-lo'].every((n) => real.keys.standard['--kb-glass-ink-salty'].on.includes(`--kb-glass-lit-${n}`)) && ['ready-hi', 'ready-lo'].every((n) => real.keys.standard['--kb-glass-ink-ready'].on.includes(`--kb-glass-lit-${n}`));
+  check('the real glass holds each ink on its lit fills, in both keys', names && ['--kb-glass-ink-salty', '--kb-glass-ink-ready'].every((t) => real.keys.high[t].on.some((o) => o.includes('lit'))));
+}
 check('a token whose value is not a color fires', poisoned((g) => { g.keys.standard['--kb-glass-text'].value = 'white'; }, '--kb-glass-text', 'not a color').length > 0);
 check('a class with no fill fires', poisoned((g) => { delete g.classes.face.fill; }, 'class face', 'needs a fill').length === 1);
 

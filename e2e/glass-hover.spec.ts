@@ -104,6 +104,26 @@ test('hovering a primary changes its fill and its ink', async ({ page }) => {
   expect(after.fill).not.toBe('none');
 });
 
+/* A tone is lit in its own color (the glass screens plan, Task 1): a `ready` primary is a gold border and gold ink at rest, and under the pointer the gold fill with its dark ink. */
+test('hovering a ready primary changes its fill', async ({ page }) => {
+  await openParts(page);
+  await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
+  const ready = page.locator('.kb-glass-page .kb-glass-button[data-kb-kind="primary"][data-kb-tone="ready"]:not(:disabled):not([aria-busy])').first();
+  await ready.scrollIntoViewIfNeeded();
+  await expect(ready).toBeVisible();
+  await unhovered(page);
+  const read = () => ready.evaluate((el) => ({ ink: getComputedStyle(el).color, fill: getComputedStyle(el, '::before').backgroundImage, bloom: getComputedStyle(el, '::after').backgroundColor }));
+  const before = await read();
+  expect(before.fill, 'a ready primary has no fill at rest').toBe('none');
+  const box = (await ready.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const after = await read();
+  expect(after.fill).not.toBe(before.fill);
+  expect(after.fill).not.toBe('none');
+  expect(after.ink).not.toBe(before.ink);
+});
+
 test('moving the pointer from one control to another leaves no third control changed', async ({ page }) => {
   await openParts(page);
   await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });

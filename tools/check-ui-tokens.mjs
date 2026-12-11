@@ -79,6 +79,20 @@
  * script not read). A stylesheet in `OBJECTS` is not read for it either: the plan's section 11 exempts a drawn object
  * from the scales' tiers and says nothing of its face, so the exemption stands as it is.
  *
+ * The look's tiers (docs/plans/2026-12-03-glass-screens-plan.md, Task 2; `lookFaults`, exported and pure): in a glass section of every
+ * stylesheet not in `OBJECTS`, five tiers. **The bloom:** a `box-shadow` or `text-shadow` layer with a blur above 0, a `drop-shadow()` or a
+ * `blur()` in `filter`, and a `backdrop-filter` of anything but `none` are the light, drawn only in the files of `LIGHT` (each with its
+ * reason, as OBJECTS has; a path in it that is no tracked file fails); a ring (`0 0 0 <width> <color>`) is an edge, not a bloom. **The edge's
+ * color:** `border*`, `outline*`, `column-rule` and a ring take a `var(--kb-glass-*)` whole, `currentColor`, `transparent`, or a system color
+ * under `forced-colors`, never a `color-mix()`. **The edge's weight:** those properties' widths (a ring's too) take `var(--kb-glass-line-*)`,
+ * 0 or a `calc()` of them, and `outline` may be `var(--kb-glass-focus)`. **A strength:** every `color-mix()` takes
+ * `var(--kb-glass-strength-*)` on its first color (or a custom property's alpha times 100%, which no step can name), never a literal. **The
+ * fills:** `--kb-glass-panel-soft`, `-panel`, `-panel-strong` and `-sheet`, and a selector naming `.kb-glass-cut-panel` or `-dialog`, fail
+ * (the retiring classes' own rules in base.css, which Task 11 removes, are the one place they are named). A screen's own custom property that
+ * feeds a tier is followed one step. In a script a string given to `boxShadow`, `textShadow`, `filter` or `backdropFilter`, in an object or as `<expr>.style.<key> = '…'`, fails unless it is `none`; a template is judged only where its literal parts show a blur.
+ * `LOOK_PENDING` lists the files not yet converted (for this plan's life only): the look is not read in them, and a path in it with no fault
+ * left fails, so it cannot hold a converted file. Each fault names the file, the line, the value and what to use.
+ *
  * Read from git, so an untracked scratch file neither fails the build nor makes it pass.
  * The detection is exported and pure so tools/test-ui-tokens.mjs drives every branch red.
  */
@@ -754,13 +768,358 @@ export function tierFaults(file, text, names = treeGlassNames(), computed = []) 
   return out;
 }
 
+/* ---- the look's tiers: the bloom, the edge, a strength and the fills ---- */
+
+/**
+ * The stylesheets where a tier is drawn, as `tokens.css` is where a color is written: the bloom tier (a blurred shadow, a
+ * `filter`'s blur or drop-shadow, a `backdrop-filter`) is not read in them, and every other tier is. Like OBJECTS, nothing joins the
+ * list without the owner's word; a path in it that is no tracked file fails, so the list cannot hold a stylesheet that is gone
+ * (docs/plans/2026-12-03-glass-screens-plan.md, Task 2).
+ * @type {Readonly<Record<string, string>>}
+ */
+export const LIGHT = {
+  'engine/ui/glass/base.css': 'where the light is drawn: the pane\'s backdrop blur, the lit control\'s bloom and the earned bloom, the seam\'s, the keyline and the scrim',
+  'engine/ui/glass/calm.css': 'the calm\'s feather: the blur of a calm region\'s edge, which is the one place the ground is softened',
+};
+
+/**
+ * The scripts `scriptFaults` does not read, by exact path, each with its reason: it reads the glass's own scripts, and a post's rendered
+ * BBCode is the board's world, where `[glow]` and `[shadow]` are the player's own formatting (the owner's answer to issue #1545). A path in
+ * it that is no tracked file fails, as LIGHT does; nothing joins the list without the owner's word
+ * (docs/plans/2026-12-03-glass-screens-plan.md, Task 2).
+ * @type {Readonly<Record<string, string>>}
+ */
+export const SCRIPT_SKIP = {
+  'engine/ui/bbcode/render.tsx': 'a post\'s rendered BBCode is the board\'s world, not a glass screen: [glow] and [shadow] are the player\'s own formatting, drawn as the text-shadow of a style object',
+};
+
+/**
+ * The stylesheets not yet moved onto the look's tiers, by path, for the plan's life only
+ * (docs/plans/2026-12-03-glass-screens-plan.md): `lookFaults` skips them. Each of Tasks 3 to 10 removes its files and Task 11 removes
+ * this list and the code that reads it. A path in it with no fault left fails, so the list cannot hold a converted file.
+ * @type {ReadonlyArray<string>}
+ */
+export const LOOK_PENDING = [
+  'engine/ui/account/account.css',
+  'engine/ui/admin/admin-contact.css',
+  'engine/ui/admin/jobs.css',
+  'engine/ui/admin/machine.css',
+  'engine/ui/admin/queue.css',
+  'engine/ui/admin/reports.css',
+  'engine/ui/admin/trophies.css',
+  'engine/ui/admin/write-update.css',
+  'engine/ui/alerts/alerts.css',
+  'engine/ui/alerts/toasts.css',
+  'engine/ui/audio/captions.css',
+  'engine/ui/board/move.css',
+  'engine/ui/cards/config/config.css',
+  'engine/ui/cards/forms.css',
+  'engine/ui/cards/kit.css',
+  'engine/ui/cards/lens.css',
+  'engine/ui/cards/moment.css',
+  'engine/ui/cards/play.css',
+  'engine/ui/characters/characters.css',
+  'engine/ui/conduct/conduct.css',
+  'engine/ui/conduct/report.css',
+  'engine/ui/contact/contact.css',
+  'engine/ui/frame/frame.css',
+  'engine/ui/front-door/front-door.css',
+  'engine/ui/glass/gem.css',
+  'engine/ui/glass/glass-search.css',
+  'engine/ui/glass/meta-tile.css',
+  /* Converted but for `.kb-float`'s drop-shadow in --kb-float-glow, which is Task 7's (the floats). */
+  'engine/ui/glass/shell.css',
+  'engine/ui/glass/tooltip.css',
+  'engine/ui/guide/guide.css',
+  'engine/ui/license/license.css',
+  'engine/ui/log/log.css',
+  'engine/ui/log/settlement.css',
+  'engine/ui/profile-edit/profile-edit.css',
+  'engine/ui/reactions/reactions.css',
+  'engine/ui/tips/tips.css',
+  'engine/ui/updates/persona.css',
+  'engine/ui/updates/updates.css',
+  /* The pack opening's blur-in: the opening stage is a drawn object, so Task 9 (the Vending Machine) moves this file to OBJECTS. */
+  'engine/ui/vending/PackOpening.tsx',
+  'engine/ui/vending/vending.css',
+  'engine/ui/wardrobe/wardrobe.css',
+  'engine/ui/welcome/welcome.css',
+];
+
+/** The five strengths a color is mixed at, and the four line weights an edge is drawn at (engine/ui/glass/tokens.css; glass.json's `strengths` and `lines`). */
+const STRENGTHS = [['faint', 8], ['soft', 14], ['mid', 35], ['strong', 55], ['dense', 80]];
+const LINES = [['edge', 1], ['frame', 2], ['mark', 3], ['side', 4]];
+const STRENGTH_NAMES = new Set(STRENGTHS.map(([n]) => n));
+const STRENGTH_LIST = 'var(--kb-glass-strength-*) (faint 8%, soft 14%, mid 35%, strong 55%, dense 80%)';
+const LINE_LIST = 'var(--kb-glass-line-*) (edge 1px, frame 2px, mark 3px, side 4px), 0 or a calc() of them';
+/** The properties that draw an edge, and the part a longhand names. */
+const EDGE_PROP = /^(?:border(?:-(?:top|right|bottom|left|block|inline)(?:-(?:start|end))?)?|outline|column-rule)(?:-(color|width))?$/;
+const BORDER_STYLE = new Set(['none', 'hidden', 'dotted', 'dashed', 'solid', 'double', 'groove', 'ridge', 'inset', 'outset']);
+const SYSTEM_COLORS = new Set(['canvas', 'canvastext', 'linktext', 'visitedtext', 'activetext', 'buttonface', 'buttontext', 'buttonborder', 'field', 'fieldtext', 'highlight', 'highlighttext', 'selecteditem', 'selecteditemtext', 'mark', 'marktext', 'graytext', 'accentcolor', 'accentcolortext']);
+const BLOOM_USE = 'the glass draws one bloom, on the lit control, a seam\'s hot spot and what was just earned (.kb-glass-earned); delete a glow that is atmosphere or marks a state, use .kb-glass-keyline for a dark outline that keeps an icon legible, or a ring at var(--kb-glass-line-*) in a token\'s color for an edge';
+const FILL_WHY = {
+  '--kb-glass-panel-soft': 'use --kb-glass-control on a control\'s face, or a Pane where it is a container',
+  '--kb-glass-panel': 'use --kb-glass-control on a control\'s face, or a Pane where it is a container',
+  '--kb-glass-panel-strong': 'use --kb-glass-pane-solid',
+  '--kb-glass-sheet': 'use --kb-glass-pane-solid',
+};
+/** The one stylesheet that defines the retiring classes: their own rules may name them and the fill they carry, until the plan's Task 11 removes both. */
+const FILL_HOME = 'engine/ui/glass/base.css';
+const RETIRING = /\.kb-glass-cut-(?:panel|dialog)(?![\w-])/;
+
+/** Whitespace- or comma-separated parts of a value, split outside parentheses and brackets; empty parts dropped. */
+function splitTop(value, sep) {
+  const out = [];
+  let depth = 0;
+  let cur = '';
+  for (const c of value) {
+    if (c === '(' || c === '[') depth++; else if (c === ')' || c === ']') depth--;
+    if (depth === 0 && (sep === ',' ? c === ',' : /\s/.test(c))) { out.push(cur); cur = ''; } else cur += c;
+  }
+  out.push(cur);
+  return out.map((x) => x.trim()).filter((x) => x !== '');
+}
+
+/** The text between the parentheses of the call whose name ends at `from` (the index after its `(`), or null when it is never closed. */
+function callInner(value, from) {
+  let depth = 1;
+  let j = from;
+  for (; j < value.length && depth; j++) { if (value[j] === '(') depth++; else if (value[j] === ')') depth--; }
+  return depth ? null : value.slice(from, j - 1);
+}
+
+/** Every call of a function in a value (nested ones too), as `{ text, inner }`. */
+function callsOf(value, name) {
+  const out = [];
+  for (const m of value.matchAll(new RegExp(`(?<![\\w-])${name}\\(`, 'gi'))) {
+    const inner = callInner(value, m.index + m[0].length);
+    if (inner !== null) out.push({ text: `${name}(${inner})`, inner });
+  }
+  return out;
+}
+
+const isZero = (t) => /^[+-]?0*\.?0+(?:[a-z%]+)?$/i.test(t) && /\d/.test(t) && parseFloat(t) === 0;
+const LINE_VAR = /^var\(\s*--kb-glass-line-(?:edge|frame|mark|side)\s*\)$/;
+/** A length in a shadow or an edge: a number with its unit, a calc(), or a glass length var. */
+const isLength = (t) => /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[a-z%]+)?$/i.test(t) || /^(?:calc|min|max|clamp)\(/i.test(t) || /^var\(\s*--kb-glass-(?:line|space|measure|control|chamfer)-/.test(t) || /^(?:thin|medium|thick)$/i.test(t);
+const widthOk = (t) => isZero(t) || LINE_VAR.test(t) || (/^calc\(/i.test(t) && /^[\d\s.+\-*/()]+$/.test(t.replace(/^calc/i, '').replace(/var\(\s*--kb-glass-line-(?:edge|frame|mark|side)\s*\)/g, '1')));
+
+/**
+ * Every fault in the glass sections of one stylesheet's look, `{ file, line, literal, why, prop, tier: true, look }`, `look` being
+ * the tier: `bloom`, `edge-color`, `edge-weight`, `strength` or `fills`. A strength is a `var(--kb-glass-strength-*)` or, where a script hands
+ * over a fraction, a custom property's alpha times 100% (`calc(var(--x) * 100%)`). A screen's own custom property that feeds a tier is
+ * followed one step, a fault landing on the property's own line. The bloom tier is not read in a file of `light` (LIGHT).
+ * @param {string} file
+ * @param {string} text
+ * @param {Readonly<Record<string, string>>} [light] the stylesheets where the light is drawn (LIGHT by default)
+ */
+export function lookFaults(file, text, light = LIGHT) {
+  const bare = blankComments(text);
+  const lineAt = (i) => bare.slice(0, i).split('\n').length;
+  const decls = declarations(bare).map((d) => ({ ...d, prop: d.prop.toLowerCase(), line: lineAt(d.at) }));
+  const glass = worldSections(text).filter((s) => s.world === 'glass');
+  const inGlass = (line) => glass.some((s) => line >= s.line && line <= s.end);
+  /** The spans of the `@media (forced-colors …)` blocks: the one place a system color is an edge's color. */
+  const forced = [];
+  for (const m of bare.matchAll(/@media[^{]*forced-colors[^{]*\{/g)) {
+    let depth = 1;
+    let j = m.index + m[0].length;
+    for (; j < bare.length && depth; j++) { if (bare[j] === '{') depth++; else if (bare[j] === '}') depth--; }
+    forced.push([m.index, j]);
+  }
+  /** @type {Map<string, typeof decls>} */
+  const named = new Map();
+  for (const d of decls) if (d.prop.startsWith('--')) named.set(d.prop, [...(named.get(d.prop) ?? []), d]);
+  const follow = (name) => named.get(name) ?? [];
+  const localOf = (tok) => {
+    const m = /^var\(\s*(--[\w-]+)\s*\)$/.exec(tok);
+    return m && !m[1].startsWith('--kb-glass-') ? { name: m[1], decls: follow(m[1]) } : null;
+  };
+  const isLight = Object.hasOwn(light, file);
+  const out = [];
+  const seen = new Set();
+  const fault = (look, line, literal, why, prop) => {
+    const key = `${look}\0${line}\0${literal}\0${why}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push({ file, line, literal, why, prop, tier: true, look });
+  };
+
+  /* A strength: every color-mix() in a value is `color-mix(in srgb, <token> var(--kb-glass-strength-*), <token or transparent>)`. */
+  const strengthFaults = (value, line, prop, via = null) => {
+    const tail = via ? ` (set by ${via}, which feeds ${prop})` : '';
+    for (const mix of callsOf(value, 'color-mix')) {
+      const args = splitTop(mix.inner, ',');
+      if (args.length < 3) continue;
+      const pctOf = (arg) => {
+        const toks = splitTop(arg, ' ');
+        const isPct = (t) => /^[\d.]+%$/.test(t) || /^(?:var|calc)\(/.test(t);
+        return toks.length >= 2 && isPct(toks.at(-1)) ? toks.at(-1) : toks.length >= 2 && /^[\d.]+%$/.test(toks[0]) ? toks[0] : null;
+      };
+      /* The strength may sit on either color (the other takes the rest); a mix with none on either is 50%. */
+      const anyPct = pctOf(args[1]) !== null || pctOf(args[2]) !== null;
+      args.slice(1, 3).forEach((arg) => {
+        const pct = pctOf(arg);
+        if (pct === null) {
+          if (!anyPct) fault('strength', line, mix.text, `${prop}: ${mix.text} has no strength, so it is 50%; a color-mix takes ${STRENGTH_LIST}; nearest: --kb-glass-strength-${nearest(STRENGTHS, 50)[0]} (${nearest(STRENGTHS, 50)[1]}%)${tail}`, prop);
+          return;
+        }
+        if (/^[\d.]+%$/.test(pct)) {
+          const [n, v] = nearest(STRENGTHS, parseFloat(pct));
+          fault('strength', line, mix.text, `${prop}: ${mix.text} mixes at the literal ${pct}; a color-mix takes ${STRENGTH_LIST}; nearest: --kb-glass-strength-${n} (${v}%)${tail}`, prop);
+        } else {
+          /* A strength a script hands over as a fraction (a custom property's alpha, times 100%) is worked out from what no step can say. */
+          if (/^calc\(\s*var\(\s*--[\w-]+\s*(?:,\s*[\d.]+\s*)?\)\s*\*\s*100%\s*\)$/.test(pct)) return;
+          const step = /^var\(\s*--kb-glass-strength-([\w-]+)\s*\)$/.exec(pct);
+          if (step) {
+            if (!STRENGTH_NAMES.has(step[1])) fault('strength', line, mix.text, `${prop}: ${mix.text} names --kb-glass-strength-${step[1]}, which is not a strength; a color-mix takes ${STRENGTH_LIST}${tail}`, prop);
+            return;
+          }
+          const local = localOf(pct);
+          if (!local || via) {
+            if (!local) fault('strength', line, mix.text, `${prop}: ${mix.text} mixes at ${pct}, which is no strength; a color-mix takes ${STRENGTH_LIST}${tail}`, prop);
+            return;
+          }
+          for (const d2 of local.decls) {
+            const v = d2.value.replace(/!\s*important/i, '').trim();
+            const ok = /^var\(\s*--kb-glass-strength-([\w-]+)\s*\)$/.exec(v);
+            if (!ok || !STRENGTH_NAMES.has(ok[1])) fault('strength', d2.line, v, `${prop}: ${local.name} is set to ${v} and feeds a color-mix; a color-mix takes ${STRENGTH_LIST}`, prop);
+          }
+        }
+      });
+    }
+  };
+
+  /* The edge: a width token against the line weights. */
+  const widthFault = (tok, line, prop, via = null) => {
+    const local = localOf(tok);
+    if (local) {
+      if (!via) for (const d2 of local.decls) for (const t2 of splitTop(d2.value.replace(/!\s*important/i, ''), ' ')) if (isLength(t2)) widthFault(t2, d2.line, prop, local.name);
+      return;
+    }
+    if (!isLength(tok) || widthOk(tok)) return;
+    const m = NUMBER.exec(tok);
+    const px = m ? pxOf(tok) : null;
+    const near = px === null ? `a ${LINE_LIST.split(',')[0]} step` : `--kb-glass-line-${nearest(LINES, px)[0]} (${nearest(LINES, px)[1]}px)`;
+    const focus = prop.startsWith('outline') ? '; a focus ring is var(--kb-glass-focus)' : '';
+    fault('edge-weight', line, tok, `${prop}: ${tok} is a literal width; an edge's weight takes ${LINE_LIST}${focus}; nearest: ${near}${via ? ` (set by ${via}, which feeds ${prop})` : ''}`, prop);
+  };
+  /* The edge: a color token, whole. A non-glass var(--foo) that nothing in the file sets passes: it is set inline (a style attribute or a script) and this check cannot see it, so it is left. */
+  const colorFault = (tok, line, prop, inForced, via = null) => {
+    const local = localOf(tok);
+    if (local) {
+      if (!via) for (const d2 of local.decls) for (const t2 of splitTop(d2.value.replace(/!\s*important/i, ''), ' ')) if (!isLength(t2) && !BORDER_STYLE.has(t2.toLowerCase())) colorFault(t2, d2.line, prop, inForced, local.name);
+      return;
+    }
+    const tail = via ? ` (set by ${via}, which feeds ${prop})` : '';
+    if (/color-mix\(/i.test(tok)) {
+      fault('edge-color', line, tok, `${prop}: ${tok} is a mixed color on an edge; an edge takes a --kb-glass-* color whole: --kb-glass-edge-lo where the mix was under 25%, --kb-glass-edge-hi where it was more, --kb-glass-edge-warm at a pane's foot, or the color it meant whole (the neon, Salty, gold, a class's) where it marks a state${tail}`, prop);
+    } else if (SYSTEM_COLORS.has(tok.toLowerCase()) && !inForced) {
+      fault('edge-color', line, tok, `${prop}: ${tok} is a system color outside forced-colors; an edge takes a --kb-glass-* color whole${tail}`, prop);
+    }
+  };
+
+  /* A box-shadow's or text-shadow's layers, a layer that is a screen's own property followed one step. */
+  const layersOf = (value, line, depth = 0) => splitTop(value.replace(/!\s*important/i, ''), ',').flatMap((layer) => {
+    const local = depth === 0 ? localOf(layer) : null;
+    return local && local.decls.length ? local.decls.flatMap((d2) => layersOf(d2.value, d2.line, 1)) : [{ layer, line }];
+  });
+  const shadowFaults = (d, inForced) => {
+    for (const { layer, line } of layersOf(d.value, d.line)) {
+      const toks = splitTop(layer, ' ').filter((t) => t.toLowerCase() !== 'inset');
+      const lengths = toks.filter(isLength);
+      const colors = toks.filter((t) => !isLength(t));
+      /* The blur is the third slot, read by position: a var() or calc() there is a possible blur unless it is a literal zero. A lone var() after two offsets is the color (`2px 2px var(--c)`), so a var() blurs only where something follows it. A color written first is stepped over. */
+      const colorFirst = toks.length > 0 && !isLength(toks[0]) && !/^var\(/i.test(toks[0]);
+      const lead = colorFirst ? toks.slice(1) : toks;
+      const slot = lead[2];
+      const blurred = slot !== undefined && !isZero(slot) && (isLength(slot) || (/^var\(/i.test(slot) && (colorFirst || lead.length >= 4)));
+      if (blurred) {
+        if (!isLight) fault('bloom', line, layer, `${d.prop}: ${layer} is a blurred shadow, a glow; ${BLOOM_USE}`, d.prop);
+        continue;
+      }
+      /* A ring (0 0 0 <width> <color>, inset or not) is an edge: its weight and its color are held. */
+      if (d.prop === 'box-shadow' && lengths.length >= 3 && lengths.slice(0, 3).every(isZero)) {
+        if (lengths[3] !== undefined) widthFault(lengths[3], line, d.prop);
+        for (const c of colors) colorFault(c, line, d.prop, inForced);
+      }
+    }
+  };
+  const filterFaults = (d) => {
+    /* A filter or a backdrop-filter that is a screen's own property is read through it, one step. */
+    const values = [{ value: d.value, line: d.line }];
+    const local = localOf(d.value.replace(/!\s*important/i, '').trim());
+    if (local) for (const d2 of local.decls) values.push({ value: d2.value, line: d2.line });
+    for (const { value, line } of values) {
+      const v = value.replace(/!\s*important/i, '').trim();
+      if (d.prop === 'filter') {
+        for (const name of ['drop-shadow', 'blur']) for (const c of callsOf(v, name)) fault('bloom', line, c.text, `filter: ${c.text} is a ${name === 'blur' ? 'blur' : 'glow'}; ${BLOOM_USE}`, d.prop);
+      } else if (v.toLowerCase() !== 'none' && !localOf(v)) {
+        fault('bloom', line, v, `${d.prop}: ${v} blurs what is behind it; the air's blur is a pane's face (a Pane), a scrim's is .kb-glass-scrim, and nothing else draws one: use a Pane, .kb-glass-scrim or none`, d.prop);
+      }
+    }
+  };
+
+  for (const d of decls) {
+    if (!inGlass(d.line)) continue;
+    const prop = d.prop;
+    const inForced = forced.some(([a, b]) => d.at >= a && d.at < b);
+    /* A strength: anywhere in a value, a custom property's included. */
+    strengthFaults(d.value, d.line, prop);
+    /* The fills. */
+    if (!(file === FILL_HOME && selectorsOf(bare, d.block).some((sel) => RETIRING.test(sel)))) {
+      for (const m of d.value.matchAll(/var\(\s*(--kb-glass-(?:panel-soft|panel-strong|panel|sheet))\s*[,)]/g)) fault('fills', d.line, `var(${m[1]})`, `${prop}: var(${m[1]}) is a fill the glass retires; ${FILL_WHY[m[1]]}`, prop);
+    }
+    if (prop.startsWith('--')) continue;
+    if (!isLight) {
+      if (prop === 'filter' || prop === 'backdrop-filter' || prop === '-webkit-backdrop-filter') filterFaults(d);
+    }
+    if (prop === 'box-shadow' || prop === 'text-shadow') shadowFaults(d, inForced);
+    const edge = EDGE_PROP.exec(prop);
+    if (edge) {
+      const tokens = splitTop(d.value.replace(/!\s*important/i, ''), ' ');
+      if (prop.startsWith('outline') && !edge[1] && tokens.some((t) => /^var\(\s*--kb-glass-focus\s*\)$/.test(t))) continue;
+      for (const t of tokens) {
+        /* A screen's own property in a shorthand is a width when what it is set to is one. */
+        const local = localOf(t);
+        const isWidth = isLength(t) || (local !== null && local.decls.length > 0 && local.decls.every((d2) => splitTop(d2.value, ' ').every(isLength)));
+        const kind = edge[1] ?? (isWidth ? 'width' : BORDER_STYLE.has(t.toLowerCase()) ? 'style' : 'color');
+        if (kind === 'width') widthFault(t, d.line, prop);
+        else if (kind === 'color') colorFault(t, d.line, prop, inForced);
+      }
+    }
+  }
+  /* A selector naming a class the glass retires, in a glass section. */
+  for (const m of bare.matchAll(new RegExp(RETIRING.source, 'g'))) {
+    const line = lineAt(m.index);
+    if (!inGlass(line) || file === FILL_HOME) continue;
+    const rest = bare.slice(m.index);
+    const stop = rest.search(/[{};]/);
+    if (stop < 0 || rest[stop] !== '{') continue;
+    fault('fills', line, m[0], `a selector names ${m[0]}, a class the glass retires; use a Pane (kind="pane" on the air, solid over anything else) with the same cut`, 'selector');
+  }
+  return out;
+}
+
+/** The style keys whose string is a shadow or a filter: a script's blur is as much a glow as a stylesheet's. */
+const SHADOW_KEY = /^(?:boxShadow|textShadow|filter|backdropFilter)$/;
+
 /**
  * The faults of the lists themselves (see OBJECTS and COMPUTED), given the files read.
  * @param {typeof COMPUTED} [computed]
+ * @param {{ light: Readonly<Record<string, string>>, pending: ReadonlyArray<string>, faultCount: (path: string) => number }} [look] LIGHT and LOOK_PENDING as given, and how many faults of the look a path holds
  */
-function listFaults(files, objects, whole, names, computed = []) {
+function listFaults(files, objects, whole, names, computed = [], look = { light: {}, pending: [], faultCount: () => 1 }, scriptSkip = {}) {
   const out = [];
   const fault = (file, why) => out.push({ file, line: 1, literal: file, why, tier: true });
+  if (whole) {
+    for (const p of Object.keys(look.light)) if (!(p in files)) fault(p, `LIGHT names ${p}, which is no tracked file under engine/ui/; a path in LIGHT is a stylesheet where the light is drawn, so remove it or correct it`);
+    for (const p of look.pending) {
+      if (!(p in files)) fault(p, `LOOK_PENDING names ${p}, which is no tracked file under engine/ui/; remove it or correct it`);
+      else if (!look.faultCount(p)) fault(p, `LOOK_PENDING names ${p}, which has no fault left in the look's tiers; a converted file is read like the rest, so remove it from the list`);
+    }
+  }
+  if (whole) for (const p of Object.keys(scriptSkip)) if (!(p in files)) fault(p, `SCRIPT_SKIP names ${p}, which is no tracked file under engine/ui/; a path in SCRIPT_SKIP is a script scriptFaults does not read, so remove it or correct it`);
   for (const p of Object.keys(objects)) {
     if (!(p in files) && whole) fault(p, `OBJECTS names ${p}, which is no tracked file under engine/ui/; a path in OBJECTS is a stylesheet the check reads, so remove it or correct it`);
   }
@@ -798,6 +1157,18 @@ function scriptFaults(file, text, names = treeGlassNames()) {
     if (ts.isJsxAttribute(p)) return objectOnly ? null : p.name.getText(source);
     return null;
   };
+  /** The key of `<expr>.style.<key> = <node>` (a dot or a quoted bracket), looking through parentheses and a cast, or null. */
+  const styleKeyOf = (node) => {
+    let n = node;
+    while (n.parent && (ts.isParenthesizedExpression(n.parent) || ts.isAsExpression(n.parent) || ts.isSatisfiesExpression(n.parent))) n = n.parent;
+    const p = n.parent;
+    if (!p || !ts.isBinaryExpression(p) || p.operatorToken.kind !== ts.SyntaxKind.EqualsToken || p.right !== n) return null;
+    const l = p.left;
+    const isStyle = (e) => (ts.isPropertyAccessExpression(e) && e.name.text === 'style') || (ts.isElementAccessExpression(e) && ts.isStringLiteralLike(e.argumentExpression) && e.argumentExpression.text === 'style');
+    if (ts.isPropertyAccessExpression(l)) return isStyle(l.expression) ? l.name.text : null;
+    if (ts.isElementAccessExpression(l) && ts.isStringLiteralLike(l.argumentExpression)) return isStyle(l.expression) ? l.argumentExpression.text : null;
+    return null;
+  };
   const visit = (node) => {
     let s = null;
     if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) s = node.text;
@@ -831,6 +1202,25 @@ function scriptFaults(file, text, names = treeGlassNames()) {
         if (!ts.isNumericLiteral(node)) for (const arg of skewArgs(node.text)) report('skew', arg);
       }
     }
+    /* The look's bloom, in a script: a string given to a shadow or a filter key of an object literal, or assigned to `<expr>.style.<key>`, is a glow unless it is `none`. */
+    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateExpression(node)) {
+      const shadowKey = (keyOf(node, true) ?? styleKeyOf(node))?.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+      if (shadowKey && SHADOW_KEY.test(shadowKey)) {
+        let shown = s !== null && !ts.isTemplateExpression(node) && s.trim().toLowerCase() !== 'none' ? s.trim() : null;
+        if (ts.isTemplateExpression(node)) {
+          /* A template's substitutions are unknown: it is judged only where its literal parts alone show a blur, and a template of blanks is skipped. */
+          const marked = [node.head.text, ...node.templateSpans.flatMap((t) => ['\u0001', t.literal.text])].join('');
+          if (marked.replace(/\u0001/g, '').trim() !== '') {
+            const showsBlur = /\b(?:blur|drop-shadow)\(/i.test(marked) || (/Shadow$/.test(shadowKey) && splitTop(marked, ',').some((layer) => {
+              const t = splitTop(layer, ' ').filter((w) => w.toLowerCase() !== 'inset')[2];
+              return t !== undefined && (t.includes('\u0001') || (isLength(t) && !isZero(t)));
+            }));
+            if (showsBlur) shown = marked.replace(/\u0001/g, '${…}').trim();
+          }
+        }
+        if (shown !== null) out.push({ file, line: lineOf(node), literal: shown, why: `${shadowKey} is given ${JSON.stringify(shown)}, a shadow or a filter; ${BLOOM_USE}; a style object's value is none`, prop: shadowKey, tier: true, look: 'bloom' });
+      }
+    }
     if (s !== null) {
       const key = keyOf(node);
       let literal = null;
@@ -853,12 +1243,20 @@ function scriptFaults(file, text, names = treeGlassNames()) {
 /**
  * Every literal in a set of files, as `{ file, line, literal, why }`; [] is clean.
  * @param {Record<string, string>} files repository path to text
- * @param {{ objects?: Record<string, string>, computed?: typeof COMPUTED, whole?: boolean }} [lists] the OBJECTS and COMPUTED lists (the real ones
- *   by default); `whole` (true unless a caller says false, for a partial set of files) means the files are the whole tree, so a listed path that is not among them fails
+ * @param {{ objects?: Record<string, string>, computed?: typeof COMPUTED, light?: typeof LIGHT, lookPending?: typeof LOOK_PENDING, scriptSkip?: typeof SCRIPT_SKIP, whole?: boolean }} [lists] the OBJECTS, COMPUTED, LIGHT and LOOK_PENDING lists (the real ones
+ *   by default; a caller that names `objects` and not the other two has none of them); `whole` (true unless a caller says false, for a partial set of files) means the files are the whole tree, so a listed path that is not among them fails
  */
 export function tokenFaults(files, lists = {}) {
   const objects = lists.objects ?? OBJECTS;
   const computed = lists.computed ?? COMPUTED;
+  /* A caller that names its own OBJECTS is a self-test over a made-up tree: it gets no LIGHT or LOOK_PENDING it did not name. */
+  const real = lists.objects === undefined;
+  const light = lists.light ?? (real ? LIGHT : {});
+  const pending = lists.lookPending ?? (real ? LOOK_PENDING : []);
+  /* A skip is by exact name, so it holds in a made-up tree too. */
+  const scriptSkip = lists.scriptSkip ?? SCRIPT_SKIP;
+  /* but its list is checked for a gone path only where the tree is the real one or the caller names the list. */
+  const skipChecked = lists.scriptSkip ?? (real ? SCRIPT_SKIP : {});
   const out = [];
   /* The board's names come from engine/ui/tokens.css: from the files given when it is among them, else from the tree. */
   const board = boardNames(files['engine/ui/tokens.css'] ?? fs.readFileSync(path.join(repoRoot, 'engine/ui/tokens.css'), 'utf8'));
@@ -869,8 +1267,10 @@ export function tokenFaults(files, lists = {}) {
     if (file.endsWith('.css')) {
       out.push(...cssFaults(file, text), ...worldFaults(file, text, board));
       if (!(file in objects)) out.push(...tierFaults(file, text, names, computed.filter((e) => e.file === file)), ...faceFaults(file, text, roles));
+      /* The look's tiers: every stylesheet but a drawn object and one still pending, which is read only to say it still has something to convert. */
+      if (!(file in objects) && !pending.includes(file)) out.push(...lookFaults(file, text, light));
     } else {
-      out.push(...scriptFaults(file, text, names).filter((f) => !f.tier || !(file in objects)));
+      if (!(file in scriptSkip)) out.push(...scriptFaults(file, text, names).filter((f) => (!f.tier || !(file in objects)) && !(f.look && pending.includes(file))));
       if (!(file in objects) && !FACE_HOME.test(file)) {
         const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
         /* Strings and templates only, so a comment that mentions a token is never read (nor is JSX text, which no style reads). A template's fault is on the line it starts. */
@@ -883,7 +1283,7 @@ export function tokenFaults(files, lists = {}) {
       }
     }
   }
-  out.push(...listFaults(files, objects, lists.whole ?? true, names, computed));
+  out.push(...listFaults(files, objects, lists.whole ?? true, names, computed, { light, pending, faultCount: (p) => (p in objects ? 0 : p.endsWith('.css') ? lookFaults(p, files[p], light).length : scriptFaults(p, files[p], names).filter((f) => f.look).length) }, skipChecked));
   return out;
 }
 

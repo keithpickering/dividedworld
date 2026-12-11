@@ -58,7 +58,7 @@
   letter-spacing: var(--kb-glass-tracking-label);
   text-transform: uppercase;
   color: var(--kb-glass-neon-text);
-  border-bottom: 1px solid color-mix(in srgb, var(--kb-glass-pale) 55%, transparent);
+  border-bottom: var(--kb-glass-line-edge) solid var(--kb-glass-edge-hi);
 }
 
 .kb-rankings-table tbody > tr > * {
@@ -68,7 +68,7 @@
   font-weight: var(--kb-glass-weight-quiet);
   line-height: var(--kb-glass-leading-open);
   color: var(--kb-row-ink, var(--kb-glass-text-2));
-  border-bottom: 1px solid var(--kb-row-rule, color-mix(in srgb, var(--kb-glass-text) 20%, transparent));
+  border-bottom: var(--kb-glass-line-edge) solid var(--kb-row-rule, var(--kb-glass-edge-lo));
 }
 
 .kb-rankings-table th.kb-rankings-place,
@@ -94,7 +94,7 @@
 
 .kb-rankings-name a {
   color: inherit;
-  text-decoration-color: var(--kb-row-ink, color-mix(in srgb, var(--kb-glass-pale) 60%, transparent));
+  text-decoration-color: var(--kb-row-ink, color-mix(in srgb, var(--kb-glass-pale) var(--kb-glass-strength-strong), transparent));
   text-underline-offset: 4px;
 }
 
@@ -200,7 +200,6 @@
   inset: 12px 40px -4px;
   z-index: -2;
   background: var(--kb-row-bloom);
-  filter: var(--kb-row-lit) blur(22px);
 }
 
 /* The link's own fill and bloom (parts.css) are the row's now: none is drawn on the name. */
@@ -249,14 +248,14 @@
 
 /* A class Tag filled in its class's colors is ringed in the dark ink on a lit row, so it stands off the cyan. */
 .kb-rankings-table .kb-glass-tag[data-kb-tone='class']:not(.kb-rankings-revealed) {
-  box-shadow: 0 0 0 1.5px var(--kb-row-tag, transparent);
+  box-shadow: 0 0 0 var(--kb-glass-line-frame) var(--kb-row-tag, transparent);
 }
 
 /* A public reveal: the class's fill as the tag's edge, the word in the glass's text, so it reads as said, not as known; the dark ink and edge on a lit row. */
 .kb-glass-tag.kb-rankings-revealed[data-kb-tone='class'] {
   padding-inline: calc(var(--kb-glass-space-s) - 1px);
   background: transparent;
-  border-width: 1.5px;
+  border-width: var(--kb-glass-line-frame);
   border-style: solid;
   border-color: var(--kb-row-tag, var(--kb-tag-fill));
   color: var(--kb-row-ink, var(--kb-glass-text));
@@ -319,7 +318,7 @@
 }
 
 .kb-rankings-pages .kb-pager-here {
-  border: 1.5px solid color-mix(in srgb, var(--kb-glass-pale) 70%, transparent);
+  border: var(--kb-glass-line-frame) solid var(--kb-glass-pale);
 }
 
 /* ---- the Phone board's layout ---- */
@@ -376,7 +375,7 @@
     '. cls cls';
   column-gap: var(--kb-glass-space-xs);
   padding: var(--kb-glass-space-s) 0;
-  border-bottom: 1px solid var(--kb-row-rule, color-mix(in srgb, var(--kb-glass-text) 20%, transparent));
+  border-bottom: var(--kb-glass-line-edge) solid var(--kb-row-rule, var(--kb-glass-edge-lo));
 }
 
 :where(:root[data-kb-layout='phone']) .kb-rankings-table tbody tr[data-kb-own] > .kb-rankings-place {
@@ -459,7 +458,7 @@
 
 /* The row of the character a link opened the table at. */
 .kb-rankings-table tr[data-kb-highlight] > * {
-  background: color-mix(in srgb, var(--kb-glass-neon) 14%, transparent);
+  background: color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-soft), transparent);
 }
 
 /* Beyond color: a band of the pale along the linked row's left edge, with a hidden phrase for a screen reader. Inset, so it never shifts the table, and the first cell is padded to clear it so the band never covers the place numeral. */
