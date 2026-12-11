@@ -536,6 +536,21 @@ describe('a control at rest and lit', () => {
     expect(declsOf(css, LIT_ANY_HOVER)['--kb-glass-lit-ink']).toBe('var(--kb-glass-ink-neon)');
   });
 
+  /* Forced colors paints the lit fill as Highlight, so the ink handed down must be HighlightText, or an opted-in descendant keeps the neon ink on Highlight. */
+  test('under forced colors a lit element hands HighlightText down as --kb-glass-lit-ink, for the keys, the pointer and a Choice face', () => {
+    const forced = FORCED.join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const sel of ['.kb-glass-lit:is(:focus-visible, :active)', '.kb-glass-choice input:focus-visible + .kb-glass-lit', '.kb-glass-lit:is(:hover)']) {
+      expect(declsOf(forced, sel)['--kb-glass-lit-ink'], sel).toBe('HighlightText');
+    }
+  });
+
+  /* A tone's lit ink is the tone's, so the descendants that read the lit ink take it too. */
+  test('a ready or salty lit element hands its tone ink down as --kb-glass-lit-ink, with the keys and with the pointer', () => {
+    const TONED = ":is([data-kb-tone='ready'], [data-kb-tone='salty'])";
+    expect(declsOf(css, `.kb-glass-lit${TONED}:is(:focus-visible, :active)`)['--kb-glass-lit-ink']).toBe('var(--kb-tone-ink)');
+    expect(declsOf(css, `.kb-glass-lit${TONED}:is(:hover)`)['--kb-glass-lit-ink']).toBe('var(--kb-tone-ink)');
+  });
+
   /* A Choice's key focus is on its hidden input, so the lit state the keys give a face is written for the face beside the focused input (Choice.tsx). */
   test('a Choice face is lit under the keys by the input that holds the focus, in every key the lit state is drawn in', () => {
     const FOCUS = '.kb-glass-choice input:focus-visible + .kb-glass-lit';

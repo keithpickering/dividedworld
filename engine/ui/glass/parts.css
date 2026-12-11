@@ -473,11 +473,13 @@
 .kb-glass-button:is([data-kb-tone='ready'], [data-kb-tone='salty']):where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:focus-visible, :active),
 .kb-glass-lit:is([data-kb-tone='ready'], [data-kb-tone='salty']):is(:focus-visible, :active) {
   color: var(--kb-tone-ink);
+  --kb-glass-lit-ink: var(--kb-tone-ink);
 }
 @media (hover: hover) {
   .kb-glass-button:is([data-kb-tone='ready'], [data-kb-tone='salty']):where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:hover),
   .kb-glass-lit:is([data-kb-tone='ready'], [data-kb-tone='salty']):is(:hover) {
     color: var(--kb-tone-ink);
+    --kb-glass-lit-ink: var(--kb-tone-ink);
   }
 }
 
@@ -573,12 +575,14 @@
   .kb-glass-choice input:focus-visible + .kb-glass-lit {
     background: Highlight !important;
     color: HighlightText !important;
+    --kb-glass-lit-ink: HighlightText;
   }
   @media (hover: hover) {
     .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:hover),
     .kb-glass-lit:is(:hover) {
       background: Highlight !important;
       color: HighlightText !important;
+      --kb-glass-lit-ink: HighlightText;
     }
   }
 

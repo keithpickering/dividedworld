@@ -801,7 +801,7 @@
 
 /* Only on the Turn, whose surface draws a class's large text on its smoke. */
 .kb-class-name[data-kb-large] {
-  color: var(--kb-class-large);
+  color: var(--kb-glass-lit-ink, var(--kb-class-large));
 }
 
 .kb-class-now {

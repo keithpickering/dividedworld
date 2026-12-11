@@ -160,6 +160,12 @@ describe('the Turn, on the glass parts', () => {
     expect(/\.kb-class-card[^{]*:(hover|active)/u.test(css)).toBe(false);
   });
 
+  test('the large class name on a lit card takes the lit ink, as its siblings do', () => {
+    const css = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'characters.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const rule = /\.kb-class-name\[data-kb-large\]\s*\{([^}]*)\}/u.exec(css);
+    expect(rule?.[1]).toMatch(/color:\s*var\(--kb-glass-lit-ink,\s*var\(--kb-class-large\)\)/u);
+  });
+
   test('the carousel\'s arrows are GlassButtons', async () => {
     vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('kb-class-grid') ? 5000 : 0; });
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('kb-class-grid') ? 500 : 0; });
