@@ -77,7 +77,8 @@ describe('a cued mark', () => {
     expect(mark).toHaveAccessibleName(expect.not.stringContaining(WORDS.k1));
     expect(mark).toHaveAttribute('data-kb-cued', '');
     const root = words.closest('[data-kb-cue]')!;
-    expect(mark.nextElementSibling, 'the cue is the next stop after its mark').toBe(root);
+    expect(mark.nextElementSibling, 'the cue (in its slot, which has no box) is the next stop after its mark').toBe(root.parentElement);
+    expect(root.parentElement).toHaveAttribute('data-kb-cue-slot');
     expect(root.closest('header.kb-act-meta')).not.toBeNull();
     expect(root.closest('[role="note"], [role="status"], [role="alert"], [aria-live]')).toBeNull();
     expect(within(root as HTMLElement).getByRole('button', { name: 'Close tip' })).toBeInTheDocument();
@@ -194,6 +195,37 @@ describe('closing and following', () => {
     await showing(WORDS.k2);
     expect(close).toHaveBeenCalledTimes(1);
     await waitFor(async () => expect((await w.fake.preferences()).cuesClosed).toEqual(['k1']));
+  });
+
+  test('✕ by the keyboard on a cue whose mark is inert (under a shut cover) sends focus to the cover\'s own control, else to the post\'s row, never to the page', async () => {
+    const w = world();
+    w.play('k1', w.second); w.play('k2', w.third);
+    open(w);
+    const mark = await markOf(2, /^Card 1, 1 play/u);
+    const markThree = await markOf(3, /^Card 2, 1 play/u);
+    await waitFor(() => expect(view.watched()).toHaveLength(2));
+    /* The inert mark takes no focus: jsdom does not know `inert`, so the mark says so itself. */
+    mark.focus = () => {};
+    markThree.focus = () => {};
+    const grid = mark.closest<HTMLElement>('[data-kb-post-row]')!;
+    view.show();
+    await showing(WORDS.k1);
+    const close = screen.getByRole('button', { name: 'Close tip' });
+    close.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(cueOf(WORDS.k1)).toBeNull();
+    expect(grid).toHaveFocus();
+    expect(grid).toHaveAttribute('tabindex', '-1');
+    /* The next cue's mark is under a cover that has a control of its own. */
+    const cover = document.createElement('div');
+    cover.className = 'kb-row-cover';
+    const control = document.createElement('button');
+    cover.append(control);
+    markThree.closest('[data-kb-post-row]')!.append(cover);
+    await showing(WORDS.k2);
+    screen.getByRole('button', { name: 'Close tip' }).focus();
+    await userEvent.keyboard('{Enter}');
+    expect(control).toHaveFocus();
   });
 
   test('a write that fails leaves it hidden for the page, and the account as it was', async () => {

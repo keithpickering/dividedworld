@@ -219,7 +219,7 @@
  * mark (the strip is as tall as the tile). Where the row's own text would lie under it, it stands above the mark with its tail down (data-kb-side="above"),
  * centered on the mark as far as the window lets it (`--kb-cue-tail` keeps the tail on the mark where it cannot be).
  */
-.kb-marks > .kb-cue {
+.kb-marks > [data-kb-cue-slot] > .kb-cue {
   position: absolute;
   top: 50%;
   right: var(--kb-cue-x, 8px);
@@ -227,7 +227,7 @@
   translate: 0 -50%;
 }
 
-.kb-marks > .kb-cue[data-kb-side='above'] {
+.kb-marks > [data-kb-cue-slot] > .kb-cue[data-kb-side='above'] {
   top: auto;
   bottom: calc(100% + 10px);
   translate: none;

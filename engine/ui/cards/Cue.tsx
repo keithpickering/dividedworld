@@ -25,22 +25,23 @@ export interface CueProps {
   readonly onClose: () => void;
   /** Which way the tail points: right at a mark beside the cue (the default), or down at one below it. */
   readonly side?: 'left' | 'above';
-  /** The mark is under an effect's cover, so the cue stands over the cover with no tail: the line to a mark that cannot be seen would point at the cover. */
-  readonly covered?: boolean;
+  /** The mark is under an effect's cover, so the cue stands over the cover with no tail: the line to a mark that cannot be seen would point at the cover. Drawn as `data-kb-over`, not `data-kb-covered`, which is the engine's for words an effect covers. */
+  readonly over?: boolean;
   /** The cue's box, for the mark that places it (`PlacedCue`). */
   readonly boxRef?: Ref<HTMLDivElement>;
   /** Its place in the strip: custom properties the stylesheet reads (marks.css). */
   readonly style?: CSSProperties;
 }
 
-export function Cue({ id, words, gesture, onClose, side = 'left', covered = false, boxRef, style }: CueProps): JSX.Element {
+export function Cue({ id, words, gesture, onClose, side = 'left', over = false, boxRef, style }: CueProps): JSX.Element {
   return (
-    <div className="kb-cue" data-kb-cue="" data-kb-side={side} data-kb-covered={covered ? '' : undefined} ref={boxRef} style={style}>
+    <div className="kb-cue" data-kb-cue="" data-kb-side={side} data-kb-over={over ? '' : undefined} ref={boxRef} style={style}>
       <Gesture gesture={gesture} />
       <span id={id} className="kb-cue-words">{words}</span>
       <span className="kb-cue-rule" aria-hidden="true" />
-      <button type="button" className="kb-cue-close" aria-label="Close tip" onClick={onClose}><span aria-hidden="true">✕</span></button>
-      {!covered && <span className="kb-cue-tail" aria-hidden="true" />}
+      {/* Over a cover the mark is inert and its own description is never read, so the ✕ carries the words. */}
+      <button type="button" className="kb-cue-close" aria-label="Close tip" aria-describedby={over ? id : undefined} onClick={onClose}><span aria-hidden="true">✕</span></button>
+      {!over && <span className="kb-cue-tail" aria-hidden="true" />}
     </div>
   );
 }
@@ -120,7 +121,17 @@ export function useCue(card: string, cue: CardUi['cue'], el: RefObject<HTMLEleme
   const showing = useSyncExternalStore(subscribe, () => live && page.store.showing() === id, () => false);
   const close = useCallback(() => {
     /* The cue goes with the press, so focus goes back to the mark it hangs beside. */
-    el.current?.focus();
+    const mark = el.current;
+    mark?.focus();
+    /* A mark under a shut cover is inert and takes none: focus goes to the cover's own control, else to the post's row, so it does not fall to the page. */
+    if (mark && document.activeElement !== mark) {
+      const row = mark.closest<HTMLElement>('[data-kb-post-row]');
+      const target = row?.querySelector<HTMLElement>(':scope > .kb-row-cover :is(button, a[href], [tabindex]:not([tabindex="-1"]))') ?? row;
+      if (target) {
+        if (!target.matches('button, a[href], [tabindex]')) target.tabIndex = -1;
+        target.focus();
+      }
+    }
     page.close(card);
   }, [page, card, el]);
   const hide = useCallback(() => { page.hide(card); }, [page, card]);
@@ -132,22 +143,23 @@ const GAP = 8;
 const EDGE = 8;
 
 /**
- * Whether an effect's cover paints over the mark: the topmost thing at the mark's center is neither the mark (or a thing in it), nor the cue, nor an ancestor of the
- * mark. The test is made on the page's own paint, so it names no card and knows no cover's way of drawing: a cover, a fill layer, an effect that reaches the date row
- * all answer alike. An ancestor is no cover: where the mark is inert (the engine makes a row's cells inert under a shut cover) the hit test passes through it to what lies
- * under it. A mark outside the window has nothing at its center, and a bare DOM has no `elementFromPoint`: neither is covered.
+ * Whether an effect's cover paints over the mark: the topmost thing at the mark's center is in the post's own row (`host`), and is neither the mark (or a thing in it), nor
+ * the cue, nor an ancestor of the mark. The test is made on the page's own paint, so it names no card and knows no cover's way of drawing: a cover, a fill layer, an
+ * effect that reaches the date row all answer alike. Page chrome (a sticky masthead, a toast, a popover) is outside the row and is never a cover. An ancestor is no cover:
+ * where the mark is inert (the engine makes a row's cells inert under a shut cover) the hit test passes through it to what lies under it. A mark outside the window has
+ * nothing at its center, and a bare DOM has no `elementFromPoint`: neither is covered.
  */
-function coveredAt(mark: HTMLElement, cue: HTMLElement): boolean {
+function coveredAt(host: HTMLElement, mark: HTMLElement, cue: HTMLElement): boolean {
   if (typeof document.elementFromPoint !== 'function') return false;
   const r = mark.getBoundingClientRect();
   const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-  return top !== null && !mark.contains(top) && !cue.contains(top) && !top.contains(mark);
+  return top !== null && host.contains(top) && !mark.contains(top) && !cue.contains(top) && !top.contains(mark);
 }
 
-/** One level over the row's topmost child: a cover or a layer of any rank stands under the cue. */
-function over(host: HTMLElement, cue: HTMLElement): number {
+/** One level over the row's topmost child (the cue's own slot left out): a cover or a layer of any rank stands under the cue. */
+function over(host: HTMLElement, slot: HTMLElement): number {
   let z = 0;
-  for (const child of host.children) if (child !== cue) z = Math.max(z, Number.parseInt(getComputedStyle(child).zIndex, 10) || 0);
+  for (const child of host.children) if (child !== slot) z = Math.max(z, Number.parseInt(getComputedStyle(child).zIndex, 10) || 0);
   return z + 1;
 }
 
@@ -155,8 +167,8 @@ interface Place {
   readonly side: 'left' | 'above';
   readonly x: number;
   readonly tail: number | null;
-  /** Under a cover: the post's row, which then holds the cue (a shut cover makes the row's cells inert, and its own level is over the cell's), and the cue's place in it. */
-  readonly covered: boolean;
+  /** Under a cover: the post's row, which then holds the cue, and the cue's place in it. */
+  readonly over: boolean;
   readonly host: HTMLElement | null;
   readonly at: { readonly left: number; readonly top: number; readonly z: number } | null;
 }
@@ -166,22 +178,34 @@ interface Place {
  * the row's own text would lie under it (the date), or the post's left edge would cut it. Measured here, from the row, and only when the cue is laid out:
  * the strip is out of the page's flow, so the measure is the whole of its place, and nothing around it moves. Never on a post's words.
  *
- * A mark an effect covers stays under it, as the effect draws it; the cue alone is drawn over the cover (data-kb-covered, no tail), where it would stand if the mark showed.
- * It is then a child of the post's row, placed from the row's corner (`--kb-cue-left`, `--kb-cue-top`), since the strip is under the cover and, under a shut one, inert: the
- * ✕ must take a press from the first frame. It is looked at again on a resize, on a change of the row's children (a cover or a layer comes or goes) and on a scroll
- * (a mark that was out of the window has no paint to test until it is in it).
+ * A mark an effect covers stays under it, as the effect draws it; the cue alone is drawn over the cover (data-kb-over, no tail), where it would stand if the mark showed.
+ * The strip is under the cover and, under a shut cover, inert (its row's cells are), so the cue's ✕ would take no press there: the cue stands in the post's row then, placed from
+ * the row's corner (`--kb-cue-left`, `--kb-cue-top`, `--kb-cue-z`), right after the row's header so the Tab order is the strip's.
+ *
+ * The cue is drawn into one slot (`data-kb-cue-slot`, display: contents), a plain element this component makes and moves between the strip and the row, so the cue is
+ * the same element for its whole life: its entrance does not replay (it is also marked `data-kb-shown` once it has played, for a move after it) and focus on its ✕ is
+ * kept. It is looked at again on a resize, on a scroll (a mark that was out of the window has no paint to test until it is in it; one measure a frame) and on a change of
+ * the row's children, which are a cover or a layer coming or going or being raised in place (their style, class or inert).
  */
-export function PlacedCue({ mark, ...cue }: Omit<CueProps, 'side' | 'covered' | 'boxRef' | 'style'> & { readonly mark: RefObject<HTMLElement | null> }): JSX.Element {
+export function PlacedCue({ mark, ...cue }: Omit<CueProps, 'side' | 'over' | 'boxRef' | 'style'> & { readonly mark: RefObject<HTMLElement | null> }): JSX.Element {
   const box = useRef<HTMLDivElement>(null);
-  const [place, setPlace] = useState<Place>({ side: 'left', x: GAP, tail: null, covered: false, host: null, at: null });
-  /* The cue is a different element once it moves into the row, so the measure starts again on it. */
-  const inRow = place.covered && place.host !== null;
+  const [slot] = useState(() => { const el = document.createElement('div'); el.setAttribute('data-kb-cue-slot', ''); return el; });
+  const [place, setPlace] = useState<Place>({ side: 'left', x: GAP, tail: null, over: false, host: null, at: null });
   useLayoutEffect(() => {
     const el = box.current;
     const m = mark.current;
     const strip = m?.parentElement;
     const row = strip?.closest('header, .kb-fold-bar');
     if (!el || !strip || !m || !row) return;
+    strip.append(slot);
+    /* Where the slot stands: in the strip, or in the post's row (right after the row's header where the header is one of its children). Focus on a thing inside it survives the move. */
+    const seat = (host: HTMLElement | null) => {
+      const focused = slot.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
+      if (host === null) { if (slot.parentElement !== strip) strip.append(slot); }
+      else if (row.parentElement === host) { if (row.nextElementSibling !== slot) row.after(slot); }
+      else if (slot.parentElement !== host) host.append(slot);
+      if (focused && document.activeElement !== focused) focused.focus();
+    };
     const fit = () => {
       const w = el.offsetWidth;
       /* Nothing is laid out (a test's bare DOM): the place stands as it is. */
@@ -202,39 +226,57 @@ export function PlacedCue({ mark, ...cue }: Omit<CueProps, 'side' | 'covered' | 
       /* Centered over the mark, kept inside the window, with the tail still on the mark. */
       const centre = at.left + at.width / 2;
       const edge = Math.min(Math.max(centre - w / 2, EDGE), window.innerWidth - EDGE - w);
-      const covered = coveredAt(m, el);
-      const host = covered ? m.closest<HTMLElement>('[data-kb-post-row]') : null;
+      /* The post's own row first: what is topmost must be inside it to be a cover. */
+      const row0 = m.closest<HTMLElement>('[data-kb-post-row]');
+      const covered = row0 !== null && coveredAt(row0, m, el);
+      const host = covered ? row0 : null;
+      seat(host);
       const corner = host?.getBoundingClientRect();
       /* Absolute against the row's padding box. */
-      const from = (x: number, y: number) => (host && corner ? { left: Math.round((x - corner.left - host.clientLeft) * 100) / 100, top: Math.round((y - corner.top - host.clientTop) * 100) / 100, z: over(host, el) } : null);
+      const from = (x: number, y: number) => (host && corner ? { left: Math.round((x - corner.left - host.clientLeft) * 100) / 100, top: Math.round((y - corner.top - host.clientTop) * 100) / 100, z: over(host, slot) } : null);
       const next: Place = beside
-        ? { side: 'left', x: Math.round((end - at.left + GAP) * 100) / 100, tail: null, covered, host, at: from(left, at.top + at.height / 2 - el.offsetHeight / 2) }
-        : { side: 'above', x: Math.round((end - (edge + w)) * 100) / 100, tail: Math.round((Math.min(Math.max(centre - edge, 14), w - 14)) * 100) / 100, covered, host, at: from(edge, at.top - 10 - el.offsetHeight) };
-      setPlace((was) => (was.side === next.side && was.x === next.x && was.tail === next.tail && was.covered === next.covered && was.host === next.host && was.at?.left === next.at?.left && was.at?.top === next.at?.top && was.at?.z === next.at?.z ? was : next));
+        ? { side: 'left', x: Math.round((end - at.left + GAP) * 100) / 100, tail: null, over: covered, host, at: from(left, at.top + at.height / 2 - el.offsetHeight / 2) }
+        : { side: 'above', x: Math.round((end - (edge + w)) * 100) / 100, tail: Math.round((Math.min(Math.max(centre - edge, 14), w - 14)) * 100) / 100, over: covered, host, at: from(edge, at.top - 10 - el.offsetHeight) };
+      setPlace((was) => (was.side === next.side && was.x === next.x && was.tail === next.tail && was.over === next.over && was.host === next.host && was.at?.left === next.at?.left && was.at?.top === next.at?.top && was.at?.z === next.at?.z ? was : next));
     };
     fit();
     let frame = 0;
     const later = () => { if (frame === 0) frame = requestAnimationFrame(() => { frame = 0; fit(); }); };
+    /* The entrance has played: a later move of the slot does not play it again (cue.css). */
+    const played = (e: Event) => { if (e.target === el) el.dataset.kbShown = ''; };
+    el.addEventListener('animationend', played);
     window.addEventListener('resize', fit);
     window.addEventListener('scroll', later, { passive: true });
-    const stop = () => { window.removeEventListener('resize', fit); window.removeEventListener('scroll', later); if (frame !== 0) cancelAnimationFrame(frame); };
-    /* A cover or a fill layer coming or going is a child of the row gained or lost. */
+    /* A cover or a fill layer coming or going is a child of the row gained or lost; one raised in place changes its style, class or inert. */
     const post = m.closest('[data-kb-post-row]');
-    const change = typeof MutationObserver === 'undefined' || !post ? undefined : new MutationObserver(fit);
-    change?.observe(post!, { childList: true });
-    if (typeof ResizeObserver === 'undefined') return () => { change?.disconnect(); stop(); };
+    const change = typeof MutationObserver === 'undefined' || !post ? undefined : new MutationObserver(() => { watchRow(); later(); });
+    const watchRow = () => {
+      if (!change || !post) return;
+      change.disconnect();
+      change.observe(post, { childList: true });
+      for (const child of post.children) if (child !== slot) change.observe(child, { attributes: true, attributeFilter: ['style', 'class', 'inert'] });
+    };
+    watchRow();
+    const stop = () => {
+      el.removeEventListener('animationend', played);
+      window.removeEventListener('resize', fit);
+      window.removeEventListener('scroll', later);
+      if (frame !== 0) cancelAnimationFrame(frame);
+      change?.disconnect();
+      slot.remove();
+    };
+    if (typeof ResizeObserver === 'undefined') return stop;
     /* A mark gained or lost moves the strip's edge without resizing the cue, so the strip and the row are watched too. */
     const watch = new ResizeObserver(fit);
     watch.observe(el);
     watch.observe(strip);
     watch.observe(row);
-    return () => { watch.disconnect(); change?.disconnect(); stop(); };
-  }, [mark, inRow]);
+    return () => { watch.disconnect(); stop(); };
+  }, [mark, slot]);
   const style = {
     '--kb-cue-x': `${place.x}px`,
     ...(place.tail === null ? {} : { '--kb-cue-tail': `${place.tail}px` }),
-    ...(inRow && place.at ? { '--kb-cue-left': `${place.at.left}px`, '--kb-cue-top': `${place.at.top}px`, '--kb-cue-z': place.at.z } : {}),
+    ...(place.over && place.at ? { '--kb-cue-left': `${place.at.left}px`, '--kb-cue-top': `${place.at.top}px`, '--kb-cue-z': place.at.z } : {}),
   } as CSSProperties;
-  const drawn = <Cue {...cue} side={place.side} covered={place.covered} boxRef={box} style={style} />;
-  return inRow && place.host ? createPortal(drawn, place.host) : drawn;
+  return createPortal(<Cue {...cue} side={place.side} over={place.over} boxRef={box} style={style} />, slot);
 }

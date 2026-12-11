@@ -259,20 +259,24 @@
 
 /*
  * Over a cover (effect-cues plan, section 6). A cover that paints over the mark leaves it hidden as the effect draws it; the cue alone stands over the cover, where it would be
- * if the mark showed, with no tail (Cue.tsx draws none while covered). It is a child of the post's row then, placed from the row's corner by `--kb-cue-left` and `--kb-cue-top`,
- * at a level one over the row's topmost child (`--kb-cue-z`, measured by PlacedCue: a cover or a layer of any rank is under it), in the row's own stacking context. The row's cells are inert under a
- * shut cover, so it is not one of them (thread/cover.tsx): its ✕ takes presses from the first frame, as it does anywhere. It adds 0px to the row (it is absolute), and the
- * cover's own press and gesture work everywhere the cue is not.
+ * if the mark showed, with no tail (Cue.tsx draws none while it is over). The cue is drawn into a slot that has no box of its own (so the row's and the strip's rules for
+ * their children, such as `.kb-act-grid > *`, give it nothing), which Cue.tsx moves into the post's row then: the cue is placed from the row's corner by `--kb-cue-left` and
+ * `--kb-cue-top`, at a level one over the row's topmost child (`--kb-cue-z`, measured: a cover or a layer of any rank is under it), in the row's own stacking context. The row's
+ * cells are inert under a shut cover, so the slot is not one of them (thread/cover.tsx): its ✕ takes presses from the first frame. It adds 0px to the row (it is absolute),
+ * and the cover's own press and gesture work everywhere the cue is not.
  */
-[data-kb-post-row] > .kb-cue[data-kb-covered] {
+[data-kb-cue-slot] {
+  display: contents;
+}
+
+[data-kb-post-row] > [data-kb-cue-slot] > .kb-cue[data-kb-over] {
   position: absolute;
   left: var(--kb-cue-left, 0);
   top: var(--kb-cue-top, 0);
   z-index: var(--kb-cue-z, 1);
-  /* The row's rule that gives every cell the post's color (`.kb-act-grid > *`, thread.css) would paint the cue's panel in it. */
-  background: var(--kb-glass-field);
 }
 
-@media (forced-colors: active) {
-  [data-kb-post-row] > .kb-cue[data-kb-covered] { background: Canvas; }
+/* Once the entrance has played, a move of the cue (into the row or back) does not play it again. */
+:root .kb-cue[data-kb-shown][data-kb-side] {
+  animation-name: none;
 }

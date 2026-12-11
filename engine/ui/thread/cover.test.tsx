@@ -320,6 +320,21 @@ describe('a post that wears a card that covers the row', () => {
     expect(already.hasAttribute('inert')).toBe(true);
   });
 
+  test('the slot of a cue whose mark the cover hides is not made inert, though the cells around it are: its ✕ takes presses (cards/Cue.tsx)', async () => {
+    const w = world();
+    w.fake.seed.card(w.spritey, w.ids[1]!, 'cover-card');
+    w.fake.seed.card(w.spritey, w.ids[1]!, 'cover-card');
+    open(w);
+    const second = await screen.findByRole('article', { name: /^Post 2 by Pipewrench$/u });
+    const slot = document.createElement('div');
+    slot.setAttribute('data-kb-cue-slot', '');
+    const cell = document.createElement('div');
+    grid(second).append(slot, cell);
+    await userEvent.click(within(second).getByRole('button', { name: 'open the curtain' }));
+    expect(cell.hasAttribute('inert')).toBe(true);
+    expect(slot.hasAttribute('inert')).toBe(false);
+  });
+
   test('a covering card with no Cover never makes the post inert', async () => {
     const w = world();
     w.fake.seed.card(w.spritey, w.ids[1]!, 'bare');
