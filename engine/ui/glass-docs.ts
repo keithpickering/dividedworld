@@ -283,7 +283,7 @@ export interface TradingMine {
 /**
  * The Trading Post's document: its three parts, read side by side on every load (the Trading Post look design, section 4). `rows` and `next` are the first page of open offers, `mine` the reader's own (with how many
  * they hold open of the most one account may, which Post an offer reads), and `traded` and `tradedNext` the first page of Recently traded. A part whose read failed is null and the other two stand; the page says
- * so in that part alone. `tab` is what the address asked for (`?tab=mine`, `?tab=recent`, else Open): it picks a phone's part and moves a desktop's focus, and is no part of the load. No account, taker or pack id is in any of it.
+ * so in that part alone. `tab` is the address at load only (`?tab=mine`, `?tab=recent`, else Open); the page reads `useLocation` for the live one, which picks a phone's part and moves a desktop's focus, and it is no part of the load. No account, taker or pack id is in any of it.
  */
 export interface TradingDoc {
   readonly tab: TradingTab;

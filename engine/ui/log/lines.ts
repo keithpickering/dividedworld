@@ -1647,7 +1647,7 @@ const sayList = (xs: readonly string[]): string => (xs.length < 2 ? xs.join('') 
  * What an offer's items are called, from the instance's own names (a card's, a gear's, a pack kind's): `items` says what an offer gives or a taker gave ("12 Whoops! and 2 Starter Pack (Nov 2026)", a pack as
  * its kind's name and the month it was bought, never its id), and `wanted` says what it asks ("2 Whoops! and any 3 Sweet cards"). The log's lines and the admin page's list say them alike.
  */
-export function tradeWords({ instance, ui }: Pick<Words, 'instance' | 'ui'>): { readonly items: (xs: readonly TradeShown[] | null) => string; readonly wanted: (xs: readonly WantLine[] | null) => string } {
+export function tradeWords({ instance, ui }: Pick<Words, 'instance' | 'ui'>): { readonly items: (xs: readonly TradeShown[] | null) => string; readonly wanted: (xs: readonly WantLine[] | null) => string; readonly group: (l: WantLine) => string | null } {
   const item = (s: TradeShown): string => {
     if (s.item === 'pack') return `${s.n > 1 ? `${s.n} ` : ''}${ui.packs[s.kind]?.name ?? 'Sealed pack'} (${monthWords(s.month)})`;
     const name = (s.item === 'card' ? cardNameOf(instance, s.card) : instance.gear.find((g) => g.key === s.gear)?.name) ?? (s.item === 'card' ? 'a card' : 'a piece of gear');
@@ -1660,16 +1660,20 @@ export function tradeWords({ instance, ui }: Pick<Words, 'instance' | 'ui'>): { 
       const name = (e.item === 'card' ? cardNameOf(instance, e.card) : e.item === 'gear' ? instance.gear.find((g) => g.key === e.gear)?.name : ui.packs[e.kind]?.name) ?? (e.item === 'card' ? 'a card' : e.item === 'gear' ? 'a piece of gear' : 'a pack');
       return l.n > 1 ? `${l.n} ${name}` : name;
     }
-    const g = l.group;
+    return `any ${l.n} ${noun(l.group, l.n)}`;
+  };
+  /** A group's noun phrase without its count ("Sweet cards", "Rare pieces of gear"), or null for an exact line. */
+  const group = (l: WantLine): string | null => ('group' in l ? noun(l.group, l.n) : null);
+  function noun(g: Extract<WantLine, { group: unknown }>['group'], n: number): string {
     const traits = [
       ...(g.item === 'card' && g.alignment !== undefined ? [alignmentTag(g.alignment)] : []),
       ...(g.item === 'card' && g.play !== undefined ? [playWord(g.play, ui.copy.cardKinds)] : []),
       ...(g.item !== 'pack' && g.rarity !== undefined ? [rarityName(g.rarity)] : []),
       ...(g.item === 'pack' && g.kind !== undefined ? [ui.packs[g.kind]?.name ?? g.kind] : []),
     ];
-    return `any ${l.n} ${[...traits, kinds(g, l.n)].join(' ')}`;
-  };
-  return { items: (xs) => sayList((xs ?? []).map(item)), wanted: (xs) => sayList((xs ?? []).map(ask)) };
+    return [...traits, kinds(g, n)].join(' ');
+  }
+  return { items: (xs) => sayList((xs ?? []).map(item)), wanted: (xs) => sayList((xs ?? []).map(ask)), group };
 }
 
 /**

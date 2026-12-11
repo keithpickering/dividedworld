@@ -11,9 +11,8 @@
   /* The rail's width, the faces' widths and the rail row's columns: drawn objects sized against their own boxes. */
   --kb-trade-rail-w: 440px;
   --kb-trade-act-w: calc(var(--kb-glass-space-4xl) + var(--kb-glass-space-2xl) + var(--kb-glass-space-l));
-  /* No glass length is 44px, 34px or 22px: the swap mark's box, the rail's face and the rail's mark are the picture's measures (page-1440.jpg), and the rail's 440px likewise. */
+  /* No glass length is 44px, 22px or 440px: the swap mark's box, the rail's mark and the rail's width are the picture's measures (page-1440.jpg). The rail's face width is ART_WIDTH.rail (names.tsx), set on .kb-trading inline so there is one source. */
   --kb-trade-mark: 44px;
-  --kb-trade-rail-face: 34px;
   --kb-trade-rail-mark: 22px;
   --kb-trade-rail-top: calc(var(--kb-glass-menu-height, var(--kb-glass-measure-bar)) + var(--kb-glass-space-m));
   /* One column that may be narrower than its widest child: without minmax(0, ...) the track grows to a row's min-content and the page's content runs off the right edge. */
@@ -33,7 +32,7 @@
 .kb-trade-time { font-size: var(--kb-glass-type-label-size); }
 .kb-trade-failure, .kb-take-short { color: var(--kb-glass-salty-text); }
 
-/* The page: the list and the rail. The rail comes first in the order the keys read (Post an offer, then the panes) and stands to the list's right. */
+/* The page: the list and the rail. The rail is first in the DOM, as the phone draws it, so Post an offer is within reach before the list's 25 Takes; the grid stands it to the list's right. */
 .kb-trade-grid { display: grid; grid-template-columns: minmax(0, 1fr) var(--kb-trade-rail-w); gap: var(--kb-glass-space-xl); align-items: start; }
 .kb-trade-grid > .kb-trade-main { grid-column: 1; grid-row: 1; }
 .kb-trade-grid > .kb-trade-rail { grid-column: 2; grid-row: 1; }
@@ -106,10 +105,11 @@
 .kb-trade-art-pack { display: inline-block; }
 .kb-trade-art-group {
   --kb-any: var(--kb-glass-edge-hi);
-  border: var(--kb-glass-line-frame) dashed var(--kb-any); border-radius: var(--kb-glass-space-2xs);
+  border: var(--kb-glass-line-frame) dashed var(--kb-any); /* The glass has no radius token; the card's own corner is a few px, as the postcard's. */ border-radius: var(--kb-glass-space-2xs);
   /* ANY is lettered at 0.6 of the label role, so it fits the 52px face (the picture's 0.8rem); no glass step is that small. */
   font: var(--kb-glass-type-label); font-size: 0.6em; letter-spacing: var(--kb-glass-tracking-label); color: var(--kb-any);
 }
+/* Sweet is its fill token; Salty takes the text-grade one, which holds contrast as a line on the pane. */
 .kb-trade-art-group[data-kb-align='sweet'] { --kb-any: var(--kb-glass-sweet); }
 .kb-trade-art-group[data-kb-align='salty'] { --kb-any: var(--kb-glass-salty-text); }
 

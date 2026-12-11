@@ -15,7 +15,7 @@
  * The phone is one column: Post an offer, then a switch of three (a real tablist: Open, Yours with the count, Traded) over one part. `?tab=mine` and `?tab=recent` (an alert about the player's own offer opens `?tab=mine`) pick the switch's
  * part there; at the boards' width, where all three are on the screen, they move focus to that part's heading once the page has drawn. A part whose read failed says "That didn't load." in itself, with Try again, and the other two stand.
  */
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { type CSSProperties, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { fillOffer, type Item as TradeItem } from '../../rules/trades.ts';
 import { useKayfa } from '../context.tsx';
 import type { TradeCursor, TradedOffer, TradeOffer } from '../data/api.ts';
@@ -36,7 +36,7 @@ import { useLocation } from '../router.tsx';
 import { PageTitle } from '../title.ts';
 import { HandContext, useHand } from './hand.ts';
 import { RailSide, Side, shownLines, wantLines } from './Lines.tsx';
-import { useTradeNames, type TradeNames } from './names.tsx';
+import { ART_WIDTH, useTradeNames, type TradeNames } from './names.tsx';
 import { PostOffer } from './PostOffer.tsx';
 import { TakeOffer } from './TakeOffer.tsx';
 import './trading.css';
@@ -231,6 +231,12 @@ function TradingPage({ doc }: { readonly doc: TradingDoc }) {
   const mineGen = useRef(0);
   const tradedGen = useRef(0);
   useEffect(() => { listGen.current++; mineGen.current++; tradedGen.current++; }, [doc]);
+  /* An unmount drops every read still out. */
+  useEffect(() => () => { listGen.current++; mineGen.current++; tradedGen.current++; }, []);
+  /* What the list was last asked, read by the moves that read it again after an await (their closures hold the render they were made in), and the cursor of a list read that failed, which Try again retries. */
+  const askRef = useRef<Ask>({ item: null, fill: false });
+  const failedFrom = useRef<TradeCursor | null>(null);
+  useEffect(() => { askRef.current = { item: null, fill: false }; failedFrom.current = null; }, [doc]);
   /* Where focus goes once a withdrawn row has left Your offers: the row that took its place, or the pane's heading where none is left. */
   const refocus = useRef<number | null>(null);
   const mineHead = useRef<HTMLHeadingElement>(null);
@@ -240,16 +246,22 @@ function TradingPage({ doc }: { readonly doc: TradingDoc }) {
   phoneNow.current = phone;
 
   /* The address picks the phone's part; at the boards' width, where all three are on the screen, it moves focus to that part's heading once the page has drawn. */
+  const drawn = useRef(false);
   useEffect(() => {
     setPartNow(asked);
+    /* The address changed from inside the page (an alert's link): the router keeps the same document, so the part it names is read again. */
+    if (drawn.current) { if (asked === 'mine') void readMine(); else if (asked === 'recent') void readTraded(null); }
+    drawn.current = true;
     if (phoneNow.current || asked === 'open') return;
     (asked === 'mine' ? mineHead : tradedHead).current?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [asked]);
 
   /** Reads the list from `before` (the start where null) for `ask`. A newer read or an unmount drops this one's answer. */
   const readList = useCallback(async (ask: Ask, before: TradeCursor | null) => {
     const mine = ++listGen.current;
-    setView((v) => ({ ...v, ...ask, loading: true, failed: false }));
+    askRef.current = ask;
+    setView((v) => ({ ...v, item: ask.item, fill: ask.fill, loading: true, failed: false }));
     try {
       let cursor = before;
       let got: readonly TradeOffer[] = [];
@@ -262,12 +274,13 @@ function TradingPage({ doc }: { readonly doc: TradingDoc }) {
         page = await api.tradingPage('open', ask.item, ask.fill, cursor);
       }
       const next = cursor;
+      failedFrom.current = null;
       setView((v) => {
         const known = new Set(before === null ? [] : v.rows.map((r) => r.id));
         return { ...v, rows: before === null ? got : [...v.rows, ...got.filter((r) => !known.has(r.id))], next, loading: false };
       });
     } catch {
-      if (mine === listGen.current) setView((v) => ({ ...v, loading: false, failed: true }));
+      if (mine === listGen.current) { failedFrom.current = before; setView((v) => ({ ...v, loading: false, failed: true })); }
     }
   }, [api]);
 
@@ -302,12 +315,13 @@ function TradingPage({ doc }: { readonly doc: TradingDoc }) {
 
   /** "Show more" in Recently traded: what was read and is not shown yet, then the next page by the cursor. */
   const moreTraded = () => {
+    if (view.tradedLoading) return;
     const unseen = view.traded.length > view.tradedShown;
     setView((v) => ({ ...v, tradedShown: v.tradedShown + TRADED_MORE }));
     if (!unseen && view.tradedNext !== null) void readTraded(view.tradedNext);
   };
 
-  const again = () => readList(view, null);
+  const again = () => readList(askRef.current, failedFrom.current);
   const asking = view.item !== null || view.fill;
   const atCap = view.openMost !== null && view.open >= view.openMost;
   const capReason = atCap ? `You have ${view.open} of ${view.openMost} offers open. Withdraw one in Your offers, or wait for one to end.` : null;
@@ -355,7 +369,7 @@ function TradingPage({ doc }: { readonly doc: TradingDoc }) {
   const closeDialogs = () => { setComposing(false); setTaking(null); };
   const focusBack = () => (opener.current?.isConnected ? opener.current : post.current);
   /* A move that changes the list and Your offers: a post, a withdrawal. A take changes all three. */
-  const reload = (all = false) => { void readList(view, null); void readMine(); if (all) void readTraded(null); };
+  const reload = (all = false) => { void readList(askRef.current, null); void readMine(); if (all) void readTraded(null); };
 
   const postButton = (
     <div className="kb-trade-post">
@@ -402,7 +416,7 @@ function TradingPage({ doc }: { readonly doc: TradingDoc }) {
         <CalmRegion className="kb-trade-more">
           {empty && <p className="kb-trade-note">None of the offers looked at so far is one you can fill.</p>}
           <ButtonRow>
-            <GlassButton size="s" busy={view.loading} onClick={() => void readList(view, view.next)}>{empty ? 'Keep looking' : 'Show more offers'}</GlassButton>
+            <GlassButton size="s" busy={view.loading} onClick={() => void readList(askRef.current, view.next)}>{empty ? 'Keep looking' : 'Show more offers'}</GlassButton>
           </ButtonRow>
         </CalmRegion>
       )}
@@ -445,14 +459,14 @@ function TradingPage({ doc }: { readonly doc: TradingDoc }) {
       )}
       {view.traded.length === 0 && !view.tradedFailed && !view.tradedLoading && <p className="kb-trade-pane-empty">Nothing has been traded yet.</p>}
       {tradedMore && !view.tradedFailed && (
-        <button type="button" className="kb-trade-fold kb-trade-pane-more" aria-busy={view.tradedLoading || undefined} onClick={moreTraded}>Show more</button>
+        <button type="button" className="kb-trade-fold kb-trade-pane-more" aria-busy={view.tradedLoading || undefined} aria-disabled={view.tradedLoading || undefined} onClick={moreTraded}>Show more</button>
       )}
     </Pane>
   );
 
   return (
     <HandContext.Provider value={hand}>
-    <div className="kb-trading">
+    <div className="kb-trading" style={{ '--kb-trade-rail-face': `${ART_WIDTH.rail}px` } as CSSProperties}>
       <PageHead title={ui.copy.tradingPostName} />
       <div role="status" className="kb-trade-status">{said}</div>
       {phone ? (

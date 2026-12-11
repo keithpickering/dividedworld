@@ -50,7 +50,7 @@ export function wantLines(xs: readonly WantLine[], names: TradeNames): SideLine[
     return {
       key: `${i}`,
       art: { kind: 'group', ...(l.group.item === 'card' && l.group.alignment !== undefined ? { alignment: l.group.alignment } : {}) },
-      text, n: l.n, name: text.replace(/^any \d+ /u, ''), note: 'your pick',
+      text, n: l.n, name: names.group(l) ?? text, note: 'your pick',
     };
   });
 }

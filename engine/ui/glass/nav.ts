@@ -27,7 +27,7 @@ export interface GlassNav {
   readonly adminTrophies: string;
   /** The jobs admin page, reached from the queue by the admin pages' strip and from its marker on the Admin tab. */
   readonly adminJobs: string;
-  /** The Trading Post (the trading post plan, Task 7): its tabs are `?tab=`; an alert about the player's own offer opens `?tab=mine`. */
+  /** The Trading Post (the trading post plan, Task 7): `?tab=mine` or `?tab=recent` names a part (a phone's switch, a desktop's focus); an alert about the player's own offer opens `?tab=mine`. */
   readonly trading: string;
   /** The trades admin page, reached from the queue by the admin pages' strip: the open offers, each with a Close. */
   readonly adminTrades: string;

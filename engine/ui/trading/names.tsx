@@ -22,6 +22,8 @@ export interface TradeNames {
   readonly shown: ReturnType<typeof tradeWords>['items'];
   /** Says what an offer asks: "2 Whoops! and any 3 Sweet cards". */
   readonly wanted: ReturnType<typeof tradeWords>['wanted'];
+  /** What a group want asks for without its count ("Sweet cards"), or null for an exact line. */
+  readonly group: ReturnType<typeof tradeWords>['group'];
   /** What the rules' checks are given: the instance's keys, and the names they say a refusal with. Cards that cannot be asked for (one the instance withholds, a kept one) are not in it. */
   readonly catalog: Required<Pick<Catalog, 'cards' | 'gear' | 'packKinds' | 'name'>>;
 }
@@ -32,10 +34,10 @@ export function useTradeNames(): TradeNames {
     const card = (key: string): string => cardNameOf(instance, key) ?? 'A card';
     const gear = (key: string): string => instance.gear.find((g) => g.key === key)?.name ?? 'A piece of gear';
     const pack = (kind: string): string => ui.packs[kind]?.name ?? 'Sealed pack';
-    const { items, wanted } = tradeWords({ instance, ui });
+    const { items, wanted, group } = tradeWords({ instance, ui });
     const name = (item: Named): string => (item.item === 'card' ? card(item.card) : item.item === 'gear' ? gear(item.gear) : 'pack' in item ? 'Sealed pack' : pack(item.kind));
     return {
-      card, gear, pack, shown: items, wanted,
+      card, gear, pack, shown: items, wanted, group,
       catalog: {
         cards: instance.cards.filter((c) => !withheld(c, instance.settings) && playOf(c) !== 'keep').map((c) => c.key),
         gear: instance.gear.map((g) => g.key),

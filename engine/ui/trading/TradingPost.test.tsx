@@ -2,7 +2,7 @@
  * The Trading Post page (the Trading Post plan, Task 7; the look design, section 4): every state against the fake, the list and its rail drawn side by side, the phone's switch of three parts, the rows' words, Withdraw asking
  * once, a stale Take, the short pages "only ones I can fill" can read, the address's focus and part, and that no page, dialog or status line says a character or an account.
  */
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { shortDate } from '../postbit/dates.ts';
@@ -159,7 +159,7 @@ describe('the Trading Post page: its states', () => {
     const list = (await screen.findByRole('heading', { name: 'Open offers' })).closest('section')!;
     expect(await within(list).findByRole('alert')).toHaveTextContent("That didn't load.");
     await userEvent.click(within(list).getByRole('button', { name: 'Try again' }));
-    expect((await rows()).length).toBeGreaterThanOrEqual(0);
+    expect(await rows()).toHaveLength(1);
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   });
 
@@ -183,11 +183,14 @@ describe('the Trading Post page: its states', () => {
   test('Your offers that failed to read says so there, and Try again reads it', async () => {
     const p = players();
     await post(p, 'ana', [card1('whoops', 2)], [wantCard('stick', 1)]);
-    const down = vi.spyOn(p.fake, 'tradingPage').mockImplementation(() => Promise.reject(new Error('offline')));
+    const real = p.fake.tradingPage.bind(p.fake);
+    const down = vi.spyOn(p.fake, 'tradingPage').mockImplementation((tab, ...rest) => (tab === 'mine' ? Promise.reject(new Error('offline')) : real(tab, ...rest)));
     show(p);
     const pane = await screen.findByRole('region', { name: 'Your offers' });
     expect(await within(pane).findByRole('alert')).toHaveTextContent("That didn't load.");
     expect(within(pane).queryByText('You have no open offers.')).toBeNull();
+    expect(await rows()).toHaveLength(1);
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
     down.mockRestore();
     await userEvent.click(within(pane).getByRole('button', { name: 'Try again' }));
     expect(await mine()).toHaveLength(1);
@@ -349,6 +352,93 @@ describe('the rail', () => {
     show(p);
     await traded();
     expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
+  });
+});
+
+describe('moves that land late', () => {
+  /** 27 trades read, an own offer posted, and a Recently traded read held until `release`. */
+  async function lateWorld() {
+    const p = players({ ana: { stick: 40, whoops: 5 }, bo: { whoops: 40 } }, 50);
+    for (let i = 0; i < 27; i++) {
+      const offer = await post(p, 'bo', [card1('whoops', 1)], [wantCard('stick', 1)]);
+      p.as('ana');
+      expect((await p.fake.takeOffer(offer, [[{ item: 'card', card: 'stick', n: 1 }]])).ok).toBe(true);
+    }
+    await post(p, 'ana', [card1('whoops', 2)], [wantCard('stick', 1)]);
+    return p;
+  }
+  const hold = () => { let release: () => void = () => {}; const held = new Promise<void>((r) => { release = r; }); return { held, release }; };
+
+  test('a withdrawal that lands while a Show more read was out leaves Recently traded as that read left it, not busy and not shrunk', async () => {
+    const p = await lateWorld();
+    const real = p.fake.tradesRecent.bind(p.fake);
+    const more = hold();
+    vi.spyOn(p.fake, 'tradesRecent').mockImplementation(async (before) => { const page = await real(before); if (before !== null) await more.held; return page; });
+    const realWithdraw = p.fake.withdrawOffer.bind(p.fake);
+    const late = hold();
+    vi.spyOn(p.fake, 'withdrawOffer').mockImplementation(async (id) => { await late.held; return realWithdraw(id); });
+    show(p);
+    expect(await traded()).toHaveLength(5);
+    const pane = screen.getByRole('region', { name: 'Recently traded' });
+    await userEvent.click(within(pane).getByRole('button', { name: 'Show more' }));
+    await waitFor(async () => expect(await traded()).toHaveLength(25));
+    await userEvent.click(within(pane).getByRole('button', { name: 'Show more' }));
+    const [row] = await mine();
+    await userEvent.click(within(row!).getByRole('button', { name: /^Withdraw/u }));
+    await userEvent.click(within(row!).getByRole('button', { name: 'Withdraw it' }));
+    more.release();
+    await waitFor(async () => expect(await traded()).toHaveLength(27));
+    late.release();
+    await screen.findByText('You have no open offers.');
+    await waitFor(() => expect(pane).not.toHaveAttribute('aria-busy'));
+    expect(await traded()).toHaveLength(27);
+  });
+
+  test('a Show more that is out cannot be pressed again to read the same page twice', async () => {
+    const p = await lateWorld();
+    const real = p.fake.tradesRecent.bind(p.fake);
+    const more = hold();
+    const read = vi.spyOn(p.fake, 'tradesRecent').mockImplementation(async (before) => { const page = await real(before); if (before !== null) await more.held; return page; });
+    show(p);
+    await traded();
+    const pane = screen.getByRole('region', { name: 'Recently traded' });
+    await userEvent.click(within(pane).getByRole('button', { name: 'Show more' }));
+    await waitFor(async () => expect(await traded()).toHaveLength(25));
+    const button = within(pane).getByRole('button', { name: 'Show more' });
+    await userEvent.click(button);
+    await userEvent.click(button);
+    await userEvent.click(button);
+    more.release();
+    await waitFor(async () => expect(await traded()).toHaveLength(27));
+    expect(read.mock.calls.filter((c) => c[0] !== null)).toHaveLength(1);
+  });
+
+  test('Try again after a failed "Show more offers" retries that page, not the first', async () => {
+    const p = players({ ana: {}, bo: { whoops: 40 } }, 50);
+    for (let i = 0; i < 27; i++) await post(p, 'bo', [card1('whoops', 1)], [wantCard('stick', 1)]);
+    p.as('ana');
+    show(p);
+    expect(await rows()).toHaveLength(25);
+    const page = vi.spyOn(p.fake, 'tradingPage');
+    page.mockRejectedValueOnce(new Error('offline'));
+    await userEvent.click(screen.getByRole('button', { name: 'Show more offers' }));
+    const list = (await screen.findByRole('heading', { name: 'Open offers' })).closest('section')!;
+    await userEvent.click(await within(list).findByRole('button', { name: 'Try again' }));
+    await waitFor(async () => expect(await rows()).toHaveLength(27));
+    const retried = page.mock.calls.at(-1)!;
+    expect(retried[0]).toBe('open');
+    expect(retried[3]).not.toBeNull();
+  });
+
+  test('an alert to Your offers opened while on the page reads Your offers again', async () => {
+    const p = players();
+    show(p);
+    expect(await screen.findByText('You have no open offers.')).toBeInTheDocument();
+    await post(p, 'ana', [card1('whoops', 2)], [wantCard('stick', 1)]);
+    const read = vi.spyOn(p.fake, 'tradingPage');
+    act(() => { window.history.pushState(null, '', '/trading?tab=mine'); window.dispatchEvent(new PopStateEvent('popstate')); });
+    expect(await mine()).toHaveLength(1);
+    expect(read.mock.calls.some((c) => c[0] === 'mine')).toBe(true);
   });
 });
 
