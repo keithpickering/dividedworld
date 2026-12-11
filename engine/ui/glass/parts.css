@@ -803,6 +803,9 @@
 /*
  * The stepper (Stepper.tsx): a minus, a count and a plus in one bordered group (the Trading Post look design, section 5). The three share the group's width as `1fr auto 1fr`, so the count
  * stands in the middle of a group of any width and a stepper in a tile has the same space on its left and right. A button at its bound is `aria-disabled` and drawn dim (half its ink); the field is a text field the count is typed into.
+ * Each of the three is a target of at least 24px as the window draws it (WCAG 2.5.8): they stand flush, so no spacing makes up a smaller one. In the Main board's column, which is
+ * drawn at the window's width over 1440 (`zoom`, shell.css), that is the 24px step over the board's scale; a dialog is drawn outside the column (Overlay.tsx), unscaled, so there it is
+ * the step itself. Where the group is too narrow for the field's two digits beside two buttons, the field gives way, down to its own 24px.
  */
 .kb-glass-stepper {
   display: grid;
@@ -842,10 +845,17 @@
 }
 
 .kb-glass-stepper-field {
-  /* Two digits and the room around them; the count is centered between the buttons. */
-  inline-size: calc(var(--kb-glass-space-xl) + var(--kb-glass-space-2xs));
-  min-inline-size: 0;
+  /* Two digits and the room around them; the count is centered between the buttons. A text field with a percentage width adds nothing to its column's least width, so the `auto`
+     column is this wide where there is room and narrower where there is not. */
+  inline-size: 100%;
+  max-inline-size: calc(var(--kb-glass-space-xl) + var(--kb-glass-space-2xs));
+  min-inline-size: var(--kb-glass-space-l);
   text-align: center;
+}
+
+/* In the scaled column, the 24px is the window's: the step over the board's scale, so the zoom draws it at 24px. */
+.kb-glass-content .kb-glass-stepper > * {
+  min-inline-size: calc(var(--kb-glass-space-l) / var(--kb-board-scale, 1));
 }
 
 .kb-glass-stepper :focus-visible {

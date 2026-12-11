@@ -124,4 +124,15 @@ describe('Stepper', () => {
     const forced = css.slice(css.indexOf('@media (forced-colors: active)', css.indexOf('.kb-glass-stepper {')));
     expect(forced).toMatch(/\.kb-glass-stepper[^{]*\{[^}]*CanvasText/u);
   });
+
+  test('each part is at least the 24px step wide, over the board\'s scale in the zoomed column, and the field gives way from its two digits before a button does', () => {
+    const button = /\.kb-glass-stepper-button \{([^}]*)\}/u.exec(css)![1]!;
+    expect(button).toMatch(/min-inline-size: var\(--kb-glass-space-l\)/u);
+    const field = /\}\s*\.kb-glass-stepper-field \{([^}]*)\}/u.exec(css)![1]!;
+    expect(field).toMatch(/(?<!-)inline-size: 100%/u);
+    expect(field).toMatch(/max-inline-size: calc\(var\(--kb-glass-space-xl\) \+ var\(--kb-glass-space-2xs\)\)/u);
+    expect(field).toMatch(/min-inline-size: var\(--kb-glass-space-l\)/u);
+    const scaled = /\.kb-glass-content \.kb-glass-stepper > \* \{([^}]*)\}/u.exec(css)?.[1];
+    expect(scaled).toMatch(/min-inline-size: calc\(var\(--kb-glass-space-l\) \/ var\(--kb-board-scale, 1\)\)/u);
+  });
 });
