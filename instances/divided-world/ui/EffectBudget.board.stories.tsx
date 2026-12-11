@@ -22,6 +22,7 @@
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useCallback, useEffect, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Frame } from '../../../engine/ui/frame/Frame.tsx';
 import { useKayfa } from '../../../engine/ui/context.tsx';
 import type { Fake } from '../../../engine/ui/data/fake.ts';
@@ -136,11 +137,13 @@ function Budgeted({ effect, poison }: Args) {
     setPuffHost(host);
     return () => { host.remove(); setPuffHost(null); };
   }, [body, effect]);
-  /* The effect's own puff (the played extinguisher's, in its host `.dw-chair`) is the one at a time that stands in a post: while it does, the story's stands down, so the spec never sees two. */
+  /* The effect's own puff (the played extinguisher's, in its host `.dw-chair`) is the one at a time that stands in a post: while it does, the story's stands down, so the spec never sees two.
+     It stands down in the observer's own microtask (flushSync), before the frame that would draw both: the effect's layer sizes its canvases in the commit that mounts it, and a
+     render left to React's scheduler could land a frame later on a loaded machine, a frame in which each place holds two canvases with pixels (#1540). */
   const [own, setOwn] = useState(false);
   useEffect(() => {
     if (!body || (effect !== 'steel-chair' && effect !== 'present-for-you')) return;
-    const look = () => setOwn(body.querySelector('.dw-chair > canvas.dw-chair-puff') !== null);
+    const look = () => { const now = body.querySelector('.dw-chair > canvas.dw-chair-puff') !== null; flushSync(() => setOwn(now)); };
     const watch = new MutationObserver(look);
     watch.observe(body, { childList: true, subtree: true });
     return () => watch.disconnect();
