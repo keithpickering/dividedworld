@@ -197,6 +197,11 @@
   white-space: nowrap;
 }
 
+/* At the largest text a face's words wrap, as the board's segments did: the longest (Follow my device, the stacked Mode's names) no longer fit the row, and a face wider than its row is cut or pushes the page. */
+:where(:root[data-kb-layout='phone'][data-kb-text-size='200']) .kb-acct-choice .kb-glass-label {
+  white-space: normal;
+}
+
 /* A switch (a checkbox read as one) is a tab's face; the checkbox is the browser's and is not seen, the face carries the state and the key focus (the Choice's rules). */
 .kb-acct-switch {
   position: relative;
