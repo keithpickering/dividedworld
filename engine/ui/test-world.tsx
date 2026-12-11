@@ -94,7 +94,7 @@ export const testGlass = {
     label: { face: 'body', weight: 800, px: 20, phone: 16, leading: 'solid' },
     body: { face: 'body', weight: 600, px: 21, phone: 17, leading: 'open' },
   },
-  weights: {}, leadings: { solid: 1, open: 1.5 }, trackings: {}, space: {}, measures: {},
+  weights: {}, leadings: { solid: 1, open: 1.5 }, trackings: {}, strengths: { faint: 8, soft: 14, mid: 35, strong: 55, dense: 80 }, lines: { edge: 1, frame: 2, mark: 3, side: 4 }, space: {}, measures: {},
   fonts: [],
   classes: {},
   orbs: { gradients: [], body: { core: '', edge: '' } },
