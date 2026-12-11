@@ -64,7 +64,8 @@
 
 /* Dialogs */
 .kb-trade-dialog { inline-size: min(100%, 44rem); }
-.kb-trade-form { display: grid; gap: var(--kb-glass-space-m); }
+.kb-trade-form { display: grid; gap: var(--kb-glass-space-m); padding-block-start: var(--kb-glass-space-m); }
+.kb-trade-want-count { font: var(--kb-glass-type-label); color: var(--kb-glass-text-2); }
 .kb-trade-form fieldset, .kb-take-line { margin: 0; padding: var(--kb-glass-space-s); border: 1.5px solid var(--kb-glass-edge-lo); min-inline-size: 0; display: grid; gap: var(--kb-glass-space-xs); }
 .kb-trade-form legend, .kb-take-line legend { padding-inline: var(--kb-glass-space-2xs); font: var(--kb-glass-type-label); color: var(--kb-glass-neon-text); }
 .kb-trade-half { display: grid; gap: var(--kb-glass-space-xs); }

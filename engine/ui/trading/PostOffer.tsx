@@ -6,7 +6,7 @@
  * Post is off, with its reason beside it, while the rules (`offerProblem`) find the offer wrong or the reader already holds the most offers open, and a press on it then asks the database nothing. It is `aria-disabled`, never
  * `disabled`, so focus stays on it and the reason is read with it. A refusal from the database is said under the halves and keeps what was typed; a lost answer says the offer may have been posted.
  */
-import { useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { RARITIES } from '../../rules/cards.ts';
 import { offerProblem, type GiveLine, type Group, type WantLine } from '../../rules/trades.ts';
 import { ALIGNMENTS } from '../../rules/types.ts';
@@ -21,7 +21,7 @@ import { RefusalLine } from '../glass/RefusalLine.tsx';
 import { shortDate, shortTime } from '../postbit/dates.ts';
 import { usePlayer } from '../player.tsx';
 import { useHand } from './hand.ts';
-import { useTradeNames } from './names.tsx';
+import { packLabels, useTradeNames } from './names.tsx';
 
 export interface PostOfferProps {
   /** How many offers the reader holds open now, and the most one account may (null where the instance has no setting). */
@@ -84,18 +84,37 @@ export function PostOffer({ open, openMost, onClose, onPosted, returnFocusTo }: 
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const once = useRef(false);
+  const wantList = useRef<HTMLOListElement>(null);
+  const addLine = useRef<HTMLButtonElement>(null);
+  /* Where focus goes after a line is removed: the next line's first field, or Add a line where it was the last. */
+  const refocus = useRef<number | null>(null);
+  useEffect(() => {
+    const at = refocus.current;
+    if (at === null) return;
+    refocus.current = null;
+    const row = wantList.current?.children[at] as HTMLElement | undefined;
+    (row?.querySelector<HTMLElement>('select, input') ?? addLine.current)?.focus();
+  }, [wants]);
 
   const giveLines = useMemo<GiveLine[]>(() => [
     ...hand.holdings.cards.flatMap((c): GiveLine[] => { const n = Math.min(c.count, whole(give[`card:${c.card}`] ?? '')); return n > 0 ? [{ item: 'card', card: c.card, n }] : []; }),
     ...hand.holdings.gear.flatMap((g): GiveLine[] => { const n = Math.min(g.count, whole(give[`gear:${g.gear}`] ?? '')); return n > 0 ? [{ item: 'gear', gear: g.gear, n }] : []; }),
     ...hand.holdings.packs.flatMap((p): GiveLine[] => (packs.has(p.id) ? [{ item: 'pack', pack: p.id }] : [])),
   ], [hand.holdings, give, packs]);
+  const labels = useMemo(() => packLabels(hand.holdings.packs, names.pack), [hand.holdings.packs, names]);
+  /* A count above what is held is never changed under the player's hands: it is said, and Post stays off until they change it. */
+  const overProblem = useMemo(() => {
+    for (const c of hand.holdings.cards) if (whole(give[`card:${c.card}`] ?? '') > c.count) return `You typed ${whole(give[`card:${c.card}`] ?? '')} ${names.card(c.card)}, but you hold ${c.count}.`;
+    for (const g of hand.holdings.gear) if (whole(give[`gear:${g.gear}`] ?? '') > g.count) return `You typed ${whole(give[`gear:${g.gear}`] ?? '')} ${names.gear(g.gear)}, but only ${g.count} ${g.count === 1 ? 'is' : 'are'} free.`;
+    return null;
+  }, [hand.holdings, give, names]);
   const wantLines = useMemo(() => wants.flatMap((d) => { const l = wantOf(d); return l === null ? [] : [l]; }), [wants]);
 
   const atCap = openMost !== null && open >= openMost;
   const capped = atCap ? `You have ${open} of ${openMost} offers open. Withdraw one on the Mine tab, or wait for one to end.` : null;
-  const problem = capped ?? offerProblem(giveLines, wantLines, trading, names.catalog);
-  const blocked = problem !== null || !hand.loaded;
+  const handReason = hand.failed ? 'What you hold could not be read. Close this and open the composer again.' : !hand.loaded ? 'Looking at what you hold.' : null;
+  const problem = handReason ?? capped ?? overProblem ?? offerProblem(giveLines, wantLines, trading, names.catalog);
+  const blocked = problem !== null;
 
   const ends = expiry(api.now() + trading.offerHours * 3_600_000, api.now());
   const edit = (i: number, patch: Partial<Draft>) => setWants((was) => was.map((d, j) => (j === i ? { ...d, ...patch } : d)));
@@ -126,27 +145,26 @@ export function PostOffer({ open, openMost, onClose, onPosted, returnFocusTo }: 
           <legend>Gives</legend>
           {!hand.loaded && <p className="kb-trade-note" aria-busy="true">Looking at what you hold.</p>}
           {hand.failed && <RefusalLine className="kb-trade-failure">What you hold could not be read. Close this and open the composer again.</RefusalLine>}
-          {hand.loaded && hand.holdings.cards.length + hand.holdings.gear.length + hand.holdings.packs.length === 0 && <p className="kb-trade-note">You hold nothing you can offer.</p>}
+          {hand.loaded && hand.holdings.cards.length + hand.gearHeld.length + hand.holdings.packs.length === 0 && <p className="kb-trade-note">You hold nothing you can offer.</p>}
           <ul className="kb-trade-pick-list">
             {hand.holdings.cards.map((c) => {
               const key = `card:${c.card}`;
               return (
                 <li key={key} className="kb-trade-pick">
                   <label htmlFor={`${id}-${key}`}>{names.card(c.card)}</label>
-                  <input id={`${id}-${key}`} className="kb-trade-count" type="number" inputMode="numeric" min={0} max={c.count} step={1} value={give[key] ?? ''} aria-describedby={`${id}-${key}-held`} onFocus={(e) => e.target.select()} onChange={(e) => setGive((g) => ({ ...g, [key]: e.target.value }))} />
+                  <input id={`${id}-${key}`} className="kb-trade-count" type="number" inputMode="numeric" min={0} max={c.count} step={1} placeholder="0" value={give[key] ?? ''} aria-describedby={`${id}-${key}-held`} onFocus={(e) => e.target.select()} onChange={(e) => setGive((g) => ({ ...g, [key]: e.target.value }))} />
                   <span id={`${id}-${key}-held`} className="kb-trade-held">{`${c.count} in your hand`}</span>
                 </li>
               );
             })}
-            {hand.holdings.gear.map((g) => {
+            {hand.gearHeld.map((g) => {
               const key = `gear:${g.gear}`;
-              const worn = hand.worn[g.gear] ?? 0;
               return (
                 <li key={key} className="kb-trade-pick">
-                  <label htmlFor={`${id}-${key}`}>{names.gear(g.gear)}</label>
-                  <input id={`${id}-${key}`} className="kb-trade-count" type="number" inputMode="numeric" min={0} max={g.count} step={1} value={give[key] ?? ''} aria-describedby={`${id}-${key}-held`} onFocus={(e) => e.target.select()} onChange={(e) => setGive((x) => ({ ...x, [key]: e.target.value }))} />
-                  <span id={`${id}-${key}-held`} className="kb-trade-held">{worn > 0 ? `${g.count} free, ${worn} worn` : `${g.count} free`}</span>
-                  {worn > 0 && <GlassLink to={GLASS_NAV.wardrobe} className="kb-trade-dress">Dress-up page</GlassLink>}
+                  <label htmlFor={g.free > 0 ? `${id}-${key}` : undefined} id={`${id}-${key}-name`}>{names.gear(g.gear)}</label>
+                  {g.free > 0 && <input id={`${id}-${key}`} className="kb-trade-count" type="number" inputMode="numeric" min={0} max={g.free} step={1} placeholder="0" value={give[key] ?? ''} aria-describedby={`${id}-${key}-held`} onFocus={(e) => e.target.select()} onChange={(e) => setGive((x) => ({ ...x, [key]: e.target.value }))} />}
+                  <span id={`${id}-${key}-held`} className="kb-trade-held">{g.worn > 0 ? `${g.free} free, ${g.worn} worn` : `${g.free} free`}</span>
+                  {g.worn > 0 && <GlassLink to={GLASS_NAV.wardrobe} className="kb-trade-dress">Dress-up page</GlassLink>}
                 </li>
               );
             })}
@@ -154,7 +172,7 @@ export function PostOffer({ open, openMost, onClose, onPosted, returnFocusTo }: 
               const key = `pack:${p.id}`;
               return (
                 <li key={key} className="kb-trade-pick">
-                  <label htmlFor={`${id}-${key}`}>{names.shown([{ item: 'pack', kind: p.kind, month: p.boughtAt.slice(0, 7), n: 1 }])}</label>
+                  <label htmlFor={`${id}-${key}`}>{labels.get(p.id)}</label>
                   <input id={`${id}-${key}`} type="checkbox" checked={packs.has(p.id)} onChange={(e) => setPacks((s) => { const t = new Set(s); if (e.target.checked) t.add(p.id); else t.delete(p.id); return t; })} />
                   <span className="kb-trade-held">sealed</span>
                 </li>
@@ -165,7 +183,7 @@ export function PostOffer({ open, openMost, onClose, onPosted, returnFocusTo }: 
 
         <fieldset className="kb-trade-half">
           <legend>Wants</legend>
-          <ol className="kb-trade-wants">
+          <ol className="kb-trade-wants" ref={wantList}>
             {wants.map((d, i) => {
               const at = i + 1;
               return (
@@ -182,6 +200,7 @@ export function PostOffer({ open, openMost, onClose, onPosted, returnFocusTo }: 
                         <option value="pack">Packs</option>
                       </select>
                     )}
+                    <span className="kb-trade-want-count" aria-hidden="true">How many</span>
                     <input className="kb-trade-field kb-trade-want-n" type="number" inputMode="numeric" min={1} step={1} aria-label={`How many, line ${at}`} value={d.n} onFocus={(e) => e.target.select()} onChange={(e) => edit(i, { n: e.target.value })} />
                   </div>
                   <div className="kb-trade-want-row">
@@ -221,14 +240,14 @@ export function PostOffer({ open, openMost, onClose, onPosted, returnFocusTo }: 
                         {instance.packs.map((p) => <option key={p.key} value={p.key}>{names.pack(p.key)}</option>)}
                       </select>
                     )}
-                    {wants.length > 1 && <GlassButton size="s" aria-label={`Remove line ${at}`} onClick={() => setWants((w) => w.filter((_, j) => j !== i))}>Remove</GlassButton>}
+                    {wants.length > 1 && <GlassButton size="s" aria-label={`Remove line ${at}`} onClick={() => { refocus.current = i; setWants((w) => w.filter((_, j) => j !== i)); }}>Remove</GlassButton>}
                   </div>
                 </li>
               );
             })}
           </ol>
           <GlassButton
-            size="s" aria-disabled={wants.length >= trading.linesMost || undefined} aria-describedby={wants.length >= trading.linesMost ? `${id}-lines` : undefined}
+            ref={addLine} size="s" aria-disabled={wants.length >= trading.linesMost || undefined} aria-describedby={wants.length >= trading.linesMost ? `${id}-lines` : undefined}
             onClick={() => { if (wants.length < trading.linesMost) setWants((w) => [...w, blank(next.current++)]); }}
           >Add a line</GlassButton>
           {wants.length >= trading.linesMost && <p id={`${id}-lines`} className="kb-trade-hint">{`An offer asks for at most ${trading.linesMost} lines.`}</p>}

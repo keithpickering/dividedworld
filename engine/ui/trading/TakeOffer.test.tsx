@@ -87,15 +87,16 @@ describe('what is missing', () => {
     take(p, offer);
     const d = await dialog();
     const sweet = await lineOf(d, 'Line 1: any 3 Sweet cards');
-    expect(await sweet.findByText('Missing: any 2 Sweet cards')).toBeInTheDocument();
     const exact = await lineOf(d, 'Line 2: 40 Whoops!');
-    expect(await exact.findByText('Missing: 34 Whoops!')).toBeInTheDocument();
+    expect(await exact.findByText('You hold 6 of the 40 it asks for.')).toBeInTheDocument();
     expect(takeButton(d)).toHaveAttribute('aria-disabled', 'true');
-    expect(takeButton(d)).toHaveAccessibleDescription('You are missing: any 2 Sweet cards and 34 Whoops!');
+    await waitFor(() => expect(takeButton(d)).toHaveAccessibleDescription('You are missing: any 2 Sweet cards and 34 Whoops!'));
     await userEvent.click(takeButton(d));
     expect(taken).not.toHaveBeenCalled();
-    /* Said in words and marked in the line itself, never by color alone. */
-    expect(sweet.getByText('Missing: any 2 Sweet cards').closest('[data-kb-short]')).not.toBeNull();
+    /* Marked in the line itself, and said once, in words, under the lines: never twice, never by color alone. */
+    expect(screen.getByRole('group', { name: 'Line 1: any 3 Sweet cards' })).toHaveAttribute('data-kb-short');
+    expect(sweet).toBeDefined();
+    expect(within(d).queryAllByText(/missing/iu)).toHaveLength(1);
   });
 
   test('too many chosen is said too, and Take stays off', async () => {
@@ -123,7 +124,7 @@ describe('a sealed pack asked for by its kind', () => {
     take(p, offer);
     const d = await dialog();
     const line = await lineOf(d, 'Line 1: Starter Pack');
-    const box = await line.findByRole('checkbox', { name: /^Starter Pack \(/u });
+    const box = await line.findByRole('checkbox', { name: /^Starter Pack, bought [A-Z][a-z]{2} \d+$/u });
     await waitFor(() => expect(box).toBeChecked());
     await userEvent.click(takeButton(d));
     await waitFor(() => expect(taken).toHaveBeenCalledWith(offer.id, [[{ item: 'pack', pack: sealed.pack, n: 1 }]]));

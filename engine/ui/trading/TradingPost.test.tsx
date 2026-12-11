@@ -333,3 +333,111 @@ describe('what the page never says', () => {
     clean();
   });
 });
+
+describe('what the page keeps across its own moves', () => {
+  test('a posted offer is said on Mine, where the post took the player, from Open and from Recently traded', async () => {
+    for (const start of ['/trading', '/trading?tab=recent']) {
+      const p = players();
+      show(p, start);
+      await userEvent.click(await screen.findByRole('button', { name: 'Post an offer' }));
+      const d = await screen.findByRole('dialog', { name: 'Post an offer' });
+      await userEvent.type(await within(d).findByRole('spinbutton', { name: 'Whoops!' }), '1');
+      await userEvent.selectOptions(within(d).getByRole('combobox', { name: 'Item, line 1' }), 'Stick Around');
+      await userEvent.click(within(d).getByRole('button', { name: 'Post' }));
+      await waitFor(() => expect(screen.getByTestId('at')).toHaveTextContent('/trading?tab=mine'));
+      expect(await screen.findByText(/^Posted\. It stays open until /u)).toBeInTheDocument();
+      expect(await rows()).toHaveLength(1);
+      cleanup();
+    }
+  });
+
+  test('a Show more that is still out when the tab changes lands nowhere: Recently traded holds no Open offers and no Show more', async () => {
+    const p = players({ ana: {}, bo: { whoops: 60 } }, 100);
+    for (let i = 0; i < 55; i++) await post(p, 'bo', [card1('whoops', 1)], [wantCard('stick', 1)]);
+    p.as('ana');
+    const real = p.fake.tradingPage.bind(p.fake);
+    let release: () => void = () => {};
+    const held = new Promise<void>((r) => { release = r; });
+    vi.spyOn(p.fake, 'tradingPage').mockImplementation(async (tabName, item, canFill, before) => {
+      const page = await real(tabName, item, canFill, before);
+      if (before !== null) await held;
+      return page;
+    });
+    show(p);
+    expect(await rows()).toHaveLength(25);
+    await userEvent.click(screen.getByRole('button', { name: 'Show more offers' }));
+    await userEvent.click(await tab('Recently traded'));
+    expect(await screen.findByText('Nothing has been traded yet.')).toBeInTheDocument();
+    release();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByRole('button', { name: /Show more offers|Keep looking/u })).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Offers' })).toBeNull();
+  });
+
+  test('after a Withdraw, focus goes to the next row\'s control, and to the tab panel when no row is left', async () => {
+    const p = players();
+    await post(p, 'ana', [card1('whoops', 2)], [wantCard('stick', 1)]);
+    await post(p, 'ana', [card1('stick', 1)], [wantCard('whoops', 1)]);
+    p.as('ana');
+    show(p, '/trading?tab=mine');
+    const [first] = await rows();
+    await userEvent.click(within(first!).getByRole('button', { name: /^Withdraw/u }));
+    await userEvent.click(within(first!).getByRole('button', { name: 'Withdraw it' }));
+    await waitFor(async () => expect(await rows()).toHaveLength(1));
+    const [left] = await rows();
+    await waitFor(() => expect(within(left!).getByRole('button', { name: /^Withdraw/u })).toHaveFocus());
+    await userEvent.click(within(left!).getByRole('button', { name: /^Withdraw/u }));
+    await userEvent.click(within(left!).getByRole('button', { name: 'Withdraw it' }));
+    await screen.findByText('You have no open offers.');
+    await waitFor(() => expect(screen.getByRole('tabpanel')).toHaveFocus());
+  });
+
+  test('an offer that is already gone says so, and focus still lands in the page', async () => {
+    const p = players();
+    const gone = await post(p, 'ana', [card1('whoops', 2)], [wantCard('stick', 1)]);
+    p.as('ana');
+    show(p, '/trading?tab=mine');
+    const [row] = await rows();
+    await userEvent.click(within(row!).getByRole('button', { name: /^Withdraw/u }));
+    expect((await p.fake.withdrawOffer(gone)).ok).toBe(true);
+    await userEvent.click(within(row!).getByRole('button', { name: 'Withdraw it' }));
+    expect((await screen.findAllByText('This offer is no longer open.')).length).toBeGreaterThan(0);
+    await screen.findByText('You have no open offers.');
+    await waitFor(() => expect(screen.getByRole('tabpanel')).toHaveFocus());
+  });
+
+  test('after a take the hand is read again, so another row does not claim what the take spent', async () => {
+    const p = players({ ana: { whoops: 6, stick: 4 } });
+    await post(p, 'bo', [card1('hush', 1)], [wantCard('stick', 3)]);
+    const other = await post(p, 'bo', [card1('whoops', 1)], [wantCard('stick', 3)]);
+    p.as('ana');
+    show(p);
+    const [newer, older] = await rows();
+    await waitFor(() => expect(within(newer!).getByText('You have what it asks')).toBeInTheDocument());
+    expect(within(older!).getByText('You have what it asks')).toBeInTheDocument();
+    await userEvent.click(within(older!).getByRole('button', { name: /^Take/u }));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Take' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(async () => expect(await rows()).toHaveLength(1));
+    const [left] = await rows();
+    expect(left).toHaveAttribute('data-kb-offer', other);
+    await waitFor(() => expect(within(left!).queryByText('You have what it asks')).toBeNull());
+  });
+
+  test('a dialog uses the hand the page already read: no second read, and no "Looking at what you hold"', async () => {
+    const p = players({ ana: { whoops: 6, stick: 4 } });
+    await post(p, 'bo', [card1('whoops', 1)], [wantCard('stick', 1)]);
+    p.as('ana');
+    const wardrobe = vi.spyOn(p.fake, 'wardrobe');
+    show(p);
+    const take = await screen.findByRole('button', { name: /^Take/u });
+    await waitFor(() => expect(wardrobe).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 100));
+    const before = wardrobe.mock.calls.length;
+    await userEvent.click(take);
+    const d = await screen.findByRole('dialog');
+    expect(within(d).queryByText('Looking at what you hold.')).toBeNull();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(wardrobe).toHaveBeenCalledTimes(before);
+  });
+});

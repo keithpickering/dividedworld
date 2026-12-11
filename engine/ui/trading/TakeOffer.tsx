@@ -1,7 +1,7 @@
 /**
  * The Take dialog (the Trading Post plan, Task 7; its design, sections 6 and 7): what the offer gives, and a fieldset for each line it asks, prefilled with the rules' greedy fill (`fillOffer`) from what the reader holds
  * free to trade. A group line (and a pack asked for by its kind) lists the held things that match it, each with a count (a pack a box), so a pick can be changed among them; an exact card or gear line is read as it
- * stands. A line that is short says so in words ("Missing: any 2 Sweet cards"), marked in the line itself, in Salty's color and never by color alone; Take stays off, with the reason beside it, until `picksProblem` is null.
+ * stands. A line that is short is marked in Salty's color with its box, and what is missing is said once, in words, under the lines ("You are missing: any 2 Sweet cards"), where Take's reason is; Take stays off, with the reason beside it, until `picksProblem` is null.
  * Take never trusts the fill: the picks sent are the ones on the screen, and the database checks them again.
  *
  * "This offer is no longer open." is the page's to answer (`onGone`: it closes the dialog, says so and reads the list again); a lost answer is the page's too (`onUncertain`). Any other refusal is said here, and the dialog
@@ -17,7 +17,7 @@ import { RefusalLine } from '../glass/RefusalLine.tsx';
 import { usePlayer } from '../player.tsx';
 import { useHand } from './hand.ts';
 import { Side, shownLines } from './Lines.tsx';
-import { useTradeNames, type TradeNames } from './names.tsx';
+import { packLabels, useTradeNames, type TradeNames } from './names.tsx';
 
 export interface TakeOfferProps {
   readonly offer: TradeOffer;
@@ -41,7 +41,7 @@ interface Candidate {
 }
 
 /** What a line may be filled with, in the order the holdings give: the cards, then the gear, then the packs. */
-function candidatesOf(line: WantLine, holdings: Holdings, names: TradeNames): Candidate[] {
+function candidatesOf(line: WantLine, holdings: Holdings, names: TradeNames, labels: ReadonlyMap<string, string>): Candidate[] {
   const exact = 'exact' in line ? line.exact : null;
   const group = 'group' in line ? line.group : null;
   const out: Candidate[] = [];
@@ -55,7 +55,7 @@ function candidatesOf(line: WantLine, holdings: Holdings, names: TradeNames): Ca
   }
   for (const p of holdings.packs) {
     if (exact !== null ? !(exact.item === 'pack' && exact.kind === p.kind) : !(group !== null && matches(group, { item: 'pack', kind: p.kind }))) continue;
-    out.push({ key: `pack:${p.id}`, item: 'pack', name: names.shown([{ item: 'pack', kind: p.kind, month: p.boughtAt.slice(0, 7), n: 1 }]), held: 1, pick: () => ({ item: 'pack', pack: p.id, n: 1 }) });
+    out.push({ key: `pack:${p.id}`, item: 'pack', name: labels.get(p.id) ?? names.pack(p.kind), held: 1, pick: () => ({ item: 'pack', pack: p.id, n: 1 }) });
   }
   return out;
 }
@@ -79,15 +79,16 @@ export function TakeOffer({ offer, onClose, onTaken, onGone, onUncertain, return
   const once = useRef(false);
 
   const fill = useMemo(() => fillOffer(offer.want, hand.holdings), [offer.want, hand.holdings]);
+  const labels = useMemo(() => packLabels(hand.holdings.packs, names.pack), [hand.holdings.packs, names]);
   const lines = useMemo(() => offer.want.map((line, i) => {
-    const candidates = candidatesOf(line, hand.holdings, names);
+    const candidates = candidatesOf(line, hand.holdings, names, labels);
     const counts = new Map<string, number>(candidates.map((c) => [c.key, 0]));
     if (typed[i] === undefined) for (const p of fill.picks[i]!) counts.set(keyOfPick(p), p.n);
     else for (const c of candidates) counts.set(c.key, count(typed[i]![c.key], c.held));
     const picks = candidates.flatMap((c) => (counts.get(c.key)! > 0 ? [c.pick(counts.get(c.key)!)] : []));
     const chosen = picks.reduce((n, p) => n + p.n, 0);
     return { line, candidates, counts, picks, chosen, short: Math.max(0, line.n - chosen), over: Math.max(0, chosen - line.n) };
-  }), [offer.want, hand.holdings, names, typed, fill]);
+  }), [offer.want, hand.holdings, names, labels, typed, fill]);
 
   const picks = lines.map((l) => l.picks);
   const short = lines.filter((l) => l.short > 0);
@@ -135,7 +136,7 @@ export function TakeOffer({ offer, onClose, onTaken, onGone, onUncertain, return
               <fieldset key={i} className="kb-take-line" data-kb-short={l.short > 0 || undefined}>
                 <legend>{said}</legend>
                 {exactStack ? (
-                  <p className="kb-trade-note">{l.candidates.length === 0 ? 'You hold none.' : `You give ${l.chosen} of the ${l.candidates[0]!.held} you hold.`}</p>
+                  <p className={l.short > 0 ? 'kb-trade-note kb-take-short' : 'kb-trade-note'}>{l.candidates.length === 0 ? 'You hold none.' : l.short > 0 ? `You hold ${l.candidates[0]!.held} of the ${l.line.n} it asks for.` : `You give ${l.chosen} of the ${l.candidates[0]!.held} you hold.`}</p>
                 ) : l.candidates.length === 0 ? (
                   <p className="kb-trade-note">You hold nothing that fits.</p>
                 ) : (
@@ -159,13 +160,12 @@ export function TakeOffer({ offer, onClose, onTaken, onGone, onUncertain, return
                     })}
                   </ul>
                 )}
-                {l.short > 0 && <p className="kb-take-short">{`Missing: ${names.wanted([{ ...l.line, n: l.short }])}`}</p>}
                 {l.over > 0 && <p className="kb-take-short">{`Choose ${l.over} fewer.`}</p>}
               </fieldset>
             );
           })}
         </div>
-        {blocked && reason !== null && <p id={`${id}-reason`} className="kb-trade-hint">{reason}</p>}
+        {blocked && reason !== null && <p id={`${id}-reason`} className={short.length > 0 ? 'kb-trade-hint kb-take-short' : 'kb-trade-hint'}>{reason}</p>}
         {refusal !== null && <RefusalLine className="kb-trade-failure">{refusal}</RefusalLine>}
         <ButtonRow align="end">
           <GlassButton onClick={onClose}>Cancel</GlassButton>

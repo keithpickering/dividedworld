@@ -427,7 +427,7 @@ check('the real glass is clean', glassFaults(real).length === 0, text(glassFault
   const e = fresh();
   e.smoke.surfaces.lobby = 'page';
   check('a surface the engine does not list fires', named(glassFaults(e), 'surface lobby').length > 0);
-  check('the engine\'s closed list is read from engine/ui/types.ts: thirteen surfaces', SURFACES.length === 13 && SURFACES.includes('settlement') && SURFACES.includes('hud'), JSON.stringify(SURFACES));
+  check('the engine\'s closed list is read from engine/ui/types.ts: fourteen surfaces', SURFACES.length === 14 && SURFACES.includes('trading') && SURFACES.includes('settlement') && SURFACES.includes('hud'), JSON.stringify(SURFACES));
 }
 {
   const g = fresh();

@@ -12,7 +12,7 @@
  * tab or filter, and a stale Take is answered "no longer open", which closes the dialog, says so, and reads the list again. With "Only ones I can fill" one read looks at a bounded number of offers, so a page may be short or
  * empty with more to read: the page reads on until it has a row or the list ends, and offers "Keep looking" if that takes more than a few reads.
  */
-import { useCallback, useId, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { fillOffer, type Item as TradeItem } from '../../rules/trades.ts';
 import { useKayfa } from '../context.tsx';
 import type { TradeCursor, TradedOffer, TradeOffer } from '../data/api.ts';
@@ -29,7 +29,7 @@ import { shortTime } from '../postbit/dates.ts';
 import { useNavigate } from '../router.tsx';
 import { PageTitle } from '../title.ts';
 import { tradingAt } from './address.ts';
-import { useHand } from './hand.ts';
+import { HandContext, useHand } from './hand.ts';
 import { Side, shownLines, wantLines } from './Lines.tsx';
 import { useTradeNames, type TradeNames } from './names.tsx';
 import { PostOffer } from './PostOffer.tsx';
@@ -177,14 +177,21 @@ function TradingPage({ doc }: { readonly doc: TradingDoc }) {
   const ids = useId();
   const tab = doc.tab;
   const [view, setView] = useState<View>(() => fresh(doc));
-  const [said, setSaid] = useState('');
+  /* What the page last said, and the tab it is for: a line is about the list it was said over, so another tab starts without it, and a post (which moves the player to Mine) says its line for Mine. */
+  const [spoken, setSpoken] = useState<{ readonly text: string; readonly on: TradingTab }>({ text: '', on: tab });
+  const said = spoken.on === tab ? spoken.text : '';
+  const setSaid = (text: string, on: TradingTab = tab) => setSpoken({ text, on });
   /* A new document (a tab, or a reload the router made) starts the page over. */
-  if (view.doc !== doc) { setView(fresh(doc)); if (doc.tab !== view.doc.tab) setSaid(''); }
+  if (view.doc !== doc) { setView(fresh(doc)); if (spoken.on !== doc.tab) setSpoken({ text: '', on: doc.tab }); }
   const [composing, setComposing] = useState(false);
   const [taking, setTaking] = useState<TradeOffer | null>(null);
   const opener = useRef<HTMLElement | null>(null);
   const post = useRef<HTMLButtonElement>(null);
   const generation = useRef(0);
+  /* A new document (another tab, a reload) drops any read still out for the one before: its answer is for a list that is no longer shown. */
+  useEffect(() => { generation.current++; }, [doc]);
+  /* Where focus goes once a withdrawn row has left the list: the row that took its place, or the panel where none is left. */
+  const refocus = useRef<number | null>(null);
 
   /** Reads the list from `before` (the start where null) for `ask`. A newer read, a change of tab or an unmount drops this one's answer. */
   const read = useCallback(async (ask: Ask, before: TradeCursor | null) => {
@@ -237,12 +244,23 @@ function TradingPage({ doc }: { readonly doc: TradingDoc }) {
     void read({ item: key === '' ? null : item === 'card' ? { item: 'card', card: k } : item === 'gear' ? { item: 'gear', gear: k } : { item: 'pack', kind: k }, fill: view.fill }, null);
   };
 
+  useEffect(() => {
+    const at = refocus.current;
+    if (at === null || view.loading) return;
+    refocus.current = null;
+    const panel = document.getElementById(tabsPanelId(ids));
+    const rowsNow = panel?.querySelectorAll<HTMLElement>('[data-kb-offer]');
+    const row = rowsNow && rowsNow.length > 0 ? rowsNow[Math.min(at, rowsNow.length - 1)] : undefined;
+    (row?.querySelector<HTMLElement>('button, a[href]') ?? panel)?.focus();
+  }, [view, ids]);
+
   const closeDialogs = () => { setComposing(false); setTaking(null); };
   const focusBack = () => (opener.current?.isConnected ? opener.current : post.current);
 
   const empty = tab === 'recent' ? view.traded.length === 0 : view.rows.length === 0;
 
   return (
+    <HandContext.Provider value={hand}>
     <div className="kb-trading">
       <PageHead
         title={ui.copy.tradingPostName}
@@ -254,7 +272,7 @@ function TradingPage({ doc }: { readonly doc: TradingDoc }) {
           >Post an offer</GlassButton>
         )}
       />
-      <CalmRegion className="kb-trade-panel" role="tabpanel" id={tabsPanelId(ids)} aria-labelledby={tabsTabId(ids, tab)} aria-busy={view.loading || undefined}>
+      <CalmRegion className="kb-trade-panel" role="tabpanel" tabIndex={-1} id={tabsPanelId(ids)} aria-labelledby={tabsTabId(ids, tab)} aria-busy={view.loading || undefined}>
         {capReason !== null && <p id={`${ids}-cap`} className="kb-trade-hint">{capReason}</p>}
         <div role="status" className="kb-trade-status">{said}</div>
         {tab !== 'recent' && (
@@ -289,8 +307,8 @@ function TradingPage({ doc }: { readonly doc: TradingDoc }) {
               : tab === 'mine' ? view.rows.map((o) => (
                 <MineRow
                   key={o.id} offer={o} names={names}
-                  onWithdrawn={(w) => { setSaid(sentence(`Withdrawn. ${names.shown(w.give)} ${plural(w.give.map((g) => ({ n: g.n }))) ? 'are' : 'is'} back in your hand`)); void read(view, null); }}
-                  onGone={() => { setSaid('This offer is no longer open.'); void read(view, null); }}
+                  onWithdrawn={(w) => { refocus.current = view.rows.findIndex((r) => r.id === w.id); setSaid(sentence(`Withdrawn. ${names.shown(w.give)} ${plural(w.give.map((g) => ({ n: g.n }))) ? 'are' : 'is'} back in your hand`)); void read(view, null); }}
+                  onGone={() => { refocus.current = view.rows.findIndex((r) => r.id === o.id); setSaid('This offer is no longer open.'); void read(view, null); }}
                 />
               ))
                 : view.rows.map((o) => <Row key={o.id} offer={o} names={names} fills={fills.has(o.id)} onTake={(offer, from) => { opener.current = from; setTaking(offer); }} />)}
@@ -322,7 +340,7 @@ function TradingPage({ doc }: { readonly doc: TradingDoc }) {
           open={view.open} openMost={view.openMost} returnFocusTo={focusBack} onClose={closeDialogs}
           onPosted={(posted) => {
             closeDialogs();
-            setSaid(`Posted. It stays open until ${shortTime(posted.endsAt, api.now())}.`);
+            setSaid(`Posted. It stays open until ${shortTime(posted.endsAt, api.now())}.`, 'mine');
             if (tab === 'mine') void read(view, null); else navigate(tradingAt('mine'));
           }}
         />
@@ -336,5 +354,6 @@ function TradingPage({ doc }: { readonly doc: TradingDoc }) {
         />
       )}
     </div>
+    </HandContext.Provider>
   );
 }

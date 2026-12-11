@@ -12,6 +12,7 @@ import { faceOf, unknownFace } from '../cards/faces.ts';
 import { useKayfa } from '../context.tsx';
 import { PackArt } from '../vending/PackArt.tsx';
 import { tradeWords } from '../log/lines.ts';
+import { shortDate } from '../postbit/dates.ts';
 
 export interface TradeNames {
   readonly card: (key: string) => string;
@@ -73,4 +74,18 @@ export function ItemArt({ of }: { readonly of: Art }) {
     return <PackArt name={ui.packs[key]?.name ?? 'Sealed pack'} count={count} art={ui.packs[key]?.art} width={THUMB} className="kb-trade-art kb-trade-art-pack" />;
   }
   return <span className="kb-trade-art kb-trade-art-group" aria-hidden="true" data-kb-art />;
+}
+
+/**
+ * What each of the player's own sealed packs is called where they pick among them: the kind and the day it was bought ("Starter Pack, bought Nov 5"), and "(2 of 3)" where several of one kind came on one day. The ids are the key.
+ * They are the caller's own packs, so the day is no one else's fact.
+ */
+export function packLabels(packs: readonly { readonly id: string; readonly kind: string; readonly boughtAt: string }[], kindName: (kind: string) => string): ReadonlyMap<string, string> {
+  const base = packs.map((p) => `${kindName(p.kind)}, bought ${shortDate(p.boughtAt)}`);
+  const out = new Map<string, string>();
+  packs.forEach((p, i) => {
+    const same = base.flatMap((b, j) => (b === base[i] ? [j] : []));
+    out.set(p.id, same.length > 1 ? `${base[i]} (${same.indexOf(i) + 1} of ${same.length})` : base[i]!);
+  });
+  return out;
 }

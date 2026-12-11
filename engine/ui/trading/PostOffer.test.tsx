@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { shortDate } from '../postbit/dates.ts';
 import { renderIn } from '../test-world.tsx';
 import { FACES, PACKS, players, type Players } from './test-trading.tsx';
+import { packLabels } from './names.tsx';
 import { PostOffer } from './PostOffer.tsx';
 
 beforeEach(() => document.documentElement.setAttribute('data-kb-motion', 'reduce'));
@@ -36,11 +37,15 @@ describe('the tray', () => {
     expect(gives.getByRole('spinbutton', { name: 'Stick Around' })).toHaveAttribute('max', '4');
     expect(gives.queryByText('Keeper')).toBeNull();
     expect(gives.queryByText('Hush')).toBeNull();
-    expect(gives.queryByText('Tall Hat')).toBeNull();
+    /* A gear whose every copy is worn is listed with none free, the way to dress-up, and nothing to offer. */
+    expect(gives.queryByRole('spinbutton', { name: 'Tall Hat' })).toBeNull();
+    expect(gives.getByText('Tall Hat')).toBeInTheDocument();
+    expect(gives.getByText('0 free, 1 worn')).toBeInTheDocument();
+    expect(gives.getAllByRole('link', { name: 'Dress-up page' })).toHaveLength(2);
     const band = gives.getByRole('spinbutton', { name: 'Headband' });
     expect(band).toHaveAttribute('max', '2');
     expect(band).toHaveAccessibleDescription('2 free, 1 worn');
-    expect(gives.getByRole('link', { name: 'Dress-up page' })).toHaveAttribute('href', '/wardrobe');
+    expect(gives.getAllByRole('link', { name: 'Dress-up page' })[0]).toHaveAttribute('href', '/wardrobe');
   });
 
   test('a sealed pack is offered one at a time, by its kind and the month it was bought', async () => {
@@ -48,11 +53,59 @@ describe('the tray', () => {
     expect((await p.fake.createCharacter('Zed', 'face')).ok).toBe(true);
     compose(p);
     const d = await dialog();
-    const month = (await p.fake.sealedPacks())[0]!.at.slice(0, 7);
-    const [y, m] = month.split('-');
-    const box = await within(d).findByRole('checkbox', { name: new RegExp(`^Starter Pack \\(${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(m) - 1]} ${y}\\)`, 'u') });
+    const box = await within(d).findByRole('checkbox', { name: /^Starter Pack, bought [A-Z][a-z]{2} \d+$/u });
     await userEvent.click(box);
     expect(box).toBeChecked();
+  });
+});
+
+describe('the tray, in its other states', () => {
+  test('"You hold nothing you can offer." is said only when nothing at all is held', async () => {
+    const p = players({ ana: {} });
+    p.fake.seed.gear(p.ana, { tall: 1 });
+    const mask = (await p.fake.myCharacters())[0]!.id;
+    expect((await p.fake.setOutfit(mask, [{ gear: 'tall', x: 0.5, y: 0.5, w: 1, turn: 0, layer: 0, view: null }])).ok).toBe(true);
+    compose(p);
+    const d = await dialog();
+    expect(await within(d).findByText('0 free, 1 worn')).toBeInTheDocument();
+    expect(within(d).queryByText('You hold nothing you can offer.')).toBeNull();
+  });
+
+  test('two packs of one kind bought on one day are told apart by an ordinal, and a pack of another day by its day alone', () => {
+    const labels = packLabels([
+      { id: 'a', kind: 'starter', boughtAt: '2026-11-05T09:00:00Z' },
+      { id: 'b', kind: 'starter', boughtAt: '2026-11-05T17:00:00Z' },
+      { id: 'c', kind: 'starter', boughtAt: '2026-11-06T09:00:00Z' },
+    ], () => 'Starter Pack');
+    expect(labels.get('a')).toMatch(/^Starter Pack, bought Nov \d+ \(1 of 2\)$/u);
+    expect(labels.get('b')).toMatch(/\(2 of 2\)$/u);
+    expect(labels.get('c')).toMatch(/^Starter Pack, bought Nov \d+$/u);
+  });
+
+  test('removing a want line moves focus to the next line, or to Add a line where it was the last', async () => {
+    const p = players();
+    compose(p);
+    const d = await hand(await dialog());
+    await userEvent.click(within(d).getByRole('button', { name: 'Add a line' }));
+    await userEvent.click(within(d).getByRole('button', { name: 'Add a line' }));
+    await userEvent.click(within(d).getByRole('button', { name: 'Remove line 1' }));
+    await waitFor(() => expect(within(d).getByRole('combobox', { name: 'Ask for, line 1' })).toHaveFocus());
+    await userEvent.click(within(d).getByRole('button', { name: 'Remove line 2' }));
+    await waitFor(() => expect(within(d).getByRole('button', { name: 'Add a line' })).toHaveFocus());
+  });
+
+  test('while the hand is read, Post says why it is off, and a count above what is held is told in words and left as typed', async () => {
+    const p = players({ ana: { whoops: 6 } });
+    compose(p);
+    const d = await dialog();
+    expect(post(d)).toHaveAccessibleDescription('Looking at what you hold.');
+    await hand(d);
+    const count = within(d).getByRole('spinbutton', { name: 'Whoops!' });
+    await userEvent.type(count, '9');
+    expect(count).toHaveValue(9);
+    await userEvent.selectOptions(within(d).getByRole('combobox', { name: 'Item, line 1' }), 'Stick Around');
+    expect(post(d)).toHaveAttribute('aria-disabled', 'true');
+    expect(post(d)).toHaveAccessibleDescription('You typed 9 Whoops!, but you hold 6.');
   });
 });
 
@@ -73,7 +126,7 @@ describe('Post', () => {
     compose(p);
     const d = await hand(await dialog());
     expect(post(d)).toHaveAttribute('aria-disabled', 'true');
-    expect(post(d)).toHaveAccessibleDescription('Add at least one thing to give.');
+    await waitFor(() => expect(post(d)).toHaveAccessibleDescription('Add at least one thing to give.'));
     await userEvent.click(post(d));
     expect(posted).not.toHaveBeenCalled();
     await userEvent.type(within(d).getByRole('spinbutton', { name: 'Whoops!' }), '2');
