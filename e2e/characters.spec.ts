@@ -356,14 +356,18 @@ test('a refusal notice on the glass is the regular weight, not the board\'s bold
   expect(weight).toBe('600');
 });
 
-/* The arrows stand on the legend's line and never hang into the cards under it: at 100% text the arrow's bottom is at or above the first card's top. */
+/* The arrows stand on the legend's line and never hang into the cards under it: at 100% text the arrow's bottom is at or above the first card's top.
+   They touch (both at 587.5 at 390 here), and a browser lays out in 1/64px units, so a sum of two fractional edges can land a unit's float
+   noise past the line (CI read 587.50006 against 587.5 on #1565): the bound allows one layout unit, which no reader can see, and still
+   fails an arrow that hangs a pixel into the card. */
+const LAYOUT_UNIT = 1 / 64;
 for (const [width, height] of [[390, 844], [1440, 900]] as const) {
   test(`at ${width} the class arrows end above the first class card`, async ({ page }) => {
     const dialog = await openTurnAt(page, width, height);
     const group = classGroup(dialog);
     const arrow = (await group.locator('.kb-class-arrow').first().boundingBox())!;
     const card = (await group.locator('.kb-class-card').first().boundingBox())!;
-    expect(arrow.y + arrow.height).toBeLessThanOrEqual(card.y);
+    expect(arrow.y + arrow.height).toBeLessThanOrEqual(card.y + LAYOUT_UNIT);
   });
 }
 
