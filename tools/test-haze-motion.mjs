@@ -212,6 +212,7 @@ try {
   red('a vp9 source with the codec string of another level', (c) => { src(c, 'wide', 'vp9').codec = 'vp09.00.40.08'; }, /wide\.vp9\.webm: records the codec vp09\.00\.40\.08 and the bake writes vp09\.00\.50\.08/);
   red('an av1 source with the codec string of another size', (c) => { src(c, 'narrow', 'av1').codec = 'av01.0.08M.08'; }, /narrow\.av1\.webm: records the codec av01\.0\.08M\.08 and the bake writes av01\.0\.04M\.08/);
   red('a vp9 source with a layer fewer than the field', (c) => { src(c, 'narrow', 'vp9').layers.pop(); }, /narrow\.vp9\.webm: records 0 layers, and the field has 1/);
+  red('a source with no file', (c) => { delete src(c, 'wide', 'vp9').file; }, /the wide loop has a source with no file/);
   red('a file in the folder no source names', (c) => { c.files['old.av1.webm'] = Buffer.alloc(100, 1); }, /old\.av1\.webm: no source in manifest\.json names it/);
 
   /* ---- no instance ---- */

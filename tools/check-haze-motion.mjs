@@ -166,8 +166,8 @@ export function motionFaults({ ui, texts }) {
       else faults.push(`${dir}/${RECORD}: ${label}'s sources are ${names.length ? names.join(', ') : 'none'}, and the bake writes exactly ${wanted.join(', ')}, one each; ${again}`);
     }
     for (const src of sources) {
-      for (const f of [src?.file]) if (typeof f === 'string') named.add(f);
       if (!src || typeof src.file !== 'string') { faults.push(`${dir}/${RECORD}: ${label} has a source with no file; ${again}`); continue; }
+      named.add(src.file);
       const file = `${dir}/${src.file}`;
       let codec = null;
       try { codec = codecString(src.name, entry.width, entry.height, entry.fps); } catch { /* an unknown name is a fault of the sources, above */ }

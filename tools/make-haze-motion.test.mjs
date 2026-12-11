@@ -166,7 +166,7 @@ describe('the codecs', () => {
 describe('the record', () => {
   const layout = packLayout(FIELD, { width: 100, height: 60 }, 0.75);
   const source = (name, bytes, peak) => ({ name, file: `wide.${name}.webm`, bytes, sha256: name[0].repeat(64), layers: layout.bands.map((b) => ({ peak: peak + b.layer, frame0: { max: 2, p999: 1, mean: 0.123456 } })) });
-  const loop = (kind = 'wide') => ({ layersSha256: layersHash(FIELD), shaderSha256: 'b', seconds: 24, fps: 24, frames: 576, css: { width: 100, height: 60 }, layout, layers: layout.bands.map((b) => ({ drawnPeak: 90 + b.layer, cap: 128 })), sources: [source('av1', 12345, 100), source('vp9', 23456, 110)] });
+  const loop = () => ({ layersSha256: layersHash(FIELD), shaderSha256: 'b', seconds: 24, fps: 24, frames: 576, css: { width: 100, height: 60 }, layout, layers: layout.bands.map((b) => ({ drawnPeak: 90 + b.layer, cap: 128 })), sources: [source('av1', 12345, 100), source('vp9', 23456, 110)] });
 
   it('is the same bytes whatever order it was built in', () => {
     const a = motionRecord({ wide: loop(), narrow: loop() });
