@@ -38,7 +38,11 @@ const manifest: BoardManifest = {
   landmarks: [
     { id: 'menu', role: 'navigation', name: 'Menu', type: false },
     { id: 'menu-back', role: 'link', name: 'ESC BACK TO THE BOARD', buildName: 'Back to the board', within: 'menu', box: 'height' },
-    /* The Market tab and the strip under the bar on its pages (docs/plans/2026-12-11-trading-post-look-design.md section 3): the board is redrawn with the strip (the bar is 153px, its first row 85 and the strip 68), and the page under it stands 68px lower. The links are held by their y and height, as board 07 holds them. */
+    /*
+     * The Market tab and the strip under the bar on its pages (docs/plans/2026-12-11-trading-post-look-design.md section 3):
+     * the board is redrawn with the strip (the bar is 153px, its first row 85 and the strip 68), and the page under it
+     * stands 68px lower. The links are held by their y and height, as board 07 holds them.
+     */
     { id: 'menu-market', role: 'link', name: 'Market', within: 'menu', box: 'height' },
     { id: 'strip-vending', role: 'link', name: 'Vending Machine', within: 'menu', box: 'height' },
     { id: 'strip-trading', role: 'link', name: 'Trading Post', within: 'menu', box: 'height' },
@@ -167,7 +171,7 @@ const phoneDrawn: BoardManifest = withMoves({
     ...bar(0),
     /*
      * The strip of the Market's pages under the bar (docs/plans/2026-12-11-trading-post-look-design.md section 3), two equal chips 40px tall, as the app draws them on a phone. The board draws the bar as Back alone, and the build's
-     * bar holds the strip of tabs between Back and the strip, so the chips are held by their place from the menu's foot (what the bar holds above is not compared), by their y and height.
+     * bar holds the tab row between Back and the strip, so the chips are held by their place from the menu's foot (what the bar holds above is not compared), by their y and height.
      */
     at('strip-vending', 'link', 'VENDING MACHINE', 'menu', {}, { buildName: 'Vending Machine', within: 'menu', originEdge: 'bottom', box: 'height' }),
     at('strip-trading', 'link', 'TRADING POST', 'menu', {}, { buildName: 'Trading Post', within: 'menu', originEdge: 'bottom', box: 'height' }),
