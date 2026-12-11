@@ -340,3 +340,154 @@ describe('listeners and timers', () => {
     expect(store.showing()).toBe('a');
   });
 });
+
+describe('a mark offered again, and listeners that act', () => {
+  test('the same id registered twice is one mark, whose clock starts when the new one enters view', () => {
+    const { store } = setup();
+    mark(store, 'a', 'whoops');
+    wait(CUE_DELAY_MS - 100);
+    mark(store, 'a', 'autocorrect');
+    wait(CUE_DELAY_MS - 1);
+    expect(store.showing()).toBeNull();
+    wait(1);
+    expect(store.showing()).toBe('a');
+  });
+
+  test('the same id registered again while it shows takes the old mark down at once', () => {
+    const { store } = setup();
+    mark(store, 'a', 'whoops');
+    wait(CUE_DELAY_MS);
+    const listener = vi.fn();
+    store.subscribe(listener);
+    store.register('a', 'whoops', mount());
+    expect(store.showing()).toBeNull();
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  test('a stale withdrawal leaves the mark that replaced it, showing or not', () => {
+    const { store } = setup();
+    const staleWithdraw = mark(store, 'a', 'whoops');
+    mark(store, 'a', 'autocorrect');
+    wait(CUE_DELAY_MS);
+    expect(store.showing()).toBe('a');
+    staleWithdraw();
+    expect(store.showing()).toBe('a');
+  });
+
+  test('a listener that closes the cue as it shows ends it, with the tip budget spent once', () => {
+    const { store, shown, close } = setup();
+    store.subscribe(() => { if (store.showing() !== null) store.close('whoops'); });
+    mark(store, 'a', 'whoops');
+    wait(CUE_DELAY_MS);
+    expect(store.showing()).toBeNull();
+    expect(shown).toHaveBeenCalledTimes(1);
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  test('a listener that hides the cue as it shows ends it, with the budget spent before it ran', () => {
+    const { store, shown } = setup();
+    const seenAtListener: number[] = [];
+    store.subscribe(() => { seenAtListener.push(shown.mock.calls.length); store.hide('whoops'); });
+    mark(store, 'a', 'whoops');
+    wait(CUE_DELAY_MS);
+    expect(store.showing()).toBeNull();
+    expect(seenAtListener[0]).toBe(1);
+  });
+
+  test('a listener unsubscribing itself is called once, and the others still are', () => {
+    const { store } = setup();
+    const calls: string[] = [];
+    const offSelf = store.subscribe(() => { calls.push('self'); offSelf(); });
+    store.subscribe(() => calls.push('other'));
+    mark(store, 'a', 'whoops');
+    wait(CUE_DELAY_MS);
+    store.close('whoops');
+    expect(calls).toEqual(['self', 'other', 'other']);
+  });
+
+  test('a listener unsubscribing another is enough to keep that one from being called this round', () => {
+    const { store } = setup();
+    const other = vi.fn();
+    let offOther = () => {};
+    store.subscribe(() => offOther());
+    offOther = store.subscribe(other);
+    mark(store, 'a', 'whoops');
+    wait(CUE_DELAY_MS);
+    expect(other).not.toHaveBeenCalled();
+  });
+
+  test('a listener subscribing another is not heard by it until the next change', () => {
+    const { store } = setup();
+    const added = vi.fn();
+    let done = false;
+    store.subscribe(() => { if (!done) { done = true; store.subscribe(added); } });
+    mark(store, 'a', 'whoops');
+    wait(CUE_DELAY_MS);
+    expect(added).not.toHaveBeenCalled();
+    store.close('whoops');
+    expect(added).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('edges of the clock', () => {
+  test('setOpen(true) while open does not move the clock of a mark in view', () => {
+    const { store } = setup();
+    mark(store, 'a', 'whoops');
+    wait(1000);
+    store.setOpen(true);
+    wait(500);
+    expect(store.showing()).toBe('a');
+  });
+
+  test('a timer that runs early finds nothing ready and arms again for the rest', () => {
+    const { store } = setup();
+    mark(store, 'a', 'whoops');
+    wait(CUE_DELAY_MS - 1);
+    vi.setSystemTime(Date.now() - 1000);
+    wait(1);
+    expect(store.showing()).toBeNull();
+    expect(vi.getTimerCount()).toBe(1);
+    wait(1000);
+    expect(store.showing()).toBe('a');
+  });
+
+  test('withdrawing a showing mark leaves the gap before the next', () => {
+    const { store } = setup();
+    const withdraw = mark(store, 'a', 'whoops');
+    mark(store, 'b', 'autocorrect');
+    wait(CUE_DELAY_MS);
+    withdraw();
+    wait(CUE_DELAY_MS - 1);
+    expect(store.showing()).toBeNull();
+    wait(1);
+    expect(store.showing()).toBe('b');
+  });
+});
+
+describe('what a decision looks at', () => {
+  test('marks out of view are not compared, however many are registered', () => {
+    const { store } = setup();
+    const spies: ReturnType<typeof vi.spyOn>[] = [];
+    for (let i = 0; i < 50; i++) {
+      const el = mount();
+      spies.push(vi.spyOn(el, 'compareDocumentPosition'));
+      store.register(`out${i}`, 'whoops', el);
+    }
+    mark(store, 'in', 'autocorrect');
+    wait(CUE_DELAY_MS);
+    expect(store.showing()).toBe('in');
+    for (const s of spies) expect(s).not.toHaveBeenCalled();
+  });
+
+  test('registering compares nothing', () => {
+    const { store } = setup();
+    mark(store, 'a', 'whoops');
+    const el = mount();
+    const spy = vi.spyOn(el, 'compareDocumentPosition');
+    const before = vi.spyOn(Node.prototype, 'compareDocumentPosition');
+    store.register('b', 'autocorrect', el);
+    expect(spy).not.toHaveBeenCalled();
+    expect(before).not.toHaveBeenCalled();
+    before.mockRestore();
+  });
+});

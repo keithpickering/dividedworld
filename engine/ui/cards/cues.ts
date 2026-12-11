@@ -16,8 +16,8 @@
  *
  * "At a busy instance's scale": a mark registers only while its card's cue is due, and a registered mark costs a map entry
  * and nothing else until its post is in view. The store keeps the marks in view apart; a decision looks at those alone (a
- * window holds a handful of posts, however long the thread), never at every mark of the page, and `setInView` of a mark out
- * of view, `register` and withdrawing a mark that is not showing do no scan at all. One timer is armed at a time, for the
+ * window holds a handful of posts, however long the thread), never at every mark of the page, and `register` does no scan.
+ * `due` is a set lookup, so a decision allocates nothing per mark. One timer is armed at a time, for the
  * soonest moment any mark in view could show. Listeners are woken only when `showing()` changes.
  */
 export const CUE_LESSON = 2;
@@ -68,6 +68,9 @@ export function createCueStore(handlers: CueHandlers): CueStore {
   /* Closed and followed through this store, and the cards hidden on this page. */
   const closedHere = new Set<string>();
   const followedHere = new Set<string>();
+  /* What `due` reads, as sets: here and on the account together. Rebuilt when the page's read arrives, added to as cards close and follow. */
+  const closedAll = new Set<string>();
+  const followedAll = new Set<string>();
   const hidden = new Set<string>();
   let current: string | null = null;
   /* No cue shows before this moment: the delay counted from when the last one stopped (or the tips reopened). */
@@ -75,12 +78,11 @@ export function createCueStore(handlers: CueHandlers): CueStore {
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const due = (card: string): boolean => {
-    if (memory === null) return false;
-    if (closedHere.has(card) || followedHere.has(card)) return false;
-    if (memory.kind === 'account' && (memory.closed.includes(card) || memory.followed.includes(card))) return false;
-    const followed = new Set(followedHere);
-    if (memory.kind === 'account') for (const c of memory.followed) followed.add(c);
-    return followed.size < CUE_LESSON;
+    return memory !== null && !closedAll.has(card) && !followedAll.has(card) && followedAll.size < CUE_LESSON;
+  };
+  const notify = () => {
+    /* A snapshot: a listener added now waits for the next change, and one removed meanwhile is not called. */
+    for (const l of [...listeners]) if (listeners.has(l)) l();
   };
   const eligible = (id: string): boolean => {
     const m = marks.get(id);
@@ -89,20 +91,19 @@ export function createCueStore(handlers: CueHandlers): CueStore {
   const ready = (m: Mark) => Math.max(m.since + CUE_DELAY_MS, notBefore);
 
   const stop = () => {
-    if (current === null) return;
     current = null;
     notBefore = Date.now() + CUE_DELAY_MS;
-    for (const l of [...listeners]) l();
+    notify();
   };
   /* Stop a cue that no longer may show, then arm one timer for the soonest moment any mark in view could. */
   const settle = () => {
     if (current !== null && !eligible(current)) stop();
     if (timer !== undefined) { clearTimeout(timer); timer = undefined; }
-    if (current !== null || !open) return;
+    if (current !== null) return;
     let soonest = Infinity;
     for (const id of inView) if (eligible(id)) soonest = Math.min(soonest, ready(marks.get(id)!));
     if (soonest === Infinity) return;
-    timer = setTimeout(fire, Math.max(0, soonest - Date.now()));
+    timer = setTimeout(fire, soonest - Date.now());
   };
   const fire = () => {
     timer = undefined;
@@ -114,8 +115,9 @@ export function createCueStore(handlers: CueHandlers): CueStore {
     }
     if (best === undefined) { settle(); return; }
     current = best;
-    for (const l of [...listeners]) l();
+    /* The budget is spent before any listener runs: one that closes the cue at once does not undo the spend's order. */
     handlers.shown?.();
+    notify();
   };
   /* A write that fails (or throws) leaves the store as if it had succeeded: a failed write is the account's to try again. */
   const write = (send: (card: string) => Promise<unknown>, card: string) => {
@@ -123,16 +125,35 @@ export function createCueStore(handlers: CueHandlers): CueStore {
   };
 
   return {
-    setMemory(next) { memory = next; settle(); },
+    setMemory(next) {
+      memory = next;
+      closedAll.clear();
+      followedAll.clear();
+      for (const c of closedHere) closedAll.add(c);
+      for (const c of followedHere) followedAll.add(c);
+      if (next?.kind === 'account') {
+        for (const c of next.closed) closedAll.add(c);
+        for (const c of next.followed) followedAll.add(c);
+      }
+      settle();
+    },
     setOpen(next) {
       if (open === next) return;
       open = next;
-      if (next) notBefore = Math.max(notBefore, Date.now() + CUE_DELAY_MS);
+      if (next) notBefore = Date.now() + CUE_DELAY_MS;
       settle();
     },
     register(id, card, el) {
-      marks.set(id, { card, el, since: 0 });
+      /* The id offered again replaces its mark: the old one is withdrawn first, and its own withdrawal then does nothing. */
+      if (marks.has(id)) {
+        marks.delete(id);
+        inView.delete(id);
+        if (current === id) settle();
+      }
+      const mark: Mark = { card, el, since: 0 };
+      marks.set(id, mark);
       return () => {
+        if (marks.get(id) !== mark) return;
         marks.delete(id);
         const wasIn = inView.delete(id);
         /* Only a mark in view can show, and only the showing one changes what is armed. */
@@ -150,12 +171,14 @@ export function createCueStore(handlers: CueHandlers): CueStore {
     close(card) {
       if (!due(card)) return;
       closedHere.add(card);
+      closedAll.add(card);
       if (memory?.kind === 'account') write(handlers.close, card);
       settle();
     },
     followed(card) {
       if (!due(card)) return;
       followedHere.add(card);
+      followedAll.add(card);
       if (memory?.kind === 'account') write(handlers.follow, card);
       settle();
     },
