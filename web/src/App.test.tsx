@@ -1225,6 +1225,22 @@ describe('the appearance across moves', () => {
     expect(document.documentElement.getAttribute('data-kb-theme')).toBe('hot-rod');
   });
 
+  test('a signed-in player opening a themed address never wears its look, not even for a moment', async () => {
+    const fake = createFake({ instance, settings: fallbackSettings });
+    seedDemo(fake);
+    await fake.setPreferences({ theme: 'hot-rod' });
+    window.history.pushState(null, '', '/?theme=midnight');
+    const seen: (string | null)[] = [];
+    /* Each record's old value is the value the one before it set, so a look put on and taken off within one effect is still seen. */
+    const watch = new MutationObserver((records) => { for (const r of records) seen.push(r.oldValue); });
+    watch.observe(document.documentElement, { attributes: true, attributeOldValue: true, attributeFilter: ['data-kb-theme'] });
+    render(<App api={fake} />);
+    await waitFor(() => expect(document.documentElement.getAttribute('data-kb-theme')).toBe('hot-rod'));
+    for (const r of watch.takeRecords()) seen.push(r.oldValue);
+    watch.disconnect();
+    expect(seen).not.toContain('midnight');
+  });
+
   test('a signed-out visitor who moves to an address that names nothing is back on the device look', async () => {
     window.history.pushState(null, '', '/?theme=midnight');
     render(<App api={createFake({ instance, settings: fallbackSettings })} />);
