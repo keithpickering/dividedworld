@@ -637,3 +637,65 @@ describe('the Facing row, axe', () => {
     expect(found, describeViolations(found)).toEqual([]);
   });
 });
+
+/*
+ * The wardrobe on the glass's parts (the glass screens plan, Task 3): Worn now is a row of Tabs toggles, the moves are GlassButtons, the panels are Panes, a gear card and a
+ * facing swatch hold art and so light as a whole with a frame for the chosen one, and a control that stands over art carries `data-kb-over`.
+ */
+describe('the wardrobe, on the glass parts', () => {
+  async function dressed() {
+    const { fake } = seeded({ held: { band: 1, visor: 1 } });
+    open(fake);
+    press(await item('Visor'), 'Enter');
+    press(await item('Headband'), 'Enter');
+    return fake;
+  }
+
+  test('Worn now is a group of toggles with aria-pressed, drawn as tabs, and the one chosen is pressed', async () => {
+    await dressed();
+    const group = screen.getByRole('group', { name: 'Worn now' });
+    expect(group).toHaveClass('kb-tabs');
+    expect(group.querySelector('ul')).toBeNull();
+    const buttons = within(group).getAllByRole('button');
+    expect(buttons).toHaveLength(2);
+    for (const b of buttons) expect(b).toHaveClass('kb-glass-tab', 'kb-glass-lit');
+    expect(buttons.map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
+    fireEvent.click(buttons[0]!);
+    expect(within(screen.getByRole('group', { name: 'Worn now' })).getAllByRole('button').map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
+  });
+
+  test('the moves are GlassButtons, and each of the panels is a Pane', async () => {
+    await dressed();
+    for (const name of ['Move left', 'Bigger', 'Smaller', 'Bring forward', 'Send back', 'Take it off']) expect(screen.getByRole('button', { name })).toHaveClass('kb-glass-button');
+    expect(screen.getByRole('button', { name: /^Turn left/u })).toHaveClass('kb-glass-button');
+    expect(document.querySelector('.kb-wardrobe-ctl')).toHaveClass('kb-glass-button');
+    const panel = screen.getByRole('region', { name: 'Selected piece' });
+    expect(panel).toHaveClass('kb-glass-pane', 'kb-wardrobe-panel');
+    expect(panel.querySelector(':scope > .kb-glass-pane-face')).not.toBeNull();
+    expect(screen.getByRole('region', { name: 'On the square' })).toHaveClass('kb-glass-pane');
+  });
+
+  test('a gear card lights as a whole and the chosen one wears the frame; its art stands under the lit fill', async () => {
+    open(seeded().fake);
+    const card = (await item('Headband')).closest('label')!;
+    expect(card).toHaveClass('kb-wardrobe-card', 'kb-glass-lit');
+    expect(card).toHaveAttribute('data-kb-chosen');
+    expect(card.querySelector('.kb-wardrobe-art')).not.toHaveClass('kb-glass-lit');
+    expect(screen.getByRole('radio', { name: 'Tall Hat' }).closest('label')).not.toHaveAttribute('data-kb-chosen');
+  });
+
+  test('a facing swatch lights as a whole, and Facing is still a group of native radios', async () => {
+    const { fake } = seeded({ held: { band: 1, visor: 1 } });
+    open(fake);
+    press(await item('Visor'), 'Enter');
+    const front = await screen.findByRole('radio', { name: 'Front' });
+    expect(front.closest('label')).toHaveClass('kb-wardrobe-face', 'kb-glass-lit');
+    expect(front).toHaveAttribute('type', 'radio');
+  });
+
+  test('Put it on stands over the art: its face is the solid one', async () => {
+    open(seeded().fake);
+    await item('Headband');
+    expect(await screen.findByRole('button', { name: 'Put it on Pipewrench' })).toHaveAttribute('data-kb-over');
+  });
+});

@@ -410,10 +410,6 @@ export const OBJECTS = {
  * @type {ReadonlyArray<{ file: string, selector: string, property: string, why: string }>}
  */
 export const COMPUTED = [
-  { file: 'engine/ui/wardrobe/wardrobe.css', selector: '.kb-wardrobe-room', property: 'padding', why: 'a share of the stage\'s width: the instance\'s reach times the stage\'s min(16rem, 60vw), which no step names' },
-  { file: 'engine/ui/characters/characters.css', selector: '.kb-class-name', property: 'font-size', why: 'fitted to the card\'s width: a clamp of the card\'s width less 20px, rounded to 1px, which no step names' },
-  { file: 'engine/ui/characters/characters.css', selector: '.kb-class-name', property: 'line-height', why: 'the fitted name\'s fixed line, worked out with its fitted size' },
-  { file: 'engine/ui/characters/characters.css', selector: ":where(:root[data-kb-text-size]:not([data-kb-text-size='100'])) .kb-class-cards[data-kb-overflow] > legend", property: 'padding-block', why: 'worked out from the arrow\'s box (its 44px press-target floor, or the glyph\'s size at larger text) and the legend\'s text size once the text is past 100%' },
 ];
 
 /* The steps' own values, to name the nearest to a literal. They follow the plan's tokens (glass.json) and only help a reader: a literal fails whatever they say. */
@@ -818,7 +814,6 @@ export const LOOK_PENDING = [
   'engine/ui/cards/lens.css',
   'engine/ui/cards/moment.css',
   'engine/ui/cards/play.css',
-  'engine/ui/characters/characters.css',
   'engine/ui/conduct/conduct.css',
   'engine/ui/conduct/report.css',
   'engine/ui/contact/contact.css',
@@ -834,7 +829,6 @@ export const LOOK_PENDING = [
   'engine/ui/license/license.css',
   'engine/ui/log/log.css',
   'engine/ui/log/settlement.css',
-  'engine/ui/profile-edit/profile-edit.css',
   'engine/ui/reactions/reactions.css',
   'engine/ui/tips/tips.css',
   'engine/ui/updates/persona.css',
@@ -842,7 +836,6 @@ export const LOOK_PENDING = [
   /* The pack opening's blur-in: the opening stage is a drawn object, so Task 9 (the Vending Machine) moves this file to OBJECTS. */
   'engine/ui/vending/PackOpening.tsx',
   'engine/ui/vending/vending.css',
-  'engine/ui/wardrobe/wardrobe.css',
   'engine/ui/welcome/welcome.css',
 ];
 

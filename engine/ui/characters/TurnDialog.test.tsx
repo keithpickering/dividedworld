@@ -99,3 +99,51 @@ describe('an announced Turn', () => {
     expect(again, describeViolations(again)).toEqual([]);
   });
 });
+
+/* The Turn on the glass's parts (the glass screens plan, Task 3): its facts are Stats, a class a Tag, how loud a Choice, and a class card lights as a whole. */
+describe('the Turn, on the glass parts', () => {
+  test('the character\'s facts are a dl of Stats, and the class it holds is a Tag', async () => {
+    const { dialog } = await dialogOf({ standing: 1420 });
+    const facts = dialog.querySelector('dl')!;
+    expect(facts).toHaveClass('kb-glass-stats');
+    expect([...facts.querySelectorAll(':scope > .kb-glass-stat > dt')].map((t) => t.textContent)).toEqual(['Season standing', 'Class now', 'Who can see it']);
+    expect(facts.querySelector('.kb-glass-tag')).toHaveTextContent('Face');
+    expect(facts.querySelector('.kb-glass-tag')).toHaveAttribute('data-kb-tone', 'class');
+    expect(dialog.querySelector('.kb-class-chip')).toBeNull();
+  });
+
+  test('how loud is a Choice: a group of two native radios drawn as tab faces, each saying what it does', async () => {
+    const { dialog } = await dialogOf();
+    const loud = within(dialog).getByRole('group', { name: 'How loud' });
+    expect(loud).toHaveClass('kb-glass-choice');
+    expect(loud.tagName).toBe('FIELDSET');
+    expect(within(loud).getAllByRole('radio').map((r) => r.getAttribute('type'))).toEqual(['radio', 'radio']);
+    const silent = within(loud).getByRole('radio', { name: 'Silent' });
+    expect(silent).toHaveAccessibleDescription(/^Nobody is told, and nothing is posted\. Until you reveal it, no other player knows\.$/u);
+    expect(within(loud).getByRole('radio', { name: 'Announced' })).toHaveAccessibleDescription(/^Pipewrench says she has Turned, at once, in a thread you choose\.$/u);
+    expect(within(loud).getByRole('radio', { name: 'Announced' })).toBeChecked();
+    await userEvent.click(silent);
+    expect(silent).toBeChecked();
+    expect(loud.querySelector('.kb-glass-tab-bar')).toBe(silent.parentElement!.querySelector('.kb-glass-tab-bar'));
+    expect(within(dialog).getByRole('group', { name: 'Name in the post' })).toBeDisabled();
+  });
+
+  test('a class card is a label that lights as a whole, and the one chosen keeps its mark', async () => {
+    const { dialog } = await dialogOf();
+    const heel = within(dialog).getByRole('radio', { name: /^Heel/u });
+    const label = heel.closest('label')!;
+    expect(label).toHaveClass('kb-class-card', 'kb-glass-lit');
+    expect(label).not.toHaveAttribute('data-kb-chosen');
+    await userEvent.click(heel);
+    expect(label).toHaveAttribute('data-kb-chosen');
+    expect(dialog.querySelector('.kb-class-card[data-kb-now]')).not.toHaveClass('kb-glass-lit');
+  });
+
+  test('the carousel\'s arrows are GlassButtons', async () => {
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('kb-class-grid') ? 5000 : 0; });
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('kb-class-grid') ? 500 : 0; });
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.hasAttribute('data-kb-item') ? 216 : 0; });
+    const { dialog } = await dialogOf();
+    expect(await within(dialog).findByRole('button', { name: 'More classes' })).toHaveClass('kb-glass-button', 'kb-class-arrow');
+  });
+});

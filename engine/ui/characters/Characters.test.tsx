@@ -75,6 +75,128 @@ async function cooldown(w: World) {
   w.fake.seed.settle({ at: w.fake.clock.now() });
 }
 
+/*
+ * My characters on the glass's parts (the glass screens plan, Task 3): the panel is a Pane, its facts a Stats list, a class a Tag, the Turn and the
+ * panel's other buttons GlassButtons (which stand over the roster's solid faces, `data-kb-over`), a card's name plate is what lights, and the New
+ * character slot lights gold.
+ */
+describe('My characters, on the glass parts', () => {
+  test('a card lights its name plate and never its art; the selected one is the tab marked aria-selected', async () => {
+    const w = world();
+    open(w);
+    await ready();
+    fireEvent.click(card('Pipewrench'));
+    const tab = card('Pipewrench');
+    expect(tab).toHaveAttribute('aria-selected', 'true');
+    const plate = tab.querySelector('.kb-roster-plate')!;
+    expect(plate).toHaveClass('kb-glass-lit');
+    expect(plate).toHaveTextContent('Pipewrench');
+    const art = tab.querySelector('.kb-roster-portrait')!;
+    expect(art).not.toHaveClass('kb-glass-lit');
+    expect(art.closest('.kb-glass-lit')).toBeNull();
+    expect(plate.contains(art)).toBe(false);
+    expect(tab).not.toHaveClass('kb-glass-lit');
+    expect(card('Mrs. Hooligan').querySelector('.kb-roster-plate')).toHaveClass('kb-glass-lit');
+  });
+
+  test('the selected character\'s panel is a Pane, and its facts are a dl of Stats', async () => {
+    const w = world();
+    open(w);
+    await ready();
+    const r = row('Pipewrench');
+    expect(r).toHaveClass('kb-glass-pane');
+    expect(r).not.toHaveClass('kb-glass-cut-panel');
+    const facts = r.querySelector('dl')!;
+    expect(facts).toHaveClass('kb-glass-stats');
+    const rows = [...facts.querySelectorAll(':scope > .kb-glass-stat')];
+    expect(rows.map((s) => s.querySelector('dt')!.textContent)).toEqual(['Class', 'Rank', 'Posts']);
+    expect(rows.every((s) => s.querySelectorAll(':scope > dt').length === 1 && s.querySelectorAll(':scope > dd').length === 1)).toBe(true);
+  });
+
+  test('a class is a Tag in its own tone, on the card and in the panel', async () => {
+    const w = world();
+    open(w);
+    await ready();
+    const r = row('Pipewrench');
+    const inPanel = r.querySelector('dl .kb-glass-tag')!;
+    expect(inPanel).toHaveTextContent('Face');
+    expect(inPanel).toHaveAttribute('data-kb-tone', 'class');
+    const onCard = card('Pipewrench').querySelector('.kb-glass-tag')!;
+    expect(onCard).toHaveTextContent('Face');
+    expect(document.querySelector('.kb-class-chip')).toBeNull();
+  });
+
+  test('the pip style and the online status are form rows, each with its label', async () => {
+    const w = world();
+    open(w);
+    await ready();
+    const r = row('Pipewrench');
+    expect(r.querySelectorAll('label.kb-glass-stat-row')).toHaveLength(2);
+    expect(within(r).getByRole('combobox', { name: /^Pip style/u }).closest('label')).toHaveClass('kb-glass-stat-row');
+    expect(within(r).getByRole('combobox', { name: /^Online status/u }).closest('label')).toHaveClass('kb-glass-stat-row');
+  });
+
+  test('the Turn is a GlassButton, the open one primary and the one that opens later disabled, both on the solid face', async () => {
+    const w = world();
+    await cooldown(w);
+    open(w);
+    await ready();
+    const turn = within(row('Pipewrench')).getByRole('button', { name: 'Turn Pipewrench' });
+    expect(turn).toHaveClass('kb-glass-button');
+    expect(turn).toHaveAttribute('data-kb-kind', 'primary');
+    expect(turn).toHaveAttribute('data-kb-over');
+    expect(turn).not.toHaveClass('kb-roster-turn-button');
+    const later = within(row('Mrs. Hooligan')).getByRole('button', { name: 'Turn Mrs. Hooligan' });
+    expect(later).toBeDisabled();
+    expect(later).toHaveClass('kb-glass-button');
+    expect(later).toHaveAttribute('data-kb-over');
+    expect(later).toHaveAttribute('aria-describedby');
+  });
+
+  test('every control the panel draws stands over its solid face: the actions, and a waiting Turn\'s three', async () => {
+    const w = world();
+    open(w);
+    await ready();
+    const r = row('Pipewrench');
+    for (const name of ['Edit profile', 'Dress up Pipewrench', "Pipewrench's log"]) expect(within(r).getByRole('link', { name })).toHaveAttribute('data-kb-over');
+    expect(within(r).getByRole('button', { name: "Reveal Pipewrench's class" })).toHaveAttribute('data-kb-over');
+    await userEvent.click(within(r).getByRole('button', { name: 'Turn Pipewrench' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Turn Pipewrench' });
+    await userEvent.click(within(dialog).getByRole('radio', { name: /^Heel/u }));
+    await userEvent.click(within(dialog).getByRole('radio', { name: /^Silent/u }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Confirm Turn' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Turn Pipewrench' })).toBeNull());
+    const waiting = await screen.findByRole('button', { name: "Change Pipewrench's Turn" });
+    for (const name of ["Change Pipewrench's Turn", "Announce Pipewrench's Turn", "Withdraw Pipewrench's Turn"]) expect(screen.getByRole('button', { name })).toHaveAttribute('data-kb-over');
+    expect(waiting).toHaveClass('kb-glass-button');
+  });
+
+  test('New character is a gold slot on a frosted face, lit in gold', async () => {
+    const w = world();
+    open(w);
+    await ready();
+    const slot = screen.getByRole('link', { name: /New character/u });
+    expect(slot).toHaveClass('kb-glass-lit');
+    expect(slot).toHaveAttribute('data-kb-tone', 'ready');
+    const face = slot.closest('.kb-roster-new')!.querySelector(':scope > .kb-glass-pane')!;
+    expect(face).toHaveAttribute('data-kb-pane', 'control');
+    expect(face).toHaveAttribute('aria-hidden', 'true');
+    expect(face.contains(slot)).toBe(false);
+  });
+
+  test('the carousel\'s arrows are GlassButtons', async () => {
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('kb-class-grid') ? 5000 : 0; });
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('kb-class-grid') ? 500 : 0; });
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.hasAttribute('data-kb-item') ? 216 : 0; });
+    const w = world();
+    open(w);
+    await ready();
+    const more = await screen.findByRole('button', { name: 'More characters' });
+    expect(more).toHaveClass('kb-glass-button', 'kb-class-arrow');
+    expect(screen.getByRole('button', { name: 'Earlier characters' })).toHaveClass('kb-glass-button');
+  });
+});
+
 describe('My characters', () => {
   test('lists each mask with its class marked Secret (the HUD\'s lock line), its standing and pips, and a Turn button', async () => {
     const w = world();
@@ -301,7 +423,7 @@ describe('the Turn', () => {
     await ready();
     const dialog = await openTurn();
     const loud = within(dialog).getByRole('group', { name: 'How loud' });
-    const naming = within(loud).getByRole('group', { name: 'Name in the post' });
+    const naming = within(dialog).getByRole('group', { name: 'Name in the post' });
     expect(within(naming).getByRole('checkbox', { name: /^Name the old class/u })).toBeEnabled();
     expect(within(naming).getByRole('checkbox', { name: /^Name the new class/u })).toBeEnabled();
     expect(naming).toBeEnabled();
@@ -320,12 +442,12 @@ describe('the Turn', () => {
     await ready();
     const dialog = await openTurn();
     const loud = within(dialog).getByRole('group', { name: 'How loud' });
-    await userEvent.click(within(loud).getByRole('checkbox', { name: /^Name the old class/u }));
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: /^Name the old class/u }));
     await userEvent.click(within(loud).getByRole('radio', { name: /^Silent/u }));
-    expect(within(loud).getByRole('checkbox', { name: /^Name the old class/u })).not.toBeChecked();
+    expect(within(dialog).getByRole('checkbox', { name: /^Name the old class/u })).not.toBeChecked();
     await userEvent.click(within(loud).getByRole('radio', { name: /^Announced/u }));
-    expect(within(loud).getByRole('checkbox', { name: /^Name the old class/u })).toBeChecked();
-    expect(within(loud).getByRole('checkbox', { name: /^Name the new class/u })).not.toBeChecked();
+    expect(within(dialog).getByRole('checkbox', { name: /^Name the old class/u })).toBeChecked();
+    expect(within(dialog).getByRole('checkbox', { name: /^Name the new class/u })).not.toBeChecked();
   });
 
   /* A name quotes the words it adds to the post; the preview below is the post, so the two are held together. */
