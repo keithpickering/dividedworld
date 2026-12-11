@@ -802,8 +802,7 @@
 
 /*
  * The stepper (Stepper.tsx): a minus, a count and a plus in one bordered group (the Trading Post look design, section 5). The three share the group's width as `1fr auto 1fr`, so the count
- * stands in the middle of a group of any width and a stepper in a tile has the same space on its left and right. A button at its bound is `aria-disabled` and drawn dim, its words kept
- * at the quiet ink (contrast holds); the field is a text field the count is typed into.
+ * stands in the middle of a group of any width and a stepper in a tile has the same space on its left and right. A button at its bound is `aria-disabled` and drawn dim (half its ink); the field is a text field the count is typed into.
  */
 .kb-glass-stepper {
   display: grid;
@@ -837,7 +836,8 @@
 }
 
 .kb-glass-stepper-button[aria-disabled='true'] {
-  color: var(--kb-glass-text-2);
+  /* Plainly dim, as the pictures draw it: an inactive control is exempt from contrast, and the dash of a disabled GlassButton would crowd a button this small. */
+  opacity: 0.5;
   cursor: not-allowed;
 }
 

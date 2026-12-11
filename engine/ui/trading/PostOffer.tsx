@@ -47,9 +47,11 @@ interface Draft {
   readonly play: string;
   readonly rarity: string;
   readonly kind: string;
+  /** Whether the line shows its pickers; a made line shows its name instead, and a line with nothing chosen keeps them. */
+  readonly open: boolean;
 }
 
-const blank = (id: number, mode: Draft['mode'] = 'exact'): Draft => ({ id, mode, item: 'card', key: '', n: '1', alignment: '', play: '', rarity: '', kind: '' });
+const blank = (id: number, mode: Draft['mode'] = 'exact'): Draft => ({ id, mode, item: 'card', key: '', n: '1', alignment: '', play: '', rarity: '', kind: '', open: true });
 const whole = (typed: string): number => Math.floor(Number(typed)) || 0;
 
 /** A want line from its draft; null for an exact line with no item chosen (it is not a line yet). */
@@ -91,13 +93,39 @@ export function PostOffer({ open, openMost, onClose, onPosted, returnFocusTo }: 
   const addLine = useRef<HTMLButtonElement>(null);
   /* Where focus goes after a line is removed: the next line's first field, or Add a line where it was the last. */
   const refocus = useRef<number | null>(null);
+  /* Where focus goes after a line's pickers open (its first picker) or close (its name). */
+  const focusLine = useRef<{ readonly at: number; readonly to: 'picker' | 'name' } | null>(null);
   useEffect(() => {
     const at = refocus.current;
-    if (at === null) return;
-    refocus.current = null;
-    const row = wantList.current?.children[at] as HTMLElement | undefined;
-    (row?.querySelector<HTMLElement>('select, input') ?? addLine.current)?.focus();
+    if (at !== null) {
+      refocus.current = null;
+      const row = wantList.current?.children[at] as HTMLElement | undefined;
+      (row?.querySelector<HTMLElement>('select, .kb-trade-want-name') ?? addLine.current)?.focus();
+    }
+    const line = focusLine.current;
+    if (line !== null) {
+      focusLine.current = null;
+      const row = wantList.current?.children[line.at] as HTMLElement | undefined;
+      row?.querySelector<HTMLElement>(line.to === 'picker' ? 'select' : '.kb-trade-want-name')?.focus();
+    }
   }, [wants]);
+  /* Escape in a made line's pickers closes them, and nothing else: the dialog's own Escape listens on the document, so this one stands ahead of it, on the window's capture phase. A line with nothing chosen has no name to close to, so its Escape is the dialog's. */
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || !(e.target instanceof Element) || wantList.current === null) return;
+      const row = e.target.closest('[data-kb-closable]')?.closest('li');
+      const at = row === null || row === undefined ? -1 : [...wantList.current.children].indexOf(row);
+      if (at < 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      focusLine.current = { at, to: 'name' };
+      setWants((was) => was.map((d, j) => (j === at ? { ...d, open: false } : d)));
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
+  /* An arrow key on a picker changes its value a step at a time, so a pick made by the keys is shut with Enter, and one made with the pointer at once. */
+  const keyed = useRef(false);
 
   const giveLines = useMemo<GiveLine[]>(() => [
     ...hand.holdings.cards.flatMap((c): GiveLine[] => { const n = Math.min(c.count, whole(give[`card:${c.card}`] ?? '')); return n > 0 ? [{ item: 'card', card: c.card, n }] : []; }),
@@ -107,8 +135,10 @@ export function PostOffer({ open, openMost, onClose, onPosted, returnFocusTo }: 
   const labels = useMemo(() => packLabels(hand.holdings.packs, names.pack), [hand.holdings.packs, names]);
   /* A count above what is held is never changed under the player's hands: it is said, and Post stays off until they change it. */
   const overProblem = useMemo(() => {
-    for (const c of hand.holdings.cards) { const t = give[`card:${c.card}`] ?? ''; if (t !== '' && !Number.isInteger(Number(t))) return `For ${names.card(c.card)}, counts are whole numbers; you typed ${t}.`; }
-    for (const g of hand.holdings.gear) { const t = give[`gear:${g.gear}`] ?? ''; if (t !== '' && !Number.isInteger(Number(t))) return `For ${names.gear(g.gear)}, counts are whole numbers; you typed ${t}.`; }
+    /* A count to give is a whole number from 0: one below it is said, not dropped from the offer without a word. */
+    const notWhole = (t: string): boolean => t !== '' && (!Number.isInteger(Number(t)) || Number(t) < 0);
+    for (const c of hand.holdings.cards) { const t = give[`card:${c.card}`] ?? ''; if (notWhole(t)) return `For ${names.card(c.card)}, counts are whole numbers from 0; you typed ${t}.`; }
+    for (const g of hand.holdings.gear) { const t = give[`gear:${g.gear}`] ?? ''; if (notWhole(t)) return `For ${names.gear(g.gear)}, counts are whole numbers from 0; you typed ${t}.`; }
     for (const [i, d] of wants.entries()) if (d.n !== '' && !Number.isInteger(Number(d.n))) return `For line ${i + 1}, counts are whole numbers; you typed ${d.n}.`;
     for (const c of hand.holdings.cards) if (whole(give[`card:${c.card}`] ?? '') > c.count) return `You typed ${whole(give[`card:${c.card}`] ?? '')} ${names.card(c.card)}, but you hold ${c.count}.`;
     for (const g of hand.holdings.gear) if (whole(give[`gear:${g.gear}`] ?? '') > g.count) return `You typed ${whole(give[`gear:${g.gear}`] ?? '')} ${names.gear(g.gear)}, but only ${g.count} ${g.count === 1 ? 'is' : 'are'} free.`;
@@ -156,6 +186,12 @@ export function PostOffer({ open, openMost, onClose, onPosted, returnFocusTo }: 
     if (line === null) return `item on line ${at}`;
     return ('group' in line ? names.group({ ...line, n: 1 }) : null) ?? names.wanted([{ ...line, n: 1 }]);
   };
+  /* A made line's words as it reads: an item by its name, a group as its plural ("Sweet cards"). */
+  const display = (d: Draft): string => {
+    const line = wantOf(d);
+    if (line === null) return '';
+    return ('group' in line ? names.group({ ...line, n: 2 }) : null) ?? names.wanted([{ ...line, n: 1 }]);
+  };
   const lit = (n: number) => (n > 0 ? '' : undefined);
   const tileCount = (key: string): string => give[key] ?? '0';
   const cards = hand.holdings.cards;
@@ -184,8 +220,8 @@ export function PostOffer({ open, openMost, onClose, onPosted, returnFocusTo }: 
                       <li key={key} className="kb-trade-tile" data-kb-lit={lit(whole(give[key] ?? ''))}>
                         <ItemArt of={{ kind: 'card', key: c.card }} width={ART_WIDTH.tile} />
                         <span className="kb-trade-tile-name">{name}</span>
-                        <Stepper value={tileCount(key)} onChange={(v) => setGive((g) => ({ ...g, [key]: v }))} min={0} max={c.count} label={name} fewer={`One fewer ${name}`} more={`One more ${name}`} />
-                        <span className="kb-trade-held">{`${c.count} in hand`}</span>
+                        <Stepper value={tileCount(key)} onChange={(v) => setGive((g) => ({ ...g, [key]: v }))} min={0} max={c.count} label={name} fewer={`One fewer ${name}`} more={`One more ${name}`} describedBy={`${id}-${key}-held`} />
+                        <span id={`${id}-${key}-held`} className="kb-trade-held">{`${c.count} in hand`}</span>
                       </li>
                     );
                   })}
@@ -203,8 +239,8 @@ export function PostOffer({ open, openMost, onClose, onPosted, returnFocusTo }: 
                       <li key={key} className="kb-trade-tile" data-kb-lit={lit(g.free > 0 ? whole(give[key] ?? '') : 0)}>
                         <ItemArt of={{ kind: 'gear', key: g.gear }} width={ART_WIDTH.tile} />
                         <span className="kb-trade-tile-name">{name}</span>
-                        {g.free > 0 && <Stepper value={tileCount(key)} onChange={(v) => setGive((x) => ({ ...x, [key]: v }))} min={0} max={g.free} label={name} fewer={`One fewer ${name}`} more={`One more ${name}`} />}
-                        <span className="kb-trade-held">{`${g.free} in hand`}</span>
+                        {g.free > 0 && <Stepper value={tileCount(key)} onChange={(v) => setGive((x) => ({ ...x, [key]: v }))} min={0} max={g.free} label={name} fewer={`One fewer ${name}`} more={`One more ${name}`} describedBy={`${id}-${key}-held`} />}
+                        <span id={`${id}-${key}-held`} className="kb-trade-held">{`${g.free} free`}</span>
                         {g.worn > 0 && <span className="kb-trade-held">{`${g.worn} worn`}</span>}
                         {g.worn > 0 && <GlassLink to={GLASS_NAV.wardrobe} className="kb-trade-dress">Dress-up page</GlassLink>}
                       </li>
@@ -238,66 +274,84 @@ export function PostOffer({ open, openMost, onClose, onPosted, returnFocusTo }: 
           <div role="group" aria-labelledby={`${id}-want`} className="kb-trade-half">
             <div className="kb-trade-half-head">
               <h3 id={`${id}-want`} className="kb-trade-side-label">You want</h3>
-              <span className="kb-trade-half-note">{`${wants.length} of ${trading.linesMost} lines`}</span>
+              <span className="kb-trade-half-note">{`${wantLines.length} of ${trading.linesMost} lines`}</span>
             </div>
             <ol className="kb-trade-wants" ref={wantList}>
               {wants.map((d, i) => {
                 const at = i + 1;
                 const art = artOf(d);
                 const nm = wantName(d, at);
+                const chosen = wantOf(d) !== null;
                 return (
                   <li key={d.id} className="kb-trade-want">
                     {art === null ? <span className="kb-trade-art kb-trade-art-group" aria-hidden="true" data-kb-art data-kb-blank style={{ '--kb-trade-art-w': `${ART_WIDTH.row}px` } as CSSProperties} /> : <ItemArt of={art} width={ART_WIDTH.row} />}
-                    <div className="kb-trade-want-pick">
-                      {d.mode === 'group' && (
-                        <select className="kb-trade-field" aria-label={`Kind of thing, line ${at}`} value={d.item} onChange={(e) => edit(i, { item: e.target.value as Draft['item'], alignment: '', play: '', rarity: '', kind: '' })}>
-                          <option value="card">Cards</option>
-                          <option value="gear">Gear</option>
-                          <option value="pack">Packs</option>
-                        </select>
-                      )}
-                      {d.mode === 'exact' ? (
-                        <select
-                          className="kb-trade-field" aria-label={`Item, line ${at}`} value={d.key === '' ? '' : `${d.item}:${d.key}`}
-                          onChange={(e) => { const [item, ...rest] = e.target.value.split(':'); edit(i, e.target.value === '' ? { key: '' } : { item: item as Draft['item'], key: rest.join(':') }); }}
-                        >
-                          <option value="">Choose an item</option>
-                          <optgroup label="Cards">{cardOptions.map((c) => <option key={c.key} value={`card:${c.key}`}>{c.name}</option>)}</optgroup>
-                          {instance.gear.length > 0 && <optgroup label="Gear">{instance.gear.map((g) => <option key={g.key} value={`gear:${g.key}`}>{g.name}</option>)}</optgroup>}
-                          {instance.packs.length > 0 && <optgroup label="Packs">{instance.packs.map((p) => <option key={p.key} value={`pack:${p.key}`}>{names.pack(p.key)}</option>)}</optgroup>}
-                        </select>
-                      ) : d.item === 'card' ? (
-                        <>
-                          <select className="kb-trade-field" aria-label={`Alignment, line ${at}`} value={d.alignment} onChange={(e) => edit(i, { alignment: e.target.value })}>
-                            <option value="">Any alignment</option>
-                            {ALIGNMENTS.map((a) => <option key={a} value={a}>{alignmentTag(a)}</option>)}
-                          </select>
-                          <select className="kb-trade-field" aria-label={`Card type, line ${at}`} value={d.play} onChange={(e) => edit(i, { play: e.target.value })}>
-                            <option value="">Any type</option>
-                            {(['cast', 'set', 'use'] as const).map((p) => <option key={p} value={p}>{playWord(p, ui.copy.cardKinds)}</option>)}
-                          </select>
-                          <select className="kb-trade-field" aria-label={`Rarity, line ${at}`} value={d.rarity} onChange={(e) => edit(i, { rarity: e.target.value })}>
-                            <option value="">Any rarity</option>
-                            {RARITIES.map((r) => <option key={r} value={r}>{rarityName(r)}</option>)}
-                          </select>
-                        </>
-                      ) : d.item === 'gear' ? (
-                        <select className="kb-trade-field" aria-label={`Rarity, line ${at}`} value={d.rarity} onChange={(e) => edit(i, { rarity: e.target.value })}>
-                          <option value="">Any rarity</option>
-                          {RARITIES.map((r) => <option key={r} value={r}>{rarityName(r)}</option>)}
-                        </select>
+                    <div className="kb-trade-want-pick" data-kb-closable={chosen ? '' : undefined}>
+                      {chosen && !d.open ? (
+                        <button type="button" className="kb-trade-want-name" aria-expanded="false" onClick={() => { focusLine.current = { at: i, to: 'picker' }; edit(i, { open: true }); }}>
+                          {display(d)}<span className="kb-visually-hidden">, change</span>
+                        </button>
                       ) : (
-                        <select className="kb-trade-field" aria-label={`Pack, line ${at}`} value={d.kind} onChange={(e) => edit(i, { kind: e.target.value })}>
-                          <option value="">Any pack</option>
-                          {instance.packs.map((p) => <option key={p.key} value={p.key}>{names.pack(p.key)}</option>)}
-                        </select>
+                        <>
+                          {d.mode === 'group' && (
+                            <select className="kb-trade-field" aria-label={`Kind of thing, line ${at}`} value={d.item} onChange={(e) => edit(i, { item: e.target.value as Draft['item'], alignment: '', play: '', rarity: '', kind: '' })}>
+                              <option value="card">Cards</option>
+                              <option value="gear">Gear</option>
+                              <option value="pack">Packs</option>
+                            </select>
+                          )}
+                          {d.mode === 'exact' ? (
+                            <select
+                              className="kb-trade-field" aria-label={`Item, line ${at}`} value={d.key === '' ? '' : `${d.item}:${d.key}`}
+                              onKeyDown={(e) => { if (e.key === 'Enter' && d.key !== '') { e.preventDefault(); focusLine.current = { at: i, to: 'name' }; edit(i, { open: false }); } else if (e.key !== 'Escape' && e.key !== 'Tab') keyed.current = true; }}
+                              onKeyUp={() => { keyed.current = false; }} onBlur={() => { keyed.current = false; }}
+                              onChange={(e) => {
+                                const [item, ...rest] = e.target.value.split(':');
+                                if (e.target.value === '') { edit(i, { key: '' }); return; }
+                                /* A pick by the pointer is made; one by an arrow key may be the first of several steps, and waits for Enter. */
+                                if (!keyed.current) focusLine.current = { at: i, to: 'name' };
+                                edit(i, { item: item as Draft['item'], key: rest.join(':'), ...(keyed.current ? {} : { open: false }) });
+                              }}
+                            >
+                              <option value="">Choose an item</option>
+                              <optgroup label="Cards">{cardOptions.map((c) => <option key={c.key} value={`card:${c.key}`}>{c.name}</option>)}</optgroup>
+                              {instance.gear.length > 0 && <optgroup label="Gear">{instance.gear.map((g) => <option key={g.key} value={`gear:${g.key}`}>{g.name}</option>)}</optgroup>}
+                              {instance.packs.length > 0 && <optgroup label="Packs">{instance.packs.map((p) => <option key={p.key} value={`pack:${p.key}`}>{names.pack(p.key)}</option>)}</optgroup>}
+                            </select>
+                          ) : d.item === 'card' ? (
+                            <>
+                              <select className="kb-trade-field" aria-label={`Alignment, line ${at}`} value={d.alignment} onChange={(e) => edit(i, { alignment: e.target.value })}>
+                                <option value="">Any alignment</option>
+                                {ALIGNMENTS.map((a) => <option key={a} value={a}>{alignmentTag(a)}</option>)}
+                              </select>
+                              <select className="kb-trade-field" aria-label={`Card type, line ${at}`} value={d.play} onChange={(e) => edit(i, { play: e.target.value })}>
+                                <option value="">Any type</option>
+                                {(['cast', 'set', 'use'] as const).map((p) => <option key={p} value={p}>{playWord(p, ui.copy.cardKinds)}</option>)}
+                              </select>
+                              <select className="kb-trade-field" aria-label={`Rarity, line ${at}`} value={d.rarity} onChange={(e) => edit(i, { rarity: e.target.value })}>
+                                <option value="">Any rarity</option>
+                                {RARITIES.map((r) => <option key={r} value={r}>{rarityName(r)}</option>)}
+                              </select>
+                            </>
+                          ) : d.item === 'gear' ? (
+                            <select className="kb-trade-field" aria-label={`Rarity, line ${at}`} value={d.rarity} onChange={(e) => edit(i, { rarity: e.target.value })}>
+                              <option value="">Any rarity</option>
+                              {RARITIES.map((r) => <option key={r} value={r}>{rarityName(r)}</option>)}
+                            </select>
+                          ) : (
+                            <select className="kb-trade-field" aria-label={`Pack, line ${at}`} value={d.kind} onChange={(e) => edit(i, { kind: e.target.value })}>
+                              <option value="">Any pack</option>
+                              {instance.packs.map((p) => <option key={p.key} value={p.key}>{names.pack(p.key)}</option>)}
+                            </select>
+                          )}
+                          {d.mode === 'group' && <GlassButton size="s" onClick={() => { focusLine.current = { at: i, to: 'name' }; edit(i, { open: false }); }}>Done</GlassButton>}
+                        </>
                       )}
                       {d.mode === 'group' && <span className="kb-trade-held">the taker picks which</span>}
                     </div>
                     <div className="kb-trade-want-count">
                       <Stepper value={d.n} onChange={(v) => edit(i, { n: v })} min={1} max={trading.copiesMost} label={`How many, line ${at}`} fewer={`One fewer ${nm}`} more={`One more ${nm}`} />
                     </div>
-                    {wants.length > 1 && <GlassButton kind="quiet" size="s" className="kb-trade-remove" aria-label={`Remove line ${at}`} onClick={() => { refocus.current = i; setWants((w) => w.filter((_, j) => j !== i)); }}><span aria-hidden="true">×</span></GlassButton>}
+                    {wants.length > 1 && <GlassButton kind="quiet" size="s" className="kb-trade-remove" aria-label={chosen ? `Remove ${names.wanted([wantOf(d)!])}` : `Remove line ${at}`} onClick={() => { refocus.current = i; setWants((w) => w.filter((_, j) => j !== i)); }}><span aria-hidden="true">×</span></GlassButton>}
                   </li>
                 );
               })}

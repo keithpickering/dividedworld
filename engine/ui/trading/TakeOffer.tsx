@@ -90,15 +90,19 @@ export function TakeOffer({ offer, onClose, onTaken, onGone, onUncertain, return
     const counts = new Map<string, number>(candidates.map((c) => [c.key, 0]));
     if (typed[i] === undefined) for (const p of fill.picks[i]!) counts.set(keyOfPick(p), p.n);
     else for (const c of candidates) counts.set(c.key, count(typed[i]![c.key], c.held));
+    /* A typed count that is not a whole number from 0 to what is held is never changed under the player's hands: it is said, and Take stays off until they change it. */
+    const wrong = typed[i] === undefined ? undefined : candidates.find((c) => { const t = typed[i]![c.key] ?? ''; const n = Number(t); return t.trim() !== '' && (!Number.isInteger(n) || n < 0 || n > c.held); });
+    const bad = wrong === undefined ? null : `For ${wrong.name}, counts are whole numbers from 0 to ${wrong.held}; you typed ${typed[i]![wrong.key]}.`;
     const picks = candidates.flatMap((c) => (counts.get(c.key)! > 0 ? [c.pick(counts.get(c.key)!)] : []));
     const chosen = picks.reduce((n, p) => n + p.n, 0);
-    return { line, candidates, counts, picks, chosen, short: Math.max(0, line.n - chosen), over: Math.max(0, chosen - line.n) };
+    return { line, candidates, counts, picks, bad, chosen, short: Math.max(0, line.n - chosen), over: Math.max(0, chosen - line.n) };
   }), [offer.want, hand.holdings, names, labels, typed, fill]);
 
   const picks = lines.map((l) => l.picks);
   const short = lines.filter((l) => l.short > 0);
-  const problem = !hand.loaded ? 'Looking at what you hold.' : picksProblem(offer.want, picks, hand.holdings, names.catalog.name);
-  const reason = !hand.loaded ? problem : short.length > 0 ? sentence(`You are missing: ${names.wanted(short.map((l) => ({ ...l.line, n: l.short })))}`) : problem;
+  const wrongCount = lines.find((l) => l.bad !== null)?.bad ?? null;
+  const problem = !hand.loaded ? 'Looking at what you hold.' : wrongCount ?? picksProblem(offer.want, picks, hand.holdings, names.catalog.name);
+  const reason = !hand.loaded || wrongCount !== null ? problem : short.length > 0 ? sentence(`You are missing: ${names.wanted(short.map((l) => ({ ...l.line, n: l.short })))}`) : problem;
   const blocked = problem !== null;
 
   const change = (i: number, key: string, value: string) => setTyped((was) => {
@@ -162,7 +166,7 @@ export function TakeOffer({ offer, onClose, onTaken, onGone, onUncertain, return
               return (
                 <div key={i} role="group" aria-labelledby={headId} className="kb-take-line" data-kb-short={l.short > 0 || undefined}>
                   <div className="kb-take-line-head">
-                    <h4 id={headId} className="kb-take-line-title"><span className="kb-visually-hidden">{`Line ${i + 1}:`}</span>{' '}{capital(names.wanted([l.line]))}</h4>
+                    <h4 id={headId} className="kb-take-line-title"><span className="kb-visually-hidden">{`Line ${i + 1}:`}</span>{' '}{'exact' in l.line ? `${l.line.n} ${here.name}` : capital(names.wanted([l.line]))}</h4>
                     <span className="kb-take-tally" data-kb-tally={l.short > 0 || l.over > 0 ? 'short' : 'met'}>{tally}</span>
                   </div>
                   {exactStack ? (
@@ -183,13 +187,13 @@ export function TakeOffer({ offer, onClose, onTaken, onGone, onUncertain, return
                             <ItemArt of={c.art} width={ART_WIDTH.row} />
                             <span className="kb-take-pick-words">
                               <label htmlFor={c.item === 'pack' ? fieldId : undefined} className="kb-take-pick-name">{c.name}</label>
-                              <span className="kb-trade-held">{c.item === 'pack' ? 'sealed' : `${c.held} in hand`}</span>
+                              <span id={`${fieldId}-held`} className="kb-trade-held">{c.item === 'pack' ? 'sealed' : `${c.held} in hand`}</span>
                             </span>
                             {c.item === 'pack' ? (
                               <span className="kb-trade-tile-check"><input id={fieldId} type="checkbox" checked={(l.counts.get(c.key) ?? 0) > 0} onChange={(e) => change(i, c.key, e.target.checked ? '1' : '0')} /></span>
                             ) : (
                               <span className="kb-take-pick-count">
-                                <Stepper value={typed[i]?.[c.key] ?? String(l.counts.get(c.key) ?? 0)} onChange={(v) => change(i, c.key, v)} min={0} max={c.held} label={c.name} fewer={`One fewer ${c.name}`} more={`One more ${c.name}`} />
+                                <Stepper value={typed[i]?.[c.key] ?? String(l.counts.get(c.key) ?? 0)} onChange={(v) => change(i, c.key, v)} min={0} max={c.held} label={c.name} fewer={`One fewer ${c.name}`} more={`One more ${c.name}`} describedBy={`${fieldId}-held`} />
                               </span>
                             )}
                           </li>

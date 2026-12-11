@@ -611,6 +611,53 @@ async function seedTrading(page: Page, tab: string, textSize: number): Promise<v
   await page.waitForTimeout(500);
   await settled(page, { loops: true });
 }
+/**
+ * An offer posted and an offer taken with the keyboard alone, at the wide width (the Trading Post look plan, Task 5): Tab and Shift+Tab to a control, Enter or Space to press it, the arrow keys in a stepper and a picker.
+ * Nothing here calls `.focus()` or `selectOption`; a control that cannot be reached by the keys leaves the loop without it and the case fails.
+ */
+async function keyTo(page: Page, want: (label: string) => boolean, direction: 'Tab' | 'Shift+Tab' = 'Tab'): Promise<string> {
+  for (let i = 0; i < 160; i++) {
+    const label = await page.evaluate(() => { const el = document.activeElement as HTMLElement | null; return el === null || el === document.body ? '' : (el.getAttribute('aria-label') ?? (el as HTMLInputElement).labels?.[0]?.textContent ?? el.textContent ?? '').trim().replace(/\s+/gu, ' '); });
+    if (label !== '' && want(label)) return label;
+    await page.keyboard.press(direction);
+  }
+  throw new Error('the keys never reached the control');
+}
+test.describe('the Trading Post by the keyboard alone at 1440px', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+  test('an offer is posted, and another taken, with Tab, the arrow keys, Enter and Space', async ({ page }) => {
+    await seedTrading(page, '', 100);
+    await page.locator('body').click({ position: { x: 1, y: 1 } });
+    await keyTo(page, (l) => l === 'Post an offer');
+    await page.keyboard.press('Enter');
+    const dialog = page.getByRole('dialog', { name: 'Post an offer' });
+    await expect(dialog).toBeVisible();
+    /* A count by Space on its plus and by the arrow keys in its field, reached backward by Shift+Tab. */
+    await keyTo(page, (l) => l === 'One more Whoops!');
+    await page.keyboard.press('Space');
+    await keyTo(page, (l) => l === 'Whoops!', 'Shift+Tab');
+    await page.keyboard.press('ArrowUp');
+    await expect(dialog.getByRole('textbox', { name: 'Whoops!' })).toHaveValue('2');
+    /* A picker by an arrow key, shut by Enter, which leaves the line as its name. */
+    await keyTo(page, (l) => l === 'Item, line 1');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(dialog.getByRole('combobox', { name: 'Item, line 1' })).toHaveCount(0);
+    await keyTo(page, (l) => l === 'Post offer');
+    await page.keyboard.press('Enter');
+    await expect(page.getByText(/^Posted\. It stays open until /u)).toBeVisible();
+    await expect(dialog).toHaveCount(0);
+    /* Take: the offer's button by Tab, the dialog's Take by Tab, both by Enter. */
+    await keyTo(page, (l) => l.startsWith('Take:'));
+    await page.keyboard.press('Enter');
+    const take = page.getByRole('dialog', { name: 'Take this offer' });
+    await expect(take).toBeVisible();
+    await keyTo(page, (l) => l === 'Take');
+    await expect(take.getByRole('button', { name: 'Take', exact: true })).not.toHaveAttribute('aria-disabled', 'true');
+    await page.keyboard.press('Enter');
+    await expect(take).toHaveCount(0);
+  });
+});
 for (const [name, width, textSize] of TRADING_LOOKS) {
   test.describe(`the Trading Post holds its content inside the window at ${name}`, () => {
     test.use({ viewport: { width, height: 900 } });

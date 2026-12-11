@@ -41,6 +41,7 @@ describe('the prefill', () => {
     expect(line.getByRole('textbox', { name: 'Hush' })).toHaveValue('0');
     expect(line.getByText('4 in hand')).toBeInTheDocument();
     expect(line.getByText('3 of 3 picked')).toHaveAttribute('data-kb-tally', 'met');
+    expect(line.getByRole('textbox', { name: 'Stick Around' })).toHaveAccessibleDescription('4 in hand');
     expect(line.getByRole('button', { name: 'One fewer Hush' })).toHaveAttribute('aria-disabled', 'true');
     await waitFor(() => expect(takeButton(d)).not.toHaveAttribute('aria-disabled', 'true'));
   });
@@ -109,6 +110,26 @@ describe('the picks', () => {
   });
 });
 
+describe('a count that is not a whole number from 0 to what is held', () => {
+  test.each([['1.5', 'Stick Around', 4], ['abc', 'Stick Around', 4], ['-1', 'Stick Around', 4], ['9', 'Hush', 2]] as const)('%s is told in words, left as typed, and Take stays off with nothing sent', async (typedText, who, held) => {
+    const p = players({ ana: { whoops: 1, stick: 4, hush: 2 }, bo: { whoops: 12 } });
+    const offer = await offered(p, [wantAny('sweet', 3)]);
+    const taken = vi.spyOn(p.fake, 'takeOffer');
+    take(p, offer);
+    const d = await dialog();
+    const line = await lineOf(d, 'Line 1: Any 3 Sweet cards');
+    const field = await line.findByRole('textbox', { name: who });
+    await waitFor(() => expect(line.getByRole('textbox', { name: 'Stick Around' })).toHaveValue('3'));
+    await userEvent.clear(field);
+    await userEvent.type(field, typedText);
+    expect(field).toHaveValue(typedText);
+    expect(takeButton(d)).toHaveAttribute('aria-disabled', 'true');
+    expect(takeButton(d)).toHaveAccessibleDescription(`For ${who}, counts are whole numbers from 0 to ${held}; you typed ${typedText}.`);
+    await userEvent.click(takeButton(d));
+    expect(taken).not.toHaveBeenCalled();
+  });
+});
+
 describe('what is missing', () => {
   test('is named in words on its line and in the reason beside Take, and Take is off until nothing is missing', async () => {
     const p = players({ ana: { whoops: 6, stick: 1 }, bo: { whoops: 12 } });
@@ -155,7 +176,7 @@ describe('a sealed pack asked for by its kind', () => {
     const taken = vi.spyOn(p.fake, 'takeOffer');
     take(p, offer);
     const d = await dialog();
-    const line = await lineOf(d, 'Line 1: Starter Pack');
+    const line = await lineOf(d, 'Line 1: 1 Starter Pack');
     const box = await line.findByRole('checkbox', { name: /^Starter Pack, bought [A-Z][a-z]{2} \d+$/u });
     await waitFor(() => expect(box).toBeChecked());
     await userEvent.click(takeButton(d));
@@ -170,7 +191,7 @@ describe('the answers', () => {
     const gone = vi.fn();
     take(p, offer, { onGone: gone });
     const d = await dialog();
-    await lineOf(d, 'Line 1: Stick Around');
+    await lineOf(d, 'Line 1: 1 Stick Around');
     await within(d).findByText('4 in hand');
     p.as('bo');
     expect((await p.fake.withdrawOffer(offer.id)).ok).toBe(true);
@@ -185,7 +206,7 @@ describe('the answers', () => {
     vi.spyOn(p.fake, 'takeOffer').mockResolvedValueOnce({ ok: false, error: 'You hold 0 of "Stick Around"; this picks 1.' });
     take(p, offer);
     const d = await dialog();
-    await lineOf(d, 'Line 1: Stick Around');
+    await lineOf(d, 'Line 1: 1 Stick Around');
     await within(d).findByText('4 in hand');
     await userEvent.click(takeButton(d));
     expect(await within(d).findByRole('alert')).toHaveTextContent('You hold 0 of "Stick Around"; this picks 1.');
@@ -198,7 +219,7 @@ describe('the answers', () => {
     const lost = vi.fn();
     take(p, offer, { onUncertain: lost });
     const d = await dialog();
-    await lineOf(d, 'Line 1: Stick Around');
+    await lineOf(d, 'Line 1: 1 Stick Around');
     await within(d).findByText('4 in hand');
     await userEvent.click(takeButton(d));
     await waitFor(() => expect(lost).toHaveBeenCalledTimes(1));

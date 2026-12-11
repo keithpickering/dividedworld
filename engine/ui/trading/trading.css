@@ -138,7 +138,7 @@
 
 /*
  * Dialogs (PostOffer.tsx, TakeOffer.tsx; the look design, section 5; take-1440.jpg, post-1440.jpg and their 390 pictures). The box is wider (68rem at most) and holds two halves, one over the other on a phone. The body starts 20px under the
- * title bar (the form's top padding, a medium step and a small one). A dialog is drawn outside the page, so what the page's measures name is set again here.
+ * title bar (the form's top padding: the medium step, 16px, and the 2xs step, 4px). A dialog is drawn outside the page, so what the page's measures name is set again here.
  */
 .kb-trade-dialog {
   inline-size: min(100%, 68rem);
@@ -156,6 +156,8 @@
 .kb-trade-half-note { font: var(--kb-glass-type-body); color: var(--kb-glass-text); text-align: end; }
 .kb-trade-kind { margin: 0; font: var(--kb-glass-type-label); letter-spacing: var(--kb-glass-type-label-tracking); text-transform: uppercase; color: var(--kb-glass-text-2); }
 .kb-trade-dress { font: var(--kb-glass-type-body); }
+/* How many are held, under a name: the small size, so it reads as a note to the name above it. */
+.kb-trade-tile .kb-trade-held, .kb-take-pick .kb-trade-held { font-size: var(--kb-glass-type-label-size); }
 
 /* The tray: a tile for each kind of thing held, the face, its name, a stepper and how many. A tile with a count above zero is lit with the neon border, the glass's mark for the chosen. */
 .kb-trade-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--kb-trade-tile-w), 1fr)); gap: var(--kb-glass-space-xs); margin: 0; padding: 0; list-style: none; }
@@ -175,6 +177,7 @@
 .kb-trade-want { display: grid; grid-template-columns: auto minmax(0, 1fr) var(--kb-trade-step-w) auto; align-items: center; gap: var(--kb-glass-space-s) var(--kb-glass-space-m); padding-block: var(--kb-glass-space-s); border-block-end: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo); }
 .kb-trade-want-pick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--kb-glass-space-xs); min-inline-size: 0; }
 .kb-trade-want-pick > .kb-trade-held { flex: 1 0 100%; }
+.kb-trade-want-name { justify-self: start; padding: var(--kb-glass-space-2xs) 0; font: var(--kb-glass-type-body); font-weight: var(--kb-glass-weight-strong); color: var(--kb-glass-text-hi); text-align: start; background: none; border: 0; cursor: pointer; text-decoration: underline; text-decoration-color: var(--kb-glass-edge-hi); text-underline-offset: var(--kb-glass-space-2xs); }
 .kb-trade-remove { min-inline-size: var(--kb-glass-control-s-height); padding-inline: var(--kb-glass-space-xs); }
 .kb-trade-art[data-kb-blank] { opacity: 0.6; }
 
@@ -182,7 +185,7 @@
 .kb-trade-tile-lines { display: grid; gap: var(--kb-glass-space-m); margin: 0; padding: 0; list-style: none; }
 .kb-trade-line[data-kb-tile] { gap: var(--kb-glass-space-m); }
 .kb-take-line { display: grid; gap: var(--kb-glass-space-s); margin: 0; padding-block-end: var(--kb-glass-space-m); border-block-end: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo); min-inline-size: 0; }
-.kb-take-line:last-child { border-block-end: 0; padding-block-end: 0; }
+.kb-take-line:last-child:not([data-kb-short]) { border-block-end: 0; padding-block-end: 0; }
 .kb-take-line-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--kb-glass-space-s); }
 .kb-take-line-title { margin: 0; font: var(--kb-glass-type-body); font-weight: var(--kb-glass-weight-strong); color: var(--kb-glass-text-hi); }
 .kb-take-tally { font: var(--kb-glass-type-label); color: var(--kb-glass-ready-text); white-space: nowrap; }
@@ -194,7 +197,6 @@
 .kb-take-pick-count, .kb-take-pick > .kb-trade-tile-check { inline-size: var(--kb-trade-step-w); }
 /* A line that is short has its rule in Salty's color, heavier, and its tally says it in words. */
 .kb-take-line[data-kb-short] { border-block-end: var(--kb-glass-line-frame) solid var(--kb-glass-salty-text); }
-.kb-take-line[data-kb-short]:last-child { border-block-end: 0; }
 
 @media (forced-colors: active) {
   .kb-trade-field, .kb-trade-check, .kb-trade-select { border-color: CanvasText; }

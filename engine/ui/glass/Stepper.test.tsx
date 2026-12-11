@@ -19,6 +19,19 @@ const field = () => screen.getByRole('textbox', { name: 'Whoops!' });
 const fewer = () => screen.getByRole('button', { name: 'One fewer Whoops!' });
 const more = () => screen.getByRole('button', { name: 'One more Whoops!' });
 
+describe('Stepper, described and dim', () => {
+  test('a field may be described by what stands beside the group ("3 in hand")', () => {
+    render(<><Stepper value="1" onChange={() => {}} min={0} max={3} label="Whoops!" fewer="One fewer" more="One more" describedBy="held" /><span id="held">3 in hand</span></>);
+    expect(field()).toHaveAccessibleDescription('3 in hand');
+  });
+
+  test('a button at its bound is drawn plainly dim (a lower ink, not the quiet text color alone), and GrayText in forced colors', () => {
+    const rule = /\.kb-glass-stepper-button\[aria-disabled='true'\] \{([^}]*)\}/u.exec(css)![1]!;
+    expect(rule).toMatch(/opacity: 0\.\d+/u);
+    expect(css).toMatch(/forced-colors: active\)[\s\S]*\.kb-glass-stepper-button\[aria-disabled='true'\][^}]*GrayText/u);
+  });
+});
+
 describe('Stepper', () => {
   test('is a group named by its label: a minus named for what it changes, a numeric text field, a plus', () => {
     render(<Held start="2" />);

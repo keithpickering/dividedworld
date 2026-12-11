@@ -4,6 +4,8 @@
  */
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import fs from 'node:fs';
+import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { shortDate } from '../postbit/dates.ts';
 import { renderIn } from '../test-world.tsx';
@@ -51,9 +53,11 @@ describe('the tray', () => {
     /* A gear whose every copy is worn is on a tile with none free, the way to dress-up, and nothing to offer. */
     expect(gives.queryByRole('group', { name: 'Tall Hat' })).toBeNull();
     expect(gives.getByText('Tall Hat')).toBeInTheDocument();
-    expect(gives.getAllByText('0 in hand')).toHaveLength(1);
+    expect(gives.getAllByText('0 free')).toHaveLength(1);
     expect(gives.getAllByText('1 worn')).toHaveLength(2);
-    expect(gives.getByText('2 in hand')).toBeInTheDocument();
+    expect(gives.getByText('2 free')).toBeInTheDocument();
+    expect(gives.getByRole('textbox', { name: 'Headband' })).toHaveAccessibleDescription('2 free');
+    expect(gives.getByRole('textbox', { name: 'Whoops!' })).toHaveAccessibleDescription('6 in hand');
     expect(gives.getAllByRole('link', { name: 'Dress-up page' })).toHaveLength(2);
     expect(gives.getAllByRole('link', { name: 'Dress-up page' })[0]).toHaveAttribute('href', '/wardrobe');
     /* The most is what is held: the plus is off there, and the field says what was typed. */
@@ -132,18 +136,77 @@ describe('the tray, in its other states', () => {
     compose(p);
     const d = await hand(await dialog());
     const wants = within(within(d).getByRole('group', { name: 'You want' }));
-    expect(wants.getByText('1 of 8 lines')).toBeInTheDocument();
+    /* Only a line that is made counts toward the head's tally; a blank line is not one yet, though the cap counts it (the ninth is refused below). */
+    expect(wants.getByText('0 of 8 lines')).toBeInTheDocument();
     expect(wants.queryByRole('button', { name: 'Remove line 1' })).toBeNull();
     await userEvent.click(wants.getByRole('button', { name: 'Add “any of…”' }));
-    expect(wants.getByText('2 of 8 lines')).toBeInTheDocument();
+    expect(wants.getByText('1 of 8 lines')).toBeInTheDocument();
     expect(wants.getByText('the taker picks which')).toBeInTheDocument();
     expect(wants.getByRole('group', { name: 'How many, line 2' })).toBeInTheDocument();
-    expect(wants.getByRole('button', { name: 'Remove line 2' })).toBeInTheDocument();
+    expect(wants.getByRole('button', { name: 'Remove any 1 card' })).toBeInTheDocument();
     expect(wants.getByRole('combobox', { name: 'Kind of thing, line 2' })).toBeInTheDocument();
     expect(wants.getByRole('combobox', { name: 'Alignment, line 2' })).toBeInTheDocument();
     await userEvent.selectOptions(wants.getByRole('combobox', { name: 'Item, line 1' }), 'Stick Around');
     await userEvent.click(wants.getByRole('button', { name: 'One more Stick Around' }));
     expect(wants.getByRole('textbox', { name: 'How many, line 1' })).toHaveValue('2');
+    expect(wants.getByText('2 of 8 lines')).toBeInTheDocument();
+  });
+
+  test('a line that is made reads as its name, a button that opens its pickers in place; choosing, or Escape, closes them with focus back on the name', async () => {
+    const p = players();
+    const closed = vi.fn();
+    compose(p, { onClose: closed });
+    const d = await hand(await dialog());
+    await userEvent.selectOptions(within(d).getByRole('combobox', { name: 'Item, line 1' }), 'Stick Around');
+    expect(within(d).queryByRole('combobox', { name: 'Item, line 1' })).toBeNull();
+    const name = within(d).getByRole('button', { name: /^Stick Around/u });
+    await waitFor(() => expect(name).toHaveFocus());
+    expect(within(d).getByRole('group', { name: 'How many, line 1' })).toBeInTheDocument();
+    await userEvent.click(name);
+    const picker = within(d).getByRole('combobox', { name: 'Item, line 1' });
+    await waitFor(() => expect(picker).toHaveFocus());
+    expect(within(d).getByRole('group', { name: 'How many, line 1' })).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    expect(closed).not.toHaveBeenCalled();
+    expect(within(d).queryByRole('combobox', { name: 'Item, line 1' })).toBeNull();
+    await waitFor(() => expect(within(d).getByRole('button', { name: /^Stick Around/u })).toHaveFocus());
+    await userEvent.click(within(d).getByRole('button', { name: /^Stick Around/u }));
+    await userEvent.selectOptions(within(d).getByRole('combobox', { name: 'Item, line 1' }), 'Whoops!');
+    await waitFor(() => expect(within(d).getByRole('button', { name: /^Whoops!/u })).toHaveFocus());
+  });
+
+  test('a group line reads as its words with "the taker picks which" under it, and its pickers close with Done or Escape; a blank item line keeps its picker, and Escape there closes the dialog', async () => {
+    const p = players();
+    const closed = vi.fn();
+    compose(p, { onClose: closed });
+    const d = await hand(await dialog());
+    await userEvent.click(within(d).getByRole('button', { name: 'Add “any of…”' }));
+    await userEvent.selectOptions(within(d).getByRole('combobox', { name: 'Alignment, line 2' }), 'Sweet');
+    expect(within(d).getByRole('combobox', { name: 'Alignment, line 2' })).toBeInTheDocument();
+    await userEvent.click(within(d).getByRole('button', { name: 'Done' }));
+    const name = within(d).getByRole('button', { name: /^Sweet card/u });
+    await waitFor(() => expect(name).toHaveFocus());
+    expect(within(d).getByText('the taker picks which')).toBeInTheDocument();
+    await userEvent.click(within(d).getByRole('button', { name: 'One more Sweet card' }));
+    expect(within(d).getByRole('button', { name: 'Remove any 2 Sweet cards' })).toBeInTheDocument();
+    await userEvent.click(name);
+    await waitFor(() => expect(within(d).getByRole('combobox', { name: 'Kind of thing, line 2' })).toHaveFocus());
+    await userEvent.keyboard('{Escape}');
+    expect(closed).not.toHaveBeenCalled();
+    expect(within(d).queryByRole('combobox', { name: 'Kind of thing, line 2' })).toBeNull();
+    within(d).getByRole('combobox', { name: 'Item, line 1' }).focus();
+    await userEvent.keyboard('{Escape}');
+    expect(closed).toHaveBeenCalledTimes(1);
+  });
+
+  test('a made exact line is removed by its words: "Remove Stick Around"', async () => {
+    const p = players();
+    compose(p);
+    const d = await hand(await dialog());
+    await userEvent.selectOptions(within(d).getByRole('combobox', { name: 'Item, line 1' }), 'Stick Around');
+    await userEvent.click(within(d).getByRole('button', { name: 'Add an item' }));
+    expect(within(d).getByRole('button', { name: 'Remove Stick Around' })).toBeInTheDocument();
+    expect(within(d).getByRole('button', { name: 'Remove line 2' })).toBeInTheDocument();
   });
 
   test('while the hand is read, Post offer says why it is off, and a count above what is held is told in words and left as typed', async () => {
@@ -169,7 +232,20 @@ describe('a count that is not a whole number', () => {
     await userEvent.selectOptions(within(d).getByRole('combobox', { name: 'Item, line 1' }), 'Stick Around');
     expect(field).toHaveValue('1.5');
     expect(post(d)).toHaveAttribute('aria-disabled', 'true');
-    expect(post(d)).toHaveAccessibleDescription('For Whoops!, counts are whole numbers; you typed 1.5.');
+    expect(post(d)).toHaveAccessibleDescription('For Whoops!, counts are whole numbers from 0; you typed 1.5.');
+  });
+});
+
+describe('a negative count to give', () => {
+  test('is told in words, left as typed, and Post offer stays off, never dropped without a word', async () => {
+    const p = players({ ana: { whoops: 6 } });
+    compose(p);
+    const d = await hand(await dialog());
+    const field = await typeCount(d, 'Whoops!', '-1');
+    await userEvent.selectOptions(within(d).getByRole('combobox', { name: 'Item, line 1' }), 'Stick Around');
+    expect(field).toHaveValue('-1');
+    expect(post(d)).toHaveAttribute('aria-disabled', 'true');
+    expect(post(d)).toHaveAccessibleDescription('For Whoops!, counts are whole numbers from 0; you typed -1.');
   });
 });
 
@@ -300,5 +376,16 @@ describe('Post offer', () => {
     post(d).focus();
     await userEvent.keyboard('{Enter}');
     await waitFor(() => expect(posted).toHaveBeenCalledWith([{ item: 'card', card: 'whoops', n: 2 }], [{ exact: { item: 'card', card: 'stick' }, n: 2 }]));
+  });
+});
+
+describe('the dialogs\' stylesheet', () => {
+  const css = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), 'trading.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '');
+  test('says "N in hand" in the label size, in a tile and in a Take pick', () => {
+    expect(css).toMatch(/\.kb-trade-tile \.kb-trade-held[^{]*\.kb-take-pick \.kb-trade-held[^{]*\{[^}]*font-size: var\(--kb-glass-type-label-size\)/u);
+  });
+  test('keeps a short line\'s Salty rule even where it is the last block', () => {
+    expect(css).not.toMatch(/\.kb-take-line\[data-kb-short\]:last-child/u);
+    expect(css).toMatch(/\.kb-take-line:last-child:not\(\[data-kb-short\]\)/u);
   });
 });
