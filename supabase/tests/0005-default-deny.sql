@@ -297,6 +297,25 @@ begin
     where c.relname in ('roster_entries', 'roster_seen', 'roster_pending') and c.relnamespace = 'public'::regnamespace and has_table_privilege(a.rolname, c.oid, 'select, insert, update, delete')
   loop bad := bad || format(E'\n  %s can reach %s', r.rolname, r.relname); end loop;
   if bad <> '' then raise exception 'the roster can be changed or read:%', bad; end if;
+
+  -- The Trading Post's tables (0483) are insert-only and no client's: guards firing always (an update-delete guard and a truncate guard each), row level security with no policy, and no grant to an API role.
+  for r in select t.tgname from pg_trigger t where t.tgrelid in ('public.trade_offers'::regclass, 'public.trade_lines'::regclass, 'public.trade_ends'::regclass, 'public.trade_picks'::regclass, 'public.pack_moves'::regclass)
+                                                  and not t.tgisinternal and t.tgenabled <> 'A'
+  loop bad := bad || format(E'\n  trigger %s does not fire always', r.tgname); end loop;
+  if (select count(*) from pg_trigger t where t.tgrelid in ('public.trade_offers'::regclass, 'public.trade_lines'::regclass, 'public.trade_ends'::regclass, 'public.trade_picks'::regclass, 'public.pack_moves'::regclass)
+                                              and t.tgname ~ '_no_(update|truncate)$') is distinct from 10 then
+    bad := bad || E'\n  a guard of the trading tables is missing';
+  end if;
+  for r in select c.relname, a.rolname from pg_class c cross join (values ('anon'), ('authenticated'), ('service_role')) a(rolname)
+    where c.relname in ('trade_offers', 'trade_lines', 'trade_ends', 'trade_picks', 'pack_moves') and c.relnamespace = 'public'::regnamespace and has_table_privilege(a.rolname, c.oid, 'select, insert, update, delete')
+  loop bad := bad || format(E'\n  %s can reach %s', r.rolname, r.relname); end loop;
+  for r in select c.relname from pg_class c where c.relname in ('trade_offers', 'trade_lines', 'trade_ends', 'trade_picks', 'pack_moves') and c.relnamespace = 'public'::regnamespace
+                                                  and (not c.relrowsecurity or exists (select 1 from pg_policy p where p.polrelid = c.oid))
+  loop bad := bad || format(E'\n  %s has no row level security or has a policy', r.relname); end loop;
+  if has_function_privilege('authenticated', 'public.pack_holder(uuid)', 'execute') or has_function_privilege('anon', 'public.pack_holder(uuid)', 'execute') or has_function_privilege('service_role', 'public.pack_holder(uuid)', 'execute') then
+    bad := bad || E'\n  an API role can execute pack_holder';
+  end if;
+  if bad <> '' then raise exception 'the trading tables can be changed or read:%', bad; end if;
 end $$;
 
 -- The kept rows of a post's plays (0408) are no API role's, and the check that holds them to the Acts is the service role's alone: not in `callable`, since no client calls it.
