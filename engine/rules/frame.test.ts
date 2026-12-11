@@ -36,7 +36,7 @@ const MEASURED: readonly (readonly [name: string, body: string, at: string, box:
   ['emoji and Japanese', EMOJI, '1600px 100%', { w: 65.8, h: 23.53 }], ['emoji and Japanese', EMOJI, '1600px 200%', { w: 31.9, h: 27.53 }],
   ['one line', 'hi', '320px 100%', { w: 20.33, h: 23.53 }], ['one line', 'hi', '320px 200%', { w: 10.17, h: 23.5 }],
   ['one line', 'hi', '1600px 100%', { w: 65.8, h: 23.53 }], ['one line', 'hi', '1600px 200%', { w: 31.9, h: 23.5 }],
-  // The front door's own figure for its desktop box (front-door.ts, SHEET.box), and its phone boxes with the sheet at its 390px: 26 ems at 100%, 13 at 200%, under the words.
+  // The front door's figure for its desktop box (front-door.ts kept it as SHEET.box while Graffiti was drawn on #1), and its phone boxes with the sheet at its 390px: 26 ems at 100%, 13 at 200%, under the words.
   ['the front door\'s post #1', SHEET, '1600px 100%', { w: 65.9, h: 38.5 }],
   ['the front door\'s post #1', SHEET, '320px 100%', { w: 20.33, h: 23.53 + 26 }], ['the front door\'s post #1', SHEET, '320px 200%', { w: 10.17, h: 30.5 + 13 }],
 ];
