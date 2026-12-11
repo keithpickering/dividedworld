@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { useState } from 'react';
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, test, vi } from 'vitest';
 import { renderInWorld } from '../test-world.tsx';
@@ -281,7 +281,9 @@ function laidOut(widthOf: (row: Element) => number = () => 600) {
   define(Element.prototype, 'getBoundingClientRect', {
     value(this: Element): DOMRect {
       if (isRow(this)) return { left: 0, right: 200, top: 0, bottom: 40, width: 200, height: 40, x: 0, y: 0, toJSON: () => ({}) };
-      const i = this.parentElement ? [...this.parentElement.children].indexOf(this) : 0;
+      /* A list's tabs each stand in an item of their own: the item's place in the list is the tab's. */
+      const slot = this.parentElement?.tagName === 'LI' ? this.parentElement : this;
+      const i = slot.parentElement ? [...slot.parentElement.children].indexOf(slot) : 0;
       const left = i * 100 - at.left;
       return { left, right: left + 90, top: 0, bottom: 40, width: 90, height: 40, x: left, y: 0, toJSON: () => ({}) };
     },
@@ -678,5 +680,54 @@ describe('a row that watches its tabs\' own widths', () => {
         view.unmount();
       }
     } finally { vi.unstubAllGlobals(); }
+  });
+});
+
+describe('a column the stylesheet lays across (Settings\' sections on the phone)', () => {
+  /* jsdom has no layout but does cascade, and tabs.css (loaded with the part) lays a `down` row as a column: a later sheet lays it across, as account.css does on the phone. */
+  const lay = (css: string) => { const style = document.createElement('style'); style.textContent = css; document.head.append(style); return () => style.remove(); };
+
+  test('is placed and faded as a row across is, by its own computed direction; a column that stays a column is left alone', () => {
+    const g = laidOut();
+    const off = lay(":root .kb-tabs[data-kb-direction='down'] { flex-direction: row; }");
+    try {
+      renderInWorld(<Tabs as="nav" list label="Sections" direction="down" items={LINKS} current="past" />, { path: '/season?tab=past' });
+      expect(g.scrollTo).toHaveBeenLastCalledWith({ left: 130, behavior: 'auto' });
+      expect(screen.getByRole('navigation')).toHaveAttribute('data-kb-fade', 'both');
+    } finally { off(); g.restore(); }
+    cleanup();
+    const h = laidOut();
+    const column = lay(":root .kb-tabs[data-kb-direction='down'] { flex-direction: column; }");
+    try {
+      renderInWorld(<Tabs as="nav" list label="Sections" direction="down" items={LINKS} current="past" />, { path: '/season?tab=past' });
+      expect(h.scrollTo).not.toHaveBeenCalled();
+      expect(screen.getByRole('navigation')).toHaveAttribute('data-kb-fade', 'none');
+    } finally { column(); h.restore(); }
+  });
+
+  test('a tab that changes its own width, the row not changing (a font that arrives late), has the current tab brought in again; the watch ends with the row', () => {
+    const watches: Array<{ readonly cb: () => void; readonly on: Element[]; disconnected: boolean }> = [];
+    class Watcher {
+      private readonly mine: { readonly cb: () => void; readonly on: Element[]; disconnected: boolean };
+      constructor(cb: () => void) { this.mine = { cb, on: [], disconnected: false }; watches.push(this.mine); }
+      observe(el: Element) { this.mine.on.push(el); }
+      unobserve() {}
+      disconnect() { this.mine.disconnected = true; }
+    }
+    vi.stubGlobal('ResizeObserver', Watcher);
+    const g = laidOut();
+    const off = lay(":root .kb-tabs[data-kb-direction='down'] { flex-direction: row; }");
+    try {
+      const view = renderInWorld(<Tabs as="nav" list label="Sections" direction="down" items={LINKS} current="past" />, { path: '/season?tab=past' });
+      /* Placed once at mount; then the font lands and the tab is pushed to the left edge, the row's own size the same. */
+      g.scrollTo.mockClear();
+      g.at.left = 250;
+      const tab = view.container.querySelector('[aria-current]')!;
+      act(() => { for (const w of watches) if (w.on.includes(tab)) w.cb(); });
+      /* The tab lies at -50 to 40 in a row of 200 with a 40px fade clear: the row moves back 90. */
+      expect(g.scrollTo).toHaveBeenLastCalledWith({ left: 160, behavior: 'auto' });
+      view.unmount();
+      expect(watches.every((w) => w.disconnected)).toBe(true);
+    } finally { vi.unstubAllGlobals(); off(); g.restore(); }
   });
 });

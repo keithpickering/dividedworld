@@ -265,6 +265,35 @@ test.describe('200% text at 1280px wide', () => {
   }
 });
 
+/*
+ * Settings' sections on the phone are a row that scrolls sideways, and the Tabs part keeps the current section's tab in it (#1595 final review). A font that
+ * arrives late changes the tabs' widths and not the row's, so the tab must be brought in again when it lands. The fonts are held back here so the row is
+ * first placed with the fallback face, then the webfonts land.
+ */
+test.describe('Settings\' sections row on a phone at 200% text', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  for (const section of ['accessibility', 'sound', 'board', 'notifications']) {
+    test(`the ${section} tab lies inside the row and the window once the fonts have arrived late`, async ({ page }) => {
+      await page.route(/\.woff2?(\?.*)?$/, async (route) => { await new Promise((r) => setTimeout(r, 900)); await route.continue(); });
+      await prefer(page, `/settings?section=${section}`, { textSize: 200 });
+      await expect(page.getByRole('navigation', { name: 'Settings sections' })).toBeVisible();
+      const facts = await page.evaluate(async () => {
+        await document.fonts.ready;
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const row = document.querySelector<HTMLElement>('nav.kb-settings-nav')!;
+        const tab = row.querySelector<HTMLElement>('[aria-current]')!;
+        const r = row.getBoundingClientRect();
+        const t = tab.getBoundingClientRect();
+        return { overflows: row.scrollWidth > row.clientWidth, fade: row.getAttribute('data-kb-fade'), window: document.documentElement.clientWidth, row: { left: r.left, right: r.right }, tab: { left: t.left, right: t.right } };
+      });
+      expect(facts.overflows).toBe(true);
+      expect(facts.tab.left).toBeGreaterThanOrEqual(Math.max(0, facts.row.left) - 0.5);
+      expect(facts.tab.right).toBeLessThanOrEqual(Math.min(facts.window, facts.row.right) + 0.5);
+    });
+  }
+});
+
 /* The check `clipped` is trusted only if it is red on a planted defect: the menu strip is skipped where it scrolls on its own, and nowhere else. */
 test.describe('the clipped-text check and the menu\'s tab strip', () => {
   test('a desk-layout strip planted with overflow hidden and too narrow for its tabs is reported', async ({ page }) => {
