@@ -20,7 +20,7 @@ export const CARDS: readonly CardRules[] = [
   card('hush', 'Hush', 'sweet', 'rare', 'set'),
   card('keeper', 'Keeper', 'sweet', 'common', 'keep'),
 ];
-const art = { color: '#2ee6ff', ink: '#03141a', canvas: '', mark: '', credit: 'Test' };
+const art = { color: '', ink: '', canvas: '', mark: '', credit: 'Test' };
 export const FACES: readonly CardUi[] = CARDS.map((c) => ({ key: c.key, art, describe: () => `${c.name} in plain words.` }));
 
 export const GEAR = [
@@ -28,7 +28,7 @@ export const GEAR = [
   { key: 'tall', name: 'Tall Hat', line: 'Taller than it needs to be.', rarity: 'rare' as const },
 ];
 
-export const PACKS = { starter: { name: 'Starter Pack', tagline: 'Four cards.', art: { color: '#ffd93d', ink: '#1a1403', canvas: '', mark: '', credit: 'Test' } } };
+export const PACKS = { starter: { name: 'Starter Pack', tagline: 'Four cards.', art: { color: '', ink: '', canvas: '', mark: '', credit: 'Test' } } };
 
 export const shop: Instance = {
   ...testInstance,

@@ -290,7 +290,7 @@ function TradingPage({ doc }: { readonly doc: TradingDoc }) {
                 <MineRow
                   key={o.id} offer={o} names={names}
                   onWithdrawn={(w) => { setSaid(sentence(`Withdrawn. ${names.shown(w.give)} ${plural(w.give.map((g) => ({ n: g.n }))) ? 'are' : 'is'} back in your hand`)); void read(view, null); }}
-                  onGone={() => { setSaid('That offer is no longer open.'); void read(view, null); }}
+                  onGone={() => { setSaid('This offer is no longer open.'); void read(view, null); }}
                 />
               ))
                 : view.rows.map((o) => <Row key={o.id} offer={o} names={names} fills={fills.has(o.id)} onTake={(offer, from) => { opener.current = from; setTaking(offer); }} />)}
@@ -331,7 +331,7 @@ function TradingPage({ doc }: { readonly doc: TradingDoc }) {
         <TakeOffer
           offer={taking} returnFocusTo={focusBack} onClose={closeDialogs}
           onTaken={(offer) => { closeDialogs(); setSaid(sentence(`You took the offer. You received ${names.shown(offer.give)}`)); void read(view, null); }}
-          onGone={() => { closeDialogs(); setSaid('That offer is no longer open.'); void read(view, null); }}
+          onGone={() => { closeDialogs(); setSaid('This offer is no longer open.'); void read(view, null); }}
           onUncertain={() => { closeDialogs(); setSaid('No answer came back, so the take may have gone through. Look at your hand before you try again.'); void read(view, null); }}
         />
       )}

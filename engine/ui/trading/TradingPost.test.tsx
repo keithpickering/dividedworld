@@ -280,7 +280,7 @@ describe('Take', () => {
     const dialog = await screen.findByRole('dialog');
     await userEvent.click(await within(dialog).findByRole('button', { name: 'Take' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(screen.getAllByRole('status').map((x) => x.textContent).join(' ')).toContain('That offer is no longer open.');
+    expect(screen.getAllByRole('status').map((x) => x.textContent).join(' ')).toContain('This offer is no longer open.');
     await waitFor(async () => expect(await rows()).toHaveLength(1));
     expect((await rows())[0]).toHaveTextContent('Hush');
   });

@@ -100,6 +100,34 @@ async function visit(page: Page, path: string) {
   await page.evaluate(() => { history.pushState(null, '', '/admin/queue'); window.dispatchEvent(new PopStateEvent('popstate')); });
 }
 
+
+/**
+ * What a glass page draws outside the window's width, or off-center in it: every element of the page's content whose box runs past either side of the window, not counting what sits inside a row
+ * that scrolls sideways on purpose (a phone's tab row, a table's wrapper), and the page column's left and right insets, which must match. A page-level "does not scroll sideways" check passes while a clipped
+ * `overflow-x: hidden` ancestor hides the overrun, so this reads every box.
+ */
+async function clippedBoxes(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const width = document.documentElement.clientWidth;
+    const content = document.querySelector('.kb-glass-content');
+    if (!content) return [];
+    const out: string[] = [];
+    const scrolls = (el: Element) => { const o = getComputedStyle(el).overflowX; return (o === 'auto' || o === 'scroll') && el !== content; };
+    for (const el of content.querySelectorAll('*')) {
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0 || getComputedStyle(el).visibility === 'hidden') continue;
+      let inside = false;
+      for (let a = el.parentElement; a && a !== content; a = a.parentElement) if (scrolls(a)) { inside = true; break; }
+      if (scrolls(el) && !(r.left < -0.5 || r.right > width + 0.5)) continue;
+      if (inside) continue;
+      /* The glass's panes draw their faces and edges past the box on purpose (a bleed the light sits in), and the page head's title slab runs off the column's edge by design. */
+      if (el.closest('.kb-visually-hidden, .kb-glass-pane, .kb-page-head-lockup')) continue;
+      if (r.left < -0.5 || r.right > width + 0.5) out.push(`${el.tagName.toLowerCase()}.${String(el.getAttribute('class') ?? '').split(' ')[0]} ${Math.round(r.left)}..${Math.round(r.right)} of ${width}`);
+    }
+    return out.slice(0, 8);
+  });
+}
+
 /* Every story the route serves, the test-only ones of e2e/ included (e2e/board-stories.ts says who reads them). */
 const STORIES = boardStoryIds([ENGINE_UI, ...instanceUis(), E2E_DIR]);
 
@@ -137,6 +165,12 @@ for (const scheme of ['light', 'dark'] as const) {
           await visit(page, path);
           await expect(ready(page, path)).toBeVisible();
           expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+        });
+        if (GLASS.has(path)) test(`${label} draws nothing past the window's sides`, async ({ page }) => {
+          await visit(page, path);
+          await expect(ready(page, path)).toBeVisible();
+          await settled(page, { loops: true });
+          expect(await clippedBoxes(page)).toEqual([]);
         });
         if (!GLASS.has(path)) test(`${label}'s Game HUD holds all it shows inside its glass and the window`, async ({ page }) => {
           await visit(page, path);
@@ -501,3 +535,34 @@ test('the Guide\'s cards table is still a table when it is stacked on a phone', 
   expect(await table.locator('tbody tr').first().evaluate((el) => getComputedStyle(el).display)).toBe('grid');
   expect(await table.evaluate((el) => getComputedStyle(el).display)).toBe('table');
 });
+
+/* The Trading Post with offers on it, at the phone's width and the wide one: the rows, their corners and the tab row stay inside the window, and the column's two insets match. */
+for (const width of [390, 1280]) {
+  test.describe(`the Trading Post holds its content inside the window at ${width}px`, () => {
+    test.use({ viewport: { width, height: 900 } });
+    for (const tab of ['', '?tab=mine', '?tab=recent']) {
+      test(`tab ${tab || 'open'}`, async ({ page }) => {
+        await page.goto('/b/general');
+        await page.waitForFunction(() => '__kbFake' in globalThis);
+        await page.evaluate(async () => {
+          const w = globalThis as unknown as { __kbFake: Fake; __kbDemo: Demo };
+          const f = w.__kbFake;
+          f.seed.cards(w.__kbDemo.me, { whoops: 12, 'stick-around': 5 });
+          f.seed.cards(w.__kbDemo.other, { whoops: 9, 'stick-around': 7 });
+          f.signInAs(w.__kbDemo.other);
+          await f.postOffer([{ item: 'card', card: 'whoops', n: 3 }], [{ group: { item: 'card', alignment: 'sweet' }, n: 2 }]);
+          await f.postOffer([{ item: 'card', card: 'stick-around', n: 2 }], [{ exact: { item: 'card', card: 'whoops' }, n: 2 }]);
+          f.signInAs(w.__kbDemo.me);
+          await f.postOffer([{ item: 'card', card: 'whoops', n: 2 }], [{ exact: { item: 'card', card: 'stick-around' }, n: 1 }]);
+        });
+        await page.evaluate((t) => { history.pushState(null, '', `/trading${t}`); window.dispatchEvent(new PopStateEvent('popstate')); }, tab);
+        await expect(page.getByRole('tabpanel')).toBeVisible();
+        await page.waitForTimeout(500);
+        await settled(page, { loops: true });
+        expect(await clippedBoxes(page)).toEqual([]);
+        const insets = await page.evaluate(() => { const r = document.querySelector('.kb-trading')!.getBoundingClientRect(); return [Math.round(r.left), Math.round(document.documentElement.clientWidth - r.right)]; });
+        expect(insets[0]).toBe(insets[1]);
+      });
+    }
+  });
+}
