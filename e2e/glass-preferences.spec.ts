@@ -63,8 +63,9 @@ async function linesOffGround(page: Page): Promise<string[]> {
 
 /**
  * Every line of text cut off: past the window's sides, or past an ancestor that clips it. The menu bar's tab strip is left out only where it scrolls sideways
- * by design (the one-column layout, shell.css, overflow auto), where with the Alerts and Updates tabs it is wider than a 1280px window at 200% text. Any other row that
- * scrolls sideways on its own and stands inside the window (Settings' sections on the phone) is not past the window either: its words are reached by scrolling.
+ * by design (the one-column layout, shell.css, overflow auto), where with the Alerts and Updates tabs it is wider than a 1280px window at 200% text. A `.kb-tabs` row that scrolls
+ * sideways and hides its overflow down (Settings' sections on the phone) is judged as a box, once: its tabs' words are reached by scrolling, but the row itself must stand in the window
+ * and clear of every box that clips it. A box that scrolls up and down only is no such row, though its overflow-x computes to auto.
  * Text meant for a screen reader alone is left out too: `.kb-visually-hidden`, and any box drawn as it is drawn (`clip-path: inset(50%)`, which clips the
  * box to nothing), such as It's Curtains' label, the curtain's name for a reader who does not see the cloth (its-curtains/curtains.css). It is not cut off:
  * it is not drawn at all, by design. Such a label once read as cut whenever the curtain's effect had loaded before the check ran (#1541).
@@ -73,6 +74,7 @@ async function clipped(page: Page): Promise<string[]> {
   return page.evaluate(async () => {
     await document.fonts.ready;
     const out: string[] = [];
+    const judged = new Set<Element>();
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     const width = document.documentElement.clientWidth;
     for (let n = walker.nextNode(); n; n = walker.nextNode()) {
@@ -85,19 +87,20 @@ async function clipped(page: Page): Promise<string[]> {
       /* The menu's tab strip is left out only where it scrolls on its own (the one-column layout's, overflow auto); on the desk layout it is checked like any text. */
       const strip = el.closest('.kb-glass-menu-list');
       if (strip && ['auto', 'scroll'].includes(getComputedStyle(strip).overflowX)) continue;
-      /* Any other row that scrolls sideways on its own and stands inside the window (Settings' sections on the phone) shows the rest by scrolling: its words past the window's sides are not cut. */
-      let scroller: Element | null = null;
-      for (let a: Element | null = el; a && a !== document.body; a = a.parentElement) if (['auto', 'scroll'].includes(getComputedStyle(a).overflowX)) { scroller = a; break; }
-      const box = scroller?.getBoundingClientRect();
-      const reachable = box !== undefined && box.left >= -0.5 && box.right <= width + 0.5;
+      /* A designed sideways row (a `.kb-tabs` row that scrolls across and hides its overflow down: Settings' sections on the phone) shows the rest of its tabs by scrolling, so its tabs' words past its sides are not cut. The row's own box is what is judged, once, against the window and against every box that clips it. A box that scrolls only up and down computes its overflow-x to auto as well, and is no such row. */
+      let row: Element | null = null;
+      for (let a: Element | null = el; a && a !== document.body; a = a.parentElement) {
+        const s = getComputedStyle(a);
+        if (a.classList.contains('kb-tabs') && ['auto', 'scroll'].includes(s.overflowX) && s.overflowY === 'hidden') { row = a; break; }
+      }
+      if (row) { if (judged.has(row)) continue; judged.add(row); }
       const range = document.createRange();
       range.selectNodeContents(n);
-      for (const r of range.getClientRects()) {
+      for (const r of row ? [row.getBoundingClientRect()] : range.getClientRects()) {
         if (r.width === 0) continue;
-        if (!reachable && (r.left < -0.5 || r.right > width + 0.5)) { out.push(`${text.slice(0, 40)}: past the window (${Math.round(r.left)} to ${Math.round(r.right)})`); break; }
+        if (r.left < -0.5 || r.right > width + 0.5) { out.push(`${text.slice(0, 40)}: past the window (${Math.round(r.left)} to ${Math.round(r.right)})`); break; }
         let cut = false;
-        /* A box outside a row that scrolls on its own clips the row, not the words scrolled away inside it, so the walk ends at the row. */
-        for (let a: Element | null = el; a && a !== document.body && a !== scroller; a = a.parentElement) {
+        for (let a: Element | null = row ? row.parentElement : el; a && a !== document.body; a = a.parentElement) {
           const s = getComputedStyle(a);
           const b = a.getBoundingClientRect();
           /* Each axis that clips, alone; a box that scrolls on its own (the phone's menu strip) shows the rest by scrolling, which is not cut. */
@@ -323,22 +326,55 @@ test.describe('the clipped-text check and the menu\'s tab strip', () => {
     expect(await clipped(page)).toEqual(['A label planted for the check: cut by a box that clips it']);
   });
 
-  test('a row that scrolls sideways on its own, inside the window, reports nothing past the window; the same row that does not scroll is reported', async ({ page }) => {
+  /* The row planted the way a designed sideways row is made: a `.kb-tabs` row (Tabs) that scrolls across and hides its overflow down. */
+  const plantRow = (page: Page, rowStyle: string, outer = '') => page.evaluate(([row, wrap]) => {
+    document.querySelector('[data-planted]')?.remove();
+    const holder = document.createElement('div');
+    holder.setAttribute('data-planted', '');
+    holder.style.cssText = wrap ?? '';
+    const r = document.createElement('div');
+    r.className = 'kb-tabs';
+    r.style.cssText = `display:flex;flex-wrap:nowrap;white-space:nowrap;${row}`;
+    for (const word of ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth']) { const s = document.createElement('span'); s.style.cssText = 'flex:none;width:120px'; s.textContent = `${word} planted`; r.append(s); }
+    holder.append(r);
+    document.querySelector('.kb-glass-page')!.append(holder);
+  }, [rowStyle, outer] as const);
+  const planted = async (page: Page) => (await clipped(page)).filter((l) => l.includes('planted'));
+
+  test('a tab row that scrolls sideways on its own, inside the window, reports nothing past the window; the same row that does not scroll is reported', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await prefer(page, '/settings', {});
     await expect(ready(page, true)).toBeVisible();
-    const plant = (overflow: string) => page.evaluate((o) => {
+    await plantRow(page, 'width:300px;overflow-x:auto;overflow-y:hidden');
+    expect(await planted(page)).toEqual([]);
+    await plantRow(page, 'width:300px;overflow:visible');
+    expect((await planted(page)).length).toBeGreaterThan(0);
+  });
+
+  test('a box that scrolls only up and down, with a line of words running past the window, is reported: its overflow-x computes to auto, which is no sideways row', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await prefer(page, '/settings', {});
+    await expect(ready(page, true)).toBeVisible();
+    await page.evaluate(() => {
       document.querySelector('[data-planted]')?.remove();
-      const row = document.createElement('div');
-      row.setAttribute('data-planted', '');
-      row.style.cssText = `display:flex;width:300px;overflow-x:${o};white-space:nowrap`;
-      for (const word of ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth']) { const s = document.createElement('span'); s.style.cssText = 'flex:none;width:120px'; s.textContent = `${word} planted`; row.append(s); }
-      document.querySelector('.kb-glass-page')!.append(row);
-    }, overflow);
-    await plant('auto');
-    expect((await clipped(page)).filter((l) => l.includes('planted'))).toEqual([]);
-    await plant('visible');
-    expect((await clipped(page)).filter((l) => l.includes('planted')).length).toBeGreaterThan(0);
+      const box = document.createElement('div');
+      box.setAttribute('data-planted', '');
+      box.style.cssText = 'width:300px;height:60px;overflow-y:auto;white-space:nowrap';
+      box.textContent = 'A vertical scroller whose planted line runs well past the right side of the window';
+      document.querySelector('.kb-glass-page')!.append(box);
+    });
+    expect(await page.evaluate(() => getComputedStyle(document.querySelector('[data-planted]')!).overflowX)).toBe('auto');
+    expect((await planted(page)).length).toBeGreaterThan(0);
+  });
+
+  test('a tab row that scrolls sideways is still cut where a box around it clips it: the row itself is judged against what clips it', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await prefer(page, '/settings', {});
+    await expect(ready(page, true)).toBeVisible();
+    await plantRow(page, 'width:300px;overflow-x:auto;overflow-y:hidden', 'width:150px;overflow:hidden');
+    expect(await planted(page)).toEqual(['First planted: cut by a box that clips it']);
+    await plantRow(page, 'width:300px;overflow-x:auto;overflow-y:hidden', 'width:340px;overflow:hidden');
+    expect(await planted(page)).toEqual([]);
   });
 
   test('a one-column strip that scrolls on its own, wider than the window, reports nothing', async ({ page }) => {
