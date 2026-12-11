@@ -48,6 +48,8 @@ declare
                            'edit_post(uuid,uuid,text,jsonb,jsonb)',
                            -- A ballot and a poll's two closes (0395): the player's doors, which verify the caller plays the character; an admin's close checks the caller inside. The poll's draft is written inside post, start_thread and edit_post.
                            'cast_ballot(uuid,uuid,integer[])', 'close_poll(uuid,uuid)', 'close_poll_as_admin(uuid)', 'close_offer_as_admin(uuid)',
+                           -- The Trading Post's reads (0485): the open, mine and Recently traded pages, definers that name no account, taker or pack id, and the caller's own trade lines for the log, which log_page reads.
+                           'trading_page(text,jsonb,boolean,jsonb)', 'trades_recent(jsonb)', 'my_trade_log_rows(timestampwithtimezone,integer)',
                            -- A public poll's ballots, every one and 50 at a time (0396): an invoker over acts_public, the same for every caller; a secret poll is refused whatever the caller.
                            'poll_ballots(uuid,timestampwithtimezone,uuid)',
                            -- The two readers behind it and behind thread_page's voters (0396): definers that read the ids of a public poll's ballots newest first (nothing for a secret poll), which the invokers then read through acts_public by id.
@@ -307,9 +309,9 @@ begin
     bad := bad || E'\n  a guard of the trading tables is missing';
   end if;
   for r in select c.relname, a.rolname from pg_class c cross join (values ('anon'), ('authenticated'), ('service_role')) a(rolname)
-    where c.relname in ('trade_offers', 'trade_lines', 'trade_ends', 'trade_picks', 'pack_moves') and c.relnamespace = 'public'::regnamespace and has_table_privilege(a.rolname, c.oid, 'select, insert, update, delete')
+    where c.relname in ('trade_offers', 'trade_lines', 'trade_ends', 'trade_picks', 'pack_moves', 'trade_open') and c.relnamespace = 'public'::regnamespace and has_table_privilege(a.rolname, c.oid, 'select, insert, update, delete')
   loop bad := bad || format(E'\n  %s can reach %s', r.rolname, r.relname); end loop;
-  for r in select c.relname from pg_class c where c.relname in ('trade_offers', 'trade_lines', 'trade_ends', 'trade_picks', 'pack_moves') and c.relnamespace = 'public'::regnamespace
+  for r in select c.relname from pg_class c where c.relname in ('trade_offers', 'trade_lines', 'trade_ends', 'trade_picks', 'pack_moves', 'trade_open') and c.relnamespace = 'public'::regnamespace
                                                   and (not c.relrowsecurity or exists (select 1 from pg_policy p where p.polrelid = c.oid))
   loop bad := bad || format(E'\n  %s has no row level security or has a policy', r.relname); end loop;
   if has_function_privilege('authenticated', 'public.pack_holder(uuid)', 'execute') or has_function_privilege('anon', 'public.pack_holder(uuid)', 'execute') or has_function_privilege('service_role', 'public.pack_holder(uuid)', 'execute') then

@@ -24,10 +24,13 @@
 -- Masks and private facts: the refusals are computed from the offer's own state ("This offer is no longer open" reads the same for an offer taken, withdrawn, expired, closed or never made; "That's your own offer" only its
 --   offerer can trigger; "No such open offer" is a withdrawal of an offer that is not yours, ended or not there) or from the caller's own hand. A take locks the offer, the packs it moves and the taker's own account, NEVER the
 --   offerer's account or outfit: the offerer is credited by inserts alone, so a take's timing is never a measure of what the offerer is doing. No answer here names an account, a character or a pack's id but the caller's own.
--- Locks, one order everywhere: an offer's row, then the packs' rows (id order), then an account's row, then the outfit lock. open_pack (0483) takes a pack's row and then the account's, so a pack row is taken before the account
---   here too (post_offer, take_offer): the plan's order, account first, would deadlock a player's open of a pack against their own post of it. card_leaves takes the offers it closes before the accounts it locks.
--- Scale at a busy instance: a post is one account lock, one count of the account's open offers (at most openMost rows) and about one insert for each copy; a take is the same for the offer's lines and the picks; the sweep is at most
---   500 offers a run and `skip locked`, the trade_offers_account and trade_ends keys read for each.
+-- Locks, one order everywhere: the cards' rows (post_offer `for share`, card_leaves `for no key update`; never take_offer, which holds an offer's row that card_leaves waits for), an offer's row, the packs' rows (id order; only
+--   packs the caller bought or was moved, plus an offer's own escrowed packs, so a stranger naming a pack waits on nothing and is told it is not theirs in the words of a pack that is not there), an account's row, the outfit lock.
+--   open_pack (0483) takes a pack's row and then the account's, so a pack row is taken before the account here too (post_offer, take_offer). card_leaves: card, offers it closes, accounts. A post in flight is closed by card_leaves
+--   once committed; one that starts later is refused. A take needs no card lock: card_leaves closes the offers that name the card, and the deferred gone-card guard refuses a copy that reaches a card already gone.
+-- trade_open (4b) is state beside the Acts: one row for each open offer, deleted where the offer's end is written; the cap and the sweep read it, every answer to a player still reads trade_ends and ends_at.
+-- Scale at a busy instance: a post is one account lock, one count of the account's open offers by trade_open (at most openMost rows) and about one insert for each copy; a take is the same for the offer's lines and the picks; the sweep is at most
+--   500 offers a run and `skip locked`, read by trade_open's (ends_at, offer) index, never the whole of trade_offers.
 
 -- ---- 1. The alert kinds, and trade_alert ----
 
@@ -444,6 +447,23 @@ begin
 end $$;
 revoke execute on function trade_offer_problem(jsonb, jsonb) from public, anon, authenticated, service_role;
 
+-- ---- 4b. trade_open: the offers that are open, as state ----
+
+-- STATE, NOT AN ACT: one row for each offer that has not ended, kept beside the append-only offer so that the sweep and the cap read the open offers alone, not every offer ever posted. post_offer inserts the row; the
+-- transaction that writes an offer's `trade_ends` row (trade_return, take_offer) deletes it. The Acts stay the truth: whether an offer is open is read from trade_ends and ends_at everywhere a player is answered, and this
+-- table only says where to look. Nothing reads it from the API (RLS on, no policy, no grant).
+create table trade_open (
+  offer uuid primary key references trade_offers (id),
+  account uuid not null references accounts (id),
+  ends_at timestamptz not null
+);
+create index trade_open_ends on trade_open (ends_at, offer);
+create index trade_open_account on trade_open (account);
+alter table trade_open enable row level security;
+revoke all on trade_open from public, anon, authenticated, service_role;
+insert into trade_open (offer, account, ends_at)
+select o.id, o.account, o.ends_at from trade_offers o where not exists (select 1 from trade_ends e where e.offer = o.id);
+
 -- ---- 5. Putting an offer's escrow back, and ending an offer ----
 
 -- The one way an offer ends without a taker (withdrawn, expired, closed): every escrowed copy goes back to the offerer in an `unescrowed` row, every escrowed pack in an `unescrowed` move, and the end is written, once.
@@ -465,6 +485,7 @@ begin
   insert into pack_moves (pack, offer, kind, to_account)
   select l.pack, trade_return.offer, 'unescrowed', owner from trade_lines l where l.offer = trade_return.offer and l.side = 'give' and l.pack is not null order by l.pack;
   insert into trade_ends (offer, how) values (trade_return.offer, how);
+  delete from trade_open where trade_open.offer = trade_return.offer;
   if how = 'expired' then perform trade_alert(owner, 'tradeExpired', trade_return.offer);
   elsif how = 'closed' then perform trade_alert(owner, 'tradeClosed', trade_return.offer); end if;
   return true;
@@ -507,13 +528,20 @@ begin
   if why is not null then raise exception '%', why using hint = 'kayfabb.refusal', errcode = '22023'; end if;
   select coalesce(array_agg((e ->> 'pack')::uuid), '{}') into ids from jsonb_array_elements(post_offer.give) e where e ->> 'item' = 'pack';
   gear_given := exists (select 1 from jsonb_array_elements(post_offer.give) e where e ->> 'item' = 'gear');
-  perform 1 from packs p where p.id = any (ids) order by p.id for update;
+  -- The cards the offer names (either side), `for share` and in key order before anything else, so a card that leaves the game (card_leaves takes the card `for no key update` and then closes the offers that name it) is
+  -- either waited for and then refused here, or closes this offer once it has committed. The shape is judged again under the lock, since a card may have left while this waited.
+  perform 1 from card_kinds k where k.key in (select e ->> 'card' from jsonb_array_elements(post_offer.give) e where e ->> 'item' = 'card'
+                                              union select e -> 'exact' ->> 'card' from jsonb_array_elements(post_offer.want) e where e -> 'exact' ->> 'item' = 'card') order by k.key for share;
+  why := trade_offer_problem(post_offer.give, post_offer.want);
+  if why is not null then raise exception '%', why using hint = 'kayfabb.refusal', errcode = '22023'; end if;
+  -- Only the packs the caller bought or was moved are locked (a pack row's lock is open_pack's); any other pack id is refused below as one that does not exist, and no one waits on a pack that is not theirs.
+  perform 1 from packs p where p.id = any (ids) and (p.account = post_offer.who or exists (select 1 from pack_moves m where m.pack = p.id and m.to_account = post_offer.who)) order by p.id for update;
   perform 1 from accounts a where a.id = post_offer.who for no key update;
   if not found then raise exception 'there is no such account' using hint = 'kayfabb.refusal', errcode = 'P0002'; end if;
   if gear_given then perform pg_advisory_xact_lock(hashtext('kayfabb.outfit'), hashtext(post_offer.who::text)); end if;
-  select count(*) into open_now from trade_offers o where o.account = post_offer.who and o.ends_at > now() and not exists (select 1 from trade_ends e where e.offer = o.id);
+  select count(*) into open_now from trade_open o where o.account = post_offer.who and o.ends_at > now();
   if open_now >= most then
-    raise exception 'You have % open offer%; withdraw one or wait for one to end', open_now, case when open_now = 1 then '' else 's' end using hint = 'kayfabb.refusal', errcode = '22023';
+    raise exception 'You have % open offer%; withdraw one or wait for one to end.', open_now, case when open_now = 1 then '' else 's' end using hint = 'kayfabb.refusal', errcode = '22023';
   end if;
   for l in select e from jsonb_array_elements(post_offer.give) e loop
     if l ->> 'item' = 'card' then
@@ -534,6 +562,7 @@ begin
   end loop;
 
   insert into trade_offers (account, ends_at) values (post_offer.who, now() + make_interval(hours => (t ->> 'offerHours')::integer)) returning * into made;
+  insert into trade_open (offer, account, ends_at) values (made.id, made.account, made.ends_at);
   insert into trade_lines (offer, side, n, count, card, gear, pack)
   select made.id, 'give', x.o::integer, case when x.e ->> 'item' = 'pack' then 1 else (x.e ->> 'n')::integer end,
          case when x.e ->> 'item' = 'card' then x.e ->> 'card' end, case when x.e ->> 'item' = 'gear' then x.e ->> 'gear' end, case when x.e ->> 'item' = 'pack' then (x.e ->> 'pack')::uuid end
@@ -671,9 +700,9 @@ declare
 begin
   select * into o from trade_offers t where t.id = take_offer.offer for update;
   if not found or o.ends_at <= now() or exists (select 1 from trade_ends e where e.offer = o.id) then
-    raise exception 'This offer is no longer open' using hint = 'kayfabb.refusal', errcode = 'P0001';
+    raise exception 'This offer is no longer open.' using hint = 'kayfabb.refusal', errcode = 'P0001';
   end if;
-  if o.account = take_offer.who then raise exception 'That''s your own offer' using hint = 'kayfabb.refusal', errcode = 'P0001'; end if;
+  if o.account = take_offer.who then raise exception 'That''s your own offer.' using hint = 'kayfabb.refusal', errcode = 'P0001'; end if;
   if jsonb_typeof(take_offer.picks) = 'array' then
     select coalesce(array_agg(distinct (pk ->> 'pack')::uuid), '{}'), coalesce(bool_or(pk ->> 'item' = 'gear'), false) into ids, gear_picked
     from jsonb_array_elements(take_offer.picks) a
@@ -682,7 +711,9 @@ begin
     ids := array_remove(ids, null);
   end if;
   ids := ids || coalesce((select array_agg(l.pack) from trade_lines l where l.offer = o.id and l.pack is not null), '{}');
-  perform 1 from packs pk where pk.id = any (ids) order by pk.id for update;
+  -- The offer's own escrowed packs, and the picked packs the taker bought or was moved; any other picked id is not locked and is refused as one the taker does not hold.
+  perform 1 from packs pk where pk.id = any (ids) and (pk.id in (select l.pack from trade_lines l where l.offer = o.id and l.pack is not null)
+    or pk.account = take_offer.who or exists (select 1 from pack_moves m where m.pack = pk.id and m.to_account = take_offer.who)) order by pk.id for update;
   perform 1 from accounts a where a.id = take_offer.who for no key update;
   if not found then raise exception 'there is no such account' using hint = 'kayfabb.refusal', errcode = 'P0002'; end if;
   if gear_picked then perform pg_advisory_xact_lock(hashtext('kayfabb.outfit'), hashtext(take_offer.who::text)); end if;
@@ -714,6 +745,7 @@ begin
   select take_offer.who, l.gear, 'traded_in', o.id from trade_lines l cross join generate_series(1, l.count) where l.offer = o.id and l.side = 'give' and l.gear is not null order by l.n;
   insert into pack_moves (pack, offer, kind, to_account) select l.pack, o.id, 'traded', take_offer.who from trade_lines l where l.offer = o.id and l.side = 'give' and l.pack is not null order by l.pack;
   insert into trade_ends (offer, how, taker) values (o.id, 'taken', take_offer.who);
+  delete from trade_open where trade_open.offer = o.id;
   perform trade_alert(o.account, 'tradeTaken', o.id);
   return jsonb_build_object('offer', o.id, 'got', trade_given(o.id), 'gave', take_offer.picks);
 end $$;
@@ -730,7 +762,7 @@ declare
 begin
   select * into o from trade_offers t where t.id = withdraw_offer.offer for update;
   if not found or o.account <> withdraw_offer.who or exists (select 1 from trade_ends e where e.offer = o.id) then
-    raise exception 'No such open offer' using hint = 'kayfabb.refusal', errcode = 'P0002';
+    raise exception 'No such open offer.' using hint = 'kayfabb.refusal', errcode = 'P0002';
   end if;
   perform trade_return(o.id, 'withdrawn');
   return jsonb_build_object('offer', o.id, 'returned', trade_given(o.id));
@@ -747,7 +779,7 @@ begin
   perform only_admins('closes a trade offer');
   select * into o from trade_offers t where t.id = close_offer_as_admin.offer for update;
   if not found or exists (select 1 from trade_ends e where e.offer = o.id) then
-    raise exception 'No such open offer' using hint = 'kayfabb.refusal', errcode = 'P0002';
+    raise exception 'No such open offer.' using hint = 'kayfabb.refusal', errcode = 'P0002';
   end if;
   perform trade_return(o.id, 'closed');
   -- Answers the offer alone: what went back is its offerer's, and a pack's id is nobody's but its holder's.
@@ -766,7 +798,7 @@ declare
   done bigint := 0;
 begin
   select coalesce(array_agg(x.id), '{}') into ids from (
-    select t.id from trade_offers t where t.ends_at <= now() and not exists (select 1 from trade_ends e where e.offer = t.id) order by t.ends_at, t.id limit 500 for update of t skip locked
+    select t.id from trade_open x join trade_offers t on t.id = x.offer where x.ends_at <= now() order by x.ends_at, x.offer limit 500 for update of t skip locked
   ) x;
   foreach id in array ids loop
     if trade_return(id, 'expired') then done := done + 1; end if;
@@ -837,6 +869,10 @@ begin
   if exists (select 1 from card_kinds k where k.key = card_leaves.old and k.gone_at is not null) then return 0; end if;
   -- Every open offer that names the card (a copy in escrow, or an exact line that wants it) is closed first, as an admin's close does (escrow back to its offerer, a tradeClosed alert), before any copy is moved or refunded:
   -- the offers' rows are locked in id order before the accounts' (take_offer locks the offer and then its taker's account), and the returned copies are counted below as any held copy is.
+  -- The card's row first, `for no key update` (a ledger insert's foreign key, key share, does not wait for it; post_offer's `for share` does): a post in flight commits first and is closed here, and a post that starts
+  -- later waits and is refused. Then the offers, then the accounts.
+  perform 1 from card_kinds k where k.key = card_leaves.old for no key update;
+  if exists (select 1 from card_kinds k where k.key = card_leaves.old and k.gone_at is not null) then return 0; end if;
   perform trade_close_for_card(card_leaves.old);
   select coalesce(array_agg(h.account), '{}') into holders
   from (select l.account from card_ledger l where l.card = card_leaves.old union select f.account from face_down f where f.card = card_leaves.old and f.account is not null

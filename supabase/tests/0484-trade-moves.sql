@@ -19,7 +19,13 @@ begin
   insert into trade_offers (account, posted_at, ends_at) values (acct, now() - interval '8 days', now() + ends) returning id into o;
   insert into trade_lines (offer, side, n, count, card) values (o, 'give', 1, n, give_card), (o, 'want', 1, 1, want_card);
   insert into card_ledger (account, card, kind, price, offer) select acct, give_card, 'escrowed', 0, o from generate_series(1, n);
+  insert into trade_open (offer, account, ends_at) select o, acct, t.ends_at from trade_offers t where t.id = o;
   return o;
+end $$;
+
+create function pg_temp.explain_lines(stmt text) returns setof text language plpgsql as $$
+begin
+  return query execute 'explain (costs off) ' || stmt;
 end $$;
 
 create function pg_temp.hand(acct uuid, card text, n integer) returns void language sql as $$
@@ -117,6 +123,7 @@ begin
   o := (made ->> 'offer')::uuid;
   if o is null or (made ->> 'ends_at')::timestamptz not between now() + interval '167 hours 59 minutes' and now() + interval '168 hours' then raise exception 'post_offer answered %', made; end if;
   if card_held(ann, 'sweetie') <> 0 then raise exception 'a post of 12 left % in the hand', card_held(ann, 'sweetie'); end if;
+  if (select count(*) from trade_open where offer = o and account = ann and ends_at = (made ->> 'ends_at')::timestamptz) is distinct from 1 then raise exception 'a posted offer is not in the open set'; end if;
   if gear_held(ann, 'tmv-stache') <> 0 or gear_held(ann, 'tmv-hat') <> 1 then raise exception 'the gear counts after a post: % and %', gear_held(ann, 'tmv-stache'), gear_held(ann, 'tmv-hat'); end if;
   if (select count(*) from card_ledger where offer = o and kind = 'escrowed' and account = ann and card = 'sweetie') is distinct from 12 or (select count(*) from gear_ledger where offer = o and kind = 'escrowed' and gear = 'tmv-stache') is distinct from 1 then raise exception 'the escrow rows are wrong'; end if;
   if pack_holder(pk) is not null or (select count(*) from pack_moves where pack = pk and offer = o and kind = 'escrowed' and to_account is null) is distinct from 1 then raise exception 'the pack is not in escrow'; end if;
@@ -167,7 +174,7 @@ begin
   perform post_offer(ann, '[{"item": "card", "card": "splat", "n": 1}]', base);
   perform post_offer(ann, '[{"item": "card", "card": "splat", "n": 1}]', base);
   said := pg_temp.say(format($q$select post_offer(%L, '[{"item": "card", "card": "splat", "n": 1}]', %L)$q$, ann, base));
-  if said is distinct from 'You have 5 open offers; withdraw one or wait for one to end' then raise exception 'the sixth offer: %', said; end if;
+  if said is distinct from 'You have 5 open offers; withdraw one or wait for one to end.' then raise exception 'the sixth offer: %', said; end if;
   if card_held(ann, 'splat') <> 3 then raise exception 'a refused post at the cap escrowed a card: %', card_held(ann, 'splat'); end if;
   -- An offer that has ended frees its place: withdraw one, and the post lands.
   perform withdraw_offer(ann, o);
@@ -191,7 +198,7 @@ declare
   o uuid; o2 uuid; o3 uuid; o4 uuid;
   pk uuid; pk_b uuid; pk_b2 uuid;
   said text;
-  words constant text := 'This offer is no longer open';
+  words constant text := 'This offer is no longer open.';
   want jsonb;
   got jsonb;
 begin
@@ -226,7 +233,7 @@ begin
   said := pg_temp.say(format($q$select take_offer(%L, %L, '[[{"item": "card", "card": "splat", "n": 2}], [{"item": "card", "card": "blot", "n": 1}], [{"item": "gear", "gear": "tmv-hat", "n": 1}], [{"item": "pack", "pack": "%s", "n": 1}]]')$q$, bob, o, pk));
   if said is distinct from 'You do not hold that pack.' and said is distinct from 'Line 4 asks for a "tmv-booster" pack; that pack does not fill it.' then raise exception 'another account''s pack picked: %', said; end if;
   said := pg_temp.say(format($q$select take_offer(%L, %L, '[[], [], [], []]')$q$, ann, o));
-  if said is distinct from 'That''s your own offer' then raise exception 'a take of one''s own offer: %', said; end if;
+  if said is distinct from 'That''s your own offer.' then raise exception 'a take of one''s own offer: %', said; end if;
   if pg_temp.say(format($q$select take_offer(%L, %L, '[]')$q$, bob, gen_random_uuid())) is distinct from words then raise exception 'a take of an offer that does not exist'; end if;
   insert into gear_worn (character, layer, gear, x, y, w, turn) values (bob_ch, 0, 'tmv-hat', 0.5, 0.5, 0.3, 0);
   -- Bob holds two hats, one worn: one is free, so the pick still fills.
@@ -235,6 +242,7 @@ begin
   said := pg_temp.say(format($q$select take_offer(%L, %L, '[[{"item": "card", "card": "splat", "n": 2}], [{"item": "card", "card": "blot", "n": 1}], [{"item": "gear", "gear": "tmv-hat", "n": 1}], [{"item": "pack", "pack": "%s", "n": 1}]]')$q$, bob, o, pk_b));
   if said is distinct from 'You do not hold "tmv-hat".' then raise exception 'a worn gear pick: %', said; end if;
   delete from gear_worn where character = bob_ch and layer = 1;
+  if not exists (select 1 from trade_open where offer = o) then raise exception 'a refused take took the offer out of the open set'; end if;
   if exists (select 1 from trade_ends where offer = o) or exists (select 1 from trade_picks where offer = o) or exists (select 1 from card_ledger where offer = o and kind in ('traded_in', 'traded_out')) then raise exception 'a refused take wrote rows'; end if;
 
   -- The take: every item both ways, both hands balance.
@@ -247,6 +255,7 @@ begin
   if pack_holder(pk) is distinct from bob or pack_holder(pk_b) is distinct from ann or pack_holder(pk_b2) is distinct from bob then raise exception 'the packs did not change hands'; end if;
   if (select count(*) from trade_picks where offer = o) is distinct from 4 or not exists (select 1 from trade_picks where offer = o and line = 1 and card = 'splat' and count = 2) or not exists (select 1 from trade_picks where offer = o and line = 4 and pack = pk_b and count = 1) then raise exception 'trade_picks are wrong'; end if;
   if (select how || ':' || taker::text from trade_ends where offer = o) is distinct from 'taken:' || bob then raise exception 'the end is not a take by bob'; end if;
+  if exists (select 1 from trade_open where offer = o) then raise exception 'a taken offer is still in the open set'; end if;
   -- The offerer is told, the taker is not.
   if (select count(*) from alerts where account = ann and kind = 'tradeTaken' and sub = o::text and act is null and character is null) is distinct from 1 then raise exception 'ann was not told once'; end if;
   if exists (select 1 from alerts where account = bob) then raise exception 'the taker was told of their own take'; end if;
@@ -302,12 +311,13 @@ begin
 
   -- Withdraw by another account, or of an offer that is not there, reads the same.
   none := pg_temp.say(format($q$select withdraw_offer(%L, %L)$q$, bob, gen_random_uuid()));
-  if none is distinct from 'No such open offer' then raise exception 'a withdrawal of nothing: %', none; end if;
+  if none is distinct from 'No such open offer.' then raise exception 'a withdrawal of nothing: %', none; end if;
   if pg_temp.say(format($q$select withdraw_offer(%L, %L)$q$, bob, o)) is distinct from none then raise exception 'a withdrawal by another account reads differently'; end if;
   if exists (select 1 from trade_ends where offer = o) or card_held(ann, 'sweetie') <> 2 then raise exception 'a refused withdrawal changed the offer'; end if;
   -- The owner's: the escrow is back, once.
   perform withdraw_offer(ann, o);
   if card_held(ann, 'sweetie') <> 6 or gear_held(ann, 'tmv-stache') <> 1 or pack_holder(pk) is distinct from ann then raise exception 'the withdrawal did not return the escrow'; end if;
+  if exists (select 1 from trade_open where offer = o) then raise exception 'a withdrawn offer is still in the open set'; end if;
   if (select how from trade_ends where offer = o) is distinct from 'withdrawn' or exists (select 1 from alerts where account = ann) then raise exception 'a withdrawal is not a quiet withdrawn end'; end if;
   if pg_temp.say(format($q$select withdraw_offer(%L, %L)$q$, ann, o)) is distinct from none then raise exception 'a second withdrawal'; end if;
   if (select count(*) from card_ledger where offer = o) is distinct from 8 then raise exception 'the offer has % card rows, not 4 and 4', (select count(*) from card_ledger where offer = o); end if;
@@ -321,6 +331,7 @@ begin
   if card_held(bob, 'splat') <> 2 then raise exception 'expiry returned the escrow wrongly: %', card_held(bob, 'splat'); end if;
   if (select count(*) from alerts where account = bob and kind = 'tradeExpired' and sub = o2::text) is distinct from 1 or exists (select 1 from alerts where account = bob and sub = o3::text) then raise exception 'the expiry alert is wrong'; end if;
   if expire_trade_offers() <> 0 then raise exception 'a second sweep ended something'; end if;
+  if exists (select 1 from trade_open where offer = o2) or not exists (select 1 from trade_open where offer = o3) then raise exception 'the open set is not the offers with no end after a sweep'; end if;
   -- A withdrawal of an expired offer the sweep has not reached is allowed to its owner and ends it as withdrawn.
   o4 := pg_temp.old_offer(bob, 'splat', 1, 'sweetie', interval '-2 days');
   perform withdraw_offer(bob, o4);
@@ -331,6 +342,7 @@ begin
   insert into trade_lines (offer, side, n, count, card) select t.id, 'give', 1, 1, 'blot' from trade_offers t where t.account = bob and t.posted_at = now() - interval '9 days';
   insert into trade_lines (offer, side, n, count, card) select t.id, 'want', 1, 1, 'sweetie' from trade_offers t where t.account = bob and t.posted_at = now() - interval '9 days';
   insert into card_ledger (account, card, kind, price, offer) select bob, 'blot', 'escrowed', 0, t.id from trade_offers t where t.account = bob and t.posted_at = now() - interval '9 days';
+  insert into trade_open (offer, account, ends_at) select t.id, bob, t.ends_at from trade_offers t where t.account = bob and t.posted_at = now() - interval '9 days';
   if expire_trade_offers() <> 500 or expire_trade_offers() <> 2 or expire_trade_offers() <> 0 then raise exception 'the sweep is not 500 at a time'; end if;
   if card_held(bob, 'blot') <> 502 then raise exception 'the swept escrow is not all back: %', card_held(bob, 'blot'); end if;
 
@@ -346,10 +358,42 @@ begin
   if pg_temp.say(format($q$select close_offer_as_admin(%L)$q$, o5)) is null then raise exception 'the service role called close_offer_as_admin'; end if;
   perform tests.become(boss);
   perform close_offer_as_admin(o5);
-  if pg_temp.say(format($q$select close_offer_as_admin(%L)$q$, o5)) is distinct from 'No such open offer' then raise exception 'a second close'; end if;
+  if pg_temp.say(format($q$select close_offer_as_admin(%L)$q$, o5)) is distinct from 'No such open offer.' then raise exception 'a second close'; end if;
   perform tests.unbecome();
   if (select how from trade_ends where offer = o5) is distinct from 'closed' or card_held(ann, 'splat') <> 2 then raise exception 'the close did not return the escrow'; end if;
+  if exists (select 1 from trade_open where offer = o5) then raise exception 'a closed offer is still in the open set'; end if;
   if (select count(*) from alerts where account = ann and kind = 'tradeClosed' and sub = o5::text) is distinct from 1 or exists (select 1 from alerts where account = boss) then raise exception 'the close alert is wrong'; end if;
+end $$;
+
+-- ---- 4b. The sweep and the cap read the open set, never the history ----
+-- trade_offers is append-only for ever; trade_open holds the offers with no end, so a sweep and a count of an account's open offers cost the open offers, not every offer ever posted.
+do $$
+declare
+  ann uuid := tests.account('tmv-x-ann');
+  bob uuid := tests.account('tmv-x-bob');
+  plan text;
+begin
+  insert into trade_offers (account, posted_at, ends_at) select ann, now() - interval '30 days', now() - interval '20 days' from generate_series(1, 3000);
+  insert into trade_ends (offer, how) select t.id, 'expired' from trade_offers t where t.account = ann;
+  insert into trade_offers (account, posted_at, ends_at) select ann, now() - interval '10 days', now() + (g || ' hours')::interval - interval '90 minutes' from generate_series(1, 300) g;
+  insert into trade_open (offer, account, ends_at) select t.id, t.account, t.ends_at from trade_offers t where t.account = ann and t.posted_at = now() - interval '10 days';
+  insert into trade_offers (account, posted_at, ends_at) select bob, now() - interval '5 days', now() + interval '2 days' from generate_series(1, 3000);
+  insert into trade_open (offer, account, ends_at) select t.id, t.account, t.ends_at from trade_offers t where t.account = bob;
+  analyze trade_offers; analyze trade_ends; analyze trade_open;
+  -- The sweep's query as expire_trade_offers runs it.
+  select string_agg(l, E'\n') into plan from pg_temp.explain_lines($q$select o.id from trade_open t join trade_offers o on o.id = t.offer where t.ends_at <= now() order by t.ends_at, t.offer limit 500 for update of o skip locked$q$) l;
+  if plan like '%Seq Scan on trade_offers%' or plan not like '%trade_open%' then raise exception E'the sweep reads the history:\n%', plan; end if;
+  if plan like '%Seq Scan on trade_open%' then raise exception E'the sweep scans the whole open set:\n%', plan; end if;
+  select string_agg(l, E'\n') into plan from pg_temp.explain_lines(format($q$select count(*) from trade_open o where o.account = %L and o.ends_at > now()$q$, ann)) l;
+  if plan like '%Seq Scan%' or plan not like '%trade_open%' then raise exception E'the cap counts by a scan:\n%', plan; end if;
+  -- The plans above are of the queries as written here; these hold that the functions run those queries.
+  if not exists (select 1 from pg_proc p where p.proname = 'expire_trade_offers' and p.prosrc like '%from trade_open x join trade_offers t on t.id = x.offer where x.ends_at <= now() order by x.ends_at, x.offer limit 500 for update of t skip locked%') then
+    raise exception 'expire_trade_offers does not read the open set by its time';
+  end if;
+  if not exists (select 1 from pg_proc p where p.proname = 'post_offer' and p.prosrc like '%from trade_open o where o.account = post_offer.who and o.ends_at > now()%') then
+    raise exception 'post_offer does not count the open set by account';
+  end if;
+  if expire_trade_offers() is distinct from 1 then raise exception 'the sweep did not end the one offer that is due'; end if;
 end $$;
 
 -- ---- 5. A card that leaves the game closes the offers that name it ----
