@@ -245,8 +245,8 @@
   color: var(--kb-glass-text);
 }
 
-.kb-acct a:not(.kb-glass-tab) {
-  /* A link in the page's words, not a tab: a tab is inked as every row of tabs is (tabs.css), the rail's current section in the neon text color. */
+.kb-acct a:where(:not(.kb-glass-tab)) {
+  /* A link in the page's words, not a tab: a tab is inked as every row of tabs is (tabs.css), the rail's current section in the neon text color. The tab is left out under `:where`, so the rule keeps the specificity it had over the page's other links. */
   color: var(--kb-glass-pale);
   text-underline-offset: 4px;
 }
