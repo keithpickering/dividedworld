@@ -20,7 +20,7 @@
  *                              an older version drawn inside the same article): skipped, and a selection that starts or ends in one
  *                              is no selection of the post.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Act } from '../data/api.ts';
 import { coveredAt, coversOfBody } from '../cards/obscure.ts';
@@ -134,7 +134,9 @@ export function SelectionQuote({ actOf, quote }: {
   }, [actOf]);
 
   const key = offer?.key ?? null;
-  useEffect(() => {
+  /* A layout effect, so the button is never in the document without these: a passive effect can run a task after the frame that drew the
+     button, and a press released in between went unheard, which left `pressing` set and the offer standing after its selection went (#1403). */
+  useLayoutEffect(() => {
     if (key === null) return;
     const away = () => { pressing.current = false; dismissed.current = key; setOffer(null); };
     const release = () => { pressing.current = false; };
