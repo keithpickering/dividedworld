@@ -1,6 +1,7 @@
 /** The Lens toggle's hook (Laugh Track plan, Task 4): the account's game-sound choice, saved as Settings saves it. */
 import { act, waitFor } from '@testing-library/react';
 import { useState } from 'react';
+import { StagedSoundCtx } from '../staged.ts';
 import { describe, expect, test } from 'vitest';
 import { buildWorld, renderIn } from '../test-world.tsx';
 import { useGameSound } from './useGameSound.ts';
@@ -46,5 +47,24 @@ describe('useGameSound', () => {
     act(() => bump!());
     await findByText('tick 1');
     expect([...seen]).toEqual([before]);
+  });
+
+  test('its label is Game sounds outside a door', async () => {
+    const fake = buildWorld();
+    let latest: ReturnType<typeof useGameSound> | null = null;
+    function Probe() { latest = useGameSound(); return <p>probe</p>; }
+    const { findByText } = renderIn(fake, <Probe />);
+    await findByText('probe');
+    expect(latest!.label).toBe('Game sounds');
+  });
+
+  test('inside StagedSoundCtx it returns the context\'s switch as given', async () => {
+    const fake = buildWorld();
+    const sw = { on: true, set: () => {}, label: 'Sound' };
+    let latest: ReturnType<typeof useGameSound> | null = null;
+    function Probe() { latest = useGameSound(); return <p>probe</p>; }
+    const { findByText } = renderIn(fake, <StagedSoundCtx.Provider value={sw}><Probe /></StagedSoundCtx.Provider>);
+    await findByText('probe');
+    expect(latest).toBe(sw);
   });
 });

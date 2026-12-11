@@ -53,7 +53,7 @@ vi.mock('./watch.ts', async (original) => {
   };
 });
 /* The account's game-sound choice, set by the test. */
-vi.mock('../../../../engine/ui/audio/useGameSound.ts', () => ({ useGameSound: () => ({ on: hub.gameOn, set: () => {} }) }));
+vi.mock('../../../../engine/ui/audio/useGameSound.ts', () => ({ useGameSound: () => ({ on: hub.gameOn, set: () => {}, label: 'Game sounds' }) }));
 /* The sound: a fake the test reads, or the real hook where `hub.sound` is null. */
 vi.mock('../../../../engine/ui/audio/sound.ts', async (original) => {
   const actual = await original<typeof import('../../../../engine/ui/audio/sound.ts')>();

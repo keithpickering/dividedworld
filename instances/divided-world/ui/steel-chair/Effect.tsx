@@ -880,11 +880,11 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
       controls: [
         /* Under a curtain there is nothing to throw at, so the control is not offered rather than offered and idle. */
         ...(covered ? [] : [{ kind: 'press' as const, label: 'Throw again', run: replay }]),
-        { kind: 'toggle', label: 'Game sounds', on: gameSound.on, set: gameSound.set },
+        { kind: 'toggle', label: gameSound.label, on: gameSound.on, set: gameSound.set },
       ],
       notes: {},
     };
-  }, [dated, live, soonest, now, replay, covered, gameSound.on, gameSound.set]);
+  }, [dated, live, soonest, now, replay, covered, gameSound.on, gameSound.set, gameSound.label]);
   useEffect(() => { show(view); }, [show, view]);
   useEffect(() => () => show(null), [show]);
 
