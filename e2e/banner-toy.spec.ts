@@ -12,7 +12,10 @@ const INDEX = '/?fixture=boards&story=boards-01-index--index&seed=toy-1';
 async function fanSite(page: Page, size: { width: number; height: number }): Promise<void> {
   await page.setViewportSize(size);
   await page.goto(PICKER);
-  await page.getByRole('radio', { name: /Fan Site/u }).check();
+  /* The tile takes the press, as a pointer reaches it: its name plate's reach lies over the radio (ThemePicker.tsx). */
+  const fan = page.getByRole('radio', { name: /Fan Site/u });
+  await page.locator('label', { has: fan }).click();
+  await expect(fan).toBeChecked();
   const href = await page.waitForFunction(() => [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')].find((l) => /fan-site/u.test(l.href))?.href).then((h) => h.jsonValue() as Promise<string>);
   await page.goto(INDEX);
   await expect(page.locator('.kb-banner')).toBeVisible();
