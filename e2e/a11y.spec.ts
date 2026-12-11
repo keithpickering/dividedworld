@@ -625,7 +625,7 @@ async function keyTo(page: Page, want: (label: string) => boolean, direction: 'T
 }
 test.describe('the Trading Post by the keyboard alone at 1440px', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
-  test('an offer is posted, and another taken, with Tab, the arrow keys, Enter and Space', async ({ page }) => {
+  test('an offer is posted with Tab, Shift+Tab, Space, the arrow keys and Enter, and another is taken with Tab and Enter', async ({ page }) => {
     await seedTrading(page, '', 100);
     await page.locator('body').click({ position: { x: 1, y: 1 } });
     await keyTo(page, (l) => l === 'Post an offer');
@@ -641,8 +641,11 @@ test.describe('the Trading Post by the keyboard alone at 1440px', () => {
     /* A picker by an arrow key, shut by Enter, which leaves the line as its name. */
     await keyTo(page, (l) => l === 'Item, line 1');
     await page.keyboard.press('ArrowDown');
+    const picked = await page.evaluate(() => (document.activeElement as HTMLSelectElement).selectedOptions[0]!.textContent!);
+    expect(picked).not.toBe('Choose an item');
     await page.keyboard.press('Enter');
     await expect(dialog.getByRole('combobox', { name: 'Item, line 1' })).toHaveCount(0);
+    await expect(dialog.getByRole('button', { name: new RegExp(`^${picked.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}`, 'u') })).toBeVisible();
     await keyTo(page, (l) => l === 'Post offer');
     await page.keyboard.press('Enter');
     await expect(page.getByText(/^Posted\. It stays open until /u)).toBeVisible();

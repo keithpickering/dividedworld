@@ -16,11 +16,11 @@ import { GlassButton } from '../glass/Button.tsx';
 import { FormFoot } from '../glass/FormFoot.tsx';
 import { Overlay } from '../glass/Overlay.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
-import { Stepper } from '../glass/Stepper.tsx';
+import { Stepper, notWholeSentence, typedCount } from '../glass/Stepper.tsx';
 import { usePlayer } from '../player.tsx';
 import { useHand } from './hand.ts';
 import { shownLines, wantLines } from './Lines.tsx';
-import { ART_WIDTH, ItemArt, packLabels, useTradeNames, type Art, type TradeNames } from './names.tsx';
+import { ART_WIDTH, ItemArt, SwapMark, packLabels, useTradeNames, type Art, type TradeNames } from './names.tsx';
 
 export interface TakeOfferProps {
   readonly offer: TradeOffer;
@@ -66,8 +66,8 @@ function candidatesOf(line: WantLine, holdings: Holdings, names: TradeNames, lab
 
 /** The place a pick has in a line's counts. */
 const keyOfPick = (p: Pick): string => (p.item === 'card' ? `card:${p.card}` : p.item === 'gear' ? `gear:${p.gear}` : `pack:${p.pack}`);
-/** What a typed count means: a whole number from 0 to what is held. */
-const count = (typed: string | undefined, held: number): number => Math.min(held, Math.max(0, Math.floor(Number(typed)) || 0));
+/** What a typed count picks: its whole number, or none where it is not one (the line says so, and Take stays off). A count over what is held is not trimmed: `picksProblem` says it. */
+const count = (typed: string | undefined): number => typedCount(typed ?? '') ?? 0;
 const sentence = (text: string): string => (/[.!?]$/u.test(text) ? text : `${text}.`);
 const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
@@ -89,10 +89,10 @@ export function TakeOffer({ offer, onClose, onTaken, onGone, onUncertain, return
     const candidates = candidatesOf(line, hand.holdings, names, labels);
     const counts = new Map<string, number>(candidates.map((c) => [c.key, 0]));
     if (typed[i] === undefined) for (const p of fill.picks[i]!) counts.set(keyOfPick(p), p.n);
-    else for (const c of candidates) counts.set(c.key, count(typed[i]![c.key], c.held));
-    /* A typed count that is not a whole number from 0 to what is held is never changed under the player's hands: it is said, and Take stays off until they change it. */
-    const wrong = typed[i] === undefined ? undefined : candidates.find((c) => { const t = typed[i]![c.key] ?? ''; const n = Number(t); return t.trim() !== '' && (!Number.isInteger(n) || n < 0 || n > c.held); });
-    const bad = wrong === undefined ? null : `For ${wrong.name}, counts are whole numbers from 0 to ${wrong.held}; you typed ${typed[i]![wrong.key]}.`;
+    else for (const c of candidates) counts.set(c.key, count(typed[i]![c.key]));
+    /* A typed count that is not a whole number is never changed under the player's hands: it is said, and Take stays off until they change it. */
+    const wrong = typed[i] === undefined ? undefined : candidates.find((c) => typedCount(typed[i]![c.key] ?? '') === null);
+    const bad = wrong === undefined ? null : notWholeSentence(wrong.name, typed[i]![wrong.key]!);
     const picks = candidates.flatMap((c) => (counts.get(c.key)! > 0 ? [c.pick(counts.get(c.key)!)] : []));
     const chosen = picks.reduce((n, p) => n + p.n, 0);
     return { line, candidates, counts, picks, bad, chosen, short: Math.max(0, line.n - chosen), over: Math.max(0, chosen - line.n) };
@@ -101,8 +101,9 @@ export function TakeOffer({ offer, onClose, onTaken, onGone, onUncertain, return
   const picks = lines.map((l) => l.picks);
   const short = lines.filter((l) => l.short > 0);
   const wrongCount = lines.find((l) => l.bad !== null)?.bad ?? null;
-  const problem = !hand.loaded ? 'Looking at what you hold.' : wrongCount ?? picksProblem(offer.want, picks, hand.holdings, names.catalog.name);
-  const reason = !hand.loaded || wrongCount !== null ? problem : short.length > 0 ? sentence(`You are missing: ${names.wanted(short.map((l) => ({ ...l.line, n: l.short })))}`) : problem;
+  const unread = hand.failed ? 'What you hold could not be read. Close this and open the offer again.' : !hand.loaded ? 'Looking at what you hold.' : null;
+  const problem = unread ?? wrongCount ?? picksProblem(offer.want, picks, hand.holdings, names.catalog.name);
+  const reason = unread !== null || wrongCount !== null ? problem : short.length > 0 ? sentence(`You are missing: ${names.wanted(short.map((l) => ({ ...l.line, n: l.short })))}`) : problem;
   const blocked = problem !== null;
 
   const change = (i: number, key: string, value: string) => setTyped((was) => {
@@ -148,9 +149,7 @@ export function TakeOffer({ offer, onClose, onTaken, onGone, onUncertain, return
               ))}
             </ul>
           </div>
-          <svg className="kb-trade-swap" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4" />
-          </svg>
+          <SwapMark />
           <div className="kb-trade-half">
             <div className="kb-trade-half-head">
               <h3 className="kb-trade-side-label">You give</h3>
@@ -164,7 +163,7 @@ export function TakeOffer({ offer, onClose, onTaken, onGone, onUncertain, return
               const tally = exactStack ? `${l.chosen} of ${l.line.n}` : `${l.chosen} of ${l.line.n} picked`;
               const here = asked[i]!;
               return (
-                <div key={i} role="group" aria-labelledby={headId} className="kb-take-line" data-kb-short={l.short > 0 || undefined}>
+                <div key={i} role="group" aria-labelledby={headId} className="kb-take-line" data-kb-short={l.short > 0 || l.over > 0 || l.bad !== null || undefined}>
                   <div className="kb-take-line-head">
                     <h4 id={headId} className="kb-take-line-title"><span className="kb-visually-hidden">{`Line ${i + 1}:`}</span>{' '}{'exact' in l.line ? `${l.line.n} ${here.name}` : capital(names.wanted([l.line]))}</h4>
                     <span className="kb-take-tally" data-kb-tally={l.short > 0 || l.over > 0 ? 'short' : 'met'}>{tally}</span>
@@ -186,7 +185,7 @@ export function TakeOffer({ offer, onClose, onTaken, onGone, onUncertain, return
                           <li key={c.key} className="kb-take-pick">
                             <ItemArt of={c.art} width={ART_WIDTH.row} />
                             <span className="kb-take-pick-words">
-                              <label htmlFor={c.item === 'pack' ? fieldId : undefined} className="kb-take-pick-name">{c.name}</label>
+                              {c.item === 'pack' ? <label htmlFor={fieldId} className="kb-take-pick-name">{c.name}</label> : <span className="kb-take-pick-name">{c.name}</span>}
                               <span id={`${fieldId}-held`} className="kb-trade-held">{c.item === 'pack' ? 'sealed' : `${c.held} in hand`}</span>
                             </span>
                             {c.item === 'pack' ? (

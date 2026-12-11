@@ -93,3 +93,13 @@ export function packLabels(packs: readonly { readonly id: string; readonly kind:
   });
   return out;
 }
+
+/** The mark between what an offer gives and what it asks (a list row, a rail row, the Take dialog): two arrows, decoration. Its size is the place's (trading.css). */
+export function SwapMark() {
+  return (
+    <svg className="kb-trade-swap" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4 8h15M15 4l4 4-4 4" />
+      <path d="M20 16H5M9 12l-4 4 4 4" />
+    </svg>
+  );
+}

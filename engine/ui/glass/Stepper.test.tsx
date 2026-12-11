@@ -1,5 +1,5 @@
 /** Stepper: a count in a bordered group, a minus, a field and a plus; at a bound a button is `aria-disabled` and does nothing, and Arrow Up and Down step the field. */
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -25,10 +25,21 @@ describe('Stepper, described and dim', () => {
     expect(field()).toHaveAccessibleDescription('3 in hand');
   });
 
+  test('a modified arrow, or one that is part of a composition, is not a step', async () => {
+    render(<Held start="1" />);
+    field().focus();
+    await userEvent.keyboard('{Shift>}{ArrowUp}{/Shift}{Control>}{ArrowUp}{/Control}{Alt>}{ArrowDown}{/Alt}{Meta>}{ArrowUp}{/Meta}');
+    expect(field()).toHaveValue('1');
+    fireEvent.keyDown(field(), { key: 'ArrowUp', isComposing: true });
+    expect(field()).toHaveValue('1');
+    fireEvent.keyDown(field(), { key: 'ArrowUp' });
+    expect(field()).toHaveValue('2');
+  });
+
   test('a button at its bound is drawn plainly dim (a lower ink, not the quiet text color alone), and GrayText in forced colors', () => {
     const rule = /\.kb-glass-stepper-button\[aria-disabled='true'\] \{([^}]*)\}/u.exec(css)![1]!;
-    expect(rule).toMatch(/opacity: 0\.\d+/u);
-    expect(css).toMatch(/forced-colors: active\)[\s\S]*\.kb-glass-stepper-button\[aria-disabled='true'\][^}]*GrayText/u);
+    expect(rule).toMatch(/opacity: var\(--kb-glass-dim-opacity\)/u);
+    expect(css).toMatch(/forced-colors: active\)[\s\S]*\.kb-glass-stepper-button\[aria-disabled='true'\][^}]*GrayText[^}]*opacity: 1/u);
   });
 });
 

@@ -111,7 +111,7 @@ describe('the picks', () => {
 });
 
 describe('a count that is not a whole number from 0 to what is held', () => {
-  test.each([['1.5', 'Stick Around', 4], ['abc', 'Stick Around', 4], ['-1', 'Stick Around', 4], ['9', 'Hush', 2]] as const)('%s is told in words, left as typed, and Take stays off with nothing sent', async (typedText, who, held) => {
+  test.each([['1.5', 'Stick Around', 'For Stick Around, counts are whole numbers from 0; you typed 1.5.'], ['abc', 'Stick Around', 'For Stick Around, counts are whole numbers from 0; you typed abc.'], ['-1', 'Stick Around', 'For Stick Around, counts are whole numbers from 0; you typed -1.'], ['9', 'Hush', 'You hold 2 of "Hush"; this picks 9.']] as const)('%s is told in words, left as typed, and Take stays off with nothing sent', async (typedText, who, said) => {
     const p = players({ ana: { whoops: 1, stick: 4, hush: 2 }, bo: { whoops: 12 } });
     const offer = await offered(p, [wantAny('sweet', 3)]);
     const taken = vi.spyOn(p.fake, 'takeOffer');
@@ -124,9 +124,20 @@ describe('a count that is not a whole number from 0 to what is held', () => {
     await userEvent.type(field, typedText);
     expect(field).toHaveValue(typedText);
     expect(takeButton(d)).toHaveAttribute('aria-disabled', 'true');
-    expect(takeButton(d)).toHaveAccessibleDescription(`For ${who}, counts are whole numbers from 0 to ${held}; you typed ${typedText}.`);
+    expect(takeButton(d)).toHaveAccessibleDescription(said);
     await userEvent.click(takeButton(d));
     expect(taken).not.toHaveBeenCalled();
+  });
+});
+
+describe('a hand that could not be read', () => {
+  test('is said first in Take\'s reason, not "You are missing"', async () => {
+    const p = players({ ana: { whoops: 1, stick: 4 }, bo: { whoops: 12 } });
+    const offer = await offered(p, [wantCard('stick', 1)]);
+    vi.spyOn(p.fake, 'wardrobe').mockResolvedValue({ ok: false, error: 'no' });
+    take(p, offer);
+    const d = await dialog();
+    await waitFor(() => expect(takeButton(d)).toHaveAccessibleDescription('What you hold could not be read. Close this and open the offer again.'));
   });
 });
 
@@ -150,6 +161,18 @@ describe('what is missing', () => {
     expect(screen.getByRole('group', { name: 'Line 1: Any 3 Sweet cards' })).toHaveAttribute('data-kb-short');
     expect(sweet).toBeDefined();
     expect(within(d).queryAllByText(/missing/iu)).toHaveLength(1);
+  });
+
+  test('too many chosen marks the line like a short one', async () => {
+    const p = players({ ana: { whoops: 1, stick: 4 }, bo: { whoops: 12 } });
+    const offer = await offered(p, [wantAny('sweet', 2)]);
+    take(p, offer);
+    const d = await dialog();
+    const stick = await (await lineOf(d, 'Line 1: Any 2 Sweet cards')).findByRole('textbox', { name: 'Stick Around' });
+    await waitFor(() => expect(stick).toHaveValue('2'));
+    await userEvent.clear(stick);
+    await userEvent.type(stick, '4');
+    expect(screen.getByRole('group', { name: 'Line 1: Any 2 Sweet cards' })).toHaveAttribute('data-kb-short');
   });
 
   test('too many chosen is said too, and Take stays off', async () => {

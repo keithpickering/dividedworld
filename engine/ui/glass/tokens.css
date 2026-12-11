@@ -221,6 +221,8 @@
 
   /* The calm: how much of the ground a region lays over the smoke, and the blur of its edge (the boards' Gaussian). */
   --kb-glass-calm-opacity: 0.85;
+  /* A control that is off, or a drawing that is not yet anything (a stepper's button at its bound, a blank want line's face): plainly dim, half its ink. */
+  --kb-glass-dim-opacity: 0.5;
   --kb-glass-calm-feather: 60px;
 
   /* The skewed controls (Button.tsx): m and s, the Main layout's measure and then the phone's (parts.css swaps them on the element). A pad and the gap name a spacing step, the spacing a tracking, the size a role. */

@@ -183,7 +183,7 @@ describe('the tray, in its other states', () => {
     await userEvent.click(within(d).getByRole('button', { name: 'Add “any of…”' }));
     await userEvent.selectOptions(within(d).getByRole('combobox', { name: 'Alignment, line 2' }), 'Sweet');
     expect(within(d).getByRole('combobox', { name: 'Alignment, line 2' })).toBeInTheDocument();
-    await userEvent.click(within(d).getByRole('button', { name: 'Done' }));
+    await userEvent.click(within(d).getByRole('button', { name: 'Done, line 2' }));
     const name = within(d).getByRole('button', { name: /^Sweet card/u });
     await waitFor(() => expect(name).toHaveFocus());
     expect(within(d).getByText('the taker picks which')).toBeInTheDocument();
@@ -195,6 +195,18 @@ describe('the tray, in its other states', () => {
     expect(closed).not.toHaveBeenCalled();
     expect(within(d).queryByRole('combobox', { name: 'Kind of thing, line 2' })).toBeNull();
     within(d).getByRole('combobox', { name: 'Item, line 1' }).focus();
+    await userEvent.keyboard('{Escape}');
+    expect(closed).toHaveBeenCalledTimes(1);
+  });
+
+  test('Escape on a made line\'s closed name is the dialog\'s: it closes', async () => {
+    const p = players();
+    const closed = vi.fn();
+    compose(p, { onClose: closed });
+    const d = await hand(await dialog());
+    await userEvent.selectOptions(within(d).getByRole('combobox', { name: 'Item, line 1' }), 'Stick Around');
+    const name = within(d).getByRole('button', { name: /^Stick Around/u });
+    await waitFor(() => expect(name).toHaveFocus());
     await userEvent.keyboard('{Escape}');
     expect(closed).toHaveBeenCalledTimes(1);
   });
@@ -383,6 +395,9 @@ describe('the dialogs\' stylesheet', () => {
   const css = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), 'trading.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '');
   test('says "N in hand" in the label size, in a tile and in a Take pick', () => {
     expect(css).toMatch(/\.kb-trade-tile \.kb-trade-held[^{]*\.kb-take-pick \.kb-trade-held[^{]*\{[^}]*font-size: var\(--kb-glass-type-label-size\)/u);
+  });
+  test('draws a dimmed thing at the glass\'s one dim opacity', () => {
+    expect(css).toMatch(/\.kb-trade-art\[data-kb-blank\] \{[^}]*opacity: var\(--kb-glass-dim-opacity\)/u);
   });
   test('keeps a short line\'s Salty rule even where it is the last block', () => {
     expect(css).not.toMatch(/\.kb-take-line\[data-kb-short\]:last-child/u);

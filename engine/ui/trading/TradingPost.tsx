@@ -36,7 +36,7 @@ import { useLocation } from '../router.tsx';
 import { PageTitle } from '../title.ts';
 import { HandContext, useHand } from './hand.ts';
 import { RailSide, Side, shownLines, wantLines } from './Lines.tsx';
-import { ART_WIDTH, useTradeNames, type TradeNames } from './names.tsx';
+import { ART_WIDTH, SwapMark, useTradeNames, type TradeNames } from './names.tsx';
 import { PostOffer } from './PostOffer.tsx';
 import { TakeOffer } from './TakeOffer.tsx';
 import './trading.css';
@@ -94,16 +94,6 @@ export function timeLeft(endsAt: string, nowMs: number): string {
 /** "are"/"is" and "come"/"comes" for what an offer gave: a sentence that says several things says "are". */
 const plural = (xs: readonly { readonly n: number }[]): boolean => xs.length > 1 || xs.some((x) => x.n > 1);
 const sentence = (text: string): string => `${text}.`;
-
-/** The mark between what an offer gives and what it asks: two arrows, decoration. */
-function SwapMark() {
-  return (
-    <svg className="kb-trade-swap" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M4 8h15M15 4l4 4-4 4" />
-      <path d="M20 16H5M9 12l-4 4 4 4" />
-    </svg>
-  );
-}
 
 /** A part's failure: said in the part, with the way out. */
 function Failed({ retry }: { readonly retry: () => void }) {

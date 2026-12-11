@@ -16,8 +16,16 @@ export interface StepperProps {
   readonly describedBy?: string;
 }
 
-/** What a typed count means for stepping: a whole number, or zero for what is not one. */
-const whole = (typed: string): number => Math.floor(Number(typed)) || 0;
+/** What a typed count is: a whole number from 0 (a blank is 0), or null where it is anything else ("1.5", "abc", "-1"). One reading, for the stepper and the screens that hold its value. */
+export function typedCount(typed: string): number | null {
+  if (typed.trim() === '') return 0;
+  const n = Number(typed);
+  return Number.isInteger(n) && n >= 0 ? n : null;
+}
+/** What a screen says of a typed count that is not a whole number from 0: "For Whoops!, counts are whole numbers from 0; you typed 1.5." */
+export const notWholeSentence = (what: string, typed: string): string => `For ${what}, counts are whole numbers from 0; you typed ${typed}.`;
+/** Where a step starts from: the count as typed, or the nearest whole number to step from where it is not one. */
+const whole = (typed: string): number => typedCount(typed) ?? (Math.floor(Number(typed)) || 0);
 const clamp = (n: number, min: number, max: number): number => Math.min(max, Math.max(min, n));
 
 /**
@@ -35,6 +43,8 @@ export function Stepper({ value, onChange, min, max, label, fewer, more, describ
   };
   const key = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+    /* A modified arrow is the browser's or the system's, and one in a composition is the input method's. */
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.nativeEvent.isComposing) return;
     e.preventDefault();
     step(e.key === 'ArrowUp' ? 1 : -1);
   };

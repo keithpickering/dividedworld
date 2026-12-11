@@ -837,7 +837,7 @@
 
 .kb-glass-stepper-button[aria-disabled='true'] {
   /* Plainly dim, as the pictures draw it: an inactive control is exempt from contrast, and the dash of a disabled GlassButton would crowd a button this small. */
-  opacity: 0.5;
+  opacity: var(--kb-glass-dim-opacity);
   cursor: not-allowed;
 }
 
@@ -855,5 +855,5 @@
 
 @media (forced-colors: active) {
   .kb-glass-stepper { border-color: CanvasText; }
-  .kb-glass-stepper-button[aria-disabled='true'] { color: GrayText; }
+  .kb-glass-stepper-button[aria-disabled='true'] { color: GrayText; opacity: 1; }
 }

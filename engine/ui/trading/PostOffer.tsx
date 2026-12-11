@@ -16,7 +16,7 @@ import { useKayfa } from '../context.tsx';
 import type { OfferPosted } from '../data/api.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { FormFoot } from '../glass/FormFoot.tsx';
-import { Stepper } from '../glass/Stepper.tsx';
+import { Stepper, notWholeSentence, typedCount } from '../glass/Stepper.tsx';
 import { GlassLink } from '../glass/Link.tsx';
 import { GLASS_NAV } from '../glass/nav.ts';
 import { Overlay } from '../glass/Overlay.tsx';
@@ -52,7 +52,8 @@ interface Draft {
 }
 
 const blank = (id: number, mode: Draft['mode'] = 'exact'): Draft => ({ id, mode, item: 'card', key: '', n: '1', alignment: '', play: '', rarity: '', kind: '', open: true });
-const whole = (typed: string): number => Math.floor(Number(typed)) || 0;
+/** A typed count's number; one that is not a whole number from 0 counts as 0 (the dialog says so, and Post stays off). */
+const whole = (typed: string): number => typedCount(typed) ?? 0;
 
 /** A want line from its draft; null for an exact line with no item chosen (it is not a line yet). */
 function wantOf(d: Draft): WantLine | null {
@@ -136,10 +137,10 @@ export function PostOffer({ open, openMost, onClose, onPosted, returnFocusTo }: 
   /* A count above what is held is never changed under the player's hands: it is said, and Post stays off until they change it. */
   const overProblem = useMemo(() => {
     /* A count to give is a whole number from 0: one below it is said, not dropped from the offer without a word. */
-    const notWhole = (t: string): boolean => t !== '' && (!Number.isInteger(Number(t)) || Number(t) < 0);
-    for (const c of hand.holdings.cards) { const t = give[`card:${c.card}`] ?? ''; if (notWhole(t)) return `For ${names.card(c.card)}, counts are whole numbers from 0; you typed ${t}.`; }
-    for (const g of hand.holdings.gear) { const t = give[`gear:${g.gear}`] ?? ''; if (notWhole(t)) return `For ${names.gear(g.gear)}, counts are whole numbers from 0; you typed ${t}.`; }
-    for (const [i, d] of wants.entries()) if (d.n !== '' && !Number.isInteger(Number(d.n))) return `For line ${i + 1}, counts are whole numbers; you typed ${d.n}.`;
+    const notWhole = (t: string): boolean => typedCount(t) === null;
+    for (const c of hand.holdings.cards) { const t = give[`card:${c.card}`] ?? ''; if (notWhole(t)) return notWholeSentence(names.card(c.card), t); }
+    for (const g of hand.holdings.gear) { const t = give[`gear:${g.gear}`] ?? ''; if (notWhole(t)) return notWholeSentence(names.gear(g.gear), t); }
+    for (const [i, d] of wants.entries()) if (d.n !== '' && typedCount(d.n) === null) return `For line ${i + 1}, counts are whole numbers; you typed ${d.n}.`;
     for (const c of hand.holdings.cards) if (whole(give[`card:${c.card}`] ?? '') > c.count) return `You typed ${whole(give[`card:${c.card}`] ?? '')} ${names.card(c.card)}, but you hold ${c.count}.`;
     for (const g of hand.holdings.gear) if (whole(give[`gear:${g.gear}`] ?? '') > g.count) return `You typed ${whole(give[`gear:${g.gear}`] ?? '')} ${names.gear(g.gear)}, but only ${g.count} ${g.count === 1 ? 'is' : 'are'} free.`;
     return null;
@@ -281,13 +282,13 @@ export function PostOffer({ open, openMost, onClose, onPosted, returnFocusTo }: 
                 const at = i + 1;
                 const art = artOf(d);
                 const nm = wantName(d, at);
-                const chosen = wantOf(d) !== null;
+                const made = wantOf(d) !== null;
                 return (
                   <li key={d.id} className="kb-trade-want">
                     {art === null ? <span className="kb-trade-art kb-trade-art-group" aria-hidden="true" data-kb-art data-kb-blank style={{ '--kb-trade-art-w': `${ART_WIDTH.row}px` } as CSSProperties} /> : <ItemArt of={art} width={ART_WIDTH.row} />}
-                    <div className="kb-trade-want-pick" data-kb-closable={chosen ? '' : undefined}>
-                      {chosen && !d.open ? (
-                        <button type="button" className="kb-trade-want-name" aria-expanded="false" onClick={() => { focusLine.current = { at: i, to: 'picker' }; edit(i, { open: true }); }}>
+                    <div className="kb-trade-want-pick" data-kb-closable={made && d.open ? '' : undefined}>
+                      {made && !d.open ? (
+                        <button type="button" className="kb-trade-want-name" onClick={() => { focusLine.current = { at: i, to: 'picker' }; edit(i, { open: true }); }}>
                           {display(d)}<span className="kb-visually-hidden">, change</span>
                         </button>
                       ) : (
@@ -343,7 +344,7 @@ export function PostOffer({ open, openMost, onClose, onPosted, returnFocusTo }: 
                               {instance.packs.map((p) => <option key={p.key} value={p.key}>{names.pack(p.key)}</option>)}
                             </select>
                           )}
-                          {d.mode === 'group' && <GlassButton size="s" onClick={() => { focusLine.current = { at: i, to: 'name' }; edit(i, { open: false }); }}>Done</GlassButton>}
+                          {d.mode === 'group' && <GlassButton size="s" onClick={() => { focusLine.current = { at: i, to: 'name' }; edit(i, { open: false }); }}>Done<span className="kb-visually-hidden">{`, line ${at}`}</span></GlassButton>}
                         </>
                       )}
                       {d.mode === 'group' && <span className="kb-trade-held">the taker picks which</span>}
@@ -351,7 +352,7 @@ export function PostOffer({ open, openMost, onClose, onPosted, returnFocusTo }: 
                     <div className="kb-trade-want-count">
                       <Stepper value={d.n} onChange={(v) => edit(i, { n: v })} min={1} max={trading.copiesMost} label={`How many, line ${at}`} fewer={`One fewer ${nm}`} more={`One more ${nm}`} />
                     </div>
-                    {wants.length > 1 && <GlassButton kind="quiet" size="s" className="kb-trade-remove" aria-label={chosen ? `Remove ${names.wanted([wantOf(d)!])}` : `Remove line ${at}`} onClick={() => { refocus.current = i; setWants((w) => w.filter((_, j) => j !== i)); }}><span aria-hidden="true">×</span></GlassButton>}
+                    {wants.length > 1 && <GlassButton kind="quiet" size="s" className="kb-trade-remove" aria-label={made ? `Remove ${names.wanted([wantOf(d)!])}` : `Remove line ${at}`} onClick={() => { refocus.current = i; setWants((w) => w.filter((_, j) => j !== i)); }}><span aria-hidden="true">×</span></GlassButton>}
                   </li>
                 );
               })}
