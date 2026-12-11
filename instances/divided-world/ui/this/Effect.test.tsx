@@ -590,13 +590,16 @@ describe('THIS: the measuring', () => {
   test('an individual rotate or scale at its identity is no turn', () => {
     tops.clear(); unrendered.clear(); tops.set('a', 40);
     stand();
-    vi.spyOn(window, 'getComputedStyle').mockImplementation((() => ({ lineHeight: '20px', fontSize: '16px', transform: 'none', rotate: '0deg', scale: '1 1', getPropertyValue: () => '' })) as never);
-    const frames: FrameRequestCallback[] = [];
-    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => frames.push(cb));
-    const said: boolean[] = [];
-    mount({ settling: (busy) => { said.push(busy); } });
-    expect(said.at(-1)).toBe(false);
-    expect(frames).toHaveLength(0);
+    for (const [rotate, scale] of [['0deg', '1'], ['0', '1 1'], ['0turn', '1 1 1']] as const) {
+      vi.spyOn(window, 'getComputedStyle').mockImplementation((() => ({ lineHeight: '20px', fontSize: '16px', transform: 'none', rotate, scale, getPropertyValue: () => '' })) as never);
+      const frames: FrameRequestCallback[] = [];
+      vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => frames.push(cb));
+      const said: boolean[] = [];
+      const m = mount({ settling: (busy) => { said.push(busy); } });
+      expect(said.at(-1), `${rotate} ${scale}`).toBe(false);
+      expect(frames).toHaveLength(0);
+      m.unmount();
+    }
   });
 
   test('mid-turn, a wrapper folded away or a card that redraws the words says done, and an effect gone mid-turn drops its look', () => {
