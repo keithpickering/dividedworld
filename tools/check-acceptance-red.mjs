@@ -4,6 +4,7 @@
  *
  *   node tools/check-acceptance-red.mjs --base <ref> <pack>...          (pack: docs/plans/<date>-<slug>-acceptance)
  *   node tools/check-acceptance-red.mjs --base <ref> --typecheck=<npm script | none> <pack>...
+ *   node tools/check-acceptance-red.mjs --base <ref> --amended <pack>...   (a pack a PR lays: its tests as amended)
  *
  * "Built means the plan's tests pass" (design docs/plans/2026-12-09-acceptance-tests-design.md, section 5). A test
  * written before its code proves nothing until it has been seen to fail, and a test that already passes on the base
@@ -28,6 +29,13 @@
  * of the file not red, with the reason (a crash proves nothing). The worktree is removed in a `finally`, whatever
  * happens.
  *
+ * `--amended` is for a pack a PR lays, where the tests are held to their newest amendment (tools/check-acceptance.mjs),
+ * not to the pack's original files. Each test is laid as its newest amendment, found by the pairing check-acceptance
+ * uses (`amendmentsOf`), and a test whose newest amendment is empty is not laid, so its cases are not judged. A `[holds]`
+ * case that main broke after the pack was written can only be answered by an amendment, and without the flag this check
+ * would fail it on the original text. The judgment is unchanged: an amended case without `[holds]` must still be red on
+ * the base, so an amendment cannot make a weak test pass quietly. A planned pack is proved as written, without the flag.
+ *
  * Outside the build (tools/build.mjs's OUTSIDE_THE_BUILD): it needs a base ref, Postgres and a browser. Its judgment
  * and its parsers, and one real run on a fixture pack, are driven red in the build by tools/test-acceptance-red.mjs.
  * `--typecheck` exists so that test can use a cheaper check than the repository's own (about a minute).
@@ -38,6 +46,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { readPack, layPack } from './acceptance.mjs';
+import { amendmentsOf } from './check-acceptance.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 /** One runner's limit; a run that outlasts it is killed and has no report, so every case of its file is not red. */
@@ -337,10 +346,10 @@ export function typeErrorsByFile(output) {
 
 /**
  * The check. `typecheck` is the command run in the worktree after the packs are laid (an array: command, then args),
- * or null for none. Returns { ok, verdicts, problems }; `log` receives each line.
- * @param {{ base: string, packs: string[], typecheck?: string[] | null, root?: string, log?: (line: string) => void }} o
+ * or null for none. `amended` lays each test as its newest amendment (layAmended). Returns { ok, verdicts, problems }; `log` receives each line.
+ * @param {{ base: string, packs: string[], typecheck?: string[] | null, amended?: boolean, root?: string, log?: (line: string) => void }} o
  */
-export async function checkRed({ base, packs, typecheck = ['npm', 'run', 'typecheck'], root = ROOT, log = console.log }) {
+export async function checkRed({ base, packs, typecheck = ['npm', 'run', 'typecheck'], amended = false, root = ROOT, log = console.log }) {
   const problems = [];
   const tests = [];
   for (const pack of packs) {
@@ -368,7 +377,7 @@ export async function checkRed({ base, packs, typecheck = ['npm', 'run', 'typech
     if (add.status !== 0) return { ok: false, verdicts: [], problems: [`git worktree add ${base} failed: ${firstLine(add.stderr)}`] };
     added = true;
     linkModules(root, wt);
-    for (const pack of packs) for (const t of layPack(pack, wt, root)) log(`  laid  ${t}`);
+    for (const pack of packs) for (const t of (amended ? layAmended : layPack)(pack, wt, root)) log(`  laid  ${t}`);
     if (typecheck) {
       const tc = await run(typecheck[0], typecheck.slice(1), wt);
       if (tc.status !== 0) {
@@ -382,7 +391,10 @@ export async function checkRed({ base, packs, typecheck = ['npm', 'run', 'typech
     fs.mkdirSync(reports);
     /** @type {Case[]} */
     const cases = [];
-    for (const [n, file] of tests.entries()) cases.push(...(await runFile(file, wt, reports, n)));
+    /* An empty newest amendment removed a test (layAmended), so it is not there to run. */
+    const present = tests.filter((file) => fs.existsSync(path.join(wt, file)));
+    if (!present.length) return { ok: false, verdicts: [], problems: ['every test of the packs is removed by an empty amendment, so nothing is proven red'] };
+    for (const [n, file] of present.entries()) cases.push(...(await runFile(file, wt, reports, n)));
     const { ok, verdicts } = judge(cases);
     for (const v of verdicts) log(`  ${v.ok ? 'PASS' : 'FAIL'}  ${v.verdict.padEnd(7)}  ${v.file} :: ${v.name}${v.ok ? '' : `\n          ${v.why}`}`);
     return { ok, verdicts, problems };
@@ -412,14 +424,41 @@ export function linkModules(root, wt) {
   }
 }
 
-/** `--base <ref>`, `--typecheck=<script | none>`, the rest packs. */
+/**
+ * layPack, and then each test as its newest amendment where it has one (the pairing is check-acceptance's, so the text
+ * laid here is the text that check holds a laid test to). An empty newest amendment removes the test: it is not laid, and
+ * its cases are not judged. Returns the targets laid.
+ */
+export function layAmended(pack, wt, root) {
+  const manifest = readPack(pack, root);
+  const tests = manifest.files.filter((e) => e.kind === 'test');
+  const { byTarget, problems } = amendmentsOf(pack, tests, root);
+  if (problems.length) throw new Error(`${pack}: ${problems.join('; ')}`);
+  const laid = layPack(pack, wt, root);
+  return laid.filter((target) => {
+    const ams = byTarget.get(target);
+    if (!ams) return true;
+    const newest = ams[ams.length - 1].file;
+    const to = path.join(wt, target);
+    if (fs.statSync(newest).size === 0) {
+      fs.rmSync(to);
+      return false;
+    }
+    fs.copyFileSync(newest, to);
+    return true;
+  });
+}
+
+/** `--base <ref>`, `--typecheck=<script | none>`, `--amended`, the rest packs. */
 export function parseArgs(argv, root = ROOT) {
   let base = null;
   let typecheck = ['npm', 'run', 'typecheck'];
+  let amended = false;
   const packs = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === '--base') base = argv[++i] ?? null;
+    if (a === '--amended') amended = true;
+    else if (a === '--base') base = argv[++i] ?? null;
     else if (a.startsWith('--base=')) base = a.slice(7);
     else if (a.startsWith('--typecheck=')) {
       const v = a.slice(12);
@@ -431,8 +470,8 @@ export function parseArgs(argv, root = ROOT) {
     } else if (a.startsWith('--')) throw new Error(`unknown option ${a}`);
     else packs.push(a);
   }
-  if (!base || !packs.length) throw new Error('usage: node tools/check-acceptance-red.mjs --base <ref> [--typecheck=<npm script | none>] <pack>...');
-  return { base, packs, typecheck };
+  if (!base || !packs.length) throw new Error('usage: node tools/check-acceptance-red.mjs --base <ref> [--typecheck=<npm script | none>] [--amended] <pack>...');
+  return { base, packs, typecheck, amended };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {

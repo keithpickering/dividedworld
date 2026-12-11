@@ -13,8 +13,9 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
+import { layPack } from './acceptance.mjs';
 import {
-  judge, parseJunit, parseVitestJson, parsePlaywrightJson, parseSqlReport, parseArgs, runnerOf, typeErrorsByFile, checkRed, linkModules, CACHE_DIRS,
+  judge, parseJunit, parseVitestJson, parsePlaywrightJson, parseSqlReport, parseArgs, runnerOf, typeErrorsByFile, checkRed, linkModules, CACHE_DIRS, layAmended,
 } from './check-acceptance-red.mjs';
 
 let pass = 0;
@@ -73,6 +74,15 @@ check('poison: acceptance.yml without pipefail fails the check', acceptanceWorkf
 check('poison: acceptance.yml with a timeout under 60 fails the check', acceptanceWorkflowProblems(acceptanceYml.replace('timeout-minutes: 60', 'timeout-minutes: 30')).some((p) => /timeout/.test(p)));
 check('poison: a shallow checkout in acceptance.yml fails the check', acceptanceWorkflowProblems(acceptanceYml.replace('fetch-depth: 0', 'fetch-depth: 1')).some((p) => /fetch-depth/.test(p)));
 check('poison: no step failing on a removed test without an amendment fails the check', acceptanceWorkflowProblems(acceptanceYml.replaceAll('amendment', 'amend')).some((p) => /removed/.test(p)));
+
+/* The laid-packs step proves the amended tests red; the planned-packs step proves the pack as written. */
+{
+  const steps = Object.values(parseYaml(acceptanceYml)?.jobs ?? {}).flatMap((j) => j?.steps ?? []);
+  const laidStep = steps.find((s) => s?.name === 'Laid packs are red on the merge base');
+  const plannedStep = steps.find((s) => s?.name === 'Planned packs are red on the base');
+  check('acceptance.yml: the laid-packs step passes --amended', /check-acceptance-red\.mjs\b[^\n]*--amended/.test(laidStep?.run ?? ''), laidStep?.run);
+  check('acceptance.yml: the planned-packs step does not pass --amended', !!plannedStep && /check-acceptance-red\.mjs/.test(plannedStep.run) && !/--amended/.test(plannedStep.run), plannedStep?.run);
+}
 
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'acceptance-red-test-'));
 const F = 'x.acceptance.test.ts';
@@ -197,10 +207,45 @@ Error: x
     return a.base === 'origin/main' && a.typecheck === null && a.packs.join() === 'p1,p2' && b.typecheck.join(' ') === 'npm run typecheck';
   })());
   check('parseArgs refuses no base and no pack', (() => { try { parseArgs(['p']); return false; } catch { /* expected */ } try { parseArgs(['--base', 'HEAD']); return false; } catch { return true; } })());
+  check('parseArgs: --amended is opt-in', (() => {
+    const a = parseArgs(['--base', 'HEAD', '--amended', 'p1']);
+    const b = parseArgs(['--base', 'HEAD', 'p1']);
+    return a.amended === true && a.packs.join() === 'p1' && b.amended === false;
+  })());
   check('type errors are grouped by file', (() => {
     const e = typeErrorsByFile("a/b.ts(3,5): error TS2322: Type 'x' is not assignable.\na/b.ts(9,1): error TS2304: Cannot find name 'y'.\nc.ts(1,1): error TS1005: ';' expected.\nFound 3 errors.");
     return e.length === 2 && e[0].file === 'a/b.ts' && e[0].count === 2 && e[1].file === 'c.ts';
   })());
+
+  /* ---- laying with amendments: the newest amendment's text, and an empty newest one leaves the test out ---- */
+  {
+    const tree = path.join(scratch, 'amended');
+    const w = (rel, text) => { const f = path.join(tree, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); };
+    w('docs/plans/plan.md', '# plan\n');
+    const pk = path.join(tree, 'docs/plans/x-acceptance');
+    const entry = (name, kind = 'test') => ({ source: `files/tools/${name}`, target: `tools/${name}`, task: '1', kind });
+    const names = ['a', 'b', 'c', 'd'].map((n) => `${n}.acceptance.test.ts`);
+    fs.mkdirSync(path.join(pk, 'files/tools'), { recursive: true });
+    fs.mkdirSync(path.join(pk, 'amendments'));
+    fs.writeFileSync(path.join(pk, 'manifest.json'), JSON.stringify({ plan: 'docs/plans/plan.md', boundary: { 1: [] }, files: [...names.map((n) => entry(n)), entry('stub.ts', 'stub')] }));
+    for (const n of [...names, 'stub.ts']) fs.writeFileSync(path.join(pk, 'files/tools', n), `original ${n}\n`);
+    const am = (file, text) => fs.writeFileSync(path.join(pk, 'amendments', file), text);
+    am('01-a.acceptance.test.ts', 'first a\n');
+    am('02-a.acceptance.test.ts', 'second a\n');
+    am('01-b.acceptance.test.ts', '');
+    am('01-c.acceptance.test.ts', 'first c\n');
+    am('02-c.acceptance.test.ts', '');
+    fs.writeFileSync(path.join(pk, 'amendments/README.md'), ['# Amendments',
+      '01 tools/a.acceptance.test.ts (Task 1): one', '02 tools/a.acceptance.test.ts (Task 1): two',
+      '01 tools/b.acceptance.test.ts (Task 1): removed', '01 tools/c.acceptance.test.ts (Task 1): one', '02 tools/c.acceptance.test.ts (Task 1): removed', ''].join('\n'));
+    const lay = (fn, name) => { const dest = path.join(scratch, name); fs.mkdirSync(dest); fn(pk, dest, tree); return (rel) => (fs.existsSync(path.join(dest, rel)) ? fs.readFileSync(path.join(dest, rel), 'utf8') : null); };
+    const amended = lay(layAmended, 'laid-amended');
+    check('layAmended lays the newest amendment where there is one', amended('tools/a.acceptance.test.ts') === 'second a\n', String(amended('tools/a.acceptance.test.ts')));
+    check('layAmended leaves a test with an empty newest amendment out', amended('tools/b.acceptance.test.ts') === null && amended('tools/c.acceptance.test.ts') === null);
+    check('layAmended lays the original of a test with no amendment, and the stubs', amended('tools/d.acceptance.test.ts') === 'original d.acceptance.test.ts\n' && amended('tools/stub.ts') === 'original stub.ts\n');
+    const plain = lay(layPack, 'laid-plain');
+    check('layPack, without the flag, lays every original', plain('tools/a.acceptance.test.ts') === 'original a.acceptance.test.ts\n' && plain('tools/b.acceptance.test.ts') === 'original b.acceptance.test.ts\n');
+  }
 
   /* ---- a runner's real output for a missing import, then judged ---- */
   const real = path.join(scratch, 'real');
