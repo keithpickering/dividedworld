@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test';
+import { frameArea } from './framed.ts';
 
 /**
  * What e2e/shine.spec.ts holds a shine host's cost to, shared so that e2e/origin-effects.spec.ts holds the ORIGIN box's foil to the same bound and not to a copy of it: the screen area a
@@ -124,17 +125,27 @@ export async function scrollRun(page: Page, speed = SCROLL_SPEED): Promise<Run> 
 }
 
 /**
- * Fires every Glitter Bomb's burst, one post at a time: its burst point is brought to the middle of the window and held there until
- * the burst is in the air (the canvas over the words has a backing store only then: instances/divided-world/ui/glitter-bomb/
- * Effect.tsx `sizeOver`). A burst fires once per mount, so the scrolls after this pass posts that are settled, and none arms.
+ * Fires every Glitter Bomb's burst, one post at a time: the post's content area is framed in the clear view (the burst waits for that,
+ * engine/ui/cards/framed.ts) and its burst point is in the clear view too, and both are held until the burst is in the air (the canvas over
+ * the words has a backing store only then: instances/divided-world/ui/glitter-bomb/Effect.tsx `sizeOver`). A burst fires once per mount, so the
+ * scrolls after this pass posts that are settled, and none arms.
  */
 export async function fireBursts(page: Page): Promise<void> {
   const bombs = page.locator('[data-kb-glitter]');
   expect(await bombs.count(), 'the thread\'s four Glitter Bomb posts').toBe(4);
   for (let i = 0; i < 4; i += 1) {
-    /* The point is centered again at each look (the post's first draw moves it to its seeded place), and looked at often: a burst is in the air for a second or two. */
+    /* The area is framed again at each look, and the point (the post's first draw moves it to its seeded place) is brought into the clear view
+       if the framing left it out, as for a post taller than the window; and looked at often: a burst is in the air for a second or two. */
     await expect.poll(async () => {
-      await bombs.nth(i).locator('.dw-glitter-origin').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      await frameArea(bombs.nth(i).locator('xpath=ancestor::*[contains(@class, "kb-act-main")][1]'));
+      await bombs.nth(i).locator('.dw-glitter-origin').evaluate((el) => {
+        const root = document.documentElement;
+        const top = Number.parseFloat(getComputedStyle(root).scrollPaddingTop) || 0;
+        const hud = Number.parseFloat(root.style.getPropertyValue('--kb-hud-measured')) || 0;
+        const foot = Math.max(Number.parseFloat(getComputedStyle(root).scrollPaddingBottom) || 0, hud);
+        const r = el.getBoundingClientRect();
+        if (r.bottom <= top || r.top >= window.innerHeight - foot) window.scrollBy(0, (r.top + r.bottom) / 2 - (top + window.innerHeight - foot) / 2);
+      });
       return bombs.nth(i).locator('canvas.dw-glitter-over').evaluate((c: HTMLCanvasElement) => c.width);
     }, { message: `Glitter Bomb post ${i}'s burst is in the air`, intervals: [50] }).toBeGreaterThan(0);
   }

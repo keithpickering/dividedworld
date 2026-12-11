@@ -120,11 +120,17 @@ class FakeIntersection {
   disconnect() { this.entry.seen.clear(); }
   takeRecords() { return []; }
 }
-const tell = (o: (typeof watching)[number], on: boolean) => { for (const el of o.seen) o.cb([{ target: el, isIntersecting: on, intersectionRatio: on ? 1 : 0 } as IntersectionObserverEntry], o as unknown as IntersectionObserver); };
-/** The post's middle comes into the view (or leaves it): the arming observer, the one with the margin. */
-const aim = (on: boolean) => act(() => { for (const o of watching) if (o.opts?.rootMargin) tell(o, on); });
-/** The post is in the view at all (or wholly gone): the observer without a margin. */
-const see = (on: boolean) => act(() => { for (const o of watching) if (!o.opts?.rootMargin) tell(o, on); });
+/** Reports each element `pick` chooses that `o` watches as in the window (or out of it). */
+const tell = (o: (typeof watching)[number], on: boolean, pick: (el: Element) => boolean) => { for (const el of o.seen) if (pick(el)) o.cb([{ target: el, isIntersecting: on, intersectionRatio: on ? 1 : 0 } as IntersectionObserverEntry], o as unknown as IntersectionObserver); };
+const isHost = (el: Element) => el.classList.contains('dw-chair');
+/** The content area comes into the window (or leaves it): the arming watch, which watches the area (the post's body, or the ORIGIN box's area), and measures its rect (`areaTop`) against the clear view. */
+const aim = (on: boolean) => act(() => { for (const o of [...watching]) tell(o, on, (el) => !isHost(el)); });
+/** The post is in the window at all (or wholly gone): the leave watch, which watches the effect's host. */
+const see = (on: boolean) => act(() => { for (const o of [...watching]) tell(o, on, isHost); });
+/** The page scrolls: the engine's scroll listener measures on the next frame. */
+const scrolled = () => { act(() => { window.dispatchEvent(new Event('scroll')); drain(); }); };
+/** The content area's top in the window, which the `.kb-act-main` stub reports (jsdom's window is 768 px tall). */
+let areaTop = 0;
 const watched = () => watching.filter((o) => o.seen.size > 0).length;
 const sized: { cb: () => void; watching: Set<Element> }[] = [];
 class FakeResize {
@@ -267,7 +273,7 @@ beforeEach(() => {
   hub.puffs = [];
   says.length = 0;
   vi.useFakeTimers();
-  queue = new Map(); nextFrame = 1; requested = 0; clock = 0; watching.length = 0; sized.length = 0; size = { h: 200 }; areaWidth = 300; shaking = false; wordsScale = 1; roomAdds = false; textRects = null; seeds = 0; pinned = null; hub.steps = 0; hub.world = null; hub.sleepAll = false;
+  queue = new Map(); nextFrame = 1; requested = 0; clock = 0; watching.length = 0; sized.length = 0; size = { h: 200 }; areaTop = 0; areaWidth = 300; shaking = false; wordsScale = 1; roomAdds = false; textRects = null; seeds = 0; pinned = null; hub.steps = 0; hub.world = null; hub.sleepAll = false;
   (Range.prototype as unknown as { getClientRects: (this: Range) => unknown }).getClientRects = function (this: Range) {
     if (textRects === null) return [];
     return this.startContainer.nodeType === Node.TEXT_NODE ? textRects.map((r) => rect(r.left, r.top, r.width, r.height)) : [rect(10, 8, 280, size.h - 16 - ROOM_HEIGHT)];
@@ -280,7 +286,7 @@ beforeEach(() => {
     /* The hit's shake is a transform on the content area: it moves the area's rect and every rect inside it, by the same 4 px and 1 px. */
     const [dx, dy] = shaking ? [4, -1] : [0, 0];
     if (this.classList.contains('kb-origin-area')) return rect(0, 0, originArea.w, originArea.h);
-    if (this.classList.contains('kb-act-main')) return rect(dx, dy, areaWidth, areaHeight(this));
+    if (this.classList.contains('kb-act-main')) return rect(dx, dy + areaTop, areaWidth, areaHeight(this));
     if (this.classList.contains('dw-chair')) return rect(10 + dx, 8 + dy, 280, size.h - 16);
     if (this.hasAttribute('data-kb-words-box')) return rect(10 + dx, 8 + dy, 280 * wordsScale, (size.h - 16 - ROOM_HEIGHT) * wordsScale);
     return rect(0, 0, 0, 0);
@@ -702,6 +708,83 @@ describe('what a re-arm and a reflow leave behind', () => {
     expect(dentAt()).toEqual(after);
   });
 
+  /* The arming watch is on the content area, found when the run's effect runs; these count the watchers that have an element in sight. */
+  const armedOn = (el: Element) => watching.filter((o) => o.seen.has(el)).length;
+
+  test('reduced motion turned on and off again with a post on screen leaves one run and one arming watch on the area, nothing doubled', async () => {
+    mount();
+    run();
+    const area = areaEl();
+    expect(groups()).toHaveLength(1);
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    await act(async () => { await Promise.resolve(); });
+    document.documentElement.setAttribute('data-kb-motion', 'full');
+    await act(async () => { await Promise.resolve(); });
+    expect(groups(), 'the old run went with its effect').toHaveLength(0);
+    expect(armedOn(area), 'one arming watch on the area').toBe(1);
+    run();
+    expect(groups(), 'one run stands').toHaveLength(1);
+    expect(dents()).toHaveLength(1);
+    expect(armedOn(area), 'still one arming watch on the area').toBe(1);
+  });
+
+  test('with no content area the arming watch is on the host', () => {
+    mount({ wrapped: false });
+    expect(host()).not.toBeNull();
+    expect(armedOn(host()!)).toBeGreaterThanOrEqual(1);
+    /* The host is the watched element, so a report on it (`see`) is the arming report. */
+    see(true);
+    act(() => { vi.advanceTimersByTime(300); });
+    expect(groups(), 'a report on the host starts the run').toHaveLength(1);
+  });
+
+  /* The room effect follows a host put under another content area with a size observer on the host; the arming watch follows it the same way,
+     or a host moved after mount would keep waiting on an area that is gone and never report framed. */
+  test('a host moved under another content area is then watched there for arming, and the old area no longer is', () => {
+    mount({ wrapped: 'beside' });
+    const old = document.querySelector<HTMLElement>('.kb-act-main')!;
+    const next = document.querySelector<HTMLElement>('.kb-origin-area')!;
+    expect(armedOn(old)).toBe(1);
+    expect(armedOn(next)).toBe(0);
+    next.appendChild(host()!);
+    act(() => { for (const r of sized) r.cb(); });
+    expect(armedOn(next), 'the new area is watched').toBe(1);
+    expect(armedOn(old), 'the old area is not').toBe(0);
+    aim(true);
+    act(() => { vi.advanceTimersByTime(300); });
+    expect(groups(), 'a report on the new area starts the run').toHaveLength(1);
+  });
+
+  test('a host moved under another content area while the 300 ms wait is running drops that wait: nothing starts on the old area\'s say-so', () => {
+    mount({ wrapped: 'beside' });
+    const next = document.querySelector<HTMLElement>('.kb-origin-area')!;
+    aim(true);
+    act(() => { vi.advanceTimersByTime(200); });
+    next.appendChild(host()!);
+    act(() => { for (const r of sized) r.cb(); });
+    act(() => { vi.advanceTimersByTime(300); });
+    expect(groups()).toHaveLength(0);
+  });
+
+  test('the post leaving the frame while a run stands leaves the run alone: its size is still watched and it says nothing', () => {
+    mount();
+    run();
+    expect(groups()).toHaveLength(1);
+    const told = says.length;
+    aim(false);
+    expect(sized.some((r) => r.watching.size > 0), 'the box\'s size is still watched').toBe(true);
+    expect(says.length, 'nothing is told to the engine').toBe(told);
+    expect(groups()).toHaveLength(1);
+  });
+
+  test('a browser without ResizeObserver still runs, and unmounting it throws nothing', () => {
+    vi.stubGlobal('ResizeObserver', undefined);
+    const view = mount();
+    run();
+    expect(groups()).toHaveLength(1);
+    expect(() => view.unmount()).not.toThrow();
+  });
+
   /* A transform (the hit's 4 px shake) moves getBoundingClientRect but not the layout box, so a size callback that fires mid-shake must not
      read the shake as a new place for the words, store it, and wake the world. */
   test("a size callback mid-shake measures the words box's place in the post, not the shake: nothing moves and no frame is asked for", () => {
@@ -1053,6 +1136,64 @@ describe('when a run starts and ends', () => {
     expect(groups()).toHaveLength(1);
   });
 
+  /* Framed is the engine's (engine/ui/cards/framed.ts): 85% of the content area, or 85% of the clear view, is in the window. */
+  test('a content area reported in at half its height does not start a run, however long it waits', () => {
+    mount();
+    areaTop = -100; // 200 px tall, so 100 px (50%) shows
+    /* Every watched element is reported in, the host as well as the area: the old middle-band rule watched the host and started a run on this. */
+    aim(true); see(true);
+    act(() => { vi.advanceTimersByTime(5000); drain(); });
+    expect(groups()).toHaveLength(0);
+    expect(busyNow(), 'it is not settling: nothing is due').toBe(false);
+  });
+
+  test('a tall content area that fills the view starts a run 300 ms later, with its floor below the view', () => {
+    size = { h: 1536 };
+    mount();
+    aim(true);
+    expect(areaEl().getBoundingClientRect().bottom, 'the floor is out of the window').toBeGreaterThan(window.innerHeight);
+    act(() => { vi.advanceTimersByTime(299); });
+    expect(groups()).toHaveLength(0);
+    act(() => { vi.advanceTimersByTime(1); });
+    settled();
+    expect(groups()).toHaveLength(1);
+  });
+
+  test('an area framed and then scrolled to half before 300 ms starts nothing, and framed again waits a full 300 ms', () => {
+    mount();
+    aim(true);
+    act(() => { vi.advanceTimersByTime(200); });
+    areaTop = -100;
+    scrolled();
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(groups()).toHaveLength(0);
+    areaTop = 0;
+    scrolled();
+    act(() => { vi.advanceTimersByTime(299); });
+    expect(groups()).toHaveLength(0);
+    act(() => { vi.advanceTimersByTime(1); });
+    expect(groups()).toHaveLength(1);
+  });
+
+  test('in an ORIGIN box the arming watch is on the box\'s area, not the post\'s body', () => {
+    mount({ place: 'origin', wrapped: 'area' });
+    const watched = watching.flatMap((o) => [...o.seen]);
+    expect(watched).toContain(document.querySelector('.kb-origin-area'));
+    expect(watched).not.toContain(areaEl());
+    aim(true);
+    act(() => { vi.advanceTimersByTime(300); });
+    expect(groups()).toHaveLength(1);
+  });
+
+  test('under reduced motion an area reported in with a tenth shown draws the pile at once', () => {
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    mount();
+    areaTop = -180; // 20 of 200 px show
+    aim(true);
+    expect(groups()).toHaveLength(1);
+    expect(dents()).toHaveLength(1);
+  });
+
   test('met is said once, when the first run starts', () => {
     mount();
     see(true);
@@ -1085,12 +1226,12 @@ describe('when a run starts and ends', () => {
     mount({ plays: [play(1), play(2)] });
     run();
     expect(sized.some((r) => r.watching.size > 0)).toBe(true);
-    see(false);
+    see(false); aim(false);
     /* The room's own observer watches the host alone and stays while a play is live; the run's size observer (the host and its area) is gone. */
     expect(sized.every((r) => r.watching.size === 0 || (r.watching.size === 1 && r.watching.has(host()!)))).toBe(true);
     expect(queue.size).toBe(0);
     expect(watched()).toBe(1);
-    expect(watching.filter((o) => o.seen.size > 0)[0]!.opts?.rootMargin).toBe('-20% 0px -20% 0px');
+    expect([...watching.find((o) => o.seen.size > 0)!.seen], 'the one observer left watches the content area').toEqual([areaEl()]);
   });
 
   /* The staggered throws wait on the world's step count and not on a timer, so a run adds no timer once it has started. */
