@@ -4,11 +4,12 @@ import { expect, test, type Page } from '@playwright/test';
  * Every shelf plate on the Vending Machine prints words a reader sees and has a width: stocked, sealed, sold out, struck price.
  * The plates' words are written from an attribute by a pseudo-element, so a plate whose markup lacks the span that carries the
  * attribute is blank and 0px wide, and no landmark or axe check sees it (the shelf is `aria-hidden`).
- * The fixtures stock every slot, so no sealed plate is drawn here; Vending.test.tsx holds the sealed plate's words (its markup is the same span).
+ * The board fixtures stock every slot; `/vending`'s default world draws a sealed I2, so the sealed plate is read there, and the page asserts it found one.
  */
 const SCREENS = [
   '/?fixture=boards&moment=07-vending',
   '/?fixture=boards&story=boards-booster-packs--machine',
+  '/vending',
 ];
 
 /** What a sighted reader sees on a plate: its own and its descendants' text and what their pseudo-elements write. */
@@ -32,6 +33,7 @@ for (const url of SCREENS) {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     const rest = await plates(page);
     expect(rest.length, JSON.stringify(rest)).toBeGreaterThan(0);
+    if (url === '/vending') expect(rest.some((p) => p.sealed), 'the default world draws a sealed plate').toBe(true);
     for (const p of rest) {
       expect(p.text, `a plate's words (sealed: ${p.sealed})`).toMatch(/^[A-Z]\d+( · .*)?$|^Sold out$/u);
       expect(p.written, `a plate's words are written on the words' own span (${p.text})`).toBe(true);
