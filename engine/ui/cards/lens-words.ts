@@ -187,7 +187,7 @@ export const pointWords = (first: boolean, date: string): string => (first ? `As
 /** The line under the tab bar on a live card back's tab: what a back is, never which card it hides. */
 export const LENS_BACK_ABOUT = 'A card set face down. It shows itself if something on this post springs it.';
 
-/* plays.ts's `CARD_BACK`, spelled here because plays.ts imports the screens and these words are checked under plain node; the Lens test pins them equal. */
+/* plays.ts's `CARD_BACK`, spelled here because plays.ts imports the screens and these words are checked under plain node; lens-about.acceptance.test.tsx pins them equal. */
 const BACK_KIND = 'kb:card-back';
 
 /**
