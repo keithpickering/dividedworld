@@ -159,9 +159,11 @@ html.kb-splash-board .kb-splash-titlebar {
   gap: 4px;
   padding: 1px 2px;
   background-color: var(--kb-splash-meter-face);
-  background-image: linear-gradient(to right, var(--kb-splash-titlebar-from), var(--kb-splash-titlebar-to));
-  background-origin: content-box;
-  background-clip: content-box;
+  /* The gradient is clipped to the content box and the face to the padding box, as titlebar.css does: background-color takes the last
+     layer's clip, so a single content-box clip would leave the padding around the strip transparent. */
+  background-image: linear-gradient(to right, var(--kb-splash-titlebar-from), var(--kb-splash-titlebar-to)), none;
+  background-origin: content-box, padding-box;
+  background-clip: content-box, padding-box;
   border-top: 1px solid var(--kb-splash-meter-hi);
   border-left: 1px solid var(--kb-splash-meter-hi);
   border-right: 1px solid var(--kb-splash-meter-lo);
