@@ -123,7 +123,7 @@ export function TradesScreen() {
                         {refusal !== null && <RefusalLine className="kb-trades-failure">{refusal}</RefusalLine>}
                         <ButtonRow>
                           <GlassButton id={`trade-confirm-${o.id}`} size="s" kind="primary" aria-label={`Close it: ${named}`} busy={busy === o.id} onClick={() => void close(o.id)}>Close it</GlassButton>
-                          <GlassButton size="s" aria-label={`Keep open ${named}`} onClick={() => { setAsking(null); setRefusal(null); setFocus({ to: 'close', offer: o.id }); }}>Keep it open</GlassButton>
+                          <GlassButton size="s" aria-label={`Keep it open: ${named}`} onClick={() => { setAsking(null); setRefusal(null); setFocus({ to: 'close', offer: o.id }); }}>Keep it open</GlassButton>
                         </ButtonRow>
                       </div>
                     ) : (

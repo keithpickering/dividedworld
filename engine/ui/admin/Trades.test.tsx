@@ -23,7 +23,7 @@ async function world(as: 'admin' | 'player' = 'admin'): Promise<{ readonly fake:
 }
 const CLOSE = 'Close the offer giving 3 Whoops!';
 const CLOSE_IT = 'Close it: the offer giving 3 Whoops!';
-const KEEP = 'Keep open the offer giving 3 Whoops!';
+const KEEP = 'Keep it open: the offer giving 3 Whoops!';
 const open = (fake: Fake) => renderIn(fake, <TradesScreen />, { path: '/admin/trades' });
 
 describe('the trades admin page', () => {
