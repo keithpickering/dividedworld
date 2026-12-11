@@ -233,3 +233,7 @@ test('the Boss meets at least every third day, and its word outlasts the floor',
   assert.equal(playtest.meetingFloorDays, defaults.meetingFloorDays);
   assert.equal(playtest.talkingPointsHours, defaults.talkingPointsHours);
 });
+
+test('Divided World trades for a week, five offers at once, eight lines and sixty copies a side', () => {
+  assert.deepEqual(defaults.trading, { offerHours: 168, openMost: 5, linesMost: 8, copiesMost: 60 });
+});

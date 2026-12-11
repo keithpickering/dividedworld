@@ -213,6 +213,11 @@ export const defaults: Settings = deepFreeze<Settings>({
       eventRarity: { common: 80, uncommon: 15, rare: 4, legendary: 1 },
     },
   },
+  /**
+   * The Trading Post (`docs/plans/2026-11-21-trading-post-design.md`): an offer stays open a week, an account holds five open at once, and an offer is at most
+   * eight lines and sixty copies on each side.
+   */
+  trading: { offerHours: 168, openMost: 5, linesMost: 8, copiesMost: 60 },
   /** A board's name is at most 60 characters, whoever proposes it. */
   boardNameMaxLength: 60,
   /** A starting point: no move runs longer than six weeks. */
