@@ -112,12 +112,12 @@ export function useRowCovering({ plays, actId, eligible, now, cards, grid, post,
     const g = grid.current;
     return g ? markAreaIn(g, settles) : undefined;
   }, [grid, settles]);
-  /* Run after every render: a cell added to the grid while a Cover is drawn is made inert at the next one. */
+  /* Run after every render: a cell added to the grid while a Cover is drawn is made inert at the next one. A cue (cards/Cue.tsx) the cover hides its mark under is no cell: it stands over the cover and its ✕ takes presses. */
   useLayoutEffect(() => {
     const g = grid.current;
     if (!g) return;
     const marked: Element[] = [];
-    if (drawn) for (const el of g.children) if (!el.classList.contains('kb-row-cover') && !(el.classList.contains('kb-row-layer') && el.getAttribute('data-kb-covered') !== 'true') && !el.hasAttribute('inert')) { el.setAttribute('inert', ''); marked.push(el); }
+    if (drawn) for (const el of g.children) if (!el.classList.contains('kb-row-cover') && !(el.classList.contains('kb-row-layer') && el.getAttribute('data-kb-covered') !== 'true') && !el.hasAttribute('inert') && !el.hasAttribute('data-kb-cue')) { el.setAttribute('inert', ''); marked.push(el); }
     return () => { for (const el of marked) el.removeAttribute('inert'); };
   });
   /* A card's Cover may load the first time a post wears it (`lazy`): until it lands, a plain cover in the row's color hides the row, so neither the post nor its author shows, and nothing else on the page waits for it. */

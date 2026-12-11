@@ -256,3 +256,23 @@
 :root[data-kb-motion='reduce'] .kb-cue[data-kb-side='above'] {
   animation: none;
 }
+
+/*
+ * Over a cover (effect-cues plan, section 6). A cover that paints over the mark leaves it hidden as the effect draws it; the cue alone stands over the cover, where it would be
+ * if the mark showed, with no tail (Cue.tsx draws none while covered). It is a child of the post's row then, placed from the row's corner by `--kb-cue-left` and `--kb-cue-top`,
+ * at a level one over the row's topmost child (`--kb-cue-z`, measured by PlacedCue: a cover or a layer of any rank is under it), in the row's own stacking context. The row's cells are inert under a
+ * shut cover, so it is not one of them (thread/cover.tsx): its ✕ takes presses from the first frame, as it does anywhere. It adds 0px to the row (it is absolute), and the
+ * cover's own press and gesture work everywhere the cue is not.
+ */
+[data-kb-post-row] > .kb-cue[data-kb-covered] {
+  position: absolute;
+  left: var(--kb-cue-left, 0);
+  top: var(--kb-cue-top, 0);
+  z-index: var(--kb-cue-z, 1);
+  /* The row's rule that gives every cell the post's color (`.kb-act-grid > *`, thread.css) would paint the cue's panel in it. */
+  background: var(--kb-glass-field);
+}
+
+@media (forced-colors: active) {
+  [data-kb-post-row] > .kb-cue[data-kb-covered] { background: Canvas; }
+}
