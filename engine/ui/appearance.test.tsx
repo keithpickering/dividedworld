@@ -340,12 +340,13 @@ describe('remembering the splash colors once the theme is on', () => {
       const win = frame.contentWindow!;
       const doc = frame.contentDocument!;
       const handlers: Array<() => void> = [];
-      Object.defineProperty(win, 'matchMedia', { configurable: true, value: () => ({ matches: true, addEventListener: (_: string, h: () => void) => { handlers.push(h); }, removeEventListener: () => {} }) });
+      Object.defineProperty(win, 'matchMedia', { configurable: true, value: () => ({ matches: true, addEventListener: (type: string, h: () => void) => { if (type === 'change') handlers.push(h); }, removeEventListener: () => {} }) });
       SPLASH_TOKENS.forEach((t, i) => doc.documentElement.style.setProperty(t, colors[i]!));
       doc.documentElement.style.setProperty('--kb-titlebar-default-from', '#000080');
       doc.documentElement.style.setProperty('--kb-titlebar-default-to', '#1084d0');
       const stored = () => win.localStorage.getItem(SPLASH_KEY);
       applyAppearance(doc, { theme: 'default', motion: 'system' }, themes, undefined, quiet);
+      expect(handlers).toHaveLength(1);
       handlers[0]!();
       expect(stored()).toBeNull();
       applyAppearance(doc, { theme: 'default', motion: 'system' }, themes);

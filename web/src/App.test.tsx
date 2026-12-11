@@ -11,6 +11,7 @@ import { startLoad } from '../../engine/ui/log/Settlement.tsx';
 import { seedDemo } from './demo.ts';
 import { seedMoves } from '../../engine/ui/board/move-world.ts';
 import { fallbackSettings } from './data/settings.ts';
+import { SPLASH_KEY, SPLASH_TOKENS } from '../../engine/ui/frame/splash/stored.ts';
 import { light } from '../../engine/ui/shine/light.ts';
 import { resetTilt, tiltState } from '../../engine/ui/shine/tilt.ts';
 
@@ -1239,6 +1240,36 @@ describe('the appearance across moves', () => {
     for (const r of watch.takeRecords()) seen.push(r.oldValue);
     watch.disconnect();
     expect(seen).not.toContain('midnight');
+  });
+
+  describe('the splash memory', () => {
+    /* jsdom resolves no theme's tokens, so they are put on the root by hand, as the theme's sheet would, for the splash to have colors to keep. */
+    const root = document.documentElement;
+    const colors = ['#101010', '#fafafa', '#202020', '#303030', '#404040', '#505050', '#606060', '#707070'];
+    beforeEach(() => {
+      SPLASH_TOKENS.forEach((t, i) => root.style.setProperty(t, colors[i]!));
+      root.style.setProperty('--kb-titlebar-default-from', '#000080');
+      root.style.setProperty('--kb-titlebar-default-to', '#1084d0');
+    });
+    afterEach(() => {
+      SPLASH_TOKENS.forEach((t) => root.style.removeProperty(t));
+      root.style.removeProperty('--kb-titlebar-default-from');
+      root.style.removeProperty('--kb-titlebar-default-to');
+    });
+    const loaded = () => { act(() => { document.querySelector('link#kb-theme')!.dispatchEvent(new Event('load')); }); };
+    test('a signed-out visitor at a plain address has the device look remembered once its sheet loads', async () => {
+      render(<App api={createFake({ instance, settings: fallbackSettings })} />);
+      await screen.findByRole('link', { name: 'Sign in' });
+      loaded();
+      expect(localStorage.getItem(SPLASH_KEY)).not.toBeNull();
+    });
+    test('a signed-out visitor at a themed address has nothing remembered, so the next plain visit loads in the house colors', async () => {
+      window.history.pushState(null, '', '/?theme=midnight');
+      render(<App api={createFake({ instance, settings: fallbackSettings })} />);
+      await waitFor(() => expect(root.getAttribute('data-kb-theme')).toBe('midnight'));
+      loaded();
+      expect(localStorage.getItem(SPLASH_KEY)).toBeNull();
+    });
   });
 
   test('a signed-out visitor who moves to an address that names nothing is back on the device look', async () => {
