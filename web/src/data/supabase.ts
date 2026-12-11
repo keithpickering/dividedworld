@@ -1390,6 +1390,13 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     const a = await edge('act', body, LOST, false, keepalive);
     return a.ok ? { ok: true, value: await map(a.value) } : a;
   };
+  /**
+   * A trade move whose answer cannot be read: the move has landed (the server answered), so the caller is told it may have gone through, as for a lost answer, and reads its hand again, never an exception
+   * that leaves the hand as it was.
+   */
+  const tradeMove = async <T,>(run: () => Promise<Answer<T>>): Promise<Answer<T>> => {
+    try { return await run(); } catch (e) { if (e instanceof ReadFailure) return { ok: false, error: LOST, uncertain: true }; throw e; }
+  };
   const withThread = (r: Row) => {
     const a = toAct(r['act']);
     return { thread: toNewThread(r['thread'], a), act: a };
@@ -1900,13 +1907,13 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     async tradesRecent(before) {
       return toTradesRecent((await read(() => client.rpc('trades_recent', { before }))).data);
     },
-    postOffer: (give, want) => act({ action: 'postOffer', give, want }, (r): OfferPosted => { if (typeof r['offer'] !== 'string' || typeof r['ends_at'] !== 'string') throw new ReadFailure('server'); return { offer: r['offer'], endsAt: r['ends_at'] }; }),
-    takeOffer: (offer, picks) => act({ action: 'takeOffer', offer, picks }, (r): OfferTaken => ({ offer: tradeId(r['offer']), got: toGiveLines(r['got']), gave: toTakenPicks(r['gave']) })),
-    withdrawOffer: (offer) => act({ action: 'withdrawOffer', offer }, (r): OfferWithdrawn => ({ offer: tradeId(r['offer']), returned: toGiveLines(r['returned']) })),
-    async closeOfferAsAdmin(offer) {
+    postOffer: (give, want) => tradeMove(() => act({ action: 'postOffer', give, want }, (r): OfferPosted => { if (typeof r['offer'] !== 'string' || typeof r['ends_at'] !== 'string') throw new ReadFailure('server'); return { offer: r['offer'], endsAt: r['ends_at'] }; })),
+    takeOffer: (offer, picks) => tradeMove(() => act({ action: 'takeOffer', offer, picks }, (r): OfferTaken => ({ offer: tradeId(r['offer']), got: toGiveLines(r['got']), gave: toTakenPicks(r['gave']) }))),
+    withdrawOffer: (offer) => tradeMove(() => act({ action: 'withdrawOffer', offer }, (r): OfferWithdrawn => ({ offer: tradeId(r['offer']), returned: toGiveLines(r['returned']) }))),
+    closeOfferAsAdmin: (offer) => tradeMove(async () => {
       const a = await rpcWrite(() => client.rpc('close_offer_as_admin', { offer }));
       return a.ok ? { ok: true, value: { offer: tradeId(a.value['offer']) } } : a;
-    },
+    }),
     /* A gift: the Edge Function's answer is the gift's projection and the giver's own balance after. */
     donate: (character, drive, amount) => act({ action: 'donate', character, drive, amount }, (r): Donated => ({ act: toAct(r['gift'] as Row), balance: num(r['balance']) })),
     async driveGifts(drives) {

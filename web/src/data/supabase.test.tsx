@@ -7,7 +7,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ALLOWED_READS, ALLOWED_RPCS as GUARD_RPCS } from '../../../tools/check-web-reads.mjs';
-import { failureKind, NOT_RUN, NOT_SENT, ReadFailure } from '../../../engine/ui/data/api.ts';
+import { failureKind, NOT_RUN, NOT_SENT } from '../../../engine/ui/data/api.ts';
 import type { Act, KayfaApi, ScreenSettings, ThreadSummary } from '../../../engine/ui/data/api.ts';
 import { ENGINE_DEFAULT_PRONOUNS, PRONOUN_PRESETS } from '../../../engine/rules/pronouns.ts';
 import { createSupabaseApi } from './supabase.ts';
@@ -1587,7 +1587,7 @@ describe('buying and playing a card', () => {
       const recent = await once('trades_recent', { rows: [{ id: B, give: [{ item: 'card', card: 'x', n: 0 }], got: [], at: 't' }, { id: A, give: [{ item: 'card', card: 'x', n: 1 }], got: [{ item: 'wat' }], at: 't' }, { id: C, give: [{ item: 'card', card: 'x', n: 1 }], got: [], at: 't' }], next: null }).api.tradesRecent(null);
       expect(recent.rows.map((r) => r.id)).toEqual([C]);
     });
-    it('the log drops a trade row with a line it cannot read, and a take, withdraw or close answer it cannot read is a ReadFailure', async () => {
+    it('the log drops a trade row with a line it cannot read, and a landed post, take, withdraw or close answer it cannot read is an uncertain answer, so the player reads its hand again', async () => {
       const src = { ledger: [{ settlement: 9, starts_at: '2026-10-29T08:17:00+00:00', ends_at: '2026-10-30T08:17:00+00:00', character: B, reason: 'heel.drewHeat', amount: 20, shares_kept: true, params: {} }], wallet: [], cards: [], playsOnMine: [], saves: [], setEnds: [], caught: [], ended: [], infractions: [], bans: [], falls: [], groupMoves: [], reports: [], appeals: [],
         trades: [{ event: 'took', offer: A, at: '2026-11-30T09:00:00+00:00', gave: [{ item: 'card', card: 'stick', n: 1 }], got: [{ item: 'card', card: 'whoops', n: 0 }], want: null, ends_at: null },
           { event: 'posted', offer: C, at: '2026-11-30T08:00:00+00:00', gave: [{ item: 'card', card: 'stick', n: 1 }], got: null, want: [{ exact: { item: 'card', card: 'x' }, n: 1 }, { nothing: 1 }], ends_at: 't' },
@@ -1595,11 +1595,11 @@ describe('buying and playing a card', () => {
       const doc = { sources: src, shares: [], acts: [], states: [], people: [], threads: [], boards: [], standings: [], turns: [], season: null };
       expect((await once('log_page', doc).api.logPage(null)).log.trades?.map((t) => t.offer)).toEqual([B]);
       const acts = (answer: Record<string, unknown>) => harness((r) => (r.url.pathname === '/functions/v1/act' ? json(answer) : undefined)).api;
-      await expect(acts({ offer: A, got: [{ item: 'card', card: 'x', n: 0 }], gave: [] }).takeOffer(A, [[]])).rejects.toBeInstanceOf(ReadFailure);
-      await expect(acts({ offer: A, got: [{ item: 'pack' }], gave: [] }).takeOffer(A, [[]])).rejects.toBeInstanceOf(ReadFailure);
-      await expect(acts({ offer: A, returned: [{ item: 'wat' }] }).withdrawOffer(A)).rejects.toBeInstanceOf(ReadFailure);
-      await expect(acts({ ends_at: 't' }).postOffer([], [])).rejects.toBeInstanceOf(ReadFailure);
-      await expect(once('close_offer_as_admin', {}).api.closeOfferAsAdmin(A)).rejects.toBeInstanceOf(ReadFailure);
+      expect(await acts({ offer: A, got: [{ item: 'card', card: 'x', n: 0 }], gave: [] }).takeOffer(A, [[]])).toMatchObject({ ok: false, uncertain: true });
+      expect(await acts({ offer: A, got: [{ item: 'pack' }], gave: [] }).takeOffer(A, [[]])).toMatchObject({ ok: false, uncertain: true });
+      expect(await acts({ offer: A, returned: [{ item: 'wat' }] }).withdrawOffer(A)).toMatchObject({ ok: false, uncertain: true });
+      expect(await acts({ ends_at: 't' }).postOffer([], [])).toMatchObject({ ok: false, uncertain: true });
+      expect(await once('close_offer_as_admin', {}).api.closeOfferAsAdmin(A)).toMatchObject({ ok: false, uncertain: true });
     });
     it('posts, takes and withdraws through the act function, and an admin closes an offer through the function', async () => {
       const h = harness((r) => (r.url.pathname === '/functions/v1/act' ? json({ offer: A, ends_at: '2026-12-07T10:00:00+00:00', got: [{ item: 'pack', pack: B }], gave: [[{ item: 'card', card: 'stick', n: 1 }]], returned: [{ item: 'card', card: 'whoops', n: 2 }] })
