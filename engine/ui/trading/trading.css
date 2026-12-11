@@ -19,7 +19,7 @@
 .kb-trade-failure, .kb-take-short { color: var(--kb-glass-salty-text); }
 
 .kb-trade-filter { display: flex; flex-wrap: wrap; align-items: end; gap: var(--kb-glass-space-m); }
-.kb-trade-filter-field { display: grid; gap: var(--kb-glass-space-2xs); font: var(--kb-glass-type-label); color: var(--kb-glass-text); }
+.kb-trade-filter-field { display: grid; grid-template-columns: minmax(0, 1fr); min-inline-size: 0; max-inline-size: 100%; gap: var(--kb-glass-space-2xs); font: var(--kb-glass-type-label); color: var(--kb-glass-text); }
 .kb-trade-check { display: inline-flex; align-items: center; gap: var(--kb-glass-space-xs); font: var(--kb-glass-type-body); color: var(--kb-glass-text); }
 .kb-trade-check input, .kb-trade-pick input[type='checkbox'] { inline-size: 1.25em; block-size: 1.25em; }
 
