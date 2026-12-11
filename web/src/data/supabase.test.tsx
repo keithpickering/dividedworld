@@ -7,7 +7,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ALLOWED_READS, ALLOWED_RPCS as GUARD_RPCS } from '../../../tools/check-web-reads.mjs';
-import { failureKind, NOT_RUN, NOT_SENT } from '../../../engine/ui/data/api.ts';
+import { failureKind, NOT_RUN, NOT_SENT, ReadFailure } from '../../../engine/ui/data/api.ts';
 import type { Act, KayfaApi, ScreenSettings, ThreadSummary } from '../../../engine/ui/data/api.ts';
 import { ENGINE_DEFAULT_PRONOUNS, PRONOUN_PRESETS } from '../../../engine/rules/pronouns.ts';
 import { createSupabaseApi } from './supabase.ts';
@@ -1539,7 +1539,7 @@ describe('buying and playing a card', () => {
   describe('the Trading Post', () => {
     const once = (name: string, answer: unknown) => harness((r) => (r.url.pathname.endsWith(`/rpc/${name}`) ? json(answer) : json({}, 404)));
     const PAGE = {
-      rows: [{ id: A, give: [{ item: 'card', card: 'whoops', n: 12 }, { item: 'pack', kind: 'starter', month: '2026-11', n: 1 }, { item: 'nope', n: 1 }], want: [{ exact: { item: 'gear', gear: 'stache' }, n: 1 }, { group: { item: 'card', rarity: 'rare' }, n: 3 }, { exact: { item: 'zip' }, n: 1 }],
+      rows: [{ id: A, give: [{ item: 'card', card: 'whoops', n: 12 }, { item: 'pack', kind: 'starter', month: '2026-11', n: 1 }], want: [{ exact: { item: 'gear', gear: 'stache' }, n: 1 }, { group: { item: 'card', rarity: 'rare' }, n: 3 }],
         posted_at: '2026-11-30T10:00:00+00:00', ends_at: '2026-12-07T10:00:00+00:00', mine: true }],
       next: { at: '2026-11-30T10:00:00+00:00', id: A }, open: 2, openMost: 5,
     };
@@ -1571,6 +1571,35 @@ describe('buying and playing a card', () => {
       ]);
       const { trades: _t, ...older } = src;
       expect((await once('log_page', doc(older)).api.logPage(null)).log.trades ?? []).toEqual([]);
+    });
+    it('an offer with any line it cannot read is dropped whole, never shortened: its lines\' places are the Take dialog\'s picks\' indexes', async () => {
+      const good = PAGE.rows[0]!;
+      const bads = [
+        { ...good, id: B, give: [...good.give, { item: 'nope', n: 1 }] },
+        { ...good, id: C, want: [...good.want, { exact: { item: 'zip' }, n: 1 }] },
+        { ...good, id: SET, want: [{ exact: { item: 'gear', gear: 'stache' }, n: 0 }] },
+        { ...good, id: T, give: [{ item: 'card', card: 'whoops', n: 'x' }] },
+        { ...good, id: PACK, want: [{ group: { item: 'card', rarity: 'mythic' }, n: 1 }] },
+        { ...good, id: ACT, want: [{ group: { item: 'card', mood: 'sweet' }, n: 1 }] },
+      ];
+      const page = await once('trading_page', { ...PAGE, rows: [...bads, good] }).api.tradingPage('open', null, false, null);
+      expect(page.rows.map((r) => r.id)).toEqual([A]);
+      const recent = await once('trades_recent', { rows: [{ id: B, give: [{ item: 'card', card: 'x', n: 0 }], got: [], at: 't' }, { id: A, give: [{ item: 'card', card: 'x', n: 1 }], got: [{ item: 'wat' }], at: 't' }, { id: C, give: [{ item: 'card', card: 'x', n: 1 }], got: [], at: 't' }], next: null }).api.tradesRecent(null);
+      expect(recent.rows.map((r) => r.id)).toEqual([C]);
+    });
+    it('the log drops a trade row with a line it cannot read, and a take, withdraw or close answer it cannot read is a ReadFailure', async () => {
+      const src = { ledger: [{ settlement: 9, starts_at: '2026-10-29T08:17:00+00:00', ends_at: '2026-10-30T08:17:00+00:00', character: B, reason: 'heel.drewHeat', amount: 20, shares_kept: true, params: {} }], wallet: [], cards: [], playsOnMine: [], saves: [], setEnds: [], caught: [], ended: [], infractions: [], bans: [], falls: [], groupMoves: [], reports: [], appeals: [],
+        trades: [{ event: 'took', offer: A, at: '2026-11-30T09:00:00+00:00', gave: [{ item: 'card', card: 'stick', n: 1 }], got: [{ item: 'card', card: 'whoops', n: 0 }], want: null, ends_at: null },
+          { event: 'posted', offer: C, at: '2026-11-30T08:00:00+00:00', gave: [{ item: 'card', card: 'stick', n: 1 }], got: null, want: [{ exact: { item: 'card', card: 'x' }, n: 1 }, { nothing: 1 }], ends_at: 't' },
+          { event: 'withdrawn', offer: B, at: '2026-11-30T07:00:00+00:00', gave: null, got: [{ item: 'card', card: 'stick', n: 1 }], want: null, ends_at: null }] };
+      const doc = { sources: src, shares: [], acts: [], states: [], people: [], threads: [], boards: [], standings: [], turns: [], season: null };
+      expect((await once('log_page', doc).api.logPage(null)).log.trades?.map((t) => t.offer)).toEqual([B]);
+      const acts = (answer: Record<string, unknown>) => harness((r) => (r.url.pathname === '/functions/v1/act' ? json(answer) : undefined)).api;
+      await expect(acts({ offer: A, got: [{ item: 'card', card: 'x', n: 0 }], gave: [] }).takeOffer(A, [[]])).rejects.toBeInstanceOf(ReadFailure);
+      await expect(acts({ offer: A, got: [{ item: 'pack' }], gave: [] }).takeOffer(A, [[]])).rejects.toBeInstanceOf(ReadFailure);
+      await expect(acts({ offer: A, returned: [{ item: 'wat' }] }).withdrawOffer(A)).rejects.toBeInstanceOf(ReadFailure);
+      await expect(acts({ ends_at: 't' }).postOffer([], [])).rejects.toBeInstanceOf(ReadFailure);
+      await expect(once('close_offer_as_admin', {}).api.closeOfferAsAdmin(A)).rejects.toBeInstanceOf(ReadFailure);
     });
     it('posts, takes and withdraws through the act function, and an admin closes an offer through the function', async () => {
       const h = harness((r) => (r.url.pathname === '/functions/v1/act' ? json({ offer: A, ends_at: '2026-12-07T10:00:00+00:00', got: [{ item: 'pack', pack: B }], gave: [[{ item: 'card', card: 'stick', n: 1 }]], returned: [{ item: 'card', card: 'whoops', n: 2 }] })

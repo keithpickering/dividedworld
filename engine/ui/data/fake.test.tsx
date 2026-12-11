@@ -9282,6 +9282,38 @@ describe('the Trading Post in memory: the database\'s refusals in its words', ()
     expect(await fake.postOffer([{ item: 'card', card: 'splat', n: 1 }], want)).toMatchObject({ ok: false, error: 'You have 5 open offers; withdraw one or wait for one to end.' });
   });
 
+  test('an offer that has expired returns its escrow to every read that can see it, and shows its expired row, with no trade call between; an expired offer the sweep has not reached can still be withdrawn', async () => {
+    const lapse = (w: ReturnType<typeof createFake>) => w.clock.advance((instance.settings.trading.offerHours + 1) * 3_600_000);
+    // Each read, on its own world: nothing but time passes between the post and the read.
+    for (const read of ['openPack', 'myCards', 'wardrobe', 'sealedPacks', 'log'] as const) {
+      const w = createFake({ instance: { ...instance, cards: [splat, dud], gear: [{ key: 'stache', name: 'Fake Stache', line: 'x', rarity: 'common' as const }], packs: [{ key: 'starter', contents: ['splat'] }], settings: { ...instance.settings, startingPack: 'starter' } } });
+      const acc = w.seed.account('ana');
+      w.seed.cards(acc, { splat: 5 });
+      w.seed.gear(acc, { stache: 2 });
+      w.signInAs(acc);
+      await w.createCharacter('Ana Face', 'face');
+      const [sealedPack] = await w.sealedPacks();
+      expect(await w.postOffer([{ item: 'card', card: 'splat', n: 2 }, { item: 'gear', gear: 'stache', n: 1 }, { item: 'pack', pack: sealedPack!.pack }], [{ exact: { item: 'card', card: 'dud' }, n: 1 }])).toMatchObject({ ok: true });
+      expect((await w.myCards()).find((c) => c.card === 'splat')?.held).toBe(3);
+      lapse(w);
+      if (read === 'openPack') expect(await w.openPack(sealedPack!.pack)).toMatchObject({ ok: true });
+      if (read === 'myCards') expect((await w.myCards()).find((c) => c.card === 'splat')?.held).toBe(5);
+      if (read === 'wardrobe') expect(JSON.stringify(await w.wardrobe())).toContain('"stache"');
+      if (read === 'sealedPacks') expect((await w.sealedPacks()).map((p) => p.pack)).toEqual([sealedPack!.pack]);
+      if (read === 'log') expect((await w.log(null)).trades?.map((t) => t.event)).toEqual(['expired', 'posted']);
+    }
+    // An offer past its time that nothing has swept is still its offerer's to withdraw, as in the database.
+    const world2 = createFake({ instance: { ...instance, cards: [splat, dud], gear: [], packs: [] } });
+    const b = world2.seed.account('bo');
+    world2.seed.cards(b, { splat: 5 });
+    world2.signInAs(b);
+    const o = ((await world2.postOffer([{ item: 'card', card: 'splat', n: 2 }], [{ exact: { item: 'card', card: 'dud' }, n: 1 }])) as { value: { offer: string } }).value.offer;
+    lapse(world2);
+    expect(await world2.withdrawOffer(o)).toMatchObject({ ok: true, value: { returned: [{ item: 'card', card: 'splat', n: 2 }] } });
+    expect((await world2.myCards()).find((c) => c.card === 'splat')?.held).toBe(5);
+    expect((await world2.log(null)).trades?.map((t) => t.event)).toEqual(['withdrawn', 'posted']);
+  });
+
   test('a pack in an open offer, or traded away, is opened in the words of a pack that is not there; an opened one still says it is open', async () => {
     const f2 = createFake({ instance: { ...instance, cards: [splat, dud], gear: [], packs: [{ key: 'starter', contents: ['splat'] }], settings: { ...instance.settings, startingPack: 'starter' } } });
     const a = f2.seed.account('ana');

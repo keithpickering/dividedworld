@@ -2865,6 +2865,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
 
   /** `open_pack` (0377): the caller's own sealed pack, opened. A pack that is not the caller's and one that does not exist are refused alike. */
   function openPack(pack: Id): Answer<Unsealed> {
+    sweepOffers();
     const account = me();
     if (!account) return refuse('sign in to act');
     const held = sealed.get(pack);
@@ -3017,7 +3018,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   function withdrawOffer(offer: Id): Answer<OfferWithdrawn> {
     const bad = request({ action: 'withdrawOffer', offer });
     if (bad) return bad;
-    sweepOffers();
+    /* No sweep first: withdraw_offer asks only whether the offer has ended, so an offer past its time that nothing has swept is still its offerer's to withdraw. */
     const o = offers.find((x) => x.id === offer);
     if (!o || o.account !== me()!.id || o.end !== null) return refuse('No such open offer.');
     release(o, o.account);
@@ -3030,7 +3031,6 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     if (!me()) return refuse('sign in to act');
     const refused = adminOnly('closes a trade offer');
     if (refused) return refused;
-    sweepOffers();
     const o = offers.find((x) => x.id === offer);
     if (!o || o.end !== null) return refuse('No such open offer.');
     release(o, o.account);
@@ -4136,6 +4136,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
 
   /** `my_wardrobe`: each gear the player holds, with where its copies are worn among the player's own characters. */
   function wardrobe(): Answer<WardrobeItem[]> {
+    sweepOffers();
     const account = me();
     if (!account) return refuse('sign in to dress a character');
     return ok(Object.entries(account.gear).filter(([, held]) => held > 0).sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)).map(([gear, held]): WardrobeItem => ({
@@ -5371,6 +5372,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       return out;
     },
     log(before) {
+      sweepOffers();
       const account = me()?.id;
       /* Each source as the adapter reads its view (web/src/data/supabase.ts): newest first at or before the cursor, a page long, or all at one instant. */
       const page = readLogPageNow((range) => {
@@ -5495,7 +5497,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     buyPack: lossy(buyPack),
     postOffer: lossy(postOffer), takeOffer: lossy(takeOffer), withdrawOffer: lossy(withdrawOffer), closeOfferAsAdmin: lossy(closeOfferAsAdmin),
     tradingPage, tradesRecent,
-    sealedPacks: () => { const account = me(); return account ? packLedger.filter((e) => sealed.get(e.event.pack)?.account === account.id).sort((a, b) => b.order - a.order).map((e): SealedPack => ({ pack: e.event.pack, kind: e.event.kind, at: e.event.at })) : []; },
+    sealedPacks: () => { sweepOffers(); const account = me(); return account ? packLedger.filter((e) => sealed.get(e.event.pack)?.account === account.id).sort((a, b) => b.order - a.order).map((e): SealedPack => ({ pack: e.event.pack, kind: e.event.kind, at: e.event.at })) : []; },
     openPack,
     machine: () => machine(),
     adminMachine() {
@@ -5698,7 +5700,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       const account = me();
       return account ? reactions.filter((r) => r.account === account.id && ids.includes(r.act)).map((r): MyReaction => ({ act: r.act, kind: r.kind, character: r.character })) : [];
     },
-    myCards: () => { const account = me(); return account ? [...new Set([...Object.keys(account.cards), ...endedBacks(account.id).map((f) => f.card)])].map((card): HeldCard => ({ card, held: heldOf(account, card) })).filter((c) => c.held > 0) : []; },
+    myCards: () => { sweepOffers(); const account = me(); return account ? [...new Set([...Object.keys(account.cards), ...endedBacks(account.id).map((f) => f.card)])].map((card): HeldCard => ({ card, held: heldOf(account, card) })).filter((c) => c.held > 0) : []; },
     reading(ids) {
       const account = me();
       const out: Record<Id, number> = {};
