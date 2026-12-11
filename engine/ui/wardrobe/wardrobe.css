@@ -145,6 +145,17 @@
   gap: var(--kb-glass-space-xs);
 }
 
+/* Worn now is a column of toggles (Tabs): a long piece's name wraps in its own face and never widens the panel. */
+.kb-wardrobe-worn {
+  min-width: 0;
+}
+
+/* A move fills its cell of the grid of four, a GlassButton's own width being its words'. */
+.kb-wardrobe-ctl {
+  width: 100%;
+  min-width: 0;
+}
+
 .kb-wardrobe-wide { grid-column: span 2; }
 
 .kb-wardrobe-square-row {

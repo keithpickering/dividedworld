@@ -218,10 +218,10 @@ const STATS: Moves = {
   'who-class-label': { y: 28.5, width: -22.05, height: -5, size: 20, weight: 800, color: '#9ef4ff', letterSpacing: 1.8 },
   'who-class': { y: 28.5, width: -14.59, height: -5, size: 20, letterSpacing: 1.8 },
   'who-sees': { y: 44, width: 18.95, height: -5, size: 20, weight: 800, color: '#9ef4ff', letterSpacing: 1.8 },
-  'who-only': { x: 48.61, y: 38, width: -49.61, height: 6.5 },
+  'who-only': { x: 27.95, y: 38, width: -28.95, height: 6.5 },
   silent: { x: 61.34, y: -113, letterSpacing: 1.89 },
   announced: { x: 30.33, y: -113, letterSpacing: 1.89 },
-  'name-old': { y: -152.72 },
+  'name-old': { y: -164.72 },
 };
 
 export default withMoves(withMoves(manifest, SCALES), STATS);

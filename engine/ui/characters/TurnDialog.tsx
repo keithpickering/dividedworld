@@ -147,7 +147,7 @@ export function TurnDialog({ character, face, standing, nextSettlement, onClose,
               <Pips ranks={instance.ranks.length} index={index} name={rank.name} style={ui.pips?.[face?.pipStyle ?? 'default'] ?? ui.pips?.default} />
             </span>
           )}
-          <Stats className="kb-turn-facts">
+          <Stats>
             {standing !== undefined && <Stat label="Season standing" value={<span className="kb-num">{figure(standing)}</span>} />}
             <Stat label="Class now" value={<Tag tone={{ class: character.class }}>{now}</Tag>} />
             <Stat label="Who can see it" value="No other player" />

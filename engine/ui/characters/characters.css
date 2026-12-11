@@ -409,6 +409,23 @@
   color: var(--kb-glass-text-2);
 }
 
+/*
+ * A fact's label never gives up its width to its value: where the two do not both fit one line of the column (a class's long line on the phone, a fact at large text), the value takes the line
+ * under its label, as these screens' facts have always done, and never squeezes the label into a column of its own (Stat's row is a nowrap flex in tabs.css).
+ */
+:is(.kb-roster-facts, .kb-turn-who .kb-glass-stats) > .kb-glass-stat {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
+:is(.kb-roster-facts, .kb-turn-who .kb-glass-stats) > .kb-glass-stat > dt {
+  flex: none;
+}
+
+:is(.kb-roster-facts, .kb-turn-who .kb-glass-stats) > .kb-glass-stat > dd {
+  flex: 1 1 auto;
+}
+
 .kb-roster-facts .kb-pips {
   vertical-align: middle;
 }
@@ -1191,7 +1208,7 @@
 .kb-turn-loud-row {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 1.35fr);
-  column-gap: var(--kb-glass-space-m);
+  gap: var(--kb-glass-space-l) var(--kb-glass-space-m);
   align-items: start;
 }
 
