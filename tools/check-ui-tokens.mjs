@@ -392,6 +392,7 @@ export function faceFaults(file, text, roles = displayRoles(readTree('engine/ui/
 export const OBJECTS = {
   'engine/ui/cards/postcard.css': 'a postcard is a designed object with proportions of its own, sized against its own box and never against the screen\'s scales',
   'engine/ui/vending/pack.css': 'a card pack is a designed object with proportions of its own, sized against its own box',
+  'engine/ui/vending/PackOpening.tsx': 'the pack\'s opening stage is a drawn object: the pack blurs in as it rises from its slot, a light the opening draws against its own box, as opening.css draws the rest of the stage',
   'engine/ui/vending/opening.css': 'the pack\'s opening stage draws the pack and what comes out of it against its own box, as the pack is drawn',
   'engine/ui/orbs/orbs.css': 'an orb is a drawn object, sized against its own box, so its type and spacing are the object\'s and no tier\'s',
   'engine/ui/cards/marks.css': 'a mark on a card is a drawn object, sized against the card it stands on',
@@ -837,9 +838,6 @@ export const LOOK_PENDING = [
   'engine/ui/tips/tips.css',
   'engine/ui/updates/persona.css',
   'engine/ui/updates/updates.css',
-  /* The pack opening's blur-in: the opening stage is a drawn object, so Task 9 (the Vending Machine) moves this file to OBJECTS. */
-  'engine/ui/vending/PackOpening.tsx',
-  'engine/ui/vending/vending.css',
   'engine/ui/welcome/welcome.css',
 ];
 

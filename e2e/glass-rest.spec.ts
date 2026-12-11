@@ -20,7 +20,6 @@ test.use({ bypassCSP: true, reducedMotion: 'reduce', deviceScaleFactor: 1 });
 const REST_PENDING: ReadonlySet<string> = new Set<string>([
   'Strategy Guide',
   'Welcome',
-  'The Vending Machine',
   'The hand, open',
   'Settings',
   'The hand, with a card armed',
@@ -29,11 +28,9 @@ const REST_PENDING: ReadonlySet<string> = new Set<string>([
   'The HUD, signed out',
   'The HUD, with a wallet past its cap',
   'The React picker, from a post',
-  "The Vending Machine's card info, from a slot",
   "Stick Around's view, taking the reader over on the Hold board's moment",
   "The play form, on the Cards board's moment",
   "The settlement's summary, on the Settlement board's moment",
-  'The machine with a Booster picked, in its story',
   'The Lens with five kinds, its tabs one row that scrolls, in its story',
   'The Lens on Whoops!, Who unfolded, in its story',
   'The Lens on Stick Around, Who unfolded, in its story',
@@ -48,6 +45,13 @@ const LIGHT = '.kb-glass-pane-face, .kb-smoke-calm, .kb-glass-seam-bloom, .kb-gl
 const OBJECTS = '[data-kb-art], .kb-postcard, .kb-pack, .kb-opening, .kb-orb, .kb-orbs, .kb-mark, .kb-ban-stamp';
 /** The glass's own roots, as e2e/glass-hover.spec.ts reads them: a glass page, an overlay, a float, the HUD and the hand's drawer. The board behind an overlay is the board's world and is not read. */
 const GLASS = '.kb-glass, .kb-glass-overlay, .kb-float, .kb-hud, .kb-hand-drawer';
+/**
+ * The machine's own drawing that stands on a part which is also a screen's structure (docs/plans/2026-12-03-glass-screens-plan.md, Task 9): the glass of its front, its price
+ * display, its tray and each slot's pressed glow are the instance's drawing (instances/divided-world/ui/vending/vending.css), and the engine cannot mark them `data-kb-art`,
+ * since a slot's button, the info control and the unread machine's Try again stand in them. Each is exempt as itself and nothing inside it is: the controls and the words
+ * in the machine are read as any glass is.
+ */
+const DRAWN_BY_THE_INSTANCE = '.kb-vending-front, .kb-vending-lcd, .kb-vending-tray, .kb-vending-slot';
 /** A button, a link, a tab, a radio's face, a summary. */
 const CONTROLS = 'button, a[href], [role="tab"], [role="button"], summary, .kb-glass-tab, .kb-glass-button, label:has(> input[type="radio"])';
 
@@ -58,7 +62,7 @@ async function gather(page: Page): Promise<RestFact[]> {
   await page.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur(); });
   await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; }' });
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-  return page.evaluate(([light, objects, controls, glass]) => {
+  return page.evaluate(([light, objects, controls, glass, drawn]) => {
     const probe = (name: string) => {
       const el = document.createElement('span');
       el.style.color = `var(${name})`;
@@ -73,7 +77,7 @@ async function gather(page: Page): Promise<RestFact[]> {
       if (el.closest(glass) === null) continue;
       const control = el.matches(controls);
       const controlPane = el.matches('.kb-glass-button, .kb-glass-tab, [data-kb-pane]');
-      const exempt = el.matches(light) || el.closest(objects) !== null;
+      const exempt = el.matches(light) || el.matches(drawn) || el.closest(objects) !== null;
       const reading = `${el.localName}${el.className && typeof el.className === 'string' ? `.${el.className.trim().split(/\s+/u).join('.')}` : ''}`;
       const words = (el.textContent ?? '').trim().replace(/\s+/gu, ' ').slice(0, 40);
       for (const pseudo of [undefined, '::before', '::after'] as const) {
@@ -97,7 +101,7 @@ async function gather(page: Page): Promise<RestFact[]> {
       }
     }
     return out;
-  }, [LIGHT, OBJECTS, CONTROLS, GLASS] as const);
+  }, [LIGHT, OBJECTS, CONTROLS, GLASS, DRAWN_BY_THE_INSTANCE] as const);
 }
 
 for (const s of [...PAGES, ...OVERLAYS, ...FIXTURE_OVERLAYS, ...STORIES]) {
@@ -113,3 +117,14 @@ for (const s of [...PAGES, ...OVERLAYS, ...FIXTURE_OVERLAYS, ...STORIES]) {
     expect(verdict, verdict ?? '').toBeNull();
   });
 }
+
+/* The machine's exemption is its drawing's alone: a blur put on the info control inside it, or on the buy button, is a fault. */
+test('the machine\'s drawn faces are exempt, and the controls inside them are not', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, PAGES.find((p) => p.name === 'The Vending Machine')!);
+  await page.addStyleTag({ content: '.kb-vending-about, .kb-vending-buy { box-shadow: 0 0 9px red !important; }' });
+  const faults = glassRestFaults(await gather(page));
+  expect(faults.some((f) => /kb-vending-about/u.test(f)), faults.join('\n')).toBe(true);
+  expect(faults.some((f) => /kb-vending-buy/u.test(f)), faults.join('\n')).toBe(true);
+  expect(faults.some((f) => /kb-vending-(front|lcd|tray)/u.test(f)), faults.join('\n')).toBe(false);
+});

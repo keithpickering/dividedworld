@@ -110,7 +110,7 @@ describe('the machine as the Vending board draws it', () => {
     expect(buy).not.toHaveBeenCalled();
   });
 
-  test('the head is the board\'s yellow column head in the side column, and "Your hand" is a game piece like the HUD\'s Hand button, not a GlassButton', async () => {
+  test('the head is the board\'s yellow column head in the side column, and "Your hand" is a Salty GlassButton link (a spend stays filled)', async () => {
     open(seeded(562));
     await screen.findByRole('button', { name: 'Buy Stick Around, 1.00 orb, common Cast' });
     const side = document.querySelector('.kb-vending-side')!;
@@ -119,9 +119,60 @@ describe('the machine as the Vending board draws it', () => {
     expect(document.querySelector('.kb-page-head')).toBeNull();
     expect(side.querySelector('.kb-vending-head')).toHaveAttribute('data-kb-calm-region');
     const hand = screen.getByRole('link', { name: /^Your hand/ });
-    expect(hand).toHaveClass('kb-vending-hand', 'kb-glass-skew');
-    expect(hand).not.toHaveAttribute('data-kb-kind');
-    expect(hand.querySelector('.kb-vending-hand-word.kb-glass-upright')).toHaveTextContent('Your hand');
+    expect(hand).toHaveClass('kb-vending-hand', 'kb-glass-button');
+    expect(hand).toHaveAttribute('data-kb-kind', 'primary');
+    expect(hand).toHaveAttribute('data-kb-tone', 'salty');
+    expect(hand).not.toHaveAttribute('data-kb-own-face');
+    expect(hand.querySelector('.kb-vending-hand-word')).toHaveTextContent('Your hand');
+  });
+
+  test('Buy is a Salty primary GlassButton that draws its color and its light in the glass\'s parts, never in a rule of its own', async () => {
+    open(seeded(562));
+    const buy = await screen.findByRole('button', { name: /^Buy$/u });
+    expect(buy).toHaveClass('kb-glass-button', 'kb-vending-buy');
+    expect(buy).toHaveAttribute('data-kb-kind', 'primary');
+    expect(buy).toHaveAttribute('data-kb-tone', 'salty');
+    expect(buy).not.toHaveAttribute('data-kb-own-face');
+    const css = readFileSync('engine/ui/vending/vending.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    /* The Buy and Your hand rules set shape and size only: no fill, ink, glow or lit form. */
+    for (const sel of ['.kb-vending-buy', '.kb-vending-hand']) {
+      const body = [...css.matchAll(new RegExp(`${sel.replace('.', '\\.')}(?![-\\w])[^{,]*\\{([^}]*)\\}`, 'g'))].map((m) => m[1]).join('\n');
+      expect(body, sel).not.toMatch(/(?:^|[\s;])(?:background|box-shadow|filter|color)\s*:/u);
+    }
+    expect(css).not.toMatch(/\.kb-vending-(?:buy|hand)[^{]*:(?:hover|active)/u);
+  });
+
+  test('the wallet is a Pane and "In this pack" is a solid one over the machine\'s body', async () => {
+    open(seeded(562));
+    await screen.findByRole('button', { name: 'Buy Stick Around, 1.00 orb, common Cast' });
+    const wallet = screen.getByRole('region', { name: 'Your wallet' });
+    expect(wallet).toHaveAttribute('data-kb-pane', 'pane');
+    expect(wallet).not.toHaveClass('kb-glass-cut-panel');
+    expect(document.querySelector('.kb-vending-title')!.getAttribute('class')).not.toMatch(/kb-page-head/u);
+  });
+
+  test('a stocked slot lights its code and price plate, under the keys and a press by the slot as a lit host and under the pointer by the plate; a sold out slot and a sealed one light nothing', async () => {
+    open(seeded(562));
+    const slot = await screen.findByRole('button', { name: 'Buy Stick Around, 1.00 orb, common Cast' });
+    expect(slot).toHaveClass('kb-glass-lit-host');
+    const plate = slot.querySelector('.kb-vending-slot-code')!;
+    expect(plate).toHaveClass('kb-glass-lit');
+    expect(plate).toHaveAttribute('aria-hidden', 'true');
+    expect(plate).toHaveAttribute('data-kb-art');
+    expect(plate.getAttribute('data-code')).toBe('A1 · 1.00');
+    /* The plate's reach: a pointer anywhere on the slot is a pointer on the plate. */
+    expect(plate.querySelector('.kb-vending-slot-hit')).toHaveAttribute('aria-hidden', 'true');
+    /* The slot's name stays the card's own, with no word of the plate in it. */
+    expect(slot).toHaveAccessibleName('Buy Stick Around, 1.00 orb, common Cast');
+    const sealed = screen.getByRole('img', { name: 'Empty slot B1, waiting for a future postcard' }).parentElement!;
+    expect(sealed.querySelector('.kb-glass-lit, .kb-glass-lit-host')).toBeNull();
+  });
+
+  test('the picked slot is a frame in its card\'s color, drawn by the engine at the frame weight on the slot\'s own pseudo-element', async () => {
+    const css = readFileSync('engine/ui/vending/vending.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const rule = css.match(/\.kb-vending-slot\[aria-pressed='true'\]::before\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(rule).toMatch(/border:\s*var\(--kb-glass-line-frame\) solid var\(--kb-card-color\)/u);
+    expect(css).not.toMatch(/button\.kb-vending-slot[^{]*:hover/u);
   });
 
   test('on the phone the head\'s box does not reach past the column, which would scroll the page sideways', () => {

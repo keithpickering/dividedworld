@@ -299,9 +299,9 @@ poison('unset where the plan allows inherit only', '.a { font-weight: unset; }',
   const mixed = tokenFaults({ 'engine/ui/x/mixed.css': `/* world: board */\n.a { padding: 6px; }\n/* world: glass */\n.b { padding: 6px; }\n/* world: board */\n.c { padding: 6px; }` }, { objects: {}, computed: [] }).filter((f) => f.tier);
   check('a file of three sections is held to the tiers in its glass section alone', mixed.length === 1 && mixed[0].line === 4, JSON.stringify(mixed));
   check('a comment is not a declaration', tier('/* padding: 6px; font-size: 22px */\n.a { top: 0; }').length === 0);
-  check('the exported lists name a reason for each object, and the nine the owner chose', Object.keys(ui.OBJECTS).sort().join() === [
+  check('the exported lists name a reason for each object, and the ten the owner chose (PackOpening.tsx joined with Task 9 of the glass screens plan)', Object.keys(ui.OBJECTS).sort().join() === [
     'engine/ui/cards/hand-board.css', 'engine/ui/cards/marks.css', 'engine/ui/cards/postcard.css', 'engine/ui/glass/ban-stamp.css',
-    'engine/ui/orbs/orbs-board.css', 'engine/ui/orbs/orbs.css', 'engine/ui/reactions/reactions-board.css', 'engine/ui/vending/opening.css', 'engine/ui/vending/pack.css',
+    'engine/ui/orbs/orbs-board.css', 'engine/ui/orbs/orbs.css', 'engine/ui/reactions/reactions-board.css', 'engine/ui/vending/PackOpening.tsx', 'engine/ui/vending/opening.css', 'engine/ui/vending/pack.css',
   ].join() && Object.values(ui.OBJECTS).every((why) => typeof why === 'string' && why.length > 20), Object.keys(ui.OBJECTS ?? {}).join());
 }
 {
