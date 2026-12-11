@@ -80,7 +80,7 @@ function rec(over: Over = {}, size = { width: 100, height: 100 }) {
 const frame = { width: 8, height: 4 } as unknown as TexImageSource;
 const win = { x: 0, y: 0, width: 100, height: 100 };
 const m1: FieldMotion = {
-  src: 'x', seconds: 24, fps: 24, width: 200, height: 400, view: { width: 200, height: 100 },
+  sources: [{ src: 'x', codec: 'av01.0.08M.08', bitrate: 1 }], seconds: 24, fps: 24, width: 200, height: 400, view: { width: 200, height: 100 },
   layers: [
     { rect: { x: 10, y: 20, width: 100, height: 50 }, view: { y: 5, height: 25 } },
     { rect: { x: 30, y: 80, width: 120, height: 60 }, view: { y: 40, height: 30 } },

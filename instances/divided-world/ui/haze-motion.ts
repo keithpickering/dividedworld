@@ -9,7 +9,7 @@ import manifest from './haze-motion/manifest.json';
 const FILES = import.meta.glob<string>('./haze-motion/*.webm', { query: '?url', import: 'default', eager: true });
 
 type Recorded = {
-  readonly file: string;
+  readonly sources: readonly { readonly codec: string; readonly file: string; readonly bytes: number }[];
   readonly seconds: number;
   readonly fps: number;
   readonly width: number;
@@ -19,10 +19,13 @@ type Recorded = {
 };
 
 const loop = (r: Recorded): FieldMotion => {
-  const src = FILES[`./haze-motion/${r.file}`];
-  if (!src) throw new Error(`haze-motion/manifest.json names ${r.file}, which is not in ui/haze-motion/; node tools/make-haze-motion.mjs makes it`);
+  const sources = r.sources.map((s) => {
+    const src = FILES[`./haze-motion/${s.file}`];
+    if (!src) throw new Error(`haze-motion/manifest.json names ${s.file}, which is not in ui/haze-motion/; node tools/make-haze-motion.mjs makes it`);
+    return Object.freeze({ src, codec: s.codec, bitrate: Math.round((s.bytes * 8) / r.seconds) });
+  });
   return Object.freeze({
-    src,
+    sources: Object.freeze(sources),
     seconds: r.seconds,
     fps: r.fps,
     width: r.width,

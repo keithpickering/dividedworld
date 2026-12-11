@@ -13,7 +13,7 @@ const near = (a: number, b: number, eps = 1e-6) => assert.ok(Math.abs(a - b) <= 
 
 /* The wide loop's shape: a 1440 by 720 window in a 1440 by 1586 frame, the first band the window's top 398 rows, the second 324 rows standing at its top as well. */
 const motion: FieldMotion = {
-  src: 'x', seconds: 24, fps: 24, width: 1440, height: 1586, view: { width: 1440, height: 720 },
+  sources: [{ src: 'x', codec: 'av01.0.08M.08', bitrate: 1 }], seconds: 24, fps: 24, width: 1440, height: 1586, view: { width: 1440, height: 720 },
   layers: [
     { rect: { x: 0, y: 0, width: 1440, height: 398 }, view: { y: 0, height: 398 } },
     { rect: { x: 0, y: 398, width: 1440, height: 324 }, view: { y: 360, height: 324 } },
