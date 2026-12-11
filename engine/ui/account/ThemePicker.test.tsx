@@ -1,12 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { axeViolations, describeViolations } from '../a11y.ts';
 import { buildWorld, renderIn } from '../test-world.tsx';
 import { SettingsScreen } from './Settings.tsx';
-import { ModeRow, tileColumns } from './ThemePicker.tsx';
+import { KayfaProvider, useKayfa } from '../context.tsx';
+import type { ThemeOption } from '../types.ts';
+import { ModeRow, ThemeRow, tileColumns } from './ThemePicker.tsx';
 
 /* The test world offers House (light and dark) and Sepia (light only), each with a preview whose banner token differs by mode. */
 const MARKS = ['data-kb-mode', 'data-kb-motion', 'data-kb-smoke-level', 'data-kb-contrast', 'data-kb-text-size', 'data-kb-glass-key'];
@@ -208,5 +210,78 @@ describe('tileColumns: the tile row\'s column count at a width, at 120px a tile 
   test('the floor and the gap are the stylesheet\'s: three of 96px tiles with 8px gaps fit 304px', () => {
     expect(tileColumns(6, 304, 96, 8)).toBe(3);
     expect(tileColumns(6, 303, 96, 8)).toBe(2);
+  });
+});
+
+describe('the tile row\'s column count, from what the browser measures', () => {
+  /* jsdom lays nothing out, so the measure is fed exact numbers: the width of a text range is ten times its characters, the row's box is a width the test gives, and the tiles and their
+     plates carry inline padding, border and margin that are all different, so each term of a tile's floor changes the column count at a width one pixel either side of it. */
+  const TILE = { paddingLeft: 3, paddingRight: 5, borderLeftWidth: 7, borderRightWidth: 11, marginLeft: 13, marginRight: 17 };
+  const PLATE = { paddingLeft: 1, paddingRight: 2, borderLeftWidth: 4, borderRightWidth: 8, marginLeft: 16, marginRight: 32 };
+  const EDGES = 56 + 63;
+  const GAP = 12;
+
+  function Six({ names, modes, children }: { readonly names: readonly string[]; readonly modes: readonly ThemeOption['modes'][]; readonly children: React.ReactNode }) {
+    const kayfa = useKayfa();
+    const themes = names.map((name, i) => ({ ...kayfa.ui.themes[0]!, key: `t${i}`, name, modes: modes[i]! }));
+    return <KayfaProvider value={{ ...kayfa, ui: { ...kayfa.ui, themes } }}>{children}</KayfaProvider>;
+  }
+
+  /** Draws the row, lays the numbers in, and returns what the row's measure does at a width. */
+  function measured(names: readonly string[], modes: readonly ThemeOption['modes'][], gap: boolean) {
+    const watchers: Array<() => void> = [];
+    class Watcher { constructor(cb: () => void) { watchers.push(cb); } observe() {} unobserve() {} disconnect() {} }
+    vi.stubGlobal('ResizeObserver', Watcher);
+    const range = Object.getOwnPropertyDescriptor(Range.prototype, 'getBoundingClientRect');
+    Object.defineProperty(Range.prototype, 'getBoundingClientRect', { configurable: true, writable: true, value(this: Range) { return { width: (this.commonAncestorContainer.textContent ?? '').length * 10 } as DOMRect; } });
+    renderIn(buildWorld(), <Six names={names} modes={modes}><ThemeRow value={{ theme: 'default' }} onChange={() => undefined} /></Six>, { path: '/settings?section=board' });
+    const box = document.querySelector<HTMLElement>('.kb-tp-box')!;
+    const grid = document.querySelector<HTMLElement>('.kb-tp-tiles')!;
+    const px = (e: HTMLElement, v: typeof TILE) => { for (const [k, n] of Object.entries(v)) e.style.setProperty(k.replace(/[A-Z]/gu, (c) => `-${c.toLowerCase()}`), `${n}px`); e.style.borderLeftStyle = 'solid'; e.style.borderRightStyle = 'solid'; };
+    for (const t of document.querySelectorAll<HTMLElement>('.kb-tp-tile')) { px(t, TILE); px(t.querySelector<HTMLElement>('.kb-tp-plate')!, PLATE); }
+    if (gap) grid.style.setProperty('column-gap', `${GAP}px`);
+    let width = 0;
+    box.getBoundingClientRect = () => ({ width } as DOMRect);
+    return {
+      grid,
+      at(w: number) { width = w; act(() => { for (const cb of watchers) cb(); }); return grid.getAttribute('data-cols'); },
+      restore() { vi.unstubAllGlobals(); if (range) Object.defineProperty(Range.prototype, 'getBoundingClientRect', range); else delete (Range.prototype as { getBoundingClientRect?: unknown }).getBoundingClientRect; },
+    };
+  }
+
+  test('a tile\'s floor is its widest line, its own padding, border and margin, and its plate\'s: three columns fit at exactly three floors and two gaps', () => {
+    /* The first tile's name is the widest line in the row: 20 characters, 200px, and 119px round it. Six tiles take 2, 3 or 6 columns by what fits. */
+    const row = measured(['N'.repeat(20), 'Bb', 'Cc', 'Dd', 'Ee', 'Ff'], ['light', 'both', 'dark', 'light', 'both', 'dark'], true);
+    try {
+      expect(getComputedStyle(row.grid).columnGap).toBe(`${GAP}px`);
+      const floor = 200 + EDGES;
+      expect(row.at(0)).toBeNull();
+      expect(row.at(3 * floor + 2 * GAP)).toBe('3');
+      expect(row.at(3 * floor + 2 * GAP - 1)).toBe('2');
+      expect(row.at(2 * floor + GAP)).toBe('2');
+      expect(row.at(2 * floor + GAP - 1)).toBe('1');
+      expect(row.at(6 * floor + 5 * GAP)).toBe('6');
+      expect(row.at(6 * floor + 5 * GAP - 1)).toBe('3');
+    } finally { row.restore(); }
+  });
+
+  test('where the names are short, the tile\'s other line (its modes in words) is the widest, and the widest tile sets the floor', () => {
+    /* "Light and dark" is 14 characters, 140px, on the tiles that hold both modes; the tiles with one mode need less, so the floor is the both-modes tile's. */
+    const row = measured(['Aa', 'Bb', 'Cc', 'Dd', 'Ee', 'Ff'], ['dark', 'both', 'light', 'dark', 'light', 'dark'], true);
+    try {
+      const floor = 140 + EDGES;
+      expect(row.at(3 * floor + 2 * GAP)).toBe('3');
+      expect(row.at(3 * floor + 2 * GAP - 1)).toBe('2');
+    } finally { row.restore(); }
+  });
+
+  test('a row with no gap in its style has none to count, and a row with no width or no words is left as it is', () => {
+    const row = measured(['N'.repeat(20), 'Bb', 'Cc', 'Dd', 'Ee', 'Ff'], ['light', 'both', 'dark', 'light', 'both', 'dark'], false);
+    try {
+      const floor = 200 + EDGES;
+      expect(row.at(3 * floor)).toBe('3');
+      expect(row.at(3 * floor - 1)).toBe('2');
+      expect(row.at(0)).toBe('2');
+    } finally { row.restore(); }
   });
 });
