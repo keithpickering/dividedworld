@@ -1436,7 +1436,7 @@ test('extinguisher: no puff tile or fog in the air; the first one is drawn with 
   });
   await openPuff(page);
   const w = await watchPuff(page, '.kb-act-main:has(.dw-chair)', OBJECT_REST_MS, PUFF_MS + 1500);
-  console.log(`puff: ${w.framesBefore} frames in the air with no tile, lowest point ${w.liftAtStart.toFixed(0)} px above the floor border at its start, filled ${w.filledAfter.toFixed(0)} ms in, gone ${w.goneAfter.toFixed(0)} ms in`);
+  console.log(`puff: ${w.framesBefore} frames in the air with no tile, lowest point ${w.liftAtStart.toFixed(0)} px above the floor border at its start, filled ${w.filledAfter.toFixed(0)} ms in, gone ${w.goneAfter.toFixed(0)} ms in, its tiles in the page for ${w.life.toFixed(0)} ms`);
   expect(w.started, 'a puff was drawn').toBe(true);
   /* Before the first tile the extinguisher was drawn and there was no tile, and so no fog: the page held none. */
   expect(w.framesBefore, 'the extinguisher was drawn in the air with no puff tile anywhere').toBeGreaterThan(0);
@@ -1444,8 +1444,10 @@ test('extinguisher: no puff tile or fog in the air; the first one is drawn with 
   expect(w.liftAtStart, 'the extinguisher is on the floor when the puff starts').toBeLessThanOrEqual(FLOOR_DEPTH + 30);
   expect(w.filledAfter, 'its tiles fill the content area border to border, with fog').toBeGreaterThanOrEqual(0);
   expect(w.tilesOutside, 'no tile outside the content area').toBe(0);
-  expect(w.goneAfter, 'the puff is gone within billow, hold and fade, and 500 ms of its first tile').toBeGreaterThan(0);
-  expect(w.goneAfter).toBeLessThanOrEqual(PUFF_MS + 500);
+  /* Gone: a frame came with no tile. Within its life and 500 ms: the time its tiles were in the page, taken as they came and went, not from the frames, whose lateness is the runner's (puff-watch.ts `life`). */
+  expect(w.goneAfter, 'the puff is gone').toBeGreaterThan(0);
+  expect(w.life, 'its tiles were in the page for no longer than billow, hold and fade, and 500 ms').toBeGreaterThan(0);
+  expect(w.life).toBeLessThanOrEqual(PUFF_MS + 500);
   await atRest(page, 1, OBJECT_REST_MS);
 });
 

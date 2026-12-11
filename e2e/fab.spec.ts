@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { settled } from './settled.ts';
 
 /**
  * Feelin' Fab's foil as a browser lays it out and draws it (docs/plans/2026-11-06-shine-plan.md, Task 9; the design's sections 1, 3, 5
@@ -42,10 +43,19 @@ async function settle(page: Page): Promise<void> {
   }));
 }
 
-/** Opens a story, waits for its first Feelin' Fab, and (in view) for its first draw. */
+/**
+ * Opens a story, waits for its first Feelin' Fab and for every post's effects to have landed, and (in view) for its first draw. A cold story on a busy
+ * machine takes more than the default 5 s to load its thread and seed its plays (#1523: under load the page was still on its splash at 5 s in 5 of 30
+ * runs), so the first post is given the time e2e/hot-box.spec.ts gives its own. The posts' effects load on first use, and a post holding two (the Glam
+ * stories' #41 is splatted too, and its foil is drawn inside the Whoops! frame) gets its foil later than a post holding one: until each has landed its
+ * content area says `data-kb-settling` (engine/ui/cards/Effects.tsx, `Loading`), so the wait is on that (e2e/settled.ts), not on the first mark alone,
+ * after which a slow runner read #41 bare (#1486). Settling also lets the haze bake, which on a runner whose GL is the CPU's slows every frame until it
+ * is done (as e2e/shine.spec.ts waits for it). A foil loops for as long as it is up, so loops are not waited on.
+ */
 async function open(page: Page, name: string, inView = true) {
   await page.goto(STORY(name));
-  await expect(page.locator(FAB).first()).toBeAttached();
+  await expect(page.locator(FAB).first()).toBeAttached({ timeout: 20_000 });
+  await settled(page, { loops: true });
   if (inView) {
     await page.locator(FAB).first().scrollIntoViewIfNeeded();
     await expect.poll(() => draws(page)).toBeGreaterThan(0);
