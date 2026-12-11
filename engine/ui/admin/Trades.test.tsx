@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { Fake } from '../data/fake.ts';
 import { buildWorld, renderIn } from '../test-world.tsx';
+import { utcDay } from '../log/lines.ts';
 import { TradesScreen } from './Trades.tsx';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
@@ -20,6 +21,9 @@ async function world(as: 'admin' | 'player' = 'admin'): Promise<{ readonly fake:
   fake.signInAs(as === 'admin' ? root : bo);
   return { fake, offer: posted.value.offer, ana };
 }
+const CLOSE = 'Close the offer giving 3 Whoops!';
+const CLOSE_IT = 'Close it: the offer giving 3 Whoops!';
+const KEEP = 'Keep open the offer giving 3 Whoops!';
 const open = (fake: Fake) => renderIn(fake, <TradesScreen />, { path: '/admin/trades' });
 
 describe('the trades admin page', () => {
@@ -46,6 +50,35 @@ describe('the trades admin page', () => {
     expect(within(strip).getByRole('link', { name: 'Trades' })).toHaveAttribute('href', '/admin/trades');
   });
 
+  test('the status line is there before anything is said, and holds the words once it is', async () => {
+    const { fake } = await world();
+    open(fake);
+    const status = await screen.findByRole('status');
+    expect(status).toHaveTextContent('');
+    await userEvent.click(screen.getByRole('button', { name: CLOSE }));
+    await userEvent.click(screen.getByRole('button', { name: CLOSE_IT }));
+    await waitFor(() => expect(screen.getByRole('status')).toBe(status));
+    expect(status).toHaveTextContent('Offer closed.');
+  });
+
+  test('a page that could not tell whether the reader is an admin says so, and not that it is for admins', async () => {
+    const { fake } = await world();
+    vi.spyOn(fake, 'isAdmin').mockRejectedValue(new Error('down'));
+    open(fake);
+    expect(await screen.findByText('The page could not check whether you are an admin. Reload it to try again.')).toBeInTheDocument();
+    expect(screen.queryByText('The trades page is for admins.')).toBeNull();
+  });
+
+  test('says each date as the log does, a day in UTC', async () => {
+    const { fake } = await world();
+    open(fake);
+    const [row] = within(await screen.findByRole('table', { name: 'Open offers' })).getAllByRole('row').slice(1);
+    const ends = (await fake.tradingPage('open', null, false, null)).rows[0]!.endsAt;
+    const cells = within(row!).getAllByRole('cell');
+    expect(cells[3]).toHaveTextContent(new RegExp(`^Ends ${utcDay(ends)}$`, 'u'));
+    expect(cells[2]).toHaveTextContent(/^Posted [A-Z][a-z]{2} \d{1,2}$/u);
+  });
+
   test('with no open offer it says so', async () => {
     const fake = buildWorld();
     fake.signInAs(fake.seed.account('root', { admin: true }));
@@ -57,16 +90,20 @@ describe('the trades admin page', () => {
     const { fake, offer } = await world();
     const closed = vi.spyOn(fake, 'closeOfferAsAdmin');
     open(fake);
-    await userEvent.click(await screen.findByRole('button', { name: 'Close' }));
+    await userEvent.click(await screen.findByRole('button', { name: CLOSE }));
     expect(closed).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: CLOSE_IT })).toHaveFocus();
+    expect(screen.getByRole('group', { name: /^Close the offer giving 3 Whoops!/u })).toBeInTheDocument();
     expect(screen.getByText(/its items go back to the player who posted it/iu)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Keep it open' }));
+    await userEvent.click(screen.getByRole('button', { name: KEEP }));
     expect(closed).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Close it' }));
+    expect(screen.getByRole('button', { name: CLOSE })).toHaveFocus();
+    await userEvent.click(screen.getByRole('button', { name: CLOSE }));
+    await userEvent.click(screen.getByRole('button', { name: CLOSE_IT }));
     await waitFor(() => expect(closed).toHaveBeenCalledTimes(1));
     expect(closed).toHaveBeenCalledWith(offer);
     expect(await screen.findByText('Offer closed.')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveFocus();
     expect(screen.queryByRole('table', { name: 'Open offers' })).toBeNull();
     expect((await fake.tradingPage('open', null, false, null)).rows).toEqual([]);
   });
@@ -75,9 +112,10 @@ describe('the trades admin page', () => {
     const { fake } = await world();
     vi.spyOn(fake, 'closeOfferAsAdmin').mockResolvedValueOnce({ ok: false, error: 'No such open offer.' });
     open(fake);
-    await userEvent.click(await screen.findByRole('button', { name: 'Close' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Close it' }));
+    await userEvent.click(await screen.findByRole('button', { name: CLOSE }));
+    await userEvent.click(screen.getByRole('button', { name: CLOSE_IT }));
     expect(await screen.findByRole('alert')).toHaveTextContent('No such open offer.');
+    expect(screen.getByRole('button', { name: CLOSE_IT })).toHaveFocus();
     expect(screen.getByRole('table', { name: 'Open offers' })).toBeInTheDocument();
   });
 });

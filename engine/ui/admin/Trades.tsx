@@ -5,21 +5,21 @@
  *
  * Glass, plain and out of character ("The fiction may lie; the log never does"). An admin's alone: a player who opens it is told so and no offer is asked for.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
 import { useKayfa } from '../context.tsx';
 import type { Id, TradeCursor, TradeOffer } from '../data/api.ts';
-import { tradeWords } from '../log/lines.ts';
-import { shortTime } from '../postbit/dates.ts';
+import { tradeWords, utcDay } from '../log/lines.ts';
 import { AdminPages } from './AdminPages.tsx';
 import './trades.css';
 
 export function TradesScreen() {
   const { api, instance, ui } = useKayfa();
-  const [admin, setAdmin] = useState<boolean | null>(null);
+  /* null while the read is out; `'unknown'` where it could not be made, which is not a no. */
+  const [admin, setAdmin] = useState<boolean | 'unknown' | null>(null);
   const [offers, setOffers] = useState<readonly TradeOffer[] | null>(null);
   const [next, setNext] = useState<TradeCursor | null>(null);
   const [failed, setFailed] = useState(false);
@@ -28,10 +28,19 @@ export function TradesScreen() {
   const [busy, setBusy] = useState<Id | null>(null);
   const [said, setSaid] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
+  /* Where focus goes after the next render: a row's confirm or its Close button (by offer), or the status line. */
+  const [focus, setFocus] = useState<{ readonly to: 'confirm' | 'close'; readonly offer: Id } | { readonly to: 'status' } | null>(null);
+  const status = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (focus === null) return;
+    if (focus.to === 'status') status.current?.focus();
+    else document.getElementById(`trade-${focus.to}-${focus.offer}`)?.focus();
+    setFocus(null);
+  }, [focus]);
 
   useEffect(() => {
     let live = true;
-    void api.isAdmin().then((a) => { if (live) setAdmin(a); }, () => { if (live) setAdmin(false); });
+    void api.isAdmin().then((a) => { if (live) setAdmin(a); }, () => { if (live) setAdmin('unknown'); });
     return () => { live = false; };
   }, [api]);
 
@@ -54,15 +63,24 @@ export function TradesScreen() {
     setRefusal(null);
     try {
       const answer = await api.closeOfferAsAdmin(offer);
-      if (answer.ok) { setOffers((held) => (held ?? []).filter((o) => o.id !== offer)); setAsking(null); setSaid('Offer closed.'); } else setRefusal(answer.error);
+      if (answer.ok) { setOffers((held) => (held ?? []).filter((o) => o.id !== offer)); setAsking(null); setSaid('Offer closed.'); setFocus({ to: 'status' }); } else { setRefusal(answer.error); setFocus({ to: 'confirm', offer }); }
     } catch {
       setRefusal('The offer could not be closed. Press the button to try again.');
+      setFocus({ to: 'confirm', offer });
     } finally {
       setBusy(null);
     }
   };
 
   if (admin === null) return <div className="kb-trades" aria-busy="true" />;
+  if (admin === 'unknown') {
+    return (
+      <div className="kb-trades">
+        <PageHead title="Trades" />
+        <CalmRegion as="p" className="kb-trades-lead" role="alert">The page could not check whether you are an admin. Reload it to try again.</CalmRegion>
+      </div>
+    );
+  }
   if (!admin) {
     return (
       <div className="kb-trades">
@@ -73,13 +91,13 @@ export function TradesScreen() {
   }
 
   const { items, wanted } = tradeWords({ instance, ui });
-  const at = (iso: string): string => shortTime(iso, api.now());
+  const at = utcDay;
   return (
     <div className="kb-trades">
       <PageHead title="Trades" />
       <CalmRegion as="p" className="kb-trades-lead">Every open offer on the Trading Post. Closing one sends what it gives back to the player who posted it.</CalmRegion>
       <AdminPages current="trades" />
-      {said !== null && <CalmRegion as="p" role="status" className="kb-trades-note">{said}</CalmRegion>}
+      <div role="status" tabIndex={-1} ref={status} className="kb-trades-status">{said}</div>
       {failed && <CalmRegion as="p" className="kb-trades-note" role="alert">The offers could not be read. Reload the page to try again.</CalmRegion>}
       {offers === null ? null : offers.length === 0 ? (
         <CalmRegion as="p" className="kb-trades-note">No offers are open.</CalmRegion>
@@ -90,7 +108,9 @@ export function TradesScreen() {
               <tr><th scope="col">Gives</th><th scope="col">Asks</th><th scope="col">Posted</th><th scope="col">Ends</th><th scope="col"><span className="kb-visually-hidden">Close</span></th></tr>
             </thead>
             <tbody>
-              {offers.map((o) => (
+              {offers.map((o) => {
+                const named = `the offer giving ${items(o.give)}`;
+                return (
                 <tr key={o.id}>
                   <td><span className="kb-trades-col">Gives </span>{items(o.give)}</td>
                   <td><span className="kb-trades-col">Asks </span>{wanted(o.want)}</td>
@@ -98,20 +118,21 @@ export function TradesScreen() {
                   <td><span className="kb-trades-col">Ends </span>{at(o.endsAt)}</td>
                   <td className="kb-trades-act">
                     {asking === o.id ? (
-                      <div role="group" aria-label="Close this offer?">
+                      <div role="group" aria-label={`Close ${named}?`}>
                         <p className="kb-trades-ask">Close this offer? Its items go back to the player who posted it, and they are told. It cannot be reopened.</p>
                         {refusal !== null && <RefusalLine className="kb-trades-failure">{refusal}</RefusalLine>}
                         <ButtonRow>
-                          <GlassButton size="s" kind="primary" busy={busy === o.id} onClick={() => void close(o.id)}>Close it</GlassButton>
-                          <GlassButton size="s" onClick={() => { setAsking(null); setRefusal(null); }}>Keep it open</GlassButton>
+                          <GlassButton id={`trade-confirm-${o.id}`} size="s" kind="primary" aria-label={`Close it: ${named}`} busy={busy === o.id} onClick={() => void close(o.id)}>Close it</GlassButton>
+                          <GlassButton size="s" aria-label={`Keep open ${named}`} onClick={() => { setAsking(null); setRefusal(null); setFocus({ to: 'close', offer: o.id }); }}>Keep it open</GlassButton>
                         </ButtonRow>
                       </div>
                     ) : (
-                      <GlassButton size="s" onClick={() => { setAsking(o.id); setRefusal(null); setSaid(null); }}>Close</GlassButton>
+                      <GlassButton id={`trade-close-${o.id}`} size="s" aria-label={`Close ${named}`} onClick={() => { setAsking(o.id); setRefusal(null); setSaid(null); setFocus({ to: 'confirm', offer: o.id }); }}>Close</GlassButton>
                     )}
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
           {next !== null && <ButtonRow><GlassButton size="s" onClick={() => void read(next)}>Show more offers</GlassButton></ButtonRow>}
