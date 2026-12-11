@@ -74,6 +74,7 @@ export interface Catalog {
 const GROUP_PLAYS: readonly string[] = PLAYS.filter((p) => p !== 'keep');
 const keyOf = (it: Named): string => (it.item === 'card' ? it.card : it.item === 'gear' ? it.gear : 'pack' in it ? it.pack : it.kind);
 const quoted = (it: Named, name?: (item: Named) => string): string => `"${name?.(it) ?? keyOf(it)}"`;
+const cap = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
 const copies = (n: number): string => (n === 1 ? '1 copy' : `${n} copies`);
 
 const whole = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n >= 1;
@@ -101,6 +102,7 @@ export function offerProblem(give: readonly GiveLine[], want: readonly WantLine[
     return null;
   };
   const unknownGroup = (g: Group): string | null => {
+    if (g.item === 'card' && (g.play as string | undefined) === 'keep') return 'Keep cards can\'t be asked for by type.';
     const column = (what: string, value: string | undefined, known: readonly string[]): string | null => (value === undefined || known.includes(value) ? null : noSuch(what, value));
     if (g.item === 'card') return column('alignment', g.alignment, ALIGNMENTS) ?? column('card type', g.play, GROUP_PLAYS) ?? column('rarity', g.rarity, RARITIES);
     if (g.item === 'gear') return column('rarity', g.rarity, RARITIES);
@@ -113,7 +115,7 @@ export function offerProblem(give: readonly GiveLine[], want: readonly WantLine[
     const bad = it.item === 'pack' && 'pack' in it ? null : unknown(it as Item);
     if (bad !== null) return bad;
     const key = `${it.item} ${keyOf(it)}`;
-    if (given.has(key)) return it.item === 'pack' ? `${quoted(it, catalog.name)} can only be given once.` : `${quoted(it, catalog.name)} is on two give lines; use one line.`;
+    if (given.has(key)) return it.item === 'pack' ? 'The same pack is on two give lines.' : `${quoted(it, catalog.name)} is on two give lines; use one line.`;
     given.add(key);
   }
   const wanted = new Set<string>();
@@ -142,7 +144,12 @@ export function matches(group: Group, kind: HeldKind): boolean {
 interface Stack { readonly kind: HeldKind; readonly pick: (n: number) => Pick; readonly key: string; left: number }
 interface PackLeft { readonly id: string; readonly kind: string; readonly boughtAt: string; taken: boolean }
 
-const newestFirst = (a: PackLeft, b: PackLeft): number => Date.parse(b.boughtAt) - Date.parse(a.boughtAt) || cmp(a.id, b.id);
+/** `boughtAt` is a valid ISO instant from the database; one that cannot be read sorts as the oldest, which keeps the order consistent. */
+const instant = (iso: string): number => { const t = Date.parse(iso); return Number.isNaN(t) ? -Infinity : t; };
+const newestFirst = (a: PackLeft, b: PackLeft): number => {
+  const [x, y] = [instant(a.boughtAt), instant(b.boughtAt)];
+  return x === y ? cmp(a.id, b.id) : x < y ? 1 : -1;
+};
 
 /** The greedy fill: for each want line, the picks that fill it from `holdings` and the copies it is short by. See the header for the order. */
 export function fillOffer(want: readonly WantLine[], holdings: Holdings): { picks: Pick[][]; missing: number[] } {
@@ -209,11 +216,11 @@ export function picksProblem(want: readonly WantLine[], picks: readonly (readonl
     for (const p of picks[i]!) {
       if (!whole(p.n)) return 'Each pick is a whole number of copies, 1 or more.';
       const it: Named = p.item === 'card' ? { item: 'card', card: p.card } : p.item === 'gear' ? { item: 'gear', gear: p.gear } : { item: 'pack', pack: p.pack };
-      const q = quoted(it, name);
       if (p.item === 'pack' && p.n !== 1) return 'A pack is picked as one copy.';
       const c = p.item === 'card' ? cardKind.get(p.card) : undefined;
       const g = p.item === 'gear' ? gearKind.get(p.gear) : undefined;
       const k = p.item === 'pack' ? packById.get(p.pack) : undefined;
+      const q = k ? `a "${name?.({ item: 'pack', kind: k.kind }) ?? k.kind}" pack` : p.item === 'pack' ? 'that pack' : quoted(it, name);
       const kind: HeldKind | undefined = c ? { item: 'card', alignment: c.alignment, play: c.play, rarity: c.rarity } : g ? { item: 'gear', rarity: g.rarity } : k ? { item: 'pack', kind: k.kind } : undefined;
       if (isExact(line)) {
         const ex = line.exact;
@@ -221,13 +228,13 @@ export function picksProblem(want: readonly WantLine[], picks: readonly (readonl
         const asks = ex.item === 'pack' ? `a "${name?.(ex) ?? ex.kind}" pack` : quoted(ex, name);
         if (!fits) return `Line ${i + 1} asks for ${asks}; ${q} does not fill it.`;
       } else if (p.item !== line.group.item || (kind !== undefined && !matches(line.group, kind))) {
-        return `${q} is not in the group line ${i + 1} asks for.`;
+        return `${cap(q)} is not in the group line ${i + 1} asks for.`;
       }
       const held = c?.count ?? g?.count ?? (k ? 1 : 0);
       if (held === 0) return `You do not hold ${q}.`;
       const total = (used.get(`${p.item} ${keyOf(it)}`) ?? 0) + p.n;
       used.set(`${p.item} ${keyOf(it)}`, total);
-      if (p.item === 'pack' && total > 1) return `${q} can only be picked once.`;
+      if (p.item === 'pack' && total > 1) return `${cap(q)} can only be picked once.`;
       if (total > held) return `You hold ${held} of ${q}; this picks ${total}.`;
       filled += p.n;
     }

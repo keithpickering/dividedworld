@@ -50,7 +50,7 @@ test('a group names only a real alignment, play, rarity and, where the catalog l
   const g = (group: unknown): string | null => problem([card('whoops', 1)], [{ group, n: 1 } as WantLine]);
   assert.equal(g({ item: 'card', rarity: 'bogus' }), 'There\'s no rarity called "bogus".');
   assert.equal(g({ item: 'card', alignment: 'sour' }), 'There\'s no alignment called "sour".');
-  assert.equal(g({ item: 'card', play: 'keep' }), 'There\'s no card type called "keep".');
+  assert.equal(g({ item: 'card', play: 'keep' }), 'Keep cards can\'t be asked for by type.');
   assert.equal(g({ item: 'card', play: 'nope' }), 'There\'s no card type called "nope".');
   assert.equal(g({ item: 'gear', rarity: 'epic' }), 'There\'s no rarity called "epic".');
   assert.equal(g({ item: 'pack', kind: 'mega' }), 'There\'s no pack called "mega".');
@@ -62,7 +62,7 @@ test('a group names only a real alignment, play, rarity and, where the catalog l
 });
 
 test('a pack is given at most once, and an exact want line names no item twice', () => {
-  assert.equal(problem([{ item: 'pack', pack: 'p1' }, { item: 'pack', pack: 'p1' }], [any(1)]), '"p1" can only be given once.');
+  assert.equal(problem([{ item: 'pack', pack: 'p1' }, { item: 'pack', pack: 'p1' }], [any(1)]), 'The same pack is on two give lines.');
   assert.equal(problem([card('whoops', 1), card('whoops', 2)], [any(1)]), '"whoops" is on two give lines; use one line.');
   assert.equal(problem([card('whoops', 1)], [exact('splat', 1), exact('splat', 2)]), '"splat" is on two ask lines; use one line.');
   assert.equal(problem([card('whoops', 1)], [any(1), any(2)]), null, 'group lines may repeat');
@@ -134,7 +134,7 @@ test('picksProblem refuses a copy used twice, and more than is held', () => {
   const c = cases.find((k) => k.hand !== undefined)!;
   assert.equal(picksProblem(c.want, [[{ item: 'card', card: 'a', n: 1 }], [{ item: 'card', card: 'a', n: 1 }, { item: 'card', card: 'x', n: 1 }]], c.holdings), 'You hold 1 of "a"; this picks 2.');
   const packs = cases.find((k) => k.name === 'any sealed pack is the most recently bought')!;
-  assert.equal(picksProblem([{ group: { item: 'pack' }, n: 2 }], [[{ item: 'pack', pack: 'p2', n: 1 }, { item: 'pack', pack: 'p2', n: 1 }]], packs.holdings), '"p2" can only be picked once.');
+  assert.equal(picksProblem([{ group: { item: 'pack' }, n: 2 }], [[{ item: 'pack', pack: 'p2', n: 1 }, { item: 'pack', pack: 'p2', n: 1 }]], packs.holdings), 'A "booster" pack can only be picked once.');
 });
 
 test('picksProblem refuses a pick that does not fit its line or is not held', () => {
@@ -157,13 +157,24 @@ test('picksProblem: a pack in a group line, and a pack that is not held', () => 
   const packs = cases.find((k) => k.name === 'any sealed pack of a kind')!.holdings;
   const mega: WantLine = { group: { item: 'pack', kind: 'mega' }, n: 1 };
   assert.equal(picksProblem([mega], [[{ item: 'pack', pack: 'p3', n: 1 }]], packs), null);
-  assert.equal(picksProblem([mega], [[{ item: 'pack', pack: 'p2', n: 1 }]], packs), '"p2" is not in the group line 1 asks for.', 'a booster is not a mega pack');
-  assert.equal(picksProblem([{ group: { item: 'pack' }, n: 1 }], [[{ item: 'pack', pack: 'p9', n: 1 }]], packs), 'You do not hold "p9".');
+  assert.equal(picksProblem([mega], [[{ item: 'pack', pack: 'p2', n: 1 }]], packs), 'A "booster" pack is not in the group line 1 asks for.', 'a booster is not a mega pack');
+  assert.equal(picksProblem([{ group: { item: 'pack' }, n: 1 }], [[{ item: 'pack', pack: 'p9', n: 1 }]], packs), 'You do not hold that pack.');
   assert.equal(picksProblem([{ group: { item: 'pack' }, n: 1 }], [[{ item: 'pack', pack: 'p3', n: 2 }]], packs), 'A pack is picked as one copy.');
-  assert.equal(picksProblem([{ exact: { item: 'pack', kind: 'mega' }, n: 1 }], [[{ item: 'pack', pack: 'p1', n: 1 }]], packs), 'Line 1 asks for a "mega" pack; "p1" does not fill it.');
+  assert.equal(picksProblem([{ exact: { item: 'pack', kind: 'mega' }, n: 1 }], [[{ item: 'pack', pack: 'p1', n: 1 }]], packs), 'Line 1 asks for a "mega" pack; a "booster" pack does not fill it.');
 });
 
 test('keys are compared in plain code-unit order: an uppercase key comes before a lowercase one', () => {
   const h: Holdings = { cards: [{ card: 'a', alignment: 'sweet', play: 'cast', rarity: 'common', count: 2 }, { card: 'B', alignment: 'sweet', play: 'cast', rarity: 'common', count: 2 }], gear: [], packs: [] };
   assert.deepEqual(fillOffer([any(2)], h).picks, [[{ item: 'card', card: 'B', n: 2 }]]);
+});
+
+test('a pack bought at a time that cannot be read sorts as the oldest, so the order stays consistent', () => {
+  const h: Holdings = { cards: [], gear: [], packs: [{ id: 'a', kind: 'booster', boughtAt: 'not a time' }, { id: 'z', kind: 'booster', boughtAt: '2020-01-01T00:00:00Z' }, { id: 'b', kind: 'booster', boughtAt: 'also not' }] };
+  assert.deepEqual(fillOffer([{ group: { item: 'pack' }, n: 3 }], h).picks, [[{ item: 'pack', pack: 'z', n: 1 }, { item: 'pack', pack: 'a', n: 1 }, { item: 'pack', pack: 'b', n: 1 }]]);
+});
+
+test('a pack is named by its kind, through the catalog\'s name function, and never by its id', () => {
+  const packs = cases.find((k) => k.name === 'any sealed pack of a kind')!.holdings;
+  const named = (it: { item: string; kind?: string }) => (it.kind === 'booster' ? 'Booster' : '?');
+  assert.equal(picksProblem([{ group: { item: 'pack', kind: 'mega' }, n: 1 }], [[{ item: 'pack', pack: 'p2', n: 1 }]], packs, named as never), 'A "Booster" pack is not in the group line 1 asks for.');
 });
