@@ -51,16 +51,14 @@ const SCALES: Moves = {
 };
 
 /**
- * The glass's screens (docs/plans/2026-12-03-glass-screens-plan.md, Task 3; docs/plans/2026-12-03-glass-language-design.md section 9): Worn now is a row of `Tabs` toggles, each a glass control (48px, with the control gap of 12px between, where the
- * list's buttons were 44px and 8px apart), and the panels are Panes with the moves as GlassButtons of the small size. Each move is measured from the selected piece's label and is added to the shift a landmark already has (e2e/board-moves.ts).
+ * The glass's screens (docs/plans/2026-12-03-glass-screens-plan.md, Task 3; docs/plans/2026-12-03-glass-language-design.md section 9): the panels are Panes with the moves as GlassButtons of the small size, a little taller than the board's buttons, so what follows
+ * them stands lower. Worn now keeps its list of buttons as the board has it (the owner is asked about a role change, issue #1554). Each move is measured from the selected piece's label and is added to the shift a landmark already has (e2e/board-moves.ts).
  */
 const SCREENS: Moves = {
-  left: { y: 24.19 },
-  bigger: { y: 16.19 },
-  forward: { y: 23.19 },
-  off: { y: 15.06 },
-  square: { y: 13.06 },
-  save: { y: 12.28 },
+  bigger: { y: -8.19 },
+  off: { y: -9.31 },
+  square: { y: -11.31 },
+  save: { y: -12.09 },
 };
 
 export default withMoves(withMoves(manifest, SCALES), SCREENS);

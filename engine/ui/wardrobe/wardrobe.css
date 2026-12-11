@@ -145,9 +145,37 @@
   gap: var(--kb-glass-space-xs);
 }
 
-/* Worn now is a column of toggles (Tabs): a long piece's name wraps in its own face and never widens the panel. */
+/* Worn now is a list of buttons, one to a piece, the chosen one pressed: a long piece's name wraps in its own button and never widens the panel. */
 .kb-wardrobe-worn {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kb-glass-space-xs);
   min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kb-wardrobe-worn button {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 var(--kb-glass-space-xs);
+  border: var(--kb-glass-line-edge) solid var(--kb-glass-text-2);
+  background: var(--kb-glass-field);
+  color: var(--kb-glass-text-hi);
+  font: inherit;
+  font-weight: var(--kb-glass-weight-strong);
+  cursor: pointer;
+  text-align: start;
+}
+
+/* The piece chosen is a cyan frame, never a fill. */
+.kb-wardrobe-worn button[aria-pressed='true'] {
+  border: var(--kb-glass-line-frame) solid var(--kb-glass-neon);
+}
+
+.kb-wardrobe-layer {
+  color: var(--kb-glass-text-2);
 }
 
 /* A move fills its cell of the grid of four, a GlassButton's own width being its words'. */

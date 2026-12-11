@@ -639,7 +639,7 @@ describe('the Facing row, axe', () => {
 });
 
 /*
- * The wardrobe on the glass's parts (the glass screens plan, Task 3): Worn now is a row of Tabs toggles, the moves are GlassButtons, the panels are Panes, a gear card and a
+ * The wardrobe on the glass's parts (the glass screens plan, Task 3): Worn now keeps its list of buttons (a role change waits on the owner, issue #1554), the moves are GlassButtons, the panels are Panes, a gear card and a
  * facing swatch hold art and so light as a whole with a frame for the chosen one, and a control that stands over art carries `data-kb-over`.
  */
 describe('the wardrobe, on the glass parts', () => {
@@ -651,15 +651,16 @@ describe('the wardrobe, on the glass parts', () => {
     return fake;
   }
 
-  test('Worn now is a group of toggles with aria-pressed, drawn as tabs, and the one chosen is pressed', async () => {
+  test('Worn now keeps its list of buttons: a group holding a ul of li, each a button with aria-pressed, the one chosen pressed', async () => {
     await dressed();
     const group = screen.getByRole('group', { name: 'Worn now' });
-    expect(group).toHaveClass('kb-tabs');
-    expect(group.querySelector('ul')).toBeNull();
+    expect(group.querySelector('ul.kb-wardrobe-worn')).not.toBeNull();
+    expect(within(group).getAllByRole('listitem')).toHaveLength(2);
+    expect(group).not.toHaveClass('kb-tabs');
     const buttons = within(group).getAllByRole('button');
     expect(buttons).toHaveLength(2);
-    for (const b of buttons) expect(b).toHaveClass('kb-glass-tab', 'kb-glass-lit');
     expect(buttons.map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
+    expect(buttons[0]).toHaveTextContent(/^Layer 1 /u);
     fireEvent.click(buttons[0]!);
     expect(within(screen.getByRole('group', { name: 'Worn now' })).getAllByRole('button').map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
   });
