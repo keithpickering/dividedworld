@@ -17,7 +17,7 @@ export function TuneItOutEffect({ cover, ...props }: EffectProps) {
   return cover ? <SetWords cover={cover} {...props} /> : <>{props.children}</>;
 }
 
-function SetWords({ plays, cover, released, show, met, moment, children }: EffectProps & { readonly cover: NonNullable<EffectProps['cover']> }) {
+function SetWords({ plays, cover, released, show, moment, children }: EffectProps & { readonly cover: NonNullable<EffectProps['cover']> }) {
   const id = plays[0]?.id;
   const said = useSetWords(id);
   const through = id !== undefined && released.has(id);
@@ -29,14 +29,6 @@ function SetWords({ plays, cover, released, show, met, moment, children }: Effec
     show(view);
   }, [show, state, shut]);
   useEffect(() => () => show(null), [show]);
-
-  /* The reader has met the card when it is first drawn (a moment meets nothing). */
-  const met1 = useRef(false);
-  useEffect(() => {
-    if (moment !== null || met1.current) return;
-    met1.current = true;
-    met();
-  }, [met, moment]);
 
   /* The engine draws the set over the row; this draws the words alone. */
   return <>{children}</>;

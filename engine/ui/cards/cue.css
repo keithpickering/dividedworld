@@ -79,7 +79,7 @@
   top: auto;
   right: auto;
   bottom: -7px;
-  left: 50%;
+  left: var(--kb-cue-tail, 50%);
   translate: -50% 0;
   border-width: 0 var(--kb-glass-line-frame) var(--kb-glass-line-frame) 0;
 }
@@ -197,3 +197,54 @@
 @keyframes kb-g-c-t3 { 0%, 38% { opacity: 0; } 44%, 100% { opacity: 0.8; } }
 .kb-g .kb-g-ca-ring { animation-name: kb-g-ca-ring; }
 @keyframes kb-g-ca-ring { 0%, 40% { transform: scale(1.6); opacity: 0; animation-timing-function: cubic-bezier(0.5, 0, 0.3, 1.5); } 46% { opacity: 1; } 60%, 100% { transform: scale(1); opacity: 1; } }
+
+/*
+ * The entrance (effect-cues plan, Task 5). The cue unrolls from behind its mark: its clip opens from the right edge (from the bottom edge where it stands above)
+ * over 250ms on the glass's easing, the clip's other sides pushed out past the box so the tail is not cut. The gesture waits for the cue to land and
+ * then loops. Reduced motion is a 150ms fade and no unrolling, and Motion Off none; nothing moves in the page, since the cue is out of its flow.
+ */
+.kb-cue {
+  animation: kb-cue-in 250ms var(--kb-motion-ease, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
+}
+
+.kb-cue[data-kb-side='above'] {
+  animation-name: kb-cue-up;
+}
+
+.kb-cue .kb-g,
+.kb-cue .kb-g * {
+  animation-delay: 250ms;
+  animation-fill-mode: backwards;
+}
+
+@keyframes kb-cue-in {
+  from { clip-path: inset(-12px -12px -12px 100%); }
+  to { clip-path: inset(-12px -12px -12px -12px); }
+}
+
+@keyframes kb-cue-up {
+  from { clip-path: inset(-12px -12px 100% -12px); }
+  to { clip-path: inset(-12px -12px -12px -12px); }
+}
+
+@keyframes kb-cue-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-kb-motion='full']) .kb-cue,
+  :root:not([data-kb-motion='full']) .kb-cue[data-kb-side='above'] {
+    animation: kb-cue-fade 150ms linear backwards;
+  }
+
+  :root:not([data-kb-motion='full']) .kb-cue .kb-g,
+  :root:not([data-kb-motion='full']) .kb-cue .kb-g * {
+    animation-delay: 0s;
+  }
+}
+
+:root[data-kb-motion='reduce'] .kb-cue,
+:root[data-kb-motion='reduce'] .kb-cue[data-kb-side='above'] {
+  animation: none;
+}

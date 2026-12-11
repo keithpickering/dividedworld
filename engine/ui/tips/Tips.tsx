@@ -1,6 +1,6 @@
 /**
  * The tips' provider and the calls components make (docs/plans/2026-11-02-onboarding-plan.md, Task 4). `TipsProvider` sits in the board's
- * frame, beside the thread's `CalloutProvider`, reads the account's tips (`Preferences.tips`, `tipsSeen`), holds the page's one tip
+ * frame, beside the thread's `CueProvider`, reads the account's tips (`Preferences.tips`, `tipsSeen`), holds the page's one tip
  * (store.ts decides which) and draws it as the spotlight (Spotlight.tsx), in the instance's developer persona's voice (`InstanceUi.onboarding`).
  *
  * A component asks with `useTip(key, target, { when, step, group })`; the provider shows it when the page's budget, the account's

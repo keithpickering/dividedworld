@@ -10,7 +10,7 @@ import type { EffectProps } from '../../../../engine/ui/cards/types.ts';
 import { useAt } from '../../../../engine/ui/cards/plays.ts';
 import { endsWords } from '../../../../engine/ui/cards/marks.ts';
 
-export function BlindStudyEffect({ plays, reader, show, met, moment, children }: EffectProps) {
+export function BlindStudyEffect({ plays, reader, show, moment, children }: EffectProps) {
   const play = plays.find((p) => !p.reversed && !p.untaken && !p.caught && !p.faceDown);
   const ends = play?.ends;
   const endsAt = ends === undefined ? Number.NaN : Date.parse(ends);
@@ -36,14 +36,6 @@ export function BlindStudyEffect({ plays, reader, show, met, moment, children }:
     });
   }, [show, there, over, sees, ends]);
   useEffect(() => () => show(null), [show]);
-
-  /* The reader has met the card when its post is first drawn with the veil up; a play already over, and a moment, meet nothing. */
-  const met1 = useRef(false);
-  useEffect(() => {
-    if (moment !== null || !there || over || met1.current) return;
-    met1.current = true;
-    met();
-  }, [met, moment, there, over]);
 
   return <>{children}</>;
 }

@@ -30,18 +30,18 @@ vi.mock('../../../../engine/ui/frame/jolt.ts', () => ({ jolt: vi.fn() }));
 const post: Act = { id: 'p1', character: 'c1', kind: 'post', thread: 't1', targetActId: null, seq: 1, createdAt: '2026-11-11T12:00:00Z', payload: { body: 'hi' }, currentPayload: { body: 'hi' }, editedAt: null } as unknown as Act;
 const play: CardPlay = { id: 'f1', card: 'below-the-fold', layer: 1, caster: 'c2', message: '', config: {}, playedAt: '2026-11-11T12:00:00Z', post: 'p1' };
 
-/** The effect's props, with `show` and `met` spies; `over` changes any of them. */
+/** The effect's props, with `show` and `followed` spies; `over` changes any of them. */
 function setup(over: Partial<EffectProps> = {}) {
   const show = vi.fn<(view: CardView | null) => void>();
-  const met = vi.fn();
+  const followed = vi.fn();
   const props: EffectProps = {
     covered: false, settling: () => {}, obscure: () => {},
     post, plays: [play], states: {}, released: new Set(), written: new Map(), tally: null, reader: { author: false, caster: false }, place: 'thread', reach: 'post', still: false, moment: null,
-    show, met, ink: NO_INK, holdScreen: () => {}, marks: null, save: async () => ({ ok: false, error: 'no' }), release: async () => ({ ok: false, error: 'no' }), nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
+    show, followed, ink: NO_INK, holdScreen: () => {}, marks: null, save: async () => ({ ok: false, error: 'no' }), release: async () => ({ ok: false, error: 'no' }), nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
     children: <p>The words of the post.</p>, ...over,
   };
   const rendered = render(<BelowTheFoldEffect {...props} />);
-  return { show, met, props, ...rendered };
+  return { show, followed, props, ...rendered };
 }
 const last = (show: ReturnType<typeof setup>['show']): CardView => show.mock.calls.filter((c) => c[0] !== null).at(-1)![0]!;
 
@@ -59,35 +59,35 @@ describe('Below the Fold', () => {
   });
 
   test('without a fold (a place that has no row) it draws `children` alone and says nothing to the Lens', () => {
-    const { container, show, met } = setup();
+    const { container, show, followed } = setup();
     expect(container.innerHTML).toBe('<p>The words of the post.</p>');
     expect(screen.queryByRole('button')).toBeNull();
     expect(show.mock.calls.filter((c) => c[0] !== null)).toEqual([]);
-    expect(met).not.toHaveBeenCalled();
+    expect(followed).not.toHaveBeenCalled();
   });
 
-  test('tells the Lens the row\'s state with the row\'s press as its one control, and says the reader has met the card once', () => {
+  test('tells the Lens the row\'s state with the row\'s press as its one control, and follows nothing on sight', () => {
     const toggle = vi.fn();
-    const { show, met, rerender, props } = setup({ fold: { open: false, toggle, moves: false } });
+    const { show, followed, rerender, props } = setup({ fold: { open: false, toggle, moves: false } });
     const closed = last(show);
     expect(closed).toMatchObject({ progress: null, state: 'Folded for you', ends: 'Ends when you press Show post.', yours: true, notes: {} });
     expect(closed.controls).toHaveLength(1);
     expect(closed.controls[0]).toMatchObject({ kind: 'press', label: 'Show post', run: toggle });
-    expect(met).toHaveBeenCalledTimes(1);
+    expect(followed).not.toHaveBeenCalled();
     rerender(<BelowTheFoldEffect {...props} fold={{ open: true, toggle, moves: false }} />);
     const open = last(show);
     expect(open).toMatchObject({ state: 'Open for you', yours: false });
     expect(open.controls[0]).toMatchObject({ kind: 'press', label: 'Hide post', run: toggle });
-    expect(met).toHaveBeenCalledTimes(1);
+    expect(followed).not.toHaveBeenCalled();
     expect(viewProblems(closed, { holds: false, covers: true })).toEqual([]);
     expect(viewProblems(open, { holds: false, covers: false })).toEqual([]);
   });
 
-  test('in a moment nothing is met, whatever the row does', () => {
+  test('in a moment nothing is followed, whatever the row does', () => {
     const toggle = vi.fn();
-    const { met, rerender, props } = setup({ moment: { at: 1 }, fold: { open: false, toggle, moves: false } });
+    const { followed, rerender, props } = setup({ moment: { at: 1 }, fold: { open: false, toggle, moves: false } });
     rerender(<BelowTheFoldEffect {...props} fold={{ open: true, toggle, moves: false }} />);
-    expect(met).not.toHaveBeenCalled();
+    expect(followed).not.toHaveBeenCalled();
   });
 
   test('clears its view when it goes', () => {

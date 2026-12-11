@@ -35,7 +35,7 @@ const postOf = (body: string) => ({ id: 'post-1', character: 'author', kind: 'po
 const playOf = (id: string, phrase: string, words = '', extra: Partial<CardPlay> = {}): CardPlay => ({ id, card: 'this', layer: 1, caster: 'c1', message: '', config: { phrase, words }, playedAt: '2026-11-13T10:01:00.000Z', post: 'post-1', ...extra }) as CardPlay;
 const A = playOf('a', 'People blame the engine', 'finally somebody said it');
 
-interface Options { readonly body?: string; readonly plays?: CardPlay[]; readonly moment?: { readonly at: number }; readonly spies?: { readonly save: ReturnType<typeof vi.fn>; readonly release: ReturnType<typeof vi.fn>; readonly met: ReturnType<typeof vi.fn> }; readonly other?: 'autocorrect' | 'laugh-track'; readonly order?: 'this-outer' | 'this-inner'; readonly redrawn?: true; readonly runs?: { now: readonly TextRun[] }; readonly settling?: (busy: boolean) => void }
+interface Options { readonly body?: string; readonly plays?: CardPlay[]; readonly moment?: { readonly at: number }; readonly spies?: { readonly save: ReturnType<typeof vi.fn>; readonly release: ReturnType<typeof vi.fn>; readonly followed: ReturnType<typeof vi.fn> }; readonly other?: 'autocorrect' | 'laugh-track'; readonly order?: 'this-outer' | 'this-inner'; readonly redrawn?: true; readonly runs?: { now: readonly TextRun[] }; readonly settling?: (busy: boolean) => void }
 
 let resizes: { cb: () => void; watching: Set<Element> }[] = [];
 class FakeResize {
@@ -60,7 +60,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 const propsOf = (o: Options, body: string, views: (CardView | null)[], plays: CardPlay[]) => ({
   post: postOf(body), plays, states: {}, released: new Set<string>(), written: new Map(), reader: { author: false, caster: false }, place: 'thread' as const, reach: 'post' as const, still: false, moment: o.moment ?? null,
-  save: (o.spies?.save as EffectProps['save'] | undefined) ?? (async () => ({ ok: false as const, error: 'no' })), release: (o.spies?.release as EffectProps['release'] | undefined) ?? (async (play: string) => ({ ok: true as const, value: { play, releasedAt: '' } })), show: (v: CardView | null) => { views.push(v); }, met: o.spies?.met ?? (() => {}),
+  save: (o.spies?.save as EffectProps['save'] | undefined) ?? (async () => ({ ok: false as const, error: 'no' })), release: (o.spies?.release as EffectProps['release'] | undefined) ?? (async (play: string) => ({ ok: true as const, value: { play, releasedAt: '' } })), show: (v: CardView | null) => { views.push(v); }, followed: o.spies?.followed ?? (() => {}),
   ...(o.redrawn ? { redrawn: true as const } : null), holdScreen: () => {}, settling: o.settling ?? (() => {}), ink: NO_INK, marks: null, nameOf: () => 'Spritey', give: async () => ({ ok: false as const, error: 'no' }), moreGifts: async () => {}, wallet: null,
 }) as unknown as EffectProps;
 
@@ -250,7 +250,7 @@ describe('THIS: a play\'s moment', () => {
     expect(live.views.length).toBeGreaterThan(0);
     cleanup();
     resizes = [];
-    const spies = { save: vi.fn(), release: vi.fn(), met: vi.fn() };
+    const spies = { save: vi.fn(), release: vi.fn(), followed: vi.fn() };
     const m = mount({ moment: { at: Date.parse('2026-11-13T10:30:00.000Z') }, spies });
     expect(document.body.innerHTML).toBe(liveHtml);
     /* It watches the wrapper's size (a moment can be drawn folded or hidden and shown later) and binds nothing a player can reach. */
@@ -263,7 +263,7 @@ describe('THIS: a play\'s moment', () => {
     expect(q('[tabindex], button, [role="button"]').filter((e) => e.closest('.dw-this'))).toHaveLength(0);
     expect(spies.save).not.toHaveBeenCalled();
     expect(spies.release).not.toHaveBeenCalled();
-    expect(spies.met).not.toHaveBeenCalled();
+    expect(spies.followed).not.toHaveBeenCalled();
   });
 
   test('a stale still flag changes nothing: flipping it on a mounted post draws the same and does not set the size watch up again', () => {

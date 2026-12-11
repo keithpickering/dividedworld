@@ -44,7 +44,7 @@ async function world(page: Page, wall: readonly Spec[] | null = null, by: 'hooli
         demo = v;
         const w = globalThis as E2eWindow;
         w.__kbFake.seed.cards(v.me, { graffiti: 2, whoops: 1 });
-        /* Every card met, so no callout hangs off a mark over the post's Draw tile. */
+        /* Every card met, so no cue hangs off a mark over the post's Draw tile. */
         for (const card of ['graffiti', 'whoops', 'stick-around']) void w.__kbFake.closeCue(card);
         if (!strokes) return;
         w.__kbWall = (async () => {

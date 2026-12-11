@@ -144,8 +144,7 @@ interface Options {
   readonly states?: Record<string, EffectState>;
   readonly author?: boolean;
   readonly save?: EffectProps['save'];
-  /** Said whenever the effect publishes its view (`EffectProps.show`); the views the effect has published are also kept in `shown`. */
-  readonly met?: EffectProps['met'];
+  readonly followed?: EffectProps['followed'];
   readonly nameOf?: EffectProps['nameOf'];
   /** The instance's share washed that counts as clean; null is an instance whose settings carry none. */
   readonly clean?: number | null;
@@ -177,7 +176,7 @@ function mount(o: Options = {}) {
   const props: EffectProps = {
     covered: false, settling: () => {}, obscure: (cover) => { covers.push(cover); },
     post: POST, plays: plays(o.layers ?? 1), states: o.states ?? {}, released: new Set(), written: new Map(), tally: null, reader: { author: o.author ?? false, caster: false },
-    place: o.place ?? 'thread', reach: 'post', still: o.still ?? false, moment: o.moment ?? null, save, release: async (play) => ({ ok: true, value: { play, releasedAt: '' } }), show, met: o.met ?? (() => {}), ink: createClaims().at('post:whoops', 0), holdScreen: () => {}, marks: null, nameOf: o.nameOf ?? ((c) => CASTERS[c ?? ''] ?? 'A character'), give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null, children: <p>{textOf(layoutLines)}</p>,
+    place: o.place ?? 'thread', reach: 'post', still: o.still ?? false, moment: o.moment ?? null, save, release: async (play) => ({ ok: true, value: { play, releasedAt: '' } }), show, followed: o.followed ?? (() => {}), ink: createClaims().at('post:whoops', 0), holdScreen: () => {}, marks: null, nameOf: o.nameOf ?? ((c) => CASTERS[c ?? ''] ?? 'A character'), give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null, children: <p>{textOf(layoutLines)}</p>,
   };
   /* The saved states arrive from outside, as another device's save is heard: the host holds them and lets a test push a new set. */
   let push: (next: Record<string, EffectState>) => void = () => {};
@@ -741,30 +740,6 @@ describe('the view the effect publishes (marks-and-the-lens design, sections 3 a
     expect(last(shown).report).toMatch(/^This layer has no room for more strokes to save\./u);
     expect(root.querySelector('[data-kb-report]')).toHaveTextContent('This layer has no room for more strokes to save.');
     expect(document.querySelector('.kb-whoops-status')).toBeNull();
-  });
-});
-
-describe('met', () => {
-  test('is called on the first stroke on any layer, once, and not before', () => {
-    const met = vi.fn();
-    const { frame, root } = mount({ layers: 2, met });
-    expect(met).not.toHaveBeenCalled();
-    const ink = inkOf(1);
-    scrubTo(frame, root, 1, ink, 0.1);
-    expect(met).toHaveBeenCalledTimes(1);
-    scrubTo(frame, root, 0, inkOf(0), 0.1);
-    expect(met).toHaveBeenCalledTimes(1);
-  });
-  test('the keyboard path\'s first sweep calls it too', () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
-    const met = vi.fn();
-    mount({ met });
-    const button = screen.getByRole('button', { name: 'Hold to scrub' });
-    expect(met).not.toHaveBeenCalled();
-    act(() => { fireEvent.keyDown(button, { key: ' ' }); });
-    act(() => { vi.advanceTimersByTime(100); });
-    act(() => { fireEvent.keyUp(button, { key: ' ' }); });
-    expect(met).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -34,7 +34,7 @@ export function BelowTheFoldEffect({ fold, ...props }: EffectProps) {
   return fold ? <FoldedWords fold={fold} {...props} /> : <>{props.children}</>;
 }
 
-function FoldedWords({ show, met, moment, fold, children }: EffectProps & { readonly fold: NonNullable<EffectProps['fold']> }) {
+function FoldedWords({ show, moment, fold, children }: EffectProps & { readonly fold: NonNullable<EffectProps['fold']> }) {
   const shown = fold.open;
   const press = fold.toggle;
   const sound = useSound();
@@ -72,14 +72,6 @@ function FoldedWords({ show, met, moment, fold, children }: EffectProps & { read
     show(view);
   }, [show, shown, press]);
   useEffect(() => () => show(null), [show]);
-
-  /* The reader has met the card when the bar is first drawn (a moment meets nothing). */
-  const met1 = useRef(false);
-  useEffect(() => {
-    if (moment !== null || met1.current) return;
-    met1.current = true;
-    met();
-  }, [met, moment]);
 
   /* In the post's row the engine draws the bar; this draws the words alone. */
   return <>{children}</>;

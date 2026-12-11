@@ -1,7 +1,7 @@
 /**
  * The tips' frame (docs/plans/2026-11-02-onboarding-plan.md, Task 4): the page shows one tip, never while the player types or a game
  * effect holds the screen, only while the account's tips are on and the key is unseen; Got it and Skip all tips write the account;
- * the spotlight is a dialog that holds focus and answers Escape; and the card callouts share the page's budget and obey Skip.
+ * the spotlight is a dialog that holds focus and answers Escape; and the card cues share the page's budget and obey Skip.
  */
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -16,6 +16,8 @@ import { ThreadScreen } from '../thread/Thread.tsx';
 import type { TipKey } from './keys.ts';
 import { TipsProvider, useHoldScreen, useTip, type TipOptions } from './Tips.tsx';
 import { LoadedThread } from '../loaded.tsx';
+import { stubViewport, type Viewport } from '../cards/cue-view-fake.ts';
+import { CUE_DELAY_MS } from '../cards/cues.ts';
 
 beforeEach(() => { Element.prototype.scrollIntoView = vi.fn(); localStorage.clear(); });
 afterEach(() => { vi.restoreAllMocks(); });
@@ -332,10 +334,13 @@ describe('the spotlight', () => {
   });
 });
 
-describe('the card callouts join the tips', () => {
+describe('the card cues join the tips', () => {
   const art = { color: 'red', ink: 'white', canvas: '', mark: '/mark.svg', credit: 'Test' };
-  const cards: CardUi[] = [{ key: 'k1', describe: () => 'Does a thing.', summary: 'Does a thing.', art, hint: 'Do the first thing.' }];
+  const cards: CardUi[] = [{ key: 'k1', describe: () => 'Does a thing.', summary: 'Does a thing.', art, cue: { words: 'Do the first thing!', gesture: 'tap' } }];
   const instance = { ...testInstance, cards: [{ ...testInstance.cards[0]!, key: 'k1', name: 'Card 1' }] };
+  let view: Viewport;
+  beforeEach(() => { view = stubViewport(); });
+  afterEach(() => { vi.unstubAllGlobals(); });
   function world() {
     const fake = buildWorld(undefined, instance);
     const me = fake.seed.account('me');
@@ -349,50 +354,59 @@ describe('the card callouts join the tips', () => {
     return { fake, thread };
   }
   const page = (w: ReturnType<typeof world>, extra?: ReactElement) => open(w.fake, <>{extra}<LoadedThread thread={w.thread} /></>, { path: `/t/${w.thread}`, instance, cards });
+  /** The post is in view; the cue shows after its delay (the delay is real time here). */
+  const areas = () => view.watched().filter((el) => el.matches('[data-kb-content-area]'));
+  const seen = async () => { await waitFor(() => expect(areas()).toHaveLength(1)); view.show(areas()[0]); };
+  const words = () => screen.queryByText('Do the first thing!');
 
-  test('a callout shows when no spotlight is wanted, and spends the page\'s budget', async () => {
+  test('a cue shows when no spotlight is wanted', async () => {
     const w = world();
     page(w);
-    expect(await screen.findByRole('note')).toHaveTextContent('Do the first thing.');
+    await seen();
+    expect(await screen.findByText('Do the first thing!', {}, { timeout: 4000 })).toBeInTheDocument();
   });
 
-  test('a spotlight comes first: with one wanted, no callout shows on the page', async () => {
+  test('a spotlight comes first: with one wanted, no cue shows on the page', async () => {
     const w = world();
     page(w, <Wants tip="grid" />);
     await screen.findByRole('dialog', { name: 'Title of grid' });
     await screen.findByRole('article', { name: /^Post 2 /u, hidden: true });
-    await settle();
-    expect(screen.queryAllByRole('note', { hidden: true })).toHaveLength(0);
+    await seen();
+    await act(async () => { await new Promise((r) => setTimeout(r, CUE_DELAY_MS + 300)); });
+    expect(words()).toBeNull();
   });
 
-  test('a callout shown first leaves a later spotlight for the next load', async () => {
+  test('a cue shown first leaves a later spotlight for the next load', async () => {
     const w = world();
     function Later() {
       const [on, setOn] = useState(false);
       return <>{on && <Wants tip="grid" />}<button type="button" onClick={() => setOn(true)}>Later</button></>;
     }
     page(w, <Later />);
-    await screen.findByRole('note');
+    await seen();
+    await screen.findByText('Do the first thing!', {}, { timeout: 4000 });
     await userEvent.click(screen.getByRole('button', { name: 'Later' }));
     await settle();
     expect(dialog()).toBeNull();
   });
 
-  test('with tips off the callouts show nothing', async () => {
+  test('with tips off the cues show nothing', async () => {
     const w = world();
     await w.fake.skipTips();
     page(w);
     await screen.findByRole('article', { name: /^Post 2 /u });
-    await settle();
-    expect(screen.queryAllByRole('note')).toHaveLength(0);
+    view.show();
+    await act(async () => { await new Promise((r) => setTimeout(r, CUE_DELAY_MS + 300)); });
+    expect(words()).toBeNull();
   });
 
-  test('Skip all tips stops the callouts as well', async () => {
+  test('Skip all tips stops the cues as well', async () => {
     const w = world();
     page(w, <Wants tip="grid" />);
     await userEvent.click(await screen.findByRole('button', { name: 'Skip all tips' }));
     await screen.findByRole('article', { name: /^Post 2 /u });
-    await settle();
-    expect(screen.queryAllByRole('note')).toHaveLength(0);
+    await seen();
+    await act(async () => { await new Promise((r) => setTimeout(r, CUE_DELAY_MS + 300)); });
+    expect(words()).toBeNull();
   });
 });

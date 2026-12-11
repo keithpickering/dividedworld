@@ -18,7 +18,7 @@ const WhoopsEffect = lazy(() => import('../../../cards/whoops/Effect.tsx').then(
 export const ui: CardUi = {
   key: 'whoops',
   art: { color: '#ff3d7f', ink: '#14030a', canvas: whoopsCanvas, mark: whoopsMark, credit: whoopsArt.credit, tagline: 'Splat a post in ink.' },
-  hint: 'Drag across the ink to scrub it off your screen.',
+  cue: { words: 'Scrub the goop!', gesture: 'scrub' },
   status: 'Ink on this post',
   summary: 'Splats a post in your ink. Readers scrub it; only the author can wash it.',
   Effect: WhoopsEffect,

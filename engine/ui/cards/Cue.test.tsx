@@ -70,6 +70,8 @@ describe('the stylesheet', () => {
     expect(still.map((b) => b.selector)).toEqual([
       ":root:not([data-kb-motion='full']) .kb-g, :root:not([data-kb-motion='full']) .kb-g *",
       ":root[data-kb-motion='reduce'] .kb-g, :root[data-kb-motion='reduce'] .kb-g *",
+      /* The box's own entrance (Task 5) is off in Motion Off; under reduced motion it is a short fade, not none. */
+      ":root[data-kb-motion='reduce'] .kb-cue, :root[data-kb-motion='reduce'] .kb-cue[data-kb-side='above']",
     ]);
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*:root:not\(\[data-kb-motion='full'\]\) \.kb-g,/u);
   });

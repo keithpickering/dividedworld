@@ -71,59 +71,63 @@ describe('a tip and the modal layer', () => {
   });
 });
 
-describe('the callout line: unseen and note', () => {
-  const make = (see = vi.fn(async () => {})) => ({ see, store: createTipsStore({ see, skip: async () => {} }) });
+describe('unseen', () => {
+  const make = () => createTipsStore({ see: async () => {}, skip: async () => {} });
 
-  test('unseen is false before load', () => {
-    expect(make().store.unseen('first-card')).toBe(false);
-  });
-
-  test('note is a no-op with the tips off', () => {
-    const { store, see } = make();
+  test('is false before load, and with the tips off', () => {
+    const store = make();
+    expect(store.unseen('staff')).toBe(false);
     store.load({ tips: 'off', seen: [] });
-    store.note('first-card');
-    expect(see).not.toHaveBeenCalled();
-    expect(store.unseen('first-card')).toBe(false);
+    expect(store.unseen('staff')).toBe(false);
   });
 
-  test('note is a no-op when the key is already seen', () => {
-    const { store, see } = make();
-    store.load({ tips: 'on', seen: ['first-card'] });
-    store.note('first-card');
-    expect(see).not.toHaveBeenCalled();
-    expect(store.unseen('first-card')).toBe(false);
+  test('is true for a key the account has not seen, and false for one it has', () => {
+    const store = make();
+    store.load({ tips: 'on', seen: ['staff'] });
+    expect(store.unseen('staff')).toBe(false);
+    expect(store.unseen('grid')).toBe(true);
   });
+});
 
-  test('the account is told once across two notes', () => {
-    const { store, see } = make();
+describe('the cues join the tips', () => {
+  const make = () => createTipsStore({ see: async () => {}, skip: async () => {} });
+
+  test('a cue may show with the tips on, and for a visitor with no account, and not with them off', () => {
+    const store = make();
+    expect(store.cueOpen()).toBe(true);
     store.load({ tips: 'on', seen: [] });
-    store.note('first-card');
-    store.note('first-card');
-    expect(see).toHaveBeenCalledTimes(1);
-    expect(see).toHaveBeenCalledWith('first-card');
+    expect(store.cueOpen()).toBe(true);
+    store.skip();
+    expect(store.cueOpen()).toBe(false);
   });
 
-  test('a rejected see is swallowed', async () => {
-    const { store } = make(vi.fn(async () => { throw new Error('offline'); }));
+  test('a game effect that holds the screen keeps a cue off, and it may show when the hold lets go', () => {
+    const store = make();
     store.load({ tips: 'on', seen: [] });
-    const unhandled = vi.fn();
-    process.on('unhandledRejection', unhandled);
-    expect(() => store.note('first-card')).not.toThrow();
-    await new Promise((r) => setTimeout(r, 10));
-    process.off('unhandledRejection', unhandled);
-    expect(unhandled).not.toHaveBeenCalled();
+    store.hold('stick-around', true);
+    expect(store.cueOpen()).toBe(false);
+    store.hold('stick-around', false);
+    expect(store.cueOpen()).toBe(true);
   });
 
-  test('a callout that moves to another mark keeps the line until Got it; a later load does not show it', () => {
-    const { store } = make();
+  test('the first cue spends the page\'s budget for the group `cue`: more cues may show, and no spotlight after it', () => {
+    const store = make();
     store.load({ tips: 'on', seen: [] });
-    expect(store.unseen('first-card')).toBe(true);
-    store.note('first-card');
-    expect(store.unseen('first-card'), 'the bubble that mounts next, on another mark, still carries it').toBe(true);
-    store.done('first-card');
-    expect(store.unseen('first-card'), 'after Got it, the next callout does not').toBe(false);
-    const later = make().store;
-    later.load({ tips: 'on', seen: ['first-card'] });
-    expect(later.unseen('first-card')).toBe(false);
+    store.spend('cue');
+    expect(store.cueOpen()).toBe(true);
+    const target = document.body.appendChild(document.createElement('button'));
+    store.want({ key: 'grid', target: () => target });
+    expect(store.active()).toBeNull();
+  });
+
+  test('a spotlight spends the budget first: no cue after it, whether it is showing or only wanted', () => {
+    const store = make();
+    store.load({ tips: 'on', seen: [] });
+    const target = document.body.appendChild(document.createElement('button'));
+    store.want({ key: 'grid', target: () => target });
+    expect(store.active()?.key).toBe('grid');
+    expect(store.cueOpen()).toBe(false);
+    store.see();
+    expect(store.cueOpen()).toBe(false);
   });
 });

@@ -29,9 +29,9 @@ const ad = (key: string, decoy: Ad['decoy'], extra: Partial<Ad> = {}): Ad => ({ 
 const post = { id: 'post-1', character: 'author', kind: 'post', thread: 't', payload: { body: 'Hello.' }, currentPayload: { body: 'Hello.' }, targetActId: null, seq: 1, createdAt: '2026-11-27T10:00:00.000Z', editedAt: null, shownEditedAt: null } as unknown as Act;
 const CARDS = { 'adFlock.cover': 1.6, 'adFlock.most': 16, 'adFlock.overhang': 14, 'adFlock.spawns': 3 };
 
-const propsOf = (views: (CardView | null)[], o: { covered?: boolean; moment?: { at: number } | null; met?: () => void } = {}): EffectProps => ({
+const propsOf = (views: (CardView | null)[], o: { covered?: boolean; moment?: { at: number } | null; followed?: () => void } = {}): EffectProps => ({
   post, plays: [], states: {}, released: new Set<string>(), written: new Map(), reader: { author: false, caster: false }, place: 'thread', reach: 'post', still: false, moment: o.moment ?? null,
-  show: (v: CardView | null) => { views.push(v); }, met: o.met ?? (() => {}), ink: NO_INK, holdScreen: () => {}, marks: null, save: async () => ({ ok: false as const, error: 'no' }), release: async () => ({ ok: false as const, error: 'no' }),
+  show: (v: CardView | null) => { views.push(v); }, followed: o.followed ?? (() => {}), ink: NO_INK, holdScreen: () => {}, marks: null, save: async () => ({ ok: false as const, error: 'no' }), release: async () => ({ ok: false as const, error: 'no' }),
   nameOf: () => 'Spritey', give: async () => ({ ok: false as const, error: 'no' }), moreGifts: async () => {}, wallet: null, covered: o.covered ?? false, children: <p>Hello.</p>,
 }) as unknown as EffectProps;
 
@@ -73,8 +73,8 @@ const mountPosted = (gap: number | null, above: number | null = 20) => renderInW
 
 const mountRow = (o: { views?: (CardView | null)[]; covered?: boolean; settings?: Record<string, number>; random?: () => number } = {}) =>
   renderInWorld(<Posted props={propsOf(o.views ?? [], { covered: o.covered })} gap={20} above={20} />, { settings: { cardSettings: { ...CARDS, ...o.settings } } as never, chance: { random: o.random ?? seeded('t'), seed: () => 0 } });
-const mountArea = (o: { views?: (CardView | null)[]; covered?: boolean; moment?: { at: number } | null; met?: () => void; settings?: Record<string, number> } = {}) =>
-  renderInWorld(<AdFlockEffect {...propsOf(o.views ?? [], { covered: o.covered, moment: o.moment, met: o.met })} />, { settings: { cardSettings: { ...CARDS, ...o.settings } } as never, chance: { random: seeded('t'), seed: () => 0 } });
+const mountArea = (o: { views?: (CardView | null)[]; covered?: boolean; moment?: { at: number } | null; followed?: () => void; settings?: Record<string, number> } = {}) =>
+  renderInWorld(<AdFlockEffect {...propsOf(o.views ?? [], { covered: o.covered, moment: o.moment, followed: o.followed })} />, { settings: { cardSettings: { ...CARDS, ...o.settings } } as never, chance: { random: seeded('t'), seed: () => 0 } });
 
 const windows = () => screen.queryAllByRole('dialog');
 const closeOf = (w: HTMLElement) => within(w).getAllByRole('button')[0]!;
@@ -397,13 +397,14 @@ describe('AdFlock: what it says', () => {
     mountRow({ views, covered: true });
     expect(views.filter((v): v is CardView => v !== null).at(-1)!.state).toBe('Ads wait behind a cover');
     cleanup();
-    const met = vi.fn();
-    mountArea({ moment: { at: 1 }, met });
+    const followed = vi.fn();
+    mountArea({ moment: { at: 1 }, followed });
     expect(windows().length).toBeGreaterThan(0);
-    expect(met).not.toHaveBeenCalled();
+    expect(followed).not.toHaveBeenCalled();
     cleanup();
-    mountArea({ met });
-    expect(met).toHaveBeenCalledTimes(1);
+    mountArea({ followed });
+    /* The ads opening is no gesture of the reader's: nothing is followed until they close one. */
+    expect(followed).not.toHaveBeenCalled();
   });
 });
 

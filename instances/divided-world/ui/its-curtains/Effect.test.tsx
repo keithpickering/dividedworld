@@ -30,15 +30,15 @@ function Probe() {
 
 function mount(over: Partial<EffectProps> = {}) {
   const show = vi.fn<(view: CardView | null) => void>();
-  const met = vi.fn();
+  const followed = vi.fn();
   const props: EffectProps = {
     covered: false, settling: () => {}, obscure: () => {},
     post, plays: [play('a', 1)], states: {}, released: new Set(), written: new Map(), tally: null, reader: { author: false, caster: false }, place: 'thread', reach: 'post', still: false, moment: null,
-    show, met, ink: NO_INK, holdScreen: () => {}, marks: null, save: async () => ({ ok: false, error: 'no' }), release: async () => ({ ok: false, error: 'no' }), nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
+    show, followed, ink: NO_INK, holdScreen: () => {}, marks: null, save: async () => ({ ok: false, error: 'no' }), release: async () => ({ ok: false, error: 'no' }), nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
     children: <Probe />, ...over,
   };
   const view = renderInWorld(<div data-kb-content-area=""><ItsCurtainsEffect {...props} /></div>);
-  return { show, met, props, ...view };
+  return { show, followed, props, ...view };
 }
 const last = (show: ReturnType<typeof mount>['show']): CardView => show.mock.calls.filter((c) => c[0] !== null).at(-1)![0]!;
 const rowCover = (shut: number, total: number): RowCover => ({ shut, total, open: vi.fn(), encore: vi.fn() });
@@ -88,12 +88,12 @@ describe('with the engine\'s cover (a post in a thread)', () => {
     expect(last(again.show).controls).toEqual([{ kind: 'press', label: 'Encore', run: open.encore }]);
   });
 
-  test('has met the card once it is first drawn, and a moment meets nothing', () => {
+  test('follows nothing on sight, live or in a moment: the gesture is the engine\'s cover\'s', () => {
     const live = mount({ cover: rowCover(1, 1) });
-    expect(live.met).toHaveBeenCalledTimes(1);
+    expect(live.followed).not.toHaveBeenCalled();
     live.unmount();
     const moment = mount({ cover: rowCover(1, 1), moment: { at: 0 } });
-    expect(moment.met).not.toHaveBeenCalled();
+    expect(moment.followed).not.toHaveBeenCalled();
   });
 
   test('clears the Lens\'s view when it goes', () => {
@@ -105,11 +105,11 @@ describe('with the engine\'s cover (a post in a thread)', () => {
 
 describe('without a cover (History, which draws no row card)', () => {
   test('draws the words alone: no curtain, no overlay, no host, nothing inert, nothing said to the words about being covered, and nothing said to the Lens', () => {
-    const { container, show, met } = mount();
+    const { container, show, followed } = mount();
     expect(container.innerHTML).toBe('<div data-kb-content-area=""><p data-covered="false">The words of the post.</p></div>');
     expect(screen.queryByRole('button')).toBeNull();
     expect(show.mock.calls.filter((c) => c[0] !== null)).toEqual([]);
-    expect(met).not.toHaveBeenCalled();
+    expect(followed).not.toHaveBeenCalled();
   });
 });
 

@@ -16,7 +16,7 @@ import type { Instance } from '../../rules/types.ts';
 import { KayfaProvider, type Kayfa } from '../context.tsx';
 import type { Act, EffectState, PlayMoment } from '../data/api.ts';
 import { buildWorld, testInstance } from '../test-world.tsx';
-import { CalloutProvider } from './Callout.tsx';
+import { CueProvider } from './Cue.tsx';
 import { MomentView } from './Moment.tsx';
 import { liftedOver } from './body.ts';
 import { when } from '../thread/lines.tsx';
@@ -70,8 +70,8 @@ const moment = (layers: PlayMoment['layers'], above: PlayMoment['above'] = [], t
 function draw(m: PlayMoment, onView = vi.fn()) {
   const api = buildWorld({}, instance);
   const kayfa = { api, instance, ui: { cards, glass: {} }, settings: {} } as unknown as Kayfa;
-  const spies = { api, meets: vi.spyOn(api, 'closeCue'), save: vi.spyOn(api, 'saveEffect'), release: vi.spyOn(api, 'releaseEffect'), give: vi.spyOn(api, 'donate'), faces: vi.spyOn(api, 'myFaceDown') };
-  const view = render(<KayfaProvider value={kayfa}><CalloutProvider met={[]}><MomentEffects moment={m} place="thread" nameOf={(c) => (c === 'c-spritey' ? 'Spritey' : 'someone')} onView={onView}><span data-kb-words>then</span></MomentEffects></CalloutProvider></KayfaProvider>);
+  const spies = { api, follows: vi.spyOn(api, 'followCue'), save: vi.spyOn(api, 'saveEffect'), release: vi.spyOn(api, 'releaseEffect'), give: vi.spyOn(api, 'donate'), faces: vi.spyOn(api, 'myFaceDown') };
+  const view = render(<KayfaProvider value={kayfa}><CueProvider memory={null}><MomentEffects moment={m} place="thread" nameOf={(c) => (c === 'c-spritey' ? 'Spritey' : 'someone')} onView={onView}><span data-kb-words>then</span></MomentEffects></CueProvider></KayfaProvider>);
   return { ...view, spies, onView };
 }
 const chain = () => {
@@ -91,7 +91,7 @@ describe('a moment hands a play its count of casts that named it (the refund out
     const m = moment([{ act: card('sign', 'smear', 1), state: null }, { act: handed('cast-a', 2), state: null }, { act: handed('cast-b', 3), state: null }], [], at(4));
     const api = buildWorld({}, instance);
     const kayfa = { api, instance, ui: { cards: [ui('smear', { Effect: Spy }), ui('ripple', { Effect: Spy })], glass: {} }, settings: {} } as unknown as Kayfa;
-    render(<KayfaProvider value={kayfa}><CalloutProvider met={[]}><MomentEffects moment={m} place="thread" nameOf={() => ''} onView={() => {}}><span>then</span></MomentEffects></CalloutProvider></KayfaProvider>);
+    render(<KayfaProvider value={kayfa}><CueProvider memory={null}><MomentEffects moment={m} place="thread" nameOf={() => ''} onView={() => {}}><span>then</span></MomentEffects></CueProvider></KayfaProvider>);
     expect(got.get('sign')).toBe(2);
     expect(got.get('cast-a')).toBeUndefined();
   });
@@ -105,7 +105,7 @@ describe('a moment gives each effect the moment\'s version\'s body (EffectProps.
     const m: PlayMoment = { ...moment([{ act: card('k1', 'smear', 1), state: null }]), version: earlier };
     const api = buildWorld({}, instance);
     const kayfa = { api, instance, ui: { cards: [ui('smear', { Effect: Spy })], glass: {} }, settings: {} } as unknown as Kayfa;
-    render(<KayfaProvider value={kayfa}><CalloutProvider met={[]}><MomentEffects moment={m} place="thread" nameOf={() => ''} onView={() => {}}><span>then</span></MomentEffects></CalloutProvider></KayfaProvider>);
+    render(<KayfaProvider value={kayfa}><CueProvider memory={null}><MomentEffects moment={m} place="thread" nameOf={() => ''} onView={() => {}}><span>then</span></MomentEffects></CueProvider></KayfaProvider>);
     expect(got.length).toBeGreaterThan(0);
     expect(new Set(got)).toEqual(new Set(['[b]then[/b]']));
   });
@@ -132,14 +132,14 @@ describe('a moment draws still', () => {
     const calls: unknown[] = [];
     const strokes = vi.fn();
     let got: EffectProps | null = null;
-    /* A card that saves, releases, gives and meets whenever it is drawn. */
+    /* A card that saves, releases, gives and follows whenever it is drawn. */
     const Busy = (props: EffectProps) => {
-      const { children, still, save, release, give, met } = props;
+      const { children, still, save, release, give, followed } = props;
       got = props;
-      useEffect(() => { met(); void save('k1', { washed: 1 }).then((a) => calls.push(a)); void release('k1').then((a) => calls.push(a)); void give('d1', 5).then((a) => calls.push(a)); }, [met, save, release, give]);
+      useEffect(() => { followed(); void save('k1', { washed: 1 }).then((a) => calls.push(a)); void release('k1').then((a) => calls.push(a)); void give('d1', 5).then((a) => calls.push(a)); }, [followed, save, release, give]);
       return <div data-kb-wrap="busy" data-kb-still={String(still)} onPointerDown={strokes}>{children}</div>;
     };
-    cards[0] = ui('smear', { Effect: Busy, hint: 'Smear smears.' });
+    cards[0] = ui('smear', { Effect: Busy, cue: { words: 'Smear it!', gesture: 'scrub' } });
     try {
       const saved = { state: { washed: 0.4 }, savedAt: at(3) };
       const m = moment([{ act: card('k1', 'smear', 5), state: saved }]);
@@ -155,7 +155,7 @@ describe('a moment draws still', () => {
       expect(got!.fold).toBeUndefined();
       expect(got!.drives).toBeUndefined();
       expect(document.querySelector('[data-kb-wrap="busy"]')!.getAttribute('data-kb-still')).toBe('false');
-      expect(spies.meets).not.toHaveBeenCalled();
+      expect(spies.follows).not.toHaveBeenCalled();
       expect(calls.every((a) => (a as { ok: boolean }).ok === false)).toBe(true);
       expect(calls[0]).toMatchObject({ error: 'nothing in a moment is saved' });
       expect(spies.save).not.toHaveBeenCalled();
@@ -243,7 +243,7 @@ describe('a moment draws still', () => {
       }
       const api = buildWorld({}, instance);
       const kayfa = { api, instance, ui: { cards, glass: {} }, settings: {} } as unknown as Kayfa;
-      render(<KayfaProvider value={kayfa}><CalloutProvider met={[]}><Caller m={moment([{ act: card('k1', 'smear', 1), state: null }])} /></CalloutProvider></KayfaProvider>);
+      render(<KayfaProvider value={kayfa}><CueProvider memory={null}><Caller m={moment([{ act: card('k1', 'smear', 1), state: null }])} /></CueProvider></KayfaProvider>);
       await vi.waitFor(() => expect(plays.view('p1', 'smear')?.state).toBe('fresh (1)'));
       await new Promise((r) => setTimeout(r, 30));
       expect(built.length).toBeLessThanOrEqual(2);
@@ -261,7 +261,7 @@ describe('a moment draws still', () => {
     try {
       const api = buildWorld({}, instance);
       const kayfa = { api, instance, ui: { cards, glass: {}, sounds: { slots: [{ key: 'x.one', src: '/x.one.mp3', bus: 'game', caption: 'one' }, { key: 'x.two', src: '/x.two.mp3', bus: 'game', caption: 'two' }] } }, settings: {} } as unknown as Kayfa;
-      render(<KayfaProvider value={kayfa}><CalloutProvider met={[]}><MomentEffects moment={moment([{ act: card('k1', 'smear', 1), state: null }])} place="thread" nameOf={() => ''} onView={() => {}}><span>then</span></MomentEffects></CalloutProvider></KayfaProvider>);
+      render(<KayfaProvider value={kayfa}><CueProvider memory={null}><MomentEffects moment={moment([{ act: card('k1', 'smear', 1), state: null }])} place="thread" nameOf={() => ''} onView={() => {}}><span>then</span></MomentEffects></CueProvider></KayfaProvider>);
       expect(fetched.mock.calls.map((c) => c[0])).toEqual(['/x.one.mp3']);
     } finally {
       cards[0] = ui('smear');
@@ -351,10 +351,10 @@ describe('Reset over a post', () => {
     cards[0] = ui('smear', { Effect: Counted });
     const kayfa = { api, instance, ui: { cards, glass: {} }, settings: {} } as unknown as Kayfa;
     return render(
-      <KayfaProvider value={kayfa}><LensProvider><CalloutProvider met={[]}>
+      <KayfaProvider value={kayfa}><LensProvider><CueProvider memory={null}>
         <article><button type="button" className="kb-mark" data-kb-card="smear">mark</button>
           <MomentView play={play} place="thread" onView={() => {}} nameOf={() => ''} bodyOf={() => <span>then</span>} back={back} now={<span>now</span>} /></article>
-      </CalloutProvider></LensProvider></KayfaProvider>,
+      </CueProvider></LensProvider></KayfaProvider>,
     );
   }
   afterEach(() => { mounted.length = 0; cards[0] = ui('smear'); });
@@ -409,7 +409,7 @@ describe('Reset over a post', () => {
         </article>
       );
     }
-    render(<KayfaProvider value={kayfa}><LensProvider><CalloutProvider met={[]}><Host /></CalloutProvider></LensProvider></KayfaProvider>);
+    render(<KayfaProvider value={kayfa}><LensProvider><CueProvider memory={null}><Host /></CueProvider></LensProvider></KayfaProvider>);
     await userEvent.click(await screen.findByRole('button', { name: 'Reset' }));
     await waitFor(() => expect(screen.getByRole('status').textContent).toBe('As it landed again.'));
     await userEvent.click(screen.getByRole('button', { name: 'toggle' }));
@@ -438,7 +438,7 @@ describe('Reset over a post', () => {
         </article>
       );
     }
-    render(<KayfaProvider value={kayfa}><LensProvider><CalloutProvider met={[]}><Host /></CalloutProvider></LensProvider></KayfaProvider>);
+    render(<KayfaProvider value={kayfa}><LensProvider><CueProvider memory={null}><Host /></CueProvider></LensProvider></KayfaProvider>);
     await screen.findByRole('button', { name: 'Reset' });
     await userEvent.click(screen.getByRole('button', { name: 'reset the other' }));
     await userEvent.click(screen.getByRole('button', { name: 'show the other' }));
@@ -639,7 +639,7 @@ describe('a character play is the moment\'s own play when it is the first layer'
         const [m, setM] = useState(both);
         return <><button type="button" onClick={() => setM(post)}>drop the above</button><MomentEffects moment={m} place="thread" nameOf={() => ''} onView={onView}><span>then</span></MomentEffects></>;
       }
-      render(<KayfaProvider value={kayfa}><CalloutProvider met={[]}><Host /></CalloutProvider></KayfaProvider>);
+      render(<KayfaProvider value={kayfa}><CueProvider memory={null}><Host /></CueProvider></KayfaProvider>);
       await waitFor(() => expect(last.get('sparkly')).toBe('post view'));
       await userEvent.click(screen.getByRole('button', { name: 'drop the above' }));
       await waitFor(() => expect(last.get('sparkly')).toBe('post view'));
@@ -681,7 +681,7 @@ describe('MomentView with a spin as its source', () => {
   const spunMoment = moment([{ act: card('k1', 'sparkly', 5, { reach: 'character', character: 'c-author', ends: at(60) }), state: null }], [], at(30));
   const view = (spin: string, api: ReturnType<typeof buildWorld>, back?: () => void) => {
     const kayfa = { api, instance, ui: { cards, glass: {} }, settings: {} } as unknown as Kayfa;
-    return render(<KayfaProvider value={kayfa}><CalloutProvider met={[]}><MomentView play={play} place={back ? 'thread' : 'origin'} onView={() => {}} source={{ spin }} nameOf={() => ''} bodyOf={() => <span>then</span>} back={back} now={<span>now</span>} /></CalloutProvider></KayfaProvider>);
+    return render(<KayfaProvider value={kayfa}><CueProvider memory={null}><MomentView play={play} place={back ? 'thread' : 'origin'} onView={() => {}} source={{ spin }} nameOf={() => ''} bodyOf={() => <span>then</span>} back={back} now={<span>now</span>} /></CueProvider></KayfaProvider>);
   };
 
   test('reads the spin\'s moment, not the play\'s; names no time until it lands (never the play\'s), then the moment\'s', async () => {
@@ -752,7 +752,7 @@ describe('a moment binds the row it stands in (CardUi.foldsRow, coversRow, fills
     const api = buildWorld({}, rowInstance);
     const kayfa = { api, instance: rowInstance, ui: { cards: rowCards, glass: {} }, settings: {} } as unknown as Kayfa;
     const m = moment([{ act: card('r1', key, 1), state: null }], [], at(2));
-    return render(<KayfaProvider value={kayfa}><CalloutProvider met={[]}><Harness m={m} /></CalloutProvider></KayfaProvider>);
+    return render(<KayfaProvider value={kayfa}><CueProvider memory={null}><Harness m={m} /></CueProvider></KayfaProvider>);
   };
 
   test('a foldsRow card is given the row\'s fold', () => {
@@ -777,7 +777,7 @@ describe('a moment binds the row it stands in (CardUi.foldsRow, coversRow, fills
     const api = buildWorld({}, rowInstance);
     const kayfa = { api, instance: rowInstance, ui: { cards: rowCards, glass: {} }, settings: {} } as unknown as Kayfa;
     const m = moment([{ act: card('r1', 'inky', 1), state: null }], [], at(2));
-    render(<KayfaProvider value={kayfa}><CalloutProvider met={[]}><MomentEffects moment={m} place="thread" nameOf={() => 'x'} onView={() => {}}><span data-kb-words>then</span></MomentEffects></CalloutProvider></KayfaProvider>);
+    render(<KayfaProvider value={kayfa}><CueProvider memory={null}><MomentEffects moment={m} place="thread" nameOf={() => 'x'} onView={() => {}}><span data-kb-words>then</span></MomentEffects></CueProvider></KayfaProvider>);
     expect(screen.getByText('then').closest('[data-kb-fill="inky"]')).not.toBeNull();
   });
   test('momentStore gives a new store for new rules or new cards, and the same one for the same arrays', () => {

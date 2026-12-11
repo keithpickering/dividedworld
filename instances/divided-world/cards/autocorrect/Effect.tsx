@@ -588,7 +588,7 @@ function Residue({ regions, span, width, host }: ResidueProps) {
 interface Entry { readonly shares: readonly Stretch[]; readonly drops: readonly number[] }
 type Local = Readonly<Record<string, Readonly<Record<string, Entry>>>>;
 
-export function AutocorrectEffect({ post, plays, states, reader, moment, save, show, met, settling, redrawn, children }: EffectProps) {
+export function AutocorrectEffect({ post, plays, states, reader, moment, save, show, settling, redrawn, children }: EffectProps) {
   const { settings, instance } = useKayfa();
   const sound = useSound();
   const soundNow = useRef(sound);
@@ -784,10 +784,6 @@ export function AutocorrectEffect({ post, plays, states, reader, moment, save, s
     });
   }, [states]);
 
-  /* A moment meets nothing: it sends nothing at all, the reader's own first-time callout included. */
-  const meet = useRef<(() => void) | null>(null);
-  meet.current = moment === null ? met : null;
-  const onMeet = useCallback(() => meet.current?.(), []);
   const model = useRef({ live, strips, text, author });
   model.current = { live, strips, text, author };
   /* Said again when the same words come up twice: a trailing space every other time makes it new text, as Whoops! does. */
@@ -932,7 +928,6 @@ export function AutocorrectEffect({ post, plays, states, reader, moment, save, s
   const onKey = useCallback((strip: TapeStrip, down: boolean, mode: KeyMode = 'peek', which?: string) => {
     const hs = handsNow();
     if (down) {
-      onMeet();
       const busy = hs.occupied();
       if (hs.keyDown(strip.key, mode)) { pressAt.current = performance.now(); byKey.current = true; heldKey.current = which ?? null; }
       /* A refusal says why, unless the hands are busy with something else; a covered strip's own words, if the hands have them, come after and stand. */
@@ -943,7 +938,7 @@ export function AutocorrectEffect({ post, plays, states, reader, moment, save, s
       hs.keyUp();
     }
     after(hs);
-  }, [handsNow, onMeet, after, say]);
+  }, [handsNow, after, say]);
   /* The pointer's place on a piece, in the piece's own pixels: from its untilted box (offsetLeft ignores the tilt), not the rotated rect. */
   const placeOf = (e: PointerEvent<HTMLElement>) => e.clientX - ((e.currentTarget.offsetParent?.getBoundingClientRect().left ?? 0) + e.currentTarget.offsetLeft);
   /* While a hand is held, a pointerup or pointercancel anywhere lets it go: its piece may be gone from the page, and no event would come to it. */
@@ -954,7 +949,6 @@ export function AutocorrectEffect({ post, plays, states, reader, moment, save, s
     const hs = handsNow();
     /* A pointer pick is not a key's: a key hold whose strip went without a key-up or a blur must not leave its words and its silence on this one. */
     byKey.current = false;
-    onMeet();
     pressAt.current = performance.now();
     const did = hs.press(id, placeOf(e), e.pointerId ?? 0);
     if (did === 'pending' || did === 'peeling' || did === 'peeking') {
@@ -969,7 +963,7 @@ export function AutocorrectEffect({ post, plays, states, reader, moment, save, s
       onWindow.current = stop;
     }
     after(hs);
-  }, [handsNow, onMeet, after]);
+  }, [handsNow, after]);
   const onMove = useCallback<PieceHandler>((e) => {
     const hs = hands.current;
     if (!hs) return;

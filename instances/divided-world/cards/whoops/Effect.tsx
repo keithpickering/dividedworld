@@ -308,7 +308,7 @@ interface View {
   readonly fading: boolean;
 }
 
-export function Effect({ post, plays, states, reader: given, save, place, show, obscure, met, moment, ink: registry, children }: EffectProps) {
+export function Effect({ post, plays, states, reader: given, save, place, show, obscure, moment, ink: registry, children }: EffectProps) {
   /* A moment's reader is nobody by the engine's word, and the effect does not rest on that alone: in a moment no one is the author, so nothing is saved and no tool is chosen. */
   const reader = useMemo(() => (moment === null || !given.author ? given : { ...given, author: false }), [moment, given]);
   const { settings, chance } = useKayfa();
@@ -328,16 +328,6 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
   const [built, setBuilt] = useState(false);
   const [tool, setTool] = useState<'wash' | 'ink'>('wash');
   const [report, setReport] = useState('');
-  /** The reader's first stroke on any layer has been made (`met` is said once). */
-  const met1 = useRef(false);
-  const metNow = useRef(met);
-  metNow.current = met;
-  /* Any stroke counts, the author's too: the author is a reader of their own post and has met the effect by working it. */
-  const meet = useCallback(() => {
-    if (met1.current) return;
-    met1.current = true;
-    metNow.current();
-  }, []);
   /**
    * The lines a scrub has just uncovered, said as news; the lines readable before it are not said again. `n` counts what was said, so
    * the same words said again are a change a screen reader hears (a trailing no-break space on every other one).
@@ -1101,7 +1091,6 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
     if (live.current) return false;
     const layer = layerAt(p);
     if (layer < 0) return false;
-    meet();
     const pen = writing();
     const brush = brushOf(pen ? PEN_PX : BRUSH_PX, now.current.size.box);
     const { box: b } = now.current.size;
@@ -1450,7 +1439,6 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
       if (layer < 0) layer = sameBand ? open.layer : lives.reduce((top, ink, i) => (ink?.inkNear(rows[step.sweep.row]!, half) ? i : top), -1);
       if (open && (!sameBand || open.layer !== layer)) closeSweepStroke();
       if (layer >= 0) {
-        meet();
         const cur = sweepStroke.current;
         if (cur) {
           const last = cur.points[cur.points.length - 1]!;
@@ -1474,7 +1462,7 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
       run.raf = requestAnimationFrame(tick);
     };
     run.raf = requestAnimationFrame(tick);
-  }, [built, checkClean, closeSweepStroke, liveInks, meet, refresh, schedulePaint, stopSweep, throwSuds]);
+  }, [built, checkClean, closeSweepStroke, liveInks, refresh, schedulePaint, stopSweep, throwSuds]);
 
   /* The latest stop, called once on unmount: a sweep is not stopped each time a callback is made again. */
   const stopLatest = useRef(stopSweep);

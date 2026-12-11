@@ -66,7 +66,7 @@ interface Reeling { readonly id: string; readonly seconds: number }
 /** The starfield's stand-in under a redrawn post: a dot in 1.5% of the terminal's empty cells, still. */
 const STARS = { glyphs: '.', density: 0.015, still: true } as const;
 
-export function HeadsWillRollEffect({ post, reactions: deck, still, moment, covered, redrawn, show, met, children }: EffectProps) {
+export function HeadsWillRollEffect({ post, reactions: deck, still, moment, covered, redrawn, show, children }: EffectProps) {
   const { settings } = useKayfa();
   const reduced = useMotionReduced();
   const calm = still || reduced;
@@ -173,9 +173,6 @@ export function HeadsWillRollEffect({ post, reactions: deck, still, moment, cove
     const el = host.current;
     return el ? watchInView(el, setInView) : undefined;
   }, []);
-  const metOnce = useRef(false);
-  /* A moment meets nothing: what a reader does in one is saved and said to no one. */
-  useEffect(() => { if (moment === null && inView && !metOnce.current) { metOnce.current = true; met(); } }, [inView, met, moment]);
 
   /* The frames: only while the post is on screen, uncovered and moving. */
   useEffect(() => {

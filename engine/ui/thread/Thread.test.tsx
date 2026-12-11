@@ -2828,7 +2828,7 @@ describe('where glitter lands in a thread', () => {
   });
 
   /* Source-level guard: jsdom has no layout or stacking, so the stacking of a landed cell can only be asserted on the stylesheet's text. */
-  test('thread.css (source-level guard): a landed meta cell keeps a positive stack level over the body, so its hung marks and callout are not trapped under it', () => {
+  test('thread.css (source-level guard): a landed meta cell keeps a positive stack level over the body, so its hung marks and cue are not trapped under it', () => {
     const css = readFileSync(join(process.cwd(), 'engine/ui/thread/thread.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '');
     const rule = /(^|\})\s*\.kb-act-grid\s*>\s*\.kb-act-meta\[data-kb-landed\]\s*\{([^}]*)\}/u.exec(css);
     expect(rule, 'a rule for .kb-act-grid > .kb-act-meta[data-kb-landed]').not.toBeNull();

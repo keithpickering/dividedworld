@@ -49,7 +49,7 @@ const px = (n: number): string => `${Math.round(n * 100) / 100}px`;
 /** A box's size from `getBoundingClientRect`, kept finite. */
 const rect = (el: Element): DOMRect => el.getBoundingClientRect();
 
-export function AdFlockEffect({ post, plays, covered, still, moment, show, met, children }: EffectProps) {
+export function AdFlockEffect({ post, plays, covered, still, moment, show, children }: EffectProps) {
   const { settings, chance } = useKayfa();
   const random = chance.random;
   /* A moment is the post as it was at a time, drawn again each time it is shown: its flock is seeded from its play, so it is the same flock each time. A live post draws from the screen's random. */
@@ -154,7 +154,6 @@ export function AdFlockEffect({ post, plays, covered, still, moment, show, met, 
   });
 
   const open = covered ? [] : wins ?? [];
-  useEffect(() => { if (moment === null && open.length > 0) met(); }, [moment, open.length > 0, met]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const lent = useRef<HTMLElement | null>(null);
   const giveBack = useCallback((): void => {

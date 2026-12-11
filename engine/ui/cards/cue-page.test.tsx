@@ -1,0 +1,144 @@
+/**
+ * The page's cue: the store (cues.ts) with the page's own bookkeeping the marks read (which cards are still live to register), and the one view watcher
+ * (effect-cues design, sections 6 and 9). The watcher's judgment is "at least half the post's content area's height, or half the window's, whichever is less".
+ */
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { createCuePage, inViewOf } from './cue-page.ts';
+
+const entry = (over: { isIntersecting?: boolean; visible: number; height: number; window?: number }) => ({
+  isIntersecting: over.isIntersecting ?? true,
+  intersectionRect: { height: over.visible },
+  boundingClientRect: { height: over.height },
+  rootBounds: over.window === undefined ? null : { height: over.window },
+});
+
+describe('inViewOf', () => {
+  test('a post that fits is in view from half of its height', () => {
+    expect(inViewOf(entry({ visible: 200, height: 400, window: 900 }), 900)).toBe(true);
+    expect(inViewOf(entry({ visible: 199, height: 400, window: 900 }), 900)).toBe(false);
+  });
+  test('a post taller than the window is in view from half the window', () => {
+    expect(inViewOf(entry({ visible: 450, height: 3000, window: 900 }), 900)).toBe(true);
+    expect(inViewOf(entry({ visible: 449, height: 3000, window: 900 }), 900)).toBe(false);
+  });
+  test('the window is the entry\'s root where it has one, else the window\'s', () => {
+    expect(inViewOf(entry({ visible: 300, height: 3000, window: 600 }), 2000)).toBe(true);
+    expect(inViewOf(entry({ visible: 300, height: 3000 }), 600)).toBe(true);
+    expect(inViewOf(entry({ visible: 300, height: 3000 }), 2000)).toBe(false);
+  });
+  test('an entry that does not intersect is never in view', () => {
+    expect(inViewOf(entry({ isIntersecting: false, visible: 0, height: 0, window: 900 }), 900)).toBe(false);
+  });
+});
+
+/** An IntersectionObserver the test drives by hand. */
+class FakeObserver {
+  static all: FakeObserver[] = [];
+  readonly watched = new Set<Element>();
+  disconnected = false;
+  constructor(readonly callback: IntersectionObserverCallback, readonly options?: IntersectionObserverInit) { FakeObserver.all.push(this); }
+  observe(el: Element) { this.watched.add(el); }
+  unobserve(el: Element) { this.watched.delete(el); }
+  disconnect() { this.disconnected = true; this.watched.clear(); }
+  see(el: Element, visible: number, height: number) {
+    this.callback([{ target: el, isIntersecting: visible > 0, intersectionRect: { height: visible }, boundingClientRect: { height }, rootBounds: { height: 900 } } as unknown as IntersectionObserverEntry], this as unknown as IntersectionObserver);
+  }
+}
+
+beforeEach(() => { FakeObserver.all = []; vi.stubGlobal('IntersectionObserver', FakeObserver); vi.useFakeTimers(); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+const page = () => createCuePage({ close: async () => {}, follow: async () => {} });
+const el = () => document.body.appendChild(document.createElement('div'));
+
+describe('the one view watcher', () => {
+  test('one observer serves the page, made when the first element is watched and thresholds fine enough for a tall post', () => {
+    const p = page();
+    expect(FakeObserver.all).toHaveLength(0);
+    p.watch(el(), () => {});
+    p.watch(el(), () => {});
+    expect(FakeObserver.all).toHaveLength(1);
+    expect(FakeObserver.all[0]!.options?.threshold).toEqual(expect.arrayContaining([0, 0.5, 1]));
+    expect((FakeObserver.all[0]!.options?.threshold as number[]).length).toBeGreaterThanOrEqual(50);
+  });
+
+  test('reports a judged change to the one element, and stops when unwatched', () => {
+    const p = page();
+    const a = el();
+    const b = el();
+    const heard: string[] = [];
+    const offA = p.watch(a, (v) => heard.push(`a:${v}`));
+    p.watch(b, (v) => heard.push(`b:${v}`));
+    const obs = FakeObserver.all[0]!;
+    obs.see(a, 300, 400);
+    obs.see(a, 10, 400);
+    obs.see(b, 100, 100);
+    expect(heard).toEqual(['a:true', 'a:false', 'b:true']);
+    offA();
+    expect(obs.watched.has(a)).toBe(false);
+    expect(obs.watched.has(b)).toBe(true);
+  });
+
+  test('the observer is let go with the last element, and made again for the next', () => {
+    const p = page();
+    const off = p.watch(el(), () => {});
+    off();
+    expect(FakeObserver.all[0]!.disconnected).toBe(true);
+    p.watch(el(), () => {});
+    expect(FakeObserver.all).toHaveLength(2);
+  });
+
+  test('with no IntersectionObserver nothing is watched, and nothing throws', () => {
+    vi.stubGlobal('IntersectionObserver', undefined);
+    const p = page();
+    expect(() => p.watch(el(), () => {})()).not.toThrow();
+  });
+});
+
+describe('which cards are live for a mark to register', () => {
+  test('none until the page is read; then a card whose cue is still due', () => {
+    const p = page();
+    expect(p.live('whoops')).toBe(false);
+    p.setMemory({ kind: 'page' });
+    expect(p.live('whoops')).toBe(true);
+  });
+
+  test('a closed, followed or hidden card is no longer live, and the change wakes the subscribers once each', () => {
+    const p = page();
+    p.setMemory({ kind: 'page' });
+    const woken = vi.fn();
+    p.subscribeLive(woken);
+    p.close('whoops');
+    expect(p.live('whoops')).toBe(false);
+    p.hide('autocorrect');
+    expect(p.live('autocorrect')).toBe(false);
+    expect(p.live('adflock')).toBe(true);
+    expect(woken).toHaveBeenCalledTimes(2);
+  });
+
+  test('no card is live once two have been followed', () => {
+    const p = page();
+    p.setMemory({ kind: 'page' });
+    p.followed('whoops');
+    expect(p.live('adflock')).toBe(true);
+    p.followed('autocorrect');
+    expect(p.live('adflock')).toBe(false);
+  });
+});
+
+describe('two marks on one post', () => {
+  test('both hear the post, and the element is let go only when both have stopped', () => {
+    const p = page();
+    const area = el();
+    const heard: string[] = [];
+    const offA = p.watch(area, (v) => heard.push(`a:${v}`));
+    const offB = p.watch(area, (v) => heard.push(`b:${v}`));
+    const obs = FakeObserver.all[0]!;
+    obs.see(area, 300, 400);
+    expect(heard).toEqual(['a:true', 'b:true']);
+    offA();
+    expect(obs.watched.has(area)).toBe(true);
+    offB();
+    expect(FakeObserver.all[0]!.disconnected).toBe(true);
+  });
+});

@@ -137,7 +137,7 @@ function stubCanvas() {
   }) as unknown as HTMLCanvasElement['getContext'];
 }
 
-/** The IntersectionObserver the tests give a page: the area's (met) callback and the band stand-ins' callback, and the stand-ins it was asked to watch. */
+/** The IntersectionObserver the tests give a page: the area's callback and the band stand-ins' callback, and the stand-ins it was asked to watch. */
 let watch: ((entries: unknown[]) => void) | undefined;
 let bandsWatch: ((entries: unknown[]) => void) | undefined;
 let bandEls: Element[] = [];
@@ -198,14 +198,14 @@ function Covering({ props }: { props: EffectProps }) {
 }
 function setup(over: Partial<EffectProps> = {}, strict = false, bare = false, nested = false, inPost = false, row = false, rowClass: 'kb-act-grid' | 'kb-origin-row' = 'kb-act-grid') {
   const show = vi.fn<(view: CardView | null) => void>();
-  const met = vi.fn();
+  const followed = vi.fn();
   const obscure = vi.fn<(cover: Obscured | null) => void>();
   const save = vi.fn(async () => ({ ok: false as const, error: 'no' }));
   const release = vi.fn(async () => ({ ok: false as const, error: 'no' }));
   const props: EffectProps = {
     covered: false, obscure, settling: () => {},
     post, plays: [play()], states: {}, released: new Set(), written: new Map(), tally: null, reader: { author: false, caster: false }, place: 'thread', reach: 'post', still: false, moment: null,
-    show, met, ink: NO_INK, holdScreen: () => {}, marks: null, save, release, nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
+    show, followed, ink: NO_INK, holdScreen: () => {}, marks: null, save, release, nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
     children: <p>The words of the post. <a href="https://example.com/">A link</a></p>, ...over,
   };
   const world = createFake({ instance: testInstance, now: () => Date.now() });
@@ -228,7 +228,7 @@ function setup(over: Partial<EffectProps> = {}, strict = false, bare = false, ne
     ? <div><article className="kb-act"><header><button type="button" className="kb-mark kb-meta-tile" data-kb-card="hot-box">Hot Box</button></header>{inArea}</article><button type="button" className="outside">Elsewhere</button></div>
     : inArea;
   const out = renderIn(world, strict ? <StrictMode>{page}</StrictMode> : page, { settings: { economy: { 'whoops.price': 100, 'hotBox.holdHours': HOLD_HOURS } } as never });
-  return { show, met, obscure, save, release, props, ...out };
+  return { show, followed, obscure, save, release, props, ...out };
 }
 type Setup = ReturnType<typeof setup>;
 
@@ -407,7 +407,7 @@ describe('which play', () => {
     expect(s.container).toHaveTextContent('The words of the post.');
     expect(views(s)).toEqual([]);
     expect(s.show).toHaveBeenLastCalledWith(null);
-    expect(s.met).not.toHaveBeenCalled();
+    expect(s.followed).not.toHaveBeenCalled();
   });
 
   test('when the clock passes ends the smoke is gone without a reload', () => {
@@ -1810,22 +1810,22 @@ describe('what it tells the Lens', () => {
     for (const v of views(inMoment)) expect(viewProblems(v, { holds: false, covers: true })).toEqual([]);
   });
 
-  test('is met once however often the post goes out of view and comes back', () => {
+  test('follows nothing on sight, however often the post goes out of view and comes back', () => {
     stubObserver();
     const s = setup({}, true);
     const see = (isIntersecting: boolean) => act(() => { watch!([{ target: area(s), isIntersecting, intersectionRatio: isIntersecting ? 1 : 0 }]); });
     see(true);
     see(false);
     see(true);
-    expect(s.met).toHaveBeenCalledTimes(1);
+    expect(s.followed).not.toHaveBeenCalled();
   });
 
-  test('is met once, the first time the smoke is drawn in view', () => {
+  test('follows nothing the first time the smoke is drawn in view, or after it', () => {
     const s = setup();
-    expect(s.met).toHaveBeenCalledTimes(1);
+    expect(s.followed).not.toHaveBeenCalled();
     pass(5000);
     move(s);
-    expect(s.met).toHaveBeenCalledTimes(1);
+    expect(s.followed).not.toHaveBeenCalled();
   });
 });
 
@@ -1833,24 +1833,24 @@ describe('in view', () => {
   beforeEach(() => { stubObserver(); });
   const see = (s: Setup, isIntersecting: boolean) => act(() => { watch!([{ target: area(s), isIntersecting, intersectionRatio: isIntersecting ? 1 : 0 }]); });
 
-  test('a covered post in view is not met; uncovered, it is met once, as if it had just scrolled in', () => {
+  test('a covered post in view follows nothing, and nor does it uncovered, as if it had just scrolled in', () => {
     const s = setup({ covered: true });
     see(s, true);
-    expect(s.met, 'a covered post is out of view').not.toHaveBeenCalled();
+    expect(s.followed, 'a covered post is out of view').not.toHaveBeenCalled();
     act(() => { cover(false); });
-    expect(s.met).toHaveBeenCalledTimes(1);
+    expect(s.followed).not.toHaveBeenCalled();
     act(() => { cover(true); });
     act(() => { cover(false); });
-    expect(s.met, 'met once however often the curtain shuts').toHaveBeenCalledTimes(1);
+    expect(s.followed, 'followed never on sight however often the curtain shuts').not.toHaveBeenCalled();
   });
 
-  test('met waits for the first sight of the post, and the fog is painted by the layer whether or not the post is reported in view', () => {
+  test('nothing is followed on the first sight of the post, and the fog is painted by the layer whether or not the post is reported in view', () => {
     const s = setup();
-    expect(s.met).not.toHaveBeenCalled();
+    expect(s.followed).not.toHaveBeenCalled();
     /* Painted before it is seen (the commit's own paint); the rest timer's drift is for a post in view. */
     expect(picture(s)).toBe(true);
     see(s, true);
-    expect(s.met).toHaveBeenCalledTimes(1);
+    expect(s.followed).not.toHaveBeenCalled();
     pass(100, 50);
     const one = recOf(canvas(s))!.draws.at(-1)!.put!.data.slice();
     pass(2000, 50);
@@ -1858,7 +1858,7 @@ describe('in view', () => {
     expect(Buffer.from(two).equals(Buffer.from(one))).toBe(false);
     see(s, false);
     see(s, true);
-    expect(s.met).toHaveBeenCalledTimes(1);
+    expect(s.followed).not.toHaveBeenCalled();
   });
 
   test('with every tile released by the band watcher no frame is asked for, and painting resumes when a tile returns', () => {
@@ -1885,7 +1885,7 @@ describe('in view', () => {
     expect(contexts).toBeGreaterThan(again);
   });
 
-  test('the element watched for met is the content area (the post body), and the host in an ORIGIN box', () => {
+  test('the element watched for view is the content area (the post body), and the host in an ORIGIN box', () => {
     const s = setup();
     expect(watched).toEqual([area(s)]);
     s.unmount();
@@ -1894,7 +1894,7 @@ describe('in view', () => {
     expect(watched).toEqual([host(b)]);
   });
 
-  test('the observers are given margins: the area\'s, so met is not late, and the tile layer\'s own', () => {
+  test('the observers are given margins: the area\'s, so the area is not late, and the tile layer\'s own', () => {
     setup();
     expect(margins).toContainEqual({ rootMargin: '200px 0px' });
     expect(margins).toContainEqual({ rootMargin: '256px 0px' });
@@ -1952,7 +1952,7 @@ describe('the tiles', () => {
     /* No observer has reported and no frame has run. */
     expect(tiles(s)).toHaveLength(2);
     for (const c of tiles(s)) expect(drawn(recOf(c)), 'painted').toBe(true);
-    expect(s.met).not.toHaveBeenCalled();
+    expect(s.followed).not.toHaveBeenCalled();
   });
 
   test('a far band\'s stand-in carries the fog\'s color and alpha, and the alpha follows the strength', () => {
@@ -2159,7 +2159,7 @@ describe('a moment', () => {
     expect(nextWake(m, AT, { ...o, fixed: true })).toBeNull();
   });
 
-  test('save, release and met are never called, even with the post in view', () => {
+  test('save, release and followed are never called, even with the post in view', () => {
     stubObserver();
     const s = past();
     act(() => { watch!([{ target: area(s), isIntersecting: true, intersectionRatio: 1 }]); });
@@ -2167,7 +2167,7 @@ describe('a moment', () => {
     press(s);
     pass(SWEEP_MS + 100);
     release(s);
-    expect(s.met).not.toHaveBeenCalled();
+    expect(s.followed).not.toHaveBeenCalled();
     expect(s.save).not.toHaveBeenCalled();
     expect(s.release).not.toHaveBeenCalled();
   });
@@ -2746,9 +2746,9 @@ describe('over the row', () => {
     stubObserver();
     const s = rowSetup({ covered: true });
     act(() => { watch!([{ target: grid(s), isIntersecting: true, intersectionRatio: 1 }]); });
-    expect(s.met, 'a covered post is out of view').not.toHaveBeenCalled();
+    expect(s.followed, 'a covered post is out of view').not.toHaveBeenCalled();
     act(() => { cover(false); });
-    expect(s.met).toHaveBeenCalledTimes(1);
+    expect(s.followed).not.toHaveBeenCalled();
   });
 
   test('a postbit line and a words line that end together are one row of the sweep, with both their words', async () => {

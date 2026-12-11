@@ -9,7 +9,7 @@ import { expect, test, type Page } from '@playwright/test';
  *     landed on any cell, the postbit's own included.
  *  2. Glitter that has landed on a cell lies over that cell's ground and under its content (docs/plans/2026-11-11-shake-design.md,
  *     section 4), on every cell, the postbit's too.
- *  3. The marks strip and its first-time callout, which hang from the line above over the words, paint above the words, with glitter
+ *  3. The marks strip and its cue, which hang from the line above over the words, paint above the words, with glitter
  *     landed on the cells and without.
  *
  * What a point shows is `elementFromPoint`, which follows the paint order. Gear and landed tiles take no pointer, so the checks give them
@@ -129,11 +129,11 @@ const onTop = (page: Page, sel: string) => page.locator(sel).first().evaluate((e
 });
 
 for (const landed of [false, true]) {
-  test(`the marks strip and its callout paint above the words${landed ? ', with glitter landed on every cell' : ''}`, async ({ page }) => {
+  test(`the marks strip and its cue paint above the words${landed ? ', with glitter landed on every cell' : ''}`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 1120 });
     await page.goto(GLITTER);
     const post = page.locator('article.kb-act:has([data-kb-glitter])').first();
-    await expect(post.locator('.kb-act-meta .kb-callout').first()).toBeVisible();
+    await expect(post.locator('.kb-act-meta .kb-cue').first()).toBeVisible();
     if (landed) await landAll(page);
     await post.scrollIntoViewIfNeeded();
     await page.evaluate(() => { window.scrollBy(0, -200); });
@@ -151,7 +151,7 @@ for (const landed of [false, true]) {
     });
     expect(hung.length, 'marks that hang over the words').toBeGreaterThan(0);
     expect(hung.filter((h) => h !== 'the mark'), 'what shows where a mark hangs over the words').toEqual([]);
-    expect(await onTop(page, 'article.kb-act:has([data-kb-glitter]) .kb-act-meta .kb-callout'), 'the callout').toEqual([]);
+    expect(await onTop(page, 'article.kb-act:has([data-kb-glitter]) .kb-act-meta .kb-cue'), 'the cue').toEqual([]);
     /* The character's strip over its postbit's top corner (marks.css), out of the postbit's flow and over its words, which are lifted over the gear. */
     expect(await post.locator('.kb-postbit-marks').evaluate((s) => getComputedStyle(s).position), 'the postbit\'s strip is out of the flow').toBe('absolute');
     expect(await onTop(page, 'article.kb-act:has([data-kb-glitter]) .kb-postbit .kb-marks'), 'the postbit\'s marks strip').toEqual([]);

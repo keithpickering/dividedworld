@@ -29,6 +29,8 @@ import { stageEffects } from '../appearance.ts';
 import { stageSound } from '../audio/sound.ts';
 import type { EffectProps } from '../cards/types.ts';
 import { PostEffects, WriteLateNote } from '../cards/Effects.tsx';
+import { CueProvider } from '../cards/Cue.tsx';
+import type { CueMemory } from '../cards/cues.ts';
 import { LensProvider } from '../cards/Lens.tsx';
 import { PostMarks } from '../cards/Marks.tsx';
 import { createPlays, type Plays } from '../cards/plays.ts';
@@ -92,6 +94,8 @@ interface Staged { readonly act: Act; readonly person: PostbitPerson | undefined
 interface Stores { readonly plays: Plays; readonly tallies: Tallies; readonly mine: Mine }
 
 const noSpin = () => {};
+/** A visitor has no account to remember on, so the page is the memory: every cue can show on each visit, and a ✕ or a follow lasts the page (cards/cues.ts). */
+const PAGE_MEMORY: CueMemory = { kind: 'page' };
 const stagedRelease: EffectProps['release'] = async () => ({ ok: false, error: 'nothing on the front door is saved' });
 
 function Post({ staged, stores, nameOf, faceOf }: { readonly staged: Staged; readonly stores: Stores; readonly nameOf: (c: Id | null) => string; readonly faceOf: (c: Id | null) => string | null }) {
@@ -235,12 +239,14 @@ export function FrontDoor() {
         <PageTitle page={door.title} />
         <h1 className="kb-heading kb-thread-title">{door.title}</h1>
         <StagedCtx.Provider value={true}>
-          <LensProvider>
-            <div className="kb-acts">
-              <div className="kb-acts-head" aria-hidden="true"><span>Author</span><span>Message</span></div>
-              {staged.map((s) => <Post key={s.act.id} staged={s} stores={stores} nameOf={nameOf} faceOf={faceOf} />)}
-            </div>
-          </LensProvider>
+          <CueProvider memory={PAGE_MEMORY}>
+            <LensProvider>
+              <div className="kb-acts">
+                <div className="kb-acts-head" aria-hidden="true"><span>Author</span><span>Message</span></div>
+                {staged.map((s) => <Post key={s.act.id} staged={s} stores={stores} nameOf={nameOf} faceOf={faceOf} />)}
+              </div>
+            </LensProvider>
+          </CueProvider>
         </StagedCtx.Provider>
         <section className="kb-glass kb-glass-cut-dialog kb-front-door-note" aria-labelledby={noteTitle}>
           <h2 id={noteTitle} className="kb-visually-hidden">A note from {persona.name}</h2>

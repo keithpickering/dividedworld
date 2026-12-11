@@ -78,7 +78,7 @@
  *
  * In a play's moment (`moment`, docs/plans/2026-11-16-playable-moments-design.md) the effect is the live one in every way but the clock of the smoke: the
  * standing play is the one up at `moment.at` and its strength is the strength then, fixed, so the fog does not thin as the page's time passes. The reader's
- * own pointer, hold, wave and the rest are as live (the engine gives a moment's reader no save, release or give, and a `met` that does nothing). The
+ * own pointer, hold, wave and the rest are as live (the engine gives a moment's reader no save, release or give, and a `followed` that does nothing). The
  * reader's clearings and the held sweep run on the page's clock, `api.now()`, never the page's own `Date`; the painter's own cost is a duration on the
  * page's timer (`performance.now`), compared with no time the data holds.
  */
@@ -465,7 +465,7 @@ function Aired({ show, children }: Pick<EffectProps, 'show' | 'children'>) {
  */
 interface Painter { field: FogField | null; level: number; steppedAt: number; stamp: number | null; seen: Set<number>; live: { readonly top: number; readonly bottom: number } | 'all' | null; paintedIn: number }
 
-function Smoke({ place, play, states, reader, moment, save, show, obscure, settling, met, covered, children }: EffectProps & { readonly play: CardPlay }) {
+function Smoke({ place, play, states, reader, moment, save, show, obscure, settling, covered, children }: EffectProps & { readonly play: CardPlay }) {
   const { api, settings, instance } = useKayfa();
   const reduced = useMotionReduced();
   const forced = useForcedColors();
@@ -486,7 +486,7 @@ function Smoke({ place, play, states, reader, moment, save, show, obscure, settl
   const [frame, setFrame] = useState<Frame>(NO_FRAME);
   /* The content area's element as the last measure found it (the post body, the ORIGIN box's area, or the host where there is none): the observers and listeners are bound to it, and move when it is replaced. */
   const [areaEl, setAreaEl] = useState<HTMLElement | null>(null);
-  /* Whether the post's content area is on screen, as the observer last said: `met` waits for the first sight, the forced-colors mask's timer runs only while it is in view, and a post that leaves the view is given its rungs back. */
+  /* Whether the post's content area is on screen, as the observer last said: the forced-colors mask's timer runs only while it is in view, and a post that leaves the view is given its rungs back. */
   const [areaSeen, setInView] = useState(false);
   /* A post under a curtain is out of view whatever the observer says: nothing is met, rested or animated until it opens, and then the post is seen as if it had just scrolled in. */
   const inView = areaSeen && !covered;
@@ -885,21 +885,13 @@ function Smoke({ place, play, states, reader, moment, save, show, obscure, settl
     wasInView.current = inView;
   }, [inView, setLevel]);
 
-  /* ---- in view, and met ---- */
+  /* ---- in view ---- */
   useEffect(() => {
     if (!areaEl) return;
     /* The row (the content area where there is no row) is what the smoke covers, so it is what is watched, with a margin above and below. */
     return watchInView(areaEl, setInView, { rootMargin: '200px 0px' });
   }, [areaEl]);
   useEffect(() => { refresh(); }, [inView, fixedAt, refresh]);
-  /* Met waits for the first sight of the post: the layer holds tiles near the window and says nothing of them, so the observer on the area is asked for this alone. */
-  const met1 = useRef(false);
-  useEffect(() => {
-    if (moment !== null || !inView || met1.current) return;
-    met1.current = true;
-    met();
-  }, [moment, inView, met]);
-
   /* ---- the pointer: on the row (the content area where there is none), passive, never prevented, never captured (pointer.ts) ---- */
   usePointerClearings(areaEl, {
     model,

@@ -246,7 +246,7 @@ function lessMotion(): boolean {
   return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, reader, moment, show, met, release, children }: EffectProps) {
+export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, reader, moment, show, release, children }: EffectProps) {
   const { settings } = useKayfa();
   const slog: SlogSettings = {
     rhythmMs: settings.cardSettings['consoleSlog.rhythmMs'] ?? DEFAULTS.rhythmMs,
@@ -321,8 +321,6 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
     show(view);
   }, [show, typedOut, typedTotal, total, done, free]);
   useEffect(() => () => show(null), [show]);
-  const met1 = useRef(false);
-  useEffect(() => { if (moment !== null || met1.current || free) return; met1.current = true; met(); }, [met, moment, free]);
 
   /* The two layers, over the content area (or the host where there is none): the ground under the words, the scanlines over them. */
   const host = useRef<HTMLDivElement>(null);

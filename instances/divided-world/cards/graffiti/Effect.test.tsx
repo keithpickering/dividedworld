@@ -86,7 +86,7 @@ function propsOf(o: { readonly surface?: EffectProps['surface']; readonly author
   return {
     covered: false,
     post: POST, plays: [PLAY], states: {}, released: new Set(), written: new Map(), tally: null, reader: { author: o.author ?? false, caster: false }, place: 'thread', reach: 'post', still: false, moment: null,
-    save: async () => ({ ok: false, error: 'no' }), release: async (play) => ({ ok: true, value: { play, releasedAt: '' } }), show: () => {}, settling: () => {}, obscure: () => {}, met: () => {}, holdScreen: () => {}, marks: null,
+    save: async () => ({ ok: false, error: 'no' }), release: async (play) => ({ ok: true, value: { play, releasedAt: '' } }), show: () => {}, settling: () => {}, obscure: () => {}, followed: () => {}, holdScreen: () => {}, marks: null,
     nameOf: () => 'A character', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
     ink: o.ink ?? createClaims().at('post:graffiti', 0), ...(o.surface ? { surface: o.surface } : {}),
     children: o.children ?? <p>The post&apos;s words.</p>,

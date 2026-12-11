@@ -262,10 +262,10 @@ async function scrubbedLine(page: Page): Promise<void> {
   await open(page, [{ card: 'whoops', id: PLAY.whoops, layer: 1, config: { color: '#19e3ff', seed: 2591 } }], WHOOPS_WORDS, DESK);
   await expect(article(page).locator('canvas.kb-whoops-ink').first()).toBeVisible();
   await expect.poll(() => article(page).locator('a[data-kb-covered]').count(), { message: 'the ink covers the words, links included' }).toBe(9);
-  /* The first-ink tip stands over the post until it is put away; a stroke that crosses it would be a press on the tip. */
-  const tip = article(page).locator('.kb-callout').getByRole('button', { name: 'Got it' });
+  /* The cue stands over the post until it is put away; a stroke that crosses it would be a press on the tip. */
+  const tip = article(page).locator('.kb-cue').getByRole('button', { name: 'Close tip' });
   await tip.click({ timeout: 5000 }).catch(() => undefined);
-  await expect(article(page).locator('.kb-callout')).toBeHidden();
+  await expect(article(page).locator('.kb-cue')).toBeHidden();
   await area(page).evaluate((el) => el.scrollIntoView({ block: 'center' }));
   await settled(page, { loops: true });
   const y = await linkLineY(page, SCRUBBED_LINK);

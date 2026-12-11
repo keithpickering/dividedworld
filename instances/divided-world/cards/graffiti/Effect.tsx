@@ -88,7 +88,7 @@ const interactive = (target: unknown): boolean => {
   return typeof el?.closest === 'function' && el.closest(INTERACTIVE) !== null;
 };
 
-export function Effect({ post, plays, reader, surface, ink: registry, place, show, met, still, children }: EffectProps) {
+export function Effect({ post, plays, reader, surface, ink: registry, place, show, still, children }: EffectProps) {
   const { chance } = useKayfa();
   const { session, hudCharacter } = usePlayer();
   const account = session.signedIn ? session.account : null;
@@ -172,10 +172,6 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
     return next;
   }, []);
 
-  const metNow = useRef(met);
-  metNow.current = met;
-  const met1 = useRef(false);
-  const meet = () => { if (!met1.current) { met1.current = true; metNow.current(); } };
   const gone = useRef(false);
   const say = useCallback((words: string) => { if (!gone.current) setReport(words); }, []);
 
@@ -504,7 +500,6 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
   /** Begins a scrub at a point of the screen. */
   const begin = (clientX: number, clientY: number, pointer: number, touch: boolean): boolean => {
     if (!startsAt(clientX, clientY)) return false;
-    meet();
     const stroke = newLive(pointer, true, touch);
     strokes.current += 1;
     setScrubbed(strokes.current);
@@ -793,7 +788,6 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
       const open = sweepStroke.current;
       const sameBand = open !== null && step.sweep.row === run.sweep.row;
       if (open && !sameBand) closeSweepStroke();
-      meet();
       const cur = sweepStroke.current;
       if (cur) {
         const last = cur.walker.last!;

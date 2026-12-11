@@ -57,10 +57,10 @@ const names: Record<string, string> = { author: 'Spritey', giver: 'Wario' };
 const opening = { ok: true as const, value: { box: 'box1', did: 'landed' as const, gift: null, why: null } };
 const openAct = (over: Record<string, unknown> = {}): Act => ({ id: 'open1', kind: 'open_gift', character: 'author', thread: 't', targetActId: 'box1', seq: null, createdAt: '2026-11-27T12:00:00.000Z', payload: { box: 'box1', did: 'landed', gift: 'gift1', why: null, ...over }, currentPayload: {}, editedAt: null, shownEditedAt: null } as unknown as Act);
 
-interface Setup { readonly plays?: CardPlay[]; readonly author?: boolean; readonly moment?: { at: number } | null; readonly views?: (CardView | null)[]; readonly met?: () => void; readonly still?: boolean }
+interface Setup { readonly plays?: CardPlay[]; readonly author?: boolean; readonly moment?: { at: number } | null; readonly views?: (CardView | null)[]; readonly followed?: () => void; readonly still?: boolean }
 const propsOf = (o: Setup = {}): EffectProps => ({
   post, plays: o.plays ?? [box()], states: {}, released: new Set<string>(), written: new Map(), reader: { author: o.author ?? false, caster: false }, place: 'thread', reach: 'post', still: o.still ?? false, moment: o.moment ?? null,
-  show: (v: CardView | null) => { o.views?.push(v); }, met: o.met ?? (() => {}), ink: NO_INK, holdScreen: () => {}, marks: null, save: async () => ({ ok: false as const, error: 'no' }), release: async () => ({ ok: false as const, error: 'no' }),
+  show: (v: CardView | null) => { o.views?.push(v); }, followed: o.followed ?? (() => {}), ink: NO_INK, holdScreen: () => {}, marks: null, save: async () => ({ ok: false as const, error: 'no' }), release: async () => ({ ok: false as const, error: 'no' }),
   nameOf: (c: string | null) => (c ? names[c] ?? 'Someone' : 'Someone'), give: async () => ({ ok: false as const, error: 'no' }), moreGifts: async () => {}, wallet: null, covered: false, children: <p>Hello.</p>,
 }) as unknown as EffectProps;
 
@@ -369,22 +369,22 @@ describe('a box that has been opened', () => {
 describe('in a moment', () => {
   test('the box is drawn as it was, with no button that acts and no view controls, even when told the reader is the author', async () => {
     const views: (CardView | null)[] = [];
-    const met = vi.fn();
-    const { openGift, cardEnds } = draw({ author: true, moment: { at: Date.parse('2026-11-27T11:30:00.000Z') }, views, met });
+    const followed = vi.fn();
+    const { openGift, cardEnds } = draw({ author: true, moment: { at: Date.parse('2026-11-27T11:30:00.000Z') }, views, followed });
     expect(screen.getByText('A present for Spritey')).toBeInTheDocument();
     expect(openButton()).toBeNull();
     for (const el of document.querySelectorAll<HTMLElement>('*')) { fireEvent.click(el); fireEvent.keyDown(el, { key: 'Enter' }); }
     await later(2_000);
     expect(openGift).not.toHaveBeenCalled();
     expect(cardEnds).not.toHaveBeenCalled();
-    expect(met).not.toHaveBeenCalled();
+    expect(followed).not.toHaveBeenCalled();
     expect(views.at(-1)?.controls ?? []).toEqual([]);
   });
 
-  test('on a live post the reader has met it once a box is drawn', () => {
-    const met = vi.fn();
-    draw({ author: false, met });
-    expect(met).toHaveBeenCalled();
+  test('on a live post a box drawn says nothing of a cue: the card has none', () => {
+    const followed = vi.fn();
+    draw({ author: false, followed });
+    expect(followed).not.toHaveBeenCalled();
   });
 });
 

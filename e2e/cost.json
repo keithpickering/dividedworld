@@ -56,10 +56,6 @@
       "count": 67,
       "mean": 5.01
     },
-    "callout.spec.ts": {
-      "count": 6,
-      "mean": 1.44
-    },
     "captions-routes.spec.ts": {
       "count": 3,
       "mean": 0.7
@@ -1087,7 +1083,6 @@
     "hold.spec.ts › a mark in the hold opens the Lens unclipped, beside the dialog's box": 4.6,
     "hold.spec.ts › a tap of Space on \"Hold to scrub\" scrubs for about a second and stops; twelve of them do no more than twelve seconds of holding": 37.3,
     "hold.spec.ts › a wheel over the post's text, pushed past its end, fills the bar and frees the reader": 3.8,
-    "hold.spec.ts › on a phone the held mark's callout takes its own room, over neither the held post's words nor Break free": 2.9,
     "hold.spec.ts › the app at the Hold board's moment › an Esc that arrives in the task the view is drawn in is the view's too: it is a press of Break free, and the thread behind is not left": 2.6,
     "hold.spec.ts › the app at the Hold board's moment › the poison: a transparent layer over Break free is named by the press, and the reader is not freed": 2.9,
     "hold.spec.ts › the app at the Hold board's moment › the reader is held by #44 on arriving, and reaches the checkbox at the end of the post by the keyboard": 4.2,

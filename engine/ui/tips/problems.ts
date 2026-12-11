@@ -2,7 +2,7 @@
  * What an instance's UI must fill exactly, checked beside `instanceProblems` (engine/rules/instance.ts), which checks its
  * rules: `onboarding.tips` has every tip key the engine knows and none it does not, each with a title and a line, and the
  * welcome letter is text; the licensing names an https source and has terms; the code of conduct has a positive whole version and sections with unique keys, each with a title and text; `copy.marquees`, when given, is a non-empty list of names of 1 to 20 characters; `copy.badges`, when given, is a non-empty list of pairs of two words of 12 characters between them; the front door names only cast
- * members, reactions and ranks the instance has, and cards with a `CardUi`, each play landing where it sits by its card's own `canApply`; and a card's `sounds`, when it names any, are keys of the instance's `sounds.slots`. Pure, so the self-test can plant each defect; the build runs it
+ * members, reactions and ranks the instance has, and cards with a `CardUi`, each play landing where it sits by its card's own `canApply`; a card's `sounds`, when it names any, are keys of the instance's `sounds.slots`; and a card's `cue`, when it has one, has words of at most six, and a gesture the engine draws (`CUE_GESTURES`). Pure, so the self-test can plant each defect; the build runs it
  * against the real instance (instances/divided-world/ui/index.test.tsx).
  */
 import type { Instance } from '../../rules/types.ts';
@@ -13,6 +13,7 @@ import { MAP, type ClassMarks, type FrontDoorPost, type InstanceUi } from '../ty
 import type { CardPlay, CardUi } from '../cards/types.ts';
 import { QUADRANTS, type Quadrant } from '../../rules/types.ts';
 import { ACTION_TIPS, TIP_KEYS } from './keys.ts';
+import { CUE_GESTURES } from '../cards/cue-gestures.ts';
 import { wordsProblems } from '../cards/lens-words.ts';
 import { casterMessage, surfaceMost } from '../../rules/cards.ts';
 import { coatsOf, paintedCount } from '../../rules/surface.ts';
@@ -96,11 +97,28 @@ export function instanceUiProblems(ui: Pick<InstanceUi, 'onboarding' | 'copy' | 
   /* The Lens's heading for a card with no live view: a short status, never a sentence (cards/lens-words.ts). */
   for (const card of ui.cards ?? []) {
     for (const sound of card.sounds ?? []) if (!slotKeys.has(sound)) out.push(`the card "${card.key}" names the sound "${sound}", which the instance's sounds do not have`);
+    out.push(...cueProblems(card));
     out.push(...drawnByProblems(card, ui.cards ?? []), ...foldsRowProblems(card), ...coversRowProblems(card), ...redrawsProblems(card, instance.cards?.find((c) => c.key === card.key)), ...drawsEffectProblems(card, instance.cards?.find((c) => c.key === card.key)));
     if (card.status === undefined) out.push(`the card "${card.key}" has no status, so its Lens heading would be a sentence`);
     else for (const words of statusWords(card.status, instance.cards?.find((c) => c.key === card.key)?.stack ?? 1)) out.push(...wordsProblems('status', words).map((p) => `the card "${card.key}": ${p}`));
   }
   out.push(...rowOrderProblems(ui));
+  return out;
+}
+
+/** The most words a cue holds: a call to action, never a sentence (the effect-cues design, section 2). */
+export const CUE_WORDS_MOST = 6;
+
+/** A card's cue (`CardUi.cue`) has words, at most `CUE_WORDS_MOST` of them, and a gesture the engine draws. */
+function cueProblems(card: CardUi): string[] {
+  if (card.cue === undefined) return [];
+  const who = `the card "${card.key}"`;
+  const words: unknown = card.cue.words;
+  const spoken = typeof words === 'string' ? words.split(/\s+/u).filter((w) => w !== '') : [];
+  const out: string[] = [];
+  if (spoken.length === 0) out.push(`${who} has a cue with no words`);
+  else if (spoken.length > CUE_WORDS_MOST) out.push(`${who}'s cue is ${spoken.length} words, over the ${CUE_WORDS_MOST} a cue holds`);
+  if (!(CUE_GESTURES as readonly unknown[]).includes(card.cue.gesture)) out.push(`${who}'s cue names the gesture "${String(card.cue.gesture)}", which the engine does not draw`);
   return out;
 }
 

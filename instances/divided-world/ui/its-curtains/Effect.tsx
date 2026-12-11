@@ -22,7 +22,7 @@ export function ItsCurtainsEffect({ cover, ...props }: EffectProps) {
   return cover ? <CoveredWords cover={cover} {...props} /> : <>{props.children}</>;
 }
 
-function CoveredWords({ cover, show, met, moment, children }: EffectProps & { readonly cover: NonNullable<EffectProps['cover']> }) {
+function CoveredWords({ cover, show, moment, children }: EffectProps & { readonly cover: NonNullable<EffectProps['cover']> }) {
   const { total, shut, open, encore } = cover;
 
   /* The Lens's tab: the reader's state, its one control (the press on the curtain, or Encore), and the way out while shut. */
@@ -38,14 +38,6 @@ function CoveredWords({ cover, show, met, moment, children }: EffectProps & { re
     show(view);
   }, [show, shut, total, open, encore]);
   useEffect(() => () => show(null), [show]);
-
-  /* The reader has met the card when it is first drawn (a moment meets nothing). */
-  const met1 = useRef(false);
-  useEffect(() => {
-    if (moment !== null || met1.current) return;
-    met1.current = true;
-    met();
-  }, [met, moment]);
 
   /* The engine draws the cover over the row; this draws the words alone. */
   return <>{children}</>;

@@ -54,12 +54,12 @@ export const rowZ = (order: readonly string[] | undefined, key: string): number 
  * so every level the row gives is over any such element: a shut cover hides them as it hides the body. An effect keeps its elements under this.
  */
 export const ROW_Z_BASE = 100;
-/** The room between two ranks: an over-ink box, the marks strip over it and the callout over that stand in the three levels under a cover (fold.css). */
+/** The room between two ranks: an over-ink box, the marks strip, with its cue, over it stand in the levels under a cover (fold.css). */
 const ROW_Z_STEP = 4;
 
 /**
  * The level an over-ink box (the ORIGIN box, spin/Origin.tsx) stands at in the row's grid while a fill layer is up (`--kb-over-z`, thread/fold.css): over every layer, and under the cover that is drawn, if one is. Layers are four levels
- * apart, so the three levels under a cover (this one, the marks' above it, the callout's above that) are over every layer ranked inside it and under every layer ranked outside it; with no cover it is over the topmost layer a card unranked in the order could have.
+ * apart, so the levels under a cover (this one, the marks' above it) are over every layer ranked inside it and under every layer ranked outside it; with no cover it is over the topmost layer a card unranked in the order could have.
  */
 export const overInkZ = (order: readonly string[] | undefined, cover: string | undefined): number => (cover === undefined ? rowZ(order, '') + 1 : rowZ(order, cover) - 3);
 

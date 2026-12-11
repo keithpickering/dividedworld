@@ -5,7 +5,7 @@
  * animation plays up to it, so the still frame reduced motion and Motion Off leave is the finished gesture.
  */
 import type { CSSProperties, JSX } from 'react';
-import type { CueGesture } from './Cue.tsx';
+import type { CueGesture } from './cue-gestures.ts';
 
 const WAVE = 'M2.5 13.5q2.125-7 4.25 0t4.25 0 4.25 0 4.25 0';
 const FLY = 'M3.5 5C8 4 12.5 7 14 13';

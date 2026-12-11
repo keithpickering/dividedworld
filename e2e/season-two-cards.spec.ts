@@ -1173,7 +1173,7 @@ test.describe('Present For You, what it holds', () => {
   async function openWrapForm(page: Page, width: number) {
     await page.setViewportSize(width === DESK.width ? DESK : { width, height: 1500 });
     quiet(page);
-    /* The hand and the wardrobe are read when the app starts, so the player holds the box, a card to wrap and a piece of gear from the first frame, with every card met so no callout hangs off a mark. */
+    /* The hand and the wardrobe are read when the app starts, so the player holds the box, a card to wrap and a piece of gear from the first frame, with every card's cue closed so none hangs off a mark. */
     await page.addInitScript((gear) => {
       let demo: unknown;
       Object.defineProperty(globalThis, '__kbDemo', {

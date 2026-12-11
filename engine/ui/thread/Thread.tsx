@@ -33,7 +33,8 @@ import { createPortal } from 'react-dom';
 import { Fragment, useContext, useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactElement } from 'react';
 import { lowerFirst } from '../copy-words.ts';
 import { billPost, drawnOf } from '../cards/billing.ts';
-import { CalloutProvider } from '../cards/Callout.tsx';
+import { CueProvider } from '../cards/Cue.tsx';
+import type { CueMemory } from '../cards/cues.ts';
 import { LensProvider } from '../cards/Lens.tsx';
 import { takeInOrigin } from '../spin/Origin.tsx';
 import { barMoves } from '../cards/discipline.ts';
@@ -525,6 +526,9 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
   const [loadKey, setLoadKey] = useState(0);
   /* The cards whose cue this account closed or followed (cards/cues.ts), as boot brought them. */
   const [cues, setCues] = useState<{ readonly closed: readonly string[]; readonly followed: readonly string[] } | null>(() => boot ? { closed: boot.preferences.cuesClosed, followed: boot.preferences.cuesFollowed } : null);
+  /* The provider's memory is the same object while the read is: a new one is a new read (`CueProvider`). A visitor has none, so no cue is due. */
+  const signedIn = player.session.signedIn;
+  const cueMemory = useMemo<CueMemory | null>(() => (signedIn && cues ? { kind: 'account', closed: cues.closed, followed: cues.followed } : null), [signedIn, cues]);
 
   /* ---------------------------------------------------------------------- reading ---- */
   /* How far the reader has read, as the document says; never lower than what was sent. */
@@ -1202,7 +1206,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
       <p className="kb-crumb"><Link to="/">Index</Link> › {crumbBoard && <><Link to={`/b/${crumbBoard.slug}`}>{crumbBoard.name}</Link> › </>}{summary.title}</p>
       <ActIndex.Provider value={index}>
         <ThreadCtx.Provider value={context}>
-          <CalloutProvider met={player.session.signedIn ? cues?.closed ?? null : null}>
+          <CueProvider memory={cueMemory}>
           <LensProvider admin={admin} onCast={takeCast}>
             <ThreadHead pager={pager('top')} />
             <div className="kb-acts">
@@ -1219,7 +1223,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
               })}
             </div>
           </LensProvider>
-          </CalloutProvider>
+          </CueProvider>
         </ThreadCtx.Provider>
       </ActIndex.Provider>
       {canReply && <SelectionQuote actOf={quotableAt} quote={quoteSelected} />}

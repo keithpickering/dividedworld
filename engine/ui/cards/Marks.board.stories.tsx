@@ -2,8 +2,7 @@
  * The marks on a post, quiet, as stories for the owner (docs/plans/2026-10-31-marks-and-the-lens-plan.md, Task 8; the mockup they
  * are set against is docs/research/2026-10-31-marks-and-the-lens/, whose Lens and takeover stories are the instance's:
  * instances/divided-world/ui/whoops/Lens.board.stories.tsx). Post #41 of the boards fixture, read at the Main board's moment, with
- * its marks: `OnePlay` (the fixture's one play, its card met before so no callout hangs), `Callout` (the same for a reader who has
- * never met the card, so its one-line callout hangs off the mark), `SixKinds` (six kinds of card on one post: four marks and
+ * its marks: `OnePlay` (the fixture's one play, its card's cue closed before so none hangs), `SixKinds` (six kinds of card on one post: four marks and
  * "+2"), and `Armed` (Whoops! armed the way pressing its card in the hand arms it: the dashed ghost mark ends the strip of every post it
  * can land on, #41 and #42 among them), `AsItLanded` (the fixture's play's moment shown in #41's body, from its Lens's As it landed), `EndThisCard` (an admin's Lens, with its End this card), `EndedByAnAdmin` (the same play after an admin ended it), `Spent` (a live mark, an unlit one whose time ran out, an unlit heart and the ghost, side by side) and `SpunFromAPlay` (a thread spun from a takeover card's play on #41, over its Whoops!: the play's moment in the ORIGIN box), `FullPost` (eight drawing effects on #41 with the reader's form open on a drawing card, which says the post is full). No board draws these. Open each at 1440 by 1120, and its `Phone` twin at 390 by 844.
  *
@@ -325,16 +324,13 @@ export default meta;
 type Story = StoryObj<typeof Marked>;
 const phone = { parameters: { moment: '02-phone' } } as const;
 
-/** The fixture's one play: one mark, no callout. */
+/** The fixture's one play: one mark, no cue. */
 export const OnePlay: Story = { args: { kinds: 1, armed: false, quiet: true } };
-/** The same, for a reader who has never met the card: its callout hangs off the mark. */
-export const Callout: Story = { args: { kinds: 1, armed: false, quiet: false } };
 /** Six kinds on #41: the strip draws four and ends in "+2" (two and "+4" on a phone). */
 export const SixKinds: Story = { args: { kinds: 6, armed: false, quiet: true } };
 /** Whoops! armed: #41 and #42 end their strips with a dashed ghost mark, "Play Whoops! on post N". */
 export const Armed: Story = { args: { kinds: 1, armed: true, quiet: true } };
 export const OnePlayPhone: Story = { args: { kinds: 1, armed: false, quiet: true }, ...phone };
-export const CalloutPhone: Story = { args: { kinds: 1, armed: false, quiet: false }, ...phone };
 export const SixKindsPhone: Story = { args: { kinds: 6, armed: false, quiet: true }, ...phone };
 export const ArmedPhone: Story = { args: { kinds: 1, armed: true, quiet: true }, ...phone };
 /** As it landed (docs/plans/2026-11-03-effect-history-plan.md, Task 5): #41's play's moment in its frame and tag, the Lens open beside it. */

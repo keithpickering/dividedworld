@@ -55,7 +55,7 @@ function useSeeded(thread: string | null, post: number): boolean {
     let live = true;
     void storyWork((async () => {
       const fake = api as Fake;
-      /* Every card met, so no callout hangs off a mark. */
+      /* Every card's cue closed, so none hangs off a mark. */
       for (const c of instance.cards) await api.closeCue(c.key);
       const acts = await api.acts(thread, 40, 46);
       const target = acts.find((a) => a.seq === post);
