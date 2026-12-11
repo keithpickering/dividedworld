@@ -11,7 +11,7 @@
  * `solid` draws the face as the kind's solid fill with no filter (`data-kb-solid`, base.css), for a pane that stands over something that is not air: its edge and its
  * cut are a pane's, and its text is judged by the guards on the kind's `solidWorst`.
  *
- * It registers with the light (light.ts) for its life, so every pane is live: a glass page's, an overlay's, a float's and the hand's
+ * It registers with the light (light.ts) for its life unless it says `live={false}` (the hand's drawer is one only while the hand is open, and on the Phone board's sheet), so every pane is live: a glass page's, an overlay's, a float's and the hand's
  * drawer's. The light writes the pane's own `--kb-light-x` and `--kb-light-y`, never the root's; where there is no light (touch, reduced
  * motion, the pointer out of the window) the styles' resting place stands.
  */
@@ -28,9 +28,11 @@ type PaneProps<T extends ElementType> = {
   readonly cut?: PaneCut;
   /** The face is the kind's solid fill with no backdrop filter, for a pane that stands over something that is not air (base.css). */
   readonly solid?: boolean;
-} & Omit<ComponentPropsWithRef<T>, 'as' | 'kind' | 'cut' | 'solid'>;
+  /** Whether the pane is a receiver of the light (default: yes). A pane that is not drawn, or not open, says `live={false}` and is written nothing. */
+  readonly live?: boolean;
+} & Omit<ComponentPropsWithRef<T>, 'as' | 'kind' | 'cut' | 'solid' | 'live'>;
 
-export function Pane<T extends ElementType = 'div'>({ as, kind = 'pane', cut = 'panel', solid = false, className, children, ref: theirs, ...rest }: PaneProps<T>) {
+export function Pane<T extends ElementType = 'div'>({ as, kind = 'pane', cut = 'panel', solid = false, live = true, className, children, ref: theirs, ...rest }: PaneProps<T>) {
   const Tag: ElementType = as ?? 'div';
   const [own, setOwn] = useState<Element | null>(null);
   /* The caller's ref (a ref object or a callback, which may return a cleanup, as in React 19) and the pane's own node, one node. */
@@ -44,7 +46,7 @@ export function Pane<T extends ElementType = 'div'>({ as, kind = 'pane', cut = '
     if (t) (t as { current: Element | null }).current = node;
     return () => { setOwn(null); if (t) (t as { current: Element | null }).current = null; };
   }, [theirs]);
-  useLight(own);
+  useLight(live ? own : null);
   return (
     <Tag {...rest} ref={ref} className={className ? `kb-glass-pane ${className}` : 'kb-glass-pane'} data-kb-pane={kind} data-kb-cut={cut} data-kb-solid={solid ? '' : undefined}>
       <span className="kb-glass-pane-face" aria-hidden="true" />

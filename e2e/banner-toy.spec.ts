@@ -47,12 +47,13 @@ for (const [name, size] of [['desk', { width: 1440, height: 900 }], ['phone', { 
       await expect.poll(async () => Math.abs((await box(page)).x - before.x), { timeout: 3000 }).toBeGreaterThan(32);
     });
 
-    test('Tab from what comes before it in the banner (the search, where it shows) reaches the mushroom, and Enter on it sets it walking, so a keyboard finds it too', async ({ page }) => {
+    test('Tab from the last control before it (the banner\'s search where it shows, else the toolbar\'s) reaches the mushroom, and Enter on it sets it walking, so a keyboard finds it too', async ({ page }) => {
       await fanSite(page, size);
-      /* The last control drawn before the toy: the search box's button on a desk; on a phone, where the search is not drawn, the logo. */
+      /* The last control drawn before the toy: the search box's button on a desk; on a phone, where the search is not drawn and the index's name is
+         text (Frame.tsx), the last of the toolbar's above the banner. */
       await page.locator('.kb-banner').evaluate((banner) => {
         const toy = banner.querySelector('.kb-banner-toy')!;
-        const all = [...banner.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])')];
+        const all = [...document.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])')];
         all.filter((e) => e.checkVisibility() && (e.compareDocumentPosition(toy) & Node.DOCUMENT_POSITION_FOLLOWING) && !toy.contains(e)).at(-1)!.focus();
       });
       await page.keyboard.press('Tab');

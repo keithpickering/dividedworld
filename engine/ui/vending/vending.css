@@ -90,7 +90,6 @@
   line-height: var(--kb-glass-leading-solid);
   letter-spacing: var(--kb-glass-tracking-hair);
   color: var(--kb-glass-ready);
-  text-shadow: 0 0 30px color-mix(in srgb, var(--kb-glass-ready) 35%, transparent);
 }
 
 /* The phone's title is the display role's phone size under the column's width alone: the cap above is Main's. */
@@ -98,13 +97,11 @@
   font-size: min(var(--kb-glass-type-display-size), 24.4cqw);
 }
 
-.kb-vending-wallet {
-  --kb-cut: var(--kb-glass-chamfer-3);
-  background: color-mix(in srgb, var(--kb-glass-ready) 50%, transparent);
-}
-
-.kb-vending-wallet::after {
-  background: var(--kb-glass-panel-soft);
+/* The wallet is a Pane (Vending.tsx): the pane's edge, face and cut are the glass's, and what stands in it stands in `.kb-vending-wallet-in`. Its edge is the ready gold (it was the ready mix at 50%, the nearest strength step is the strong one). */
+.kb-vending-wallet.kb-glass-pane {
+  --kb-edge-hi: color-mix(in srgb, var(--kb-glass-ready) var(--kb-glass-strength-strong), transparent);
+  --kb-edge-lo: var(--kb-edge-hi);
+  --kb-edge-warm: var(--kb-edge-hi);
 }
 
 .kb-vending-wallet-in {
@@ -163,28 +160,22 @@
 }
 
 /*
- * Your hand is the HUD's Hand button as the board draws it (frame.css): the salty piece, skewed, its words upright, the count in
- * the ink's fill, 170px by 3.25rem.
+ * Your hand is a Salty primary GlassButton as a link (Vending.tsx): a spend stays filled, and the glass's parts draw its fill, its ink and its light (parts.css), so this
+ * rule gives its size and its two blocks and nothing of its color: the word in the display face and the count in a chip of the ink, 170px by 3.25rem.
  */
-.kb-vending-hand {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+.kb-vending-hand.kb-glass-button {
   align-self: flex-start;
-  gap: var(--kb-glass-space-s);
   min-width: 170px;
   min-height: 3.25rem;
   padding: 0 var(--kb-glass-space-l);
   white-space: nowrap;
-  text-decoration: none;
-  background: var(--kb-glass-salty);
-  color: var(--kb-glass-ink-salty);
-  box-shadow: 0 0 24px color-mix(in srgb, var(--kb-glass-salty) 60%, transparent);
 }
 
-.kb-vending-hand:hover {
-  filter: brightness(1.18);
-  box-shadow: 0 0 32px color-mix(in srgb, var(--kb-glass-salty) 80%, transparent);
+.kb-vending-hand .kb-glass-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--kb-glass-space-s);
 }
 
 .kb-vending-hand-word {
@@ -255,16 +246,6 @@
   min-height: 632px;
 }
 
-.kb-vending-sheen {
-  position: absolute;
-  left: 30px;
-  top: -10px;
-  bottom: -10px;
-  width: 60px;
-  transform: skewX(var(--kb-glass-skew-tag));
-  pointer-events: none;
-}
-
 .kb-vending-slots {
   padding: var(--kb-glass-space-m);
   display: grid;
@@ -279,11 +260,16 @@
  * layout check reads as the browser lays it out, where a transform would leave its type size and its box at two scales;
  * Firefox has supported `zoom` since 126, May 2024, and the project names no older floor), so its name is as the full
  * card lays it out and never cut or tagged over its art. The shelf edge, where a real machine prices its rows, holds the
- * code and price and the info control. The two are siblings, since a button holds no button.
+ * code and price. The glass lights a thing with art by its name plate (the glass language design, section 8), so the slot's button holds the card's art and the
+ * shelf, and the code and price plate on it is the lit element: the button is its lit host, which lights it under the keys and a press, and `.kb-vending-slot-hit`
+ * is the plate's reach over the slot, so a pointer anywhere on the slot is a pointer on the plate. The info control is the slot's sibling (a button holds no button),
+ * drawn over the shelf's right end where the shelf holds a gap its own size.
  */
 .kb-vending-cell {
   --kb-slot-scale: 0.58;
   --kb-slot-face: 80px;
+  --kb-card-color: var(--kb-glass-ready);
+  position: relative;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -291,36 +277,80 @@
 
 .kb-vending-slot {
   position: relative;
-  flex: 1 1 var(--kb-slot-face);
+  flex: 1 1 auto;
   min-height: 0;
   display: flex;
-  justify-content: center;
-  align-items: flex-start;
-  padding: var(--kb-glass-space-3xs) 0 0;
+  flex-direction: column;
+  align-items: stretch;
+  /* The picked frame is drawn on the slot's edge (2px, the space step's smallest), so what stands in it stands one frame in. */
+  padding: 0 var(--kb-glass-space-3xs);
   margin: 0;
   border: 0;
   background: transparent;
   color: var(--kb-glass-text-hi);
   font: inherit;
+  /* The plate's reach stops at the slot's edge, and so does the lit bloom: it is clipped there. */
+  overflow: hidden;
 }
 
 button.kb-vending-slot {
   cursor: pointer;
 }
 
-.kb-vending-slot > .kb-postcard {
+/* A sealed place holds only its drawn blank, in a row. */
+.kb-vending-slot--sealed {
+  flex-direction: row;
+  justify-content: center;
+  align-items: flex-start;
+  padding: var(--kb-glass-space-3xs) 0 0;
+}
+
+.kb-vending-slot-art {
+  box-sizing: border-box;
+  flex: 1 1 var(--kb-slot-face);
+  min-height: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: var(--kb-glass-space-3xs) 0 0;
+}
+
+.kb-vending-slot-art > .kb-postcard {
   flex: 0 0 auto;
   zoom: var(--kb-slot-scale);
 }
 
+/* The picked slot is a frame in its card's color; the instance draws its own glow on it (instances/divided-world/ui/vending/vending.css). */
+.kb-vending-slot[aria-pressed='true']::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: var(--kb-glass-line-frame) solid var(--kb-card-color);
+  pointer-events: none;
+}
+
 .kb-vending-shelf {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   row-gap: var(--kb-glass-space-3xs);
   align-items: center;
   justify-content: space-between;
   gap: var(--kb-glass-space-xs);
   padding-top: var(--kb-glass-space-3xs);
+}
+
+/* The gap where the info control stands (it is drawn over the shelf's end): the control's own size, so the shelf wraps and grows as it did when the control was in it. */
+.kb-vending-about-gap {
+  --kb-control-height: var(--kb-glass-control-s-height);
+  flex: 0 0 auto;
+  margin-left: auto;
+  width: var(--kb-control-height);
+  height: var(--kb-control-height);
+}
+
+:where(:root[data-kb-layout='phone']) .kb-vending-about-gap {
+  --kb-control-height: var(--kb-glass-control-s-height-phone);
 }
 
 /* The code and price are what a player reads, so they follow the text size; the shelf wraps and its row grows. A reader gets them from the slot's own name ("Buy Whoops!, 1.00 orb, ..."). */
@@ -331,6 +361,18 @@ button.kb-vending-slot {
   letter-spacing: var(--kb-glass-tracking-hair);
   text-transform: uppercase;
   white-space: nowrap;
+  /* The plate's ink: its card's own at rest; lit, the lit ink (the instance prints the plate in `--kb-card-ink`, which wins over the lit state's color by its selector). */
+  --kb-card-ink: var(--kb-glass-lit-ink, var(--kb-slot-ink));
+}
+
+/* The plate stands above the card's own layers (postcard.css stacks them up to 3), so its reach is the pointer's first answer over the card's own plate and badges. */
+.kb-vending-slot-code {
+  z-index: 4;
+}
+
+.kb-vending-slot-hit {
+  position: absolute;
+  inset: -999px;
 }
 
 .kb-vending-sealed {
@@ -394,9 +436,10 @@ button.kb-vending-slot {
 }
 
 /*
- * Buy is a GlassButton, so it can be busy (aria-busy, a spinner, a press ignored) while the purchase is out, and it keeps the machine's own
- * look: the chamfered, unskewed slab on the board, not the glass button's skewed outline. Each rule below takes back what
- * `.kb-glass-button` (glass/parts.css) sets, with the selectors that beat its kinds, its hover and its disabled look.
+ * Buy is a Salty primary GlassButton (Vending.tsx), so it can be busy (aria-busy, a spinner, a press ignored) while the purchase is out, and the glass's parts draw its
+ * fill, its ink, its disabled look and its light. This keeps the machine's own shape: the chamfered, unskewed slab on the board, not the glass button's skewed outline.
+ * The cut is a clip-path that reaches 100px past the slab on the three sides it is not cut on, so the light's bloom (the lit control's, drawn past its box) is not
+ * clipped with it; the chamfer's line is the corner's alone.
  */
 .kb-vending-buy.kb-glass-button[data-kb-kind] {
   display: block;
@@ -404,30 +447,12 @@ button.kb-vending-slot {
   min-height: 76px;
   max-width: none;
   padding: var(--kb-glass-space-xs) 0;
-  border: 0;
   font: inherit;
   letter-spacing: normal;
   text-transform: none;
-  cursor: pointer;
   text-align: center;
-  background: var(--kb-glass-salty);
-  color: var(--kb-glass-ink-salty);
-  box-shadow: 0 0 26px color-mix(in srgb, var(--kb-glass-salty) 70%, transparent);
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%);
+  clip-path: polygon(-100px -100px, calc(100% + 100px) -100px, calc(100% + 100px) calc(100% - 116px), calc(100% - 116px) calc(100% + 100px), -100px calc(100% + 100px));
   transform: none;
-}
-
-/* Lit, in Salty's own colors: the slab brightens and its glow widens (the glass parts skip it, `data-kb-own-face`; glass/parts.css). */
-.kb-vending-buy.kb-glass-button[data-kb-kind]:is(:focus-visible, :active):not(:disabled, [aria-busy='true']) {
-  background: color-mix(in srgb, var(--kb-glass-salty) 80%, var(--kb-glass-text-hi));
-  box-shadow: 0 0 40px color-mix(in srgb, var(--kb-glass-salty) 90%, transparent);
-}
-
-@media (hover: hover) {
-  .kb-vending-buy.kb-glass-button[data-kb-kind]:hover:not(:disabled, [aria-busy='true']) {
-    background: color-mix(in srgb, var(--kb-glass-salty) 80%, var(--kb-glass-text-hi));
-    box-shadow: 0 0 40px color-mix(in srgb, var(--kb-glass-salty) 90%, transparent);
-  }
 }
 
 .kb-vending-buy.kb-glass-button[aria-busy='true'] { cursor: progress; }
@@ -442,14 +467,6 @@ button.kb-vending-slot {
 .kb-glass .kb-vending-buy:focus-visible {
   outline-color: var(--kb-glass-ink-salty);
   outline-offset: -7px;
-}
-
-.kb-vending-buy.kb-glass-button[data-kb-kind]:disabled {
-  cursor: default;
-  background: var(--kb-glass-field);
-  color: var(--kb-glass-text-2);
-  box-shadow: none;
-  border: 0;
 }
 
 .kb-vending-buy-word {
@@ -519,7 +536,11 @@ button.kb-vending-slot {
 
 /* The info control: an icon GlassButton, as wide as it is tall, outlined in its card's color. */
 .kb-vending-about.kb-glass-button {
-  flex: 0 0 auto;
+  position: absolute;
+  right: var(--kb-glass-space-3xs);
+  bottom: 0;
+  /* Over the slot's plate and its reach (z-index 4, above). */
+  z-index: 5;
   min-width: 0;
   padding-inline: 0;
   width: var(--kb-control-height);
@@ -606,7 +627,7 @@ button.kb-vending-slot {
   content: '';
   position: absolute;
   inset: 0;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--kb-card-color) 50%, transparent);
+  box-shadow: inset 0 0 0 var(--kb-glass-line-edge) var(--kb-card-color);
   pointer-events: none;
 }
 
@@ -711,7 +732,6 @@ button.kb-vending-slot {
   --kb-slot-face: 108px;
 }
 
-:where(:root[data-kb-layout='phone']) .kb-vending-sheen,
 :where(:root[data-kb-layout='phone']) .kb-vending-aura-in {
   display: none;
 }
@@ -731,22 +751,16 @@ button.kb-vending-slot {
 }
 
 
-/* A slot answers a pointer with a wash of the neon behind its card; the selected one lights further (e2e/glass-hover.spec.ts). */
-button.kb-vending-slot:not([aria-disabled='true']):hover {
-  background: color-mix(in srgb, var(--kb-glass-neon) 14%, transparent);
-}
-
-
 /* ---- packs, sold out slots and the Boss's moves (the booster packs plan, Task 5; boards 01 and 04 in docs/research/2026-11-07-booster-packs/) ---- */
 
 /* A pack in a slot is drawn at the card's 86 by 129 and zoomed with it. */
-.kb-vending-slot > .kb-pack {
+.kb-vending-slot-art > .kb-pack {
   flex: 0 0 auto;
   zoom: var(--kb-slot-scale);
 }
 
 /* A slot that is sold out is greyed, its code says so, and a stripe says why; it takes no pointer's wash and cannot be picked. */
-.kb-vending-cell[data-kb-sold] .kb-vending-slot > :is(.kb-postcard, .kb-pack) {
+.kb-vending-cell[data-kb-sold] .kb-vending-slot-art > :is(.kb-postcard, .kb-pack) {
   filter: grayscale(1) brightness(0.45);
 }
 
@@ -776,8 +790,22 @@ button.kb-vending-slot[aria-disabled='true'] {
 }
 
 /* A price the Boss moved: the admin's price struck through beside the new one. */
-.kb-vending-slot-code s {
+.kb-vending-slot-was,
+.kb-vending-slot-now {
+  white-space: nowrap;
+}
+
+.kb-vending-slot-was::before,
+.kb-vending-slot-now::before {
+  content: attr(data-kb-text);
+}
+
+.kb-vending-slot-was {
   opacity: 0.7;
+}
+
+.kb-vending-slot-now {
+  margin-inline-start: 0.25em;
 }
 
 /* Before the first look has answered the places are held, empty: nothing is said of what is in them. */
@@ -802,10 +830,8 @@ button.kb-vending-slot[aria-disabled='true'] {
 
 /* "In this pack": five small backs, all the same, and the line about opening. */
 .kb-vending-inpack {
+  /* A solid Pane (Vending.tsx): its words stand on a solid face over the machine's body, as the contrast guard wants a line of words backed. */
   padding: var(--kb-glass-space-m);
-  border: 1px solid color-mix(in srgb, var(--kb-glass-pale) 35%, transparent);
-  /* A solid panel under its words, over the machine's body, as the contrast guard wants a line of words backed. */
-  background: var(--kb-glass-panel-strong);
 }
 
 .kb-vending-inpack-head {
@@ -873,12 +899,12 @@ button.kb-vending-slot[aria-disabled='true'] {
   letter-spacing: var(--kb-glass-tracking-wide);
   text-transform: uppercase;
   color: var(--kb-glass-neon-text);
-  border-bottom: 1px solid color-mix(in srgb, var(--kb-glass-pale) 40%, transparent);
+  border-bottom: var(--kb-glass-line-edge) solid var(--kb-glass-edge-hi);
 }
 
 .kb-vending-odds td {
   padding: var(--kb-glass-space-xs) 0;
-  border-bottom: 1px solid color-mix(in srgb, var(--kb-glass-text) 14%, transparent);
+  border-bottom: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
 }
 
 .kb-vending-odds td:last-child {
@@ -896,7 +922,7 @@ button.kb-vending-slot[aria-disabled='true'] {
 
 .kb-vending-contents li {
   padding: var(--kb-glass-space-xs) 0;
-  border-bottom: 1px solid color-mix(in srgb, var(--kb-glass-text) 14%, transparent);
+  border-bottom: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
 }
 
 .kb-vending-odds-who {
@@ -915,7 +941,7 @@ button.kb-vending-slot[aria-disabled='true'] {
 
 .kb-vending-moves {
   padding-top: var(--kb-glass-space-l);
-  border-top: 1px solid color-mix(in srgb, var(--kb-glass-text) 22%, transparent);
+  border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
 }
 
 .kb-vending-moves-head {

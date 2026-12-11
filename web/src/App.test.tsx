@@ -11,6 +11,7 @@ import { startLoad } from '../../engine/ui/log/Settlement.tsx';
 import { seedDemo } from './demo.ts';
 import { seedMoves } from '../../engine/ui/board/move-world.ts';
 import { fallbackSettings } from './data/settings.ts';
+import { SPLASH_KEY, SPLASH_TOKENS } from '../../engine/ui/frame/splash/stored.ts';
 import { light } from '../../engine/ui/shine/light.ts';
 import { resetTilt, tiltState } from '../../engine/ui/shine/tilt.ts';
 
@@ -581,7 +582,11 @@ describe('the welcome', () => {
     expect(window.location.pathname).not.toBe('/welcome');
     /* It has decided for this account; going to another board page asks nothing and sends nobody. */
     const asked = vi.spyOn(fake, 'preferences');
-    await userEvent.click(within(screen.getByRole('banner')).getAllByRole('link')[0]!);
+    /* At / the logo is text (Frame.tsx), so the move is a board's link in the boards bar. */
+    const nav = screen.getByRole('navigation', { name: 'Main' });
+    await waitFor(() => expect(within(nav).getAllByRole('link').some((a) => a.getAttribute('href')?.startsWith('/b/'))).toBe(true));
+    await userEvent.click(within(nav).getAllByRole('link').find((a) => a.getAttribute('href')?.startsWith('/b/'))!);
+    await waitFor(() => expect(window.location.pathname).toMatch(/^\/b\//));
     await screen.findByRole('region', { name: 'Game HUD' });
     await flush();
     expect(asked).not.toHaveBeenCalled();
@@ -1189,5 +1194,93 @@ describe('what a load leaves of the device\'s board flag and recent pages', () =
     await settle();
     expect(localStorage.getItem('kb-splash-board')).toBeNull();
     expect(localStorage.getItem('kb-recent')).toContain('/b/general');
+  });
+});
+
+/*
+ * The address's look is for a signed-out visitor alone (docs/plans/2026-12-11-address-theme-design.md section 1), and the account
+ * wins: signed in, a move between addresses applies nothing, so the account's look never flickers to the device's and back.
+ */
+describe('the appearance across moves', () => {
+  test('a signed-in player moving between addresses has nothing applied to the root or the theme link', async () => {
+    const fake = createFake({ instance, settings: fallbackSettings });
+    seedDemo(fake);
+    await fake.setPreferences({ theme: 'hot-rod' });
+    window.history.pushState(null, '', '/?theme=midnight');
+    render(<App api={fake} />);
+    const hud = await screen.findByRole('region', { name: 'Game HUD' });
+    await waitFor(() => expect(document.documentElement.getAttribute('data-kb-theme')).toBe('hot-rod'));
+    const menu = await within(hud).findByRole('button', { name: /Menu/u });
+    const writes: string[] = [];
+    const watch = new MutationObserver((records) => {
+      for (const r of records) {
+        if (r.type === 'attributes' && (r.target === document.documentElement || (r.target as Element).id === 'kb-theme')) writes.push(`attribute:${r.attributeName}`);
+        if (r.type === 'childList') for (const n of [...r.addedNodes, ...r.removedNodes]) if ((n as Element).id === 'kb-theme') writes.push('theme link');
+      }
+    });
+    watch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-kb-theme', 'data-kb-mode', 'data-kb-motion'] });
+    watch.observe(document.head, { childList: true, subtree: true, attributes: true, attributeFilter: ['href'] });
+    await userEvent.click(menu);
+    await screen.findByRole('navigation', { name: 'Menu' });
+    act(() => { window.history.back(); window.dispatchEvent(new PopStateEvent('popstate')); });
+    await waitFor(() => expect(window.location.search).toBe('?theme=midnight'));
+    await new Promise((done) => { setTimeout(done, 50); });
+    watch.disconnect();
+    expect(writes).toEqual([]);
+    expect(document.documentElement.getAttribute('data-kb-theme')).toBe('hot-rod');
+  });
+
+  test('a signed-in player opening a themed address never wears its look, not even for a moment', async () => {
+    const fake = createFake({ instance, settings: fallbackSettings });
+    seedDemo(fake);
+    await fake.setPreferences({ theme: 'hot-rod' });
+    window.history.pushState(null, '', '/?theme=midnight');
+    const seen: (string | null)[] = [];
+    /* Each record's old value is the value the one before it set, so a look put on and taken off within one effect is still seen. */
+    const watch = new MutationObserver((records) => { for (const r of records) seen.push(r.oldValue); });
+    watch.observe(document.documentElement, { attributes: true, attributeOldValue: true, attributeFilter: ['data-kb-theme'] });
+    render(<App api={fake} />);
+    await waitFor(() => expect(document.documentElement.getAttribute('data-kb-theme')).toBe('hot-rod'));
+    for (const r of watch.takeRecords()) seen.push(r.oldValue);
+    watch.disconnect();
+    expect(seen).not.toContain('midnight');
+  });
+
+  describe('the splash memory', () => {
+    /* jsdom resolves no theme's tokens, so they are put on the root by hand, as the theme's sheet would, for the splash to have colors to keep. */
+    const root = document.documentElement;
+    const colors = ['#101010', '#fafafa', '#202020', '#303030', '#404040', '#505050', '#606060', '#707070'];
+    beforeEach(() => {
+      SPLASH_TOKENS.forEach((t, i) => root.style.setProperty(t, colors[i]!));
+      root.style.setProperty('--kb-titlebar-default-from', '#000080');
+      root.style.setProperty('--kb-titlebar-default-to', '#1084d0');
+    });
+    afterEach(() => {
+      SPLASH_TOKENS.forEach((t) => root.style.removeProperty(t));
+      root.style.removeProperty('--kb-titlebar-default-from');
+      root.style.removeProperty('--kb-titlebar-default-to');
+    });
+    const loaded = () => { act(() => { document.querySelector('link#kb-theme')!.dispatchEvent(new Event('load')); }); };
+    test('a signed-out visitor at a plain address has the device look remembered once its sheet loads', async () => {
+      render(<App api={createFake({ instance, settings: fallbackSettings })} />);
+      await screen.findByRole('link', { name: 'Sign in' });
+      loaded();
+      expect(localStorage.getItem(SPLASH_KEY)).not.toBeNull();
+    });
+    test('a signed-out visitor at a themed address has nothing remembered, so the next plain visit loads in the house colors', async () => {
+      window.history.pushState(null, '', '/?theme=midnight');
+      render(<App api={createFake({ instance, settings: fallbackSettings })} />);
+      await waitFor(() => expect(root.getAttribute('data-kb-theme')).toBe('midnight'));
+      loaded();
+      expect(localStorage.getItem(SPLASH_KEY)).toBeNull();
+    });
+  });
+
+  test('a signed-out visitor who moves to an address that names nothing is back on the device look', async () => {
+    window.history.pushState(null, '', '/?theme=midnight');
+    render(<App api={createFake({ instance, settings: fallbackSettings })} />);
+    await waitFor(() => expect(document.documentElement.getAttribute('data-kb-theme')).toBe('midnight'));
+    await userEvent.click(await screen.findByRole('link', { name: 'Sign in' }));
+    await waitFor(() => expect(document.documentElement.getAttribute('data-kb-theme')).toBe('house'));
   });
 });

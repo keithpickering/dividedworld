@@ -239,11 +239,6 @@ test.describe('a touch screen', () => {
  */
 const OWN_FACE: readonly { name: string; open: (page: Page) => Promise<void>; control: string }[] = [
   {
-    name: 'the Vending Machine\'s Buy',
-    open: async (page) => { await page.goto('/?fixture=boards&moment=07-vending'); await page.getByRole('button', { name: 'Buy Whoops!, 1.00 orb, common Move' }).click({ timeout: 10_000 }); },
-    control: '.kb-vending-buy',
-  },
-  {
     name: 'the play form\'s Play',
     open: async (page) => {
       await page.goto('/?fixture=boards&moment=05-cards');
@@ -284,3 +279,83 @@ for (const c of OWN_FACE) {
     expect(`${lit.color}|${lit.shadow}`, 'it still answers the pointer, in its own colors').not.toBe(`${rest.color}|${rest.shadow}`);
   });
 }
+
+/*
+ * The Vending Machine (the glass screens plan, Task 9): Buy is a Salty primary, filled at rest (a spend stays filled), and lit it takes the light's shine in Salty and the
+ * Salty bloom, not the neon; a stocked slot lights its code and price plate, under the pointer anywhere on the slot and under the keys.
+ */
+async function openMachine(page: Page) {
+  await page.goto('/?fixture=boards&moment=07-vending');
+  await page.getByRole('button', { name: 'Buy Whoops!, 1.00 orb, common Move' }).click({ timeout: 10_000 });
+  await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
+}
+
+test('hovering the Vending Machine\'s Buy lights it in Salty, not the neon', async ({ page }) => {
+  await openMachine(page);
+  const buy = page.locator('.kb-vending-buy');
+  await expect(buy).toBeEnabled({ timeout: 15_000 });
+  await unhovered(page);
+  const read = () => buy.evaluate((el) => ({ fill: getComputedStyle(el, '::before').backgroundImage, bloom: getComputedStyle(el, '::after').backgroundColor, ink: getComputedStyle(el).color, background: getComputedStyle(el).backgroundColor }));
+  const rest = await read();
+  expect(rest.background, 'a spend is filled at rest').not.toMatch(/rgba\(0, 0, 0, 0\)/u);
+  const box = (await buy.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const lit = await read();
+  expect(lit.fill).not.toBe(rest.fill);
+  expect(lit.fill).not.toBe('none');
+  const salty = await page.evaluate(() => { const probe = document.createElement('span'); probe.style.color = 'var(--kb-glass-lit-salty-hi)'; document.body.append(probe); const c = getComputedStyle(probe).color; probe.remove(); return c; });
+  expect(lit.fill, 'the fill is Salty\'s').toContain(salty);
+});
+
+test('a Vending Machine slot lights its code and price plate under the pointer anywhere on it and under the keys', async ({ page }) => {
+  await openMachine(page);
+  const slot = page.locator('button.kb-vending-slot').first();
+  const plate = slot.locator('.kb-vending-slot-code');
+  await unhovered(page);
+  const read = () => plate.evaluate((el) => getComputedStyle(el, '::before').backgroundImage);
+  expect(await read(), 'the plate is not lit at rest').toBe('none');
+  const box = (await slot.boundingBox())!;
+  /* On the slot's art, well above the plate. */
+  await page.mouse.move(box.x + box.width / 2, box.y + 10);
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  expect(await read(), 'a pointer on the slot lights the plate').not.toBe('none');
+  await unhovered(page);
+  expect(await read()).toBe('none');
+  await slot.focus();
+  await page.keyboard.press('Shift');
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  expect(await read(), 'a key focus on the slot lights the plate').not.toBe('none');
+});
+
+test('a lit Vending Machine plate keeps its words and its width under the pointer, the keys and a press', async ({ page }) => {
+  await openMachine(page);
+  const slot = page.locator('button.kb-vending-slot').first();
+  const plate = slot.locator('.kb-vending-slot-code');
+  await unhovered(page);
+  /* What a sighted reader sees on the plate: its own and its descendants' text and the content their pseudo-elements write, outside the lit fill (a lit ::before is the fill, whose content is empty). */
+  const read = () => plate.evaluate((el) => {
+    const words = (n: Element): string => `${getComputedStyle(n, '::before').content.replace(/^"|"$|^none$|^normal$/gu, '')}${[...n.childNodes].map((c) => (c.nodeType === 3 ? c.textContent : c instanceof Element ? words(c) : '')).join('')}${getComputedStyle(n, '::after').content.replace(/^"|"$|^none$|^normal$/gu, '')}`;
+    const text = words(el);
+    return { text: text.trim(), width: Math.round(el.getBoundingClientRect().width) };
+  });
+  const frames = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const rest = await read();
+  expect(rest.text, 'the plate says its code and price at rest').toMatch(/^A1 · \d+\.\d\d$/u);
+  const box = (await slot.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + 10);
+  await frames();
+  expect(await read(), 'hovered').toEqual(rest);
+  await unhovered(page);
+  await slot.focus();
+  await page.keyboard.press('Shift');
+  await frames();
+  expect(await read(), 'key-focused').toEqual(rest);
+  await unhovered(page);
+  await slot.focus();
+  await page.mouse.move(box.x + box.width / 2, box.y + 10);
+  await page.mouse.down();
+  await frames();
+  expect(await read(), 'pressed').toEqual(rest);
+  await page.mouse.up();
+});

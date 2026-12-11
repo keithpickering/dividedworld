@@ -1,0 +1,13 @@
+diff --git a/engine/ui/cards/types.ts b/engine/ui/cards/types.ts
+index 25221a13..4d770072 100644
+--- a/engine/ui/cards/types.ts
++++ b/engine/ui/cards/types.ts
+@@ -623,6 +623,8 @@ export interface CardUi {
+   readonly Compose?: ComponentType<ComposeProps>;
+   /** One short line the Lens gives a reader who has not yet met the card's effect: the first-meet line. */
+   readonly hint?: string;
++  /** STUB (effect cues, Task 5): the cue a mark of this card carries: a few words and the gesture drawn beside them. */
++  readonly cue?: { readonly words: string; readonly gesture: string };
+   /**
+    * The status a card with no live view of its own shows as the Lens's heading (`CardView.state`), in place of `summary`: a short
+    * status of at most 6 words, never a sentence ("Sparkling every post by that character"). A card whose status depends on how many of

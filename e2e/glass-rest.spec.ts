@@ -20,20 +20,13 @@ test.use({ bypassCSP: true, reducedMotion: 'reduce', deviceScaleFactor: 1 });
 const REST_PENDING: ReadonlySet<string> = new Set<string>([
   'Strategy Guide',
   'Welcome',
-  'The Vending Machine',
-  'The hand, open',
-  'Settings',
-  'The hand, with a card armed',
-  'Settings › The board',
-  "The HUD, on the Main board's moment",
+  /* The HUD's own parts are converted (Task 8); what still blurs on this screen is the developer persona's picture, `.kb-updates-ava` (engine/ui/updates/persona.css), which Task 6 converts. */
   'The HUD, signed out',
-  'The HUD, with a wallet past its cap',
-  'The React picker, from a post',
-  "The Vending Machine's card info, from a slot",
+  'Settings',
+  'Settings › The board',
   "Stick Around's view, taking the reader over on the Hold board's moment",
   "The play form, on the Cards board's moment",
   "The settlement's summary, on the Settlement board's moment",
-  'The machine with a Booster picked, in its story',
   'The Lens with five kinds, its tabs one row that scrolls, in its story',
   'The Lens on Whoops!, Who unfolded, in its story',
   'The Lens on Stick Around, Who unfolded, in its story',
@@ -48,6 +41,13 @@ const LIGHT = '.kb-glass-pane-face, .kb-smoke-calm, .kb-glass-seam-bloom, .kb-gl
 const OBJECTS = '[data-kb-art], .kb-postcard, .kb-pack, .kb-opening, .kb-orb, .kb-orbs, .kb-mark, .kb-ban-stamp';
 /** The glass's own roots, as e2e/glass-hover.spec.ts reads them: a glass page, an overlay, a float, the HUD and the hand's drawer. The board behind an overlay is the board's world and is not read. */
 const GLASS = '.kb-glass, .kb-glass-overlay, .kb-float, .kb-hud, .kb-hand-drawer';
+/**
+ * The machine's own drawing that stands on a part which is also a screen's structure (docs/plans/2026-12-03-glass-screens-plan.md, Task 9): the glass of its front, its price
+ * display, its tray and each slot's pressed glow are the instance's drawing (instances/divided-world/ui/vending/vending.css), and the engine cannot mark them `data-kb-art`,
+ * since a slot's button, the info control and the unread machine's Try again stand in them. Each is exempt as itself and nothing inside it is: the controls and the words
+ * in the machine are read as any glass is.
+ */
+const DRAWN_BY_THE_INSTANCE = '.kb-vending-front, .kb-vending-lcd, .kb-vending-tray, .kb-vending-slot';
 /** A button, a link, a tab, a radio's face, a summary. */
 const CONTROLS = 'button, a[href], [role="tab"], [role="button"], summary, .kb-glass-tab, .kb-glass-button, label:has(> input[type="radio"])';
 
@@ -58,7 +58,7 @@ async function gather(page: Page): Promise<RestFact[]> {
   await page.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur(); });
   await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; }' });
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-  return page.evaluate(([light, objects, controls, glass]) => {
+  return page.evaluate(([light, objects, controls, glass, drawn]) => {
     const probe = (name: string) => {
       const el = document.createElement('span');
       el.style.color = `var(${name})`;
@@ -73,7 +73,7 @@ async function gather(page: Page): Promise<RestFact[]> {
       if (el.closest(glass) === null) continue;
       const control = el.matches(controls);
       const controlPane = el.matches('.kb-glass-button, .kb-glass-tab, [data-kb-pane]');
-      const exempt = el.matches(light) || el.closest(objects) !== null;
+      const exempt = el.matches(light) || el.matches(drawn) || el.closest(objects) !== null;
       const reading = `${el.localName}${el.className && typeof el.className === 'string' ? `.${el.className.trim().split(/\s+/u).join('.')}` : ''}`;
       const words = (el.textContent ?? '').trim().replace(/\s+/gu, ' ').slice(0, 40);
       for (const pseudo of [undefined, '::before', '::after'] as const) {
@@ -97,7 +97,7 @@ async function gather(page: Page): Promise<RestFact[]> {
       }
     }
     return out;
-  }, [LIGHT, OBJECTS, CONTROLS, GLASS] as const);
+  }, [LIGHT, OBJECTS, CONTROLS, GLASS, DRAWN_BY_THE_INSTANCE] as const);
 }
 
 for (const s of [...PAGES, ...OVERLAYS, ...FIXTURE_OVERLAYS, ...STORIES]) {
@@ -113,3 +113,126 @@ for (const s of [...PAGES, ...OVERLAYS, ...FIXTURE_OVERLAYS, ...STORIES]) {
     expect(verdict, verdict ?? '').toBeNull();
   });
 }
+
+/* The machine's exemption is its drawing's alone: a blur put on the info control inside it, or on the buy button, is a fault. */
+test('the machine\'s drawn faces are exempt, and the controls inside them are not', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, PAGES.find((p) => p.name === 'The Vending Machine')!);
+  await page.addStyleTag({ content: '.kb-vending-about, .kb-vending-buy { box-shadow: 0 0 9px red !important; }' });
+  const faults = glassRestFaults(await gather(page));
+  expect(faults.some((f) => /kb-vending-about/u.test(f)), faults.join('\n')).toBe(true);
+  expect(faults.some((f) => /kb-vending-buy/u.test(f)), faults.join('\n')).toBe(true);
+  expect(faults.some((f) => /kb-vending-(front|lcd|tray)/u.test(f)), faults.join('\n')).toBe(false);
+});
+
+/*
+ * A control drawn over art keeps an opaque face (`data-kb-over`, engine/ui/glass/parts.css), and one that is not does not say so: on the Vending Machine and in the pack's opening, at
+ * 1440 and on a phone, each glass button is read where it is (`document.elementsFromPoint` at its center, under it, and at four inset corners), and it carries `data-kb-over` exactly
+ * when the machine's drawing, a card or a pack is under it. This is how the info control and Buy (over the machine's body) were found, and Your hand, Turn all and Close (on air or the
+ * stage's ground) were not.
+ */
+const ART_UNDER = '[data-kb-art], .kb-postcard, .kb-pack, .kb-opening-stage, .kb-opening-card';
+for (const [label, viewport] of SIZES) {
+  test(`at ${label} a glass button carries data-kb-over exactly when art is under it, on the machine and in the opening`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize(viewport);
+    const wrong: string[] = [];
+    let judged = 0;
+    const read = async (where: string, scope: string) => {
+      const facts = await page.evaluate(([sel, art]) => [...document.querySelectorAll<HTMLElement>(sel!)].map((el) => {
+        el.scrollIntoView({ block: 'center', inline: 'center' });
+        const r = el.getBoundingClientRect();
+        if (r.width < 2 || r.bottom < 0 || r.top > innerHeight) return null;
+        const under = new Set<string>();
+        for (const [a, b] of [[0.5, 0.5], [0.1, 0.15], [0.9, 0.15], [0.1, 0.85], [0.9, 0.85]] as const) {
+          const stack = document.elementsFromPoint(r.x + r.width * a, r.y + r.height * b);
+          for (const e of stack.slice(stack.indexOf(el) + 1)) if (e.matches(art!)) under.add(e.localName);
+        }
+        return { who: `${(el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 30)}`, over: el.hasAttribute('data-kb-over'), under: under.size > 0 };
+      }), [scope, ART_UNDER]);
+      for (const f of facts) {
+        if (f === null) continue;
+        judged++;
+        if (f.over !== f.under) wrong.push(`${where}: "${f.who}" ${f.under ? 'stands over art and does not say so' : 'says data-kb-over with no art under it'}`);
+      }
+    };
+    await open(page, PAGES.find((p) => p.name === 'The Vending Machine')!);
+    await read('the machine', '.kb-vending-frame .kb-glass-button');
+    await page.goto('/?fixture=boards&story=boards-booster-packs--machine');
+    await page.getByRole('button', { name: /^Buy Booster, 3\.00 orbs/u }).click();
+    await page.getByRole('button', { name: 'Buy Booster · 3.00' }).click();
+    await page.getByRole('dialog', { name: 'Opening a Booster' }).waitFor();
+    await page.waitForTimeout(1500);
+    await read('the opening', '.kb-opening .kb-glass-button');
+    expect(judged, 'there are buttons to judge').toBeGreaterThan(3);
+    expect(wrong).toEqual([]);
+  });
+}
+
+/*
+ * The HUD's and the hand's glass buttons (the glass screens plan, Task 8, from step 2a's "Between 2a and 2b": the hand's Vending Machine link and the front door's Sign in and Register were
+ * listed as possibly standing over art). Measured as the machine's are, with `document.elementsFromPoint` at each control's center and four inset corners, at 1440 and on a phone: the front
+ * door's two buttons stand over the HUD's own ground (the bar, `.kb-hud-ground`) and the board page behind it, the phone sheet's Close and Vending Machine link stand over the sheet's pane,
+ * so none of them stands over art (`[data-kb-art]`, a card, a post's picture) and none carries `data-kb-over`. The test names the four, so a control that moved onto art is judged here.
+ */
+const HUD_SCREENS = ['The HUD, signed out', 'The hand, open', "The HUD, on the Main board's moment"] as const;
+for (const [label, viewport] of SIZES) {
+  test(`at ${label} the HUD's and the hand's glass buttons stand over a pane or the HUD's ground, never art, and carry no data-kb-over`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize(viewport);
+    const seen = new Set<string>();
+    const wrong: string[] = [];
+    for (const name of HUD_SCREENS) {
+      await open(page, PAGES.find((p) => p.name === name)!);
+      const facts = await page.evaluate(([sel, art]) => [...document.querySelectorAll<HTMLElement>(sel!)].map((el) => {
+        const r = el.getBoundingClientRect();
+        if (r.width < 2 || r.height < 2 || r.bottom < 0 || r.top > innerHeight || getComputedStyle(el).visibility === 'hidden') return null;
+        const under = new Set<string>();
+        const stands = new Set<string>();
+        for (const [a, b] of [[0.5, 0.5], [0.1, 0.15], [0.9, 0.15], [0.1, 0.85], [0.9, 0.85]] as const) {
+          const stack = document.elementsFromPoint(r.x + r.width * a, r.y + r.height * b);
+          const at = stack.indexOf(el);
+          if (at < 0) continue;
+          for (const e of stack.slice(at + 1)) {
+            if (e.matches(art!)) under.add(e.localName);
+            if (e.matches('.kb-glass-pane, .kb-hud-ground, .kb-hud-bar')) stands.add(e.matches('.kb-glass-pane') ? 'a pane' : "the HUD's ground");
+          }
+        }
+        return { who: (el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 30), over: el.hasAttribute('data-kb-over'), art: under.size > 0, stands: [...stands] };
+      }), ['.kb-hud .kb-glass-button, .kb-hand-drawer .kb-glass-button', '[data-kb-art], .kb-postcard, .kb-pack, .kb-opening-stage, .kb-opening-card'] as const);
+      for (const f of facts) {
+        if (f === null) continue;
+        seen.add(f.who);
+        if (f.art) wrong.push(`${name}: "${f.who}" stands over art`);
+        if (f.over) wrong.push(`${name}: "${f.who}" says data-kb-over though it stands over ${f.stands.join(' and ') || 'no art'}`);
+      }
+    }
+    for (const name of viewport.width === 390 ? ['Close the hand', 'Vending Machine', 'Sign in'] : ['Sign in']) expect([...seen], `the test judged "${name}"`).toContain(name);
+    expect(wrong).toEqual([]);
+  });
+}
+
+/*
+ * The phone hand's sheet scrolls (overflow auto) and its Pane's face is absolute over the first screenful, so at large text a row below the fold stood on bare board
+ * (the Task 8 review). Measured: the face does scroll away, but the sheet element itself (`.kb-glass`) carries the glass's ground, which does not scroll, at 90%. At 390 by 500 and 200% text the sheet is scrolled to its foot, and the point behind its last row is read.
+ */
+test('the phone hand\'s sheet, scrolled to its last row at 200% text, stands on the sheet own ground, the face having scrolled away', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 390, height: 500 });
+  await page.goto('/settings');
+  await page.getByRole('radiogroup', { name: 'Text size' }).getByRole('radio', { name: '200%' }).focus();
+  await page.keyboard.press('Space');
+  await open(page, PAGES.find((p) => p.name === 'The hand, open')!);
+  const r = await page.evaluate(() => {
+    const d = document.querySelector<HTMLElement>('.kb-hand-drawer')!;
+    d.scrollTop = d.scrollHeight;
+    const last = d.querySelector('.kb-hand-vending')!.getBoundingClientRect();
+    const face = d.querySelector('.kb-glass-pane-face')!.getBoundingClientRect();
+    const bg = getComputedStyle(d).backgroundColor;
+    return { scrolls: d.scrollHeight > d.clientHeight, lastBottom: last.bottom, faceBottom: face.bottom, top: d.getBoundingClientRect().top, bg };
+  });
+  expect(r.scrolls, 'the sheet scrolls here').toBe(true);
+  expect(r.faceBottom, 'the pane\'s face has scrolled off the last row').toBeLessThan(r.lastBottom);
+  const m = /rgba?\(([^)]+)\)/u.exec(r.bg)!;
+  expect(Number((m[1]!.split(/[\s,/]+/).filter(Boolean)[3] ?? 1)), `the sheet's own ground (${r.bg}) is the glass's 90%, not bare board`).toBeGreaterThanOrEqual(0.9);
+});

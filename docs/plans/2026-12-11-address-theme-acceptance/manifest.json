@@ -1,0 +1,12 @@
+{
+  "plan": "docs/plans/2026-12-11-address-theme-plan.md",
+  "boundary": {
+    "1": ["engine/ui/appearance.ts", "engine/ui/frame/splash/stored.ts"],
+    "2": ["web/src/App.tsx", "engine/ui/data/fake.ts", "instances/divided-world/index.ts", "instances/divided-world/ui/index.ts", "web/src/data/settings.ts", "web/src/demo.ts"]
+  },
+  "files": [
+    { "source": "files/engine/ui/appearance.ts.patch", "target": "engine/ui/appearance.ts", "task": "1", "kind": "stub-patch" },
+    { "source": "files/engine/ui/appearance.acceptance.test.tsx", "target": "engine/ui/appearance.acceptance.test.tsx", "task": "1", "kind": "test" },
+    { "source": "files/web/src/App.address-theme.acceptance.test.tsx", "target": "web/src/App.address-theme.acceptance.test.tsx", "task": "2", "kind": "test" }
+  ]
+}

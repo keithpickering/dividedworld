@@ -299,9 +299,9 @@ poison('unset where the plan allows inherit only', '.a { font-weight: unset; }',
   const mixed = tokenFaults({ 'engine/ui/x/mixed.css': `/* world: board */\n.a { padding: 6px; }\n/* world: glass */\n.b { padding: 6px; }\n/* world: board */\n.c { padding: 6px; }` }, { objects: {}, computed: [] }).filter((f) => f.tier);
   check('a file of three sections is held to the tiers in its glass section alone', mixed.length === 1 && mixed[0].line === 4, JSON.stringify(mixed));
   check('a comment is not a declaration', tier('/* padding: 6px; font-size: 22px */\n.a { top: 0; }').length === 0);
-  check('the exported lists name a reason for each object, and the nine the owner chose', Object.keys(ui.OBJECTS).sort().join() === [
+  check('the exported lists name a reason for each object, and the ten the owner chose (PackOpening.tsx joined with Task 9 of the glass screens plan)', Object.keys(ui.OBJECTS).sort().join() === [
     'engine/ui/cards/hand-board.css', 'engine/ui/cards/marks.css', 'engine/ui/cards/postcard.css', 'engine/ui/glass/ban-stamp.css',
-    'engine/ui/orbs/orbs-board.css', 'engine/ui/orbs/orbs.css', 'engine/ui/reactions/reactions-board.css', 'engine/ui/vending/opening.css', 'engine/ui/vending/pack.css',
+    'engine/ui/orbs/orbs-board.css', 'engine/ui/orbs/orbs.css', 'engine/ui/reactions/reactions-board.css', 'engine/ui/vending/PackOpening.tsx', 'engine/ui/vending/opening.css', 'engine/ui/vending/pack.css',
   ].join() && Object.values(ui.OBJECTS).every((why) => typeof why === 'string' && why.length > 20), Object.keys(ui.OBJECTS ?? {}).join());
 }
 {
@@ -540,6 +540,20 @@ poison('unset where the plan allows inherit only', '.a { font-weight: unset; }',
     check('a template whose literal parts show a blur fires, naming the parts read', (() => { const r = s('const a = { boxShadow: `0 0 ${n}px red` }; const b = { filter: `blur(${n}px)` };'); return r.length === 2 && r.every((f) => f.look === 'bloom' && f.literal.trim() !== ''); })(), JSON.stringify(s('const a = { boxShadow: `0 0 ${n}px red` };')));
     check('a template whose literal parts show no blur is skipped', s('const a = { boxShadow: `0 0 0 ${w} var(--kb-glass-neon)` };').length === 0, JSON.stringify(s('const a = { boxShadow: `0 0 0 ${w} var(--kb-glass-neon)` };')));
     check('an OBJECTS script holding a shadow is not read', tokenFaults({ 'engine/ui/x/o.tsx': `const a = { boxShadow: '0 0 12px var(--kb-glass-neon)' };` }, { objects: { 'engine/ui/x/o.tsx': 'a drawn object' }, computed: [], whole: false }).filter((f) => f.look).length === 0);
+  }
+  /* The pointer's lit state: a :hover reaching a lit control or a glass button sits inside @media (hover: hover) (the Task 8 final review). */
+  {
+    const F2 = 'engine/ui/x/hover.css';
+    const h = (css, file = F2, objects = {}) => tokenFaults({ [file]: g(css) }, { objects, computed: [], light: {}, lookPending: [], whole: false }).filter((f) => f.hover);
+    const poison = '.kb-hud-turn .kb-hud-class.kb-glass-lit:hover { background: none; }';
+    check('a :hover on a lit control outside @media (hover: hover) fires, naming the selector and the line', (() => { const r = h(`\n${poison}`); return r.length === 1 && /kb-glass-lit:hover/.test(r[0].literal) && r[0].line >= 2 && /hover: hover/.test(r[0].why); })(), JSON.stringify(h(poison)));
+    check('a :hover on a glass button, in a selector list, outside the media fires once for each selector that reaches it', h('.kb-glass-button:disabled:hover, .kb-glass-button[aria-disabled="true"]:hover, .a:hover { background: none; }').length === 2);
+    check('the same rules inside @media (hover: hover) are clean, nested media or not', h(`@media (hover: hover) { ${poison} }`).length === 0 && h(`@media (hover: hover) { @media (min-width: 1px) { ${poison} } }`).length === 0);
+    check('a :hover on something that is not a lit control or a glass button is clean, and a lit control under the keys is clean', h('.a:hover { color: red; } .kb-glass-lit:focus-visible { color: red; } .kb-glass-lit-host:hover { color: red; }').length === 0);
+    check('a rule after a media block is read outside it', h(`@media (hover: hover) { .a { color: red; } } ${poison}`).length === 1);
+    check('an OBJECTS stylesheet is not read', h(poison, F2, { [F2]: 'a drawn object' }).length === 0);
+    check('a :hover on a glass tab outside the media fires (the light lights a tab too), and inside it is clean', h('.kb-glass-tab:hover { background: none; }').length === 1 && h('@media (hover: hover) { .kb-glass-tab:hover { background: none; } }').length === 0);
+    check('@media not all and (hover: hover) is not hover media, so a lit :hover inside it fires', h(`@media not all and (hover: hover) { ${poison} }`).length === 1);
   }
   /* LOOK_PENDING: a pending file is skipped; a pending file with nothing left fails; a path that is no file fails. */
   {

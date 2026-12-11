@@ -1,8 +1,10 @@
 /*
  * Divided World's house theme: the 2003 board in a period default skin's colors, sky blue in light and cool slate in dark
  * (docs/plans/2026-12-05-house-sky-design.md, which replaces the grayscale Silver house of the board-look design), with the
- * game's pieces in their own colors. It sets the tokens engine/ui/tokens.css names, in the shape every theme follows: light on
- * :root, dark under the device's prefers-color-scheme unless the player chose light, and again for a player who chose dark.
+ * game's pieces in their own colors. The masthead is the sky in both modes: the dark blocks leave its banner, logo and tagline
+ * tokens to :root's, since the banner is a ground of its own that already holds in light (the owner, 2026-12-11). It sets the
+ * tokens engine/ui/tokens.css names, in the shape every theme follows: light on :root, dark under the device's
+ * prefers-color-scheme unless the player chose light, and again for a player who chose dark.
  * The orbs are the six from the owner's TTYD pen (docs/research/2026-10-29-screens/).
  *
  * Its shapes are Factory's (docs/plans/2026-12-05-period-themes-design.md): pinstriped gloss bars with rounded 9px top corners,
@@ -50,7 +52,7 @@
    */
   --kb-visit-ink: #f5d442;
   /*
-   * The glass's violet laid toward the window's corners and up from the foot, over the whole window: over the '03
+   * The glass's violet laid toward the window's two lower corners and up from the foot (the owner, 2026-12-11): over the '03
    * board's foot too, so the HUD and the board are not a sandwich (the owner, 2026-11-05: "bridge the HUD/settings and
    * the '03 board"); the corner glow lies in the gutters, clear to the column's edge, and there is no mask (the owner,
    * 2026-11-07). On the light page it is a shade; the dark blocks below give it more, so that on slate it reads as a glow, 0.55
@@ -192,12 +194,6 @@
     --kb-bar-bg: linear-gradient(#323a45, #2a313a 50%, #232931 51%, #1e232a);
     --kb-bar-fg: #fff;
     --kb-bar-shadow: 0 1px 0 #000;
-    --kb-banner-bg: repeating-linear-gradient(0deg, #2f3846 0 1px, transparent 1px 3px), linear-gradient(160deg, #46546a, #252d39 55%, #13171d);
-    /* Slate keeps its own banner: no glow. */
-    --kb-banner-glow: none;
-    --kb-banner-glow-phone: none;
-    --kb-logo-fg: #eef4fb;
-    --kb-logo-shadow: 0 1px 0 #000, 0 -1px 0 #000, 1px 2px 2px rgb(0 0 0 / 0.7);
     --kb-nav-bg: linear-gradient(#36414f, #262e39 50%, #1f262f 51%, #171c23);
     --kb-nav-fg: #fff;
     --kb-link-hover: #cfe4fb;
@@ -247,12 +243,6 @@
     --kb-tag-bg: #1a1f26;
     --kb-mini-bg: #1a1f26;
     --kb-mini-rule: #e3e8ef;
-    /* The logo in slate: the coin in slate and sky, the second word sky. */
-    --kb-logo-fg-2: #8ec4f6;
-    --kb-logo-mark: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 44'><path d='M3 21A19 19 0 0 1 41 21Z' fill='%23e8eef5'/><path d='M3 23A19 19 0 0 0 41 23Z' fill='%23163a66'/><path d='M33.5 7.5A17.5 17.5 0 0 1 39.6 21H33A13 13 0 0 0 33.5 7.5Z' fill='%23b7c4d3'/><path d='M6.6 26.5A16 16 0 0 0 16 38.6 18 18 0 0 1 9.4 26.5Z' fill='%233d7fcf'/><rect x='3' y='20' width='38' height='2' fill='%23d8f1ff'/><rect x='3' y='22' width='38' height='2' fill='%235fb6f5'/><circle cx='22' cy='12.5' r='4.3' fill='%230b1726'/><ellipse cx='20.6' cy='11' rx='1.5' ry='1' fill='%235d7189'/><circle cx='22' cy='32' r='4.3' fill='%23e8eef5'/><ellipse cx='20.6' cy='30.5' rx='1.5' ry='1' fill='%23ffffff'/><ellipse cx='11.5' cy='11.5' rx='4' ry='2' transform='rotate(-38 11.5 11.5)' fill='%23ffffff'/><circle cx='22' cy='22' r='19' fill='none' stroke='%23000000' stroke-width='2'/></svg>");
-    --kb-tagline-fg: #c9d3df;
-    --kb-banner-fg: #e3e8ef;
-    --kb-banner-focus: #fff;
   }
 }
 
@@ -290,12 +280,6 @@
   --kb-bar-bg: linear-gradient(#323a45, #2a313a 50%, #232931 51%, #1e232a);
   --kb-bar-fg: #fff;
   --kb-bar-shadow: 0 1px 0 #000;
-  --kb-banner-bg: repeating-linear-gradient(0deg, #2f3846 0 1px, transparent 1px 3px), linear-gradient(160deg, #46546a, #252d39 55%, #13171d);
-  /* Slate keeps its own banner: no glow. */
-  --kb-banner-glow: none;
-  --kb-banner-glow-phone: none;
-  --kb-logo-fg: #eef4fb;
-  --kb-logo-shadow: 0 1px 0 #000, 0 -1px 0 #000, 1px 2px 2px rgb(0 0 0 / 0.7);
   --kb-nav-bg: linear-gradient(#36414f, #262e39 50%, #1f262f 51%, #171c23);
   --kb-nav-fg: #fff;
   --kb-link-hover: #cfe4fb;
@@ -345,10 +329,4 @@
   --kb-tag-bg: #1a1f26;
   --kb-mini-bg: #1a1f26;
   --kb-mini-rule: #e3e8ef;
-  /* The logo in slate: the coin in slate and sky, the second word sky. */
-  --kb-logo-fg-2: #8ec4f6;
-  --kb-logo-mark: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 44'><path d='M3 21A19 19 0 0 1 41 21Z' fill='%23e8eef5'/><path d='M3 23A19 19 0 0 0 41 23Z' fill='%23163a66'/><path d='M33.5 7.5A17.5 17.5 0 0 1 39.6 21H33A13 13 0 0 0 33.5 7.5Z' fill='%23b7c4d3'/><path d='M6.6 26.5A16 16 0 0 0 16 38.6 18 18 0 0 1 9.4 26.5Z' fill='%233d7fcf'/><rect x='3' y='20' width='38' height='2' fill='%23d8f1ff'/><rect x='3' y='22' width='38' height='2' fill='%235fb6f5'/><circle cx='22' cy='12.5' r='4.3' fill='%230b1726'/><ellipse cx='20.6' cy='11' rx='1.5' ry='1' fill='%235d7189'/><circle cx='22' cy='32' r='4.3' fill='%23e8eef5'/><ellipse cx='20.6' cy='30.5' rx='1.5' ry='1' fill='%23ffffff'/><ellipse cx='11.5' cy='11.5' rx='4' ry='2' transform='rotate(-38 11.5 11.5)' fill='%23ffffff'/><circle cx='22' cy='22' r='19' fill='none' stroke='%23000000' stroke-width='2'/></svg>");
-  --kb-tagline-fg: #c9d3df;
-  --kb-banner-fg: #e3e8ef;
-  --kb-banner-focus: #fff;
 }

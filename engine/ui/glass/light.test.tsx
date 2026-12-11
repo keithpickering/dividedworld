@@ -268,6 +268,63 @@ describe('the light', () => {
     row.remove();
   });
 
+  test('a lit control inside a parked region (`data-kb-parked`) is never written, and one beside it still is', () => {
+    const s = standIn();
+    const light = createLight(s.win);
+    light.register(boxed(0, 0), vi.fn());
+    const bar = boxed(0, 500, 800, 100);
+    bar.setAttribute('data-kb-parked', '');
+    const inside = boxed(300, 520, 80, 30);
+    inside.className = 'kb-glass-lit';
+    const hit = document.createElement('span');
+    inside.append(hit);
+    bar.append(inside);
+    const beside = boxed(300, 200, 80, 30);
+    beside.className = 'kb-glass-lit';
+    document.body.append(bar, beside);
+    s.move(310, 530, hit);
+    arrive(s);
+    expect(inside.style.getPropertyValue('--kb-light-x')).toBe('');
+    expect(inside.style.getPropertyValue('--kb-light-y')).toBe('');
+    s.move(310, 210, beside);
+    arrive(s);
+    expect(beside.style.getPropertyValue('--kb-light-x')).toBe('10px');
+    bar.remove();
+    beside.remove();
+  });
+
+  test('a lit host (`data-kb-lit-host`) inside a parked region is parked too, as is a parked region inside a host: nothing in a parked region is written (intended)', () => {
+    const s = standIn();
+    const light = createLight(s.win);
+    light.register(boxed(0, 0), vi.fn());
+    const bar = boxed(0, 500, 800, 100);
+    bar.setAttribute('data-kb-parked', '');
+    const host = boxed(300, 520, 80, 30);
+    host.setAttribute('data-kb-lit-host', '');
+    const plate = boxed(300, 520, 40, 30);
+    plate.className = 'kb-glass-lit';
+    host.append(plate);
+    bar.append(host);
+    const outer = boxed(100, 100, 400, 100);
+    outer.setAttribute('data-kb-lit-host', '');
+    const quiet = boxed(120, 120, 80, 30);
+    quiet.setAttribute('data-kb-parked', '');
+    outer.append(quiet);
+    document.body.append(bar, outer);
+    s.move(310, 530, plate);
+    arrive(s);
+    expect(host.style.getPropertyValue('--kb-light-x')).toBe('');
+    expect(plate.style.getPropertyValue('--kb-light-x')).toBe('');
+    s.move(130, 130, quiet);
+    arrive(s);
+    expect(outer.style.getPropertyValue('--kb-light-x')).toBe('');
+    s.move(450, 150, outer);
+    arrive(s);
+    expect(outer.style.getPropertyValue('--kb-light-x')).toBe('350px');
+    bar.remove();
+    outer.remove();
+  });
+
   test('a lit control that has left the document is dropped, not written', () => {
     const s = standIn();
     createLight(s.win).register(boxed(0, 0), vi.fn());

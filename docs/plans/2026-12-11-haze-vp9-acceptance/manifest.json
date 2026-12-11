@@ -1,0 +1,14 @@
+{
+  "plan": "docs/plans/2026-12-11-haze-vp9-plan.md",
+  "boundary": {
+    "1": ["tools/haze-motion.mjs", "tools/check-haze-motion.mjs", "tools/haze-assets.mjs"],
+    "2": ["tools/check-haze-motion.mjs", "instances/divided-world/ui/haze-motion/manifest.json"],
+    "3": ["engine/ui/glass/haze-motion.ts", "engine/ui/types.ts", "instances/divided-world/ui/haze-motion.ts", "instances/divided-world/ui/haze-motion/manifest.json"]
+  },
+  "files": [
+    { "source": "files/tools/haze-motion-codecs.acceptance.test.ts", "target": "tools/haze-motion-codecs.acceptance.test.ts", "task": "1", "kind": "test" },
+    { "source": "files/instances/divided-world/ui/haze-motion-record.acceptance.test.ts", "target": "instances/divided-world/ui/haze-motion-record.acceptance.test.ts", "task": "2", "kind": "test" },
+    { "source": "files/engine/ui/glass/haze-motion-sources.acceptance.test.ts", "target": "engine/ui/glass/haze-motion-sources.acceptance.test.ts", "task": "3", "kind": "test" },
+    { "source": "files/instances/divided-world/ui/haze-motion-sources.acceptance.test.tsx", "target": "instances/divided-world/ui/haze-motion-sources.acceptance.test.tsx", "task": "3", "kind": "test" }
+  ]
+}
