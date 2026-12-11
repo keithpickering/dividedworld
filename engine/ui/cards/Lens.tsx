@@ -1099,7 +1099,7 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
     const el = body.current;
     if (!decidable || !el || folds[card] !== undefined) return;
     const fits = !(el.scrollHeight > el.clientHeight);
-    setFolds((f) => (f[card] === undefined ? { ...f, [card]: fits } : f));
+    setFolds((f) => ({ ...f, [card]: fits }));
   }, [card, decidable]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const el = body.current;

@@ -4063,4 +4063,32 @@ describe('who opens when it fits: the tabs a Lens does not measure', () => {
     expect(whoButton()).toHaveAttribute('aria-expanded', 'false');
     expect(rows()).toHaveLength(0);
   });
+  test('Who is measured drawn unfolded: a body that scrolls only with the rows present is folded', async () => {
+    width(false);
+    const w = world();
+    w.play('k2', w.spritey); w.play('k2', w.gloomba);
+    const heights = (name: 'scrollHeight' | 'clientHeight', rowsOn: number, rowsOff: number) => Object.defineProperty(HTMLElement.prototype, name, { configurable: true, get(this: HTMLElement) { return this.getAttribute('role') === 'tabpanel' ? (this.querySelector('[data-kb-play]') ? rowsOn : rowsOff) : 0; } });
+    heights('scrollHeight', 500, 10); heights('clientHeight', 100, 100);
+    open(w);
+    await userEvent.click(await markOf(2, 'Card 2'));
+    expect(whoButton()).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  test("the grid opening and closing doesn't decide a tab again", async () => {
+    width(false);
+    const w = world();
+    w.play('k1'); w.play('k2');
+    open(w);
+    await userEvent.click(await markOf(2, 'Card 1'));
+    expect(whoButton()).toHaveAttribute('aria-expanded', 'true');
+    await userEvent.click(whoButton());
+    expect(whoButton()).toHaveAttribute('aria-expanded', 'false');
+    const row = within(lens()).getByRole('tablist');
+    Object.defineProperty(row, 'clientWidth', { configurable: true, value: 330 });
+    Object.defineProperty(row, 'scrollWidth', { configurable: true, value: 700 });
+    fireEvent.scroll(row);
+    await userEvent.click(await within(lens()).findByRole('button', { name: 'All 2' }));
+    await userEvent.click(within(lens()).getByRole('button', { name: /^Card 1/u }));
+    expect(whoButton()).toHaveAttribute('aria-expanded', 'false');
+  });
 });
