@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'vitest';
 import { createFake } from './fake.ts';
 import type { Answer, Preferences } from './api.ts';
-import { instance } from '../../../instances/divided-world/index.ts';
+import { testInstance as instance } from '../test-world.tsx';
 
 const MALFORMED = 'a card is named in lowercase words joined by hyphens';
 const SIGN_IN = 'sign in with an account first';
