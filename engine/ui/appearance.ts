@@ -185,7 +185,7 @@ function remember(doc: Document, a: Appearance): void {
 }
 function rememberOnceLoaded(doc: Document, link: HTMLLinkElement, a: Appearance, fresh: boolean, wanted: boolean): void {
   let held = remembering.get(doc);
-  if (!held) { held = { latest: wanted ? a : null, listening: false }; remembering.set(doc, held); }
+  if (!held) { held = { latest: null, listening: false }; remembering.set(doc, held); }
   held.latest = wanted ? a : null;
   if (!held.listening) {
     const query = doc.defaultView?.matchMedia?.('(prefers-color-scheme: dark)');
