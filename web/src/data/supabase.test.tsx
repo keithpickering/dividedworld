@@ -1536,6 +1536,57 @@ describe('buying and playing a card', () => {
     expect(h.log.filter((r) => r.url.pathname === '/functions/v1/act').map((r) => r.body)).toEqual([{ action: 'buyPack', slot: B, price: 300 }]);
   });
 
+  describe('the Trading Post', () => {
+    const once = (name: string, answer: unknown) => harness((r) => (r.url.pathname.endsWith(`/rpc/${name}`) ? json(answer) : json({}, 404)));
+    const PAGE = {
+      rows: [{ id: A, give: [{ item: 'card', card: 'whoops', n: 12 }, { item: 'pack', kind: 'starter', month: '2026-11', n: 1 }, { item: 'nope', n: 1 }], want: [{ exact: { item: 'gear', gear: 'stache' }, n: 1 }, { group: { item: 'card', rarity: 'rare' }, n: 3 }, { exact: { item: 'zip' }, n: 1 }],
+        posted_at: '2026-11-30T10:00:00+00:00', ends_at: '2026-12-07T10:00:00+00:00', mine: true }],
+      next: { at: '2026-11-30T10:00:00+00:00', id: A }, open: 2, openMost: 5,
+    };
+    it('maps trading_page (lines, the group, the cursor, what the caller holds open) and sends the arguments the function reads', async () => {
+      const h = once('trading_page', PAGE);
+      const item = { item: 'card' as const, card: 'whoops' };
+      expect(await h.api.tradingPage('open', item, true, null)).toEqual({
+        rows: [{ id: A, give: [{ item: 'card', card: 'whoops', n: 12 }, { item: 'pack', kind: 'starter', month: '2026-11', n: 1 }], want: [{ exact: { item: 'gear', gear: 'stache' }, n: 1 }, { group: { item: 'card', rarity: 'rare' }, n: 3 }],
+          postedAt: '2026-11-30T10:00:00+00:00', endsAt: '2026-12-07T10:00:00+00:00', mine: true }],
+        next: { at: '2026-11-30T10:00:00+00:00', id: A }, open: 2, openMost: 5,
+      });
+      expect(h.to('rpc/trading_page')[0]?.body).toEqual({ tab: 'open', item, can_fill: true, before: null });
+      const empty = await once('trading_page', { rows: [], next: null, open: 0, openMost: null }).api.tradingPage('mine', null, false, null);
+      expect(empty).toEqual({ rows: [], next: null, open: 0, openMost: null });
+    });
+    it('maps trades_recent and the log\'s trades source (an event the code does not know is no row), and an older log_page reads as none', async () => {
+      expect(await once('trades_recent', { rows: [{ id: A, give: [{ item: 'gear', gear: 'stache', n: 1 }], got: [{ item: 'pack', kind: 'starter', month: '2026-10', n: 1 }], at: '2026-11-30T11:00:00+00:00' }], next: null }).api.tradesRecent(null))
+        .toEqual({ rows: [{ id: A, give: [{ item: 'gear', gear: 'stache', n: 1 }], got: [{ item: 'pack', kind: 'starter', month: '2026-10', n: 1 }], at: '2026-11-30T11:00:00+00:00' }], next: null });
+      const src = { ledger: [{ settlement: 9, starts_at: '2026-10-29T08:17:00+00:00', ends_at: '2026-10-30T08:17:00+00:00', character: B, reason: 'heel.drewHeat', amount: 20, shares_kept: true, params: {} }], wallet: [], cards: [], playsOnMine: [], saves: [], setEnds: [], caught: [], ended: [], infractions: [], bans: [], falls: [], groupMoves: [], reports: [], appeals: [],
+        trades: [
+          { event: 'posted', offer: A, at: '2026-11-30T10:00:00+00:00', gave: [{ item: 'card', card: 'whoops', n: 2 }], got: null, want: [{ exact: { item: 'card', card: 'stick' }, n: 1 }], ends_at: '2026-12-07T10:00:00+00:00' },
+          { event: 'took', offer: C, at: '2026-11-30T09:00:00+00:00', gave: [{ item: 'card', card: 'stick', n: 1 }], got: [{ item: 'card', card: 'whoops', n: 2 }], want: null, ends_at: null },
+          { event: 'mystery', offer: B, at: '2026-11-30T08:00:00+00:00', gave: null, got: null, want: null, ends_at: null }] };
+      const doc = (sources: unknown) => ({ sources, shares: [], acts: [], states: [], people: [], threads: [], boards: [], standings: [], turns: [], season: null });
+      const page = await once('log_page', doc(src)).api.logPage(null);
+      expect(page.log.trades).toEqual([
+        { event: 'posted', offer: A, at: '2026-11-30T10:00:00+00:00', gave: [{ item: 'card', card: 'whoops', n: 2 }], got: null, want: [{ exact: { item: 'card', card: 'stick' }, n: 1 }], endsAt: '2026-12-07T10:00:00+00:00' },
+        { event: 'took', offer: C, at: '2026-11-30T09:00:00+00:00', gave: [{ item: 'card', card: 'stick', n: 1 }], got: [{ item: 'card', card: 'whoops', n: 2 }], want: null, endsAt: null },
+      ]);
+      const { trades: _t, ...older } = src;
+      expect((await once('log_page', doc(older)).api.logPage(null)).log.trades ?? []).toEqual([]);
+    });
+    it('posts, takes and withdraws through the act function, and an admin closes an offer through the function', async () => {
+      const h = harness((r) => (r.url.pathname === '/functions/v1/act' ? json({ offer: A, ends_at: '2026-12-07T10:00:00+00:00', got: [{ item: 'pack', pack: B }], gave: [[{ item: 'card', card: 'stick', n: 1 }]], returned: [{ item: 'card', card: 'whoops', n: 2 }] })
+        : r.url.pathname.endsWith('/rpc/close_offer_as_admin') ? json({ offer: A }) : undefined));
+      const give = [{ item: 'card' as const, card: 'whoops', n: 2 }];
+      const want = [{ exact: { item: 'card' as const, card: 'stick' }, n: 1 }];
+      expect(await h.api.postOffer(give, want)).toEqual({ ok: true, value: { offer: A, endsAt: '2026-12-07T10:00:00+00:00' } });
+      expect(await h.api.takeOffer(A, [[{ item: 'card', card: 'stick', n: 1 }]])).toEqual({ ok: true, value: { offer: A, got: [{ item: 'pack', pack: B }], gave: [[{ item: 'card', card: 'stick', n: 1 }]] } });
+      expect(await h.api.withdrawOffer(A)).toEqual({ ok: true, value: { offer: A, returned: [{ item: 'card', card: 'whoops', n: 2 }] } });
+      expect(h.log.filter((r) => r.url.pathname === '/functions/v1/act').map((r) => r.body)).toEqual([
+        { action: 'postOffer', give, want }, { action: 'takeOffer', offer: A, picks: [[{ item: 'card', card: 'stick', n: 1 }]] }, { action: 'withdrawOffer', offer: A }]);
+      expect(await h.api.closeOfferAsAdmin(A)).toEqual({ ok: true, value: { offer: A } });
+      expect(h.to('rpc/close_offer_as_admin')[0]?.body).toEqual({ offer: A });
+    });
+  });
+
   it('plays through the act function with the card, the character, the post, the settings and the message, and reads the card\'s Act', async () => {
     const h = harness((r) => (r.url.pathname === '/functions/v1/act' ? json(ACT_ROW) : undefined));
     expect(await h.api.playCard('whoops', B, A, { color: 'magenta' }, 'you dropped your ink')).toEqual({ ok: true, value: ACT });

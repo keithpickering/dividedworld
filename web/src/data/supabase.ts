@@ -40,6 +40,7 @@ import { RECORD_PAGE } from '../../../engine/ui/profile/record.ts';
 import { ENGINE_DEFAULT_PRONOUNS, normalizePronouns, type PronounSet } from '../../../engine/rules/pronouns.ts';
 import type { JobRow } from '../../../engine/rules/jobs.ts';
 import { ALERT_KINDS, type AlertKind } from '../../../engine/rules/alerts.ts';
+import type { GiveLine, Pick as TradePick, WantLine } from '../../../engine/rules/trades.ts';
 import { GEAR_VIEWS, type GearView, type Piece } from '../../../engine/rules/cosmetics.ts';
 import { RARITIES } from '../../../engine/rules/cards.ts';
 import type { Career } from '../../../engine/system/career.ts';
@@ -50,6 +51,7 @@ import type {
   Act, ActKind, AdminAward, AdminKind, Answer, AvatarUpload, BeltCursor, BeltPage, BeltReign, RandomEvent, ShownTrophy, TrophyAwardFailure, TrophyItem, WardrobeItem, Board, Bought, Unsealed, SealedPack, Donated, DriveGift, DriveGifts, BoardSummary, CardEnded, ScoredAs, CardEvent, PackEvent, SurfaceLogRow, WrittenOnMine, CaughtPlay, Character, CharacterCounts, Office, ClassReveal, CreatedCharacter, Estimate, EstimateLine, FaceDownEnd,
   Alert, ContactLink, EffectState, Tail, KindCount, KindPage, PostHit, SearchCursor, SearchPage, SearchQuery, Suggestions, ThreadHit, SeasonFinished, SeasonNewsItem, SeasonRecordRow, SeasonResultRow, SeasonShown, TallyName, Update, FollowedThread, Frame, HeldCard, Id, KayfaApi, MyCharacter, MyInvite, MyReaction, PendingTurn, PinnedThread, PlayAbove, PageOrigin, PlayMoment, Preferences, Rewind, Refusal, ScreenSettings, Season, Session, Standing,
   Tally, StandingPlace, ThreadSummary, OriginPlace, PlaceOn, TurnAnnounced, TurnAsked, Wallet, WalletEvent, CrowdPaid,
+  TradeShown, TradeOffer, TradeCursor, TradingPage, TradedOffer, TradesRecent, TradeLogRow, OfferPosted, OfferTaken, OfferWithdrawn,
   Boot, BoardPage, BoardRef, BoardStub, StaffPin, IndexPage, Opened, AdminSlot, Slot, SlotMove, Presence, ProfilePage, RecordPage, ThreadPage, ThreadPerson, MyCharactersPage, SeasonPage, AlertsPage, UpdatesPage, QueuePage, ReportsPage, MyHiddenVersion, AdminReport, AdminReview, FailedMail, PastDecision, ConductLogRow, LogPage,
   AppealResult, AppealVerdict, InterceptResult, MyBan, LogAppeal, LogBan, LogCosmetic, LogBallot, LogPollClose, LogThreadMoved, LogGive, LogPlace, LogFall, LogGroupMove, GroupMoveEndWhy, LogInfraction, LogReport, ReportResult, ReportVerdict, Visit, VisitBand, VisitChallenge, VisitCharge, VisitEnd, VisitOutcome, VisitStory, Exchange,
 } from '../../../engine/ui/data/api.ts';
@@ -720,8 +722,56 @@ const COSMETIC_KINDS = ['found', 'granted', 'awarded', 'reversed', 'lost', 'belt
 const COSMETIC_OUTCOMES = ['line', 'gear', 'card'] as const;
 const COSMETIC_BYS = ['season', 'boss', 'demand', 'admin'] as const;
 
+/* The Trading Post's lines as its pages answer them (supabase/migrations/0485_trade_reads.sql): a line the rules have no case for is dropped, never guessed at. */
+const toTradeShown = (v: unknown): TradeShown[] => rowsOf(v).flatMap((l): TradeShown[] => {
+  const n = num(l['n']);
+  if (l['item'] === 'card' && typeof l['card'] === 'string') return [{ item: 'card', card: l['card'], n }];
+  if (l['item'] === 'gear' && typeof l['gear'] === 'string') return [{ item: 'gear', gear: l['gear'], n }];
+  if (l['item'] === 'pack' && typeof l['kind'] === 'string') return [{ item: 'pack', kind: l['kind'], month: String(l['month'] ?? ''), n }];
+  return [];
+});
+const toTradeWant = (v: unknown): WantLine[] => rowsOf(v).flatMap((l): WantLine[] => {
+  const n = num(l['n']);
+  if (isObject(l['exact'])) {
+    const e = l['exact'];
+    if (e['item'] === 'card' && typeof e['card'] === 'string') return [{ exact: { item: 'card', card: e['card'] }, n }];
+    if (e['item'] === 'gear' && typeof e['gear'] === 'string') return [{ exact: { item: 'gear', gear: e['gear'] }, n }];
+    if (e['item'] === 'pack' && typeof e['kind'] === 'string') return [{ exact: { item: 'pack', kind: e['kind'] }, n }];
+    return [];
+  }
+  if (isObject(l['group']) && (l['group']['item'] === 'card' || l['group']['item'] === 'gear' || l['group']['item'] === 'pack')) return [{ group: l['group'] as never, n }];
+  return [];
+});
+/** What a take or a return answers: the lines as posted (a pack by its id). */
+const toGiveLines = (v: unknown): GiveLine[] => rowsOf(v).flatMap((l): GiveLine[] => {
+  if (l['item'] === 'card' && typeof l['card'] === 'string') return [{ item: 'card', card: l['card'], n: num(l['n']) }];
+  if (l['item'] === 'gear' && typeof l['gear'] === 'string') return [{ item: 'gear', gear: l['gear'], n: num(l['n']) }];
+  if (l['item'] === 'pack' && typeof l['pack'] === 'string') return [{ item: 'pack', pack: l['pack'] }];
+  return [];
+});
+const toTradeCursor = (v: unknown): TradeCursor | null => (isObject(v) && typeof v['at'] === 'string' && typeof v['id'] === 'string' ? { at: v['at'], id: v['id'] } : null);
+const TRADE_EVENTS = ['posted', 'taken', 'took', 'withdrawn', 'expired', 'closed'] as const;
+/** One row of `log_page`'s `trades` source (`my_trade_log_rows`); a row of an event the code does not know is no row. */
+const toTradeLogRow = (r: Row): TradeLogRow[] => {
+  const event = TRADE_EVENTS.find((e) => e === r['event']);
+  if (event === undefined) return [];
+  return [{ event, offer: String(r['offer']), at: String(r['at']), gave: Array.isArray(r['gave']) ? toTradeShown(r['gave']) : null, got: Array.isArray(r['got']) ? toTradeShown(r['got']) : null,
+    want: Array.isArray(r['want']) ? toTradeWant(r['want']) : null, endsAt: str(r['ends_at']) }];
+};
+const toTradingPage = (d: unknown): TradingPage => {
+  if (!isObject(d)) throw new ReadFailure('server');
+  return {
+    rows: rowsOf(d['rows']).map((r): TradeOffer => ({ id: String(r['id']), give: toTradeShown(r['give']), want: toTradeWant(r['want']), postedAt: String(r['posted_at']), endsAt: String(r['ends_at']), mine: r['mine'] === true })),
+    next: toTradeCursor(d['next']), open: num(d['open']), openMost: typeof d['openMost'] === 'number' ? d['openMost'] : null,
+  };
+};
+const toTradesRecent = (d: unknown): TradesRecent => {
+  if (!isObject(d)) throw new ReadFailure('server');
+  return { rows: rowsOf(d['rows']).map((r): TradedOffer => ({ id: String(r['id']), give: toTradeShown(r['give']), got: toTradeShown(r['got']), at: String(r['at']) })), next: toTradeCursor(d['next']) };
+};
+
 /** The log's rows as `readLogPage` reads them, from the rows of the player's views (`log`) or of `log_page`'s sources: both name their columns the same. */
-function toLogRead(src: Readonly<Record<'ledger' | 'wallet' | 'cards' | 'packs' | 'playsOnMine' | 'writes' | 'draws' | 'wallsDrawn' | 'saves' | 'setEnds' | 'caught' | 'ended' | 'infractions' | 'bans' | 'falls' | 'groupMoves' | 'reports' | 'appeals' | 'cosmetics', Row[]>> & { readonly crowd?: Row[]; readonly ballots?: Row[]; readonly pollCloses?: Row[]; readonly moved?: Row[] }, shareRows: Row[], backs: ReadonlyMap<string, Row> = new Map()): LogRead {
+function toLogRead(src: Readonly<Record<'ledger' | 'wallet' | 'cards' | 'packs' | 'playsOnMine' | 'writes' | 'draws' | 'wallsDrawn' | 'saves' | 'setEnds' | 'caught' | 'ended' | 'infractions' | 'bans' | 'falls' | 'groupMoves' | 'reports' | 'appeals' | 'cosmetics', Row[]>> & { readonly crowd?: Row[]; readonly ballots?: Row[]; readonly pollCloses?: Row[]; readonly moved?: Row[]; readonly trades?: Row[] }, shareRows: Row[], backs: ReadonlyMap<string, Row> = new Map()): LogRead {
   const ledger = src['ledger'].map((r): LedgerRow => ({
     settlement: num(r['settlement']), startsAt: r['starts_at'], endsAt: r['ends_at'], sharesKept: r['shares_kept'] !== false,
     character: r['character'], reason: r['reason'], amount: num(r['amount']), ...((p) => (p ? { params: p } : {}))(numbers(r['params'])),
@@ -761,6 +811,7 @@ function toLogRead(src: Readonly<Record<'ledger' | 'wallet' | 'cards' | 'packs' 
       secret: r['secret'] === true, options: Array.isArray(r['options']) ? r['options'].map(String) : [], changed: r['changed'] === true, place: logPlace(r['place']),
     }] : [])) }),
     ...(src.pollCloses === undefined ? {} : { pollCloses: src.pollCloses.flatMap((r): LogPollClose[] => (isObject(r['place']) ? [{ act: r['act'], poll: r['poll'], character: r['character'], at: r['at'], question: String(r['question'] ?? ''), place: logPlace(r['place']) }] : [])) }),
+    ...(src.trades === undefined ? {} : { trades: src.trades.flatMap(toTradeLogRow) }),
     ...(src.moved === undefined ? {} : { moved: src.moved.map((r): LogThreadMoved => ({ move: r['move'], at: r['at'], thread: r['thread'], character: r['character'], from: r['from_board'], to: str(r['to_board']), title: String(r['title'] ?? ''), fromName: str(r['from_name']), toName: str(r['to_name']) })) }),
     draws: src['draws'].map(surfaceLogRow),
     wallsDrawn: src['wallsDrawn'].map(surfaceLogRow),
@@ -1771,6 +1822,20 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       const a = await rpcWrite(() => client.rpc('open_pack', { pack }));
       return a.ok ? { ok: true, value: { pack: a.value['pack'], kind: a.value['kind'], contents: Array.isArray(a.value['contents']) ? a.value['contents'].filter((c): c is string => typeof c === 'string') : [], refunds: toRefunds(a.value['refunds']) } satisfies Unsealed } : a;
     },
+    /* The Trading Post: the two reads are functions of the caller's session (trading_page, trades_recent); the moves are the service's, through `act`, as a purchase is; the admin's close is a direct function (only_admins reads the caller). */
+    async tradingPage(tab, item, canFill, before) {
+      return toTradingPage((await read(() => client.rpc('trading_page', { tab, item, can_fill: canFill, before }))).data);
+    },
+    async tradesRecent(before) {
+      return toTradesRecent((await read(() => client.rpc('trades_recent', { before }))).data);
+    },
+    postOffer: (give, want) => act({ action: 'postOffer', give, want }, (r): OfferPosted => ({ offer: String(r['offer']), endsAt: String(r['ends_at']) })),
+    takeOffer: (offer, picks) => act({ action: 'takeOffer', offer, picks }, (r): OfferTaken => ({ offer: String(r['offer']), got: toGiveLines(r['got']), gave: (Array.isArray(r['gave']) ? r['gave'] : []).map((line: unknown) => (Array.isArray(line) ? line : []) as TradePick[]) })),
+    withdrawOffer: (offer) => act({ action: 'withdrawOffer', offer }, (r): OfferWithdrawn => ({ offer: String(r['offer']), returned: toGiveLines(r['returned']) })),
+    async closeOfferAsAdmin(offer) {
+      const a = await rpcWrite(() => client.rpc('close_offer_as_admin', { offer }));
+      return a.ok ? { ok: true, value: { offer: String(a.value['offer'] ?? offer) } } : a;
+    },
     /* A gift: the Edge Function's answer is the gift's projection and the giver's own balance after. */
     donate: (character, drive, amount) => act({ action: 'donate', character, drive, amount }, (r): Donated => ({ act: toAct(r['gift'] as Row), balance: num(r['balance']) })),
     async driveGifts(drives) {
@@ -2467,7 +2532,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       if (!isObject(d)) throw new ReadFailure('server');
       const sources: Row = isObject(d['sources']) ? d['sources'] : {};
       const first = toLogRead({
-        crowd: rowsOf(sources['crowd']), ballots: rowsOf(sources['ballots']), pollCloses: rowsOf(sources['pollCloses']), moved: rowsOf(sources['moved']),
+        crowd: rowsOf(sources['crowd']), ballots: rowsOf(sources['ballots']), pollCloses: rowsOf(sources['pollCloses']), moved: rowsOf(sources['moved']), trades: rowsOf(sources['trades']),
         ledger: rowsOf(sources['ledger']), wallet: rowsOf(sources['wallet']), cards: rowsOf(sources['cards']), packs: rowsOf(sources['packs']), playsOnMine: rowsOf(sources['playsOnMine']), writes: rowsOf(sources['writes']), draws: rowsOf(sources['draws']), wallsDrawn: rowsOf(sources['wallsDrawn']), saves: rowsOf(sources['saves']),
         setEnds: rowsOf(sources['setEnds']), caught: rowsOf(sources['caught']), ended: rowsOf(sources['ended']),
         infractions: rowsOf(sources['infractions']), bans: rowsOf(sources['bans']), falls: rowsOf(sources['falls']), groupMoves: rowsOf(sources['groupMoves']), reports: rowsOf(sources['reports']), appeals: rowsOf(sources['appeals']), cosmetics: rowsOf(sources['cosmetics']),
