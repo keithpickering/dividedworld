@@ -186,6 +186,11 @@ export interface UiCopy {
   /** What the shop is called, in plain words: the log's line and the machine's group label say it. */
   readonly shopName: string;
   /**
+   * What the Trading Post is called, in plain words: its menu tab, its page's title and the log's and alerts' sentences about it say it. At most 20
+   * characters (a menu tab's width on a phone); `instanceUiProblems` refuses one that is empty or longer.
+   */
+  readonly tradingPostName: string;
+  /**
    * Names for the machine's sign, decoration only: the Vending screen draws one picked at random each time it mounts. Absent,
    * the sign shows `shopName`. Each is at most 20 characters (the sign's width at 390px); `instanceUiProblems` refuses an empty
    * list, an empty entry and a long one.
@@ -265,7 +270,7 @@ export interface TrapStruckFacts {
  * instance must name a recipe for, and tools/check-glass-contrast.mjs refuses one that does not.
  */
 export type GlassSurface =
-  | 'hud' | 'hand' | 'play' | 'react' | 'turn' | 'effect' | 'vending'
+  | 'hud' | 'hand' | 'play' | 'react' | 'turn' | 'effect' | 'vending' | 'trading'
   | 'characters' | 'rankings' | 'log' | 'settings' | 'account' | 'settlement';
 
 /**

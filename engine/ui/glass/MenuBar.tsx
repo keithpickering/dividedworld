@@ -1,7 +1,7 @@
 /**
  * The menu bar on every glass page (the web plan's glass amendment to Task 3; the glass plan,
- * section 7, boards 02 and 07): Back to the board first, with Esc as its key, then Alerts, Vending Machine, My
- * characters, Season, My log, Guide, Updates and Settings, the current one marked with aria-current. Signed out, the bar holds Back
+ * section 7, boards 02 and 07): Back to the board first, with Esc as its key, then Alerts, Vending Machine, the Trading
+ * Post (its name is the instance's), My characters, Season, My log, Guide, Updates and Settings, the current one marked with aria-current. Signed out, the bar holds Back
  * alone, since every page on it needs an account. The arrow and the ESC key cap the boards draw on
  * Back are empty, hidden elements the stylesheet writes into (`data-kb-key`), so the link's name and
  * text are its words alone.
@@ -37,7 +37,7 @@
  * A load a bar control started (a tab, Back) or no control claimed is shown by one Signal spinner in the bar's upper right corner, which
  * fades in and out; the tabs and Back keep their widths while it runs, and only mark themselves `data-kb-pending`.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion, type Transition } from 'motion/react';
 import { motionReduced } from '../appearance.ts';
 import { useKayfa } from '../context.tsx';
@@ -46,7 +46,7 @@ import { useIsAdmin } from '../mini.tsx';
 import { stoppedJobs } from '../../rules/jobs.ts';
 import { useJobHealth } from '../jobs/useJobHealth.ts';
 import { Link, useLocation, useNavigation } from '../router.tsx';
-import type { GlassSurface } from '../types.ts';
+import type { GlassSurface, UiCopy } from '../types.ts';
 import { ClaimsProvider, useHasClaims, usePendingControl, useUnclaimed } from './claims.tsx';
 import { Pane } from './Pane.tsx';
 import { Seam } from './Seam.tsx';
@@ -59,11 +59,13 @@ import { bezier, useFeel } from './motion.ts';
 import { GLASS_NAV } from './nav.ts';
 import './shell.css';
 
-interface Tab { readonly label: string; readonly to: string; readonly current: (path: string) => boolean }
+/** `named` is for a tab the instance names (the Trading Post's): it gives the tab's words from the instance's copy, and `label` is the engine's own where the copy gives none. */
+interface Tab { readonly label: string; readonly to: string; readonly current: (path: string) => boolean; readonly named?: (copy: UiCopy) => string }
 
 const TABS: readonly Tab[] = [
   { label: 'Alerts', to: GLASS_NAV.alerts, current: (p) => p === GLASS_NAV.alerts },
   { label: 'Vending Machine', to: GLASS_NAV.vending, current: (p) => p === GLASS_NAV.vending },
+  { label: 'Trading Post', to: GLASS_NAV.trading, current: (p) => p === GLASS_NAV.trading, named: (copy) => copy.tradingPostName },
   { label: 'My characters', to: GLASS_NAV.characters, current: (p) => p === '/characters' || p.startsWith('/characters/') },
   { label: 'Season', to: GLASS_NAV.season, current: (p) => p === GLASS_NAV.season },
   { label: 'My log', to: GLASS_NAV.log, current: (p) => p === GLASS_NAV.log },
@@ -176,7 +178,8 @@ function Bar({ surface }: { readonly surface?: GlassSurface }) {
   }, [cornerOn, feel, seen]);
   const list = useRef<HTMLUListElement>(null);
   const transition: Transition = feel ? (feel.spring ? { type: 'spring', stiffness: feel.spring.stiffness, damping: feel.spring.damping } : { duration: feel.screen / 1000, ease: bezier(feel.ease) }) : { duration: 0 };
-  const shown = admin ? [...TABS, ADMIN] : TABS;
+  const named = useMemo(() => TABS.map((t): Tab => (t.named ? { ...t, label: t.named(ui.copy) } : t)), [ui.copy]);
+  const shown = admin ? [...named, ADMIN] : named;
 
   const [fade, setFade] = useState<'none' | 'start' | 'end' | 'both'>('none');
   const bar = useRef<HTMLElement>(null);

@@ -161,6 +161,8 @@ export const classLargeText: Readonly<Record<GlassSurface, ClassLargeDraw>> = {
   settings: 'none',
   /* No board draws the account page; it shares the page recipe with 11 and 12, which draw none. */
   account: 'none',
+  /* The Trading Post draws plain glass on the page recipe: item names in body text, gold and Salty pink for state, no class's color. */
+  trading: 'none',
   /* 09 settlement names the new class (FACE, 52px Anton) in the heading's calm. */
   settlement: 'calmed',
 };

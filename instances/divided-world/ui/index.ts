@@ -270,6 +270,7 @@ export const instanceUi: InstanceUi = Object.freeze({
     cardKinds: Object.freeze({ cast: 'Move', set: 'Reversal', use: 'Gimmick' }),
     // What the log and the machine's group label call the shop, in plain words; the sign draws one of `marquees`.
     shopName: 'Vending Machine',
+    tradingPostName: 'Trading Post',
     // The sign's names, one picked each time the Vending screen opens (decoration; none claims anything untrue; at most 20 characters each).
     marquees: Object.freeze([
       'FRESH BEEF',

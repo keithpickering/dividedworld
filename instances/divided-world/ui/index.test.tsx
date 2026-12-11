@@ -196,6 +196,7 @@ describe('Divided World\'s gear and trophy art', () => {
 describe('Divided World\'s Vending Machine words', () => {
   test('the shop is named plainly, and the sign has the owner\'s names, in order, each within the check', () => {
     expect(instanceUi.copy.shopName).toBe('Vending Machine');
+    expect(instanceUi.copy.tradingPostName).toBe('Trading Post');
     expect(instanceUi.copy.marquees).toHaveLength(39);
     expect(instanceUi.copy.marquees![0]).toBe('FRESH BEEF');
     expect(instanceUiProblems(instanceUi, instance)).toEqual([]);
@@ -913,7 +914,7 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
     expect(g).toBeDefined();
     expect(Object.keys(g.keys.standard).sort()).toEqual(Object.keys(g.keys.high).sort());
     expect(Object.keys(g.smoke.recipes)).toHaveLength(9);
-    expect(Object.keys(g.smoke.surfaces)).toHaveLength(13);
+    expect(Object.keys(g.smoke.surfaces)).toHaveLength(14);
     for (const [surface, recipe] of Object.entries(g.smoke.surfaces)) expect(g.smoke.recipes[recipe], surface).toBeDefined();
   });
   /* The owner's ink review of 2026-12-10 (the glass look plan's §17 question): Page, Characters and Turn read alike, so Turn takes a

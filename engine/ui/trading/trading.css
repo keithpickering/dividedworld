@@ -1,0 +1,79 @@
+/* world: glass */
+/*
+ * The Trading Post (TradingPost.tsx, PostOffer.tsx, TakeOffer.tsx, Lines.tsx, names.tsx): plain glass. Rows are chamfered panels (the glass's cut-panel class) with
+ * a Gives side, a Wants side and the row's one action; the two dialogs are the overlay's. Disabled controls are `aria-disabled`, never `disabled`, so they stay
+ * in the tab order with the reason beside them. Colors and sizes are the glass's tokens: gold (ready) for "you have what it asks", Salty pink for what is missing.
+ */
+.kb-trading { display: grid; gap: var(--kb-glass-space-m); }
+.kb-trade-panel { display: grid; gap: var(--kb-glass-space-m); padding: var(--kb-glass-space-m); }
+.kb-trade-status:empty { display: none; }
+.kb-trade-status, .kb-trade-hint, .kb-trade-note, .kb-trade-time, .kb-trade-count-line, .kb-trade-held, .kb-trade-empty p, .kb-take-line p {
+  margin: 0;
+  font: var(--kb-glass-type-body);
+  color: var(--kb-glass-text);
+}
+.kb-trade-hint, .kb-trade-note, .kb-trade-held, .kb-trade-time { color: var(--kb-glass-text-2); }
+.kb-trade-failure, .kb-take-short { color: var(--kb-glass-salty-text); }
+
+.kb-trade-filter { display: flex; flex-wrap: wrap; align-items: end; gap: var(--kb-glass-space-m); }
+.kb-trade-filter-field { display: grid; gap: var(--kb-glass-space-2xs); font: var(--kb-glass-type-label); color: var(--kb-glass-text); }
+.kb-trade-check { display: inline-flex; align-items: center; gap: var(--kb-glass-space-xs); font: var(--kb-glass-type-body); color: var(--kb-glass-text); }
+.kb-trade-check input, .kb-trade-pick input[type='checkbox'] { inline-size: 1.25em; block-size: 1.25em; }
+
+.kb-trade-field {
+  box-sizing: border-box;
+  min-block-size: var(--kb-glass-control-height, 2.75rem);
+  max-inline-size: 100%;
+  padding: var(--kb-glass-space-2xs) var(--kb-glass-space-xs);
+  font: var(--kb-glass-type-body);
+  color: var(--kb-glass-text-hi);
+  background: var(--kb-glass-field);
+  border: 1.5px solid var(--kb-glass-edge-hi);
+  border-radius: 0;
+}
+
+.kb-trade-list { display: grid; gap: var(--kb-glass-space-s); margin: 0; padding: 0; list-style: none; }
+.kb-trade-row { --kb-cut: var(--kb-glass-chamfer-3); padding: var(--kb-glass-space-m); }
+.kb-trade-row-body { display: grid; grid-template-columns: 1fr 1fr auto; gap: var(--kb-glass-space-m); align-items: start; }
+.kb-trade-row-act { display: grid; gap: var(--kb-glass-space-xs); justify-items: start; align-content: start; }
+.kb-trade-tag { font: var(--kb-glass-type-label); color: var(--kb-glass-text-2); }
+.kb-trade-tag[data-kb-tone='fill'] { color: var(--kb-glass-ready-text); }
+.kb-trade-stamp { font: var(--kb-glass-type-label); letter-spacing: var(--kb-glass-type-label-tracking); text-transform: uppercase; color: var(--kb-glass-neon-text); border: 1.5px solid currentcolor; padding: var(--kb-glass-space-3xs) var(--kb-glass-space-xs); transform: rotate(-3deg); }
+.kb-trade-ask { display: grid; gap: var(--kb-glass-space-xs); }
+.kb-trade-ask p { margin: 0; font: var(--kb-glass-type-body); color: var(--kb-glass-text); }
+
+.kb-trade-side { display: grid; gap: var(--kb-glass-space-2xs); min-inline-size: 0; }
+.kb-trade-side-label { margin: 0; font: var(--kb-glass-type-label); letter-spacing: var(--kb-glass-type-label-tracking); color: var(--kb-glass-neon-text); }
+.kb-trade-lines { display: grid; gap: var(--kb-glass-space-2xs); margin: 0; padding: 0; list-style: none; }
+.kb-trade-line { display: flex; align-items: center; gap: var(--kb-glass-space-xs); min-inline-size: 0; }
+.kb-trade-line-text { font: var(--kb-glass-type-body); color: var(--kb-glass-text); overflow-wrap: anywhere; }
+.kb-trade-fold { justify-self: start; padding: var(--kb-glass-space-2xs) 0; font: var(--kb-glass-type-label); color: var(--kb-glass-neon-text); background: none; border: 0; text-decoration: underline; cursor: pointer; }
+
+.kb-trade-art { flex: none; inline-size: 28px; block-size: 28px; object-fit: contain; }
+.kb-trade-art-group { border: 1.5px dashed var(--kb-glass-edge-hi); box-sizing: border-box; }
+
+.kb-trade-failure-row, .kb-trade-more, .kb-trade-empty { display: grid; gap: var(--kb-glass-space-xs); justify-items: start; }
+
+/* Dialogs */
+.kb-trade-dialog { display: grid; gap: var(--kb-glass-space-m); inline-size: min(100%, 44rem); max-block-size: 100%; overflow-y: auto; }
+.kb-trade-form { display: grid; gap: var(--kb-glass-space-m); }
+.kb-trade-form fieldset, .kb-take-line { margin: 0; padding: var(--kb-glass-space-s); border: 1.5px solid var(--kb-glass-edge-lo); min-inline-size: 0; display: grid; gap: var(--kb-glass-space-xs); }
+.kb-trade-form legend, .kb-take-line legend { padding-inline: var(--kb-glass-space-2xs); font: var(--kb-glass-type-label); color: var(--kb-glass-neon-text); }
+.kb-trade-half { display: grid; gap: var(--kb-glass-space-xs); }
+.kb-trade-pick-list, .kb-trade-wants { display: grid; gap: var(--kb-glass-space-xs); margin: 0; padding: 0; list-style: none; }
+.kb-trade-pick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--kb-glass-space-xs); font: var(--kb-glass-type-body); color: var(--kb-glass-text); }
+.kb-trade-count { inline-size: 5rem; }
+.kb-trade-want { display: grid; gap: var(--kb-glass-space-xs); }
+.kb-trade-want-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--kb-glass-space-xs); }
+.kb-trade-want-n { inline-size: 5rem; }
+.kb-trade-dress { font: var(--kb-glass-type-body); }
+.kb-take-line[data-kb-short] { border-color: var(--kb-glass-salty-text); }
+
+@media (forced-colors: active) {
+  .kb-trade-field, .kb-trade-stamp { border-color: CanvasText; }
+}
+
+/* The phone: rows stack, the dialogs rise from the bottom as sheets. */
+:where(:root[data-kb-layout='phone']) .kb-trade-row-body { grid-template-columns: 1fr; }
+:where(:root[data-kb-layout='phone']) .kb-glass-overlay:has(.kb-trade-dialog) { align-items: end; }
+:where(:root[data-kb-layout='phone']) .kb-trade-dialog { inline-size: 100%; max-block-size: 90dvh; }

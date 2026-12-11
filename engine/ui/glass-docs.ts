@@ -8,7 +8,7 @@
  * Nothing here writes: a loader runs on a hover as well as a press, and a hover is not a visit.
  */
 import { createElement, lazy, useState, type ComponentProps, type ComponentType } from 'react';
-import type { KayfaApi, Act, AlertsPage, ConductLogRow, ContactLink, Estimate, Id, LogPage, MyCharactersPage, MyInvite, QueuePage, ReportsPage, SeasonPage, UpdatesPage } from './data/api.ts';
+import type { KayfaApi, Act, AlertsPage, ConductLogRow, ContactLink, Estimate, Id, LogPage, MyCharactersPage, MyInvite, QueuePage, ReportsPage, SeasonPage, TradeCursor, TradedOffer, TradeOffer, UpdatesPage } from './data/api.ts';
 import { SIGNED_OUT_DOC, type LoadEnv, type ScreenDoc } from './screen-docs.ts';
 
 /** What a glass loader needs of the app: the api, and whether a player is signed in now. */
@@ -261,5 +261,41 @@ export function loadLog(env: GlassEnv, preload: Preload): Promise<ScreenDoc<LogD
     if (waited === 'late') return { page, estimate: null, ...(conduct ? { conduct } : {}), estimateLater: withActs.then((r) => r?.estimate ?? null) };
     if (waited === null) return { page, estimate: null, ...(conduct ? { conduct } : {}) };
     return { page, estimate: waited.estimate, estimateActs: waited.acts, ...(conduct ? { conduct } : {}) };
+  });
+}
+
+
+/** The Trading Post's tabs: every open offer, the player's own, and what was traded lately. `/trading`'s `?tab=` names one (Open offers unless Mine or Recently traded). */
+export type TradingTab = 'open' | 'mine' | 'recent';
+
+export const tradingTab = (query: Query): TradingTab => (query.get('tab') === 'mine' ? 'mine' : query.get('tab') === 'recent' ? 'recent' : 'open');
+
+/** The tab is the whole of what the address says about the document: the item filter and "only ones I can fill" are the page's own, read again when they change. */
+export const tradingKey = (query: Query): string => tradingTab(query);
+
+/**
+ * The Trading Post's document: the first page of the open tab's list, of Mine, or of Recently traded (`rows` and `traded`, one of them empty for each tab), the cursor of the next page, and how many
+ * offers the player holds open of the most one account may (`open` and `openMost`, which Post an offer reads on every tab). Recently traded has no count of its own, so its load reads the player's
+ * own list beside it for one. No account, taker or pack id is in any of it.
+ */
+export interface TradingDoc {
+  readonly tab: TradingTab;
+  readonly rows: readonly TradeOffer[];
+  readonly traded: readonly TradedOffer[];
+  readonly next: TradeCursor | null;
+  readonly open: number;
+  readonly openMost: number | null;
+}
+
+export function loadTrading(env: GlassEnv, query: Query, preload: Preload): Promise<ScreenDoc<TradingDoc>> {
+  const tab = tradingTab(query);
+  return beside(preload, async (): Promise<ScreenDoc<TradingDoc>> => {
+    if (!(await env.signedIn())) return SIGNED_OUT_DOC;
+    if (tab === 'recent') {
+      const [recent, mine] = await Promise.all([env.api.tradesRecent(null), env.api.tradingPage('mine', null, false, null)]);
+      return { tab, rows: [], traded: recent.rows, next: recent.next, open: mine.open, openMost: mine.openMost };
+    }
+    const page = await env.api.tradingPage(tab, null, false, null);
+    return { tab, rows: page.rows, traded: [], next: page.next, open: page.open, openMost: page.openMost };
   });
 }

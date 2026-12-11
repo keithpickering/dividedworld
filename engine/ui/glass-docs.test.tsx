@@ -3,7 +3,7 @@ import { Suspense, useEffect } from 'react';
 import { describe, expect, test, vi } from 'vitest';
 import type { KayfaApi } from './data/api.ts';
 import { SIGNED_OUT_DOC } from './screen-docs.ts';
-import { alertsKey, charactersKey, ESTIMATE_WAIT_MS, isNotAdminDoc, lazyScreen, loadAlerts, loadChunk, loadContact, loadLog, loadMyCharacters, loadQueue, loadSeason, loadSettings, loadUpdates, logKey, NOT_ADMIN_DOC, queueKey, seasonAsked, seasonKey, settingsKey, updatesAsked, updatesKey } from './glass-docs.ts';
+import { alertsKey, charactersKey, ESTIMATE_WAIT_MS, isNotAdminDoc, lazyScreen, loadAlerts, loadChunk, loadContact, loadLog, loadMyCharacters, loadQueue, loadSeason, loadSettings, loadTrading, loadUpdates, logKey, NOT_ADMIN_DOC, queueKey, seasonAsked, seasonKey, settingsKey, tradingKey, updatesAsked, updatesKey } from './glass-docs.ts';
 
 const q = (s: string) => new URLSearchParams(s);
 const deferred = <T = void>() => {
@@ -330,5 +330,40 @@ describe('the log\'s estimate bound covers its Acts', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('the Trading Post key and loader', () => {
+  const chunk = () => Promise.resolve();
+  const page = (rows: readonly unknown[], next: unknown, open: number) => ({ rows, next, open, openMost: 5 });
+
+  test('the key is the tab and nothing else, and an unknown tab is Open offers', () => {
+    expect(tradingKey(q(''))).toBe('open');
+    expect(tradingKey(q('tab=bogus'))).toBe('open');
+    expect(tradingKey(q('tab=mine'))).toBe('mine');
+    expect(tradingKey(q('tab=recent&item=x'))).toBe('recent');
+  });
+
+  test('signed out it answers the marker with no request, and the chunk is still loaded', async () => {
+    const read = vi.fn();
+    const preload = vi.fn(chunk);
+    expect(await loadTrading({ api: apiOf({ tradingPage: read, tradesRecent: read }), signedIn: signed(false) }, q(''), preload)).toBe(SIGNED_OUT_DOC);
+    expect(read).not.toHaveBeenCalled();
+    expect(preload).toHaveBeenCalledTimes(1);
+  });
+
+  test('Open offers and Mine read the first page of their own tab; Recently traded reads the trades and the player\'s own count', async () => {
+    const tradingPage = vi.fn((tab: string) => Promise.resolve(page(tab === 'mine' ? ['m'] : ['o'], null, 2)));
+    const tradesRecent = vi.fn(() => Promise.resolve({ rows: ['t'], next: 'c' }));
+    const env = { api: apiOf({ tradingPage, tradesRecent }), signedIn: signed(true) };
+    expect(await loadTrading(env, q(''), chunk)).toEqual({ tab: 'open', rows: ['o'], traded: [], next: null, open: 2, openMost: 5 });
+    expect(await loadTrading(env, q('tab=mine'), chunk)).toEqual({ tab: 'mine', rows: ['m'], traded: [], next: null, open: 2, openMost: 5 });
+    expect(tradingPage).toHaveBeenLastCalledWith('mine', null, false, null);
+    expect(await loadTrading(env, q('tab=recent'), chunk)).toEqual({ tab: 'recent', rows: [], traded: ['t'], next: 'c', open: 2, openMost: 5 });
+  });
+
+  test('a failed read rejects, so the route shows its error and not an empty page', async () => {
+    const env = { api: apiOf({ tradingPage: () => Promise.reject(new Error('down')) }), signedIn: signed(true) };
+    await expect(loadTrading(env, q(''), chunk)).rejects.toThrow('down');
   });
 });

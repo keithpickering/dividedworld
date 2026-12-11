@@ -257,6 +257,7 @@
       "turn": "turn",
       "effect": "effect",
       "vending": "vending",
+      "trading": "page",
       "characters": "characters",
       "rankings": "page",
       "log": "page",

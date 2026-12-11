@@ -696,7 +696,7 @@ describe('the welcome', () => {
     render(<App api={fake} />);
     const menu = await screen.findByRole('navigation', { name: 'Menu' });
     expect(within(menu).getByRole('link', { name: 'Back to the board' })).toBeInTheDocument();
-    for (const tab of ['Alerts', 'Vending Machine', 'My characters', 'Season', 'My log', 'Guide', 'Updates', 'Settings']) expect(await within(menu).findByRole('link', { name: new RegExp(`^${tab}`, 'iu') })).toBeInTheDocument();
+    for (const tab of ['Alerts', 'Vending Machine', 'Trading Post', 'My characters', 'Season', 'My log', 'Guide', 'Updates', 'Settings']) expect(await within(menu).findByRole('link', { name: new RegExp(`^${tab}`, 'iu') })).toBeInTheDocument();
   });
 });
 

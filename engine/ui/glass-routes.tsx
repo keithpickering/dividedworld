@@ -11,8 +11,8 @@ import type { ComponentProps, ComponentType, JSXElementConstructor, LazyExoticCo
 import type { ContactLink } from './data/api.ts';
 import type { PictureIo } from './profile-edit/crops.ts';
 import {
-  alertsKey, charactersKey, loadAlerts, loadChunk, loadContact, loadLog, loadMyCharacters, loadQueue, loadReports, loadSeason, loadSettings, loadUpdates, logKey,
-  queueKey, reportsKey, seasonKey, settingsKey, updatesKey, type GlassEnv, type Preload,
+  alertsKey, charactersKey, loadAlerts, loadChunk, loadContact, loadLog, loadMyCharacters, loadQueue, loadReports, loadSeason, loadSettings, loadTrading, loadUpdates, logKey,
+  queueKey, reportsKey, seasonKey, settingsKey, tradingKey, updatesKey, type GlassEnv, type Preload,
 } from './glass-docs.ts';
 import type { Route } from './routes.tsx';
 import type { SignInScreen } from './account/SignIn.tsx';
@@ -22,6 +22,7 @@ import type { NewCharacter } from './characters/NewCharacter.tsx';
 import type { ProfileEdit } from './profile-edit/ProfileEdit.tsx';
 import type { SeasonScreen } from './season/Season.tsx';
 import type { Vending } from './vending/Vending.tsx';
+import type { TradingScreen } from './trading/TradingPost.tsx';
 import type { AlertsScreen } from './alerts/Alerts.tsx';
 import type { UpdatesScreen } from './updates/Updates.tsx';
 import type { GuideScreen } from './guide/Guide.tsx';
@@ -57,6 +58,7 @@ export interface GlassScreens {
   readonly settings: GlassScreen<Props<typeof SettingsScreen>>;
   readonly season: GlassScreen<Props<typeof SeasonScreen>>;
   readonly vending: GlassScreen<Props<typeof Vending>>;
+  readonly trading: GlassScreen<Props<typeof TradingScreen>>;
   readonly alerts: GlassScreen<Props<typeof AlertsScreen>>;
   readonly updates: GlassScreen<Props<typeof UpdatesScreen>>;
   readonly guide: GlassScreen<Props<typeof GuideScreen>>;
@@ -110,6 +112,7 @@ export function glassRoutes(env: GlassEnv, s: GlassScreens, extras: GlassExtras 
   const SignInC = s.signIn.Component;
   const NewCharacterC = s.newCharacter.Component;
   const VendingC = s.vending.Component;
+  const TradingC = s.trading.Component;
   const GuideC = s.guide.Component;
   const WelcomeC = s.welcome.Component;
   return [
@@ -121,6 +124,10 @@ export function glassRoutes(env: GlassEnv, s: GlassScreens, extras: GlassExtras 
       render: (_, doc) => <SeasonC doc={doc as Props<typeof SeasonScreen>['doc']} />,
     },
     { path: '/vending', ...chunk(s.vending), render: () => <VendingC /> },
+    {
+      path: '/trading', load: ({ query }) => loadTrading(env, query, s.trading.preload), key: (_, query) => tradingKey(query),
+      render: (_, doc) => <TradingC doc={doc as Props<typeof TradingScreen>['doc']} />,
+    },
     { path: '/alerts', load: () => loadAlerts(env, s.alerts.preload), key: alertsKey, render: (_, doc) => <AlertsC doc={doc as Props<typeof AlertsScreen>['doc']} /> },
     {
       path: '/updates', load: ({ query }) => loadUpdates(env, query, s.updates.preload), key: (_, query) => updatesKey(query),

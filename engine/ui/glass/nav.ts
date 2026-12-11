@@ -1,6 +1,6 @@
 /**
  * Where the glass's menu bar goes (the glass plan, section 7, board 02; the alerts plan, Task 9): after Back to the board, Alerts, the
- * Vending Machine, My characters, Season (Rankings grown into the season page), My log, Guide, Updates and Settings, in that order, as the
+ * Vending Machine, the Trading Post, My characters, Season (Rankings grown into the season page), My log, Guide, Updates and Settings, in that order, as the
  * alerts boards draw it.
  */
 export interface GlassNav {

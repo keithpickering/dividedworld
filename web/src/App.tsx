@@ -62,6 +62,7 @@ const screens: GlassScreens = {
   settings: lazyScreen(() => import('../../engine/ui/account/Settings.tsx').then((m) => ({ default: m.SettingsScreen }))),
   season: lazyScreen(() => import('../../engine/ui/season/Season.tsx').then((m) => ({ default: m.SeasonScreen }))),
   vending: lazyScreen(() => import('../../engine/ui/vending/Vending.tsx').then((m) => ({ default: m.Vending }))),
+  trading: lazyScreen(() => import('../../engine/ui/trading/TradingPost.tsx').then((m) => ({ default: m.TradingScreen }))),
   alerts: lazyScreen(() => import('../../engine/ui/alerts/Alerts.tsx').then((m) => ({ default: m.AlertsScreen }))),
   updates: lazyScreen(() => import('../../engine/ui/updates/Updates.tsx').then((m) => ({ default: m.UpdatesScreen }))),
   guide: lazyScreen(() => import('../../engine/ui/guide/Guide.tsx').then((m) => ({ default: m.GuideScreen }))),

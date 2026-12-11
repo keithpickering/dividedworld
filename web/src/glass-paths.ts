@@ -23,6 +23,8 @@ export const GLASS: Readonly<Record<string, GlassSurface>> = {
   '/rankings': 'rankings',
   '/standings': 'rankings',
   '/vending': 'vending',
+  /* The Trading Post has its own surface name, so an instance may give it its own smoke; Divided World's is the page smoke. */
+  '/trading': 'trading',
   /* Updates stands on the page smoke of Settings, Log and Rankings: no surface of its own, so no instance must name another recipe. */
   '/updates': 'settings',
   /* The Strategy Guide stands on the same page smoke, for the same reason. */

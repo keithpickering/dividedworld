@@ -1,0 +1,76 @@
+/**
+ * What the Trading Post calls things, and how it draws them: every name is the instance's own (a card's, a gear's, a pack kind's), said as the log says them (`tradeWords`), and every picture is a face the
+ * hand, the wardrobe and the machine already draw, at a thumbnail's size. A picture is decoration (hidden from a screen reader): the words beside it are what is read.
+ */
+import { useMemo, type CSSProperties } from 'react';
+import { withheld, playOf } from '../../rules/cards.ts';
+import { isFixed } from '../../rules/packs.ts';
+import type { Catalog, Named } from '../../rules/trades.ts';
+import { cardNameOf } from '../../rules/card-names.ts';
+import { Postcard } from '../cards/Postcard.tsx';
+import { faceOf, unknownFace } from '../cards/faces.ts';
+import { useKayfa } from '../context.tsx';
+import { PackArt } from '../vending/PackArt.tsx';
+import { tradeWords } from '../log/lines.ts';
+
+export interface TradeNames {
+  readonly card: (key: string) => string;
+  readonly gear: (key: string) => string;
+  readonly pack: (kind: string) => string;
+  /** Says what an offer gives, or what a taker gave: "12 Whoops! and Starter Pack (Nov 2026)". */
+  readonly shown: ReturnType<typeof tradeWords>['items'];
+  /** Says what an offer asks: "2 Whoops! and any 3 Sweet cards". */
+  readonly wanted: ReturnType<typeof tradeWords>['wanted'];
+  /** What the rules' checks are given: the instance's keys, and the names they say a refusal with. Cards that cannot be asked for (one the instance withholds, a kept one) are not in it. */
+  readonly catalog: Required<Pick<Catalog, 'cards' | 'gear' | 'packKinds' | 'name'>>;
+}
+
+export function useTradeNames(): TradeNames {
+  const { instance, ui } = useKayfa();
+  return useMemo<TradeNames>(() => {
+    const card = (key: string): string => cardNameOf(instance, key) ?? 'A card';
+    const gear = (key: string): string => instance.gear.find((g) => g.key === key)?.name ?? 'A piece of gear';
+    const pack = (kind: string): string => ui.packs[kind]?.name ?? 'Sealed pack';
+    const { items, wanted } = tradeWords({ instance, ui });
+    const name = (item: Named): string => (item.item === 'card' ? card(item.card) : item.item === 'gear' ? gear(item.gear) : 'pack' in item ? 'Sealed pack' : pack(item.kind));
+    return {
+      card, gear, pack, shown: items, wanted,
+      catalog: {
+        cards: instance.cards.filter((c) => !withheld(c, instance.settings) && playOf(c) !== 'keep').map((c) => c.key),
+        gear: instance.gear.map((g) => g.key),
+        packKinds: instance.packs.map((p) => p.key),
+        name,
+      },
+    };
+  }, [instance, ui]);
+}
+
+/** What a line's picture is: an item, or a group (which has none of its own, and is drawn as a dashed outline). */
+export type Art =
+  | { readonly kind: 'card' | 'gear' | 'pack'; readonly key: string }
+  | { readonly kind: 'group' };
+
+/** The thumbnail's width in px (a card's slot is 86). */
+const THUMB = 28;
+
+export function ItemArt({ of }: { readonly of: Art }) {
+  const { instance, ui } = useKayfa();
+  const key = of.kind === 'group' ? '' : of.key;
+  const face = useMemo(() => {
+    if (of.kind !== 'card') return null;
+    const rules = instance.cards.find((c) => c.key === key);
+    return rules === undefined ? unknownFace(key, ui.cardBack) : faceOf(rules, ui.cards.find((u) => u.key === key), instance.settings, ui.copy.cardKinds);
+  }, [of.kind, key, instance, ui]);
+  if (of.kind === 'card' && face !== null) return <Postcard face={face} size="slot" className="kb-trade-art" style={{ '--kb-pc-w': `${THUMB}px` } as CSSProperties} />;
+  if (of.kind === 'gear') {
+    const art = ui.gear[key];
+    const src = art?.views[art.default]?.art;
+    return <span className="kb-trade-art kb-trade-art-gear" aria-hidden="true" data-kb-art>{src ? <img src={src} alt="" loading="lazy" decoding="async" draggable={false} /> : null}</span>;
+  }
+  if (of.kind === 'pack') {
+    const rules = instance.packs.find((p) => p.key === key);
+    const count = rules === undefined ? 0 : isFixed(rules) ? rules.contents.length : rules.pulls.length;
+    return <PackArt name={ui.packs[key]?.name ?? 'Sealed pack'} count={count} art={ui.packs[key]?.art} width={THUMB} className="kb-trade-art kb-trade-art-pack" />;
+  }
+  return <span className="kb-trade-art kb-trade-art-group" aria-hidden="true" data-kb-art />;
+}
