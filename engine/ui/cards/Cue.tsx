@@ -64,11 +64,14 @@ export function CueProvider({ memory, children }: { readonly memory: CueMemory |
   const apiRef = useRef(api);
   apiRef.current = api;
   const tips = useTipsStore();
+  const tipsRef = useRef(tips);
+  tipsRef.current = tips;
+  /* The page's cue lives as long as this provider: what this page followed, closed and hid, and every mark's registration, are the page's. The tips store is made anew whenever the session's account changes (TipsProvider), often after the page loaded, so a page keyed to it would forget them and show a cue the reader just followed. `shown` reaches the current store through a ref; `setOpen` follows it below. */
   const page = useMemo(() => createCuePage({
     close: (card) => apiRef.current.closeCue(card),
     follow: (card) => apiRef.current.followCue(card),
-    shown: () => tips.spend('cue'),
-  }), [tips]);
+    shown: () => tipsRef.current.spend('cue'),
+  }), []);
   const open = useSyncExternalStore(tips.subscribe, tips.cueOpen, tips.cueOpen);
   useLayoutEffect(() => { page.store.setOpen(open); }, [page, open]);
   /* A layout effect runs before any mark's passive one, so a mark registering finds the page read. */
