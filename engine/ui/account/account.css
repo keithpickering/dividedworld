@@ -170,12 +170,17 @@
 .kb-acct .kb-acct-choice > .kb-glass-choice-legend {
   float: left;
   margin: 0;
-  padding: var(--kb-glass-space-s) 0 0;
+  padding: 0;
   font-size: var(--kb-glass-type-lead-size);
   font-weight: var(--kb-glass-weight-strong);
   line-height: var(--kb-glass-leading-snug);
   letter-spacing: var(--kb-glass-tracking-open);
   color: var(--kb-glass-text);
+}
+
+/* The row's label is a heading in the legend, standing as the board's label did: its box starts at the row's top, the space above the words its own padding. */
+.kb-acct .kb-acct-choice > .kb-glass-choice-legend > :is(h3, h4) {
+  padding-top: var(--kb-glass-space-s);
 }
 
 .kb-acct .kb-acct-choice > legend {
@@ -631,6 +636,9 @@
 
 :where(:root[data-kb-layout='phone']) .kb-acct .kb-acct-choice > .kb-glass-choice-legend {
   float: none;
+}
+
+:where(:root[data-kb-layout='phone']) .kb-acct .kb-acct-choice > .kb-glass-choice-legend > :is(h3, h4) {
   padding-top: 0;
 }
 
