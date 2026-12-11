@@ -3,7 +3,8 @@
  * rules: `onboarding.tips` has every tip key the engine knows and none it does not, each with a title and a line, and the
  * welcome letter is text; the licensing names an https source and has terms; the code of conduct has a positive whole version and sections with unique keys, each with a title and text; `copy.marquees`, when given, is a non-empty list of names of 1 to 20 characters; `copy.badges`, when given, is a non-empty list of pairs of two words of 12 characters between them; the front door names only cast
  * members, reactions and ranks the instance has, and cards with a `CardUi`, each play landing where it sits by its card's own `canApply`; and a card's `sounds`, when it names any, are keys of the instance's `sounds.slots`. Pure, so the self-test can plant each defect; the build runs it
- * against the real instance (instances/divided-world/ui/index.test.tsx).
+ * against the real instance (instances/divided-world/ui/index.test.tsx). Every `{{icon:<name>}}` the front door's note or the Strategy Guide
+ * names is one of the instance's `proseIcons`.
  */
 import type { Instance } from '../../rules/types.ts';
 import type { CardEffect, CardRules, CardTarget } from '../../rules/cards.ts';
@@ -20,6 +21,7 @@ import { localKey, singleEmoji } from '../../rules/emoji.ts';
 import { CONDUCT_TEMPLATES, TEMPLATES } from '../../mail/conduct.ts';
 import { contentOf, type Attachment } from '../../rules/anchor.ts';
 import { frontDoorId } from '../front-door/ids.ts';
+import { iconNames, parse as parseProse } from '../guide/markdown.ts';
 import { absolutePictures, absoluteSrc, CHECK_ORIGIN, writtenSrc } from '../front-door/pictures.ts';
 
 /** The longest a marquee name may be: the sign's width at 390px. */
@@ -29,7 +31,7 @@ export const BADGE_MAX = 12;
 /** The most badges the footer shows: a row of them wraps (engine/ui/frame/frame.css), but a footer of a dozen is a wall. */
 export const BADGES_MAX = 6;
 
-export function instanceUiProblems(ui: Pick<InstanceUi, 'onboarding' | 'copy' | 'frontDoor' | 'cards' | 'classLooks' | 'conduct' | 'licensing'> & Partial<Pick<InstanceUi, 'themes' | 'sounds' | 'rowOrder'>>, instance: Pick<Instance, 'reactions' | 'ranks' | 'classes' | 'cards' | 'settings'>): string[] {
+export function instanceUiProblems(ui: Pick<InstanceUi, 'onboarding' | 'copy' | 'frontDoor' | 'cards' | 'classLooks' | 'conduct' | 'licensing'> & Partial<Pick<InstanceUi, 'themes' | 'sounds' | 'rowOrder' | 'proseIcons' | 'guide'>>, instance: Pick<Instance, 'reactions' | 'ranks' | 'classes' | 'cards' | 'settings'>): string[] {
   const out: string[] = [];
   /* A theme's `modes` and its preview's keys are one list (tools/theme-preview.mjs reads the keys from the theme's file). */
   for (const t of ui.themes ?? []) {
@@ -90,6 +92,7 @@ export function instanceUiProblems(ui: Pick<InstanceUi, 'onboarding' | 'copy' | 
   for (const key of Object.keys(tips)) if (!(TIP_KEYS as readonly string[]).includes(key)) out.push(`the onboarding has a tip "${key}", which is not one of the engine's tips`);
   if (typeof on.letter !== 'string' || on.letter.trim() === '') out.push('the onboarding has no letter');
   out.push(...frontDoorProblems(ui, instance));
+  out.push(...proseIconProblems(ui));
   out.push(...classLookProblems(ui.classLooks, instance));
   /* A card's `sounds` are keys of the instance's own sound slots, so a typo fails the build and not a play (docs/plans/2026-11-17-sound-preload-design.md). */
   const slotKeys = new Set((ui.sounds?.slots ?? []).map((s) => s.key));
@@ -330,6 +333,18 @@ function statusWords(status: NonNullable<CardUi['status']>, stack: number): stri
 }
 
 /** The front door held to the instance: each problem names the post by its index, and a play by its index in the post. */
+/** Every `{{icon:<name>}}` in the front door's note and the Strategy Guide names one of the instance's `proseIcons`, so a typo fails the build and not the page. */
+function proseIconProblems(ui: Pick<InstanceUi, 'frontDoor'> & Partial<Pick<InstanceUi, 'proseIcons' | 'guide'>>): string[] {
+  const out: string[] = [];
+  const has = (name: string): boolean => ui.proseIcons !== undefined && Object.hasOwn(ui.proseIcons, name);
+  const prose: readonly (readonly [string, unknown])[] = [['the front door\'s note', ui.frontDoor?.note], ['the Strategy Guide', ui.guide?.markdown]];
+  for (const [where, md] of prose) {
+    if (typeof md !== 'string') continue;
+    for (const name of iconNames(parseProse(md))) if (!has(name)) out.push(`${where} names the icon "${name}", which the instance's proseIcons do not have`);
+  }
+  return out;
+}
+
 function frontDoorProblems(ui: Pick<InstanceUi, 'frontDoor' | 'cards'>, instance: Pick<Instance, 'reactions' | 'ranks' | 'classes' | 'cards' | 'settings'>): string[] {
   const door = ui.frontDoor;
   if (typeof door !== 'object' || door === null) return ['the instance UI has no front door'];

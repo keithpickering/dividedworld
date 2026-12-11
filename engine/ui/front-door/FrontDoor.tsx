@@ -247,7 +247,7 @@ export function FrontDoor() {
   useLayoutEffect(() => stageEffects(highContrast ? 'standard' : 'bright'), [highContrast]);
 
   const note = useMemo(() => parse(door.note).filter((b) => b.t !== 'marker'), [door.note]);
-  const noteFill: Fill = { settings, path, marker: () => null };
+  const noteFill: Fill = { settings, path, marker: () => null, icon: (name) => ui.proseIcons?.[name] };
 
   return (
     <div className="kb-front-door">

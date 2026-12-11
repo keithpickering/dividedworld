@@ -259,6 +259,15 @@ describe('instanceUiProblems', () => {
     assert.deepEqual(instanceUiProblems(ui(undefined), rules), ['the instance UI has no onboarding']);
   });
 
+  test('reports an icon in the front door\'s note that the instance\'s prose icons do not have, and passes one they do', () => {
+    const noted = (proseIcons: InstanceUi['proseIcons']) => instanceUiProblems({ ...ui(good, { ...goodDoor(), note: '- {{icon:mask}} One.\n- {{icon:ghost}} Two.' }), ...(proseIcons === undefined ? {} : { proseIcons }) }, rules);
+    assert.deepEqual(noted({ mask: 'M', ghost: 'G' }), []);
+    assert.deepEqual(noted({ mask: 'M' }), ['the front door\'s note names the icon "ghost", which the instance\'s proseIcons do not have']);
+    assert.deepEqual(noted(undefined), [
+      'the front door\'s note names the icon "mask", which the instance\'s proseIcons do not have',
+      'the front door\'s note names the icon "ghost", which the instance\'s proseIcons do not have',
+    ]);
+  });
   test('passes a front door whose every name is the instance\'s', () => {
     assert.deepEqual(door(() => {}), []);
   });

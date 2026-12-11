@@ -5,7 +5,7 @@
  */
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CONDITIONS, MARKERS, parse, safeHref, sectionsOf, settingText, slug, type Block, type Inline } from './markdown.ts';
+import { CONDITIONS, iconNames, inlineText, MARKERS, parse, safeHref, sectionsOf, settingText, slug, type Block, type Inline } from './markdown.ts';
 import type { ScreenSettings } from '../data/api.ts';
 
 const text = (t: string): Inline => ({ t: 'text', text: t });
@@ -84,6 +84,24 @@ describe('blocks', () => {
   });
   test('a rule is a rule', () => {
     assert.deepEqual(parse('Above\n\n---\n\nBelow'), [{ t: 'p', children: [text('Above')] }, { t: 'hr' }, { t: 'p', children: [text('Below')] }]);
+  });
+});
+
+describe('icons', () => {
+  test('{{icon:<name>}} is an icon node, and leads a list item as it leads a paragraph', () => {
+    assert.deepEqual(parse('- {{icon:mask}} You play.\n- Plain.'), [{ t: 'ul', items: [[{ t: 'icon', name: 'mask' }, text(' You play.')], [text('Plain.')]] }]);
+    assert.deepEqual(parse('A {{icon:robot}} bot.'), [{ t: 'p', children: [text('A '), { t: 'icon', name: 'robot' }, text(' bot.')] }]);
+  });
+  test('a name that is not lowercase words and hyphens, or an icon never closed, stays text', () => {
+    assert.deepEqual(parse('{{icon:Bad Name}} x'), [{ t: 'p', children: [text('{{icon:Bad Name}} x')] }]);
+    assert.deepEqual(parse('{{icon:mask x'), [{ t: 'p', children: [text('{{icon:mask x')] }]);
+  });
+  test('an icon has no words, so a heading\'s title and anchor leave it out', () => {
+    assert.equal(inlineText([{ t: 'icon', name: 'mask' }, text(' Masks')]), ' Masks');
+  });
+  test('iconNames lists every icon a tree names, inside lists, quotes, tables and passages, once each', () => {
+    const md = '{{icon:a}} x\n\n- {{icon:b}} y\n\n> {{icon:c}}\n\n| {{icon:d}} | e |\n| --- | --- |\n| {{icon:a}} | f |\n\n<!-- kayfabb:if system-on -->\n**{{icon:g}}**\n<!-- kayfabb:end -->';
+    assert.deepEqual([...iconNames(parse(md))].sort(), ['a', 'b', 'c', 'd', 'g']);
   });
 });
 
