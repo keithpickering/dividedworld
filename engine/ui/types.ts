@@ -580,6 +580,11 @@ export interface GlassTheme {
   };
   /** The calm's backing: its opacity and the width of its feathered edge in px. */
   readonly calm: { readonly opacity: number; readonly feather: number };
+  /**
+   * The dim: the opacity a control that is off, or a drawing that is not yet anything, is drawn at (`--kb-glass-dim-opacity`: a stepper's button at its
+   * bound, a blank want line's face). Above 0 and under 1 (tools/check-glass-contrast.mjs). Not a pane kind's `dim`, which darkens the backdrop behind a pane.
+   */
+  readonly dim: { readonly opacity: number };
   /** The skewed controls' measure; any field not given is the engine's default, merged field by field (DEFAULT_CONTROLS, engine/ui/glass/apply.ts). */
   readonly controls?: GlassControlsInput;
   /** Either feel's tokens, over the engine's defaults (engine/ui/glass/motion-tokens.ts). */

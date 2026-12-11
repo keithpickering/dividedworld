@@ -194,6 +194,7 @@ check('the real glass is clean', glassFaults(real).length === 0, text(glassFault
       high: {},
     },
     calm: { opacity: 0.85, feather: 60 },
+    dim: { opacity: 0.5 },
     smoke: { field: { layers: [] }, recipes: { r: { colors: [] } }, surfaces: Object.fromEntries(SURFACES.map((s) => [s, 'r'])) },
     panes: Object.fromEntries(PANE_KINDS.map((k) => [k, KIND('--kb-glass-pane', dim, saturate)])),
   });
@@ -475,6 +476,11 @@ check('a calm with no opacity fires', poisoned((g) => { g.calm.opacity = 0; }, '
 check('a calm opacity above 1 fires', poisoned((g) => { g.calm.opacity = 1.2; }, 'calm', 'opacity').length === 1);
 check('a negative feather fires', poisoned((g) => { g.calm.feather = -1; }, 'calm', 'feather').length === 1);
 check('a glass with no calm fires', poisoned((g) => { delete g.calm; }, 'calm', 'opacity').length === 1);
+check('a dim opacity of 0 fires: a dimmed control would vanish', poisoned((g) => { g.dim.opacity = 0; }, 'dim', 'opacity').length === 1);
+check('a dim opacity of 1 fires: a dimmed control would look like one that works', poisoned((g) => { g.dim.opacity = 1; }, 'dim', 'opacity').length === 1);
+check('a dim opacity written as a string fires: a theme value is a number', poisoned((g) => { g.dim.opacity = '0.5'; }, 'dim', 'opacity').length === 1);
+check('a glass with no dim fires', poisoned((g) => { delete g.dim; }, 'dim', 'opacity').length === 1);
+check('the instance\'s dim, 0.5, does not fire', poisoned(() => {}, 'dim').length === 0);
 check('a recipe with no colors fires', poisoned((g) => { g.smoke.recipes.react.colors = []; }, 'recipe react', 'colors').length === 1);
 check('a recipe with one color too few fires, naming the field\'s count', poisoned((g) => { g.smoke.recipes.page.colors.pop(); }, 'recipe page', 'has 3 colors', 'one per field layer (4)').length === 1);
 check('a recipe with one color too many fires', poisoned((g) => { g.smoke.recipes.page.colors.push({ color: '#000000', opacity: 0 }); }, 'recipe page', 'has 5 colors').length === 1);

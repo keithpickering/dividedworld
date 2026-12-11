@@ -88,7 +88,7 @@ export const testGlass = {
     surfaces: Object.fromEntries(['hud', 'hand', 'play', 'react', 'turn', 'effect', 'vending', 'trading', 'characters', 'rankings', 'log', 'settings', 'account', 'settlement'].map((s) => [s, 'plain'])),
   },
   panes: testPanes,
-  calm: { opacity: 0.85, feather: 32 },
+  calm: { opacity: 0.85, feather: 32 }, dim: { opacity: 0.5 },
   /* The type roles the switch reads: the smallest of each kind (the Main board's layout holds from 1440 × 16 / 20 = 1152px). */
   type: {
     label: { face: 'body', weight: 800, px: 20, phone: 16, leading: 'solid' },

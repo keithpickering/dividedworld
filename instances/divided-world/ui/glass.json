@@ -279,6 +279,7 @@
     }
   },
   "calm": { "opacity": 0.85, "feather": 60 },
+  "dim": { "opacity": 0.5 },
   "controls": {
     "m": { "height": 48, "pad": "l", "size": "body" },
     "s": { "height": 36, "pad": "m", "size": "label" },
