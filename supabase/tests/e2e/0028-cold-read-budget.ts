@@ -419,6 +419,8 @@ export const BUDGETS: Record<string, Case[]> = {
   season_page: [budget(() => `public.season_page('rankings', null, null, 1)`, player, 2.7)],
   thread_page: [budget((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, player, 13.5), onPlain((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, reader, 12.8), onFull((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, reader, 21.3)],
   updates_page: [budget(() => 'public.updates_page(null, null, null)', player, 2.1)],
+  // trading_page (0485): PROVISIONAL, measured locally on Postgres 16 (the open tab, no can_fill, an empty list); the figure for the workflow's Postgres 17 replaces it from CI's output.
+  trading_page: [budget(() => `public.trading_page('open', null, false, null)`, player, 0.8)],
 };
 /** The cases with every one on the base fixture before any other, each group in the order it came: the plain and full fixtures are made when the first case on one is reached. */
 export function orderBaseFirst<T extends { c: { fixture: FixtureName } }>(cases: T[]): T[] {

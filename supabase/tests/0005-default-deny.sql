@@ -49,7 +49,7 @@ declare
                            -- A ballot and a poll's two closes (0395): the player's doors, which verify the caller plays the character; an admin's close checks the caller inside. The poll's draft is written inside post, start_thread and edit_post.
                            'cast_ballot(uuid,uuid,integer[])', 'close_poll(uuid,uuid)', 'close_poll_as_admin(uuid)', 'close_offer_as_admin(uuid)',
                            -- The Trading Post's reads (0485): the open, mine and Recently traded pages, definers that name no account, taker or pack id, and the caller's own trade lines for the log, which log_page reads.
-                           'trading_page(text,jsonb,boolean,jsonb)', 'trades_recent(jsonb)', 'my_trade_log_rows(timestampwithtimezone,integer)',
+                           'trading_page(text,jsonb,boolean,jsonb)', 'trading_page_rows(text,jsonb,boolean,jsonb)', 'trades_recent(jsonb)', 'my_trade_log_rows(timestampwithtimezone,integer)',
                            -- A public poll's ballots, every one and 50 at a time (0396): an invoker over acts_public, the same for every caller; a secret poll is refused whatever the caller.
                            'poll_ballots(uuid,timestampwithtimezone,uuid)',
                            -- The two readers behind it and behind thread_page's voters (0396): definers that read the ids of a public poll's ballots newest first (nothing for a secret poll), which the invokers then read through acts_public by id.

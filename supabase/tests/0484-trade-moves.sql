@@ -226,6 +226,13 @@ begin
   if said is distinct from 'You hold 4 of "splat"; this picks 5.' then raise exception 'a copy used twice: %', said; end if;
   said := pg_temp.say(format($q$select take_offer(%L, %L, '[[{"item": "card", "card": "splat", "n": 2}], [{"item": "card", "card": "tmv-rare", "n": 1}], [], []]')$q$, bob, o));
   if said is distinct from '"tmv-rare" is not in the group line 2 asks for.' then raise exception 'a card outside the group: %', said; end if;
+  -- A kept card is never held to trade (engine/rules/trades.ts: a Holdings card's play is cast, set or use): a pick of one, for a group it would match or for an exact line, reads as a card the taker does not hold.
+  -- Keep is not built (card_kinds_no_keep), so the constraint is lifted inside this transaction to make one.
+  alter table card_kinds drop constraint card_kinds_no_keep;
+  insert into card_kinds (key, name, alignment, rarity, play) values ('tmv-keep', 'Tmv Keep', 'salty', 'common', 'keep') on conflict do nothing;
+  perform pg_temp.hand(bob, 'tmv-keep', 1);
+  said := pg_temp.say(format($q$select take_offer(%L, %L, '[[{"item": "card", "card": "splat", "n": 2}], [{"item": "card", "card": "tmv-keep", "n": 1}], [], []]')$q$, bob, o));
+  if said is distinct from 'You do not hold "tmv-keep".' then raise exception 'a kept card picked for a group it matches: %', said; end if;
   said := pg_temp.say(format($q$select take_offer(%L, %L, '[[{"item": "card", "card": "blot", "n": 2}], [], [], []]')$q$, bob, o));
   if said is distinct from 'Line 1 asks for "splat"; "blot" does not fill it.' then raise exception 'a card that is not the exact line''s: %', said; end if;
   said := pg_temp.say(format($q$select take_offer(%L, %L, '[[{"item": "card", "card": "splat", "n": 2}], [{"item": "card", "card": "blot", "n": 1}], [{"item": "gear", "gear": "tmv-hat", "n": 1}], [{"item": "pack", "pack": "%s", "n": 1}, {"item": "pack", "pack": "%s", "n": 1}]]')$q$, bob, o, pk_b, pk_b2));

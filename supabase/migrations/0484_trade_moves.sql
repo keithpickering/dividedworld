@@ -639,6 +639,8 @@ begin
         q := format('"%s"', ikey);
         held := card_held(trade_picks_problem.who, ikey);
         if held > 0 then select k.alignment, k.play, k.rarity into kalign, kplay, krarity from card_kinds k where k.key = ikey; known := true; end if;
+        -- A kept card is never held to trade: the engine's Holdings list no such card, so a pick of one is a card the taker does not hold (picksProblem's own words).
+        if kplay = 'keep' then held := 0; known := false; end if;
       elsif it = 'gear' then
         q := format('"%s"', ikey);
         held := greatest(0, gear_held(trade_picks_problem.who, ikey) - (select count(*) from characters c join gear_worn w on w.character = c.id where c.owner = trade_picks_problem.who and w.gear = ikey));

@@ -325,5 +325,8 @@ begin
   if (select settings -> 'trading' from screen_settings) is distinct from (select value from settings where key = 'trading') then raise exception 'screen_settings does not carry trading: %', (select settings -> 'trading' from screen_settings); end if;
   if has_function_privilege('anon', 'trading_page(text,jsonb,boolean,jsonb)', 'execute') or has_function_privilege('anon', 'trades_recent(jsonb)', 'execute') or has_function_privilege('anon', 'my_trade_log_rows(timestamptz,integer)', 'execute') then raise exception 'a visitor may call a trading read'; end if;
   if not (has_function_privilege('authenticated', 'trading_page(text,jsonb,boolean,jsonb)', 'execute') and has_function_privilege('authenticated', 'trades_recent(jsonb)', 'execute')) then raise exception 'a player may not call a trading read'; end if;
+  if not has_function_privilege('authenticated', 'trading_page_rows(text,jsonb,boolean,jsonb)', 'execute') or has_function_privilege('anon', 'trading_page_rows(text,jsonb,boolean,jsonb)', 'execute') then raise exception 'trading_page_rows is granted wrongly'; end if;
+  -- trading_page is the screen function: an invoker (the guard holds every *_page to it), over the definer helper.
+  if (select prosecdef from pg_proc where proname = 'trading_page') or not (select prosecdef from pg_proc where proname = 'trading_page_rows') then raise exception 'trading_page is not an invoker over a definer helper'; end if;
   if has_function_privilege('authenticated', 'trade_fill(jsonb,jsonb)', 'execute') or has_function_privilege('anon', 'trade_fill(jsonb,jsonb)', 'execute') then raise exception 'an API role may call trade_fill'; end if;
 end $$;

@@ -5,7 +5,7 @@
 --   1. trade_instant, trade_fill(want, holdings)   new: SQL's twin of engine/rules/trades.ts's fillOffer, in the same JSON shapes as engine/rules/trade-fills.json, which supabase/tests/0485-trade-reads.sql runs both through. Keys compare
 --                         collate "C"; packs by the instant bought, newest first, ties by id. Pure, and no API role's.
 --   2. trade_give_lines, trade_want_lines, trade_pick_lines   new, internal: the lines an offer shows (a pack as its kind and the month it was bought, never its id).
---   3. trading_page(tab, item, can_fill, before), trades_recent(before)   new, authenticated: the open and mine tabs and Recently traded, a keyset of 25. No account, taker or pack id at any depth. Open offers are read from
+--   3. trading_page(tab, item, can_fill, before) (an invoker wrapper, the screen function), trading_page_rows (the definer behind it), trades_recent(before)   new, authenticated: the open and mine tabs and Recently traded, a keyset of 25. No account, taker or pack id at any depth. Open offers are read from
 --                         trade_open (0484), which holds only the offers still open, so a page's cost does not grow with every offer ever posted. Two partial indexes on trade_ends serve Recently traded and a player's log.
 --   4. my_trade_log_rows(in_before, most)   new (security definer, the caller's own, as cosmetic_log_rows is): one row for each trade event the caller was party to.
 --   5. log_page   copied whole from 0468_log_page_staged.sql: a `trades` source from it, and the cards source leaves out the four trade kinds (escrowed, unescrowed, traded_out, traded_in). cosmetic_log_rows needs no change: it reads
@@ -209,45 +209,46 @@ create index trade_ends_taker on trade_ends (taker, at desc) where taker is not 
 -- Answers {rows: [{id, give, want, posted_at, ends_at, mine}], next: {at, id} | null, open: <the caller's open offers>, openMost}. No account, taker or pack id at any depth.
 -- Open offers are read from trade_open (bounded by openMost for each account), never by an anti-join over every offer ever posted. The caller's hand is read once; the fill runs over the offers left after the cheap
 -- tests (an exact line the hand cannot cover ends an offer's candidacy before the fill is asked).
-create function trading_page(tab text, item jsonb, can_fill boolean, before jsonb) returns jsonb
+create function trading_page_rows(tab text, item jsonb, can_fill boolean, before jsonb) returns jsonb
 language plpgsql stable security definer set search_path = public, pg_temp set plan_cache_mode = force_generic_plan set jit = off as $$
 #variable_conflict use_column
 declare
   me uuid := auth.uid();
-  most integer := (setting('trading') ->> 'openMost')::integer;
+  -- Read from the settings row and not through setting(), which refuses an instance that has none: a page of an instance without the Trading Post's setting answers openMost null.
+  most integer := (select (s.value ->> 'openMost')::integer from settings s where s.key = 'trading');
   offers uuid[];
   hold jsonb;
   ids uuid[] := '{}';
   cands uuid[];
   cand uuid;
-  b_at timestamptz := nullif(trading_page.before ->> 'at', '')::timestamptz;
-  b_id uuid := nullif(trading_page.before ->> 'id', '')::uuid;
+  b_at timestamptz := nullif(trading_page_rows.before ->> 'at', '')::timestamptz;
+  b_id uuid := nullif(trading_page_rows.before ->> 'id', '')::uuid;
   v_rows jsonb;
   v_next jsonb;
   v_open integer := 0;
   ikey text;
 begin
-  if trading_page.tab is null or trading_page.tab not in ('open', 'mine') then raise exception 'tab is open or mine' using errcode = '22023'; end if;
+  if trading_page_rows.tab is null or trading_page_rows.tab not in ('open', 'mine') then raise exception 'tab is open or mine' using errcode = '22023'; end if;
   if me is null then return jsonb_build_object('rows', '[]'::jsonb, 'next', null, 'open', 0, 'openMost', most); end if;
-  if trading_page.item is not null and jsonb_typeof(trading_page.item) = 'object' then
-    ikey := trading_page.item ->> 'item';
-    if ikey = 'card' and jsonb_typeof(trading_page.item -> 'card') = 'string' then
-      offers := array(select l.offer from trade_lines l join trade_open t on t.offer = l.offer where l.card = trading_page.item ->> 'card' and t.ends_at > now());
-    elsif ikey = 'gear' and jsonb_typeof(trading_page.item -> 'gear') = 'string' then
-      offers := array(select l.offer from trade_lines l join trade_open t on t.offer = l.offer where l.gear = trading_page.item ->> 'gear' and t.ends_at > now());
-    elsif ikey = 'pack' and jsonb_typeof(trading_page.item -> 'kind') = 'string' then
-      offers := array(select l.offer from trade_lines l join trade_open t on t.offer = l.offer where l.pack_kind = trading_page.item ->> 'kind' and t.ends_at > now()
-                      union select l.offer from trade_lines l join packs p on p.id = l.pack join trade_open t on t.offer = l.offer where p.pack = trading_page.item ->> 'kind' and t.ends_at > now());
+  if trading_page_rows.item is not null and jsonb_typeof(trading_page_rows.item) = 'object' then
+    ikey := trading_page_rows.item ->> 'item';
+    if ikey = 'card' and jsonb_typeof(trading_page_rows.item -> 'card') = 'string' then
+      offers := array(select l.offer from trade_lines l join trade_open t on t.offer = l.offer where l.card = trading_page_rows.item ->> 'card' and t.ends_at > now());
+    elsif ikey = 'gear' and jsonb_typeof(trading_page_rows.item -> 'gear') = 'string' then
+      offers := array(select l.offer from trade_lines l join trade_open t on t.offer = l.offer where l.gear = trading_page_rows.item ->> 'gear' and t.ends_at > now());
+    elsif ikey = 'pack' and jsonb_typeof(trading_page_rows.item -> 'kind') = 'string' then
+      offers := array(select l.offer from trade_lines l join trade_open t on t.offer = l.offer where l.pack_kind = trading_page_rows.item ->> 'kind' and t.ends_at > now()
+                      union select l.offer from trade_lines l join packs p on p.id = l.pack join trade_open t on t.offer = l.offer where p.pack = trading_page_rows.item ->> 'kind' and t.ends_at > now());
     else raise exception 'item is a card, a gear or a pack kind' using errcode = '22023'; end if;
   end if;
   select count(*) into v_open from trade_open t where t.account = me and t.ends_at > now();
 
-  if trading_page.tab = 'mine' then
+  if trading_page_rows.tab = 'mine' then
     select coalesce(array_agg(x.id order by x.posted_at desc, x.id desc), '{}') into ids
     from (select o.id, o.posted_at from trade_open t join trade_offers o on o.id = t.offer
           where t.account = me and t.ends_at > now() and (b_at is null or (o.posted_at, o.id) < (b_at, b_id)) and (offers is null or o.id = any (offers))
           order by o.posted_at desc, o.id desc limit 26) x;
-  elsif not coalesce(trading_page.can_fill, false) then
+  elsif not coalesce(trading_page_rows.can_fill, false) then
     select coalesce(array_agg(x.id order by x.posted_at desc, x.id desc), '{}') into ids
     from (select o.id, o.posted_at from trade_open t join trade_offers o on o.id = t.offer
           where t.ends_at > now() and (b_at is null or (o.posted_at, o.id) < (b_at, b_id)) and (offers is null or o.id = any (offers))
@@ -303,6 +304,17 @@ begin
                             order by o.posted_at desc, o.id desc), '[]'::jsonb) into v_rows
   from trade_offers o where o.id = any (ids[1:25]);
   return jsonb_build_object('rows', v_rows, 'next', v_next, 'open', v_open, 'openMost', most);
+end $$;
+-- trading_page_rows is the definer that reads the closed tables; the screen function the web calls, trading_page, is an invoker wrapper over it, as the screen-function guard (e2e/0016-screen-reads.ts) holds every `*_page` to be
+-- (a SCREEN_HELPERS entry, as cosmetic_log_rows is for log_page). The helper takes the caller from auth.uid() and returns what the wrapper returns.
+revoke execute on function trading_page_rows(text, jsonb, boolean, jsonb) from public, anon, service_role;
+grant execute on function trading_page_rows(text, jsonb, boolean, jsonb) to authenticated;
+
+create function trading_page(tab text, item jsonb, can_fill boolean, before jsonb) returns jsonb
+language plpgsql stable set search_path = public, pg_temp set plan_cache_mode = force_generic_plan set jit = off as $$
+#variable_conflict use_column
+begin
+  return trading_page_rows(trading_page.tab, trading_page.item, trading_page.can_fill, trading_page.before);
 end $$;
 revoke execute on function trading_page(text, jsonb, boolean, jsonb) from public, anon, service_role;
 grant execute on function trading_page(text, jsonb, boolean, jsonb) to authenticated;
