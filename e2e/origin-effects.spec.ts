@@ -1010,13 +1010,15 @@ test('20. the extinguisher\'s puff is drawn in the box\'s area from its floor co
   if (POISON === 'nopuff') await page.addInitScript(() => { const draw = CanvasRenderingContext2D.prototype.drawImage; CanvasRenderingContext2D.prototype.drawImage = function (this: CanvasRenderingContext2D, ...a: Parameters<typeof draw>) { if (!this.canvas.classList.contains('dw-chair-puff')) draw.apply(this, a); } as typeof draw; });
   await openObject(page, 'extinguisher');
   const w = await watchPuff(page, '.kb-origin-area:has(.dw-chair)', 30_000, PUFF_MS + 1500);
-  console.log(`origin puff: lowest point ${w.liftAtStart.toFixed(0)} px above the area's floor border at its start, filled ${w.filledAfter.toFixed(0)} ms in, gone ${w.goneAfter.toFixed(0)} ms in`);
+  console.log(`origin puff: lowest point ${w.liftAtStart.toFixed(0)} px above the area's floor border at its start, filled ${w.filledAfter.toFixed(0)} ms in, gone ${w.goneAfter.toFixed(0)} ms in, its tiles in the page for ${w.life.toFixed(0)} ms`);
   expect(w.started, 'a puff was drawn').toBe(true);
   expect(w.liftAtStart, 'the extinguisher is on the floor when the puff starts').toBeLessThanOrEqual(FLOOR_DEPTH + 30);
   expect(w.filledAfter, 'the puff\'s tiles fill the box\'s area border to border, with fog').toBeGreaterThanOrEqual(0);
   expect(w.tilesOutside, 'no puff tile outside the box\'s area').toBe(0);
-  expect(w.goneAfter, 'gone, within billow, hold and fade, and 500 ms of its first tile').toBeGreaterThan(0);
-  expect(w.goneAfter).toBeLessThanOrEqual(PUFF_MS + 500);
+  /* The time its tiles were in the page bounds its life, taken as they came and went, not from the frames, whose lateness is the runner's (puff-watch.ts `life`). */
+  expect(w.goneAfter, 'gone').toBeGreaterThan(0);
+  expect(w.life, 'its tiles in the page for no longer than billow, hold and fade, and 500 ms').toBeGreaterThan(0);
+  expect(w.life).toBeLessThanOrEqual(PUFF_MS + 500);
 });
 
 test('21. the can\'s lid leaves the box\'s area and is seen outside it', async ({ page }) => {

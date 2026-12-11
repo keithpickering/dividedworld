@@ -20,6 +20,9 @@
  * places each note and arrow that is not already placed. A pass over its own result writes nothing, so the `ResizeObserver` of `.dw-this`, which sees
  * the gaps make it taller, ends after one more look. It runs in a layout effect when the places or words change, on that observer, and when the
  * marker's face has loaded. It measures against its own `.dw-this`, never an ancestor, and not at all while the wrapper has no width (a folded post).
+ * While the wrapper is drawn through a turn (Below the Fold's unfold turns the row), the boxes read are projected: the pass runs again each frame, and
+ * the effect says it is settling, until a pass finds no turn and places the notes from the layout's own boxes, or finds the same turn it found a
+ * frame before (a tilt that stays, which no later frame would change) and settles on the boxes as they stand.
  * A gap with no boxes (the phrase is inside a closed [spoiler]) is skipped and its note is hidden; opening the spoiler resizes the wrapper, and the
  * observer places it. A play's moment draws the same and watches the same size, since it can be mounted folded and shown later.
  */
@@ -44,6 +47,29 @@ const labelOf = (words: string): string => (words ? `THIS: ${words}` : 'THIS');
 /** A play in force: not face down, caught, ended by an admin or untaken (the engine hands over only these; this holds it for a card that is handed more). */
 const inForce = (p: CardPlay): boolean => !p.faceDown && !p.caught && !p.reversed && !p.untaken;
 
+/**
+ * Whether `el`'s boxes are drawn through a transform that is more than a move: a turn, a scale or a tilt on it or an ancestor (Below the Fold's unfold turns
+ * the post's row with rotateX). The boxes a measure reads are then the projected ones, so offsets read against the wrapper come out shorter than the layout's
+ * (a note placed at the unfold's start sat 28px above its phrase, #1483), and a transform ending changes no size, so no `ResizeObserver` looks again.
+ * A pure 2D translation moves the wrapper and its words alike and distorts nothing. It answers the transforms it found as one string, '' for none, so a
+ * pass can tell a turn still moving from one that holds.
+ */
+function projected(el: Element): string {
+  const turns: string[] = [];
+  for (let at: Element | null = el; at; at = at.parentElement) {
+    const style = window.getComputedStyle(at);
+    /* An individual `rotate` or `scale` at its identity (`0deg`, `1`) turns nothing. */
+    if (style.rotate && style.rotate !== 'none' && !/^0(deg|rad|turn|grad)?$/.test(style.rotate)) turns.push(style.rotate);
+    if (style.scale && style.scale !== 'none' && !/^1( 1)*$/.test(style.scale)) turns.push(style.scale);
+    if (style.transform && style.transform !== 'none') {
+      if (typeof DOMMatrixReadOnly !== 'function') { turns.push(style.transform); continue; }
+      const m = new DOMMatrixReadOnly(style.transform);
+      if (!(m.is2D && m.a === 1 && m.b === 0 && m.c === 0 && m.d === 1)) turns.push(style.transform);
+    }
+  }
+  return turns.join('|');
+}
+
 /** The height of one line of the words around `el`. */
 function lineHeightOf(el: HTMLElement): number {
   const style = window.getComputedStyle(el);
@@ -63,7 +89,7 @@ export function artOf(column: number, columns: number, label: string): string[] 
   return [...top, `${at}|`, label];
 }
 
-export function ThisEffect({ post, plays, show, redrawn, children }: EffectProps) {
+export function ThisEffect({ post, plays, show, settling, redrawn, children }: EffectProps) {
   const body = typeof post.currentPayload.body === 'string' ? post.currentPayload.body : '';
   /* A forged quote (the Act's verdict) is a counterfeit, so its words are the poster's own and count (forged-quotes design, section 1). */
   const forged = forgedList(post.currentPayload);
@@ -74,7 +100,7 @@ export function ThisEffect({ post, plays, show, redrawn, children }: EffectProps
   const wedges = useMemo(() => places.filter((p): p is typeof p & { at: NonNullable<typeof p.at> } => p.at !== null), [places]);
 
   /* A gap that mounts is measured in the commit that mounts it: an inline spoiler draws its words at another place in the tree shut and open, so pressing it remounts the gap with no height, and neither this effect's layout effect nor the observer would look before the frame is drawn. A pass over its own result writes nothing, so this cannot loop. */
-  const measureNow = useRef<() => void>(() => {});
+  const measureNow = useRef<(fromFrame?: boolean) => void>(() => {});
   const gapRef = useCallback((el: HTMLSpanElement | null) => { if (el) measureNow.current(); }, []);
 
   const runs = useMemo<TextRun[]>(() => wedges.map(({ play, at }): TextRun => {
@@ -123,12 +149,26 @@ export function ThisEffect({ post, plays, show, redrawn, children }: EffectProps
   useEffect(() => { show(viewNow.current); }, [viewKey, show]);
 
   const host = useRef<HTMLDivElement>(null);
-  const measure = () => {
+  /* The frame a measure made under a turning ancestor asked for, to look again once it has turned on. */
+  const follow = useRef(0);
+  /* The turn the last frame's look read: a turn that reads the same a frame later holds (a tilt that stays), so the pass settles on it, not every frame forever. */
+  const lastTurn = useRef('');
+  const measure = (fromFrame = false) => {
     const el = host.current;
-    if (!el || wedges.length === 0 || redrawn) return;
+    if (!el || wedges.length === 0 || redrawn) { settling(false); return; }
     const box = el.getBoundingClientRect();
     /* Not laid out (folded, or hidden): nothing to read. The observer looks again when the wrapper has a size. */
-    if (box.width <= 0) return;
+    if (box.width <= 0) { settling(false); return; }
+    /*
+     * Under a turn (the unfold) the notes are placed as the boxes stand, so they travel with the words, and looked at again on the next frame, until the
+     * turn is over and a pass reads the layout's own boxes: the transform's end changes no size, so nothing else would. Until that pass the note is not
+     * in its place, so the effect says it is settling (`EffectProps.settling`).
+     */
+    const turn = projected(el);
+    const turning = turn !== '' && !(fromFrame && turn === lastTurn.current);
+    if (fromFrame || turn === '') lastTurn.current = turn;
+    settling(turning);
+    if (turning && follow.current === 0) follow.current = requestAnimationFrame(() => { follow.current = 0; measureNow.current(true); });
     const gapOf = new Map<string, HTMLElement>();
     const noteOf = new Map<string, HTMLElement>();
     for (const g of el.querySelectorAll<HTMLElement>('[data-dw-this-gap]')) gapOf.set(g.dataset['dwThisGap']!, g);
@@ -199,6 +239,8 @@ export function ThisEffect({ post, plays, show, redrawn, children }: EffectProps
     void Promise.all([fonts?.load?.('1em "Permanent Marker"'), fonts?.ready]).then(again, () => {});
     return () => { live = false; resize?.disconnect(); cancelAnimationFrame(frame); };
   }, []);
+  /* A look asked for under a turn is dropped with the effect. */
+  useEffect(() => () => { cancelAnimationFrame(follow.current); follow.current = 0; }, []);
 
   const receipts = places.filter((p) => p.at === null);
   return (

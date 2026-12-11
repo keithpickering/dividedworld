@@ -1,5 +1,6 @@
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Profiler } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { parse } from '../../bbcode/parse.ts';
 import { PLAIN_FIXTURES } from '../../bbcode/plain.fixtures.ts';
@@ -462,15 +463,15 @@ describe('the offer is judged once, when the selection has settled', () => {
   const ACT = { id: 'act-1' } as unknown as Act;
   let un: (() => void) | null = null;
 
-  /** One post as the thread draws it, with `SelectionQuote` mounted beside it and `cover` registered on its words box. */
-  function mount(html: string, cover?: (x: number, y: number) => boolean) {
+  /** One post as the thread draws it, with `SelectionQuote` mounted beside it and `cover` registered on its words box. `committed` is called inside each of its commits, after the commit's layout effects and before its passive ones. */
+  function mount(html: string, cover?: (x: number, y: number) => boolean, committed?: () => void) {
     document.body.innerHTML = `<article class="kb-act" data-kb-seq="1"><div data-kb-words-box><div class="kb-bb">${html}</div></div></article>`;
     const covers = createCovers();
     if (cover) covers.set('card', { at: cover, version: 0 });
     un = registerCovers(document.querySelector<HTMLElement>('[data-kb-words-box]')!, covers);
     const host = document.createElement('div');
     document.body.append(host);
-    render(<SelectionQuote actOf={() => ACT} quote={(_, words) => { quoted.push(words); }} />, { container: host });
+    render(<Profiler id="quote" onRender={() => committed?.()}><SelectionQuote actOf={() => ACT} quote={(_, words) => { quoted.push(words); }} /></Profiler>, { container: host });
     return document.querySelector<HTMLElement>('.kb-bb')!;
   }
   const choose = (a: Node, from: number, b: Node, to: number) => {
@@ -541,6 +542,27 @@ describe('the offer is judged once, when the selection has settled', () => {
     expect(second).not.toBe(first);
     act(() => { document.querySelector('.kb-selection-quote')!.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
     expect(quoted).toEqual(['aaa']);
+  });
+
+  test('a press released in the frame that draws the button, before that frame\'s passive effects have run, leaves no stale button', () => {
+    /* React runs a commit's passive effects in a later task when its scheduler yields, as it does on a loaded machine, so a press can land
+       between the frame that draws the button and those effects (issue #1403). A Profiler reports inside the commit, after its layout effects
+       and before its passive ones: the press and its release land there. */
+    stubRects([]);
+    let pressed = false;
+    const body = mount('one two three', undefined, () => {
+      const b = document.querySelector('.kb-selection-quote');
+      if (!b || pressed) return;
+      pressed = true;
+      b.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      document.dispatchEvent(new Event('pointerup'));
+    });
+    const t = body.firstChild!;
+    choose(t, 0, t, 3);
+    wait(150);
+    expect(pressed, 'the press landed in the frame that drew the button').toBe(true);
+    act(() => { window.getSelection()!.removeAllRanges(); document.dispatchEvent(new Event('selectionchange')); });
+    expect(button()).toBeNull();
   });
 });
 
