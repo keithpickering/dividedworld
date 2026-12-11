@@ -1,5 +1,8 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { axeViolations, describeViolations } from '../a11y.ts';
 import { resetTilt, tiltState } from '../shine/tilt.ts';
@@ -93,6 +96,19 @@ describe('Settings on the glass\'s parts (the glass screens plan, Task 4)', () =
     expect(within(smoke).getByText('How much cloud sits behind the glass. Text is readable at every setting.')).toBeInTheDocument();
     /* None of the old skewed segment's classes is left. */
     expect(document.querySelector('.kb-acct-seg, .kb-acct-seg-face, .kb-acct-seg-option')).toBeNull();
+  });
+
+  test('no stylesheet of the engine\'s UI or the instances still names the old skewed segment\'s classes', () => {
+    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+    const sheets = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+      const at = path.join(dir, e.name);
+      if (e.isDirectory()) return e.name === 'node_modules' ? [] : sheets(at);
+      return e.name.endsWith('.css') ? [at] : [];
+    });
+    const all = [...sheets(path.join(root, 'engine', 'ui')), ...sheets(path.join(root, 'instances'))];
+    expect(all.length).toBeGreaterThan(20);
+    const naming = all.filter((f) => /\.kb-acct-seg/u.test(fs.readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '')));
+    expect(naming.map((f) => path.relative(root, f))).toEqual([]);
   });
 
   test('a switch (Tips, a kind of alert) is no segment either: its checkbox keeps its role and its words, drawn as a tab face', async () => {
