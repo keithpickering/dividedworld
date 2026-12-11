@@ -536,6 +536,50 @@ describe('as="toggles" (the glass screens plan, Task 1)', () => {
   });
 });
 
+/* The list form (the glass screens plan, Task 1; the owner's answer on #1554, 2026-12-11): a toggle group whose buttons are a list's items, as the wardrobe's Worn now is. */
+describe('as="toggles" with `list`', () => {
+  const FILTERS: readonly TabItem[] = [{ id: 'all', label: 'All' }, { id: 'mine', label: 'Mine' }, { id: 'theirs', label: 'Theirs' }];
+
+  test('keeps the group and its name, with a list of one item to a button around the buttons', () => {
+    renderInWorld(<Tabs as="toggles" list label="Worn now" direction="down" items={FILTERS} current="mine" onSelect={() => {}} />);
+    const group = screen.getByRole('group', { name: 'Worn now' });
+    const list = within(group).getByRole('list');
+    expect(list.tagName).toBe('UL');
+    const items = within(list).getAllByRole('listitem');
+    expect(items.map((li) => li.tagName)).toEqual(['LI', 'LI', 'LI']);
+    expect(items.map((li) => within(li).getAllByRole('button').length)).toEqual([1, 1, 1]);
+    const buttons = within(group).getAllByRole('button');
+    expect(buttons.map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'false']);
+    expect(buttons.every((b) => b.classList.contains('kb-glass-tab'))).toBe(true);
+    expect(buttons.map((b) => b.tabIndex)).toEqual([0, 0, 0]);
+  });
+
+  test('a press calls onSelect, the current one carries the bar, and no arrow key moves focus', async () => {
+    const onSelect = vi.fn();
+    renderInWorld(<Tabs as="toggles" list label="Worn now" items={FILTERS} current="mine" onSelect={onSelect} />);
+    const buttons = screen.getAllByRole('button');
+    expect(buttons.map((b) => b.querySelector('.kb-glass-tab-bar') !== null)).toEqual([false, true, false]);
+    buttons[0]!.focus();
+    await userEvent.keyboard('{ArrowDown}');
+    expect(buttons[0]).toHaveFocus();
+    await userEvent.click(buttons[2]!);
+    expect(onSelect).toHaveBeenLastCalledWith('theirs');
+  });
+
+  test('without `list` there is no list, as before', () => {
+    renderInWorld(<Tabs as="toggles" label="Worn now" items={FILTERS} current="mine" onSelect={() => {}} />);
+    expect(screen.queryByRole('list')).toBeNull();
+    expect(screen.queryAllByRole('listitem')).toEqual([]);
+  });
+
+  test('the list is laid out as the row is: a column down, the bar on the left edge, no bullets', () => {
+    const css = fs.readFileSync(path.join(here, 'tabs.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(css).toMatch(/\.kb-tabs-list\s*\{[^}]*list-style:\s*none/u);
+    expect(css).toMatch(/\.kb-tabs\[data-kb-direction='down'\] > \.kb-tabs-list\s*\{[^}]*flex-direction:\s*column/u);
+    expect(css).toMatch(/\.kb-tabs-list > li > \.kb-glass-tab > \.kb-glass-tab-bar/u);
+  });
+});
+
 describe('a nav\'s `mark` (the glass screens plan, Task 1)', () => {
   test('is `page` by default, and `location` names the current link as a place in the page', () => {
     const first = renderInWorld(<Tabs as="nav" label="Sections" items={LINKS} current="news" />, { path: '/season?tab=news' });

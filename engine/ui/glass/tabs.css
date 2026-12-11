@@ -30,6 +30,31 @@
   align-items: stretch;
 }
 
+/*
+ * The list form of a toggle group (Tabs.tsx, `list`): the buttons are the items of a `ul` inside the group, laid out as the group lays its buttons (a row that wraps, or a column),
+ * with no bullets and no indent, and a button fills its item.
+ */
+.kb-tabs-list {
+  flex: 1 1 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: var(--kb-glass-control-gap);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.kb-tabs[data-kb-direction='down'] > .kb-tabs-list {
+  flex-direction: column;
+  flex-wrap: nowrap;
+}
+.kb-tabs-list > li {
+  display: flex;
+  min-width: 0;
+}
+.kb-tabs-list > li > .kb-glass-tab { flex: 1 1 auto; }
+
 .kb-glass-tab {
   --kb-control-border: var(--kb-glass-line-edge);
   position: relative;
@@ -102,6 +127,7 @@
   pointer-events: none;
 }
 .kb-tabs[data-kb-direction='down'] > .kb-glass-tab > .kb-glass-tab-bar,
+.kb-tabs[data-kb-direction='down'] > .kb-tabs-list > li > .kb-glass-tab > .kb-glass-tab-bar,
 .kb-glass-choice[data-kb-direction='down'] .kb-glass-tab > .kb-glass-tab-bar {
   inset-block: 0;
   inset-inline: 0 auto;
@@ -188,7 +214,9 @@
   padding: var(--kb-glass-space-s);
 }
 :where(:root[data-kb-layout='phone']) .kb-tabs[data-kb-direction='across']::-webkit-scrollbar { display: none; }
-:where(:root[data-kb-layout='phone']) .kb-tabs > .kb-glass-tab { flex: 0 0 auto; white-space: nowrap; }
+:where(:root[data-kb-layout='phone']) .kb-tabs > .kb-glass-tab,
+:where(:root[data-kb-layout='phone']) .kb-tabs[data-kb-direction='across'] > .kb-tabs-list > li > .kb-glass-tab { flex: 0 0 auto; white-space: nowrap; }
+:where(:root[data-kb-layout='phone']) .kb-tabs[data-kb-direction='across'] > .kb-tabs-list { flex-wrap: nowrap; }
 
 :where(:root[data-kb-layout='phone']) .kb-tabs[data-kb-fade='end'] {
   mask-image: linear-gradient(to right, var(--kb-glass-ground) calc(100% - var(--kb-tabs-fade)), transparent);

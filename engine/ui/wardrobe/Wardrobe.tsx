@@ -29,6 +29,7 @@ import { Carousel } from '../glass/Carousel.tsx';
 import '../glass/gem.css';
 import { GlassLink } from '../glass/Link.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
+import { Tabs } from '../glass/Tabs.tsx';
 import { Pane } from '../glass/Pane.tsx';
 import { SignInPrompt } from '../mini.tsx';
 import { usePlayer } from '../player.tsx';
@@ -466,15 +467,11 @@ function Dressing({ id, name, face, items, reload, drafts, wear }: { readonly id
       <div className="kb-wardrobe-panels">
         <Pane as="section" className="kb-wardrobe-panel" aria-label="Selected piece" onKeyDown={(e: KeyboardEvent<HTMLElement>) => { const t = e.target as HTMLElement; if (t.tagName === 'BUTTON' && !t.closest('.kb-wardrobe-worn')) keys(e); }}>
           <h2 className="kb-wardrobe-label">{current ? `Selected · ${gearName(current)}` : 'Selected piece'}</h2>
-          <div role="group" aria-label="Worn now"><ul className="kb-wardrobe-worn">
-            {pieces.map((p, i) => (
-              <li key={`${p.layer}-${i}`}>
-                <button type="button" aria-pressed={i === at} onClick={() => { setAt(i); setFocusSel(true); }}>
-                  <span className="kb-wardrobe-layer">Layer {i + 1}</span> {gearName(p)}
-                </button>
-              </li>
-            ))}
-          </ul></div>
+          <Tabs
+            as="toggles" list direction="down" label="Worn now" className="kb-wardrobe-worn"
+            items={pieces.map((p, i) => ({ id: String(i), label: `Layer ${i + 1} ${gearName(p)}` }))} current={at === null ? null : String(at)}
+            onSelect={(k) => { setAt(Number(k)); setFocusSel(true); }}
+          />
           {pieces.length === 0 && <p className="kb-wardrobe-note">Nothing is worn. Drag a piece from the wardrobe onto the portrait, or press Enter on it.</p>}
           {current === null && pieces.length > 0 && <p className="kb-wardrobe-note">Choose a piece on the portrait, or in Worn now, to move it.</p>}
           <p className="kb-wardrobe-note">Drag it, pull a corner to size it, or turn it by the round handle. The same moves from the keyboard and the buttons:</p>
