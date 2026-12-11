@@ -65,6 +65,9 @@ begin
   said := restore_tips();
   if said -> 'cues_closed' is distinct from '[]'::jsonb or said -> 'cues_followed' is distinct from '[]'::jsonb or said ->> 'tips' is distinct from 'on' then raise exception 'restoring empties both lists: %', said; end if;
   if restore_tips() is distinct from said then raise exception 'forgetting an empty set answers the same'; end if;
+  -- A key of 40 characters, the longest, is kept by each.
+  if close_cue(repeat('a', 40)) -> 'cues_closed' is distinct from to_jsonb(array[repeat('a', 40)]) or follow_cue(repeat('b', 40)) -> 'cues_followed' is distinct from to_jsonb(array[repeat('b', 40)]) then raise exception 'a 40-character key is accepted'; end if;
+  perform restore_tips();
   if (select count(*) from account_preferences) is distinct from 1 then raise exception 'an account reads its own row alone'; end if;
   perform tests.unbecome();
   if cardinality((select cues_closed from account_preferences where account = ann)) is distinct from 64 or cardinality((select cues_followed from account_preferences where account = ann)) is distinct from 64 then raise exception 'bob forgot ann''s cues'; end if;
