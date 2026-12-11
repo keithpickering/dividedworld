@@ -39,7 +39,7 @@
 }
 
 .kb-trades-table tbody tr {
-  border-top: 1px solid color-mix(in srgb, var(--kb-glass-text) 14%, transparent);
+  border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
 }
 
 .kb-trades-table td {
