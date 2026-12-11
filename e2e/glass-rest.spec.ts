@@ -22,8 +22,6 @@ const REST_PENDING: ReadonlySet<string> = new Set<string>([
   'Welcome',
   /* The HUD's own parts are converted (Task 8); what still blurs on this screen is the developer persona's picture, `.kb-updates-ava` (engine/ui/updates/persona.css), which Task 6 converts. */
   'The HUD, signed out',
-  'Settings',
-  'Settings › The board',
   "Stick Around's view, taking the reader over on the Hold board's moment",
   "The play form, on the Cards board's moment",
   "The settlement's summary, on the Settlement board's moment",

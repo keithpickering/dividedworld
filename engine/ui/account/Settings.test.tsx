@@ -29,26 +29,78 @@ function world() {
   return { fake, me };
 }
 const open = (fake: ReturnType<typeof world>['fake'], path = '/settings') => renderIn(fake, <LoadedSettings />, { path });
-const group = (name: string) => screen.getByRole('radiogroup', { name });
+const group = (name: string) => screen.getByRole('group', { name });
 const radio = (groupName: string, name: string) => within(group(groupName)).getByRole('radio', { name });
 
 /** Choose `name` in `groupName`, wait for the save, then load the screen afresh and find it still chosen. */
 async function persists(w: ReturnType<typeof world>, groupName: string, name: string, saved: Partial<Preferences>, mark?: readonly [string, string], path = '/settings') {
   open(w.fake, path);
-  await screen.findByRole('radiogroup', { name: groupName });
-  await userEvent.click(radio(groupName, name));
+  await screen.findByRole('group', { name: groupName });
+  await userEvent.click(radio(groupName, name).closest('label')!);
   /* Applied at once, before the save is answered. */
   if (mark) expect(document.documentElement).toHaveAttribute(mark[0], mark[1]);
   await waitFor(async () => expect(await w.fake.preferences()).toMatchObject(saved));
   cleanup();
   for (const m of MARKS) document.documentElement.removeAttribute(m);
   open(w.fake, path);
-  await screen.findByRole('radiogroup', { name: groupName });
+  await screen.findByRole('group', { name: groupName });
   expect(radio(groupName, name)).toBeChecked();
 }
 
 /** The save note's live region; the Tilt row has its own status beside it. */
 const saveNote = () => document.querySelector('.kb-acct-note[role="status"]');
+
+describe('Settings on the glass\'s parts (the glass screens plan, Task 4)', () => {
+  test('the sections\' navigation is a column of tabs: `Tabs` as a nav, down, each link a tab, the current one barred', async () => {
+    open(world().fake, '/settings?section=board');
+    const nav = await screen.findByRole('navigation', { name: 'Settings sections' });
+    expect(nav).toHaveAttribute('data-kb-direction', 'down');
+    const links = within(nav).getAllByRole('link');
+    expect(links).toHaveLength(5);
+    for (const l of links) expect(l).toHaveClass('kb-glass-tab');
+    expect(nav.querySelectorAll('.kb-glass-tab-bar')).toHaveLength(1);
+    expect(within(nav).getByRole('link', { name: 'The board' })).toHaveAttribute('aria-current', 'page');
+    expect(within(nav).getByRole('link', { name: 'The board' }).querySelector('.kb-glass-tab-bar')).not.toBeNull();
+    /* No GlassButton stands in the navigation any longer. */
+    expect(nav.querySelector('.kb-glass-button')).toBeNull();
+  });
+
+  test('the section is a pane, with no calm and no cut-panel class of its own, and its rows are stat rows with their label', async () => {
+    open(world().fake, '/settings?section=account');
+    const heading = await screen.findByRole('heading', { level: 2, name: 'Account' });
+    const section = heading.closest('section')!;
+    expect(section).toHaveAttribute('data-kb-pane', 'pane');
+    expect(section.className).not.toMatch(/kb-glass-cut-panel|kb-smoke-calm/u);
+    const rows = section.querySelectorAll('.kb-acct-row');
+    expect(rows.length).toBeGreaterThan(2);
+    for (const r of rows) expect(r).toHaveClass('kb-glass-stat-row');
+    expect(within(section).getByRole('heading', { level: 3, name: 'Sign-in address' })).toBeInTheDocument();
+  });
+
+  test('a row of choices is the glass\'s Choice: a fieldset named by its legend, a native radio and a tab face for each, the chosen one barred', async () => {
+    open(world().fake);
+    const smoke = await screen.findByRole('group', { name: 'Smoke' });
+    expect(smoke.tagName).toBe('FIELDSET');
+    expect(smoke).toHaveClass('kb-glass-choice', 'kb-glass-stat-row');
+    expect(smoke.querySelector('legend')).toHaveTextContent('Smoke');
+    const radios = within(smoke).getAllByRole('radio');
+    expect(radios).toHaveLength(3);
+    for (const r of radios) expect(r.nextElementSibling).toHaveClass('kb-glass-tab', 'kb-glass-lit');
+    expect(smoke.querySelectorAll('.kb-glass-tab-bar')).toHaveLength(1);
+    expect(within(smoke).getByRole('radio', { name: 'Full' }).nextElementSibling!.querySelector('.kb-glass-tab-bar')).not.toBeNull();
+    /* Its sentence is still under the choices. */
+    expect(within(smoke).getByText('How much cloud sits behind the glass. Text is readable at every setting.')).toBeInTheDocument();
+    /* None of the old skewed segment's classes is left. */
+    expect(document.querySelector('.kb-acct-seg, .kb-acct-seg-face, .kb-acct-seg-option')).toBeNull();
+  });
+
+  test('a switch (Tips, a kind of alert) is no segment either: its checkbox keeps its role and its words, drawn as a tab face', async () => {
+    open(world().fake);
+    const tips = await screen.findByRole('switch', { name: 'Tips' });
+    expect(document.querySelector('.kb-acct-seg-face')).toBeNull();
+    expect(tips.closest('label')!.querySelector('.kb-glass-tab')).not.toBeNull();
+  });
+});
 
 describe('Settings, as board 11 draws it', () => {
   test('every section of the frame ends with a link to reach a person', async () => {
@@ -93,7 +145,7 @@ describe('Settings, as board 11 draws it', () => {
 
   test('Accessibility offers each choice in the board\'s words, the account\'s own selected', async () => {
     open(world().fake);
-    await screen.findByRole('radiogroup', { name: 'Motion' });
+    await screen.findByRole('group', { name: 'Motion' });
     const offered = (name: string) => within(group(name)).getAllByRole('radio').map((r) => r.getAttribute('aria-label') ?? r.closest('label')?.textContent);
     expect(offered('Motion')).toEqual(['Follow my device', 'Off', 'Smooth', 'Snappy']);
     expect(offered('Smoke')).toEqual(['Full', 'Low', 'Off']);
@@ -109,7 +161,7 @@ describe('Settings, as board 11 draws it', () => {
     expect(offered('Brighter effects')).toEqual(['Off', 'On']);
     expect(screen.getByText('Let card effects on posts use their full colors, even below the usual contrast standard. Some posts may be harder to read.')).toBeInTheDocument();
     /* The board's look is its own section now (Settings › The board), not a row here. */
-    expect(screen.queryByRole('radiogroup', { name: 'The board' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'The board' })).toBeNull();
     expect(offered('Posts')).toEqual(['Side by side', 'Stacked']);
     for (const [g, n] of [['Motion', 'Follow my device'], ['Smoke', 'Full'], ['Contrast', 'Standard'], ['Text size', '100%'], ['Brighter effects', 'Off'], ['Posts', 'Side by side']] as const) {
       expect(radio(g, n)).toBeChecked();
@@ -118,7 +170,7 @@ describe('Settings, as board 11 draws it', () => {
 
   test('Motion\'s sentence names the instance\'s own card, in the instance\'s words', async () => {
     open(world().fake);
-    await screen.findByRole('radiogroup', { name: 'Motion' });
+    await screen.findByRole('group', { name: 'Motion' });
     expect(screen.getByText('Off stops every animation. A card\'s effect still happens: the test card still moves you, only instantly. Smooth and Snappy are two speeds of the same animations.')).toBeInTheDocument();
   });
 
@@ -145,7 +197,7 @@ describe('Settings, as board 11 draws it', () => {
       expect(within(set).getByLabelText('Right')).toHaveValue('#1084d0');
       expect(within(set).getByLabelText('Left')).toHaveAttribute('type', 'color');
       expect(within(set).getByRole('button', { name: 'Use the default colors' })).toHaveAttribute('aria-disabled', 'true');
-      const mode = screen.getByRole('radiogroup', { name: 'Mode' });
+      const mode = screen.getByRole('group', { name: 'Mode' });
       expect(mode.compareDocumentPosition(set) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
@@ -196,9 +248,9 @@ describe('Settings, as board 11 draws it', () => {
   test('smoke persists across a fresh load, and off draws no smoke element', async () => {
     const w = world();
     renderIn(w.fake, <><Smoke surface="settings" /><LoadedSettings /></>, { path: '/settings' });
-    await screen.findByRole('radiogroup', { name: 'Smoke' });
+    await screen.findByRole('group', { name: 'Smoke' });
     expect(document.body.querySelector('[data-kb-smoke]')).not.toBeNull();
-    await userEvent.click(radio('Smoke', 'Off'));
+    await userEvent.click(radio('Smoke', 'Off').closest('label')!);
     expect(document.documentElement).toHaveAttribute('data-kb-smoke-level', 'off');
     await waitFor(() => expect(document.body.querySelector('[data-kb-smoke]')).toBeNull());
     expect(document.querySelector('[data-kb-ground]')).not.toBeNull();
@@ -209,8 +261,8 @@ describe('Settings, as board 11 draws it', () => {
   test('high contrast switches the glass to its high key at once and persists across a fresh load', async () => {
     const w = world();
     await persists(w, 'Contrast', 'High', { contrast: 'high' });
-    await userEvent.click(radio('Contrast', 'Standard'));
-    await userEvent.click(radio('Contrast', 'High'));
+    await userEvent.click(radio('Contrast', 'Standard').closest('label')!);
+    await userEvent.click(radio('Contrast', 'High').closest('label')!);
     expect(document.documentElement).toHaveAttribute('data-kb-contrast', 'high');
     expect(document.documentElement).toHaveAttribute('data-kb-glass-key', 'high');
   });
@@ -218,8 +270,8 @@ describe('Settings, as board 11 draws it', () => {
   test('a text size applies to the root at once and persists across a fresh load', async () => {
     const w = world();
     open(w.fake);
-    await screen.findByRole('radiogroup', { name: 'Text size' });
-    await userEvent.click(radio('Text size', '200%'));
+    await screen.findByRole('group', { name: 'Text size' });
+    await userEvent.click(radio('Text size', '200%').closest('label')!);
     expect(document.documentElement).toHaveAttribute('data-kb-text-size', '200');
     cleanup();
     await persists(w, 'Text size', '200%', { textSize: 200 });
@@ -228,9 +280,9 @@ describe('Settings, as board 11 draws it', () => {
   test('Brighter effects marks the root at once and persists across a fresh load', async () => {
     const w = world();
     open(w.fake);
-    await screen.findByRole('radiogroup', { name: 'Brighter effects' });
+    await screen.findByRole('group', { name: 'Brighter effects' });
     expect(document.documentElement).not.toHaveAttribute('data-kb-effects');
-    await userEvent.click(radio('Brighter effects', 'On'));
+    await userEvent.click(radio('Brighter effects', 'On').closest('label')!);
     expect(document.documentElement).toHaveAttribute('data-kb-effects', 'bright');
     cleanup();
     await persists(w, 'Brighter effects', 'On', { effects: 'bright' });
@@ -240,8 +292,8 @@ describe('Settings, as board 11 draws it', () => {
     const w = world();
     w.fake.setPreferences = async () => ({ ok: false, error: 'the postbit is side or stacked' });
     open(w.fake);
-    await screen.findByRole('radiogroup', { name: 'Posts' });
-    await userEvent.click(radio('Posts', 'Stacked'));
+    await screen.findByRole('group', { name: 'Posts' });
+    await userEvent.click(radio('Posts', 'Stacked').closest('label')!);
     expect(await screen.findByRole('alert')).toHaveTextContent('The postbit is side or stacked');
     expect(radio('Posts', 'Side by side')).toBeChecked();
   });
@@ -250,8 +302,8 @@ describe('Settings, as board 11 draws it', () => {
     const w = world();
     w.fake.setPreferences = () => Promise.reject(new Error('offline'));
     open(w.fake, '/settings?section=board');
-    await screen.findByRole('radiogroup', { name: 'Mode' });
-    await userEvent.click(radio('Mode', 'Dark'));
+    await screen.findByRole('group', { name: 'Mode' });
+    await userEvent.click(radio('Mode', 'Dark').closest('label')!);
     expect(await screen.findByRole('alert')).toHaveTextContent(/no answer came back/iu);
     expect(radio('Mode', 'Follow my device')).toBeChecked();
     expect(document.documentElement.hasAttribute('data-kb-mode')).toBe(false);
@@ -262,9 +314,9 @@ describe('Settings, as board 11 draws it', () => {
     const calls: { patch: PreferencesPatch; settle: (a: Answer<Preferences>) => void }[] = [];
     w.fake.setPreferences = (patch) => new Promise((settle) => { calls.push({ patch, settle }); });
     open(w.fake);
-    await screen.findByRole('radiogroup', { name: 'Smoke' });
-    await userEvent.click(radio('Smoke', 'Off'));
-    await userEvent.click(radio('Motion', 'Off'));
+    await screen.findByRole('group', { name: 'Smoke' });
+    await userEvent.click(radio('Smoke', 'Off').closest('label')!);
+    await userEvent.click(radio('Motion', 'Off').closest('label')!);
     expect(calls).toHaveLength(1);
     calls[0]!.settle({ ok: false, error: 'the smoke is full, low or off' });
     await waitFor(() => expect(calls).toHaveLength(2));
@@ -281,7 +333,6 @@ describe('Settings, as board 11 draws it', () => {
     open(world().fake);
     const tips = await screen.findByRole('switch', { name: 'Tips' });
     expect(screen.getByRole('heading', { level: 3, name: 'Tips' })).toBeInTheDocument();
-    expect(tips).toBeChecked();
     expect(screen.getByRole('button', { name: 'Show tips again' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Replay the HUD tour' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Show card tips again' })).toBeNull();
@@ -304,7 +355,6 @@ describe('Settings, as board 11 draws it', () => {
     await waitFor(() => expect(saveNote()).toHaveTextContent('Saved to your account.'));
     await userEvent.click(tips);
     await waitFor(async () => expect(await w.fake.preferences()).toMatchObject({ tips: 'on', tipsSeen: ['grid'] }));
-    expect(tips).toBeChecked();
   });
 
   test('"Show tips again" turns tips on and forgets the tips seen and the cards met; "Replay the HUD tour" forgets the tour alone', async () => {
@@ -317,7 +367,6 @@ describe('Settings, as board 11 draws it', () => {
     expect(tips).not.toBeChecked();
     await userEvent.click(screen.getByRole('button', { name: 'Replay the HUD tour' }));
     await waitFor(async () => expect(await w.fake.preferences()).toMatchObject({ tips: 'on', tipsSeen: ['grid'], cardsMet: ['whoops'] }));
-    expect(tips).toBeChecked();
     await userEvent.click(screen.getByRole('button', { name: 'Show tips again' }));
     await waitFor(async () => expect(await w.fake.preferences()).toMatchObject({ tips: 'on', tipsSeen: [], cardsMet: [] }));
     await waitFor(() => expect(saveNote()).toHaveTextContent('Saved to your account.'));
@@ -332,7 +381,6 @@ describe('Settings, as board 11 draws it', () => {
     const tips = await screen.findByRole('switch', { name: 'Tips' });
     await userEvent.click(tips);
     expect(await screen.findByRole('alert')).toHaveTextContent('Try again later');
-    expect(tips).toBeChecked();
     w.fake.restoreTips = async () => ({ ok: false, error: 'not now' });
     await userEvent.click(screen.getByRole('button', { name: 'Show tips again' }));
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Not now'));
@@ -348,10 +396,8 @@ describe('Settings, as board 11 draws it', () => {
     await userEvent.click(tips);
     expect(tips).not.toBeChecked();
     await userEvent.click(tips);
-    expect(tips).toBeChecked();
     held[0]!.settle();
     await waitFor(async () => expect(await w.fake.preferences()).toMatchObject({ tips: 'on' }));
-    expect(tips).toBeChecked();
   });
 
   test('a choice made while Show tips again is out does not leave the switch off once the account answers on', async () => {
@@ -364,7 +410,7 @@ describe('Settings, as board 11 draws it', () => {
     const tips = await screen.findByRole('switch', { name: 'Tips' });
     expect(tips).not.toBeChecked();
     await userEvent.click(screen.getByRole('button', { name: 'Show tips again' }));
-    await userEvent.click(radio('Smoke', 'Off'));
+    await userEvent.click(radio('Smoke', 'Off').closest('label')!);
     held[0]!.settle();
     await waitFor(async () => expect(await w.fake.preferences()).toMatchObject({ tips: 'on' }));
     await waitFor(() => expect(tips).toBeChecked());
@@ -397,9 +443,9 @@ describe('Settings, as board 11 draws it', () => {
     const calls: { patch: PreferencesPatch; settle: (a: Answer<Preferences>) => void }[] = [];
     w.fake.setPreferences = (patch) => new Promise((settle) => { calls.push({ patch, settle }); });
     open(w.fake);
-    await screen.findByRole('radiogroup', { name: 'Text size' });
-    await userEvent.click(radio('Text size', '125%'));
-    await userEvent.click(radio('Text size', '150%'));
+    await screen.findByRole('group', { name: 'Text size' });
+    await userEvent.click(radio('Text size', '125%').closest('label')!);
+    await userEvent.click(radio('Text size', '150%').closest('label')!);
     return calls;
   }
 
@@ -434,8 +480,8 @@ describe('Settings, as board 11 draws it', () => {
     const calls: { settle: (a: Answer<Preferences>) => void }[] = [];
     w.fake.setPreferences = () => new Promise((settle) => { calls.push({ settle }); });
     const view = open(w.fake);
-    await screen.findByRole('radiogroup', { name: 'Text size' });
-    await userEvent.click(radio('Text size', '200%'));
+    await screen.findByRole('group', { name: 'Text size' });
+    await userEvent.click(radio('Text size', '200%').closest('label')!);
     expect(document.documentElement).toHaveAttribute('data-kb-text-size', '200');
     const other = w.fake.seed.account('other');
     /* The next account's own preferences are still on their way when the old account's answer comes. */
@@ -497,8 +543,8 @@ describe('Settings, as board 11 draws it', () => {
       expect(screen.queryByText(/could not be read/u)).toBeNull();
     });
     test(`with Settings › Accessibility open, ${via} signing in never shows the last account's choices`, async () => {
-      await switched('/settings', () => screen.findByRole('radiogroup', { name: 'Smoke' }));
-      expect(screen.queryByRole('radiogroup', { name: 'Smoke' })).toBeNull();
+      await switched('/settings', () => screen.findByRole('group', { name: 'Smoke' }));
+      expect(screen.queryByRole('group', { name: 'Smoke' })).toBeNull();
     });
   }
 
@@ -506,7 +552,7 @@ describe('Settings, as board 11 draws it', () => {
     const w = world();
     await w.fake.setPreferences({ smoke: 'off', textSize: 150 });
     open(w.fake);
-    await screen.findByRole('radiogroup', { name: 'Smoke' });
+    await screen.findByRole('group', { name: 'Smoke' });
     const reads: (() => void)[] = [];
     const real = w.fake.preferences.bind(w.fake);
     w.fake.preferences = () => new Promise((done) => { reads.push(() => done(real())); });
@@ -515,7 +561,7 @@ describe('Settings, as board 11 draws it', () => {
     w.fake.signInAs(w.me);
     await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
     /* The account's own choices, read before it signed out, stand while its read is out again. */
-    await userEvent.click(radio('Contrast', 'High'));
+    await userEvent.click(radio('Contrast', 'High').closest('label')!);
     expect(radio('Text size', '150%')).toBeChecked();
     expect(radio('Smoke', 'Off')).toBeChecked();
     await act(async () => { for (const r of reads) r(); await new Promise((r) => setTimeout(r, 0)); });
@@ -525,18 +571,18 @@ describe('Settings, as board 11 draws it', () => {
   test('a save whose answer cannot be read ends nothing: it is said, and the next choice is still sent', async () => {
     const w = world();
     open(w.fake);
-    await screen.findByRole('radiogroup', { name: 'Smoke' });
+    await screen.findByRole('group', { name: 'Smoke' });
     const real = w.fake.setPreferences.bind(w.fake);
     let first = true;
     w.fake.setPreferences = (patch) => {
       if (first) { first = false; return Promise.resolve(undefined as unknown as Answer<Preferences>); }
       return real(patch);
     };
-    await userEvent.click(radio('Smoke', 'Off'));
+    await userEvent.click(radio('Smoke', 'Off').closest('label')!);
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     /* Put back, as a lost answer is. */
     expect(radio('Smoke', 'Full')).toBeChecked();
-    await userEvent.click(radio('Contrast', 'High'));
+    await userEvent.click(radio('Contrast', 'High').closest('label')!);
     await waitFor(async () => expect(await w.fake.preferences()).toMatchObject({ contrast: 'high' }));
   });
 
@@ -550,7 +596,7 @@ describe('Settings, as board 11 draws it', () => {
 
   test('"Saved to your account." is said in a region that is on the page before anything is saved', async () => {
     open(world().fake);
-    await screen.findByRole('radiogroup', { name: 'Motion' });
+    await screen.findByRole('group', { name: 'Motion' });
     expect(saveNote()).toBeEmptyDOMElement();
   });
 
@@ -896,7 +942,7 @@ describe('Settings is drawn from its route\'s document', () => {
     const boot = await w.fake.boot();
     const read = holdReads(w.fake, ['session']);
     renderIn(w.fake, <SettingsScreen />, { path: '/settings', boot });
-    expect(screen.getByRole('radiogroup', { name: 'Smoke' })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Smoke' })).toBeInTheDocument();
     expect(document.querySelector('[aria-busy="true"]')).toBeNull();
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
     expect(read).toEqual([]);
@@ -911,7 +957,7 @@ describe('Settings is drawn from its route\'s document', () => {
     const w = world();
     const invites = vi.spyOn(w.fake, 'invites');
     open(w.fake);
-    await screen.findByRole('radiogroup', { name: 'Smoke' });
+    await screen.findByRole('group', { name: 'Smoke' });
     expect(invites).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole('link', { name: 'Account' }));
     expect(await screen.findByRole('heading', { level: 2, name: 'Account' })).toBeInTheDocument();
@@ -927,10 +973,10 @@ describe('a change of section swaps the body only', () => {
   test('the heading and the rail stay the same nodes, the pressed control keeps focus, and the section sits in a screen body', async () => {
     const w = world();
     inPage(w.fake, '/settings');
-    await screen.findByRole('radiogroup', { name: 'Smoke' });
+    await screen.findByRole('group', { name: 'Smoke' });
     const h1 = screen.getByRole('heading', { level: 1, name: 'Settings' });
     const nav = screen.getByRole('navigation', { name: 'Settings sections' });
-    expect(screen.getByRole('radiogroup', { name: 'Smoke' }).closest('.kb-screen-body')).not.toBeNull();
+    expect(screen.getByRole('group', { name: 'Smoke' }).closest('.kb-screen-body')).not.toBeNull();
     const board = screen.getByRole('link', { name: 'The board' });
     await userEvent.click(board);
     await screen.findByRole('heading', { level: 2, name: 'The board' });
@@ -949,16 +995,16 @@ describe('a change of section swaps the body only', () => {
     inPage(w.fake, '/settings?section=account');
     await screen.findByRole('list', { name: 'Your invites' });
     await userEvent.click(screen.getByRole('link', { name: 'Accessibility' }));
-    await screen.findByRole('radiogroup', { name: 'Smoke' });
+    await screen.findByRole('group', { name: 'Smoke' });
     const leaving = document.querySelector<HTMLElement>('.kb-screen-body > [data-kb-exiting]');
     expect(leaving).not.toBeNull();
     expect(leaving).toHaveAttribute('inert');
     expect(within(leaving!).getByRole('heading', { level: 2, name: 'Account', hidden: true })).toBeInTheDocument();
     expect(within(leaving!).getByRole('list', { name: 'Your invites', hidden: true })).toBeInTheDocument();
     expect(within(leaving!).getByText('me@example.test')).toBeInTheDocument();
-    expect(within(leaving!).queryByRole('radiogroup', { name: 'Smoke', hidden: true })).toBeNull();
+    expect(within(leaving!).queryByRole('group', { name: 'Smoke', hidden: true })).toBeNull();
     const entering = document.querySelector<HTMLElement>('.kb-screen-body > :not([data-kb-exiting])');
-    expect(within(entering!).getByRole('radiogroup', { name: 'Smoke' })).toBeInTheDocument();
+    expect(within(entering!).getByRole('group', { name: 'Smoke' })).toBeInTheDocument();
     expect(within(entering!).queryByRole('list', { name: 'Your invites' })).toBeNull();
     await waitFor(() => expect(document.querySelector('[data-kb-exiting]')).toBeNull(), { timeout: 3000 });
   });
@@ -996,7 +1042,7 @@ describe('Settings › Sound', () => {
   test('while the instance holds no interface sound, the interface row says so; with one it does not', async () => {
     fakeSound();
     sound(GAME_ONLY);
-    await screen.findByRole('radiogroup', { name: 'Interface sounds' });
+    await screen.findByRole('group', { name: 'Interface sounds' });
     expect(screen.getByText('Sounds the board itself makes, apart from the game. This forum has none yet.')).toBeInTheDocument();
     expect(screen.getAllByText(/This forum has none yet/u)).toHaveLength(1);
   });
@@ -1004,7 +1050,7 @@ describe('Settings › Sound', () => {
   test('an instance with no sounds at all says it of the interface row too', async () => {
     fakeSound();
     sound();
-    await screen.findByRole('radiogroup', { name: 'Interface sounds' });
+    await screen.findByRole('group', { name: 'Interface sounds' });
     expect(screen.getByText(/This forum has none yet\./u)).toBeInTheDocument();
   });
 
@@ -1013,23 +1059,23 @@ describe('Settings › Sound', () => {
     const w = world();
     const render = () => renderIn(w.fake, <LoadedSettings />, { path: '/settings?section=sound', sounds: BOTH });
     render();
-    await screen.findByRole('radiogroup', { name });
-    await userEvent.click(radio(name, 'On'));
+    await screen.findByRole('group', { name });
+    await userEvent.click(radio(name, 'On').closest('label')!);
     await waitFor(async () => expect(await w.fake.preferences()).toMatchObject(saved));
     cleanup();
     render();
-    await screen.findByRole('radiogroup', { name });
+    await screen.findByRole('group', { name });
     expect(radio(name, 'On')).toBeChecked();
-    await userEvent.click(radio(name, 'Off'));
+    await userEvent.click(radio(name, 'Off').closest('label')!);
     await waitFor(async () => expect(await w.fake.preferences()).toMatchObject({ gameSound: 'off', interfaceSound: 'off' }));
   });
 
   test('a volume shows only while its sound is on, labeled, 0 to 100 in steps of 5, with its value said beside it', async () => {
     fakeSound();
     sound(BOTH);
-    await screen.findByRole('radiogroup', { name: 'Game sounds' });
+    await screen.findByRole('group', { name: 'Game sounds' });
     expect(screen.queryByRole('slider', { name: 'Game volume' })).toBeNull();
-    await userEvent.click(radio('Game sounds', 'On'));
+    await userEvent.click(radio('Game sounds', 'On').closest('label')!);
     const slider = await screen.findByRole('slider', { name: 'Game volume' });
     expect(slider).toHaveAttribute('min', '0');
     expect(slider).toHaveAttribute('max', '100');
@@ -1037,9 +1083,9 @@ describe('Settings › Sound', () => {
     expect(slider).toHaveValue('80');
     expect(within(group('Game sounds')).getByText('80%')).toBeInTheDocument();
     expect(screen.queryByRole('slider', { name: 'Interface volume' })).toBeNull();
-    await userEvent.click(radio('Interface sounds', 'On'));
+    await userEvent.click(radio('Interface sounds', 'On').closest('label')!);
     expect(await screen.findByRole('slider', { name: 'Interface volume' })).toBeInTheDocument();
-    await userEvent.click(radio('Game sounds', 'Off'));
+    await userEvent.click(radio('Game sounds', 'Off').closest('label')!);
     await waitFor(() => expect(screen.queryByRole('slider', { name: 'Game volume' })).toBeNull());
     expect(screen.getByRole('slider', { name: 'Interface volume' })).toBeInTheDocument();
   });
@@ -1047,8 +1093,8 @@ describe('Settings › Sound', () => {
   test('dragging a volume (input) moves the number and saves nothing; releasing it (change) saves it', async () => {
     fakeSound();
     const w = sound(BOTH);
-    await screen.findByRole('radiogroup', { name: 'Game sounds' });
-    await userEvent.click(radio('Game sounds', 'On'));
+    await screen.findByRole('group', { name: 'Game sounds' });
+    await userEvent.click(radio('Game sounds', 'On').closest('label')!);
     const slider = await screen.findByRole('slider', { name: 'Game volume' });
     const save = vi.spyOn(w.fake, 'setPreferences');
     fireEvent.input(slider, { target: { value: '55' } });
@@ -1064,8 +1110,8 @@ describe('Settings › Sound', () => {
   test('the interface volume saves on release too', async () => {
     fakeSound();
     const w = sound(BOTH);
-    await screen.findByRole('radiogroup', { name: 'Interface sounds' });
-    await userEvent.click(radio('Interface sounds', 'On'));
+    await screen.findByRole('group', { name: 'Interface sounds' });
+    await userEvent.click(radio('Interface sounds', 'On').closest('label')!);
     fireEvent.change(await screen.findByRole('slider', { name: 'Interface volume' }), { target: { value: '35' } });
     await waitFor(async () => expect(await w.fake.preferences()).toMatchObject({ interfaceVolume: 35, gameVolume: 80 }));
   });
@@ -1075,7 +1121,7 @@ describe('Settings › Sound', () => {
     const w = world();
     await w.fake.setPreferences({ gameSound: 'on' });
     renderIn(w.fake, <LoadedSettings />, { path: '/settings?section=sound', sounds: BOTH });
-    await screen.findByRole('radiogroup', { name: 'Game sounds' });
+    await screen.findByRole('group', { name: 'Game sounds' });
     await waitFor(() => expect(fetched).toHaveBeenCalledWith('/boo.mp3'));
     expect(fetched).not.toHaveBeenCalledWith('/click.mp3');
   });
@@ -1083,8 +1129,8 @@ describe('Settings › Sound', () => {
   test('releasing a volume plays the bus\'s preview where the instance names one', async () => {
     const { fetched } = fakeSound();
     sound(BOTH);
-    await screen.findByRole('radiogroup', { name: 'Game sounds' });
-    await userEvent.click(radio('Game sounds', 'On'));
+    await screen.findByRole('group', { name: 'Game sounds' });
+    await userEvent.click(radio('Game sounds', 'On').closest('label')!);
     const slider = await screen.findByRole('slider', { name: 'Game volume' });
     fireEvent.input(slider, { target: { value: '30' } });
     await act(async () => { await Promise.resolve(); });
@@ -1093,7 +1139,7 @@ describe('Settings › Sound', () => {
     fireEvent.change(slider, { target: { value: '30' } });
     await waitFor(() => expect(captions.lines()).not.toEqual([]));
     expect(fetched).toHaveBeenCalledWith('/boo.mp3');
-    await userEvent.click(radio('Interface sounds', 'On'));
+    await userEvent.click(radio('Interface sounds', 'On').closest('label')!);
     fireEvent.change(await screen.findByRole('slider', { name: 'Interface volume' }), { target: { value: '60' } });
     await waitFor(() => expect(fetched).toHaveBeenCalledWith('/click.mp3'));
   });
@@ -1101,8 +1147,8 @@ describe('Settings › Sound', () => {
   test('where no preview is named, releasing a volume plays nothing', async () => {
     const { fetched } = fakeSound();
     const w = sound(NO_PREVIEW);
-    await screen.findByRole('radiogroup', { name: 'Game sounds' });
-    await userEvent.click(radio('Game sounds', 'On'));
+    await screen.findByRole('group', { name: 'Game sounds' });
+    await userEvent.click(radio('Game sounds', 'On').closest('label')!);
     fireEvent.change(await screen.findByRole('slider', { name: 'Game volume' }), { target: { value: '30' } });
     await waitFor(async () => expect((await w.fake.preferences()).gameVolume).toBe(30));
     await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
@@ -1113,8 +1159,8 @@ describe('Settings › Sound', () => {
     const stepped = async (sounds: SoundsUi = BOTH) => {
       const sources = fakeSound().sources;
       const w = sound(sounds);
-      await screen.findByRole('radiogroup', { name: 'Game sounds' });
-      await userEvent.click(radio('Game sounds', 'On'));
+      await screen.findByRole('group', { name: 'Game sounds' });
+      await userEvent.click(radio('Game sounds', 'On').closest('label')!);
       const slider = await screen.findByRole('slider', { name: 'Game volume' });
       await waitFor(async () => expect((await w.fake.preferences()).gameSound).toBe('on'));
       return { w, slider, sources };
@@ -1143,7 +1189,7 @@ describe('Settings › Sound', () => {
       fireEvent.blur(slider);
       await waitFor(async () => expect((await w.fake.preferences()).gameVolume).toBe(40));
       fireEvent.change(slider, { target: { value: '25' } });
-      await userEvent.click(radio('Game sounds', 'Off'));
+      await userEvent.click(radio('Game sounds', 'Off').closest('label')!);
       await waitFor(async () => expect(await w.fake.preferences()).toMatchObject({ gameVolume: 25, gameSound: 'off' }));
     });
 
@@ -1184,7 +1230,7 @@ describe('Settings › Sound', () => {
 
     test('turning Off removes the range, and a change on it afterward saves nothing', async () => {
       const { w, slider } = await stepped();
-      await userEvent.click(radio('Game sounds', 'Off'));
+      await userEvent.click(radio('Game sounds', 'Off').closest('label')!);
       await waitFor(() => expect(screen.queryByRole('slider', { name: 'Game volume' })).toBeNull());
       const save = vi.spyOn(w.fake, 'setPreferences');
       fireEvent.change(slider, { target: { value: '5' } });

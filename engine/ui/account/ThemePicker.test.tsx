@@ -22,7 +22,7 @@ function world() {
 const open = (fake: ReturnType<typeof world>['fake']) => renderIn(fake, <SettingsScreen />, { path: '/settings?section=board' });
 const tiles = () => screen.getByRole('radiogroup', { name: 'Theme' });
 const tile = (name: RegExp) => within(tiles()).getByRole('radio', { name });
-const mode = (name: string) => within(screen.getByRole('radiogroup', { name: 'Mode' })).getByRole('radio', { name });
+const mode = (name: string) => within(screen.getByRole('group', { name: 'Mode' })).getByRole('radio', { name });
 const banner = () => document.querySelector<HTMLElement>('.kb-tp-banner')!;
 
 describe('Settings › The board', () => {
@@ -32,7 +32,10 @@ describe('Settings › The board', () => {
     expect(within(nav).getByRole('link', { name: 'The board' })).toHaveAttribute('href', '/settings?section=board');
     expect(within(nav).getByRole('link', { name: 'The board' })).toHaveAttribute('aria-current', 'page');
     expect(await screen.findByRole('heading', { level: 2, name: 'The board' })).toBeInTheDocument();
-    expect(screen.getAllByRole('radiogroup').map((g) => within(g).getByRole('heading').textContent)).toEqual(['Theme', 'Mode']);
+    const theme = screen.getByRole('radiogroup', { name: 'Theme' });
+    expect(within(theme).getByRole('heading', { name: 'Theme' })).toBeInTheDocument();
+    /* Mode is the glass's Choice: a group named by its legend, after the Theme row. */
+    expect(screen.getByRole('group', { name: 'Mode' }).compareDocumentPosition(theme) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
     expect(screen.getByText('Applies to the board at once, on every device you sign in on.')).toBeInTheDocument();
   });
 
@@ -41,6 +44,21 @@ describe('Settings › The board', () => {
     await screen.findByRole('radiogroup', { name: 'Theme' });
     expect(within(tiles()).getAllByRole('radio').map((r) => r.closest('label')?.textContent)).toEqual(['HouseLight and dark', 'SepiaLight only']);
     expect(tile(/^House/u)).toBeChecked();
+  });
+
+  test('a tile keeps its miniature and its radio; its name plate is what lights (`kb-glass-lit` beside the radio, so the keys light it), and the picture stands outside the plate', async () => {
+    open(world().fake);
+    await screen.findByRole('radiogroup', { name: 'Theme' });
+    const house = tile(/^House/u);
+    const plate = house.nextElementSibling as HTMLElement;
+    expect(plate).toHaveClass('kb-tp-plate', 'kb-glass-lit');
+    expect(plate).toHaveTextContent('HouseLight and dark');
+    const thumb = house.closest('label')!.querySelector('.kb-tp-thumb')!;
+    expect(plate.contains(thumb)).toBe(false);
+    expect(thumb).toHaveAttribute('aria-hidden', 'true');
+    /* The group wears the Choice's class, which writes the lit state's key focus for a plate beside the radio. */
+    expect(tiles()).toHaveClass('kb-glass-choice', 'kb-glass-stat-row');
+    expect(house.closest('label')).not.toHaveClass('kb-glass-lit');
   });
 
   test('arrows move between the tiles, and the choice saves as a theme alone', async () => {
@@ -62,10 +80,10 @@ describe('Settings › The board', () => {
   test('a theme that holds one mode holds the Mode row to it, disables the others and says why', async () => {
     const w = world();
     open(w.fake);
-    await screen.findByRole('radiogroup', { name: 'Mode' });
+    await screen.findByRole('group', { name: 'Mode' });
     expect(mode('Follow my device')).toBeEnabled();
     expect(screen.getByText(/^The 2003 board stays 2003 whichever you choose\./u)).toBeInTheDocument();
-    await userEvent.click(tile(/^Sepia/u));
+    await userEvent.click(tile(/^Sepia/u).closest('label')!);
     expect(mode('Light')).toBeChecked();
     /* The held mode stays reachable, checked; only the others are greyed. */
     expect(mode('Light')).toBeEnabled();
@@ -73,7 +91,7 @@ describe('Settings › The board', () => {
     expect(mode('Follow my device')).toBeDisabled();
     expect(screen.getByText('Sepia comes in light only, so the board stays light whatever your device says. Choose House for light and dark.')).toBeInTheDocument();
     /* The mode the player chose is kept: House again returns them to it. */
-    await userEvent.click(tile(/^House/u));
+    await userEvent.click(tile(/^House/u).closest('label')!);
     expect(mode('Follow my device')).toBeChecked();
     expect(mode('Dark')).toBeEnabled();
   });
@@ -85,9 +103,9 @@ describe('Settings › The board', () => {
     const preview = banner().closest<HTMLElement>('.kb-tp-big')!;
     expect(preview).toHaveAttribute('aria-hidden', 'true');
     expect(preview.style.getPropertyValue('--tp-banner')).toBe('banner-light');
-    await userEvent.click(mode('Dark'));
+    await userEvent.click(mode('Dark').closest('label')!);
     expect(preview.style.getPropertyValue('--tp-banner')).toBe('banner-dark');
-    await userEvent.click(tile(/^Sepia/u));
+    await userEvent.click(tile(/^Sepia/u).closest('label')!);
     expect(preview.style.getPropertyValue('--tp-banner')).toBe('banner-sepia');
     expect(within(preview).getByText('Start a thread')).toBeInTheDocument();
   });
@@ -113,7 +131,7 @@ describe('Settings › The board', () => {
     expect(start).toBeInTheDocument();
     /* jsdom does not resolve var(); the rule that reads the property is read from the stylesheet. */
     expect(readFileSync(join(process.cwd(), 'engine/ui/account/account.css'), 'utf8')).toMatch(/\.kb-tp-btn \{[^}]*text-transform: var\(--tp-button-case/u);
-    await userEvent.click(tile(/^Sepia/u));
+    await userEvent.click(tile(/^Sepia/u).closest('label')!);
     expect(preview.style.getPropertyValue('--tp-button-case')).toBe('none');
   });
 
@@ -141,7 +159,7 @@ describe('Settings › The board', () => {
     w.fake.setPreferences = async () => ({ ok: false, error: 'the theme could not be saved' });
     open(w.fake);
     await screen.findByRole('radiogroup', { name: 'Theme' });
-    await userEvent.click(tile(/^Sepia/u));
+    await userEvent.click(tile(/^Sepia/u).closest('label')!);
     expect(await screen.findByRole('alert')).toHaveTextContent('The theme could not be saved');
     expect(tile(/^House/u)).toBeChecked();
   });
@@ -151,7 +169,7 @@ describe('Settings › The board', () => {
     open(w.fake);
     await screen.findByRole('radiogroup', { name: 'Theme' });
     expect(describeViolations(await axeViolations(document.body))).toBe('');
-    await userEvent.click(tile(/^Sepia/u));
+    await userEvent.click(tile(/^Sepia/u).closest('label')!);
     expect(describeViolations(await axeViolations(document.body))).toBe('');
   });
 });
